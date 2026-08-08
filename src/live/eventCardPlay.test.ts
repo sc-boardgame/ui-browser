@@ -519,7 +519,14 @@ describe('bucket C (R4c/R4d) — a form: no buttons are invented', () => {
     'Base Construction',
     'Brilliant Engineering',
   ])
-  for (const r of TAXONOMY.filter((x) => x.bucket === 'C' && !HANDOFF_COVERED.has(x.name))) {
+  // [Iteration 12, M8] Emergency Rerouting's `RelocatesOrGrantsTransports` is the one design whose
+  // effect gives `resolutionModelsFor` TWO models — see the "M8 — the branch step" describe block
+  // below for its own assertions. `depleteArea('char', 0)`, this loop's one fixed candidate, does
+  // not even carry the right wire `@kind` for either of its two models, and that is fine: the
+  // branch decision is `models.length > 1`, read off the DEF's effect alone
+  // (`resolutionModelsFor`'s own switch), never off which candidates happened to be offered.
+  const BRANCH_COVERED = new Set(['Emergency Rerouting'])
+  for (const r of TAXONOMY.filter((x) => x.bucket === 'C' && !HANDOFF_COVERED.has(x.name) && !BRANCH_COVERED.has(x.name))) {
     it(`${r.name} (stage ${r.stage}) degrades honestly and offers no command`, () => {
       const plan = planFor(r, [play([CARD], [depleteArea('char', 0)])])
       expect(plan.kind).toBe('unsupported')
@@ -857,7 +864,13 @@ const purchaseTechnology = (): EventCardResolution =>
   ({ '@kind': 'PurchaseTechnologyChoice', techName: 'x', payment: {}, addOneToHand: false }) as unknown as EventCardResolution
 
 describe('M1 — the app is unchanged, because WIRED_TARGET_KINDS is empty', () => {
-  it('no design in the deck produces a `target` or `branch` plan today', () => {
+  it('no design in the deck produces a `target` plan today, and only Emergency Rerouting branches', () => {
+    // [Iteration 12, M8] `target` stays gated on `WIRED_TARGET_KINDS`, which is still empty here —
+    // that half of M1's claim is untouched. `branch` is NOT gated on that set at all (R-D's branch
+    // step is a bucket-C classification, decided by `resolutionModelsFor`'s model COUNT, never by
+    // which board kinds have shipped their gestures yet), so Emergency Rerouting legitimately
+    // becomes `{kind:'branch'}` below regardless — see the dedicated "M8 — the branch step"
+    // describe block for its own assertions. Every other design is still unaffected.
     expect([...WIRED_TARGET_KINDS]).toEqual([])
     for (const r of TAXONOMY) {
       for (const legal of [
@@ -870,7 +883,11 @@ describe('M1 — the app is unchanged, because WIRED_TARGET_KINDS is empty', () 
       ]) {
         const plan = planFor(r, legal)
         expect(plan.kind, `${r.name}: ${plan.kind}`).not.toBe('target')
-        expect(plan.kind, `${r.name}: ${plan.kind}`).not.toBe('branch')
+        if (r.name === 'Emergency Rerouting') {
+          expect(plan.kind, `${r.name}: ${plan.kind}`).toBe('branch')
+        } else {
+          expect(plan.kind, `${r.name}: ${plan.kind}`).not.toBe('branch')
+        }
       }
     }
   })
@@ -1079,5 +1096,86 @@ describe('M1 — the WIRED_TARGET_KINDS gate, in BOTH directions (05-testing.md 
       'transportMoves',
       'unitsToArea',
     ])
+  })
+})
+
+// ── Iteration 12, M8 — the branch derivation (`04-milestones.md` §2.6's M8 row) ───────────────
+// APPEND-ONLY section, own import block, own fixtures — M1's own convention, restated: the pure
+// classifier tests above and the gesture-level proof in
+// `hud/EventCardOptionsRow.branch.test.tsx` are two halves of the SAME acceptance criterion, and
+// neither edits a line above this comment.
+
+import { toResolution } from 'sc-console/core'
+import { branchLabel } from './eventCardBranchLabels'
+
+const relocateTransports = (owner: string, index: number, route: number): EventCardResolution =>
+  ({ '@kind': 'RelocateTransportsChoice', moves: [{ key: { owner, index }, value: route }] }) as unknown as EventCardResolution
+
+describe('M8 — the branch step (R-D): "more than one model" IS the branch decision', () => {
+  it('Emergency Rerouting — the split-effect design — becomes `{kind:"branch"}` with exactly two rows', () => {
+    const legal = [play([CARD], [relocateTransports('p1', 0, 4)])]
+    const plan = planFor(row('Emergency Rerouting'), legal)
+    expect(plan.kind).toBe('branch')
+    if (plan.kind !== 'branch') return
+    expect(plan.options).toHaveLength(2)
+    // Order follows `resolutionModelsFor`'s own return order (`RelocatesOrGrantsTransports`: the
+    // relocate half first, the grant half second) — never re-sorted or re-derived here.
+    expect(plan.options[0]!.kind).toBe('transportMoves')
+    expect(plan.options[0]!.model.kind).toBe('relocateTransports')
+    expect(plan.options[1]!.kind).toBe('route')
+    expect(plan.options[1]!.model.kind).toBe('gainTransports')
+  })
+
+  it('every branch row is labelled by `branchLabel` — the SAME function, called the SAME way', () => {
+    const legal = [play([CARD], [relocateTransports('p1', 0, 4)])]
+    const plan = planFor(row('Emergency Rerouting'), legal)
+    expect(plan.kind).toBe('branch')
+    if (plan.kind !== 'branch') return
+    for (const option of plan.options) {
+      expect(option.label).toBe(branchLabel(option.model, CTX))
+    }
+    // The two concrete strings `07-implementation-seams.md` §4's table prints for these fields —
+    // pinned here too so a change to either table (this one or `eventCardBranchLabels.ts`'s) is
+    // caught by BOTH tests, not just one.
+    expect(plan.options.map((o) => o.label)).toEqual(['Move up to 2 transports', 'Gain 1 free transport'])
+  })
+
+  it('pressing a branch row submits NOTHING — `commandsInPlan` is empty for a `branch` plan', () => {
+    const legal = [play([CARD], [relocateTransports('p1', 0, 4)])]
+    const plan = planFor(row('Emergency Rerouting'), legal)
+    expect(commandsInPlan(plan)).toHaveLength(0)
+    expect(eventCardPlanIsActionable(plan)).toBe(true) // buttons exist; they just don't submit
+  })
+
+  it('H10, pinned at the classifier: the two models are NOT interchangeable at `toResolution`', () => {
+    const legal = [play([CARD], [relocateTransports('p1', 0, 4)])]
+    const plan = planFor(row('Emergency Rerouting'), legal)
+    expect(plan.kind).toBe('branch')
+    if (plan.kind !== 'branch') return
+    const [relocate, gain] = plan.options
+    expect(() => toResolution(relocate!.model, { kind: 'relocateTransports', moves: [] } as never)).not.toThrow()
+    expect(() => toResolution(gain!.model, { kind: 'gainTransports', routes: [] } as never)).not.toThrow()
+    // Picking the WRONG one of the two — trivially easy on a two-element array — throws at RUNTIME,
+    // not at compile time (`07-implementation-seams.md` §3 step 4).
+    expect(() => toResolution(relocate!.model, { kind: 'gainTransports', routes: [] } as never)).toThrow()
+    expect(() => toResolution(gain!.model, { kind: 'relocateTransports', moves: [] } as never)).toThrow()
+  })
+
+  it('Invasion Preparation keeps its shipped `handoff` — `handoffFor` wins before a branch is ever considered', () => {
+    // `GainUnitsOrTransports` ALSO gives `resolutionModelsFor` two models, but the granted-unit
+    // staging area already opens off this same `legal` fact (the defect-fix handoff, iteration 11
+    // over M3×M7). A branch here would be hazard H2 — two surfaces for one fact — so `branchPlanFor`
+    // must never even run for it. M9 generalises the staging tile builder instead of adding a
+    // second surface here.
+    const legal = [play([CARD])]
+    const plan = planFor(row('Invasion Preparation'), legal)
+    expect(plan).toEqual({ kind: 'handoff', target: 'grantedUnitStaging', hint: HINT_GRANTED_UNIT_STAGING })
+  })
+
+  it('every other bucket-C design is untouched — one model, so `models.length > 1` never fires', () => {
+    for (const r of TAXONOMY.filter((x) => x.bucket === 'C' && x.name !== 'Emergency Rerouting' && x.name !== 'Invasion Preparation')) {
+      const plan = planFor(r, [play([CARD], [depleteArea('char', 0)])])
+      expect(plan.kind, r.name).not.toBe('branch')
+    }
   })
 })

@@ -84,6 +84,7 @@ import {
   labelCommand,
   needsResolution,
   needsResolutionEditor,
+  resolutionModelsFor,
   resolvedCardsOf,
 } from 'sc-console/core'
 import type {
@@ -93,12 +94,17 @@ import type {
   EventCardResolution,
   LabelCtx,
   ResolutionBearingCommand,
+  ResolutionCtx,
   ResolutionModel,
 } from 'sc-console/core'
 // ── Iteration 12, M1 — the targeting layer's own import. APPEND-ONLY: the projection is pure and
 //    has no dependency of its own, so this line adds no transitive weight to the classifier.
 import { WIRED_TARGET_KINDS, projectResolutionTarget } from './eventCardTargets'
 import type { EventCardBoardTargetKind, EventCardTarget } from './eventCardTargets'
+// ── Iteration 12, M8 — the branch derivation's own import (07-implementation-seams.md §4). APPEND-
+//    ONLY, same convention as M1's block above: `branchLabel` is pure, has no dependency of its
+//    own, and this file is the ONLY caller — see `branchPlanFor` at the bottom of this file.
+import { branchLabel } from './eventCardBranchLabels'
 
 /** The two resolution-bearing commands this iteration classifies (`DeclineEventCards`, the third
  *  in-scope type, is NOT here on purpose: it names no card, has no board target, and already has
@@ -514,10 +520,16 @@ export function eventCardPlayPlan(input: EventCardPlayInput): EventCardPlayPlan 
     return { kind: 'pick', options: offers.map((c) => ({ label: labelCommand(c, labelCtx), command: c })) }
   }
 
-  // ── bucket C (R4c/R4d): a form. Hand off (M5/M6b/M7) or say so plainly.
+  // ── bucket C (R4c/R4d): a form. Hand off (M5/M6b/M7), branch (M8), or say so plainly.
   if (needsResolutionEditor(def)) {
     const handoff = handoffFor(def)
     if (handoff) return { kind: 'handoff', ...handoff }
+    // [Iteration 12, M8] …and if the form is actually TWO different kinds of action bundled under
+    // one card (Emergency Rerouting), the button area asks which kind first (R-D) and the board
+    // takes over from there. `null` ⇒ not a branch; fall through to the existing honest reason —
+    // see `branchPlanFor`'s own header for the full four-case story.
+    const branch = branchPlanFor(legal, offers, card, type, def, labelCtx)
+    if (branch) return branch
     return { kind: 'unsupported', reason: formReason(def) }
   }
 
@@ -571,3 +583,133 @@ export function commandsInPlan(plan: EventCardPlayPlan): Command[] {
   }
   return []
 }
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+// [Iteration 12, M8] R-D's branch derivation — this milestone's OWN headed section. Nothing above
+// this line belongs to M8 (it is M1's classifier, touched only by the one `branchPlanFor(...)` call
+// inside `eventCardPlayPlan`'s bucket-C arm, commented at its call site); nothing below is read by
+// M1 or by M4's compose derivation. Doc `.../iteration12/07-implementation-seams.md` §3 step 1 and
+// §4 are this section's spec, quoted rather than paraphrased where it matters.
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+
+/**
+ * The board target kind one `ResolutionModel` kind names — the middle→right columns of
+ * `07-implementation-seams.md` §1's table, restated as code because a branch ROW needs exactly this
+ * mapping and nothing upstream already exposes it (`eventCardTargets.ts` maps the WIRE `@kind`, one
+ * vocabulary to the left; see that file's header on why the three vocabularies never collapse into
+ * one switch).
+ *
+ * `null` for the two purchase kinds (`purchaseBuildingOrModule`, `purchaseTechnology`, which name
+ * the already-shipped Build overlay, `'overlay'` in `eventCardTargets.ts`'s own vocabulary) and for
+ * `'none'` (the 13th `ResolutionModel` member, `07-implementation-seams.md` §1's CLARIFICATION —
+ * carries no board referent and is never reachable here anyway, since `resolutionModelsFor` only
+ * ever returns `[{kind:'none'}]` alone). Both degrade the WHOLE branch plan to `null` in the caller,
+ * never to a branch row with nothing to point at — the same fail-safe polarity `projectResolutionTarget`
+ * and `targetPlan` already use for an unrecognised or non-board kind.
+ */
+function branchModelKind(kind: ResolutionModel['kind']): EventCardBoardTargetKind | null {
+  switch (kind) {
+    case 'gainUnits':
+    case 'depleteAreas':
+    case 'undepleteArea':
+      return 'area'
+    case 'gainTransports':
+    case 'chooseRoute':
+      return 'route'
+    case 'relocateTransports':
+      return 'transportMoves'
+    case 'relocateUnits':
+      return 'unitsToArea'
+    case 'swapZAxis':
+      return 'routeEnd'
+    case 'chooseOpponentsEventCard':
+    case 'endDrawsNear':
+      return 'inPlayCard'
+    case 'purchaseBuildingOrModule':
+    case 'purchaseTechnology':
+    case 'none':
+      return null
+  }
+}
+
+/**
+ * The branch plan for one bucket-C ("form") design, or `null` meaning *"not a branch; fall through
+ * to the caller's existing handoff/unsupported behaviour, byte for byte."*
+ *
+ * **The whole derivation is one fact:** `resolutionModelsFor` (`07-implementation-seams.md` §3 step
+ * 1) returns one `ResolutionModel` per branch a design's effect actually HAS — a single element for
+ * every ordinary form, but TWO for a split-effect design (Emergency Rerouting's
+ * `RelocatesOrGrantsTransports`: "move my transports" OR "gain a new one"; Invasion Preparation's
+ * `GainUnitsOrTransports` names the same shape, though `handoffFor` — which runs first, in the
+ * caller — already claims it for the granted-unit staging area and this function is never reached
+ * for it, see below). **`models.length > 1` IS R-D's branch decision, and nothing else is** — no
+ * card name, no effect kind read here, exactly the polarity `eventCardBranchLabels.ts`'s own header
+ * states as its "only reached when a card has MORE THAN ONE model" exit condition.
+ *
+ * Three reasons this answers `null` rather than a `branch`, each a deliberate fail-safe:
+ *
+ *  1. **`models.length <= 1`** — the overwhelmingly common case. A "branch" of one option is not a
+ *     choice, so every ordinary bucket-C design (Navigation Error, Surprise Assault, Refinery
+ *     Sabotage/Materials Shortage, …) falls through to its existing `unsupported` reason,
+ *     unmodified.
+ *  2. **a model names something with no board target** (`branchModelKind` → `null`) — unreached by
+ *     any shipped design today (no split-effect card grants a purchase), but a branch row with
+ *     nothing to point at would be worse than the honest reason line it would have replaced.
+ *  3. **`handoffFor` already claimed this design** — checked by the CALLER, before this function
+ *     runs at all. Invasion Preparation's `GainUnitsOrTransports` is `handoffFor`'s exact case
+ *     (`'grantedUnitStaging'`): the granted-unit staging area already opens itself off the same
+ *     `legal` fact this function would otherwise read (M9 generalises that surface to add a
+ *     transport tile beside the unit tiles), and giving it a second, competing surface here would
+ *     be hazard H2 — one `legal` fact, two surfaces — the exact defect iteration 11 shipped. So
+ *     `RelocatesOrGrantsTransports` (Emergency Rerouting) is the only design this function actually
+ *     turns into a `branch` plan today.
+ *
+ * `ctx` is a `ResolutionCtx`, not the `LabelCtx` this whole classifier otherwise speaks — `07`'s own
+ * §3 step 1 table is explicit that `resolutionModelsFor` wants `{view, catalog, player}`. `player`
+ * is not one of `EventCardPlayInput`'s fields (it matters for exactly one thing, pricing a
+ * card-funded technology against that seat's own deck, per `ResolutionCtx.player`'s doc comment —
+ * and no split-effect design's models price a technology), so it is left `undefined` here rather
+ * than widening `EventCardPlayInput` — and therefore the call sites in `liveReact.ts` and
+ * `eventCardTargeting.ts` — for a field this milestone's own designs never read.
+ *
+ * **One guard runs before any of the above:** see {@link SPLIT_EFFECT_KINDS} just below — this
+ * function never even calls `resolutionModelsFor` for a design whose effect cannot possibly return
+ * more than one model.
+ */
+function branchPlanFor(
+  legal: readonly Command[],
+  offers: readonly Command[],
+  card: EventCardId,
+  type: EventCardPlayCommandType,
+  def: EventCardDefJson,
+  labelCtx: LabelCtx,
+): EventCardPlayPlan | null {
+  if (!(def.effects ?? []).some((e) => SPLIT_EFFECT_KINDS.has(e.kind))) return null
+  const candidates = offeredCandidates(legal, offers, card, type).map((c) => c.candidate)
+  const ctx: ResolutionCtx = { view: labelCtx.view, catalog: labelCtx.catalog }
+  const models = resolutionModelsFor(card, def, candidates, ctx)
+  if (models.length <= 1) return null // (1) not a split effect — the overwhelming common case
+  const options: EventCardBranchOption[] = []
+  for (const model of models) {
+    const kind = branchModelKind(model.kind)
+    if (kind === null) return null // (2) a model names something with no board referent
+    // `branchLabel`, never a hand-written string — `07-implementation-seams.md` §4's whole point.
+    options.push({ kind, label: branchLabel(model, labelCtx), model })
+  }
+  return { kind: 'branch', options }
+}
+
+/**
+ * The `EventCardEffect` kinds `resolutionModelsFor` is documented to return MORE THAN ONE model
+ * for (`resolutionEditor.ts`'s own comment on the function: *"two designs print an OR between two
+ * DIFFERENTLY-SHAPED branches"*) — today exactly `GainUnitsOrTransports` (Invasion Preparation) and
+ * `RelocatesOrGrantsTransports` (Emergency Rerouting). Checked BEFORE calling `resolutionModelsFor`
+ * at all, and for a real reason, not just as an optimisation: every other bucket-C effect kind
+ * builds its `OptionList` rows off `ctx.view`/`ctx.catalog` fields this classifier's callers do not
+ * uniformly populate (`DepleteAreas`'s `resourceAreaLabel` reads `ctx.view.state.planets`, which a
+ * bucket-C degrade-honestly test never had a reason to seed). Those designs only ever return ONE
+ * model regardless, so this classifier has no need to build their `OptionList`s just to measure
+ * `models.length` — asking the question a card-name-free way, by the same `effect.kind` vocabulary
+ * `handoffFor`/`formReason` already switch on, one row per milestone that adds a split effect.
+ */
+const SPLIT_EFFECT_KINDS: ReadonlySet<string> = new Set(['GainUnitsOrTransports', 'RelocatesOrGrantsTransports'])
