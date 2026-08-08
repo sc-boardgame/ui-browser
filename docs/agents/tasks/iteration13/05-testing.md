@@ -166,8 +166,22 @@ Listed explicitly so nobody mistakes a green bar for coverage:
 A desktop browser's device-emulation mode does not substitute — it emulates the viewport, not the
 input stack, and every ❌/⚠️ in [`01`](./01-interaction-inventory.md) is an input-stack problem.
 
-Run against a real server (`../server`'s `./gradlew run`) with two seats, using the `/join` link
-flow so a phone can reach a seat without typing a token.
+**Setup.** Vite binds to localhost by default, so a phone cannot reach it:
+
+```sh
+npm run dev -- --host          # prints a LAN URL; open that on the phone
+cd ../server && ./gradlew run  # two seats; use the /join link so the phone types no token
+```
+
+Remote inspection — needed for the console-error checks in steps 1 and 22:
+
+- **iOS**: Settings → Safari → Advanced → Web Inspector, then Safari on a Mac → Develop → *device*.
+  There is no non-Mac path; if none is available, say so in the report rather than reporting a step
+  as passed on visual inspection alone.
+- **Android**: `chrome://inspect` in desktop Chrome with USB debugging on.
+
+If HTTPS-only APIs misbehave over a plain-HTTP LAN URL, note it — nothing this iteration adds
+requires a secure context, so it should not arise.
 
 | # | Step | Pass criterion |
 |---|---|---|

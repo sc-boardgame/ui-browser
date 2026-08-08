@@ -95,6 +95,23 @@ custom property. Copy its shape, including its "this default is what's visible b
 first runs" comment discipline: `index.css` must declare `--ui-scale: 1` on `:root` so a
 non-app context (or the first paint) is the desktop layout, never an unset variable.
 
+⚠️ **The first write must land before first paint, or a phone flashes the desktop layout.** A React
+effect runs *after* the first commit, so `:root`'s static `--ui-scale: 1` paints once at full
+desktop size and then reflows to 0.5 — a visible flash, and a reflow that can land mid-mount. Fix it
+with a **synchronous inline script in `index.html`'s `<head>`**, ahead of the module script:
+
+```html
+<script>
+  /* Mirrors state/uiScale.ts's computeUiScale. Duplicated deliberately: it must run before any
+     module loads, and it is one expression. uiScale.test.ts pins the two against each other. */
+  document.documentElement.style.setProperty('--ui-scale', String(
+    Math.min(1, Math.max(0.5, Math.min(innerWidth / 1280, innerHeight / 720)))))
+</script>
+```
+
+`<UiScale/>` then owns every *subsequent* write. This is the one place in the plan where a constant
+is duplicated on purpose, and the test pinning the duplicate to its source is not optional.
+
 ⚠️ **Debounce the write, but not the first one.** A resize storm during an iOS address-bar slide
 must not thrash `:root` every frame; a ~100 ms trailing debounce with a leading call is enough.
 Recomputing on every frame would also re-derive the combat camera projection mid-drag — the failure
@@ -132,18 +149,40 @@ a comment demanding the two be kept in sync by hand. Scaling the CSS var breaks 
 and must make `buildLayout.ts` read the live scale, not the literal. It is the single most likely
 silent breakage in the iteration and is hazard **H1** in [`04`](./04-milestones.md) §5.
 
-Resolved main-screen budget after M6:
+Resolved main-screen budget after M6 — **machine-computed, not estimated** (see §2.6):
 
 | Viewport | scale | topbar | bottom-h | rail-w | Map region | Chrome cost |
 |---|---|---|---|---|---|---|
-| 393×852 | 0.50 | 28 | **70** | **70** | 323 × 754 | **18% of width**, 11.5% of height |
-| 852×393 | 0.55 | 30.8 | **66** | 106.5 | 745 × 296 | 12.5% / 24.7% |
-| 820×1180 | 0.64 | 56 | 128 | 140 | 680 × 996 | 17% / 15.6% |
-| 1280×720 | 1.00 | 43.2 | 120 | 160 | 1120 × 557 | **unchanged** |
+| 393×852 | 0.500 | 28 | **100** | **70** | 323 × 724 | **17.8% of width**, 15.0% of height |
+| 852×393 | 0.546 | 23.6 | **65.5** | 106.5 | 745.5 × 303.9 | 12.5% / 22.7% |
+| 820×1180 | 0.641 | 35.9 | 128.1 | 102.5 | 717.5 × 1016 | 12.5% / 13.9% |
+| 1280×720 | 1.000 | 43.2 | 120 | 160 | 1120 × 556.8 | **unchanged** |
 
-Portrait chrome cost halves (36% → 18% of width) and the landscape bottom bar goes from 31% of the
-screen height to 17%. **The main screen fits fully, in both orientations, at every reference
-viewport, with no scrolling.** That is the ask's hard constraint, discharged.
+Compared against §1's before-table: portrait chrome cost halves (**35.6% → 17.8%** of width) and the
+landscape bottom bar goes from **40.7% → 22.7%** of screen height. **The main screen fits fully, in
+both orientations, at every reference viewport, with no scrolling.** That is the ask's hard
+constraint, discharged.
+
+⚠️ **One non-obvious result worth reading before tuning anything.** At 393×852 `--bottom-h` resolves
+to **100px — the scaled *maximum*, not the scaled minimum**: `16.5vh` of an 852px-tall phone is
+140.6px, which exceeds `200px × 0.5`. So on a tall portrait phone the binding constraint is the
+scaled `max`, not the scaled `min`. Anyone re-tuning these tokens by adjusting the floors will find
+portrait does not move. (This corrected an earlier hand-computed draft of this table that assumed
+the min bound in all four rows.)
+
+### 2.6 These numbers are checked, and the check is reusable
+
+`verify-geometry.mjs`, beside this document, replicates the exact `clamp()` arithmetic above and
+`hud/build/buildLayout.ts`'s pure band functions, and prints every table in this file. Run it with
+plain `node` — no dependencies, no build:
+
+```sh
+node docs/agents/tasks/iteration13/verify-geometry.mjs
+```
+
+It is the seed for M6's `tokenBudget.test.ts` and M8's extended `buildLayout.test.ts`: port the
+assertions, do not re-derive them by hand. **Every number in §2.4 and §5.1 came out of it**, after a
+hand-computed draft of both tables was found to contain four errors.
 
 ### 2.5 The TypeScript mirror
 
@@ -227,16 +266,34 @@ overflows the main screen, the fix is more scrolling, not a lower floor — beca
 | Staging | `calc(1vw + 234px + 4 × var(--space-2))` | `38vw` | auto |
 | Inventory | `calc(39vw + 234px + 5 × var(--space-2))` | auto | `1.5vw` |
 
-The `234px` is `2 × DETAIL_CARD_WIDTH_PX (116) + 2 × MODAL_BORDER_PX (1)`. Resolved at 393px wide:
+The `234px` is `2 × DETAIL_CARD_WIDTH_PX (116) + 2 × MODAL_BORDER_PX (1)`. Resolved at **393×852**
+(§2.6's script, not by hand):
 
-- Resources: **4 → 262px** (67% of the screen)
-- Staging: left **270px**, width **149px** → right edge **419px** — **26px off-screen**
-- Inventory: left **426px**, right edge **387px** → **negative width**
-- `mapDropBandPx()`: Staging's bottom edge to the bar's top edge, over Staging's x-range — a range
-  that is now mostly off-screen. **The drop surface for drag system 3.4 does not exist.**
+- **Resources**: `3.9 → 261.9px` — 258px wide, **65.6% of the screen**.
+- **Staging**: `269.9 → 419.3px` — **26.3px off the right edge**.
+- **Inventory**: `left: 427.3px` against a right edge of `387.1px` → computed width **−40.2px**,
+  which CSS clamps to **0**. The panel mounts, occupies no space, and shows nothing.
+- **`mapDropBandPx(393, 852)`** returns `149.3 × 434.5` — **non-empty**, but the function never
+  clamps to the viewport, so it reports 149.3px of drop surface where only **123.1px** exists.
+
+**Two corrections to an earlier draft of this section, both material:**
+
+1. The band is **not** negative and the drop surface does **not** cease to exist — 82% of it is on
+   screen. The real defect is subtler and arguably worse: `mapDropBandPx` returns an **optimistic**
+   answer that a test can assert as "non-empty" and pass while a quarter of the band is unreachable.
+2. "Broken below ~1000px" was wrong. The measured thresholds:
+
+   | Panel | Intact above |
+   |---|---|
+   | Inventory has positive width | **460.5px** viewport width |
+   | Staging fully on screen | **436.1px** viewport width |
+
+   So the overlay is **intact at landscape phone (852×393) and everything above it** — Inventory is
+   232.9px there, the band is 100% on screen. **It breaks in portrait phone only.** That lowers M8's
+   urgency without removing it: portrait is a target orientation.
 
 This is not a styling problem. It is arithmetic that assumes a viewport wide enough for 234 fixed
-pixels plus 38vw plus a remainder.
+pixels plus 38vw plus a remainder — which is true from ~461px up.
 
 ### 5.2 The fix, and the two rejected alternatives
 

@@ -1,7 +1,35 @@
 # Iteration 13 — make it work on a phone
 
-**STATUS: plan only. No production code has been written for it.** Nothing in this folder has
-landed; every file path described as "new" does not exist yet.
+**STATUS: plan only, and CLEARED FOR HANDOVER.** No production code has been written for it.
+Nothing in this folder has landed; every file path described as "new" does not exist yet.
+
+---
+
+## ▶ If you are an implementing agent, start here
+
+1. **Get a working checkout first.** This iteration needs `npm install` **and** a sibling
+   `../ui-console` checkout — `predev`/`prebuild` run `npm --prefix ../ui-console run build`, and
+   nothing in this repo builds or tests without it. Then `npx tsc -b --force` (**not**
+   `tsc --noEmit`, which type-checks nothing here, and **not** bare `tsc -b`, which reuses a stale
+   cache — see [`05`](./05-testing.md) §1).
+2. **Measure the baseline before you touch anything.** `npm test`, and write the number into
+   [`05`](./05-testing.md) §2. Do not quote the figure carried in this folder; `main` has moved.
+3. **Run `node docs/agents/tasks/iteration13/verify-geometry.mjs`.** No install needed. It prints
+   every layout number this plan asserts, and it is the seed for two of the test files
+   [`05`](./05-testing.md) asks for. **Port its assertions; do not re-derive them by hand** — a
+   hand-computed draft of those tables contained four errors, which is why the script exists.
+4. **Read [`01`](./01-interaction-inventory.md) §3 before anything else.** It is where the work is:
+   eight drag systems sharing three defects, which is one fix repeated eight times, not eight fixes.
+5. **Take one milestone.** [`04`](./04-milestones.md) §2 gives each its owned files and a falsifiable
+   *done when*; §4's collision map says who you may run beside. **M1 runs alone** — it owns every
+   shared token, and this repo's history (iteration 11's M3×M7, iteration 12's duplicate-import parse
+   error) is what that rule is made of. **M14 must wait for M2**, not merely coordinate with it.
+6. **Do not wait on an open question.** [`06`](./06-open-questions.md) has no blockers: Q2 is closed
+   by ruling, and Q1/Q3/Q4/Q5/Q6 each state a default to build today.
+7. **Two things no test can close.** Whether a drag works with a finger, and whether iOS purges a
+   `ModelTile`'s WebGL context. They are M12 and M11, and [`05`](./05-testing.md) §5 is the script.
+   You will need a real device: run `npm run dev -- --host` and open the LAN URL on the phone;
+   inspect via Safari Web Inspector (iOS, Mac only) or `chrome://inspect` (Android).
 
 ---
 
@@ -113,6 +141,7 @@ parallel after Wave 0:
 | [`04-milestones.md`](./04-milestones.md) | **Fourteen milestones in four waves.** Owned files, dependency graph, collision map, falsifiable *done when* per milestone, hazard table, doc-update list |
 | [`05-testing.md`](./05-testing.md) | The test bar per milestone, the pure-function seams that make touch testable without a device, the jsdom limits, and the **manual device script** — the part no test can replace |
 | [`06-open-questions.md`](./06-open-questions.md) | Six questions. **None blocks implementation** — each has a stated default to build against today |
+| [`verify-geometry.mjs`](./verify-geometry.mjs) | **Runnable, zero-dependency.** Prints every layout number in [`03`](./03-scaling-and-fit.md) §2.4 and §5.1 from the same arithmetic the CSS and `buildLayout.ts` use. The source of truth for those tables, and the seed for M6's/M8's tests |
 
 **Read first, in this order:** [`01`](./01-interaction-inventory.md) §3 (the drag systems — this is
 where the work is), then [`02`](./02-platform-foundations.md) §3 (`touch-action` + pointer capture:

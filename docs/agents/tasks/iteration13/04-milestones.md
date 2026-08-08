@@ -56,8 +56,11 @@ effect, the retuned `--rail-w`/`--bottom-h`/`--topbar-h`/`--hud-gap`/`--space-*`
 1. `computeUiScale(1280, 720) === 1` and `computeUiScale(1920, 1080) === 1` — **and a full-page
    desktop screenshot at 1280×720 and 1920×1080 is pixel-identical to `main`'s.**
 2. `computeUiScale(393, 852) === 0.5`; `computeUiScale(852, 393)` ≈ `0.546`.
-3. `:root` declares `--ui-scale: 1` statically, so the first paint and any non-app context is the
-   desktop layout.
+3. `:root` declares `--ui-scale: 1` statically (so a non-app context that pulls in the stylesheet is
+   the desktop layout), **and `index.html` sets the real value in a synchronous inline `<head>`
+   script before the module script** — a React effect runs after first commit, so without it a phone
+   paints the desktop layout and reflows. `uiScale.test.ts` pins the inline expression against
+   `computeUiScale`; this is the plan's one deliberate constant duplication.
 4. A grep test proves no `100vh` remains in a *fill-to-bottom* position, and that every band/
    proportion `vh` is still `vh` ([`05`](./05-testing.md) §3.1).
 5. `<UiScale/>` writes at most once per ~100 ms during a continuous resize.
@@ -237,17 +240,29 @@ placement consumption, `hud/build/ModelTile.tsx` / `ImageTile.tsx` min-width.
 
 **Does:** [`03`](./03-scaling-and-fit.md) §5.
 
-**Done when:**
-1. `mapDropBandPx(393, 852)` returns a **non-empty** rect. It is negative today; this is the
-   milestone's headline assertion.
-2. `mapDropBandPx(1280, 720)`'s area is **≥** today's value (the band must not regress on desktop).
-3. `buildLayout.ts` no longer mirrors `--space-2` as a bare `8` — it reads the live scale
+**Done when** (every "today" figure below is measured by `verify-geometry.mjs`, not estimated):
+1. **`mapDropBandPx` clamps to the viewport**, and its returned rect lies entirely on screen at all
+   four reference viewports. Today at 393×852 it returns a 149.3px-wide band of which **123.1px**
+   exists — non-empty but **optimistic**, which is the actual defect. *(An earlier draft of this
+   milestone asserted the band was "negative today". It is not; that assertion would have been
+   unfalsifiable and the real bug would have shipped.)*
+2. At 393×852, **all three panels have non-zero on-screen width**. Today Inventory computes to
+   **−40.2px**, clamped by CSS to 0 — it mounts and shows nothing.
+3. **Staging's right edge ≤ viewport width** at all four reference viewports. Today it overhangs by
+   **26.3px** at 393 wide.
+4. `mapDropBandPx(1280, 720)`'s area is **≥ 178 022 px²** (today's measured value) — the band must
+   not regress on desktop.
+5. At 1280×720 the three panels' resolved rects are **identical to today's measured values**:
+   Resources `12.8 → 270.8`, Staging `278.8 → 765.2`, Inventory `773.2 → 1260.8`. Asserted
+   numerically in `buildLayout.test.ts`, not eyeballed.
+6. `buildLayout.ts` no longer mirrors `--space-2` as a bare `8` — it reads the live scale
    (**hazard H1**), and a test asserts the TS band maths agrees with the CSS at `--ui-scale: 0.5`.
-4. At 393px wide, all three panels have a non-zero on-screen width and the row is horizontally
-   scrollable.
-5. At 1280×720 the three panels' resolved rects are **identical to `main`'s** — asserted numerically
-   in `buildLayout.test.ts`, not eyeballed.
-6. Drag system 3.4 (Staging → map) completes on a phone. **Manual, M12** — no test can assert it.
+7. The row is horizontally scrollable at 393px wide.
+8. Drag system 3.4 (Staging → map) completes on a phone. **Manual, M12** — no test can assert it.
+
+**Scope note the measurement changed:** the overlay is **intact at 852×393 and above** (Inventory
+232.9px, band 100% on screen). This is a *portrait-phone* milestone, not the codebase-wide breakage
+an earlier draft described. Size the work accordingly.
 
 ---
 
