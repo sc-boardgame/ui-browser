@@ -137,6 +137,12 @@ import {
 import type { EventCardTransportGainInfo } from '../../live/liveGestures'
 import { useEventCardComposeStore } from '../../live/hud/eventCardComposeStore'
 import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
+// ── [Iteration 13, M2 — pointer sessions] ───────────────────────────────────────────────────────
+// Own import line, added ADDITIVELY below every import above. Both of this file's presses (the
+// granted-unit tile's drag and the transport tile's release-only press) route through it — see each
+// one's own M2 comment.
+import { beginPointerSession } from '../common/dnd/pointerSession'
+import { cancelPlacementDrag } from '../build/placementDrag'
 import './EventCardStaging.css'
 
 /** Centre-TOP, on `SetupStaging`'s own `--hud-safe-top` anchor (see that component's header for why
@@ -294,15 +300,20 @@ export function EventCardStaging() {
 
       const onMove = (ev: PointerEvent) => trackPlacementGround(ev.clientX, ev.clientY)
       const onUp = (ev: PointerEvent) => {
-        window.removeEventListener('pointermove', onMove)
-        window.removeEventListener('pointerup', onUp)
         // The shared release: ends the drag, clears the ground ref, then dispatches on `drag.kind`
         // to `releaseGrantedUnitPlacement`. Nothing here needs its answer — there is no cart entry
         // to restore on a rejection.
         void releasePlacementDrag(ev.clientX, ev.clientY)
       }
-      window.addEventListener('pointermove', onMove)
-      window.addEventListener('pointerup', onUp)
+      // [Iteration 13, M2 — doc 02 §4.3] The abort path: `cancelPlacementDrag` is the shared
+      // release's PREAMBLE only (end the drag, clear the ground ref, drop the highlight) without
+      // the `drag.kind` dispatch — so no `resolveSceneDropTarget`, no `target.onDrop`, no
+      // `PlayEventCard` submitted. The tile itself needs no restoring on either path: it is a
+      // `legal`-derived READ (this file's header), so it simply keeps rendering.
+      const onCancel = () => {
+        cancelPlacementDrag()
+      }
+      beginPointerSession(e.currentTarget, e.pointerId, { onMove, onUp, onCancel })
     },
     [],
   )
@@ -319,7 +330,6 @@ export function EventCardStaging() {
 
     const payload = { kind: 'grantedTransport' as const, id: 'transport' }
     const onUp = (ev: PointerEvent) => {
-      window.removeEventListener('pointerup', onUp)
       if (!liveModeActive()) return
       const resolution = resolveSceneDropTarget(payload, ev.clientX, ev.clientY)
       // `resolution.target.onDrop` is `RouteMarkers.tsx`'s own `RouteDropTarget` — the SAME commit
@@ -327,7 +337,12 @@ export function EventCardStaging() {
       // kind, `'grantedTransport'`, never `'setupTransport'`).
       resolution?.target.onDrop(payload)
     }
-    window.addEventListener('pointerup', onUp)
+    // [Iteration 13, M2] This press tracks nothing between down and up (no ghost, no ground ref —
+    // see the comment above), so `onMove` is genuinely empty and `onCancel` has nothing to undo.
+    // They exist because the session binds `pointercancel`/`lostpointercapture` unconditionally,
+    // and that is the point: before M2 an interrupted press left its `pointerup` listener attached
+    // to `window` forever, so the NEXT release anywhere on screen resolved this transport gift.
+    beginPointerSession(e.currentTarget, e.pointerId, { onMove: () => {}, onUp, onCancel: () => {} })
   }, [])
 
   // The one self-gate: no selected card, no `GainUnitsChoice` on offer for it, AND no
