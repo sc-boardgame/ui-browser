@@ -2575,3 +2575,104 @@ export function matchResolveDrawnEventCard(
     ),
   )
 }
+
+// ── Iteration 12, M7 — Surprise Assault: RelocateUnitsChoice (doc
+//    `.../iteration12/04-milestones.md` §2 Wave 3, `07-implementation-seams.md` §§1-3) ────────────
+//
+// Own import lines, appended at the bottom of this file per its own append-only rule; nothing
+// above this line is touched. Registered as the FOURTH (last) entry of `liveGestures.ts`'s
+// `UNIT_DROP_MATCHERS` — disjoint from the three matchers already there by `@type`
+// (`PlayEventCard`/`ResolveDrawnEventCard`, never `MoveUnit`/`TransportUnit`/`Retreat`/`UseRecall`).
+//
+// **Why this composes instead of selecting verbatim, unlike M2/M3's area/route clicks.** A
+// `RelocateUnitsChoice` candidate's own `units` is whichever subset the engine happened to print
+// (`RelocatesUpToNUnitsToAnyPlanet`, `resolutionEditor.ts:764-790` — Surprise Assault offers units
+// from every area at once), not necessarily the exact unit(s) the player just dragged. Requiring a
+// byte-identical match would make the gesture only work when the drag happens to name the SAME
+// subset the engine listed first. So this follows `matchRetreatDrop`'s own precedent one section up
+// this file (see its doc comment): the drag's membership in an OFFERED candidate's `units` decides
+// whether the gesture means a relocation AT ALL — "membership, not identity" — and once it does,
+// `units` is rewritten WHOLESALE to the dragged group via core's own `withResolution`, exactly the
+// way the Retreat picker rewrites `units` wholesale via `withRetreatUnits`. The discarded
+// server-offered subset differs from the dragged one only in the one field about to be replaced.
+//
+// **No `ResolutionModel`/`toResolution` here.** `RelocateUnitsChoice`'s wire shape
+// (`{'@kind', units, planet, areaIndex}`) is built directly, the same directness `withRetreatUnits`
+// uses for `Retreat.units` — there is no split-effect kind-mismatch to guard against reading a
+// single, already-`@type`-filtered resolution kind by hand, so building the object literal is
+// clearer than routing through a model this matcher has no other use for. H11 does not apply here
+// either: this reads `legal`'s own candidates directly, never `ResolutionModel.units.items` (which
+// `resolutionModelsFor` caps at `RESOLUTION_LIST_CAP` for display only).
+//
+// **The composed command still reaches `submitAndReport`'s existing `commandTypeNeedsConfirm`
+// branch — `openConfirmFor`, the console's pre-existing `ResolutionEditor` — exactly like an
+// ordinary `BuildUnit`.** That is deliberate and out of this milestone's file scope:
+// `submitAndReport` is not this matcher's file, and `UNIT_DROP_MATCHERS`'s whole extension contract
+// (this file's own doc comment on the array, `liveGestures.ts`) is "a new mover adds one entry here
+// and one pure matcher in `commandBridge.ts`, and touches nothing else" — there is no dedicated
+// scene handler to add, unlike M2/M3's click-driven `submitEventCardOption` bypass, because there is
+// no new scene registration here at all: the drag already reaches `submitUnitDrop` through
+// `AreaMarkers.tsx`'s existing, untouched `onDrop`. The console panel that opens is pre-loaded with
+// the composed command — the dragged units are already sitting in its `RelocateUnitsChoice.units`
+// field — so its own, already-shipped Confirm control is what finishes the submit.
+import type { ResolveDrawnEventCard } from 'sc-console/core'
+import { withResolution } from 'sc-console/core'
+
+/**
+ * A unit-group drag onto a destination area → the legal `PlayEventCard`/`ResolveDrawnEventCard`
+ * candidates that would relocate the dragged units there, each with its `RelocateUnitsChoice`
+ * substituted to carry exactly the dragged group (see this section's header for why this composes
+ * rather than selecting verbatim).
+ *
+ * Destination resolution mirrors every other planet-targeted matcher in this file:
+ * `index.planetIdMap.toUi(offered.planet)` maps the candidate's OWN engine planet forward for
+ * comparison — the ui id is never parsed back into an engine one (07-implementation-seams.md §2).
+ *
+ * `gesture.memberIndex`, when present, narrows the drag to the ONE named unit — otherwise the whole
+ * dragged group — the identical fallback `matchUnitDrop`'s own doc comment records: an absent or
+ * out-of-range index degrades toward OFFERING more, never toward an inert map.
+ *
+ * `>1` is reachable exactly as it is for `matchGainUnitsChoice`/`matchCardFundedTechnologyPurchase`:
+ * a batch (`PlayEventCard.cards`) can carry more than one card's resolution, and two distinct
+ * legal commands can each offer a relocation to the same destination. The caller defers to the
+ * shared chooser rather than picking one on the player's behalf.
+ */
+export function matchRelocateUnitsDrop(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: { groupId: string; toUiPlanetId: string; toAreaIndex: number; memberIndex?: number },
+): GestureMatch {
+  const members = index.unitsByGroup.get(gesture.groupId) ?? []
+  if (members.length === 0) return match([])
+  const dragged = gesture.memberIndex !== undefined ? members[gesture.memberIndex] : undefined
+  const draggedUnits = dragged !== undefined ? [dragged] : members
+  const draggedKeys = new Set(draggedUnits.map((u) => idKey(u)))
+
+  const seen = new Set<string>()
+  const composed: Command[] = []
+  for (const c of legal) {
+    if (c['@type'] !== 'PlayEventCard' && c['@type'] !== 'ResolveDrawnEventCard') continue
+    const carrier = c as PlayEventCard | ResolveDrawnEventCard
+    for (const entry of carrier.resolutions) {
+      const offered = entry.value
+      if (offered['@kind'] !== 'RelocateUnitsChoice') continue
+      if (offered.areaIndex !== gesture.toAreaIndex) continue
+      if (index.planetIdMap.toUi(offered.planet) !== gesture.toUiPlanetId) continue
+      // Membership, not identity (mirrors `matchRetreatDrop`'s own rule above): the drag only needs
+      // to name ONE unit the server already offered for this destination.
+      if (!offered.units.some((u) => draggedKeys.has(idKey(u)))) continue
+      const resolution: EventCardResolution = {
+        '@kind': 'RelocateUnitsChoice',
+        units: draggedUnits,
+        planet: offered.planet,
+        areaIndex: offered.areaIndex,
+      }
+      const next = withResolution(carrier, entry.key, resolution)
+      const key = idKey(next)
+      if (seen.has(key)) continue
+      seen.add(key)
+      composed.push(next)
+    }
+  }
+  return match(composed)
+}

@@ -307,14 +307,25 @@ describe('a `branch` row records the branch AND its model, and submits nothing',
 
 describe('with WIRED_TARGET_KINDS empty, none of the above renders at all', () => {
   it('Rich Vein still shows its two ordinary candidate buttons and no hint/Cancel row', () => {
-    expect([...WIRED_TARGET_KINDS]).toEqual([])
-    seedSelected()
-    mount()
+    // [Iteration 12, M7] `'unitsToArea'` now ships wired permanently (this milestone's own
+    // commit), same as `'area'`/`'route'` before it — so it is temporarily cleared, along with
+    // anything else a later milestone has added, for the duration of this one check, and restored
+    // afterward (the same save/restore device `eventCardPlay.test.ts`'s own M1 test uses).
+    const kinds = WIRED_TARGET_KINDS as Set<string>
+    const saved = [...kinds]
+    for (const k of saved) kinds.delete(k)
+    try {
+      expect([...WIRED_TARGET_KINDS]).toEqual([])
+      seedSelected()
+      mount()
 
-    expect(rowNamed('undeplete nothing')).toBeDefined()
-    expect(rowNamed(LABEL_CANCEL_TARGETING)).toBeUndefined()
-    expect(container.textContent).not.toContain(HINT_TARGET_BY_KIND.area)
-    // The pre-iteration-12 shape: one button per offered candidate, both of them.
-    expect(rows().length).toBeGreaterThanOrEqual(2)
+      expect(rowNamed('undeplete nothing')).toBeDefined()
+      expect(rowNamed(LABEL_CANCEL_TARGETING)).toBeUndefined()
+      expect(container.textContent).not.toContain(HINT_TARGET_BY_KIND.area)
+      // The pre-iteration-12 shape: one button per offered candidate, both of them.
+      expect(rows().length).toBeGreaterThanOrEqual(2)
+    } finally {
+      for (const k of saved) kinds.add(k)
+    }
   })
 })

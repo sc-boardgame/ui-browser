@@ -184,12 +184,23 @@ describe('activeEventCardTargets — when the board is NOT the input surface', (
   })
 
   it('is null while WIRED_TARGET_KINDS is empty — M1 arms nothing at all', () => {
-    expect([...WIRED_TARGET_KINDS]).toEqual([])
-    seed(BOMBARDEMENT, [play(BOMBARDEMENT, depleteArea('engine-char', 0))])
-    expect(activeEventCardTargets()).toBeNull()
-    expect(eventCardAcceptsAreaClick('char', 0)).toBe(false)
-    expect(eventCardAcceptsRouteClick('route-char-torus')).toBe(false)
-    expect(eventCardAcceptsInPlayCard(cardId(uiEventCardId(21)))).toBe(false)
+    // [Iteration 12, M7] `'unitsToArea'` now ships wired permanently (this milestone's own
+    // commit), same as `'area'`/`'route'` before it — so, like the gate tests below, it is
+    // temporarily cleared for the duration of this one check and restored afterward (the same
+    // save/restore device `eventCardPlay.test.ts`'s own M1 test uses).
+    const kinds = WIRED_TARGET_KINDS as Set<string>
+    const saved = [...kinds]
+    for (const k of saved) kinds.delete(k)
+    try {
+      expect([...WIRED_TARGET_KINDS]).toEqual([])
+      seed(BOMBARDEMENT, [play(BOMBARDEMENT, depleteArea('engine-char', 0))])
+      expect(activeEventCardTargets()).toBeNull()
+      expect(eventCardAcceptsAreaClick('char', 0)).toBe(false)
+      expect(eventCardAcceptsRouteClick('route-char-torus')).toBe(false)
+      expect(eventCardAcceptsInPlayCard(cardId(uiEventCardId(21)))).toBe(false)
+    } finally {
+      for (const k of saved) kinds.add(k)
+    }
   })
 
   it('goes null again the instant `legal` withdraws the offer — never a cached list (H7)', () => {

@@ -345,6 +345,19 @@ const UNIT_DROP_MATCHERS: readonly UnitDropMatcher[] = [
           toAreaIndex: g.toAreaIndex,
         }).candidates
       : [],
+  // ── M7 ── (Iteration 12, Surprise Assault, doc `.../iteration12/04-milestones.md` §2 Wave 3)
+  // Fourth and LAST entry, appended per this array's own rule ("a new mover adds one entry here…
+  // and touches nothing else"): a `RelocateUnitsChoice`-carrying `PlayEventCard`/
+  // `ResolveDrawnEventCard`, composed with the dragged group's own units. See this file's own M7
+  // section (bottom) and `commandBridge.ts`'s M7 section for the full account — in particular why
+  // this needs no new scene handler of its own, unlike M2/M3.
+  (g) =>
+    matchRelocateUnitsDrop(g.legal, g.index, {
+      groupId: g.payload.id,
+      toUiPlanetId: g.toUiPlanetId,
+      toAreaIndex: g.toAreaIndex,
+      memberIndex: g.payload.memberIndex,
+    }).candidates,
 ]
 
 /**
@@ -3688,3 +3701,33 @@ export function handleEventCardRouteClick(uiRouteId: string): boolean {
   void submitEventCardOption(command)
   return true
 }
+
+// ── M7 ── (Iteration 12, Surprise Assault: drag ≤2 units to an area, doc
+//    `.../iteration12/04-milestones.md` §2 Wave 3, `07-implementation-seams.md` §§1-3) ────────────
+//
+// Own import line, own section at the BOTTOM of this file per this file's established append-only
+// convention — no existing import line or function above is touched. Unlike the M2/M3 sections
+// directly above, this milestone adds NO new scene handler and NO new submit function: its whole
+// extension is the new LAST entry of `UNIT_DROP_MATCHERS` above (§"unit drop: the one shared
+// resolver") plus the one pure matcher it calls, `matchRelocateUnitsDrop` (`commandBridge.ts`, its
+// own M7 section). A Surprise Assault relocation reaches the wire through the SAME generic
+// `submitUnitDrop`/`liveAcceptsUnitDrop`/`unitDropCandidates` triple every other unit drag in this
+// file already uses, so `AreaMarkers.tsx` needs no edit and the hover highlight can never disagree
+// with the drop (hookup guide §5.2 — both read this exact matcher list).
+//
+// Disjoint from the three matchers already in `UNIT_DROP_MATCHERS` by `@type`
+// (`PlayEventCard`/`ResolveDrawnEventCard`, never `MoveUnit`/`TransportUnit`/`Retreat`/`UseRecall`)
+// — `commandBridge.test.ts` seeds a `RelocateUnitsChoice` into `legal` and asserts the other three
+// matchers' candidates are byte-for-byte unchanged (`04-milestones.md` §2.6's M7 "done when" row).
+//
+// **A resolved candidate still reaches `submitAndReport`'s existing `commandTypeNeedsConfirm`
+// branch — `openConfirmFor`, the console's pre-existing `ResolutionEditor` — exactly like an
+// ordinary editable `BuildUnit`.** That is deliberately UNCHANGED: `submitAndReport` (the "submit +
+// report" section far above) is not a file this milestone owns, and — unlike M2/M3's click-driven
+// gestures, which needed their OWN bypass (`submitEventCardOption`) because a click has no other
+// route to the wire — this gesture is already registered generically through `AreaMarkers.tsx`'s
+// existing `onDrop`, with nothing here to add a bypass to. The console panel that opens is
+// pre-loaded with the composed command — the dragged units already sit in its
+// `RelocateUnitsChoice.units` field — so its own, already-shipped Confirm control is what finishes
+// the submit ("drag ≤2 units to a destination area, Confirm submits").
+import { matchRelocateUnitsDrop } from './commandBridge'

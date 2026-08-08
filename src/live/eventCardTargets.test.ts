@@ -222,14 +222,18 @@ describe('abstentions project to `{kind:"none"}` (05-testing.md §2 M1)', () => 
 // ── WIRED_TARGET_KINDS — the sequencing device (04-milestones.md §1) ──────────────────────────
 
 describe('WIRED_TARGET_KINDS', () => {
-  it('is EXACTLY {area, route, inPlayCard} as of M5 — each wiring milestone updates this line in its own commit', () => {
+  it('is EXACTLY {area, route, inPlayCard, unitsToArea} as of M7 — each wiring milestone updates this line in its own commit', () => {
     // The acceptance criterion for this milestone, stated as an assertion. M1 shipped this empty;
     // M2 added 'area'; M3 added 'route' — the card the maintainer actually reported; M5 (this
     // commit) adds 'inPlayCard' — the opponents' play-area picker (Saboteur, Informant, The End
     // Draws Near) — its own display wiring (`OpponentPlayAreaPicker.tsx`, `liveReact.ts`) landing
-    // in the SAME commit as this line. The next wiring milestone updates this line again, in ITS
-    // commit.
-    expect([...WIRED_TARGET_KINDS]).toEqual(['area', 'route', 'inPlayCard'])
+    // in the SAME commit as this line. M7 (this commit) adds 'unitsToArea' (Surprise Assault) —
+    // its own map wiring (`commandBridge.ts`'s `matchRelocateUnitsDrop`, its registration as the
+    // last entry of `liveGestures.ts`'s `UNIT_DROP_MATCHERS`) landing in the SAME commit as this
+    // line, a diff that touches this line and nothing under `src/live/commandBridge.ts`/
+    // `liveGestures.ts` is the mistake it is meant to catch. The next wiring milestone updates
+    // this line again, in ITS commit.
+    expect([...WIRED_TARGET_KINDS]).toEqual(['area', 'route', 'inPlayCard', 'unitsToArea'])
   })
 
   it('never contains `none` or `overlay` — neither is a board gesture', () => {

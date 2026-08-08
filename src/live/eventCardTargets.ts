@@ -116,6 +116,15 @@ export const WIRED_TARGET_KINDS: ReadonlySet<EventCardTarget['kind']> = new Set<
   // this file's own M1-era `eventCardTargeting.ts`) and `src/live/liveReact.ts`'s
   // `useOpponentEventCardTargets` hook.
   'inPlayCard',
+  // M7 (iteration 12) — Surprise Assault: drag ≤2 units onto a destination area. Landed in the
+  // same commit as its map wiring: `src/live/commandBridge.ts`'s `matchRelocateUnitsDrop` and its
+  // registration as the last entry of `src/live/liveGestures.ts`'s `UNIT_DROP_MATCHERS`. Unlike
+  // M2/M3 this adds no NEW scene handler — Surprise Assault's design is bucket C
+  // (`needsResolutionEditor`), so `eventCardPlay.ts`'s `WIRED_TARGET_KINDS` gate (bucket B only,
+  // this file's header) never actually reads this entry today; it is added now, in the same commit
+  // as the map wiring it names, so the sequencing rule above holds the day a bucket-C target path
+  // starts consulting it too.
+  'unitsToArea',
 ])
 
 /** The single abstention array, shared so the common case allocates nothing. */
