@@ -41,35 +41,40 @@
  * maintainer prefers a visually distinct second strip, the change is one mount point and one CSS
  * rule — `01-architecture.md` §2.2's own stated alternative, and `06-open-questions.md` Q1.
  *
- * ── The `handoff` plan (M5) ──────────────────────────────────────────────────────────────────
- * `{kind:'handoff', target:'overlayTechnology'}` (Technological Advance/Breakthrough — the only
- * target `eventCardPlay.ts` returns as of M5) renders a real button rather than a bare hint line.
- * Opening the Build overlay is NOT a submit — no command is selected or sent, so this stays
- * outside `submitEventCardOption`'s three-type contract entirely and needs no new `submit*`
- * (`01-architecture.md` §4.4's narrowness rule is about SUBMITTING, which this never does). The
- * click instead bumps `uiStore.buildOverlayOpenRequest`, a plain store write — the state/-bridge
- * `hud/build/BuildOverlay.tsx`'s own effect turns into `openOverlay()`, because `live/hud/**` may
- * never import `hud/build/buildStore` directly (`src/live/importBoundary.test.ts` rule 2). WHICH
- * page opens is still `legal`'s call (`useCardFundedTechnologiesOnOffer`'s `page === null`
- * fallback in `BuildingModal.tsx`) — this component never touches `overlayPageForFrame`.
+ * ── The `handoff` plan (M5/M6b), and its M12 correction ─────────────────────────────────────────
+ * `{kind:'handoff', target:'overlayTechnology'|'overlayUpgrades'}` (Technological
+ * Advance/Breakthrough and Base Construction/Brilliant Engineering) hands off to the Build
+ * overlay. **[Iteration 12, M12 — CORRECTION over M5/M6b's own doc, which is below for history]**
+ * M5/M6b originally rendered a real button here (*"Buy a technology…"* / *"Buy a building or
+ * module…"*) that did nothing but bump `uiStore.buildOverlayOpenRequest`. That button is now
+ * GONE: selecting the card is already an unambiguous statement of intent
+ * (`01-event-card-action-matrix.md` §4.5), so this component bumps the SAME request itself, the
+ * instant the plan becomes one of these two handoffs — see this file's own M12 section at the
+ * bottom (`usePurchaseHandoffAutoOpen`) — and both targets render nothing but the plain hint line
+ * every other handoff target already used. This is the exact `grantedUnitStaging` idiom described
+ * next, one milestone later: *"the overlay opens itself; a button that also 'opens' it would be
+ * the same two-surfaces defect from the other direction."* The bridge itself is UNCHANGED — still
+ * a plain store write, never a submit (`01-architecture.md` §4.4's narrowness rule is about
+ * SUBMITTING, which this never does), still crossing to `hud/build/BuildOverlay.tsx`'s own effect
+ * because `live/hud/**` may never import `hud/build/buildStore` directly
+ * (`src/live/importBoundary.test.ts` rule 2), and WHICH page opens is still `legal`'s call
+ * (`BuildingModal.tsx`'s `page === null` fallbacks) — this component still never touches
+ * `overlayPageForFrame`.
  *
- * ── `overlayUpgrades` (M6b) — the SAME bridge, a different page ────────────────────────────────
- * Base Construction / Brilliant Engineering hand off to `overlayUpgrades`, and the click handler
- * bumps the EXACT SAME `uiStore.buildOverlayOpenRequest` `openTechnologyOverlay` does — opening
- * the overlay is page-agnostic, per this milestone's own brief. Which page it lands on is, once
- * again, `legal`'s call: `useCardFundedBuildingOrModulesOnOffer()`'s own `page === null` fallback
- * in `BuildingModal.tsx`, the `overlayTechnology` story one command over.
+ * *(M5's original account, for the historical record: "the click instead bumps
+ * `uiStore.buildOverlayOpenRequest`… opening the overlay is page-agnostic, per this milestone's
+ * own brief." M6b's account was the exact same sentence one target over. Both are true of the
+ * BRIDGE today; only the trigger — a click vs. an effect — changed.)*
  *
  * ── `grantedUnitStaging` renders a HINT, not a button (defect fix over M3×M7) ───────────────────
- * Deliberately no case for this target below, unlike `overlayTechnology`: `EventCardStaging.tsx`
- * (`hud/event/`) opens itself, unconditionally, off the SAME `legal` presence the classifier is
- * reading to produce this very plan — see that component's header, *"'Open' is emergent, not an
- * action... There is no `openStaging()` anywhere in this repo."* By the time this plan exists, the
- * staging tiles are already on screen. A button that "opens" them would be a second affordance for
- * the one thing the tray selection already did — exactly the two-surfaces defect this fix removes
- * (README D1/D2). So it falls through to the plain hint line below, same as any other
- * not-yet-wired target, and `eventCardPlay.ts` gives it hint text that says so
- * (`HINT_GRANTED_UNIT_STAGING`) rather than the old "use the console for now" line.
+ * `EventCardStaging.tsx` (`hud/event/`) opens itself, unconditionally, off the SAME `legal`
+ * presence the classifier is reading to produce this very plan — see that component's header,
+ * *"'Open' is emergent, not an action... There is no `openStaging()` anywhere in this repo."* By
+ * the time this plan exists, the staging tiles are already on screen. A button that "opens" them
+ * would be a second affordance for the one thing the tray selection already did — exactly the
+ * two-surfaces defect this fix removes (README D1/D2). So it falls through to the plain hint line
+ * below, same as every handoff target now does (M12), and `eventCardPlay.ts` gives it hint text
+ * that says so (`HINT_GRANTED_UNIT_STAGING`) rather than the old "use the console for now" line.
  *
  * ── [Iteration 12, M1] The `branch` and `target` plans ───────────────────────────────────────────
  * Two more branches, and the governing rule is the one this whole iteration derives from: *the
@@ -110,6 +115,7 @@
  * H10 — never re-derived here). Still inside `.live-commands`, so it inherits
  * `data-event-card-surface` the same way the `branch`/`target` rows above already do.
  */
+import { useEffect } from 'react'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useUiStore } from '../../state/uiStore'
 import {
@@ -143,15 +149,6 @@ function ConsoleEscapeRow() {
       open in console ▸
     </button>
   )
-}
-
-/** [Iteration 11, M5] Opens the Build overlay for the `overlayTechnology` handoff — see this
- *  file's header. A plain store write, never a submit: no `Command` is selected or sent.
- *
- *  [Iteration 11, M6b] Reused VERBATIM for `overlayUpgrades` too (called from that branch below) —
- *  opening the overlay is page-agnostic, so there is no second `open*Overlay` function to write. */
-function openTechnologyOverlay(): void {
-  useUiStore.getState().requestBuildOverlayOpen()
 }
 
 /** [Iteration 12, M1] The way back — see `LABEL_CANCEL_TARGETING`'s own header. Clearing the tray
@@ -261,6 +258,11 @@ function ConfirmTransportRelocateRow() {
 }
 
 export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
+  // [Iteration 12, M12] Called unconditionally, before any of the kind-narrowed early returns
+  // below, per the Rules of Hooks — see this file's own M12 section at the bottom for what it
+  // does and why it is safe against the open/close loop hazard.
+  usePurchaseHandoffAutoOpen(plan)
+
   if (plan.kind === 'confirm') {
     return (
       <button
@@ -341,18 +343,12 @@ export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
   }
 
   if (plan.kind === 'handoff') {
-    // [Iteration 11, M5/M6b] `overlayTechnology` and `overlayUpgrades` both open the SAME Build
-    // overlay through the SAME store bridge — opening it is page-agnostic. `grantedUnitStaging`
-    // is DELIBERATELY left out of this if-chain forever, not just "not yet" — see this file's
-    // header: the staging area already opens itself off the same `legal` fact this plan is built
-    // from, so a button here would be a second surface for one action.
-    if (plan.target === 'overlayTechnology' || plan.target === 'overlayUpgrades') {
-      return (
-        <button type="button" className="live-commands__row" onClick={openTechnologyOverlay}>
-          {plan.hint}
-        </button>
-      )
-    }
+    // [Iteration 12, M12] Every handoff target renders the SAME plain hint line now, `overlayTechnology`
+    // /`overlayUpgrades` included — `usePurchaseHandoffAutoOpen` above already opened the Build
+    // overlay for those two, and `grantedUnitStaging`'s own staging area already opens itself off
+    // the same `legal` fact. A button here for either would be hazard H2 — a second surface for
+    // one `legal` fact — so there is exactly one: the effect (or, for `grantedUnitStaging`, the
+    // staging component's own self-gate).
     return <div className="event-card-options__hint">{plan.hint}</div>
   }
 
@@ -362,4 +358,60 @@ export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
       <ConsoleEscapeRow />
     </>
   )
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+// [Iteration 12, M12 — doc `.../iteration12/01-event-card-action-matrix.md` §4.5] The purchase
+// handoff's own auto-open effect. Own headed section, appended below everything else in this
+// file; nothing above this line (other than the one `usePurchaseHandoffAutoOpen(plan)` call site
+// inside `EventCardOptionsRow`, commented there) belongs to M12.
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Opens the Build overlay itself the instant the selected card's plan becomes a purchase handoff
+ * (`overlayTechnology`/`overlayUpgrades`) — the granted-unit staging area's own idiom
+ * (`EventCardStaging.tsx`'s header: *"'Open' is emergent, not an action"*), applied to the ONE
+ * other handoff family that used to need a press. Bumps the exact same
+ * `uiStore.buildOverlayOpenRequest` pulse the old button used to bump on click
+ * (`hud/build/BuildOverlay.tsx`'s own request-watching effect, unchanged by this milestone) — only
+ * the TRIGGER moved, from a `pointerdown`/`click` to this effect.
+ *
+ * ── Why this can never become an open/close loop (the hazard this milestone's brief names as the
+ *    most likely way it goes wrong) ──────────────────────────────────────────────────────────────
+ * The effect's dependency array is two PRIMITIVES — `isPurchaseHandoff` (a boolean) and
+ * `selectedCardId` (the tray's own selection cursor) — never the `plan` object itself, which is a
+ * fresh value every render. So the effect only re-fires on a genuine EDGE: the plan just became
+ * one of these two handoffs, or the player selected a DIFFERENT card that also is one. It does
+ * NOT re-fire on:
+ *
+ *  - an unrelated re-render while the SAME card stays selected and the plan stays the SAME handoff
+ *    (a new `legal` frame, a sibling store update, …) — `isPurchaseHandoff` and `selectedCardId`
+ *    both compare equal to their previous values, so React skips the effect entirely;
+ *  - the player closing the overlay with its own `×` (`buildStore.closeOverlay()`) — that write
+ *    lives entirely in `hud/build/buildStore`, which this effect never reads, so closing it cannot
+ *    itself trigger a re-run of this hook, and even if some UNRELATED re-render did happen to run
+ *    it again, the deps guard above means it would not call `requestBuildOverlayOpen()` a second
+ *    time for the same selection.
+ *
+ * Reselecting the SAME card (deselect, then select again) DOES reopen it — `selectedCardId` goes
+ * `id → null → id`, a genuine edge each way — which is the "sensible state" this milestone's brief
+ * asks for: the player who dismissed the overlay can always get it back by working the tray, the
+ * same way `EventCardStaging.tsx`'s own dismiss-is-a-no-op modal relies on deselecting the card as
+ * ITS way back (this file's header, `LABEL_CANCEL_TARGETING`).
+ *
+ * `useEventCardPlayStore` is already imported by this file (`cancelTargeting` above uses it), so
+ * this adds no new cross-module dependency; `useUiStore` likewise, previously only for
+ * `openConsolePanel`'s sibling `useConsoleStore` import — now also read here for the SAME
+ * `buildOverlayOpenRequest` field the removed `openTechnologyOverlay` click handler used to write.
+ */
+function usePurchaseHandoffAutoOpen(plan: EventCardPlayPlan): void {
+  const selectedCardId = useEventCardPlayStore((s) => s.selectedCardId)
+  const isPurchaseHandoff =
+    plan.kind === 'handoff' && (plan.target === 'overlayTechnology' || plan.target === 'overlayUpgrades')
+  useEffect(() => {
+    if (isPurchaseHandoff) useUiStore.getState().requestBuildOverlayOpen()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `selectedCardId` is the edge signal
+    // on purpose (see this function's own header); `requestBuildOverlayOpen` is a stable action
+    // read via `.getState()`, never through the reactive selector, so it is deliberately not a dep.
+  }, [isPurchaseHandoff, selectedCardId])
 }
