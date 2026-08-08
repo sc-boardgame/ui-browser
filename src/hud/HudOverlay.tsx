@@ -94,6 +94,7 @@ import { ConfirmModal } from './common/ConfirmModal'
 import { ConsolePanel } from '../console/ConsolePanel'
 import { LiveHud } from '../live/hud/LiveHud'
 import { SetupStaging } from './setup/SetupStaging'
+import { SetupRotateButtons } from './setup/SetupRotateButtons'
 import { FactionPicker } from './setup/FactionPicker'
 import { CombatViewport } from './combat/CombatViewport'
 import { EventCardTray } from './event/EventCardTray'
@@ -124,6 +125,12 @@ export function HudOverlay() {
         {/* [Iteration 7, Stream B, doc 03 §3] Setup staging area — mounted unconditionally; see
             this file's header and SetupStaging.tsx's own for the render gate. */}
         <SetupStaging />
+        {/* [Iteration 13, M14, doc `.../iteration13/02-platform-foundations.md` §5.3] The Setup
+            planet rotate buttons — a maintainer ruling, closing Q2. Unconditional mount, own
+            fixed-position element (deliberately NOT a child of <SetupStaging> — hazard H14, see
+            SetupRotateButtons.tsx's own header); renders null outside live mode and outside the
+            two planet-placement steps. */}
+        <SetupRotateButtons />
         {/* [Iteration 7, Stream A, doc 02 §7] The Setup faction picker — unconditional mount,
             renders null outside CHOOSE_FACTIONS (see this component's own header). */}
         <FactionPicker />

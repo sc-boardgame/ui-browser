@@ -1738,15 +1738,47 @@ export function trackSetupPlacementPointer(clientX: number, clientY: number): vo
 }
 
 /**
+ * Step the hovered Setup-planet candidate to the next (`direction === 1`) or previous
+ * (`direction === -1`) alternative sharing its grid cell (`cycleCandidateIndex` — a SELECTION
+ * among `setupPlanetCandidates`, never a computed rotation: see `setupPlacementCycle.ts`'s
+ * header). The ONE walk, shared by every caller that can step it — the mousewheel
+ * (`handleSetupPlacementWheel` below) and M14's two rotate buttons
+ * (`hud/setup/SetupRotateButtons.tsx`) — per doc `.../iteration13/02-platform-foundations.md`
+ * §5.3's "one function, so the two can never disagree". This is, by construction, the ONLY caller
+ * of `cycleCandidateIndex` in this file.
+ *
+ * Returns whether a cycle actually happened — `false` when there is no `'setupPlanet'` drag, no
+ * hovered candidate, or the hovered candidate has no sibling at its cell. **This is a DIFFERENT
+ * question from `handleSetupPlacementWheel`'s return value** (doc 02 §5.3's ⚠️, hazard H15): that
+ * one means "consumed for the whole drag, so suppress map zoom"; this one means "a step happened".
+ * Callers that need the zoom-suppression semantics (the wheel) must NOT return this value
+ * directly — see that function's own doc comment.
+ */
+export function cycleSetupPlacement(direction: 1 | -1): boolean {
+  const store = useSetupPlacementStore.getState()
+  if (store.dragging?.kind !== 'setupPlanet') return false
+  if (store.hoveredIndex === null) return false
+  const current = store.hoveredIndex
+  const next = cycleCandidateIndex(store.candidates, current, direction)
+  if (next === current) return false
+  store.setHoveredIndex(next)
+  return true
+}
+
+/**
  * Wheel input during a Setup PLANET drag (the mousewheel-rotate feature, requested after a live
- * playtest). Each notch steps `hoveredIndex` to the next/previous candidate sharing the hovered
- * ghost's grid cell (`cycleCandidateIndex` — a SELECTION among `setupPlanetCandidates`, never a
- * computed rotation: see `setupPlacementCycle.ts`'s header). Returns whether the wheel notch was
- * consumed by the drag — `true` for the ENTIRE duration of a `'setupPlanet'` drag, regardless of
- * whether there was anything to cycle to, so the caller (`usePanZoom.ts`'s wheel handler) knows to
- * skip the map zoom even when nothing is hovered (off-ghost, or the empty-map board-wide case) or
- * the hovered candidate has no sibling. "Disable zoom while a planet is dragged" applies to the
- * whole drag, not just the moments a cycle actually happens.
+ * playtest). Each notch steps `hoveredIndex` via {@link cycleSetupPlacement}. Returns whether the
+ * wheel notch was consumed by the drag — `true` for the ENTIRE duration of a `'setupPlanet'` drag,
+ * regardless of whether there was anything to cycle to, so the caller (`usePanZoom.ts`'s wheel
+ * handler) knows to skip the map zoom even when nothing is hovered (off-ghost, or the empty-map
+ * board-wide case) or the hovered candidate has no sibling. "Disable zoom while a planet is
+ * dragged" applies to the whole drag, not just the moments a cycle actually happens.
+ *
+ * ⚠️ **Deliberately does NOT return {@link cycleSetupPlacement}'s result** (doc 02 §5.3, hazard
+ * H15): folding the two together would silently re-enable map zoom mid-drag whenever a wheel
+ * notch found nothing to cycle to — a regression of a shipped fix, with no test failing. The two
+ * meanings ("consumed" vs. "cycled") are computed independently and only the first is returned
+ * here.
  *
  * Gated at the entry point like every other live gesture (mock mode has no Setup gesture at all —
  * mirrors `releaseSetupPlacementDrag`'s identical guard): in mock mode this returns `false`
@@ -1756,10 +1788,7 @@ export function handleSetupPlacementWheel(deltaY: number): boolean {
   if (!liveModeActive()) return false
   const store = useSetupPlacementStore.getState()
   if (store.dragging?.kind !== 'setupPlanet') return false
-  if (store.hoveredIndex !== null) {
-    const next = cycleCandidateIndex(store.candidates, store.hoveredIndex, deltaY > 0 ? 1 : -1)
-    store.setHoveredIndex(next)
-  }
+  cycleSetupPlacement(deltaY > 0 ? 1 : -1)
   return true
 }
 
