@@ -173,6 +173,11 @@ const SCROLL_CONTAINERS: Array<{ file: string; selector: string; value: RegExp; 
   // displayed" with nothing to scroll. Both scroll one axis now, and say so.
   { file: 'console/ConnectBar.css', selector: '.console-connect', value: /pan-x/, note: 'console connect/seat bar — wider than the panel on a phone' },
   { file: 'console/ConsolePanel.css', selector: '.console-tabbar', value: /pan-x/, note: 'console Log/Actions/Overview tab bar — ~208px of min-content' },
+  // Maintainer, live device: the Overview tab's OWN screen tabs ("status", "board", "planet", …)
+  // used to `flex-wrap: wrap` and stacked into three or four rows on a phone. Now one nowrap row
+  // that scrolls — which without this `touch-action` would be unscrollable by finger, since
+  // `#app-root { touch-action: none }` suppresses panning in every descendant that does not opt in.
+  { file: 'console/ScreenView.css', selector: '.console-tabs', value: /pan-x/, note: 'console Overview screen tabs — 7 tabs, ~300px of min-content' },
   // Other milestones' own scroll containers — read-only regression pins, see this file's header.
   { file: 'hud/bottom/BottomBar.css', selector: '.hud-bottom-bar', value: /pan-x/, note: 'BottomBar — M7-owned' },
   { file: 'hud/event/EventCardTray.css', selector: '.event-card-tray__stack', value: /pan-y/, note: 'event card tray — M10-owned' },

@@ -7,19 +7,39 @@
 /* ---- shared bits ---- */
 
 .build-modal,
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   TYPE SCALE (maintainer, live device): *"The 'Next step' button in the building ui appears too
+   large on mobile device taking away too much space. Also the headlines for the different building
+   sections (eg. 'Buildings', 'Modules', 'Base', 'Units', 'Spawning Pool', ...) are way too large."*
+
+   Every `font-size` in this file was a BARE px value — this stylesheet was never swept when
+   Iteration 13 introduced `--ui-scale`/`--ui-font-scale`. M8 scaled this overlay's grid TRACKS and
+   canvas heights and stopped there, so on a phone every box shrank around type that did not: a
+   15px panel title and an 11px uppercase section heading inside an Inventory content box that is
+   ~86px wide at 393x852. The headings were not large in absolute terms; they were large relative
+   to everything else, which is exactly what the report describes.
+
+   All 26 of them now read `calc(Npx * var(--ui-font-scale))`, per doc 03 §2.3: TYPE takes
+   `--ui-font-scale` (floored at 0.85 so text stays legible), never `--ui-scale` (floored at 0.5)
+   directly. Box geometry — the button paddings below — takes `--ui-scale`, because a button's
+   padding is geometry, not type. Both are exactly `1` at >=1280x720, so every value in this file
+   resolves to its shipped px on desktop (hazard H8) and `BuildOverlay.tileOverflow.test.ts`
+   asserts that rather than assuming it.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+
 .staging-modal {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
   color: #d6e2e0;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale));
 }
 
 .build-modal__title,
 .staging-modal__title {
   margin: 0 0 var(--space-2);
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-font-scale));
   font-weight: 600;
   letter-spacing: 0.04em;
   color: #eaf3f1;
@@ -33,7 +53,7 @@
    treatment rather than inventing a third heading style. */
 .build-modal__panel-title {
   margin: 0 0 2px;
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-font-scale));
   font-weight: 600;
   letter-spacing: 0.04em;
   color: #eaf3f1;
@@ -41,7 +61,7 @@
 
 .build-modal__title--sub {
   margin: 0 0 var(--space-2);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale));
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -50,7 +70,7 @@
 
 .build-modal__subtitle {
   margin: 0 0 var(--space-1);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale));
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -66,9 +86,35 @@
 
 /* ---- building modal: top flat purchases ---- */
 
+/* [maintainer, live device — SECOND report on these two tiles] *"In the building ui, worker and
+   transport tiles still appear way too large on mobile device."*
+
+   "Still" is accurate, and the earlier fix was not wrong — it was incomplete, because it addressed
+   the ART and this is about the BOX. That pass scaled `.build-model-tile__canvas`'s height with
+   `--ui-scale`, so a worker's icon now draws at ~35px tall on a phone, the same height as a unit
+   tile's model. What it left alone is this grid: `1fr 1fr` gives each of the two tiles HALF the
+   Inventory panel, while every unit tile next to them sits in a `minmax(calc(78px * var(--ui-scale)),
+   1fr)` track. So the worker and transport tiles kept rendering as two wide slabs — bordered,
+   backgrounded, several times the width of the tiles directly below them — with a correctly-sized
+   icon marooned in the middle of each. Relative size is what a person sees, and by that measure
+   they were still way too large.
+
+   They now take the SAME track definition as `.build-modal__unit-grid` above, referenced rather
+   than restated, so the two grids cannot drift: a worker tile is a unit tile's size, on every
+   viewport, by construction.
+
+   ⚠ DESKTOP MOVES HERE, and it is the one place in this task where it does. At 1920x1080 the
+   Inventory's ~469.6px content box previously gave two ~231px tiles and now gives five ~87.5px
+   tracks, so the worker and transport tiles shrink to a unit tile's size there too and sit at the
+   start of a five-column row. That is a deliberate call, not an oversight: the alternative is a
+   width cap that only binds on small screens, i.e. two different layouts for the same two tiles,
+   which is precisely what this repo's mobile rule exists to avoid ("a phone gets the same UI,
+   smaller; it is never a different UI"). The maintainer reported the phone; the desktop rendering
+   was the same defect, less visible. Flagged in the commit message so it is a decision on the
+   record rather than a surprise. */
 .build-modal__flat {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fill, minmax(calc(78px * var(--ui-scale)), 1fr));
   gap: var(--space-2);
   flex-shrink: 0;
 }
@@ -151,14 +197,17 @@
 
 .build-modal__next-step-hint {
   margin: 0;
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-font-scale));
   font-style: italic;
   color: #9aa3b5;
 }
 
 .build-modal__next-step-button {
-  padding: 7px 12px;
-  font-size: 13px;
+  /* Geometry, so `--ui-scale` (not `--ui-font-scale`): at 393x852 this was 7/12px of padding
+     around 13px type inside a panel ~86px wide — the button alone claimed a visible slice of the
+     Inventory's height for no information. Exactly `7px 12px` at `--ui-scale: 1`. */
+  padding: calc(7px * var(--ui-scale)) calc(12px * var(--ui-scale));
+  font-size: calc(13px * var(--ui-font-scale));
   font-weight: 600;
   color: #eaf3f1;
   background: rgba(58, 208, 176, 0.16);
@@ -184,7 +233,7 @@
 .build-modal__strategy-tile {
   margin: var(--space-2) 0;
   padding: 10px 12px;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-font-scale));
   color: #eaf3f1;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -201,7 +250,7 @@
 .build-modal__strategy-decline {
   flex: 1 1 0;
   padding: 7px 12px;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-font-scale));
   font-weight: 600;
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -275,7 +324,7 @@
   margin: 0;
   padding-bottom: 2px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale));
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -390,7 +439,7 @@
 }
 
 .build-model-tile__label {
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-font-scale));
   color: #c3ccdb;
   text-align: center;
   white-space: nowrap;
@@ -442,7 +491,7 @@
   width: max-content;
   max-width: 140px;
   transform: translateX(-50%);
-  font-size: 9px;
+  font-size: calc(9px * var(--ui-font-scale));
   font-style: italic;
   line-height: 1.2;
   color: #eaf3f1;
@@ -497,7 +546,7 @@
 }
 
 .build-purchase-tile__cost {
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-font-scale));
   color: #9aa3b5;
   text-align: center;
 }
@@ -540,7 +589,7 @@
 
 .build-modal__hint-line {
   margin: 0 0 var(--space-1);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale));
   color: #9aa3b5;
   flex-shrink: 0;
 }
@@ -592,7 +641,7 @@
   aspect-ratio: 92 / 129;
   padding: 4px;
   text-align: center;
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-font-scale));
   color: #c3ccdb;
   background: rgba(255, 255, 255, 0.05);
   border: 1px dashed rgba(255, 255, 255, 0.22);
@@ -618,7 +667,7 @@
 .build-modal__inventory-nav-arrow {
   flex-shrink: 0;
   padding: 5px 10px;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-font-scale));
   font-weight: 600;
   color: #c3ccdb;
   background: rgba(255, 255, 255, 0.04);
@@ -637,7 +686,7 @@
 .build-modal__inventory-nav-label {
   flex: 1 1 auto;
   text-align: center;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale));
   font-weight: 600;
   color: #c3ccdb;
   text-transform: uppercase;
@@ -672,7 +721,7 @@
 
 .staging-modal__clear {
   padding: 3px 10px;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale));
   color: #d6e2e0;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.15);
@@ -709,7 +758,7 @@
   margin: 0;
   padding-top: var(--space-1);
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale));
   font-style: italic;
   color: #9aa3b5;
 }
@@ -745,7 +794,7 @@
   border: 1px solid rgba(58, 208, 176, 0.6);
   border-radius: var(--radius-sm);
   color: #eaf3f1;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale));
   pointer-events: none;
   user-select: none;
 }
@@ -836,6 +885,13 @@
 /* `flex-shrink: 0` states what already happened by accident: an item's automatic minimum size
    already floored it at min-content, so it never shrank — but that floor disappears the moment
    something in this subtree gains a `min-width: 0`, and a squashed number is worse than a scroll. */
+/* ⚠ The three `font-size` declarations in this readout are the ONE exception to the type sweep at
+   the top of this file, and they are pinned as such by `BuildOverlay.stagingFit.test.ts`: the
+   Requested/Available NUMBERS stay at bare 13/16/10px. They are the figures a player reads to
+   decide whether a purchase is affordable, they already sit at or below doc 03 §2.3's legibility
+   floor, and a previous live-device pass scaled this area's padding, gaps and icon (geometry)
+   while deliberately leaving the numbers alone. The blanket sweep above would have quietly undone
+   that decision. */
 .staging-modal__resource-item {
   display: flex;
   align-items: center;
@@ -886,7 +942,7 @@
   background: rgba(11, 14, 20, 0.85);
   border: 1px solid rgba(58, 208, 176, 0.5);
   border-radius: var(--radius-sm);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale));
   font-weight: 700;
   color: #eaf3f1;
 }
@@ -906,7 +962,7 @@
 
 .inventory-readout__inplay {
   display: block;
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-font-scale));
   font-weight: 700;
   color: #9aa3b5;
   text-align: center;
@@ -923,7 +979,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-font-scale));
   font-weight: 700;
 }
 
