@@ -76,7 +76,6 @@ import { useEventCardHand, useSelectedEventCardWantsTheBoard } from '../../live/
 import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
 import { useEventCardComposeStore } from '../../live/hud/eventCardComposeStore'
 import { eventCardTrayToggleVisible, eventCardTrayVisibility } from '../../live/hud/eventCardTrayVisibility'
-import { isEventCardSelectionSurface } from '../../live/hud/eventCardSurfaces'
 import './EventCardTray.css'
 
 export function EventCardTray() {
@@ -143,34 +142,39 @@ export function EventCardTray() {
     clearCompose()
   }, [selectedCardId, clearCompose])
 
-  // Click-away dismiss — originally a verbatim copy of `CardHand.tsx`'s own effect (`:104-115`): a
-  // pointerdown outside this tray's own container AND outside the (portaled, elsewhere-in-the-DOM)
-  // enlarged card clears the selection.
-  //
-  // [Defect fix, live play] That copy was one exclusion short, and the missing one made the whole
-  // feature inert: a tray selection now also drives the **options row in the Commands bar** (M3)
-  // and the **granted-unit staging area** (M7). Clearing the selection UNMOUNTS those, and a button
-  // removed from the DOM between `pointerdown` and `pointerup` never receives a `click` — so
-  // pressing "Play <card>" did nothing at all. `CardHand.tsx`'s selection drives only an enlarged
-  // image, which is why the original copy was correct there and wrong here. The exclusion is a
-  // declarative opt-in rather than a list of foreign class names, so the NEXT selection-driven
-  // surface cannot ship without it — see `live/hud/eventCardSurfaces.ts`'s header for the full
-  // account, and `EventCardTray.execute.test.tsx` for the regression test that fires a real
-  // `pointerdown` (every earlier test used `.click()`, which never fires one, which is why a fully
-  // green suite shipped this).
-  useEffect(() => {
-    if (selectedCardId === null) return
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as Node | null
-      if (!target) return
-      if (containerRef.current?.contains(target)) return
-      if (target instanceof Element && target.closest('.hud-card-enlarged')) return
-      if (isEventCardSelectionSurface(e.target)) return
-      clearSelection()
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [selectedCardId, clearSelection])
+  /**
+   * ⚠ THE CLICK-AWAY EFFECT THAT LIVED HERE IS DELETED — maintainer, from live play:
+   * *"After clicking the event card to execute it, clicking anywhere outside of the button area
+   * reverts it and I have to click the event card again — this should not be. Only 'Cancel' in the
+   * button area should actually cancel it."*
+   *
+   * It cleared `selectedCardId` on any `document` `pointerdown` outside the tray, minus a growing
+   * list of exclusions. That was right when a selection did nothing but enlarge a card — the idiom
+   * was copied from `CardHand.tsx`, where it still is right. It stopped being right the moment a
+   * selection began driving a TARGETING SESSION: the options row in the Commands bar, the
+   * granted-unit staging area, the board's own click-to-target handler. **The board is where the
+   * player must press to target, and pressing it cancelled the thing they were targeting with.**
+   *
+   * The exclusion list was the symptom, not the fix. It had already grown a `.hud-card-enlarged`
+   * case and then a whole declarative registry (`live/hud/eventCardSurfaces.ts`,
+   * `data-event-card-surface`) after a previous defect where one missing exclusion made "Play
+   * <card>" inert — a button unmounted between `pointerdown` and `pointerup` never receives a
+   * `click`. Every new selection-driven surface had to remember to enrol. The map cannot enrol: it
+   * is not a selection surface, it is the target.
+   *
+   * **Nothing replaces it, because a replacement already exists.** `EventCardOptionsRow`'s own
+   * header states the contract: *"Cancel is not optional. `eventCardTrayToggleVisible` returns
+   * `false` once a card is selected, so once the tray auto-hides there is no other way back to the
+   * card row."* Cancel clears the same selection through the same store write. The two effects
+   * below — clear when the phase closes, clear when the card stops being selectable — are the
+   * safety nets for a selection going stale, and they are untouched; what is gone is only the one
+   * that fired on a deliberate press somewhere else.
+   *
+   * `live/hud/eventCardSurfaces.ts` and its `data-event-card-surface` markers are left in place:
+   * they are still read by `OpponentPlayAreaPicker`'s own listener, so removing them is a separate
+   * change with its own blast radius, not a tidy-up to fold in here.
+   */
+
 
   const clickCard = useCallback((id: CardId) => select(id), [select])
 

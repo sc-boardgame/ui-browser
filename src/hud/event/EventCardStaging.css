@@ -1,3 +1,18 @@
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   TYPE AND BOX SCALE (maintainer, live device): *"that staging area appears way too big on mobile
+   devices"* — the granted-transport / granted-unit staging that Emergency Reroute opens.
+
+   Every fixed dimension in this file was a BARE px value: a 98px tile holding a 64x64 art box, with
+   13/12/11/9px type and a 6/10px button. None of it was swept when Iteration 13 introduced
+   `--ui-scale`/`--ui-font-scale`, so on a phone this panel rendered at its full desktop size while
+   the HUD around it shrank to half — which is what "way too big" describes, and it is the same
+   defect, in the same shape, that `BuildOverlay.css` carried until the Build overlay's own report.
+
+   Split by what each value IS, per doc 03 §2.3/§2.4: TYPE takes `--ui-font-scale` (floored at 0.85
+   so text stays legible), BOX GEOMETRY takes `--ui-scale` (floored at 0.5). Both are exactly `1` at
+   >=1280x720, so every value here resolves to its shipped px on desktop (hazard H8).
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+
 /**
  * EventCardStaging chrome (Iteration 11, M7, doc
  * `.../iteration11/03-resolution-kinds/01-gainUnits.md`). The `<Modal>` shell itself (position,
@@ -19,7 +34,7 @@
 
 .event-card-staging__title {
   margin: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-font-scale));
   font-weight: 700;
   letter-spacing: 0.04em;
   color: #cfd6e4;
@@ -28,7 +43,7 @@
 
 .event-card-staging__hint {
   margin: 0 0 var(--space-1);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale));
   color: #7b8394;
 }
 
@@ -44,7 +59,7 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  width: 98px;
+  width: calc(98px * var(--ui-scale));
   padding: var(--space-1);
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(58, 208, 176, 0.3);
@@ -61,8 +76,8 @@
 /* Square, so an upright unit model's silhouette isn't stretched — the same box Setup's own tiles
    use, at this surface's slightly wider tile width. */
 .event-card-staging__tile-canvas {
-  width: 64px;
-  height: 64px;
+  width: calc(64px * var(--ui-scale));
+  height: calc(64px * var(--ui-scale));
   border-radius: var(--radius-sm);
   pointer-events: none;
 }
@@ -74,7 +89,7 @@
   text-align: center;
   white-space: normal;
   overflow-wrap: anywhere;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale));
   line-height: 1.25;
   color: #e8edf2;
 }
@@ -82,7 +97,7 @@
 /* [Iteration 12, M9] The transport tile's "N/count picked" progress line — Invasion Preparation's
    two-route case only. Mirrors `hud/setup/SetupStaging.css`'s own `.setup-staging__tile-status`. */
 .event-card-staging__tile-status {
-  font-size: 9px;
+  font-size: calc(9px * var(--ui-font-scale));
   color: #7b8394;
   text-align: center;
 }
@@ -93,8 +108,8 @@
    the other's stylesheet). */
 .event-card-staging__confirm {
   align-self: flex-start;
-  padding: 6px 10px;
-  font-size: 12px;
+  padding: calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale));
+  font-size: calc(12px * var(--ui-font-scale));
   color: #e8edf2;
   background: rgba(58, 208, 176, 0.14);
   border: 1px solid rgba(58, 208, 176, 0.4);
