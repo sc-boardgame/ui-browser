@@ -24,62 +24,50 @@
  * phase-strip box and the menu button (+ its popover) re-enable `pointer-events: auto`
  * on themselves.
  *
- * ## Iteration 8 (E.2, doc 06 §4) — the popover becomes the combat-viewport debug menu
+ * ## The menu (maintainer request — this task)
  *
- * The old placeholder popover (`Menu` / "Not implemented in this prototype.") is now a real
- * `role="menu"` with `role="menuitem"` buttons that seed and open the prototype's example battles
- * (`hud/combat/fixtures/exampleBattle.ts`) into `state/combatStore.ts`. No item is gated on
- * mock-vs-live (doc 06 §4's table): opening a fixture over the real map in live mode is how a
- * reviewer checks the viewport's z-layering against the console panel and toasts. The original
- * TODO's information is **kept, not deleted** — the popover still carries a note that this is a
- * debug affordance and that save/load/options remain unimplemented.
+ * The popover is now the app's **player-facing** menu, with exactly three items:
  *
- * ### A third item (this task) — unblocking the mock-mode step 6 deadlock
+ * | Item | What it does |
+ * |---|---|
+ * | **Open Manager** | Navigates to the manager, `runtimeConfig.ts`'s `managerUrl()` — an operator value, not a constant. |
+ * | **Open Console** | Opens the console panel (`consoleStore.open`), which used to have its own screen-edge tab. |
+ * | **Forfeit Game** | **Deliberately inert.** See below. |
  *
- * `EXAMPLE_BATTLE` deliberately makes the viewer the DEFENDER (README D3's own test — see that
- * fixture's header). But `PLACE_COMBAT_CARDS` always opens with the ATTACKER acting first
- * (`combatStore.ts`'s `COMBAT_STEP6_FIRST_PLACER`), and only the screen-right ("viewer") hand
- * cluster is ever a drag source (the maintainer's own rule — "the current player is always on the
- * right side"). Put together, mock-mode step 6 was hard-deadlocked: nothing was ever draggable, and
- * card placement could not be tested at all from this client. Rather than touch `EXAMPLE_BATTLE`
- * (which would delete the one fixture proving handedness never regresses), this adds a THIRD item,
- * **"Open combat view (as attacker)"**, that opens `EXAMPLE_BATTLE_ATTACKER_VIEW` — the identical
- * battle with the viewer moved to the attacker's seat instead — so either half of step 6 is
- * driveable from this one client by picking the right menu item. See `exampleBattle.ts`'s own
- * CORRECTION for the full diagnosis and what has to flip beyond `viewer` to keep the derived
- * fixture internally consistent.
+ * ### ⚠ The debug section was DELETED, not hidden
  *
- * ### The reseed-vs-preserve resolution (flagged by A.2, resolved here)
+ * The three "Open combat view …" items and their `Debug` heading are gone on the maintainer's
+ * instruction (*"In the menu remove the entire debug section"*), and with them the fixture
+ * reseed-vs-preserve machinery this file used to carry: `openCombat` vs a bare `{ open: true }`
+ * write, and the `lastFixtureRef` that chose between them. That resolution is not lost, only
+ * unused — it is `combatStore.openCombat`'s own documented contract, and
+ * `hud/combat/fixtures/exampleBattle.ts` still exists with its headers intact, so the fixtures stay
+ * reachable from a test or a console poke. **What went away is only this menu's entry point to
+ * them**, which is what was asked for. If a debug entry point is ever wanted again, it belongs
+ * behind something a player cannot reach by accident rather than back in the player's menu.
  *
- * `combatStore.openCombat` is a **full reseed** by contract ("seed + show", doc 06 §1.1) — but doc
- * 07 §7 step 11's live-verification script requires that reopening the debug battle after a drag
- * shows the unit where it was dropped, because `close()` deliberately preserves state. Calling
- * `openCombat(EXAMPLE_BATTLE)` unconditionally on every click would reseed every time and silently
- * discard that drag, defeating `close()`'s own contract.
+ * ### ⚠ "Forfeit Game" is intentionally not wired to anything
  *
- * Resolution: `openDebugFixture` below remembers (via a `ref`, scoped to this component instance)
- * which fixture object was last opened. Clicking the **same** menu item again reopens by writing
- * `{ open: true }` directly (`combatStore.openCombat`'s own doc comment names this as the intended
- * escape hatch) instead of reseeding, so any `assignSupport`/`unassignSupport` the player made
- * survives a close/reopen round-trip. Clicking a **different** item — switching fixtures, now among
- * three (this task adds the third) — calls `openCombat` for real, because a fixture switch is a
- * deliberate reseed, not a reopen: doc 06 §3.2 exists specifically so the wide row is reachable on
- * demand, and a switch that silently preserved one fixture's drag state onto a different fixture's
- * unit ids would be incoherent. The rule is symmetric across all three items, not special-cased per
- * pair — the ref simply compares fixture object identity.
- * See `TopBar.test.tsx`'s "reseed-vs-preserve" block for both directions pinned as tests, and
- * `docs/agents/tasks/iteration8/06-fixture-store-and-debug-entry.md` §4 / `07-*.md` §7 for the
- * CORRECTION blocks recording this.
+ * The maintainer asked for the item *"(not yet connected to anything)"*. It renders `disabled`
+ * rather than as a live button with an empty handler, on the principle that a control which looks
+ * clickable and silently does nothing reads as broken, whereas a disabled one with a title reads as
+ * unfinished — which is the truth. There is no forfeit command in the bridge to call yet; wiring it
+ * is deleting `disabled` and calling that command, nothing else here changes.
+ *
+ * ### Why "Open Console" is a plain store write
+ *
+ * `useConsoleStore.setState({ open: true })` — the same one-liner `live/hud/EventCardOptionsRow.tsx`
+ * already uses for its own "open in console" escape hatch, so there is one way to open the panel and
+ * not two. The panel's own staleness refresh (its B4c fix: a panel opened after a quiet period must
+ * not show a stale view) used to hang off its screen-edge toggle's click handler, which this task
+ * removes; `ConsolePanel.tsx` now runs it from an effect on `open` instead, so it covers every
+ * opener — this menu item, the escape hatch, and anything added later — rather than only the one
+ * that happened to own the button. See that file's own note.
  */
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useGameStore } from '../../state/gameStore'
-import { useCombatStore } from '../../state/combatStore'
-import type { CombatState } from '../combat/combatTypes'
-import {
-  EXAMPLE_BATTLE,
-  EXAMPLE_BATTLE_ATTACKER_VIEW,
-  EXAMPLE_BATTLE_WIDE,
-} from '../combat/fixtures/exampleBattle'
+import { useConsoleStore } from '../../console/consoleStore'
+import { managerUrl } from '../../platform/runtimeConfig'
 import type { Phase } from '../../engine/types'
 import './TopBar.css'
 
@@ -91,22 +79,30 @@ export function TopBar() {
 
   const specialLabel = phase === 'SETUP' ? 'Setup' : phase === 'GAME_OVER' ? 'Game Over' : null
 
-  // See the file header's "reseed-vs-preserve resolution" for why this is a ref (not store
-  // state): it tracks which fixture OBJECT this menu last opened, purely to decide whether the
-  // next click should reseed or just reopen. It intentionally does not survive a TopBar remount —
-  // there is exactly one TopBar for the app's lifetime, so that never happens in practice.
-  const lastFixtureRef = useRef<CombatState | null>(null)
-
-  function openDebugFixture(fixture: CombatState): void {
-    if (lastFixtureRef.current === fixture) {
-      // Same fixture already loaded (possibly mutated by a drag since it was first opened) —
-      // reopen without reseeding, so doc 07 §7 step 11 holds: close() preserves state.
-      useCombatStore.setState({ open: true })
-    } else {
-      useCombatStore.getState().openCombat(fixture)
-      lastFixtureRef.current = fixture
-    }
+  /**
+   * Opens the manager in a NEW TAB (maintainer ruling — an earlier pass navigated this tab, which
+   * would have dropped the player out of a live game to look something up).
+   *
+   * `'noopener,noreferrer'`: `noopener` is the load-bearing half — without it the opened page gets
+   * a live `window.opener` handle back into this one and can navigate it (reverse tabnabbing), and
+   * the manager URL is an OPERATOR-supplied value, so this side should not depend on what it points
+   * at being trustworthy. `noreferrer` additionally withholds the `Referer`, which the manager has
+   * no use for.
+   *
+   * `managerUrl()` is read at click time and is guaranteed to be an absolute `http:`/`https:` URL —
+   * `runtimeConfig.ts` validates the operator's value and falls back to its own default — which is
+   * what makes it safe to hand to `window.open` at all (`javascript:` would otherwise execute).
+   */
+  function openManager(): void {
     setMenuOpen(false)
+    window.open(managerUrl(), '_blank', 'noopener,noreferrer')
+  }
+
+  /** Opens the panel that used to have its own screen-edge tab. Not a toggle: the item says "Open
+   *  Console", and the panel has its own × to close. */
+  function openConsole(): void {
+    setMenuOpen(false)
+    useConsoleStore.setState({ open: true })
   }
 
   return (
@@ -131,10 +127,6 @@ export function TopBar() {
       </div>
 
       <div className="hud-topbar__menu">
-        {/* TODO(future): wire to a real menu/settings panel (save/load, options, quit).
-            Still a no-op for those, per doc 05 §3.3 ("Opens nothing meaningful yet... Do not
-            build a settings system") — but iteration 8 (E.2, doc 06 §4) gives it its first real
-            items: the combat-viewport debug entry points below. */}
         <button
           type="button"
           className="hud-topbar__menu-button"
@@ -148,34 +140,33 @@ export function TopBar() {
         </button>
         {menuOpen && (
           <div className="hud-topbar__menu-popover" role="menu">
-            <span className="hud-topbar__menu-popover-title">Debug</span>
             <button
               type="button"
               role="menuitem"
               className="hud-topbar__menu-popover-item"
-              onClick={() => openDebugFixture(EXAMPLE_BATTLE)}
+              onClick={openManager}
             >
-              Open combat view
+              Open Manager
             </button>
             <button
               type="button"
               role="menuitem"
               className="hud-topbar__menu-popover-item"
-              onClick={() => openDebugFixture(EXAMPLE_BATTLE_WIDE)}
+              onClick={openConsole}
             >
-              Open combat view (wide row)
+              Open Console
             </button>
+            {/* Deliberately `disabled` — there is no forfeit command to send yet, and a live
+                button that silently does nothing reads as broken. See this file's header. */}
             <button
               type="button"
               role="menuitem"
               className="hud-topbar__menu-popover-item"
-              onClick={() => openDebugFixture(EXAMPLE_BATTLE_ATTACKER_VIEW)}
+              disabled
+              title="Not implemented yet"
             >
-              Open combat view (as attacker)
+              Forfeit Game
             </button>
-            <span className="hud-topbar__menu-popover-note">
-              Debug menu — save, load, and options are not implemented in this prototype.
-            </span>
           </div>
         )}
       </div>

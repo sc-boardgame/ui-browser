@@ -46,6 +46,13 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Operator-set runtime configuration (src/platform/runtimeConfig.ts). A CLASSIC script, and
+         it must stay one: a classic script executes synchronously in document order, so the global
+         it assigns is already set by the time the module bundle below is evaluated. Adding `defer`
+         or `type="module"` here would move it after — silently, with every value falling back to
+         its compiled-in default. The file ships in the image (public/config.js) so it can never
+         404 into the SPA history fallback; Helm mounts a ConfigMap over it to override. -->
+    <script src="/config.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

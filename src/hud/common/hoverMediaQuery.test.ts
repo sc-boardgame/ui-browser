@@ -88,7 +88,11 @@ const HOVER_RULES: Array<{ file: string; selector: string }> = [
   { file: 'hud/build/BuildOverlay.css', selector: '.build-model-tile--locked:hover .build-model-tile__hint' },
   { file: 'hud/build/BuildOverlay.css', selector: '.build-modal__inventory-nav-arrow:hover' },
   { file: 'hud/build/BuildOverlay.css', selector: '.staging-modal__clear:hover:not(:disabled)' },
-  { file: 'console/ConsolePanel.css', selector: '.console-toggle:hover' },
+  // `.console-toggle:hover` was here. The screen-edge tab it styled was deleted when the console
+  // button moved into the top-bar menu, so the row goes with it — a sweep that kept naming a
+  // selector no stylesheet defines would fail for the right reason and the wrong cause. The
+  // replacement opener (`.hud-topbar__menu-popover-item`) is already covered by this table's
+  // TopBar.css entries.
   { file: 'console/ConsolePanel.css', selector: '.console-panel__close:hover' },
   { file: 'console/ConsolePanel.css', selector: '.console-tabbar__tab:hover' },
   { file: 'console/DebugPanel.css', selector: '.debug-panel__btn:hover' },

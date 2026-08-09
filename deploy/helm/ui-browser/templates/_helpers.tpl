@@ -68,3 +68,32 @@ traceable instead of `:latest`.
 {{- define "ui-browser.configMapName" -}}
 {{- printf "%s-nginx" (include "ui-browser.fullname" .) -}}
 {{- end }}
+
+{{/*
+The RUNTIME-config ConfigMap — the SPA's own `/config.js`, not nginx's conf. A separate object
+from `configMapName` above on purpose: the two have different lifecycles (this one is always
+rendered; the nginx one only when an operator replaces the whole conf) and different mount points
+(one file into the html root vs. the whole conf.d directory), so sharing one ConfigMap would make
+the nginx mount clobber the app's file or vice versa.
+*/}}
+{{- define "ui-browser.runtimeConfigMapName" -}}
+{{- printf "%s-runtime-config" (include "ui-browser.fullname" .) -}}
+{{- end }}
+
+{{/*
+The body of `/config.js`, rendered from values. Kept in a helper so the ConfigMap and the
+deployment's checksum annotation are computed from ONE expression — a checksum over a
+separately-written copy would drift and stop rolling the pods.
+
+`toJson` on the whole object rather than hand-written quotes: it escapes the value correctly for
+JavaScript (JSON is a subset), so a URL containing a quote or a backslash cannot break out of the
+literal and become code. The app validates the value regardless (src/platform/runtimeConfig.ts —
+anything that is not an absolute http(s) URL is discarded), so a typo degrades to the built-in
+default rather than reaching `window.open`.
+*/}}
+{{- define "ui-browser.runtimeConfigJs" -}}
+{{- $config := dict "managerUrl" .Values.manager.url -}}
+// Rendered by the ui-browser Helm chart from `manager.url` in values.yaml — do not edit in place;
+// edit the value and re-sync. Mounted over the image's own default copy of this file.
+window.__SC_UI_CONFIG__ = {{ toJson $config }};
+{{- end }}

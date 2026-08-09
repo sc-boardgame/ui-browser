@@ -29,6 +29,11 @@ spec:
       {{- if $customConfig }}
       {{- $_ := set $podAnnotations "checksum/nginx-config" (.Values.nginx.customConfig | sha256sum) }}
       {{- end }}
+      {{- /* Same reason as the nginx one: the runtime config is mounted with `subPath`, which
+             does NOT pick up a ConfigMap change in place, so without this a `manager.url` edit
+             would sit in the ConfigMap and never reach a browser. Computed from the SAME helper
+             the ConfigMap renders, so the two cannot disagree. */}}
+      {{- $_ := set $podAnnotations "checksum/runtime-config" (include "ui-browser.runtimeConfigJs" . | sha256sum) }}
       {{- with $podAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
@@ -107,6 +112,18 @@ spec:
               mountPath: /etc/nginx/conf.d
               readOnly: true
             {{- end }}
+            {{- /*
+            The SPA's runtime config, mounted over the ONE file rather than the directory —
+            `subPath` is required here, not stylistic: a plain directory mount on the html root
+            would hide the entire `vite build` output behind a one-file ConfigMap and the app would
+            404. The cost of `subPath` is that it does not update in place when the ConfigMap
+            changes; the checksum annotation above rolls the pods instead, which is what makes the
+            new value actually reach a browser.
+            */}}
+            - name: runtime-config
+              mountPath: /usr/share/nginx/html/config.js
+              subPath: config.js
+              readOnly: true
             {{- if .Values.writableVolumes.enabled }}
             - name: nginx-cache
               mountPath: /var/cache/nginx
@@ -122,6 +139,9 @@ spec:
           configMap:
             name: {{ include "ui-browser.configMapName" . }}
         {{- end }}
+        - name: runtime-config
+          configMap:
+            name: {{ include "ui-browser.runtimeConfigMapName" . }}
         {{- if .Values.writableVolumes.enabled }}
         - name: nginx-cache
           emptyDir:
