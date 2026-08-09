@@ -49,7 +49,26 @@
      device where `.hud-topbar`'s content is otherwise correctly pushed clear of it. `0px` on
      desktop — byte-identical. */
   top: calc(var(--safe-top) + (var(--topbar-h) - 30px) / 2);
-  right: calc(var(--space-2) + var(--safe-right));
+  right: calc(var(--menu-inset, var(--space-2)) + var(--safe-right));
+}
+
+/* [maintainer, live device — iPhone 15 Pro] *"Menu icon is also not on the very far right but has
+   the same margin."*
+
+   The margin is `--space-2` above (8px, 4px at `--ui-scale: 0.5`) — a composition inset, the same
+   kind the console panel's own `--hud-gap` was. It reads as deliberate breathing room on a desktop
+   and as a misalignment on a phone, where it is the only thing between the button and the edge and
+   the console that opens from it now goes edge to edge. Dropped to `0`, leaving `--safe-right` as
+   the only offset: on a landscape iPhone that is what keeps the button out of the display cutout,
+   and it is `0px` in portrait and on desktop.
+
+   Expressed as a `var()` override on the existing expression rather than a second `right`
+   declaration, so there is one place the button's horizontal position is computed. Same thresholds
+   as `ConsolePanel.css`'s — see that file for why a breakpoint is used at all. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .hud-topbar__menu {
+    --menu-inset: 0px;
+  }
 }
 
 .hud-topbar__menu-button {

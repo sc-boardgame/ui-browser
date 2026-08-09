@@ -6,7 +6,6 @@
 
 /* ---- shared bits ---- */
 
-.build-modal,
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
    TYPE SCALE (maintainer, live device): *"The 'Next step' button in the building ui appears too
    large on mobile device taking away too much space. Also the headlines for the different building
@@ -27,6 +26,7 @@
    asserts that rather than assuming it.
    ───────────────────────────────────────────────────────────────────────────────────────────── */
 
+.build-modal,
 .staging-modal {
   display: flex;
   flex-direction: column;
@@ -995,4 +995,38 @@
   width: 11px;
   height: 11px;
   object-fit: contain;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   PHONE-SIZED VIEWPORTS: the Inventory panel takes the whole screen height.
+
+   Maintainer, live device: *"On mobile devices, make the inventory ui (right modal) stretch over
+   the entire height of the screen."*
+
+   `INVENTORY_PLACEMENT` (buildLayout.ts) runs from `2.5vh` down to `--hud-safe-bottom`, i.e. it
+   clears the top bar's gap above and the bottom bar below — a desktop composition, where the point
+   is that the map stays visible around the panels. On a phone that costs the Inventory roughly a
+   quarter of its height for chrome the player is not using while they are shopping, and the
+   Inventory is the panel whose content genuinely does not fit (its content box is ~86px wide there,
+   so everything in it is already scrolling).
+
+   Only the two custom properties move. `INVENTORY_PLACEMENT` reads them with its own shipped values
+   as `var()` FALLBACKS, so nothing here changes any other viewport, and the panel's left/right
+   edges — the ones the row's tiling arithmetic and the map drop band depend on — are untouched on
+   every viewport including this one.
+
+   `--safe-top`/`--safe-bottom` rather than `0`: "the entire height of the screen" still must not
+   put content under a notch or a home indicator. Both are `0px` on a device without them.
+
+   ⚠ This DOES cover the top and bottom bars while the overlay is open, which is the ask and is
+   safe here in a way it was not for the console panel: the Build overlay is modal and carries its
+   own close affordance, so nothing a player needs to leave it lives on the bars underneath. The
+   same media-query thresholds as `ConsolePanel.css`'s — see that file for why a breakpoint is used
+   at all, and why these numbers.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  :root {
+    --build-inventory-top: var(--safe-top);
+    --build-inventory-bottom: var(--safe-bottom);
+  }
 }

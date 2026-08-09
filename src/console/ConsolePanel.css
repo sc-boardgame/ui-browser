@@ -71,49 +71,45 @@
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
-   PHONE-SIZED VIEWPORTS: flush to the RIGHT edge, and the full height of the play area.
+   PHONE-SIZED VIEWPORTS: the console is FULL SCREEN — every edge, over both bars.
 
-   Maintainer, in two passes — the second correcting the first:
-     1. *"On phone the console opens too far in the middle — it should be clamped to the left side
-        of the screen"* + *"make the console open over the entire height of the page."*
-     2. *"The open console still has a weird margin to the right! I actually meant right! You
-        previously implemented it so it is clamped to the left, revert that."*
+   Maintainer, across three passes, each correcting the last:
+     1. *"opens too far in the middle — clamp it to the left side"* + *"open over the entire height
+        of the page."*
+     2. *"I actually meant right! ... revert that [the left clamp]."*
+     3. *"Console is still not using the full height and it still has a weird margin to the right.
+        It is not clamped directly to the end of the screen on the right. ... Console is only full
+        height in the map viewport — I want it to go over the map viewport to the top end of the
+        screen and the bottom end of the screen."* (iPhone 15 Pro.)
 
-   So: the panel keeps its right-edge anchor and loses the GAP in front of it. `--hud-gap` is a
-   composition inset — it exists so a floating panel reads as floating over the map, which is the
-   right call on a desktop where there is map on every side of it and the wrong one on a phone,
-   where that 4px strip of map is the "weird margin" and nothing is being composed. `--safe-right`
-   stays, and is the reason this is not simply `right: 0`: on a landscape iPhone that inset is the
-   difference between the panel's edge and the display cutout eating it.
+   Pass 3 is the one that settles what "full" means, and it is stronger than passes 1-2 were read
+   as. Those were implemented against the PLAY AREA — `top` below the top bar, `bottom` at
+   `--hud-safe-bottom` (above the bottom bar), `right` at `--safe-right` — on the reasoning that
+   covering the bars would take away the resource readout and the menu. That reasoning is now
+   overruled by the person using it: on a phone the console is a full-screen view, and the bars are
+   what it is meant to replace while it is open. Hence `inset: 0` — all four edges, no exceptions.
 
-   The height half of report 1 stands and is unchanged by the correction: `bottom` + `height: auto`
-   fills from the panel's existing `top` down to the same bar-clearance line every bar-aware
-   surface anchors to (`--hud-safe-bottom`, which carries `--safe-bottom` for free). "The entire
-   height of the page" is therefore the entire PLAY area — the bottom bar keeps its resources
-   visible and the top bar keeps the menu that opens this panel reachable, and covering either
-   would take something away rather than add room.
+   ⚠ THE INSETS MOVE FROM THE BOX TO THE PADDING, and that is the whole trick of pass 3. Every
+   earlier attempt kept `--safe-right`/`--hud-safe-bottom` as part of the BOX geometry, so the
+   panel's own edge stopped short of the screen's — which is exactly the "weird margin" being
+   reported, and no amount of shrinking the value fixes it while it is still an offset. The box now
+   goes edge to edge and the safe-area insets become PADDING inside it, so the chrome still clears
+   the Dynamic Island and the home indicator while the panel's background, border and scroll area
+   genuinely reach the glass.
 
-   The panel's WIDTH is deliberately left alone (`--console-panel-w`, 320px on a 393px phone — its
-   own content floor). Report 2 reverted the left-clamp that had widened it, so the left edge is
-   simply wherever the panel's width puts it.
-
-   ⚠ THIS IS THIS REPO'S FIRST WIDTH/HEIGHT MEDIA QUERY, and iteration 13's rule says there is "no
-   breakpoint and no device branch anywhere". Consciously set aside here, for a reason the rule
-   itself gives: it exists so a phone gets "the same UI, smaller" rather than a different one. This
-   IS the same UI — same panel, same chrome, same tabs — with a composition inset dropped and the
-   available height used. It cannot be expressed by `--ui-scale`: "sit flush" and "fill the height"
-   are not smaller versions of "float with a gap", and the panel's height already scales.
-
-   The thresholds catch a phone in EITHER orientation and nothing else: 393x852 portrait matches on
-   width, 852x393 landscape matches on height, a small desktop window (900x600) matches neither.
-   Not device detection — a desktop browser resized this small gets the same treatment, which is
-   correct and is the posture every other mechanism here takes.
+   The border and the corner radius go with it: a full-bleed surface with rounded corners and a
+   1px outline reads as a card that failed to fit, not as a screen. The shadow goes too — there is
+   nothing behind it to cast onto.
    ───────────────────────────────────────────────────────────────────────────────────────────── */
 @media (max-width: 767.98px), (max-height: 479.98px) {
   .console-panel {
-    right: var(--safe-right);
-    bottom: var(--hud-safe-bottom);
+    inset: 0;
+    width: auto;
     height: auto;
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
   }
 }
 
