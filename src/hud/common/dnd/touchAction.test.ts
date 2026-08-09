@@ -173,6 +173,11 @@ const SCROLL_CONTAINERS: Array<{ file: string; selector: string; value: RegExp; 
   // displayed" with nothing to scroll. Both scroll one axis now, and say so.
   { file: 'console/ConnectBar.css', selector: '.console-connect', value: /pan-x/, note: 'console connect/seat bar — wider than the panel on a phone' },
   { file: 'console/ConsolePanel.css', selector: '.console-tabbar', value: /pan-x/, note: 'console Log/Actions/Overview tab bar — ~208px of min-content' },
+  // Maintainer, live device: the Overview tab's OWN screen tabs ("status", "board", "planet", …)
+  // used to `flex-wrap: wrap` and stacked into three or four rows on a phone. Now one nowrap row
+  // that scrolls — which without this `touch-action` would be unscrollable by finger, since
+  // `#app-root { touch-action: none }` suppresses panning in every descendant that does not opt in.
+  { file: 'console/ScreenView.css', selector: '.console-tabs', value: /pan-x/, note: 'console Overview screen tabs — 7 tabs, ~300px of min-content' },
   // Other milestones' own scroll containers — read-only regression pins, see this file's header.
   { file: 'hud/bottom/BottomBar.css', selector: '.hud-bottom-bar', value: /pan-x/, note: 'BottomBar — M7-owned' },
   { file: 'hud/event/EventCardTray.css', selector: '.event-card-tray__stack', value: /pan-y/, note: 'event card tray — M10-owned' },
@@ -180,8 +185,12 @@ const SCROLL_CONTAINERS: Array<{ file: string; selector: string; value: RegExp; 
   { file: 'hud/combat/CombatModulesStrip.css', selector: '.hud-combat-modules__row', value: /pan-x/, note: 'combat band 4 — M9-owned' },
   // Added when the invariant was corrected: M8's two Build overlay scroll containers, missing from
   // this sweep's "union" since M8 landed.
-  { file: 'hud/build/BuildOverlay.css', selector: '.build-modal__unit-grid', value: /pan-x pan-y/, note: 'Inventory unit grid — M8-owned, scrolls both axes' },
-  { file: 'hud/build/BuildOverlay.css', selector: '.build-modal__roster', value: /pan-x pan-y/, note: 'Units-page roster — M8-owned, scrolls both axes' },
+  // The Inventory's unit grid and Units-page roster were BOTH scroll containers here. They are not
+  // any more (maintainer: "only make the entire Build page scrollable") — the panel is, and they
+  // grow to their natural height inside it. One row replaces two, and `BuildOverlay.overflow.test.ts`
+  // pins that the M8 "scroll on the axis that overflows, never clip" guarantee moved rather than
+  // being dropped.
+  { file: 'hud/build/BuildOverlay.css', selector: '.build-modal__page-scroll', value: /pan-x pan-y/, note: 'the Inventory\'s page region — one scroll container, with the titles/arrows/Next-step chrome outside it' },
   // Added by the Build-overlay live-device fix ("requested & available resources take too much
   // space"): the Staging panel's Requested/Available readout can now shrink to the panel, so the
   // two `Minerals N` / `Gas N` items inside each area scroll horizontally instead of spilling out
@@ -305,12 +314,61 @@ describe('M3 — user-select: none is scoped to drag sources only (02 §3, 04 §
     },
   )
 
-  it('index.css sets no user-select: none on html/body/#app-root (a global rule would break console copy/paste)', () => {
-    const indexCss = stripComments(css('index.css'))
-    const htmlBodyBlock = indexCss.match(/html,\s*body\s*\{([^}]*)\}/)?.[1] ?? ''
-    const appRootBlock = indexCss.match(/#app-root\s*\{([^}]*)\}/)?.[1] ?? ''
+  it('#app-root DOES block selection app-wide now — and the console is the one carve-out', () => {
+    // > **CORRECTION — M3's rule is overturned, on the maintainer's explicit instruction:**
+    // > *"Actually can we disable the long press copy paste EVERYWHERE on the page except in the
+    // > console?"* This row used to assert the exact opposite (`#app-root` must NOT carry
+    // > `user-select`), on the reasoning that a global block would delete the console's copy
+    // > workflow. That reasoning was right; the conclusion changed because the instruction names
+    // > the exception, which M3 never considered. The workflow is protected by the carve-out
+    // > below instead of by the absence of the rule — a stronger guarantee, since it is now
+    // > asserted positively rather than inferred from nothing being set.
+    const appRootBlock = stripComments(css('index.css')).match(/#app-root\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(appRootBlock).toMatch(/user-select:\s*none/)
+    expect(appRootBlock).toMatch(/-webkit-touch-callout:\s*none/)
+  })
+
+  it('html/body still carry no selection rule — the block is the APP\'s, not the document\'s', () => {
+    // Kept from the original row. The distinction is not pedantry: anything outside `#app-root`
+    // (a future error boundary, a dev overlay, a `<noscript>` message) should behave like an
+    // ordinary web page, and scoping the block to the app is what leaves that true.
+    const htmlBodyBlock = stripComments(css('index.css')).match(/html,\s*body\s*\{([^}]*)\}/)?.[1] ?? ''
     expect(htmlBodyBlock).not.toMatch(/user-select/)
-    expect(appRootBlock).not.toMatch(/user-select/)
+  })
+
+  // ── the iOS long-press selection (maintainer, live device) ───────────────────────────────────
+  //
+  // *"It always brings up this blue 'marking' field and copy paste options"*, then: *"disable the
+  // long press copy paste EVERYWHERE on the page except in the console."*
+  //
+  // ⚠ The CALLOUT was already suppressed — `#app-root` has carried `-webkit-touch-callout: none`
+  // since M1. The blue field is iOS's long-press TEXT SELECTION, which that property does not
+  // govern at all; only `user-select` does. Pinned as a pair so the two are not conflated again:
+  // one property per behaviour, both required, neither implying the other.
+  it('the console panel re-enables selection — the one carve-out, asserted positively', () => {
+    const body = ruleBody(css('console/ConsolePanel.css'), '.console-panel')
+    expect(body).toMatch(/user-select:\s*text/)
+    expect(body).toMatch(/-webkit-touch-callout:\s*default/)
+  })
+
+  it('re-enabling uses `text`, never `auto` — `auto` under a `none` ancestor computes to `none`', () => {
+    // The failure this catches is silent and browser-specific: `auto` is inherited-through rather
+    // than reset in WebKit, so the obvious spelling would be a no-op on exactly the device the
+    // report came from, and would look correct everywhere a developer is likely to check.
+    const body = ruleBody(css('console/ConsolePanel.css'), '.console-panel')
+    expect(body).not.toMatch(/user-select:\s*auto/)
+  })
+
+  it('NOTHING outside the console re-enables selection — the block means what it says', () => {
+    const offenders: string[] = []
+    for (const file of walkCss(SRC_ROOT)) {
+      if (file.endsWith('ConsolePanel.css')) continue
+      const text = stripComments(readFileSync(file, 'utf8'))
+      if (/user-select:\s*(text|all|auto)/.test(text) || /-webkit-touch-callout:\s*default/.test(text)) {
+        offenders.push(file.slice(SRC_ROOT.length + 1))
+      }
+    }
+    expect(offenders, 'a stylesheet outside the console re-enables long-press selection').toEqual([])
   })
 
   it("no stylesheet the console panel loads sets user-select: none anywhere — the log/bug-report copy workflow (H11) stays intact", () => {

@@ -13,7 +13,6 @@
     "format:check": "prettier --check .",
     "preview": "vite preview",
     "prep-assets": "node scripts/prep-assets.mjs",
-    "prep-pwa-icons": "node scripts/prep-pwa-icons.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },

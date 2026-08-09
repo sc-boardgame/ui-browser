@@ -4,7 +4,7 @@
 // token replaced by an equally-shaped random one), so a manager-side format change fails here.
 
 import { describe, expect, it } from 'vitest'
-import { mergeJoinHandoff, parseJoinFragment } from './joinHandoff'
+import { mergeJoinHandoff, mergeJoinHandoffSet, parseJoinFragment, parseJoinFragmentSet } from './joinHandoff'
 import type { ConsoleConnection } from '../console/connectionConfig'
 
 const BASE = 'https://game-af6f0fee.apps.example.com'
@@ -162,5 +162,122 @@ describe('mergeJoinHandoff', () => {
     expect(merged.hotseat).toBe(true)
     expect(merged.open).toBe(false)
     expect(merged.mapLive).toBe(false)
+  })
+})
+
+/**
+ * The multi-seat handoff, which is what lets the manager hand a host holding three seats one link
+ * instead of three tabs. Format: `t` and `p` repeat, paired by position, `b` stays singular.
+ * `manager/server/lib/handoff.ts` emits it and `manager/test/flow.spec.ts` pins that end.
+ */
+describe('parseJoinFragmentSet — several seats in one link', () => {
+  const TOKEN_2 = 'Bq3nR7fLp2wYc8Vt0BsAeJm5KdHu9ZgN4iToPrLxQyE'
+  const TOKEN_3 = 'Cq3nR7fLp2wYc8Vt0BsAeJm5KdHu9ZgN4iToPrLxQyE'
+  const THREE = `#b=${B64}&t=${TOKEN}&p=player1&t=${TOKEN_2}&p=player2&t=${TOKEN_3}&p=player3`
+
+  function okSet(fragment: string) {
+    const parsed = parseJoinFragmentSet(fragment)
+    if (!parsed.ok) throw new Error(`expected a valid handoff, got: ${parsed.detail}`)
+    return parsed.handoff
+  }
+
+  it('pairs the i-th token with the i-th player, in order', () => {
+    expect(okSet(THREE)).toEqual({
+      baseUrl: BASE,
+      seats: [
+        { player: 'player1', token: TOKEN },
+        { player: 'player2', token: TOKEN_2 },
+        { player: 'player3', token: TOKEN_3 },
+      ],
+    })
+  })
+
+  /**
+   * A verbatim capture of a live two-seat handoff from a running manager (`GET
+   * /api/sessions/:id/seat` with the owner holding seats 0 and 2), with only the two tokens
+   * swapped for equally-shaped fixtures. Same role as `REAL_FRAGMENT` above: if the manager's
+   * `buildPlayUrl` ever changes how it encodes several seats, this fails here rather than in
+   * someone's browser.
+   */
+  it('parses a verbatim live TWO-seat playUrl fragment', () => {
+    const live = '#b=aHR0cHM6Ly9nYW1lLWRmZDViNDkyLmFwcHMuZXhhbXBsZS5jb20'
+      + `&t=${TOKEN}&p=player1&t=${TOKEN_2}&p=player3`
+
+    expect(okSet(live)).toEqual({
+      baseUrl: 'https://game-dfd5b492.apps.example.com',
+      seats: [
+        { player: 'player1', token: TOKEN },
+        { player: 'player3', token: TOKEN_2 },
+      ],
+    })
+  })
+
+  it('reads a one-seat link as a one-seat set — the old format is the new format', () => {
+    expect(okSet(REAL_FRAGMENT)).toEqual({ baseUrl: BASE, seats: [{ player: 'player1', token: TOKEN }] })
+  })
+
+  it('rejects the whole handoff when the counts disagree, rather than mispairing', () => {
+    // A lost `p` would otherwise attach seat two's token to seat three's name — silently wrong is
+    // worse than refused.
+    const parsed = parseJoinFragmentSet(`#b=${B64}&t=${TOKEN}&p=player1&t=${TOKEN_2}`)
+    expect(parsed.ok).toBe(false)
+    if (!parsed.ok) expect(parsed.reason).toBe('malformed')
+  })
+
+  it('rejects the whole handoff when ANY seat fails validation', () => {
+    const parsed = parseJoinFragmentSet(`#b=${B64}&t=${TOKEN}&p=player1&t=nope!&p=player2`)
+    expect(parsed.ok).toBe(false)
+    if (!parsed.ok) expect(parsed.detail).not.toContain(TOKEN)
+  })
+
+  it('parseJoinFragment still answers with the FIRST seat, for the paste-one-seat box', () => {
+    expect(parseJoinFragment(THREE)).toEqual({
+      ok: true,
+      handoff: { baseUrl: BASE, player: 'player1', token: TOKEN },
+    })
+  })
+})
+
+describe('mergeJoinHandoffSet — the hotseat merge', () => {
+  const TOKEN_2 = 'Bq3nR7fLp2wYc8Vt0BsAeJm5KdHu9ZgN4iToPrLxQyE'
+  const set = {
+    baseUrl: BASE,
+    seats: [
+      { player: 'player1', token: TOKEN },
+      { player: 'player2', token: TOKEN_2 },
+    ],
+  }
+
+  it('adds every seat and makes the first one active', () => {
+    const merged = mergeJoinHandoffSet({ baseUrl: '', seats: [] }, set)
+    expect(merged.seats).toEqual(set.seats)
+    expect(merged.activeSeat).toBe('player1')
+  })
+
+  it('is idempotent — replaying a multi-seat handoff does not duplicate any seat', () => {
+    const once = mergeJoinHandoffSet({ baseUrl: '', seats: [] }, set)
+    expect(mergeJoinHandoffSet(once, set)).toEqual(once)
+  })
+
+  it('keeps a seat of the same game that this handoff does not carry', () => {
+    const before: ConsoleConnection = {
+      baseUrl: BASE,
+      seats: [{ player: 'player4', token: 'a-fourth-seat-of-this-same-game' }],
+    }
+    expect(mergeJoinHandoffSet(before, set).seats).toEqual([
+      { player: 'player4', token: 'a-fourth-seat-of-this-same-game' },
+      ...set.seats,
+    ])
+  })
+
+  it('drops seats of a DIFFERENT game — they cannot resolve against the new server', () => {
+    const before: ConsoleConnection = {
+      baseUrl: 'https://game-old.apps.example.com',
+      seats: [{ player: 'player1', token: 'a-seat-of-the-previous-game' }],
+      adminToken: 'admin-of-the-previous-game',
+    }
+    const merged = mergeJoinHandoffSet(before, set)
+    expect(merged.seats).toEqual(set.seats)
+    expect(merged.adminToken).toBeUndefined()
   })
 })

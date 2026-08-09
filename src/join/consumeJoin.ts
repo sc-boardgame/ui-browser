@@ -24,7 +24,7 @@ import {
   saveConnection,
   type KeyValueStore,
 } from '../console/connectionConfig'
-import { mergeJoinHandoff, parseJoinFragment, type JoinRejection } from './joinHandoff'
+import { mergeJoinHandoffSet, parseJoinFragmentSet, type JoinRejection } from './joinHandoff'
 
 /** The path the manager's `buildPlayUrl` sends players to. */
 export const JOIN_PATH = '/join'
@@ -32,8 +32,13 @@ export const JOIN_PATH = '/join'
 export type JoinOutcome =
   /** Not a `/join` navigation — the app boots normally, untouched. */
   | { kind: 'none' }
-  /** The handoff was accepted and persisted; the app boots into the game view. */
-  | { kind: 'joined'; player: string; baseUrl: string }
+  /**
+   * The handoff was accepted and persisted; the app boots into the game view.
+   *
+   * `player` is the seat the app lands on — the first the link carried. `players` is every seat it
+   * carried, which for a host holding several is the whole hotseat set.
+   */
+  | { kind: 'joined'; player: string; players: string[]; baseUrl: string }
   /** Nothing usable arrived. The app shows `JoinFailed` instead of an empty console. */
   | { kind: 'failed'; reason: JoinRejection; message: string }
 
@@ -91,13 +96,13 @@ export function consumeJoin(env: JoinEnvironment): JoinOutcome {
   if (!isJoinPath(env.path)) return { kind: 'none' }
 
   try {
-    const parsed = parseJoinFragment(env.fragment)
+    const parsed = parseJoinFragmentSet(env.fragment)
     if (!parsed.ok) {
       return { kind: 'failed', reason: parsed.reason, message: messageFor(parsed.reason, parsed.detail) }
     }
 
     const before = loadConnection(env.store)
-    const merged = mergeJoinHandoff(before, parsed.handoff)
+    const merged = mergeJoinHandoffSet(before, parsed.handoff)
     // A different game means a different event journal. `loadEventTail` already refuses a tail
     // stored under another `baseUrl`, but clearing it here keeps the persisted blob from carrying
     // a previous game's narration around until the next `connect()` happens to drop it.
@@ -106,7 +111,12 @@ export function consumeJoin(env: JoinEnvironment): JoinOutcome {
 
     // The ONLY sanctioned way to put a connection somewhere a human can read it (contracts §3.3).
     env.log?.('join: connection accepted', redactConnection(merged))
-    return { kind: 'joined', player: parsed.handoff.player, baseUrl: parsed.handoff.baseUrl }
+    return {
+      kind: 'joined',
+      player: parsed.handoff.seats[0]!.player,
+      players: parsed.handoff.seats.map((seat) => seat.player),
+      baseUrl: parsed.handoff.baseUrl,
+    }
   } finally {
     // See the header comment: the token leaves the URL even if everything above went wrong.
     env.replaceUrl(landingUrl(env.path))

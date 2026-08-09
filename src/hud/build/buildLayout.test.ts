@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   BUILDING_PLACEMENT,
@@ -16,6 +19,8 @@ import {
   stagingWidthPx,
 } from './buildLayout'
 import { computeUiScale } from '../../state/uiScale'
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 
 // ═════════════════════════════════════════════════════════════════════════════════════════════
 // [Iteration 13, M8 — docs .../iteration13/04-milestones.md §2 "M8", hazard H1]
@@ -222,13 +227,40 @@ describe('buildLayout: bar-aware bottom edge (doc 06 §2.2)', () => {
   })
 
   it('INVENTORY_PLACEMENT anchors its bottom edge to --hud-safe-bottom with height: auto', () => {
-    expect(INVENTORY_PLACEMENT.bottom).toBe('var(--hud-safe-bottom)')
+    // > **CORRECTION (maintainer: "on mobile make the inventory stretch over the entire height").**
+    // > Both vertical terms now read through a custom property. The FALLBACK is the shipped value
+    // > verbatim, which is the whole design: nothing defines these properties except one
+    // > phone-sized media query in `BuildOverlay.css`, so every other viewport — and every
+    // > consumer of these strings — resolves exactly what it always did. Asserted as
+    // > "`var(<name>, <the old value>)`" rather than loosened to a regex, so a change to either
+    // > the property name or the fallback still fails here.
+    expect(INVENTORY_PLACEMENT.bottom).toBe('var(--build-inventory-bottom, var(--hud-safe-bottom))')
     expect(INVENTORY_PLACEMENT.height).toBe('auto')
   })
 
-  it('RESOURCE_BUILD_PLACEMENT/INVENTORY_PLACEMENT keep top: 2.5vh unchanged (only the bottom was wrong)', () => {
+  it('RESOURCE_BUILD_PLACEMENT/INVENTORY_PLACEMENT keep top: 2.5vh — Resources literally, Inventory as its fallback', () => {
     expect(RESOURCE_BUILD_PLACEMENT.top).toBe('2.5vh')
-    expect(INVENTORY_PLACEMENT.top).toBe('2.5vh')
+    expect(INVENTORY_PLACEMENT.top).toBe('var(--build-inventory-top, 2.5vh)')
+  })
+
+  it('ONLY the Inventory is overridable — Staging and Resources stay literal, and that is load-bearing', () => {
+    // `stagingRectPx`/`mapDropBandPx` compute the free map drop band from `0.025 * viewportHeightPx`
+    // and Staging's own height as NUMBERS (hazard H1's whole subject). Routing those two through a
+    // property a media query moves would leave the band arithmetic describing a layout that is no
+    // longer on screen — and that band is what a staged unit's drag-to-map release is tested
+    // against. The Inventory's vertical extent feeds none of it.
+    expect(STAGING_PLACEMENT.top).not.toMatch(/var\(--build-/)
+    expect(RESOURCE_BUILD_PLACEMENT.top).not.toMatch(/var\(--build-/)
+    expect(RESOURCE_BUILD_PLACEMENT.bottom).not.toMatch(/var\(--build-/)
+  })
+
+  it('the phone override exists, moves ONLY those two properties, and keeps the safe-area insets', () => {
+    const css = readFileSync(resolve(REPO_ROOT, 'src/hud/build/BuildOverlay.css'), 'utf8')
+    const block = css.slice(css.lastIndexOf('@media (max-width'))
+    expect(block).toMatch(/--build-inventory-top:\s*var\(--safe-top\)/)
+    expect(block).toMatch(/--build-inventory-bottom:\s*var\(--safe-bottom\)/)
+    // "Entire height" must still not put content under a notch or a home indicator.
+    expect(block).not.toMatch(/--build-inventory-(top|bottom):\s*0/)
   })
 })
 

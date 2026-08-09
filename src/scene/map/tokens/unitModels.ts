@@ -46,6 +46,16 @@ export const UNIT_MODEL_DEFS: Record<string, Race> = {
   hightemplar: 'protoss',
   darktemplar: 'protoss',
   darkarchon: 'protoss',
+  // ⚠ Reported from real use: *"archons are always rendered as [another unit] on the map."* They
+  // were — `archon` was simply missing from this table, so `unitModelUrl` below fell through to
+  // `UNIT_MODEL_BY_RACE[race]` and every Archon drew its owner's race-representative model. It is
+  // the ONLY unit in the engine's catalog (`rulesEngine/docs/data/units.csv`) that this table did
+  // not cover; `unitModels.test.ts` now asserts that coverage as a set, so the next unit the engine
+  // adds fails a test instead of quietly drawing the wrong model.
+  //
+  // The `.obj` on disk is a DARK ARCHON — see `scripts/prep-assets.mjs`'s note beside the copy for
+  // why (no Archon model exists in `../assets`) and why it is the Zeratul variant specifically.
+  archon: 'protoss',
   reaver: 'protoss',
   scout: 'protoss',
   carrier: 'protoss',

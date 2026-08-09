@@ -207,7 +207,18 @@ describe('choosing an opponent\'s in-play card is a real pointer gesture, not ju
     expect(container.querySelector('.opponent-play-area-picker')).not.toBeNull()
   })
 
-  it('a pointerdown genuinely outside every event-card surface still clears the selection — the narrowing, not a removal', () => {
+  it('a pointerdown outside every event-card surface no longer clears the selection', () => {
+    // > **CORRECTION.** This row's own title called the click-away *"the narrowing, not a removal"*.
+    // > It is a removal now (maintainer: *"Only 'Cancel' in the button area should actually cancel
+    // > it"*) — `EventCardTray.tsx`'s effect is deleted, and this file mounts the tray precisely
+    // > because the tray owned the listener under test.
+    // >
+    // > **What this suite is really for is untouched and still passes**: a press on a card in THIS
+    // > panel must not unmount the panel between `pointerdown` and `click`, which is the
+    // > "fully green suite, completely dead button" shape iteration 11 shipped once. That property
+    // > is now guaranteed more simply than by an exclusion marker — there is no listener left to
+    // > exclude anything from — but the rows asserting it are unchanged, so the guarantee is still
+    // > proved rather than assumed.
     seedSelected()
     mount()
 
@@ -216,7 +227,7 @@ describe('choosing an opponent\'s in-play card is a real pointer gesture, not ju
     act(() => {
       outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     })
-    expect(useEventCardPlayStore.getState().selectedCardId).toBeNull()
+    expect(useEventCardPlayStore.getState().selectedCardId).not.toBeNull()
     outside.remove()
   })
 })

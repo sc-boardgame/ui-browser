@@ -151,11 +151,31 @@ const CLICK_TRAVEL_THRESHOLD_PX = 5
  *  `live/liveReact.ts`'s own `EMPTY_ROSTER`/`EMPTY_CHOOSABLE_FACTIONS` constants use. */
 const NO_PLANETS_IN_HAND: readonly PlanetInHand[] = []
 
+/**
+ * [maintainer] *"the staging area appears wider than it has to be"* (on every device), and *"on
+ * mobile device the setup phase staging area appears too big"*.
+ *
+ * `width` was a flat `min(760px, 82vw)` — a fixed box regardless of what it held. The panel's
+ * contents are a wrapping flex row of tiles, so a Setup step offering three planets rendered three
+ * ~84px tiles inside a 760px frame: over half of it empty, centred on the screen, covering map the
+ * player is about to drag onto.
+ *
+ * `fit-content` + a `maxWidth` cap is the same intent expressed correctly: as wide as the tiles
+ * actually need, never wider than the old ceiling. The cap keeps the wrap behaviour identical for a
+ * step that DOES offer many tiles — at that point `fit-content` resolves to the cap and the row
+ * wraps exactly as before. Two fields rather than one because a single `width` cannot say
+ * "shrink to content, but stop here"; `maxWidth` is additive on `ModalPlacement` and no other
+ * caller passes it.
+ *
+ * The "too big on mobile" half is NOT here — it is the tile geometry itself (`SetupStaging.css`),
+ * which was never swept for `--ui-scale`. Two different causes behind one report.
+ */
 const SETUP_STAGING_PLACEMENT: ModalPlacement = {
   top: 'var(--hud-safe-top)',
   left: '50%',
   transform: 'translateX(-50%)',
-  width: 'min(760px, 82vw)',
+  width: 'fit-content',
+  maxWidth: 'min(760px, 82vw)',
   height: 'auto',
 }
 

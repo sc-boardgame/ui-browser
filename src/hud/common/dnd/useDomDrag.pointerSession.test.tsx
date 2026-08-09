@@ -71,6 +71,20 @@ function activeTarget(): string {
   return document.querySelector('[data-testid="state"]')?.getAttribute('data-active') ?? 'null'
 }
 
+/** Runs `body` with jsdom taught the two pointer-capture methods it does not implement, so
+ *  `beginPointerSession` reaches its capture-SUCCEEDED branch — the only branch that binds
+ *  `lostpointercapture`. Restored afterwards, so every other row keeps running on the window
+ *  fallback (the pre-M2 binding) exactly as before. */
+function withPointerCapture(body: () => void): void {
+  Object.assign(Element.prototype, { setPointerCapture() {}, releasePointerCapture() {} })
+  try {
+    body()
+  } finally {
+    delete (Element.prototype as Partial<Element>).setPointerCapture
+    delete (Element.prototype as Partial<Element>).releasePointerCapture
+  }
+}
+
 function press(pointerId = DRAG_POINTER): void {
   act(() => {
     source().dispatchEvent(
@@ -132,13 +146,23 @@ describe('useDomDrag — a cancel is not a miss (hazard H3)', () => {
     expect(onActiveTargetChange).toHaveBeenLastCalledWith(null)
   })
 
-  it('lostpointercapture is treated as a cancel, not as a release', () => {
-    mount()
-    press()
-    fire('lostpointercapture')
+  it('losing the CAPTURED element is treated as a cancel, not as a release', () => {
+    // `lostpointercapture` bubbles, so it only means anything to the session that actually holds
+    // the capture — which is why `beginPointerSession` binds it on the captured element alone (see
+    // `pointerSession.ts`'s header, and `hud/build/stagingDragHandover.test.tsx` for the drag it
+    // used to cancel by accident). jsdom has no pointer capture, so it is stubbed for this row.
+    withPointerCapture(() => {
+      mount()
+      press() // captures the source element
+      act(() => {
+        source().dispatchEvent(
+          new PointerEvent('lostpointercapture', { bubbles: true, pointerId: DRAG_POINTER }),
+        )
+      })
 
-    expect(onDrop).not.toHaveBeenCalled()
-    expect(dragging()).toBe(false)
+      expect(onDrop).not.toHaveBeenCalled()
+      expect(dragging()).toBe(false)
+    })
   })
 
   it('a later pointerup after a cancel is inert — the listeners really went away', () => {

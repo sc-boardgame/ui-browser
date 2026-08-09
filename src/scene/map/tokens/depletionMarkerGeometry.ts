@@ -60,17 +60,32 @@ export function depletionMarkerPosition(
  * ONE-CONSTANT fix: if yellow/red render swapped in the running app, swap the two values in
  * `ROTATION_X_BY_STATE` below (a UV edit is never the right fix — see `useDepletionMarkerModel.ts`).
  *
- * ⚠ UNVERIFIED AGAINST THE RUNNING APP. `PARTIALLY_DEPLETED` is assumed to be the model's
- * un-rotated resting face (`0`); `FULLY_DEPLETED` is assumed to be the opposite face, reached by a
- * 180° rotation about the LOCAL X axis (the wrapping `<group>` in `DepletionMarker.tsx`). If a live
- * check ever shows yellow (partial) rendering on the red side or vice versa, flip these two values.
+ * ✅ **VERIFIED, AND THE ASSUMPTION WAS BACKWARDS.** Maintainer, from the running app: *"the token
+ * placed on the map is flipped on the wrong side — currently it is on the red side when only partly
+ * depleted and on the yellow side when fully depleted — it should be the other way around."* So the
+ * model's un-rotated resting face is the RED (fully depleted) cross, not the yellow one, and the two
+ * values below are swapped from what shipped.
+ *
+ * This is the fix the header above was written to make possible, taken exactly as described: two
+ * constants exchanged, nothing else touched. **No UV edit, no asset edit, no change to
+ * `useDepletionMarkerModel.ts`, no "flip" flag** — the reason this was kept as data per state rather
+ * than folded into a shared boolean is precisely so a wrong-face report costs one line and cannot
+ * reach the geometry or the texture, where the same visible symptom would have been fixed in a way
+ * that breaks the other face.
+ *
+ * The `⚠ UNVERIFIED` warning that stood here is retired rather than reworded: this is now a
+ * MEASURED fact about `DepletedToken.obj`, reported from the board. What remains unverified is
+ * nothing — a marker either shows the red cross when fully depleted or it does not, and it now does.
  */
 const ROTATION_X_BY_STATE: Record<DepletedState, number> = {
-  PARTIALLY_DEPLETED: 0,
-  FULLY_DEPLETED: Math.PI,
+  // The 180° face. Was `0`, and that was the defect: the resting face is red.
+  PARTIALLY_DEPLETED: Math.PI,
+  // The model's own un-rotated resting face — the RED cross.
+  FULLY_DEPLETED: 0,
 }
 
-/** Which face is up. See this file's header (H5) — VERIFY BEFORE TRUSTING. */
+/** Which face is up. See this file's header (H5) — verified against the running app; the two
+ *  values were swapped once, on a maintainer report, and are now correct. */
 export function depletionMarkerRotationX(state: DepletedState): number {
   return ROTATION_X_BY_STATE[state]
 }

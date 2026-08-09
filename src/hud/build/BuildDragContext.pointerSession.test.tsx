@@ -126,14 +126,24 @@ describe("BuildDragProvider — the 'toMap' gesture's cancel", () => {
     expect(placement.releasePlacementDrag).not.toHaveBeenCalled()
   })
 
-  it('lostpointercapture aborts the same way', () => {
+  // [Staging-drag regression fix] THE row this defect was hiding behind. The provider's gesture
+  // starts from an API call, so its session opens with `ADOPT_FIRST_POINTER_ID` and never captures
+  // — and `lostpointercapture` bubbles, so on `window` it heard every OTHER element's release.
+  // `useStagingItemPress` hands this very gesture over by disposing its own press session, which
+  // releases the capture it took on `document.body`; the browser delivers that
+  // `lostpointercapture` right after `startDrag` has bound, it bubbled to `window`, and the staging
+  // drag cancelled itself on its first move. See `stagingDragHandover.test.tsx`, which drives the
+  // whole hand-over under a real capture model — this row pins the unit-level rule it rests on.
+  it('a stray lostpointercapture does NOT abort it — this session captured nothing', () => {
     mount()
     start(TO_MAP)
 
     fire('lostpointercapture')
 
-    expect(placement.cancelPlacementDrag).toHaveBeenCalledTimes(1)
-    expect(placement.releasePlacementDrag).not.toHaveBeenCalled()
+    expect(placement.cancelPlacementDrag).not.toHaveBeenCalled()
+    // ...and the drag is still live, so the release still submits.
+    fire('pointerup', DRAG_POINTER, 33, 44)
+    expect(placement.releasePlacementDrag).toHaveBeenCalledWith(33, 44)
   })
 
   it('a later pointerup after the cancel releases nothing — the listeners went away', () => {

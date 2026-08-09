@@ -5,16 +5,45 @@
    panel's "Overview" tab (not the panel's primary chrome) — `.console-screen`'s `flex: 1 1 auto`
    fills whatever's left in that tab pane below the `ScreenTabs` row. */
 
+/* [maintainer request] *"In console Overview Tab, make the different submenus ("status", "board",
+   "planet", …) appear next to each other (scrollable) instead of collapsing to a new line."*
+
+   `flex-wrap: wrap` was the old behaviour and it is what "collapsing to a new line" describes: on a
+   phone the seven screen tabs need ~300px of min-content and the panel gives them far less, so they
+   stacked into three or four rows and ate the screen area they exist to navigate. `nowrap` +
+   `overflow-x: auto` is the repo's standing answer to exactly this (doc 03's overflow policy:
+   *"scroll on the axis that overflows, never clip, never wrap into a different layout"*) — the same
+   shape `.console-tabbar` and `.console-connect` already took for their own chrome.
+
+   Three declarations make it actually work rather than merely not-wrap:
+     * `touch-action: pan-x` — REQUIRED, not defensive. `index.css` sets `#app-root { touch-action:
+       none }` (M1/M3, hazard H2), which suppresses the browser's own panning in every descendant
+       that does not opt back in, so without this the row is unscrollable BY FINGER on the one
+       device it was added for.
+     * `flex-shrink: 0` on the tabs — a nowrap flex row shrinks its items by default, so the labels
+       would compress to ellipses instead of overflowing, and nothing would ever scroll.
+     * `scrollbar-width: none` + the WebKit pseudo-element — a horizontal scrollbar inside a ~20px
+       tab strip is taller than the tabs. The row still scrolls by finger, wheel and keyboard. */
 .console-tabs {
   flex: 0 0 auto;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
+  scrollbar-width: none;
   gap: 2px;
   padding: var(--space-1) var(--space-2);
   border-bottom: 1px solid color-mix(in srgb, var(--faction-accent) 20%, transparent);
 }
 
+.console-tabs::-webkit-scrollbar {
+  display: none;
+}
+
 .console-tabs__tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
   font-family: var(--console-font);
   font-size: 11px;
   color: #9db3af;

@@ -1,16 +1,15 @@
 // @vitest-environment jsdom
 /**
- * <TopBar> — the top strip shell, plus (Iteration 8, E.2, doc 06 §4) the combat-viewport debug
- * menu. `TopBar.tsx` had no colocated test before this milestone, so this file also pins the
- * pre-existing phase-strip/menu-toggle behaviour as a baseline, alongside the new coverage the
- * debug menu needs (doc 07 §3, E.2's acceptance line):
+ * <TopBar> — the top strip shell, plus the menu popover.
  *
- *  - both menu items open the viewport in mock mode with no seat connected (i.e. purely via
- *    `combatStore`, independent of `gameStore`/live-mode state — nothing here gates on it);
- *  - the popover's "not implemented" note survives;
- *  - the reseed-vs-preserve resolution recorded in `TopBar.tsx`'s own header comment, both
- *    directions: reopening the SAME fixture preserves a drag made before close(), and switching
- *    to the OTHER fixture really reseeds.
+ * > **CORRECTION (maintainer request: "Move the console button to the menu. In the menu remove the
+ * > entire debug section").** This file used to be mostly about the Iteration 8 combat-viewport
+ * > debug menu — three fixture items, the "not implemented" note, and both directions of the
+ * > reseed-vs-preserve resolution. That whole section is gone from the UI, so those blocks are
+ * > deleted rather than adapted: there is no honest way to keep testing the structure of something
+ * > that was removed on purpose. The pre-existing phase-strip and menu-toggle baselines below are
+ * > untouched, and the new blocks pin the three items that replaced it — including that the debug
+ * > section really is gone, which is the half a "does the new menu work" test would miss.
  *
  * Uses `react-dom/client` + `react`'s own `act` directly against a real jsdom DOM, matching this
  * repo's idiom (no `@testing-library`, see e.g. `hud/common/ConfirmModal.test.tsx`,
@@ -22,17 +21,15 @@ import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TopBar } from './TopBar'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
-import {
-  EXAMPLE_BATTLE,
-  EXAMPLE_BATTLE_ATTACKER_VIEW,
-  EXAMPLE_BATTLE_WIDE,
-} from '../combat/fixtures/exampleBattle'
+import { useConsoleStore } from '../../console/consoleStore'
+import { DEFAULT_MANAGER_URL, RUNTIME_CONFIG_GLOBAL } from '../../platform/runtimeConfig'
 
 let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
   useCombatStore.setState(EMPTY_COMBAT_STATE)
+  useConsoleStore.setState({ open: false })
   container = document.createElement('div')
   document.body.appendChild(container)
   act(() => {
@@ -45,6 +42,10 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   useCombatStore.setState(EMPTY_COMBAT_STATE)
+  useConsoleStore.setState({ open: false })
+  // A test that configured an operator URL must not leak it into the next one — the global is on
+  // `globalThis`, which outlives every test in the file.
+  delete (globalThis as Record<string, unknown>)[RUNTIME_CONFIG_GLOBAL]
 })
 
 function menuButton(): HTMLButtonElement {
@@ -82,207 +83,183 @@ describe('<TopBar> — menu popover toggle (pre-existing behaviour)', () => {
   })
 })
 
-describe('<TopBar> — debug menu structure (doc 06 §4, extended this task)', () => {
-  it('is a role="menu" popover containing exactly three role="menuitem" buttons', () => {
+
+/**
+ * The menu's three items (maintainer request). What used to be here — a `Debug` heading, three
+ * "Open combat view …" fixture items, a "not implemented" note, and the reseed-vs-preserve blocks
+ * that pinned `openCombat`-vs-`{open:true}` for them — is **deleted, not skipped**: the instruction
+ * was *"In the menu remove the entire debug section"*, so a test asserting that section's structure
+ * has nothing left to describe. The behaviour those blocks protected still exists and is still
+ * pinned, in `combatStore`'s own suite; what went away is this menu's entry point to it.
+ */
+describe('<TopBar> — the menu items', () => {
+  it('is a role="menu" popover containing exactly three role="menuitem" buttons, in order', () => {
     openMenu()
-    const menu = document.querySelector('[role="menu"]')
-    expect(menu).not.toBeNull()
-    expect(menu).toHaveProperty('className', 'hud-topbar__menu-popover')
     const items = menuItems()
-    expect(items).toHaveLength(3)
-    for (const item of items) {
-      expect(item.tagName).toBe('BUTTON')
-      expect(item.getAttribute('type')).toBe('button')
-    }
-    expect(items[0].textContent).toBe('Open combat view')
-    expect(items[1].textContent).toBe('Open combat view (wide row)')
-    // This task's addition — unblocks the mock-mode step 6 deadlock (see TopBar.tsx's header and
-    // exampleBattle.ts's CORRECTION). The label names the seat, per the maintainer's own ask ("the
-    // reader must know which seat they are taking").
-    expect(items[2].textContent).toBe('Open combat view (as attacker)')
+    expect(items.map((i) => i.textContent)).toEqual(['Open Manager', 'Open Console', 'Forfeit Game'])
   })
 
-  it('keeps a "Debug" title and the original TODO note\'s information (doc 07 §3: the note survives)', () => {
+  it('carries no Debug section any more — no heading, no note, no combat-view item', () => {
+    // Asserted over the popover's whole text, not just the item labels, so a heading or a note
+    // left behind is caught as well as a stray button.
     openMenu()
     const popover = document.querySelector('.hud-topbar__menu-popover')!
-    expect(popover.querySelector('.hud-topbar__menu-popover-title')?.textContent).toBe('Debug')
-    const note = popover.querySelector('.hud-topbar__menu-popover-note')?.textContent ?? ''
-    expect(note).toContain('not implemented')
-    expect(note.toLowerCase()).toContain('save')
-    expect(note.toLowerCase()).toContain('load')
-    expect(note.toLowerCase()).toContain('options')
+    expect(popover.querySelector('.hud-topbar__menu-popover-title')).toBeNull()
+    expect(popover.querySelector('.hud-topbar__menu-popover-note')).toBeNull()
+    expect(popover.textContent).not.toMatch(/debug|combat view|not implemented in this prototype/i)
+  })
+
+  it('opens NO combat viewport — the fixture entry points are gone', () => {
+    openMenu()
+    menuItems().forEach((item) => act(() => item.click()))
+    expect(useCombatStore.getState().open).toBe(false)
   })
 })
 
-describe('<TopBar> — opening the combat viewport (doc 06 §4 / doc 07 §3)', () => {
-  it('"Open combat view" seeds EXAMPLE_BATTLE and opens with no seat connected', () => {
-    expect(useCombatStore.getState().open).toBe(false)
-    openMenu()
-    act(() => menuItems()[0].click())
-
-    const state = useCombatStore.getState()
-    expect(state.open).toBe(true)
-    expect(state.attacker).toBe(EXAMPLE_BATTLE.attacker)
-    expect(state.defender).toBe(EXAMPLE_BATTLE.defender)
-    expect(state.viewer).toBe(EXAMPLE_BATTLE.viewer)
-    expect(state.skirmishes).toEqual(EXAMPLE_BATTLE.skirmishes)
+/**
+ * Maintainer: *"On mobile the console stretches over the entire width of the screen - the menu icon
+ * should NOT be visible here."*
+ *
+ * The rule is a PAIR — console open (React state) AND phone-sized viewport (a media query) — and
+ * only the first half is observable in jsdom, which applies no stylesheet (`css: false`) and
+ * evaluates no media query. So these rows pin the modifier class, and `TopBar.reachability.test.ts`
+ * reads the stylesheet for the rule that consumes it. Stated rather than left looking like a test
+ * of the visual outcome, which it is not and cannot be here.
+ */
+describe('<TopBar> — the menu hides behind a full-screen console', () => {
+  it('carries no modifier while the console is closed', () => {
+    expect(useConsoleStore.getState().open).toBe(false)
+    const menu = document.querySelector('.hud-topbar__menu')!
+    expect(menu.className).not.toContain('hud-topbar__menu--console-open')
   })
 
-  it('"Open combat view (wide row)" seeds EXAMPLE_BATTLE_WIDE, distinct from the narrow fixture', () => {
-    openMenu()
-    act(() => menuItems()[1].click())
-
-    const state = useCombatStore.getState()
-    expect(state.open).toBe(true)
-    expect(state.skirmishes).toEqual(EXAMPLE_BATTLE_WIDE.skirmishes)
-    // Item 1 (wave 2, F.3): nothing is placed at open any more, so BOTH fixtures' `skirmishes` are
-    // three structurally-identical empty rows — comparing skirmishes can no longer prove distinctness
-    // (a false negative an earlier version of this test tripped on). "Wide" is now a property of the
-    // ROSTER (exampleBattle.ts's wave-2 CORRECTION): the wide fixture stages 11 viewer units against
-    // the narrow fixture's 5, so `staging.viewer` is what genuinely differs between the two fixtures
-    // at rest — assert on that instead.
-    expect(state.staging.viewer.length).toBe(11)
-    expect(state.staging.viewer).toEqual(EXAMPLE_BATTLE_WIDE.staging.viewer)
-    expect(state.staging.viewer).not.toEqual(EXAMPLE_BATTLE.staging.viewer)
+  it('carries the --console-open modifier once the console opens', () => {
+    act(() => {
+      useConsoleStore.setState({ open: true })
+    })
+    const menu = document.querySelector('.hud-topbar__menu')!
+    expect(menu.className).toContain('hud-topbar__menu--console-open')
   })
 
-  it('"Open combat view (as attacker)" seeds EXAMPLE_BATTLE_ATTACKER_VIEW — the viewer sits in the attacker seat (this task)', () => {
-    openMenu()
-    act(() => menuItems()[2].click())
-
-    const state = useCombatStore.getState()
-    expect(state.open).toBe(true)
-    expect(state.attacker).toBe(EXAMPLE_BATTLE_ATTACKER_VIEW.attacker)
-    expect(state.defender).toBe(EXAMPLE_BATTLE_ATTACKER_VIEW.defender)
-    expect(state.viewer).toBe(EXAMPLE_BATTLE_ATTACKER_VIEW.viewer)
-    // The seat actually flipped relative to the default fixture — this is the whole point.
-    expect(state.viewer).toBe(state.attacker)
-    expect(state.viewer).not.toBe(EXAMPLE_BATTLE.viewer)
-    expect(state.staging).toEqual(EXAMPLE_BATTLE_ATTACKER_VIEW.staging)
-    expect(state.hands).toEqual(EXAMPLE_BATTLE_ATTACKER_VIEW.hands)
+  it('drops it again when the console closes — the button comes back', () => {
+    act(() => {
+      useConsoleStore.setState({ open: true })
+    })
+    act(() => {
+      useConsoleStore.setState({ open: false })
+    })
+    const menu = document.querySelector('.hud-topbar__menu')!
+    expect(menu.className).not.toContain('hud-topbar__menu--console-open')
   })
 
-  it('clicking a menu item closes the popover', () => {
-    openMenu()
-    act(() => menuItems()[0].click())
+  it('still RENDERS the button — this is a CSS hide, not an unmount', () => {
+    // Load-bearing: on DESKTOP the same state must leave the menu visible (the console is a corner
+    // panel there), so the component must not remove it. Only the phone media query hides it.
+    act(() => {
+      useConsoleStore.setState({ open: true })
+    })
+    expect(document.querySelector('.hud-topbar__menu-button')).not.toBeNull()
+  })
+})
+
+describe('<TopBar> — "Open Manager"', () => {
+  it('opens the configured manager in a NEW TAB, with noopener', () => {
+    // The maintainer's ruling: a new tab, not a redirect — a player looking something up must not
+    // lose a live game. `noopener` is the security half (reverse tabnabbing); see TopBar.tsx.
+    const calls: unknown[][] = []
+    const original = window.open
+    window.open = ((...args: unknown[]) => {
+      calls.push(args)
+      return null
+    }) as typeof window.open
+    try {
+      openMenu()
+      act(() => menuItems()[0]!.click())
+    } finally {
+      window.open = original
+    }
+    expect(calls).toHaveLength(1)
+    expect(calls[0]![0]).toBe(DEFAULT_MANAGER_URL)
+    expect(calls[0]![1]).toBe('_blank')
+    expect(String(calls[0]![2])).toContain('noopener')
+  })
+
+  it('follows the OPERATOR value when one is configured, not the compiled-in default', () => {
+    // The whole point of the runtime-config indirection: an operator sets this in helm values and
+    // the same image obeys it. `runtimeConfig.test.ts` owns the parsing/validation rules; this row
+    // only proves the menu actually reads through them rather than hard-coding a URL.
+    ;(globalThis as Record<string, unknown>)[RUNTIME_CONFIG_GLOBAL] = {
+      managerUrl: 'https://manager.example.test/',
+    }
+    const calls: unknown[][] = []
+    const original = window.open
+    window.open = ((...args: unknown[]) => {
+      calls.push(args)
+      return null
+    }) as typeof window.open
+    try {
+      openMenu()
+      act(() => menuItems()[0]!.click())
+    } finally {
+      window.open = original
+      delete (globalThis as Record<string, unknown>)[RUNTIME_CONFIG_GLOBAL]
+    }
+    expect(calls[0]![0]).toBe('https://manager.example.test/')
+  })
+
+  it('closes the menu behind it', () => {
+    const original = window.open
+    window.open = (() => null) as typeof window.open
+    try {
+      openMenu()
+      act(() => menuItems()[0]!.click())
+    } finally {
+      window.open = original
+    }
     expect(document.querySelector('.hud-topbar__menu-popover')).toBeNull()
   })
 })
 
-describe('<TopBar> — reseed-vs-preserve resolution (doc 07 §7 step 11 vs doc 06 §1.1)', () => {
-  it('reopening the SAME fixture after close() preserves a drag made in between', () => {
+describe('<TopBar> — "Open Console" (the button that used to live on the screen edge)', () => {
+  it('opens the console panel', () => {
+    expect(useConsoleStore.getState().open).toBe(false)
     openMenu()
-    act(() => menuItems()[0].click()) // open narrow
+    act(() => menuItems()[1]!.click())
+    expect(useConsoleStore.getState().open).toBe(true)
+  })
 
-    const draggedUnit = EXAMPLE_BATTLE.staging.viewer[0]
-    expect(draggedUnit).toBeDefined()
-    act(() => useCombatStore.getState().assignSupport(draggedUnit, 0))
-    expect(useCombatStore.getState().skirmishes[0].supportingUnits).toContain(draggedUnit)
-    expect(useCombatStore.getState().staging.viewer).not.toContain(draggedUnit)
+  it('is an OPEN, not a toggle — clicking it twice leaves the panel open', () => {
+    // It says "Open Console"; the panel closes with its own ×. A toggle here would mean a player
+    // who reopened the menu to check something closed the panel they were reading.
+    openMenu()
+    act(() => menuItems()[1]!.click())
+    openMenu()
+    act(() => menuItems()[1]!.click())
+    expect(useConsoleStore.getState().open).toBe(true)
+  })
 
-    act(() => useCombatStore.getState().close())
+  it('closes the menu behind it', () => {
+    openMenu()
+    act(() => menuItems()[1]!.click())
+    expect(document.querySelector('.hud-topbar__menu-popover')).toBeNull()
+  })
+})
+
+describe('<TopBar> — "Forfeit Game"', () => {
+  it('is present but disabled, and says why', () => {
+    // Maintainer: "(not yet connected to anything)". Disabled rather than a live no-op button —
+    // see TopBar.tsx's header. Wiring it is deleting `disabled`; this row is what will fail then,
+    // which is the reminder to update it deliberately.
+    openMenu()
+    const forfeit = menuItems()[2]!
+    expect(forfeit.disabled).toBe(true)
+    expect(forfeit.getAttribute('title')).toMatch(/not implemented/i)
+  })
+
+  it('changes no store when clicked', () => {
+    openMenu()
+    act(() => menuItems()[2]!.click())
+    expect(useConsoleStore.getState().open).toBe(false)
     expect(useCombatStore.getState().open).toBe(false)
-    // close() does not clear anything else — the drag is still recorded.
-    expect(useCombatStore.getState().skirmishes[0].supportingUnits).toContain(draggedUnit)
-
-    // Reopen via the SAME menu item.
-    openMenu()
-    act(() => menuItems()[0].click())
-
-    const state = useCombatStore.getState()
-    expect(state.open).toBe(true)
-    expect(state.skirmishes[0].supportingUnits).toContain(draggedUnit)
-    expect(state.staging.viewer).not.toContain(draggedUnit)
-  })
-
-  it('switching from narrow to wide really reseeds — the wide fixture lands byte-for-byte, not merged with the narrow drag', () => {
-    openMenu()
-    act(() => menuItems()[0].click()) // open narrow
-
-    // Move the narrow fixture's staged unit onto row 1 (a row that starts EMPTY in both
-    // fixtures) so a merge/preserve bug would be visible even though `v-wraith-1` also happens
-    // to be a pre-placed row-0 supporter in EXAMPLE_BATTLE_WIDE by fixture design.
-    const draggedUnit = EXAMPLE_BATTLE.staging.viewer[0]
-    act(() => useCombatStore.getState().assignSupport(draggedUnit, 1))
-    expect(useCombatStore.getState().skirmishes[1].supportingUnits).toContain(draggedUnit)
-
-    openMenu()
-    act(() => menuItems()[1].click()) // switch to wide
-
-    const state = useCombatStore.getState()
-    expect(state.open).toBe(true)
-    // A genuine reseed: the CombatState fields match EXAMPLE_BATTLE_WIDE exactly, including
-    // `staging` (empty) and row 1 (no leftover support carried over from the narrow drag).
-    const { open, step, awaiting, planetId, areaIndex, attacker, defender, skirmishes, viewer,
-      units, staging, hands, modules, resolvedRows } = state
-    expect({ open, step, awaiting, planetId, areaIndex, attacker, defender, skirmishes, viewer,
-      units, staging, hands, modules, resolvedRows }).toEqual({ ...EXAMPLE_BATTLE_WIDE, open: true })
-    expect(state.skirmishes[1].supportingUnits).toEqual([])
-  })
-
-  it('switching back and forth between fixtures always lands on the clicked fixture\'s own shape', () => {
-    openMenu()
-    act(() => menuItems()[1].click()) // wide
-    expect(useCombatStore.getState().skirmishes).toEqual(EXAMPLE_BATTLE_WIDE.skirmishes)
-
-    openMenu()
-    act(() => menuItems()[0].click()) // narrow
-    expect(useCombatStore.getState().skirmishes).toEqual(EXAMPLE_BATTLE.skirmishes)
-
-    openMenu()
-    act(() => menuItems()[1].click()) // wide again
-    expect(useCombatStore.getState().skirmishes).toEqual(EXAMPLE_BATTLE_WIDE.skirmishes)
-  })
-
-  // This task's addition — the third menu item follows the exact same rule; not special-cased.
-  it('reopening the SAME attacker-view fixture after close() preserves a drag made in between', () => {
-    openMenu()
-    act(() => menuItems()[2].click()) // open attacker-view
-
-    const draggedUnit = EXAMPLE_BATTLE_ATTACKER_VIEW.staging.viewer[0]
-    expect(draggedUnit).toBeDefined()
-    act(() => useCombatStore.getState().assignSupport(draggedUnit, 0))
-    expect(useCombatStore.getState().skirmishes[0].supportingUnits).toContain(draggedUnit)
-    expect(useCombatStore.getState().staging.viewer).not.toContain(draggedUnit)
-
-    act(() => useCombatStore.getState().close())
-    expect(useCombatStore.getState().open).toBe(false)
-    expect(useCombatStore.getState().skirmishes[0].supportingUnits).toContain(draggedUnit)
-
-    // Reopen via the SAME menu item.
-    openMenu()
-    act(() => menuItems()[2].click())
-
-    const state = useCombatStore.getState()
-    expect(state.open).toBe(true)
-    expect(state.skirmishes[0].supportingUnits).toContain(draggedUnit)
-    expect(state.staging.viewer).not.toContain(draggedUnit)
-  })
-
-  it('switching from narrow (defender view) to attacker-view really reseeds, and back again', () => {
-    openMenu()
-    act(() => menuItems()[0].click()) // open narrow (defender view)
-
-    const draggedUnit = EXAMPLE_BATTLE.staging.viewer[0]
-    act(() => useCombatStore.getState().assignSupport(draggedUnit, 1))
-    expect(useCombatStore.getState().skirmishes[1].supportingUnits).toContain(draggedUnit)
-
-    openMenu()
-    act(() => menuItems()[2].click()) // switch to attacker-view
-
-    const afterSwitch = useCombatStore.getState()
-    expect(afterSwitch.open).toBe(true)
-    expect(afterSwitch.viewer).toBe(EXAMPLE_BATTLE_ATTACKER_VIEW.viewer)
-    expect(afterSwitch.staging).toEqual(EXAMPLE_BATTLE_ATTACKER_VIEW.staging)
-    expect(afterSwitch.hands).toEqual(EXAMPLE_BATTLE_ATTACKER_VIEW.hands)
-    // No leftover from the narrow-fixture drag: row 1 is unsupported again.
-    expect(afterSwitch.skirmishes[1].supportingUnits).toEqual([])
-
-    // And back to narrow (defender view) really reseeds too — no attacker-view leftovers.
-    openMenu()
-    act(() => menuItems()[0].click())
-    const backToNarrow = useCombatStore.getState()
-    expect(backToNarrow.viewer).toBe(EXAMPLE_BATTLE.viewer)
-    expect(backToNarrow.staging).toEqual(EXAMPLE_BATTLE.staging)
   })
 })

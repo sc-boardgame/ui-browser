@@ -29,8 +29,35 @@
   gap: var(--space-2);
   /* Iteration 13, M6 (doc 02 §1.3): additive safe-left inset on the one edge this panel actually
      touches (the screen's left edge) — `0px` on desktop. */
-  padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--space-2) + var(--safe-left));
+  padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--rail-inset, var(--space-2)) + var(--safe-left));
   box-sizing: border-box;
   background: linear-gradient(180deg, var(--chrome-bg) 0%, rgba(11, 14, 20, 0.85) 100%);
   border-right: 1px solid rgba(58, 208, 176, 0.25);
+}
+
+/* [maintainer, live device] *"Player cards: on the left side, the player cards are still very
+   cropped / scuffed — there is a margin to the left which we don't want on mobile devices."*
+
+   The rail's left padding is a COMPOSITION inset — the same kind the console panel's `--hud-gap`
+   and the menu button's `--space-2` were, and it goes for the same reason. It exists so the cards
+   read as sitting inside a rail rather than against the screen edge, which is worth 8px on a
+   desktop and is pure cost here: `--rail-w` resolves to its own `calc(140px * var(--ui-scale))`
+   floor — 70px at `--ui-scale: 0.5` — so with `box-sizing: border-box` the cards get a 62px content
+   box, and every pixel spent on chrome is taken from the only thing in it.
+
+   `--safe-left` STAYS, and is the reason this is `--rail-inset: 0px` rather than `padding-left: 0`:
+   on a landscape iPhone that inset is what keeps the cards out of the display cutout, and it is
+   `0px` in portrait and on desktop. Written as a `var()` override on the existing expression so the
+   rail's padding stays computed in one declaration.
+
+   ⚠ This recovers 4px of a 62px content box — real, and not on its own a fix for "very cropped".
+   The remaining squeeze is `--rail-w`'s floor, which is a deliberate desktop-derived minimum and a
+   separate decision to take (raising it costs the map its width on the one axis a portrait phone has
+   least of). Flagged rather than quietly bundled in.
+
+   Same thresholds as every other phone rule — `hud/common/phoneViewport.ts` owns the numbers. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .hud-rail {
+    --rail-inset: 0px;
+  }
 }

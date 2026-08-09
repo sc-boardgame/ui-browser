@@ -845,7 +845,8 @@ export function useBattleAreaMarker(uiPlanetId: string, areaIndex: number): bool
 // line touched (including the battle-marker section immediately above, a sibling milestone's).
 
 import { useState, useSyncExternalStore } from 'react'
-import { projectBattle } from './projection/projectBattle'
+import { projectBattle, withConcludedTombstones } from './projection/projectBattle'
+import type { BattleUnitCarryOver } from './projection/projectBattle'
 import { canDragUnit } from '../state/combatModel'
 import {
   combatAcceptsUnitDrag,
@@ -959,14 +960,34 @@ export function useCombatLifecycle(): boolean {
   // was showing leaves the stack; cleared the instant a fresh `BattleFrame` arrives.
   const [concluded, setConcluded] = useState(false)
 
+  /**
+   * The splash fix's memory (`projection/projectBattle.ts`'s header, "⚠⚠ Splash: the frame does not
+   * name every unit that dies"). A unit killed by splash while standing unassigned is named by no
+   * skirmish row, so the only way to know it was ever there is to have seen it — `projectBattle`
+   * stays pure and this hook, which already runs exactly once per accepted frame, holds the memory.
+   *
+   * **This is not the `prevRef` the CORRECTION above rules out, and the distinction is the whole
+   * reason it is safe.** That warning is about a *dependency* compared against its previous value —
+   * the thing that would make the effect conditional and reintroduce the loop. Nothing here is a
+   * dep, nothing is compared to decide whether to reseed, and every run still reseeds
+   * unconditionally. The ref is written on the way OUT of a run and read on the way IN to the next
+   * one; `projectBattle` ignores it outright unless its `battleKey` matches, and re-projecting the
+   * same frame twice (React StrictMode's double-invoke) is idempotent, because tombstoning a
+   * tombstone re-emits the identical entry.
+   */
+  const battleUnitsRef = useRef<BattleUnitCarryOver | null>(null)
+
   useEffect(() => {
     // `wireView.state?.flow` guards `projectBattle` -> `topFrame`, which indexes straight into
     // `view.state.flow.stack` — the same degrade `commandBridge.ts`'s `safeTopFrame` documents. A
     // real projected view always carries it; an incomplete one must read as "no battle" (and
     // therefore never open/latch), never throw inside an effect.
     const projection =
-      live && wireView?.state?.flow ? projectBattle(wireView, catalog) : null
+      live && wireView?.state?.flow ? projectBattle(wireView, catalog, battleUnitsRef.current) : null
     if (projection) {
+      // Remembered BEFORE the store write, and taken from the projection's own output so the next
+      // frame inherits this frame's wrecks along with its living units — see the ref's own comment.
+      battleUnitsRef.current = { battleKey: projection.battleKey, units: projection.state.units }
       noteCombatReseed()
       setConcluded(false) // a real frame landing always clears any previous latch
       // `open` is forced here, not projected (doc 01 §A.2): a frame says a battle exists, and the
@@ -980,7 +1001,32 @@ export function useCombatLifecycle(): boolean {
     // rather than close: leave the store exactly as its last reseed wrote it, and record the
     // conclusion locally so `CombatViewport` can show an honest "this is the final position"
     // indication. `close()` is never called from here any more.
-    if (live && useCombatStore.getState().open) setConcluded(true)
+    //
+    // The carry-over IS dropped here, though, and it has to be: the store latching its last state
+    // is what keeps the final position on screen, but those units belong to a battle that is over.
+    // (`battleKey` would refuse them to a different battle anyway — this is the belt to that
+    // braces, and it also stops a concluded battle's units being held alive indefinitely.)
+    battleUnitsRef.current = null
+    if (live && useCombatStore.getState().open) {
+      // ⚠ ONE LAST TOMBSTONE PASS BEFORE LATCHING — maintainer: *"on the last skirmish that's
+      // resolved, no destroyed unit flips on the side."*
+      //
+      // Latching "the store exactly as its last reseed wrote it" is right, and it was also the
+      // defect: when the FINAL skirmish resolves, the destruction and the battle's conclusion land
+      // in the same reduce, so the `BattleFrame` carrying the post-destruction board never exists.
+      // The last reseed is therefore the one taken while those units were still standing, and the
+      // viewport settles showing them alive.
+      //
+      // `wireView` is still here — it is the frame that is missing, not the board — so the same
+      // rule the projection applies every frame ("seen in this battle before, absent from the whole
+      // board now") is applied once more against `wireView.state.units`. See
+      // `withConcludedTombstones`. It returns the same object when nothing changed, so the ordinary
+      // conclusion (nobody died on the last exchange) writes nothing and re-renders nothing.
+      const held = useCombatStore.getState().units
+      const settled = wireView ? withConcludedTombstones(held, wireView) : held
+      if (settled !== held) useCombatStore.setState({ units: settled })
+      setConcluded(true)
+    }
   }, [live, wireView, catalog])
 
   return concluded

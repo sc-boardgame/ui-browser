@@ -1,81 +1,19 @@
 /*
- * The right-edge toggle + persistent floating panel (doc 03 §3.1/§3.2). `.hud-overlay` is
- * `pointer-events: none`; both the toggle and the panel opt back in individually with
- * `pointer-events: auto` on their own painted box only — neither covers the map with an
- * invisible interactive region.
+ * The persistent floating console panel (doc 03 §3.1/§3.2). `.hud-overlay` is
+ * `pointer-events: none`; the panel opts back in with `pointer-events: auto` on its own painted
+ * box only — it never covers the map with an invisible interactive region.
+ *
+ * ── `.console-toggle` is GONE ────────────────────────────────────────────────────────────────
+ * The screen-edge vertical tab that used to open this panel was removed on the maintainer's
+ * instruction (*"Move the console button to the menu"*); the opener is now the top-bar menu's
+ * "Open Console" item (`hud/top/TopBar.tsx`). Deleted rather than left unused, because it carried
+ * three separate hard-won corrections — the `--safe-right` inset so it cleared a landscape
+ * iPhone's cutout, and TWO z-index escalations (above the faction picker, then above the combat
+ * viewport) — each of which existed only to keep THAT tab reachable. None of them transfers: the
+ * menu button lives inside `TopBar`, which has its own stacking and its own safe-area handling.
+ * Keeping the rules would have left three obsolete workarounds looking like live constraints.
+ * `git log` has them if the tab ever comes back.
  */
-
-.console-toggle {
-  position: fixed;
-  /* [live device defect follow-up, maintainer ruling] Was a flat `right: 0`, which puts the whole
-     toggle inside a landscape iPhone's `--safe-right` cutout (44-59px) — the tab that OPENS the
-     console, unreachable, on the exact device the console is being read on. Additive inset, `0px`
-     everywhere else (doc 02 §1.3, M1's propagation contract). */
-  right: var(--safe-right);
-  /* Vertically centered in the free right gutter — the area between the top bar and bottom bar
-     currently claimed by nothing (LeftRail only claims the left --rail-w). */
-  /* Iteration 13, M1: `dvh` for the same reason as `#app-root`'s (doc 02 §1.2, hazard H6) — this
-     is measuring the true free gutter down to the bottom bar's real edge, not a proportion.
-     [live device defect follow-up, maintainer ruling] The gutter is measured between the bars'
-     REAL edges, so both safe-area insets belong in it: `TopBar` is `--topbar-h + --safe-top` tall
-     (TopBar.css, M6) and `BottomBar` grows by `--safe-bottom` the same way. Additive, `0px` on
-     desktop and on any phone without a cutout — byte-identical there (doc 02 §1.3). */
-  top: calc(
-    var(--topbar-h) + var(--safe-top) +
-      (100dvh - var(--topbar-h) - var(--safe-top) - var(--bottom-h) - var(--safe-bottom)) / 2
-  );
-  transform: translateY(-50%);
-  width: 26px;
-  height: 120px;
-  /* [iteration7 live-feedback pass, FactionPicker audit] `--z-hud` (10) used to sit BELOW the
-     faction picker's full-bleed `z-index: 35` (`hud/setup/FactionPicker.css`) — a CLOSED console
-     could not be reopened while the (non-dismissible) picker was up, the one HUD element that
-     covers the whole viewport for the whole duration of a step. Raised to `--z-hud-pop` (40) —
-     the SAME tier `.console-panel` below already uses — so the toggle stays reachable above the
-     picker exactly as the panel it opens already does.
-     [iteration8 part one, live smoke defect — CORRECTION to docs/agents/tasks/iteration8/
-     02-viewport-shell-and-layout.md §5] `--z-hud-pop` stopped being high enough the moment
-     `<CombatViewport>` shipped: its `.hud-combat-modal` sits at `--z-pop-raised` (45, doc 02 §5)
-     specifically to float over every ordinary `--z-hud-pop` (40) resident — which this toggle and
-     `.console-panel` below are, so combat covered both and the dev/live console became completely
-     unreachable while combat was open (live smoke run, `/tmp/smoke8-shots/30-console-panel-plus-
-     combat.png`). Doc 02 §5 named `<ConfirmModal>` and `<LiveHud>`'s toasts as the two things that
-     must float above combat but never accounted for the console panel, which doc 07 §7 step 14's
-     acceptance script separately — and correctly — requires to stay visible. Bumped one tier above
-     combat's own (`--z-pop-raised` + 1 = 46): still comfortably below `--z-pop-blocking` (50, so a
-     destructive `<ConfirmModal>` still dominates the console exactly as before) and the toast layer
-     (60), so only the ordering relative to combat changes. `src/console/**` is out of scope for
-     this iteration (doc 08 §3); this two-rule, single-property edit is the sanctioned exception —
-     see the CORRECTION block in doc 02 §5 itself for the full reasoning. */
-  z-index: calc(var(--z-pop-raised) + 1);
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  writing-mode: vertical-rl;
-  letter-spacing: 0.05em;
-  font-family: var(--console-font);
-  font-size: 12px;
-  color: #9db3af;
-  background: var(--chrome-bg-alt);
-  border: 1px solid color-mix(in srgb, var(--faction-accent) 30%, transparent);
-  border-right: none;
-  border-radius: var(--radius-md) 0 0 var(--radius-md);
-  cursor: pointer;
-}
-
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
-@media (hover: hover) {
-  .console-toggle:hover {
-    color: var(--faction-accent);
-    border-color: var(--faction-accent);
-  }
-}
-
-.console-toggle:focus-visible {
-  outline: 2px solid var(--faction-accent);
-  outline-offset: -2px;
-}
 
 .console-panel {
   position: fixed;
@@ -91,8 +29,16 @@
   right: calc(var(--hud-gap) + var(--safe-right));
   width: var(--console-panel-w);
   height: var(--console-panel-h);
-  /* Matches `.console-toggle`'s tier above — see that rule's comment (iteration8 part one CORRECTION)
-     for why this moved off the ordinary `--z-hud-pop` baseline. */
+  /* One tier above the combat viewport's own `--z-pop-raised` (45, doc 02 §5). Not a preference:
+     `<CombatViewport>` sits at that tier specifically to float over every ordinary `--z-hud-pop`
+     (40) resident, which this panel was — so combat covered the console outright and it became
+     unreachable while a battle was open (iteration 8 live smoke, a CORRECTION to doc 02 §5, which
+     had named `<ConfirmModal>` and the toasts as the things that must clear combat but never
+     accounted for the panel that doc 07 §7 step 14 separately requires to stay visible). Still
+     below `--z-pop-blocking` (50), so a destructive `<ConfirmModal>` still dominates it, and below
+     the toast layer (60). Only the ordering relative to combat changed.
+     (The deleted `.console-toggle` shared this tier and used to be where the reasoning lived —
+     see this file's header for why it is gone.) */
   z-index: calc(var(--z-pop-raised) + 1);
   pointer-events: auto;
   display: flex;
@@ -121,8 +67,70 @@
      line-height), not the floor — so the button/row paddings below were tightened too. Every value
      touched here is a DIMENSION (padding, line-height, box size); no font-size in the header/
      statusline/tabbar changes — doc 03 §2.3's floor stands. */
+  /* ── THE EXCEPTION to the app-wide selection block ──────────────────────────────────────────
+     Maintainer: *"disable the long press copy paste EVERYWHERE on the page except in the console."*
+
+     `#app-root` carries `user-select: none` + `-webkit-touch-callout: none` (index.css) and both
+     inherit into everything. This panel opts back in, and it is the ONLY place that does: its event
+     log and bug-report text is the one workflow in this app where selecting and copying is the
+     point — hazard H11, which is precisely why M3 refused to set the global rule at all until an
+     instruction named this exception.
+
+     `text`/`default`, never `auto`: under a `none` ancestor `auto` computes to `none` in WebKit
+     (the value is inherited-through, not reset), so the obvious spelling would be a no-op on the
+     exact browser the report came from and would look correct everywhere else. Declared IN this
+     rule rather than as a second `.console-panel { … }` block so there is one place the panel's
+     selection behaviour is stated. */
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
   --console-tabbar-h: 22px;
 }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   PHONE-SIZED VIEWPORTS: the console is FULL SCREEN — every edge, over both bars.
+
+   Maintainer, across three passes, each correcting the last:
+     1. *"opens too far in the middle — clamp it to the left side"* + *"open over the entire height
+        of the page."*
+     2. *"I actually meant right! ... revert that [the left clamp]."*
+     3. *"Console is still not using the full height and it still has a weird margin to the right.
+        It is not clamped directly to the end of the screen on the right. ... Console is only full
+        height in the map viewport — I want it to go over the map viewport to the top end of the
+        screen and the bottom end of the screen."* (iPhone 15 Pro.)
+
+   Pass 3 is the one that settles what "full" means, and it is stronger than passes 1-2 were read
+   as. Those were implemented against the PLAY AREA — `top` below the top bar, `bottom` at
+   `--hud-safe-bottom` (above the bottom bar), `right` at `--safe-right` — on the reasoning that
+   covering the bars would take away the resource readout and the menu. That reasoning is now
+   overruled by the person using it: on a phone the console is a full-screen view, and the bars are
+   what it is meant to replace while it is open. Hence `inset: 0` — all four edges, no exceptions.
+
+   ⚠ THE INSETS MOVE FROM THE BOX TO THE PADDING, and that is the whole trick of pass 3. Every
+   earlier attempt kept `--safe-right`/`--hud-safe-bottom` as part of the BOX geometry, so the
+   panel's own edge stopped short of the screen's — which is exactly the "weird margin" being
+   reported, and no amount of shrinking the value fixes it while it is still an offset. The box now
+   goes edge to edge and the safe-area insets become PADDING inside it, so the chrome still clears
+   the Dynamic Island and the home indicator while the panel's background, border and scroll area
+   genuinely reach the glass.
+
+   The border and the corner radius go with it: a full-bleed surface with rounded corners and a
+   1px outline reads as a card that failed to fit, not as a screen. The shadow goes too — there is
+   nothing behind it to cast onto.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .console-panel {
+    inset: 0;
+    width: auto;
+    height: auto;
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
 
 .console-panel__header {
   flex: 0 0 auto;

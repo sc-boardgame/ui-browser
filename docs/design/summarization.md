@@ -713,7 +713,29 @@ browser-cancelled gesture left the listeners bound, the drag flagged active, and
 reload**. `beginPointerSession` captures the pointer, binds cancel and `lostpointercapture`, and
 filters by `pointerId`. Its central correctness claim is a *distinction*: **a cancel is not a miss**
 — a cancelled unit drag must not toast "illegal drop", and a cancelled worker drag must not call
-`onDrop(null)`, which some callers read as "return the worker to the pool". **M3** swept
+`onDrop(null)`, which some callers read as "return the worker to the pool".
+
+**M2 also shipped a regression, reported from real use after the iteration merged: drag-and-drop
+out of the Build overlay's staging area did nothing at all.** `lostpointercapture` **bubbles**, and
+`beginPointerSession` bound it on `window` whenever capture failed *or was never attempted* — so
+every session heard every *other* element in the document losing capture, including the release the
+session disposer performs itself. The staging area is precisely where that matters, because it hands
+one gesture between two sessions mid-drag: `useStagingItemPress`'s press session captures
+`document.body`, and crossing the drag threshold disposes it (**releasing that capture**) and calls
+`BuildDragProvider.startDrag`, whose own session is window-bound and never captures. The browser
+delivers the queued `lostpointercapture` immediately before the next pointer event — i.e. *after* the
+drag session is bound — it bubbled to `window`, the drag read it as its own cancel, and the piece
+snapped back on the first move. The fix is the rule the event actually means: **only a session that
+captured listens for losing capture, and only on the element it captured** (plus an `e.target` test,
+since it bubbles through). **Every unit test stayed green through all of this**, because jsdom
+implements no pointer capture at all, so the entire M2 suite exercised only the capture-*failed*
+fallback; `hud/build/stagingDragHandover.test.tsx` now models the two spec behaviours jsdom omits —
+a real capture map, and a release whose `lostpointercapture` is *queued* and flushed before the next
+pointer event — and drives the real hand-over through them. The cost is stated rather than hidden: a
+non-capturing session no longer aborts when the browser's *implicit* touch capture is lost;
+`pointercancel` still covers the interruptions that matter.
+
+**M3** swept
 `touch-action`/`user-select`; its second half is the one that gets missed, since `touch-action: none`
 on `#app-root` kills scrolling in every descendant that does not re-declare it. **M4** added
 pinch/twist/two-finger-double-tap, each mapped onto the camera call its mouse equivalent already
@@ -768,6 +790,38 @@ of the code, not a device measurement, and were deliberately not written into `0
 which asks for a real-iPhone figure. Treat mobile support as **implemented and unit-tested, not
 field-verified**; the five specific unverifiable claims are tabulated in
 [`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md).
+
+**Two further defects reported from real use afterwards, both of a kind no green suite could have
+caught, and both fixed with the alarm that was missing rather than only the line that was wrong.**
+
+*"Archons are always rendered as [another unit] on the map."* They were: `archon` was simply **not
+in** `scene/map/tokens/unitModels.ts`'s `UNIT_MODEL_DEFS`, so `unitModelUrl` fell through to its
+race-representative fallback and drew a Zealot for every Archon on the board. It was the **only**
+unit in the engine's 25-unit catalog the registry did not cover — and absence is the one thing a
+registry cannot notice about itself: every existing test asked *"does each key I have resolve to a
+real file?"*, which a missing unit passes trivially. The fix registers it and adds the alarm asking
+the other direction — *does the engine name a unit I do not have?* — reading
+`rulesEngine/docs/data/units.csv` from the sibling checkout, `skipIf` it is absent (it is a
+developer checkout, not a dependency; a test that reddened in CI would be switched off within a
+week). ⚠ **The `.obj` on disk is a Dark Archon** (the unused Zeratul variant, so the two units stay
+tellable apart): *no Archon model exists in `../assets` at all*, and the maintainer ruled that an
+archon-shaped stand-in beats a Zealot until one does.
+
+*"In combat, when splash damage is resolved, the unit does not flip on its side."* The wreck
+mechanism was right and its **completeness argument was wrong** —
+`live/projection/projectBattle.ts`'s header called *"the frame names it and `wire.state.units` does
+not carry it"* sound **and complete**, and the second half does not hold: the only unit ids a
+`BattleFrame` carries are its skirmish rows', while splash draws its casualty from the **whole
+contested area** (`BattleQuery.splashCasualtyCandidates`). A unit killed while standing unassigned
+is named by no row, so it was never tombstoned — it just vanished. The rule is kept and the
+candidate set widened: *seen in this battle's contested area before* **and** *absent from the whole
+board now*, with the first half supplied by the previous projection's own `units` map handed back
+by `useCombatLifecycle` as a keyed `BattleUnitCarryOver` (`projectBattle` stays pure; the memory is
+the caller's). Two things the fix needed beyond the projection, and the second is the one that would
+have left it invisible: the wreck had to stop being filtered out of `stagingFor` — a staging panel
+is the *only* place an unassigned unit is ever drawn — and `CombatStagingArea` had to apply the
+same `COMBAT_UNIT_DESTROYED_TILT` the skirmish slots do, and refuse the drag the filter used to
+refuse for it.
 
 ## What this project is
 

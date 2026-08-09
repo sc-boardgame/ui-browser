@@ -302,10 +302,58 @@ describe('<EventCardStaging> — one tile per OFFERED printed option (the legali
     useEventCardPlayStore.setState({ selectedCardId: SCOUTING_PARTY })
     mount()
     expect(container.textContent ?? '').not.toMatch(/decline/i)
-    // The ONLY button on this surface is `<Modal>`'s own `×` (a deliberate no-op here, as in
-    // `SetupStaging`). No submit button, no confirm row, and above all no second Decline.
+    // > **CORRECTION.** This asserted the button list was EXACTLY `['hud-modal__close']`, as a proxy
+    // > for "no second Decline surface". The proxy is now too strong: a **Back** button was added
+    // > (maintainer: *"there should be a 'back' button or so to get back to the event card selection
+    // > when you want to cancel the execution"*), because a gift resolves through this panel and
+    // > `EventCardOptionsRow`'s Cancel renders only on `target`/`branch` plans — so there was no way
+    // > out at all once the staging opened.
+    // >
+    // > **Back is not a Decline, and the distinction is the whole of decision D2.** `Decline` submits
+    // > `DeclineEventCards` — a game action, with one surface, in the Commands area. Back writes
+    // > `clearSelection` and submits NOTHING; it un-selects a card the player has not yet played.
+    // > Asserted below as the rule itself rather than as a button count: no Decline text, and no
+    // > button here that submits anything.
     const buttons = [...container.querySelectorAll('button')]
-    expect(buttons.map((b) => b.className)).toEqual(['hud-modal__close'])
+    expect(buttons.map((b) => b.className).sort()).toEqual([
+      'event-card-staging__back',
+      'hud-modal__close',
+    ])
+    // Still no submit/confirm affordance on this surface for a UNIT gift — the transport gift's own
+    // Confirm row is gated on `count > 1` and is asserted separately.
+    expect(buttons.map((b) => b.textContent ?? '').join(' ')).not.toMatch(/confirm|submit|play/i)
+  })
+})
+
+/**
+ * The Back button — the player's only way out of a gift placement.
+ *
+ * `EventCardOptionsRow`'s `CancelTargetingRow` renders on `target` and `branch` plans only, and a
+ * unit gift is neither: it resolves through this panel. The click-away that used to serve as an
+ * accidental escape was removed (correctly — it also cancelled on every press meant for the board),
+ * which left this surface with no exit at all.
+ */
+describe('<EventCardStaging> — Back returns to the card selection', () => {
+  it('clears the tray selection, and submits nothing', () => {
+    goLive([gift(0)])
+    useEventCardPlayStore.setState({ selectedCardId: SCOUTING_PARTY })
+    mount()
+
+    const back = container.querySelector<HTMLButtonElement>('.event-card-staging__back')
+    expect(back, 'no Back button on the staging panel').not.toBeNull()
+    act(() => back!.click())
+
+    // The same one store write Cancel makes — which un-hides the tray and clears the composition
+    // through `EventCardTray`'s existing effects, rather than a second lifetime to maintain.
+    expect(useEventCardPlayStore.getState().selectedCardId).toBeNull()
+  })
+
+  it('is reachable while the panel is showing a gift — not hidden behind a plan kind', () => {
+    // The defect was exactly a control that existed only for plan kinds this surface never has.
+    goLive([gift(0), gift(1)])
+    useEventCardPlayStore.setState({ selectedCardId: SCOUTING_PARTY })
+    mount()
+    expect(container.querySelector('.event-card-staging__back')).not.toBeNull()
   })
 })
 

@@ -211,10 +211,40 @@ describe('the Worker / Transport flat tiles — the "WAY too big" half of the sa
     expect(64 * (WORKER_ART.w / WORKER_ART.h)).toBeGreaterThan(unitTrackPx)
   })
 
-  it('.build-modal__flat is still a two-column 1fr grid — the tile BOX geometry is untouched', () => {
-    // Stated so the scope of this fix is unambiguous: only the art box's height changed. Widening
-    // these two tiles' columns to match the unit grid would move DESKTOP (230.8px → ~87px per tile
-    // at 1280×720), which hazard H8 forbids and which no report asked for.
-    expect(ruleBody('.build-modal__flat')).toMatch(/grid-template-columns:\s*1fr 1fr/)
+  it('the tile BOX now takes the unit grid\'s own track, not half the panel', () => {
+    // > **CORRECTION — overturned by a second report on the same two tiles.** This row used to
+    // > assert the opposite: *".build-modal__flat is still a two-column 1fr grid — the tile BOX
+    // > geometry is untouched"*, reasoning that widening these columns "would move DESKTOP
+    // > (230.8px → ~87px per tile at 1280×720), which hazard H8 forbids and **which no report asked
+    // > for**." The maintainer then reported, from a device, *"worker and transport tiles STILL
+    // > appear way too large on mobile"* — so a report did ask for it, and the earlier scope call
+    // > was simply wrong about where the defect was: the ART was fixed (the rows above still pin
+    // > that, unchanged) while the BOX kept each tile at half the Inventory panel, several times
+    // > the width of the unit tiles right below them.
+    // >
+    // > Desktop moves as that comment predicted, deliberately and on the record — see the rule's
+    // > own note in BuildOverlay.css and the commit message.
+    const flat = ruleBody('.build-modal__flat')
+    expect(flat).not.toMatch(/grid-template-columns:\s*1fr 1fr/)
+    // Referenced, not restated: the two grids must resolve identically or the tiles drift apart
+    // again at some viewport nobody tested.
+    expect(scaledTrackMinPx('.build-modal__flat')).toBe(scaledTrackMinPx('.build-modal__unit-grid'))
+  })
+
+  it('a worker tile is therefore exactly a unit tile\'s size at every scale', () => {
+    // The property the report was actually about — relative size — asserted as a relation rather
+    // than as two numbers somebody has to keep in agreement by hand.
+    for (const [w, h] of [
+      [1920, 1080],
+      [1280, 720],
+      [393, 852],
+      [852, 393],
+    ] as const) {
+      const scale = computeUiScale(w, h)
+      expect(scaledTrackMinPx('.build-modal__flat') * scale).toBeCloseTo(
+        scaledTrackMinPx('.build-modal__unit-grid') * scale,
+        9,
+      )
+    }
   })
 })

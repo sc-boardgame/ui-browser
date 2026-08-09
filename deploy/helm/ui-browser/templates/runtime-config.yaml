@@ -1,0 +1,31 @@
+{{- /*
+The SPA's runtime configuration — `/config.js`, read by the browser at page load
+(src/platform/runtimeConfig.ts). This is what makes `manager.url` a HELM value rather than a
+compile-time constant: one image, any number of clusters, each pointed at its own manager without
+a rebuild.
+
+Unconditionally rendered, unlike the nginx ConfigMap next door: the image already ships a default
+`/config.js`, so this is always an override of a file that exists rather than the only copy — and
+mounting it always keeps "what the cluster serves" derivable from values alone, instead of
+depending on which image tag happens to be deployed.
+*/}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ui-browser.runtimeConfigMapName" . }}
+  labels:
+    {{- include "ui-browser.labels" . | nindent 4 }}
+  {{- with .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+data:
+  config.js: |
+    {{- include "ui-browser.runtimeConfigJs" . | nindent 4 }}
+  {{- /*
+  The manager's scope-extension confirmation. Same ConfigMap as `/config.js` because it is derived
+  from the same one value (`manager.url`) and mounted into the same web root — two ConfigMaps would
+  be two things to keep in step, and two checksum annotations for one source of truth.
+  */}}
+  web-app-origin-association: |
+    {{- include "ui-browser.webAppOriginAssociation" . | nindent 4 }}

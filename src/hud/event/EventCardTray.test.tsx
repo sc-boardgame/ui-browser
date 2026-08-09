@@ -167,7 +167,7 @@ describe('<EventCardTray> — R1/R2/R3/R5/R6: absent outside PLAY_EVENT_CARDS', 
   })
 })
 
-describe('<EventCardTray> — R3: click selects and enlarges; click again deselects; click away deselects', () => {
+describe('<EventCardTray> — R3: click selects and enlarges; click again deselects; click away does NOT', () => {
   beforeEach(() => {
     goLive()
     useLiveStore.getState().setProjection(regroupingWireView(), {} as never)
@@ -206,7 +206,16 @@ describe('<EventCardTray> — R3: click selects and enlarges; click again desele
     expect(useEventCardPlayStore.getState().selectedCardId).toBe(CARD_IDS[1])
   })
 
-  it('clicking away (outside the tray and outside the enlarged portal) deselects', () => {
+  it('clicking away does NOT deselect — only Cancel does (maintainer ruling)', () => {
+    // > **CORRECTION.** This asserted that a `pointerdown` on the body deselects, which is the
+    // > behaviour the maintainer reported as a defect: *"clicking anywhere outside of the button
+    // > area reverts it ... Only 'Cancel' in the button area should actually cancel it."* A tray
+    // > selection drives a targeting session whose targets are ON THE BOARD, so the click-away
+    // > cancelled the session on the very press that was meant to use it.
+    // >
+    // > Clicking the SAME card again still deselects (the row above this one), and Cancel still
+    // > clears through the same store write — so there are two deliberate ways out and no
+    // > accidental one.
     mount()
     act(() => {
       cardEls()[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -215,7 +224,7 @@ describe('<EventCardTray> — R3: click selects and enlarges; click again desele
     act(() => {
       document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     })
-    expect(useEventCardPlayStore.getState().selectedCardId).toBeNull()
+    expect(useEventCardPlayStore.getState().selectedCardId).not.toBeNull()
   })
 })
 

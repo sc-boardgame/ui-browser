@@ -57,7 +57,7 @@ describe('consumeJoin — the happy path', () => {
     const { e, store } = env()
     const outcome = consumeJoin(e)
 
-    expect(outcome).toEqual({ kind: 'joined', player: 'player1', baseUrl: BASE })
+    expect(outcome).toEqual({ kind: 'joined', player: 'player1', players: ['player1'], baseUrl: BASE })
     expect(stored(store!)).toEqual({
       baseUrl: BASE,
       seats: [{ player: 'player1', token: TOKEN }],
@@ -167,7 +167,7 @@ describe('consumeJoin — degraded storage', () => {
     // Private mode / storage disabled: the seat cannot survive a reload, but the player should
     // still land in the game for THIS page load rather than on an error screen.
     const { e, replaced } = env({ store: null })
-    expect(consumeJoin(e)).toEqual({ kind: 'joined', player: 'player1', baseUrl: BASE })
+    expect(consumeJoin(e)).toEqual({ kind: 'joined', player: 'player1', players: ['player1'], baseUrl: BASE })
     expect(replaced).toEqual(['/'])
   })
 

@@ -384,24 +384,24 @@ function UnitsPage({
 }
 
 /**
- * A small `◆N ▲N` cost readout — the same symbol vocabulary `StagingModal.tsx`'s per-item hover
- * chip already uses. **Deliberately NOT unified with `InventoryReadout.tsx`'s icon-based
- * `CostReadout`** (Iteration 6, Stream J4, doc 12 §5.1's "one implementation" ask): the two
- * consumers left below (`TechnologyPage`/`CardFundedTechnologyPage`) have PRE-EXISTING pinned
- * tests (`BuildingModal.technology.test.tsx`, `BuildingModal.cardFundedTechnology.test.tsx`) that
- * assert this exact glyph `textContent` (`'1◆ 0▲'`, etc.) via the `.build-purchase-tile__cost`
- * class, and this milestone's own bar forbids editing a pre-existing test. Kept, scoped to exactly
- * those two pages; `PurchaseTile` below (buildings/modules/base — a SEPARATE render path with no
- * such pin) uses the shared icon-based component instead. See `InventoryReadout.tsx`'s header for
- * the full story.
+ * `LegacyCostReadout` LIVED HERE and is deleted (maintainer: *"the Research Technology Inventory UI
+ * ... still uses the old icons for technology card cost — we should unify this so it uses the same
+ * system / layout as when opening the inventory manually"*).
+ *
+ * It rendered `1◆ 0▲` — glyphs, not icons — for the Technology and card-funded Technology pages,
+ * while every other Inventory tile used `InventoryReadout.tsx`'s icon-based `<CostReadout>`. That
+ * split was never a design decision. Doc 12 §5.1 asked for ONE shared readout *"used by all three
+ * pages"* and Stream J4 could not deliver it: `BuildingModal.technology.test.tsx` and
+ * `BuildingModal.cardFundedTechnology.test.tsx` already pinned those pages' cost `textContent`
+ * verbatim, and that milestone's own bar forbade editing a pre-existing test. So the glyph version
+ * survived as a scoped exception, recorded in `InventoryReadout.tsx`'s header, doc 13 §13.22 and
+ * `10-known-limitations.md` rather than left to be discovered.
+ *
+ * Both pages now use `<CostReadout>`, the component is gone, and those two tests are updated to
+ * assert the icon shape — which is what makes this a real unification rather than a third variant.
+ * The types needed nothing: `LegacyCostReadout` took `{crystal, gas}` and `ResourceCost` IS
+ * `{crystal, gas}`.
  */
-function LegacyCostReadout({ cost }: { cost: { crystal: number; gas: number } }) {
-  return (
-    <span className="build-purchase-tile__cost">
-      {cost.crystal}◆ {cost.gas}▲
-    </span>
-  )
-}
 
 /** One purchasable tile (building, module, or base): the flat `<ImageTile>` (doc 09 §11.1 — flat
  *  art in the modal, the real model lives in the parking canvas) plus its printed name/cost, and
@@ -729,7 +729,7 @@ function TechnologyPage({ color }: { color: string }) {
         {offers.map((offer) => (
           <div className="build-purchase-tile" key={offer.techName}>
             <TechnologyTile techName={offer.techName} color={color} />
-            {offer.cost && <LegacyCostReadout cost={offer.cost} />}
+            {offer.cost && <CostReadout cost={offer.cost} />}
           </div>
         ))}
         {offers.length === 0 && <p className="build-modal__empty">no technologies available this order</p>}
@@ -769,7 +769,7 @@ function CardFundedTechnologyPage({ color }: { color: string }) {
         {offers.map((offer) => (
           <div className="build-purchase-tile" key={offer.techName}>
             <TechnologyTile techName={offer.techName} color={color} />
-            {offer.price && <LegacyCostReadout cost={offer.price} />}
+            {offer.price && <CostReadout cost={offer.price} />}
           </div>
         ))}
       </div>
@@ -1086,28 +1086,45 @@ export function BuildingModal({
         </p>
       )}
 
-      {cardFundedPage && <CardFundedTechnologyPage color={color} />}
-      {cardFundedUpgradesPage && <CardFundedBuildingOrModulePage color={color} leaderSlug={leaderSlug} />}
-      {isStrategy && <StrategyPage />}
-      {technologyPage && <TechnologyPage color={color} />}
-      {/* [Iteration 6, doc 12 §1/§3/§4/§7] The Inventory's three fixed pages, routed by LOCAL state
-          (`inventoryContentPage`), not the derived `effectivePage` directly — see this file's header
-          ("The J-navigator") for the seed/deviate/reseed policy that keeps them in sync with the
-          engine when it's actually driving. `UPGRADES` renders Buildings, Modules AND Base together
-          — doc 12 §4 groups all three as one page ("Page 2 — Buildings, Modules, Base"); the engine's
-          own `BASE` step still exists and still seeds this SAME local page (`inventoryNav.ts`'s
-          `inventorySeedForOverlayPage`), it just doesn't need a fourth slot of its own. */}
-      {showInventory && inventoryContentPage === 'UNITS' && (
-        <UnitsPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} raceCosts={raceCosts} />
-      )}
-      {showInventory && inventoryContentPage === 'UPGRADES' && (
-        <>
-          <BuildingsModulesPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
-          <div className="build-modal__divider" />
-          <BasePage race={race} color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />
-        </>
-      )}
-      {showingTechnologyInventory && <TechnologyInventoryPage color={color} />}
+      {/* [maintainer] *"the 'Inventory', 'Build', 'Technology' headlines should remain fixed. Same
+          for the 'Next step' and the page cycle arrows."*
+
+          THE PANEL'S ONE SCROLL CONTAINER, and it wraps the PAGES ONLY. An earlier pass put the
+          scroll on `.build-modal` itself, which did make the page scroll as one — and took the
+          titles above and the arrows/Next-step below with it, since they are siblings of the pages
+          inside that same box. The chrome has to sit OUTSIDE the scroller to stay put, so the
+          scroller cannot be the panel; it has to be an element that contains the pages and nothing
+          else. This is that element.
+
+          Everything about the previous fix that was right is unchanged: there is still exactly ONE
+          scroll container for the page content, and the per-section scrolling that made Buildings /
+          Modules / Base three slivers is still gone (`BuildOverlay.css`'s `.build-modal__units`,
+          `__unit-grid` and `__roster` are all `flex: 0 0 auto; overflow: visible`). Only which
+          element owns the scroll moved — one level in, from the panel to the pages. */}
+      <div className="build-modal__page-scroll">
+        {cardFundedPage && <CardFundedTechnologyPage color={color} />}
+        {cardFundedUpgradesPage && <CardFundedBuildingOrModulePage color={color} leaderSlug={leaderSlug} />}
+        {isStrategy && <StrategyPage />}
+        {technologyPage && <TechnologyPage color={color} />}
+        {/* [Iteration 6, doc 12 §1/§3/§4/§7] The Inventory's three fixed pages, routed by LOCAL state
+            (`inventoryContentPage`), not the derived `effectivePage` directly — see this file's header
+            ("The J-navigator") for the seed/deviate/reseed policy that keeps them in sync with the
+            engine when it's actually driving. `UPGRADES` renders Buildings, Modules AND Base together
+            — doc 12 §4 groups all three as one page ("Page 2 — Buildings, Modules, Base"); the engine's
+            own `BASE` step still exists and still seeds this SAME local page (`inventoryNav.ts`'s
+            `inventorySeedForOverlayPage`), it just doesn't need a fourth slot of its own. */}
+        {showInventory && inventoryContentPage === 'UNITS' && (
+          <UnitsPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} raceCosts={raceCosts} />
+        )}
+        {showInventory && inventoryContentPage === 'UPGRADES' && (
+          <>
+            <BuildingsModulesPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
+            <div className="build-modal__divider" />
+            <BasePage race={race} color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />
+          </>
+        )}
+        {showingTechnologyInventory && <TechnologyInventoryPage color={color} />}
+      </div>
 
       {/* [Iteration 6, doc 12 §6, milestone M24] The Inventory's own page-arrows navigator — "At the
           bottom of every page: ← page arrows →". Live-only (mock mode never derives a page to seed

@@ -319,13 +319,18 @@ describe('z-index tier source of truth — combat viewport vs. the console panel
     expect(combatCss).toMatch(/\.hud-modal\.hud-combat-modal\s*{[^}]*z-index:\s*var\(--z-pop-raised\)/)
   })
 
-  it('the console toggle AND panel sit one tier ABOVE combat — the fix itself', () => {
-    expect(consoleCss).toMatch(
-      /\.console-toggle\s*{[^}]*z-index:\s*calc\(var\(--z-pop-raised\)\s*\+\s*1\)/,
-    )
+  it('the console panel sits one tier ABOVE combat — the fix itself', () => {
+    // > **CORRECTION (console button moved to the menu).** This row used to require the same tier
+    // > on `.console-toggle` as well. That screen-edge tab is gone — its opener is now the top-bar
+    // > menu's "Open Console" item — so the pin is the panel alone. The live defect this guards is
+    // > unchanged and is entirely about the PANEL: combat covered it, and a console you cannot read
+    // > during a battle is the thing doc 07 §7 step 14 forbids. (The toggle needed the same tier
+    // > only so it could be *clicked* over combat; a menu item in `TopBar` has never been in
+    // > combat's way.)
     expect(consoleCss).toMatch(
       /\.console-panel\s*{[^}]*z-index:\s*calc\(var\(--z-pop-raised\)\s*\+\s*1\)/,
     )
+    expect(consoleCss).not.toContain('.console-toggle {') // deleted, not merely unstyled
   })
 
   it('the console panel stays BELOW --z-pop-blocking — a destructive ConfirmModal still dominates it', () => {

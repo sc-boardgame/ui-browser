@@ -58,6 +58,21 @@ describe('depletionMarkerRotationX — H5: the two states must never converge on
     expect(depletionMarkerRotationX('FULLY_DEPLETED')).toBe(depletionMarkerRotationX('FULLY_DEPLETED'))
   })
 
+  it('FULLY_DEPLETED is the model`s RESTING face and PARTIALLY_DEPLETED is the flipped one', () => {
+    // > **This is new, and it is the whole point of the fix.** Every row around it is deliberately
+    // > face-AGNOSTIC — they were written when which geometric face carried which cross was
+    // > genuinely unknown (H5), so they could only assert that the two states differ, are stable,
+    // > and are half a turn apart. All three passed just as happily with the faces backwards, which
+    // > is exactly how they shipped backwards: the maintainer reported the token showing red when
+    // > only partly depleted and yellow when fully depleted.
+    // >
+    // > Now that the answer is a MEASURED fact about `DepletedToken.obj` — reported from the running
+    // > app — it can be pinned as one, and it must be, or the next edit to this table is free to
+    // > swap them back with every existing assertion still green.
+    expect(depletionMarkerRotationX('FULLY_DEPLETED')).toBe(0)
+    expect(depletionMarkerRotationX('PARTIALLY_DEPLETED')).toBeCloseTo(Math.PI, 10)
+  })
+
   it('the two rotations are exactly half a turn apart (180° about X) — the documented one-line flip shape', () => {
     const diff = Math.abs(
       depletionMarkerRotationX('FULLY_DEPLETED') - depletionMarkerRotationX('PARTIALLY_DEPLETED'),

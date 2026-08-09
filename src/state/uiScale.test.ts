@@ -159,10 +159,20 @@ describe('vh/dvh discipline — hazard H6, doc 02 §1.2', () => {
     expect(css).not.toMatch(/\b100vh\b/)
   })
 
-  it('ConsolePanel.css toggle re-derives its centering against dvh, with no bare 100vh left', () => {
+  it('ConsolePanel.css measures no viewport height at all any more — and certainly no bare 100vh', () => {
+    // > **CORRECTION (console button moved to the menu).** This used to assert `100dvh` was
+    // > PRESENT here, which was true of the screen-edge `.console-toggle` — the only rule in the
+    // > file that measured the viewport, to centre itself in the gutter between the two bars. That
+    // > tab is gone (`ConsolePanel.css`'s header says why), and with it the last viewport
+    // > measurement in this file: the panel's own height is `--console-panel-h`, an index.css
+    // > token, pinned by the rows above.
+    // >
+    // > The half that was actually load-bearing is kept and is now the whole test: **no bare
+    // > `100vh`**. A `dvh` requirement on a file that legitimately measures nothing would be a
+    // > test asserting the presence of a workaround rather than the absence of a defect.
     const css = readFileSync(resolve(REPO_ROOT, 'src/console/ConsolePanel.css'), 'utf8')
-    expect(css).toMatch(/100dvh/)
     expect(css).not.toMatch(/\b100vh\b/)
+    expect(css).not.toMatch(/\b100dvh\b/)
   })
 
   it('combatLayout.ts: COMBAT_PLACEMENT.height is dvh; the four band heights stay vh', () => {

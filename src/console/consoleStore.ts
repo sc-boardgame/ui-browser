@@ -99,7 +99,7 @@ export interface ConsoleStore {
    *  currently names — so a page RELOAD against the same server restores the feed, while a
    *  genuine `connect()` to a different (or the same) base URL still starts empty, same as
    *  before this fix. */
-  eventTail: LoggedEvent[]
+  eventTail: FeedEvent[]
   /**
    * Which GAME `eventTail` belongs to (`GET /api/meta`'s `gameId`), or `undefined` when the feed
    * has never been attributed. Set by `syncGameId`, which the provider calls once per constructed
@@ -151,7 +151,7 @@ export interface ConsoleStore {
    * `eventTail`'s own doc comment above), so the same dedup/monotonic guard still holds after a
    * reload rehydrates `lastSeq` from storage.
    */
-  appendEvent: (e: LoggedEvent) => void
+  appendEvent: (e: FeedEvent) => void
   /**
    * Reconcile the feed against the game the server says it is actually serving (`session.meta()`'s
    * `gameId`) — `feedGameIdentity.ts`'s `reconcileFeedGame` is the rule, this is the effect.
@@ -191,6 +191,40 @@ export interface ConsoleStore {
    *  would make the next `syncGameId` answer `'keep'` for a feed that no longer exists. */
   resetSeatProjection: () => void
   setScreen: (screen: ScreenKey, arg?: string) => void
+}
+
+/**
+ * One entry in the console's event feed: `sc-console`'s own `LoggedEvent`, plus **which seat's
+ * stream delivered it**.
+ *
+ * ## Why the seat has to be stored, and cannot be read at render time
+ *
+ * Events are redacted SERVER-SIDE, per viewer, and `formatEvent` phrases them by viewer too —
+ * `who()` says "you" when `viewer === player`, `poss()` says "your" vs "their"
+ * (`ui-console/src/core/format/event.ts`). The feed, meanwhile, is deliberately ONE tail across
+ * every seat's stream (see `eventTail`'s own comment — that cross-seat accumulation is bug #2's
+ * fix and is not being undone here).
+ *
+ * Put together, formatting the whole tail with the CURRENTLY active seat — which is what shipped —
+ * mis-attributes every line: an event recorded while seat A was streaming reads as "you …" once
+ * seat B becomes active, and **the same historical line re-words itself on every seat switch**.
+ * Reported from live play with two seats in one browser.
+ *
+ * The delivering seat is knowable and was simply being dropped: `SessionCallbacks.onEvent` is
+ * `(seq, event, seat)` and `sessionWiring.ts` took only the first two arguments. It is captured
+ * now, and each line is formatted with its OWN viewer.
+ *
+ * ## Optional, deliberately
+ *
+ * A tail rehydrated from `localStorage` that was persisted before this field existed has no seat,
+ * and there is no way to recover one. Those entries format with `viewer: null`, which makes
+ * `formatEvent` name every player explicitly and say "you" about nobody — the honest degrade. The
+ * alternative (assume the active seat) is exactly the mis-attribution this fixes.
+ */
+export interface FeedEvent extends LoggedEvent {
+  /** The seat whose stream delivered this event — the viewer its redaction and phrasing belong to.
+   *  Absent only for entries rehydrated from a pre-fix persisted tail. */
+  seat?: string
 }
 
 export const useConsoleStore = create<ConsoleStore>((set) => {
@@ -244,8 +278,20 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
 
     appendEvent: (e) =>
       set((s) => {
-        const newestSeq = s.eventTail.at(-1)?.seq
-        if (newestSeq !== undefined && e.seq <= newestSeq) return {} // dedup / out-of-order guard
+        // ⚠ DEDUP IS PER SEAT, not across the whole tail — and that is load-bearing now that the
+        // feed is FILTERED to the active seat (`EventFeed`). Every seat streams the same events,
+        // each redacted for its own viewer; a tail-wide "seq <= newest" guard kept whichever copy
+        // arrived first and dropped the other, so the losing seat's view of that event did not
+        // exist at all. Filtering that tail would then show each seat a log with holes in it,
+        // decided by network timing — which is worse than the mixing it replaced.
+        //
+        // Per seat, each stream is still strictly monotonic and still deduped against a resync or
+        // re-bootstrap re-delivering a seq it already sent, which is what this guard was for.
+        const newestForSeat = s.eventTail.reduce<number | undefined>(
+          (acc, x) => (x.seat === e.seat ? (acc === undefined || x.seq > acc ? x.seq : acc) : acc),
+          undefined,
+        )
+        if (newestForSeat !== undefined && e.seq <= newestForSeat) return {} // dedup / out-of-order
         const eventTail = [...s.eventTail, e]
         if (eventTail.length > EVENT_TAIL_CAP) {
           eventTail.splice(0, eventTail.length - EVENT_TAIL_CAP)
@@ -256,8 +302,12 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
         // the cap may have already dropped the event that seq belonged to.
         // `gameId` rides along so a later page load can tell whether this tail belongs to the game
         // the server is then serving (see `syncGameId` / `feedGameIdentity.ts`).
-        saveEventTail({ baseUrl: s.baseUrl, gameId: s.gameId, lastSeq: e.seq, eventTail })
-        return { eventTail, lastSeq: e.seq }
+        // `lastSeq` stays the newest seq seen on ANY seat — it is a staleness signal for `DoMenu`,
+        // not a dedup cursor any more, and must not go backwards when the second seat's copy of an
+        // older seq lands after a newer one from the first.
+        const lastSeq = s.lastSeq !== undefined && s.lastSeq > e.seq ? s.lastSeq : e.seq
+        saveEventTail({ baseUrl: s.baseUrl, gameId: s.gameId, lastSeq, eventTail })
+        return { eventTail, lastSeq }
       }),
 
     syncGameId: (gameId) =>

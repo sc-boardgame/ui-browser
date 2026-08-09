@@ -364,6 +364,76 @@ describe('consoleStore: appendEvent — lastSeq advances + dedup (bug #3 / bug #
   })
 })
 
+/**
+ * ⚠ DEDUP IS PER SEAT, and this is what makes the seat-filtered feed complete rather than gappy.
+ *
+ * Maintainer: *"Only the event log entries that belong to the currently selected seat should be
+ * shown."* `EventFeed` filters the tail by seat — so the tail has to CONTAIN each seat's copy of
+ * every event. Both seats stream the same events, each redacted for its own viewer; the old
+ * tail-wide `seq <= newest` guard kept whichever copy arrived first and dropped the other, so the
+ * losing seat's view of that event did not exist at all. Filtering that tail would show each seat a
+ * log with holes decided by network timing — worse than the mixing it replaced, and invisible in a
+ * single-seat session.
+ *
+ * The guard's original purpose is unchanged, just scoped: per seat, each stream is still strictly
+ * monotonic and still deduped against a resync re-delivering a seq it already sent.
+ */
+describe('consoleStore: appendEvent — dedup is per SEAT (the seat-filtered feed)', () => {
+  it('keeps BOTH seats\' copies of the same seq', () => {
+    const { appendEvent } = useConsoleStore.getState()
+    appendEvent({ seq: 1, event: { '@kind': 'AsP1' }, receivedAt: 1, seat: 'p1' })
+    appendEvent({ seq: 1, event: { '@kind': 'AsP2' }, receivedAt: 2, seat: 'p2' })
+
+    const tail = useConsoleStore.getState().eventTail
+    expect(tail.map((e) => e.seat)).toEqual(['p1', 'p2'])
+    // …and each carries its OWN redaction, which is the entire reason to keep both.
+    expect(tail.map((e) => e.event['@kind'])).toEqual(['AsP1', 'AsP2'])
+  })
+
+  it('still drops a re-delivery within the SAME seat', () => {
+    const { appendEvent } = useConsoleStore.getState()
+    appendEvent({ seq: 1, event: { '@kind': 'First' }, receivedAt: 1, seat: 'p1' })
+    appendEvent({ seq: 1, event: { '@kind': 'Redelivered' }, receivedAt: 2, seat: 'p1' })
+    appendEvent({ seq: 2, event: { '@kind': 'Next' }, receivedAt: 3, seat: 'p1' })
+    appendEvent({ seq: 1, event: { '@kind': 'Stale' }, receivedAt: 4, seat: 'p1' })
+
+    expect(useConsoleStore.getState().eventTail.map((e) => e.event['@kind'])).toEqual([
+      'First',
+      'Next',
+    ])
+  })
+
+  it('every seat sees a COMPLETE run — the property the filter depends on', () => {
+    // The end-to-end claim: interleave two seats' streams arbitrarily, then filter as the feed
+    // does, and neither seat is missing a seq. With tail-wide dedup this fails for whichever seat
+    // lost each race.
+    const { appendEvent } = useConsoleStore.getState()
+    for (const seq of [1, 2, 3]) {
+      // p2 wins the race on seq 2, p1 on the others — the arbitrary ordering the old guard was
+      // sensitive to.
+      const order = seq === 2 ? ['p2', 'p1'] : ['p1', 'p2']
+      for (const seat of order) {
+        appendEvent({ seq, event: { '@kind': `e${seq}` }, receivedAt: seq, seat })
+      }
+    }
+    const tail = useConsoleStore.getState().eventTail
+    for (const seat of ['p1', 'p2']) {
+      expect(
+        tail.filter((e) => e.seat === seat).map((e) => e.seq),
+        `${seat} has a gap`,
+      ).toEqual([1, 2, 3])
+    }
+  })
+
+  it('lastSeq never goes backwards when a second seat\'s older copy lands last', () => {
+    // It is a staleness signal for `DoMenu`, not a dedup cursor any more.
+    const { appendEvent } = useConsoleStore.getState()
+    appendEvent({ seq: 7, event: { '@kind': 'Newer' }, receivedAt: 1, seat: 'p1' })
+    appendEvent({ seq: 6, event: { '@kind': 'OlderOtherSeat' }, receivedAt: 2, seat: 'p2' })
+    expect(useConsoleStore.getState().lastSeq).toBe(7)
+  })
+})
+
 // The store-level half of the B1/B2 fix (the end-to-end half lives in eventFeedGameChange.test.ts,
 // the rule itself in feedGameIdentity.test.ts). `syncGameId` is what stops a PREVIOUS game's
 // persisted tail — and, crucially, its `lastSeq` high-water mark — from surviving into a new game

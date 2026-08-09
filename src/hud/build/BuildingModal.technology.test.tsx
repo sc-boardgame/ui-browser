@@ -202,9 +202,17 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
     ])
     render()
 
-    const costs = [...container.querySelectorAll('.build-purchase-tile__cost')].map((el) =>
-      el.textContent!.replace(/\s+/g, ' ').trim(),
-    )
+    // > **CORRECTION** — see `BuildingModal.cardFundedTechnology.test.tsx`'s `prices()` helper for
+    // > the full note. This page's cost readout moved from the glyph-only
+    // > `.build-purchase-tile__cost` to the shared icon-based `<CostReadout>` every other Inventory
+    // > tile uses (maintainer: unify the two Technology surfaces with the manual Inventory). The
+    // > EXPECTED VALUES are unchanged — the two icon items are reformatted into the same string —
+    // > so this row still asserts exactly the pricing claim it always did.
+    const costs = [...container.querySelectorAll('.build-purchase-tile')].map((tile) => {
+      const crystal = tile.querySelector('.inventory-readout__cost-item--crystal')!
+      const gas = tile.querySelector('.inventory-readout__cost-item--gas')!
+      return `${crystal.textContent!.trim()}\u25c6 ${gas.textContent!.trim()}\u25b2`
+    })
     expect(costs).toEqual(['1◆ 0▲', '0◆ 2▲'])
   })
 
@@ -230,7 +238,16 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
     render()
 
     expect(container.querySelector('.build-technology-tile__no-card')!.textContent).toBe('Stim Packs')
-    expect(container.querySelectorAll('img')).toHaveLength(0)
+    // > **CORRECTION (the Technology-cost unification).** This read `container.querySelectorAll
+    // > ('img')` — the WHOLE page — which was equivalent to "the tile has no img" only while the
+    // > page contained no other image at all. The shared `<CostReadout>` this page now uses renders
+    // > two resource ICONS, so the whole-page count is 2 and always will be.
+    // >
+    // > Scoped to the tile, which is what the row is about: a technology the catalog names no card
+    // > for must fall back to a NAMED BOX, never a guessed `<img>` (doc 10 §8.2). Asserting it of
+    // > the tile is strictly closer to that claim than asserting it of the page ever was — the old
+    // > form would also have failed for a decorative image somewhere else entirely.
+    expect(container.querySelector('.build-model-tile')!.querySelectorAll('img')).toHaveLength(0)
   })
 
   /**

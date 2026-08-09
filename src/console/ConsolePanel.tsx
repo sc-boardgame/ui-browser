@@ -53,7 +53,7 @@
  * state). This subscribes to `pendingConfirm` becoming non-null and flips `activeTab` itself,
  * rather than lifting tab state into the store.
  */
-import { useEffect, useReducer, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useEffect, useReducer, useState, type CSSProperties } from 'react'
 import { useConsole } from './useConsole'
 import { useConsoleStore } from './consoleStore'
 import { colorForPlayer } from './browserAnsi'
@@ -130,43 +130,37 @@ export function ConsolePanel() {
   // whatever `view` happened to be (possibly `undefined`, possibly stale). Best-effort, same
   // degrade-gracefully pattern as this component's own catalog-load effect above: a failure just
   // leaves the existing (stale) view in place, surfaced elsewhere via connection-state/notices.
-  const handleToggleOpen = () => {
-    const wasOpen = useConsoleStore.getState().open
-    toggleOpen()
-    if (!wasOpen) {
-      void session
-        .view()
-        .then(({ seq, view }) => useConsoleStore.getState().setView(view, seq))
-        .catch(() => {
-          /* best-effort — see comment above */
-        })
-    }
-  }
-
-  const onToggleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault()
-      handleToggleOpen()
-    }
-  }
+  //
+  // ⚠ **This used to live in the screen-edge toggle's click handler, and that was the bug this
+  // move fixes** — not merely a refactor forced by the toggle's removal (maintainer request: the
+  // console button moved into the top-bar menu). Hanging the refresh off ONE button meant every
+  // other way of opening the panel skipped it: `live/hud/EventCardOptionsRow.tsx`'s "open in
+  // console" escape hatch has always been a bare `setState({ open: true })`, so the panel it opens
+  // could show a stale view, and the new menu item would have inherited exactly that. As an effect
+  // on `open` it covers every opener, present and future, including a store write from a test.
+  //
+  // Fires on the false→true transition only: this component mounts once, with `open: false`
+  // (`HudOverlay` renders it unconditionally), so there is no mount-time fetch to suppress.
+  useEffect(() => {
+    if (!open) return
+    void session
+      .view()
+      .then(({ seq, view }) => useConsoleStore.getState().setView(view, seq))
+      .catch(() => {
+        /* best-effort — see comment above */
+      })
+  }, [open, session])
 
   const accent = colorForPlayer(activeSeat)
   const panelStyle: CSSProperties = accent ? ({ '--console-accent': accent } as CSSProperties) : {}
 
+  // The screen-edge `.console-toggle` tab that used to sit here is GONE — maintainer request:
+  // *"Move the console button to the menu."* It is now `hud/top/TopBar.tsx`'s "Open Console" item.
+  // The fragment stays a fragment rather than collapsing to the panel's own element: `{open && …}`
+  // still has to render nothing when closed, and keeping the shape makes a future sibling (a
+  // portal, a toast) a one-line addition rather than a re-indent of the whole return.
   return (
     <>
-      <div
-        className="console-toggle"
-        role="button"
-        tabIndex={0}
-        aria-pressed={open}
-        aria-label={open ? 'Close console' : 'Open console'}
-        onClick={handleToggleOpen}
-        onKeyDown={onToggleKeyDown}
-      >
-        Console
-      </div>
-
       {open && (
         <div className="console-panel" role="dialog" aria-label="Console" style={panelStyle}>
           <div className="console-panel__header">

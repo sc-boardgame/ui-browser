@@ -13,6 +13,16 @@
 // the pre-M2 binding every one of the eight drag systems used. That is deliberate and it is why
 // every pre-existing drag test in this repo keeps passing unmodified. The capture-SUCCEEDED path is
 // reached by stubbing the two methods onto the element, below.
+//
+// [Staging-drag regression fix] `lostpointercapture` is bound ONLY by a session that captured, and
+// only on the element it captured — see `pointerSession.ts`'s "Only a capturing session listens for
+// `lostpointercapture`". So the rows below that used to dispatch it at `window` against a
+// capture-less session now assert the opposite (it is not bound, and a stray one does not cancel),
+// and its cancel routing is pinned where it actually lives, in the `capture` block at the bottom.
+// The behaviour those rows used to pin is the defect: `lostpointercapture` bubbles, so a
+// window-bound session heard every OTHER element's release — including the one `dispose()` fires
+// itself, which is how the Build overlay's staging drag ended up cancelling itself mid-hand-over
+// (`hud/build/stagingDragHandover.test.tsx`).
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { ADOPT_FIRST_POINTER_ID, beginPointerSession, pointerIdOf } from './pointerSession'
 import type { PointerSessionHandlers } from './pointerSession'
@@ -62,42 +72,44 @@ afterEach(() => {
 })
 
 describe('beginPointerSession — binding', () => {
-  it('binds exactly one each of pointermove/pointerup/pointercancel/lostpointercapture', () => {
+  it('binds exactly one each of pointermove/pointerup/pointercancel', () => {
     begin(target, POINTER, handlers())
     expect(callsFor(addSpy, 'pointermove')).toBe(1)
     expect(callsFor(addSpy, 'pointerup')).toBe(1)
     expect(callsFor(addSpy, 'pointercancel')).toBe(1)
-    expect(callsFor(addSpy, 'lostpointercapture')).toBe(1)
   })
 
-  it('removes all four on pointerup', () => {
+  it('binds NO lostpointercapture on window — a session that never captured cannot lose it', () => {
+    begin(target, POINTER, handlers())
+    expect(callsFor(addSpy, 'lostpointercapture')).toBe(0)
+  })
+
+  it('removes all three on pointerup', () => {
     const h = handlers()
     begin(target, POINTER, h)
     window.dispatchEvent(ev('pointerup'))
     expect(callsFor(removeSpy, 'pointermove')).toBe(1)
     expect(callsFor(removeSpy, 'pointerup')).toBe(1)
     expect(callsFor(removeSpy, 'pointercancel')).toBe(1)
-    expect(callsFor(removeSpy, 'lostpointercapture')).toBe(1)
+    expect(callsFor(removeSpy, 'lostpointercapture')).toBe(0) // never bound, never removed
     expect(h.onUp).toHaveBeenCalledTimes(1)
   })
 
-  it('removes all four on pointercancel', () => {
+  it('removes all three on pointercancel', () => {
     const h = handlers()
     begin(target, POINTER, h)
     window.dispatchEvent(ev('pointercancel'))
     expect(callsFor(removeSpy, 'pointermove')).toBe(1)
     expect(callsFor(removeSpy, 'pointerup')).toBe(1)
     expect(callsFor(removeSpy, 'pointercancel')).toBe(1)
-    expect(callsFor(removeSpy, 'lostpointercapture')).toBe(1)
   })
 
-  it('removes all four on an explicit dispose', () => {
+  it('removes all three on an explicit dispose', () => {
     const dispose = beginPointerSession(target, POINTER, handlers())
     dispose()
     expect(callsFor(removeSpy, 'pointermove')).toBe(1)
     expect(callsFor(removeSpy, 'pointerup')).toBe(1)
     expect(callsFor(removeSpy, 'pointercancel')).toBe(1)
-    expect(callsFor(removeSpy, 'lostpointercapture')).toBe(1)
   })
 
   it('a pointermove after any exit path is inert', () => {
@@ -118,10 +130,11 @@ describe('beginPointerSession — cancel is not commit (H3, the load-bearing rou
     expect(h.onUp).not.toHaveBeenCalled()
   })
 
-  it('lostpointercapture calls onCancel and NEVER onUp', () => {
+  it('lostpointercapture on the CAPTURED element calls onCancel and NEVER onUp', () => {
+    Object.assign(target, { setPointerCapture: vi.fn(), releasePointerCapture: vi.fn() })
     const h = handlers()
     begin(target, POINTER, h)
-    window.dispatchEvent(ev('lostpointercapture'))
+    target.dispatchEvent(ev('lostpointercapture'))
     expect(h.onCancel).toHaveBeenCalledTimes(1)
     expect(h.onUp).not.toHaveBeenCalled()
   })
@@ -207,11 +220,27 @@ describe('beginPointerSession — pointerId isolation (H13, the M14 enabler)', (
     expect(h.onUp).toHaveBeenCalledTimes(1)
   })
 
-  it('a foreign lostpointercapture does not cancel the session', () => {
+  it("a foreign pointer's lostpointercapture does not cancel a capturing session", () => {
+    Object.assign(target, { setPointerCapture: vi.fn(), releasePointerCapture: vi.fn() })
     const h = handlers()
     begin(target, POINTER, h)
-    window.dispatchEvent(ev('lostpointercapture', POINTER + 1))
+    target.dispatchEvent(ev('lostpointercapture', POINTER + 1))
     expect(h.onCancel).not.toHaveBeenCalled()
+  })
+
+  it("a DESCENDANT's lostpointercapture, bubbling through, does not cancel the session", () => {
+    // The event bubbles, so it reaches the captured element's own listener with a matching
+    // `pointerId` — only `e.target` tells the two apart. See `pointerSession.ts`'s header.
+    Object.assign(target, { setPointerCapture: vi.fn(), releasePointerCapture: vi.fn() })
+    const child = document.createElement('span')
+    target.appendChild(child)
+    const h = handlers()
+    begin(target, POINTER, h)
+    child.dispatchEvent(new PointerEvent('lostpointercapture', { pointerId: POINTER, bubbles: true }))
+    expect(h.onCancel).not.toHaveBeenCalled()
+    // ...and the session is still live afterwards.
+    target.dispatchEvent(ev('pointermove'))
+    expect(h.onMove).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -280,6 +309,17 @@ describe('beginPointerSession — capture', () => {
     const dispose = beginPointerSession(target, POINTER, handlers())
     dispose()
     expect(releasePointerCapture).toHaveBeenCalledWith(POINTER)
+  })
+
+  it('binds lostpointercapture on the captured element, and takes it off again on dispose', () => {
+    Object.assign(target, { setPointerCapture: vi.fn(), releasePointerCapture: vi.fn() })
+    const addOnTarget = vi.spyOn(target, 'addEventListener')
+    const removeOnTarget = vi.spyOn(target, 'removeEventListener')
+    const dispose = beginPointerSession(target, POINTER, handlers())
+    expect(callsFor(addOnTarget, 'lostpointercapture')).toBe(1)
+    expect(callsFor(addSpy, 'lostpointercapture')).toBe(0) // and never on window
+    dispose()
+    expect(callsFor(removeOnTarget, 'lostpointercapture')).toBe(1)
   })
 
   it('a releasePointerCapture that throws does not escape the disposer', () => {

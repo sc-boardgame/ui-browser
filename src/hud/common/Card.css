@@ -1,3 +1,4 @@
+
 .hud-card {
   position: relative;
   border-radius: var(--radius-sm);
@@ -125,6 +126,26 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* [maintainer, live device] The phone half of the technology-card fix. `cardEnlargeAnchor.ts`'s
+   `phoneTopEnlargedRect` pins the enlarged card to the top of the screen so it covers the Staging
+   panel rather than being tucked into the sliver below it — and it returns a plain margin as `top`,
+   because that function is pure and DOM-free and `env(safe-area-inset-top)` is not something a
+   viewport width and height can tell it.
+
+   `margin-top` is the seam between the two. It ADDS to the inline `top` React writes rather than
+   replacing it, so the stylesheet supplies the notch inset without a specificity fight and without
+   the geometry function needing to know the DOM exists. `--safe-top` is `0px` on every device
+   without a cutout and on desktop, and the whole rule is inside the phone query anyway, so nothing
+   else moves.
+
+   Same thresholds as every other phone rule — `hud/common/phoneViewport.ts` owns the numbers and
+   its test asserts this block agrees with them. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .hud-card-enlarged {
+    margin-top: var(--safe-top);
+  }
 }
 
 @keyframes hud-card-enlarge-in {

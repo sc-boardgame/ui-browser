@@ -12,17 +12,22 @@
  *    doesn't carry, or in-play data the current mode never projected (mock — doc 12 §8), must
  *    read as absent, never as a wrong number.
  *
- * **Not a full promotion/replacement of `BuildingModal.tsx`'s OWN private `CostReadout`.** Doc 12
- * §5.1 asks for one shared, icon-based implementation "used by all three pages" — but
- * `BuildingModal.technology.test.tsx`/`BuildingModal.cardFundedTechnology.test.tsx` are PRE-
- * EXISTING and pin the Technology/card-funded pages' cost readout to the OLD glyph text verbatim
- * (`el.textContent` asserted as `'1◆ 0▲'` etc., via the `.build-purchase-tile__cost` class) —
- * this milestone's own bar forbids editing a pre-existing test. So THIS component is the one used
- * by every NEW/newly-wired consumer (the Buildings/Modules/Base page's module and base tiles here,
- * and the seam left for Inventory page 1's unit tiles) — the private glyph version stays, scoped
- * to exactly the two pinned Technology pages, until either test is revisited by a later milestone
- * that's allowed to touch it. Recorded rather than silently left inconsistent — see doc
- * `.../ui-design/13-build-modal.md` §13.22 and `10-known-limitations.md`.
+ * **It IS now the one shared readout, everywhere.** This paragraph used to say the opposite, and the
+ * history is worth keeping because it explains a split a reader would otherwise find puzzling: doc
+ * 12 §5.1 asked for one icon-based implementation *"used by all three pages"*, and Stream J4 could
+ * not deliver it — `BuildingModal.technology.test.tsx`/`BuildingModal.cardFundedTechnology.test.tsx`
+ * already pinned the Technology and card-funded pages' cost readout to the OLD glyph text verbatim
+ * (`'1◆ 0▲'` via `.build-purchase-tile__cost`), and that milestone's bar forbade editing a
+ * pre-existing test. So a private `LegacyCostReadout` survived in `BuildingModal.tsx`, scoped to
+ * exactly those two pages, and the inconsistency was RECORDED (here, doc 13 §13.22,
+ * `10-known-limitations.md`) rather than left to be discovered.
+ *
+ * It was discovered anyway — by the maintainer, from the running app: *"the Research Technology
+ * Inventory UI ... still uses the old icons for technology card cost — we should unify this so it
+ * uses the same system / layout as when opening the inventory manually."* Both pages now use this
+ * component, `LegacyCostReadout` is deleted, and the two suites were updated to read the icon items
+ * and reformat them into the identical `1◆ 0▲` strings they already asserted — so the pricing
+ * claims those tests make are provably unchanged, and only the readout moved.
  *
  * Neither component is a legality check. Nothing here compares `inPlay` to `total`, or reads
  * `legal`, to decide whether anything may be dragged/submitted — see `inPlayCount.ts`'s own header

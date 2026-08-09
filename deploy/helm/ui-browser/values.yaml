@@ -40,6 +40,18 @@ nginx:
   # ships it as a ConfigMap and mounts it over the whole conf.d directory.
   customConfig: ""
 
+# ── The SPA's own runtime configuration ─────────────────────────────────────────────────────
+# Rendered into `/config.js` (templates/runtime-config.yaml) and mounted over the copy baked into
+# the image, so this is settable per cluster WITHOUT rebuilding — which is the whole reason it is
+# not a `VITE_*` build variable. Read by src/platform/runtimeConfig.ts.
+manager:
+  # Where the top-bar menu's "Open Manager" item opens (a new tab).
+  #
+  # Must be an ABSOLUTE http(s) URL. The app validates it and silently falls back to its own
+  # compiled-in default for anything else — a relative path, a bare host, or a `javascript:` URL —
+  # so a typo here degrades to the default rather than breaking the menu or executing.
+  url: https://starcraft.copjo.de
+
 service:
   type: ClusterIP
   port: 8080

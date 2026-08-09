@@ -44,12 +44,76 @@
 .hud-topbar__menu {
   pointer-events: auto;
   position: fixed;
+  /* ⚠ ALWAYS REACHABLE — maintainer: *"make sure that the menu (and therefore the console) can
+     always be opened - in faction selection as well as in combat ui."*
+
+     ## The real cause, after two wrong fixes
+
+     **`position: fixed` CREATES A STACKING CONTEXT** (CSS Position L3; MDN's stacking-context list
+     names `fixed` explicitly — unlike `absolute`/`relative`, which need a numeric `z-index`).
+     `.hud-topbar` is `position: fixed`, so while this menu was a CHILD of it, whatever `z-index`
+     the menu declared ranked it only *within the top bar*. The bar itself is `z-index: auto`, so
+     the whole subtree painted below every numbered overlay — `FactionPicker` (35), the combat
+     modal (`--z-pop-raised`), `.live-hud-root` (60).
+
+     That is why raising this value twice did not work, and could not have: the reported symptom
+     both times was devtools showing the button correctly computing the new number while it stayed
+     visually behind. **A child's z-index cannot lift it out of its parent's stacking context.**
+
+     The fix is structural and lives in `TopBar.tsx`: the menu is now a SIBLING of `.hud-topbar`,
+     rendered from the same fragment, so it participates in `.hud-overlay`'s stacking context
+     directly and this `z-index` finally means what it says. Nothing about its position changed —
+     it is `position: fixed`, so it was never laid out by the bar in the first place.
+
+     `--z-menu` (index.css) is still needed once it is out: `.live-hud-root` is `inset: 0` at 60,
+     and the menu has to clear that too. See that token for the `<ConfirmModal>` trade-off. */
+  z-index: var(--z-menu);
   /* Iteration 13, M6: `position: fixed` sits OUTSIDE `.hud-topbar`'s own padding box, so the
      safe-top inset has to be added here too, or the menu button would sit under a notch on a
      device where `.hud-topbar`'s content is otherwise correctly pushed clear of it. `0px` on
      desktop — byte-identical. */
   top: calc(var(--safe-top) + (var(--topbar-h) - 30px) / 2);
-  right: calc(var(--space-2) + var(--safe-right));
+  right: calc(var(--menu-inset, var(--space-2)) + var(--safe-right));
+}
+
+/* [maintainer, live device — iPhone 15 Pro] *"Menu icon is also not on the very far right but has
+   the same margin."*
+
+   The margin is `--space-2` above (8px, 4px at `--ui-scale: 0.5`) — a composition inset, the same
+   kind the console panel's own `--hud-gap` was. It reads as deliberate breathing room on a desktop
+   and as a misalignment on a phone, where it is the only thing between the button and the edge and
+   the console that opens from it now goes edge to edge. Dropped to `0`, leaving `--safe-right` as
+   the only offset: on a landscape iPhone that is what keeps the button out of the display cutout,
+   and it is `0px` in portrait and on desktop.
+
+   Expressed as a `var()` override on the existing expression rather than a second `right`
+   declaration, so there is one place the button's horizontal position is computed. Same thresholds
+   as `ConsolePanel.css`'s — see that file for why a breakpoint is used at all. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .hud-topbar__menu {
+    --menu-inset: 0px;
+  }
+}
+
+/* [maintainer] *"On mobile the console stretches over the entire width of the screen - the menu
+   icon should NOT be visible here."*
+
+   On a phone the console is full-bleed (`ConsolePanel.css`'s own phone rule: `inset: 0`), and the
+   menu sits at `--z-menu` — above everything, deliberately — so it floated over the console as a
+   lone button on an otherwise full-screen panel.
+
+   Split by what each side knows: the `--console-open` modifier is React's (only it knows
+   `consoleStore.open`), the media query is CSS's (only it knows the panel is full-bleed at this
+   size). On DESKTOP the console is a corner panel with map around it, so the menu stays visible
+   there — which is why this is not simply "hide the menu whenever the console is open".
+
+   `display: none` rather than `visibility`/opacity: the popover is a child, so one declaration
+   takes the button and any open menu with it, and nothing invisible is left holding pointer events
+   over the console's own chrome. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .hud-topbar__menu--console-open {
+    display: none;
+  }
 }
 
 .hud-topbar__menu-button {

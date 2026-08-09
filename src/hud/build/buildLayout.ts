@@ -421,12 +421,31 @@ export const STAGING_PLACEMENT: ModalPlacement = {
  *    does. The width FLOOR that a `min-width` would have provided is instead enforced one panel
  *    to the left, in `STAGING_AVAILABLE_CSS`, where it can be honoured by yielding space rather
  *    than by overflowing. */
+/**
+ * [maintainer, live device] *"On mobile devices, make the inventory ui (right modal) stretch over
+ * the entire height of the screen."*
+ *
+ * The two vertical terms are routed through custom properties **whose fallbacks are the shipped
+ * values verbatim**, so this object resolves byte-identically wherever nothing overrides them —
+ * which is every viewport except the phone-sized ones `BuildOverlay.css`'s media query names, and
+ * every test that reads these strings. That indirection is the mechanism, and it is here rather
+ * than in CSS because a `ModalPlacement` becomes an INLINE STYLE: a stylesheet rule cannot override
+ * one without `!important`, whereas a custom property redefined on `:root` is read by the inline
+ * `var()` itself. Same result, no specificity war, and the override stays declarative.
+ *
+ * ⚠ Only the INVENTORY panel takes this. Staging and Resources keep their own `2.5vh`/
+ * `--hud-safe-bottom` literals — deliberately, because `stagingRectPx`/`mapDropBandPx` compute the
+ * free map drop band from `0.025 * viewportHeightPx` and Staging's own height as NUMBERS. Routing
+ * those two through a var that a media query moves would leave the band math describing a layout
+ * that is no longer on screen, and the band is what a staged unit's drag-to-map release is tested
+ * against. The Inventory's vertical extent feeds none of that arithmetic — checked, not assumed.
+ */
 export const INVENTORY_PLACEMENT: ModalPlacement = {
-  top: '2.5vh',
+  top: 'var(--build-inventory-top, 2.5vh)',
   left: `calc(${STAGING_LEFT_BASE_VW}vw + ${RESOURCES_CONTENT_CSS} + ${INVENTORY_SPACE2_COUNT} * var(--space-2) + ${STAGING_WIDTH_CSS})`,
   right: `${INVENTORY_RIGHT_VW}vw`,
   width: 'auto',
-  bottom: 'var(--hud-safe-bottom)',
+  bottom: 'var(--build-inventory-bottom, var(--hud-safe-bottom))',
   height: 'auto',
 }
 

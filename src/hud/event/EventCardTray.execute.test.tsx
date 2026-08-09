@@ -173,17 +173,50 @@ describe('executing an event card is a real pointer gesture, not just a click ha
     expect(container.contains(button)).toBe(true)
   })
 
-  it('a pointerdown genuinely outside every event-card surface still clears the selection', () => {
+  it('a pointerdown outside every event-card surface does NOT clear the selection any more', () => {
+    // > **CORRECTION — the click-away is now REMOVED, not narrowed** (maintainer, live play:
+    // > *"clicking anywhere outside of the button area reverts it and I have to click the event
+    // > card again — this should not be. Only 'Cancel' in the button area should actually cancel
+    // > it."*).
+    // >
+    // > This row asserted the opposite, and its own comment — *"the click-away is narrowed, not
+    // > removed: pressing the bare map/background still deselects"* — names exactly the behaviour
+    // > that turned out to be the defect. **The bare map IS the target surface**: a card whose plan
+    // > is "point at something on the board" requires pressing the map, and pressing it cancelled
+    // > the selection doing the pointing. Narrowing could never have fixed that, because the map
+    // > cannot be enrolled as an event-card *selection* surface — it is the thing being selected.
+    // >
+    // > Cancel is the one way out, and `EventCardOptionsRow`'s header already required it to
+    // > exist for an unrelated reason (the tray auto-hides once a card is selected, so there is no
+    // > other route back to the card row). See the row below.
     seedSelected()
     mount()
 
-    // The click-away is narrowed, not removed: pressing the bare map/background still deselects.
     const outside = document.createElement('div')
     document.body.appendChild(outside)
     act(() => {
       outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     })
-    expect(useEventCardPlayStore.getState().selectedCardId).toBeNull()
+    expect(useEventCardPlayStore.getState().selectedCardId).not.toBeNull()
+    outside.remove()
+  })
+
+  it('a whole press-and-release out on the map leaves the selection intact', () => {
+    // The gesture the report is actually about, end to end rather than one synthetic `pointerdown`:
+    // press, move, release somewhere that is not an event-card surface. This is also the shape of
+    // dragging a granted transport from the staging area onto a route.
+    seedSelected()
+    mount()
+
+    const outside = document.createElement('div')
+    document.body.appendChild(outside)
+    act(() => {
+      outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 400, clientY: 300 }))
+      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 420, clientY: 320 }))
+      outside.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 420, clientY: 320 }))
+      outside.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(useEventCardPlayStore.getState().selectedCardId).not.toBeNull()
     outside.remove()
   })
 })
