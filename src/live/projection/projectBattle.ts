@@ -153,6 +153,45 @@
  * a destruction**. The `PlayerView` derivation needs no window, no cap and no fold; it is a set
  * difference over the snapshot this function already holds. Simpler and sound wins.
  *
+ * ## ⚠⚠ Splash: the frame does not name every unit that dies
+ *
+ * **Reported from real use:** *"in combat ui, when splash damage is resolved, the unit does not flip
+ * on its side (destroyed)."* The section above derives destruction from *"the frame names it and
+ * `wire.state.units` does not carry it"*, and calls that rule **"sound and complete"**. The first
+ * half is sound. **The second half — completeness — was wrong, and it was wrong about which units
+ * the frame names, not about how destruction is known.**
+ *
+ * The only unit ids a `BattleFrame` carries are its skirmish rows' `attackerUnit`, `defenderUnit`
+ * and `supportingUnits`. Splash does not draw from those:
+ * `BattleQuery.splashCasualtyCandidates` (`engine/query/BattleQuery.java:329-346`) iterates
+ * `unitsInContestedArea(state, affectedPlayer(frame, entry), frame.planet(), frame.areaIndex())` —
+ * **the whole contested area**, filtered only by the ability's own `SplashRestriction` and
+ * `eligibleTargets`. A unit standing unassigned (no skirmish row pairs it, none supports through
+ * it) is a legal splash casualty, and when `Command.ChooseSplashCasualty` names it the unit leaves
+ * `wire.state.units` while **no skirmish row has ever mentioned it**. The tombstone loop that walks
+ * `frame.skirmishes` cannot see it, so it was not laid on its side — it silently disappeared.
+ * `TriggeredSplash` is no help either: its two wire variants are `(side, card)` and `(side)`, and
+ * the entry is *consumed* once resolved, so a resolved splash leaves no trace in the frame at all.
+ *
+ * **The fix keeps the rule and widens the candidate set**, because the rule was never the problem:
+ * a wreck is *seen in this battle's contested area before* **and** *absent from the whole board
+ * now*. The first half is what the frame could not supply, so it comes from the previous
+ * projection's own `units` map, handed back by the caller as a {@link BattleUnitCarryOver} — see
+ * that type for why it is keyed, and `liveReact.ts`'s `useCombatLifecycle` for who holds it. This
+ * function stays **pure**: same arguments in, same projection out, memory owned by the caller.
+ *
+ * Three properties worth stating, since each is a way this could have been got wrong:
+ *
+ *  - **It subsumes the skirmish-named loop rather than competing with it.** A unit named by a row
+ *    was also standing in the area on some earlier frame, so the carry-over would tombstone it too.
+ *    The original loop is kept anyway: it needs no history, so it still works on the very first
+ *    frame this client ever sees of a battle already in progress (a spectator joining mid-battle,
+ *    a reload) — precisely where a carry-over has nothing to offer.
+ *  - **A retreat is still not a death.** The whole-board `boardUnitIds` test is applied unchanged;
+ *    a unit that left the area alive is found there and is not tombstoned, exactly as before.
+ *  - **A wreck is sticky for the battle.** A carried-over tombstone is re-emitted verbatim on every
+ *    later frame, so it does not blink out when the row that named it changes.
+ *
  * ## ⚠ `resolvedRows` is derived, and it is step-gated
  *
  * `BattleQuery.isSkirmishResolved` is fully client-derivable — resolution *removes* the standard
@@ -234,6 +273,27 @@ export interface BattleProjection {
   state: ProjectedCombatState
   /** Reverse lookups the command bridge needs. Merged into `ProjectionIndex` as `battle`. */
   index: BattleProjectionIndex
+  /** Identity of the battle this projection is OF — see {@link BattleUnitCarryOver}. Opaque; the
+   *  only thing anyone may do with it is hand it back on the next call. */
+  battleKey: string
+}
+
+/**
+ * The previous frame's `units` map, handed back so a unit that dies **without any skirmish naming
+ * it** still becomes a wreck — see this file's header, "⚠⚠ Splash: the frame does not name every
+ * unit that dies".
+ *
+ * `battleKey` is what makes it safe. Two battles can occupy the same planet and area in different
+ * rounds, and `combatStore` LATCHES its last state rather than clearing it when a battle concludes
+ * (`liveReact.ts`'s `useCombatLifecycle`: *"`close()` is never called from here any more"*), so
+ * "the units I saw last time" is not on its own a statement about THIS battle. A carry-over whose
+ * key does not match is ignored outright, which is the same answer as having none.
+ */
+export interface BattleUnitCarryOver {
+  /** The {@link BattleProjection.battleKey} the `units` below came from. */
+  battleKey: string
+  /** The previous projection's `state.units`, verbatim. */
+  units: Readonly<Record<string, CombatUnit>>
 }
 
 /**
@@ -285,9 +345,25 @@ export function projectBattleIndex(wire: WirePlayerView): BattleProjectionIndex 
  * depends on) and nothing else. It is a parameter rather than a store read because this module is
  * pure by contract.
  */
-export function projectBattle(wire: WirePlayerView, catalog: Catalog): BattleProjection | null {
+export function projectBattle(
+  wire: WirePlayerView,
+  catalog: Catalog,
+  carryOver?: BattleUnitCarryOver | null,
+): BattleProjection | null {
   const frame = battleFrameOf(wire)
   if (!frame) return null
+
+  // The battle's identity: the ORDER first, because planet+area alone repeat across rounds. See
+  // `BattleUnitCarryOver`.
+  //
+  // ⚠ `OrderId` is a RECORD — `{owner, type, special, index}` (`ui-console/src/core/model/ids.ts`)
+  // — not a string, so it is spelled out component by component. Interpolating it directly yields
+  // `[object Object]` for every order ever issued, which is not a broken key so much as no key at
+  // all: it collapses to planet+area and silently reinstates exactly the cross-battle leak this
+  // field exists to prevent. Written the first time, caught by its own test the first time it ran,
+  // and stated here so it is not "simplified" back.
+  const o = frame.order
+  const battleKey = `${o.owner}|${o.type}|${o.special}|${o.index}|${frame.planet}|${frame.areaIndex}`
 
   const playersById = new Map<string, WirePlayer>(wire.state.players.map((e) => [e.value.id, e.value]))
   const raceOf = (owner: string): Race => {
@@ -347,6 +423,28 @@ export function projectBattle(wire: WirePlayerView, catalog: Catalog): BattlePro
     }
   }
 
+  // ── tombstones, part two: units the frame never named ────────────────────────
+  // See this file's header, "⚠⚠ Splash: the frame does not name every unit that dies". The loop
+  // above can only ever find a casualty some skirmish row still points at; splash kills from the
+  // WHOLE contested area (`BattleQuery.splashCasualtyCandidates`), so a unit that was standing
+  // unassigned dies unnamed and, without this, simply vanished instead of falling over.
+  //
+  // The test is the same one the loop above applies, with a wider set of candidates: seen in this
+  // battle's contested area before, gone from the WHOLE board now (`boardUnitIds`, not this
+  // function's area-filtered `units` — a retreat or a cloak withdrawal moves a unit somewhere else
+  // alive, and laying that unit on its side would be a lie). The carried-over entry is reused
+  // verbatim rather than rebuilt: it already IS what this function produced for that unit while it
+  // stood, so a wreck cannot drift from the unit it was.
+  if (carryOver && carryOver.battleKey === battleKey) {
+    for (const [uiId, prev] of Object.entries(carryOver.units)) {
+      if (Object.hasOwn(units, uiId)) continue // alive, and standing in the contested area
+      if (boardUnitIds.has(uiId)) continue // alive, somewhere else — left the area, not destroyed
+      if (prev.owner !== frame.attacker && prev.owner !== frame.defender) continue
+      units[uiId] = prev.destroyed === true ? prev : { ...prev, destroyed: true }
+      // Not added to `unitIdByCombatUnitId`, for the identical reason the loop above states.
+    }
+  }
+
   // ── the side axis (README D3) ────────────────────────────────────────────────
   // Which battle side sits on the RIGHT of the screen. Identical rule to
   // `combatModel.ts`'s `viewerBattleSide(s) ?? 'ATTACKER'` — including its spectator fallback (doc
@@ -383,14 +481,23 @@ export function projectBattle(wire: WirePlayerView, catalog: Catalog): BattlePro
     if (sk.defenderUnit) assigned.add(combatUnitId(sk.defenderUnit))
     for (const id of sk.supportingUnits) assigned.add(combatUnitId(id))
   }
-  // `!destroyed` is provably redundant — every tombstone is created from an id `assigned` already
-  // holds, since both loops read the same `frame.skirmishes` — but it is stated locally anyway: a
-  // wreck in a staging panel would be a drag source, and that invariant should not have to be
-  // re-derived from two loops in different parts of this function to be believed.
+  // ⚠ **`!destroyed` was here and is deliberately gone** (splash fix — see this file's header).
+  //
+  // It used to be justified as *"provably redundant — every tombstone is created from an id
+  // `assigned` already holds, since both loops read the same `frame.skirmishes`"*. That proof was
+  // sound for the one tombstone loop that existed then, and the splash loop above breaks its
+  // premise outright: a unit killed while standing UNASSIGNED is a tombstone whose id `assigned`
+  // never held. Keeping the filter would have made the whole fix invisible — the wreck would exist
+  // in `units` and be rendered by nobody, because staging is the only panel that ever shows it.
+  //
+  // The filter's stated PURPOSE — *"a wreck in a staging panel would be a drag source"* — is
+  // preserved where it belongs, at the affordance rather than at the data: `CombatStagingArea`
+  // refuses the press for a destroyed unit, the same `&& unit.destroyed !== true` conjunct
+  // `CombatUnitSlots` has always carried. In live mode it is doubly refused, since
+  // `combatAcceptsUnitDrag` is a presence check over the server's `legal` set and no command may
+  // ever name a destroyed unit.
   const stagingFor = (owner: string): string[] =>
-    Object.keys(units).filter(
-      (id) => units[id]!.owner === owner && !units[id]!.destroyed && !assigned.has(id),
-    )
+    Object.keys(units).filter((id) => units[id]!.owner === owner && !assigned.has(id))
 
   const viewerPlayerId = playerOn('viewer')
   const opponentPlayerId = playerOn('opponent')
@@ -435,7 +542,7 @@ export function projectBattle(wire: WirePlayerView, catalog: Catalog): BattlePro
     mustPlayCardsFirstFaceUp: frame.mustPlayCardsFirstFaceUp,
   }
 
-  return { state, index: { unitIdByCombatUnitId } }
+  return { state, index: { unitIdByCombatUnitId }, battleKey }
 }
 
 // =================================================================================================

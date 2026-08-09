@@ -73,6 +73,10 @@ import type { PlayerSummary } from '../../engine/types'
 import { CombatDragContext } from './combatDragApi'
 import { useCombatDragStore } from './combatDragStore'
 import { CombatStagingArea } from './CombatStagingArea'
+// Imported from the SLOTS module on purpose: the panel under test imports the very same binding
+// rather than restating the number, so asserting against this one is asserting against the single
+// measured constant — see its derivation in `CombatUnitSlots.tsx`.
+import { COMBAT_UNIT_DESTROYED_TILT } from './CombatUnitSlots'
 import type { CombatBattleSide, CombatBattleStep, CombatState, CombatUnit } from './combatTypes'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useLiveStore } from '../../live/liveStore'
@@ -192,6 +196,64 @@ describe('CombatStagingArea — the tiles are real StagingTiles carrying a real 
     expect(() => mount('opponent')).not.toThrow()
     expect(capturedModels.length).toBe(1)
     expect(capturedModels[0].color).toBe(raceColor('protoss'))
+  })
+})
+
+/**
+ * Reported from real use: *"in combat ui, when splash damage is resolved, the unit does not flip on
+ * its side (destroyed)."* Splash kills from the whole contested area, so its casualty is very often
+ * a unit no skirmish row names — one that was standing in a staging panel. `projectBattle.ts` now
+ * produces a wreck for it (its own suite proves that); THIS panel is the only place that wreck is
+ * ever drawn, so the flip has to happen here too or the fix stops one component short of visible.
+ */
+describe('CombatStagingArea — a unit destroyed by splash lies on its side, in the panel it died in', () => {
+  const V_WRECK: CombatUnit = { ...V2, id: 'v-firebat-wreck', destroyed: true }
+  const wreckBattle = () =>
+    battle({
+      units: { [V1.id]: V1, [V_WRECK.id]: V_WRECK, [O1.id]: O1 },
+      staging: { viewer: [V1.id, V_WRECK.id], opponent: [] },
+    })
+
+  /** The `<group>` wrappers the tilted model is nested in — R3F intrinsics render as elements in
+   *  jsdom, so the rotation is readable as an attribute, exactly as `CombatUnitSlots.test.tsx`
+   *  reads its own. */
+  const tiltsX = (): number[] =>
+    [...document.querySelectorAll('.hud-combat-staging--viewer group')].map(
+      (g) => Number.parseFloat((g.getAttribute('rotation') ?? '').split(',')[0] ?? 'NaN'),
+    )
+
+  it('the wreck renders AT ALL — it is still a tile, with its own model', () => {
+    // The half that is easy to miss: `projectBattle`'s `stagingFor` used to filter wrecks out, so
+    // before the fix there was nothing here to tilt.
+    useCombatStore.setState(wreckBattle())
+    mount('viewer')
+    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(2)
+    expect(capturedModels.length).toBe(2)
+  })
+
+  it('the wreck is tilted by exactly COMBAT_UNIT_DESTROYED_TILT, and the living unit is not', () => {
+    useCombatStore.setState(wreckBattle())
+    mount('viewer')
+    const tilts = tiltsX()
+    expect(tilts.length).toBe(1) // exactly ONE group — the living unit gets no wrapper at all
+    expect(tilts[0]).toBeCloseTo(COMBAT_UNIT_DESTROYED_TILT)
+  })
+
+  it('a wreck is never a drag source, even when the phase gate would otherwise allow it', () => {
+    // `stagingFor` used to guarantee this by dropping wrecks entirely; it now falls to the
+    // affordance. Mock mode is used deliberately — it is the branch where `canDragUnit` can say yes
+    // on shape alone, so `&& unit.destroyed !== true` is doing the work rather than the server's
+    // `legal` set doing it invisibly.
+    useCombatStore.setState({ ...wreckBattle(), step: 'ASSIGN_SUPPORT' as CombatBattleStep, awaiting: 'DEFENDER' as CombatBattleSide })
+    const startDrag = vi.fn()
+    mount('viewer', startDrag)
+    const tiles = [...document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile')]
+    const wreckTile = tiles[1]!
+    expect(wreckTile.className).not.toContain('hud-combat-staging__tile--draggable')
+    act(() => {
+      wreckTile.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1 }))
+    })
+    expect(startDrag).not.toHaveBeenCalled()
   })
 })
 

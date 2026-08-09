@@ -57,7 +57,7 @@ import {
 } from '../../state/combatModel'
 import { projectCatalog } from './projectCatalog'
 import { projectBattle, projectBattleIndex, combatUnitId } from './projectBattle'
-import type { ProjectedCombatState } from './projectBattle'
+import type { BattleUnitCarryOver, ProjectedCombatState } from './projectBattle'
 import { sampleCatalog } from './__fixtures__/sampleWireView'
 
 const catalog: Catalog = projectCatalog(sampleCatalog())
@@ -178,6 +178,10 @@ interface BattleOpts {
   battleNotOnTop?: boolean
   noBattle?: boolean
   extraUnits?: Unit[]
+  /** Units to take OFF the board entirely — the wire shape of "the engine destroyed this"
+   *  (`Applier.applyUnitDestroyed` is `state.units().minus(event.unit())`, nothing more). Used by
+   *  the splash block below, which needs to destroy a unit no skirmish row names. */
+  withoutUnits?: UnitId[]
 }
 
 function battleView(opts: BattleOpts = {}): PlayerView {
@@ -197,7 +201,9 @@ function battleView(opts: BattleOpts = {}): PlayerView {
     battleNotOnTop = false,
     noBattle = false,
     extraUnits = [],
+    withoutUnits = [],
   } = opts
+  const gone = new Set(withoutUnits.map(combatUnitId))
 
   const frame: BattleFrame = {
     '@kind': 'BattleFrame',
@@ -220,7 +226,13 @@ function battleView(opts: BattleOpts = {}): PlayerView {
   const stack = noBattle ? [execution] : battleNotOnTop ? [execution, frame] : [frame]
 
   const units: Unit[] = [
-    ...BATTLE_UNITS.map((id) => ({ id, planet, areaIndex })),
+    // ⚠ `withoutUnits` is applied HERE, to the standing army only, and `extraUnits` is appended
+    // AFTER it. That ordering is the whole point of the pair: "destroyed" and "retreated" differ
+    // only in whether the same `UnitId` reappears somewhere else on the board, so the retreat case
+    // is written as `withoutUnits: [X]` PLUS `extraUnits: [{id: X, …another area}]`. Filtering the
+    // concatenation instead would delete the re-added entry too and silently turn every retreat
+    // test into a destruction test that passes for the wrong reason.
+    ...BATTLE_UNITS.map((id) => ({ id, planet, areaIndex })).filter((u) => !gone.has(combatUnitId(u.id))),
     // Noise the contested-area filter must exclude: same planet one area away, another planet
     // entirely, and a third player standing right in the contested area.
     { id: uid(DEFENDER, 'terran_marine', 50), planet, areaIndex: areaIndex + 1 },
@@ -751,12 +763,20 @@ describe('projectBattle — a destroyed unit the frame still names (the blank-pa
     expect(() => combatLayoutInput(asCombatState(s))).not.toThrow()
   })
 
-  it('a tombstone is never a drag source, never staged, and never nameable by a command', () => {
+  it('a tombstone the frame NAMES is never staged, and no tombstone is ever nameable by a command', () => {
+    // > **CORRECTION (splash fix).** This row used to claim *"never staged"* of every tombstone,
+    // > and proved it with `for (…of s.staging[side]) expect(…destroyed).toBeFalsy()`. That is no
+    // > longer true and must not be re-asserted: a unit killed by splash while standing UNASSIGNED
+    // > is a wreck whose only home is a staging panel, and `projectBattle.ts`'s `stagingFor` no
+    // > longer filters wrecks out — see the splash block below, and that function's own comment for
+    // > where the "never a drag source" half went (to the affordance, `CombatStagingArea`).
+    // >
+    // > What this row is actually about is preserved exactly: a tombstone the frame NAMES sits in
+    // > the slot it died in, never in a panel, because `assigned` holds its id.
     const s = stateOf({ wireRows: 2 })
     for (const side of ['viewer', 'opponent'] as const) {
       expect(s.staging[side]).not.toContain(id(GHOST_FRONT))
       expect(s.staging[side]).not.toContain(id(GHOST_SUPPORT))
-      for (const unitId of s.staging[side]) expect(s.units[unitId]!.destroyed).toBeFalsy()
     }
     // The command bridge's reverse lookup carries LIVE units only — so no battle command can even
     // be addressed to a wreck. Both projection entry points agree, which is what stops them
@@ -810,6 +830,164 @@ describe('projectBattle — a destroyed unit the frame still names (the blank-pa
     expect(() => combatLayoutInput(unresolvable)).toThrow(/unknown unit id/)
     // And the paired positive: the projection's own output on the same frame does not.
     expect(() => combatLayoutInput(s)).not.toThrow()
+  })
+})
+
+// -------------------------------------------------------------------------------------------------
+// Splash — the casualty no skirmish row names
+// -------------------------------------------------------------------------------------------------
+
+/**
+ * Reported from real use: *"in combat ui, when splash damage is resolved, the unit does not flip on
+ * its side (destroyed)."*
+ *
+ * `H4` is the attacker's one unassigned unit in this fixture at `wireRows: 2` (the staging block
+ * below asserts exactly that, independently), which makes it a legal
+ * `BattleQuery.splashCasualtyCandidates` pick and a unit **no skirmish row mentions**. Destroying it
+ * is `withoutUnits: [H4]` — the whole wire shape of a destruction. The block above cannot see it:
+ * that loop only ever walks `frame.skirmishes`.
+ *
+ * Each test states its own carry-over explicitly rather than sharing one, so what the projection is
+ * being told is visible at the assertion.
+ */
+describe('projectBattle — a unit destroyed by splash, named by no skirmish row', () => {
+  /** The previous frame's projection, as `liveReact.ts` hands it back. */
+  const carryOverFrom = (opts: BattleOpts = {}): BattleUnitCarryOver => {
+    const p = project(opts)!
+    return { battleKey: p.battleKey, units: p.state.units }
+  }
+  const withCarryOver = (opts: BattleOpts, carry: BattleUnitCarryOver | null): ProjectedCombatState => {
+    const p = projectBattle(battleView(opts), catalog, carry)
+    if (!p) throw new Error('expected a battle projection')
+    return p.state
+  }
+
+  it('the fixture really does leave H4 unassigned — no row names it', () => {
+    const view = battleView({ wireRows: 2 })
+    const frame = view.state.flow.stack[0] as BattleFrame
+    for (const sk of frame.skirmishes) {
+      expect([sk.attackerUnit, sk.defenderUnit, ...sk.supportingUnits]).not.toContainEqual(H4)
+    }
+    expect(stateOf({ wireRows: 2 }).staging.opponent).toContain(id(H4))
+  })
+
+  it('REGRESSION — with no carry-over the wreck does not exist at all (the shipped defect)', () => {
+    // The exact behaviour that was reported. Kept as a test, not deleted, because it is what the
+    // frame ALONE can support: a client that has never seen this battle before genuinely cannot
+    // know H4 was ever there, and must not invent it.
+    const s = withCarryOver({ wireRows: 2, withoutUnits: [H4] }, null)
+    expect(s.units[id(H4)]).toBeUndefined()
+    expect(s.staging.opponent).not.toContain(id(H4))
+  })
+
+  it('with the previous frame carried over, it becomes a wreck', () => {
+    const before = carryOverFrom({ wireRows: 2 })
+    const s = withCarryOver({ wireRows: 2, withoutUnits: [H4] }, before)
+    expect(s.units[id(H4)]).toMatchObject({ destroyed: true })
+  })
+
+  it('the wreck is the unit it was — nothing about it is fabricated, or re-derived', () => {
+    // Same acceptance the frame-named tombstones get: a wreck renders the model that unit rendered
+    // while it stood. Here it is stronger still — the entry is the PREVIOUS projection's own object
+    // plus `destroyed`, so there is no second derivation that could disagree with the first.
+    const before = carryOverFrom({ wireRows: 2 })
+    const alive = before.units[id(H4)]!
+    const s = withCarryOver({ wireRows: 2, withoutUnits: [H4] }, before)
+    expect(s.units[id(H4)]).toEqual({ ...alive, destroyed: true })
+    expect(s.units[id(H4)]!.unitDefId).toBe(H4.type)
+    expect(s.units[id(H4)]!.race).toBe('zerg') // the OWNER's faction race
+  })
+
+  it('it stays in the staging panel it died in, so the wreck is actually rendered somewhere', () => {
+    // The half of this fix that is easy to miss: a tombstone nothing renders is not a fix. H4 was
+    // never in a slot, so staging is its ONLY home — `stagingFor`'s `!destroyed` filter had to go.
+    const before = carryOverFrom({ wireRows: 2 })
+    const s = withCarryOver({ wireRows: 2, withoutUnits: [H4] }, before)
+    expect(s.staging.opponent).toContain(id(H4))
+    expect(s.staging.viewer).not.toContain(id(H4))
+  })
+
+  it('a wreck never pads a phantom skirmish row — skirmishCount still counts fighters only', () => {
+    const before = carryOverFrom({ wireRows: 2 })
+    const withWreck = withCarryOver({ wireRows: 2, withoutUnits: [H4] }, before)
+    const withoutIt = withCarryOver({ wireRows: 2, withoutUnits: [H4] }, null)
+    expect(withWreck.skirmishes.length).toBe(withoutIt.skirmishes.length)
+  })
+
+  it('the wreck is STICKY — it survives every later frame of the same battle', () => {
+    let carry = carryOverFrom({ wireRows: 2 })
+    for (const step of ['RESOLVE_SKIRMISHES', 'DESTROY_UNITS', 'RETREAT'] as BattleStep[]) {
+      const opts: BattleOpts = { wireRows: 2, withoutUnits: [H4], step }
+      const s = withCarryOver(opts, carry)
+      expect(s.units[id(H4)], `wreck vanished at ${step}`).toMatchObject({ destroyed: true })
+      const p = projectBattle(battleView(opts), catalog, carry)!
+      carry = { battleKey: p.battleKey, units: p.state.units }
+    }
+  })
+
+  it('re-projecting the SAME frame with its own output is idempotent (StrictMode double-invoke)', () => {
+    const before = carryOverFrom({ wireRows: 2 })
+    const opts: BattleOpts = { wireRows: 2, withoutUnits: [H4] }
+    const once = projectBattle(battleView(opts), catalog, before)!
+    const twice = withCarryOver(opts, { battleKey: once.battleKey, units: once.state.units })
+    expect(twice.units).toEqual(once.state.units)
+  })
+
+  it('a RETREAT is still not a death — a unit alive elsewhere on the board is not tombstoned', () => {
+    // The rule the frame-named loop already had, now load-bearing for a much wider candidate set:
+    // the carry-over remembers every unit that ever stood here, so without the whole-board test
+    // every retreat in the game would lay a living unit on its side.
+    const before = carryOverFrom({ wireRows: 2 })
+    const s = withCarryOver(
+      {
+        wireRows: 2,
+        withoutUnits: [H4], // taken off the contested area…
+        extraUnits: [{ id: H4, planet: 'bhekar_ro', areaIndex: 0 }], // …but alive one area over
+      },
+      before,
+    )
+    expect(s.units[id(H4)]).toBeUndefined()
+    for (const side of ['viewer', 'opponent'] as const) expect(s.staging[side]).not.toContain(id(H4))
+  })
+
+  it("a DIFFERENT battle's carry-over is refused — the same area, a later round", () => {
+    // `combatStore` latches its last state rather than clearing it, so "the units I saw last time"
+    // is not on its own a statement about this battle. Two orders, one planet+area.
+    const before = carryOverFrom({ wireRows: 2 })
+    const s = withCarryOver({ wireRows: 2, withoutUnits: [H4] }, { ...before, battleKey: 'other-order|bhekar_ro|1' })
+    expect(s.units[id(H4)]).toBeUndefined()
+  })
+
+  it('battleKey names the ORDER, not just the planet and area', () => {
+    // If it did not, the refusal above would be unreachable: a second battle on the same ground
+    // would inherit the first one's dead.
+    // `OrderId` is a RECORD, so this also pins that it is spelled out rather than interpolated —
+    // `${frame.order}` is `[object Object]` for every order in the game, which would collapse the
+    // key to planet+area and make the refusal above unreachable.
+    const key = project({ wireRows: 2 })!.battleKey
+    expect(key).toContain('bhekar_ro')
+    expect(key).toContain('MOBILIZE')
+    expect(key).not.toContain('[object Object]')
+    expect(project({ areaIndex: 2 })!.battleKey).not.toBe(key)
+  })
+
+  it('no wreck is ever nameable by a command, however it was found', () => {
+    const before = carryOverFrom({ wireRows: 2 })
+    const opts: BattleOpts = { wireRows: 2, withoutUnits: [H4] }
+    const p = projectBattle(battleView(opts), catalog, before)!
+    expect(p.state.units[id(H4)]).toMatchObject({ destroyed: true })
+    expect(p.index.unitIdByCombatUnitId.has(id(H4))).toBe(false)
+    // …and the index still matches the other entry point's, which is what stops the two drifting.
+    expect(p.index.unitIdByCombatUnitId).toEqual(projectBattleIndex(battleView(opts))!.unitIdByCombatUnitId)
+  })
+
+  it('the viewport still renders — every emitted id resolves, wreck included', () => {
+    const before = carryOverFrom({ wireRows: 2 })
+    const s = withCarryOver({ wireRows: 2, withoutUnits: [H4], step: 'RESOLVE_SKIRMISHES' }, before)
+    for (const side of ['viewer', 'opponent'] as const) {
+      for (const unitId of s.staging[side]) expect(s.units[unitId]).toBeDefined()
+    }
+    expect(() => combatLayoutInput(asCombatState(s))).not.toThrow()
   })
 })
 

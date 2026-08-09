@@ -177,6 +177,7 @@ import { useCombatDrag } from './combatDragApi'
 import { useCombatDragStore } from './combatDragStore'
 import { useCombatUnitDraggable } from '../../live/liveReact'
 import { draftedUnitIds, useCombatPairDraftStore } from './combatPairDraftStore'
+import { COMBAT_UNIT_DESTROYED_TILT } from './CombatUnitSlots'
 import type { CombatDragPayload, CombatSide, CombatUnit } from './combatTypes'
 import './CombatStagingArea.css'
 
@@ -191,9 +192,25 @@ export interface CombatStagingAreaProps {
  *  `ModelView`'s and `SetupPieceModel`'s own per-branch `<Suspense fallback={null}>`). */
 function CombatStagingUnitModel({ unit, color }: { unit: CombatUnit; color: string }) {
   const { url, scale } = unitModelFor(unit.unitDefId, unit.race)
+  const model = <UnitModel modelUrl={url} color={color} scale={scale} />
   return (
     <Suspense fallback={null}>
-      <UnitModel modelUrl={url} color={color} scale={scale} />
+      {/* [Splash fix] A wreck lies on its side HERE TOO, not only in a skirmish slot. A unit killed
+          by splash while standing unassigned never entered a slot — the staging panel is the only
+          place it is ever drawn (`projectBattle.ts`'s header, "⚠⚠ Splash: the frame does not name
+          every unit that dies"), so without this the flip the maintainer asked for would simply not
+          happen for the case that prompted it.
+
+          `COMBAT_UNIT_DESTROYED_TILT` is imported from `CombatUnitSlots.tsx` rather than restated:
+          it is a MEASURED constant with a derivation (axis and sign both) written down beside it,
+          and two copies of a measurement drift. The Y facing is deliberately NOT copied across —
+          a slot's `sideSign(side) * COMBAT_UNIT_FACING` orients a unit against its OPPONENT across
+          a battlefield, and a tile has neither an opponent nor a battlefield. */}
+      {unit.destroyed === true ? (
+        <group rotation={[COMBAT_UNIT_DESTROYED_TILT, 0, 0]}>{model}</group>
+      ) : (
+        model
+      )}
     </Suspense>
   )
 }
@@ -219,7 +236,14 @@ function CombatStagingUnitTile({
   // consumes — never re-derived here (see this file's header table). A unit it says no to gets no
   // `onPress` at all — `StagingTile`'s own contract attaches NO pointer handler in that case, which
   // is what makes it genuinely inert rather than merely "disabled".
-  const draggable = useCombatUnitDraggable(unit.id)
+  // ⚠ The hook is called UNCONDITIONALLY, before the `destroyed` refusal is folded in — the same
+  // Rules-of-Hooks discipline (and the same `&& unit.destroyed !== true` conjunct) `CombatUnitSlots`
+  // carries, and for the same reason: a unit can become a wreck between two frames without this
+  // component's hook count being allowed to change. In live mode this is belt-and-braces —
+  // `combatAcceptsUnitDrag` is a presence check over the server's `legal` set and no command may
+  // name a destroyed unit — but it is what the projection's `stagingFor` filter used to guarantee
+  // by dropping wrecks outright, and that filter had to go for the wreck to render at all.
+  const draggable = useCombatUnitDraggable(unit.id) && unit.destroyed !== true
   const payload: CombatDragPayload = {
     kind: 'combatUnit',
     unitId: unit.id,
