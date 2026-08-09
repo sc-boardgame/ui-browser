@@ -86,7 +86,6 @@ function useDrainOldest(oldestId: number | undefined, dismiss: (id: number) => v
 
 export function EventNotices() {
   const eventTail = useConsoleStore((s) => s.eventTail)
-  const activeSeat = useConsoleStore((s) => s.activeSeat)
   const notices = useEventNoticeStore((s) => s.notices)
   const dismiss = useEventNoticeStore((s) => s.dismiss)
 
@@ -121,7 +120,12 @@ export function EventNotices() {
     // live session the same way. `viewer` comes off the STORE (a real subscription, so a seat
     // change re-renders); `catalog` is a session-owned mutable field, and `formatEvent` degrades to
     // raw ids while it is undefined — the same graceful degrade `EventFeed` documents.
-    const fmtCtx = { viewer: activeSeat, catalog: getLiveSession()?.catalog }
+    // ⚠ NOT the active seat — the seat that DELIVERED each event (`FeedEvent.seat`). Same defect
+    // the console feed carried and the same fix: `formatEvent` phrases by viewer, this tail is one
+    // log across every seat's stream, so formatting with whoever is active now attributes a line
+    // recorded under another seat to the current one. A pre-fix persisted entry has no seat and
+    // formats with `viewer: null`, naming every player explicitly rather than guessing.
+    const catalog = getLiveSession()?.catalog
     const lastSeen = seenRef.current.seq
     // In arrival order, so the newest ends up pushed LAST and therefore sits at the top of the
     // queue — `push` prepends. Pushing a batch in reverse would invert the maintainer's rule for
@@ -130,10 +134,10 @@ export function EventNotices() {
       if (entry.seq <= lastSeen) continue
       // `LoggedEvent` is `{seq, event}` — the wire event is the INNER field, exactly as
       // `EventFeed` destructures it. Passing the wrapper compiles nowhere and would format nothing.
-      push(formatEvent(entry.event, fmtCtx))
+      push(formatEvent(entry.event, { viewer: entry.seat ?? null, catalog }))
     }
     seenRef.current = { seq: Math.max(lastSeen, highestSeq), tailLength: eventTail.length }
-  }, [eventTail, activeSeat])
+  }, [eventTail])
 
   // The queue is newest-FIRST, so the oldest — the one at the bottom of the column, and the one
   // whose turn it is to go — is the last element.

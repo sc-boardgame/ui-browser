@@ -85,8 +85,13 @@ export function wireSession(session: GameSession): void {
   }
 
   session.on({
-    onEvent: (seq, event) => {
-      useConsoleStore.getState().appendEvent({ seq, event, receivedAt: Date.now() })
+    onEvent: (seq, event, seat) => {
+      // ⚠ `seat` is the THIRD callback argument and it was being dropped. `SessionCallbacks.onEvent`
+      // is `(seq, event, seat)` (`sc-console`'s `session.ts`, emitted with `seat.player`), and
+      // without it every feed line was later formatted with whatever seat happened to be ACTIVE at
+      // render time — so with two seats in one browser a line recorded under seat A read as "you …"
+      // once seat B took over, and re-worded itself on every switch. See `FeedEvent`'s own comment.
+      useConsoleStore.getState().appendEvent({ seq, event, receivedAt: Date.now(), seat })
       // The view is now stale server-side; redraw "on demand" (doc 02 §2.3) rather than fold
       // the event client-side.
       scheduleViewRefresh()
