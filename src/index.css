@@ -365,6 +365,30 @@ body {
   -webkit-tap-highlight-color: transparent;
   /* No iOS long-press callout (copy/save-image menu) over the map or a card. */
   -webkit-touch-callout: none;
+  /* ─────────────────────────────────────────────────────────────────────────────────────────
+     ⚠️ CORRECTION — hazard H11's rule is OVERTURNED here, on the maintainer's explicit
+     instruction: *"Actually can we disable the long press copy paste EVERYWHERE on the page
+     except in the console?"*
+
+     Iteration 13's M3 kept `user-select: none` OFF this element deliberately and scoped it to
+     drag sources one at a time, on the reasoning that a global rule would delete the console
+     panel's log/bug-report copy workflow — the one place in this app where selecting text is the
+     point. That reasoning was right and the conclusion is now different, because the instruction
+     names the exception: the rule goes global and `.console-panel` opts back IN
+     (`console/ConsolePanel.css`), which is a carve-out M3 never considered.
+
+     ⚠ THE CALLOUT WAS ALREADY OFF — the line directly above has suppressed it since M1 — and the
+     reported symptom is the OTHER half. *"This blue 'marking' field and copy paste options"* is
+     iOS's long-press TEXT SELECTION, which `-webkit-touch-callout` does not govern at all; only
+     `user-select` does. Worth stating because the two are easy to conflate, and because
+     "the callout property is already set" would otherwise read as "this is already fixed".
+
+     Inherited, so one declaration covers every descendant — the map, the HUD chrome, every card,
+     and the portalled pop layer (`hud/common/PopLayer.tsx` renders inside this element, so the
+     enlarged-card overlay inherits it too rather than needing its own rule).
+     ───────────────────────────────────────────────────────────────────────────────────────── */
+  -webkit-user-select: none;
+  user-select: none;
   overscroll-behavior: none;
 }
 

@@ -67,8 +67,26 @@
      line-height), not the floor — so the button/row paddings below were tightened too. Every value
      touched here is a DIMENSION (padding, line-height, box size); no font-size in the header/
      statusline/tabbar changes — doc 03 §2.3's floor stands. */
+  /* ── THE EXCEPTION to the app-wide selection block ──────────────────────────────────────────
+     Maintainer: *"disable the long press copy paste EVERYWHERE on the page except in the console."*
+
+     `#app-root` carries `user-select: none` + `-webkit-touch-callout: none` (index.css) and both
+     inherit into everything. This panel opts back in, and it is the ONLY place that does: its event
+     log and bug-report text is the one workflow in this app where selecting and copying is the
+     point — hazard H11, which is precisely why M3 refused to set the global rule at all until an
+     instruction named this exception.
+
+     `text`/`default`, never `auto`: under a `none` ancestor `auto` computes to `none` in WebKit
+     (the value is inherited-through, not reset), so the obvious spelling would be a no-op on the
+     exact browser the report came from and would look correct everywhere else. Declared IN this
+     rule rather than as a second `.console-panel { … }` block so there is one place the panel's
+     selection behaviour is stated. */
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
   --console-tabbar-h: 22px;
 }
+
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────────
    PHONE-SIZED VIEWPORTS: the console is FULL SCREEN — every edge, over both bars.

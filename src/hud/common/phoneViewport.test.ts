@@ -34,6 +34,7 @@ const PHONE_STYLESHEETS: { file: string; what: string }[] = [
   { file: 'hud/top/TopBar.css', what: 'the menu button loses its composition inset' },
   { file: 'hud/build/BuildOverlay.css', what: 'the Inventory panel takes the full screen height' },
   { file: 'hud/common/Card.css', what: 'an enlarged card clears the notch' },
+  { file: 'hud/left/LeftRail.css', what: 'the player-card rail drops its left composition inset' },
 ]
 
 function cssFilesUnder(dir: string): string[] {
