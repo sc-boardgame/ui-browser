@@ -44,6 +44,29 @@
 .hud-topbar__menu {
   pointer-events: auto;
   position: fixed;
+  /* ⚠ ALWAYS REACHABLE — maintainer: *"make sure that the menu (and therefore the console) can
+     always be opened - in faction selection as well as in combat ui."*
+
+     This rule had NO z-index at all, so the button painted in the `z-index: auto` layer of
+     `.hud-overlay`'s stacking context (`index.css`, `--z-hud`) — which CSS ranks below any sibling
+     carrying a numeric one, regardless of DOM order. Two siblings carry one and both cover the
+     whole screen: `FactionPicker` (`z-index: 35`, `inset: 0`, and non-dismissible for the whole
+     step) and `CombatViewport`'s modal (`--z-pop-raised`). So during faction selection and during a
+     battle the menu was unclickable — and with it the only remaining way to open the console.
+
+     ⚠ THIS IS A REGRESSION I INTRODUCED, and the fix is the escalation I deleted. The console's old
+     screen-edge tab carried exactly two z-index bumps, one per surface, each added after the same
+     defect was reported in live play. Moving the console button into this menu, I removed them
+     with the note *"None of them transfers: the menu button lives inside TopBar, which has its own
+     stacking."* TopBar has no stacking of its own — that was the wrong half of the claim, and the
+     constraint transferred verbatim.
+
+     One tier above combat, matching `.console-panel`'s own (`ConsolePanel.css`) so the menu and the
+     panel it opens sit together, and still BELOW `--z-pop-blocking` (50) — a destructive
+     `<ConfirmModal>` must keep dominating the menu, exactly as it dominates the console. On a tie
+     with `.console-panel` the panel wins by DOM order (`HudOverlay` renders it after `TopBar`),
+     which is right: an open console should cover the button that opened it. */
+  z-index: calc(var(--z-pop-raised) + 1);
   /* Iteration 13, M6: `position: fixed` sits OUTSIDE `.hud-topbar`'s own padding box, so the
      safe-top inset has to be added here too, or the menu button would sit under a notch on a
      device where `.hud-topbar`'s content is otherwise correctly pushed clear of it. `0px` on
