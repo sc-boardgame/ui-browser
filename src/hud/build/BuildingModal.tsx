@@ -384,24 +384,24 @@ function UnitsPage({
 }
 
 /**
- * A small `◆N ▲N` cost readout — the same symbol vocabulary `StagingModal.tsx`'s per-item hover
- * chip already uses. **Deliberately NOT unified with `InventoryReadout.tsx`'s icon-based
- * `CostReadout`** (Iteration 6, Stream J4, doc 12 §5.1's "one implementation" ask): the two
- * consumers left below (`TechnologyPage`/`CardFundedTechnologyPage`) have PRE-EXISTING pinned
- * tests (`BuildingModal.technology.test.tsx`, `BuildingModal.cardFundedTechnology.test.tsx`) that
- * assert this exact glyph `textContent` (`'1◆ 0▲'`, etc.) via the `.build-purchase-tile__cost`
- * class, and this milestone's own bar forbids editing a pre-existing test. Kept, scoped to exactly
- * those two pages; `PurchaseTile` below (buildings/modules/base — a SEPARATE render path with no
- * such pin) uses the shared icon-based component instead. See `InventoryReadout.tsx`'s header for
- * the full story.
+ * `LegacyCostReadout` LIVED HERE and is deleted (maintainer: *"the Research Technology Inventory UI
+ * ... still uses the old icons for technology card cost — we should unify this so it uses the same
+ * system / layout as when opening the inventory manually"*).
+ *
+ * It rendered `1◆ 0▲` — glyphs, not icons — for the Technology and card-funded Technology pages,
+ * while every other Inventory tile used `InventoryReadout.tsx`'s icon-based `<CostReadout>`. That
+ * split was never a design decision. Doc 12 §5.1 asked for ONE shared readout *"used by all three
+ * pages"* and Stream J4 could not deliver it: `BuildingModal.technology.test.tsx` and
+ * `BuildingModal.cardFundedTechnology.test.tsx` already pinned those pages' cost `textContent`
+ * verbatim, and that milestone's own bar forbade editing a pre-existing test. So the glyph version
+ * survived as a scoped exception, recorded in `InventoryReadout.tsx`'s header, doc 13 §13.22 and
+ * `10-known-limitations.md` rather than left to be discovered.
+ *
+ * Both pages now use `<CostReadout>`, the component is gone, and those two tests are updated to
+ * assert the icon shape — which is what makes this a real unification rather than a third variant.
+ * The types needed nothing: `LegacyCostReadout` took `{crystal, gas}` and `ResourceCost` IS
+ * `{crystal, gas}`.
  */
-function LegacyCostReadout({ cost }: { cost: { crystal: number; gas: number } }) {
-  return (
-    <span className="build-purchase-tile__cost">
-      {cost.crystal}◆ {cost.gas}▲
-    </span>
-  )
-}
 
 /** One purchasable tile (building, module, or base): the flat `<ImageTile>` (doc 09 §11.1 — flat
  *  art in the modal, the real model lives in the parking canvas) plus its printed name/cost, and
@@ -729,7 +729,7 @@ function TechnologyPage({ color }: { color: string }) {
         {offers.map((offer) => (
           <div className="build-purchase-tile" key={offer.techName}>
             <TechnologyTile techName={offer.techName} color={color} />
-            {offer.cost && <LegacyCostReadout cost={offer.cost} />}
+            {offer.cost && <CostReadout cost={offer.cost} />}
           </div>
         ))}
         {offers.length === 0 && <p className="build-modal__empty">no technologies available this order</p>}
@@ -769,7 +769,7 @@ function CardFundedTechnologyPage({ color }: { color: string }) {
         {offers.map((offer) => (
           <div className="build-purchase-tile" key={offer.techName}>
             <TechnologyTile techName={offer.techName} color={color} />
-            {offer.price && <LegacyCostReadout cost={offer.price} />}
+            {offer.price && <CostReadout cost={offer.price} />}
           </div>
         ))}
       </div>

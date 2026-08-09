@@ -1955,20 +1955,32 @@ guardrail, without cluttering the compact tile visually with full text labels. `
 renders `{inPlay}/{total}`, or literally nothing (`null` — not an empty wrapper) when handed
 `undefined`.
 
-**A documented deviation from doc 12 §5.1's literal wording.** The doc asks to *"promote
-`CostReadout` out of `BuildingModal.tsx` … into a shared component used by all three pages, switched
-to the icon images. One implementation, one place to change."* Two of `BuildingModal.tsx`'s existing
-consumers — `TechnologyPage` and the card-funded `CardFundedTechnologyPage` — have PRE-EXISTING
-pinned tests (`BuildingModal.technology.test.tsx`, `BuildingModal.cardFundedTechnology.test.tsx`)
-that assert the OLD glyph `textContent` verbatim (`'1◆ 0▲'`, via the `.build-purchase-tile__cost`
-class), and this iteration's own bar forbids editing a pre-existing test. Full unification would
-require touching both. Resolution: `BuildingModal.tsx` keeps its old glyph component, renamed
-`LegacyCostReadout` and scoped to exactly those two Technology-page call sites (unchanged DOM,
-pinned tests untouched); every OTHER consumer — `PurchaseTile` (buildings/modules/base, a
-completely separate render path with no such pin) and, going forward, Inventory page 1's unit
-tiles — uses `InventoryReadout.tsx`'s icon-based `CostReadout` instead. **Not** the "one
-implementation" the doc asked for; recorded here rather than silently left inconsistent, and worth
-finishing once a later milestone is free to touch those two test files.
+**~~A documented deviation from doc 12 §5.1's literal wording.~~ RESOLVED — the deviation is gone.**
+Doc 12 §5.1 asked to *"promote `CostReadout` out of `BuildingModal.tsx` … into a shared component
+used by all three pages, switched to the icon images. One implementation, one place to change."*
+Stream J4 could not finish it: two of `BuildingModal.tsx`'s consumers — `TechnologyPage` and the
+card-funded `CardFundedTechnologyPage` — had PRE-EXISTING pinned tests
+(`BuildingModal.technology.test.tsx`, `BuildingModal.cardFundedTechnology.test.tsx`) asserting the
+OLD glyph `textContent` verbatim (`'1◆ 0▲'`, via `.build-purchase-tile__cost`), and that iteration's
+bar forbade editing a pre-existing test. So a private `LegacyCostReadout` survived, scoped to those
+two call sites, and this paragraph ended *"worth finishing once a later milestone is free to touch
+those two test files."*
+
+**A later report finished it, and it came from the maintainer rather than from a milestone:** *"the
+Research Technology Inventory UI that opens up when we execute a research command still uses the old
+icons for technology card cost — we should unify this so it uses the same system / layout as when
+opening the inventory manually."* That is exactly the inconsistency this paragraph predicted would
+be noticed. Both Technology pages now use `InventoryReadout.tsx`'s `CostReadout`,
+`LegacyCostReadout` is deleted, and there is one implementation for every Inventory tile — the "one
+place to change" doc 12 §5.1 asked for.
+
+The two suites were updated rather than rewritten: their readers now pull the two icon items and
+reformat them into the same `1◆ 0▲` strings they already asserted, so **every expected value is
+byte-identical** and the pricing claims they make are provably unchanged. One neighbouring row
+needed a genuine correction — a *"still no `<img>`"* assertion scanned the whole page, which was
+only ever equivalent to "this tile has no image" while the page contained no other image at all;
+the shared readout renders two resource icons, so it is now scoped to the tile, which is what the
+row was always about.
 
 **Wired in, minimally, on the two page-2 areas this milestone safely owns.** Doc 12 §4 names
 `<inPlay>/<total>` for Modules and Base (not Buildings — a maxed building shows *"Max Level"*

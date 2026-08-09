@@ -156,7 +156,32 @@ function seed(view: WirePlayerView, legal: Command[]): void {
 }
 
 const labels = () => [...container.querySelectorAll('.build-model-tile__label')].map((el) => el.textContent)
-const prices = () => [...container.querySelectorAll('.build-purchase-tile__cost')].map((el) => el.textContent)
+/**
+ * > **CORRECTION (maintainer: *"the Research Technology Inventory UI ... still uses the old icons
+ * > for technology card cost — we should unify this so it uses the same system / layout as when
+ * > opening the inventory manually"*).** This helper read `.build-purchase-tile__cost` — the glyph
+ * > readout (`1◆ 0▲` as literal text) that only these two Technology pages ever used. They now use
+ * > the shared icon-based `<CostReadout>` like every other Inventory tile, so the DOM it reads
+ * > changed.
+ * >
+ * > **Every expected value below is unchanged, deliberately.** The helper reformats the two icon
+ * > items back into the same `1◆ 0▲` shape — the idiom
+ * > `BuildingModal.cardFundedUpgrade.test.tsx` already uses for the same component — so what these
+ * > tests assert about PRICING is provably identical before and after, and the diff contains no
+ * > re-derived numbers that could quietly encode a new bug. What changed is the readout, and only
+ * > the readout.
+ * >
+ * > These are the two suites Stream J4 named as the reason the unification could not happen then
+ * > ("this milestone's own bar forbids editing a pre-existing test"). Editing them IS the task now.
+ */
+const prices = () =>
+  [...container.querySelectorAll('.build-purchase-tile')].map((tile) => {
+    const crystal = tile.querySelector('.inventory-readout__cost-item--crystal')
+    const gas = tile.querySelector('.inventory-readout__cost-item--gas')
+    return crystal && gas
+      ? `${crystal.textContent!.trim()}◆ ${gas.textContent!.trim()}▲`
+      : null
+  })
 
 describe('BuildingModal — the card-funded technology page (doc 11 §5)', () => {
   it('titles itself Event card and lists exactly the technologies the offered PlayEventCards fund', () => {
