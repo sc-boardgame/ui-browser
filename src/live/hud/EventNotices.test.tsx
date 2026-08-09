@@ -120,8 +120,8 @@ describe('EventNotices — only events that arrive AFTER mounting are announced'
   })
 })
 
-describe('EventNotices — the 2-second lifetime', () => {
-  it('a notice disappears on its own after NOTICE_DISMISS_MS, and not before', () => {
+describe('EventNotices — the queue drains from the BOTTOM, one every 2 seconds', () => {
+  it('a lone notice disappears after NOTICE_DISMISS_MS, and not before', () => {
     vi.useFakeTimers()
     try {
       setTail(tail([1, 'Old']))
@@ -145,30 +145,88 @@ describe('EventNotices — the 2-second lifetime', () => {
     }
   })
 
-  it('each notice expires on its OWN clock, so a later one outlives an earlier one', () => {
-    // The burst case: three notices pushed a second apart must not vanish together. Each owns its
-    // own timer, keyed by its own id.
+  it('a BURST drains one at a time from the bottom, not all at once', () => {
+    // > **The maintainer's adaptation, and the reason the first design was wrong.** Per-notice
+    // > timers started at push time meant a burst started N timers together and all N vanished
+    // > together two seconds later — a flash, unreadable. The ask: *"only the message at the bottom
+    // > disappears after 2 seconds -> then the next message at the bottom after 2 seconds and so
+    // > on."*
+    vi.useFakeTimers()
+    try {
+      setTail(tail([1, 'Old']))
+      mount()
+      setTail(tail([1, 'Old'], [2, 'A'], [3, 'B'], [4, 'C']))
+      expect(shown()).toEqual(['C', 'B', 'A']) // newest at the top, oldest ('A') at the bottom
+
+      act(() => {
+        vi.advanceTimersByTime(NOTICE_DISMISS_MS)
+      })
+      expect(shown()).toEqual(['C', 'B']) // only the bottom one went
+
+      act(() => {
+        vi.advanceTimersByTime(NOTICE_DISMISS_MS)
+      })
+      expect(shown()).toEqual(['C'])
+
+      act(() => {
+        vi.advanceTimersByTime(NOTICE_DISMISS_MS)
+      })
+      expect(shown()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a new arrival does NOT restart the bottom message`s countdown', () => {
+    // The load-bearing half of the dependency choice. If the drain effect keyed on the array or its
+    // length, every arrival would cancel and restart the timer — and under a steady stream of
+    // events the oldest notice would never expire at all.
     vi.useFakeTimers()
     try {
       setTail(tail([1, 'Old']))
       mount()
       setTail(tail([1, 'Old'], [2, 'First']))
+
       act(() => {
-        vi.advanceTimersByTime(NOTICE_DISMISS_MS / 2)
+        vi.advanceTimersByTime(NOTICE_DISMISS_MS - 10)
       })
+      // A new message lands with 10ms left on the bottom one's clock.
       setTail(tail([1, 'Old'], [2, 'First'], [3, 'Second']))
       expect(shown()).toEqual(['Second', 'First'])
 
-      // First's deadline passes; Second still has half its life left.
       act(() => {
-        vi.advanceTimersByTime(NOTICE_DISMISS_MS / 2)
+        vi.advanceTimersByTime(10)
       })
+      // 'First' went on schedule; 'Second' is now the bottom and starts its own two seconds.
       expect(shown()).toEqual(['Second'])
 
       act(() => {
-        vi.advanceTimersByTime(NOTICE_DISMISS_MS / 2)
+        vi.advanceTimersByTime(NOTICE_DISMISS_MS - 1)
+      })
+      expect(shown()).toEqual(['Second'])
+      act(() => {
+        vi.advanceTimersByTime(1)
       })
       expect(shown()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('the cadence is steady — a long queue empties at one notice per interval', () => {
+    vi.useFakeTimers()
+    try {
+      setTail(tail([1, 'Old']))
+      mount()
+      setTail(tail([1, 'Old'], [2, 'a'], [3, 'b'], [4, 'c'], [5, 'd']))
+      expect(shown()).toHaveLength(4)
+
+      for (let remaining = 3; remaining >= 0; remaining--) {
+        act(() => {
+          vi.advanceTimersByTime(NOTICE_DISMISS_MS)
+        })
+        expect(shown()).toHaveLength(remaining)
+      }
     } finally {
       vi.useRealTimers()
     }

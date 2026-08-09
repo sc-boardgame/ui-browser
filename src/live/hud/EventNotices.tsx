@@ -1,9 +1,11 @@
 /**
  * EventNotices — the top-right event notifier (maintainer request). Every event the server sends
- * appears here as a red message box for {@link NOTICE_DISMISS_MS}, newest at the top.
+ * appears here as a red message box, newest at the top; the queue drains from the BOTTOM, one
+ * notice every {@link NOTICE_DISMISS_MS}.
  *
  * Thin, exactly like `LiveToasts.tsx`: the queue is `eventNotices.ts`, this owns the subscription,
- * the formatting and the per-notice timer.
+ * the formatting and the queue's single drain timer (`useDrainOldest` below — read its note before
+ * changing anything about the timing, the dependency is load-bearing).
  *
  * ## ⚠ "New since I started watching" is the whole correctness problem
  *
@@ -41,12 +43,8 @@ import { getLiveSession } from '../sessionRegistry'
 import { NOTICE_DISMISS_MS, useEventNoticeStore, type EventNotice } from './eventNotices'
 import './LiveHud.css'
 
-function NoticeItem({ notice, onDismiss }: { notice: EventNotice; onDismiss: (id: number) => void }) {
-  useEffect(() => {
-    const id = window.setTimeout(() => onDismiss(notice.id), NOTICE_DISMISS_MS)
-    return () => window.clearTimeout(id)
-  }, [notice.id, onDismiss])
-
+/** Presentational only — the expiry timer is the QUEUE's, not the item's. See `useDrainOldest`. */
+function NoticeItem({ notice }: { notice: EventNotice }) {
   // `role="status"` (a polite live region), not `alert`: this is narration of something that has
   // already happened, and `alert` interrupts a screen-reader user mid-sentence for every event.
   return (
@@ -54,6 +52,36 @@ function NoticeItem({ notice, onDismiss }: { notice: EventNotice; onDismiss: (id
       {notice.text}
     </div>
   )
+}
+
+/**
+ * ⚠ ONE timer for the whole queue, draining from the BOTTOM — maintainer adaptation: *"only the
+ * message at the bottom disappears after 2 seconds -> then the next message at the bottom after 2
+ * seconds and so on."* (the interval itself was then raised to 2.5s — one constant,
+ * {@link NOTICE_DISMISS_MS}, which is why that adjustment touched no logic)
+ *
+ * The first version gave every notice its own timer, started when it was pushed. That is the
+ * obvious design and it produces the wrong behaviour for a burst: five events arriving together
+ * start five timers together and all five vanish at once, two seconds later. What was asked for is
+ * a QUEUE DRAINED AT A STEADY CADENCE — the bottom one goes, two seconds later the next bottom one,
+ * and so on — so a burst is readable one line at a time instead of flashing and disappearing.
+ *
+ * **The dependency is the OLDEST notice's id, and that is the whole mechanism.** A new message
+ * arriving on top does not change who is at the bottom, so the effect does not re-run and the
+ * bottom message's two seconds are not restarted by traffic above it. The effect re-runs exactly
+ * when the bottom slot changes hands — i.e. after a removal — which re-arms the next interval. A
+ * dependency on the array (or its length) instead would reset the countdown on every arrival, and a
+ * steady stream of events would keep the oldest notice on screen forever.
+ *
+ * `id` rather than the object: identity is stable across the store's immutable array rewrites, so
+ * the effect does not churn when an unrelated notice is added or removed.
+ */
+function useDrainOldest(oldestId: number | undefined, dismiss: (id: number) => void): void {
+  useEffect(() => {
+    if (oldestId === undefined) return
+    const timer = window.setTimeout(() => dismiss(oldestId), NOTICE_DISMISS_MS)
+    return () => window.clearTimeout(timer)
+  }, [oldestId, dismiss])
 }
 
 export function EventNotices() {
@@ -107,12 +135,16 @@ export function EventNotices() {
     seenRef.current = { seq: Math.max(lastSeen, highestSeq), tailLength: eventTail.length }
   }, [eventTail, activeSeat])
 
+  // The queue is newest-FIRST, so the oldest — the one at the bottom of the column, and the one
+  // whose turn it is to go — is the last element.
+  useDrainOldest(notices.at(-1)?.id, dismiss)
+
   if (notices.length === 0) return null
 
   return (
     <div className="live-event-notices" aria-label="Recent events">
       {notices.map((notice) => (
-        <NoticeItem key={notice.id} notice={notice} onDismiss={dismiss} />
+        <NoticeItem key={notice.id} notice={notice} />
       ))}
     </div>
   )

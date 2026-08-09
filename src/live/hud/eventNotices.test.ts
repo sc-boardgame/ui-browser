@@ -78,9 +78,10 @@ describe('dismiss and clear', () => {
 })
 
 describe('the lifetime constant', () => {
-  it('is the 2 seconds the maintainer asked for, stated once', () => {
-    // Pinned because it is a requirement, not a taste setting: "the message stays there for 2
-    // seconds and then disappears".
-    expect(NOTICE_DISMISS_MS).toBe(2000)
+  it('is the 2.5 seconds the maintainer asked for, stated once', () => {
+    // Pinned because it is a requirement, not a taste setting. Asked for as 2s, then adjusted to
+    // 2.5s — a one-constant change precisely because every other file reads it from here rather
+    // than restating it, which is what the pin protects.
+    expect(NOTICE_DISMISS_MS).toBe(2500)
   })
 })
