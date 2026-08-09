@@ -426,6 +426,18 @@ const UNIT_MODEL_FILES = [
   { src: 'main/protoss/models/High templar v2.obj', dest: 'models/units/hightemplar.obj' },
   { src: 'main/protoss/models/DarkTemplar.obj', dest: 'models/units/darktemplar.obj' },
   { src: 'main/protoss/models/Dark Archon.obj', dest: 'models/units/darkarchon.obj' },
+  // ⚠ The Archon renders a DARK ARCHON model, deliberately and on the maintainer's ruling — there
+  // is no Archon model in `../assets`, and `protoss_archon` is the ONLY unit in the engine's
+  // catalog (`rulesEngine/docs/data/units.csv`, 25 units) that had none. Without an entry it fell
+  // through `unitModelUrl`'s race fallback and drew a ZEALOT, which is a lie about a unit that
+  // exists, from a registry that had simply never listed it.
+  //
+  // `Dark Archon Zeratul v2.obj` rather than `Dark Archon.obj` so the two units stay TELLABLE
+  // APART: the Brood War tech card is "Summon Archon and Dark Archon", so both can be on the board
+  // at once, and the plain file stays where it is on `darkarchon` below — nothing that renders
+  // today changes. Replace this line the moment a real Archon model exists; nothing else has to
+  // change with it.
+  { src: 'main/protoss/models/Dark Archon Zeratul v2.obj', dest: 'models/units/archon.obj' },
   { src: 'main/protoss/models/Reaver.obj', dest: 'models/units/reaver.obj' },
   { src: 'main/protoss/models/Scout.obj', dest: 'models/units/scout.obj' },
   { src: 'main/protoss/models/Carrier.obj', dest: 'models/units/carrier.obj' },

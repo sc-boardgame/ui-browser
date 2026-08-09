@@ -846,8 +846,12 @@ describe('THIRD PASS: the measured unit footprint (live-defect fix)', () => {
 
   const MEASURED = measureAll()
 
-  it('measured every non-worker combat-eligible model (32 of the 35 registered)', () => {
-    expect(MEASURED).toHaveLength(32)
+  it('measured every non-worker combat-eligible model (33 of the 36 registered)', () => {
+    // 32/35 → 33/36: the Archon fix registered `archon`, which is combat-eligible and so is
+    // measured here. The two worst-case rows below are the ones that matter and both still hold
+    // unchanged (ultralisk in X, battlecruiser in Z) — i.e. this guard did its job: a new model
+    // landed and it was checked against the slot bounds rather than assumed to fit.
+    expect(MEASURED).toHaveLength(33)
     expect(MEASURED.some((m) => m.id === 'ultralisk')).toBe(true)
     expect(MEASURED.some((m) => m.id === 'battlecruiser')).toBe(true)
   })

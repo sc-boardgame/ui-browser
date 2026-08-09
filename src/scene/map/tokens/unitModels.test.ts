@@ -18,6 +18,10 @@ import {
   unitModelScale,
   unitModelUrl,
 } from './unitModels'
+// `scene/**` may not import `live/**` — but a TEST may (`live/importBoundary.test.ts` excludes
+// `*.test.ts` from its scan, deliberately, for exactly this kind of cross-check). The drift alarm
+// at the bottom of this file needs the real wire-id normalization, not a second copy of it.
+import { wireUnitTypeToDefId } from '../../../live/projection/unitTypeDefId'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const PUBLIC_ASSETS = resolve(__dirname, '..', '..', '..', '..', 'public', 'assets')
@@ -116,7 +120,49 @@ describe('UNIT_MODEL_DEFS — every def id has a real copied .obj on disk', () =
     })
   }
 
-  it('has exactly 35 def ids (12 terran + 11 protoss + 12 zerg)', () => {
-    expect(Object.keys(UNIT_MODEL_DEFS)).toHaveLength(35)
+  it('has exactly 36 def ids (12 terran + 12 protoss + 12 zerg)', () => {
+    // 35 → 36: `archon` was missing (see `UNIT_MODEL_DEFS`'s own note beside it, and the drift
+    // alarm below, which is what turns "somebody counted" into "the engine agrees").
+    expect(Object.keys(UNIT_MODEL_DEFS)).toHaveLength(36)
+  })
+})
+
+/**
+ * The drift alarm the Archon defect had no equivalent of.
+ *
+ * `archon` was not mis-mapped, it was **absent** — and absence is exactly what a registry cannot
+ * notice about itself. Every test above asks "does each key I have resolve to a real file?", which
+ * a missing unit passes trivially. This asks the other direction: **does the engine name a unit I
+ * do not have?** `unitModelUrl`'s fallback then quietly draws that unit as its race's
+ * representative, which is what shipped, and which no green suite could ever have flagged.
+ *
+ * The source of truth is the engine's own data file, read from the sibling checkout — never copied
+ * in here, since a copied list drifts in precisely the way this exists to catch.
+ *
+ * **Skipped, not failed, when the sibling is absent.** `../rulesEngine` is a developer checkout,
+ * not a dependency of this package: it is missing in CI and in a worktree, and a test that reddened
+ * there would be turned off within a week. The trade is stated rather than hidden — this alarm only
+ * rings on a machine that has the engine, which is the machine where the fix would be made anyway.
+ */
+describe('UNIT_MODEL_DEFS — the engine names no unit this registry is missing', () => {
+  const UNITS_CSV = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../../../../rulesEngine/docs/data/units.csv',
+  )
+  const available = existsSync(UNITS_CSV)
+
+  it.skipIf(!available)('every unit in rulesEngine/docs/data/units.csv resolves to a model', () => {
+    const rows = readFileSync(UNITS_CSV, 'utf8').trim().split('\n').slice(1) // drop the header
+    const wireIds = rows.map((line) => line.split(',')[0]!).filter((id) => id.length > 0)
+    expect(wireIds.length).toBeGreaterThan(20) // the file parsed as expected, not as one blob
+
+    // The identical normalization the projection applies before the scene ever sees an id — the
+    // real function, not a re-spelling of it, or the alarm could pass while the app fails.
+    const missing = wireIds.filter((id) => !KNOWN_UNIT_MODEL_DEFS.has(wireUnitTypeToDefId(id)))
+    expect(
+      missing,
+      `these engine units have no entry in UNIT_MODEL_DEFS and will silently render their race's ` +
+        `representative model instead: ${missing.join(', ')}`,
+    ).toEqual([])
   })
 })
