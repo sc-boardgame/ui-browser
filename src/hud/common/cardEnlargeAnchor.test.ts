@@ -65,8 +65,79 @@ describe('stagingBelowEnlargedRect', () => {
   })
 
   it('never degenerates on an absurdly short window — clamps rather than collapsing', () => {
+    // ⚠ 1280x300 now takes the PHONE branch (300 <= PHONE_MAX_HEIGHT_PX), so this row no longer
+    // exercises the band arithmetic it was written for. Kept anyway, and deliberately: the claim is
+    // "no viewport makes this return something degenerate", which is true of both branches and is
+    // exactly the kind of thing a branch added later can break. The band's own short-window
+    // behaviour is covered by the 1280x720 entry in VIEWPORTS above.
     const rect = stagingBelowEnlargedRect(1280, 300)
     expect(rect.width).toBeGreaterThanOrEqual(200)
     expect(Number.isFinite(rect.top)).toBe(true)
+  })
+})
+
+/**
+ * The phone branch (maintainer, live device): *"when long pressing a technology card in the
+ * inventory ui, it appears under the staging area. For mobile devices, we need the technology card
+ * to appear over the staging area (at the top of the screen)."*
+ *
+ * The desktop claims above are all RELATIONAL against the build layout's panels. These are too, and
+ * against the same panels — the relation is simply inverted: the card must now be ON the Staging
+ * panel rather than clear of it. Asserted against `stagingRectPx` rather than against pixel
+ * literals, for the same reason the desktop block gives: re-tuning `STAGING_PLACEMENT` must not be
+ * able to quietly undo this.
+ */
+describe('stagingBelowEnlargedRect — phone-sized viewports put the card OVER the Staging panel', () => {
+  const PHONES: [number, number, string][] = [
+    [393, 852, 'iPhone 15 Pro portrait'],
+    [852, 393, 'iPhone 15 Pro landscape'],
+    [360, 740, 'small Android portrait'],
+  ]
+
+  it.each(PHONES)('%s x %s (%s): the card is pinned to the TOP of the viewport', (w, h) => {
+    // Stated against the VIEWPORT, not against Staging's own top edge. An earlier draft asserted
+    // `rect.top < staging.top` and failed by 2px in landscape — Staging's `2.5vh` is 9.8px on a
+    // 393px-tall screen, below this rect's 12px margin. That 2px is an artifact of a proportional
+    // panel inset on a short viewport and has nothing to do with the report; "at the top of the
+    // screen" is the requirement, and the overlap below is what makes it cover Staging.
+    const rect = stagingBelowEnlargedRect(w, h)
+    expect(rect.top).toBeLessThanOrEqual(16)
+    expect(rect.top).toBeGreaterThanOrEqual(0)
+  })
+
+  it.each(PHONES)('%s x %s (%s): it OVERLAPS Staging vertically — the whole point of the report', (w, h) => {
+    const rect = stagingBelowEnlargedRect(w, h)
+    const staging = stagingRectPx(w, h)
+    // Not merely "starts higher": it must actually cover the panel, or it is just a smaller version
+    // of the same complaint.
+    expect(rect.top + rect.height).toBeGreaterThan(staging.top)
+  })
+
+  it.each(PHONES)('%s x %s (%s): it is horizontally centred, and never off either edge', (w, h) => {
+    const rect = stagingBelowEnlargedRect(w, h)
+    expect(rect.left).toBeGreaterThanOrEqual(0)
+    // Centred to within a rounding hair, asserted as a relation so the margin can be re-tuned.
+    expect(rect.left).toBeCloseTo(Math.max(0, (w - rect.width) / 2), 6)
+  })
+
+  it.each(PHONES)('%s x %s (%s): it keeps the printed aspect and stays readable', (w, h) => {
+    const rect = stagingBelowEnlargedRect(w, h)
+    expect(rect.height / rect.width).toBeCloseTo(CARD_ASPECT, 6)
+    expect(rect.width).toBeGreaterThanOrEqual(200)
+  })
+
+  it('does not take the whole screen — a transient preview must not become the app', () => {
+    // The one thing a "make it bigger" fix can get wrong in the other direction.
+    const rect = stagingBelowEnlargedRect(393, 852)
+    expect(rect.top + rect.height).toBeLessThan(852)
+  })
+
+  it('the DESKTOP branch is untouched — same viewport, one pixel wider, and the band is back', () => {
+    // The boundary asserted end-to-end rather than only in `isPhoneSizedViewport`: at 768x1024 this
+    // must be the band rect (below Staging), and at 767x1024 the phone rect (above it).
+    const desktop = stagingBelowEnlargedRect(768, 1024)
+    const phone = stagingBelowEnlargedRect(767, 1024)
+    expect(desktop.top).toBeGreaterThan(stagingRectPx(768, 1024).top)
+    expect(phone.top).toBeLessThan(stagingRectPx(767, 1024).top)
   })
 })

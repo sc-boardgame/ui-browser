@@ -25,6 +25,7 @@
  */
 import { mapDropBandPx } from '../build/buildLayout'
 import { CARD_ASPECT } from './cardGeometry'
+import { isPhoneSizedViewport } from './phoneViewport'
 
 /** Breathing room between the enlarged card and the band's own edges, px. Matches
  *  `computeEnlargedPosition`'s own default `margin`, so the two anchors sit equally clear of
@@ -60,6 +61,25 @@ export interface EnlargedRect {
  * at any window size without a browser.
  */
 export function stagingBelowEnlargedRect(viewportWidth: number, viewportHeight: number): EnlargedRect {
+  // [maintainer, live device] *"When long pressing a technology card in the inventory ui, it appears
+  // under the staging area. For mobile devices, we need the technology card to appear OVER the
+  // staging area (at the top of the screen)."*
+  //
+  // The band this anchor targets is the free map space BELOW Staging — which is the whole point of
+  // it on a desktop, where that band is large and the alternative (the top anchor) covered the
+  // Inventory grid being browsed. On a phone the same reasoning inverts: `mapDropBandPx` is
+  // measured between Staging's bottom edge and the bottom bar's top edge, and at 393x852 that is a
+  // sliver. The card is pinned into it, so it lands low, small, and — with the Staging panel filling
+  // everything above it — reads as tucked underneath. There is no free band to aim at, so the
+  // anchor stops aiming at one and covers the Staging panel instead.
+  //
+  // This is a positional fix, not a stacking one, and that was worth checking before writing it:
+  // `.hud-card-enlarged` is `--z-pop-raised` (45) and `.hud-modal` is `--z-hud-pop` (40), so the
+  // overlay already paints above the panel. "Appears under" was about where it is, not what covers
+  // it — the two failure modes look identical in a screenshot and have nothing in common as fixes.
+  if (isPhoneSizedViewport(viewportWidth, viewportHeight)) {
+    return phoneTopEnlargedRect(viewportWidth, viewportHeight)
+  }
   const band = mapDropBandPx(viewportWidth, viewportHeight)
 
   const availableHeight = Math.max(0, band.bottom - band.top - 2 * BAND_MARGIN_PX)
@@ -74,6 +94,42 @@ export function stagingBelowEnlargedRect(viewportWidth: number, viewportHeight: 
     // Centre what's left of the band vertically when the card is height-clamped, so a wide/short
     // window doesn't leave the card jammed against the band's top edge with a gap under it.
     top: band.top + Math.max(BAND_MARGIN_PX, (band.bottom - band.top - height) / 2),
+    width,
+    height,
+  }
+}
+
+/** The most of a phone's height an enlarged card may take. Not a fit constraint — it is what stops
+ *  a transient hover preview from becoming the whole screen on a tall device, where the card's own
+ *  aspect would otherwise let it run the full 852px. The card still covers the Staging panel, which
+ *  is the ask; it does not cover everything. */
+const PHONE_MAX_HEIGHT_FRACTION = 0.55
+
+/**
+ * The phone rect: horizontally centred, pinned to the TOP of the viewport, sized to the larger of
+ * what the width allows and what {@link PHONE_MAX_HEIGHT_FRACTION} allows, and never below
+ * `MIN_WIDTH_PX` — the readability floor is kept here for the same reason the desktop branch keeps
+ * it, since an unreadable card helps nobody on either.
+ *
+ * ⚠ `top` is the margin alone, deliberately, and the Dynamic Island is handled ELSEWHERE — by a
+ * `margin-top: var(--safe-top)` on `.hud-card-enlarged` inside the same phone media query (see
+ * `Card.css`). It is done that way because this function is pure and DOM-free by contract — it
+ * takes a viewport size and nothing else, and `env(safe-area-inset-top)` is neither. `margin-top`
+ * ADDS to an inline `top` rather than replacing it, so the stylesheet can supply the inset without
+ * fighting the inline style React writes, and this stays testable at any size without a browser.
+ */
+function phoneTopEnlargedRect(viewportWidth: number, viewportHeight: number): EnlargedRect {
+  const availableWidth = Math.max(0, viewportWidth - 2 * BAND_MARGIN_PX)
+  const availableHeight = Math.max(0, viewportHeight * PHONE_MAX_HEIGHT_FRACTION - 2 * BAND_MARGIN_PX)
+
+  const width = clamp(Math.min(availableWidth, availableHeight / CARD_ASPECT), MIN_WIDTH_PX, MAX_WIDTH_PX)
+  const height = width * CARD_ASPECT
+
+  return {
+    // Centred, and never negative on a viewport narrower than the readability floor — there the
+    // card overhangs symmetrically rather than being pushed off one edge.
+    left: Math.max(0, (viewportWidth - width) / 2),
+    top: BAND_MARGIN_PX,
     width,
     height,
   }
