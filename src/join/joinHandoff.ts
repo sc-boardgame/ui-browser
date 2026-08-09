@@ -6,6 +6,18 @@
  *
  *     https://<ui-browser origin>/join#b=<base64url(baseUrl)>&t=<seatToken>&p=<playerId>
  *
+ * ...or, when one person holds SEVERAL of a game's seats, the same thing with `t` and `p` repeated
+ * once per seat:
+ *
+ *     .../join#b=<base64url(baseUrl)>&t=<tok1>&p=player1&t=<tok2>&p=player2
+ *
+ * paired **by position** — the i-th `t` belongs to the i-th `p` — with the FIRST pair becoming the
+ * active seat. `b` still appears exactly once: seats belong to a `baseUrl`, and a handoff naming
+ * two games would mean nothing. The hotseat case this serves is one `mergeJoinHandoffSet` already
+ * modelled from the other direction (rejoining the same game keeps the seats already held); what
+ * is new is that the manager can now hand over all of them in a single navigation instead of
+ * needing one tab per seat, each racing the others' write to the same `localStorage` key.
+ *
  * and nothing else — the query string is empty and MUST stay empty. A fragment is never sent to a
  * server, so the seat token appears in no access log, no `Referer` and no OpenShift Route log.
  * That property is the entire reason the handoff is shaped this way; moving any of `b`/`t`/`p`
@@ -47,6 +59,22 @@ export type JoinRejection =
 
 export type JoinParse =
   | { ok: true; handoff: JoinHandoff }
+  | { ok: false; reason: JoinRejection; detail: string }
+
+/** One seat inside a multi-seat handoff. `token` is a bearer credential. */
+export interface JoinSeat {
+  player: string
+  token: string
+}
+
+/** A handoff carrying one OR MORE seats, all for the same game. `seats` is never empty. */
+export interface JoinHandoffSet {
+  baseUrl: string
+  seats: JoinSeat[]
+}
+
+export type JoinParseSet =
+  | { ok: true; handoff: JoinHandoffSet }
   | { ok: false; reason: JoinRejection; detail: string }
 
 /**
@@ -99,13 +127,19 @@ function normalizeBaseUrl(value: string): string | null {
 }
 
 /**
- * Parse `location.hash` (with or without the leading `#`) into a validated handoff.
+ * Parse `location.hash` (with or without the leading `#`) into a validated handoff of one or more
+ * seats.
  *
  * The fragment parses as `URLSearchParams` — that is the manager's own encoding
- * (`new URLSearchParams({b,t,p}).toString()`), which also means percent-decoding is handled for
- * us and a stray `&`/`=` inside a value cannot desync the parse.
+ * (`new URLSearchParams` with `t`/`p` appended once per seat), which also means percent-decoding
+ * is handled for us and a stray `&`/`=` inside a value cannot desync the parse. `getAll` preserves
+ * document order per key, which is what makes pairing by position well-defined.
+ *
+ * **Every seat must validate, or the whole handoff is rejected.** Silently dropping the one seat
+ * whose token was truncated would hand the player a game that is short a seat with no indication
+ * why — and the seats in one handoff are, by construction, one person's set.
  */
-export function parseJoinFragment(fragment: string): JoinParse {
+export function parseJoinFragmentSet(fragment: string): JoinParseSet {
   const raw = fragment.startsWith('#') ? fragment.slice(1) : fragment
   if (raw.trim() === '') {
     return { ok: false, reason: 'absent', detail: 'the link carried no handoff data' }
@@ -113,39 +147,67 @@ export function parseJoinFragment(fragment: string): JoinParse {
 
   const params = new URLSearchParams(raw)
   const b = params.get('b')
-  const t = params.get('t')
-  const p = params.get('p')
+  const tokens = params.getAll('t')
+  const players = params.getAll('p')
 
-  if (b === null && t === null && p === null) {
+  if (b === null && tokens.length === 0 && players.length === 0) {
     return { ok: false, reason: 'absent', detail: 'the link carried no handoff data' }
   }
 
   // Name the MISSING keys, never the present ones: `t`'s value is the credential, and an error
   // string is exactly the kind of thing that ends up in a screenshot or a bug report.
-  const missing = [b === null && 'b', t === null && 't', p === null && 'p'].filter(
+  const missing = [b === null && 'b', tokens.length === 0 && 't', players.length === 0 && 'p'].filter(
     (x): x is string => typeof x === 'string',
   )
   if (missing.length > 0) {
     return { ok: false, reason: 'malformed', detail: `the link is missing ${missing.join(', ')}` }
   }
 
+  // Unequal counts mean a pair was lost in transit; pairing what is left would silently attach one
+  // seat's token to another seat's name, which is worse than refusing.
+  if (tokens.length !== players.length) {
+    return { ok: false, reason: 'malformed', detail: 'the link names a different number of seats and credentials' }
+  }
+
   const baseUrl = normalizeBaseUrl(decodeBase64Url(b!) ?? '')
   if (baseUrl === null) {
     return { ok: false, reason: 'malformed', detail: 'the game address in the link is not readable' }
   }
-  if (!TOKEN_RE.test(t!)) {
-    return { ok: false, reason: 'malformed', detail: 'the seat credential in the link is not readable' }
-  }
-  if (!PLAYER_RE.test(p!)) {
-    return { ok: false, reason: 'malformed', detail: 'the seat name in the link is not readable' }
+
+  const seats: JoinSeat[] = []
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!
+    const player = players[i]!
+    if (!TOKEN_RE.test(token)) {
+      return { ok: false, reason: 'malformed', detail: 'a seat credential in the link is not readable' }
+    }
+    if (!PLAYER_RE.test(player)) {
+      return { ok: false, reason: 'malformed', detail: 'a seat name in the link is not readable' }
+    }
+    seats.push({ player, token })
   }
 
-  return { ok: true, handoff: { baseUrl, player: p!, token: t! } }
+  return { ok: true, handoff: { baseUrl, seats } }
 }
 
 /**
- * Merge a handoff into the persisted connection: `baseUrl`, one seat `{ player, token }`, made
- * the active seat (contracts §3.1). Pure — the caller persists the result.
+ * The single-seat view of the same parse: the FIRST seat a fragment carries.
+ *
+ * Kept because two callers genuinely want exactly one seat — `seatInputParse` (someone pasted one
+ * revealed seat's link into the "add a seat" box) and its tests. Defined in terms of
+ * `parseJoinFragmentSet` so there remains exactly one place that decides what a valid handoff
+ * looks like.
+ */
+export function parseJoinFragment(fragment: string): JoinParse {
+  const parsed = parseJoinFragmentSet(fragment)
+  if (!parsed.ok) return parsed
+  const first = parsed.handoff.seats[0]!
+  return { ok: true, handoff: { baseUrl: parsed.handoff.baseUrl, player: first.player, token: first.token } }
+}
+
+/**
+ * Merge a handoff's seats into the persisted connection: `baseUrl`, every seat it carries, with
+ * the FIRST made active (contracts §3.1). Pure — the caller persists the result.
  *
  * **Seats belong to a `baseUrl`.** Joining a DIFFERENT game drops the seats (and the admin token)
  * held for the previous one: they are bearer credentials for a server this connection is no
@@ -161,18 +223,28 @@ export function parseJoinFragment(fragment: string): JoinParse {
  * UI preferences (`hotseat`, `open`, `mapLive`) are not connection state and are passed through:
  * a join should not silently re-open a panel the player closed.
  */
-export function mergeJoinHandoff(conn: ConsoleConnection, h: JoinHandoff): ConsoleConnection {
+export function mergeJoinHandoffSet(conn: ConsoleConnection, h: JoinHandoffSet): ConsoleConnection {
   const sameGame = conn.baseUrl === h.baseUrl
+  // The arriving seats supersede any copy already held of the same seat — by player OR by token,
+  // since either match means the same credential arriving again under a re-read.
+  const arriving = h.seats
   const kept = sameGame
-    ? conn.seats.filter((s) => s.player !== h.player && s.token !== h.token)
+    ? conn.seats.filter((s) => !arriving.some((a) => a.player === s.player || a.token === s.token))
     : []
 
   const merged: ConsoleConnection = {
     ...conn,
     baseUrl: h.baseUrl,
-    seats: [...kept, { player: h.player, token: h.token }],
-    activeSeat: h.player,
+    seats: [...kept, ...arriving.map((s) => ({ player: s.player, token: s.token }))],
+    // The first seat in the link is the one the player lands on. A handoff always carries at
+    // least one (`parseJoinFragmentSet` rejects an empty set), so this is never undefined.
+    activeSeat: arriving[0]!.player,
   }
   if (!sameGame) delete merged.adminToken
   return merged
+}
+
+/** The single-seat form, unchanged for callers that hold exactly one seat. */
+export function mergeJoinHandoff(conn: ConsoleConnection, h: JoinHandoff): ConsoleConnection {
+  return mergeJoinHandoffSet(conn, { baseUrl: h.baseUrl, seats: [{ player: h.player, token: h.token }] })
 }
