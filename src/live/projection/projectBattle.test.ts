@@ -56,7 +56,7 @@ import {
   viewerBattleSide,
 } from '../../state/combatModel'
 import { projectCatalog } from './projectCatalog'
-import { projectBattle, projectBattleIndex, combatUnitId } from './projectBattle'
+import { projectBattle, projectBattleIndex, combatUnitId, withConcludedTombstones } from './projectBattle'
 import type { BattleUnitCarryOver, ProjectedCombatState } from './projectBattle'
 import { sampleCatalog } from './__fixtures__/sampleWireView'
 
@@ -988,6 +988,83 @@ describe('projectBattle — a unit destroyed by splash, named by no skirmish row
       for (const unitId of s.staging[side]) expect(s.units[unitId]).toBeDefined()
     }
     expect(() => combatLayoutInput(asCombatState(s))).not.toThrow()
+  })
+})
+
+/**
+ * Maintainer, from live play: *"on the last skirmish that's resolved, no destroyed unit flips on the
+ * side."*
+ *
+ * Structural rather than a missed case, which is why it needed its own entry point: `projectBattle`
+ * only ever runs on a FRAME, and when the final skirmish resolves the destruction and the battle's
+ * conclusion land in the same reduce — so the frame carrying the post-destruction board never
+ * exists. `useCombatLifecycle` latches the store at its last reseed (deliberately, so the final
+ * position stays on screen) and that reseed was taken while the casualties were still standing.
+ *
+ * `withConcludedTombstones` is the same rule applied once more at that moment, against the board
+ * alone: what is missing at a conclusion is the frame, and the frame contributes nothing to
+ * "seen here before AND absent from the board now".
+ */
+describe('withConcludedTombstones — the battle`s last casualties, after the frame is gone', () => {
+  /** The battle's units as the store holds them, taken from a real projection. */
+  const latched = (opts: BattleOpts = { wireRows: 2 }) => project(opts)!.state.units
+
+  it('tombstones a unit that is no longer anywhere on the board', () => {
+    const units = latched()
+    expect(units[id(H4)]).toBeDefined()
+    expect(units[id(H4)]!.destroyed).toBeFalsy()
+
+    const settled = withConcludedTombstones(units, battleView({ withoutUnits: [H4] }))
+
+    expect(settled[id(H4)]).toMatchObject({ destroyed: true })
+  })
+
+  it('is the unit it was — only `destroyed` is added', () => {
+    const units = latched()
+    const alive = units[id(H4)]!
+    const settled = withConcludedTombstones(units, battleView({ withoutUnits: [H4] }))
+    expect(settled[id(H4)]).toEqual({ ...alive, destroyed: true })
+  })
+
+  it('a RETREAT is still not a death — alive elsewhere on the board is left alone', () => {
+    const units = latched()
+    const settled = withConcludedTombstones(
+      units,
+      battleView({
+        withoutUnits: [H4], // off the contested area…
+        extraUnits: [{ id: H4, planet: 'bhekar_ro', areaIndex: 0 }], // …but alive one area over
+      }),
+    )
+    expect(settled[id(H4)]!.destroyed).toBeFalsy()
+  })
+
+  it('leaves an EXISTING wreck exactly as it was — no double-marking, no new object', () => {
+    // The frame-named tombstones are already `destroyed: true` when the battle ends; re-marking
+    // them would churn objects for no change and defeat the identity check below.
+    const units = latched()
+    expect(units[id(GHOST_FRONT)]).toMatchObject({ destroyed: true })
+    const settled = withConcludedTombstones(units, battleView({ withoutUnits: [H4] }))
+    expect(settled[id(GHOST_FRONT)]).toBe(units[id(GHOST_FRONT)])
+  })
+
+  it('returns the SAME object when nothing died — the ordinary conclusion writes nothing', () => {
+    // Load-bearing: the caller skips the store write on identity, so a battle that ends with no new
+    // casualties must not re-render the whole viewport at the moment it is settling.
+    const units = latched()
+    expect(withConcludedTombstones(units, battleView())).toBe(units)
+  })
+
+  it('every emitted id still resolves, so the latched viewport still renders', () => {
+    const s = stateOf({ wireRows: 4, step: 'RESOLVE_SKIRMISHES' })
+    const settled = withConcludedTombstones(s.units, battleView({ wireRows: 4, withoutUnits: [H4] }))
+    expect(() => combatLayoutInput(asCombatState({ ...s, units: settled }))).not.toThrow()
+  })
+
+  it('tolerates a view with no state at all rather than throwing at the worst moment', () => {
+    // A conclusion is exactly when an incomplete view is most likely (the stack is changing under
+    // the client), and this runs inside an effect — a throw here blanks the app.
+    const units = latched()
+    expect(() => withConcludedTombstones(units, {} as never)).not.toThrow()
   })
 })
 

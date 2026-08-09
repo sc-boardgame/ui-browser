@@ -845,7 +845,7 @@ export function useBattleAreaMarker(uiPlanetId: string, areaIndex: number): bool
 // line touched (including the battle-marker section immediately above, a sibling milestone's).
 
 import { useState, useSyncExternalStore } from 'react'
-import { projectBattle } from './projection/projectBattle'
+import { projectBattle, withConcludedTombstones } from './projection/projectBattle'
 import type { BattleUnitCarryOver } from './projection/projectBattle'
 import { canDragUnit } from '../state/combatModel'
 import {
@@ -1007,7 +1007,26 @@ export function useCombatLifecycle(): boolean {
     // (`battleKey` would refuse them to a different battle anyway — this is the belt to that
     // braces, and it also stops a concluded battle's units being held alive indefinitely.)
     battleUnitsRef.current = null
-    if (live && useCombatStore.getState().open) setConcluded(true)
+    if (live && useCombatStore.getState().open) {
+      // ⚠ ONE LAST TOMBSTONE PASS BEFORE LATCHING — maintainer: *"on the last skirmish that's
+      // resolved, no destroyed unit flips on the side."*
+      //
+      // Latching "the store exactly as its last reseed wrote it" is right, and it was also the
+      // defect: when the FINAL skirmish resolves, the destruction and the battle's conclusion land
+      // in the same reduce, so the `BattleFrame` carrying the post-destruction board never exists.
+      // The last reseed is therefore the one taken while those units were still standing, and the
+      // viewport settles showing them alive.
+      //
+      // `wireView` is still here — it is the frame that is missing, not the board — so the same
+      // rule the projection applies every frame ("seen in this battle before, absent from the whole
+      // board now") is applied once more against `wireView.state.units`. See
+      // `withConcludedTombstones`. It returns the same object when nothing changed, so the ordinary
+      // conclusion (nobody died on the last exchange) writes nothing and re-renders nothing.
+      const held = useCombatStore.getState().units
+      const settled = wireView ? withConcludedTombstones(held, wireView) : held
+      if (settled !== held) useCombatStore.setState({ units: settled })
+      setConcluded(true)
+    }
   }, [live, wireView, catalog])
 
   return concluded

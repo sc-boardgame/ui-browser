@@ -192,6 +192,25 @@
  *  - **A wreck is sticky for the battle.** A carried-over tombstone is re-emitted verbatim on every
  *    later frame, so it does not blink out when the row that named it changes.
  *
+ * ## ⚠⚠ The LAST skirmish's casualties — a third place the rule has to be applied
+ *
+ * Reported after the splash fix landed: *"on the last skirmish that's resolved, no destroyed unit
+ * flips on the side."* Every earlier skirmish was right; the last one could not be, and the reason
+ * is structural rather than a missed case.
+ *
+ * **This function only ever runs on a FRAME.** When the final skirmish resolves, the destruction and
+ * the battle's conclusion land in the same reduce, so the `BattleFrame` carrying the
+ * post-destruction board never exists. `useCombatLifecycle` sees no frame, latches the store at its
+ * last reseed — deliberately, so the final position stays on screen — and that reseed was taken
+ * while the casualties were still standing.
+ *
+ * So the rule gets one more application at the moment of conclusion, with no frame in it:
+ * {@link withConcludedTombstones}, called from the latch. Both halves survive intact — *seen in this
+ * battle before* is the latched `CombatState.units`, *absent from the whole board now* is
+ * `wire.state.units` — because the frame was never part of that test. Three entry points now, one
+ * rule: the skirmish-named loop (works with no history), the carry-over (splash, unnamed casualties),
+ * and the conclusion (the last exchange, no frame at all).
+ *
  * ## ⚠ `resolvedRows` is derived, and it is step-gated
  *
  * `BattleQuery.isSkirmishResolved` is fully client-derivable — resolution *removes* the standard
@@ -543,6 +562,57 @@ export function projectBattle(
   }
 
   return { state, index: { unitIdByCombatUnitId }, battleKey }
+}
+
+/**
+ * The tombstone rule applied ONE LAST TIME, at the moment a battle leaves the stack.
+ *
+ * ## The defect this closes
+ *
+ * Maintainer, from live play: *"on the last skirmish that's resolved, no destroyed unit flips on the
+ * side."* Every earlier skirmish's casualties become wrecks correctly, and the reason the last one
+ * cannot is structural rather than a missed case:
+ *
+ * `projectBattle` only ever runs on a frame, and a wreck is only ever produced by comparing that
+ * frame's board against what was there before. When the final skirmish resolves, the destruction and
+ * the battle's CONCLUSION land in the same reduce — so the `BattleFrame` carrying the
+ * post-destruction board never exists. `useCombatLifecycle` sees no frame, latches the store at its
+ * last reseed (deliberately, so the final position stays on screen), and that last reseed is the one
+ * taken BEFORE the units died. The viewport ends showing them standing.
+ *
+ * ## Why this is the same rule, not a new one
+ *
+ * *Seen in this battle's contested area before* **and** *absent from the whole board now*. Both
+ * halves are still here: the first is `units` — the latched `CombatState.units`, i.e. exactly who
+ * this battle was showing — and the second is `wire.state.units`, the whole board at the moment the
+ * battle ended. What is missing at that moment is only the FRAME, and the frame contributes nothing
+ * to this test. So the conclusion is one more application of the rule rather than a special case
+ * with its own semantics.
+ *
+ * A retreat is still not a death, for the same reason as everywhere else: a unit that left the area
+ * alive is in `wire.state.units` and is not tombstoned.
+ *
+ * Returns the SAME object when nothing changed, so the caller can skip a store write and avoid a
+ * pointless re-render of the whole viewport at the exact moment it is meant to be settling.
+ */
+export function withConcludedTombstones(
+  units: Readonly<Record<string, CombatUnit>>,
+  wire: WirePlayerView,
+): Record<string, CombatUnit> {
+  const boardUnitIds = new Set<string>()
+  for (const entry of wire.state?.units ?? []) boardUnitIds.add(combatUnitId(entry.value.id))
+
+  let changed = false
+  const next: Record<string, CombatUnit> = {}
+  for (const [uiId, unit] of Object.entries(units)) {
+    if (unit.destroyed === true || boardUnitIds.has(uiId)) {
+      next[uiId] = unit
+      continue
+    }
+    next[uiId] = { ...unit, destroyed: true }
+    changed = true
+  }
+  return changed ? next : (units as Record<string, CombatUnit>)
 }
 
 // =================================================================================================
