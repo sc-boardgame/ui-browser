@@ -154,122 +154,28 @@ export function shouldRequestFullscreen(input: FullscreenGateInput): boolean {
 
 // ── Decision 2: the iOS "Add to Home Screen" dismissible hint ─────────────────────────────────
 
-export interface IosHintGateInput {
-  /** `isIosSafari(navigator.standalone)`. */
-  isIosSafari: boolean
-  /** `matchMedia(TOUCH_PRIMARY_MEDIA_QUERY).matches` — excludes a hypothetical iPad running with
-   *  only a trackpad/mouse attached (still `navigator.standalone !== undefined`, but not the
-   *  finger-primary phone/tablet case the maintainer asked for). */
-  isTouchPrimary: boolean
-  /** `navigator.standalone === true` — already installed, launched from the home screen. */
-  isStandalone: boolean
-  /** Persisted dismissal — see `loadIosInstallHintDismissed` below. */
-  dismissed: boolean
-}
-
 /**
- * PURE. Whether the dismissible "Add to Home Screen" hint should render. iOS-Safari-only, mobile
- * capability-gated (excludes desktop the same way the fullscreen gate does), never once the user
- * has installed it OR dismissed the hint (dismissal is permanent — `dismissed` is read from
- * persisted storage, never resets on reload; see `MobileInstallPrompt.tsx`'s own header).
+ * ⚠ THE INSTALL / ADD-TO-HOME-SCREEN HALF OF THIS MODULE IS GONE — maintainer: *"remove again the
+ * option to save the website as app locally (both ios and android) / for ios remove the info
+ * message to save it to the homescreen."*
  *
- * This is a deliberate, mobile-only affordance the maintainer authorised in the second ruling
- * quoted at the top of this file ("add dismissable hint on IOS"), which OVERRIDES Iteration 13's
- * general non-goal list (`docs/agents/tasks/iteration13/02-platform-foundations.md`'s scope was
- * "make the existing UI usable on a phone", explicitly not "add new mobile-only UI"). Noted here,
- * and again at the component that renders it, so a later reader does not read the override as
- * scope creep and "fix" it back out.
+ * Deleted with it: `shouldShowIosInstallHint`, `shouldShowAndroidInstallButton`,
+ * `shouldCaptureInstallPrompt`, `isIosSafari`, the dismissed-flag storage helpers and their
+ * `KeyValueStore` seam, `hud/common/MobileInstallPrompt.tsx` + its stylesheet,
+ * `public/manifest.webmanifest`, the PWA icon set and `scripts/prep-pwa-icons.mjs`, and the
+ * `<link rel="manifest">` / `apple-mobile-web-app-*` / `apple-touch-icon` tags in `index.html`.
+ *
+ * **The manifest is the load-bearing removal, not the banner.** Chrome's own install affordance —
+ * the browser-menu entry, and the `beforeinstallprompt` event the button was built on — exists only
+ * for a page that serves an installable manifest. Deleting the component alone would have removed
+ * our button and left the browser still offering the install.
+ *
+ * ⚠ **What could NOT be removed, stated so nobody looks for the bug:** iOS Safari's share sheet
+ * always carries *Add to Home Screen*, and no page can suppress it. What the `apple-mobile-web-app-*`
+ * tags did was make a manually-added icon launch WITHOUT browser chrome; without them it opens as an
+ * ordinary Safari tab. So the app-like install is gone on both platforms, and on iOS a determined
+ * user can still make a bookmark that behaves like a bookmark.
+ *
+ * The FULLSCREEN half above is deliberately kept: it was a separate ruling ("first tap fullscreen
+ * but only on mobile devices"), it is a different feature, and it was not what the removal named.
  */
-export function shouldShowIosInstallHint(input: IosHintGateInput): boolean {
-  return input.isIosSafari && input.isTouchPrimary && !input.isStandalone && !input.dismissed
-}
-
-// ── Decision 3: the Android native install prompt ──────────────────────────────────────────────
-
-export interface AndroidInstallGateInput {
-  /** `matchMedia(TOUCH_PRIMARY_MEDIA_QUERY).matches` — desktop Chrome/Edge ALSO fire
-   *  `beforeinstallprompt` for an installable PWA (desktop PWA install is a real, separate
-   *  Chromium feature), so this capability check is what keeps the install button off desktop —
-   *  it is not automatically excluded by the event itself the way iOS's absence of the event
-   *  excludes iOS from ever reaching this decision at all. */
-  isTouchPrimary: boolean
-  /** `isStandaloneDisplay(...)`. */
-  isStandalone: boolean
-  /** Whether a `beforeinstallprompt` event has been captured (its `prompt()` not yet called/
-   *  expired) — see `MobileInstallPrompt.tsx`'s own header for the capture lifecycle. */
-  hasDeferredPrompt: boolean
-  /** Whether `appinstalled` has already fired this session. */
-  installed: boolean
-}
-
-/**
- * PURE. Whether the Android install button/UI should render. This event does not exist on iOS —
- * exactly why `shouldShowIosInstallHint` exists as a separate decision above (see this module's
- * header on the maintainer's install ruling: "use android install prompt for android").
- */
-export function shouldShowAndroidInstallButton(input: AndroidInstallGateInput): boolean {
-  return input.isTouchPrimary && !input.isStandalone && !input.installed && input.hasDeferredPrompt
-}
-
-/**
- * PURE. Whether the effect should even ATTACH a `beforeinstallprompt` listener (and therefore ever
- * call `preventDefault()` on it) at all. Checked once at mount, before any listener exists — this
- * is what keeps desktop's own native mini-infobar/omnibox install affordance completely untouched
- * by this feature (the non-negotiable "desktop gets no install UI" requirement): on desktop this
- * module never calls `preventDefault()`, never stores the event, and never renders anything, so
- * whatever the browser would have done on its own is exactly what it still does.
- */
-export function shouldCaptureInstallPrompt(isTouchPrimary: boolean, isStandalone: boolean): boolean {
-  return isTouchPrimary && !isStandalone
-}
-
-// ── Persistence: the iOS hint's dismissal, permanent across reloads ───────────────────────────
-// Same `KeyValueStore` structural-subset + try/catch-tolerant idiom as
-// `src/console/connectionConfig.ts` (`loadConnection`/`saveConnection`) — see that file's own
-// header for why: storage access can throw (private mode, disabled storage), and a dev/mobile
-// convenience feature should degrade to "ask again next time" rather than crash the app.
-
-/** Minimal structural subset of the Web Storage API — `localStorage` satisfies it, and tests can
- *  pass an in-memory stand-in without a DOM. Mirrors `connectionConfig.ts`'s own interface of the
- *  same name (not imported from there — that module is `console/**`-owned and this one must stay
- *  reachable from `hud/**` without pulling a `console/**` import along). */
-export interface KeyValueStore {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-  removeItem(key: string): void
-}
-
-/** The single localStorage key the iOS hint's dismissal is persisted under. */
-export const IOS_INSTALL_HINT_DISMISSED_KEY = 'ui-browser:iosInstallHintDismissed'
-
-/** `globalThis.localStorage` if present (browser), else `null` (SSR/Node/tests without a store) —
- *  identical shape to `connectionConfig.ts`'s own `ambientStore`. */
-function ambientStore(): KeyValueStore | null {
-  return typeof globalThis !== 'undefined' &&
-    (globalThis as { localStorage?: KeyValueStore }).localStorage
-    ? (globalThis as { localStorage: KeyValueStore }).localStorage
-    : null
-}
-
-/** Whether the iOS install hint was already dismissed — `false` (never dismissed) on any read
- *  failure or absent store, so the worst case is "the hint reappears", never "it crashes". */
-export function loadIosInstallHintDismissed(store: KeyValueStore | null = ambientStore()): boolean {
-  if (!store) return false
-  try {
-    return store.getItem(IOS_INSTALL_HINT_DISMISSED_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-/** Persist the iOS install hint's dismissal — permanent, no undo affordance in the UI (matches the
- *  maintainer's "dismissable hint" ruling: dismiss means gone for good, not snoozed). Best-effort:
- *  a storage failure just means the hint may reappear next session, never a thrown error. */
-export function saveIosInstallHintDismissed(store: KeyValueStore | null = ambientStore()): void {
-  if (!store) return
-  try {
-    store.setItem(IOS_INSTALL_HINT_DISMISSED_KEY, '1')
-  } catch {
-    // best-effort — nothing to do.
-  }
-}

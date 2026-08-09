@@ -6,20 +6,10 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  type AndroidInstallGateInput,
   type FullscreenGateInput,
   type FullscreenGesture,
-  type IosHintGateInput,
-  type KeyValueStore,
-  IOS_INSTALL_HINT_DISMISSED_KEY,
-  isIosSafari,
   isStandaloneDisplay,
-  loadIosInstallHintDismissed,
-  saveIosInstallHintDismissed,
-  shouldCaptureInstallPrompt,
   shouldRequestFullscreen,
-  shouldShowAndroidInstallButton,
-  shouldShowIosInstallHint,
 } from './mobilePwa'
 
 // A fully-qualifying baseline for each gate — every test below flips exactly ONE field off its
@@ -31,20 +21,6 @@ const FULLSCREEN_OK: FullscreenGateInput = {
   alreadyRequested: false,
   dragActive: false,
   gesture: 'click',
-}
-
-const IOS_HINT_OK: IosHintGateInput = {
-  isIosSafari: true,
-  isTouchPrimary: true,
-  isStandalone: false,
-  dismissed: false,
-}
-
-const ANDROID_INSTALL_OK: AndroidInstallGateInput = {
-  isTouchPrimary: true,
-  isStandalone: false,
-  hasDeferredPrompt: true,
-  installed: false,
 }
 
 describe('isStandaloneDisplay', () => {
@@ -62,15 +38,6 @@ describe('isStandaloneDisplay', () => {
   })
 })
 
-describe('isIosSafari', () => {
-  it('is true whenever navigator.standalone is defined, regardless of its value', () => {
-    expect(isIosSafari(true)).toBe(true)
-    expect(isIosSafari(false)).toBe(true)
-  })
-  it('is false when navigator.standalone is undefined (every non-iOS-Safari browser)', () => {
-    expect(isIosSafari(undefined)).toBe(false)
-  })
-})
 
 describe('shouldRequestFullscreen', () => {
   it('fires on a qualifying, completed mobile gesture', () => {
@@ -117,115 +84,20 @@ describe('shouldRequestFullscreen', () => {
   })
 })
 
-describe('shouldShowIosInstallHint', () => {
-  it('shows on a qualifying iOS Safari phone that has not dismissed it', () => {
-    expect(shouldShowIosInstallHint(IOS_HINT_OK)).toBe(true)
-  })
 
-  it('never shows on non-iOS-Safari (e.g. Android Chrome, desktop Safari)', () => {
-    expect(shouldShowIosInstallHint({ ...IOS_HINT_OK, isIosSafari: false })).toBe(false)
-  })
 
-  it('never shows on desktop (not touch-primary) — an iPad-with-trackpad-only session included', () => {
-    expect(shouldShowIosInstallHint({ ...IOS_HINT_OK, isTouchPrimary: false })).toBe(false)
-  })
-
-  it('never shows once already standalone/installed', () => {
-    expect(shouldShowIosInstallHint({ ...IOS_HINT_OK, isStandalone: true })).toBe(false)
-  })
-
-  it('never shows once dismissed, permanently', () => {
-    expect(shouldShowIosInstallHint({ ...IOS_HINT_OK, dismissed: true })).toBe(false)
-  })
-})
-
-describe('shouldShowAndroidInstallButton', () => {
-  it('shows once a deferred prompt is captured on a qualifying mobile device', () => {
-    expect(shouldShowAndroidInstallButton(ANDROID_INSTALL_OK)).toBe(true)
-  })
-
-  it('never shows on desktop Chrome/Edge even though beforeinstallprompt fires there too', () => {
-    expect(shouldShowAndroidInstallButton({ ...ANDROID_INSTALL_OK, isTouchPrimary: false })).toBe(false)
-  })
-
-  it('never shows once already standalone/installed', () => {
-    expect(shouldShowAndroidInstallButton({ ...ANDROID_INSTALL_OK, isStandalone: true })).toBe(false)
-  })
-
-  it('never shows once appinstalled has already fired', () => {
-    expect(shouldShowAndroidInstallButton({ ...ANDROID_INSTALL_OK, installed: true })).toBe(false)
-  })
-
-  it('never shows before any beforeinstallprompt has been captured', () => {
-    expect(shouldShowAndroidInstallButton({ ...ANDROID_INSTALL_OK, hasDeferredPrompt: false })).toBe(false)
-  })
-})
-
-describe('shouldCaptureInstallPrompt', () => {
-  it('attaches on a qualifying mobile device', () => {
-    expect(shouldCaptureInstallPrompt(true, false)).toBe(true)
-  })
-  it('never attaches on desktop — this is what keeps desktop\'s own native install affordance untouched', () => {
-    expect(shouldCaptureInstallPrompt(false, false)).toBe(false)
-  })
-  it('never attaches once already standalone', () => {
-    expect(shouldCaptureInstallPrompt(true, true)).toBe(false)
-  })
-})
-
-// ── Persistence: in-memory KeyValueStore stand-in, same idiom as connectionConfig.test.ts ──────
-
-function memoryStore(initial: Record<string, string> = {}): KeyValueStore {
-  const data = new Map(Object.entries(initial))
-  return {
-    getItem: (key) => (data.has(key) ? data.get(key)! : null),
-    setItem: (key, value) => {
-      data.set(key, value)
-    },
-    removeItem: (key) => {
-      data.delete(key)
-    },
-  }
-}
-
-describe('iOS install hint dismissal persistence', () => {
-  it('defaults to not-dismissed with no ambient store', () => {
-    expect(loadIosInstallHintDismissed(null)).toBe(false)
-  })
-
-  it('defaults to not-dismissed on a fresh store', () => {
-    expect(loadIosInstallHintDismissed(memoryStore())).toBe(false)
-  })
-
-  it('round-trips a dismissal', () => {
-    const store = memoryStore()
-    saveIosInstallHintDismissed(store)
-    expect(loadIosInstallHintDismissed(store)).toBe(true)
-  })
-
-  it('save is a no-op with no ambient store (does not throw)', () => {
-    expect(() => saveIosInstallHintDismissed(null)).not.toThrow()
-  })
-
-  it('tolerates a store that throws on access (private mode / disabled storage)', () => {
-    const throwing: KeyValueStore = {
-      getItem: () => {
-        throw new Error('blocked')
-      },
-      setItem: () => {
-        throw new Error('blocked')
-      },
-      removeItem: () => {
-        throw new Error('blocked')
-      },
-    }
-    expect(loadIosInstallHintDismissed(throwing)).toBe(false)
-    expect(() => saveIosInstallHintDismissed(throwing)).not.toThrow()
-  })
-
-  it('treats any other stored value as not-dismissed (tolerant of garbage)', () => {
-    expect(
-      loadIosInstallHintDismissed(memoryStore({ [IOS_INSTALL_HINT_DISMISSED_KEY]: 'garbage' })),
-    ).toBe(false)
-  })
-})
+/**
+ * ⚠ THE INSTALL / ADD-TO-HOME-SCREEN SUITES WERE HERE AND ARE DELETED, not skipped — maintainer:
+ * *"remove again the option to save the website as app locally (both ios and android) / for ios
+ * remove the info message to save it to the homescreen."*
+ *
+ * They covered `isIosSafari`, `shouldShowIosInstallHint`, `shouldShowAndroidInstallButton`,
+ * `shouldCaptureInstallPrompt` and the dismissed-flag storage — every one of which is gone from
+ * `mobilePwa.ts`. A test for a deleted function has nothing to protect, and keeping them skipped
+ * would advertise a feature that no longer exists.
+ *
+ * The FULLSCREEN suites above are untouched, deliberately: that was a separate ruling and a
+ * separate feature, and the removal did not name it. (A first pass cut them too — `isIosSafari`'s
+ * block sat ABOVE `shouldRequestFullscreen`'s, so "delete from the first install-related block
+ * onward" took the wrong half. Caught by the suite count dropping from 34 to 4.)
+ */

@@ -6,23 +6,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>ui-browser</title>
 
-    <!-- PWA / mobile-fullscreen affordances (maintainer request: "browsers (especially phone /
-         Safari iOS) go into fullscreen / hide toolbar automatically" — ruling: "manifest + first
-         tap fullscreen but only on mobile devices - not on desktop"). All of this is inert on
-         desktop: a manifest link and these meta tags don't request fullscreen or install anything
-         by themselves; the actual mobile-only gating lives in src/platform/mobilePwa.ts +
-         src/hud/FullscreenGesture.tsx (see those files' headers). -->
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#3ad0b0" />
-    <!-- iOS has no Fullscreen API at all (see src/platform/mobilePwa.ts's header) — the only real
-         "no browser chrome" affordance on iPhone is Add to Home Screen, which these three tags
-         configure: `apple-mobile-web-app-capable` opts the launched icon into standalone chrome,
-         `black-translucent` lets our own dark chrome show through the status-bar area instead of
-         a default white bar, and `apple-touch-icon` is the launch icon iOS actually uses (it does
-         not read the manifest's `icons` array). -->
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="apple-touch-icon" href="/icons/icon-180.png" />
+    <!-- ⚠ NO WEB APP MANIFEST, AND NO apple-mobile-web-app-* TAGS — removed on the maintainer's
+         instruction: "remove again the option to save the website as app locally (both ios and
+         android) / for ios remove the info message to save it to the homescreen."
+
+         The manifest is what made this installable AT ALL: Chrome's own install entry (and the
+         `beforeinstallprompt` event our button used) only appears for a page serving one, so its
+         absence removes the browser's offer as well as ours. The `apple-mobile-web-app-capable` /
+         `-status-bar-style` / `apple-touch-icon` tags went with it — they only configured how a
+         manually added home-screen icon LAUNCHES, and without them it opens as an ordinary Safari
+         tab rather than as a chrome-less app.
+
+         iOS Safari's share sheet still offers "Add to Home Screen" and no page can suppress that;
+         what it produces now is a bookmark, not an app. Stated here so its reappearance is not
+         mistaken for this change having failed. See src/platform/mobilePwa.ts's own note. -->
+
     <script>
       // Iteration 13, M1 (docs/agents/tasks/iteration13/03-scaling-and-fit.md §2.2). A React
       // effect (src/hud/UiScale.tsx) runs AFTER first commit, so relying on it alone would paint
