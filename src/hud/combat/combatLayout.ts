@@ -69,7 +69,21 @@ import type { ModalPlacement } from '../common/Modal'
 export const COMBAT_HEADER_H = 'clamp(44px, 7vh, 64px)'
 
 /** `--combat-staging-h`. Fixed height with internal `overflow-x: auto`, so a side holding many
- *  leftover units never grows band 2 and pushes the battlefield off-screen (doc 02 §2.2). */
+ *  leftover units never grows band 2 and pushes the battlefield off-screen (doc 02 §2.2).
+ *
+ * ⚠ **Live device defect follow-up (maintainer report: "the staging areas are too big").**
+ * Investigated whether THIS constant's share of viewport height is the culprit, and it is not — a
+ * bare `vh` token's share of viewport height cannot vary with viewport height at all (21% at
+ * 1280×720, 393×852 AND 852×393 alike, `combatLayout.test.ts`'s M9 pins plus
+ * `combatStagingScaling.test.ts`'s own arithmetic), so band 2 is exactly as proportioned on a phone
+ * as on desktop. Retuning this value on a phone specifically was also considered and rejected as
+ * BLOCKED, for the identical two reasons `COMBAT_HEADER_H`'s comment above already gives — most
+ * importantly reason 2: `CombatViewport.test.tsx`'s H7 block pins all four band-height constants
+ * (this one included) byte-for-byte, because `combatSceneLayout.ts`'s frozen camera fit is solved
+ * against band 4's top edge, a fixed fraction of canvas height that is a direct function of all four
+ * together — changing any one, on any viewport, silently invalidates that fit. The actual defect was
+ * `CombatStagingArea.css`'s tile chrome (flat 60px literals, no `var(--ui-scale)`), not this token —
+ * see that file's own follow-up comment. */
 export const COMBAT_STAGING_H = '21vh'
 
 /** `--combat-modules-h`. Kept even when a side has no modules — band 4 keeps its height either way

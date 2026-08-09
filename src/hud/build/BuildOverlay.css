@@ -343,9 +343,41 @@
   cursor: grabbing;
 }
 
+/* [live device defect] *"All tiles (units, buildings, bases, event cards) in the inventory ui appear
+   very stretched vertically and thin horizontally"* — and, for the two flat tiles specifically,
+   *"Workers and Transports in the build menu appear WAY too big."* Both are this one declaration.
+
+   M8 scaled the grid TRACK MINIMUMS (`.build-modal__unit-grid` and its two modifiers, `calc(Npx *
+   var(--ui-scale))`) and left this height as a bare `64px`. So a tile's width halves with the UI
+   while its art box does not, and the box's aspect inverts:
+
+     unit tile, 78px track base : 78/64 = 1.22 at --ui-scale 1  ->  39/64 = 0.61 at 0.5
+     building tile, 150px base  : 150/92 = 1.63                 ->  75/92 = 0.82
+
+   i.e. exactly "stretched vertically and thin horizontally", and it is the SAME declaration that
+   makes the worker/transport tiles look oversized: their grid (`.build-modal__flat`, a fixed
+   `1fr 1fr`) is far wider than a unit track, so their `object-fit: contain` art is HEIGHT-bound and
+   renders at exactly this many px tall whatever the viewport. At 852×393 that is 62.5×64 CSS px —
+   the same size it renders at on a 1920×1080 desktop, inside a UI scaled to 0.546, and wider than
+   an entire neighbouring unit tile (45.6px).
+
+   **Why `calc(64px * var(--ui-scale))` and not `aspect-ratio`.** `aspect-ratio` is the better tool
+   when a box's shape is intrinsic and its width is definite — see `.build-technology-tile__no-card`
+   below, which now uses it. It is the WRONG tool here, and not by a little: these tiles sit in
+   `minmax(<min>, 1fr)` tracks, so their real width is the track's 1fr STRETCH, not its minimum.
+   `aspect-ratio: 78 / 64` on the shipped desktop layout (Inventory content 469.6px -> five 87.5px
+   tracks) would resolve the height to 71.8px, not 64px — desktop moves, which hazard H8 forbids,
+   and the maintainer did not report a desktop defect. There is also nothing intrinsic to preserve:
+   the content is either a `<canvas>` (no natural size) or an `<img>` already letterboxed by
+   `object-fit: contain`, so no shape is being distorted by the box — only the box's own proportion
+   relative to a UI that shrank around it. The property that must hold is "the art box scales with
+   the same `--ui-scale` its track minimum does", which is one number in one direction, resolves to
+   exactly `64px` at `--ui-scale: 1` (H8, pinned in `BuildOverlay.tileOverflow.test.ts`), and makes
+   the AUTHORED tile aspect (`78s : 64s`) scale-INVARIANT — which is the property
+   `BuildOverlay.tileAspect.test.ts` pins, and the one the report is actually about. */
 .build-model-tile__canvas {
   width: 100%;
-  height: 64px;
+  height: calc(64px * var(--ui-scale));
 }
 
 /* `<ImageTile>`'s art (worker/transport processed icons) sits in the same box a `<ModelTile>`'s
@@ -493,8 +525,12 @@
   grid-template-columns: repeat(auto-fill, minmax(calc(150px * var(--ui-scale)), 1fr));
 }
 
+/* [live device defect] Scaled for the same reason, and to the same rule, as the shared
+   `.build-model-tile__canvas` height above: this modifier's whole purpose is to hold a wider
+   aspect than the shared tile (`--buildings`' 150px track against 92px, i.e. 1.63) and an unscaled
+   height inverted that to 0.82 at `--ui-scale: 0.5`. Exactly `92px` at `--ui-scale: 1` (H8). */
 .build-model-tile--building .build-model-tile__canvas {
-  height: 92px;
+  height: calc(92px * var(--ui-scale));
 }
 
 /* ---- Iteration 6 (doc .../iteration6/10 §3): the Technology page ---- */
@@ -532,13 +568,28 @@
 /* A technology with no `CardId` in the projected catalog (mock mode, or a catalog that doesn't
    carry the design). A named box — never a guessed <img> — mirroring <Card>'s own placeholder
    face without a CardDef to build one from. */
+/* [live device defect] The one box in this file where `aspect-ratio` IS the right tool, and it is
+   worth stating why the two fixes differ. Unlike `.build-model-tile__canvas`, this box's width is
+   DEFINITE (a px value of its own, not a `1fr` stretch) and its shape is INTRINSIC — it stands in
+   for a real `<Card>`, so it must keep the printed card aspect exactly, whatever the scale. Written
+   as two independently-scaled px values (`calc(92px * s)` / `calc(129px * s)`) the ratio would be
+   correct only for as long as nobody edited one of them; written as one scaled width plus the ratio
+   it is correct by construction. `92 / 129` is the shipped pair, so at `--ui-scale: 1` this still
+   resolves to exactly 92×129px (H8) and at 0.5 to 46×64.5px. */
 .build-technology-tile__no-card {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 92px;
-  /* The standard card aspect (see hud/common/cardGeometry.ts's CARD_ASPECT). */
-  height: 129px;
+  width: calc(92px * var(--ui-scale));
+  /* The card-ish aspect this box shipped with, restated as a ratio rather than a second px literal
+     that has to be kept in agreement with the width by hand.
+     ⚠️ It is NOT `cardGeometry.ts`'s `CARD_ASPECT`, though the comment here used to say it was:
+     129/92 = 1.402 against a real card's 2089/1354 = 1.543, so this placeholder is ~9% shorter than
+     the `<Card>` it stands in for (the matching height would be 142px). Left at the shipped 92×129
+     because correcting it would change the box on DESKTOP, which hazard H8 forbids and which no
+     report asked for; `BuildOverlay.tileAspect.test.ts` pins the discrepancy so the number and the
+     claim can never silently disagree again. */
+  aspect-ratio: 92 / 129;
   padding: 4px;
   text-align: center;
   font-size: 10px;
@@ -720,12 +771,32 @@
   padding-top: var(--space-1);
 }
 
+/* [live device defect] *"requested & available resources take too much space ... make the resource
+   fields a bit smaller."* Two changes, both of which resolve to today's values at `--ui-scale: 1`
+   (hazard H8):
+
+   1. **The padding and gap scale.** They were bare `4px`/`6px 10px` — M1 scaled `--space-1`/
+      `--space-2` and every other fixed-px geometry term in the app, and this rule was missed. 22px
+      of vertical padding+gap on a panel whose whole height is 117.9px in landscape is 19% of the
+      panel spent on the readout's chrome alone.
+   2. **`min-width: 0`.** This is the load-bearing one. `flex: 1 1 0` does NOT make a flex item
+      shrinkable below its own content: the automatic minimum size (`min-width: auto`) floors it at
+      min-content, which here is ≈176px at `--ui-scale: 1` and ≈168px at 0.5 once the icon scales
+      with it (icon + word + number, twice). At 393×852 each of these two areas is allotted 67.7px
+      of the panel — so the pair FORCED `.staging-modal__resources` to ≈420px
+      inside a 139.3px content box and spilled ~280px sideways across the Inventory panel. That
+      overflow is why the readout "takes too much space": it was not merely large, it was ignoring
+      the panel's width entirely. With `min-width: 0` each area takes exactly its share and the
+      values row inside it scrolls (see `.staging-modal__resource-values`), which is doc 03 §3's
+      policy — smaller first, then scroll, never clip. Non-binding on desktop: at 1280×720 an area
+      is 230.2px wide against a 176px min-content, so nothing shrinks and nothing scrolls. */
 .staging-modal__resource-area {
   flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px 10px;
+  gap: var(--space-1);
+  padding: calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale));
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: var(--radius-sm);
@@ -739,14 +810,36 @@
   color: #9aa3b5;
 }
 
+/* [live device defect] The scroll half of "make it smaller, then make it scroll" (doc 03 §3). Once
+   `.staging-modal__resource-area` above can shrink, the two `Minerals N` / `Gas N` items inside it
+   no longer fit on a phone (≈168px of min-content against a 55.7px area content box at 393×852) —
+   and doc 03's policy for that is to scroll the axis that overflows, never to clip it and never to
+   re-wrap into a different layout (wrapping would make the readout TALLER, which is the opposite of
+   what the report asks for). `touch-action: pan-x` is not optional: `index.css` sets
+   `#app-root { touch-action: none }` (hazard H2), so a scroll container without it scrolls under a
+   mouse and is dead under a finger. Inert on desktop, where the row never overflows its area.
+
+   ⚠️ `--space-3` IS NOT DEFINED ANYWHERE IN THIS APP — `grep -rn -- '--space-3' src/` matches this
+   line and nothing else; `index.css` declares `--space-1` and `--space-2` only. So this `gap` has
+   always computed to `normal` (0 for flex), on desktop as well as on a phone, and the two items
+   have always sat flush. It is left exactly as-is rather than quietly repaired: giving it a real
+   value would widen this row on DESKTOP, which hazard H8 forbids and which no report asked for.
+   Recorded here so the next reader does not mistake it for a working token. */
 .staging-modal__resource-values {
   display: flex;
+  min-width: 0;
   gap: var(--space-3);
+  overflow-x: auto;
+  touch-action: pan-x;
 }
 
+/* `flex-shrink: 0` states what already happened by accident: an item's automatic minimum size
+   already floored it at min-content, so it never shrank — but that floor disappears the moment
+   something in this subtree gains a `min-width: 0`, and a squashed number is worse than a scroll. */
 .staging-modal__resource-item {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 4px;
   font-size: 13px;
   color: #c3ccdb;
@@ -757,9 +850,14 @@
   font-weight: 700;
 }
 
+/* [live device defect] Scaled — an icon is geometry, not text, so doc 03 §2.3's "leave anything at
+   or below 16px alone" floor does not apply to it (the same ruling `--worker-icon-size` in
+   `index.css` already carries). This is ~40% of each readout item's min-content width, so it is the
+   single biggest lever on "make the resource fields a bit smaller" that costs no legibility of the
+   NUMBERS, which stay at their unscaled 16px. Exactly 18px at `--ui-scale: 1` (H8). */
 .staging-modal__resource-icon {
-  width: 18px;
-  height: 18px;
+  width: calc(18px * var(--ui-scale));
+  height: calc(18px * var(--ui-scale));
   object-fit: contain;
 }
 

@@ -93,6 +93,27 @@ function resolveTrackPx(selector: string, scale: number): number {
   return Number(m[1]) * scale
 }
 
+/** [live device defect] The height counterpart of `SCALED_TRACK_MIN_RE` — the tile art box's own
+ *  `height: calc(Npx * var(--ui-scale))`. Same tightness argument: a bare `(\d+)px` would go on
+ *  matching if the `* var(--ui-scale)` were dropped. */
+const SCALED_HEIGHT_RE = /height:\s*calc\((\d+)px \* var\(--ui-scale\)\)/
+
+/** The two tile art-box heights doc 03 §6.2's `ModelTile`/`ImageTile` row covers. Pinned as base
+ *  literals so a scaled-but-wrong number still fails, matching `SCALED_TRACKS`' own standard. */
+const SCALED_TILE_HEIGHTS: ReadonlyArray<readonly [selector: string, basePx: number]> = [
+  ['.build-model-tile__canvas', 64],
+  ['.build-model-tile--building .build-model-tile__canvas', 92],
+]
+
+/** Reads a rule's real, shipped scaled height base out of `BuildOverlay.css`. Throws loudly (not
+ *  `undefined`) if the rule is missing or not in the scaled shape — same discipline as
+ *  `resolveTrackPx`. */
+function scaledHeightBasePx(selector: string): number {
+  const m = SCALED_HEIGHT_RE.exec(ruleBody(selector))
+  if (!m) throw new Error(`${selector}: no height: calc(Npx * var(--ui-scale)) found`)
+  return Number(m[1])
+}
+
 describe('BuildOverlay.css — the Inventory tile grid tracks scale with --ui-scale (Iteration 13, M8 / doc 03 §6.2)', () => {
   it.each(SCALED_TRACKS)('%s keeps a calc(%dpx * var(--ui-scale)) track floor, not a bare px one', (selector, basePx) => {
     const body = ruleBody(selector)
@@ -163,12 +184,36 @@ describe('BuildOverlay.css — building tiles are deliberately larger, without t
     expect(Number(buildingsMin![1])).toBeGreaterThan(Number(sharedMin![1]))
   })
 
-  it('.build-model-tile--building grows the canvas taller than the shared 64px tile canvas', () => {
-    const sharedHeight = /height:\s*(\d+)px/.exec(ruleBody('.build-model-tile__canvas'))
-    const buildingHeight = /height:\s*(\d+)px/.exec(ruleBody('.build-model-tile--building .build-model-tile__canvas'))
-    expect(sharedHeight).not.toBeNull()
-    expect(buildingHeight).not.toBeNull()
-    expect(Number(buildingHeight![1])).toBeGreaterThan(Number(sharedHeight![1]))
+  // [live device defect — "all tiles ... appear very stretched vertically and thin horizontally"]
+  // The regex was `/height:\s*(\d+)px/`, which pinned a BARE px height and therefore had to change
+  // when the heights became `calc(Npx * var(--ui-scale))`. It is tightened rather than loosened, in
+  // exactly the way `SCALED_TRACK_MIN_RE` above already was and for the same stated reason: a bare
+  // `(\d+)px` would keep matching the literal INSIDE a `calc(...)` even if the `* var(--ui-scale)`
+  // were silently dropped, so it could not tell "scaled" from "reverted". `SCALED_HEIGHT_RE`
+  // requires the whole scaled shape.
+  it('.build-model-tile--building grows the canvas taller than the shared tile canvas', () => {
+    expect(scaledHeightBasePx('.build-model-tile--building .build-model-tile__canvas')).toBeGreaterThan(
+      scaledHeightBasePx('.build-model-tile__canvas'),
+    )
+  })
+
+  it.each(SCALED_TILE_HEIGHTS)('%s keeps a calc(%dpx * var(--ui-scale)) height, not a bare px one', (selector, basePx) => {
+    expect(scaledHeightBasePx(selector)).toBe(basePx)
+  })
+
+  it.each(SCALED_TILE_HEIGHTS)('%s resolves to exactly %dpx at --ui-scale: 1 (hazard H8)', (selector, basePx) => {
+    expect(scaledHeightBasePx(selector) * 1).toBe(basePx)
+  })
+
+  it('the technology placeholder keeps the card aspect as a RATIO, not a second px literal', () => {
+    // The one box here whose shape is intrinsic and whose width is definite, so `aspect-ratio` is
+    // the right tool (see the rule's own comment). Pinned as the exact shipped pair so the scaled
+    // width and the ratio cannot drift apart, and so `92 × 129` at `--ui-scale: 1` survives (H8).
+    const body = ruleBody('.build-technology-tile__no-card')
+    expect(body).toMatch(/width:\s*calc\(92px \* var\(--ui-scale\)\)/)
+    expect(body).toMatch(/aspect-ratio:\s*92 \/ 129/)
+    // A leftover `height: 129px` beside the ratio would silently win and reinstate the drift.
+    expect(body).not.toMatch(/height:\s*\d+px/)
   })
 })
 

@@ -6,8 +6,20 @@
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: var(--space-2);
+  /* [live device defect follow-up #3, maintainer ruling: "the 'header' of the console is just too
+     big"] 4px -> 2px. This bar was flagged, not fixed, at the end of follow-up #2
+     (`consolePanelHeaderChrome.test.ts`'s file header) as the single largest chrome contributor —
+     bigger than the header+statusline+tabbar trio that follow-up tightened, combined. Two gaps
+     (row1<->hint, hint<->row2) so this alone saves 4px, flat at every viewport like the header
+     trio's own edits. */
+  gap: 2px;
+  /* [live device defect follow-up #3] Vertical padding flattened to a flat 2px — same move
+     `.console-panel__header`/`.console-panel__statusline` made in follow-up #2 (ConsolePanel.css).
+     Horizontal padding stays `--space-2`; this bar's own `overflow-x: auto` below already absorbs
+     width pressure, so there is nothing to gain by touching the horizontal term. Was a single
+     `var(--space-2)` applied to all four sides (8px vertical at desktop scale, ~4.4px at 852x393 —
+     i.e. padding was already SMALLER on mobile, the opposite of where the height pressure is). */
+  padding: 2px var(--space-2);
   /* [live device defect: "the console is not scrollable and not fully displayed"; maintainer
      ruling] This bar is the panel's widest chrome and the only part of it that could not be
      reached at all on a phone. Row 2 alone (seat select, its buttons, the two `white-space:
@@ -42,11 +54,41 @@
 .console-connect__row button {
   font-family: var(--console-font);
   font-size: 11px;
+  /* [live device defect follow-up #3] Explicit box-sizing + a flat 20px height + line-height: 1 —
+     these are native form controls, and iOS Safari commonly renders `input`/`select`/`button`
+     chrome TALLER than this box model predicts when height is left `auto` (the platform's own
+     intrinsic control padding stacks on top of font metrics, not just the 2px padding that used
+     to be declared here). An explicit height pins the box the same way follow-up #2 shadowed
+     `--console-tabbar-h` in ConsolePanel.css — this is the fix for the exact iOS-inflation risk
+     that follow-up flagged and left unfixed. `box-sizing: border-box` keeps the border+padding
+     INSIDE the 20px rather than adding to it, so 20px is the true rendered ceiling AND floor, not
+     a lower bound a native renderer can still pad past.
+     20px is not a shrink versus this row's own pre-fix computed height (padding 2px x2 + border
+     1px x2 + the font stack's default "normal" ~1.2 line-height at 11px = ~19.2px) — it is
+     NORMALIZED, not reduced, and it lands in the same 18-22px band the close button and tab bar
+     already settled on in follow-up #2. That is the tappability line: not smaller than before,
+     just no longer allowed to silently grow past this on a real device. */
+  box-sizing: border-box;
+  height: 20px;
+  line-height: 1;
   background: var(--chrome-bg-alt);
   color: #d6e2e0;
   border: 1px solid color-mix(in srgb, var(--faction-accent) 25%, transparent);
   border-radius: var(--radius-sm);
-  padding: 2px 4px;
+  padding: 0 4px;
+}
+
+/* [live device defect follow-up #3] The generic rule above is written for text inputs/selects/
+   buttons; applied to the hotseat/map-live checkboxes below it does nothing to their visible
+   glyph on any engine that matters here (native check rendering wins regardless of `background`/
+   `border`/`padding`), but it DID still hand each checkbox's LAYOUT box the same 20px height and
+   4px horizontal padding as its siblings — wasted row height (row 2's height is `max()` over every
+   child) for a control that is ~13px natively. Sized to its real footprint instead, explicitly,
+   for the same "don't let the box model lie" reason as the rule above. */
+.console-connect__row input[type='checkbox'] {
+  width: 13px;
+  height: 13px;
+  padding: 0;
 }
 
 .console-connect__row button {
@@ -75,11 +117,20 @@
   gap: 3px;
   color: #9db3af;
   white-space: nowrap;
+  /* [live device defect follow-up #3] Explicit tight line-height, same reasoning as the tab
+     buttons in follow-up #2 — these are single-line labels, so the font stack's default "normal"
+     (~1.2-1.3) buys nothing but headroom row 2 doesn't have. The 13px checkbox next to this text
+     already keeps row 2's `max()` height pinned at the 20px controls above, so this line has no
+     effect on the row's OWN height today — it exists so it can never become the tallest child
+     without anyone noticing, on this or a future edit. */
+  line-height: 1;
 }
 
 .console-connect__indicator {
   margin-left: auto;
   white-space: nowrap;
+  /* [live device defect follow-up #3] Same reasoning as `__hotseat`/`__maplive` directly above. */
+  line-height: 1;
 }
 
 .console-connect__indicator--live {
@@ -101,7 +152,18 @@
 .console-connect__hint {
   color: #6f8582;
   font-size: 10px;
-  line-height: 1.3;
+  /* [live device defect follow-up #3] 1.3 -> 1.15. This is prose, not a chrome control label —
+     unlike the flat `line-height: 1` used on the single-line rows/labels above, wrapped text
+     tightened all the way to 1 reads cramped, so this stops short of that. font-size is UNCHANGED
+     (doc 03 §2.3 floor). This text wraps to 2 lines at every panel width this app supports (the
+     panel's own content width tops out at 480px flat, doc's `--console-panel-w` comment in
+     index.css; this sentence's monospace min-content run is well past that) — see this file's own
+     arithmetic model in `consolePanelHeaderChrome.test.ts` for the estimate and its assumptions.
+     A one-line rewrite of the sentence, or moving it into the `__url` input's existing `title`
+     tooltip (ConnectBar.tsx already carries the same guidance there), was left alone: it is a
+     content change, not a dimension one, and out of this task's "dimensions are fair game; type
+     is not" mandate — flagged here as a follow-up worth considering, not done silently. */
+  line-height: 1.15;
 }
 
 .console-connect__notices {

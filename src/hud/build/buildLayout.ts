@@ -77,6 +77,26 @@
  * no component re-parenting, no change to `Modal.tsx`'s portal target, and — decisively — no need
  * to touch `hud/bottom/ResourceSummaryPanel.tsx`, which is where the Resources panel is actually
  * mounted and which M8 does not own. See the milestone report for the full argument.
+ *
+ * ─────────────────────────────────────────────────────────────────────────────────────────────
+ * [live device defect, reported from a real phone] *"The staging area in the build menu is WAY too
+ * thin (requested & available resources take too much space) -> make overall the staging area a
+ * little bit bigger in height."*
+ *
+ * M8 fixed the row's WIDTH arithmetic and left the height alone. The height was the other half:
+ * `30vh` is 117.9px on a 393px-tall landscape phone, against a Staging panel whose own chrome
+ * (borders, the title line, the Requested/Available labels and numbers) is ≈86px there and CANNOT
+ * shrink, because it is all text at or below the 16px floor doc 03 §2.3 forbids scaling. The drop
+ * canvas — the entire point of the panel — was **21.7px tall**. `STAGING_PLACEMENT.height` now
+ * carries an UNSCALED minimum (`STAGING_MIN_HEIGHT_PX`); read that constant's comment for why a
+ * scaled floor would have been the wrong shape and for what the extra height costs the map band.
+ * The other half of that report ("requested & available resources take too much space") is
+ * `BuildOverlay.css`'s `.staging-modal__resource-*` rules, which owns the readout's own footprint.
+ *
+ * ⚠️ **Hazard H1, third instance.** `stagingRectPx` mirrored the `30vh` as a bare `0.3 * h` inline.
+ * A height that is no longer a single `vh` token cannot be mirrored that way, so the mirror is now
+ * `stagingHeightPx()` and `buildLayout.test.ts` evaluates the shipped CSS against it — the same
+ * discipline `space2Px`/`bottomBarHeightPx` are already held to.
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  */
 import type { ModalPlacement } from '../common/Modal'
@@ -156,6 +176,50 @@ const STAGING_LEFT_BASE_VW = 1
 /** Inventory's own right inset — the row's right-hand end. Named (it used to be a bare `'1.5vw'`
  *  in the placement) because `ROW_SPAN_VW` below is derived from it. */
 const INVENTORY_RIGHT_VW = 1.5
+
+/** [Iteration 6, Stream J2, doc 12 §2.2] Staging's PREFERRED height — the `30vh` that shipped, and
+ *  still the value at every viewport ≥720px tall (desktop included: `STAGING_MIN_HEIGHT_PX` below
+ *  never binds there). From this fix it is a preferred height rather than the height; see
+ *  `STAGING_HEIGHT_CSS`. */
+const STAGING_HEIGHT_VH = 30
+
+/**
+ * [live device defect — *"the staging area in the build menu is WAY too thin (requested & available
+ * resources take too much space) -> make overall the staging area a little bit bigger in height"*]
+ *
+ * Staging's MINIMUM height, in UNSCALED px. This is the term that answers the report, and the
+ * reason it does not scale is the same one doc 03 §6.1's correction (c) gives for the console
+ * panel's width floor: **this panel's chrome does not scale, so a scaled floor would not track
+ * it.** Everything between the panel's top edge and its drop canvas is either a 1px border or text
+ * at 10–16px, and doc 03 §2.3 forbids scaling text at or below 16px — so the Staging panel's fixed
+ * vertical cost is ≈ `56 + 60 × scale` px (2px borders, the 15px title line, the 10px area label,
+ * the 16px value numbers, plus the paddings/gaps that DO scale), i.e. ≈116px at `--ui-scale: 1` and
+ * still ≈86px at `--ui-scale: 0.546`. Against a `30vh` panel that is 54% of the panel on a
+ * 393px-tall landscape phone, leaving a **21.7px** drop canvas — the reported "WAY too thin".
+ *
+ * 168px is `≈86px of un-scalable chrome + ≈82px of drop canvas` — about 80% of the 102.8px canvas
+ * the same panel gets at the 1280×720 desktop minimum.
+ *
+ * **It cannot move desktop, by construction, and that is why it is 168 and not more:** `30vh` of
+ * the documented desktop minimum height (720px) is 216px, so at every viewport ≥720px tall the
+ * `max()` below selects `30vh` and the resolved height is byte-identical to what shipped (hazard
+ * **H8**; pinned numerically in `buildLayout.test.ts`).
+ *
+ * ⚠️ **Growing this further has a cost that is already close to a pinned floor.** The map drop band
+ * begins at Staging's own bottom edge, so every px added here is a px taken from the band. At
+ * 852×393 the band goes from 64 679px² to 48 455px² — still above the 47 034px² pre-M8 baseline
+ * `buildLayout.test.ts`'s "the band GROWS at every non-desktop reference viewport" pin requires,
+ * but by only ~3%. Raising this past ~172px breaks that pin, and breaking it is a deliberate
+ * re-baselining decision (docs .../iteration13/04-milestones.md §6), not a number to nudge.
+ */
+const STAGING_MIN_HEIGHT_PX = 168
+
+/** Staging's maximum height as a share of the viewport — the guard that keeps
+ *  `STAGING_MIN_HEIGHT_PX` from eating a degenerately short viewport whole (at 300px tall an
+ *  unbounded 168px floor would be 56% of the screen and would drive the map band to nothing).
+ *  Never binds at any reference viewport: 55vh of the shortest one (393px) is 216.2px, well above
+ *  the 168px floor. */
+const STAGING_MAX_HEIGHT_VH = 55
 
 /** How many `var(--space-2)` gaps have accumulated by Staging's own left edge: Resources' own
  *  three (its two side paddings + its inter-column gap) plus the one panel-to-panel gap between
@@ -246,6 +310,21 @@ const STAGING_AVAILABLE_CSS = `calc(${STAGING_HARD_REMAINING_CSS} - ${INVENTORY_
  */
 const STAGING_WIDTH_CSS = `min(max(calc(${STAGING_MIN_PX}px * var(--ui-scale)), min(${STAGING_WIDTH_VW}vw, ${STAGING_AVAILABLE_CSS})), ${STAGING_HARD_REMAINING_CSS})`
 
+/**
+ * Staging's resolved height: `30vh`, but never below the un-scalable chrome floor and never past
+ * the short-viewport cap — see `STAGING_MIN_HEIGHT_PX` for the whole argument and the numbers.
+ *
+ * Written as `min(max(…), …)` rather than `clamp()` on purpose. `clamp(MIN, VAL, MAX)` resolves to
+ * `max(MIN, min(VAL, MAX))`, so the only spelling that puts `30vh` in the VALUE slot —
+ * `clamp(168px, 30vh, 55vh)` — silently drops the cap whenever `168px > 55vh` (CSS says the min
+ * wins), which is exactly the degenerate case the cap exists for. This form has no such corner,
+ * and it is the same `min(max(…), …)` shape `STAGING_WIDTH_CSS` above already uses.
+ *
+ * At `--ui-scale: 1` — every viewport ≥1280×720 — `30vh` ≥ 216px > 168px and ≤ 55vh, so this
+ * resolves to exactly `30vh`, byte-identical to what shipped (hazard **H8**).
+ */
+const STAGING_HEIGHT_CSS = `min(max(${STAGING_HEIGHT_VH}vh, ${STAGING_MIN_HEIGHT_PX}px), ${STAGING_MAX_HEIGHT_VH}vh)`
+
 /** Resources modal placement WHILE the build overlay is open. When the build overlay is closed,
  *  `ResourceSummaryPanel` passes no placement at all and the modal keeps its original far-left/
  *  far-top default (Modal.css) — no regression to the standalone flow.
@@ -288,6 +367,14 @@ export const RESOURCE_BUILD_PLACEMENT: ModalPlacement = {
  *    for the canvas plus the Requested/Available readout rows below it while meaningfully growing
  *    the map band beneath it (see `mapDropBandPx` below).
  *
+ *    **[live device defect] …which it stopped doing on a short viewport.** `30vh` of a 393px-tall
+ *    landscape phone is 117.9px against ≈86px of chrome that cannot scale (text at its floor), so
+ *    the drop canvas the whole panel exists for was 21.7px tall — the maintainer's *"WAY too
+ *    thin"*. `height` is now `STAGING_HEIGHT_CSS`: `30vh` whenever the viewport is tall enough for
+ *    it (every viewport ≥720px tall, desktop included — the resolved height at ≥1280×720 is
+ *    unchanged to the pixel, hazard H8), with an unscaled floor below that. See
+ *    `STAGING_MIN_HEIGHT_PX` for why the floor does NOT scale and what it costs the map band.
+ *
  *  **This is the geometry M6/D2's own negative test used to pin as UNCHANGED
  *  (`buildLayout.test.ts`, "STAGING_PLACEMENT is untouched") — that pin is Stream J's to break,
  *  on purpose, per the plan (doc 12 §2.2). `buildLayout.test.ts` now pins THIS geometry with the
@@ -305,7 +392,7 @@ export const STAGING_PLACEMENT: ModalPlacement = {
   left: `calc(${STAGING_LEFT_BASE_VW}vw + ${RESOURCES_CONTENT_CSS} + ${STAGING_SPACE2_COUNT} * var(--space-2))`,
   right: 'auto',
   width: STAGING_WIDTH_CSS,
-  height: '30vh',
+  height: STAGING_HEIGHT_CSS,
 }
 
 /** [Iteration 6, Stream J2, doc 12 §2.3 — "Inventory — bigger. Takes the remaining width and
@@ -343,10 +430,15 @@ export const INVENTORY_PLACEMENT: ModalPlacement = {
   height: 'auto',
 }
 
-/** @deprecated Byte-identical alias of `INVENTORY_PLACEMENT`, kept SOLELY so
- *  `buildComposition.test.ts` (a pre-existing test this milestone must not edit — every
- *  pre-existing test passes unmodified except D2's own deliberately-updated pin, see
- *  `buildLayout.test.ts`) keeps compiling against the old name. Mirrors `buildStepFlow.ts`'s own
+/** @deprecated Byte-identical alias of `INVENTORY_PLACEMENT`.
+ *
+ *  It was kept SOLELY so `buildComposition.test.ts` kept compiling against the old name. **That
+ *  consumer is gone**: the Build-overlay live-device fix pass rewrote that file's rect construction
+ *  to read the pure resolvers (`buildPanelEdgesPx`/`stagingRectPx`) instead of `parseFloat`-ing the
+ *  placement strings, because the parse had been silently yielding `NaN` since M8 — see that file's
+ *  own comment. The alias survives only as `buildLayout.test.ts`'s identity pin, and nothing in
+ *  `src/**` outside a test imports it; a future cleanup may delete both together. Mirrors
+ *  `buildStepFlow.ts`'s own
  *  `BuildPage`/`buildPageForStep` `@deprecated` alias precedent (doc .../iteration6/13-build-
  *  modal.md §13.15) — new code must use `INVENTORY_PLACEMENT`. */
 export const BUILDING_PLACEMENT = INVENTORY_PLACEMENT
@@ -458,6 +550,25 @@ export function stagingWidthPx(viewportWidthPx: number, scale: number): number {
   )
 }
 
+/**
+ * PURE. Staging's resolved HEIGHT (px) at a given viewport height — `STAGING_HEIGHT_CSS`'s TS
+ * mirror, and a third instance of hazard **H1**: `stagingRectPx` used to spell this as a bare
+ * `0.3 * viewportHeightPx` inline, which was correct only for as long as the placement said
+ * `'30vh'` and nothing else. It is a named function now for the same reason `space2Px` and
+ * `bottomBarHeightPx` are — `buildLayout.test.ts` evaluates the shipped CSS string and asserts it
+ * agrees with this function at five viewports, so the two cannot drift silently.
+ *
+ * Deliberately takes only the viewport HEIGHT, not the scale: none of its three terms scales (see
+ * `STAGING_MIN_HEIGHT_PX`). Adding a `scale` parameter "for symmetry" would invite a future edit to
+ * use it.
+ */
+export function stagingHeightPx(viewportHeightPx: number): number {
+  return Math.min(
+    Math.max((STAGING_HEIGHT_VH / 100) * viewportHeightPx, STAGING_MIN_HEIGHT_PX),
+    (STAGING_MAX_HEIGHT_VH / 100) * viewportHeightPx,
+  )
+}
+
 /** Resources' own resolved right edge (px) at a given viewport WIDTH — `left` (1vw) plus its
  *  resolved `width`. Viewport-HEIGHT independent (Resources' width has no vh/vh-derived term). */
 function resourcesRightEdgePx(viewportWidthPx: number, scale: number): number {
@@ -505,7 +616,9 @@ export function stagingRectPx(
 ): EdgeRect {
   const { staging } = buildPanelEdgesPx(viewportWidthPx, scale)
   const top = 0.025 * viewportHeightPx // 2.5vh
-  return { left: staging.left, top, right: staging.right, bottom: top + 0.3 * viewportHeightPx } // 30vh
+  // …and the bottom edge is `stagingHeightPx` — NOT a bare `0.3 * h`, which is what it said while
+  // the placement said `'30vh'` and would have gone on saying after the height gained its floor.
+  return { left: staging.left, top, right: staging.right, bottom: top + stagingHeightPx(viewportHeightPx) }
 }
 
 /** Inventory's own resolved LEFT edge (px) at a given viewport width — exported (alongside

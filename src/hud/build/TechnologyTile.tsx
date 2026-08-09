@@ -59,12 +59,23 @@ import type { CardId } from '../../engine/types'
 import { factionFromHeroArt } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
+import { scaledPx, useUiScale } from '../../state/uiScale'
 import { Card } from '../common/Card'
 import { useBuildDrag } from './buildDragApi'
 import { ownTechnologyCardId } from './ownTechnologyCard'
 
-/** Preview width for a technology tile, in px. Sized to sit in the same `build-modal__unit-grid`
- *  the buildings/modules tiles use without a second grid geometry. */
+/** Preview width for a technology tile, in px, AT `--ui-scale: 1`. Sized to sit in the same
+ *  `build-modal__unit-grid` the buildings/modules tiles use without a second grid geometry.
+ *
+ *  [live device defect — *"all tiles ... in the inventory ui appear very stretched vertically and
+ *  thin horizontally"*] Multiplied by the live scale at the point of use below. `<Card>` takes a
+ *  plain px NUMBER and derives its height from `CARD_ASPECT`, so it cannot read a CSS var — this is
+ *  the `scaledPx()` half of doc 03 §2.5's TypeScript mirror, the same treatment `cardSizes.ts`'s
+ *  constants and `ResourceModal.tsx`'s `DETAIL_CARD_WIDTH_PX` already get. Unscaled, this tile
+ *  rendered 92×142px inside a `--cards` grid track that M8 had already scaled down to 65.7px at
+ *  852×393 and 50px at 393×852: the card overhung its own track by ~40% and was, in absolute terms,
+ *  the largest thing in a panel 356px wide. `scaledPx` rounds (`Math.round(92 * 1) === 92`), so at
+ *  every desktop viewport this is still exactly 92 — hazard H8. */
 const TECHNOLOGY_CARD_WIDTH = 92
 
 export function TechnologyTile({
@@ -112,6 +123,7 @@ export function TechnologyTile({
   technologyCardId?: CardId
 }) {
   const { startDrag } = useBuildDrag()
+  const uiScale = useUiScale()
   // [reported live: a Queen of Blades player saw the Overmind's card face] An explicit `cardId`
   // (the Inventory page always has one) wins; otherwise resolve the bare `techName` within the
   // VIEWER'S OWN faction pool, falling back to the global `technologyCardIds` bridge only when
@@ -155,7 +167,11 @@ export function TechnologyTile({
           // right-hand Inventory panel, so the default top-of-viewport anchor threw the enlarged
           // card straight over the grid being browsed. It now lands in the free band left of and
           // below Staging, and is sized to it — see `hud/common/cardEnlargeAnchor.ts`.
-          <Card id={cardIdForTech} width={TECHNOLOGY_CARD_WIDTH} enlargeAnchor="stagingBelow" />
+          <Card
+            id={cardIdForTech}
+            width={scaledPx(TECHNOLOGY_CARD_WIDTH, uiScale)}
+            enlargeAnchor="stagingBelow"
+          />
         ) : (
           // No `CardId` for this design (mock mode, or a catalog that doesn't carry it). A named
           // box, never a guessed `<img>` — the same honest-absence shape `<Card>`'s own placeholder

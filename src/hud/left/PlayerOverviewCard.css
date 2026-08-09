@@ -19,10 +19,14 @@
 
 .hud-player-card__active-indicator {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 9px;
-  height: 9px;
+  /* [live device defect follow-up] Position + size scale with `--ui-scale` like the rest of the
+     card's geometry (doc 03 §2.4/§2.5) — the same DrawDiscardPiles.css badge-position pattern.
+     The decorative glow's blur/spread (6px/1px in the box-shadow below) is NOT a layout dimension
+     and stays bare, per that same doc's rule. */
+  top: calc(6px * var(--ui-scale));
+  right: calc(6px * var(--ui-scale));
+  width: calc(9px * var(--ui-scale));
+  height: calc(9px * var(--ui-scale));
   /* Stream B3: active-turn indicator follows the local player's faction accent
      instead of a fixed red, so it re-tints with the rest of the chrome. */
   background: var(--faction-accent);
@@ -63,7 +67,9 @@
 }
 
 .hud-player-card__conquest {
-  font-size: 22px;
+  /* [live device defect follow-up] Above the ~16px floor (doc 03 §2.3), so it scales via
+     `--ui-font-scale` (floored at 0.85), never `--ui-scale` directly. */
+  font-size: calc(22px * var(--ui-font-scale));
   font-weight: 800;
   color: #f5f5f5;
   line-height: 1;
@@ -71,11 +77,15 @@
 
 .hud-player-card__unit-strip {
   display: flex;
-  gap: 3px;
+  /* [live device defect follow-up] Scaled like BuildableUnits.css's tile gap (same doc 03 §2.4
+     pattern) — a real layout gap, not a hairline. */
+  gap: calc(3px * var(--ui-scale));
 }
 
 .hud-player-card__unit-swatch {
   flex: 1;
-  height: 8px;
+  /* [live device defect follow-up] Scaled like BuildableUnits.css's swatch size — a real
+     dimension, not a border or sub-16px font (doc 03 §2.4). */
+  height: calc(8px * var(--ui-scale));
   border-radius: 1px;
 }

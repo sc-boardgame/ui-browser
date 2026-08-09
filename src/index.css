@@ -243,7 +243,10 @@
      `--console-panel-h`'s floor just below, both of which do scale. Doc 03 §2.4's rule ("every
      FIXED px term is scaled") assumes the surface's CONTENTS scale with it; the resource modal's
      do (card widths via `scaledPx`, `--space-*`), the console panel's DO NOT — every font in
-     `console/**` is a fixed 10/11/12px, the close button is 20px, `--console-tabbar-h` is 26px.
+     `console/**` is a fixed 10/11/12px. (The close button and `--console-tabbar-h` were 20px/26px
+     when this paragraph was written; live device defect follow-up #2 — "the header is too big" —
+     tightened both to 18px and a 22px shadow scoped to `.console-panel`, see ConsolePanel.css. The
+     argument above is about the WIDTH floor and is unaffected either way.)
      Scaling this floor was tried and reverted: at `--ui-scale: 0.5` it gives a 160px panel on a
      393px phone, and the tab bar alone needs ~208px of min-content (Log 43.6 + Actions 72.4 +
      Overview 79.6 + gaps/padding), so shrinking the FRAME only clips the CHROME harder. The real
