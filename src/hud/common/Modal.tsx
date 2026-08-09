@@ -35,6 +35,12 @@ export interface ModalPlacement {
   bottom?: string
   width?: string
   height?: string
+  /** Additive, same contract as `transform` below: every existing caller omits it and is
+   *  unaffected. Exists so a panel can be `width: fit-content` — sized to what it actually holds —
+   *  while still being capped, which one `width` value cannot express. `SetupStaging`'s own
+   *  placement is the first consumer (maintainer: *"the staging area appears wider than it has to
+   *  be"*). */
+  maxWidth?: string
   /** [Iteration 6, doc 09 §4] Additive — needed for TRUE centring (`top: 50%; left: 50%;
    *  transform: translate(-50%, -50%)`), which `top/left/right/bottom` alone can't express.
    *  `ConfirmModal.tsx`'s `CONFIRM_PLACEMENT` is the first (and, at time of writing, only)
@@ -126,6 +132,7 @@ export function Modal({
     right: placement?.right,
     bottom: placement?.bottom,
     width: placement?.width,
+    maxWidth: placement?.maxWidth,
     height: placement?.height,
     transform: placement?.transform,
   }

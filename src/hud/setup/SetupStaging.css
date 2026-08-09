@@ -1,3 +1,21 @@
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   SCALE (maintainer, live device): *"On mobile device the setup phase staging area appears too
+   big."*
+
+   Every fixed dimension here was a BARE px value — 84px tiles around 64x64 art, an 84px planet
+   box, 13/12/11/9px type — so on a phone this panel rendered at full desktop size while the HUD
+   around it halved. The same defect, in the same shape, that `BuildOverlay.css` and
+   `EventCardStaging.css` each carried until their own device reports: this stylesheet was never
+   swept when Iteration 13 introduced `--ui-scale`/`--ui-font-scale`.
+
+   Split by what each value IS, per doc 03 §2.3/§2.4: TYPE takes `--ui-font-scale` (floored at 0.85
+   so text stays legible), BOX GEOMETRY takes `--ui-scale` (floored at 0.5). Both are exactly `1` at
+   >=1280x720, so every value resolves to its shipped px on desktop (hazard H8).
+
+   The panel's own WIDTH is a separate fix in `SetupStaging.tsx` — it was over-wide on every device,
+   not just small ones, because the frame was a fixed size regardless of how many tiles it held.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+
 /**
  * SetupStaging chrome (Iteration 7, Stream B, doc 03 §3). The `<Modal>` shell itself (position,
  * dismiss behaviour) is `hud/common/Modal.css`; a tile's STRUCTURE (the canvas box, the label's
@@ -19,7 +37,7 @@
 
 .setup-staging__title {
   margin: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-font-scale));
   font-weight: 700;
   letter-spacing: 0.04em;
   color: #cfd6e4;
@@ -35,7 +53,7 @@
 
 .setup-staging__hint {
   margin: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale));
   color: #7b8394;
 }
 
@@ -44,7 +62,7 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  width: 84px;
+  width: calc(84px * var(--ui-scale));
   padding: var(--space-1);
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(58, 208, 176, 0.3);
@@ -63,14 +81,14 @@
    reported "does not show the actual (3d) assets" defect. Square, so the flat pieces' top-down
    framing isn't stretched. */
 .setup-staging__tile-canvas {
-  width: 64px;
-  height: 64px;
+  width: calc(64px * var(--ui-scale));
+  height: calc(64px * var(--ui-scale));
   border-radius: var(--radius-sm);
   pointer-events: none;
 }
 
 .setup-staging__tile--placeholder {
-  height: 84px;
+  height: calc(84px * var(--ui-scale));
   justify-content: center;
   background: repeating-linear-gradient(
     45deg,
@@ -82,19 +100,19 @@
 }
 
 .setup-staging__tile-placeholder-mark {
-  font-size: 9px;
+  font-size: calc(9px * var(--ui-font-scale));
   letter-spacing: 0.05em;
   color: #7b8394;
 }
 
 .setup-staging__tile-meta {
-  font-size: 9px;
+  font-size: calc(9px * var(--ui-font-scale));
   color: #7b8394;
   text-align: center;
 }
 
 .setup-staging__tile-label {
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale));
   color: #d6e2e0;
   text-align: center;
 }
@@ -109,12 +127,12 @@
 }
 
 .setup-staging__tile-badge {
-  font-size: 9px;
+  font-size: calc(9px * var(--ui-font-scale));
   color: #3ad0b0;
 }
 
 .setup-staging__tile-status {
-  font-size: 9px;
+  font-size: calc(9px * var(--ui-font-scale));
   color: #7b8394;
   text-align: center;
 }
