@@ -383,7 +383,29 @@ export function EventCardStaging() {
           its absence on M3's options row is exactly how "Execute event card does nothing" shipped.
           See `live/hud/eventCardSurfaces.ts`. */}
       <div className="event-card-staging" {...{ [EVENT_CARD_SURFACE_ATTR]: '' }}>
-        <h2 className="event-card-staging__title">Staging</h2>
+        <div className="event-card-staging__header">
+          <h2 className="event-card-staging__title">Staging</h2>
+          {/* [Defect fix, live play] *"There should be a 'back' button or so to get back to the
+              event card selection when you want to cancel the execution."*
+
+              There is a Cancel — `EventCardOptionsRow`'s `CancelTargetingRow` — but it renders only
+              on the `target` and `branch` plans, and a unit/transport gift is neither: it resolves
+              through THIS panel. So while the staging area is open the player had no way back at
+              all, and the click-away that used to serve as one was (correctly) removed, because it
+              also cancelled on every press meant for the board.
+
+              One store write, the SAME one Cancel makes — `clearSelection` — which un-hides the tray
+              and clears the composition through `EventCardTray`'s existing effects. Deliberately not
+              a second lifetime to maintain, and deliberately here rather than a fourth branch in the
+              options row: this panel is where the player is looking while a gift is being placed. */}
+          <button
+            type="button"
+            className="event-card-staging__back"
+            onClick={() => useEventCardPlayStore.getState().clearSelection()}
+          >
+            ← Back
+          </button>
+        </div>
         <p className="event-card-staging__hint">{hint}</p>
         <div className="event-card-staging__tiles">
           {offers.map((offer) => (

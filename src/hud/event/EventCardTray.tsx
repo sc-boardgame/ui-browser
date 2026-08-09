@@ -72,7 +72,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { CardId } from '../../engine/types'
 import { Card } from '../common/Card'
 import { CARD_W_EVENT_TRAY } from '../common/cardSizes'
-import { useEventCardHand, useSelectedEventCardWantsTheBoard } from '../../live/liveReact'
+import { useEventCardHand, useGrantedUnitOffers, useSelectedEventCardWantsTheBoard } from '../../live/liveReact'
 import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
 import { useEventCardComposeStore } from '../../live/hud/eventCardComposeStore'
 import { eventCardTrayToggleVisible, eventCardTrayVisibility } from '../../live/hud/eventCardTrayVisibility'
@@ -87,7 +87,29 @@ export function EventCardTray() {
   const setHidden = useEventCardPlayStore((s) => s.setHidden)
   // [Iteration 12, M1] A plain boolean, on purpose: `hud/**` may never see a `Command`, so the
   // whole plan stays behind this hook — see `useSelectedEventCardWantsTheBoard`'s own header (H3).
-  const wantsBoard = useSelectedEventCardWantsTheBoard()
+  const planWantsBoard = useSelectedEventCardWantsTheBoard()
+  /**
+   * [Defect fix, live play] *"When clicking that event card to execute it, it does not disappear —
+   * it stays highlighted blocking the map and partly the staging area."*
+   *
+   * `eventCardPlanWantsTheBoard` is true for `target` and `branch` plans only, and that classifier
+   * is right about what it describes: those are the plans whose affordance IS the board. A
+   * Reinforcements-style unit gift is neither — it resolves through a STAGING AREA, so it classifies
+   * as an ordinary option plan and the row stayed up, with the selected card force-enlarged over the
+   * map and over the very staging panel the player has to drag out of.
+   *
+   * The plan is not the whole story about whether the board is in play. A granted-unit (or granted-
+   * transport) session opening IS the same fact arriving by another route, so it is composed in
+   * here — beside `planWantsBoard`, exactly where this file already composes that bit rather than
+   * pushing it into the pure classifier, and for the same stated reason: the hide is a policy the
+   * tray applies, not a field on the plan.
+   *
+   * `useGrantedUnitOffers()` is the same hook `EventCardStaging.tsx` gates its own mounting on, so
+   * the row hides exactly when that panel appears — one fact, read the same way in both places,
+   * rather than two conditions that can disagree.
+   */
+  const stagingOpen = useGrantedUnitOffers().length > 0
+  const wantsBoard = planWantsBoard || stagingOpen
   const clearCompose = useEventCardComposeStore((s) => s.clear)
 
   const containerRef = useRef<HTMLDivElement | null>(null)
