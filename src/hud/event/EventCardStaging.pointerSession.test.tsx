@@ -129,6 +129,21 @@ function fire(type: string, pointerId = DRAG_POINTER, clientX = 60, clientY = 70
   })
 }
 
+/** Runs `body` with jsdom taught the two pointer-capture methods it does not implement, so
+ *  `beginPointerSession` reaches its capture-SUCCEEDED branch — the only branch that binds
+ *  `lostpointercapture` (it bubbles, so it means something only to the session actually holding
+ *  the capture; see `scene/dnd/pointerSession.ts`'s header). Restored afterwards, so every other
+ *  row keeps running on the window fallback. */
+function withPointerCapture(body: () => void): void {
+  Object.assign(Element.prototype, { setPointerCapture() {}, releasePointerCapture() {} })
+  try {
+    body()
+  } finally {
+    delete (Element.prototype as Partial<Element>).setPointerCapture
+    delete (Element.prototype as Partial<Element>).releasePointerCapture
+  }
+}
+
 beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -163,14 +178,21 @@ describe('EventCardStaging — the granted-unit drag on pointercancel', () => {
     expect(placement.releasePlacementDrag).not.toHaveBeenCalled()
   })
 
-  it('lostpointercapture aborts the same way', () => {
-    mount()
-    press(unitTile())
+  it('losing the CAPTURED tile aborts the same way', () => {
+    // This drag captures the tile it started on, so that is where its `lostpointercapture` listener
+    // lives and where the event has to arrive — see `withPointerCapture` above.
+    withPointerCapture(() => {
+      mount()
+      const tile = unitTile()
+      press(tile)
 
-    fire('lostpointercapture')
+      act(() => {
+        tile.dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerId: DRAG_POINTER }))
+      })
 
-    expect(placement.cancelPlacementDrag).toHaveBeenCalledTimes(1)
-    expect(placement.releasePlacementDrag).not.toHaveBeenCalled()
+      expect(placement.cancelPlacementDrag).toHaveBeenCalledTimes(1)
+      expect(placement.releasePlacementDrag).not.toHaveBeenCalled()
+    })
   })
 
   it('a FOREIGN pointerup does not release the gift (hazard H13)', () => {

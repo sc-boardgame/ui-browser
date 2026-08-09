@@ -73,6 +73,21 @@ function dragging(): boolean {
   return document.querySelector('.hud-buildable-units__floating') !== null
 }
 
+/** Runs `body` with jsdom taught the two pointer-capture methods it does not implement, so
+ *  `beginPointerSession` reaches its capture-SUCCEEDED branch — the only branch that binds
+ *  `lostpointercapture` (it bubbles, so it means something only to the session actually holding
+ *  the capture; see `scene/dnd/pointerSession.ts`'s header). Restored afterwards, so every other
+ *  row keeps running on the window fallback. */
+function withPointerCapture(body: () => void): void {
+  Object.assign(Element.prototype, { setPointerCapture() {}, releasePointerCapture() {} })
+  try {
+    body()
+  } finally {
+    delete (Element.prototype as Partial<Element>).setPointerCapture
+    delete (Element.prototype as Partial<Element>).releasePointerCapture
+  }
+}
+
 beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -110,14 +125,22 @@ describe('useUnitBuildDrag — pointercancel un-lifts the tile and drops nothing
     expect(useBuildDragStore.getState().activeUnitDefId).toBeNull()
   })
 
-  it('lostpointercapture aborts the same way', () => {
-    mount()
-    press()
+  it('losing the CAPTURED tile aborts the same way', () => {
+    // This drag captures the tile it started on, so that is where its `lostpointercapture` listener
+    // lives and where the event has to arrive — see `withPointerCapture` above.
+    withPointerCapture(() => {
+      mount()
+      press()
 
-    fire('lostpointercapture')
+      act(() => {
+        tile().dispatchEvent(
+          new PointerEvent('lostpointercapture', { bubbles: true, pointerId: DRAG_POINTER }),
+        )
+      })
 
-    expect(handleBuildUnitDrop).not.toHaveBeenCalled()
-    expect(dragging()).toBe(false)
+      expect(handleBuildUnitDrop).not.toHaveBeenCalled()
+      expect(dragging()).toBe(false)
+    })
   })
 
   it('a later pointerup after the cancel drops nothing — the listeners went away', () => {

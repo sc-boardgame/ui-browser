@@ -827,6 +827,22 @@ Specifically still unproven:
 
 Until M12 runs, treat mobile support as **implemented and unit-tested, not field-verified.**
 
+> **This gap has already cashed out once, and it is worth reading as evidence rather than as a
+> caveat.** "jsdom implements no pointer capture" is listed above as a reason a *test* is weak; it
+> was also, on its own, a reason a *shipped feature* was broken. Because `setPointerCapture` does not
+> exist in jsdom, every M2 test ran `beginPointerSession`'s capture-**failed** fallback, and the
+> defect lived entirely in the capture-**succeeded** path: `lostpointercapture` bubbles, the fallback
+> bound it on `window`, and one session's disposer releasing its own capture therefore cancelled
+> every other live drag. Dragging anything out of the Build overlay's staging area did nothing at
+> all — reported from real use, with 6450 tests green. The fix (only a capturing session listens for
+> losing capture, and only on the element it captured) is in `scene/dnd/pointerSession.ts`; the
+> regression test in `hud/build/stagingDragHandover.test.tsx` had to **model the missing platform
+> behaviour itself** — a real capture map, and a release whose `lostpointercapture` is queued and
+> flushed before the next pointer event — which is the general shape any future test of this area
+> needs. The lesson generalises past pointer capture: where jsdom implements nothing, a green suite
+> is not evidence of anything, and the table above should be read as a list of *unknowns*, not of
+> acceptable risks.
+
 ### Iteration 13 is NOT mobile-only — what changed on desktop
 
 This is the most likely wrong assumption a reader can take from the section above, so it is stated

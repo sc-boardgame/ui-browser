@@ -155,15 +155,24 @@ describe('useDragToken — pointercancel leaves NO state behind (the wedge this 
     expect(state('ground')).toBe('null')
   })
 
-  it('lostpointercapture is treated as a cancel too', () => {
+  // [Staging-drag regression fix] This drag begins from a STORE WRITE, not a pointer event, so it
+  // opens with `ADOPT_FIRST_POINTER_ID` and never captures anything (`pointerSession.ts`'s header —
+  // there is no id to capture with). A session that holds no capture cannot lose one, and
+  // `lostpointercapture` BUBBLES, so anything it heard on `window` belonged to some other element:
+  // in the Build overlay that was another drag system's own `dispose()` releasing its capture, and
+  // acting on it cancelled a perfectly live drag. Hence the inversion — a stray one is ignored, and
+  // `pointercancel` (the row above) remains this session's abort path.
+  it('a stray lostpointercapture from elsewhere does NOT cancel it — this session captured nothing', () => {
     mount()
     beginUnitDrag()
     fire('pointermove')
 
     fire('lostpointercapture')
 
-    expect(useUiStore.getState().drag).toBeNull()
-    expect(onDrop).not.toHaveBeenCalled()
+    expect(useUiStore.getState().drag).not.toBeNull()
+    // ...and the drag is still fully live: a real release still drops.
+    fire('pointerup')
+    expect(onDrop).toHaveBeenCalled()
   })
 
   it('a pointerup arriving after the cancel is inert — the listeners really went away', () => {

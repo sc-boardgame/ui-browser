@@ -100,9 +100,18 @@ describe('M2 sweep — the session itself is what binds the four events', () => 
     },
   )
 
-  it('routes pointercancel AND lostpointercapture to the same onCancel wrapper', () => {
+  it('routes pointercancel to the onCancel wrapper', () => {
     expect(helper).toMatch(/addEventListener\(\s*['"]pointercancel['"],\s*onCancel\s*\)/)
-    expect(helper).toMatch(/addEventListener\(\s*['"]lostpointercapture['"],\s*onCancel\s*\)/)
+  })
+
+  // [Staging-drag regression fix] `lostpointercapture` gets its OWN wrapper, and both its binding
+  // and its removal sit behind `captured` — it bubbles, so a window-bound session would otherwise
+  // hear every other element's release, including the one `dispose()` fires itself. That wrapper
+  // ends in the same `handlers.onCancel`, which `pointerSession.test.ts` asserts behaviourally;
+  // what this sweep pins is the gate, because losing it is what re-opens the defect.
+  it('binds lostpointercapture only when the session captured', () => {
+    expect(helper).toMatch(/if\s*\(captured\)\s*host\.addEventListener\(\s*['"]lostpointercapture['"]/)
+    expect(helper).toMatch(/if\s*\(captured\)\s*host\.removeEventListener\(\s*['"]lostpointercapture['"]/)
   })
 
   it('removes every one of the four on dispose', () => {

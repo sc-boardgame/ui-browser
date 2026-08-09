@@ -158,6 +158,21 @@ function fire(type: string, pointerId = DRAG_POINTER, clientX = 60, clientY = 60
   })
 }
 
+/** Runs `body` with jsdom taught the two pointer-capture methods it does not implement, so
+ *  `beginPointerSession` reaches its capture-SUCCEEDED branch — the only branch that binds
+ *  `lostpointercapture` (it bubbles, so it means something only to the session actually holding
+ *  the capture; see `scene/dnd/pointerSession.ts`'s header). Restored afterwards, so every other
+ *  row keeps running on the window fallback. */
+function withPointerCapture(body: () => void): void {
+  Object.assign(Element.prototype, { setPointerCapture() {}, releasePointerCapture() {} })
+  try {
+    body()
+  } finally {
+    delete (Element.prototype as Partial<Element>).setPointerCapture
+    delete (Element.prototype as Partial<Element>).releasePointerCapture
+  }
+}
+
 /** The planet-placement step with a base decision pending for me — the state M14's rotate buttons
  *  are mounted for, and the one this file's headline assertion is about. */
 function seedPlanetStep(): void {
@@ -248,15 +263,23 @@ describe('SetupStaging — pointercancel clears the local drag and submits nothi
     expect(useSetupForcesDragStore.getState().active).toBeNull()
   })
 
-  it('lostpointercapture is treated as a cancel too', () => {
-    seedPlanetStep()
-    mount()
-    pressTile('.setup-staging__tile--base')
+  it('losing the CAPTURED tile is treated as a cancel too', () => {
+    // The session captures the tile the press started on (`startDrag`'s `target` argument), so that
+    // is where its `lostpointercapture` listener lives — see `withPointerCapture` above.
+    withPointerCapture(() => {
+      seedPlanetStep()
+      mount()
+      pressTile('.setup-staging__tile--base')
 
-    fire('lostpointercapture')
+      act(() => {
+        document
+          .querySelector('.setup-staging__tile--base')!
+          .dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerId: DRAG_POINTER }))
+      })
 
-    expect(gestures.cancelSetupPlacementDrag).toHaveBeenCalledTimes(1)
-    expect(gestures.releaseSetupPlacementDrag).not.toHaveBeenCalled()
+      expect(gestures.cancelSetupPlacementDrag).toHaveBeenCalledTimes(1)
+      expect(gestures.releaseSetupPlacementDrag).not.toHaveBeenCalled()
+    })
   })
 
   it('a z-axis drag cancels through cancelSetupZAxisDrag, and keeps any chosen major end', () => {

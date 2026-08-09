@@ -713,7 +713,29 @@ browser-cancelled gesture left the listeners bound, the drag flagged active, and
 reload**. `beginPointerSession` captures the pointer, binds cancel and `lostpointercapture`, and
 filters by `pointerId`. Its central correctness claim is a *distinction*: **a cancel is not a miss**
 — a cancelled unit drag must not toast "illegal drop", and a cancelled worker drag must not call
-`onDrop(null)`, which some callers read as "return the worker to the pool". **M3** swept
+`onDrop(null)`, which some callers read as "return the worker to the pool".
+
+**M2 also shipped a regression, reported from real use after the iteration merged: drag-and-drop
+out of the Build overlay's staging area did nothing at all.** `lostpointercapture` **bubbles**, and
+`beginPointerSession` bound it on `window` whenever capture failed *or was never attempted* — so
+every session heard every *other* element in the document losing capture, including the release the
+session disposer performs itself. The staging area is precisely where that matters, because it hands
+one gesture between two sessions mid-drag: `useStagingItemPress`'s press session captures
+`document.body`, and crossing the drag threshold disposes it (**releasing that capture**) and calls
+`BuildDragProvider.startDrag`, whose own session is window-bound and never captures. The browser
+delivers the queued `lostpointercapture` immediately before the next pointer event — i.e. *after* the
+drag session is bound — it bubbled to `window`, the drag read it as its own cancel, and the piece
+snapped back on the first move. The fix is the rule the event actually means: **only a session that
+captured listens for losing capture, and only on the element it captured** (plus an `e.target` test,
+since it bubbles through). **Every unit test stayed green through all of this**, because jsdom
+implements no pointer capture at all, so the entire M2 suite exercised only the capture-*failed*
+fallback; `hud/build/stagingDragHandover.test.tsx` now models the two spec behaviours jsdom omits —
+a real capture map, and a release whose `lostpointercapture` is *queued* and flushed before the next
+pointer event — and drives the real hand-over through them. The cost is stated rather than hidden: a
+non-capturing session no longer aborts when the browser's *implicit* touch capture is lost;
+`pointercancel` still covers the interruptions that matter.
+
+**M3** swept
 `touch-action`/`user-select`; its second half is the one that gets missed, since `touch-action: none`
 on `#app-root` kills scrolling in every descendant that does not re-declare it. **M4** added
 pinch/twist/two-finger-double-tap, each mapped onto the camera call its mouse equivalent already

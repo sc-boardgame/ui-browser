@@ -37,15 +37,16 @@
  *
  * ## The contract
  *
- * `beginPointerSession(target, pointerId, handlers)` binds **four** events — `pointermove`,
- * `pointerup`, `pointercancel`, `lostpointercapture` — and returns a disposer.
+ * `beginPointerSession(target, pointerId, handlers)` binds `pointermove`, `pointerup` and
+ * `pointercancel` — plus `lostpointercapture` **only when this session actually captured** (see
+ * "Only a capturing session listens for `lostpointercapture`" below) — and returns a disposer.
  *
  * | Event | Routed to | Session after |
  * |---|---|---|
  * | `pointermove` | `onMove` | still live |
  * | `pointerup` | `onUp` — the **committing** release | disposed |
  * | `pointercancel` | `onCancel` — the **aborting** release | disposed |
- * | `lostpointercapture` | `onCancel` | disposed |
+ * | `lostpointercapture` *(capturing sessions only, and only on the captured element)* | `onCancel` | disposed |
  *
  * **`onCancel` is not `onUp` with a null target.** It must abort, never commit — no submit, no
  * toast, no "miss" (a cancel is not a miss, doc 02 §4.3; hazard H3). Enforcing that is each call
@@ -74,6 +75,36 @@
  * gesture being stolen by a scrollable ancestor on iOS.
  *
  * Capture is skipped entirely for {@link ADOPT_FIRST_POINTER_ID}: there is no id to capture.
+ *
+ * ### Only a capturing session listens for `lostpointercapture`
+ *
+ * **`lostpointercapture` bubbles** (Pointer Events §"gotpointercapture"/"lostpointercapture" — both
+ * are `bubbles: true`, unlike `pointerenter`/`pointerleave`). A session that fell back to `window`
+ * listeners therefore hears *every element in the document* losing capture, for any reason — and
+ * `dispose()` below **calls `releasePointerCapture` itself**, so one session ending is broadcast to
+ * every other live session as a cancel.
+ *
+ * That is not hypothetical, it is the bug this guard exists for. The Build overlay's staging area
+ * hands one gesture between two sessions mid-drag: `hud/build/placementDrag.ts`'s
+ * `useStagingItemPress` opens a *press* session that captures `document.body`, and the moment the
+ * press crosses the drag threshold it disposes that session and calls `BuildDragProvider.startDrag`,
+ * which opens the *drag* session on `window` (`ADOPT_FIRST_POINTER_ID`, so it never captures). The
+ * press session's `dispose()` releases body's capture; the browser queues the resulting
+ * `lostpointercapture` and dispatches it at `document.body` immediately **before the next pointer
+ * event** — i.e. after the drag session is already bound. It bubbles body → `window`, the drag
+ * session takes it for its own cancel, and the staged piece snaps back on the first move: **drag and
+ * drop in the staging area does nothing at all.** jsdom implements no pointer capture, so every unit
+ * test still passed.
+ *
+ * The rule that fixes it is the one the event actually means: *losing* capture is only news to
+ * whoever *had* it. So the listener is bound only when `setPointerCapture` succeeded, and only on
+ * the element this session captured — and it additionally requires `e.target` to be that element,
+ * so a descendant's release bubbling up through it is not mistaken for its own.
+ *
+ * The cost is stated plainly: a session that never captured no longer aborts on the browser's
+ * *implicit* touch capture being lost (e.g. its drag source unmounting mid-gesture). That is the
+ * pre-M2 behaviour for those sessions, `pointercancel` covers the interruptions that matter, and it
+ * is strictly better than cancelling every drag in the app whenever any other one ends.
  *
  * ### The disposer
  *
@@ -159,12 +190,22 @@ export function beginPointerSession(
     handlers.onUp(ev)
   }
 
-  // `pointercancel` AND `lostpointercapture` both land here — doc 02 §4.2. Deliberately the SAME
-  // function object for both, so a call site that counts listeners sees one registration each and a
-  // single `removeEventListener` pair takes both off.
   const onCancel = (e: Event): void => {
     const ev = e as PointerEvent
     if (disposed || !owns(ev)) return
+    dispose()
+    handlers.onCancel(ev)
+  }
+
+  // `lostpointercapture` routes to the same `onCancel` handler (doc 02 §4.2) through its own
+  // listener, because it needs one filter the other three do not: the event BUBBLES, so it must be
+  // `target`'s own loss of capture and not some descendant's, or some unrelated element's arriving
+  // via `window`. See "Only a capturing session listens for `lostpointercapture`" in the header —
+  // the `e.target` test is checked BEFORE `owns`, which latches an unlatched session onto whatever
+  // it sees first and must not be fed a foreign event.
+  const onLostCapture = (e: Event): void => {
+    const ev = e as PointerEvent
+    if (disposed || ev.target !== target || !owns(ev)) return
     dispose()
     handlers.onCancel(ev)
   }
@@ -175,7 +216,9 @@ export function beginPointerSession(
     host.removeEventListener('pointermove', onMove)
     host.removeEventListener('pointerup', onUp)
     host.removeEventListener('pointercancel', onCancel)
-    host.removeEventListener('lostpointercapture', onCancel)
+    // Bound only in the capturing branch below — kept symmetric with it rather than removed
+    // unconditionally, so a listener count on `window` reads the same before and after a session.
+    if (captured) host.removeEventListener('lostpointercapture', onLostCapture)
     if (captured) {
       // Releasing fires `lostpointercapture` — harmless, because `disposed` is already true and the
       // listener is already off. Wrapped for the same reason the capture itself is.
@@ -192,7 +235,9 @@ export function beginPointerSession(
   host.addEventListener('pointermove', onMove)
   host.addEventListener('pointerup', onUp)
   host.addEventListener('pointercancel', onCancel)
-  host.addEventListener('lostpointercapture', onCancel)
+  // Capturing sessions only — the header's own section says why, and the `host === target` identity
+  // in that branch is what makes `onLostCapture`'s `e.target` test meaningful.
+  if (captured) host.addEventListener('lostpointercapture', onLostCapture)
 
   return dispose
 }

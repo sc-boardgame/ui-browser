@@ -97,6 +97,21 @@ function fire(type: string, pointerId = DRAG_POINTER, clientX = 150, clientY = 1
   })
 }
 
+/** Runs `body` with jsdom taught the two pointer-capture methods it does not implement, so
+ *  `beginPointerSession` reaches its capture-SUCCEEDED branch — the only branch that binds
+ *  `lostpointercapture` (it bubbles, so it means something only to the session actually holding
+ *  the capture; see `scene/dnd/pointerSession.ts`'s header). Restored afterwards, so every other
+ *  row keeps running on the window fallback. */
+function withPointerCapture(body: () => void): void {
+  Object.assign(Element.prototype, { setPointerCapture() {}, releasePointerCapture() {} })
+  try {
+    body()
+  } finally {
+    delete (Element.prototype as Partial<Element>).setPointerCapture
+    delete (Element.prototype as Partial<Element>).releasePointerCapture
+  }
+}
+
 beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -155,15 +170,25 @@ describe('usePanZoom — the left-drag pan on pointercancel', () => {
     expect(zoomAt).not.toHaveBeenCalled()
   })
 
-  it('lostpointercapture ends the pan the same way', () => {
-    mount()
-    pressGround()
-    fire('pointermove')
-    fire('lostpointercapture')
-    fire('pointermove', DRAG_POINTER, 400, 400)
+  it('losing the canvas capture ends the pan the same way', () => {
+    // The pan session captures `gl.domElement`, so that is where its `lostpointercapture` listener
+    // lives and where the event has to arrive — see `withPointerCapture` above.
+    withPointerCapture(() => {
+      mount()
+      pressGround()
+      act(() => {
+        canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: DRAG_POINTER, clientX: 150, clientY: 150 }))
+      })
+      act(() => {
+        canvas.dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerId: DRAG_POINTER }))
+      })
+      act(() => {
+        canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: DRAG_POINTER, clientX: 400, clientY: 400 }))
+      })
 
-    expect(panGrab).toHaveBeenCalledTimes(1)
-    expect(resetView).not.toHaveBeenCalled()
+      expect(panGrab).toHaveBeenCalledTimes(1)
+      expect(resetView).not.toHaveBeenCalled()
+    })
   })
 
   it('a FOREIGN pointerup does not end the pan (hazard H13)', () => {
