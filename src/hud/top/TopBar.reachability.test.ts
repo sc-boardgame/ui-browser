@@ -12,12 +12,18 @@
  *
  * ## Why it exists at all
  *
- * This exact defect has now been reported twice, against two different elements, for the same two
- * surfaces. The console's old screen-edge tab needed one z-index escalation to clear `FactionPicker`
- * and a second to clear `CombatViewport`, each added after live play found it unreachable. When the
- * console button moved into this menu those rules were deleted as "not transferring" — and they
- * transferred exactly, because `.hud-topbar` creates no stacking context of its own, so the menu sat
- * in the `z-index: auto` layer that CSS ranks below every numbered sibling.
+ * This exact defect has now been reported THREE times, against two different elements. The console's
+ * old screen-edge tab needed one z-index escalation to clear `FactionPicker` and a second to clear
+ * `CombatViewport`, each added after live play found it unreachable. When the console button moved
+ * into this menu those rules were deleted as "not transferring" — and they transferred exactly,
+ * because `.hud-topbar` creates no stacking context of its own, so the menu sat in the `z-index:
+ * auto` layer that CSS ranks below every numbered sibling. The fix for THAT (`--z-pop-raised + 1`)
+ * cleared both named surfaces and was still covered, by `.live-hud-root` at 60 — a layer nobody had
+ * enumerated because it is transparent and `pointer-events: none`, so it had never obstructed
+ * anything before.
+ *
+ * Three occurrences, each fixed by picking a number that cleared the surface in front of us. The
+ * menu now has its own token defined FROM the highest layer instead, so there is no next number.
  *
  * A number typed into a rule is not what keeps this true; a RELATION is. So every row below compares
  * the menu's tier against the surface it has to clear, resolving both from the same `index.css`
@@ -61,12 +67,22 @@ function tiers(): Record<string, number> {
   }
 }
 
-/** The menu's own declared tier, resolved the same way. */
+/** The menu's own tier — it uses its own named token, so this resolves that token's value. */
 function menuZ(): number {
   const body = ruleBody(css('hud/top/TopBar.css'), '.hud-topbar__menu')
-  const m = /z-index:\s*calc\(var\(--z-pop-raised\)\s*\+\s*(\d+)\)/.exec(body)
-  expect(m, '.hud-topbar__menu declares no z-index above --z-pop-raised').toBeTruthy()
-  return tiers().raised + Number(m![1])
+  expect(body, '.hud-topbar__menu no longer uses --z-menu').toMatch(/z-index:\s*var\(--z-menu\)/)
+  const m = /--z-menu:\s*(\d+)/.exec(stripComments(css('index.css')))
+  expect(m, 'index.css defines no --z-menu').toBeTruthy()
+  return Number(m![1])
+}
+
+/** `.live-hud-root`'s tier — the layer that was covering the menu at 46, and the highest thing in
+ *  the app. Read from its own stylesheet so a change there breaks this rather than the menu. */
+function liveHudZ(): number {
+  const body = ruleBody(css('live/hud/LiveHud.css'), '.live-hud-root')
+  const m = /z-index:\s*(\d+)/.exec(body)
+  expect(m, '.live-hud-root declares no numeric z-index').toBeTruthy()
+  return Number(m![1])
 }
 
 describe('the menu button clears every full-screen surface', () => {
@@ -89,20 +105,72 @@ describe('the menu button clears every full-screen surface', () => {
     expect(menuZ()).toBeGreaterThan(tiers().raised)
   })
 
-  it('sits at the SAME tier as the console panel it opens', () => {
-    // Not a coincidence to be re-derived: the menu is the only way to the console now, so anything
-    // that covers one should cover both. On a tie the panel wins by DOM order (`HudOverlay` renders
-    // it after `TopBar`), which is the desired direction — an open console may cover its own button.
+  it('sits above the LIVE HUD layer — the one that was still covering it at 46', () => {
+    // > The third occurrence of this defect, and the reason the menu now has its OWN tier instead
+    // > of a number picked per surface. `.live-hud-root` is `inset: 0` at 60 and sits above
+    // > everything else in the app, so clearing the faction picker (35) and the combat modal (45)
+    // > was necessary and not sufficient — confirmed from the running app, with devtools showing
+    // > the button correctly computing 46 and still painted under.
+    expect(menuZ()).toBeGreaterThan(liveHudZ())
+  })
+
+  it('is defined FROM the layer it must clear, not as a bare literal in the rule', () => {
+    // The property that stops a fourth occurrence: `.hud-topbar__menu` names a token, and the token
+    // is documented against `.live-hud-root`'s tier. A literal in the rule is what let this recur.
+    expect(ruleBody(css('hud/top/TopBar.css'), '.hud-topbar__menu')).toMatch(/z-index:\s*var\(--z-menu\)/)
+  })
+
+  it('⚠ IS NOT NESTED INSIDE .hud-topbar — the structural half, and the actual fix', () => {
+    // > **This is the row that matters.** `position: fixed` creates a stacking context (CSS
+    // > Position L3; MDN's stacking-context list names `fixed` explicitly), and `.hud-topbar` is
+    // > `position: fixed`. While the menu was its CHILD, every z-index it declared ranked it only
+    // > WITHIN the bar — and the bar is `z-index: auto`, so the subtree painted under every
+    // > numbered overlay regardless. Two escalations shipped against that (46, then 61) and both
+    // > were reported still-behind, with devtools confirming the button computed the new value
+    // > each time. A child's z-index cannot lift it out of its parent's stacking context.
+    // >
+    // > So every tier row above is necessary and none of them was ever sufficient. The menu is now
+    // > a SIBLING of `.hud-topbar`, rendered from the same fragment. Asserted on the SOURCE because
+    // > this is a DOM-shape fact and jsdom — no layout, no painting, `css: false` — cannot observe
+    // > its consequence by any other means.
+    const tsx = readFileSync(resolve(SRC, 'hud/top/TopBar.tsx'), 'utf8')
+    const bar = tsx.indexOf('<div className="hud-topbar">')
+    const menu = tsx.indexOf('<div className="hud-topbar__menu">')
+    expect(bar, 'no .hud-topbar element').toBeGreaterThan(-1)
+    expect(menu, 'no .hud-topbar__menu element').toBeGreaterThan(-1)
+    // The bar's own closing tag must come BEFORE the menu opens — i.e. they are siblings.
+    const barClose = tsx.indexOf('</div>', tsx.indexOf('hud-topbar__phase-strip'))
+    expect(menu).toBeGreaterThan(barClose)
+    // …and the component returns a fragment, which is what lets them be siblings at all.
+    expect(tsx).toMatch(/return \(\s*(?:\/\*[\s\S]*?\*\/\s*)?<>/)
+  })
+
+  it('now sits ABOVE the console panel too, and that is the right direction', () => {
+    // > **CORRECTION.** This row used to require the menu and `.console-panel` to share a tier, so
+    // > an open console covered the button that opened it. Once the menu had to clear
+    // > `.live-hud-root` (60) that could no longer hold — the panel sits at 46.
+    // >
+    // > The new order is the one the requirement asks for anyway: "the menu can ALWAYS be opened".
+    // > A small button in the corner floating over the console costs nothing — the panel has its own
+    // > × to close, and the menu's item is "Open Console", not a toggle, so nothing about the pair
+    // > is ambiguous.
     const panel = ruleBody(css('console/ConsolePanel.css'), '.console-panel')
     const m = /z-index:\s*calc\(var\(--z-pop-raised\)\s*\+\s*(\d+)\)/.exec(panel)
     expect(m, '.console-panel no longer declares a raised tier').toBeTruthy()
-    expect(menuZ()).toBe(tiers().raised + Number(m![1]))
+    expect(menuZ()).toBeGreaterThan(tiers().raised + Number(m![1]))
   })
 
-  it('stays BELOW a destructive confirm dialog', () => {
-    // The one thing that must still dominate the menu: `<ConfirmModal>` at `--z-pop-blocking`. A
-    // menu floating over a destructive confirm would let a player dismiss the question by doing
-    // something else.
-    expect(menuZ()).toBeLessThan(tiers().blocking)
+  it('DOES now outrank the destructive confirm — the accepted trade-off, asserted not assumed', () => {
+    // > **CORRECTION.** This row required the opposite: `menuZ() < --z-pop-blocking`, so a
+    // > `<ConfirmModal>` would cover the menu. That is incompatible with "the menu can ALWAYS be
+    // > opened" once the covering layer turned out to be `.live-hud-root` at 60 — there is no tier
+    // > both above 60 and below 50.
+    // >
+    // > The trade-off is accepted deliberately and is smaller than it looks: the button opens a
+    // > menu, it does not dismiss the dialog or act on the game, and `ConfirmModal` disables
+    // > click-away outright so the question stays until answered. The hierarchy already ranked
+    // > `.live-hud-root` (60) above `--z-pop-blocking` (50), so "the confirm dialog is not the
+    // > topmost thing" was true before this change too.
+    expect(menuZ()).toBeGreaterThan(tiers().blocking)
   })
 })

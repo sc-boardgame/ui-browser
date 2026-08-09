@@ -106,26 +106,37 @@ export function TopBar() {
   }
 
   return (
-    <div className="hud-topbar">
-      <div className="hud-topbar__phase-strip" role="tablist" aria-label="Round phase">
-        {specialLabel ? (
-          <span className="hud-topbar__phase" role="status">
-            {specialLabel}
-          </span>
-        ) : (
-          PHASES.map((p) => (
-            <span
-              key={p}
-              className={`hud-topbar__phase${p === phase ? ' hud-topbar__phase--active' : ''}`}
-              role="tab"
-              aria-selected={p === phase}
-            >
-              {p}
-            </span>
-          ))
-        )}
-      </div>
+    /* ⚠ A FRAGMENT, and the menu is a SIBLING of the bar rather than a child — this is the actual
+       fix for "the menu can always be opened", after two z-index escalations failed to deliver it.
+       See `.hud-topbar__menu`'s own note in TopBar.css: `position: fixed` CREATES A STACKING
+       CONTEXT, so while the menu lived inside `.hud-topbar` (also `position: fixed`) its z-index
+       ranked it only WITHIN the bar, and the bar's own `z-index: auto` put the whole thing under
+       every numbered overlay. Nothing about the menu's own value could ever have escaped that.
 
+       Nothing else moves: `.hud-topbar__menu` is itself `position: fixed`, so its placement is
+       viewport-relative and identical outside the bar. Do not "tidy" it back inside. */
+    <>
+      <div className="hud-topbar">
+        <div className="hud-topbar__phase-strip" role="tablist" aria-label="Round phase">
+          {specialLabel ? (
+            <span className="hud-topbar__phase" role="status">
+              {specialLabel}
+            </span>
+          ) : (
+            PHASES.map((p) => (
+              <span
+                key={p}
+                className={`hud-topbar__phase${p === phase ? ' hud-topbar__phase--active' : ''}`}
+                role="tab"
+                aria-selected={p === phase}
+              >
+                {p}
+              </span>
+            ))
+          )}
+        </div>
+
+      </div>
       <div className="hud-topbar__menu">
         <button
           type="button"
@@ -170,6 +181,6 @@ export function TopBar() {
           </div>
         )}
       </div>
-    </div>
+    </>
   )
 }

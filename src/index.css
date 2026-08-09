@@ -69,6 +69,32 @@
   --z-pop-raised: calc(var(--z-hud-pop) + 5);
   --z-pop-blocking: calc(var(--z-hud-pop) + 10);
 
+  /* ── the escape hatch, above everything ─────────────────────────────────────────────────────
+     Maintainer: *"make sure that the menu (and therefore the console) can always be opened - in
+     faction selection as well as in combat ui."*
+
+     The top-bar menu is the ONLY way to the console since its screen-edge tab was removed, so
+     "always" is a literal requirement rather than a preference, and it is not satisfiable by
+     picking a tier per surface. That approach has now failed twice: the old tab needed one bump
+     to clear `FactionPicker` (35) and a second to clear the combat viewport (`--z-pop-raised`),
+     and when the button moved into the menu it was given `--z-pop-raised + 1` (46) — which clears
+     both of those and is STILL covered, because `LiveHud.css`'s `.live-hud-root` is `inset: 0` at
+     60 and sits above it. Chasing the next number is how this recurs a fourth time.
+
+     So the menu gets its own named tier at the top of the HUD, defined FROM the layer it has to
+     clear rather than as a literal: one above the live overlay layer, which is itself the highest
+     thing in the app.
+
+     ⚠ THE TRADE-OFF, stated because it is real: this also puts the menu above `<ConfirmModal>`
+     (`--z-pop-blocking`), so a destructive confirmation no longer covers the hamburger. That is
+     accepted deliberately — the button opens a menu, it does not dismiss the dialog or act on the
+     game, and `ConfirmModal` disables click-away outright so the question stays until answered.
+     The alternative is a menu that is unreachable on some screen, which is the defect being fixed.
+     Note the pre-existing hierarchy already ranks `.live-hud-root` (60) above
+     `--z-pop-blocking` (50), so "the confirm dialog is not the topmost thing" was already true
+     before this token existed. */
+  --z-menu: 61;
+
   /* --- bar-aware modal bottom edge (Iteration 6, Stream D, docs .../iteration6/06 §2.2) --- the
      one shared var every modal that must clear the bottom bar anchors its `bottom` inset to,
      rather than each guessing its own height: bar height + a small breathing gap, so a future
