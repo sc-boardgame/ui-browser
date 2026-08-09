@@ -126,9 +126,17 @@ function phoneTopEnlargedRect(viewportWidth: number, viewportHeight: number): En
   const height = width * CARD_ASPECT
 
   return {
-    // Centred, and never negative on a viewport narrower than the readability floor — there the
-    // card overhangs symmetrically rather than being pushed off one edge.
-    left: Math.max(0, (viewportWidth - width) / 2),
+    // [maintainer follow-up] *"The technology card now opens in the middle of the screen — move it
+    // further to the left."* It was centred; it is now pinned to the left margin, which also makes
+    // the two branches agree: the desktop rect sits at `band.left + BAND_MARGIN_PX`, i.e. as far
+    // left as the layout has room, for the same reason the original desktop report gave ("they
+    // should be prominently displayed further to the left"). One anchor, one horizontal rule.
+    //
+    // The `min`/`max` pair is not defensive noise: `width` is clamped UP to `MIN_WIDTH_PX`, so on a
+    // viewport narrower than ~224px it can exceed the available width. There the card starts at the
+    // very edge and overhangs right, rather than being pushed off the left where its own left edge —
+    // the side a reader starts from — would be the part that is lost.
+    left: Math.max(0, Math.min(BAND_MARGIN_PX, viewportWidth - width)),
     top: BAND_MARGIN_PX,
     width,
     height,

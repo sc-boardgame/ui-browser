@@ -113,11 +113,18 @@ describe('stagingBelowEnlargedRect — phone-sized viewports put the card OVER t
     expect(rect.top + rect.height).toBeGreaterThan(staging.top)
   })
 
-  it.each(PHONES)('%s x %s (%s): it is horizontally centred, and never off either edge', (w, h) => {
+  it.each(PHONES)('%s x %s (%s): it is pinned LEFT, not centred', (w, h) => {
+    // > **CORRECTION (maintainer follow-up: "it now opens in the middle of the screen — move it
+    // > further to the left").** This row asserted centring. Left-pinning also makes the two
+    // > branches agree — the desktop rect sits at the band's own left edge, from the original
+    // > "prominently displayed further to the left" report — so the anchor now has one horizontal
+    // > rule instead of two.
     const rect = stagingBelowEnlargedRect(w, h)
     expect(rect.left).toBeGreaterThanOrEqual(0)
-    // Centred to within a rounding hair, asserted as a relation so the margin can be re-tuned.
-    expect(rect.left).toBeCloseTo(Math.max(0, (w - rect.width) / 2), 6)
+    // Hard against the margin, and nowhere near centre. Asserted as both, so a future change that
+    // drifts it rightwards without fully re-centring it still fails.
+    expect(rect.left).toBeLessThanOrEqual(16)
+    expect(rect.left).toBeLessThan((w - rect.width) / 2)
   })
 
   it.each(PHONES)('%s x %s (%s): it keeps the printed aspect and stays readable', (w, h) => {
