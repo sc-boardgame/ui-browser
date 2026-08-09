@@ -26,6 +26,53 @@
    asserts that rather than assuming it.
    ───────────────────────────────────────────────────────────────────────────────────────────── */
 
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   ONE SCROLL CONTAINER FOR THE INVENTORY'S PAGES — and the chrome around it stays put.
+
+   Two maintainer instructions, the second correcting the first pass at the first:
+     1. *"instead of having each individual section ('Buildings', 'Modules', 'Base') scrollable,
+        only make the entire Build page scrollable."*
+     2. *"This was wrong — now you made the entire page scrollable. However the 'Inventory',
+        'Build', 'Technology' headlines should remain fixed. Same for the 'Next step' and the page
+        cycle arrows."*
+
+   The Inventory used to nest scrollers: each `.build-modal__units` section took `flex: 1 1 auto`
+   and its own grid owned a scroll, so the Buildings / Modules / Base page was three independent
+   scroll boxes stacked in a panel ~86px wide on a phone — each showing a sliver of its own list,
+   and the page itself unable to move. Instruction 1 is that.
+
+   Pass one put the scroll on `.build-modal`. That satisfied instruction 1 and broke something it
+   had not occurred to me to preserve: the titles, the page arrows and the Next-step button are
+   SIBLINGS of the pages inside that box, so they scrolled away with the content. Chrome stays put
+   by being OUTSIDE the scroller — which means the scroller cannot be the panel. It is
+   `.build-modal__page-scroll`, an element that wraps the pages and nothing else
+   (`BuildingModal.tsx`).
+
+   Both axes, because both genuinely overflow: `pan-x pan-y` for the same reason M8 gave the grids
+   their own — `index.css` sets `#app-root { touch-action: none }`, so a scroll container that does
+   not opt back in is dead under a finger, and the Buildings (150px) and technology-card (100px)
+   tracks are wider than the panel's content box on a phone.
+
+   `flex: 1 1 auto; min-height: 0` is what makes it the one flexible child of the panel's column:
+   the chrome above and below sizes to its content and this takes the rest. `min-height: 0` is not
+   ornamental — without it the automatic minimum size floors a flex item at its content height and
+   the box grows instead of scrolling, which is the classic way a nested flex scroller silently
+   does nothing.
+
+   ⚠ `.staging-modal` gets none of this: it is a fixed-height panel whose content is a drop canvas
+   plus a readout, it has no list to overflow, and a scroll container there would make the drop
+   target scrollable under a drag.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+.build-modal__page-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: auto;
+  touch-action: pan-x pan-y;
+}
+
 .build-modal,
 .staging-modal {
   display: flex;
@@ -35,6 +82,7 @@
   color: #d6e2e0;
   font-size: calc(12px * var(--ui-font-scale));
 }
+
 
 .build-modal__title,
 .staging-modal__title {
@@ -124,8 +172,10 @@
 .build-modal__units {
   display: flex;
   flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
+  /* [maintainer] `flex: 1 1 auto; min-height: 0` made each section compete for the panel's height
+     and then scroll inside its share — three sections, three slivers. They size to their content
+     now and the panel scrolls past them. */
+  flex: 0 0 auto;
 }
 
 /* [Iteration 13, M8 — docs .../iteration13/03-scaling-and-fit.md §3 ("Inventory tile grid"), §5.2
@@ -167,13 +217,14 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(calc(78px * var(--ui-scale)), 1fr));
   gap: var(--space-2);
-  overflow-x: auto;
-  overflow-y: auto;
-  touch-action: pan-x pan-y;
+  /* [maintainer] Was `overflow: auto` + `flex: 1 1 auto` — i.e. its own scroll box. The panel
+     scrolls now (see `.build-modal` above), so this grows to its natural height and hands the
+     overflow up. `align-content: start` stays: it is what keeps a short grid's rows at the top of
+     whatever height it ends up with, rather than spread down it. */
+  overflow: visible;
   align-content: start;
   padding-top: var(--space-1);
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 0 0 auto;
 }
 
 .build-modal__empty {
@@ -303,11 +354,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  overflow-x: auto;
-  overflow-y: auto;
-  touch-action: pan-x pan-y;
-  flex: 1 1 auto;
-  min-height: 0;
+  /* [maintainer] Same change as `.build-modal__unit-grid`: this used to be the Units page's own
+     scroll container — the one page that already had exactly one — and the panel is now that
+     container for every page. */
+  overflow: visible;
+  flex: 0 0 auto;
   padding-top: var(--space-1);
 }
 

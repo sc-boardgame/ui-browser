@@ -1086,28 +1086,45 @@ export function BuildingModal({
         </p>
       )}
 
-      {cardFundedPage && <CardFundedTechnologyPage color={color} />}
-      {cardFundedUpgradesPage && <CardFundedBuildingOrModulePage color={color} leaderSlug={leaderSlug} />}
-      {isStrategy && <StrategyPage />}
-      {technologyPage && <TechnologyPage color={color} />}
-      {/* [Iteration 6, doc 12 §1/§3/§4/§7] The Inventory's three fixed pages, routed by LOCAL state
-          (`inventoryContentPage`), not the derived `effectivePage` directly — see this file's header
-          ("The J-navigator") for the seed/deviate/reseed policy that keeps them in sync with the
-          engine when it's actually driving. `UPGRADES` renders Buildings, Modules AND Base together
-          — doc 12 §4 groups all three as one page ("Page 2 — Buildings, Modules, Base"); the engine's
-          own `BASE` step still exists and still seeds this SAME local page (`inventoryNav.ts`'s
-          `inventorySeedForOverlayPage`), it just doesn't need a fourth slot of its own. */}
-      {showInventory && inventoryContentPage === 'UNITS' && (
-        <UnitsPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} raceCosts={raceCosts} />
-      )}
-      {showInventory && inventoryContentPage === 'UPGRADES' && (
-        <>
-          <BuildingsModulesPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
-          <div className="build-modal__divider" />
-          <BasePage race={race} color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />
-        </>
-      )}
-      {showingTechnologyInventory && <TechnologyInventoryPage color={color} />}
+      {/* [maintainer] *"the 'Inventory', 'Build', 'Technology' headlines should remain fixed. Same
+          for the 'Next step' and the page cycle arrows."*
+
+          THE PANEL'S ONE SCROLL CONTAINER, and it wraps the PAGES ONLY. An earlier pass put the
+          scroll on `.build-modal` itself, which did make the page scroll as one — and took the
+          titles above and the arrows/Next-step below with it, since they are siblings of the pages
+          inside that same box. The chrome has to sit OUTSIDE the scroller to stay put, so the
+          scroller cannot be the panel; it has to be an element that contains the pages and nothing
+          else. This is that element.
+
+          Everything about the previous fix that was right is unchanged: there is still exactly ONE
+          scroll container for the page content, and the per-section scrolling that made Buildings /
+          Modules / Base three slivers is still gone (`BuildOverlay.css`'s `.build-modal__units`,
+          `__unit-grid` and `__roster` are all `flex: 0 0 auto; overflow: visible`). Only which
+          element owns the scroll moved — one level in, from the panel to the pages. */}
+      <div className="build-modal__page-scroll">
+        {cardFundedPage && <CardFundedTechnologyPage color={color} />}
+        {cardFundedUpgradesPage && <CardFundedBuildingOrModulePage color={color} leaderSlug={leaderSlug} />}
+        {isStrategy && <StrategyPage />}
+        {technologyPage && <TechnologyPage color={color} />}
+        {/* [Iteration 6, doc 12 §1/§3/§4/§7] The Inventory's three fixed pages, routed by LOCAL state
+            (`inventoryContentPage`), not the derived `effectivePage` directly — see this file's header
+            ("The J-navigator") for the seed/deviate/reseed policy that keeps them in sync with the
+            engine when it's actually driving. `UPGRADES` renders Buildings, Modules AND Base together
+            — doc 12 §4 groups all three as one page ("Page 2 — Buildings, Modules, Base"); the engine's
+            own `BASE` step still exists and still seeds this SAME local page (`inventoryNav.ts`'s
+            `inventorySeedForOverlayPage`), it just doesn't need a fourth slot of its own. */}
+        {showInventory && inventoryContentPage === 'UNITS' && (
+          <UnitsPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} raceCosts={raceCosts} />
+        )}
+        {showInventory && inventoryContentPage === 'UPGRADES' && (
+          <>
+            <BuildingsModulesPage race={race} color={color} leaderSlug={leaderSlug} tracks={tracks} />
+            <div className="build-modal__divider" />
+            <BasePage race={race} color={color} leaderSlug={leaderSlug} raceCosts={raceCosts} />
+          </>
+        )}
+        {showingTechnologyInventory && <TechnologyInventoryPage color={color} />}
+      </div>
 
       {/* [Iteration 6, doc 12 §6, milestone M24] The Inventory's own page-arrows navigator — "At the
           bottom of every page: ← page arrows →". Live-only (mock mode never derives a page to seed

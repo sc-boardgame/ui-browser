@@ -185,8 +185,12 @@ const SCROLL_CONTAINERS: Array<{ file: string; selector: string; value: RegExp; 
   { file: 'hud/combat/CombatModulesStrip.css', selector: '.hud-combat-modules__row', value: /pan-x/, note: 'combat band 4 — M9-owned' },
   // Added when the invariant was corrected: M8's two Build overlay scroll containers, missing from
   // this sweep's "union" since M8 landed.
-  { file: 'hud/build/BuildOverlay.css', selector: '.build-modal__unit-grid', value: /pan-x pan-y/, note: 'Inventory unit grid — M8-owned, scrolls both axes' },
-  { file: 'hud/build/BuildOverlay.css', selector: '.build-modal__roster', value: /pan-x pan-y/, note: 'Units-page roster — M8-owned, scrolls both axes' },
+  // The Inventory's unit grid and Units-page roster were BOTH scroll containers here. They are not
+  // any more (maintainer: "only make the entire Build page scrollable") — the panel is, and they
+  // grow to their natural height inside it. One row replaces two, and `BuildOverlay.overflow.test.ts`
+  // pins that the M8 "scroll on the axis that overflows, never clip" guarantee moved rather than
+  // being dropped.
+  { file: 'hud/build/BuildOverlay.css', selector: '.build-modal__page-scroll', value: /pan-x pan-y/, note: 'the Inventory\'s page region — one scroll container, with the titles/arrows/Next-step chrome outside it' },
   // Added by the Build-overlay live-device fix ("requested & available resources take too much
   // space"): the Staging panel's Requested/Available readout can now shrink to the panel, so the
   // two `Minerals N` / `Gas N` items inside each area scroll horizontally instead of spilling out

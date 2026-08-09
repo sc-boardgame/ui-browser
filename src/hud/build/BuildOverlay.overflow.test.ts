@@ -38,16 +38,44 @@ const css = readFileSync(resolve(__dirname, 'BuildOverlay.css'), 'utf8')
 
 /** The declaration block for a selector — the first `{ ... }` run after it. Throws (a loud
  *  failure, not a silent `undefined`) if the selector is missing, so a rename is caught. */
+/** Block comments are stripped FIRST. Without that, a rule whose comment explains what it used to
+ *  declare — several in `BuildOverlay.css` now do, since these containers changed — reads as still
+ *  declaring it, and an assertion like "no `overflow: auto` here" fails on prose. `touchAction.test.ts`
+ *  learned this the same way and strips for the same reason. */
 function ruleBody(selector: string): string {
+  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '')
   const needle = `${selector} {`
-  const start = css.indexOf(needle)
+  const start = stripped.indexOf(needle)
   if (start === -1) throw new Error(`BuildOverlay.css: no rule found for ${JSON.stringify(selector)}`)
   const bodyStart = start + needle.length
-  return css.slice(bodyStart, css.indexOf('}', bodyStart))
+  return stripped.slice(bodyStart, stripped.indexOf('}', bodyStart))
 }
 
 /** Every scroll container M8 gave a horizontal axis to, and therefore owns the `touch-action` of. */
-const M8_SCROLL_CONTAINERS = ['.build-modal__unit-grid', '.build-modal__roster']
+/**
+ * > **CORRECTION (maintainer: "instead of having each individual section — Buildings, Modules,
+ * > Base — scrollable, only make the entire Build page scrollable").** This list held the two
+ * > containers M8 created, `.build-modal__unit-grid` and `.build-modal__roster`. Neither scrolls
+ * > any more: the Buildings/Modules/Base page stacked three of them in a panel ~86px wide, each
+ * > showing a sliver of its own list while the page itself could not move.
+ * >
+ * > **The M8 guarantee this file exists for is unchanged — it MOVED.** Doc 03 §3's policy is
+ * > "scroll on the axis that overflows, never clip", and the axis that overflows is still both,
+ * > and it is still never clipped. What changed is which element answers for it, so the list is one
+ * > entry and the rows below read exactly as they did. The sections' own non-scrolling is asserted
+ * > separately, because "the page region scrolls" and "nothing inside it does" can fail
+ * > independently and only the pair is the fix.
+ * >
+ * > **Second correction, same task:** the entry was briefly `.build-modal` — the whole panel — which
+ * > scrolled the titles, the page arrows and the Next-step button away with the content
+ * > (*"the headlines should remain fixed. Same for the 'Next step' and the page cycle arrows"*).
+ * > Chrome stays put by living OUTSIDE the scroller, so the scroller is the element that wraps the
+ * > pages and nothing else.
+ */
+const M8_SCROLL_CONTAINERS = ['.build-modal__page-scroll']
+
+/** The sections that must NOT own a scroll of their own any more. */
+const NON_SCROLLING_SECTIONS = ['.build-modal__unit-grid', '.build-modal__roster', '.build-modal__units']
 
 describe('BuildOverlay.css — the Inventory scrolls horizontally instead of clipping (M8 done-when 7)', () => {
   it.each(M8_SCROLL_CONTAINERS)('%s scrolls on BOTH axes rather than clipping either', (selector) => {
@@ -56,6 +84,14 @@ describe('BuildOverlay.css — the Inventory scrolls horizontally instead of cli
     expect(body).toMatch(/overflow-y:\s*auto/)
     // Never `hidden`: doc 03 §3's policy is "scroll on the axis that overflows, never clip".
     expect(body).not.toMatch(/overflow(-[xy])?:\s*hidden/)
+  })
+
+  it.each(NON_SCROLLING_SECTIONS)('%s does NOT scroll on its own — it grows and the panel scrolls', (selector) => {
+    const body = ruleBody(selector)
+    expect(body, `${selector} still owns a scroll`).not.toMatch(/overflow(-[xy])?:\s*(auto|scroll)/)
+    // …and it must not stretch to the panel's height either, or it would be a sliver again with
+    // nothing to hand upward. `flex: 0 0 auto` is what makes it size to its content.
+    expect(body, `${selector} still competes for the panel's height`).toMatch(/flex:\s*0 0 auto/)
   })
 
   it.each(M8_SCROLL_CONTAINERS)('%s declares a touch-action that permits both pans', (selector) => {
