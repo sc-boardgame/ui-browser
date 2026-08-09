@@ -24,7 +24,7 @@ import type { Race } from '../engine/types'
 // Explicit `.ts` extension (allowed via `allowImportingTsExtensions` in tsconfig) — needed so this
 // module resolves under plain Node ESM too, now that `scripts/prep-assets.mjs` transitively
 // imports it (via `src/state/cardBackArt.ts`) without a bundler in the loop.
-import { PLAYER_COLORS } from './palette.ts'
+import { PLAYER_COLORS, raceColor } from './palette.ts'
 
 /** The six base-game leaders, keyed by their asset-folder slug (== `heroes/<slug>.png`'s
  *  basename). */
@@ -120,6 +120,41 @@ export function factionFromHeroArt(heroArt: string | undefined): Faction {
 /** `heroArt` -> that leader's faction color (a `PLAYER_COLORS` hex string). */
 export function factionColorFromHeroArt(heroArt: string | undefined): string {
   return FACTION_COLOR_BY_SLUG[leaderSlugFromHeroArt(heroArt)]
+}
+
+/**
+ * A unit/card owner's colour **by FACTION**, with a race fallback — the combat viewport's colour
+ * source, and the map's rule stated once so the two agree.
+ *
+ * ## Why this exists
+ *
+ * Reported from live play: *"Combat ui: the units are always blue and red and not in the colors of
+ * the factions."* They were, and the two words are the whole diagnosis — red and blue are
+ * `PLAYER_COLORS[0]` and `[1]`, i.e. the first two SEATS.
+ *
+ * The combat surfaces resolved colour through `palette.ts`'s `ownerColor(colorIndexById, …)`, which
+ * keys on `PlayerSummary.colorIndex` — and `projectView` sets that to the player's **turn-order
+ * position** (`colorIndex: i`), explicitly "stable across seats". So in any two-player game the
+ * units were red and blue no matter who was playing whom. The MAP never had this problem because it
+ * goes through `factionColorFromHeroArt` instead (`scene/map/ownerColor.ts`'s `makeOwnerVisuals`),
+ * so the same unit was one colour on the board and another in combat.
+ *
+ * ## The fallback is deliberately NOT the faction default
+ *
+ * An owner absent from `players` cannot be attributed, and `factionColorFromHeroArt(undefined)`
+ * answers with `DEFAULT_LEADER_SLUG`'s colour — which would paint every unattributable owner the
+ * SAME colour, including both sides of a battle. `raceColor(race)` keeps them distinguishable and
+ * is the degrade `ownerColor` already used, so nothing about the unknown-owner case changes.
+ *
+ * Curried over the player list so a caller resolves the map once per render rather than per unit,
+ * matching `scene/map/ownerColor.ts`'s own `makeColorOf` shape.
+ */
+export function makeFactionColorOf(
+  players: readonly { id: string; heroArt?: string }[],
+): (owner: string, race: Race) => string {
+  const heroArtById = new Map(players.map((p) => [p.id, p.heroArt]))
+  return (owner, race) =>
+    heroArtById.has(owner) ? factionColorFromHeroArt(heroArtById.get(owner)) : raceColor(race)
 }
 
 /** `heroArt` -> the public model url for that leader's race's unit token. */

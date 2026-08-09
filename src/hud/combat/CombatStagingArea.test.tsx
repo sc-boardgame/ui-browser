@@ -67,6 +67,7 @@ vi.mock('../../scene/map/tokens/UnitModel', () => ({
 }))
 
 import { playerColor, raceColor } from '../../state/palette'
+import { factionColorFromHeroArt } from '../../state/factions'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import type { PlayerSummary } from '../../engine/types'
@@ -183,11 +184,23 @@ describe('CombatStagingArea — the tiles are real StagingTiles carrying a real 
     expect(new Set(capturedModels.map((m) => m.modelUrl)).size).toBe(2)
   })
 
-  it('colours a unit through playerColor(colorIndex) when the owner resolves in gameStore.players', () => {
-    useGameStore.setState({ players: [player('p-viewer', 4)] })
+  it('colours a unit by its owner`s FACTION, not by its seat index', () => {
+    // > **CORRECTION** (maintainer: *"the units are always blue and red and not in the colors of the
+    // > factions"*). This asserted `playerColor(colorIndex)` — and `colorIndex` is `projectView`'s
+    // > TURN-ORDER POSITION, so in any two-player game the units were `PLAYER_COLORS[0]` and `[1]`
+    // > (red and blue) regardless of who was playing. The map never had this problem because it
+    // > resolves through `factionColorFromHeroArt`; the same unit was one colour on the board and
+    // > another in combat.
+    // >
+    // > Seeded with a REAL leader slug, so the expected value comes from the faction table rather
+    // > than a literal: `colorIndex` is deliberately set to something that would give a different
+    // > answer, and the assertion still passes.
+    const tassadar = { ...player('p-viewer', 4), heroArt: '/assets/heroes/tassadar.png' }
+    useGameStore.setState({ players: [tassadar] })
     useCombatStore.setState(battle())
     mount('viewer')
-    expect(capturedModels.every((m) => m.color === playerColor(4))).toBe(true)
+    expect(capturedModels.every((m) => m.color === factionColorFromHeroArt(tassadar.heroArt))).toBe(true)
+    expect(capturedModels.every((m) => m.color !== playerColor(4))).toBe(true)
   })
 
   it('degrades to raceColor(unit.race) when the owner is not in gameStore.players (never throws)', () => {

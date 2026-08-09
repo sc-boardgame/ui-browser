@@ -1,20 +1,6 @@
+import { raceColor } from './palette'
 import { describe, expect, it } from 'vitest'
-import {
-  DEFAULT_LEADER_SLUG,
-  FACTION_BY_SLUG,
-  FACTION_COLOR_BY_FACTION,
-  FACTION_COLOR_BY_SLUG,
-  LEADER_SLUGS,
-  RACE_BY_SLUG,
-  SLUG_BY_FACTION,
-  UNIT_MODEL_BY_RACE,
-  factionColorFromFaction,
-  factionColorFromFactionOrUndefined,
-  factionColorFromHeroArt,
-  factionFromHeroArt,
-  leaderSlugFromHeroArt,
-  unitModelUrlFromHeroArt,
-} from './factions'
+import { DEFAULT_LEADER_SLUG, FACTION_BY_SLUG, FACTION_COLOR_BY_FACTION, FACTION_COLOR_BY_SLUG, LEADER_SLUGS, RACE_BY_SLUG, SLUG_BY_FACTION, UNIT_MODEL_BY_RACE, factionColorFromFaction, factionColorFromFactionOrUndefined, factionColorFromHeroArt, factionFromHeroArt, leaderSlugFromHeroArt, makeFactionColorOf, unitModelUrlFromHeroArt } from './factions'
 import { PLAYER_COLORS } from './palette'
 
 const EXPECTED = {
@@ -171,5 +157,62 @@ describe('factionColorFromFactionOrUndefined', () => {
     expect(factionColorFromFactionOrUndefined(null)).toBeUndefined()
     expect(factionColorFromFactionOrUndefined('')).toBeUndefined()
     expect(factionColorFromFactionOrUndefined('nobody')).toBeUndefined()
+  })
+})
+
+/**
+ * `makeFactionColorOf` — the combat viewport's colour source, added after the maintainer reported
+ * *"Combat ui: the units are always blue and red and not in the colors of the factions."*
+ *
+ * They were: combat resolved colour from `PlayerSummary.colorIndex`, which `projectView` sets to
+ * TURN-ORDER POSITION, so a two-player game got `PLAYER_COLORS[0]` and `[1]` — red and blue — no
+ * matter who was playing. The map was already faction-based, so the same unit was one colour on the
+ * board and another in combat.
+ */
+describe('makeFactionColorOf', () => {
+  const p = (id: string, heroArt?: string) => ({ id, heroArt })
+
+  it('answers with the FACTION`s colour, not any seat index', () => {
+    const colorOf = makeFactionColorOf([p('a', '/assets/heroes/tassadar.png')])
+    expect(colorOf('a', 'terran')).toBe(FACTION_COLOR_BY_SLUG.tassadar)
+  })
+
+  it('gives two players of DIFFERENT factions different colours — regardless of seat order', () => {
+    // The defect in one row: seat colours are a function of position, so they can never disagree
+    // with position. Faction colours can, and must.
+    const colorOf = makeFactionColorOf([
+      p('first', '/assets/heroes/aldaris.png'),
+      p('second', '/assets/heroes/queenofblades.png'),
+    ])
+    expect(colorOf('first', 'protoss')).toBe(FACTION_COLOR_BY_SLUG.aldaris)
+    expect(colorOf('second', 'zerg')).toBe(FACTION_COLOR_BY_SLUG.queenofblades)
+    expect(colorOf('first', 'protoss')).not.toBe(colorOf('second', 'zerg'))
+  })
+
+  it('gives two players of the SAME faction the same colour — the whole point of faction identity', () => {
+    const colorOf = makeFactionColorOf([
+      p('x', '/assets/heroes/tassadar.png'),
+      p('y', '/assets/heroes/tassadar.png'),
+    ])
+    expect(colorOf('x', 'protoss')).toBe(colorOf('y', 'protoss'))
+  })
+
+  it('falls back to the RACE colour for an owner absent from the roster', () => {
+    // Deliberately not the faction default: `factionColorFromHeroArt(undefined)` answers with
+    // `DEFAULT_LEADER_SLUG`'s colour, which would paint every unattributable owner the same —
+    // including both sides of a battle. `raceColor` keeps them distinguishable, and is the degrade
+    // the combat surfaces already had.
+    const colorOf = makeFactionColorOf([p('known', '/assets/heroes/tassadar.png')])
+    expect(colorOf('stranger', 'zerg')).toBe(raceColor('zerg'))
+    expect(colorOf('stranger', 'terran')).not.toBe(colorOf('stranger', 'zerg'))
+  })
+
+  it('a KNOWN owner with unusable heroArt takes the faction default, not the race colour', () => {
+    // The two degrades are different questions: "who is this?" (unknown -> race) versus "what is
+    // this player's faction?" (unresolvable -> the default leader). Conflating them would make a
+    // seated player with broken art look like a stranger.
+    const colorOf = makeFactionColorOf([p('seated', undefined)])
+    expect(colorOf('seated', 'zerg')).toBe(factionColorFromHeroArt(undefined))
+    expect(colorOf('seated', 'zerg')).not.toBe(raceColor('zerg'))
   })
 })

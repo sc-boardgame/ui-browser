@@ -67,6 +67,7 @@ vi.mock('../../scene/map/tokens/UnitModel', () => ({
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { buildUnitNameMap, unitDisplayName } from '../../scene/map/tokens/unitDisplayName'
 import { playerColor, raceColor } from '../../state/palette'
+import { factionColorFromHeroArt } from '../../state/factions'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { supportersBySide } from '../../state/combatModel'
 import { useGameStore } from '../../state/gameStore'
@@ -387,14 +388,20 @@ describe('CombatUnitSlots — item 2: units face each other (doc 10 §2.2)', () 
   })
 })
 
-describe('CombatUnitSlots — colour: playerColor(colorIndex), degrading to raceColor(unit.race)', () => {
-  it('resolves a seeded owner through gameStore.players -> playerColor(colorIndex)', () => {
-    useGameStore.setState({ players: [player(DEFENDER, 3)] })
+describe('CombatUnitSlots — colour: the owner`s FACTION, degrading to raceColor(unit.race)', () => {
+  it('resolves a seeded owner through gameStore.players -> its FACTION colour', () => {
+    // > **CORRECTION** — see `CombatStagingArea.test.tsx`'s own note. `colorIndex` is turn-order
+    // > position, so this asserted red-or-blue-by-seat: exactly the reported defect. The
+    // > `colorIndex` below is left at a value that would give a DIFFERENT answer, so the row fails
+    // > if the seat path ever comes back.
+    const aldaris = { ...player(DEFENDER, 3), heroArt: '/assets/heroes/aldaris.png' }
+    useGameStore.setState({ players: [aldaris] })
     const s = canonicalBattle()
     useCombatStore.setState(s)
     mount(tableFor(s))
     const viewerModel = capturedModels.find((m) => m.modelUrl === unitModelFor('marine', 'terran').url)
-    expect(viewerModel?.color).toBe(playerColor(3))
+    expect(viewerModel?.color).toBe(factionColorFromHeroArt(aldaris.heroArt))
+    expect(viewerModel?.color).not.toBe(playerColor(3))
   })
 
   it('degrades to raceColor(unit.race) for an owner with no gameStore.players entry (never throws)', () => {

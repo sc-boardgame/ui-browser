@@ -155,7 +155,7 @@ import { useCombatStore, selectHand } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
 import { playerIdForSide, viewerBattleSide } from '../../state/combatModel'
-import { playerColor } from '../../state/palette'
+import { makeFactionColorOf } from '../../state/factions'
 import { useCombatDrag } from './combatDragApi'
 import { combatCardPlacementSide } from './combatDrop'
 import { COMBAT_HAND_CONFIG, combatHandMaxFanWidthPx } from './combatHandConfig'
@@ -213,10 +213,10 @@ export function CombatHands() {
   const catalogCards = useGameStore((s) => s.catalog.cards)
   const { startDrag } = useCombatDrag()
 
-  const colorIndexById = useMemo(
-    () => new Map(players.map((p) => [p.id as string, p.colorIndex])),
-    [players],
-  )
+  // [maintainer] FACTION colour, not seat colour — the drag ghost of a played combat card must
+  // match the unit colours beside it, and `colorIndex` is turn-order position. See
+  // `makeFactionColorOf`'s own note.
+  const colorOf = useMemo(() => makeFactionColorOf(players), [players])
 
   const viewportWidth = useViewportWidth()
   const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(viewportWidth) }
@@ -231,8 +231,12 @@ export function CombatHands() {
   // this is no longer shared between two call sites.
   function buildDragPayload(id: CardId, ownerId: string): CombatCardDragPayload {
     const art = catalogCards[id]?.art ?? null
-    const colorIndex = colorIndexById.get(ownerId)
-    const color = colorIndex !== undefined ? playerColor(colorIndex) : COMBAT_HAND_DRAG_FALLBACK_COLOR
+    // The owner's race is not carried on a hand card, so the unknown-owner degrade stays this
+    // surface's own fallback rather than `makeFactionColorOf`'s race one — `''` is never a real
+    // player id, so an owner absent from `players` takes the fallback exactly as before.
+    const color = players.some((p) => (p.id as string) === ownerId)
+      ? colorOf(ownerId, 'terran')
+      : COMBAT_HAND_DRAG_FALLBACK_COLOR
     return { kind: 'combatCard', cardId: id, from: { kind: 'hand' }, art, color }
   }
 

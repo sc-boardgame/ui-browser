@@ -74,7 +74,7 @@
  *
  * Everything about rendering one is therefore already written above: it is `placedUnits`' ordinary
  * entry, at its ordinary `combatSlots` position, through the ordinary `UnitModel`/`unitModelFor`/
- * `ownerColor` path at ordinary opacity. **Exactly two things differ**, both local to this file:
+ * faction-colour path at ordinary opacity. **Exactly two things differ**, both local to this file:
  *
  *  1. `COMBAT_UNIT_DESTROYED_TILT` is applied as the outer group's **X** rotation, beside the
  *     existing `COMBAT_UNIT_FACING` Y rotation — see that constant for the axis/sign derivation and
@@ -90,7 +90,7 @@
  *
  * Every unit renders through `scene/map/tokens/UnitModel.tsx` (the SAME component the map paints its
  * own tokens with) via `unitModelFor(unit.unitDefId, unit.race)` — the documented helper for a WIRE
- * unit id. Colour is `state/palette.ts`'s `ownerColor()`, resolved `owner -> gameStore.players ->
+ * unit id. Colour is `state/factions.ts`'s `makeFactionColorOf()`, resolved `owner -> gameStore.players ->
  * colorIndex -> playerColor(colorIndex)` exactly as `CombatStagingArea.tsx` (B.6) already does,
  * degrading to `raceColor(unit.race)` when the owner has no seeded `PlayerSummary`. `CombatUnit` has
  * **no colour field of its own** — do not read a `unit.colorIndex` that does not exist.
@@ -183,7 +183,10 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { UnitModel } from '../../scene/map/tokens/UnitModel'
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { buildUnitNameMap, unitDisplayName } from '../../scene/map/tokens/unitDisplayName'
-import { ownerColor } from '../../state/palette'
+// [maintainer: "the units are always blue and red and not in the colors of the factions"]
+// FACTION colour, not seat colour — see `makeFactionColorOf`'s own note for why
+// `ownerColor`/`colorIndex` was always red-and-blue in a two-player game.
+import { makeFactionColorOf } from '../../state/factions'
 import { useCombatStore } from '../../state/combatStore'
 import { sideOfUnit, supportersBySide } from '../../state/combatModel'
 import { useGameStore } from '../../state/gameStore'
@@ -520,10 +523,7 @@ export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
     s.dragging && s.payload?.kind === 'combatUnit' ? s.payload.unitId : null,
   )
 
-  const colorIndexById = useMemo(
-    () => new Map(players.map((p) => [p.id as string, p.colorIndex])),
-    [players],
-  )
+  const colorOf = useMemo(() => makeFactionColorOf(players), [players])
   const unitNameMap = useMemo(() => buildUnitNameMap(buildTracks), [buildTracks])
 
   const slotsByKey = useMemo(() => {
@@ -560,12 +560,12 @@ export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
     const slot = slotsByKey.get(slotKey(row, side, kind, index))
     if (!slot) return null // table/store disagreement — never render at a guessed position
 
-    const color = ownerColor(colorIndexById, unit.owner, unit.race)
+    const color = colorOf(unit.owner, unit.race)
     const { url, scale } = unitModelFor(unit.unitDefId, unit.race)
     const name = unitDisplayName(unit.unitDefId, unitNameMap, catalogUnits)
     const rotationY = sideSign(side) * COMBAT_UNIT_FACING
     // A destroyed unit stays at the slot it died in, at full opacity, rendered through the very
-    // same `UnitModel`/`unitModelFor`/`ownerColor` path a live one is (H4 — a wreck is the unit's
+    // same `UnitModel`/`unitModelFor`/faction-colour path a live one is (H4 — a wreck is the unit's
     // own model, never a placeholder). The ONLY difference is this X tilt, and that it is inert.
     const rotation: [number, number, number] = [
       unit.destroyed === true ? COMBAT_UNIT_DESTROYED_TILT : 0,

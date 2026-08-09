@@ -25,7 +25,7 @@
  * `unitDisplayName` (`scene/map/tokens/unitDisplayName.ts`, the same lookup the map's own hover
  * tooltip uses — never a raw id, never a race-generic fallback) supplies the tile's printed label.
  *
- * ## Colour — `ownerColor()`, with an honest degrade
+ * ## Colour — the owner's FACTION, with an honest degrade
  *
  * `CombatUnit` carries `owner` (a bare `PlayerId`), not a `colorIndex` — `state/gameStore.ts`'s
  * `players: PlayerSummary[]` is where that lives (the same bridge `CombatHands.tsx`'s
@@ -36,7 +36,7 @@
  * falls back to `raceColor(unit.race)` — still `state/palette.ts`, still a real per-race
  * `playerColor()` index, never a hard-coded/guessed hex (the same two-step "resolve, then degrade,
  * never throw" shape `CombatHands.tsx`'s `cardBackArtFromHeroArt` fallback and
- * `unitDisplayName`'s own chain both already use). `state/palette.ts`'s `ownerColor()` is this exact
+ * `unitDisplayName`'s own chain both already use). `state/factions.ts`'s `makeFactionColorOf()` is this exact
  * two-step lookup, consolidated (post-playtest) from what used to be a verbatim-copied local
  * `unitColor` here and in `CombatUnitSlots.tsx`.
  *
@@ -170,7 +170,10 @@ import { StagingTile } from '../common/staging/StagingTile'
 import { UnitModel } from '../../scene/map/tokens/UnitModel'
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { buildUnitNameMap, unitDisplayName } from '../../scene/map/tokens/unitDisplayName'
-import { ownerColor } from '../../state/palette'
+// [maintainer: "the units are always blue and red and not in the colors of the factions"]
+// FACTION colour, not seat colour — see `makeFactionColorOf`'s own note for why
+// `ownerColor`/`colorIndex` was always red-and-blue in a two-player game.
+import { makeFactionColorOf } from '../../state/factions'
 import { selectStaging, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { useCombatDrag } from './combatDragApi'
@@ -298,10 +301,7 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
   const draftRows = useCombatPairDraftStore((s) => s.rows)
   const drafted = useMemo(() => draftedUnitIds(draftRows), [draftRows])
 
-  const colorIndexById = useMemo(
-    () => new Map(players.map((p) => [p.id as string, p.colorIndex])),
-    [players],
-  )
+  const colorOf = useMemo(() => makeFactionColorOf(players), [players])
   const unitNameMap = useMemo(() => buildUnitNameMap(buildTracks), [buildTracks])
 
   return (
@@ -320,7 +320,7 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
           // unit, one place on screen.
           if (drafted.has(unit.id)) return null
 
-          const color = ownerColor(colorIndexById, unit.owner, unit.race)
+          const color = colorOf(unit.owner, unit.race)
           const label = unitDisplayName(unit.unitDefId, unitNameMap, catalogUnits)
           return (
             <CombatStagingUnitTile

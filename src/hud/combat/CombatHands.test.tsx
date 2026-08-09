@@ -40,7 +40,7 @@ import type { CardDef, PlayerSummary } from '../../engine/types'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
-import { playerColor } from '../../state/palette'
+import { factionColorFromHeroArt } from '../../state/factions'
 import { computeHandLayout, handContainerWidth, handRestStep } from '../common/handLayout'
 import { PopLayerProvider } from '../common/PopLayer'
 import { CombatDragContext } from './combatDragApi'
@@ -444,7 +444,10 @@ describe('CombatHands — hand cards become drag sources (K.2, doc 09 §1.3 turn
     useCombatStore.setState(battle({ step: 'PLACE_COMBAT_CARDS', awaiting: 'ATTACKER' }))
     useGameStore.setState((s) => ({
       ...s,
-      players: [playerWithColor('p-viewer', 3, '/assets/heroes/mengsk.png')],
+      // A REAL leader slug: `mengsk.png` is not one (the slug is `arcturusmengsk`), so it
+      // silently exercised `factionColorFromHeroArt`'s default-leader fallback instead of a
+      // faction lookup — which would have made the assertion below pass for the wrong reason.
+      players: [playerWithColor('p-viewer', 3, '/assets/heroes/tassadar.png')],
     }))
     mount(startDrag)
 
@@ -465,7 +468,11 @@ describe('CombatHands — hand cards become drag sources (K.2, doc 09 §1.3 turn
       cardId: V1,
       from: { kind: 'hand' },
       art: '/assets/cards/combat/101.jpg',
-      color: playerColor(3),
+      // > **CORRECTION** (maintainer: *"the units are always blue and red and not in the colors of
+      // > the factions"*). Was `playerColor(3)` — a SEAT colour, from `colorIndex`, which is
+      // > turn-order position. The drag ghost of a played combat card has to match the unit colours
+      // > beside it, so it moved to the faction table with everything else in the viewport.
+      color: factionColorFromHeroArt('/assets/heroes/tassadar.png'),
     })
     expect(x).toBe(11)
     expect(y).toBe(22)
