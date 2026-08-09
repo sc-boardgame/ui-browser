@@ -181,3 +181,62 @@
 .live-toast > div:first-child {
   font-weight: 600;
 }
+
+/* ── event notices (top-right of the map viewport) ────────────────────────────────────────────
+   Maintainer request: *"In the top right corner of the map viewport, every time an event is sent to
+   the client, write the message there in a 'redish' message box. The message stays there for 2
+   seconds and then disappears. If multiple messages occur at once, make the new message appear at
+   the top and existing messages will be moved down."*
+
+   Positioned against the same edges the console panel uses (`--hud-gap` + the safe-area insets,
+   below the top bar) so it reads as part of the same chrome rather than floating at a second set of
+   margins — `ConsolePanel.css` is the reference for that expression.
+
+   ⚠ NEWEST-AT-TOP IS NOT DONE HERE. `eventNotices.ts`'s `push` PREPENDS, so the array is already
+   newest-first and a plain `column` renders it correctly. Doing it with `column-reverse` instead
+   would put the ordering in two places — the store's and the stylesheet's — and they would disagree
+   the first time either changed. The store's own test pins the order; this rule just lays it out.
+
+   `pointer-events: none`, like `.live-toasts`: a notice is narration and must never eat a click
+   meant for the board underneath it, least of all when six of them are stacked over the corner.
+
+   Sized with `--ui-scale`/`--ui-font-scale` from the start rather than in a later phone pass (the
+   defect three other surfaces in this repo shipped): both are exactly `1` at >=1280x720. */
+.live-event-notices {
+  position: fixed;
+  top: calc(var(--topbar-h) + var(--safe-top) + var(--hud-gap));
+  right: calc(var(--hud-gap) + var(--safe-right));
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--ui-scale));
+  pointer-events: none;
+  /* Under the console panel's tier (`--z-pop-raised` + 1) and above ordinary HUD chrome, so the
+     console — which opens over this same corner — covers it rather than fighting it. */
+  z-index: var(--z-hud-pop);
+  max-width: min(calc(320px * var(--ui-scale)), 60vw);
+}
+
+.live-event-notice {
+  /* "Redish", matching `.live-toast`'s own red family rather than inventing a second one. */
+  background: rgba(96, 26, 30, 0.94);
+  color: #ffe4e4;
+  border: 1px solid rgba(214, 96, 96, 0.55);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  padding: calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale));
+  font: calc(11px * var(--ui-font-scale)) / 1.4 var(--console-font);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  animation: live-event-notice-in 140ms ease-out;
+}
+
+@keyframes live-event-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
