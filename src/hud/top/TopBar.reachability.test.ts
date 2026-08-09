@@ -133,9 +133,16 @@ describe('the menu button clears every full-screen surface', () => {
     // > a SIBLING of `.hud-topbar`, rendered from the same fragment. Asserted on the SOURCE because
     // > this is a DOM-shape fact and jsdom — no layout, no painting, `css: false` — cannot observe
     // > its consequence by any other means.
+    // Comments stripped first: this file's own headers quote both class names while explaining
+    // them, and a doc comment must never be read as markup. (An earlier draft matched the literal
+    // tag `<div className="hud-topbar__menu">` and broke the moment that className became a
+    // template literal — the assertion is about STRUCTURE, so it must not depend on the attribute's
+    // spelling.)
     const tsx = readFileSync(resolve(SRC, 'hud/top/TopBar.tsx'), 'utf8')
-    const bar = tsx.indexOf('<div className="hud-topbar">')
-    const menu = tsx.indexOf('<div className="hud-topbar__menu">')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|[^:])\/\/[^\n]*/g, '$1')
+    const bar = tsx.search(/<div className="hud-topbar"/)
+    const menu = tsx.search(/<div className=[{"]?[^>]*hud-topbar__menu[^>]*>/)
     expect(bar, 'no .hud-topbar element').toBeGreaterThan(-1)
     expect(menu, 'no .hud-topbar__menu element').toBeGreaterThan(-1)
     // The bar's own closing tag must come BEFORE the menu opens — i.e. they are siblings.
@@ -158,6 +165,21 @@ describe('the menu button clears every full-screen surface', () => {
     const m = /z-index:\s*calc\(var\(--z-pop-raised\)\s*\+\s*(\d+)\)/.exec(panel)
     expect(m, '.console-panel no longer declares a raised tier').toBeTruthy()
     expect(menuZ()).toBeGreaterThan(tiers().raised + Number(m![1]))
+  })
+
+  it('is hidden on a PHONE while the console is full-screen — and only there', () => {
+    // Maintainer: the console goes edge-to-edge on a phone, so a lone menu button floating over it
+    // is noise. The rule is a pair — the `--console-open` modifier (React state, pinned in
+    // `TopBar.test.tsx`) AND the phone media query — and this asserts the CSS half plus, crucially,
+    // that it is SCOPED: an unconditional `.hud-topbar__menu--console-open { display: none }` would
+    // hide the button on desktop too, where the console is a corner panel with map around it.
+    const css_ = stripComments(css('hud/top/TopBar.css'))
+    const rule = /@media[^{]*\{[^@]*?\.hud-topbar__menu--console-open\s*\{[^}]*display:\s*none[^}]*\}/.exec(css_)
+    expect(rule, 'no phone-scoped rule hiding the menu behind an open console').toBeTruthy()
+    expect(rule![0]).toContain('max-width: 767.98px')
+    // …and never outside a media query.
+    const unscoped = /(^|\})\s*\.hud-topbar__menu--console-open\s*\{/.exec(css_)
+    expect(unscoped, 'the hide is not scoped to phone viewports').toBeNull()
   })
 
   it('DOES now outrank the destructive confirm — the accepted trade-off, asserted not assumed', () => {

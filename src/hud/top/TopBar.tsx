@@ -76,6 +76,22 @@ const PHASES: Phase[] = ['PLANNING', 'EXECUTION', 'REGROUPING']
 export function TopBar() {
   const phase = useGameStore((s) => s.phase)
   const [menuOpen, setMenuOpen] = useState(false)
+  /**
+   * [maintainer] *"On mobile the console stretches over the entire width of the screen - the menu
+   * icon should NOT be visible here."*
+   *
+   * The state half of that rule. The VIEWPORT half is a media query in `TopBar.css`, because the
+   * two conditions are genuinely different kinds of fact and each belongs where it can be
+   * expressed: React knows whether the console is open, CSS knows whether the console is
+   * full-bleed. Reading the phone threshold in TS would mean a resize listener re-rendering the top
+   * bar to answer a question a media query answers for free.
+   *
+   * ⚠ This does NOT weaken "the menu can always be opened". It hides the button only while the
+   * console — the thing the menu exists to reach — is already open and filling the screen, and that
+   * panel carries its own × to close. `TopBar.reachability.test.ts` still holds in every other
+   * state.
+   */
+  const consoleOpen = useConsoleStore((s) => s.open)
 
   const specialLabel = phase === 'SETUP' ? 'Setup' : phase === 'GAME_OVER' ? 'Game Over' : null
 
@@ -137,7 +153,7 @@ export function TopBar() {
         </div>
 
       </div>
-      <div className="hud-topbar__menu">
+      <div className={`hud-topbar__menu${consoleOpen ? ' hud-topbar__menu--console-open' : ''}`}>
         <button
           type="button"
           className="hud-topbar__menu-button"

@@ -95,6 +95,27 @@
   }
 }
 
+/* [maintainer] *"On mobile the console stretches over the entire width of the screen - the menu
+   icon should NOT be visible here."*
+
+   On a phone the console is full-bleed (`ConsolePanel.css`'s own phone rule: `inset: 0`), and the
+   menu sits at `--z-menu` — above everything, deliberately — so it floated over the console as a
+   lone button on an otherwise full-screen panel.
+
+   Split by what each side knows: the `--console-open` modifier is React's (only it knows
+   `consoleStore.open`), the media query is CSS's (only it knows the panel is full-bleed at this
+   size). On DESKTOP the console is a corner panel with map around it, so the menu stays visible
+   there — which is why this is not simply "hide the menu whenever the console is open".
+
+   `display: none` rather than `visibility`/opacity: the popover is a child, so one declaration
+   takes the button and any open menu with it, and nothing invisible is left holding pointer events
+   over the console's own chrome. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .hud-topbar__menu--console-open {
+    display: none;
+  }
+}
+
 .hud-topbar__menu-button {
   width: 34px;
   height: 30px;

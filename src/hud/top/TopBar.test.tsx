@@ -116,6 +116,52 @@ describe('<TopBar> — the menu items', () => {
   })
 })
 
+/**
+ * Maintainer: *"On mobile the console stretches over the entire width of the screen - the menu icon
+ * should NOT be visible here."*
+ *
+ * The rule is a PAIR — console open (React state) AND phone-sized viewport (a media query) — and
+ * only the first half is observable in jsdom, which applies no stylesheet (`css: false`) and
+ * evaluates no media query. So these rows pin the modifier class, and `TopBar.reachability.test.ts`
+ * reads the stylesheet for the rule that consumes it. Stated rather than left looking like a test
+ * of the visual outcome, which it is not and cannot be here.
+ */
+describe('<TopBar> — the menu hides behind a full-screen console', () => {
+  it('carries no modifier while the console is closed', () => {
+    expect(useConsoleStore.getState().open).toBe(false)
+    const menu = document.querySelector('.hud-topbar__menu')!
+    expect(menu.className).not.toContain('hud-topbar__menu--console-open')
+  })
+
+  it('carries the --console-open modifier once the console opens', () => {
+    act(() => {
+      useConsoleStore.setState({ open: true })
+    })
+    const menu = document.querySelector('.hud-topbar__menu')!
+    expect(menu.className).toContain('hud-topbar__menu--console-open')
+  })
+
+  it('drops it again when the console closes — the button comes back', () => {
+    act(() => {
+      useConsoleStore.setState({ open: true })
+    })
+    act(() => {
+      useConsoleStore.setState({ open: false })
+    })
+    const menu = document.querySelector('.hud-topbar__menu')!
+    expect(menu.className).not.toContain('hud-topbar__menu--console-open')
+  })
+
+  it('still RENDERS the button — this is a CSS hide, not an unmount', () => {
+    // Load-bearing: on DESKTOP the same state must leave the menu visible (the console is a corner
+    // panel there), so the component must not remove it. Only the phone media query hides it.
+    act(() => {
+      useConsoleStore.setState({ open: true })
+    })
+    expect(document.querySelector('.hud-topbar__menu-button')).not.toBeNull()
+  })
+})
+
 describe('<TopBar> — "Open Manager"', () => {
   it('opens the configured manager in a NEW TAB, with noopener', () => {
     // The maintainer's ruling: a new tab, not a redirect — a player looking something up must not
