@@ -12,7 +12,13 @@ import {
   restorePlacedItem,
 } from './buildComposition'
 import type { DropRect, PlacedItem, PlacementModalRect } from './buildComposition'
-import { BUILDING_PLACEMENT, STAGING_PLACEMENT, RESOURCE_BUILD_PLACEMENT } from './buildLayout'
+// The three `ModalPlacement` objects are deliberately NOT imported any more: this section used to
+// resolve their CSS strings with `Number.parseFloat`, which returns `NaN` for every `calc()`/
+// `min()`/`max()`/`auto` they have carried since Iteration 6 — see the long comment on the rects
+// below. It reads the pure resolvers instead, which are the same numbers pinned against those
+// strings in `buildLayout.test.ts`.
+import { bottomBarHeightPx, buildPanelEdgesPx, stagingRectPx } from './buildLayout'
+import { computeUiScale } from '../../state/uiScale'
 import { useBuildStore } from './buildStore'
 
 const item = (over: Partial<PlacedItem> = {}): PlacedItem => ({
@@ -245,17 +251,78 @@ describe('buildStore.restoreItem', () => {
 const VW = 1600 / 100
 const VH = 900 / 100
 
-/** Resolve a `ModalPlacement`'s vw/vh strings to a screen rect at 1600×900. */
-function rectOf(p: { top: string; left: string; right: string; width: string; height: string }): DropRect {
-  const num = (s: string) => Number.parseFloat(s)
-  const width = num(p.width) * VW
-  const left = p.left === 'auto' ? 1600 - num(p.right) * VW - width : num(p.left) * VW
-  return { left, top: num(p.top) * VH, width, height: num(p.height) * VH }
+/**
+ * ⚠️ **REPAIRED, in the Build-overlay live-device fix pass, and the repair is the interesting part.**
+ *
+ * This block used to resolve the three placements with
+ * `Number.parseFloat(placement.width) * VW` — a helper that is only correct while every field is
+ * spelled as a bare `Nvw`/`Nvh`. Iteration 6 and then Iteration 13's M8 rewrote those fields as
+ * `calc(...)`, `min(...)`, `max(...)` and `auto`, and `parseFloat` answers **`NaN`** for every one
+ * of them. So `RESOURCES_RECT` has been `{left: 16, top: 22.5, width: NaN, height: NaN}` and
+ * `STAGING_RECT` `{left: NaN, width: NaN}` ever since — and the suite went on passing, because
+ * `dropPositionInRect`'s range checks (`x < 0 || x > 1`) are all FALSE for `NaN`, so a `NaN` rect
+ * silently reports "the pointer is inside me" for every coordinate on earth.
+ *
+ * Two of the four assertions below were therefore vacuous, and one of them was asserting something
+ * *false*: `20vw` of 1600px is 320px, but the Resources panel has ended at **274px** since
+ * Iteration 6 replaced its `27vw` width with a content-derived 258px. The "sanity check" that the
+ * planet is inside the panel passed on `NaN` arithmetic alone.
+ *
+ * The rects are now built from `buildLayout.ts`'s own pure resolvers — `buildPanelEdgesPx` and
+ * `stagingRectPx`, the same functions `buildLayout.test.ts` pins against the shipped CSS strings
+ * with a real expression evaluator. That removes the parser (there is nothing left to mis-parse),
+ * and it means these rects follow any future placement change automatically instead of decaying
+ * into `NaN` the next time one is re-spelled. The sample points are moved to coordinates that are
+ * genuinely inside the panels they name; the test INTENT — "a release over a FADED panel submits,
+ * over an OPAQUE one does not" — is unchanged, and is what the assertions still say.
+ */
+const SCALE = computeUiScale(1600, 900)
+const EDGES = buildPanelEdgesPx(1600, SCALE)
+const STAGING = stagingRectPx(1600, 900, SCALE)
+
+/** Resources and Inventory both run from `top: 2.5vh` down to `var(--hud-safe-bottom)`, i.e. to
+ *  the bottom bar's own top edge (plus the device safe-area inset, 0 in a test). */
+const PANEL_TOP = 2.5 * VH
+const PANEL_BOTTOM = 900 - bottomBarHeightPx(900, SCALE)
+
+const RESOURCES_RECT: DropRect = {
+  left: EDGES.resources.left,
+  top: PANEL_TOP,
+  width: EDGES.resources.right - EDGES.resources.left,
+  height: PANEL_BOTTOM - PANEL_TOP,
+}
+const BUILDING_RECT: DropRect = {
+  left: EDGES.inventory.left,
+  top: PANEL_TOP,
+  width: EDGES.inventory.right - EDGES.inventory.left,
+  height: PANEL_BOTTOM - PANEL_TOP,
+}
+const STAGING_RECT: DropRect = {
+  left: STAGING.left,
+  top: STAGING.top,
+  width: STAGING.right - STAGING.left,
+  height: STAGING.bottom - STAGING.top,
 }
 
-const RESOURCES_RECT = rectOf(RESOURCE_BUILD_PLACEMENT as never)
-const BUILDING_RECT = rectOf(BUILDING_PLACEMENT as never)
-const STAGING_RECT = rectOf(STAGING_PLACEMENT as never)
+describe('the rects this section hit-tests against are real, finite geometry', () => {
+  // The guard that would have caught the `NaN` decay the moment M8 landed. Cheap, and it is the
+  // whole reason the four assertions below can be trusted at all.
+  it.each([
+    ['Resources', RESOURCES_RECT],
+    ['Inventory', BUILDING_RECT],
+    ['Staging', STAGING_RECT],
+  ])('%s resolves to a finite, positive rect at 1600×900', (_name, rect) => {
+    for (const v of [rect.left, rect.top, rect.width, rect.height]) expect(Number.isFinite(v)).toBe(true)
+    expect(rect.width).toBeGreaterThan(0)
+    expect(rect.height).toBeGreaterThan(0)
+  })
+
+  it('and they are the shipped placements: Resources 16→274, Staging 282→890, Inventory 898→1576', () => {
+    expect([RESOURCES_RECT.left, RESOURCES_RECT.left + RESOURCES_RECT.width]).toEqual([16, 274])
+    expect([STAGING_RECT.left, STAGING_RECT.left + STAGING_RECT.width]).toEqual([282, 890])
+    expect([BUILDING_RECT.left, BUILDING_RECT.left + BUILDING_RECT.width]).toEqual([898, 1576])
+  })
+})
 
 function faded(rect: DropRect): PlacementModalRect {
   return { ...rect, fadedForPlacementDrag: true }
@@ -265,8 +332,11 @@ function opaque(rect: DropRect): PlacementModalRect {
 }
 
 describe('blockingModalRects (the real-geometry regression)', () => {
-  it('a release over the faded Resources panel — a planet at 20vw/60vh — SUBMITS', () => {
-    const x = 20 * VW
+  // The sample point was `20vw` = 320px, which has been OUTSIDE the Resources panel (16→274px)
+  // since Iteration 6 narrowed it from `27vw` to its content width; the old `NaN` rect hid that.
+  // 10vw = 160px is genuinely inside it, and is the same claim the test always meant to make.
+  it('a release over the faded Resources panel — a planet at 10vw/60vh — SUBMITS', () => {
+    const x = 10 * VW
     const y = 60 * VH
     // Sanity: that point really is inside the shipped Resources placement.
     expect(dropPositionInRect(RESOURCES_RECT, x, y)).not.toBeNull()
@@ -285,7 +355,7 @@ describe('blockingModalRects (the real-geometry regression)', () => {
   })
 
   it('an OPAQUE modal still swallows the release — doc 09 §6\'s intent is intact', () => {
-    const x = 20 * VW
+    const x = 10 * VW
     const y = 60 * VH
     const modals = [opaque(RESOURCES_RECT), faded(BUILDING_RECT)]
     expect(isSubmitRelease(STAGING_RECT, blockingModalRects(modals), x, y)).toBe(false)

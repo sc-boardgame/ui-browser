@@ -11,6 +11,7 @@ import {
   mapDropBandPx,
   resourcesWidthPx,
   space2Px,
+  stagingHeightPx,
   stagingRectPx,
   stagingWidthPx,
 } from './buildLayout'
@@ -237,10 +238,32 @@ describe('the three placements keep the field SHAPES their doc comments depend o
     expect(RESOURCE_BUILD_PLACEMENT.right).toBe('auto')
   })
 
-  it('Staging keeps top: 2.5vh, right: auto and height: 30vh (doc 12 §2.2)', () => {
+  // ⚠️ CHANGED PIN, deliberately — docs .../iteration13/04-milestones.md §6 ("where a pre-existing
+  // test must change, change it in its own commit with the reason stated"). It used to read
+  // `expect(STAGING_PLACEMENT.height).toBe('30vh')`.
+  //
+  // The reason: the maintainer's device report asks for exactly this — *"make overall the staging
+  // area a little bit bigger in height"* — and `'30vh'` alone is what could not deliver it, because
+  // 30vh of a 393px-tall landscape phone is 117.9px against ≈86px of chrome that cannot scale
+  // (text at doc 03 §2.3's floor), leaving a 21.7px drop canvas. `30vh` is still the PREFERRED
+  // height and still the exact resolved height at every viewport ≥720px tall, which is what keeps
+  // the string pin's real content — "Staging is 30vh on desktop" — true; that half is now asserted
+  // NUMERICALLY below (`DESKTOP IS UNTOUCHED`, and the resolved-value pins at five scales), which
+  // is strictly stronger than the string was: a string pin cannot tell `30vh` from `30vh with a
+  // floor that never binds on desktop`, and it is the floor that is the whole change.
+  it('Staging keeps top: 2.5vh and right: auto; its height is 30vh with an unscaled floor and cap', () => {
     expect(STAGING_PLACEMENT.top).toBe('2.5vh')
     expect(STAGING_PLACEMENT.right).toBe('auto')
-    expect(STAGING_PLACEMENT.height).toBe('30vh')
+    expect(STAGING_PLACEMENT.height).toBe('min(max(30vh, 168px), 55vh)')
+  })
+
+  it('the height floor does NOT scale — the panel chrome it pays for is unscalable text', () => {
+    // Doc 03 §2.3 forbids scaling text at or below 16px, and every fixed vertical cost in the
+    // Staging panel (title, area labels, value numbers) is such text. A `calc(168px *
+    // var(--ui-scale))` floor would shrink exactly in step with the thing it exists to clear, i.e.
+    // it would do nothing — the same reasoning doc 03 §6.1's correction (c) applies to the console
+    // panel's width floor. Asserted against the shipped string so the shape cannot revert silently.
+    expect(STAGING_PLACEMENT.height).not.toMatch(/var\(--ui-scale\)/)
   })
 
   it('Inventory keeps right: 1.5vw with width: auto — the trap doc 12 §2.3 documents', () => {
@@ -301,6 +324,10 @@ describe('every placement resolves to what the pure helpers compute — at every
       stagingRectPx(w, h).bottom - stagingRectPx(w, h).top,
       9,
     )
+    // …and against the named mirror directly (hazard H1's third instance): `stagingRectPx` used to
+    // spell the height as a bare `0.3 * h` inline, which no test could distinguish from the CSS
+    // once the CSS stopped being a single `vh` token.
+    expect(resolveCss(STAGING_PLACEMENT.height!, env)).toBeCloseTo(stagingHeightPx(h), 9)
   })
 
   it.each(CASES)('at %d×%d Inventory resolves left/right identically in CSS and TS', (w, h) => {
@@ -394,6 +421,24 @@ describe('DESKTOP IS UNTOUCHED — the resolved rects at 1280×720 are today`s, 
       expect(inventoryLeftEdgePx(w, scale)).toBeCloseTo(0.39 * w + 234 + 40, 9)
     },
   )
+
+  // [live device defect — the staging height floor] The floor's whole safety argument, asserted
+  // rather than assumed: `30vh` of the DOCUMENTED desktop minimum height (720px) is 216px, which
+  // already exceeds the 168px floor, so at every viewport `--ui-scale` calls desktop the height is
+  // exactly `30vh` and the map band below it is untouched. If someone raises the floor past 216 in
+  // future, this fails before the band pins do, and says why.
+  it.each(DESKTOP_VIEWPORTS)('at %d×%d Staging is EXACTLY 30vh — the height floor never binds', (w, h) => {
+    expect(stagingHeightPx(h)).toBeCloseTo(0.3 * h, 9)
+    expect(resolveCss(STAGING_PLACEMENT.height!, envFor(w, h))).toBeCloseTo(0.3 * h, 9)
+    const rect = stagingRectPx(w, h)
+    expect(rect.bottom - rect.top).toBeCloseTo(0.3 * h, 9)
+  })
+
+  it('720px tall is the exact break-even, so the desktop MINIMUM is on the safe side', () => {
+    expect(stagingHeightPx(720)).toBe(216) // 30vh, the shipped value
+    expect(stagingHeightPx(560)).toBe(168) // …and the floor only takes over well below it
+    expect(stagingHeightPx(561)).toBeCloseTo(168.3, 6)
+  })
 
   it.each(DESKTOP_VIEWPORTS)('at %d×%d --bottom-h resolves to its unscaled value', (w, h) => {
     expect(bottomBarHeightPx(h, computeUiScale(w, h))).toBeCloseTo(
@@ -548,6 +593,66 @@ describe('done-when 4 — the band does not regress on desktop', () => {
       const band = mapDropBandPx(w, h)
       const area = (band.right - band.left) * (band.bottom - band.top)
       expect(area, key).toBeGreaterThan(todayArea)
+    }
+  })
+})
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+// [live device defect] *"The staging area in the build menu is WAY too thin ... make overall the
+// staging area a little bit bigger in height."*
+//
+// What these assertions DO prove: the resolved panel height at each reference viewport, that the
+// increase is confined to short viewports, and exactly what it costs the map drop band.
+//
+// What they do NOT prove: that the drop CANVAS inside the panel is any particular number of pixels
+// tall. That is `.staging-modal__*`'s flex layout against unscaled text metrics, and nothing in
+// this repo can measure it — `BuildOverlay.css` is not processed by vitest's `node` environment and
+// jsdom performs no layout (`BuildOverlay.tileOverflow.test.ts`'s header makes the same admission).
+// The ≈86px chrome figure quoted in `buildLayout.ts` is an arithmetic estimate from the shipped
+// rules at a 1.2 default line-height, NOT a measurement, and the floor is sized with that stated
+// uncertainty. Only a device pass can confirm the canvas is comfortable.
+// ═════════════════════════════════════════════════════════════════════════════════════════════
+
+describe('the Staging panel is taller where it was too thin, and nowhere else', () => {
+  it('at 852×393 (landscape phone) it grows 117.9 → 168px; the drop canvas goes ~21.7 → ~82px', () => {
+    expect(stagingHeightPx(393)).toBe(168)
+    expect(0.3 * 393).toBeCloseTo(117.9, 6) // what shipped
+  })
+
+  it('at 393×852 and 820×1180 it is UNCHANGED — 30vh already clears the floor there', () => {
+    expect(stagingHeightPx(852)).toBeCloseTo(255.6, 6)
+    expect(stagingHeightPx(1180)).toBeCloseTo(354, 6)
+  })
+
+  it('the 55vh cap keeps a degenerate viewport from being eaten whole by the floor', () => {
+    // Never binds at any reference viewport (55vh of the shortest, 393px, is 216.2 > 168) …
+    for (const [, h] of REFERENCE_VIEWPORTS) expect(stagingHeightPx(h)).toBeLessThan(0.55 * h + 1e-9)
+    // … but a 200px-tall window gets 110px of panel, not 168px of panel over a vanished map band.
+    expect(stagingHeightPx(200)).toBeCloseTo(110, 9)
+  })
+
+  it('the extra height is paid for out of the map band, and the price is stated', () => {
+    // The band starts at Staging's bottom edge, so this is a genuine trade, not a free win. At
+    // 852×393 it is the only reference viewport that pays anything at all.
+    const band = mapDropBandPx(852, 393)
+    const area = (band.right - band.left) * (band.bottom - band.top)
+    expect(area).toBeCloseTo(48_455, -1)
+    // Still above the pre-M8 baseline the "band GROWS" pin below requires — by ~3%, which is the
+    // margin a future height increase has to spend before that pin must be deliberately rebaselined.
+    expect(area).toBeGreaterThan(47_034)
+    expect(area / 47_034).toBeLessThan(1.05)
+  })
+
+  it('…and no other reference viewport pays anything: the band there is bit-for-bit as it was', () => {
+    for (const [w, h] of [
+      [1280, 720],
+      [1920, 1080],
+      [393, 852],
+      [820, 1180],
+    ] as const) {
+      const band = mapDropBandPx(w, h)
+      // Band top == 2.5vh + 30vh, exactly as before the floor existed.
+      expect(band.top, `${w}x${h}`).toBeCloseTo(0.025 * h + 0.3 * h, 9)
     }
   })
 })

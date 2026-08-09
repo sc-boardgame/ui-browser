@@ -182,6 +182,12 @@ const SCROLL_CONTAINERS: Array<{ file: string; selector: string; value: RegExp; 
   // this sweep's "union" since M8 landed.
   { file: 'hud/build/BuildOverlay.css', selector: '.build-modal__unit-grid', value: /pan-x pan-y/, note: 'Inventory unit grid — M8-owned, scrolls both axes' },
   { file: 'hud/build/BuildOverlay.css', selector: '.build-modal__roster', value: /pan-x pan-y/, note: 'Units-page roster — M8-owned, scrolls both axes' },
+  // Added by the Build-overlay live-device fix ("requested & available resources take too much
+  // space"): the Staging panel's Requested/Available readout can now shrink to the panel, so the
+  // two `Minerals N` / `Gas N` items inside each area scroll horizontally instead of spilling out
+  // of the panel. Registered here because this sweep's whole purpose is that a NEW scroll container
+  // cannot appear without a touch-action decision — it caught this one on its first run.
+  { file: 'hud/build/BuildOverlay.css', selector: '.staging-modal__resource-values', value: /pan-x/, note: 'Staging Requested/Available readout — horizontal only' },
 ]
 
 type Axis = 'x' | 'y'
