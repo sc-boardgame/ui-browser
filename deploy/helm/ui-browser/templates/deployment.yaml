@@ -34,6 +34,11 @@ spec:
              would sit in the ConfigMap and never reach a browser. Computed from the SAME helper
              the ConfigMap renders, so the two cannot disagree. */}}
       {{- $_ := set $podAnnotations "checksum/runtime-config" (include "ui-browser.runtimeConfigJs" . | sha256sum) }}
+      {{- /* The second file in that same ConfigMap, with the same subPath problem and therefore the
+             same fix — both are derived from `manager.url`, so in practice they roll together, but
+             a checksum that covers only half of a ConfigMap is a trap waiting for the day they
+             don't. */}}
+      {{- $_ := set $podAnnotations "checksum/origin-association" (include "ui-browser.webAppOriginAssociation" . | sha256sum) }}
       {{- with $podAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
@@ -123,6 +128,18 @@ spec:
             - name: runtime-config
               mountPath: /usr/share/nginx/html/config.js
               subPath: config.js
+              readOnly: true
+            {{- /*
+            The manager's scope-extension confirmation, from the same ConfigMap and mounted the
+            same way and for the same reason: over the ONE file, because a directory mount on
+            `.well-known/` would be fine today but becomes a trap the moment anything else needs to
+            live there. The image ships a default copy, so this is an override of a file that
+            exists rather than the only copy — which is what keeps nginx's `try_files ... =404`
+            honest instead of turning a chart mistake into an HTML response.
+            */}}
+            - name: runtime-config
+              mountPath: /usr/share/nginx/html/.well-known/web-app-origin-association
+              subPath: web-app-origin-association
               readOnly: true
             {{- if .Values.writableVolumes.enabled }}
             - name: nginx-cache

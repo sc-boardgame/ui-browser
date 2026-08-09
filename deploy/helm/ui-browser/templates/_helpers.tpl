@@ -97,3 +97,27 @@ default rather than reaching `window.open`.
 // edit the value and re-sync. Mounted over the image's own default copy of this file.
 window.__SC_UI_CONFIG__ = {{ toJson $config }};
 {{- end }}
+
+{{/*
+The manager's scope-extension confirmation — `/.well-known/web-app-origin-association`.
+
+The manager's manifest declares THIS origin in `scope_extensions`; this file is how this origin
+confirms it, so that a manager installed to a home screen treats a game opened here as part of
+itself rather than as leaving the app. The handshake is two-sided by design — otherwise any site
+could claim any other — which is why this cannot live on the manager's side alone.
+
+Derived from the SAME `manager.url` value as `/config.js`, so the origin this confirms and the
+manager the menu links to can never drift apart.
+
+`web_app_identity` is the app's manifest `id` RESOLVED — the manager's manifest sets `id: "/"`,
+which resolves against its own origin to `<origin>/`. Hence the `trimSuffix`/append: the value may
+be written with or without a trailing slash in values.yaml, and both must produce exactly one.
+
+⚠️ As of Chromium 138 `scope_extensions` is DESKTOP-ONLY and WebKit has given no signal, so this
+does nothing on a phone today. It is rendered anyway because it is the correct forward-looking way
+to state the relationship and it costs one small file.
+*/}}
+{{- define "ui-browser.webAppOriginAssociation" -}}
+{{- $identity := printf "%s/" (trimSuffix "/" .Values.manager.url) -}}
+{{- dict "web_apps" (list (dict "web_app_identity" $identity)) | toPrettyJson -}}
+{{- end }}
