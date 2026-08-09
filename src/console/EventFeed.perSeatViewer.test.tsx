@@ -4,12 +4,17 @@
  * that there is mixing happening ... that event log entries of one player appear in the event log
  * of another player?"*
  *
- * ## What was wrong, and what was NOT
+ * ## What the tail is now, and why bug #2 is not being re-opened
  *
- * The shared tail is **correct and deliberate**: `consoleStore.eventTail` is one monotonic,
- * seq-deduped accumulation across every seat's stream, and `resetView()` pointedly does not clear it
- * on a seat switch. That is bug #2's fix — before it, switching seats showed only that seat's gappy
- * history. Nothing here undoes it, and one row below asserts it still holds.
+ * The tail is still ONE accumulation across every seat's stream, and `resetView()` still does not
+ * clear it on a seat switch — that is bug #2's fix and it stands. What changed is that entries now
+ * carry the seat that received them, and the FEED filters to the active one.
+ *
+ * That is not the same thing as the gappy per-seat history bug #2 was about. There, a seat switch
+ * reloaded that seat's own short server-side history. Here the tail accumulates continuously from
+ * every seat's stream for the whole connection, and dedup is PER SEAT (`appendEvent`) — so both
+ * seats' copies of an event are kept and each seat's filtered view is complete. Dedup across seats
+ * would have made these views gappy in a new way, decided by which stream won the race.
  *
  * What was wrong is the VIEWER used to phrase those lines. `formatEvent` says "you" when
  * `viewer === player` and "your" vs "their" otherwise, and `EventFeed` built ONE `fmtCtx` from
@@ -59,8 +64,6 @@ function mount(): void {
 
 const lines = () =>
   [...document.querySelectorAll('.console-events__text')].map((el) => el.textContent?.trim())
-const seatTags = () =>
-  [...document.querySelectorAll('.console-events__seat')].map((el) => el.textContent?.trim())
 
 beforeEach(() => {
   container = document.createElement('div')
@@ -79,82 +82,73 @@ afterEach(() => {
   useConsoleStore.setState({ eventTail: [], seats: [] })
 })
 
-describe('EventFeed — each line is phrased for the seat that RECEIVED it', () => {
-  it('formats every entry with its own seat, not with the active one', () => {
+describe('EventFeed — only the ACTIVE seat`s entries are shown', () => {
+  it('hides the other seat`s lines entirely', () => {
+    // > **CORRECTION, and it is the point of this whole file now.** The first attempt at the
+    // > report ("event log entries of one player appear in the event log of another player") fixed
+    // > the MIS-ATTRIBUTION — every line had been phrased for whoever was active, so history
+    // > re-worded itself on each seat switch — and then LABELLED each line with its seat. The
+    // > maintainer rejected that: *"you prefixed the event log message with the player it belongs
+    // > to — what I want: Only the event log entries that belong to the currently selected seat
+    // > should be shown!!"* Labelling makes mixing legible; it does not remove it.
     useConsoleStore.setState({
-      seats: ['p1', 'p2'],
-      eventTail: [entry(1, 'A', 'p1'), entry(2, 'B', 'p2'), entry(3, 'C', 'p1')],
+      activeSeat: 'p1',
+      eventTail: [entry(1, 'Mine', 'p1'), entry(2, 'Theirs', 'p2'), entry(3, 'AlsoMine', 'p1')],
     })
     mount()
-    expect(lines()).toEqual(['A as p1', 'B as p2', 'C as p1'])
+    expect(lines()).toEqual(['Mine as p1', 'AlsoMine as p1'])
   })
 
-  it('SWITCHING SEATS DOES NOT RE-WORD HISTORY — the defect, stated directly', () => {
-    // Before the fix every line was rebuilt from `session.activeSeat`, so this same tail read
-    // entirely as p1's and then entirely as p2's. Nothing was re-fetched; the wording simply moved.
+  it('switching seats swaps which lines are visible', () => {
     useConsoleStore.setState({
-      seats: ['p1', 'p2'],
+      activeSeat: 'p1',
       eventTail: [entry(1, 'A', 'p1'), entry(2, 'B', 'p2')],
     })
     mount()
-    const before = lines()
-    expect(before).toEqual(['A as p1', 'B as p2'])
-
-    // ⚠ The re-render has to be caused by something the feed actually SUBSCRIBES to. A first draft
-    // flipped `session.activeSeat` and wrote `activeSeat` to the store — which this component does
-    // not select, so it never re-rendered and the row passed against the BROKEN code too. Appending
-    // an event is both a real re-render and the real scenario: p2 acts, and p1's older lines must
-    // not be re-worded underneath it.
-    session.activeSeat = 'p2'
+    expect(lines()).toEqual(['A as p1'])
     act(() => {
-      useConsoleStore.setState((s) => ({ eventTail: [...s.eventTail, entry(3, 'C', 'p2')] }))
+      useConsoleStore.setState({ activeSeat: 'p2' })
     })
-
-    expect(lines()).toEqual([...before, 'C as p2'])
+    expect(lines()).toEqual(['B as p2'])
   })
 
-  it('an entry with no seat is phrased for NOBODY, never for the active seat', () => {
-    // A tail rehydrated from a pre-fix persisted blob. `viewer: null` makes `formatEvent` name every
-    // player explicitly and claim "you" about none of them — the honest degrade. Assuming the active
-    // seat here would be the exact mis-attribution being fixed.
-    useConsoleStore.setState({ seats: ['p1', 'p2'], eventTail: [entry(1, 'A')] })
-    mount()
-    expect(lines()).toEqual(['A as nobody'])
-  })
-})
-
-describe('EventFeed — the seat label', () => {
-  it('is shown per line when more than one seat is held', () => {
+  it('shows everything when NO seat is held — an empty panel would read as broken', () => {
     useConsoleStore.setState({
-      seats: ['p1', 'p2'],
-      eventTail: [entry(1, 'A', 'p1'), entry(2, 'B', 'p2')],
-    })
-    mount()
-    expect(seatTags()).toEqual(['p1', 'p2'])
-  })
-
-  it('is absent with a single seat — every line would carry the same tag', () => {
-    useConsoleStore.setState({ seats: ['p1'], eventTail: [entry(1, 'A', 'p1')] })
-    mount()
-    expect(seatTags()).toEqual([])
-  })
-
-  it('marks a seatless (rehydrated) entry rather than leaving a hole in the column', () => {
-    useConsoleStore.setState({ seats: ['p1', 'p2'], eventTail: [entry(1, 'A')] })
-    mount()
-    expect(seatTags()).toEqual(['—'])
-  })
-})
-
-describe('EventFeed — the shared tail is NOT what was wrong', () => {
-  it('still shows every seat`s events in one log — bug #2`s fix is untouched', () => {
-    // Stated as its own row so a future "fix" that filters the feed to the active seat fails here
-    // and has to argue with bug #2 rather than silently re-opening it.
-    useConsoleStore.setState({
-      seats: ['p1', 'p2'],
+      activeSeat: null,
       eventTail: [entry(1, 'A', 'p1'), entry(2, 'B', 'p2')],
     })
     mount()
     expect(lines()).toHaveLength(2)
+  })
+
+  it('hides a seatless entry — a pre-fix persisted tail cannot be attributed', () => {
+    // It was redacted for whichever seat was active when it was received, which is exactly what
+    // must not leak. Self-healing: every new event carries its seat.
+    useConsoleStore.setState({ activeSeat: 'p1', eventTail: [entry(1, 'Legacy')] })
+    mount()
+    expect(lines()).toEqual([])
+  })
+
+  it('carries NO seat label any more — the rejected half', () => {
+    useConsoleStore.setState({ activeSeat: 'p1', eventTail: [entry(1, 'A', 'p1')] })
+    mount()
+    expect(document.querySelector('.console-events__seat')).toBeNull()
+  })
+})
+
+describe('EventFeed — each surviving line is still phrased for its OWN seat', () => {
+  it('formats with entry.seat, not with a shared active-seat ctx', () => {
+    // Not redundant with the filter: keeping the two rules independent is what stops a future
+    // change to either one silently reintroducing lines phrased for the wrong viewer.
+    useConsoleStore.setState({ activeSeat: 'p2', eventTail: [entry(1, 'A', 'p2')] })
+    mount()
+    expect(lines()).toEqual(['A as p2'])
+  })
+
+  it('a seatless entry would format for NOBODY if it were ever shown', () => {
+    // Reachable via the no-seat-held branch above, where nothing can be attributed.
+    useConsoleStore.setState({ activeSeat: null, eventTail: [entry(1, 'A')] })
+    mount()
+    expect(lines()).toEqual(['A as nobody'])
   })
 })

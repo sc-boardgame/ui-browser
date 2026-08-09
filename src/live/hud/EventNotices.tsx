@@ -86,6 +86,7 @@ function useDrainOldest(oldestId: number | undefined, dismiss: (id: number) => v
 
 export function EventNotices() {
   const eventTail = useConsoleStore((s) => s.eventTail)
+  const activeSeat = useConsoleStore((s) => s.activeSeat)
   const notices = useEventNoticeStore((s) => s.notices)
   const dismiss = useEventNoticeStore((s) => s.dismiss)
 
@@ -132,12 +133,18 @@ export function EventNotices() {
     // exactly the burst case the rule is about.
     for (const entry of eventTail) {
       if (entry.seq <= lastSeen) continue
+      // ⚠ ACTIVE SEAT ONLY, and this is REQUIRED rather than a nicety. Dedup is per seat now
+      // (`consoleStore.appendEvent`), so with two seats held the same event arrives TWICE — once
+      // per seat's redaction. Without this the notifier would announce every event twice, in two
+      // phrasings. It is also the same rule the console feed applies, for the same reason: a notice
+      // about the other seat's private view is not this player's to see.
+      if (activeSeat !== null && entry.seat !== activeSeat) continue
       // `LoggedEvent` is `{seq, event}` — the wire event is the INNER field, exactly as
       // `EventFeed` destructures it. Passing the wrapper compiles nowhere and would format nothing.
       push(formatEvent(entry.event, { viewer: entry.seat ?? null, catalog }))
     }
     seenRef.current = { seq: Math.max(lastSeen, highestSeq), tailLength: eventTail.length }
-  }, [eventTail])
+  }, [eventTail, activeSeat])
 
   // The queue is newest-FIRST, so the oldest — the one at the bottom of the column, and the one
   // whose turn it is to go — is the last element.

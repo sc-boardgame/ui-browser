@@ -56,15 +56,3 @@
   color: #d6e2e0;
   overflow-wrap: anywhere;
 }
-
-/* The delivering seat, shown only when more than one is held (`EventFeed.tsx`'s `showSeat`).
-   With two seats in one browser the feed is one interleaved log by design, and without this the
-   only thing distinguishing whose line is whose is the player names inside the text — which is
-   exactly what a reader is trying to disentangle. Sized and coloured like `__seq` beside it: this
-   is a gutter annotation, not content. */
-.console-events__seat {
-  flex: 0 0 auto;
-  color: #6d8079;
-  opacity: 0.85;
-  white-space: nowrap;
-}

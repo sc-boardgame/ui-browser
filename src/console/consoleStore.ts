@@ -278,8 +278,20 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
 
     appendEvent: (e) =>
       set((s) => {
-        const newestSeq = s.eventTail.at(-1)?.seq
-        if (newestSeq !== undefined && e.seq <= newestSeq) return {} // dedup / out-of-order guard
+        // ⚠ DEDUP IS PER SEAT, not across the whole tail — and that is load-bearing now that the
+        // feed is FILTERED to the active seat (`EventFeed`). Every seat streams the same events,
+        // each redacted for its own viewer; a tail-wide "seq <= newest" guard kept whichever copy
+        // arrived first and dropped the other, so the losing seat's view of that event did not
+        // exist at all. Filtering that tail would then show each seat a log with holes in it,
+        // decided by network timing — which is worse than the mixing it replaced.
+        //
+        // Per seat, each stream is still strictly monotonic and still deduped against a resync or
+        // re-bootstrap re-delivering a seq it already sent, which is what this guard was for.
+        const newestForSeat = s.eventTail.reduce<number | undefined>(
+          (acc, x) => (x.seat === e.seat ? (acc === undefined || x.seq > acc ? x.seq : acc) : acc),
+          undefined,
+        )
+        if (newestForSeat !== undefined && e.seq <= newestForSeat) return {} // dedup / out-of-order
         const eventTail = [...s.eventTail, e]
         if (eventTail.length > EVENT_TAIL_CAP) {
           eventTail.splice(0, eventTail.length - EVENT_TAIL_CAP)
@@ -290,8 +302,12 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
         // the cap may have already dropped the event that seq belonged to.
         // `gameId` rides along so a later page load can tell whether this tail belongs to the game
         // the server is then serving (see `syncGameId` / `feedGameIdentity.ts`).
-        saveEventTail({ baseUrl: s.baseUrl, gameId: s.gameId, lastSeq: e.seq, eventTail })
-        return { eventTail, lastSeq: e.seq }
+        // `lastSeq` stays the newest seq seen on ANY seat — it is a staleness signal for `DoMenu`,
+        // not a dedup cursor any more, and must not go backwards when the second seat's copy of an
+        // older seq lands after a newer one from the first.
+        const lastSeq = s.lastSeq !== undefined && s.lastSeq > e.seq ? s.lastSeq : e.seq
+        saveEventTail({ baseUrl: s.baseUrl, gameId: s.gameId, lastSeq, eventTail })
+        return { eventTail, lastSeq }
       }),
 
     syncGameId: (gameId) =>
