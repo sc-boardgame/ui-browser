@@ -57,13 +57,17 @@ describe('the numbers quoted from the ask, verbatim', () => {
 })
 
 describe('HAND_OVERFLOW.cardHoverLift — originally "1/2 of a card higher!", halved by a follow-up live feedback ("goes up a bit too much. Half that distance it goes up!") to a quarter card height above full visibility', () => {
-  it('is a quarter card height (shipped at half, then halved again), and it is the ONLY spec of the four that has a lift at all', () => {
+  it('is a quarter card height (shipped at half, then halved again), and BOTH hands now carry it', () => {
     expect(HAND_OVERFLOW.cardHoverLift).toBe(0.25)
-    // The combat hand is another agent's surface and the ask said *"on the normal ui"*; the piles
-    // and the in-play strips have no per-card hover tier to lift in the first place.
+    // ⭐ [Live feedback, *"the 'move card 1/4 up when hovering over it on desktop' only applies in
+    // normal ui, not in combat ui"*] `COMBAT_HAND_OVERFLOW.cardHoverLift` was asserted
+    // `toBeUndefined()` here, on the note that "the combat hand is another agent's surface and the
+    // ask said *on the normal ui*". The user has since named that difference as the defect, so the
+    // two hands carry the SAME ratio — deliberately the same number, not a combat-specific feel.
+    expect(COMBAT_HAND_OVERFLOW.cardHoverLift).toBe(HAND_OVERFLOW.cardHoverLift)
+    // The piles and the in-play strips still have no per-card hover tier to lift in the first place.
     expect(PILE_OVERFLOW.cardHoverLift).toBeUndefined()
     expect(IN_PLAY_OVERFLOW.cardHoverLift).toBeUndefined()
-    expect(COMBAT_HAND_OVERFLOW.cardHoverLift).toBeUndefined()
   })
 
   it('lifts the card CLEAR of the bottom edge — the translateY goes NEGATIVE, which nothing else here does', () => {
@@ -107,13 +111,16 @@ describe('HAND_OVERFLOW.cardHoverLift — originally "1/2 of a card higher!", ha
   })
 })
 
-describe('overflowTranslateYPx IS hiddenPx for every spec that declares no lift (the combat guarantee)', () => {
-  // The one property that makes `cardHoverLift`'s existence safe for `hud/combat/CombatHands.tsx`,
-  // which consumes this module concurrently: a spec without the field is numerically identical
-  // under both functions, at every state and every height. If a future edit moves the lift into
-  // `hiddenPx` (or gives the combat spec a lift), this fails.
+describe('overflowTranslateYPx IS hiddenPx for every spec that declares no lift', () => {
+  // A spec without the field is numerically identical under both functions, at every state and
+  // every height. If a future edit ever moves the lift into `hiddenPx` itself, this fails.
+  //
+  // ⭐ [Live feedback] `COMBAT_HAND_OVERFLOW` is no longer one of them — see below. This block used
+  // to be titled "(the combat guarantee)" and exempted only `HAND_OVERFLOW`; the combat hand now
+  // has a lift too, on the user's own report that its absence was the bug.
+  const LIFTED = new Set(['HAND_OVERFLOW', 'COMBAT_HAND_OVERFLOW'])
   for (const [name, spec] of Object.entries(SPECS)) {
-    if (name === 'HAND_OVERFLOW') continue
+    if (LIFTED.has(name)) continue
     it(`${name}`, () => {
       for (const h of [0, 1, 62, 85, 156, 185, 233, 999]) {
         for (const state of STATES) {
@@ -124,9 +131,31 @@ describe('overflowTranslateYPx IS hiddenPx for every spec that declares no lift 
     })
   }
 
-  it('COMBAT_HAND_OVERFLOW`s three numbers are byte-identical to what the combat unification shipped', () => {
-    // Pinned as an object so ADDING a field to it fails here too, not just changing one.
-    expect(COMBAT_HAND_OVERFLOW).toEqual({ rest: 0.72, clusterHover: 0.88, cardHover: 1 })
+  it('…and for the two LIFTED specs it is hiddenPx at every state EXCEPT cardHover', () => {
+    for (const name of LIFTED) {
+      const spec = SPECS[name as keyof typeof SPECS]
+      for (const h of [0, 1, 62, 85, 156, 162, 185, 233, 999]) {
+        for (const state of STATES) {
+          if (state === 'cardHover') continue
+          expect(cardLiftPx(h, spec, state)).toBe(0)
+          expect(overflowTranslateYPx(h, spec, state)).toBe(hiddenPx(h, spec, state))
+        }
+      }
+    }
+  })
+
+  it('COMBAT_HAND_OVERFLOW is pinned as a whole object — its three visible fractions are byte-identical to what the combat unification shipped, and the fourth field is the ONE deliberate addition', () => {
+    // ⭐ Pinned as an object specifically so ADDING a field fails here too, not just changing one.
+    // That guard did its job: it is what this task had to come and update deliberately, and the
+    // three original numbers are re-asserted unchanged in the same breath. [Live feedback, *"the
+    // 'move card 1/4 up when hovering over it on desktop' only applies in normal ui, not in combat
+    // ui"*] `cardHoverLift: 0.25` is the addition, matching `HAND_OVERFLOW`'s own ratio exactly.
+    expect(COMBAT_HAND_OVERFLOW).toEqual({
+      rest: 0.72,
+      clusterHover: 0.88,
+      cardHover: 1,
+      cardHoverLift: 0.25,
+    })
   })
 })
 
@@ -183,6 +212,66 @@ describe('COMBAT_HAND_OVERFLOW — the combat viewport\'s two fans (the unificat
     // The same guard `HAND_OVERFLOW.rest` carries, applied to a card that is also a drag target:
     // 133px of a 185px card, i.e. the title bar, the art and the printed values under it.
     expect(visiblePx(185, COMBAT_HAND_OVERFLOW, 'rest')).toBe(133)
+  })
+
+  /**
+   * ⭐ [Live feedback — *"the 'move card 1/4 up when hovering over it on desktop' only applies in
+   * normal ui, not in combat ui"*] The fourth field, and why it is the same 0.25 rather than a
+   * combat-specific number.
+   */
+  describe('cardHoverLift — the per-card desktop lift, brought over from the bottom hand', () => {
+    /** `Math.round(handCardHeight(COMBAT_HAND_CONFIG))` at the shipped `cardWidth: 105`. Written as
+     *  a literal here rather than imported, so this module's test does not depend on the combat
+     *  config — the same discipline the 185px figure above already used at the old card width. */
+    const COMBAT_CARD_H = 162
+
+    it('is exactly the bottom hand’s ratio — one feel, two surfaces, not two tunings', () => {
+      expect(COMBAT_HAND_OVERFLOW.cardHoverLift).toBe(0.25)
+      expect(COMBAT_HAND_OVERFLOW.cardHoverLift).toBe(HAND_OVERFLOW.cardHoverLift)
+    })
+
+    it('lifts the combat card 41px clear of the anchor line — a quarter of its 162px height', () => {
+      expect(cardLiftPx(COMBAT_CARD_H, COMBAT_HAND_OVERFLOW, 'cardHover')).toBe(41)
+      // …which is within 2px of the bottom hand's own 39px at 1280×720 (156px card). The two hands
+      // are not the same size, and that is exactly why the LIFT is expressed as a ratio.
+      expect(cardLiftPx(156, HAND_OVERFLOW, 'cardHover')).toBe(39)
+    })
+
+    it('the translate goes NEGATIVE at cardHover, and ONLY at cardHover', () => {
+      expect(overflowTranslateYPx(COMBAT_CARD_H, COMBAT_HAND_OVERFLOW, 'cardHover')).toBe(-41)
+      for (const state of ['rest', 'clusterHover'] as const) {
+        expect(overflowTranslateYPx(COMBAT_CARD_H, COMBAT_HAND_OVERFLOW, state)).toBe(
+          hiddenPx(COMBAT_CARD_H, COMBAT_HAND_OVERFLOW, state),
+        )
+        expect(overflowTranslateYPx(COMBAT_CARD_H, COMBAT_HAND_OVERFLOW, state)).toBeGreaterThan(0)
+      }
+    })
+
+    it('does not disturb hiddenPx / visiblePx / their identity — the whole reason the lift is a separate field', () => {
+      for (const state of STATES) {
+        expect(
+          visiblePx(COMBAT_CARD_H, COMBAT_HAND_OVERFLOW, state) +
+            hiddenPx(COMBAT_CARD_H, COMBAT_HAND_OVERFLOW, state),
+        ).toBe(COMBAT_CARD_H)
+      }
+      // The quoted "fully visible, no overflow" is still exactly that.
+      expect(hiddenPx(COMBAT_CARD_H, COMBAT_HAND_OVERFLOW, 'cardHover')).toBe(0)
+      expect(visiblePx(COMBAT_CARD_H, COMBAT_HAND_OVERFLOW, 'cardHover')).toBe(COMBAT_CARD_H)
+      // …and the RESTING tier — the one 07-testing.md §3.1's fit invariant is written in — did not
+      // move by a pixel.
+      expect(visiblePx(COMBAT_CARD_H, COMBAT_HAND_OVERFLOW, 'rest')).toBe(117)
+    })
+
+    it('the hit-area identity `translateY + cardHeight + band === hiddenPx(cardHover) + cardHeight` holds — the band re-claims exactly the vacated box, no more', () => {
+      // `.hud-combat-hands__card--lifted::after` is `cardLiftPx` tall and hangs from `top: 100%`.
+      // So the card PLUS its band occupies precisely the un-lifted card's box: the hit area grows
+      // UPWARD only and cannot swallow a click below where the card already reached.
+      for (const h of [62, 85, 156, 162, 185, 233]) {
+        const translateY = overflowTranslateYPx(h, COMBAT_HAND_OVERFLOW, 'cardHover')
+        const band = cardLiftPx(h, COMBAT_HAND_OVERFLOW, 'cardHover')
+        expect(translateY + h + band).toBe(hiddenPx(h, COMBAT_HAND_OVERFLOW, 'cardHover') + h)
+      }
+    })
   })
 })
 

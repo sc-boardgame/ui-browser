@@ -146,10 +146,20 @@ const COMBAT_HAND_CARD_WIDTH_PX = 105
  * which is where this is actually used (kept as its own named function so the "why" and the formula
  * live next to each other, the same split `combatHandMaxFanWidthPx`'s own history already used for
  * `sideBySideBudget`).
+ *
+ * > **[Live feedback, this task — *"It can get much closer to the middle so fan out to the left
+ * > should be possible much more"*] `reservePx` is now a PARAMETER, and this function has a second
+ * > caller.** The formula is unchanged; what changed is that it is no longer only the REST budget's
+ * > second term. {@link combatHandHoverMaxFanSpanPx} is the same question asked of the HOVERED fan
+ * > (which, since this round, pins its outer edge and expands only inward — so the screen edge
+ * > cannot bind it and this centre-clear term is the *only* obstacle left), and a hovered fan on a
+ * > phone clears the narrower {@link COMBAT_COMMANDS_PHONE_RESERVE_PX} rather than the desktop 360.
+ * > One formula, two reserves, two callers — instead of the previous round's separate,
+ * > symmetric-fan `combatHoverMaxHalfSpanPx`, which is deleted (see that deletion note below).
  */
-function combatCentreClearBudget(viewportWidth: number): number {
+function combatCentreClearBudget(viewportWidth: number, reservePx: number): number {
   return (
-    (viewportWidth - COMBAT_COMMANDS_RESERVE_PX) / 2 -
+    (viewportWidth - reservePx) / 2 -
     COMBAT_HANDS_EDGE_PADDING_PX -
     COMBAT_HANDS_CLEARANCE_MARGIN_PX -
     COMBAT_HAND_CARD_WIDTH_PX
@@ -186,7 +196,7 @@ function combatCentreClearBudget(viewportWidth: number): number {
  */
 export function combatHandMaxFanWidthPx(viewportWidth: number): number {
   const widthBudget = viewportWidth * COMBAT_HAND_MAX_WIDTH_VW_FRACTION
-  const centerClearBudget = combatCentreClearBudget(viewportWidth)
+  const centerClearBudget = combatCentreClearBudget(viewportWidth, COMBAT_COMMANDS_RESERVE_PX)
   return Math.max(Math.min(widthBudget, centerClearBudget), 0)
 }
 
@@ -262,9 +272,17 @@ export const COMBAT_HAND_CONFIG: HandLayoutConfig = {
    * > space to spread into) and wrong here (a hard obstacle — the commands reserve — sits in the
    * > middle, and the OTHER fan is on the other side of it). {@link combatHandHoverStep} below is the
    * > cap: it takes `handHoverStep`'s raw answer and clamps it down to whatever
-   * > {@link combatHoverMaxHalfSpanPx} proves is safe at the current viewport/count, so "fan out as
-   * > much as possible" reads as "as much as possible without crossing the reserve or the screen
-   * > edge," not literally unbounded. See that function's own doc comment for the derivation.
+   * > {@link combatHandHoverMaxFanSpanPx} proves is safe at the current viewport, so "fan out as
+   * > much as possible" reads as "as much as possible without crossing the reserve," not literally
+   * > unbounded. See that function's own doc comment for the derivation.
+   * >
+   * > **[Live feedback, follow-up round — *"still no fan out … it can get much closer to the
+   * > middle"*] The cap above is the SECOND one; the first was the wrong shape.** The paragraph
+   * > above described a cap on a fan that still spread symmetrically about its own box centre, so
+   * > it had to respect the screen edge only 24px away and never spent the room toward the middle.
+   * > The fan now pins its outer edge and expands inward ({@link combatHandHoverShiftPx}); the
+   * > screen edge is therefore no longer an obstacle at all, and the reserve is the only bound
+   * > left. See the deletion note where `combatHoverMaxHalfSpanPx` used to be.
    */
   hoverOverlap: 0.2,
   /** Bumped from the seeded 8 to 10 — the Figma's fan reads as more pronouncedly tilted than the
@@ -307,64 +325,79 @@ function combatHoverCommandsReservePx(viewportWidthPx: number, viewportHeightPx:
 }
 
 /**
- * PURE. How far, in px, EITHER side of a cluster's HOVERED fan may spread past its resting footprint
- * before it meets an obstacle — the ceiling {@link combatHandHoverStep} clamps `handHoverStep`'s raw
- * output to.
+ * ⚠⚠ `combatHoverMaxHalfSpanPx` was HERE, and is DELETED. It is the bug the user reported twice.
  *
- * ## Why this is a different question from the REST budget's
+ * It asked "how far may EITHER side of the hovered fan spread past the cluster box's own centre",
+ * and answered `min(roomTowardScreenEdge, roomTowardReserve) - margin` — because it assumed the fan
+ * grows SYMMETRICALLY about that fixed centre, which is what `computeHandLayout` alone does.
+ * `roomTowardScreenEdge` is `COMBAT_HANDS_EDGE_PADDING_PX + restWidth / 2`, and that 24px inset made
+ * it the smaller term at essentially every viewport and count — so the generous room toward the
+ * middle of the screen was measured, found to be larger, and then thrown away. Its own shipped
+ * numbers say so: at 1280×720 the hovered fan came out 24px wider than the resting one at 5 cards
+ * AND at 10 cards, i.e. the ceiling did not move with the room at all. The maintainer, verbatim:
+ * *"still no fan out. It seems like the combat hand is blocked in width. It can get much closer to
+ * the middle so fan out to the left should be possible much more."*
  *
- * `combatHandMaxFanWidthPx`/`combatCentreClearBudget` answer "how wide may this cluster's own BOX
- * be" — the box `handContainerWidth` sizes the cluster to, which `CombatHands.tsx` renders at
- * `justify-content: space-between`, flush against its own screen edge. The hover fan does NOT grow
- * that box (`handContainerWidth` is REST-only, by contract — `handLayout.ts`'s own doc comment); it
- * only overflows a FIXED-position, fixed-WIDTH box via `overflow: visible`. So the question here is
- * "how far past the box's own (fixed) CENTRE may the fan's edge move," and that centre is not at
- * either obstacle — it is `handContainerWidth / 2` in from the cluster's own screen-edge inset,
- * which puts a different amount of room on each side:
+ * The fix is not a looser clamp, it is a different SHAPE, and `hud/bottom/CardHand.tsx` had already
+ * solved exactly this: {@link combatHandHoverShiftPx} pins the fan's OUTER (screen-edge) edge to the
+ * resting footprint's outer edge and sends the whole expansion INWARD, the way
+ * `handLayout.ts`'s `handHoverShiftPx` pins the bottom hand's right edge against
+ * `<DrawDiscardPiles>` and expands leftward into the map. Once the outer edge cannot move, the
+ * screen edge stops being a constraint at all and only ONE obstacle is left — the commands panel's
+ * centred reserve — which is precisely what {@link combatCentreClearBudget} already computes.
  *
- *  - toward the SCREEN EDGE: `COMBAT_HANDS_EDGE_PADDING_PX` (the box's own inset) plus half the
- *    box's REST width — the distance from the box's centre to the viewport's own edge. This is the
- *    binding constraint for a SMALL hand (a narrow box sits well clear of the reserve, but still
- *    only `COMBAT_HANDS_EDGE_PADDING_PX` short of the true screen edge) and, because the desktop
- *    edge inset (24px) is much smaller than the commands reserve, it stays binding even for a large
- *    hand (a wide box's centre has moved further from the edge, but its own already-wide footprint
- *    ate most of that gain back).
- *  - toward the CENTRE RESERVE: half the viewport, minus half the reserve
- *    ({@link combatHoverCommandsReservePx}), minus that same half-box-width and edge inset — the
- *    distance from the box's centre to the reserve zone's own near edge. This is the binding
- *    constraint for viewports too narrow to give both fans and the reserve room simultaneously.
- *
- * The SMALLER of the two, less {@link COMBAT_HANDS_CLEARANCE_MARGIN_PX} so nothing lands flush on
- * an obstacle's own pixel, is how far EACH side of the (symmetric, `computeHandLayout`-shaped) fan
- * may spread; `Math.max(…, 0)` because a viewport too narrow for either room term to be positive
- * (mirroring `combatHandMaxFanWidthPx`'s own "393px collapses the REST budget to 0" case) must
- * degrade to "no extra spread," never a negative half-span.
- *
- * Deliberately takes `count`/`cfg` (not just `viewportWidthPx`) because the box's own REST width —
- * and therefore its centre's position, and therefore both room terms — depends on how many cards are
- * in the hand, exactly the way `combatCentreClearBudget` already does not (that function bounds the
- * SPAN a box may grow TO; this one measures room around a box whose width is already fixed).
+ * Nothing is "blocked in width" in CSS, incidentally, and that was checked rather than assumed:
+ * `.hud-combat-hands`, `.hud-combat-hands__cluster` and `.hud-combat-hands__card` are all
+ * `overflow: visible`, the clusters are `flex-shrink: 0`, and the only clipping ancestor
+ * (`.hud-combat-modal .hud-modal__content`, `overflow: hidden`) clips at the VIEWPORT's own edges,
+ * which is the intended bottom overflow and nowhere near the inward direction. The symmetric clamp
+ * was the whole story.
  */
-function combatHoverMaxHalfSpanPx(
+
+/**
+ * PURE. The widest FAN SPAN (px, centre of the first card to centre of the last — the same quantity
+ * `HandLayoutConfig.maxFanWidthPx` names, so the two budgets are directly comparable) a HOVERED
+ * cluster may reach, given that its outer edge is pinned and the whole expansion goes inward.
+ *
+ * With the outer edge pinned at `COMBAT_HANDS_EDGE_PADDING_PX` from its own screen edge, the fan's
+ * total on-screen width is `span + cardWidth` measured INWARD from that inset — so the only question
+ * left is how far inward it may reach before the commands panel's centred reserve, and that is
+ * exactly {@link combatCentreClearBudget}'s formula, evaluated against
+ * {@link combatHoverCommandsReservePx} (the narrower phone panel on a phone, hazard H6). The three
+ * obstacles the ask names resolve as:
+ *
+ *  - **the centre reserve** — the binding one, everywhere. This function IS that bound.
+ *  - **the cluster's own screen edge** — cannot bind any more: the pinned outer edge sits at a fixed
+ *    `COMBAT_HANDS_EDGE_PADDING_PX` inset in every state, hovered or not.
+ *  - **the other fan** — cannot bind either, and does not need its own term: both clusters stop
+ *    `COMBAT_HANDS_CLEARANCE_MARGIN_PX` short of a reserve zone that is `reserve` px wide, so the
+ *    gap between them is never less than that zone. (The opponent's fan never hovers at all, so its
+ *    own reach is the strictly smaller REST one.) `CombatHands.test.tsx` asserts the collision
+ *    bound directly rather than trusting this paragraph.
+ *
+ * `Math.max(…, 0)` for the same reason `combatHandMaxFanWidthPx` has one: a viewport too narrow to
+ * fit a single card beside the reserve (393px portrait) must degrade to "no spread at all", never a
+ * negative span.
+ */
+export function combatHandHoverMaxFanSpanPx(
   viewportWidthPx: number,
   viewportHeightPx: number,
-  count: number,
-  cfg: HandLayoutConfig,
 ): number {
-  const restWidth = handContainerWidth(count, cfg)
   const reserve = combatHoverCommandsReservePx(viewportWidthPx, viewportHeightPx)
-  const outerRoom = COMBAT_HANDS_EDGE_PADDING_PX + restWidth / 2
-  const innerRoom = viewportWidthPx / 2 - COMBAT_HANDS_EDGE_PADDING_PX - restWidth / 2 - reserve / 2
-  return Math.max(Math.min(outerRoom, innerRoom) - COMBAT_HANDS_CLEARANCE_MARGIN_PX, 0)
+  return Math.max(combatCentreClearBudget(viewportWidthPx, reserve), 0)
 }
 
 /**
  * The step (px between card centres) the combat hand's HOVERED viewer fan actually renders at —
  * `handHoverStep`'s raw answer (`hud/common/handLayout.ts`, called verbatim, never re-implemented),
- * clamped down to whatever {@link combatHoverMaxHalfSpanPx} proves is safe at this viewport/count,
- * and never allowed BELOW the resting step (a cap tight enough to bind under the resting step would
- * make "hover" narrower than "rest," which is not a spread at all — the resting fan already proved
- * itself safe against the same two obstacles via `combatHandMaxFanWidthPx`, so the floor is free).
+ * clamped down to whatever {@link combatHandHoverMaxFanSpanPx} proves is safe at this viewport, and
+ * never allowed BELOW the resting step.
+ *
+ * That floor is provably free rather than a papered-over inconsistency: the REST budget is
+ * `min(vwFraction, combatCentreClearBudget(w, 360))` and this cap is
+ * `combatCentreClearBudget(w, reserve ≤ 360)` — the same formula with a reserve that is equal or
+ * smaller — so the cap is always `>=` the rest budget, and therefore `capStep >= restStep`, at every
+ * viewport and count.
  *
  * `count <= 1` short-circuits to 0, matching `handRestStep`/`handHoverStep`'s own convention (a
  * single card has no "between cards" step to speak of).
@@ -372,10 +405,11 @@ function combatHoverMaxHalfSpanPx(
  * `CombatHands.tsx`'s `CombatViewerHand` calls this instead of `handHoverStep` directly whenever the
  * fan is in a hover tier (`clusterHover` or `cardHover` — both, uniformly, the same shape
  * `hud/bottom/CardHand.tsx`'s own `step = hovered !== null ? hoverStep : restStep` already uses: only
- * the VERTICAL {@link COMBAT_HAND_OVERFLOW} term further distinguishes the two tiers). The opponent's
- * mirrored fan never calls this at all — it never leaves the `'rest'` tier (this file's own header,
- * "the opponent fan is display-only, and that is the point"), so it has no hover step to compute in
- * the first place; this function exists for the viewer cluster alone.
+ * the VERTICAL {@link COMBAT_HAND_OVERFLOW} term further distinguishes the two tiers), paired with
+ * {@link combatHandHoverShiftPx} — the step alone would spread the extra width evenly to both sides,
+ * which is the shape the deleted `combatHoverMaxHalfSpanPx` had to defend against. The opponent's
+ * mirrored fan never calls either — it never leaves the `'rest'` tier (this file's own header, "the
+ * opponent fan is display-only, and that is the point").
  */
 export function combatHandHoverStep(
   count: number,
@@ -386,9 +420,49 @@ export function combatHandHoverStep(
   if (count <= 1) return 0
   const rawHoverStep = handHoverStep(count, cfg)
   const restStep = handRestStep(count, cfg)
-  const maxHalfSpan = combatHoverMaxHalfSpanPx(viewportWidthPx, viewportHeightPx, count, cfg)
-  const capStep = Math.max((maxHalfSpan * 2 - cfg.cardWidth) / (count - 1), 0)
+  const capStep = combatHandHoverMaxFanSpanPx(viewportWidthPx, viewportHeightPx) / (count - 1)
   return Math.max(restStep, Math.min(rawHoverStep, capStep))
+}
+
+/**
+ * PURE. The signed X offset (px) `CombatHands.tsx` adds to EVERY card's `translateX` while the
+ * viewer's fan is hovered — **negative, i.e. leftward/inward for the viewer's right-hand cluster**
+ * (the opponent's mirrored cluster negates it along with every other horizontal term, so "inward"
+ * means rightward there; it never hovers, so in practice it is only ever 0).
+ *
+ * This is `handLayout.ts`'s {@link handHoverShiftPx} idiom, transplanted rather than reinvented:
+ * `computeHandLayout` spreads symmetrically about the cluster box's centre, which is right for a fan
+ * that owns space on both sides; a combat fan does not — it has the screen edge
+ * `COMBAT_HANDS_EDGE_PADDING_PX` away on one side and the whole middle of the screen on the other.
+ * Shifting the entire hovered fan by half the difference between its own span and the resting
+ * footprint puts its OUTER edge back exactly where the resting fan's outer edge was, and sends the
+ * whole expansion inward: *"It can get much closer to the middle so fan out to the left should be
+ * possible much more."*
+ *
+ * The pinning is exact, not approximate — `hoverSpan / 2 + shift === restWidth / 2` by construction
+ * — and deliberately un-rounded: `computeHandLayout` already emits fractional `translateX`, and a
+ * rounded shift would leave the outer edge up to half a pixel outside the footprint it is supposed
+ * to pin (the reason `handHoverRightReservePx` exists at all for the bottom hand, which reserves
+ * that slack as a real margin because a sibling sits in it). Nothing sits in this one's slack: the
+ * outer side is the screen edge, 24px away.
+ *
+ * `Math.min(0, …)` because the shift must never push the fan OUTWARD. It can only go positive by
+ * `handContainerWidth`'s own `Math.round` (up to half a pixel), never by a real hover spread, since
+ * `combatHandHoverStep >= handRestStep` always.
+ */
+export function combatHandHoverShiftPx(
+  count: number,
+  viewportWidthPx: number,
+  viewportHeightPx: number,
+  cfg: HandLayoutConfig,
+): number {
+  if (count <= 1) return 0
+  const hoverStep = combatHandHoverStep(count, viewportWidthPx, viewportHeightPx, cfg)
+  const hoverWidth = (count - 1) * hoverStep + cfg.cardWidth
+  const shift = (handContainerWidth(count, cfg) - hoverWidth) / 2
+  // `< 0 ? … : 0` rather than `Math.min(0, …)`: the latter yields `-0` for a zero shift, which is a
+  // different value to `Object.is` (and to a strict test) while being invisible in a px string.
+  return shift < 0 ? shift : 0
 }
 
 /**

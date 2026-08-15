@@ -63,10 +63,18 @@ export interface OverflowSpec {
    * anchor line, on top of a fully-visible card — and {@link hiddenPx}/{@link visiblePx} keep
    * their meaning, their numbers and their invariants UNCHANGED for all four specs.
    *
-   * Absent (`undefined`) means 0, so every spec that does not declare one — including
-   * {@link COMBAT_HAND_OVERFLOW}, which `hud/combat/CombatHands.tsx` depends on — is byte-for-byte
-   * unaffected by this field's existence. {@link overflowTranslateYPx} is then literally
-   * {@link hiddenPx} for those specs.
+   * Absent (`undefined`) means 0, so every spec that does not declare one — {@link PILE_OVERFLOW}
+   * and {@link IN_PLAY_OVERFLOW} — is byte-for-byte unaffected by this field's existence.
+   * {@link overflowTranslateYPx} is then literally {@link hiddenPx} for those specs.
+   *
+   * ⚠ [Live feedback, *"the 'move card 1/4 up when hovering over it on desktop' only applies in
+   * normal ui, not in combat ui"*] {@link COMBAT_HAND_OVERFLOW} now declares one too, at the SAME
+   * 0.25 ratio. The sentence that used to stand here — "every spec that does not declare one,
+   * including `COMBAT_HAND_OVERFLOW`" — recorded a deliberate omission (*"it is another agent's
+   * surface, and the ask said on the normal ui"*); the user reports that omission as a GAP, so the
+   * two hands agree again. Nothing else moves: the two specs that still declare no lift are still
+   * proven numerically identical under `hiddenPx`/`overflowTranslateYPx`
+   * (`bottomOverflow.test.ts`'s own suite, now covering `PILE_OVERFLOW`/`IN_PLAY_OVERFLOW`).
    */
   cardHoverLift?: number
 }
@@ -162,8 +170,12 @@ export const PILE_OVERFLOW: OverflowSpec = { rest: 1 / 3, clusterHover: 1 / 3, c
  *  `CardHand.test.tsx`'s pinned per-viewport numbers move with it — ported from
  *  `verify-geometry.mjs`, not hand-derived (hazard H9).
  *
- *  ⚠ This is the ONLY spec of the four with a lift. `COMBAT_HAND_OVERFLOW` deliberately has none —
- *  it is another agent's surface, and the ask said *"on the normal ui"*. */
+ *  ⚠ It is no longer the only spec with a lift: [live feedback, *"the 'move card 1/4 up when
+ *  hovering over it on desktop' only applies in normal ui, not in combat ui"*]
+ *  {@link COMBAT_HAND_OVERFLOW} carries the same 0.25. What used to stand here — "`COMBAT_HAND_OVERFLOW`
+ *  deliberately has none, it is another agent's surface and the ask said *on the normal ui*" — was
+ *  a scope note, not a design decision, and the user has since named the resulting difference as
+ *  the defect. THIS spec's own numbers are unchanged, byte for byte. */
 export const HAND_OVERFLOW: OverflowSpec = {
   rest: 0.48,
   clusterHover: 0.8,
@@ -201,5 +213,30 @@ export const IN_PLAY_OVERFLOW: OverflowSpec = { rest: 0.7, clusterHover: 0.9, ca
  *  - `clusterHover: 0.88` — the middle tier, placed at the same proportion of the
  *    rest→full gap the bottom hand's 0.8 sits at (≈62%), i.e. the ask's *"almost fully
  *    visible, still a slight overflow"* expressed against combat's shallower rest.
+ *
+ * ## ⭐ [Live feedback] The fourth number: `cardHoverLift: 0.25`
+ *
+ * *"the 'move card 1/4 up when hovering over it on desktop' only applies in normal ui, not in
+ * combat ui."* Reported as a GAP, and closed by giving this spec the SAME ratio
+ * {@link HAND_OVERFLOW} carries — not a combat-specific feel. The ratio transfers cleanly because
+ * it is a fraction of the card, and combat's card is only a little larger: 105px wide ⇒ 162px tall
+ * (`handCardHeight(COMBAT_HAND_CONFIG)`, rounded) ⇒ a 41px lift, against the bottom hand's 39px at
+ * 1280×720. There is nothing above for it to collide with — the combat card already rises past
+ * band 5 into band 4 by design (`CombatHands.css`'s own header), the canvas is full-bleed behind
+ * every band, and 41px more of that same rise clears the viewport's top edge by a wide margin at
+ * every reference viewport.
+ *
+ * The vacated space below a lifted card stays hoverable exactly as the bottom hand's does —
+ * `.hud-combat-hands__card--lifted::after`, a transparent band `cardLiftPx` tall — so the identity
+ * `overflowTranslateYPx + cardHeight + band === hiddenPx('cardHover') + cardHeight` holds and the
+ * hit area grows only upward (`CombatHands.css`; asserted in `CombatHands.test.tsx`).
+ *
+ * Desktop only, by the tier itself: `'cardHover'` is reachable only behind `useHoverCapable()` +
+ * `pointerType === 'mouse'` (hazard H6), never a viewport width.
  */
-export const COMBAT_HAND_OVERFLOW: OverflowSpec = { rest: 0.72, clusterHover: 0.88, cardHover: 1 }
+export const COMBAT_HAND_OVERFLOW: OverflowSpec = {
+  rest: 0.72,
+  clusterHover: 0.88,
+  cardHover: 1,
+  cardHoverLift: 0.25,
+}

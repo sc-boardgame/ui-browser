@@ -50,10 +50,34 @@
  * > stays REST-only, unchanged, by the same contract it always had — the hover fan overflows that
  * > fixed box via `overflow: visible`, it does not grow it.
  *
- * The vertical tier is unchanged by this task: each card's `translateY` is one of
+ * > **⭐⭐ CORRECTION (live feedback, follow-up round — *"still no fan out. It seems like the combat
+ * > hand is blocked in width. It can get much closer to the middle so fan out to the left should be
+ * > possible much more"*): the fan now expands INWARD with its outer edge pinned.** The clamp the
+ * > paragraph above describes was real but the wrong SHAPE: it assumed the fan still grew
+ * > symmetrically about the cluster box's own centre, so it took `min(roomTowardScreenEdge,
+ * > roomTowardReserve)`, and `roomTowardScreenEdge` — the 24px `COMBAT_HANDS_EDGE_PADDING_PX` — was
+ * > the smaller term nearly everywhere. All the room toward the middle was measured and discarded.
+ * > `combatHandHoverShiftPx` (`combatHandConfig.ts`) is the fix, and it is `hud/bottom/CardHand.tsx`'s
+ * > own `handHoverShiftPx` idiom rather than a second invention: one signed X offset added to every
+ * > card while the fan is hovered, pinning the fan's OUTER (screen-edge) edge to the resting
+ * > footprint's outer edge and sending the entire expansion toward the centre. The screen edge
+ * > therefore stops being a constraint at all and the commands panel's centred reserve is the only
+ * > bound left. Nothing in CSS was clipping the fan — `.hud-combat-hands`,
+ * > `.hud-combat-hands__cluster` and `.hud-combat-hands__card` are all `overflow: visible` and the
+ * > clusters are `flex-shrink: 0`; the symmetric clamp was the whole story.
+ *
+ * The vertical tier: each card's `translateY` is `overflowTranslateYPx` of one of
  * `bottomOverflow.ts`'s three `COMBAT_HAND_OVERFLOW` states, computed in React state
- * (`rest`/`clusterHover`/`cardHover`), the same primitive the horizontal spread now shares the
- * `hovered !== null` gate with.
+ * (`rest`/`clusterHover`/`cardHover`), the same primitive the horizontal spread shares the
+ * `hovered !== null` gate with. ⭐ [Live feedback, *"the 'move card 1/4 up when hovering over it on
+ * desktop' only applies in normal ui, not in combat ui"*] the `'cardHover'` tier now also carries
+ * `COMBAT_HAND_OVERFLOW.cardHoverLift` — a quarter card height (41px at the shipped 105×162 combat
+ * card) ABOVE the anchor line, the same ratio `HAND_OVERFLOW` uses for the bottom hand, and the
+ * reason `translateY` is `overflowTranslateYPx` rather than `hiddenPx` now. The gap it opens under
+ * the card stays hoverable via `.hud-combat-hands__card--lifted::after` (`CombatHands.css`), the
+ * same transparent-band mechanism `CardHand.css` uses; desktop only, by the tier's own
+ * `useHoverCapable()` + `pointerType === 'mouse'` gate (hazard H6), so mobile's tap-lift,
+ * hold-to-open and scrub are untouched.
  *
 
  * ## ⭐⭐ THE UNIFICATION (iteration 14) — this hand is now the bottom-HUD hand's system, not a
@@ -207,7 +231,7 @@
  *    this file's ownership; flagged, not silently worked around.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { Card } from '../common/Card'
 import { CardBack } from '../common/CardBack'
 import {
@@ -218,7 +242,12 @@ import {
   handRestStep,
 } from '../common/handLayout'
 import type { HandLayoutConfig } from '../common/handLayout'
-import { COMBAT_HAND_OVERFLOW, hiddenPx, visiblePx } from '../common/bottomOverflow'
+import {
+  COMBAT_HAND_OVERFLOW,
+  cardLiftPx,
+  overflowTranslateYPx,
+  visiblePx,
+} from '../common/bottomOverflow'
 import type { OverflowState } from '../common/bottomOverflow'
 import { useCardSelection } from '../common/useCardSelection'
 import { useClusterLift } from '../common/useClusterLift'
@@ -234,6 +263,7 @@ import { combatCardPlacementSide } from './combatDrop'
 import {
   COMBAT_HAND_CONFIG,
   COMBAT_HANDS_EDGE_PADDING_PX,
+  combatHandHoverShiftPx,
   combatHandHoverStep,
   combatHandMaxFanWidthPx,
 } from './combatHandConfig'
@@ -291,15 +321,23 @@ function useCombatHandConfig(viewportWidth: number): HandLayoutConfig {
  * Reversing them rotates the fan's spread instead of spreading the fan's rotation, which looks
  * nearly identical until the fan gets wide.
  *
- * `translateY` is `hiddenPx`, i.e. literally "how much of this card is hidden right now": the card
- * is anchored `bottom: 0` on the cluster's own bottom line (`CombatHands.css`), so `translateY(0)`
- * is "fully visible, flush with that line" and every tier is a smaller number. That bottom anchor is
+ * `translateY` is `overflowTranslateYPx`, i.e. literally "how much of this card is hidden right
+ * now" MINUS how far the `'cardHover'` tier lifts it clear: the card is anchored `bottom: 0` on the
+ * cluster's own bottom line (`CombatHands.css`), so `translateY(0)` is "fully visible, flush with
+ * that line", positive is hidden below it and NEGATIVE is floating above it. That bottom anchor is
  * `bottomOverflow.ts`'s stated precondition, and it is why this file no longer centres the card with
- * `top: 50%` / `-50%` the way it used to.
+ * `top: 50%` / `-50%` the way it used to. (It was `hiddenPx` until [live feedback, *"the 'move card
+ * 1/4 up when hovering over it on desktop' only applies in normal ui, not in combat ui"*] gave
+ * `COMBAT_HAND_OVERFLOW` a `cardHoverLift`; `overflowTranslateYPx` IS `hiddenPx` for every state but
+ * `'cardHover'`, so the other two tiers are byte-for-byte unchanged.)
  *
- * `mirrored` negates BOTH horizontal terms for the opponent's fan (doc 05 §4.2) so it opens toward
- * the centre of the screen. The vertical term is deliberately not mirrored — "up" means the same
- * thing on both sides of the screen.
+ * `shiftXPx` is {@link combatHandHoverShiftPx}: the whole hovered fan slides INWARD by it, which
+ * pins its outer edge to the resting footprint's outer edge — see that function's own doc comment.
+ * 0 at rest, so a resting fan sits exactly where it always did.
+ *
+ * `mirrored` negates BOTH horizontal terms — the fan's own offset AND the shift — for the opponent's
+ * fan (doc 05 §4.2), so it opens toward the centre of the screen and "inward" means rightward there.
+ * The vertical term is deliberately not mirrored — "up" means the same thing on both sides.
  */
 function fanCardStyle(
   count: number,
@@ -309,11 +347,13 @@ function fanCardStyle(
   cardHeightPx: number,
   state: OverflowState,
   mirrored: boolean,
+  shiftXPx: number,
 ): { transform: string; zIndex: number } {
   const layout = computeHandLayout(count, index, cfg, step)
-  const translateX = mirrored ? -layout.translateX : layout.translateX
+  const fanX = layout.translateX + shiftXPx
+  const translateX = mirrored ? -fanX : fanX
   const rotateDeg = mirrored ? -layout.rotateDeg : layout.rotateDeg
-  const translateYPx = hiddenPx(cardHeightPx, COMBAT_HAND_OVERFLOW, state)
+  const translateYPx = overflowTranslateYPx(cardHeightPx, COMBAT_HAND_OVERFLOW, state)
   return {
     transform: `translate(calc(-50% + ${translateX}px), ${translateYPx}px) rotate(${rotateDeg}deg)`,
     zIndex: layout.zIndex + (state === 'cardHover' ? CARD_HOVER_Z_BUMP : 0),
@@ -360,7 +400,9 @@ function CombatHandBacks({
         <div
           key={i}
           className="hud-combat-hands__card"
-          style={fanCardStyle(count, i, cfg, step, cardHeightPx, 'rest', mirrored)}
+          // A display-only fan never leaves the `'rest'` tier, so it never spreads and never shifts
+          // — 0, not `combatHandHoverShiftPx`, and that is a statement rather than an omission.
+          style={fanCardStyle(count, i, cfg, step, cardHeightPx, 'rest', mirrored, 0)}
         >
           <CardBack width={cfg.cardWidth} artOverride={artOverride} />
         </div>
@@ -454,6 +496,16 @@ function CombatViewerHand({
   const restStep = handRestStep(hand.length, cfg)
   const hoverStep = combatHandHoverStep(hand.length, viewportWidth, viewportHeight, cfg)
   const step = hovered !== null ? hoverStep : restStep
+  // ⭐⭐ [Live feedback, follow-up — *"still no fan out … It can get much closer to the middle so fan
+  // out to the left should be possible much more"*] …and any hover tier ALSO slides the whole fan
+  // inward by exactly half its own growth, which pins its OUTER (screen-edge) edge to the resting
+  // footprint's outer edge and sends every extra pixel toward the middle of the screen. Identical in
+  // shape to `hud/bottom/CardHand.tsx`'s `handHoverShiftPx` — the same fix, on the other hand, for
+  // the same reason: a fan that spreads symmetrically about a fixed centre is bounded by whichever
+  // side has less room, and this one's screen-edge side has only `COMBAT_HANDS_EDGE_PADDING_PX`.
+  // Zero at rest, so the resting fan is exactly where it always was inside its footprint.
+  const hoverShiftXPx =
+    hovered !== null ? combatHandHoverShiftPx(hand.length, viewportWidth, viewportHeight, cfg) : 0
   const containerWidth = handContainerWidth(hand.length, cfg)
   const restVisibleHeightPx = visiblePx(cardHeightPx, COMBAT_HAND_OVERFLOW, 'rest')
 
@@ -471,7 +523,17 @@ function CombatViewerHand({
     longPressSelect.onPointerMove(e)
     const scrub = scrubRef.current
     if (scrub === null || scrub.pointerId !== e.pointerId) return
-    const index = handCardIndexAtOffsetX(hand.length, e.clientX - scrub.fanCentreX, cfg, step)
+    // `- hoverShiftXPx` un-does the hovered fan's inward slide before asking the (centre-relative)
+    // inverse which card is under the finger: `fanCentreX` is the cluster BOX's centre, and while
+    // the fan is lifted it no longer sits centred on it. Read from the render, like `step`, for the
+    // same reason — a tap-lift moves BOTH terms at once, and correcting only one would be off by a
+    // card near the ends. `hud/bottom/CardHand.tsx`'s own scrub carries the identical correction.
+    const index = handCardIndexAtOffsetX(
+      hand.length,
+      e.clientX - scrub.fanCentreX - hoverShiftXPx,
+      cfg,
+      step,
+    )
     if (index < 0 || index === scrub.lastIndex) return
     const id = hand[index]
     if (id === undefined) return
@@ -514,14 +576,29 @@ function CombatViewerHand({
             : hovered !== null
               ? 'clusterHover'
               : 'rest'
+        // ⭐ [Live feedback — *"the 'move card 1/4 up when hovering over it on desktop' only applies
+        // in normal ui, not in combat ui"*] How far this card floats above where it would sit at
+        // `'cardHover'` WITHOUT the lift, i.e. exactly the height of the gap the lift opens
+        // underneath it. 0 in every other state, and unreachable without `perCardHoverEnabled` +
+        // `pointerType === 'mouse'` (hazard H6 — a capability gate, never a viewport width).
+        // `.hud-combat-hands__card--lifted::after` re-claims that gap as hit area, so the pointer
+        // following the card up never leaves the card and the lift cannot oscillate. Same mechanism,
+        // same custom-property seam, as `hud/bottom/CardHand.tsx`/`CardHand.css`.
+        const liftPx = cardLiftPx(cardHeightPx, COMBAT_HAND_OVERFLOW, state)
+        const cardStyle = {
+          ...fanCardStyle(hand.length, i, cfg, step, cardHeightPx, state, false, hoverShiftXPx),
+          cursor: startCardDrag === null ? undefined : 'grab',
+          // Hazard H1 in the licensed direction: the SIZE is computed in TS and handed to CSS, never
+          // mirrored from it. The stylesheet only decides the SHAPE of the box (`::after`,
+          // `top: 100%`, full width). Set only while lifted, so a resting card carries no extended
+          // hit area at all and can never sponge up a click aimed past it.
+          ...(liftPx > 0 ? { '--combat-hand-card-lift': `${liftPx}px` } : {}),
+        } as CSSProperties
         return (
           <div
             key={id}
-            className={`hud-combat-hands__card${isSelected ? ' hud-combat-hands__card--selected' : ''}`}
-            style={{
-              ...fanCardStyle(hand.length, i, cfg, step, cardHeightPx, state, false),
-              cursor: startCardDrag === null ? undefined : 'grab',
-            }}
+            className={`hud-combat-hands__card${isSelected ? ' hud-combat-hands__card--selected' : ''}${liftPx > 0 ? ' hud-combat-hands__card--lifted' : ''}`}
+            style={cardStyle}
             onPointerEnter={(e) => {
               // Capability half of the gate (`useHoverCapable`) plus the per-gesture half
               // (`pointerType`): a hybrid laptop's mouse gets the per-card tier, its touchscreen

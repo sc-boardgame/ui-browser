@@ -34,6 +34,8 @@ import {
   COMBAT_HAND_CONFIG,
   COMBAT_HANDS_EDGE_PADDING_PX,
   COMBAT_HAND_MAX_WIDTH_VW_FRACTION,
+  combatHandHoverMaxFanSpanPx,
+  combatHandHoverShiftPx,
   combatHandHoverStep,
   combatHandMaxFanWidthPx,
 } from './combatHandConfig'
@@ -390,6 +392,127 @@ describe('combatHandHoverStep — the combat-specific cap on handHoverStep (this
     const asDesktop = combatHandHoverStep(5, 852, 900, cfg) // same width, tall enough to not match
     expect(asPhone).toBeGreaterThan(asDesktop)
   })
+})
+
+/**
+ * ⭐⭐ [Live feedback, follow-up round — *"still no fan out. It seems like the combat hand is blocked
+ * in width. It can get much closer to the middle so fan out to the left should be possible much
+ * more"*] The two functions that replace the deleted, symmetric `combatHoverMaxHalfSpanPx`.
+ *
+ * The unit-level half of the story; `CombatHands.test.tsx` owns the rendered geometry and the
+ * screen-space edge bounds.
+ */
+describe('combatHandHoverMaxFanSpanPx / combatHandHoverShiftPx — the fan expands inward from a pinned outer edge', () => {
+  it('the hover budget IS combatCentreClearBudget with the viewport’s own reserve — the reserve is the only obstacle left', () => {
+    // Restated here as the arithmetic identity it is, so the coupling to the REST budget's own
+    // second term is visible rather than coincidental: at any viewport where the vw fraction is not
+    // the binding term of `combatHandMaxFanWidthPx`, the two budgets are the same number.
+    for (const w of [900, 1024, 1280, 1600, 1920]) {
+      const centreClearDesktop = (w - COMBAT_COMMANDS_RESERVE_PX) / 2 - 24 - 12 - COMBAT_HAND_CONFIG.cardWidth
+      expect(combatHandHoverMaxFanSpanPx(w, 900)).toBeCloseTo(Math.max(centreClearDesktop, 0), 6)
+    }
+    for (const [w, h] of [
+      [852, 393],
+      [393, 852],
+    ] as const) {
+      const centreClearPhone =
+        (w - COMBAT_COMMANDS_PHONE_RESERVE_PX) / 2 - 24 - 12 - COMBAT_HAND_CONFIG.cardWidth
+      expect(combatHandHoverMaxFanSpanPx(w, h)).toBeCloseTo(Math.max(centreClearPhone, 0), 6)
+    }
+  })
+
+  it('is never smaller than the REST budget — which is why the hover step can never be forced below the resting step', () => {
+    for (const w of [393, 500, 767, 852, 1024, 1280, 1600, 1920, 2560]) {
+      for (const h of [393, 720, 900, 1080]) {
+        expect(combatHandHoverMaxFanSpanPx(w, h)).toBeGreaterThanOrEqual(combatHandMaxFanWidthPx(w))
+      }
+    }
+  })
+
+  it('is 0, never negative, where the viewport cannot fit a card beside the reserve at all (393px portrait)', () => {
+    expect(combatHandHoverMaxFanSpanPx(393, 852)).toBe(0)
+    expect(combatHandHoverMaxFanSpanPx(0, 0)).toBe(0)
+  })
+
+  it('the shift is NEGATIVE (inward, leftward for the viewer’s right-hand cluster) whenever the fan actually grows, and never positive', () => {
+    for (const w of [393, 852, 1280, 1920]) {
+      const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(w) }
+      for (const count of [0, 1, 2, 3, 5, 7, 10, 15, 20, 30]) {
+        const shift = combatHandHoverShiftPx(count, w, 720, cfg)
+        expect(shift).toBeLessThanOrEqual(0)
+        expect(Object.is(shift, -0)).toBe(false) // never `-0`, which is a different value to a strict test
+        const grows =
+          combatHandHoverStep(count, w, 720, cfg) > handRestStep(count, cfg) && count > 1
+        if (grows) expect(shift).toBeLessThan(0)
+      }
+    }
+  })
+
+  it('⭐ pins the outer edge EXACTLY: hoverWidth / 2 + shift === restWidth / 2, at every viewport and count', () => {
+    // The whole point of the shift, as a one-line identity. This is what "the outer edge does not
+    // move" means arithmetically, and it fails on the pre-change code, which had no shift at all
+    // (the hovered fan's own half-width overhung the footprint on BOTH sides).
+    for (const [w, h] of [
+      [393, 852],
+      [852, 393],
+      [1280, 720],
+      [1920, 1080],
+      [2560, 1440],
+    ] as const) {
+      const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(w) }
+      for (const count of [2, 3, 5, 7, 10, 15, 20, 30]) {
+        const hoverWidth =
+          (count - 1) * combatHandHoverStep(count, w, h, cfg) + cfg.cardWidth
+        const shift = combatHandHoverShiftPx(count, w, h, cfg)
+        expect(hoverWidth / 2 + shift).toBeCloseTo(handContainerWidth(count, cfg) / 2, 6)
+      }
+    }
+  })
+
+  it('count <= 1 has no shift — the same convention every step function here keeps', () => {
+    const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(1280) }
+    expect(combatHandHoverShiftPx(0, 1280, 720, cfg)).toBe(0)
+    expect(combatHandHoverShiftPx(1, 1280, 720, cfg)).toBe(0)
+  })
+
+  /**
+   * The numbers, pinned. Rest vs. hover TOTAL fan width (outer edge to outer edge) at the reference
+   * viewports — the table this round's report quotes. The 1280×720 row is the direct answer to
+   * *"still no fan out"*: the previous, symmetric clamp produced 402px at 5 cards and 411px at 10,
+   * i.e. +24px in both cases regardless of how much room there was; the inward fan reaches 424px at
+   * both, which is the full centre-clear budget — the fan now stops at the commands reserve rather
+   * than at an artefact of its own shape.
+   */
+  it.each([
+    // [w, h, count, restWidth, hoverWidth]
+    [1280, 720, 2, 173, 189],
+    [1280, 720, 5, 378, 424],
+    [1280, 720, 10, 387, 424],
+    [1280, 720, 20, 387, 424],
+    [1920, 1080, 2, 173, 189],
+    [1920, 1080, 5, 378, 441],
+    [1920, 1080, 10, 527, 744],
+    [1920, 1080, 20, 527, 744],
+    [852, 393, 2, 173, 189],
+    [852, 393, 5, 210, 305],
+    [852, 393, 10, 210, 305],
+    [852, 393, 20, 210, 305],
+    // 393×852 portrait: fully collapsed, rest AND hover — pre-existing, see the "393px … collapses
+    // the budget to 0" case at the top of this file. Pinned here so the follow-up round's report
+    // can state it as a measured fact rather than an impression.
+    [393, 852, 2, 105, 105],
+    [393, 852, 20, 105, 105],
+  ] as const)(
+    'at %ipx×%ipx with %i cards, the fan is %ipx wide at rest and %ipx hovered',
+    (w, h, count, restWidth, hoverWidth) => {
+      const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(w) }
+      expect(handContainerWidth(count, cfg)).toBe(restWidth)
+      expect((count - 1) * combatHandHoverStep(count, w, h, cfg) + cfg.cardWidth).toBeCloseTo(
+        hoverWidth,
+        6,
+      )
+    },
+  )
 })
 
 describe('COMBAT_COMMANDS_PHONE_RESERVE_PX is mirrored by the real CSS phone override, not a guess', () => {

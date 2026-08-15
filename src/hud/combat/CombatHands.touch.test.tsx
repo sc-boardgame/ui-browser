@@ -276,8 +276,20 @@ describe('tap-to-lift — the touch substitute for hovering the fan', () => {
     const expectedHoverStep = combatHandHoverStep(COUNT, VW, VH, cfg())
     const expectedRestStep = handRestStep(COUNT, cfg())
     expect(expectedHoverStep).toBeGreaterThan(expectedRestStep) // the cap isn't degenerate at this size
-    // Outermost card moved further from centre, not merely to a different (or narrower) offset.
-    expect(Math.abs(hovered[COUNT - 1]!)).toBeGreaterThan(Math.abs(atRest[COUNT - 1]!))
+    // ⭐⭐ [Live feedback, follow-up — *"It can get much closer to the middle so fan out to the left
+    // should be possible much more"*] The fan no longer grows symmetrically, so "the outermost card
+    // moved further from centre" (what this assertion used to say) is now the WRONG shape: the
+    // rightmost card is the OUTER, screen-edge one and it is deliberately PINNED. What must grow is
+    // the span, and all of that growth must go leftward/inward.
+    const restSpan = atRest[COUNT - 1]! - atRest[0]!
+    const hoverSpan = hovered[COUNT - 1]! - hovered[0]!
+    expect(hoverSpan).toBeGreaterThan(restSpan)
+    expect(hovered[0]!).toBeLessThan(atRest[0]!) // the inner end moved toward the middle…
+    // …and the outer end did not move. Within half a pixel, not exactly: `handContainerWidth`
+    // ROUNDS its own answer and the shift is derived from it, so the pin can land up to a quarter
+    // pixel off the un-rounded resting span. (`CombatHands.test.tsx` states the pin as the exact
+    // identity it is, against the rounded footprint the shift is actually computed from.)
+    expect(Math.abs(hovered[COUNT - 1]! - atRest[COUNT - 1]!)).toBeLessThanOrEqual(0.5)
 
     // Tapping again drops back to the SAME resting spread.
     dispatchPointer(clusterEl(), 'pointerdown')

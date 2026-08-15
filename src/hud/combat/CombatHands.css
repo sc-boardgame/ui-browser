@@ -100,6 +100,42 @@
   -webkit-user-select: none;
 }
 
+/* ⭐ [Live feedback, *"the 'move card 1/4 up when hovering over it on desktop' only applies in
+   normal ui, not in combat ui"*] The per-card hover tier now lifts the card a quarter card height
+   clear of the anchor line (`bottomOverflow.ts`'s `COMBAT_HAND_OVERFLOW.cardHoverLift`, 41px on the
+   shipped 105×162 combat card), which leaves a gap between the card's new bottom edge and where it
+   sat a moment ago. Without this rule the pointer that follows the card upward lands in that gap,
+   `pointerleave` fires, the card drops back UNDER the pointer, `pointerenter` fires — a lift/drop
+   oscillation at the refresh rate.
+
+   This is `CardHand.css`'s `.hud-hand__card--lifted::after`, verbatim in mechanism and in the three
+   properties that make it safe rather than a click sponge:
+
+     1. `top: 100%` + `height: var(--combat-hand-card-lift)` — it hangs from the card's own bottom
+        edge, exactly as far down as the card rose. The card PLUS this band therefore occupies
+        precisely the box the card would occupy at `cardHover` with NO lift
+        (`overflowTranslateYPx + cardHeight + band === hiddenPx('cardHover') + cardHeight`, which
+        `CombatHands.test.tsx` asserts as an identity): the hit area grows UPWARD, into the pixels
+        the card is now drawn on, and never one pixel further down or sideways than it already
+        reached. That matters more here than on the bottom bar — the band 5 row is
+        `pointer-events: auto` over a full-bleed canvas that owns its own drags.
+     2. `--combat-hand-card-lift` is set inline by `CombatHands.tsx` ONLY while that one card is at
+        the `cardHover` tier, i.e. only behind `useHoverCapable()` + `pointerType === 'mouse'`. A
+        resting or cluster-hovered card carries no modifier class and so no `::after` box at all.
+     3. Nothing paints: `content: ''` and a transparent box, no background, no border.
+
+   Hit-testing a pseudo-element resolves to its ORIGINATING element, so the browser never generates
+   the `pointerout` in the first place — no JS, no second listener (hazard H4). And it is not a
+   `:hover` rule, so `hoverMediaQuery.test.ts` still has nothing to gate in this file (H7). */
+.hud-combat-hands__card--lifted::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: var(--combat-hand-card-lift, 0);
+}
+
 /* The click/hold-selected card, the same treatment `CardHand.css` gives its own. */
 .hud-combat-hands__card--selected {
   filter: drop-shadow(0 0 6px var(--panel-accent));
