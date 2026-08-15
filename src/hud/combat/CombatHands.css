@@ -70,4 +70,30 @@
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  /* [Live feedback, this task] The hovered-card vertical lift. `CombatHands.tsx`'s inline
+     `transform` is JS-computed per card (translateX/rotate from `computeHandLayout`) and inline
+     styles always win over an external stylesheet's selector, `:hover` or not — so this cannot be a
+     plain `:hover` transform override sitting in a separate rule below. Instead the component's own
+     inline `transform` reads this custom property via `var(--combat-hand-hover-lift, 0px)`, and the
+     `:hover` rule below only ever changes the PROPERTY, which the browser then substitutes into that
+     already-applied inline value. 0px here is the rest/no-hover value (also the `var()` fallback, so
+     an unstyled render — e.g. `vite.config.ts`'s `test.css: false` in jsdom — degrades to no lift,
+     never a CSS parse hazard). NOTE: this comment deliberately avoids literal curly-brace characters
+     in its prose — `combatHandConfig.test.ts`/`CombatHands.test.tsx`'s own CSS-text checks use naive
+     brace-matching regexes, the same instrument this codebase already leans on elsewhere
+     (`hoverMediaQuery.test.ts`), which a stray open or close brace inside a comment would confuse. */
+  --combat-hand-hover-lift: 0px;
+}
+
+/* [Live feedback, this task] "Bring it up a bit higher" — the per-card hover lift `handLayout.ts`
+   never had (that module is horizontal-only by design; see `combatHandConfig.ts`'s
+   `COMBAT_HAND_HOVER_LIFT_PX` for the full before/after and the magnitude's justification). Mouse-
+   only, same as every other `:hover` rule in this codebase — `hud/common/hoverMediaQuery.test.ts`'s
+   sweep covers this selector too. Touch/pen has no hover, so a tap never leaves this lift stuck. */
+@media (hover: hover) {
+  .hud-combat-hands__card:hover {
+    /* Mirrors `COMBAT_HAND_HOVER_LIFT_PX` (`combatHandConfig.ts`) — negative because `translateY`'s
+       sign is "down positive," and a lift moves the card UP. */
+    --combat-hand-hover-lift: -24px;
+  }
 }

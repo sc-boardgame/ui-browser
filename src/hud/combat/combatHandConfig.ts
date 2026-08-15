@@ -138,3 +138,38 @@ export const COMBAT_HAND_CONFIG: HandLayoutConfig = {
    *  header comment says this machinery deliberately left behind. */
   maxRotateDeg: 10,
 }
+
+/**
+ * The individual per-card vertical rise on hover, px — mirrored (not imported) into
+ * `CombatHands.css`'s `.hud-combat-hands__card:hover` rule, the same "hand-copied literal with a
+ * pointer back here" discipline `COMBAT_HANDS_EDGE_PADDING_PX` above already uses for a value this
+ * file doesn't own the stylesheet closely enough to import out of.
+ *
+ * [Live feedback, this task] Before this change there was NO vertical hover lift on a combat hand
+ * card at all — `handLayout.ts` is horizontal-only by design (its own header: no
+ * `translateYRest`/protrusion/arc-droop, and `focusedCardLift`/`handHoverLift` were retired along
+ * with the old centered full-reveal fan), and unlike the bottom bar's hand (`bottomOverflow.ts`'s
+ * `hiddenPx`), this hand was never overflowed off an edge to begin with — band 5 has a full 15vh to
+ * itself and every card already sits fully visible at rest (`CombatHands.css`'s own header). So a
+ * hovered card in this hand did not rise in place at all; the only existing "hover" feedback was
+ * `Card.tsx`'s own delayed portal-enlarge, a separate overlay positioned elsewhere on screen
+ * (`enlargeAnchor`/`cardEnlargeAnchor.ts`, not this task's to touch), not an in-fan lift. The live
+ * feedback this task answers — *"bring it up a bit higher"* — is about exactly that missing in-fan
+ * lift, so this is a new, modest, purely-visual `translateY` applied only to whichever card is
+ * currently under the pointer. Before → after: 0px (no lift at all) → 24px.
+ *
+ * 24px — roughly an eighth of a resting card's own height (`handCardHeight(COMBAT_HAND_CONFIG)` ≈
+ * 185px at the shipped `cardWidth: 120`), enough to read as a deliberate lift against the
+ * neighbouring cards (which do not move) without needing any clamp: at the 1280×720 reference frame
+ * the lifted card's top edge lands at `720 - 185 - 24 = 511px`, hundreds of pixels short of band 3's
+ * own content above it — `CombatHands.css`'s header already documents the card rising into band 4 at
+ * rest, unclamped, on the very same `overflow: visible` budget this reuses — nowhere near "flying
+ * off the top of its band." A flat, viewport-independent literal, NOT run through `calc(N *
+ * var(--ui-scale))`: the combat hand's own geometry never has been (`COMBAT_HAND_CARD_WIDTH_PX`/
+ * `COMBAT_HANDS_EDGE_PADDING_PX`/`COMBAT_HANDS_CENTER_CLEARANCE_MARGIN_PX` above are all the same
+ * flat-literal shape) — this surface is sized directly off the Figma reference frame, not
+ * vw/`--ui-scale`-scaled the way the bottom bar's hand is (`CombatHands.tsx`'s own header). `--ui-
+ * scale` is exactly 1 at the 1280×720 desktop reference regardless, so desktop identity
+ * (`scaledPx(N,1)===N`) holds trivially here — there is no scale conversion being bypassed.
+ */
+export const COMBAT_HAND_HOVER_LIFT_PX = 24

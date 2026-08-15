@@ -31,6 +31,9 @@
  *  - Part 2 (maintainer requirement): a spectator (`viewerBattleSide === null`) never drags from
  *    the viewer cluster either, and that cluster renders backs, not `<Card>` faces, for them.
  */
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -44,10 +47,17 @@ import { factionColorFromHeroArt } from '../../state/factions'
 import { computeHandLayout, handContainerWidth, handRestStep } from '../common/handLayout'
 import { PopLayerProvider } from '../common/PopLayer'
 import { CombatDragContext } from './combatDragApi'
-import { COMBAT_HAND_CONFIG, COMBAT_HAND_MAX_WIDTH_VW_FRACTION, combatHandMaxFanWidthPx } from './combatHandConfig'
+import {
+  COMBAT_HAND_CONFIG,
+  COMBAT_HAND_HOVER_LIFT_PX,
+  COMBAT_HAND_MAX_WIDTH_VW_FRACTION,
+  combatHandMaxFanWidthPx,
+} from './combatHandConfig'
 import { CombatHands } from './CombatHands'
 import type { CombatState } from './combatTypes'
 import type { CombatPendingDecision } from '../../state/combatTypes'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
 
 const V1 = cardId(101)
 const V2 = cardId(102)
@@ -181,8 +191,13 @@ describe('CombatHands — viewer hand: real <Card>, real computeHandLayout (H4)'
     wrappers.forEach((el, i) => {
       const expected = computeHandLayout(3, i, cfg, step)
       const style = (el as HTMLElement).style
+      // [Live feedback, this task] The vertical term is no longer a flat `-50%` — it reads
+      // `--combat-hand-hover-lift` (CombatHands.css's `:hover` rule bumps that custom property;
+      // the inline style itself never changes on hover, only the property it references does) so
+      // the card can rise on hover without a plain `:hover { transform }` fighting inline-style
+      // specificity. `0px` here is the CSS var's own fallback/rest value.
       expect(style.transform).toBe(
-        `translate(calc(-50% + ${expected.translateX}px), -50%) rotate(${expected.rotateDeg}deg)`,
+        `translate(calc(-50% + ${expected.translateX}px), calc(-50% + var(--combat-hand-hover-lift, 0px))) rotate(${expected.rotateDeg}deg)`,
       )
       expect(style.zIndex).toBe(String(expected.zIndex))
     })
@@ -247,8 +262,13 @@ describe('CombatHands — opponent hand: real <CardBack>, opponent leader art, m
     wrappers.forEach((el, i) => {
       const unmirrored = computeHandLayout(4, i, cfg, step)
       const style = (el as HTMLElement).style
+      // [Live feedback, this task] See the viewer-cluster test above for why the vertical term is
+      // now `calc(-50% + var(--combat-hand-hover-lift, 0px))` rather than a flat `-50%` — the
+      // opponent cluster shares the exact same `.hud-combat-hands__card` class and CSS rule, so its
+      // wrappers get the identical hover-lift var reference (mirroring is horizontal-only; the
+      // vertical lift is intentionally NOT mirrored, since "up" means the same thing for both sides).
       expect(style.transform).toBe(
-        `translate(calc(-50% + ${-unmirrored.translateX}px), -50%) rotate(${-unmirrored.rotateDeg}deg)`,
+        `translate(calc(-50% + ${-unmirrored.translateX}px), calc(-50% + var(--combat-hand-hover-lift, 0px))) rotate(${-unmirrored.rotateDeg}deg)`,
       )
     })
     // A non-degenerate check that mirroring actually flips sign somewhere (not all offsets are 0),
@@ -686,5 +706,46 @@ describe('CombatHands — ⭐⭐ spectators (maintainer requirement): no interac
     mount()
     const wrappers = document.querySelectorAll('.hud-combat-hands__cluster--viewer .hud-combat-hands__card')
     wrappers.forEach((el) => expect((el as HTMLElement).style.cursor).toBe(''))
+  })
+})
+
+describe('CombatHands — ⭐ [Live feedback, this task] per-card hover lift ("bring it up a bit higher")', () => {
+  // `vite.config.ts`'s `test.css: false` means jsdom never applies `CombatHands.css`, so — the same
+  // instrument `combatBandOverflow.test.ts`/`hoverMediaQuery.test.ts` already use for this exact
+  // reason — this is a text-content check against the real stylesheet, not a computed-style one.
+  const css = readFileSync(resolve(__dirname, 'CombatHands.css'), 'utf8')
+
+  it('every card wrapper carries a --combat-hand-hover-lift custom property, resting at 0px', () => {
+    const rule = /\.hud-combat-hands__card\s*{([^}]*)}/.exec(css)?.[1] ?? ''
+    expect(rule).toMatch(/--combat-hand-hover-lift:\s*0px;/)
+  })
+
+  it('the hover lift is gated behind @media (hover: hover) — mouse-only, same idiom as every other :hover rule in this codebase', () => {
+    const mediaIndex = css.indexOf('@media (hover: hover)')
+    expect(mediaIndex).toBeGreaterThan(-1)
+    const beforeMedia = css.slice(0, mediaIndex)
+    const fromMediaOn = css.slice(mediaIndex)
+    // The negative-lift declaration (the actual hover value, as opposed to the 0px rest value on
+    // the base `.hud-combat-hands__card` rule above) appears ONLY after the media query opens...
+    const liftDecl = `--combat-hand-hover-lift: -${COMBAT_HAND_HOVER_LIFT_PX}px;`
+    expect(beforeMedia).not.toContain(liftDecl)
+    expect(fromMediaOn).toContain(liftDecl)
+    // ...and specifically inside a `.hud-combat-hands__card:hover { ... }` rule within that block.
+    expect(fromMediaOn).toMatch(
+      new RegExp(`\\.hud-combat-hands__card:hover\\s*{[^}]*--combat-hand-hover-lift:\\s*-${COMBAT_HAND_HOVER_LIFT_PX}px;[^}]*}`),
+    )
+  })
+
+  it('both clusters share the identical inline transform pattern (viewer and opponent alike) — the lift is not viewer-only', () => {
+    useCombatStore.setState(battle({ hands: { viewer: [V1], opponentCount: 1 } }))
+    mount()
+    const viewerCard = document.querySelector(
+      '.hud-combat-hands__cluster--viewer .hud-combat-hands__card',
+    ) as HTMLElement
+    const opponentCard = document.querySelector(
+      '.hud-combat-hands__cluster--opponent .hud-combat-hands__card',
+    ) as HTMLElement
+    expect(viewerCard.style.transform).toContain('var(--combat-hand-hover-lift, 0px)')
+    expect(opponentCard.style.transform).toContain('var(--combat-hand-hover-lift, 0px)')
   })
 })

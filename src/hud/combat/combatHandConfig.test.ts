@@ -23,13 +23,19 @@
  * count well past anything the rules engine can actually deal a hand — rather than leave "it
  * probably doesn't overflow" as an unverified assumption.
  */
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { handContainerWidth } from '../common/handLayout'
+import { handCardHeight, handContainerWidth } from '../common/handLayout'
 import {
   COMBAT_HAND_CONFIG,
+  COMBAT_HAND_HOVER_LIFT_PX,
   COMBAT_HAND_MAX_WIDTH_VW_FRACTION,
   combatHandMaxFanWidthPx,
 } from './combatHandConfig'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
 
 const REFERENCE_WIDTHS = [393, 852, 820, 1180, 1280, 1920]
 /** 20 is far past anything a real hand holds — the rules engine's own hand-size limits are much
@@ -100,5 +106,32 @@ describe('M9: a hand cluster never exceeds its own budget, at any card count —
       expect(width).toBeLessThanOrEqual(cfg.maxFanWidthPx + cfg.cardWidth + 1)
       previous = width
     }
+  })
+})
+
+describe('COMBAT_HAND_HOVER_LIFT_PX — the per-card hover lift (live feedback, this task)', () => {
+  it('before this task there was no vertical hover lift at all; it is now a small positive rise', () => {
+    // Pins the before/after this task's report describes: 0 (no lift) -> a modest, non-zero bump.
+    expect(COMBAT_HAND_HOVER_LIFT_PX).toBeGreaterThan(0)
+    // "A bit higher," not a dramatic pop — stays comfortably under half a resting card's own height.
+    expect(COMBAT_HAND_HOVER_LIFT_PX).toBeLessThan(handCardHeight(COMBAT_HAND_CONFIG) / 2)
+  })
+
+  it('leaves real headroom above band 5 at the 1280x720 reference frame — never flies off the top of its band', () => {
+    // Mirrors the arithmetic `COMBAT_HAND_HOVER_LIFT_PX`'s own doc comment reasons through: a
+    // resting card's top edge already sits `cardHeight` above the viewport's bottom edge (band 5's
+    // cluster is bottom-anchored, `CombatHands.css`'s `align-items: flex-end`); the hover lift moves
+    // that top edge up by a further `COMBAT_HAND_HOVER_LIFT_PX`. This proves that combined rise
+    // still leaves the lifted card's top edge well short of the 720px-tall reference viewport's own
+    // top edge — i.e. comfortably inside band 3's free space, not off-screen.
+    const REFERENCE_VIEWPORT_H_PX = 720
+    const cardHeight = handCardHeight(COMBAT_HAND_CONFIG)
+    const liftedTopEdgeFromBottom = cardHeight + COMBAT_HAND_HOVER_LIFT_PX
+    expect(liftedTopEdgeFromBottom).toBeLessThan(REFERENCE_VIEWPORT_H_PX * 0.8)
+  })
+
+  it("CombatHands.css's :hover rule mirrors this exact constant (the hand-copied-literal discipline COMBAT_HANDS_EDGE_PADDING_PX above also uses)", () => {
+    const css = readFileSync(resolve(__dirname, 'CombatHands.css'), 'utf8')
+    expect(css).toContain(`--combat-hand-hover-lift: -${COMBAT_HAND_HOVER_LIFT_PX}px;`)
   })
 })

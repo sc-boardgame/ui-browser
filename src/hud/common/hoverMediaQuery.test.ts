@@ -112,6 +112,10 @@ const HOVER_RULES: Array<{ file: string; selector: string }> = [
   { file: 'hud/combat/CombatCommands.css', selector: '.hud-combat-commands__confirm:hover:not(:disabled)' },
   { file: 'hud/combat/CombatCommands.css', selector: '.hud-combat-commands__pass:hover' },
   { file: 'hud/combat/CombatCommands.css', selector: '.hud-combat-commands__leave:hover' },
+  // [Live feedback, iteration 14] "Bring it up a bit higher" — the per-card hover lift
+  // `CombatHands.tsx`'s inline transform reads via `--combat-hand-hover-lift`
+  // (`combatHandConfig.ts`'s `COMBAT_HAND_HOVER_LIFT_PX`). Mouse-only, same idiom as every row here.
+  { file: 'hud/combat/CombatHands.css', selector: '.hud-combat-hands__card:hover' },
   { file: 'hud/combat/CombatRetreatPrompt.css', selector: '.hud-combat-retreat__btn:hover' },
   { file: 'hud/combat/CombatRetreatPrompt.css', selector: '.hud-combat-retreat-pick__cancel:hover' },
   { file: 'hud/combat/CombatStagingArea.css', selector: '.hud-combat-staging__tile--draggable:hover' },

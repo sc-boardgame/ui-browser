@@ -38,7 +38,12 @@
  * `CardHand.tsx`, this hand does not widen further on hover — it is sized to already be legible at
  * rest (`combatHandConfig.ts`'s own reasoning), so there is no second, wider hover geometry to
  * compute or to keep the container's fixed width in sync with (`handContainerWidth` is REST-only by
- * contract regardless).
+ * contract regardless). It DOES rise a little further on hover, though (live feedback, this task):
+ * each `.hud-combat-hands__card`'s own vertical `translateY` reads `--combat-hand-hover-lift`
+ * (`CombatHands.css`), which a `@media (hover: hover)`-gated `:hover` rule bumps from 0 to
+ * `-COMBAT_HAND_HOVER_LIFT_PX` — see that constant's own doc comment (`combatHandConfig.ts`) for why
+ * this is a NEW, separate mechanism from both the horizontal fan above and `Card.tsx`'s own delayed
+ * portal-enlarge, not a widening of either.
  *
  * ## Not in band 5, deliberately (doc 05 §4.3)
  *
@@ -257,7 +262,10 @@ export function CombatHands() {
               style={{
                 // MIRRORED (doc 05 §4.2): negate both translateX and rotateDeg so the opponent's
                 // fan opens toward the centre of the screen instead of toward the left edge.
-                transform: `translate(calc(-50% + ${-layout.translateX}px), -50%) rotate(${-layout.rotateDeg}deg)`,
+                // The vertical term reads `--combat-hand-hover-lift` (CombatHands.css) instead of a
+                // flat `-50%` — see that file's own comment for why the lift can't be a plain
+                // `:hover` transform override on top of this inline style.
+                transform: `translate(calc(-50% + ${-layout.translateX}px), calc(-50% + var(--combat-hand-hover-lift, 0px))) rotate(${-layout.rotateDeg}deg)`,
                 zIndex: layout.zIndex,
               }}
               // No `onPointerDown` here at all — the opponent (left) hand is never a drag source, in
@@ -279,7 +287,10 @@ export function CombatHands() {
         {hand.map((id, i) => {
           const layout = computeHandLayout(hand.length, i, cfg, viewerStep)
           const style = {
-            transform: `translate(calc(-50% + ${layout.translateX}px), -50%) rotate(${layout.rotateDeg}deg)`,
+            // The vertical term reads `--combat-hand-hover-lift` (CombatHands.css) instead of a
+            // flat `-50%` — see that file's own comment for why the lift can't be a plain `:hover`
+            // transform override on top of this inline style.
+            transform: `translate(calc(-50% + ${layout.translateX}px), calc(-50% + var(--combat-hand-hover-lift, 0px))) rotate(${layout.rotateDeg}deg)`,
             zIndex: layout.zIndex,
             cursor: viewerCanPlaceCards ? 'grab' : undefined,
           }
