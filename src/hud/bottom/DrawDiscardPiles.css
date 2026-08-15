@@ -31,7 +31,21 @@
   overflow: visible;
 }
 
+/* ⚠ BOTTOM-ANCHORED, and that is the whole point of this rule (fix: "draw and discard piles are
+   invisible"). `bottomOverflow.ts`'s contract — the one `.hud-hand__card` already implements with
+   `position: absolute; bottom: 0` — is that `translateY(0)` means "the card's BOTTOM edge is on the
+   safe-area line, i.e. fully visible", so `translateY(hiddenPx(...))` hides exactly `hiddenPx` and
+   no more. In normal flow this element's TOP would instead sit at the frame's top, and since the
+   frame is only `visiblePx` (= h/3) tall while it is bottom-anchored to the screen's bottom edge,
+   the card would ALREADY be showing exactly its top third with no transform at all. The
+   `translateY(hiddenPx)` = 2h/3 then applied it a SECOND time, pushing the card's top 2h/3 - h/3 =
+   h/3 BELOW the bottom of the screen — nothing on screen at all, at every viewport (at 1280x720:
+   frame 54px, shift 107px, card top 53px past the bottom edge). Do not return this to normal flow;
+   the frame's height is the pile's LAYOUT footprint, not its offset. */
 .hud-draw-discard__shift {
+  position: absolute;
+  left: 0;
+  bottom: 0;
   overflow: visible;
 }
 

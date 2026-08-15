@@ -33,8 +33,13 @@
  *    `.hud-draw-discard__frame` is sized to `visiblePx(pileHeight, PILE_OVERFLOW, 'rest')` —
  *    the pile's on-screen LAYOUT footprint (what the flex column actually reserves space
  *    for) — with `overflow: visible` so its content isn't clipped; `.hud-draw-discard__shift`
- *    carries the `translateY(hiddenPx(...))` that pushes the full-height card down so only its
- *    top third renders inside the frame and the rest paints past the viewport's bottom edge.
+ *    is anchored to the frame's BOTTOM edge (`position: absolute; bottom: 0`, exactly as
+ *    `.hud-hand__card` is) and carries the `translateY(hiddenPx(...))` that pushes the
+ *    full-height card down so only its top third renders inside the frame and the rest paints
+ *    past the viewport's bottom edge. The bottom anchor is load-bearing, not cosmetic — see
+ *    `DrawDiscardPiles.css`'s own warning on that rule: in normal flow the frame's reduced
+ *    height applies the offset once by itself and the `translateY` applies it a second time,
+ *    which put the whole pile below the bottom of the screen.
  *    `PILE_OVERFLOW` is static (`rest === clusterHover === cardHover`, all `1/3`) — a pile has
  *    no hover behaviour of its own, so this always resolves at the `'rest'` state.
  *  - Both count badges are top-anchored now (`CardBack.css`'s `.hud-cardback__count`,

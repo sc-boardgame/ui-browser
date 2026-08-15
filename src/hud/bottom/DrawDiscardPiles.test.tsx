@@ -54,6 +54,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  document.head.querySelectorAll('style[data-test-css]').forEach((n) => n.remove())
   // Restore the real viewport so a later test file's `window.innerWidth` reads aren't polluted.
   Object.defineProperty(window, 'innerWidth', { value: 1024, writable: true, configurable: true })
   Object.defineProperty(window, 'innerHeight', { value: 768, writable: true, configurable: true })
@@ -122,6 +123,123 @@ describe.each([
     for (const shift of Array.from(shifts)) {
       expect((shift as HTMLElement).style.transform).toBe(`translateY(${expectedShiftY}px)`)
     }
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+// REGRESSION — "draw and discard piles are invisible" (live bug report on the finished iteration)
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+//
+// The block above pins two NUMBERS (frame height, translateY) and both were, and still are,
+// correct — which is exactly why it did not catch this. What was wrong was where those numbers were
+// applied FROM: `.hud-draw-discard__shift` sat in normal flow, so its top edge was the frame's top
+// edge. The frame is bottom-anchored to the screen's bottom edge and is only `visiblePx` (h/3)
+// tall, so a top-anchored card was ALREADY showing exactly its top third with no transform at all;
+// `translateY(hiddenPx)` (2h/3) then applied the same overflow a second time and pushed the card's
+// top h/3 BELOW the bottom of the screen. Zero pixels of either pile on screen, at every viewport.
+//
+// So this block asserts the thing the numbers could not: RESOLVE the pile's box against the
+// viewport's bottom edge and require that a non-zero, correct band of it is actually on screen.
+// The shipped stylesheets are injected into jsdom and read back through `getComputedStyle`, so the
+// anchoring half of the model comes from the real cascade rather than from a copy of it here.
+
+/** Injects the two shipped stylesheets that decide where a pile lands on screen. Tagged so the
+ *  shared `afterEach` can remove them. */
+function injectHudCss(): void {
+  const srcRoot = resolve(HERE, '../..')
+  const style = document.createElement('style')
+  style.setAttribute('data-test-css', 'bottom-hud')
+  style.textContent = [
+    readFileSync(resolve(srcRoot, 'hud/bottom/BottomHud.css'), 'utf8'),
+    readFileSync(resolve(srcRoot, 'hud/bottom/DrawDiscardPiles.css'), 'utf8'),
+  ].join('\n')
+  document.head.appendChild(style)
+}
+
+/** `env(safe-area-inset-bottom, 0px)` — `0px` on every device without a home indicator, desktop
+ *  included (`index.css`'s `--safe-bottom`). The clusters anchor to `bottom: var(--safe-bottom)`,
+ *  so this is the y (from the top) of the line every bottom-HUD cluster sits on. */
+const SAFE_BOTTOM_PX = 0
+
+describe('the pile is actually ON SCREEN — resolved against the viewport bottom edge', () => {
+  describe.each([
+    { name: '1280x720', w: 1280, h: 720 },
+    { name: '1920x1080', w: 1920, h: 1080 },
+    { name: '393x852', w: 393, h: 852 },
+    { name: '852x393', w: 852, h: 393 },
+  ])('at $name', ({ w, h }) => {
+    it('renders a non-zero visible band inside the viewport, exactly the resting visible third', () => {
+      injectHudCss()
+      setViewport(w, h)
+      act(() =>
+        root.render(
+          <PopLayerProvider>
+            {/* The real container chain from `BottomHud.tsx`: the piles only ever render inside the
+                bottom-anchored right cluster, and it is that anchor the assertion resolves against. */}
+            <div className="hud-bottom-hud">
+              <div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--right">
+                <DrawDiscardPiles />
+              </div>
+            </div>
+          </PopLayerProvider>,
+        ),
+      )
+
+      const scale = computeUiScale(w, h)
+      const cardHeight = Math.round(pileCardWidthPx(w, h, scale) * CARD_ASPECT)
+
+      // ── the premises of the model below, each read off the SHIPPED css/DOM, not assumed ────────
+      const cluster = container.querySelector('.hud-bottom-hud__cluster--right') as HTMLElement
+      const clusterCss = window.getComputedStyle(cluster)
+      // Bottom-anchored, and bottom-ALIGNED: the frame's bottom edge is the cluster's bottom edge.
+      expect(clusterCss.position).toBe('absolute')
+      expect(clusterCss.alignItems).toBe('flex-end')
+      const row = container.querySelector('.hud-draw-discard') as HTMLElement
+      expect(window.getComputedStyle(row).alignItems).toBe('flex-end')
+      const pile = container.querySelector('.hud-draw-discard__pile') as HTMLElement
+      expect(window.getComputedStyle(pile).flexDirection).toBe('column')
+      // ...and the frame is that column's LAST child, so nothing sits between it and that edge.
+      expect(pile.lastElementChild?.className).toBe('hud-draw-discard__frame')
+
+      const frames = Array.from(container.querySelectorAll('.hud-draw-discard__frame'))
+      expect(frames.length).toBe(2)
+
+      for (const frameNode of frames) {
+        const frame = frameNode as HTMLElement
+        const shift = frame.querySelector('.hud-draw-discard__shift') as HTMLElement
+        const frameHeight = Number.parseFloat(frame.style.height)
+        const translateY = Number.parseFloat(
+          /translateY\((-?[\d.]+)px\)/.exec(shift.style.transform)?.[1] ?? 'NaN',
+        )
+        expect(Number.isFinite(frameHeight)).toBe(true)
+        expect(Number.isFinite(translateY)).toBe(true)
+
+        // THE bit that was wrong. `translateY` means "how much of this card is hidden" only if the
+        // card's bottom edge starts ON the anchor line (`bottomOverflow.ts`'s diagram; the same
+        // `position: absolute; bottom: 0` `.hud-hand__card` uses). Read from the real cascade.
+        const shiftCss = window.getComputedStyle(shift)
+        const bottomAnchored =
+          shiftCss.position === 'absolute' && Number.parseFloat(shiftCss.bottom) === 0
+
+        // Viewport coordinates, y measured DOWN from the top of the screen.
+        const anchorY = h - SAFE_BOTTOM_PX // the line every cluster sits on = the frame's bottom
+        const cardTopY =
+          (bottomAnchored ? anchorY - cardHeight : anchorY - frameHeight) + translateY
+        const cardBottomY = cardTopY + cardHeight
+        const visiblePxOnScreen = Math.max(0, Math.min(cardBottomY, h) - Math.max(cardTopY, 0))
+
+        // 1. Something is on screen at all. This is the assertion the bug report is.
+        expect(visiblePxOnScreen).toBeGreaterThan(0)
+        // 2. The card's top edge is inside the viewport, not below its bottom edge.
+        expect(cardTopY).toBeLessThan(h)
+        // 3. And it is the RIGHT amount — the resting visible third, i.e. the frame's own height:
+        //    still ~2/3 overflowed off the bottom (README commitment 2), not "fixed" to fit.
+        expect(visiblePxOnScreen).toBe(frameHeight)
+        expect(visiblePxOnScreen).toBe(visiblePx(cardHeight, PILE_OVERFLOW, 'rest'))
+        // 4. ...and the hidden remainder really is below the screen's bottom edge.
+        expect(cardBottomY - h).toBe(hiddenPx(cardHeight, PILE_OVERFLOW, 'rest'))
+      }
+    })
   })
 })
 
