@@ -56,6 +56,24 @@
  * slot: `select` (set) alongside `toggle` (set-or-clear). Both are here, for the reason the
  * click-away listener is: the set of things that may write `selectedCardId` and the rule that
  * clears it are one contract, and splitting them across files is how they start disagreeing.
+ *
+ * ## [Live feedback, iteration 14 — the combat hand's hold-during-placement] `clear` is the THIRD
+ * ## writer, and it lands here for exactly the same reason
+ *
+ * *"make the prominent display disappear once we drag the card away from the hand"*
+ * (`hud/combat/CombatHands.tsx`'s own header carries the full state machine). That is a **mid-press**
+ * dismissal: no `pointerdown` lands outside anything — the finger never lifted — so the document
+ * listener above cannot be the one to do it, and the gesture that must do it (travel past
+ * `CLICK_TRAVEL_THRESHOLD_PX` while a drag is in flight) has no `CardId` to hand, so `toggle` cannot
+ * express it either. `clear()` is that write, and it lives beside the other two rather than as a
+ * direct `useUiStore.setSelectedCardId(null)` in the component so that the answer to "what closes the
+ * prominent display?" stays readable from ONE header (H4's real content — it is about two rules
+ * drifting, not merely about two listeners).
+ *
+ * It is deliberately unconditional, matching what the document listener itself does when a
+ * `pointerdown` lands outside every container: there is one global slot, so "close it" means close
+ * whatever is in it. A caller that wants "close it only if it is still MY card" already has that —
+ * `toggle(id)` is exactly that operation.
  */
 import { useCallback, useEffect } from 'react'
 import type { RefObject } from 'react'
@@ -147,6 +165,7 @@ export function useCardSelection(containerRef: RefObject<HTMLElement | null>): {
   selectedCardId: CardId | null
   toggle(id: CardId): void
   select(id: CardId): void
+  clear(): void
   isSelected(id: CardId): boolean
 } {
   const selectedCardId = useUiStore((s) => s.selectedCardId)
@@ -195,7 +214,16 @@ export function useCardSelection(containerRef: RefObject<HTMLElement | null>): {
     [setSelectedCardId],
   )
 
+  /**
+   * [Live feedback — the combat hand's hold-during-placement] Close the prominent display, whatever
+   * is in it. See this module's header for why the mid-press dismissal cannot come off the document
+   * listener and cannot be spelled as a `toggle`.
+   */
+  const clear = useCallback(() => {
+    setSelectedCardId(null)
+  }, [setSelectedCardId])
+
   const isSelected = useCallback((id: CardId) => selectedCardId === id, [selectedCardId])
 
-  return { selectedCardId, toggle, select, isSelected }
+  return { selectedCardId, toggle, select, clear, isSelected }
 }

@@ -48,7 +48,7 @@ afterEach(() => {
  *  card that toggles selection through the hook, exactly as `CardHand`'s per-card `onClick` does. */
 function Cluster({ testId, cardIds }: { testId: string; cardIds: CardId[] }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const { selectedCardId, toggle, isSelected } = useCardSelection(containerRef)
+  const { selectedCardId, toggle, clear, isSelected } = useCardSelection(containerRef)
   return (
     <div ref={containerRef} data-testid={testId}>
       {cardIds.map((id) => (
@@ -56,6 +56,11 @@ function Cluster({ testId, cardIds }: { testId: string; cardIds: CardId[] }) {
           {isSelected(id) ? 'selected' : 'idle'}
         </button>
       ))}
+      {/* [Live report, iteration 14 — the combat hand's hold-during-placement] The third writer.
+          A mid-press dismissal that no `pointerdown` can express, because the finger never lifted. */}
+      <button data-testid={`${testId}-clear`} onClick={() => clear()}>
+        clear
+      </button>
       <span data-testid={`${testId}-selected`}>{selectedCardId ?? 'none'}</span>
     </div>
   )
@@ -87,6 +92,23 @@ describe('useCardSelection — single container', () => {
     const btn = container.querySelector('[data-testid="hand-card-1"]') as HTMLElement
     act(() => btn.click())
     act(() => btn.click())
+    expect(useUiStore.getState().selectedCardId).toBeNull()
+  })
+
+  it('[live report] clear() empties the slot mid-gesture, with no pointerdown involved', () => {
+    render(<Cluster testId="hand" cardIds={[CARD_A, CARD_B]} />)
+    const btn = container.querySelector('[data-testid="hand-card-1"]') as HTMLElement
+    act(() => btn.click())
+    expect(useUiStore.getState().selectedCardId).toBe(CARD_A)
+    const clearBtn = container.querySelector('[data-testid="hand-clear"]') as HTMLElement
+    act(() => clearBtn.click())
+    expect(useUiStore.getState().selectedCardId).toBeNull()
+  })
+
+  it('[live report] clear() on an already-empty slot is a harmless no-op', () => {
+    render(<Cluster testId="hand" cardIds={[CARD_A]} />)
+    const clearBtn = container.querySelector('[data-testid="hand-clear"]') as HTMLElement
+    act(() => clearBtn.click())
     expect(useUiStore.getState().selectedCardId).toBeNull()
   })
 
