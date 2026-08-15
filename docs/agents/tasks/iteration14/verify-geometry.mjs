@@ -126,8 +126,12 @@ for (const [w, h] of [
   const byWidth = clamp(280 * s, 0.24 * w, 460 * s)
   const byHeight = (h * 0.68) / CARD_ASPECT
   const width = Math.max(200, Math.min(byWidth, byHeight))
+  // [maintainer, live feedback] "Make the prominent view of cards appear on the right side of the
+  // screen, not in the center." Right-anchored, `--hud-gap`-equivalent (8px * scale) clear of the
+  // right edge — the same inset BottomHud.css's `.hud-bottom-hud__cluster--right` uses.
+  const left = w - width - 8 * s
   console.log(
-    `${w}x${h}  s ${r(s)}  -> ${r(width)} x ${r(width * CARD_ASPECT)}  left ${r((w - width) / 2)}` +
+    `${w}x${h}  s ${r(s)}  -> ${r(width)} x ${r(width * CARD_ASPECT)}  left ${r(left)}` +
       (byHeight < byWidth ? '   [height cap binds]' : ''),
   )
 }

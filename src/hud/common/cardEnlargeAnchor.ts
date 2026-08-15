@@ -160,17 +160,42 @@ function clamp(value: number, min: number, max: number): number {
  *  short-but-wide window (1280x600) from deriving a card taller than the screen. */
 const PROMPT_MAX_HEIGHT_FRACTION = 0.68
 
+/** [maintainer, live feedback] *"Make the prominent view of cards appear on the right side of the
+ *  screen, not in the center."* `promptEnlargedRect`'s own horizontal clearance from the viewport's
+ *  right edge — the SAME token the right cluster (`CardHand` + `DrawDiscardPiles`) already uses for
+ *  its own `right` inset, `index.css`'s `--hud-gap: calc(8px * var(--ui-scale))`
+ *  (`BottomHud.css`'s `.hud-bottom-hud__cluster--right { right: var(--hud-gap) }`). Reusing that
+ *  exact gutter, rather than inventing a new inset, is what makes the prompt card read as part of
+ *  the same right-edge composition the hand/piles already establish, instead of a second,
+ *  differently-spaced margin. `8` is this file's own mirror of the token's base — the same
+ *  `hudGapPx(scale) = 8 * scale` shape `PlayBoundary.test.ts` already uses for the identical CSS
+ *  var, kept as a local literal here (not exported) since nothing outside this function needs it. */
+const RIGHT_GAP_BASE_PX = 8
+
 /**
  * The `'prompt'` anchor: the FIXED rect the prominent display occupies, for a card selected in the
  * hand or in an in-play strip. Independent of which card was selected and of where its preview sat
  * — that independence IS the feature (iteration 14, item 4: *"this prominent display position
  * should be fixed, currently it is slightly relative to the cards position in the hand"*).
  *
- * Horizontally CENTRED on the viewport, not on the map band. Centring on the band would mean
- * mirroring `--rail-w` in TypeScript, which is hazard H1 (`buildLayout.ts`'s own header) for one
- * pixel of benefit: the rail is at most `220 * scale` wide and the centred card's left edge is
- * never below `(1280 - 460)/2 = 410` at any viewport this app targets, so it clears the rail
- * without needing to know the rail exists.
+ * Anchored to the RIGHT edge of the viewport, `RIGHT_GAP_BASE_PX * scale` clear of it — live
+ * feedback on the shipped centred version: *"Make the prominent view of cards appear on the right
+ * side of the screen, not in the center."* The centred version avoided mirroring `--rail-w` (the
+ * LEFT rail); that reasoning does not transfer to the right edge, where there is no rail to clear
+ * and where the right cluster's own inset (`--hud-gap`) is already a plain, reusable constant with
+ * no such mirroring hazard.
+ *
+ * ⚠ This puts the prompt card in the SAME horizontal band the hand/draw/discard-pile cluster
+ * occupies (`BottomHud.css`'s `.hud-bottom-hud__cluster--right`). Not a correctness bug — the
+ * overlay paints at `--z-pop-raised` (45), above the cluster's own stacking — and at every
+ * reference viewport but one there is a real vertical gap besides: at 1280×720 the prompt card's
+ * bottom edge (`--hud-safe-top` + its own height, ≈525px) sits ~23px above the hand cluster's
+ * highest full-hover top edge (≈548px); at 1920×1080 the gap is ~48px. At 1280×600 — the one
+ * reference viewport where `PROMPT_MAX_HEIGHT_FRACTION`'s cap binds — the two edges land within
+ * about a pixel of each other at the hand's fullest (100%, card-hover) extent, i.e. a fully-raised
+ * hovered hand card can just touch the prompt card's bottom edge on a short window. Still an
+ * overlay-over-cluster relationship, not a broken one, but the closest of the three reference
+ * viewports.
  *
  * `top` is `0` and the real top inset is applied in CSS as `margin-top: var(--hud-safe-top)` on
  * `.hud-card-enlarged--prompt` — the same split `phoneTopEnlargedRect` already uses for
@@ -194,5 +219,5 @@ export function promptEnlargedRect(vw: number, vh: number, scale: number): Enlar
   const width = Math.max(MIN_WIDTH_PX, Math.min(byWidth, byHeight))
   const height = width * CARD_ASPECT
 
-  return { left: Math.max(0, (vw - width) / 2), top: 0, width, height }
+  return { left: Math.max(0, vw - width - RIGHT_GAP_BASE_PX * scale), top: 0, width, height }
 }

@@ -65,11 +65,22 @@ const PROMPT_MAX_HEIGHT_FRACTION = 0.68
  * hand or in an in-play strip. Independent of which card was selected and of where its preview sat
  * — that independence IS the feature (iteration 14, item 4).
  *
- * Horizontally CENTRED on the viewport, not on the map band. Centring on the band would mean
- * mirroring `--rail-w` in TypeScript, which is hazard H1 (`buildLayout.ts`'s own header) for one
- * pixel of benefit: the rail is at most `220 * scale` wide and the centred card's left edge is
- * never below `(1280 - 460)/2 = 410` at any viewport this app targets, so it clears the rail
- * without needing to know the rail exists.
+ * **[Amended: live feedback, "Make the prominent view of cards appear on the right side of the
+ * screen, not in the center."]** Originally shipped horizontally CENTRED on the viewport, to avoid
+ * mirroring `--rail-w` (the LEFT rail) in TypeScript. Now anchored to the RIGHT edge instead,
+ * `8 * scale` clear of it — the same base the right cluster (`CardHand` + `DrawDiscardPiles`)
+ * already uses for its own `right` inset, `index.css`'s `--hud-gap: calc(8px * var(--ui-scale))`
+ * (`BottomHud.css`'s `.hud-bottom-hud__cluster--right { right: var(--hud-gap) }`). No new mirroring
+ * hazard: there is no right-hand rail to clear, and `--hud-gap`'s base is already a plain reusable
+ * constant.
+ *
+ * This puts the prompt card in the same horizontal band the hand/draw/discard-pile cluster
+ * occupies. Not a correctness bug — the overlay paints above the cluster's own stacking — and at
+ * 1280x720/1920x1080 there is a real vertical gap besides (~23px / ~48px, prompt card's bottom edge
+ * to the hand's highest full-hover top edge). At 1280x600, the one reference viewport where
+ * `PROMPT_MAX_HEIGHT_FRACTION`'s cap binds, the two edges land within about a pixel of each other at
+ * the hand's fullest hover extent — still an overlay-over-cluster relationship, not a broken one,
+ * but the closest of the three.
  *
  * `top` is `0` and the real top inset is applied in CSS as `margin-top: var(--hud-safe-top)` on
  * `.hud-card-enlarged--prompt` — the same split `phoneTopEnlargedRect` already uses for
@@ -87,14 +98,15 @@ export function promptEnlargedRect(vw: number, vh: number, scale: number): Enlar
   const width = Math.max(MIN_WIDTH_PX, Math.min(byWidth, byHeight))
   const height = width * CARD_ASPECT
 
-  return { left: Math.max(0, (vw - width) / 2), top: 0, width, height }
+  return { left: Math.max(0, vw - width - 8 * scale), top: 0, width, height }
 }
 ```
 
-Resolved: **1280×720 → 307×474**, **1920×1080 → 460×710**, **1280×600 → 264×408** (the height cap
-binds), **393×852 → `phoneTopEnlargedRect`, unchanged**. Compare today's cap of 340px wide: the
-prompt card is up to 1.35× larger, which is the right direction now that the previews it grew from
-are 1.3× larger too.
+Resolved (right-anchored; sizes unchanged from the original centred version, only `left` moved):
+**1280×720 → 307.2×474, left 964.8**, **1920×1080 → 460×709.7, left 1452**, **1280×600 →
+264.4×408, left 1008.9** (the height cap binds), **393×852 → `phoneTopEnlargedRect`, unchanged**.
+Compare today's cap of 340px wide: the prompt card is up to 1.35× larger, which is the right
+direction now that the previews it grew from are 1.3× larger too.
 
 `MIN_WIDTH_PX` (200) is reused from the file, not redeclared.
 
