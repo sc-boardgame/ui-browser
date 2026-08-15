@@ -1,0 +1,147 @@
+/**
+ * verify-geometry.mjs — Iteration 14.
+ *
+ * Prints every layout number this plan asserts. No install, no DOM: `node
+ * docs/agents/tasks/iteration14/verify-geometry.mjs`.
+ *
+ * This is the seed for `bottomCardSizes.test.ts`, `bottomHudScaling.test.ts` and
+ * `ResourceSummaryPanel.height.test.ts` (see 07-testing.md §4). **Port its assertions; do not
+ * re-derive them by hand** — iteration 13 shipped the same script for the same reason (a
+ * hand-computed draft of its tables contained four errors).
+ *
+ * The two functions at the top are copies of `state/uiScale.ts`'s `computeUiScale` and
+ * `hud/build/buildLayout.ts`'s `bottomBarHeightPx`. The real tests must IMPORT those, not copy
+ * them — the copies exist here only so this file runs with no build step.
+ */
+const CARD_ASPECT = 2089 / 1354
+const clamp = (lo, v, hi) => Math.min(Math.max(v, lo), hi)
+
+/** mirrors state/uiScale.ts */
+const uiScale = (w, h) => Math.min(1, Math.max(0.5, Math.min(w / 1280, h / 720)))
+/** mirrors index.css's --bottom-h / buildLayout.ts's bottomBarHeightPx */
+const bottomH = (h, s) => clamp(120 * s, h * 0.165, 200 * s)
+
+/** 04-cards-piles-hand.md §2.1 */
+const handCardWidthPx = (w, h, s) => clamp(80 * s, Math.min(0.088 * w, 0.155 * h), 175 * s)
+const pileCardWidthPx = (w, h, s) => clamp(84 * s, Math.min(0.082 * w, 0.145 * h), 160 * s)
+const inPlayCardWidthPx = (w, h, s) => clamp(76 * s, Math.min(0.072 * w, 0.128 * h), 140 * s)
+
+/** 02-architecture.md §3.2 */
+const HAND_OVERFLOW = { rest: 0.55, clusterHover: 0.8, cardHover: 1.0 }
+const PILE_OVERFLOW = { rest: 1 / 3, clusterHover: 1 / 3, cardHover: 1 / 3 }
+const IN_PLAY_OVERFLOW = { rest: 0.7, clusterHover: 0.9, cardHover: 0.9 }
+
+/** 03-resource-overview.md §5 — measured asset aspects, from resourceLayout.ts */
+const CRYSTAL_ASPECT = 208 / 592
+const GAS_ASPECT = 223 / 592
+const RESOURCE_FIELD_WIDTH_PX = 100
+const WORKER_ICON_SUMMARY_PX = 22
+
+/** 04 §4.1 */
+const REST_OVERLAP = 0.55
+const HOVER_OVERLAP = 0.38
+const HAND_MAX_WIDTH_VW_FRACTION = 0.26
+const HAND_COUNT = 7 // fixtures/playerView.ts:373
+
+const VIEWPORTS = [
+  [1280, 720],
+  [1920, 1080],
+  [393, 852],
+  [852, 393],
+]
+const isPhone = (w, h) => w <= 767.98 || h <= 479.98
+const r = (x) => Math.round(x * 10) / 10
+const ok = (v, limit) => (v <= limit ? 'OK  ' : `FAIL(+${r(v - limit)})`)
+
+function resourcePanelHeight(s) {
+  const fw = RESOURCE_FIELD_WIDTH_PX * s
+  const border = 2 // 1px x 2, unscaled (iter. 13 doc 03 §4)
+  const padding = 2 * (4 * s) // --space-1
+  const gaps = 2 * (4 * s)
+  return border + padding + WORKER_ICON_SUMMARY_PX * s + gaps + fw * CRYSTAL_ASPECT + fw * GAS_ASPECT
+}
+
+console.log('=== 07-testing.md §3.1 — resting visible height <= --bottom-h ===\n')
+for (const [w, h] of VIEWPORTS) {
+  const s = uiScale(w, h)
+  const bh = bottomH(h, s)
+  const hw = handCardWidthPx(w, h, s)
+  const pw = pileCardWidthPx(w, h, s)
+  const iw = inPlayCardWidthPx(w, h, s)
+  const hh = hw * CARD_ASPECT
+  const ph = pw * CARD_ASPECT
+  const ih = iw * CARD_ASPECT
+  const pileLabel = 13 * s + 2 * s // label + gap
+  const res = resourcePanelHeight(s)
+
+  console.log(`${w}x${h}  --ui-scale ${s.toFixed(3)}  --bottom-h ${r(bh)}`)
+  console.log(`  hand      w ${r(hw)}  h ${r(hh)}   rest ${r(hh * HAND_OVERFLOW.rest)}  ${ok(hh * HAND_OVERFLOW.rest, bh)}   [clusterHover ${r(hh * HAND_OVERFLOW.clusterHover)} — allowed to exceed]`)
+  console.log(`  piles     w ${r(pw)}  h ${r(ph)}   rest+label ${r(ph * PILE_OVERFLOW.rest + pileLabel)}  ${ok(ph * PILE_OVERFLOW.rest + pileLabel, bh)}`)
+  console.log(`  in-play   w ${r(iw)}  h ${r(ih)}   rest ${r(ih * IN_PLAY_OVERFLOW.rest)}  ${ok(ih * IN_PLAY_OVERFLOW.rest, bh)}`)
+  console.log(`  resources             h ${r(res)}   ${ok(res, bh)}`)
+  console.log('')
+}
+
+console.log('=== 04-cards-piles-hand.md §2.3 — horizontal fit, 7-card hand ===\n')
+for (const [w, h] of VIEWPORTS) {
+  const s = uiScale(w, h)
+  const hw = handCardWidthPx(w, h, s)
+  const restStep = Math.min(hw * (1 - REST_OVERLAP), (HAND_MAX_WIDTH_VW_FRACTION * w) / (HAND_COUNT - 1))
+  const hoverStep = hw * (1 - HOVER_OVERLAP)
+  const restSpan = (HAND_COUNT - 1) * restStep + hw
+  const hoverSpan = (HAND_COUNT - 1) * hoverStep + hw
+  const overshoot = Math.max(0, (hoverSpan - restSpan) / 2)
+  const piles = 2 * pileCardWidthPx(w, h, s) + 8 * s
+  const right = restSpan + overshoot + 8 * s + piles
+
+  // 02-architecture.md §5: the phone compaction drops the leader name and the button's label.
+  const left = isPhone(w, h)
+    ? RESOURCE_FIELD_WIDTH_PX * s + 8 * s + 2 + 56 * s + 36 * s + 2 * (8 * s)
+    : RESOURCE_FIELD_WIDTH_PX * s + 8 * s + 2 + (56 * s + 8 * s + 70 * s) + 92 * s + 2 * (8 * s)
+
+  // 02-architecture.md §5: on a phone the centre cluster is RAISED to its own full-width row
+  // above the other two, so it does not compete with them for horizontal space.
+  const centre = isPhone(w, h) ? w : w - right - left - 16 * s
+  const cards = Math.floor((centre + 8 * s) / (inPlayCardWidthPx(w, h, s) + 8 * s))
+  console.log(
+    `${w}x${h}  right ${r(right)} (${r((right / w) * 100)}%)  left ${r(left)}  sum ${r(right + left)}  ` +
+      `${right + left <= w ? 'OK  ' : `OVER(+${r(right + left - w)})`}  centre ${r(centre)} -> ${Math.max(0, cards)} in-play card(s)` +
+      (isPhone(w, h) ? '   [phone: compaction + raised full-width row]' : ''),
+  )
+  console.log(`          hand: restStep ${r(restStep)}  restSpan ${r(restSpan)}  hoverStep ${r(hoverStep)}  hoverSpan ${r(hoverSpan)}  overshoot/side ${r(overshoot)}`)
+}
+
+console.log('\n=== 05-prominent-display-and-touch.md §2.2 — promptEnlargedRect ===\n')
+for (const [w, h] of [
+  [1280, 720],
+  [1920, 1080],
+  [1280, 600],
+  [393, 852],
+]) {
+  const s = uiScale(w, h)
+  if (isPhone(w, h)) {
+    console.log(`${w}x${h}  -> phoneTopEnlargedRect (unchanged from main)`)
+    continue
+  }
+  const byWidth = clamp(280 * s, 0.24 * w, 460 * s)
+  const byHeight = (h * 0.68) / CARD_ASPECT
+  const width = Math.max(200, Math.min(byWidth, byHeight))
+  console.log(
+    `${w}x${h}  s ${r(s)}  -> ${r(width)} x ${r(width * CARD_ASPECT)}  left ${r((w - width) / 2)}` +
+      (byHeight < byWidth ? '   [height cap binds]' : ''),
+  )
+}
+
+console.log('\n=== growth vs. main, at 1280x720 ===\n')
+{
+  const s = 1
+  const hw = handCardWidthPx(1280, 720, s)
+  const pw = pileCardWidthPx(1280, 720, s)
+  const iw = inPlayCardWidthPx(1280, 720, s)
+  console.log(`  hand    84 -> ${r(hw)}  (${r(hw / 84)}x)`)
+  console.log(`  piles   68 -> ${r(pw)}  (${r(pw / 68)}x)`)
+  console.log(`  in-play 72 -> ${r(iw)}  (${r(iw / 72)}x)`)
+  const oldVisible = 84 * CARD_ASPECT * (1 - 0.85) // the 15% sliver at rest
+  const newVisible = hw * CARD_ASPECT * HAND_OVERFLOW.rest
+  console.log(`  hand card face visible at rest: ${r(oldVisible)}px -> ${r(newVisible)}px  (${r(newVisible / oldVisible)}x)`)
+}
