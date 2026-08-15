@@ -3,21 +3,46 @@
  *
  * Left = the opponent's `<CardBack>`s (mirrored fan) — never a drag source, in any mode or phase.
  * Right = the viewer's real `<Card>`s for a participant, or `<CardBack>`s for a spectator (who holds
- * no hand in this battle — `CombatHands.tsx`'s own header explains why). The fan geometry itself is
- * `hud/common/handLayout.ts`'s `computeHandLayout`, driven by `COMBAT_HAND_CONFIG`
- * (`combatHandConfig.ts`) — this file carries only the band's own chrome and the fan card's
- * positioning primitive, the same split `CardHand.css` uses for the bottom bar.
+ * no hand in this battle — `CombatHands.tsx`'s own header explains why).
+ *
+ * ⚠ **Every DIMENSION is set inline by `CombatHands.tsx`, not declared here** — the card width, the
+ * two horizontal insets, and each cluster's own box (width from `handContainerWidth`, height from
+ * `visiblePx(cardHeight, COMBAT_HAND_OVERFLOW, 'rest')`). That is hazard H1, and it is the same
+ * split `CardHand.css` uses for the bottom HUD: the sizes live in the pure TS modules
+ * (`handLayout.ts`, `bottomOverflow.ts`, `combatHandConfig.ts`) and are consumed by TS only. This
+ * file no longer declares a horizontal `padding` for `combatHandConfig.ts` to mirror by hand —
+ * `combatHandsRightInsetPx()` is the one definition of the right inset, and `CombatHands.tsx`
+ * applies it.
+ *
+ * ## The unification (iteration 14) — what changed in this file
+ *
+ * 1. **The cards are BOTTOM-anchored, not centred.** `.hud-combat-hands__card` was
+ *    `top: 50%` + a `calc(-50% + …)` vertical transform term; it is now `bottom: 0`, so the card's
+ *    bottom edge sits exactly on the cluster's own bottom line and `translateY(N)` is literally
+ *    "N pixels of this card are hidden below it". That is `bottomOverflow.ts`'s stated precondition,
+ *    and a card anchored any other way applies the overflow twice.
+ * 2. **No bottom padding on the row.** The cluster's bottom line IS the viewport's bottom edge, so
+ *    `hiddenPx` means pixels off the SCREEN, which is what the primitive claims. The row's old
+ *    `12px` bottom pad would have made it "pixels off the screen, minus twelve".
+ * 3. **The `:hover` rule and `--combat-hand-hover-lift` are gone.** The per-card lift is now one of
+ *    three React-state tiers computed inline (`COMBAT_HAND_OVERFLOW`), so there is no stylesheet
+ *    rule left to lose a specificity fight with an inline transform — see `combatHandConfig.ts`'s
+ *    note where `COMBAT_HAND_HOVER_LIFT_PX` used to be, and note that `hoverMediaQuery.test.ts`'s
+ *    row for this file went with it (hazard H7).
  *
  * `.hud-combat-hands` fills band 5's row (sized by `<CombatChrome>`'s host CSS via
  * `--combat-hands-h`, B.1's — this file does not set that height itself); the two clusters sit at
  * opposite ends via `justify-content: space-between`, each anchored to the row's BOTTOM edge
- * (`align-items: flex-end`), matching the Figma's corner-anchored fans rather than centering them.
+ * (`align-items: flex-end`).
  *
- * `overflow: visible` throughout is deliberate, not an oversight: `combatHandConfig.ts`'s own
- * reasoning sizes a card's height to exceed band 5's own Figma-measured height, so the fan is
- * INTENDED to rise visually past band 5's top edge into band 4 at rest (the canvas is full-bleed
- * behind every band, doc 02 §2, so nothing is actually clipped by doing this) — the same free space
- * `<Card>`'s `enlargeAnchor="preview"` top-bias then grows further into on enlarge.
+ * `overflow: visible` throughout is deliberate, not an oversight: a combat card is taller than band
+ * 5, so the fan is INTENDED to rise past band 5's top edge into band 4 (the canvas is full-bleed
+ * behind every band, doc 02 §2, so nothing is actually clipped by doing this). The resting overflow
+ * tier makes that intrusion much smaller than it used to be — 25px at 1280×720, against 89px before
+ * the unification — because the resting fan now hangs off the bottom instead of standing fully
+ * above it. The one thing that DOES clip is the bottom, and by design: `.hud-modal__content`
+ * (`CombatViewport.css`) is `overflow: hidden` at the viewport's own edges, which is exactly the
+ * "the card hangs off the bottom of the screen" the overflow tier describes.
  *
  * ## Iteration 13, M9 — investigated, deliberately NOT given a scroll container
  *
@@ -28,16 +53,13 @@
  *    cluster's pixel budget, and `handRestStep`/`handContainerWidth` (`hud/common/handLayout.ts`,
  *    untouched) are built so a cluster's on-screen width can never exceed that budget regardless of
  *    card count — more cards compress the overlap, they never grow the box. There is no overflow
- *    for a scroll container to catch (`combatHandConfig.test.ts`'s M9 additions prove this
- *    numerically, at the reference viewports).
+ *    for a scroll container to catch (`combatHandConfig.test.ts` proves this numerically, at the
+ *    reference viewports).
  * 2. **Adding `overflow-x: auto` here would silently break rule 1 above (the deliberate rise into
  *    band 4).** Per the CSS Overflow spec, an axis left at `visible` while its sibling axis is
  *    anything else computes to `auto` too — so `overflow-x: auto` on either this rule or
  *    `.hud-combat-hands__cluster` below would make `overflow-y` behave as `auto` as well, clipping
- *    the very rise this comment's own paragraph above documents as intended. Splitting the two
- *    axes truly independently would need a wrapping second element, which — since the DOM structure
- *    lives in `CombatHands.tsx`, not an M9-owned file — is outside this milestone's file ownership.
- *    Flagged, not silently worked around; see the M9 task report.
+ *    the very rise this comment's own paragraph above documents as intended.
  */
 .hud-combat-hands {
   position: relative;
@@ -46,7 +68,9 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  padding: 0 24px 12px;
+  /* Horizontal padding is set INLINE from `combatHandConfig.ts` (H1). No bottom padding — see
+     point 2 in this file's header: the row's bottom edge is the anchor line the overflow
+     primitive measures from, and it must be the viewport's own bottom edge. */
   box-sizing: border-box;
   overflow: visible;
   pointer-events: auto;
@@ -61,39 +85,21 @@
 .hud-combat-hands__card {
   position: absolute;
   left: 50%;
-  top: 50%;
+  /* The bottom anchor — see point 1 in this file's header. `translateY(0)` is "fully visible, flush
+     with the cluster's bottom line"; every overflow tier is a positive number of pixels to hide. */
+  bottom: 0;
   transform-origin: center;
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  will-change: transform;
   /* Iteration 13, M3 (doc 02 §3): the viewer's right-cluster cards are drag system 3.8's other DOM
-     source (`CombatHands.tsx`'s `onPointerDown` — the opponent's left-cluster cards never get one,
-     so this is inert for them, harmlessly). Property-only edit: M9 owns every other declaration in
-     this file (M3's ownership rule, `04-milestones.md` §2 M3's box). */
+     source (`CombatHands.tsx`'s `startCardDrag` — the opponent's left-cluster cards never get one,
+     so this is inert for them, harmlessly). Pinned by `hud/common/dnd/touchAction.test.ts`. */
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  /* [Live feedback, this task] The hovered-card vertical lift. `CombatHands.tsx`'s inline
-     `transform` is JS-computed per card (translateX/rotate from `computeHandLayout`) and inline
-     styles always win over an external stylesheet's selector, `:hover` or not — so this cannot be a
-     plain `:hover` transform override sitting in a separate rule below. Instead the component's own
-     inline `transform` reads this custom property via `var(--combat-hand-hover-lift, 0px)`, and the
-     `:hover` rule below only ever changes the PROPERTY, which the browser then substitutes into that
-     already-applied inline value. 0px here is the rest/no-hover value (also the `var()` fallback, so
-     an unstyled render — e.g. `vite.config.ts`'s `test.css: false` in jsdom — degrades to no lift,
-     never a CSS parse hazard). NOTE: this comment deliberately avoids literal curly-brace characters
-     in its prose — `combatHandConfig.test.ts`/`CombatHands.test.tsx`'s own CSS-text checks use naive
-     brace-matching regexes, the same instrument this codebase already leans on elsewhere
-     (`hoverMediaQuery.test.ts`), which a stray open or close brace inside a comment would confuse. */
-  --combat-hand-hover-lift: 0px;
 }
 
-/* [Live feedback, this task] "Bring it up a bit higher" — the per-card hover lift `handLayout.ts`
-   never had (that module is horizontal-only by design; see `combatHandConfig.ts`'s
-   `COMBAT_HAND_HOVER_LIFT_PX` for the full before/after and the magnitude's justification). Mouse-
-   only, same as every other `:hover` rule in this codebase — `hud/common/hoverMediaQuery.test.ts`'s
-   sweep covers this selector too. Touch/pen has no hover, so a tap never leaves this lift stuck. */
-@media (hover: hover) {
-  .hud-combat-hands__card:hover {
-    /* Mirrors `COMBAT_HAND_HOVER_LIFT_PX` (`combatHandConfig.ts`) — negative because `translateY`'s
-       sign is "down positive," and a lift moves the card UP. */
-    --combat-hand-hover-lift: -24px;
-  }
+/* The click/hold-selected card, the same treatment `CardHand.css` gives its own. */
+.hud-combat-hands__card--selected {
+  filter: drop-shadow(0 0 6px var(--panel-accent));
 }

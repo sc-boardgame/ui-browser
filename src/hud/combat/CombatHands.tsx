@@ -45,6 +45,51 @@
  * this is a NEW, separate mechanism from both the horizontal fan above and `Card.tsx`'s own delayed
  * portal-enlarge, not a widening of either.
  *
+
+ * ## ⭐⭐ THE UNIFICATION (iteration 14) — this hand is now the bottom-HUD hand's system, not a
+ * ## parallel one
+ *
+ * The maintainer: *"Hook up the new combat card hand to the combat ui as well. They should use the
+ * same hand system."* Everything the sections above describe about the FAN was already shared
+ * (`computeHandLayout` driven by `COMBAT_HAND_CONFIG`); everything AROUND it was not, and had been
+ * re-solved here from scratch — its own hover lift, its own width cap, its own enlarge anchor, and
+ * no touch story at all. This component now composes the same five `hud/common/**` modules
+ * `hud/bottom/CardHand.tsx` does. What it adopted, and — just as deliberately — what it did not:
+ *
+ * | Mechanism | Here | Why |
+ * |---|---|---|
+ * | `bottomOverflow.ts` (`COMBAT_HAND_OVERFLOW`) | ✅ both fans | A fourth SETTING of one mechanism. Each card is anchored `bottom: 0` on the cluster's own line and pushed DOWN by `hiddenPx` — the contract, honoured exactly (the cluster has no bottom padding, so that line IS the viewport's bottom edge). |
+ * | Three tiers, `useHoverCapable`-gated card tier | ✅ viewer only | The opponent's fan is card BACKS. |
+ * | `useCardSelection` (one slot, ONE document listener) | ✅ viewer only, participants only | H4: extended, never duplicated. |
+ * | `enlargeAnchor="prompt"` (fixed prominent display) | ✅ viewer only | The ask's *"this prominent display position should be fixed"*, and combat had the sliding `'preview'` anchor. |
+ * | `useClusterLift` (tap to lift) | ✅ viewer only | |
+ * | Hold-to-open + swipe-to-scrub | ✅ viewer only, and **not while the card is a drag source** | See "one press, one meaning" below. |
+ * | `handHoverStep` (the fan re-spreads on hover) | ❌ | `combatHandConfig.ts`'s `hoverOverlap` comment has the argument: there is no free margin either side of a combat fan for a wider one to grow into, and at `restOverlap: 0.6` it does not need one. Only the vertical tier changes. |
+ * | `bottomCardSizes.ts` / `--ui-scale` | ❌ | `combatHandConfig.ts`'s header, "`--ui-scale`: still deliberately NOT applied". |
+ *
+ * ### The opponent's fan is display-only, and that is the point
+ *
+ * It gets the shared overflow primitive at the same `rest` tier — so both fans sit on one baseline
+ * — and nothing else: no hover tiers, no tap-lift, no selection, no hold, no scrub, no
+ * `pointer-events` affordance of any kind. Every one of those exists to reveal or choose a CARD,
+ * and there is no card there to reveal: `hands.opponent` was deleted outright (see Part 1 above),
+ * the cluster renders `hands.opponentCount` `<CardBack>`s, and lifting a back on hover would
+ * advertise an affordance that does not and must not exist. A spectator's viewer-side cluster is
+ * backs for the same reason (Part 2) and gets exactly the same treatment.
+ *
+ * ### One press, one meaning (the drag interaction, which is out of scope and stays working)
+ *
+ * A viewer hand card is ALSO combat drag system 3.8's one DOM drag source: while
+ * `combatCardPlacementSide(state) === 'viewer'` its `pointerdown` calls `startDrag` and the gesture
+ * belongs to the drag from that instant. So the two press-driven inspect gestures — hold-to-open
+ * and the scrub — are armed only when the card is NOT currently a drag source, and the same rule is
+ * applied to the click-to-select so a mouse and a finger never disagree about what a press on this
+ * card means. Nothing is lost: card placement is legal in two narrow situations (`PLACE_COMBAT_CARDS`,
+ * and a `RESOLVE_SKIRMISHES` Cancel-replacement), the hover tiers still work throughout both, and
+ * outside them every gesture is available. The alternative — arming both — is a press that shows a
+ * drag ghost AND, 400ms later, a prominent card, with a scrub gesture pointed in the same direction
+ * as the drag; that is not a richer surface, it is two gestures fighting over one finger.
+ *
  * ## Not in band 5, deliberately (doc 05 §4.3)
  *
  * No draw pile, no discard pile, no deck count.
@@ -151,11 +196,24 @@
  *    carry a real battle-scoped right-side hand count for a spectator is a `live/**` change outside
  *    this file's ownership; flagged, not silently worked around.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Card } from '../common/Card'
 import { CardBack } from '../common/CardBack'
-import { computeHandLayout, handContainerWidth, handCardHeight, handRestStep } from '../common/handLayout'
+import {
+  computeHandLayout,
+  handCardIndexAtOffsetX,
+  handContainerWidth,
+  handCardHeight,
+  handRestStep,
+} from '../common/handLayout'
+import type { HandLayoutConfig } from '../common/handLayout'
+import { COMBAT_HAND_OVERFLOW, hiddenPx, visiblePx } from '../common/bottomOverflow'
+import type { OverflowState } from '../common/bottomOverflow'
+import { useCardSelection } from '../common/useCardSelection'
+import { useClusterLift } from '../common/useClusterLift'
+import { useHoverCapable } from '../common/useHoverCapable'
+import { SELECT_PRESS_MS, useLongPressHover } from '../common/useLongPressHover'
 import { useCombatStore, selectHand } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
@@ -163,7 +221,12 @@ import { playerIdForSide, viewerBattleSide } from '../../state/combatModel'
 import { makeFactionColorOf } from '../../state/factions'
 import { useCombatDrag } from './combatDragApi'
 import { combatCardPlacementSide } from './combatDrop'
-import { COMBAT_HAND_CONFIG, combatHandMaxFanWidthPx } from './combatHandConfig'
+import {
+  COMBAT_HAND_CONFIG,
+  COMBAT_HANDS_EDGE_PADDING_PX,
+  combatHandMaxFanWidthPx,
+  combatHandsRightInsetPx,
+} from './combatHandConfig'
 import type { CardId } from '../../engine/types'
 import type { CombatCardDragPayload } from './combatTypes'
 import './CombatHands.css'
@@ -173,6 +236,12 @@ import './CombatHands.css'
  *  not a shared import, since that file doesn't export one and this is presentational-only, per
  *  `CombatCardDragPayload.color`'s own doc comment). */
 const COMBAT_HAND_DRAG_FALLBACK_COLOR = '#3a3f4d'
+
+/** Lifts the individually-hovered card above the whole fan — the same constant, for the same
+ *  reason, as `hud/bottom/CardHand.tsx`'s: `computeHandLayout`'s z-index is the fan's natural
+ *  left-to-right stacking order, so without this bump hovering the leftmost card would raise it to
+ *  full visibility UNDERNEATH every card in front of it. Larger than any hand this game deals. */
+const CARD_HOVER_Z_BUMP = 1000
 
 /** Live viewport width, the same resize-tracked seam `CardHand.tsx`'s `useHandConfig` uses for the
  *  bottom bar's `handMaxFanWidthPx`. */
@@ -186,27 +255,320 @@ function useViewportWidth(): number {
   return width
 }
 
+/** `COMBAT_HAND_CONFIG` with the live viewport's real fan budget substituted in — the `1280` baked
+ *  into the exported constant is only a self-consistent default (its own doc comment says so). */
+function useCombatHandConfig(): HandLayoutConfig {
+  const viewportWidth = useViewportWidth()
+  return useMemo(
+    () => ({ ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(viewportWidth) }),
+    [viewportWidth],
+  )
+}
+
+/**
+ * ONE card's inline style, for both fans and every tier — the single place this component turns
+ * `computeHandLayout` (horizontal) and `bottomOverflow` (vertical) into a transform.
+ *
+ * ⚠ PINNED TERM ORDER — translate, then rotate, exactly as `hud/bottom/CardHand.tsx` pins it.
+ * Reversing them rotates the fan's spread instead of spreading the fan's rotation, which looks
+ * nearly identical until the fan gets wide.
+ *
+ * `translateY` is `hiddenPx`, i.e. literally "how much of this card is hidden right now": the card
+ * is anchored `bottom: 0` on the cluster's own bottom line (`CombatHands.css`), so `translateY(0)`
+ * is "fully visible, flush with that line" and every tier is a smaller number. That bottom anchor is
+ * `bottomOverflow.ts`'s stated precondition, and it is why this file no longer centres the card with
+ * `top: 50%` / `-50%` the way it used to.
+ *
+ * `mirrored` negates BOTH horizontal terms for the opponent's fan (doc 05 §4.2) so it opens toward
+ * the centre of the screen. The vertical term is deliberately not mirrored — "up" means the same
+ * thing on both sides of the screen.
+ */
+function fanCardStyle(
+  count: number,
+  index: number,
+  cfg: HandLayoutConfig,
+  step: number,
+  cardHeightPx: number,
+  state: OverflowState,
+  mirrored: boolean,
+): { transform: string; zIndex: number } {
+  const layout = computeHandLayout(count, index, cfg, step)
+  const translateX = mirrored ? -layout.translateX : layout.translateX
+  const rotateDeg = mirrored ? -layout.rotateDeg : layout.rotateDeg
+  const translateYPx = hiddenPx(cardHeightPx, COMBAT_HAND_OVERFLOW, state)
+  return {
+    transform: `translate(calc(-50% + ${translateX}px), ${translateYPx}px) rotate(${rotateDeg}deg)`,
+    zIndex: layout.zIndex + (state === 'cardHover' ? CARD_HOVER_Z_BUMP : 0),
+  }
+}
+
+/**
+ * A DISPLAY-ONLY fan of card backs — the opponent's cluster always, and the viewer's cluster for a
+ * spectator (Part 2). It shares the fan geometry and the shared overflow primitive at its `'rest'`
+ * tier, so both fans sit on one baseline, and it shares nothing else on purpose: no hover tiers, no
+ * tap-lift, no selection, no hold, no scrub, and no `pointerdown` handler of any kind. See this
+ * file's unification table — every one of those mechanisms exists to reveal or choose a CARD, and a
+ * back is not one.
+ */
+function CombatHandBacks({
+  count,
+  artOverride,
+  cfg,
+  cardHeightPx,
+  mirrored,
+  modifier,
+  ariaLabel,
+}: {
+  count: number
+  artOverride: string
+  cfg: HandLayoutConfig
+  cardHeightPx: number
+  mirrored: boolean
+  modifier: 'opponent' | 'viewer'
+  ariaLabel: string
+}) {
+  const step = handRestStep(count, cfg)
+  return (
+    <div
+      className={`hud-combat-hands__cluster hud-combat-hands__cluster--${modifier}`}
+      role="group"
+      aria-label={ariaLabel}
+      style={{
+        width: handContainerWidth(count, cfg),
+        height: visiblePx(cardHeightPx, COMBAT_HAND_OVERFLOW, 'rest'),
+      }}
+    >
+      {Array.from({ length: count }, (_, i) => (
+        <div
+          key={i}
+          className="hud-combat-hands__card"
+          style={fanCardStyle(count, i, cfg, step, cardHeightPx, 'rest', mirrored)}
+        >
+          <CardBack width={cfg.cardWidth} artOverride={artOverride} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * The viewer's own hand, for a participant — the interactive one, and the whole of the unification.
+ * Structurally the same component `hud/bottom/CardHand.tsx` is, reading a different store and a
+ * different config; every hook here is that file's, imported, never re-implemented.
+ *
+ * `startCardDrag` non-null means "this card is a drag source right now" (`combatCardPlacementSide`
+ * said so), and it is also the switch on the press-driven inspect gestures — see this file's header,
+ * "one press, one meaning".
+ */
+function CombatViewerHand({
+  hand,
+  cfg,
+  cardHeightPx,
+  startCardDrag,
+}: {
+  hand: readonly CardId[]
+  cfg: HandLayoutConfig
+  cardHeightPx: number
+  startCardDrag: ((id: CardId, e: ReactPointerEvent<HTMLDivElement>) => void) | null
+}) {
+  const perCardHoverEnabled = useHoverCapable()
+  // ONE piece of state, three meanings, exactly as `CardHand` encodes it: `null` = rest,
+  // `'cluster'` = the pointer is somewhere in this fan's hit area, a `CardId` = it is on THAT card.
+  // The two tiers can never both be active because the type cannot express it.
+  const [hovered, setHovered] = useState<CardId | 'cluster' | null>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+
+  // H4: the shared selection slot and its ONE document-level `pointerdown` listener, reference
+  // counted — mounting this fan beside the bottom HUD's hand adds a registered container, never a
+  // second listener.
+  const { selectedCardId, toggle: clickCard, select: selectCard } = useCardSelection(containerRef)
+
+  const clusterLift = useClusterLift<ReactPointerEvent<HTMLDivElement>>({
+    containerRef,
+    onTap: () => setHovered((prev) => (prev === null ? 'cluster' : null)),
+    onDismiss: () => setHovered(null),
+  })
+
+  const pressedCardRef = useRef<{ pointerId: number; id: CardId } | null>(null)
+  const scrubRef = useRef<{ pointerId: number; fanCentreX: number; lastIndex: number } | null>(null)
+  // The pointer type of the gesture that produced a click, so a touch TAP (which lifts the cluster)
+  // cannot also select. Defaults to `'mouse'` so a synthetic/keyboard click still selects (H5).
+  const lastPointerTypeRef = useRef<string>('mouse')
+
+  /** Whether a press on a card belongs to THIS fan rather than to the drag controller. */
+  const pressSelects = startCardDrag === null
+
+  const longPressSelect = useLongPressHover<ReactPointerEvent<HTMLDivElement>>({
+    pressMs: SELECT_PRESS_MS,
+    onHoverStart: (e) => {
+      const pressed = pressedCardRef.current
+      if (pressed === null || pressed.pointerId !== e.pointerId) return
+      clickCard(pressed.id)
+      // This press opened a card; the `pointerup` that ends it must not ALSO toggle the cluster.
+      clusterLift.cancelTap()
+      const rect = containerRef.current?.getBoundingClientRect()
+      scrubRef.current = {
+        pointerId: e.pointerId,
+        fanCentreX: rect === undefined ? 0 : rect.left + rect.width / 2,
+        lastIndex: -1,
+      }
+    },
+    // ⚠ Deliberate no-op — this hook retracts unconditionally on pointerup, which is right for a
+    // hover and wrong for a selection that must persist until it is dismissed. Do NOT "fix" the
+    // hook: five other call sites depend on that unconditional retraction.
+    onHoverEnd: () => {},
+  })
+
+  // The fan's horizontal geometry is REST-ONLY in every state (`combatHandConfig.ts`'s
+  // `hoverOverlap` comment has the argument) — only the vertical overflow tier changes.
+  const step = handRestStep(hand.length, cfg)
+  const containerWidth = handContainerWidth(hand.length, cfg)
+  const restVisibleHeightPx = visiblePx(cardHeightPx, COMBAT_HAND_OVERFLOW, 'rest')
+
+  /** The scrub: while a hold has a card open and that same finger is still down, every move
+   *  re-derives which card is under it from pure fan geometry (`handCardIndexAtOffsetX`, the inverse
+   *  of `computeHandLayout`) and SETS the slot. No new listener — touch's implicit pointer capture
+   *  delivers these moves to the card the press began on, which is also why `e.target` cannot answer
+   *  the question and geometry has to. */
+  const handleCardPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!pressSelects) return
+    longPressSelect.onPointerMove(e)
+    const scrub = scrubRef.current
+    if (scrub === null || scrub.pointerId !== e.pointerId) return
+    const index = handCardIndexAtOffsetX(hand.length, e.clientX - scrub.fanCentreX, cfg, step)
+    if (index < 0 || index === scrub.lastIndex) return
+    const id = hand[index]
+    if (id === undefined) return
+    scrub.lastIndex = index
+    // `select`, not `toggle`: scrubbing back over the card the hold opened must keep showing it.
+    selectCard(id)
+  }
+
+  const endScrub = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (scrubRef.current?.pointerId === e.pointerId) scrubRef.current = null
+  }
+
+  return (
+    <div
+      ref={containerRef}
+      className="hud-combat-hands__cluster hud-combat-hands__cluster--viewer"
+      role="group"
+      aria-label={`Your hand, ${hand.length} cards`}
+      style={{ width: containerWidth, height: restVisibleHeightPx }}
+      onPointerEnter={(e) => {
+        // Mouse-gated (H6): a touch `pointerenter` fires at the instant of CONTACT, so ungated this
+        // would lift on finger-down and drop on finger-up, cancelling the tap toggle.
+        if (e.pointerType === 'mouse') setHovered((prev) => prev ?? 'cluster')
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === 'mouse') setHovered(null)
+        clusterLift.onPointerLeave(e)
+      }}
+      onPointerDown={clusterLift.onPointerDown}
+      onPointerMove={clusterLift.onPointerMove}
+      onPointerUp={clusterLift.onPointerUp}
+      onPointerCancel={clusterLift.onPointerCancel}
+    >
+      {hand.map((id, i) => {
+        const isSelected = selectedCardId === id
+        // `perCardHoverEnabled` is the ONLY thing between a touch device and the `'cardHover'` tier.
+        const state: OverflowState =
+          hovered === id && perCardHoverEnabled
+            ? 'cardHover'
+            : hovered !== null
+              ? 'clusterHover'
+              : 'rest'
+        return (
+          <div
+            key={id}
+            className={`hud-combat-hands__card${isSelected ? ' hud-combat-hands__card--selected' : ''}`}
+            style={{
+              ...fanCardStyle(hand.length, i, cfg, step, cardHeightPx, state, false),
+              cursor: startCardDrag === null ? undefined : 'grab',
+            }}
+            onPointerEnter={(e) => {
+              // Capability half of the gate (`useHoverCapable`) plus the per-gesture half
+              // (`pointerType`): a hybrid laptop's mouse gets the per-card tier, its touchscreen
+              // must not.
+              if (perCardHoverEnabled && e.pointerType === 'mouse') setHovered(id)
+            }}
+            onPointerLeave={(e) => {
+              // Back to the CLUSTER tier, not to rest — the pointer is still inside the fan.
+              if (perCardHoverEnabled && e.pointerType === 'mouse') {
+                setHovered((prev) => (prev === id ? 'cluster' : prev))
+              }
+              if (!pressSelects) return
+              longPressSelect.onPointerLeave(e)
+              endScrub(e)
+            }}
+            onPointerDown={(e) => {
+              lastPointerTypeRef.current = e.pointerType
+              if (startCardDrag !== null) {
+                // The press belongs to the drag controller from here on — no press timer is armed,
+                // so nothing this fan owns can fire during the gesture.
+                startCardDrag(id, e)
+                return
+              }
+              pressedCardRef.current = { pointerId: e.pointerId, id }
+              longPressSelect.onPointerDown(e)
+            }}
+            onPointerMove={handleCardPointerMove}
+            onPointerUp={(e) => {
+              if (!pressSelects) return
+              longPressSelect.onPointerUp(e)
+              endScrub(e)
+            }}
+            onPointerCancel={(e) => {
+              if (!pressSelects) return
+              longPressSelect.onPointerCancel(e)
+              endScrub(e)
+            }}
+            onClick={() => {
+              // `onClick` fires for touch too, and on touch a tap must lift the cluster, not select.
+              if (pressSelects && lastPointerTypeRef.current === 'mouse') clickCard(id)
+            }}
+          >
+            {/* `enlargeOnHover={false}` + `forceEnlarged` + `enlargeAnchor="prompt"`: ONE enlarge
+                path, driven by the shared selection slot, landing in the SAME fixed rect every hand
+                and in-play card in the app opens in (`promptEnlargedRect`). This replaces the
+                `'preview'` anchor, whose whole behaviour — centre on the preview it grew from — is
+                the sliding position the ask asked to be made fixed.
+                ⚠ Known and accepted: `hud/bottom/CardHand.tsx` is still mounted behind this modal
+                and shares the one global `selectedCardId`, so when a battle hand and the map hand
+                hold the same `CardId` (in live mode `projectBattle` puts `Player.hand` in
+                `hands.viewer`, so they do) BOTH portal an overlay. They are pixel-identical — same
+                card, same fixed rect — so this is a duplicate DOM node, not a visible defect, and
+                the single-slot contract is what makes it duplicate rather than contradictory. */}
+            <Card
+              id={id}
+              width={cfg.cardWidth}
+              enlargeOnHover={false}
+              forceEnlarged={isSelected}
+              enlargeAnchor="prompt"
+            />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function CombatHands() {
   const hand = useCombatStore((s) => selectHand(s))
   const opponentCount = useCombatStore((s) => s.hands.opponentCount)
   const opponentId = useCombatStore((s) => playerIdForSide(s, 'opponent'))
   // Resolved through `playerIdForSide`, not a raw `s.viewer` read — for a spectator, `s.viewer` is
   // the SPECTATOR's own id, not the right side's actual owner (the attacker, by README D3's
-  // spectator convention). Identical value to `s.viewer` for every participant. See this file's
-  // header, Part 2.
+  // spectator convention). Identical value to `s.viewer` for every participant.
   const rightOwnerId = useCombatStore((s) => playerIdForSide(s, 'viewer'))
   // Part 2 (maintainer requirement): `viewerBattleSide(s) === null` iff the local player is a
   // spectator — neither attacker nor defender. Drives both "no dragging" and "render backs" below.
   const isSpectator = useCombatStore((s) => viewerBattleSide(s) === null)
   // K.2: card drag is offered for the viewer whenever `combatDrop.ts`'s `combatCardPlacementSide`
   // says the viewer may place a card right now — `PLACE_COMBAT_CARDS` (canAct('viewer')) OR a
-  // RESOLVE_SKIRMISHES Cancel-replacement pending for the viewer's own battle side (doc 09 §3.3's
-  // gate table, amended by the CORRECTION `combatDrop.ts`'s header records for the silent stall this
-  // closes). A spectator is excluded by that same predicate (`viewerBattleSide(state) === null` ⇒
-  // `null`) — `actingSide`'s screen-convention ATTACKER default for a spectator is a RENDER
-  // convention, never a permission grant, and this is still the one place that stops it being read as
-  // one. Part 1 (maintainer requirement) also removes the opponent cluster's gate entirely: it never
-  // drags, in any mode or phase — see this file's header.
+  // RESOLVE_SKIRMISHES Cancel-replacement pending for the viewer's own battle side. A spectator is
+  // excluded by that same predicate. Part 1 removes the opponent cluster's gate entirely: it never
+  // drags, in any mode or phase.
   const viewerCanPlaceCards = useCombatStore((s) => combatCardPlacementSide(s) === 'viewer')
   const opponentHeroArt = useGameStore((s) => s.players.find((p) => p.id === opponentId)?.heroArt)
   const opponentBackArt = cardBackArtFromHeroArt(opponentHeroArt)
@@ -219,21 +581,16 @@ export function CombatHands() {
   const { startDrag } = useCombatDrag()
 
   // [maintainer] FACTION colour, not seat colour — the drag ghost of a played combat card must
-  // match the unit colours beside it, and `colorIndex` is turn-order position. See
-  // `makeFactionColorOf`'s own note.
+  // match the unit colours beside it, and `colorIndex` is turn-order position.
   const colorOf = useMemo(() => makeFactionColorOf(players), [players])
 
-  const viewportWidth = useViewportWidth()
-  const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(viewportWidth) }
-
+  const cfg = useCombatHandConfig()
+  // `Math.round` to match `<Card>`/`<CardBack>`'s own `Math.round(width * CARD_ASPECT)` exactly —
+  // the overflow maths and the element being offset must agree to the pixel, or the card's bottom
+  // edge misses the anchor line.
   const cardHeightPx = Math.round(handCardHeight(cfg))
-  const viewerStep = handRestStep(hand.length, cfg)
-  const opponentStep = handRestStep(opponentCount, cfg)
-  const viewerWidth = handContainerWidth(hand.length, cfg)
-  const opponentWidth = handContainerWidth(opponentCount, cfg)
 
-  // The viewer's own drag-payload builder — the opponent cluster never drags any more (Part 1), so
-  // this is no longer shared between two call sites.
+  /** The viewer's own drag-payload builder — the opponent cluster never drags any more (Part 1). */
   function buildDragPayload(id: CardId, ownerId: string): CombatCardDragPayload {
     const art = catalogCards[id]?.art ?? null
     // The owner's race is not carried on a hand card, so the unknown-owner degrade stays this
@@ -245,78 +602,58 @@ export function CombatHands() {
     return { kind: 'combatCard', cardId: id, from: { kind: 'hand' }, art, color }
   }
 
+  // "No handler, not a disabled one": `null` whenever card placement is not currently on offer, and
+  // that same `null` is what re-arms this fan's own press gestures (see the header).
+  const startCardDrag =
+    !isSpectator && viewerCanPlaceCards
+      ? (id: CardId, e: ReactPointerEvent<HTMLDivElement>) => {
+          e.preventDefault()
+          startDrag(buildDragPayload(id, rightOwnerId), e.clientX, e.clientY)
+        }
+      : null
+
   return (
-    <div className="hud-combat-hands">
-      <div
-        className="hud-combat-hands__cluster hud-combat-hands__cluster--opponent"
-        role="group"
-        aria-label={`Opponent hand, ${opponentCount} cards`}
-        style={{ width: opponentWidth, height: cardHeightPx }}
-      >
-        {Array.from({ length: opponentCount }, (_, i) => {
-          const layout = computeHandLayout(opponentCount, i, cfg, opponentStep)
-          return (
-            <div
-              key={i}
-              className="hud-combat-hands__card"
-              style={{
-                // MIRRORED (doc 05 §4.2): negate both translateX and rotateDeg so the opponent's
-                // fan opens toward the centre of the screen instead of toward the left edge.
-                // The vertical term reads `--combat-hand-hover-lift` (CombatHands.css) instead of a
-                // flat `-50%` — see that file's own comment for why the lift can't be a plain
-                // `:hover` transform override on top of this inline style.
-                transform: `translate(calc(-50% + ${-layout.translateX}px), calc(-50% + var(--combat-hand-hover-lift, 0px))) rotate(${-layout.rotateDeg}deg)`,
-                zIndex: layout.zIndex,
-              }}
-              // No `onPointerDown` here at all — the opponent (left) hand is never a drag source, in
-              // any mode or phase (Part 1, maintainer requirement). "No handler, not a disabled one."
-            >
-              {/* Always a card BACK. The honesty rule (doc 05 §3) and "the left hand never drags"
-                  (Part 1) both hold unconditionally here. */}
-              <CardBack width={cfg.cardWidth} artOverride={opponentBackArt} />
-            </div>
-          )
-        })}
-      </div>
-      <div
-        className="hud-combat-hands__cluster hud-combat-hands__cluster--viewer"
-        role="group"
-        aria-label={`Your hand, ${hand.length} cards`}
-        style={{ width: viewerWidth, height: cardHeightPx }}
-      >
-        {hand.map((id, i) => {
-          const layout = computeHandLayout(hand.length, i, cfg, viewerStep)
-          const style = {
-            // The vertical term reads `--combat-hand-hover-lift` (CombatHands.css) instead of a
-            // flat `-50%` — see that file's own comment for why the lift can't be a plain `:hover`
-            // transform override on top of this inline style.
-            transform: `translate(calc(-50% + ${layout.translateX}px), calc(-50% + var(--combat-hand-hover-lift, 0px))) rotate(${layout.rotateDeg}deg)`,
-            zIndex: layout.zIndex,
-            cursor: viewerCanPlaceCards ? 'grab' : undefined,
-          }
-          if (isSpectator) {
-            // Part 2: `hand` (== `hands.viewer`) is NOT the spectator's own battle hand — see this
-            // file's header for what `projectBattle` actually puts there and why. Render a back,
-            // using this array's length only as a "how many" placeholder; never surface `id`.
-            return (
-              <div key={i} className="hud-combat-hands__card" style={style}>
-                <CardBack width={cfg.cardWidth} artOverride={rightBackArt} />
-              </div>
-            )
-          }
-          const onPointerDown = viewerCanPlaceCards
-            ? (e: ReactPointerEvent<HTMLDivElement>) => {
-                e.preventDefault()
-                startDrag(buildDragPayload(id, rightOwnerId), e.clientX, e.clientY)
-              }
-            : undefined
-          return (
-            <div key={id} className="hud-combat-hands__card" style={style} onPointerDown={onPointerDown}>
-              <Card id={id} width={cfg.cardWidth} enlargeAnchor="preview" />
-            </div>
-          )
-        })}
-      </div>
+    <div
+      className="hud-combat-hands"
+      // H1: the horizontal insets are TS sizes consumed by TS — `CombatHands.css` declares no
+      // horizontal padding for this file to mirror. The right inset is what keeps the viewer's fan
+      // clear of `.hud-combat__commands`, now that the button area lives in the bottom-right corner
+      // (`combatHandsRightInsetPx`, and `combatHandMaxFanWidthPx`'s own derivation).
+      style={{
+        paddingLeft: COMBAT_HANDS_EDGE_PADDING_PX,
+        paddingRight: combatHandsRightInsetPx(),
+      }}
+    >
+      <CombatHandBacks
+        count={opponentCount}
+        artOverride={opponentBackArt}
+        cfg={cfg}
+        cardHeightPx={cardHeightPx}
+        mirrored
+        modifier="opponent"
+        ariaLabel={`Opponent hand, ${opponentCount} cards`}
+      />
+      {isSpectator ? (
+        // Part 2: `hand` (== `hands.viewer`) is NOT the spectator's own battle hand — see this
+        // file's header. Backs, using this array's length only as a "how many" placeholder; no id
+        // is ever surfaced, and nothing here is interactive.
+        <CombatHandBacks
+          count={hand.length}
+          artOverride={rightBackArt}
+          cfg={cfg}
+          cardHeightPx={cardHeightPx}
+          mirrored={false}
+          modifier="viewer"
+          ariaLabel={`Your hand, ${hand.length} cards`}
+        />
+      ) : (
+        <CombatViewerHand
+          hand={hand}
+          cfg={cfg}
+          cardHeightPx={cardHeightPx}
+          startCardDrag={startCardDrag}
+        />
+      )}
     </div>
   )
 }

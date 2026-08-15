@@ -1,10 +1,18 @@
 /**
  * The shared overflow primitive (Iteration 14, docs
- * `.../iteration14/02-architecture.md` §3). The piles, the hand, and the two in-play
- * strips (`EventCardsInPlay` / `TechnologiesInPlay`) are the same mechanism at three
+ * `.../iteration14/02-architecture.md` §3). The piles, the hand, the two in-play
+ * strips (`EventCardsInPlay` / `TechnologiesInPlay`) and — since the combat-hand
+ * unification — the combat viewport's two hand fans are the same mechanism at four
  * settings: a card cluster anchored to the bottom safe-area line, with each card pushed
  * DOWN off the screen by however much of it should be hidden. This module IS that
  * mechanism.
+ *
+ * ⚠ **The contract is only valid when the card's BOTTOM edge sits on the anchor line.**
+ * `translateY(0)` means "fully visible, flush with the bottom edge"; every state is just
+ * a smaller number of pixels to hide. A card anchored by its TOP (or centred) inside a
+ * `visiblePx`-tall container applies the overflow TWICE, which is exactly the bug that
+ * shipped in two of the three original clusters — see `CardHand.css`'s `bottom: 0` rule
+ * for the shape every consumer must copy.
  *
  * PURE and DOM-free — no React, no store — so the geometry is testable without jsdom,
  * and the three components share one definition of "2/3 off the bottom" rather than
@@ -73,3 +81,29 @@ export const HAND_OVERFLOW: OverflowSpec = { rest: 0.48, clusterHover: 0.8, card
  *  not by hover, so `cardHover` is set equal to `clusterHover` rather than reaching for
  *  a made-up third number. */
 export const IN_PLAY_OVERFLOW: OverflowSpec = { rest: 0.7, clusterHover: 0.9, cardHover: 0.9 }
+
+/**
+ * The COMBAT viewport's two hand fans (`hud/combat/CombatHands.tsx`) — the fourth
+ * surface, and a fourth SETTING of this one mechanism rather than a fourth
+ * implementation of it (README commitment 3). Before the unification the combat hand
+ * had no overflow at all: its cards were centred in a `cardHeight`-tall cluster and its
+ * only hover feedback was a flat 24px `translateY` driven by a CSS custom property
+ * (`COMBAT_HAND_HOVER_LIFT_PX`, deleted with it).
+ *
+ * The three numbers, each derived rather than taken:
+ *
+ *  - `cardHover: 1` — identical to {@link HAND_OVERFLOW}'s, and it reproduces EXACTLY the
+ *    position the combat hand shipped at *at rest*: bottom edge on the cluster's anchor
+ *    line, fully visible. So the unified hand never rises higher than the shipped one
+ *    already sat, and the old 24px lift is subsumed rather than stacked on top.
+ *  - `rest: 0.72` — much shallower than the bottom HUD's 0.48, deliberately: this hand is
+ *    the player's primary instrument AND a drag source, so it has to stay identifiable
+ *    and grabbable with no interaction at all. At the combat card's 120×185 it leaves a
+ *    133px slice — the title bar, the art and the printed values under it. It is not
+ *    free of purpose either: it pulls the resting fan DOWN out of band 4, cutting the
+ *    resting card's intrusion above band 5 from 89px to 25px at 1280×720.
+ *  - `clusterHover: 0.88` — the middle tier, placed at the same proportion of the
+ *    rest→full gap the bottom hand's 0.8 sits at (≈62%), i.e. the ask's *"almost fully
+ *    visible, still a slight overflow"* expressed against combat's shallower rest.
+ */
+export const COMBAT_HAND_OVERFLOW: OverflowSpec = { rest: 0.72, clusterHover: 0.88, cardHover: 1 }

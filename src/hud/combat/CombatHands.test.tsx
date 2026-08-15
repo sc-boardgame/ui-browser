@@ -31,9 +31,6 @@
  *  - Part 2 (maintainer requirement): a spectator (`viewerBattleSide === null`) never drags from
  *    the viewer cluster either, and that cluster renders backs, not `<Card>` faces, for them.
  */
-import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -44,20 +41,28 @@ import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
 import { factionColorFromHeroArt } from '../../state/factions'
-import { computeHandLayout, handContainerWidth, handRestStep } from '../common/handLayout'
+import {
+  computeHandLayout,
+  handCardHeight,
+  handContainerWidth,
+  handRestStep,
+} from '../common/handLayout'
+import { COMBAT_HAND_OVERFLOW, hiddenPx, visiblePx } from '../common/bottomOverflow'
+import type { OverflowState } from '../common/bottomOverflow'
+import { useUiStore } from '../../state/uiStore'
 import { PopLayerProvider } from '../common/PopLayer'
 import { CombatDragContext } from './combatDragApi'
 import {
+  COMBAT_COMMANDS_RESERVE_PX,
   COMBAT_HAND_CONFIG,
-  COMBAT_HAND_HOVER_LIFT_PX,
+  COMBAT_HANDS_EDGE_PADDING_PX,
   COMBAT_HAND_MAX_WIDTH_VW_FRACTION,
   combatHandMaxFanWidthPx,
+  combatHandsRightInsetPx,
 } from './combatHandConfig'
 import { CombatHands } from './CombatHands'
 import type { CombatState } from './combatTypes'
 import type { CombatPendingDecision } from '../../state/combatTypes'
-
-const __dirname = dirname(fileURLToPath(import.meta.url))
 
 const V1 = cardId(101)
 const V2 = cardId(102)
@@ -115,9 +120,75 @@ function mount(startDrag: (...args: unknown[]) => void = () => {}): void {
   })
 }
 
+/** The config the component actually renders with, at the current `window.innerWidth`. */
+function liveCfg() {
+  return { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(window.innerWidth) }
+}
+
+const CARD_H_PX = Math.round(handCardHeight(COMBAT_HAND_CONFIG))
+
+/** The expected inline transform for one card, built from the SAME shared primitives the component
+ *  composes — `computeHandLayout` for the horizontal terms, `hiddenPx`/`COMBAT_HAND_OVERFLOW` for
+ *  the vertical one — never from a hand-written pixel. */
+function expectedTransform(
+  count: number,
+  index: number,
+  state: OverflowState,
+  mirrored: boolean,
+): string {
+  const cfg = liveCfg()
+  const layout = computeHandLayout(count, index, cfg, handRestStep(count, cfg))
+  const x = mirrored ? -layout.translateX : layout.translateX
+  const deg = mirrored ? -layout.rotateDeg : layout.rotateDeg
+  return `translate(calc(-50% + ${x}px), ${hiddenPx(CARD_H_PX, COMBAT_HAND_OVERFLOW, state)}px) rotate(${deg}deg)`
+}
+
+/** Every card's current vertical offset in the named cluster — "how much of it is hidden", which is
+ *  exactly what `hiddenPx` returns, so a tier can be read straight off the DOM. */
+function liftYs(clusterModifier: 'viewer' | 'opponent'): number[] {
+  return [
+    ...document.querySelectorAll<HTMLElement>(
+      `.hud-combat-hands__cluster--${clusterModifier} .hud-combat-hands__card`,
+    ),
+  ].map((el) => Number(/,\s*(-?[\d.]+)px\)/.exec(el.style.transform)?.[1] ?? NaN))
+}
+
+/** React derives `onPointerEnter`/`onPointerLeave` from the BUBBLING `pointerover`/`pointerout`
+ *  pair, exactly as `CardHand.test.tsx` documents at length: a bare `pointerenter` never reaches a
+ *  delegated React handler, and React's enter/leave plugin ignores `pointerover` outright when
+ *  `relatedTarget` is inside the tree. Two entry points, copied from that file so the two hands'
+ *  hover tests exercise the same thing the same way. */
+function pointerEnterFromOutside(target: Element): void {
+  act(() => {
+    target.dispatchEvent(
+      new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', relatedTarget: null }),
+    )
+  })
+}
+
+/** The pointer moves from one element to another; `to === null` means it left the app. */
+function pointerMoveBetween(from: Element, to: Element | null): void {
+  act(() => {
+    from.dispatchEvent(
+      new PointerEvent('pointerout', {
+        bubbles: true,
+        pointerType: 'mouse',
+        relatedTarget: to ?? document.body,
+      }),
+    )
+  })
+}
+
+function pointer(el: Element, name: string, init: PointerEventInit = {}): void {
+  act(() => {
+    el.dispatchEvent(new PointerEvent(name, { bubbles: true, cancelable: true, ...init }))
+  })
+}
+
 beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
+  useUiStore.getState().setSelectedCardId(null)
   useCombatStore.setState(EMPTY_COMBAT_STATE)
   useGameStore.setState((s) => ({
     ...s,
@@ -142,6 +213,7 @@ afterEach(() => {
     root = null
   }
   container.remove()
+  useUiStore.getState().setSelectedCardId(null)
   useCombatStore.setState(EMPTY_COMBAT_STATE)
 })
 
@@ -184,23 +256,33 @@ describe('CombatHands — viewer hand: real <Card>, real computeHandLayout (H4)'
   it("positions every card at exactly computeHandLayout's own output — not hand-rolled maths", () => {
     useCombatStore.setState(battle())
     mount()
-    const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(window.innerWidth) }
+    const cfg = liveCfg()
     const step = handRestStep(3, cfg)
     const wrappers = document.querySelectorAll('.hud-combat-hands__cluster--viewer .hud-combat-hands__card')
     expect(wrappers.length).toBe(3)
     wrappers.forEach((el, i) => {
       const expected = computeHandLayout(3, i, cfg, step)
       const style = (el as HTMLElement).style
-      // [Live feedback, this task] The vertical term is no longer a flat `-50%` — it reads
-      // `--combat-hand-hover-lift` (CombatHands.css's `:hover` rule bumps that custom property;
-      // the inline style itself never changes on hover, only the property it references does) so
-      // the card can rise on hover without a plain `:hover { transform }` fighting inline-style
-      // specificity. `0px` here is the CSS var's own fallback/rest value.
-      expect(style.transform).toBe(
-        `translate(calc(-50% + ${expected.translateX}px), calc(-50% + var(--combat-hand-hover-lift, 0px))) rotate(${expected.rotateDeg}deg)`,
+      // ⭐ [The combat-hand unification task] The vertical term was
+      // `calc(-50% + var(--combat-hand-hover-lift, 0px))` — a centred anchor plus a CSS custom
+      // property a `:hover` rule bumped. It is now `hiddenPx(...)`, i.e. the SHARED overflow
+      // primitive's own answer for the current tier, against a card anchored `bottom: 0`. The
+      // horizontal terms are unchanged, and the translate-then-rotate order is still pinned.
+      expect(style.transform).toBe(expectedTransform(3, i, 'rest', false))
+      expect(style.transform).toContain(
+        `${hiddenPx(CARD_H_PX, COMBAT_HAND_OVERFLOW, 'rest')}px`,
       )
       expect(style.zIndex).toBe(String(expected.zIndex))
     })
+  })
+
+  it('sizes the cluster to its RESTING VISIBLE height, not to a whole card — the overflow is real', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const viewer = document.querySelector<HTMLElement>('.hud-combat-hands__cluster--viewer')!
+    expect(viewer.style.height).toBe(`${visiblePx(CARD_H_PX, COMBAT_HAND_OVERFLOW, 'rest')}px`)
+    // Fails on the pre-change component, which sized this box to the full `cardHeightPx`.
+    expect(parseFloat(viewer.style.height)).toBeLessThan(CARD_H_PX)
   })
 })
 
@@ -260,17 +342,15 @@ describe('CombatHands — opponent hand: real <CardBack>, opponent leader art, m
     )
     expect(wrappers.length).toBe(4)
     wrappers.forEach((el, i) => {
-      const unmirrored = computeHandLayout(4, i, cfg, step)
       const style = (el as HTMLElement).style
-      // [Live feedback, this task] See the viewer-cluster test above for why the vertical term is
-      // now `calc(-50% + var(--combat-hand-hover-lift, 0px))` rather than a flat `-50%` — the
-      // opponent cluster shares the exact same `.hud-combat-hands__card` class and CSS rule, so its
-      // wrappers get the identical hover-lift var reference (mirroring is horizontal-only; the
-      // vertical lift is intentionally NOT mirrored, since "up" means the same thing for both sides).
-      expect(style.transform).toBe(
-        `translate(calc(-50% + ${-unmirrored.translateX}px), calc(-50% + var(--combat-hand-hover-lift, 0px))) rotate(${-unmirrored.rotateDeg}deg)`,
-      )
+      // ⭐ [The combat-hand unification task] Mirroring is still horizontal-only: both `translateX`
+      // and `rotateDeg` are negated, the vertical overflow term is not ("up" means the same thing
+      // on both sides of the screen), and both clusters sit at the same `'rest'` tier so the two
+      // fans share one baseline.
+      expect(style.transform).toBe(expectedTransform(4, i, 'rest', true))
     })
+    void cfg
+    void step
     // A non-degenerate check that mirroring actually flips sign somewhere (not all offsets are 0),
     // so this test would fail against an UN-mirrored implementation.
     const anyNonZero = [...wrappers].some((el) => !(el as HTMLElement).style.transform.includes('+ 0px'))
@@ -278,53 +358,295 @@ describe('CombatHands — opponent hand: real <CardBack>, opponent leader art, m
   })
 })
 
-describe('CombatHands — enlarging grows UPWARD into free space, never off the bottom edge', () => {
-  it('focusing a viewer card opens the enlarged overlay pinned near the TOP margin, not the bottom', () => {
+/**
+ * ⭐ [The combat-hand unification task] This block used to assert that FOCUSING a viewer card opened
+ * `<Card>`'s own `'preview'`-anchored overlay near the top margin. Both halves of that changed, and
+ * deliberately:
+ *
+ *  - the trigger is now the shared SELECTION (`useCardSelection` — a mouse click, or a hold on
+ *    touch), because `enlargeOnHover={false}` gives this hand exactly one enlarge path instead of
+ *    two that can both be open;
+ *  - the position is now `promptEnlargedRect`'s FIXED rect (`enlargeAnchor="prompt"`), which is the
+ *    ask the whole prominent-display change exists for: *"this prominent display position should be
+ *    fixed, currently it is slightly relative to the cards position in the hand."* The `'preview'`
+ *    anchor it replaces is preview-relative by definition.
+ */
+describe('CombatHands — the prominent display is the shared FIXED one (enlargeAnchor="prompt")', () => {
+  it('clicking a viewer card opens it, and clicking it again closes it', () => {
     useCombatStore.setState(battle())
     mount()
-    const firstCard = document.querySelector(
-      '.hud-combat-hands__cluster--viewer .hud-card',
-    ) as HTMLElement | null
-    expect(firstCard).not.toBeNull()
+    const cards = document.querySelectorAll<HTMLElement>(
+      '.hud-combat-hands__cluster--viewer .hud-combat-hands__card',
+    )
+    pointer(cards[1]!, 'pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    act(() => cards[1]!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(useUiStore.getState().selectedCardId).toBe(V2)
+    expect(document.querySelector('.hud-card-enlarged')).not.toBeNull()
 
-    act(() => {
-      firstCard!.focus()
+    act(() => cards[1]!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(useUiStore.getState().selectedCardId).toBeNull()
+    expect(document.querySelector('.hud-card-enlarged')).toBeNull()
+  })
+
+  it('opens in the same fixed rect for EVERY card in the fan — the position does not slide with the preview', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const cards = document.querySelectorAll<HTMLElement>(
+      '.hud-combat-hands__cluster--viewer .hud-combat-hands__card',
+    )
+    const rects = [...cards].map((card) => {
+      pointer(card, 'pointerdown', { pointerType: 'mouse', pointerId: 1 })
+      act(() => card.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+      const overlay = document.querySelector<HTMLElement>('.hud-card-enlarged')!
+      const { left, top, width, height } = overlay.style
+      return { left, top, width, height }
     })
+    expect(rects).toHaveLength(3)
+    expect(rects[1]).toEqual(rects[0])
+    expect(rects[2]).toEqual(rects[0])
+    // Structurally the `'prompt'` anchor, not merely "three identical numbers": that anchor is the
+    // only one that adds this modifier (`CardEnlargedOverlay.tsx`), and it is what drives the
+    // stylesheet's own top-inset rule.
+    expect(document.querySelector('.hud-card-enlarged--prompt')).not.toBeNull()
+  })
 
-    const overlay = document.querySelector('.hud-card-enlarged') as HTMLElement | null
-    expect(overlay).not.toBeNull()
-    const top = parseFloat(overlay!.style.top)
-    // `Card.tsx`'s `ENLARGED_TOP_ANCHOR_FRACTION` lifts every 'preview'-anchored overlay by a full
-    // viewport height before clamping, which pins it to the 12px top margin regardless of where the
-    // hand card sits (`cardPosition.test.ts` proves the underlying maths) — well clear of the bottom
-    // edge a naive centered-on-preview placement would have produced instead.
-    expect(top).toBe(12)
-    expect(top).toBeLessThan(window.innerHeight * 0.3)
+  it('a card is never double-enlarged: hovering opens nothing, because enlargeOnHover is off', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const preview = document.querySelector<HTMLElement>(
+      '.hud-combat-hands__cluster--viewer .hud-card',
+    )!
+    act(() => preview.focus())
+    expect(document.querySelector('.hud-card-enlarged')).toBeNull()
   })
 })
 
-describe('CombatHands — a fan never crosses into the centre commands reserve (this task)', () => {
-  // Mirrors the fixed literals `combatHandMaxFanWidthPx` (`combatHandConfig.ts`) reasons about and
-  // `CombatHands.css`/`CombatHands.tsx` actually use: the cluster's own horizontal padding, and one
-  // card's width — see this file's own header/`combatHandMaxFanWidthPx`'s doc comment for why a
-  // cluster's centre-facing edge sits at exactly `EDGE_PADDING_PX + handContainerWidth(count, cfg)`
-  // pixels in from the viewport edge.
-  const EDGE_PADDING_PX = 24
-  const CENTER_RESERVE_PX = 480 // COMBAT_COMMANDS_CENTER_RESERVE_PX, mirrored (not exported)
+/**
+ * ⭐ [The combat-hand unification task] The three-tier lift, driven through the REAL component.
+ *
+ * These are the assertions that fail outright on the pre-change code, which had no tier at all: its
+ * cards rendered one fixed vertical term in every state and only a stylesheet `:hover` rule (which
+ * jsdom never applies) could change it.
+ */
+describe('CombatHands — three overflow tiers on the viewer fan (rest / clusterHover / cardHover)', () => {
+  const restY = () => hiddenPx(CARD_H_PX, COMBAT_HAND_OVERFLOW, 'rest')
+  const clusterY = () => hiddenPx(CARD_H_PX, COMBAT_HAND_OVERFLOW, 'clusterHover')
+  const cardY = () => hiddenPx(CARD_H_PX, COMBAT_HAND_OVERFLOW, 'cardHover')
+
+  it('rests with every card partly hidden below the anchor line', () => {
+    useCombatStore.setState(battle())
+    mount()
+    expect(liftYs('viewer')).toEqual([restY(), restY(), restY()])
+    expect(restY()).toBeGreaterThan(0)
+  })
+
+  it('a MOUSE entering the cluster lifts every card to the clusterHover tier, and leaving drops them back', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const cluster = document.querySelector<HTMLElement>('.hud-combat-hands__cluster--viewer')!
+    pointerEnterFromOutside(cluster)
+    expect(liftYs('viewer')).toEqual([clusterY(), clusterY(), clusterY()])
+    expect(clusterY()).toBeLessThan(restY())
+
+    pointerMoveBetween(cluster, null)
+    expect(liftYs('viewer')).toEqual([restY(), restY(), restY()])
+  })
+
+  it('a MOUSE on ONE card raises only that card to full visibility, and bumps it above the fan', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const cluster = document.querySelector<HTMLElement>('.hud-combat-hands__cluster--viewer')!
+    const cards = document.querySelectorAll<HTMLElement>(
+      '.hud-combat-hands__cluster--viewer .hud-combat-hands__card',
+    )
+    pointerEnterFromOutside(cluster)
+    pointerMoveBetween(cluster, cards[0]!)
+    expect(liftYs('viewer')).toEqual([cardY(), clusterY(), clusterY()])
+    expect(cardY()).toBe(0)
+    // The leftmost card is the BOTTOM of the fan's natural stacking order, so without the z-bump it
+    // would rise to full visibility underneath the two cards painted over it.
+    expect(Number(cards[0]!.style.zIndex)).toBeGreaterThan(Number(cards[2]!.style.zIndex))
+
+    pointerMoveBetween(cards[0]!, cluster)
+    // Back to the CLUSTER tier, not to rest — the pointer is still inside the fan.
+    expect(liftYs('viewer')).toEqual([clusterY(), clusterY(), clusterY()])
+  })
+
+  it('a TOUCH pointer never reaches the per-card tier — capability + pointerType, never a viewport width (H6)', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const cards = document.querySelectorAll<HTMLElement>(
+      '.hud-combat-hands__cluster--viewer .hud-combat-hands__card',
+    )
+    act(() => {
+      cards[0]!.dispatchEvent(
+        new PointerEvent('pointerover', {
+          bubbles: true,
+          pointerType: 'touch',
+          relatedTarget: null,
+        }),
+      )
+    })
+    expect(liftYs('viewer')).toEqual([restY(), restY(), restY()])
+  })
+
+  it('the horizontal fan does NOT re-spread on hover — only the vertical tier moves', () => {
+    // The one deliberate divergence from `hud/bottom/CardHand.tsx` in the fan geometry itself; see
+    // `combatHandConfig.ts`'s `hoverOverlap` comment for why (there is no free margin either side
+    // of a combat fan for a wider one to grow into).
+    useCombatStore.setState(battle())
+    mount()
+    const cluster = document.querySelector<HTMLElement>('.hud-combat-hands__cluster--viewer')!
+    const xs = () =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          '.hud-combat-hands__cluster--viewer .hud-combat-hands__card',
+        ),
+      ].map((el) => /\+ (-?[\d.]+)px\)/.exec(el.style.transform)?.[1])
+    const atRest = xs()
+    pointerEnterFromOutside(cluster)
+    expect(xs()).toEqual(atRest)
+    expect(cluster.style.width).toBe(`${handContainerWidth(3, liveCfg())}px`)
+  })
+})
+
+/**
+ * ⭐ [The combat-hand unification task] The OPPONENT fan is display-only. It shares the overflow
+ * primitive at its `'rest'` tier and nothing else — no lift, no selection, no press gestures. Every
+ * assertion here is a NEGATIVE, because "the unification did not leak an affordance onto the side
+ * that must not have one" is the property worth pinning.
+ */
+describe('CombatHands — the opponent fan never becomes interactive', () => {
+  function opponentBattle() {
+    return battle({ hands: { viewer: [V1, V2, V3], opponentCount: 4 } })
+  }
+
+  it('does not lift when a mouse enters it', () => {
+    useCombatStore.setState(opponentBattle())
+    mount()
+    const cluster = document.querySelector<HTMLElement>('.hud-combat-hands__cluster--opponent')!
+    const before = liftYs('opponent')
+    pointerEnterFromOutside(cluster)
+    pointerMoveBetween(cluster, cluster.querySelector('.hud-combat-hands__card')!)
+    expect(liftYs('opponent')).toEqual(before)
+    expect(before).toEqual(Array(4).fill(hiddenPx(CARD_H_PX, COMBAT_HAND_OVERFLOW, 'rest')))
+  })
+
+  it('does not lift on a TAP either — no cluster lift, no selection', () => {
+    useCombatStore.setState(opponentBattle())
+    mount()
+    const cluster = document.querySelector<HTMLElement>('.hud-combat-hands__cluster--opponent')!
+    const before = liftYs('opponent')
+    pointer(cluster, 'pointerdown', { pointerType: 'touch', pointerId: 1, clientX: 5, clientY: 5 })
+    pointer(cluster, 'pointerup', { pointerType: 'touch', pointerId: 1, clientX: 5, clientY: 5 })
+    expect(liftYs('opponent')).toEqual(before)
+    expect(useUiStore.getState().selectedCardId).toBeNull()
+  })
+
+  it('never selects a card, however it is clicked — there is no card id there to select', () => {
+    useCombatStore.setState(opponentBattle())
+    mount()
+    const cards = document.querySelectorAll<HTMLElement>(
+      '.hud-combat-hands__cluster--opponent .hud-combat-hands__card',
+    )
+    expect(cards.length).toBe(4)
+    cards.forEach((card) => {
+      pointer(card, 'pointerdown', { pointerType: 'mouse', pointerId: 1 })
+      act(() => card.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    })
+    expect(useUiStore.getState().selectedCardId).toBeNull()
+    expect(document.querySelector('.hud-card-enlarged')).toBeNull()
+    expect(document.querySelectorAll('.hud-combat-hands__card--selected')).toHaveLength(0)
+  })
+
+  it('a spectator\u2019s viewer cluster is display-only for the same reason — it is backs too', () => {
+    useCombatStore.setState(
+      battle({ attacker: 'p-attacker', defender: 'p-defender', viewer: 'p-spectator' }),
+    )
+    mount()
+    const cluster = document.querySelector<HTMLElement>('.hud-combat-hands__cluster--viewer')!
+    const before = liftYs('viewer')
+    pointerEnterFromOutside(cluster)
+    expect(liftYs('viewer')).toEqual(before)
+    cluster.querySelectorAll<HTMLElement>('.hud-combat-hands__card').forEach((card) => {
+      pointer(card, 'pointerdown', { pointerType: 'mouse', pointerId: 1 })
+      act(() => card.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    })
+    expect(useUiStore.getState().selectedCardId).toBeNull()
+  })
+})
+
+/**
+ * ⭐ [The combat-hand unification task, hazard H4] The selection registry is EXTENDED, never
+ * duplicated: mounting this hand must add a registered container, not a second document listener.
+ */
+describe('CombatHands — hazard H4: one document-level pointerdown listener', () => {
+  it('mounting the viewer hand installs exactly one', () => {
+    useCombatStore.setState(battle())
+    const addSpy = vi.spyOn(document, 'addEventListener')
+    mount()
+    expect(addSpy.mock.calls.filter(([type]) => type === 'pointerdown')).toHaveLength(1)
+    addSpy.mockRestore()
+  })
+
+  it('the shared click-away dismisses a combat-hand selection', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const card = document.querySelector<HTMLElement>(
+      '.hud-combat-hands__cluster--viewer .hud-combat-hands__card',
+    )!
+    pointer(card, 'pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    act(() => card.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(useUiStore.getState().selectedCardId).toBe(V1)
+
+    const outside = document.createElement('div')
+    document.body.appendChild(outside)
+    pointer(outside, 'pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    expect(useUiStore.getState().selectedCardId).toBeNull()
+    outside.remove()
+  })
+
+  it('a spectator registers nothing at all — it mounts no selectable cluster', () => {
+    useCombatStore.setState(
+      battle({ attacker: 'p-attacker', defender: 'p-defender', viewer: 'p-spectator' }),
+    )
+    const addSpy = vi.spyOn(document, 'addEventListener')
+    mount()
+    expect(addSpy.mock.calls.filter(([type]) => type === 'pointerdown')).toHaveLength(0)
+    addSpy.mockRestore()
+  })
+})
+
+/**
+ * ⭐ [The combat-hand unification task] This block used to prove that neither fan crossed into a
+ * 480px zone at the CENTRE of the viewport, because that is where `.hud-combat__commands` sat. The
+ * maintainer moved that panel to the bottom-right corner, so the obstacle moved with it and so does
+ * the assertion: the viewer's fan is now inset from the right edge by exactly the panel's own
+ * reserve plus both gutters (`combatHandsRightInsetPx`, applied as the row's `padding-right`, which
+ * makes "the viewer fan is clear of the panel" true by construction rather than by arithmetic), and
+ * what still has to be PROVED is that the two fans plus that inset all fit across the viewport.
+ *
+ * Same instrument as before: the REAL `combatHandMaxFanWidthPx` + `handContainerWidth` the component
+ * runs, never a re-derivation, and one case driven all the way through the rendered DOM.
+ */
+describe('CombatHands — the two fans and the bottom-right button area all fit along the bottom edge', () => {
   const originalInnerWidth = window.innerWidth
 
   afterEach(() => {
     Object.defineProperty(window, 'innerWidth', { value: originalInnerWidth, configurable: true })
   })
 
-  /** The cluster's outer, centre-facing edge, measured from the viewport's own centre — i.e. how
-   *  close to the middle of the screen this side's fan actually reaches, using the REAL
-   *  `handContainerWidth` the component renders with (not a re-derivation of the fan maths). */
-  function clusterReachFromCenter(viewportWidth: number, count: number): number {
+  /** The opponent cluster's right edge and the viewer cluster's left edge, in viewport pixels. */
+  function clusterEdges(
+    viewportWidth: number,
+    count: number,
+  ): { opponentRight: number; viewerLeft: number } {
     const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(viewportWidth) }
-    const containerWidth = handContainerWidth(count, cfg)
-    const edgeFromViewportEdge = EDGE_PADDING_PX + containerWidth
-    return viewportWidth / 2 - edgeFromViewportEdge
+    const width = handContainerWidth(count, cfg)
+    return {
+      opponentRight: COMBAT_HANDS_EDGE_PADDING_PX + width,
+      viewerLeft: viewportWidth - combatHandsRightInsetPx() - width,
+    }
   }
 
   it.each([
@@ -337,19 +659,21 @@ describe('CombatHands — a fan never crosses into the centre commands reserve (
     [900, 8],
     [1024, 3],
     [1024, 7],
+    [1200, 5], // the formula's own crossover point: `0.22 * vw` and `0.5 * vw - 336` are equal at
+    // exactly 1200px, so this is the tightest case to prove clear.
     [1280, 5],
-    [1414, 5], // the formula's own crossover point (`combatHandMaxFanWidthPx`'s doc comment) — both
-    // budgets are close to equal right around here, so it is the tightest case to prove clear.
     [1600, 5],
     [1920, 10],
-  ])('viewport %ipx, %i cards: a cluster edge stays clear of the reserve, with margin', (viewportWidth, count) => {
-    const reachFromCenter = clusterReachFromCenter(viewportWidth, count)
-    // Positive means the cluster's own edge is still short of the viewport's centre; comparing
-    // against half the reserve proves it never enters `.hud-combat__commands`'s own reserved zone.
-    expect(reachFromCenter).toBeGreaterThanOrEqual(CENTER_RESERVE_PX / 2)
+  ])('viewport %ipx, %i cards: the two fans never meet', (viewportWidth, count) => {
+    const { opponentRight, viewerLeft } = clusterEdges(viewportWidth, count)
+    expect(viewerLeft).toBeGreaterThanOrEqual(opponentRight)
   })
 
-  it('caps the fan at 900px (narrow — the reported live defect) below the un-capped vw fraction', () => {
+  it('the viewer fan is clear of the commands panel by construction — the row reserves it as padding', () => {
+    expect(combatHandsRightInsetPx()).toBeGreaterThanOrEqual(COMBAT_COMMANDS_RESERVE_PX)
+  })
+
+  it('caps the fan at 900px (narrow — the originally reported live defect) below the un-capped vw fraction', () => {
     const uncappedBudget = 900 * COMBAT_HAND_MAX_WIDTH_VW_FRACTION
     expect(combatHandMaxFanWidthPx(900)).toBeLessThan(uncappedBudget)
   })
@@ -363,22 +687,24 @@ describe('CombatHands — a fan never crosses into the centre commands reserve (
     expect(combatHandMaxFanWidthPx(200)).toBe(0)
   })
 
-  it('rendered at 900×700 (the live repro): both clusters stay clear of a 480px centre reserve', () => {
+  it('rendered at 900×700 (the live repro): the rendered clusters really do fit either side of the reserve', () => {
     // A count large enough that `handRestStep`'s width budget — not the per-card overlap floor —
     // is the binding constraint, the same shape the live 900×700 repro hit.
     useCombatStore.setState(battle({ hands: { viewer: [V1, V2, V3], opponentCount: 6 } }))
     Object.defineProperty(window, 'innerWidth', { value: 900, configurable: true })
     mount()
+    const row = document.querySelector('.hud-combat-hands') as HTMLElement
     const viewerCluster = document.querySelector('.hud-combat-hands__cluster--viewer') as HTMLElement
     const opponentCluster = document.querySelector('.hud-combat-hands__cluster--opponent') as HTMLElement
-    expect(viewerCluster).not.toBeNull()
-    expect(opponentCluster).not.toBeNull()
-    // `style.width` is the exact `handContainerWidth(...)` the component computed and rendered —
-    // reading it back proves the ACTUAL DOM output, not just the pure function in isolation.
+    // The row's insets are inline (H1 — the sizes live in TS), so the DOM carries the real numbers.
+    expect(row.style.paddingLeft).toBe(`${COMBAT_HANDS_EDGE_PADDING_PX}px`)
+    expect(row.style.paddingRight).toBe(`${combatHandsRightInsetPx()}px`)
+    // `style.width` is the exact `handContainerWidth(...)` the component computed and rendered.
     const viewerWidth = parseFloat(viewerCluster.style.width)
     const opponentWidth = parseFloat(opponentCluster.style.width)
-    expect(900 / 2 - (EDGE_PADDING_PX + viewerWidth)).toBeGreaterThanOrEqual(CENTER_RESERVE_PX / 2)
-    expect(900 / 2 - (EDGE_PADDING_PX + opponentWidth)).toBeGreaterThanOrEqual(CENTER_RESERVE_PX / 2)
+    expect(
+      COMBAT_HANDS_EDGE_PADDING_PX + opponentWidth + viewerWidth + combatHandsRightInsetPx(),
+    ).toBeLessThanOrEqual(900)
   })
 })
 
@@ -709,43 +1035,36 @@ describe('CombatHands — ⭐⭐ spectators (maintainer requirement): no interac
   })
 })
 
-describe('CombatHands — ⭐ [Live feedback, this task] per-card hover lift ("bring it up a bit higher")', () => {
-  // `vite.config.ts`'s `test.css: false` means jsdom never applies `CombatHands.css`, so — the same
-  // instrument `combatBandOverflow.test.ts`/`hoverMediaQuery.test.ts` already use for this exact
-  // reason — this is a text-content check against the real stylesheet, not a computed-style one.
-  const css = readFileSync(resolve(__dirname, 'CombatHands.css'), 'utf8')
-
-  it('every card wrapper carries a --combat-hand-hover-lift custom property, resting at 0px', () => {
-    const rule = /\.hud-combat-hands__card\s*{([^}]*)}/.exec(css)?.[1] ?? ''
-    expect(rule).toMatch(/--combat-hand-hover-lift:\s*0px;/)
-  })
-
-  it('the hover lift is gated behind @media (hover: hover) — mouse-only, same idiom as every other :hover rule in this codebase', () => {
-    const mediaIndex = css.indexOf('@media (hover: hover)')
-    expect(mediaIndex).toBeGreaterThan(-1)
-    const beforeMedia = css.slice(0, mediaIndex)
-    const fromMediaOn = css.slice(mediaIndex)
-    // The negative-lift declaration (the actual hover value, as opposed to the 0px rest value on
-    // the base `.hud-combat-hands__card` rule above) appears ONLY after the media query opens...
-    const liftDecl = `--combat-hand-hover-lift: -${COMBAT_HAND_HOVER_LIFT_PX}px;`
-    expect(beforeMedia).not.toContain(liftDecl)
-    expect(fromMediaOn).toContain(liftDecl)
-    // ...and specifically inside a `.hud-combat-hands__card:hover { ... }` rule within that block.
-    expect(fromMediaOn).toMatch(
-      new RegExp(`\\.hud-combat-hands__card:hover\\s*{[^}]*--combat-hand-hover-lift:\\s*-${COMBAT_HAND_HOVER_LIFT_PX}px;[^}]*}`),
-    )
-  })
-
-  it('both clusters share the identical inline transform pattern (viewer and opponent alike) — the lift is not viewer-only', () => {
+/**
+ * ⭐ [The combat-hand unification task] The old *"per-card hover lift"* block was here — three CSS
+ * text checks over `--combat-hand-hover-lift` and its `@media (hover: hover)` rule. Both are
+ * deleted with the mechanism: `combatHandConfig.test.ts` now asserts the NEGATIVE (that stylesheet
+ * carries neither), and the three-tier block above asserts the replacement through the real DOM.
+ *
+ * What survives from it is the one property that was worth keeping — both clusters really do share
+ * one geometry pipeline, so a change to it cannot silently apply to one side only.
+ */
+describe('CombatHands — both fans are one mechanism, not two that agree by accident', () => {
+  it('viewer and opponent cards resolve their vertical term from the SAME shared primitive', () => {
     useCombatStore.setState(battle({ hands: { viewer: [V1], opponentCount: 1 } }))
     mount()
-    const viewerCard = document.querySelector(
+    const viewerCard = document.querySelector<HTMLElement>(
       '.hud-combat-hands__cluster--viewer .hud-combat-hands__card',
-    ) as HTMLElement
-    const opponentCard = document.querySelector(
+    )!
+    const opponentCard = document.querySelector<HTMLElement>(
       '.hud-combat-hands__cluster--opponent .hud-combat-hands__card',
-    ) as HTMLElement
-    expect(viewerCard.style.transform).toContain('var(--combat-hand-hover-lift, 0px)')
-    expect(opponentCard.style.transform).toContain('var(--combat-hand-hover-lift, 0px)')
+    )!
+    const restY = hiddenPx(CARD_H_PX, COMBAT_HAND_OVERFLOW, 'rest')
+    expect(viewerCard.style.transform).toContain(`, ${restY}px)`)
+    expect(opponentCard.style.transform).toContain(`, ${restY}px)`)
+  })
+
+  it('and the same cluster box height, so the two fans sit on one baseline', () => {
+    useCombatStore.setState(battle({ hands: { viewer: [V1, V2], opponentCount: 5 } }))
+    mount()
+    const viewer = document.querySelector<HTMLElement>('.hud-combat-hands__cluster--viewer')!
+    const opponent = document.querySelector<HTMLElement>('.hud-combat-hands__cluster--opponent')!
+    expect(viewer.style.height).toBe(opponent.style.height)
+    expect(viewer.style.height).toBe(`${visiblePx(CARD_H_PX, COMBAT_HAND_OVERFLOW, 'rest')}px`)
   })
 })
