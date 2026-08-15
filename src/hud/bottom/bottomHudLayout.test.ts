@@ -1,14 +1,22 @@
 /**
- * BottomBar.test.ts — Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §1,
- * `06-milestones.md` M1 done-when).
+ * bottomHudLayout.test.ts — Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §1,
+ * `06-milestones.md` M1 done-when), renamed from `BottomBar.test.ts` by **M10**
+ * (`06-milestones.md` M10, `07-testing.md` §3.2) now that M3/M5/M6/M7 have landed and the fuller
+ * container/geometry picture the plan described is real. The BODY of this file was already kept
+ * current in place across M1/M2/M6 (M1's owned-file list named it `BottomBar.test.ts`, not renamed,
+ * deliberately: `07-testing.md` §3.2 reserves the `bottomHudLayout.test.ts` name for M10) — this
+ * rename is the only change M10 makes to it; every assertion below already matched §3.2's ask (no
+ * `height`, no `background`, no `border-top`, `pointer-events: none`, three clusters in DOM order
+ * left/centre/right, each cluster `pointer-events: auto`) before this commit.
  *
  * The old `.hud-bottom-bar` this file used to pin (a `display: flex` row, `--bottom-h` tall, a
  * dark gradient background, a top border, `overflow-x: auto`) no longer exists — item 1 deletes
  * the chrome and the map now runs to the bottom of the screen. `BottomBar.tsx`/`BottomBar.css`
- * were renamed to `BottomHud.tsx`/`BottomHud.css`; this file keeps its OWN name (M1's owned-file
- * list names it `BottomBar.test.ts`, not renamed — the fuller `bottomHudLayout.test.ts` rewrite,
- * with the replacement fit invariant, is M10's job, once M3/M5/M6/M7 have landed and there is
- * something real to assert fit against).
+ * were renamed to `BottomHud.tsx`/`BottomHud.css`.
+ *
+ * The replacement FIT invariant (§3.1 — "every cluster's resting visible height fits inside
+ * `--bottom-h`") lives in the sibling file, `bottomHudScaling.test.ts` (also M10), not here: this
+ * file is about the container's own chrome and structure, that one is about what's inside it.
  *
  * `vite.config.ts` never processes `.css` imports for the test build (this repo's own
  * `readFileSync` + regex idiom, used throughout `hud/**` — see e.g. `CombatViewport.test.tsx`'s
