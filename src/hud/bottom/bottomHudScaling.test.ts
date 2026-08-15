@@ -364,11 +364,22 @@ describe('04-cards-piles-hand.md §2.3 — the left + right cluster widths never
   // label-less box, it is a literal ~44px touch-target floor — see `centreClusterInsets.ts`'s
   // `leftClusterContentWidthPx` header for the exact arithmetic. Still comfortably `<=` the
   // viewport width at both phone reference viewports (the assertion below).
+  //
+  // [Live feedback, "the hand combat cards on the normal ui should be closer to the draw pile on
+  // the right (when hovering the card hand should expand to the left)"] `right` dropped at ALL FOUR
+  // viewports, by exactly the per-side hover overshoot the hand used to hold as `margin-right`:
+  // 633.8 -> 568.8 (-65), 943.2 -> 843.2 (-100), 254 -> 229 (-25), 345.7 -> 310.7 (-35). The
+  // hovered fan is shifted left by that overshoot now instead of spreading symmetrically
+  // (`handHoverShiftPx`), so `rightClusterContentWidthPx`'s clearance term is
+  // `handHoverRightReservePx` — 0-1px — and the resting hand sits `--hud-gap` from the piles.
+  // Ported from verify-geometry.mjs's re-run §2.3 block (which prints the unrounded 567.5/843.3/
+  // 228/309.8; these are the real functions' rounded-internally values, as this block's own note
+  // above explains).
   const REFERENCE_VIEWPORTS = [
-    { w: 1280, h: 720, s: 1, left: 222, right: 633.8, sum: 855.8 },
-    { w: 1920, h: 1080, s: 1, left: 222, right: 943.2, sum: 1165.2 },
-    { w: 393, h: 852, s: 0.5, left: 104, right: 254, sum: 358 },
-    { w: 852, h: 393, s: 0.545833, left: 109.316667, right: 345.703328, sum: 455.019995 },
+    { w: 1280, h: 720, s: 1, left: 222, right: 568.8, sum: 790.8 },
+    { w: 1920, h: 1080, s: 1, left: 222, right: 843.2, sum: 1065.2 },
+    { w: 393, h: 852, s: 0.5, left: 104, right: 229, sum: 333 },
+    { w: 852, h: 393, s: 0.545833, left: 109.316667, right: 310.703328, sum: 420.019995 },
   ]
 
   it.each(REFERENCE_VIEWPORTS)('$w x $h: left cluster width is $left (leftClusterContentWidthPx, imported)', ({ w, h, s, left }) => {

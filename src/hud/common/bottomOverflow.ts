@@ -26,6 +26,12 @@
  *    hidden             │          │     translateY = hiddenPx
  *                       └──────────┘  ← card bottom
  * ```
+ *
+ * One state reaches PAST the top of that picture: the bottom hand's `'cardHover'` tier, which
+ * [live feedback] lifts the hovered card a further half card height clear of the bottom edge.
+ * That is `OverflowSpec.cardHoverLift` + {@link cardLiftPx} — a translation ABOVE the anchor line,
+ * deliberately NOT a fourth fraction above 1, so `hiddenPx`/`visiblePx` keep meaning exactly what
+ * they say for all four specs. {@link overflowTranslateYPx} is the sum a consumer applies.
  */
 
 /** How much of a card is on screen, per interaction state. 1 = fully visible, 0 = fully
@@ -37,6 +43,30 @@ export interface OverflowSpec {
   clusterHover: number
   /** The pointer is on THIS card. Ignored on touch — 05 §4.2. */
   cardHover: number
+  /**
+   * OPTIONAL. Extra lift at the `'cardHover'` tier ONLY, as a fraction of the card's height,
+   * measured ABOVE the anchor line — i.e. past "fully visible, flush with the bottom edge",
+   * which is all the three fractions above can express (they saturate at 1).
+   *
+   * ⚠ Why this is a separate field and not simply `cardHover: 1.5`
+   * [live feedback, *"when hovering over a specific combat card, the card needs to move up
+   * HIGHER (1/2 of a card higher!)"*]: the three fractions above are the *visible fraction of
+   * the card*, and two invariants are written in that reading —
+   * {@link visiblePx} is the term 07-testing.md §3.1's fit invariant is stated in ("every
+   * cluster's RESTING VISIBLE height fits inside `--bottom-h`"), and
+   * `visiblePx + hiddenPx === cardHeight` holds for every spec and every state
+   * (`bottomOverflow.test.ts` asserts it across all four). A fraction above 1 would make
+   * `visiblePx` claim a 156px card is 234px visible and break the identity for exactly one
+   * spec/state pair. So the lift is modelled as what it physically is — a translation past the
+   * anchor line, on top of a fully-visible card — and {@link hiddenPx}/{@link visiblePx} keep
+   * their meaning, their numbers and their invariants UNCHANGED for all four specs.
+   *
+   * Absent (`undefined`) means 0, so every spec that does not declare one — including
+   * {@link COMBAT_HAND_OVERFLOW}, which `hud/combat/CombatHands.tsx` depends on — is byte-for-byte
+   * unaffected by this field's existence. {@link overflowTranslateYPx} is then literally
+   * {@link hiddenPx} for those specs.
+   */
+  cardHoverLift?: number
 }
 
 export type OverflowState = 'rest' | 'clusterHover' | 'cardHover'
@@ -51,6 +81,44 @@ export function hiddenPx(cardHeightPx: number, spec: OverflowSpec, state: Overfl
  *  is written in. */
 export function visiblePx(cardHeightPx: number, spec: OverflowSpec, state: OverflowState): number {
   return Math.round(cardHeightPx * spec[state])
+}
+
+/**
+ * PURE. Pixels the card is lifted ABOVE the anchor line — the {@link OverflowSpec.cardHoverLift}
+ * term, which only ever applies at the `'cardHover'` tier and is 0 for every spec that does not
+ * declare one. Separate from {@link hiddenPx} because it is a different quantity: `hiddenPx` is
+ * how much of the card is BELOW the line, this is how far the whole card floats ABOVE it.
+ *
+ * Exported in its own right (not just folded into {@link overflowTranslateYPx}) because the
+ * consumer needs the number twice: once to move the card, and once to extend the card's HIT AREA
+ * back down over the gap the lift opens underneath it — *"the then created space below the card
+ * should still count towards it for the hover mechanism"*. `CardHand.tsx` hands exactly this
+ * number to `CardHand.css`'s `.hud-hand__card::after`, so the two can never disagree.
+ */
+export function cardLiftPx(
+  cardHeightPx: number,
+  spec: OverflowSpec,
+  state: OverflowState,
+): number {
+  if (state !== 'cardHover') return 0
+  return Math.round(cardHeightPx * (spec.cardHoverLift ?? 0))
+}
+
+/**
+ * PURE. The single `translateY` a consumer applies to a bottom-anchored card: `hiddenPx` pushes it
+ * DOWN off the screen, `cardLiftPx` pulls it UP past the anchor line. Positive = hidden below the
+ * line, negative = floating above it.
+ *
+ * For every spec with no {@link OverflowSpec.cardHoverLift} this is `hiddenPx` exactly — the
+ * property `bottomOverflow.test.ts` asserts spec-by-spec, so the combat hand (and the piles, and
+ * both in-play strips) provably cannot be retuned by this function's existence.
+ */
+export function overflowTranslateYPx(
+  cardHeightPx: number,
+  spec: OverflowSpec,
+  state: OverflowState,
+): number {
+  return hiddenPx(cardHeightPx, spec, state) - cardLiftPx(cardHeightPx, spec, state)
 }
 
 /** Piles — "should not be fully in picture… the pile cards should 'overflow' the screen
@@ -72,8 +140,26 @@ export const PILE_OVERFLOW: OverflowSpec = { rest: 1 / 3, clusterHover: 1 / 3, c
  *  bounded from below by legibility, not by taste: at 1280×720 it still leaves a 74px
  *  visible slice of a 155px card — the title bar and most of the art — against the
  *  19.4px sliver this iteration replaced (04 §1). Do not chase "more overflow" further
- *  without re-reading that section; there is a sliver waiting at the bottom of it. */
-export const HAND_OVERFLOW: OverflowSpec = { rest: 0.48, clusterHover: 0.8, cardHover: 1.0 }
+ *  without re-reading that section; there is a sliver waiting at the bottom of it.
+ *
+ *  ⚠ `cardHover: 1.0` is still the verbatim quote, but it is NO LONGER the whole per-card tier:
+ *  [live feedback, *"On the desktop (not on mobile), when hovering over a specific combat card,
+ *  the card needs to move up HIGHER (1/2 of a card higher!)"*] `cardHoverLift: 0.5` lifts the
+ *  fully-visible card a further HALF CARD HEIGHT clear of the bottom edge. The ask's original
+ *  *"fully visible (no overflow)"* is therefore SUPERSEDED for this spec by later feedback from
+ *  the same user — not weakened, not mis-implemented: 1.0 was the maximum the visible-fraction
+ *  model could express, and the follow-up asks for more than the maximum, which is what the
+ *  separate lift term exists to say. `bottomOverflow.test.ts`'s "is 1.0" case is updated in the
+ *  same commit to assert BOTH halves (the quote survives; the tier now sits half a card above it).
+ *
+ *  ⚠ This is the ONLY spec of the four with a lift. `COMBAT_HAND_OVERFLOW` deliberately has none —
+ *  it is another agent's surface, and the ask said *"on the normal ui"*. */
+export const HAND_OVERFLOW: OverflowSpec = {
+  rest: 0.48,
+  clusterHover: 0.8,
+  cardHover: 1.0,
+  cardHoverLift: 0.5,
+}
 
 /** In-play strips (item 5) — "overflow out of the screen by default… when hovering over
  *  them they are slightly moved up". "Slightly" is the whole spec; there is no third

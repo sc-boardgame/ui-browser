@@ -46,6 +46,17 @@
  * own header has the width-budget arithmetic for why the label still does not fit, and why 44px is
  * safely inside the remaining budget at both phone reference viewports). PHONE: 81.0 -> 104.0
  * (393×852) and ≈88.24 -> ≈109.32 (852×393).
+ *
+ * [Live feedback, *"the hand combat cards on the normal ui should be closer to the draw pile on the
+ * right (when hovering the card hand should expand to the left)"*] The RIGHT numbers changed, at
+ * every viewport, for the first time since M1b. `rightClusterContentWidthPx`'s second term was
+ * `handHoverOvershootPx` — the per-side overshoot of a symmetric hover spread, held as the hand's
+ * permanent `margin-right`. The hovered fan now shifts LEFT by that overshoot instead of spreading
+ * both ways, so the term is `handHoverRightReservePx` (0-1px of rounding slack) and the whole
+ * overshoot comes off this cluster's width: 634 -> 569 (1280×720), 943 -> 843 (1920×1080),
+ * 254 -> 229 (393×852), 346 -> 311 (852×393). The centre cluster gets that width
+ * back — and the hovered fan reaches twice as far over it, which is unmanaged by design (04 §4.3;
+ * `centreClusterInsets.ts`'s own header states the trade).
  */
 import { describe, expect, it } from 'vitest'
 import { computeUiScale } from '../../state/uiScale'
@@ -73,10 +84,10 @@ const VIEWPORTS = [...DESKTOP_VIEWPORTS, ...PHONE_VIEWPORTS] as const
  *  exact at `--ui-scale: 1`; the phone LEFT numbers are the COMPACTED figures (M1c) — §2.3's own
  *  phone rows, marked `[phone: compaction + raised full-width row]`. */
 const EXPECTED = {
-  '1280x720': { left: 222, right: 634 },
-  '1920x1080': { left: 222, right: 943 },
-  '393x852': { left: 104, right: 254 },
-  '852x393': { left: 109.316667, right: 346 },
+  '1280x720': { left: 222, right: 569 },
+  '1920x1080': { left: 222, right: 843 },
+  '393x852': { left: 104, right: 229 },
+  '852x393': { left: 109.316667, right: 311 },
 } as const
 
 describe('leftClusterContentWidthPx — desktop identity against 04 §2.3 (hazard H8, live-feedback follow-up)', () => {

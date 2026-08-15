@@ -17,12 +17,33 @@
  * Mapped to M6's done-when list:
  *  1. three discrete states → three distinct `translateY`s, and `'cardHover'` is unreachable
  *     unless the hover-capability gate says so;
- *  2. `handHoverOvershootPx(7, cfg) <= ` the hand's applied `margin-right`, at all four viewports;
+ *  2. the hovered fan never reaches `DrawDiscardPiles`, at all four viewports;
  *  3. the three deleted `--hand-*` tokens (also pinned from the CSS side in `BottomBar.test.ts`);
  *  4. ONE `transform` string per card, pinned term order `translate(…) rotate(…)`;
  *  5. clicking a card still writes `uiStore.selectedCardId` and opens the prominent display.
  *
  * Desktop only — the tap/press-and-hold path is M9's (`CardHand.touch.test.tsx`, 07 §4).
+ *
+ * ## Two live-feedback changes this file also covers
+ *
+ * > the hand combat cards on the normal ui should be closer to the draw pile on the right (when
+ * > hovering the card hand should expand to the left)
+ *
+ * Done-when 2's invariant is unchanged in SUBSTANCE — the hovered fan must never overlap
+ * `DrawDiscardPiles` — but its expression is: the fan no longer spreads symmetrically and the hand
+ * no longer reserves the per-side overshoot as a permanent right margin. It now reads *"the hovered
+ * fan's right edge never passes the resting footprint's right edge plus `margin-right`"*, with the
+ * margin pinned to `handHoverRightReservePx` (0-1px) by exact equality, exactly as it used to be
+ * pinned to `handHoverOvershootPx`.
+ *
+ * > On the desktop (not on mobile), when hovering over a specific combat card, the card needs to
+ * > move up HIGHER (1/2 of a card higher!). The then created space below the card should still
+ * > count towards it for the hover mechanism.
+ *
+ * The `'cardHover'` tier's `translateY` is now NEGATIVE (`-cardLiftPx`), and the vacated strip is
+ * re-claimed as hit area by `.hud-hand__card--lifted::after`, sized from the same `cardLiftPx`.
+ * Both are asserted below, including the property that makes the second one safe: the card plus
+ * its band occupy exactly the box the un-lifted card would.
  */
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -37,7 +58,13 @@ import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
 import { computeUiScale, useUiScaleStore } from '../../state/uiScale'
 import { handCardWidthPx } from '../common/bottomCardSizes'
-import { HAND_OVERFLOW, hiddenPx, visiblePx } from '../common/bottomOverflow'
+import {
+  HAND_OVERFLOW,
+  cardLiftPx,
+  hiddenPx,
+  overflowTranslateYPx,
+  visiblePx,
+} from '../common/bottomOverflow'
 import { PopLayerProvider } from '../common/PopLayer'
 import {
   DEFAULT_HAND_CONFIG,
@@ -45,6 +72,8 @@ import {
   handCardHeight,
   handContainerWidth,
   handHoverOvershootPx,
+  handHoverRightReservePx,
+  handHoverShiftPx,
   handHoverStep,
   handMaxFanWidthPx,
   handRestStep,
@@ -176,6 +205,16 @@ function pointerMove(from: Element, to: Element | null): void {
   })
 }
 
+/** The `Xpx` term of a `translate(calc(-50% + Xpx), Npx) rotate(Ddeg)` transform — the card's
+ *  centre, in px from the fan's centre. Since the live-feedback change it carries the hovered
+ *  fan's leftward shift as well as `computeHandLayout`'s own offset, which is exactly why the
+ *  clearance assertions below read it off the DOM instead of recomputing it. */
+function translateXOf(el: HTMLElement): number {
+  const m = el.style.transform.match(/translate\(\s*calc\(-50% \+ (-?[0-9.]+)px\)/)
+  expect(m, `no translate(calc(-50% + …px), …) in "${el.style.transform}"`).not.toBeNull()
+  return Number(m![1])
+}
+
 /** The `Npx` term of a `translate(calc(-50% + Xpx), Npx) rotate(Ddeg)` transform. */
 function translateYOf(el: HTMLElement): number {
   const m = el.style.transform.match(/translate\(\s*calc\([^)]*\)\s*,\s*(-?[0-9.]+)px\s*\)/)
@@ -194,16 +233,23 @@ describe('three discrete overflow states render three distinct translateYs (done
 
     const cfg = configFor(1280, 720)
     const cardHeight = Math.round(handCardHeight(cfg))
-    const rest = hiddenPx(cardHeight, HAND_OVERFLOW, 'rest')
-    const cluster = hiddenPx(cardHeight, HAND_OVERFLOW, 'clusterHover')
-    const card = hiddenPx(cardHeight, HAND_OVERFLOW, 'cardHover')
+    const rest = overflowTranslateYPx(cardHeight, HAND_OVERFLOW, 'rest')
+    const cluster = overflowTranslateYPx(cardHeight, HAND_OVERFLOW, 'clusterHover')
+    const card = overflowTranslateYPx(cardHeight, HAND_OVERFLOW, 'cardHover')
 
     // The three states are genuinely distinct — this is the assertion that fails first if a
     // future edit collapses two tiers into one (e.g. by "simplifying" HAND_OVERFLOW).
     expect(new Set([rest, cluster, card]).size).toBe(3)
     expect(rest).toBeGreaterThan(cluster)
     expect(cluster).toBeGreaterThan(card)
-    expect(card).toBe(0) // "fully visible (no overflow)", quoted from the ask
+    // ⚠ AMENDED, not broken. The ask's *"fully visible (no overflow)"* — `translateY(0)`, flush
+    // with the bottom edge — was superseded by later feedback from the same user: *"when hovering
+    // over a specific combat card, the card needs to move up HIGHER (1/2 of a card higher!)"*. The
+    // card is still fully visible (`hiddenPx` is still 0); it now floats half a card ABOVE the
+    // line, which is what makes this term negative.
+    expect(hiddenPx(cardHeight, HAND_OVERFLOW, 'cardHover')).toBe(0)
+    expect(card).toBe(-cardLiftPx(cardHeight, HAND_OVERFLOW, 'cardHover'))
+    expect(card).toBe(-78) // 156px card at 1280x720, half of it
 
     // rest: every card hangs off the bottom by the same amount.
     expect(cardEls().map(translateYOf)).toEqual(Array(HAND_SIZE).fill(rest))
@@ -250,7 +296,7 @@ describe('three discrete overflow states render three distinct translateYs (done
 
     const cfg = configFor(1280, 720)
     const cardHeight = Math.round(handCardHeight(cfg))
-    const cluster = hiddenPx(cardHeight, HAND_OVERFLOW, 'clusterHover')
+    const cluster = overflowTranslateYPx(cardHeight, HAND_OVERFLOW, 'clusterHover')
 
     pointerEnterFromOutside(handEl())
     pointerMove(handEl(), cardEls()[3]!)
@@ -258,7 +304,177 @@ describe('three discrete overflow states render three distinct translateYs (done
     // Still the cluster tier for EVERY card, including the one under the pointer: without
     // `(hover: hover)` there is no per-card hover effect at all (05 §4.4).
     expect(cardEls().map(translateYOf)).toEqual(Array(HAND_SIZE).fill(cluster))
-    expect(cardEls().map(translateYOf)).not.toContain(hiddenPx(cardHeight, HAND_OVERFLOW, 'cardHover'))
+    expect(cardEls().map(translateYOf)).not.toContain(
+      overflowTranslateYPx(cardHeight, HAND_OVERFLOW, 'cardHover'),
+    )
+    // …and no card gets the taller lift, or the hit-area band that goes with it — the *"on the
+    // desktop (not on mobile)"* half of the live ask, gated on capability, never on width (H6).
+    expect(container.querySelectorAll('.hud-hand__card--lifted')).toHaveLength(0)
+    expect(cardEls().map((el) => el.style.getPropertyValue('--hand-card-lift'))).toEqual(
+      Array(HAND_SIZE).fill(''),
+    )
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// [Live feedback] *"On the desktop (not on mobile), when hovering over a specific combat card, the
+// card needs to move up HIGHER (1/2 of a card higher!). The then created space below the card
+// should still count towards it for the hover mechanism."*
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+describe.each(VIEWPORTS)('the per-card hover lifts half a card higher at $name', ({ w, h }) => {
+  it('the hovered card`s translateY is exactly half a card ABOVE the bottom edge, not flush with it', () => {
+    setViewport(w, h)
+    render()
+
+    const cfg = configFor(w, h)
+    const cardHeight = Math.round(handCardHeight(cfg))
+    const lift = cardLiftPx(cardHeight, HAND_OVERFLOW, 'cardHover')
+
+    pointerEnterFromOutside(handEl())
+    pointerMove(handEl(), cardEls()[3]!)
+
+    // Half a card, rounded to the pixel like every other term here.
+    expect(lift).toBe(Math.round(cardHeight / 2))
+    expect(lift).toBeGreaterThan(0)
+    // The pre-change behaviour — and the thing the feedback supersedes — was `translateY(0)`.
+    expect(translateYOf(cardEls()[3]!)).toBe(-lift)
+    expect(translateYOf(cardEls()[3]!)).toBeLessThan(0)
+  })
+})
+
+describe('the space the lift vacates still counts as the card`s own hover area', () => {
+  it('the lifted card carries a hit-area band exactly as tall as the lift, hanging from its bottom edge', () => {
+    setViewport(1280, 720)
+    render()
+
+    const cfg = configFor(1280, 720)
+    const cardHeight = Math.round(handCardHeight(cfg))
+    const lift = cardLiftPx(cardHeight, HAND_OVERFLOW, 'cardHover')
+
+    pointerEnterFromOutside(handEl())
+    pointerMove(handEl(), cardEls()[3]!)
+
+    const hoveredEl = cardEls()[3]!
+    expect(hoveredEl.className).toContain('hud-hand__card--lifted')
+    // THE identity the whole mechanism rests on: the band is exactly as tall as the card rose, so
+    // `card ∪ band` is precisely the box the card would occupy with no lift at all. A band that
+    // were shorter would leave a dead strip the pointer falls into (flicker); a taller one would
+    // claim pixels below the card's un-lifted bottom edge (a click sponge over the map).
+    expect(hoveredEl.style.getPropertyValue('--hand-card-lift')).toBe(`${lift}px`)
+    expect(lift).toBe(-translateYOf(hoveredEl))
+
+    // Nobody else has one.
+    expect(container.querySelectorAll('.hud-hand__card--lifted')).toHaveLength(1)
+    for (const [i, el] of cardEls().entries()) {
+      if (i === 3) continue
+      expect(el.style.getPropertyValue('--hand-card-lift')).toBe('')
+    }
+  })
+
+  it('CardHand.css realises that band as a pseudo-element of the CARD — which is why no pointerleave is generated at all', () => {
+    const css = readFileSync(resolve(HERE, 'CardHand.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+
+    // Attached to the card, not to a sibling element or to `.hud-hand`: hit-testing a
+    // pseudo-element resolves to its ORIGINATING element, so the browser never fires the
+    // `pointerout` that would drop the hover in the first place. No JS, no extra listener (H4).
+    expect(css).toMatch(/\.hud-hand__card--lifted::after\s*\{/)
+    const rule = css.slice(css.indexOf('.hud-hand__card--lifted::after'))
+    const body = rule.slice(rule.indexOf('{'), rule.indexOf('}'))
+    expect(body).toMatch(/content:\s*''/)
+    expect(body).toMatch(/position:\s*absolute/)
+    // Downward from the card's own bottom edge, exactly `--hand-card-lift` tall — never a fixed
+    // size, never a negative `bottom`/`margin` that would reach past it.
+    expect(body).toMatch(/top:\s*100%/)
+    expect(body).toMatch(/height:\s*var\(--hand-card-lift, 0\)/)
+    expect(body).not.toMatch(/bottom:/)
+    // Invisible: it must not paint anything over the map or over the cards it overlaps.
+    expect(body).not.toMatch(/background/)
+    expect(body).not.toMatch(/border/)
+    // Hazard H1: the SIZE is `CardHand.tsx`'s (`cardLiftPx`), handed in as a custom property. The
+    // stylesheet must not mirror it with a literal of its own — the drift-alarm row in
+    // `bottomHudScaling.test.ts` still counts exactly one bare px literal in this file.
+    expect(css.match(/[0-9.]+px/g)).toEqual(['6px'])
+  })
+
+  it('cannot swallow a map click: the band exists ONLY while that card is hovered, and never reaches below where the card already was', () => {
+    setViewport(1280, 720)
+    render()
+
+    const cfg = configFor(1280, 720)
+    const cardHeight = Math.round(handCardHeight(cfg))
+    const lift = cardLiftPx(cardHeight, HAND_OVERFLOW, 'cardHover')
+
+    // 1. At rest — the state the map is clicked in — there is no band at all.
+    expect(container.querySelectorAll('.hud-hand__card--lifted')).toHaveLength(0)
+
+    // 2. On CLUSTER hover — the pointer is in the hand but on no card — still none.
+    pointerEnterFromOutside(handEl())
+    expect(container.querySelectorAll('.hud-hand__card--lifted')).toHaveLength(0)
+
+    // 3. On card hover, the union `card ∪ band` has its bottom edge exactly where the un-lifted
+    //    card's bottom edge would be: `translateY + cardHeight + band === 0 + cardHeight`. So the
+    //    hand claims no pixel it did not already claim before this change — the extra hit area is
+    //    entirely ABOVE, in the pixels the card is now visibly drawn on.
+    pointerMove(handEl(), cardEls()[3]!)
+    const y = translateYOf(cardEls()[3]!)
+    const bandPx = Number.parseFloat(cardEls()[3]!.style.getPropertyValue('--hand-card-lift'))
+    expect(y + cardHeight + bandPx).toBe(
+      hiddenPx(cardHeight, HAND_OVERFLOW, 'cardHover') + cardHeight,
+    )
+    expect(bandPx).toBe(lift)
+
+    // 4. …and it is gone again the moment the pointer leaves the card.
+    pointerMove(cardEls()[3]!, handEl())
+    expect(container.querySelectorAll('.hud-hand__card--lifted')).toHaveLength(0)
+    pointerMove(handEl(), null)
+    expect(container.querySelectorAll('.hud-hand__card--lifted')).toHaveLength(0)
+  })
+
+  it.each(VIEWPORTS)(
+    '$name: the union covers EVERY pixel the pointer could have been on when it triggered the hover — the no-flicker property',
+    ({ w, h }) => {
+      setViewport(w, h)
+      render()
+
+      const cfg = configFor(w, h)
+      const cardHeight = Math.round(handCardHeight(cfg))
+
+      // Heights measured ABOVE the bottom anchor line (positive up), which is where the pointer
+      // lives — nothing on screen is below it.
+      const clusterTop = cardHeight - hiddenPx(cardHeight, HAND_OVERFLOW, 'clusterHover')
+      // A pointer can only be on the card, and only above the line, so the interval that can
+      // possibly have produced `setHovered(id)` is [0, clusterTop].
+      pointerEnterFromOutside(handEl())
+      pointerMove(handEl(), cardEls()[3]!)
+
+      const y = translateYOf(cardEls()[3]!)
+      const band = Number.parseFloat(cardEls()[3]!.style.getPropertyValue('--hand-card-lift'))
+      const unionBottom = -y - band // card bottom (= -translateY, above-line), minus the band
+      const unionTop = -y + cardHeight
+
+      // The union's bottom edge lands exactly ON the anchor line — because `hiddenPx` at
+      // `cardHover` is 0 and the band is exactly the lift. So there is no pixel of screen below
+      // the lifted card that the card does not still own, and the pointer that triggered the
+      // hover is necessarily still inside it: no `pointerleave`, no drop, no oscillation.
+      expect(unionBottom).toBe(0)
+      expect(unionTop).toBeGreaterThanOrEqual(clusterTop)
+    },
+  )
+
+  it('the hand`s own box is unchanged by the lift — no taller hit area, so no new blocking over the map', () => {
+    setViewport(1280, 720)
+    render()
+
+    const before = { width: handEl().style.width, height: handEl().style.height }
+    pointerEnterFromOutside(handEl())
+    pointerMove(handEl(), cardEls()[3]!)
+    expect({ width: handEl().style.width, height: handEl().style.height }).toEqual(before)
+    // `.hud-hand`'s height is still the RESTING visible slice, not the lifted card's reach.
+    const cfg = configFor(1280, 720)
+    expect(handEl().style.height).toBe(
+      `${visiblePx(Math.round(handCardHeight(cfg)), HAND_OVERFLOW, 'rest')}px`,
+    )
   })
 })
 
@@ -292,19 +508,25 @@ describe('one transform string per card, term order translate → rotate (done-w
     const cfg = configFor(1280, 720)
     const cardHeight = Math.round(handCardHeight(cfg))
 
-    const expected = (step: number, y: number) =>
+    // `shiftX` is the hovered fan's leftward shift (0 at rest) — the live-feedback change that
+    // makes the hover expansion one-sided.
+    const expected = (step: number, y: number, shiftX: number) =>
       Array.from({ length: HAND_SIZE }, (_, i) => {
         const l = computeHandLayout(HAND_SIZE, i, cfg, step)
-        return `translate(calc(-50% + ${l.translateX}px), ${y}px) rotate(${l.rotateDeg}deg)`
+        return `translate(calc(-50% + ${l.translateX + shiftX}px), ${y}px) rotate(${l.rotateDeg}deg)`
       })
 
     expect(cardEls().map((el) => el.style.transform)).toEqual(
-      expected(handRestStep(HAND_SIZE, cfg), hiddenPx(cardHeight, HAND_OVERFLOW, 'rest')),
+      expected(handRestStep(HAND_SIZE, cfg), overflowTranslateYPx(cardHeight, HAND_OVERFLOW, 'rest'), 0),
     )
 
     pointerEnterFromOutside(handEl())
     expect(cardEls().map((el) => el.style.transform)).toEqual(
-      expected(handHoverStep(HAND_SIZE, cfg), hiddenPx(cardHeight, HAND_OVERFLOW, 'clusterHover')),
+      expected(
+        handHoverStep(HAND_SIZE, cfg),
+        overflowTranslateYPx(cardHeight, HAND_OVERFLOW, 'clusterHover'),
+        handHoverShiftPx(HAND_SIZE, cfg),
+      ),
     )
   })
 })
@@ -314,22 +536,64 @@ describe('one transform string per card, term order translate → rotate (done-w
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 describe.each(VIEWPORTS)(
-  'the hovered fan clears DrawDiscardPiles at $name (done-when 2)',
+  'the hovered fan clears DrawDiscardPiles at $name (done-when 2, re-stated for the one-sided spread)',
   ({ w, h }) => {
-    it('handHoverOvershootPx(7, cfg) <= the hand\'s applied margin-right', () => {
+    it('THE INVARIANT: the hovered fan`s right edge never passes the resting footprint`s right edge + margin-right', () => {
+      setViewport(w, h)
+      render()
+
+      const cfg = configFor(w, h)
+      const appliedMarginRight = Number.parseFloat(handEl().style.marginRight)
+      expect(Number.isNaN(appliedMarginRight), 'no margin-right applied to .hud-hand').toBe(false)
+
+      // Measured on the DOM, not asserted from the formula: every card's rendered `translateX`
+      // (which already carries the hover shift) plus half a card is its right edge, relative to
+      // the fan's centre. The piles begin at the footprint's right edge plus this margin plus the
+      // cluster's own `--hud-gap`, so this is the whole clearance question.
+      pointerEnterFromOutside(handEl())
+      pointerMove(handEl(), cardEls()[HAND_SIZE - 1]!)
+      const halfFootprint = handContainerWidth(HAND_SIZE, cfg) / 2
+      const rightEdges = cardEls().map((el) => translateXOf(el) + cfg.cardWidth / 2)
+      expect(Math.max(...rightEdges)).toBeLessThanOrEqual(halfFootprint + appliedMarginRight)
+    })
+
+    it('the margin is `handHoverRightReservePx` EXACTLY — rounding slack (0-1px), not the old symmetric overshoot', () => {
+      setViewport(w, h)
+      render()
+
+      const cfg = configFor(w, h)
+      const reserve = handHoverRightReservePx(HAND_SIZE, cfg)
+      const appliedMarginRight = Number.parseFloat(handEl().style.marginRight)
+
+      // Exact equality in BOTH directions, as before: the hand's footprint is what the right
+      // cluster's width is computed from (04 §2.3), so a padded margin would push the whole
+      // cluster left for no reason — and a short one would let the fan touch the piles.
+      expect(appliedMarginRight).toBe(reserve)
+      expect(reserve).toBeLessThanOrEqual(1)
+      // [Live feedback, *"should be closer to the draw pile on the right"*] The number this
+      // replaces, and by how much the hand moved toward the piles at this viewport.
+      expect(handHoverOvershootPx(HAND_SIZE, cfg) - reserve).toBeGreaterThan(20)
+    })
+
+    it('…and the spread it no longer takes on the right is taken on the LEFT instead — twice over', () => {
       setViewport(w, h)
       render()
 
       const cfg = configFor(w, h)
       const overshoot = handHoverOvershootPx(HAND_SIZE, cfg)
-      const appliedMarginRight = Number.parseFloat(handEl().style.marginRight)
+      const halfFootprint = handContainerWidth(HAND_SIZE, cfg) / 2
 
-      expect(Number.isNaN(appliedMarginRight), 'no margin-right applied to .hud-hand').toBe(false)
-      expect(overshoot).toBeLessThanOrEqual(appliedMarginRight)
-      // …and the applied margin is not gratuitously larger than it needs to be: the hand's
-      // footprint is what the right cluster's width is computed from (04 §2.3), so a padded
-      // margin would push the whole cluster left for no reason.
-      expect(appliedMarginRight).toBe(overshoot)
+      const restLeft = Math.min(...cardEls().map((el) => translateXOf(el) - cfg.cardWidth / 2))
+      pointerEnterFromOutside(handEl())
+      const hoverLeft = Math.min(...cardEls().map((el) => translateXOf(el) - cfg.cardWidth / 2))
+
+      // At rest the fan fills its footprint and no more; hovered, it reaches 2x the per-side
+      // overshoot past the footprint's left edge — into the map space, over the (display-only,
+      // DOM-earlier) centre cluster. *"When hovering the card hand should expand to the left."*
+      expect(restLeft).toBeGreaterThanOrEqual(-halfFootprint - 1)
+      // Within a pixel: `handHoverOvershootPx` rounds, the fan's own span does not.
+      expect(Math.abs(-halfFootprint - hoverLeft - 2 * overshoot)).toBeLessThanOrEqual(1)
+      expect(overshoot).toBeGreaterThan(0)
     })
 
     it('the hand\'s own box is its RESTING footprint — hover changes neither width nor height', () => {

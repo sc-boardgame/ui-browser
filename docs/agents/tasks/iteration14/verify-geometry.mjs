@@ -31,8 +31,11 @@ const inPlayCardWidthPx = (w, h, s) => clamp(76 * s, Math.min(0.072 * w, 0.128 *
 
 /** 02-architecture.md §3.2
  *  [Live feedback re-tune: "make the overflow of the hand outside of the screen a bit more"]
- *  HAND_OVERFLOW.rest 0.55 -> 0.48. clusterHover/cardHover are quoted from the ask and unchanged. */
-const HAND_OVERFLOW = { rest: 0.48, clusterHover: 0.8, cardHover: 1.0 }
+ *  HAND_OVERFLOW.rest 0.55 -> 0.48. clusterHover/cardHover are quoted from the ask and unchanged.
+ *  [Live feedback: "when hovering over a specific combat card, the card needs to move up HIGHER
+ *  (1/2 of a card higher!)"] `cardHoverLift: 0.5` — an EXTRA half card height above the bottom
+ *  edge, on top of `cardHover: 1.0`'s flush-with-the-edge. Desktop only (the tier itself is). */
+const HAND_OVERFLOW = { rest: 0.48, clusterHover: 0.8, cardHover: 1.0, cardHoverLift: 0.5 }
 const PILE_OVERFLOW = { rest: 1 / 3, clusterHover: 1 / 3, cardHover: 1 / 3 }
 const IN_PLAY_OVERFLOW = { rest: 0.7, clusterHover: 0.9, cardHover: 0.9 }
 
@@ -122,7 +125,14 @@ for (const [w, h] of VIEWPORTS) {
   const hoverSpan = (HAND_COUNT - 1) * hoverStep + hw
   const overshoot = Math.max(0, (hoverSpan - restSpan) / 2)
   const piles = 2 * pileCardWidthPx(w, h, s) + 8 * s
-  const right = restSpan + overshoot + 8 * s + piles
+  // [Live feedback: "the hand ... should be closer to the draw pile on the right (when hovering the
+  // card hand should expand to the left)"] The right cluster no longer reserves `overshoot` next to
+  // the piles. The hovered fan is shifted LEFT by exactly `overshoot` (handLayout.ts's
+  // `handHoverShiftPx`), so its right edge lands back on the resting footprint's right edge and all
+  // that is owed on the right is rounding slack — `handHoverRightReservePx`, 0 or 1px, which this
+  // unrounded script models as 0. The extra spread goes leftward instead: `2 * overshoot`, over the
+  // centre cluster, which is display-only and behind the hand in DOM order (04 §4.3).
+  const right = restSpan + 8 * s + piles
 
   // Left cluster: resource panel + Inventory button + one gap. Phone-sized viewports use the
   // button's ~44px touch-target floor (InventoryButton.css's own PHONE_MEDIA_QUERY block) — a
@@ -141,6 +151,7 @@ for (const [w, h] of VIEWPORTS) {
       (isPhone(w, h) ? '   [phone: compaction + raised full-width row]' : ''),
   )
   console.log(`          hand: restStep ${r(restStep)}  restSpan ${r(restSpan)}  hoverStep ${r(hoverStep)}  hoverSpan ${r(hoverSpan)}  overshoot/side ${r(overshoot)}`)
+  console.log(`          hover expands LEFT: shiftX -${r(overshoot)}  left reach ${r(2 * overshoot)}  right reach 0 (+rounding)  gap hand->piles ${r(8 * s)} (was ${r(8 * s + overshoot)})`)
 }
 
 console.log('\n=== 05-prominent-display-and-touch.md §2.2 — promptEnlargedRect ===\n')
@@ -178,18 +189,34 @@ for (const [w, h] of VIEWPORTS) {
   const cardH = Math.round(handCardWidthPx(w, h, s) * CARD_ASPECT)
   const rest = Math.round(cardH * HAND_OVERFLOW.rest)
   const cluster = Math.round(cardH * HAND_OVERFLOW.clusterHover)
+  // [Live feedback: "1/2 of a card higher"] `cardLiftPx` at the per-card tier, and the translateY
+  // it produces: `hiddenPx(cardHover) - lift` = `0 - lift`, i.e. the card floats above the line.
+  const lift = Math.round(cardH * HAND_OVERFLOW.cardHoverLift)
   console.log(
     `${w}x${h}  cardH ${cardH}  rest ${rest}  margin ${r(bh - rest)}  clusterHover ${cluster}` +
       `  ${rest <= bh ? 'OK  ' : 'FAIL'}  [clusterHover ${cluster > bh ? 'exceeds' : 'fits'} --bottom-h]`,
+  )
+  console.log(
+    `          cardHover: lift ${lift}px  translateY ${-lift}  hit-area band below the card ${lift}px` +
+      `  (card top ${cardH + lift}px above the safe line)`,
   )
 }
 
 console.log('\n=== hovered hand card vs. the prompt card (05 §2.2 clearance re-check) ===\n')
 // The acceptance check the live-feedback re-tune inherited: `promptEnlargedRect` is right-anchored,
-// so its BOTTOM edge shares a band with the hand cluster. A card at the `cardHover` tier is flush
-// with the safe-area line (translateY 0), so its TOP edge is `vh - cardHeight` (--safe-bottom is 0
-// on a desktop window). The prompt card's top inset is `--hud-safe-top` =
+// so its BOTTOM edge shares a band with the hand cluster. A card at the `cardHover` tier used to be
+// flush with the safe-area line (translateY 0), so its TOP edge was `vh - cardHeight` (--safe-bottom
+// is 0 on a desktop window). The prompt card's top inset is `--hud-safe-top` =
 // `--topbar-h + --safe-top + 8px`, with `--topbar-h: clamp(40px*s, 6vh, 56px*s)` (index.css).
+//
+// ⚠ [Live feedback: "1/2 of a card higher"] The hovered card's top edge is now
+// `vh - cardHeight - lift`, and that consumes the whole clearance this block used to report and
+// then some — the two OVERLAP at every desktop viewport (~39-47px). This is a consequence of the
+// ask, not a defect to design around: the prominent display is portaled into the pop layer
+// (`PopLayer.css`, `z-index: var(--z-hud-pop)`, above `--z-hud`), so it paints OVER the hovered
+// hand card rather than being obscured by it, and it is only on screen while a card is selected.
+// Reported here rather than silently dropped, because the pre-lift rows are what a reader of 05
+// §2.2 will expect to find.
 const topbarH = (h, s) => clamp(40 * s, h * 0.06, 56 * s)
 for (const [w, h] of [
   [1280, 720],
@@ -201,10 +228,13 @@ for (const [w, h] of [
   const byHeight = (h * 0.68) / CARD_ASPECT
   const promptW = Math.max(200, Math.min(byWidth, byHeight))
   const promptBottom = topbarH(h, s) + 8 + promptW * CARD_ASPECT
-  const handTop = h - Math.round(handCardWidthPx(w, h, s) * CARD_ASPECT)
+  const cardH = Math.round(handCardWidthPx(w, h, s) * CARD_ASPECT)
+  const lift = Math.round(cardH * HAND_OVERFLOW.cardHoverLift)
+  const handTopFlush = h - cardH
+  const handTop = handTopFlush - lift
   console.log(
-    `${w}x${h}  prompt bottom ${r(promptBottom)}  hand top @cardHover ${r(handTop)}  ` +
-      `clearance ${r(handTop - promptBottom)}px  ${handTop - promptBottom > 0 ? 'OK' : 'OVERLAP'}`,
+    `${w}x${h}  prompt bottom ${r(promptBottom)}  hand top @cardHover ${r(handTop)} (was ${r(handTopFlush)}, lift ${lift})  ` +
+      `clearance ${r(handTop - promptBottom)}px  ${handTop - promptBottom > 0 ? 'OK' : 'OVERLAP (pop layer paints over it)'}`,
   )
 }
 

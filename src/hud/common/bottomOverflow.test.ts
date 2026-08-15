@@ -4,7 +4,9 @@ import {
   HAND_OVERFLOW,
   IN_PLAY_OVERFLOW,
   PILE_OVERFLOW,
+  cardLiftPx,
   hiddenPx,
+  overflowTranslateYPx,
   visiblePx,
 } from './bottomOverflow'
 import type { OverflowSpec, OverflowState } from './bottomOverflow'
@@ -40,8 +42,91 @@ describe('the numbers quoted from the ask, verbatim', () => {
     expect(HAND_OVERFLOW.clusterHover).toBe(0.8)
   })
 
-  it('HAND_OVERFLOW.cardHover — "fully visible (no overflow)" — is 1.0', () => {
+  it('HAND_OVERFLOW.cardHover — "fully visible (no overflow)" — is still 1.0, but it is no longer the whole tier: SUPERSEDED by later feedback', () => {
+    // ⚠ This case is deliberately amended, not broken. The original ask said *"the individual card
+    // that is hovered over should appear even higher so it is fully visible (no overflow)"*, and
+    // 1.0 is the most a VISIBLE-FRACTION can say. Later feedback from the same user asked for more
+    // than the maximum: *"On the desktop (not on mobile), when hovering over a specific combat
+    // card, the card needs to move up HIGHER (1/2 of a card higher!)"*. The quoted 1.0 survives
+    // unchanged — the card is still fully visible — and the follow-up rides on top of it as a
+    // separate lift term, so `hiddenPx`/`visiblePx` keep meaning what they say (see the spec's own
+    // header for why a `cardHover: 1.5` would have been the wrong shape).
     expect(HAND_OVERFLOW.cardHover).toBe(1.0)
+    expect(HAND_OVERFLOW.cardHoverLift).toBe(0.5)
+  })
+})
+
+describe('HAND_OVERFLOW.cardHoverLift — "1/2 of a card higher!", the tier above full visibility', () => {
+  it('is half a card height, and it is the ONLY spec of the four that has a lift at all', () => {
+    expect(HAND_OVERFLOW.cardHoverLift).toBe(0.5)
+    // The combat hand is another agent's surface and the ask said *"on the normal ui"*; the piles
+    // and the in-play strips have no per-card hover tier to lift in the first place.
+    expect(PILE_OVERFLOW.cardHoverLift).toBeUndefined()
+    expect(IN_PLAY_OVERFLOW.cardHoverLift).toBeUndefined()
+    expect(COMBAT_HAND_OVERFLOW.cardHoverLift).toBeUndefined()
+  })
+
+  it('lifts the card CLEAR of the bottom edge — the translateY goes NEGATIVE, which nothing else here does', () => {
+    // 156px is the hand card's height at 1280x720 (`Math.round(handCardHeight(cfg))`).
+    const h = 156
+    expect(cardLiftPx(h, HAND_OVERFLOW, 'cardHover')).toBe(78)
+    expect(overflowTranslateYPx(h, HAND_OVERFLOW, 'cardHover')).toBe(-78)
+    // …and it is exactly half a card, which is the whole content of the ask.
+    expect(-overflowTranslateYPx(h, HAND_OVERFLOW, 'cardHover')).toBe(Math.round(h / 2))
+  })
+
+  it('applies at the cardHover tier ONLY — rest and clusterHover are untouched', () => {
+    const h = 156
+    for (const state of ['rest', 'clusterHover'] as const) {
+      expect(cardLiftPx(h, HAND_OVERFLOW, state)).toBe(0)
+      expect(overflowTranslateYPx(h, HAND_OVERFLOW, state)).toBe(hiddenPx(h, HAND_OVERFLOW, state))
+    }
+  })
+
+  it('does not disturb hiddenPx/visiblePx — the two functions every other cluster reads', () => {
+    // The load-bearing claim of the "separate term, not a fraction above 1" decision: the hand's
+    // resting/cluster geometry, the fit invariant's `visiblePx`, and the `visible + hidden = h`
+    // identity are all exactly what they were before the lift existed.
+    const h = 156
+    expect(hiddenPx(h, HAND_OVERFLOW, 'cardHover')).toBe(0)
+    expect(visiblePx(h, HAND_OVERFLOW, 'cardHover')).toBe(h)
+    expect(visiblePx(h, HAND_OVERFLOW, 'rest')).toBe(75)
+  })
+
+  it('scales with the card, at all four reference card heights (852x393 is 85px — hazard H9, not 78)', () => {
+    // The component-rounded hand card heights from verify-geometry.mjs, per viewport.
+    for (const [cardHeight, lift] of [
+      [156, 78], // 1280x720
+      [233, 117], // 1920x1080  (odd height — Math.round decides, not a floor)
+      [62, 31], // 393x852
+      [85, 43], // 852x393, --ui-scale 0.546
+    ] as const) {
+      expect(cardLiftPx(cardHeight, HAND_OVERFLOW, 'cardHover')).toBe(lift)
+      expect(overflowTranslateYPx(cardHeight, HAND_OVERFLOW, 'cardHover')).toBe(-lift)
+    }
+  })
+})
+
+describe('overflowTranslateYPx IS hiddenPx for every spec that declares no lift (the combat guarantee)', () => {
+  // The one property that makes `cardHoverLift`'s existence safe for `hud/combat/CombatHands.tsx`,
+  // which consumes this module concurrently: a spec without the field is numerically identical
+  // under both functions, at every state and every height. If a future edit moves the lift into
+  // `hiddenPx` (or gives the combat spec a lift), this fails.
+  for (const [name, spec] of Object.entries(SPECS)) {
+    if (name === 'HAND_OVERFLOW') continue
+    it(`${name}`, () => {
+      for (const h of [0, 1, 62, 85, 156, 185, 233, 999]) {
+        for (const state of STATES) {
+          expect(cardLiftPx(h, spec, state)).toBe(0)
+          expect(overflowTranslateYPx(h, spec, state)).toBe(hiddenPx(h, spec, state))
+        }
+      }
+    })
+  }
+
+  it('COMBAT_HAND_OVERFLOW`s three numbers are byte-identical to what the combat unification shipped', () => {
+    // Pinned as an object so ADDING a field to it fails here too, not just changing one.
+    expect(COMBAT_HAND_OVERFLOW).toEqual({ rest: 0.72, clusterHover: 0.88, cardHover: 1 })
   })
 })
 

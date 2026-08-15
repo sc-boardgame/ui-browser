@@ -52,6 +52,7 @@ import { HAND_OVERFLOW, hiddenPx } from '../common/bottomOverflow'
 import {
   DEFAULT_HAND_CONFIG,
   handCardHeight,
+  handHoverShiftPx,
   handHoverStep,
   handMaxFanWidthPx,
   handRestStep,
@@ -196,10 +197,18 @@ function liftPx(state: 'rest' | 'clusterHover'): number {
  *
  * (`handCardIndexAtOffsetX`'s own unit tests prove the mapping; this only has to place the finger.)
  */
-function xOnCard(index: number, step = handRestStep(COUNT, handConfig())): number {
+function xOnCard(
+  index: number,
+  step = handRestStep(COUNT, handConfig()),
+  shiftX = 0,
+): number {
   const cfg = handConfig()
   const centreOffset = (index - (COUNT - 1) / 2) * step
-  return FAN_CENTRE_X + centreOffset - cfg.cardWidth / 2 + step / 2
+  // `shiftX` is the hovered fan's leftward offset ([live feedback] *"when hovering the card hand
+  // should expand to the left"* — `handHoverShiftPx`). It is 0 for a resting fan, which is the
+  // state every case below but the tap-lifted one is in; where it is not 0, the finger has to be
+  // placed against the fan that is actually on screen, not against a notionally centred one.
+  return FAN_CENTRE_X + shiftX + centreOffset - cfg.cardWidth / 2 + step / 2
 }
 
 /** Press and hold card `index` until the prominent display opens, leaving the finger DOWN. */
@@ -376,10 +385,20 @@ describe('swipe-to-scrub — sliding after the hold swaps which card is prominen
     expect(liftYs()).toEqual(Array(COUNT).fill(liftPx('clusterHover')))
 
     const hoverStep = handHoverStep(COUNT, handConfig())
+    // …and it also SHIFTS LEFT by the per-side overshoot ([live feedback] *"when hovering the card
+    // hand should expand to the left"*). Both terms have to be fed in, or the finger is placed
+    // against a fan that is not on screen — which is exactly the bug this case now catches: with
+    // only the step corrected, a mid-fan x lands a whole card off (the shift is 66px against a
+    // 62.5px hover step at 1280×720).
+    const shiftX = handHoverShiftPx(COUNT, handConfig())
+    expect(shiftX).toBeLessThan(0)
+
     holdOpen(3)
     expect(selected()).toBe(HAND[3])
-    dispatchPointer(handCards()[3]!, 'pointermove', { x: xOnCard(6, hoverStep) })
-    expect(selected()).toBe(HAND[6])
+    for (const target of [6, 1, 4, 0, 5]) {
+      dispatchPointer(handCards()[3]!, 'pointermove', { x: xOnCard(target, hoverStep, shiftX) })
+      expect(selected()).toBe(HAND[target])
+    }
   })
 })
 

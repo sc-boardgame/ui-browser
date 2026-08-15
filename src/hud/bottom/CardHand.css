@@ -21,15 +21,20 @@
    above it, but `pointerleave` on `.hud-hand` does not fire while the pointer is over a
    `.hud-hand__card`, because the card is a descendant — so the taller hover states need no taller
    hit area, and the hand never blocks map clicks over the empty space it only occupies while
-   hovered. */
+   hovered. (The same descendant argument is what makes `.hud-hand__card--lifted::after` below
+   sufficient, and why it is attached to the CARD rather than to this box.) */
 .hud-hand {
   position: relative;
   flex-shrink: 0;
   flex-grow: 0;
   overflow: visible;
   pointer-events: auto;
-  /* `margin-right` is set inline from `handHoverOvershootPx` — the derived clearance that keeps
-     the widest hover spread off `DrawDiscardPiles` (04 §4.3). It replaces `--hand-shift-left`. */
+  /* `margin-right` is set inline from `handHoverRightReservePx` — the derived clearance that keeps
+     the widest hover spread off `DrawDiscardPiles` (04 §4.3). It replaces `--hand-shift-left`, and
+     [live feedback, *"should be closer to the draw pile on the right"*] it is now 0–1px of
+     rounding slack rather than the full per-side overshoot: the hovered fan is shifted LEFT by
+     `handHoverShiftPx` instead of spreading symmetrically, so it expands into the map space and
+     no longer needs the right side reserved for it. */
 }
 
 /* The fan's positioning context — same box as `.hud-hand` (both sized inline from the same two
@@ -55,6 +60,41 @@
   transition: transform 180ms cubic-bezier(0.2, 0.8, 0.3, 1);
   will-change: transform;
   cursor: pointer;
+}
+
+/* [Live feedback, *"the then created space below the card should still count towards it for the
+   hover mechanism"*] The per-card hover tier lifts the card half a card height clear of the bottom
+   edge (`bottomOverflow.ts`'s `cardHoverLift`), which leaves a gap between the card's new bottom
+   edge and where it sat a moment ago. Without this rule, the pointer that follows the card upward
+   lands in that gap, `pointerleave` fires, the card drops back UNDER the pointer, `pointerenter`
+   fires — a lift/drop oscillation at the refresh rate.
+
+   The gap is re-claimed as hit area by a pseudo-element, and a pseudo-element is the whole reason
+   this works: hit-testing it resolves to its ORIGINATING element, `.hud-hand__card`, so the
+   browser never generates a `pointerout` at all. No JS, no second listener (hazard H4), nothing
+   for the pointer logic to get wrong.
+
+   Three properties make it safe rather than a click sponge:
+     1. `top: 100%` + `height: var(--hand-card-lift)` — it hangs from the card's own bottom edge,
+        exactly as far down as the card rose. The card PLUS this band therefore occupies precisely
+        the box the card would occupy at `cardHover` with no lift at all: the hit area grows
+        UPWARD (into the pixels where the card is now visibly drawn) and never one pixel further
+        down or sideways than it already reached before this change.
+     2. `--hand-card-lift` is set inline by `CardHand.tsx` ONLY while that one card is at the
+        `cardHover` tier — i.e. only while the pointer is already on it, on a `(hover: hover)`
+        device, with `pointerType === 'mouse'`. A resting or cluster-hovered hand has no `::after`
+        box at all (the modifier class is absent), so the band can never be in the way of a map
+        click the user did not already aim at this card.
+     3. No `background`, no `border`, nothing paints — `content: ''` and a transparent box.
+   `overflow: visible` on `.hud-hand__card` (the default, and required by the fan anyway) is what
+   lets it show outside the card's own box. */
+.hud-hand__card--lifted::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: var(--hand-card-lift, 0);
 }
 
 .hud-hand__card--selected {

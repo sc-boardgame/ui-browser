@@ -29,8 +29,15 @@
  *  - `'clusterHover'` — 0.8 visible. *"When hovering over the general area of the hand, all cards
  *    should be moved slightly up so they are almost fully visible (still a slight overflow out of
  *    the screen, 4/5 visible)."*
- *  - `'cardHover'` — 1.0 visible. *"The individual card that is hovered over should appear even
- *    higher so it is fully visible (no overflow)."*
+ *  - `'cardHover'` — 1.0 visible, **plus half a card height of lift above the bottom edge**.
+ *    *"The individual card that is hovered over should appear even higher so it is fully visible
+ *    (no overflow)"* — SUPERSEDED in its upper half by [live feedback, *"on the desktop (not on
+ *    mobile), when hovering over a specific combat card, the card needs to move up HIGHER (1/2 of
+ *    a card higher!)"*]. 1.0 was the most the visible-fraction model could say; the extra lift is
+ *    `HAND_OVERFLOW.cardHoverLift` (0.5) and `cardLiftPx`, a translation past the anchor line
+ *    rather than a fourth fraction, so `hiddenPx`/`visiblePx` still mean what they say for all
+ *    four specs (`bottomOverflow.ts`'s own header). Desktop only, by the same capability gate the
+ *    tier itself has always had — see below.
  *
  * `hovered` is ONE piece of state with three meanings (`CardId | 'cluster' | null`), so the two
  * hover tiers can never both be active, and `'cardHover'` is reachable **only** when
@@ -51,16 +58,41 @@
  * `handContainerWidth` (rest step only, never the hover step) and height from
  * `visiblePx(cardHeight, HAND_OVERFLOW, 'rest')`. Each `.hud-hand__card` is absolutely positioned
  * with `bottom: 0` (its bottom edge on the safe-area line the whole cluster is anchored to) and
- * pushed DOWN off the screen by `hiddenPx(cardHeight, HAND_OVERFLOW, state)`, so `translateY` is
- * literally "how much of this card is hidden right now" and lifting is just a smaller number.
+ * pushed DOWN off the screen by `overflowTranslateYPx(cardHeight, HAND_OVERFLOW, state)`, so
+ * `translateY` is literally "how much of this card is hidden right now" — until the per-card tier,
+ * where it goes negative and the card floats half a card height above the line.
  *
- * The hovered fan is wider than that resting footprint; `handHoverOvershootPx` says by how much
- * per side, and the hand applies it as its own `margin-right` so the widest hover spread still
- * clears `<DrawDiscardPiles>` (04 §4.3). That derived margin **replaces `--hand-shift-left`**, the
- * static 28px nudge tuned against an 84px card and a 0.68 hover overlap — deleted from `index.css`
- * and from `BottomHud.css` by this milestone (M6 done-when 3, hazard H1: the sizes live in TS and
- * are not mirrored into CSS). The LEFTWARD overshoot stays unmanaged, deliberately: it reaches
- * over the centre cluster, which is behind it in DOM order and is a display-only strip.
+ * The hovered fan is wider than that resting footprint. It used to spread SYMMETRICALLY and the
+ * hand paid for it with a permanent `margin-right` of `handHoverOvershootPx` — the full per-side
+ * overshoot, 66px at 1280×720, sitting between the resting hand and the piles at all times.
+ * [Live feedback, *"the hand combat cards on the normal ui should be closer to the draw pile on
+ * the right (when hovering the card hand should expand to the left)"*] the spread is now ONE-SIDED:
+ * every card of a hovered fan carries an extra `handHoverShiftPx` (= `-handHoverOvershootPx`) on
+ * its X, which pins the fan's right edge to the resting footprint's right edge and sends the whole
+ * `2 ×` overshoot leftward into the map. What the hand still reserves on the right is
+ * `handHoverRightReservePx` — 0 or 1px of rounding slack — so the invariant `margin-right` existed
+ * for survives in a stronger form: **the hovered fan's right edge never passes the resting
+ * footprint's right edge**, which is what keeps it off `<DrawDiscardPiles>` (04 §4.3).
+ * That derived margin still **replaces `--hand-shift-left`**, the static 28px nudge tuned against
+ * an 84px card and a 0.68 hover overlap — deleted from `index.css` and from `BottomHud.css` by
+ * this milestone (M6 done-when 3, hazard H1: the sizes live in TS and are not mirrored into CSS).
+ * The LEFTWARD overshoot stays unmanaged, deliberately: it reaches over the centre cluster, which
+ * is behind it in DOM order and is a display-only strip. It now reaches twice as far, which is
+ * exactly what the ask trades for the space next to the piles.
+ *
+ * ## The lifted card keeps the space it vacated (live feedback)
+ *
+ * *"The then created space below the card should still count towards it for the hover mechanism."*
+ * A card that rises half its height out from under the pointer would otherwise fire `pointerleave`
+ * the moment the pointer follows it, drop back under the pointer, and oscillate. The gap is
+ * re-claimed by `.hud-hand__card--lifted::after` (`CardHand.css`), a transparent pseudo-element
+ * hanging from the card's bottom edge, exactly `cardLiftPx` tall, present only in the `'cardHover'`
+ * state. Hit-testing a pseudo-element resolves to its originating element, so the browser never
+ * generates the `pointerout` in the first place — no extra listener (hazard H4), no pointer-logic
+ * special case. The card plus its band occupy precisely the box the card would occupy at
+ * `'cardHover'` with no lift: the hit area grows UPWARD into the pixels the card is now drawn on,
+ * and reaches not one pixel further down or sideways than it did before this change, so it cannot
+ * swallow a map click it was not already swallowing.
  *
  * ## Clicking still opens the prominent display (M6 done-when 5)
  *
@@ -111,7 +143,7 @@
  * docs .../04-main-viewport.md §5.4 — intentionally NOT built this iteration.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import type { CardId } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { useUiScale } from '../../state/uiScale'
@@ -121,7 +153,7 @@ import { useClusterLift } from '../common/useClusterLift'
 import { useHoverCapable } from '../common/useHoverCapable'
 import { SELECT_PRESS_MS, useLongPressHover } from '../common/useLongPressHover'
 import { handCardWidthPx } from '../common/bottomCardSizes'
-import { HAND_OVERFLOW, hiddenPx, visiblePx } from '../common/bottomOverflow'
+import { HAND_OVERFLOW, cardLiftPx, overflowTranslateYPx, visiblePx } from '../common/bottomOverflow'
 import type { OverflowState } from '../common/bottomOverflow'
 import {
   DEFAULT_HAND_CONFIG,
@@ -129,7 +161,8 @@ import {
   handCardHeight,
   handCardIndexAtOffsetX,
   handContainerWidth,
-  handHoverOvershootPx,
+  handHoverRightReservePx,
+  handHoverShiftPx,
   handHoverStep,
   handMaxFanWidthPx,
   handRestStep,
@@ -295,6 +328,11 @@ export function CardHand() {
   // `'cardHover'` (04 §4.4: "no per-card scale-on-hover", and by the same argument no per-card
   // re-spread — a fan that reflows under the pointer is how a hover becomes jittery).
   const step = hovered !== null ? hoverStep : restStep
+  // …and any hover tier also shifts the whole fan LEFT by the per-side overshoot, so the extra
+  // spread goes into the map space instead of into the piles ([live feedback] *"when hovering the
+  // card hand should expand to the left"* — `handHoverShiftPx`'s own header for the geometry).
+  // Zero at rest, so the resting fan is exactly where it always was inside its footprint.
+  const hoverShiftXPx = hovered !== null ? handHoverShiftPx(hand.length, cfg) : 0
 
   /**
    * [Live feedback — the scrub] Every card's `onPointerMove`, in one place: the long-press hook's
@@ -327,7 +365,17 @@ export function CardHand() {
     longPressSelect.onPointerMove(e)
     const scrub = scrubRef.current
     if (scrub === null || scrub.pointerId !== e.pointerId) return
-    const index = handCardIndexAtOffsetX(hand.length, e.clientX - scrub.fanCentreX, cfg, step)
+    // `- hoverShiftXPx` un-does the hovered fan's leftward shift before asking the (centre-relative)
+    // inverse which card is under the finger: `fanCentreX` is the hand BOX's centre, and while the
+    // hand is lifted the fan no longer sits centred on it. Read from the render, like `step`, so
+    // the geometry the finger is judged against is the geometry on screen — a tap-lift moves BOTH
+    // terms at once, and a scrub that corrected only the step would be off by a card near the ends.
+    const index = handCardIndexAtOffsetX(
+      hand.length,
+      e.clientX - scrub.fanCentreX - hoverShiftXPx,
+      cfg,
+      step,
+    )
     if (index < 0 || index === scrub.lastIndex) return
     const id = hand[index]
     if (id === undefined) return
@@ -356,10 +404,15 @@ export function CardHand() {
   const containerWidth = handContainerWidth(hand.length, cfg)
   const restVisibleHeightPx = visiblePx(cardHeightPx, HAND_OVERFLOW, 'rest')
 
-  // How far past that footprint the WIDEST (hovered) fan reaches, per side — applied as the hand's
-  // own right margin so the spread clears `<DrawDiscardPiles>` (04 §4.3, M6 done-when 2). Derived,
-  // not the old hand-tuned `--hand-shift-left: 28px`.
-  const hoverOvershootPx = handHoverOvershootPx(hand.length, cfg)
+  // [Live feedback, *"the hand combat cards on the normal ui should be closer to the draw pile on
+  // the right (when hovering the card hand should expand to the left)"*] The clearance from
+  // `<DrawDiscardPiles>` is no longer a permanent, symmetric reservation (`handHoverOvershootPx`
+  // as `margin-right`, 66px at 1280×720, paid for at rest so a hover state could spend it). The
+  // hovered fan is SHIFTED LEFT by exactly that overshoot instead — `handHoverShiftPx`, applied to
+  // every card's `translateX` below — which pins its right edge to the resting footprint's right
+  // edge and sends the whole `2 ×` overshoot leftward into the map space. What stays reserved on
+  // the right is `handHoverRightReservePx`: 0 or 1px of rounding slack, and nothing else.
+  const hoverRightReservePx = handHoverRightReservePx(hand.length, cfg)
 
   return (
     <div
@@ -370,7 +423,7 @@ export function CardHand() {
       style={{
         width: containerWidth,
         height: restVisibleHeightPx,
-        marginRight: hoverOvershootPx,
+        marginRight: hoverRightReservePx,
       }}
       onPointerEnter={(e) => {
         // Mouse-gated (H6): `pointerenter` fires at the instant of CONTACT for a touch pointer, so
@@ -397,22 +450,41 @@ export function CardHand() {
                 ? 'clusterHover'
                 : 'rest'
 
-          // Positive = pushed DOWN past the safe-area line, i.e. hidden. The card is anchored
-          // `bottom: 0` inside the fan, so `translateY(0)` is "fully visible, flush with the
-          // bottom edge" and every state is just how much of it to hide.
-          const translateYPx = hiddenPx(cardHeightPx, HAND_OVERFLOW, state)
+          // Positive = pushed DOWN past the safe-area line, i.e. hidden; NEGATIVE = lifted clear of
+          // it. The card is anchored `bottom: 0` inside the fan, so `translateY(0)` is "fully
+          // visible, flush with the bottom edge". `overflowTranslateYPx` is `hiddenPx` minus the
+          // `'cardHover'`-only `cardLiftPx`, which is [live feedback] *"1/2 of a card higher"* —
+          // reachable only on the desktop tier, because `state` is only ever `'cardHover'` behind
+          // `perCardHoverEnabled` + `pointerType === 'mouse'` (M6 done-when 1, hazard H6).
+          const translateYPx = overflowTranslateYPx(cardHeightPx, HAND_OVERFLOW, state)
+          // …and how far the card floats above where it would sit at `cardHover` WITHOUT the lift,
+          // i.e. exactly the height of the gap the lift opens underneath it. 0 in every other
+          // state. `.hud-hand__card::after` re-claims that gap as hit area — *"the then created
+          // space below the card should still count towards it for the hover mechanism"* — so the
+          // pointer following the card up never leaves the card. See `CardHand.css`.
+          const liftPx = cardLiftPx(cardHeightPx, HAND_OVERFLOW, state)
+          const fanX = layout.translateX + hoverShiftXPx
+
+          const cardStyle = {
+            // ⚠ PINNED TERM ORDER — translate, then rotate (M6 done-when 4, pinned in
+            // `CardHand.test.tsx`). Reversing them rotates the fan's spread instead of
+            // spreading the fan's rotation, which looks nearly identical until it doesn't.
+            // The whole lift rides in THIS transform (not on an inner element), so the card
+            // still rotates about its own centre and the fan does not drift sideways as it rises.
+            transform: `translate(calc(-50% + ${fanX}px), ${translateYPx}px) rotate(${layout.rotateDeg}deg)`,
+            zIndex: layout.zIndex + (state === 'cardHover' ? CARD_HOVER_Z_BUMP : 0),
+            // Hazard H1 in the licensed direction: the SIZE is computed in TS and handed to CSS,
+            // not mirrored from CSS. The stylesheet only decides the SHAPE of the box this number
+            // describes (`::after`, `top: 100%`, full width); it never invents a dimension. Set
+            // only while lifted, so a resting card carries no extended hit area at all.
+            ...(liftPx > 0 ? { '--hand-card-lift': `${liftPx}px` } : {}),
+          } as CSSProperties
 
           return (
             <div
               key={id}
-              className={`hud-hand__card${isSelected ? ' hud-hand__card--selected' : ''}`}
-              style={{
-                // ⚠ PINNED TERM ORDER — translate, then rotate (M6 done-when 4, pinned in
-                // `CardHand.test.tsx`). Reversing them rotates the fan's spread instead of
-                // spreading the fan's rotation, which looks nearly identical until it doesn't.
-                transform: `translate(calc(-50% + ${layout.translateX}px), ${translateYPx}px) rotate(${layout.rotateDeg}deg)`,
-                zIndex: layout.zIndex + (state === 'cardHover' ? CARD_HOVER_Z_BUMP : 0),
-              }}
+              className={`hud-hand__card${isSelected ? ' hud-hand__card--selected' : ''}${liftPx > 0 ? ' hud-hand__card--lifted' : ''}`}
+              style={cardStyle}
               onPointerEnter={(e) => {
                 // `perCardHoverEnabled` is the capability half of the gate; `pointerType` is the
                 // per-gesture half. A hybrid laptop needs both: its mouse gets the per-card tier,

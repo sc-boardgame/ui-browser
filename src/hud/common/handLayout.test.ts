@@ -7,6 +7,8 @@ import {
   handCardIndexAtOffsetX,
   handContainerWidth,
   handHoverOvershootPx,
+  handHoverRightReservePx,
+  handHoverShiftPx,
   handHoverStep,
   handMaxFanWidthPx,
   handRestStep,
@@ -355,6 +357,111 @@ describe('handHoverOvershootPx (Iteration 14 — replaces the static --hand-shif
     const overshoot12 = handHoverOvershootPx(12, DEFAULT_HAND_CONFIG)
     expect(overshoot7).toBeGreaterThanOrEqual(overshoot3)
     expect(overshoot12).toBeGreaterThanOrEqual(overshoot7)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// The hover expansion is ONE-SIDED — [live feedback] *"the hand combat cards on the normal ui
+// should be closer to the draw pile on the right (when hovering the card hand should expand to the
+// left)"*. `handHoverShiftPx` is the direction; `handHoverRightReservePx` is what is left owed on
+// the right, and it is the number `CardHand` puts in `margin-right` and `centreClusterInsets`
+// counts into the right cluster.
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('handHoverShiftPx — the hovered fan moves LEFT, it does not spread both ways', () => {
+  const CFG = DEFAULT_HAND_CONFIG
+
+  it('is negative (leftward) for any fan wide enough to overflow its footprint', () => {
+    for (const count of [7, 12, 20]) {
+      expect(handHoverShiftPx(count, CFG)).toBeLessThan(0)
+    }
+  })
+
+  it('is exactly minus the per-side overshoot — the fan is shifted by what it would have overhung', () => {
+    for (const count of [0, 1, 2, 3, 5, 7, 12, 20, 30]) {
+      // `+ 0` normalises `-0` on the right-hand side: the function deliberately returns a plain
+      // `0` at counts with no overshoot (see its own comment), and `Object.is(-0, 0)` is false.
+      expect(handHoverShiftPx(count, CFG)).toBe(-handHoverOvershootPx(count, CFG) + 0)
+    }
+  })
+
+  it('is zero for a zero or single-card hand — nothing overflows, nothing shifts', () => {
+    expect(handHoverShiftPx(0, CFG)).toBe(0)
+    expect(handHoverShiftPx(1, CFG)).toBe(0)
+  })
+
+  it('doubles the LEFTWARD reach and zeroes the rightward one — the ask, as arithmetic', () => {
+    // Measured from the resting footprint's own edges, which is where the piles (right) and the
+    // free map space (left) begin.
+    const count = 7
+    const halfFootprint = handContainerWidth(count, CFG) / 2
+    const halfHoverSpan = ((count - 1) * handHoverStep(count, CFG) + CFG.cardWidth) / 2
+    const shift = handHoverShiftPx(count, CFG)
+
+    // The fan's edges, relative to the footprint's, after the shift is applied to both.
+    const leftReach = halfHoverSpan - shift - halfFootprint
+    const rightReach = halfHoverSpan + shift - halfFootprint
+
+    // Left: the symmetric overshoot, twice.
+    expect(leftReach).toBeCloseTo(2 * handHoverOvershootPx(count, CFG), 0)
+    // Right: nothing but the rounding slack `handHoverRightReservePx` covers.
+    expect(rightReach).toBeLessThanOrEqual(handHoverRightReservePx(count, CFG))
+    expect(rightReach).toBeLessThan(1)
+  })
+})
+
+describe('handHoverRightReservePx — the clearance from DrawDiscardPiles, after the shift', () => {
+  const CFG = DEFAULT_HAND_CONFIG
+
+  it('THE INVARIANT: the hovered fan`s right edge never passes the resting footprint`s right edge, plus this reserve', () => {
+    // This is what the old `margin-right: handHoverOvershootPx` existed to guarantee, restated for
+    // a one-sided spread — and it is asserted across configs and counts rather than at one
+    // fixture, because it is the property, not a number.
+    const configs: HandLayoutConfig[] = [
+      CFG,
+      { ...CFG, cardWidth: 40 },
+      { ...CFG, cardWidth: 55 },
+      { ...CFG, cardWidth: 151.2, maxFanWidthPx: handMaxFanWidthPx(1920) },
+      { ...CFG, cardWidth: 175, hoverOverlap: 0.1 },
+      { ...CFG, maxFanWidthPx: 40 },
+    ]
+    for (const cfg of configs) {
+      for (let count = 0; count <= 20; count++) {
+        const halfFootprint = handContainerWidth(count, cfg) / 2
+        const halfHoverSpan =
+          count <= 0 ? 0 : ((count - 1) * handHoverStep(count, cfg) + cfg.cardWidth) / 2
+        const rightEdge = halfHoverSpan + handHoverShiftPx(count, cfg)
+        expect(rightEdge).toBeLessThanOrEqual(halfFootprint + handHoverRightReservePx(count, cfg))
+      }
+    }
+  })
+
+  it('is at most 1px — rounding slack, not a reservation', () => {
+    for (let count = 0; count <= 30; count++) {
+      const reserve = handHoverRightReservePx(count, CFG)
+      expect(reserve).toBeGreaterThanOrEqual(0)
+      expect(reserve).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it('is DRASTICALLY smaller than the symmetric overshoot it replaces — this is the "closer to the draw pile" change', () => {
+    // The regression this pins: reverting to `margin-right: handHoverOvershootPx` would reopen a
+    // 66px permanent gap between the resting hand and the piles at 1280x720 (100px at 1920x1080).
+    const count = 7
+    const before = handHoverOvershootPx(count, CFG)
+    const after = handHoverRightReservePx(count, CFG)
+    expect(before).toBeGreaterThan(40)
+    expect(after).toBeLessThanOrEqual(1)
+    expect(before - after).toBeGreaterThan(40)
+  })
+
+  it('is zero for a zero or single-card hand', () => {
+    expect(handHoverRightReservePx(0, CFG)).toBe(0)
+    expect(handHoverRightReservePx(1, CFG)).toBe(0)
+  })
+
+  it('is deterministic — same inputs, same output', () => {
+    expect(handHoverRightReservePx(7, CFG)).toBe(handHoverRightReservePx(7, CFG))
   })
 })
 

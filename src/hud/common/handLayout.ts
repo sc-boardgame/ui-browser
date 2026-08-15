@@ -58,8 +58,10 @@ export interface HandLayoutConfig {
    * becomes legible. It still narrows by 10% in absolute px, because it multiplies the
    * now-smaller `cardWidth`. The one consequence to know about: the hovered fan now
    * overhangs its resting footprint by more (66px/side at 1280×720, was 56.9), which is
-   * exactly what `handHoverOvershootPx` is for — it is derived, so the piles' clearance
-   * follows automatically. */
+   * exactly what `handHoverOvershootPx` is for — it is derived, so the clearance follows
+   * automatically. ⚠ [Live feedback] That overhang is no longer split evenly: the whole
+   * `2 × 66px` goes LEFT (`handHoverShiftPx`), because the piles are immediately to the
+   * right and the ask is *"when hovering the card hand should expand to the left"*. */
   hoverOverlap: number
   /** Clamp on total rotation spread (deg) across the whole fan, for a subtle fanned-hand
    * look. [Iteration 14] Raised from 6 to 10 — a more visible fan, still far short of
@@ -251,16 +253,76 @@ export function handContainerWidth(count: number, cfg: HandLayoutConfig): number
 }
 
 /**
- * PURE. How far past `handContainerWidth`'s edge the HOVERED fan reaches, per side (px).
- * `CardHand` applies it as the hand's own right margin, so the widest hover spread still
- * clears `DrawDiscardPiles` (docs `.../iteration14/04-cards-piles-hand.md` §4.3).
- * Replaces the static `--hand-shift-left: 28px`, which was tuned against a 0.68 hover
- * overlap and an 84px card and is wrong at every value this iteration sets.
+ * PURE. How far past `handContainerWidth`'s edge a SYMMETRICALLY spread hovered fan would reach,
+ * per side (px) — the raw geometry term, still the input to everything below.
+ *
+ * ⚠ This is no longer what `CardHand` reserves on its right. It used to be: the hovered fan spread
+ * symmetrically about the hand's centre, so the hand carried `margin-right: handHoverOvershootPx`
+ * — a PERMANENT gap between the resting hand and `DrawDiscardPiles`, sized for a state that is not
+ * on screen most of the time (66px of it at 1280×720). [Live feedback, *"the hand combat cards on
+ * the normal ui should be closer to the draw pile on the right (when hovering the card hand should
+ * expand to the left)"*] the expansion is now ONE-SIDED — see {@link handHoverShiftPx} and
+ * {@link handHoverRightReservePx}. The resting hand sits against the piles and the whole `2 ×`
+ * this number of extra spread goes leftward, into the map space the fan is already allowed to
+ * paint over (04 §4.3's "the LEFTWARD overshoot stays unmanaged, deliberately").
  */
 export function handHoverOvershootPx(count: number, cfg: HandLayoutConfig): number {
   if (count <= 1) return 0
-  const hoverSpan = (count - 1) * handHoverStep(count, cfg) + cfg.cardWidth
+  const hoverSpan = handHoverSpanPx(count, cfg)
   return Math.max(0, Math.round((hoverSpan - handContainerWidth(count, cfg)) / 2))
+}
+
+/** Total width (px) the hovered fan covers, outer edge to outer edge: `count - 1` hover steps
+ *  between centres plus one whole card. Shared by the three functions below so the "how wide is
+ *  the hovered fan" question is answered in exactly one place. */
+function handHoverSpanPx(count: number, cfg: HandLayoutConfig): number {
+  if (count <= 0) return 0
+  return (count - 1) * handHoverStep(count, cfg) + cfg.cardWidth
+}
+
+/**
+ * PURE. The signed X offset (px, **negative = leftward**) `CardHand` adds to EVERY card's
+ * `translateX` while the hand is hovered — the directional half of {@link handHoverOvershootPx}.
+ *
+ * `computeHandLayout` spreads the fan symmetrically about the hand's centre, which is right for a
+ * fan that owns the space on both sides. This hand does not: `DrawDiscardPiles` is immediately to
+ * its right and the map is to its left. Shifting the whole hovered fan left by exactly the per-side
+ * overshoot puts its RIGHT edge back where the resting fan's right edge was, and doubles the
+ * leftward reach — *"when hovering the card hand should expand to the left"*, expressed as one
+ * pure number rather than as a second, hover-only layout mode.
+ *
+ * Deliberately a shift of the whole fan and not a re-anchoring inside `computeHandLayout`: that
+ * function is shared with `hud/combat/CombatHands.tsx`, whose two fans are centred in their own
+ * clusters and must keep spreading symmetrically. Nothing about `computeHandLayout` changes.
+ */
+export function handHoverShiftPx(count: number, cfg: HandLayoutConfig): number {
+  const overshoot = handHoverOvershootPx(count, cfg)
+  // `overshoot === 0 ? 0` rather than a bare `-overshoot`: negating zero yields `-0`, which is a
+  // different value to `Object.is` (and to a strict test) while being invisible in a px string.
+  return overshoot === 0 ? 0 : -overshoot
+}
+
+/**
+ * PURE. How much clearance the hand must STILL reserve on its right for the hovered fan (px),
+ * given the leftward shift above — i.e. what `CardHand` applies as `margin-right`, and what
+ * `centreClusterInsets.ts` counts into the right cluster's width.
+ *
+ * The invariant it exists to state: **the hovered fan's right edge never crosses the resting
+ * footprint's right edge by more than this**, and this is the whole distance between the resting
+ * hand and `DrawDiscardPiles` beyond the cluster's own `--hud-gap`.
+ *
+ * It is 0 or 1px, always — the shift cancels the overshoot exactly, and all that survives is
+ * {@link handHoverOvershootPx}'s own `Math.round`, which can leave the fan up to half a pixel wide
+ * of the footprint. Rounded UP so the reservation can never be short. That is the point: the old
+ * `margin-right: handHoverOvershootPx` reserved 66px at 1280×720 for a symmetric spread; a
+ * one-sided spread needs the rounding slack and nothing else.
+ */
+export function handHoverRightReservePx(count: number, cfg: HandLayoutConfig): number {
+  if (count <= 1) return 0
+  // Both edges measured from the fan's centre, which is the hand box's own centre.
+  const hoverRightEdge = handHoverSpanPx(count, cfg) / 2 + handHoverShiftPx(count, cfg)
+  const footprintRightEdge = handContainerWidth(count, cfg) / 2
+  return Math.max(0, Math.ceil(hoverRightEdge - footprintRightEdge))
 }
 
 function clamp(value: number, min: number, max: number): number {

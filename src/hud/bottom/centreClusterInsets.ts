@@ -33,7 +33,7 @@ import { handCardWidthPx, pileCardWidthPx } from '../common/bottomCardSizes'
 import {
   DEFAULT_HAND_CONFIG,
   handContainerWidth,
-  handHoverOvershootPx,
+  handHoverRightReservePx,
   handMaxFanWidthPx,
 } from '../common/handLayout'
 import type { HandLayoutConfig } from '../common/handLayout'
@@ -108,9 +108,25 @@ export function leftClusterContentWidthPx(scale: number, isPhone: boolean): numb
 
 /**
  * The right cluster's own content width (px): the hand's resting footprint (never the hover one —
- * the D2 rule `handContainerWidth` itself documents), the widest hover overshoot it needs
- * clearance for, a gap, and the two piles. Fully derived from the pure size table
- * (`bottomCardSizes.ts`, `handLayout.ts`) — no literals, unlike the left cluster above.
+ * the D2 rule `handContainerWidth` itself documents), the clearance it reserves on its right, a
+ * gap, and the two piles. Fully derived from the pure size table (`bottomCardSizes.ts`,
+ * `handLayout.ts`) — no literals, unlike the left cluster above.
+ *
+ * [Live feedback, *"the hand combat cards on the normal ui should be closer to the draw pile on the
+ * right (when hovering the card hand should expand to the left)"*] The second term used to be
+ * `handHoverOvershootPx` — the full per-side overshoot of a symmetric hover spread, reserved
+ * permanently as the hand's `margin-right` (66px at 1280×720, 100px at 1920×1080). It is now
+ * `handHoverRightReservePx`, which is 0–1px: the hovered fan shifts LEFT instead of spreading both
+ * ways, so nothing but rounding slack is owed on the right. This is the SAME number `CardHand`
+ * applies as its inline margin, imported rather than re-derived, so this model of the cluster's
+ * width cannot drift from the cluster.
+ *
+ * The consequence, stated plainly: the right cluster is ~66/100px narrower at the two desktop
+ * reference viewports, so the centre cluster gets that width back — and the hovered fan now reaches
+ * `2 ×` the overshoot leftward, over the centre cluster's in-play strips. That overhang is
+ * unmanaged BY DESIGN and always has been (04 §4.3, `CardHand.tsx`'s own header: "The LEFTWARD
+ * overshoot stays unmanaged, deliberately: it reaches over the centre cluster, which is behind it
+ * in DOM order and is a display-only strip") — this change doubles it rather than introducing it.
  */
 export function rightClusterContentWidthPx(
   viewportWidthPx: number,
@@ -124,10 +140,10 @@ export function rightClusterContentWidthPx(
     maxFanWidthPx: handMaxFanWidthPx(viewportWidthPx),
   }
   const handWidth = handContainerWidth(handCount, cfg)
-  const overshoot = handHoverOvershootPx(handCount, cfg)
+  const rightReserve = handHoverRightReservePx(handCount, cfg)
   const gap = 8 * scale
   const pilesWidth = 2 * pileCardWidthPx(viewportWidthPx, viewportHeightPx, scale) + gap
-  return handWidth + overshoot + gap + pilesWidth
+  return handWidth + rightReserve + gap + pilesWidth
 }
 
 /**
