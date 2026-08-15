@@ -160,21 +160,15 @@
   --card-w-inplay: 72px;
   --card-w-draw-discard: 68px;
 
-  /* --- hand sizing (Iteration 2, docs .../iteration2/03-cards-and-hand.md §3.3,
-     reworked) --- documentation mirror of src/hud/common/handLayout.ts, the runtime
-     source of truth. The hand is now compact/inline (its own slot in BottomBar's right
-     cluster, between EventCardsInPlay and DrawDiscardPiles) instead of a centered
-     overlay: at rest it's capped to ~8vw total width (`HAND_MAX_WIDTH_VW_FRACTION`) and
-     heavily overlapped; hovering the hand region spreads it a LITTLE (still
-     overlapping); clicking a card enlarges it persistently via <Card forceEnlarged>,
-     replacing the old hover-driven MTG-Arena focus/enlarge. */
-  --hand-card-w: 84px;
-  --hand-max-fan-w: 8vw;
-  /* Iteration 3 (docs .../iteration3/04-cards-and-hand.md D2): static leftward nudge
-     of the hand's fixed flex slot within BottomBar's right cluster (applied as
-     `margin-right` on `.hud-hand`, see BottomBar.css), so the symmetric hover-spread
-     fan has room to grow rightward without overlapping DrawDiscardPiles. */
-  --hand-shift-left: 28px;
+  /* --- hand sizing --- DELETED, Iteration 14 M6 (docs .../iteration14/06-milestones.md M6
+     done-when 3, hazard H1). `--hand-card-w` and `--hand-max-fan-w` were "documentation mirrors"
+     of `handLayout.ts`; `--hand-shift-left: 28px` was a static nudge that kept the hovered fan
+     off `DrawDiscardPiles`, tuned against an 84px card and a 0.68 hover overlap and wrong at
+     every value this iteration sets. All three are gone rather than retuned: the hand's card
+     width (`bottomCardSizes.ts`'s `handCardWidthPx`), its fan budget (`handLayout.ts`'s
+     `HAND_MAX_WIDTH_VW_FRACTION`) and its clearance from the piles (`handHoverOvershootPx`,
+     applied inline as `.hud-hand`'s `margin-right`) are TS functions of the live viewport, and a
+     CSS custom property duplicating any of them is exactly the mirror hazard H1 names. */
 
   /* --- chrome / visual tokens (see .../03-layout-system.md §5) --- */
   --chrome-bg: #0b0e14;

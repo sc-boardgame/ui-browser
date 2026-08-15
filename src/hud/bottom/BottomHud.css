@@ -58,14 +58,12 @@
   align-items: flex-end;
 }
 
-/* Iteration 3 (docs .../iteration3/04-cards-and-hand.md D2), carried over from `.hud-bottom-bar`:
-   the hand's own flex slot is fixed-width (see CardHand.css's `.hud-hand`, `width` set inline from
-   `handContainerWidth` — the REST step only, never the hover step), so the hover-spread fan
-   overflows it instead of reflowing this cluster. `--hand-shift-left` gives that fixed slot some
-   extra breathing room from `DrawDiscardPiles` so the widest hover spread still clears the piles.
-   M1 keeps this selector working under the renamed cluster class; M6 is the milestone that deletes
-   `--hand-shift-left` itself, once the hand's own overflow mechanism (`bottomOverflow.ts`)
-   supersedes it. */
-.hud-bottom-hud__cluster--right .hud-hand {
-  margin-right: var(--hand-shift-left);
-}
+/* [Iteration 14, M6] The `.hud-bottom-hud__cluster--right .hud-hand { margin-right:
+   var(--hand-shift-left) }` rule that used to close this file is DELETED, together with the token
+   itself (`index.css`), per M6 done-when 3 / 04 §4.3. Its job — keeping the hovered fan's widest
+   spread clear of `DrawDiscardPiles` — is now done by `CardHand.tsx`, which applies
+   `handHoverOvershootPx(handSize, cfg)` as `.hud-hand`'s own inline `margin-right`. That number is
+   derived from the live card width and hover overlap instead of being a static 28px tuned against
+   an 84px card, and it lives in TS because the sizes it depends on do (hazard H1: no CSS mirror).
+   The right cluster therefore has no hand-specific rule at all any more — it is just the shared
+   cluster shape above. */

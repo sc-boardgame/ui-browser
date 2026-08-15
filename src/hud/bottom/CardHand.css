@@ -1,36 +1,56 @@
-/* Inline slot in BottomBar's right cluster, between EventCardsInPlay and
-   DrawDiscardPiles (docs .../iteration2/03-cards-and-hand.md §3.3, reworked) — no
-   longer a fixed/centered overlay. `.hud-hand` is the hand region's own hit-area (hover
-   here drives the small hover-spread) AND its fixed flex slot: its `width` (set inline
-   by CardHand.tsx via `handContainerWidth`, the REST step only) never changes between
-   rest and hover, so this flex item's footprint is constant and BottomBar's
-   EventCardsInPlay/DrawDiscardPiles siblings never reflow (Iteration 3, docs
-   .../iteration3/04-cards-and-hand.md D2). `overflow: visible` lets the hovered fan's
-   wider per-card spread render past this fixed box instead of being clipped by it.
-   `.hud-hand__fan` mirrors the same fixed width and stays centered inside `.hud-hand`
-   (trivially, since they're the same size) — only the absolutely-positioned
-   `.hud-hand__card` children's `transform` grows on hover, spreading symmetrically
-   about the fan's own center and overflowing outward on both sides. */
+/* The hand, Iteration 14 M6 (docs .../iteration14/04-cards-piles-hand.md §4). It lives in
+   `BottomHud`'s absolutely-positioned right cluster (`.hud-bottom-hud__cluster--right`,
+   `align-items: flex-end`, `bottom: var(--safe-bottom)`), next to `DrawDiscardPiles` — right of
+   centre by design, so the play area keeps its space.
+
+   ⚠ Every DIMENSION here is set inline by `CardHand.tsx`, not declared in this file, and that is
+   deliberate: the card size, the fan's footprint and the hover overshoot all come from the pure
+   TS modules (`bottomCardSizes.ts`, `handLayout.ts`, `bottomOverflow.ts`) which are the SOURCE OF
+   TRUTH, consumed by TS only. Mirroring any of them into a CSS custom property is hazard H1 — it
+   is exactly why `--hand-card-w`, `--hand-max-fan-w` and `--hand-shift-left` were deleted from
+   `index.css` by this milestone.
+
+   `.hud-hand` is both the hand region's hit area (pointer in here = the `'cluster'` lift tier) and
+   its on-screen LAYOUT footprint: `width` from `handContainerWidth` (the REST step only, never the
+   hover step) and `height` from `visiblePx(cardHeight, HAND_OVERFLOW, 'rest')` — the resting
+   visible slice of a card. Neither changes between rest and hover; `overflow: visible` lets the
+   wider hovered fan, and the parts of every card that hang below the bottom edge of the screen,
+   paint outside this box instead of being clipped by it.
+
+   That hit area stays the size of the RESTING footprint on purpose. A lifted card paints well
+   above it, but `pointerleave` on `.hud-hand` does not fire while the pointer is over a
+   `.hud-hand__card`, because the card is a descendant — so the taller hover states need no taller
+   hit area, and the hand never blocks map clicks over the empty space it only occupies while
+   hovered. */
 .hud-hand {
   position: relative;
-  height: 100%;
   flex-shrink: 0;
   flex-grow: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: visible;
   pointer-events: auto;
+  /* `margin-right` is set inline from `handHoverOvershootPx` — the derived clearance that keeps
+     the widest hover spread off `DrawDiscardPiles` (04 §4.3). It replaces `--hand-shift-left`. */
 }
 
+/* The fan's positioning context — same box as `.hud-hand` (both sized inline from the same two
+   numbers), so `left: 50%` below is the hand's own centre and the fan spreads symmetrically about
+   it, overflowing outward on both sides rather than growing the box. */
 .hud-hand__fan {
   position: relative;
+  overflow: visible;
 }
 
+/* `bottom: 0` anchors each card's BOTTOM edge to the fan's bottom — which is the cluster's
+   safe-area line, i.e. the bottom of the screen. `transform: translateY(N)` then pushes the card
+   DOWN by exactly the number of pixels of it that should be hidden
+   (`hiddenPx(cardHeight, HAND_OVERFLOW, state)`), so `translateY(0)` is "fully visible, flush with
+   the bottom edge" and the three overflow tiers are three decreasing numbers. The horizontal fan
+   offset and the fan rotation ride in the SAME transform string, translate-then-rotate — see
+   `CardHand.tsx`'s done-when-4 note. */
 .hud-hand__card {
   position: absolute;
   left: 50%;
-  top: 50%;
+  bottom: 0;
   transform-origin: center;
   transition: transform 180ms cubic-bezier(0.2, 0.8, 0.3, 1);
   will-change: transform;

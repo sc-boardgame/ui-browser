@@ -203,15 +203,32 @@ describe('BottomHud.tsx — left-cluster child order (M2, docs/agents/tasks/iter
   })
 })
 
-describe('--hand-shift-left — still exists and still works (M1 done-when #5; M6 deletes it, not this milestone)', () => {
-  it('index.css still declares --hand-shift-left', () => {
-    const indexCss = readFileSync(resolve(BOTTOM_DIR, '../../index.css'), 'utf8')
-    expect(stripComments(indexCss)).toMatch(/--hand-shift-left:\s*28px;/)
+// This block used to assert the OPPOSITE — "`--hand-shift-left` still exists and still works" —
+// which was M1 done-when #5, and which said so in its own title: *"M6 deletes it, not this
+// milestone"*. M6 has now landed, so the expectation legitimately inverts: the token and its one
+// consumer are gone (M6 done-when 3, docs .../iteration14/04-cards-piles-hand.md §4.3), replaced
+// by `CardHand.tsx`'s inline `margin-right` from `handHoverOvershootPx`. Kept as a drift alarm
+// pointing the other way rather than deleted, so a re-introduced static nudge fails here (hazard
+// H1: the hand's sizes live in TS and are not mirrored into CSS).
+describe('--hand-shift-left — deleted, with its consumer (M6 done-when 3)', () => {
+  it('index.css no longer declares --hand-shift-left, --hand-card-w or --hand-max-fan-w', () => {
+    const indexCss = stripComments(readFileSync(resolve(BOTTOM_DIR, '../../index.css'), 'utf8'))
+    expect(indexCss).not.toMatch(/--hand-shift-left\s*:/)
+    expect(indexCss).not.toMatch(/--hand-card-w\s*:/)
+    expect(indexCss).not.toMatch(/--hand-max-fan-w\s*:/)
   })
 
-  it('BottomHud.css still applies it as the right cluster hand\'s margin-right', () => {
-    const css = readOwned('BottomHud.css')
-    const rule = ruleBody(css, '.hud-bottom-hud__cluster--right .hud-hand')
-    expect(rule).toMatch(/margin-right:\s*var\(--hand-shift-left\);/)
+  it('no stylesheet in src/** still references any of the three deleted tokens', () => {
+    for (const file of ['BottomHud.css', 'CardHand.css', 'DrawDiscardPiles.css']) {
+      const css = stripComments(readOwned(file))
+      expect(css).not.toMatch(/var\(--hand-shift-left\)/)
+      expect(css).not.toMatch(/var\(--hand-card-w\)/)
+      expect(css).not.toMatch(/var\(--hand-max-fan-w\)/)
+    }
+  })
+
+  it('the right cluster has no hand-specific rule left in BottomHud.css', () => {
+    const css = stripComments(readOwned('BottomHud.css'))
+    expect(css).not.toMatch(/\.hud-bottom-hud__cluster--right\s+\.hud-hand/)
   })
 })
