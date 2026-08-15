@@ -245,11 +245,12 @@ describe('three discrete overflow states render three distinct translateYs (done
     // ⚠ AMENDED, not broken. The ask's *"fully visible (no overflow)"* — `translateY(0)`, flush
     // with the bottom edge — was superseded by later feedback from the same user: *"when hovering
     // over a specific combat card, the card needs to move up HIGHER (1/2 of a card higher!)"*. The
-    // card is still fully visible (`hiddenPx` is still 0); it now floats half a card ABOVE the
-    // line, which is what makes this term negative.
+    // card is still fully visible (`hiddenPx` is still 0); it now floats a quarter card ABOVE the
+    // line (halved again from the shipped half card by a follow-up live feedback, *"goes up a bit
+    // too much. Half that distance it goes up!"*), which is what makes this term negative.
     expect(hiddenPx(cardHeight, HAND_OVERFLOW, 'cardHover')).toBe(0)
     expect(card).toBe(-cardLiftPx(cardHeight, HAND_OVERFLOW, 'cardHover'))
-    expect(card).toBe(-78) // 156px card at 1280x720, half of it
+    expect(card).toBe(-39) // 156px card at 1280x720, a quarter of it
 
     // rest: every card hangs off the bottom by the same amount.
     expect(cardEls().map(translateYOf)).toEqual(Array(HAND_SIZE).fill(rest))
@@ -320,10 +321,14 @@ describe('three discrete overflow states render three distinct translateYs (done
 // [Live feedback] *"On the desktop (not on mobile), when hovering over a specific combat card, the
 // card needs to move up HIGHER (1/2 of a card higher!). The then created space below the card
 // should still count towards it for the hover mechanism."*
+//
+// [Live feedback follow-up] *"the individual card that's hovered over goes up a bit too much. Half
+// that distance it goes up!"* — the lift itself (`HAND_OVERFLOW.cardHoverLift`) went 0.5 -> 0.25,
+// so the card now floats a QUARTER card above the line, not half.
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-describe.each(VIEWPORTS)('the per-card hover lifts half a card higher at $name', ({ w, h }) => {
-  it('the hovered card`s translateY is exactly half a card ABOVE the bottom edge, not flush with it', () => {
+describe.each(VIEWPORTS)('the per-card hover lifts a quarter card higher at $name', ({ w, h }) => {
+  it('the hovered card`s translateY is exactly a quarter card ABOVE the bottom edge, not flush with it', () => {
     setViewport(w, h)
     render()
 
@@ -334,8 +339,8 @@ describe.each(VIEWPORTS)('the per-card hover lifts half a card higher at $name',
     pointerEnterFromOutside(handEl())
     pointerMove(handEl(), cardEls()[3]!)
 
-    // Half a card, rounded to the pixel like every other term here.
-    expect(lift).toBe(Math.round(cardHeight / 2))
+    // A quarter of a card, rounded to the pixel like every other term here.
+    expect(lift).toBe(Math.round(cardHeight / 4))
     expect(lift).toBeGreaterThan(0)
     // The pre-change behaviour — and the thing the feedback supersedes — was `translateY(0)`.
     expect(translateYOf(cardEls()[3]!)).toBe(-lift)

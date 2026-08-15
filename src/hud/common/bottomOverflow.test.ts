@@ -52,13 +52,13 @@ describe('the numbers quoted from the ask, verbatim', () => {
     // separate lift term, so `hiddenPx`/`visiblePx` keep meaning what they say (see the spec's own
     // header for why a `cardHover: 1.5` would have been the wrong shape).
     expect(HAND_OVERFLOW.cardHover).toBe(1.0)
-    expect(HAND_OVERFLOW.cardHoverLift).toBe(0.5)
+    expect(HAND_OVERFLOW.cardHoverLift).toBe(0.25)
   })
 })
 
-describe('HAND_OVERFLOW.cardHoverLift — "1/2 of a card higher!", the tier above full visibility', () => {
-  it('is half a card height, and it is the ONLY spec of the four that has a lift at all', () => {
-    expect(HAND_OVERFLOW.cardHoverLift).toBe(0.5)
+describe('HAND_OVERFLOW.cardHoverLift — originally "1/2 of a card higher!", halved by a follow-up live feedback ("goes up a bit too much. Half that distance it goes up!") to a quarter card height above full visibility', () => {
+  it('is a quarter card height (shipped at half, then halved again), and it is the ONLY spec of the four that has a lift at all', () => {
+    expect(HAND_OVERFLOW.cardHoverLift).toBe(0.25)
     // The combat hand is another agent's surface and the ask said *"on the normal ui"*; the piles
     // and the in-play strips have no per-card hover tier to lift in the first place.
     expect(PILE_OVERFLOW.cardHoverLift).toBeUndefined()
@@ -69,10 +69,10 @@ describe('HAND_OVERFLOW.cardHoverLift — "1/2 of a card higher!", the tier abov
   it('lifts the card CLEAR of the bottom edge — the translateY goes NEGATIVE, which nothing else here does', () => {
     // 156px is the hand card's height at 1280x720 (`Math.round(handCardHeight(cfg))`).
     const h = 156
-    expect(cardLiftPx(h, HAND_OVERFLOW, 'cardHover')).toBe(78)
-    expect(overflowTranslateYPx(h, HAND_OVERFLOW, 'cardHover')).toBe(-78)
-    // …and it is exactly half a card, which is the whole content of the ask.
-    expect(-overflowTranslateYPx(h, HAND_OVERFLOW, 'cardHover')).toBe(Math.round(h / 2))
+    expect(cardLiftPx(h, HAND_OVERFLOW, 'cardHover')).toBe(39)
+    expect(overflowTranslateYPx(h, HAND_OVERFLOW, 'cardHover')).toBe(-39)
+    // …and it is exactly a quarter of a card, which is the whole content of the follow-up ask.
+    expect(-overflowTranslateYPx(h, HAND_OVERFLOW, 'cardHover')).toBe(Math.round(h / 4))
   })
 
   it('applies at the cardHover tier ONLY — rest and clusterHover are untouched', () => {
@@ -93,13 +93,13 @@ describe('HAND_OVERFLOW.cardHoverLift — "1/2 of a card higher!", the tier abov
     expect(visiblePx(h, HAND_OVERFLOW, 'rest')).toBe(75)
   })
 
-  it('scales with the card, at all four reference card heights (852x393 is 85px — hazard H9, not 78)', () => {
+  it('scales with the card, at all four reference card heights (852x393 is 85px — hazard H9, not 39)', () => {
     // The component-rounded hand card heights from verify-geometry.mjs, per viewport.
     for (const [cardHeight, lift] of [
-      [156, 78], // 1280x720
-      [233, 117], // 1920x1080  (odd height — Math.round decides, not a floor)
-      [62, 31], // 393x852
-      [85, 43], // 852x393, --ui-scale 0.546
+      [156, 39], // 1280x720
+      [233, 58], // 1920x1080  (odd height — Math.round decides, not a floor)
+      [62, 16], // 393x852
+      [85, 21], // 852x393, --ui-scale 0.546
     ] as const) {
       expect(cardLiftPx(cardHeight, HAND_OVERFLOW, 'cardHover')).toBe(lift)
       expect(overflowTranslateYPx(cardHeight, HAND_OVERFLOW, 'cardHover')).toBe(-lift)

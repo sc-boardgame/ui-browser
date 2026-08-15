@@ -28,7 +28,9 @@
  * ```
  *
  * One state reaches PAST the top of that picture: the bottom hand's `'cardHover'` tier, which
- * [live feedback] lifts the hovered card a further half card height clear of the bottom edge.
+ * [live feedback] lifts the hovered card a further quarter card height clear of the bottom edge
+ * (half a card height as first shipped; a follow-up [live feedback, *"the individual card that's
+ * hovered over goes up a bit too much. Half that distance it goes up!"*] halved it again).
  * That is `OverflowSpec.cardHoverLift` + {@link cardLiftPx} — a translation ABOVE the anchor line,
  * deliberately NOT a fourth fraction above 1, so `hiddenPx`/`visiblePx` keep meaning exactly what
  * they say for all four specs. {@link overflowTranslateYPx} is the sum a consumer applies.
@@ -144,13 +146,21 @@ export const PILE_OVERFLOW: OverflowSpec = { rest: 1 / 3, clusterHover: 1 / 3, c
  *
  *  ⚠ `cardHover: 1.0` is still the verbatim quote, but it is NO LONGER the whole per-card tier:
  *  [live feedback, *"On the desktop (not on mobile), when hovering over a specific combat card,
- *  the card needs to move up HIGHER (1/2 of a card higher!)"*] `cardHoverLift: 0.5` lifts the
- *  fully-visible card a further HALF CARD HEIGHT clear of the bottom edge. The ask's original
- *  *"fully visible (no overflow)"* is therefore SUPERSEDED for this spec by later feedback from
- *  the same user — not weakened, not mis-implemented: 1.0 was the maximum the visible-fraction
- *  model could express, and the follow-up asks for more than the maximum, which is what the
- *  separate lift term exists to say. `bottomOverflow.test.ts`'s "is 1.0" case is updated in the
- *  same commit to assert BOTH halves (the quote survives; the tier now sits half a card above it).
+ *  the card needs to move up HIGHER (1/2 of a card higher!)"*] `cardHoverLift` originally shipped
+ *  at 0.5, lifting the fully-visible card a further HALF CARD HEIGHT clear of the bottom edge. The
+ *  ask's original *"fully visible (no overflow)"* is therefore SUPERSEDED for this spec by later
+ *  feedback from the same user — not weakened, not mis-implemented: 1.0 was the maximum the
+ *  visible-fraction model could express, and the follow-up asks for more than the maximum, which
+ *  is what the separate lift term exists to say. `bottomOverflow.test.ts`'s "is 1.0" case is
+ *  updated in the same commit to assert BOTH halves (the quote survives; the tier now sits above
+ *  it, by however much `cardHoverLift` says).
+ *
+ *  ⚠ [live feedback, *"the individual card that's hovered over goes up a bit too much. Half that
+ *  distance it goes up!"*] `cardHoverLift: 0.5 → 0.25` — the lift itself was judged too tall, and
+ *  halved. The quoted 1.0 (fully visible) is unaffected; only how far PAST it the hovered card
+ *  floats changes, from a half card height to a quarter. `bottomOverflow.test.ts` and
+ *  `CardHand.test.tsx`'s pinned per-viewport numbers move with it — ported from
+ *  `verify-geometry.mjs`, not hand-derived (hazard H9).
  *
  *  ⚠ This is the ONLY spec of the four with a lift. `COMBAT_HAND_OVERFLOW` deliberately has none —
  *  it is another agent's surface, and the ask said *"on the normal ui"*. */
@@ -158,7 +168,7 @@ export const HAND_OVERFLOW: OverflowSpec = {
   rest: 0.48,
   clusterHover: 0.8,
   cardHover: 1.0,
-  cardHoverLift: 0.5,
+  cardHoverLift: 0.25,
 }
 
 /** In-play strips (item 5) — "overflow out of the screen by default… when hovering over

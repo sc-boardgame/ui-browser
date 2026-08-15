@@ -29,15 +29,17 @@
  *  - `'clusterHover'` — 0.8 visible. *"When hovering over the general area of the hand, all cards
  *    should be moved slightly up so they are almost fully visible (still a slight overflow out of
  *    the screen, 4/5 visible)."*
- *  - `'cardHover'` — 1.0 visible, **plus half a card height of lift above the bottom edge**.
+ *  - `'cardHover'` — 1.0 visible, **plus a quarter card height of lift above the bottom edge**.
  *    *"The individual card that is hovered over should appear even higher so it is fully visible
  *    (no overflow)"* — SUPERSEDED in its upper half by [live feedback, *"on the desktop (not on
  *    mobile), when hovering over a specific combat card, the card needs to move up HIGHER (1/2 of
  *    a card higher!)"*]. 1.0 was the most the visible-fraction model could say; the extra lift is
- *    `HAND_OVERFLOW.cardHoverLift` (0.5) and `cardLiftPx`, a translation past the anchor line
- *    rather than a fourth fraction, so `hiddenPx`/`visiblePx` still mean what they say for all
- *    four specs (`bottomOverflow.ts`'s own header). Desktop only, by the same capability gate the
- *    tier itself has always had — see below.
+ *    `HAND_OVERFLOW.cardHoverLift` and `cardLiftPx`, a translation past the anchor line rather
+ *    than a fourth fraction, so `hiddenPx`/`visiblePx` still mean what they say for all four specs
+ *    (`bottomOverflow.ts`'s own header). Shipped at 0.5 (half a card); a follow-up [live feedback,
+ *    *"the individual card that's hovered over goes up a bit too much. Half that distance it goes
+ *    up!"*] halved it again to 0.25. Desktop only, by the same capability gate the tier itself has
+ *    always had — see below.
  *
  * `hovered` is ONE piece of state with three meanings (`CardId | 'cluster' | null`), so the two
  * hover tiers can never both be active, and `'cardHover'` is reachable **only** when
@@ -60,7 +62,7 @@
  * with `bottom: 0` (its bottom edge on the safe-area line the whole cluster is anchored to) and
  * pushed DOWN off the screen by `overflowTranslateYPx(cardHeight, HAND_OVERFLOW, state)`, so
  * `translateY` is literally "how much of this card is hidden right now" — until the per-card tier,
- * where it goes negative and the card floats half a card height above the line.
+ * where it goes negative and the card floats a quarter card height above the line.
  *
  * The hovered fan is wider than that resting footprint. It used to spread SYMMETRICALLY and the
  * hand paid for it with a permanent `margin-right` of `handHoverOvershootPx` — the full per-side
@@ -83,7 +85,7 @@
  * ## The lifted card keeps the space it vacated (live feedback)
  *
  * *"The then created space below the card should still count towards it for the hover mechanism."*
- * A card that rises half its height out from under the pointer would otherwise fire `pointerleave`
+ * A card that rises out from under the pointer would otherwise fire `pointerleave`
  * the moment the pointer follows it, drop back under the pointer, and oscillate. The gap is
  * re-claimed by `.hud-hand__card--lifted::after` (`CardHand.css`), a transparent pseudo-element
  * hanging from the card's bottom edge, exactly `cardLiftPx` tall, present only in the `'cardHover'`
@@ -453,8 +455,9 @@ export function CardHand() {
           // Positive = pushed DOWN past the safe-area line, i.e. hidden; NEGATIVE = lifted clear of
           // it. The card is anchored `bottom: 0` inside the fan, so `translateY(0)` is "fully
           // visible, flush with the bottom edge". `overflowTranslateYPx` is `hiddenPx` minus the
-          // `'cardHover'`-only `cardLiftPx`, which is [live feedback] *"1/2 of a card higher"* —
-          // reachable only on the desktop tier, because `state` is only ever `'cardHover'` behind
+          // `'cardHover'`-only `cardLiftPx`, originally [live feedback] *"1/2 of a card higher"*,
+          // halved again by a follow-up live feedback to a quarter card — reachable only on the
+          // desktop tier, because `state` is only ever `'cardHover'` behind
           // `perCardHoverEnabled` + `pointerType === 'mouse'` (M6 done-when 1, hazard H6).
           const translateYPx = overflowTranslateYPx(cardHeightPx, HAND_OVERFLOW, state)
           // …and how far the card floats above where it would sit at `cardHover` WITHOUT the lift,

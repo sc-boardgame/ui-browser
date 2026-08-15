@@ -63,9 +63,11 @@
 }
 
 /* [Live feedback, *"the then created space below the card should still count towards it for the
-   hover mechanism"*] The per-card hover tier lifts the card half a card height clear of the bottom
-   edge (`bottomOverflow.ts`'s `cardHoverLift`), which leaves a gap between the card's new bottom
-   edge and where it sat a moment ago. Without this rule, the pointer that follows the card upward
+   hover mechanism"*] The per-card hover tier lifts the card clear of the bottom edge
+   (`bottomOverflow.ts`'s `cardHoverLift` — a quarter card height; shipped at half, then halved
+   again by a follow-up live feedback, *"goes up a bit too much. Half that distance it goes up!"*),
+   which leaves a gap between the card's new bottom edge and where it sat a moment ago. Without
+   this rule, the pointer that follows the card upward
    lands in that gap, `pointerleave` fires, the card drops back UNDER the pointer, `pointerenter`
    fires — a lift/drop oscillation at the refresh rate.
 
