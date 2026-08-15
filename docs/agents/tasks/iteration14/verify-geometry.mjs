@@ -103,8 +103,16 @@ console.log('=== 04-cards-piles-hand.md §2.3 — horizontal fit, 7-card hand ==
 //   4. FactionPanel's own phone-compaction rule (hiding the leader's name) is REMOVED — it no
 //      longer shares this cluster's width budget, so nothing here models it any more. Only the
 //      Inventory button's label still compacts on phone.
+//
+// [Live feedback, iteration 14 follow-up #2 — mobile, "the inventory button is very small, does
+// not have text and is barely visible"] The PHONE-sized left-cluster button term below is no
+// longer a small, scale-proportional, label-less padding box (`42 * scale`) — the label still does
+// not fit (checked below: the phone budget is ~79px at 393x852, less than a rendered label needs),
+// but InventoryButton.css's phone branch now replaces it with a literal, UNSCALED ~44px touch
+// target (`min-width`/`min-height: 44px`) plus a small icon glyph, rather than leaving the box
+// small and empty. `INVENTORY_BUTTON_FOOTPRINT_PHONE_PX` is a literal now, not a `* scale` term.
 const INVENTORY_BUTTON_FOOTPRINT_PX = 104 // labeled, desktop — was 92 (InventoryButton.css's own header)
-const INVENTORY_BUTTON_FOOTPRINT_PHONE_PX = 42 // label-less, phone — was 36
+const INVENTORY_BUTTON_FOOTPRINT_PHONE_PX = 44 // touch-target floor, phone, UNSCALED — was 42 * scale (label-less)
 for (const [w, h] of VIEWPORTS) {
   const s = uiScale(w, h)
   const hw = handCardWidthPx(w, h, s)
@@ -116,10 +124,11 @@ for (const [w, h] of VIEWPORTS) {
   const piles = 2 * pileCardWidthPx(w, h, s) + 8 * s
   const right = restSpan + overshoot + 8 * s + piles
 
-  // Left cluster: resource panel + Inventory button + one gap. Phone-sized viewports still use the
-  // button's label-less (compacted) footprint (InventoryButton.css's own PHONE_MEDIA_QUERY block).
+  // Left cluster: resource panel + Inventory button + one gap. Phone-sized viewports use the
+  // button's ~44px touch-target floor (InventoryButton.css's own PHONE_MEDIA_QUERY block) — a
+  // literal, not `* s`, unlike every other term here.
   const left = isPhone(w, h)
-    ? RESOURCE_FIELD_WIDTH_PX * s + 8 * s + 2 + INVENTORY_BUTTON_FOOTPRINT_PHONE_PX * s + 8 * s
+    ? RESOURCE_FIELD_WIDTH_PX * s + 8 * s + 2 + INVENTORY_BUTTON_FOOTPRINT_PHONE_PX + 8 * s
     : RESOURCE_FIELD_WIDTH_PX * s + 8 * s + 2 + INVENTORY_BUTTON_FOOTPRINT_PX * s + 8 * s
 
   // 02-architecture.md §5: on a phone the centre cluster is RAISED to its own full-width row

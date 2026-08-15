@@ -296,14 +296,13 @@ already sets out: *"they are not smaller versions of the desktop composition; th
 composition being abandoned because there is nothing left to compose around."*
 
 At 393×852 (scale 0.5) the three clusters' natural widths total ~480px against a 393px viewport
-([`04`](./04-cards-piles-hand.md) §2.3 has the arithmetic). One block fixes it, and it does **two**
-things, not one:
+([`04`](./04-cards-piles-hand.md) §2.3 has the arithmetic). One block fixes it, and it originally
+did **two** things, not one:
 
 ```css
 @media (max-width: 767.98px), (max-height: 479.98px) {   /* PHONE_MEDIA_QUERY, verbatim */
-  /* 1. The left cluster drops its two text labels. The leader's name and the word "Inventory"
-        are the only pure-text terms in the bottom HUD and are ~113px of the overrun. The faction
-        badge and the button both stay — nothing becomes unreachable. */
+  /* 1. [SUPERSEDED — see the live-feedback note below] The left cluster used to drop its two text
+        labels here: the leader's name and the word "Inventory". */
   .hud-faction-panel__name    { display: none; }
   .hud-inventory-button__label { display: none; }
 
@@ -324,6 +323,71 @@ things, not one:
 Use `PHONE_MEDIA_QUERY` from `hud/common/phoneViewport.ts` — do not retype the numbers.
 `phoneViewport.test.ts` reads every `@media` block in `src/**` that uses those thresholds and
 asserts agreement; a hand-typed `768px` fails it, which is the point.
+
+### 5.1 [Live feedback, iteration 14 follow-up — mobile] Re-deciding item 1: the Inventory button
+
+*"on mobile device, the inventory button is very small, does not have text and is barely visible"*
+
+Item 1's `.hud-faction-panel__name` half is now moot — a later follow-up moved `FactionPanel` out
+of this cluster entirely, into its own fixed rail column (`FactionPanel.css`'s own header), so it no
+longer shares this cluster's width budget at all and its phone rule was deleted outright.
+
+The `.hud-inventory-button__label` half stayed, on the reasoning that the button still shares a
+tight width budget with the resource panel. That reasoning was sound on width grounds and **wrong
+on usability grounds**: hiding the label left a ~10px-tall box with no visible content beyond a
+faint border — reachable, per the original claim, but not legible as a control.
+
+**Re-examined with the actual numbers**, now that `FactionPanel` is gone from this cluster:
+
+- Left-cluster budget at 393×852 (the binding, narrowest phone reference viewport): the right
+  cluster (hand + piles) needs ~254px, the resource panel + one gap needs ~60px, leaving **~79px**
+  for the Inventory button.
+- The button's font-size (`12px`) is NOT scaled down by `--ui-scale` (doc 03 §2.3's sub-floor rule
+  for text under ~16px), so a rendered "Inventory" label needs roughly the same ~90-110px it needs
+  at desktop size — the desktop labeled footprint is 104px. That does not fit in ~79px.
+- At 852×393 (the other phone reference viewport, landscape) the budget is enormous (~440px free)
+  — the label would fit there easily. But `PHONE_MEDIA_QUERY` is one bucket, not a second
+  breakpoint (hazard H6): the decision has to be made once, for the worst case, not per-orientation.
+
+**Decision: the label stays hidden** (the width arithmetic that justified it is still correct — it
+just needed re-checking, not reversing), but it is no longer replaced with nothing. The phone branch
+now does two things instead of one:
+
+1. A small decorative icon glyph (`.hud-inventory-button__icon`, a 16×16px dot-grid,
+   `aria-hidden="true"` — the button's `title`/`aria-label` already carries the full sentence) takes
+   the label's place, so the box is not empty.
+2. The button itself grows to a literal, **unscaled** `min-width`/`min-height: 44px` — the usual
+   mobile minimum-tappable-size guidance — regardless of `--ui-scale`, plus a stronger rest-state
+   background (0.14 → 0.28 alpha) so it reads as a control without relying on `:hover`, which touch
+   does not have.
+
+```css
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .hud-inventory-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    background: rgba(58, 208, 176, 0.28);
+    border-color: rgba(58, 208, 176, 0.8);
+  }
+  .hud-inventory-button__label { display: none; }
+  .hud-inventory-button__icon {
+    display: block;
+    width: 16px;
+    height: 16px;
+    background-image: radial-gradient(circle, #eaf3f1 35%, transparent 36%);
+    background-size: 8px 8px;
+  }
+}
+```
+
+This still fits the budget with margin: at 393×852 the left cluster becomes 104px (was 81px with
+the label-less box), and 104 + 254 = 358 ≤ 393 (35px to spare). At 852×393 it becomes ≈109.3px, well
+inside that viewport's much larger budget. `centreClusterInsets.ts`'s `leftClusterContentWidthPx`
+carries the corrected literal (44, unscaled, replacing the old `42 * scale`) — see that module's own
+header for the exact arithmetic, and `verify-geometry.mjs`'s §2.3 block for the ported numbers.
 
 ---
 

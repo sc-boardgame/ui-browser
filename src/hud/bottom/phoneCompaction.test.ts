@@ -7,8 +7,7 @@
  *
  *   1. `InventoryButton.css` hides its one pure-text term (`.hud-inventory-button__label`) under
  *      `PHONE_MEDIA_QUERY`, verbatim (hazard H6 — `phoneViewport.test.ts` also enforces this at the
- *      sweep level). The button's own box stays visible at every size — nothing becomes
- *      unreachable, only the label is dropped.
+ *      sweep level).
  *
  *      [Live feedback, iteration 14 follow-up] `FactionPanel.css`'s matching rule (hiding
  *      `.hud-faction-panel__name`) is GONE, not merely untested — `FactionPanel` no longer renders
@@ -18,6 +17,15 @@
  *      describe block that used to pin this rule is removed in the same commit, together with this
  *      file's own dropped `hud/bottom/FactionPanel.css` entry from `phoneViewport.test.ts`'s
  *      `PHONE_STYLESHEETS` list.
+ *
+ *      [Live feedback, iteration 14 follow-up #2 — mobile, *"the inventory button is very small,
+ *      does not have text and is barely visible"*] The button's own box no longer just "stays
+ *      visible" unchanged, either — that was the actual bug report. Re-examined with the width
+ *      arithmetic (`InventoryButton.css`'s own header for the numbers): the label still genuinely
+ *      does not fit at the narrowest phone reference viewport, so it stays hidden, but the button
+ *      itself now grows to a literal ~44×44 CSS px touch target with a stronger rest-state
+ *      background, and a small decorative icon glyph replaces the hidden label so the box is not
+ *      empty. This file's describe blocks below are extended, not replaced, to cover that.
  *
  *   2. The centre cluster is raised onto its own full-width row. That is a TypeScript decision now
  *      (`centreClusterInsets.ts`), not a CSS one — see that module's header for why, and
@@ -99,13 +107,43 @@ describe('InventoryButton.css — "Inventory" label: visible at desktop, hidden 
     expect(ruleBody(body, '.hud-inventory-button__label')).toMatch(/display:\s*none;/)
   })
 
-  it('the phone block does not also hide the button itself — only its label is dropped, the tap target stays', () => {
+  it('the phone block does not hide the button itself — only its label is dropped, the tap target stays (and grows — see below)', () => {
     const body = mediaBlockBody(css, PHONE_MEDIA_QUERY)
-    expect(body).not.toMatch(/\.hud-inventory-button\s*\{/)
+    const rule = ruleBody(body, '.hud-inventory-button')
+    expect(rule).not.toMatch(/display:\s*none/)
   })
 
   it('the existing @media (hover: hover) block is untouched — no new width-gated hover rule (hazard H7)', () => {
     expect(stripComments(css)).toMatch(/@media \(hover: hover\) \{\s*\.hud-inventory-button:hover/)
+  })
+
+  // [Live feedback, iteration 14 follow-up #2 — mobile] The button itself grows on phone, rather
+  // than merely losing its label and doing nothing else.
+  it('the phone block gives the button a ~44x44 CSS px touch target — the usual mobile minimum-tappable-size guidance — as a LITERAL, not a `calc(Npx * var(--ui-scale))` term (it must not shrink away at phone scale)', () => {
+    const body = mediaBlockBody(css, PHONE_MEDIA_QUERY)
+    const rule = ruleBody(body, '.hud-inventory-button')
+    expect(rule).toMatch(/min-width:\s*44px;/)
+    expect(rule).toMatch(/min-height:\s*44px;/)
+    expect(rule).not.toMatch(/min-width:\s*calc\(/)
+    expect(rule).not.toMatch(/min-height:\s*calc\(/)
+  })
+
+  it('the phone block raises the REST-state background (not only :hover, which touch does not have) so the button reads as a control without relying on a state touch can never enter', () => {
+    const body = mediaBlockBody(css, PHONE_MEDIA_QUERY)
+    const rule = ruleBody(body, '.hud-inventory-button')
+    expect(rule).toMatch(/background:\s*rgba\(58, 208, 176, 0\.28\);/)
+    // Strictly stronger than the desktop rest-state alpha (0.14) and the desktop :hover alpha
+    // (0.24) both — a phone tap should look at least as "pressed" as a desktop hover, at rest.
+  })
+
+  it('the phone block shows a decorative icon glyph in place of the hidden label — the empty-box complaint ("does not have text and is barely visible") is not answered by size alone', () => {
+    const body = mediaBlockBody(css, PHONE_MEDIA_QUERY)
+    const rule = ruleBody(body, '.hud-inventory-button__icon')
+    expect(rule).toMatch(/display:\s*block;/)
+  })
+
+  it('the icon is display:none outside the phone branch — desktop identity (hazard H8): nothing about the icon renders above 767.98px/479.98px', () => {
+    expect(ruleBody(outsideMedia, '.hud-inventory-button__icon')).toMatch(/display:\s*none;/)
   })
 })
 
@@ -120,6 +158,17 @@ describe('InventoryButton.tsx — the "Inventory" text is wrapped so it alone ca
     expect(tsx).toContain(
       "const INVENTORY_BUTTON_LABEL = 'Open the Inventory — browse Units, Buildings & Modules, and Technology'",
     )
+  })
+
+  // [Live feedback, iteration 14 follow-up #2 — mobile]
+  it('renders a decorative <span className="hud-inventory-button__icon" aria-hidden="true" /> — the phone-branch replacement for the hidden label', () => {
+    expect(tsx).toMatch(/<span className="hud-inventory-button__icon" aria-hidden="true"\s*\/>/)
+  })
+
+  it('the icon carries aria-hidden — the button title/aria-label sentence is still the ONE accessible name, not duplicated or replaced', () => {
+    const iconMatch = tsx.match(/<span className="hud-inventory-button__icon"[^/]*\/>/)
+    expect(iconMatch, 'icon span not found').toBeTruthy()
+    expect(iconMatch?.[0]).toContain('aria-hidden="true"')
   })
 })
 

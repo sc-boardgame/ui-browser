@@ -30,14 +30,22 @@
  *      position, out of the map viewport — `FactionPanel.css`'s own header). Its badge/gap/name
  *      contribution (134 design-px) and one of the cluster's two gaps are simply gone.
  *   2. The Inventory button got bigger (`InventoryButton.css`'s own header) — its ported footprint
- *      moves from 92 to 104 (labeled, desktop) and from 36 to 42 (label-less, phone).
+ *      moves from 92 to 104 (labeled, desktop).
  *   3. `FactionPanel.css`'s own phone-compaction rule (hiding the leader's name) was REMOVED in
  *      this same follow-up — it no longer shares this cluster's width budget, so it no longer
  *      needs to compact for it (see that file's own header for the full reasoning). Only the
  *      Inventory button's label still compacts on phone.
  * DESKTOP: 352 -> 222 (108 resource-term unchanged, - 134 faction, + 12 button growth (92->104),
- * - 8 one fewer gap) = 352 - 134 + 12 - 8 = 222. PHONE: 110.0 -> 81.0 (393×852) and
- * 119.9 -> ≈88.24 (852×393).
+ * - 8 one fewer gap) = 352 - 134 + 12 - 8 = 222.
+ *
+ * [Live feedback, iteration 14 follow-up #2 — mobile, *"the inventory button is very small, does
+ * not have text and is barely visible"*] The PHONE numbers changed again, in the OTHER direction —
+ * bigger, not smaller. `InventoryButton.css`'s phone branch no longer shrinks the button to a
+ * padding-only, label-less box (the old `42 * scale` term); it now gives it a literal, unscaled
+ * ~44px touch-target floor plus a small icon glyph, replacing the hidden label (that stylesheet's
+ * own header has the width-budget arithmetic for why the label still does not fit, and why 44px is
+ * safely inside the remaining budget at both phone reference viewports). PHONE: 81.0 -> 104.0
+ * (393×852) and ≈88.24 -> ≈109.32 (852×393).
  */
 import { describe, expect, it } from 'vitest'
 import { computeUiScale } from '../../state/uiScale'
@@ -67,8 +75,8 @@ const VIEWPORTS = [...DESKTOP_VIEWPORTS, ...PHONE_VIEWPORTS] as const
 const EXPECTED = {
   '1280x720': { left: 222, right: 634 },
   '1920x1080': { left: 222, right: 943 },
-  '393x852': { left: 81, right: 254 },
-  '852x393': { left: 88.241667, right: 346 },
+  '393x852': { left: 104, right: 254 },
+  '852x393': { left: 109.316667, right: 346 },
 } as const
 
 describe('leftClusterContentWidthPx — desktop identity against 04 §2.3 (hazard H8, live-feedback follow-up)', () => {
@@ -77,27 +85,39 @@ describe('leftClusterContentWidthPx — desktop identity against 04 §2.3 (hazar
   })
 })
 
-describe('leftClusterContentWidthPx — phone compaction (M1c, 02-architecture.md §5, live-feedback follow-up)', () => {
-  it("393x852 (scale 0.5) resolves to 81.0px, this follow-up's own phone row", () => {
+describe('leftClusterContentWidthPx — phone touch-target floor (M1c, 02-architecture.md §5, re-decided by the mobile follow-up, "the inventory button is... barely visible")', () => {
+  it("393x852 (scale 0.5) resolves to 104.0px, this follow-up's own phone row", () => {
     const scale = computeUiScale(393, 852)
     expect(scale).toBe(0.5)
-    expect(leftClusterContentWidthPx(scale, true)).toBeCloseTo(81, 5)
+    expect(leftClusterContentWidthPx(scale, true)).toBeCloseTo(104, 5)
   })
 
-  it("852x393 (scale ≈ 0.546, hazard H9) resolves to ≈88.2417px, this follow-up's own phone row", () => {
+  it("852x393 (scale ≈ 0.546, hazard H9) resolves to ≈109.3167px, this follow-up's own phone row", () => {
     const scale = computeUiScale(852, 393)
-    expect(leftClusterContentWidthPx(scale, true)).toBeCloseTo(88.241667, 5)
+    expect(leftClusterContentWidthPx(scale, true)).toBeCloseTo(109.316667, 5)
   })
 
-  it('at the same scale, the phone (compacted) figure is strictly smaller than the desktop (uncompacted) formula — compaction actually removes width, it is not a no-op flag', () => {
+  it('the phone button footprint (44px) is a LITERAL, not `* scale` — it does not shrink as scale drops toward the phone-range floor (0.5), unlike every other term in this formula', () => {
+    const lower = leftClusterContentWidthPx(0.5, true)
+    const higher = leftClusterContentWidthPx(0.6, true)
+    // The resource+gap terms grow with scale, so the whole function still grows — but the DELTA
+    // between the two scales is exactly the resource+gap growth, because the button term is fixed.
+    const resourceGapDelta = (100 * 0.6 + 8 * 0.6 + 2 + 8 * 0.6) - (100 * 0.5 + 8 * 0.5 + 2 + 8 * 0.5)
+    expect(higher - lower).toBeCloseTo(resourceGapDelta, 5)
+  })
+
+  it('at 393x852 the phone figure is STILL smaller than the desktop formula evaluated at the same scale — but by much less than before (8px, not 31px): the touch-target floor closed most of the gap between "compacted" and "the desktop button", which is the point (bigger, not smaller than before)', () => {
     const scale = computeUiScale(393, 852)
     const phone = leftClusterContentWidthPx(scale, true)
     const desktop = leftClusterContentWidthPx(scale, false)
     expect(phone).toBeLessThan(desktop)
-    // The button's labeled vs. label-less footprint is the ENTIRE delta now that FactionPanel no
-    // longer lives in this cluster at all — the resource-panel and one-gap terms are identical in
-    // both branches: 104 (labeled) - 42 (label-less) = 62 design-px.
-    expect(desktop - phone).toBeCloseTo(62 * scale, 5)
+    // desktop(s) = 220s + 2 (the whole formula collapses to this at any scale); phone(s) = 116s + 46
+    // (resource + gap + the fixed 44 button). Their difference, desktop - phone, is `104s - 44`,
+    // which is positive (desktop still bigger) for any phone-range scale above 44/104 ≈ 0.423 — and
+    // `computeUiScale`'s phone-range floor is 0.5, so this holds throughout: 8px at scale 0.5 (was
+    // 31px pre-follow-up), growing toward the top of the phone-range scale band.
+    expect(desktop - phone).toBeCloseTo(104 * scale - 44, 5)
+    expect(desktop - phone).toBeCloseTo(8, 5)
   })
 })
 

@@ -351,17 +351,24 @@ describe('04-cards-piles-hand.md §2.3 — the left + right cluster widths never
   // unrounded arithmetic by up to ~0.5px — real code, not a re-derivation, so the small gap from the
   // script's idealised number is expected and this is the more faithful number to pin.
   //
-  // [Live feedback, iteration 14 follow-up] `left` dropped at every viewport: FactionPanel no
-  // longer lives in this cluster at all (its own fixed position, out of the map viewport —
+  // [Live feedback, iteration 14 follow-up] `left` dropped at the DESKTOP viewports: FactionPanel
+  // no longer lives in this cluster at all (its own fixed position, out of the map viewport —
   // `FactionPanel.css`'s own header), and the Inventory button grew in exchange
   // (`InventoryButton.css`'s own header) — net, the cluster is smaller than before even though one
   // of its two remaining members is bigger. `right` is untouched (that cluster was not touched by
   // this follow-up).
+  //
+  // [Live feedback, iteration 14 follow-up #2 — mobile, "the inventory button is very small, does
+  // not have text and is barely visible"] `left` went back UP at the PHONE viewports (81 -> 104,
+  // 88.241667 -> 109.316667): the button's phone footprint is no longer a small, scale-proportional
+  // label-less box, it is a literal ~44px touch-target floor — see `centreClusterInsets.ts`'s
+  // `leftClusterContentWidthPx` header for the exact arithmetic. Still comfortably `<=` the
+  // viewport width at both phone reference viewports (the assertion below).
   const REFERENCE_VIEWPORTS = [
     { w: 1280, h: 720, s: 1, left: 222, right: 633.8, sum: 855.8 },
     { w: 1920, h: 1080, s: 1, left: 222, right: 943.2, sum: 1165.2 },
-    { w: 393, h: 852, s: 0.5, left: 81, right: 254, sum: 335 },
-    { w: 852, h: 393, s: 0.545833, left: 88.241667, right: 345.703328, sum: 433.944994 },
+    { w: 393, h: 852, s: 0.5, left: 104, right: 254, sum: 358 },
+    { w: 852, h: 393, s: 0.545833, left: 109.316667, right: 345.703328, sum: 455.019995 },
   ]
 
   it.each(REFERENCE_VIEWPORTS)('$w x $h: left cluster width is $left (leftClusterContentWidthPx, imported)', ({ w, h, s, left }) => {
@@ -628,11 +635,14 @@ describe('live device defect — bottom-HUD contents scale with var(--ui-scale)'
       // updated in the same commit to drop this file.
       'FactionPanel.css': 2,
       // [Iteration 14, M2, new file] font-size 12px ([live feedback follow-up] enlarged from 11px,
-      // see InventoryButton.css's own header); border 1px; the same two PHONE_MEDIA_QUERY
-      // threshold literals (its own compaction block — 02-architecture.md §5, unchanged: this
-      // button still shares the left cluster's width budget with the resource overview, so its
-      // label still needs to compact on phone).
-      'InventoryButton.css': 4,
+      // see InventoryButton.css's own header); border 1px; the two PHONE_MEDIA_QUERY threshold
+      // literals. [Live feedback follow-up #2 — mobile, "the inventory button is very small, does
+      // not have text and is barely visible"] Up from 4 to 10 — the phone branch no longer just
+      // hides the label, it also gives the button a literal (unscaled, on purpose) ~44x44 touch
+      // target (min-width: 44px, min-height: 44px — 2 more) and a small dot-grid icon glyph
+      // (width: 16px, height: 16px, background-size: 8px 8px — 4 more, the last one matching
+      // twice) in its place. See that file's own header for the width-budget arithmetic.
+      'InventoryButton.css': 10,
       // [Iteration 14, M3 rewrite] border 1px + outline 2px + outline-offset 2px; worker-cluster
       // gap 1px; workers-icon filter (1px + 2px); workers-count (15px, appears twice) + text-shadow
       // (1px + 2px, appears twice); value font calc(28px) + text-shadow (4px + 1px + 2px);

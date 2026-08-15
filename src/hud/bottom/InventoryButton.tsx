@@ -21,13 +21,24 @@
  * tree is not load-bearing — it only needs a live mount point, and this is now the only place the
  * Inventory can be opened from.
  *
- * [Iteration 14, M1c, 02-architecture.md §5] The visible "Inventory" word is now wrapped in its
- * own `<span className="hud-inventory-button__label">`, hidden under `InventoryButton.css`'s
- * `PHONE_MEDIA_QUERY` block on a phone-sized viewport — one of the two label drops §5's compaction
- * makes. The button itself, its `title`/`aria-label` (still the full byte-identical sentence) and
- * its click target are untouched, so it stays fully operable with just its border/background box
- * visible; nothing becomes unreachable. Desktop rendering (hazard H8) is unchanged: the span adds
- * no styling of its own off the phone branch.
+ * [Iteration 14, M1c, 02-architecture.md §5] The visible "Inventory" word is wrapped in its own
+ * `<span className="hud-inventory-button__label">`, hidden under `InventoryButton.css`'s
+ * `PHONE_MEDIA_QUERY` block on a phone-sized viewport.
+ *
+ * [Live feedback, iteration 14 follow-up — mobile] *"on mobile device, the inventory button is
+ * very small, does not have text and is barely visible"*. §5's original reasoning ("the faction
+ * badge and the button both stay — nothing becomes unreachable") was true but incomplete: a
+ * reachable, borderless-looking, ~10px-tall box is not a legible control. Re-examined with the
+ * width arithmetic (`InventoryButton.css`'s own header has the numbers): the label genuinely does
+ * not fit at the narrowest phone reference viewport (393×852 — only ~79px of horizontal budget for
+ * the button, well under the ~90-110px a rendered "Inventory" label needs), so hiding it stays
+ * correct. What changes is what replaces it: a `<span className="hud-inventory-button__icon">`,
+ * shown ONLY on the phone branch (a small dot-grid glyph, decorative — `aria-hidden`, since the
+ * button's `title`/`aria-label` already carries the full sentence), and the phone branch now also
+ * gives the button a genuine ~44×44 CSS px touch target with a stronger rest-state background —
+ * "barely visible" was a contrast/affordance complaint as much as a size one, and touch has no
+ * `:hover` to reveal the stronger color on tap. Desktop (hazard H8) is untouched: the icon span is
+ * `display: none` off the phone branch, so nothing here changes above 767.98px/479.98px.
  */
 import { useBuildStore } from '../build/buildStore'
 import { BuildOverlay } from '../build/BuildOverlay'
@@ -48,6 +59,7 @@ export function InventoryButton() {
         title={INVENTORY_BUTTON_LABEL}
         aria-label={INVENTORY_BUTTON_LABEL}
       >
+        <span className="hud-inventory-button__icon" aria-hidden="true" />
         <span className="hud-inventory-button__label">Inventory</span>
       </button>
       <BuildOverlay />

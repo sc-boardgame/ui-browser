@@ -54,12 +54,15 @@ import { isPhoneSizedViewport } from '../common/phoneViewport'
  *     terms this function used to add (56 + 8 + 70 design-px) are GONE, not shrunk — there is no
  *     longer a faction contribution here at either the desktop or the phone-compacted figure.
  *  2. The Inventory button got bigger (`InventoryButton.css`'s own header: padding 6/10 -> 8/13,
- *     font 11 -> 12) — the ported footprint below moves with it: 92 -> 104 (labeled, desktop),
- *     36 -> 42 (label-less, phone). Same caveat as before: `InventoryButton.tsx` exports no pure
- *     width function, and this milestone's file scope does not cover it, so this is a PORTED
- *     estimate (see `InventoryButton.css`'s own header for how it was derived), not a formula. If
- *     the button's real rendered size drifts from this estimate, this drifts with it silently — a
- *     known limitation, not an oversight (unchanged from the original caveat this replaces).
+ *     font 11 -> 12) — the ported footprint below moves with it: 92 -> 104 (labeled, desktop).
+ *     Same caveat as before: `InventoryButton.tsx` exports no pure width function, and this
+ *     milestone's file scope does not cover it, so the DESKTOP figure is a PORTED estimate (see
+ *     `InventoryButton.css`'s own header for how it was derived), not a formula. If the button's
+ *     real rendered size drifts from this estimate, this drifts with it silently — a known
+ *     limitation, not an oversight (unchanged from the original caveat this replaces). [Live
+ *     feedback follow-up #2 — mobile] The PHONE figure is no longer this same kind of estimate —
+ *     see the `isPhone` branch's own comment below, where it changed from 42 (label-less,
+ *     `* scale`) to a literal 44 (touch-target floor, unscaled).
  *  3. The left cluster now has only TWO children (was three), so there is only ONE gap between
  *     them (was two) — order does not matter for a width SUM, so the DOM-order swap
  *     (`BottomHud.tsx`'s own header, item 3: Inventory button now renders before the resource
@@ -73,17 +76,30 @@ import { isPhoneSizedViewport } from '../common/phoneViewport'
  * the one that models 02-architecture.md §5's compaction — now narrowed to ONE thing, since
  * `FactionPanel`'s own phone rule was removed in this same follow-up (see that file's header for
  * why the name no longer needs hiding once it owns its own column): `InventoryButton.css` still
- * hides the button's label under `PHONE_MEDIA_QUERY`, so the button's own footprint shrinks from
- * 104 (labeled) to 42 (its padding-only, label-less footprint) — both PORTED from
- * `verify-geometry.mjs`'s `left` term, not re-derived. At 393×852 (scale 0.5) this evaluates to
- * 81.0px; at 852×393 (scale ≈0.546, hazard H9) to ≈88.24px — 04 §2.3's own phone rows (as amended
+ * hides the button's label under `PHONE_MEDIA_QUERY`.
+ *
+ * [Live feedback, iteration 14 follow-up #2 — mobile, *"the inventory button is very small, does
+ * not have text and is barely visible"*] The phone button's footprint below is no longer the old
+ * `42 * scale` (a small, scale-proportional, label-less padding box). `InventoryButton.css`'s own
+ * PHONE_MEDIA_QUERY block now gives the button a literal, UNSCALED ~44×44 CSS px touch target
+ * (`min-width`/`min-height: 44px` — deliberately not `calc(Npx * var(--ui-scale))`, since the whole
+ * point is a floor that does not shrink away at phone scale) plus a small dot-grid icon glyph
+ * instead of the label. `44` here is PORTED from that stylesheet's own literal, the same "no width
+ * formula exported, so this is an estimate one commit can silently drift from" caveat as before —
+ * except now it is an exact literal, not an estimate, because `min-width` makes the rendered width
+ * deterministic (the base rule's scaled padding plus the 16px icon never exceeds 44px at any phone-
+ * range scale, so `min-width` always wins — see that stylesheet's own header for the arithmetic).
+ * At 393×852 (scale 0.5) this evaluates to 104.0px; at 852×393 (scale ≈0.546, hazard H9) to
+ * ≈109.32px — both comfortably inside the horizontal budget (04 §2.3's own phone rows, as amended
  * by this follow-up; the markdown table itself still shows the pre-follow-up figures).
  */
 export function leftClusterContentWidthPx(scale: number, isPhone: boolean): number {
   const resource = 100 * scale + 8 * scale + 2 // field (RESOURCE_FIELD_WIDTH_PX) + padding (--space-1 x2) + border (1px x2, unscaled)
   const gap = 8 * scale // the ONE gap between the two remaining children
   if (isPhone) {
-    const button = 42 * scale // InventoryButton's label-less footprint — InventoryButton.css hides the label
+    // InventoryButton's phone touch-target floor (InventoryButton.css: `min-width: 44px`,
+    // unscaled) — a literal, not a `* scale` term, on purpose (see header above).
+    const button = 44
     return resource + button + gap
   }
   const button = 104 * scale // InventoryButton's labeled footprint — see InventoryButton.css's own header

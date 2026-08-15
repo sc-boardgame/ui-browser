@@ -44,7 +44,8 @@ const PHONE_STYLESHEETS: { file: string; what: string }[] = [
   { file: 'hud/left/LeftRail.css', what: 'the player-card rail drops its left composition inset' },
   {
     file: 'hud/bottom/InventoryButton.css',
-    what: "the button's own label is dropped (M1c compaction)",
+    what:
+      "the label is dropped, but the button grows to a ~44px touch target with an icon glyph in its place (M1c compaction, re-decided by the mobile follow-up: \"barely visible\")",
   },
 ]
 
