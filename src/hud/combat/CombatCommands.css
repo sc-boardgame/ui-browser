@@ -1,31 +1,56 @@
 /*
  * CombatCommands.css — the combat button area's own skin (doc 10 §2.9, item 9).
  *
- * Milestone J.1. `.hud-combat__commands` is `position: absolute`, anchored above band 5, inside
+ * Milestone J.1. `.hud-combat__commands` is `position: absolute`, pinned to the viewport's own
+ * bottom-right corner (see the MOVED block below — it used to be anchored above band 5), inside
  * `.hud-combat__chrome` — it takes NO flex flow space and is not a sixth band (H7). Modelled on
  * `src/live/hud/CommandsArea.css`'s `.live-commands` skin (a duplication, not a shared import — the
  * import boundary forbids `hud/**` from reaching `live/**`'s CSS-adjacent internals anyway; see
  * `CombatCommands.tsx`'s own H4 header), never on a `sc-console`-facing stylesheet.
  *
- * `bottom: var(--combat-hands-h)` is what "anchored above band 5" means concretely: the panel's own
- * bottom edge sits exactly where band 5 (the hands band, `--combat-hands-h`) begins, floating over
- * bands 3/4 rather than living inside any of them. `--combat-hands-h` is read, never re-declared —
- * `combatLayout.ts` (frozen, H7) is still the one source of that number.
+ * ## ⭐ MOVED (the combat-hand unification task) — bottom CENTRE, above band 5 → bottom RIGHT corner
+ *
+ * The maintainer: *"the 'buttonarea' conditionally placed in the middle should be placed lower (at
+ * the bottom right above the screen end)."* It was `left: 50%; bottom: var(--combat-hands-h);
+ * transform: translateX(-50%)` — horizontally centred, its bottom edge on band 5's top edge, so it
+ * floated in the middle of the screen over bands 3/4. It is now pinned to the viewport's own
+ * bottom-right corner, one gutter in from each edge, and it no longer reads `--combat-hands-h` at
+ * all. That token is untouched (`combatLayout.ts` stays frozen, H7) — this panel simply stopped
+ * being one of its consumers.
+ *
+ * Two consequences, both deliberate and both load-bearing elsewhere:
+ *
+ * 1. **The viewer's hand yields the corner.** `.hud-combat-hands`'s right inset grows to
+ *    `combatHandsRightInsetPx()` (`combatHandConfig.ts`), so the viewer's fan sits immediately to
+ *    the LEFT of this panel along the same bottom edge rather than underneath it.
+ * 2. **The panel's width is now genuinely BOUNDED**, not merely "usually about this wide".
+ *    `combatHandConfig.ts`'s fan budget reserves `COMBAT_COMMANDS_RESERVE_PX` (360) for this box,
+ *    and that reserve used to be a heuristic ceiling on a `nowrap` shrink-to-fit panel, flagged in
+ *    that file as unclosable. `max-width: min(60vw, 360px)` with `box-sizing: border-box` closes it:
+ *    360 is now the panel's true maximum OUTER width, at any viewport, for any status sentence
+ *    (the status line already ellipsizes). `combatHandConfig.test.ts` asserts this rule still says
+ *    so — the same mirrored-literal-with-a-test discipline the rest of this pair already uses.
  */
 
 .hud-combat__commands {
   position: absolute;
-  left: 50%;
-  bottom: var(--combat-hands-h);
-  transform: translateX(-50%);
+  /* Bottom-right corner of the viewport, one gutter in from each edge. 24px matches
+     `COMBAT_HANDS_EDGE_PADDING_PX` (the opponent fan's own inset on the opposite side) and 12px
+     matches `COMBAT_COMMANDS_EDGE_GAP_PX`, both in `combatHandConfig.ts`, which reserves this
+     panel's footprint out of the hand's fan budget. */
+  right: 24px;
+  bottom: 12px;
   z-index: 2;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
+  /* `border-box` so `min-width`/`max-width` bound the panel's OUTER box — which is what
+     `combatHandConfig.ts`'s reserve is measured against. */
+  box-sizing: border-box;
   min-width: 260px;
-  max-width: 60vw;
+  max-width: min(60vw, 360px);
   background: rgba(18, 22, 28, 0.97);
   border: 1px solid rgba(120, 140, 160, 0.4);
   border-radius: 6px;
@@ -84,8 +109,9 @@
  *
  * All three sit INSIDE `.hud-combat__commands`, which is already `position: absolute` and takes no
  * flex flow space — nothing below adds a band, changes a band height, or touches
- * `--combat-hands-h` (H7; `combatLayout.ts`/`combatSceneLayout.ts` stay frozen). The panel's own
- * `max-width: 60vw` still bounds the banner, and the list wraps inside it.
+ * `--combat-hands-h` (H7; `combatLayout.ts`/`combatSceneLayout.ts` stay frozen; as of the MOVED
+ * block above this file does not read that token at all any more). The panel's own
+ * `max-width: min(60vw, 360px)` still bounds the banner, and the list wraps inside it.
  */
 
 /* The Pass button reuses the Confirm skin verbatim — same affordance, same weight, one step

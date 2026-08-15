@@ -27,12 +27,14 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { handCardHeight, handContainerWidth, handHoverStep, handRestStep } from '../common/handLayout'
+import { handContainerWidth, handHoverStep, handRestStep } from '../common/handLayout'
 import {
+  COMBAT_COMMANDS_RESERVE_PX,
   COMBAT_HAND_CONFIG,
-  COMBAT_HAND_HOVER_LIFT_PX,
+  COMBAT_HANDS_EDGE_PADDING_PX,
   COMBAT_HAND_MAX_WIDTH_VW_FRACTION,
   combatHandMaxFanWidthPx,
+  combatHandsRightInsetPx,
 } from './combatHandConfig'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -63,8 +65,9 @@ describe('combatHandMaxFanWidthPx — pure, total, never negative or NaN', () =>
 
   it('393px (the M9 portrait reference viewport width) collapses the budget to 0 — the commands-panel reserve wins there', () => {
     // Documents WHY the fan fully stacks (no visible overlap gradient) at this width rather than
-    // leaving it as a surprising zero: `combatHandMaxFanWidthPx`'s own `centerClearBudget` term
-    // (combatHandConfig.ts) goes negative before the straight vw fraction would bind, at this width.
+    // leaving it as a surprising zero: `combatHandMaxFanWidthPx`'s own `sideBySideBudget` term
+    // (combatHandConfig.ts) goes negative before the straight vw fraction would bind, at this width
+    // — two clusters plus the bottom-right button area simply do not fit across 393px.
     expect(combatHandMaxFanWidthPx(393)).toBe(0)
   })
 })
@@ -91,8 +94,9 @@ describe('M9: a hand cluster never exceeds its own budget, at any card count —
       // `CombatHands.css`'s `.hud-combat-hands`), so the two never literally need to sum to less
       // than the viewport in the way a single centred element would — but `combatHandMaxFanWidthPx`'s
       // own `centerClearBudget` term (combatHandConfig.ts) already reserves room for
-      // `.hud-combat__commands` at centre, so the SUM staying at or under the viewport width is a
-      // real, if conservative, no-overlap guarantee — not a coincidence of this particular count.
+      // `.hud-combat__commands` (at the bottom-right corner since the unification, at the centre
+      // before it), so the SUM staying at or under the viewport width is a real, if conservative,
+      // no-overlap guarantee — not a coincidence of this particular count.
       expect(widestBothSidesCombined).toBeLessThanOrEqual(w + 1)
     }
   })
@@ -109,30 +113,104 @@ describe('M9: a hand cluster never exceeds its own budget, at any card count —
   })
 })
 
-describe('COMBAT_HAND_HOVER_LIFT_PX — the per-card hover lift (live feedback, this task)', () => {
-  it('before this task there was no vertical hover lift at all; it is now a small positive rise', () => {
-    // Pins the before/after this task's report describes: 0 (no lift) -> a modest, non-zero bump.
-    expect(COMBAT_HAND_HOVER_LIFT_PX).toBeGreaterThan(0)
-    // "A bit higher," not a dramatic pop — stays comfortably under half a resting card's own height.
-    expect(COMBAT_HAND_HOVER_LIFT_PX).toBeLessThan(handCardHeight(COMBAT_HAND_CONFIG) / 2)
+/**
+ * ⭐ [The combat-hand unification task] `COMBAT_HAND_HOVER_LIFT_PX`'s three tests were here.
+ *
+ * That constant is deleted: the per-card lift is no longer a flat 24px mirrored into a
+ * `@media (hover: hover)` `:hover` rule that set `--combat-hand-hover-lift`, it is one of
+ * `bottomOverflow.ts`'s three `COMBAT_HAND_OVERFLOW` tiers computed in React state and applied
+ * inline. `bottomOverflow.test.ts` owns the tier numbers now, and `CombatHands.test.tsx` owns the
+ * rendered geometry. What is left here is the negative: the stylesheet must NOT carry either half
+ * of the old mechanism, because a leftover `:hover` rule would silently fight the inline transform
+ * it can no longer influence.
+ */
+describe('the deleted hover-lift mechanism leaves nothing behind in CombatHands.css', () => {
+  const declarations = readFileSync(resolve(__dirname, 'CombatHands.css'), 'utf8').replace(
+    /\/\*[\s\S]*?\*\//g,
+    '',
+  )
+
+  it('declares no --combat-hand-hover-lift custom property anywhere', () => {
+    expect(declarations).not.toContain('--combat-hand-hover-lift')
   })
 
-  it('leaves real headroom above band 5 at the 1280x720 reference frame — never flies off the top of its band', () => {
-    // Mirrors the arithmetic `COMBAT_HAND_HOVER_LIFT_PX`'s own doc comment reasons through: a
-    // resting card's top edge already sits `cardHeight` above the viewport's bottom edge (band 5's
-    // cluster is bottom-anchored, `CombatHands.css`'s `align-items: flex-end`); the hover lift moves
-    // that top edge up by a further `COMBAT_HAND_HOVER_LIFT_PX`. This proves that combined rise
-    // still leaves the lifted card's top edge well short of the 720px-tall reference viewport's own
-    // top edge — i.e. comfortably inside band 3's free space, not off-screen.
-    const REFERENCE_VIEWPORT_H_PX = 720
-    const cardHeight = handCardHeight(COMBAT_HAND_CONFIG)
-    const liftedTopEdgeFromBottom = cardHeight + COMBAT_HAND_HOVER_LIFT_PX
-    expect(liftedTopEdgeFromBottom).toBeLessThan(REFERENCE_VIEWPORT_H_PX * 0.8)
+  it('authors no :hover rule at all — so hoverMediaQuery.test.ts has nothing to gate here (H7)', () => {
+    expect(declarations).not.toContain(':hover')
   })
 
-  it("CombatHands.css's :hover rule mirrors this exact constant (the hand-copied-literal discipline COMBAT_HANDS_EDGE_PADDING_PX above also uses)", () => {
-    const css = readFileSync(resolve(__dirname, 'CombatHands.css'), 'utf8')
-    expect(css).toContain(`--combat-hand-hover-lift: -${COMBAT_HAND_HOVER_LIFT_PX}px;`)
+  it('anchors the card by its BOTTOM edge, the precondition bottomOverflow.ts states', () => {
+    const rule = /\.hud-combat-hands__card\s*{([^}]*)}/.exec(declarations)?.[1] ?? ''
+    expect(rule).toMatch(/bottom:\s*0;/)
+    // The old centred anchor, which under a `visiblePx`-tall cluster applies the overflow twice.
+    expect(rule).not.toMatch(/top:\s*50%/)
+  })
+
+  it('still carries the drag-source contract touchAction.test.ts pins', () => {
+    const rule = /\.hud-combat-hands__card\s*{([^}]*)}/.exec(declarations)?.[1] ?? ''
+    expect(rule).toMatch(/touch-action:\s*none;/)
+    expect(rule).toMatch(/user-select:\s*none;/)
+  })
+
+  it('declares no horizontal or bottom padding on the row — H1, and the anchor line is the screen edge', () => {
+    const rule = /\.hud-combat-hands\s*{([^}]*)}/.exec(declarations)?.[1] ?? ''
+    expect(rule).not.toMatch(/padding/)
+  })
+})
+
+/**
+ * ⭐ [The combat-hand unification task] The commands panel's reserve is now a real bound.
+ *
+ * `COMBAT_COMMANDS_RESERVE_PX` used to be `COMBAT_COMMANDS_CENTER_RESERVE_PX = 480`, and that
+ * file's own comment flagged it as a heuristic ceiling on a `nowrap` shrink-to-fit box that *"an
+ * arbitrarily long status sentence could still in principle out-grow"*. `CombatCommands.css` now
+ * caps the panel outright. This is the mirrored-literal check that keeps the two in agreement — the
+ * same instrument `combatBandOverflow.test.ts` uses, and for the same reason (`vite.config.ts`'s
+ * `test.css: false` means jsdom applies no stylesheet, so no computed-style read could catch this).
+ */
+describe('COMBAT_COMMANDS_RESERVE_PX is mirrored by a real CSS max-width, not a guess', () => {
+  const rule =
+    /\.hud-combat__commands\s*{([^}]*)}/.exec(
+      readFileSync(resolve(__dirname, 'CombatCommands.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''),
+    )?.[1] ?? ''
+
+  it('the panel caps at exactly COMBAT_COMMANDS_RESERVE_PX', () => {
+    expect(rule).toContain(`max-width: min(60vw, ${COMBAT_COMMANDS_RESERVE_PX}px);`)
+  })
+
+  it('and does so on its OUTER box, so the reserve measures the same thing the cap does', () => {
+    expect(rule).toMatch(/box-sizing:\s*border-box;/)
+  })
+
+  it('is pinned to the bottom-right corner, not centred above band 5 (the maintainer ask)', () => {
+    expect(rule).toMatch(/right:\s*24px;/)
+    expect(rule).toMatch(/bottom:\s*12px;/)
+    expect(rule).not.toMatch(/left:\s*50%/)
+    expect(rule).not.toMatch(/transform:\s*translateX/)
+    // The panel no longer reads the hands-band height at all — H7's token is untouched, it simply
+    // lost a consumer.
+    expect(rule).not.toContain('--combat-hands-h')
+  })
+
+  it("the hand's right inset is exactly that reserve plus both gutters", () => {
+    expect(combatHandsRightInsetPx()).toBe(
+      COMBAT_HANDS_EDGE_PADDING_PX + COMBAT_COMMANDS_RESERVE_PX + 12,
+    )
+  })
+
+  it('a fan is never so wide that the viewer cluster reaches into that reserve', () => {
+    // The geometric contract, asserted against the SAME arithmetic the component runs. The viewer
+    // cluster's own right edge sits `combatHandsRightInsetPx()` in from the viewport's right edge
+    // by construction (it is the row's padding), so the guarantee that actually needs proving is
+    // that the two clusters, plus that inset, still fit — which is the budget's second term.
+    for (const w of [900, 1024, 1200, 1280, 1600, 1920]) {
+      const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(w) }
+      for (const count of [0, 1, 3, 5, 8, 20]) {
+        const clusterWidth = handContainerWidth(count, cfg)
+        const opponentRightEdge = COMBAT_HANDS_EDGE_PADDING_PX + clusterWidth
+        const viewerLeftEdge = w - combatHandsRightInsetPx() - clusterWidth
+        expect(viewerLeftEdge).toBeGreaterThanOrEqual(opponentRightEdge)
+      }
+    }
   })
 })
 
@@ -171,9 +249,18 @@ describe('COMBAT_HAND_CONFIG.restOverlap — 0.35 -> 0.6 (live feedback, this ta
   })
 
   it('the eventual width cap at the 1280px reference viewport is unchanged by the retune (owned by maxFanWidthPx + cardWidth alone)', () => {
-    expect(cfg.maxFanWidthPx).toBeCloseTo(244, 0)
+    // ⭐ [The combat-hand unification task] 244 -> 281.6, and the cap 364 -> 401.6. Neither number
+    // moved because the `restOverlap` retune this suite is about changed — it did not — but because
+    // `combatHandMaxFanWidthPx`'s SECOND budget did. The old `centerClearBudget` reserved 480px at
+    // the CENTRE of the screen for `.hud-combat__commands`; that panel is now in the bottom-right
+    // corner with a real `max-width` cap, so the reserve is 360, the second budget stops binding at
+    // 1280, and the straight vw fraction (0.22 x 1280 = 281.6) is what binds here now. Per that
+    // function's own doc comment the two formulations are otherwise arithmetically identical: this
+    // is the constraint getting honest, not the cap being relaxed.
+    expect(cfg.maxFanWidthPx).toBeCloseTo(281.6, 1)
+    expect(cfg.maxFanWidthPx).toBeCloseTo(1280 * COMBAT_HAND_MAX_WIDTH_VW_FRACTION, 6)
     const CAP_PX = cfg.maxFanWidthPx + cfg.cardWidth
-    expect(CAP_PX).toBeCloseTo(364, 0)
+    expect(CAP_PX).toBeCloseTo(401.6, 1)
     // A very large hand hits exactly this cap under BOTH configs — the ceiling itself doesn't move.
     expect(handContainerWidth(30, cfg)).toBeLessThanOrEqual(CAP_PX + 1)
     expect(handContainerWidth(30, PRE_CHANGE_CFG)).toBeLessThanOrEqual(CAP_PX + 1)
@@ -185,8 +272,10 @@ describe('COMBAT_HAND_CONFIG.restOverlap — 0.35 -> 0.6 (live feedback, this ta
     [4, 264],
     [5, 312],
     [6, 360],
-    [7, 364],
-    [10, 364],
+    // 7+ is where the budget binds, so these two numbers moved with the budget: 364 -> 402. See the
+    // cap test above for why.
+    [7, 402],
+    [10, 402],
   ])(
     'at %i cards (1280px viewport), the new config’s resting width is %ipx — materially tighter than the pre-change config at the same count',
     (count, expectedNewWidth) => {
