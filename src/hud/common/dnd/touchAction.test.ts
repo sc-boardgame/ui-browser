@@ -188,9 +188,11 @@ const SCROLL_CONTAINERS: Array<{ file: string; selector: string; value: RegExp; 
   // renamed: `BottomBar.css` → `BottomHud.css` (M1) drops the bar's own `overflow-x: auto` +
   // `touch-action: pan-x` entirely — the new `.hud-bottom-hud` container has no scroll of its own
   // (docs/agents/tasks/iteration14/02-architecture.md §1.1). The behaviour is not lost, only
-  // relocated: §3.4 of that doc moves it onto `.hud-event-cards` (the centre cluster's own scroll
-  // container, the only cluster member that can grow without bound) — that is M7's job, once the
-  // centre cluster exists as more than a name. Until M7 lands, there is deliberately no row here.
+  // RELOCATED — this is that relocation (M7, docs/agents/tasks/iteration14/04-cards-piles-hand.md
+  // §5.3, 02-architecture.md §3.4): `.hud-event-cards` is the centre cluster's own horizontal
+  // scroll container, the only cluster member that can grow without bound (the hand and piles have
+  // bounded card counts; in-play cards do not).
+  { file: 'hud/bottom/EventCardsInPlay.css', selector: '.hud-event-cards', value: /pan-x/, note: 'event cards in play — centre cluster scroll container, M7-owned' },
   { file: 'hud/event/EventCardTray.css', selector: '.event-card-tray__stack', value: /pan-y/, note: 'event card tray — M10-owned' },
   { file: 'hud/combat/CombatStagingArea.css', selector: '.hud-combat-staging__tiles', value: /pan-x/, note: 'combat band 2 — M9-owned' },
   { file: 'hud/combat/CombatModulesStrip.css', selector: '.hud-combat-modules__row', value: /pan-x/, note: 'combat band 4 — M9-owned' },

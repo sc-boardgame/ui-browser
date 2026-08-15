@@ -1,26 +1,38 @@
+/* [Iteration 14, M1] The old `.hud-bottom-bar` single-flex-row layout, and the flex-spacer role
+   this element used to double as inside it, are both gone — `BottomBar.tsx` → `BottomHud.tsx`
+   replaced the bar with three independently absolutely-positioned clusters
+   (docs .../iteration14/02-architecture.md §1). `.hud-event-cards` now lives inside its own
+   `.hud-bottom-hud__cluster--centre`, which has nothing left to grow into or reflow — the
+   `flex: 1 1 auto` / `min-width: 0` spacer coupling this file used to document at length no longer
+   applies and is not carried forward.
+
+   [Iteration 14, M7 — docs .../iteration14/04-cards-piles-hand.md §5.3] This is now the centre
+   cluster's own horizontal scroll container (`overflow-x: auto`, relocated from the retired
+   `.hud-bottom-bar` — hazard H7, `touchAction.test.ts`'s policy table moves with it). `height` and
+   `padding-bottom` are set inline per-render from `bottomOverflow.ts` (`EventCardsInPlay.tsx`) —
+   see hazard H3 in that file's header for why the padding, not a taller `height`, is what keeps the
+   deliberate bottom overflow from being clipped by `overflow-x: auto` forcing `overflow-y`
+   non-`visible`. */
 .hud-event-cards {
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
+  scrollbar-width: thin;
+}
+
+.hud-event-cards__row {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: flex-start;
   gap: var(--space-2);
-  /* Iteration 13 fix-pass (doc 03 §3 does NOT apply here — read this before "fixing" it again):
-     §3 says "the flex spacer between the clusters becomes `flex: 0 1 auto` so it collapses before
-     any segment does." That sentence assumes a DEDICATED spacer element. There isn't one in this
-     bar — BottomBar.tsx's own header states the actual design: "`<EventCardsInPlay>` keeps the
-     growing flex-spacer role (`flex: 1 1 auto`); `<TechnologiesInPlay>` is fixed-width
-     (`flex: 0 0 auto`) so the two don't compete for space." This element IS the spacer AND a
-     content segment simultaneously.
-     An M7 pass literally applied §3 here (`flex: 1 1 auto` → `flex: 0 1 auto`), which killed the
-     bar's only `flex-grow: 1`. `.hud-bottom-bar` has no `justify-content`, so with nothing left to
-     grow, every segment bunches flex-start and the right cluster (CardHand + DrawDiscardPiles)
-     pulls away from the right edge — a visible desktop layout change (hazard H8) at every viewport,
-     not just narrow ones. Reverted.
-     §3's INTENT — "collapses before any segment does" — is already satisfied without touching
-     `flex-grow`: `flex: 1 1 auto` + `min-width: 0` (both already present) give this element
-     `flex-shrink: 1`, and every other bottom-bar segment is `flex-shrink: 0`. So this is already
-     the first (and only) thing that shrinks on narrow viewports, which combined with
-     `.hud-bottom-bar`'s `overflow-x: auto` is exactly §3's desired behavior. Do not change
-     `flex-grow` on this rule to satisfy §3 — it is already satisfied. */
-  flex: 1 1 auto;
-  min-width: 0;
+  /* Never wraps/shrinks to the scroll container's own width — that's what makes the row
+     horizontally scrollable once it has more cards than fit. */
+  width: max-content;
+}
+
+.hud-event-cards__card {
+  flex-shrink: 0;
+  /* Same curve `.hud-hand__card` uses (02-architecture.md §3.3) — the hand's two hover tiers and
+     this strip's one lift read as one system, not three unrelated ones. */
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  cursor: pointer;
 }
