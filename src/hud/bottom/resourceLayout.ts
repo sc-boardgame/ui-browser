@@ -110,21 +110,11 @@ export const STRIP_HEIGHT_PX: Record<ResourceType, number> = {
 // inside the resource MODAL's detail view (ResourceModal), not the compact panel.
 // ---------------------------------------------------------------------------
 
-/** Measured worker-pool strip dimensions (resources/workerpool.png). One wide RGBA image
- *  packing BOTH labelled halves — "Unavailable Workers" (left) and "Worker Pool" (right). */
-export const WORKERPOOL_ASSET_PX = { width: 1415, height: 501 }
-
 /** Measured blank crystal/gas card dimensions (resources/{crystal,gas}-blank.png). Same
  *  widths, DIFFERENT heights (208 vs 223) — the per-type field aspect must be derived. */
 export const RESOURCE_BLANK_ASSET_PX: Record<ResourceType, { width: number; height: number }> = {
   crystal: { width: 592, height: 208 },
   gas: { width: 592, height: 223 },
-}
-
-/** Rendered height (px) of the worker-pool strip at a given rendered width, from the
- *  measured asset aspect (height/width). Keeps the single two-half art un-stretched. */
-export function workerPoolHeightPx(widthPx: number): number {
-  return widthPx * (WORKERPOOL_ASSET_PX.height / WORKERPOOL_ASSET_PX.width)
 }
 
 /** Rendered height (px) of a crystal/gas summary field at a given rendered width, from the
@@ -134,42 +124,12 @@ export function resourceFieldHeightPx(type: ResourceType, widthPx: number): numb
   return widthPx * (px.height / px.width)
 }
 
-/** The two number overlays sit centered in each half of the worker-pool strip. Centers are
- *  expressed as a fraction of the strip WIDTH: splitting the two-half art down the middle
- *  puts each half-center at the middle of its half (¼ and ¾). Symmetric about 0.5.
- *  (Fine-tuned against the art's actual label positions after a screenshot; the halves are
- *  visually centered, so the geometric split holds.) */
-export function workerPoolHalfCenters(): { unavailable: number; available: number } {
-  return { unavailable: 0.25, available: 0.75 }
-}
-
 /** Overlay anchor x-fractions (of field width) for a crystal/gas summary field: the worker
  *  symbol + placed-count sit on the LEFT, the value number on the RIGHT (matching
  *  resource-overview.png). Symmetric about the field center so both read as insets. */
 export const RESOURCE_FIELD_ANCHORS = {
   worker: 0.22, // left cluster: worker symbol + placed count
   value: 0.78, // right: the resource value number
-}
-
-/**
- * Iteration 3.1 fix pass, item 3: within `resources/workerpool.png` the "Unavailable
- * Workers" panel (left half) is INSET from the top of the image — the art reserves the
- * top ~31% of the frame as empty backdrop above that panel, while the "Worker Pool" panel
- * (right half) fills the frame's full height. So the unavailable-workers content sits
- * lower, proportionally, than the worker-pool content (see
- * docs/agents/tasks/iteration3/resource-overview.png, where the two badges are visibly
- * offset). Measured against the actual asset: the unavailable panel's visible band is
- * roughly [0.31, 1.0] of the image height, so its content center sits ~0.15 of the strip
- * height BELOW the image's vertical center (0.5) that the worker-pool number already uses.
- * Expressed as a fraction of the strip's RENDERED height (like every other geometry helper
- * here) so it scales with the field instead of being a fixed pixel literal. Only the
- * unavailable number moves; the worker-pool number stays at the vertical center. */
-export const UNAVAILABLE_WORKER_Y_OFFSET_FRACTION = 0.15
-
-/** Downward offset (px) for the "Unavailable Workers" number, at a given rendered
- *  worker-pool strip height — see `UNAVAILABLE_WORKER_Y_OFFSET_FRACTION`. */
-export function unavailableWorkerYOffsetPx(stripHeightPx: number): number {
-  return stripHeightPx * UNAVAILABLE_WORKER_Y_OFFSET_FRACTION
 }
 
 // ---------------------------------------------------------------------------

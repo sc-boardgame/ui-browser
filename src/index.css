@@ -262,6 +262,14 @@
   --worker-icon-size: calc(52px * var(--ui-scale));
   --worker-icon-size-detail: calc(60px * var(--ui-scale));
 
+  /* Iteration 14, item 3. The bottom HUD's worker row reads at a glance beside two resource
+     cards; it is not the modal's drag target (`--worker-icon-size-detail`, 60px) and it is no
+     longer the badge overlaid on a resource card (`--worker-icon-size`, 52px — still used by
+     `.resource-summary__worker-icon`, unchanged). "Relatively small" is the ask, and 22px is
+     what makes the panel's total height fit `--bottom-h` at 852x393, the tightest viewport —
+     see docs/agents/tasks/iteration14/03-resource-overview.md §5. */
+  --worker-icon-size-summary: calc(22px * var(--ui-scale));
+
   /* --- console panel (hookup Phase 2, Stream C, docs .../hookup1-phase2/03 §3.2) --- the
      floating top-right "visualization of ui-console" panel: "relatively small" per the prompt,
      so comfortably narrower/shorter than the reusable Modal's 80vh x 25vw default. Width/height
