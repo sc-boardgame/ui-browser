@@ -35,6 +35,11 @@ const PHONE_STYLESHEETS: { file: string; what: string }[] = [
   { file: 'hud/build/BuildOverlay.css', what: 'the Inventory panel takes the full screen height' },
   { file: 'hud/common/Card.css', what: 'an enlarged card clears the notch' },
   { file: 'hud/left/LeftRail.css', what: 'the player-card rail drops its left composition inset' },
+  { file: 'hud/bottom/FactionPanel.css', what: 'the leader name is dropped (M1c compaction)' },
+  {
+    file: 'hud/bottom/InventoryButton.css',
+    what: "the button's own label is dropped (M1c compaction)",
+  },
 ]
 
 function cssFilesUnder(dir: string): string[] {

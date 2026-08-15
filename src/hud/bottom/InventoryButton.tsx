@@ -13,6 +13,14 @@
  * an Inventory button") and renders into the shared `<Modal>` portal, so its position in the DOM
  * tree is not load-bearing — it only needs a live mount point, and this is now the only place the
  * Inventory can be opened from.
+ *
+ * [Iteration 14, M1c, 02-architecture.md §5] The visible "Inventory" word is now wrapped in its
+ * own `<span className="hud-inventory-button__label">`, hidden under `InventoryButton.css`'s
+ * `PHONE_MEDIA_QUERY` block on a phone-sized viewport — one of the two label drops §5's compaction
+ * makes. The button itself, its `title`/`aria-label` (still the full byte-identical sentence) and
+ * its click target are untouched, so it stays fully operable with just its border/background box
+ * visible; nothing becomes unreachable. Desktop rendering (hazard H8) is unchanged: the span adds
+ * no styling of its own off the phone branch.
  */
 import { useBuildStore } from '../build/buildStore'
 import { BuildOverlay } from '../build/BuildOverlay'
@@ -33,7 +41,7 @@ export function InventoryButton() {
         title={INVENTORY_BUTTON_LABEL}
         aria-label={INVENTORY_BUTTON_LABEL}
       >
-        Inventory
+        <span className="hud-inventory-button__label">Inventory</span>
       </button>
       <BuildOverlay />
     </>

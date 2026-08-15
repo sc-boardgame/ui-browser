@@ -303,8 +303,11 @@ describe('live device defect — bottom bar contents scale with var(--ui-scale)'
       'CardHand.css': 1,
       // label font-size 9px; empty-slot border 1px; count badge font-size 11px + border 1px
       'DrawDiscardPiles.css': 4,
-      // name font-size 10px; name border-top 1px
-      'FactionPanel.css': 2,
+      // name font-size 10px; name border-top 1px; + [Iteration 14, M1c] the two threshold literals
+      // inside PHONE_MEDIA_QUERY itself (767.98px, 479.98px) — the shared phone breakpoint text
+      // (`phoneViewport.ts`), not an unscaled dimension; `phoneViewport.test.ts` is what actually
+      // pins those two numbers, this file just needs its count kept accurate.
+      'FactionPanel.css': 4,
       // [Iteration 14, M3 rewrite] border 1px + outline 2px + outline-offset 2px; worker-cluster
       // gap 1px; workers-icon filter (1px + 2px); workers-count (15px, appears twice) + text-shadow
       // (1px + 2px, appears twice); value font calc(28px) + text-shadow (4px + 1px + 2px);

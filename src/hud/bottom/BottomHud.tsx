@@ -86,7 +86,7 @@ export function BottomHud() {
         <FactionPanel />
         <InventoryButton />
       </div>
-      <div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--centre" style={{ left: centreInsets.left, right: centreInsets.right }}>
+      <div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--centre" style={{ left: centreInsets.left, right: centreInsets.right, bottom: centreInsets.bottom }}>
         <EventCardsInPlay />
         <TechnologiesInPlay />
       </div>

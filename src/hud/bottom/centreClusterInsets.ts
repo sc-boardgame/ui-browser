@@ -16,6 +16,18 @@
  * (`bottomCardSizes.ts` + `handHoverOvershootPx` + the resource panel's own width), and write them
  * as inline `left`/`right` styles." The rejected alternative was a `ResizeObserver` on the two
  * outer clusters — this file adds no measurement and no `ResizeObserver`.
+ *
+ * [Iteration 14, M1c, 02-architecture.md §5] The phone case is decided HERE, not in
+ * `BottomHud.css`. §5's own CSS block includes `.hud-bottom-hud__cluster--centre { left: 0;
+ * right: 0; ... }`, but M1b (above) made this cluster's `left`/`right` inline styles — and inline
+ * styles always beat a stylesheet rule, with no specificity war to even show it happening. Pasting
+ * §5's block verbatim into `BottomHud.css` would compile clean, read correctly in review, and do
+ * nothing: the inline `left`/`right` this file already computes would silently win every time.
+ * Rather than ship dead CSS that LOOKS like the fix, the phone branch is folded into
+ * `centreClusterInsets` itself, so there is exactly one code path deciding this cluster's
+ * position, on every viewport. `isPhoneSizedViewport` (`phoneViewport.ts`) is the same threshold
+ * `PHONE_MEDIA_QUERY` encodes for CSS — this is TypeScript's licensed use of it, not a second,
+ * hand-typed width gate (hazard H6).
  */
 import { handCardWidthPx, pileCardWidthPx } from '../common/bottomCardSizes'
 import {
@@ -25,6 +37,7 @@ import {
   handMaxFanWidthPx,
 } from '../common/handLayout'
 import type { HandLayoutConfig } from '../common/handLayout'
+import { isPhoneSizedViewport } from '../common/phoneViewport'
 
 /**
  * The left cluster's own content width (px): resource panel + faction panel + Inventory button +
@@ -46,9 +59,23 @@ import type { HandLayoutConfig } from '../common/handLayout'
  * label, not a formula, so there is no more precise number to port. If any of the three owning
  * files' real sizes drift, this drifts with them silently — a known limitation of this
  * milestone's file-scope restriction, not an oversight.
+ *
+ * [Iteration 14, M1c] `isPhone` selects `verify-geometry.mjs`'s OTHER left-cluster formula, the one
+ * that models 02-architecture.md §5's compaction: `FactionPanel.css`/`InventoryButton.css` hide the
+ * leader's name and the button's label under `PHONE_MEDIA_QUERY`, so the name term and the
+ * badge-to-name gap drop out, and the button's own footprint shrinks from 92 (label width) to 36
+ * (its padding-only, label-less footprint) — both PORTED from that script's `left` term, not
+ * re-derived. At 393×852 (scale 0.5) this evaluates to 110.0px; at 852×393 (scale ≈0.546, hazard
+ * H9) to ≈119.9px — 04 §2.3's own phone rows.
  */
-export function leftClusterContentWidthPx(scale: number): number {
+export function leftClusterContentWidthPx(scale: number, isPhone: boolean): number {
   const resource = 100 * scale + 8 * scale + 2 // field (RESOURCE_FIELD_WIDTH_PX) + padding (--space-1 x2) + border (1px x2, unscaled)
+  if (isPhone) {
+    const badge = 56 * scale // BADGE_SIZE_PX, no gap/name — FactionPanel.css hides the name
+    const button = 36 * scale // InventoryButton's label-less footprint — InventoryButton.css hides the label
+    const gaps = 2 * (8 * scale) // still two gaps: resource<->faction, faction<->button
+    return resource + badge + button + gaps
+  }
   const faction = 56 * scale + 8 * scale + 70 * scale // badge (BADGE_SIZE_PX) + gap + name
   const button = 92 * scale
   const gaps = 2 * (8 * scale) // two --hud-gap-equivalent gaps between the three children
@@ -80,14 +107,24 @@ export function rightClusterContentWidthPx(
 }
 
 /**
- * The centre cluster's `left`/`right` insets, computed from the pure size table rather than
- * measured (Q2's default). PURE — no DOM, no store — so it is exactly what
- * `BottomHud.centreInsets.test.ts` calls.
+ * The centre cluster's `left`/`right`/`bottom` insets, computed from the pure size table rather
+ * than measured (Q2's default). PURE — no DOM, no store — so it is exactly what
+ * `BottomHud.centreInsets.test.ts` calls, and exactly what `BottomHud.tsx` spreads onto the
+ * cluster's inline `style` — the one place this cluster's position is decided (see this module's
+ * header re: M1c/hazard H6).
  *
- * Each inset is a `calc()` string: `var(--rail-w)`/`var(--hud-gap)` are read live from the CSS
- * custom properties the left/right clusters themselves already anchor to
- * (`BottomHud.css`'s `.hud-bottom-hud__cluster--left`/`--right` rules, unchanged by this
- * milestone) rather than re-derived numerically, plus the JS-computed cluster content width
+ * On a phone-sized viewport (`isPhoneSizedViewport`, `phoneViewport.ts`) 02-architecture.md §5
+ * applies: the cluster is raised onto its own full-width row above the other two, so `left`/
+ * `right` are the literal `'0'`/`'0'` §5's CSS block specifies and `bottom` is raised by
+ * `--bottom-h` above the shared `var(--safe-bottom)` anchor every cluster otherwise uses. `bottom`
+ * is `undefined` off the phone branch so `BottomHud.tsx` omits it from the inline style entirely
+ * and `BottomHud.css`'s shared `.hud-bottom-hud__cluster { bottom: var(--safe-bottom); }` rule
+ * applies unopposed — there is no separate desktop `bottom` value for this function to compute.
+ *
+ * Off the phone branch, each of `left`/`right` is a `calc()` string: `var(--rail-w)`/
+ * `var(--hud-gap)` are read live from the CSS custom properties the left/right clusters themselves
+ * already anchor to (`BottomHud.css`'s `.hud-bottom-hud__cluster--left`/`--right` rules, unchanged
+ * by this milestone) rather than re-derived numerically, plus the JS-computed cluster content width
  * above. This is that same "same pure size table" Q2 names, expressed so the browser — not this
  * function — resolves the one term (`--rail-w`'s `vw`-clamp) that has no pure TS mirror anywhere
  * in this codebase.
@@ -97,8 +134,11 @@ export function centreClusterInsets(
   viewportHeightPx: number,
   scale: number,
   handCount: number,
-): { left: string; right: string } {
-  const left = Math.round(leftClusterContentWidthPx(scale))
+): { left: string; right: string; bottom?: string } {
+  if (isPhoneSizedViewport(viewportWidthPx, viewportHeightPx)) {
+    return { left: '0', right: '0', bottom: 'calc(var(--safe-bottom) + var(--bottom-h))' }
+  }
+  const left = Math.round(leftClusterContentWidthPx(scale, false))
   const right = Math.round(
     rightClusterContentWidthPx(viewportWidthPx, viewportHeightPx, scale, handCount),
   )

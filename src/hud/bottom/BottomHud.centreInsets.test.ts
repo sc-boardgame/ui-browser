@@ -1,11 +1,14 @@
 /**
  * BottomHud.centreInsets.test.ts — Iteration 14, M1b (closes docs/agents/tasks/iteration14/
- * 08-open-questions.md Q2: "How the centre cluster learns its bounds").
+ * 08-open-questions.md Q2: "How the centre cluster learns its bounds"), extended by M1c
+ * (02-architecture.md §5, the phone compaction block — `centreClusterInsets.ts`'s own header has
+ * the full story of hazard H6, the inline-style-vs-CSS-rule trap M1c closes).
  *
  * Pure test over `BottomHud.tsx`'s `leftClusterContentWidthPx` / `rightClusterContentWidthPx` /
  * `centreClusterInsets` — no DOM, no store, no jsdom. `rightClusterContentWidthPx` calls the REAL
  * `bottomCardSizes.ts`/`handLayout.ts` functions (imported, not copied), so its numbers are exact
- * to the pixel, not a ported approximation.
+ * to the pixel, not a ported approximation. `rightClusterContentWidthPx` is untouched by M1c — the
+ * phone compaction is entirely a left-cluster/centre-cluster-position story.
  *
  * Expected numbers here are the OUTPUT of those real functions at each of the four reference
  * viewports (04-cards-piles-hand.md §2.3, 7-card reference hand), not hand-typed. They land within
@@ -15,9 +18,11 @@
  * `--ui-scale` 0.546, not 0.5.
  *
  * The LEFT side has no pure size-table module to call (`FactionPanel.tsx`/`InventoryButton.tsx`
- * export none, and are out of this milestone's file scope) — its three literal terms are PORTED
- * from `verify-geometry.mjs`'s own left-cluster breakdown, matching 04 §2.3 exactly at the two
- * desktop viewports (`--ui-scale: 1`, where every term is trivially `* 1`).
+ * export none, and are out of this milestone's file scope) — its literal terms are PORTED from
+ * `verify-geometry.mjs`'s own left-cluster breakdown. It matches 04 §2.3 exactly at all four
+ * reference viewports now that M1c's compaction block exists (`FactionPanel.css`/
+ * `InventoryButton.css` actually hide the name/label those phone rows assume) — before M1c, the
+ * phone LEFT figures pinned here were the uncompacted 177/193, and this file's own comment said so.
  */
 import { describe, expect, it } from 'vitest'
 import { computeUiScale } from '../../state/uiScale'
@@ -29,28 +34,53 @@ import {
 
 const HAND_COUNT = 7 // fixtures/playerView.ts:373 — 04's reference hand
 
-const VIEWPORTS = [
+const DESKTOP_VIEWPORTS = [
   { name: '1280x720', w: 1280, h: 720 },
   { name: '1920x1080', w: 1920, h: 1080 },
+] as const
+
+const PHONE_VIEWPORTS = [
   { name: '393x852', w: 393, h: 852 },
   { name: '852x393', w: 852, h: 393 },
 ] as const
 
-/** Ported from 04 §2.3's table / this folder's `verify-geometry.mjs`. The LEFT numbers are exact
- *  at `--ui-scale: 1` (both desktop viewports); the phone ones are this milestone's OWN formula
- *  evaluated at that scale (not §2.3's phone rows — those assume the phone label-compaction media
- *  block 02-architecture.md §5 describes, which is separate, not-yet-built work outside
- *  `BottomHud.tsx`/`.css`'s scope. Without it, the left cluster genuinely renders this wide.) */
+const VIEWPORTS = [...DESKTOP_VIEWPORTS, ...PHONE_VIEWPORTS] as const
+
+/** Ported from 04 §2.3's table / this folder's `verify-geometry.mjs`. The desktop LEFT numbers are
+ *  exact at `--ui-scale: 1`; the phone LEFT numbers are the COMPACTED figures (M1c) — §2.3's own
+ *  phone rows, marked `[phone: compaction + raised full-width row]`. */
 const EXPECTED = {
   '1280x720': { left: 352, right: 695 },
   '1920x1080': { left: 352, right: 1034 },
-  '393x852': { left: 177, right: 257 },
-  '852x393': { left: 193, right: 379 },
+  '393x852': { left: 110, right: 257 },
+  '852x393': { left: 119.9, right: 379 },
 } as const
 
 describe('leftClusterContentWidthPx — desktop identity against 04 §2.3 (hazard H8)', () => {
   it('1280x720 and 1920x1080 both resolve to exactly 352 (scale 1, no vw/vh term in this formula)', () => {
-    expect(leftClusterContentWidthPx(1)).toBe(352)
+    expect(leftClusterContentWidthPx(1, false)).toBe(352)
+  })
+})
+
+describe('leftClusterContentWidthPx — phone compaction (M1c, 02-architecture.md §5)', () => {
+  it("393x852 (scale 0.5) resolves to 110.0px, 04 §2.3's own phone row", () => {
+    const scale = computeUiScale(393, 852)
+    expect(scale).toBe(0.5)
+    expect(leftClusterContentWidthPx(scale, true)).toBeCloseTo(110, 5)
+  })
+
+  it("852x393 (scale ≈ 0.546, hazard H9) resolves to ≈119.9px, 04 §2.3's own phone row", () => {
+    const scale = computeUiScale(852, 393)
+    expect(leftClusterContentWidthPx(scale, true)).toBeCloseTo(119.9, 5)
+  })
+
+  it('at the same scale, the phone (compacted) figure is strictly smaller than the desktop (uncompacted) formula — compaction actually removes width, it is not a no-op flag', () => {
+    const scale = computeUiScale(393, 852)
+    const phone = leftClusterContentWidthPx(scale, true)
+    const desktop = leftClusterContentWidthPx(scale, false)
+    expect(phone).toBeLessThan(desktop)
+    // The name (70) + badge-name gap (8) + button label delta (92-36=56) = 134 design-px removed.
+    expect(desktop - phone).toBeCloseTo(134 * scale, 5)
   })
 })
 
@@ -65,11 +95,11 @@ describe('rightClusterContentWidthPx — calls the real bottomCardSizes.ts/handL
   }
 })
 
-describe('centreClusterInsets — the calc() strings Q2 asks for', () => {
-  for (const { name, w, h } of VIEWPORTS) {
-    it(`${name} — left references --rail-w/--hud-gap, right references --hud-gap, both carry the pinned pixel term`, () => {
+describe('centreClusterInsets — desktop: the calc() strings Q2 asks for', () => {
+  for (const { name, w, h } of DESKTOP_VIEWPORTS) {
+    it(`${name} — left references --rail-w/--hud-gap, right references --hud-gap, both carry the pinned pixel term, no bottom override`, () => {
       const scale = computeUiScale(w, h)
-      const { left, right } = centreClusterInsets(w, h, scale, HAND_COUNT)
+      const { left, right, bottom } = centreClusterInsets(w, h, scale, HAND_COUNT)
 
       expect(left).toBe(
         `calc(var(--rail-w) + var(--hud-gap) + ${EXPECTED[name].left}px + var(--hud-gap))`,
@@ -81,6 +111,8 @@ describe('centreClusterInsets — the calc() strings Q2 asks for', () => {
       const rightPx = Number(rightMatch?.[1])
       expect(rightPx).toBeGreaterThanOrEqual(EXPECTED[name].right - 1)
       expect(rightPx).toBeLessThanOrEqual(EXPECTED[name].right + 1)
+      // Hazard H8: nothing about this milestone's phone branch leaks into the desktop result.
+      expect(bottom).toBeUndefined()
     })
   }
 
@@ -98,9 +130,38 @@ describe('centreClusterInsets — the calc() strings Q2 asks for', () => {
   })
 })
 
+describe('centreClusterInsets — phone: the RESOLVED/APPLIED position (M1c, hazard H6 / the inline-style override trap)', () => {
+  // This is the exact object `BottomHud.tsx` spreads onto the centre cluster's inline `style` —
+  // i.e. what actually reaches the DOM/browser — not the CSS text 02-architecture.md §5 shows.
+  //
+  // The bug this guards against: pasting §5's block as a `.hud-bottom-hud__cluster--centre` rule
+  // under `PHONE_MEDIA_QUERY` in `BottomHud.css` compiles clean and reads correctly in review, but
+  // M1b already made this cluster's `left`/`right` inline styles, and an inline style always beats
+  // a stylesheet rule. If `centreClusterInsets` had NOT been given a phone branch (i.e. if the fix
+  // had been CSS-only), it would still return the desktop `calc(var(--rail-w) + ...)` string here,
+  // and this test would fail — which is the point: it fails exactly when the override bug is
+  // present, not merely when the CSS text is missing the block.
+  for (const { name, w, h } of PHONE_VIEWPORTS) {
+    it(`${name} resolves to left: '0', right: '0', bottom raised by --bottom-h — never the desktop calc() string`, () => {
+      const scale = computeUiScale(w, h)
+      const { left, right, bottom } = centreClusterInsets(w, h, scale, HAND_COUNT)
+      expect(left).toBe('0')
+      expect(right).toBe('0')
+      expect(bottom).toBe('calc(var(--safe-bottom) + var(--bottom-h))')
+      expect(left).not.toMatch(/var\(--rail-w\)/)
+      expect(right).not.toMatch(/var\(--hud-gap\)/)
+    })
+  }
+})
+
 describe('desktop identity (hazard H8) — 1280x720 and 1920x1080 have --ui-scale 1', () => {
   it('scale is exactly 1 at both desktop reference viewports', () => {
     expect(computeUiScale(1280, 720)).toBe(1)
     expect(computeUiScale(1920, 1080)).toBe(1)
+  })
+
+  it('centreClusterInsets carries no `bottom` override at either desktop reference viewport, so BottomHud.css\'s shared `bottom: var(--safe-bottom)` rule applies unopposed — M1c changes nothing at desktop size', () => {
+    expect(centreClusterInsets(1280, 720, 1, HAND_COUNT).bottom).toBeUndefined()
+    expect(centreClusterInsets(1920, 1080, 1, HAND_COUNT).bottom).toBeUndefined()
   })
 })

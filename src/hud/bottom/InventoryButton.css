@@ -21,3 +21,14 @@
     background: rgba(58, 208, 176, 0.24);
   }
 }
+
+/* [Iteration 14, M1c, 02-architecture.md §5] Phone compaction: the word "Inventory" is the other
+   pure-text term the left cluster carries, ~43px of the ~113px §5's block removes together with
+   FactionPanel.css's leader name. The button's own box (border, background, padding, click/tap
+   target) stays — nothing becomes unreachable, only its label is dropped. PHONE_MEDIA_QUERY
+   verbatim (hazard H6) — phoneViewport.test.ts enforces it; do not hand-type these numbers. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .hud-inventory-button__label {
+    display: none;
+  }
+}

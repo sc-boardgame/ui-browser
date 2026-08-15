@@ -25,3 +25,14 @@
   border-top: 1px solid var(--faction-accent);
   padding-top: calc(3px * var(--ui-scale));
 }
+
+/* [Iteration 14, M1c, 02-architecture.md §5] Phone compaction: the leader's name is the one pure-
+   text term here and, together with InventoryButton.css's label, ~113px of the ~480px vs. 393px
+   overrun at 393×852. The badge above stays visible — nothing becomes unreachable, only the name
+   is dropped. PHONE_MEDIA_QUERY verbatim (hazard H6) — phoneViewport.test.ts enforces it; do not
+   hand-type these numbers. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .hud-faction-panel__name {
+    display: none;
+  }
+}

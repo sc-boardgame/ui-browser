@@ -46,7 +46,16 @@
    `bottomCardSizes.ts`/`handLayout.ts` + the resource panel's own width, not measured, no
    `ResizeObserver`). Both insets being set makes this an ordinary absolutely-positioned box whose
    width IS the space between the outer two clusters — exactly the bounded viewport
-   `.hud-event-cards`' horizontal scroll (04 §5.3) needs. */
+   `.hud-event-cards`' horizontal scroll (04 §5.3) needs.
+
+   [Iteration 14, M1c, 02-architecture.md §5] Deliberately NO `PHONE_MEDIA_QUERY` rule for this
+   cluster here, even though §5's own CSS block shows one. This cluster's `left`/`right`/`bottom`
+   are ALL inline styles now (M1b + M1c), and inline styles always beat a stylesheet rule with no
+   visible warning when they do — a `@media` rule here would compile clean, read as correct, and
+   never actually apply. `centreClusterInsets.ts`'s header explains the reasoning at length; the
+   short version is that the phone case is decided in TypeScript instead, so there is exactly one
+   code path (`centreClusterInsets`) owning this cluster's position on every viewport. Do not
+   re-add a competing rule here. */
 
 /* Right cluster: `CardHand` + `DrawDiscardPiles`, bottom-aligned (unchanged from the old bar's
    `align-items: flex-end` — the hand and the piles sit on the literal bottom edge, not centered
