@@ -97,8 +97,8 @@
  * | `useCardSelection` (one slot, ONE document listener) | ✅ viewer only, participants only | H4: extended, never duplicated. |
  * | `enlargeAnchor="prompt"` (fixed prominent display) | ✅ viewer only | The ask's *"this prominent display position should be fixed"*, and combat had the sliding `'preview'` anchor. |
  * | `useClusterLift` (tap to lift) | ✅ viewer only | |
- * | Hold-to-open | ✅ viewer only, **including while the card is a drag source** | [Live report, this task] See the CORRECTION under "one press, one meaning" below — travel is the handover. |
- * | Swipe-to-scrub | ✅ viewer only, and **not while the card is a drag source** | Same CORRECTION: a scrub would change which card is shown while the drag's payload cannot follow. |
+ * | Hold-to-open | ✅ viewer only, **including while the card is a drag source** | [Live report] See the CORRECTIONs under "one press, one meaning" below — travel is the handover. |
+ * | Swipe-to-scrub | ✅ viewer only, **including while the card is a drag source** | ⭐⭐ [Live report, the deferred drag] Was ❌, on the argument that the drag's payload was frozen at `pointerdown`. Deferring the drag unfroze it — see CORRECTION 2. |
  * | `handHoverStep` (the fan re-spreads on hover) | ✅ viewer only, CAPPED | [This task, live feedback] Was ❌ — `combatHandConfig.ts`'s old `hoverOverlap` comment had the argument, and it was true at the old `cardWidth`/`restOverlap`/panel position. Both premises changed (see that file's own CORRECTION), so there is now real room; `combatHandHoverStep` clamps `handHoverStep`'s raw answer to it rather than using it unbounded (bottom-HUD-style), because a combat fan — unlike the bottom bar's — has a hard obstacle (the commands reserve) in the middle. |
  * | `bottomCardSizes.ts` / `--ui-scale` | ❌ | `combatHandConfig.ts`'s header, "`--ui-scale`: still deliberately NOT applied". |
  *
@@ -127,8 +127,14 @@
  * gesture pointed in the same direction as the drag; that is not a richer surface, it is two
  * gestures fighting over one finger.
  *
- * ### ⭐⭐ CORRECTION (live mobile report, this task): the hold IS armed during placement — one press,
+ * ### ⭐⭐ CORRECTION 1 (live mobile report): the hold IS armed during placement — one press,
  * ### TWO PHASES, with travel as the handover
+ *
+ * ⚠⚠ **Its "the drag is not deferred" half is SUPERSEDED by CORRECTION 2 immediately after it, and
+ * so is everything that followed from it — the travel rule and the disarmed scrub.** It is kept in
+ * full because the argument it makes is the one CORRECTION 2 has to answer, and because the half
+ * that matters most — *the two gestures are sequential, not simultaneous* — survives intact and is
+ * what CORRECTION 2 builds on.
  *
  * > *"On mobile the 'hold' to open prominent preview does not work. Probably collides with the drag
  * > drop feature for placing cards. Make sure that they are compatible. For this make the prominent
@@ -141,6 +147,9 @@
  * the two gestures are not simultaneous, they are **sequential**, and TRAVEL is the boundary between
  * them. A finger that is still is inspecting; a finger that is moving is dragging. One press,
  * exactly one meaning at any instant, and a single well-defined moment where the meaning changes.
+ *
+ * ⚠⚠ **SUPERSEDED by CORRECTION 2 — this is the paragraph the live report overrules.** (It is still
+ * true, word for word, of a MOUSE press, which is the one thing CORRECTION 2 does not change.)
  *
  * **The drag is not deferred, delayed or re-started — it still begins on the same `pointerdown`,
  * with the same payload, before anything else in the handler runs.** That is the load-bearing choice
@@ -156,42 +165,90 @@
  * every non-holding drag start five pixels late, which is a regression in the one behaviour the
  * report did not ask to change.)
  *
- * So during placement a card press now runs:
+ * So during placement a card press ran (⚠ superseded — see CORRECTION 2 for the current table):
+ *
+ * | Moment | What happened |
+ * |---|---|
+ * | `pointerdown` | `startCardDrag` → `startDrag`, **and** the `SELECT_PRESS_MS` timer is armed |
+ * | move past `CLICK_TRAVEL_THRESHOLD_PX` *before* the timer fires | `useLongPressHover` cancels the timer, permanently — a swipe opens nothing |
+ * | timer fires (finger still within the threshold) | the prominent display opens on the card the drag is carrying; the release is marked "not a tap" (`clusterLift.cancelTap`) |
+ * | move past `CLICK_TRAVEL_THRESHOLD_PX` *after* it fired | the prominent display closes (`useCardSelection.clear`) and the drag — already in flight — carries on |
+ * | `pointerup` without travel | the display stays open; the drag resolves as a miss, `{ kind: 'none' }` |
+ *
+ * **Why `CLICK_TRAVEL_THRESHOLD_PX` was "dragged away from the hand".** It is this repo's ONE
+ * click-vs-drag boundary — the same constant `useLongPressHover` cancels its timer on and
+ * `useClusterLift` marks a press "not a tap" on — so "the hold is still viable", "the tap is still
+ * viable" and "the peek is still up" all stopped being true at the same pixel. The geometric
+ * alternative ("the finger left the cluster's bounding box") is a *second* threshold, it depends on
+ * layout this component would have to measure every move, and the box is not even a stable target —
+ * a tap-lifted fan is wider than a resting one. (⚠ CORRECTION 2 does introduce a second, larger
+ * threshold, and answers both of those objections head-on rather than dismissing them —
+ * `combatHandDragEscapePx`'s own doc comment is where that argument lives.)
+ *
+ * **The scrub is NOT armed during placement — the one gesture that really is incompatible.** ⚠⚠ The
+ * premise of this paragraph is exactly what CORRECTION 2 removes; kept verbatim because it names the
+ * bar the new design has to clear. A scrub changes which card the prominent display shows; the
+ * drag's payload was fixed to ONE `cardId` at `pointerdown` and cannot follow it (`startDrag` has
+ * already been called and the controller owns the gesture). Arming both would put a prominent
+ * display of card 4 over a ghost carrying card 0 — the UI actively lying about what the finger is
+ * holding — and it would race the dismissal rule on the same horizontal movement.
+ *
+ * ### ⭐⭐ CORRECTION 2 (live mobile report, this round): the drag is DEFERRED, and the scrub is back
+ *
+ * > *"The hold -> prominent view now works, but the „swiping" over the card hand for quickly
+ * > switching the cards in the prominent view does not work (as it collides with the drag and drop).
+ * > The drag and drop should only start after moving the thumb upwards away from the card hand."*
+ *
+ * The user is overruling the parenthetical CORRECTION 1 ended on — *"the alternative, hold the
+ * `startDrag` call back until the finger travels, is technically possible… rejected because it would
+ * make every non-holding drag start five pixels late"*. It is now the requirement, and it pays for
+ * itself several times over, because **a deferred drag has no payload yet**:
+ *
+ *  - CORRECTION 1's case against the scrub was entirely "the payload is frozen at `pointerdown` and
+ *    cannot follow a scrub". Choose the payload at the moment the finger leaves the hand instead and
+ *    the objection evaporates — better than evaporates: the drag now carries **the card the user last
+ *    scrubbed to** (`pressedCardRef.current.carriedId`), so the ghost and the prominent display name
+ *    the same card by construction rather than by luck. That is the whole reason the two gestures
+ *    stopped contradicting each other.
+ *  - A press that never leaves the hand starts no drag at all, so a hold-and-release during placement
+ *    no longer resolves a phantom `{ kind: 'none' }` release on every inspect.
+ *  - A side benefit, not designed for: `startCardDrag` calls `e.preventDefault()`, and on a real
+ *    touchscreen a `preventDefault`ed `pointerdown` suppresses the compatibility `click` — which is
+ *    what `useClusterLift`'s tap-to-lift is driven by. Deferring it means a tap on a card during
+ *    placement lifts the fan again, like it does in every other step.
+ *
+ * **The discrimination rule** — "swiping sideways to scrub" vs "lifting away to drag", on one
+ * continuous press — is {@link combatHandDragEscapePx}, and its doc comment carries the full
+ * argument: an UPWARD displacement from the press origin past half the resting fan's own on-screen
+ * band (59px at the shipped 105 × 162 card). It is a band exit stated relatively, which is what
+ * answers CORRECTION 1's two objections to geometry: no layout is read on any `pointermove` (it is
+ * arithmetic on the origin, which was already tracked), and the tap-lift cannot break it (a
+ * displacement does not care where the band currently is or how tall it currently is). It is not an
+ * axis test: `|dy| > |dx|` would refuse a perfectly ordinary drag aimed up-and-left.
+ *
+ * **Latched.** Once `dragStarted` is set, the press is the drag's until it ends — sideways movement
+ * never resumes scrubbing, the display never re-opens, and no second drag can start.
+ *
+ * So during placement a **touch/pen** card press now runs:
  *
  * | Moment | What happens |
  * |---|---|
- * | `pointerdown` | `startCardDrag` → `startDrag` (unchanged), **and** the `SELECT_PRESS_MS` timer is armed |
- * | move past `CLICK_TRAVEL_THRESHOLD_PX` *before* the timer fires | `useLongPressHover` cancels the timer, permanently, exactly as it always did — a swipe opens nothing |
- * | timer fires (finger still within the threshold) | the prominent display opens on the card the drag is carrying; the release is marked "not a tap" (`clusterLift.cancelTap`) |
- * | move past `CLICK_TRAVEL_THRESHOLD_PX` *after* it fired | the prominent display closes (`useCardSelection.clear`) and the drag — already in flight — carries on: ghost, highlights, drop |
- * | `pointerup` without travel | the display stays open (it is the ordinary hold-to-open outcome, dismissed the ordinary way); the drag resolves as a miss, which for a hand-origin card is `{ kind: 'none' }` — literally nothing (`combatDrop.ts`'s `resolveCombatRelease`) |
+ * | `pointerdown` | **nothing but bookkeeping** — the press is recorded (origin, `carriedId` = the pressed card) and the `SELECT_PRESS_MS` timer is armed. No drag. A second finger is refused outright. |
+ * | move past `CLICK_TRAVEL_THRESHOLD_PX` (5px) *before* the timer fires | `useLongPressHover` cancels the timer, permanently, exactly as it always did — a swipe opens nothing |
+ * | move up past `combatHandDragEscapePx` — at ANY point, before or after the hold | the drag starts, carrying `carriedId`; the prominent display closes (`useCardSelection.clear`); the scrub is disarmed; `dragStarted` latches |
+ * | timer fires (finger still within 5px) | the prominent display opens on the pressed card; the release is marked "not a tap" (`clusterLift.cancelTap`); **the scrub arms** |
+ * | sideways movement after that | ⭐ the scrub — `handCardIndexAtOffsetX` + `useCardSelection.select`, exactly as outside placement — and it moves `carriedId` with it |
+ * | `pointerup` without leaving the hand | the display stays open (the ordinary hold-to-open outcome, dismissed the ordinary way). **No drag ever started, so there is no release to resolve.** |
+ * | `pointercancel` / `pointerleave` | the press, the scrub and the latch are all forgotten; an already-started drag is the controller's own `window` listeners' problem, exactly as for every other drag source |
  *
- * **Why `CLICK_TRAVEL_THRESHOLD_PX` is "dragged away from the hand".** It is this repo's ONE
- * click-vs-drag boundary — the same constant `useLongPressHover` cancels its timer on and
- * `useClusterLift` marks a press "not a tap" on — so "the hold is still viable", "the tap is still
- * viable" and "the peek is still up" all stop being true at the same pixel, and there is no window in
- * which two of them disagree. The geometric alternative ("the finger left the cluster's bounding
- * box") is a *second* threshold, it depends on layout this component would have to measure every
- * move, and the box is not even a stable target — a tap-lifted fan is wider than a resting one. It
- * would also keep a full-size prominent card on screen over the first half of the drag, covering the
- * drop targets the player is aiming at, which is the concrete harm the superseded paragraph above was
- * actually right about.
- *
- * **The scrub is NOT armed during placement — the one gesture that really is incompatible.** A scrub
- * changes which card the prominent display shows; the drag's payload was fixed to ONE `cardId` at
- * `pointerdown` and cannot follow it (`startDrag` has already been called and the controller owns
- * the gesture). Arming both would put a prominent display of card 4 over a ghost carrying card 0 —
- * the UI actively lying about what the finger is holding — and it would race the dismissal rule on
- * the same horizontal movement. So during placement the prominent display is a **peek at the card
- * the drag picked up**, and the first real movement ends it. Outside placement the scrub is
- * untouched, and it is available in every step where a card is not currently a drag source.
- *
- * **Mouse is byte-identical, in both modes.** `useLongPressHover` is a complete no-op for
- * `pointerType === 'mouse'` (its own header, hazard H8), so a held mouse button still opens nothing;
- * `onClick`'s `pressSelects` gate is unchanged, so a mouse click during placement still starts a drag
- * and selects nothing; and the travel-dismissal is `pointerType`-gated away from the mouse (H6 — a
- * pointer-type gate, never a viewport width) because there is no mouse gesture on this surface that
- * can open a peek to dismiss.
+ * **Mouse is byte-identical, in both modes.** The deferral is gated on an explicit `'touch' | 'pen'`
+ * allow-list (H6 — a pointer-type gate, never a viewport width), so a mouse still starts its drag on
+ * `pointerdown` with the pressed card's payload, at the same pixel, in the same call. It never
+ * reaches the handover branch, and it never reaches the scrub either, because `useLongPressHover` is
+ * a complete no-op for it (its own header, hazard H8) and the scrub only arms from that hook. The
+ * travel-dismissal a mouse used to be explicitly excluded from is simply gone — there is no
+ * mouse-reachable branch left in `handleCardPointerMove` at all. `onClick`'s `pressSelects` gate is
+ * unchanged: a mouse click during placement still starts a drag and selects nothing.
  *
  * ## Not in band 5, deliberately (doc 05 §4.3)
  *
@@ -322,10 +379,6 @@ import { useCardSelection } from '../common/useCardSelection'
 import { useClusterLift } from '../common/useClusterLift'
 import { useHoverCapable } from '../common/useHoverCapable'
 import { SELECT_PRESS_MS, useLongPressHover } from '../common/useLongPressHover'
-// [Live report, this task] The repo's ONE click-vs-drag boundary — already the threshold
-// `useLongPressHover` cancels its timer on and `useClusterLift` marks a press "not a tap" on. It is
-// reused, not re-tuned, as the definition of "dragged away from the hand"; see this file's header.
-import { CLICK_TRAVEL_THRESHOLD_PX } from '../../scene/sceneConstants'
 import { useCombatStore, selectHand } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
@@ -336,6 +389,7 @@ import { combatCardPlacementSide } from './combatDrop'
 import {
   COMBAT_HAND_CONFIG,
   COMBAT_HANDS_EDGE_PADDING_PX,
+  combatHandDragEscapePx,
   combatHandHoverShiftPx,
   combatHandHoverStep,
   combatHandMaxFanWidthPx,
@@ -535,17 +589,32 @@ function CombatViewerHand({
     onDismiss: () => setHovered(null),
   })
 
-  // The press currently in flight on a CARD, and where it started. [Live report, this task] The
-  // origin is new and it is the only new state this correction needs: during placement, travel from
-  // it past `CLICK_TRAVEL_THRESHOLD_PX` is what "dragged away from the hand" means. It is measured
-  // from the PRESS origin rather than from wherever the finger happened to be when the hold fired,
-  // so it is the same reference point `useLongPressHover` cancels its own timer against — the two
-  // can never answer "has this become a drag?" differently.
+  /**
+   * The press currently in flight on a CARD — one pointer at a time, and everything about it that
+   * outlives a single event.
+   *
+   * ⭐⭐ [Live report, the deferred drag] `carriedId` and `dragStarted` are this round's additions,
+   * and together they are the whole reason the two gestures are now compatible:
+   *
+   *  - `id` is the card the finger LANDED on; `carriedId` is the card the gesture is currently
+   *    ABOUT — the scrub moves it, and it is what the drag picks up when the finger finally lifts
+   *    away. Before this round the drag's payload was frozen at `pointerdown` and could not follow a
+   *    scrub, which is exactly why the scrub had to be disarmed. Deferring the drag unfreezes it.
+   *  - `dragStarted` is the LATCH. Once the drag has begun, this press has permanently stopped
+   *    being an inspect gesture: no later move can scrub, re-open the display, or start a second
+   *    drag, however the finger moves. It is never unset within a press.
+   *
+   * `originX`/`originY` are the reference point for both travel questions — the same point
+   * `useLongPressHover` cancels its own timer against, so "the hold is dead" and "this is a drag"
+   * are measured from one place and can never disagree about where the press began.
+   */
   const pressedCardRef = useRef<{
     pointerId: number
     id: CardId
+    carriedId: CardId
     originX: number
     originY: number
+    dragStarted: boolean
   } | null>(null)
   const scrubRef = useRef<{ pointerId: number; fanCentreX: number; lastIndex: number } | null>(null)
   // The pointer type of the gesture that produced a click, so a touch TAP (which lifts the cluster)
@@ -554,11 +623,34 @@ function CombatViewerHand({
 
   /**
    * Whether a press on a card belongs to THIS fan ALONE rather than being shared with the drag
-   * controller. It no longer gates the HOLD (see the header's CORRECTION — the hold is armed in both
-   * modes now); it still gates the scrub, and it still gates the mouse's click-to-select, which is
-   * why the name did not change to something narrower.
+   * controller. It no longer gates the HOLD, and — ⭐⭐ [live report, this round] — it no longer
+   * gates the SCRUB either: a deferred drag's payload is chosen when the finger leaves the hand, so
+   * a scrub can now move it and the two gestures agree by construction. What it still gates is the
+   * MOUSE's click-to-select: a mouse press during placement is the drag's, start to finish, exactly
+   * as it always was.
    */
   const pressSelects = startCardDrag === null
+
+  /** ⭐⭐ [Live report, this round] How far up the finger must travel before this press stops being
+   *  an inspect gesture and becomes a drag — see {@link combatHandDragEscapePx} for the derivation
+   *  and for why it is a signed vertical distance rather than an angle or a bounding box. */
+  const dragEscapePx = combatHandDragEscapePx(cardHeightPx)
+
+  /**
+   * ⭐⭐ Whether this press is one a DEFERRED drag is waiting behind.
+   *
+   * Two gates, both about the gesture rather than the device (hazard H6 — never a viewport width):
+   *
+   *  - `startCardDrag !== null` — this card is a drag source right now (`combatCardPlacementSide`
+   *    said so). Outside placement nothing is deferred because nothing drags.
+   *  - `pointerType` is `'touch'` or `'pen'` — an explicit ALLOW-list, not `!== 'mouse'`. A mouse
+   *    (and any pointer that does not name itself, which is what a bare `new PointerEvent(...)`
+   *    produces) keeps starting its drag on `pointerdown`, byte-identically: it has no hold and no
+   *    scrub to be confused with, so there is nothing for it to wait for and waiting would only make
+   *    the desktop drag start late. The user's report says "thumb"; this is the thumb's path.
+   */
+  const deferredDragPointer = (e: ReactPointerEvent<HTMLDivElement>): boolean =>
+    startCardDrag !== null && (e.pointerType === 'touch' || e.pointerType === 'pen')
 
   const longPressSelect = useLongPressHover<ReactPointerEvent<HTMLDivElement>>({
     pressMs: SELECT_PRESS_MS,
@@ -568,11 +660,12 @@ function CombatViewerHand({
       clickCard(pressed.id)
       // This press opened a card; the `pointerup` that ends it must not ALSO toggle the cluster.
       clusterLift.cancelTap()
-      // [Live report, this task] During placement the prominent display is a PEEK at the card the
-      // drag already picked up, and nothing more: no scrub is armed, because the drag's payload was
-      // fixed to one `cardId` at `pointerdown` and cannot follow a scrub, so a scrub could only make
-      // the display disagree with the ghost. See the header's CORRECTION.
-      if (!pressSelects) return
+      // ⭐⭐ [Live report, this round] The scrub is armed in BOTH modes now — the `if (!pressSelects)
+      // return` that used to stand here is gone. It arms HERE, at the moment the hold fires, rather
+      // than at `pointerdown`, in both modes for the same reason: the scrub's whole job is to change
+      // what the prominent display shows, so it cannot exist before there is one. (A press that
+      // swipes before the hold fires therefore still opens nothing and scrubs nothing — H5,
+      // unchanged.)
       const rect = containerRef.current?.getBoundingClientRect()
       scrubRef.current = {
         pointerId: e.pointerId,
@@ -612,20 +705,31 @@ function CombatViewerHand({
   const containerWidth = handContainerWidth(hand.length, cfg)
   const restVisibleHeightPx = visiblePx(cardHeightPx, COMBAT_HAND_OVERFLOW, 'rest')
 
-  /** Has the press this pointer started travelled past the repo's ONE click-vs-drag boundary?
-   *  `false` for any pointer that is not the one currently pressing a card. */
-  const pressTravelled = (e: ReactPointerEvent<HTMLDivElement>): boolean => {
-    const pressed = pressedCardRef.current
-    if (pressed === null || pressed.pointerId !== e.pointerId) return false
-    const dx = e.clientX - pressed.originX
-    const dy = e.clientY - pressed.originY
-    return Math.hypot(dx, dy) > CLICK_TRAVEL_THRESHOLD_PX
-  }
-
-  /** Every move on a card, in both modes. Two jobs, split by `pressSelects`:
+  /**
+   * ⭐⭐ Has this press left the hand upward — i.e. is it a DRAG now? [Live report, this round]
    *
-   *  **The scrub** (not a drag source): while a hold has a card open and that same finger is still
-   *  down, every move re-derives which card is under it from pure fan geometry
+   * The whole discrimination rule, in one expression: a signed UPWARD displacement from the press
+   * origin, past {@link combatHandDragEscapePx} (half the resting fan's own on-screen band). The
+   * horizontal component is deliberately absent — a drag onto a slot up and to the left is still a
+   * drag, and a slide along the band is still a scrub however far it goes. See
+   * `combatHandDragEscapePx`'s doc comment for why this shape and not `|dy| > |dx|`, and not an
+   * absolute `getBoundingClientRect().top` test.
+   */
+  const liftedAwayFromHand = (
+    pressed: { originY: number },
+    e: ReactPointerEvent<HTMLDivElement>,
+  ): boolean => pressed.originY - e.clientY >= dragEscapePx
+
+  /** Every move on a card, in both modes — now ONE pipeline rather than two, which is the point:
+   *
+   *  **The handover** runs first, and only for a deferred (touch/pen) press on a live drag source.
+   *  Below the escape distance it does nothing at all and the move falls through to the scrub; at
+   *  it, the drag starts — carrying `carriedId`, i.e. **the card the scrub last landed on**, not the
+   *  card the finger originally pressed — the prominent display closes, and the press latches into
+   *  `dragStarted` so no later move can take it back.
+   *
+   *  **The scrub** then runs in both modes: while a hold has a card open and that same finger is
+   *  still down, every move re-derives which card is under it from pure fan geometry
    *  (`handCardIndexAtOffsetX`, the inverse of `computeHandLayout`) and SETS the slot. No new
    *  listener — touch's implicit pointer capture delivers these moves to the card the press began on,
    *  which is also why `e.target` cannot answer the question and geometry has to. `step` is whichever
@@ -635,23 +739,36 @@ function CombatViewerHand({
    *  render," for the same reason: the geometry the finger is judged against must be the geometry
    *  actually on screen).
    *
-   *  **The handover** (a drag source — [live report, this task]): no scrub at all; the first travel
-   *  past the threshold takes the peek down and leaves the finger to the drag. See the header. */
+   *  A MOUSE reaches the scrub block too and provably does nothing in it: `scrubRef` is only ever
+   *  armed from `useLongPressHover`'s `onHoverStart`, which is a no-op for `pointerType === 'mouse'`
+   *  (that hook's own header, hazard H8). So there is no mouse branch here to keep in step — the
+   *  mouse simply has no gesture that reaches either job. */
   const handleCardPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     // Unconditional in BOTH modes, and it must be: this is what cancels the hold timer when a press
-    // becomes a drag (H5), and during placement almost every press IS a drag. Its own per-pointer
-    // filter makes it a no-op for anything it is not tracking (a mouse, a second finger).
+    // becomes a drag (H5). Its own per-pointer filter makes it a no-op for anything it is not
+    // tracking (a mouse, a second finger).
     longPressSelect.onPointerMove(e)
-    if (!pressSelects) {
-      // [Live report, this task] "…make the prominent display disappear once we drag the card away
-      // from the hand." The drag itself is already in flight and untouched — this only takes the
-      // peek down. Mouse-excluded (H6, a pointer-type gate): a mouse cannot open a peek on this
-      // surface in the first place (`useLongPressHover` no-ops for it, and `onClick` is
-      // `pressSelects`-gated), so there is nothing of the mouse's to dismiss and its behaviour stays
-      // byte-identical.
-      if (e.pointerType !== 'mouse' && pressTravelled(e)) clearCard()
-      return
+
+    const pressed = pressedCardRef.current
+    if (pressed !== null && pressed.pointerId === e.pointerId && deferredDragPointer(e)) {
+      // Latched: the drag controller owns this finger through its own `window` listeners from here
+      // to release. Nothing below may run for it again.
+      if (pressed.dragStarted) return
+      if (liftedAwayFromHand(pressed, e)) {
+        pressed.dragStarted = true
+        // The inspect gestures end together, at the same instant, for the same reason: the finger
+        // has left the hand. `scrubRef` first so a re-entrant render cannot see a live scrub on a
+        // dragging pointer.
+        scrubRef.current = null
+        clearCard()
+        // ⭐ The payoff: `carriedId`, not `pressed.id`. The ghost and the prominent display finally
+        // name the same card, because the payload is chosen HERE — after the scrub — instead of at
+        // `pointerdown`, before it.
+        startCardDrag?.(pressed.carriedId, e)
+        return
+      }
     }
+
     const scrub = scrubRef.current
     if (scrub === null || scrub.pointerId !== e.pointerId) return
     // `- hoverShiftXPx` un-does the hovered fan's inward slide before asking the (centre-relative)
@@ -669,6 +786,10 @@ function CombatViewerHand({
     const id = hand[index]
     if (id === undefined) return
     scrub.lastIndex = index
+    // ⭐⭐ [Live report, this round] The scrub now also moves what the press is CARRYING, so a drag
+    // started after it picks up the card the player is actually looking at. In the non-placement
+    // mode `carriedId` is simply never read — the same one line, no branch.
+    if (pressed !== null && pressed.pointerId === e.pointerId) pressed.carriedId = id
     // `select`, not `toggle`: scrubbing back over the card the hold opened must keep showing it.
     selectCard(id)
   }
@@ -754,17 +875,29 @@ function CombatViewerHand({
             }}
             onPointerDown={(e) => {
               lastPointerTypeRef.current = e.pointerType
-              // ⭐ [Live report, this task] UNCHANGED and deliberately FIRST: the drag still begins
-              // on this very `pointerdown`, with this card's payload, before anything below runs —
-              // `startDrag` then owns the gesture through its own `window` listeners and nothing
-              // this file does afterwards can reach it. That is what lets the hold be armed too
-              // (the `return` that used to be here is gone) without the drag changing at all.
-              if (startCardDrag !== null) startCardDrag(id, e)
+              // One pointer owns the press — the identical discipline `useLongPressHover` and
+              // `useClusterLift` already apply, and it matters more now than it did: a second finger
+              // landing mid-gesture must not reset `dragStarted` and start a SECOND drag with a
+              // different card. A repeat event from the SAME pointer (a mouse's second button) falls
+              // through, so the mouse path below is unchanged.
+              const inFlight = pressedCardRef.current
+              if (inFlight !== null && inFlight.pointerId !== e.pointerId) return
+              // ⭐⭐ [Live report, this round] The drag is DEFERRED for a thumb and only for a thumb.
+              // A mouse (and any pointer that does not name its type) still starts its drag right
+              // here, on `pointerdown`, with this card's payload, byte-identically. A touch/pen press
+              // starts nothing yet: it belongs to the hold and the scrub until it leaves the hand
+              // upward, and `handleCardPointerMove` is what hands it over — with whatever card the
+              // scrub has since landed on. The premise the previous round's "the drag is not
+              // deferred" argument rested on is exactly what the user has now overruled: *"The drag
+              // and drop should only start after moving the thumb upwards away from the card hand."*
+              if (startCardDrag !== null && !deferredDragPointer(e)) startCardDrag(id, e)
               pressedCardRef.current = {
                 pointerId: e.pointerId,
                 id,
+                carriedId: id,
                 originX: e.clientX,
                 originY: e.clientY,
+                dragStarted: false,
               }
               longPressSelect.onPointerDown(e)
             }}

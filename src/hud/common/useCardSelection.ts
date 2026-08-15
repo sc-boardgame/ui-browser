@@ -63,9 +63,11 @@
  * *"make the prominent display disappear once we drag the card away from the hand"*
  * (`hud/combat/CombatHands.tsx`'s own header carries the full state machine). That is a **mid-press**
  * dismissal: no `pointerdown` lands outside anything — the finger never lifted — so the document
- * listener above cannot be the one to do it, and the gesture that must do it (travel past
- * `CLICK_TRAVEL_THRESHOLD_PX` while a drag is in flight) has no `CardId` to hand, so `toggle` cannot
- * express it either. `clear()` is that write, and it lives beside the other two rather than as a
+ * listener above cannot be the one to do it, and the gesture that must do it has no `CardId` to hand,
+ * so `toggle` cannot express it either. (⭐ A follow-up live report moved WHICH gesture that is —
+ * from "any travel past `CLICK_TRAVEL_THRESHOLD_PX` while a drag is already in flight" to "the thumb
+ * rose out of the hand, which is what STARTS the drag"; see `combatHandDragEscapePx`. `clear`'s
+ * contract is untouched by that, which is the point of it living here.) `clear()` is that write, and it lives beside the other two rather than as a
  * direct `useUiStore.setSelectedCardId(null)` in the component so that the answer to "what closes the
  * prominent display?" stays readable from ONE header (H4's real content — it is about two rules
  * drifting, not merely about two listeners).

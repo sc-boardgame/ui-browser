@@ -44,6 +44,7 @@
  * card sized off `--ui-scale` at an odd, non-round pixel width anyway. The fit on a short viewport is
  * the overflow tier's job now, not the scale's.
  */
+import { COMBAT_HAND_OVERFLOW, visiblePx } from '../common/bottomOverflow'
 import { DEFAULT_HAND_CONFIG, handContainerWidth, handHoverStep, handRestStep } from '../common/handLayout'
 import type { HandLayoutConfig } from '../common/handLayout'
 import { isPhoneSizedViewport } from '../common/phoneViewport'
@@ -463,6 +464,63 @@ export function combatHandHoverShiftPx(
   // `< 0 ? … : 0` rather than `Math.min(0, …)`: the latter yields `-0` for a zero shift, which is a
   // different value to `Object.is` (and to a strict test) while being invisible in a px string.
   return shift < 0 ? shift : 0
+}
+
+/**
+ * ⭐⭐ PURE. **How far a finger must rise before a press on a hand card becomes a DRAG** — the
+ * discrimination rule between the two touch gestures that now share one continuous press during
+ * card placement (live mobile report: *"the „swiping" over the card hand for quickly switching the
+ * cards in the prominent view does not work (as it collides with the drag and drop). The drag and
+ * drop should only start after moving the thumb upwards away from the card hand"*).
+ *
+ * `CombatHands.tsx`'s header carries the whole state machine; this function owns only the NUMBER,
+ * and the reason it is a number rather than an angle or a rectangle.
+ *
+ * ## It is a band exit, expressed as a relative displacement
+ *
+ * "Upwards away from the card hand" is most honestly stated geometrically — *the finger has left
+ * the hand's band* — and the band's height is known exactly:
+ * `visiblePx(cardHeightPx, COMBAT_HAND_OVERFLOW, 'rest')` is the resting fan's on-screen strip
+ * (117px at the shipped 105 × 162 combat card), which is also the viewer cluster's own declared box
+ * height in `CombatHands.tsx`. A press lands somewhere INSIDE that strip, uniformly-ish; the
+ * expected distance from an arbitrary point in it to its top edge is half its height. So: **half
+ * the resting band, measured upward from the press origin.**
+ *
+ * ## Why relative-to-the-press and not an absolute `rect.top` test
+ *
+ * The previous round rejected geometric tests for two stated reasons, and stating the rule this way
+ * answers both rather than ignoring them:
+ *
+ *  1. *"it depends on layout this component would have to measure every move"* — it does not. This
+ *     is arithmetic on the press origin, which is already tracked. **Zero** `getBoundingClientRect`
+ *     calls per `pointermove`.
+ *  2. *"the box is not even a stable target — a tap-lifted fan is wider than a resting one"* — and
+ *     TALLER: a tap-lifted card floats above the cluster box entirely (`COMBAT_HAND_OVERFLOW`'s
+ *     `clusterHover` is 0.88 against `rest`'s 0.72), so a finger pressing a lifted card can already
+ *     be ABOVE `rect.top` and an absolute band-exit test would fire a drag on the first pixel of
+ *     movement. A displacement from the press origin has no such failure mode: wherever the band is
+ *     and however tall it currently is, the finger still has to travel this far, upward, from where
+ *     it actually pressed.
+ *
+ * ## Why it is a signed vertical distance and NOT an axis test (`|dy| > |dx|`)
+ *
+ * A drag aimed at a skirmish slot up and to the LEFT has a horizontal component as large as its
+ * vertical one — `|dy| > |dx|` would refuse to start it, which is the plain "grab a card and place
+ * it" gesture failing. So horizontal displacement is not in the test at all: only *how far up*. A
+ * scrub, conversely, is a slide ALONG a 117px-tall band and does not need to leave it; a thumb
+ * arcing across the fan drifts tens of pixels vertically, comfortably under this bound, and the
+ * moment it does exceed it, it has genuinely left the hand and "drag" is the right reading.
+ *
+ * ## Ordering against the repo's ONE click-vs-drag boundary
+ *
+ * This is deliberately much LARGER than `CLICK_TRAVEL_THRESHOLD_PX` (5px) and does not replace it —
+ * they are ordered, not competing. 5px still ends the hold and the tap (`useLongPressHover` /
+ * `useClusterLift`, unchanged, one boundary as before); this second, larger one is the extra
+ * evidence the DRAG asks for before taking a finger away from a gesture that is already running.
+ * Under 5px, nothing at all happens: a still thumb keeps inspecting.
+ */
+export function combatHandDragEscapePx(cardHeightPx: number): number {
+  return Math.round(visiblePx(cardHeightPx, COMBAT_HAND_OVERFLOW, 'rest') / 2)
 }
 
 /**

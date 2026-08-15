@@ -27,18 +27,26 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { handContainerWidth, handHoverStep, handRestStep } from '../common/handLayout'
+import {
+  handCardHeight,
+  handContainerWidth,
+  handHoverStep,
+  handRestStep,
+} from '../common/handLayout'
 import {
   COMBAT_COMMANDS_PHONE_RESERVE_PX,
   COMBAT_COMMANDS_RESERVE_PX,
   COMBAT_HAND_CONFIG,
   COMBAT_HANDS_EDGE_PADDING_PX,
   COMBAT_HAND_MAX_WIDTH_VW_FRACTION,
+  combatHandDragEscapePx,
   combatHandHoverMaxFanSpanPx,
   combatHandHoverShiftPx,
   combatHandHoverStep,
   combatHandMaxFanWidthPx,
 } from './combatHandConfig'
+import { COMBAT_HAND_OVERFLOW, visiblePx } from '../common/bottomOverflow'
+import { CLICK_TRAVEL_THRESHOLD_PX } from '../../scene/sceneConstants'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -524,5 +532,49 @@ describe('COMBAT_COMMANDS_PHONE_RESERVE_PX is mirrored by the real CSS phone ove
 
   it('is strictly smaller than the desktop reserve — the whole reason the hover cap needs a phone-specific number', () => {
     expect(COMBAT_COMMANDS_PHONE_RESERVE_PX).toBeLessThan(COMBAT_COMMANDS_RESERVE_PX)
+  })
+})
+
+/**
+ * ⭐⭐ [Live report, the deferred drag] The discrimination rule's own number. `CombatHands.tsx`'s
+ * behaviour around it is proven in `CombatHands.touch.test.tsx` with real `PointerEvent`s; what is
+ * asserted here is the only thing that is a pure-geometry question — that it really is derived from
+ * the hand's band rather than being a magic number, and that it sits on the correct side of the
+ * repo's ONE click-vs-drag boundary.
+ */
+describe('combatHandDragEscapePx — how far up a thumb must go before a press becomes a drag', () => {
+  const CARD_H = Math.round(handCardHeight(COMBAT_HAND_CONFIG))
+
+  it('is exactly half the resting fan band, derived — not a pinned pixel (H9)', () => {
+    expect(combatHandDragEscapePx(CARD_H)).toBe(
+      Math.round(visiblePx(CARD_H, COMBAT_HAND_OVERFLOW, 'rest') / 2),
+    )
+  })
+
+  it('is strictly larger than CLICK_TRAVEL_THRESHOLD_PX — the two thresholds are ORDERED, not competing', () => {
+    // 5px still ends the hold and the tap; this one, much later, is the extra evidence the DRAG
+    // asks for before taking the finger away from a gesture that is already running.
+    expect(combatHandDragEscapePx(CARD_H)).toBeGreaterThan(CLICK_TRAVEL_THRESHOLD_PX)
+  })
+
+  it('is strictly smaller than the band itself — a thumb never has to leave the screen to drag', () => {
+    expect(combatHandDragEscapePx(CARD_H)).toBeLessThan(
+      visiblePx(CARD_H, COMBAT_HAND_OVERFLOW, 'rest'),
+    )
+  })
+
+  it('is pure, monotone and never negative for any card height', () => {
+    const heights = [0, 1, 40, 100, CARD_H, 400]
+    for (const h of heights) {
+      const v = combatHandDragEscapePx(h)
+      expect(Number.isFinite(v)).toBe(true)
+      expect(v).toBeGreaterThanOrEqual(0)
+      expect(combatHandDragEscapePx(h)).toBe(v)
+    }
+    for (let i = 1; i < heights.length; i += 1) {
+      expect(combatHandDragEscapePx(heights[i]!)).toBeGreaterThanOrEqual(
+        combatHandDragEscapePx(heights[i - 1]!),
+      )
+    }
   })
 })

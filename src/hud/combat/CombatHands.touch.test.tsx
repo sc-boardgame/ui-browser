@@ -19,18 +19,30 @@
  * And the fifth case, which is this surface's own and has no counterpart in the bottom HUD: while a
  * card is a **combat drag source** the press is SHARED with the drag controller.
  *
- * > ⭐⭐ CORRECTION (live mobile report): *"On mobile the 'hold' to open prominent preview does not
+ * > ⭐⭐ CORRECTION 1 (live mobile report): *"On mobile the 'hold' to open prominent preview does not
  * > work. Probably collides with the drag drop feature for placing cards. Make sure that they are
  * > compatible. For this make the prominent display disappear once we drag the card away from the
  * > hand. This only applies to the moment where we need to place cards."*
  * >
  * > Section 5 below used to assert the opposite of the report — that a hold during placement opens
- * > nothing — which is exactly the reported bug, written down as a passing test. It is rewritten
- * > here into the sequential state machine `CombatHands.tsx`'s header now documents: `pointerdown`
- * > starts the drag (unchanged) AND arms the hold; a still finger opens the peek at
- * > `SELECT_PRESS_MS`; the first travel past `CLICK_TRAVEL_THRESHOLD_PX` closes the peek and leaves
- * > the drag running. The scrub stays unarmed during placement, and that is now asserted as a rule
- * > with a reason rather than as a side effect of disarming everything.
+ * > nothing — which is exactly the reported bug, written down as a passing test. It was rewritten
+ * > into a sequential state machine in which `pointerdown` still started the drag and the first
+ * > travel past `CLICK_TRAVEL_THRESHOLD_PX` closed the peek; the scrub stayed disarmed.
+ *
+ * > ⭐⭐ CORRECTION 2 (live mobile report, this round): *"The hold -> prominent view now works, but
+ * > the „swiping" over the card hand for quickly switching the cards in the prominent view does not
+ * > work (as it collides with the drag and drop). The drag and drop should only start after moving
+ * > the thumb upwards away from the card hand."*
+ * >
+ * > Section 5's "the scrub is NOT armed during placement" block was, again, the reported bug written
+ * > down as a passing test. It is gone, and with it the assertion that `startDrag` fires on
+ * > `pointerdown` for a finger. What replaces both: the drag is DEFERRED until the thumb rises past
+ * > `combatHandDragEscapePx` (`combatHandConfig.ts` — the discrimination rule, with the argument for
+ * > its shape), sideways travel scrubs exactly as it does outside placement, and the drag that
+ * > eventually starts carries **the card the scrub landed on**. Everything about the drag's END —
+ * > the real controller, the real release, the card landing in `skirmishes[0].attackerCards` and
+ * > leaving the hand — is still proven here against the shipping controller, because deferring the
+ * > START is exactly the kind of change that could break it.
  *
  * Nothing here stubs a viewport width, a user agent or `ontouchstart`: every gate under test is a
  * `pointerType` gate (hazard H6). The one thing that IS stubbed is `getBoundingClientRect` on the
@@ -68,7 +80,12 @@ import { CombatDragProvider } from './CombatDragContext'
 import { useCombatDragStore } from './combatDragStore'
 import { getCombatPointer } from './combatDragPointer'
 import { resolveCombatRelease } from './combatDrop'
-import { COMBAT_HAND_CONFIG, combatHandHoverStep, combatHandMaxFanWidthPx } from './combatHandConfig'
+import {
+  COMBAT_HAND_CONFIG,
+  combatHandDragEscapePx,
+  combatHandHoverStep,
+  combatHandMaxFanWidthPx,
+} from './combatHandConfig'
 import { CombatHands } from './CombatHands'
 import type { CombatSkirmish, CombatState } from './combatTypes'
 
@@ -493,7 +510,7 @@ describe('a press that travels does neither — H5, one threshold for both gestu
 })
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
-// 5. ⭐⭐ One press, TWO PHASES — the hold and the placement drag share a finger (live report)
+// 5. ⭐⭐ One press, TWO PHASES — the hold, the SCRUB and the placement drag share a finger
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 function emptyCards() {
@@ -521,12 +538,18 @@ function placementBattle(): CombatState {
   })
 }
 
-/** Far enough to be unambiguously past `CLICK_TRAVEL_THRESHOLD_PX` (5px) in the one direction that
- *  cannot be confused with a scrub: straight up, out of the hand, toward the board. */
+/** ⭐⭐ [Live report, this round] The discrimination rule's own number, imported rather than
+ *  hard-coded — the component derives it from the same `cardHeightPx` this file already computes,
+ *  so retuning `COMBAT_HAND_OVERFLOW.rest` moves both together (hazard H9: never a pinned pixel
+ *  that only agrees with the implementation today). */
+const ESCAPE_PX = combatHandDragEscapePx(CARD_H_PX)
+
+/** Straight up and clear of the hand — the one direction that means "drag" and cannot be confused
+ *  with a scrub. Deliberately far past `ESCAPE_PX`, since the boundary itself has its own test. */
 const AWAY_Y = CLUSTER_RECT.top - 240
 
-describe('hold-to-open DURING placement — the reported bug', () => {
-  it('⭐ a hold of SELECT_PRESS_MS opens the prominent display on a card that IS a drag source', () => {
+describe('hold-to-open DURING placement — still open, and now with the scrub back', () => {
+  it('a hold of SELECT_PRESS_MS opens the prominent display on a card that IS a drag source', () => {
     const startDrag = vi.fn()
     useCombatStore.setState(placementBattle())
     render(startDrag)
@@ -537,20 +560,53 @@ describe('hold-to-open DURING placement — the reported bug', () => {
     expect(document.querySelector('.hud-card-enlarged--prompt')).not.toBeNull()
   })
 
-  it('…and the drag still starts on the SAME pointerdown, before the hold, exactly as it always did', () => {
+  it('⭐⭐ THE REPORTED BUG: holding, then swiping sideways, SWITCHES which card is prominent', () => {
+    // *"the „swiping" over the card hand for quickly switching the cards in the prominent view does
+    // not work (as it collides with the drag and drop)."* This is section 3's gesture, performed
+    // during placement — the exact case that used to dismiss the display instead of scrubbing it.
+    const startDrag = vi.fn()
+    useCombatStore.setState(placementBattle())
+    render(startDrag)
+    holdOpen(0)
+    expect(selected()).toBe(HAND[0])
+    for (const target of [1, 2, 3, 4, 2, 0]) {
+      dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(target) })
+      expect(selected()).toBe(HAND[target])
+      expect(enlargedEl()).not.toBeNull()
+    }
+    // The ART follows too — a different card, not just a different class.
+    dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(4) })
+    expect(enlargedSrc()).toBe(`/assets/cards/combat/${HAND[4]}.jpg`)
+    // …and no amount of sideways travel has started a drag.
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('the prominent box does not move as the scrub walks the fan, during placement either', () => {
+    useCombatStore.setState(placementBattle())
+    render()
+    holdOpen(2)
+    const rect = enlargedRect()
+    expect(rect).not.toBeNull()
+    for (const target of [0, 4, 1, 3]) {
+      dispatchPointer(handCards()[2]!, 'pointermove', { x: xOnCard(target) })
+      expect(enlargedRect()).toEqual(rect)
+    }
+  })
+
+  it('⭐ the drag is DEFERRED: pointerdown alone starts nothing at all', () => {
     const startDrag = vi.fn()
     useCombatStore.setState(placementBattle())
     render(startDrag)
     dispatchPointer(handCards()[0]!, 'pointerdown', { x: xOnCard(0) })
-    // Not deferred, not delayed, not re-issued after the hold: one call, at pointerdown, with this
-    // card's payload. This is the assertion that keeps the drag byte-identical.
-    expect(startDrag).toHaveBeenCalledTimes(1)
-    expect(startDrag.mock.calls[0][0]).toMatchObject({ kind: 'combatCard', cardId: HAND[0] })
+    // The premise the previous round rested on, inverted by the live report: *"The drag and drop
+    // should only start after moving the thumb upwards away from the card hand."*
+    expect(startDrag).not.toHaveBeenCalled()
     advance(SELECT_PRESS_MS)
-    expect(startDrag).toHaveBeenCalledTimes(1)
+    expect(startDrag).not.toHaveBeenCalled()
+    expect(selected()).toBe(HAND[0])
   })
 
-  it('a release without travel leaves the display open — the ordinary hold-to-open outcome', () => {
+  it('a release without leaving the hand leaves the display open and starts no drag at all', () => {
     const startDrag = vi.fn()
     useCombatStore.setState(placementBattle())
     render(startDrag)
@@ -559,6 +615,7 @@ describe('hold-to-open DURING placement — the reported bug', () => {
     clickOn(handCards()[2]!)
     expect(selected()).toBe(HAND[2])
     expect(enlargedEl()).not.toBeNull()
+    expect(startDrag).not.toHaveBeenCalled()
     // And the press that opened it was not a tap, so the fan did not also lift (`cancelTap`).
     expect(liftYs()).toEqual(Array(COUNT).fill(REST_Y))
   })
@@ -574,82 +631,259 @@ describe('hold-to-open DURING placement — the reported bug', () => {
     outside.remove()
   })
 
-  it('jitter under the threshold does NOT dismiss it — a still finger is still inspecting', () => {
+  it('jitter under the threshold does nothing — a still thumb keeps inspecting', () => {
+    const startDrag = vi.fn()
     useCombatStore.setState(placementBattle())
-    render()
+    render(startDrag)
     holdOpen(1)
     dispatchPointer(handCards()[1]!, 'pointermove', {
       x: xOnCard(1) + CLICK_TRAVEL_THRESHOLD_PX,
-      y: CLUSTER_RECT.top,
+      y: CLUSTER_RECT.top - CLICK_TRAVEL_THRESHOLD_PX,
     })
     expect(selected()).toBe(HAND[1])
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+})
+
+describe('the discrimination rule — sideways is a scrub, upward is a drag', () => {
+  it('⭐ sideways movement NEVER starts a drag, however far it goes', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(placementBattle())
+    render(startDrag)
+    holdOpen(2)
+    dispatchPointer(handCards()[2]!, 'pointermove', { x: FAN_CENTRE_X - 5000 })
+    dispatchPointer(handCards()[2]!, 'pointermove', { x: FAN_CENTRE_X + 5000 })
+    expect(startDrag).not.toHaveBeenCalled()
   })
 
-  it('a press that travels BEFORE the hold fires opens nothing, then or ever — H5, unchanged', () => {
+  it('nor does a swipe with no hold behind it — sideways is sideways either way', () => {
     const startDrag = vi.fn()
     useCombatStore.setState(placementBattle())
     render(startDrag)
     dispatchPointer(handCards()[2]!, 'pointerdown', { x: xOnCard(2) })
+    dispatchPointer(handCards()[2]!, 'pointermove', { x: xOnCard(0) })
+    dispatchPointer(handCards()[2]!, 'pointermove', { x: xOnCard(4) })
+    expect(startDrag).not.toHaveBeenCalled()
+    expect(selected()).toBeNull()
+  })
+
+  it('nor does moving DOWN — only "away from the card hand" counts, and down is into it', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(placementBattle())
+    render(startDrag)
+    holdOpen(2)
+    dispatchPointer(handCards()[2]!, 'pointermove', {
+      x: xOnCard(2),
+      y: CLUSTER_RECT.top + ESCAPE_PX * 3,
+    })
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('⭐ the boundary is combatHandDragEscapePx: one pixel short is still an inspect, one pixel over is a drag', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(placementBattle())
+    render(startDrag)
+    holdOpen(1)
+    dispatchPointer(handCards()[1]!, 'pointermove', {
+      x: xOnCard(1),
+      y: CLUSTER_RECT.top - (ESCAPE_PX - 1),
+    })
+    expect(startDrag).not.toHaveBeenCalled()
+    // Well past the 5px click boundary already, and yet the display is untouched — the two
+    // thresholds are ordered, not competing.
+    expect(ESCAPE_PX - 1).toBeGreaterThan(CLICK_TRAVEL_THRESHOLD_PX)
+    expect(selected()).toBe(HAND[1])
+
+    dispatchPointer(handCards()[1]!, 'pointermove', { x: xOnCard(1), y: CLUSTER_RECT.top - ESCAPE_PX })
     expect(startDrag).toHaveBeenCalledTimes(1)
+    expect(selected()).toBeNull()
+  })
+
+  it('an upward drag with a LARGE horizontal component still counts — this is not an axis test', () => {
+    // A skirmish slot up and to the left: |dx| is far bigger than |dy|, and `|dy| > |dx|` would
+    // refuse the most ordinary placement gesture there is.
+    const startDrag = vi.fn()
+    useCombatStore.setState(placementBattle())
+    render(startDrag)
+    dispatchPointer(handCards()[4]!, 'pointerdown', { x: xOnCard(4) })
+    dispatchPointer(handCards()[4]!, 'pointermove', {
+      x: xOnCard(4) - 600,
+      y: CLUSTER_RECT.top - ESCAPE_PX,
+    })
+    expect(startDrag).toHaveBeenCalledTimes(1)
+    expect(startDrag.mock.calls[0][0]).toMatchObject({ kind: 'combatCard', cardId: HAND[4] })
+  })
+
+  it('⭐ moving up BEFORE the hold fires starts the drag and opens no preview, then or ever', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(placementBattle())
+    render(startDrag)
+    dispatchPointer(handCards()[2]!, 'pointerdown', { x: xOnCard(2) })
     advance(SELECT_PRESS_MS - 1)
     dispatchPointer(handCards()[2]!, 'pointermove', { x: xOnCard(2), y: AWAY_Y })
+    expect(startDrag).toHaveBeenCalledTimes(1)
+    expect(startDrag.mock.calls[0][0]).toMatchObject({ kind: 'combatCard', cardId: HAND[2] })
     advance(SELECT_PRESS_MS * 2)
     expect(selected()).toBeNull()
     expect(enlargedEl()).toBeNull()
-    // The drag was never re-issued either: still the one call from pointerdown.
+  })
+
+  it('⭐ once dragging, the press is LATCHED — sideways movement never resumes the scrub', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(placementBattle())
+    render(startDrag)
+    holdOpen(0)
+    dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(0), y: AWAY_Y })
     expect(startDrag).toHaveBeenCalledTimes(1)
+    expect(selected()).toBeNull()
+    // Back down INTO the fan and along it: the very movement that scrubbed a moment ago.
+    for (const target of [1, 2, 3, 4]) {
+      dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(target) })
+      expect(selected()).toBeNull()
+    }
+    // …and no second drag was started either.
+    expect(startDrag).toHaveBeenCalledTimes(1)
+  })
+
+  it('a second finger cannot hijack an in-flight gesture, before or after the drag starts', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(placementBattle())
+    render(startDrag)
+    holdOpen(0, 1)
+    // Finger 2 presses another card: it must not become the tracked press…
+    dispatchPointer(handCards()[3]!, 'pointerdown', { id: 2, x: xOnCard(3) })
+    // …and its moves must not scrub or drag.
+    dispatchPointer(handCards()[3]!, 'pointermove', { id: 2, x: xOnCard(4) })
+    dispatchPointer(handCards()[3]!, 'pointermove', { id: 2, x: xOnCard(3), y: AWAY_Y })
+    expect(startDrag).not.toHaveBeenCalled()
+    expect(selected()).toBe(HAND[0])
+    // Finger 1 still owns the gesture, and still both scrubs and drags.
+    dispatchPointer(handCards()[0]!, 'pointermove', { id: 1, x: xOnCard(2) })
+    expect(selected()).toBe(HAND[2])
+    dispatchPointer(handCards()[0]!, 'pointermove', { id: 1, x: xOnCard(2), y: AWAY_Y })
+    expect(startDrag).toHaveBeenCalledTimes(1)
+    expect(startDrag.mock.calls[0][0]).toMatchObject({ kind: 'combatCard', cardId: HAND[2] })
+  })
+
+  it('pointercancel mid-gesture leaves nothing stuck — no drag, and the next press works', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(placementBattle())
+    render(startDrag)
+    holdOpen(0)
+    dispatchPointer(handCards()[0]!, 'pointercancel', { x: xOnCard(0) })
+    // The cancelled press cannot drag any more, however far the (now untracked) pointer moves.
+    dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(0), y: AWAY_Y })
+    expect(startDrag).not.toHaveBeenCalled()
+    // …and a completely fresh press still holds, scrubs and drags.
+    holdOpen(1)
+    dispatchPointer(handCards()[1]!, 'pointermove', { x: xOnCard(3) })
+    expect(selected()).toBe(HAND[3])
+    dispatchPointer(handCards()[1]!, 'pointermove', { x: xOnCard(3), y: AWAY_Y })
+    expect(startDrag).toHaveBeenCalledTimes(1)
+    expect(startDrag.mock.calls[0][0]).toMatchObject({ kind: 'combatCard', cardId: HAND[3] })
+  })
+
+  it('pointerleave mid-gesture does the same', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(placementBattle())
+    render(startDrag)
+    dispatchPointer(handCards()[0]!, 'pointerdown', { x: xOnCard(0) })
+    // ⚠ `new PointerEvent('pointerleave')` is NOT how React delivers `onPointerLeave` — it
+    // synthesizes enter/leave from `pointerout`/`pointerover` plus `relatedTarget`. Dispatching the
+    // raw leave event reaches no handler at all, which would make this test pass for no reason.
+    act(() => {
+      handCards()[0]!.dispatchEvent(
+        new PointerEvent('pointerout', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: xOnCard(0),
+          clientY: CLUSTER_RECT.top,
+          relatedTarget: document.body,
+        }),
+      )
+    })
+    dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(0), y: AWAY_Y })
+    expect(startDrag).not.toHaveBeenCalled()
   })
 })
 
-describe('the handover — travel dismisses the peek and leaves the finger to the drag', () => {
-  it('⭐ hold, then move away: the display closes and the drag is still in flight and still tracking', () => {
+describe('⭐⭐ the payoff — the drag carries the card the scrub landed on', () => {
+  it('hold card 0, scrub to card 4, lift away: the payload is card 4, not card 0', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(placementBattle())
+    render(startDrag)
+    holdOpen(0)
+    dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(4) })
+    expect(selected()).toBe(HAND[4])
+    dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(4), y: AWAY_Y })
+    expect(startDrag).toHaveBeenCalledTimes(1)
+    // THE assertion of this whole round: the ghost and the prominent display named the same card.
+    expect(startDrag.mock.calls[0][0]).toMatchObject({ kind: 'combatCard', cardId: HAND[4] })
+    expect(startDrag.mock.calls[0][0]).not.toMatchObject({ cardId: HAND[0] })
+  })
+
+  it('and the ART on the payload is the scrubbed card’s too, not the pressed card’s', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(placementBattle())
+    render(startDrag)
+    holdOpen(3)
+    dispatchPointer(handCards()[3]!, 'pointermove', { x: xOnCard(1) })
+    dispatchPointer(handCards()[3]!, 'pointermove', { x: xOnCard(1), y: AWAY_Y })
+    expect(startDrag.mock.calls[0][0]).toMatchObject({
+      cardId: HAND[1],
+      art: `/assets/cards/combat/${HAND[1]}.jpg`,
+    })
+  })
+
+  it('⭐ end to end, with the REAL controller: the SCRUBBED card is the one that lands in the skirmish', () => {
     useCombatStore.setState(placementBattle())
     renderWithRealDrag()
     holdOpen(0)
-    expect(selected()).toBe(HAND[0])
-    expect(useCombatDragStore.getState().dragging).toBe(true)
+    dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(3) })
+    expect(selected()).toBe(HAND[3])
+    expect(useCombatDragStore.getState().dragging).toBe(false) // still inspecting
 
-    dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(0) + 30, y: AWAY_Y })
+    dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(3), y: AWAY_Y })
     expect(selected()).toBeNull()
     expect(enlargedEl()).toBeNull()
-    // The drag did not end, and the controller's own window listener saw the very move that closed
-    // the peek — the two are one gesture, handed over rather than restarted.
     expect(useCombatDragStore.getState().dragging).toBe(true)
     expect(useCombatDragStore.getState().payload).toMatchObject({
       kind: 'combatCard',
-      cardId: HAND[0],
+      cardId: HAND[3],
     })
-    expect(getCombatPointer()).toEqual({ clientX: xOnCard(0) + 30, clientY: AWAY_Y })
-  })
-
-  it('⭐ …and the drop then completes: the card is placed and leaves the hand', () => {
-    useCombatStore.setState(placementBattle())
-    renderWithRealDrag()
-    holdOpen(0)
-    dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(0) + 30, y: AWAY_Y })
+    // The controller's own window listener is live from this instant on.
+    expect(getCombatPointer()).toEqual({ clientX: xOnCard(3), clientY: AWAY_Y })
 
     // ONE controlled hit — `combatDrop.test.ts` owns proving that real coordinates resolve to real
-    // slots; what this file owns is that a hold-then-drag gesture still reaches the release path at
-    // all. Everything else about the release (the controller, the store action) is the real thing.
-    vi.mocked(resolveCombatRelease).mockReturnValueOnce({
+    // slots; what this file owns is that the gesture reaches the release path at all, carrying the
+    // right card. Everything else about the release is the real thing.
+    vi.mocked(resolveCombatRelease).mockImplementationOnce((payload) => ({
       kind: 'placeCard',
-      cardId: HAND[0],
+      cardId: (payload as { cardId: (typeof HAND)[number] }).cardId,
       row: 0,
       slot: 'standard',
-    })
-    dispatchPointer(handCards()[0]!, 'pointerup', { x: xOnCard(0) + 30, y: AWAY_Y })
+    }))
+    dispatchPointer(handCards()[0]!, 'pointerup', { x: xOnCard(3), y: AWAY_Y })
 
     expect(useCombatDragStore.getState().dragging).toBe(false)
-    expect(useCombatStore.getState().skirmishes[0]!.attackerCards.standard).toBe(HAND[0])
-    expect(useCombatStore.getState().hands.viewer).not.toContain(HAND[0])
+    expect(useCombatStore.getState().skirmishes[0]!.attackerCards.standard).toBe(HAND[3])
+    expect(useCombatStore.getState().hands.viewer).not.toContain(HAND[3])
+    // The card that was merely PRESSED is untouched — still in the hand.
+    expect(useCombatStore.getState().hands.viewer).toContain(HAND[0])
   })
+})
 
-  it('a plain drag — no hold at all — still places the card, exactly as before', () => {
+describe('the drag itself still works end to end, deferred or not', () => {
+  it('⭐ a plain drag — no hold at all — still places the card and removes it from the hand', () => {
     useCombatStore.setState(placementBattle())
     renderWithRealDrag()
     dispatchPointer(handCards()[1]!, 'pointerdown', { x: xOnCard(1) })
-    expect(useCombatDragStore.getState().dragging).toBe(true)
+    // Deferred: nothing yet.
+    expect(useCombatDragStore.getState().dragging).toBe(false)
     dispatchPointer(handCards()[1]!, 'pointermove', { x: xOnCard(1), y: AWAY_Y })
+    expect(useCombatDragStore.getState().dragging).toBe(true)
     expect(selected()).toBeNull()
     vi.mocked(resolveCombatRelease).mockReturnValueOnce({
       kind: 'placeCard',
@@ -659,38 +893,51 @@ describe('the handover — travel dismisses the peek and leaves the finger to th
     })
     dispatchPointer(handCards()[1]!, 'pointerup', { x: xOnCard(1), y: AWAY_Y })
     expect(useCombatStore.getState().skirmishes[1]!.attackerCards.reinforcement).toBe(HAND[1])
+    expect(useCombatStore.getState().hands.viewer).not.toContain(HAND[1])
   })
 
-  it('a peek left open by an EARLIER press also goes away once the next drag travels', () => {
+  it('after a completed drop the hand is usable again — the press guard cannot strand itself', () => {
+    // The one hazard the new "one pointer owns the press" rule introduces: the dropped card's
+    // element UNMOUNTS as part of the release, so if the press were only forgotten by that element's
+    // own handlers running afterwards, a stale entry would refuse every later press. (It is not:
+    // `pointerup` reaches the card's React handler before the controller's `window` listener applies
+    // the release.)
+    useCombatStore.setState(placementBattle())
+    renderWithRealDrag()
+    dispatchPointer(handCards()[1]!, 'pointerdown', { x: xOnCard(1) })
+    dispatchPointer(handCards()[1]!, 'pointermove', { x: xOnCard(1), y: AWAY_Y })
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({
+      kind: 'placeCard',
+      cardId: HAND[1],
+      row: 0,
+      slot: 'standard',
+    })
+    dispatchPointer(handCards()[1]!, 'pointerup', { x: xOnCard(1), y: AWAY_Y })
+    expect(useCombatStore.getState().hands.viewer).not.toContain(HAND[1])
+
+    // A fresh press on the (now four-card) hand still holds, scrubs and drags.
+    const remaining = useCombatStore.getState().hands.viewer
+    dispatchPointer(handCards()[0]!, 'pointerdown', { x: xOnCard(0), id: 3 })
+    advance(SELECT_PRESS_MS)
+    expect(selected()).toBe(remaining[0])
+    dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(0), y: AWAY_Y, id: 3 })
+    expect(useCombatDragStore.getState().dragging).toBe(true)
+    expect(useCombatDragStore.getState().payload).toMatchObject({ cardId: remaining[0] })
+  })
+
+  it('a peek left open by an EARLIER press goes away once the next press leaves the hand', () => {
     useCombatStore.setState(placementBattle())
     render()
     holdOpen(3)
     dispatchPointer(handCards()[3]!, 'pointerup', { x: xOnCard(3) })
     expect(selected()).toBe(HAND[3])
-    // A second, ordinary drag press on a different card: no hold, just travel.
+    // A second, ordinary drag press on a different card: no hold, just the upward escape.
     dispatchPointer(handCards()[0]!, 'pointerdown', { x: xOnCard(0) })
     dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(0), y: AWAY_Y })
     expect(selected()).toBeNull()
   })
-})
 
-describe('the scrub is NOT armed during placement — the one gesture that stays incompatible', () => {
-  it('sliding sideways after a hold DISMISSES rather than swapping — it never shows another card', () => {
-    useCombatStore.setState(placementBattle())
-    render()
-    holdOpen(0)
-    expect(selected()).toBe(HAND[0])
-    // The exact movement that scrubs when placement is NOT on offer (section 3's own gesture).
-    dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(4) })
-    // Not HAND[4], and not HAND[0] either: the drag's payload is fixed to HAND[0], so the display
-    // cannot follow the finger without lying about what is being carried. It closes instead.
-    expect(selected()).toBeNull()
-    // …and keeps closing: no later move re-opens anything.
-    dispatchPointer(handCards()[0]!, 'pointermove', { x: xOnCard(2) })
-    expect(selected()).toBeNull()
-  })
-
-  it('the moment placement stops being on offer, the scrub (and everything else) comes back', () => {
+  it('the moment placement stops being on offer, the scrub still works and nothing drags', () => {
     const startDrag = vi.fn()
     useCombatStore.setState(placementBattle())
     render(startDrag)
@@ -701,11 +948,22 @@ describe('the scrub is NOT armed during placement — the one gesture that stays
     expect(selected()).toBe(HAND[2])
     dispatchPointer(handCards()[2]!, 'pointermove', { x: xOnCard(4) })
     expect(selected()).toBe(HAND[4])
+    // …and moving up is not a drag either, because there is no drag to start.
+    dispatchPointer(handCards()[2]!, 'pointermove', { x: xOnCard(4), y: AWAY_Y })
     expect(startDrag).not.toHaveBeenCalled()
   })
 })
 
 describe('mouse during placement is byte-identical to before', () => {
+  it('⭐ a mouse drag still starts on pointerdown — the deferral is the thumb’s path only', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(placementBattle())
+    render(startDrag)
+    dispatchPointer(handCards()[1]!, 'pointerdown', { type: 'mouse', x: xOnCard(1) })
+    expect(startDrag).toHaveBeenCalledTimes(1)
+    expect(startDrag.mock.calls[0][0]).toMatchObject({ kind: 'combatCard', cardId: HAND[1] })
+  })
+
   it('a held mouse button opens nothing, however long it is held', () => {
     const startDrag = vi.fn()
     useCombatStore.setState(placementBattle())
@@ -737,8 +995,16 @@ describe('mouse during placement is byte-identical to before', () => {
     })
     dispatchPointer(handCards()[0]!, 'pointerdown', { type: 'mouse', x: xOnCard(0) })
     dispatchPointer(handCards()[0]!, 'pointermove', { type: 'mouse', x: xOnCard(0), y: AWAY_Y })
-    // The travel-dismissal is pointer-type-gated away from the mouse (H6): nothing changed for it.
+    // Neither the deferral nor the handover is reachable by a mouse (H6): nothing changed for it.
     expect(selected()).toBe(HAND[4])
+  })
+
+  it('a pointer that does not name its type keeps the pointerdown drag too — the allow-list, not `!== mouse`', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(placementBattle())
+    render(startDrag)
+    dispatchPointer(handCards()[1]!, 'pointerdown', { type: '', x: xOnCard(1) })
+    expect(startDrag).toHaveBeenCalledTimes(1)
   })
 })
 
