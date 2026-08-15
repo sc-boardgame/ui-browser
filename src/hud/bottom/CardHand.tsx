@@ -30,13 +30,12 @@
  * TODO(future): dragging a card from the hand onto the map is the DnD seam described in
  * docs .../04-main-viewport.md §5.4 — intentionally NOT built this iteration.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import type { CardId } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
-import { useUiStore } from '../../state/uiStore'
 import { useUiScale, scaledPx } from '../../state/uiScale'
 import { Card } from '../common/Card'
+import { useCardSelection } from '../common/useCardSelection'
 import { useLongPressHover } from '../common/useLongPressHover'
 import {
   DEFAULT_HAND_CONFIG,
@@ -78,11 +77,16 @@ export function CardHand() {
   const hand = useGameStore((s) => s.localPlayer.hand)
   const cfg = useHandConfig()
 
-  const selectedCardId = useUiStore((s) => s.selectedCardId)
-  const setSelectedCardId = useUiStore((s) => s.setSelectedCardId)
-
   const [handHovered, setHandHovered] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
+
+  // [Iteration 14, M8] Click-away dismiss and the click-to-select toggle are now the shared
+  // `useCardSelection` hook (docs .../iteration14/05-prominent-display-and-touch.md §3, hazard
+  // H4) — a faithful extraction of what used to be this component's own inline effect, so the
+  // hand, event cards in play, and technologies in play can share ONE `document`-level
+  // `pointerdown` listener instead of three competing ones. `uiStore.selectedCardId` is still the
+  // single global slot it always was; this component's own behaviour is unchanged.
+  const { selectedCardId, toggle: clickCard } = useCardSelection(containerRef)
 
   // [Iteration 13, M5] The fan's hover state, above, already fires natively on
   // `onPointerEnter`/`onPointerLeave` for a mouse — unchanged. This hook adds the gated
@@ -111,28 +115,6 @@ export function CardHand() {
   // where hovering the hand used to reflow BottomBar's EventCardsInPlay/
   // DrawDiscardPiles siblings sideways (Iteration 3 D2).
   const containerWidth = handContainerWidth(hand.length, cfg)
-
-  const clickCard = useCallback(
-    (id: CardId) => {
-      setSelectedCardId(selectedCardId === id ? null : id)
-    },
-    [selectedCardId, setSelectedCardId],
-  )
-
-  // Click-away dismiss: a pointerdown anywhere outside this hand's own container AND
-  // outside the (portaled, elsewhere-in-the-DOM) enlarged card clears the selection.
-  useEffect(() => {
-    if (selectedCardId === null) return
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as Node | null
-      if (!target) return
-      if (containerRef.current?.contains(target)) return
-      if (target instanceof Element && target.closest('.hud-card-enlarged')) return
-      setSelectedCardId(null)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [selectedCardId, setSelectedCardId])
 
   return (
     <div
