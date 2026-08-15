@@ -1,8 +1,22 @@
 /**
- * Leftmost segment of the bottom bar (docs .../05-component-specs.md §2.1): large
- * faction badge + leader name for the local player. Iteration 2 (docs
+ * Large faction badge + leader name for the local player. Iteration 2 (docs
  * .../iteration2/04-resources-and-faction-ui.md §3): the badge now renders the local
  * player's real hero art (`heroArt`) instead of the placeholder initials fill.
+ *
+ * [Live feedback, iteration 14 follow-up] *"Move the player icon + 'player name' out of the map
+ * viewport in the bottom left corner"* — resolved, on request, as "left of the play boundary, into
+ * the left rail's own screen column" (the maintainer's own sketch: a `rail | map` split, badge+name
+ * at the bottom of the rail column). This is a genuine departure from the rest of the floating HUD,
+ * which deliberately floats OVER the map (docs/agents/tasks/iteration14/README.md commitment 1) —
+ * this one element is pulled clear of it instead. `FactionPanel` no longer renders inside
+ * `BottomHud.tsx`'s left cluster (`.hud-bottom-hud__cluster--left`, `position: absolute` at
+ * `left: calc(var(--rail-w) + var(--hud-gap))` — squarely over the map); it renders as a bare
+ * sibling of the three clusters instead, and `.hud-faction-panel` (`FactionPanel.css`) is now
+ * `position: fixed; left: 0; width: var(--rail-w)` — the exact box `hud/left/LeftRail.css`'s
+ * `.hud-left-rail` occupies, so this panel's right edge sits at `--rail-w`, strictly left of
+ * `hud/PlayBoundary.css`'s own left edge (`--rail-w + --hud-gap`) — clear of the map viewport by
+ * construction, with a `--hud-gap` margin to spare. See `FactionPanel.css`'s own header for why
+ * `PlayBoundary.css` itself needed no change to express this.
  */
 import { useGameStore } from '../../state/gameStore'
 import { factionColorFromHeroArt } from '../../state/factions'

@@ -29,12 +29,17 @@
   gap: var(--hud-gap);
 }
 
-/* Left cluster: resource overview FIRST (doc §1.3, open question Q1's default — "move the entire
-   resource overview section further to the left" put it ahead of the faction panel, not just
-   ahead of the deleted buildable-unit grid). Anchored past the LeftRail, same left edge
-   `.hud-play-boundary` already uses (`hud/PlayBoundary.css`), so the two never collide.
-   `BuildableUnits`/`ModuleSlots` are still rendered here (M1 does not touch child components —
-   M2 deletes them) in their pre-existing relative order. */
+/* Left cluster: the Inventory button + the resource overview. Anchored past the LeftRail, same
+   left edge `.hud-play-boundary` already uses (`hud/PlayBoundary.css`), so the two never collide.
+
+   [Live feedback, iteration 14 follow-up] Two things changed here since the plan's original
+   "resource overview FIRST" (doc §1.3, open question Q1's default):
+     - `FactionPanel` no longer renders in this cluster at all — it moved OUT of the map viewport
+       entirely, to its own fixed position in the LeftRail's own column (`FactionPanel.css`'s own
+       header; `BottomHud.tsx`'s own header, item 1). This cluster now has exactly TWO children.
+     - The remaining two are DOM-ordered `<InventoryButton />` then `<ResourceSummaryPanel />` —
+       inverted from Q1's "resource overview first", on request ("swap places of inventory button
+       and resource overview" — `BottomHud.tsx`'s own header, item 3). */
 .hud-bottom-hud__cluster--left {
   left: calc(var(--rail-w) + var(--hud-gap));
 }

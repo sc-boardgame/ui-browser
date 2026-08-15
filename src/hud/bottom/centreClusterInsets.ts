@@ -40,46 +40,54 @@ import type { HandLayoutConfig } from '../common/handLayout'
 import { isPhoneSizedViewport } from '../common/phoneViewport'
 
 /**
- * The left cluster's own content width (px): resource panel + faction panel + Inventory button +
- * the two gaps between them. Everything is scaled by `--ui-scale`; `--rail-w`/`--hud-gap`
- * themselves are NOT folded in here — `centreClusterInsets` below references those two CSS custom
- * properties directly via `calc()` instead of re-deriving `--rail-w`'s own `vw`-clamp formula in
- * TypeScript (that formula is mirrored nowhere else in this codebase either —
- * `state/tokenBudget.test.ts` mirrors it locally for its own assertions, the same pattern used
- * here for the terms below).
+ * The left cluster's own content width (px): the resource panel + the Inventory button + the ONE
+ * gap between them. Everything is scaled by `--ui-scale`; `--rail-w`/`--hud-gap` themselves are
+ * NOT folded in here — `centreClusterInsets` below references those two CSS custom properties
+ * directly via `calc()` instead of re-deriving `--rail-w`'s own `vw`-clamp formula in TypeScript
+ * (that formula is mirrored nowhere else in this codebase either — `state/tokenBudget.test.ts`
+ * mirrors it locally for its own assertions, the same pattern used here for the term below).
  *
- * Neither `FactionPanel.tsx` nor `InventoryButton.tsx` exports a pure width function, and this
- * milestone's file scope is `hud/bottom/BottomHud.tsx`/`.css` (+ this sibling module), so the
- * three literal terms below cannot be `import`ed the way `bottomCardSizes.ts`'s functions are.
- * They are PORTED (not hand-derived) from `docs/agents/tasks/iteration14/verify-geometry.mjs`'s
- * own left-cluster breakdown (04-cards-piles-hand.md §2.3): the resource panel term (100) mirrors
- * `ResourceSummaryPanel.tsx`'s unexported `RESOURCE_FIELD_WIDTH_PX`; the badge term (56) mirrors
- * `FactionPanel.tsx`'s `BADGE_SIZE_PX`; the name (70) and button (92) terms are that script's own
- * measured footprints — the Inventory button's true width is intrinsic to its fixed "Inventory"
- * label, not a formula, so there is no more precise number to port. If any of the three owning
- * files' real sizes drift, this drifts with them silently — a known limitation of this
- * milestone's file-scope restriction, not an oversight.
+ * [Live feedback, iteration 14 follow-up — three related changes to this formula]
+ *  1. `FactionPanel` no longer renders in the left cluster at all — it moved OUT of the map
+ *     viewport entirely, to its own fixed position that shares no width budget with this cluster
+ *     (`FactionPanel.css`'s own header; `BottomHud.tsx`'s own header, item 1). The badge/gap/name
+ *     terms this function used to add (56 + 8 + 70 design-px) are GONE, not shrunk — there is no
+ *     longer a faction contribution here at either the desktop or the phone-compacted figure.
+ *  2. The Inventory button got bigger (`InventoryButton.css`'s own header: padding 6/10 -> 8/13,
+ *     font 11 -> 12) — the ported footprint below moves with it: 92 -> 104 (labeled, desktop),
+ *     36 -> 42 (label-less, phone). Same caveat as before: `InventoryButton.tsx` exports no pure
+ *     width function, and this milestone's file scope does not cover it, so this is a PORTED
+ *     estimate (see `InventoryButton.css`'s own header for how it was derived), not a formula. If
+ *     the button's real rendered size drifts from this estimate, this drifts with it silently — a
+ *     known limitation, not an oversight (unchanged from the original caveat this replaces).
+ *  3. The left cluster now has only TWO children (was three), so there is only ONE gap between
+ *     them (was two) — order does not matter for a width SUM, so the DOM-order swap
+ *     (`BottomHud.tsx`'s own header, item 3: Inventory button now renders before the resource
+ *     panel) changes nothing about this function's arithmetic.
  *
- * [Iteration 14, M1c] `isPhone` selects `verify-geometry.mjs`'s OTHER left-cluster formula, the one
- * that models 02-architecture.md §5's compaction: `FactionPanel.css`/`InventoryButton.css` hide the
- * leader's name and the button's label under `PHONE_MEDIA_QUERY`, so the name term and the
- * badge-to-name gap drop out, and the button's own footprint shrinks from 92 (label width) to 36
- * (its padding-only, label-less footprint) — both PORTED from that script's `left` term, not
- * re-derived. At 393×852 (scale 0.5) this evaluates to 110.0px; at 852×393 (scale ≈0.546, hazard
- * H9) to ≈119.9px — 04 §2.3's own phone rows.
+ * The resource panel term (100) still mirrors `ResourceSummaryPanel.tsx`'s unexported
+ * `RESOURCE_FIELD_WIDTH_PX`, PORTED from `docs/agents/tasks/iteration14/verify-geometry.mjs`'s own
+ * left-cluster breakdown, unchanged by this follow-up.
+ *
+ * [Iteration 14, M1c] `isPhone` still selects `verify-geometry.mjs`'s OTHER left-cluster formula,
+ * the one that models 02-architecture.md §5's compaction — now narrowed to ONE thing, since
+ * `FactionPanel`'s own phone rule was removed in this same follow-up (see that file's header for
+ * why the name no longer needs hiding once it owns its own column): `InventoryButton.css` still
+ * hides the button's label under `PHONE_MEDIA_QUERY`, so the button's own footprint shrinks from
+ * 104 (labeled) to 42 (its padding-only, label-less footprint) — both PORTED from
+ * `verify-geometry.mjs`'s `left` term, not re-derived. At 393×852 (scale 0.5) this evaluates to
+ * 81.0px; at 852×393 (scale ≈0.546, hazard H9) to ≈88.24px — 04 §2.3's own phone rows (as amended
+ * by this follow-up; the markdown table itself still shows the pre-follow-up figures).
  */
 export function leftClusterContentWidthPx(scale: number, isPhone: boolean): number {
   const resource = 100 * scale + 8 * scale + 2 // field (RESOURCE_FIELD_WIDTH_PX) + padding (--space-1 x2) + border (1px x2, unscaled)
+  const gap = 8 * scale // the ONE gap between the two remaining children
   if (isPhone) {
-    const badge = 56 * scale // BADGE_SIZE_PX, no gap/name — FactionPanel.css hides the name
-    const button = 36 * scale // InventoryButton's label-less footprint — InventoryButton.css hides the label
-    const gaps = 2 * (8 * scale) // still two gaps: resource<->faction, faction<->button
-    return resource + badge + button + gaps
+    const button = 42 * scale // InventoryButton's label-less footprint — InventoryButton.css hides the label
+    return resource + button + gap
   }
-  const faction = 56 * scale + 8 * scale + 70 * scale // badge (BADGE_SIZE_PX) + gap + name
-  const button = 92 * scale
-  const gaps = 2 * (8 * scale) // two --hud-gap-equivalent gaps between the three children
-  return resource + faction + button + gaps
+  const button = 104 * scale // InventoryButton's labeled footprint — see InventoryButton.css's own header
+  return resource + button + gap
 }
 
 /**

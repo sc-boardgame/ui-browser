@@ -1,10 +1,20 @@
 /* Inventory-overlay trigger — extracted from the deleted BuildableUnits.css's
    `.hud-buildable-units__open-build` verbatim (Iteration 14, M2). Selector renamed only; every
-   declaration is byte-identical (hazard H8, desktop identity). */
+   declaration was, at the time, byte-identical (hazard H8, desktop identity).
+   [Live feedback, iteration 14 follow-up] *"Make the inventory button a bit larger"* — that
+   byte-identity is deliberately broken here, on request. Padding: `6px 10px` -> `8px 13px`
+   (vertical +33%, horizontal +30%); `font-size`: `11px` -> `12px` (+~9%). A moderate bump, not a
+   redesign — "a bit larger" rather than "much larger" (the latter phrase is reserved for the card
+   clusters, docs/agents/tasks/iteration14/04-cards-piles-hand.md §1). Everything else (colors,
+   border, radius, letter-spacing, cursor, the `:hover` rule below) is untouched.
+   This changes the button's real rendered footprint, which `centreClusterInsets.ts`'s
+   `leftClusterContentWidthPx` ports as a literal (that module cannot import a width formula from
+   this file — see its own header) — updated in the same commit: 92px (labeled, desktop) -> 104px,
+   36px (label-less, phone) -> 42px. See that module's header for the estimate and its reasoning. */
 .hud-inventory-button {
   flex-shrink: 0;
-  padding: calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale));
-  font-size: 11px;
+  padding: calc(8px * var(--ui-scale)) calc(13px * var(--ui-scale));
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: #eaf3f1;

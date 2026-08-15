@@ -1,10 +1,37 @@
+/* [Live feedback, iteration 14 follow-up — FactionPanel.tsx's own header has the full story] Moved
+   OUT of the bottom HUD's left cluster and out of the map viewport entirely: `position: fixed`
+   (not `absolute` inside a cluster box any more — this is a bare child of `.hud-bottom-hud`, which
+   only supplies `position: fixed; inset: auto` context, nothing else) with the SAME box
+   `hud/left/LeftRail.css`'s `.hud-left-rail` occupies (`left: 0; width: var(--rail-w)`), so this
+   panel's right edge is exactly `--rail-w` — strictly left of `hud/PlayBoundary.css`'s own left
+   edge (`calc(var(--rail-w) + var(--hud-gap))`), which is the map viewport's visual boundary.
+   `bottom: var(--safe-bottom)` is the SAME anchor `BottomHud.css`'s `.hud-bottom-hud__cluster`
+   uses, so this panel lines up vertically with the Inventory button / resource overview row even
+   though it now sits in a different horizontal column from them. `box-sizing: border-box` keeps
+   the existing `padding` inside `--rail-w` rather than growing past it; `justify-content: center`
+   centers the badge/name column inside that width (its own `align-items: center` below already
+   centers them along the column's own cross axis). `pointer-events: auto` is kept for consistency
+   with every other bottom-HUD element re-enabling it on itself (`BottomHud.css`'s own header) even
+   though this panel has no click handler of its own — it costs nothing here: LeftRail's own
+   scrollable box (`.hud-left-rail`) stops at `bottom: calc(var(--bottom-h) + var(--safe-bottom))`,
+   strictly ABOVE this panel's own footprint (badge + gap + name, well under `--bottom-h` at every
+   reference viewport — see `bottomHudScaling.test.ts`'s "fit arithmetic — FactionPanel" block,
+   unaffected by this move), so the two boxes never overlap and this can never steal a rail scroll
+   gesture. */
 .hud-faction-panel {
+  position: fixed;
+  left: 0;
+  bottom: var(--safe-bottom);
+  width: var(--rail-w);
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: calc(4px * var(--ui-scale));
   padding: 0 var(--space-2);
   flex-shrink: 0;
+  pointer-events: auto;
 }
 
 .hud-faction-panel__name {
@@ -26,13 +53,36 @@
   padding-top: calc(3px * var(--ui-scale));
 }
 
-/* [Iteration 14, M1c, 02-architecture.md §5] Phone compaction: the leader's name is the one pure-
-   text term here and, together with InventoryButton.css's label, ~113px of the ~480px vs. 393px
-   overrun at 393×852. The badge above stays visible — nothing becomes unreachable, only the name
-   is dropped. PHONE_MEDIA_QUERY verbatim (hazard H6) — phoneViewport.test.ts enforces it; do not
-   hand-type these numbers. */
-@media (max-width: 767.98px), (max-height: 479.98px) {
-  .hud-faction-panel__name {
-    display: none;
-  }
-}
+/* [Live feedback, iteration 14 follow-up] The M1c phone-compaction rule that used to live here
+   (`display: none` on `.hud-faction-panel__name` under `PHONE_MEDIA_QUERY`) is REMOVED, not kept —
+   reasoned through, not silently deleted:
+     - The rule existed for ONE reason: at 393×852 the left cluster's three children (resource
+       panel + faction panel + Inventory button) totalled ~480px against a 393px viewport, and the
+       name (70px) + the badge-name gap (8px) were most of the ~134px this panel alone contributed
+       to that overrun (`centreClusterInsets.ts`'s old `leftClusterContentWidthPx`, pre-this-move).
+     - `FactionPanel` no longer lives in that cluster or shares its width budget AT ALL (see this
+       file's own header above) — it is now `position: fixed; width: var(--rail-w)`, an
+       independent box with no sibling competing for the space. The question "does the name fit"
+       is now local to THIS box alone, not "does the whole left cluster fit the viewport".
+     - It fits, at both phone reference viewports, with real margin: at 393×852 (scale 0.5) the
+       badge is 32px (`scaledPx(56, 0.5)` = 28, + 2×2px border) and the name's own `max-width` is
+       38px — both comfortably under `--rail-w`'s 70px floor MINUS its own `--space-2` padding
+       (62px content box); at 852×393 (scale ≈0.546) the numbers are 35px (`scaledPx(56, 0.546)` =
+       31, + 4px border) / 41.5px against a 106.5px `--rail-w` there. Vertically, the whole panel
+       (badge + gap + name) is ≈49.5px tall at 393×852 and ≈52.82px at 852×393 (the exact figure
+       `bottomHudScaling.test.ts`'s "fit arithmetic — FactionPanel" block already pins) — both well
+       under `--bottom-h` (100px / 65.5px there, margins ≈50.5px / ≈12.7px) — the same fit that
+       block already asserts and which this move does not change (the panel's OWN geometry — badge
+       size, gap, font, padding — is untouched; only its horizontal position moved).
+     - `InventoryButton.css`'s own `PHONE_MEDIA_QUERY` block (its `.hud-inventory-button__label`
+       rule) is UNCHANGED and still needed: that button remains a shared-budget member of the left
+       cluster together with `ResourceSummaryPanel` (`BottomHud.css`'s `.hud-bottom-hud__cluster--
+       left`), and — now bigger than before (this same follow-up enlarges it, see that file's own
+       header) — its labeled footprint leaves only ~24px of margin against the viewport width at
+       393×852 (`leftClusterContentWidthPx`'s desktop-formula figure vs. the phone one,
+       `BottomHud.centreInsets.test.ts`). That margin is real but thin, unlike this panel's, so the
+       button's compaction stays.
+   `hud/left/LeftRail.css`'s `.hud-left-rail` gets no `.hud-faction-panel` compaction rule to
+   mirror, for the same reason: nothing about this panel is tight any more. `phoneViewport.test.ts`
+   and `phoneCompaction.test.ts` are updated in the same commit to drop this file from the phone-
+   stylesheet inventory — see each file's own diff for what changed. */

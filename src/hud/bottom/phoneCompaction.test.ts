@@ -3,18 +3,28 @@
  * §5, "The phone" — the deliverable that spans FactionPanel.css/InventoryButton.css/BottomHud.tsx
  * but appeared in no milestone's owned-file list).
  *
- * §5's block does TWO things, and this file covers the first:
+ * §5's block originally did TWO things; this file now covers ONE and a half of them:
  *
- *   1. `FactionPanel.css`/`InventoryButton.css` hide their one pure-text term each
- *      (`.hud-faction-panel__name`, `.hud-inventory-button__label`) under `PHONE_MEDIA_QUERY`,
- *      verbatim (hazard H6 — `phoneViewport.test.ts` also enforces this at the sweep level). The
- *      faction badge and the Inventory button's own box both stay visible at every size — nothing
- *      becomes unreachable, only the two labels are dropped.
+ *   1. `InventoryButton.css` hides its one pure-text term (`.hud-inventory-button__label`) under
+ *      `PHONE_MEDIA_QUERY`, verbatim (hazard H6 — `phoneViewport.test.ts` also enforces this at the
+ *      sweep level). The button's own box stays visible at every size — nothing becomes
+ *      unreachable, only the label is dropped.
+ *
+ *      [Live feedback, iteration 14 follow-up] `FactionPanel.css`'s matching rule (hiding
+ *      `.hud-faction-panel__name`) is GONE, not merely untested — `FactionPanel` no longer renders
+ *      inside the bottom HUD's left cluster at all (it moved to its own fixed position, out of the
+ *      map viewport entirely — see `FactionPanel.tsx`/`FactionPanel.css`'s own headers), so it no
+ *      longer shares that cluster's width budget and no longer needs to compact for it. The
+ *      describe block that used to pin this rule is removed in the same commit, together with this
+ *      file's own dropped `hud/bottom/FactionPanel.css` entry from `phoneViewport.test.ts`'s
+ *      `PHONE_STYLESHEETS` list.
  *
  *   2. The centre cluster is raised onto its own full-width row. That is a TypeScript decision now
  *      (`centreClusterInsets.ts`), not a CSS one — see that module's header for why, and
  *      `BottomHud.centreInsets.test.ts`'s "the RESOLVED/APPLIED position" describe block for the
- *      test that proves it (hazard H6, the inline-style-vs-CSS-rule override trap).
+ *      test that proves it (hazard H6, the inline-style-vs-CSS-rule override trap). Unaffected by
+ *      the FactionPanel move — this item was always about the CENTRE cluster's own available
+ *      width, a separate concern from the left cluster's internal budget.
  *
  * Same idiom as `BottomBar.test.ts`/`hoverMediaQuery.test.ts`: `vite.config.ts` never processes
  * `.css` imports for the test build, so these assertions read the shipped CSS/TSX text directly
@@ -63,27 +73,16 @@ function mediaBlockBody(css: string, mediaQuery: string): string {
   return stripped.slice(openIdx + 1, i)
 }
 
-describe('FactionPanel.css — leader name: visible at desktop, hidden at phone (M1c)', () => {
-  const css = readOwned('FactionPanel.css')
-  const outsideMedia = stripComments(css).slice(0, stripComments(css).indexOf('@media'))
-
-  it('the base .hud-faction-panel__name rule (outside the phone block) has no display: none', () => {
-    const rule = ruleBody(outsideMedia, '.hud-faction-panel__name')
-    expect(rule).not.toMatch(/display:\s*none/)
-  })
-
-  it('carries PHONE_MEDIA_QUERY verbatim (hazard H6) and hides .hud-faction-panel__name inside it', () => {
-    expect(css).toContain(PHONE_MEDIA_QUERY)
-    const body = mediaBlockBody(css, PHONE_MEDIA_QUERY)
-    expect(ruleBody(body, '.hud-faction-panel__name')).toMatch(/display:\s*none;/)
-  })
-
-  it('the phone block does not also hide the badge or the whole panel — only the name is dropped, nothing becomes unreachable', () => {
-    const body = mediaBlockBody(css, PHONE_MEDIA_QUERY)
-    expect(body).not.toMatch(/\.hud-faction-panel\s*\{/)
-    expect(body).not.toMatch(/hud-faction-badge/)
-  })
-})
+// [Live feedback, iteration 14 follow-up] The `'FactionPanel.css — leader name: visible at
+// desktop, hidden at phone (M1c)'` describe block that used to live here is REMOVED, not merely
+// disabled — `FactionPanel.css` no longer carries a `PHONE_MEDIA_QUERY` block at all (see that
+// file's own header for the full reasoning: the panel moved out of the left cluster's shared width
+// budget entirely, and comfortably fits its own dedicated `--rail-w` column and `--bottom-h` band
+// at both phone reference viewports without compacting). Asserting `PHONE_MEDIA_QUERY` absence here
+// would duplicate `phoneViewport.test.ts`'s own sweep (which now excludes this file from
+// `PHONE_STYLESHEETS` and independently asserts NO stylesheet outside that list carries a
+// width/height breakpoint) — that is the one test that should fail if this rule is ever silently
+// reintroduced, not this file.
 
 describe('InventoryButton.css — "Inventory" label: visible at desktop, hidden at phone (M1c)', () => {
   const css = readOwned('InventoryButton.css')

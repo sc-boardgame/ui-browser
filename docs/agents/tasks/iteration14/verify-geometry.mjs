@@ -83,6 +83,21 @@ for (const [w, h] of VIEWPORTS) {
 }
 
 console.log('=== 04-cards-piles-hand.md §2.3 — horizontal fit, 7-card hand ===\n')
+// [Live feedback, iteration 14 follow-up — see docs/agents/tasks/iteration14/README.md's sibling
+// task notes] Four related changes to the bottom-left cluster invalidate this block's OLD left-
+// cluster formula (the one 04 §2.3's markdown table still shows, unamended):
+//   1. FactionPanel moved OUT of the left cluster entirely (its own fixed position, out of the map
+//      viewport) — its badge/gap/name terms (56 + 8 + 70 design-px) are gone, not shrunk.
+//   2. The Inventory button got bigger (padding 6/10 -> 8/13, font 11 -> 12) — its ported footprint
+//      moves from 92 to 104 (labeled, desktop) / 36 to 42 (label-less, phone).
+//   3. The left cluster now has only two children (resource panel + Inventory button, swapped to
+//      Inventory-first by DOM order — order does not affect this SUM), so only ONE gap remains
+//      (was two).
+//   4. FactionPanel's own phone-compaction rule (hiding the leader's name) is REMOVED — it no
+//      longer shares this cluster's width budget, so nothing here models it any more. Only the
+//      Inventory button's label still compacts on phone.
+const INVENTORY_BUTTON_FOOTPRINT_PX = 104 // labeled, desktop — was 92 (InventoryButton.css's own header)
+const INVENTORY_BUTTON_FOOTPRINT_PHONE_PX = 42 // label-less, phone — was 36
 for (const [w, h] of VIEWPORTS) {
   const s = uiScale(w, h)
   const hw = handCardWidthPx(w, h, s)
@@ -94,10 +109,11 @@ for (const [w, h] of VIEWPORTS) {
   const piles = 2 * pileCardWidthPx(w, h, s) + 8 * s
   const right = restSpan + overshoot + 8 * s + piles
 
-  // 02-architecture.md §5: the phone compaction drops the leader name and the button's label.
+  // Left cluster: resource panel + Inventory button + one gap. Phone-sized viewports still use the
+  // button's label-less (compacted) footprint (InventoryButton.css's own PHONE_MEDIA_QUERY block).
   const left = isPhone(w, h)
-    ? RESOURCE_FIELD_WIDTH_PX * s + 8 * s + 2 + 56 * s + 36 * s + 2 * (8 * s)
-    : RESOURCE_FIELD_WIDTH_PX * s + 8 * s + 2 + (56 * s + 8 * s + 70 * s) + 92 * s + 2 * (8 * s)
+    ? RESOURCE_FIELD_WIDTH_PX * s + 8 * s + 2 + INVENTORY_BUTTON_FOOTPRINT_PHONE_PX * s + 8 * s
+    : RESOURCE_FIELD_WIDTH_PX * s + 8 * s + 2 + INVENTORY_BUTTON_FOOTPRINT_PX * s + 8 * s
 
   // 02-architecture.md §5: on a phone the centre cluster is RAISED to its own full-width row
   // above the other two, so it does not compete with them for horizontal space.

@@ -5,8 +5,15 @@
  * Extracted out of the deleted `BuildableUnits.tsx` (its own `hud-buildable-units__open-build`
  * button, `BuildableUnits.tsx:122-143` on the pre-M2 tree). The tile grid and its per-tile drag
  * (`useUnitBuildDrag` → `handleBuildUnitDrop`) are deleted outright — the *ask* is "only keep the
- * inventory button" — but the button itself, its `title`, and the overlay it opens are carried
- * over BYTE-IDENTICAL (hazard H8, desktop identity; this milestone's done-when #1).
+ * inventory button" — and, at the time (M2), the button itself, its `title`, and the overlay it
+ * opens were carried over BYTE-IDENTICAL (hazard H8, desktop identity; that milestone's done-when
+ * #1).
+ *
+ * [Live feedback, iteration 14 follow-up] *"Make the inventory button a bit larger"* — the visual
+ * size (`InventoryButton.css`'s padding/font-size) is now DELIBERATELY not byte-identical to the
+ * old `BuildableUnits` button any more; see that file's own header for the before/after numbers.
+ * What stays byte-identical, on the maintainer's explicit instruction, is `INVENTORY_BUTTON_LABEL`
+ * below — the `title`/`aria-label` sentence — untouched by this or any later resize.
  *
  * The `<BuildOverlay />` mount moves here too: it was mounted unconditionally by `BuildableUnits`
  * (docs .../iteration6/12-inventory-overlay.md §6: "the existing bottom-bar Build button becomes

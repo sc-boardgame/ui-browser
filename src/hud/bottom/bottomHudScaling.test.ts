@@ -350,11 +350,18 @@ describe('04-cards-piles-hand.md §2.3 — the left + right cluster widths never
   // `handHoverOvershootPx`'s `Math.round` (handLayout.ts), so it differs from the script's own
   // unrounded arithmetic by up to ~0.5px — real code, not a re-derivation, so the small gap from the
   // script's idealised number is expected and this is the more faithful number to pin.
+  //
+  // [Live feedback, iteration 14 follow-up] `left` dropped at every viewport: FactionPanel no
+  // longer lives in this cluster at all (its own fixed position, out of the map viewport —
+  // `FactionPanel.css`'s own header), and the Inventory button grew in exchange
+  // (`InventoryButton.css`'s own header) — net, the cluster is smaller than before even though one
+  // of its two remaining members is bigger. `right` is untouched (that cluster was not touched by
+  // this follow-up).
   const REFERENCE_VIEWPORTS = [
-    { w: 1280, h: 720, s: 1, left: 352, right: 694.8, sum: 1046.8 },
-    { w: 1920, h: 1080, s: 1, left: 352, right: 1034.2, sum: 1386.2 },
-    { w: 393, h: 852, s: 0.5, left: 110, right: 257, sum: 367 },
-    { w: 852, h: 393, s: 0.545833, left: 119.9, right: 378.703328, sum: 498.603256 },
+    { w: 1280, h: 720, s: 1, left: 222, right: 694.8, sum: 916.8 },
+    { w: 1920, h: 1080, s: 1, left: 222, right: 1034.2, sum: 1256.2 },
+    { w: 393, h: 852, s: 0.5, left: 81, right: 257, sum: 338 },
+    { w: 852, h: 393, s: 0.545833, left: 88.241667, right: 378.703328, sum: 466.944994 },
   ]
 
   it.each(REFERENCE_VIEWPORTS)('$w x $h: left cluster width is $left (leftClusterContentWidthPx, imported)', ({ w, h, s, left }) => {
@@ -396,10 +403,10 @@ describe('desktop identity at 1280×720 (hazard H8) — FactionPanel and the Inv
     expect(scaledPx(56, computeUiScale(1280, 720))).toBe(56)
   })
 
-  it('InventoryButton: its calc()-scaled padding (6px, 10px) resolves to exactly 6px/10px at scale 1 — a byte-identical extraction of BuildableUnits.tsx\'s old button (M2 done-when #1)', () => {
+  it('InventoryButton: its calc()-scaled padding (8px, 13px — [live feedback follow-up] enlarged from the M2 extraction\'s 6px/10px, see InventoryButton.css\'s own header) resolves to exactly 8px/13px at scale 1', () => {
     const scale = computeUiScale(1280, 720)
-    expect(scaledPx(6, scale)).toBe(6)
-    expect(scaledPx(10, scale)).toBe(10)
+    expect(scaledPx(8, scale)).toBe(8)
+    expect(scaledPx(13, scale)).toBe(13)
   })
 })
 
@@ -481,9 +488,9 @@ describe('live device defect — bottom-HUD contents scale with var(--ui-scale)'
   })
 
   describe('InventoryButton.css (new since the predecessor file — Iteration 14, M2)', () => {
-    it('its padding scales, extracted byte-identical from BuildableUnits.tsx\'s old button (hazard H8)', () => {
+    it('its padding scales — [live feedback follow-up] enlarged from the M2 extraction\'s byte-identical 6px/10px to 8px/13px, see InventoryButton.css\'s own header', () => {
       const css = readOwnedCss('InventoryButton.css')
-      expect(css).toContain('padding: calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale));')
+      expect(css).toContain('padding: calc(8px * var(--ui-scale)) calc(13px * var(--ui-scale));')
     })
   })
 
@@ -513,7 +520,7 @@ describe('live device defect — bottom-HUD contents scale with var(--ui-scale)'
         52, 60, 22, // index.css worker-icon-size*
         8, 2, 3, 3, 18, 1, 4, // DrawDiscardPiles.css (both badge rules share the same N's)
         4, 76, 3, // FactionPanel.css
-        6, 10, // InventoryButton.css
+        8, 13, // InventoryButton.css — [live feedback follow-up] enlarged from 6, 10
         28, // ResourceSummary.css font size
       ]
       for (const n of SCALED_NS) {
@@ -613,11 +620,18 @@ describe('live device defect — bottom-HUD contents scale with var(--ui-scale)'
       // [Iteration 14, M7] gap/flex/transition only — no dimensional literal.
       'EventCardsInPlay.css': 0,
       'TechnologiesInPlay.css': 0,
-      // name font-size 10px; name border-top 1px; the two PHONE_MEDIA_QUERY threshold literals
-      // (767.98px, 479.98px) — the shared phone breakpoint text, not an unscaled dimension.
-      'FactionPanel.css': 4,
-      // [Iteration 14, M2, new file] font-size 11px; border 1px; the same two PHONE_MEDIA_QUERY
-      // threshold literals (its own compaction block — 02-architecture.md §5).
+      // name font-size 10px; name border-top 1px. [Live feedback follow-up] Down from 4: the two
+      // PHONE_MEDIA_QUERY threshold literals (767.98px, 479.98px) are GONE along with the whole
+      // phone-compaction rule this file used to carry — see FactionPanel.css's own header for why
+      // it was removed (the panel no longer shares the left cluster's width budget, so it no
+      // longer needs to compact for it). `phoneViewport.test.ts`'s `PHONE_STYLESHEETS` list is
+      // updated in the same commit to drop this file.
+      'FactionPanel.css': 2,
+      // [Iteration 14, M2, new file] font-size 12px ([live feedback follow-up] enlarged from 11px,
+      // see InventoryButton.css's own header); border 1px; the same two PHONE_MEDIA_QUERY
+      // threshold literals (its own compaction block — 02-architecture.md §5, unchanged: this
+      // button still shares the left cluster's width budget with the resource overview, so its
+      // label still needs to compact on phone).
       'InventoryButton.css': 4,
       // [Iteration 14, M3 rewrite] border 1px + outline 2px + outline-offset 2px; worker-cluster
       // gap 1px; workers-icon filter (1px + 2px); workers-count (15px, appears twice) + text-shadow

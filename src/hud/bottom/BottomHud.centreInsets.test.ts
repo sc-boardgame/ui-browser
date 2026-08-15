@@ -17,12 +17,27 @@
  * (the real, on-screen behaviour) — see each function's own header comment. Hazard H9: 852×393 is
  * `--ui-scale` 0.546, not 0.5.
  *
- * The LEFT side has no pure size-table module to call (`FactionPanel.tsx`/`InventoryButton.tsx`
- * export none, and are out of this milestone's file scope) — its literal terms are PORTED from
- * `verify-geometry.mjs`'s own left-cluster breakdown. It matches 04 §2.3 exactly at all four
- * reference viewports now that M1c's compaction block exists (`FactionPanel.css`/
- * `InventoryButton.css` actually hide the name/label those phone rows assume) — before M1c, the
- * phone LEFT figures pinned here were the uncompacted 177/193, and this file's own comment said so.
+ * The LEFT side has no pure size-table module to call (`InventoryButton.tsx` exports none, and is
+ * out of this milestone's file scope) — its literal terms are PORTED from `verify-geometry.mjs`'s
+ * own left-cluster breakdown. It matches 04 §2.3 exactly at all four reference viewports now that
+ * M1c's compaction block exists (`InventoryButton.css` actually hides the label those phone rows
+ * assume) — before M1c, the phone LEFT figures pinned here were the uncompacted 177/193, and this
+ * file's own comment said so.
+ *
+ * [Live feedback, iteration 14 follow-up] The LEFT numbers below changed again, for two combined
+ * reasons — see `centreClusterInsets.ts`'s own header for the full arithmetic:
+ *   1. `FactionPanel` no longer renders in the left cluster at all (it moved to its own fixed
+ *      position, out of the map viewport — `FactionPanel.css`'s own header). Its badge/gap/name
+ *      contribution (134 design-px) and one of the cluster's two gaps are simply gone.
+ *   2. The Inventory button got bigger (`InventoryButton.css`'s own header) — its ported footprint
+ *      moves from 92 to 104 (labeled, desktop) and from 36 to 42 (label-less, phone).
+ *   3. `FactionPanel.css`'s own phone-compaction rule (hiding the leader's name) was REMOVED in
+ *      this same follow-up — it no longer shares this cluster's width budget, so it no longer
+ *      needs to compact for it (see that file's own header for the full reasoning). Only the
+ *      Inventory button's label still compacts on phone.
+ * DESKTOP: 352 -> 222 (108 resource-term unchanged, - 134 faction, + 12 button growth (92->104),
+ * - 8 one fewer gap) = 352 - 134 + 12 - 8 = 222. PHONE: 110.0 -> 81.0 (393×852) and
+ * 119.9 -> ≈88.24 (852×393).
  */
 import { describe, expect, it } from 'vitest'
 import { computeUiScale } from '../../state/uiScale'
@@ -50,28 +65,28 @@ const VIEWPORTS = [...DESKTOP_VIEWPORTS, ...PHONE_VIEWPORTS] as const
  *  exact at `--ui-scale: 1`; the phone LEFT numbers are the COMPACTED figures (M1c) — §2.3's own
  *  phone rows, marked `[phone: compaction + raised full-width row]`. */
 const EXPECTED = {
-  '1280x720': { left: 352, right: 695 },
-  '1920x1080': { left: 352, right: 1034 },
-  '393x852': { left: 110, right: 257 },
-  '852x393': { left: 119.9, right: 379 },
+  '1280x720': { left: 222, right: 695 },
+  '1920x1080': { left: 222, right: 1034 },
+  '393x852': { left: 81, right: 257 },
+  '852x393': { left: 88.241667, right: 379 },
 } as const
 
-describe('leftClusterContentWidthPx — desktop identity against 04 §2.3 (hazard H8)', () => {
-  it('1280x720 and 1920x1080 both resolve to exactly 352 (scale 1, no vw/vh term in this formula)', () => {
-    expect(leftClusterContentWidthPx(1, false)).toBe(352)
+describe('leftClusterContentWidthPx — desktop identity against 04 §2.3 (hazard H8, live-feedback follow-up)', () => {
+  it('1280x720 and 1920x1080 both resolve to exactly 222 (scale 1, no vw/vh term in this formula)', () => {
+    expect(leftClusterContentWidthPx(1, false)).toBe(222)
   })
 })
 
-describe('leftClusterContentWidthPx — phone compaction (M1c, 02-architecture.md §5)', () => {
-  it("393x852 (scale 0.5) resolves to 110.0px, 04 §2.3's own phone row", () => {
+describe('leftClusterContentWidthPx — phone compaction (M1c, 02-architecture.md §5, live-feedback follow-up)', () => {
+  it("393x852 (scale 0.5) resolves to 81.0px, this follow-up's own phone row", () => {
     const scale = computeUiScale(393, 852)
     expect(scale).toBe(0.5)
-    expect(leftClusterContentWidthPx(scale, true)).toBeCloseTo(110, 5)
+    expect(leftClusterContentWidthPx(scale, true)).toBeCloseTo(81, 5)
   })
 
-  it("852x393 (scale ≈ 0.546, hazard H9) resolves to ≈119.9px, 04 §2.3's own phone row", () => {
+  it("852x393 (scale ≈ 0.546, hazard H9) resolves to ≈88.2417px, this follow-up's own phone row", () => {
     const scale = computeUiScale(852, 393)
-    expect(leftClusterContentWidthPx(scale, true)).toBeCloseTo(119.9, 5)
+    expect(leftClusterContentWidthPx(scale, true)).toBeCloseTo(88.241667, 5)
   })
 
   it('at the same scale, the phone (compacted) figure is strictly smaller than the desktop (uncompacted) formula — compaction actually removes width, it is not a no-op flag', () => {
@@ -79,8 +94,10 @@ describe('leftClusterContentWidthPx — phone compaction (M1c, 02-architecture.m
     const phone = leftClusterContentWidthPx(scale, true)
     const desktop = leftClusterContentWidthPx(scale, false)
     expect(phone).toBeLessThan(desktop)
-    // The name (70) + badge-name gap (8) + button label delta (92-36=56) = 134 design-px removed.
-    expect(desktop - phone).toBeCloseTo(134 * scale, 5)
+    // The button's labeled vs. label-less footprint is the ENTIRE delta now that FactionPanel no
+    // longer lives in this cluster at all — the resource-panel and one-gap terms are identical in
+    // both branches: 104 (labeled) - 42 (label-less) = 62 design-px.
+    expect(desktop - phone).toBeCloseTo(62 * scale, 5)
   })
 })
 

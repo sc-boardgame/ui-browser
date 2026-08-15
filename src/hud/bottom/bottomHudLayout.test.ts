@@ -123,11 +123,25 @@ describe('BottomHud.tsx — cluster order and membership (M1 does not touch any 
     expect(rightIdx).toBeGreaterThan(centreIdx)
   })
 
-  it('the left cluster renders the resource overview FIRST, ahead of the faction panel (Q1\'s default)', () => {
-    const resourceIdx = tsx.indexOf('<ResourceSummaryPanel')
+  // [Live feedback, iteration 14 follow-up] This used to assert "resource overview FIRST, ahead
+  // of the faction panel" (Q1's default). That is no longer expressible as written: `FactionPanel`
+  // no longer renders inside the left cluster at all — it is a bare child of `.hud-bottom-hud`,
+  // rendered BEFORE the left cluster div (see `BottomHud.tsx`'s own header, item 1). The left
+  // cluster's own order also inverted on request ("swap places of inventory button and resource
+  // overview" — item 3): it is now the Inventory button first, the resource overview second.
+  it('FactionPanel renders as a bare child of .hud-bottom-hud, BEFORE the left cluster div — not inside it', () => {
     const factionIdx = tsx.indexOf('<FactionPanel')
-    expect(resourceIdx).toBeGreaterThan(-1)
-    expect(factionIdx).toBeGreaterThan(resourceIdx)
+    const leftClusterIdx = tsx.indexOf('hud-bottom-hud__cluster--left')
+    expect(factionIdx).toBeGreaterThan(-1)
+    expect(leftClusterIdx).toBeGreaterThan(-1)
+    expect(factionIdx).toBeLessThan(leftClusterIdx)
+  })
+
+  it('the left cluster renders the Inventory button FIRST, ahead of the resource overview (swapped, live feedback follow-up)', () => {
+    const buttonIdx = tsx.indexOf('<InventoryButton')
+    const resourceIdx = tsx.indexOf('<ResourceSummaryPanel')
+    expect(buttonIdx).toBeGreaterThan(-1)
+    expect(resourceIdx).toBeGreaterThan(buttonIdx)
   })
 
   // [Iteration 14, M2] `BuildableUnits`/`ModuleSlots` are deleted outright (item 2 of the ask —
@@ -202,11 +216,12 @@ describe('HudOverlay.tsx — the rename is wired through (M1 owns exactly one im
   })
 })
 
-describe('BottomHud.tsx — left-cluster child order (M2, docs/agents/tasks/iteration14/06-milestones.md M2)', () => {
-  it('renders ResourceSummaryPanel, FactionPanel, InventoryButton in that order', () => {
+describe('BottomHud.tsx — left-cluster child order ([live feedback, iteration 14 follow-up], was M2, docs/agents/tasks/iteration14/06-milestones.md M2)', () => {
+  it('renders InventoryButton, ResourceSummaryPanel in that order — swapped from the original M2 order, and FactionPanel is no longer a member at all', () => {
     const tsx = readFileSync(resolve(BOTTOM_DIR, 'BottomHud.tsx'), 'utf8')
     const leftBlock = tsx.match(/hud-bottom-hud__cluster--left">([\s\S]*?)<\/div>\s*<div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--centre"/)?.[1] ?? ''
-    const order = ['ResourceSummaryPanel', 'FactionPanel', 'InventoryButton']
+    expect(leftBlock).not.toMatch(/<FactionPanel\b/)
+    const order = ['InventoryButton', 'ResourceSummaryPanel']
     const indices = order.map((name) => leftBlock.indexOf(`<${name}`))
     for (const idx of indices) expect(idx).toBeGreaterThan(-1)
     for (let i = 1; i < indices.length; i++) {

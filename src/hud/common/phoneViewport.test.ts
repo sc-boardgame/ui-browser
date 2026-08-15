@@ -28,14 +28,20 @@ import {
 const SRC_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 /** Every stylesheet that takes the phone branch, and what it does there — named so the list reads
- *  as the inventory of deliberate breakpoints it is, not as a set of files that happen to match. */
+ *  as the inventory of deliberate breakpoints it is, not as a set of files that happen to match.
+ *
+ *  [Live feedback, iteration 14 follow-up] `hud/bottom/FactionPanel.css` is REMOVED from this
+ *  list, not merely relabeled — its `PHONE_MEDIA_QUERY` block (hiding the leader's name) is gone
+ *  from the file entirely, since `FactionPanel` no longer shares the left cluster's width budget
+ *  (it moved to its own fixed position, out of the map viewport — see that file's own header for
+ *  the full reasoning). The "NO other stylesheet... carries a width/height breakpoint" sweep below
+ *  is exactly what now guards against this rule silently reappearing there. */
 const PHONE_STYLESHEETS: { file: string; what: string }[] = [
   { file: 'console/ConsolePanel.css', what: 'the console goes full screen' },
   { file: 'hud/top/TopBar.css', what: 'the menu button loses its composition inset' },
   { file: 'hud/build/BuildOverlay.css', what: 'the Inventory panel takes the full screen height' },
   { file: 'hud/common/Card.css', what: 'an enlarged card clears the notch' },
   { file: 'hud/left/LeftRail.css', what: 'the player-card rail drops its left composition inset' },
-  { file: 'hud/bottom/FactionPanel.css', what: 'the leader name is dropped (M1c compaction)' },
   {
     file: 'hud/bottom/InventoryButton.css',
     what: "the button's own label is dropped (M1c compaction)",

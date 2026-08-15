@@ -13,9 +13,31 @@
  * `pointer-events: auto` on itself.
  *
  * Three clusters, left / centre / right (doc §1.3), each `position: absolute`, each anchored to
- * its own screen edge. Left-cluster order is "resource overview first" (doc §1.3, closing open
- * question Q1's default) — item 3's "move the entire resource overview section further to the
- * left", the part of that move this milestone's container can express on its own.
+ * its own screen edge, plus `<FactionPanel />` rendered as a bare fourth child — NOT a cluster,
+ * see below.
+ *
+ * [Live feedback, iteration 14 follow-up — four related changes to this bottom-left area]
+ *  1. *"Move the player icon + 'player name' out of the map viewport in the bottom left corner"* —
+ *     `<FactionPanel />` no longer renders inside `.hud-bottom-hud__cluster--left`. It renders as
+ *     its own direct child of `.hud-bottom-hud`, self-positioned (`FactionPanel.css`:
+ *     `position: fixed; left: 0; width: var(--rail-w)`) in the LeftRail's own screen column,
+ *     strictly left of `hud/PlayBoundary.css`'s left edge — genuinely outside the map viewport,
+ *     unlike every other element here, which deliberately floats OVER the map (README commitment
+ *     1). See `FactionPanel.tsx`'s own header for the full reasoning and why `PlayBoundary.css`
+ *     needed no change.
+ *  2. *"Make the inventory button a bit larger"* — `InventoryButton.css`'s own change; see that
+ *     file's header for the before/after numbers.
+ *  3. *"Swap places of inventory button and resource overview"* — the left cluster's DOM order
+ *     inverts: it was resource-overview-FIRST (doc §1.3, closing open question Q1's default —
+ *     "move the entire resource overview section further to the left" put it ahead of the faction
+ *     panel); it is now `<InventoryButton />` first, `<ResourceSummaryPanel />` second, by DOM
+ *     order — the same convention `ResourceSummaryPanel.tsx`'s own crystal/gas ordering uses
+ *     (DOM order, not CSS `order`), kept for the same reason: a screen reader / focus order that
+ *     matches the visual one.
+ *  4. Everything else about `FactionPanel`/`InventoryButton`/`ResourceSummaryPanel` is unchanged.
+ *
+ * `centreClusterInsets.ts`'s `leftClusterContentWidthPx` is updated in the same commit for both
+ * (1) and (2)/(3) — see that module's own header for the corrected arithmetic.
  *
  * [M1b, closing 08-open-questions.md Q2] M1 originally shipped the centre cluster with a plain
  * CSS interim (`left: 50%; transform: translateX(-50%)`) because the pure size table needed to
@@ -81,10 +103,16 @@ export function BottomHud() {
 
   return (
     <div className="hud-bottom-hud">
+      {/* [Live feedback, iteration 14 follow-up, item 1] NOT a cluster — a bare child of this
+          (pointer-events: none) container, self-positioned via `FactionPanel.css`'s own
+          `position: fixed; left: 0; width: var(--rail-w)`. See that file's and this component's
+          own header comments for why it is deliberately outside the three floating clusters. */}
+      <FactionPanel />
       <div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--left">
-        <ResourceSummaryPanel />
-        <FactionPanel />
+        {/* [Live feedback, iteration 14 follow-up, item 3] Swapped: Inventory button first, then
+            the resource overview — was resource-overview-first (Q1's default, doc §1.3). */}
         <InventoryButton />
+        <ResourceSummaryPanel />
       </div>
       <div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--centre" style={{ left: centreInsets.left, right: centreInsets.right, bottom: centreInsets.bottom }}>
         <EventCardsInPlay />
