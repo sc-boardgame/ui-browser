@@ -53,10 +53,12 @@ import { useUiStore } from '../../state/uiStore'
 import { PopLayerProvider } from '../common/PopLayer'
 import { CombatDragContext } from './combatDragApi'
 import {
+  COMBAT_COMMANDS_PHONE_RESERVE_PX,
   COMBAT_COMMANDS_RESERVE_PX,
   COMBAT_HAND_CONFIG,
   COMBAT_HANDS_EDGE_PADDING_PX,
   COMBAT_HAND_MAX_WIDTH_VW_FRACTION,
+  combatHandHoverStep,
   combatHandMaxFanWidthPx,
 } from './combatHandConfig'
 import { CombatHands } from './CombatHands'
@@ -489,10 +491,12 @@ describe('CombatHands — three overflow tiers on the viewer fan (rest / cluster
     expect(liftYs('viewer')).toEqual([restY(), restY(), restY()])
   })
 
-  it('the horizontal fan does NOT re-spread on hover — only the vertical tier moves', () => {
-    // The one deliberate divergence from `hud/bottom/CardHand.tsx` in the fan geometry itself; see
-    // `combatHandConfig.ts`'s `hoverOverlap` comment for why (there is no free margin either side
-    // of a combat fan for a wider one to grow into).
+  it('the horizontal fan DOES re-spread on hover now (live feedback, this task) — bounded by combatHandHoverStep, structurally, not eyeballed', () => {
+    // ⭐ [This task, live feedback — *"when hovering (clicking on mobile) the cards don't fan out
+    // they just move up a little - they need to fan out as much as possible"*] `combatHandConfig.ts`'s
+    // old `hoverOverlap` comment ("the combat hand never calls handHoverStep") is gone; this is the
+    // regression guard for its replacement. Fails on the pre-change component, which held `step`
+    // fixed at `handRestStep(...)` in every state.
     useCombatStore.setState(battle())
     mount()
     const cluster = document.querySelector<HTMLElement>('.hud-combat-hands__cluster--viewer')!
@@ -501,11 +505,40 @@ describe('CombatHands — three overflow tiers on the viewer fan (rest / cluster
         ...document.querySelectorAll<HTMLElement>(
           '.hud-combat-hands__cluster--viewer .hud-combat-hands__card',
         ),
-      ].map((el) => /\+ (-?[\d.]+)px\)/.exec(el.style.transform)?.[1])
+      ].map((el) => Number(/\+ (-?[\d.]+)px\)/.exec(el.style.transform)?.[1]))
+    const cfg = liveCfg()
     const atRest = xs()
+    expect(atRest).toEqual(
+      Array.from({ length: 3 }, (_, i) => computeHandLayout(3, i, cfg, handRestStep(3, cfg)).translateX),
+    )
     pointerEnterFromOutside(cluster)
+    const hoverStep = combatHandHoverStep(3, window.innerWidth, window.innerHeight, cfg)
+    expect(xs()).toEqual(
+      Array.from({ length: 3 }, (_, i) => computeHandLayout(3, i, cfg, hoverStep).translateX),
+    )
+    // The whole point: measurably WIDER than rest, not just a different (or narrower) number.
+    expect(Math.abs(xs()[2]!)).toBeGreaterThan(Math.abs(atRest[2]!))
+    // The cluster's own BOX stays REST-derived — hazard: hover must overflow the box
+    // (`overflow: visible`), never grow it (the pre-existing "hover grows the container" bug this
+    // file's own `handContainerWidth` doc comment describes fixing).
+    expect(cluster.style.width).toBe(`${handContainerWidth(3, cfg)}px`)
+    // Leaving the cluster returns to the (unchanged) resting spread.
+    pointerMoveBetween(cluster, null)
     expect(xs()).toEqual(atRest)
-    expect(cluster.style.width).toBe(`${handContainerWidth(3, liveCfg())}px`)
+  })
+
+  it('the per-card cardHover tier spreads the SAME amount as clusterHover — no further jitter as the pointer lands on one card', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const cluster = document.querySelector<HTMLElement>('.hud-combat-hands__cluster--viewer')!
+    const cards = document.querySelectorAll<HTMLElement>(
+      '.hud-combat-hands__cluster--viewer .hud-combat-hands__card',
+    )
+    const xs = () => [...cards].map((el) => /\+ (-?[\d.]+)px\)/.exec(el.style.transform)?.[1])
+    pointerEnterFromOutside(cluster)
+    const clusterXs = xs()
+    pointerMoveBetween(cluster, cards[0]!)
+    expect(xs()).toEqual(clusterXs)
   })
 })
 
@@ -712,6 +745,130 @@ describe('CombatHands — the two fans and the centred, low commands panel all f
     const zone = reserveZone(900)
     expect(COMBAT_HANDS_EDGE_PADDING_PX + opponentWidth).toBeLessThanOrEqual(zone.left)
     expect(900 - COMBAT_HANDS_EDGE_PADDING_PX - viewerWidth).toBeGreaterThanOrEqual(zone.right)
+  })
+})
+
+/**
+ * ⭐⭐ [This task, live feedback — *"when hovering (clicking on mobile) the cards don't fan out they
+ * just move up a little - they need to fan out as much as possible"*] `combatHandHoverStep`'s own
+ * bound, proven against the SAME arithmetic `CombatHands.tsx` runs (never a re-derivation): the
+ * hovered fan is measurably wider than rest, never crosses the commands reserve, never runs off the
+ * cluster's own screen edge, the two fans never collide, a phone gets MORE spread (the narrower
+ * phone reserve), and the resting fan (and its own cap) is untouched.
+ */
+describe('CombatHands — combatHandHoverStep: the hovered viewer fan is wider, but bounded (this task)', () => {
+  /** [393×852 portrait, 852×393 landscape, 1280×720 desktop reference, 1920×1080 wide] — the four
+   *  reference viewports this task's ask names. 852×393 is a PHONE by the max-height clause alone
+   *  (hazard H9: 852 > 767.98, so only the height term of `PHONE_MEDIA_QUERY` matches). */
+  const REFERENCE_VIEWPORTS: Array<{ w: number; h: number; label: string }> = [
+    { w: 393, h: 852, label: '393×852 phone portrait' },
+    { w: 852, h: 393, label: '852×393 phone landscape (H9: matches on height only)' },
+    { w: 1280, h: 720, label: '1280×720 desktop reference' },
+    { w: 1920, h: 1080, label: '1920×1080 wide desktop' },
+  ]
+  const COUNTS = [2, 5, 10, 20]
+
+  function cfgAt(w: number): typeof COMBAT_HAND_CONFIG {
+    return { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(w) }
+  }
+
+  it.each(REFERENCE_VIEWPORTS.flatMap(({ w, h, label }) => COUNTS.map((count) => [w, h, count, label] as const)))(
+    'at %ipx×%ipx (%s), %i cards: hoverStep >= restStep, and the hovered fan never crosses the centred reserve or its own screen edge',
+    (w, h, count, _label) => {
+      const cfg = cfgAt(w)
+      const restStep = handRestStep(count, cfg)
+      const hoverStep = combatHandHoverStep(count, w, h, cfg)
+      expect(hoverStep).toBeGreaterThanOrEqual(restStep)
+      // The viewer cluster's own fixed box centre — see `combatHandConfig.ts`'s
+      // `combatHoverMaxHalfSpanPx` doc comment for the derivation this mirrors.
+      const restWidth = handContainerWidth(count, cfg)
+      const boxCentre = w - COMBAT_HANDS_EDGE_PADDING_PX - restWidth / 2
+      const hoverHalfSpan = count > 1 ? ((count - 1) * hoverStep + cfg.cardWidth) / 2 : cfg.cardWidth / 2
+      const rightEdge = boxCentre + hoverHalfSpan
+      const leftEdge = boxCentre - hoverHalfSpan
+      const reserve = w <= 767.98 || h <= 479.98 ? COMBAT_COMMANDS_PHONE_RESERVE_PX : COMBAT_COMMANDS_RESERVE_PX
+      const reserveLeft = w / 2 - reserve / 2
+      expect(rightEdge).toBeLessThanOrEqual(w) // never off the screen's own right edge
+      expect(leftEdge).toBeGreaterThanOrEqual(reserveLeft) // never into the centred reserve
+    },
+  )
+
+  it('is measurably wider than rest at 2/5/10/20 cards on the 1280×720 desktop reference — the live complaint, directly reproduced as fixed', () => {
+    const cfg = cfgAt(1280)
+    for (const count of COUNTS) {
+      const restStep = handRestStep(count, cfg)
+      const hoverStep = combatHandHoverStep(count, 1280, 720, cfg)
+      expect(hoverStep).toBeGreaterThan(restStep) // fails on the pre-change code (hoverStep === restStep always)
+    }
+  })
+
+  it('a phone gets a LARGER hover spread than the desktop reserve would allow at the same width/count — the narrower phone commands panel buys real room', () => {
+    // 852×393 landscape: not narrow by WIDTH (852 > 767.98), so this isolates the reserve term
+    // itself, not `combatHandMaxFanWidthPx`'s own (width-only, unaffected) rest budget.
+    const w = 852
+    const h = 393
+    const cfg = cfgAt(w)
+    for (const count of [2, 5, 10]) {
+      const phoneHoverStep = combatHandHoverStep(count, w, h, cfg)
+      // The same arithmetic, but pretending this viewport were NOT phone-sized (tall enough that
+      // only the desktop reserve would ever apply) — reproduces what this task's ask explicitly
+      // warned against: "make sure the derivation uses the actual phone reserve rather than the
+      // desktop one."
+      const desktopHoverStep = combatHandHoverStep(count, w, 900, cfg)
+      expect(phoneHoverStep).toBeGreaterThanOrEqual(desktopHoverStep)
+    }
+    // A non-degenerate case: strictly more spread at at least one count.
+    const strictlyMore = [2, 5, 10].some(
+      (count) => combatHandHoverStep(count, w, h, cfg) > combatHandHoverStep(count, w, 900, cfg),
+    )
+    expect(strictlyMore).toBe(true)
+  })
+
+  it('the two fans never collide: opponent right edge + viewer left edge never overlap, even both hovered', () => {
+    for (const { w, h } of REFERENCE_VIEWPORTS) {
+      const cfg = cfgAt(w)
+      for (const count of COUNTS) {
+        const restWidth = handContainerWidth(count, cfg)
+        const hoverStep = combatHandHoverStep(count, w, h, cfg)
+        const hoverHalfSpan = count > 1 ? ((count - 1) * hoverStep + cfg.cardWidth) / 2 : cfg.cardWidth / 2
+        // Opponent is mirrored, its own box centre the mirror image of the viewer's.
+        const viewerBoxCentre = w - COMBAT_HANDS_EDGE_PADDING_PX - restWidth / 2
+        const opponentBoxCentre = COMBAT_HANDS_EDGE_PADDING_PX + restWidth / 2
+        // Opponent stays REST-only (display-only, never hovers) — see the "opponent fan" describe
+        // block below — so only ITS rest half-span is used here.
+        const restHalfSpan = count > 1 ? ((count - 1) * handRestStep(count, cfg) + cfg.cardWidth) / 2 : cfg.cardWidth / 2
+        expect(viewerBoxCentre - hoverHalfSpan).toBeGreaterThanOrEqual(opponentBoxCentre + restHalfSpan)
+      }
+    }
+  })
+
+  it('count <= 1 still returns 0 — the shared invariant `handHoverStep` documents, unbroken by the cap', () => {
+    const cfg = cfgAt(1280)
+    expect(combatHandHoverStep(0, 1280, 720, cfg)).toBe(0)
+    expect(combatHandHoverStep(1, 1280, 720, cfg)).toBe(0)
+  })
+
+  it('never negative or NaN at a pathologically narrow viewport', () => {
+    const cfg = cfgAt(50)
+    const step = combatHandHoverStep(5, 50, 50, cfg)
+    expect(Number.isFinite(step)).toBe(true)
+    expect(step).toBeGreaterThanOrEqual(0)
+  })
+
+  it("the RESTING fan's own step and cap are byte-for-byte unchanged by this task — hoverStep never feeds handRestStep/handContainerWidth", () => {
+    // The user's own two-rounds-ago complaint: "make sure the resting fan does not grow." Proven
+    // directly: handContainerWidth/handRestStep never read combatHandHoverStep, and the cap this
+    // file already pinned (`combatHandConfig.test.ts`'s own monotonicity suite) is untouched.
+    for (const { w } of REFERENCE_VIEWPORTS) {
+      const cfg = cfgAt(w)
+      let previous = handContainerWidth(0, cfg)
+      for (let count = 1; count <= 30; count++) {
+        const width = handContainerWidth(count, cfg)
+        expect(width).toBeGreaterThanOrEqual(previous - 1)
+        expect(width).toBeLessThanOrEqual(cfg.maxFanWidthPx + cfg.cardWidth + 1)
+        previous = width
+      }
+    }
   })
 })
 

@@ -40,7 +40,7 @@ import { handCardHeight, handRestStep } from '../common/handLayout'
 import { PopLayerProvider } from '../common/PopLayer'
 import { LONG_PRESS_MS, SELECT_PRESS_MS } from '../common/useLongPressHover'
 import { CombatDragContext } from './combatDragApi'
-import { COMBAT_HAND_CONFIG, combatHandMaxFanWidthPx } from './combatHandConfig'
+import { COMBAT_HAND_CONFIG, combatHandHoverStep, combatHandMaxFanWidthPx } from './combatHandConfig'
 import { CombatHands } from './CombatHands'
 import type { CombatState } from './combatTypes'
 
@@ -152,6 +152,14 @@ function liftYs(): number[] {
   return handCards().map((el) => Number(/,\s*(-?[\d.]+)px\)/.exec(el.style.transform)?.[1] ?? NaN))
 }
 
+/** Every card's current horizontal offset from the fan's own centre — [this task] the tap-lift's
+ *  OTHER effect now: a tap sets the same `hovered` state the mouse-hover tests in
+ *  `CombatHands.test.tsx` re-spread on, so "clicking on mobile" (the live ask's own words) must fan
+ *  out too, not just lift. */
+function liftXs(): number[] {
+  return handCards().map((el) => Number(/\+ (-?[\d.]+)px\)/.exec(el.style.transform)?.[1] ?? NaN))
+}
+
 interface PointerOpts {
   type?: string
   id?: number
@@ -255,6 +263,27 @@ describe('tap-to-lift — the touch substitute for hovering the fan', () => {
     // All five equal: no single card is at `cardHover` (0).
     expect(new Set(liftYs()).size).toBe(1)
     expect(liftYs()).not.toContain(0)
+  })
+
+  it('[this task, live feedback: "clicking on mobile" must also fan out] a tap ALSO re-spreads the fan horizontally, not just vertically', () => {
+    render()
+    const atRest = liftXs()
+    dispatchPointer(clusterEl(), 'pointerdown')
+    dispatchPointer(clusterEl(), 'pointerup')
+    clickOn(clusterEl())
+    const hovered = liftXs()
+    expect(hovered).not.toEqual(atRest)
+    const expectedHoverStep = combatHandHoverStep(COUNT, VW, VH, cfg())
+    const expectedRestStep = handRestStep(COUNT, cfg())
+    expect(expectedHoverStep).toBeGreaterThan(expectedRestStep) // the cap isn't degenerate at this size
+    // Outermost card moved further from centre, not merely to a different (or narrower) offset.
+    expect(Math.abs(hovered[COUNT - 1]!)).toBeGreaterThan(Math.abs(atRest[COUNT - 1]!))
+
+    // Tapping again drops back to the SAME resting spread.
+    dispatchPointer(clusterEl(), 'pointerdown')
+    dispatchPointer(clusterEl(), 'pointerup')
+    clickOn(clusterEl())
+    expect(liftXs()).toEqual(atRest)
   })
 })
 

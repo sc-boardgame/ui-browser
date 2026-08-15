@@ -44,8 +44,9 @@
  * card sized off `--ui-scale` at an odd, non-round pixel width anyway. The fit on a short viewport is
  * the overflow tier's job now, not the scale's.
  */
-import { DEFAULT_HAND_CONFIG } from '../common/handLayout'
+import { DEFAULT_HAND_CONFIG, handContainerWidth, handHoverStep, handRestStep } from '../common/handLayout'
 import type { HandLayoutConfig } from '../common/handLayout'
+import { isPhoneSizedViewport } from '../common/phoneViewport'
 
 /**
  * Fraction of the viewport width ONE side's resting fan (opponent OR viewer, not both combined) may
@@ -243,16 +244,27 @@ export const COMBAT_HAND_CONFIG: HandLayoutConfig = {
    * Smaller than `restOverlap` by construction (`handHoverStep`'s documented invariant) — kept at
    * the seeded value; still `< 0.35` after this task's retune, so the invariant holds unchanged.
    *
-   * ⚠ **The combat hand never calls `handHoverStep`.** `HandLayoutConfig` requires the field, and
-   * the invariant above is still worth keeping true, but this hand's fan geometry is REST-ONLY in
-   * every interaction state: only the vertical {@link COMBAT_HAND_OVERFLOW} tier changes on hover.
-   * That is a deliberate divergence from `hud/bottom/CardHand.tsx`, and it is a layout fact rather
-   * than a preference — the bottom HUD's hand re-spreads into free space to its left, whereas each
-   * combat fan is boxed between a fixed screen edge on one side and the commands panel's centred
-   * reserve on the other (see {@link combatHandMaxFanWidthPx}), so there is nowhere for a wider fan
-   * to grow that is not already spoken for. It does not need one either: at `cardWidth: 105` and
-   * `restOverlap: 0.35` every card already exposes a 68px strip of its own face at rest, well past
-   * the legibility the bottom hand's hover spread exists to buy.
+   * > **CORRECTION (live feedback, this task — *"when hovering (clicking on mobile) the cards don't
+   * > fan out they just move up a little - they need to fan out as much as possible"*): the combat
+   * > hand DOES now call `handHoverStep`.** The paragraph that used to be here (*"the combat hand
+   * > never calls `handHoverStep`"*) was true when it was written — `COMBAT_HAND_CARD_WIDTH_PX` was
+   * > 120 and `restOverlap` was 0.6, and at those numbers each fan really did have nowhere to grow
+   * > (04 §4.1's "there is no free margin either side of a combat fan"). Both premises changed since:
+   * > `cardWidth` dropped to 105 and `restOverlap` to 0.35 (this file's own live-feedback retune,
+   * > above), and separately `.hud-combat__commands` went back to being CENTRED with a real, bounded
+   * > `max-width` (`COMBAT_COMMANDS_RESERVE_PX`'s own CORRECTION) — so there genuinely is measurable
+   * > slack between the resting fan's own edge and both obstacles (the screen edge, the commands
+   * > reserve) at most viewports and counts now. `CombatHands.tsx`'s `CombatViewerHand` calls
+   * > `handHoverStep` directly (never re-implements it — hazard "use the shared function, don't write
+   * > a parallel one"), but — unlike `hud/bottom/CardHand.tsx` — does not use its RAW output
+   * > unclamped: `handHoverStep` is deliberately not budget-capped (its own doc comment: *"hover is
+   * > allowed to extend a little past the rest budget"*), which is right for the bottom hand (free
+   * > space to spread into) and wrong here (a hard obstacle — the commands reserve — sits in the
+   * > middle, and the OTHER fan is on the other side of it). {@link combatHandHoverStep} below is the
+   * > cap: it takes `handHoverStep`'s raw answer and clamps it down to whatever
+   * > {@link combatHoverMaxHalfSpanPx} proves is safe at the current viewport/count, so "fan out as
+   * > much as possible" reads as "as much as possible without crossing the reserve or the screen
+   * > edge," not literally unbounded. See that function's own doc comment for the derivation.
    */
   hoverOverlap: 0.2,
   /** Bumped from the seeded 8 to 10 — the Figma's fan reads as more pronouncedly tilted than the
@@ -260,6 +272,123 @@ export const COMBAT_HAND_CONFIG: HandLayoutConfig = {
    *  reads closer to that without tipping into the old wide MTG-Arena fan `handLayout.ts`'s own
    *  header comment says this machinery deliberately left behind. */
   maxRotateDeg: 10,
+}
+
+/**
+ * The commands panel's own worst-case OUTER width on a PHONE-sized viewport
+ * (`isPhoneSizedViewport`, `phoneViewport.ts`) — `CombatCommands.css`'s phone override,
+ * `max-width: min(40vw, 170px)`, mirrored the same way {@link COMBAT_COMMANDS_RESERVE_PX} mirrors
+ * the desktop `min(60vw, 360px)`: the flat px term alone, since `min(40vw, N) <= N` at every width,
+ * so 170 is the panel's true phone-sized maximum regardless of exactly how narrow the phone is.
+ *
+ * Used ONLY by the combat hand's HOVER cap ({@link combatHandHoverStep}) — the REST budget
+ * (`combatHandMaxFanWidthPx`) is UNCHANGED by this task and keeps reserving the full desktop 360 at
+ * every viewport, phone included, exactly as it already did (`combatHandConfig.test.ts`'s own "393px
+ * … collapses to 0" case is untouched, byte for byte). [Live feedback, this task — *"the buttonarea
+ * needs to be much smaller (horizontally)" on mobile] is what makes it worth a separate, SMALLER
+ * number for the hover cap specifically: a phone's hovered fan has real extra room the desktop
+ * `COMBAT_COMMANDS_RESERVE_PX` would wrongly deny it, because the panel it is clearing is narrower
+ * there. `combatHandConfig.test.ts` proves this numerically — the SAME cluster/count/width, computed
+ * once against each reserve, gives strictly more hover spread with the phone number.
+ */
+export const COMBAT_COMMANDS_PHONE_RESERVE_PX = 170
+
+/**
+ * The commands-panel reserve {@link combatHandHoverStep} clears against, at the given viewport — the
+ * phone-sized figure on a phone (`isPhoneSizedViewport`, hazard H6's one licensed width/height gate,
+ * width OR height, verbatim `PHONE_MEDIA_QUERY`'s own pair of thresholds — a landscape phone like
+ * 852×393 matches on HEIGHT alone, not width, and must still get the phone number), the desktop
+ * figure everywhere else.
+ */
+function combatHoverCommandsReservePx(viewportWidthPx: number, viewportHeightPx: number): number {
+  return isPhoneSizedViewport(viewportWidthPx, viewportHeightPx)
+    ? COMBAT_COMMANDS_PHONE_RESERVE_PX
+    : COMBAT_COMMANDS_RESERVE_PX
+}
+
+/**
+ * PURE. How far, in px, EITHER side of a cluster's HOVERED fan may spread past its resting footprint
+ * before it meets an obstacle — the ceiling {@link combatHandHoverStep} clamps `handHoverStep`'s raw
+ * output to.
+ *
+ * ## Why this is a different question from the REST budget's
+ *
+ * `combatHandMaxFanWidthPx`/`combatCentreClearBudget` answer "how wide may this cluster's own BOX
+ * be" — the box `handContainerWidth` sizes the cluster to, which `CombatHands.tsx` renders at
+ * `justify-content: space-between`, flush against its own screen edge. The hover fan does NOT grow
+ * that box (`handContainerWidth` is REST-only, by contract — `handLayout.ts`'s own doc comment); it
+ * only overflows a FIXED-position, fixed-WIDTH box via `overflow: visible`. So the question here is
+ * "how far past the box's own (fixed) CENTRE may the fan's edge move," and that centre is not at
+ * either obstacle — it is `handContainerWidth / 2` in from the cluster's own screen-edge inset,
+ * which puts a different amount of room on each side:
+ *
+ *  - toward the SCREEN EDGE: `COMBAT_HANDS_EDGE_PADDING_PX` (the box's own inset) plus half the
+ *    box's REST width — the distance from the box's centre to the viewport's own edge. This is the
+ *    binding constraint for a SMALL hand (a narrow box sits well clear of the reserve, but still
+ *    only `COMBAT_HANDS_EDGE_PADDING_PX` short of the true screen edge) and, because the desktop
+ *    edge inset (24px) is much smaller than the commands reserve, it stays binding even for a large
+ *    hand (a wide box's centre has moved further from the edge, but its own already-wide footprint
+ *    ate most of that gain back).
+ *  - toward the CENTRE RESERVE: half the viewport, minus half the reserve
+ *    ({@link combatHoverCommandsReservePx}), minus that same half-box-width and edge inset — the
+ *    distance from the box's centre to the reserve zone's own near edge. This is the binding
+ *    constraint for viewports too narrow to give both fans and the reserve room simultaneously.
+ *
+ * The SMALLER of the two, less {@link COMBAT_HANDS_CLEARANCE_MARGIN_PX} so nothing lands flush on
+ * an obstacle's own pixel, is how far EACH side of the (symmetric, `computeHandLayout`-shaped) fan
+ * may spread; `Math.max(…, 0)` because a viewport too narrow for either room term to be positive
+ * (mirroring `combatHandMaxFanWidthPx`'s own "393px collapses the REST budget to 0" case) must
+ * degrade to "no extra spread," never a negative half-span.
+ *
+ * Deliberately takes `count`/`cfg` (not just `viewportWidthPx`) because the box's own REST width —
+ * and therefore its centre's position, and therefore both room terms — depends on how many cards are
+ * in the hand, exactly the way `combatCentreClearBudget` already does not (that function bounds the
+ * SPAN a box may grow TO; this one measures room around a box whose width is already fixed).
+ */
+function combatHoverMaxHalfSpanPx(
+  viewportWidthPx: number,
+  viewportHeightPx: number,
+  count: number,
+  cfg: HandLayoutConfig,
+): number {
+  const restWidth = handContainerWidth(count, cfg)
+  const reserve = combatHoverCommandsReservePx(viewportWidthPx, viewportHeightPx)
+  const outerRoom = COMBAT_HANDS_EDGE_PADDING_PX + restWidth / 2
+  const innerRoom = viewportWidthPx / 2 - COMBAT_HANDS_EDGE_PADDING_PX - restWidth / 2 - reserve / 2
+  return Math.max(Math.min(outerRoom, innerRoom) - COMBAT_HANDS_CLEARANCE_MARGIN_PX, 0)
+}
+
+/**
+ * The step (px between card centres) the combat hand's HOVERED viewer fan actually renders at —
+ * `handHoverStep`'s raw answer (`hud/common/handLayout.ts`, called verbatim, never re-implemented),
+ * clamped down to whatever {@link combatHoverMaxHalfSpanPx} proves is safe at this viewport/count,
+ * and never allowed BELOW the resting step (a cap tight enough to bind under the resting step would
+ * make "hover" narrower than "rest," which is not a spread at all — the resting fan already proved
+ * itself safe against the same two obstacles via `combatHandMaxFanWidthPx`, so the floor is free).
+ *
+ * `count <= 1` short-circuits to 0, matching `handRestStep`/`handHoverStep`'s own convention (a
+ * single card has no "between cards" step to speak of).
+ *
+ * `CombatHands.tsx`'s `CombatViewerHand` calls this instead of `handHoverStep` directly whenever the
+ * fan is in a hover tier (`clusterHover` or `cardHover` — both, uniformly, the same shape
+ * `hud/bottom/CardHand.tsx`'s own `step = hovered !== null ? hoverStep : restStep` already uses: only
+ * the VERTICAL {@link COMBAT_HAND_OVERFLOW} term further distinguishes the two tiers). The opponent's
+ * mirrored fan never calls this at all — it never leaves the `'rest'` tier (this file's own header,
+ * "the opponent fan is display-only, and that is the point"), so it has no hover step to compute in
+ * the first place; this function exists for the viewer cluster alone.
+ */
+export function combatHandHoverStep(
+  count: number,
+  viewportWidthPx: number,
+  viewportHeightPx: number,
+  cfg: HandLayoutConfig,
+): number {
+  if (count <= 1) return 0
+  const rawHoverStep = handHoverStep(count, cfg)
+  const restStep = handRestStep(count, cfg)
+  const maxHalfSpan = combatHoverMaxHalfSpanPx(viewportWidthPx, viewportHeightPx, count, cfg)
+  const capStep = Math.max((maxHalfSpan * 2 - cfg.cardWidth) / (count - 1), 0)
+  return Math.max(restStep, Math.min(rawHoverStep, capStep))
 }
 
 /**

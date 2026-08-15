@@ -32,18 +32,28 @@
  *
  * ## The fan
  *
- * `hud/common/handLayout.ts`'s `computeHandLayout`/`handRestStep`/`handContainerWidth`, reused AS
- * FUNCTIONS, driven by this file's own `COMBAT_HAND_CONFIG` (`combatHandConfig.ts`) — no new layout
- * maths, `handLayout.ts` itself untouched. Only the REST step is used: unlike the bottom bar's
- * `CardHand.tsx`, this hand does not widen further on hover — it is sized to already be legible at
- * rest (`combatHandConfig.ts`'s own reasoning), so there is no second, wider hover geometry to
- * compute or to keep the container's fixed width in sync with (`handContainerWidth` is REST-only by
- * contract regardless). It DOES rise a little further on hover, though (live feedback, this task):
- * each `.hud-combat-hands__card`'s own vertical `translateY` reads `--combat-hand-hover-lift`
- * (`CombatHands.css`), which a `@media (hover: hover)`-gated `:hover` rule bumps from 0 to
- * `-COMBAT_HAND_HOVER_LIFT_PX` — see that constant's own doc comment (`combatHandConfig.ts`) for why
- * this is a NEW, separate mechanism from both the horizontal fan above and `Card.tsx`'s own delayed
- * portal-enlarge, not a widening of either.
+ * `hud/common/handLayout.ts`'s `computeHandLayout`/`handRestStep`/`handHoverStep`/`handContainerWidth`,
+ * reused AS FUNCTIONS, driven by this file's own `COMBAT_HAND_CONFIG` (`combatHandConfig.ts`) — no
+ * new layout maths, `handLayout.ts` itself untouched.
+ *
+ * > **CORRECTION (live feedback, this task — *"when hovering (clicking on mobile) the cards don't
+ * > fan out they just move up a little - they need to fan out as much as possible"*): the fan DOES
+ * > now re-spread on hover.** The paragraph that used to be here said the opposite, and was correct
+ * > when written — at the old `cardWidth: 120, restOverlap: 0.6` and the commands panel's old
+ * > corner position, there really was no free margin for a wider fan to grow into. Both premises
+ * > have since changed (`combatHandConfig.ts`'s own CORRECTION on `hoverOverlap` has the full
+ * > argument), so there now is real, boundable room. The viewer's hand still ONLY calls
+ * > `handHoverStep` — never re-implements it — but never uses its raw, un-budget-capped answer
+ * > either: `combatHandConfig.ts`'s `combatHandHoverStep` clamps it to whatever room is provably
+ * > safe against the two obstacles a combat fan (unlike the bottom bar's) actually has — the screen
+ * > edge and the commands panel's centred reserve. `handContainerWidth` (the cluster's own BOX size)
+ * > stays REST-only, unchanged, by the same contract it always had — the hover fan overflows that
+ * > fixed box via `overflow: visible`, it does not grow it.
+ *
+ * The vertical tier is unchanged by this task: each card's `translateY` is one of
+ * `bottomOverflow.ts`'s three `COMBAT_HAND_OVERFLOW` states, computed in React state
+ * (`rest`/`clusterHover`/`cardHover`), the same primitive the horizontal spread now shares the
+ * `hovered !== null` gate with.
  *
 
  * ## ⭐⭐ THE UNIFICATION (iteration 14) — this hand is now the bottom-HUD hand's system, not a
@@ -64,7 +74,7 @@
  * | `enlargeAnchor="prompt"` (fixed prominent display) | ✅ viewer only | The ask's *"this prominent display position should be fixed"*, and combat had the sliding `'preview'` anchor. |
  * | `useClusterLift` (tap to lift) | ✅ viewer only | |
  * | Hold-to-open + swipe-to-scrub | ✅ viewer only, and **not while the card is a drag source** | See "one press, one meaning" below. |
- * | `handHoverStep` (the fan re-spreads on hover) | ❌ | `combatHandConfig.ts`'s `hoverOverlap` comment has the argument: there is no free margin either side of a combat fan for a wider one to grow into, and at `restOverlap: 0.6` it does not need one. Only the vertical tier changes. |
+ * | `handHoverStep` (the fan re-spreads on hover) | ✅ viewer only, CAPPED | [This task, live feedback] Was ❌ — `combatHandConfig.ts`'s old `hoverOverlap` comment had the argument, and it was true at the old `cardWidth`/`restOverlap`/panel position. Both premises changed (see that file's own CORRECTION), so there is now real room; `combatHandHoverStep` clamps `handHoverStep`'s raw answer to it rather than using it unbounded (bottom-HUD-style), because a combat fan — unlike the bottom bar's — has a hard obstacle (the commands reserve) in the middle. |
  * | `bottomCardSizes.ts` / `--ui-scale` | ❌ | `combatHandConfig.ts`'s header, "`--ui-scale`: still deliberately NOT applied". |
  *
  * ### The opponent's fan is display-only, and that is the point
@@ -224,6 +234,7 @@ import { combatCardPlacementSide } from './combatDrop'
 import {
   COMBAT_HAND_CONFIG,
   COMBAT_HANDS_EDGE_PADDING_PX,
+  combatHandHoverStep,
   combatHandMaxFanWidthPx,
 } from './combatHandConfig'
 import type { CardId } from '../../engine/types'
@@ -242,22 +253,30 @@ const COMBAT_HAND_DRAG_FALLBACK_COLOR = '#3a3f4d'
  *  full visibility UNDERNEATH every card in front of it. Larger than any hand this game deals. */
 const CARD_HOVER_Z_BUMP = 1000
 
-/** Live viewport width, the same resize-tracked seam `CardHand.tsx`'s `useHandConfig` uses for the
- *  bottom bar's `handMaxFanWidthPx`. */
-function useViewportWidth(): number {
-  const [width, setWidth] = useState(() => (typeof window === 'undefined' ? 1280 : window.innerWidth))
+/** Live viewport size, the same resize-tracked seam `hud/bottom/CardHand.tsx`'s/`BottomHud.tsx`'s own
+ *  `useViewportSize` use — a private per-file copy of the same shape, not a shared import (neither of
+ *  those files exports one). [This task] Widened from width-only to width+height: the combat hand's
+ *  new hover cap ({@link combatHandHoverStep}) has to tell a PHONE-sized viewport from a merely
+ *  narrow desktop one (hazard H6), and `phoneViewport.ts`'s `isPhoneSizedViewport` — the one licensed
+ *  gate — reads BOTH axes (a landscape phone like 852×393 matches on height alone, hazard H9's own
+ *  worked example). The rest budget (`combatHandMaxFanWidthPx`) still only ever reads width; height
+ *  is new, and used by nothing else in this file. */
+function useViewportSize(): { width: number; height: number } {
+  const [size, setSize] = useState(() => ({
+    width: typeof window === 'undefined' ? 1280 : window.innerWidth,
+    height: typeof window === 'undefined' ? 720 : window.innerHeight,
+  }))
   useEffect(() => {
-    const onResize = () => setWidth(window.innerWidth)
+    const onResize = () => setSize({ width: window.innerWidth, height: window.innerHeight })
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
-  return width
+  return size
 }
 
 /** `COMBAT_HAND_CONFIG` with the live viewport's real fan budget substituted in — the `1280` baked
  *  into the exported constant is only a self-consistent default (its own doc comment says so). */
-function useCombatHandConfig(): HandLayoutConfig {
-  const viewportWidth = useViewportWidth()
+function useCombatHandConfig(viewportWidth: number): HandLayoutConfig {
   return useMemo(
     () => ({ ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(viewportWidth) }),
     [viewportWidth],
@@ -364,11 +383,15 @@ function CombatViewerHand({
   cfg,
   cardHeightPx,
   startCardDrag,
+  viewportWidth,
+  viewportHeight,
 }: {
   hand: readonly CardId[]
   cfg: HandLayoutConfig
   cardHeightPx: number
   startCardDrag: ((id: CardId, e: ReactPointerEvent<HTMLDivElement>) => void) | null
+  viewportWidth: number
+  viewportHeight: number
 }) {
   const perCardHoverEnabled = useHoverCapable()
   // ONE piece of state, three meanings, exactly as `CardHand` encodes it: `null` = rest,
@@ -418,9 +441,19 @@ function CombatViewerHand({
     onHoverEnd: () => {},
   })
 
-  // The fan's horizontal geometry is REST-ONLY in every state (`combatHandConfig.ts`'s
-  // `hoverOverlap` comment has the argument) — only the vertical overflow tier changes.
-  const step = handRestStep(hand.length, cfg)
+  // [This task, live feedback — *"the cards don't fan out they just move up a little - they need to
+  // fan out as much as possible"*] The fan's horizontal geometry now RE-SPREADS whenever the pointer
+  // (or a mobile tap-lift, which sets the same `hovered` state) is anywhere in the cluster — the
+  // exact shape `hud/bottom/CardHand.tsx`'s own `step = hovered !== null ? hoverStep : restStep`
+  // already uses: only the VERTICAL `COMBAT_HAND_OVERFLOW` term further distinguishes `clusterHover`
+  // from `cardHover` below, so both hover tiers spread the SAME horizontal amount, uniformly, and
+  // never jitter as the pointer moves from the cluster's hit area onto one particular card.
+  // `combatHandHoverStep` — not the raw `handHoverStep` — because a combat fan, unlike the bottom
+  // bar's, has a hard obstacle (the commands reserve) in the middle; see that function's own doc
+  // comment (`combatHandConfig.ts`) for the bound it derives.
+  const restStep = handRestStep(hand.length, cfg)
+  const hoverStep = combatHandHoverStep(hand.length, viewportWidth, viewportHeight, cfg)
+  const step = hovered !== null ? hoverStep : restStep
   const containerWidth = handContainerWidth(hand.length, cfg)
   const restVisibleHeightPx = visiblePx(cardHeightPx, COMBAT_HAND_OVERFLOW, 'rest')
 
@@ -428,7 +461,11 @@ function CombatViewerHand({
    *  re-derives which card is under it from pure fan geometry (`handCardIndexAtOffsetX`, the inverse
    *  of `computeHandLayout`) and SETS the slot. No new listener — touch's implicit pointer capture
    *  delivers these moves to the card the press began on, which is also why `e.target` cannot answer
-   *  the question and geometry has to. */
+   *  the question and geometry has to. `step` is whichever step the fan is rendering with RIGHT NOW
+   *  (rest, or the wider hover spread if the cluster was already tap-lifted before the hold began —
+   *  `hovered` is not reset by a hold, `hud/bottom/CardHand.tsx`'s own `handleCardPointerMove` reads
+   *  it the same way, "from the render," for the same reason: the geometry the finger is judged
+   *  against must be the geometry actually on screen). */
   const handleCardPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!pressSelects) return
     longPressSelect.onPointerMove(e)
@@ -583,7 +620,8 @@ export function CombatHands() {
   // match the unit colours beside it, and `colorIndex` is turn-order position.
   const colorOf = useMemo(() => makeFactionColorOf(players), [players])
 
-  const cfg = useCombatHandConfig()
+  const { width: viewportWidth, height: viewportHeight } = useViewportSize()
+  const cfg = useCombatHandConfig(viewportWidth)
   // `Math.round` to match `<Card>`/`<CardBack>`'s own `Math.round(width * CARD_ASPECT)` exactly —
   // the overflow maths and the element being offset must agree to the pixel, or the card's bottom
   // edge misses the anchor line.
@@ -652,6 +690,8 @@ export function CombatHands() {
           cfg={cfg}
           cardHeightPx={cardHeightPx}
           startCardDrag={startCardDrag}
+          viewportWidth={viewportWidth}
+          viewportHeight={viewportHeight}
         />
       )}
     </div>

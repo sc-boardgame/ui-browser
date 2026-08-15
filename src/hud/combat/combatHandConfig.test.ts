@@ -29,10 +29,12 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { handContainerWidth, handHoverStep, handRestStep } from '../common/handLayout'
 import {
+  COMBAT_COMMANDS_PHONE_RESERVE_PX,
   COMBAT_COMMANDS_RESERVE_PX,
   COMBAT_HAND_CONFIG,
   COMBAT_HANDS_EDGE_PADDING_PX,
   COMBAT_HAND_MAX_WIDTH_VW_FRACTION,
+  combatHandHoverStep,
   combatHandMaxFanWidthPx,
 } from './combatHandConfig'
 
@@ -334,5 +336,70 @@ describe('COMBAT_HAND_CONFIG.restOverlap — 0.6 -> 0.35, cardWidth 120 -> 105 (
       expect(hoverStep).toBeGreaterThan(restStep)
       expect(hoverStep).toBeLessThan(cfg.cardWidth)
     }
+  })
+})
+
+/**
+ * ⭐⭐ [This task, live feedback — *"when hovering (clicking on mobile) the cards don't fan out they
+ * just move up a little - they need to fan out as much as possible"*] `combatHandHoverStep` — the
+ * CAP `CombatHands.tsx` applies to `handHoverStep`'s raw output, unit-level, independent of the
+ * component-level bound proofs in `CombatHands.test.tsx`.
+ */
+describe('combatHandHoverStep — the combat-specific cap on handHoverStep (this task)', () => {
+  it('count <= 1 returns 0, matching handRestStep/handHoverStep’s own convention', () => {
+    const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(1280) }
+    expect(combatHandHoverStep(0, 1280, 720, cfg)).toBe(0)
+    expect(combatHandHoverStep(1, 1280, 720, cfg)).toBe(0)
+  })
+
+  it('never drops below the resting step — a cap tighter than rest would not be a spread at all', () => {
+    for (const w of [393, 852, 1024, 1280, 1920]) {
+      const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(w) }
+      for (const count of [2, 3, 5, 7, 10, 15, 20, 30]) {
+        expect(combatHandHoverStep(count, w, 900, cfg)).toBeGreaterThanOrEqual(handRestStep(count, cfg))
+      }
+    }
+  })
+
+  it('never exceeds the raw, unbudgeted handHoverStep — the cap only ever narrows, never widens, the shared function’s own answer', () => {
+    for (const w of [393, 852, 1024, 1280, 1920]) {
+      const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(w) }
+      for (const count of [2, 3, 5, 7, 10, 15, 20, 30]) {
+        expect(combatHandHoverStep(count, w, 900, cfg)).toBeLessThanOrEqual(handHoverStep(count, cfg))
+      }
+    }
+  })
+
+  it('is strictly greater than the resting step at the 1280px reference for a real hand of cards — the live complaint, fixed', () => {
+    const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(1280) }
+    for (const count of [2, 5, 10, 20]) {
+      expect(combatHandHoverStep(count, 1280, 720, cfg)).toBeGreaterThan(handRestStep(count, cfg))
+    }
+  })
+
+  it('finite and never negative at a pathologically narrow viewport', () => {
+    const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(50) }
+    const step = combatHandHoverStep(8, 50, 50, cfg)
+    expect(Number.isFinite(step)).toBe(true)
+    expect(step).toBeGreaterThanOrEqual(0)
+  })
+
+  it("uses the PHONE reserve, not the desktop one, on a viewport that is phone-sized by HEIGHT alone (hazard H9, H6) — 852×393 gets MORE hover spread than the same width read as desktop", () => {
+    const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(852) }
+    const asPhone = combatHandHoverStep(5, 852, 393, cfg) // phone by the max-height clause
+    const asDesktop = combatHandHoverStep(5, 852, 900, cfg) // same width, tall enough to not match
+    expect(asPhone).toBeGreaterThan(asDesktop)
+  })
+})
+
+describe('COMBAT_COMMANDS_PHONE_RESERVE_PX is mirrored by the real CSS phone override, not a guess', () => {
+  const css = readFileSync(resolve(__dirname, 'CombatCommands.css'), 'utf8')
+
+  it('the phone media query carries exactly this flat px term', () => {
+    expect(css).toContain(`max-width: min(40vw, ${COMBAT_COMMANDS_PHONE_RESERVE_PX}px)`)
+  })
+
+  it('is strictly smaller than the desktop reserve — the whole reason the hover cap needs a phone-specific number', () => {
+    expect(COMBAT_COMMANDS_PHONE_RESERVE_PX).toBeLessThan(COMBAT_COMMANDS_RESERVE_PX)
   })
 })
