@@ -70,10 +70,30 @@
   opacity: 0.55;
 }
 
+/* [live-rendering defect fix] `markers/special/worker.png` is a 6000x9000 scan whose actual
+   artwork sits in the middle of a mostly-transparent canvas — a measured alpha-channel scan of
+   the shipped PNG found the non-transparent pixels confined to x:[867,5133] / y:[2513,6633]
+   (~71% of the canvas width, ~46% of its height). Rendered whole (plain `<img>` +
+   `object-fit: contain`) at this row's 22px target, the visible pictogram shrank to roughly
+   10x10 CSS px — imperceptible ("no worker icon"). This element is a DIV with a
+   `background-image` (set inline by ResourceSummaryPanel.tsx from the shared `WORKER_ICON`
+   constant — one source of truth for the path) so it can crop/zoom to that measured content
+   box instead: `background-size` scales the FULL canvas up until the content box's own pixel
+   span (6000/(5133-867+1) ≈ 140.6% x / 9000/(6633-2513+1) ≈ 218.4% y, then padded ~10% on every
+   side so the crop isn't razor-tight against the art's edge — 117% x / 182% y) fills the box,
+   and `background-position: center` lands on the content box's own center (measured at ~50.0%
+   x / ~51.5% y of the padded crop's travel range — close enough to true center that the ~1.5%
+   y deviation is sub-pixel at this element's size). The existing 52-60px badges elsewhere
+   (`.resource-summary__worker-icon` below, unchanged, still a plain `<img>`) use the same
+   source and are large enough that the same defect is far less pronounced there — out of this
+   fix's scope. See docs/design/ui-design/10-known-limitations.md's "oversized-source-asset"
+   note and `ResourceSummaryPanel.test.tsx`'s regression coverage. */
 .resource-summary__workers-icon {
   width: var(--worker-icon-size-summary);
   height: var(--worker-icon-size-summary);
-  object-fit: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 117% 182%;
   user-select: none;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
 }

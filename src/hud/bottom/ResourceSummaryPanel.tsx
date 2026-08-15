@@ -175,14 +175,33 @@ export function ResourceSummaryPanel() {
         {/* Fields 1 & 2 — the worker row, "relatively small": left, the not-available pool
             (partly greyed-out icon), right, the available pool. No background art — see
             ResourceSummary.css. Neither half has its own onClick; hover/focus only reveals
-            the native tooltip, and a click still falls through to the panel's own handler. */}
+            the native tooltip, and a click still falls through to the panel's own handler.
+
+            [live-rendering defect fix] The icon is a plain `background-image` DIV, not an
+            `<img>`. `markers/special/worker.png` is a 6000x9000 scan whose actual artwork
+            occupies only a fraction of the canvas (measured: x [867,5133], y [2513,6633] —
+            ~71%/46% of the canvas' own width/height); rendered whole via `object-fit: contain`
+            at this row's 22px "relatively small" target, the visible pictogram shrank to
+            roughly 10x10 CSS px — imperceptible, reported as "no worker icon". A background
+            image lets `.resource-summary__workers-icon` (ResourceSummary.css) crop/zoom to the
+            measured content box instead of shrinking the whole mostly-empty canvas — something
+            `object-fit`/`object-position` alone cannot express (they crop to the CONTAINER's
+            aspect ratio, not to an arbitrary sub-rectangle). The existing 52-60px badges
+            elsewhere (`.resource-summary__worker-icon`, unchanged, still plain `<img>`) use the
+            same source and are large enough that the defect is far less pronounced there — out
+            of this fix's scope. See docs/design/ui-design/10-known-limitations.md's
+            "oversized-source-asset" note. */}
         <div className="resource-summary__workers">
           <div
             className="resource-summary__worker-half resource-summary__worker-half--unavailable"
             title="Unavailable workers"
             aria-label={`Unavailable workers: ${workers.unavailable}`}
           >
-            <img className="resource-summary__workers-icon" src={WORKER_ICON} alt="" draggable={false} />
+            <div
+              className="resource-summary__workers-icon"
+              style={{ backgroundImage: `url(${WORKER_ICON})` }}
+              aria-hidden="true"
+            />
             <span className="resource-summary__workers-count">{workers.unavailable}</span>
           </div>
           <div
@@ -190,7 +209,11 @@ export function ResourceSummaryPanel() {
             title="Available workers"
             aria-label={`Available workers: ${workers.available}`}
           >
-            <img className="resource-summary__workers-icon" src={WORKER_ICON} alt="" draggable={false} />
+            <div
+              className="resource-summary__workers-icon"
+              style={{ backgroundImage: `url(${WORKER_ICON})` }}
+              aria-hidden="true"
+            />
             <span className="resource-summary__workers-count">{workers.available}</span>
           </div>
         </div>
