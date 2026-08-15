@@ -47,6 +47,11 @@ const PHONE_STYLESHEETS: { file: string; what: string }[] = [
     what:
       "the label is dropped, but the button grows to a ~44px touch target with an icon glyph in its place (M1c compaction, re-decided by the mobile follow-up: \"barely visible\")",
   },
+  {
+    file: 'hud/combat/CombatCommands.css',
+    what:
+      'the combat button area shrinks its min/max-width — same centred, low position, much narrower footprint (live feedback, iteration 14 follow-up)',
+  },
 ]
 
 function cssFilesUnder(dir: string): string[] {

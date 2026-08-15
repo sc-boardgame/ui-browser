@@ -225,7 +225,6 @@ import {
   COMBAT_HAND_CONFIG,
   COMBAT_HANDS_EDGE_PADDING_PX,
   combatHandMaxFanWidthPx,
-  combatHandsRightInsetPx,
 } from './combatHandConfig'
 import type { CardId } from '../../engine/types'
 import type { CombatCardDragPayload } from './combatTypes'
@@ -616,12 +615,13 @@ export function CombatHands() {
     <div
       className="hud-combat-hands"
       // H1: the horizontal insets are TS sizes consumed by TS — `CombatHands.css` declares no
-      // horizontal padding for this file to mirror. The right inset is what keeps the viewer's fan
-      // clear of `.hud-combat__commands`, now that the button area lives in the bottom-right corner
-      // (`combatHandsRightInsetPx`, and `combatHandMaxFanWidthPx`'s own derivation).
+      // horizontal padding for this file to mirror. [This task] Symmetric again:
+      // `.hud-combat__commands` is centred (`CombatCommands.css`), not pinned to the right corner
+      // any more, so both fans get the same edge inset and clearing the panel is
+      // `combatHandMaxFanWidthPx`'s job (a centred reserve), not a wider right-side padding's.
       style={{
         paddingLeft: COMBAT_HANDS_EDGE_PADDING_PX,
-        paddingRight: combatHandsRightInsetPx(),
+        paddingRight: COMBAT_HANDS_EDGE_PADDING_PX,
       }}
     >
       <CombatHandBacks

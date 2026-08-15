@@ -1,45 +1,69 @@
 /*
  * CombatCommands.css — the combat button area's own skin (doc 10 §2.9, item 9).
  *
- * Milestone J.1. `.hud-combat__commands` is `position: absolute`, pinned to the viewport's own
- * bottom-right corner (see the MOVED block below — it used to be anchored above band 5), inside
+ * Milestone J.1. `.hud-combat__commands` is `position: absolute`, horizontally CENTRED and pinned
+ * low, just above the viewport's own bottom edge (see the CORRECTION block below), inside
  * `.hud-combat__chrome` — it takes NO flex flow space and is not a sixth band (H7). Modelled on
  * `src/live/hud/CommandsArea.css`'s `.live-commands` skin (a duplication, not a shared import — the
  * import boundary forbids `hud/**` from reaching `live/**`'s CSS-adjacent internals anyway; see
  * `CombatCommands.tsx`'s own H4 header), never on a `sc-console`-facing stylesheet.
  *
- * ## ⭐ MOVED (the combat-hand unification task) — bottom CENTRE, above band 5 → bottom RIGHT corner
+ * ## ⭐⭐ CORRECTION (this task) — back to CENTRED, still low, and a misread from the previous round
  *
- * The maintainer: *"the 'buttonarea' conditionally placed in the middle should be placed lower (at
- * the bottom right above the screen end)."* It was `left: 50%; bottom: var(--combat-hands-h);
- * transform: translateX(-50%)` — horizontally centred, its bottom edge on band 5's top edge, so it
- * floated in the middle of the screen over bands 3/4. It is now pinned to the viewport's own
- * bottom-right corner, one gutter in from each edge, and it no longer reads `--combat-hands-h` at
- * all. That token is untouched (`combatLayout.ts` stays frozen, H7) — this panel simply stopped
- * being one of its consumers.
+ * The combat-hand unification round moved this panel to the viewport's bottom-right corner
+ * (`right: 24px; bottom: 12px`, no horizontal centring at all), reading the maintainer's *"the
+ * 'buttonarea' conditionally placed in the middle should be placed lower (at the bottom right above
+ * the screen end)"* as "move it to the bottom-right corner." That was a misparse. The maintainer's
+ * own follow-up, verbatim: *"why did the buttonarea move to the bottom right? It should still be
+ * centered between the 2 card hands."* Read together, the original ask meant "lower" as a VERTICAL
+ * instruction only — "at the bottom, right above the screen's own end" — never a move off the centre
+ * axis. The panel is `left: 50%; transform: translateX(-50%)` again, and it stays low
+ * (`bottom: 12px`, unchanged from the corner round) rather than reverting all the way to the OLDER
+ * pre-unification position (`bottom: var(--combat-hands-h)`, the panel's bottom edge on band 5's top
+ * edge) — that older position is what put the panel "in the middle of the screen over bands 3/4" in
+ * the first place, i.e. exactly the height the maintainer's original "lower" was asking to fix. So
+ * this is a THIRD, distinct position from either prior round: centred horizontally, low vertically —
+ * sitting in the gap between the two hand clusters, at the same low band along the bottom edge they
+ * occupy, rather than floating above them.
+ *
+ * It no longer reads `--combat-hands-h` (unchanged from the corner round — that token is untouched,
+ * `combatLayout.ts` stays frozen, H7 — this panel simply has never gone back to being one of its
+ * consumers).
  *
  * Two consequences, both deliberate and both load-bearing elsewhere:
  *
- * 1. **The viewer's hand yields the corner.** `.hud-combat-hands`'s right inset grows to
- *    `combatHandsRightInsetPx()` (`combatHandConfig.ts`), so the viewer's fan sits immediately to
- *    the LEFT of this panel along the same bottom edge rather than underneath it.
- * 2. **The panel's width is now genuinely BOUNDED**, not merely "usually about this wide".
- *    `combatHandConfig.ts`'s fan budget reserves `COMBAT_COMMANDS_RESERVE_PX` (360) for this box,
- *    and that reserve used to be a heuristic ceiling on a `nowrap` shrink-to-fit panel, flagged in
- *    that file as unclosable. `max-width: min(60vw, 360px)` with `box-sizing: border-box` closes it:
- *    360 is now the panel's true maximum OUTER width, at any viewport, for any status sentence
+ * 1. **The two hand clusters get a SYMMETRIC inset again.** `.hud-combat-hands`'s right inset was
+ *    widened to `combatHandsRightInsetPx()` (`combatHandConfig.ts`) so the viewer's fan would sit
+ *    beside a panel occupying the right corner; with the panel centred again there is no reason for
+ *    the right side to differ from the left, so both fans now get the same
+ *    `COMBAT_HANDS_EDGE_PADDING_PX` inset (`CombatHands.tsx`) and `combatHandsRightInsetPx()` is
+ *    deleted.
+ * 2. **The panel's width is STILL genuinely BOUNDED**, not merely "usually about this wide" — this
+ *    did not revert. `combatHandConfig.ts`'s fan budget reserves `COMBAT_COMMANDS_RESERVE_PX` (360)
+ *    for this box at the viewport's CENTRE again (a `centerClearBudget`, not the corner round's
+ *    `sideBySideBudget`), and `max-width: min(60vw, 360px)` with `box-sizing: border-box` is still
+ *    what makes 360 the panel's true maximum OUTER width, at any viewport, for any status sentence
  *    (the status line already ellipsizes). `combatHandConfig.test.ts` asserts this rule still says
  *    so — the same mirrored-literal-with-a-test discipline the rest of this pair already uses.
+ *
+ * ## Mobile — much narrower, horizontally only (this task, hazard H6)
+ *
+ * [Live feedback — *"On mobile device (in the combat ui), the buttonarea needs to be much smaller
+ * (horizontally)."*] The one licensed width gate this iteration, `PHONE_MEDIA_QUERY`
+ * (`hud/common/phoneViewport.ts`), spelled VERBATIM below (`phoneViewport.test.ts` enforces the exact
+ * string). Only `min-width`/`max-width` change under it — never `bottom`/`left`/`transform`, so the
+ * panel's vertical position and horizontal centring are identical on a phone, just narrower. At the
+ * 1280×720 desktop reference this rule never matches (1280 > 767.98 and 720 > 479.98), so nothing
+ * here changes desktop behaviour (hazard H8).
  */
 
 .hud-combat__commands {
   position: absolute;
-  /* Bottom-right corner of the viewport, one gutter in from each edge. 24px matches
-     `COMBAT_HANDS_EDGE_PADDING_PX` (the opponent fan's own inset on the opposite side) and 12px
-     matches `COMBAT_COMMANDS_EDGE_GAP_PX`, both in `combatHandConfig.ts`, which reserves this
-     panel's footprint out of the hand's fan budget. */
-  right: 24px;
+  /* Centred horizontally between the two hand clusters, low — just above the viewport's own bottom
+     edge. See the CORRECTION block above for why this is neither prior round's position. */
+  left: 50%;
   bottom: 12px;
+  transform: translateX(-50%);
   z-index: 2;
   pointer-events: auto;
   display: flex;
@@ -56,6 +80,18 @@
   border-radius: 6px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
   padding: 8px 10px;
+}
+
+/* [This task] Mobile — much smaller horizontally (the live ask above). `min-width` is lowered
+   alongside `max-width`: leaving the desktop 260px floor in place here would make the narrower
+   `max-width` inert (a `min-width` above `max-width` always wins), which is exactly the kind of
+   silent no-op this rule exists to avoid. Neither `bottom` nor `left`/`transform` is touched — the
+   panel stays centred and low, only its horizontal footprint shrinks. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .hud-combat__commands {
+    min-width: 140px;
+    max-width: min(40vw, 170px);
+  }
 }
 
 .hud-combat-commands__status {
@@ -109,9 +145,10 @@
  *
  * All three sit INSIDE `.hud-combat__commands`, which is already `position: absolute` and takes no
  * flex flow space — nothing below adds a band, changes a band height, or touches
- * `--combat-hands-h` (H7; `combatLayout.ts`/`combatSceneLayout.ts` stay frozen; as of the MOVED
- * block above this file does not read that token at all any more). The panel's own
- * `max-width: min(60vw, 360px)` still bounds the banner, and the list wraps inside it.
+ * `--combat-hands-h` (H7; `combatLayout.ts`/`combatSceneLayout.ts` stay frozen; this file does not
+ * read that token at all any more, regardless of which edge or centre position it currently sits
+ * at). The panel's own `max-width: min(60vw, 360px)` (narrower still on a phone) still bounds the
+ * banner, and the list wraps inside it.
  */
 
 /* The Pass button reuses the Confirm skin verbatim — same affordance, same weight, one step

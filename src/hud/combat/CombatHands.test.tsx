@@ -58,7 +58,6 @@ import {
   COMBAT_HANDS_EDGE_PADDING_PX,
   COMBAT_HAND_MAX_WIDTH_VW_FRACTION,
   combatHandMaxFanWidthPx,
-  combatHandsRightInsetPx,
 } from './combatHandConfig'
 import { CombatHands } from './CombatHands'
 import type { CombatState } from './combatTypes'
@@ -618,25 +617,24 @@ describe('CombatHands — hazard H4: one document-level pointerdown listener', (
 })
 
 /**
- * ⭐ [The combat-hand unification task] This block used to prove that neither fan crossed into a
- * 480px zone at the CENTRE of the viewport, because that is where `.hud-combat__commands` sat. The
- * maintainer moved that panel to the bottom-right corner, so the obstacle moved with it and so does
- * the assertion: the viewer's fan is now inset from the right edge by exactly the panel's own
- * reserve plus both gutters (`combatHandsRightInsetPx`, applied as the row's `padding-right`, which
- * makes "the viewer fan is clear of the panel" true by construction rather than by arithmetic), and
- * what still has to be PROVED is that the two fans plus that inset all fit across the viewport.
+ * ⭐⭐ [This task] `.hud-combat__commands` is CENTRED again (see `CombatCommands.css`'s own
+ * CORRECTION for the maintainer's verbatim asks on both sides of the move), so this block asserts
+ * against a centred reserve zone again, not a right-edge one — and the two fans get a SYMMETRIC
+ * inset (`COMBAT_HANDS_EDGE_PADDING_PX` on both sides) rather than the corner round's wider
+ * right-only inset. `combatHandsRightInsetPx()` is deleted; there is one inset constant now.
  *
  * Same instrument as before: the REAL `combatHandMaxFanWidthPx` + `handContainerWidth` the component
  * runs, never a re-derivation, and one case driven all the way through the rendered DOM.
  */
-describe('CombatHands — the two fans and the bottom-right button area all fit along the bottom edge', () => {
+describe('CombatHands — the two fans and the centred, low commands panel all fit along the bottom edge', () => {
   const originalInnerWidth = window.innerWidth
 
   afterEach(() => {
     Object.defineProperty(window, 'innerWidth', { value: originalInnerWidth, configurable: true })
   })
 
-  /** The opponent cluster's right edge and the viewer cluster's left edge, in viewport pixels. */
+  /** The opponent cluster's right edge and the viewer cluster's left edge, in viewport pixels —
+   *  symmetric insets now, so the same constant applies on both sides. */
   function clusterEdges(
     viewportWidth: number,
     count: number,
@@ -645,7 +643,16 @@ describe('CombatHands — the two fans and the bottom-right button area all fit 
     const width = handContainerWidth(count, cfg)
     return {
       opponentRight: COMBAT_HANDS_EDGE_PADDING_PX + width,
-      viewerLeft: viewportWidth - combatHandsRightInsetPx() - width,
+      viewerLeft: viewportWidth - COMBAT_HANDS_EDGE_PADDING_PX - width,
+    }
+  }
+
+  /** The commands panel's own centred reserve zone at a given viewport width — the same
+   *  `COMBAT_COMMANDS_RESERVE_PX`, centred, that `combatHandMaxFanWidthPx`'s budget derives from. */
+  function reserveZone(viewportWidth: number): { left: number; right: number } {
+    return {
+      left: viewportWidth / 2 - COMBAT_COMMANDS_RESERVE_PX / 2,
+      right: viewportWidth / 2 + COMBAT_COMMANDS_RESERVE_PX / 2,
     }
   }
 
@@ -659,18 +666,17 @@ describe('CombatHands — the two fans and the bottom-right button area all fit 
     [900, 8],
     [1024, 3],
     [1024, 7],
-    [1200, 5], // the formula's own crossover point: `0.22 * vw` and `0.5 * vw - 336` are equal at
-    // exactly 1200px, so this is the tightest case to prove clear.
+    [1146, 5], // the formula's own crossover point (`0.22 * vw` and the centre-clear budget are
+    // equal at ≈1146.43px — see combatHandConfig.ts) — the tightest case to prove clear.
     [1280, 5],
     [1600, 5],
     [1920, 10],
-  ])('viewport %ipx, %i cards: the two fans never meet', (viewportWidth, count) => {
+  ])('viewport %ipx, %i cards: the two fans never meet, AND neither reaches into the centred reserve', (viewportWidth, count) => {
     const { opponentRight, viewerLeft } = clusterEdges(viewportWidth, count)
     expect(viewerLeft).toBeGreaterThanOrEqual(opponentRight)
-  })
-
-  it('the viewer fan is clear of the commands panel by construction — the row reserves it as padding', () => {
-    expect(combatHandsRightInsetPx()).toBeGreaterThanOrEqual(COMBAT_COMMANDS_RESERVE_PX)
+    const zone = reserveZone(viewportWidth)
+    expect(opponentRight).toBeLessThanOrEqual(zone.left)
+    expect(viewerLeft).toBeGreaterThanOrEqual(zone.right)
   })
 
   it('caps the fan at 900px (narrow — the originally reported live defect) below the un-capped vw fraction', () => {
@@ -687,7 +693,7 @@ describe('CombatHands — the two fans and the bottom-right button area all fit 
     expect(combatHandMaxFanWidthPx(200)).toBe(0)
   })
 
-  it('rendered at 900×700 (the live repro): the rendered clusters really do fit either side of the reserve', () => {
+  it('rendered at 900×700 (the live repro): the rendered clusters really do fit either side of the centred reserve', () => {
     // A count large enough that `handRestStep`'s width budget — not the per-card overlap floor —
     // is the binding constraint, the same shape the live 900×700 repro hit.
     useCombatStore.setState(battle({ hands: { viewer: [V1, V2, V3], opponentCount: 6 } }))
@@ -696,15 +702,16 @@ describe('CombatHands — the two fans and the bottom-right button area all fit 
     const row = document.querySelector('.hud-combat-hands') as HTMLElement
     const viewerCluster = document.querySelector('.hud-combat-hands__cluster--viewer') as HTMLElement
     const opponentCluster = document.querySelector('.hud-combat-hands__cluster--opponent') as HTMLElement
-    // The row's insets are inline (H1 — the sizes live in TS), so the DOM carries the real numbers.
+    // The row's insets are inline (H1 — the sizes live in TS), and SYMMETRIC now — both sides carry
+    // the exact same constant.
     expect(row.style.paddingLeft).toBe(`${COMBAT_HANDS_EDGE_PADDING_PX}px`)
-    expect(row.style.paddingRight).toBe(`${combatHandsRightInsetPx()}px`)
+    expect(row.style.paddingRight).toBe(`${COMBAT_HANDS_EDGE_PADDING_PX}px`)
     // `style.width` is the exact `handContainerWidth(...)` the component computed and rendered.
     const viewerWidth = parseFloat(viewerCluster.style.width)
     const opponentWidth = parseFloat(opponentCluster.style.width)
-    expect(
-      COMBAT_HANDS_EDGE_PADDING_PX + opponentWidth + viewerWidth + combatHandsRightInsetPx(),
-    ).toBeLessThanOrEqual(900)
+    const zone = reserveZone(900)
+    expect(COMBAT_HANDS_EDGE_PADDING_PX + opponentWidth).toBeLessThanOrEqual(zone.left)
+    expect(900 - COMBAT_HANDS_EDGE_PADDING_PX - viewerWidth).toBeGreaterThanOrEqual(zone.right)
   })
 })
 

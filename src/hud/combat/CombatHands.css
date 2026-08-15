@@ -10,9 +10,9 @@
  * `visiblePx(cardHeight, COMBAT_HAND_OVERFLOW, 'rest')`). That is hazard H1, and it is the same
  * split `CardHand.css` uses for the bottom HUD: the sizes live in the pure TS modules
  * (`handLayout.ts`, `bottomOverflow.ts`, `combatHandConfig.ts`) and are consumed by TS only. This
- * file no longer declares a horizontal `padding` for `combatHandConfig.ts` to mirror by hand —
- * `combatHandsRightInsetPx()` is the one definition of the right inset, and `CombatHands.tsx`
- * applies it.
+ * file declares no horizontal `padding` for `combatHandConfig.ts` to mirror by hand —
+ * `COMBAT_HANDS_EDGE_PADDING_PX` is the one definition of the (now symmetric again, this task —
+ * see that constant's own CORRECTION) inset, and `CombatHands.tsx` applies it on both sides.
  *
  * ## The unification (iteration 14) — what changed in this file
  *
@@ -38,11 +38,12 @@
  * `overflow: visible` throughout is deliberate, not an oversight: a combat card is taller than band
  * 5, so the fan is INTENDED to rise past band 5's top edge into band 4 (the canvas is full-bleed
  * behind every band, doc 02 §2, so nothing is actually clipped by doing this). The resting overflow
- * tier makes that intrusion much smaller than it used to be — 25px at 1280×720, against 89px before
- * the unification — because the resting fan now hangs off the bottom instead of standing fully
- * above it. The one thing that DOES clip is the bottom, and by design: `.hud-modal__content`
- * (`CombatViewport.css`) is `overflow: hidden` at the viewport's own edges, which is exactly the
- * "the card hangs off the bottom of the screen" the overflow tier describes.
+ * tier makes that intrusion much smaller than it used to be — 9px at 1280×720 (`cardWidth: 105`, this
+ * task's live-feedback retune), against 25px right after the unification (`cardWidth: 120`) and 89px
+ * before it — because the resting fan now hangs off the bottom instead of standing fully above it,
+ * AND the card itself is smaller. The one thing that DOES clip is the bottom, and by design:
+ * `.hud-modal__content` (`CombatViewport.css`) is `overflow: hidden` at the viewport's own edges,
+ * which is exactly the "the card hangs off the bottom of the screen" the overflow tier describes.
  *
  * ## Iteration 13, M9 — investigated, deliberately NOT given a scroll container
  *
