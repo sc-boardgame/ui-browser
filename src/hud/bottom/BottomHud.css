@@ -1,0 +1,71 @@
+/* Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §1.1). Renamed from
+   `.hud-bottom-bar`/`BottomBar.css`. The container itself carries NO visual identity any more —
+   no background, no border, no height — it exists only to host the three floating clusters and to
+   keep the map beneath it clickable in the gaps between them. */
+.hud-bottom-hud {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  /* No height. No background. No border. The map is behind this, all the way down. */
+  display: block;
+  /* ⚠ INVERTED from `.hud-bottom-bar`, which was `pointer-events: auto` on the whole row: this
+     container must not eat map drags/clicks in the gaps between clusters. Each cluster
+     re-enables `auto` on itself below — the same pattern `.hud-overlay` already uses for
+     TopBar/LeftRail/this file (HudOverlay.tsx's own header comment). */
+  pointer-events: none;
+}
+
+/* Shared cluster shape. Each cluster is `position: absolute` inside the (height-0) container
+   above, anchored to the bottom safe-area line — `bottom: var(--safe-bottom)` replaces the old
+   bar's `padding-bottom: var(--safe-bottom)`, same net effect (content stays clear of a notched
+   device's home indicator) via the mechanism `position: absolute` children actually need. */
+.hud-bottom-hud__cluster {
+  position: absolute;
+  bottom: var(--safe-bottom);
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--hud-gap);
+}
+
+/* Left cluster: resource overview FIRST (doc §1.3, open question Q1's default — "move the entire
+   resource overview section further to the left" put it ahead of the faction panel, not just
+   ahead of the deleted buildable-unit grid). Anchored past the LeftRail, same left edge
+   `.hud-play-boundary` already uses (`hud/PlayBoundary.css`), so the two never collide.
+   `BuildableUnits`/`ModuleSlots` are still rendered here (M1 does not touch child components —
+   M2 deletes them) in their pre-existing relative order. */
+.hud-bottom-hud__cluster--left {
+  left: calc(var(--rail-w) + var(--hud-gap));
+}
+
+/* Centre cluster: `EventCardsInPlay` + `TechnologiesInPlay`. Centred between the outer two
+   clusters via a simple transform rather than computed `left`/`right` insets — the pure size
+   table doc §1.3/Q2's default insets would be computed from (`bottomCardSizes.ts`,
+   `handHoverOvershootPx`, the resource panel's own width) is M4's deliverable and does not exist
+   at this milestone. M1 owns only the container; a later milestone may replace this centring rule
+   with the exact computed insets without changing anything else in this file. */
+.hud-bottom-hud__cluster--centre {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* Right cluster: `CardHand` + `DrawDiscardPiles`, bottom-aligned (unchanged from the old bar's
+   `align-items: flex-end` — the hand and the piles sit on the literal bottom edge, not centered
+   against the taller left cluster). */
+.hud-bottom-hud__cluster--right {
+  right: var(--hud-gap);
+  align-items: flex-end;
+}
+
+/* Iteration 3 (docs .../iteration3/04-cards-and-hand.md D2), carried over from `.hud-bottom-bar`:
+   the hand's own flex slot is fixed-width (see CardHand.css's `.hud-hand`, `width` set inline from
+   `handContainerWidth` — the REST step only, never the hover step), so the hover-spread fan
+   overflows it instead of reflowing this cluster. `--hand-shift-left` gives that fixed slot some
+   extra breathing room from `DrawDiscardPiles` so the widest hover spread still clears the piles.
+   M1 keeps this selector working under the renamed cluster class; M6 is the milestone that deletes
+   `--hand-shift-left` itself, once the hand's own overflow mechanism (`bottomOverflow.ts`)
+   supersedes it. */
+.hud-bottom-hud__cluster--right .hud-hand {
+  margin-right: var(--hand-shift-left);
+}

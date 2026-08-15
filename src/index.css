@@ -41,6 +41,18 @@
      moves by a pixel (hazard H8). `--bottom-h`/`--topbar-h` keep their `vh` term as `vh`, NOT
      `dvh` — see the `#app-root` comment below for why (hazard H6). */
   --rail-w: clamp(calc(140px * var(--ui-scale)), 12.5vw, calc(220px * var(--ui-scale)));
+  /* Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §2.2): this token's
+     DECLARATION is unchanged — same clamp, same value, at every viewport — but what it documents
+     is not. It used to be the height of an opaque bar. There is no bar any more: nothing draws a
+     background at this height, and no HUD element is clipped to it — the floating card clusters
+     deliberately overflow past the bottom edge. `--bottom-h` is now a reserve: the height of the
+     screen band at the bottom that the floating HUD occupies, i.e. the answer to "how far up from
+     the bottom edge is the map effectively covered". Five subsystems still ask exactly that
+     question and are untouched by this rename — `scene/camera/cameraController.ts`'s
+     `insetAdjustedTarget`, `--hud-safe-bottom` below, `hud/build/buildLayout.ts`'s
+     `bottomBarHeightPx`, `live/hud/CommandsArea.css`, `hud/setup/SetupRotateButtons.css` — only
+     `hud/PlayBoundary.css`'s frame (the one consumer that really was asking "where does the chrome
+     stop?") moves to clear just `--safe-bottom` + `--hud-gap` instead. */
   --bottom-h: clamp(calc(120px * var(--ui-scale)), 16.5vh, calc(200px * var(--ui-scale)));
   --topbar-h: clamp(calc(40px * var(--ui-scale)), 6vh, calc(56px * var(--ui-scale)));
   --hud-gap: calc(8px * var(--ui-scale));

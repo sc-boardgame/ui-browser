@@ -87,7 +87,7 @@
  */
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
-import { BottomBar } from './bottom/BottomBar'
+import { BottomHud } from './bottom/BottomHud'
 import { PlayBoundary } from './PlayBoundary'
 import { PopLayerProvider } from './common/PopLayer'
 import { ConfirmModal } from './common/ConfirmModal'
@@ -114,7 +114,7 @@ export function HudOverlay() {
       <PopLayerProvider>
         <TopBar />
         <LeftRail />
-        <BottomBar />
+        <BottomHud />
         <ConsolePanel />
         {/* Live-mode overlays (chooser popover + rejection toasts) — mounts nothing in mock. */}
         <LiveHud />

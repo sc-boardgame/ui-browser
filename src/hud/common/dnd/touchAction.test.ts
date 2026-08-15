@@ -179,7 +179,14 @@ const SCROLL_CONTAINERS: Array<{ file: string; selector: string; value: RegExp; 
   // `#app-root { touch-action: none }` suppresses panning in every descendant that does not opt in.
   { file: 'console/ScreenView.css', selector: '.console-tabs', value: /pan-x/, note: 'console Overview screen tabs — 7 tabs, ~300px of min-content' },
   // Other milestones' own scroll containers — read-only regression pins, see this file's header.
-  { file: 'hud/bottom/BottomBar.css', selector: '.hud-bottom-bar', value: /pan-x/, note: 'BottomBar — M7-owned' },
+  // [Iteration 14, M1 — hazard H7, docs/agents/tasks/iteration14/06-milestones.md §5] The
+  // `hud/bottom/BottomBar.css` / `.hud-bottom-bar` row that used to be here is GONE, not simply
+  // renamed: `BottomBar.css` → `BottomHud.css` (M1) drops the bar's own `overflow-x: auto` +
+  // `touch-action: pan-x` entirely — the new `.hud-bottom-hud` container has no scroll of its own
+  // (docs/agents/tasks/iteration14/02-architecture.md §1.1). The behaviour is not lost, only
+  // relocated: §3.4 of that doc moves it onto `.hud-event-cards` (the centre cluster's own scroll
+  // container, the only cluster member that can grow without bound) — that is M7's job, once the
+  // centre cluster exists as more than a name. Until M7 lands, there is deliberately no row here.
   { file: 'hud/event/EventCardTray.css', selector: '.event-card-tray__stack', value: /pan-y/, note: 'event card tray — M10-owned' },
   { file: 'hud/combat/CombatStagingArea.css', selector: '.hud-combat-staging__tiles', value: /pan-x/, note: 'combat band 2 — M9-owned' },
   { file: 'hud/combat/CombatModulesStrip.css', selector: '.hud-combat-modules__row', value: /pan-x/, note: 'combat band 4 — M9-owned' },

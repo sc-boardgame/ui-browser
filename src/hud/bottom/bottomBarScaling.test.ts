@@ -118,11 +118,18 @@ describe('live device defect — bottom bar contents scale with var(--ui-scale)'
     })
   })
 
-  describe('BottomBar.css', () => {
-    it('the divider\'s horizontal margin scales; its 1px width (a hairline, border-equivalent) does not', () => {
-      const css = readOwnedCss('BottomBar.css')
-      expect(css).toContain('margin: var(--space-2) calc(4px * var(--ui-scale));')
-      expect(css).toMatch(/\.hud-bottom-bar__divider\s*\{[^}]*width:\s*1px;/)
+  describe('BottomHud.css (renamed from BottomBar.css, Iteration 14 M1)', () => {
+    // The divider this block used to pin (`.hud-bottom-bar__divider`, a hairline between flex
+    // segments) was chrome — it belonged to the bar's own dark background, which item 1 deletes
+    // outright (docs/agents/tasks/iteration14/02-architecture.md §1.1: "No height. No background.
+    // No border."). It is not merely renamed, it is GONE — there is no divider element in the new
+    // three-cluster container at all. This block now pins the opposite fact: neither the scaled
+    // margin nor the unscaled hairline width survive, because the rule they belonged to doesn't
+    // either.
+    it('has no .hud-bottom-bar__divider rule left — the hairline was bar chrome, deleted with the bar', () => {
+      const css = readOwnedCss('BottomHud.css')
+      expect(css).not.toMatch(/\.hud-bottom-bar__divider/)
+      expect(css).not.toContain('margin: var(--space-2) calc(4px * var(--ui-scale));')
     })
   })
 
@@ -489,8 +496,11 @@ describe('live device defect — bottom bar contents scale with var(--ui-scale)'
 
   describe('drift alarm — bare px literal count per scoped file', () => {
     const EXPECTED_BARE_PX_COUNT: Record<string, number> = {
-      // border-top: 1px (bar chrome); .hud-bottom-bar__divider width: 1px (hairline)
-      'BottomBar.css': 2,
+      // [Iteration 14, M1] Renamed from BottomBar.css. Both bare px literals this row used to
+      // count (border-top: 1px bar chrome, .hud-bottom-bar__divider width: 1px hairline) were
+      // deleted along with the bar itself, not scaled — the new container has no bare px literal
+      // of any kind (every dimension is a var()).
+      'BottomHud.css': 0,
       // open-build font-size 11px + border 1px; swatch inset box-shadow 1px; label font-size 8px;
       // draggable-swatch box-shadow (1px inset, 4px/1px glow) — 3 tokens
       'BuildableUnits.css': 7,
