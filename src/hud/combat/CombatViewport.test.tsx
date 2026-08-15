@@ -257,13 +257,36 @@ describe('CombatViewport — the open path (doc 08 §8: a component gated on a c
   })
 })
 
-describe('CombatViewport — exit path: Escape and × both close; the battlefield does not', () => {
-  it('the × close button calls combatStore.close()', () => {
+/**
+ * ⭐ [The combat-hand unification task] The shared `Modal` × is GONE from this viewport
+ * (`showClose={false}`) — maintainer: *"there is an unnecessary close button in the top right
+ * corner in the combat ui."*
+ *
+ * This describe block used to open with *"the × close button calls combatStore.close()"*. That test
+ * is not weakened or deleted, it is REPOINTED, because the thing it actually guarded is "this
+ * viewport has a working button that closes it", and it still does — `CombatHeader`'s "Back to map",
+ * band 1, top LEFT, documented in its own header as *always present*, calling the identical
+ * `useCombatStore.getState().close()`. Two further exits are asserted elsewhere in this file and are
+ * unaffected: Escape (immediately below) and, once a battle latches,
+ * `CombatCommands`' "Leave combat area" (the terminal-latch block, which now drives every one of its
+ * dismissals through that button rather than through the ×). The × was a fourth control for the same
+ * one action, and — per `CombatViewport.css`'s own deleted comment — one that had to be given an
+ * explicit z-index just to be clickable at all, because the opaque header painted over it.
+ */
+describe('CombatViewport — exit path: Escape and the header button close; the battlefield does not', () => {
+  it('renders no × at all — the removed control', () => {
     useCombatStore.getState().openCombat(battleState())
     mount()
-    const closeBtn = document.querySelector<HTMLButtonElement>('.hud-modal__close')
-    expect(closeBtn).not.toBeNull()
-    act(() => closeBtn!.click())
+    expect(document.querySelector('.hud-modal__close')).toBeNull()
+  })
+
+  it("the header's always-present Back-to-map button calls combatStore.close()", () => {
+    useCombatStore.getState().openCombat(battleState())
+    mount()
+    const backBtn = document.querySelector<HTMLButtonElement>('.hud-combat-header__back')
+    expect(backBtn).not.toBeNull()
+    expect(backBtn!.getAttribute('aria-label')).toBe('Back to map')
+    act(() => backBtn!.click())
     expect(useCombatStore.getState().open).toBe(false)
   })
 
@@ -637,7 +660,13 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
     })
     expect(useCombatStore.getState().open).toBe(true)
 
-    const closeBtn = document.querySelector<HTMLButtonElement>('.hud-modal__close')
+    // ⭐ [The combat-hand unification task] Was the shared `Modal` ×, which this viewport no longer
+    // renders. Dismissal on the LATCHED path goes through the affordance that was designed for it —
+    // `CombatCommands`' "Leave combat area", calling the same `combatStore.close()` — so this test
+    // now proves the thing the × was standing in for: a concluded battle is still dismissible, by a
+    // control the player can actually see, and it must be, or the terminal latch would trap them.
+    expect(document.querySelector('.hud-modal__close')).toBeNull()
+    const closeBtn = document.querySelector<HTMLButtonElement>('.hud-combat-commands__leave')
     expect(closeBtn).not.toBeNull()
     act(() => closeBtn!.click())
     expect(useCombatStore.getState().open).toBe(false)
@@ -657,7 +686,9 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
     act(() => {
       useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
     })
-    const closeBtn = document.querySelector<HTMLButtonElement>('.hud-modal__close')!
+    // ⭐ [The combat-hand unification task] The latched viewport's own exit, not the removed ×.
+    const closeBtn = document.querySelector<HTMLButtonElement>('.hud-combat-commands__leave')!
+    expect(closeBtn).not.toBeNull()
     act(() => closeBtn.click())
     expect(useCombatStore.getState().open).toBe(false)
 
@@ -859,7 +890,9 @@ describe('CombatViewport — the retreat handoff stays INSIDE the viewport (R.1)
 
   it('the concluded viewport is still dismissible by hand afterwards, and stays dismissed', () => {
     // "The player can get back" in its honest end state: he never LEFT, and the exit is the same
-    // explicit Escape/× it always was. There is nothing to return to after this — the frame is gone
+    // explicit one it always was — ⭐ [the combat-hand unification task] now the header's
+    // always-present "Back to map" button rather than the removed ×, with Escape and, on this path,
+    // "Leave combat area" alongside it. There is nothing to return to after this — the frame is gone
     // and the battle marker with it (`useBattleAreaMarker` reads live presence, not `open`).
     setLiveSession({ submit: vi.fn(async () => ({ ok: true, events: [] })) } as never)
     seedLiveBattle()
@@ -872,7 +905,8 @@ describe('CombatViewport — the retreat handoff stays INSIDE the viewport (R.1)
       useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
       useLiveStore.getState().setLegal([], 2, E1_ATTACKER)
     })
-    act(() => document.querySelector<HTMLButtonElement>('.hud-modal__close')!.click())
+    expect(document.querySelector('.hud-modal__close')).toBeNull()
+    act(() => document.querySelector<HTMLButtonElement>('.hud-combat-header__back')!.click())
     expect(useCombatStore.getState().open).toBe(false)
 
     act(() => {

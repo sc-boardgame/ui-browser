@@ -68,26 +68,17 @@
   height: 100%;
 }
 
-/* [This task — live check found the × dead AND invisible] `Modal.tsx` renders `.hud-modal__close`
-   BEFORE `.hud-modal__content` in the DOM, both as z-index:auto positioned children of the same
-   `.hud-modal.hud-combat-modal` stacking context (the base `.hud-modal__close` rule, Modal.css, sets
-   no z-index of its own). Per CSS's painting order, z-index:auto positioned siblings stack by TREE
-   ORDER, later wins — so `.hud-combat__band--header` (opaque, inside `.hud-modal__content`, which
-   comes later) paints straight over the close button, and `document.elementFromPoint` at the
-   button's own on-screen box returns the header, not the button: the × is neither visible nor
-   clickable. `CombatCommands.tsx`'s own header explicitly treats the × as a real, working dismiss
-   path ("the exact close path CombatViewport's ×/Escape already use") — so the honest fix is to
-   RESTORE that path, not delete it: give the button an explicit z-index above `.hud-combat__chrome`
-   (z-index: 1) so it paints (and therefore hit-tests) above the header and every other band, without
-   touching `Modal.css` — every OTHER `Modal` consumer (ResourceModal, ConfirmModal, the BuildOverlay
-   staging modal, …) never nests opaque z-index:auto content over the close corner the way this one
-   does, so they need no such override and keep the base rule untouched. Scoped to `.hud-combat-modal`
-   only. During a destination pick (`--picking`, §4 below) this is moot: that block still sets
-   `display: none` on the same selector, unconditionally hiding it regardless of this rule's
-   specificity. */
-.hud-combat-modal .hud-modal__close {
-  z-index: 2;
-}
+/* ⭐ [The combat-hand unification task] A `.hud-combat-modal .hud-modal__close { z-index: 2 }` rule
+   lived here. It existed to REPAIR the shared `×`: `Modal.tsx` renders `.hud-modal__close` before
+   `.hud-modal__content`, both z-index:auto positioned children of the same stacking context, so by
+   CSS painting order the opaque `.hud-combat__band--header` painted straight over it and the button
+   was neither visible nor clickable. The maintainer has since asked for that button to be removed
+   outright (*"there is an unnecessary close button in the top right corner in the combat ui"*) —
+   `<CombatViewport>` now passes `showClose={false}` and `Modal` renders no `×` here at all, so
+   there is no longer an element for either this rule or the `--picking` `display: none` rule (§4)
+   to apply to. Both are deleted rather than left pointing at nothing. The exit path is unchanged
+   and is argued at the `showClose` call site: `CombatHeader`'s "Back to map", Escape, and the
+   terminal-latch "Leave combat area", all calling the same `combatStore.close()`. */
 
 /* ---------------------------------------------------------------------------------------------
    2. The viewport root — full-bleed scene + chrome, stacked (doc 02 §1)
@@ -218,11 +209,4 @@
 
 .hud-combat-modal--picking .hud-combat {
   visibility: hidden;
-}
-
-/* The panel's own × would otherwise float over the open board — inert (the panel is
-   `pointer-events: none`) but meaningless, since dismissing is not what Cancel does. The pick bar's
-   own Cancel button is the exit while a pick runs. */
-.hud-combat-modal--picking .hud-modal__close {
-  display: none;
 }

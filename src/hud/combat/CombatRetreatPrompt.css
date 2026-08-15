@@ -7,7 +7,9 @@
  * `.hud-combat__commands` (CombatCommands.css) and the terminal-latch banner already do.
  *
  * Anchored top-centre, BELOW the header band (`top: calc(var(--combat-header-h) + 12px)`), for two
- * reasons: `.hud-combat__commands` already owns bottom-centre above band 5, and the shipped
+ * reasons: `.hud-combat__commands` already owned bottom-centre above band 5 (⭐ as of the
+ * combat-hand unification task it owns the bottom-RIGHT corner instead — the anchor chosen here is
+ * unaffected, and the two still do not collide), and the shipped
  * `RetreatPicker`/`CommandChooser` this prompt hands off to render CENTRED over the viewport
  * (`.live-retreat`, `live/hud/LiveHud.css`, at `z-index: 60` — above `.hud-combat-modal`'s
  * `--z-pop-raised`). A centred prompt would sit directly underneath the panel it just opened.
