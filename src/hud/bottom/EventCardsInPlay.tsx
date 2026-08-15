@@ -41,11 +41,29 @@
  * bottom overflow if the container's box were sized to only its resting-visible height. The fix
  * (§5.3's option 2, not the poorly-supported `overflow: clip visible`): the container's inline
  * `height` stays pinned to the RESTING visible height (so `07-testing.md §3.1`'s fit invariant is
- * unaffected — that is the footprint other layout accounts for), and a `padding-bottom` equal to
- * `hiddenPx(h, IN_PLAY_OVERFLOW, 'clusterHover')` — the largest hidden amount any state in this
- * strip actually produces — pads the SCROLLPORT (padding IS inside the padding edge, which is what
- * `overflow != visible` uses as its clip/scroll boundary) out far enough that nothing this strip
- * ever paints falls outside it. Nothing is clipped; the horizontal scroll still works.
+ * unaffected — that is the footprint other layout accounts for), and a `padding` pads the SCROLLPORT
+ * (padding IS inside the padding edge, which is what `overflow != visible` uses as its clip/scroll
+ * boundary) out far enough that nothing this strip ever paints falls outside it. Nothing is
+ * clipped; the horizontal scroll still works.
+ *
+ * [Fix, "in-play strips under-visible"] Each card is now bottom-anchored — the same `frame` +
+ * `shift` split `DrawDiscardPiles.tsx`/`.css` use for the piles (`bottomOverflow.ts`'s own
+ * contract: `translateY(0)` = fully visible, flush with the anchor line; `translateY(hiddenPx)`
+ * hides exactly that much). `.hud-event-cards__card` is the FRAME — a flex item pinned to
+ * `frameHeight` (the resting footprint, `overflow: visible`) so the row's own layout height keeps
+ * matching the container's declared `height`. `.hud-event-cards__card-shift` is the SHIFT —
+ * `position: absolute; bottom: 0` inside the frame, carrying the `translateY`, exactly like
+ * `.hud-draw-discard__shift`.
+ *
+ * The padding twist: unlike the piles (no scroll wrapper, `overflow: visible` all the way),
+ * `clusterHover` here needs to show MORE of the card than `rest` — the frame's bottom-anchored
+ * clip window has to extend upward, past the frame's own (rest-sized) top edge, or the extra
+ * sliver `clusterHover` reveals gets clipped by the container's own box. That is `padding-TOP`,
+ * not `padding-bottom` — the old top-anchored code's `padding-bottom` accommodated a downward
+ * push that no longer happens once the card is bottom-anchored (anything past the anchor line is
+ * off-screen either way, clipped or not — nothing needs protecting there). The amount is exactly
+ * the extra visible height `clusterHover` needs over `rest`:
+ * `visiblePx(h, IN_PLAY_OVERFLOW, 'clusterHover') - frameHeight`.
  */
 import { useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
@@ -106,16 +124,17 @@ export function EventCardsInPlay() {
   // state, exactly like every other bottom-HUD cluster (02-architecture.md §3.3): the layout this
   // contributes to is never sized from the transient, hover-only `clusterHover` amount.
   const frameHeight = visiblePx(cardHeight, IN_PLAY_OVERFLOW, 'rest')
-  // Hazard H3's fix — see this file's header. `clusterHover` produces the largest hidden amount
-  // this strip's `translateY` ever needs room for, so it — not `rest` — sizes the pad.
-  const scrollPad = hiddenPx(cardHeight, IN_PLAY_OVERFLOW, 'clusterHover')
+  // Hazard H3's fix, bottom-anchored variant — see this file's header. `clusterHover` reveals MORE
+  // of the card than `rest`, so the room it needs sits ABOVE the frame's fixed footprint: the extra
+  // visible height `clusterHover` needs beyond `rest`.
+  const topPad = visiblePx(cardHeight, IN_PLAY_OVERFLOW, 'clusterHover') - frameHeight
 
   return (
     <div
       ref={containerRef}
       className="hud-event-cards"
       aria-label="Event cards in play"
-      style={{ height: frameHeight, paddingBottom: scrollPad }}
+      style={{ height: frameHeight, paddingTop: topPad }}
       onPointerEnter={(e) => {
         // Mouse-gated (H6): a touch `pointerenter` fires at the instant of contact, which would
         // lift on finger-down and drop on finger-up, cancelling out the tap toggle below.
@@ -137,7 +156,7 @@ export function EventCardsInPlay() {
             <div
               key={id}
               className="hud-event-cards__card"
-              style={{ transform: `translateY(${hiddenPx(cardHeight, IN_PLAY_OVERFLOW, state)}px)` }}
+              style={{ height: frameHeight }}
               onPointerDown={(e) => {
                 lastPointerTypeRef.current = e.pointerType
                 pressedCardRef.current = { pointerId: e.pointerId, id }
@@ -153,13 +172,18 @@ export function EventCardsInPlay() {
                 if (lastPointerTypeRef.current === 'mouse') toggle(id)
               }}
             >
-              <Card
-                id={id}
-                width={cardWidth}
-                enlargeOnHover={false}
-                forceEnlarged={selected}
-                enlargeAnchor="prompt"
-              />
+              <div
+                className="hud-event-cards__card-shift"
+                style={{ transform: `translateY(${hiddenPx(cardHeight, IN_PLAY_OVERFLOW, state)}px)` }}
+              >
+                <Card
+                  id={id}
+                  width={cardWidth}
+                  enlargeOnHover={false}
+                  forceEnlarged={selected}
+                  enlargeAnchor="prompt"
+                />
+              </div>
             </div>
           )
         })}

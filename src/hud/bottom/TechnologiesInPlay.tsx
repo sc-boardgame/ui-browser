@@ -29,7 +29,16 @@
  * `enlargeOnHover={false}` (a deliberate, scoped exception to `<Card>`'s own `true` default — doc
  * §5.2). **No scroll wrapper here** — unlike `EventCardsInPlay`, this strip stays `flex: 0 0 auto`
  * and `overflow: visible`: a player's play-area technologies are bounded by their faction's pool
- * (doc §5.3's own closing line), so hazard H3's scroll-container fix does not apply to this file.
+ * (doc §5.3's own closing line), so hazard H3's scroll-container fix (and the padding it needs)
+ * does not apply to this file.
+ *
+ * [Fix, "in-play strips under-visible"] Each card is bottom-anchored via the same `frame` + `shift`
+ * split `EventCardsInPlay`/`DrawDiscardPiles` use — `.hud-technologies-in-play__card` is the frame
+ * (a flex item pinned to `frameHeight`, `overflow: visible`), `.hud-technologies-in-play__card-shift`
+ * is the shift (`position: absolute; bottom: 0`, carrying the `translateY`). No H3 padding is
+ * needed here — with `overflow: visible` all the way up, nothing this strip paints is ever clipped,
+ * so `clusterHover`'s larger visible slice just paints past the frame like the piles' own overflow
+ * does.
  *
  * [Iteration 14, M9 — docs .../05-prominent-display-and-touch.md §4] Touch, identical to
  * `EventCardsInPlay`'s because it is the same two shared hooks: tap the strip to lift it
@@ -121,7 +130,7 @@ export function TechnologiesInPlay() {
           <div
             key={id}
             className="hud-technologies-in-play__card"
-            style={{ transform: `translateY(${hiddenPx(cardHeight, IN_PLAY_OVERFLOW, state)}px)` }}
+            style={{ height: frameHeight }}
             onPointerDown={(e) => {
               lastPointerTypeRef.current = e.pointerType
               pressedCardRef.current = { pointerId: e.pointerId, id }
@@ -136,13 +145,18 @@ export function TechnologiesInPlay() {
               if (lastPointerTypeRef.current === 'mouse') toggle(id)
             }}
           >
-            <Card
-              id={id}
-              width={cardWidth}
-              enlargeOnHover={false}
-              forceEnlarged={selected}
-              enlargeAnchor="prompt"
-            />
+            <div
+              className="hud-technologies-in-play__card-shift"
+              style={{ transform: `translateY(${hiddenPx(cardHeight, IN_PLAY_OVERFLOW, state)}px)` }}
+            >
+              <Card
+                id={id}
+                width={cardWidth}
+                enlargeOnHover={false}
+                forceEnlarged={selected}
+                enlargeAnchor="prompt"
+              />
+            </div>
           </div>
         )
       })}

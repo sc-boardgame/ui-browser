@@ -99,8 +99,13 @@ function liftGeometry() {
 }
 
 /** Every card's transform, so "the cluster lifted" is asserted for the CLUSTER and not for one
- *  card that happened to move. */
-const transforms = () => cardEls().map((el) => el.style.transform)
+ *  card that happened to move. [fix, "in-play strips under-visible"] The `translateY` lives on
+ *  `.hud-event-cards__card-shift` now, not on `.hud-event-cards__card` itself — the bottom-anchored
+ *  `frame`/`shift` split `EventCardsInPlay.css` uses (same mechanism `DrawDiscardPiles` uses for the
+ *  piles). `cardEls()` still targets the FRAME on purpose: every pointer/click dispatch below is
+ *  aimed at the same element `EventCardsInPlay.tsx` attaches its handlers to, which did not move. */
+const transforms = () =>
+  cardEls().map((el) => (el.querySelector('.hud-event-cards__card-shift') as HTMLElement).style.transform)
 
 function isLifted(): boolean {
   const { lifted } = liftGeometry()
