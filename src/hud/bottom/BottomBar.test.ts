@@ -144,7 +144,11 @@ describe('BottomHud.tsx — cluster order and membership (M1 does not touch any 
   })
 
   it('the centre cluster holds exactly EventCardsInPlay + TechnologiesInPlay; the right cluster holds exactly CardHand + DrawDiscardPiles', () => {
-    const centreBlock = tsx.match(/hud-bottom-hud__cluster--centre">([\s\S]*?)<\/div>\s*<div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--right"/)?.[1] ?? ''
+    // [M1b] The centre cluster's opening tag now also carries a computed inline `style` attribute
+    // (Q2's insets) between the className and the closing `>`, so the old immediate `">` match is
+    // loosened to `"[^>]*>` — still anchored to the exact class string, just tolerant of what
+    // other attributes follow it.
+    const centreBlock = tsx.match(/hud-bottom-hud__cluster--centre"[^>]*>([\s\S]*?)<\/div>\s*<div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--right"/)?.[1] ?? ''
     expect(centreBlock).toMatch(/<EventCardsInPlay/)
     expect(centreBlock).toMatch(/<TechnologiesInPlay/)
     expect(centreBlock).not.toMatch(/<CardHand/)

@@ -39,16 +39,14 @@
   left: calc(var(--rail-w) + var(--hud-gap));
 }
 
-/* Centre cluster: `EventCardsInPlay` + `TechnologiesInPlay`. Centred between the outer two
-   clusters via a simple transform rather than computed `left`/`right` insets — the pure size
-   table doc §1.3/Q2's default insets would be computed from (`bottomCardSizes.ts`,
-   `handHoverOvershootPx`, the resource panel's own width) is M4's deliverable and does not exist
-   at this milestone. M1 owns only the container; a later milestone may replace this centring rule
-   with the exact computed insets without changing anything else in this file. */
-.hud-bottom-hud__cluster--centre {
-  left: 50%;
-  transform: translateX(-50%);
-}
+/* Centre cluster: `EventCardsInPlay` + `TechnologiesInPlay`. [M1b, closing
+   08-open-questions.md Q2] `left`/`right` are NOT set here any more — M1's original interim
+   (`left: 50%; transform: translateX(-50%)`) is replaced by inline styles `BottomHud.tsx` sets
+   from `centreClusterInsets.ts` (Q2's default: computed from the pure size table
+   `bottomCardSizes.ts`/`handLayout.ts` + the resource panel's own width, not measured, no
+   `ResizeObserver`). Both insets being set makes this an ordinary absolutely-positioned box whose
+   width IS the space between the outer two clusters — exactly the bounded viewport
+   `.hud-event-cards`' horizontal scroll (04 §5.3) needs. */
 
 /* Right cluster: `CardHand` + `DrawDiscardPiles`, bottom-aligned (unchanged from the old bar's
    `align-items: flex-end` — the hand and the piles sit on the literal bottom edge, not centered
