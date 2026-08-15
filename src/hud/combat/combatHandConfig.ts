@@ -125,9 +125,34 @@ export const COMBAT_HAND_CONFIG: HandLayoutConfig = {
    *  always overrides this with the real viewport width, the same way `CardHand.tsx`'s
    *  `useHandConfig` does for the bottom bar. */
   maxFanWidthPx: combatHandMaxFanWidthPx(1280),
-  /** Much lower than the bottom bar's 0.85 — kept at the seeded value, which is already reasoned
-   *  correctly: cards overlap, but every face stays legible. */
-  restOverlap: 0.35,
+  /** [Live feedback, this task — *"especially when there are many combat cards on a hand, the hand
+   *  gets too long (horizontally) in non-expanded state; make sure cards overlap more and more the
+   *  more cards are on the hand; the hand should not get larger than a fixed value"*] Raised from the
+   *  seeded 0.35 to 0.6 — matching `hud/bottom/CardHand.tsx`'s own shipped, live-retuned
+   *  `DEFAULT_HAND_CONFIG.restOverlap` (`handLayout.ts`).
+   *
+   *  `handRestStep` (`handLayout.ts`, untouched) already guarantees the two properties the user
+   *  asked for, by construction, for ANY `restOverlap` value: the step is `min(overlapStep,
+   *  budgetStep)` where `budgetStep = maxFanWidthPx / (count - 1)` strictly decreases as `count`
+   *  grows, so the step (and therefore the fan) is monotonically non-increasing in count, and
+   *  `handContainerWidth` is provably `<= maxFanWidthPx + cardWidth` at every count (see
+   *  `combatHandConfig.test.ts`'s pre-existing "M9: never exceeds its own budget" suite, which
+   *  already covered this at the seeded 0.35). So the width was NEVER literally unbounded — the bug
+   *  was that 0.35 (65% of each card exposed) made `overlapStep` large (78px at `cardWidth: 120`),
+   *  which stayed the SMALLER, binding term (`handRestStep`'s min) for the first several cards, so a
+   *  hand's width grew fast and visibly before the `maxFanWidthPx` budget ever took over — e.g. at a
+   *  1280px viewport, 0.35 grew the fan 198px (2 cards) -> 276px (3) -> 354px (4), nearly the whole
+   *  way to the eventual 364px cap, well before the budget bound at 5. That fast early growth is
+   *  exactly what reads as "the hand gets too long" even though it never actually crossed the cap.
+   *
+   *  0.6 makes `overlapStep` 48px instead — the SAME 364px eventual cap at 1280px (unaffected;
+   *  `maxFanWidthPx` alone owns that, see `combatHandMaxFanWidthPx`), but every count on the way
+   *  there is now visibly, materially smaller: 168px (2) -> 216px (3) -> 264px (4) -> 312px (5) ->
+   *  360px (6) -> 364px, capped (7+) — a slower, steadier climb to the same ceiling, rather than
+   *  nearly reaching it in the first three cards. `combatHandConfig.test.ts`'s new "restOverlap
+   *  0.35 -> 0.6" suite pins these exact before/after numbers and proves the pre-change config fails
+   *  the tighter intermediate-count thresholds. */
+  restOverlap: 0.6,
   /** Smaller than `restOverlap` by construction (`handHoverStep`'s documented invariant) — kept at
    *  the seeded value; combat cards do not need to spread much further on hover, they are already
    *  legible at rest. */
