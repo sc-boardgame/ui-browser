@@ -73,6 +73,17 @@ import { CLICK_TRAVEL_THRESHOLD_PX } from '../sceneConstants'
  *  `UnitModel.tsx` is local rather than promoted to a shared constants file for one caller. */
 export const LONG_PRESS_MS = 400
 
+/**
+ * [Iteration 14, item 4 — docs `.../iteration14/05-prominent-display-and-touch.md` §4.2] A
+ * deliberate press that **opens** something, as opposed to a press that substitutes for hover.
+ *
+ * Longer than `LONG_PRESS_MS` so the two are distinguishable on the same element (a hand card
+ * carries both: the cluster it sits in lifts on a tap, and the card itself opens on a hold), and
+ * short enough not to feel stuck. The ask says *"pressing and holding on a specific card (1sec or
+ * so)"*; see `08-open-questions.md` Q7 for why 700 rather than 1000.
+ */
+export const SELECT_PRESS_MS = 700
+
 /** The minimal event shape this hook needs — satisfied structurally by a DOM `PointerEvent` /
  *  React `PointerEvent<T>` directly, and by an R3F `ThreeEvent<PointerEvent>` directly too (its
  *  `Properties<PointerEvent>` intersection already carries all four fields). Callers never need to
@@ -93,6 +104,15 @@ export interface UseLongPressHoverOptions<E extends LongPressPointerLike> {
    *  `pointerleave` for the pointer this hook is tracking (see the header — unconditionally,
    *  whether or not `onHoverStart` ever actually fired for that press). */
   onHoverEnd: (e: E) => void
+  /**
+   * [Iteration 14] How long the press must be held, in ms. **Optional, and it defaults to
+   * `LONG_PRESS_MS`** — which is the whole point of it being optional: all five iteration-13 call
+   * sites (`Card.tsx`, `CardHand.tsx`, `StagingModal.tsx`, `CombatCardSlots.tsx`,
+   * `UnitModel.tsx`) stay byte-identical and `useLongPressHover.test.tsx` passes unmodified
+   * (M9 done-when #1). Iteration 14's "hold a card to OPEN it" gesture passes `SELECT_PRESS_MS`
+   * (05 §4.2); nothing else passes anything.
+   */
+  pressMs?: number
 }
 
 export interface LongPressHoverHandlers<E extends LongPressPointerLike> {
@@ -109,6 +129,7 @@ export interface LongPressHoverHandlers<E extends LongPressPointerLike> {
 export function useLongPressHover<E extends LongPressPointerLike>({
   onHoverStart,
   onHoverEnd,
+  pressMs = LONG_PRESS_MS,
 }: UseLongPressHoverOptions<E>): LongPressHoverHandlers<E> {
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // `undefined` == no press currently tracked. Set on a (non-mouse) pointerdown, cleared on
@@ -131,9 +152,9 @@ export function useLongPressHover<E extends LongPressPointerLike>({
       timerRef.current = setTimeout(() => {
         timerRef.current = undefined
         onHoverStart(e)
-      }, LONG_PRESS_MS)
+      }, pressMs)
     },
-    [onHoverStart],
+    [onHoverStart, pressMs],
   )
 
   const onPointerMove = useCallback((e: E) => {

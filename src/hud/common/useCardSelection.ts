@@ -23,6 +23,28 @@
  * A `pointerdown` clears the selection unless its target is inside ANY registered container, or
  * inside the portaled enlarged overlay itself (`.hud-card-enlarged` — the same `closest()` check
  * `CardHand`'s original effect used, kept verbatim).
+ *
+ * ## [Iteration 14, M9] One listener, TWO jobs
+ *
+ * Touch adds a second dismissal to the same gesture: a tap-lifted cluster (`useClusterLift`, 05
+ * §4.1) must drop when a `pointerdown` lands outside it, exactly as a selection must clear when one
+ * lands outside every cluster. §4.1's instruction is explicit — *"reuse `useCardSelection`'s
+ * container registry rather than adding a second document listener — one listener, two jobs, and
+ * they can never disagree about what 'outside' means"* — so `subscribeDismissPointerDown` below
+ * hangs the lift dismissal off THIS listener rather than installing another one. H4 is not just
+ * about the count of listeners; it is about two listeners drifting on the definition of "outside".
+ *
+ * The two jobs read the registry differently, deliberately, and this is the one place that
+ * difference is written down:
+ *
+ *  - **Selection** clears when the target is outside *every* registered container. There is one
+ *    global `selectedCardId` slot, so "still inside the selection UI" means inside any of it.
+ *  - **Cluster lift** is per-cluster state, so each subscriber judges the target against its OWN
+ *    container: tapping the event strip lifts the event strip AND drops the hand, which is the
+ *    behaviour the ask describes ("tapping the general card hand area" is a place, not a mode).
+ *
+ * What they can never disagree about is the part that would actually be a bug: the
+ * `.hud-card-enlarged` exemption, which is applied ONCE, here, before either job runs.
  */
 import { useCallback, useEffect } from 'react'
 import type { RefObject } from 'react'
@@ -33,25 +55,72 @@ import { useUiStore } from '../../state/uiStore'
  *  `pointerdown` inside any one of these is "inside the selection UI", not "outside" it. */
 const containers = new Set<HTMLElement>()
 
-/** How many hook instances are currently mounted — reference count for the single shared
- *  `document` listener below, so it installs once and tears down once regardless of how many of
- *  the hand/event-cards/technologies clusters are on screen at a time. */
-let mountedCount = 0
+/** [Iteration 14, M9] The second job's subscribers — one per mounted `useClusterLift`, each of
+ *  which decides for itself whether the pointerdown was outside ITS container (see the header).
+ *  They are notified for every pointerdown the `.hud-card-enlarged` exemption lets through,
+ *  including ones inside another cluster. */
+const dismissListeners = new Set<(e: PointerEvent) => void>()
+
+/** How many things currently need the shared `document` listener — hook instances plus lift
+ *  subscribers. Reference count, so the listener installs once and tears down once regardless of
+ *  how many of the hand/event-cards/technologies clusters are on screen at a time. */
+let listenerUsers = 0
+
+function retainDocumentListener(): void {
+  if (listenerUsers === 0) document.addEventListener('pointerdown', onDocumentPointerDown)
+  listenerUsers += 1
+}
+
+function releaseDocumentListener(): void {
+  listenerUsers -= 1
+  if (listenerUsers === 0) document.removeEventListener('pointerdown', onDocumentPointerDown)
+}
 
 function onDocumentPointerDown(e: PointerEvent) {
-  // Nothing selected: nothing to dismiss. Cheap early-out so this listener costs ~nothing on the
-  // overwhelming majority of pointerdowns, which is every one that isn't a click-away.
-  if (useUiStore.getState().selectedCardId === null) return
-
   const target = e.target as Node | null
   if (!target) return
 
-  for (const container of containers) {
-    if (container.contains(target)) return
-  }
+  // The one check both jobs share, applied before either of them: a pointerdown inside the portaled
+  // enlarged overlay is not a click-away at all. (The same `closest()` check `CardHand`'s original
+  // effect used, kept verbatim — only its position moved, from inside the selection branch to in
+  // front of both, which is behaviour-identical for selection.)
   if (target instanceof Element && target.closest('.hud-card-enlarged')) return
 
-  useUiStore.getState().setSelectedCardId(null)
+  // Job 1 — the selection. Nothing selected: nothing to dismiss. Cheap early-out so this costs
+  // ~nothing on the overwhelming majority of pointerdowns, which is every one that isn't a
+  // click-away.
+  if (useUiStore.getState().selectedCardId !== null) {
+    let insideSomeContainer = false
+    for (const container of containers) {
+      if (container.contains(target)) {
+        insideSomeContainer = true
+        break
+      }
+    }
+    if (!insideSomeContainer) useUiStore.getState().setSelectedCardId(null)
+  }
+
+  // Job 2 — the tap-lifted clusters. Each subscriber applies its OWN container test; see the
+  // header for why the two jobs read the registry differently.
+  for (const listener of [...dismissListeners]) listener(e)
+}
+
+/**
+ * [Iteration 14, M9] Registers `listener` to be called for every document `pointerdown` that is not
+ * inside the enlarged overlay — the second job of the ONE shared listener above (05 §4.1, hazard
+ * H4). Returns its unsubscribe.
+ *
+ * Used only by `useClusterLift`. It exists so that "a tap outside drops the lift" and "a pointerdown
+ * outside clears the selection" are two consequences of a single event handler rather than two
+ * handlers that could observe the DOM in different states.
+ */
+export function subscribeDismissPointerDown(listener: (e: PointerEvent) => void): () => void {
+  dismissListeners.add(listener)
+  retainDocumentListener()
+  return () => {
+    dismissListeners.delete(listener)
+    releaseDocumentListener()
+  }
 }
 
 /**
@@ -72,12 +141,8 @@ export function useCardSelection(containerRef: RefObject<HTMLElement | null>): {
   const setSelectedCardId = useUiStore((s) => s.setSelectedCardId)
 
   useEffect(() => {
-    if (mountedCount === 0) document.addEventListener('pointerdown', onDocumentPointerDown)
-    mountedCount += 1
-    return () => {
-      mountedCount -= 1
-      if (mountedCount === 0) document.removeEventListener('pointerdown', onDocumentPointerDown)
-    }
+    retainDocumentListener()
+    return releaseDocumentListener
   }, [])
 
   useEffect(() => {

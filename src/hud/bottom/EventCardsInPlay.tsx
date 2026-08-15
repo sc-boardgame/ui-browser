@@ -26,6 +26,14 @@
  *    selecting a card here clears a hand (or `TechnologiesInPlay`) selection and vice versa. This
  *    component does not own or reimplement any of that; it only registers its container.
  *
+ * [Iteration 14, M9 — docs .../05-prominent-display-and-touch.md §4] The touch equivalents of both
+ * of those, from the two hooks all three card clusters share: a TAP on the strip lifts it
+ * (`useClusterLift`, §4.1 — the same gesture and the same code the hand uses), and a HOLD of
+ * `SELECT_PRESS_MS` on a card opens the prominent display (§4.2), which is the ask's *"press+hold
+ * on mobile"* for item 5. `onClick` is gated on the gesture's pointer type so a tap cannot also
+ * select (§4.3, hazard H5), and the mouse `onPointerEnter`/`onPointerLeave` are now
+ * `pointerType === 'mouse'`-gated so a finger's contact-time `pointerenter` cannot fight the tap.
+ *
  * Hazard H3 (`.../04 §5.3`): `.hud-event-cards` is this centre cluster's own horizontal scroll
  * container (`overflow-x: auto`, moved here from the old bar's `.hud-bottom-bar` — the ONLY cluster
  * member that can grow without bound, unlike the hand/piles' fixed counts). `overflow-x: auto`
@@ -40,6 +48,8 @@
  * ever paints falls outside it. Nothing is clipped; the horizontal scroll still works.
  */
 import { useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { CardId } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { useUiScale } from '../../state/uiScale'
 import { Card } from '../common/Card'
@@ -48,6 +58,8 @@ import { CARD_ASPECT } from '../common/cardGeometry'
 import { IN_PLAY_OVERFLOW, hiddenPx, visiblePx } from '../common/bottomOverflow'
 import type { OverflowState } from '../common/bottomOverflow'
 import { useCardSelection } from '../common/useCardSelection'
+import { useClusterLift } from '../common/useClusterLift'
+import { SELECT_PRESS_MS, useLongPressHover } from '../common/useLongPressHover'
 import './EventCardsInPlay.css'
 
 export function EventCardsInPlay() {
@@ -64,6 +76,31 @@ export function EventCardsInPlay() {
   const [hovered, setHovered] = useState(false)
   const { toggle, isSelected } = useCardSelection(containerRef)
 
+  // [Iteration 14, M9 — 05 §4] Touch, from the same three shared pieces the hand uses, so the ask's
+  // *"press+hold on mobile"* for an in-play card is literally the same code path as for a hand
+  // card (README commitment 3). Tap the strip to lift it, tap again or outside to drop it; hold a
+  // card for `SELECT_PRESS_MS` to open the prominent display; a tap on a card selects nothing
+  // (hazard H5). None of it is reachable for `pointerType === 'mouse'`.
+  const clusterLift = useClusterLift<ReactPointerEvent<HTMLDivElement>>({
+    containerRef,
+    onTap: () => setHovered((prev) => !prev),
+    onDismiss: () => setHovered(false),
+  })
+  const pressedCardRef = useRef<{ pointerId: number; id: CardId } | null>(null)
+  const longPressSelect = useLongPressHover<ReactPointerEvent<HTMLDivElement>>({
+    pressMs: SELECT_PRESS_MS,
+    onHoverStart: (e) => {
+      const pressed = pressedCardRef.current
+      if (pressed === null || pressed.pointerId !== e.pointerId) return
+      toggle(pressed.id)
+      clusterLift.cancelTap()
+    },
+    // ⚠ Deliberate no-op — a selection must persist past the pointerup this hook retracts on. See
+    // `CardHand`'s copy of this comment and 05 §4.2; do not "fix" the hook.
+    onHoverEnd: () => {},
+  })
+  const lastPointerTypeRef = useRef<string>('mouse')
+
   const state: OverflowState = hovered ? 'clusterHover' : 'rest'
   // The strip's own on-screen footprint — fixed at the RESTING visible height regardless of hover
   // state, exactly like every other bottom-HUD cluster (02-architecture.md §3.3): the layout this
@@ -79,8 +116,19 @@ export function EventCardsInPlay() {
       className="hud-event-cards"
       aria-label="Event cards in play"
       style={{ height: frameHeight, paddingBottom: scrollPad }}
-      onPointerEnter={() => setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
+      onPointerEnter={(e) => {
+        // Mouse-gated (H6): a touch `pointerenter` fires at the instant of contact, which would
+        // lift on finger-down and drop on finger-up, cancelling out the tap toggle below.
+        if (e.pointerType === 'mouse') setHovered(true)
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === 'mouse') setHovered(false)
+        clusterLift.onPointerLeave(e)
+      }}
+      onPointerDown={clusterLift.onPointerDown}
+      onPointerMove={clusterLift.onPointerMove}
+      onPointerUp={clusterLift.onPointerUp}
+      onPointerCancel={clusterLift.onPointerCancel}
     >
       <div className="hud-event-cards__row">
         {eventCardsInPlay.map((id) => {
@@ -90,7 +138,20 @@ export function EventCardsInPlay() {
               key={id}
               className="hud-event-cards__card"
               style={{ transform: `translateY(${hiddenPx(cardHeight, IN_PLAY_OVERFLOW, state)}px)` }}
-              onClick={() => toggle(id)}
+              onPointerDown={(e) => {
+                lastPointerTypeRef.current = e.pointerType
+                pressedCardRef.current = { pointerId: e.pointerId, id }
+                longPressSelect.onPointerDown(e)
+              }}
+              onPointerMove={longPressSelect.onPointerMove}
+              onPointerUp={longPressSelect.onPointerUp}
+              onPointerCancel={longPressSelect.onPointerCancel}
+              onPointerLeave={longPressSelect.onPointerLeave}
+              onClick={() => {
+                // H5 / 05 §4.3 — a touch tap lifts the strip; it must not also select. The
+                // `'mouse'` default keeps a synthetic/keyboard click selecting.
+                if (lastPointerTypeRef.current === 'mouse') toggle(id)
+              }}
             >
               <Card
                 id={id}

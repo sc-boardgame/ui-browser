@@ -69,6 +69,27 @@
  * instead of sliding with the preview it grew from — the ask's *"this prominent display position
  * should be fixed, currently it is slightly relative to the cards position in the hand"*.
  *
+ * ## Touch (M9 — 05 §4)
+ *
+ * The same three tiers, reached by different gestures, and every one of them gated on the
+ * POINTER TYPE of the actual event rather than on any viewport width (hazard H6):
+ *
+ *  - **Tap the hand** → `'clusterHover'`; tap again, or anywhere outside, → back to rest. That is
+ *    `useClusterLift` (shared with both in-play strips), and it REPLACED the iteration-13
+ *    `useLongPressHover` this component used to put on its own container.
+ *  - **Hold a card for `SELECT_PRESS_MS`** → the prominent display. The hold gesture did not
+ *    disappear; it moved from the container to the card, and got longer so the two are
+ *    distinguishable on the same element.
+ *  - **Tap a card** → nothing beyond the cluster lift the tap already produced. `onClick` fires
+ *    for touch, so it is gated on `lastPointerTypeRef` (hazard H5).
+ *  - **No per-card hover on touch** — `useHoverCapable()`, `(hover: hover)`, a capability gate and
+ *    not a device branch.
+ *
+ * Both mouse handlers (`onPointerEnter`/`onPointerLeave`, on the container and on each card) are
+ * now `pointerType === 'mouse'`-gated. That is not a behaviour change for a mouse — it is what
+ * makes the touch gestures deterministic, because a touch `pointerenter` fires at the instant of
+ * contact and would otherwise lift on finger-down and drop on finger-up.
+ *
  * TODO(future): dragging a card from the hand onto the map is the DnD seam described in
  * docs .../04-main-viewport.md §5.4 — intentionally NOT built this iteration.
  */
@@ -79,7 +100,9 @@ import { useGameStore } from '../../state/gameStore'
 import { useUiScale } from '../../state/uiScale'
 import { Card } from '../common/Card'
 import { useCardSelection } from '../common/useCardSelection'
-import { useLongPressHover } from '../common/useLongPressHover'
+import { useClusterLift } from '../common/useClusterLift'
+import { useHoverCapable } from '../common/useHoverCapable'
+import { SELECT_PRESS_MS, useLongPressHover } from '../common/useLongPressHover'
 import { handCardWidthPx } from '../common/bottomCardSizes'
 import { HAND_OVERFLOW, hiddenPx, visiblePx } from '../common/bottomOverflow'
 import type { OverflowState } from '../common/bottomOverflow'
@@ -95,46 +118,6 @@ import {
 } from '../common/handLayout'
 import type { HandLayoutConfig } from '../common/handLayout'
 import './CardHand.css'
-
-/**
- * The `@media (hover: hover)` capability idiom, spelled once so the string is greppable and so the
- * hook below and any future consumer can never disagree about it. Same shape as
- * `platform/mobilePwa.ts`'s `TOUCH_PRIMARY_MEDIA_QUERY`.
- */
-const HOVER_CAPABLE_MEDIA_QUERY = '(hover: hover)'
-
-/**
- * ⚠ **M9 seam.** `hud/common/useHoverCapable.ts` is **M9's** deliverable (06 §2 M9's owned-file
- * list; 05 §4.4) and does not exist yet, so M6 carries a local copy of exactly the contract M9
- * specifies — `matchMedia('(hover: hover)')`, subscribed to its `change` event (a laptop docked to
- * a mouse changes its answer at runtime), defaulting to `true` when `matchMedia` is absent
- * (jsdom), which is M9 done-when #4 verbatim.
- *
- * **When M9 lands:** delete this function and `HOVER_CAPABLE_MEDIA_QUERY` above, and replace the
- * one call site below with `import { useHoverCapable } from '../common/useHoverCapable'`. Nothing
- * else in this file has to move — `perCardHoverEnabled` is the only thing that reads it, and the
- * `'cardHover'` gate is written against the boolean, not against the media query.
- *
- * This is a **capability gate, not a device branch** (hazard H6): a hybrid touchscreen laptop
- * keeps the per-card hover for its mouse.
- */
-function useHoverCapable(): boolean {
-  const [capable, setCapable] = useState(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true
-    return window.matchMedia(HOVER_CAPABLE_MEDIA_QUERY).matches
-  })
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined
-    const mql = window.matchMedia(HOVER_CAPABLE_MEDIA_QUERY)
-    setCapable(mql.matches)
-    const onChange = (e: MediaQueryListEvent) => setCapable(e.matches)
-    mql.addEventListener('change', onChange)
-    return () => mql.removeEventListener('change', onChange)
-  }, [])
-
-  return capable
-}
 
 /** The live viewport, as the two numbers `handCardWidthPx` needs. The `vh` term is not optional:
  *  it is what stops a wide-but-short viewport (852×393 — a phone in landscape) from deriving a
@@ -201,19 +184,53 @@ export function CardHand() {
   // slot it always was; this component's own behaviour is unchanged.
   const { selectedCardId, toggle: clickCard } = useCardSelection(containerRef)
 
-  // [Iteration 13, M5] The cluster's hover state, above, already fires natively on
-  // `onPointerEnter`/`onPointerLeave` for a mouse — unchanged. This hook adds the gated
-  // touch/pen trigger (long press, cancelled by a drag past `CLICK_TRAVEL_THRESHOLD_PX` — H5)
-  // that drives the SAME `'cluster'` tier the container's own handlers do. [Iteration 14] M9
-  // replaces this with the shared `useClusterLift` (tap-to-lift, tap-again-to-drop); until then
-  // the iteration-13 behaviour stands, unchanged.
-  const longPressHover = useLongPressHover<ReactPointerEvent<HTMLDivElement>>({
-    onHoverStart: () => setHovered('cluster'),
-    onHoverEnd: () => setHovered(null),
+  // [Iteration 14, M9 — 05 §4.1] TAP the hand to lift it, tap again (or outside) to drop it: the
+  // ask's *"tapping the general card hand area once: same effect as hovering over the general card
+  // area with the mouse"*. This REPLACES iteration 13's `useLongPressHover` on the container (a
+  // 400ms hold to lift) — the hold gesture is not gone, it moved to the individual card below,
+  // where it now opens the prominent display. `useClusterLift` is a complete no-op for a mouse, so
+  // the enter/leave handlers below are still the whole desktop story.
+  const clusterLift = useClusterLift<ReactPointerEvent<HTMLDivElement>>({
+    containerRef,
+    onTap: () => setHovered((prev) => (prev === null ? 'cluster' : null)),
+    onDismiss: () => setHovered(null),
   })
+
+  // [Iteration 14, M9 — 05 §4.2] HOLD a card for `SELECT_PRESS_MS` to open the prominent display.
+  // One hook instance for the whole hand rather than one per card: `useLongPressHover` tracks a
+  // single pointer at a time anyway, and a hook cannot be called inside `hand.map()` (rules of
+  // hooks — the hand's length changes). Which card the press belongs to is recorded on the card's
+  // own `pointerdown` and re-checked against the pointer id when the timer fires, so a second
+  // finger landing on a different card mid-press can never open the wrong one.
+  const pressedCardRef = useRef<{ pointerId: number; id: CardId } | null>(null)
+  const longPressSelect = useLongPressHover<ReactPointerEvent<HTMLDivElement>>({
+    pressMs: SELECT_PRESS_MS,
+    onHoverStart: (e) => {
+      const pressed = pressedCardRef.current
+      if (pressed === null || pressed.pointerId !== e.pointerId) return
+      clickCard(pressed.id)
+      // This press opened a card; the `pointerup` that ends it must not ALSO toggle the cluster
+      // lift (05 §4.1's "and no long-press select fired on this pointer").
+      clusterLift.cancelTap()
+    },
+    // ⚠ Deliberate no-op. This hook retracts unconditionally on pointerup — right for a hover,
+    // wrong for a selection that must persist until it is dismissed. Do NOT "fix" the hook's
+    // unconditional retraction: five other call sites depend on it (05 §4.2).
+    onHoverEnd: () => {},
+  })
+
+  // [Iteration 14, M9 — hazard H5] The pointer type of the gesture that produced a click, so a
+  // touch TAP cannot select (that gesture lifts the cluster; only a hold opens a card — 05 §4.3).
+  // A ref, not state: it must not re-render, and it is read only inside an event handler. The
+  // default is `'mouse'` so a synthetic click — keyboard `Enter` on the focusable `<Card>`, or a
+  // test's `fireEvent.click` — still selects, which is the accessible behaviour.
+  const lastPointerTypeRef = useRef<string>('mouse')
+
   const handleHandPointerLeave = (e: ReactPointerEvent<HTMLDivElement>) => {
-    setHovered(null)
-    longPressHover.onPointerLeave(e)
+    // Mouse-gated, like its `onPointerEnter` twin below: for a touch pointer `pointerleave` fires
+    // on release (implicit capture), which would drop the tap-lift the release just produced.
+    if (e.pointerType === 'mouse') setHovered(null)
+    clusterLift.onPointerLeave(e)
   }
 
   const restStep = handRestStep(hand.length, cfg)
@@ -251,12 +268,16 @@ export function CardHand() {
         height: restVisibleHeightPx,
         marginRight: hoverOvershootPx,
       }}
-      onPointerEnter={() => setHovered((prev) => prev ?? 'cluster')}
+      onPointerEnter={(e) => {
+        // Mouse-gated (H6): `pointerenter` fires at the instant of CONTACT for a touch pointer, so
+        // ungated it would lift on finger-down and drop on finger-up, cancelling the tap toggle.
+        if (e.pointerType === 'mouse') setHovered((prev) => prev ?? 'cluster')
+      }}
       onPointerLeave={handleHandPointerLeave}
-      onPointerDown={longPressHover.onPointerDown}
-      onPointerMove={longPressHover.onPointerMove}
-      onPointerUp={longPressHover.onPointerUp}
-      onPointerCancel={longPressHover.onPointerCancel}
+      onPointerDown={clusterLift.onPointerDown}
+      onPointerMove={clusterLift.onPointerMove}
+      onPointerUp={clusterLift.onPointerUp}
+      onPointerCancel={clusterLift.onPointerCancel}
     >
       <div className="hud-hand__fan" style={{ width: containerWidth, height: restVisibleHeightPx }}>
         {hand.map((id, i) => {
@@ -288,18 +309,37 @@ export function CardHand() {
                 transform: `translate(calc(-50% + ${layout.translateX}px), ${translateYPx}px) rotate(${layout.rotateDeg}deg)`,
                 zIndex: layout.zIndex + (state === 'cardHover' ? CARD_HOVER_Z_BUMP : 0),
               }}
-              onPointerEnter={() => {
-                if (perCardHoverEnabled) setHovered(id)
+              onPointerEnter={(e) => {
+                // `perCardHoverEnabled` is the capability half of the gate; `pointerType` is the
+                // per-gesture half. A hybrid laptop needs both: its mouse gets the per-card tier,
+                // its touchscreen must not (a touch `pointerenter` fires on contact — 05 §4.4).
+                if (perCardHoverEnabled && e.pointerType === 'mouse') setHovered(id)
               }}
-              onPointerLeave={() => {
+              onPointerLeave={(e) => {
                 // Back down to the cluster tier, not to rest: the pointer is still inside the
                 // hand. The container's own `onPointerLeave` is what returns it to rest, and it
                 // does NOT fire while the pointer is over a card, because a card is a descendant
                 // — which is also why the hand's hit area can stay the size of its RESTING
                 // footprint without the lifted cards flickering.
-                if (perCardHoverEnabled) setHovered((prev) => (prev === id ? 'cluster' : prev))
+                if (perCardHoverEnabled && e.pointerType === 'mouse') {
+                  setHovered((prev) => (prev === id ? 'cluster' : prev))
+                }
+                longPressSelect.onPointerLeave(e)
               }}
-              onClick={() => clickCard(id)}
+              onPointerDown={(e) => {
+                lastPointerTypeRef.current = e.pointerType
+                pressedCardRef.current = { pointerId: e.pointerId, id }
+                longPressSelect.onPointerDown(e)
+              }}
+              onPointerMove={longPressSelect.onPointerMove}
+              onPointerUp={longPressSelect.onPointerUp}
+              onPointerCancel={longPressSelect.onPointerCancel}
+              onClick={() => {
+                // H5 / 05 §4.3: `onClick` fires for touch too, and on touch a tap must lift the
+                // cluster (it already did, on the container's `pointerup`), NOT select. Only a
+                // mouse click — or a synthetic/keyboard one, hence the `'mouse'` default — selects.
+                if (lastPointerTypeRef.current === 'mouse') clickCard(id)
+              }}
             >
               <Card
                 id={id}
