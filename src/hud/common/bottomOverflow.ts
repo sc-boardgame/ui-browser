@@ -54,8 +54,18 @@ export const PILE_OVERFLOW: OverflowSpec = { rest: 1 / 3, clusterHover: 1 / 3, c
 /** Hand — "by default… you don't see the entire cards" / "almost fully visible… still a
  *  slight overflow out of the screen, 4/5 visible" / "fully visible (no overflow)". The
  *  two upper numbers are quoted from the ask verbatim; `rest` is a CHOICE, not a quote —
- *  see 04 §4.2 for why 0.55 and not, say, 1/3. */
-export const HAND_OVERFLOW: OverflowSpec = { rest: 0.55, clusterHover: 0.8, cardHover: 1.0 }
+ *  see 04 §4.2 for why 0.48 and not, say, 1/3.
+ *
+ *  ⚠ `clusterHover` (0.8) and `cardHover` (1.0) are the VERBATIM quotes and must not be
+ *  re-tuned. `rest` is the only one that is ours, and it moved once already:
+ *  [live feedback, *"make the overflow of the hand outside of the screen a bit more"*]
+ *  0.55 → 0.48. Just past half the card is now hidden rather than just under it, which
+ *  is the smallest change that reads as "more overflow" rather than as rounding. It is
+ *  bounded from below by legibility, not by taste: at 1280×720 it still leaves a 74px
+ *  visible slice of a 155px card — the title bar and most of the art — against the
+ *  19.4px sliver this iteration replaced (04 §1). Do not chase "more overflow" further
+ *  without re-reading that section; there is a sliver waiting at the bottom of it. */
+export const HAND_OVERFLOW: OverflowSpec = { rest: 0.48, clusterHover: 0.8, cardHover: 1.0 }
 
 /** In-play strips (item 5) — "overflow out of the screen by default… when hovering over
  *  them they are slightly moved up". "Slightly" is the whole spec; there is no third

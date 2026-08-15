@@ -24,10 +24,30 @@ overlap**, spanning 8vw.
 
 **The card width is already right; the overlap and the overflow are what is wrong.** That is the
 single most useful thing to know before touching `handLayout.ts`, and it is why this plan raises the
-width by ~1.33× (not 3×) and cuts the rest overlap from 0.85 to 0.55 (a 5.7× increase in the visible
+width by ~1.2× (not 3×) and cuts the rest overlap from 0.85 to 0.60 (a 3.2× increase in the visible
 sliver). The perceived size jump comes mostly from the second change and from the overflow: a card
-that is 55% visible at 172px tall shows 95px of face, against today's 15%-visible sliver of a 130px
+that is 48% visible at 156px tall shows 75px of face, against today's 15%-visible sliver of a 130px
 card showing ~19px.
+
+> **[Amended — live feedback on the shipped version]** *"Card hand is just a little bit too large
+> (make the individual cards a bit smaller and bring them closer together)"* and *"Also make the
+> overflow of the hand outside of the screen a bit more"*. Three coordinated knobs moved, each by a
+> modest amount, and every number in this document below is the POST-re-tune one:
+>
+> | Knob | Was | Now | Effect at 1280×720 |
+> |---|---|---|---|
+> | `handCardWidthPx`'s vw/vh terms + cap (§2.1) | `0.088` / `0.155` / `175` | `0.080` / `0.140` / `158` | card 111.6 → 100.8 px (−10%) |
+> | `DEFAULT_HAND_CONFIG.restOverlap` (§4.1) | `0.55` | `0.60` | rest step 50.2 → 40.3 px (−20%) |
+> | `HAND_OVERFLOW.rest` (§4.2) | `0.55` | `0.48` | resting face 94.7 → 75 px |
+>
+> Net: the resting fan spans 343px instead of 413px (−17%) and stands 75px tall instead of 95px.
+> The cap moved with the vw/vh terms deliberately — it binds only on large displays (≥ ~1975×1130
+> at scale 1), which is exactly where "too large" is loudest; the FLOOR (`80 * scale`) did not,
+> because it binds only on a phone, where the hand is already the smallest thing on screen. And the
+> re-tune stops well short of undoing §1: 75px of face is still 3.8× the 19.4px sliver this
+> iteration replaced, which is the constraint every one of the three magnitudes was chosen against.
+> `HAND_OVERFLOW`'s `clusterHover` (0.8) and `cardHover` (1.0) are quoted from the ask verbatim and
+> did NOT move; `hoverOverlap` did not either — hover is the reading state (see §4.1).
 
 *"Though not quite as big"* is honoured by capping the rest fan at 26vw of span rather than the
 reference's 54%, and by leaving the hand right-of-centre rather than screen-centred.
@@ -57,7 +77,7 @@ reference's 54%, and by leaving the hand right-of-centre rather than screen-cent
  *  `docs/agents/tasks/iteration14/04-cards-piles-hand.md` §2.2 is reproducible in a test with
  *  no browser. */
 export function handCardWidthPx(vw: number, vh: number, scale: number): number {
-  return clamp(80 * scale, Math.min(0.088 * vw, 0.155 * vh), 175 * scale)
+  return clamp(80 * scale, Math.min(0.080 * vw, 0.140 * vh), 158 * scale)  // [re-tuned, see §1]
 }
 export function pileCardWidthPx(vw: number, vh: number, scale: number): number {
   return clamp(84 * scale, Math.min(0.082 * vw, 0.145 * vh), 160 * scale)
@@ -82,10 +102,10 @@ the tightest viewport in the table and the one that binds three of the four fit 
 | | 1280×720 (s=1.000) | 1920×1080 (s=1.000) | 393×852 (s=0.500) | 852×393 (s=0.546) |
 |---|---|---|---|---|
 | `--bottom-h` | **120.0** | **178.2** | **100.0** | **65.5** |
-| hand width | 111.6 | 167.4 | 40.0 | 60.9 |
-| hand height | 172.2 | 258.3 | 61.7 | 94.0 |
-| hand visible @ rest (0.55) | **94.7** ✓ | **142.0** ✓ | **33.9** ✓ | **51.7** ✓ |
-| hand visible @ clusterHover (0.8) | 137.7 | 206.6 | 49.4 | 75.2 |
+| hand width | 100.8 | 151.2 | 40.0 | 55.0 |
+| hand height | 155.5 | 233.3 | 61.7 | 84.9 |
+| hand visible @ rest (0.48) | **74.6** ✓ | **112.0** ✓ | **29.6** ✓ | **40.7** ✓ |
+| hand visible @ clusterHover (0.8) | 124.4 | 186.6 | 49.4 | 67.9 |
 | pile width | 104.4 | 156.6 | 42.0 | 57.0 |
 | pile height | 161.1 | 241.6 | 64.8 | 87.9 |
 | pile visible (1/3) + label | **68.7** ✓ | **95.5** ✓ | **29.1** ✓ | **37.5** ✓ |
@@ -99,10 +119,17 @@ the tightest viewport in the table and the one that binds three of the four fit 
 pointer-driven, and nothing is sized from it. Say so in the test, or a later reader will "fix" it.
 
 Note the hand hits its `80 × scale` floor at 393×852 (40.0px) while the piles hit theirs
-(`84 × scale` → 42.0px) — that inversion is deliberate, see §2.1.
+(`84 × scale` → 42.0px) — that inversion is deliberate, see §2.1. Post-re-tune the phone row is the
+ONE viewport where the hand card did not shrink at all, for that reason: the floor binds there and
+the floor did not move (§1's amendment).
 
-Growth vs. today, at 1280×720: hand `84 → 111.6` (1.3×), piles `68 → 104.4` (1.5×), in-play
-`72 → 92.2` (1.3×). Visible card face, hand, at rest: **`19.4px → 94.7px` (4.9×)** — which is where
+⚠ The components round twice — `Math.round(width × CARD_ASPECT)`, then `visiblePx`'s own round — so
+the numbers that reach the DOM (and that `bottomHudScaling.test.ts` pins) are the whole-pixel
+**75 / 112 / 30 / 41** at rest and **125 / 186 / 50 / 68** at `clusterHover`. The table above is the
+unrounded arithmetic `verify-geometry.mjs` prints; both are correct, and the script prints both.
+
+Growth vs. today, at 1280×720: hand `84 → 100.8` (1.2×), piles `68 → 104.4` (1.5×), in-play
+`72 → 92.2` (1.3×). Visible card face, hand, at rest: **`19.4px → 74.6px` (3.8×)** — which is where
 *"much larger"* actually comes from (§1).
 
 ### 2.3 Horizontal fit
@@ -111,14 +138,20 @@ Cluster widths at 1280×720, a 7-card hand:
 
 | Term | px | derivation |
 |---|---|---|
-| hand rest span | 412.9 | `6 × 50.2 + 111.6`; step = `min(111.6 × 0.45, 332.8/6) = 50.2` |
-| hand hover overshoot per side | 56.9 | `((6 × 69.2 + 111.6) − 412.9) / 2`; hover step = `111.6 × 0.62` |
+| hand rest span | 342.7 | `6 × 40.3 + 100.8`; step = `min(100.8 × 0.40, 332.8/6) = 40.3` |
+| hand hover overshoot per side | 66.5 | `((6 × 62.5 + 100.8) − 342.7) / 2`; hover step = `100.8 × 0.62` |
 | piles | 216.8 | `2 × 104.4 + 8` |
-| **right cluster** | **694.6** | 54.3% of 1280 |
-| left cluster | 352.0 | resources `100 + 8 + 2` + faction `56 + 8 + 70` + button 92 + gaps 16 |
-| **centre available** | **217.4** | 2 in-play cards at 92.2 + gap ✓ |
+| **right cluster** | **634.0** | 49.5% of 1280 |
+| left cluster | 222.0 | resources `100 + 8 + 2` + button 104 + one gap 8 |
+| **centre available** | **408.0** | 4 in-play cards at 92.2 + gap ✓ |
 
-At 1920×1080: right 1034.0 (53.9%), left 352, centre 518 → 3 in-play cards ✓.
+At 1920×1080: right 943.1 (49.1%), left 222, centre 738.9 → 5 in-play cards ✓.
+
+⚠ The overshoot GREW (56.9 → 66.5) even though everything else shrank, and that is expected: the
+rest step tightened while `hoverOverlap` deliberately did not, so the hovered fan now overhangs its
+(smaller) resting footprint by more. Nothing has to be re-tuned for it — `handHoverOvershootPx` is
+derived and `CardHand` applies it as its own `margin-right`, so the piles' clearance follows
+automatically (§4.3). The right cluster is still 60px narrower than before.
 
 **On a phone the centre cluster does not compete for horizontal space at all.** At 393×852 the left
 and right clusters alone are ~367 of 393px even *with* [`02`](./02-architecture.md) §5's compaction,
@@ -129,10 +162,14 @@ than shrunk" case `phoneViewport.ts`'s header licenses. With it:
 
 | Viewport | right | left | sum vs. vw | centre | in-play cards |
 |---|---|---|---|---|---|
-| 1280×720 | 694.6 | 352.0 | 1046.6 / 1280 ✓ | 217.4 | 2 |
-| 1920×1080 | 1034.0 | 352.0 | 1386.0 / 1920 ✓ | 518.0 | 3 |
-| 393×852 | 257.5 | 110.0 | 367.5 / 393 ✓ | 393 (own row) | 9 |
-| 852×393 | 379.2 | 119.9 | 499.1 / 852 ✓ | 852 (own row) | 15 |
+| 1280×720 | 634.0 | 222.0 | 856.0 / 1280 ✓ | 408.0 | 4 |
+| 1920×1080 | 943.1 | 222.0 | 1165.1 / 1920 ✓ | 738.9 | 5 |
+| 393×852 | 254.4 | 81.0 | 335.4 / 393 ✓ | 393 (own row) | 9 |
+| 852×393 | 346.1 | 88.2 | 434.3 / 852 ✓ | 852 (own row) | 15 |
+
+(The `left` column also carries the separate live-feedback follow-up that moved `FactionPanel` out
+of this cluster and enlarged the Inventory button — `centreClusterInsets.ts`'s own header owns that
+arithmetic. The `right` column is this re-tune's.)
 
 ---
 
@@ -208,9 +245,9 @@ addition; it is [`08`](./08-open-questions.md) **Q5**, default **yes, add it**, 
 
 | Symbol | Was | Becomes | Why |
 |---|---|---|---|
-| `DEFAULT_HAND_CONFIG.cardWidth` | `84` | `112` | documents "what it is at 1280×720, scale 1"; the component always overrides with `handCardWidthPx(...)` |
-| `DEFAULT_HAND_CONFIG.restOverlap` | `0.85` | `0.55` | the sliver becomes a readable card face (§1) |
-| `DEFAULT_HAND_CONFIG.hoverOverlap` | `0.68` | `0.38` | close to the reference image's ~0.19, backed off so the fan stays right-of-centre |
+| `DEFAULT_HAND_CONFIG.cardWidth` | `84` | `101` | documents "what it is at 1280×720, scale 1"; the component always overrides with `handCardWidthPx(...)` |
+| `DEFAULT_HAND_CONFIG.restOverlap` | `0.85` | `0.60` | the sliver becomes a readable card face (§1) — 0.55 as first shipped, then 0.60 on the live-feedback re-tune (*"bring them closer together"*) |
+| `DEFAULT_HAND_CONFIG.hoverOverlap` | `0.68` | `0.38` | close to the reference image's ~0.19, backed off so the fan stays right-of-centre. ⚠ Deliberately NOT tightened by the re-tune: hover is the READING state, and it narrows by 10% in px anyway via the smaller card |
 | `DEFAULT_HAND_CONFIG.maxRotateDeg` | `6` | `10` | a visible fan, still far short of the reference's arc |
 | `HAND_MAX_WIDTH_VW_FRACTION` | `0.08` | `0.26` | the rest fan's span budget; §2.3's "right cluster ≈ 54%" falls out of this |
 | `handContainerWidth` | rest-derived | **unchanged** | see §4.3 |
@@ -229,18 +266,22 @@ rest            cluster hovered        this card hovered
 ┌────┐                                    ┌────┐
 │    │           ┌────┐                    │    │
 │    │           │    │                    │    │
-├────┤ 55%       ├────┤ 80%                │    │ 100%
+├────┤ 48%       ├────┤ 80%                │    │ 100%
 │    │           │    │                    │    │
 ════╪════════════╪════════════════════════ ╪════ viewport bottom
     │            │                         └────┘  (flush)
     └────┘       └────┘
 ```
 
-`rest: 0.55` is a **choice**, not a quote — the ask only says "you don't see the entire cards". It is
-chosen so that (a) the resting visible height 94.7px clears `--bottom-h` = 120px at 1280×720 with
-real margin, and (b) a card's art region — roughly its top 55% — is what shows, so a resting hand is
-identifiable at a glance. `0.8` and `1.0` are quoted from the ask verbatim (*"4/5 visible"*,
-*"fully visible (no overflow)"*).
+`rest: 0.48` is a **choice**, not a quote — the ask only says "you don't see the entire cards", and
+the live-feedback re-tune (*"make the overflow of the hand outside of the screen a bit more"*) moved
+it from the 0.55 first shipped. It is chosen so that (a) the resting visible height 75px clears
+`--bottom-h` = 120px at 1280×720 with 45px to spare, and (b) a card's art region — roughly its top
+half — is what shows, so a resting hand is identifiable at a glance. Just past half the card is now
+hidden rather than just under it, which is the smallest step that reads as "more overflow" rather
+than as rounding; 75px of a 156px card is still 3.8× the 19.4px sliver §1 exists to replace, and
+that floor — not taste — is what bounds this number from below. `0.8` and `1.0` are quoted from the
+ask verbatim (*"4/5 visible"*, *"fully visible (no overflow)"*) and are NOT ours to re-tune.
 
 Component state: `const [hovered, setHovered] = useState<CardId | 'cluster' | null>(null)` — one
 value, three meanings, so the two tiers can never both be active. Per card:

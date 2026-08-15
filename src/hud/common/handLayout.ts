@@ -4,7 +4,8 @@
  * .../iteration14/04-cards-piles-hand.md §4.1). Given N cards and a card's index,
  * compute its X offset/rotation/z-index for two discrete geometry states — **rest**
  * (moderately overlapped — Iteration 14 drops the overlap enough that each card's face
- * is identifiable at a glance, still capped to a small viewport-width budget) and
+ * is identifiable at a glance, re-tightened one notch on live feedback, still capped to
+ * a small viewport-width budget) and
  * **hover** (a little more spread, still overlapping) — plus the z-index bump for
  * whichever card is CLICK-selected.
  *
@@ -30,7 +31,9 @@ export interface HandLayoutConfig {
    * `handCardWidthPx(...)` (`bottomCardSizes.ts`). [Iteration 14] Raised from 84 to 112
    * alongside `restOverlap` dropping to 0.55 — the resting fan is now meant to be
    * identifiable at a glance (docs `.../iteration14/04-cards-piles-hand.md` §1, §4.1);
-   * only the click-selected card needs to be FULLY readable. */
+   * only the click-selected card needs to be FULLY readable. [Live feedback re-tune,
+   * *"make the individual cards a bit smaller"*] 112 → 101, tracking
+   * `handCardWidthPx`'s own 10% trim (`handCardWidthPx(1280, 720, 1)` = 100.8). */
   cardWidth: number
   /** Total horizontal budget the RESRT fan may span (center-to-center, first to last
    * card), px — the component derives this from `handMaxFanWidthPx(viewportWidth)`
@@ -39,12 +42,24 @@ export interface HandLayoutConfig {
   maxFanWidthPx: number
   /** 0..1 — how much of each card's width its neighbor covers AT REST. [Iteration 14]
    * Dropped from 0.85 (a thin sliver) to 0.55 — the sliver becomes a readable card face
-   * (docs `.../iteration14/04-cards-piles-hand.md` §1). */
+   * (docs `.../iteration14/04-cards-piles-hand.md` §1). [Live feedback re-tune, *"bring
+   * them closer together"*] 0.55 → 0.60: each card still shows a 40px strip of its own
+   * face at 1280×720 (was 50px), so the fan reads as a hand of distinct cards rather
+   * than iteration-13's stack of slivers — it is just a tighter one. Deliberately NOT
+   * pushed further: past ~0.7 the exposed strip stops being wide enough to tell two
+   * cards apart, which is the regression this iteration exists to undo. */
   restOverlap: number
   /** 0..1 — overlap ON HOVER of the hand region. Smaller than `restOverlap` (cards
    * spread out a little) but still > 0 (cards still overlap — this is not the old
    * full-reveal fan). [Iteration 14] Dropped from 0.68 to 0.38 — close to the MTG-Arena
-   * reference image's ~0.19, backed off so the fan stays right-of-centre (04 §4.1). */
+   * reference image's ~0.19, backed off so the fan stays right-of-centre (04 §4.1).
+   * ⚠ [Live feedback re-tune] Deliberately UNCHANGED at 0.38 while `restOverlap` rose:
+   * hover is the READING state, and the whole point of the lift is that a hovered hand
+   * becomes legible. It still narrows by 10% in absolute px, because it multiplies the
+   * now-smaller `cardWidth`. The one consequence to know about: the hovered fan now
+   * overhangs its resting footprint by more (66px/side at 1280×720, was 56.9), which is
+   * exactly what `handHoverOvershootPx` is for — it is derived, so the piles' clearance
+   * follows automatically. */
   hoverOverlap: number
   /** Clamp on total rotation spread (deg) across the whole fan, for a subtle fanned-hand
    * look. [Iteration 14] Raised from 6 to 10 — a more visible fan, still far short of
@@ -76,11 +91,16 @@ export function handMaxFanWidthPx(viewportWidth: number): number {
 }
 
 export const DEFAULT_HAND_CONFIG: HandLayoutConfig = {
-  cardWidth: 112,
+  cardWidth: 101,
   // Matches handMaxFanWidthPx(1280) — a plausible default viewport — so the shipped
   // default is self-consistent; the component always overrides with the real value.
+  // ⚠ [Live feedback re-tune] This budget no longer BINDS at any reference viewport: the
+  // tighter `restOverlap` below makes the overlap-derived step the smaller of the two
+  // everywhere, including 393×852 (16.0 vs the budget's 17.0), where the budget used to
+  // win. It stays as the ceiling it always was — a very large hand still hits it (see
+  // `handRestStep`'s `count = 20` case) — not because any reference viewport needs it.
   maxFanWidthPx: 1280 * HAND_MAX_WIDTH_VW_FRACTION,
-  restOverlap: 0.55,
+  restOverlap: 0.6,
   hoverOverlap: 0.38,
   maxRotateDeg: 10,
 }

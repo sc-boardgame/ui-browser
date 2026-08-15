@@ -20,8 +20,10 @@
  * strips use (README commitment 3: *"one mechanism, three surfaces"*). `HAND_OVERFLOW` names the
  * three visible fractions; the two upper ones are quoted from the ask verbatim:
  *
- *  - `'rest'` — 0.55 visible. *"By default… the card hand overflows out of the screen — so you
- *    don't see the entire cards."* 0.55 is a CHOICE (04 §4.2): it shows a card's art region, so a
+ *  - `'rest'` — 0.48 visible (0.55 as first shipped; the live-feedback re-tune *"make the overflow
+ *    of the hand outside of the screen a bit more"* moved it, alongside a 10% smaller card and a
+ *    tighter `restOverlap`). *"By default… the card hand overflows out of the screen — so you
+ *    don't see the entire cards."* 0.48 is a CHOICE (04 §4.2): it shows a card's art region, so a
  *    resting hand is identifiable at a glance, and its visible height clears `--bottom-h` at all
  *    four reference viewports (07 §3.1's replacement fit invariant, M10's to assert).
  *  - `'clusterHover'` — 0.8 visible. *"When hovering over the general area of the hand, all cards
@@ -148,8 +150,9 @@ function useHandConfig(): HandLayoutConfig {
          scale)` — a flat constant scaled — but the viewport-derived `handCardWidthPx(vw, vh,
          scale)` (`bottomCardSizes.ts`), the source of truth for every bottom-HUD card size. The
          `cardWidth` in `DEFAULT_HAND_CONFIG` survives as documentation of "what this resolves to at
-         1280×720, `--ui-scale: 1`" (112px) — and `handCardWidthPx(1280, 720, 1)` is 111.6, i.e.
-         they agree. The clamp's floor/cap are already `* scale`, so iteration 13's scaling contract
+         1280×720, `--ui-scale: 1`" (101px, re-tuned down from 112 on live feedback) — and
+         `handCardWidthPx(1280, 720, 1)` is 100.8, i.e. they agree, which `handLayout.test.ts` now
+         asserts. The clamp's floor/cap are already `* scale`, so iteration 13's scaling contract
          (doc 03 §2.5, hazard H8: `scaledPx(N, 1) === N`) holds without a second scaling here. */
       cardWidth: handCardWidthPx(viewportWidth, viewportHeight, uiScale),
       maxFanWidthPx: handMaxFanWidthPx(viewportWidth),

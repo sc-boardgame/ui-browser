@@ -21,13 +21,18 @@ const uiScale = (w, h) => Math.min(1, Math.max(0.5, Math.min(w / 1280, h / 720))
 /** mirrors index.css's --bottom-h / buildLayout.ts's bottomBarHeightPx */
 const bottomH = (h, s) => clamp(120 * s, h * 0.165, 200 * s)
 
-/** 04-cards-piles-hand.md §2.1 */
-const handCardWidthPx = (w, h, s) => clamp(80 * s, Math.min(0.088 * w, 0.155 * h), 175 * s)
+/** 04-cards-piles-hand.md §2.1
+ *  [Live feedback re-tune: "make the individual cards a bit smaller"] the hand's two proportional
+ *  terms and its cap come down 10% (0.088 -> 0.080, 0.155 -> 0.140, 175 -> 158); its FLOOR and both
+ *  other cards' formulas are untouched — see bottomCardSizes.ts's own header for why. */
+const handCardWidthPx = (w, h, s) => clamp(80 * s, Math.min(0.080 * w, 0.140 * h), 158 * s)
 const pileCardWidthPx = (w, h, s) => clamp(84 * s, Math.min(0.082 * w, 0.145 * h), 160 * s)
 const inPlayCardWidthPx = (w, h, s) => clamp(76 * s, Math.min(0.072 * w, 0.128 * h), 140 * s)
 
-/** 02-architecture.md §3.2 */
-const HAND_OVERFLOW = { rest: 0.55, clusterHover: 0.8, cardHover: 1.0 }
+/** 02-architecture.md §3.2
+ *  [Live feedback re-tune: "make the overflow of the hand outside of the screen a bit more"]
+ *  HAND_OVERFLOW.rest 0.55 -> 0.48. clusterHover/cardHover are quoted from the ask and unchanged. */
+const HAND_OVERFLOW = { rest: 0.48, clusterHover: 0.8, cardHover: 1.0 }
 const PILE_OVERFLOW = { rest: 1 / 3, clusterHover: 1 / 3, cardHover: 1 / 3 }
 const IN_PLAY_OVERFLOW = { rest: 0.7, clusterHover: 0.9, cardHover: 0.9 }
 
@@ -37,8 +42,10 @@ const GAS_ASPECT = 223 / 592
 const RESOURCE_FIELD_WIDTH_PX = 100
 const WORKER_ICON_SUMMARY_PX = 22
 
-/** 04 §4.1 */
-const REST_OVERLAP = 0.55
+/** 04 §4.1
+ *  [Live feedback re-tune: "bring them closer together"] REST_OVERLAP 0.55 -> 0.60. HOVER_OVERLAP
+ *  stays 0.38 (hover is the reading state); it narrows in px anyway via the smaller card. */
+const REST_OVERLAP = 0.6
 const HOVER_OVERLAP = 0.38
 const HAND_MAX_WIDTH_VW_FRACTION = 0.26
 const HAND_COUNT = 7 // fixtures/playerView.ts:373
@@ -149,6 +156,46 @@ for (const [w, h] of [
   console.log(
     `${w}x${h}  s ${r(s)}  -> ${r(width)} x ${r(width * CARD_ASPECT)}  left ${r(left)}` +
       (byHeight < byWidth ? '   [height cap binds]' : ''),
+  )
+}
+
+console.log('\n=== component-rounded hand heights (the numbers bottomHudScaling.test.ts pins) ===\n')
+// CardHand.tsx rounds TWICE, and the tests must too: `Math.round(handCardHeight(cfg))` (to match
+// <Card>'s own `Math.round(width * CARD_ASPECT)`), then `visiblePx`/`hiddenPx`'s own `Math.round`.
+// The §3.1 block above prints the unrounded fractions; these are what the DOM actually gets.
+for (const [w, h] of VIEWPORTS) {
+  const s = uiScale(w, h)
+  const bh = bottomH(h, s)
+  const cardH = Math.round(handCardWidthPx(w, h, s) * CARD_ASPECT)
+  const rest = Math.round(cardH * HAND_OVERFLOW.rest)
+  const cluster = Math.round(cardH * HAND_OVERFLOW.clusterHover)
+  console.log(
+    `${w}x${h}  cardH ${cardH}  rest ${rest}  margin ${r(bh - rest)}  clusterHover ${cluster}` +
+      `  ${rest <= bh ? 'OK  ' : 'FAIL'}  [clusterHover ${cluster > bh ? 'exceeds' : 'fits'} --bottom-h]`,
+  )
+}
+
+console.log('\n=== hovered hand card vs. the prompt card (05 §2.2 clearance re-check) ===\n')
+// The acceptance check the live-feedback re-tune inherited: `promptEnlargedRect` is right-anchored,
+// so its BOTTOM edge shares a band with the hand cluster. A card at the `cardHover` tier is flush
+// with the safe-area line (translateY 0), so its TOP edge is `vh - cardHeight` (--safe-bottom is 0
+// on a desktop window). The prompt card's top inset is `--hud-safe-top` =
+// `--topbar-h + --safe-top + 8px`, with `--topbar-h: clamp(40px*s, 6vh, 56px*s)` (index.css).
+const topbarH = (h, s) => clamp(40 * s, h * 0.06, 56 * s)
+for (const [w, h] of [
+  [1280, 720],
+  [1920, 1080],
+  [1280, 600],
+]) {
+  const s = uiScale(w, h)
+  const byWidth = clamp(280 * s, 0.24 * w, 460 * s)
+  const byHeight = (h * 0.68) / CARD_ASPECT
+  const promptW = Math.max(200, Math.min(byWidth, byHeight))
+  const promptBottom = topbarH(h, s) + 8 + promptW * CARD_ASPECT
+  const handTop = h - Math.round(handCardWidthPx(w, h, s) * CARD_ASPECT)
+  console.log(
+    `${w}x${h}  prompt bottom ${r(promptBottom)}  hand top @cardHover ${r(handTop)}  ` +
+      `clearance ${r(handTop - promptBottom)}px  ${handTop - promptBottom > 0 ? 'OK' : 'OVERLAP'}`,
   )
 }
 

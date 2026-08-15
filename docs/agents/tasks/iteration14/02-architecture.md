@@ -217,8 +217,9 @@ export const PILE_OVERFLOW: OverflowSpec = { rest: 1 / 3, clusterHover: 1 / 3, c
 
 /** Hand — "by default… you don't see the entire cards" / "almost fully visible… 4/5 visible" /
  *  "fully visible (no overflow)". The two upper numbers are quoted from the ask; `rest` is
- *  chosen — see 04 §4.2 for why 0.55 and not 1/3. */
-export const HAND_OVERFLOW: OverflowSpec = { rest: 0.55, clusterHover: 0.8, cardHover: 1.0 }
+ *  chosen — see 04 §4.2 for why 0.48 and not 1/3. (Shipped at 0.55; re-tuned to 0.48 on live
+ *  feedback — "make the overflow of the hand outside of the screen a bit more" — 04 §1.) */
+export const HAND_OVERFLOW: OverflowSpec = { rest: 0.48, clusterHover: 0.8, cardHover: 1.0 }
 
 /** In-play strips (item 5) — "overflow out of the screen by default… when hovering over them
  *  they are slightly moved up". "Slightly" is the whole spec; there is no third tier, because

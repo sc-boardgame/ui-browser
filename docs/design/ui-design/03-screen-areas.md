@@ -106,7 +106,7 @@ bottom-anchored clusters.
   | Spec | rest | clusterHover | cardHover | Used by |
   |---|---|---|---|---|
   | `PILE_OVERFLOW` | 1/3 | 1/3 | 1/3 | Draw/discard piles — static; a pile has no hover behaviour of its own |
-  | `HAND_OVERFLOW` | 0.55 | 0.8 | 1.0 | The hand — three genuine tiers |
+  | `HAND_OVERFLOW` | 0.48 | 0.8 | 1.0 | The hand — three genuine tiers. `rest` was 0.55 as first shipped; the live-feedback re-tune (*"make the overflow of the hand outside of the screen a bit more"*) moved it. The other two are quoted from the ask verbatim and are not ours to change |
   | `IN_PLAY_OVERFLOW` | 0.7 | 0.9 | 0.9 | Both in-play strips — two tiers; the individual card is reached by click, not hover, so `cardHover` is set equal to `clusterHover` |
 
   A cluster's own on-screen footprint is sized to its cards' **resting** visible height —
@@ -115,11 +115,18 @@ bottom-anchored clusters.
   (`handCardWidthPx`/`pileCardWidthPx`/`inPlayCardWidthPx`), each a `vw`/`vh`-derived width
   clamped between a `--ui-scale`-scaled floor and cap, in the same three-term shape `--rail-w`/
   `--bottom-h`/`--topbar-h` already use. At the documented desktop reference (1280×720,
-  `--ui-scale: 1`): hand cards are 111.6px wide (was 84px pre-Iteration-14), piles 104.4px (was
+  `--ui-scale: 1`): hand cards are 100.8px wide (was 84px pre-Iteration-14), piles 104.4px (was
   68px), in-play cards 92.2px (was 72px) — and because the hand's resting visible *fraction* rose
-  from 0.15 to 0.55 at the same time, the hand's resting visible face goes from ~19.4px to
-  ~94.7px, a 4.9× jump. This growth-plus-overflow combination, not the width alone, is what
-  delivers the ask's *"much larger"* hand.
+  from 0.15 to 0.48 at the same time, the hand's resting visible face goes from ~19.4px to ~75px,
+  a 3.8× jump. This growth-plus-overflow combination, not the width alone, is what delivers the
+  ask's *"much larger"* hand.
+
+  The hand's three numbers were re-tuned once after shipping, on live feedback (*"Card hand is
+  just a little bit too large (make the individual cards a bit smaller and bring them closer
+  together)"*, *"Also make the overflow of the hand outside of the screen a bit more"*): the card
+  width's `vw`/`vh` terms and its cap each came down 10%, `restOverlap` went 0.55 → 0.60, and
+  `HAND_OVERFLOW.rest` went 0.55 → 0.48. The figures above are post-re-tune. Only the HAND moved —
+  the piles and both in-play strips are untouched, because the feedback names the hand only.
 
 - **Left cluster** — `ResourceSummaryPanel`, then `FactionPanel`, then `InventoryButton`, anchored
   at `left: calc(var(--rail-w) + var(--hud-gap))` (flush against the left rail). The resource

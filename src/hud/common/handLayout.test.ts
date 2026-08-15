@@ -11,6 +11,7 @@ import {
   handRestStep,
 } from './handLayout'
 import type { HandLayoutConfig } from './handLayout'
+import { handCardWidthPx } from './bottomCardSizes'
 import { CARD_ASPECT } from './cardGeometry'
 
 describe('handMaxFanWidthPx (the rest fan span budget)', () => {
@@ -23,6 +24,34 @@ describe('handMaxFanWidthPx (the rest fan span budget)', () => {
     // docs .../iteration14/04-cards-piles-hand.md §4.1: raised from 0.08 to 0.26 alongside the
     // wider cards and lower overlap — §2.3's "right cluster ≈ 54%" falls out of this.
     expect(HAND_MAX_WIDTH_VW_FRACTION).toBeCloseTo(0.26)
+  })
+})
+
+describe('DEFAULT_HAND_CONFIG — the live-feedback re-tune, pinned', () => {
+  // [Live feedback] *"Card hand is just a little bit too large (make the individual cards a bit
+  // smaller and bring them closer together)"*. Two of the three knobs that answered it live here
+  // (the third is `HAND_OVERFLOW.rest`, `bottomOverflow.ts`). Pinned because nothing else in this
+  // file asserts them directly — every case below is structural and would keep passing at any
+  // plausible value, which is exactly why a re-tune needs one literal pin of its own.
+  it('cardWidth is 101 — and still documents what handCardWidthPx resolves to at 1280x720, scale 1', () => {
+    expect(DEFAULT_HAND_CONFIG.cardWidth).toBe(101)
+    // The whole contract of this field: it is documentation of the real, viewport-derived width
+    // (100.8), which the component always overrides it with. If the two drift apart, the comment
+    // on `cardWidth` is a lie — so assert they agree to the pixel.
+    expect(handCardWidthPx(1280, 720, 1)).toBeCloseTo(DEFAULT_HAND_CONFIG.cardWidth, 0)
+  })
+
+  it('restOverlap is 0.60 (was 0.55) — a tighter fan, still far from iteration 13\'s 0.85 sliver', () => {
+    expect(DEFAULT_HAND_CONFIG.restOverlap).toBeCloseTo(0.6, 6)
+    // The regression guard that matters: the strip of each card the fan leaves exposed. At 0.85
+    // it was 12.6px of an 84px card — unreadable, which is what iteration 14 exists to undo.
+    const exposedStrip = DEFAULT_HAND_CONFIG.cardWidth * (1 - DEFAULT_HAND_CONFIG.restOverlap)
+    expect(exposedStrip).toBeGreaterThan(30)
+  })
+
+  it('hoverOverlap stays 0.38 — hover is the READING state and was deliberately not tightened', () => {
+    expect(DEFAULT_HAND_CONFIG.hoverOverlap).toBeCloseTo(0.38, 6)
+    expect(DEFAULT_HAND_CONFIG.hoverOverlap).toBeLessThan(DEFAULT_HAND_CONFIG.restOverlap)
   })
 })
 

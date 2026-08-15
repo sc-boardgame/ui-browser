@@ -188,14 +188,19 @@ const RIGHT_GAP_BASE_PX = 8
  * ⚠ This puts the prompt card in the SAME horizontal band the hand/draw/discard-pile cluster
  * occupies (`BottomHud.css`'s `.hud-bottom-hud__cluster--right`). Not a correctness bug — the
  * overlay paints at `--z-pop-raised` (45), above the cluster's own stacking — and at every
- * reference viewport but one there is a real vertical gap besides: at 1280×720 the prompt card's
- * bottom edge (`--hud-safe-top` + its own height, ≈525px) sits ~23px above the hand cluster's
- * highest full-hover top edge (≈548px); at 1920×1080 the gap is ~48px. At 1280×600 — the one
- * reference viewport where `PROMPT_MAX_HEIGHT_FRACTION`'s cap binds — the two edges land within
- * about a pixel of each other at the hand's fullest (100%, card-hover) extent, i.e. a fully-raised
- * hovered hand card can just touch the prompt card's bottom edge on a short window. Still an
- * overlay-over-cluster relationship, not a broken one, but the closest of the three reference
- * viewports.
+ * reference viewport but one there is a real vertical gap besides. ⚠ [Re-checked after the
+ * live-feedback hand re-tune — `bottomCardSizes.ts` / `bottomOverflow.ts`; the clearance is printed
+ * by `verify-geometry.mjs`'s own "hovered hand card vs. the prompt card" block, so it is re-derived
+ * rather than re-guessed whenever either side moves.] The hand card got 10% shorter, which is the
+ * one term of this clearance NOTHING here controls, and every gap widened with it: at 1280×720 the
+ * prompt card's bottom edge (`--hud-safe-top` + its own height, ≈525px) now sits ~39px above the
+ * hand cluster's highest full-hover top edge (564px, was 548px — the old gap was ~23px); at
+ * 1920×1080 it is ~73px (was ~48px). At 1280×600 — the one reference viewport where
+ * `PROMPT_MAX_HEIGHT_FRACTION`'s cap binds, and previously the marginal one, where the two edges
+ * came within a handful of pixels of each other at the hand's fullest (100%, card-hover) extent —
+ * the gap is now ~18px. Still the tightest of the three, and still an overlay-over-cluster
+ * relationship rather than a load-bearing one, but no longer a near-touch. Nothing in this file was
+ * changed to earn that; it fell out of the hand shrinking.
  *
  * `top` is `0` and the real top inset is applied in CSS as `margin-top: var(--hud-safe-top)` on
  * `.hud-card-enlarged--prompt` — the same split `phoneTopEnlargedRect` already uses for

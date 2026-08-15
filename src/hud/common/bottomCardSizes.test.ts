@@ -7,6 +7,14 @@
  * `computeUiScale`/`bottomBarHeightPx` are IMPORTED, not re-implemented, so the scale
  * and `--bottom-h` this file checks against can never silently drift from the real ones
  * (docs `.../iteration14/07-testing.md` §2).
+ *
+ * [Live feedback re-tune — *"Card hand is just a little bit too large (make the individual
+ * cards a bit smaller and bring them closer together)"* + *"make the overflow of the hand
+ * outside of the screen a bit more"*] Every HAND row below moved; the pile and in-play rows
+ * did not (the feedback names the hand only). Two of this file's knobs are behind those
+ * rows — `handCardWidthPx`'s 10% trim (`bottomCardSizes.ts`) and `HAND_OVERFLOW.rest`
+ * 0.55 → 0.48 (`bottomOverflow.ts`) — and both tables were re-run through
+ * `verify-geometry.mjs`, not adjusted by hand.
  */
 import { describe, expect, it } from 'vitest'
 import { handCardWidthPx, inPlayCardWidthPx, pileCardWidthPx } from './bottomCardSizes'
@@ -33,10 +41,10 @@ const EXPECTED = {
   '1280x720': {
     scale: 1.0,
     bottomH: 120.0,
-    handW: 111.6,
-    handH: 172.2,
-    handRestVisible: 94.7,
-    handClusterHoverVisible: 137.7,
+    handW: 100.8,
+    handH: 155.5,
+    handRestVisible: 74.6,
+    handClusterHoverVisible: 124.4,
     pileW: 104.4,
     pileH: 161.1,
     inPlayW: 92.2,
@@ -46,10 +54,10 @@ const EXPECTED = {
   '1920x1080': {
     scale: 1.0,
     bottomH: 178.2,
-    handW: 167.4,
-    handH: 258.3,
-    handRestVisible: 142.0,
-    handClusterHoverVisible: 206.6,
+    handW: 151.2,
+    handH: 233.3,
+    handRestVisible: 112.0,
+    handClusterHoverVisible: 186.6,
     pileW: 156.6,
     pileH: 241.6,
     inPlayW: 138.2,
@@ -61,7 +69,7 @@ const EXPECTED = {
     bottomH: 100.0,
     handW: 40.0,
     handH: 61.7,
-    handRestVisible: 33.9,
+    handRestVisible: 29.6,
     handClusterHoverVisible: 49.4,
     pileW: 42.0,
     pileH: 64.8,
@@ -72,10 +80,10 @@ const EXPECTED = {
   '852x393': {
     scale: 0.546,
     bottomH: 65.5,
-    handW: 60.9,
-    handH: 94.0,
-    handRestVisible: 51.7,
-    handClusterHoverVisible: 75.2,
+    handW: 55.0,
+    handH: 84.9,
+    handRestVisible: 40.7,
+    handClusterHoverVisible: 67.9,
     pileW: 57.0,
     pileH: 87.9,
     inPlayW: 50.3,
@@ -145,7 +153,7 @@ describe('resting/clusterHover visible heights, the fit-invariant table (07-test
     const handHeight = handCardWidthPx(w, h, scale) * CARD_ASPECT
     const inPlayHeight = inPlayCardWidthPx(w, h, scale) * CARD_ASPECT
 
-    it(`${name} — hand visible at rest (0.55) matches the table and fits --bottom-h`, () => {
+    it(`${name} — hand visible at rest (0.48) matches the table and fits --bottom-h`, () => {
       const visible = visiblePx(handHeight, HAND_OVERFLOW, 'rest')
       withinOnePixel(visible, expected.handRestVisible)
       expect(visible).toBeLessThanOrEqual(bottomBarHeightPx(h, scale))
@@ -195,10 +203,10 @@ describe('clamp floor binds at a tiny/tall-narrow viewport', () => {
 })
 
 describe('clamp cap binds at a very large viewport', () => {
-  it('handCardWidthPx caps at 175 * scale', () => {
+  it('handCardWidthPx caps at 158 * scale ([live feedback re-tune] was 175 — see bottomCardSizes.ts on why the cap moved and the floor did not)', () => {
     const scale = computeUiScale(6000, 6000) // scale caps at 1
     expect(scale).toBe(1)
-    expect(handCardWidthPx(6000, 6000, scale)).toBeCloseTo(175, 6)
+    expect(handCardWidthPx(6000, 6000, scale)).toBeCloseTo(158, 6)
   })
   it('pileCardWidthPx caps at 160 * scale', () => {
     const scale = computeUiScale(6000, 6000)

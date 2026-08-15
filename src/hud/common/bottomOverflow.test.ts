@@ -40,6 +40,24 @@ describe('the numbers quoted from the ask, verbatim', () => {
   })
 })
 
+describe('HAND_OVERFLOW.rest — the one number here that is OURS, not a quote', () => {
+  // [Live feedback] *"Also make the overflow of the hand outside of the screen a bit more"* —
+  // 0.55 -> 0.48, i.e. just over half the card is hidden at rest rather than just under it.
+  it('is 0.48', () => {
+    expect(HAND_OVERFLOW.rest).toBeCloseTo(0.48, 6)
+  })
+
+  it('still leaves a legible card face, not iteration 13\'s sliver — the floor this number has', () => {
+    // The regression this guards is the ORIGINAL problem 04 §1 describes: an 84px card at 0.85
+    // overlap showing a 19.4px sliver of face. At 1280x720 the hand card is 156px tall, so 0.48
+    // shows 75px — the title bar and most of the art. Anything under a third of the card would be
+    // heading back toward the sliver, so that is where the guard sits.
+    const cardHeightAt1280 = 156
+    expect(visiblePx(cardHeightAt1280, HAND_OVERFLOW, 'rest')).toBe(75)
+    expect(HAND_OVERFLOW.rest).toBeGreaterThan(1 / 3)
+  })
+})
+
 describe('hiddenPx', () => {
   it('is 0 at cardHover for the hand ONLY — the hand is the only surface with a fully-visible tier', () => {
     const h = 200

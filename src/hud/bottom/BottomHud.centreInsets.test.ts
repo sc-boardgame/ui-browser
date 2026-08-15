@@ -65,10 +65,10 @@ const VIEWPORTS = [...DESKTOP_VIEWPORTS, ...PHONE_VIEWPORTS] as const
  *  exact at `--ui-scale: 1`; the phone LEFT numbers are the COMPACTED figures (M1c) — §2.3's own
  *  phone rows, marked `[phone: compaction + raised full-width row]`. */
 const EXPECTED = {
-  '1280x720': { left: 222, right: 695 },
-  '1920x1080': { left: 222, right: 1034 },
-  '393x852': { left: 81, right: 257 },
-  '852x393': { left: 88.241667, right: 379 },
+  '1280x720': { left: 222, right: 634 },
+  '1920x1080': { left: 222, right: 943 },
+  '393x852': { left: 81, right: 254 },
+  '852x393': { left: 88.241667, right: 346 },
 } as const
 
 describe('leftClusterContentWidthPx — desktop identity against 04 §2.3 (hazard H8, live-feedback follow-up)', () => {

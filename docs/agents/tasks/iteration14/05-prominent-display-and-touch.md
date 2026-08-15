@@ -76,11 +76,13 @@ const PROMPT_MAX_HEIGHT_FRACTION = 0.68
  *
  * This puts the prompt card in the same horizontal band the hand/draw/discard-pile cluster
  * occupies. Not a correctness bug — the overlay paints above the cluster's own stacking — and at
- * 1280x720/1920x1080 there is a real vertical gap besides (~23px / ~48px, prompt card's bottom edge
- * to the hand's highest full-hover top edge). At 1280x600, the one reference viewport where
- * `PROMPT_MAX_HEIGHT_FRACTION`'s cap binds, the two edges land within about a pixel of each other at
- * the hand's fullest hover extent — still an overlay-over-cluster relationship, not a broken one,
- * but the closest of the three.
+ * 1280x720/1920x1080 there is a real vertical gap besides (~39px / ~73px, prompt card's bottom edge
+ * to the hand's highest full-hover top edge; ~23px / ~48px before the live-feedback hand re-tune
+ * made the card 10% shorter). At 1280x600, the one reference viewport where
+ * `PROMPT_MAX_HEIGHT_FRACTION`'s cap binds, the gap is ~18px — it was a near-touch before the
+ * re-tune, and it is still the tightest of the three, but nothing in this function had to change
+ * for it: the clearance is re-derived by `verify-geometry.mjs`'s own block whenever either side
+ * moves.
  *
  * `top` is `0` and the real top inset is applied in CSS as `margin-top: var(--hud-safe-top)` on
  * `.hud-card-enlarged--prompt` — the same split `phoneTopEnlargedRect` already uses for

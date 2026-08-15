@@ -197,8 +197,11 @@ suite could not. Run this on a real iOS device **and** a real Android device:
 **The three card clusters**
 
 5. Piles: ~1/3 visible, labels above them and legible, the draw count readable.
-6. Hand at rest: each card's face is identifiable — this is the check that `rest: 0.55` was the
-   right number, and the number to change if it is not.
+6. Hand at rest: each card's face is identifiable — this is the check that `rest: 0.48` is the
+   right number, and the number to change if it is not. (It has already moved once on live
+   feedback, 0.55 → 0.48, together with a 10% smaller card and a tighter `restOverlap` — 04 §1.
+   That is the direction with a floor under it: 04 §1's 19.4px sliver is what "too far" looks
+   like.)
 7. Tap the hand → all cards lift to ~4/5. Tap again or elsewhere → they drop.
 8. Hold a hand card ~700 ms → the prominent display opens **in the same place every time**, for
    every card. This is item 4's actual complaint; verify it by opening three different cards in

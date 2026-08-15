@@ -208,21 +208,21 @@ describe('07-testing.md §3.1 — every bottom-HUD cluster fits inside --bottom-
   const REFERENCE_VIEWPORTS = [
     {
       w: 1280, h: 720, s: 1, bottomH: 120,
-      handRestPx: 95, handClusterHoverPx: 138, handMargin: 25,
+      handRestPx: 75, handClusterHoverPx: 125, handMargin: 45,
       pileRestPx: 69, pileMargin: 51,
       inPlayRestPx: 99, inPlayMargin: 21,
       resourceRestPx: 112.8, resourceMargin: 7.2,
     },
     {
       w: 1920, h: 1080, s: 1, bottomH: 178.2,
-      handRestPx: 142, handClusterHoverPx: 206, handMargin: 36.2,
+      handRestPx: 112, handClusterHoverPx: 186, handMargin: 66.2,
       pileRestPx: 96, pileMargin: 82.2,
       inPlayRestPx: 149, inPlayMargin: 29.2,
       resourceRestPx: 112.8, resourceMargin: 65.4,
     },
     {
       w: 393, h: 852, s: 0.5, bottomH: 100,
-      handRestPx: 34, handClusterHoverPx: 50, handMargin: 66,
+      handRestPx: 30, handClusterHoverPx: 50, handMargin: 70,
       pileRestPx: 29.5, pileMargin: 70.5,
       inPlayRestPx: 41, inPlayMargin: 59,
       resourceRestPx: 57.4, resourceMargin: 42.6,
@@ -231,7 +231,7 @@ describe('07-testing.md §3.1 — every bottom-HUD cluster fits inside --bottom-
       // hazard H9 — min(852/1280, 393/720) = 0.5458333..., NOT the UI_SCALE_MIN floor of 0.5. The
       // binding viewport: every margin here is the smallest of the four.
       w: 852, h: 393, s: 393 / 720, bottomH: 65.5,
-      handRestPx: 52, handClusterHoverPx: 75, handMargin: 13.5,
+      handRestPx: 41, handClusterHoverPx: 68, handMargin: 24.5,
       pileRestPx: 37.188, pileMargin: 28.313,
       inPlayRestPx: 55, inPlayMargin: 10.5,
       resourceRestPx: 62.5, resourceMargin: 3,
@@ -358,10 +358,10 @@ describe('04-cards-piles-hand.md §2.3 — the left + right cluster widths never
   // of its two remaining members is bigger. `right` is untouched (that cluster was not touched by
   // this follow-up).
   const REFERENCE_VIEWPORTS = [
-    { w: 1280, h: 720, s: 1, left: 222, right: 694.8, sum: 916.8 },
-    { w: 1920, h: 1080, s: 1, left: 222, right: 1034.2, sum: 1256.2 },
-    { w: 393, h: 852, s: 0.5, left: 81, right: 257, sum: 338 },
-    { w: 852, h: 393, s: 0.545833, left: 88.241667, right: 378.703328, sum: 466.944994 },
+    { w: 1280, h: 720, s: 1, left: 222, right: 633.8, sum: 855.8 },
+    { w: 1920, h: 1080, s: 1, left: 222, right: 943.2, sum: 1165.2 },
+    { w: 393, h: 852, s: 0.5, left: 81, right: 254, sum: 335 },
+    { w: 852, h: 393, s: 0.545833, left: 88.241667, right: 345.703328, sum: 433.944994 },
   ]
 
   it.each(REFERENCE_VIEWPORTS)('$w x $h: left cluster width is $left (leftClusterContentWidthPx, imported)', ({ w, h, s, left }) => {

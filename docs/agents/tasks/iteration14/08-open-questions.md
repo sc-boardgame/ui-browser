@@ -52,14 +52,18 @@ it changes [`02`](./02-architecture.md) §1.2's reasoning, so update that sectio
 **Closed by measurement, not by ruling.** The ask fixes `clusterHover = 0.8` and `cardHover = 1.0`
 verbatim but only says *"you don't see the entire cards"* at rest.
 
-`0.55` is derived, not picked: it is the largest fraction for which the hand's resting visible
-height (94.7px at 1280×720) clears `--bottom-h` (120px) with real margin while still showing the
+`0.55` was derived, not picked: it was the largest fraction for which the hand's resting visible
+height (94.7px at 1280×720) cleared `--bottom-h` (120px) with real margin while still showing the
 card's art region. The full derivation is [`04`](./04-cards-piles-hand.md) §2.2 and §4.2.
 
-**It is nonetheless the number most likely to be retuned after M11**, and it is a one-line change in
-`bottomOverflow.ts` with a matching one-line change in its test. Anything between `0.45` and `0.65`
-keeps the fit invariant true at all four reference viewports; below `0.45` the hand stops being
-identifiable, above `0.65` it starts crowding `--bottom-h` at 852×393.
+**It was called out here as the number most likely to be retuned after M11 — and it was.** Live
+feedback on the shipped hand (*"Also make the overflow of the hand outside of the screen a bit
+more"*) moved it to **`0.48`**, alongside a 10% smaller card and a tighter `restOverlap`; the
+resting visible face is now 75px of a 156px card at 1280×720. It really was the predicted one-line
+change in `bottomOverflow.ts` plus its ported test tables. The band below still holds: anything
+between `0.45` and `0.65` keeps the fit invariant true at all four reference viewports; below
+`0.45` the hand stops being identifiable, above `0.65` it starts crowding `--bottom-h` at 852×393.
+`0.48` sits deliberately in the lower half of that band and not at its edge.
 
 ---
 
