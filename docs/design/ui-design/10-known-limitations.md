@@ -422,6 +422,26 @@ against the landed code):
   already-processed sources. A future pass should downscale/re-encode it at copy time (the same
   treatment other oversized sources have gotten historically) rather than shipping a 17MB PNG for a
   small on-screen icon.
+  - **Iteration 14, post-testing fix: the ~22%-content-coverage problem this asset has is now
+    understood precisely, and fixed for exactly one of its three on-screen contexts.** The scan's
+    non-transparent pixels are confined to x:[867,5133], y:[2513,6633] — roughly 22% of the full
+    6000×9000 canvas — which is fine at a large enough box but becomes a real rendering defect at a
+    small one: the new (Iteration 14) 22px worker-summary-row icon, fitted with `object-fit:
+    contain` against the FULL canvas, drew its actual pictogram at roughly 10×10 CSS px, reported as
+    "no worker icon at all." The fix (`ResourceSummaryPanel.tsx`/`ResourceSummary.css`) is a plain
+    `background-image` div whose `background-size`/`background-position` scale and centre the
+    measured CONTENT box instead of the full canvas — see [§3 · Screen
+    areas](./03-screen-areas.md)'s resource-summary-panel section for the full account. **This fixed
+    only the new 22px context.** The two pre-existing, larger contexts —
+    `--worker-icon-size` (52px, the crystal/gas fields' placed-worker badge, `ResourceSummary.css`)
+    and `--worker-icon-size-detail` (60px, the resource detail modal, `ResourceModal.css`) — still
+    use a plain `<img>`/`object-fit: contain` against the raw, uncropped scan, and so still render
+    their pictogram at roughly 22% of the badge's own size (~11–13px of effective content inside a
+    52–60px box). Not reported broken at those two sizes (the badge itself is visibly present, just
+    with more surrounding padding than intended, rather than invisible), so this was recorded rather
+    than fixed in the same pass — a future pass should apply the same content-box crop to those two
+    `<img>` call sites, or extract the crop math into a shared helper both the `background-image` and
+    `<img>` paths can use.
 - **Route-marker placeholder has no real art**: `RouteMarkerToken` is explicitly `[PLACEHOLDER]`
   geometry (a neutral thin hex prism, `ROUTE_MARKER_COLOR = '#c9d1dc'`) — the ask was "a snappable
   placeholder," not final art, so this is by design for the prototype, not an oversight.

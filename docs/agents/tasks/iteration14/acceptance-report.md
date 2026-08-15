@@ -14,9 +14,15 @@ runtime behaviour on a real device, it is marked as such rather than rounded up 
 supporting logic is unit-tested. This pass changed no source file; every fact below is read off
 the tree exactly as delivered by the eleven milestones before it.
 
+**⚠ Superseded numbers below.** §§1–8 describe the M12 pass exactly as it ran, against the tree as
+it stood at that moment. Seven post-testing fixes landed afterward (found by the maintainer testing
+the build in a browser) and a second documentation pass — this same file's own §9/§10 — brought this
+report up to date with them. The gate numbers in §1 immediately below are the **M12-pass**
+numbers; §9 has the current ones.
+
 ---
 
-## 1. Measured gates
+## 1. Measured gates (as of the M12 pass — see §9 for current numbers)
 
 | Gate | Result |
 |---|---|
@@ -135,6 +141,13 @@ defect a fully-green unit-test suite did not. Treat Iteration 14's touch and ove
 recorded here, and in `docs/design/summarization.md`'s closing paragraph, so neither document
 implies a pass that did not happen.
 
+**Still true after §9's seven post-testing fixes — see §9's own closing note.** The maintainer's
+desktop-browser testing that produced those seven fixes is real evidence of the same kind Iterations
+4/7/8 already documented, and it is a genuine, if partial, answer to this section's own worry — but
+it exercised a desktop browser, not a touchscreen, and touched none of the phone/touch-specific
+mechanisms this iteration built. It does not close M11, and this report does not treat it as if it
+did.
+
 ---
 
 ## 6. Regression posture
@@ -186,3 +199,114 @@ only to verify the docs against it:
   retired; the DOM→Canvas row's worked instance updated; two new rows (`SlotBox`,
   `resources/workerpool.png`).
 - `docs/agents/tasks/iteration14/acceptance-report.md` — this file, new.
+
+---
+
+## 9. Post-testing fixes — seven defects from live browser testing, and a second documentation pass
+
+**Pass:** a second documentation-only pass, run after the M12 pass above, in the same isolated
+worktree on the same branch. Its job: bring §§1–8 above (and `docs/design/summarization.md`,
+`docs/design/ui-design/03-screen-areas.md`, `docs/design/ui-design/05-card-display-model.md`,
+`docs/design/ui-design/10-known-limitations.md`) up to date with seven defects the maintainer found
+and fixed by testing the M12-pass build directly in a browser. This section narrates that round;
+§10 lists what this pass itself touched. As with the M12 pass, no source file was read for the
+purpose of changing it here — only to verify the docs against it.
+
+### 9.1 The seven fixes
+
+| Commit | Defect | Fix |
+|---|---|---|
+| `833830b` | Draw/discard piles rendered **completely invisible**. | The overflow offset was applied twice: a top-anchored card inside a frame already sized to its own `visiblePx` already showed exactly its resting fraction with no transform at all; the shipped `translateY(hiddenPx)` then pushed it down a second time. Fixed by bottom-anchoring the shift layer — the same contract `CardHand`'s own card already implemented. |
+| `b49007c` | The new 22px worker-summary-row icon rendered at ~10×10px — effectively invisible. | `markers/special/worker.png` is a 6000×9000 scan whose pictogram occupies only ~22% of the canvas (x:[867,5133], y:[2513,6633]). `object-fit: contain` into a 22px box fitted the mostly-empty canvas, not the art. Fixed by cropping to the measured content box via `background-size`/`background-position` on a `background-image` div, not by resizing the token or the source file. |
+| `cfd6ccc` | Prominent card display centred, not right-anchored, on a maintainer follow-up ask. | Re-anchored to the RIGHT edge, reusing the right cluster's own `--hud-gap` gutter (`RIGHT_GAP_BASE_PX`). `left` at 1280×720: 486.4 → 964.8. Size logic and the identity-of-anchor-regardless-of-selected-card property are unchanged. |
+| `48b9ee8` | Combat hand had **no vertical hover lift at all** — a new affordance requested, not a regression. | 24px per-card lift via a CSS custom property (`--combat-hand-hover-lift`) the inline `transform` reads and a `:hover` rule (mouse-gated) sets — see §9.2, rule A. |
+| `527a351` | Left cluster composition/ordering, on maintainer follow-up feedback. | Faction badge + player name moved out of the bottom cluster and the map viewport entirely, into the left rail's own screen column (`position: fixed; left: 0; width: var(--rail-w)`) — the one HUD element deliberately not floating over the map. Inventory button enlarged ~30%. Inventory/resource-overview swapped by DOM order. `leftClusterContentWidthPx` corrected 352 → 222 at scale 1. The phone rule hiding the faction name was removed (it existed only for the old, now-gone three-member cluster's overrun); the Inventory-label phone rule was kept. |
+| `1d6f16a` | In-play strips under-visible (~39% shown, 56px, where the spec asks for 70%, 99px, at 1280×720) — the piles' bug, same shape, smaller magnitude. | Same frame/shift bottom-anchor fix as the piles — but the scroll wrapper needed an *adaptation*, not a copy: once bottom-anchored, `clusterHover` reveals MORE than `rest`, so the clip-room padding moved from `padding-bottom` (right for a top-anchored card) to `padding-top: visiblePx(clusterHover) − frameHeight` (right once bottom-anchored). |
+| `be29a76` | Hand retuned smaller/tighter/deeper on direct maintainer feedback ("a bit too large… bring them closer together," "make the overflow… a bit more"). | `handCardWidthPx` vw/vh terms 0.088→0.080 / 0.155→0.140, cap 175→158; `restOverlap` 0.55→0.60; `HAND_OVERFLOW.rest` 0.55→0.48. `clusterHover` (0.8) and `cardHover` (1.0) are the ask's own verbatim quotes and were left untouched. Resulting geometry at 1280×720: card 100.8×155.5px, resting visible **75px**, rest step 40.3px. Right cluster 694.6 → 634.0px, giving the centre strip room for four in-play cards instead of two. Prompt-card clearance at 1280×600 widened ~5px → ~18px as a side effect. |
+
+### 9.2 Two cross-cutting rules, now written down rather than left as folklore
+
+Four of the seven fixes above (piles, combat lift, phone compaction — carried over from the M12
+milestones but only now diagnosed correctly, and the in-play strips) trace to two contracts this
+codebase was already relying on without ever stating. Both are now written up in
+[`ui-design/05-card-display-model.md`](../../design/ui-design/05-card-display-model.md)'s "Two
+implementation contracts" section, not only here, on the reasoning that a future implementer
+extending any of these clusters needs to find them beside the mechanism, not buried in a report:
+
+- **(A) Inline styles beat stylesheet `:hover` rules.** Every card cluster here computes its
+  transform as an inline style in JS, so a plain `.foo:hover { transform: ... }` override silently
+  does nothing — inline always wins, with no specificity contest to reveal the mistake in review.
+  This bit the phone compaction block (`left: 0; right: 0` overridden by the centre cluster's
+  computed inline insets), the combat hover lift (could not be a bare `:hover` transform for the
+  same reason), and is part of why the pile bug was invisible rather than merely wrong — nothing in
+  a stylesheet was fighting the inline value; the inline value itself was wrong. The idiom this
+  codebase now follows where a hover state needs to reach an inline transform: **the inline
+  transform reads a CSS custom property, and the stylesheet only ever sets that property** — e.g.
+  `calc(-50% + var(--combat-hand-hover-lift, 0px))`, with the `:hover` rule only ever touching
+  `--combat-hand-hover-lift`.
+- **(B) The bottom-anchor contract for the overflow primitive.** `bottomOverflow.ts`'s
+  `hiddenPx`/`visiblePx` contract only holds if the card's **bottom edge starts on the anchor line**,
+  so that `translateY(0)` means "fully visible, flush with the bottom edge." A top-anchored card
+  inside a `visiblePx`-tall container applies the overflow **twice**. All three clusters now
+  implement this the same way (`position: absolute; bottom: 0` on a shift layer inside a frame sized
+  to the resting `visiblePx`). This bug shipped in two of the three clusters (the piles, the in-play
+  strips) before being written down as a contract instead of left implicit — the hand implemented it
+  correctly from the start and was the template the other two now match.
+- **(C) The testing lesson, worth generalizing rather than filed as a one-off.** Every test that
+  missed these bugs was individually *correct* arithmetic: the pile tests asserted the frame height
+  and the transform value — both right — while nothing was on screen; the resource tests asserted
+  panel height while the icon rendered at 10×10px. The fixes added tests that resolve a box against
+  the viewport edge, or assert a non-empty resolved background image — checking the composed,
+  rendered result rather than each contributing number in isolation — and each was verified to fail
+  on the pre-fix code before the fix landed.
+
+### 9.3 Re-measured gates
+
+| Gate | Result |
+|---|---|
+| `npm test` | **319 test files, 6826 tests passing, 269 skipped (7095 total), 0 failing** |
+| `npx tsc -b --force` | clean |
+| `npm run lint` | silent (oxlint) |
+| `npm run build` | exit 0 |
+
+Against the iteration's own start-of-iteration baseline (308 files / 6539 tests passing, §1): **+11
+files, +287 tests**. Against the M12-pass numbers in §1 (318 files / 6793 tests): **+1 file, +33
+tests**, entirely from the seven fixes' own new/extended tests — this second documentation pass
+added none and changed no gate result itself.
+
+### 9.4 M11 is still not run — this round does not close it
+
+**Stated plainly, the same way §5 states it, so neither section can be read in isolation as implying
+otherwise.** All seven fixes above were found and fixed by the maintainer using the running build in
+a **desktop browser**. That is real evidence of the same kind this repo's documented history
+(Iterations 4, 7, 8, Iteration 13's own M11/M12) already says to expect from a live look, and it is
+a genuine, partial answer to §5's own worry about untested touch behaviour — four of the seven were
+render-time defects no arithmetic-only test could have caught. But none of the seven exercised a
+real touchscreen, none of the phone/touch-specific mechanisms this iteration built
+(`useClusterLift`, the 700ms hold-to-select gesture, the phone compaction block) were touched by
+this round, and `07-testing.md` §5's fourteen-line device script still has no executed record — no
+`device-verification.md` exists for this iteration, now or before. Treat Iteration 14's touch and
+overflow behaviour exactly as §5 already treats it: **implemented and unit-tested, not
+field-verified**, until a real device pass runs.
+
+---
+
+## 10. Files changed by this second pass
+
+Documentation only, per this pass's own scope — no `src/**` file was read for the purpose of
+changing it, only to verify the docs against it:
+
+- `docs/design/summarization.md` — a new closing paragraph block after Iteration 14's own (the
+  seven-fix rundown, rules A/B/C, the re-measured gates, the M11-still-not-run clarification).
+- `docs/design/ui-design/03-screen-areas.md` — the piles/in-play-strip sections gained their bug/fix
+  accounts; the hand's stale `0.55` reference corrected to `0.48`; the left cluster, the faction
+  panel, the phone compaction, and the resource-summary worker-icon sections rewritten for the
+  current (post-`527a351`/`b49007c`) shape; the ASCII cluster diagram corrected.
+- `docs/design/ui-design/05-card-display-model.md` — the "third anchor" section rewritten for the
+  right-edge anchor (`cfd6ccc`); the `HAND_OVERFLOW` table and "The hand" section's stale numbers
+  corrected to the post-`be29a76` values, plus a new re-tune paragraph; a new "Two implementation
+  contracts" section (rules A/B/C, §9.2's fuller original).
+- `docs/design/ui-design/10-known-limitations.md` — the `worker.png` entry gained a sub-bullet
+  recording the content-box-crop fix and the two larger (52px/60px) badge contexts it did not reach.
+- `docs/agents/tasks/iteration14/acceptance-report.md` — this file: §1's gates table marked
+  superseded, §5 cross-referenced to this section, and this §9/§10.
