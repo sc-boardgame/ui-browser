@@ -9,7 +9,7 @@ panel's geometry:
 | Token | Value | Used by |
 |---|---|---|
 | `--rail-w` | `clamp(calc(140px * var(--ui-scale)), 12.5vw, calc(220px * var(--ui-scale)))` | Left rail width |
-| `--bottom-h` | `clamp(calc(120px * var(--ui-scale)), 16.5vh, calc(200px * var(--ui-scale)))` | Bottom bar height |
+| `--bottom-h` | `clamp(calc(120px * var(--ui-scale)), 16.5vh, calc(200px * var(--ui-scale)))` | Bottom HUD reserve band (see Area 2) |
 | `--topbar-h` | `clamp(calc(40px * var(--ui-scale)), 6vh, calc(56px * var(--ui-scale)))` | Top bar height |
 | `--hud-gap` | `calc(8px * var(--ui-scale))` | Play-boundary inset from the panels |
 | `--z-canvas` | `0` | `.map-viewport` |
@@ -46,108 +46,172 @@ necessity — once in CSS, once in TS — kept in sync by convention, not by a s
   matches D13 in the plan — camera focus is planet-click only).
 - **File**: `src/hud/left/LeftRail.tsx`.
 
-### Area 2 — Bottom bar (local play area)
+### Area 2 — the floating bottom HUD (local play area)
 
-- **Geometry**: `position: fixed; left: 0; bottom: 0; width: 100vw;
-  height: calc(var(--bottom-h) + var(--safe-bottom)); padding-bottom: var(--safe-bottom)`,
-  `pointer-events: auto`. The safe-area term is additive and `0px` on any non-notched device
-  (Iteration 13).
-- **Overflow (Iteration 13)**: `overflow-x: auto; overflow-y: hidden; flex-wrap: nowrap;
-  touch-action: pan-x`. Before this the bar was `overflow: hidden` with no wrap and no scroll, so on
-  a narrow viewport it did not overflow — it **silently truncated**, and the segments past the fold
-  were simply unreachable. Segment order and every segment's `flex-shrink: 0` are unchanged; the
-  card widths scale via `scaledPx()` at each `<Card width>` call site.
-  ⚠️ **`flex-wrap` must stay `nowrap`.** Wrapping would double the bar's height, eat the map, and
-  produce a layout that exists nowhere on desktop — a redesign, not a scale.
-  ⚠️ **`.hud-event-cards` carries the bar's only `flex-grow: 1`** — it is a content segment that
-  also plays the growing-spacer role. Zeroing it leaves nothing absorbing free space, and since
-  `.hud-bottom-bar` declares no `justify-content` the segments bunch left and the right cluster
-  pulls off the right edge, at *every* viewport. Iteration 13's plan asked for exactly that change
-  (it assumed a dedicated spacer element, which does not exist); it was caught before landing and
-  the invariant is now pinned by `BottomBar.test.ts`. `flex: 1 1 auto` with `min-width: 0` already
-  collapses before any segment, because every sibling is `flex-shrink: 0`.
-- **Layout** (`src/hud/bottom/BottomBar.tsx`): a flex row —
-  `[FactionPanel][BuildableUnits][ModuleSlots]` (left cluster) → flex spacer →
-  `[ResourceSummaryPanel][divider][EventCardsInPlay][divider][TechnologiesInPlay]` →
-  `[CardHand][DrawDiscardPiles]` (right cluster). **Iteration
-  2** pulled `ResourceCards` and `CardHand` out of this row entirely (see below) — the bar shrank
-  and lost the divider that used to separate `ResourceCards` from `ModuleSlots`. **Iteration 2.1
-  moved `CardHand` back into this row** — a compact inline slot in the right cluster, between
-  `EventCardsInPlay` and `DrawDiscardPiles` (see "The hand" below and §5) — after it had briefly
-  been its own screen-centered overlay in Iteration 2. **Iteration 3.1 (item 1) moved
-  `ResourceSummaryPanel` back into this row too** — reversing Iteration 3's choice to make it a
-  fixed top-of-map overlay; a **follow-up placed it to the LEFT of `EventCardsInPlay`** (panel,
-  then its divider, then the event cards) per maintainer feedback (see "Resource summary panel"
-  below for why and what changed). **Iteration 6, Stream H3** (doc
-  `.../iteration6/10-technology-purchase.md` §9) added `TechnologiesInPlay` immediately to the
-  RIGHT of `EventCardsInPlay`, across its own divider — a purchased technology with a permanent
-  play-area effect, rendered read-only exactly like an event card (see §13.18 of "The build
-  modal").
-- **Segments and files**:
+**As of Iteration 14, this is no longer a bar.** There is no chrome — no background, no
+border, no fixed height — sitting between the play area and the bottom edge of the screen; the
+3D map (`.map-viewport { inset: 0 }`, always full-bleed) runs all the way down, and what used to
+be "the bottom bar's contents" now float directly over it as three independently
+bottom-anchored clusters.
 
-  | Segment | File | Renders |
-  |---|---|---|
-  | Faction panel | `src/hud/bottom/FactionPanel.tsx` | 56px `<FactionBadge>` showing the local player's real `heroArt` (iter. 2; falls back to the `[PLACEHOLDER]` initials fill when `imageSrc` is absent) + leader name |
-  | Buildable units | `src/hud/bottom/BuildableUnits.tsx` | `[PLACEHOLDER]` tiles, one per `localPlayer.buildableUnits`, resolved through `catalog.units`; non-interactive in mock mode (live mode adds a drag-to-build affordance per tile, unrelated to the Build button below — see [`12-live-map.md`](./12-live-map.md) §12.4.6). Also renders the **Build** button (building-modal task) — see "The build modal" below |
-  | Module slots | `src/hud/bottom/ModuleSlots.tsx` | `[PLACEHOLDER]` `<SlotBox filled?>` grid from `localPlayer.moduleSlots` |
-  | Event cards in play | `src/hud/bottom/EventCardsInPlay.tsx` | `<Card>` (real card model) per `localPlayer.eventCardsInPlay`, width `CARD_W_INPLAY = 72`px (iter. 2 bump, was 56) |
-  | Technologies in play | `src/hud/bottom/TechnologiesInPlay.tsx` | (Iteration 6, Stream H3) `<Card>` per `localPlayer.playAreaTechnologies` — the server's own list; the client never inspects a technology's `outcome` to decide placement (doc 10 §9.1). Same width as event cards in play, fixed-width (not the flex spacer) |
-  | Resource summary panel | `src/hud/bottom/ResourceSummaryPanel.tsx` | (iter. 3.1, moved inline — see below) compact 4-field summary (unavailable workers / worker pool / crystal / gas); click opens the detail `<Modal>` |
-  | Hand | `src/hud/bottom/CardHand.tsx` | (iter. 2.1, back inline) compact, heavily-overlapped fan of `<Card>`s for `localPlayer.hand`, capped to ~8vw wide at rest; click a card to persistently enlarge it — see §5 "The hand" |
-  | Draw/discard piles | `src/hud/bottom/DrawDiscardPiles.tsx` | `<CardBack count={drawCount}>`; discard is `<Card>` if `discardTopId` is set, else `<CardBack count={discardCount}>`; width `CARD_W_DRAW_DISCARD = 68`px (iter. 2 bump, was 54) |
+- **The container** (`src/hud/bottom/BottomHud.tsx` + `BottomHud.css`, renamed from
+  `BottomBar`/`BottomBar.css` — the old name described a chrome element that no longer exists):
+  `position: fixed; left: 0; right: 0; bottom: 0`, no `height`, no `background`, no `border`, and
+  `pointer-events: none` — the same inverted pattern `.hud-overlay` already uses for its
+  top-level panels. The container itself must not eat map drags/clicks in the *gaps* between the
+  three clusters, so each cluster re-enables `pointer-events: auto` on itself; a click or drag
+  that lands between two clusters reaches the canvas underneath.
+- **Three clusters**, siblings in DOM order (left → centre → right), each `position: absolute`
+  and each `bottom: var(--safe-bottom)`:
 
-- **File**: `src/hud/bottom/BottomBar.tsx` + `BottomBar.css`.
+  ```
+  ┌─ .hud-bottom-hud (fixed, bottom: 0, pointer-events: none) ────────────────────────────────┐
+  │                                                                                            │
+  │  ┌ --left ────────────────┐   ┌ --centre ───────────────────┐   ┌ --right ───────────────┐│
+  │  │ ResourceSummaryPanel   │   │ EventCardsInPlay            │   │ CardHand               ││
+  │  │ FactionPanel           │   │ TechnologiesInPlay          │   │ DrawDiscardPiles       ││
+  │  │ InventoryButton        │   │                             │   │                        ││
+  │  └────────────────────────┘   └─────────────────────────────┘   └────────────────────────┘│
+  │  left: rail-w + gap            left/right: computed insets       right: gap                │
+  └────────────────────────────────────────────────────────────────────────────────────────────┘
+  ```
+
+  DOM order also settles the one place the clusters can visually overlap: the hand's widened
+  hover fan reaches leftward past the centre cluster, and — being later in DOM order — paints
+  over it. No cluster carries its own `z-index`.
+
+- **`--bottom-h` survives, and now documents a reserve band, not a bar height.** Its `clamp()`
+  declaration in `index.css` is unchanged; what it *means* changed: "how far up from the bottom
+  edge is the map effectively covered by floating HUD," not "how tall is the opaque bar." Five
+  consumers outside `hud/bottom/**` still read it for exactly that question and are unaffected by
+  the chrome's removal — `scene/camera/cameraController.ts`'s focus inset, `hud/PlayBoundary.css`
+  (whose own bottom edge *does* move, to `calc(var(--safe-bottom) + var(--hud-gap))`, since the
+  green frame is decorative and the floating clusters are allowed to overlap it), the left rail's
+  own height clamp, `--hud-safe-bottom` (the line six further build/modal/commands surfaces
+  anchor their own bottom clearance to), and `buildLayout.ts`'s `bottomBarHeightPx` (the Build
+  overlay's drop-band bottom edge). All five keep the exact number they always had.
+- **The shared overflow primitive** (`src/hud/common/bottomOverflow.ts`): the piles, the hand,
+  and both in-play strips are one mechanism at three settings, not three separate
+  implementations. A cluster is anchored to the bottom safe-area line; each card is pushed
+  **down**, off the screen, by however much of it should be hidden at the current interaction
+  state (`rest` / `clusterHover` / `cardHover`):
+
+  ```ts
+  export function hiddenPx(cardHeightPx: number, spec: OverflowSpec, state: OverflowState): number
+  export function visiblePx(cardHeightPx: number, spec: OverflowSpec, state: OverflowState): number
+  ```
+
+  Three specs, each a `{ rest, clusterHover, cardHover }` fraction triple (1 = fully visible):
+
+  | Spec | rest | clusterHover | cardHover | Used by |
+  |---|---|---|---|---|
+  | `PILE_OVERFLOW` | 1/3 | 1/3 | 1/3 | Draw/discard piles — static; a pile has no hover behaviour of its own |
+  | `HAND_OVERFLOW` | 0.55 | 0.8 | 1.0 | The hand — three genuine tiers |
+  | `IN_PLAY_OVERFLOW` | 0.7 | 0.9 | 0.9 | Both in-play strips — two tiers; the individual card is reached by click, not hover, so `cardHover` is set equal to `clusterHover` |
+
+  A cluster's own on-screen footprint is sized to its cards' **resting** visible height —
+  `clusterHover` is transient and pointer-driven, and nothing else in the layout is ever sized
+  from it. Card sizes themselves come from a sibling pure module, `bottomCardSizes.ts`
+  (`handCardWidthPx`/`pileCardWidthPx`/`inPlayCardWidthPx`), each a `vw`/`vh`-derived width
+  clamped between a `--ui-scale`-scaled floor and cap, in the same three-term shape `--rail-w`/
+  `--bottom-h`/`--topbar-h` already use. At the documented desktop reference (1280×720,
+  `--ui-scale: 1`): hand cards are 111.6px wide (was 84px pre-Iteration-14), piles 104.4px (was
+  68px), in-play cards 92.2px (was 72px) — and because the hand's resting visible *fraction* rose
+  from 0.15 to 0.55 at the same time, the hand's resting visible face goes from ~19.4px to
+  ~94.7px, a 4.9× jump. This growth-plus-overflow combination, not the width alone, is what
+  delivers the ask's *"much larger"* hand.
+
+- **Left cluster** — `ResourceSummaryPanel`, then `FactionPanel`, then `InventoryButton`, anchored
+  at `left: calc(var(--rail-w) + var(--hud-gap))` (flush against the left rail). The resource
+  panel is now the cluster's **first** child, ahead of the faction badge — together with the
+  buildable-unit grid and module slots no longer sitting between the badge and the panel (both
+  deleted, see below), this is what *"move the entire resource overview section further to the
+  left"* delivers.
+- **Centre cluster** — `EventCardsInPlay`, then `TechnologiesInPlay`. Its `left`/`right` insets
+  are **computed in TypeScript**, not measured: `src/hud/bottom/centreClusterInsets.ts` derives
+  both from the same pure size table the left and right clusters' own contents are built from
+  (`bottomCardSizes.ts`, `handLayout.ts`'s `handContainerWidth`/`handHoverOvershootPx`, and the
+  resource panel's own known width), and `BottomHud.tsx` writes the result as inline `left`/
+  `right`/`bottom` styles. No `ResizeObserver` — the arithmetic is viewport-and-scale-derived and
+  therefore testable without measuring anything live.
+- **Right cluster** — `CardHand`, then `DrawDiscardPiles`, anchored at
+  `right: var(--hud-gap)`.
+
+- **Files removed from the bar entirely**: `BuildableUnits.tsx`/`.css` and `ModuleSlots.tsx`/
+  `.css` are deleted outright — the ask's *"remove the 'Buildable units' section completely
+  (only keep the inventory button). Remove the module slots completely."* The Inventory button
+  itself survives, extracted byte-identically into its own `InventoryButton.tsx` (same `title`/
+  `aria-label`, same click target, same `<BuildOverlay>` mount). `localPlayer.moduleSlots` is
+  untouched in the data model — this removed a renderer, not a wire field; see
+  [`10-known-limitations.md`](./10-known-limitations.md) for the one loose end this deletion
+  left behind (`SlotBox`).
+
+**Segments and files, as they stand now**:
+
+| Segment | File | Renders |
+|---|---|---|
+| Resource summary panel | `src/hud/bottom/ResourceSummaryPanel.tsx` | Three stacked rows — see "Resource summary panel" below |
+| Faction panel | `src/hud/bottom/FactionPanel.tsx` | 56px `<FactionBadge>` + leader name (the name hides on a phone-sized viewport, see "The phone compaction" below) |
+| Inventory button | `src/hud/bottom/InventoryButton.tsx` | The one surviving affordance of the deleted buildable-units grid; opens `<BuildOverlay>` (its "Inventory" label hides on a phone-sized viewport) |
+| Event cards in play | `src/hud/bottom/EventCardsInPlay.tsx` | `<Card>` per `localPlayer.eventCardsInPlay`, width `inPlayCardWidthPx(vw, vh, scale)` |
+| Technologies in play | `src/hud/bottom/TechnologiesInPlay.tsx` | `<Card>` per `localPlayer.playAreaTechnologies`, same width formula, `flex: 0 0 auto` (bounded by the faction's own pool, unlike the event strip) |
+| Hand | `src/hud/bottom/CardHand.tsx` | Overflowing, hover-lifted fan of `<Card>`s for `localPlayer.hand` — see "The hand" below |
+| Draw/discard piles | `src/hud/bottom/DrawDiscardPiles.tsx` | Overflowing draw/discard piles, labels above — see "The piles" below |
+
+- **Files**: `src/hud/bottom/BottomHud.tsx` + `BottomHud.css` + `centreClusterInsets.ts`.
 
 **Resource summary panel** (`src/hud/bottom/ResourceSummaryPanel.tsx` + `ResourceSummary.css`,
-**Iteration 3** — renamed and rewritten from `ResourceCards.tsx`, which read-only rendered every
-resource card in full at the top of the play area; **relocated in Iteration 3.1**):
+reworked again in Iteration 14, item 3):
 
-- **Iteration 3** originally mounted it as its own fixed, top-of-play-area overlay (a sibling of
-  `<BottomBar>` inside `<HudOverlay>`), floating over the top-left of the map. **Iteration 3.1
-  (item 1)** moved it INLINE into `<BottomBar>`'s flex flow — no longer a fixed overlay, no longer
-  rendered by `<HudOverlay>` at all; it sits in the bottom play-area row like every other bar
-  segment, `flex-shrink: 0`, sized to fit `--bottom-h`. Maintainer feedback + the
-  `iteration3/current-2.png` screenshot flagged the old floating placement as reading wrong. A
-  **follow-up positioned the panel to the LEFT of `<EventCardsInPlay>`** (panel → divider → event
-  cards) and **restacked its fields vertically**: the worker-pool strip sits on top, with the
-  crystal + gas fields in a row beneath it (`.resource-summary` is `flex-direction: column`, the
-  two resource fields wrapped in `.resource-summary__resources-row`; the per-field widths were
-  shrunk so both stacked rows fit under `--bottom-h`). This replaced the intermediate single
-  horizontal-row layout.
-- **Iteration 3.1 (item 1) also removed the `[PLACEHOLDER]` "MODULES" stub** that used to sit
-  beside the four fields — it duplicated the real `<ModuleSlots>` already in the bar's left
-  cluster, so it's gone entirely (component markup + its CSS), not just relabeled. The panel is now
-  exactly the four fields below, driven by server-provided aggregates
-  (`localPlayer.workers` / `.resourceSummary`, §6):
-  1. **Unavailable Workers** / **Worker Pool** — one `resources/workerpool.png` background (both
-     labelled halves in one image) with two number overlays centered at fractions `0.25`/`0.75` of
-     the strip width (`resourceLayout.ts`'s `workerPoolHalfCenters()`), showing
-     `workers.unavailable`/`workers.available` verbatim. **Iteration 3.1 (item 3)**: the two
-     numbers no longer sit at the same height — the `workerpool.png` art's two labelled halves are
-     inset differently (the "Unavailable Workers" half reserves empty backdrop above it), so the
-     Worker Pool number stays vertically centered while the Unavailable Workers number is nudged
-     down by `resourceLayout.ts`'s `unavailableWorkerYOffsetPx(stripHeightPx)` —
-     `UNAVAILABLE_WORKER_Y_OFFSET_FRACTION = 0.15` of the strip's own rendered height, not a fixed
-     px literal.
-  2. **Crystal** / **Gas** — `crystal-blank.png`/`gas-blank.png` card art with a worker-symbol +
-     placed-count cluster on the left (`RESOURCE_FIELD_ANCHORS.worker = 0.22`) and the type's value
-     on the right (`RESOURCE_FIELD_ANCHORS.value = 0.78`), from `resourceSummary.crystal`/`.gas` —
-     these are **independent server aggregates**, not summed client-side from `resourceCards`
-     (the UI never computes a total, per the cardinal rule the plan set out).
+The panel is now three stacked rows, worker row on top:
 
-  Every field's rendered height is derived from its asset's **measured** pixel aspect (never a
-  literal), via `resourceLayout.ts`'s `workerPoolHeightPx`/`resourceFieldHeightPx` — same pattern
-  `STRIP_HEIGHT_PX` used in Iteration 2. `groupResources`/`stackOffset` (Iteration 2's per-planet
-  grouping/stacking helpers) still live in `resourceLayout.ts` but are now used only by the modal's
-  detail view (below), not the compact panel.
+```
+┌ .resource-summary ────────────────┐
+│ [dim worker] 0        [worker] 8  │  row 1 — the worker row, "relatively small"
+│ [worker] 0                     8  │  row 2 — crystal
+│ [worker] 0                     4  │  row 3 — gas, now BELOW crystal
+└────────────────────────────────────┘
+```
 
-  **The worker-symbol icon is doubled in size, both here and in the modal (Iteration 3.1, items
-  2/6A)**: `--worker-icon-size: 52px` (was 26px) for this compact panel and
-  `--worker-icon-size-detail: 60px` (was 30px) for the modal — two `:root` custom properties in
-  `index.css`, since the two contexts render at different overall scales. The doubled compact-panel
-  icon is deliberately allowed to overflow its (shorter) crystal/gas field art.
+- **The `workerpool.png` background strip is gone entirely.** In its place, `.resource-summary
+  __workers` renders two small hoverable halves — an unavailable half (left) and an available
+  half (right) — each a worker icon with its count overlapping it (not beside it, unlike the
+  existing per-field `__worker-cluster` inside the crystal/gas rows below, which is untouched).
+  The unavailable half's **icon** is desaturated/dimmed (`grayscale(1) brightness(0.65);
+  opacity: 0.55`); its **number** is not, so the count stays readable. Each half carries a native
+  `title`/paired `aria-label` — `"Unavailable workers"` / `"Available workers"` — so hovering (or
+  focusing, for keyboard users) either half surfaces exactly the text the ask names, with no new
+  tooltip component. Neither half has its own `onClick`; the whole panel is still one click
+  target, `role="button"`, opening the same detail `<Modal>`.
+- **Gas now renders below crystal, by DOM order** (`.resource-summary__resources-column`,
+  `flex-direction: column`, crystal first) — not CSS `order`, so the visual order and the DOM
+  order stay in step for a screen reader.
+- **The panel is further left**: it is the *first* child of the bottom HUD's left cluster,
+  ahead of the faction panel, and the deleted buildable-units grid + module slots no longer sit
+  between the two. `RESOURCE_FIELD_WIDTH_PX` dropped from 108 to 100 and the panel's own padding/
+  gap tightened from `--space-2` to `--space-1`, so its now-three-row total height still clears
+  `--bottom-h` at the tightest reference viewport (852×393, a phone in landscape — 62.5px against
+  a 65.5px band, a 3.0px margin at `--ui-scale: 0.546`, not the `0.5` floor a naive read of that
+  viewport would assume).
+- **The `unavailableWorkerYOffsetPx` asymmetric-halves compensation from Iteration 3.1 — needed
+  because the old `workerpool.png` art's two labelled halves sat at different heights — is gone
+  along with the art it existed for.** With no background image, the two worker-row numbers sit
+  at the same height for the first time.
+- The crystal/gas fields themselves (blank card art, worker cluster + value overlay, per-type
+  depletion badge) are otherwise unchanged from Iteration 3.1/the issue #9 fix — see below.
 
-  **Interaction, unchanged since Iteration 3 except for its dismissal policy (see below)**: the
+  Every field's rendered height is still derived from its asset's **measured** pixel aspect,
+  via `resourceLayout.ts`'s `resourceFieldHeightPx`. `groupResources`/`stackOffset` (Iteration 2's
+  per-planet grouping/stacking helpers) still live in `resourceLayout.ts` and are used only by the
+  modal's detail view (below), not the compact panel.
+
+  **The worker-symbol icon has three sizes now, one per context**: `--worker-icon-size: 52px`
+  for the crystal/gas fields' placed-worker badge, `--worker-icon-size-detail: 60px` for the
+  modal, and (Iteration 14) `--worker-icon-size-summary: 22px` for the new worker row — smaller
+  than the other two by design ("relatively small" is the ask, and 22px is the largest size for
+  which the panel's total height still clears `--bottom-h` at 852×393).
+
+  **Interaction, unchanged since Iteration 3.1 except for the new worker-row tooltips above**: the
   whole panel is a single click target (`role="button"`, `tabIndex=0`, `Enter`/`Space`,
   `aria-label="Resources — open detail"`) — clicking anywhere opens a `<Modal>`
   (`src/hud/common/Modal.tsx`, a **generic**, feature-free reusable overlay — portals into the
@@ -221,22 +285,90 @@ resource card in full at the top of the play area; **relocated in Iteration 3.1*
   [`06-data-contracts.md`](./06-data-contracts.md) for the full account, including the
   `state/buildStaging.ts` header-comment correction this fix made along the way.
 
-**The hand — inline again as of Iteration 2.1** (`src/hud/bottom/CardHand.tsx` + `.css`): Iteration
-2 briefly made the hand its own fixed, horizontally-centered, screen-protruding MTG-Arena overlay
-(`position: fixed; left: 50%; bottom: 0`, protruding past the viewport at rest, full-reveal on
-hover). **Iteration 2.1 retired that model entirely** and moved the hand back inline into
-`<BottomBar>`'s right cluster (see the segments table above) — compact, heavily overlapped, and
-not meant to be readable except when a card is explicitly clicked. See §5 "The hand" for the full
-current interaction model.
+**The hand — overflowing off the bottom edge as of Iteration 14** (`src/hud/bottom/CardHand.tsx` +
+`.css`, in the right cluster). Where earlier iterations made the hand either a screen-centred
+overlay (Iteration 2) or a compact, near-invisible inline sliver (Iteration 2.1 — a 15% resting
+sliver, `restOverlap: 0.85`), Iteration 14 keeps the hand right-of-centre next to the piles (not
+screen-centred — *"leave enough space for play-area cards"*) but makes it large, overlapping far
+less, and deliberately overflowing the bottom of the screen at rest rather than sitting fully
+in-frame. Three discrete overflow states — `rest` (0.55 visible), `clusterHover` (0.8, all cards
+lift together on hovering/tapping anywhere in the hand), `cardHover` (1.0, the one card under the
+pointer rises fully into view; desktop-only, gated on `useHoverCapable()`) — reuse the same
+`bottomOverflow.ts` primitive the piles and the in-play strips use. `hovered` is one piece of
+state with three meanings (`CardId | 'cluster' | null`), so the two hover tiers can never both be
+active. The fan itself is still `translateX` + a subtle `rotateDeg` (now up to 10°, was 6°) — no
+arc, no droop, no per-card scale-on-hover; the MTG-Arena reference is cited for size and overflow
+only. `handContainerWidth` still derives the container's fixed footprint from the **rest** step
+only (Iteration 3's D2 fix, now serving a new purpose: it is what the right cluster's own width is
+computed from), and the widened hover fan's overshoot past that footprint — `handHoverOvershootPx`
+— is applied as the hand's own `margin-right`, replacing the old static `--hand-shift-left: 28px`
+(deleted; it was tuned against numbers this iteration retunes). Clicking a card still writes
+`uiStore.selectedCardId` and portals through `<Card forceEnlarged>`, but the click-away logic that
+used to be `CardHand`'s own effect is now the shared `useCardSelection` hook (see "The card display
+model," §5, for both that extraction and the prominent display's new fixed position). See
+[§5 · The card display model](./05-card-display-model.md) for touch, sizing, and the overflow
+mechanism in full.
 
-**The build modal (building-modal task)** — `<BuildableUnits>` renders a dedicated **Build**
-button (`src/hud/bottom/BuildableUnits.css`'s `.hud-buildable-units__open-build`) alongside its
-tile grid, calling `buildStore.openOverlay()`. It opens `<BuildOverlay>` — a **coordinated pair**
-of `<Modal>`s (a right-side Building modal + a center-top Staging modal) that render/close
-together, drag-linked so a tile dragged out of the Building modal can be dropped into the Parking
-space. This is a **client-only prototype**: nothing it does is sent to the server. Full detail,
-including the live catalog data (`Catalog.buildTracks`/`raceBuildCosts`) it's built on: see
+**The in-play strips — same overflow, click instead of hover-enlarge, as of Iteration 14**
+(`src/hud/bottom/EventCardsInPlay.tsx` + `TechnologiesInPlay.tsx`, centre cluster). Both strips now
+overflow the bottom edge at rest (`IN_PLAY_OVERFLOW`: 0.7 visible resting, 0.9 on cluster hover —
+"slightly moved up," no third per-card tier) and lift together on hover/tap, exactly like the
+piles/hand mechanism above. The behaviour change with the most reach: both strips' cards used to
+enlarge on hover (`<Card>`'s default `enlargeOnHover={true}`); they now pass
+`enlargeOnHover={false}` and open the fixed prominent display on **click** instead, through the
+same shared `useCardSelection` slot the hand uses — selecting a card in one cluster clears any
+selection in the other two. This is a deliberate exception, scoped to exactly these three
+surfaces; `<Card>`'s own default stays `true` everywhere else (`ResourceModal`, `EventCardTray`,
+`CommonPlayArea`, the combat surfaces, the discard card). `EventCardsInPlay`'s own horizontal
+scroll container (`overflow-x: auto`, moved here from the old bar) is sized to its resting visible
+height with a `padding-bottom` equal to the largest hidden amount any of its states produces —
+`overflow-x: auto` otherwise forces `overflow-y` to clip, which would cut off the deliberate bottom
+overflow.
+
+**The piles — labels above, counts top-anchored, overflow 2/3, as of Iteration 14**
+(`src/hud/bottom/DrawDiscardPiles.tsx` + `.css`, right cluster). The `Draw`/`Discard` label is now
+the *first* DOM child of its pile (above the card, not below — a JSX reorder of the pre-existing
+`flex-direction: column`, not a new CSS `order`, so DOM order and screen-reader order stay in
+step), and each pile hangs two-thirds off the bottom edge at rest via the same shared
+`PILE_OVERFLOW` spec (`rest === clusterHover === cardHover`, all 1/3 — a pile has no hover
+behaviour of its own). Both count badges moved from bottom-anchored to top-anchored
+(`.hud-cardback__count`, `.hud-draw-discard__empty-count`) so they stay inside the third of the
+card that is actually on screen, and the non-empty discard — previously numberless, since only the
+*empty* slot ever showed a count — now carries a matching `.hud-draw-discard__count` overlay
+reading `discardCount`.
+
+**The build modal (building-modal task)** — `<InventoryButton>` (the sole surviving affordance of
+the deleted `<BuildableUnits>` grid) calls `buildStore.openOverlay()`, opening `<BuildOverlay>` — a
+**coordinated pair** of `<Modal>`s (a right-side Building modal + a center-top Staging modal) that
+render/close together, drag-linked so a tile dragged out of the Building modal can be dropped into
+the Parking space. This is a **client-only prototype**: nothing it does is sent to the server. Full
+detail, including the live catalog data (`Catalog.buildTracks`/`raceBuildCosts`) it's built on: see
 [§13 · The build modal](./13-build-modal.md).
+
+**Touch (Iteration 14)**: every gesture in the bottom HUD is gated on the *pointer type of the
+event*, never on viewport width. A tap anywhere in a cluster's own hit area lifts it to
+`clusterHover` (the mouse-hover equivalent); tapping again, or anywhere outside, drops it. Holding
+a card for `SELECT_PRESS_MS` (700ms — longer than the pre-existing `LONG_PRESS_MS` 400ms hover
+substitute, so the two are distinguishable on a hand card that carries both) opens the fixed
+prominent display; a plain tap on a card does **not** select (`onClick` fires for touch too, so it
+is gated on the pointer type of the gesture that produced it). There is no per-card hover tier on
+touch at all — `useHoverCapable()` (`matchMedia('(hover: hover)')`) is a capability gate, not a
+device branch, so a touchscreen laptop keeps the per-card tier for its mouse. All three clusters
+share this via two hooks, `useClusterLift`/`useHoverCapable`, and the click-away/tap-away
+dismissal for both the selection and the lift piggybacks on the *same* single `document`-level
+`pointerdown` listener `useCardSelection` already installs, rather than a second one.
+
+**The phone compaction — one licensed exception to "capability gates, not viewport branches."** At
+393×852 and smaller, `PHONE_MEDIA_QUERY` (verbatim, from `phoneViewport.ts`) hides two pure-text
+terms — the leader's name (`FactionPanel`) and the word "Inventory" (`InventoryButton`) — and
+raises the centre cluster onto its own full-width row above the other two
+(`bottom: calc(var(--safe-bottom) + var(--bottom-h))`), because compaction alone leaves it a
+15px-wide sliver at that width. This is the one layout decision `phoneViewport.ts`'s own header
+licenses as "the composition being abandoned, not shrunk," and it is the only viewport-width
+branch anywhere in this iteration. Because the centre cluster's `left`/`right` are computed
+inline styles (see "Centre cluster," above) rather than stylesheet rules, the phone case is
+decided in `centreClusterInsets.ts` itself, in TypeScript — a CSS rule using the same media query
+would compile cleanly, read correctly in review, and silently lose to the inline style every time.
 
 ### Live-only: the Commands area (Iteration 6, Stream E)
 
@@ -253,7 +385,7 @@ mounts nothing new here — it is hosted by `<LiveHud>`, which already gates its
   bottom inset (§13), so the two can never drift apart — the fallback above is byte-identical to
   that token's own definition, so this renders correctly whether or not the token has landed yet in
   a given checkout. It grows upward from that fixed bottom edge as rows are added, never downward,
-  so it never encroaches on the bottom bar beneath it.
+  so it never encroaches on the floating clusters beneath it (Area 2, above).
 - **The governing rule**: if a command acts on a thing drawn on the board, clicking that thing is
   the interaction — this bar is only for commands with no board target at all. Destroying a unit,
   for instance, is a click on the unit (a chooser row, §8/`08-destroy-targeting.md`), never a button
