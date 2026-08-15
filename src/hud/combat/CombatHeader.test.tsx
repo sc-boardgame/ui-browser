@@ -27,6 +27,9 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { planetId } from '../../engine/types'
 import type { PlayerSummary } from '../../engine/types'
@@ -34,6 +37,13 @@ import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { CombatHeader } from './CombatHeader'
 import type { CombatState } from './combatTypes'
+
+// Same `readFileSync` + regex technique `CombatViewport.test.tsx`'s own item-7/H7 blocks use, for
+// the identical reason: `vite.config.ts`'s `test.css: false` means jsdom never applies the real
+// stylesheet, so a computed-style read could not see `.hud-combat__band--header`'s background or
+// pointer-events either way — a CSS-TEXT assertion against the shipped file is the only honest
+// instrument available for that half of the claim.
+const __dirname = dirname(fileURLToPath(import.meta.url))
 
 function player(id: string, name: string): PlayerSummary {
   return {
@@ -304,5 +314,143 @@ describe('CombatHeader — README D3: the LEFT name is always the non-viewer sid
     mount()
     expect(document.querySelector('.hud-combat-header__name--opponent')?.textContent).toBe('Opponent Name')
     expect(document.querySelector('.hud-combat-header__name--viewer')?.textContent).toBe('Viewer Name')
+  })
+})
+
+/**
+ * [Iteration 14, floating-HUD task] Maintainer: *"remove the top bar. Only leave the combat title
+ * and the 2 player names left and right. And leave the back button in the top left corner."* Band 1
+ * already rendered exactly these four elements and nothing else (see `CombatHeader.tsx`'s own
+ * header for the enumeration — there was nothing further to remove FROM the DOM), so this suite
+ * pins the two things that actually change: the CHROME is gone (no bar background, either layer),
+ * and the surviving four elements are exactly these four, still all present.
+ */
+describe('CombatHeader — the bar chrome is gone (Iteration 14, floating-HUD task)', () => {
+  it('the header root carries no background of its own any more', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const header = document.querySelector<HTMLElement>('.hud-combat-header')!
+    expect(header.style.background).toBe('')
+  })
+
+  it('the header root is pointer-events: none, so an empty stretch of the band click/drag-throughs to the scene', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const header = document.querySelector<HTMLElement>('.hud-combat-header')!
+    expect(header.style.pointerEvents).toBe('none')
+  })
+
+  it('the back button and both name chips each re-enable pointer-events: auto on themselves', () => {
+    useCombatStore.setState(battle())
+    mount()
+    expect(document.querySelector<HTMLElement>('.hud-combat-header__back')!.style.pointerEvents).toBe('auto')
+    expect(
+      document.querySelector<HTMLElement>('.hud-combat-header__name--opponent')!.style.pointerEvents,
+    ).toBe('auto')
+    expect(
+      document.querySelector<HTMLElement>('.hud-combat-header__name--viewer')!.style.pointerEvents,
+    ).toBe('auto')
+  })
+
+  it('the band CONTAINER in CombatViewport.css has no background and is pointer-events: none — the same item-7 pattern bands 4/5 already use', () => {
+    const combatCss = readFileSync(resolve(__dirname, 'CombatViewport.css'), 'utf8')
+    const headerRule = /\.hud-combat__band--header\s*{([^}]*)}/.exec(combatCss)?.[1] ?? ''
+    expect(headerRule).not.toBe('')
+    expect(headerRule).not.toMatch(/background/)
+    expect(headerRule).toMatch(/pointer-events:\s*none/)
+    // H7: the band still sizes itself from the (byte-identical) custom property — nothing about
+    // this task moves a band height. `CombatViewport.test.tsx`'s own H7 block pins the full set;
+    // this is the header-specific half of that same claim, from this file's own scope.
+    expect(headerRule).toMatch(/flex-basis:\s*var\(--combat-header-h\)/)
+  })
+
+  it('exactly four elements survive in band 1: the back button, the title, and the two names — nothing else', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const header = document.querySelector<HTMLElement>('.hud-combat-header')!
+    const childClasses = [...header.children].map((c) => c.className)
+    expect(childClasses).toEqual([
+      'hud-combat-header__back',
+      'hud-combat-header__name hud-combat-header__name--opponent',
+      'hud-combat-header__title',
+      'hud-combat-header__name hud-combat-header__name--viewer',
+    ])
+  })
+})
+
+/**
+ * [Iteration 14, floating-HUD task] The maintainer's ask itself, on the title/name backdrop:
+ * *"Give the text (title & player names) some background so it remains readable."* A chip behind
+ * each text run, reusing `--combat-panel-bg` (the same near-black tint the staging panels already
+ * use) through `color-mix` — see `CombatHeader.tsx`'s own header CORRECTION for why a chip and not
+ * a band-wide scrim, and why this token rather than a new colour.
+ */
+describe('CombatHeader — readable backdrop behind title/names (Iteration 14, floating-HUD task)', () => {
+  it('the title carries a translucent --combat-panel-bg chip', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const title = document.querySelector<HTMLElement>('.hud-combat-header__title')!
+    expect(title.style.background).toContain('color-mix')
+    expect(title.style.background).toContain('--combat-panel-bg')
+  })
+
+  it('both name chips carry the same translucent --combat-panel-bg backdrop', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const opponent = document.querySelector<HTMLElement>('.hud-combat-header__name--opponent')!
+    const viewer = document.querySelector<HTMLElement>('.hud-combat-header__name--viewer')!
+    for (const el of [opponent, viewer]) {
+      expect(el.style.background).toContain('color-mix')
+      expect(el.style.background).toContain('--combat-panel-bg')
+    }
+  })
+})
+
+/**
+ * [Live-feedback follow-up, Iteration 14 floating-HUD task] *"Also move the player names a little
+ * bit further in the center direction (so they are not directly in the corners)."* The back button
+ * stays pinned at the literal corner — the maintainer was explicit about that in the original ask —
+ * so this suite pins (a) both names' inset off their own edge, (b) the back button's own position is
+ * unchanged, and (c) the resulting clearance between the button's own right edge and the left name's
+ * own left edge, so a future change cannot silently push either back into collision or back flush
+ * against the corner. All three numbers are fixed, unscaled px (the combat shell's own convention —
+ * see `CombatHeader.tsx`'s `SPACE_2_PX`), so the clearance holds at every viewport width, including
+ * the narrowest ones — nothing here is `vw`-derived.
+ */
+describe('CombatHeader — names inset toward the centre, clear of the back button (live-feedback follow-up)', () => {
+  it('the back button stays pinned at the literal top-left corner (unchanged by this follow-up)', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const back = document.querySelector<HTMLElement>('.hud-combat-header__back')!
+    expect(back.style.left).toBe('16px')
+    expect(back.style.width).toBe('32px')
+  })
+
+  it('the left (opponent) name is inset 64px from the left edge — not flush against it', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const name = document.querySelector<HTMLElement>('.hud-combat-header__name--opponent')!
+    expect(name.style.left).toBe('64px')
+    expect(name.style.right).toBe('')
+  })
+
+  it('the right (viewer) name is inset 64px from the right edge — symmetric with the left name', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const name = document.querySelector<HTMLElement>('.hud-combat-header__name--viewer')!
+    expect(name.style.right).toBe('64px')
+    expect(name.style.left).toBe('')
+  })
+
+  it('the back button and the left name never collide — a fixed 16px clearance between them, at every viewport', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const back = document.querySelector<HTMLElement>('.hud-combat-header__back')!
+    const name = document.querySelector<HTMLElement>('.hud-combat-header__name--opponent')!
+    const backRightEdgePx = parseFloat(back.style.left) + parseFloat(back.style.width)
+    const nameLeftEdgePx = parseFloat(name.style.left)
+    expect(backRightEdgePx).toBe(48) // 16 (left) + 32 (width)
+    expect(nameLeftEdgePx).toBe(64)
+    expect(nameLeftEdgePx - backRightEdgePx).toBe(16) // the reported gap — always positive, always 16px
   })
 })

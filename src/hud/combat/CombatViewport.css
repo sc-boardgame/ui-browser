@@ -30,6 +30,18 @@
  * > height and no band-3 flex/min-height rule changed** — see
  * > `docs/agents/tasks/iteration8/10-milestones-wave-2.md` §0/§2.7.
  *
+ * > **CORRECTION (Iteration 14, floating-HUD task) — band 1 (`--header`) joins the same pattern.**
+ * > Maintainer: *"remove the top bar [...] give the text [...] some background so it remains
+ * > readable."* `.hud-combat__band--header` loses its `background: var(--combat-panel-bg)` the same
+ * > way bands 4/5 did above, and gains the same `pointer-events: none`. The difference from item 7:
+ * > `CombatHeader.tsx` has no dedicated CSS file (this file's own "what lives here" section, below,
+ * > already said so before this task), so there is no `.hud-combat-header { pointer-events: auto }`
+ * > rule to add here — the re-enable happens entirely in that component's own inline styles (its
+ * > back button and both name chips each carry `pointerEvents: 'auto'`). Per-text readability is a
+ * > small chip behind each of the title/two names (that component's own header has the full
+ * > argument for why a chip and not a band-wide scrim), not a rule this file owns. **H7: `flex-basis:
+ * > var(--combat-header-h)` is untouched — no band height moved.**
+ *
  * ## What lives here vs. in each child's own CSS
  *
  * This file owns the SHELL: the full-screen `Modal` override, the band grid, and each band
@@ -124,9 +136,15 @@
   display: flex;
 }
 
+/* [Iteration 14, floating-HUD task] No `background` — the header floats over the scene, the same
+   item-7 click-through pattern `--modules`/`--hands` below already use: `pointer-events: none` on
+   the band container so its now-large empty stretch click/drag-throughs to the canvas, with
+   `CombatHeader.tsx`'s own elements (the back button, both name chips) re-enabling `auto` on
+   themselves — that component owns its own CSS as inline styles (no dedicated `CombatHeader.css`),
+   so there is nothing more for this rule to do. H7: `flex-basis` is untouched, no band height moved. */
 .hud-combat__band--header {
   flex-basis: var(--combat-header-h);
-  background: var(--combat-panel-bg);
+  pointer-events: none;
 }
 
 .hud-combat__band--staging {
