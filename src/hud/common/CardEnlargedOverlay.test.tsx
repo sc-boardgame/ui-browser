@@ -73,6 +73,122 @@ describe('CardEnlargedOverlay — rect (default undefined)', () => {
   })
 })
 
+/**
+ * The `'prompt'` anchor (iteration 14, M8) — done-when #2 of that milestone, asserted at the
+ * component level rather than only against the pure `promptEnlargedRect` function (which has no
+ * per-card parameter at all, and so can't by itself prove the INTEGRATION doesn't quietly smuggle
+ * card-specific data back in through `previewRect`). Seven distinct `previewRect`s stand in for
+ * seven cards fanned out across a hand — exactly what `<Card>` would pass, captured from each
+ * card's own `getBoundingClientRect()` — and the assertion is that every one of them, once routed
+ * through `anchor="prompt"`, produces the IDENTICAL on-screen rect. This is the fix for *"clicking
+ * the card opens it in a prominent display… currently it is slightly relative to the cards
+ * position in the hand."*
+ */
+describe('CardEnlargedOverlay — prompt anchor: identical rect regardless of previewRect', () => {
+  const SEVEN_HAND_PREVIEW_RECTS: Array<{ left: number; top: number; width: number; height: number }> = [
+    { left: 20, top: 600, width: 84, height: 130 },
+    { left: 90, top: 605, width: 84, height: 130 },
+    { left: 160, top: 610, width: 84, height: 130 },
+    { left: 230, top: 615, width: 84, height: 130 },
+    { left: 300, top: 610, width: 84, height: 130 },
+    { left: 370, top: 605, width: 84, height: 130 },
+    { left: 440, top: 600, width: 84, height: 130 },
+  ]
+
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', { value: 1280, writable: true, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: 720, writable: true, configurable: true })
+  })
+
+  afterEach(() => {
+    // Restore the real viewport so a later test file's `window.innerWidth` reads aren't polluted —
+    // same convention `DrawDiscardPiles.test.tsx` uses.
+    Object.defineProperty(window, 'innerWidth', { value: 1024, writable: true, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: 768, writable: true, configurable: true })
+  })
+
+  interface RenderedRect {
+    left: string
+    top: string
+    width: string
+    height: string
+    hasPromptClass: boolean
+  }
+
+  // A dedicated render+cleanup helper, rather than the file's shared `renderStyle`/`container`/
+  // `root`: these tests render several times WITHIN one `it()` (once per stand-in hand card), and
+  // the shared helper reassigns its module-level `root` without unmounting the previous one — fine
+  // for the rest of this file (one render per test) but not safe to call repeatedly in a loop. Each
+  // call here gets its own container and is fully unmounted before returning, so the 7 renders
+  // below are independent of one another and the only thing that can make them agree is the
+  // production code, not test scaffolding.
+  function renderOnce(el: ReactElement): RenderedRect | null {
+    const localContainer = document.createElement('div')
+    document.body.appendChild(localContainer)
+    let localRoot: Root
+    act(() => {
+      localRoot = createRoot(localContainer)
+      localRoot.render(<PopLayerProvider>{el}</PopLayerProvider>)
+    })
+    const node = localContainer.querySelector('.hud-card-enlarged') as HTMLElement | null
+    const result: RenderedRect | null = node
+      ? {
+          left: node.style.left,
+          top: node.style.top,
+          width: node.style.width,
+          height: node.style.height,
+          hasPromptClass: node.classList.contains('hud-card-enlarged--prompt'),
+        }
+      : null
+    act(() => {
+      localRoot.unmount()
+    })
+    localContainer.remove()
+    return result
+  }
+
+  it('produces the SAME rect for all 7 preview rects, at a fixed viewport', () => {
+    const results = SEVEN_HAND_PREVIEW_RECTS.map((previewRect) =>
+      renderOnce(<CardEnlargedOverlay id={TEST_CARD_ID} anchor="prompt" previewRect={previewRect} />),
+    )
+    for (const r of results) {
+      expect(r).not.toBeNull()
+    }
+    const [first, ...rest] = results
+    for (const r of rest) {
+      expect(r!.left).toBe(first!.left)
+      expect(r!.top).toBe(first!.top)
+      expect(r!.width).toBe(first!.width)
+      expect(r!.height).toBe(first!.height)
+    }
+  })
+
+  it('differs from the `preview` anchor`s own rect for the same previewRect — proves `prompt` is not just `preview` in disguise', () => {
+    const previewRect = SEVEN_HAND_PREVIEW_RECTS[0]
+    const promptResult = renderOnce(<CardEnlargedOverlay id={TEST_CARD_ID} anchor="prompt" previewRect={previewRect} />)
+    const previewResult = renderOnce(<CardEnlargedOverlay id={TEST_CARD_ID} anchor="preview" previewRect={previewRect} />)
+    expect(promptResult).not.toBeNull()
+    expect(previewResult).not.toBeNull()
+    expect(promptResult!.left).not.toBe(previewResult!.left)
+  })
+
+  it('carries the `.hud-card-enlarged--prompt` modifier class, driving Card.css`s top-bar clearance', () => {
+    const result = renderOnce(
+      <CardEnlargedOverlay id={TEST_CARD_ID} anchor="prompt" previewRect={SEVEN_HAND_PREVIEW_RECTS[0]} />,
+    )
+    expect(result).not.toBeNull()
+    expect(result!.hasPromptClass).toBe(true)
+  })
+
+  it('a `rect` prop still wins outright, even with `anchor="prompt"` — no modifier class, no promptEnlargedRect involvement', () => {
+    const RECT = { left: 11, top: 22, width: 33, height: 44 }
+    const result = renderOnce(<CardEnlargedOverlay id={TEST_CARD_ID} anchor="prompt" rect={RECT} />)
+    expect(result).not.toBeNull()
+    expect(result!.left).toBe('11px')
+    expect(result!.hasPromptClass).toBe(false)
+  })
+})
+
 describe('CardEnlargedOverlay — rect provided WINS over anchor/previewRect', () => {
   const RECT = { left: 111, top: 222, width: 333, height: 444 }
 

@@ -55,8 +55,11 @@ export interface CardProps {
    * shipped call site has — centred on this preview, biased to the top of the viewport, clamped
    * on-screen. `'stagingBelow'` pins it into the free band left of and below the Staging panel
    * instead, and sizes it to that band — for a card previewed inside the right-hand Inventory
-   * panel, where the top anchor covers the very grid being browsed (reported live). See
-   * `cardEnlargeAnchor.ts` for both.
+   * panel, where the top anchor covers the very grid being browsed (reported live). `'prompt'`
+   * (iteration 14, M8) is a FIXED rect, independent of this preview entirely — for the hand and
+   * the in-play strips, where the "prominent display" must land in the same place regardless of
+   * which card was clicked (previously it slid a little with the preview it grew from). See
+   * `cardEnlargeAnchor.ts` for all three.
    */
   enlargeAnchor?: CardEnlargeAnchor
 }
