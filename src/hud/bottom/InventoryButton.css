@@ -1,0 +1,23 @@
+/* Inventory-overlay trigger — extracted from the deleted BuildableUnits.css's
+   `.hud-buildable-units__open-build` verbatim (Iteration 14, M2). Selector renamed only; every
+   declaration is byte-identical (hazard H8, desktop identity). */
+.hud-inventory-button {
+  flex-shrink: 0;
+  padding: calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale));
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #eaf3f1;
+  background: rgba(58, 208, 176, 0.14);
+  border: 1px solid rgba(58, 208, 176, 0.5);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .hud-inventory-button:hover {
+    background: rgba(58, 208, 176, 0.24);
+  }
+}

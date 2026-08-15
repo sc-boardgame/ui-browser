@@ -20,18 +20,19 @@
  * further to the left", the part of that move this milestone's container can express on its own.
  *
  * ⚠ This milestone (M1) does NOT touch any child component. `BuildableUnits` and `ModuleSlots`
- * are still rendered here, in their pre-existing relative order inside the left cluster, exactly
- * as they render on `main` today — M2 is the milestone that deletes them (and extracts their
- * surviving Inventory button into its own `InventoryButton.tsx`, which does not exist yet). Every
- * one of the nine components in the old bar renders unchanged; only their container changed.
+ * were still rendered here, in their pre-existing relative order inside the left cluster, exactly
+ * as they rendered on `main` at the time. [Iteration 14, M2] Both are now deleted outright (item 2
+ * of the ask — "Remove the 'Buildable units' section completely... Remove the module slots
+ * completely"); `BuildableUnits`' surviving Inventory button lives on as its own
+ * `InventoryButton.tsx`, rendered in the same slot. Every other one of the nine components in the
+ * old bar still renders unchanged; only their container changed.
  *
  * No divider elements between children (the old bar's `.hud-bottom-bar__divider` hairlines were
  * part of the chrome item 1 removes — a border between segments makes no sense once there is no
  * shared bar background for it to sit on).
  */
 import { FactionPanel } from './FactionPanel'
-import { BuildableUnits } from './BuildableUnits'
-import { ModuleSlots } from './ModuleSlots'
+import { InventoryButton } from './InventoryButton'
 import { EventCardsInPlay } from './EventCardsInPlay'
 import { TechnologiesInPlay } from './TechnologiesInPlay'
 import { ResourceSummaryPanel } from './ResourceSummaryPanel'
@@ -45,8 +46,7 @@ export function BottomHud() {
       <div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--left">
         <ResourceSummaryPanel />
         <FactionPanel />
-        <BuildableUnits />
-        <ModuleSlots />
+        <InventoryButton />
       </div>
       <div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--centre">
         <EventCardsInPlay />

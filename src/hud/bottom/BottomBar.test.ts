@@ -122,11 +122,14 @@ describe('BottomHud.tsx — cluster order and membership (M1 does not touch any 
     expect(factionIdx).toBeGreaterThan(resourceIdx)
   })
 
-  it('all nine components (eight rendered here + the resource modal rendered by ResourceSummaryPanel) are still present — none deleted by this milestone', () => {
+  // [Iteration 14, M2] `BuildableUnits`/`ModuleSlots` are deleted outright (item 2 of the ask —
+  // docs/agents/tasks/iteration14/01-current-state.md §3); `BuildableUnits`' surviving Inventory
+  // button lives on as `InventoryButton`. Seven components render here now (was eight), plus the
+  // resource modal `ResourceSummaryPanel` renders — eight total, not nine.
+  it('all eight components (seven rendered here + the resource modal rendered by ResourceSummaryPanel) are present', () => {
     for (const name of [
       'FactionPanel',
-      'BuildableUnits',
-      'ModuleSlots',
+      'InventoryButton',
       'ResourceSummaryPanel',
       'EventCardsInPlay',
       'TechnologiesInPlay',
@@ -134,6 +137,9 @@ describe('BottomHud.tsx — cluster order and membership (M1 does not touch any 
       'DrawDiscardPiles',
     ]) {
       expect(tsx, `<${name}> is missing from BottomHud.tsx`).toMatch(new RegExp(`<${name}\\b`))
+    }
+    for (const name of ['BuildableUnits', 'ModuleSlots']) {
+      expect(tsx, `<${name}> should be deleted (Iteration 14, M2)`).not.toMatch(new RegExp(`<${name}\\b`))
     }
   })
 
@@ -184,11 +190,11 @@ describe('HudOverlay.tsx — the rename is wired through (M1 owns exactly one im
   })
 })
 
-describe('BottomHud.tsx — left-cluster child order (M2 has not run yet: BuildableUnits/ModuleSlots are still rendered)', () => {
-  it('renders ResourceSummaryPanel, FactionPanel, BuildableUnits, ModuleSlots in that order', () => {
+describe('BottomHud.tsx — left-cluster child order (M2, docs/agents/tasks/iteration14/06-milestones.md M2)', () => {
+  it('renders ResourceSummaryPanel, FactionPanel, InventoryButton in that order', () => {
     const tsx = readFileSync(resolve(BOTTOM_DIR, 'BottomHud.tsx'), 'utf8')
     const leftBlock = tsx.match(/hud-bottom-hud__cluster--left">([\s\S]*?)<\/div>\s*<div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--centre"/)?.[1] ?? ''
-    const order = ['ResourceSummaryPanel', 'FactionPanel', 'BuildableUnits', 'ModuleSlots']
+    const order = ['ResourceSummaryPanel', 'FactionPanel', 'InventoryButton']
     const indices = order.map((name) => leftBlock.indexOf(`<${name}`))
     for (const idx of indices) expect(idx).toBeGreaterThan(-1)
     for (let i = 1; i < indices.length; i++) {

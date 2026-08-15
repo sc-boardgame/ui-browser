@@ -125,7 +125,11 @@ const DRAG_SOURCES: Array<{ file: string; selector: string; note: string }> = [
   { file: 'hud/combat/CombatViewport.css', selector: '.hud-combat > canvas', note: 'the combat canvas — system 3.8 (unit/card slots are R3F meshes inside it)' },
   { file: 'hud/bottom/ResourceModal.css', selector: '.resource-modal__worker--source', note: 'system 3.2 — DOM snap drag' },
   { file: 'hud/build/BuildOverlay.css', selector: '.build-model-tile', note: 'systems 3.3/3.4 — Build overlay tile drag / Staging -> map placement' },
-  { file: 'hud/bottom/BuildableUnits.css', selector: '.hud-buildable-units__tile--draggable', note: 'system 3.5 — Buildable-unit drag' },
+  // [Iteration 14, M2 — hazard H7, docs/agents/tasks/iteration14/06-milestones.md §5] The
+  // `hud/bottom/BuildableUnits.css` / `.hud-buildable-units__tile--draggable` row that used to be
+  // here is gone, not renamed: item 2 of the ask deletes the buildable-unit tile grid and its
+  // per-tile drag outright (`live/buildDrop.ts`'s `handleBuildUnitDrop`, deleted alongside it) —
+  // the surviving Inventory button is not a drag source, so system 3.5 has no replacement row.
   { file: 'hud/setup/SetupStaging.css', selector: '.setup-staging__tile', note: 'system 3.6 — Setup staging drag' },
   { file: 'hud/event/EventCardStaging.css', selector: '.event-card-staging__tile', note: 'system 3.7 — Event-card granted-unit drag' },
   { file: 'hud/common/staging/StagingTile.css', selector: '.hud-staging-tile', note: 'system 3.8 — combat staging tiles (shared base class)' },

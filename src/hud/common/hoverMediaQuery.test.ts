@@ -101,7 +101,11 @@ const HOVER_RULES: Array<{ file: string; selector: string }> = [
   { file: 'console/DoMenu.css', selector: '.dm-btn:hover' },
   { file: 'console/DoMenu.css', selector: '.dm-step:hover' },
   { file: 'console/ScreenView.css', selector: '.console-tabs__tab:hover' },
-  { file: 'hud/bottom/BuildableUnits.css', selector: '.hud-buildable-units__open-build:hover' },
+  // [Iteration 14, M2] `BuildableUnits.css` is deleted (docs/agents/tasks/iteration14/
+  // 01-current-state.md §3.2); its `.hud-buildable-units__open-build:hover` row goes with it. The
+  // button survives as `InventoryButton.tsx`/`.css` — the row below is its replacement, same
+  // hover-guarded declaration, renamed selector only (hazard H8, desktop identity).
+  { file: 'hud/bottom/InventoryButton.css', selector: '.hud-inventory-button:hover' },
   { file: 'hud/combat/CombatCloakWithdrawalPrompt.css', selector: '.hud-combat-cloak__btn:hover' },
   { file: 'hud/combat/CombatCloakWithdrawalPrompt.css', selector: '.hud-combat-cloak__decline:hover' },
   { file: 'hud/combat/CombatCloakWithdrawalPrompt.css', selector: '.hud-combat-cloak-pick__cancel:hover' },
