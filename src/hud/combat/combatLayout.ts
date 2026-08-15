@@ -65,7 +65,18 @@ import type { ModalPlacement } from '../common/Modal'
  *
  * The three `vh`-only bands below (`COMBAT_STAGING_H`/`COMBAT_MODULES_H`/`COMBAT_HANDS_H`) have no
  * fixed-px term to scale in the first place, so this note is specific to this one constant.
- */
+ *
+ * ⚠ **Iteration 14, floating-HUD task — this is now a reserve band, not a bar height.** Doc
+ * 02-architecture.md §1–§2's precedent for the bottom bar applies here unchanged: the maintainer
+ * asked for "the top bar" removed, and what was removed was its CHROME
+ * (`.hud-combat__band--header`'s `background`, `CombatHeader.tsx`'s own root background) —
+ * `CombatViewport.css`'s own CORRECTION for item 7/this task has the mechanism. This value's
+ * `clamp()` is byte-identical to what it always was and still governs exactly the same thing it
+ * always did: how tall band 1's flex-basis is, which is what `combatSceneLayout.ts`'s frozen camera
+ * fit (H7) is solved against. What changed is only what nothing draws inside that height any more —
+ * it is the height of the strip the back button, both name chips and the title float within, not
+ * the height of an opaque bar. Reason 2 above (H7 pins this literal byte-for-byte) is the reason
+ * this comment is corrected in place rather than this constant being renamed. */
 export const COMBAT_HEADER_H = 'clamp(44px, 7vh, 64px)'
 
 /** `--combat-staging-h`. Fixed height with internal `overflow-x: auto`, so a side holding many
@@ -108,7 +119,13 @@ export const COMBAT_HANDS_H = '15vh'
 // values. A.4 (DOM) and B.4 (the meshes) own the final tints.
 
 /** `--combat-panel-bg` — the two staging panels and the modules/hands chrome. The Figma's near-black
- *  rectangles. */
+ *  rectangles.
+ *
+ *  [Iteration 14, floating-HUD task] Also the colour behind `CombatHeader.tsx`'s title/name-chip
+ *  backdrops, read there as `color-mix(in srgb, var(--combat-panel-bg) 82%, transparent)` — a
+ *  translucent pill rather than this hex value used solid, so the readability fix reuses this token
+ *  instead of inventing a new colour. That component owns its own CSS as inline styles (doc 08 §3),
+ *  so the `color-mix` call lives there, not here. */
 export const COMBAT_PANEL_BG = '#0b0d12'
 
 /** `--combat-ground` — the ground plane's flat colour, and the DOM's matching fallback. */

@@ -19,6 +19,42 @@
   letter-spacing: 0.04em;
 }
 
+/* [Iteration 14, M5] The shared bottom-HUD overflow mechanism (docs .../iteration14/
+   02-architecture.md §3, `bottomOverflow.ts`), applied to the piles: `.hud-draw-discard__frame`
+   is the pile's on-screen LAYOUT footprint — sized in `DrawDiscardPiles.tsx` to
+   `visiblePx(pileHeight, PILE_OVERFLOW, 'rest')`, i.e. the top third of the card — with
+   `overflow: visible` so the rest of the card isn't clipped, just pushed past the viewport's
+   bottom edge by `.hud-draw-discard__shift`'s `translateY`. `PILE_OVERFLOW` is static (a pile
+   has no hover of its own), so this is always the `'rest'` state. */
+.hud-draw-discard__frame {
+  position: relative;
+  overflow: visible;
+}
+
+/* ⚠ BOTTOM-ANCHORED, and that is the whole point of this rule (fix: "draw and discard piles are
+   invisible"). `bottomOverflow.ts`'s contract — the one `.hud-hand__card` already implements with
+   `position: absolute; bottom: 0` — is that `translateY(0)` means "the card's BOTTOM edge is on the
+   safe-area line, i.e. fully visible", so `translateY(hiddenPx(...))` hides exactly `hiddenPx` and
+   no more. In normal flow this element's TOP would instead sit at the frame's top, and since the
+   frame is only `visiblePx` (= h/3) tall while it is bottom-anchored to the screen's bottom edge,
+   the card would ALREADY be showing exactly its top third with no transform at all. The
+   `translateY(hiddenPx)` = 2h/3 then applied it a SECOND time, pushing the card's top 2h/3 - h/3 =
+   h/3 BELOW the bottom of the screen — nothing on screen at all, at every viewport (at 1280x720:
+   frame 54px, shift 107px, card top 53px past the bottom edge). Do not return this to normal flow;
+   the frame's height is the pile's LAYOUT footprint, not its offset. */
+.hud-draw-discard__shift {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  overflow: visible;
+}
+
+/* Wraps the non-empty discard's `<Card>` so the Q5 count overlay below can anchor to it without
+   giving `<Card>` itself a pile-specific `count` prop. */
+.hud-draw-discard__discard-card {
+  position: relative;
+}
+
 /* Empty/count-only discard placeholder (DrawDiscardPiles.tsx's DiscardEmptySlot) — deliberately
    NOT the card-back styling: the discard pile is public/face-up, so an empty pile has no card
    to render face-down, just a neutral dashed slot. */
@@ -29,10 +65,13 @@
   background: transparent;
 }
 
+/* [Iteration 14, M5] Numbers moved up (04 §3.3): the pile now overflows ~2/3 off the bottom
+   edge, so a bottom-anchored badge would render off screen. Top-anchored keeps it inside the
+   third of the card that's actually visible. */
 .hud-draw-discard__empty-count {
   position: absolute;
   right: calc(3px * var(--ui-scale));
-  bottom: calc(3px * var(--ui-scale));
+  top: calc(3px * var(--ui-scale));
   min-width: calc(18px * var(--ui-scale));
   padding: calc(1px * var(--ui-scale)) calc(4px * var(--ui-scale));
   text-align: center;
@@ -45,5 +84,24 @@
   font-weight: 700;
   /* [live device defect follow-up] 1px border, left unscaled (doc 03 §4 — a sub-device-pixel
      border disappears). */
+  border: 1px solid var(--panel-accent);
+}
+
+/* [Iteration 14, M5, Q5 default: yes] The non-empty discard's own count badge — same
+   position/sizing as `.hud-draw-discard__empty-count` above (top-anchored, inside the visible
+   third), a separate rule rather than a shared class because it overlays a `<Card>` (public,
+   face-up) instead of the empty dashed slot. */
+.hud-draw-discard__count {
+  position: absolute;
+  right: calc(3px * var(--ui-scale));
+  top: calc(3px * var(--ui-scale));
+  min-width: calc(18px * var(--ui-scale));
+  padding: calc(1px * var(--ui-scale)) calc(4px * var(--ui-scale));
+  text-align: center;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
   border: 1px solid var(--panel-accent);
 }

@@ -25,6 +25,13 @@ cards (§7 below) are explicitly exempt — they keep their own, smaller sizing.
   rect, then clamps so the enlarged box (24% of viewport width, clamped to `[220, 340]`px) never
   overflows the viewport (`margin = 12`px). Collapses on `pointerleave` (`COLLAPSE_DELAY_MS = 100`,
   cancelled if the pointer re-enters either the preview or the portaled overlay) or `blur`.
+- **(Iteration 14) `enlargeOnHover` is `false` for the three bottom-HUD card clusters — the hand,
+  event cards in play, and technologies in play — and remains the default `true` everywhere else.**
+  On those three surfaces a hovered/tapped card lifts (the overflow mechanism below) but does not
+  pop the enlarged portal; only a **click** (or a touch hold, §4 below) does, via
+  `forceEnlarged`/`enlargeAnchor="prompt"`. This is a deliberate, surface-scoped exception, not a
+  change to the default — `ResourceModal`, `EventCardTray`, `CommonPlayArea`, the combat surfaces,
+  and `DrawDiscardPiles`' discard card all keep the ordinary hover-enlarge behaviour untouched.
 - **Iteration 3, D1 — lifted higher**: `computeEnlargedPosition` gained a `liftPx` parameter
   (default `0`, so every pre-existing caller is unaffected) that subtracts from the computed
   `idealTop` **before** the clamp runs — the enlarged box floats above the preview's center rather
@@ -56,6 +63,59 @@ cards (§7 below) are explicitly exempt — they keep their own, smaller sizing.
 - Hover/enlarge state routes through `uiStore.hoveredCardId`/`enlargedCardId` — not local
   component state — so only one card is ever enlarged app-wide.
 
+### A third anchor, `'prompt'` — the fixed prominent display (Iteration 14)
+
+`computeEnlargedPosition`'s D2 top-anchor (above) already made the *vertical* position of an
+enlarged card effectively fixed — `liftPx = window.innerHeight` drives every ideal top below the
+clamp's margin floor, at every viewport, for every card. **Only the horizontal axis actually
+varied**, by the hovered/selected card's own fan step — a ~12.6px slide across the old hand's
+tight overlap, unnoticeable at that scale but exactly what the ask calls out: *"this prominent
+display position should be fixed, currently it is slightly relative to the cards position in the
+hand."* Once Iteration 14 raised the hand's own step from ~12.6px to ~50px, that slide would have
+become three times as bad if left alone.
+
+`CardEnlargeAnchor` gains a third member, `'prompt'`, alongside the pre-existing `'preview'`
+(every ordinary hover-enlarge site) and `'stagingBelow'` (the Build/Staging overlay). Its
+geometry, `src/hud/common/cardEnlargeAnchor.ts`'s `promptEnlargedRect(vw, vh, scale)`, is **pure,
+DOM-free, and independent of which card was selected or of where its preview sat** — that
+independence is the entire feature. Top is pinned via CSS `margin-top: var(--hud-safe-top)` rather
+than inside the pure function (the same top/CSS-inset split `phoneTopEnlargedRect` already
+established); on a phone-sized viewport it defers to that pre-existing `phoneTopEnlargedRect`
+unchanged. Width/height are resolved at the four reference viewports: 1280×720 → 307×474px,
+1920×1080 → 460×710px, 1280×600 → 264×408px (height-capped) — none of these moved when the
+horizontal anchor did, below.
+
+**Post-testing fix — anchored to the RIGHT edge, not centred.** It first shipped horizontally
+centred on the *viewport* (deliberately not the map band, to avoid mirroring `--rail-w` in
+TypeScript). Live feedback on that shipped version asked for it to move: *"Make the prominent view
+of cards appear on the right side of the screen, not in the center."* `promptEnlargedRect` now
+returns `left: vw − width − RIGHT_GAP_BASE_PX * scale`, reusing the exact `--hud-gap` gutter the
+right cluster (`CardHand`/`DrawDiscardPiles`) already anchors to (`RIGHT_GAP_BASE_PX = 8`, the same
+`8 * scale` shape as the token itself) — the prompt card now reads as part of the same right-edge
+composition the hand/piles already establish, rather than a second, differently-spaced margin. At
+1280×720, `left` moves from 486.4 (centred) to 964.8 (right-anchored); only the horizontal position
+changed, not the width/height table above. This puts the prompt card in the same horizontal band
+as the hand/pile cluster, which is not a correctness bug — the overlay paints at `--z-pop-raised`
+(45), above the cluster's own stacking, and there is a real vertical gap at every reference
+viewport (re-derived, not re-guessed, whenever the hand or this anchor moves — see
+`verify-geometry.mjs`'s "hovered hand card vs. the prompt card" block).
+
+`enlargeAnchor="prompt"` is set on exactly three call sites — `CardHand`, `EventCardsInPlay`,
+`TechnologiesInPlay` — and nowhere else; every other `<Card>` keeps `'preview'`, and
+`StagingModal`/`BuildingModal` keep `'stagingBelow'`. Selecting **any** card on any of the three
+surfaces now opens the prominent display at the identical rect, which is the ask's actual
+complaint resolved.
+
+The click-away/dismiss logic that used to be `CardHand`'s own inline effect is now
+`src/hud/common/useCardSelection.ts` — one module-scoped registry of container elements and one
+`document`-level `pointerdown` listener, shared by all three consumers (a per-component listener
+would be the bug: with three containers, each would only know about its own, and clicking a card
+in one cluster could fail to clear, or wrongly clear, another). `uiStore.selectedCardId` itself is
+unchanged: a single global slot, correct because only one card is ever prominently displayed at a
+time, and selecting a card in a different cluster dismisses whatever was selected before. A
+`pointerdown` inside *any* registered container, or inside the portaled `.hud-card-enlarged`
+overlay itself, does not dismiss.
+
 ### `useCardImage` (`src/hud/common/useCardImage.ts`)
 
 - Gates loading behind an `IntersectionObserver` (`rootMargin: '200px'`) on the preview element, so
@@ -69,76 +129,215 @@ cards (§7 below) are explicitly exempt — they keep their own, smaller sizing.
 - Environments without `IntersectionObserver` fall back to loading immediately (documented as a
   deliberate "load rather than never load" choice).
 
-### The hand (`src/hud/bottom/CardHand.tsx`) — reworked again in Iteration 2.1
+### The bottom-HUD overflow primitive (Iteration 14)
 
-Iteration 2 rebuilt the Iteration-1 collapsed-stack-that-opens-on-hover hand as an **always
-revealed face-up**, MTG-Arena-style fan: a fixed, horizontally-centered overlay that protruded past
-the bottom of the viewport at rest, with a reachability-invariant hover-lift model for enlarging a
-card. **Iteration 2.1 retired that model entirely** in favor of a much smaller, quieter hand that
-behaves like an ordinary bar segment rather than a floating overlay:
+The hand, the draw/discard piles, and both in-play strips are one mechanism at three settings —
+not three separate implementations of "a card cluster that hangs off the bottom edge and lifts on
+interaction." The shared, DOM-free module is `src/hud/common/bottomOverflow.ts`:
 
-- **Mounting**: `<CardHand>` is back inline — a compact slot in `<BottomBar>`'s right cluster,
-  between `<EventCardsInPlay>` and `<DrawDiscardPiles>` (see §2.2/§3) — no longer its own
-  `<HudOverlay>`-mounted fixed overlay. `uiStore.handOpen` had already been retired in Iteration 2
-  and stays retired; the hand's own hover state (`handHovered`) is still local component state.
-- **Rest state**: the whole fan is capped to a total width of ~8vw
-  (`handMaxFanWidthPx(viewportWidth)`, `HAND_MAX_WIDTH_VW_FRACTION = 0.08`, in
-  `src/hud/common/handLayout.ts`) with heavy overlap (`DEFAULT_HAND_CONFIG.restOverlap = 0.85`,
-  `cardWidth: 84`) — only a thin sliver of each card shows; the hand is explicitly not meant to be
-  readable at rest.
-- **Hover**: hovering anywhere in the hand's hit-area (`.hud-hand`) produces only a **slight**
-  overlap-preserving spread (`hoverOverlap = 0.68`, still `< 1` so cards keep overlapping) — cards
-  remain not readable from hover alone. This replaces Iteration 2's full-reveal hover-lift.
-- **Click-to-enlarge, not hover-to-enlarge**: clicking a card sets `uiStore.selectedCardId`
-  (`src/state/uiStore.ts` — a new field, distinct from the pre-existing hover-driven
-  `enlargedCardId`; see "The shared pop layer" below) via `CardHand`'s `clickCard`, which toggles
-  it (clicking the already-selected card clears it). `<CardHand>` passes
-  `forceEnlarged={isSelected}` to that card's `<Card>` (`enlargeOnHover={false}` still suppresses
-  the hover path on every hand card, as in Iteration 2). The enlarge is **persistent** — it stays
-  open until another card is clicked, or the user clicks away — via a `document`-level
-  `pointerdown` listener in `CardHand` that clears `selectedCardId` when the click target is
-  outside both the hand's own container and the portaled `.hud-card-enlarged` overlay (so clicking
-  the enlarged card itself, which is portaled elsewhere in the DOM, doesn't dismiss it).
-- **`<Card forceEnlarged>`** (`src/hud/common/Card.tsx`, an additive prop): drives `isEnlarged =
-  forceEnlarged || enlargedCardId === id`, independent of hover/focus timers and of the shared
-  `enlargedCardId` field, so a clicked hand card reuses `<Card>`'s existing preview/enlarge/portal
-  machinery — the same shared-pop-layer presentation used by a hovered event-in-play or discard
-  card — just triggered by click and held open rather than timing out on `pointerleave`.
-- **What was retired**: the old whole-hand-lift, per-card focus-lift, `focusedCardScale`, arc-droop
-  (`arcCurvePx`), and the **reachability invariant** (`handHoverLift`/`focusedCardLift`, derived so
-  a focused card's enlarge could never block a neighbor's hover target) are all gone — that
-  machinery existed only to make a large hover-driven overlay usable, and the hand no longer has
-  one.
-- **Iteration 3, D2 — hover-expand isolated from its neighbors**: hovering the hand used to grow
-  `CardHand`'s `containerWidth` from whichever step (rest/hover) was active; since the hand is an
-  inline flex item in `BottomBar`'s right cluster (`[divider][CardHand][divider][DrawDiscardPiles]`),
-  that reflowed the divider + `<DrawDiscardPiles>` and dragged `<EventCardsInPlay>` sideways with
-  it, and the growth was one-sided (only rightward, within the flex item's slot). The fix takes the
-  hover spread out of layout flow: `.hud-hand` (the flex slot) now has a **fixed** width — always
-  derived from the **rest** step via the new pure helper `handContainerWidth(count, cfg)`
-  (`handLayout.ts`), never the hover step — and `overflow: visible`, so the container's flex
-  footprint never changes between rest and hover and nothing else in the bar reflows. The `.hud-hand__fan`
-  stays centered inside that fixed box; on hover, only the per-card `translateX` (still driven by
-  `handHoverStep`) grows, spreading cards symmetrically both left and right past the fixed box's
-  edges via `overflow: visible`, rather than growing the box itself. A `--hand-shift-left: 28px`
-  custom property (`index.css`, applied as `margin-right` on `.hud-hand` in `BottomBar.css`, plus
-  `flex: 0 0 auto` so the slot truly never grows) nudges the whole hand a bit further from
-  `<DrawDiscardPiles>` so the widened hover fan has room to spread without overlapping the piles.
+```ts
+export function hiddenPx(cardHeightPx: number, spec: OverflowSpec, state: OverflowState): number
+export function visiblePx(cardHeightPx: number, spec: OverflowSpec, state: OverflowState): number
+```
 
-All remaining layout math is pure and lives in `src/hud/common/handLayout.ts` (rewritten again,
-unit-tested in `handLayout.test.ts`): `handRestStep(count, cfg)` / `handHoverStep(count, cfg)`
-derive the per-card center-to-center step for the two states — rest is constrained by both a
-heavy-overlap floor (`cardWidth * (1 - restOverlap)`) and the ~8vw budget spread across the gaps,
-whichever is smaller; hover uses a fixed, smaller overlap and is allowed to exceed the rest budget
-a little. `computeHandLayout(count, index, cfg, step, selectedIndex)` returns each card's
-`translateX`, `rotateDeg` (a small fanned tilt, `maxRotateDeg: 6` — much less than Iteration 2's
-`16`), and `zIndex` (base per-card stacking, with the selected card boosted to
-`SELECTED_Z_INDEX = 5000`). **(Iteration 3)** `handContainerWidth(count, cfg)` derives the hand's
-outer container width purely from `handRestStep` — the fan span (center-to-center, first to last
-card) at rest, plus one card width so the outermost cards' halves aren't clipped — deliberately
-taking no `step`/hover-state input, per the D2 fix above. There is no `translateYRest`/protrusion/
-arc-droop math anymore — the hand renders inline in normal flex flow, not as a floating/clipped
-overlay, so none of that is needed.
+A cluster anchors to the bottom safe-area line; each card is pushed **down**, off the screen, by
+`hiddenPx` at the cluster's current `OverflowState` (`'rest' | 'clusterHover' | 'cardHover'`).
+Three specs, each a `{ rest, clusterHover, cardHover }` fraction triple (monotone by contract,
+1 = fully visible):
+
+| Spec | rest | clusterHover | cardHover | Notes |
+|---|---|---|---|---|
+| `PILE_OVERFLOW` | 1/3 | 1/3 | 1/3 | Draw/discard piles — quoted from the ask ("overflow… by ~2/3"); static, since a pile has no hover behaviour of its own |
+| `HAND_OVERFLOW` | 0.48 | 0.8 | 1.0 | The hand — the two upper numbers are quoted verbatim ("4/5 visible," "fully visible (no overflow)"); `rest` is a *choice*. First shipped at 0.55; a **post-testing live-feedback re-tune** (*"make the overflow of the hand outside of the screen a bit more"*) moved it to 0.48 — see "The hand," below, for the full re-tune |
+| `IN_PLAY_OVERFLOW` | 0.7 | 0.9 | 0.9 | Both in-play strips — "slightly moved up" is the whole spec; there is no third tier, because the individual card is reached by click, not hover |
+
+A cluster's own layout footprint is always sized to its cards' **resting** visible height —
+`clusterHover`/`cardHover` are transient and pointer-driven, and nothing in the surrounding layout
+is ever sized from them.
+
+### Two implementation contracts, made explicit by a round of post-testing fixes
+
+Seven defects were reported from the user testing the shipped build directly in a browser, after
+the twelve milestones above had already landed and the suite was green. Four of the seven traced to
+the same two underlying rules — not new mechanisms, but contracts this codebase was already relying
+on without ever writing down, which is exactly why each one shipped wrong at least once. They are
+recorded here because a future implementer extending any of these clusters needs both before adding
+a fourth.
+
+**A. Inline styles beat stylesheet `:hover` rules.** Every card cluster here computes its
+transform — translate, rotate, the overflow `translateY` — as an **inline style in JS**, not a CSS
+class. A plain stylesheet rule like `.foo:hover { transform: ... }` therefore does nothing: an
+inline `style` attribute always wins over an external selector, hover or not, with no specificity
+contest to even reveal the mistake in review. This bit three independent pieces of work in this
+round: the phone compaction block, whose `left: 0; right: 0` stylesheet rule was silently overridden
+by the centre cluster's own computed inline insets (see [§3 · Screen areas](./03-screen-areas.md));
+the combat hand's new per-card hover lift (`src/hud/combat/CombatHands.tsx`/`CombatHands.css`),
+which could not be a `:hover` transform override for the same reason; and, in a different guise, it
+is why the pile/in-play-strip bottom-anchor bug below was silently wrong rather than loudly
+broken — nothing in the stylesheet was fighting the inline value, the inline value itself was wrong.
+
+**The established idiom, where it applies (an inline transform driven by a hover/interaction
+state): the inline `transform` reads a CSS custom property, and the stylesheet's `:hover` rule only
+ever sets that property** — never the transform itself. `CombatHands.css`'s fix is the canonical
+example: the card's inline `transform` includes `calc(-50% + var(--combat-hand-hover-lift, 0px))`;
+the rule `.hud-combat-hands__card:hover { --combat-hand-hover-lift: -24px; }` (wrapped in
+`@media (hover: hover)`, since touch has no hover to get stuck) only ever changes the custom
+property, which the browser then substitutes into the already-applied inline value. The `0px`
+default is also the `var()` fallback, so an environment with no stylesheet at all (jsdom in a unit
+test) degrades to no lift rather than a CSS parse hazard. The phone-compaction and pile/in-play
+cases could not use this exact pattern (there is no hover state to gate a custom property on — the
+value is decided once per render, not toggled by the pointer), so each was fixed by moving the
+decision into the same TypeScript module that already computes the inline style, rather than
+reaching for a second stylesheet rule that would only repeat the mistake.
+
+**B. The bottom-anchor contract for the overflow primitive.** `bottomOverflow.ts`'s
+`hiddenPx`/`visiblePx` pair only means what its own diagram says — `translateY(0)` = "fully
+visible, flush with the anchor line" — if the card's DOM structure is a two-layer **frame/shift**
+split: an outer **frame**, sized to the cluster's RESTING `visiblePx` (its on-screen layout
+footprint, `overflow: visible`), and an inner **shift**, `position: absolute; bottom: 0` inside the
+frame, carrying `translateY(hiddenPx(...))`. Bottom-anchoring the shift is load-bearing, not
+cosmetic: put a full-height card in normal flow instead (top-anchored) inside a frame that is only
+`visiblePx` tall, and the frame's own reduced height *already* shows exactly the top fraction that
+should be visible, with no transform applied at all — `translateY(hiddenPx)` then applies the same
+offset a **second time**, pushing the card's top edge `hiddenPx` further down than it should be.
+The hand (`CardHand.tsx`'s `.hud-hand__card`) implemented this correctly from the start and was the
+template; the draw/discard piles and both in-play strips did not, and both shipped broken:
+
+- **The piles were completely invisible.** At 1280×720 the frame was 54px tall and the shift's
+  `translateY` was 107px (`hiddenPx` at `PILE_OVERFLOW.rest`, 2/3) — applied on top of a
+  top-anchored card whose own top-third-showing was already "free" from the frame height alone, the
+  card's top edge ended up 53px *below* the bottom of the screen. Nothing rendered, at every
+  viewport, and the fix is exactly the pattern above: `.hud-draw-discard__shift { position:
+  absolute; left: 0; bottom: 0 }`.
+- **The in-play strips were under-visible, not invisible** (`EventCardsInPlay`/`TechnologiesInPlay`
+  never fully doubled the offset the way the piles' static spec did) — showing roughly 39% of a
+  card (~56px at 1280×720) where `IN_PLAY_OVERFLOW.rest` (0.7) calls for ~99px. Same fix, same
+  frame/shift split — but its scroll wrapper (`EventCardsInPlay`'s `overflow-x: auto` container)
+  needed a genuine *adaptation*, not a copy: once the cards are bottom-anchored, `clusterHover`
+  reveals MORE of a card than `rest` does, so the room that extra reveal needs sits **above** the
+  frame's fixed rest-sized footprint, not below it. The old top-anchored code's `padding-bottom`
+  (room for a downward push) became `padding-top: visiblePx(h, IN_PLAY_OVERFLOW, 'clusterHover') −
+  frameHeight` (room for an upward reveal) — the same fix, applied on the correct side once the
+  anchor direction flipped.
+
+**C. The testing lesson this round leaves behind.** Every test that missed these two defects was a
+*correct* arithmetic test: the pile tests asserted the frame's height and the shift's `translateY`
+value, and both were individually right — nothing was ever on screen anyway, because the bug was in
+how the two combined, not in either number alone. The resource-summary worker-icon defect (see
+[§3 · Screen areas](./03-screen-areas.md) and [`10-known-limitations.md`](./10-known-limitations.md))
+was the same shape from a different angle: the tests asserted the panel's total height, while the
+icon itself rendered at ~10×10 CSS px
+inside a correctly-sized box. The fixes for all of these added a test that resolves a box against
+the **viewport edge** (not just its own declared height) or asserts a **non-empty resolved
+background image** (not just that a `background-image` property is set) — checking the composed,
+rendered result rather than each contributing number in isolation — and each new test was verified
+to fail against the pre-fix code before the fix landed.
+
+### The hand (`src/hud/bottom/CardHand.tsx`) — reworked for Iteration 14's overflow model
+
+The hand has gone through three shapes across this repo's history: an Iteration-1
+collapsed-stack-that-opens-on-hover; an Iteration-2 always-revealed MTG-Arena-style fan, screen-
+centred and reachability-invariant; and Iteration 2.1's quiet, near-invisible inline sliver
+(`restOverlap: 0.85`, `cardWidth: 84`, capped to ~8vw). **Iteration 14 is the fourth**, and reads
+as a partial return to the Iteration-2 idea with two of the ask's own constraints attached: the
+hand stays right-of-centre next to the piles (not screen-centred, so play-area cards keep their
+room), and it does not aim for the reference image's full size or its curved arc — the MTG-Arena
+image is cited for size and overflow only.
+
+- **Three discrete overflow states**, driven by `HAND_OVERFLOW` above: `'rest'` at 0.48 visible
+  (0.55 as first shipped; re-tuned post-testing on live feedback — see the re-tune paragraph below),
+  `'clusterHover'` at 0.8 (hovering — or, on touch, tapping — anywhere in the hand's own hit area
+  lifts every card together), `'cardHover'` at 1.0 (the individual card under the pointer rises
+  fully into view; desktop-only, gated on `useHoverCapable()`, since *"on mobile, the 'hover over
+  specific card' effect is not needed"*). `hovered` is one piece of component state with three
+  meanings (`CardId | 'cluster' | null`), so the two hover tiers can never both be active.
+- **The fan itself is unchanged in kind**: `translateX` plus a small `rotateDeg` (now up to 10°,
+  was 6° pre-Iteration-14) — no arc, no droop, no per-card scale-on-hover. The vertical lift
+  composes with that horizontal fan in a single `transform` string, in a pinned term order
+  (`translate(...)` before `rotate(...)`) — reversing the order rotates the fan's spread instead of
+  spreading the fan's rotation, which looks nearly identical until the fan gets wide.
+- **Click-to-select, unchanged in mechanism, moved for its dismissal logic**: clicking a card still
+  toggles `uiStore.selectedCardId`, and `<Card forceEnlarged={isSelected} enlargeAnchor="prompt">`
+  still portals the same shared-pop-layer presentation used everywhere else. What moved is the
+  click-away listener: the `document`-level `pointerdown` effect that used to live inline in
+  `CardHand` is now the shared `useCardSelection` hook (see "A third anchor," above) — a faithful
+  extraction, not a behaviour change, so the hand's own click-away tests pass on the extraction
+  unmodified.
+- **Not reflowing its neighbours (Iteration 3's D2 fix, now serving a different reason)**: the
+  hand's own on-screen footprint (`handContainerWidth`) is still derived from the **rest** step
+  only, never the hover step — but the hand is no longer a flex item with siblings to reflow (it
+  is an absolutely-positioned cluster, §2/§3 in [screen areas](./03-screen-areas.md)); the
+  rest-derived width now serves as the right cluster's own width budget instead. The widened hover
+  fan still needs to clear the piles beside it, so a new pure helper, `handHoverOvershootPx(count,
+  cfg)`, derives how far past that footprint the hovered fan reaches per side, applied as the
+  hand's own `margin-right`. This **replaces** the old static `--hand-shift-left: 28px` (deleted
+  from `index.css`), which was tuned against an 84px card and a 0.68 hover overlap and was wrong at
+  every value this iteration sets.
+- **What stays retired, from Iteration 2.1**: the whole-hand-lift, per-card focus-lift,
+  `focusedCardScale`, arc-droop (`arcCurvePx`), and the reachability invariant
+  (`handHoverLift`/`focusedCardLift`) are still gone and were not resurrected — the ask cites the
+  MTG-Arena reference for size and overflow, not for a curved fan.
+
+All layout math remains pure, in `src/hud/common/handLayout.ts`: `handRestStep`/`handHoverStep`
+derive the per-card center-to-center step for the two horizontal states (rest constrained by both
+a heavy-overlap floor and a ~26vw span budget — up from Iteration 2.1's ~8vw, `HAND_MAX_WIDTH_VW_
+FRACTION: 0.26`; hover uses a smaller, fixed overlap and is allowed to exceed the rest budget).
+`computeHandLayout` still returns each card's `translateX`/`rotateDeg`/`zIndex`; `cardWidth` in
+`DEFAULT_HAND_CONFIG` (101px — first shipped at 112px, up from Iteration 2.1's 84px, then re-tuned
+post-testing, see below) documents "what this resolves to at 1280×720, `--ui-scale: 1`" rather than
+being the literal width every card renders at — the real, viewport-derived width comes from
+`bottomCardSizes.ts`'s `handCardWidthPx(vw, vh, scale)` (the overflow primitive's own size table,
+above), so a phone-sized viewport gets a smaller card without a second scaling pass.
+`handContainerWidth`/`handHoverOvershootPx` are the two pure exports the right cluster's own width
+is computed from ([screen areas](./03-screen-areas.md) §2).
+
+**Post-testing re-tune — smaller, tighter, deeper, on direct live feedback**: *"Card hand is just a
+little bit too large (make the individual cards a bit smaller and bring them closer together)"*,
+*"Also make the overflow of the hand outside of the screen a bit more."* Four numbers moved, once,
+together: `handCardWidthPx`'s `vw`/`vh` terms came down 10% (`0.088 → 0.080`, `0.155 → 0.140`) and
+its cap came down 10% (`175 → 158`) — the "smaller" half; `restOverlap` went `0.55 → 0.60` — the
+"closer together" half, each card still showing a 40px strip of its own face at 1280×720 (was
+50px), deliberately not pushed further, since past ~0.7 the exposed strip stops being wide enough
+to tell two cards apart; and `HAND_OVERFLOW.rest` (above) went `0.55 → 0.48` — the "more overflow"
+half. `clusterHover` (0.8) and `cardHover` (1.0) are the ask's own verbatim quotes and were left
+untouched, along with `hoverOverlap` (0.38) — hover is the READING state, and narrowing it further
+would work against the whole point of the lift. Resulting geometry at 1280×720: a hand card is
+100.8×155.5px, its resting visible slice **75px** (was ~94.7px pre-re-tune, ~19.4px
+pre-Iteration-14), the rest step 40.3px; the right cluster's own width falls from 694.6px to
+634.0px, which is what gives the centre cluster's cards room to grow from two to four visible
+in-play cards. One side effect worth naming, since nothing here targeted it: the hovered fan's
+overhang past its resting footprint widened (66px/side at 1280×720, was 56.9px) purely because
+`hoverOverlap` stayed fixed while the now-smaller `cardWidth` multiplies it — `handHoverOvershootPx`
+absorbs this automatically, so the piles' own clearance is unaffected. A second side effect: because
+the hand card got 10% shorter, the clearance between it (fully hover-raised) and the prompt card
+(above) widened too — at 1280×600, the tightest reference viewport, from ~5px to ~18px.
+
+### Touch — the same states, reached by different gestures (Iteration 14)
+
+Every bottom-HUD touch gesture is gated on the **pointer type of the event itself**, never on
+viewport width — the one exception, the phone compaction, is a layout decision, not a gesture, and
+lives in [screen areas](./03-screen-areas.md) §2. Two shared hooks carry all three clusters'
+(hand, event cards in play, technologies in play) touch behaviour:
+
+- **`useClusterLift`** — a tap anywhere in the cluster's hit area toggles `'clusterHover'` on and
+  off (the hand's `useLongPressHover`-on-the-container from Iteration 13 is retired for this
+  purpose; the hold gesture below replaces it, longer and moved to the card). Dismissal on a tap
+  outside the cluster reuses the *same* `document`-level `pointerdown` listener `useCardSelection`
+  already installs, rather than a second one — one listener, two jobs, so "outside" can never mean
+  two different things depending on which one fires.
+- **A hold of `SELECT_PRESS_MS` (700ms) on a card** opens the prominent display —
+  `scene/dnd/longPressHover.ts`'s pre-existing hook, given one new optional `pressMs` (defaulting
+  to the unchanged `LONG_PRESS_MS`, 400ms, so every iteration-13 call site is byte-identical),
+  reused rather than rebuilt: mouse stays a no-op, a drag past the click-travel threshold cancels
+  the press, one pointer owns it, `pointercancel` retracts. 700ms is deliberately well clear of
+  400ms — a hand card carries both gates on the same element, and two thresholds within ~150ms of
+  each other would be indistinguishable to a user.
+- **A tap on a card must not also select it** — `onClick` fires for touch too, so it is gated on
+  the pointer type of the gesture that produced it (a ref, not state, read only inside the handler;
+  defaults to `'mouse'` so a synthetic/keyboard click still selects).
+- **`useHoverCapable()`** (`matchMedia('(hover: hover)')`) is the capability gate behind
+  `'cardHover'` — a hybrid touchscreen laptop keeps the per-card tier for its mouse; a touch
+  pointer never reaches it, regardless of screen size.
 
 ### The event-card tray — a fourth `<Card forceEnlarged>` consumer (Iteration 11)
 
@@ -146,9 +345,10 @@ overlay, so none of that is needed.
 mechanism the hand established: `<Card forceEnlarged={selectedCardId === id}>`, the exact prop
 `CardHand.tsx` drives, reused with **zero** second implementation. Selecting a card in the tray
 toggles it enlarged (selecting the already-selected card deselects it, the same "click again to
-close" gesture `CardHand.tsx`'s `clickCard` uses); clicking away — outside the tray's own container
-*and* outside the portaled `.hud-card-enlarged` overlay — clears the selection, a verbatim copy of
-`CardHand.tsx`'s own click-away effect.
+close" gesture the hand's own toggle uses); clicking away — outside the tray's own container *and*
+outside the portaled `.hud-card-enlarged` overlay — clears the selection, its own independent copy
+of that click-away pattern (deliberately **not** the shared `useCardSelection` hook the hand and
+the two Iteration-14 in-play strips now use — see below for why).
 
 **The tray's selection is deliberately its own store, `src/live/hud/eventCardPlayStore.ts`'s
 `selectedCardId`, never `uiStore.selectedCardId`.** That field belongs to the combat hand, for an

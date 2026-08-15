@@ -148,6 +148,24 @@
   }
 }
 
+/* [Iteration 14, M8] The `'prompt'` anchor (`cardEnlargeAnchor.ts`'s `promptEnlargedRect`) —
+   the hand / event-cards-in-play / technologies-in-play "prominent display". Its `top` is `0`
+   (the function is pure and DOM-free by contract, same reasoning as the phone rule above), and
+   the real top clearance — below the top bar, not just the notch — is supplied here as
+   `margin-top`, which ADDS to the inline `top: 0` React writes rather than fighting it. */
+.hud-card-enlarged--prompt {
+  margin-top: var(--hud-safe-top);
+}
+
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  /* The phone branch of `promptEnlargedRect` returns `phoneTopEnlargedRect`, which is pinned to
+     the TOP of the screen (over whatever is there), not below the top bar — same as the existing
+     `.hud-card-enlarged` phone rule above, and for the same reason: only the notch inset applies. */
+  .hud-card-enlarged--prompt {
+    margin-top: var(--safe-top);
+  }
+}
+
 @keyframes hud-card-enlarge-in {
   from {
     opacity: 0;

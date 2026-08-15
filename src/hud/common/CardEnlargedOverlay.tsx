@@ -27,10 +27,11 @@
 import { createPortal } from 'react-dom'
 import type { CardId } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
+import { useUiScaleStore } from '../../state/uiScale'
 import { cardFace } from './cardFace'
 import { CardPlaceholderFace } from './CardPlaceholderFace'
 import { computeEnlargedPosition } from './cardPosition'
-import { stagingBelowEnlargedRect } from './cardEnlargeAnchor'
+import { promptEnlargedRect, stagingBelowEnlargedRect } from './cardEnlargeAnchor'
 import type { EnlargedRect } from './cardEnlargeAnchor'
 import { CARD_ASPECT } from './cardGeometry'
 import { usePopLayer } from './popLayerContext'
@@ -38,10 +39,14 @@ import './Card.css'
 
 /** Where the overlay goes. `'preview'` centres it on the preview it grew from, biased to the top
  *  of the viewport and clamped on-screen (`cardPosition.ts`) — right for previews that sit LOW
- *  (hand, discard, event cards). `'stagingBelow'` pins it into the free band left of and below the
- *  Staging panel, sized to that band (`cardEnlargeAnchor.ts`) — right for anything shown inside the
- *  right-hand Inventory/Staging column, where the top anchor covers what is being browsed. */
-export type CardEnlargeAnchor = 'preview' | 'stagingBelow'
+ *  (the discard, `ResourceModal`, `EventCardTray`, the combat surfaces). `'stagingBelow'` pins it
+ *  into the free band left of and below the Staging panel, sized to that band
+ *  (`cardEnlargeAnchor.ts`) — right for anything shown inside the right-hand Inventory/Staging
+ *  column, where the top anchor covers what is being browsed. `'prompt'` (iteration 14, M8) is a
+ *  FIXED rect, independent of any preview at all — right for the hand, event cards in play, and
+ *  technologies in play, where the "prominent display" must land in the same place regardless of
+ *  which card, or where in the fan, was clicked. See `cardEnlargeAnchor.ts` for all three. */
+export type CardEnlargeAnchor = 'preview' | 'stagingBelow' | 'prompt'
 
 /** A preview's on-screen rect, the `'preview'` anchor's input. */
 export interface PreviewRect {
@@ -75,13 +80,23 @@ const ENLARGED_TOP_ANCHOR_FRACTION = 1
  * The overlay's full `{left, top, width, height}` for an anchor — `null` when the `'preview'`
  * anchor has no captured rect to position against yet.
  *
- * `'stagingBelow'` needs no preview rect at all (it is pinned to the build layout's own free band,
- * not to whatever it grew from), which is exactly why it is a separate branch rather than another
- * `liftPx`-style bias fed into `computeEnlargedPosition`: the SIZE is part of what it decides, and
- * "put it where the free space is" is not a nudge of "put it over the preview".
+ * `'stagingBelow'` and `'prompt'` need no preview rect at all (both are pinned to a fixed
+ * viewport-derived region rather than to whatever they grew from), which is exactly why each is a
+ * separate branch rather than another `liftPx`-style bias fed into `computeEnlargedPosition`: the
+ * SIZE is part of what they decide, and "put it in a fixed spot" is not a nudge of "put it over the
+ * preview" — it's the same instinct behind `'stagingBelow'`, applied to the hand/in-play surfaces
+ * `'preview'` used to serve (see `cardEnlargeAnchor.ts`'s `promptEnlargedRect`).
+ *
+ * `useUiScaleStore.getState()` (not the `useUiScale()` hook) — this function is a plain helper
+ * called from render, not a hook itself, and the same non-reactive read `window.innerWidth` right
+ * below it already relies on: the overlay's position is captured once when it opens, not kept in
+ * sync with a live resize while open, exactly as every other anchor here already behaves.
  */
 function enlargedStyleFor(anchor: CardEnlargeAnchor, previewRect: PreviewRect | null | undefined) {
   if (anchor === 'stagingBelow') return stagingBelowEnlargedRect(window.innerWidth, window.innerHeight)
+  if (anchor === 'prompt') {
+    return promptEnlargedRect(window.innerWidth, window.innerHeight, useUiScaleStore.getState().scale)
+  }
   if (!previewRect) return null
   const width = clamp(window.innerWidth * ENLARGED_WIDTH_FRACTION, ENLARGED_MIN_WIDTH, ENLARGED_MAX_WIDTH)
   const height = Math.round(width * CARD_ASPECT)
@@ -140,10 +155,16 @@ export function CardEnlargedOverlay({
   const style = rect ?? enlargedStyleFor(anchor, previewRect)
   if (!style) return null
 
+  // The `--prompt` modifier drives Card.css's `margin-top: var(--hud-safe-top)` — only when the
+  // rect actually came from `promptEnlargedRect` (top-bar clearance is part of THAT anchor's
+  // contract). An explicit `rect` prop wins outright and is never nudged by it, matching the doc
+  // comment above: `rect` "consults neither" `anchor` nor `previewRect`.
+  const isPromptAnchor = !rect && anchor === 'prompt'
+
   const face = cardFace(cardDef)
   return createPortal(
     <div
-      className="hud-card-enlarged"
+      className={`hud-card-enlarged${isPromptAnchor ? ' hud-card-enlarged--prompt' : ''}`}
       style={style}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}

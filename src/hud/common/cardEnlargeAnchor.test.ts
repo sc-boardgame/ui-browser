@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { stagingBelowEnlargedRect } from './cardEnlargeAnchor'
+import { promptEnlargedRect, stagingBelowEnlargedRect } from './cardEnlargeAnchor'
 import { inventoryLeftEdgePx, stagingRectPx } from '../build/buildLayout'
+import { computeUiScale } from '../../state/uiScale'
 import { CARD_ASPECT } from './cardGeometry'
 
 /**
@@ -146,5 +147,114 @@ describe('stagingBelowEnlargedRect — phone-sized viewports put the card OVER t
     const phone = stagingBelowEnlargedRect(767, 1024)
     expect(desktop.top).toBeGreaterThan(stagingRectPx(768, 1024).top)
     expect(phone.top).toBeLessThan(stagingRectPx(767, 1024).top)
+  })
+})
+
+/**
+ * `promptEnlargedRect` — the `'prompt'` anchor (iteration 14, M8, docs
+ * .../iteration14/05-prominent-display-and-touch.md §2.2). Unlike `'stagingBelow'` above, this
+ * anchor takes NO card-specific input at all (no preview rect, no card id) — that is the whole
+ * fix for *"clicking the card opens it in a prominent display… this prominent display position
+ * should be fixed, currently it is slightly relative to the cards position in the hand"*. Numbers
+ * are PORTED from `verify-geometry.mjs`'s `promptEnlargedRect` section, not re-derived — hazard H9
+ * is exactly the trap a hand-computed table falls into at a non-1 `--ui-scale`.
+ *
+ * [Iteration 14, live feedback: *"Make the prominent view of cards appear on the right side of the
+ * screen, not in the center."*] The rects below are the RIGHT-anchored ones (`left` is now
+ * `vw - width - 8 * scale`, i.e. `--hud-gap`-equivalent clear of the right edge — the same inset
+ * `BottomHud.css`'s `.hud-bottom-hud__cluster--right` uses); the SIZE of each rect (`width`/
+ * `height`) is unchanged from the centred version — only where it sits moved.
+ */
+describe('promptEnlargedRect', () => {
+  it('reproduces §2.2`s four resolved rects', () => {
+    // 1280x720, scale 1 -> 307.2 x 474, right-anchored (8px gap), top 0.
+    let rect = promptEnlargedRect(1280, 720, computeUiScale(1280, 720))
+    expect(rect.width).toBeCloseTo(307.2, 1)
+    expect(rect.height).toBeCloseTo(474, 0)
+    expect(rect.left).toBeCloseTo(964.8, 1)
+    expect(rect.top).toBe(0)
+
+    // 1920x1080, scale 1 -> 460 x 709.7, right-anchored (8px gap), top 0.
+    rect = promptEnlargedRect(1920, 1080, computeUiScale(1920, 1080))
+    expect(rect.width).toBeCloseTo(460, 1)
+    expect(rect.height).toBeCloseTo(709.7, 0)
+    expect(rect.left).toBeCloseTo(1452, 1)
+    expect(rect.top).toBe(0)
+
+    // 1280x600 — the height cap binds (`PROMPT_MAX_HEIGHT_FRACTION`), scale 0.8(3), gap 6.67px.
+    rect = promptEnlargedRect(1280, 600, computeUiScale(1280, 600))
+    expect(rect.width).toBeCloseTo(264.4, 1)
+    expect(rect.height).toBeCloseTo(408, 0)
+    expect(rect.left).toBeCloseTo(1008.9, 1)
+    expect(rect.top).toBe(0)
+
+    // 393x852 — phone-sized: delegates to `phoneTopEnlargedRect`, unchanged from `main`. Asserted
+    // by equality against that function's own contract (pinned to the LEFT margin, near the top),
+    // not against `stagingBelowEnlargedRect`'s phone branch — same underlying helper, but this is
+    // the `'prompt'` anchor's own entry point into it.
+    rect = promptEnlargedRect(393, 852, computeUiScale(393, 852))
+    expect(rect.top).toBeGreaterThanOrEqual(0)
+    expect(rect.top).toBeLessThanOrEqual(16)
+    expect(rect.left).toBeGreaterThanOrEqual(0)
+    expect(rect.left).toBeLessThanOrEqual(16)
+    expect(rect.height / rect.width).toBeCloseTo(CARD_ASPECT, 6)
+  })
+
+  it('keeps the card`s printed aspect ratio on every desktop branch', () => {
+    for (const [w, h] of [
+      [1280, 720],
+      [1920, 1080],
+      [1280, 600],
+    ] as const) {
+      const rect = promptEnlargedRect(w, h, computeUiScale(w, h))
+      expect(rect.height / rect.width, `${w}x${h}`).toBeCloseTo(CARD_ASPECT, 6)
+    }
+  })
+
+  it('never shrinks below the readability floor', () => {
+    for (const [w, h] of [
+      [1280, 720],
+      [1920, 1080],
+      [1280, 600],
+      [900, 500],
+    ] as const) {
+      expect(promptEnlargedRect(w, h, computeUiScale(w, h)).width, `${w}x${h}`).toBeGreaterThanOrEqual(200)
+    }
+  })
+
+  it('is anchored to the RIGHT edge of the viewport, not offset by anything card-specific', () => {
+    const w = 1280
+    const h = 720
+    const scale = computeUiScale(w, h)
+    const rect = promptEnlargedRect(w, h, scale)
+    expect(rect.left).toBeCloseTo(w - rect.width - 8 * scale, 6)
+  })
+
+  // [Iteration 14, live feedback: "Make the prominent view of cards appear on the right side of
+  // the screen, not in the center."] Would fail if this anchor silently reverted to centring.
+  it('sits right-of-centre at every desktop reference viewport', () => {
+    for (const [w, h] of [
+      [1280, 720],
+      [1920, 1080],
+      [1280, 600],
+    ] as const) {
+      const rect = promptEnlargedRect(w, h, computeUiScale(w, h))
+      expect(rect.left, `${w}x${h}`).toBeGreaterThan(w / 2)
+      // Not just right-of-centre — hugging the right edge, the way the hand/pile cluster does.
+      expect(rect.left + rect.width, `${w}x${h}`).toBeGreaterThan(w * 0.9)
+    }
+  })
+
+  it('is the whole point of the milestone: PURE and DOM-free — repeated calls at a fixed viewport, standing in for 7 different hand cards, are identical', () => {
+    // `promptEnlargedRect` has no per-card parameter at all, so this is close to definitional —
+    // and that IS the fix: `computeEnlargedPosition` (the `'preview'` anchor this replaces for the
+    // hand) took a `previewRect` that differs per card in the fan; this anchor takes none. See
+    // `CardEnlargedOverlay.test.tsx`'s integration-level version of this same assertion, which
+    // drives it through `<CardEnlargedOverlay anchor="prompt">` with 7 DISTINCT preview rects to
+    // prove they're ignored end to end, not just that the pure function has no such parameter.
+    const results = Array.from({ length: 7 }, () => promptEnlargedRect(1280, 720, 1))
+    for (const rect of results) {
+      expect(rect).toEqual(results[0])
+    }
   })
 })

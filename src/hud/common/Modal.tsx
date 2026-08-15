@@ -15,7 +15,8 @@
  *    explicit `×` close button — each calls `onClose`. The click-away guards against clicks
  *    inside the panel and inside any nested `.hud-modal` subtree. Control these via
  *    `dismissOnClickAway` and `dismissOnEscape` props (both default `true`); the `×` button
- *    always closes regardless.
+ *    always closes regardless, and `showClose={false}` omits it entirely for a caller whose own
+ *    content already carries an exit (see that prop's own doc comment).
  *  - Focus: moves focus into the panel on open and restores it to the opener on close (basic
  *    a11y; a single focus() is enough for the prototype).
  */
@@ -60,6 +61,20 @@ export interface ModalProps {
   dismissOnClickAway?: boolean
   /** Whether to dismiss on Escape key; defaults to `true`. */
   dismissOnEscape?: boolean
+  /**
+   * Whether to render the built-in top-right `×`; defaults to `true`, so every pre-existing caller
+   * is byte-identical. This file stays feature-free: it does not decide when a modal has another
+   * exit, the CALLER does — the same contract `dismissOnClickAway`/`dismissOnEscape`/`className`
+   * already follow.
+   *
+   * The one consumer that passes `false` is `<CombatViewport>`: it is a FULL-SCREEN panel whose own
+   * content already carries a permanent, labelled exit (`CombatHeader`'s "Back to map" button, band
+   * 1, documented as *always present*, calling the same `combatStore.close()`), so the generic `×`
+   * in the opposite corner is a second control for one action. Maintainer: *"there is an unnecessary
+   * close button in the top right corner in the combat ui."* Escape is unaffected — it is a keyboard
+   * affordance, not a duplicate button.
+   */
+  showClose?: boolean
   /** ADDITIVE extra class(es) on the panel, appended after `hud-modal`. This file stays
    *  feature-free: it never decides when a modifier applies — the CALLER does. Iteration 4's first
    *  consumer is `hud-modal--placement-drag` (fade the panel back while a parked unit is being
@@ -76,6 +91,7 @@ export function Modal({
   dismissOnClickAway,
   dismissOnEscape,
   className,
+  showClose = true,
 }: ModalProps) {
   const popLayer = usePopLayer()
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -147,9 +163,11 @@ export function Modal({
       tabIndex={-1}
       style={style}
     >
-      <button type="button" className="hud-modal__close" aria-label="Close" onClick={onClose}>
-        ×
-      </button>
+      {showClose && (
+        <button type="button" className="hud-modal__close" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
+      )}
       <div className="hud-modal__content">{children}</div>
     </div>,
     popLayer,

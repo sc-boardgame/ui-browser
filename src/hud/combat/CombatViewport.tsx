@@ -314,6 +314,18 @@ export function CombatViewport() {
       // [This task] Escape belongs to the pick bar while a destination pick runs — cancelling a
       // pick must never close the window the battle is about to conclude in (see the header).
       dismissOnEscape={!pickingDestination}
+      // ⭐ [The combat-hand unification task] *"There is an unnecessary close button in the top
+      // right corner in the combat ui."* Verified redundant before removing, not assumed: this
+      // viewport has THREE other ways out, and every one of them calls the same
+      // `combatStore.close()` this × did — `<CombatHeader/>`'s "Back to map" button (band 1, top
+      // LEFT, documented in its own header as *always present*, on every path and for every
+      // viewer including a spectator), Escape (`dismissOnEscape` above, on unless a destination
+      // pick is running — and while one IS running the × was already `display: none`, so it was
+      // never the exit on that path either), and, once the battle latches, `<CombatCommands/>`'s
+      // "Leave combat area". Nothing was removed from the exit path; a duplicate control for it
+      // was. `CombatViewport.test.tsx`'s exit-path suite now drives the header button instead of
+      // the ×, and additionally asserts the × is absent.
+      showClose={false}
       // [This task] The hide, and the whole of it: `--picking` is `visibility: hidden` on
       // `.hud-combat` + `pointer-events: none` on this panel (`CombatViewport.css` §4). The class is
       // ADDED, never swapped — `hud-combat-modal`'s own placement/z-index/background rules all still

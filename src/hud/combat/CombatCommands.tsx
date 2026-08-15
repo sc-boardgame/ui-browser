@@ -125,8 +125,11 @@
  * > fallback this correction made possible to remove (it could never fire — `acting` already **is**
  * > `state.awaiting` at step 2) is gone from `handleConfirm`'s neighbourhood below.
  *
- * **Positioning — H7.** Absolutely positioned inside `.hud-combat__chrome`, anchored above band 5,
- * taking **no flow space**. It is not a sixth flex band — adding one would shrink band 3 and
+ * **Positioning — H7.** Absolutely positioned inside `.hud-combat__chrome`, horizontally centred and
+ * pinned low, just above the viewport's own bottom edge (moved to the bottom-right corner by the
+ * combat-hand unification task, then back to centred by this task's CORRECTION — `CombatCommands.css`'s
+ * own CORRECTION block has the maintainer's verbatim ask and the misparse it fixes), taking
+ * **no flow space**. It is not a sixth flex band — adding one would shrink band 3 and
  * invalidate the camera fit `combatSceneLayout.ts` was numerically re-solved against. Rendered as a
  * sibling of the five band containers (`CombatChrome.tsx`, frozen, not edited by this milestone), so
  * mounting/unmounting it can never affect any band's DOM or flex rules.

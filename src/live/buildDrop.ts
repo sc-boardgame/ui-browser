@@ -147,22 +147,22 @@ function findBuildDropTarget(
 }
 
 /**
- * Resolve a build-tile release at `(clientX, clientY)` against the registered scene drop targets
- * and, on a hit, invoke that target's `onDrop` with a `'buildUnit'` payload (id = `unitDefId`).
- * A miss (off-map, no camera mounted yet, or no accepting target in range) is a silent no-op — the
- * floating chip simply disappears, mirroring the scene's own "no valid target → snap back".
+ * [Iteration 14, M2 — docs/agents/tasks/iteration14/01-current-state.md §3.2] `handleBuildUnitDrop`
+ * — the `BuildableUnits` tile's own release commit — is DELETED. It had exactly one caller
+ * (`BuildableUnits.tsx`, deleted alongside it), and this is the only gesture item 2's deletion
+ * takes away: the Build overlay's Staging→map placement drag (`hud/build/placementDrag.ts`, via
+ * `resolveBuildPlacementTarget` below) is the richer path that supersedes it, and the Inventory
+ * button (`hud/bottom/InventoryButton.tsx`) still opens the same overlay. `findBuildDropTarget`'s
+ * `requireAccepts: true` branch above was `handleBuildUnitDrop`'s one path; it is kept rather than
+ * pruned, since `resolveSceneDropTarget`'s extraction (Iteration 7, Stream 0) is shared plumbing
+ * this file's other exports still document by contrast, and no other symbol here changes shape.
  */
-export function handleBuildUnitDrop(unitDefId: string, clientX: number, clientY: number): void {
-  const hit = findBuildDropTarget(unitDefId, clientX, clientY, true)
-  if (!hit) return
-  useUiStore.getState().dropTargets[hit.targetId]?.onDrop({ kind: 'buildUnit', id: unitDefId })
-}
 
 /**
- * Same raycast + nearest-target search as `handleBuildUnitDrop`, but RETURNS the resolution
- * instead of invoking `onDrop` — see the file header for why the parking→map placement cannot go
- * through `onDrop` — and, UNLIKE `handleBuildUnitDrop`, does NOT filter candidates through
- * `accepts()` (see `findBuildDropTarget`'s header for why: this gesture's units are always
+ * Same raycast + nearest-target search the deleted `handleBuildUnitDrop` used, but RETURNS the
+ * resolution instead of invoking `onDrop` — see the file header for why the parking→map placement
+ * cannot go through `onDrop` — and, UNLIKE that deleted function, does NOT filter candidates
+ * through `accepts()` (see `findBuildDropTarget`'s header for why: this gesture's units are always
  * draggable now, so `accepts()` can no longer double as a legality pre-filter here — legality is
  * deferred to `submitBuildPlacement`'s own check at submit time).
  *

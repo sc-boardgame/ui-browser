@@ -22,14 +22,12 @@ import {
   commitSetupUnitDrop,
   handleEventCardAreaClick,
   handleSetupAreaClick,
-  liveAcceptsBuildDrop,
   liveAcceptsGrantedUnitDrop,
   liveAcceptsLiftBaseDrop,
   liveAcceptsSetupBaseDrop,
   liveAcceptsSetupUnitDrop,
   liveAcceptsUnitDrop,
   liveModeActive,
-  submitBuildDrop,
   submitGrantedUnitDrop,
   submitLiftBaseDrop,
   submitSetupBaseDrop,
@@ -117,12 +115,23 @@ function AreaDropTarget({
       // resolver reports (planet, area) from these rather than parsing `id` above.
       planetId,
       areaIndex: area.index,
-      // Live mode: only areas the bridge has a legal Move/Transport/Recall (or, for a 'buildUnit'
-      // DOM drag, a legal BuildUnit; or, for a 'base' scene drag, a legal LiftBase — Iteration 6,
-      // Stream C, doc 04 §3) accept (highlight); mock: any unitGroup, byte-identical to before.
-      // Read synchronously from the cached legal set — never a fetch in the hot path.
+      // Live mode: only areas the bridge has a legal Move/Transport/Recall (or, for a 'base' scene
+      // drag, a legal LiftBase — Iteration 6, Stream C, doc 04 §3) accept (highlight); mock: any
+      // unitGroup, byte-identical to before. Read synchronously from the cached legal set — never
+      // a fetch in the hot path.
+      //
+      // [Iteration 14, M2 — docs/agents/tasks/iteration14/06-milestones.md M2 done-when #3] The
+      // `if (p.kind === 'buildUnit') ...` branch that used to open this chain is deleted: its only
+      // producer was `live/buildDrop.ts`'s `handleBuildUnitDrop`, which had exactly one caller
+      // (`BuildableUnits.tsx`'s tile drag), and both are gone. Nothing else ever constructs a
+      // `{ kind: 'buildUnit' }` payload (verified by grep across `src/**`), so this branch was
+      // provably unreachable dead code, not merely unused — `stagingDragHandover.test.tsx` was
+      // checked first and does not reach `AreaMarkers` at all (it asserts against
+      // `placementStore`/`buildDragStore` state only, never renders this component), which is what
+      // sent the search to a repo-wide grep in the first place. The `'buildUnit'` `DragKind`
+      // itself stays (`scene/dnd/types.ts`, `state/uiStore.ts`) — only its two dead consumers here
+      // are removed.
       accepts: (p: DragPayload) => {
-        if (p.kind === 'buildUnit') return liveAcceptsBuildDrop(p.id, planetId, area.index)
         if (p.kind === 'base') return liveAcceptsLiftBaseDrop(planetId, area.index)
         // [Iteration 7, Stream B, doc 03 §6.1] The Setup base token, dragged out of the staging
         // area onto an area of the planet its pending decision names. Additive: the pre-existing
@@ -141,12 +150,6 @@ function AreaDropTarget({
         return liveAcceptsUnitDrop(p, planetId, area.index)
       },
       onDrop: (p: DragPayload) => {
-        if (p.kind === 'buildUnit') {
-          // A build-tile drop only ever exists in live mode (BuildableUnits gates draggability
-          // off mapLive) — `liveModeActive()` here is belt-and-braces, mirroring the unit path.
-          if (liveModeActive()) submitBuildDrop(p.id, planetId, area.index)
-          return
-        }
         if (p.kind === 'setupUnit') {
           // [Iteration 7, Stream C, doc 05 §1] Local composition only — NO command is submitted on
           // this drop (`startingForcesStore.assign`); the one submit is the Commands-bar Confirm
@@ -158,7 +161,7 @@ function AreaDropTarget({
         if (p.kind === 'base') {
           // A 'base' scene drag only ever exists in live mode (`BaseMarker.tsx` gates
           // draggability off live mode) — `liveModeActive()` here is belt-and-braces, mirroring
-          // the 'buildUnit' branch above.
+          // the pattern every sibling branch in this chain follows.
           if (liveModeActive()) submitLiftBaseDrop(planetId, area.index)
           return
         }

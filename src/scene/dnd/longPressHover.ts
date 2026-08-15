@@ -73,6 +73,36 @@ import { CLICK_TRAVEL_THRESHOLD_PX } from '../sceneConstants'
  *  `UnitModel.tsx` is local rather than promoted to a shared constants file for one caller. */
 export const LONG_PRESS_MS = 400
 
+/**
+ * [Iteration 14, item 4 — docs `.../iteration14/05-prominent-display-and-touch.md` §4.2] A
+ * deliberate press that **opens** something, as opposed to a press that substitutes for hover.
+ *
+ * ## It is `LONG_PRESS_MS`, by aliasing rather than by coincidence — do not re-inline a literal
+ *
+ * It shipped as its own `700`, on the reasoning that a longer press keeps it "distinguishable" from
+ * the cluster lift that shares the same element. That reasoning does not survive contact with the
+ * device: **the cluster lift has no duration at all** (`useClusterLift` runs no timer — it is a
+ * TAP, i.e. a press that *ends* before it travels), so there was never a second duration on a hand
+ * card to be distinguishable FROM. What 700 actually produced was a hold that felt stuck, reported
+ * live: *"on mobile device the 'hold' on a combat card is way too long"*, then narrowed to
+ * *"actually make the hold duration the same as on the event cards (inventory view)"*.
+ *
+ * That surface's hold is `<Card>`'s own `useLongPressHover` at its DEFAULT `pressMs` — i.e.
+ * `LONG_PRESS_MS`, 400ms — and it is the duration of every other press-to-see-a-card in the app
+ * (the Inventory's `TechnologyTile`, `CommonPlayArea`, `CombatHands`, `CombatCardSlots`' preview).
+ * So this is an ALIAS, not a copy: one number, one place to retune, and the "how long do I hold a
+ * card to see it?" answer cannot drift between the two halves of the app again.
+ *
+ * ⚠ `LONG_PRESS_MS`'s own value is unchanged (400) and its five iteration-13 call sites are
+ * untouched — this constant adopted that constant, not the other way round. It survives as a
+ * separate NAME because the two are different *contracts* (`LONG_PRESS_MS` = "a press that
+ * substitutes for hover"; this = "a press that opens something"): a future retune of one need not
+ * be a retune of the other, and every call site already says which it means.
+ * `CardHand.scrub.test.tsx` pins the equality so an accidental divergence is a test failure rather
+ * than a second live report.
+ */
+export const SELECT_PRESS_MS = LONG_PRESS_MS
+
 /** The minimal event shape this hook needs — satisfied structurally by a DOM `PointerEvent` /
  *  React `PointerEvent<T>` directly, and by an R3F `ThreeEvent<PointerEvent>` directly too (its
  *  `Properties<PointerEvent>` intersection already carries all four fields). Callers never need to
@@ -93,6 +123,15 @@ export interface UseLongPressHoverOptions<E extends LongPressPointerLike> {
    *  `pointerleave` for the pointer this hook is tracking (see the header — unconditionally,
    *  whether or not `onHoverStart` ever actually fired for that press). */
   onHoverEnd: (e: E) => void
+  /**
+   * [Iteration 14] How long the press must be held, in ms. **Optional, and it defaults to
+   * `LONG_PRESS_MS`** — which is the whole point of it being optional: all five iteration-13 call
+   * sites (`Card.tsx`, `CardHand.tsx`, `StagingModal.tsx`, `CombatCardSlots.tsx`,
+   * `UnitModel.tsx`) stay byte-identical and `useLongPressHover.test.tsx` passes unmodified
+   * (M9 done-when #1). Iteration 14's "hold a card to OPEN it" gesture passes `SELECT_PRESS_MS`
+   * (05 §4.2); nothing else passes anything.
+   */
+  pressMs?: number
 }
 
 export interface LongPressHoverHandlers<E extends LongPressPointerLike> {
@@ -109,6 +148,7 @@ export interface LongPressHoverHandlers<E extends LongPressPointerLike> {
 export function useLongPressHover<E extends LongPressPointerLike>({
   onHoverStart,
   onHoverEnd,
+  pressMs = LONG_PRESS_MS,
 }: UseLongPressHoverOptions<E>): LongPressHoverHandlers<E> {
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // `undefined` == no press currently tracked. Set on a (non-mouse) pointerdown, cleared on
@@ -131,9 +171,9 @@ export function useLongPressHover<E extends LongPressPointerLike>({
       timerRef.current = setTimeout(() => {
         timerRef.current = undefined
         onHoverStart(e)
-      }, LONG_PRESS_MS)
+      }, pressMs)
     },
-    [onHoverStart],
+    [onHoverStart, pressMs],
   )
 
   const onPointerMove = useCallback((e: E) => {

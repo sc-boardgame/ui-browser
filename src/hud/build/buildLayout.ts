@@ -512,6 +512,15 @@ function clampPx(min: number, value: number, max: number): number {
  * directly is a mirror that drifts. Note the non-obvious result doc 03 §2.4 calls out: on a tall
  * portrait phone (393×852, scale 0.5) this lands on the scaled MAX (100px), not the scaled min,
  * because `16.5vh` of 852px is 140.6px.
+ *
+ * [Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §2.2)] The bottom bar this
+ * function is named for no longer exists as chrome — it was deleted, and the former bar's
+ * contents now float over the map as three independently bottom-anchored clusters. This function's
+ * RETURN VALUE is unchanged (same clamp, same numbers), because the question it answers survives
+ * the chrome's deletion intact: "how tall is the reserve band the floating HUD occupies at the
+ * bottom of the screen" — still what `mapDropBandPx` below needs for the Staging→map drop
+ * band's bottom edge, and still true precisely because the clusters cover exactly as much of the
+ * bottom of the screen as the old bar's box did.
  */
 export function bottomBarHeightPx(viewportHeightPx: number, scale: number): number {
   return clampPx(120 * scale, viewportHeightPx * 0.165, 200 * scale)

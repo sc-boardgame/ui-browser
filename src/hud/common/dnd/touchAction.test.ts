@@ -125,7 +125,11 @@ const DRAG_SOURCES: Array<{ file: string; selector: string; note: string }> = [
   { file: 'hud/combat/CombatViewport.css', selector: '.hud-combat > canvas', note: 'the combat canvas — system 3.8 (unit/card slots are R3F meshes inside it)' },
   { file: 'hud/bottom/ResourceModal.css', selector: '.resource-modal__worker--source', note: 'system 3.2 — DOM snap drag' },
   { file: 'hud/build/BuildOverlay.css', selector: '.build-model-tile', note: 'systems 3.3/3.4 — Build overlay tile drag / Staging -> map placement' },
-  { file: 'hud/bottom/BuildableUnits.css', selector: '.hud-buildable-units__tile--draggable', note: 'system 3.5 — Buildable-unit drag' },
+  // [Iteration 14, M2 — hazard H7, docs/agents/tasks/iteration14/06-milestones.md §5] The
+  // `hud/bottom/BuildableUnits.css` / `.hud-buildable-units__tile--draggable` row that used to be
+  // here is gone, not renamed: item 2 of the ask deletes the buildable-unit tile grid and its
+  // per-tile drag outright (`live/buildDrop.ts`'s `handleBuildUnitDrop`, deleted alongside it) —
+  // the surviving Inventory button is not a drag source, so system 3.5 has no replacement row.
   { file: 'hud/setup/SetupStaging.css', selector: '.setup-staging__tile', note: 'system 3.6 — Setup staging drag' },
   { file: 'hud/event/EventCardStaging.css', selector: '.event-card-staging__tile', note: 'system 3.7 — Event-card granted-unit drag' },
   { file: 'hud/common/staging/StagingTile.css', selector: '.hud-staging-tile', note: 'system 3.8 — combat staging tiles (shared base class)' },
@@ -179,7 +183,16 @@ const SCROLL_CONTAINERS: Array<{ file: string; selector: string; value: RegExp; 
   // `#app-root { touch-action: none }` suppresses panning in every descendant that does not opt in.
   { file: 'console/ScreenView.css', selector: '.console-tabs', value: /pan-x/, note: 'console Overview screen tabs — 7 tabs, ~300px of min-content' },
   // Other milestones' own scroll containers — read-only regression pins, see this file's header.
-  { file: 'hud/bottom/BottomBar.css', selector: '.hud-bottom-bar', value: /pan-x/, note: 'BottomBar — M7-owned' },
+  // [Iteration 14, M1 — hazard H7, docs/agents/tasks/iteration14/06-milestones.md §5] The
+  // `hud/bottom/BottomBar.css` / `.hud-bottom-bar` row that used to be here is GONE, not simply
+  // renamed: `BottomBar.css` → `BottomHud.css` (M1) drops the bar's own `overflow-x: auto` +
+  // `touch-action: pan-x` entirely — the new `.hud-bottom-hud` container has no scroll of its own
+  // (docs/agents/tasks/iteration14/02-architecture.md §1.1). The behaviour is not lost, only
+  // RELOCATED — this is that relocation (M7, docs/agents/tasks/iteration14/04-cards-piles-hand.md
+  // §5.3, 02-architecture.md §3.4): `.hud-event-cards` is the centre cluster's own horizontal
+  // scroll container, the only cluster member that can grow without bound (the hand and piles have
+  // bounded card counts; in-play cards do not).
+  { file: 'hud/bottom/EventCardsInPlay.css', selector: '.hud-event-cards', value: /pan-x/, note: 'event cards in play — centre cluster scroll container, M7-owned' },
   { file: 'hud/event/EventCardTray.css', selector: '.event-card-tray__stack', value: /pan-y/, note: 'event card tray — M10-owned' },
   { file: 'hud/combat/CombatStagingArea.css', selector: '.hud-combat-staging__tiles', value: /pan-x/, note: 'combat band 2 — M9-owned' },
   { file: 'hud/combat/CombatModulesStrip.css', selector: '.hud-combat-modules__row', value: /pan-x/, note: 'combat band 4 — M9-owned' },

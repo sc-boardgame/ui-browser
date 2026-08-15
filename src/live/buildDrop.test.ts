@@ -4,7 +4,6 @@ import type { DropTarget } from '../state/uiStore'
 import { setLiveCameraController } from './cameraRegistry'
 import {
   BUILD_DROP_RADIUS,
-  handleBuildUnitDrop,
   resolveBasePlacementTarget,
   resolveBuildPlacementTarget,
   resolveTransportPlacementTarget,
@@ -20,79 +19,9 @@ function makeTarget(over: Partial<DropTarget> & { id: string }): DropTarget {
   }
 }
 
-describe('handleBuildUnitDrop', () => {
-  beforeEach(() => {
-    useUiStore.setState({ dropTargets: {} })
-    setLiveCameraController(null)
-  })
-  afterEach(() => {
-    setLiveCameraController(null)
-  })
-
-  it('is a no-op when no camera controller is registered', () => {
-    const onDrop = vi.fn()
-    useUiStore.getState().registerDropTarget(makeTarget({ id: 'tarsonis#area0', onDrop }))
-    handleBuildUnitDrop('marine', 10, 20)
-    expect(onDrop).not.toHaveBeenCalled()
-  })
-
-  it('is a no-op when the ground raycast misses (off-map)', () => {
-    setLiveCameraController({ groundHitFromClient: () => null })
-    const onDrop = vi.fn()
-    useUiStore.getState().registerDropTarget(makeTarget({ id: 'tarsonis#area0', onDrop }))
-    handleBuildUnitDrop('marine', 10, 20)
-    expect(onDrop).not.toHaveBeenCalled()
-  })
-
-  it('invokes onDrop with a buildUnit payload on the nearest accepting target within radius', () => {
-    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
-    const near = vi.fn()
-    const far = vi.fn()
-    useUiStore.getState().registerDropTarget(
-      makeTarget({ id: 'tarsonis#area0', worldAnchor: { x: 1, y: 0, z: 0 }, onDrop: near }),
-    )
-    useUiStore.getState().registerDropTarget(
-      makeTarget({ id: 'braken#area0', worldAnchor: { x: BUILD_DROP_RADIUS * 5, y: 0, z: 0 }, onDrop: far }),
-    )
-
-    handleBuildUnitDrop('marine', 10, 20)
-
-    expect(near).toHaveBeenCalledWith({ kind: 'buildUnit', id: 'marine' })
-    expect(far).not.toHaveBeenCalled()
-  })
-
-  it('never drops on a target whose accepts() rejects the payload, even if nearest', () => {
-    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
-    const rejecting = vi.fn()
-    const accepting = vi.fn()
-    useUiStore.getState().registerDropTarget(
-      makeTarget({
-        id: 'tarsonis#area0',
-        worldAnchor: { x: 0.1, y: 0, z: 0 },
-        accepts: () => false,
-        onDrop: rejecting,
-      }),
-    )
-    useUiStore.getState().registerDropTarget(
-      makeTarget({ id: 'tarsonis#area1', worldAnchor: { x: 0.5, y: 0, z: 0 }, onDrop: accepting }),
-    )
-
-    handleBuildUnitDrop('marine', 10, 20)
-
-    expect(rejecting).not.toHaveBeenCalled()
-    expect(accepting).toHaveBeenCalledWith({ kind: 'buildUnit', id: 'marine' })
-  })
-
-  it('is a no-op when every target is out of range', () => {
-    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
-    const onDrop = vi.fn()
-    useUiStore.getState().registerDropTarget(
-      makeTarget({ id: 'tarsonis#area0', worldAnchor: { x: BUILD_DROP_RADIUS * 10, y: 0, z: 0 }, onDrop }),
-    )
-    handleBuildUnitDrop('marine', 10, 20)
-    expect(onDrop).not.toHaveBeenCalled()
-  })
-})
+// [Iteration 14, M2] The `describe('handleBuildUnitDrop', ...)` block that used to live here is
+// deleted along with the function itself (`buildDrop.ts`'s own M2 note) — its one caller,
+// `BuildableUnits.tsx`, no longer exists.
 
 // ── Iteration 4, item 5 (doc .../iteration4/04 §5.1) ─────────────────────────────────────────
 //
@@ -203,20 +132,10 @@ describe('resolveBuildPlacementTarget', () => {
     expect(resolveBuildPlacementTarget('marine', 10, 20)).toBeNull()
   })
 
-  it('agrees with handleBuildUnitDrop about WHICH target wins (one search, two callers)', () => {
-    setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
-    const near = vi.fn()
-    useUiStore.getState().registerDropTarget(
-      area({ id: 'tarsonis#area0', worldAnchor: { x: 1, y: 0, z: 0 }, onDrop: near }),
-    )
-    useUiStore.getState().registerDropTarget(
-      area({ id: 'braken#area0', worldAnchor: { x: 2.4, y: 0, z: 0 }, planetId: 'braken' }),
-    )
-
-    expect(resolveBuildPlacementTarget('marine', 10, 20)?.targetId).toBe('tarsonis#area0')
-    handleBuildUnitDrop('marine', 10, 20)
-    expect(near).toHaveBeenCalledWith({ kind: 'buildUnit', id: 'marine' })
-  })
+  // [Iteration 14, M2] The 'agrees with handleBuildUnitDrop about WHICH target wins' case that
+  // used to close this describe block is deleted with the function it called.
+  // `describe('resolveBasePlacementTarget', ...)`'s own "agrees with resolveBuildPlacementTarget"
+  // case (below) still pins the "one search, two callers" property for the two callers that remain.
 })
 
 // ── Iteration 5, Stream 8 part C (doc 09 §4): parked-base release → planet area ────────────────

@@ -35,14 +35,18 @@ const SRC_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..') //
 
 /** The eight drag systems of [`01-interaction-inventory.md`] §3, minus the combat one (already
  *  correct), plus `usePanZoom` — which is not a token drag but is the other gesture on the map that
- *  a `pointercancel` used to leave wedged. M2's owned list, verbatim. */
+ *  a `pointercancel` used to leave wedged. M2's owned list, verbatim.
+ *
+ * [Iteration 14, M2 — docs/agents/tasks/iteration14/01-current-state.md §3.1] `hud/bottom/
+ * BuildableUnits.tsx` is deleted outright: item 2 of the ask ("Remove the 'Buildable units'
+ * section completely") removes the tile grid AND its per-tile drag (`useUnitBuildDrag`), the one
+ * system this sweep used to check it on. Seven systems remain. */
 const SYSTEMS = [
   'scene/controls/useDragToken.ts',
   'scene/controls/usePanZoom.ts',
   'hud/common/dnd/useDomDrag.ts',
   'hud/build/BuildDragContext.tsx',
   'hud/build/placementDrag.ts',
-  'hud/bottom/BuildableUnits.tsx',
   'hud/setup/SetupStaging.tsx',
   'hud/event/EventCardStaging.tsx',
 ] as const

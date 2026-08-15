@@ -1,30 +1,34 @@
 /**
- * Compact resource summary panel (Iteration 3, 03 §3) — replaces Iteration 2's read-only
- * per-planet resource-card strip (the old ResourceCards.tsx). Shows FOUR fields:
- *   1 Unavailable Workers · 2 Worker Pool (available) · 3 Minerals · 4 Gas
+ * Compact resource summary panel (Iteration 3, 03 §3; reworked Iteration 14, item 3 — docs
+ * .../iteration14/03-resource-overview.md) — replaces Iteration 2's read-only per-planet
+ * resource-card strip (the old ResourceCards.tsx). Shows FOUR fields:
+ *   1 Unavailable Workers · 2 Worker Pool (available) · 3 Crystal · 4 Gas
  * driven entirely by SERVER-PROVIDED numbers (localPlayer.workers + resourceSummary) — the
- * UI never computes a total (cardinal rule). Fields 1 & 2 share ONE worker-pool image (its
- * two labelled halves); fields 3 & 4 draw a value + a placed-worker count over the blank
- * crystal/gas card art. Every overlay position comes from the measured-aspect helpers in
- * resourceLayout.ts — no inline pixel geometry.
+ * UI never computes a total (cardinal rule). Fields 3 & 4 draw a value + a placed-worker
+ * count over the blank crystal/gas card art. Every overlay position comes from the
+ * measured-aspect helpers in resourceLayout.ts — no inline pixel geometry.
  *
- * Iteration 3.1 fix pass:
- *  - item 1: lives INLINE in <BottomBar> now (left of <EventCardsInPlay>), not a fixed
- *    top-of-map overlay — see BottomBar.tsx/HudOverlay.tsx. The "MODULES" placeholder that
- *    used to sit beside these fields is REMOVED entirely (the real module slots already
- *    exist in the bottom bar's left cluster — <ModuleSlots> — this was a confusing
- *    duplicate). The fields are now TWO stacked rows — the worker-pool strip on top, the
- *    crystal + gas fields side by side below it — rather than one flat horizontal row, so
- *    the panel is narrower/taller but still comfortably fits under `--bottom-h` (see
- *    ResourceSummary.css).
- *  - item 3: the "Unavailable Workers" number sits a LITTLE LOWER than the "Worker Pool"
- *    number — the worker-pool art's two labelled halves aren't at the same height (see
- *    resourceLayout.ts's `unavailableWorkerYOffsetPx`). Only the unavailable number moves.
- *  - item 2: the worker-symbol icon is rendered at `--worker-icon-size` (ResourceSummary.css),
- *    doubled from its previous size — see that file's comment.
+ * Iteration 14, item 3 rework (the worker-pool ART strip is gone entirely — this is not a
+ * further tweak of Iteration 3.1's asymmetric-halves compensation, that compensation is
+ * deleted along with the art it existed for):
+ *  - `.resource-summary__workers` is a NEW row above the crystal field: two small hoverable
+ *    halves, each a worker icon with its count overlapping it (not beside it). No background
+ *    art — see ResourceSummary.css. The unavailable half's icon is desaturated/dimmed; its
+ *    NUMBER is not (an unreadable count is not the ask).
+ *  - Gas now renders BELOW crystal — by DOM ORDER (`.resource-summary__resources-column`,
+ *    `flex-direction: column`), not CSS `order` — so the panel is three stacked rows: workers,
+ *    crystal, gas.
+ *  - The panel moved further left: it is now the FIRST child of the bottom HUD's left cluster
+ *    (ahead of the faction panel), and Iteration 14 M2 deletes the buildable-units grid and
+ *    module slots that used to sit between the faction panel and this one. See
+ *    docs/agents/tasks/iteration14/03-resource-overview.md §6.
  *
- * The whole panel is a single click target: clicking (or Enter/Space) anywhere opens the
- * reusable resource <Modal> hosting <ResourceModal> (the cards in detail + worker DnD).
+ * The whole panel is a single click target: clicking (or Enter/Space) anywhere — INCLUDING a
+ * worker half — opens the reusable resource <Modal> hosting <ResourceModal> (the cards in
+ * detail + worker DnD). The worker halves carry only a `title`/`aria-label` (native tooltip,
+ * hover-only reveal, keyboard-reachable via the paired `aria-label`); they add no `onClick` of
+ * their own, so the click reaches `.resource-summary`'s handler exactly like clicking anywhere
+ * else in the panel.
  *
  * Iteration 4, item 1 (docs .../iteration4/01): the modal's open flag was lifted out of local
  * `useState` into `uiStore` so the build overlay can open it too (its payment staging happens
@@ -54,35 +58,27 @@ import {
   depletionLabel,
   RESOURCE_FIELD_ANCHORS,
   resourceFieldHeightPx,
-  unavailableWorkerYOffsetPx,
-  workerPoolHalfCenters,
-  workerPoolHeightPx,
   worstDepletionOfType,
 } from './resourceLayout'
 import './ResourceSummary.css'
 
-const WORKERPOOL_IMG = '/assets/resources/workerpool.png'
 const CRYSTAL_BLANK_IMG = '/assets/resources/crystal-blank.png'
 const GAS_BLANK_IMG = '/assets/resources/gas-blank.png'
 const WORKER_ICON = '/assets/markers/special/worker.png'
 
-/** Rendered widths of the compact fields (px), AT `--ui-scale: 1` — layout knobs (like
- *  handLayout's consts); every DERIVED value (heights, overlay anchors) comes from
- *  resourceLayout's measured-aspect helpers, not from more literals. Sized smaller than the
- *  panel's earlier single-row layout because the panel is now TWO stacked rows (worker-pool row
- *  + resources row, see this file's header comment) — the combined row heights plus the
- *  inter-row gap must still clear comfortably under `--bottom-h`'s smallest clamped value.
+/** Rendered width of the compact crystal/gas fields (px), AT `--ui-scale: 1` — a layout knob
+ *  (like handLayout's consts); every DERIVED value (heights, overlay anchors) comes from
+ *  resourceLayout's measured-aspect helpers, not from more literals.
  *
- *  [live device defect follow-up] These two were the largest unscaled TS terms left after the
- *  CSS-half fix (`bottomBarScaling.test.ts`'s own header) — 120px/108px flat, in a bar whose
- *  content box shrinks to ~64.5px at 852×393. Scaled via `scaledPx` AT THE POINT OF USE below
- *  (doc 03 §2.5's pattern, already followed by `EventCardsInPlay.tsx`/`DrawDiscardPiles.tsx`/
- *  `CardHand.tsx`) — left unchanged here so they keep documenting "what it is at 1×" (hazard
- *  H8: `scaledPx(N, 1) === N`, asserted in `bottomBarScaling.test.ts`). */
-const WORKERPOOL_FIELD_WIDTH_PX = 120
-const RESOURCE_FIELD_WIDTH_PX = 108
+ *  [Iteration 14, item 3] Was 108. The panel is now THREE stacked rows (worker row, crystal,
+ *  gas) instead of two, and its total height must still clear `--bottom-h` at EVERY reference
+ *  viewport — the binding one being 852x393, where `--bottom-h` is 65.5px at `--ui-scale:
+ *  0.546`. 100 is the largest width for which it clears with a margin worth having (3.0px
+ *  there, 7.2px at 1280x720). See docs/agents/tasks/iteration14/03-resource-overview.md §5 and
+ *  this folder's `verify-geometry.mjs`. Scaled via `scaledPx` at the point of use below, as
+ *  before (hazard H8: `scaledPx(N, 1) === N`, so desktop is byte-identical). */
+const RESOURCE_FIELD_WIDTH_PX = 100
 
-const HALF = workerPoolHalfCenters()
 const pct = (fraction: number) => `${fraction * 100}%`
 
 /** One crystal/gas summary field: blank card art with a value (right, type-colored) and a
@@ -151,14 +147,12 @@ export function ResourceSummaryPanel() {
   // subscription: drag start/end only, never per-move.
   const placementDragging = usePlacementStore((s) => s.drag !== null)
 
-  // [live device defect follow-up] `WORKERPOOL_FIELD_WIDTH_PX`/`RESOURCE_FIELD_WIDTH_PX` are the
-  // panel's own two biggest terms and used to never shrink with `--ui-scale` at all — see the
-  // milestone report and `bottomBarScaling.test.ts`'s "fit arithmetic" block. Scaled here, at the
-  // point of use, exactly like `EventCardsInPlay`'s `scaledPx(CARD_W_INPLAY, uiScale)`.
+  // [live device defect follow-up] `RESOURCE_FIELD_WIDTH_PX` used to never shrink with
+  // `--ui-scale` at all — see the milestone report and `bottomBarScaling.test.ts`'s "fit
+  // arithmetic" block. Scaled here, at the point of use, exactly like `EventCardsInPlay`'s
+  // `scaledPx(CARD_W_INPLAY, uiScale)`.
   const uiScale = useUiScale()
-  const workerpoolWidth = scaledPx(WORKERPOOL_FIELD_WIDTH_PX, uiScale)
   const resourceFieldWidth = scaledPx(RESOURCE_FIELD_WIDTH_PX, uiScale)
-  const workerPoolHeight = workerPoolHeightPx(workerpoolWidth)
 
   const openModal = () => openResourceModal('user')
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -178,40 +172,55 @@ export function ResourceSummaryPanel() {
         onClick={openModal}
         onKeyDown={onKeyDown}
       >
-        {/* Fields 1 & 2 — top row: one worker-pool image, two numbers centered in each
-            labelled half. */}
-        <div
-          className="resource-summary__workerpool"
-          style={{ width: workerpoolWidth, height: workerPoolHeight }}
-        >
-          <img
-            className="resource-summary__workerpool-bg"
-            src={WORKERPOOL_IMG}
-            alt=""
-            draggable={false}
-          />
-          <span
-            className="resource-summary__pool-number resource-summary__pool-number--unavailable"
-            style={{
-              left: pct(HALF.unavailable),
-              top: `calc(50% + ${unavailableWorkerYOffsetPx(workerPoolHeight)}px)`,
-            }}
+        {/* Fields 1 & 2 — the worker row, "relatively small": left, the not-available pool
+            (partly greyed-out icon), right, the available pool. No background art — see
+            ResourceSummary.css. Neither half has its own onClick; hover/focus only reveals
+            the native tooltip, and a click still falls through to the panel's own handler.
+
+            [live-rendering defect fix] The icon is a plain `background-image` DIV, not an
+            `<img>`. `markers/special/worker.png` is a 6000x9000 scan whose actual artwork
+            occupies only a fraction of the canvas (measured: x [867,5133], y [2513,6633] —
+            ~71%/46% of the canvas' own width/height); rendered whole via `object-fit: contain`
+            at this row's 22px "relatively small" target, the visible pictogram shrank to
+            roughly 10x10 CSS px — imperceptible, reported as "no worker icon". A background
+            image lets `.resource-summary__workers-icon` (ResourceSummary.css) crop/zoom to the
+            measured content box instead of shrinking the whole mostly-empty canvas — something
+            `object-fit`/`object-position` alone cannot express (they crop to the CONTAINER's
+            aspect ratio, not to an arbitrary sub-rectangle). The existing 52-60px badges
+            elsewhere (`.resource-summary__worker-icon`, unchanged, still plain `<img>`) use the
+            same source and are large enough that the defect is far less pronounced there — out
+            of this fix's scope. See docs/design/ui-design/10-known-limitations.md's
+            "oversized-source-asset" note. */}
+        <div className="resource-summary__workers">
+          <div
+            className="resource-summary__worker-half resource-summary__worker-half--unavailable"
+            title="Unavailable workers"
             aria-label={`Unavailable workers: ${workers.unavailable}`}
           >
-            {workers.unavailable}
-          </span>
-          <span
-            className="resource-summary__pool-number"
-            style={{ left: pct(HALF.available) }}
-            aria-label={`Worker pool: ${workers.available}`}
+            <div
+              className="resource-summary__workers-icon"
+              style={{ backgroundImage: `url(${WORKER_ICON})` }}
+              aria-hidden="true"
+            />
+            <span className="resource-summary__workers-count">{workers.unavailable}</span>
+          </div>
+          <div
+            className="resource-summary__worker-half"
+            title="Available workers"
+            aria-label={`Available workers: ${workers.available}`}
           >
-            {workers.available}
-          </span>
+            <div
+              className="resource-summary__workers-icon"
+              style={{ backgroundImage: `url(${WORKER_ICON})` }}
+              aria-hidden="true"
+            />
+            <span className="resource-summary__workers-count">{workers.available}</span>
+          </div>
         </div>
 
-        {/* Fields 3 & 4 — crystal + gas, side by side in their own row BELOW the worker-pool
-            strip above (Iteration 3.1 restack — see this file's header comment). */}
-        <div className="resource-summary__resources-row">
+        {/* Fields 3 & 4 — crystal, then gas BELOW it (Iteration 14 item 3: DOM order, not CSS
+            `order`), in their own column beneath the worker row above. */}
+        <div className="resource-summary__resources-column">
           <ResourceField
             type="crystal"
             img={CRYSTAL_BLANK_IMG}

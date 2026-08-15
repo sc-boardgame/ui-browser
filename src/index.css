@@ -41,6 +41,18 @@
      moves by a pixel (hazard H8). `--bottom-h`/`--topbar-h` keep their `vh` term as `vh`, NOT
      `dvh` — see the `#app-root` comment below for why (hazard H6). */
   --rail-w: clamp(calc(140px * var(--ui-scale)), 12.5vw, calc(220px * var(--ui-scale)));
+  /* Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §2.2): this token's
+     DECLARATION is unchanged — same clamp, same value, at every viewport — but what it documents
+     is not. It used to be the height of an opaque bar. There is no bar any more: nothing draws a
+     background at this height, and no HUD element is clipped to it — the floating card clusters
+     deliberately overflow past the bottom edge. `--bottom-h` is now a reserve: the height of the
+     screen band at the bottom that the floating HUD occupies, i.e. the answer to "how far up from
+     the bottom edge is the map effectively covered". Five subsystems still ask exactly that
+     question and are untouched by this rename — `scene/camera/cameraController.ts`'s
+     `insetAdjustedTarget`, `--hud-safe-bottom` below, `hud/build/buildLayout.ts`'s
+     `bottomBarHeightPx`, `live/hud/CommandsArea.css`, `hud/setup/SetupRotateButtons.css` — only
+     `hud/PlayBoundary.css`'s frame (the one consumer that really was asking "where does the chrome
+     stop?") moves to clear just `--safe-bottom` + `--hud-gap` instead. */
   --bottom-h: clamp(calc(120px * var(--ui-scale)), 16.5vh, calc(200px * var(--ui-scale)));
   --topbar-h: clamp(calc(40px * var(--ui-scale)), 6vh, calc(56px * var(--ui-scale)));
   --hud-gap: calc(8px * var(--ui-scale));
@@ -148,21 +160,15 @@
   --card-w-inplay: 72px;
   --card-w-draw-discard: 68px;
 
-  /* --- hand sizing (Iteration 2, docs .../iteration2/03-cards-and-hand.md §3.3,
-     reworked) --- documentation mirror of src/hud/common/handLayout.ts, the runtime
-     source of truth. The hand is now compact/inline (its own slot in BottomBar's right
-     cluster, between EventCardsInPlay and DrawDiscardPiles) instead of a centered
-     overlay: at rest it's capped to ~8vw total width (`HAND_MAX_WIDTH_VW_FRACTION`) and
-     heavily overlapped; hovering the hand region spreads it a LITTLE (still
-     overlapping); clicking a card enlarges it persistently via <Card forceEnlarged>,
-     replacing the old hover-driven MTG-Arena focus/enlarge. */
-  --hand-card-w: 84px;
-  --hand-max-fan-w: 8vw;
-  /* Iteration 3 (docs .../iteration3/04-cards-and-hand.md D2): static leftward nudge
-     of the hand's fixed flex slot within BottomBar's right cluster (applied as
-     `margin-right` on `.hud-hand`, see BottomBar.css), so the symmetric hover-spread
-     fan has room to grow rightward without overlapping DrawDiscardPiles. */
-  --hand-shift-left: 28px;
+  /* --- hand sizing --- DELETED, Iteration 14 M6 (docs .../iteration14/06-milestones.md M6
+     done-when 3, hazard H1). `--hand-card-w` and `--hand-max-fan-w` were "documentation mirrors"
+     of `handLayout.ts`; `--hand-shift-left: 28px` was a static nudge that kept the hovered fan
+     off `DrawDiscardPiles`, tuned against an 84px card and a 0.68 hover overlap and wrong at
+     every value this iteration sets. All three are gone rather than retuned: the hand's card
+     width (`bottomCardSizes.ts`'s `handCardWidthPx`), its fan budget (`handLayout.ts`'s
+     `HAND_MAX_WIDTH_VW_FRACTION`) and its clearance from the piles (`handHoverOvershootPx`,
+     applied inline as `.hud-hand`'s `margin-right`) are TS functions of the live viewport, and a
+     CSS custom property duplicating any of them is exactly the mirror hazard H1 names. */
 
   /* --- chrome / visual tokens (see .../03-layout-system.md §5) --- */
   --chrome-bg: #0b0e14;
@@ -249,6 +255,14 @@
      "allowed to overflow" its (smaller, TS-sized) field at scale 1 and is not meant to any more. */
   --worker-icon-size: calc(52px * var(--ui-scale));
   --worker-icon-size-detail: calc(60px * var(--ui-scale));
+
+  /* Iteration 14, item 3. The bottom HUD's worker row reads at a glance beside two resource
+     cards; it is not the modal's drag target (`--worker-icon-size-detail`, 60px) and it is no
+     longer the badge overlaid on a resource card (`--worker-icon-size`, 52px — still used by
+     `.resource-summary__worker-icon`, unchanged). "Relatively small" is the ask, and 22px is
+     what makes the panel's total height fit `--bottom-h` at 852x393, the tightest viewport —
+     see docs/agents/tasks/iteration14/03-resource-overview.md §5. */
+  --worker-icon-size-summary: calc(22px * var(--ui-scale));
 
   /* --- console panel (hookup Phase 2, Stream C, docs .../hookup1-phase2/03 §3.2) --- the
      floating top-right "visualization of ui-console" panel: "relatively small" per the prompt,

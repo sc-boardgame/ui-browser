@@ -1,6 +1,15 @@
 /**
  * PlayBoundary.test.ts — live device defect follow-up.
  *
+ * [Amended, Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §2.3)] Item 1
+ * ("remove the bottom bar entirely… the map viewport should be extended to the bottom of the
+ * screen") moves this frame's BOTTOM edge too, on top of the LEFT/RIGHT fix this file otherwise
+ * documents below: there is no bar left for the frame to clear, so `bottom` drops the `--bottom-h`
+ * term entirely — `calc(var(--safe-bottom) + var(--hud-gap))`, same shape `right` already had. The
+ * floating card clusters are allowed to overlap this decorative, `pointer-events: none` frame,
+ * exactly as they overlap the map itself. `playBoundaryAfter` below is updated to match; `before`
+ * intentionally still uses the OLD bottom formula so the delta stays visible and testable.
+ *
  * Maintainer report, from a real iPhone in landscape: "It is not only the console button but the
  * entire map viewport - it does not stretch over the entire available screen but just stops a few
  * cm away from the end on the left and on the right (few cm away from screen end on the right /
@@ -82,16 +91,19 @@ function playBoundaryBefore(vw: number, vh: number, safe: SafeInsets) {
   return { left, right, top, bottom, width: vw - left - right }
 }
 
-/** The AFTER shape (this fix): left/right no longer read `--safe-left`/`--safe-right` — the box
- *  each was meant to clear (`LeftRail`, and nothing, respectively) never grew by them. Top/bottom
- *  are untouched — `TopBar`/`BottomBar` really do grow by `--safe-top`/`--safe-bottom`. */
+/** The AFTER shape — this file's original fix (left/right no longer read `--safe-left`/
+ *  `--safe-right` — the box each was meant to clear, `LeftRail` and nothing respectively, never
+ *  grew by them) PLUS Iteration 14 M1's bottom-edge move (`02-architecture.md` §2.3): the map now
+ *  runs to the bottom edge, so this frame no longer clears `--bottom-h` at all — only
+ *  `--safe-bottom` (a notched device's home indicator, a real physical obstruction) + `--hud-gap`.
+ *  Top is untouched — `TopBar` really does grow by `--safe-top`. */
 function playBoundaryAfter(vw: number, vh: number, safe: SafeInsets) {
   const scale = computeUiScale(vw, vh)
   const gap = hudGapPx(scale)
   const left = railWPx(vw, scale) + gap
   const right = gap
   const top = topbarHPx(vh, scale) + safe.top + gap
-  const bottom = bottomHPx(vh, scale) + safe.bottom + gap
+  const bottom = safe.bottom + gap
   return { left, right, top, bottom, width: vw - left - right }
 }
 
@@ -99,15 +111,18 @@ describe('live device defect — PlayBoundary frame reaches the screen edges on 
   // ── 1. Regression pins: the exact CSS this fix changed ─────────────────────────────────────
 
   describe('PlayBoundary.css', () => {
-    it('left/right no longer add --safe-left/--safe-right; top/bottom are unchanged', () => {
+    it('left/right no longer add --safe-left/--safe-right; top is unchanged; bottom no longer reads --bottom-h (Iteration 14, M1)', () => {
       const css = readOwnedCss('PlayBoundary.css')
       expect(css).toContain('left: calc(var(--rail-w) + var(--hud-gap));')
       expect(css).toContain('right: var(--hud-gap);')
       expect(css).toContain('top: calc(var(--topbar-h) + var(--safe-top) + var(--hud-gap));')
-      expect(css).toContain('bottom: calc(var(--bottom-h) + var(--safe-bottom) + var(--hud-gap));')
+      // [Iteration 14, M1] Item 1 removes the bar this frame used to clear — the frame's bottom
+      // edge is now just the notch/home-indicator inset plus breathing room.
+      expect(css).toContain('bottom: calc(var(--safe-bottom) + var(--hud-gap));')
       // The removed terms must be gone, not just reformatted elsewhere in the rule.
       expect(css).not.toMatch(/left:\s*calc\([^)]*--safe-left/)
       expect(css).not.toMatch(/right:\s*calc\([^)]*--safe-right/)
+      expect(css).not.toMatch(/bottom:\s*calc\([^)]*--bottom-h/)
     })
   })
 
@@ -127,23 +142,42 @@ describe('live device defect — PlayBoundary frame reaches the screen edges on 
   //    a `+ 0` term changes nothing there — asserted numerically, not assumed. ──────────────────
 
   describe('desktop identity (hazard H8)', () => {
-    it('1280×720, no notch: before and after resolve to the identical box', () => {
+    it('1280×720, no notch: left/right/top/width resolve identically before vs. after; bottom is the iteration-14 delta, by design', () => {
       const before = playBoundaryBefore(1280, 720, NO_NOTCH)
       const after = playBoundaryAfter(1280, 720, NO_NOTCH)
-      expect(after).toEqual(before)
+      // left/right/top/width are this file's original subject (the notch-defect fix) and are
+      // untouched by iteration 14.
+      expect(after.left).toBeCloseTo(before.left, 10)
+      expect(after.right).toBeCloseTo(before.right, 10)
+      expect(after.top).toBeCloseTo(before.top, 10)
+      expect(after.width).toBeCloseTo(before.width, 10)
       expect(before.left).toBeCloseTo(168, 5) // 160 (--rail-w) + 8 (--hud-gap)
       expect(before.right).toBeCloseTo(8, 5)
       expect(before.width).toBeCloseTo(1104, 5)
+      // [Iteration 14, M1] `bottom` is now DELIBERATELY different — item 1 drops the `--bottom-h`
+      // term from this one formula (02 §2.3). `--safe-bottom` is 0px here (no notch), so `after`
+      // resolves to `--hud-gap` alone.
+      expect(before.bottom).toBeCloseTo(128, 5) // 120 (--bottom-h) + 0 + 8 (--hud-gap) — the OLD shape
+      expect(after.bottom).toBeCloseTo(8, 5) // --hud-gap only, no --bottom-h term
     })
 
-    it('any --ui-scale (desktop or shrunk) with every --safe-* at 0px: before === after', () => {
+    it('any --ui-scale (desktop or shrunk) with every --safe-* at 0px: left/right/top/width match before vs. after; bottom differs by exactly --bottom-h', () => {
       for (const [vw, vh] of [
         [1280, 720],
         [1920, 1080],
         [852, 393],
         [393, 852],
       ] as const) {
-        expect(playBoundaryAfter(vw, vh, NO_NOTCH)).toEqual(playBoundaryBefore(vw, vh, NO_NOTCH))
+        const before = playBoundaryBefore(vw, vh, NO_NOTCH)
+        const after = playBoundaryAfter(vw, vh, NO_NOTCH)
+        expect(after.left).toBeCloseTo(before.left, 10)
+        expect(after.right).toBeCloseTo(before.right, 10)
+        expect(after.top).toBeCloseTo(before.top, 10)
+        expect(after.width).toBeCloseTo(before.width, 10)
+        // [Iteration 14, M1] The one deliberate difference at every scale: `before` still adds
+        // `--bottom-h`, `after` no longer does.
+        const scale = computeUiScale(vw, vh)
+        expect(before.bottom - after.bottom).toBeCloseTo(bottomHPx(vh, scale), 10)
       }
     })
   })
@@ -171,10 +205,14 @@ describe('live device defect — PlayBoundary frame reaches the screen edges on 
       expect(after.width).toBeCloseTo(736.767, 2)
 
       expect(after.width - before.width).toBeCloseTo(NOTCH_PX, 5)
-      // Top/bottom genuinely need --safe-*: they stay in the formula and stay unchanged by this fix.
+      // Top genuinely needs --safe-top: it stays in the formula and stays unchanged by this fix.
       expect(after.top).toBeCloseTo(before.top, 10)
-      expect(after.bottom).toBeCloseTo(before.bottom, 10)
-      expect(after.bottom).toBeCloseTo(90.867, 2) // 65.5 (--bottom-h) + 21 (--safe-bottom) + 4.367
+      // [Iteration 14, M1] Bottom is NO LONGER unchanged — item 1 (02 §2.3) drops the
+      // `--bottom-h` term from this one formula, since the map now runs to the bottom edge and
+      // there is no bar left for this frame to clear. `before` keeps the OLD (pre-iteration-14)
+      // shape for comparison; `after` is the new, real one.
+      expect(before.bottom).toBeCloseTo(90.867, 2) // 65.5 (--bottom-h) + 21 (--safe-bottom) + 4.367
+      expect(after.bottom).toBeCloseTo(25.367, 2) // 21 (--safe-bottom) + 4.367 (--hud-gap) only
     })
 
     it('notch on the left edge: left-side gap closes by exactly NOTCH_PX; right is untouched (was already 0)', () => {

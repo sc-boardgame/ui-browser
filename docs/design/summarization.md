@@ -823,6 +823,179 @@ is the *only* place an unassigned unit is ever drawn — and `CombatStagingArea`
 same `COMBAT_UNIT_DESTROYED_TILT` the skirmish slots do, and refuse the drag the filter used to
 refuse for it.
 
+**Iteration 14** turned the bottom bar into a floating HUD, on the maintainer's own six-item ask:
+remove the bar's background so the map runs to the bottom edge; delete the buildable-units grid
+and module slots, keeping only the Inventory button; rebuild the resource overview (no worker-pool
+art, gas below crystal, a small hoverable worker row, moved further left); make every bottom-HUD
+card much larger, with the piles and the hand deliberately overflowing off the bottom edge and
+lifting on interaction; and give the in-play strips (event cards, technologies) the same overflow-
+and-lift treatment, opening the same fixed prominent display on click. Twelve milestones, M1
+running alone (it owns the container every other milestone renders into), the rest across three
+further waves.
+
+The central commitment, stated in the plan and held to in the build: **one overflow mechanism, not
+three.** `src/hud/common/bottomOverflow.ts`'s `hiddenPx`/`visiblePx` over three named specs
+(`PILE_OVERFLOW`, `HAND_OVERFLOW`, `IN_PLAY_OVERFLOW` — one mechanism at three settings) drives the
+piles, the hand, and both in-play strips alike; a card cluster is anchored to the bottom safe-area
+line and each card is pushed down, off-screen, by however much of it should be hidden at the
+current interaction state. This is a deliberate reversal of Iteration 13's own *"we generally want
+to avoid overflow"* stance — the replacement fit invariant, asserted for four clusters at four
+reference viewports in `bottomHudScaling.test.ts`, is **every cluster's RESTING VISIBLE height
+fits inside `--bottom-h`**, not every cluster's raw height. `--bottom-h`'s own `clamp()`
+declaration in `index.css` is byte-identical to before; only its documented meaning changed, from
+"the height of an opaque bar" to "the reserve band the floating HUD occupies" — five subsystems
+outside `hud/bottom/**` (the camera's focus inset, the green play-boundary frame, the left rail's
+own height, `--hud-safe-bottom`, and the Build overlay's drop-band bottom edge) still read the
+same number for exactly that question. Cards grew substantially at the same time: at 1280×720 the
+hand goes 84→111.6px wide, piles 68→104.4px, in-play 72→92.2px — and because the hand's resting
+*visible fraction* rose from 0.15 to 0.55 in the same change, its resting visible card face goes
+from ~19.4px to ~94.7px, a 4.9× jump, which is where *"much larger"* actually comes from more than
+the width increase alone. The prominent display gained a third, fixed anchor
+(`promptEnlargedRect`) that is independent of which card was selected or where its preview sat —
+selecting any of a hand's seven cards now resolves to the identical rect, which is the ask's actual
+*"currently it is slightly relative to the cards position"* complaint resolved. Touch reuses
+Iteration 13's machinery rather than inventing a second one: a tap lifts a cluster, a ~700ms hold
+opens the prominent display, and every behaviour is gated on the pointer type of the event, never
+on viewport width — the one deliberate exception being the phone's centre-cluster compaction,
+which (a genuine finding from the build, not the plan) had to be decided in TypeScript rather than
+CSS, because the centre cluster's position is an inline style and a stylesheet rule at the same
+media query would silently lose to it every time.
+
+**Two deliverables fell between the plan's own milestone boundaries and were absorbed without a
+milestone number**, worth recording since the plan was otherwise followed closely. The centre
+cluster's computed left/right insets (closing the plan's own Q2) were specified as M1's job but
+needed a size table M4 had not yet built; M1 shipped a plain CSS interim instead and a small
+follow-up, informally "M1b," replaced it once M4 landed. The phone compaction block
+(`02-architecture.md` §5) was fully specified in the plan but appeared in no milestone's owned-file
+list, because it spans three components' stylesheets at once; a second follow-up, "M1c," landed it
+— and, in doing so, found the real reason it couldn't simply be pasted in as written: with the
+centre cluster's position already an inline style (from M1b), the plan's own CSS block would have
+compiled clean, read correctly in review, and done nothing, silently overridden by the inline
+style every time. The phone case is decided in TypeScript instead, in the same module that
+computes the desktop insets, so there is exactly one code path deciding that cluster's position on
+every viewport.
+
+Two small inaccuracies in the plan itself were found and corrected during implementation, in the
+same spirit as prior iterations' own deviation ledgers: doc `05`'s §4.1 names
+`CLICK_TRAVEL_THRESHOLD_PX` as the constant `useLongPressHover` cancels a press against, but points
+at the file that actually defines `DRAG_THRESHOLD_PX = 4`; the shipped code uses the latter (the
+one the hook genuinely reads), not the name the doc used. And `handLayout.ts`'s left-cluster width
+contribution in `centreClusterInsets.ts` is ported as literal, measured numbers rather than a
+formula, because neither `FactionPanel.tsx` nor `InventoryButton.tsx` exports a pure width
+function to import — a known, named limitation of that module's own file-scope restriction, not an
+oversight.
+
+Deleting the buildable-units grid retired its one live gesture, the tile→map build drag
+(`live/buildDrop.ts`'s `handleBuildUnitDrop`, its only producer) — verified, not assumed, dead:
+`scene/map/AreaMarkers.tsx`'s two `p.kind === 'buildUnit'` branches were checked against
+`stagingDragHandover.test.tsx` and found unreachable once that producer was gone, so they were
+removed in the same commit rather than left as silent dead code. Everything else that name once
+touched — `resolveBuildPlacementTarget`/`findBuildDropTarget`, `buildDragStore`, `useBuildableNow`,
+and the `'buildUnit'` `DragKind` itself — still has live callers through the richer Staging→map
+placement drag, which already superseded it. Two known, named loose ends came out of the same
+milestone: `resources/workerpool.png` is now unreferenced anywhere in `src/**` (left in the asset
+pipeline deliberately, per the plan's own Q4 default — deleting an asset is a separable, separately
+testable change from deleting the renderer that used it), and `SlotBox.tsx` is now dead code in
+production — kept because pruning it was out of this milestone's file-ownership scope, not because
+`CardPlaceholderFace.tsx` genuinely still uses it (it only *mentions* `SlotBox` in a comment; its
+one real consumer, `ModuleSlots.tsx`, is exactly what item 2 deletes). Both are recorded in
+[`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md).
+
+**Measured green bar**: `npm test` → **318 test files / 6793 tests passing, 269 skipped (7062
+total), 0 failing**; `npx tsc -b --force` clean; `npm run lint` silent; `npm run build` exits 0.
+Baseline at the iteration's start: **308 files / 6539 tests passing**. Documentation is the only
+change in this closing pass — no source file was touched, and every one of the above numbers was
+re-measured against the fully-landed tree, not carried from an earlier milestone's own report.
+
+**M11 — device verification on real iOS and Android hardware — was NOT run, plainly and by
+instruction, not oversight.** It requires `npm run dev -- --host` and a live session on real
+touchscreens, and this documentation pass was instructed not to perform live runs. What that
+leaves unverified is real: [`07-testing.md`](../agents/tasks/iteration14/07-testing.md) §5's
+fourteen-line device script (whether the map truly runs edge-to-edge on a phone, whether the
+phone compaction hides only text and never an affordance, whether a tap/hold sequence on real
+touch hardware behaves the way the jsdom-simulated `pointerType` tests say it does) has no
+executed record — no `device-verification.md` exists for this iteration. The one question no
+automated test can close is the same one the plan named on day one: **whether a hand of large,
+overflowing cards is genuinely usable with a finger on a real phone** — `rest: 0.55`,
+`SELECT_PRESS_MS: 700`, and the tap-to-lift gesture are all numbers the plan itself flagged as the
+ones most likely to need retuning after a live look, and none of them has had one. This repo has a
+documented history — Iterations 4, 7, 8, and Iteration 13's own equivalently-deferred M11/M12 —
+of a live check catching what a fully-green suite could not; treat this iteration's touch/overflow
+behaviour as implemented and unit-tested, not field-verified, until that device pass actually
+happens.
+
+**Seven defects reported from the maintainer testing this build directly in a browser** landed on
+top of the twelve-milestone baseline above, all fixed in commits after the closing docs pass
+recorded there. This is real evidence a fully-green suite did not produce — four of the seven were
+render-time defects invisible to any test that only checked arithmetic — but it is **not** the
+device verification M11 still names as outstanding (below): every one of these seven was found and
+fixed against a desktop browser, and the phone/touch paths this iteration built remain unverified on
+real hardware regardless.
+
+`833830b` fixed the draw/discard piles rendering **completely invisible**: the overflow offset was
+applied twice, because a top-anchored card inside a frame already sized to its own `visiblePx`
+already showed exactly its resting fraction with no transform at all, and the shipped
+`translateY(hiddenPx)` then pushed it down a second time — bottom-anchoring the shift layer (the
+same contract `CardHand`'s own card already implemented) fixed it. `1d6f16a` found the identical bug
+shape in both in-play strips, under-visible rather than invisible (~39% shown, 56px, where the spec
+asks for 70%, 99px, at 1280×720) — same frame/shift fix, but `EventCardsInPlay`'s scroll wrapper
+needed its clip-room padding moved from the bottom (right for a top-anchored card) to the top (right
+once the card is bottom-anchored and `clusterHover` reveals *more* of it than `rest`). `b49007c`
+fixed the new worker-summary icon rendering at ~10×10px: `markers/special/worker.png` is a
+6000×9000 scan whose pictogram occupies only ~22% of the canvas, and `object-fit: contain` into a
+22px box fitted the mostly-empty canvas, not the art — fixed by cropping to the measured content box
+via `background-size`, not by resizing anything. `cfd6ccc` moved the prominent card display from a
+centred fixed anchor to the right edge, on the maintainer's own follow-up ask, reusing the right
+cluster's own `--hud-gap` gutter (`left` at 1280×720: 486.4 → 964.8). `48b9ee8` gave the combat
+hand's cards a 24px hover lift the combat viewport had never had — a new affordance, not a retune.
+`527a351` pulled the faction badge and player name out of the bottom-left cluster and out of the map
+viewport entirely, into the left rail's own screen column (`position: fixed; left: 0; width:
+var(--rail-w)`) — the one element of this floating HUD deliberately not floating over the map —
+enlarged the Inventory button ~30%, swapped Inventory/resource-overview DOM order, and (since the
+old three-member cluster's own overrun no longer exists) retired the phone rule that used to hide
+the faction name, while keeping the one that hides the Inventory label. `be29a76` retuned the hand
+smaller/tighter/deeper on direct feedback — `handCardWidthPx`'s proportional terms and cap down 10%,
+`restOverlap` 0.55→0.60, `HAND_OVERFLOW.rest` 0.55→0.48 — landing at 100.8×155.5px cards with a 75px
+resting-visible slice at 1280×720, and freeing enough of the right cluster's width (694.6→634.0px)
+for the centre strip to fit four in-play cards instead of two.
+
+**Two of these traced to the same undocumented contract, and both are now written down as rules
+rather than left as folklore** — see [`ui-design/05-card-display-model.md`](./ui-design/05-card-display-model.md)'s
+"Two implementation contracts" section for the full account. **(A) Inline styles beat stylesheet
+`:hover` rules**: every card cluster here computes its transform as an inline style in JS, so a
+plain `.foo:hover { transform: ... }` silently does nothing — this is what the phone-compaction
+block, the combat hover lift, and (differently) the pile bug all have in common. The idiom this
+codebase now follows: the inline transform reads a CSS custom property, and the stylesheet's
+`:hover` rule only ever sets the property — `calc(-50% + var(--combat-hand-hover-lift, 0px))`, with
+`:hover` only ever touching `--combat-hand-hover-lift`. **(B) The bottom-anchor contract**: the
+overflow primitive's `hiddenPx`/`visiblePx` pair only means what it says if a card's own bottom edge
+starts flush with the anchor line — a two-layer frame/shift split, shift `position: absolute; bottom:
+0` — because a top-anchored card inside a `visiblePx`-tall frame applies the offset twice. This
+shipped correctly once (the hand) and wrong twice (the piles, the in-play strips) before being
+stated as a contract rather than left implicit. **The testing lesson worth generalizing**: every test
+that missed these bugs was individually correct arithmetic — the pile tests pinned the frame height
+and the transform value, both right, while nothing was on screen; the resource tests pinned the
+panel's total height while the icon rendered at 10×10px. The fixes added tests that resolve a box
+against the viewport edge or assert a non-empty resolved background image — checking the composed
+result, not each contributing number alone — and each was verified to fail on the pre-fix code.
+
+**Measured green bar after all seven**: `npm test` → **319 test files / 6826 tests passing, 269
+skipped (7095 total), 0 failing**; `npx tsc -b --force` clean; `npm run lint` silent; `npm run build`
+exits 0. Against the iteration's own start-of-iteration baseline (308 files / 6539 tests): **+11
+files, +287 tests**. This second documentation pass, like the first, touched no source file.
+
+**M11 — device verification on real iOS and Android hardware — is STILL NOT RUN, plainly and by
+instruction, not oversight, and the seven fixes above do not change that.** They were all found and
+fixed by the maintainer using the running build in a desktop browser, which is real evidence a
+fully-green suite does not produce on its own — and it is evidence of exactly the kind this repo's
+own documented history (Iterations 4, 7, 8, and Iteration 13's own equivalently-deferred M11/M12)
+already says to expect. But it is not a substitute for M11: none of the seven exercised a real
+touchscreen, none of the phone/touch-specific mechanisms this iteration built (`useClusterLift`, the
+700ms hold-to-select, the phone compaction) were touched by this round, and `07-testing.md` §5's
+device script still has no executed record. Treat this iteration's touch/overflow behaviour exactly
+as before this round: **implemented and unit-tested, not field-verified**, until that device pass
+actually happens.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital

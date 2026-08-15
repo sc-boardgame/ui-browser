@@ -1,7 +1,0 @@
-.hud-module-slots {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: calc(4px * var(--ui-scale));
-  padding: 0 var(--space-2);
-  flex-shrink: 0;
-}
