@@ -48,7 +48,8 @@ Both rows are visible in [`bottombar_current.png`](./bottombar_current.png).
 | Symbol | File | Note |
 |---|---|---|
 | `WORKERPOOL_IMG` const + the `<img class="…__workerpool-bg">` | `ResourceSummaryPanel.tsx` | *"Remove the workerpool bg entirely"* |
-| `.resource-summary__workerpool`, `__workerpool-bg`, `__pool-number`, `__pool-number--unavailable` | `ResourceSummary.css` | replaced by §4's rules |
+| `.resource-summary__workerpool`, `__workerpool-bg`, `__pool-number` | `ResourceSummary.css` | replaced by §4's rules |
+| the `__pool-number--unavailable` modifier class + its `unavailableWorkerYOffsetPx` inline `top` | `ResourceSummaryPanel.tsx:194-195` | **not a CSS rule** — `ResourceSummary.css` only defines the base `__pool-number` (`:63`); the modifier exists solely as a second class name in the TSX, and its offset is set inline. It goes at the call site. |
 | `WORKERPOOL_ASSET_PX` | `resourceLayout.ts` | measured aspect of a deleted asset |
 | `workerPoolHeightPx()` | `resourceLayout.ts` | only consumer was the deleted strip |
 | `workerPoolHalfCenters()` | `resourceLayout.ts` | the ¼/¾ anchors of a deleted image |

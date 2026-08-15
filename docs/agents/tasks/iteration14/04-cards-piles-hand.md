@@ -317,7 +317,7 @@ stays exactly as it is.
 
 ### 5.1 The change, in three lines per component
 
-Both components are 20-line files of the same shape, and both change identically:
+Both components are tiny files of the same shape — EventCardsInPlay.tsx is 23 lines, TechnologiesInPlay.tsx is 37 (the extra is mostly doc comment; the code bodies are comparable) — and both change identically:
 
 1. `width` comes from `inPlayCardWidthPx(vw, vh, scale)` instead of `scaledPx(CARD_W_INPLAY, scale)`.
 2. Each card is wrapped in a `translateY(hiddenPx(h, IN_PLAY_OVERFLOW, state))` div, `state` driven

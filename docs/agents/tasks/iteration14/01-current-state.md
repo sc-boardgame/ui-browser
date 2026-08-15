@@ -7,7 +7,7 @@ that commit's.
 
 ## 1. What the bottom bar is today
 
-`src/hud/HudOverlay.tsx:117` mounts `<BottomBar />` as one of eight siblings inside
+`src/hud/HudOverlay.tsx:117` mounts `<BottomBar />` as one of fourteen siblings inside
 `<PopLayerProvider>`. `src/hud/bottom/BottomBar.tsx` is a single flex row:
 
 ```
@@ -33,7 +33,7 @@ that commit's.
 |---|---|---|
 | `FactionPanel` | `.tsx` `.css` | **kept as-is.** Badge `scaledPx(56)` + leader name. |
 | `BuildableUnits` | `.tsx` `.css` `buildableUnitsLayout.ts` + 3 test files | **deleted**, except its Inventory button (`BuildableUnits.tsx:122-143`) → new `InventoryButton.tsx`. See §3. |
-| `ModuleSlots` | `.tsx` `.css` | **deleted outright.** 20 lines, `SlotBox` grid, `[PLACEHOLDER]`, non-interactive. |
+| `ModuleSlots` | `.tsx` `.css` | **deleted outright.** 19 lines, `SlotBox` grid, `[PLACEHOLDER]`, non-interactive. |
 | `ResourceSummaryPanel` | `.tsx`, `ResourceSummary.css`, `resourceLayout.ts` | **rebuilt** — [`03`](./03-resource-overview.md). |
 | `EventCardsInPlay` | `.tsx` `.css` | **reworked** — item 5. Currently `flex: 1 1 auto; min-width: 0`, `<Card width={scaledPx(72)}>` with default hover-enlarge. |
 | `TechnologiesInPlay` | `.tsx` `.css` | **reworked** — item 5. Identical shape to the above, `flex: 0 0 auto`. |
@@ -181,19 +181,19 @@ at `left: calc(var(--rail-w) + var(--hud-gap))` for the same reason
 --hud-safe-bottom: calc(var(--bottom-h) + var(--safe-bottom) + 8px);
 ```
 
-The one line four bar-clearing surfaces anchor to: `buildLayout.ts`'s `RESOURCE_BUILD_PLACEMENT` /
+The one line six bar-clearing surfaces anchor to: `buildLayout.ts`'s `RESOURCE_BUILD_PLACEMENT` /
 `INVENTORY_PLACEMENT`, `--modal-h`, `--console-panel-h`, `live/hud/CommandsArea.css`,
 `hud/setup/SetupRotateButtons.css`, `hud/event/EventCardTray.css`. **Unchanged.** Those surfaces
 must still clear the floating HUD, and `--bottom-h` still measures how tall it is.
 `uiScale.test.ts:202` asserts this declaration verbatim.
 
-### 4.5 `hud/build/buildLayout.ts:517` — `bottomBarHeightPx(viewportH, scale)`
+### 4.5 `hud/build/buildLayout.ts:516` — `bottomBarHeightPx(viewportH, scale)`
 
 A pure TS mirror of `--bottom-h`'s `clamp()`, feeding `mapDropBandPx`'s bottom edge — the free band
 the Staging→map drop and the `'stagingBelow'` card anchor both aim at. **Unchanged in value**; its
 doc comment and the function name need a note (the band's bottom edge is now "the top of the
 floating HUD band", which is the same number for the same reason). `buildLayout.test.ts:768` pins
-the mirror; `:392`/`:475`/`:825` pin derived numbers. Hazard **H1** in that file's own header — a
+the mirror; `:395`/`:475`/`:825` pin derived numbers. Hazard **H1** in that file's own header — a
 mirror that drifts from the CSS — applies unchanged.
 
 ### 4.6 `hud/bottom/bottomBarScaling.test.ts` — 29 KB of fit arithmetic

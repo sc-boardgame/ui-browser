@@ -14,7 +14,7 @@ wave 1   M2  deletions (buildable units, module slots)
          M4  the pure modules (overflow spec + size table)      ← gate for M5/M6/M7
 wave 2   M5  piles          M8  fixed prompt anchor + selection
          M6  hand           M10 fit-test rewrite
-         M7  in-play
+         M7  in-play (lands after M8)
 wave 3   M9  touch                                              ← needs M6 + M7 + M8
 wave 4   M11 device verification                                ← needs everything
          M12 documentation
