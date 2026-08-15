@@ -163,6 +163,65 @@ export function computeHandLayout(
   return { translateX, rotateDeg, zIndex }
 }
 
+/**
+ * PURE. **The inverse of {@link computeHandLayout}**: given a horizontal offset from the fan's
+ * CENTRE (px, positive = right — the same origin and sign `computeHandLayout` returns
+ * `translateX` in), which card index is under it?
+ *
+ * [Live feedback, *"once held … I want to be able to swipe my thumb left and right on the card
+ * hand to immediately swap between the card that is shown prominently"*] This is the scrub
+ * gesture's whole geometry, and it is here — pure, argument-order-matched to `computeHandLayout`,
+ * unit-tested next to it — rather than as DOM hit-testing inside `CardHand.tsx`, for the reason
+ * every other module in this cluster (`bottomCardSizes.ts`, `bottomOverflow.ts`,
+ * `centreClusterInsets.ts`) is: the fan's geometry is already known exactly, and re-discovering it
+ * from `elementFromPoint` would make it discoverable only in a browser. `CardHand` supplies one
+ * number — `clientX` minus the fan's centre — and gets an index back.
+ *
+ * ## Which card is "under" a point, when they overlap
+ *
+ * The fan is deliberately overlapped (`restOverlap` 0.6), and `computeHandLayout` stacks it with a
+ * z-index that RISES with the index, so card `i` is painted over by card `i + 1` and all that is
+ * visible of it is a `step`-wide strip at its left edge. The card the finger is genuinely on is
+ * therefore the TOPMOST one whose box contains the point — the largest `i` with
+ * `centre(i) - cardWidth/2 <= offsetX` — which is exactly what a DOM hit test would return, and
+ * exactly the strip the user can see. (Nearest-centre would be a different, wrong answer: it flips
+ * at the midpoint between two centres, which under a 0.6 overlap is a point buried under the
+ * neighbour that is painted on top of it.)
+ *
+ * Solving `(i - centre) * step <= offsetX + cardWidth/2` for `i` and flooring gives that largest
+ * index in one step, with no loop and no per-card box list.
+ *
+ * ## Total, and clamped rather than "off the end"
+ *
+ * A point past either end of the fan returns the outermost card on that side, not `-1`: a finger
+ * that slides beyond the last card should keep showing the last card, not blank the prominent
+ * display. The one genuinely empty answer, an empty hand, returns `-1` — callers index an array
+ * with this, and `hand[-1]` is `undefined`, which is the honest result rather than a fabricated
+ * card 0.
+ *
+ * @param count how many cards are in the fan
+ * @param offsetX px from the fan's centre, positive right (`clientX - fanCentreClientX`)
+ * @param cfg the same config `computeHandLayout` was given — only `cardWidth` is read
+ * @param step px between card centres: `handRestStep(...)` or `handHoverStep(...)`, whichever
+ *   state the fan is CURRENTLY in (the caller knows; this module deliberately does not)
+ */
+export function handCardIndexAtOffsetX(
+  count: number,
+  offsetX: number,
+  cfg: HandLayoutConfig,
+  step: number,
+): number {
+  if (count <= 0) return -1
+  // `step` is 0 for a single card (`handRestStep`/`handHoverStep` both return 0 at `count <= 1`),
+  // and a non-positive step would otherwise divide by zero or invert the fan. One card: it is the
+  // answer wherever the finger is.
+  if (count === 1 || step <= 0) return 0
+
+  const centre = (count - 1) / 2
+  const index = Math.floor(centre + (offsetX + cfg.cardWidth / 2) / step)
+  return Math.min(Math.max(index, 0), count - 1)
+}
+
 /** Card height, px, derived from `cfg.cardWidth` via the shared card aspect ratio. Used
  * by the component to size the fan's fixed-height container. */
 export function handCardHeight(cfg: HandLayoutConfig): number {

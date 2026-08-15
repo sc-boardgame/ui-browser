@@ -80,8 +80,23 @@
  *    `useClusterLift` (shared with both in-play strips), and it REPLACED the iteration-13
  *    `useLongPressHover` this component used to put on its own container.
  *  - **Hold a card for `SELECT_PRESS_MS`** → the prominent display. The hold gesture did not
- *    disappear; it moved from the container to the card, and got longer so the two are
- *    distinguishable on the same element.
+ *    disappear; it moved from the container to the card. ⚠ [Live feedback, *"the 'hold' on a
+ *    combat card is way too long"* → *"make the hold duration the same as on the event cards
+ *    (inventory view)"*] `SELECT_PRESS_MS` is now an ALIAS of `LONG_PRESS_MS` (400ms) — the same
+ *    hold every other card in the app answers to — not the 700 it shipped as. The claim it shipped
+ *    on, that it had to be longer to stay distinguishable from the cluster's own press, was simply
+ *    wrong: the cluster lift is a TAP and runs no timer at all. See `longPressHover.ts`.
+ *  - **…then keep the finger down and slide left/right** → the SCRUB: the prominent display swaps
+ *    to whichever card the finger is now over, live, without lifting. *"Once held … I want to be
+ *    able to swipe my thumb left and right on the card hand to immediately swap between the card
+ *    that is shown prominently."* The box itself never moves — `enlargeAnchor="prompt"` is one
+ *    fixed rect for every card (`promptEnlargedRect`), so a scrub changes the card INSIDE a
+ *    stationary frame, which is the whole reason this gesture is legible. Which card is under the
+ *    finger comes from `handCardIndexAtOffsetX` — pure fan geometry, the inverse of
+ *    `computeHandLayout` — and not from a DOM hit test, which could not answer it anyway: touch's
+ *    implicit pointer capture pins `e.target` to the card the press began on for the whole
+ *    gesture. No new listener of any kind: the moves arrive on the card's own `onPointerMove`, and
+ *    the writer is `useCardSelection`'s `select` (H4 — one document listener, one global slot).
  *  - **Tap a card** → nothing beyond the cluster lift the tap already produced. `onClick` fires
  *    for touch, so it is gated on `lastPointerTypeRef` (hazard H5).
  *  - **No per-card hover on touch** — `useHoverCapable()`, `(hover: hover)`, a capability gate and
@@ -112,6 +127,7 @@ import {
   DEFAULT_HAND_CONFIG,
   computeHandLayout,
   handCardHeight,
+  handCardIndexAtOffsetX,
   handContainerWidth,
   handHoverOvershootPx,
   handHoverStep,
@@ -185,7 +201,9 @@ export function CardHand() {
   // hand, event cards in play, and technologies in play share ONE `document`-level `pointerdown`
   // listener instead of three competing ones. `uiStore.selectedCardId` is still the single global
   // slot it always was; this component's own behaviour is unchanged.
-  const { selectedCardId, toggle: clickCard } = useCardSelection(containerRef)
+  // `select` (set, never toggle) is the scrub's writer — see `useCardSelection.ts`'s own comment on
+  // it for why a scrub must not go through `toggle`.
+  const { selectedCardId, toggle: clickCard, select: selectCard } = useCardSelection(containerRef)
 
   // [Iteration 14, M9 — 05 §4.1] TAP the hand to lift it, tap again (or outside) to drop it: the
   // ask's *"tapping the general card hand area once: same effect as hovering over the general card
@@ -206,6 +224,30 @@ export function CardHand() {
   // own `pointerdown` and re-checked against the pointer id when the timer fires, so a second
   // finger landing on a different card mid-press can never open the wrong one.
   const pressedCardRef = useRef<{ pointerId: number; id: CardId } | null>(null)
+
+  /**
+   * [Live feedback] *"once held for 0.25 seconds on one card, I want to be able to swipe my thumb
+   * left and right on the card hand to immediately swap between the card that is shown
+   * prominently."* — the SCRUB. (The quoted 0.25s was the ask's first number; the follow-up
+   * replaced it with *"the same as on the event cards (inventory view)"*, i.e. `SELECT_PRESS_MS`,
+   * which is now `LONG_PRESS_MS`. The threshold moved; the gesture hanging off it did not.)
+   *
+   * Non-null exactly while a hold has opened a card and that same
+   * finger is still down; every `pointermove` for `pointerId` then re-derives which card is under
+   * it and swaps the prominent display to that one. `null` again on release/cancel/leave.
+   *
+   * `fanCentreX` is captured ONCE, when the scrub begins, rather than re-measured per move. That is
+   * not a micro-optimisation, it is a correctness property: the fan's footprint
+   * (`handContainerWidth`, rest step only) is constant across every interaction state by
+   * construction — 04 §4.3 — so a mid-scrub re-measure could only ever return the same number, and
+   * capturing it means the scrub cannot be dragged off its own origin by a re-render.
+   *
+   * `lastIndex` starts at `-1` (no card yet applied BY THE SCRUB — the hold's own `clickCard`
+   * already opened the pressed card) so the first move that lands on a different card writes, and
+   * a finger sitting still inside one card's strip writes nothing at 60 Hz.
+   */
+  const scrubRef = useRef<{ pointerId: number; fanCentreX: number; lastIndex: number } | null>(null)
+
   const longPressSelect = useLongPressHover<ReactPointerEvent<HTMLDivElement>>({
     pressMs: SELECT_PRESS_MS,
     onHoverStart: (e) => {
@@ -215,6 +257,17 @@ export function CardHand() {
       // This press opened a card; the `pointerup` that ends it must not ALSO toggle the cluster
       // lift (05 §4.1's "and no long-press select fired on this pointer").
       clusterLift.cancelTap()
+      // …and from here until this finger lifts, it scrubs. Arming it HERE — inside the callback
+      // the press timer fires — is what makes "you can only scrub something you have already
+      // opened" structural rather than a second flag to keep in sync: a press that never reached
+      // `SELECT_PRESS_MS`, or that travelled past `CLICK_TRAVEL_THRESHOLD_PX` first (the hook
+      // cancels its own timer, H5), never gets here and so never scrubs.
+      const rect = containerRef.current?.getBoundingClientRect()
+      scrubRef.current = {
+        pointerId: e.pointerId,
+        fanCentreX: rect === undefined ? 0 : rect.left + rect.width / 2,
+        lastIndex: -1,
+      }
     },
     // ⚠ Deliberate no-op. This hook retracts unconditionally on pointerup — right for a hover,
     // wrong for a selection that must persist until it is dismissed. Do NOT "fix" the hook's
@@ -242,6 +295,54 @@ export function CardHand() {
   // `'cardHover'` (04 §4.4: "no per-card scale-on-hover", and by the same argument no per-card
   // re-spread — a fan that reflows under the pointer is how a hover becomes jittery).
   const step = hovered !== null ? hoverStep : restStep
+
+  /**
+   * [Live feedback — the scrub] Every card's `onPointerMove`, in one place: the long-press hook's
+   * own move handler (which is now a no-op for this press — its timer has already fired, and
+   * `clearTimer` on an unarmed timer does nothing — but stays composed so a press that has NOT yet
+   * opened anything still gets H5's drag-cancels-the-timer rule), followed by the scrub.
+   *
+   * ## No second listener, no DOM hit-testing (H4)
+   *
+   * There is nothing to register: for a touch pointer the browser sets **implicit pointer capture**
+   * on the element that received the `pointerdown`, so every subsequent `pointermove` of that
+   * finger is delivered to the card it started on — *including* the ones whose coordinates are over
+   * a different card. This handler is already bound there. That is also why the answer to "which
+   * card is under the finger" has to come from geometry rather than from `e.target`: `e.target` is
+   * pinned to the card the press began on for the whole gesture, by design.
+   *
+   * `step` is whichever step the fan is rendering with RIGHT NOW (rest, or the wider hover spread
+   * if the hand was tap-lifted before the hold) — read from the render rather than captured at
+   * scrub start, so the geometry the finger is judged against is the geometry on screen.
+   *
+   * ## What it deliberately does not fight
+   *
+   * The container's `clusterLift.onPointerMove` also sees this move (it bubbles) and marks the
+   * press "not a tap" past the travel threshold — which is already true and already forced by
+   * `cancelTap()` at the moment the hold opened the card. And nothing here can clear the selection:
+   * the shared document listener fires on `pointerdown` only, and this whole gesture happens
+   * between one `pointerdown` and its `pointerup`.
+   */
+  const handleCardPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    longPressSelect.onPointerMove(e)
+    const scrub = scrubRef.current
+    if (scrub === null || scrub.pointerId !== e.pointerId) return
+    const index = handCardIndexAtOffsetX(hand.length, e.clientX - scrub.fanCentreX, cfg, step)
+    if (index < 0 || index === scrub.lastIndex) return
+    const id = hand[index]
+    if (id === undefined) return
+    scrub.lastIndex = index
+    // `select`, not `toggle`: scrubbing back over the card the hold opened must keep showing it,
+    // not close it.
+    selectCard(id)
+  }
+
+  /** Release/cancel/leave ends the scrub — and only the scrub. The card it last landed on stays
+   *  selected, exactly as a hold-and-release leaves the held card selected; dismissal is still the
+   *  shared click-away listener's job. */
+  const endScrub = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (scrubRef.current?.pointerId === e.pointerId) scrubRef.current = null
+  }
 
   // `Math.round` to match `<Card>`'s own `Math.round(width * CARD_ASPECT)` exactly — the overflow
   // maths and the element being offset must agree to the pixel, or the card's bottom edge misses
@@ -328,15 +429,22 @@ export function CardHand() {
                   setHovered((prev) => (prev === id ? 'cluster' : prev))
                 }
                 longPressSelect.onPointerLeave(e)
+                endScrub(e)
               }}
               onPointerDown={(e) => {
                 lastPointerTypeRef.current = e.pointerType
                 pressedCardRef.current = { pointerId: e.pointerId, id }
                 longPressSelect.onPointerDown(e)
               }}
-              onPointerMove={longPressSelect.onPointerMove}
-              onPointerUp={longPressSelect.onPointerUp}
-              onPointerCancel={longPressSelect.onPointerCancel}
+              onPointerMove={handleCardPointerMove}
+              onPointerUp={(e) => {
+                longPressSelect.onPointerUp(e)
+                endScrub(e)
+              }}
+              onPointerCancel={(e) => {
+                longPressSelect.onPointerCancel(e)
+                endScrub(e)
+              }}
               onClick={() => {
                 // H5 / 05 §4.3: `onClick` fires for touch too, and on touch a tap must lift the
                 // cluster (it already did, on the container's `pointerup`), NOT select. Only a

@@ -16,9 +16,16 @@
  * Iteration 13 wired `useLongPressHover` onto the hand's CONTAINER, so on touch the cluster lifted
  * after a 400 ms hold. The ask is a **tap**, and 05 §4.1 is explicit that this is a change rather
  * than an addition: the container's long-press is removed, and the hold gesture is re-pointed at
- * the individual CARD (`SELECT_PRESS_MS`, 05 §4.2), where it opens the prominent display. One
- * element, two press durations, two different meanings — which is exactly why `SELECT_PRESS_MS`
- * (700) is longer than `LONG_PRESS_MS` (400) and not equal to it.
+ * the individual CARD (`SELECT_PRESS_MS`, 05 §4.2), where it opens the prominent display.
+ *
+ * ⚠ CORRECTION [live feedback, *"make the hold duration the same as on the event cards (inventory
+ * view)"*]. This paragraph used to end "one element, two press durations, two different meanings —
+ * which is exactly why `SELECT_PRESS_MS` (700) is longer than `LONG_PRESS_MS` (400) and not equal
+ * to it." **That was wrong on its own terms, and the code now says so**: a cluster tap has NO
+ * duration — this hook runs no timer, it only classifies a press that has already ended — so there
+ * was never a second duration on a hand card for the card's own hold to be distinguishable from.
+ * `SELECT_PRESS_MS` is now an alias of `LONG_PRESS_MS` (see that constant's own doc comment). One
+ * element, ONE press duration, and the tap is the gesture that *doesn't* reach it.
  *
  * ## Mouse is untouched — H6, and iteration 13's desktop-identity discipline
  *

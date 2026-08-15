@@ -4,6 +4,7 @@ import {
   HAND_MAX_WIDTH_VW_FRACTION,
   computeHandLayout,
   handCardHeight,
+  handCardIndexAtOffsetX,
   handContainerWidth,
   handHoverOvershootPx,
   handHoverStep,
@@ -354,5 +355,120 @@ describe('handHoverOvershootPx (Iteration 14 — replaces the static --hand-shif
     const overshoot12 = handHoverOvershootPx(12, DEFAULT_HAND_CONFIG)
     expect(overshoot7).toBeGreaterThanOrEqual(overshoot3)
     expect(overshoot12).toBeGreaterThanOrEqual(overshoot7)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// `handCardIndexAtOffsetX` — the inverse of `computeHandLayout`, and the swipe-to-scrub gesture's
+// entire geometry ([live feedback] *"swipe my thumb left and right on the card hand to immediately
+// swap between the card that is shown prominently"*).
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('handCardIndexAtOffsetX (which card is under a point in the fan)', () => {
+  const CFG = DEFAULT_HAND_CONFIG
+
+  it('round-trips every card`s own centre back to its own index — the inverse property', () => {
+    // ⚠ Every card EXCEPT the ones painted over at their own centre. Under a 0.6 overlap the step
+    // (40.4px) is far smaller than the card (101px), so card i's centre sits underneath cards
+    // i+1..i+k; the topmost card there is the right answer, and it is not i. The last card is the
+    // one whose centre nothing covers, and it must round-trip exactly.
+    const count = 7
+    const step = handRestStep(count, CFG)
+    const last = count - 1
+    const { translateX } = computeHandLayout(count, last, CFG, step)
+    expect(handCardIndexAtOffsetX(count, translateX, CFG, step)).toBe(last)
+  })
+
+  it('round-trips EVERY index when the fan does not overlap at all (step >= cardWidth)', () => {
+    // The honest inverse test: with no overlap there is exactly one card over any point, so
+    // "topmost under the finger" and "the card whose box contains it" are the same question.
+    const cfg: HandLayoutConfig = { ...CFG, cardWidth: 40 }
+    const count = 6
+    const step = 60 // > cardWidth: a gapped row, not a fan
+    for (let i = 0; i < count; i++) {
+      const { translateX } = computeHandLayout(count, i, cfg, step)
+      expect(handCardIndexAtOffsetX(count, translateX, cfg, step)).toBe(i)
+    }
+  })
+
+  it('picks the TOPMOST overlapping card — the one whose visible strip the finger is on', () => {
+    const count = 5
+    const cfg: HandLayoutConfig = { ...CFG, cardWidth: 100 }
+    const step = 40 // heavy overlap, like the real rest fan
+    // Card i's centre is (i - 2) * 40; its left edge is 50 further left. The topmost card covering
+    // a point x is the largest i with (i - 2) * 40 - 50 <= x.
+    for (let i = 0; i < count; i++) {
+      const leftEdge = (i - 2) * step - cfg.cardWidth / 2
+      // Just inside this card's own left edge: it is now the frontmost card over that point.
+      expect(handCardIndexAtOffsetX(count, leftEdge + 0.5, cfg, step)).toBe(i)
+      // Just outside it: the card behind it is still the frontmost one there.
+      expect(handCardIndexAtOffsetX(count, leftEdge - 0.5, cfg, step)).toBe(Math.max(0, i - 1))
+    }
+  })
+
+  it('changes index exactly once per `step` of travel — the scrub`s pacing', () => {
+    const count = 7
+    const step = handRestStep(count, CFG)
+    const start = handCardIndexAtOffsetX(count, 0, CFG, step)
+    expect(handCardIndexAtOffsetX(count, step, CFG, step)).toBe(start + 1)
+    expect(handCardIndexAtOffsetX(count, 2 * step, CFG, step)).toBe(start + 2)
+    expect(handCardIndexAtOffsetX(count, -step, CFG, step)).toBe(start - 1)
+  })
+
+  it('is monotonically non-decreasing in x — sliding right can never go backwards', () => {
+    const count = 9
+    const step = handRestStep(count, CFG)
+    let prev = -1
+    for (let x = -400; x <= 400; x += 3) {
+      const index = handCardIndexAtOffsetX(count, x, CFG, step)
+      expect(index).toBeGreaterThanOrEqual(prev)
+      prev = index
+    }
+  })
+
+  it('clamps past either end rather than running off the fan', () => {
+    const count = 7
+    const step = handRestStep(count, CFG)
+    expect(handCardIndexAtOffsetX(count, -100000, CFG, step)).toBe(0)
+    expect(handCardIndexAtOffsetX(count, 100000, CFG, step)).toBe(count - 1)
+  })
+
+  it('never returns an out-of-range index, at any x, for any hand size', () => {
+    for (let count = 1; count <= 12; count++) {
+      const step = handRestStep(count, CFG)
+      for (let x = -600; x <= 600; x += 7) {
+        const index = handCardIndexAtOffsetX(count, x, CFG, step)
+        expect(index).toBeGreaterThanOrEqual(0)
+        expect(index).toBeLessThan(count)
+      }
+    }
+  })
+
+  it('a one-card hand is always index 0 (its step is 0 — no division by it)', () => {
+    expect(handCardIndexAtOffsetX(1, 0, CFG, handRestStep(1, CFG))).toBe(0)
+    expect(handCardIndexAtOffsetX(1, -999, CFG, handRestStep(1, CFG))).toBe(0)
+    expect(handCardIndexAtOffsetX(1, 999, CFG, handRestStep(1, CFG))).toBe(0)
+  })
+
+  it('an EMPTY hand returns -1 — an honest "no card", not a fabricated 0', () => {
+    expect(handCardIndexAtOffsetX(0, 0, CFG, 0)).toBe(-1)
+    expect(handCardIndexAtOffsetX(-3, 12, CFG, 40)).toBe(-1)
+  })
+
+  it('works against the HOVER step too — the fan the scrub actually sees when the hand is lifted', () => {
+    const count = 7
+    const hoverStep = handHoverStep(count, CFG)
+    const restStep = handRestStep(count, CFG)
+    expect(hoverStep).toBeGreaterThan(restStep)
+    // Same physical x, a wider fan: the finger is nearer the fan's centre in card-counts.
+    const x = 3 * restStep
+    expect(handCardIndexAtOffsetX(count, x, CFG, hoverStep)).toBeLessThan(
+      handCardIndexAtOffsetX(count, x, CFG, restStep),
+    )
+  })
+
+  it('is deterministic — same inputs, same output', () => {
+    const step = handRestStep(7, CFG)
+    expect(handCardIndexAtOffsetX(7, 33, CFG, step)).toBe(handCardIndexAtOffsetX(7, 33, CFG, step))
   })
 })

@@ -45,6 +45,17 @@
  *
  * What they can never disagree about is the part that would actually be a bug: the
  * `.hud-card-enlarged` exemption, which is applied ONCE, here, before either job runs.
+ *
+ * ## [Live feedback] The hand's swipe-to-scrub adds a WRITER, not a listener
+ *
+ * *"Once held … I want to be able to swipe my thumb left and right on the card hand to immediately
+ * swap between the card that is shown prominently."* That gesture lives entirely between one
+ * `pointerdown` and its `pointerup`, so it needs nothing from the document listener above — the
+ * moves are delivered to the pressed card by touch's implicit pointer capture and handled on
+ * `CardHand`'s own `onPointerMove`. What it needed from THIS module is a second way to write the
+ * slot: `select` (set) alongside `toggle` (set-or-clear). Both are here, for the reason the
+ * click-away listener is: the set of things that may write `selectedCardId` and the rule that
+ * clears it are one contract, and splitting them across files is how they start disagreeing.
  */
 import { useCallback, useEffect } from 'react'
 import type { RefObject } from 'react'
@@ -135,6 +146,7 @@ export function subscribeDismissPointerDown(listener: (e: PointerEvent) => void)
 export function useCardSelection(containerRef: RefObject<HTMLElement | null>): {
   selectedCardId: CardId | null
   toggle(id: CardId): void
+  select(id: CardId): void
   isSelected(id: CardId): boolean
 } {
   const selectedCardId = useUiStore((s) => s.selectedCardId)
@@ -161,7 +173,29 @@ export function useCardSelection(containerRef: RefObject<HTMLElement | null>): {
     [selectedCardId, setSelectedCardId],
   )
 
+  /**
+   * [Live feedback — the hand's swipe-to-scrub, `CardHand.tsx`] Set the slot, unconditionally.
+   *
+   * Not a variant of `toggle` for a caller that could not be bothered to check: they are different
+   * gestures with different contracts. `toggle` is a CLICK — press the same card twice and the
+   * second one closes it, which is the dismissal a click needs because a click has no other end.
+   * A scrub is one continuous press that happens to pass over many cards, and it ends on release;
+   * routing it through `toggle` would blank the prominent display the moment the finger slid back
+   * over the card it started on, which is precisely the movement the gesture is made of.
+   *
+   * It lives HERE rather than as a direct `useUiStore` write in the component for the reason this
+   * whole module exists (H4): the click-away listener's registry and the slot's writers stay in
+   * one file, so "who may set `selectedCardId`, and what dismisses it" is answerable by reading
+   * one header.
+   */
+  const select = useCallback(
+    (id: CardId) => {
+      setSelectedCardId(id)
+    },
+    [setSelectedCardId],
+  )
+
   const isSelected = useCallback((id: CardId) => selectedCardId === id, [selectedCardId])
 
-  return { selectedCardId, toggle, isSelected }
+  return { selectedCardId, toggle, select, isSelected }
 }
