@@ -1,41 +1,54 @@
 /**
  * Pure logic: the compact, right-side hand fan (docs .../iteration2/03-cards-and-hand.md
- * §3.2, reworked). Given N cards and a card's index, compute its X offset/rotation/
- * z-index for two discrete geometry states — **rest** (heavily overlapped, capped to a
- * small viewport-width budget) and **hover** (a little more spread, still overlapping) —
- * plus the z-index bump for whichever card is CLICK-selected.
+ * §3.2, reworked; sizing re-tuned in Iteration 14, docs
+ * .../iteration14/04-cards-piles-hand.md §4.1). Given N cards and a card's index,
+ * compute its X offset/rotation/z-index for two discrete geometry states — **rest**
+ * (moderately overlapped — Iteration 14 drops the overlap enough that each card's face
+ * is identifiable at a glance, still capped to a small viewport-width budget) and
+ * **hover** (a little more spread, still overlapping) — plus the z-index bump for
+ * whichever card is CLICK-selected.
  *
  * This module intentionally does NOT know about "enlarging" a card anymore — that's
  * `<Card>`'s `forceEnlarged` portal (see Card.tsx), driven by `uiStore.selectedCardId`.
  * All this module computes is where the small, overlapped card sits in the fan.
  *
- * Coordinate convention: the hand renders inline (in `BottomBar`'s right cluster, between
- * `EventCardsInPlay` and `DrawDiscardPiles`), not as a floating/clipped overlay — so
- * there's no `translateYRest`/protrusion/arc-droop/reachability math here anymore (that
- * whole machinery, plus `focusedCardLift`/`handHoverLift`/`focusedCardScale`, was retired
- * along with the centered full-reveal fan). Only a horizontal `translateX` and a subtle
- * fan `rotateDeg` remain.
+ * Coordinate convention: this module is horizontal-only — X offset and rotation. The
+ * hand's VERTICAL overflow (Iteration 14 items 4/5: the hand hangs off the bottom edge
+ * at rest and lifts on hover) is a separate, shared mechanism — `bottomOverflow.ts`'s
+ * `hiddenPx`/`HAND_OVERFLOW` — applied by the component as an additional `translateY`,
+ * not by this module. There's no `translateYRest`/protrusion/arc-droop/reachability math
+ * here (that whole machinery, plus `focusedCardLift`/`handHoverLift`/`focusedCardScale`,
+ * was retired along with the centered full-reveal fan, and Iteration 14 does not bring
+ * it back — the MTG-Arena reference it cites is about size and overflow, not a curved
+ * fan, 04 §4.4). Only a horizontal `translateX` and a subtle fan `rotateDeg` remain.
  */
 import { CARD_ASPECT } from './cardGeometry'
 
 export interface HandLayoutConfig {
-  /** Rest width of a hand card, px. Compact — this hand is not meant to be readable at
-   * rest or on hover; only the click-selected card (rendered full-size via `<Card
-   * forceEnlarged>`) needs to be readable. */
+  /** Rest width of a hand card, px — this default documents "what it is at 1280×720,
+   * `--ui-scale: 1`"; the component always overrides it with the real, viewport-derived
+   * `handCardWidthPx(...)` (`bottomCardSizes.ts`). [Iteration 14] Raised from 84 to 112
+   * alongside `restOverlap` dropping to 0.55 — the resting fan is now meant to be
+   * identifiable at a glance (docs `.../iteration14/04-cards-piles-hand.md` §1, §4.1);
+   * only the click-selected card needs to be FULLY readable. */
   cardWidth: number
   /** Total horizontal budget the RESRT fan may span (center-to-center, first to last
    * card), px — the component derives this from `handMaxFanWidthPx(viewportWidth)`
-   * (≈8vw). Only constrains the rest state; hover is allowed to exceed it a little. */
+   * (`HAND_MAX_WIDTH_VW_FRACTION`). Only constrains the rest state; hover is allowed to
+   * exceed it a little. */
   maxFanWidthPx: number
-  /** 0..1 — how much of each card's width its neighbor covers AT REST. Large (close to
-   * 1) so only a thin sliver of each card shows. */
+  /** 0..1 — how much of each card's width its neighbor covers AT REST. [Iteration 14]
+   * Dropped from 0.85 (a thin sliver) to 0.55 — the sliver becomes a readable card face
+   * (docs `.../iteration14/04-cards-piles-hand.md` §1). */
   restOverlap: number
   /** 0..1 — overlap ON HOVER of the hand region. Smaller than `restOverlap` (cards
    * spread out a little) but still > 0 (cards still overlap — this is not the old
-   * full-reveal fan). */
+   * full-reveal fan). [Iteration 14] Dropped from 0.68 to 0.38 — close to the MTG-Arena
+   * reference image's ~0.19, backed off so the fan stays right-of-centre (04 §4.1). */
   hoverOverlap: number
   /** Clamp on total rotation spread (deg) across the whole fan, for a subtle fanned-hand
-   * look. Kept small — this is flavor, not the old wide MTG-Arena fan. */
+   * look. [Iteration 14] Raised from 6 to 10 — a more visible fan, still far short of
+   * the MTG-Arena reference's wide arc (04 §4.1). */
   maxRotateDeg: number
 }
 
@@ -48,35 +61,39 @@ export interface HandCardLayout {
   zIndex: number
 }
 
-/** Fraction of the viewport width the RESTING hand may occupy (the ~8vw ask). Exported
- * so both the component and tests derive the same budget from a viewport width. */
-export const HAND_MAX_WIDTH_VW_FRACTION = 0.08
+/** Fraction of the viewport width the RESTING hand may occupy — the rest fan's span
+ * budget (docs `.../iteration14/04-cards-piles-hand.md` §4.1; §2.3's "right cluster ≈
+ * 54%" falls out of this). [Iteration 14] Raised from 0.08 to 0.26 alongside the wider
+ * cards and lower overlap. Exported so both the component and tests derive the same
+ * budget from a viewport width. */
+export const HAND_MAX_WIDTH_VW_FRACTION = 0.26
 
 /** Derives the rest fan's pixel width budget from the current viewport width — the "the
- * component passes in the actual pixel budget from 8vw" seam. Pure so it's unit-testable
+ * component passes in the actual pixel budget from vw" seam. Pure so it's unit-testable
  * without touching `window`. */
 export function handMaxFanWidthPx(viewportWidth: number): number {
   return viewportWidth * HAND_MAX_WIDTH_VW_FRACTION
 }
 
 export const DEFAULT_HAND_CONFIG: HandLayoutConfig = {
-  cardWidth: 84,
+  cardWidth: 112,
   // Matches handMaxFanWidthPx(1280) — a plausible default viewport — so the shipped
   // default is self-consistent; the component always overrides with the real value.
   maxFanWidthPx: 1280 * HAND_MAX_WIDTH_VW_FRACTION,
-  restOverlap: 0.85,
-  hoverOverlap: 0.68,
-  maxRotateDeg: 6,
+  restOverlap: 0.55,
+  hoverOverlap: 0.38,
+  maxRotateDeg: 10,
 }
 
 /** Highest base z-index at rest (rightmost/topmost card in the stack). */
 const BASE_Z_INDEX = 1000
 
 /**
- * Step (px) between card centers AT REST. Constrained by BOTH a heavy-overlap floor
- * (`cardWidth * (1 - restOverlap)`, small) and the `maxFanWidthPx` budget spread across
+ * Step (px) between card centers AT REST. Constrained by BOTH an overlap-derived
+ * ceiling (`cardWidth * (1 - restOverlap)`) and the `maxFanWidthPx` budget spread across
  * `count - 1` gaps — whichever is smaller wins, so the rest fan can never exceed the
- * ~8vw budget even for large hands, and is always heavily overlapped for small ones.
+ * `HAND_MAX_WIDTH_VW_FRACTION` budget even for large hands, and never exceeds the
+ * overlap ceiling for small ones.
  */
 export function handRestStep(count: number, cfg: HandLayoutConfig): number {
   if (count <= 1) return 0
@@ -139,18 +156,32 @@ export function handCardHeight(cfg: HandLayoutConfig): number {
  *
  * Deliberately takes no `step`/hover-state input: it is ALWAYS derived from
  * `handRestStep`, never `handHoverStep`. That's the fix for the bug where hovering the
- * hand grew this width, which — because the hand is a flex item in `BottomBar`'s right
- * cluster — reflowed its siblings (`EventCardsInPlay`, `DrawDiscardPiles`) sideways.
- * The component now sizes BOTH `.hud-hand` (the fixed flex slot) and `.hud-hand__fan`
- * from this single rest-only value, in both interaction states, and lets the hovered
- * fan's per-card `translateX` (still computed from `handHoverStep`) overflow that fixed
- * box via `overflow: visible` instead of growing it — so hovering spreads the cards
- * symmetrically about the fan's own center without moving anything else in the bar.
+ * hand grew this width. [Iteration 14, docs `.../iteration14/04-cards-piles-hand.md`
+ * §4.3] The REASON changes even though the value doesn't: the hand is no longer a flex
+ * item with siblings to reflow (it lives in its own absolutely-positioned cluster,
+ * `02-architecture.md` §1.2) — this rest-derived width is now the hand's on-screen
+ * footprint, and it is what the right cluster's total width (alongside the piles) is
+ * computed from. The hovered fan's per-card `translateX` (still computed from
+ * `handHoverStep`) overflows that footprint via `overflow: visible` rather than growing
+ * it — see `handHoverOvershootPx` below for how far.
  */
 export function handContainerWidth(count: number, cfg: HandLayoutConfig): number {
   const step = handRestStep(count, cfg)
   const fanSpan = count > 0 ? Math.abs(computeHandLayout(count, count - 1, cfg, step).translateX) * 2 : 0
   return Math.max(cfg.cardWidth, Math.round(fanSpan + cfg.cardWidth))
+}
+
+/**
+ * PURE. How far past `handContainerWidth`'s edge the HOVERED fan reaches, per side (px).
+ * `CardHand` applies it as the hand's own right margin, so the widest hover spread still
+ * clears `DrawDiscardPiles` (docs `.../iteration14/04-cards-piles-hand.md` §4.3).
+ * Replaces the static `--hand-shift-left: 28px`, which was tuned against a 0.68 hover
+ * overlap and an 84px card and is wrong at every value this iteration sets.
+ */
+export function handHoverOvershootPx(count: number, cfg: HandLayoutConfig): number {
+  if (count <= 1) return 0
+  const hoverSpan = (count - 1) * handHoverStep(count, cfg) + cfg.cardWidth
+  return Math.max(0, Math.round((hoverSpan - handContainerWidth(count, cfg)) / 2))
 }
 
 function clamp(value: number, min: number, max: number): number {

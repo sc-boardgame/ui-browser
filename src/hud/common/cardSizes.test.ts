@@ -19,9 +19,12 @@ describe('CARD_W_EVENT_TRAY (R2 — "not too large, so several fit next to each 
     expect(fourCardsWidth).toBeLessThan(MIN_VIEWPORT_WIDTH_16_9 * 0.8)
   })
 
-  it('is smaller than the combat hand rest width\'s READABILITY use case would need at full reveal, but bigger than the small reference strips (CARD_W_INPLAY/CARD_W_DRAW_DISCARD) — this row is meant to be read, unlike those', async () => {
-    const { CARD_W_INPLAY, CARD_W_DRAW_DISCARD } = await import('./cardSizes')
-    expect(CARD_W_EVENT_TRAY).toBeGreaterThan(CARD_W_INPLAY)
-    expect(CARD_W_EVENT_TRAY).toBeGreaterThan(CARD_W_DRAW_DISCARD)
+  it('is smaller than the combat hand rest width\'s READABILITY use case would need at full reveal, but bigger than the bottom-HUD\'s small reference strips (bottomCardSizes.ts\'s inPlayCardWidthPx/pileCardWidthPx) — this row is meant to be read, unlike those', async () => {
+    // [Iteration 14, M4] CARD_W_INPLAY/CARD_W_DRAW_DISCARD moved out of this file to
+    // viewport-derived functions; re-point the comparison at those, at the documented
+    // desktop reference viewport (1280x720, scale 1 — hazard H8 desktop identity).
+    const { inPlayCardWidthPx, pileCardWidthPx } = await import('./bottomCardSizes')
+    expect(CARD_W_EVENT_TRAY).toBeGreaterThan(inPlayCardWidthPx(1280, 720, 1))
+    expect(CARD_W_EVENT_TRAY).toBeGreaterThan(pileCardWidthPx(1280, 720, 1))
   })
 })

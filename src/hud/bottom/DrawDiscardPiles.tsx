@@ -19,13 +19,17 @@
  * file's own comment. `discardTopId` is absent ONLY when the discard is genuinely empty, in which
  * case this renders a neutral empty/placeholder slot with the count, NOT a face-down back (there
  * is no "hidden" discard card to represent).
+ *
+ * [Iteration 14, M4] Width source swapped from the flat `CARD_W_DRAW_DISCARD` constant to
+ * the viewport-derived `pileCardWidthPx` (`bottomCardSizes.ts`) — call-site plumbing only.
+ * No overflow/label-reposition/count-badge rework here — that is M5's.
  */
 import { useGameStore } from '../../state/gameStore'
-import { useUiScale, scaledPx } from '../../state/uiScale'
+import { useUiScale } from '../../state/uiScale'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
 import { CardBack } from '../common/CardBack'
 import { Card } from '../common/Card'
-import { CARD_W_DRAW_DISCARD } from '../common/cardSizes'
+import { pileCardWidthPx } from '../common/bottomCardSizes'
 import { CARD_ASPECT } from '../common/cardGeometry'
 import './DrawDiscardPiles.css'
 
@@ -36,7 +40,11 @@ export function DrawDiscardPiles() {
   const localPlayerId = useGameStore((s) => s.localPlayerId)
   const players = useGameStore((s) => s.players)
   const uiScale = useUiScale()
-  const pileWidth = scaledPx(CARD_W_DRAW_DISCARD, uiScale)
+  const pileWidth = pileCardWidthPx(
+    typeof window === 'undefined' ? 1280 : window.innerWidth,
+    typeof window === 'undefined' ? 720 : window.innerHeight,
+    uiScale,
+  )
 
   const localPlayer = players.find((p) => p.id === localPlayerId)
   // `undefined` (not the generic shared back) when the local player isn't resolvable yet —

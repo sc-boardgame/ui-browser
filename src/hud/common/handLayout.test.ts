@@ -5,6 +5,7 @@ import {
   computeHandLayout,
   handCardHeight,
   handContainerWidth,
+  handHoverOvershootPx,
   handHoverStep,
   handMaxFanWidthPx,
   handRestStep,
@@ -12,14 +13,16 @@ import {
 import type { HandLayoutConfig } from './handLayout'
 import { CARD_ASPECT } from './cardGeometry'
 
-describe('handMaxFanWidthPx (the ~8vw budget)', () => {
+describe('handMaxFanWidthPx (the rest fan span budget)', () => {
   it('derives the pixel budget as a fixed fraction of viewport width', () => {
     expect(handMaxFanWidthPx(1000)).toBeCloseTo(1000 * HAND_MAX_WIDTH_VW_FRACTION)
     expect(handMaxFanWidthPx(1920)).toBeCloseTo(1920 * HAND_MAX_WIDTH_VW_FRACTION)
   })
 
-  it('is ~8% of viewport width', () => {
-    expect(HAND_MAX_WIDTH_VW_FRACTION).toBeCloseTo(0.08)
+  it('[Iteration 14 re-tune] is ~26% of viewport width, not the old ~8vw budget', () => {
+    // docs .../iteration14/04-cards-piles-hand.md §4.1: raised from 0.08 to 0.26 alongside the
+    // wider cards and lower overlap — §2.3's "right cluster ≈ 54%" falls out of this.
+    expect(HAND_MAX_WIDTH_VW_FRACTION).toBeCloseTo(0.26)
   })
 })
 
@@ -32,11 +35,18 @@ describe('handRestStep — heavy overlap, budget-capped', () => {
     }
   })
 
-  it('produces heavy overlap — the rest step is much smaller than the card width', () => {
-    for (const count of [2, 3, 7, 12]) {
+  it('[Iteration 14 re-tune] produces a MODERATE overlap now, not the old heavy sliver — the rest step approaches the overlap-derived ceiling for hands small enough that the budget does not bind', () => {
+    // Was: "the rest step is much smaller than the card width" (restOverlap 0.85, step <
+    // cardWidth * 0.3). Iteration 14 drops restOverlap to 0.55 specifically so the resting
+    // fan is a readable card face, not a sliver (docs .../iteration14/04-cards-piles-hand.md
+    // §1) — so the step is now noticeably CLOSER to the card width for small hands.
+    const overlapStep = DEFAULT_HAND_CONFIG.cardWidth * (1 - DEFAULT_HAND_CONFIG.restOverlap)
+    for (const count of [2, 3, 7]) {
       const step = handRestStep(count, DEFAULT_HAND_CONFIG)
-      expect(step).toBeLessThan(DEFAULT_HAND_CONFIG.cardWidth * 0.3)
+      expect(step).toBeCloseTo(overlapStep)
     }
+    // A big enough hand still hits the maxFanWidthPx budget instead and tightens further.
+    expect(handRestStep(20, DEFAULT_HAND_CONFIG)).toBeLessThan(overlapStep)
   })
 
   it('never exceeds the overlap-derived ceiling, even for very few cards', () => {
@@ -84,12 +94,18 @@ describe('handHoverStep — a little more spread, still overlapping', () => {
     }
   })
 
-  it('is only a MODEST extension over rest, not the old full-reveal spread', () => {
-    // Hover should still be much closer to rest than to a fully-uncovered card.
+  it('[Iteration 14 re-tune] is a wider extension over rest than before, but still not the old full-reveal spread', () => {
+    // Was: "hover < cardWidth * 0.5" (hoverOverlap 0.68). Iteration 14 drops hoverOverlap to
+    // 0.38 — deliberately closer to the MTG-Arena reference's ~0.19 overlap, backed off so the
+    // fan stays right-of-centre (docs .../iteration14/04-cards-piles-hand.md §4.1) — so the
+    // hover step is now noticeably WIDER relative to the card width than it used to be. It
+    // must still be less than a full, non-overlapping card width, and still less than a whole
+    // card's width away from rest.
     const count = 7
     const rest = handRestStep(count, DEFAULT_HAND_CONFIG)
     const hover = handHoverStep(count, DEFAULT_HAND_CONFIG)
-    expect(hover).toBeLessThan(DEFAULT_HAND_CONFIG.cardWidth * 0.5)
+    expect(hover).toBeGreaterThan(rest)
+    expect(hover).toBeLessThan(DEFAULT_HAND_CONFIG.cardWidth)
     expect(hover - rest).toBeLessThan(DEFAULT_HAND_CONFIG.cardWidth)
   })
 
@@ -260,5 +276,54 @@ describe('the hovered fan overflows the fixed container symmetrically (D2)', () 
     const first = computeHandLayout(count, 0, cfg, hoverStep)
     const last = computeHandLayout(count, count - 1, cfg, hoverStep)
     expect(last.translateX).toBeCloseTo(-first.translateX)
+  })
+})
+
+describe('handHoverOvershootPx (Iteration 14 — replaces the static --hand-shift-left: 28px)', () => {
+  it('is zero for a zero or single-card hand — no fan to overflow', () => {
+    expect(handHoverOvershootPx(0, DEFAULT_HAND_CONFIG)).toBe(0)
+    expect(handHoverOvershootPx(1, DEFAULT_HAND_CONFIG)).toBe(0)
+  })
+
+  it('is >= 0 for every count from 0 to 12', () => {
+    for (let count = 0; count <= 12; count++) {
+      expect(handHoverOvershootPx(count, DEFAULT_HAND_CONFIG)).toBeGreaterThanOrEqual(0)
+    }
+  })
+
+  it('is >= 0 across a range of configs as well, not just the default', () => {
+    const configs: HandLayoutConfig[] = [
+      DEFAULT_HAND_CONFIG,
+      { ...DEFAULT_HAND_CONFIG, cardWidth: 60 },
+      { ...DEFAULT_HAND_CONFIG, cardWidth: 175, hoverOverlap: 0.1 },
+      { ...DEFAULT_HAND_CONFIG, maxFanWidthPx: 40 },
+    ]
+    for (const cfg of configs) {
+      for (let count = 0; count <= 12; count++) {
+        expect(handHoverOvershootPx(count, cfg)).toBeGreaterThanOrEqual(0)
+      }
+    }
+  })
+
+  it('matches the hover-span-minus-container-width formula, halved and floored at zero', () => {
+    const count = 7
+    const cfg = DEFAULT_HAND_CONFIG
+    const hoverSpan = (count - 1) * handHoverStep(count, cfg) + cfg.cardWidth
+    const expected = Math.max(0, Math.round((hoverSpan - handContainerWidth(count, cfg)) / 2))
+    expect(handHoverOvershootPx(count, cfg)).toBe(expected)
+  })
+
+  it('is deterministic — same inputs, same output', () => {
+    expect(handHoverOvershootPx(7, DEFAULT_HAND_CONFIG)).toBe(
+      handHoverOvershootPx(7, DEFAULT_HAND_CONFIG),
+    )
+  })
+
+  it('grows (or holds) as the hand grows — a bigger fan overflows its rest footprint at least as much', () => {
+    const overshoot3 = handHoverOvershootPx(3, DEFAULT_HAND_CONFIG)
+    const overshoot7 = handHoverOvershootPx(7, DEFAULT_HAND_CONFIG)
+    const overshoot12 = handHoverOvershootPx(12, DEFAULT_HAND_CONFIG)
+    expect(overshoot7).toBeGreaterThanOrEqual(overshoot3)
+    expect(overshoot12).toBeGreaterThanOrEqual(overshoot7)
   })
 })

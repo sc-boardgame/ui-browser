@@ -15,17 +15,26 @@
  * a CONSEQUENCE of a purchase, observed on the next re-seed like every other state change (no
  * client-side event-folding, hookup guide §2.4) — buying it (the Technology page, doc 10 §3-§7)
  * is the whole interaction.
+ *
+ * [Iteration 14, M4] Width source swapped from the flat `CARD_W_INPLAY` constant to the
+ * viewport-derived `inPlayCardWidthPx` (`bottomCardSizes.ts`) — call-site plumbing only,
+ * same shape as `EventCardsInPlay`'s own swap. No overflow/hover/click rework here —
+ * that is M7's.
  */
 import { useGameStore } from '../../state/gameStore'
-import { useUiScale, scaledPx } from '../../state/uiScale'
+import { useUiScale } from '../../state/uiScale'
 import { Card } from '../common/Card'
-import { CARD_W_INPLAY } from '../common/cardSizes'
+import { inPlayCardWidthPx } from '../common/bottomCardSizes'
 import './TechnologiesInPlay.css'
 
 export function TechnologiesInPlay() {
   const playAreaTechnologies = useGameStore((s) => s.localPlayer.playAreaTechnologies)
   const uiScale = useUiScale()
-  const scaledCardWidth = scaledPx(CARD_W_INPLAY, uiScale)
+  const scaledCardWidth = inPlayCardWidthPx(
+    typeof window === 'undefined' ? 1280 : window.innerWidth,
+    typeof window === 'undefined' ? 720 : window.innerHeight,
+    uiScale,
+  )
 
   return (
     <div className="hud-technologies-in-play" aria-label="Technologies in play">
