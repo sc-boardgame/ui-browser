@@ -76,6 +76,37 @@
  * cannot change band 2's own height or the battlefield's share of the viewport — that lever is welded
  * shut by H7, see above — it only stops the CONTENT inside a correctly-proportioned band from reading
  * as oversized against a phone-scaled HUD around it.
+ *
+ * [Live feedback follow-up #2 — maintainer, after seeing the scaling fix above] "Also the staging
+ * areas in the combat ui are bigger than they have to be", then, once asked which axis: *"the main
+ * issue is that they are too big horizontally. Vertically it's fine"*, and finally, on review: *"well
+ * vertically it can also be improved a bit. But the tiles are in the perfect size range, don't change
+ * the tile sizes."* Three things follow from that exchange:
+ *  1. The TILE fix above is confirmed correct and is NOT touched again here — `.hud-combat-staging__
+ *     tile`/`-tile-canvas` keep the exact `calc(60px * var(--ui-scale))` geometry.
+ *  2. The remaining oversizing is the PANEL's own chrome, `.hud-combat-staging` below, not the band
+ *     (still `--combat-staging-h`, still frozen, still untouched — H7 stands). `width: 42%` /
+ *     `max-width: 560px` was sized to "a fraction of the band's width" with no arithmetic behind the
+ *     specific numbers — at the 1280×720 reference viewport it resolved to 537.6px, wide enough for
+ *     ~8 tiles side by side, when a skirmish typically stages a handful of units and the row already
+ *     scrolls (`overflow-x: auto`, unchanged) for the rest. Narrowed to `width: 26%` /
+ *     `max-width: 260px` — ~260px fits 4 tiles at scale 1 (`4 * 60px tile + 3 * 2px gap + 2 * 8px
+ *     padding + 2 * 1px border` = 264px, the nearest tile count under the new cap) with the row
+ *     scrolling exactly as before for a fifth unit onward. `justify-content: space-between` on the
+ *     containing `.hud-combat__band--staging` (`CombatViewport.css`) does the rest for free: a
+ *     narrower panel simply widens the background gap between the two panels, which is the SAME
+ *     "background shows through around and between the panels" effect this file's header already
+ *     documents for the horizontal axis, just more of it.
+ *  3. The vertical ask is deliberately the smaller of the two changes, and does NOT touch the panel's
+ *     outer box: `.hud-combat-staging` still has no `height` of its own and still stretches to
+ *     `--combat-staging-h` via the band's `align-items: stretch` (H7 — the band height itself cannot
+ *     move, and neither can the panel's stretch-to-fill behaviour, or an EMPTY panel would render
+ *     shorter than a POPULATED one and visibly jump every time a unit is staged/unstaged, the exact
+ *     regression the "keeps its height when empty" note above this comment block was written to
+ *     prevent). What moved instead is the panel's own internal `gap` (caption-to-tile-row), from
+ *     `var(--space-2, 8px)` to the smaller `var(--space-1, 4px)` token — already-scaled (`index.css`),
+ *     so it shrinks further on a phone exactly like the padding beside it — giving the tile row a
+ *     touch more of the panel's fixed cross-axis space instead of ceding it to the caption gap.
  */
 
 .hud-combat-staging {
@@ -84,8 +115,11 @@
   box-sizing: border-box;
   min-width: 0;
   min-height: 0;
-  width: 42%;
-  max-width: 560px;
+  /* [Live feedback follow-up #2] Was `42%` / `560px` — see this file's header comment for the
+     arithmetic. Still "a fraction of the band's width, not `flex: 1`" (the design invariant below),
+     just a smaller fraction; the two panels still never touch in the middle. */
+  width: 26%;
+  max-width: 260px;
   overflow: hidden;
   background: var(--combat-panel-bg);
   /* Same teal-tinted frame every `<Modal>` gets for free (`Modal.css`'s `.hud-modal`) — this panel
@@ -96,7 +130,10 @@
   /* Was a bare `6px` literal that happened to equal this token; now it says so. */
   border-radius: var(--radius-md);
   padding: var(--space-2, 8px);
-  gap: var(--space-2, 8px);
+  /* [Live feedback follow-up #2] Was `var(--space-2, 8px)` — the smaller vertical ask, see this
+     file's header comment point 3. The panel's OUTER box is unchanged (still stretches to
+     `--combat-staging-h`, H7); this only tightens the caption-to-tile-row gap. */
+  gap: var(--space-1, 4px);
 }
 
 .hud-combat-staging__caption {

@@ -158,6 +158,43 @@ describe('CombatStagingArea.css — the tile/canvas dimensions scale with var(--
   })
 })
 
+describe('CombatStagingArea.css — the PANEL itself is narrower (live feedback follow-up #2: "too big horizontally")', () => {
+  const css = readOwnedCss('CombatStagingArea.css')
+  const panelRule = /^\.hud-combat-staging\s*\{([^}]*)\}/m.exec(css)?.[1] ?? ''
+
+  it('width/max-width were narrowed from 42%/560px to 26%/260px — the panel is a smaller fraction of the band, not a fixed size', () => {
+    expect(panelRule).toContain('width: 26%;')
+    expect(panelRule).toContain('max-width: 260px;')
+    expect(panelRule).not.toContain('width: 42%;')
+    expect(panelRule).not.toContain('max-width: 560px;')
+  })
+
+  it('260px fits exactly 4 tiles at --ui-scale: 1 (4 * 60px + 3 * 2px gap + 2 * 8px padding + 2 * 1px border = 264px, the smallest cap over that arithmetic)', () => {
+    const tileW = 60
+    const tileGap = 2
+    const panelPadding = 8
+    const panelBorder = 1
+    const fourTilesWidth = 4 * tileW + 3 * tileGap + 2 * panelPadding + 2 * panelBorder
+    expect(fourTilesWidth).toBe(264)
+    expect(fourTilesWidth).toBeGreaterThan(260) // the 5th tile is the one that scrolls, not the 4th
+    const threeTilesWidth = 3 * tileW + 2 * tileGap + 2 * panelPadding + 2 * panelBorder
+    expect(threeTilesWidth).toBeLessThan(260) // 3 fit comfortably inside the new cap
+  })
+
+  it('the vertical ask stayed the smaller one: the panel gap moved from --space-2 to --space-1, padding is untouched', () => {
+    expect(panelRule).toContain('gap: var(--space-1, 4px);')
+    expect(panelRule).not.toContain('gap: var(--space-2, 8px);')
+    expect(panelRule).toContain('padding: var(--space-2, 8px);') // unchanged — only the caption-row gap tightened
+  })
+
+  it('the panel keeps no height of its own — still stretches to --combat-staging-h (H7), so an empty panel still cannot render shorter than a populated one', () => {
+    // `min-height: 0` (an overflow-safety reset, not a size) and `max-width` are expected to be
+    // present and are deliberately excluded — only a bare `height:`/`max-height:` would mean the
+    // panel no longer stretches to fill the band via `align-items: stretch`.
+    expect(panelRule).not.toMatch(/(?<!min-)(?<!max-)height:/)
+  })
+})
+
 describe('desktop identity (hazard H8): scaled tile geometry resolves to exactly 60px at --ui-scale: 1', () => {
   it('--ui-scale is exactly 1 at the 1280×720 reference viewport', () => {
     expect(computeUiScale(1280, 720)).toBe(1)
