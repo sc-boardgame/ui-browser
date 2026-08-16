@@ -87,7 +87,37 @@
  * that state. This is the SAME `concluded` value driving the banner two lines below — one hook call,
  * one boolean, two consumers — never a second `useCombatLifecycle()` call from deeper in the tree.
  *
+ * ## ⭐⭐⭐ CORRECTION (retreat task) — the viewport steps aside for a retreat after all, and the
+ * ## in-viewport affordance is gone; read this BEFORE the two sections below
+ *
+ * The maintainer: *"When retreating units there still is the option IN the combat ui to select where
+ * to retreat to — remove that! Retreating should only be happening via the map (drag and drop)."*
+ *
+ * `<CombatRetreatPrompt/>` (R.1's `[Choose where to retreat]` button, rewired by R.2 to arm a map
+ * pick) and `<CombatRetreatPickBar/>` (its Cancel) are **deleted**, along with the pick flag,
+ * `scene/map/RetreatDestinationMarkers.tsx`, and `liveGestures`' whole retreat-pick section. The
+ * surviving way to retreat is the map drag that has shipped since Iteration 6 and was never part of
+ * either.
+ *
+ * **The two sections below still hold, with one word changed: what TRIGGERS the hide.** It used to be
+ * "the player armed a destination pick"; it is now "the server owes this seat a `Retreat` at all"
+ * (`combatRetreatOwed`, shared with `<CombatRetreatNotice/>` so the two can never disagree). That
+ * substitution is why removing the affordance did not re-open the defect R.1 was built to close: this
+ * viewport is a full-screen modal over the map, so a player owed a retreat with no affordance and no
+ * hide would be looking at a battle screen that cannot answer it, over a map they cannot reach.
+ *
+ * Everything the "HIDE, NEVER CLOSE" section says about the terminal latch is UNCHANGED and is now
+ * load-bearing for the ordinary path rather than for a button press — `combatStore.open` is `true` on
+ * the way in, `true` throughout, and `true` when the retreat's own response concludes the battle.
+ *
+ * ⚠ One simplification worth noting: `retreatOwed` needs **no reconciling disarm**, unlike the pick
+ * flag it replaced. It is not a latch — it is a pure read of the current `legal`, so it falls to
+ * `false` on its own the moment the offer goes. The hazard the disarm existed for (an armed flag
+ * outliving its offer and opening the NEXT battle's viewport pre-hidden) was deleted with the flag.
+ * The cloak-withdrawal pick below is still a real armed pick and still has its own disarm.
+ *
  * ## ⚠⚠ The retreat handoff (milestone R.1) — and why it does NOT close this viewport
+ * ## (SUPERSEDED in its conclusion by the CORRECTION above; its ARGUMENT is still exactly right)
  *
  * `<CombatRetreatPrompt/>` is mounted below as a sibling of `<CombatChrome/>`. It renders `null`
  * unless this seat's `legal` is currently offering a `Retreat`, and it answers one without leaving
@@ -108,9 +138,11 @@
  * buttons."* The paragraph immediately above is why that cannot mean CLOSING this viewport. It does
  * not have to: **a viewport can get out of the way without going away.**
  *
- * While `retreatDestinationPickActive()` is `true` — armed by the prompt's button, cleared by the
- * map click, by Cancel/Escape, or by the offer disappearing — this component renders **exactly the
- * same tree**, with two additions and nothing removed:
+ * While a destination pick is running — read the trigger through the CORRECTION at the top of this
+ * file: for a **retreat** it is now simply *"the server owes this seat one"* (no arming, no clearing,
+ * no flag), and for the **cloak withdrawal** it is still a genuine armed pick, cleared by the map
+ * click, by Cancel/Escape, or by the offer disappearing — this component renders **exactly the same
+ * tree**, with two additions and nothing removed:
  *
  *  1. `hud-combat-modal--picking` on the modal panel. That class (`CombatViewport.css` §4) is the
  *     whole of the hiding: `visibility: hidden` on `.hud-combat` and `pointer-events: none` on the
@@ -123,9 +155,13 @@
  *     beneath receives pointer events normally. Nothing unmounts: no canvas teardown, no OBJ/texture
  *     rebuild, no lost camera — the same reason this file's exit-path section gives for never
  *     unmounting `<MapViewport>`.
- *  2. `<CombatRetreatPickBar/>`, a sibling of `.hud-combat` rather than a child of it — the one
- *     thing that must stay visible and clickable while everything else is hidden, because it carries
- *     Cancel.
+ *  2. A sibling of `.hud-combat` rather than a child of it — the one thing that must stay visible
+ *     while everything else is hidden. **[Retreat task]** For the cloak withdrawal that is still
+ *     `<CombatCloakWithdrawalPickBar/>`, which must also stay CLICKABLE because it carries Cancel.
+ *     For the retreat it is now `<CombatRetreatNotice/>`, which must stay visible but deliberately
+ *     stays `pointer-events: none`: it has nothing to click, a retreat is mandatory so there is
+ *     nothing to cancel, and staying transparent is what keeps it from intercepting the map drag
+ *     aimed underneath it — which is now the only way to answer the retreat it is describing.
  *
  * **What is deliberately NOT done: `combatStore.close()`, `open: false`, unmounting `<Modal>`,
  * gating this component, or teaching `useCombatLifecycle` about retreats.** `open` is `true` on the
@@ -177,7 +213,12 @@ import { CombatChrome } from './CombatChrome'
 import { CombatDragProvider } from './CombatDragContext'
 // [Iteration 10, milestone R.1] The Step-9 retreat handoff — see that file's header, and this
 // file's own "the retreat handoff" section below.
-import { CombatRetreatPrompt, CombatRetreatPickBar } from './CombatRetreatPrompt'
+// [Retreat task] Was `{ CombatRetreatPrompt, CombatRetreatPickBar }`. Both are gone: the prompt
+// carried the "Choose where to retreat" button and the bar carried its Cancel. What is left is a
+// non-interactive notice plus the predicate that decides when the viewport gets out of the map's
+// way — see that file's header, and this file's own "THE HIDE MECHANISM".
+import { CombatRetreatNotice } from './CombatRetreatNotice'
+import { combatRetreatOwed } from './combatRetreatOwed'
 // [This task] The Step-7 cloak-withdrawal handoff — its own independent pick flag, sharing this
 // file's existing hide mechanism (`hud-combat-modal--picking`, already generic over "some pick is
 // running"). See `CombatCloakWithdrawalPrompt.tsx`'s header for why it is a second flag, not a reuse
@@ -188,17 +229,21 @@ import { combatSlots, combatCameraDistance, combatPanLimit } from './combatScene
 import type { CombatLayoutInput, CombatSlotTable } from './combatTypes'
 // [Iteration 9, milestone E.1, doc 02 §E.2] The live observer — see this file's header for why it
 // is mounted here, unconditionally, and why it must run while the viewport is closed.
-import { useCombatLifecycle, useLiveLegalSeq } from '../../live/liveReact'
+// [Retreat task] `useIsLiveMode` joins the two that were already here — the hide is now gated on
+// live mode directly (mock's viewport is client-local and has no server offers, so it must never
+// step aside), where it used to inherit that gate from the pick flag's own `liveModeActive()` check.
+import { useCombatLifecycle, useIsLiveMode, useLiveLegalSeq } from '../../live/liveReact'
 // [This task] The destination-pick flag — see the header's "THE HIDE MECHANISM". Read-only here:
 // this component never arms a pick, it only reacts to one (and disarms a stale one, below).
 import {
-  endRetreatDestinationPick,
-  retreatDestinationPickActive,
-  subscribeRetreatDestinationPick,
   endCloakWithdrawalPick,
   cloakWithdrawalPickActive,
   subscribeCloakWithdrawalPick,
 } from '../../live/liveGestures'
+// [Retreat task] `isSpectator` is needed here now that the hide is driven by the retreat obligation
+// itself rather than by a pick flag — `combatRetreatOwed` takes it as a parameter so the notice and
+// this component can never disagree about who is being asked.
+import { isSpectator } from '../../state/combatModel'
 import './CombatViewport.css'
 
 /** The closed-viewport placeholder table — never fed to `combatSlots` (see the header's "why the
@@ -245,18 +290,19 @@ export function CombatViewport() {
   const { open, close } = combat
   const aspect = useViewportAspect()
 
-  // [This task] Is a retreat destination being picked on the map right now? See the header's "THE
-  // HIDE MECHANISM". Read through `useSyncExternalStore` (the flag lives in `live/liveGestures.ts`
-  // because BOTH this component and `scene/map/RetreatDestinationMarkers` must see it), plus
-  // `useLiveLegalSeq()` because the snapshot's second half is the legal cache — the reseed that
-  // concludes the battle empties it, and that is what un-hides this viewport over the final
-  // position without anyone having to click anything.
+  // ⭐⭐ [Retreat task] Does this seat owe a retreat right now? See the header's "THE HIDE MECHANISM"
+  // and its CORRECTION. This REPLACED a `useSyncExternalStore` read of an armed-pick flag: there is
+  // no pick to arm any more, because there is no in-viewport affordance that could arm one. The
+  // obligation itself is the trigger — the viewport steps out of the map's way for exactly as long
+  // as the server is offering this seat a `Retreat`, so the shipped map drag is reachable without the
+  // player having to know to dismiss a full-screen modal first.
+  //
+  // `useLiveLegalSeq()` is the re-render trigger for the `getState()`-based read inside
+  // `combatRetreatOwed` (which is a plain function, not a hook — see its own doc comment), and it is
+  // also what un-hides this viewport again: the reseed that concludes the battle empties `legal`, the
+  // predicate goes `false`, and the final position paints over the map with nobody clicking anything.
   useLiveLegalSeq()
-  const pickingRetreatDestination = useSyncExternalStore(
-    subscribeRetreatDestinationPick,
-    retreatDestinationPickActive,
-    retreatDestinationPickActive,
-  )
+  const retreatOwed = combatRetreatOwed(useIsLiveMode(), isSpectator(combat))
   // [This task] The Step-7 cloak-withdrawal pick — its own independent flag (see this file's import
   // comment), read the identical way. The two can never both be `true` at once (a `SkirmishResolution`
   // and a `Retreat` never coexist, `state/combatTypes.ts`'s own header states why), but the hide
@@ -266,19 +312,24 @@ export function CombatViewport() {
     cloakWithdrawalPickActive,
     cloakWithdrawalPickActive,
   )
-  const pickingDestination = pickingRetreatDestination || pickingCloakWithdrawal
+  // [Retreat task] The two reasons this viewport gets out of the way, OR'd exactly as before. Only
+  // the first term changed meaning: it used to be "the player armed a retreat destination pick", it
+  // is now "the server owes this seat a retreat at all". The cloak-withdrawal term is untouched — it
+  // is still a genuine armed pick, with its own flag and its own map markers, and this task left that
+  // whole flow alone.
+  //
+  // ⚠ `retreatOwed` needs NO reconciling disarm, unlike the pick flags: it is not a latch. It is a
+  // pure read of the current `legal`, so it becomes `false` on its own the moment the offer goes —
+  // which is the one bookkeeping hazard the pick flags had (an armed flag outliving its offer would
+  // open the NEXT battle's viewport pre-hidden). Deleting the flag deleted the hazard with it.
+  const pickingDestination = retreatOwed || pickingCloakWithdrawal
 
-  // The reconciling disarm. `retreatDestinationPickActive()`/`cloakWithdrawalPickActive()` are
+  // The reconciling disarm, for the one remaining armed pick. `cloakWithdrawalPickActive()` is
   // deliberately PURE (`armed && legal still offers the destination`), so when an offer disappears
   // the snapshot goes `false` while the flag is still armed. Clearing it here — in an effect, never
   // inside the snapshot — is what stops the NEXT battle's viewport from opening pre-hidden. A no-op
   // whenever nothing is armed, and it runs above the `if (!open) return null` below for the same
-  // reason `useCombatLifecycle` does. Each pick disarms only its own flag — clearing the other one
-  // would be a no-op today (they never coexist) but would silently couple two independent pieces of
-  // state for no reason.
-  useEffect(() => {
-    if (!pickingRetreatDestination) endRetreatDestinationPick()
-  }, [pickingRetreatDestination])
+  // reason `useCombatLifecycle` does.
   useEffect(() => {
     if (!pickingCloakWithdrawal) endCloakWithdrawalPick()
   }, [pickingCloakWithdrawal])
@@ -337,19 +388,10 @@ export function CombatViewport() {
           <CombatScene table={table} distance={distance} />
           <CombatChrome panLimit={panLimit} concluded={concluded} />
         </CombatDragProvider>
-        {/* [R.1] The Step-9 retreat handoff. Mounted HERE — a sibling of the chrome, not a child
-            of it — for the same reason the concluded banner below is: it floats absolutely over the
-            whole viewport and takes no band flow space (H7, `combatSceneLayout.ts` is frozen), and
-            `CombatChrome.tsx` belongs to another milestone. It renders `null` by itself whenever no
-            retreat is on offer to this seat, in mock mode, and for a spectator, so this line adds
-            nothing to the DOM in every other state. See `CombatRetreatPrompt.tsx`'s header for why
-            the viewport does NOT step aside for a retreat (doc 02 §F.4's option (a)) — in short,
-            answering a retreat concludes the battle in the same call, and the terminal latch below
-            only fires if this viewport was still OPEN at that instant.
-            ⚠ CORRECTION (this task): the button inside it now opens the MAP — see that file's own
-            header. This mount point is unchanged, and so is everything the paragraph above says:
-            the viewport still does not CLOSE, it only stops painting and intercepting. */}
-        <CombatRetreatPrompt />
+        {/* [Retreat task] `<CombatRetreatPrompt/>` stood here, INSIDE `.hud-combat`. Its replacement
+            is mounted OUTSIDE this div instead, beside the cloak pick bar — see the sibling mount
+            below for why (this subtree is `visibility: hidden` for the whole time a retreat is owed,
+            so a notice rendered here would be invisible in exactly the situation it exists for). */}
         {/* [This task] The Step-7 cloak-withdrawal handoff. Mounted here for the same reason:
             floats absolutely over the whole viewport, takes no band flow space (H7), and renders
             `null` by itself whenever no cloak withdrawal is on offer to this seat, in mock mode, and
@@ -386,13 +428,17 @@ export function CombatViewport() {
           </div>
         )}
       </div>
-      {/* [This task] The destination-pick bar — mounted as a SIBLING of `.hud-combat`, deliberately
-          OUTSIDE the subtree `hud-combat-modal--picking` hides. It is the one thing that must stay
-          visible and clickable while the board is open, because it carries Cancel; anything inside
-          `.hud-combat` is `visibility: hidden` and therefore un-hit-testable no matter what its own
-          `pointer-events` say. Mounted unconditionally and gates itself to `null` (this repo's
-          standing shape, doc 08 §8), so it adds nothing to the DOM in every ordinary frame. */}
-      <CombatRetreatPickBar />
+      {/* ⭐ [Retreat task] The retreat notice — mounted as a SIBLING of `.hud-combat`, deliberately
+          OUTSIDE the subtree `hud-combat-modal--picking` hides. It inherits `CombatRetreatPickBar`'s
+          mount point and the reason for it: anything inside `.hud-combat` is `visibility: hidden`
+          while the viewport is stepped aside, so a notice rendered in there would be invisible in
+          precisely the situation it exists for. What it does NOT inherit is the bar's
+          `pointer-events: auto` — it has nothing to click, and staying transparent to the pointer is
+          what keeps it from intercepting a map drag aimed underneath it, which is now the only way to
+          answer the retreat it is describing. Mounted unconditionally and gates itself to `null`
+          (this repo's standing shape, doc 08 §8), so it adds nothing to the DOM in every ordinary
+          frame. */}
+      <CombatRetreatNotice />
       {/* [This task] Same reasoning, own independent pick — see the import comment above. */}
       <CombatCloakWithdrawalPickBar />
     </Modal>

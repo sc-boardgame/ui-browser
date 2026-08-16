@@ -48,7 +48,6 @@ import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
 import { DepletionMarker } from './tokens/DepletionMarker'
 import { handleBaseClick, handlePlanetClick } from '../../live/liveGestures'
 import { BattleAreaMarker } from './BattleAreaMarker'
-import { RetreatDestinationMarkers } from './RetreatDestinationMarkers'
 import { CloakWithdrawalDestinationMarkers } from './CloakWithdrawalDestinationMarkers'
 
 export function Planet({
@@ -128,15 +127,18 @@ export function Planet({
       {/* the spinning battle marker, one per area with a battle on it (iteration9 doc 03, MK.5) */}
       <BattleAreaMarker planetId={planet.id} areas={areas} />
 
-      {/* the retreat destinations, highlighted+clickable only while the combat viewport has stepped
-          out of the way for a destination pick (see RetreatDestinationMarkers.tsx). Renders zero
-          nodes in every other frame, so this line leaves the ordinary board byte-identical — the
-          same guarantee `<BattleAreaMarker>` above makes. */}
-      <RetreatDestinationMarkers planetId={planet.id} areas={areas} />
+      {/* [Retreat task] `<RetreatDestinationMarkers>` stood here — click-to-retreat highlights,
+          armed by the combat viewport's own "Choose where to retreat" button. Both are deleted:
+          *"Retreating should only be happening via the map (drag and drop)."* A click on a
+          highlighted area was a second way to answer a retreat beside the drag, and it is the drag
+          that stays. The unit-drag path onto an area (`AreaMarkers` below/above + `liveGestures`'
+          `matchRetreatDrop` entry in the unit-drop matcher list) is untouched and is now the only
+          way to retreat. */}
 
-      {/* the Step-7 cloak-withdrawal destinations — same shape, own independent pick flag (see
-          CloakWithdrawalDestinationMarkers.tsx's header for why it is not the retreat flag reused).
-          Renders zero nodes in every other frame, the same guarantee the two markers above make. */}
+      {/* the Step-7 cloak-withdrawal destinations — a DIFFERENT decision with its own independent
+          pick flag (see CloakWithdrawalDestinationMarkers.tsx's header for why it never was the
+          retreat flag reused — which is also why removing the retreat pick left it alone).
+          Renders zero nodes in every other frame, the same guarantee `<BattleAreaMarker>` makes. */}
       <CloakWithdrawalDestinationMarkers planetId={planet.id} areas={areas} />
 
       {/* real z-axis route markers (see this file's header) */}

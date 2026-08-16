@@ -1,6 +1,11 @@
 /*
  * CombatCloakWithdrawalPrompt.css — the Step-7 cloak-withdrawal handoff's skin (this task).
  *
+ * [Retreat task] `CombatRetreatPrompt.css` is DELETED — the retreat's in-combat destination pick was
+ * removed (*"Retreating should only be happening via the map (drag and drop)"*). Its geometry lives
+ * on in `CombatRetreatNotice.css`, which kept this same anchor and the same `visibility: visible`
+ * departure, so every citation below still resolves — only the file name it points at moved.
+ *
  * Deliberately the SAME anchor `CombatRetreatPrompt.css` uses (`top: calc(var(--combat-header-h) +
  * 12px)`), rather than a second position: a `SkirmishResolution` (Step 7, this prompt) and a
  * `Retreat` (Step 9, that one) never coexist (`state/combatTypes.ts`'s own header states why), so

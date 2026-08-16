@@ -1,0 +1,72 @@
+/*
+ * CombatRetreatNotice.css — the Step-9 retreat notice's skin.
+ *
+ * Replaces `CombatRetreatPrompt.css`. That file dressed TWO surfaces: the in-viewport prompt (with
+ * its `[Choose where to retreat]` button) and the pick bar that stood in for it while the board was
+ * open. Both are deleted — *"Retreating should only be happening via the map (drag and drop)"* — and
+ * what is left is one non-interactive status card, so the button rule
+ * (`.hud-combat-retreat__btn`, its `:hover`/`:active`, and the pick bar's own cancel variant) goes
+ * with them rather than being carried forward unused.
+ *
+ * The geometry below is the PICK BAR's, not the prompt's, and deliberately so: the notice appears in
+ * exactly the situation the pick bar used to (the viewport hidden, the board showing through), so it
+ * has to sit where the player is looking and stay legible over the map rather than over the battle
+ * scene.
+ *
+ * ⚠ `visibility: visible` is load-bearing and is NOT redundant. This element is a sibling of
+ * `.hud-combat`, but `.hud-combat-modal--picking` also puts `pointer-events: none` on the modal
+ * PANEL, which is this element's ancestor — so the explicit re-enable below is what keeps the notice
+ * painted while everything else in the viewport is hidden. It is kept from the pick bar unchanged;
+ * the same two lines, for the same reason, minus the part that needed to be clickable.
+ *
+ * ⚠ No `pointer-events: auto`, unlike the pick bar. The pick bar had a Cancel button and had to
+ * receive input; this card has nothing to click, and a retreat is mandatory (`decideRetreat` is the
+ * last act of the battle, `BattleDecider.java:2353-2431`), so leaving it transparent to the pointer
+ * means it can never intercept a drag aimed at the map underneath it — which is now the only way to
+ * answer the very thing it is describing. That is the whole reason this differs from the bar it is
+ * modelled on.
+ *
+ * `CombatCloakWithdrawalPrompt.css`'s header names `CombatRetreatPrompt.css` as the source of its own
+ * top anchor (`calc(var(--combat-header-h) + 12px)`) and of its `visibility: visible` departure. That
+ * anchor and that rule both live on here unchanged, so the citation still resolves — only the file
+ * name it points at moved.
+ */
+
+.hud-combat__retreat-notice {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--combat-header-h) + 12px);
+  transform: translateX(-50%);
+  z-index: 6;
+  /* See this file's header: painted even while `.hud-combat` is hidden. */
+  visibility: visible;
+  /* See this file's header: deliberately NOT `auto` — nothing here is clickable, and the map drag
+     that answers the retreat happens underneath this card. */
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 260px;
+  max-width: 60vw;
+  background: rgba(18, 22, 28, 0.97);
+  border: 1px solid rgba(58, 208, 176, 0.55);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  padding: 8px 10px;
+}
+
+.hud-combat-retreat-notice__title {
+  margin: 0;
+  color: #f0a860;
+  font: 13px/1.4 system-ui, sans-serif;
+  font-weight: 600;
+  text-align: center;
+}
+
+.hud-combat-retreat-notice__hint {
+  margin: 0;
+  color: #9aa6b2;
+  font: 11px/1.4 system-ui, sans-serif;
+  text-align: center;
+}

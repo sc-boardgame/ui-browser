@@ -125,8 +125,14 @@ const HOVER_RULES: Array<{ file: string; selector: string }> = [
   // `pointerType`. `CombatHands.css` authors no `:hover` rule at all any more —
   // `combatHandConfig.test.ts` asserts that negative directly, so the sweep below losing a row
   // cannot hide a rule that quietly came back unguarded.
-  { file: 'hud/combat/CombatRetreatPrompt.css', selector: '.hud-combat-retreat__btn:hover' },
-  { file: 'hud/combat/CombatRetreatPrompt.css', selector: '.hud-combat-retreat-pick__cancel:hover' },
+  // [Retreat task] `CombatRetreatPrompt.css`'s two entries — `.hud-combat-retreat__btn:hover` and
+  // `.hud-combat-retreat-pick__cancel:hover` — are gone with the file. Both were hover states of
+  // BUTTONS ("Choose where to retreat", and the pick bar's Cancel), and the whole point of that
+  // change is that the combat UI no longer has a control for answering a retreat: *"Retreating
+  // should only be happening via the map (drag and drop)."* Its replacement,
+  // `CombatRetreatNotice.css`, is a `role="status"` card with `pointer-events: none` and nothing
+  // clickable, so it contributes no `:hover` rule for this sweep to gate — deliberately, not by
+  // omission.
   { file: 'hud/combat/CombatStagingArea.css', selector: '.hud-combat-staging__tile--draggable:hover' },
   { file: 'hud/common/ConfirmModal.css', selector: '.confirm-modal__deny:hover' },
   { file: 'hud/common/ConfirmModal.css', selector: '.confirm-modal__confirm:hover' },

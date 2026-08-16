@@ -467,6 +467,13 @@ not a bug.
 
 ### 15.9 Steps 7–9: the in-scene choosers, and the retreat handoff
 
+> ⚠⚠ **SUPERSEDED IN PART (see §15.15).** Everything below about the step-7/8 choosers is current.
+> Everything about the **retreat handoff** — the `[Choose where to retreat]` button, the destination
+> chooser, and the map-pick that replaced it — describes surfaces that have since been **deleted**:
+> *"Retreating should only be happening via the map (drag and drop)."* The viewport now steps aside on
+> the obligation itself and shows a non-interactive notice; the retreat is answered by the Iteration-6
+> map drag alone. Read §15.15 first, then this section as history.
+
 **Three of the four decisions a battle stalls on at steps 7–8 ask the identical question — "pick
 one of your own units, out of a set the server has already enumerated" — and every candidate unit is
 already rendered in 3D.** `CombatChoiceOverlay.tsx` answers all three as **in-scene highlight +
@@ -627,6 +634,10 @@ there.
 
 #### The staging panels disappear when a side has placed everything
 
+> ⚠ **§15.15 corrects one detail below**: the panel is no longer a fixed fraction of the band, and a
+> lone remaining panel needed `margin-left: auto` to stay screen-right once the other side's could
+> unmount. The disappear-when-empty rule itself is unchanged.
+
 The ask was *"the staging areas should disappear when all units are placed (skirmishes are built and
 confirmed)"*, and its two clauses turn out to name one fact the engine already has: `state/
 combatModel.ts`'s `supportAssignmentComplete` is a verbatim port of
@@ -708,3 +719,115 @@ counting rendered card meshes cannot tell a flip from a no-op — the flip must 
 `CombatCardSlots.test.tsx` had been counting meshes while claiming to assert *"still renders
 face-up"*; it went on passing after the behaviour beneath it changed. It is corrected in place, and
 the new coverage asserts textures from both directions.
+
+---
+
+### 15.15 The staging panels size themselves; the retreat leaves the viewport entirely
+
+Two more maintainer reports on the same screen, landed together. The first corrects §15.14's own
+first half; the second removes a surface §15.9 documents.
+
+#### The staging panel is shrink-to-fit, capped at half the band
+
+> *"In a recent change we made the combat ui staging areas to only be as large as necessary — however
+> the agent made them very small, fixed and introduced a scrollbar — this is wrong — a scrollbar
+> should only appear when there are so many units that the staging area is larger than half the screen
+> width (/ it would collide with the other staging area)."*
+
+An earlier pass had answered *"too big horizontally"* by narrowing `.hud-combat-staging` from
+`width: 42%` / `max-width: 560px` to `width: 26%` / `max-width: 260px`. It inherited the real defect
+rather than fixing it: **the defect was having a `width` at all.** Any fraction of the band sizes the
+panel identically whether it holds one unit or nine, so *"as large as necessary"* — a property of the
+CONTENTS — cannot be expressed by one. And the smaller fraction made the common case worse: 260px caps
+at four tiles, so a fifth unit scrolled while most of the band sat empty beside it. The scrollbar
+became the normal state instead of the exception.
+
+The rule is now the maintainer's own, stated rather than approximated:
+
+```css
+/* no width at all — an ordinary flex item, so its base size is its own max-content */
+max-width: calc(50% - var(--space-1, 4px));
+```
+
+Half the band, less half the band's `gap`. The `- 4px` is not a fudge: a percentage on a flex item
+resolves against the flex container's **content box**, so the band's `padding` is already excluded and
+only its 8px `gap` has to be paid for — two panels at a flat `50%` would sum to the whole content box
+and then overflow it by exactly that gap. Each conceding half is what makes *"as wide as possible
+without colliding"* literally true.
+
+**Measured in real headless Chromium** against the shipped CSS, because jsdom performs no layout and
+every claim here is a layout claim. At 1280px:
+
+| tiles on a side | panel width | scrollbar |
+|---|---|---|
+| 1 | 104px (8.2%) | no |
+| 3 | 232px (18.4%) | no |
+| 6 | 454px (35.9%) | no |
+| 20 | 628px (**49.7%** — the cap) | yes |
+
+Two capped panels stop 8px apart (right edge 636, left edge 644) — touching the gap, never each other.
+About **8 tiles per side** now fit before anything scrolls, against 4 under the retired cap.
+
+⚠ **One fact the whole thing rests on, worth knowing before touching the tile chrome:** this repo
+declares **no global `box-sizing` reset** (`.hud-combat-staging` sets `border-box` on *itself*
+precisely because there is none). So `.hud-combat-staging__tile`'s `width` is its CONTENT width, and
+the equally-wide `-tile-canvas` nests inside it exactly. Add a `* { box-sizing: border-box }` reset and
+the canvas becomes wider than its own tile's content box, the last tile overhangs the row by 3px, and
+a phantom scrollbar returns at *every* tile count. The first version of the measuring harness made
+exactly that mistake and reported the phantom overflow as real; `combatStagingScaling.test.ts` pins
+the nesting so the next change cannot.
+
+⚠ **A regression §15.14 introduced, found and fixed here.** `.hud-combat__band--staging` is
+`justify-content: space-between`, which aligns a **single** flex item to flex-*start*. Once §15.14 let
+an emptied side's panel unmount outright, a lone viewer panel jumped from the right edge to the left —
+straight across README D3's one fixed rule, that the viewer is always screen-right for the life of a
+battle. `.hud-combat-staging--viewer` now carries `margin-left: auto`, so handedness no longer depends
+on how many panels happen to exist.
+
+#### The retreat destination pick is gone; retreating is the map drag, and only that
+
+> *"When retreating units there still is the option IN the combat ui to select where to retreat to —
+> remove that! Retreating should only be happening via the map (drag and drop)."*
+
+§15.9's retreat handoff described two generations of the same affordance: **R.1**, a
+`[Choose where to retreat]` button opening a chooser of destination rows, and **R.2**, the maintainer's
+own correction of it, the same button rewired to arm a pick and light up clickable areas on the board.
+Both are deleted, along with everything that existed only to serve them:
+
+| Deleted | Was |
+|---|---|
+| `hud/combat/CombatRetreatPrompt.tsx` / `.css` | the button and the pick bar's Cancel |
+| `scene/map/RetreatDestinationMarkers.tsx` | the clickable destination decals |
+| `liveGestures`' two retreat-pick sections | the armed flag, `beginRetreatDestinationPick`, `submitRetreatDestination`, `submitRetreatClick`, `submitCombatRetreat` |
+| `commandBridge.retreatDestinationCandidates` | the uncollapsed per-destination survivor count |
+
+R.2's own header had described its goal as putting the destination question back on the board
+*"WITHOUT reintroducing the drag"* — the drag is precisely what is wanted, so the reason that section
+existed is the reason it went. What survives is the gesture that has shipped since Iteration 6 and was
+never part of either: **drag a unit onto an area** (`matchRetreatDrop` → `submitAndReport`'s `Retreat`
+interception → the shipped `RetreatPicker` for the WHICH-UNITS half).
+
+**Deleting the prompt outright would have re-opened the defect R.1 was built to close**, and this is
+the part worth reading twice: the viewport is a full-screen modal *over* the map, so a player owed a
+retreat, with no affordance and no other change, would be looking at a battle screen that cannot answer
+it, over a map they cannot reach. So the viewport now **steps aside by itself** while a retreat is
+owed. The mechanism is R.2's own `hud-combat-modal--picking` hide, unchanged; only its trigger moved,
+from "the player armed a pick" to "the server owes this seat a `Retreat`" (`combatRetreatOwed`, shared
+with the notice so the two can never disagree).
+
+⚠ **It HIDES and never CLOSES**, for exactly the reason §15.9 already gives: `decideRetreat` ends in
+`concludeBattle` in the same call, so answering a retreat is what makes the frame vanish, and
+`useCombatLifecycle`'s terminal latch fires only if `combatStore.open` was `true` at that instant. A
+closed viewport would show the player nothing whatsoever about how the battle ended. `open` is `true`
+on the way in, `true` throughout, and `true` when the retreat concludes the battle.
+
+What replaces the prompt is `CombatRetreatNotice` — one `role="status"` card, mounted **outside**
+`.hud-combat` (the subtree the hide makes invisible), with no button, nothing focusable, and no
+destination named. It is deliberately `pointer-events: none`, unlike the pick bar it is modelled on:
+it has nothing to click, a retreat is mandatory so there is nothing to cancel, and staying transparent
+is what stops it intercepting the map drag aimed underneath it.
+
+⚠ The Step-7 **cloak withdrawal** flow is untouched — a different decision, its own flag, its own
+markers, its own commands. That independence was verified rather than assumed, and one hidden coupling
+turned up: `battlePresence` reached the cloak section through the *retreat* section's import block in
+`liveGestures.ts`. It is now imported by the cloak section itself. Nothing else moved.

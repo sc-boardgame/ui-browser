@@ -2871,68 +2871,12 @@ describe('matchRetreatDestinations (R.1) — one row per destination, selected f
   })
 })
 
-// ── Combat step 9: is a destination's retreat UNAMBIGUOUS? (this task) ─────────────────────────
-// Own import line, own `describe` block at the bottom of this file, added ADDITIVELY per this
-// file's append-only rule. Nothing above this line is touched.
-import { retreatDestinationCandidates } from './commandBridge'
+// ── Combat step 9: is a destination's retreat UNAMBIGUOUS? ── REMOVED (retreat task) ──────────
+// `retreatDestinationCandidates` and its whole block are deleted with the in-combat retreat
+// destination pick they served (*"Retreating should only be happening via the map (drag and
+// drop)"*). `matchRetreatDrop` (the surviving map drag) and `matchRetreatDestinations` (still the
+// "does this seat owe a retreat" gate) keep their own blocks above, untouched.
 
-describe('retreatDestinationCandidates (this task) — the RAW, uncollapsed survivors for one destination', () => {
-  const index = makeIndex()
-  const retreat = (units: UnitId[], route: number | null, destAreaIndex: number): Command =>
-    cmd({ '@type': 'Retreat', player: 'p1', order: order('p1', 0), units, route, destAreaIndex })
-
-  const m0 = u('marine', 0)
-  const m1 = u('marine', 1)
-
-  const gesture = (over: Partial<Parameters<typeof retreatDestinationCandidates>[2]> = {}) => ({
-    draggedUnit: undefined as UnitId | undefined,
-    sourceUiPlanetId: 'tarsonis' as string | undefined,
-    toUiPlanetId: 'tarsonis',
-    toAreaIndex: 1,
-    ...over,
-  })
-
-  it('a BTL-BG-290 full mandatory retreat: ONE combination, ONE raw survivor', () => {
-    // `combinations(ownUnits, requiredCount)` with `requiredCount === ownUnits.size()` has exactly
-    // one member — there is only one way to name "every unit that must retreat."
-    const legal = [retreat([m0, m1], null, 1)]
-    const raw = retreatDestinationCandidates(legal, index, gesture())
-    expect(raw).toHaveLength(1)
-    expect(raw[0]).toBe(legal[0]) // selected, never constructed
-  })
-
-  it('a BTL-BG-260 excess-only retreat: several same-size combinations, NOT collapsed away', () => {
-    // Unlike `matchRetreatDrop`, which would keep only the first of these, this function's whole
-    // job is to let the caller see that more than one survived.
-    const legal = [retreat([m0], null, 1), retreat([m1], null, 1)]
-    const raw = retreatDestinationCandidates(legal, index, gesture())
-    expect(raw).toHaveLength(2)
-    expect(raw).toEqual([legal[0], legal[1]])
-  })
-
-  it('two ways to reach the same area (direct + a route) also surface as more than one raw survivor', () => {
-    const direct = retreat([m0], null, 1)
-    const viaRoute = retreat([m0], 10, 1) // route 10 is route-tarsonis-braken (see makeIndex)
-    const raw = retreatDestinationCandidates([direct, viaRoute], index, gesture())
-    expect(raw).toHaveLength(2)
-  })
-
-  it('applies the SAME predicate as `matchRetreatDrop` — wrong area, wrong planet, wrong route all excluded', () => {
-    const legal = [retreat([m0], null, 1)]
-    expect(retreatDestinationCandidates(legal, index, gesture({ toAreaIndex: 2 }))).toHaveLength(0)
-    expect(
-      retreatDestinationCandidates(legal, index, gesture({ toUiPlanetId: 'braken' })),
-    ).toHaveLength(0)
-    expect(
-      retreatDestinationCandidates([retreat([m0], 99, 1)], index, gesture({ toUiPlanetId: 'braken' })),
-    ).toHaveLength(0) // route 99 has no ui route in the projection
-  })
-
-  it('empty when nothing in `legal` is a `Retreat` at all', () => {
-    const other = cmd({ '@type': 'ResolveSkirmish', player: 'p1', order: order('p1', 0), skirmishIndex: 0 })
-    expect(retreatDestinationCandidates([other], index, gesture())).toEqual([])
-  })
-})
 
 // ── Combat step 7: the cloak withdrawal's destination + decline (this task) ────────────────────
 import {

@@ -125,6 +125,46 @@
  *     `var(--space-2, 8px)` to the smaller `var(--space-1, 4px)` token — already-scaled (`index.css`),
  *     so it shrinks further on a phone exactly like the padding beside it — giving the tile row a
  *     touch more of the panel's fixed cross-axis space instead of ceding it to the caption gap.
+ *
+ * ## ⭐⭐⭐ CORRECTION (sizing task) — follow-up #2's point 2 went too far, and in the wrong
+ * ## dimension of "wrong"; the horizontal rule below supersedes it entirely
+ *
+ * The maintainer, on the result: *"in a recent change we made the combat ui staging areas to only be
+ * as large as necessary — however the agent made them very small, fixed and introduced a scrollbar —
+ * this is wrong — a scrollbar should only appear when there are so many units that the staging area
+ * is larger than half the screen width (/ it would collide with the other staging area)."*
+ *
+ * Point 2 above is right that `width: 42%` / `max-width: 560px` had no arithmetic behind it. Its fix
+ * inherited the actual defect, which was never the specific number: **a `width` at all.** Both the old
+ * 42% and the new 26% size the panel from the BAND, so the panel is the same size whether it holds one
+ * unit or nine — "as large as necessary" cannot be expressed by any fixed fraction, because *necessary*
+ * is a property of the contents. And picking a smaller fraction made it strictly worse in the case
+ * that matters: 26% caps at four tiles, so a fifth unit scrolls even when there is most of a screen of
+ * empty band sitting unused beside the panel. The scrollbar became the normal state instead of the
+ * exception.
+ *
+ * **The rule is now the maintainer's own, stated directly rather than approximated by a constant:**
+ * the panel is shrink-to-fit (no `width`), and the only limit is `max-width: calc(50% - var(--space-1,
+ * 4px))` — half the band, less half its `gap`, i.e. exactly as wide as it can be before it would
+ * collide with the other side's panel. A scrollbar can now appear only after that cap is reached,
+ * which is precisely *"so many units that the staging area is larger than half the screen width."*
+ * `overflow-x: auto` on the tile row is unchanged and is still the right last resort — what changed is
+ * that it is now genuinely a last resort.
+ *
+ * Two consequences of the new rule, both deliberate:
+ *  - **Follow-up #2's four-tile arithmetic is retired, not re-derived at a bigger number.** There is no
+ *    tile count to fit any more; the panel fits what it is given until it hits the half-band cap. The
+ *    `combatStagingScaling.test.ts` block that pinned `26%`/`260px` and the "4 tiles fit, the 5th
+ *    scrolls" arithmetic is replaced by tests for the *rule*.
+ *  - **Point 2's "`justify-content: space-between` does the rest for free" no longer holds on its
+ *    own**, and hid a real regression. `space-between` aligns a SINGLE flex item to flex-start, so once
+ *    an emptied side's panel began unmounting outright (`CombatStagingArea.tsx`'s `return null`), a
+ *    lone viewer panel jumped from the right edge to the left — across README D3's fixed handedness.
+ *    `.hud-combat-staging--viewer` now carries `margin-left: auto`; see that rule's own comment.
+ *
+ * Point 1 (tile geometry) and point 3 (the vertical gap) are UNTOUCHED by this correction — the
+ * maintainer's report is explicitly horizontal, and *"the tiles are in the perfect size range, don't
+ * change the tile sizes"* still stands.
  */
 
 .hud-combat-staging {
@@ -142,11 +182,22 @@
   box-sizing: border-box;
   min-width: 0;
   min-height: 0;
-  /* [Live feedback follow-up #2] Was `42%` / `560px` — see this file's header comment for the
-     arithmetic. Still "a fraction of the band's width, not `flex: 1`" (the design invariant below),
-     just a smaller fraction; the two panels still never touch in the middle. */
-  width: 26%;
-  max-width: 260px;
+  /* ⭐⭐ [Sizing task] SHRINK-TO-FIT, capped at half the band — was `width: 26%; max-width: 260px`.
+     See this file's header CORRECTION for the maintainer's report. The panel now has NO `width` at
+     all: as an ordinary flex item it defaults to `flex: 0 1 auto`, so its base size is its own
+     content's max-content width (the caption, or the tile row, whichever is wider) and it is exactly
+     as large as it needs to be — one tile gets a one-tile panel, six tiles get a six-tile panel.
+     `max-width` is the ONLY cap, and it is the maintainer's own rule: half the band, minus half the
+     band's `gap`, so the two panels can grow until they are about to touch and never past it. The
+     `- var(--space-1, 4px)` is not a fudge — `.hud-combat__band--staging` sets `gap: var(--space-2,
+     8px)`, and a percentage on a flex item resolves against the flex container's CONTENT box, so two
+     panels at a flat `50%` would sum to exactly the content box and then overflow it by the 8px gap.
+     Each giving up half that gap is what makes "as wide as possible without colliding" literally
+     true.
+     ⚠ This is what turns the tile row's `overflow-x: auto` (below) from an always-on scrollbar into
+     the last resort it was meant to be: the row can only overflow once the panel has already grown
+     to the cap, i.e. once a side really is holding more units than fit in half the screen. */
+  max-width: calc(50% - var(--space-1, 4px));
   overflow: hidden;
   background: var(--combat-panel-bg);
   /* Same teal-tinted frame every `<Modal>` gets for free (`Modal.css`'s `.hud-modal`) — this panel
@@ -161,6 +212,21 @@
      file's header comment point 3. The panel's OUTER box is unchanged (still stretches to
      `--combat-staging-h`, H7); this only tightens the caption-to-tile-row gap. */
   gap: var(--space-1, 4px);
+}
+
+/* ⭐ [Sizing task] The viewer's panel is pinned to the RIGHT by its own margin, not by the band's
+   `justify-content: space-between`. This closes a real regression introduced when the panels gained
+   the right to disappear (`CombatStagingArea.tsx`'s empty-side `return null`): `space-between` with a
+   SINGLE remaining flex item aligns it to flex-START, so the moment the opponent finished placing and
+   their panel unmounted, the viewer's panel jumped from the right edge to the left — straight across
+   README D3's one fixed rule, that the viewer is always screen-right for the life of a battle.
+   `margin-left: auto` eats the free space instead, which puts the panel on the right whether it is
+   the only child or the second of two, so handedness no longer depends on how many panels happen to
+   exist. The opponent's panel needs no mirror rule: flex-start is already where it belongs.
+   This is a layout fix, NOT a restatement of `space-between` — leaving both is deliberate, since the
+   band's own rule still spaces the two-panel case and this one only decides the one-panel case. */
+.hud-combat-staging--viewer {
+  margin-left: auto;
 }
 
 .hud-combat-staging__caption {
