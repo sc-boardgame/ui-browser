@@ -865,6 +865,83 @@ Until M12 runs, treat mobile support as **implemented and unit-tested, not field
 > is not evidence of anything, and the table above should be read as a list of *unknowns*, not of
 > acceptable risks.
 
+### Three touch defects found by a maintainer on a real phone — and the first browser-measured fix pass
+
+**The gap above cashed out a second time, and this time all three reports came from a real
+handset.** They are worth reading together, because the three causes are different and only one of
+them is the kind a reader would guess:
+
+> 1. *"The area above the inventory / resource overview does not accept touch input for moving the
+>    map. Above the card hand it's the same thing."*
+> 2. *"In the inventory on the technology page, scrolling is very difficult — if the swipe starts on
+>    a card, drag and drop is automatically activated which prevents scrolling. Maybe hold for a bit
+>    longer to enable drag and drop?"*
+> 3. *"On android devices, the drag and drop FROM the staging area onto the map does not work (drag
+>    and drop does not start)."*
+
+**(1) was not a touch bug at all — it was a hit area, and it was equally broken with a mouse.**
+`.hud-bottom-hud__cluster` was `pointer-events: auto`, and the CENTRE cluster's box spans the whole
+gap between the outer two clusters, because `centreClusterInsets` sets both its `left` and its
+`right` so `.hud-event-cards` has a bounded horizontal-scroll viewport. Measured at 393×852: a
+393×53px band whose two children occupied **16px** of it. The other ~377px sat directly above the
+left cluster and the right cluster and swallowed every map drag starting there. It reads as
+touch-specific only because a phone's screen is small enough that the bottom third of it is where
+you naturally put your thumb. Fixed by making a cluster `pointer-events: none` and its direct
+children `auto` — the same container/child inversion `.hud-overlay` and `.hud-bottom-hud` already
+use one level up; `bottomHudLayout.test.ts`'s assertion was inverted with it, since the old
+assertion is precisely what pinned the bug in place.
+
+**(2) was two co-operating causes, and fixing either alone would not have helped.**
+`.build-model-tile` carried `touch-action: none` (as `touchAction.test.ts`'s Table 1 requires of
+every drag source) *and* all three tiles that render that class called `startDrag` straight out of
+`onPointerDown` — so touching a tile *was* dragging it, and the browser was forbidden from
+scrolling instead. On a 393px phone the Inventory panel is ~86px wide and these tiles tile it, so
+there was no gesture left that could mean "scroll". The fix is new `hud/common/dnd/
+useHoldToDragPress.ts`: a `'touch'`/`'pen'` press now arms on a hold (`LONG_PRESS_MS + 100`,
+deliberately longer than `<Card>`'s own enlarge long-press so the two cannot race) and abandons on
+travel, on lift, or on the browser claiming the gesture; a mouse calls straight through, unchanged.
+`.build-model-tile` becomes Table 1's one documented exception — it is the only drag source in that
+table living inside a scroll container the same finger needs to scroll.
+
+**(3) was a bookkeeping gap in the very table that exists to prevent it.** Table 1's rule is that a
+drag source which is an R3F mesh inside a `<Canvas>` "is covered by the canvas row" — and it lists
+the map canvas and the combat canvas, but **never the Staging canvas**. Worse, its
+`.build-model-tile` row was annotated as covering "systems 3.3/3.4 — Build overlay tile drag /
+Staging → map placement", so the table read as complete while system 3.4's real source had no row
+at all. `.staging-modal__drop canvas` therefore resolved `touch-action: auto`, Chrome took a finger
+drag there as a pan, and `useStagingItemPress` was cancelled around its 4px threshold. A mouse is
+not subject to `touch-action` at all, which is exactly why it worked on every desktop it was built
+on. The canvas now declares `none` and has its own row; the misleading annotation is corrected.
+
+**What was used to find and confirm all three, and what that is worth.** Headless Chromium at
+393×852 with `Emulation.setTouchEmulationEnabled` and real `Input.dispatchTouchEvent` sequences,
+driven over CDP — `document.elementFromPoint` for the hit areas, the observed pointer-event stream
+for the gesture arbitration. That is genuinely stronger evidence than this repo has had for any
+touch claim so far: it is Blink's own input pipeline, so `touch-action`, gesture arbitration and
+`pointercancel` are the real implementations rather than jsdom's absent ones. Before/after, measured
+rather than reasoned:
+
+| | before | after |
+|---|---|---|
+| finger in the band above the inventory/hand | `elementFromPoint` → the cluster div; camera does not move | → the map canvas; the camera pans |
+| finger swipe starting on an Inventory tile | `scrollTop` stays 0, a drag ghost appears | `scrollTop` 0 → 85, no ghost |
+| finger hold on an Inventory tile | (indistinguishable from a swipe) | ghost appears, `scrollTop` stays 0 |
+| finger drag on the Staging canvas | `pointerdown → pointermove ×2 → pointercancel` | `pointerdown → pointermove ×10 → pointerup` |
+| mouse press on an Inventory tile | drag starts immediately | unchanged — drag starts immediately |
+
+**It is still not M12.** Headless Chromium on Linux is not an Android handset and is not Safari: it
+does not exercise iOS's aggressive cancellation, rubber-band scrolling, the visual viewport, WebGL
+context purging, or any real touch digitiser. Two of the three reports above came from hardware this
+pass could not run on. Treat these three as **fixed and browser-measured**, the rest of the mobile
+surface as **implemented and unit-tested**, and M12 as still outstanding.
+
+**One thing was observed during that pass and deliberately NOT fixed, because nobody reported it:**
+at 393×852 the bottom HUD's left cluster spans x 74–178 and its right cluster x 152–389, i.e. **they
+overlap by ~26px**, so the hand's box covers part of the resource summary. `centreClusterInsets`
+computes the centre cluster's position from the outer two's widths but nothing constrains the outer
+two against each other at that width. It is recorded here rather than silently repaired: it is a
+layout question with a visible answer (which of the two should give way), not a mechanical fix.
+
 ### Iteration 13 is NOT mobile-only — what changed on desktop
 
 This is the most likely wrong assumption a reader can take from the section above, so it is stated
