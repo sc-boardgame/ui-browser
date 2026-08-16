@@ -137,12 +137,44 @@ export function pointerIdOf(e: { pointerId?: number }): number {
   return typeof e.pointerId === 'number' && Number.isFinite(e.pointerId) ? e.pointerId : ADOPT_FIRST_POINTER_ID
 }
 
-/** Captures `pointerId` on `target`, binds move/up/cancel/lostpointercapture, and returns a
- *  disposer that is idempotent and safe to call from any of them. */
+export interface PointerSessionOptions {
+  /**
+   * Whether to take pointer capture. Defaults to `true` — every drag system in this repo wants it,
+   * for the reasons the header gives (D3a).
+   *
+   * **Pass `false` when the element under the pointer must keep receiving its OWN pointer events**,
+   * and know what you are giving up. Capture RETARGETS every subsequent event for that pointer to
+   * the captured element, and the spec fires boundary events to make that consistent: the moment
+   * capture is taken, the element the pointer was actually over gets a `pointerleave`, and it never
+   * sees the eventual `pointerup` either. For a session that only WATCHES a press — rather than
+   * owning the gesture outright — that is destructive rather than protective.
+   *
+   * [live device defect] That is not hypothetical: `useHoldToDragPress` captured `document.body`
+   * while watching a hold on an Inventory technology card, and `<Card>`'s own long-press preview
+   * lives on that same card. Measured in headless Chromium, the card's event trace was
+   * `pointerenter → pointerdown → pointerleave` — the leave arriving immediately, cancelling the
+   * enlarge timer, so the preview could never open while the finger was down; and with no
+   * `pointerup` reaching the card either, its press bookkeeping was left half-open across gestures.
+   * The reported symptom was *"the prominent preview only updates after letting go, and then stays
+   * until I click somewhere else"*, plus *"it only happens after pressing and holding some cards
+   * after one another"* — the stale state.
+   *
+   * A non-capturing session binds on `window` and filters by `pointerId` exactly as a capturing one
+   * does; it is the pre-M2 behaviour, still covered by `pointercancel`. What it loses is the
+   * header's *"only a capturing session listens for `lostpointercapture`"* abort path — which is
+   * the correct trade for a watcher, and the wrong one for a drag.
+   */
+  capture?: boolean
+}
+
+/** Captures `pointerId` on `target` (unless `options.capture` is `false`), binds
+ *  move/up/cancel/lostpointercapture, and returns a disposer that is idempotent and safe to call
+ *  from any of them. */
 export function beginPointerSession(
   target: Element,
   pointerId: number,
   handlers: PointerSessionHandlers,
+  options: PointerSessionOptions = {},
 ): () => void {
   let disposed = false
   // Mutable because of ADOPT_FIRST_POINTER_ID (see the header): a session that opened without an id
@@ -151,7 +183,7 @@ export function beginPointerSession(
   let captured = false
 
   // Best-effort capture. A throw here is expected and non-fatal — see the header.
-  if (sessionId !== ADOPT_FIRST_POINTER_ID) {
+  if (options.capture !== false && sessionId !== ADOPT_FIRST_POINTER_ID) {
     try {
       const el = target as Element & { setPointerCapture?: (id: number) => void }
       if (typeof el.setPointerCapture === 'function') {

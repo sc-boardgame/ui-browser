@@ -1043,6 +1043,26 @@ immediate behaviour (mis-classifying costs that hook a preview and would cost th
 itself), and a synthetic `PointerEvent` reports `pointerType: ''`, so under the other polarity every
 component test in the repo would silently start exercising a gesture no user performs.
 
+**A third report landed on the fix itself, and its lesson is the most transferable thing in this
+paragraph.** *"The press & hold for prominent preview works inconsistently in the 'upper' area of
+the technology card page — it seems to only update the prominent view after letting go (and then it
+stays until I click somewhere else) … it could be that it only happens after pressing and holding
+some cards after one another."* The hook's watch session opened with
+`beginPointerSession(document.body, …)`, which **takes pointer capture** — and capture RETARGETS
+every subsequent event for that pointer to the captured element, with the spec firing boundary
+events to match. So the card under the finger received a `pointerleave` (which is precisely what
+cancels `<Card>`'s enlarge timer, so the preview could never open while the finger was down) and
+never received its own `pointerup` (leaving its press bookkeeping half-open — the "after several
+cards" half). The rule now stated at the call site and in `PointerSessionOptions.capture`: **a
+session that only WATCHES a press must not capture; only one that owns the gesture may.**
+`beginPointerSession` gained an explicit `capture: false` for it, defaulting to today's behaviour so
+no existing caller moves. **The reproduction is the part worth remembering**: a perfectly stationary
+emulated hold PASSED on all four cards, because Chrome processes a *pending* capture only before the
+next pointer event; adding **1px of jitter** — far under every threshold in the code
+(`HOLD_TRAVEL_PX` 10, `DRAG_THRESHOLD_PX` 4) — failed on all four. That is why the report read as
+positional and was not: whether a hold jitters depends on grip and reach, not on the page. A test
+that drives a gesture with mathematically perfect input is testing a user who does not exist.
+
 **The scope of (2) is itself a decision, and it was made by the maintainer against the first
 build.** The identical argument applies to the Units and Buildings pages, and the hook was initially
 wired into all three tiles; it was scoped back — *"we only want this longer hold for better scroll
@@ -1078,7 +1098,7 @@ headless Chromium on Linux is not an Android handset and is not Safari, and two 
 came from hardware this pass could not run on. One thing was observed during the pass and
 deliberately left alone because nobody reported it — at 393×852 the bottom HUD's left and right
 clusters **overlap by ~26px** (x 74–178 against x 152–389), which is a layout question with a
-visible answer, not a mechanical fix. Measured green bar: `npm test` → **322 files / 7150 tests
+visible answer, not a mechanical fix. Measured green bar: `npm test` → **322 files / 7156 tests
 passing, 269 skipped**, from a 321-files/7122-passing baseline; `npx tsc -b` clean, `npm run lint`
 silent, `npm run build` exit 0.
 
