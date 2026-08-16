@@ -4439,3 +4439,101 @@ export function handleEventCardRouteEndClick(uiSnapId: string): boolean {
   useEventCardComposeStore.getState().toggle(target)
   return true
 }
+
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+// Hand-limit discard (Regrouping Step 9, `RuleId.REGR_BG_180`) — its own APPEND-ONLY section, per
+// this file's standing rule. Own imports immediately below; nothing above this line is touched.
+//
+// The gesture, end to end:
+//   click a hand card    -> `hud/bottom/CardHand.tsx` -> `toggleHandDiscardPick` below
+//   the Commands-bar row -> `live/hud/CommandsArea.tsx`'s `DiscardHandCardsRow`
+//   press it             -> `submitHandDiscard()` below
+// The pure half — is a discard owed, how many, does the selection add up — is `./handDiscard.ts`;
+// read its header first. Nothing in this section decides any of that.
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+
+import { cardId } from '../engine/types'
+import { handDiscardState } from './handDiscard'
+import type { HandDiscardState } from './handDiscard'
+import { useHandDiscardStore } from './hud/handDiscardStore'
+
+/** One shared empty set for the inactive path, so the mock-mode read allocates nothing per call —
+ *  this sits on the hand's click path, which runs on every card click in BOTH modes. */
+const EMPTY_DISCARD_SELECTION: ReadonlySet<number> = new Set<number>()
+
+/**
+ * The whole Step-9 picture for the current seat, right now — the plain, `getState`-based read that
+ * both `liveReact.ts`'s hooks and `submitHandDiscard` below go through, so a submit can never
+ * resolve against a different snapshot than the button that triggered it was rendered from.
+ *
+ * Gated on `liveModeActive()` at the entry point (hookup guide §3.4), never inside `gameStore`: in
+ * mock mode this answers `active: false` and the hand's click handler falls through to its
+ * pre-existing enlarge behaviour, byte for byte.
+ */
+export function liveHandDiscardState(): HandDiscardState {
+  if (!liveModeActive()) return handDiscardState([], undefined, EMPTY_DISCARD_SELECTION)
+  const { legal, wireView } = useLiveStore.getState()
+  return handDiscardState(legal ?? [], wireView ?? undefined, useHandDiscardStore.getState().selected)
+}
+
+/**
+ * Submit the composed discard — the Commands-bar row's only action.
+ *
+ * **Deliberately NOT `submitAndReport`.** `DiscardCombatCards` carries `editable: ['cardSet']`, and
+ * `submitAndReport` routes any editable-aspect command to `openConfirmFor`, i.e. into the console's
+ * `CardSetEditor` — which would mean the player picks his cards on the board and is then asked to
+ * pick them again in a panel. That is the same bypass, for the same reason, that
+ * `submitStrategyChoice` (`UseSpecializedStrategy`) and `submitStartingForces`
+ * (`PlaceStartingForces`) already document: the BOARD is the editor here, so there is nothing left
+ * to edit. Read either of those two doc comments before widening this one — the bypass is
+ * deliberately per-command, never a general "editable commands may skip the confirm" rule.
+ *
+ * A `null` `command` is belt-and-braces: the row is disabled in exactly that case. On `{kind:'ok'}`
+ * the selection is cleared (the cards are gone; keeping them picked would immediately re-arm the
+ * button against a hand that no longer contains them). On rejection or transport error the
+ * selection is deliberately LEFT INTACT — `submitStartingForces`'s own rule, and for its reason:
+ * the player's picks are the only thing they'd lose, and the toast already says what happened.
+ */
+export function submitHandDiscard(): void {
+  const { command } = liveHandDiscardState()
+  if (!command) return
+  const session = getLiveSession()
+  if (!session) return
+  void (async () => {
+    const outcome = await submitDirect(session, command)
+    reportOutcome(outcome)
+    if (outcome.kind === 'ok') useHandDiscardStore.getState().clear()
+  })()
+}
+
+/**
+ * Toggle one hand card's discard pick — the hand's click entry point.
+ *
+ * Returns whether the click was CONSUMED, mirroring `handleEventCardRouteClick`'s own boolean
+ * convention (this file, above): `false` means "no discard is owed, this click is not mine", and
+ * `CardHand.tsx` then does exactly what it did before this section existed (open the prominent
+ * display). Re-checks `active` itself rather than trusting the caller — the same defensive shape
+ * `commitSetupUnitDrop`/`submitLiftBaseDrop` use — so a stale render can never bank a pick into a
+ * step that has already closed.
+ */
+export function toggleHandDiscardPick(id: number): boolean {
+  const { active, hand } = liveHandDiscardState()
+  if (!active) return false
+  // Not in the viewer's own hand ⇒ not pickable, however this handler was reached.
+  if (!hand.includes(id)) return false
+  useHandDiscardStore.getState().toggle(cardId(id))
+  return true
+}
+
+/**
+ * Drop every pick — the step closing, from `CardHand.tsx`'s own effect.
+ *
+ * Exported from HERE rather than letting the hand import `hud/handDiscardStore` directly so
+ * `hud/**`'s live surface stays the two canonical modules the import-arrow rules name
+ * (`liveGestures`/`liveReact`), and so the store keeps exactly one non-test writer per operation.
+ * A no-op on an already-empty selection (the store guards its own identity), so the hand may call
+ * it unconditionally on every inactive frame.
+ */
+export function clearHandDiscardPicks(): void {
+  useHandDiscardStore.getState().clear()
+}

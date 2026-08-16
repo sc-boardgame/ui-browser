@@ -102,3 +102,26 @@
 .hud-hand__card--selected {
   filter: drop-shadow(0 0 6px var(--panel-accent));
 }
+
+/* [Hand-discard hookup] A card picked for the Regrouping Step 9 discard.
+ *
+ * Deliberately NOT `--selected`'s accent glow, and deliberately a DIFFERENT CSS property: the two
+ * states can be true at once (hold a card to look at it while it is already picked), so they must
+ * be distinguishable AND must compose without either rule clobbering the other. `--selected` owns
+ * `filter`; this owns `box-shadow`. Nothing here touches `filter`, so no `.--picked.--selected`
+ * combination rule is needed at all — the two simply add up.
+ *
+ * The ring is `box-shadow`, not `outline`/`border`: every card in the fan is `transform`ed and
+ * overlapped, and a real border would change the element's box and shift the fan's geometry, which
+ * `handLayout.ts` computes to the pixel. A shadow paints outside the box without resizing it.
+ *
+ * Both dimensions are `calc(Npx * var(--ui-scale))`, like every other dimension under `hud/bottom/`
+ * — an unscaled ring is exactly the class of live-device defect `bottomHudScaling.test.ts` was
+ * written for, and its per-file bare-literal drift alarm stays at 1 (the pre-existing decorative
+ * blur above) precisely because these are inside `calc()`.
+ */
+.hud-hand__card--discard-picked {
+  box-shadow:
+    0 0 0 calc(2px * var(--ui-scale)) #e2a33c,
+    0 0 calc(10px * var(--ui-scale)) calc(2px * var(--ui-scale)) rgba(226, 163, 60, 0.5);
+}

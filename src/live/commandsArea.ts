@@ -216,9 +216,22 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
     + 'PlayEventCard (rulesEngine cf028d6); shares its sibling\'s gesture-owned row, '
     + 'EventCardOptionsRow in this bar, scoped to the drawn card shown in the event-card tray '
     + '(iteration 11 doc 01 §2.2), not a plain candidate button',
-  DiscardCombatCards: "editable aspect ('cardSet') — has its own editor (CardSetEditor); named "
-    + 'explicitly (README §5 decision 4) as the exception that does NOT get the Strategy-family '
-    + 'bend, unlike its sibling UseSpecializedStrategy',
+  // [Hand-discard hookup] The reason string, updated in the change that landed the surface rather
+  // than as a follow-up — a reason that has stopped being true is exactly the drift the alarm above
+  // cannot catch (the same discipline `PlayEventCard`'s own M3 note records). Still excluded, and
+  // still NOT the Strategy-family bend: a `COMMANDS_AREA_TIERS` entry means "submit a legal
+  // candidate VERBATIM as a plain button", and the engine's canonical offer is his lowest-`CardId`
+  // cards (`LegalCommandGenerator.legalDiscardCombatCards`) — a button that pitched three cards the
+  // player never chose. What changed is that the console's `CardSetEditor` is no longer the only way
+  // in: the hand itself is now the editor (click cards in `hud/bottom/CardHand.tsx`), and this bar
+  // hosts the third GESTURE-OWNED row, `live/hud/CommandsArea.tsx`'s `DiscardHandCardsRow` —
+  // rendered directly by the component from `liveReact.ts`'s `useHandDiscardRow()` (never sourced
+  // from `commandsAreaEntries`/`legal`), disabled with an "X/Y selected" count until the selection
+  // is exactly the owed size, and submitting through the dedicated `liveGestures.submitHandDiscard()`
+  // path. Exactly `StartingForcesConfirmRow`'s precedent, one command over.
+  DiscardCombatCards: "editable aspect ('cardSet') — has its own gesture-owned row, "
+    + 'DiscardHandCardsRow, in this bar, composed by clicking cards in the hand (never a plain '
+    + 'candidate button); the console CardSetEditor remains as the general editor',
   // [integration fix, this file's header CORRECTION] `UseIndustrialStrategy` briefly lived in
   // `COMMANDS_AREA_TIERS` (M11) alongside `UseSpecializedStrategy`, under the same Strategy-family
   // bend — but unlike `UseSpecializedStrategy`'s cardSet, its editable aspect IS a payment, and a

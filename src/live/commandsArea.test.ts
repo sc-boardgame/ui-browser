@@ -81,6 +81,16 @@ describe('COMMANDS_AREA_TIERS / EXCLUDED_COMMAND_TYPES — the drift alarm (doc 
     expect(Object.hasOwn(EXCLUDED_COMMAND_TYPES, 'DiscardCombatCards')).toBe(true)
   })
 
+  // [Hand-discard hookup] The same pin the overlay's two commands get below: the reason string must
+  // name the SURFACE that owns the command now, so it cannot quietly go stale the way
+  // `PlayEventCard`'s did before Iteration 11 M3 rewrote it. `DiscardCombatCards` is still excluded
+  // — but no longer because the console is its only home; it has a gesture-owned row here, composed
+  // by clicking cards in the hand.
+  it("DiscardCombatCards' reason names its gesture-owned row, not merely its editable aspect", () => {
+    expect(EXCLUDED_COMMAND_TYPES.DiscardCombatCards).toMatch(/DiscardHandCardsRow/)
+    expect(EXCLUDED_COMMAND_TYPES.DiscardCombatCards).toMatch(/hand/)
+  })
+
   it('UseRecall is excluded, never classified — and not via spec.phase (doc 07 §3.4)', () => {
     expect(Object.hasOwn(COMMANDS_AREA_TIERS, 'UseRecall')).toBe(false)
     expect(Object.hasOwn(EXCLUDED_COMMAND_TYPES, 'UseRecall')).toBe(true)
