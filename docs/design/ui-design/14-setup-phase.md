@@ -326,6 +326,59 @@ transport → `RouteMarkerToken`, z-axis → `ZAxisMarkers`. This component deci
 highlighting, no drop search, no submit — it is a pure rendering layer over two stores and one module
 ref; see §14.5's wheel-rotation note below for how the carried planet's *orientation* is resolved.
 
+#### 14.4.3 The "Waiting for other player..." veil
+
+**Maintainer ask:** *"Make it so that the setup staging area appears greyed out with a bigger
+cursive text over it 'Waiting for other player...' when it's not the current player's turn."*
+
+This is **decision D1 (§14.1) rendered**, and nothing more. The condition is
+`src/live/setupTurn.ts`'s `setupAwaitingOtherPlayer(step, legal)`: a presence check for any command
+type the current step is *about*, over the cached `liveStore.legal`. There is no turn-cursor read
+anywhere in it, because there is no cursor to read — §14.1 already establishes that `SetupFrame`
+carries no current-player field on purpose, and that re-deriving one from `Flow.turnOrder` +
+who-has-acted would be re-implementing a `rulesEngine` rule in the browser.
+
+`SETUP_STEP_ACTIONABLE_COMMANDS` is the hand-maintained step→types table, on `commandsArea.ts`'s
+`COMMANDS_AREA_TIERS` precedent. The two planet steps list **three** types rather than one, and that
+is the whole subtlety of the feature: `legalPlacePlanets` gates on `currentPlanetPlacer`, so a player
+who has just placed a planet and now owes his base decision is no longer the current placer and has
+no legal `PlacePlanet` — listing only `PlacePlanet` would grey the staging area out at the exact
+moment he has to drag his base token out of it. `PlaceBase`/`DeclineBasePlacement` are in the row for
+that reason, and both `setupTurn.test.ts` and `SetupStaging.waiting.test.tsx` pin it by name.
+
+**Two unknown states fail OPEN** (no veil), and the polarity is deliberate — a missed veil costs a
+moment of confusion, a false veil greys out a panel the player is supposed to be dragging from:
+
+1. `legal === null` — never fetched, or invalidated by a seat change. Treating "no answer yet" as
+   "waiting" would flash the veil for a frame on every step transition and every hotseat switch.
+2. a step with no row in the table — the staging area is not mounted for those anyway.
+
+**What it does NOT claim.** It says *"other player"*, never a name: this layer cannot know whose turn
+it is. And it does not distinguish "not your turn" from the rarer empty-set-on-your-own-turn cases —
+§14.6's `GAL-BG-120` bounce, or a starting-forces roster with no base planet yet. §14.1 already
+forbids telling those apart, and the sentence is true in all of them: the player cannot act and play
+proceeds to somebody else.
+
+**Rendering** (`SetupStaging.tsx` + `SetupStaging.css`) is two rules, and the split is load-bearing:
+
+- `.setup-staging--waiting .setup-staging__tiles` greys the row **in place** — `grayscale(1)`, not
+  merely `opacity`, so the real 3D asset inside each tile's `<Canvas>` desaturates too (a dimmed but
+  still-teal planet reads as "active, just faint") — and sets `pointer-events: none`. **That is the
+  entire disabling mechanism**: the drag lifecycle (`onTilePointerDown` → `startDrag` →
+  `beginPointerSession`) is one closure shared by all five tile kinds, and adding a `disabled` branch
+  to it would put a second turn check on the gesture path where it could disagree with the veil on
+  screen. It cannot strand an in-flight drag either — `beginPointerSession` captures the pointer on
+  the tile and follows it on `window`, so a drag already running when the veil appears completes or
+  cancels normally.
+- `.setup-staging__waiting` is an absolutely-positioned **sibling** of the tile row, never a wrapper.
+  A wrapper would make the panel's `fit-content` width (§14.4's own over-wide fix) depend on the
+  length of the sentence, so the whole staging area would visibly resize on every turn hand-over.
+
+The tiles stay **mounted** throughout: swapping them for the message would tear down and re-create
+five WebGL contexts every time the turn passes, and would hide from the player what he is about to
+place. The veil covers the panel's `STAGING` title too, on purpose — a bright title over a greyed-out
+body reads as a rendering bug rather than as a state.
+
 ### 14.5 Planet + base placement — candidate-driven ghosts
 
 **Steps:** `PLACE_PLANETS_ROUND_1`/`_ROUND_2`. **Commands:** `PlacePlanet`, `PlaceBase`,

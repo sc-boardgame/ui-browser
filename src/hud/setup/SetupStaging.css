@@ -33,6 +33,9 @@
   flex-direction: column;
   gap: var(--space-2);
   height: 100%;
+  /* The positioning context for `.setup-staging__waiting` below. Added with that rule; nothing
+     else in this file positions against it. */
+  position: relative;
 }
 
 .setup-staging__title {
@@ -135,4 +138,72 @@
   font-size: calc(9px * var(--ui-font-scale));
   color: #7b8394;
   text-align: center;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   THE WAITING VEIL — *"the setup staging area appears greyed out with a bigger cursive text over
+   it 'Waiting for other player...' when it's not the current player's turn"*.
+
+   Whether it shows is `live/setupTurn.ts`'s call (a `legal` presence check, never a turn cursor —
+   read that module's header). This file only dresses it.
+
+   Two rules, and the split matters: the TILES are dimmed in place, and the TEXT is a separate
+   absolutely-positioned layer. The tiles are never unmounted — each one owns a real `<Canvas>`, and
+   tearing five WebGL contexts down and back up on every turn hand-over would be both expensive and
+   visibly janky, so they stay put and simply stop being usable.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* Greyed out, literally: `grayscale(1)` desaturates the 3D asset inside each tile's canvas too,
+   which `opacity` alone cannot do — a dimmed-but-still-teal planet reads as "active, just faint".
+
+   `pointer-events: none` IS the whole disabling mechanism, and it is deliberately here rather than
+   in the component. The drag lifecycle (`onTilePointerDown` → `startDrag` → `beginPointerSession`)
+   is one closure shared by all five tile kinds; adding a `disabled` branch to it would put a second
+   turn check on the gesture path, where it could disagree with the veil the player is looking at.
+   A pointer that never reaches the tile cannot start a drag at all, so there is exactly one gate.
+
+   It also cannot strand an in-flight drag: `beginPointerSession` captures the pointer on the tile
+   and follows it on `window`, so a drag that had already started when the veil appeared keeps its
+   events and completes or cancels normally. */
+.setup-staging--waiting .setup-staging__tiles {
+  opacity: 0.35;
+  filter: grayscale(1);
+  pointer-events: none;
+}
+
+/* The text layer. `inset: 0` covers the panel INCLUDING its "STAGING" title, on purpose: the veil
+   is a statement about the whole panel, and a title left bright above a greyed-out body reads like
+   a rendering bug rather than a state.
+
+   `pointer-events: none` so the veil itself never becomes a click target over the map — the tiles
+   beneath it are already inert by the rule above, and the panel has nothing else to press (its `×`
+   is a documented no-op). */
+.setup-staging__waiting {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: rgba(12, 16, 22, 0.55);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* "Bigger cursive text": the generic `cursive` family last, so a device with none of the named
+   faces still gets its own script font rather than falling back to the panel's sans.
+
+   `22px` against the tile labels' `11px` — twice the panel's largest existing type — and scaled by
+   `--ui-font-scale` like every other size in this file, so it shrinks with the rest of the HUD on a
+   phone instead of overflowing the (now `fit-content`-width) panel. The text shadow is what keeps
+   it legible over whichever tile art happens to sit behind it. */
+.setup-staging__waiting-text {
+  font-family: 'Segoe Script', 'Brush Script MT', 'Snell Roundhand', cursive;
+  font-style: italic;
+  font-size: calc(22px * var(--ui-font-scale));
+  line-height: 1.2;
+  text-align: center;
+  color: #e8eef7;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
 }
