@@ -201,7 +201,7 @@ function mask(secret: string): string {
 
 // ---------------------------------------------------------------------------------------------
 // Event feed tail persistence (reload-survival fix for the console's Log tab). A SEPARATE
-// localStorage key from `CONSOLE_CONNECTION_KEY`: the tail can grow to `EVENT_TAIL_CAP` (200)
+// localStorage key from `CONSOLE_CONNECTION_KEY`: the tail can grow to `EVENT_TAIL_CAP` (1000)
 // full redacted events, so keeping it out of the small, frequently-rewritten connection blob
 // (rewritten on every `toggleOpen`/`setMapLive`) avoids needless serialize/parse churn of a much
 // bigger payload on unrelated chrome toggles.
