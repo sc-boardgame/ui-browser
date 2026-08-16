@@ -562,6 +562,38 @@
     flex: 0 0 auto;
   }
 
+  /* [Iteration 16 follow-up] Maintainer: *"the pinning right of the conquest and order markers
+     EXTENDS the width of the player card to the right — that should not be the case, the width
+     should if possible only be as far as directly to the event card icon."*
+
+     The dead space was real and measurable. Once each chip sized to its own art, the row needed
+     3 squares + 2 card backs (0.648 as wide as tall) + 4 gaps — at a 64·pcu chip height that is
+     3(64) + 2(41.5) + 4(6) = 299 design px inside a 470-wide body. 36% of the card's width had
+     nothing in it, and the right-pinned markers made that emptiness visible by sitting out at the
+     far edge of it.
+
+     ⚠️ The fix cannot be "shrink-wrap the card". `container-type: inline-size` (this file's header)
+     applies inline-axis size containment, which means the card's width is computed WITHOUT looking
+     at its contents — `width: fit-content` there collapses to nothing. And shrinking `--rail-w`
+     alone does not help either: every term here is in `--pcu`, so the empty fraction is invariant
+     under scaling. The only way to close the gap is to change the PROPORTION, i.e. make the chips
+     bigger relative to the card.
+
+     104·pcu is the height at which the row exactly fills the body: 3h + 1.296h + 24 = 470.
+     `--rail-w-phone` comes down in the same commit to keep the rendered icons the size they should
+     be — the net is a NARROWER card with LARGER icons and no dead space. */
+  .player-card:not(.player-card--large) .player-card__chip {
+    height: calc(104 * var(--pcu));
+  }
+
+  .player-card:not(.player-card--large) .player-card__chip-value {
+    font-size: calc(52 * var(--pcu));
+  }
+
+  .player-card:not(.player-card--large) .player-card__chip-corner {
+    font-size: calc(30 * var(--pcu));
+  }
+
   /* [Iteration 16 follow-up] *"Make the faction icon smaller and move the conquest point and order
      markers a bit into the card itself (down, next to the player name)... This is to try and reduce
      the card height more on mobile."*
@@ -609,20 +641,29 @@
     gap: calc(8 * var(--pcu));
   }
 
+  /* [Iteration 16 follow-up] *"Make the conquest and order markers just a bit larger — you'll
+     probably need to extend the height of the player name row just a bit as well."* Exactly so: the
+     ident row is as tall as its tallest child, so markers taller than the name's own line grow it.
+     ⚠️ Sized in `--pcu`, so "larger" has to be judged in RENDERED pixels, not in the number here: a
+     first pass at 56·pcu came out at 13.5px, exactly what the old 40·pcu had been at the old, wider
+     card — the card had shrunk by the same factor, so nothing changed on screen. 80/86·pcu is ~19px
+     at a 118px card, which is the actual increase. It costs ~9 design px of card height (the ident
+     row is as tall as its tallest child, and 80 clears the name's ≈42), far less than the width
+     change above gives back. */
   .player-card:not(.player-card--large) .player-card__conquest {
-    width: calc(40 * var(--pcu));
-    height: calc(40 * var(--pcu));
+    width: calc(80 * var(--pcu));
+    height: calc(80 * var(--pcu));
   }
 
   .player-card:not(.player-card--large) .player-card__orders {
-    width: calc(44 * var(--pcu));
+    width: calc(86 * var(--pcu));
   }
 
   .player-card:not(.player-card--large) .player-card__conquest-value {
-    font-size: calc(24 * var(--pcu));
+    font-size: calc(44 * var(--pcu));
   }
 
   .player-card:not(.player-card--large) .player-card__orders-value {
-    font-size: calc(25 * var(--pcu));
+    font-size: calc(46 * var(--pcu));
   }
 }
