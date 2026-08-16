@@ -308,6 +308,37 @@ count + connector directions, never a broken/guessed asset) is a planet whose ar
 connectors can't be resolved at all — `PlanetPlaceholderTile` in `SetupStaging.tsx` — because there is
 genuinely no `World*.obj` variant to name.
 
+**Tile SIZE, re-tuned per kind (maintainer, live, both devices).** *"On both mobile and desktop, the
+setup staging area and the planets & z-axis & base tiles inside of it are too small - make them
+larger. For starting unit placement everything is fine."*
+
+The shipped stylesheet sized **every** kind from one shared rule — an 84px tile around a 64px canvas
+— and `--ui-scale` bottoms out at `UI_SCALE_MIN = 0.5`, which a portrait phone sits exactly on. So a
+phone was drawing a 42px tile around a **32px** planet render, and even the desktop's 64px was thin
+for the one tile whose art the player has to *identify* (which world is this?) before dragging it, as
+opposed to a unit tile whose label already says what it is.
+
+The fix is **per kind, not global**: `planet`, `base` and `zaxis` get their own geometry (160px tile,
+132px canvas — ~1.9× on both devices, since the term is scaled rather than replaced), and
+`unit`/`transport` keep the shared 84/64 byte-for-byte, which is the half of the report that asks for
+no change at all. Growing the roster row would also have cost wrapping rows nobody asked for: §14.7's
+row is the one that renders the most tiles at once.
+
+**How large is safe was countable here rather than guessed.** `SetupDecider.drawPlanets` deals each
+player exactly two planets, and `pendingBaseDecisionForMe` can add the base token, so the enlarged
+kinds peak at **three** tiles on screen (the z-axis step shows exactly one). Three 160px tiles plus
+gaps is ~500px against the panel's own `min(760px, 82vw)` cap, and ~256px against 322px on a 393px
+phone at the 0.5 floor — so neither device wraps, which is why this could be a near-doubling instead
+of a timid bump, and why the `maxWidth` cap was deliberately **not** raised alongside it. That
+arithmetic is executable, not just recorded: `SetupStaging.fit.test.ts` parses the values back out of
+the stylesheet and asserts the peak row fits at both scales, so a future re-tune that overflows fails
+a test rather than quietly introducing a wrapped row.
+
+The panel itself needed no change — `SETUP_STAGING_PLACEMENT`'s `width: 'fit-content'` (the earlier
+over-wide fix, above) means the *area* grows with its tiles for free, which is the other half of the
+report. And nothing about the framing moved: `setupTileFraming.ts` frames a fixed ground width in
+world units, so a larger canvas renders the same composition bigger rather than re-cropping it.
+
 #### 14.4.2 The drag: from a DOM chip to a carried real model (defect fix)
 
 Dragging a tile used to float a DOM chip (`.setup-staging-drag-chip`) showing only `chip.label` — the
