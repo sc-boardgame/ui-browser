@@ -1508,3 +1508,37 @@ export function useHandDiscardRow(): HandDiscardRow {
     canSubmit: command !== null,
   }
 }
+
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+// Setup — the staging area's "waiting for another player" veil. Its own APPEND-ONLY section, per
+// this file's standing rule; own import below, no neighbouring hook edited.
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+
+import { setupAwaitingOtherPlayer } from './setupTurn'
+
+/**
+ * Whether the Setup staging area should veil itself because this seat cannot act right now — the
+ * `sc-console/core`-free boolean `hud/setup/SetupStaging.tsx` consumes over the permitted
+ * `hud/** → live/**` edge, exactly as `useHasLegalZAxisRoute` (its nearest sibling, and the same
+ * decision-D1 turn signal one command narrower) already does.
+ *
+ * All of the judgement is in the pure `./setupTurn.ts` — read its header for why this is a `legal`
+ * presence check and not a turn-cursor read, and for the two fail-open cases. This hook only
+ * supplies the two inputs and the mock-mode gate.
+ *
+ * `false` in mock mode and whenever the top frame is not a `SetupFrame`, so the staging area
+ * renders byte-identically to before this hook existed in both cases.
+ *
+ * Subscribes to `legal` (the array itself, not `useLiveLegalSeq()`) because the answer changes
+ * exactly when the legal set is replaced — the same dependency choice `useEventCardStagingTiles`
+ * documents for a value-returning hook.
+ */
+export function useSetupAwaitingOtherPlayer(): boolean {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !wireView) return false
+  const info = setupFrameInfo(wireView)
+  if (!info) return false
+  return setupAwaitingOtherPlayer(info.step, legal)
+}
