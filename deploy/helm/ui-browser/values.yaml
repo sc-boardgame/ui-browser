@@ -59,9 +59,27 @@ service:
   labels: {}
 
 # ── OpenShift Route (the cluster's normal ingress path) ─────────────────────────────────────
+# **This SPA and the manager share one origin.** The manager owns `https://starcraft.copjo.de/`;
+# this app is served under `/play/` on that same host, instead of the `game.starcraft.copjo.de`
+# hostname it used to have.
+#
+# Why it is worth the extra moving parts: a game opened from a manager installed to a home screen
+# used to be a navigation to ANOTHER origin, which browsers treat as leaving the app. The standards
+# answer, `scope_extensions`, is desktop-only as of Chromium 138 — i.e. absent exactly where the
+# problem is. One origin makes `/play/` fall inside the manager's existing `scope: "/"`, so the
+# handoff stays inside the installed app on a phone, with no per-browser feature to wait for.
+#
+# The Route is admitted alongside the manager's only because the default IngressController is set
+# to `routeAdmission.namespaceOwnership: InterNamespaceAllowed` — the OpenShift default, `Strict`,
+# refuses a host already claimed by another namespace, and the manager (in `sc-manager`) claims
+# this one. The router then resolves the two by LONGEST PATH, so `/play` wins over the manager's
+# `/` for these requests and nothing else changes.
 route:
   enabled: true
-  host: game.starcraft.copjo.de
+  host: starcraft.copjo.de
+  # Must agree with the image's `UI_BASE_PATH` build ARG (default `/play/`), which is what Vite
+  # baked into every asset URL in `index.html`. Nothing validates the pair — see the template.
+  path: /play
   # `edge` terminates TLS at the router with the default wildcard cert — the same posture every
   # other app on this cluster uses.
   # tls:

@@ -28,6 +28,77 @@ deploy/
 
 One pod runs nginx serving static files. It does **not** proxy the game server.
 
+## One origin with the manager — this SPA lives at `/play/`
+
+`ui-browser` no longer has a hostname of its own. The manager owns `https://starcraft.copjo.de/`
+and this SPA is served **under `/play/` on that same host**; `game.starcraft.copjo.de` is retired.
+
+**Why.** Pressing Play used to be a navigation to another origin, and a browser treats that as
+leaving an installed app — so a manager added to a phone's home screen handed the game to Safari or
+Chrome instead of opening it in-app. `scope_extensions` is the standards answer to that and is
+desktop-only as of Chromium 138, i.e. absent exactly where the problem is. One origin makes `/play/`
+fall inside the manager's existing `scope: "/"`, so the handoff stays inside the installed app with
+no per-browser feature to wait for.
+
+**This is unrelated to the game server**, which stays firmly cross-origin — see the next section.
+Nothing below changes.
+
+### The three values that must agree
+
+The prefix is spelled in three places, in two repositories, and **nothing checks them against each
+other**:
+
+| Where | Value | What it does |
+|---|---|---|
+| `Dockerfile` ARG `UI_BASE_PATH` | `/play/` | becomes Vite's `base`, i.e. the prefix baked into every URL in `index.html`, and is substituted into the nginx `rewrite` that strips it again |
+| `deploy/helm/ui-browser/values.yaml` → `route.path` | `/play` | the prefix the OpenShift router matches on |
+| the manager's `config.UI_BROWSER_BASE_PATH` | `/play` | the prefix its Play button builds into the join URL |
+
+Each mismatch fails differently, and none of them says so:
+
+* **Route path wrong** → requests never reach this pod; the manager's own 404 answers instead.
+* **`UI_BASE_PATH` wrong** → the shell loads and every asset 404s, which reads as a broken game.
+* **Manager's base path wrong** → Play lands on the manager's 404, or on `//join`, which nginx
+  answers with the SPA shell (HTTP 200) so the player sees a seatless game rather than an error.
+
+### Why the image has to strip the prefix itself
+
+An OpenShift Route with `path: /play` matches on the prefix but **forwards the original path** — it
+does not strip it. So every request arrives spelled `/play/…`. The image removes it once, at the top
+of the server block, before any `location` is matched:
+
+```nginx
+rewrite ^/play/(.*)$ /$1 last; rewrite ^/play$ / last;
+```
+
+That one line is why every `location` in `deploy/nginx/default.conf` is still written in terms of the
+app's own paths (`/assets/`, `= /config.js`, `^~ /api/`) instead of each carrying the prefix. The
+Dockerfile writes it from the same `UI_BASE_PATH` ARG that produced Vite's `base`, so the URLs the
+browser asks for and the prefix the server removes cannot drift. When the base path is `/` the line
+is left out entirely — `rewrite ^/(.*)$ /$1` matches its own output and loops until nginx 500s.
+
+### The cluster prerequisite
+
+The manager's Route (in `sc-manager`) already claims `starcraft.copjo.de`. OpenShift's default
+`routeAdmission.namespaceOwnership: Strict` refuses a second namespace claiming the same host, so
+this Route is rejected until the cluster is told otherwise:
+
+```bash
+oc patch ingresscontroller default -n openshift-ingress-operator --type merge \
+  -p '{"spec":{"routeAdmission":{"namespaceOwnership":"InterNamespaceAllowed"}}}'
+```
+
+With that set, the router resolves the two claims by **longest path**: `/play` wins for this SPA and
+`/` keeps everything else. Patching the IngressController rolls the router pod — on this single-node
+cluster that is a few seconds of ingress downtime for every app, so do it deliberately.
+
+### Cutover has a gap, and the order that makes it shortest
+
+The new image only works under `/play/`, and the old manager only knows `game.starcraft.copjo.de`,
+so there is no ordering that is seamless. Release **`ui-browser` first, then the manager**, close
+together. In between, Play links fail; they are one-shot and short-lived, so a player simply presses
+Play again afterwards. Do not leave the two releases a day apart.
+
 ## Cross-origin is the architecture
 
 An earlier version of this deployment made nginx reverse-proxy `/api` + `/admin` so the browser

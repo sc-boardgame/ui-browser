@@ -74,6 +74,21 @@ COPY ui-browser/src     ui-browser/src
 ARG UI_VERSION=""
 ENV UI_VERSION=${UI_VERSION}
 
+# ── Where this build is served from ───────────────────────────────────────────────────────────
+# `/play/`, because the manager and this SPA share ONE origin (https://starcraft.copjo.de): the
+# manager owns `/`, this app is mounted under `/play/`. Same-origin is the point — it puts a game
+# inside the manager's installed-PWA `scope`, which `scope_extensions` cannot do on a phone.
+#
+# It must be a build ARG and cannot be a Helm value the way `manager.url` is: Vite bakes `base`
+# into every absolute URL in `index.html` and into the module graph's dynamic imports, so it is
+# fixed when the bundle is written, not when the container starts. See `vite.config.ts`.
+#
+# The SAME ARG is re-declared in the runtime stage below and used to strip the prefix in nginx.
+# One value drives both halves, so the URLs the browser requests and the prefix the server removes
+# cannot drift apart.
+ARG UI_BASE_PATH=/play/
+ENV UI_BASE_PATH=${UI_BASE_PATH}
+
 # `npm run build` = `prebuild` (build ui-console) && `tsc -b` && `vite build`. Running the
 # repo's own script rather than the underlying commands keeps this honest: if the build contract
 # changes in package.json, the image follows.
@@ -98,6 +113,29 @@ USER root
 # container never needs to WRITE to /etc/nginx/conf.d — one less emptyDir under a read-only root
 # filesystem.
 COPY ui-browser/deploy/nginx/default.conf /etc/nginx/conf.d/default.conf
+
+# The other half of `UI_BASE_PATH` (see the build stage). The Route forwards the ORIGINAL path — an
+# OpenShift Route with `path: /play` matches the prefix but does not remove it — so nginx has to
+# strip it before its own `location` blocks, which are all written in terms of the app's own paths.
+#
+# Two `rewrite`s on one line: `/play/anything` -> `/anything`, and bare `/play` -> `/`. `last`
+# rather than `break` so location matching restarts against the rewritten URI.
+#
+# Skipped entirely when the base path is `/` OR empty: `rewrite ^/(.*)$ /$1` matches its own output
+# and loops until nginx aborts the request with a 500. The `-n` half of the guard is not redundant
+# — `printf '%s' ""` emits no line at all, so `sed` has nothing to process and `base` comes back
+# empty rather than as `/`, which would otherwise walk straight into that loop.
+#
+# `nginx -t` at the end turns a malformed substitution into a FAILED BUILD rather than a container
+# that crash-loops after it is pushed.
+ARG UI_BASE_PATH=/play/
+RUN base="$(printf '%s' "$UI_BASE_PATH" | sed -e 's|/*$||' -e 's|^/*|/|')" ; \
+    if [ -n "$base" ] && [ "$base" != "/" ]; then \
+      sed -i "s|# __BASE_PATH_REWRITE__|rewrite ^${base}/(.*)\$ /\$1 last; rewrite ^${base}\$ / last;|" \
+        /etc/nginx/conf.d/default.conf ; \
+    fi ; \
+    grep -n 'rewrite\|__BASE_PATH_REWRITE__' /etc/nginx/conf.d/default.conf ; \
+    nginx -t
 
 # `worker_processes auto` (the image default) counts the HOST's cores — 58 workers on this
 # build machine — because nginx cannot see a container's CPU limit. For a static file server

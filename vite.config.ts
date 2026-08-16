@@ -53,6 +53,27 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const serverTarget = env.VITE_SC_SERVER || 'http://localhost:7070'
 
+  // ── The path this build is served under ────────────────────────────────────────────────────
+  // `/` in dev and by default; `/play/` in the deployed image, so that the manager and this app
+  // can share ONE origin (https://starcraft.copjo.de) instead of sitting on two hostnames. That
+  // sharing is the whole reason this exists: same-origin puts the game inside the manager's
+  // installed-PWA `scope`, which `scope_extensions` cannot do on a phone.
+  //
+  // It has to be a BUILD-time value and cannot be a Helm value like `manager.url` is: Vite bakes
+  // `base` into every absolute URL in `index.html` and into the module graph's dynamic imports, so
+  // it is decided when the bundle is written, not when the container starts. `process.env` (not
+  // `loadEnv`'s result) because it arrives as a plain Docker build ARG — same as `UI_VERSION`.
+  //
+  // ⚠️ `deploy/nginx/default.conf` must strip the SAME prefix, or the browser asks for
+  // `/play/assets/…` and nginx looks for a `play/` directory that does not exist. The Dockerfile
+  // derives both from one ARG so they cannot drift; see its `UI_BASE_PATH` block.
+  //
+  // Normalised to Vite's required shape — a leading AND trailing slash — so `UI_BASE_PATH=play`
+  // and `UI_BASE_PATH=/play` mean the same thing as `/play/` rather than silently producing
+  // `playassets/index.js`.
+  const rawBase = (process.env.UI_BASE_PATH || '/').trim()
+  const basePath = `/${rawBase.replace(/^\/+/, '').replace(/\/+$/, '')}/`.replace(/^\/{2,}/, '/')
+
   // UI version (git tag) displayed by `hud/common/VersionBadge.tsx` — see scripts/uiVersion.ts
   // for the full env-var / git-describe / package.json fallback chain and WHY a bare
   // `git describe` can't just run unconditionally here (CI/Docker build contexts routinely have
@@ -68,6 +89,7 @@ export default defineConfig(({ mode }) => {
   })
 
   return {
+    base: basePath,
     plugins: [react()],
     // Replaced with a JSON-stringified literal at build/transform time (also picked up by
     // Vitest, which shares this same config) — see src/vite-env.d.ts for the ambient

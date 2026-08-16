@@ -21,6 +21,22 @@ spec:
   {{- with .Values.route.host }}
   host: {{ . }}
   {{- end }}
+  {{- /*
+  The path this SPA is served under, so it can share a host with the manager (which owns `/`).
+  The OpenShift router matches on this PREFIX and forwards the request with the prefix still
+  attached — it does not strip it — which is why the image also has to strip it (the nginx
+  `rewrite` fed by the Dockerfile's `UI_BASE_PATH` ARG).
+
+  ⚠️ This value and the image's `UI_BASE_PATH` are two halves of one decision and are NOT checked
+  against each other by anything: the chart cannot see how the image was built. A Route path with
+  no matching build serves the SPA shell whose asset URLs all 404; a build with no matching Route
+  path is never reached at all. Change them together.
+
+  Omitted entirely when empty, which is what a chart deployed on its own hostname wants.
+  */}}
+  {{- with .Values.route.path }}
+  path: {{ . }}
+  {{- end }}
   to:
     kind: Service
     name: {{ include "ui-browser.fullname" . }}

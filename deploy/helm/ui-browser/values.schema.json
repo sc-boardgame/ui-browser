@@ -100,6 +100,11 @@
         "host": {
           "type": "string"
         },
+        "path": {
+          "type": "string",
+          "description": "Path prefix the Route matches, e.g. /play when this SPA shares a host with the manager. Must agree with the image's UI_BASE_PATH build ARG. Empty = serve at the host root.",
+          "pattern": "^(/.*)?$"
+        },
         "tls": {
           "type": [
             "object",
