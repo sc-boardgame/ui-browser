@@ -424,11 +424,41 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: var(--radius-sm);
   cursor: grab;
-  touch-action: none;
+  /* ⚠ [live device defect — "in the inventory on the technology page, scrolling is very difficult:
+     if the swipe starts on a card, drag and drop is automatically activated which prevents
+     scrolling"] Was `touch-action: none`, the value `touchAction.test.ts`'s Table 1 requires of
+     every drag source — and correct for every OTHER source in that table, none of which lives
+     inside a scroll container the same finger needs to scroll. On a 393px-wide phone the Inventory
+     panel is ~86px wide and these tiles tile it, so essentially every swipe in the panel begins on
+     one; `none` forbade the browser from scrolling any of them.
+
+     This tile is now the table's one documented EXCEPTION, and it is only safe because the JS half
+     changed with it: `useHoldToDragPress` (M2 of this pass) no longer starts the drag on contact
+     for a touch pointer — it starts it after a hold, and suppresses the scroll itself from that
+     moment on with a non-passive `touchmove` handler. Without that hook this value alone would
+     just trade one broken gesture for the other. `auto`, not `pan-y`: the Inventory grid genuinely
+     scrolls on BOTH axes on a phone (`.build-modal__page-scroll` above declares `pan-x pan-y` for
+     the 150px Buildings and 100px technology-card tracks), and naming one axis here would make the
+     other dead exactly where it is needed. A mouse is unaffected — `touch-action` does not apply to
+     one — so the desktop drag is byte-identical. */
+  touch-action: auto;
   user-select: none;
   transition:
     border-color 0.15s ease,
     background 0.15s ease;
+}
+
+/* `ModelTile`/`ImageTile` render `hud-staging-tile build-model-tile` on ONE element (the shared
+   `StagingTile` shell), and `hud/common/staging/StagingTile.css` declares `.hud-staging-tile {
+   touch-action: none }`. Two single-class selectors have equal specificity, so which one won would
+   be decided by stylesheet import ORDER — i.e. by which component happened to be imported first,
+   which is not a decision this file should be making by accident. Stated as a two-class selector
+   so it wins on specificity instead, and so a reader of either file can see that the pair was
+   considered. `.hud-staging-tile`'s own `none` stays correct for every OTHER tile it dresses (the
+   Setup staging row, the combat staging band) — none of those sits in a scroll container, and
+   none of them goes through `useHoldToDragPress`. */
+.hud-staging-tile.build-model-tile {
+  touch-action: auto;
 }
 
 /* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
@@ -790,6 +820,35 @@
 .staging-modal__clear:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+/* ⚠ [live device defect — "on android devices, the drag and drop FROM the staging area onto the
+   map does not work (drag and drop does not start)"] `touch-action: none` is the whole fix, and it
+   was missing because of a gap in how the drag-source policy was book-kept rather than an
+   oversight at this element.
+
+   `StagingCanvas.tsx` renders an R3F `<Canvas>` in here, and its parked models' `onPointerDown`
+   (`useStagingItemPress`) is the drag source. `hud/common/dnd/touchAction.test.ts`'s Table 1 says
+   a source that is a mesh INSIDE a `<Canvas>` is covered by that canvas's own row — and it lists
+   the map canvas and the combat canvas, but never this one. Its `.build-model-tile` row is
+   annotated "systems 3.3/3.4 — Build overlay tile drag / Staging -> map placement", which is the
+   error: 3.4's source is this canvas, not that tile, so the table read as complete while this
+   surface had no row at all. Measured here before the fix (headless Chromium, 393x852, real
+   `Input.dispatchTouchEvent`): the effective `touch-action` resolved to `auto` and a finger drag
+   produced `pointerdown → pointermove → pointermove → pointercancel` — Chrome claimed the gesture
+   as a pan two moves in, so `useStagingItemPress` was cancelled before/around its 4px threshold
+   and the drag never started. A MOUSE drag is not subject to `touch-action` at all, which is
+   exactly why this was invisible on the desktop the feature was built on.
+
+   Declared on both the box and the canvas, matching `index.css`'s own `.map-viewport canvas`
+   belt-and-braces pair: the canvas is what the finger actually hits, and the box is what governs
+   the gesture if the canvas is ever unmounted (`useCanvasMountGate`) or swapped for a placeholder.
+   `none`, not `pan-*`, because this box scrolls in no direction — it is a fixed-height drop
+   target, and `.staging-modal` deliberately has no scroll container of its own (see the
+   `.build-modal__page-scroll` block at the top of this file). */
+.staging-modal__drop,
+.staging-modal__drop canvas {
+  touch-action: none;
 }
 
 .staging-modal__drop {

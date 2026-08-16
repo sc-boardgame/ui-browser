@@ -119,12 +119,30 @@ function ruleBody(fileText: string, selector: string): string {
 // policy table). Systems whose source is an R3F mesh INSIDE a <Canvas> (3.1's map tokens, 3.8's
 // combat unit/card slots) have no separate DOM element of their own — they are covered by the
 // canvas row, not listed a second time here.
+//
+// ⚠ That last sentence is a rule about what this table may LEAVE OUT, and it is how system 3.4
+// came to have no row at all until a live device report found it (see the staging-canvas row's own
+// comment). When adding a canvas-hosted drag source, add the canvas — "covered by the canvas row"
+// is only true if the canvas is actually in the table.
+//
+// ⚠ `.build-model-tile` (system 3.3 — the Inventory tiles) is NOT in this table any more. It is
+// the one deliberate exception to the rule, with its own block below.
 
 const DRAG_SOURCES: Array<{ file: string; selector: string; note: string }> = [
   { file: 'index.css', selector: '.map-viewport canvas', note: 'the map canvas — systems 2.1-2.4, 3.1' },
   { file: 'hud/combat/CombatViewport.css', selector: '.hud-combat > canvas', note: 'the combat canvas — system 3.8 (unit/card slots are R3F meshes inside it)' },
+  // ⚠ [live device defect — "on android devices, the drag and drop FROM the staging area onto the
+  // map does not work (drag and drop does not start)"] THIS ROW IS THE FIX. System 3.4's drag
+  // source is a parked model inside `StagingCanvas.tsx`'s `<Canvas>` — a mesh, so by this table's
+  // own rule above it is covered by "the canvas row", and that canvas had no row. The
+  // `.build-model-tile` row below used to be annotated as covering 3.4 as well, which is what made
+  // the omission invisible: that tile is system 3.3's source (Inventory tile -> Staging) and
+  // nothing else. Measured before the fix in headless Chromium at 393x852 with real touch events:
+  // the canvas resolved `touch-action: auto` and a finger drag went `pointerdown → pointermove ×2
+  // → pointercancel`, i.e. Chrome took the gesture as a pan and the drag never started. A mouse is
+  // not subject to `touch-action` at all, which is why it worked on every desktop it was built on.
+  { file: 'hud/build/BuildOverlay.css', selector: '.staging-modal__drop canvas', note: 'the Staging canvas — system 3.4 (parked models are R3F meshes inside it)' },
   { file: 'hud/bottom/ResourceModal.css', selector: '.resource-modal__worker--source', note: 'system 3.2 — DOM snap drag' },
-  { file: 'hud/build/BuildOverlay.css', selector: '.build-model-tile', note: 'systems 3.3/3.4 — Build overlay tile drag / Staging -> map placement' },
   // [Iteration 14, M2 — hazard H7, docs/agents/tasks/iteration14/06-milestones.md §5] The
   // `hud/bottom/BuildableUnits.css` / `.hud-buildable-units__tile--draggable` row that used to be
   // here is gone, not renamed: item 2 of the ask deletes the buildable-unit tile grid and its
@@ -144,6 +162,53 @@ describe('M3 sweep — every drag source resolves touch-action: none (02 §3, 04
       expect(body, `${selector} in ${file} has no touch-action: none`).toMatch(/touch-action:\s*none\s*;/)
     },
   )
+})
+
+// ── The documented exception to Table 1 — the Inventory tiles ─────────────────────────────────
+// [live device defect — "in the inventory on the technology page, scrolling is very difficult: if
+// the swipe starts on a card, drag and drop is automatically activated which prevents scrolling"]
+//
+// Every OTHER row in Table 1 is a drag source that sits in nothing scrollable, so forbidding the
+// browser's own panning on it costs nothing. `.build-model-tile` is the one that does not fit:
+// it is the Inventory grid's tile, the grid scrolls both ways on a phone, and at 393px wide the
+// panel is ~86px across — so `touch-action: none` there meant no finger could scroll the panel at
+// all, because there was nowhere else to put the finger.
+//
+// The exception is only sound because the JS half moved with it: `useHoldToDragPress` no longer
+// starts a touch drag on contact (all three tiles used to call `startDrag` straight out of
+// `onPointerDown`), so "swipe" and "drag" stopped competing for the same instant. This block pins
+// BOTH halves together, because either alone is a bug: the CSS alone would let the browser scroll
+// out from under a drag that already started, and the hook alone would still be forbidden to
+// scroll.
+describe('the Inventory tile is the one Table-1 exception — a swipe scrolls, a hold drags', () => {
+  it('.build-model-tile permits the browser to pan, on both axes the grid scrolls', () => {
+    const body = ruleBody(css('hud/build/BuildOverlay.css'), '.build-model-tile')
+    const declared = body.match(/touch-action:\s*([^;]+);/)?.[1]?.trim()
+    expect(declared, '.build-model-tile has no touch-action declaration at all').toBeTruthy()
+    expect(declared, 'back to `none` — the Inventory would be unscrollable by finger again').not.toBe('none')
+    expect([...permittedAxes(declared ?? '')].sort()).toEqual(['x', 'y'])
+  })
+
+  it('…and beats StagingTile.css\'s own `none` by specificity rather than by import order', () => {
+    // `ModelTile`/`ImageTile` render both classes on ONE element. Two single-class selectors have
+    // equal specificity, so without this rule the winner is whichever stylesheet loaded last.
+    const body = ruleBody(css('hud/build/BuildOverlay.css'), '.hud-staging-tile.build-model-tile')
+    expect(body).toMatch(/touch-action:\s*auto\s*;/)
+  })
+
+  it('all three tiles that render the class defer a touch drag to useHoldToDragPress', () => {
+    // The CSS above is only safe with this. A fourth tile added to the Inventory grid that calls
+    // `startDrag` straight from `onPointerDown` would re-open the defect with every CSS assertion
+    // in this file still green — which is exactly how the original shipped.
+    for (const rel of ['hud/build/ModelTile.tsx', 'hud/build/ImageTile.tsx', 'hud/build/TechnologyTile.tsx']) {
+      const text = css(rel).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1')
+      expect(text, `${rel} does not go through useHoldToDragPress`).toContain('useHoldToDragPress(')
+      expect(
+        text.replace(/useHoldToDragPress\(/g, ''),
+        `${rel} still calls startDrag outside the hold gate`,
+      ).not.toMatch(/onPointerDown[\s\S]{0,200}?startDrag\(/)
+    }
+  })
 })
 
 // ── Table 2 — scroll containers: touch-action permits only axes the overflow really scrolls ───

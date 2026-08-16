@@ -54,6 +54,7 @@ import type { Race } from '../../engine/types'
 import { useBuildDrag } from './buildDragApi'
 import type { PlacedItemKind } from './buildComposition'
 import type { ModuleType } from './moduleMarkerIcons'
+import { useHoldToDragPress } from '../common/dnd/useHoldToDragPress'
 
 export function ImageTile({
   kind,
@@ -85,8 +86,10 @@ export function ImageTile({
 }) {
   const { startDrag } = useBuildDrag()
 
-  const onPointerDown = (e: ReactPointerEvent) => {
-    e.preventDefault()
+  // [live device defect — see `useHoldToDragPress`'s header] A finger must HOLD to start the drag,
+  // so a swipe that begins on this tile scrolls the Inventory instead. A mouse press calls
+  // straight through, unchanged.
+  const beginDrag = useHoldToDragPress((at) => {
     // `target: 'toStaging'` — the only gesture THIS TILE supports: it only ever drags a fresh
     // worker/transport/building/module/base from the building modal INTO the staging,
     // matching `ModelTile`'s own drag-start call. (An item ALREADY IN the staging is a
@@ -94,7 +97,12 @@ export function ImageTile({
     // `hud/build/placementDrag.ts`'s `useStagingItemPress` — and, as of the Iteration 4 follow-up
     // (doc 04 §8) / this stream (doc 09 §3.5), every kind IS map-draggable; this tile itself never
     // becomes that source.)
-    startDrag({ kind, buildingDefId, moduleDefId, label, color, target: 'toStaging' }, e.clientX, e.clientY)
+    startDrag({ kind, buildingDefId, moduleDefId, label, color, target: 'toStaging' }, at.clientX, at.clientY)
+  })
+
+  const onPointerDown = (e: ReactPointerEvent) => {
+    e.preventDefault()
+    beginDrag(e)
   }
 
   // [fix(hud): make building tiles larger] `kind === 'building'` only — see `BuildOverlay.css`'s

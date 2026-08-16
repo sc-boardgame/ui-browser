@@ -63,6 +63,7 @@ import { scaledPx, useUiScale } from '../../state/uiScale'
 import { Card } from '../common/Card'
 import { useBuildDrag } from './buildDragApi'
 import { ownTechnologyCardId } from './ownTechnologyCard'
+import { useHoldToDragPress } from '../common/dnd/useHoldToDragPress'
 
 /** Preview width for a technology tile, in px, AT `--ui-scale: 1`. Sized to sit in the same
  *  `build-modal__unit-grid` the buildings/modules tiles use without a second grid geometry.
@@ -137,8 +138,13 @@ export function TechnologyTile({
   const catalog = useGameStore((s) => s.catalog)
   const cardIdForTech: CardId | undefined = cardId ?? ownTechnologyCardId(techName, faction, catalog)
 
-  const onPointerDown = (e: ReactPointerEvent) => {
-    e.preventDefault()
+  // [live device defect — the report names THIS page: "in the inventory on the technology page,
+  // scrolling is very difficult … if the swipe starts on a card, drag and drop is automatically
+  // activated". A finger must now HOLD to start the drag; a swipe scrolls the Inventory. A mouse
+  // press calls straight through, unchanged. See `useHoldToDragPress`'s header — including why its
+  // hold is deliberately LONGER than the `<Card>` below holds for its own enlarge preview, which
+  // is what makes the `setEnlargedCardId(null)` here land in the right order rather than racing.
+  const beginDrag = useHoldToDragPress((at) => {
     // `<Card>`'s hover-enlarge portal is `pointer-events: auto` — useful while browsing, in the way
     // while dragging. Collapse it as the drag starts (the shared `enlargedCardId` slot, the same
     // field `<Card>` itself drives) rather than suppressing the enlarge entirely, so the
@@ -146,9 +152,14 @@ export function TechnologyTile({
     useUiStore.getState().setEnlargedCardId(null)
     startDrag(
       { kind: 'technology', technologyId: techName, technologyCardId, label: techName, color, target: 'toStaging' },
-      e.clientX,
-      e.clientY,
+      at.clientX,
+      at.clientY,
     )
+  })
+
+  const onPointerDown = (e: ReactPointerEvent) => {
+    e.preventDefault()
+    beginDrag(e)
   }
 
   return (
