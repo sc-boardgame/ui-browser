@@ -1309,8 +1309,37 @@ with a phone branch, because a phone card is a genuinely different shape (measur
 the same one — reading the desktop model on a phone shrank a landscape phone's cards to 74px. The
 fitting cap also gained a 110px legibility floor: five opponents on a 393px-tall landscape phone
 solve to a 26px card, which is not a readout, so below that the rail scrolls instead and the large
-view is what you read a card in. Measured green bar: **332 files / 7378 tests passing, 269 skipped**;
-`npx tsc -b` clean, `npm run lint` silent, `npm run build` exit 0.
+view is what you read a card in.
+
+A follow-up correction to that same round: **a click anywhere in the large view now closes it**,
+the card included. The first cut routed dismissal through the backdrop alone and deliberately let
+clicks on the card through, reasoning that a card-wide close target would swallow touch scrolling —
+withdrawn, because this card does not scroll (it is sized to fit the viewport on both axes). The
+labelled Close button stays inside it regardless: an `onClick` on a `<div>` is not a focusable,
+screen-reader-announced control, and the click-anywhere behaviour is an affordance on top of one,
+not a replacement for it.
+
+**The phone card, compacted twice more.** Two rounds of "there is too much space" traced to the same
+kind of cause each time. First, the chips row: `flex: 1 1 0` gave all five chips an EQUAL share, but
+three are round tokens and two are portrait card backs whose art is only ~0.65 as wide as it is tall
+— so each of those two sat centred in a box a third wider than itself, and the leftover showed up as
+exactly the two gaps reported (token-to-card, card-to-card). `flex: 0 0 auto` sizes each chip to its
+own art; the row went from filling its 171px to needing 113px, and `--rail-w-phone` took the
+difference (46vw/40vh → 42vw/36vh). Then the identity band: a phone card spent one strip on the hero
+and a second line on the name, for what is really one row. The hero shrank and the conquest/order
+markers moved down onto the name's own line, collapsing the two — card height 87px → 71px at 393×852.
+
+That last one is the one place in this component where CSS could not do the job: the two marker slots
+are different flex containers, and no `order`/`display`/`position` value moves a node between them.
+Hence `hud/common/usePhoneViewport.ts`, a deliberate and narrow exception to this codebase's own
+"CSS decides visibility, not React" rule, documented as such in its own header. `display: contents`
+on the marker group is what keeps the DESKTOP card byte-identical: the group must not exist as a box
+there, or the top strip's three-way `space-between` becomes a two-way one and the conquest token
+slides off centre. And the markers are PINNED RIGHT on the name's line rather than following it —
+both were built, and pinned-right won on the maintainer's ruling: a column of cards is scanned by
+position, and a marker that wanders card to card defeats that. Measured green bar: **333 files /
+7389 tests passing, 269 skipped**; `npx tsc -b` clean, `npm run lint` silent, `npm run build`
+exit 0.
 
 ## What this project is
 

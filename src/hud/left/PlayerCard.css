@@ -84,6 +84,32 @@
   display: block;
 }
 
+/* The two markers travel together — `PlayerCard.tsx` renders this one group into either the top
+   strip (desktop) or the name row (phone). Grouping them is what makes that a single decision
+   rather than two.
+
+   `display: contents` is what keeps the DESKTOP card byte-identical to its approved design. The
+   group exists for the phone's sake; on a desktop card it must not exist as a BOX, because the top
+   strip's `justify-content: space-between` spreads its own children, and wrapping two of the three
+   in a box changes that spread — the conquest token stops being centred and slides up next to the
+   hero. `display: contents` removes the box and promotes the two markers back into the strip's own
+   flex line, restoring the three-way spread exactly. The phone branch turns it back into a real
+   flex box, which is where the grouping is actually wanted. */
+.player-card__markers {
+  display: contents;
+}
+
+/* The name and, on a phone, the markers beside it. The name is the shrinkable half: it takes what it
+   needs and ellipsises past that, so it can never push the markers out of the card. Where the
+   markers actually sit on that line is the phone branch's `margin-left: auto` — see its own note for
+   why pinned-right beat following-the-name. */
+.player-card__ident {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--pcu));
+  min-width: 0;
+}
+
 /* The conquest token and the order token are the same shape of thing: a piece of marker art with a
    live number printed over it. They differ only in size and in how the art is sourced (a whole file
    vs. a cropped sprite), so the shared bits live here. */
@@ -167,6 +193,8 @@
 }
 
 .player-card__name {
+  flex: 0 1 auto;
+  min-width: 0;
   font-size: calc(38 * var(--pcu));
   font-weight: 700;
   color: #f2f4fa;
@@ -511,5 +539,90 @@
     justify-content: flex-start;
     gap: calc(14 * var(--pcu));
     padding-right: 0;
+  }
+
+  /* [Iteration 16 follow-up] Maintainer: *"unnecessarily large space between the event cards and the
+     combat cards as well as between the combat cards and the gas marker."*
+
+     The cause is `flex: 1 1 0` on the chips: it gives all five an EQUAL SHARE of the row, but they
+     are not equally wide things. Three are round tokens, which fill a square share; two are portrait
+     card backs, whose art is only ~0.65 as wide as it is tall. Each of those two therefore sat
+     centred in a box a third wider than itself, and the leftover showed up as exactly the two gaps
+     reported — token-to-card, and card-to-card.
+
+     `flex: 0 0 auto` sizes each chip to its own art instead, so the only space between chips is the
+     `gap`. The row comes out narrower, which is the second half of the ask ("using that, make the
+     overall card a bit smaller"): `--rail-w-phone` drops in the same commit. Left alone off the
+     phone branch, where the row has width to spare and the even rhythm reads better. */
+  .player-card:not(.player-card--large) .player-card__chips {
+    gap: calc(6 * var(--pcu));
+  }
+
+  .player-card:not(.player-card--large) .player-card__chip {
+    flex: 0 0 auto;
+  }
+
+  /* [Iteration 16 follow-up] *"Make the faction icon smaller and move the conquest point and order
+     markers a bit into the card itself (down, next to the player name)... This is to try and reduce
+     the card height more on mobile."*
+
+     Where the height actually goes on a phone card: the top strip is as tall as the hero, and the
+     body's first line is as tall as the name. Two separate bands for what is really one row of
+     identity. Shrinking the hero AND folding the markers into the name's line collapses the two —
+     the strip loses ~40 design px of hero, and the name line absorbs the markers without growing,
+     because they are sized to it (`calc(40 * var(--pcu))` against a 38px name).
+
+     The reparenting itself is `PlayerCard.tsx`'s (CSS cannot move a node between flex containers);
+     this block is only the sizing that makes the new position work. */
+  .player-card:not(.player-card--large) .player-card__hero {
+    width: calc(64 * var(--pcu));
+    height: calc(64 * var(--pcu));
+    border-width: calc(2 * var(--pcu));
+  }
+
+  /* With the markers gone from it, the top strip holds only the hero — so it stops being a spread
+     row and stops reserving the width the markers used. The overlap into the body grows with the
+     hero's own shrink, keeping the disc's overhang proportionally what it was. */
+  .player-card:not(.player-card--large) .player-card__top {
+    margin-bottom: calc(-24 * var(--pcu));
+  }
+
+  /* Sized to the name's own line rather than to the top strip's, so folding them in costs no height.
+     `margin-left: auto` PINS the pair to the card's right edge.
+
+     Both readings of the ask were built and compared, and pinned-right is the maintainer's ruling.
+     The requirement — *"if the player name gets larger, the markers must move further to the
+     right"* — reads literally as "the markers follow the name", and that was the first cut: no auto
+     margin, so a longer name really did push them rightward. It looks worse. With a short name the
+     pair floats in the middle of the row with dead space after it, and the markers' position wanders
+     card to card, which is the opposite of what a column of cards wants — you scan these by
+     position. Pinned-right gives every card the same landmark and still satisfies the concern
+     underneath the wording (a long name must never collide with or displace them).
+     The safety net for a name long enough to reach them is the name's own `flex: 0 1 auto` +
+     `min-width: 0` + `text-overflow: ellipsis`: past the row's width the name truncates rather than
+     the markers being pushed out of the card. */
+  .player-card:not(.player-card--large) .player-card__markers {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    margin-left: auto;
+    gap: calc(8 * var(--pcu));
+  }
+
+  .player-card:not(.player-card--large) .player-card__conquest {
+    width: calc(40 * var(--pcu));
+    height: calc(40 * var(--pcu));
+  }
+
+  .player-card:not(.player-card--large) .player-card__orders {
+    width: calc(44 * var(--pcu));
+  }
+
+  .player-card:not(.player-card--large) .player-card__conquest-value {
+    font-size: calc(24 * var(--pcu));
+  }
+
+  .player-card:not(.player-card--large) .player-card__orders-value {
+    font-size: calc(25 * var(--pcu));
   }
 }
