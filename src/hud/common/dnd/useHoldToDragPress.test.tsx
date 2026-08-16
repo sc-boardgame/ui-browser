@@ -68,6 +68,14 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // ⚠ Close any session this test left OPEN before tearing the tree down. A test that arms without
+  // ever moving (and there are several — that is the preview case) leaves a live `window` listener,
+  // and `window` outlives an individual test: the next test's `pointermove` would then be answered
+  // by BOTH sessions and `begin` would count twice. `pointerSession.test.ts` documents the identical
+  // hazard for the same reason — it is not hypothetical, it produced a two-instead-of-one failure
+  // here first. A `pointercancel` is the honest way to close one: it is the abort path, so it can
+  // never fabricate a `begin`.
+  act(() => window.dispatchEvent(windowPointer('pointercancel', 0, 0)))
   // The unmount test tears its own tree down; a second unmount would throw.
   try {
     unmount()
@@ -240,6 +248,49 @@ describe('the scroll suppressor', () => {
       window.dispatchEvent(later)
     })
     expect(later.defaultPrevented, 'the page is now unscrollable for good').toBe(false)
+  })
+})
+
+// [live device defect — "the press & hold for prominent preview works inconsistently ... it seems
+// to only update the prominent view after letting go (and then it stays until I click somewhere
+// else)", plus "it only happens after pressing and holding some cards after one another"]
+//
+// The watch session must NOT take pointer capture. Capture retargets every subsequent pointer event
+// for that pointer to the captured element, and the spec fires boundary events to match — so the
+// technology card under the finger got an immediate `pointerleave` (cancelling `<Card>`'s enlarge
+// timer, so the preview never opened while the finger was down) and never got its own `pointerup`
+// (leaving its press bookkeeping half-open, which is the "after several cards" part).
+//
+// ⚠ jsdom implements no pointer capture AT ALL, so `beginPointerSession`'s capture attempt silently
+// no-ops here and a behavioural test would pass either way — the same blind spot that let the
+// iteration-13 M2 staging regression ship. This models the missing platform method instead, the
+// idiom `hud/build/stagingDragHandover.test.tsx` established, and asserts the call is never made.
+describe('the watch session never takes pointer capture', () => {
+  it('does not call setPointerCapture — that would steal the card\'s own pointer events', () => {
+    const setPointerCapture = vi.fn()
+    const releasePointerCapture = vi.fn()
+    const body = document.body as unknown as Record<string, unknown>
+    body.setPointerCapture = setPointerCapture
+    body.releasePointerCapture = releasePointerCapture
+    try {
+      act(() => fire(press('touch')))
+      act(() => vi.advanceTimersByTime(HOLD_TO_DRAG_MS))
+      act(() => window.dispatchEvent(windowPointer('pointermove', 300, 300)))
+      expect(began, 'control: the gesture really did run').toHaveLength(1)
+      expect(setPointerCapture, 'captured the pointer — the card stops receiving its own events').not.toHaveBeenCalled()
+    } finally {
+      delete body.setPointerCapture
+      delete body.releasePointerCapture
+    }
+  })
+
+  it('still hears the pointer from window, so the hold and the drag both work uncaptured', () => {
+    // The other half: a non-capturing session is only acceptable if it still sees everything it
+    // needs. Both phases are driven here purely by events dispatched at `window`.
+    act(() => fire(press('touch')))
+    act(() => vi.advanceTimersByTime(HOLD_TO_DRAG_MS))
+    act(() => window.dispatchEvent(windowPointer('pointermove', 300, 300)))
+    expect(began).toHaveLength(1)
   })
 })
 

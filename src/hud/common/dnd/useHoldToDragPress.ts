@@ -265,6 +265,13 @@ export function useHoldToDragPress(begin: (at: PressPoint) => void): (e: HoldPre
       window.addEventListener('touchcancel', endSuppression)
     }, HOLD_TO_DRAG_MS)
 
-    detach = beginPointerSession(document.body, pointerId, { onMove, onUp, onCancel })
+    // ⚠ `capture: false` is REQUIRED here, not a preference — see `pointerSession.ts`'s
+    // `PointerSessionOptions.capture` for the measured trace. This session only WATCHES the press;
+    // the element under the finger is a technology card whose own `<Card>` long-press opens the
+    // prominent preview, and capture would retarget every later pointer event away from it —
+    // firing an immediate `pointerleave` that cancels the preview, and swallowing the `pointerup`
+    // that would have closed the card's press cleanly. The gesture this hook hands over TO
+    // (`BuildDragProvider`) owns the pointer properly; a watcher must not.
+    detach = beginPointerSession(document.body, pointerId, { onMove, onUp, onCancel }, { capture: false })
   }, [])
 }

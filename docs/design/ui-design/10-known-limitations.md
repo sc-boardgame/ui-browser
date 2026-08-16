@@ -912,6 +912,35 @@ preview collapses exactly when the drag that competes with it actually starts. T
 is installed at ARM time, not at begin time — the very movement that starts the drag would otherwise
 be the browser's to claim. A mouse calls straight through, unchanged.
 
+**A third report followed, and its cause was in the fix rather than in the original code**, which
+is worth recording because the mechanism is one this repo will meet again:
+
+> the press & hold for prominent preview works inconsistently in the "upper" area of the technology
+> card page. There it seems to only update the prominent view after letting go (and then the
+> prominent displayed card stays there until I click somewhere else) … it could be that it only
+> happens after pressing and holding some cards after one another
+
+The hook's watch session opened with `beginPointerSession(document.body, …)`, which **takes pointer
+capture**. Capture retargets every subsequent event for that pointer to the captured element, and
+the spec fires boundary events to keep that consistent — so the card under the finger got a
+`pointerleave` and never got its own `pointerup`. `<Card>`'s enlarge timer is cancelled by exactly
+that `pointerleave`, so the preview could not open while the finger was down; and the missing
+`pointerup` left the card's press bookkeeping half-open, which is the *"after pressing several cards
+after one another"* half. Measured trace on the card, before the fix: `pointerenter → pointerdown →
+pointerleave`; after: `pointerenter → pointerdown → gotpointercapture → pointerup →
+lostpointercapture → pointerleave`.
+
+**Why it read as positional, and why that was the most misleading part of the report.** Chrome
+processes a *pending* pointer capture before the next pointer event — so with a perfectly stationary
+finger the retarget never happens and the preview works. Any movement at all triggers it. The
+reproduction needed **1px of jitter**, far under every threshold in the code (`HOLD_TRAVEL_PX` 10,
+`DRAG_THRESHOLD_PX` 4): stationary holds passed in all four cards, jittered holds failed in all
+four. Whether a hold jitters depends on grip and where on the screen the thumb is reaching, not on
+the page — so "the upper area" was a real and honest observation of a cause that was not positional
+at all. `beginPointerSession` gained an explicit `capture: false` option for this, documented at the
+call site: **a session that only WATCHES a press must not capture; only one that owns the gesture
+may.**
+
 **Scoped to the technology page by maintainer instruction, not generalised.** The identical argument
 applies to the Units and Buildings pages, and the fix was initially wired into all three tiles; it
 was scoped back — *"we only want this longer hold for better scroll functionality on the technology
