@@ -1205,6 +1205,55 @@ forced a third re-measurement of `--player-card-h` (now `0.63·w + 26px`). Measu
 **333 files / 7370 tests passing, 269 skipped**; `npx tsc -b` clean, `npm run lint` silent,
 `npm run build` exit 0.
 
+**Two combat-UI asks landed on top of that** (branch `worktree-combat-ui-staging-cardflip`, off
+`iteration16`), both of the same shape — a surface that used to stay on screen saying nothing now
+leaves — and both gated on a fact the codebase already owned rather than on a new step enumeration.
+Full as-built account: [`ui-design/15-combat-viewport.md`](./ui-design/15-combat-viewport.md) §15.14.
+
+*(1) "The staging areas should disappear when all units are placed (skirmishes are built and
+confirmed)."* The ask's two clauses name one fact the engine already has: `state/combatModel.ts`'s
+`supportAssignmentComplete` is a verbatim port of `BattleQuery.supportAssignmentComplete:206-208`
+(`unassignedSupportCandidates(...).isEmpty()`), and its whole body reduces here to
+`s.staging[side].length === 0` — so `CombatStagingArea.tsx` returns `null` for a side with nothing
+staged and the panel leaves at exactly the moment the engine calls that side's placement complete. No
+step gate, and **per side**, so the side that confirms first loses its panel while the other keeps
+dragging. Three things fell out of it: the BAND keeps its frozen `--combat-staging-h` height (H7 —
+`combatSceneLayout.ts`'s camera fit is solved against the band column, and `distance` is fixed at
+battle open), so nothing in the 3D scene moves; band 2 finally joins item 7's click-through chain
+(`pointer-events: none` on the band, `auto` on the panel — it had been skipped originally *because*
+it was always full of opaque panels, and an emptied one would have gone on swallowing clicks aimed at
+the farthest skirmish row underneath it); and a **splash wreck keeps its panel alive by construction,
+not by exception** — a wreck is a `staging[side]` member like any other unit, and the staging panel is
+the only place an unassigned casualty is ever drawn, so the same count that hides a finished panel is
+the one that keeps a wreck's panel mounted through `RESOLVE_SPLASH_DAMAGE`. The count read is the RAW
+array, before the mid-drag/pair-draft render skips, so dragging a side's last unit out never deletes
+the panel underneath its own gesture. The `No units staged` hint an earlier visual-alignment pass had
+added went with the element, CSS rule and all.
+
+*(2) "After confirming card placement, the own cards should flip on the backside (show backside of
+cards only) until the skirmish is resolved."* The first change ever made to `combatCardFace.ts`'s
+**own** branch, and deliberately **not a redaction change** — the id is in hand and stays there,
+`PlayerView` never redacted a player's own card. It is presentation: a committed card lying face-up
+reads as still-mine-to-move. A sixth parameter, `concealOwn`, is consulted in exactly one branch
+(`own && cardId !== null && !faceUp`), and `CombatCardSlots.tsx` derives it as
+`combatCardPlacementSide(state) !== 'viewer'` — `combatDrop.ts`'s already-ported answer to "may the
+viewer drop a card on a slot right now" (`BattleDecider.currentCardPlacementContext`,
+`BattleDecider.java:2661-2697`). That single predicate covers every case the ask names, including one
+nobody asked about: a step-7 Cancel-replacement the viewer personally owes reopens the window, so a
+card they are being asked to replace is visible while they choose. **"Until the skirmish is resolved"
+needed no code at all** — the `SkirmishCardsRevealed` reveal branch and the `resolvedRows` gate both
+`return` before `combatCardFace()` is consulted, so the flip ends per ROW, exactly when that row
+resolves, not as a whole-battle mode. A card the engine forced face-up at placement (Advanced
+Reconnaissance / Parasite) is exempt: it is public, and concealing it would hide from its owner
+something their opponent is already looking at — a lie in the one direction this file's honesty rule
+never had to guard. One test-writing trap worth carrying forward: a card back is a *filled* card in
+the DOM, so counting rendered meshes cannot tell a flip from a no-op; a pre-existing sanity line in
+`CombatCardSlots.test.tsx` had been doing exactly that while claiming to assert "still renders
+face-up", and went on passing after the behaviour beneath it changed. Assert card faces by TEXTURE.
+
+Measured green bar after both: **333 files / 7390 tests passing, 269 skipped**; `npx tsc -b` clean
+(app and test projects), `npm run lint` silent, `npm run build` exit 0.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital

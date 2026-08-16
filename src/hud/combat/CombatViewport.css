@@ -147,8 +147,21 @@
   pointer-events: none;
 }
 
+/* [This task — maintainer: "the staging areas should disappear when all units are placed"]
+   `CombatStagingArea.tsx` now renders `null` for a side with nothing staged, so this band's 21vh can
+   be entirely empty for the rest of a battle. `pointer-events: none` is the consequence, and it is
+   the SAME item-7 click-through pattern `--header`/`--modules`/`--hands` above and below already
+   use: the band's empty stretch must click/drag-through to the full-bleed canvas beneath it, or it
+   would go on swallowing every click aimed at the farthest skirmish row (row 0 renders highest on
+   screen — squarely under this band) once the panels that justified `auto` are gone.
+   `.hud-combat-staging` re-enables `auto` on itself (`CombatStagingArea.css`), exactly as
+   `.hud-combat-modules`/`.hud-combat-hands` do for their own bands, so a panel that IS present keeps
+   its tiles/drag sources hit-testable as before.
+   H7: `flex-basis` is untouched — the band keeps its height whether or not it has content, because
+   `combatSceneLayout.ts`'s frozen camera fit is solved against this band column's geometry. */
 .hud-combat__band--staging {
   flex-basis: var(--combat-staging-h);
+  pointer-events: none;
   justify-content: space-between;
   gap: var(--space-2, 8px);
   padding: var(--space-2, 8px);

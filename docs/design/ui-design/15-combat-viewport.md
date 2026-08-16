@@ -51,6 +51,11 @@ full-screen `<Modal>` containing one `<CombatScene>` (the one `<Canvas>`) and on
 (a `pointer-events: none` DOM overlay), both wrapped in `<CombatDragProvider>` so scene and chrome
 share one drag controller (§15.4).
 
+⚠ Band 2's two staging panels are **not** always present: each disappears once its own side has
+nothing left staged (§15.14). The band keeps its full height either way — only the panels leave — and
+the band container is `pointer-events: none` with `auto` re-enabled on each panel, so its empty area
+click-throughs to the canvas like bands 1/4/5.
+
 The layout is **five stacked bands** — header, staging, battlefield, active-modules strip, hands —
 defined as CSS custom properties in `combatLayout.ts` and written onto `.hud-combat`. The
 battlefield band is the flex remainder, not a fixed token, and its own module's header records that
@@ -523,7 +528,8 @@ cross the midline. Rendering reuses `hud/common/CardEnlargedOverlay.tsx` rather 
 implementation, via one additive `rect?` prop. The trigger (`CombatCardSlots.tsx`) attaches only
 when a card's face is actually visible — a card back (an opponent's hidden card) gets no handler at
 all, because it has no identity to preview; this is the same honesty rule §15.7 exists to make
-possible.
+possible. Since §15.14 that "no handler at all" treatment also covers the **viewer's own** committed
+cards, which turn face-down after they confirm placement and stay that way until the row resolves.
 
 ---
 
@@ -605,3 +611,100 @@ editor owns (`UseStartOfBattleAbility`, `UseEventCardStartOfBattleAbility`, `Use
 `PlaceCombatCardFromDeck`, Adaptive Strategy's two commands, `UseRetreatEventCard`). All of these are
 named, live, in `CombatCommands.tsx`'s stall banner whenever `legal` actually offers one — the
 viewport never pretends they don't exist, it points at where they can be answered.
+
+---
+
+### 15.14 Two surfaces that vanish once they have nothing left to say
+
+*(Numbered after §15.13 rather than inserted beside §15.10, where it belongs by subject, because
+`12-live-map.md` and `10-known-limitations.md` both cite §15.13 by number and renumbering would
+silently break them.)*
+
+Both landed together, from one maintainer pass over the running battle screen, and both replace a
+*"keep it on screen, empty"* rule with a *"take it away"* one. They are worth reading as a pair: each
+is gated on a fact the codebase already owned, and neither introduced a new step enumeration to get
+there.
+
+#### The staging panels disappear when a side has placed everything
+
+The ask was *"the staging areas should disappear when all units are placed (skirmishes are built and
+confirmed)"*, and its two clauses turn out to name one fact the engine already has: `state/
+combatModel.ts`'s `supportAssignmentComplete` is a verbatim port of
+`BattleQuery.supportAssignmentComplete:206-208` (`unassignedSupportCandidates(...).isEmpty()`), whose
+whole body reduces here to **`s.staging[side].length === 0`**. So `CombatStagingArea.tsx` returns
+`null` for a side with nothing staged, and the panel leaves at exactly the moment the engine calls
+that side's placement complete — no step test, and **per side**, not per band, so the side that
+confirms first loses its panel while the other keeps dragging (`ASSIGN_SUPPORT` runs
+attacker-then-defender, §15.3).
+
+Three consequences to know before touching it:
+
+- **The band keeps its height; only the panels leave.** `--combat-staging-h` is frozen (H7) because
+  `combatSceneLayout.ts`'s camera fit is solved against the band column and its `distance` is computed
+  once at battle open and held constant. Nothing in the 3D scene moves — band 2's area simply becomes
+  transparent, and the full-bleed canvas that already spanned it (§15.1) shows through.
+- **Band 2 therefore joins item 7's click-through chain**, which it had originally skipped precisely
+  because it used to be full of opaque panels: `pointer-events: none` on
+  `.hud-combat__band--staging`, `auto` on `.hud-combat-staging` itself — exactly the pairing bands 4
+  and 5 already carry. Without it, an emptied band 2 would go on swallowing clicks aimed at the
+  farthest skirmish row, which renders highest on screen, squarely underneath it.
+- **A splash wreck keeps its panel alive by construction, not by exception.** An unassigned unit
+  killed by splash is drawn *only* in the staging panel — it never entered a slot, which is why
+  `projectBattle.ts`'s `stagingFor` stopped filtering wrecks out (§15.6) — and a wreck is a member of
+  `staging[side]` like any other unit. The same count that hides a finished panel is the count that
+  keeps a wreck's panel mounted through `RESOLVE_SPLASH_DAMAGE`. The two requirements never collide.
+
+Mid-drag, the count read is the **raw** `staging[side]` array, before the mid-drag and pair-draft
+render-time skips — otherwise dragging a side's last unit out would delete the panel underneath its
+own gesture and restore it on a miss. The `No units staged` empty-state hint an earlier
+visual-alignment pass added is gone along with the element it captioned, CSS rule and all.
+
+#### The viewer's own placed cards flip face-down once confirmed
+
+The ask was *"after confirming card placement, the own cards should flip on the backside (show
+backside of cards only) until the skirmish is resolved"*. This is the first change ever made to
+`combatCardFace.ts`'s **own** branch, and it matters to read it as what it is: **not a redaction
+change**. The id is in hand and stays in hand; `PlayerView` never redacted a player's own card and
+still doesn't. It is a presentation rule — a committed card lying face-up reads as still-mine-to-move
+when it is in fact spent and waiting for the reveal.
+
+`combatCardFace()` gains a sixth parameter, `concealOwn` (*"is the viewer's own card-placement window
+closed"*), consulted in exactly one branch: `own && cardId !== null && !faceUp`.
+`CombatCardSlots.tsx` derives it as **`combatCardPlacementSide(state) !== 'viewer'`** —
+`combatDrop.ts`'s already-ported answer to *"may the viewer drop a card on a slot right now"*
+(`BattleDecider.currentCardPlacementContext`, `BattleDecider.java:2661-2697`), which covers both
+windows the engine has. That one predicate lands the whole ask:
+
+| Moment | `combatCardPlacementSide` | The viewer's own placed card renders |
+|---|---|---|
+| Their own `PLACE_COMBAT_CARDS` turn | `'viewer'` | face-up — and simultaneously draggable back out, since `combatCardUnplaceOpen`/`combatCardUnplaceLegal` turn on the same window. *Visible* and *retractable* are never out of step. |
+| After they confirm (the turn hands over) | not `'viewer'` | **back** — the flip |
+| Before their turn, and every step before 6 | not `'viewer'` | `'empty'` — nothing is placed, so `concealOwn` is never reached |
+| Steps 7–9, row not yet resolved | not `'viewer'` | back |
+| A step-7 Cancel-replacement they personally owe | `'viewer'` | face-up while they choose — this falls out of the shared predicate rather than being special-cased |
+
+**"Until the skirmish is resolved" needed no code at all**, and that is a property of the branch order
+`CombatCardSlots.tsx` already had: the `SkirmishCardsRevealed` reveal branch and the `resolvedRows`
+gate both `return` *before* `combatCardFace()` is consulted, so a resolved row goes face-up for every
+viewer (§15.7's Iteration-10 correction, unchanged) without `concealOwn` ever being asked. The flip is
+therefore **per row**, ending exactly when that row resolves — not a whole-battle mode.
+
+⚠ **A card the engine forced face-up at placement is exempt.** `placement.faceUp` means "forced
+face-up at placement time" — Advanced Reconnaissance's `frame.mustPlayCardsFirstFaceUp`, or Parasite
+per-skirmish; see §15.7 for what that flag does and does not mean — and such a card is **public**: the
+opponent is already looking at it. Concealing it would hide from the owner something their opponent
+can see, a lie in the one direction this file's honesty rule has never had to guard, since every other
+rule in it worries about claiming to know *too much*.
+
+⚠ A concealed own card takes the `'back'` branch, which by long-standing rule attaches no hover, no
+click and no drag source — *"no handler at all, not a disabled one"*. That is consistent rather than a
+new restriction: the same closed window makes `UnplaceCombatCard` illegal, so there was no affordance
+left to remove; and the back wears the viewer's **own** leader art (resolved through
+`playerIdForSide`, §15.7's spectator correction), so it still reads as theirs.
+
+⚠ **Test-writing note, learned the hard way here.** A card back is a *filled* card in the DOM, so
+counting rendered card meshes cannot tell a flip from a no-op — the flip must be asserted by TEXTURE
+(`cardBackArtFromHeroArt` vs. `catalog.cards[id].art`). One pre-existing sanity line in
+`CombatCardSlots.test.tsx` had been counting meshes while claiming to assert *"still renders
+face-up"*; it went on passing after the behaviour beneath it changed. It is corrected in place, and
+the new coverage asserts textures from both directions.

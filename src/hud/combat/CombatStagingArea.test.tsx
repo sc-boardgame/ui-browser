@@ -153,9 +153,12 @@ afterEach(() => {
 })
 
 describe('CombatStagingArea — mount safety', () => {
-  it('mounts both sides without throwing when the battle is empty', () => {
+  it('mounts both sides without throwing when the battle is empty — and renders nothing for either', () => {
+    // [Staging-disappears task] Was `expect(panel).not.toBeNull()`. An empty `CombatState` stages
+    // nothing on either side, which is now exactly the condition the panel refuses to render under.
+    // Mount SAFETY is still the thing under test — a `null` return is a render, not a throw.
     expect(() => mount('opponent')).not.toThrow()
-    expect(document.querySelector('.hud-combat-staging--opponent')).not.toBeNull()
+    expect(document.querySelector('.hud-combat-staging--opponent')).toBeNull()
   })
 })
 
@@ -270,25 +273,89 @@ describe('CombatStagingArea — a unit destroyed by splash lies on its side, in 
   })
 })
 
-describe('CombatStagingArea — empty state: the caption alone, the panel keeps its DOM shape', () => {
-  it('the opponent panel (empty in this fixture) still renders its caption and container, no tiles', () => {
-    useCombatStore.setState(battle())
+/**
+ * ⭐⭐ [Staging-disappears task] The maintainer: *"the staging areas should disappear when all units
+ * are placed (skirmishes are built and confirmed)."*
+ *
+ * This block REPLACES the old `describe('… empty state: the caption alone, the panel keeps its DOM
+ * shape')`, whose two tests pinned the opposite contract (iteration 8's "the panel keeps its height
+ * when empty" plus the visual-alignment pass's `No units staged` hint). Both are superseded — see
+ * `CombatStagingArea.tsx`'s own header CORRECTION for why an empty `state.staging[side]` IS the ask's
+ * condition rather than a proxy for it: `state/combatModel.ts`'s `supportAssignmentComplete` is a
+ * verbatim port of `BattleQuery.supportAssignmentComplete:206-208`, and its whole body reduces to
+ * `s.staging[screenSide].length === 0`.
+ */
+describe('CombatStagingArea — the panel disappears once its side has placed everything', () => {
+  it('a side with nothing staged renders NO panel at all — not a caption, not a hint, not an empty container', () => {
+    useCombatStore.setState(battle()) // battle()'s default leaves the opponent panel empty
     mount('opponent')
-    const panel = document.querySelector('.hud-combat-staging--opponent')
-    expect(panel).not.toBeNull()
-    expect(panel!.querySelector('.hud-combat-staging__caption')!.textContent).toBe('Staging Area')
-    expect(panel!.querySelectorAll('.hud-staging-tile').length).toBe(0)
-    // No inline height/size ever set from content — the panel's height comes from the containing
-    // band (CombatViewport.css's --combat-staging-h), never from this component.
-    expect((panel as HTMLElement).style.height).toBe('')
+    expect(document.querySelector('.hud-combat-staging--opponent')).toBeNull()
+    expect(document.querySelector('.hud-combat-staging__caption')).toBeNull()
+    expect(document.querySelector('.hud-combat-staging__hint')).toBeNull()
   })
 
-  it('the SAME panel, populated, keeps the identical outer class — only the tile count differs', () => {
+  it('the SAME side, holding one unit, renders its full panel — the gate is the contents, nothing else', () => {
     useCombatStore.setState(battle({ staging: { viewer: [], opponent: [O1.id] } }))
     mount('opponent')
     const panel = document.querySelector('.hud-combat-staging--opponent')!
     expect(panel.className).toBe('hud-combat-staging hud-combat-staging--opponent')
+    expect(panel.querySelector('.hud-combat-staging__caption')!.textContent).toBe('Staging Area')
     expect(panel.querySelectorAll('.hud-staging-tile').length).toBe(1)
+    // Unchanged from the old block: no inline height is ever set from content — the panel's height
+    // comes from the containing band (`--combat-staging-h`), never from this component.
+    expect((panel as HTMLElement).style.height).toBe('')
+  })
+
+  // It is PER SIDE, not per band. ASSIGN_SUPPORT runs attacker-then-defender (doc 09 §1.3), so this
+  // exact half-finished state is reached in every real battle: the side that has confirmed is empty
+  // and gone, the side still to act keeps its panel. Two `it`s rather than one with two `mount()`
+  // calls — this file's `mount()` owns the single shared `root`, so mounting twice would orphan the
+  // first tree and break the shared `afterEach` unmount.
+  it('it is PER SIDE, not per band — the side still holding units keeps its panel', () => {
+    useCombatStore.setState(battle({ staging: { viewer: [V1.id], opponent: [] } }))
+    mount('viewer')
+    expect(document.querySelector('.hud-combat-staging--viewer')).not.toBeNull()
+  })
+
+  it('it is PER SIDE, not per band — the finished side, in that SAME state, is already gone', () => {
+    useCombatStore.setState(battle({ staging: { viewer: [V1.id], opponent: [] } }))
+    mount('opponent')
+    expect(document.querySelector('.hud-combat-staging--opponent')).toBeNull()
+  })
+
+  it('⭐ the panel does NOT vanish underneath its own drag — the raw staged array is what counts, not the visible tile count', () => {
+    // Dragging a side's LAST unit out: the tile is filtered from the row (the X.1 mid-drag skip), but
+    // the unit is still in `state.staging[side]` because no drop has happened, so the panel — the
+    // gesture's own origin — must stay mounted. A count taken AFTER the skip filters would fail this.
+    useCombatStore.setState(battle({ staging: { viewer: [V1.id], opponent: [] } }))
+    useCombatDragStore.setState({
+      dragging: true,
+      payload: { kind: 'combatUnit', unitId: V1.id, from: { kind: 'staging' }, unitDefId: V1.unitDefId, color: '#fff' },
+      hoveredSlotId: null,
+    })
+    mount('viewer')
+    const panel = document.querySelector('.hud-combat-staging--viewer')
+    expect(panel).not.toBeNull()
+    expect(panel!.querySelectorAll('.hud-staging-tile').length).toBe(0)
+  })
+
+  it('⭐ a splash wreck keeps its panel alive — the one thing that is ONLY ever drawn here', () => {
+    // `projectBattle.ts`'s `stagingFor` deliberately stopped filtering wrecks out, because a unit
+    // killed by splash while unassigned never entered a slot and this panel is the only place it is
+    // ever drawn. It is a member of `staging[side]` like any other unit, so `units.length` is
+    // non-zero and the panel survives into RESOLVE_SPLASH_DAMAGE to show it. The two maintainer
+    // requirements ("hide a finished panel" / "show the wreck") are answered by the same count.
+    const wreck: CombatUnit = { ...V1, destroyed: true }
+    useCombatStore.setState(
+      battle({
+        step: 'RESOLVE_SPLASH_DAMAGE',
+        units: { [wreck.id]: wreck },
+        staging: { viewer: [wreck.id], opponent: [] },
+      }),
+    )
+    mount('viewer')
+    expect(document.querySelector('.hud-combat-staging--viewer')).not.toBeNull()
+    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(1)
   })
 })
 

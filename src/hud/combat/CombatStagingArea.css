@@ -25,10 +25,28 @@
  *    not Build's 4px — a scaled-down version of the same recipe, chosen to fit within the existing
  *    budget rather than grow the band. See this file's own rules below for the exact numbers, and the
  *    task report for the arithmetic this was checked against.
- *  - An empty-state hint (`.hud-combat-staging__hint`) is new — Build's `.staging-modal__hint`
- *    ("Drag workers, transports and units here") and Setup's `.setup-staging__hint` ("Nothing to
- *    place yet") both say something when there is nothing staged; this panel previously said nothing
- *    at all, just an empty row under the caption.
+ *  - ~~An empty-state hint (`.hud-combat-staging__hint`) is new~~ — **SUPERSEDED (this task):** an
+ *    empty panel no longer renders at all, so it has no empty state left to caption. See the
+ *    CORRECTION block below and `CombatStagingArea.tsx`'s own header for the engine citation.
+ *
+ * ## ⭐⭐ CORRECTION (this task — maintainer: *"the staging areas should disappear when all units are
+ * ## placed (skirmishes are built and confirmed)"*)
+ *
+ * Two rules below are superseded, both about what an EMPTY panel looks like — because an empty panel
+ * is no longer drawn. `CombatStagingArea.tsx` returns `null` once `state.staging[side]` is empty (its
+ * own header carries the engine citation: `BattleQuery.supportAssignmentComplete:206-208` reduces to
+ * exactly that emptiness, so the panel goes at the moment the engine calls that side complete).
+ *
+ *  1. *"nothing here sets a height on the panel itself … which is what makes 'keeps its height when
+ *     empty' true for free"* — still literally true of the CSS, and now moot: there is no empty panel
+ *     to keep a height. The BAND still keeps its full `--combat-staging-h` (H7 freezes it), so no
+ *     other band moves; the band's own area simply becomes transparent and click-through.
+ *  2. The empty-state hint bullet above — the element it styled is gone, and so is its rule.
+ *
+ * The one rule this ADDS is `pointer-events: auto` on `.hud-combat-staging` itself, paired with the
+ * `pointer-events: none` `CombatViewport.css` now puts on `.hud-combat__band--staging` — item 7's
+ * click-through pattern, previously applied to bands 1/4/5 and skipped here because band 2 always had
+ * two opaque panels filling it. It no longer does.
  *
  * Everything else below this point — the fixed-height/overflow-x scroll structure in particular — is
  * UNCHANGED: it is what makes "a side holding many leftover units never grows band 2" true, and H7
@@ -110,6 +128,15 @@
  */
 
 .hud-combat-staging {
+  /* [This task] The `auto` half of band 2's new click-through pattern: `.hud-combat__band--staging`
+     is now `pointer-events: none` (`CombatViewport.css`, so its empty stretch reaches the canvas once
+     `CombatStagingArea.tsx` stops rendering a panel for an emptied side), and each panel that IS
+     present re-enables hit-testing on itself — byte-identical to what `.hud-combat-modules` and
+     `.hud-combat-hands` already do inside their own `none` bands. Without this the tiles would stop
+     being drag sources. It also keeps `CombatDragContext.tsx`'s `.hud-combat-staging`
+     `getBoundingClientRect()` ghost hit-test working, which is a geometry read and never depended on
+     hit-testing, but the panel must still receive the pointer for the tiles beneath it to. */
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -148,17 +175,13 @@
   color: #eaf3f1;
 }
 
-/* Build's `.staging-modal__hint` ("Drag workers, transports and units here") / Setup's
-   `.setup-staging__hint` ("Nothing to place yet") — this panel used to say nothing when empty, just
-   an empty row under the caption. Inline (not Build's absolutely-centred version): there is no
-   canvas to overlay here, so plain in-flow text in the otherwise-empty tiles row reads the same way
-   Setup's own inline hint does. */
-.hud-combat-staging__hint {
-  margin: 0;
-  font-size: 11px;
-  font-style: italic;
-  color: #7c869a;
-}
+/* [This task] `.hud-combat-staging__hint` is DELETED, not merely unused. The visual-alignment pass
+   added it so an empty panel said "No units staged" instead of showing a bare row under the caption;
+   the maintainer's "the staging areas should disappear when all units are placed" ask supersedes that
+   answer outright — `CombatStagingArea.tsx` now returns `null` for an empty side, so no markup this
+   rule could style is ever rendered. A rule kept for an element that cannot exist is rot, so both go
+   together; `combatStagingScaling.test.ts`'s font-floor test drops its hint assertion in the same
+   change and keeps the tile-label/caption ones, which still have elements. */
 
 .hud-combat-staging__tiles {
   flex: 1 1 auto;
