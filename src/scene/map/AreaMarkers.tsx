@@ -210,7 +210,10 @@ function AreaDropTarget({
   // the click itself. Gated on `eventCardHighlight` — the SAME per-render snapshot of the one
   // presence check driving the ring color above — rather than unconditional, so the pre-existing
   // Setup click-to-focus interplay on this mesh is untouched whenever no event-card target is
-  // active. Copied from `RetreatDestinationMarkers.tsx`'s own H-N1 section.
+  // active. Copied from `RetreatDestinationMarkers.tsx`'s own H-N1 section — that file is now
+  // DELETED (the retreat's in-combat destination pick was removed; retreating is map drag-and-drop
+  // only), but the identical section survives verbatim in `CloakWithdrawalDestinationMarkers.tsx`,
+  // which was itself built by copying it. Read it there.
   const onAreaPointerDown = (e: ThreeEvent<PointerEvent>) => {
     if (eventCardHighlight) {
       e.stopPropagation()

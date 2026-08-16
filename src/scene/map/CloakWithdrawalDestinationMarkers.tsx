@@ -2,6 +2,23 @@
  * CloakWithdrawalDestinationMarkers — the map half of the Step-7 cloak-withdrawal handoff (this
  * task), built the same way `RetreatDestinationMarkers.tsx` was built for `Retreat`.
  *
+ * ## ⚠ ORIENTATION (retreat task) — `RetreatDestinationMarkers.tsx` NO LONGER EXISTS
+ *
+ * This file cites its `Retreat` twin roughly a dozen times below, and every one of those citations is
+ * now historical: the maintainer asked for the in-combat retreat destination pick to be removed
+ * outright — *"Retreating should only be happening via the map (drag and drop)"* — so
+ * `RetreatDestinationMarkers.tsx`, `liveGestures`' whole retreat-pick section, and the
+ * `[Choose where to retreat]` button that armed them are all deleted. The citations are kept rather
+ * than scrubbed because they explain WHY this file is shaped the way it is, and that reasoning did
+ * not stop being true when its subject was deleted; just don't go looking for the file.
+ *
+ * **This flow is unaffected, and that is a fact that was checked rather than assumed.** A cloak
+ * withdrawal is a different decision at a different step, with its own flag, its own candidates and
+ * its own commands; the two shared no state and no code. They did share one thing, discovered only
+ * when the retreat side was removed and this file's tests failed with a bare `ReferenceError`: the
+ * `battlePresence` **import** arrived via the retreat section's import block in `liveGestures.ts`.
+ * It is now imported by the cloak section itself. Nothing else here moved.
+ *
  * `hud/combat/CombatCloakWithdrawalPrompt.tsx`'s own header has the full derivation of why this is a
  * map pick and not a chooser list (the maintainer's `Retreat` precedent — *"'Choose where to retreat'
  * should open the map instead of selectable buttons"* — applied to a decision the engine itself

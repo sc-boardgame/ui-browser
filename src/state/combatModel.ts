@@ -451,7 +451,9 @@ export function actingSide(s: CombatState): CombatSide | null {
  * > 8. `canAct` short-circuits on `actingSide(s) !== side`, and `actingBattleSide` now answers
  * > `null` for both (before this pass step 7 answered `'ATTACKER'`, which was worse: it *granted*
  * > the wrong seat rather than merely withholding). Those affordances ask the server's `legal` list
- * > and gate locally on `isSpectator` alone — `CombatChoiceOverlay.tsx` and `CombatRetreatPrompt
+ * > and gate locally on `isSpectator` alone — `CombatChoiceOverlay.tsx` and `CombatRetreatPrompt`
+ * > [retreat task: now `CombatRetreatNotice.tsx`, which kept exactly this gate while losing the
+ * > button that used to sit beside it] `CombatRetreatPrompt
  * > .tsx` both do exactly that, and both are correct. See `actingBattleSide`'s "the two questions".
  */
 export function canAct(s: CombatState, side: CombatSide): boolean {

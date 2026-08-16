@@ -165,30 +165,91 @@ describe('CombatStagingArea.css — the tile/canvas dimensions scale with var(--
   })
 })
 
-describe('CombatStagingArea.css — the PANEL itself is narrower (live feedback follow-up #2: "too big horizontally")', () => {
+/**
+ * ⭐⭐ [Sizing task] The maintainer: *"in a recent change we made the combat ui staging areas to only
+ * be as large as necessary — however the agent made them very small, fixed and introduced a scrollbar
+ * — this is wrong — a scrollbar should only appear when there are so many units that the staging area
+ * is larger than half the screen width (/ it would collide with the other staging area)."*
+ *
+ * This block REPLACES `describe('… the PANEL itself is narrower (live feedback follow-up #2 …)')`,
+ * which pinned `width: 26%` / `max-width: 260px` plus the "4 tiles fit, the 5th scrolls" arithmetic
+ * behind that cap. Both are retired rather than re-derived at a larger number: the defect was having
+ * a `width` at all, since "as large as necessary" is a property of the CONTENTS and no fixed fraction
+ * of the band can express it. See `CombatStagingArea.css`'s own header CORRECTION.
+ *
+ * What is pinned instead is the RULE, in the halves that can actually regress.
+ */
+describe('CombatStagingArea.css — the PANEL is shrink-to-fit, capped at half the band (sizing task)', () => {
   const css = readOwnedCss('CombatStagingArea.css')
   const panelRule = /^\.hud-combat-staging\s*\{([^}]*)\}/m.exec(css)?.[1] ?? ''
 
-  it('width/max-width were narrowed from 42%/560px to 26%/260px — the panel is a smaller fraction of the band, not a fixed size', () => {
-    expect(panelRule).toContain('width: 26%;')
-    expect(panelRule).toContain('max-width: 260px;')
-    expect(panelRule).not.toContain('width: 42%;')
+  it('⭐ has NO width of its own — a fixed width is the whole defect, at any value', () => {
+    // Not "not 26%" and not "not 42%": ANY `width:` declaration reintroduces a panel whose size is
+    // independent of how many units it holds, which is what the maintainer reported twice.
+    expect(panelRule).not.toMatch(/(?<!max-)(?<!min-)width:/)
+  })
+
+  it('⭐ caps at half the band minus half its gap — "as wide as possible without colliding"', () => {
+    expect(panelRule).toContain('max-width: calc(50% - var(--space-1, 4px));')
+    expect(panelRule).not.toContain('max-width: 260px;')
     expect(panelRule).not.toContain('max-width: 560px;')
   })
 
-  it('260px fits exactly 4 tiles at --ui-scale: 1 (4 * 60px + 3 * 2px gap + 2 * 8px padding + 2 * 1px border = 264px, the smallest cap over that arithmetic)', () => {
-    const tileW = 60
-    const tileGap = 2
-    const panelPadding = 8
-    const panelBorder = 1
-    const fourTilesWidth = 4 * tileW + 3 * tileGap + 2 * panelPadding + 2 * panelBorder
-    expect(fourTilesWidth).toBe(264)
-    expect(fourTilesWidth).toBeGreaterThan(260) // the 5th tile is the one that scrolls, not the 4th
-    const threeTilesWidth = 3 * tileW + 2 * tileGap + 2 * panelPadding + 2 * panelBorder
-    expect(threeTilesWidth).toBeLessThan(260) // 3 fit comfortably inside the new cap
+  it('the cap arithmetic is right: two capped panels plus the band gap exactly fill the band', () => {
+    // A percentage on a flex item resolves against the flex CONTAINER'S CONTENT BOX, so the band's
+    // own `padding` is already excluded and only its `gap` has to be paid for. Two panels at a flat
+    // 50% would sum to the whole content box and then overflow it by that gap; each conceding half
+    // the gap is what makes the cap exact rather than approximately safe.
+    const bandCss = readOwnedCss('CombatViewport.css')
+    const bandRule = /\.hud-combat__band--staging\s*\{([^}]*)\}/.exec(bandCss)?.[1] ?? ''
+    expect(bandRule).toContain('gap: var(--space-2, 8px);')
+    const bandGapPx = 8
+    const concededPerPanelPx = 4 // var(--space-1, 4px), the term in the max-width above
+    expect(concededPerPanelPx * 2).toBe(bandGapPx)
   })
 
-  it('the vertical ask stayed the smaller one: the panel gap moved from --space-2 to --space-1, padding is untouched', () => {
+  it('⭐ the tile row still scrolls — but only past the cap, which is the point', () => {
+    // `overflow-x: auto` is deliberately UNCHANGED. It was never the wrong mechanism; it was reached
+    // too early, because the panel stopped growing at four tiles. With the panel free to grow to half
+    // the band, overflow now means what it says: this side really is holding more than fits.
+    const tilesRule = /\.hud-combat-staging__tiles\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(tilesRule).toContain('overflow-x: auto;')
+  })
+
+  it("⭐ the viewer panel is pinned right by its own margin, not by the band's space-between", () => {
+    // Regression guard: `justify-content: space-between` aligns a SINGLE item to flex-START, so once
+    // an emptied side's panel unmounts (`CombatStagingArea.tsx`'s `return null`), a lone viewer panel
+    // would jump to the LEFT — across README D3's fixed handedness (the viewer is always screen-right
+    // for the life of a battle).
+    const viewerRule = /\.hud-combat-staging--viewer\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(viewerRule).toContain('margin-left: auto;')
+  })
+
+  it('⭐ the tile box nests exactly under CONTENT-box sizing — the thing a global border-box reset would silently break', () => {
+    // Measured in real headless Chromium against this exact CSS while making this change, because
+    // jsdom performs no layout and the whole rule is a layout claim. At 1280px: 1 tile → a 104px
+    // panel, 3 → 232px, 6 → 454px, 20 → 628px (the 49.7% cap) with the row finally scrolling, and
+    // the two capped panels stopping exactly 8px apart. ~8 tiles per side fit before any scrollbar,
+    // where the retired 260px cap scrolled at 5.
+    //
+    // That all rests on ONE fact worth pinning: this repo declares NO global `box-sizing` reset
+    // (checked in `index.css`/`App.css`; `.hud-combat-staging` sets `border-box` on ITSELF precisely
+    // because there is none), so `.hud-combat-staging__tile`'s `width` is its CONTENT width and the
+    // equally-wide `-tile-canvas` fits it exactly. Add a `* { box-sizing: border-box }` reset and the
+    // canvas becomes 6px wider than its own tile's content box, the last tile overhangs the row by
+    // 3px, and a phantom scrollbar returns at EVERY tile count — the exact symptom being fixed here.
+    // A first pass at the measuring harness made that mistake and reported the phantom overflow as
+    // real, which is why it is written down rather than left as folklore.
+    const tileRule = /\.hud-combat-staging__tile\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    const canvasRule = /\.hud-combat-staging__tile-canvas\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(tileRule).toContain('width: calc(60px * var(--ui-scale));')
+    expect(canvasRule).toContain('width: calc(60px * var(--ui-scale));')
+    // Neither may start declaring its own box-sizing without the nesting above being re-derived.
+    expect(tileRule).not.toContain('box-sizing:')
+    expect(canvasRule).not.toContain('box-sizing:')
+  })
+
+  it('the vertical ask is untouched: the panel gap is still --space-1, padding still --space-2', () => {
     expect(panelRule).toContain('gap: var(--space-1, 4px);')
     expect(panelRule).not.toContain('gap: var(--space-2, 8px);')
     expect(panelRule).toContain('padding: var(--space-2, 8px);') // unchanged — only the caption-row gap tightened

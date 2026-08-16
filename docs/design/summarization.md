@@ -1421,6 +1421,58 @@ The same commits measured **269 skipped** on a fresh worktree that had no git-lf
 which is why several green bars above quote that number instead; `fix/asset-tests-skip-without-assets`
 is the mechanism, and neither count indicates a regression in the other direction.
 
+**Two more combat-UI reports landed on top of those** (branch `worktree-combat-staging-size-retreat`,
+off `main`). Full as-built account: [`ui-design/15-combat-viewport.md`](./ui-design/15-combat-viewport.md)
+§15.15.
+
+*(1) "The staging areas … the agent made them very small, fixed and introduced a scrollbar — a
+scrollbar should only appear when there are so many units that the staging area is larger than half the
+screen width (/ it would collide with the other staging area)."* The previous pass had answered "too
+big horizontally" by narrowing `.hud-combat-staging` from `width: 42%`/`max-width: 560px` to
+`26%`/`260px`, which inherited the actual defect instead of fixing it: **the defect was having a
+`width` at all** — any fraction of the band sizes the panel identically whether it holds one unit or
+nine, so "as large as necessary" (a property of the CONTENTS) cannot be expressed by one — and the
+smaller fraction made the common case worse, capping at four tiles so a fifth scrolled with most of the
+band empty beside it. The panel is now shrink-to-fit with no `width`, capped only by `max-width:
+calc(50% - var(--space-1, 4px))`: half the band, less half the band's `gap`. That `- 4px` is not a
+fudge — a percentage on a flex item resolves against the container's CONTENT box, so only the 8px gap
+has to be paid for, and two panels at a flat 50% would overflow by exactly it. **Measured in real
+headless Chromium** against the shipped CSS (jsdom performs no layout, and every claim here is a layout
+claim): at 1280px, 1 tile → 104px, 3 → 232px, 6 → 454px, 20 → 628px = 49.7%, the cap, with the row
+finally scrolling; two capped panels stop 8px apart. ~8 tiles per side now fit before any scrollbar,
+against 4 before. One fact the whole thing rests on and which the harness got wrong first: this repo
+declares **no global `box-sizing` reset**, so a tile's `width` is its CONTENT width and its
+equally-wide canvas nests exactly — add a `*` border-box reset and a phantom 3px overhang returns a
+scrollbar at every tile count. Also fixed here, a regression the disappear-when-empty change had
+introduced: `justify-content: space-between` aligns a SINGLE flex item to flex-START, so once an
+emptied side's panel unmounted, the lone viewer panel jumped to the LEFT, across README D3's fixed
+handedness; `.hud-combat-staging--viewer` now carries `margin-left: auto`.
+
+*(2) "When retreating units there still is the option IN the combat ui to select where to retreat to —
+remove that! Retreating should only be happening via the map (drag and drop)."* Two generations of that
+option existed — R.1's `[Choose where to retreat]` chooser and R.2's map-pick rewiring of the same
+button — and both are deleted, along with everything that served only them: `CombatRetreatPrompt.tsx`/
+`.css`, `scene/map/RetreatDestinationMarkers.tsx`, `liveGestures`' two retreat-pick sections (the armed
+flag, `beginRetreatDestinationPick`, `submitRetreatDestination`, `submitRetreatClick`,
+`submitCombatRetreat`) and `commandBridge.retreatDestinationCandidates`. R.2's own header had described
+its goal as putting the destination question on the board *"WITHOUT reintroducing the drag"* — the drag
+is exactly what was wanted, so the reason that section existed is the reason it went. **Deleting the
+prompt outright would have re-opened the defect R.1 was built to close**: the viewport is a full-screen
+modal OVER the map, so a player owed a retreat would face a battle screen that cannot answer it over a
+map they cannot reach. So the viewport now steps aside by itself — R.2's own `hud-combat-modal--picking`
+hide, unchanged, with its trigger moved from "the player armed a pick" to "the server owes this seat a
+`Retreat`". It still **hides and never closes**: `decideRetreat` ends in `concludeBattle` in the same
+call, and `useCombatLifecycle`'s terminal latch only fires if `combatStore.open` was `true` at that
+instant, so a closed viewport would show the player nothing about how the battle ended. What replaces
+the prompt is a `role="status"` notice with no button, nothing focusable, no destination named, mounted
+outside the hidden subtree and deliberately `pointer-events: none` so it cannot intercept the map drag
+underneath it. The Step-7 cloak-withdrawal flow is untouched — verified, not assumed, and the check
+turned up one hidden coupling: `battlePresence` had been reaching the cloak section through the
+*retreat* section's import block, and now imports itself.
+
+Measured green bar: **332 files / 7357 tests passing, 269 skipped**; `npx tsc -b` clean, `npm run lint`
+silent, `npm run build` exit 0.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital

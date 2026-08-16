@@ -766,63 +766,36 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
   })
 })
 
-// ── The retreat handoff (Iteration 10, milestone R.1) ──────────────────────────────────────────
-// APPEND-ONLY section — own import block, own describe block, nothing above this line touched.
+// ── The retreat: the viewport steps aside for the MAP (retreat task) ──────────────────────────
+// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
 //
-// What is proved HERE rather than in `CombatRetreatPrompt.test.tsx`: the two facts that are
-// properties of the VIEWPORT rather than of the prompt — that the prompt is actually mounted (a
-// component gated on a condition that was never true never appears at all, doc 08 §8's named crash
-// class), and that **the terminal latch survives a retreat**.
+// This REPLACES two older sections, "The retreat handoff (R.1)" and "The destination pick HIDES the
+// viewport (R.2)". Both were built around an affordance that no longer exists:
 //
-// The latch interaction is the whole reason this milestone does NOT implement doc 02 §F.4's chosen
-// option (a) — *"the viewport steps aside for the retreat"*. `decideRetreat` ends in
-// `concludeBattle` in the same call (`BattleDecider.java:2430`), so answering a retreat is what
-// makes the frame vanish; and `useCombatLifecycle` latches only when a frame leaves the wire while
-// `combatStore.open` was already `true`. A stepped-aside viewport would be closed at exactly that
-// instant — no latch, no final position, and no battle marker left to reopen from. The test below
-// is what would fail if a future change reintroduced the suppression.
+//   R.1  `[Choose where to retreat]` → a chooser of destination rows.
+//   R.2  the same button → armed a pick, lighting up clickable areas on the board.
+//
+// The maintainer: *"When retreating units there still is the option IN the combat ui to select where
+// to retreat to — remove that! Retreating should only be happening via the map (drag and drop)."*
+// So the button, the pick flag, `scene/map/RetreatDestinationMarkers.tsx` and the whole
+// `liveGestures` pick section are deleted, and with them every test that drove them.
+//
+// ⚠⚠ What survives from R.1 unchanged, and is the most important thing in this file: **the terminal
+// latch must survive a retreat.** `decideRetreat` ends in `concludeBattle` in the same call
+// (`BattleDecider.java:2430`), so answering a retreat is what makes the frame vanish; and
+// `useCombatLifecycle` latches only when a frame leaves the wire while `combatStore.open` was
+// already `true`. That is why the viewport HIDES and never CLOSES while a retreat is owed — doc 02
+// §F.4's option (a), "stop opening the viewport until the obligation clears", would be closed at
+// exactly the instant the frame vanished: no latch, no final position, and no battle marker left to
+// reopen from. The difference now is only WHAT drives the hide: the obligation itself, rather than a
+// button press. `open` is `true` on the way in, `true` throughout, and `true` when the retreat's own
+// response concludes the battle.
 import { setLiveSession } from '../../live/sessionRegistry'
 import { useRetreatPickerStore } from '../../live/hud/retreatPickerStore'
-// [This task] The board half — mounted alongside the viewport so the destination click below is a
-// click a player could actually make, not a direct call.
-import { RetreatDestinationMarkers } from '../../scene/map/RetreatDestinationMarkers'
-import { areaSnappoints } from '../../scene/map/areas'
-import { PLANET_DISC_RADIUS } from '../../scene/constants'
-import { planetId } from '../../engine/types'
-import { endRetreatDestinationPick, retreatDestinationPickActive } from '../../live/liveGestures'
 
-const R1_AREAS = areaSnappoints(4, PLANET_DISC_RADIUS)
-const R1_PLANET = planetId('tarsonis')
-
-/** `mount()`, plus the map component `Planet.tsx` renders for every planet — so a test can press
- *  the prompt's button and then click the destination it lights up. Rendered outside
- *  `<PopLayerProvider>`'s portal target, which is fine: the two never interact, and it keeps the
- *  board's own nodes out of `document.querySelector('.hud-combat…')`'s way. */
-function mountWithBoard(): void {
-  act(() => {
-    root = createRoot(container)
-    root.render(
-      <PopLayerProvider>
-        <CombatViewport />
-        <RetreatDestinationMarkers planetId={R1_PLANET} areas={R1_AREAS} />
-      </PopLayerProvider>,
-    )
-  })
-}
-
-/** The decal standing over area `index` on the board, by its planet-local centroid. */
-function r1Decal(index: number): Element | undefined {
-  const area = R1_AREAS[index]!
-  return [...container.querySelectorAll('mesh')].find((el) => {
-    const [x, , z] = el.getAttribute('position')!.split(',').map(Number)
-    return x === area.local.x && z === area.local.z
-  })
-}
-
-/** Is the viewport currently hidden for a destination pick? The class is the mechanism — see
- *  `CombatViewport.css` §4 — and `vite.config.ts`'s `test.css: false` means jsdom applies no
- *  stylesheet, so the class is what a DOM test can honestly assert. The CSS TEXT behind it is
- *  pinned separately, in this file's own source-of-truth block below. */
+/** Is the viewport currently stepped aside? The class is the mechanism — see `CombatViewport.css`
+ *  §4 — and `vite.config.ts`'s `test.css: false` means jsdom applies no stylesheet, so the class is
+ *  what a DOM test can honestly assert. The CSS TEXT behind it is pinned separately below. */
 function viewportHidden(): boolean {
   return document.querySelector('.hud-combat-modal')?.classList.contains('hud-combat-modal--picking') ?? false
 }
@@ -836,9 +809,8 @@ const R1_RETREAT = {
   destAreaIndex: 2,
 } as never
 
-describe('CombatViewport — the retreat handoff stays INSIDE the viewport (R.1)', () => {
+describe('CombatViewport — a retreat owed steps the viewport aside for the map (retreat task)', () => {
   beforeEach(() => {
-    endRetreatDestinationPick()
     useConsoleStore.setState({ activeSeat: null, mapLive: true })
     useLiveStore.getState().clear()
     useRetreatPickerStore.getState().close()
@@ -846,321 +818,101 @@ describe('CombatViewport — the retreat handoff stays INSIDE the viewport (R.1)
   })
 
   afterEach(() => {
-    endRetreatDestinationPick()
     useConsoleStore.setState({ activeSeat: null, mapLive: true })
     useLiveStore.getState().clear()
     useRetreatPickerStore.getState().close()
     setLiveSession(null)
   })
 
-  it('mounts the retreat prompt when the server offers this seat a Retreat', () => {
+  it('⭐ NO destination-choosing control exists in the combat UI any more — the whole ask', () => {
     seedLiveBattle()
     act(() => {
       useLiveStore.getState().setLegal([R1_RETREAT], 1, E1_ATTACKER)
     })
     mount()
     expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
-    expect(document.querySelector('.hud-combat-retreat__btn')).not.toBeNull()
+    // The two surfaces that used to answer "where to": R.1's button and R.2's pick bar.
+    expect(document.querySelector('.hud-combat-retreat__btn')).toBeNull()
+    expect(document.querySelector('.hud-combat__retreat-pick')).toBeNull()
+    // …and nothing else clickable snuck in to replace them. The notice is `role="status"` only.
+    const notice = document.querySelector('.hud-combat__retreat-notice')
+    expect(notice).not.toBeNull()
+    expect(notice!.querySelectorAll('button, a, [role="button"], input')).toHaveLength(0)
+    expect(notice!.getAttribute('role')).toBe('status')
   })
 
-  it('adds nothing to the viewport when no retreat is offered — the ordinary state', () => {
+  it('⭐ hides the viewport while the retreat is owed, so the map underneath is reachable', () => {
+    seedLiveBattle()
+    act(() => {
+      useLiveStore.getState().setLegal([R1_RETREAT], 1, E1_ATTACKER)
+    })
+    mount()
+    expect(viewportHidden()).toBe(true)
+  })
+
+  it('⭐⭐ …but NEVER closes it: `open` stays true the whole time, which is what keeps the latch armed', () => {
+    seedLiveBattle()
+    act(() => {
+      useLiveStore.getState().setLegal([R1_RETREAT], 1, E1_ATTACKER)
+    })
+    mount()
+    expect(viewportHidden()).toBe(true)
+    // The single fact the whole design rests on. A viewport that had CLOSED here would be closed at
+    // the instant `decideRetreat` concluded the battle, and the player would be shown nothing at all
+    // about how it ended.
+    expect(useCombatStore.getState().open).toBe(true)
+    expect(document.querySelector('.hud-combat')).not.toBeNull()
+  })
+
+  it('the notice is mounted OUTSIDE .hud-combat — the subtree the hide makes invisible', () => {
+    seedLiveBattle()
+    act(() => {
+      useLiveStore.getState().setLegal([R1_RETREAT], 1, E1_ATTACKER)
+    })
+    mount()
+    const notice = document.querySelector('.hud-combat__retreat-notice')!
+    expect(notice.closest('.hud-combat')).toBeNull()
+    expect(notice.closest('.hud-combat-modal')).not.toBeNull()
+  })
+
+  it('adds nothing and hides nothing when no retreat is offered — the ordinary state', () => {
     seedLiveBattle()
     act(() => {
       useLiveStore.getState().setLegal([], 1, E1_ATTACKER)
     })
     mount()
     expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
-    expect(document.querySelector('.hud-combat__retreat')).toBeNull()
-  })
-
-  it('⚠ THE LATCH SURVIVES THE RETREAT: answering it concludes the battle and the viewport stays up', () => {
-    const submit = vi.fn(async (_cmd: unknown) => ({ ok: true, events: [] }))
-    setLiveSession({ submit } as never)
-    seedLiveBattle()
-    act(() => {
-      useLiveStore.getState().setLegal([R1_RETREAT], 1, E1_ATTACKER)
-    })
-    mountWithBoard()
-
-    // 1. The player answers his retreat. ⚠ CORRECTION (this task): the button now opens the BOARD
-    //    rather than a chooser — so the viewport HIDES (it does not close: `open` stays `true`,
-    //    asserted here because everything below depends on it), and the destination is clicked on
-    //    the map. `R1_RETREAT` names its single unit alone, so `combinations(ownUnits,
-    //    requiredCount)` has exactly one member (`BTL-BG-290`'s full mandatory retreat) and the
-    //    click reaches the wire DIRECTLY (⚠⚠⚠ SECOND CORRECTION, this task) — never the picker.
-    //    The viewport is back either way, which is what the rest of this test depends on.
-    const btn = document.querySelector<HTMLButtonElement>('.hud-combat-retreat__btn')!
-    act(() => btn.click())
-    expect(viewportHidden()).toBe(true)
-    expect(useCombatStore.getState().open).toBe(true) // ← hidden, NEVER closed
-    act(() => r1Decal(2)!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
-    expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toBe(R1_RETREAT) // selected from `legal`, never constructed
-    expect(useRetreatPickerStore.getState().pending).toBe(null) // no ambiguity ⇒ no picker hop
-    expect(viewportHidden()).toBe(false)
-    expect(useCombatStore.getState().open).toBe(true)
-    expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
-
-    // 2. The retreat is submitted and the engine concludes the battle in the SAME call
-    //    (`decideRetreat` → `concludeBattle`), so the very next reseed carries no `BattleFrame`.
-    act(() => {
-      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
-      useLiveStore.getState().setLegal([], 2, E1_ATTACKER)
-    })
-
-    // 3. The latch fires — precisely BECAUSE the viewport was still open when the frame vanished.
-    //    Had it stepped aside for the retreat, `combatStore.open` would have been `false` here and
-    //    the player would have been shown nothing at all about how his battle ended.
-    expect(useCombatStore.getState().open).toBe(true)
-    expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
-    expect(document.body.textContent).toMatch(/concluded/i)
-    // And the prompt is gone with the offer — no stale affordance over the final position.
-    expect(document.querySelector('.hud-combat__retreat')).toBeNull()
-  })
-
-  it('the concluded viewport is still dismissible by hand afterwards, and stays dismissed', () => {
-    // "The player can get back" in its honest end state: he never LEFT, and the exit is the same
-    // explicit one it always was — ⭐ [the combat-hand unification task] now the header's
-    // always-present "Back to map" button rather than the removed ×, with Escape and, on this path,
-    // "Leave combat area" alongside it. There is nothing to return to after this — the frame is gone
-    // and the battle marker with it (`useBattleAreaMarker` reads live presence, not `open`).
-    setLiveSession({ submit: vi.fn(async () => ({ ok: true, events: [] })) } as never)
-    seedLiveBattle()
-    act(() => {
-      useLiveStore.getState().setLegal([R1_RETREAT], 1, E1_ATTACKER)
-    })
-    mount()
-    act(() => document.querySelector<HTMLButtonElement>('.hud-combat-retreat__btn')!.click())
-    act(() => {
-      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
-      useLiveStore.getState().setLegal([], 2, E1_ATTACKER)
-    })
-    expect(document.querySelector('.hud-modal__close')).toBeNull()
-    act(() => document.querySelector<HTMLButtonElement>('.hud-combat-header__back')!.click())
-    expect(useCombatStore.getState().open).toBe(false)
-
-    act(() => {
-      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
-    })
-    expect(useCombatStore.getState().open).toBe(false)
-  })
-
-  it('the viewport is NEVER suppressed while a retreat is owed — across two consecutive reseeds (H18)', () => {
-    // The R.1 acceptance line, inverted by this milestone's CORRECTION. §F.4's option (a) required
-    // the observer to STOP opening the viewport while `pending.Retreat.side` named the viewer; this
-    // asserts the opposite, across two reseeds (a one-frame check cannot tell a suppression from a
-    // race), because a suppressed viewport is exactly what defeats the latch above.
-    seedLiveBattle()
-    act(() => {
-      useLiveStore.getState().setLegal([R1_RETREAT], 1, E1_ATTACKER)
-    })
-    mount()
-    for (const seq of [2, 3]) {
-      act(() => {
-        useLiveStore.getState().setProjection(e1Wire(true) as never, e1Index())
-        useLiveStore.getState().setLegal([R1_RETREAT], seq, E1_ATTACKER)
-      })
-      expect(useCombatStore.getState().open).toBe(true)
-      expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
-      expect(document.querySelector('.hud-combat-retreat__btn')).not.toBeNull()
-    }
-  })
-})
-
-// ── The destination pick HIDES the viewport, it never CLOSES it (this task) ────────────────────
-// APPEND-ONLY section — own describe block, nothing above this line touched except the two R.1
-// assertions that pinned the superseded flow (each carries its own ⚠ CORRECTION at its callsite;
-// leaving them would have meant the green bar still asserted the behaviour the maintainer rejected).
-//
-// The maintainer's ask — *"'Choose where to retreat' should open the map instead of selectable
-// buttons"* — collides head-on with the terminal latch above, and this block is where the collision
-// is resolved and pinned. `decideRetreat` ends in `concludeBattle` in the same call
-// (`BattleDecider.java:2431`), so answering a retreat is what makes the frame vanish; and
-// `useCombatLifecycle` latches ONLY if `combatStore.open` was `true` at that instant. A viewport
-// that CLOSED to expose the map would therefore be closed at exactly the moment the battle ended:
-// no latch, no final position, and no battle marker left to reopen from (`useBattleAreaMarker`
-// derives presence from `wireView`, so it goes with the frame).
-//
-// **So the viewport hides instead: it stops painting and stops intercepting, and `open` never
-// passes through `false`.** Every test below exists to make one half of that sentence falsifiable.
-
-describe('CombatViewport — destination pick: HIDDEN, never CLOSED (this task)', () => {
-  beforeEach(() => {
-    endRetreatDestinationPick()
-    useConsoleStore.setState({ activeSeat: null, mapLive: true })
-    useLiveStore.getState().clear()
-    useRetreatPickerStore.getState().close()
-    setLiveSession(null)
-  })
-
-  afterEach(() => {
-    endRetreatDestinationPick()
-    useConsoleStore.setState({ activeSeat: null, mapLive: true })
-    useLiveStore.getState().clear()
-    useRetreatPickerStore.getState().close()
-    setLiveSession(null)
-  })
-
-  function armedPick(): void {
-    seedLiveBattle()
-    act(() => {
-      useLiveStore.getState().setLegal([R1_RETREAT], 1, E1_ATTACKER)
-    })
-    mountWithBoard()
-    act(() => document.querySelector<HTMLButtonElement>('.hud-combat-retreat__btn')!.click())
-  }
-
-  it('⚠ THE LOAD-BEARING FACT: entering the pick hides the viewport while `combatStore.open` stays TRUE', () => {
-    armedPick()
-
-    // Hidden…
-    expect(viewportHidden()).toBe(true)
-    expect(retreatDestinationPickActive()).toBe(true)
-    // …but emphatically NOT closed. This is the assertion the whole design rests on: the latch
-    // fires only for a frame that leaves the wire while `open` was already `true`.
-    expect(useCombatStore.getState().open).toBe(true)
-    // Still mounted, too — `<Modal>` is rendered, `.hud-combat` is still in the tree, so nothing
-    // tore down the `<Canvas>`, its GL context, its loaded models or its camera.
-    expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
-    expect(document.querySelector('.hud-combat')).not.toBeNull()
-    expect(document.querySelector('.hud-combat__chrome')).not.toBeNull()
-  })
-
-  it('the map beneath is what the player is asked to use: the offered area is lit and clickable', () => {
-    armedPick()
-    // `R1_RETREAT` is a same-planet retreat into area 2 — exactly one decal, on that area.
-    expect(container.querySelectorAll('mesh')).toHaveLength(1)
-    expect(r1Decal(2)).toBeDefined()
-    // And the pick bar — the one thing that must stay visible while `.hud-combat` is hidden,
-    // which is why it is mounted OUTSIDE it.
-    expect(document.querySelector('.hud-combat__retreat-pick')).not.toBeNull()
-    expect(document.querySelector('.hud-combat-retreat-pick__cancel')).not.toBeNull()
-  })
-
-  it('the viewport comes back the moment the destination is clicked, still open the whole time', () => {
-    const submit = vi.fn(async (_cmd: unknown) => ({ ok: true, events: [] }))
-    setLiveSession({ submit } as never)
-    armedPick()
-    act(() => r1Decal(2)!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
-
-    expect(viewportHidden()).toBe(false)
-    expect(useCombatStore.getState().open).toBe(true)
-    expect(document.querySelector('.hud-combat__retreat-pick')).toBeNull()
-    // `R1_RETREAT` names its one unit alone — the unambiguous case (⚠⚠⚠ SECOND CORRECTION, this
-    // task) — so the click reaches the wire DIRECTLY, by identity, and never touches the picker.
-    expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toBe(R1_RETREAT)
-    expect(useRetreatPickerStore.getState().pending).toBe(null)
-  })
-
-  it('CANCEL returns to the viewport with nothing submitted', () => {
-    const submit = vi.fn(async () => ({ ok: true, events: [] }))
-    setLiveSession({ submit } as never)
-    armedPick()
-    const before = useCombatStore.getState()
-
-    act(() => document.querySelector<HTMLButtonElement>('.hud-combat-retreat-pick__cancel')!.click())
-
-    expect(viewportHidden()).toBe(false)
-    expect(useCombatStore.getState().open).toBe(true)
-    expect(container.querySelectorAll('mesh')).toHaveLength(0)
-    // The prompt is back, so the player can try again.
-    expect(document.querySelector('.hud-combat-retreat__btn')).not.toBeNull()
-    // Nothing sent, nothing chosen, nothing written — the store is read-only in live mode.
-    expect(submit).not.toHaveBeenCalled()
-    expect(useRetreatPickerStore.getState().pending).toBe(null)
-    expect(useCombatStore.getState()).toBe(before)
-  })
-
-  it('ESCAPE during a pick cancels the PICK and does NOT close the viewport', () => {
-    // The trap this guards: `Modal`'s own Escape handler closes the combat window, and a closed
-    // window at this exact moment is the latch defeat all over again. `dismissOnEscape` is
-    // therefore `false` while a pick runs, and the pick bar owns the key instead.
-    armedPick()
-
-    act(() => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    })
-
-    expect(retreatDestinationPickActive()).toBe(false)
-    expect(useCombatStore.getState().open).toBe(true)
-    expect(viewportHidden()).toBe(false)
-    expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
-  })
-
-  it('⚠⚠⚠ THE LATCH STILL FIRES: the retreat concludes the battle and the concluded viewport REAPPEARS', () => {
-    // The whole point of hide-not-close, end to end and driven only through things a player clicks.
-    setLiveSession({ submit: vi.fn(async () => ({ ok: true, events: [] })) } as never)
-    armedPick()
-    expect(viewportHidden()).toBe(true)
-    expect(document.body.textContent).not.toMatch(/concluded/i)
-
-    // The player clicks his destination on the open board and confirms in the shipped picker; the
-    // engine's response concludes the battle in the SAME call, so the next reseed carries no
-    // `BattleFrame` and no `legal`.
-    act(() => r1Decal(2)!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
-    act(() => {
-      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
-      useLiveStore.getState().setLegal([], 2, E1_ATTACKER)
-    })
-
-    // The latch fires — precisely BECAUSE `open` was `true` throughout the pick.
-    expect(useCombatStore.getState().open).toBe(true)
-    expect(viewportHidden()).toBe(false)
-    expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
-    expect(document.body.textContent).toMatch(/concluded/i)
-    expect(useCombatStore.getState().attacker).toBe(E1_ATTACKER)
-    // No stale affordance over the final position, on either surface.
-    expect(document.querySelector('.hud-combat__retreat')).toBeNull()
-    expect(document.querySelector('.hud-combat__retreat-pick')).toBeNull()
-    expect(container.querySelectorAll('mesh')).toHaveLength(0)
-  })
-
-  it('the latch fires even if the battle concludes WHILE the pick is still open (the other seat acted)', () => {
-    // Nobody clicked a destination at all: the offer simply vanished under an armed pick — the
-    // opponent's action, or an auto-transition, resolved the battle first. The viewport must
-    // un-hide itself and latch, not sit invisible over a finished game.
-    armedPick()
-    expect(viewportHidden()).toBe(true)
-
-    act(() => {
-      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
-      useLiveStore.getState().setLegal([], 2, E1_ATTACKER)
-    })
-
-    expect(viewportHidden()).toBe(false)
-    expect(retreatDestinationPickActive()).toBe(false)
-    expect(useCombatStore.getState().open).toBe(true)
-    expect(document.body.textContent).toMatch(/concluded/i)
-  })
-
-  it('a stale arm cannot leak into the NEXT battle — the reconciling disarm', () => {
-    // The failure this guards: the flag survives the battle it was armed in, and the next battle's
-    // viewport opens already hidden. `CombatViewport`'s effect clears it the moment the derived
-    // pick goes inactive.
-    armedPick()
-    act(() => {
-      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
-      useLiveStore.getState().setLegal([], 2, E1_ATTACKER)
-    })
-
-    // A genuinely new battle, with a retreat owed in it too.
-    act(() => {
-      useLiveStore.getState().setProjection(e1Wire(true) as never, e1Index())
-      useLiveStore.getState().setLegal([R1_RETREAT], 3, E1_ATTACKER)
-    })
-
-    expect(useCombatStore.getState().open).toBe(true)
-    expect(viewportHidden()).toBe(false) // NOT hidden — the arm did not survive
-    expect(document.querySelector('.hud-combat-retreat__btn')).not.toBeNull()
-    expect(container.querySelectorAll('mesh')).toHaveLength(0)
-  })
-
-  it('an ordinary open viewport carries no --picking class at all', () => {
-    seedLiveBattle()
-    mount()
+    expect(document.querySelector('.hud-combat__retreat-notice')).toBeNull()
     expect(viewportHidden()).toBe(false)
     expect(document.querySelector('.hud-combat-modal')!.className).toBe('hud-modal hud-combat-modal')
+  })
+
+  it('⭐ un-hides on its own when the offer goes — no flag to disarm, unlike the deleted pick', () => {
+    seedLiveBattle()
+    act(() => {
+      useLiveStore.getState().setLegal([R1_RETREAT], 1, E1_ATTACKER)
+    })
+    mount()
+    expect(viewportHidden()).toBe(true)
+    // The reseed that answers the retreat empties `legal`. The predicate is a pure read of it, so
+    // the viewport comes back with nobody clicking anything — and, crucially, with no armed flag
+    // able to outlive its offer and open the NEXT battle pre-hidden.
+    act(() => {
+      useLiveStore.getState().setLegal([], 2, E1_ATTACKER)
+    })
+    expect(viewportHidden()).toBe(false)
+    expect(document.querySelector('.hud-combat__retreat-notice')).toBeNull()
+  })
+
+  it('a spectator is never hidden out of the battle for an obligation that is not theirs', () => {
+    seedLiveBattle()
+    act(() => {
+      // A spectator's own `legal` is empty by construction (`legalRetreats` returns nothing to a
+      // player who is not the pending side), which is exactly why the gate needs no seat comparison.
+      useLiveStore.getState().setLegal([], 1, E1_ATTACKER)
+    })
+    mount()
+    expect(viewportHidden()).toBe(false)
   })
 })
 
@@ -1171,9 +923,9 @@ describe('CombatViewport — destination pick: HIDDEN, never CLOSED (this task)'
  * the difference between "the class is applied" (asserted in the DOM tests above) and "the class
  * does something", which is exactly where a silent regression would live.
  */
-describe('the hide mechanism, as shipped CSS (this task)', () => {
+describe('the hide mechanism, as shipped CSS (retreat task)', () => {
   const combatCss = readFileSync(resolve(__dirname, 'CombatViewport.css'), 'utf8')
-  const promptCss = readFileSync(resolve(__dirname, 'CombatRetreatPrompt.css'), 'utf8')
+  const noticeCss = readFileSync(resolve(__dirname, 'CombatRetreatNotice.css'), 'utf8')
   const pickingRule = /\.hud-modal\.hud-combat-modal--picking\s*{([^}]*)}/.exec(combatCss)?.[1] ?? ''
 
   it('the picking modal stops intercepting — pointer-events: none, so the map beneath is clickable', () => {
@@ -1182,10 +934,11 @@ describe('the hide mechanism, as shipped CSS (this task)', () => {
 
   it('the viewport body is `visibility: hidden`, NOT `display: none` and NOT merely `opacity: 0`', () => {
     // `visibility: hidden` is the load-bearing choice: it makes every descendant un-hit-testable
-    // regardless of its own `pointer-events: auto` — which `.hud-combat__retreat`,
-    // `.hud-combat__commands`, `.hud-combat-hands` and `.hud-combat-modules` all set. `opacity: 0`
-    // would leave every one of them still swallowing clicks meant for the board; `display: none`
-    // would tear down layout (and, for the `<Canvas>`, risk a context loss) for no gain.
+    // regardless of its own `pointer-events: auto` — which `.hud-combat__commands`,
+    // `.hud-combat-hands` and `.hud-combat-modules` all set. `opacity: 0` would leave every one of
+    // them still swallowing clicks meant for the board — including, now, the retreat DRAG itself;
+    // `display: none` would tear down layout (and, for the `<Canvas>`, risk a context loss) for no
+    // gain.
     expect(combatCss).toMatch(
       /\.hud-combat-modal--picking\s+\.hud-combat\s*{[^}]*visibility:\s*hidden/,
     )
@@ -1197,13 +950,16 @@ describe('the hide mechanism, as shipped CSS (this task)', () => {
     expect(pickingRule).not.toMatch(/display:\s*none/)
   })
 
-  it('the pick bar carves itself back out of the neutralised panel — pointer-events: auto', () => {
-    // Without this the bar paints but cannot be clicked, i.e. "cancel and get back" is gone.
-    expect(promptCss).toMatch(/\.hud-combat__retreat-pick\s*{[^}]*pointer-events:\s*auto/)
-    expect(promptCss).toMatch(/\.hud-combat__retreat-pick\s*{[^}]*visibility:\s*visible/)
+  it('⭐ the notice paints through the neutralised panel, but does NOT take the pointer back', () => {
+    // `visibility: visible` is what keeps it painted while its ancestor is hidden. The deleted pick
+    // bar also set `pointer-events: auto` here, because it carried Cancel; the notice deliberately
+    // does NOT — it has nothing to click, and staying transparent is what stops it intercepting a
+    // map drag aimed underneath it, which is now the only way to answer the retreat it describes.
+    expect(noticeCss).toMatch(/\.hud-combat__retreat-notice\s*{[^}]*visibility:\s*visible/)
+    expect(noticeCss).toMatch(/\.hud-combat__retreat-notice\s*{[^}]*pointer-events:\s*none/)
   })
 
-  it('the pick bar takes no band flow space either — H7, `combatSceneLayout.ts` is frozen', () => {
-    expect(promptCss).toMatch(/\.hud-combat__retreat-pick\s*{[^}]*position:\s*absolute/)
+  it('the notice takes no band flow space either — H7, `combatSceneLayout.ts` is frozen', () => {
+    expect(noticeCss).toMatch(/\.hud-combat__retreat-notice\s*{[^}]*position:\s*absolute/)
   })
 })
