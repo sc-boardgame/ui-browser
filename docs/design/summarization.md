@@ -1288,8 +1288,29 @@ the stage-1 building crops were wrong a second time, in FORM rather than content
 the real markers, those are trapezoids on alpha (aspect 2.21, 65% opaque) while the crops were solid
 rectangles (aspect 1.70–2.02, 100%). They are now masked with each race's OWN stage-2 marker alpha
 and resized to its exact dimensions, so the two are identical in shape, aspect and transparency and
-differ only in the pixels inside the trapezoid. Measured green bar: **332 files / 7363 tests passing,
-269 skipped**; `npx tsc -b` clean, `npm run lint` silent, `npm run build` exit 0.
+differ only in the pixels inside the trapezoid.
+
+**Iteration 16, fourth follow-up round — the phone card shows less, larger, and gains a large view.**
+On a phone the rail's cards now DROP their buildings column and module grid, pull the conquest and
+order tokens in beside the hero (`space-between` spread them to the card's far edge, which reads as
+three unrelated things), and get bigger for it — `--rail-w-phone` 40vw/34vh → 46vw/40vh, affordable
+precisely because the card is a third shorter without those two rows. A new LARGE VIEW
+(`state/playerCardStore.ts` + `hud/left/PlayerCardOverlay.tsx`) renders the SAME `<PlayerCard>` at
+`variant="large"`, centred over everything — and the "on mobile WITH buildings and modules" half of
+the ask falls out of the variant rather than needing a branch: the phone rules hide those rows for
+`:not(.player-card--large)`.
+
+Two design decisions worth stating. **Clicking partitions by whose card it is**: an opponent's opens
+the large view, the viewer's own still opens the Inventory (an earlier explicit instruction) — one
+gesture cannot do both, and an opponent has no inventory, so the two asks do not actually conflict.
+And **the card-height model became a pair of tokens** (`--player-card-ratio`/`--player-card-flat`)
+with a phone branch, because a phone card is a genuinely different shape (measured 0.374·w + 27.3 vs
+0.601·w + 21.7) and BOTH `--player-card-h` and the rail's card-fitting inverse have to solve against
+the same one — reading the desktop model on a phone shrank a landscape phone's cards to 74px. The
+fitting cap also gained a 110px legibility floor: five opponents on a 393px-tall landscape phone
+solve to a 26px card, which is not a readout, so below that the rail scrolls instead and the large
+view is what you read a card in. Measured green bar: **332 files / 7378 tests passing, 269 skipped**;
+`npx tsc -b` clean, `npm run lint` silent, `npm run build` exit 0.
 
 ## What this project is
 

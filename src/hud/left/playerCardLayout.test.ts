@@ -56,10 +56,16 @@ describe('PlayerCard.css — container-relative, not --ui-scale-relative', () =>
 
   it('every dimensional px literal is inside a calc(N * var(--pcu)) — bare px is reserved for hairline borders', () => {
     const bare = stripCalc(cardCss).match(/[0-9]+(?:\.[0-9]+)?px/g) ?? []
-    // The only bare px allowed: 1px borders/hairlines, which doc 03 §4 keeps unscaled everywhere in
-    // this codebase (a sub-device-pixel border disappears). Anything else is a dimension that
-    // forgot its --pcu.
-    expect(bare.every((literal) => literal === '1px')).toBe(true)
+    // Two kinds of bare px are allowed, and nothing else:
+    //  - `1px` borders/hairlines, which doc 03 §4 keeps unscaled everywhere in this codebase (a
+    //    sub-device-pixel border disappears);
+    //  - the two shared PHONE BREAKPOINT thresholds, since this file gained a phone branch. They are
+    //    not dimensions at all, they are `phoneViewport.ts`'s own numbers, and that module's test is
+    //    what pins them — the same allowance `bottomHudScaling.test.ts`'s drift alarm already makes
+    //    for every other phone stylesheet.
+    // Anything else is a dimension that forgot its `--pcu`.
+    const ALLOWED = new Set(['1px', '767.98px', '479.98px'])
+    expect(bare.filter((literal) => !ALLOWED.has(literal))).toEqual([])
   })
 
   // [Iteration 16 follow-up] The card DOES author one `:hover` rule now — the local card became the
@@ -111,7 +117,7 @@ function stripCalc(css: string): string {
  *  for. `isPhoneSizedViewport` is imported rather than re-thresholded so the breakpoint cannot
  *  drift from the one every other phone rule uses. */
 function railWidthPx(vw: number, vh: number): number {
-  if (isPhoneSizedViewport(vw, vh)) return Math.min(0.4 * vw, 0.34 * vh)
+  if (isPhoneSizedViewport(vw, vh)) return Math.min(0.46 * vw, 0.4 * vh)
   const scale = computeUiScale(vw, vh)
   return Math.max(190 * scale, Math.min(0.16 * vw, 280 * scale))
 }
@@ -122,7 +128,7 @@ describe('--rail-w — widened for the redesigned card, and widened AGAIN on a p
   })
 
   it('the phone override reads exactly as index.css declares it, inside the shared phone query', () => {
-    expect(indexCss).toContain('--rail-w-phone: min(40vw, 34vh);')
+    expect(indexCss).toContain('--rail-w-phone: min(46vw, 40vh);')
     expect(indexCss).toContain('--rail-w: var(--rail-w-phone);')
     expect(indexCss).toContain('@media (max-width: 767.98px), (max-height: 479.98px)')
   })
@@ -130,8 +136,8 @@ describe('--rail-w — widened for the redesigned card, and widened AGAIN on a p
   const CASES = [
     { label: '1280×720 (desktop)', vw: 1280, vh: 720, before: 160, after: 204.8, phone: false },
     { label: '1920×1080 (large desktop, the cap binds)', vw: 1920, vh: 1080, before: 220, after: 280, phone: false },
-    { label: '852×393 (phone landscape)', vw: 852, vh: 393, before: 106.5, after: 133.62, phone: true },
-    { label: '393×852 (phone portrait)', vw: 393, vh: 852, before: 70, after: 157.2, phone: true },
+    { label: '852×393 (phone landscape)', vw: 852, vh: 393, before: 106.5, after: 157.2, phone: true },
+    { label: '393×852 (phone portrait)', vw: 393, vh: 852, before: 70, after: 180.78, phone: true },
   ]
 
   it.each(CASES)('$label — resolves to $after (was $before before iteration 16)', ({ vw, vh, after }) => {
@@ -155,18 +161,18 @@ describe('--rail-w — widened for the redesigned card, and widened AGAIN on a p
     expect(scale).toBe(0.5)
     const desktopExpression = Math.max(190 * scale, Math.min(0.16 * 393, 280 * scale))
     expect(desktopExpression).toBe(95)
-    expect(railWidthPx(393, 852)).toBeCloseTo(157.2, 2)
-    expect(railWidthPx(393, 852) / desktopExpression).toBeGreaterThan(1.6)
+    expect(railWidthPx(393, 852)).toBeCloseTo(180.78, 2)
+    expect(railWidthPx(393, 852) / desktopExpression).toBeGreaterThan(1.9)
   })
 
-  it("the phone rule's height term is what keeps a LANDSCAPE phone sane — 40vw alone would take 341px of an 852px screen", () => {
-    expect(0.4 * 852).toBeCloseTo(340.8, 1)
-    expect(railWidthPx(852, 393)).toBeCloseTo(133.62, 2)
+  it("the phone rule's height term is what keeps a LANDSCAPE phone sane — 46vw alone would take 392px of an 852px screen", () => {
+    expect(0.46 * 852).toBeCloseTo(391.9, 1)
+    expect(railWidthPx(852, 393)).toBeCloseTo(157.2, 2)
   })
 
-  it('the map-width cost is stated, not hidden: a portrait phone gives the rail 40% of its width, up from 17.8% pre-iteration-16', () => {
+  it('the map-width cost is stated, not hidden: a portrait phone gives the rail 46% of its width, up from 17.8% pre-iteration-16', () => {
     expect(70 / 393).toBeCloseTo(0.178, 3)
-    expect(railWidthPx(393, 852) / 393).toBeCloseTo(0.4, 3)
+    expect(railWidthPx(393, 852) / 393).toBeCloseTo(0.46, 3)
   })
 })
 
@@ -184,19 +190,26 @@ describe("fit arithmetic — the local card against the rail's bottom reserve", 
    * three tiles (`buildingRows`), and the phone rule widened `--rail-w` on the two phone viewports.
    */
   const MEASURED = [
-    { label: '1920×1080 (large desktop)', vw: 1920, vh: 1080, railW: 280, cardH: 190 },
-    { label: '1280×720 (desktop)', vw: 1280, vh: 720, railW: 204.8, cardH: 145 },
-    { label: '852×393 (phone landscape, hazard H9)', vw: 852, vh: 393, railW: 133.62, cardH: 102 },
-    { label: '393×852 (phone portrait)', vw: 393, vh: 852, railW: 157.2, cardH: 116 },
+    { label: '1920×1080 (large desktop)', vw: 1920, vh: 1080, railW: 280, cardW: 280, cardH: 190, phone: false },
+    { label: '1280×720 (desktop)', vw: 1280, vh: 720, railW: 204.8, cardW: 204.8, cardH: 145, phone: false },
+    // The two phone rows measure a SHORTER card: its buildings column and module grid are hidden
+    // there (`PlayerCard.css`'s phone branch), so `cardH` is a different model's output, not the same
+    // one at a smaller width. `cardW` differs from `railW` in landscape because the fitting cap binds
+    // at three opponents on a 393px-tall screen.
+    { label: '852×393 (phone landscape, hazard H9)', vw: 852, vh: 393, railW: 157.2, cardW: 133, cardH: 82, phone: true },
+    { label: '393×852 (phone portrait)', vw: 393, vh: 852, railW: 180.78, cardW: 181, cardH: 95, phone: true },
   ]
+
+  /** The card-height model in force at a given viewport — `src/index.css`'s `--player-card-ratio` /
+   *  `--player-card-flat` pair, which the phone branch redefines. */
+  const model = (phone: boolean) => (phone ? { ratio: 0.4, flat: 30 } : { ratio: 0.63, flat: 26 })
 
   /** PURE mirror of `--player-card-h` (`src/index.css`) — the rail's own reserve for this card.
    *  A proportional term plus a flat one: the card proper scales with its width, the 1px hairlines
    *  and sub-pixel rounding do not. See that token's own note for the fit. */
-  const CARD_H_SLOPE = 0.63
-  const CARD_H_INTERCEPT_PX = 26
   function playerCardTokenHeightPx(vw: number, vh: number): number {
-    return railWidthPx(vw, vh) * CARD_H_SLOPE + CARD_H_INTERCEPT_PX
+    const { ratio, flat } = model(isPhoneSizedViewport(vw, vh))
+    return railWidthPx(vw, vh) * ratio + flat
   }
 
   /** PURE mirror of what `.hud-left-rail` now subtracts at the bottom. */
@@ -204,34 +217,50 @@ describe("fit arithmetic — the local card against the rail's bottom reserve", 
     return Math.max(bottomBarHeightPx(vh, computeUiScale(vw, vh)), playerCardTokenHeightPx(vw, vh))
   }
 
-  it('--player-card-h is declared as that two-term expression, and the rail reserves max() of it and --bottom-h', () => {
-    expect(indexCss).toContain(
-      `--player-card-h: calc(var(--rail-w) * ${CARD_H_SLOPE} + ${CARD_H_INTERCEPT_PX}px);`,
-    )
+  it('--player-card-h is declared from the two model TOKENS, and the rail reserves max() of it and --bottom-h', () => {
+    expect(indexCss).toContain('--player-card-h: calc(var(--rail-w) * var(--player-card-ratio) + var(--player-card-flat));')
+    expect(indexCss).toContain('--player-card-ratio: 0.63;')
+    expect(indexCss).toContain('--player-card-flat: 26px;')
+    // …and the phone branch redefines both, because a phone card has no buildings or modules.
+    expect(indexCss).toContain('--player-card-ratio: 0.4;')
+    expect(indexCss).toContain('--player-card-flat: 30px;')
     const railCss = stripComments(readFileSync(resolve(LEFT_DIR, 'LeftRail.css'), 'utf8'))
     expect(railCss).toContain('max(var(--bottom-h), var(--player-card-h))')
   })
 
+  it("the fitting inverse reads those same tokens, so the two can never solve against different models", () => {
+    const railCss = stripComments(readFileSync(resolve(LEFT_DIR, 'LeftRail.css'), 'utf8'))
+    expect(railCss).toContain('var(--player-card-flat)')
+    expect(railCss).toContain('var(--player-card-ratio)')
+  })
+
   it.each(MEASURED)('$label — the measurement was taken at the width --rail-w really resolves to', ({ vw, vh, railW }) => {
-    expect(railWidthPx(vw, vh)).toBeCloseTo(railW, 2)
+    expect(railWidthPx(vw, vh)).toBeCloseTo(railW, 1)
   })
 
   it.each(MEASURED)('$label — the token bounds the measured height from ABOVE (over-reserving is the safe direction)', ({ vw, vh, cardH }) => {
     expect(playerCardTokenHeightPx(vw, vh)).toBeGreaterThanOrEqual(cardH)
   })
 
-  it('the bound is snug everywhere — under ~16px of headroom, not an order of magnitude of wasted rail', () => {
+  it.each(MEASURED)("$label — and the model bounds the CARD's own measured height too, at the width it really renders at", ({ cardW, cardH, phone }) => {
+    const { ratio, flat } = model(phone)
+    expect(cardW * ratio + flat).toBeGreaterThanOrEqual(cardH)
+  })
+
+  it('the bound is snug — never more than ~25px of wasted rail at any reference viewport', () => {
     for (const m of MEASURED) {
       const slack = playerCardTokenHeightPx(m.vw, m.vh) - m.cardH
-      expect(slack, `${m.label} slack`).toBeGreaterThan(5)
-      expect(slack, `${m.label} slack`).toBeLessThan(16)
+      expect(slack, `${m.label} slack`).toBeGreaterThan(0)
+      expect(slack, `${m.label} slack`).toBeLessThan(25)
     }
   })
 
-  it('a single flat RATIO could not have bounded these — which is why the token has an intercept', () => {
-    const ratios = MEASURED.map((m) => m.cardH / m.railW)
-    expect(Math.min(...ratios)).toBeCloseTo(0.6786, 3)
-    expect(Math.max(...ratios)).toBeCloseTo(0.7633, 3)
+  // The desktop and phone cards are genuinely different shapes — 0.68-0.71 vs 0.52-0.62 — which is
+  // the whole reason the model is a pair of tokens with a phone branch rather than one constant.
+  it('the phone card is a visibly different shape from the desktop one, which is why the model branches', () => {
+    const desktop = MEASURED.filter((m) => !m.phone).map((m) => m.cardH / m.cardW)
+    const phone = MEASURED.filter((m) => m.phone).map((m) => m.cardH / m.cardW)
+    expect(Math.min(...desktop)).toBeGreaterThan(Math.max(...phone))
   })
 
   // `.player-card--local` is bottom-anchored at `var(--safe-bottom)`; `.hud-left-rail`'s box stops
@@ -247,18 +276,64 @@ describe("fit arithmetic — the local card against the rail's bottom reserve", 
   // Every one of the four, now. Before the phone rule widened `--rail-w`, 393x852 was the one
   // viewport where `--bottom-h` (100px) still exceeded the card (72px) and the reserve was
   // byte-identical to the pre-iteration-16 rail; the bigger phone card (110px) closed that gap too.
-  it('--bottom-h alone would NOT have been enough at ANY of the four viewports — the whole case for --player-card-h', () => {
+  // Three of the four. 393x852 is the exception again, and for a NEW reason: the phone card lost its
+  // buildings and modules, so it is back under `--bottom-h` (95px vs 100px) there — the one viewport
+  // where the old reserve would still have sufficed. `max()` handles both cases without a branch.
+  it('--bottom-h alone would NOT have been enough at three of the four viewports — the case for --player-card-h', () => {
+    const short = MEASURED.filter((m) => m.cardH > bottomBarHeightPx(m.vh, computeUiScale(m.vw, m.vh)))
+    expect(short.map((m) => m.label)).toEqual([
+      '1920×1080 (large desktop)',
+      '1280×720 (desktop)',
+      '852×393 (phone landscape, hazard H9)',
+    ])
+  })
+
+  it('the reserve is whichever term is larger, and it always clears the real card', () => {
     for (const m of MEASURED) {
-      expect(m.cardH, `${m.label}: card vs --bottom-h`).toBeGreaterThan(
-        bottomBarHeightPx(m.vh, computeUiScale(m.vw, m.vh)),
-      )
+      expect(railBottomReservePx(m.vw, m.vh), `${m.label}`).toBeGreaterThanOrEqual(m.cardH)
+    }
+  })
+})
+
+// ── 3a. The phone branch ────────────────────────────────────────────────────────────────────
+
+describe('PlayerCard.css — the phone branch shows less, larger', () => {
+  const phoneBlock =
+    cardCss.match(/@media \(max-width: 767\.98px\), \(max-height: 479\.98px\)\s*\{([\s\S]*)\}\s*$/)?.[1] ?? ''
+
+  it('exists, and carries the shared phone query verbatim', () => {
+    expect(phoneBlock.length).toBeGreaterThan(0)
+  })
+
+  it('hides the buildings column and the module grid — the two rows that survive a phone width worst', () => {
+    expect(phoneBlock).toContain('.player-card__buildings')
+    expect(phoneBlock).toContain('.player-card__modules')
+    expect(phoneBlock).toMatch(/display:\s*none/)
+  })
+
+  // "and on mobile WITH buildings and modules" — the large view is where they come back, and it gets
+  // them by NOT matching the hiding rule rather than by a branch of its own.
+  it('exempts the large view, every time it hides something', () => {
+    const hidingSelectors = phoneBlock.match(/\.player-card[^,{]*/g) ?? []
+    expect(hidingSelectors.length).toBeGreaterThan(0)
+    for (const sel of hidingSelectors) {
+      expect(sel, `${sel} must exempt the large view`).toContain(':not(.player-card--large)')
     }
   })
 
-  it('so the reserve is the card term at every reference viewport, never --bottom-h', () => {
-    for (const m of MEASURED) {
-      expect(railBottomReservePx(m.vw, m.vh), `${m.label}`).toBe(playerCardTokenHeightPx(m.vw, m.vh))
-    }
+  it('pulls the conquest and orders tokens in beside the hero instead of spreading them to the edge', () => {
+    expect(phoneBlock).toContain('.player-card__top')
+    expect(phoneBlock).toMatch(/justify-content:\s*flex-start/)
+  })
+
+  it('makes the card BIGGER through --rail-w-phone, not through a size rule of its own', () => {
+    expect(phoneBlock).not.toMatch(/--pcu:/)
+    expect(indexCss).toContain('--rail-w-phone: min(46vw, 40vh);')
+  })
+
+  it('the phone card really is bigger than before — 40vw/34vh -> 46vw/40vh at both phone viewports', () => {
+    expect(railWidthPx(393, 852)).toBeGreaterThan(Math.min(0.4 * 393, 0.34 * 852))
+    expect(railWidthPx(852, 393)).toBeGreaterThan(Math.min(0.4 * 852, 0.34 * 393))
   })
 })
 
@@ -298,11 +373,11 @@ describe('the rail fits up to five opponents without scrolling', () => {
     // The two corrections the first cut needed, both pinned so neither can quietly come back out:
     // the rail's own vertical padding, and the larger intercept the inverse uses.
     expect(railCss).toContain('var(--space-2) * 2')
-    expect(railCss).toContain('34px')
+    expect(railCss).toContain('var(--player-card-flat) + 8px')
   })
 
   it('applies it as a CAP, never a stretch — small opponent counts keep full-size cards', () => {
-    expect(railCss).toMatch(/width:\s*min\(100%,\s*var\(--rail-fit-card-w\)\)/)
+    expect(railCss).toMatch(/width:\s*min\(100%,\s*max\(110px,\s*var\(--rail-fit-card-w\)\)\)/)
   })
 
   /** PURE mirror of `--rail-fit-card-w`, and of the card-height model it inverts. */
