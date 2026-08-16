@@ -11,7 +11,18 @@
      Iteration 13, M6: both edge insets (`--safe-top`/`--safe-bottom`) are subtracted too, so the
      rail's bottom edge still lands exactly at BottomBar's (now possibly taller, `--safe-bottom`-
      grown) top edge rather than running under it. `0px` on desktop — byte-identical. */
-  height: calc(100dvh - var(--topbar-h) - var(--safe-top) - var(--bottom-h) - var(--safe-bottom));
+  /* Iteration 16: the bottom reserve is `max(--bottom-h, --player-card-h)`, not `--bottom-h` alone.
+     The bottom-left corner of this same screen column now holds a full `.player-card--local`
+     (`hud/left/PlayerCard.css`) rather than `FactionPanel`'s badge-and-name, and at two of the four
+     reference viewports that card is TALLER than `--bottom-h` — so reserving only `--bottom-h`
+     would run this scrollable box down behind it, hiding the tail of the opponent list and eating
+     scroll gestures in the overlap. See `src/index.css`'s `--player-card-h` for where that height
+     comes from and why it is exactly computable; `playerCardLayout.test.ts` pins the arithmetic at
+     all four viewports. On a viewport where `--bottom-h` is the larger of the two (1920×1080,
+     393×852) this resolves byte-identically to the previous declaration. */
+  height: calc(
+    100dvh - var(--topbar-h) - var(--safe-top) - max(var(--bottom-h), var(--player-card-h)) - var(--safe-bottom)
+  );
   pointer-events: auto;
   overflow-y: auto;
   /* Iteration 13, M3 (doc 02 §3) — ⚠️ corrected after the merged build was tested on a phone

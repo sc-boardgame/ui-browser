@@ -1102,6 +1102,64 @@ visible answer, not a mechanical fix. Measured green bar: `npm test` → **322 f
 passing, 269 skipped**, from a 321-files/7122-passing baseline; `npx tsc -b` clean, `npm run lint`
 silent, `npm run build` exit 0.
 
+**Iteration 16 — the player cards.** The maintainer's own design
+([`../agents/tasks/iteration16/playercard-design.png`](../agents/tasks/iteration16/playercard-design.png))
+replaced BOTH per-player surfaces at once: `hud/left/PlayerOverviewCard.tsx` (the rail's opponent
+card) and `hud/bottom/FactionPanel.tsx` (the local player's bottom-left badge + name), both deleted,
+both now `hud/left/PlayerCard.tsx` — one component, two placements (`variant="rail" | "local"`,
+the latter rendered by the new `hud/bottom/LocalPlayerCard.tsx` in `FactionPanel`'s exact box). One
+component serves both because **every number on the card is a public wire fact**, so an opponent's
+card is not a reduced version of your own; it is the same card. It shows: hero icon, conquest-point
+count over the `conquestpoint-empty` token, orders-left-this-round over that leader's own face-down
+order-token cap (Planning Phase only), player name, then a five-chip row — workers / minerals / gas /
+combat cards in hand / event cards held — a module-space grid, and a buildings column whose tiles
+hover-title `"<name> (stage <level>)"`.
+
+The old card could only show a name, a hero badge and a conquest number because those were the only
+per-player facts `PlayerSummary` carried; the wire had carried the rest all along. Seven optional
+fields were added (`ordersRemaining`, `workersAvailable`, `resources`, `combatCardsInHand`,
+`eventCardsDrawn`, `moduleCounts`, `buildingLevels`) and projected for **every** player in
+`projectView.ts`. Three things there are worth knowing before touching it: `PlanningFrame.pending`
+is the round's whole remaining **placement schedule**, one entry per placement WITH REPEATS
+(`RoundQuery.fullPlacementSchedule`; `PlanningApplier.java:37` pops index 0) — so a player's orders
+left is a count of his occurrences, not `pending.length` and not a membership test; the two card
+sidecars `PlayerView.handSizes` and `drawnEventCardCounts` **deliberately omit the viewer** (engine
+`PlayerView.java:269`/`:296` — "already visible in full"), so read naively the LOCAL player's own
+card reports 0 combat cards and undercounts his event cards on every view forever while every
+opponent's looks right, and both are compensated at the lookup; and `PlayerResourceStat` is
+`{available, depletionExtra}` — capacity minus placed workers, floored PER card, plus the permanent
+resources every player owns, and separately the force-mine headroom (`RES-BG-070`/`090`/`100`:
+2 / 1 / 0 for an undepleted / partially / fully depleted card, permanents never — `RES-BG-060`).
+
+Two art families were needed and neither existed as its own file: the crystal and gas discs are
+sub-rectangles of the shared `resourcemarkers.jpg` cost strip, and the face-down order token is the
+BOTTOM cap of every per-leader `orders/<leader>/build.jpg` — the same file and cap the 3D order
+markers already use (`orderMarkerAssets.ts`'s `ORDER_MARKER_BACK_SOURCE_KIND`), cropped in CSS
+rather than through a fourth offline `buildArtCrop.mjs` pass. All rects were MEASURED (decoded
+pixels, then the crop rendered and eyeballed), the discipline `moduleBaseFrontCrop.ts` established
+after this repo was burned three times by a guessed threshold producing a silently wrong crop.
+`conquestpoint-empty.png` and one event-deck card back are newly copied by `prep-assets.mjs`.
+
+**The card departs from doc 03 §2.4's `calc(Npx * var(--ui-scale))` idiom on purpose** and this is
+the one thing an agent must read before editing `PlayerCard.css`: it is authored in the design PNG's
+own pixel space and scaled by CSS **container queries** (`container-type: inline-size`, `--pcu =
+100cqw / 490`), because it must fill `--rail-w` — itself a `clamp()` of a `--ui-scale` term AND a
+`vw` term — and then fill it again in a different place. Adding `--ui-scale` terms would double-scale
+it. `--rail-w` widened for it (`clamp(140px·s, 12.5vw, 220px·s)` → `clamp(190px·s, 16vw, 280px·s)`;
+the phone-portrait cost, 17.8% → 24.2% of the viewport, is stated in that token's own note), and a
+new `--player-card-h` token exists because the card is several times taller than the badge it
+replaced: at three of the four reference viewports it exceeds `--bottom-h`, so `LeftRail.css` now
+reserves `max(--bottom-h, --player-card-h)` rather than running its own scroll box down behind the
+card. That token's `0.77` is an upper bound over four heights measured in headless Chromium against
+the real component — a first attempt that summed the stylesheet's numbers instead was wrong by a
+quarter, because it missed that the buildings column runs the full body height beside the name.
+Rendering the real component was also what caught two layout defects unit tests could not: the two
+portrait card chips towered over the round token chips (the row is now sized by a common HEIGHT), and
+flexible module fields made a 3-space Zerg card taller than a 5-space Terran one (now a fixed field
+size, so the card's height is race- and state-independent — which is what makes `--player-card-h`
+predictable at all). Measured green bar: **333 files / 7350 tests passing, 269 skipped**; `npx tsc -b`
+clean, `npm run lint` silent, `npm run build` exit 0.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital
@@ -1460,8 +1518,12 @@ src/
                                  sibling here too, in Iter. 2 only)
     PlayBoundary.tsx           — ACTIVE: CSS-fixed green frame
     top/TopBar.tsx              — phase strip + menu (no-op popover)
-    left/LeftRail.tsx, PlayerOverviewCard.tsx — opponent cards (excludes local player; badge now
-                                  renders real heroArt via FactionBadge's imageSrc prop, [Iter. 2])
+    left/LeftRail.tsx, PlayerCard.tsx — opponent cards (excludes local player). [Iter. 16]
+                                  `PlayerCard` REPLACES `PlayerOverviewCard.tsx` (deleted) and, via
+                                  `bottom/LocalPlayerCard.tsx`, `bottom/FactionPanel.tsx` (deleted)
+                                  — one card, two placements, see the Iteration 16 paragraph above.
+                                  Siblings: `playerCardModel.ts` (module grid + buildings column),
+                                  `playerCardArt.ts` (asset paths + measured sprite rects).
     bottom/                       — BottomBar (7 segments: FactionPanel, BuildableUnits,
                                      ModuleSlots, ResourceSummaryPanel, EventCardsInPlay, CardHand,
                                      DrawDiscardPiles — CardHand rejoined the row in [Iter. 2.1],

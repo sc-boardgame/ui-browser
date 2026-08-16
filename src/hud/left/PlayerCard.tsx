@@ -1,0 +1,296 @@
+/**
+ * [Iteration 16] One player's overview card — the surface the maintainer designed in
+ * `docs/agents/tasks/iteration16/playercard-design.png`, and the replacement for BOTH of the two
+ * per-player surfaces that existed before it:
+ *
+ *   - `hud/left/PlayerOverviewCard.tsx` (deleted): the left rail's opponent card, which could only
+ *     ever show a hero badge, a name and a conquest number, because those were the only per-player
+ *     facts `PlayerSummary` carried. Everything else it drew — the four-swatch "unit strip" — was
+ *     explicitly static decoration tied to no real data.
+ *   - `hud/bottom/FactionPanel.tsx` (deleted): the bottom-left badge + leader name for the LOCAL
+ *     player. Per the maintainer's follow-up ("for the local player, do the same thing in the
+ *     bottom left corner, replace the currently existing hud faction panel"), the local player now
+ *     gets this same card, in that same screen column, rendered by `<PlayerCard variant="local">`.
+ *
+ * One component serves both because the card's contents are identical for every seat: every number
+ * on it is a PUBLIC wire fact (see `PlayerSummary`'s own doc block for the per-field redaction
+ * argument), so an opponent's card is not a reduced version of your own — it is the same card.
+ *
+ * ## Layout
+ *
+ * The card is laid out in the design's own pixel space (`DESIGN_WIDTH_PX`, the reference PNG's
+ * width) and scaled to whatever width it is given via CSS container queries: `PlayerCard.css` sets
+ * `container-type: inline-size` on the root and expresses every internal dimension as a multiple of
+ * `--pcu` ("one design pixel"), itself defined in `cqw`. That is a deliberate departure from this
+ * codebase's usual `calc(Npx * var(--ui-scale))` idiom, and it is the reason the card can sit in a
+ * `--rail-w`-wide rail AND in the bottom-left corner AND survive a maintainer changing `--rail-w`,
+ * without a second set of numbers: `--ui-scale` already scales `--rail-w`, and the card scales to
+ * the rail. See `PlayerCard.css`'s header for the full argument and the one hazard it carries
+ * (small type does not get the `--ui-font-scale` floor doc 03 §2.3 gives the rest of the HUD).
+ *
+ * ## What is drawn where (the maintainer's spec, in order)
+ *
+ *   top-left     faction/hero icon            `PlayerSummary.heroArt`
+ *   top-middle   conquest-point token + count `conquestPoints` over `CONQUEST_POINT_ART`
+ *   top-right    orders left this round       `ordersRemaining` over the leader's own face-down
+ *                                             order-token cap — PLANNING PHASE ONLY
+ *   below icon   player name                  `name`
+ *   chips row    workers / minerals / gas /   `workersAvailable`, `resources.crystal`,
+ *                combat cards / event cards   `resources.gas`, `combatCardsInHand`,
+ *                                             `eventCardsDrawn`
+ *   modules row  one field per module space   `playerCardModel.ts`'s `moduleFields`
+ *   right column buildings built              `playerCardModel.ts`'s `builtBuildings`, each tile
+ *                                             hover-titled `"<name> (stage <level>)"`
+ *
+ * The minerals and gas chips each carry a small top-right corner badge — `depletionExtra`, "how
+ * many more of this resource could theoretically be reached by force mining" (`RES-BG-070`). It is
+ * rendered only when non-zero: a `+0` badge is noise, and an absent one is not a claim.
+ *
+ * ## Honest absence
+ *
+ * Every new `PlayerSummary` field is optional (older hand-built literals, and any view that predates
+ * them). A field that is `undefined` renders as `—`, never as a fabricated `0` — the distinction
+ * this codebase draws everywhere between "the view didn't carry it" and "it really is zero". The
+ * orders badge is stricter still: it renders only during the Planning Phase, because
+ * `ordersRemaining` has no meaning outside one.
+ *
+ * ## Not a control surface
+ *
+ * Nothing here is clickable and nothing here is a legality signal — it is a readout. Hover titles
+ * are `title`/`aria-label` only. Camera focus on an opponent is still a planet click (the Scene
+ * agent's code), exactly as it was for the card this replaces.
+ */
+import { useGameStore } from '../../state/gameStore'
+import { factionColorFromHeroArt } from '../../state/factions'
+import { leaderInitials } from '../common/initials'
+import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
+import { RESOURCE_LABEL } from '../common/resourceLabels'
+import type { PlayerSummary, ResourceType } from '../../engine/types'
+import {
+  CONQUEST_POINT_ART,
+  EVENT_CARD_BACK_ART,
+  RESOURCE_MARKER_RECT,
+  WORKER_ICON_RECT,
+  orderTokenBackRect,
+  spriteAspect,
+  spriteStyle,
+} from './playerCardArt'
+import type { SpriteRect } from './playerCardArt'
+import { builtBuildings, moduleFields, moduleSpaceLimitFor } from './playerCardModel'
+import './PlayerCard.css'
+
+/** The reference design's own width in px (`docs/agents/tasks/iteration16/playercard-design.png`).
+ *  Not a rendered size — the card renders at whatever width its container gives it. This constant
+ *  exists so the `--pcu` "one design pixel" unit in `PlayerCard.css` has a stated origin, and so a
+ *  future redesign at a different reference width changes ONE number in each file rather than every
+ *  dimension in the stylesheet. Kept in lockstep with `PlayerCard.css`'s own `--pcu` by
+ *  `PlayerCard.test.ts`. */
+export const DESIGN_WIDTH_PX = 490
+
+export interface PlayerCardProps {
+  player: PlayerSummary
+  /** `'rail'` (default) — an opponent's card in the left rail. `'local'` — the viewer's own card in
+   *  the bottom-left corner, where `FactionPanel` used to sit. The only difference is a modifier
+   *  class (`PlayerCard.css` positions the local one and leaves the rail one in normal flow); the
+   *  contents are identical, deliberately. */
+  variant?: 'rail' | 'local'
+}
+
+/** A number that may legitimately be absent from the view. `undefined` renders as an em dash, never
+ *  as `0` — see this file's "Honest absence" note. */
+function statText(value: number | undefined): string {
+  return value === undefined ? '—' : String(value)
+}
+
+/** One icon with its count printed over it — the card's whole chip vocabulary. `corner` is the
+ *  optional small top-right badge (used only by the two resource chips, for force-mine headroom). */
+function StatChip({
+  className,
+  rect,
+  imageUrl,
+  value,
+  corner,
+  label,
+}: {
+  className: string
+  /** Draw the icon by cropping a packed source scan (`spriteStyle`). Mutually exclusive with
+   *  `imageUrl`; exactly one of the two is always supplied. */
+  rect?: SpriteRect
+  /** Draw the icon as a whole file, stretched to fill the chip (the two card backs). */
+  imageUrl?: string
+  value: number | undefined
+  corner?: number
+  label: string
+}) {
+  const style = rect
+    ? { ...spriteStyle(rect), aspectRatio: String(spriteAspect(rect)) }
+    : { backgroundImage: `url(${imageUrl})`, backgroundSize: '100% 100%', backgroundRepeat: 'no-repeat' }
+  return (
+    <div className={`player-card__chip ${className}`} title={label} aria-label={`${label}: ${statText(value)}`}>
+      <div className="player-card__chip-art" style={style} aria-hidden="true" />
+      <span className="player-card__chip-value">{statText(value)}</span>
+      {corner !== undefined && corner > 0 && (
+        <span className="player-card__chip-corner" aria-hidden="true">
+          +{corner}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** Minerals or gas: the same chip plus the force-mine corner badge, with the wording the rest of
+ *  the HUD uses for the blue resource (`resourceLabels.ts` — "Minerals" to the player, `crystal` in
+ *  the code, an already-settled deviation this card must not re-litigate). */
+function ResourceChip({ type, player }: { type: ResourceType; player: PlayerSummary }) {
+  const stat = player.resources?.[type]
+  const label = RESOURCE_LABEL[type]
+  return (
+    <StatChip
+      className={`player-card__chip--${type}`}
+      rect={RESOURCE_MARKER_RECT[type]}
+      value={stat?.available}
+      corner={stat?.depletionExtra}
+      label={
+        stat && stat.depletionExtra > 0
+          ? `${label} available (up to ${stat.depletionExtra} more by force mining)`
+          : `${label} available`
+      }
+    />
+  )
+}
+
+export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
+  const catalog = useGameStore((s) => s.catalog)
+  const phase = useGameStore((s) => s.phase)
+
+  const color = factionColorFromHeroArt(player.heroArt)
+  const initials = leaderInitials(player.leader)
+  const fields = moduleFields(player, catalog)
+  const buildings = builtBuildings(player, catalog)
+  const moduleLimit = moduleSpaceLimitFor(player, catalog)
+  // Orders left is a Planning-Phase-only fact (`PLAN-BG-010`'s four placements per round). Outside
+  // Planning the projection reports 0, which would render as a truthful but meaningless "0 orders
+  // left" badge on every card all game — so the badge is gated on the phase instead.
+  const showOrders = phase === 'PLANNING'
+
+  return (
+    <div
+      className={`player-card player-card--${variant}${player.isActive ? ' player-card--active' : ''}`}
+      style={{ ['--player-card-accent' as string]: color }}
+      aria-label={`${player.name}, ${player.leader}`}
+    >
+      <div className="player-card__top">
+        {/* The hero tile is rendered here rather than reused from `hud/common/FactionBadge.tsx`,
+            which every other per-player surface uses. `FactionBadge` sizes itself from a NUMBER
+            prop written as an inline `width`/`height` style; this card's geometry is
+            container-relative (see this file's Layout note), so there is no pixel number to pass —
+            and an inline style could only be overridden from CSS with `!important`. Copying ~10
+            lines of markup is the cheaper answer than either widening that shared component's
+            contract or fighting its inline styles. `initials` is still carried, as `alt` text, so
+            a player whose `heroArt` fails to load degrades exactly the way the badge does. */}
+        <div className="player-card__hero" role="img" aria-label={`Faction badge: ${initials}`}>
+          <img className="player-card__hero-art" src={player.heroArt} alt={initials} draggable={false} />
+        </div>
+        <div
+          className="player-card__conquest"
+          title="Conquest points"
+          aria-label={`Conquest points: ${player.conquestPoints}`}
+        >
+          <img className="player-card__conquest-art" src={CONQUEST_POINT_ART} alt="" draggable={false} />
+          <span className="player-card__conquest-value">{player.conquestPoints}</span>
+        </div>
+        {showOrders && (
+          <div
+            className="player-card__orders"
+            title="Orders left to place this round"
+            aria-label={`Orders left to place: ${statText(player.ordersRemaining)}`}
+          >
+            <div
+              className="player-card__orders-art"
+              style={spriteStyle(orderTokenBackRect(player.heroArt))}
+              aria-hidden="true"
+            />
+            <span className="player-card__orders-value">{statText(player.ordersRemaining)}</span>
+          </div>
+        )}
+      </div>
+
+      <div className="player-card__body">
+        {/* The buildings column is a sibling of (name + stats), not of stats alone — it runs the
+            full height of the body panel, level with the player's name, exactly as the design's own
+            tiles do. Nesting it under the stats row instead makes the card noticeably taller for no
+            gain, since three building tiles are taller than the chips-plus-modules stack. */}
+        <div className="player-card__main">
+          <div className="player-card__stats">
+            <div className="player-card__name">{player.name}</div>
+
+            <div className="player-card__chips">
+              <StatChip
+                className="player-card__chip--workers"
+                rect={WORKER_ICON_RECT}
+                value={player.workersAvailable}
+                label="Workers available"
+              />
+              <ResourceChip type="crystal" player={player} />
+              <ResourceChip type="gas" player={player} />
+              <StatChip
+                className="player-card__chip--combat"
+                imageUrl={cardBackArtFromHeroArt(player.heroArt)}
+                value={player.combatCardsInHand}
+                label="Combat cards in hand"
+              />
+              <StatChip
+                className="player-card__chip--event"
+                imageUrl={EVENT_CARD_BACK_ART}
+                value={player.eventCardsDrawn}
+                label="Event cards drawn this round"
+              />
+            </div>
+
+            <div
+              className="player-card__modules"
+              aria-label={
+                moduleLimit === undefined
+                  ? 'Modules'
+                  : `Modules: ${fields.filter((f) => f.type !== null).length} of ${moduleLimit} spaces used`
+              }
+            >
+              {fields.map((field) => (
+                <div
+                  key={field.key}
+                  className={`player-card__module${field.type ? ' player-card__module--filled' : ''}`}
+                  title={field.label}
+                  aria-label={field.label}
+                >
+                  {field.art !== '' && (
+                    <img className="player-card__module-art" src={field.art} alt="" draggable={false} />
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="player-card__buildings" aria-label="Buildings built">
+            {buildings.map((building) => (
+              <div
+                key={building.track}
+                className="player-card__building"
+                title={building.label}
+                aria-label={building.label}
+              >
+                {building.art !== '' ? (
+                  <img className="player-card__building-art" src={building.art} alt="" draggable={false} />
+                ) : (
+                  // A FIRST-track level 1 (the free starting building) has no printed marker art at
+                  // all — see `builtBuildings`. A text tile, not a broken image and not a silently
+                  // dropped building.
+                  <span className="player-card__building-text">{building.name}</span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -41,6 +41,7 @@ import type {
   PlanetArea,
   PlanetInHand,
   PlanetState,
+  PlayerResourceStat,
   PlayerSummary,
   PlayerView as UiPlayerView,
   Race as UiRace,
@@ -319,6 +320,129 @@ function activePlayerOf(view: WirePlayerView): string | null {
   }
 }
 
+/**
+ * [Iteration 16, player cards] `PlayerId` → how many orders that player still has to place in the
+ * CURRENTLY OPEN Planning Phase (`PlayerSummary.ordersRemaining`).
+ *
+ * `Frame.PlanningFrame.pending` is not a roster of players — it is the round's whole remaining
+ * PLACEMENT SCHEDULE, one entry per placement, with repeats: `RegroupingDecider.resolveStep10`
+ * builds it as `RoundQuery.fullPlacementSchedule(seatingOrder, catalog.ordersPerRound())` and
+ * `PlanningApplier` pops index 0 on every `PlaceOrder` (`rulesEngine` `PlanningApplier.java:37`).
+ * So a player's remaining-order count is simply how many times his id still appears — NOT
+ * `pending.length`, and NOT a `has` check.
+ *
+ * Returns an EMPTY map when no `PlanningFrame` is open at all, which every caller reads as 0 for
+ * everybody. The frame is looked up over the whole `flow.stack` (not just `topFrame`) for the same
+ * reason `phaseOf` above scans it: a sub-frame can sit on top of the phase frame. In practice
+ * nothing nests above a `PlanningFrame` today, but scanning costs nothing and can't be wrong.
+ */
+function planningOrdersRemaining(wire: WirePlayerView): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>()
+  for (const frame of wire.state.flow.stack) {
+    if (frame['@kind'] !== 'PlanningFrame') continue
+    for (const pid of frame.pending) counts.set(pid, (counts.get(pid) ?? 0) + 1)
+    break
+  }
+  return counts
+}
+
+/** How many more resources one REAL (per-area) resource card could still yield through force
+ *  mining, from its area's depletion cell: 2 while undepleted, 1 once partially depleted, 0 once
+ *  fully depleted (`RES-BG-070`/`090`/`100` — two force mines take a card from full to removed from
+ *  the game). An absent/unknown cell is read as undepleted, matching the wire default
+ *  (`Depletion.NONE`) rather than guessing a card worse than it is. Permanent resources never reach
+ *  this function: they can never be force mined (`RES-BG-060`). */
+function forceMineHeadroom(cell: string | undefined): number {
+  if (cell === 'FULLY_DEPLETED') return 0
+  if (cell === 'PARTIALLY_DEPLETED') return 1
+  return 2
+}
+
+/**
+ * [Iteration 16, player cards] Per-player `{crystal, gas}` `PlayerResourceStat`s, for EVERY player
+ * in the game — one pass over `state.resourceCards` plus one pass over each player's own
+ * `workerPool.working`, accumulated into a map the `players` loop then reads with a plain lookup
+ * (the same "build the reverse lookup once, read it many times" discipline
+ * `eventCardsInPlayByPlayer` follows).
+ *
+ * Every input is PUBLIC for every viewer — `ResourceCard.owner`, `Player.workerPool`,
+ * `Planet.depletion` and the catalog's printed capacities are none of them redacted (see
+ * `PlayerSummary`'s own doc block for the full argument) — so this is safe to compute for
+ * opponents, not just `wire.player`.
+ *
+ * This is a client-side AGGREGATE, and so is the pre-existing `resourceSummary` a few hundred lines
+ * below; both deviate from `engine/types.ts`'s "the UI never computes totals" rule for the same
+ * stated reason: the wire view ships no server-side summary, and the projection is the ONE seam
+ * where a server-shaped aggregate may be stood in for. Marked, visible, and tested — never done in
+ * a component.
+ *
+ * Permanent resources (`RES-BG-060`) are folded into `available` exactly like the two synthetic
+ * default-header cards are folded into `resourceSummary`, and contribute 0 to `depletionExtra`.
+ */
+function projectPlayerResources(
+  wire: WirePlayerView,
+  catalog: CatalogIndex,
+  playersById: ReadonlyMap<string, WirePlayer>,
+  planetsById: ReadonlyMap<string, WirePlanet>,
+): ReadonlyMap<string, { crystal: PlayerResourceStat; gas: PlayerResourceStat }> {
+  const empty = (): { crystal: PlayerResourceStat; gas: PlayerResourceStat } => ({
+    crystal: { available: 0, depletionExtra: 0 },
+    gas: { available: 0, depletionExtra: 0 },
+  })
+  const byPlayer = new Map<string, { crystal: PlayerResourceStat; gas: PlayerResourceStat }>()
+  const statsFor = (owner: string) => {
+    const existing = byPlayer.get(owner)
+    if (existing) return existing
+    const fresh = empty()
+    byPlayer.set(owner, fresh)
+    return fresh
+  }
+
+  // Where each player's workers currently stand, keyed the same two ways `workerPool.working` is:
+  // per (planet, areaIndex) for a real card, per permanent-resource index for a default one.
+  const areaWorkersByPlayer = new Map<string, Map<string, number>>()
+  const permWorkersByPlayer = new Map<string, Map<number, number>>()
+  for (const [pid, p] of playersById) {
+    const area = new Map<string, number>()
+    const perm = new Map<number, number>()
+    for (const entry of p.workerPool.working) {
+      if (entry.key['@kind'] === 'AreaResourceCardId') {
+        area.set(`${entry.key.planet}|${entry.key.areaIndex}`, entry.value)
+      } else {
+        perm.set(entry.key.index, (perm.get(entry.key.index) ?? 0) + entry.value)
+      }
+    }
+    areaWorkersByPlayer.set(pid, area)
+    permWorkersByPlayer.set(pid, perm)
+  }
+
+  // ── real, per-area resource cards ──
+  for (const rce of wire.state.resourceCards) {
+    const rc = rce.value
+    if (!rc.owner) continue // unowned card — belongs to nobody's card yet
+    const stats = statsFor(rc.owner)
+    const def = catalog.resourceDef(rc.id.planet, rc.id.areaIndex)
+    const type: UiResourceType = def ? wireResourceTypeToUi(def.type) : 'crystal'
+    const placed = areaWorkersByPlayer.get(rc.owner)?.get(`${rc.id.planet}|${rc.id.areaIndex}`) ?? 0
+    stats[type].available += Math.max(0, (def?.capacity ?? 0) - placed)
+    stats[type].depletionExtra += forceMineHeadroom(planetsById.get(rc.id.planet)?.depletion?.[rc.id.areaIndex])
+  }
+
+  // ── permanent resources: every player owns one instance of each catalog entry (`RES-BG-060`) ──
+  const permanents = catalog.raw.permanentResources ?? []
+  for (const pid of playersById.keys()) {
+    const stats = statsFor(pid)
+    const perm = permWorkersByPlayer.get(pid)
+    for (let index = 0; index < permanents.length; index += 1) {
+      const def = permanents[index]!
+      const type = wireResourceTypeToUi(def.type)
+      stats[type].available += Math.max(0, def.capacity - (perm?.get(index) ?? 0))
+    }
+  }
+
+  return byPlayer
+}
+
 export function projectView(wire: WirePlayerView, catalog: CatalogIndex): ProjectionResult {
   const state = wire.state
 
@@ -561,9 +685,44 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
 
   // ── players, ordered by turn order ───────────────────────────────────────────
   const activeId = activePlayerOf(wire)
+  // [Iteration 16, player cards] The four per-player lookups the redesigned card needs, all built
+  // ONCE here rather than per player inside the map below — see each helper's own doc comment (and
+  // `PlayerSummary`'s) for why every one of these is public for every seat.
+  const ordersRemainingByPlayer = planningOrdersRemaining(wire)
+  const resourcesByPlayer = projectPlayerResources(wire, catalog, playersById, planetsById)
+  // ⚠ BOTH count sidecars below deliberately OMIT THE VIEWER, because the engine reasons "he can
+  // already see this himself" — and both would therefore report 0 for the viewer's OWN card if read
+  // naively. Verified against the engine source, not assumed:
+  //   `PlayerView.handSizes` (`rulesEngine` `engine/view/PlayerView.java:269`) — *"Hand sizes for
+  //   all players except `viewer` (whose hand is already visible in full)"*: an explicit
+  //   `if (!player.id().equals(viewer))`. The viewer's own `Player.hand` is un-redacted, so its
+  //   `.length` is the answer for him and only for him (a non-owner's `hand` is `[]`, which is why
+  //   the fallback below can be unconditional and still never fabricate an opponent's count).
+  //   `PlayerView.drawnEventCardCounts` (same file, :296) counts `DrawnUnread` for EVERYONE but
+  //   skips the viewer's own `Revealed`/`DrawnForImmediateExecution` — exactly the two locations
+  //   `projectLocalPlayer` surfaces to him as real cards (`eventCardsInHand`,
+  //   `pendingEventCardResolution`). Adding those back is what makes the viewer's card mean the
+  //   same thing an opponent's does; without it, holding two revealed event cards reads as "0".
+  const handSizes = new Map((wire.handSizes ?? []).map((e) => [e.key, e.value]))
+  const drawnEventCardCounts = new Map((wire.drawnEventCardCounts ?? []).map((e) => [e.key, e.value]))
+  let viewerOwnVisibleEventCards = 0
+  for (const entry of state.eventCards) {
+    const loc = entry.value.location
+    if (
+      (loc['@kind'] === 'Revealed' || loc['@kind'] === 'DrawnForImmediateExecution') &&
+      loc.player === wire.player
+    ) {
+      viewerOwnVisibleEventCards += 1
+    }
+  }
   const players: PlayerSummary[] = state.flow.turnOrder.map((pid, i) => {
     const p = playersById.get(pid)
     const faction = p?.faction
+    const buildingLevels: BuildingLevels = {}
+    for (const entry of p?.buildingLevels ?? []) buildingLevels[entry.key] = entry.value
+    const moduleCounts: Record<string, number> = {}
+    for (const t of MODULE_TYPES) moduleCounts[t] = 0
+    for (const entry of p?.moduleCounts ?? []) moduleCounts[entry.key] = entry.value
     return {
       id: playerId(pid),
       name: pid, // the PlayerId IS the leader string (doc 01 §1.4)
@@ -574,6 +733,19 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       isActive: pid === activeId,
       heroArt: faction ? (HERO_ART_BY_FACTION[faction] ?? '') : '',
       eventCardsInPlay: eventCardsInPlayByPlayer.get(pid) ?? [],
+      // [Iteration 16, player cards] Absent from the map ⇒ a real 0 here, not `undefined`: this
+      // producer always populates the field (that is the contract `PlayerSummary` states), and 0 IS
+      // the truthful value for "no PlanningFrame open" / "nothing placed on this type" / "no cards".
+      ordersRemaining: ordersRemainingByPlayer.get(pid) ?? 0,
+      workersAvailable: p?.workerPool.available ?? 0,
+      resources: resourcesByPlayer.get(pid) ?? {
+        crystal: { available: 0, depletionExtra: 0 },
+        gas: { available: 0, depletionExtra: 0 },
+      },
+      combatCardsInHand: handSizes.get(pid) ?? p?.hand.length ?? 0,
+      eventCardsDrawn: (drawnEventCardCounts.get(pid) ?? 0) + (pid === wire.player ? viewerOwnVisibleEventCards : 0),
+      moduleCounts,
+      buildingLevels,
     }
   })
 

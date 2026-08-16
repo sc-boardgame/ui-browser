@@ -909,6 +909,25 @@ async function main() {
     'depletion-marker',
   )
 
+  // --- Player-card art [Iteration 16] — two more shared, no-per-leader-variant files, exactly the
+  // same untouched-copy shape as the two marker scans above. Both paths are spelled out in
+  // `src/hud/left/playerCardArt.ts` (the runtime resolver) and asserted against these constants by
+  // `playerCardArt.test.ts`, so the two can't drift.
+  //   - conquestpoint-empty.png: the blank conquest-point token the card's top-middle number sits
+  //     on. `conquestpoint.jpg`/`-processed.png` next to it in the source tree are the NUMBERED and
+  //     already-cropped variants — deliberately not used: the card draws its own live count over
+  //     the empty token.
+  //   - Events back 1.jpg: the event deck's card back, behind the "event cards drawn this round"
+  //     count. The three `Events back <n>.jpg` files are the three event-deck STAGES; the card
+  //     shows a per-round count with no stage in it, so one back is copied, not three. ---
+  console.log('\nPlayer-card art — shared (untouched):')
+  await copyOne(
+    'main/shared/marker/planetary/conquestpoint-empty.png',
+    'markers/planetary/conquestpoint-empty.png',
+    'conquest-point',
+  )
+  await copyOne('main/shared/cards/event/Backs/Events back 1.jpg', 'cards/event/back.jpg', 'event-card-back')
+
   // --- Processed marker icons (iteration 4, Stream A) — front-face-only, background-keyed PNGs
   // derived from the three raw two-sided scans just above, via buildArtCrop.mjs's geometry +
   // sharp's actual pixel work. Written BESIDE the raw copies (new `-icon`/`-front` filenames),
