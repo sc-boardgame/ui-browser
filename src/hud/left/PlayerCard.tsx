@@ -76,7 +76,7 @@ import {
   spriteStyle,
 } from './playerCardArt'
 import type { SpriteRect } from './playerCardArt'
-import { builtBuildings, moduleFields, moduleSpaceLimitFor } from './playerCardModel'
+import { buildingRows, moduleFields, moduleSpaceLimitFor } from './playerCardModel'
 import './PlayerCard.css'
 
 /** The reference design's own width in px (`docs/agents/tasks/iteration16/playercard-design.png`).
@@ -165,8 +165,9 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
 
   const color = factionColorFromHeroArt(player.heroArt)
   const initials = leaderInitials(player.leader)
+  const isLocal = variant === 'local'
   const fields = moduleFields(player, catalog)
-  const buildings = builtBuildings(player, catalog)
+  const buildings = buildingRows(player, catalog)
   const moduleLimit = moduleSpaceLimitFor(player, catalog)
   // Orders left is a Planning-Phase-only fact (`PLAN-BG-010`'s four placements per round). Outside
   // Planning the projection reports 0, which would render as a truthful but meaningless "0 orders
@@ -216,6 +217,17 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
       </div>
 
       <div className="player-card__body">
+        {/* Whose turn it is, called out on the card itself: an accent ring around the whole body
+            plus this label sitting IN that ring's top edge (maintainer's ask). Rendered only for the
+            active player — an "in" badge on every card would be noise, and a permanently-present
+            empty slot would push the layout around as priority moves. The wording is per-seat: your
+            own card says "Your turn", an opponent's says "Their turn", which is the one place on
+            this card the viewer's identity changes what it says. */}
+        {player.isActive && (
+          <span className="player-card__turn" aria-label={isLocal ? 'Your turn' : `${player.name}'s turn`}>
+            {isLocal ? 'Your turn' : 'Their turn'}
+          </span>
+        )}
         {/* The buildings column is a sibling of (name + stats), not of stats alone — it runs the
             full height of the body panel, level with the player's name, exactly as the design's own
             tiles do. Nesting it under the stats row instead makes the card noticeably taller for no
@@ -270,21 +282,21 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
             </div>
           </div>
 
-          <div className="player-card__buildings" aria-label="Buildings built">
+          {/* One row per building TRACK, always — see `buildingRows`. The tile draws ART ONLY: the
+              building's name and stage live in `title`/`aria-label` and appear on hover, never as
+              text on the card (maintainer's ask). A row with no art to draw — either unbuilt, or
+              built at a level the box printed no marker for — renders its own frame, and the two
+              cases are told apart by the `--built` modifier, not by a caption. */}
+          <div className="player-card__buildings" aria-label="Buildings">
             {buildings.map((building) => (
               <div
                 key={building.track}
-                className="player-card__building"
+                className={`player-card__building${building.built ? ' player-card__building--built' : ''}`}
                 title={building.label}
                 aria-label={building.label}
               >
-                {building.art !== '' ? (
+                {building.art !== '' && (
                   <img className="player-card__building-art" src={building.art} alt="" draggable={false} />
-                ) : (
-                  // A FIRST-track level 1 (the free starting building) has no printed marker art at
-                  // all — see `builtBuildings`. A text tile, not a broken image and not a silently
-                  // dropped building.
-                  <span className="player-card__building-text">{building.name}</span>
                 )}
               </div>
             ))}

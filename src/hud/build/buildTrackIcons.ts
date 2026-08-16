@@ -11,6 +11,7 @@
  * against on-disk existence in `buildTrackIcons.test.ts`).
  */
 import { RACE_BUILDING_MARKER_FILES } from './buildAssets.ts'
+import { FIRST_TRACK_STEM, firstTrackStage1File } from './firstBuildingCrop.ts'
 import type { Race } from '../../engine/types'
 
 /**
@@ -60,4 +61,30 @@ export function buildingMarkerFileForLevel(buildingName: string, level: number):
   if (!entry) return ''
   const file = `${entry.stem}${level}.jpg`
   return RACE_BUILDING_MARKER_FILES[entry.race].includes(file) ? file : ''
+}
+
+/**
+ * [Iteration 16] `(buildingName, level)` -> the filename for a flat 2D TILE of that building at that
+ * level, resolved through `buildingMarkerFrontArt`. Same answer as `buildingMarkerFileForLevel`
+ * above, plus the one case that function correctly cannot answer: a FIRST-track stage 1 (Barracks /
+ * Gateway / Spawning Pool), for which the box printed no placeable marker at all — it is the free
+ * starting building. `firstBuildingCrop.ts` synthesizes that tile from the leader's faction sheet,
+ * into the same `<stem>1-front.png` name; see that module's header for the whole story.
+ *
+ * **Only the derived `-front.png` exists for a stage-1 FIRST file** — there is no raw jpg behind it.
+ * A caller must therefore pair this with `buildingMarkerFrontArt`, never `buildingMarkerArt`, which
+ * is why this is a separate function rather than a widening of the one above: the existing callers
+ * of that one (the 3D staging marker in `buildModels.tsx`, `StagingCanvas`) resolve the RAW scan and
+ * would 404 on a stage-1 file. They are never handed one in practice (a level-1 FIRST building is
+ * never purchasable, so it never appears in a `legal` offer), and keeping the two functions apart
+ * means that stays true by construction rather than by luck.
+ *
+ * Returns `''` for an unrecognized building name or a (name, level) with no art either way.
+ */
+export function buildingTileFileForLevel(buildingName: string, level: number): string {
+  const direct = buildingMarkerFileForLevel(buildingName, level)
+  if (direct !== '') return direct
+  const entry = BUILDING_MARKER_STEM[buildingName]
+  if (!entry || level !== 1) return ''
+  return entry.stem === FIRST_TRACK_STEM[entry.race] ? firstTrackStage1File(entry.race) : ''
 }

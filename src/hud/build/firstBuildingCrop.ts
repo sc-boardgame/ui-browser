@@ -1,0 +1,117 @@
+/**
+ * [Iteration 16, player cards] The one building tile in this game that has no marker art, and where
+ * it comes from instead.
+ *
+ * ## The gap
+ *
+ * Every race's FIRST building track opens at stage 1 — Barracks / Gateway / Spawning Pool — and
+ * that building is INSTALLED FOR FREE at faction choice (`SetupApplier.applyFactionChosen` seeds
+ * `buildingLevels: {FIRST: 1}`). It is never purchased, so the box never printed a placeable marker
+ * for it: there is no `barracks1.jpg` / `gate1.jpg` / `spawningpool1.jpg` anywhere in the asset
+ * tree (verified across `assets/main/**`, `assets/!New/**` and `assets/old-replaced/**`), and
+ * `buildTrackIcons.ts`'s `buildingMarkerFileForLevel` correctly returns `''` for it.
+ *
+ * Nothing in the UI needed that art before: the Build overlay and the Inventory both show the NEXT
+ * PURCHASABLE level (`buildingsModulesRoster.ts`'s `builtLevel + 1`), so a fresh player's Buildings
+ * page shows Barracks **2**. The player card is the first surface that has to render what a player
+ * HAS, which for that track is stage 1 for most of a real game.
+ *
+ * ## Where the art actually is
+ *
+ * On the faction sheet. Each `playarea-<leader>.jpg` prints the three building bays across the top,
+ * and the FIRST bay is not an empty slot like the other two — it has the stage-1 building drawn
+ * into it, with its own stage badge. That is the printed, correct, in-game depiction of exactly the
+ * building this tile needs, so this module records where it sits and `scripts/prep-assets.mjs`
+ * crops it out into the SAME `markers/buildings/<leader>/<stem>1-front.png` namespace every other
+ * building tile already resolves through. Consumers therefore need to know nothing about any of
+ * this — `buildingTileFileForLevel` returns a filename and `buildingMarkerFrontArt` turns it into a
+ * path, exactly as for stages 2 and 3.
+ *
+ * ## The table
+ *
+ * PROPORTIONAL rects (fractions of the source image's own width/height), not pixels, because the
+ * six sheets are not one size: four are ~6600×5050 scans and two (`aldaris`, `theovermind`) are
+ * 1024×1024 letterboxed reductions with a coloured band above the sheet. A pixel table would need
+ * two unrelated coordinate systems; a proportional one needs one, and survives a re-scan at a
+ * different resolution.
+ *
+ * Hand-measured per leader, each crop rendered and eyeballed before being written down — the same
+ * discipline `moduleBaseFrontCrop.ts` and `BUILDING_FRONT_OVERRIDE` follow, and for the same
+ * reason: this repo has been burned three times by a generalized detector producing a silently
+ * WRONG crop rather than a loud failure. The three races' sheets genuinely disagree on layout (the
+ * terran bays sit left, the protoss ones are pushed right by the Archon panel, the zerg ones are
+ * trapezoids further right again), and the two 1024×1024 sheets disagree with their own same-race
+ * siblings on the vertical offset, so all six entries are independent measurements.
+ */
+import { RACE_BY_SLUG } from '../../state/factions.ts'
+import type { LeaderSlug } from '../../state/factions.ts'
+import type { Race } from '../../engine/types'
+import { BUILD_ASSET_LEADER_DIR } from './buildAssets.ts'
+
+/** A crop rectangle as fractions of the source image's own width/height, `[0, 1]` each. */
+export interface FirstBuildingCropRect {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+
+/** Each race's FIRST track's marker-file stem — the same stems `buildTrackIcons.ts`'s
+ *  `BUILDING_MARKER_STEM` records for stages 2/3, restated here for the ONE stage that table can't
+ *  resolve. Kept keyed by race (not by leader) for the same reason `RACE_BUILDING_MARKER_FILES` is:
+ *  the filenames are identical within a race, only the pixels differ. */
+export const FIRST_TRACK_STEM: Readonly<Record<Race, string>> = {
+  terran: 'barracks',
+  protoss: 'gate',
+  zerg: 'spawningpool',
+}
+
+/** The stage-1 marker FILENAME this module synthesizes for a race — e.g. `'barracks1.jpg'`. The
+ *  `.jpg` extension is nominal: no such source jpg exists, and only the derived `-front.png`
+ *  (`buildingMarkerFrontArt`) is ever produced. Spelled with the extension anyway so it flows
+ *  through `buildingMarkerFrontArt`'s existing stem-swap unchanged. */
+export function firstTrackStage1File(race: Race): string {
+  return `${FIRST_TRACK_STEM[race]}1.jpg`
+}
+
+/** `leader` -> the faction sheet `scripts/prep-assets.mjs` crops that leader's stage-1 FIRST-track
+ *  building out of. */
+export function firstBuildingSourceFile(leader: LeaderSlug): string {
+  return `main/${BUILD_ASSET_LEADER_DIR[leader]}/playarea-${leader}.jpg`
+}
+
+/**
+ * The measured first-bay rect per leader. See this module's header for how these were taken and why
+ * they are proportional. Each covers the bay's own frame plus its interior — the building, its
+ * floor, and the printed stage badge — which is the closest analogue to what the stage-2/3 marker
+ * crops show (a building on its own coloured field).
+ */
+export const FIRST_BUILDING_CROP: Readonly<Record<LeaderSlug, FirstBuildingCropRect>> = {
+  // Terran: bays sit at the far left of the sheet; both leaders' sheets are the same layout at
+  // ~6550×5025 and ~6600×5055, so the same fractions serve both.
+  arcturusmengsk: { x0: 0.12, y0: 0.263, x1: 0.292, y1: 0.402 },
+  jimraynor: { x0: 0.12, y0: 0.263, x1: 0.292, y1: 0.402 },
+  // Protoss: the left-hand Archon/Dark-Archon panel pushes the bays right. `aldaris`'s sheet is a
+  // 1024×1024 letterboxed reduction with a yellow band above it, so its vertical offset is its own
+  // measurement and deliberately does NOT match `tassadar`'s.
+  tassadar: { x0: 0.222, y0: 0.246, x1: 0.452, y1: 0.396 },
+  aldaris: { x0: 0.222, y0: 0.421, x1: 0.452, y1: 0.538 },
+  // Zerg: trapezoid bays, further right again. `theovermind`'s sheet is the second 1024×1024
+  // letterboxed reduction (green band above), hence its own vertical offset.
+  queenofblades: { x0: 0.288, y0: 0.245, x1: 0.497, y1: 0.442 },
+  theovermind: { x0: 0.288, y0: 0.415, x1: 0.497, y1: 0.565 },
+}
+
+/** `leader` -> that leader's measured first-bay crop. Total: every base-game leader has an entry,
+ *  asserted exhaustively by `firstBuildingCrop.test.ts`. */
+export function firstBuildingCropRect(leader: LeaderSlug): FirstBuildingCropRect {
+  return FIRST_BUILDING_CROP[leader]
+}
+
+/** `leader` -> the public path `scripts/prep-assets.mjs` writes that crop to. Deliberately inside
+ *  the EXISTING `markers/buildings/<leader>/` namespace, under the same `<stem><level>-front.png`
+ *  name `buildingMarkerFrontArt` composes, so no consumer needs a special case for stage 1. */
+export function firstBuildingArtPath(leader: LeaderSlug): string {
+  const stem = FIRST_TRACK_STEM[RACE_BY_SLUG[leader]]
+  return `/assets/markers/buildings/${leader}/${stem}1-front.png`
+}

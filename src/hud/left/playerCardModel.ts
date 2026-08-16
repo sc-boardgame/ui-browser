@@ -16,7 +16,7 @@ import type { BuildingTrackId, Catalog, PlayerSummary, Race } from '../../engine
 import { leaderSlugFromHeroArt } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
 import { buildingMarkerFrontArt, moduleMarkerArt, moduleMarkerFrontArt } from '../build/buildAssets'
-import { buildingMarkerFileForLevel } from '../build/buildTrackIcons'
+import { buildingTileFileForLevel } from '../build/buildTrackIcons'
 import { moduleBaseFrontCropRect } from '../build/moduleBaseFrontCrop'
 import { MODULE_DISPLAY_NAME, MODULE_TYPES, moduleMarkerFile } from '../build/moduleMarkerIcons'
 import type { ModuleType } from '../build/moduleMarkerIcons'
@@ -85,54 +85,74 @@ function moduleArt(race: Race, leaderSlug: LeaderSlug, type: ModuleType): string
     : moduleMarkerArt(leaderSlug, file)
 }
 
-/** One building this player has actually built, as the card's Buildings column shows it. */
-export interface BuiltBuilding {
+/** One row of the card's Buildings column — one per building TRACK the player's race prints,
+ *  whether or not he has built it. */
+export interface BuildingRow {
   /** Stable React key — the track, which is unique per player and stable as the level climbs. */
   track: BuildingTrackId
   /** Printed building name, e.g. `'Barracks'` (from `Catalog.buildTracks`, never derived). */
   name: string
-  /** The level currently built (≥ 1 — a track at 0 is not in this list at all). */
+  /** The level currently built, or `0` for a track he has not built at all. */
   level: number
-  /** That exact (building, level)'s front-face marker art, or `''` when none was ever printed.
-   *  The one real case is a FIRST-track level 1 (Barracks / Gateway / Spawning Pool): it is
-   *  installed for free at faction choice and never purchased, so no marker exists — see
-   *  `buildingMarkerFileForLevel`. The caller renders a text tile for `''`. */
+  /** Whether this track is built at all (`level >= 1`). Both states render a tile with REAL art —
+   *  this only says whether that art is shown in full colour or greyed out (`PlayerCard.css`). */
+  built: boolean
+  /** The front-face art for this tile: the level actually built, or — for an unbuilt track — that
+   *  building's STAGE 1, which the caller greys out. Every (track, stage) a base-game race prints
+   *  resolves, including the three FIRST-track stage 1s the box ships no marker for (they are
+   *  cropped from the faction sheet — see `firstBuildingCrop.ts`), so in practice this is never
+   *  `''`. It can still be `''` for an unrecognized building name, and the caller renders a bare
+   *  frame rather than a broken `<img>` if so. */
   art: string
-  /** Hover/`aria` text — the maintainer's ask, verbatim: the building name plus its stage number. */
+  /** Hover/`aria` text — the maintainer's ask: the building name plus its stage number. This is the
+   *  ONLY place the name appears; the tile itself never renders text (see `PlayerCard.tsx`). A row
+   *  that isn't built says so rather than claiming a stage it doesn't have. */
   label: string
 }
 
 /**
- * The buildings `player` has built, one per building track, in the catalog's own track order
- * (FIRST → SECOND → THIRD). A track absent from `buildingLevels`, or sitting at level 0, is
- * OMITTED — the card shows what has been built, not an empty slot per unbuilt track.
+ * The card's Buildings column for `player`: **one row per building track his race prints, always** —
+ * Barracks / Factory / Starport for Terran, and the protoss/zerg equivalents — in the catalog's own
+ * track order (FIRST → SECOND → THIRD), each showing the front face of the level he currently has.
+ *
+ * This deliberately does NOT filter to built tracks. It did at first, and that was wrong in the way
+ * only live play shows: a player begins with just the free FIRST-track building (`SetupApplier
+ * .applyFactionChosen`), so the column rendered exactly ONE row for most of a real game — the
+ * maintainer's report. The column is a fixed three-slot readout of the three tracks, like the module
+ * grid beside it, not a variable-length list of what happens to exist.
  *
  * Returns `[]` when the catalog carries no track roster for the player's race (mock/stub catalogs),
  * rather than inventing track names from `buildingLevels`' bare `FIRST`/`SECOND`/`THIRD` keys —
  * those are ids, not printed names, and the card would rather show nothing than show `SECOND`.
  */
-export function builtBuildings(player: PlayerSummary, catalog: Catalog): BuiltBuilding[] {
+export function buildingRows(player: PlayerSummary, catalog: Catalog): BuildingRow[] {
   const leaderSlug = leaderSlugFromHeroArt(player.heroArt)
   const levels = player.buildingLevels ?? {}
   const tracks = catalog.buildTracks?.[player.race] ?? []
 
-  const out: BuiltBuilding[] = []
-  for (const track of tracks) {
+  return tracks.map((track) => {
     const level = levels[track.track] ?? 0
-    if (level < 1) continue
-    const file = buildingMarkerFileForLevel(track.buildingName, level)
-    out.push({
+    const built = level >= 1
+    // An UNBUILT track still draws real art — its own stage 1, greyed out by the caller. That is
+    // what makes the column read as "these are your three buildings and this is how far along each
+    // is" rather than as a row of anonymous empty boxes, and it is the maintainer's ask verbatim
+    // ("when the first stage of a building is not built yet, show stage 1 greyed out").
+    //
+    // `buildingTileFileForLevel`, not `buildingMarkerFileForLevel`: the latter correctly reports no
+    // art for a FIRST-track stage 1, because the box prints no placeable marker for the free
+    // starting building. The former adds the faction-sheet crop that covers exactly that case (see
+    // `firstBuildingCrop.ts`) — without it, every player's Barracks/Gateway/Spawning Pool tile is
+    // blank for most of a real game, which is the defect that prompted this.
+    const file = buildingTileFileForLevel(track.buildingName, built ? level : 1)
+    return {
       track: track.track,
       name: track.buildingName,
       level,
-      // Same processed-front-face-preferred resolution the Build overlay's own track tabs use; the
-      // raw scan is never a sensible fallback here (it is a two-sided card, not an icon), so an
-      // absent crop file resolves to `''` and the caller draws a text tile instead.
+      built,
       art: file ? buildingMarkerFrontArt(leaderSlug, file) : '',
-      label: `${track.buildingName} (stage ${level})`,
-    })
-  }
-  return out
+      label: built ? `${track.buildingName} (stage ${level})` : `${track.buildingName} (not built)`,
+    }
+  })
 }
 
 /**

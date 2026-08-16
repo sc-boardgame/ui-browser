@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { mockCatalog } from '../../engine/fixtures/catalog'
 import { playerId } from '../../engine/types'
 import type { Catalog, PlayerSummary } from '../../engine/types'
-import { builtBuildings, moduleFields, moduleSpaceLimitFor } from './playerCardModel'
+import { buildingRows, moduleFields, moduleSpaceLimitFor } from './playerCardModel'
 
 /**
  * [Iteration 16] `playerCardModel.ts` — the two derivations `hud/left/PlayerCard.tsx` does NOT do
@@ -17,9 +17,12 @@ import { builtBuildings, moduleFields, moduleSpaceLimitFor } from './playerCardM
  *     behaviour of the old `moduleSlots` boolean grid this replaces, and is exactly what the
  *     maintainer's spec calls out ("if same module is bought twice each take a separate field").
  *  2. The number of fields is the RACE's printed cap, not a constant 5 — Zerg print 3.
- *  3. An unbuilt track is omitted from the buildings column entirely; and a FIRST-track level 1 (the
- *     free starting building) is INCLUDED but has no marker art on disk, so it must resolve to `''`
- *     and get a text tile rather than a broken `<img>`.
+ *  3. The buildings column is a FIXED three-slot readout — one row per track the race prints,
+ *     whether built or not. Filtering to built tracks was the first contract and it was wrong in a
+ *     way only live play shows: a player opens with just the free FIRST-track building, so the
+ *     column rendered one row for most of a real game. Separately, that free building has no marker
+ *     art on disk at level 1, so it must come back `built: true` with `art: ''` — "occupied but
+ *     nothing to draw", which is a third state, not the same as unbuilt.
  *  4. Every non-empty art path this module produces must actually exist in `public/assets` — the
  *     same on-disk cross-check `buildTrackIcons.test.ts` makes, because a resolver that composes a
  *     plausible-looking path is indistinguishable from a correct one until it is rendered.
@@ -130,33 +133,109 @@ describe('moduleFields — one field per printed module SPACE', () => {
   })
 })
 
-describe('builtBuildings — what this player has actually built', () => {
-  it('one entry per built track, in catalog order, with the printed name and the level', () => {
-    const built = builtBuildings(player({ buildingLevels: { FIRST: 3, SECOND: 2, THIRD: 1 } }), mockCatalog)
-    expect(built.map((b) => [b.track, b.name, b.level])).toEqual([
-      ['FIRST', 'Barracks', 3],
-      ['SECOND', 'Factory', 2],
-      ['THIRD', 'Starport', 1],
+describe('buildingRows — one row per building track, always', () => {
+  it('renders a row for EVERY track the race prints, in catalog order, even with nothing built', () => {
+    const rows = buildingRows(player({}), mockCatalog)
+    expect(rows.map((b) => [b.track, b.name, b.level, b.built])).toEqual([
+      ['FIRST', 'Barracks', 0, false],
+      ['SECOND', 'Factory', 0, false],
+      ['THIRD', 'Starport', 0, false],
     ])
   })
 
-  it('an unbuilt track is OMITTED — absent and level 0 alike; the column shows what exists, not a slot per track', () => {
-    expect(builtBuildings(player({ buildingLevels: { SECOND: 1 } }), mockCatalog).map((b) => b.track)).toEqual(['SECOND'])
-    expect(builtBuildings(player({ buildingLevels: { FIRST: 0, SECOND: 1 } }), mockCatalog).map((b) => b.track)).toEqual([
-      'SECOND',
+  // The regression this function was rewritten for. A live player starts with only the free
+  // FIRST-track building (`SetupApplier.applyFactionChosen` seeds `FIRST: 1`; SECOND/THIRD stay
+  // absent until purchased), so the previous "only built tracks" contract rendered ONE row for most
+  // of a real game — reported by the maintainer as "only one of the buildings is shown".
+  it("a live player's opening state — FIRST: 1 and nothing else — still shows all three tracks", () => {
+    const rows = buildingRows(player({ buildingLevels: { FIRST: 1 } }), mockCatalog)
+    expect(rows).toHaveLength(3)
+    expect(rows.map((b) => b.built)).toEqual([true, false, false])
+  })
+
+  it('carries the printed name and the level actually built, per track', () => {
+    const rows = buildingRows(player({ buildingLevels: { FIRST: 3, SECOND: 2, THIRD: 1 } }), mockCatalog)
+    expect(rows.map((b) => [b.name, b.level])).toEqual([
+      ['Barracks', 3],
+      ['Factory', 2],
+      ['Starport', 1],
     ])
-    expect(builtBuildings(player({}), mockCatalog)).toEqual([])
+    expect(rows.every((b) => b.built)).toBe(true)
   })
 
-  it('the hover label is the maintainer\'s ask verbatim — name plus stage number', () => {
-    const [barracks] = builtBuildings(player({ buildingLevels: { FIRST: 2 } }), mockCatalog)
-    expect(barracks!.label).toBe('Barracks (stage 2)')
+  it('an absent track and an explicit level 0 both read as level 0, not built', () => {
+    const rows = buildingRows(player({ buildingLevels: { FIRST: 0, SECOND: 1 } }), mockCatalog)
+    expect(rows.map((b) => b.built)).toEqual([false, true, false])
+    expect(rows[0]!.level).toBe(0)
   })
 
-  it('a FIRST-track level 1 is INCLUDED but has no printed marker art — art is \'\', for the text tile', () => {
-    const [barracks] = builtBuildings(player({ buildingLevels: { FIRST: 1 } }), mockCatalog)
-    expect(barracks!.level).toBe(1)
-    expect(barracks!.art).toBe('')
+  it("the hover label is the maintainer's ask: name plus stage number", () => {
+    const rows = buildingRows(player({ buildingLevels: { FIRST: 2 } }), mockCatalog)
+    expect(rows[0]!.label).toBe('Barracks (stage 2)')
+  })
+
+  it('an unbuilt track says so rather than claiming a stage it does not have', () => {
+    const rows = buildingRows(player({}), mockCatalog)
+    expect(rows[1]!.label).toBe('Factory (not built)')
+  })
+
+  // The maintainer's ask: "when the first stage of a building is not built yet, show stage 1 greyed
+  // out". So an unbuilt track is NOT an empty box — it draws that building's own stage-1 art, and
+  // the card greys it (`PlayerCard.css`). `built` is the only thing that differs.
+  it("an unbuilt track still carries art — its own STAGE 1, which the card greys out", () => {
+    const rows = buildingRows(player({}), mockCatalog)
+    expect(rows.every((b) => b.built)).toBe(false)
+    expect(rows.every((b) => b.art !== '')).toBe(true)
+    for (const b of rows) {
+      expect(assetExists(b.art), `${b.art} is missing from public/assets`).toBe(true)
+    }
+  })
+
+  it('an unbuilt track shows stage 1, NOT the level it would be if built — the art is the building at its first stage', () => {
+    const unbuilt = buildingRows(player({}), mockCatalog)
+    const builtAt1 = buildingRows(player({ buildingLevels: { FIRST: 1, SECOND: 1, THIRD: 1 } }), mockCatalog)
+    expect(unbuilt.map((b) => b.art)).toEqual(builtAt1.map((b) => b.art))
+  })
+
+  // Every race's FIRST track is the free starting building, and the BOX prints no marker for its
+  // level 1 (no barracks1 / gate1 / spawningpool1 anywhere in the asset tree). That art exists only
+  // as the first bay drawn on the faction sheet, which `firstBuildingCrop.ts` crops out into the
+  // same `<stem>1-front.png` name every other building tile uses. This is the assertion that says
+  // the crop actually reached the tile — it is the maintainer's report ("Barracks / Gateway only
+  // show the name — we ALWAYS want to show the correct asset") turned into a test.
+  it('a FIRST-track level 1 resolves to REAL art — the faction-sheet crop, present on disk for all three races', () => {
+    for (const [race, hero] of [['terran', 'jimraynor'], ['protoss', 'aldaris'], ['zerg', 'queenofblades']] as const) {
+      const rows = buildingRows(
+        player({ race, heroArt: `/assets/heroes/${hero}.png`, buildingLevels: { FIRST: 1 } }),
+        mockCatalog,
+      )
+      expect(rows[0]!.built, `${race} FIRST lvl 1 should read as built`).toBe(true)
+      expect(rows[0]!.art, `${race} FIRST lvl 1 should resolve to art`).not.toBe('')
+      expect(rows[0]!.art).toMatch(/1-front\.png$/)
+      expect(assetExists(rows[0]!.art), `${rows[0]!.art} is missing from public/assets`).toBe(true)
+    }
+  })
+
+  // The headline guarantee: across every race, every track, and every level that track can actually
+  // reach, the tile resolves to art that exists on disk. No combination of real game state produces
+  // a blank building tile. Levels are bounded by the CATALOG's own roster per track (protoss'
+  // Robotics Bay stops at 2, for instance) rather than a flat 0..3 — a level a track can never be at
+  // is not a case the card has to cover, and asserting it would be asserting a fiction.
+  it('EVERY (race, track) has tile art at every level that track can actually reach — no blank tile is reachable', () => {
+    for (const [race, hero] of [['terran', 'jimraynor'], ['protoss', 'aldaris'], ['zerg', 'queenofblades']] as const) {
+      for (const track of mockCatalog.buildTracks[race]) {
+        const maxLevel = Math.max(...track.units.map((u) => u.level))
+        for (let level = 0; level <= maxLevel; level += 1) {
+          const rows = buildingRows(
+            player({ race, heroArt: `/assets/heroes/${hero}.png`, buildingLevels: { [track.track]: level } }),
+            mockCatalog,
+          )
+          const row = rows.find((r) => r.track === track.track)!
+          expect(row.art, `${race}/${row.name} at level ${level} resolved to no art`).not.toBe('')
+          expect(assetExists(row.art), `${row.art} is missing from public/assets`).toBe(true)
+        }
+      }
+    }
   })
 
   it('every other (track, level) resolves to a front-face PNG that exists on disk', () => {
@@ -166,9 +245,9 @@ describe('builtBuildings — what this player has actually built', () => {
       { race: 'zerg' as const, hero: 'queenofblades', levels: { FIRST: 2, SECOND: 1, THIRD: 2 } },
     ]
     for (const { race, hero, levels } of CASES) {
-      const built = builtBuildings(player({ race, heroArt: `/assets/heroes/${hero}.png`, buildingLevels: levels }), mockCatalog)
-      expect(built).toHaveLength(3)
-      for (const b of built) {
+      const rows = buildingRows(player({ race, heroArt: `/assets/heroes/${hero}.png`, buildingLevels: levels }), mockCatalog)
+      expect(rows).toHaveLength(3)
+      for (const b of rows) {
         expect(b.art, `${race}/${b.name} lvl ${b.level} resolved to no art`).not.toBe('')
         expect(assetExists(b.art), `${b.art} is missing from public/assets`).toBe(true)
       }
@@ -177,6 +256,6 @@ describe('builtBuildings — what this player has actually built', () => {
 
   it('a catalog with no track roster for the race yields [] rather than raw FIRST/SECOND ids as names', () => {
     const noTracks: Catalog = { ...mockCatalog, buildTracks: { ...mockCatalog.buildTracks, terran: [] } }
-    expect(builtBuildings(player({ buildingLevels: { FIRST: 3 } }), noTracks)).toEqual([])
+    expect(buildingRows(player({ buildingLevels: { FIRST: 3 } }), noTracks)).toEqual([])
   })
 })

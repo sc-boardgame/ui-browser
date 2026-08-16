@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { computeUiScale } from '../../state/uiScale'
+import { isPhoneSizedViewport } from '../common/phoneViewport'
 import { bottomBarHeightPx } from '../build/buildLayout'
 import { DESIGN_WIDTH_PX } from './PlayerCard'
 
@@ -92,26 +93,36 @@ function stripCalc(css: string): string {
 
 // ── 2. --rail-w, widened for this card ────────────────────────────────────────────────────────
 
-/** PURE mirror of `--rail-w`'s own `clamp()` — the declaration is pinned as text below, so this
- *  cannot drift from it silently. */
+/** PURE mirror of `--rail-w` — BOTH branches: the desktop `clamp()`, and the phone override
+ *  `index.css` applies inside the shared phone media query. Modelling only the first would report a
+ *  95px rail at 393x852 where the real one is 157px, i.e. exactly the case the phone rule exists
+ *  for. `isPhoneSizedViewport` is imported rather than re-thresholded so the breakpoint cannot
+ *  drift from the one every other phone rule uses. */
 function railWidthPx(vw: number, vh: number): number {
+  if (isPhoneSizedViewport(vw, vh)) return Math.min(0.4 * vw, 0.34 * vh)
   const scale = computeUiScale(vw, vh)
   return Math.max(190 * scale, Math.min(0.16 * vw, 280 * scale))
 }
 
-describe('--rail-w — widened from clamp(140px·s, 12.5vw, 220px·s) for the redesigned card', () => {
-  it('reads exactly as index.css declares it', () => {
+describe('--rail-w — widened for the redesigned card, and widened AGAIN on a phone', () => {
+  it('the desktop expression reads exactly as index.css declares it', () => {
     expect(indexCss).toContain('--rail-w: clamp(calc(190px * var(--ui-scale)), 16vw, calc(280px * var(--ui-scale)));')
   })
 
+  it('the phone override reads exactly as index.css declares it, inside the shared phone query', () => {
+    expect(indexCss).toContain('--rail-w-phone: min(40vw, 34vh);')
+    expect(indexCss).toContain('--rail-w: var(--rail-w-phone);')
+    expect(indexCss).toContain('@media (max-width: 767.98px), (max-height: 479.98px)')
+  })
+
   const CASES = [
-    { label: '1280×720 (desktop)', vw: 1280, vh: 720, before: 160, after: 204.8 },
-    { label: '1920×1080 (large desktop, both terms clamp at the max)', vw: 1920, vh: 1080, before: 220, after: 280 },
-    { label: '852×393 (phone landscape)', vw: 852, vh: 393, before: 106.5, after: 136.32 },
-    { label: '393×852 (phone portrait, where the floor binds)', vw: 393, vh: 852, before: 70, after: 95 },
+    { label: '1280×720 (desktop)', vw: 1280, vh: 720, before: 160, after: 204.8, phone: false },
+    { label: '1920×1080 (large desktop, the cap binds)', vw: 1920, vh: 1080, before: 220, after: 280, phone: false },
+    { label: '852×393 (phone landscape)', vw: 852, vh: 393, before: 106.5, after: 133.62, phone: true },
+    { label: '393×852 (phone portrait)', vw: 393, vh: 852, before: 70, after: 157.2, phone: true },
   ]
 
-  it.each(CASES)('$label — resolves to $after (was $before)', ({ vw, vh, after }) => {
+  it.each(CASES)('$label — resolves to $after (was $before before iteration 16)', ({ vw, vh, after }) => {
     expect(railWidthPx(vw, vh)).toBeCloseTo(after, 2)
   })
 
@@ -119,17 +130,31 @@ describe('--rail-w — widened from clamp(140px·s, 12.5vw, 220px·s) for the re
     expect(railWidthPx(vw, vh)).toBeGreaterThan(before)
   })
 
-  it('the phone-portrait cost is the expensive one, and is stated rather than hidden: 17.8% -> 24.2% of the viewport width', () => {
-    expect(70 / 393).toBeCloseTo(0.178, 3)
-    expect(railWidthPx(393, 852) / 393).toBeCloseTo(0.242, 3)
+  it.each(CASES)('$label — the phone branch is taken exactly when the shared breakpoint says so', ({ vw, vh, phone }) => {
+    expect(isPhoneSizedViewport(vw, vh)).toBe(phone)
   })
 
-  it('the 393×852 floor binds over the 16vw proportion, exactly as the 12.5vw one used to', () => {
+  // The maintainer's report was "on mobile the cards are too small". The phone rule is what answers
+  // it, and this is the size of that answer: the desktop expression floors at 95px on a 393px-wide
+  // phone (both of its terms shrink there — `--ui-scale` bottoms out at 0.5 and 16vw is tiny), for a
+  // card designed at 490px.
+  it('the phone rule is what makes the difference — the desktop expression alone would give 95px at 393×852', () => {
     const scale = computeUiScale(393, 852)
     expect(scale).toBe(0.5)
-    expect(190 * scale).toBe(95)
-    expect(0.16 * 393).toBeCloseTo(62.88, 2)
-    expect(190 * scale).toBeGreaterThan(0.16 * 393)
+    const desktopExpression = Math.max(190 * scale, Math.min(0.16 * 393, 280 * scale))
+    expect(desktopExpression).toBe(95)
+    expect(railWidthPx(393, 852)).toBeCloseTo(157.2, 2)
+    expect(railWidthPx(393, 852) / desktopExpression).toBeGreaterThan(1.6)
+  })
+
+  it("the phone rule's height term is what keeps a LANDSCAPE phone sane — 40vw alone would take 341px of an 852px screen", () => {
+    expect(0.4 * 852).toBeCloseTo(340.8, 1)
+    expect(railWidthPx(852, 393)).toBeCloseTo(133.62, 2)
+  })
+
+  it('the map-width cost is stated, not hidden: a portrait phone gives the rail 40% of its width, up from 17.8% pre-iteration-16', () => {
+    expect(70 / 393).toBeCloseTo(0.178, 3)
+    expect(railWidthPx(393, 852) / 393).toBeCloseTo(0.4, 3)
   })
 })
 
@@ -143,22 +168,23 @@ describe("fit arithmetic — the local card against the rail's bottom reserve", 
    * the full height of the body BESIDE the name rather than under it. A measurement cannot make
    * that class of mistake.
    *
-   * The ratio is listed per width rather than as one constant because two terms in the card do not
-   * scale with it: the 1px hairline borders (unscaled on purpose, doc 03 §4) and the browser's
-   * sub-pixel rounding of a dozen `cqw` terms. Both are fixed costs, so they weigh more the narrower
-   * the card is — which is why the ratio climbs as the rail shrinks.
+   * Re-measured after the two changes that moved these numbers: the buildings column became a fixed
+   * three tiles (`buildingRows`), and the phone rule widened `--rail-w` on the two phone viewports.
    */
   const MEASURED = [
-    { label: '1920×1080 (large desktop)', vw: 1920, vh: 1080, railW: 280, cardH: 183 },
-    { label: '1280×720 (desktop)', vw: 1280, vh: 720, railW: 204.8, cardH: 138 },
-    { label: '852×393 (phone landscape, hazard H9)', vw: 852, vh: 393, railW: 136.32, cardH: 97 },
-    { label: '393×852 (phone portrait)', vw: 393, vh: 852, railW: 95, cardH: 72 },
+    { label: '1920×1080 (large desktop)', vw: 1920, vh: 1080, railW: 280, cardH: 190 },
+    { label: '1280×720 (desktop)', vw: 1280, vh: 720, railW: 204.8, cardH: 145 },
+    { label: '852×393 (phone landscape, hazard H9)', vw: 852, vh: 393, railW: 133.62, cardH: 102 },
+    { label: '393×852 (phone portrait)', vw: 393, vh: 852, railW: 157.2, cardH: 116 },
   ]
 
-  /** PURE mirror of `--player-card-h` (`src/index.css`) — the rail's own reserve for this card. */
-  const PLAYER_CARD_RATIO = 0.77
+  /** PURE mirror of `--player-card-h` (`src/index.css`) — the rail's own reserve for this card.
+   *  A proportional term plus a flat one: the card proper scales with its width, the 1px hairlines
+   *  and sub-pixel rounding do not. See that token's own note for the fit. */
+  const CARD_H_SLOPE = 0.63
+  const CARD_H_INTERCEPT_PX = 26
   function playerCardTokenHeightPx(vw: number, vh: number): number {
-    return railWidthPx(vw, vh) * PLAYER_CARD_RATIO
+    return railWidthPx(vw, vh) * CARD_H_SLOPE + CARD_H_INTERCEPT_PX
   }
 
   /** PURE mirror of what `.hud-left-rail` now subtracts at the bottom. */
@@ -166,8 +192,10 @@ describe("fit arithmetic — the local card against the rail's bottom reserve", 
     return Math.max(bottomBarHeightPx(vh, computeUiScale(vw, vh)), playerCardTokenHeightPx(vw, vh))
   }
 
-  it('--player-card-h is declared as --rail-w times the bound, and the rail reserves max() of it and --bottom-h', () => {
-    expect(indexCss).toContain(`--player-card-h: calc(var(--rail-w) * ${PLAYER_CARD_RATIO});`)
+  it('--player-card-h is declared as that two-term expression, and the rail reserves max() of it and --bottom-h', () => {
+    expect(indexCss).toContain(
+      `--player-card-h: calc(var(--rail-w) * ${CARD_H_SLOPE} + ${CARD_H_INTERCEPT_PX}px);`,
+    )
     const railCss = stripComments(readFileSync(resolve(LEFT_DIR, 'LeftRail.css'), 'utf8'))
     expect(railCss).toContain('max(var(--bottom-h), var(--player-card-h))')
   })
@@ -180,33 +208,45 @@ describe("fit arithmetic — the local card against the rail's bottom reserve", 
     expect(playerCardTokenHeightPx(vw, vh)).toBeGreaterThanOrEqual(cardH)
   })
 
-  it('0.77 clears the worst measured ratio — the narrowest rail, where the unscaled 1px terms weigh most', () => {
-    const worst = Math.max(...MEASURED.map((m) => m.cardH / m.railW))
-    expect(worst).toBeCloseTo(0.7579, 3)
-    expect(PLAYER_CARD_RATIO).toBeGreaterThan(worst)
+  it('the bound is snug everywhere — under ~16px of headroom, not an order of magnitude of wasted rail', () => {
+    for (const m of MEASURED) {
+      const slack = playerCardTokenHeightPx(m.vw, m.vh) - m.cardH
+      expect(slack, `${m.label} slack`).toBeGreaterThan(5)
+      expect(slack, `${m.label} slack`).toBeLessThan(16)
+    }
+  })
+
+  it('a single flat RATIO could not have bounded these — which is why the token has an intercept', () => {
+    const ratios = MEASURED.map((m) => m.cardH / m.railW)
+    expect(Math.min(...ratios)).toBeCloseTo(0.6786, 3)
+    expect(Math.max(...ratios)).toBeCloseTo(0.7633, 3)
   })
 
   // `.player-card--local` is bottom-anchored at `var(--safe-bottom)`; `.hud-left-rail`'s box stops
   // at `calc(100dvh − … − max(--bottom-h, --player-card-h) − var(--safe-bottom))`. So the two never
   // overlap exactly when the card fits inside that reserve. This is the same question
   // `bottomHudScaling.test.ts` asked of `FactionPanel` — and, unlike then, the answer is NOT
-  // "`--bottom-h` alone is enough": at three of these four viewports it is not, which is precisely
-  // why `--player-card-h` exists.
+  // "`--bottom-h` alone is enough": at every one of these four viewports it is not, which is
+  // precisely why `--player-card-h` exists.
   it.each(MEASURED)("$label — the card fits inside the rail's bottom reserve, so it never covers the opponent list", ({ vw, vh, cardH }) => {
     expect(cardH).toBeLessThanOrEqual(railBottomReservePx(vw, vh))
   })
 
-  it('--bottom-h alone would NOT have been enough at three of the four viewports — the cases that motivate --player-card-h', () => {
-    const short = MEASURED.filter((m) => m.cardH > bottomBarHeightPx(m.vh, computeUiScale(m.vw, m.vh)))
-    expect(short.map((m) => m.label)).toEqual([
-      '1920×1080 (large desktop)',
-      '1280×720 (desktop)',
-      '852×393 (phone landscape, hazard H9)',
-    ])
+  // Every one of the four, now. Before the phone rule widened `--rail-w`, 393x852 was the one
+  // viewport where `--bottom-h` (100px) still exceeded the card (72px) and the reserve was
+  // byte-identical to the pre-iteration-16 rail; the bigger phone card (110px) closed that gap too.
+  it('--bottom-h alone would NOT have been enough at ANY of the four viewports — the whole case for --player-card-h', () => {
+    for (const m of MEASURED) {
+      expect(m.cardH, `${m.label}: card vs --bottom-h`).toBeGreaterThan(
+        bottomBarHeightPx(m.vh, computeUiScale(m.vw, m.vh)),
+      )
+    }
   })
 
-  it('at 393×852 --bottom-h is still the larger term, so the rail reserve is byte-identical to before', () => {
-    expect(railBottomReservePx(393, 852)).toBe(bottomBarHeightPx(852, computeUiScale(393, 852)))
+  it('so the reserve is the card term at every reference viewport, never --bottom-h', () => {
+    for (const m of MEASURED) {
+      expect(railBottomReservePx(m.vw, m.vh), `${m.label}`).toBe(playerCardTokenHeightPx(m.vw, m.vh))
+    }
   })
 })
 

@@ -203,6 +203,11 @@ import {
   moduleMarkerSourceFile,
   transportIconArt,
 } from '../src/hud/build/buildAssets.ts'
+import {
+  firstBuildingArtPath,
+  firstBuildingCropRect,
+  firstBuildingSourceFile,
+} from '../src/hud/build/firstBuildingCrop.ts'
 import { moduleBaseFrontCropRect } from '../src/hud/build/moduleBaseFrontCrop.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -620,6 +625,33 @@ async function processBuildingFrontIcon(srcPath, destPath, fileName) {
 }
 
 /**
+ * [Iteration 16] Stage-1 FIRST-track building tile recipe: crop the leader's first building bay out
+ * of the faction sheet, resize to fit `BUILDING_ICON_MAX_SIZE`, write PNG.
+ *
+ * Deliberately NO trim and NO alpha key, unlike every other recipe in this file. Those two steps
+ * exist to lift a marker off the near-black field of a two-sided scan; this source is a page of
+ * painted artwork with no such field, so trimming would chase arbitrary content edges and keying
+ * would punch holes in the building's own dark pixels. The rect IS the crop.
+ *
+ * `rect` is proportional (see `firstBuildingCrop.ts`), so this reads the real image's dimensions
+ * and multiplies — which is also what makes one table serve both the ~6600×5050 scans and the two
+ * 1024×1024 reductions.
+ */
+async function processFirstBuildingTile(srcPath, destPath, rect) {
+  const meta = await sharp(srcPath).metadata()
+  const left = Math.round(rect.x0 * meta.width)
+  const top = Math.round(rect.y0 * meta.height)
+  const width = Math.round((rect.x1 - rect.x0) * meta.width)
+  const height = Math.round((rect.y1 - rect.y0) * meta.height)
+  await mkdir(dirname(destPath), { recursive: true })
+  await sharp(srcPath)
+    .extract({ left, top, width, height })
+    .resize({ width: BUILDING_ICON_MAX_SIZE, height: BUILDING_ICON_MAX_SIZE, fit: 'inside' })
+    .png()
+    .toFile(destPath)
+}
+
+/**
  * Module/base front-face recipe (`src/hud/build/moduleBaseFrontCrop.ts`'s hand-verified table —
  * see that module's header for the full measurement and why it's a checked-in table, not a live
  * detector): crop the given `rect` (already the actual front band — no seam DETECTION here, unlike
@@ -958,6 +990,22 @@ async function main() {
         `  [building-front] ${leader}/${file} -> public/assets/${buildingMarkerFrontArt(leader, file).replace(/^\/assets\//, '')}`,
       )
     }
+  }
+
+  // --- [Iteration 16] Stage-1 FIRST-track building tiles, cropped out of each leader's FACTION
+  // SHEET. The box prints no placeable marker for Barracks / Gateway / Spawning Pool at stage 1 —
+  // that building is installed free at faction choice and never purchased — so there is no source
+  // jpg for the loop above to process. The art exists only as the first building bay drawn on
+  // `playarea-<leader>.jpg`. See src/hud/build/firstBuildingCrop.ts's header for the full account
+  // and for how the six rects were measured. Output lands in the SAME
+  // `markers/buildings/<leader>/<stem>1-front.png` name every other building tile resolves through,
+  // so no consumer needs a stage-1 special case. ---
+  console.log('\nStage-1 FIRST-track building tiles — cropped from each faction sheet:')
+  for (const leader of LEADER_SLUGS) {
+    const src = resolve(ASSETS_SRC, firstBuildingSourceFile(leader))
+    const destRel = firstBuildingArtPath(leader).replace(/^\/assets\//, '')
+    await processFirstBuildingTile(src, resolve(PUBLIC_ASSETS, destRel), firstBuildingCropRect(leader))
+    console.log(`  [building-stage1] ${leader} -> public/assets/${destRel}`)
   }
 
   // --- Module/base front-face icons — processed (doc 09 §3.4/§11.2 known-item, resolved: see

@@ -43,7 +43,10 @@
   /* The player's own faction colour, set inline by the component; defaulted here so the stylesheet
      is not silently dependent on that inline property existing. */
   --player-card-accent: #3ad0b0;
-  padding-bottom: calc(6 * var(--pcu));
+  /* Deep enough to contain the active-turn label, which hangs half of its own height BELOW the
+     body's bottom edge (`.player-card__turn`). The rail is a scroll container, so anything that
+     escaped the card's box here would be clipped or would add stray scroll height. */
+  padding-bottom: calc(10 * var(--pcu));
 }
 
 /* --- top row: hero icon, conquest token, orders token ------------------------------------ */
@@ -278,10 +281,14 @@
   gap: calc(6 * var(--pcu));
 }
 
+/* One tile per building track, ALWAYS all of them — the column is a fixed three-slot readout, like
+   the module grid, not a variable-length list. Art only: the name and stage are the tile's `title`,
+   never a caption (maintainer's ask), so this rule set has no text styling at all.
+
+   The printed building markers are trapezoids wider than they are tall; this is the proportion the
+   design's own tiles use. Three of these stacked are the tallest thing in the body, so this ratio —
+   not the chips or the modules — is what sets the card's overall height. */
 .player-card__building {
-  /* The printed building markers are trapezoids wider than they are tall; this is the proportion the
-     design's own tiles use. Three of these stacked are the tallest thing in the body, so this ratio
-     — not the chips or the modules — is what sets the card's overall height. */
   aspect-ratio: 118 / 58;
   display: flex;
   align-items: center;
@@ -295,34 +302,68 @@
   height: 100%;
   object-fit: contain;
   display: block;
+  /* UNBUILT is the default state here, and it still shows REAL ART — that building's own stage 1,
+     desaturated and dimmed. So the column always reads as "your three buildings, and how far along
+     each one is", instead of one picture and two anonymous empty boxes. `grayscale` alone is not
+     enough to separate the two states at this size (the markers are already dark), hence the
+     brightness/contrast pair; `opacity` is deliberately NOT used, because these tiles sit over a
+     translucent panel and a semi-transparent one would pick up whatever is behind the card. */
+  filter: grayscale(1) brightness(0.5) contrast(0.9);
 }
 
-/* Fallback tile for a building with no printed marker art — a FIRST-track level 1, the free
-   starting building (see `playerCardModel.ts`'s `builtBuildings`). */
-.player-card__building-text {
-  font-size: calc(20 * var(--pcu));
-  font-weight: 600;
-  color: #cfd6e4;
-  text-align: center;
-  padding: 0 calc(4 * var(--pcu));
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: calc(4 * var(--pcu));
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
+/* Built: the level the player actually has, in full colour. */
+.player-card__building--built .player-card__building-art {
+  filter: none;
 }
 
 /* --- active player ------------------------------------------------------------------------ */
 
-/* Whose turn / priority it is. Replaces `PlayerOverviewCard`'s little corner dot with a ring on the
-   body panel itself: the card is now tall enough that a 9px dot in one corner is easy to miss. */
+/* Whose turn / priority it is. Replaces `PlayerOverviewCard`'s little corner dot — on a card this
+   size a 9px dot is easy to miss, and the maintainer asked for something unmissable ("a red border
+   around the entire card... maybe also a small label 'Their turn' in the border").
+
+   Two parts, and they work as one: a thicker ring in the player's OWN faction accent, and a label
+   sitting in that ring's top edge. The accent rather than a fixed red, for the reason the rest of
+   this HUD tints by faction — a red ring on the red player says nothing, and on the green player it
+   reads as a warning about something else. Between the four seats the ring colours are already
+   distinct, so "which card is ringed" and "whose colour is it" agree instead of competing.
+
+   The ring is drawn as a `box-shadow` spread, not a `border`, deliberately: a border would change
+   the body's box size, so a card would visibly grow and shrink by 2px as priority moved between
+   players. A spread shadow paints outside the box and costs no layout. */
 .player-card--active .player-card__body {
   border-color: var(--player-card-accent);
-  box-shadow: 0 0 calc(10 * var(--pcu)) rgba(58, 208, 176, 0.35);
+  box-shadow:
+    0 0 0 calc(3 * var(--pcu)) var(--player-card-accent),
+    0 0 calc(14 * var(--pcu)) color-mix(in srgb, var(--player-card-accent) 45%, transparent);
+}
+
+/* The label, notched INTO the ring — pulled out by half its own height so the ring runs through its
+   middle, with a background matching the card's own panel so the ring reads as broken around it
+   rather than crossed out.
+
+   On the BOTTOM edge, right-aligned, and both halves of that are forced. The top edge is the busiest
+   line on the card: the hero disc, the conquest token and the order token all overlap downward onto
+   it, leaving no gap wide enough for two words — a first cut placed the label top-right and it sat
+   across the first building tile. The bottom edge is completely clear, and the body's own
+   `padding-bottom` is deeper than the label's inward half, so it cannot touch the module row or the
+   buildings column above it. */
+.player-card__turn {
+  position: absolute;
+  bottom: calc(-7 * var(--pcu));
+  right: calc(12 * var(--pcu));
+  z-index: 2;
+  padding: 0 calc(6 * var(--pcu));
+  border-radius: calc(6 * var(--pcu));
+  background: rgba(12, 16, 24, 0.98);
+  color: var(--player-card-accent);
+  font-size: calc(19 * var(--pcu));
+  font-weight: 800;
+  letter-spacing: calc(0.5 * var(--pcu));
+  text-transform: uppercase;
+  line-height: calc(15 * var(--pcu));
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 /* --- placement ----------------------------------------------------------------------------- */
