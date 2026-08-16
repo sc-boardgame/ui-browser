@@ -77,6 +77,37 @@ Dockerfile writes it from the same `UI_BASE_PATH` ARG that produced Vite's `base
 browser asks for and the prefix the server removes cannot drift. When the base path is `/` the line
 is left out entirely — `rewrite ^/(.*)$ /$1` matches its own output and loops until nginx 500s.
 
+### `/assets` is routed here too, and that is not optional
+
+`vite build`'s `base` rewrites the URLs it can **see**: the module graph, and the references in
+`index.html`. It cannot rewrite a URL the app **builds at runtime** — and this SPA is full of those.
+The card, planet, hero and model URLs in `src/engine/**` are plain data, written `/assets/...`
+absolutely, on the assumption that the app owns its origin root.
+
+Under `/play/` those requests still go to `/assets/...`, which on a shared host is the **manager's**
+territory. Every one 404s, and because the map's geometry is among them the game opens as a black
+screen:
+
+```
+Could not load /assets/models/WorldLR.obj:
+fetch for "https://starcraft.copjo.de/assets/models/WorldLR.obj" responded with 404
+```
+
+So `route.extraPaths` routes `/assets` to this app as well — a second Route on the same host. The
+image needs no change: its nginx `rewrite` only strips `route.path`, so an unprefixed `/assets/...`
+falls straight through to `location /assets/` and is served from the same web root as
+`/play/assets/...`.
+
+This is safe because the manager serves nothing under `/assets`: its `public/` holds only
+`favicon.ico` and `icons/`, and Nuxt puts its build output under `/_nuxt/`. Checked against the
+running deployment rather than assumed.
+
+> ⚠️ It does mean this app owns **two** prefixes on a host it shares, and the longest-path rule
+> cannot arbitrate a future collision between `/assets` and `/assets` — they are the same length.
+> The durable fix is to make the app base-path-aware, resolving every asset URL through
+> `import.meta.env.BASE_URL`, after which `extraPaths` can be emptied. That is a change across the
+> game data and its tests, not a deployment change, which is why it was not done under an outage.
+
 ### Why this app now lives in `sc-manager`
 
 Sharing a hostname across namespaces is what OpenShift's route admission exists to prevent. The
