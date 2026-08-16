@@ -100,13 +100,25 @@
      reserves `max(--bottom-h, --player-card-h)` instead. Nothing else consumes this token;
      `--bottom-h` keeps its own unchanged meaning for the five subsystems that ask it "how far up
      from the bottom is the map covered". */
-  --player-card-h: calc(var(--rail-w) * 0.63 + 26px);
+  /* The two terms of that model, as tokens, because the PHONE branch needs different ones and both
+     `--player-card-h` here and `LeftRail.css`'s card-fitting inverse have to agree about which are
+     in force. A phone card drops its buildings and modules (`PlayerCard.css`'s phone branch), so it
+     is roughly a third shorter for the same width — measured 0.374·w + 27.3 there against 0.601·w +
+     21.7 on desktop. Rounded outward in both cases, for the same reason: over-reserving leaves a
+     gap, under-reserving overlaps. */
+  --player-card-ratio: 0.63;
+  --player-card-flat: 26px;
+  --player-card-h: calc(var(--rail-w) * var(--player-card-ratio) + var(--player-card-flat));
   /* [Iteration 16] The rail's width on a PHONE — see the `@media` block at the bottom of this file,
      which is the only place this is used. Declared up here, beside `--rail-w` itself, so the two
      are read together. `min()` of a width- and a height-relative term because the phone breakpoint
      fires for BOTH portrait (`max-width`) and landscape (`max-height`): 40vw alone would hand a
      852x393 landscape phone a 341px rail, nearly half its screen. */
-  --rail-w-phone: min(40vw, 34vh);
+  /* [Iteration 16 follow-up] Raised from `min(40vw, 34vh)` — maintainer: *"make the cards just a
+     little bit bigger"*. Affordable now precisely because the same round drops the buildings and
+     modules rows on a phone (`hud/left/PlayerCard.css`'s phone branch): the card is much SHORTER
+     there, so five of them still fit the column at a wider size than before. */
+  --rail-w-phone: min(46vw, 40vh);
   /* Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §2.2): this token's
      DECLARATION is unchanged — same clamp, same value, at every viewport — but what it documents
      is not. It used to be the height of an opaque bar. There is no bar any more: nothing draws a
@@ -555,5 +567,13 @@ canvas {
 @media (max-width: 767.98px), (max-height: 479.98px) {
   :root {
     --rail-w: var(--rail-w-phone);
+    /* The phone card's own height model — see `--player-card-ratio`'s note above. Measured in
+       headless Chromium against the real phone card, which has no buildings column and no module
+       grid: 181x95 at 393x852 and 74x55 at 852x393, i.e. `h = 0.374·w + 27.3`. `0.40·w + 30px` is
+       that rounded outward. Keeping the desktop pair here would over-reserve the rail's bottom band
+       AND over-shrink its cards (the fitting inverse would solve against a height a phone card never
+       reaches) — the second is what made a landscape phone's cards come out at 74px. */
+    --player-card-ratio: 0.4;
+    --player-card-flat: 30px;
   }
 }

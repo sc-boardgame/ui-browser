@@ -87,6 +87,7 @@
  */
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
+import { PlayerCardOverlay } from './left/PlayerCardOverlay'
 import { BottomHud } from './bottom/BottomHud'
 import { PlayBoundary } from './PlayBoundary'
 import { PopLayerProvider } from './common/PopLayer'
@@ -114,6 +115,9 @@ export function HudOverlay() {
       <PopLayerProvider>
         <TopBar />
         <LeftRail />
+        {/* [Iteration 16 follow-up] The player card's large view — opened by clicking an opponent's
+            card, centred over everything. See PlayerCardOverlay.tsx's own header. */}
+        <PlayerCardOverlay />
         <BottomHud />
         <ConsolePanel />
         {/* Live-mode overlays (chooser popover + rejection toasts) — mounts nothing in mock. */}

@@ -42,6 +42,11 @@ const PHONE_STYLESHEETS: { file: string; what: string }[] = [
   { file: 'hud/build/BuildOverlay.css', what: 'the Inventory panel takes the full screen height' },
   { file: 'hud/common/Card.css', what: 'an enlarged card clears the notch' },
   {
+    file: 'hud/left/PlayerCard.css',
+    what:
+      '[Iteration 16] the rail/local cards drop their buildings and modules and pull the conquest/orders tokens in beside the hero — the large view keeps all of it, which is what `:not(.player-card--large)` is for',
+  },
+  {
     file: 'index.css',
     what:
       '[Iteration 16] `--rail-w` switches to `--rail-w-phone` (min(40vw, 34vh)) so the redesigned player card is legible on a phone — see that block for the map-width trade-off it takes',

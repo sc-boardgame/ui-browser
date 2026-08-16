@@ -462,3 +462,54 @@
   width: var(--rail-w);
   pointer-events: auto;
 }
+
+
+/* --- the large view ------------------------------------------------------------------------- */
+
+/* `PlayerCardOverlay.css` sizes the box; the card fills it, exactly as it fills the rail. Nothing
+   else differs — same markup, same proportions, same `--pcu` arithmetic at a bigger width, which is
+   the whole reason the large view is the SAME component rather than a second layout. */
+.player-card--large {
+  width: 100%;
+}
+
+/* --- the phone branch ------------------------------------------------------------------------ */
+
+/* [Iteration 16 follow-up] Maintainer: *"only on mobile: remove buildings and modules from the
+   cards. Move conquest points and orders a bit closer to the faction icon. Then, make the cards just
+   a little bit bigger."*
+
+   All three are one idea: a phone gives this card roughly a third of the width a desktop does, and
+   the way to make what is left legible is to show LESS of it, larger — not the same amount, smaller.
+   Buildings and modules are the two rows that survive that cut worst (a building tile at a phone's
+   card width is an indistinct smudge; a module field is a 12px square), and they are also the two a
+   player consults least often mid-turn. They come back in the large view, which is exactly what the
+   `:not(.player-card--large)` qualifier below is for — that variant is what "and on mobile WITH
+   buildings and modules" asks for, and it needs no branch of its own to get them.
+
+   The card getting BIGGER is `--rail-w-phone` in `src/index.css`, not a rule here — this card has
+   exactly one size input and that is its container's width (see this file's header).
+
+   Same thresholds as every other phone rule — `hud/common/phoneViewport.ts` owns the numbers. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .player-card:not(.player-card--large) .player-card__buildings,
+  .player-card:not(.player-card--large) .player-card__modules {
+    display: none;
+  }
+
+  /* With the buildings column gone, the stats column is the only thing in the body — so the row that
+     held them side by side has nothing left to lay out. */
+  .player-card:not(.player-card--large) .player-card__main {
+    display: block;
+  }
+
+  /* "Move conquest points and orders a bit closer to the faction icon." `space-between` pushed the
+     two tokens to the card's far edge, which reads as three unrelated things on a wide card and as
+     a lot of empty middle on a narrow one. `flex-start` plus a gap groups them with the hero, where
+     they belong: all three are that player's identity and standing. */
+  .player-card:not(.player-card--large) .player-card__top {
+    justify-content: flex-start;
+    gap: calc(14 * var(--pcu));
+    padding-right: 0;
+  }
+}

@@ -28,6 +28,7 @@ import { useGameStore } from '../../state/gameStore'
 import { PlayerCard } from './PlayerCard'
 import { CONQUEST_POINT_ART, EVENT_CARD_BACK_ART, orderTokenBackArt } from './playerCardArt'
 import { useBuildStore } from '../build/buildStore'
+import { usePlayerCardStore } from '../../state/playerCardStore'
 
 let container: HTMLDivElement
 let root: Root
@@ -48,7 +49,7 @@ const ARCTURUS = mockPlayerView.players.find((p) => p.id === playerId('arcturusm
 const RAYNOR = mockPlayerView.players.find((p) => p.id === playerId('jimraynor'))!
 const KERRIGAN = mockPlayerView.players.find((p) => p.id === playerId('queenofblades'))!
 
-function render(player: PlayerSummary, variant?: 'rail' | 'local') {
+function render(player: PlayerSummary, variant?: 'rail' | 'local' | 'large') {
   act(() => root.render(<PlayerCard player={player} variant={variant} />))
   return container.querySelector('.player-card')!
 }
@@ -325,17 +326,39 @@ describe('PlayerCard — one component, two placements', () => {
     useBuildStore.setState({ open: false })
   })
 
-  it("an OPPONENT's card opens nothing — there is no 'their inventory', and the overlay is unavoidably the viewer's own", () => {
+  // [Iteration 16 follow-up] The two asks partition by whose card it is: the viewer's own opens the
+  // Inventory (an earlier, explicit instruction), an opponent's opens the large view (this one).
+  // One gesture cannot do both, and an opponent has no inventory to open.
+  it("an OPPONENT's card never opens the Inventory — that surface is unavoidably the viewer's own", () => {
     useBuildStore.setState({ open: false })
+    usePlayerCardStore.setState({ enlargedPlayerId: null })
     const card = render(KERRIGAN) as HTMLElement
-    expect(card.getAttribute('role')).toBeNull()
     act(() => card.click())
     expect(useBuildStore.getState().open).toBe(false)
   })
 
-  it('an opponent card is a readout, not a control: no click handler, no button role, nothing focusable', () => {
-    const card = render(KERRIGAN)
+  it("an OPPONENT's card opens the large view, and pressing it again closes it", () => {
+    usePlayerCardStore.setState({ enlargedPlayerId: null })
+    const card = render(KERRIGAN) as HTMLElement
+    expect(card.getAttribute('role')).toBe('button')
+
+    act(() => card.click())
+    expect(usePlayerCardStore.getState().enlargedPlayerId).toBe(KERRIGAN.id)
+
+    act(() => card.click())
+    expect(usePlayerCardStore.getState().enlargedPlayerId).toBeNull()
+  })
+
+  it('the LARGE view is not itself pressable — it is already the enlarged card, and its overlay owns dismissal', () => {
+    usePlayerCardStore.setState({ enlargedPlayerId: KERRIGAN.id })
+    const card = render(KERRIGAN, 'large')
     expect(card.getAttribute('role')).toBeNull()
+    expect(card.getAttribute('tabindex')).toBeNull()
+    usePlayerCardStore.setState({ enlargedPlayerId: null })
+  })
+
+  it('a card that is not pressable contains nothing focusable either — it is a readout', () => {
+    const card = render(KERRIGAN, 'large')
     expect(card.querySelectorAll('button, [role="button"], [tabindex]')).toHaveLength(0)
   })
 })

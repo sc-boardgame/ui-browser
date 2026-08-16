@@ -101,15 +101,19 @@
      than trusting the algebra:
        - the rail's OWN vertical padding comes off first (`--rail-h` sizes the border box, the cards
          stack in the content box), hence the `- var(--space-2) * 2`;
-       - the inverse uses a LARGER intercept than `--player-card-h`'s own `26px`. That token is a
-         bound fitted over 134-280px-wide cards, and its residual grows as the card narrows (at 97px
-         it under-predicted the real height by ~2px). `34px` absorbs that, and over-shrinking is the
-         safe direction here exactly as over-reserving is there. */
+       - the inverse uses a LARGER intercept than `--player-card-flat`'s own value (`+ 8px`). That
+         token is a bound fitted over 134-280px-wide cards, and its residual grows as the card
+         narrows (at 97px it under-predicted the real height by ~2px). The extra absorbs that, and
+         over-shrinking is the safe direction here exactly as over-reserving is there.
+     Both terms are TOKENS, not literals, because the phone branch redefines them: a phone card has
+     no buildings column and no module grid, so it is roughly a third shorter for the same width, and
+     solving against the desktop model there shrank a landscape phone's cards to 74px. See
+     `src/index.css`'s `--player-card-ratio`. */
   --rail-fit-card-w: calc(
     (
         (var(--rail-h) - var(--space-2) * 2 - (var(--rail-count, 3) - 1) * var(--space-2)) /
-          var(--rail-count, 3) - 34px
-      ) / 0.63
+          var(--rail-count, 3) - (var(--player-card-flat) + 8px)
+      ) / var(--player-card-ratio)
   );
   /* [Iteration 16 follow-up] `none`, not `auto` — maintainer: *"the space between the player cards
      does not accept touch input for the map"*. This is the SAME defect `BottomHud.css` already
@@ -194,7 +198,14 @@
    cards: `.player-card--local` sits in the bottom-left corner on its own and is sized by
    `--rail-w` directly (`PlayerCard.css`), because nothing stacks below it. */
 .hud-left-rail .player-card {
-  width: min(100%, var(--rail-fit-card-w));
+  /* `max(...)` is a LEGIBILITY FLOOR, and it is the one case where the rail goes back to scrolling.
+     Fitting-by-shrinking has a limit: five opponents on a 393px-tall landscape phone solve to a 26px
+     card, which is not a readout, it is a smudge. Below 110px the card stops being worth fitting, so
+     the rail keeps it at 110 and scrolls instead — and the large view (`PlayerCardOverlay.tsx`) is
+     there for reading any one of them properly. The floor never binds at the counts that matter: at
+     five opponents on a 1280x720 desktop the fit solves to 105px and the floor rounds it up to 110,
+     which still stacks to 524px inside a 549px column. */
+  width: min(100%, max(110px, var(--rail-fit-card-w)));
   flex-shrink: 0;
 }
 

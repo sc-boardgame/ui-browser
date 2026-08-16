@@ -74,6 +74,7 @@ import {
   orderTokenBackArtFromHeroArt,
 } from './playerCardArt'
 import { useBuildStore } from '../build/buildStore'
+import { usePlayerCardStore } from '../../state/playerCardStore'
 import { buildingRows, moduleFields, moduleSpaceLimitFor } from './playerCardModel'
 import './PlayerCard.css'
 
@@ -89,16 +90,25 @@ export const DESIGN_WIDTH_PX = 490
  *  same three page names the deleted `InventoryButton`'s own label did — that wording was pinned
  *  byte-identical through two milestones, so it is preserved here rather than reinvented, with only
  *  the "press again to close" half added because the affordance is now a toggle. */
+/** An opponent card's own `title`/hover sentence. Same "press again to close" shape as the local
+ *  card's, because it is the same gesture with the same toggle semantics — only the surface it opens
+ *  differs. */
+export const LARGE_VIEW_TOGGLE_LABEL = 'Show this player\'s card in detail. Press again to close.'
+
 export const INVENTORY_TOGGLE_LABEL =
   'Open the Inventory — browse Units, Buildings & Modules, and Technology. Press again to close.'
 
 export interface PlayerCardProps {
   player: PlayerSummary
-  /** `'rail'` (default) — an opponent's card in the left rail. `'local'` — the viewer's own card in
-   *  the bottom-left corner, where `FactionPanel` used to sit. The only difference is a modifier
-   *  class (`PlayerCard.css` positions the local one and leaves the rail one in normal flow); the
-   *  contents are identical, deliberately. */
-  variant?: 'rail' | 'local'
+  /** Where this card is being rendered. The CONTENTS are identical for all three — only placement
+   *  and, on a phone, how much of it fits:
+   *   - `'rail'` (default) — an opponent's card in the left rail.
+   *   - `'local'` — the viewer's own card in the bottom-left corner, where `FactionPanel` used to
+   *     sit. Also the Inventory toggle (see `toggleInventory` below).
+   *   - `'large'` — the enlarged view, centred over everything (`PlayerCardOverlay.tsx`). The one
+   *     variant that keeps its buildings and modules on a phone, where the other two drop them for
+   *     want of room; that is a `PlayerCard.css` rule, not a branch here. */
+  variant?: 'rail' | 'local' | 'large'
 }
 
 /** A number that may legitimately be absent from the view. `undefined` renders as an em dash, never
@@ -201,12 +211,32 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
   const overlayOpen = useBuildStore((s) => s.open)
   const openOverlay = useBuildStore((s) => s.openOverlay)
   const closeOverlay = useBuildStore((s) => s.closeOverlay)
-  const toggleInventory = isLocal ? () => (overlayOpen ? closeOverlay() : openOverlay()) : undefined
-  const onKeyDown = toggleInventory
+
+  // [Iteration 16 follow-up] An OPPONENT's card opens the large view (maintainer: *"when clicking a
+  // player card it should appear bigger"*). The viewer's OWN card keeps opening the Inventory — an
+  // earlier, explicit instruction — and one gesture cannot do both. The two asks partition cleanly
+  // by whose card it is: an opponent has no inventory to open, and the viewer's own numbers are the
+  // ones already on screen at the largest size the rail gives anything.
+  //
+  // The large view is never itself pressable: it IS the enlarged card, so a press has nothing left
+  // to enlarge, and `PlayerCardOverlay` gives dismissal its own backdrop rather than making the
+  // card's whole surface a close button (which would make it unreadable on touch).
+  const isLarge = variant === 'large'
+  const enlargedId = usePlayerCardStore((s) => s.enlargedPlayerId)
+  const toggleLargeCard = usePlayerCardStore((s) => s.toggleLargeCard)
+
+  const press = isLarge
+    ? undefined
+    : isLocal
+      ? () => (overlayOpen ? closeOverlay() : openOverlay())
+      : () => toggleLargeCard(player.id)
+  const pressed = isLocal ? overlayOpen : enlargedId === player.id
+  const pressLabel = isLocal ? INVENTORY_TOGGLE_LABEL : LARGE_VIEW_TOGGLE_LABEL
+  const onKeyDown = press
     ? (e: React.KeyboardEvent) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
-          toggleInventory()
+          press()
         }
       }
     : undefined
@@ -214,15 +244,15 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
   return (
     <div
       className={`player-card player-card--${variant}${player.isActive ? ' player-card--active' : ''}${
-        toggleInventory ? ' player-card--pressable' : ''
+        press ? ' player-card--pressable' : ''
       }`}
       style={{ ['--player-card-accent' as string]: color }}
       aria-label={`${player.name}, ${player.leader}`}
-      role={toggleInventory ? 'button' : undefined}
-      tabIndex={toggleInventory ? 0 : undefined}
-      aria-pressed={toggleInventory ? overlayOpen : undefined}
-      title={toggleInventory ? INVENTORY_TOGGLE_LABEL : undefined}
-      onClick={toggleInventory}
+      role={press ? 'button' : undefined}
+      tabIndex={press ? 0 : undefined}
+      aria-pressed={press ? pressed : undefined}
+      title={press ? pressLabel : undefined}
+      onClick={press}
       onKeyDown={onKeyDown}
     >
       <div className="player-card__top">
