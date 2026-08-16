@@ -63,6 +63,7 @@
 import { useGameStore } from '../../state/gameStore'
 import { factionColorFromHeroArt } from '../../state/factions'
 import { leaderInitials } from '../common/initials'
+import { usePhoneViewport } from '../common/usePhoneViewport'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
 import { RESOURCE_LABEL } from '../common/resourceLabels'
 import type { PlayerSummary, ResourceType } from '../../engine/types'
@@ -222,6 +223,7 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
   // to enlarge, and `PlayerCardOverlay` gives dismissal its own backdrop rather than making the
   // card's whole surface a close button (which would make it unreadable on touch).
   const isLarge = variant === 'large'
+  const isPhone = usePhoneViewport()
   const enlargedId = usePlayerCardStore((s) => s.enlargedPlayerId)
   const toggleLargeCard = usePlayerCardStore((s) => s.toggleLargeCard)
 
@@ -240,6 +242,50 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
         }
       }
     : undefined
+
+  // [Iteration 16 follow-up] WHERE the conquest and order markers render, not whether. On a desktop
+  // card they sit in the top strip beside the hero, as designed. On a PHONE they move down into the
+  // body, onto the same flex line as the player's name — maintainer: *"move the conquest point and
+  // order markers a bit into the card itself (down, next to the player name — be aware, if the
+  // player name gets larger, the markers must move further to the right)"*, to buy back card height
+  // alongside a smaller hero.
+  //
+  // This is the one thing in this component that a media query in CSS could not have done: the two
+  // slots are different flex containers, and no `order`/`display`/`position` value moves a node
+  // between them. Faking it with absolute positioning would give up precisely the behaviour asked
+  // for — the markers following the name's width. See `usePhoneViewport`'s own header for why that
+  // makes this a deliberate, narrow exception to "CSS decides, not React".
+  //
+  // The large view always uses the desktop placement: it has the width for it, and its whole purpose
+  // is to be the card at full detail.
+  const markersBesideName = isPhone && !isLarge
+  const markers = (
+    <div className="player-card__markers">
+      <div
+        className="player-card__conquest"
+        title="Conquest points"
+        aria-label={`Conquest points: ${player.conquestPoints}`}
+      >
+        <img className="player-card__conquest-art" src={CONQUEST_POINT_ART} alt="" draggable={false} />
+        <span className="player-card__conquest-value">{player.conquestPoints}</span>
+      </div>
+      {showOrders && (
+        <div
+          className="player-card__orders"
+          title="Orders left to place this round"
+          aria-label={`Orders left to place: ${statText(player.ordersRemaining)}`}
+        >
+          <img
+            className="player-card__orders-art"
+            src={orderTokenBackArtFromHeroArt(player.heroArt)}
+            alt=""
+            draggable={false}
+          />
+          <span className="player-card__orders-value">{statText(player.ordersRemaining)}</span>
+        </div>
+      )}
+    </div>
+  )
 
   return (
     <div
@@ -267,29 +313,7 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
         <div className="player-card__hero" role="img" aria-label={`Faction badge: ${initials}`}>
           <img className="player-card__hero-art" src={player.heroArt} alt={initials} draggable={false} />
         </div>
-        <div
-          className="player-card__conquest"
-          title="Conquest points"
-          aria-label={`Conquest points: ${player.conquestPoints}`}
-        >
-          <img className="player-card__conquest-art" src={CONQUEST_POINT_ART} alt="" draggable={false} />
-          <span className="player-card__conquest-value">{player.conquestPoints}</span>
-        </div>
-        {showOrders && (
-          <div
-            className="player-card__orders"
-            title="Orders left to place this round"
-            aria-label={`Orders left to place: ${statText(player.ordersRemaining)}`}
-          >
-            <img
-              className="player-card__orders-art"
-              src={orderTokenBackArtFromHeroArt(player.heroArt)}
-              alt=""
-              draggable={false}
-            />
-            <span className="player-card__orders-value">{statText(player.ordersRemaining)}</span>
-          </div>
-        )}
+        {!markersBesideName && markers}
       </div>
 
       <div className="player-card__body">
@@ -310,7 +334,10 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
             gain, since three building tiles are taller than the chips-plus-modules stack. */}
         <div className="player-card__main">
           <div className="player-card__stats">
-            <div className="player-card__name">{player.name}</div>
+            <div className="player-card__ident">
+              <div className="player-card__name">{player.name}</div>
+              {markersBesideName && markers}
+            </div>
 
             <div className="player-card__chips">
               <StatChip

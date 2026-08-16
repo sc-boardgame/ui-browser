@@ -5,6 +5,10 @@
 .player-card-overlay {
   position: fixed;
   inset: 0;
+  /* The whole overlay dismisses on click, the card included — see the component's header for why the
+     earlier "protect the card from clicks" reasoning was withdrawn. The cursor says so everywhere,
+     rather than only over the backdrop, so the affordance matches the behaviour. */
+  cursor: pointer;
   /* Above the HUD and the map, below the console panel's own tier — this is a readout, not a
      blocking flow, so it has no business outranking a surface a player might need while it is up. */
   z-index: 500;

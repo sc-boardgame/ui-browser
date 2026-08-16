@@ -22,8 +22,17 @@
  * gesture cannot do both. Opponents have no inventory to open, so the two asks partition cleanly by
  * whose card it is rather than contradicting each other. `PlayerCard.tsx` is where that split lives.
  *
- * Dismissal is click-away, Escape, or pressing the same card again (`toggleLargeCard`) — three ways
- * out, because this surface has no business trapping anyone: it is a readout with no action in it.
+ * Dismissal is A CLICK ANYWHERE, Escape, or pressing the originating card again
+ * (`toggleLargeCard`). Nothing in here traps anyone, because there is nothing in here to act on:
+ * it is a readout.
+ *
+ * ⚠️ The click-anywhere part supersedes an earlier decision in this file, which deliberately kept
+ * clicks on the CARD from dismissing — the stated reason was that a touch device starts every
+ * scroll with a touch, so a card-wide close target would make an enlarged card unreadable. That
+ * reasoning does not hold here and should not have been applied: this card does not scroll. It is
+ * sized to fit the viewport on both axes (`PlayerCardOverlay.css`'s `min(90vw, 118vh, 560px)`), so
+ * there is no gesture a player needs to make on it that a dismissal could swallow. Maintainer:
+ * *"clicking anywhere again in the large player card view should close it again."*
  */
 import { useEffect } from 'react'
 import { useGameStore } from '../../state/gameStore'
@@ -53,10 +62,18 @@ export function PlayerCardOverlay() {
   if (!player) return null
 
   return (
-    <div className="player-card-overlay" role="dialog" aria-modal="true" aria-label={`${player.name} — details`}>
-      {/* The backdrop owns dismissal, not the card: a click that lands ON the card must not close
-          it, or the enlarged card would be unreadable on a touch device where every scroll starts
-          with a touch. */}
+    // The click target is the WHOLE overlay — backdrop and card alike — so a second click anywhere
+    // dismisses. The nested `<button>` below is kept even though the root now handles the same
+    // click: it is what gives this dialog a real, focusable, screen-reader-announced Close control,
+    // which a click handler on a `<div>` is not. Both call the same idempotent action, so the click
+    // that hits the button and then bubbles here closes exactly once.
+    <div
+      className="player-card-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${player.name} — details`}
+      onClick={closeLargeCard}
+    >
       <button
         type="button"
         className="player-card-overlay__backdrop"
