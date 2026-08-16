@@ -891,17 +891,36 @@ children `auto` — the same container/child inversion `.hud-overlay` and `.hud-
 use one level up; `bottomHudLayout.test.ts`'s assertion was inverted with it, since the old
 assertion is precisely what pinned the bug in place.
 
-**(2) was two co-operating causes, and fixing either alone would not have helped.**
-`.build-model-tile` carried `touch-action: none` (as `touchAction.test.ts`'s Table 1 requires of
-every drag source) *and* all three tiles that render that class called `startDrag` straight out of
-`onPointerDown` — so touching a tile *was* dragging it, and the browser was forbidden from
-scrolling instead. On a 393px phone the Inventory panel is ~86px wide and these tiles tile it, so
-there was no gesture left that could mean "scroll". The fix is new `hud/common/dnd/
-useHoldToDragPress.ts`: a `'touch'`/`'pen'` press now arms on a hold (`LONG_PRESS_MS + 100`,
-deliberately longer than `<Card>`'s own enlarge long-press so the two cannot race) and abandons on
-travel, on lift, or on the browser claiming the gesture; a mouse calls straight through, unchanged.
-`.build-model-tile` becomes Table 1's one documented exception — it is the only drag source in that
-table living inside a scroll container the same finger needs to scroll.
+**(2) was two co-operating causes, and fixing either alone would not have helped.** The technology
+tile carried `touch-action: none` (as `touchAction.test.ts`'s Table 1 requires of every drag source)
+*and* `TechnologyTile` called `startDrag` straight out of `onPointerDown` — so touching a card *was*
+dragging it, and the browser was forbidden from scrolling instead. On a 393px phone the Inventory
+panel is ~86px wide and these cards fill it, so there was no gesture left that could mean "scroll".
+The fix is new `hud/common/dnd/useHoldToDragPress.ts`, and it has **three** phases rather than two,
+because a first cut with two produced a second report:
+
+> drag and drop should only begin after moving the finger away from the card it was holding on —
+> otherwise it conflicts with the "hold for prominent preview"
+
+`<Card>` opens its prominent preview on its own `LONG_PRESS_MS` hold. When the hold *was* the drag,
+that preview appeared and was destroyed ~100 ms later by the tile's own `setEnlargedCardId(null)` —
+a flash, not an affordance. So a `'touch'`/`'pen'` press now **arms** on a hold (`LONG_PRESS_MS +
+100`, an offset rather than a literal so the two timers cannot drift into racing) and **begins** only
+once the finger then travels past the same jitter slop the hold phase uses. Each gesture gets an
+unambiguous ending: *hold and keep still* is the preview, *hold and then move* is the drag, and the
+preview collapses exactly when the drag that competes with it actually starts. The scroll suppressor
+is installed at ARM time, not at begin time — the very movement that starts the drag would otherwise
+be the browser's to claim. A mouse calls straight through, unchanged.
+
+**Scoped to the technology page by maintainer instruction, not generalised.** The identical argument
+applies to the Units and Buildings pages, and the fix was initially wired into all three tiles; it
+was scoped back — *"we only want this longer hold for better scroll functionality on the technology
+card page"*. So `.build-model-tile--card` is the only selector that relaxes `touch-action` and
+`TechnologyTile` is the only caller of the hook. **The consequence is real and is not a bug to be
+found later: on the Units / Buildings / Modules / Base pages a swipe that starts on a tile still
+cannot scroll the panel.** Three facts have to move together if that is ever revisited — the relaxed
+selector, the plain `.build-model-tile` still resolving `none`, and which tiles press through the
+hook — and `touchAction.test.ts`'s exception block pins all three for that reason.
 
 **(3) was a bookkeeping gap in the very table that exists to prevent it.** Table 1's rule is that a
 drag source which is an R3F mesh inside a `<Canvas>` "is covered by the canvas row" — and it lists
@@ -924,10 +943,11 @@ rather than reasoned:
 | | before | after |
 |---|---|---|
 | finger in the band above the inventory/hand | `elementFromPoint` → the cluster div; camera does not move | → the map canvas; the camera pans |
-| finger swipe starting on an Inventory tile | `scrollTop` stays 0, a drag ghost appears | `scrollTop` 0 → 85, no ghost |
-| finger hold on an Inventory tile | (indistinguishable from a swipe) | ghost appears, `scrollTop` stays 0 |
+| finger swipe starting on a technology card | `scrollTop` stays 0, a drag ghost appears | `scrollTop` 0 → 125, no ghost |
+| finger hold on a technology card, held still 1.6 s | (indistinguishable from a swipe) | no ghost at all — the preview window |
+| finger hold on a technology card, then moved | (indistinguishable from a swipe) | ghost appears on the move and tracks the finger, `scrollTop` stays 0 |
 | finger drag on the Staging canvas | `pointerdown → pointermove ×2 → pointercancel` | `pointerdown → pointermove ×10 → pointerup` |
-| mouse press on an Inventory tile | drag starts immediately | unchanged — drag starts immediately |
+| mouse press on a technology card | drag starts immediately | unchanged — drag starts immediately |
 
 **It is still not M12.** Headless Chromium on Linux is not an Android handset and is not Safari: it
 does not exercise iOS's aggressive cancellation, rubber-band scrolling, the visual viewport, WebGL

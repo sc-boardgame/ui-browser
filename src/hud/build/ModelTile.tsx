@@ -47,7 +47,6 @@ import { ModelView } from './buildModels'
 import { useBuildDrag } from './buildDragApi'
 import type { BuildDragPayload } from './buildDragApi'
 import type { PlacedItemKind } from './buildComposition'
-import { useHoldToDragPress } from '../common/dnd/useHoldToDragPress'
 
 export function ModelTile({
   kind,
@@ -75,17 +74,9 @@ export function ModelTile({
 }) {
   const { startDrag } = useBuildDrag()
 
-  // [live device defect — "in the inventory … if the swipe starts on a card, drag and drop is
-  // automatically activated which prevents scrolling"] The drag no longer begins on contact for a
-  // finger; it begins after a hold, so a swipe that starts on this tile scrolls the Inventory
-  // instead. A MOUSE press is unchanged — `useHoldToDragPress` calls straight through — so this is
-  // the same synchronous `startDrag` it always was on the desktop. See that hook's header.
-  const payload: BuildDragPayload = { kind, unitDefId, label, color, target: 'toStaging' }
-  const beginDrag = useHoldToDragPress((at) => startDrag(payload, at.clientX, at.clientY))
-
-  const onPress = (_payload: BuildDragPayload, e: ReactPointerEvent) => {
+  const onPress = (payload: BuildDragPayload, e: ReactPointerEvent) => {
     e.preventDefault()
-    beginDrag(e)
+    startDrag(payload, e.clientX, e.clientY)
   }
 
   return (
@@ -99,7 +90,7 @@ export function ModelTile({
       disabled={locked}
       // `target: 'toStaging'` — the original gesture (DOM ghost + parking-rect release). Iteration 4
       // added the discriminator; this call site's behaviour is unchanged.
-      payload={payload}
+      payload={{ kind, unitDefId, label, color, target: 'toStaging' }}
       onPress={onPress}
       model={<ModelView kind={kind} unitDefId={unitDefId} race={race} color={color} leaderSlug={leaderSlug} />}
     >
