@@ -1337,9 +1337,32 @@ on the marker group is what keeps the DESKTOP card byte-identical: the group mus
 there, or the top strip's three-way `space-between` becomes a two-way one and the conquest token
 slides off centre. And the markers are PINNED RIGHT on the name's line rather than following it —
 both were built, and pinned-right won on the maintainer's ruling: a column of cards is scanned by
-position, and a marker that wanders card to card defeats that. Measured green bar: **333 files /
-7389 tests passing, 269 skipped**; `npx tsc -b` clean, `npm run lint` silent, `npm run build`
-exit 0.
+position, and a marker that wanders card to card defeats that.
+
+**A third pass on the phone card, and a `pointer-events` guard.** The large view was reported as
+un-closable by click, on both platforms. `.player-card-overlay` never re-enabled `pointer-events`
+against `.hud-overlay`'s `none`, which is the standard trap here — and the reason its render tests
+could not see it is that **jsdom implements no hit-testing at all**: `element.click()` dispatches
+straight at the node, `pointer-events` and all. Fixed, and `PlayerCardOverlay.test.tsx` gained a
+CSS-text "pointer-events source of truth" block plus a sweep over every surface this iteration mounts
+under `.hud-overlay`. Verified in a real browser with `elementFromPoint`, which is the instrument
+jsdom cannot be; an attempt to reproduce the failure by reverting the one line did NOT reproduce, so
+the fix is recorded as correct-by-mechanism and verified-working rather than as a confirmed root
+cause.
+
+The phone card then lost the dead space to the right of its chips. Once each chip sized to its own
+art, the row needed 3 squares + 2 card backs + 4 gaps = 299 design px inside a 470-wide body: 36% of
+the card had nothing in it, and the right-pinned markers made that emptiness visible. It cannot be
+fixed by shrink-wrapping (`container-type: inline-size` computes the card's width WITHOUT its
+contents, so `fit-content` collapses) nor by narrowing `--rail-w` (every term is in `--pcu`, so the
+empty fraction is invariant under scaling) — only by changing the PROPORTION. The chips grew to
+104·pcu, exactly filling the body, and `--rail-w-phone` came down 42vw/36vh → 30vw/26vh to keep the
+rendered icons right. Net: 165×71 → **118×73** at 393×852, with LARGER icons than the wider card had.
+The conquest/order markers were enlarged too, and that needed the same lesson stated twice: sized in
+`--pcu`, a first pass at 56·pcu rendered at exactly the px the old 40·pcu had, because the card had
+shrunk by the same factor — "larger" has to be judged in rendered pixels, not in the number in the
+stylesheet. Measured green bar: **333 files / 7394 tests passing, 269 skipped**; `npx tsc -b` clean,
+`npm run lint` silent, `npm run build` exit 0.
 
 **Two combat-UI asks landed on top of all of the above** — on a branch
 (`worktree-combat-ui-staging-cardflip`) that forked from `iteration16` *before* the second follow-up

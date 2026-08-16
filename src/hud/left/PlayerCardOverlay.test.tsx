@@ -13,6 +13,9 @@
  *  3. **A stale id closes rather than rendering an empty frame** — the same "absent is absent" rule
  *     the card itself follows for its own fields.
  */
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -132,5 +135,70 @@ describe('PlayerCardOverlay — every way out', () => {
     // Idempotent: the second handler firing on the same click must not reopen or throw.
     act(() => usePlayerCardStore.getState().closeLargeCard())
     expect(usePlayerCardStore.getState().enlargedPlayerId).toBeNull()
+  })
+})
+
+// ── pointer-events source of truth ────────────────────────────────────────────────────────────
+//
+// ⚠️ EVERY `.click()` TEST ABOVE PASSED WHILE THIS OVERLAY WAS COMPLETELY DEAD TO THE MOUSE.
+//
+// `.hud-overlay` — the ancestor of every HUD surface — is `pointer-events: none` (`src/index.css`),
+// so clicks fall through to the map in the gaps between panels. Every interactive descendant has to
+// re-enable `auto` on itself. This overlay did not, so neither the click-anywhere dismissal nor its
+// own Close button was hit-testable, on any platform; Escape was the only way out. Reported twice
+// ("on desktop I still cannot click anywhere to close", then "on mobile too").
+//
+// jsdom implements no hit-testing whatsoever — `element.click()` dispatches straight at the node,
+// ignoring `pointer-events` entirely — so a render test CANNOT observe this class of bug, and the
+// ones above cheerfully asserted a dismissal that never happened in a browser. The CSS text is the
+// only honest instrument available, which is exactly the reasoning `BottomHud`'s own
+// "pointer-events source of truth" block records for the same trap.
+describe('pointer-events — the chain a click actually has to survive', () => {
+  const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), 'PlayerCardOverlay.css')
+  const css = readFileSync(cssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const rootRule = css.match(/\.player-card-overlay\s*\{([^}]*)\}/)?.[1] ?? ''
+
+  it('the overlay re-enables pointer-events on itself — without this nothing in it is clickable', () => {
+    expect(rootRule).toMatch(/pointer-events:\s*auto/)
+  })
+
+  it('and the ancestor it is re-enabling against really is pointer-events: none', () => {
+    const indexCss = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '../../index.css'),
+      'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '')
+    const hudOverlay = indexCss.match(/\.hud-overlay\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(hudOverlay).toMatch(/pointer-events:\s*none/)
+  })
+
+  // The drift alarm. Any NEW interactive surface mounted under `.hud-overlay` has the same hole
+  // available to it, and the same invisible-to-jsdom failure mode. This sweep is deliberately over
+  // the surfaces this iteration added rather than over all of `hud/**`: a blanket rule would need a
+  // list of what counts as interactive, and a wrong list is worse than none.
+  it('every surface iteration 16 mounted under .hud-overlay re-enables pointer-events', () => {
+    const HERE = dirname(fileURLToPath(import.meta.url))
+    const CASES: { file: string; selector: string }[] = [
+      { file: 'PlayerCardOverlay.css', selector: '.player-card-overlay' },
+      { file: 'PlayerCard.css', selector: '.player-card--local' },
+      { file: '../OrientationGate.css', selector: '.orientation-gate' },
+    ]
+    for (const { file, selector } of CASES) {
+      const text = readFileSync(resolve(HERE, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+      const escaped = selector.replace(/[.-]/g, '\\$&')
+      const rule = text.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
+      expect(rule, `${selector} (${file}) never re-enables pointer-events`).toMatch(/pointer-events:\s*auto/)
+    }
+  })
+
+  // The rail is the deliberate exception, and it is the OPPOSITE case: its box is a layout track
+  // spanning the whole left column, so it must stay `none` and let its cards opt back in — otherwise
+  // the gaps between cards swallow map input, which was its own separate bug report.
+  it('the rail is the deliberate exception: none on the track, auto on the cards', () => {
+    const railCss = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'LeftRail.css'), 'utf8').replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    )
+    expect(railCss.match(/\.hud-left-rail\s*\{([^}]*)\}/)?.[1] ?? '').toMatch(/pointer-events:\s*none/)
+    expect(railCss.match(/\.hud-left-rail\s*>\s*\*\s*\{([^}]*)\}/)?.[1] ?? '').toMatch(/pointer-events:\s*auto/)
   })
 })

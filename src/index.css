@@ -119,12 +119,14 @@
      phone (`hud/left/PlayerCard.css`'s phone branch): the card is much SHORTER there, so five of
      them still fit the column at a wider size than before.
 
-     Then trimmed again, 46vw/40vh -> 42vw/36vh: *"reduce the spacing a bit and using that, make the
-     overall card a bit smaller."* The room came from the chips row, which stopped giving all five
-     chips an equal share and now sizes each to its own art — measured, that row went from filling
-     its full 171px to needing 113px of it at a 181px card, so ~9% off the card's width costs the
-     content nothing it was actually using. */
-  --rail-w-phone: min(42vw, 36vh);
+     Then trimmed twice more, 46vw/40vh -> 42vw/36vh -> 30vw/26vh, both times because the phone card
+     stopped needing the width. First the chips row stopped giving all five chips an equal share and
+     began sizing each to its own art; then the chips grew to FILL the row outright
+     (`PlayerCard.css`'s phone branch), which closed the ~36% of the card's width that had nothing in
+     it — *"the width should if possible only be as far as directly to the event card icon"*. The
+     card ends up narrower with LARGER icons than before, because the two changes pull in opposite
+     directions and the second one wins. */
+  --rail-w-phone: min(30vw, 26vh);
   /* Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §2.2): this token's
      DECLARATION is unchanged — same clamp, same value, at every viewport — but what it documents
      is not. It used to be the height of an opaque bar. There is no bar any more: nothing draws a
@@ -575,12 +577,20 @@ canvas {
     --rail-w: var(--rail-w-phone);
     /* The phone card's own height model — see `--player-card-ratio`'s note above. Measured in
        headless Chromium against the real phone card, which has no buildings column, no module grid,
-       a smaller hero, and its conquest/order markers folded into the name's own line: 165x71 at
-       393x852 and 139x71 at 852x393, i.e. `h ≈ 0.31·w + 28`. `0.32·w + 28px` is that rounded
-       outward. Keeping the desktop pair here would over-reserve the rail's bottom band
+       a smaller hero, and its conquest/order markers folded into the name's own line: 118x73 at
+       393x852 and 102x74 at 852x393.
+
+       ⚠️ Those two points do not define a useful SLOPE — the narrower card is the taller one. That is
+       not noise: the phone card's height is now dominated by terms that do not scale with its width
+       (the 1px hairlines, sub-pixel rounding, and a name line whose font has a floor), so the honest
+       model here is mostly the flat term. `0.2·w + 58px` clears both measurements by 4-9px and stays
+       an upper bound, which is all this token has to be. A consequence worth knowing: with a slope
+       this shallow, `LeftRail.css`'s fitting inverse barely shrinks anything on a phone, so five
+       opponents there fall to the 110px legibility floor and the rail scrolls — which is the right
+       outcome at that size anyway. Keeping the desktop pair here would over-reserve the rail's bottom band
        AND over-shrink its cards (the fitting inverse would solve against a height a phone card never
        reaches) — the second is what made a landscape phone's cards come out at 74px. */
-    --player-card-ratio: 0.32;
-    --player-card-flat: 28px;
+    --player-card-ratio: 0.2;
+    --player-card-flat: 58px;
   }
 }
