@@ -40,7 +40,60 @@
      (desktop, >=1280x720) every `calc(Npx * 1)` resolves to exactly `Npx`, so nothing on desktop
      moves by a pixel (hazard H8). `--bottom-h`/`--topbar-h` keep their `vh` term as `vh`, NOT
      `dvh` — see the `#app-root` comment below for why (hazard H6). */
-  --rail-w: clamp(calc(140px * var(--ui-scale)), 12.5vw, calc(220px * var(--ui-scale)));
+  /* [Iteration 16, player cards] Widened: `clamp(140px·s, 12.5vw, 220px·s)` -> `clamp(190px·s,
+     16vw, 280px·s)`. This is a deliberate, called-out layout change, not a tuning tweak.
+
+     The rail's width used to be sized for what the old `PlayerOverviewCard` showed — a 34px hero
+     badge beside a name, and a conquest number. Iteration 16 replaces that with the maintainer's
+     designed `hud/left/PlayerCard.tsx`, which carries a five-icon resource/card row, a module-space
+     grid of up to five fields, and a buildings column, all in one card. `PlayerCard.css` scales the
+     whole card to whatever width it is given (container queries — see its header), so it does not
+     BREAK at 140px; its numerals just become unreadably small there. The floor is what fixes that,
+     and it is the single knob for it: raising `--rail-w` is explicitly named in `PlayerCard.css` as
+     the correct response to "the numbers are too small", precisely so nobody adds a second scale
+     factor inside the card instead.
+
+     What it costs, stated plainly: the map loses this width on the one axis a portrait phone has
+     least of. At 1280x720 the rail goes 160px -> 204.8px (12.5% -> 16% of the viewport); at 1920 it
+     goes 220px -> 280px (both clamped at the max, so 11.5% -> 14.6%); at 393x852 (`--ui-scale` 0.5)
+     the floor binds either way and it goes 70px -> 95px (17.8% -> 24.2%). The phone figure is the
+     expensive one and it is the honest cost of putting this card on a phone at all — the rail
+     scrolls, and `LeftRail.css`'s own phone rule already reclaims its composition inset there.
+     `hud/left/playerCardLayout.test.ts` pins these numbers, and every other consumer of this token
+     reads it symbolically and needs no change. */
+  --rail-w: clamp(calc(190px * var(--ui-scale)), 16vw, calc(280px * var(--ui-scale)));
+  /* [Iteration 16, player cards] An UPPER BOUND on the rendered height of one
+     `hud/left/PlayerCard.tsx`, as a multiple of its width — which is `--rail-w`.
+
+     Why a ratio works at all: every internal dimension of that card is a fixed multiple of the
+     card's own width (`PlayerCard.css`'s `--pcu` container-query unit), and its tallest column (the
+     three building tiles) is the same height for every race and every game state — so its height is
+     essentially proportional to its width, with no dependence on contents. `playerCardLayout.test.ts`
+     asserts that content-independence directly.
+
+     Why 0.77 and not the ratio itself: the proportion is not EXACTLY constant, because two terms in
+     the card do not scale with it — the 1px hairline borders (deliberately unscaled, doc 03 §4) and
+     the browser's own sub-pixel rounding of a dozen `cqw` terms. Both are fixed costs, so they weigh
+     more the narrower the card gets. Measured in headless Chromium against the real component, at
+     the four widths `--rail-w` actually resolves to:
+
+         rail 280.00px -> 183px   ratio 0.6536      (1920x1080)
+         rail 204.80px -> 138px   ratio 0.6732      (1280x720)
+         rail 136.32px ->  97px   ratio 0.7132      (852x393)
+         rail  95.00px ->  72px   ratio 0.7579      (393x852)
+
+     0.77 clears the worst of those. Over-reserving is the safe direction (it leaves a gap); under-
+     reserving overlaps, which is the whole defect this token exists to prevent.
+
+     It exists because `.hud-left-rail` needs it: the bottom-left card (`.player-card--local`) is
+     several times taller than the badge-plus-name `FactionPanel` used to put there, and at three of
+     the four reference viewports it is taller than `--bottom-h` — so a rail that reserved only
+     `--bottom-h`, as it always has, would run its own scrollable box down BEHIND the card, hiding
+     the tail of the opponent list and swallowing scroll gestures in that strip. `LeftRail.css`
+     reserves `max(--bottom-h, --player-card-h)` instead. Nothing else consumes this token;
+     `--bottom-h` keeps its own unchanged meaning for the five subsystems that ask it "how far up
+     from the bottom is the map covered". */
+  --player-card-h: calc(var(--rail-w) * 0.77);
   /* Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §2.2): this token's
      DECLARATION is unchanged — same clamp, same value, at every viewport — but what it documents
      is not. It used to be the height of an opaque bar. There is no bar any more: nothing draws a

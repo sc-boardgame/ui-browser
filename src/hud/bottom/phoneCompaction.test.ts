@@ -172,11 +172,22 @@ describe('InventoryButton.tsx — the "Inventory" text is wrapped so it alone ca
   })
 })
 
-describe('FactionPanel.tsx — badge and name both still render unconditionally', () => {
-  const tsx = readFileSync(resolve(BOTTOM_DIR, 'FactionPanel.tsx'), 'utf8')
+// [Iteration 16] Was `'FactionPanel.tsx — badge and name both still render unconditionally'`.
+// `FactionPanel` is deleted; the bottom-left player identity is now `LocalPlayerCard.tsx`, a store
+// lookup wrapping `hud/left/PlayerCard.tsx`. The PROPERTY this block guards is unchanged and still
+// worth guarding: nothing in the bottom-left is hidden by a React condition, so a phone rule (or
+// the absence of one) in CSS is the whole story. The one real React condition — "no local player in
+// `players` yet" — is a pre-seed/no-seat state, not a viewport state, and was equally true of
+// `FactionPanel`.
+describe('LocalPlayerCard.tsx — the bottom-left player card renders unconditionally, viewport-wise', () => {
+  const tsx = readFileSync(resolve(BOTTOM_DIR, 'LocalPlayerCard.tsx'), 'utf8')
 
-  it('renders <FactionBadge ... /> and the .hud-faction-panel__name div — CSS decides visibility, not React', () => {
-    expect(tsx).toMatch(/<FactionBadge\b/)
-    expect(tsx).toMatch(/className="hud-faction-panel__name"/)
+  it('renders <PlayerCard variant="local" /> with no viewport/media condition of its own', () => {
+    expect(tsx).toMatch(/<PlayerCard\b[^>]*variant="local"/)
+    expect(tsx).not.toMatch(/matchMedia|innerWidth|innerHeight|PHONE_MEDIA_QUERY|isPhoneViewport/)
+  })
+
+  it("its only early return is the 'no local player seated yet' one — not a size check", () => {
+    expect(tsx).toMatch(/if \(!local\) return null/)
   })
 })

@@ -1,0 +1,355 @@
+/* [Iteration 16] `hud/left/PlayerCard.tsx` — see that file's header for what the card shows and
+   why one component serves both the rail (opponents) and the bottom-left corner (the viewer).
+
+   ## Why this stylesheet is container-relative, unlike the rest of the HUD
+
+   Every other panel in this HUD sizes itself as `calc(<N>px * var(--ui-scale))` (doc 03 §2.4/§2.5):
+   an authored desktop pixel number, scaled by one global factor. That idiom works when a panel's
+   width is its own business. It does not work here: this card has to fill `--rail-w` — a
+   `clamp()` of a `--ui-scale` term AND a `vw` term, so its resolved width is not any fixed multiple
+   of `--ui-scale` — and then fill it again in a different place (the bottom-left corner), and keep
+   working if a maintainer retunes `--rail-w`. Chasing that with per-element `calc()`s means every
+   dimension in this file has to be re-derived by hand on any of those changes, which is exactly the
+   "a container scales but its contents do not" defect this codebase has now hit four times
+   (bottom bar, console panel, `PlayerOverviewCard`, `FactionPanel` — each with its own postmortem
+   comment).
+
+   So the card is authored ONCE in the reference design's own pixel space and scaled to its
+   container: `container-type: inline-size` on `.player-card`, and `--pcu` ("one design pixel") =
+   `100cqw / DESIGN_WIDTH_PX`. Every dimension below is `calc(<the design's own px> * var(--pcu))`,
+   which means the numbers in this file can be read straight off
+   `docs/agents/tasks/iteration16/playercard-design.png` and stay correct at any rendered width.
+   `PlayerCard.tsx` exports `DESIGN_WIDTH_PX` and `PlayerCard.test.ts` pins the two together.
+
+   ⚠ THE ONE HAZARD, stated rather than hidden: `--pcu` is a pure proportion, so the card's TYPE
+   does not get the `--ui-font-scale` floor doc 03 §2.3 gives the rest of the HUD (fonts stop
+   shrinking below 0.85). A narrow rail therefore yields genuinely small numerals here. That is the
+   deliberate trade — a card whose parts stay in the proportions they were designed in beats one
+   whose numbers stay legible while its icons overlap — and it is the reason `src/index.css` raises
+   `--rail-w`'s floor in the same commit (see that file's own note). If the numerals are ever
+   reported as too small, the fix is `--rail-w`, in one place, not a second scale factor in here.
+
+   Container queries (`container-type`/`cqw`) are baseline in every browser this app targets. */
+
+.player-card {
+  /* Establishes the query container every `cqw` below resolves against. `inline-size` (not `size`)
+     so the card's HEIGHT is still driven by its contents — only the inline axis is contained. */
+  container-type: inline-size;
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  /* One design pixel. 490 is `PlayerCard.tsx`'s `DESIGN_WIDTH_PX` — the reference PNG's width. */
+  --pcu: calc(100cqw / 490);
+  /* The player's own faction colour, set inline by the component; defaulted here so the stylesheet
+     is not silently dependent on that inline property existing. */
+  --player-card-accent: #3ad0b0;
+  padding-bottom: calc(6 * var(--pcu));
+}
+
+/* --- top row: hero icon, conquest token, orders token ------------------------------------ */
+
+.player-card__top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 calc(18 * var(--pcu));
+  /* The design overlaps the top row's tokens onto the body panel below. A negative bottom margin
+     (rather than absolute positioning) keeps the row in normal flow, so the card's own height still
+     comes out right without a hand-computed total. */
+  margin-bottom: calc(-16 * var(--pcu));
+}
+
+.player-card__hero {
+  width: calc(104 * var(--pcu));
+  height: calc(104 * var(--pcu));
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #06090f;
+  border: calc(3 * var(--pcu)) solid var(--player-card-accent);
+  box-shadow: 0 0 calc(8 * var(--pcu)) rgba(0, 0, 0, 0.65);
+}
+
+.player-card__hero-art {
+  width: 100%;
+  height: 100%;
+  /* The hero scans are near-square but not identical (382²–1126², doc 01 §4.6) — `contain`, never
+     `cover`, so none of them is cropped or stretched. Same rule `FactionBadge` follows. */
+  object-fit: contain;
+  display: block;
+}
+
+/* The conquest token and the order token are the same shape of thing: a piece of marker art with a
+   live number printed over it. They differ only in size and in how the art is sourced (a whole file
+   vs. a cropped sprite), so the shared bits live here. */
+.player-card__conquest,
+.player-card__orders {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.player-card__conquest {
+  width: calc(78 * var(--pcu));
+  height: calc(78 * var(--pcu));
+}
+
+.player-card__conquest-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* The order-token sprite's own aspect ratio (the back hexagon's measured 1129×963 —
+   `playerCardArt.ts`'s `ORDER_TOKEN_BACK_RECT`), so the crop is shown undistorted. Written here
+   rather than inline because it is a property of the ART, not of any one render. */
+.player-card__orders {
+  width: calc(84 * var(--pcu));
+  aspect-ratio: 1129 / 963;
+}
+
+.player-card__orders-art {
+  position: absolute;
+  inset: 0;
+}
+
+/* Every live number on this card is printed OVER art, so all of them need the same treatment: a
+   heavy weight, a light fill, and an outline dark enough to stay readable over both a near-white
+   and a near-black patch of the marker underneath. `paint-order` puts the stroke behind the fill so
+   the stroke never eats into the glyph. */
+.player-card__conquest-value,
+.player-card__orders-value,
+.player-card__chip-value {
+  position: absolute;
+  font-weight: 800;
+  color: #f6f8ff;
+  line-height: 1;
+  -webkit-text-stroke: calc(2.5 * var(--pcu)) #05070c;
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+
+.player-card__conquest-value {
+  font-size: calc(40 * var(--pcu));
+}
+
+.player-card__orders-value {
+  font-size: calc(42 * var(--pcu));
+}
+
+.player-card__chip-value {
+  font-size: calc(36 * var(--pcu));
+}
+
+/* --- body panel: name, chips, modules, buildings ----------------------------------------- */
+
+.player-card__body {
+  position: relative;
+  box-sizing: border-box;
+  border-radius: calc(14 * var(--pcu));
+  background: rgba(12, 16, 24, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  padding: calc(10 * var(--pcu)) calc(10 * var(--pcu)) calc(12 * var(--pcu));
+}
+
+.player-card__name {
+  font-size: calc(38 * var(--pcu));
+  font-weight: 700;
+  color: #f2f4fa;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.player-card__main {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(10 * var(--pcu));
+}
+
+/* The chips + modules stack takes whatever the buildings column leaves. `min-width: 0` is what
+   lets it actually shrink inside the flex row instead of forcing the card wider. */
+.player-card__stats {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(8 * var(--pcu));
+}
+
+.player-card__chips {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--pcu));
+}
+
+/* The row mixes two shapes — three round tokens and two portrait card backs — so the chips are
+   sized by a common HEIGHT, not a common width. Width-first (`width: 100%` + each art's own aspect)
+   was the first cut and read badly: at five across, a portrait card is ~1.5× taller than a round
+   token of the same width, so the two card chips towered over the tokens and set the row's height
+   on their own. Height-first makes all five the same size to the eye, which is what the design
+   shows, and lets each art keep its true proportions inside that height. */
+.player-card__chip {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: calc(64 * var(--pcu));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.player-card__chip-art {
+  height: 100%;
+  /* Width comes from the height and the art's own ratio. The three sprite chips carry an inline
+     `aspect-ratio` from `spriteAspect` (1:1 for all three); this declaration is the fallback the two
+     whole-file card backs use — the printed card proportion, ~1354×2089. */
+  width: auto;
+  max-width: 100%;
+  aspect-ratio: 1354 / 2089;
+}
+
+/* "How much more could be force mined" (`RES-BG-070`) — small, top-right, outside the token's own
+   circle so it never sits on the printed number. Rendered only when non-zero (`PlayerCard.tsx`). */
+.player-card__chip-corner {
+  position: absolute;
+  top: calc(-6 * var(--pcu));
+  right: calc(-2 * var(--pcu));
+  font-size: calc(22 * var(--pcu));
+  font-weight: 700;
+  line-height: 1;
+  color: #eaf2ff;
+  -webkit-text-stroke: calc(2 * var(--pcu)) #05070c;
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+
+/* --- module fields ----------------------------------------------------------------------- */
+
+/* One field per module SPACE the race prints (`MOD-BG-010`), so the count varies by race (5 / 5 / 3)
+   and the row must not assume a fixed column count. `flex` with a shared basis, not a grid with a
+   hard-coded `repeat(5, ...)`. */
+.player-card__modules {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--pcu));
+}
+
+/* FIXED size, not `flex: 1 1 0`. Flexible fields would divide the row's width among however many
+   spaces the race prints, so a Zerg card's three fields would come out half again as wide — and,
+   being square, half again as TALL — as a Terran card's five. That makes the two races' cards
+   different heights for no reason, and it is exactly the kind of size that `--player-card-h` (and
+   therefore the rail's bottom reserve) has to be able to predict. One field size, every race. */
+.player-card__module {
+  flex: 0 0 calc(62 * var(--pcu));
+  height: calc(62 * var(--pcu));
+  border-radius: calc(6 * var(--pcu));
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.player-card__module--filled {
+  background: transparent;
+  border-color: transparent;
+}
+
+.player-card__module-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* --- buildings column --------------------------------------------------------------------- */
+
+/* Fixed-basis column on the right (the design's own proportion), so the chips row keeps the rest.
+   `flex-shrink: 0` because a squeezed building tile is unreadable long before a squeezed chip is. */
+.player-card__buildings {
+  flex: 0 0 calc(118 * var(--pcu));
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--pcu));
+}
+
+.player-card__building {
+  /* The printed building markers are trapezoids wider than they are tall; this is the proportion the
+     design's own tiles use. Three of these stacked are the tallest thing in the body, so this ratio
+     — not the chips or the modules — is what sets the card's overall height. */
+  aspect-ratio: 118 / 58;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: calc(4 * var(--pcu));
+  overflow: hidden;
+}
+
+.player-card__building-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* Fallback tile for a building with no printed marker art — a FIRST-track level 1, the free
+   starting building (see `playerCardModel.ts`'s `builtBuildings`). */
+.player-card__building-text {
+  font-size: calc(20 * var(--pcu));
+  font-weight: 600;
+  color: #cfd6e4;
+  text-align: center;
+  padding: 0 calc(4 * var(--pcu));
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: calc(4 * var(--pcu));
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* --- active player ------------------------------------------------------------------------ */
+
+/* Whose turn / priority it is. Replaces `PlayerOverviewCard`'s little corner dot with a ring on the
+   body panel itself: the card is now tall enough that a 9px dot in one corner is easy to miss. */
+.player-card--active .player-card__body {
+  border-color: var(--player-card-accent);
+  box-shadow: 0 0 calc(10 * var(--pcu)) rgba(58, 208, 176, 0.35);
+}
+
+/* --- placement ----------------------------------------------------------------------------- */
+
+/* The rail variant is a plain flow child of `.hud-left-rail` (which supplies the column layout and
+   the gaps) — nothing to position.
+
+   The local variant takes over the exact box `hud/bottom/FactionPanel.css` used to occupy, and for
+   the same stated reason: `left: 0; width: var(--rail-w)` puts it in the LeftRail's own screen
+   column, so its right edge is exactly `--rail-w` — strictly left of `hud/PlayBoundary.css`'s left
+   edge (`--rail-w + --hud-gap`), i.e. genuinely outside the map viewport rather than floating over
+   it like the rest of the bottom HUD. `bottom: var(--safe-bottom)` is the same anchor
+   `BottomHud.css`'s clusters use, so it still lines up with the Inventory button / resource
+   overview row. `pointer-events: auto` is kept for consistency with every other bottom-HUD element
+   re-enabling it on itself.
+
+   ⚠ This card is TALLER than the badge+name it replaces, so — unlike `FactionPanel` — it can reach
+   up into `.hud-left-rail`'s own scrollable box. The rail's bottom edge is
+   `calc(100dvh - ... - var(--bottom-h) - var(--safe-bottom))`; this card's height is
+   `≈0.68 × --rail-w` (its design aspect), which at the widest `--rail-w` is well under `--bottom-h`'s
+   own floor. `playerCardLayout.test.ts` pins that arithmetic at the reference viewports rather than
+   leaving it as an assertion in a comment. */
+.player-card--local {
+  position: fixed;
+  left: 0;
+  bottom: var(--safe-bottom);
+  width: var(--rail-w);
+  padding-left: var(--safe-left);
+  pointer-events: auto;
+}

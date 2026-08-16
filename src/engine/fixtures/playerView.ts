@@ -36,6 +36,24 @@ const ALDARIS = playerId('aldaris')
 const QUEEN_OF_BLADES = playerId('queenofblades')
 const JIM_RAYNOR = playerId('jimraynor')
 
+/**
+ * [Iteration 16, player cards] Every `PlayerSummary` below carries the full per-player set the
+ * redesigned card (`hud/left/PlayerCard.tsx`) reads — hookup guide §1.2's lockstep rule ("extend
+ * the fixtures in the same commit, or mock mode renders an empty region forever").
+ *
+ * Two deliberate choices worth stating, since neither is derivable from the numbers:
+ *  - The LOCAL player (Arcturus) is seeded CONSISTENTLY with `mockPlayerView.localPlayer` below,
+ *    because in mock mode both surfaces are on screen at once and a viewer would read a
+ *    disagreement as a bug: `workersAvailable: 3` matches `localPlayer.workers.available`;
+ *    `combatCardsInHand: 7` matches `localPlayer.hand.length`; `resources.*.available` is
+ *    `localPlayer.resourceSummary`'s printed total MINUS the workers already standing on it
+ *    (crystal 5−1, gas 6−3), which is exactly what `PlayerResourceStat.available` means; and
+ *    `buildingLevels` matches `localPlayer.buildingLevels`'s fully-built terran tracks.
+ *  - `ordersRemaining` is seeded NON-ZERO for everyone even though `mockPlayerView.phase` is
+ *    `'EXECUTION'`, where the real answer is 0. `PlayerCard` gates the orders badge on the phase,
+ *    so mock mode does not render (and therefore cannot misreport) these today — they are seeded so
+ *    that flipping this fixture's `phase` to `'PLANNING'` exercises the badge with no second edit.
+ */
 const players: PlayerSummary[] = [
   {
     id: ARCTURUS,
@@ -46,6 +64,18 @@ const players: PlayerSummary[] = [
     conquestPoints: 4,
     isActive: false,
     heroArt: '/assets/heroes/arcturusmengsk.png',
+    ordersRemaining: 2,
+    workersAvailable: 3,
+    resources: {
+      crystal: { available: 4, depletionExtra: 3 },
+      gas: { available: 3, depletionExtra: 2 },
+    },
+    combatCardsInHand: 7,
+    eventCardsDrawn: 2,
+    // Terran's five module spaces (`MOD-BG-010`), two of them taken — and Supply taken TWICE, the
+    // repeat the card must render as two separate fields rather than one badge with a ×2.
+    moduleCounts: { SUPPLY: 2, RESEARCH_AND_DEVELOPMENT: 1, AIR_SUPPORT: 0 },
+    buildingLevels: { FIRST: 3, SECOND: 3, THIRD: 3 },
   },
   {
     id: ALDARIS,
@@ -56,6 +86,18 @@ const players: PlayerSummary[] = [
     conquestPoints: 5,
     isActive: true,
     heroArt: '/assets/heroes/aldaris.png',
+    ordersRemaining: 1,
+    workersAvailable: 6,
+    resources: {
+      crystal: { available: 7, depletionExtra: 2 },
+      gas: { available: 2, depletionExtra: 4 },
+    },
+    combatCardsInHand: 4,
+    eventCardsDrawn: 1,
+    moduleCounts: { SUPPLY: 0, RESEARCH_AND_DEVELOPMENT: 1, AIR_SUPPORT: 1 },
+    // A partially-built player: the free starting Gateway plus one purchased Robotics Bay, and
+    // Stargate not built at all (an absent track is level 0 — see `BuildingLevels`).
+    buildingLevels: { FIRST: 1, SECOND: 2 },
   },
   {
     id: QUEEN_OF_BLADES,
@@ -66,6 +108,17 @@ const players: PlayerSummary[] = [
     conquestPoints: 6,
     isActive: false,
     heroArt: '/assets/heroes/queenofblades.png',
+    ordersRemaining: 4,
+    workersAvailable: 7,
+    resources: {
+      crystal: { available: 5, depletionExtra: 3 },
+      gas: { available: 3, depletionExtra: 2 },
+    },
+    combatCardsInHand: 7,
+    eventCardsDrawn: 2,
+    // Zerg print no Supply module at all (`MOD-BG-020`) and have three module spaces, not five.
+    moduleCounts: { SUPPLY: 0, RESEARCH_AND_DEVELOPMENT: 1, AIR_SUPPORT: 1 },
+    buildingLevels: { FIRST: 2, SECOND: 1, THIRD: 2 },
   },
   {
     id: JIM_RAYNOR,
@@ -76,6 +129,18 @@ const players: PlayerSummary[] = [
     conquestPoints: 7,
     isActive: false,
     heroArt: '/assets/heroes/jimraynor.png',
+    ordersRemaining: 0,
+    workersAvailable: 0,
+    // A wiped-out player: nothing left to harvest and nothing left to force mine — the "all zeros"
+    // case, seeded on purpose so the card's empty states are visible in mock mode too.
+    resources: {
+      crystal: { available: 0, depletionExtra: 0 },
+      gas: { available: 0, depletionExtra: 0 },
+    },
+    combatCardsInHand: 0,
+    eventCardsDrawn: 0,
+    moduleCounts: { SUPPLY: 0, RESEARCH_AND_DEVELOPMENT: 0, AIR_SUPPORT: 0 },
+    buildingLevels: { FIRST: 1 },
   },
 ]
 

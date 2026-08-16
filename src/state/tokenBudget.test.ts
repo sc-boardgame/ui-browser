@@ -24,7 +24,9 @@ function resolvedTokens(w: number, h: number) {
     scale: s,
     topbar: clamp(40 * s, h * 0.06, 56 * s),
     bottom: clamp(120 * s, h * 0.165, 200 * s),
-    rail: clamp(140 * s, w * 0.125, 220 * s),
+    // [Iteration 16] Widened for the redesigned player card — see `--rail-w`'s own note in
+    // `src/index.css` and the arithmetic in `hud/left/playerCardLayout.test.ts`.
+    rail: clamp(190 * s, w * 0.16, 280 * s),
   }
 }
 
@@ -41,7 +43,7 @@ const REFERENCE_VIEWPORTS: Array<{
   mapW: number
   mapH: number
 }> = [
-  { label: 'phone portrait', w: 393, h: 852, scale: 0.5, topbar: 28, bottom: 100, rail: 70, mapW: 323, mapH: 724 },
+  { label: 'phone portrait', w: 393, h: 852, scale: 0.5, topbar: 28, bottom: 100, rail: 95, mapW: 298, mapH: 724 },
   {
     label: 'phone landscape',
     w: 852,
@@ -49,8 +51,8 @@ const REFERENCE_VIEWPORTS: Array<{
     scale: 0.546,
     topbar: 23.6,
     bottom: 65.5,
-    rail: 106.5,
-    mapW: 745.5,
+    rail: 136.3,
+    mapW: 715.7,
     mapH: 303.9,
   },
   {
@@ -60,8 +62,8 @@ const REFERENCE_VIEWPORTS: Array<{
     scale: 0.641,
     topbar: 35.9,
     bottom: 128.1,
-    rail: 102.5,
-    mapW: 717.5,
+    rail: 131.2,
+    mapW: 688.8,
     mapH: 1016,
   },
   {
@@ -71,8 +73,8 @@ const REFERENCE_VIEWPORTS: Array<{
     scale: 1,
     topbar: 43.2,
     bottom: 120,
-    rail: 160,
-    mapW: 1120,
+    rail: 204.8,
+    mapW: 1075.2,
     mapH: 556.8,
   },
 ]
@@ -120,7 +122,7 @@ describe('desktop ≥1280×720 is byte-identical to the pre-M1 tokens (hazard H8
     expect(t.scale).toBe(1)
     expect(t.topbar).toBeCloseTo(43.2, 5) // clamp(40, 43.2, 56)
     expect(t.bottom).toBe(120) // clamp(120, 118.8, 200) -> min term wins, same as pre-M1
-    expect(t.rail).toBe(160) // clamp(140, 160, 220)
+    expect(t.rail).toBeCloseTo(204.8, 5) // clamp(190, 204.8, 280)
   })
 
   it('1920×1080: still scale 1, matching the pre-scaling desktop table (doc 03 §1)', () => {
@@ -128,6 +130,6 @@ describe('desktop ≥1280×720 is byte-identical to the pre-M1 tokens (hazard H8
     expect(t.scale).toBe(1)
     expect(t.topbar).toBeCloseTo(56, 1)
     expect(t.bottom).toBeCloseTo(178.2, 1)
-    expect(t.rail).toBeCloseTo(220, 1) // 12.5vw of 1920 = 240, clamps to the 220 max
+    expect(t.rail).toBeCloseTo(280, 1) // 16vw of 1920 = 307.2, clamps to the 280 max
   })
 })

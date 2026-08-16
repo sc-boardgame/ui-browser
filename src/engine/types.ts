@@ -427,6 +427,38 @@ export type SetupStep =
 
 export type Race = 'terran' | 'protoss' | 'zerg'
 
+/**
+ * [Iteration 16, player cards] One resource type's two headline numbers on a player card
+ * (`hud/left/PlayerCard.tsx` — the mineral/gas chip and its small top-right "+N" corner badge).
+ *
+ * Both are PUBLIC facts about any player, not just the viewer: every input is un-redacted on the
+ * wire for every seat (`GameState.resourceCards[].owner`, `Player.workerPool.working`,
+ * `Planet.depletion`, and the catalog's own printed capacities) — see `projectPlayerResources`
+ * in `live/projection/projectView.ts`, which is the one producer.
+ *
+ * Deliberately a SIBLING shape of `ResourceSummary` (the bottom bar's own `{value, workers}` pair)
+ * rather than a widening of it: that type is the local player's harvest-progress readout (printed
+ * total + workers standing on it) and every test pinned to its exact shape stays byte-identical.
+ * This one answers the different question the card asks — "how much can this player still spend".
+ */
+export interface PlayerResourceStat {
+  /** How much of this resource the player can still harvest this round: Σ over his resource cards
+   *  (real per-area cards AND permanent resources) of `max(0, capacity − workersPlaced)`. Floored
+   *  PER CARD, never in aggregate, so an over-capacity (force-mined) card can't quietly eat another
+   *  card's headroom. */
+  available: number
+  /** How much MORE he could theoretically harvest by force mining (`RES-BG-070`/`090`/`100`): Σ
+   *  over his REAL per-area cards of 2 for an undepleted card, 1 for a partially depleted one, 0
+   *  for a fully depleted one (two force mines take a card from full to removed). Permanent
+   *  resources can never be force mined (`RES-BG-060`) and contribute 0.
+   *
+   *  "Theoretically" is the exact word: this counts the resource-card headroom ONLY, and is
+   *  deliberately NOT clamped by the player's worker supply, by what a given order could pay for,
+   *  or by anything else — the client never enforces legality (see
+   *  `docs/ui-element-hookup-guide.md` §3.1). */
+  depletionExtra: number
+}
+
 export interface PlayerSummary {
   id: PlayerId
   name: string
@@ -459,6 +491,61 @@ export interface PlayerSummary {
    *  valid — the one real producer (`projectView.ts`) always populates it, live or not, as `[]`
    *  when the player has nothing in play. */
   eventCardsInPlay?: CardId[]
+
+  // ── Iteration 16, player cards (`hud/left/PlayerCard.tsx`) ──────────────────────────────────
+  //
+  // Everything below is what the redesigned player card shows for EVERY player — the viewer's own
+  // (bottom-left) and each opponent's (left rail) alike. Before this iteration the rail card could
+  // only show a name, a hero badge and a conquest count, because those were the only per-player
+  // facts `PlayerSummary` carried; the wire had carried the rest all along.
+  //
+  // **Every one of these is PUBLIC on the wire for every seat** — that is the whole safety
+  // argument, exactly as it is for `eventCardsInPlay` above, and it is worth restating per field
+  // rather than assuming: `Player.workerPool`, `Player.buildingLevels`, `Player.moduleCounts`,
+  // `GameState.resourceCards[].owner`, `Planet.depletion` and `Flow.stack`'s `PlanningFrame` are
+  // un-redacted on every viewer's `PlayerView`, and the two card COUNTS come from the opaque
+  // count-not-identity sidecars the engine ships for exactly this purpose
+  // (`PlayerView.handSizes` / `drawnEventCardCounts`). Nothing here reveals a card's identity, an
+  // order's type, or anything else `PlayerView.withoutHidden*` strips.
+  //
+  // All OPTIONAL, for the same reason every additive field in this file is: pre-existing
+  // hand-built `PlayerSummary` literals (tests, older fixtures) must keep compiling unedited. The
+  // one real producer (`projectView.ts`) always populates all of them, live or not. `undefined`
+  // means "this view didn't carry it" and the card renders the field as absent — never as a
+  // fabricated 0 (see this file's own "never guess" convention).
+
+  /** Orders this player still has to place in the CURRENT Planning Phase — the number of times his
+   *  id appears in the open `PlanningFrame.pending` placement schedule
+   *  (`RoundQuery.fullPlacementSchedule`, one entry per remaining placement, `PLAN-BG-010`'s four
+   *  per player per round). `0` outside the Planning Phase, and `0` for a player who has placed all
+   *  of his. The card only renders this during Planning (see `PlayerCard.tsx`). */
+  ordersRemaining?: number
+  /** Workers in this player's Worker Pool, free to be assigned (wire `Player.workerPool.available`
+   *  — the same number `LocalPlayerState.workers.available` carries for the viewer). */
+  workersAvailable?: number
+  /** Per-type spendable/force-minable resource headline — see `PlayerResourceStat`. */
+  resources?: { crystal: PlayerResourceStat; gas: PlayerResourceStat }
+  /** Combat cards in this player's hand, as a COUNT — never their identities. Wire
+   *  `PlayerView.handSizes` for an opponent; that sidecar deliberately omits the VIEWER (his own
+   *  `Player.hand` is un-redacted), so the projection falls back to `hand.length` for him. See
+   *  `projectView.ts`'s comment at the lookup for the engine citation. */
+  combatCardsInHand?: number
+  /** Event cards this player currently holds unresolved — drawn this round and neither played nor
+   *  discarded yet — as a COUNT. Wire `PlayerView.drawnEventCardCounts`, which likewise omits the
+   *  viewer's OWN visible (`Revealed` / `DrawnForImmediateExecution`) cards; the projection adds
+   *  those back for him so this field means the same thing on every player's card. */
+  eventCardsDrawn?: number
+  /** This player's real per-module-type counts (wire `Player.moduleCounts`), keyed by the bare
+   *  module-type string — the SAME key space `ModuleCatalogEntry.type`/`moduleCatalogKey` and
+   *  `LocalPlayerState.moduleCounts` use. A type bought twice reads as `2` and occupies two module
+   *  fields on the card (`playerCardModel.ts`'s `moduleFields`). */
+  moduleCounts?: Record<string, number>
+  /** This player's real per-track building level (wire `Player.buildingLevels`; a track absent from
+   *  the map means level 0 — see `BuildingLevels`). The per-player sibling of
+   *  `LocalPlayerState.buildingLevels`, and the card's Buildings column reads it through
+   *  `playerCardModel.ts`'s `builtBuildings`, which resolves each track's printed name and marker
+   *  art from `Catalog.buildTracks`. */
+  buildingLevels?: BuildingLevels
 }
 
 // Cardinal route directions — match World*.obj naming (see scene/constants.ts).

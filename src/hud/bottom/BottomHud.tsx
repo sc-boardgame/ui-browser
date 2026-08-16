@@ -63,7 +63,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useGameStore } from '../../state/gameStore'
 import { useUiScale } from '../../state/uiScale'
 import { centreClusterInsets } from './centreClusterInsets'
-import { FactionPanel } from './FactionPanel'
+import { LocalPlayerCard } from './LocalPlayerCard'
 import { InventoryButton } from './InventoryButton'
 import { EventCardsInPlay } from './EventCardsInPlay'
 import { TechnologiesInPlay } from './TechnologiesInPlay'
@@ -104,10 +104,14 @@ export function BottomHud() {
   return (
     <div className="hud-bottom-hud">
       {/* [Live feedback, iteration 14 follow-up, item 1] NOT a cluster — a bare child of this
-          (pointer-events: none) container, self-positioned via `FactionPanel.css`'s own
-          `position: fixed; left: 0; width: var(--rail-w)`. See that file's and this component's
-          own header comments for why it is deliberately outside the three floating clusters. */}
-      <FactionPanel />
+          (pointer-events: none) container, self-positioned via its own
+          `position: fixed; left: 0; width: var(--rail-w)`. See this component's own header for why
+          it is deliberately outside the three floating clusters.
+          [Iteration 16] `<FactionPanel />` (badge + leader name) is replaced here by
+          `<LocalPlayerCard />` — the local player's own copy of the redesigned
+          `hud/left/PlayerCard.tsx`, in the same screen box and with the same rationale. The
+          positioning declarations moved with it, into `PlayerCard.css`'s `.player-card--local`. */}
+      <LocalPlayerCard />
       <div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--left">
         {/* [Live feedback, iteration 14 follow-up, item 3] Swapped: Inventory button first, then
             the resource overview — was resource-overview-first (Q1's default, doc §1.3). */}
