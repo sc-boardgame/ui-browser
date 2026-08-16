@@ -2,7 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- The tab icon. Raster rather than the old `/favicon.svg`, because the artwork is now a
+         photograph (`docs/favicon-source.jpg`, centre-cropped to a square); there is no vector left
+         to serve, so that file was removed rather than kept as a second, different icon. The ICO
+         packs 16/32/48 and is what a browser fetches by convention even when it never reads this
+         tag; the PNG is the crisp one for a modern tab.
+
+         Still NO `apple-touch-icon` and still no manifest — see the note below. These two tags give
+         the page a tab icon and deliberately stop short of making it installable. -->
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>ui-browser</title>
 

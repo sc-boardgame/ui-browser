@@ -7,7 +7,7 @@ Helm chart, the Argo CD wiring, and the CI/CD pipeline that connects them.
 deploy/
   nginx/default.conf   the conf the IMAGE runs (baked in, finished — not a template)
   helm/ui-browser/     the chart
-  argocd/              Application + one-time cluster bootstrap
+  argocd/              the Application (no bootstrap — it deploys into the manager's namespace)
 ../Dockerfile          the image (build context = the PARENT directory)
 ../.github/workflows/  GitHub -> Gitea mirror
 ../.gitea/workflows/   verify -> build/push to Harbor -> bump the ops branch
@@ -23,10 +23,96 @@ deploy/
                                               tag → commits image.tag             │ image
                                                 to the `ops` branch               ▼
                                                      └────────────► Argo CD ──► OpenShift
-                                                          (watches ops)      (sc-boardgame ns)
+                                                          (watches ops)      (sc-manager ns)  
 ```
 
 One pod runs nginx serving static files. It does **not** proxy the game server.
+
+## One origin with the manager — this SPA lives at `/play/`
+
+`ui-browser` no longer has a hostname of its own. The manager owns `https://starcraft.copjo.de/`
+and this SPA is served **under `/play/` on that same host**; `game.starcraft.copjo.de` is retired.
+
+**Why.** Pressing Play used to be a navigation to another origin, and a browser treats that as
+leaving an installed app — so a manager added to a phone's home screen handed the game to Safari or
+Chrome instead of opening it in-app. `scope_extensions` is the standards answer to that and is
+desktop-only as of Chromium 138, i.e. absent exactly where the problem is. One origin makes `/play/`
+fall inside the manager's existing `scope: "/"`, so the handoff stays inside the installed app with
+no per-browser feature to wait for.
+
+**This is unrelated to the game server**, which stays firmly cross-origin — see the next section.
+Nothing below changes.
+
+### The three values that must agree
+
+The prefix is spelled in three places, in two repositories, and **nothing checks them against each
+other**:
+
+| Where | Value | What it does |
+|---|---|---|
+| `Dockerfile` ARG `UI_BASE_PATH` | `/play/` | becomes Vite's `base`, i.e. the prefix baked into every URL in `index.html`, and is substituted into the nginx `rewrite` that strips it again |
+| `deploy/helm/ui-browser/values.yaml` → `route.path` | `/play` | the prefix the OpenShift router matches on |
+| the manager's `config.UI_BROWSER_BASE_PATH` | `/play` | the prefix its Play button builds into the join URL |
+
+Each mismatch fails differently, and none of them says so:
+
+* **Route path wrong** → requests never reach this pod; the manager's own 404 answers instead.
+* **`UI_BASE_PATH` wrong** → the shell loads and every asset 404s, which reads as a broken game.
+* **Manager's base path wrong** → Play lands on the manager's 404, or on `//join`, which nginx
+  answers with the SPA shell (HTTP 200) so the player sees a seatless game rather than an error.
+
+### Why the image has to strip the prefix itself
+
+An OpenShift Route with `path: /play` matches on the prefix but **forwards the original path** — it
+does not strip it. So every request arrives spelled `/play/…`. The image removes it once, at the top
+of the server block, before any `location` is matched:
+
+```nginx
+rewrite ^/play/(.*)$ /$1 last; rewrite ^/play$ / last;
+```
+
+That one line is why every `location` in `deploy/nginx/default.conf` is still written in terms of the
+app's own paths (`/assets/`, `= /config.js`, `^~ /api/`) instead of each carrying the prefix. The
+Dockerfile writes it from the same `UI_BASE_PATH` ARG that produced Vite's `base`, so the URLs the
+browser asks for and the prefix the server removes cannot drift. When the base path is `/` the line
+is left out entirely — `rewrite ^/(.*)$ /$1` matches its own output and loops until nginx 500s.
+
+### Why this app now lives in `sc-manager`
+
+Sharing a hostname across namespaces is what OpenShift's route admission exists to prevent. The
+default, `namespaceOwnership: Strict`, refuses a second *namespace* claiming a host another one
+already owns — and the manager (in `sc-manager`) owns `starcraft.copjo.de`.
+
+There is a documented escape, `InterNamespaceAllowed` on the default IngressController, and it was
+**rejected deliberately**. It is cluster-wide: it would let any principal who can create a Route in
+any namespace claim a path under any existing hostname — `starcraft.copjo.de/anything`, or a path on
+the console's host — permanently, to solve one app's layout problem. It also rolls the router pod,
+which on a single-node cluster is a brief outage for everything.
+
+`Strict` only arbitrates **across** namespaces. Two Routes *inside* one namespace may share a host
+with different paths freely. So this app is deployed into `sc-manager` instead
+(`deploy/argocd/application.yaml`), the cluster keeps its secure default, and the router resolves
+the two claims by **longest path** — `/play` here, `/` to the manager.
+
+The move was cheap because `sc-boardgame` held nothing else: one Deployment, one Service, one Route
+and a pull secret. No PVC, no database, no bespoke RBAC. `sc-manager` already carries a `harbor-pull`
+secret whose robot (`robot$sc-boardgame+cluster-pull`) is project-scoped and can pull this image, so
+no new credential is needed. And co-tenancy widens nothing for this app: the chart sets
+`serviceAccount.automountServiceAccountToken: false`, so the pod holds no API token at all.
+
+One consequence worth knowing, because it is load-bearing rather than incidental: the Route is
+**created** in `sc-manager` rather than **updated** in place. The Argo CD controller holds only
+`create` on the `routes/custom-host` subresource (see the bring-up note at the end of this file), so
+a move is permitted where an in-place host change would have been refused mid-sync.
+
+Afterwards the empty `sc-boardgame` namespace can be deleted by hand — nothing does it for you.
+
+### Cutover has a gap, and the order that makes it shortest
+
+The new image only works under `/play/`, and the old manager only knows `game.starcraft.copjo.de`,
+so there is no ordering that is seamless. Release **`ui-browser` first, then the manager**, close
+together. In between, Play links fail; they are one-shot and short-lived, so a player simply presses
+Play again afterwards. Do not leave the two releases a day apart.
 
 ## Cross-origin is the architecture
 
@@ -121,9 +207,9 @@ Notes worth knowing:
 ```sh
 helm lint deploy/helm/ui-browser
 helm template rel deploy/helm/ui-browser -f deploy/helm/ui-browser/ops-values.yaml
-helm upgrade --install ui-browser deploy/helm/ui-browser -n sc-boardgame \
+helm upgrade --install ui-browser deploy/helm/ui-browser -n sc-manager \
   --set image.tag=<tag>
-helm test ui-browser -n sc-boardgame
+helm test ui-browser -n sc-manager
 ```
 
 Defaults target this cluster (Harbor at `registry.example.com`, Route on
@@ -148,7 +234,9 @@ Three defaults that are deliberate, not accidental:
 ## GitOps
 
 ```sh
-oc apply -f deploy/argocd/bootstrap.yaml     # namespace + scoped RBAC for the Argo CD controller
+# No bootstrap.yaml here any more — this app deploys into `sc-manager`, whose namespace and scoped
+# RBAC (including argocd-route-host-admin) are created by the MANAGER repo's bootstrap:
+#   oc apply -f ../manager/deploy/argocd/bootstrap.yaml
 oc apply -f deploy/argocd/application.yaml   # the Application itself
 ```
 
@@ -201,10 +289,23 @@ Image tags: branch builds get `<short-sha>`; tag builds get `<tag>-<short-sha>` 
 
 | What | Where |
 |---|---|
-| `harbor-pull` docker-registry secret | namespace `sc-boardgame` |
-| Argo CD repo credential for the Gitea repo | namespace `openshift-gitops`, if the repo is private |
+| `harbor-pull` docker-registry secret | namespace `sc-manager` — **already exists**, created for the manager. Its robot (`robot$sc-boardgame+cluster-pull`) is scoped to the whole `sc-boardgame` Harbor project, so it pulls this image too. Nothing to create. |
+| Argo CD repo credential for the Gitea repo | namespace `openshift-gitops`, only if the repo is private |
 
-Both `oc create secret` commands are spelled out in `argocd/bootstrap.yaml`'s header.
+Only the second is ever needed, and only for a private repo:
+
+```sh
+oc -n openshift-gitops create secret generic ui-browser-repo-gitea \
+  --from-literal=type=git \
+  --from-literal=url=http://gitea-http.gitea.svc:3000/gitea_admin/ui-browser.git \
+  --from-literal=username=gitea_admin \
+  --from-literal=password='<gitea token>'
+oc -n openshift-gitops label secret ui-browser-repo-gitea \
+  argocd.argoproj.io/secret-type=repository
+```
+
+(This app used to carry its own `robot$sc-boardgame+ui-browser-pull` secret in `sc-boardgame`. It
+goes away with that namespace; there is no need to recreate it.)
 
 ### Bring-up notes — things that only surfaced by running it
 
@@ -232,20 +333,27 @@ Every one of these cost a failed pipeline run on `gitea.apps.example.com`:
   `spec.host: ... you do not have permission to set the host field of the route` — the `admin`
   ClusterRole grants only `create` on the `routes/custom-host` subresource, never `update`. The
   rest of the sync applies, so the Deployment and ConfigMap carry the new value while the Route
-  still serves the old host, and it reads as "the change did not take". `bootstrap.yaml` now
-  carries the `argocd-route-host-admin` Role that closes it; re-apply that file once:
+  still serves the old host, and it reads as "the change did not take". The `argocd-route-host-admin`
+  Role that closes it lives in the **manager repo's** `deploy/argocd/bootstrap.yaml`, alongside the
+  namespace it applies to. Verified on 2026-08-16: it is written down there but **has never been
+  applied to this cluster** — the controller still holds only `[create]` in `sc-manager`,
+  `sc-boardgame` and `sc-games`. Apply it once and re-check:
 
   ```sh
-  oc apply -f deploy/argocd/bootstrap.yaml
-  oc auth can-i --list -n sc-boardgame \
+  oc apply -f ../manager/deploy/argocd/bootstrap.yaml
+  oc auth can-i --list -n sc-manager \
     --as=system:serviceaccount:openshift-gitops:openshift-gitops-argocd-application-controller \
     | grep custom-host                    # -> [create update patch]
   ```
 
-  Before that grant exists, `oc delete route ui-browser -n sc-boardgame` and let the next sync
-  recreate it — creating with a custom host *is* permitted. And note that
-  `oc auth can-i update routes/custom-host` answers `yes` either way: the CLI reads it as "update
-  the *route named* custom-host". Only the `--list` form above names the subresource.
+  The move to `sc-manager` does **not** need that grant, and that is not luck: a Route in a new
+  namespace is a `create`, which is permitted. It is the *next* host change, made in place, that
+  would fail without it.
+
+  Before the grant exists, the fallback is to delete the Route and let the next sync recreate it —
+  creating with a custom host *is* permitted. And note that `oc auth can-i update
+  routes/custom-host` answers `yes` either way: the CLI reads it as "update the *route named*
+  custom-host". Only the `--list` form above names the subresource.
 
 ### Prerequisite: mirror `ui-console` to Gitea too
 

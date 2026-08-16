@@ -44,9 +44,15 @@ function stored(store: KeyValueStore) {
 }
 
 describe('isJoinPath', () => {
-  it.each(['/join', '/join/', '/app/join'])('%s is a join navigation', (p) => {
-    expect(isJoinPath(p)).toBe(true)
-  })
+  // `/play/join` is the DEPLOYED shape, not a hypothetical: this app is served under `/play/` on
+  // the manager's own origin (https://starcraft.copjo.de) so that a game opened from an installed
+  // manager stays inside its PWA scope. The manager builds exactly this URL in `buildPlayUrl`.
+  it.each(['/join', '/join/', '/app/join', '/play/join', '/play/join/'])(
+    '%s is a join navigation',
+    (p) => {
+      expect(isJoinPath(p)).toBe(true)
+    },
+  )
   it.each(['/', '/index.html', '/joining', '/join/extra', '/rejoin'])('%s is not', (p) => {
     expect(isJoinPath(p)).toBe(false)
   })
