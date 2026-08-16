@@ -6,9 +6,9 @@ whole — image, GitOps, CI/CD — is in
 [`../../README.md`](../../README.md); this file is the values reference.
 
 ```sh
-helm upgrade --install ui-browser . -n sc-boardgame \
+helm upgrade --install ui-browser . -n sc-manager \
   --set image.tag=v0.2.0-1a2b3c4d
-helm test ui-browser -n sc-boardgame
+helm test ui-browser -n sc-manager
 ```
 
 ## Values
