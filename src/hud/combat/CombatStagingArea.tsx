@@ -163,6 +163,58 @@
  *  - `units.length === 0` (the side's raw staged count, before the mid-drag single-tile filter below)
  *    now renders a caption-adjacent hint, matching Build's/Setup's own empty-state text — this panel
  *    used to render nothing but an empty row when a side had nothing staged.
+ *
+ * ## ⭐⭐ CORRECTION (this task, maintainer ask: *"the staging areas should disappear when all units
+ * ## are placed (skirmishes are built and confirmed)"*) — supersedes BOTH empty-state bullets above
+ *
+ * The panel now **renders `null`** when its side has nothing staged, instead of rendering a caption
+ * over an empty row (iteration 8's "keeps its height" rule) or the hint the visual-alignment pass
+ * added on top of it. Both of those are superseded: an empty panel is 21vh of opaque chrome
+ * announcing a surface that can no longer do anything.
+ *
+ * **Why "the panel is empty" is exactly the maintainer's condition, and not merely close to it.**
+ * The ask names two things — *"all units are placed"* and *"skirmishes are built and confirmed"* —
+ * and the engine already treats them as one and the same fact:
+ * `state/combatModel.ts`'s `supportAssignmentComplete` is a verbatim port of
+ * `BattleQuery.supportAssignmentComplete:206-208`
+ * (`return unassignedSupportCandidates(state, frame, controller).isEmpty();`), whose whole body
+ * reduces here to **`s.staging[screenSide].length === 0`**. So the completeness check that gates a
+ * side's ASSIGN_SUPPORT confirm IS "this side's staging panel is empty" — the panel disappears at
+ * precisely the moment the engine itself calls that side's placement complete. No step/phase test is
+ * needed, and deliberately none is used: a step gate would have to name `PLACE_COMBAT_CARDS` and
+ * everything after it, which is a second, weaker rulebook for a question the panel's own contents
+ * already answer.
+ *
+ * **This is per-side, not per-band.** One side can finish placing while the other is still dragging
+ * (`ASSIGN_SUPPORT` runs attacker-then-defender, doc 09 §1.3), and the finished side's panel goes
+ * immediately — the same "vanish entirely when nothing is legal" convention `CombatPanRail` follows
+ * for the pan rail and `live/hud/CommandsArea.tsx` for the command row.
+ *
+ * ⚠ **A splash wreck keeps its panel alive, deliberately — this does NOT regress the splash fix.**
+ * The `[Splash fix]` note below records that an unassigned unit killed by splash is drawn *only*
+ * here, because it never entered a slot. A wreck is still a member of `state.staging[side]`
+ * (`projectBattle.ts`'s `stagingFor` stopped filtering wrecks out for exactly that reason), so
+ * `units.length` is non-zero for as long as one is standing and the panel stays mounted through
+ * `RESOLVE_SPLASH_DAMAGE` to show it. The two requirements do not collide: "hide the panel when the
+ * side has placed everything" and "show the wreck of something that was never placed" are answered
+ * by the same count.
+ *
+ * ⚠ **Mid-drag it counts the RAW staged array, before the two skip filters below.** `units.length`
+ * is read before the `draggedUnitId`/`drafted` render-time skips, so dragging a side's LAST unit out
+ * does not make its own panel vanish underneath the gesture (the panel would otherwise disappear the
+ * instant the drag started, taking the drag's origin with it, and reappear on a miss). The panel goes
+ * only once the drop has actually removed the unit from `state.staging[side]`.
+ *
+ * ⚠ **The band keeps its height; only the panels leave.** `.hud-combat__band--staging`'s
+ * `flex-basis: var(--combat-staging-h)` is untouched, because `combatSceneLayout.ts`'s camera fit is
+ * frozen (H7) against the band column's geometry — collapsing band 2 would move band 3's own extent
+ * out from under a `distance` that is computed once at battle open and held constant. What changes is
+ * that the band's 21vh is now genuinely transparent when both panels are gone, so the full-bleed
+ * canvas behind it shows through *and* is reachable: `CombatViewport.css` gives
+ * `.hud-combat__band--staging` the same `pointer-events: none` bands 1/4/5 already carry, with
+ * `.hud-combat-staging` itself re-enabling `auto` (`CombatStagingArea.css`) — item 7's exact
+ * click-through pattern, applied to the one band that never got it. Without that, an empty band 2
+ * would go on swallowing every click aimed at the farthest skirmish row beneath it.
  */
 import { Suspense, useMemo } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
@@ -304,11 +356,25 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
   const colorOf = useMemo(() => makeFactionColorOf(players), [players])
   const unitNameMap = useMemo(() => buildUnitNameMap(buildTracks), [buildTracks])
 
+  // [This task] ⭐⭐ The panel disappears once this side has nothing staged — see this file's header
+  // CORRECTION for why an empty `staging[side]` IS the maintainer's "all units are placed
+  // (skirmishes are built and confirmed)", cited to `supportAssignmentComplete`'s own engine port.
+  //
+  // ⚠ AFTER every hook above, never before: the two `useMemo`s, `useCombatDrag` and all four store
+  // subscriptions must run on every render of this instance regardless of the answer, or a side
+  // emptying its panel would change this component's hook count (rules of hooks). This is the same
+  // discipline `CombatStagingUnitTile` above states for `useCombatUnitDraggable` vs. the `destroyed`
+  // refusal, one level up.
+  //
+  // ⚠ `units.length`, not the post-filter tile count: a unit currently being dragged out, or held in
+  // the pair draft, is still IN `state.staging[side]` and still counts — see the header's "mid-drag"
+  // note for why the panel must not vanish underneath its own gesture.
+  if (units.length === 0) return null
+
   return (
     <div className={`hud-combat-staging hud-combat-staging--${side}`}>
       <span className="hud-combat-staging__caption">Staging Area</span>
       <div className="hud-combat-staging__tiles">
-        {units.length === 0 && <span className="hud-combat-staging__hint">No units staged</span>}
         {units.map((unit) => {
           // Mid-drag: the real model IS the ghost (`CombatDragGhost`, D.3) — this tile disappears for
           // the duration, `StagingCanvas.ParkedItem`'s pattern (doc 04 §6), and reappears on a miss

@@ -15,7 +15,43 @@
  * | **Face-up** | `<CardMarker textureUrl={art} />` with the real face | the id resolves and either this is the viewer's side, or opponent's side with redactable, or not redactable with `faceUp` |
  * | **Hidden** | `<CardMarker textureUrl={cardBackArt} />` — a card **back** | opponent's side with null id when redactable, or opponent's side with resolved id and not `faceUp` when not redactable |
  *
- * ## ⭐⭐⭐ CORRECTION (this task, maintainer clarification) — supersedes the table above and the
+ * ## ⭐⭐⭐⭐ CORRECTION (this task — maintainer: *"after confirming card placement, the own cards
+ * ## should flip on the backside (show backside of cards only) until the skirmish is resolved"*)
+ *
+ * Every other correction in this file is about what the viewer may be told about someone ELSE's
+ * slot. This one narrows the viewer's OWN slot, and it is not a redaction change: the id is in hand
+ * and stays in hand, this file simply stops painting its face once the card is committed. A card the
+ * player has confirmed reads wrong lying face-up on the battlefield — it looks like it is still
+ * theirs to move — so it turns over and waits for the reveal alongside the opponent's.
+ *
+ * `combatCardFace()` gains a sixth parameter, `concealOwn`; this file supplies it as
+ * **`combatCardPlacementSide(state) !== 'viewer'`** — `combatDrop.ts`'s already-ported answer to
+ * *"may the viewer drop a card onto a slot right now"* (`BattleDecider.currentCardPlacementContext`,
+ * `BattleDecider.java:2661-2697`), reused rather than re-derived. That single predicate covers the
+ * whole ask: it is `'viewer'` exactly while they are placing (so they see what they commit, and can
+ * still drag it back — `draggable` below turns on the same window, so *visible* and *retractable* are
+ * never out of step), it stops being `'viewer'` the moment they confirm (the flip), and it reopens
+ * for a step-7 Cancel-replacement they personally owe (so a card they are being asked to replace is
+ * visible while they choose). No step enumeration was added anywhere.
+ *
+ * **"Until the skirmish is resolved" needed no code at all**, and that is a property of the branch
+ * order this file already had: the `SkirmishCardsRevealed` reveal branch and the `resolvedRows` gate
+ * both `return` **before** `combatCardFace()` is consulted, so a resolved row's cards go face-up for
+ * every viewer (Iteration 10's correction, unchanged) without `concealOwn` ever being asked. The flip
+ * is therefore per-row, ending exactly when that row resolves — not a whole-battle mode.
+ *
+ * ⚠ A card the engine forced face-up at placement (`placement.faceUp`, Advanced Reconnaissance /
+ * Parasite) is **exempt** — it is public, and hiding it from its owner while the opponent studies it
+ * would be the one dishonest direction this file has never had to guard. `combatCardFace()` owns that
+ * exemption; this file passes `concealOwn` unconditionally and lets the pure seam decide.
+ *
+ * ⚠ A concealed own card takes the `'back'` branch below, which by long-standing rule attaches **no**
+ * `onPointerOver`/`onPointerOut`/`onClick` and no drag source — "no handler at all, not a disabled
+ * one". That is consistent rather than a new restriction: the same window that closed the face also
+ * makes `UnplaceCombatCard` illegal (`combatCardUnplaceOpen`/`combatCardUnplaceLegal`), so there was
+ * nothing left to drag, and the card back's own art already identifies whose it is.
+ *
+ * ## ⭐⭐⭐ CORRECTION (previous task, maintainer clarification) — supersedes the table above and the
  * ## honesty-rule section immediately below it; this is the current, accurate table
  *
  * The table above (and the honesty-rule paragraph under it) assumed a non-own `standard === null` on
@@ -378,7 +414,14 @@ import { useCombatDrag } from './combatDragApi'
 // site), never inside `combatDrop.ts` (which stays a pure "data in, data out" module — see that
 // file's own header CORRECTION for why this store read belongs here and not there).
 import { useLiveStore } from '../../live/liveStore'
-import { combatCardUnplaceLegal, combatCardUnplaceOpen } from './combatDrop'
+// [This task] `combatCardPlacementSide` is ALSO the source of `concealOwn` — see this file's header
+// CORRECTION. Already this file's neighbour import (`CombatHands.tsx` reads it the same way, through
+// the same `useCombatStore((s) => combatCardPlacementSide(s) === 'viewer')` shape).
+import {
+  combatCardPlacementSide,
+  combatCardUnplaceLegal,
+  combatCardUnplaceOpen,
+} from './combatDrop'
 import type {
   CombatBattleSide,
   CombatCardDragPayload,
@@ -687,6 +730,17 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
   // step/awaiting change re-renders this component, exactly like every other `useCombatStore` read
   // above.
   const mockUnplaceOpen = useCombatStore((s) => combatCardUnplaceOpen(s))
+  // [This task] ⭐⭐ "After confirming card placement, the own cards should flip on the backside …
+  // until the skirmish is resolved." `concealOwn` is simply "the viewer's own card-placement window
+  // is not open" — `combatCardPlacementSide` (`combatDrop.ts`, ported from
+  // `BattleDecider.currentCardPlacementContext`, `BattleDecider.java:2661-2697`) already answers that
+  // for BOTH windows the engine has: the ordinary step-6 turn and the step-7 Cancel-replacement. A
+  // primitive boolean read straight off the selector (H3-safe, no allocation), and a reactive one so
+  // a confirm re-renders this component — the same shape `CombatHands.tsx:961` already uses for the
+  // hand's own drag gate. See `combatCardFace.ts`'s header CORRECTION for why this predicate rather
+  // than a step enumeration, and why "until the skirmish is resolved" needs nothing here: the reveal
+  // and `resolvedRows` branches below both return BEFORE `combatCardFace` is consulted.
+  const concealOwn = useCombatStore((s) => combatCardPlacementSide(s) !== 'viewer')
 
   const playerById = useMemo(
     () => new Map<string, PlayerSummary>(players.map((p) => [p.id as string, p])),
@@ -837,7 +891,14 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
           engineSideFor(rightBattleSide, slot.side),
           engineSlotFor(slot.kind),
         )
-        const face = combatCardFace(own, slotCardId, placement.faceUp, redactable, placed)
+        const face = combatCardFace(
+          own,
+          slotCardId,
+          placement.faceUp,
+          redactable,
+          placed,
+          concealOwn,
+        )
 
         if (face === 'empty') {
           return <EmptyCardOutline key={slot.id} position={slot.position} side={slot.side} />
@@ -848,6 +909,13 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
           const ownerPlayer = playerById.get(ownerId)
           // A card back has no identity to show — no onPointerOver/onPointerOut/onClick at all (item
           // 4's trigger half is face-up cards only, see this file's header).
+          //
+          // [This task] This branch is now reachable for the VIEWER'S OWN slot too, once they have
+          // confirmed their placement (`concealOwn`) — `ownerId` above already resolves to `viewerId`
+          // for `slot.side === 'viewer'`, so an own back correctly wears the viewer's own leader art,
+          // not the opponent's. Nothing else here needed to change: a concealed own card has no legal
+          // unplace command behind it either, so the "no handler at all" rule costs the player no
+          // affordance they would otherwise have had.
           return (
             <CardSlotMarker
               key={slot.id}

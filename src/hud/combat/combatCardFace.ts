@@ -9,7 +9,65 @@
  * seam**, so the "art vs. back vs. empty" choice is unit-tested directly and `<CombatCardSlots>`
  * stays a thin switch over it.
  *
- * ## ⭐⭐⭐ CORRECTION (this task, maintainer clarification) — the honesty-rule section below is
+ * ## ⭐⭐⭐⭐ CORRECTION (this task — maintainer: *"after confirming card placement, the own cards
+ * ## should flip on the backside (show backside of cards only) until the skirmish is resolved"*)
+ *
+ * Every block below this one is about what a **non-own** side may be shown. This one is the first
+ * thing that has ever narrowed the **own** branch, so read it against that branch specifically: the
+ * `own` rule used to be a flat *"the local player's own placement is never redacted, so a resolved id
+ * is always `'faceUp'`"*, and that is still true of REDACTION — nothing here changes what the server
+ * sends or what the client is allowed to know. What changes is that the owner being *permitted* to
+ * see their own card is not the same as the board being the right place to keep showing it once the
+ * decision is locked in. A committed card lying face-up on the battlefield reads as "still in play,
+ * still mine to move"; the maintainer's ask is that it read as what it is — committed, hidden,
+ * waiting for the reveal, exactly like the opponent's.
+ *
+ * **The sixth parameter, `concealOwn`.** *"Is the viewer's own card-placement window currently
+ * closed."* Only ever consulted on the `own === true`, `cardId !== null`, `faceUp === false` branch;
+ * ignored everywhere else. When it is `true`, that branch returns `'back'` instead of `'faceUp'`.
+ *
+ * **Why the caller derives it from `combatCardPlacementSide`, and not from a step test.**
+ * `combatDrop.ts`'s `combatCardPlacementSide(state)` already answers *"which screen side may drop a
+ * card onto a card slot right now"*, ported from `BattleDecider.currentCardPlacementContext`
+ * (`BattleDecider.java:2661-2697`) — both of its arms, the ordinary `PLACE_COMBAT_CARDS` turn and the
+ * `RESOLVE_SKIRMISHES` Cancel-replacement (Hallucination) window. `CombatCardSlots.tsx` derives
+ * `concealOwn = combatCardPlacementSide(state) !== 'viewer'`, which lands every case the ask names,
+ * with no second rulebook and no new step enumeration:
+ *
+ *  - *while placing* — the viewer's own turn at step 6 — the window is open, `concealOwn` is `false`,
+ *    and the player sees what they are committing. This is the same predicate that decides whether
+ *    the card is DRAGGABLE back out (`combatCardUnplaceOpen`/`combatCardUnplaceLegal`, this file's
+ *    sibling gate), so "I can still take it back" and "I can still see it" turn on and off together —
+ *    a face-up card is always one the viewer can still act on.
+ *  - *after confirming* — the turn hands over, the window closes, `concealOwn` becomes `true`, and the
+ *    own cards flip. This is the maintainer's "after confirming card placement", exactly.
+ *  - *before the viewer's turn*, and at every step before 6: the window is closed too, but the viewer
+ *    has placed nothing, so `cardId === null` takes the `'empty'` branch first and `concealOwn` never
+ *    matters.
+ *  - *steps 7-9* — the window is closed, so own cards stay backs "until the skirmish is resolved",
+ *    per-row: `CombatCardSlots.tsx` checks the reveal log and `resolvedRows` **before** calling this
+ *    function at all, so a resolved row's cards render face-up for every viewer through the
+ *    `SkirmishCardsRevealed` branch and never reach this decision. That is what makes "until the
+ *    skirmish is resolved" a per-row answer rather than a whole-battle one.
+ *  - *a Cancel-replacement owed to the viewer* reopens the window mid-step-7, so a card they are being
+ *    asked to replace right now is visible while they choose. Falling out of the shared predicate
+ *    rather than being special-cased is the whole reason to reuse it.
+ *
+ * **`faceUp === true` is exempt, deliberately.** A card forced face-up at placement (Advanced
+ * Reconnaissance's `frame.mustPlayCardsFirstFaceUp`, or Parasite per-skirmish — see the A.3
+ * CORRECTION below for what that flag does and does not mean) is **public**: the opponent is already
+ * looking at it. Turning it into a back would not conceal anything from anyone, it would only hide
+ * from the owner a thing their opponent can see — a lie in the one direction the honesty rule never
+ * anticipated, since every other rule in this file worries about claiming to know too much. So the
+ * conceal applies to `!faceUp` only.
+ *
+ * `combatCardFace(true, 'CBT-BG-120', false, true, false, true) === 'back'` (own, committed, hidden);
+ * `combatCardFace(true, 'CBT-BG-120', false, true, false, false) === 'faceUp'` (own, still placing);
+ * `combatCardFace(true, 'CBT-BG-120', true, true, false, true) === 'faceUp'` (own, forced face-up —
+ * public, never concealed); `combatCardFace(true, null, false, true, false, true) === 'empty'`
+ * (nothing placed — `concealOwn` cannot conjure a card back out of an empty slot).
+ *
+ * ## ⭐⭐⭐ CORRECTION (previous task, maintainer clarification) — the honesty-rule section below is
  * ## WRONG from iteration 8 onward and is superseded by this block; read this FIRST
  *
  * This task started from a brief diagnosing a real bug — the opponent's card slots rendered a back
@@ -120,8 +178,8 @@
  * | State | Renders | When |
  * |---|---|---|
  * | **Empty** | a dashed ground outline | `cardId === null` and (`own`, or `!redactable`, or (`redactable` and `!placed`)) |
- * | **Face-up** | the real card art | the id resolves, and (`own`, or `redactable`, or `faceUp`) |
- * | **Hidden** | a card **back** | `!own`, `cardId === null`, `redactable`, and `placed` (the log confirms an occupied slot); or `cardId` resolves, `!redactable`, and `faceUp` is false |
+ * | **Face-up** | the real card art | the id resolves, and (`own` and (`!concealOwn` or `faceUp`), or `redactable`, or `faceUp`) |
+ * | **Hidden** | a card **back** | `own`, `cardId` resolves, `concealOwn`, and `!faceUp` (the viewer's own committed card, awaiting the reveal); or `!own`, `cardId === null`, `redactable`, and `placed` (the log confirms an occupied slot); or `cardId` resolves, `!own`, `!redactable`, and `faceUp` is false |
  *
  * ## ⭐ THE HONESTY RULE (doc 05 §3, doc 01 §5, doc 01 §A.10) — narrowed by the CORRECTION above;
  * ## read that block first
@@ -162,12 +220,18 @@
  * `viewerBattleSide(state) !== null && slot.side === 'viewer'` — `null` for a spectator regardless of
  * `slot.side`, so both of a spectator's sides get the non-own treatment automatically.
  *
- * `combatCardFace(true, null, true, true, false) === 'empty'` (own is never gated by `placed`).
- * `combatCardFace(false, null, true, true, true) === 'back'` and `combatCardFace(false, null, true,
- * true, false) === 'empty'` — `placed` is the deciding fact for `own === false` when `redactable` is
- * `true`, for any `faceUp` value, regardless of whether `own === false` came from "this is the
- * opponent's side" or "I am a spectator." `combatCardFace(false, null, false, false, false) ===
- * 'empty'` — `redactable === false` reaches `'empty'` regardless of `placed`.
+ * (Arity note: the sixth argument in each example below is `concealOwn`, added by this task's
+ * CORRECTION at the top of this file. It is inert in every example here — all of them are either
+ * `own === false`, where it is never read, or a `null` id, which returns `'empty'` before it is
+ * reached — so each example's answer is unchanged from the five-argument version.)
+ *
+ * `combatCardFace(true, null, true, true, false, false) === 'empty'` (own is never gated by
+ * `placed`). `combatCardFace(false, null, true, true, true, false) === 'back'` and
+ * `combatCardFace(false, null, true, true, false, false) === 'empty'` — `placed` is the deciding fact
+ * for `own === false` when `redactable` is `true`, for any `faceUp` value, regardless of whether
+ * `own === false` came from "this is the opponent's side" or "I am a spectator."
+ * `combatCardFace(false, null, false, false, false, false) === 'empty'` — `redactable === false`
+ * reaches `'empty'` regardless of `placed`.
  * `combatCardFace.test.ts`'s `describe('THE HONESTY RULE …', …)` blocks pin both regimes, plus a
  * dedicated spectator block.
  *
@@ -223,9 +287,9 @@ import type { CardId } from '../../engine/types'
 export type CombatCardFaceKind = 'empty' | 'faceUp' | 'back'
 
 /**
- * Decide one card slot's face. Total over every `(own, cardId, faceUp, redactable, placed)`
- * combination — no branch throws, which matters because every reachable combination is exercised
- * from a real (possibly redacted) frame or a complete local state.
+ * Decide one card slot's face. Total over every `(own, cardId, faceUp, redactable, placed,
+ * concealOwn)` combination — no branch throws, which matters because every reachable combination is
+ * exercised from a real (possibly redacted) frame or a complete local state.
  *
  * ⚠ **`'empty'` is legal for `own === false` whenever `!redactable`, OR whenever `redactable` is
  * `true` but `placed` is `false`.** When `own` is `false`, `redactable` is `true`, AND `placed` is
@@ -261,6 +325,16 @@ export type CombatCardFaceKind = 'empty' | 'faceUp' | 'back'
  *   derive this from `live/combatCardPlacementLog.ts`'s `useCurrentBattleCardPlacements()`; in mock
  *   mode (no event stream) that hook returns "nothing placed" for every slot, which is irrelevant
  *   here anyway since `redactable` is `false` in mock mode.
+ * @param concealOwn Whether the viewer's own card-placement window is currently CLOSED — i.e. they
+ *   have confirmed their placement (or never had a turn to open it yet) and can no longer place or
+ *   unplace. Only consulted when `own === true`, `cardId !== null` and `faceUp === false`; ignored in
+ *   every other branch. This is **not** a redaction question — the owner is always permitted to see
+ *   their own card — it is the maintainer's *"after confirming card placement, the own cards should
+ *   flip on the backside … until the skirmish is resolved"*; see this file's header CORRECTION for
+ *   why a committed card reads wrong lying face-up and why `faceUp === true` is exempt. Callers
+ *   derive this from `combatDrop.ts`'s `combatCardPlacementSide(state) !== 'viewer'`, the same ported
+ *   predicate that decides whether the card is still draggable back out — never from a hand-rolled
+ *   step test.
  */
 export function combatCardFace(
   own: boolean,
@@ -268,12 +342,21 @@ export function combatCardFace(
   faceUp: boolean,
   redactable: boolean,
   placed: boolean,
+  concealOwn: boolean,
 ): CombatCardFaceKind {
   if (own) {
-    // The local player's own placement is never redacted, in either regime: `null` unambiguously
-    // means "not placed", and a resolved id is always shown at full fidelity — the owner never needs
-    // `faceUp` or `placed` to see their own card, which is why neither plays a part in this branch.
-    return cardId === null ? 'empty' : 'faceUp'
+    // The local player's own placement is never REDACTED, in either regime: `null` unambiguously
+    // means "not placed", and a resolved id always arrives at full fidelity — the owner never needs
+    // `placed` to know about their own card, which is why it plays no part in this branch.
+    if (cardId === null) return 'empty'
+    // [This task] …but a card they have already COMMITTED is turned face-down on the board until the
+    // reveal, which is a presentation decision, not a redaction one — the id is still in hand, this
+    // function simply declines to paint it. `faceUp` exempts a card the engine forced face-up at
+    // placement (Advanced Reconnaissance / Parasite): that one is public, and concealing it would
+    // hide from the owner something their opponent is already looking at. See this file's header
+    // CORRECTION for the full argument and for why the caller sources `concealOwn` from
+    // `combatCardPlacementSide` rather than enumerating steps.
+    return concealOwn && !faceUp ? 'back' : 'faceUp'
   }
   // Not the local player's own placement — the opponent's side for a participant, or either side for
   // a spectator (see this file's header CORRECTION).

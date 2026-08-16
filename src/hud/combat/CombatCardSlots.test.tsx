@@ -663,7 +663,14 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
     const startDrag = vi.fn()
     mount(table, startDrag)
 
-    // Sanity: the card still RENDERS face-up (combatCardFace doesn't gate on step at all).
+    // Sanity: the card still RENDERS — a slot is drawn here, this test is about draggability only.
+    //
+    // [Card-flip task] The old wording was "still RENDERS face-up (combatCardFace doesn't gate on
+    // step at all)", which was never actually being asserted (a card BACK is a filled card too, so
+    // `isFilledCard` could not tell the two apart) and is no longer true: at RESOLVE_SKIRMISHES the
+    // viewer's placement window is closed, so their own committed card is now deliberately face-DOWN
+    // until the row reveals. That flip is pinned by texture, from both directions, in this file's
+    // `concealOwn` block below; here it stays out of the way of the draggability question.
     expect(groups().filter(isFilledCard).length).toBeGreaterThan(0)
 
     act(() => {
@@ -2021,5 +2028,157 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: failing safe (malformed paylo
       })
     })
     expect(groups().filter(isFilledCard)).toHaveLength(2)
+  })
+})
+
+/**
+ * ⭐⭐ [Card-flip task] The maintainer: *"after confirming card placement, the own cards should flip
+ * on the backside (show backside of cards only) until the skirmish is resolved."*
+ *
+ * `combatCardFace.test.ts` pins the pure decision over all 64 input combinations; this block pins the
+ * WIRING — that `CombatCardSlots` actually sources `concealOwn` from
+ * `combatDrop.ts`'s `combatCardPlacementSide(state) !== 'viewer'` and paints the right texture for
+ * it. Asserted by TEXTURE (`cardBackArtFromHeroArt` vs. the card's own art), never by counting
+ * `isFilledCard` — a card back is a filled card too, so a count cannot tell a flip from a no-op. That
+ * is exactly the gap that let this file's older "still RENDERS face-up" sanity line go on passing
+ * after the behaviour under it changed.
+ */
+describe("CombatCardSlots — [card-flip task] the viewer's own committed cards flip to backs until the row reveals", () => {
+  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+  const VIEWER_HERO = '/assets/heroes/arcturusmengsk.png'
+
+  /** The viewer's (defender's) own standard card at row 0, NOT forced face-up — the ordinary case
+   *  the ask is about. `faceUp` is deliberately `false` here, unlike the drag block's own fixture. */
+  function ownHiddenSkirmish(overrides: Partial<CombatCardPlacement> = {}): CombatSkirmish {
+    return {
+      attackerUnit: 'o-u0',
+      defenderUnit: 'v-u0',
+      supportingUnits: [],
+      attackerCards: placement(),
+      defenderCards: placement({ standard: CARD_V0, faceUp: false, ...overrides }),
+    }
+  }
+
+  function seedPlayers(): void {
+    useGameStore.setState({
+      players: [player('p-defender', VIEWER_HERO, 0), player('p-attacker', '/assets/heroes/aldaris.png', 1)],
+    })
+  }
+
+  it('⭐ while the viewer is placing (PLACE_COMBAT_CARDS, awaiting their own side) their own card shows its REAL ART', () => {
+    useCombatStore.setState(
+      battle([ownHiddenSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }),
+    )
+    seedPlayers()
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+    mount(table)
+
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_V0, 'x').art)).toBe(true)
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardBackArtFromHeroArt(VIEWER_HERO))).toBe(false)
+  })
+
+  it('⭐ once they have confirmed (the turn hands to the opponent) the SAME card shows their own BACK art', () => {
+    useCombatStore.setState(
+      // Same step, same placement — only `awaiting` moved, which is exactly what confirming does.
+      battle([ownHiddenSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'ATTACKER' }),
+    )
+    seedPlayers()
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+    mount(table)
+
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardBackArtFromHeroArt(VIEWER_HERO))).toBe(true)
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_V0, 'x').art)).toBe(false)
+  })
+
+  it('the back is the VIEWER\'S OWN leader art, not the opponent\'s — an own back must still read as theirs', () => {
+    useCombatStore.setState(
+      battle([ownHiddenSkirmish()], { step: 'RESOLVE_SKIRMISHES', awaiting: 'ATTACKER' }),
+    )
+    seedPlayers()
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+    mount(table)
+
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardBackArtFromHeroArt(VIEWER_HERO))).toBe(true)
+    expect(
+      loadSpy.mock.calls.some((c) => c[0] === cardBackArtFromHeroArt('/assets/heroes/aldaris.png')),
+    ).toBe(false)
+  })
+
+  it('⭐ stays a back through every step after placement — this is the "until the skirmish is resolved" half', () => {
+    for (const step of ['RESOLVE_SKIRMISHES', 'RESOLVE_SPLASH_DAMAGE', 'RESOLVE_RETREATS'] as const) {
+      useCombatStore.setState(battle([ownHiddenSkirmish()], { step, awaiting: 'ATTACKER' }))
+      seedPlayers()
+      const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+      mount(table)
+      expect(loadSpy.mock.calls.some((c) => c[0] === cardBackArtFromHeroArt(VIEWER_HERO))).toBe(true)
+      expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_V0, 'x').art)).toBe(false)
+      loadSpy.mockRestore()
+      act(() => {
+        root?.unmount()
+        root = null
+      })
+    }
+  })
+
+  it('⭐ a card the ENGINE forced face-up at placement is exempt — public information is never concealed from its owner', () => {
+    useCombatStore.setState(
+      battle([ownHiddenSkirmish({ faceUp: true })], { step: 'RESOLVE_SKIRMISHES', awaiting: 'ATTACKER' }),
+    )
+    seedPlayers()
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+    mount(table)
+
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_V0, 'x').art)).toBe(true)
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardBackArtFromHeroArt(VIEWER_HERO))).toBe(false)
+  })
+
+  it('⭐ an unplaced own slot is still an EMPTY OUTLINE, never a back — the flip cannot invent a card', () => {
+    useCombatStore.setState(
+      battle([ownHiddenSkirmish({ standard: null })], { step: 'RESOLVE_SKIRMISHES', awaiting: 'ATTACKER' }),
+    )
+    seedPlayers()
+    mount(table)
+
+    // Both of the viewer's own slots (standard + reinforcement) hold nothing, so both outline.
+    const viewerSlots = groups().filter((el) => {
+      const [x] = floats(el.getAttribute('position'))
+      return x > 0
+    })
+    expect(viewerSlots.length).toBeGreaterThan(0)
+    expect(viewerSlots.every(isEmptyOutline)).toBe(true)
+  })
+
+  it('⭐ a concealed own card is inert — no hover preview and no drag source, the card-back rule', () => {
+    useCombatStore.setState(
+      battle([ownHiddenSkirmish()], { step: 'RESOLVE_SKIRMISHES', awaiting: 'ATTACKER' }),
+    )
+    seedPlayers()
+    const startDrag = vi.fn()
+    mount(table, startDrag)
+
+    const wrapper = groups().filter(isFilledCard)[0]
+    expect(wrapper).toBeDefined()
+    act(() => {
+      wrapper.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
+      wrapper.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    })
+    expect(useCombatCardPreviewStore.getState().hovered.viewer).toBeNull()
+    expect(startDrag).not.toHaveBeenCalled()
+  })
+
+  it('⭐ the OPPONENT\'S side is untouched by this task — a resolved opponent id in a non-redactable frame still follows the pre-existing faceUp rule', () => {
+    const sk: CombatSkirmish = {
+      attackerUnit: 'o-u0',
+      defenderUnit: 'v-u0',
+      supportingUnits: [],
+      attackerCards: placement({ standard: CARD_O1, faceUp: true }), // public: shows its art
+      defenderCards: placement(),
+    }
+    useCombatStore.setState(battle([sk], { step: 'RESOLVE_SKIRMISHES', awaiting: 'ATTACKER' }))
+    seedPlayers()
+    const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
+    mount(table)
+
+    expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_O1, 'x').art)).toBe(true)
   })
 })

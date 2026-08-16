@@ -143,13 +143,20 @@ describe('CombatStagingArea.css — the tile/canvas dimensions scale with var(--
     expect(rule).toContain('height: calc(60px * var(--ui-scale));')
   })
 
-  it('the tile label (10px) and the panel caption (13px)/hint (11px) stay unscaled — all at or under the ~16px floor (03 §2.3)', () => {
+  // [Staging-disappears task] The `hint (11px)` third of this test is GONE, not relaxed: an empty
+  // panel no longer renders at all (`CombatStagingArea.tsx`'s header CORRECTION — the maintainer's
+  // "the staging areas should disappear when all units are placed"), so `.hud-combat-staging__hint`
+  // has no element left to style and its rule was deleted with the element. The two survivors below
+  // still have elements and still carry the same font floor they always did.
+  it('the tile label (10px) and the panel caption (13px) stay unscaled — both at or under the ~16px floor (03 §2.3)', () => {
     const labelRule = /\.hud-combat-staging__tile-label\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
     const captionRule = /\.hud-combat-staging__caption\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
-    const hintRule = /\.hud-combat-staging__hint\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
     expect(labelRule).toContain('font-size: 10px;')
     expect(captionRule).toContain('font-size: 13px;')
-    expect(hintRule).toContain('font-size: 11px;')
+  })
+
+  it('the deleted empty-state hint left no orphan rule behind', () => {
+    expect(css).not.toMatch(/\.hud-combat-staging__hint\s*\{/)
   })
 
   it('the panel\'s own 1px teal border (H7-adjacent chrome, not tile content) stays unscaled too', () => {
