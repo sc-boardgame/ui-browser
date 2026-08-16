@@ -203,6 +203,13 @@ import {
   moduleMarkerSourceFile,
   transportIconArt,
 } from '../src/hud/build/buildAssets.ts'
+import {
+  firstBuildingArtPath,
+  firstBuildingCropRect,
+  firstBuildingMaskArt,
+  firstBuildingSourceFile,
+} from '../src/hud/build/firstBuildingCrop.ts'
+import { playerCardIconJobs } from '../src/hud/left/playerCardArt.ts'
 import { moduleBaseFrontCropRect } from '../src/hud/build/moduleBaseFrontCrop.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -620,6 +627,84 @@ async function processBuildingFrontIcon(srcPath, destPath, fileName) {
 }
 
 /**
+ * [Iteration 16] Player-card icon recipe: optionally crop a measured rect out of a packed marker
+ * scan, key the black field to alpha, resize to fit, write PNG.
+ *
+ * Structurally the same as `processTransportIcon` — extract, key, resize — and it reuses that
+ * family's own threshold/size constants rather than inventing a parallel pair, because it is the
+ * same kind of source (a printed marker photographed on a black field) at the same kind of rendered
+ * size (a small flat HUD icon). `crop` is `null` for a source whose printed token already fills its
+ * canvas (the conquest-point scan), where there is no sub-rectangle to measure.
+ *
+ * No trim step, deliberately: these icons are round or hexagonal tokens whose crops are already
+ * tight to the token, and trimming to a content bbox after keying would give each leader's order
+ * token a slightly different framing depending on how far its art reaches into the corners.
+ */
+async function processPlayerCardIcon(srcPath, destPath, crop) {
+  let img = sharp(srcPath)
+  if (crop) {
+    const meta = await sharp(srcPath).metadata()
+    if (meta.width !== crop.sourceWidth || meta.height !== crop.sourceHeight) {
+      throw new Error(
+        `player-card icon: ${srcPath} is ${meta.width}x${meta.height}, but its measured crop was taken ` +
+          `against ${crop.sourceWidth}x${crop.sourceHeight}. Re-measure it in src/hud/left/playerCardArt.ts ` +
+          `rather than applying a now-wrong rectangle.`,
+      )
+    }
+    img = img.extract({ left: crop.x, top: crop.y, width: crop.width, height: crop.height })
+  }
+  const keyed = await keyToAlphaSharp(img, TRANSPORT_ALPHA_THRESHOLD)
+  await mkdir(dirname(destPath), { recursive: true })
+  await keyed
+    .resize({ width: TRANSPORT_ICON_MAX_SIZE, height: TRANSPORT_ICON_MAX_SIZE, fit: 'inside' })
+    .png()
+    .toFile(destPath)
+}
+
+/**
+ * [Iteration 16] Stage-1 FIRST-track building tile recipe: crop the leader's first building bay out
+ * of the faction sheet, resize to fit `BUILDING_ICON_MAX_SIZE`, write PNG.
+ *
+ * Deliberately NO trim and NO alpha key, unlike every other recipe in this file. Those two steps
+ * exist to lift a marker off the near-black field of a two-sided scan; this source is a page of
+ * painted artwork with no such field, so trimming would chase arbitrary content edges and keying
+ * would punch holes in the building's own dark pixels. The rect IS the crop.
+ *
+ * `rect` is proportional (see `firstBuildingCrop.ts`), so this reads the real image's dimensions
+ * and multiplies — which is also what makes one table serve both the ~6600×5050 scans and the two
+ * 1024×1024 reductions.
+ */
+async function processFirstBuildingTile(srcPath, destPath, rect, maskPath) {
+  const meta = await sharp(srcPath).metadata()
+  const left = Math.round(rect.x0 * meta.width)
+  const top = Math.round(rect.y0 * meta.height)
+  const width = Math.round((rect.x1 - rect.x0) * meta.width)
+  const height = Math.round((rect.y1 - rect.y0) * meta.height)
+
+  // The SHAPE comes from that building's own stage-2 marker — see `firstBuildingMaskArt`'s doc
+  // comment for the measurements that made this necessary. Resized to the mask's exact dimensions
+  // with `fit: 'fill'` (not `'inside'`): the crop must map onto the trapezoid's bounding box
+  // one-to-one, or the alpha would land on the wrong pixels.
+  const mask = sharp(maskPath)
+  const maskMeta = await mask.metadata()
+  const maskAlpha = await mask.clone().ensureAlpha().extractChannel('alpha').raw().toBuffer()
+
+  const body = await sharp(srcPath)
+    .extract({ left, top, width, height })
+    .resize({ width: maskMeta.width, height: maskMeta.height, fit: 'fill' })
+    .removeAlpha()
+    .raw()
+    .toBuffer()
+
+  await mkdir(dirname(destPath), { recursive: true })
+  await sharp(body, { raw: { width: maskMeta.width, height: maskMeta.height, channels: 3 } })
+    .joinChannel(maskAlpha, { raw: { width: maskMeta.width, height: maskMeta.height, channels: 1 } })
+    .resize({ width: BUILDING_ICON_MAX_SIZE, height: BUILDING_ICON_MAX_SIZE, fit: 'inside' })
+    .png()
+    .toFile(destPath)
+}
+
+/**
  * Module/base front-face recipe (`src/hud/build/moduleBaseFrontCrop.ts`'s hand-verified table —
  * see that module's header for the full measurement and why it's a checked-in table, not a live
  * detector): crop the given `rect` (already the actual front band — no seam DETECTION here, unlike
@@ -909,6 +994,25 @@ async function main() {
     'depletion-marker',
   )
 
+  // --- Player-card art [Iteration 16] — two more shared, no-per-leader-variant files, exactly the
+  // same untouched-copy shape as the two marker scans above. Both paths are spelled out in
+  // `src/hud/left/playerCardArt.ts` (the runtime resolver) and asserted against these constants by
+  // `playerCardArt.test.ts`, so the two can't drift.
+  //   - conquestpoint-empty.png: the blank conquest-point token the card's top-middle number sits
+  //     on. `conquestpoint.jpg`/`-processed.png` next to it in the source tree are the NUMBERED and
+  //     already-cropped variants — deliberately not used: the card draws its own live count over
+  //     the empty token.
+  //   - Events back 1.jpg: the event deck's card back, behind the "event cards drawn this round"
+  //     count. The three `Events back <n>.jpg` files are the three event-deck STAGES; the card
+  //     shows a per-round count with no stage in it, so one back is copied, not three. ---
+  console.log('\nPlayer-card art — shared (untouched):')
+  await copyOne(
+    'main/shared/marker/planetary/conquestpoint-empty.png',
+    'markers/planetary/conquestpoint-empty.png',
+    'conquest-point',
+  )
+  await copyOne('main/shared/cards/event/Backs/Events back 1.jpg', 'cards/event/back.jpg', 'event-card-back')
+
   // --- Processed marker icons (iteration 4, Stream A) — front-face-only, background-keyed PNGs
   // derived from the three raw two-sided scans just above, via buildArtCrop.mjs's geometry +
   // sharp's actual pixel work. Written BESIDE the raw copies (new `-icon`/`-front` filenames),
@@ -939,6 +1043,40 @@ async function main() {
         `  [building-front] ${leader}/${file} -> public/assets/${buildingMarkerFrontArt(leader, file).replace(/^\/assets\//, '')}`,
       )
     }
+  }
+
+  // --- [Iteration 16] Stage-1 FIRST-track building tiles, cropped out of each leader's FACTION
+  // SHEET. The box prints no placeable marker for Barracks / Gateway / Spawning Pool at stage 1 —
+  // that building is installed free at faction choice and never purchased — so there is no source
+  // jpg for the loop above to process. The art exists only as the first building bay drawn on
+  // `playarea-<leader>.jpg`. See src/hud/build/firstBuildingCrop.ts's header for the full account
+  // and for how the six rects were measured. Output lands in the SAME
+  // `markers/buildings/<leader>/<stem>1-front.png` name every other building tile resolves through,
+  // so no consumer needs a stage-1 special case. ---
+  // --- [Iteration 16] Player-card icons — alpha-keyed, so they sit on the card's translucent panel
+  // instead of bringing a black rectangle with them (maintainer: "the conquest point, order, mineral
+  // and gas assets have black backgrounds — remove those"). Every job's crop rect and public path
+  // live in src/hud/left/playerCardArt.ts; this loop only applies the recipe. ---
+  console.log('\nPlayer-card icons — processed (measured crop, alpha-keyed):')
+  for (const job of playerCardIconJobs()) {
+    const src = resolve(PUBLIC_ASSETS, job.sourceArt.replace(/^\/assets\//, ''))
+    const destRel = job.publicPath.replace(/^\/assets\//, '')
+    await processPlayerCardIcon(src, resolve(PUBLIC_ASSETS, destRel), job.crop)
+    console.log(`  [playercard-icon] ${job.sourceArt} -> public/assets/${destRel}`)
+  }
+
+  console.log('\nStage-1 FIRST-track building tiles — cropped from each faction sheet:')
+  for (const leader of LEADER_SLUGS) {
+    const src = resolve(ASSETS_SRC, firstBuildingSourceFile(leader))
+    const destRel = firstBuildingArtPath(leader).replace(/^\/assets\//, '')
+    const maskPath = resolve(PUBLIC_ASSETS, firstBuildingMaskArt(leader).replace(/^\/assets\//, ''))
+    await processFirstBuildingTile(
+      src,
+      resolve(PUBLIC_ASSETS, destRel),
+      firstBuildingCropRect(leader),
+      maskPath,
+    )
+    console.log(`  [building-stage1] ${leader} -> public/assets/${destRel}`)
   }
 
   // --- Module/base front-face icons — processed (doc 09 §3.4/§11.2 known-item, resolved: see

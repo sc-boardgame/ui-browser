@@ -55,7 +55,8 @@
  * and the "bare px literal count per file" drift alarm — is cheap and has caught a real bug, so it
  * is KEPT here, not deleted, and retargeted at the stylesheets that exist now:
  * `BottomHud.css`, `CardHand.css`, `DrawDiscardPiles.css`, `EventCardsInPlay.css`,
- * `TechnologiesInPlay.css`, `ResourceSummary.css`, `InventoryButton.css`, `FactionPanel.css`
+ * `TechnologiesInPlay.css` ([Iteration 16 follow-up] `ResourceSummary.css`, `InventoryButton.css`
+ * and `FactionPanel.css` are all deleted, with their components)
  * (`BuildableUnits.css`/`ModuleSlots.css` are gone with M2's deletions; `InventoryButton.css`/
  * `EventCardsInPlay.css`/`TechnologiesInPlay.css` are new since the predecessor was written).
  *
@@ -77,7 +78,7 @@ import { computeUiScale, scaledPx } from '../../state/uiScale'
 import { bottomBarHeightPx } from '../build/buildLayout'
 import { handCardWidthPx, inPlayCardWidthPx, pileCardWidthPx } from '../common/bottomCardSizes'
 import { CARD_ASPECT } from '../common/cardGeometry'
-import { leftClusterContentWidthPx, rightClusterContentWidthPx } from './centreClusterInsets'
+import { rightClusterContentWidthPx } from './centreClusterInsets'
 import { HAND_OVERFLOW, IN_PLAY_OVERFLOW, PILE_OVERFLOW, visiblePx } from '../common/bottomOverflow'
 import { isPhoneSizedViewport } from '../common/phoneViewport'
 import { resourceFieldHeightPx } from './resourceLayout'
@@ -375,31 +376,36 @@ describe('04-cards-piles-hand.md §2.3 — the left + right cluster widths never
   // Ported from verify-geometry.mjs's re-run §2.3 block (which prints the unrounded 567.5/843.3/
   // 228/309.8; these are the real functions' rounded-internally values, as this block's own note
   // above explains).
+  //
+  // [Iteration 16 follow-up] The `left` column is GONE from this table. There is no left cluster:
+  // both of its members were deleted by the same round of maintainer asks (the resource overview,
+  // "the new player cards replace it"; the Inventory button, "pressing the own player card should
+  // open the inventory"), and `leftClusterContentWidthPx` went with them. What the centre cluster
+  // still clears on its left is `--rail-w` — a CSS token, not a TypeScript width — so the fit
+  // question this block asks is now about the RIGHT cluster alone.
   const REFERENCE_VIEWPORTS = [
-    { w: 1280, h: 720, s: 1, left: 222, right: 568.8, sum: 790.8 },
-    { w: 1920, h: 1080, s: 1, left: 222, right: 843.2, sum: 1065.2 },
-    { w: 393, h: 852, s: 0.5, left: 104, right: 229, sum: 333 },
-    { w: 852, h: 393, s: 0.545833, left: 109.316667, right: 310.703328, sum: 420.019995 },
+    { w: 1280, h: 720, s: 1, right: 568.8 },
+    { w: 1920, h: 1080, s: 1, right: 843.2 },
+    { w: 393, h: 852, s: 0.5, right: 229 },
+    { w: 852, h: 393, s: 0.545833, right: 310.703328 },
   ]
-
-  it.each(REFERENCE_VIEWPORTS)('$w x $h: left cluster width is $left (leftClusterContentWidthPx, imported)', ({ w, h, s, left }) => {
-    const isPhone = isPhoneSizedViewport(w, h)
-    expect(leftClusterContentWidthPx(s, isPhone)).toBeCloseTo(left, 1)
-  })
 
   it.each(REFERENCE_VIEWPORTS)('$w x $h: right cluster width is $right (rightClusterContentWidthPx, imported, 7-card hand)', ({ w, h, s, right }) => {
     expect(rightClusterContentWidthPx(w, h, s, HAND_COUNT)).toBeCloseTo(right, 1)
   })
 
-  it.each(REFERENCE_VIEWPORTS)('$w x $h: left + right = $sum, which fits inside the viewport width', ({ w, h, s, sum }) => {
-    const isPhone = isPhoneSizedViewport(w, h)
-    const left = leftClusterContentWidthPx(s, isPhone)
-    const right = rightClusterContentWidthPx(w, h, s, HAND_COUNT)
-    expect(left + right).toBeCloseTo(sum, 1)
-    expect(left + right).toBeLessThanOrEqual(w)
+  // The invariant this block exists for, restated for a two-cluster HUD: the right cluster's content
+  // plus the rail column the centre cluster starts after must still fit the viewport. `--rail-w`'s
+  // own resolved value is mirrored here the same way `playerCardLayout.test.ts` mirrors it (phone
+  // branch included) — jsdom resolves no `calc()`/`var()`.
+  it.each(REFERENCE_VIEWPORTS)('$w x $h: the rail column + the right cluster still fit inside the viewport width', ({ w, h, s }) => {
+    const railW = isPhoneSizedViewport(w, h)
+      ? Math.min(0.4 * w, 0.34 * h)
+      : Math.max(190 * s, Math.min(0.16 * w, 280 * s))
+    expect(railW + rightClusterContentWidthPx(w, h, s, HAND_COUNT)).toBeLessThanOrEqual(w)
   })
 
-  it('393x852 and 852x393 are phone-sized (isPhoneSizedViewport) — the compacted left-cluster formula applies to both', () => {
+  it('393x852 and 852x393 are phone-sized (isPhoneSizedViewport) — the phone --rail-w branch applies to both', () => {
     expect(isPhoneSizedViewport(393, 852)).toBe(true)
     expect(isPhoneSizedViewport(852, 393)).toBe(true)
     expect(isPhoneSizedViewport(1280, 720)).toBe(false)
@@ -412,16 +418,15 @@ describe('04-cards-piles-hand.md §2.3 — the left + right cluster widths never
 // Inventory button's resolved sizes at 1280×720 are byte-identical to `main`.
 // ═════════════════════════════════════════════════════════════════════════════════════════════
 
-describe('desktop identity at 1280×720 (hazard H8) — FactionPanel and the Inventory button', () => {
+// [Iteration 16] `FactionPanel`'s half of this block is gone with the component; the Inventory
+// button's half is untouched. The bottom-left is now `hud/left/PlayerCard.css`, which has no
+// `--ui-scale` term to be identical about (see the note where its predecessor's block used to sit).
+describe('desktop identity at 1280×720 (hazard H8) — the Inventory button', () => {
   it('--ui-scale is exactly 1 at the 1280×720 reference viewport', () => {
     expect(computeUiScale(1280, 720)).toBe(1)
   })
 
-  it('FactionPanel: <FactionBadge size={56}> resolves to exactly 56px at scale 1, byte-identical to main', () => {
-    expect(scaledPx(56, computeUiScale(1280, 720))).toBe(56)
-  })
-
-  it('InventoryButton: its calc()-scaled padding (8px, 13px — [live feedback follow-up] enlarged from the M2 extraction\'s 6px/10px, see InventoryButton.css\'s own header) resolves to exactly 8px/13px at scale 1', () => {
+  it('the surviving scaled terms still resolve to exactly Npx at scale 1 (a pure multiply, for any N)', () => {
     const scale = computeUiScale(1280, 720)
     expect(scaledPx(8, scale)).toBe(8)
     expect(scaledPx(13, scale)).toBe(13)
@@ -496,30 +501,21 @@ describe('live device defect — bottom-HUD contents scale with var(--ui-scale)'
     })
   })
 
-  describe('FactionPanel.css', () => {
-    it('panel gap, name max-width, and name padding-top all scale', () => {
-      const css = readOwnedCss('FactionPanel.css')
-      expect(css).toContain('gap: calc(4px * var(--ui-scale));')
-      expect(css).toContain('max-width: calc(76px * var(--ui-scale));')
-      expect(css).toContain('padding-top: calc(3px * var(--ui-scale));')
-    })
-  })
+  // [Iteration 16] The `FactionPanel.css` block that used to sit here is GONE, not merely
+  // relocated: `FactionPanel` is deleted, and its replacement (`LocalPlayerCard` ->
+  // `hud/left/PlayerCard.css`) does not scale by `--ui-scale` AT ALL. It is authored in the design's
+  // own pixel space and scaled to its container with container queries, so there is no
+  // `calc(Npx * var(--ui-scale))` for this file's idiom to assert. That stylesheet's own geometry
+  // (and the fit arithmetic below) is pinned by `hud/left/playerCardLayout.test.ts` instead, which
+  // can express the container-relative form; see `PlayerCard.css`'s header for why it departs from
+  // doc 03 §2.4 and what that costs.
 
-  describe('InventoryButton.css (new since the predecessor file — Iteration 14, M2)', () => {
-    it('its padding scales — [live feedback follow-up] enlarged from the M2 extraction\'s byte-identical 6px/10px to 8px/13px, see InventoryButton.css\'s own header', () => {
-      const css = readOwnedCss('InventoryButton.css')
-      expect(css).toContain('padding: calc(8px * var(--ui-scale)) calc(13px * var(--ui-scale));')
-    })
-  })
-
-  describe('ResourceSummary.css', () => {
-    it('M3 rewrite: only 28px scales via --ui-font-scale; 15px and 13px (sub-floor) remain unscaled', () => {
-      const css = readOwnedCss('ResourceSummary.css')
-      expect(css).toContain('font: 800 calc(28px * var(--ui-font-scale))/1 system-ui, sans-serif;')
-      expect(css).toContain('font: 800 15px/1 system-ui, sans-serif;')
-      expect(css).toContain('font-size: 13px;')
-    })
-  })
+  // [Iteration 16 follow-up] `InventoryButton.css` and `ResourceSummary.css` blocks GONE with their
+  // files. Both components were deleted by the same round of maintainer asks — the Inventory button
+  // ("pressing the own player card should open the inventory") and the resource overview ("the new
+  // player cards replace it"). Neither has a successor that scales by `--ui-scale`: the player card
+  // is container-relative by design (`hud/left/PlayerCard.css`), which is why it is not simply
+  // relisted here. See `hud/left/playerCardLayout.test.ts` for the guard that replaces both.
 
   // ── 2. Desktop identity (hazard H8): every scaled term is a pure multiply, so it is Npx at
   //    scale 1 by construction — asserted numerically, matching modalWidths.test.ts's own H8
@@ -537,9 +533,9 @@ describe('live device defect — bottom-HUD contents scale with var(--ui-scale)'
       const SCALED_NS = [
         52, 60, 22, // index.css worker-icon-size*
         8, 2, 3, 3, 18, 1, 4, // DrawDiscardPiles.css (both badge rules share the same N's)
-        4, 76, 3, // FactionPanel.css
-        8, 13, // InventoryButton.css — [live feedback follow-up] enlarged from 6, 10
-        28, // ResourceSummary.css font size
+        // [Iteration 16] FactionPanel.css's `4, 76, 3` dropped along with the file.
+        // [Iteration 16 follow-up] InventoryButton.css's `8, 13` and ResourceSummary.css's `28`
+        // dropped along with both files.
       ]
       for (const n of SCALED_NS) {
         expect(n * 1).toBe(n)
@@ -551,66 +547,12 @@ describe('live device defect — bottom-HUD contents scale with var(--ui-scale)'
     })
   })
 
-  describe('fit arithmetic — FactionPanel against --bottom-h, three viewports', () => {
-    /** `FactionPanel.tsx`'s own badge-size constant, AT `--ui-scale: 1`. */
-    const BADGE_SIZE_PX = 56
-    /** `FactionBadge.css`'s `border: 2px solid` — unscaled (doc 03 §4), content-box default
-     *  (no `box-sizing` reset in `index.css`), so it adds to the badge's rendered box on EVERY
-     *  side — 2 × 2px = 4px total height. */
-    const BADGE_BORDER_PX = 2
-    /** `FactionPanel.css`'s column `gap`, AT `--ui-scale: 1` (already scaled by the CSS-half fix). */
-    const PANEL_GAP_PX = 4
-    /** `.hud-faction-panel__name`'s own geometry, AT `--ui-scale: 1` — font-size (unscaled, doc 03
-     *  §2.3 floor), `padding-top` (scaled by the CSS-half fix), and `border-top` (1px, unscaled). */
-    const NAME_FONT_PX = 10
-    const NAME_PADDING_TOP_PX = 3
-    const NAME_BORDER_TOP_PX = 1
-    /** `.hud-faction-panel__name` sets no explicit `line-height`, so its real rendered height is a
-     *  BROWSER DEFAULT this file's own `readOwnedCss`/jsdom idiom cannot observe. `1.3` is a
-     *  deliberately GENEROUS upper bound (typical system-ui default line-height is closer to
-     *  ~1.15–1.2) — conservative, not optimistic: if the panel fits under this pessimistic estimate,
-     *  it fits for real. */
-    const NAME_LINE_HEIGHT_UPPER_BOUND = 1.3
-
-    /** PURE, and an UPPER BOUND on `.hud-faction-panel`'s resolved height. */
-    function factionPanelHeightUpperBoundPx(scale: number): number {
-      const badge = scaledPx(BADGE_SIZE_PX, scale) + 2 * BADGE_BORDER_PX
-      const gap = PANEL_GAP_PX * scale
-      const name = NAME_FONT_PX * NAME_LINE_HEIGHT_UPPER_BOUND + NAME_PADDING_TOP_PX * scale + NAME_BORDER_TOP_PX
-      return badge + gap + name
-    }
-
-    function barContentHeightPx(viewportHeightPx: number, scale: number): number {
-      return bottomBarHeightPx(viewportHeightPx, scale) - 1
-    }
-
-    it('1280×720 (desktop, scale 1) — badge is exactly 56+4=60px, byte-identical to before this fix', () => {
-      const scale = computeUiScale(1280, 720)
-      expect(scale).toBe(1)
-      expect(scaledPx(BADGE_SIZE_PX, scale) + 2 * BADGE_BORDER_PX).toBe(60)
-      const panel = factionPanelHeightUpperBoundPx(scale)
-      const content = barContentHeightPx(720, scale)
-      expect(panel).toBeLessThan(content)
-    })
-
-    it('393×852 (phone portrait, scale 0.5) — fits, even under the pessimistic upper bound', () => {
-      const scale = computeUiScale(393, 852)
-      const panel = factionPanelHeightUpperBoundPx(scale)
-      const content = barContentHeightPx(852, scale)
-      expect(panel).toBeLessThan(content)
-    })
-
-    it('852×393 (phone landscape, the WORST case) — badge shrinks from 60px to 35px; panel fits with ≈11.7px to spare even under the pessimistic upper bound', () => {
-      const scale = computeUiScale(852, 393)
-      expect(scale).toBeCloseTo(0.545833, 5)
-      expect(scaledPx(BADGE_SIZE_PX, scale)).toBe(31)
-      const panel = factionPanelHeightUpperBoundPx(scale)
-      const content = barContentHeightPx(393, scale)
-      expect(panel).toBeCloseTo(52.82, 1)
-      expect(content).toBeCloseTo(64.5, 5)
-      expect(panel).toBeLessThan(content)
-    })
-  })
+  // [Iteration 16] The `fit arithmetic — FactionPanel against --bottom-h` block that used to sit
+  // here is deleted with the component it measured. Its QUESTION — "does the bottom-left panel fit
+  // in the band below `.hud-left-rail`'s own bottom edge, at every reference viewport?" — is a real
+  // one and got harder, not easier: the replacement card is much taller than a badge plus a name.
+  // It is asked and answered in `hud/left/playerCardLayout.test.ts`, which is where the card's
+  // container-relative geometry can actually be expressed.
 
   // ── 3. Drift alarm: pin the COUNT of bare (non-calc()) px literals per file ─────────────────────
   //
@@ -638,27 +580,12 @@ describe('live device defect — bottom-HUD contents scale with var(--ui-scale)'
       // [Iteration 14, M7] gap/flex/transition only — no dimensional literal.
       'EventCardsInPlay.css': 0,
       'TechnologiesInPlay.css': 0,
-      // name font-size 10px; name border-top 1px. [Live feedback follow-up] Down from 4: the two
-      // PHONE_MEDIA_QUERY threshold literals (767.98px, 479.98px) are GONE along with the whole
-      // phone-compaction rule this file used to carry — see FactionPanel.css's own header for why
-      // it was removed (the panel no longer shares the left cluster's width budget, so it no
-      // longer needs to compact for it). `phoneViewport.test.ts`'s `PHONE_STYLESHEETS` list is
-      // updated in the same commit to drop this file.
-      'FactionPanel.css': 2,
-      // [Iteration 14, M2, new file] font-size 12px ([live feedback follow-up] enlarged from 11px,
-      // see InventoryButton.css's own header); border 1px; the two PHONE_MEDIA_QUERY threshold
-      // literals. [Live feedback follow-up #2 — mobile, "the inventory button is very small, does
-      // not have text and is barely visible"] Up from 4 to 10 — the phone branch no longer just
-      // hides the label, it also gives the button a literal (unscaled, on purpose) ~44x44 touch
-      // target (min-width: 44px, min-height: 44px — 2 more) and a small dot-grid icon glyph
-      // (width: 16px, height: 16px, background-size: 8px 8px — 4 more, the last one matching
-      // twice) in its place. See that file's own header for the width-budget arithmetic.
-      'InventoryButton.css': 10,
-      // [Iteration 14, M3 rewrite] border 1px + outline 2px + outline-offset 2px; worker-cluster
-      // gap 1px; workers-icon filter (1px + 2px); workers-count (15px, appears twice) + text-shadow
-      // (1px + 2px, appears twice); value font calc(28px) + text-shadow (4px + 1px + 2px);
-      // depletion-badge (13px) + filter (1px + 2px) — 20 tokens total
-      'ResourceSummary.css': 20,
+      // [Iteration 16] `'FactionPanel.css': 2` removed — the file is deleted. Its replacement,
+      // `hud/left/PlayerCard.css`, is deliberately NOT added to this table: this alarm counts bare
+      // px literals as a proxy for "a dimension that forgot to scale by --ui-scale", and that proxy
+      // does not apply to a stylesheet whose dimensions are container-relative by design. The
+      // equivalent guard there is `hud/left/playerCardLayout.test.ts`'s own sweep, which asserts the
+      // inverse property (no bare dimensional px at all outside borders/hairlines).
     }
 
     it.each(Object.entries(EXPECTED_BARE_PX_COUNT))('%s has exactly the reviewed number of bare px literals', (file, expected) => {

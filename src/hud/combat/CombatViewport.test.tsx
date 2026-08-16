@@ -166,7 +166,23 @@ describe('CombatViewport — the open path (doc 08 §8: a component gated on a c
     // the direct check for doc 08 §8's crash class at the COMPOSITION level: it would fail if any one
     // of the five ever regressed to rendering nothing for a perfectly ordinary battle, even though
     // `CombatChrome`'s own wrapper divs (checked above) would still be present either way.
-    useCombatStore.getState().openCombat(battleState())
+    //
+    // [Staging-disappears task] `battleState()` stages nothing, and a staging panel with nothing
+    // staged now legitimately renders `null` — so this composition check has to hand each side a
+    // staged unit to still be asking its original question ("is the child WIRED", not "does the child
+    // have content today"). The deliberate `null` is a separate, directly-owned contract, pinned in
+    // `CombatStagingArea.test.tsx`; conflating the two here would let a genuinely unwired panel hide
+    // behind the new empty-state rule.
+    const staged = battleState()
+    useCombatStore.getState().openCombat({
+      ...staged,
+      units: {
+        ...staged.units,
+        u3: { id: 'u3', owner: 'p1', unitDefId: 'MARINE', race: 'terran', assist: false },
+        u4: { id: 'u4', owner: 'p2', unitDefId: 'ZERGLING', race: 'zerg', assist: false },
+      },
+      staging: { viewer: ['u4'], opponent: ['u3'] },
+    })
     mount()
     expect(document.querySelector('.hud-combat-header')).not.toBeNull()
     expect(document.querySelector('.hud-combat-staging--opponent')).not.toBeNull()
@@ -384,6 +400,9 @@ describe('pointer-events source of truth — the click-through chain (doc 10 §3
   const combatCss = readFileSync(resolve(__dirname, 'CombatViewport.css'), 'utf8')
   const modulesCss = readFileSync(resolve(__dirname, 'CombatModulesStrip.css'), 'utf8')
   const handsCss = readFileSync(resolve(__dirname, 'CombatHands.css'), 'utf8')
+  // [Staging-disappears task] Band 2's own content wrapper, the `auto` half of its new
+  // click-through pair — the same relationship `modulesCss`/`handsCss` above already carry.
+  const stagingCss = readFileSync(resolve(__dirname, 'CombatStagingArea.css'), 'utf8')
 
   it('the chrome overlay is pointer-events: none — the map/canvas convention', () => {
     expect(combatCss).toMatch(/\.hud-combat__chrome\s*{[^}]*pointer-events:\s*none/)
@@ -411,9 +430,20 @@ describe('pointer-events source of truth — the click-through chain (doc 10 §3
     expect(handsCss).toMatch(/\.hud-combat-hands\s*{[^}]*pointer-events:\s*auto/)
   })
 
-  it('band 2 (staging) is untouched by item 7 — still no pointer-events override, still no background removed', () => {
+  // [Staging-disappears task] Was: "band 2 (staging) is untouched by item 7 — still no
+  // pointer-events override". Item 7 skipped band 2 because band 2 always had two opaque panels
+  // filling it, so there was nothing to click through TO. `CombatStagingArea.tsx` now renders `null`
+  // for a side with nothing staged (the maintainer's "the staging areas should disappear when all
+  // units are placed"), so band 2's 21vh can be entirely empty for most of a battle — and an empty
+  // `pointer-events: auto` band would go on swallowing clicks aimed at the farthest skirmish row
+  // beneath it. Band 2 now joins the item-7 chain on exactly the terms bands 4/5 are pinned on above.
+  it('band 2 (staging) now joins the item-7 chain — none on the container, auto on the panel itself', () => {
     const stagingRule = /\.hud-combat__band--staging\s*{([^}]*)}/.exec(combatCss)?.[1] ?? ''
-    expect(stagingRule).not.toMatch(/pointer-events/)
+    expect(stagingRule).toMatch(/pointer-events:\s*none/)
+    // H7: the band still keeps its own height. The camera fit is solved against this band column's
+    // geometry, so hiding the PANELS must never collapse the BAND.
+    expect(stagingRule).toMatch(/flex-basis:\s*var\(--combat-staging-h\)/)
+    expect(stagingCss).toMatch(/\.hud-combat-staging\s*{[^}]*pointer-events:\s*auto/)
   })
 })
 

@@ -5,6 +5,7 @@ import { HudOverlay } from './hud/HudOverlay'
 import { FactionTheme } from './hud/useFactionTheme'
 import { UiScale } from './hud/UiScale'
 import { FullscreenGesture } from './hud/FullscreenGesture'
+import { OrientationGate } from './hud/OrientationGate'
 
 function App() {
   return (
@@ -32,6 +33,10 @@ function App() {
               reads useUiStore/usePlacementStore imperatively rather than needing anything
               EngineProvider seeds. Renders nothing, attaches no listener at all on desktop. */}
           <FullscreenGesture />
+          {/* [Iteration 16 follow-up] Landscape-only on handhelds — asks for the real
+              `screen.orientation.lock` where it exists, and covers the app with a rotate-me gate
+              where it does not (every iOS browser). See `platform/orientationLock.ts`. */}
+          <OrientationGate />
           <MapViewport />
           <HudOverlay />
         </EngineProvider>

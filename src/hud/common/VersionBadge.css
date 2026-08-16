@@ -1,13 +1,16 @@
+/* [Iteration 16 follow-up] No longer `position: fixed` in the top-left corner — this readout moved
+   into the top-bar menu's popover (see `VersionBadge.tsx`'s header for why). It is an ordinary flow
+   child there, so it only needs its own type treatment and a rule that separates it from the menu
+   items above it. */
 .hud-version-badge {
-  position: fixed;
-  top: var(--space-2);
-  left: var(--space-2);
   font-family: var(--console-font);
   font-size: 10px;
   line-height: 1;
   color: #6b7280;
   user-select: none;
   pointer-events: none;
-  /* Sits inside TopBar's own visual strip but is an independent overlay (like PlayBoundary) —
-     no z-index needed: it never occupies the same screen region as any interactive chrome. */
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: right;
 }

@@ -1,18 +1,132 @@
 .hud-left-rail {
   position: fixed;
-  left: 0;
+  /* [Iteration 16] `left: var(--safe-left)`, not `left: 0` with the inset spent as PADDING.
+     This is the fix for a margin the maintainer reported three times — most recently as "on mobile
+     there still is this weird margin. NOT FIXED. Maybe some iOS/Safari deadzone?" — and it really
+     was iOS-only, which is why it never reproduced in headless Chromium here.
+
+     `--safe-left` is `env(safe-area-inset-left)`. It is `0px` on desktop and on a phone in
+     PORTRAIT, and up to ~59 CSS px on a notched iPhone in LANDSCAPE — where the rail's own phone
+     breakpoint (`max-height: 479.98px`) fires. Spent as `padding-left` (the shape this rule had
+     since Iteration 13 M6) that inset did two bad things at once: it SHRANK the card, by eating a
+     fixed slice of a `--rail-w` box, and it left that slice visible as blank panel background — a
+     gap on the screen edge with the cards pushed off it. At device-pixel-ratio 3 that is ~177
+     physical pixels of empty chrome, which is exactly what the report's screenshot showed.
+
+     Offsetting the whole rail instead keeps the card at its full `--rail-w` and moves it clear of
+     the cutout in one step, with nothing left behind to read as a margin. The rail's own background
+     is gone too (see the bottom of this rule), so there is no panel to show a gap in the first
+     place. */
+  /* ⚠️⚠️ `--safe-left` IS NOT IN THIS EXPRESSION, AND MUST NOT BE ADDED BACK. Read this before
+     "fixing" the cards' left edge again — it has now been changed three times.
+
+     `--safe-left` is `env(safe-area-inset-left)`. It is `0px` on desktop and on a phone in
+     PORTRAIT — and 44-59 CSS px on a notched iPhone in LANDSCAPE, which since the orientation gate
+     landed (`platform/orientationLock.ts`) is the ONLY orientation this app is played in on a
+     handheld. At device-pixel-ratio 3 that is ~180 physical pixels of empty space between the
+     screen edge and the first card. That is the margin the maintainer reported, three times.
+
+     The two earlier attempts each fixed a different half of it and neither fixed the offset:
+       1. `padding-left: calc(... + var(--safe-left))` — the original shape. Both SHRANK the card
+          (it ate a fixed slice of a `--rail-w` box) and left the slice visible as blank panel.
+       2. Moving the term to `left` stopped the shrinking, and kept the offset exactly as it was,
+          because the inset IS the offset. Fixing the wrong half.
+
+     Dropping it entirely is the fix, and it follows a precedent already set in this codebase for
+     the same reason: `hud/PlayBoundary.css` dropped `--safe-left`/`--safe-right` from its own frame
+     on a maintainer report of a gap in landscape, reasoning that *"insets exist to keep controls
+     reachable, not shrink the canvas/frame"*. The same applies here with one addition — a notch
+     overlaps only its own narrow strip at the very screen edge, and these cards carry their own
+     internal padding, so the readout stays legible under it. The one genuinely interactive card
+     (`.player-card--local`, the Inventory toggle) is in the BOTTOM-left corner, which no notch
+     reaches.
+
+     What remains is `--hud-gap` alone: 8px at `--ui-scale: 1`, and a deliberate alignment with the
+     viewport frame's own inset (maintainer: "move the player cards just a little bit further in so
+     their borders align with the viewport border"), not a safe-area concession. */
+  left: var(--hud-gap);
   /* Iteration 13, M6 (doc 02 §1.3): TopBar's own height grew by `--safe-top`
      (`hud/top/TopBar.css`) — the rail's `top` follows it so the rail starts exactly where the
      (now possibly taller) bar ends, instead of sliding under it. `0px` on desktop. */
-  top: calc(var(--topbar-h) + var(--safe-top));
+  /* [Iteration 16 follow-up] The rail starts at the FRAME's own top edge, not below the top bar
+     (maintainer: *"the first player card should be placed at the very top"*). It can, now that the
+     viewport frame spans the whole screen: the top bar's own contents are a CENTRED phase strip and
+     a RIGHT-aligned menu button, so the top-left corner it used to reserve is empty. That recovers
+     a full `--topbar-h` of vertical room, which is what the five-opponent case below needs most. */
+  top: calc(var(--safe-top) + var(--hud-gap));
   width: var(--rail-w);
   /* Iteration 13, M1: `dvh` fills to the true bottom edge under a sliding mobile address bar —
      see src/index.css's `#app-root` comment (doc 02 §1.2, hazard H6).
      Iteration 13, M6: both edge insets (`--safe-top`/`--safe-bottom`) are subtracted too, so the
      rail's bottom edge still lands exactly at BottomBar's (now possibly taller, `--safe-bottom`-
      grown) top edge rather than running under it. `0px` on desktop — byte-identical. */
-  height: calc(100dvh - var(--topbar-h) - var(--safe-top) - var(--bottom-h) - var(--safe-bottom));
-  pointer-events: auto;
+  /* Iteration 16: the bottom reserve is `max(--bottom-h, --player-card-h)`, not `--bottom-h` alone.
+     The bottom-left corner of this same screen column now holds a full `.player-card--local`
+     (`hud/left/PlayerCard.css`) rather than `FactionPanel`'s badge-and-name, and at two of the four
+     reference viewports that card is TALLER than `--bottom-h` — so reserving only `--bottom-h`
+     would run this scrollable box down behind it, hiding the tail of the opponent list and eating
+     scroll gestures in the overlap. See `src/index.css`'s `--player-card-h` for where that height
+     comes from and why it is exactly computable; `playerCardLayout.test.ts` pins the arithmetic at
+     all four viewports. On a viewport where `--bottom-h` is the larger of the two (1920×1080,
+     393×852) this resolves byte-identically to the previous declaration. */
+  /* Named, because the card-fitting arithmetic below needs the same number. `--topbar-h` is no
+     longer subtracted (see `top` above); the two `--hud-gap` terms are this rail's own top inset and
+     the local card's matching bottom one. */
+  --rail-h: calc(
+    100dvh - var(--safe-top) - max(var(--bottom-h), var(--player-card-h)) - var(--safe-bottom) -
+      var(--hud-gap) * 2
+  );
+  height: var(--rail-h);
+
+  /* ── Fitting up to five opponents ──────────────────────────────────────────────────────────
+     Maintainer: *"we need to be able to accommodate for up to 5 players (+ the current player in
+     the bottom left)"*. Five cards at the full `--rail-w` need ~757px of column at 1280x720, and
+     the rail has ~557px — so at full width the fifth card is below the fold. The rail scrolls, so
+     nothing BREAKS, but "accommodate" means visible, not reachable.
+
+     So the cards shrink to fit when there are enough of them. `--rail-count` is set inline by
+     `LeftRail.tsx` (the one thing CSS cannot know here); everything else is the inverse of
+     `--player-card-h`'s own model, `h = 0.63·w + 26px`, solved for `w` against the height each card
+     may have:
+
+         per-card height  =  (--rail-h - (n - 1) gaps) / n
+         fitting width    =  (that - 26px) / 0.63
+
+     `min()` with `100%` means this only ever SHRINKS: with two or three opponents the fitting width
+     exceeds the rail and the cards stay full size, byte-identical to before. And because
+     `--player-card-h` is an upper BOUND on the real height, inverting it yields a conservative
+     width — the cards are guaranteed to fit rather than approximately fit.
+
+     Two corrections the first cut needed, both found by measuring the real five-card column rather
+     than trusting the algebra:
+       - the rail's OWN vertical padding comes off first (`--rail-h` sizes the border box, the cards
+         stack in the content box), hence the `- var(--space-2) * 2`;
+       - the inverse uses a LARGER intercept than `--player-card-flat`'s own value (`+ 8px`). That
+         token is a bound fitted over 134-280px-wide cards, and its residual grows as the card
+         narrows (at 97px it under-predicted the real height by ~2px). The extra absorbs that, and
+         over-shrinking is the safe direction here exactly as over-reserving is there.
+     Both terms are TOKENS, not literals, because the phone branch redefines them: a phone card has
+     no buildings column and no module grid, so it is roughly a third shorter for the same width, and
+     solving against the desktop model there shrank a landscape phone's cards to 74px. See
+     `src/index.css`'s `--player-card-ratio`. */
+  --rail-fit-card-w: calc(
+    (
+        (var(--rail-h) - var(--space-2) * 2 - (var(--rail-count, 3) - 1) * var(--space-2)) /
+          var(--rail-count, 3) - (var(--player-card-flat) + 8px)
+      ) / var(--player-card-ratio)
+  );
+  /* [Iteration 16 follow-up] `none`, not `auto` — maintainer: *"the space between the player cards
+     does not accept touch input for the map"*. This is the SAME defect `BottomHud.css` already
+     carries a postmortem for ("a cluster is pointer-events: none — its box is layout, not a hit
+     area"), and it arrived here for the same reason: this rail used to be an opaque panel, where
+     swallowing every event in its column was correct, and it is now an invisible track over a
+     full-width map, where it is not. Its box spans the whole left column, so the gaps between cards
+     and everything below the last one were dead to map pans.
+
+     Scrolling survives: `pointer-events: none` removes hit-testing on THIS element, not
+     scrollability. A touch that lands on a card hit-tests to the card (which re-enables `auto`
+     below) and then finds this box as its nearest scrollable ancestor, exactly as before. */
+  pointer-events: none;
   overflow-y: auto;
   /* Iteration 13, M3 (doc 02 §3) — ⚠️ corrected after the merged build was tested on a phone
      (maintainer ruling; see the `#app-root` block in `src/index.css` for the full statement and
@@ -27,12 +141,22 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  /* Iteration 13, M6 (doc 02 §1.3): additive safe-left inset on the one edge this panel actually
-     touches (the screen's left edge) — `0px` on desktop. */
-  padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--rail-inset, var(--space-2)) + var(--safe-left));
+  /* `flex-start`, so a shrunk card sits against the rail's left edge (aligned with the viewport
+     frame) rather than being stretched back to the rail's full width. */
+  align-items: flex-start;
+  /* No horizontal padding at all any more. The `--safe-left` term moved to `left` (see the top of
+     this rule); the composition inset it used to sit beside is gone with the rail's background —
+     an inset exists to hold content off a panel's edge, and there is no panel. Vertical padding
+     stays: it is the gap above the first card and below the last, inside a scroll box. */
+  padding: var(--space-2) 0;
   box-sizing: border-box;
-  background: linear-gradient(180deg, var(--chrome-bg) 0%, rgba(11, 14, 20, 0.85) 100%);
-  border-right: 1px solid rgba(58, 208, 176, 0.25);
+  /* [Iteration 16] NO background and NO border. The maintainer's ask: *"extend the viewport (map)
+     over the entire width of the screen. The player cards should hover as UI elements in / over the
+     map viewport."* The rail used to paint a full-height gradient panel with an accent hairline
+     down its right edge, which is precisely what made this column read as chrome the map stopped
+     at, rather than as cards floating on top of it. The rail is now an invisible layout track: it
+     still positions and scrolls the cards, and each card brings its own translucent panel
+     (`PlayerCard.css`'s `.player-card__body`), so the map shows through between and around them. */
 }
 
 /* [maintainer, live device] *"Player cards: on the left side, the player cards are still very
@@ -50,14 +174,42 @@
    `0px` in portrait and on desktop. Written as a `var()` override on the existing expression so the
    rail's padding stays computed in one declaration.
 
-   ⚠ This recovers 4px of a 62px content box — real, and not on its own a fix for "very cropped".
-   The remaining squeeze is `--rail-w`'s floor, which is a deliberate desktop-derived minimum and a
-   separate decision to take (raising it costs the map its width on the one axis a portrait phone has
-   least of). Flagged rather than quietly bundled in.
+   ⚠️ [Iteration 16 — THIS RULE NEVER APPLIED.] It was written against `.hud-rail`. The element is
+   `.hud-left-rail` (`LeftRail.tsx`), and no `.hud-rail` exists anywhere in this codebase — so the
+   selector matched nothing and the margin the maintainer reported was never actually removed. It
+   was reported again, in the same words, against the Iteration 16 cards ("on mobile there is some
+   weird margin on the side"), which is what surfaced the typo. Fixed here, and the padding now goes
+   to zero on BOTH horizontal edges on a phone rather than only the left: the right one is the same
+   composition inset for the same reason, and it costs the same scarce pixels.
+
+   `--safe-left` STAYS, and is the reason this is `--rail-inset: 0px` rather than `padding-left: 0`:
+   on a landscape iPhone that inset is what keeps the cards out of the display cutout, and it is
+   `0px` in portrait and on desktop.
 
    Same thresholds as every other phone rule — `hud/common/phoneViewport.ts` owns the numbers. */
-@media (max-width: 767.98px), (max-height: 479.98px) {
-  .hud-rail {
-    --rail-inset: 0px;
-  }
+/* [Iteration 16] The rule that used to live here is GONE, not moved: it set `--rail-inset: 0px` to
+   drop the rail's horizontal composition inset on a phone, and that inset no longer exists at ANY
+   viewport (see the `padding` declaration above). There is nothing left for a phone branch to
+   special-case, so this file no longer carries the shared phone media query at all —
+   `hud/common/phoneViewport.test.ts`'s `PHONE_STYLESHEETS` drops its entry in the same commit. */
+
+/* The fitted width, applied. `min()` so this is a cap and never a stretch — see `--rail-fit-card-w`
+   above for the arithmetic and for why it is inert at small opponent counts. Scoped to the RAIL's
+   cards: `.player-card--local` sits in the bottom-left corner on its own and is sized by
+   `--rail-w` directly (`PlayerCard.css`), because nothing stacks below it. */
+.hud-left-rail .player-card {
+  /* `max(...)` is a LEGIBILITY FLOOR, and it is the one case where the rail goes back to scrolling.
+     Fitting-by-shrinking has a limit: five opponents on a 393px-tall landscape phone solve to a 26px
+     card, which is not a readout, it is a smudge. Below 110px the card stops being worth fitting, so
+     the rail keeps it at 110 and scrolls instead — and the large view (`PlayerCardOverlay.tsx`) is
+     there for reading any one of them properly. The floor never binds at the counts that matter: at
+     five opponents on a 1280x720 desktop the fit solves to 105px and the floor rounds it up to 110,
+     which still stacks to 524px inside a 549px column. */
+  width: min(100%, max(110px, var(--rail-fit-card-w)));
+  flex-shrink: 0;
+}
+
+/* Only the cards themselves are a hit area — see the `pointer-events` note on the rail above. */
+.hud-left-rail > * {
+  pointer-events: auto;
 }

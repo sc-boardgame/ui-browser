@@ -29,8 +29,29 @@
      `--safe-left`/`--safe-right` are `0px` on any device without a notch (desktop included), so
      this is inert there either way — byte-identical before and after this fix. Top/bottom are
      unchanged, still additive, for the reason above. */
-  top: calc(var(--topbar-h) + var(--safe-top) + var(--hud-gap));
-  left: calc(var(--rail-w) + var(--hud-gap));
+  /* [Iteration 16 follow-up] `--topbar-h` is GONE from this term. Maintainer: *"stretch the
+     viewport border over the ENTIRE screen now (move phases at the top and the menu button inside
+     of the viewport border)"*. The frame used to start below the top bar, which made the bar read
+     as chrome sitting OUTSIDE the play area; it now frames the whole screen and the bar's own
+     contents float inside it, exactly as the player cards and the bottom clusters already do.
+     `hud/top/TopBar.css` grows a matching `--hud-gap` inset in the same commit so the phase strip
+     and the menu button sit inside this border rather than on it. */
+  top: calc(var(--safe-top) + var(--hud-gap));
+  /* [Iteration 16] `--hud-gap`, not `calc(var(--rail-w) + var(--hud-gap))`. Maintainer's ask:
+     *"extend the viewport (map) over the entire width of the screen. The player cards should hover
+     as UI elements in / over the map viewport."*
+
+     The MAP itself was already full-bleed and always has been (`index.css`'s `.map-viewport
+     { inset: 0 }`); what stopped short of the left edge was this frame, and what LOOKED like the
+     map's boundary was the left rail's own opaque background panel. Both are gone: the rail no
+     longer paints anything (`hud/left/LeftRail.css`), and this frame now starts one `--hud-gap` from
+     the screen edge like its right side already did. The player cards float over the map inside it,
+     exactly as the bottom HUD's card clusters already do.
+
+     `--safe-left` is deliberately NOT added back here, for the reason the block above records: this
+     frame is decorative and `pointer-events: none`, so a display cutout has nothing to make
+     unreachable, and insets exist to keep controls reachable rather than to shrink a canvas. */
+  left: var(--hud-gap);
   right: var(--hud-gap);
   /* Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §2.3): the map now runs to
      the bottom edge — there is no bar to clear, only floating clusters that are allowed to overlap

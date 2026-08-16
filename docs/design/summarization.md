@@ -1102,6 +1102,325 @@ visible answer, not a mechanical fix. Measured green bar: `npm test` → **322 f
 passing, 269 skipped**, from a 321-files/7122-passing baseline; `npx tsc -b` clean, `npm run lint`
 silent, `npm run build` exit 0.
 
+**Iteration 16 — the player cards.** The maintainer's own design
+([`../agents/tasks/iteration16/playercard-design.png`](../agents/tasks/iteration16/playercard-design.png))
+replaced BOTH per-player surfaces at once: `hud/left/PlayerOverviewCard.tsx` (the rail's opponent
+card) and `hud/bottom/FactionPanel.tsx` (the local player's bottom-left badge + name), both deleted,
+both now `hud/left/PlayerCard.tsx` — one component, two placements (`variant="rail" | "local"`,
+the latter rendered by the new `hud/bottom/LocalPlayerCard.tsx` in `FactionPanel`'s exact box). One
+component serves both because **every number on the card is a public wire fact**, so an opponent's
+card is not a reduced version of your own; it is the same card. It shows: hero icon, conquest-point
+count over the `conquestpoint-empty` token, orders-left-this-round over that leader's own face-down
+order-token cap (Planning Phase only), player name, then a five-chip row — workers / minerals / gas /
+combat cards in hand / event cards held — a module-space grid, and a buildings column whose tiles
+hover-title `"<name> (stage <level>)"`.
+
+The old card could only show a name, a hero badge and a conquest number because those were the only
+per-player facts `PlayerSummary` carried; the wire had carried the rest all along. Seven optional
+fields were added (`ordersRemaining`, `workersAvailable`, `resources`, `combatCardsInHand`,
+`eventCardsDrawn`, `moduleCounts`, `buildingLevels`) and projected for **every** player in
+`projectView.ts`. Three things there are worth knowing before touching it: `PlanningFrame.pending`
+is the round's whole remaining **placement schedule**, one entry per placement WITH REPEATS
+(`RoundQuery.fullPlacementSchedule`; `PlanningApplier.java:37` pops index 0) — so a player's orders
+left is a count of his occurrences, not `pending.length` and not a membership test; the two card
+sidecars `PlayerView.handSizes` and `drawnEventCardCounts` **deliberately omit the viewer** (engine
+`PlayerView.java:269`/`:296` — "already visible in full"), so read naively the LOCAL player's own
+card reports 0 combat cards and undercounts his event cards on every view forever while every
+opponent's looks right, and both are compensated at the lookup; and `PlayerResourceStat` is
+`{available, depletionExtra}` — capacity minus placed workers, floored PER card, plus the permanent
+resources every player owns, and separately the force-mine headroom (`RES-BG-070`/`090`/`100`:
+2 / 1 / 0 for an undepleted / partially / fully depleted card, permanents never — `RES-BG-060`).
+
+Two art families were needed and neither existed as its own file: the crystal and gas discs are
+sub-rectangles of the shared `resourcemarkers.jpg` cost strip, and the face-down order token is the
+BOTTOM cap of every per-leader `orders/<leader>/build.jpg` — the same file and cap the 3D order
+markers already use (`orderMarkerAssets.ts`'s `ORDER_MARKER_BACK_SOURCE_KIND`), cropped in CSS
+rather than through a fourth offline `buildArtCrop.mjs` pass. All rects were MEASURED (decoded
+pixels, then the crop rendered and eyeballed), the discipline `moduleBaseFrontCrop.ts` established
+after this repo was burned three times by a guessed threshold producing a silently wrong crop.
+`conquestpoint-empty.png` and one event-deck card back are newly copied by `prep-assets.mjs`.
+
+**The card departs from doc 03 §2.4's `calc(Npx * var(--ui-scale))` idiom on purpose** and this is
+the one thing an agent must read before editing `PlayerCard.css`: it is authored in the design PNG's
+own pixel space and scaled by CSS **container queries** (`container-type: inline-size`, `--pcu =
+100cqw / 490`), because it must fill `--rail-w` — itself a `clamp()` of a `--ui-scale` term AND a
+`vw` term — and then fill it again in a different place. Adding `--ui-scale` terms would double-scale
+it. `--rail-w` widened for it (`clamp(140px·s, 12.5vw, 220px·s)` → `clamp(190px·s, 16vw, 280px·s)`;
+the phone-portrait cost, 17.8% → 24.2% of the viewport, is stated in that token's own note), and a
+new `--player-card-h` token exists because the card is several times taller than the badge it
+replaced: at three of the four reference viewports it exceeds `--bottom-h`, so `LeftRail.css` now
+reserves `max(--bottom-h, --player-card-h)` rather than running its own scroll box down behind the
+card. That token's `0.77` is an upper bound over four heights measured in headless Chromium against
+the real component — a first attempt that summed the stylesheet's numbers instead was wrong by a
+quarter, because it missed that the buildings column runs the full body height beside the name.
+Rendering the real component was also what caught two layout defects unit tests could not: the two
+portrait card chips towered over the round token chips (the row is now sized by a common HEIGHT), and
+flexible module fields made a 3-space Zerg card taller than a 5-space Terran one (now a fixed field
+size, so the card's height is race- and state-independent — which is what makes `--player-card-h`
+predictable at all).
+
+**Iteration 16, follow-up round** — four maintainer reports against the merged cards, all four real.
+
+*(1) "Only one of the buildings is shown."* `builtBuildings` filtered to built tracks, and a live
+player opens with only the free FIRST-track building — so the column rendered ONE row for most of a
+real game while looking correct in every fixture (the mock players are mid-game and have two or three
+tracks up). It is now `buildingRows`: a fixed three-slot readout, one row per track the race prints,
+built or not. *(2) "The title of the building should not be shown above it"* — a `''` art path used
+to fall back to a text tile; the name and stage are now `title`/`aria-label` only, and no building
+tile renders text at all. *(3) "When the first stage is not built yet, show stage 1 greyed out" and
+**"we ALWAYS want to show the correct asset"*** — the second half was the hard one, and the premise
+needed correcting: the box prints NO placeable marker for a FIRST-track stage 1 (no `barracks1` /
+`gate1` / `spawningpool1` anywhere in `assets/main/**`, `assets/!New/**` or `assets/old-replaced/**`),
+because that building is installed free at faction choice and never purchased — and the Inventory UI
+does not have one either, since `buildingsModulesRoster.ts` shows `builtLevel + 1` (a fresh player's
+Buildings page shows Barracks **2**). The art exists in exactly one place: drawn into the first
+building bay on each `playarea-<leader>.jpg` faction sheet. New `hud/build/firstBuildingCrop.ts`
+records a hand-measured PROPORTIONAL crop per leader (proportional because two of the six sheets are
+1024×1024 letterboxed reductions rather than ~6600×5050 scans, and the three races' bay positions
+genuinely differ), `prep-assets.mjs` crops them into the SAME `markers/buildings/<leader>/
+<stem>1-front.png` name every other tile resolves through, and `buildingTileFileForLevel` — a sibling
+of `buildingMarkerFileForLevel`, deliberately NOT a widening of it, since the raw-scan callers
+(`buildModels.tsx`, `StagingCanvas`) would 404 on a file that only exists as a `-front.png` — hands
+it to the card. Net effect: every (race, track, reachable level) now resolves to real art on disk,
+asserted exhaustively, and an unbuilt track shows that building's stage 1 under a
+`grayscale/brightness` filter. *(4) "On mobile there is some weird margin on the side and the cards
+are too small."* Both halves were real and independent. The margin traced to a **pre-existing
+two-year-old typo**: `LeftRail.css`'s phone rule — written for an earlier report of the same margin,
+in the same words — targeted `.hud-rail`, and the element is `.hud-left-rail`, so it had never once
+applied; fixed, and now zeroing both horizontal insets rather than only the left. The size was
+`--rail-w` flooring at 95px on a 393px phone for a card designed at 490px, and it could not be fixed
+from the desktop expression because BOTH of its terms shrink on a narrow screen. New `--rail-w-phone:
+min(40vw, 34vh)` (the height term is what stops a landscape phone handing the rail 341px of its 852)
+takes the card from 86px to 152px wide there — at the stated cost of 40% of a portrait phone's width,
+flagged in the token's own note as the one knob to turn. Alongside these, an unrequested fifth item
+the maintainer then asked for: *"the player card whose turn it is should be marked somehow... maybe a
+small label 'Their turn' in the border"* — the active card now gets a thick ring in its own faction
+accent (not a fixed red: a red ring on the red player says nothing) drawn as a `box-shadow` spread so
+priority moving between players costs no layout, plus a label notched into the ring's BOTTOM edge
+("Their turn", or "Your turn" on your own card — the only string on this card that depends on who is
+looking). The bottom edge because the top one is crowded by three overlapping tokens; a first cut
+placed it top-right and it sat across the first building tile. Every one of the five was verified by
+rendering the real component in headless Chromium, which is also what caught the label collision and
+forced a third re-measurement of `--player-card-h` (now `0.63·w + 26px`). Measured green bar:
+**333 files / 7370 tests passing, 269 skipped**; `npx tsc -b` clean, `npm run lint` silent,
+`npm run build` exit 0.
+
+**Iteration 16, second follow-up round** — eight more maintainer items, several of which turned out
+to be about the HUD's shape rather than the card's.
+
+*Card detail.* Module fields are now capped-and-shrinkable (`flex: 1 1 0` with a `max-width`) rather
+than fixed-basis, so a hypothetical SIXTH module space stays on one row at a smaller size instead of
+wrapping — wrapping would make the card taller for those races only, which is exactly the
+content-independence `--player-card-h` is built on. The conquest, order, mineral and gas icons had
+black backgrounds because the first cut CSS-cropped the raw packed scans in place; they are now
+offline-processed alpha-keyed PNGs (`playerCardIconJobs` + `processPlayerCardIcon`), which also
+retires `spriteStyle` and gets the card plain `<img>`s. The worker chip gained a leading corner
+number for the Unavailable Workers pool (new public `PlayerSummary.workersUnavailable`). A latent
+trap surfaced while wiring that: `position: absolute; inset: 0` does NOT stretch a REPLACED element,
+so the order token — correct as a background div — rendered at its intrinsic 256px and burst out of
+the card the moment it became an `<img>`; caught by rendering, not by any test.
+
+*The building crops were wrong, twice.* First they were tall inner-panel rectangles while the printed
+stage-2/3 markers are wide trapezoids, so the column read as one screenshot stacked on two markers;
+re-measured to frame the whole bay at the markers' own proportions (terran 2.02, protoss 1.69, zerg
+1.94), each rendered side by side against that leader's own stage-2 marker before being written down.
+
+*HUD shape.* The bottom HUD's LEFT CLUSTER is gone entirely — both members were removed by the same
+round (`ResourceSummaryPanel`, "the new player cards replace it"; `InventoryButton`, "pressing the
+own player card should open the inventory"), so `centreClusterInsets` lost its left-cluster term and
+`leftClusterContentWidthPx` was deleted. Neither deletion was clean: `ResourceSummaryPanel` also
+hosted `ResourceModal`, which is not a readout at all but the **worker-placement surface every Build
+and Research order is paid through** — removing it would have silently deleted the ability to pay for
+anything, so it lives on as `ResourceModalHost`; and `InventoryButton` mounted `BuildOverlay`, now
+mounted by `BottomHud` directly. The local card became the Inventory TOGGLE (`role="button"` +
+`aria-pressed`, Enter/Space, opponents inert). The map now runs the full width: `PlayBoundary`'s
+frame starts at `--hud-gap` instead of after the rail, and `.hud-left-rail` lost its background and
+border entirely — that opaque panel, not the map, was what made the column read as chrome.
+
+*The mobile margin, third report, finally root-caused.* It never reproduced in headless Chromium
+because it was iOS-only: `--safe-left` (`env(safe-area-inset-left)`, up to ~59 CSS px on a notched
+iPhone in LANDSCAPE, where the rail's own `max-height` breakpoint fires) was spent as the rail's
+`padding-left`. That both shrank the card and left the slice visible as blank panel — ~177 physical
+pixels at DPR 3, which is what the report's screenshot showed. Moved to `left`, so the rail offsets
+instead of shrinking. The same round found that `LeftRail.css`'s earlier phone rule — written for an
+earlier report of this identical margin — had targeted `.hud-rail` while the element is
+`.hud-left-rail`, and had therefore never applied at all.
+
+*Landscape lock.* Answered honestly rather than literally: a page cannot rotate a phone. Safari
+implements no `screen.orientation.lock` at any version, and the manifest's `orientation` hint needs
+an installed PWA — which this app deliberately does not ship. So `platform/orientationLock.ts` +
+`hud/OrientationGate.tsx` do both halves: ask for the real lock on Android once `<FullscreenGesture/>`
+has made the document fullscreen (the spec requires it), and cover the app with a rotate-me gate
+everywhere else — which is also what covers Android in the window BEFORE that first tap, the reason
+the gate is deliberately not gated on the lock API's absence.
+
+**Iteration 16, third follow-up round** — and one of these is a three-time regression worth reading
+before touching the rail.
+
+*⚠️ THE LEFT MARGIN, root-caused at the third report.* `--safe-left` (`env(safe-area-inset-left)`) is
+`0px` in portrait and 44–59 CSS px on a notched iPhone in LANDSCAPE — which, since the orientation
+gate landed, is the only orientation this app runs in on a handheld. At DPR 3 that is ~180 physical
+pixels of blank space before the first card. The first fix moved it from `padding-left` to `left`,
+which stopped the card SHRINKING and left the offset exactly as it was — fixing the wrong half.
+Dropping the term entirely is the fix, following the precedent `PlayBoundary.css` already set for its
+own frame ("insets exist to keep controls reachable, not shrink the canvas"). `playerCardLayout.test
+.ts` now guards it in both files; it must not come back.
+
+*The frame is the whole screen.* `PlayBoundary` lost its `--topbar-h` term, and `TopBar` gained a
+matching `--hud-gap` inset so the phase strip and menu button sit INSIDE the border rather than above
+it. The rail starts at that frame's own top edge — recovering a full `--topbar-h` of column, which is
+what the five-opponent case needed — and the cards' left/bottom edges align with the frame's insets.
+The version readout moved out of the (now occupied) top-left corner into the bottom of the top-bar
+menu.
+
+*Five opponents.* The rail now shrinks its cards just enough to fit `--rail-count` of them without
+scrolling, by inverting `--player-card-h`'s own height model. Two corrections the algebra needed,
+both found by measuring the real column rather than trusting it: the rail's own vertical padding
+comes off first, and the inverse uses a larger intercept (`34px` vs the bound's `26px`) because that
+bound's residual grows as the card narrows. Measured at 1280×720 with five seeded opponents: cards
+105×94, `scrollHeight === clientHeight`. At two or three opponents the cap never binds and the cards
+are byte-identical to before.
+
+*Two more.* The rail is `pointer-events: none` with only the cards re-enabling it — its box spans the
+whole left column, and once it stopped being an opaque panel, swallowing every event in the gaps
+between cards became a bug (the same postmortem `BottomHud.css` carries for its own clusters). And
+the stage-1 building crops were wrong a second time, in FORM rather than content: measured against
+the real markers, those are trapezoids on alpha (aspect 2.21, 65% opaque) while the crops were solid
+rectangles (aspect 1.70–2.02, 100%). They are now masked with each race's OWN stage-2 marker alpha
+and resized to its exact dimensions, so the two are identical in shape, aspect and transparency and
+differ only in the pixels inside the trapezoid.
+
+**Iteration 16, fourth follow-up round — the phone card shows less, larger, and gains a large view.**
+On a phone the rail's cards now DROP their buildings column and module grid, pull the conquest and
+order tokens in beside the hero (`space-between` spread them to the card's far edge, which reads as
+three unrelated things), and get bigger for it — `--rail-w-phone` 40vw/34vh → 46vw/40vh, affordable
+precisely because the card is a third shorter without those two rows. A new LARGE VIEW
+(`state/playerCardStore.ts` + `hud/left/PlayerCardOverlay.tsx`) renders the SAME `<PlayerCard>` at
+`variant="large"`, centred over everything — and the "on mobile WITH buildings and modules" half of
+the ask falls out of the variant rather than needing a branch: the phone rules hide those rows for
+`:not(.player-card--large)`.
+
+Two design decisions worth stating. **Clicking partitions by whose card it is**: an opponent's opens
+the large view, the viewer's own still opens the Inventory (an earlier explicit instruction) — one
+gesture cannot do both, and an opponent has no inventory, so the two asks do not actually conflict.
+And **the card-height model became a pair of tokens** (`--player-card-ratio`/`--player-card-flat`)
+with a phone branch, because a phone card is a genuinely different shape (measured 0.374·w + 27.3 vs
+0.601·w + 21.7) and BOTH `--player-card-h` and the rail's card-fitting inverse have to solve against
+the same one — reading the desktop model on a phone shrank a landscape phone's cards to 74px. The
+fitting cap also gained a 110px legibility floor: five opponents on a 393px-tall landscape phone
+solve to a 26px card, which is not a readout, so below that the rail scrolls instead and the large
+view is what you read a card in.
+
+A follow-up correction to that same round: **a click anywhere in the large view now closes it**,
+the card included. The first cut routed dismissal through the backdrop alone and deliberately let
+clicks on the card through, reasoning that a card-wide close target would swallow touch scrolling —
+withdrawn, because this card does not scroll (it is sized to fit the viewport on both axes). The
+labelled Close button stays inside it regardless: an `onClick` on a `<div>` is not a focusable,
+screen-reader-announced control, and the click-anywhere behaviour is an affordance on top of one,
+not a replacement for it.
+
+**The phone card, compacted twice more.** Two rounds of "there is too much space" traced to the same
+kind of cause each time. First, the chips row: `flex: 1 1 0` gave all five chips an EQUAL share, but
+three are round tokens and two are portrait card backs whose art is only ~0.65 as wide as it is tall
+— so each of those two sat centred in a box a third wider than itself, and the leftover showed up as
+exactly the two gaps reported (token-to-card, card-to-card). `flex: 0 0 auto` sizes each chip to its
+own art; the row went from filling its 171px to needing 113px, and `--rail-w-phone` took the
+difference (46vw/40vh → 42vw/36vh). Then the identity band: a phone card spent one strip on the hero
+and a second line on the name, for what is really one row. The hero shrank and the conquest/order
+markers moved down onto the name's own line, collapsing the two — card height 87px → 71px at 393×852.
+
+That last one is the one place in this component where CSS could not do the job: the two marker slots
+are different flex containers, and no `order`/`display`/`position` value moves a node between them.
+Hence `hud/common/usePhoneViewport.ts`, a deliberate and narrow exception to this codebase's own
+"CSS decides visibility, not React" rule, documented as such in its own header. `display: contents`
+on the marker group is what keeps the DESKTOP card byte-identical: the group must not exist as a box
+there, or the top strip's three-way `space-between` becomes a two-way one and the conquest token
+slides off centre. And the markers are PINNED RIGHT on the name's line rather than following it —
+both were built, and pinned-right won on the maintainer's ruling: a column of cards is scanned by
+position, and a marker that wanders card to card defeats that.
+
+**A third pass on the phone card, and a `pointer-events` guard.** The large view was reported as
+un-closable by click, on both platforms. `.player-card-overlay` never re-enabled `pointer-events`
+against `.hud-overlay`'s `none`, which is the standard trap here — and the reason its render tests
+could not see it is that **jsdom implements no hit-testing at all**: `element.click()` dispatches
+straight at the node, `pointer-events` and all. Fixed, and `PlayerCardOverlay.test.tsx` gained a
+CSS-text "pointer-events source of truth" block plus a sweep over every surface this iteration mounts
+under `.hud-overlay`. Verified in a real browser with `elementFromPoint`, which is the instrument
+jsdom cannot be; an attempt to reproduce the failure by reverting the one line did NOT reproduce, so
+the fix is recorded as correct-by-mechanism and verified-working rather than as a confirmed root
+cause.
+
+The phone card then lost the dead space to the right of its chips. Once each chip sized to its own
+art, the row needed 3 squares + 2 card backs + 4 gaps = 299 design px inside a 470-wide body: 36% of
+the card had nothing in it, and the right-pinned markers made that emptiness visible. It cannot be
+fixed by shrink-wrapping (`container-type: inline-size` computes the card's width WITHOUT its
+contents, so `fit-content` collapses) nor by narrowing `--rail-w` (every term is in `--pcu`, so the
+empty fraction is invariant under scaling) — only by changing the PROPORTION. The chips grew to
+104·pcu, exactly filling the body, and `--rail-w-phone` came down 42vw/36vh → 30vw/26vh to keep the
+rendered icons right. Net: 165×71 → **118×73** at 393×852, with LARGER icons than the wider card had.
+The conquest/order markers were enlarged too, and that needed the same lesson stated twice: sized in
+`--pcu`, a first pass at 56·pcu rendered at exactly the px the old 40·pcu had, because the card had
+shrunk by the same factor — "larger" has to be judged in rendered pixels, not in the number in the
+stylesheet. Measured green bar: **333 files / 7394 tests passing, 269 skipped**; `npx tsc -b` clean,
+`npm run lint` silent, `npm run build` exit 0.
+
+**Two combat-UI asks landed on top of all of the above** — on a branch
+(`worktree-combat-ui-staging-cardflip`) that forked from `iteration16` *before* the second follow-up
+round above and was merged in after it, so the two touched disjoint files and the merge was a
+documentation-only conflict. Both are the same shape — a surface that used to stay on screen saying
+nothing now leaves — and both gated on a fact the codebase already owned rather than on a new step
+enumeration.
+Full as-built account: [`ui-design/15-combat-viewport.md`](./ui-design/15-combat-viewport.md) §15.14.
+
+*(1) "The staging areas should disappear when all units are placed (skirmishes are built and
+confirmed)."* The ask's two clauses name one fact the engine already has: `state/combatModel.ts`'s
+`supportAssignmentComplete` is a verbatim port of `BattleQuery.supportAssignmentComplete:206-208`
+(`unassignedSupportCandidates(...).isEmpty()`), and its whole body reduces here to
+`s.staging[side].length === 0` — so `CombatStagingArea.tsx` returns `null` for a side with nothing
+staged and the panel leaves at exactly the moment the engine calls that side's placement complete. No
+step gate, and **per side**, so the side that confirms first loses its panel while the other keeps
+dragging. Three things fell out of it: the BAND keeps its frozen `--combat-staging-h` height (H7 —
+`combatSceneLayout.ts`'s camera fit is solved against the band column, and `distance` is fixed at
+battle open), so nothing in the 3D scene moves; band 2 finally joins item 7's click-through chain
+(`pointer-events: none` on the band, `auto` on the panel — it had been skipped originally *because*
+it was always full of opaque panels, and an emptied one would have gone on swallowing clicks aimed at
+the farthest skirmish row underneath it); and a **splash wreck keeps its panel alive by construction,
+not by exception** — a wreck is a `staging[side]` member like any other unit, and the staging panel is
+the only place an unassigned casualty is ever drawn, so the same count that hides a finished panel is
+the one that keeps a wreck's panel mounted through `RESOLVE_SPLASH_DAMAGE`. The count read is the RAW
+array, before the mid-drag/pair-draft render skips, so dragging a side's last unit out never deletes
+the panel underneath its own gesture. The `No units staged` hint an earlier visual-alignment pass had
+added went with the element, CSS rule and all.
+
+*(2) "After confirming card placement, the own cards should flip on the backside (show backside of
+cards only) until the skirmish is resolved."* The first change ever made to `combatCardFace.ts`'s
+**own** branch, and deliberately **not a redaction change** — the id is in hand and stays there,
+`PlayerView` never redacted a player's own card. It is presentation: a committed card lying face-up
+reads as still-mine-to-move. A sixth parameter, `concealOwn`, is consulted in exactly one branch
+(`own && cardId !== null && !faceUp`), and `CombatCardSlots.tsx` derives it as
+`combatCardPlacementSide(state) !== 'viewer'` — `combatDrop.ts`'s already-ported answer to "may the
+viewer drop a card on a slot right now" (`BattleDecider.currentCardPlacementContext`,
+`BattleDecider.java:2661-2697`). That single predicate covers every case the ask names, including one
+nobody asked about: a step-7 Cancel-replacement the viewer personally owes reopens the window, so a
+card they are being asked to replace is visible while they choose. **"Until the skirmish is resolved"
+needed no code at all** — the `SkirmishCardsRevealed` reveal branch and the `resolvedRows` gate both
+`return` before `combatCardFace()` is consulted, so the flip ends per ROW, exactly when that row
+resolves, not as a whole-battle mode. A card the engine forced face-up at placement (Advanced
+Reconnaissance / Parasite) is exempt: it is public, and concealing it would hide from its owner
+something their opponent is already looking at — a lie in the one direction this file's honesty rule
+never had to guard. One test-writing trap worth carrying forward: a card back is a *filled* card in
+the DOM, so counting rendered meshes cannot tell a flip from a no-op; a pre-existing sanity line in
+`CombatCardSlots.test.tsx` had been doing exactly that while claiming to assert "still renders
+face-up", and went on passing after the behaviour beneath it changed. Assert card faces by TEXTURE.
+
+Measured green bar after the merge into `iteration16` (i.e. both of these plus the second follow-up
+round above): **332 files / 7640 tests passing, 0 skipped**; `npx tsc -b` clean (app and test
+projects), `npm run lint` silent, `npm run build` exit 0. ⚠ The **0 skipped** is not a change in the
+suite — it is what this repo's asset-dependent tests do when `public/assets/` is actually populated.
+The same commits measured **269 skipped** on a fresh worktree that had no git-lfs assets checked out,
+which is why several green bars above quote that number instead; `fix/asset-tests-skip-without-assets`
+is the mechanism, and neither count indicates a regression in the other direction.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital
@@ -1460,8 +1779,12 @@ src/
                                  sibling here too, in Iter. 2 only)
     PlayBoundary.tsx           — ACTIVE: CSS-fixed green frame
     top/TopBar.tsx              — phase strip + menu (no-op popover)
-    left/LeftRail.tsx, PlayerOverviewCard.tsx — opponent cards (excludes local player; badge now
-                                  renders real heroArt via FactionBadge's imageSrc prop, [Iter. 2])
+    left/LeftRail.tsx, PlayerCard.tsx — opponent cards (excludes local player). [Iter. 16]
+                                  `PlayerCard` REPLACES `PlayerOverviewCard.tsx` (deleted) and, via
+                                  `bottom/LocalPlayerCard.tsx`, `bottom/FactionPanel.tsx` (deleted)
+                                  — one card, two placements, see the Iteration 16 paragraph above.
+                                  Siblings: `playerCardModel.ts` (module grid + buildings column),
+                                  `playerCardArt.ts` (asset paths + measured sprite rects).
     bottom/                       — BottomBar (7 segments: FactionPanel, BuildableUnits,
                                      ModuleSlots, ResourceSummaryPanel, EventCardsInPlay, CardHand,
                                      DrawDiscardPiles — CardHand rejoined the row in [Iter. 2.1],

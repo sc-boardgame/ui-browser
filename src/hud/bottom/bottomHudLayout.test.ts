@@ -123,20 +123,33 @@ describe('pointer-events source of truth — the click-through chain in the gaps
     expect(rootMatch, 'could not find the .hud-bottom-hud root element in BottomHud.tsx').toBeTruthy()
     const body = rootMatch?.[1] ?? ''
     const topLevelDivs = body.match(/<div className="hud-bottom-hud__cluster[^"]*"/g) ?? []
-    expect(topLevelDivs.length).toBe(3)
+    expect(topLevelDivs.length).toBe(2)
   })
 })
 
 describe('BottomHud.tsx — cluster order and membership (M1 does not touch any child component)', () => {
-  const tsx = readFileSync(resolve(BOTTOM_DIR, 'BottomHud.tsx'), 'utf8')
+  // [Iteration 16] Comment-stripped, which every assertion in this block silently needed all along:
+  // `BottomHud.tsx`'s own header names both the components and the cluster class in prose, so a
+  // raw-text `indexOf` here was reading the DOCUMENTATION's ordering, not the JSX's. That is not
+  // hypothetical — the previous `<FactionPanel` assertion below kept passing for exactly that
+  // reason after the component was deleted. Same `stripComments` this file already uses for CSS.
+  const tsx = stripComments(readFileSync(resolve(BOTTOM_DIR, 'BottomHud.tsx'), 'utf8'))
 
-  it('renders the three clusters in DOM order left, centre, right — the order z-order relies on (02 §6: right paints over centre)', () => {
-    const leftIdx = tsx.indexOf('hud-bottom-hud__cluster--left')
+  // [Iteration 16 follow-up] TWO clusters now, not three. The LEFT one is gone entirely: both of
+  // its members were removed by the same round of maintainer asks (the resource overview, "the new
+  // player cards replace it"; the Inventory button, "pressing the own player card should open the
+  // inventory"), and an empty positioned box would still sit over the map and still feed the centre
+  // cluster's inset arithmetic. Centre-before-right is the half of the ordering that carries the
+  // z-order meaning (02 §6: right paints over centre), and it is unchanged.
+  it('renders the surviving clusters in DOM order centre, right — the order z-order relies on (02 §6: right paints over centre)', () => {
     const centreIdx = tsx.indexOf('hud-bottom-hud__cluster--centre')
     const rightIdx = tsx.indexOf('hud-bottom-hud__cluster--right')
-    expect(leftIdx).toBeGreaterThan(-1)
-    expect(centreIdx).toBeGreaterThan(leftIdx)
+    expect(centreIdx).toBeGreaterThan(-1)
     expect(rightIdx).toBeGreaterThan(centreIdx)
+  })
+
+  it('the left cluster is gone — no element carries its class any more', () => {
+    expect(tsx).not.toContain('hud-bottom-hud__cluster--left')
   })
 
   // [Live feedback, iteration 14 follow-up] This used to assert "resource overview FIRST, ahead
@@ -145,30 +158,38 @@ describe('BottomHud.tsx — cluster order and membership (M1 does not touch any 
   // rendered BEFORE the left cluster div (see `BottomHud.tsx`'s own header, item 1). The left
   // cluster's own order also inverted on request ("swap places of inventory button and resource
   // overview" — item 3): it is now the Inventory button first, the resource overview second.
-  it('FactionPanel renders as a bare child of .hud-bottom-hud, BEFORE the left cluster div — not inside it', () => {
-    const factionIdx = tsx.indexOf('<FactionPanel')
-    const leftClusterIdx = tsx.indexOf('hud-bottom-hud__cluster--left')
-    expect(factionIdx).toBeGreaterThan(-1)
-    expect(leftClusterIdx).toBeGreaterThan(-1)
-    expect(factionIdx).toBeLessThan(leftClusterIdx)
+  // [Iteration 16] `<FactionPanel />` is replaced by `<LocalPlayerCard />` (the local player's own
+  // copy of `hud/left/PlayerCard.tsx`); it keeps the exact structural position this test was
+  // written for. Matched on the JSX ELEMENT (`<LocalPlayerCard`, followed by `/` or whitespace)
+  // rather than on the bare name, because `BottomHud.tsx`'s own header comment names both
+  // components in prose — the previous form of this assertion was satisfied by that comment alone,
+  // which is how it kept passing after the component it named had already been deleted.
+  it('LocalPlayerCard renders as a bare child of .hud-bottom-hud, not inside a cluster', () => {
+    const localCardIdx = tsx.search(/<LocalPlayerCard\s*\//)
+    expect(localCardIdx).toBeGreaterThan(-1)
+    const centreIdx = tsx.indexOf('hud-bottom-hud__cluster--centre')
+    expect(localCardIdx).toBeLessThan(centreIdx)
   })
 
-  it('the left cluster renders the Inventory button FIRST, ahead of the resource overview (swapped, live feedback follow-up)', () => {
-    const buttonIdx = tsx.indexOf('<InventoryButton')
-    const resourceIdx = tsx.indexOf('<ResourceSummaryPanel')
-    expect(buttonIdx).toBeGreaterThan(-1)
-    expect(resourceIdx).toBeGreaterThan(buttonIdx)
+  it('FactionPanel is gone entirely — no element of that name is rendered any more', () => {
+    expect(tsx).not.toMatch(/<FactionPanel\s*\//)
   })
+
 
   // [Iteration 14, M2] `BuildableUnits`/`ModuleSlots` are deleted outright (item 2 of the ask —
   // docs/agents/tasks/iteration14/01-current-state.md §3); `BuildableUnits`' surviving Inventory
   // button lives on as `InventoryButton`. Seven components render here now (was eight), plus the
   // resource modal `ResourceSummaryPanel` renders — eight total, not nine.
-  it('all eight components (seven rendered here + the resource modal rendered by ResourceSummaryPanel) are present', () => {
+  it('every component this container is responsible for mounting is present', () => {
     for (const name of [
-      'FactionPanel',
-      'InventoryButton',
-      'ResourceSummaryPanel',
+      // [Iteration 16] was `FactionPanel` — same slot.
+      'LocalPlayerCard',
+      // [Iteration 16 follow-up] `InventoryButton` and `ResourceSummaryPanel` are deleted; what
+      // survives of each is a modal host rendered here directly — `BuildOverlay` (the Inventory
+      // itself, now opened by pressing the local player card) and `ResourceModalHost` (the
+      // worker-placement surface every Build/Research order is paid through).
+      'BuildOverlay',
+      'ResourceModalHost',
       'EventCardsInPlay',
       'TechnologiesInPlay',
       'CardHand',
@@ -232,19 +253,8 @@ describe('HudOverlay.tsx — the rename is wired through (M1 owns exactly one im
   })
 })
 
-describe('BottomHud.tsx — left-cluster child order ([live feedback, iteration 14 follow-up], was M2, docs/agents/tasks/iteration14/06-milestones.md M2)', () => {
-  it('renders InventoryButton, ResourceSummaryPanel in that order — swapped from the original M2 order, and FactionPanel is no longer a member at all', () => {
-    const tsx = readFileSync(resolve(BOTTOM_DIR, 'BottomHud.tsx'), 'utf8')
-    const leftBlock = tsx.match(/hud-bottom-hud__cluster--left">([\s\S]*?)<\/div>\s*<div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--centre"/)?.[1] ?? ''
-    expect(leftBlock).not.toMatch(/<FactionPanel\b/)
-    const order = ['InventoryButton', 'ResourceSummaryPanel']
-    const indices = order.map((name) => leftBlock.indexOf(`<${name}`))
-    for (const idx of indices) expect(idx).toBeGreaterThan(-1)
-    for (let i = 1; i < indices.length; i++) {
-      expect(indices[i]).toBeGreaterThan(indices[i - 1]!)
-    }
-  })
-})
+// [Iteration 16 follow-up] The `left-cluster child order` describe block that used to close this
+// file is deleted with the cluster itself — see the note on the cluster-order test above.
 
 // This block used to assert the OPPOSITE — "`--hand-shift-left` still exists and still works" —
 // which was M1 done-when #5, and which said so in its own title: *"M6 deletes it, not this

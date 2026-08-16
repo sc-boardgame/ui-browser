@@ -54,7 +54,8 @@ function readIndexCss(): string {
 // ── Pure mirrors of the CSS tokens involved (index.css) ───────────────────────────────────────
 
 function railWPx(vw: number, scale: number): number {
-  return Math.min(Math.max(140 * scale, 0.125 * vw), 220 * scale)
+  // [Iteration 16] Widened for the redesigned player card (`src/index.css`'s own note).
+  return Math.min(Math.max(190 * scale, 0.16 * vw), 280 * scale)
 }
 
 function topbarHPx(vh: number, scale: number): number {
@@ -113,9 +114,9 @@ describe('live device defect — PlayBoundary frame reaches the screen edges on 
   describe('PlayBoundary.css', () => {
     it('left/right no longer add --safe-left/--safe-right; top is unchanged; bottom no longer reads --bottom-h (Iteration 14, M1)', () => {
       const css = readOwnedCss('PlayBoundary.css')
-      expect(css).toContain('left: calc(var(--rail-w) + var(--hud-gap));')
+      expect(css).toContain('left: var(--hud-gap);')
       expect(css).toContain('right: var(--hud-gap);')
-      expect(css).toContain('top: calc(var(--topbar-h) + var(--safe-top) + var(--hud-gap));')
+      expect(css).toContain('top: calc(var(--safe-top) + var(--hud-gap));')
       // [Iteration 14, M1] Item 1 removes the bar this frame used to clear — the frame's bottom
       // edge is now just the notch/home-indicator inset plus breathing room.
       expect(css).toContain('bottom: calc(var(--safe-bottom) + var(--hud-gap));')
@@ -151,9 +152,9 @@ describe('live device defect — PlayBoundary frame reaches the screen edges on 
       expect(after.right).toBeCloseTo(before.right, 10)
       expect(after.top).toBeCloseTo(before.top, 10)
       expect(after.width).toBeCloseTo(before.width, 10)
-      expect(before.left).toBeCloseTo(168, 5) // 160 (--rail-w) + 8 (--hud-gap)
+      expect(before.left).toBeCloseTo(212.8, 5) // 204.8 (--rail-w, widened in iteration 16) + 8 (--hud-gap)
       expect(before.right).toBeCloseTo(8, 5)
-      expect(before.width).toBeCloseTo(1104, 5)
+      expect(before.width).toBeCloseTo(1059.2, 5)
       // [Iteration 14, M1] `bottom` is now DELIBERATELY different — item 1 drops the `--bottom-h`
       // term from this one formula (02 §2.3). `--safe-bottom` is 0px here (no notch), so `after`
       // resolves to `--hud-gap` alone.
@@ -196,13 +197,13 @@ describe('live device defect — PlayBoundary frame reaches the screen edges on 
       const before = playBoundaryBefore(852, 393, safe)
       const after = playBoundaryAfter(852, 393, safe)
 
-      expect(before.left).toBeCloseTo(110.867, 2) // 106.5 (--rail-w) + 0 + 4.367 (--hud-gap)
+      expect(before.left).toBeCloseTo(140.687, 2) // 136.32 (--rail-w, iteration 16) + 0 + 4.367 (--hud-gap)
       expect(before.right).toBeCloseTo(48.367, 2) // 44 (--safe-right) + 4.367
-      expect(before.width).toBeCloseTo(692.767, 2)
+      expect(before.width).toBeCloseTo(662.946, 2)
 
       expect(after.left).toBeCloseTo(before.left, 5) // left was already correct (--safe-left was 0)
       expect(after.right).toBeCloseTo(4.367, 2) // --hud-gap only
-      expect(after.width).toBeCloseTo(736.767, 2)
+      expect(after.width).toBeCloseTo(706.946, 2)
 
       expect(after.width - before.width).toBeCloseTo(NOTCH_PX, 5)
       // Top genuinely needs --safe-top: it stays in the formula and stays unchanged by this fix.
@@ -220,13 +221,13 @@ describe('live device defect — PlayBoundary frame reaches the screen edges on 
       const before = playBoundaryBefore(852, 393, safe)
       const after = playBoundaryAfter(852, 393, safe)
 
-      expect(before.left).toBeCloseTo(154.867, 2) // 106.5 + 44 + 4.367
+      expect(before.left).toBeCloseTo(184.687, 2) // 136.32 + 44 + 4.367
       expect(before.right).toBeCloseTo(4.367, 2)
-      expect(before.width).toBeCloseTo(692.767, 2)
+      expect(before.width).toBeCloseTo(662.946, 2)
 
-      expect(after.left).toBeCloseTo(110.867, 2) // 106.5 (--rail-w) + 4.367 (--hud-gap) only
+      expect(after.left).toBeCloseTo(140.687, 2) // 136.32 (--rail-w) + 4.367 (--hud-gap) only
       expect(after.right).toBeCloseTo(before.right, 5) // right was already correct
-      expect(after.width).toBeCloseTo(736.767, 2)
+      expect(after.width).toBeCloseTo(706.946, 2)
 
       expect(after.width - before.width).toBeCloseTo(NOTCH_PX, 5)
     })

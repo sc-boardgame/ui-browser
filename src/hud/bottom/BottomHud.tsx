@@ -63,11 +63,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useGameStore } from '../../state/gameStore'
 import { useUiScale } from '../../state/uiScale'
 import { centreClusterInsets } from './centreClusterInsets'
-import { FactionPanel } from './FactionPanel'
-import { InventoryButton } from './InventoryButton'
+import { LocalPlayerCard } from './LocalPlayerCard'
+import { BuildOverlay } from '../build/BuildOverlay'
+import { ResourceModalHost } from './ResourceModalHost'
 import { EventCardsInPlay } from './EventCardsInPlay'
 import { TechnologiesInPlay } from './TechnologiesInPlay'
-import { ResourceSummaryPanel } from './ResourceSummaryPanel'
 import { CardHand } from './CardHand'
 import { DrawDiscardPiles } from './DrawDiscardPiles'
 import './BottomHud.css'
@@ -104,16 +104,30 @@ export function BottomHud() {
   return (
     <div className="hud-bottom-hud">
       {/* [Live feedback, iteration 14 follow-up, item 1] NOT a cluster — a bare child of this
-          (pointer-events: none) container, self-positioned via `FactionPanel.css`'s own
-          `position: fixed; left: 0; width: var(--rail-w)`. See that file's and this component's
-          own header comments for why it is deliberately outside the three floating clusters. */}
-      <FactionPanel />
-      <div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--left">
-        {/* [Live feedback, iteration 14 follow-up, item 3] Swapped: Inventory button first, then
-            the resource overview — was resource-overview-first (Q1's default, doc §1.3). */}
-        <InventoryButton />
-        <ResourceSummaryPanel />
-      </div>
+          (pointer-events: none) container, self-positioned via its own
+          `position: fixed; left: 0; width: var(--rail-w)`. See this component's own header for why
+          it is deliberately outside the three floating clusters.
+          [Iteration 16] `<FactionPanel />` (badge + leader name) is replaced here by
+          `<LocalPlayerCard />` — the local player's own copy of the redesigned
+          `hud/left/PlayerCard.tsx`, in the same screen box and with the same rationale. The
+          positioning declarations moved with it, into `PlayerCard.css`'s `.player-card--local`. */}
+      <LocalPlayerCard />
+      {/* [Iteration 16 follow-up] The bottom HUD's LEFT CLUSTER IS GONE — both of its members were
+          removed by the same round of maintainer asks, and an empty positioned box is worse than no
+          box (it still participates in the centre cluster's inset arithmetic and still sits over the
+          map). What each was and where it went:
+            - `<ResourceSummaryPanel />` — *"remove the resource overview in the bottom hud (the new
+              player cards replace it)"*. The READOUT is genuinely replaced: minerals, gas and
+              workers are all on every player card now, the viewer's own included. Its MODAL is not
+              a readout and is not replaced — it is the worker-placement surface every Build and
+              Research order is paid through — so it lives on as `<ResourceModalHost />` below.
+            - `<InventoryButton />` — *"remove the inventory button — instead pressing the own player
+              card should open the inventory"*. `<PlayerCard variant="local">` is now the trigger
+              (and a toggle); `<BuildOverlay />`, which that button also mounted, is mounted here
+              instead. It renders into the shared `<Modal>` portal, so its position in the tree was
+              never load-bearing — it only needs a live mount point. */}
+      <ResourceModalHost />
+      <BuildOverlay />
       <div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--centre" style={{ left: centreInsets.left, right: centreInsets.right, bottom: centreInsets.bottom }}>
         <EventCardsInPlay />
         <TechnologiesInPlay />
