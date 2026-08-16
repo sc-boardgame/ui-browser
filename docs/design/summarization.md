@@ -996,6 +996,73 @@ device script still has no executed record. Treat this iteration's touch/overflo
 as before this round: **implemented and unit-tested, not field-verified**, until that device pass
 actually happens.
 
+**Three touch defects reported from a real phone, and the first fix pass in this repo's history to
+be measured in a real browser rather than only unit-tested.** Iterations 13 and 14 built the whole
+mobile surface and closed with M12/M11 — the device run — deferred for lack of hardware; these three
+reports are what that gap looks like when it cashes out. The causes are three different things, and
+only one of them is what a reader would guess:
+
+**(1) *"the area above the inventory / resource overview does not accept touch input for moving the
+map; above the card hand it's the same thing."*** Not a touch bug at all — a hit area, equally broken
+with a mouse. `.hud-bottom-hud__cluster` was `pointer-events: auto`, and the CENTRE cluster's box
+spans the entire gap between the outer two, because `centreClusterInsets` sets both its `left` and
+its `right` so `.hud-event-cards` has a bounded scroll viewport. Measured at 393×852: a **393×53px
+band whose two children occupied 16px of it**, sitting directly above both the left cluster and the
+right cluster. It reads as touch-specific only because a phone is small enough that the bottom third
+is where a thumb goes. Fixed with the container/child `pointer-events` inversion `.hud-overlay` and
+`.hud-bottom-hud` already use one level up — a cluster is a LAYOUT box, only its children are hit
+areas. `bottomHudLayout.test.ts`'s *"every cluster re-enables `pointer-events: auto` on itself"* was
+inverted in the same commit, because that assertion is exactly what pinned the defect in place.
+
+**(2) *"in the inventory on the technology page, scrolling is very difficult — if the swipe starts on
+a card, drag and drop is automatically activated."*** Two co-operating causes, and fixing either
+alone helps nothing: `.build-model-tile` carried `touch-action: none` (Table 1's rule for every drag
+source) **and** all three tiles rendering that class called `startDrag` straight out of
+`onPointerDown`. Touching a tile *was* dragging it, and the browser was simultaneously forbidden to
+scroll instead — on a 393px phone the Inventory panel is ~86px wide and these tiles tile it, so no
+gesture was left that could mean "scroll". New `hud/common/dnd/useHoldToDragPress.ts` takes the
+maintainer's own suggested shape: a `'touch'`/`'pen'` press arms on a **hold** and abandons on
+travel, on lift, or on the browser claiming the gesture; a mouse calls straight through, byte-
+identical. Two decisions in it are worth carrying forward. Its hold is `LONG_PRESS_MS + 100`,
+**expressed as an offset rather than a number**, because `<Card>` already long-presses at
+`LONG_PRESS_MS` for its enlarge preview and two equal timers started in one event would race — as an
+offset the sequence is deterministic AND reads as an escalation (hold → see the card; keep holding →
+drag it). And it gates on `pointerType === 'touch' || 'pen'` — the **opposite polarity** to
+`useLongPressHover`, which no-ops on `'mouse'` — for two reasons: an unrecognised pointer must fall
+back to the pre-existing immediate behaviour (mis-classifying costs that hook a preview and would
+cost this one the drag itself), and a synthetic `PointerEvent` reports `pointerType: ''`, so under
+the other polarity every component test in the repo would silently start exercising a gesture no user
+performs. `.build-model-tile` becomes Table 1's one documented exception, with its own block: it is
+the only drag source there that lives inside a scroll container the same finger needs to scroll.
+
+**(3) *"on android devices, the drag and drop FROM the staging area onto the map does not work."***
+A bookkeeping gap **in the very table that exists to prevent it**. `touchAction.test.ts`'s Table 1
+says a drag source that is an R3F mesh inside a `<Canvas>` is "covered by the canvas row" — and lists
+the map canvas and the combat canvas, never the Staging canvas. Its `.build-model-tile` row was
+annotated as covering *"systems 3.3/3.4 — Build overlay tile drag / Staging → map placement"*, so the
+table read as complete while system 3.4's actual source had no row at all. `.staging-modal__drop
+canvas` therefore resolved `touch-action: auto`; Chrome took a finger drag there as a pan and
+cancelled the pointer around `useStagingItemPress`'s 4px threshold. A mouse is not subject to
+`touch-action`, which is why it worked on every desktop it was built on. **The generalizable lesson
+is not "add the row" — it is that a table with an escape clause ("covered elsewhere") needs the
+escape clause itself to be checkable**, and this one was a prose annotation nothing verified.
+
+**How they were found and confirmed, and what that is worth.** Headless Chromium at 393×852 with
+`Emulation.setTouchEmulationEnabled` and real `Input.dispatchTouchEvent` sequences over CDP —
+`elementFromPoint` for hit areas, the observed pointer-event stream for gesture arbitration, and a
+screenshot checksum to prove the camera actually moved. That is Blink's own input pipeline, so
+`touch-action`, gesture arbitration and `pointercancel` are the real implementations rather than
+jsdom's absent ones — genuinely stronger evidence than any touch claim in this repo has had. Every
+one of the three was reproduced *before* the fix and re-measured after; the before/after table is in
+[`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md). **It is still not M12:**
+headless Chromium on Linux is not an Android handset and is not Safari, and two of the three reports
+came from hardware this pass could not run on. One thing was observed during the pass and
+deliberately left alone because nobody reported it — at 393×852 the bottom HUD's left and right
+clusters **overlap by ~26px** (x 74–178 against x 152–389), which is a layout question with a
+visible answer, not a mechanical fix. Measured green bar: `npm test` → **322 files / 7139 tests
+passing, 269 skipped**, from a 321-files/7122-passing baseline; `npx tsc -b` clean, `npm run lint`
+silent, `npm run build` exit 0.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital
