@@ -262,22 +262,119 @@ describe("fit arithmetic — the local card against the rail's bottom reserve", 
   })
 })
 
+// ── 3b. The rail as a layout track ──────────────────────────────────────────────────────────
+
+describe('.hud-left-rail — an invisible track, not a panel', () => {
+  const railCss = stripComments(readFileSync(resolve(LEFT_DIR, 'LeftRail.css'), 'utf8'))
+  const railRule = railCss.match(/\.hud-left-rail\s*\{([^}]*)\}/)?.[1] ?? ''
+
+  it('paints nothing — no background, no border', () => {
+    expect(railRule).not.toMatch(/background/)
+    expect(railRule).not.toMatch(/border(?!-box)/)
+  })
+
+  // Maintainer: "the space between the player cards does not accept touch input for the map". The
+  // rail's box spans the whole left column; once it stopped being an opaque panel, swallowing every
+  // event in that column became a bug. Same postmortem `BottomHud.css` carries for its clusters:
+  // a layout box is not a hit area.
+  it('is pointer-events: none, with only the cards themselves re-enabling it', () => {
+    expect(railRule).toMatch(/pointer-events:\s*none/)
+    const childRule = railCss.match(/\.hud-left-rail\s*>\s*\*\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(childRule).toMatch(/pointer-events:\s*auto/)
+  })
+
+  it('still scrolls — pointer-events: none removes hit-testing on the box, not scrollability', () => {
+    expect(railRule).toMatch(/overflow-y:\s*auto/)
+    expect(railRule).toMatch(/touch-action:\s*pan-y/)
+  })
+})
+
+describe('the rail fits up to five opponents without scrolling', () => {
+  const railCss = stripComments(readFileSync(resolve(LEFT_DIR, 'LeftRail.css'), 'utf8'))
+
+  it('the fitting width is derived from --rail-h, the gaps, and the card-height model', () => {
+    expect(railCss).toContain('--rail-fit-card-w')
+    expect(railCss).toContain('var(--rail-count, 3)')
+    // The two corrections the first cut needed, both pinned so neither can quietly come back out:
+    // the rail's own vertical padding, and the larger intercept the inverse uses.
+    expect(railCss).toContain('var(--space-2) * 2')
+    expect(railCss).toContain('34px')
+  })
+
+  it('applies it as a CAP, never a stretch — small opponent counts keep full-size cards', () => {
+    expect(railCss).toMatch(/width:\s*min\(100%,\s*var\(--rail-fit-card-w\)\)/)
+  })
+
+  /** PURE mirror of `--rail-fit-card-w`, and of the card-height model it inverts. */
+  function fitCardWidthPx(railHeightPx: number, count: number, gapPx: number): number {
+    const perCard = (railHeightPx - gapPx * 2 - (count - 1) * gapPx) / count
+    return (perCard - 34) / 0.63
+  }
+  /** `--player-card-h`'s own model — the bound this inverse is the inverse OF. */
+  const cardHeightPx = (w: number) => 0.63 * w + 26
+
+  // MEASURED in headless Chromium against the real rail with five seeded opponents at 1280x720:
+  // rail 205x549, cards 105x94, `scrollHeight === clientHeight` (no overflow), last card's bottom
+  // 519 inside a column ending at 557. The arithmetic below reproduces that.
+  it('five opponents at 1280x720 fit inside the column, with real margin', () => {
+    const railH = 549
+    const gap = 8
+    const w = Math.min(204.8, fitCardWidthPx(railH, 5, gap))
+    expect(w).toBeGreaterThan(90)
+    expect(w).toBeLessThan(120)
+    const stack = 5 * cardHeightPx(w) + 4 * gap + gap * 2
+    expect(stack).toBeLessThanOrEqual(railH)
+  })
+
+  it('two or three opponents are unaffected — the cap never binds, so those cards stay full size', () => {
+    for (const count of [1, 2, 3]) {
+      expect(fitCardWidthPx(549, count, 8)).toBeGreaterThan(204.8)
+    }
+  })
+})
+
 // ── 4. Placement: the local variant takes over FactionPanel's exact box ────────────────────────
 
 describe('.player-card--local — the box FactionPanel used to occupy', () => {
   const localRule = cardCss.match(/\.player-card--local\s*\{([^}]*)\}/)?.[1] ?? ''
 
-  it("is fixed to the screen's left edge at the rail's own width, offset only by the safe-area inset", () => {
+  it("is fixed to the viewport frame's own left inset — --hud-gap, with NO --safe-left term", () => {
     expect(localRule).toMatch(/position:\s*fixed/)
-    // `left: var(--safe-left)` — NOT `left: 0` with the inset spent as padding, which is what left a
-    // visible gap on a notched iPhone in landscape. See `LeftRail.css`'s header.
-    expect(localRule).toMatch(/left:\s*var\(--safe-left\)/)
-    expect(localRule).not.toMatch(/padding-left/)
+    expect(localRule).toMatch(/left:\s*var\(--hud-gap\)/)
     expect(localRule).toMatch(/width:\s*var\(--rail-w\)/)
   })
 
-  it('is bottom-anchored on --safe-bottom, the same anchor the bottom HUD\'s clusters use', () => {
-    expect(localRule).toMatch(/bottom:\s*var\(--safe-bottom\)/)
+  // ⚠️ THE REGRESSION GUARD. `--safe-left` is 44-59 CSS px on a notched iPhone in landscape — the
+  // only orientation this app runs in on a handheld since the orientation gate landed — and at DPR 3
+  // that is ~180 physical px of blank space before the first card. It was reported as a left margin
+  // three times, and two earlier fixes each addressed a different half of it (first the card
+  // SHRINKING, when it was `padding-left`; then nothing, when it moved to `left` and kept the exact
+  // same offset). Neither this rule nor `.hud-left-rail`'s may carry the term again — see
+  // `LeftRail.css`'s `left` declaration for the full account and for the precedent
+  // (`PlayBoundary.css` dropped it from its own frame for the same reason).
+  it('carries NO --safe-left, in any form — the margin reported three times', () => {
+    expect(localRule).not.toContain('--safe-left')
+    expect(localRule).not.toMatch(/padding-left/)
+    const railRule = stripComments(readFileSync(resolve(LEFT_DIR, 'LeftRail.css'), 'utf8')).match(
+      /\.hud-left-rail\s*\{([^}]*)\}/,
+    )?.[1] ?? ''
+    expect(railRule).not.toContain('--safe-left')
+    expect(railRule).toMatch(/left:\s*var\(--hud-gap\)/)
+  })
+
+  // `--safe-bottom` is a different question and STAYS: the home indicator is a physical obstruction
+  // across the bottom edge, and this is the one card that is actually interactive (the Inventory
+  // toggle). The notch argument above does not transfer to it.
+  it('is bottom-anchored on --safe-bottom plus the frame inset', () => {
+    expect(localRule).toMatch(/bottom:\s*calc\(var\(--safe-bottom\) \+ var\(--hud-gap\)\)/)
+  })
+
+  it("the rail starts at the frame's own top edge — the first card is at the very top", () => {
+    const railRule = stripComments(readFileSync(resolve(LEFT_DIR, 'LeftRail.css'), 'utf8')).match(
+      /\.hud-left-rail\s*\{([^}]*)\}/,
+    )?.[1] ?? ''
+    expect(railRule).toMatch(/top:\s*calc\(var\(--safe-top\) \+ var\(--hud-gap\)\)/)
+    expect(railRule).not.toContain('--topbar-h)')
   })
 
   it('re-enables pointer events on itself — .hud-bottom-hud is pointer-events: none', () => {

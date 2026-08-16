@@ -22,7 +22,15 @@ export function LeftRail() {
   const opponents = selectOpponents(players, localPlayerId)
 
   return (
-    <div className="hud-left-rail" aria-label="Opponents">
+    // `--rail-count` is the one input the rail's card-fitting arithmetic cannot get from CSS: how
+    // many cards are about to stack in this column. `LeftRail.css` uses it to shrink the cards just
+    // enough that all of them fit without scrolling — the maintainer's "up to 5 players" case. See
+    // that file's `--rail-fit-card-w` block.
+    <div
+      className="hud-left-rail"
+      aria-label="Opponents"
+      style={{ ['--rail-count' as string]: Math.max(1, opponents.length) }}
+    >
       {opponents.map((player) => (
         <PlayerCard key={player.id} player={player} />
       ))}

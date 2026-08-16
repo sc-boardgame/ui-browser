@@ -99,7 +99,6 @@ import { FactionPicker } from './setup/FactionPicker'
 import { CombatViewport } from './combat/CombatViewport'
 import { EventCardTray } from './event/EventCardTray'
 import { EventCardStaging } from './event/EventCardStaging'
-import { VersionBadge } from './common/VersionBadge'
 import { CommonPlayArea } from './event/CommonPlayArea'
 import { OpponentPlayAreaPicker } from './event/OpponentPlayAreaPicker'
 
@@ -109,8 +108,9 @@ export function HudOverlay() {
       {/* Screen-fixed green frame (Phase 7, doc 04 §6.6) — rendered first (behind the
           panels in DOM/paint order); pointer-events:none throughout. */}
       <PlayBoundary />
-      {/* Build-time UI version readout (git tag) — see VersionBadge.tsx's own header. */}
-      <VersionBadge />
+      {/* [Iteration 16 follow-up] The build-version readout used to render here, fixed in the
+          top-left corner. It moved into the top-bar menu's popover (`hud/top/TopBar.tsx`) — that
+          corner is now the left rail's first player card. See VersionBadge.tsx's own header. */}
       <PopLayerProvider>
         <TopBar />
         <LeftRail />
