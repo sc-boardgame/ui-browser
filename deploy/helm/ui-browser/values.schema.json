@@ -105,6 +105,14 @@
           "description": "Path prefix the Route matches, e.g. /play when this SPA shares a host with the manager. Must agree with the image's UI_BASE_PATH build ARG. Empty = serve at the host root.",
           "pattern": "^(/.*)?$"
         },
+        "extraPaths": {
+          "type": "array",
+          "description": "Additional path prefixes on the same host routed to this app, each rendered as its own Route. Needed because the SPA builds some asset URLs at runtime (/assets/...) which Vite's base cannot rewrite.",
+          "items": {
+            "type": "string",
+            "pattern": "^/.+$"
+          }
+        },
         "tls": {
           "type": [
             "object",

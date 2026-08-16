@@ -49,4 +49,60 @@ spec:
     {{- toYaml . | nindent 4 }}
   {{- end }}
   wildcardPolicy: None
+{{- /*
+Additional path prefixes on the SAME host that must also reach this app.
+
+This exists for one concrete reason, and it is not a nicety. `vite build`'s `base` rewrites the URLs
+it can SEE — the module graph, and the references in `index.html`. It cannot rewrite a path the app
+BUILDS AT RUNTIME, and this SPA is full of them: the card, planet, hero and model URLs in
+`src/engine/**` are plain data, spelled `/assets/...` absolutely, on the assumption that the app owns
+its origin root. Under a base path those requests still go to `/assets/...` — which on a shared host
+is the MANAGER's territory, so they 404 and the map renders as a black screen with
+`Could not load /assets/models/WorldLR.obj`.
+
+So the app's shell is reached at `route.path` while its art is reached at these prefixes, which the
+image serves from the same web root either way (the nginx `rewrite` only strips `route.path`, so an
+unprefixed `/assets/...` falls straight through to `location /assets/`).
+
+Each entry becomes its own Route, because an OpenShift Route matches exactly one path.
+
+The durable alternative is to make the app base-path-aware — resolve every asset URL through
+`import.meta.env.BASE_URL` — after which this list can go away. That is a change across the game data
+and its tests, not a deployment change, which is why it is not this file's problem today.
+*/}}
+{{- range $index, $extra := .Values.route.extraPaths }}
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  {{- /* `/assets` -> `ui-browser-assets`: a stable name derived from the path, so adding or
+         removing a prefix never renames an unrelated Route. */}}
+  name: {{ include "ui-browser.fullname" $ }}-{{ $extra | trimPrefix "/" | replace "/" "-" }}
+  labels:
+    {{- include "ui-browser.labels" $ | nindent 4 }}
+    {{- with $.Values.route.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- $extraAnnotations := merge (dict) $.Values.route.annotations $.Values.commonAnnotations }}
+  {{- with $extraAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with $.Values.route.host }}
+  host: {{ . }}
+  {{- end }}
+  path: {{ $extra }}
+  to:
+    kind: Service
+    name: {{ include "ui-browser.fullname" $ }}
+    weight: 100
+  port:
+    targetPort: http
+  {{- with $.Values.route.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  wildcardPolicy: None
+{{- end }}
 {{- end }}
