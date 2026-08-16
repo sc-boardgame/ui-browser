@@ -85,6 +85,24 @@ route:
   # Must agree with the image's `UI_BASE_PATH` build ARG (default `/play/`), which is what Vite
   # baked into every asset URL in `index.html`. Nothing validates the pair — see the template.
   path: /play
+  # ── Prefixes this app ALSO owns on the shared host ─────────────────────────────────────────
+  # `/assets` is not decoration. Vite's `base` rewrites the URLs it can see — the module graph and
+  # `index.html` — and cannot rewrite one the app builds AT RUNTIME. This SPA is full of those: the
+  # card, planet, hero and model URLs in `src/engine/**` are plain data, written `/assets/...`
+  # absolutely, on the assumption that the app owns its origin root. Under `/play` those requests
+  # still go to `/assets/...`, which on this host belongs to the MANAGER — so every one 404s and the
+  # map paints a black screen (`Could not load /assets/models/WorldLR.obj`).
+  #
+  # Routing `/assets` here as well fixes it with no rebuild, and is safe because the manager serves
+  # nothing under it: its `public/` holds only `favicon.ico` and `icons/`, and Nuxt puts its own
+  # build output under `/_nuxt/`. Verified against the running deployment, not assumed.
+  #
+  # ⚠️ It does mean this app owns two prefixes on a host it shares. If the manager ever adds
+  # `public/assets/`, the two collide and the longest-path rule will not save you — they are the
+  # same length. The durable fix is to make this app base-path-aware (resolve asset URLs through
+  # `import.meta.env.BASE_URL`), after which this list can be emptied.
+  extraPaths:
+    - /assets
   # `edge` terminates TLS at the router with the default wildcard cert — the same posture every
   # other app on this cluster uses.
   # tls:
