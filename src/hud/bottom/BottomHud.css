@@ -19,14 +19,41 @@
 /* Shared cluster shape. Each cluster is `position: absolute` inside the (height-0) container
    above, anchored to the bottom safe-area line — `bottom: var(--safe-bottom)` replaces the old
    bar's `padding-bottom: var(--safe-bottom)`, same net effect (content stays clear of a notched
-   device's home indicator) via the mechanism `position: absolute` children actually need. */
+   device's home indicator) via the mechanism `position: absolute` children actually need.
+
+   ⚠ [live device defect — "the area above the inventory / resource overview does not accept touch
+   input for moving the map; above the card hand it's the same thing"] A cluster is a LAYOUT box,
+   not a hit area, and it is `pointer-events: none` for exactly the same reason `.hud-bottom-hud`
+   above is. The centre cluster is the one that made this visible: `centreClusterInsets` sets BOTH
+   its `left` and its `right` (see the comment on `--centre` below — it has to, so
+   `.hud-event-cards`' horizontal scroll has a bounded viewport), so its box spans the whole gap
+   between the outer two clusters — measured at 393x852 it is 393px wide and 53px tall while its
+   two children together occupy 16px of that. The other ~377px was a full-width transparent band
+   sitting directly above the left cluster and the right cluster, swallowing every map drag that
+   started in it. `align-items: center`/`flex-end` and `gap` leave smaller versions of the same
+   dead space in the outer two clusters.
+
+   The children opt back in one line below rather than each declaring it for itself: three of the
+   five already did (`.hud-hand`, `.resource-summary`, `.hud-faction-panel`), two did not, and a
+   rule per child is a rule per FUTURE child too — the failure mode being an element that renders
+   correctly and cannot be touched, which reads as a layout bug and is not one. This is the same
+   container/child inversion `.hud-overlay` (index.css) and `.hud-bottom-hud` above already use;
+   what is new is only that a cluster is now a container in that sense too, not a leaf. */
 .hud-bottom-hud__cluster {
   position: absolute;
   bottom: var(--safe-bottom);
-  pointer-events: auto;
+  pointer-events: none;
   display: flex;
   align-items: center;
   gap: var(--hud-gap);
+}
+
+/* The clusters' actual content — the only part of a cluster's box that is a hit area. A direct
+   child, not a descendant (`> *`): a child that wants a transparent region of ITS OWN to be
+   click-through still decides that for itself, exactly as `.hud-hand`'s header comment already
+   reasons about its resting footprint. */
+.hud-bottom-hud__cluster > * {
+  pointer-events: auto;
 }
 
 /* Left cluster: the Inventory button + the resource overview. Anchored past the LeftRail, same
