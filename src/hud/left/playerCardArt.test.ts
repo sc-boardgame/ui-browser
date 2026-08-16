@@ -4,35 +4,39 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   CONQUEST_POINT_ART,
+  CONQUEST_POINT_SOURCE_ART,
   CONQUEST_POINT_SOURCE_FILE,
   EVENT_CARD_BACK_ART,
   EVENT_CARD_BACK_SOURCE_FILE,
-  ORDER_TOKEN_BACK_RECT,
-  RESOURCE_MARKER_RECT,
-  WORKER_ICON_RECT,
-  orderTokenBackRect,
-  spriteAspect,
-  spriteStyle,
+  ORDER_TOKEN_BACK_CROP,
+  RESOURCE_DISC_CROP,
+  RESOURCE_ICON_ART,
+  WORKER_ICON_ART,
+  WORKER_ICON_CROP,
+  orderTokenBackArt,
+  orderTokenBackArtFromHeroArt,
+  orderTokenBackCrop,
+  playerCardIconJobs,
 } from './playerCardArt'
 import { ORDER_MARKER_BACK_SOURCE_KIND, ORDER_MARKER_LEADERS, orderMarkerArt } from '../../scene/map/tokens/orderMarkerAssets'
 import { RESOURCE_COST_MARKERS_ART } from '../build/buildAssets'
 
 /**
- * [Iteration 16] `playerCardArt.ts` — the card's asset paths and its three measured sprite rects.
+ * [Iteration 16] `playerCardArt.ts` — the card's icon paths and the measured crops
+ * `scripts/prep-assets.mjs` derives them from.
  *
  * Three classes of assertion, each guarding a different way this can go wrong:
  *
- *  1. **Lockstep with `scripts/prep-assets.mjs`.** Two new whole files are copied into
- *     `public/assets` by that script. A resolver that points at a path the script does not produce
- *     fails silently at runtime as a broken image, so the public path is checked on disk AND both
- *     halves of the pair are checked to appear in the script's own text — the same lockstep
- *     `buildAssets.test.ts` keeps for its own families.
- *  2. **The sprite arithmetic.** `spriteStyle`'s `background-position` percentages use the CSS
- *     sprite formula, whose denominator is `image - rect`, not `image` — the classic off-by-a-lot.
- *     Pinned against hand-computed values, plus the two degenerate cases (a rect spanning the whole
- *     axis, which would divide by zero).
- *  3. **The rects stay inside their images, and match the art they claim to crop.** A rect is a
- *     measurement of a specific file; if the file is replaced by one of a different size, or the
+ *  1. **Every icon the card can ask for exists on disk, and is ALPHA-KEYED.** These used to be CSS
+ *     crops of the raw scans, which put a black rectangle behind every token on a translucent panel
+ *     (maintainer: *"the conquest point, order, mineral and gas assets have black backgrounds —
+ *     remove those"*). The keying is the fix, so "the file exists" is not enough — the test reads
+ *     the PNG header and asserts a real alpha channel.
+ *  2. **Lockstep with `prep-assets.mjs`.** A resolver pointing at a path that script does not
+ *     produce fails silently at runtime as a broken image, so the script's own text is checked for
+ *     the job list this module exports.
+ *  3. **The crops stay inside their sources, and name the art they claim to crop.** A rect is a
+ *     measurement of a specific file; if that file is replaced by one of a different size, or the
  *     order-marker code moves to another packed face, this is what notices.
  */
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -40,117 +44,126 @@ const PUBLIC_ASSETS = resolve(REPO_ROOT, 'public/assets')
 
 // Only `public/assets` is checked on disk, never the sibling `../assets` source tree — the same
 // scope `scripts/assetDimensions.test.ts` and every other asset test in this repo keeps. The SOURCE
-// side of each pair is covered by asserting that `scripts/prep-assets.mjs` names exactly the
-// constant this module exports, which is the half that can actually drift.
-
+// side of each pair is covered by asserting `prep-assets.mjs` names the constant this module
+// exports, which is the half that can actually drift.
 const publicPath = (p: string) => resolve(PUBLIC_ASSETS, p.replace(/^\/assets\//, ''))
 
-describe('whole-file assets — prep-assets lockstep', () => {
-  const prep = readFileSync(resolve(REPO_ROOT, 'scripts/prep-assets.mjs'), 'utf8')
+/** True when `file` is a PNG whose IHDR declares a colour type WITH an alpha channel (4 =
+ *  greyscale+alpha, 6 = RGBA). Reads the 25-byte header directly rather than pulling in an image
+ *  library for one byte — the PNG signature and IHDR layout are fixed by the format. */
+function hasAlphaChannel(file: string): boolean {
+  const buf = readFileSync(file)
+  const isPng = buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  if (!isPng) return false
+  return buf[25] === 4 || buf[25] === 6
+}
 
-  it('the conquest-point token: the public copy exists, and prep-assets copies exactly this source/public pair', () => {
-    expect(existsSync(publicPath(CONQUEST_POINT_ART))).toBe(true)
-    expect(prep).toContain(CONQUEST_POINT_SOURCE_FILE)
-    expect(prep).toContain(CONQUEST_POINT_ART.replace(/^\/assets\//, ''))
+describe('every icon the card draws exists and carries transparency', () => {
+  const ICONS = [
+    ['conquest point', CONQUEST_POINT_ART],
+    ['worker', WORKER_ICON_ART],
+    ['crystal disc', RESOURCE_ICON_ART.crystal],
+    ['gas disc', RESOURCE_ICON_ART.gas],
+    ...ORDER_MARKER_LEADERS.map((l) => [`order token (${l})`, orderTokenBackArt(l)] as const),
+  ] as const
+
+  it.each(ICONS)('%s exists in public/assets', (_label, art) => {
+    expect(existsSync(publicPath(art))).toBe(true)
   })
 
-  it('the event-deck card back: the public copy exists, and prep-assets copies exactly this source/public pair', () => {
+  // The whole point of the offline processing pass. An opaque icon here IS the reported defect.
+  it.each(ICONS)('%s is a PNG with an alpha channel — no black background', (_label, art) => {
+    expect(hasAlphaChannel(publicPath(art))).toBe(true)
+  })
+
+  it('the event-deck card back is the one exception — a full-bleed printed card, copied whole, with no field to key', () => {
     expect(existsSync(publicPath(EVENT_CARD_BACK_ART))).toBe(true)
-    expect(prep).toContain(EVENT_CARD_BACK_SOURCE_FILE)
-    expect(prep).toContain(EVENT_CARD_BACK_ART.replace(/^\/assets\//, ''))
-  })
-
-  it('the conquest-point art is the EMPTY token, not the numbered or pre-cropped sibling — the card prints its own live count', () => {
-    expect(CONQUEST_POINT_ART).toContain('conquestpoint-empty')
-    expect(CONQUEST_POINT_ART).not.toContain('conquestpoint-processed')
+    expect(EVENT_CARD_BACK_ART.endsWith('.jpg')).toBe(true)
   })
 })
 
-describe('sprite rects — every rect is a real sub-rectangle of a real file', () => {
-  const RECTS = [
-    ['crystal marker', RESOURCE_MARKER_RECT.crystal],
-    ['gas marker', RESOURCE_MARKER_RECT.gas],
-    ['worker icon', WORKER_ICON_RECT],
-    ['order-token back (default leader)', orderTokenBackRect(undefined)],
-  ] as const
+describe('prep-assets lockstep', () => {
+  const prep = readFileSync(resolve(REPO_ROOT, 'scripts/prep-assets.mjs'), 'utf8')
 
-  it.each(RECTS)('%s: the source file exists in public/assets', (_label, rect) => {
-    expect(existsSync(publicPath(rect.imageUrl))).toBe(true)
+  it('the script drives its icon loop from this module\'s own job list', () => {
+    expect(prep).toContain('playerCardIconJobs')
+    expect(prep).toContain('processPlayerCardIcon')
   })
 
-  it.each(RECTS)('%s: the rect lies wholly inside the stated image bounds', (_label, rect) => {
-    expect(rect.x).toBeGreaterThanOrEqual(0)
-    expect(rect.y).toBeGreaterThanOrEqual(0)
-    expect(rect.width).toBeGreaterThan(0)
-    expect(rect.height).toBeGreaterThan(0)
-    expect(rect.x + rect.width).toBeLessThanOrEqual(rect.imageWidth)
-    expect(rect.y + rect.height).toBeLessThanOrEqual(rect.imageHeight)
+  it('the two whole-file sources it copies are named in the script', () => {
+    expect(prep).toContain(CONQUEST_POINT_SOURCE_FILE)
+    expect(prep).toContain(EVENT_CARD_BACK_SOURCE_FILE)
+  })
+
+  it('every job in the list names a source that exists and a public path that was produced', () => {
+    const jobs = playerCardIconJobs()
+    expect(jobs.length).toBe(4 + ORDER_MARKER_LEADERS.length)
+    for (const job of jobs) {
+      expect(existsSync(publicPath(job.sourceArt)), `${job.sourceArt} (source) missing`).toBe(true)
+      expect(existsSync(publicPath(job.publicPath)), `${job.publicPath} (output) missing`).toBe(true)
+    }
+  })
+
+  it('the conquest-point source is the EMPTY token, not the numbered or pre-cropped sibling — the card prints its own live count', () => {
+    expect(CONQUEST_POINT_SOURCE_ART).toContain('conquestpoint-empty')
+    expect(CONQUEST_POINT_SOURCE_ART).not.toContain('conquestpoint-processed')
+  })
+})
+
+describe('crop rects — every rect is a real sub-rectangle of a real file', () => {
+  const CROPS = [
+    ['crystal disc', RESOURCE_DISC_CROP.crystal],
+    ['gas disc', RESOURCE_DISC_CROP.gas],
+    ['worker icon', WORKER_ICON_CROP],
+    ['order-token back (default leader)', orderTokenBackCrop('arcturusmengsk')],
+  ] as const
+
+  it.each(CROPS)('%s: the source file exists in public/assets', (_label, crop) => {
+    expect(existsSync(publicPath(crop.sourceArt))).toBe(true)
+  })
+
+  it.each(CROPS)('%s: the rect lies wholly inside the stated source bounds', (_label, crop) => {
+    expect(crop.x).toBeGreaterThanOrEqual(0)
+    expect(crop.y).toBeGreaterThanOrEqual(0)
+    expect(crop.width).toBeGreaterThan(0)
+    expect(crop.height).toBeGreaterThan(0)
+    expect(crop.x + crop.width).toBeLessThanOrEqual(crop.sourceWidth)
+    expect(crop.y + crop.height).toBeLessThanOrEqual(crop.sourceHeight)
   })
 
   it('the two resource discs come from the SHARED cost-marker strip the Build overlay already ships — one file, not a new copy', () => {
-    expect(RESOURCE_MARKER_RECT.crystal.imageUrl).toBe(RESOURCE_COST_MARKERS_ART)
-    expect(RESOURCE_MARKER_RECT.gas.imageUrl).toBe(RESOURCE_COST_MARKERS_ART)
+    expect(RESOURCE_DISC_CROP.crystal.sourceArt).toBe(RESOURCE_COST_MARKERS_ART)
+    expect(RESOURCE_DISC_CROP.gas.sourceArt).toBe(RESOURCE_COST_MARKERS_ART)
   })
 
   it('the two discs do not overlap, and both are square to within a pixel — the check that says the strip was split correctly', () => {
-    const { crystal, gas } = RESOURCE_MARKER_RECT
+    const { crystal, gas } = RESOURCE_DISC_CROP
     expect(crystal.x + crystal.width).toBeLessThanOrEqual(gas.x)
     expect(Math.abs(crystal.width - crystal.height)).toBeLessThanOrEqual(1)
     expect(Math.abs(gas.width - gas.height)).toBeLessThanOrEqual(1)
   })
 })
 
-describe('orderTokenBackRect — the same file and face the 3D order markers use', () => {
-  it.each(ORDER_MARKER_LEADERS)("%s's rect points at that leader's OWN order-marker file", (leader) => {
-    const rect = orderTokenBackRect(`/assets/heroes/${leader}.png`)
-    expect(rect.imageUrl).toBe(orderMarkerArt(leader, ORDER_MARKER_BACK_SOURCE_KIND))
-    expect(existsSync(publicPath(rect.imageUrl))).toBe(true)
+describe('the order token — same file and same face the 3D markers use', () => {
+  it.each(ORDER_MARKER_LEADERS)("%s's crop reads that leader's OWN order-marker file", (leader) => {
+    expect(orderTokenBackCrop(leader).sourceArt).toBe(orderMarkerArt(leader, ORDER_MARKER_BACK_SOURCE_KIND))
   })
 
-  it('six leaders, six distinct files — a leader-colored back, never one shared red one (the regression orderMarkerAssets.ts documents)', () => {
-    const urls = ORDER_MARKER_LEADERS.map((l) => orderTokenBackRect(`/assets/heroes/${l}.png`).imageUrl)
-    expect(new Set(urls).size).toBe(ORDER_MARKER_LEADERS.length)
+  it('six leaders, six distinct icons — a leader-coloured back, never one shared red one (the regression orderMarkerAssets.ts documents)', () => {
+    const arts = ORDER_MARKER_LEADERS.map((l) => orderTokenBackArt(l))
+    expect(new Set(arts).size).toBe(ORDER_MARKER_LEADERS.length)
   })
 
   it('an absent or unrecognized heroArt degrades to the default leader rather than throwing', () => {
-    expect(orderTokenBackRect(undefined).imageUrl).toBe(orderMarkerArt('arcturusmengsk', ORDER_MARKER_BACK_SOURCE_KIND))
-    expect(orderTokenBackRect('/assets/heroes/nobody.png').imageUrl).toBe(
-      orderMarkerArt('arcturusmengsk', ORDER_MARKER_BACK_SOURCE_KIND),
-    )
+    expect(orderTokenBackArtFromHeroArt(undefined)).toBe(orderTokenBackArt('arcturusmengsk'))
+    expect(orderTokenBackArtFromHeroArt('/assets/heroes/nobody.png')).toBe(orderTokenBackArt('arcturusmengsk'))
   })
 
-  it('crops the BOTTOM half of the packed scan — the generic leader-colored back, never the top half\'s order-type ICON (PLAN-BG-030: an order\'s type is secret)', () => {
-    expect(ORDER_TOKEN_BACK_RECT.y).toBeGreaterThan(ORDER_TOKEN_BACK_RECT.imageHeight / 2)
-  })
-})
-
-describe('spriteStyle / spriteAspect — the CSS sprite arithmetic', () => {
-  it('scales the image so the rect fills the box, and offsets by the (image − rect) denominator, not by image', () => {
-    const style = spriteStyle({ imageUrl: '/x.png', imageWidth: 672, imageHeight: 280, x: 37, y: 18, width: 250, height: 250 })
-    expect(style.backgroundImage).toBe('url(/x.png)')
-    // 672/250 = 268.8%, 280/250 = 112%
-    expect(style.backgroundSize).toBe('268.8% 112%') // rounded — see `pct`'s own comment
-    // x: 37/(672−250) = 8.7677…%, y: 18/(280−250) = 60%
-    const [px, py] = style.backgroundPosition.split(' ')
-    expect(Number.parseFloat(px!)).toBeCloseTo(8.768, 3)
-    expect(Number.parseFloat(py!)).toBeCloseTo(60, 6)
-    expect(style.backgroundRepeat).toBe('no-repeat')
+  it('a real heroArt resolves to that leader', () => {
+    expect(orderTokenBackArtFromHeroArt('/assets/heroes/queenofblades.png')).toBe(orderTokenBackArt('queenofblades'))
   })
 
-  it('a rect spanning a whole axis positions at 0% on that axis instead of dividing by zero', () => {
-    const style = spriteStyle({ imageUrl: '/x.png', imageWidth: 100, imageHeight: 400, x: 0, y: 100, width: 100, height: 200 })
-    expect(style.backgroundPosition).toBe('0% 50%')
-    expect(Number.isFinite(Number.parseFloat(style.backgroundPosition))).toBe(true)
-  })
-
-  it('the whole image is a 100%/0% no-op — the identity case', () => {
-    const style = spriteStyle({ imageUrl: '/x.png', imageWidth: 64, imageHeight: 64, x: 0, y: 0, width: 64, height: 64 })
-    expect(style.backgroundSize).toBe('100% 100%')
-    expect(style.backgroundPosition).toBe('0% 0%')
-  })
-
-  it('spriteAspect is the rect\'s own width/height — what the caller sets as the crop box\'s aspect-ratio', () => {
-    expect(spriteAspect({ width: 250, height: 250 })).toBe(1)
-    expect(spriteAspect(ORDER_TOKEN_BACK_RECT)).toBeCloseTo(1129 / 963, 10)
+  it("crops the BOTTOM half of the packed scan — the generic leader-coloured back, never the top half's order-type ICON (PLAN-BG-030: an order's type is secret)", () => {
+    expect(ORDER_TOKEN_BACK_CROP.y).toBeGreaterThan(ORDER_TOKEN_BACK_CROP.sourceHeight / 2)
   })
 })

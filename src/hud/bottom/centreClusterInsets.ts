@@ -40,71 +40,20 @@ import type { HandLayoutConfig } from '../common/handLayout'
 import { isPhoneSizedViewport } from '../common/phoneViewport'
 
 /**
- * The left cluster's own content width (px): the resource panel + the Inventory button + the ONE
- * gap between them. Everything is scaled by `--ui-scale`; `--rail-w`/`--hud-gap` themselves are
- * NOT folded in here — `centreClusterInsets` below references those two CSS custom properties
- * directly via `calc()` instead of re-deriving `--rail-w`'s own `vw`-clamp formula in TypeScript
- * (that formula is mirrored nowhere else in this codebase either — `state/tokenBudget.test.ts`
- * mirrors it locally for its own assertions, the same pattern used here for the term below).
+ * [Iteration 16 follow-up] `leftClusterContentWidthPx` is DELETED, and the centre cluster's `left`
+ * inset lost its term along with it.
  *
- * [Live feedback, iteration 14 follow-up — three related changes to this formula]
- *  1. `FactionPanel` no longer renders in the left cluster at all — it moved OUT of the map
- *     viewport entirely, to its own fixed position that shares no width budget with this cluster
- *     (`FactionPanel.css`'s own header; `BottomHud.tsx`'s own header, item 1). The badge/gap/name
- *     terms this function used to add (56 + 8 + 70 design-px) are GONE, not shrunk — there is no
- *     longer a faction contribution here at either the desktop or the phone-compacted figure.
- *  2. The Inventory button got bigger (`InventoryButton.css`'s own header: padding 6/10 -> 8/13,
- *     font 11 -> 12) — the ported footprint below moves with it: 92 -> 104 (labeled, desktop).
- *     Same caveat as before: `InventoryButton.tsx` exports no pure width function, and this
- *     milestone's file scope does not cover it, so the DESKTOP figure is a PORTED estimate (see
- *     `InventoryButton.css`'s own header for how it was derived), not a formula. If the button's
- *     real rendered size drifts from this estimate, this drifts with it silently — a known
- *     limitation, not an oversight (unchanged from the original caveat this replaces). [Live
- *     feedback follow-up #2 — mobile] The PHONE figure is no longer this same kind of estimate —
- *     see the `isPhone` branch's own comment below, where it changed from 42 (label-less,
- *     `* scale`) to a literal 44 (touch-target floor, unscaled).
- *  3. The left cluster now has only TWO children (was three), so there is only ONE gap between
- *     them (was two) — order does not matter for a width SUM, so the DOM-order swap
- *     (`BottomHud.tsx`'s own header, item 3: Inventory button now renders before the resource
- *     panel) changes nothing about this function's arithmetic.
+ * The bottom HUD has no left cluster any more. Both of its members were removed by the same round
+ * of maintainer asks — the resource overview ("the new player cards replace it") and the Inventory
+ * button ("pressing the own player card should open the inventory") — so there is no content there
+ * whose width the centre cluster has to clear.
  *
- * The resource panel term (100) still mirrors `ResourceSummaryPanel.tsx`'s unexported
- * `RESOURCE_FIELD_WIDTH_PX`, PORTED from `docs/agents/tasks/iteration14/verify-geometry.mjs`'s own
- * left-cluster breakdown, unchanged by this follow-up.
- *
- * [Iteration 14, M1c] `isPhone` still selects `verify-geometry.mjs`'s OTHER left-cluster formula,
- * the one that models 02-architecture.md §5's compaction — now narrowed to ONE thing, since
- * `FactionPanel`'s own phone rule was removed in this same follow-up (see that file's header for
- * why the name no longer needs hiding once it owns its own column): `InventoryButton.css` still
- * hides the button's label under `PHONE_MEDIA_QUERY`.
- *
- * [Live feedback, iteration 14 follow-up #2 — mobile, *"the inventory button is very small, does
- * not have text and is barely visible"*] The phone button's footprint below is no longer the old
- * `42 * scale` (a small, scale-proportional, label-less padding box). `InventoryButton.css`'s own
- * PHONE_MEDIA_QUERY block now gives the button a literal, UNSCALED ~44×44 CSS px touch target
- * (`min-width`/`min-height: 44px` — deliberately not `calc(Npx * var(--ui-scale))`, since the whole
- * point is a floor that does not shrink away at phone scale) plus a small dot-grid icon glyph
- * instead of the label. `44` here is PORTED from that stylesheet's own literal, the same "no width
- * formula exported, so this is an estimate one commit can silently drift from" caveat as before —
- * except now it is an exact literal, not an estimate, because `min-width` makes the rendered width
- * deterministic (the base rule's scaled padding plus the 16px icon never exceeds 44px at any phone-
- * range scale, so `min-width` always wins — see that stylesheet's own header for the arithmetic).
- * At 393×852 (scale 0.5) this evaluates to 104.0px; at 852×393 (scale ≈0.546, hazard H9) to
- * ≈109.32px — both comfortably inside the horizontal budget (04 §2.3's own phone rows, as amended
- * by this follow-up; the markdown table itself still shows the pre-follow-up figures).
+ * What the centre cluster must still clear on its left is `--rail-w`: the viewer's own
+ * `.player-card--local` occupies that column at the bottom-left, exactly as `FactionPanel` did
+ * before it. That term was always in the expression and stays; only the cluster-content term goes.
+ * The centre cluster therefore gains the full former left-cluster width (222px at `--ui-scale: 1`)
+ * — a real widening, and the correct one: that space is now empty.
  */
-export function leftClusterContentWidthPx(scale: number, isPhone: boolean): number {
-  const resource = 100 * scale + 8 * scale + 2 // field (RESOURCE_FIELD_WIDTH_PX) + padding (--space-1 x2) + border (1px x2, unscaled)
-  const gap = 8 * scale // the ONE gap between the two remaining children
-  if (isPhone) {
-    // InventoryButton's phone touch-target floor (InventoryButton.css: `min-width: 44px`,
-    // unscaled) — a literal, not a `* scale` term, on purpose (see header above).
-    const button = 44
-    return resource + button + gap
-  }
-  const button = 104 * scale // InventoryButton's labeled footprint — see InventoryButton.css's own header
-  return resource + button + gap
-}
 
 /**
  * The right cluster's own content width (px): the hand's resting footprint (never the hover one —
@@ -178,12 +127,12 @@ export function centreClusterInsets(
   if (isPhoneSizedViewport(viewportWidthPx, viewportHeightPx)) {
     return { left: '0', right: '0', bottom: 'calc(var(--safe-bottom) + var(--bottom-h))' }
   }
-  const left = Math.round(leftClusterContentWidthPx(scale, false))
   const right = Math.round(
     rightClusterContentWidthPx(viewportWidthPx, viewportHeightPx, scale, handCount),
   )
   return {
-    left: `calc(var(--rail-w) + var(--hud-gap) + ${left}px + var(--hud-gap))`,
+    // Clears the local player card's column and nothing else — see the note above.
+    left: `calc(var(--rail-w) + var(--hud-gap))`,
     right: `calc(var(--hud-gap) + ${right}px + var(--hud-gap))`,
   }
 }

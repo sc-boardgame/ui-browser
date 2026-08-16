@@ -1,6 +1,23 @@
 .hud-left-rail {
   position: fixed;
-  left: 0;
+  /* [Iteration 16] `left: var(--safe-left)`, not `left: 0` with the inset spent as PADDING.
+     This is the fix for a margin the maintainer reported three times — most recently as "on mobile
+     there still is this weird margin. NOT FIXED. Maybe some iOS/Safari deadzone?" — and it really
+     was iOS-only, which is why it never reproduced in headless Chromium here.
+
+     `--safe-left` is `env(safe-area-inset-left)`. It is `0px` on desktop and on a phone in
+     PORTRAIT, and up to ~59 CSS px on a notched iPhone in LANDSCAPE — where the rail's own phone
+     breakpoint (`max-height: 479.98px`) fires. Spent as `padding-left` (the shape this rule had
+     since Iteration 13 M6) that inset did two bad things at once: it SHRANK the card, by eating a
+     fixed slice of a `--rail-w` box, and it left that slice visible as blank panel background — a
+     gap on the screen edge with the cards pushed off it. At device-pixel-ratio 3 that is ~177
+     physical pixels of empty chrome, which is exactly what the report's screenshot showed.
+
+     Offsetting the whole rail instead keeps the card at its full `--rail-w` and moves it clear of
+     the cutout in one step, with nothing left behind to read as a margin. The rail's own background
+     is gone too (see the bottom of this rule), so there is no panel to show a gap in the first
+     place. */
+  left: var(--safe-left);
   /* Iteration 13, M6 (doc 02 §1.3): TopBar's own height grew by `--safe-top`
      (`hud/top/TopBar.css`) — the rail's `top` follows it so the rail starts exactly where the
      (now possibly taller) bar ends, instead of sliding under it. `0px` on desktop. */
@@ -38,12 +55,19 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  /* Iteration 13, M6 (doc 02 §1.3): additive safe-left inset on the one edge this panel actually
-     touches (the screen's left edge) — `0px` on desktop. */
-  padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--rail-inset, var(--space-2)) + var(--safe-left));
+  /* No horizontal padding at all any more. The `--safe-left` term moved to `left` (see the top of
+     this rule); the composition inset it used to sit beside is gone with the rail's background —
+     an inset exists to hold content off a panel's edge, and there is no panel. Vertical padding
+     stays: it is the gap above the first card and below the last, inside a scroll box. */
+  padding: var(--space-2) 0;
   box-sizing: border-box;
-  background: linear-gradient(180deg, var(--chrome-bg) 0%, rgba(11, 14, 20, 0.85) 100%);
-  border-right: 1px solid rgba(58, 208, 176, 0.25);
+  /* [Iteration 16] NO background and NO border. The maintainer's ask: *"extend the viewport (map)
+     over the entire width of the screen. The player cards should hover as UI elements in / over the
+     map viewport."* The rail used to paint a full-height gradient panel with an accent hairline
+     down its right edge, which is precisely what made this column read as chrome the map stopped
+     at, rather than as cards floating on top of it. The rail is now an invisible layout track: it
+     still positions and scrolls the cards, and each card brings its own translucent panel
+     (`PlayerCard.css`'s `.player-card__body`), so the map shows through between and around them. */
 }
 
 /* [maintainer, live device] *"Player cards: on the left side, the player cards are still very
@@ -74,9 +98,8 @@
    `0px` in portrait and on desktop.
 
    Same thresholds as every other phone rule — `hud/common/phoneViewport.ts` owns the numbers. */
-@media (max-width: 767.98px), (max-height: 479.98px) {
-  .hud-left-rail {
-    --rail-inset: 0px;
-    padding-right: 0;
-  }
-}
+/* [Iteration 16] The rule that used to live here is GONE, not moved: it set `--rail-inset: 0px` to
+   drop the rail's horizontal composition inset on a phone, and that inset no longer exists at ANY
+   viewport (see the `padding` declaration above). There is nothing left for a phone branch to
+   special-case, so this file no longer carries the shared phone media query at all —
+   `hud/common/phoneViewport.test.ts`'s `PHONE_STYLESHEETS` drops its entry in the same commit. */

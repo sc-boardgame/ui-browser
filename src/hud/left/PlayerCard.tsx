@@ -69,13 +69,11 @@ import type { PlayerSummary, ResourceType } from '../../engine/types'
 import {
   CONQUEST_POINT_ART,
   EVENT_CARD_BACK_ART,
-  RESOURCE_MARKER_RECT,
-  WORKER_ICON_RECT,
-  orderTokenBackRect,
-  spriteAspect,
-  spriteStyle,
+  RESOURCE_ICON_ART,
+  WORKER_ICON_ART,
+  orderTokenBackArtFromHeroArt,
 } from './playerCardArt'
-import type { SpriteRect } from './playerCardArt'
+import { useBuildStore } from '../build/buildStore'
 import { buildingRows, moduleFields, moduleSpaceLimitFor } from './playerCardModel'
 import './PlayerCard.css'
 
@@ -86,6 +84,13 @@ import './PlayerCard.css'
  *  dimension in the stylesheet. Kept in lockstep with `PlayerCard.css`'s own `--pcu` by
  *  `PlayerCard.test.ts`. */
 export const DESIGN_WIDTH_PX = 490
+
+/** The local card's `title`/hover sentence, since the card IS the Inventory trigger now. Carries the
+ *  same three page names the deleted `InventoryButton`'s own label did — that wording was pinned
+ *  byte-identical through two milestones, so it is preserved here rather than reinvented, with only
+ *  the "press again to close" half added because the affordance is now a toggle. */
+export const INVENTORY_TOGGLE_LABEL =
+  'Open the Inventory — browse Units, Buildings & Modules, and Technology. Press again to close.'
 
 export interface PlayerCardProps {
   player: PlayerSummary
@@ -102,33 +107,42 @@ function statText(value: number | undefined): string {
   return value === undefined ? '—' : String(value)
 }
 
-/** One icon with its count printed over it — the card's whole chip vocabulary. `corner` is the
- *  optional small top-right badge (used only by the two resource chips, for force-mine headroom). */
+/**
+ * One icon with its count printed over it — the card's whole chip vocabulary.
+ *
+ * The icon is a plain `<img>`. It used to be a CSS background cropped out of the raw packed scan in
+ * place, which put a black rectangle behind every token on a translucent panel (maintainer: *"the
+ * conquest point, order, mineral and gas assets have black backgrounds — remove those"*). The crops
+ * are now offline-processed, alpha-keyed PNGs — see `playerCardArt.ts`.
+ *
+ * `corner` / `leadingCorner` are the two optional small numbers a chip can carry outside its own
+ * icon: force-mine headroom on the two resource chips (trailing, `+N`), and the unavailable-worker
+ * count on the worker chip (leading). Both are omitted entirely when they have nothing to say.
+ */
 function StatChip({
   className,
-  rect,
   imageUrl,
   value,
   corner,
+  leadingCorner,
   label,
 }: {
   className: string
-  /** Draw the icon by cropping a packed source scan (`spriteStyle`). Mutually exclusive with
-   *  `imageUrl`; exactly one of the two is always supplied. */
-  rect?: SpriteRect
-  /** Draw the icon as a whole file, stretched to fill the chip (the two card backs). */
-  imageUrl?: string
+  imageUrl: string
   value: number | undefined
   corner?: number
+  leadingCorner?: number
   label: string
 }) {
-  const style = rect
-    ? { ...spriteStyle(rect), aspectRatio: String(spriteAspect(rect)) }
-    : { backgroundImage: `url(${imageUrl})`, backgroundSize: '100% 100%', backgroundRepeat: 'no-repeat' }
   return (
     <div className={`player-card__chip ${className}`} title={label} aria-label={`${label}: ${statText(value)}`}>
-      <div className="player-card__chip-art" style={style} aria-hidden="true" />
+      <img className="player-card__chip-art" src={imageUrl} alt="" draggable={false} />
       <span className="player-card__chip-value">{statText(value)}</span>
+      {leadingCorner !== undefined && (
+        <span className="player-card__chip-corner player-card__chip-corner--leading" aria-hidden="true">
+          {leadingCorner}
+        </span>
+      )}
       {corner !== undefined && corner > 0 && (
         <span className="player-card__chip-corner" aria-hidden="true">
           +{corner}
@@ -147,7 +161,7 @@ function ResourceChip({ type, player }: { type: ResourceType; player: PlayerSumm
   return (
     <StatChip
       className={`player-card__chip--${type}`}
-      rect={RESOURCE_MARKER_RECT[type]}
+      imageUrl={RESOURCE_ICON_ART[type]}
       value={stat?.available}
       corner={stat?.depletionExtra}
       label={
@@ -174,11 +188,42 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
   // left" badge on every card all game — so the badge is gated on the phase instead.
   const showOrders = phase === 'PLANNING'
 
+  // [Iteration 16 follow-up] The viewer's OWN card is the Inventory trigger — the maintainer's ask:
+  // *"remove the inventory button — instead pressing the own player card should open the inventory.
+  // Make it so the inventory closes when pressing the player card again."* So this is a TOGGLE, not
+  // an open, and it exists only on the local variant: an opponent's card opens nothing (there is no
+  // "their inventory" surface, and `BuildOverlay` is unavoidably the viewer's own).
+  //
+  // The card stays a `<div>` with `role="button"` rather than becoming a `<button>`: it contains
+  // ~20 nested elements including images, and a real button would inherit form-control text and
+  // background resets that every one of them would then have to undo. `tabIndex` + an Enter/Space
+  // handler give it the same keyboard contract a button has.
+  const overlayOpen = useBuildStore((s) => s.open)
+  const openOverlay = useBuildStore((s) => s.openOverlay)
+  const closeOverlay = useBuildStore((s) => s.closeOverlay)
+  const toggleInventory = isLocal ? () => (overlayOpen ? closeOverlay() : openOverlay()) : undefined
+  const onKeyDown = toggleInventory
+    ? (e: React.KeyboardEvent) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          toggleInventory()
+        }
+      }
+    : undefined
+
   return (
     <div
-      className={`player-card player-card--${variant}${player.isActive ? ' player-card--active' : ''}`}
+      className={`player-card player-card--${variant}${player.isActive ? ' player-card--active' : ''}${
+        toggleInventory ? ' player-card--pressable' : ''
+      }`}
       style={{ ['--player-card-accent' as string]: color }}
       aria-label={`${player.name}, ${player.leader}`}
+      role={toggleInventory ? 'button' : undefined}
+      tabIndex={toggleInventory ? 0 : undefined}
+      aria-pressed={toggleInventory ? overlayOpen : undefined}
+      title={toggleInventory ? INVENTORY_TOGGLE_LABEL : undefined}
+      onClick={toggleInventory}
+      onKeyDown={onKeyDown}
     >
       <div className="player-card__top">
         {/* The hero tile is rendered here rather than reused from `hud/common/FactionBadge.tsx`,
@@ -206,10 +251,11 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
             title="Orders left to place this round"
             aria-label={`Orders left to place: ${statText(player.ordersRemaining)}`}
           >
-            <div
+            <img
               className="player-card__orders-art"
-              style={spriteStyle(orderTokenBackRect(player.heroArt))}
-              aria-hidden="true"
+              src={orderTokenBackArtFromHeroArt(player.heroArt)}
+              alt=""
+              draggable={false}
             />
             <span className="player-card__orders-value">{statText(player.ordersRemaining)}</span>
           </div>
@@ -239,9 +285,19 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
             <div className="player-card__chips">
               <StatChip
                 className="player-card__chip--workers"
-                rect={WORKER_ICON_RECT}
+                imageUrl={WORKER_ICON_ART}
                 value={player.workersAvailable}
-                label="Workers available"
+                // Top-left corner: the Unavailable Workers area — workers already spent this round
+                // (`RES-BG-040` returns them at Regrouping). Shown even at 0, unlike the resource
+                // chips' `+N`: "0 committed" is a real, useful state at the start of a round, and a
+                // number that appears and vanishes on one chip is harder to read than one that
+                // always sits there. Absent only when the view didn't carry the field at all.
+                leadingCorner={player.workersUnavailable}
+                label={
+                  player.workersUnavailable === undefined
+                    ? 'Workers available'
+                    : `Workers available (${player.workersUnavailable} unavailable)`
+                }
               />
               <ResourceChip type="crystal" player={player} />
               <ResourceChip type="gas" player={player} />

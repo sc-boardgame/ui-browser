@@ -116,9 +116,15 @@
   aspect-ratio: 1129 / 963;
 }
 
+/* `width`/`height`, NOT `position: absolute; inset: 0`. That worked while this was a background
+   div, and broke the moment it became an `<img>`: for a REPLACED element, `left: 0; right: 0` with
+   an auto width does not stretch — the used width stays the image's own intrinsic 256px and the
+   slack goes to the margins, so every order token rendered at three times the card's width. */
 .player-card__orders-art {
-  position: absolute;
-  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 /* Every live number on this card is printed OVER art, so all of them need the same treatment: a
@@ -210,16 +216,19 @@
 
 .player-card__chip-art {
   height: 100%;
-  /* Width comes from the height and the art's own ratio. The three sprite chips carry an inline
-     `aspect-ratio` from `spriteAspect` (1:1 for all three); this declaration is the fallback the two
-     whole-file card backs use — the printed card proportion, ~1354×2089. */
+  /* Width follows the height and the image's own intrinsic ratio — the icons are alpha-keyed PNGs
+     cropped tight to their token (`playerCardArt.ts`), so their natural proportions ARE the right
+     ones and nothing here needs to restate them. `object-fit: contain` is belt-and-braces for the
+     two card backs, whose printed proportions are taller than a token's. */
   width: auto;
   max-width: 100%;
-  aspect-ratio: 1354 / 2089;
+  object-fit: contain;
+  display: block;
 }
 
-/* "How much more could be force mined" (`RES-BG-070`) — small, top-right, outside the token's own
-   circle so it never sits on the printed number. Rendered only when non-zero (`PlayerCard.tsx`). */
+/* The two small corner numbers a chip can carry, outside its own token so neither ever sits on the
+   printed value: TRAILING (top-right) is force-mine headroom on the resource chips (`RES-BG-070`),
+   LEADING (top-left) is the unavailable-worker count on the worker chip. */
 .player-card__chip-corner {
   position: absolute;
   top: calc(-6 * var(--pcu));
@@ -233,6 +242,15 @@
   pointer-events: none;
 }
 
+/* The unavailable-worker count. Dimmed relative to its sibling, because it is the number you can
+   NOT spend — the same "available is the live figure, unavailable is context" relationship
+   `ResourceSummary.css` already expresses by desaturating its unavailable half's icon. */
+.player-card__chip-corner--leading {
+  right: auto;
+  left: calc(-2 * var(--pcu));
+  color: #9fb0c8;
+}
+
 /* --- module fields ----------------------------------------------------------------------- */
 
 /* One field per module SPACE the race prints (`MOD-BG-010`), so the count varies by race (5 / 5 / 3)
@@ -240,18 +258,31 @@
    hard-coded `repeat(5, ...)`. */
 .player-card__modules {
   display: flex;
-  align-items: center;
+  /* `flex-start`, not `center`: with `aspect-ratio` sizing the fields, `stretch` (the default) would
+     fight the ratio, and centring would leave the row's own height undefined until they resolve. */
+  align-items: flex-start;
+  justify-content: flex-start;
   gap: calc(8 * var(--pcu));
 }
 
-/* FIXED size, not `flex: 1 1 0`. Flexible fields would divide the row's width among however many
-   spaces the race prints, so a Zerg card's three fields would come out half again as wide — and,
-   being square, half again as TALL — as a Terran card's five. That makes the two races' cards
-   different heights for no reason, and it is exactly the kind of size that `--player-card-h` (and
-   therefore the rail's bottom reserve) has to be able to predict. One field size, every race. */
+/* Sized by a CAP, not by a share of the row and not by a fixed basis.
+     - `max-width` (not `width`) is what keeps every race's field the SAME size: a share-of-the-row
+       field would make a Zerg card's three come out half again as wide — and, being square, half
+       again as tall — as a Terran card's five, so the two races' cards would be different heights
+       for no reason. `--player-card-h`, and therefore the rail's bottom reserve, has to be able to
+       predict that height.
+     - `flex-shrink` on a `0` basis is what makes the row survive a count nobody has shipped yet.
+       The maintainer's ask: *"there may be in the future situations where 6 module fields are
+       required — the UI should be responsive enough to handle that."* At 6+ the fields simply come
+       out smaller and stay square and stay on one row. Wrapping to a second row was the other
+       option and is worse here: it would make the card TALLER for those races only, which is
+       exactly the content-dependence `--player-card-h` is built on the absence of.
+   `aspect-ratio` rather than a fixed `height`, so a shrunk field stays square. */
 .player-card__module {
-  flex: 0 0 calc(62 * var(--pcu));
-  height: calc(62 * var(--pcu));
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: calc(62 * var(--pcu));
+  aspect-ratio: 1;
   border-radius: calc(6 * var(--pcu));
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.09);
@@ -366,6 +397,36 @@
   pointer-events: none;
 }
 
+/* --- the local card is the Inventory toggle --- */
+
+/* Only the viewer's own card is pressable (`PlayerCard.tsx`), so only it gets an affordance. Kept
+   deliberately quiet — this is a card that happens to be clickable, not a button: a cursor, a
+   focus ring for keyboard users, and a slight lift of the panel on hover. `@media (hover: hover)`
+   for the same reason every other hover rule in this codebase is wrapped (Iteration 13 M5): a tap
+   on a touch device would otherwise leave the hover state stuck on. */
+.player-card--pressable {
+  cursor: pointer;
+}
+
+.player-card--pressable:focus-visible {
+  outline: calc(2 * var(--pcu)) solid var(--player-card-accent);
+  outline-offset: calc(2 * var(--pcu));
+  border-radius: calc(14 * var(--pcu));
+}
+
+@media (hover: hover) {
+  .player-card--pressable:hover .player-card__body {
+    background: rgba(20, 26, 38, 0.96);
+  }
+}
+
+/* While the Inventory is open, the card it was opened from says so — the same `aria-pressed` state
+   the DOM already carries, made visible. Without it, "press again to close" is a rule the player has
+   to remember rather than see. */
+.player-card--pressable[aria-pressed='true'] .player-card__body {
+  border-color: color-mix(in srgb, var(--player-card-accent) 70%, transparent);
+}
+
 /* --- placement ----------------------------------------------------------------------------- */
 
 /* The rail variant is a plain flow child of `.hud-left-rail` (which supplies the column layout and
@@ -388,9 +449,11 @@
    leaving it as an assertion in a comment. */
 .player-card--local {
   position: fixed;
-  left: 0;
+  /* `left: var(--safe-left)`, matching `.hud-left-rail`'s own fix — the inset OFFSETS this card
+     rather than being spent as padding inside a fixed-width box, which is what left a visible gap
+     on a notched iPhone in landscape. See `LeftRail.css`'s header for the full account. */
+  left: var(--safe-left);
   bottom: var(--safe-bottom);
   width: var(--rail-w);
-  padding-left: var(--safe-left);
   pointer-events: auto;
 }

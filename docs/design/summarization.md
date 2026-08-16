@@ -1205,6 +1205,56 @@ forced a third re-measurement of `--player-card-h` (now `0.63·w + 26px`). Measu
 **333 files / 7370 tests passing, 269 skipped**; `npx tsc -b` clean, `npm run lint` silent,
 `npm run build` exit 0.
 
+**Iteration 16, second follow-up round** — eight more maintainer items, several of which turned out
+to be about the HUD's shape rather than the card's.
+
+*Card detail.* Module fields are now capped-and-shrinkable (`flex: 1 1 0` with a `max-width`) rather
+than fixed-basis, so a hypothetical SIXTH module space stays on one row at a smaller size instead of
+wrapping — wrapping would make the card taller for those races only, which is exactly the
+content-independence `--player-card-h` is built on. The conquest, order, mineral and gas icons had
+black backgrounds because the first cut CSS-cropped the raw packed scans in place; they are now
+offline-processed alpha-keyed PNGs (`playerCardIconJobs` + `processPlayerCardIcon`), which also
+retires `spriteStyle` and gets the card plain `<img>`s. The worker chip gained a leading corner
+number for the Unavailable Workers pool (new public `PlayerSummary.workersUnavailable`). A latent
+trap surfaced while wiring that: `position: absolute; inset: 0` does NOT stretch a REPLACED element,
+so the order token — correct as a background div — rendered at its intrinsic 256px and burst out of
+the card the moment it became an `<img>`; caught by rendering, not by any test.
+
+*The building crops were wrong, twice.* First they were tall inner-panel rectangles while the printed
+stage-2/3 markers are wide trapezoids, so the column read as one screenshot stacked on two markers;
+re-measured to frame the whole bay at the markers' own proportions (terran 2.02, protoss 1.69, zerg
+1.94), each rendered side by side against that leader's own stage-2 marker before being written down.
+
+*HUD shape.* The bottom HUD's LEFT CLUSTER is gone entirely — both members were removed by the same
+round (`ResourceSummaryPanel`, "the new player cards replace it"; `InventoryButton`, "pressing the
+own player card should open the inventory"), so `centreClusterInsets` lost its left-cluster term and
+`leftClusterContentWidthPx` was deleted. Neither deletion was clean: `ResourceSummaryPanel` also
+hosted `ResourceModal`, which is not a readout at all but the **worker-placement surface every Build
+and Research order is paid through** — removing it would have silently deleted the ability to pay for
+anything, so it lives on as `ResourceModalHost`; and `InventoryButton` mounted `BuildOverlay`, now
+mounted by `BottomHud` directly. The local card became the Inventory TOGGLE (`role="button"` +
+`aria-pressed`, Enter/Space, opponents inert). The map now runs the full width: `PlayBoundary`'s
+frame starts at `--hud-gap` instead of after the rail, and `.hud-left-rail` lost its background and
+border entirely — that opaque panel, not the map, was what made the column read as chrome.
+
+*The mobile margin, third report, finally root-caused.* It never reproduced in headless Chromium
+because it was iOS-only: `--safe-left` (`env(safe-area-inset-left)`, up to ~59 CSS px on a notched
+iPhone in LANDSCAPE, where the rail's own `max-height` breakpoint fires) was spent as the rail's
+`padding-left`. That both shrank the card and left the slice visible as blank panel — ~177 physical
+pixels at DPR 3, which is what the report's screenshot showed. Moved to `left`, so the rail offsets
+instead of shrinking. The same round found that `LeftRail.css`'s earlier phone rule — written for an
+earlier report of this identical margin — had targeted `.hud-rail` while the element is
+`.hud-left-rail`, and had therefore never applied at all.
+
+*Landscape lock.* Answered honestly rather than literally: a page cannot rotate a phone. Safari
+implements no `screen.orientation.lock` at any version, and the manifest's `orientation` hint needs
+an installed PWA — which this app deliberately does not ship. So `platform/orientationLock.ts` +
+`hud/OrientationGate.tsx` do both halves: ask for the real lock on Android once `<FullscreenGesture/>`
+has made the document fullscreen (the spec requires it), and cover the app with a rotate-me gate
+everywhere else — which is also what covers Android in the window BEFORE that first tap, the reason
+the gate is deliberately not gated on the lock API's absence. Measured green bar: **332 files / 7351
+tests passing, 269 skipped**; `npx tsc -b` clean, `npm run lint` silent, `npm run build` exit 0.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital

@@ -82,24 +82,35 @@ export function firstBuildingSourceFile(leader: LeaderSlug): string {
 
 /**
  * The measured first-bay rect per leader. See this module's header for how these were taken and why
- * they are proportional. Each covers the bay's own frame plus its interior — the building, its
- * floor, and the printed stage badge — which is the closest analogue to what the stage-2/3 marker
- * crops show (a building on its own coloured field).
+ * they are proportional.
+ *
+ * ⚠️ WHAT THESE FRAME, AND WHY IT MATTERS — the first cut got this wrong and the maintainer caught
+ * it ("Barrack & Gateway assets are cropped wrong"). The tile these feed sits directly above that
+ * track's own stage-2 and stage-3 markers in the card's Buildings column, and those are the PRINTED
+ * marker's front face: a WIDE TRAPEZOID, about 2:1, holding the building over a shelf. A stage-1
+ * crop framed any other way does not read as the same object at an earlier stage — it reads as a
+ * different kind of thing. The first cut took only the bay's inner panel, which came out portrait
+ * (~1.3:1) and boxy, and the column looked like one screenshot stacked on two markers.
+ *
+ * So each rect frames the WHOLE first bay — its coloured outer frame, the building, and the shelf
+ * below it — at roughly the printed markers' own proportions (measured: terran 2.02, protoss 1.69,
+ * zerg 1.94). Every one was rendered side by side against that leader's own stage-2 marker before
+ * being written down; that comparison, not the numbers, is the acceptance test.
  */
 export const FIRST_BUILDING_CROP: Readonly<Record<LeaderSlug, FirstBuildingCropRect>> = {
   // Terran: bays sit at the far left of the sheet; both leaders' sheets are the same layout at
   // ~6550×5025 and ~6600×5055, so the same fractions serve both.
-  arcturusmengsk: { x0: 0.12, y0: 0.263, x1: 0.292, y1: 0.402 },
-  jimraynor: { x0: 0.12, y0: 0.263, x1: 0.292, y1: 0.402 },
+  arcturusmengsk: { x0: 0.0886, y0: 0.2439, x1: 0.3686, y1: 0.4246 },
+  jimraynor: { x0: 0.0886, y0: 0.2439, x1: 0.3686, y1: 0.4246 },
   // Protoss: the left-hand Archon/Dark-Archon panel pushes the bays right. `aldaris`'s sheet is a
   // 1024×1024 letterboxed reduction with a yellow band above it, so its vertical offset is its own
   // measurement and deliberately does NOT match `tassadar`'s.
-  tassadar: { x0: 0.222, y0: 0.246, x1: 0.452, y1: 0.396 },
-  aldaris: { x0: 0.222, y0: 0.421, x1: 0.452, y1: 0.538 },
+  tassadar: { x0: 0.2143, y0: 0.2416, x1: 0.4571, y1: 0.429 },
+  aldaris: { x0: 0.2143, y0: 0.4286, x1: 0.4571, y1: 0.572 },
   // Zerg: trapezoid bays, further right again. `theovermind`'s sheet is the second 1024×1024
   // letterboxed reduction (green band above), hence its own vertical offset.
-  queenofblades: { x0: 0.288, y0: 0.245, x1: 0.497, y1: 0.442 },
-  theovermind: { x0: 0.288, y0: 0.415, x1: 0.497, y1: 0.565 },
+  queenofblades: { x0: 0.2857, y0: 0.2486, x1: 0.4929, y1: 0.388 },
+  theovermind: { x0: 0.2857, y0: 0.4186, x1: 0.4929, y1: 0.525 },
 }
 
 /** `leader` -> that leader's measured first-bay crop. Total: every base-game leader has an entry,

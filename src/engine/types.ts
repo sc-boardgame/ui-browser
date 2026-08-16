@@ -523,6 +523,11 @@ export interface PlayerSummary {
   /** Workers in this player's Worker Pool, free to be assigned (wire `Player.workerPool.available`
    *  — the same number `LocalPlayerState.workers.available` carries for the viewer). */
   workersAvailable?: number
+  /** Workers in this player's Unavailable Workers area — spent this round and not yet retrieved
+   *  (wire `Player.workerPool.unavailable`; `RES-BG-040` returns them at Regrouping). The card
+   *  prints this as a small corner number on the worker icon, beside the available count, so one
+   *  icon answers both "what can he still spend" and "how much has he already committed". */
+  workersUnavailable?: number
   /** Per-type spendable/force-minable resource headline — see `PlayerResourceStat`. */
   resources?: { crystal: PlayerResourceStat; gas: PlayerResourceStat }
   /** Combat cards in this player's hand, as a COUNT — never their identities. Wire

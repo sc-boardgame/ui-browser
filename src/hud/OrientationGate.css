@@ -1,0 +1,88 @@
+/* [Iteration 16 follow-up] `<OrientationGate/>` — the "rotate to landscape" cover. See
+   `src/platform/orientationLock.ts`'s header for why this exists at all rather than a real
+   orientation lock (short version: Safari does not implement `screen.orientation.lock`, and this app
+   deliberately ships no web-app manifest to carry an `orientation` hint).
+
+   Covers EVERYTHING, deliberately — above `--z-hud` and above the console panel's own tier. A gate
+   that something can render on top of is not a gate; the point is that the app is unusable in
+   portrait and says so, rather than presenting a half-legible layout the player then reports as
+   broken. It is `position: fixed; inset: 0` with `pointer-events: auto`, so it also swallows the
+   taps it covers instead of letting them reach a map the player cannot see. */
+.orientation-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #05070c;
+  pointer-events: auto;
+  /* The gate is the one surface a player sees before the app has been made fullscreen, so it must
+     clear a notch on its own — every other panel gets its inset from a layout token it shares with
+     its neighbours, and this one has no neighbours. */
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+
+.orientation-gate__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  padding: 0 24px;
+}
+
+/* A phone outline that rotates, drawn in CSS rather than shipped as an asset: it is two rounded
+   rectangles and an animation, and an image would be one more file to key, size and cache for a
+   surface most players will never see. `prefers-reduced-motion` stops the rotation below. */
+.orientation-gate__icon {
+  width: 44px;
+  height: 72px;
+  border: 3px solid var(--faction-accent, #3ad0b0);
+  border-radius: 8px;
+  position: relative;
+  animation: orientation-gate-rotate 2.4s ease-in-out infinite;
+}
+
+.orientation-gate__icon::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  transform: translateX(-50%);
+  background: var(--faction-accent, #3ad0b0);
+}
+
+@keyframes orientation-gate-rotate {
+  0%,
+  30% {
+    transform: rotate(0deg);
+  }
+  60%,
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orientation-gate__icon {
+    animation: none;
+    transform: rotate(-90deg);
+  }
+}
+
+.orientation-gate__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #f2f4fa;
+}
+
+.orientation-gate__body {
+  margin: 0;
+  font-size: 14px;
+  color: #9aa3b5;
+}

@@ -42,19 +42,9 @@ const PHONE_STYLESHEETS: { file: string; what: string }[] = [
   { file: 'hud/build/BuildOverlay.css', what: 'the Inventory panel takes the full screen height' },
   { file: 'hud/common/Card.css', what: 'an enlarged card clears the notch' },
   {
-    file: 'hud/left/LeftRail.css',
-    what:
-      'the player-card rail drops its horizontal composition insets — [Iteration 16] this rule had been written against a `.hud-rail` selector that matches nothing, so it never applied until now',
-  },
-  {
     file: 'index.css',
     what:
       '[Iteration 16] `--rail-w` switches to `--rail-w-phone` (min(40vw, 34vh)) so the redesigned player card is legible on a phone — see that block for the map-width trade-off it takes',
-  },
-  {
-    file: 'hud/bottom/InventoryButton.css',
-    what:
-      "the label is dropped, but the button grows to a ~44px touch target with an icon glyph in its place (M1c compaction, re-decided by the mobile follow-up: \"barely visible\")",
   },
   {
     file: 'hud/combat/CombatCommands.css',
