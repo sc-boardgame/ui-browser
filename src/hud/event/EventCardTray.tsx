@@ -72,7 +72,12 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { CardId } from '../../engine/types'
 import { Card } from '../common/Card'
 import { CARD_W_EVENT_TRAY } from '../common/cardSizes'
-import { useEventCardHand, useGrantedUnitOffers, useSelectedEventCardWantsTheBoard } from '../../live/liveReact'
+import {
+  useEventCardHand,
+  useGrantedUnitOffers,
+  useSelectedEventCardUsesAnotherSurface,
+  useSelectedEventCardWantsTheBoard,
+} from '../../live/liveReact'
 import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
 import { useEventCardComposeStore } from '../../live/hud/eventCardComposeStore'
 import { eventCardTrayToggleVisible, eventCardTrayVisibility } from '../../live/hud/eventCardTrayVisibility'
@@ -110,6 +115,26 @@ export function EventCardTray() {
    */
   const stagingOpen = useGrantedUnitOffers().length > 0
   const wantsBoard = planWantsBoard || stagingOpen
+  /**
+   * [Defect fix, live play] *"when clicking an event card to execute it … either a staging area
+   * opens, or the inventory opens, or something similar, prompting me to do something - however the
+   * event card stays enlarged in the center of the screen, blocking me from doing the action. It
+   * should disappear instead."*
+   *
+   * `wantsBoard` above already covers the cases where the whole ROW goes away, and with it the
+   * `<Card forceEnlarged>` that lives inside it. What it does not cover is a `handoff` plan — the
+   * Build overlay's Technology/Upgrades pages, which open themselves (M12's
+   * `usePurchaseHandoffAutoOpen`) with the card still force-enlarged over them. That is the
+   * "inventory opens" half of the report, and it could not be fixed by adding `handoff` to
+   * `wantsBoard`: hiding the row while a card is selected leaves neither the toggle
+   * (`eventCardTrayToggleVisible` is false once something is selected) nor a Cancel row (that
+   * renders on `target`/`branch` only), so the player would be stranded behind the overlay.
+   *
+   * So the ENLARGE is dropped without touching the row's own lifecycle: the small tray card stays
+   * exactly where it is, still clickable to deselect (`clickCard` toggles), and only the full-size
+   * portal in the middle of the screen goes. One bit, one predicate, no new way to get stuck.
+   */
+  const usesAnotherSurface = useSelectedEventCardUsesAnotherSurface()
   const clearCompose = useEventCardComposeStore((s) => s.clear)
 
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -267,7 +292,7 @@ export function EventCardTray() {
                   id={pending}
                   width={CARD_W_EVENT_TRAY}
                   enlargeOnHover={false}
-                  forceEnlarged={selectedCardId === pending}
+                  forceEnlarged={selectedCardId === pending && !usesAnotherSurface}
                 />
               </div>
             )}
@@ -285,7 +310,7 @@ export function EventCardTray() {
                     id={id}
                     width={CARD_W_EVENT_TRAY}
                     enlargeOnHover={false}
-                    forceEnlarged={selectedCardId === id}
+                    forceEnlarged={selectedCardId === id && !usesAnotherSurface}
                   />
                 </div>
               ))

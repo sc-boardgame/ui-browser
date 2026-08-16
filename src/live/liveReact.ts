@@ -1247,7 +1247,7 @@ export function useGrantedUnitDropHighlight(uiPlanetId: string, areaIndex: numbe
 // APPEND-ONLY section — this hook and its own import below are M1's sole addition to this file; no
 // neighbouring hook is edited and no existing import is reordered.
 
-import { eventCardPlanWantsTheBoard } from './eventCardPlay'
+import { eventCardPlanUsesAnotherSurface, eventCardPlanWantsTheBoard } from './eventCardPlay'
 
 /**
  * Whether the selected card's own plan puts the board in play — the ONE bit `hud/event/
@@ -1273,6 +1273,22 @@ export function useSelectedEventCardWantsTheBoard(): boolean {
   const { visible, plan } = useEventCardPlayOptions()
   if (!visible || plan === null) return false
   return eventCardPlanWantsTheBoard(plan)
+}
+
+/**
+ * [Defect fix, live play] The core-free sibling of the hook above, for the one bit `EventCardTray`
+ * needs in order to stop drawing the selected card ENLARGED once acting on it happens somewhere
+ * else — the board, the Build overlay, or the staging panel. See
+ * `eventCardPlay.eventCardPlanUsesAnotherSurface` for why this is a second predicate rather than a
+ * widening of `wantsTheBoard`, and why `confirm`/`pick` are deliberately excluded.
+ *
+ * Built on the SAME `useEventCardPlayOptions` as its sibling, so the enlarge, the tray's hide and
+ * the options row can never disagree about the same card's plan.
+ */
+export function useSelectedEventCardUsesAnotherSurface(): boolean {
+  const { visible, plan } = useEventCardPlayOptions()
+  if (!visible || plan === null) return false
+  return eventCardPlanUsesAnotherSurface(plan)
 }
 
 // ── Event card area targeting (Iteration 12, M2 — doc `.../iteration12/02-architecture.md` §2.1)

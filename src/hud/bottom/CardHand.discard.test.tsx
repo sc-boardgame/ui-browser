@@ -43,14 +43,15 @@ const HAND = mockPlayerView.localPlayer.hand.map((id) => id as unknown as number
 let container: HTMLDivElement
 let root: Root
 
-/** `useHoverCapable()`'s query, answered true — the desktop tier, like `CardHand.test.tsx`. */
-function stubHoverCapable(): void {
+/** `useHoverCapable()`'s query. `true` is the desktop tier (like `CardHand.test.tsx`); `false` is
+ *  the touch tier, which the mobile-lock block at the bottom of this file needs. */
+function stubHoverCapable(capable = true): void {
   vi.stubGlobal(
     'matchMedia',
     (query: string) =>
       ({
         media: query,
-        matches: query.includes('hover: hover'),
+        matches: query.includes('hover: hover') ? capable : false,
         onchange: null,
         addEventListener: () => {},
         removeEventListener: () => {},
@@ -250,5 +251,76 @@ describe('the step closing drops the picks', () => {
       useConsoleStore.setState({ activeSeat: null, mapLive: false })
     })
     expect(useHandDiscardStore.getState().selected.size).toBe(0)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// 5 — the mobile lock
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * [Live feedback] *"The discard combat card 'click to select' overlaps with the click to enlarge on
+ * mobile. On mobile lock the card hand to always 'enlarged' while the discard phase is active."*
+ *
+ * On touch the hand's own gestures are a tap (lift the cluster) and a hold (open the prominent
+ * display). Making a tap ALSO pick a card gave the tap a third meaning: picking a card toggled the
+ * fan back down under the player's own finger, so the cards moved as they were aimed at.
+ *
+ * Locking the fan open removes the conflict instead of arbitrating it. Asserted through the rendered
+ * geometry — the lifted tier's `translateY` — rather than through internal state, because "the hand
+ * is open" is a claim about what is on screen.
+ */
+describe('on touch, the hand stays lifted for the whole discard step', () => {
+  /** Every card's `translateY`, parsed out of the one pinned transform string. */
+  function translateYs(): number[] {
+    return cardEls().map((el) => {
+      const m = el.style.transform.match(/translate\([^,]+,\s*(-?[\d.]+)px\)/)
+      expect(m, `no translateY in "${el.style.transform}"`).not.toBeNull()
+      return Number(m![1])
+    })
+  }
+
+  it('renders the lifted tier with no interaction at all, while a discard is owed', () => {
+    stubHoverCapable(false) // touch
+    seedLive([discardOffer([HAND[0]!, HAND[1]!])])
+    render()
+    const lifted = translateYs()
+
+    // Every card is nearer the top of the screen than it would be at rest — the whole point of the
+    // lock. `translateY` is "how much of this card is hidden", so lifted means strictly smaller.
+    act(() => {
+      useLiveStore.setState({ legal: [], legalSeq: 2 })
+    })
+    const resting = translateYs()
+    expect(lifted).toHaveLength(resting.length)
+    for (let i = 0; i < lifted.length; i++) {
+      expect(lifted[i]!, `card ${i}`).toBeLessThan(resting[i]!)
+    }
+  })
+
+  it('does not lock on a hover-capable device — the desktop keeps every tier it had', () => {
+    stubHoverCapable(true) // mouse
+    seedLive([discardOffer([HAND[0]!])])
+    render()
+    const duringDiscard = translateYs()
+
+    act(() => {
+      useLiveStore.setState({ legal: [], legalSeq: 2 })
+    })
+    // Identical: the desktop hand rests until the pointer actually enters it, discard or not.
+    expect(duringDiscard).toEqual(translateYs())
+  })
+
+  it('releases the lock when the step closes, in the same frame the offer goes', () => {
+    stubHoverCapable(false)
+    seedLive([discardOffer([HAND[0]!])])
+    render()
+    const lifted = translateYs()
+
+    act(() => {
+      useLiveStore.setState({ legal: [], legalSeq: 2 })
+    })
+    // Not merely "different" — strictly lower, i.e. actually back at rest rather than stuck part-way.
+    for (let i = 0; i < lifted.length; i++) expect(translateYs()[i]!).toBeGreaterThan(lifted[i]!)
   })
 })

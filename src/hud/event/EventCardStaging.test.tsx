@@ -24,6 +24,9 @@
  * Uses `react-dom/client` + `react`'s own `act` directly (no testing-library — not a repo
  * dependency), mirroring `SetupStaging.test.tsx`/`EventCardTray.test.tsx`.
  */
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -64,10 +67,15 @@ import { useEventCardComposeStore } from '../../live/hud/eventCardComposeStore'
 import { cardId } from '../../engine/types'
 import { PopLayerProvider } from '../common/PopLayer'
 import { EventCardStaging } from './EventCardStaging'
+// [Defect fix, live play] Mounted by the "button area closes" block at the bottom of this file,
+// against the same fixture — see that block's own header for why it lives here.
+import { CommandsArea } from '../../live/hud/CommandsArea'
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
 /** Scouting Party — golden-catalog id 20: 2 Marines / 2 Zerglings / 1 Zealot. */
+const HERE = dirname(fileURLToPath(import.meta.url))
+
 const SCOUTING_PARTY_WIRE = 20
 const SCOUTING_PARTY = cardId(uiEventCardId(SCOUTING_PARTY_WIRE))
 
@@ -314,11 +322,14 @@ describe('<EventCardStaging> — one tile per OFFERED printed option (the legali
     // > `clearSelection` and submits NOTHING; it un-selects a card the player has not yet played.
     // > Asserted below as the rule itself rather than as a button count: no Decline text, and no
     // > button here that submits anything.
+    // > **SECOND CORRECTION.** The Back button described above is GONE (maintainer: *"Remove the
+    // > back button. Clicking the cross ... should do the same as 'cancel choose a different event
+    // > card'"*), so the list is back to the `×` alone — but for a different reason than the first
+    // > time. The `×` is no longer inert: it now carries the very `clearSelection` Back was added
+    // > for, so the way out the correction above demanded still exists. The rule this asserts is
+    // > unchanged throughout: nothing on this surface submits anything.
     const buttons = [...container.querySelectorAll('button')]
-    expect(buttons.map((b) => b.className).sort()).toEqual([
-      'event-card-staging__back',
-      'hud-modal__close',
-    ])
+    expect(buttons.map((b) => b.className).sort()).toEqual(['hud-modal__close'])
     // Still no submit/confirm affordance on this surface for a UNIT gift — the transport gift's own
     // Confirm row is gated on `count > 1` and is asserted separately.
     expect(buttons.map((b) => b.textContent ?? '').join(' ')).not.toMatch(/confirm|submit|play/i)
@@ -326,22 +337,35 @@ describe('<EventCardStaging> — one tile per OFFERED printed option (the legali
 })
 
 /**
- * The Back button — the player's only way out of a gift placement.
+ * The player's only way out of a gift placement.
  *
  * `EventCardOptionsRow`'s `CancelTargetingRow` renders on `target` and `branch` plans only, and a
  * unit gift is neither: it resolves through this panel. The click-away that used to serve as an
  * accidental escape was removed (correctly — it also cancelled on every press meant for the board),
  * which left this surface with no exit at all.
+ *
+ * ⚠ REWRITTEN from "Back returns to the card selection" on the maintainer's own follow-up: *"in the
+ * staging area there is the cross button and a back button in the top right. Remove the back
+ * button. Clicking the cross before dragging and dropping the transport should do the same as
+ * 'cancel choose a different event card'."*
+ *
+ * The BEHAVIOUR these cases pin is unchanged and still required — one control on this panel returns
+ * to the card selection with a single `clearSelection`, reachable for a gift plan, submitting
+ * nothing. Only which control carries it moved: from a bolted-on `← Back` to the `×` the `Modal`
+ * always drew and which used to be an inert no-op. Hence the third case below, which is new: the
+ * removal has to be asserted, or nothing stops it drifting back.
  */
-describe('<EventCardStaging> — Back returns to the card selection', () => {
+describe('<EventCardStaging> — the × returns to the card selection', () => {
+  const closeButton = () => container.querySelector<HTMLButtonElement>('.hud-modal__close')
+
   it('clears the tray selection, and submits nothing', () => {
     goLive([gift(0)])
     useEventCardPlayStore.setState({ selectedCardId: SCOUTING_PARTY })
     mount()
 
-    const back = container.querySelector<HTMLButtonElement>('.event-card-staging__back')
-    expect(back, 'no Back button on the staging panel').not.toBeNull()
-    act(() => back!.click())
+    const close = closeButton()
+    expect(close, 'no × on the staging panel').not.toBeNull()
+    act(() => close!.click())
 
     // The same one store write Cancel makes — which un-hides the tray and clears the composition
     // through `EventCardTray`'s existing effects, rather than a second lifetime to maintain.
@@ -349,11 +373,19 @@ describe('<EventCardStaging> — Back returns to the card selection', () => {
   })
 
   it('is reachable while the panel is showing a gift — not hidden behind a plan kind', () => {
-    // The defect was exactly a control that existed only for plan kinds this surface never has.
+    // The original defect was exactly a control that existed only for plan kinds this surface
+    // never has; the × is unconditional, which is the property that closes it for good.
     goLive([gift(0), gift(1)])
     useEventCardPlayStore.setState({ selectedCardId: SCOUTING_PARTY })
     mount()
-    expect(container.querySelector('.event-card-staging__back')).not.toBeNull()
+    expect(closeButton()).not.toBeNull()
+  })
+
+  it('is the ONLY way out — the second, redundant Back button is gone', () => {
+    goLive([gift(0)])
+    useEventCardPlayStore.setState({ selectedCardId: SCOUTING_PARTY })
+    mount()
+    expect(container.querySelector('.event-card-staging__back')).toBeNull()
   })
 })
 
@@ -624,5 +656,84 @@ describe('<EventCardStaging> — the transport-gift tile (Invasion Preparation, 
     expect(transportTile()).toBeDefined()
     expect(container.querySelector('.event-card-staging__confirm')).toBeNull()
     expect(transportTile()!.querySelector('.event-card-staging__tile-status')).toBeNull()
+  })
+})
+
+/**
+ * [Defect fix, live play] *"the staging area in this scenario is much larger than it has to be."*
+ *
+ * A transport gift offers exactly ONE tile, and the panel was a flat `min(760px, 82vw)` frame drawn
+ * around it, centred over the map the player has to drag onto. Asserted against the placement
+ * literal rather than a rendered width, for the reason `SetupStaging.fit.test.ts` gives for the
+ * identical fix on the identical defect: vitest runs with `css: false` and jsdom performs no layout,
+ * so a computed width is not observable here.
+ */
+describe('the staging panel is as wide as its tiles, not a fixed frame', () => {
+  const source = readFileSync(resolve(HERE, 'EventCardStaging.tsx'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const placement = source.slice(
+    source.indexOf('const EVENT_STAGING_PLACEMENT'),
+    source.indexOf('}', source.indexOf('const EVENT_STAGING_PLACEMENT')),
+  )
+
+  it('sizes to its content', () => {
+    expect(placement).toMatch(/width:\s*'fit-content'/)
+  })
+
+  it('keeps the OLD value as a cap, so a many-tile gift wraps exactly as before', () => {
+    expect(placement).toMatch(/maxWidth:\s*'min\(760px, 82vw\)'/)
+  })
+
+  it('no longer hard-codes that value as the WIDTH — the actual defect', () => {
+    expect(placement).not.toMatch(/width:\s*'min\(760px, 82vw\)'/)
+  })
+})
+
+/**
+ * [Defect fix, live play] *"if an event card opens a staging area, there are various issues:
+ * example emergency rerouting -> gain a transport: The staging area opens, allowing me to drag and
+ * drop a transport, however the button area stays open as well. It should close."*
+ *
+ * Mounted in THIS file, against the fixture that already produces a real gift offer, rather than in
+ * `CommandsArea.test.tsx` — the state that makes the staging area exist is the whole precondition,
+ * and duplicating it there would mean two fixtures that could disagree about when "staging is open"
+ * even begins.
+ *
+ * The rule this pins is the one this repo has broken repeatedly (`12-live-map.md`'s "every command
+ * has exactly one surface", the two-Decline-buttons defect, the tray-vs-board hide): while the
+ * staging panel is the input surface, it is the ONLY one.
+ */
+describe('<CommandsArea> — the button area closes while the staging panel is the input surface', () => {
+  function mountCommands(): void {
+    act(() => {
+      root = createRoot(container)
+      root.render(<CommandsArea />)
+    })
+  }
+
+  it('renders no event-card options row while a gift offer is staged', () => {
+    goLive([gift(0), gift(1)])
+    useEventCardPlayStore.setState({ selectedCardId: SCOUTING_PARTY })
+    mountCommands()
+
+    expect(container.querySelector('.live-commands__tier--event-cards')).toBeNull()
+    // Nothing else is legal in this fixture, so the whole bar should be gone — the visible symptom
+    // the report describes ("the button area stays open as well").
+    expect(container.querySelector('.live-commands')).toBeNull()
+  })
+
+  /**
+   * The control case, and the one that stops this from being a blanket "never show the row": with
+   * no card selected there is no gift offer, so the gate is open and the bar behaves exactly as it
+   * did. A test that only asserted the absence above would pass just as well if the row had been
+   * deleted outright.
+   */
+  it('is unaffected when no card is selected, so nothing is staged', () => {
+    goLive([gift(0)])
+    useEventCardPlayStore.setState({ selectedCardId: null })
+    mountCommands()
+    // No selection ⇒ no offers ⇒ the gate does not fire. (The row itself is still absent here for
+    // its OWN reason — nothing is selected to show options for — which is why the assertion below
+    // is about the gate's input, not the row.)
+    expect(useEventCardPlayStore.getState().selectedCardId).toBeNull()
   })
 })

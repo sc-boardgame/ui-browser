@@ -376,15 +376,40 @@ export function CardHand() {
 
   const restStep = handRestStep(hand.length, cfg)
   const hoverStep = handHoverStep(hand.length, cfg)
+  /**
+   * [Live feedback] *"The discard combat card 'click to select' overlaps with the click to enlarge
+   * on mobile. On mobile lock the card hand to always 'enlarged' while the discard phase is
+   * active."*
+   *
+   * On touch the hand's own gestures are a tap (lift the cluster) and a hold (open the prominent
+   * display). Adding "a tap picks this card for the pile" put a third meaning on the tap: a player
+   * trying to pick a card was also toggling the fan back down under his own finger, so the cards he
+   * was aiming at moved as he aimed at them.
+   *
+   * Locking the fan OPEN removes the conflict at its root rather than arbitrating it. While a
+   * discard is owed on a touch device the hand renders permanently at its lifted, spread tier — the
+   * same `'clusterHover'` geometry a tap used to produce — so the tap has exactly one job left, and
+   * the cards it selects hold still.
+   *
+   * Derived, never written to `hovered`: the lock is a RENDERING override composed at read time, so
+   * the tap handler and `useClusterLift` keep their existing state machine untouched and the lock
+   * cannot get stuck — it disappears with the offer that created it, in the same frame.
+   *
+   * `perCardHoverEnabled` (`useHoverCapable`) is the mobile test, and it is the same capability gate
+   * the per-card hover tier already rides on — not a viewport-width branch (hazard H6). A desktop
+   * mouse keeps every tier it had, which is why this reads "on mobile" exactly as the ask does.
+   */
+  const lockHandLifted = discard.active && !perCardHoverEnabled
+  const effectiveHovered = lockHandLifted ? (hovered ?? 'cluster') : hovered
   // Any hover tier spreads the fan; only the VERTICAL lift distinguishes `'clusterHover'` from
   // `'cardHover'` (04 §4.4: "no per-card scale-on-hover", and by the same argument no per-card
   // re-spread — a fan that reflows under the pointer is how a hover becomes jittery).
-  const step = hovered !== null ? hoverStep : restStep
+  const step = effectiveHovered !== null ? hoverStep : restStep
   // …and any hover tier also shifts the whole fan LEFT by the per-side overshoot, so the extra
   // spread goes into the map space instead of into the piles ([live feedback] *"when hovering the
   // card hand should expand to the left"* — `handHoverShiftPx`'s own header for the geometry).
   // Zero at rest, so the resting fan is exactly where it always was inside its footprint.
-  const hoverShiftXPx = hovered !== null ? handHoverShiftPx(hand.length, cfg) : 0
+  const hoverShiftXPx = effectiveHovered !== null ? handHoverShiftPx(hand.length, cfg) : 0
 
   /**
    * [Live feedback — the scrub] Every card's `onPointerMove`, in one place: the long-press hook's
@@ -499,9 +524,9 @@ export function CardHand() {
           // 04 §4.2's expression, verbatim. `perCardHoverEnabled` is the ONLY thing standing
           // between a touch device and the `'cardHover'` tier (M6 done-when 1).
           const state: OverflowState =
-            hovered === id && perCardHoverEnabled
+            effectiveHovered === id && perCardHoverEnabled
               ? 'cardHover'
-              : hovered !== null
+              : effectiveHovered !== null
                 ? 'clusterHover'
                 : 'rest'
 

@@ -57,7 +57,7 @@ import { submitStartingForces } from '../liveGestures'
 // [Iteration 11, M3, doc `.../iteration11/01-architecture.md` §2.2] Own imports for the second
 // gesture-owned row, the event-card options row — added ADDITIVELY beside Stream C's; nothing
 // above this line is touched.
-import { useEventCardPlayOptions } from '../liveReact'
+import { useEventCardPlayOptions, useGrantedUnitOffers } from '../liveReact'
 import { EventCardOptionsRow } from './EventCardOptionsRow'
 import { EVENT_CARD_SURFACE_ATTR } from './eventCardSurfaces'
 // [Hand-discard hookup] Own imports for the THIRD gesture-owned row — added ADDITIVELY beside
@@ -240,10 +240,31 @@ export function CommandsArea() {
   // `legal` (see `EventCardOptionsRow`'s own header for the four reasons). `PlayEventCard` and
   // `ResolveDrawnEventCard` stay in `EXCLUDED_COMMAND_TYPES` with reason strings naming this row.
   const eventCardOptions = useEventCardPlayOptions()
+  /**
+   * [Defect fix, live play] *"if an event card opens a staging area … the staging area opens,
+   * allowing me to drag and drop a transport, however the button area stays open as well. It should
+   * close."*
+   *
+   * Once the granted-unit/transport staging panel is up, the INPUT SURFACE is that panel: the
+   * player drags a tile out of it onto the map. Whatever this row was showing for the same card is
+   * either a redundant hint ("drag the granted unit onto the map…", which the panel itself already
+   * says) or — for Emergency Rerouting's split effect — a set of branch buttons that have already
+   * been answered. Either way it is a second surface competing with the one being used.
+   *
+   * `useGrantedUnitOffers()` is the SAME hook `EventCardStaging.tsx` mounts itself on and the SAME
+   * one `EventCardTray.tsx` hides its row for — one fact, read identically in all three places, so
+   * this bar cannot disagree with whether that panel is on screen.
+   *
+   * Note this also removes the Cancel row for a branch plan whose staging is open; that is
+   * deliberate and is why `EventCardStaging`'s `×` now performs the same `clearSelection` (see that
+   * component's own `onClose`). One way out, on the surface the player is actually looking at.
+   */
+  const grantedStagingOpen = useGrantedUnitOffers().length > 0
+  const eventCardOptionsVisible = eventCardOptions.visible && !grantedStagingOpen
   // [Hand-discard hookup] The THIRD gesture-owned row, on the first two's precedent: sourced from
   // the pure `live/handDiscard.ts` via its own hook, never from `commandsAreaEntries`/`legal`.
   const handDiscard = useHandDiscardRow()
-  const visible = tiersVisible || startingForces.visible || eventCardOptions.visible || handDiscard.visible
+  const visible = tiersVisible || startingForces.visible || eventCardOptionsVisible || handDiscard.visible
 
   // Collapse automatically once the toggle disappears, so a later, unrelated re-appearance of
   // Tier 2 never starts pre-expanded (doc 07 §5's "collapse automatically when the bar goes
@@ -281,7 +302,7 @@ export function CommandsArea() {
           <DiscardHandCardsRow label={handDiscard.label} canSubmit={handDiscard.canSubmit} />
         </div>
       )}
-      {eventCardOptions.visible && eventCardOptions.plan && (
+      {eventCardOptionsVisible && eventCardOptions.plan && (
         <div className="live-commands__tier live-commands__tier--prompted live-commands__tier--event-cards">
           <EventCardOptionsRow plan={eventCardOptions.plan} />
         </div>
