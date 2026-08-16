@@ -61,14 +61,22 @@
    `0px` in portrait and on desktop. Written as a `var()` override on the existing expression so the
    rail's padding stays computed in one declaration.
 
-   ⚠ This recovers 4px of a 62px content box — real, and not on its own a fix for "very cropped".
-   The remaining squeeze is `--rail-w`'s floor, which is a deliberate desktop-derived minimum and a
-   separate decision to take (raising it costs the map its width on the one axis a portrait phone has
-   least of). Flagged rather than quietly bundled in.
+   ⚠️ [Iteration 16 — THIS RULE NEVER APPLIED.] It was written against `.hud-rail`. The element is
+   `.hud-left-rail` (`LeftRail.tsx`), and no `.hud-rail` exists anywhere in this codebase — so the
+   selector matched nothing and the margin the maintainer reported was never actually removed. It
+   was reported again, in the same words, against the Iteration 16 cards ("on mobile there is some
+   weird margin on the side"), which is what surfaced the typo. Fixed here, and the padding now goes
+   to zero on BOTH horizontal edges on a phone rather than only the left: the right one is the same
+   composition inset for the same reason, and it costs the same scarce pixels.
+
+   `--safe-left` STAYS, and is the reason this is `--rail-inset: 0px` rather than `padding-left: 0`:
+   on a landscape iPhone that inset is what keeps the cards out of the display cutout, and it is
+   `0px` in portrait and on desktop.
 
    Same thresholds as every other phone rule — `hud/common/phoneViewport.ts` owns the numbers. */
 @media (max-width: 767.98px), (max-height: 479.98px) {
-  .hud-rail {
+  .hud-left-rail {
     --rail-inset: 0px;
+    padding-right: 0;
   }
 }

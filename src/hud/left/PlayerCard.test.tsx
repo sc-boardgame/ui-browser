@@ -124,7 +124,7 @@ describe('PlayerCard — the maintainer\'s spec, slot by slot', () => {
     expect(render(KERRIGAN).querySelectorAll('.player-card__module')).toHaveLength(3)
   })
 
-  it('the buildings column shows one tile per BUILT track, each hover-titled "<name> (stage <level>)"', () => {
+  it('the buildings column shows one tile per TRACK, each hover-titled "<name> (stage <level>)"', () => {
     const card = render(KERRIGAN) // zerg, FIRST 2 / SECOND 1 / THIRD 2
     const tiles = [...card.querySelectorAll('.player-card__building')]
     expect(tiles.map((t) => t.getAttribute('title'))).toEqual([
@@ -135,13 +135,39 @@ describe('PlayerCard — the maintainer\'s spec, slot by slot', () => {
     expect(card.querySelectorAll('.player-card__building-art')).toHaveLength(3)
   })
 
-  it('a building with no printed marker art (a free FIRST-track level 1) renders a TEXT tile, not a broken image', () => {
+  // The maintainer's report: "only one of the buildings is shown". A live player opens the game with
+  // just the free FIRST-track building, and the column used to render only built tracks — so all
+  // three tracks must render whatever the player has actually built.
+  it('shows ALL THREE tracks even when only the free starting building is built', () => {
     const card = render(RAYNOR) // buildingLevels: { FIRST: 1 }
     const tiles = [...card.querySelectorAll('.player-card__building')]
-    expect(tiles).toHaveLength(1)
-    expect(tiles[0]!.getAttribute('title')).toBe('Barracks (stage 1)')
-    expect(tiles[0]!.querySelector('.player-card__building-art')).toBeNull()
-    expect(tiles[0]!.querySelector('.player-card__building-text')?.textContent).toBe('Barracks')
+    expect(tiles).toHaveLength(3)
+    expect(tiles.map((t) => t.getAttribute('title'))).toEqual([
+      'Barracks (stage 1)',
+      'Factory (not built)',
+      'Starport (not built)',
+    ])
+  })
+
+  it('marks which of those tracks are built, and draws REAL art on all three either way — unbuilt ones show stage 1 (greyed by CSS)', () => {
+    const tiles = [...render(RAYNOR).querySelectorAll('.player-card__building')]
+    expect(tiles.map((t) => t.classList.contains('player-card__building--built'))).toEqual([true, false, false])
+    // Including the free stage-1 Barracks, whose art is the faction-sheet crop — the maintainer's
+    // "we ALWAYS want to show the correct asset".
+    expect(tiles.map((t) => t.querySelector('.player-card__building-art')?.getAttribute('src'))).toEqual([
+      '/assets/markers/buildings/jimraynor/barracks1-front.png',
+      '/assets/markers/buildings/jimraynor/factory1-front.png',
+      '/assets/markers/buildings/jimraynor/starport1-front.png',
+    ])
+  })
+
+  it('NEVER renders the building name as text — the name lives only in the hover title (maintainer\'s ask)', () => {
+    for (const player of [ARCTURUS, KERRIGAN, RAYNOR]) {
+      const card = render(player)
+      for (const tile of card.querySelectorAll('.player-card__building')) {
+        expect(tile.textContent, `${player.name}'s building tiles must carry no text`).toBe('')
+      }
+    }
   })
 })
 
@@ -185,10 +211,14 @@ describe('PlayerCard — honest absence', () => {
     }
   })
 
-  it('and no force-mine corner, no buildings, and — with no counts at all — no module fields either', () => {
+  it('and no force-mine corner, three empty building slots, and every module field empty', () => {
     const card = render(bare)
     expect(card.querySelector('.player-card__chip-corner')).toBeNull()
-    expect(card.querySelectorAll('.player-card__building')).toHaveLength(0)
+    // The three tracks are a property of the RACE, not of this player's progress, so they render
+    // even for a summary carrying no `buildingLevels` at all — all three simply read as unbuilt.
+    const tiles = [...card.querySelectorAll('.player-card__building')]
+    expect(tiles).toHaveLength(3)
+    expect(tiles.some((t) => t.classList.contains('player-card__building--built'))).toBe(false)
     // The catalog still knows terran prints 5 spaces, so the grid is drawn; it is simply all empty.
     expect(card.querySelectorAll('.player-card__module')).toHaveLength(5)
     expect(card.querySelectorAll('.player-card__module-art')).toHaveLength(0)
@@ -200,6 +230,9 @@ describe('PlayerCard — one component, two placements', () => {
     expect(render(KERRIGAN).classList.contains('player-card--rail')).toBe(true)
   })
 
+  // "Same contents" holds for every stat on the card — the variant changes placement, not data.
+  // The one exception is the turn label's wording ("Your turn" vs "Their turn"), which is covered by
+  // its own test above; this player is not the active one, so no label renders either way here.
   it('the local variant differs ONLY by its modifier class — same contents, deliberately', () => {
     const railHtml = render(ARCTURUS, 'rail').innerHTML
     const localCard = render(ARCTURUS, 'local')
@@ -210,6 +243,23 @@ describe('PlayerCard — one component, two placements', () => {
   it('marks the active player on the card itself', () => {
     expect(render(KERRIGAN).classList.contains('player-card--active')).toBe(false)
     expect(render({ ...KERRIGAN, isActive: true }).classList.contains('player-card--active')).toBe(true)
+  })
+
+  // Maintainer's ask: "the player card whose turn it currently is should be marked somehow... maybe
+  // also a small label 'Their turn' in the border".
+  it('the active player gets a turn label; nobody else has one', () => {
+    expect(render(KERRIGAN).querySelector('.player-card__turn')).toBeNull()
+    expect(render({ ...KERRIGAN, isActive: true }).querySelector('.player-card__turn')?.textContent).toBe('Their turn')
+  })
+
+  it("but the viewer's OWN card says 'Your turn' — the one string on this card that depends on who is looking", () => {
+    const own = render({ ...ARCTURUS, isActive: true }, 'local')
+    expect(own.querySelector('.player-card__turn')?.textContent).toBe('Your turn')
+  })
+
+  it("the label's accessible name always identifies WHOSE turn, even where the visible text says 'Their'", () => {
+    const rail = render({ ...KERRIGAN, isActive: true })
+    expect(rail.querySelector('.player-card__turn')?.getAttribute('aria-label')).toBe("Queen of Blades's turn")
   })
 
   it('is a readout, not a control: no click handler, no button role, nothing focusable', () => {

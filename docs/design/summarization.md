@@ -1157,8 +1157,53 @@ Rendering the real component was also what caught two layout defects unit tests 
 portrait card chips towered over the round token chips (the row is now sized by a common HEIGHT), and
 flexible module fields made a 3-space Zerg card taller than a 5-space Terran one (now a fixed field
 size, so the card's height is race- and state-independent — which is what makes `--player-card-h`
-predictable at all). Measured green bar: **333 files / 7350 tests passing, 269 skipped**; `npx tsc -b`
-clean, `npm run lint` silent, `npm run build` exit 0.
+predictable at all).
+
+**Iteration 16, follow-up round** — four maintainer reports against the merged cards, all four real.
+
+*(1) "Only one of the buildings is shown."* `builtBuildings` filtered to built tracks, and a live
+player opens with only the free FIRST-track building — so the column rendered ONE row for most of a
+real game while looking correct in every fixture (the mock players are mid-game and have two or three
+tracks up). It is now `buildingRows`: a fixed three-slot readout, one row per track the race prints,
+built or not. *(2) "The title of the building should not be shown above it"* — a `''` art path used
+to fall back to a text tile; the name and stage are now `title`/`aria-label` only, and no building
+tile renders text at all. *(3) "When the first stage is not built yet, show stage 1 greyed out" and
+**"we ALWAYS want to show the correct asset"*** — the second half was the hard one, and the premise
+needed correcting: the box prints NO placeable marker for a FIRST-track stage 1 (no `barracks1` /
+`gate1` / `spawningpool1` anywhere in `assets/main/**`, `assets/!New/**` or `assets/old-replaced/**`),
+because that building is installed free at faction choice and never purchased — and the Inventory UI
+does not have one either, since `buildingsModulesRoster.ts` shows `builtLevel + 1` (a fresh player's
+Buildings page shows Barracks **2**). The art exists in exactly one place: drawn into the first
+building bay on each `playarea-<leader>.jpg` faction sheet. New `hud/build/firstBuildingCrop.ts`
+records a hand-measured PROPORTIONAL crop per leader (proportional because two of the six sheets are
+1024×1024 letterboxed reductions rather than ~6600×5050 scans, and the three races' bay positions
+genuinely differ), `prep-assets.mjs` crops them into the SAME `markers/buildings/<leader>/
+<stem>1-front.png` name every other tile resolves through, and `buildingTileFileForLevel` — a sibling
+of `buildingMarkerFileForLevel`, deliberately NOT a widening of it, since the raw-scan callers
+(`buildModels.tsx`, `StagingCanvas`) would 404 on a file that only exists as a `-front.png` — hands
+it to the card. Net effect: every (race, track, reachable level) now resolves to real art on disk,
+asserted exhaustively, and an unbuilt track shows that building's stage 1 under a
+`grayscale/brightness` filter. *(4) "On mobile there is some weird margin on the side and the cards
+are too small."* Both halves were real and independent. The margin traced to a **pre-existing
+two-year-old typo**: `LeftRail.css`'s phone rule — written for an earlier report of the same margin,
+in the same words — targeted `.hud-rail`, and the element is `.hud-left-rail`, so it had never once
+applied; fixed, and now zeroing both horizontal insets rather than only the left. The size was
+`--rail-w` flooring at 95px on a 393px phone for a card designed at 490px, and it could not be fixed
+from the desktop expression because BOTH of its terms shrink on a narrow screen. New `--rail-w-phone:
+min(40vw, 34vh)` (the height term is what stops a landscape phone handing the rail 341px of its 852)
+takes the card from 86px to 152px wide there — at the stated cost of 40% of a portrait phone's width,
+flagged in the token's own note as the one knob to turn. Alongside these, an unrequested fifth item
+the maintainer then asked for: *"the player card whose turn it is should be marked somehow... maybe a
+small label 'Their turn' in the border"* — the active card now gets a thick ring in its own faction
+accent (not a fixed red: a red ring on the red player says nothing) drawn as a `box-shadow` spread so
+priority moving between players costs no layout, plus a label notched into the ring's BOTTOM edge
+("Their turn", or "Your turn" on your own card — the only string on this card that depends on who is
+looking). The bottom edge because the top one is crowded by three overlapping tokens; a first cut
+placed it top-right and it sat across the first building tile. Every one of the five was verified by
+rendering the real component in headless Chromium, which is also what caught the label collision and
+forced a third re-measurement of `--player-card-h` (now `0.63·w + 26px`). Measured green bar:
+**333 files / 7370 tests passing, 269 skipped**; `npx tsc -b` clean, `npm run lint` silent,
+`npm run build` exit 0.
 
 ## What this project is
 

@@ -53,47 +53,60 @@
      the correct response to "the numbers are too small", precisely so nobody adds a second scale
      factor inside the card instead.
 
-     What it costs, stated plainly: the map loses this width on the one axis a portrait phone has
-     least of. At 1280x720 the rail goes 160px -> 204.8px (12.5% -> 16% of the viewport); at 1920 it
-     goes 220px -> 280px (both clamped at the max, so 11.5% -> 14.6%); at 393x852 (`--ui-scale` 0.5)
-     the floor binds either way and it goes 70px -> 95px (17.8% -> 24.2%). The phone figure is the
-     expensive one and it is the honest cost of putting this card on a phone at all — the rail
-     scrolls, and `LeftRail.css`'s own phone rule already reclaims its composition inset there.
-     `hud/left/playerCardLayout.test.ts` pins these numbers, and every other consumer of this token
+     What it costs, stated plainly: the map loses this width. At 1280x720 the rail goes 160px ->
+     204.8px (12.5% -> 16% of the viewport); at 1920 it goes 220px -> 280px (both clamped at the max,
+     so 11.5% -> 14.6%).
+
+     ⚠️ THIS EXPRESSION DOES NOT APPLY ON A PHONE. Its floor was still far too small there (95px at
+     393x852, for a card designed at 490px — reported as "on mobile the cards are too small"), and it
+     could not be fixed from here: both of its terms SHRINK on a narrow screen. The phone branch is
+     `--rail-w-phone`, applied by the `@media` block at the bottom of this file; see that block for
+     the numbers and the map-width trade-off it takes.
+
+     `hud/left/playerCardLayout.test.ts` pins both branches, and every other consumer of this token
      reads it symbolically and needs no change. */
   --rail-w: clamp(calc(190px * var(--ui-scale)), 16vw, calc(280px * var(--ui-scale)));
   /* [Iteration 16, player cards] An UPPER BOUND on the rendered height of one
      `hud/left/PlayerCard.tsx`, as a multiple of its width — which is `--rail-w`.
 
-     Why a ratio works at all: every internal dimension of that card is a fixed multiple of the
-     card's own width (`PlayerCard.css`'s `--pcu` container-query unit), and its tallest column (the
-     three building tiles) is the same height for every race and every game state — so its height is
-     essentially proportional to its width, with no dependence on contents. `playerCardLayout.test.ts`
-     asserts that content-independence directly.
+     Why the card's height is predictable at all: every internal dimension of it is a fixed multiple
+     of the card's own width (`PlayerCard.css`'s `--pcu` container-query unit), and its tallest
+     column — the three building tiles — is a fixed THREE tiles for every race and every game state
+     (`playerCardModel.ts`'s `buildingRows` returns one row per track whether built or not), as is
+     the module grid beside it. So the card's height depends on its width and on nothing else.
+     `playerCardLayout.test.ts` asserts that content-independence directly.
 
-     Why 0.77 and not the ratio itself: the proportion is not EXACTLY constant, because two terms in
-     the card do not scale with it — the 1px hairline borders (deliberately unscaled, doc 03 §4) and
-     the browser's own sub-pixel rounding of a dozen `cqw` terms. Both are fixed costs, so they weigh
-     more the narrower the card gets. Measured in headless Chromium against the real component, at
-     the four widths `--rail-w` actually resolves to:
+     Why a proportional term PLUS a flat one, rather than a single ratio: two costs in the card do
+     not scale with its width — the 1px hairline borders (deliberately unscaled, doc 03 §4) and the
+     browser's sub-pixel rounding of a couple of dozen `cqw` terms. Both are fixed, so a pure ratio
+     drifts upward as the card narrows (0.679 at 280px, 0.761 at 134px). Measured in headless Chromium
+     against the real component, at the four widths `--rail-w` actually resolves to:
 
-         rail 280.00px -> 183px   ratio 0.6536      (1920x1080)
-         rail 204.80px -> 138px   ratio 0.6732      (1280x720)
-         rail 136.32px ->  97px   ratio 0.7132      (852x393)
-         rail  95.00px ->  72px   ratio 0.7579      (393x852)
+         rail 280.00px -> 190px   ratio 0.6786      (1920x1080)
+         rail 204.80px -> 145px   ratio 0.7073      (1280x720)
+         rail 133.62px -> 102px   ratio 0.7612      (852x393, via the phone rule below)
+         rail 157.20px -> 116px   ratio 0.7389      (393x852, via the phone rule below)
 
-     0.77 clears the worst of those. Over-reserving is the safe direction (it leaves a gap); under-
-     reserving overlaps, which is the whole defect this token exists to prevent.
+     Those four sit almost exactly on `h = 0.601·w + 21.7` — the slope is the card proper, the
+     intercept is the unscaled chrome. `0.63·w + 26px` is that line rounded outward, clearing every
+     measurement by 8-13px. Over-reserving is the safe direction (it leaves a gap); under-reserving
+     overlaps, which is the whole defect this token exists to prevent.
 
      It exists because `.hud-left-rail` needs it: the bottom-left card (`.player-card--local`) is
-     several times taller than the badge-plus-name `FactionPanel` used to put there, and at three of
-     the four reference viewports it is taller than `--bottom-h` — so a rail that reserved only
+     several times taller than the badge-plus-name `FactionPanel` used to put there, and at EVERY
+     one of the four reference viewports it is taller than `--bottom-h` — so a rail that reserved only
      `--bottom-h`, as it always has, would run its own scrollable box down BEHIND the card, hiding
      the tail of the opponent list and swallowing scroll gestures in that strip. `LeftRail.css`
      reserves `max(--bottom-h, --player-card-h)` instead. Nothing else consumes this token;
      `--bottom-h` keeps its own unchanged meaning for the five subsystems that ask it "how far up
      from the bottom is the map covered". */
-  --player-card-h: calc(var(--rail-w) * 0.77);
+  --player-card-h: calc(var(--rail-w) * 0.63 + 26px);
+  /* [Iteration 16] The rail's width on a PHONE — see the `@media` block at the bottom of this file,
+     which is the only place this is used. Declared up here, beside `--rail-w` itself, so the two
+     are read together. `min()` of a width- and a height-relative term because the phone breakpoint
+     fires for BOTH portrait (`max-width`) and landscape (`max-height`): 40vw alone would hand a
+     852x393 landscape phone a 341px rail, nearly half its screen. */
+  --rail-w-phone: min(40vw, 34vh);
   /* Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §2.2): this token's
      DECLARATION is unchanged — same clamp, same value, at every viewport — but what it documents
      is not. It used to be the height of an opaque bar. There is no bar any more: nothing draws a
@@ -518,4 +531,29 @@ canvas {
   inset: 0;
   z-index: var(--z-hud);
   pointer-events: none;
+}
+
+/* [Iteration 16] The rail is WIDER on a phone than `--rail-w`'s own `clamp()` would make it —
+   maintainer report, against the redesigned player cards: *"on mobile the cards are too small."*
+   They were: at 393x852 `--ui-scale` floors at 0.5, so `--rail-w` resolved to its own 95px floor
+   and the card — a surface designed at 490px — rendered 95px wide, roughly a fifth of its design
+   size, with numerals to match.
+
+   The desktop expression cannot fix this by itself. Its `--ui-scale` terms SHRINK on a phone (that
+   is what `--ui-scale` is for) and its `16vw` term is tiny on a narrow screen, so both inputs push
+   the same way. A phone needs the opposite: proportionally MORE of the screen, not less, because
+   the card's content does not scale down with the device.
+
+   ⚠️ THE TRADE-OFF, stated rather than buried: this takes ~40% of a portrait phone's width away
+   from the map, against ~24% before. That is a lot, and it is a product call, not a mechanical one
+   — the card is legible at this size and the map is noticeably narrower. `--rail-w-phone` (declared
+   beside `--rail-w` at the top of this file) is the single knob; lowering it back toward 30vw trades
+   legibility for map, and nothing else needs to change either way.
+
+   Same thresholds as every other phone rule — `hud/common/phoneViewport.ts` owns the numbers, and
+   `phoneViewport.test.ts`'s `PHONE_STYLESHEETS` lists this file because of this block. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  :root {
+    --rail-w: var(--rail-w-phone);
+  }
 }
