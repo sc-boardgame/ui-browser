@@ -733,6 +733,33 @@ lineage explicitly (*"this module is its fourth instance, after `unitDropCandida
 `liveAcceptsSetupUnitDrop`, `liveAcceptsGrantedUnitDrop`"*) so a future fifth instance has something
 to grep for.
 
+**And here is that fifth instance — the one where NEITHER surface is on the board.**
+`src/live/handDiscard.ts` (the hand-limit discard hookup, Regrouping Step 9) is read by
+`hud/bottom/CardHand.tsx`, which decides which hand cards render marked, and by
+`live/hud/CommandsArea.tsx`'s `DiscardHandCardsRow`, which shows *"Discard X/Y selected cards"* and
+decides whether the button is pressable. One function, so a card can never be lit up under a button
+that refuses to count it. It is worth naming here because it stretches the rule's vocabulary the
+same way `OpponentPlayAreaPicker`'s `aria-disabled` did, one step further: there is no mesh, no ring
+and no map gesture anywhere in it — the "highlight" is a `box-shadow` on a DOM card and the "drop"
+is a button press. The rule was never about meshes; it is about two consumers never re-deriving one
+answer, and this instance is the proof. (`handDiscard.test.ts` asserts the property directly rather
+than leaving it implied by the shared call — sharing a function is not the same as testing that it
+is shared.)
+
+It is also the reference example for the **third gesture-owned Commands-bar row**, after
+`StartingForcesConfirmRow` (§3.3's editable-aspect problem, Iteration 7) and `EventCardOptionsRow`
+(Iteration 11). The pattern, now three times over: a command with an `editable` aspect whose editor
+is a BOARD gesture rather than a form stays in `commandsArea.ts`'s `EXCLUDED_COMMAND_TYPES` (a flat
+`legal` entry would submit the server's canonical value verbatim — here, the player's lowest-numbered
+cards, chosen for him), gets a row rendered directly by the component from its own pure module's
+hook, and submits through its own `liveGestures` function that bypasses `submitAndReport`'s
+`openConfirmFor` redirect. Three properties make that bypass safe rather than a hole in §3.3, and
+all three are worth checking before adding a fourth: the row is disabled until the composition
+resolves to exactly one submittable command; the exclusion reason names the row, so the drift alarm
+in `commandsArea.test.ts` catches a surface that moves; and the bypass function is per-command
+(`submitStartingForces`, `submitEventCardOption`, `submitHandDiscard`), never a general
+"editable commands may skip the confirm" rule.
+
 **Step 4 — boundaries:** unchanged shape from §5.1 — every matcher in `commandBridge.ts` only reads
 `sc-console/core` types plus the wire view/`ProjectionIndex`; `AreaMarkers.tsx`'s `onDrop`/`accepts`
 only ever call `liveGestures`/`liveReact`, never `core` directly. All pass

@@ -84,6 +84,25 @@ import { CardHand } from './CardHand'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const HAND_SIZE = mockPlayerView.localPlayer.hand.length
 
+/**
+ * Every px literal that is NOT inside a `calc(…)` — the same definition of "bare" that
+ * `bottomHudScaling.test.ts`'s own `barePxLiterals`/`stripCalc` pair uses, restated here rather
+ * than exported across two test files.
+ *
+ * The distinction is the whole point of both alarms: a literal inside `calc(Npx * var(--ui-scale))`
+ * is a SCALED dimension, which is what every dimension under `hud/bottom/` is required to be after
+ * the live-device defect that iteration 14 M5 fixed; a bare one is an unscaled mirror of a number
+ * that lives in TS, which is hazard H1. This assertion has always meant the latter — it just used
+ * to be able to spell it as a plain regex, because at the time this stylesheet contained no `calc()`
+ * at all. `.hud-hand__card--discard-picked`'s scaled ring is the first one, so the spelling caught
+ * up; the strictness did not change.
+ *
+ * One level of nesting is enough for this file (`calc(2px * var(--ui-scale))`).
+ */
+function barePxLiterals(css: string): string[] {
+  return css.replace(/calc\((?:[^()]|\([^()]*\))*\)/g, '').match(/[0-9.]+px/g) ?? []
+}
+
 /** The four reference viewports of 04 §2.2. `--ui-scale` is derived, never written down. */
 const VIEWPORTS = [
   { name: '1280x720', w: 1280, h: 720 },
@@ -399,7 +418,7 @@ describe('the space the lift vacates still counts as the card`s own hover area',
     // Hazard H1: the SIZE is `CardHand.tsx`'s (`cardLiftPx`), handed in as a custom property. The
     // stylesheet must not mirror it with a literal of its own — the drift-alarm row in
     // `bottomHudScaling.test.ts` still counts exactly one bare px literal in this file.
-    expect(css.match(/[0-9.]+px/g)).toEqual(['6px'])
+    expect(barePxLiterals(css)).toEqual(['6px'])
   })
 
   it('cannot swallow a map click: the band exists ONLY while that card is hovered, and never reaches below where the card already was', () => {
@@ -636,9 +655,9 @@ describe('--hand-shift-left and the two size mirrors are gone from the hand itse
     expect(css).not.toMatch(/var\(--hand-shift-left\)/)
     expect(css).not.toMatch(/var\(--hand-card-w\)/)
     expect(css).not.toMatch(/var\(--hand-max-fan-w\)/)
-    // Hazard H1: the sizes live in TS. The only px literal left in this stylesheet is the
-    // selected card's decorative drop-shadow blur (pinned separately by bottomBarScaling.test.ts).
-    expect(css.match(/[0-9.]+px/g)).toEqual(['6px'])
+    // Hazard H1: the sizes live in TS. The only BARE px literal left in this stylesheet is the
+    // selected card's decorative drop-shadow blur (pinned separately by bottomHudScaling.test.ts).
+    expect(barePxLiterals(css)).toEqual(['6px'])
   })
 
   it('the hand\'s width/height/margin all come from the pure modules at runtime, not from CSS', () => {

@@ -1370,6 +1370,19 @@ src/
                                       outer `.hud-hand` slot is now FIXED-width (rest step only, via
                                       handLayout's `handContainerWidth`) with `overflow: visible`, so
                                       hover-spread no longer reflows EventCardsInPlay/DrawDiscardPiles
+                                      [Hand-discard hookup] the hand is now also the EDITOR for
+                                      Regrouping Step 9: while `live/handDiscard.ts` reports a discard
+                                      owed, a click PICKS the card for the pile (marked with
+                                      `.hud-hand__card--discard-picked` + `aria-pressed`) instead of
+                                      opening the prominent display, and the Commands bar's
+                                      `DiscardHandCardsRow` commits. Additive and live-gated at the
+                                      click handler — in mock mode, and whenever no discard is owed,
+                                      every path is byte-identical to the above (pinned by
+                                      CardHand.discard.test.tsx's own regression cases). Two documented
+                                      divergences while the step is open: the touch `pointerType`
+                                      gate is bypassed (picking cannot be desktop-only) and an open
+                                      prominent display is dismissed on the step's opening edge
+                                      (click is rebound, so it would have no in-hand dismissal left)
     bottom/ResourceSummaryPanel.tsx — [Iter. 3, renamed+rewritten from ResourceCards.tsx] compact
                                       4-field summary (unavailable workers / worker pool / crystal /
                                       gas); [Iter. 3.1, item 1] now mounted INLINE inside BottomBar
@@ -2026,6 +2039,23 @@ src/
                                       commit that landed their row, to name `EventCardOptionsRow`
                                       by name — a reason string that stops being true is the drift
                                       the alarm can't catch on its own
+    handDiscard.ts                 — [Hand-discard hookup, NEW] the pure resolver for Regrouping
+                                      Step 9's hand-limit discard (`RuleId.REGR_BG_180`).
+                                      `handDiscardState(legal, wireView, selected)` answers: is a
+                                      discard owed (an offered `DiscardCombatCards` exists at all),
+                                      how many cards — **Y is the offer's own `cards.length`, never
+                                      a client-side `hand.length - handLimit`** — which picks are
+                                      still real hand cards, and whether they compose to a
+                                      submittable `withCards(offer, picked)`. Read by BOTH
+                                      `hud/bottom/CardHand.tsx` (which cards render marked) and
+                                      `live/hud/CommandsArea.tsx`'s `DiscardHandCardsRow` (the
+                                      "Discard X/Y selected cards" button), so a marked card and a
+                                      counted card are the same card — the hookup guide §5.2 rule's
+                                      fifth instance, and the first with no board surface on either
+                                      side. Gates on X === Y, not X >= Y: the step means "discard TO
+                                      the limit" and over-discarding is irreversible. This is what
+                                      retired console-only discarding; the console's `CardSetEditor`
+                                      stays as the general editor.
     eventCardPlay.ts               — [Iter. 11, M3, NEW] the pure "pick vs form" classifier —
                                       `EventCardPlayPlan` (`confirm`/`pick`/`handoff`/`unsupported`),
                                       built by CALLING `sc-console/core`'s `needsResolution`/
@@ -2122,6 +2152,18 @@ src/
                                   `recoverableCardChoices`/`withCards`, submitted through the
                                   narrower `submitStrategyChoice` — the sole remaining bend of the
                                   bar's "no editable-aspect commands" rule (README §5, decision 4).
+                                  [Hand-discard hookup] `DiscardHandCardsRow` — the THIRD
+                                  gesture-owned row (after StartingForcesConfirmRow and
+                                  EventCardOptionsRow), sourced from `handDiscard.ts` via
+                                  `useHandDiscardRow()` rather than from `commandsAreaEntries`:
+                                  "Discard X/Y selected cards", disabled until X === Y, submitting
+                                  through `submitHandDiscard`. `DiscardCombatCards` stays in
+                                  EXCLUDED_COMMAND_TYPES (a flat `legal` entry would pitch the
+                                  server's canonical lowest-id cards without asking) with a reason
+                                  string naming this row, pinned by commandsArea.test.ts.
+                                  handDiscardStore.ts — the picks themselves, a third independent
+                                  selection cursor beside uiStore.selectedCardId (the hand's enlarge
+                                  cursor) and eventCardPlayStore.selectedCardId.
                                   RetreatPicker.tsx, retreatPickerStore.ts — the in-HUD "which units
                                   retreat?" panel, opened by `submitAndReport` whenever a drag/
                                   gesture resolves to a `Retreat`: a checkbox list + tally, driven by
@@ -2384,6 +2426,7 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | Change how depletion/force-mine consequences are shown (sc-boardgame/ui-browser#9) | `src/engine/types.ts`'s `ResourceDepletionState`, `src/live/paymentClassification.ts` (`classifyStaging`, bridges `sc-console/core`'s `classifyPayment`), `src/hud/bottom/resourceModalPolicy.ts` (`stagingForceMineHint`/`isSevereForceMineOutcome`), `src/hud/bottom/resourceLayout.ts` (`depletionLabel`/`worstDepletionOfType`), `src/hud/bottom/ResourceModal.tsx`'s `CardSnapOverlay` — see [ui-design/06-data-contracts.md](./ui-design/06-data-contracts.md) |
 | Add a new unit-drop mover (a gesture that resolves a unit drag to a real command), or change the retreat/recall/lift-base gestures (Iteration 6) | `src/live/liveGestures.ts`'s `UNIT_DROP_MATCHERS` (append a matcher) + the matching pure matcher in `src/live/commandBridge.ts` — see [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §5.2, [ui-design/12-live-map.md](./ui-design/12-live-map.md) §12.4.8–§12.4.11; `src/live/hud/RetreatPicker.tsx`/`retreatPickerStore.ts` for the Retreat picker itself |
 | Change the bottom-centre Commands area (prompted pass/draw/decline commands, Iteration 6) | `src/live/commandsArea.ts` (`COMMANDS_AREA_TIERS`/`EXCLUDED_COMMAND_TYPES`, the classification) + `src/live/hud/CommandsArea.tsx` (rendering) — see [ui-design/12-live-map.md](./ui-design/12-live-map.md) §12.4.7 |
+| Change the hand-limit discard (Regrouping Step 9 — click hand cards, "Discard X/Y selected cards") | `src/live/handDiscard.ts` (the pure resolver — Y, the pruning, the composed command) + `src/live/hud/handDiscardStore.ts` (the picks) + `src/hud/bottom/CardHand.tsx` (click-to-pick + the mark) + `src/live/hud/CommandsArea.tsx`'s `DiscardHandCardsRow` (the button) + `src/live/liveGestures.ts` (`submitHandDiscard`/`toggleHandDiscardPick`) — see [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §5.2 |
 | Add a new confirm-gated destructive action, or reuse the reusable confirm dialog (Iteration 6) | `src/state/confirmStore.ts` (`requestConfirm`, the mailbox) + `src/hud/common/ConfirmModal.tsx` (rendering) — see [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §1.6 |
 | Change entity-click destroy (unit/base/transport → chooser → confirm → `Destroy*`, Iteration 6) | `src/scene/controls/useDragToken.ts` (click-vs-drag split, via `scene/dnd/clickVsDrag.ts`) + `src/live/liveGestures.ts` (`handleUnitEntityClick`) + `src/live/commandBridge.ts` (the `Destroy*` matchers) + `src/state/confirmStore.ts` — see [ui-design/12-live-map.md](./ui-design/12-live-map.md) §12.4.9 |
 | Change the Technology page, its cart/cost/art, or a technology's play-area rendering (Iteration 6) | `src/live/technologyCost.ts` (cost, from the offered command's own payment), `src/live/projection/technologyArtManifest.ts` (the 36/36 art table), `src/hud/build/TechnologyTile.tsx` (the tile), `src/hud/bottom/TechnologiesInPlay.tsx` (play-area rendering) — see [ui-design/13-build-modal.md](./ui-design/13-build-modal.md) |
