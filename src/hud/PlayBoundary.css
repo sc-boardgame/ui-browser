@@ -29,7 +29,14 @@
      `--safe-left`/`--safe-right` are `0px` on any device without a notch (desktop included), so
      this is inert there either way — byte-identical before and after this fix. Top/bottom are
      unchanged, still additive, for the reason above. */
-  top: calc(var(--topbar-h) + var(--safe-top) + var(--hud-gap));
+  /* [Iteration 16 follow-up] `--topbar-h` is GONE from this term. Maintainer: *"stretch the
+     viewport border over the ENTIRE screen now (move phases at the top and the menu button inside
+     of the viewport border)"*. The frame used to start below the top bar, which made the bar read
+     as chrome sitting OUTSIDE the play area; it now frames the whole screen and the bar's own
+     contents float inside it, exactly as the player cards and the bottom clusters already do.
+     `hud/top/TopBar.css` grows a matching `--hud-gap` inset in the same commit so the phase strip
+     and the menu button sit inside this border rather than on it. */
+  top: calc(var(--safe-top) + var(--hud-gap));
   /* [Iteration 16] `--hud-gap`, not `calc(var(--rail-w) + var(--hud-gap))`. Maintainer's ask:
      *"extend the viewport (map) over the entire width of the screen. The player cards should hover
      as UI elements in / over the map viewport."*

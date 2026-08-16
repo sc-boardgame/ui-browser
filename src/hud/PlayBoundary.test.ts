@@ -116,7 +116,7 @@ describe('live device defect — PlayBoundary frame reaches the screen edges on 
       const css = readOwnedCss('PlayBoundary.css')
       expect(css).toContain('left: var(--hud-gap);')
       expect(css).toContain('right: var(--hud-gap);')
-      expect(css).toContain('top: calc(var(--topbar-h) + var(--safe-top) + var(--hud-gap));')
+      expect(css).toContain('top: calc(var(--safe-top) + var(--hud-gap));')
       // [Iteration 14, M1] Item 1 removes the bar this frame used to clear — the frame's bottom
       // edge is now just the notch/home-indicator inset plus breathing room.
       expect(css).toContain('bottom: calc(var(--safe-bottom) + var(--hud-gap));')

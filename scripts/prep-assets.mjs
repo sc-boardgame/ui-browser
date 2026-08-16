@@ -206,6 +206,7 @@ import {
 import {
   firstBuildingArtPath,
   firstBuildingCropRect,
+  firstBuildingMaskArt,
   firstBuildingSourceFile,
 } from '../src/hud/build/firstBuildingCrop.ts'
 import { playerCardIconJobs } from '../src/hud/left/playerCardArt.ts'
@@ -673,15 +674,31 @@ async function processPlayerCardIcon(srcPath, destPath, crop) {
  * and multiplies — which is also what makes one table serve both the ~6600×5050 scans and the two
  * 1024×1024 reductions.
  */
-async function processFirstBuildingTile(srcPath, destPath, rect) {
+async function processFirstBuildingTile(srcPath, destPath, rect, maskPath) {
   const meta = await sharp(srcPath).metadata()
   const left = Math.round(rect.x0 * meta.width)
   const top = Math.round(rect.y0 * meta.height)
   const width = Math.round((rect.x1 - rect.x0) * meta.width)
   const height = Math.round((rect.y1 - rect.y0) * meta.height)
-  await mkdir(dirname(destPath), { recursive: true })
-  await sharp(srcPath)
+
+  // The SHAPE comes from that building's own stage-2 marker — see `firstBuildingMaskArt`'s doc
+  // comment for the measurements that made this necessary. Resized to the mask's exact dimensions
+  // with `fit: 'fill'` (not `'inside'`): the crop must map onto the trapezoid's bounding box
+  // one-to-one, or the alpha would land on the wrong pixels.
+  const mask = sharp(maskPath)
+  const maskMeta = await mask.metadata()
+  const maskAlpha = await mask.clone().ensureAlpha().extractChannel('alpha').raw().toBuffer()
+
+  const body = await sharp(srcPath)
     .extract({ left, top, width, height })
+    .resize({ width: maskMeta.width, height: maskMeta.height, fit: 'fill' })
+    .removeAlpha()
+    .raw()
+    .toBuffer()
+
+  await mkdir(dirname(destPath), { recursive: true })
+  await sharp(body, { raw: { width: maskMeta.width, height: maskMeta.height, channels: 3 } })
+    .joinChannel(maskAlpha, { raw: { width: maskMeta.width, height: maskMeta.height, channels: 1 } })
     .resize({ width: BUILDING_ICON_MAX_SIZE, height: BUILDING_ICON_MAX_SIZE, fit: 'inside' })
     .png()
     .toFile(destPath)
@@ -1052,7 +1069,13 @@ async function main() {
   for (const leader of LEADER_SLUGS) {
     const src = resolve(ASSETS_SRC, firstBuildingSourceFile(leader))
     const destRel = firstBuildingArtPath(leader).replace(/^\/assets\//, '')
-    await processFirstBuildingTile(src, resolve(PUBLIC_ASSETS, destRel), firstBuildingCropRect(leader))
+    const maskPath = resolve(PUBLIC_ASSETS, firstBuildingMaskArt(leader).replace(/^\/assets\//, ''))
+    await processFirstBuildingTile(
+      src,
+      resolve(PUBLIC_ASSETS, destRel),
+      firstBuildingCropRect(leader),
+      maskPath,
+    )
     console.log(`  [building-stage1] ${leader} -> public/assets/${destRel}`)
   }
 

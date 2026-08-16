@@ -126,3 +126,33 @@ export function firstBuildingArtPath(leader: LeaderSlug): string {
   const stem = FIRST_TRACK_STEM[RACE_BY_SLUG[leader]]
   return `/assets/markers/buildings/${leader}/${stem}1-front.png`
 }
+
+/**
+ * `leader` -> the already-processed STAGE 2 marker of that same building, whose alpha channel is
+ * used as the stage-1 tile's SHAPE.
+ *
+ * ⚠️ This is the fix for the second "cropped wrong" report, and it is worth understanding rather
+ * than copying. The first two attempts both got the CONTENT roughly right and the FORM wrong,
+ * because the faction sheet and the printed marker are not the same kind of picture:
+ *
+ *     measured, real markers:   aspect 2.21-2.22, opaque fraction 0.65-0.66  (a trapezoid on alpha)
+ *     measured, my stage-1:     aspect 1.70-2.02, opaque fraction 1.00       (a solid rectangle)
+ *
+ * A rectangle of faction-sheet stacked above two trapezoids on transparency does not read as the
+ * same object at an earlier stage, however well the building inside it is framed — which is exactly
+ * the maintainer's *"look at the other building assets and see what the differences between them
+ * is, it should be mostly exactly the same"*.
+ *
+ * So the stage-1 tile is now given the stage-2 marker's own alpha as a mask, and resized to that
+ * marker's exact dimensions. Same shape, same aspect, same transparency, same rendered size — the
+ * two differ only in the pixels inside the trapezoid, which is the whole point. Using each race's
+ * OWN stage-2 marker (rather than one shared mask) costs nothing and keeps a race whose printed
+ * trapezoid differs from another's honest.
+ *
+ * Stage 2 of the FIRST track specifically: it is the same building one stage on, so its printed
+ * outline is the one a stage-1 marker would have had if the box had shipped one.
+ */
+export function firstBuildingMaskArt(leader: LeaderSlug): string {
+  const stem = FIRST_TRACK_STEM[RACE_BY_SLUG[leader]]
+  return `/assets/markers/buildings/${leader}/${stem}2-front.png`
+}

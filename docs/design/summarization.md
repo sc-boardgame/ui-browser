@@ -1252,8 +1252,44 @@ an installed PWA — which this app deliberately does not ship. So `platform/ori
 `hud/OrientationGate.tsx` do both halves: ask for the real lock on Android once `<FullscreenGesture/>`
 has made the document fullscreen (the spec requires it), and cover the app with a rotate-me gate
 everywhere else — which is also what covers Android in the window BEFORE that first tap, the reason
-the gate is deliberately not gated on the lock API's absence. Measured green bar: **332 files / 7351
-tests passing, 269 skipped**; `npx tsc -b` clean, `npm run lint` silent, `npm run build` exit 0.
+the gate is deliberately not gated on the lock API's absence.
+
+**Iteration 16, third follow-up round** — and one of these is a three-time regression worth reading
+before touching the rail.
+
+*⚠️ THE LEFT MARGIN, root-caused at the third report.* `--safe-left` (`env(safe-area-inset-left)`) is
+`0px` in portrait and 44–59 CSS px on a notched iPhone in LANDSCAPE — which, since the orientation
+gate landed, is the only orientation this app runs in on a handheld. At DPR 3 that is ~180 physical
+pixels of blank space before the first card. The first fix moved it from `padding-left` to `left`,
+which stopped the card SHRINKING and left the offset exactly as it was — fixing the wrong half.
+Dropping the term entirely is the fix, following the precedent `PlayBoundary.css` already set for its
+own frame ("insets exist to keep controls reachable, not shrink the canvas"). `playerCardLayout.test
+.ts` now guards it in both files; it must not come back.
+
+*The frame is the whole screen.* `PlayBoundary` lost its `--topbar-h` term, and `TopBar` gained a
+matching `--hud-gap` inset so the phase strip and menu button sit INSIDE the border rather than above
+it. The rail starts at that frame's own top edge — recovering a full `--topbar-h` of column, which is
+what the five-opponent case needed — and the cards' left/bottom edges align with the frame's insets.
+The version readout moved out of the (now occupied) top-left corner into the bottom of the top-bar
+menu.
+
+*Five opponents.* The rail now shrinks its cards just enough to fit `--rail-count` of them without
+scrolling, by inverting `--player-card-h`'s own height model. Two corrections the algebra needed,
+both found by measuring the real column rather than trusting it: the rail's own vertical padding
+comes off first, and the inverse uses a larger intercept (`34px` vs the bound's `26px`) because that
+bound's residual grows as the card narrows. Measured at 1280×720 with five seeded opponents: cards
+105×94, `scrollHeight === clientHeight`. At two or three opponents the cap never binds and the cards
+are byte-identical to before.
+
+*Two more.* The rail is `pointer-events: none` with only the cards re-enabling it — its box spans the
+whole left column, and once it stopped being an opaque panel, swallowing every event in the gaps
+between cards became a bug (the same postmortem `BottomHud.css` carries for its own clusters). And
+the stage-1 building crops were wrong a second time, in FORM rather than content: measured against
+the real markers, those are trapezoids on alpha (aspect 2.21, 65% opaque) while the crops were solid
+rectangles (aspect 1.70–2.02, 100%). They are now masked with each race's OWN stage-2 marker alpha
+and resized to its exact dimensions, so the two are identical in shape, aspect and transparency and
+differ only in the pixels inside the trapezoid. Measured green bar: **332 files / 7363 tests passing,
+269 skipped**; `npx tsc -b` clean, `npm run lint` silent, `npm run build` exit 0.
 
 ## What this project is
 

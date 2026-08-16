@@ -452,8 +452,13 @@
   /* `left: var(--safe-left)`, matching `.hud-left-rail`'s own fix — the inset OFFSETS this card
      rather than being spent as padding inside a fixed-width box, which is what left a visible gap
      on a notched iPhone in landscape. See `LeftRail.css`'s header for the full account. */
-  left: var(--safe-left);
-  bottom: var(--safe-bottom);
+  /* `--hud-gap` alone on the left — `--safe-left` is deliberately absent, and `LeftRail.css`'s own
+     `left` declaration carries the full account of why (short version: it is 44-59 CSS px on a
+     notched iPhone in landscape and it IS the margin reported three times). `--safe-bottom` STAYS:
+     the home indicator is a physical obstruction across the bottom edge, and this is the one card
+     that is actually interactive. */
+  left: var(--hud-gap);
+  bottom: calc(var(--safe-bottom) + var(--hud-gap));
   width: var(--rail-w);
   pointer-events: auto;
 }

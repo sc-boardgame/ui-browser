@@ -6,14 +6,17 @@
  * `git describe` at config-eval time is unsafe: CI/Docker build contexts routinely have neither
  * `git` nor `.git`).
  *
- * Mounted as its OWN top-level sibling in `HudOverlay` (a single line, like `<PlayBoundary>`)
- * rather than nested inside any panel — panels under `src/hud/**` are edited frequently by
- * in-flight iteration work, and this display has nothing to do with any of them.
+ * [Iteration 16 follow-up] MOVED INTO THE MENU — maintainer: *"move the version number indicator
+ * into the menu (bottom of the menu)"*. It used to be its own top-level sibling in `HudOverlay`,
+ * fixed in the top-left corner of `TopBar`'s strip. That corner is no longer free: the viewport
+ * frame now spans the whole screen and the left rail's first player card starts at the very top,
+ * so an always-on badge there would sit over a card.
  *
- * Fixed in the top-left corner: inside `TopBar`'s own screen-fixed strip (`--topbar-h` tall, full
- * width), but away from both its centered phase-strip and its right-aligned menu button
- * (`hud/top/TopBar.css`), so it never visually overlaps existing chrome regardless of paint
- * order. `pointer-events: none` — purely informational, never intercepts a click/drag/pan.
+ * It is now the last child of the top-bar menu's popover (`hud/top/TopBar.tsx`), which is a better
+ * home for it on its own merits: a build identifier is something you go looking for when reporting
+ * a problem, not something that needs to be on screen during play. The component itself is
+ * unchanged apart from its positioning — same `__UI_VERSION__` constant, same `aria-hidden`, same
+ * `pointer-events: none` (purely informational, never intercepts a click).
  */
 import './VersionBadge.css'
 

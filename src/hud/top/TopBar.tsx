@@ -69,6 +69,7 @@ import { useGameStore } from '../../state/gameStore'
 import { useConsoleStore } from '../../console/consoleStore'
 import { managerUrl } from '../../platform/runtimeConfig'
 import type { Phase } from '../../engine/types'
+import { VersionBadge } from '../common/VersionBadge'
 import './TopBar.css'
 
 const PHASES: Phase[] = ['PLANNING', 'EXECUTION', 'REGROUPING']
@@ -194,6 +195,10 @@ export function TopBar() {
             >
               Forfeit Game
             </button>
+            {/* [Iteration 16 follow-up] The build's version, at the bottom of the menu (maintainer's
+                ask). Deliberately NOT a `menuitem`: it is a readout, not a command, and giving it
+                that role would put it in the popover's keyboard cycle as an unactionable stop. */}
+            <VersionBadge />
           </div>
         )}
       </div>
