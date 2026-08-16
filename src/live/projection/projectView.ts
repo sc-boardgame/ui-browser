@@ -738,6 +738,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       // the truthful value for "no PlanningFrame open" / "nothing placed on this type" / "no cards".
       ordersRemaining: ordersRemainingByPlayer.get(pid) ?? 0,
       workersAvailable: p?.workerPool.available ?? 0,
+      workersUnavailable: p?.workerPool.unavailable ?? 0,
       resources: resourcesByPlayer.get(pid) ?? {
         crystal: { available: 0, depletionExtra: 0 },
         gas: { available: 0, depletionExtra: 0 },

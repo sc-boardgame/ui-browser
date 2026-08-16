@@ -4,7 +4,7 @@
  * (02-architecture.md §5, the phone compaction block — `centreClusterInsets.ts`'s own header has
  * the full story of hazard H6, the inline-style-vs-CSS-rule trap M1c closes).
  *
- * Pure test over `BottomHud.tsx`'s `leftClusterContentWidthPx` / `rightClusterContentWidthPx` /
+ * Pure test over `BottomHud.tsx`'s `rightClusterContentWidthPx` /
  * `centreClusterInsets` — no DOM, no store, no jsdom. `rightClusterContentWidthPx` calls the REAL
  * `bottomCardSizes.ts`/`handLayout.ts` functions (imported, not copied), so its numbers are exact
  * to the pixel, not a ported approximation. `rightClusterContentWidthPx` is untouched by M1c — the
@@ -62,7 +62,6 @@ import { describe, expect, it } from 'vitest'
 import { computeUiScale } from '../../state/uiScale'
 import {
   centreClusterInsets,
-  leftClusterContentWidthPx,
   rightClusterContentWidthPx,
 } from './centreClusterInsets'
 
@@ -90,47 +89,11 @@ const EXPECTED = {
   '852x393': { left: 109.316667, right: 311 },
 } as const
 
-describe('leftClusterContentWidthPx — desktop identity against 04 §2.3 (hazard H8, live-feedback follow-up)', () => {
-  it('1280x720 and 1920x1080 both resolve to exactly 222 (scale 1, no vw/vh term in this formula)', () => {
-    expect(leftClusterContentWidthPx(1, false)).toBe(222)
-  })
-})
-
-describe('leftClusterContentWidthPx — phone touch-target floor (M1c, 02-architecture.md §5, re-decided by the mobile follow-up, "the inventory button is... barely visible")', () => {
-  it("393x852 (scale 0.5) resolves to 104.0px, this follow-up's own phone row", () => {
-    const scale = computeUiScale(393, 852)
-    expect(scale).toBe(0.5)
-    expect(leftClusterContentWidthPx(scale, true)).toBeCloseTo(104, 5)
-  })
-
-  it("852x393 (scale ≈ 0.546, hazard H9) resolves to ≈109.3167px, this follow-up's own phone row", () => {
-    const scale = computeUiScale(852, 393)
-    expect(leftClusterContentWidthPx(scale, true)).toBeCloseTo(109.316667, 5)
-  })
-
-  it('the phone button footprint (44px) is a LITERAL, not `* scale` — it does not shrink as scale drops toward the phone-range floor (0.5), unlike every other term in this formula', () => {
-    const lower = leftClusterContentWidthPx(0.5, true)
-    const higher = leftClusterContentWidthPx(0.6, true)
-    // The resource+gap terms grow with scale, so the whole function still grows — but the DELTA
-    // between the two scales is exactly the resource+gap growth, because the button term is fixed.
-    const resourceGapDelta = (100 * 0.6 + 8 * 0.6 + 2 + 8 * 0.6) - (100 * 0.5 + 8 * 0.5 + 2 + 8 * 0.5)
-    expect(higher - lower).toBeCloseTo(resourceGapDelta, 5)
-  })
-
-  it('at 393x852 the phone figure is STILL smaller than the desktop formula evaluated at the same scale — but by much less than before (8px, not 31px): the touch-target floor closed most of the gap between "compacted" and "the desktop button", which is the point (bigger, not smaller than before)', () => {
-    const scale = computeUiScale(393, 852)
-    const phone = leftClusterContentWidthPx(scale, true)
-    const desktop = leftClusterContentWidthPx(scale, false)
-    expect(phone).toBeLessThan(desktop)
-    // desktop(s) = 220s + 2 (the whole formula collapses to this at any scale); phone(s) = 116s + 46
-    // (resource + gap + the fixed 44 button). Their difference, desktop - phone, is `104s - 44`,
-    // which is positive (desktop still bigger) for any phone-range scale above 44/104 ≈ 0.423 — and
-    // `computeUiScale`'s phone-range floor is 0.5, so this holds throughout: 8px at scale 0.5 (was
-    // 31px pre-follow-up), growing toward the top of the phone-range scale band.
-    expect(desktop - phone).toBeCloseTo(104 * scale - 44, 5)
-    expect(desktop - phone).toBeCloseTo(8, 5)
-  })
-})
+// [Iteration 16 follow-up] The two `leftClusterContentWidthPx` describe blocks that used to sit
+// here are deleted with the function. The bottom HUD has no left cluster any more — both of its
+// members were removed by the same round of maintainer asks — so there is no content width for the
+// centre cluster to clear on that side, only `--rail-w` (the local player card's column), which is
+// a CSS token this file never modelled in TypeScript. See `centreClusterInsets.ts`'s own note.
 
 describe('rightClusterContentWidthPx — calls the real bottomCardSizes.ts/handLayout.ts functions', () => {
   for (const { name, w, h } of VIEWPORTS) {
@@ -145,13 +108,14 @@ describe('rightClusterContentWidthPx — calls the real bottomCardSizes.ts/handL
 
 describe('centreClusterInsets — desktop: the calc() strings Q2 asks for', () => {
   for (const { name, w, h } of DESKTOP_VIEWPORTS) {
-    it(`${name} — left references --rail-w/--hud-gap, right references --hud-gap, both carry the pinned pixel term, no bottom override`, () => {
+    it(`${name} — left clears the rail column only, right references --hud-gap and carries the pinned pixel term, no bottom override`, () => {
       const scale = computeUiScale(w, h)
       const { left, right, bottom } = centreClusterInsets(w, h, scale, HAND_COUNT)
 
-      expect(left).toBe(
-        `calc(var(--rail-w) + var(--hud-gap) + ${EXPECTED[name].left}px + var(--hud-gap))`,
-      )
+      // [Iteration 16 follow-up] No left-cluster width term any more — that cluster is gone, so the
+      // centre one starts right after the local player card's `--rail-w` column. See
+      // `centreClusterInsets.ts`'s own note.
+      expect(left).toBe('calc(var(--rail-w) + var(--hud-gap))')
       // The right term is derived from real (rounding) functions — allow ±1px either side of the
       // pinned expectation rather than a brittle exact string match.
       const rightMatch = right.match(/^calc\(var\(--hud-gap\) \+ (\d+)px \+ var\(--hud-gap\)\)$/)

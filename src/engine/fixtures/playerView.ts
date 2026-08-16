@@ -66,6 +66,7 @@ const players: PlayerSummary[] = [
     heroArt: '/assets/heroes/arcturusmengsk.png',
     ordersRemaining: 2,
     workersAvailable: 3,
+    workersUnavailable: 2,
     resources: {
       crystal: { available: 4, depletionExtra: 3 },
       gas: { available: 3, depletionExtra: 2 },
@@ -88,6 +89,7 @@ const players: PlayerSummary[] = [
     heroArt: '/assets/heroes/aldaris.png',
     ordersRemaining: 1,
     workersAvailable: 6,
+    workersUnavailable: 1,
     resources: {
       crystal: { available: 7, depletionExtra: 2 },
       gas: { available: 2, depletionExtra: 4 },
@@ -110,6 +112,7 @@ const players: PlayerSummary[] = [
     heroArt: '/assets/heroes/queenofblades.png',
     ordersRemaining: 4,
     workersAvailable: 7,
+    workersUnavailable: 3,
     resources: {
       crystal: { available: 5, depletionExtra: 3 },
       gas: { available: 3, depletionExtra: 2 },
@@ -131,6 +134,7 @@ const players: PlayerSummary[] = [
     heroArt: '/assets/heroes/jimraynor.png',
     ordersRemaining: 0,
     workersAvailable: 0,
+    workersUnavailable: 0,
     // A wiped-out player: nothing left to harvest and nothing left to force mine — the "all zeros"
     // case, seeded on purpose so the card's empty states are visible in mock mode too.
     resources: {

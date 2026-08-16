@@ -26,6 +26,8 @@ import { playerId } from '../../engine/types'
 import type { PlayerSummary } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { PlayerCard } from './PlayerCard'
+import { CONQUEST_POINT_ART, EVENT_CARD_BACK_ART, orderTokenBackArt } from './playerCardArt'
+import { useBuildStore } from '../build/buildStore'
 
 let container: HTMLDivElement
 let root: Root
@@ -64,7 +66,7 @@ describe('PlayerCard — the maintainer\'s spec, slot by slot', () => {
   it('top-left is the hero art, top-middle the conquest token with the live count over it', () => {
     const card = render(ARCTURUS)
     expect(card.querySelector('.player-card__hero-art')?.getAttribute('src')).toBe(ARCTURUS.heroArt)
-    expect(card.querySelector('.player-card__conquest-art')?.getAttribute('src')).toContain('conquestpoint-empty')
+    expect(card.querySelector('.player-card__conquest-art')?.getAttribute('src')).toBe(CONQUEST_POINT_ART)
     expect(card.querySelector('.player-card__conquest-value')?.textContent).toBe('4')
   })
 
@@ -105,10 +107,35 @@ describe('PlayerCard — the maintainer\'s spec, slot by slot', () => {
 
   it('the combat chip shows THIS leader\'s own card back; the event chip the shared event-deck back', () => {
     const card = render(KERRIGAN)
-    const combat = card.querySelector('.player-card__chip--combat .player-card__chip-art') as HTMLElement
-    const event = card.querySelector('.player-card__chip--event .player-card__chip-art') as HTMLElement
-    expect(combat.style.backgroundImage).toContain('/assets/cards/back/queenofblades.png')
-    expect(event.style.backgroundImage).toContain('/assets/cards/event/back.jpg')
+    const combat = card.querySelector('.player-card__chip--combat .player-card__chip-art')
+    const event = card.querySelector('.player-card__chip--event .player-card__chip-art')
+    expect(combat?.getAttribute('src')).toBe('/assets/cards/back/queenofblades.png')
+    expect(event?.getAttribute('src')).toBe(EVENT_CARD_BACK_ART)
+  })
+
+  // Every token icon is a plain <img> pointing at an alpha-keyed PNG. It used to be a CSS
+  // background cropped out of the raw packed scan in place, which brought a black rectangle with it
+  // onto a translucent panel — the maintainer's "remove those backgrounds".
+  it('the token icons are <img> elements, not CSS backgrounds — no inline background-image anywhere on the card', () => {
+    const card = render(ARCTURUS)
+    for (const el of card.querySelectorAll<HTMLElement>('[style]')) {
+      expect(el.style.backgroundImage, `${el.className} still paints a CSS background`).toBe('')
+    }
+  })
+
+  it('the worker chip carries the unavailable-worker count as its leading corner number', () => {
+    const card = render(ARCTURUS) // workersAvailable 3, workersUnavailable 2
+    expect(chipValue(card, 'workers')).toBe('3')
+    expect(
+      card.querySelector('.player-card__chip--workers .player-card__chip-corner--leading')?.textContent,
+    ).toBe('2')
+  })
+
+  it('that corner shows a real 0 — unlike the resource chips\' `+N`, "nothing committed yet" is information', () => {
+    const card = render(RAYNOR) // workersUnavailable 0
+    expect(
+      card.querySelector('.player-card__chip--workers .player-card__chip-corner--leading')?.textContent,
+    ).toBe('0')
   })
 
   it('the module row draws one field per printed module space, with an icon on each bought module', () => {
@@ -182,8 +209,9 @@ describe('PlayerCard — the orders badge is Planning-Phase-only', () => {
     act(() => useGameStore.setState({ phase: 'PLANNING' }))
     const card = render(KERRIGAN)
     expect(card.querySelector('.player-card__orders-value')?.textContent).toBe('4')
-    const art = card.querySelector('.player-card__orders-art') as HTMLElement
-    expect(art.style.backgroundImage).toContain('/assets/markers/orders/queenofblades/build.jpg')
+    expect(card.querySelector('.player-card__orders-art')?.getAttribute('src')).toBe(
+      orderTokenBackArt('queenofblades'),
+    )
   })
 
   it('a player who has placed all four still gets the badge, reading 0 — "none left" is information during Planning', () => {
@@ -211,8 +239,10 @@ describe('PlayerCard — honest absence', () => {
     }
   })
 
-  it('and no force-mine corner, three empty building slots, and every module field empty', () => {
+  it('and no corner numbers at all, three unbuilt building slots, and every module field empty', () => {
     const card = render(bare)
+    // Both kinds: no `+N` force-mine badge (the view carried no `resources`), and no leading
+    // unavailable-worker number either (it carried no `workersUnavailable`) — absent is absent.
     expect(card.querySelector('.player-card__chip-corner')).toBeNull()
     // The three tracks are a property of the RACE, not of this player's progress, so they render
     // even for a summary carrying no `buildingLevels` at all — all three simply read as unbuilt.
@@ -262,8 +292,49 @@ describe('PlayerCard — one component, two placements', () => {
     expect(rail.querySelector('.player-card__turn')?.getAttribute('aria-label')).toBe("Queen of Blades's turn")
   })
 
-  it('is a readout, not a control: no click handler, no button role, nothing focusable', () => {
-    const card = render(ARCTURUS)
+  // Maintainer's ask: "remove the inventory button — instead pressing the own player card should
+  // open the inventory. Make it so the inventory closes when pressing the player card again."
+  it("the LOCAL card is the Inventory toggle — press opens, press again closes", () => {
+    useBuildStore.setState({ open: false })
+    const card = render(ARCTURUS, 'local') as HTMLElement
+    expect(card.getAttribute('role')).toBe('button')
+    expect(card.getAttribute('aria-pressed')).toBe('false')
+
+    act(() => card.click())
+    expect(useBuildStore.getState().open).toBe(true)
+
+    act(() => card.click())
+    expect(useBuildStore.getState().open).toBe(false)
+  })
+
+  it('reflects the overlay state as aria-pressed, so "press again to close" is visible, not remembered', () => {
+    useBuildStore.setState({ open: true })
+    expect(render(ARCTURUS, 'local').getAttribute('aria-pressed')).toBe('true')
+    useBuildStore.setState({ open: false })
+  })
+
+  it('Enter and Space work too — the same contract a real <button> would give', () => {
+    for (const key of ['Enter', ' ']) {
+      useBuildStore.setState({ open: false })
+      const card = render(ARCTURUS, 'local') as HTMLElement
+      act(() => {
+        card.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      })
+      expect(useBuildStore.getState().open, `${key} should toggle`).toBe(true)
+    }
+    useBuildStore.setState({ open: false })
+  })
+
+  it("an OPPONENT's card opens nothing — there is no 'their inventory', and the overlay is unavoidably the viewer's own", () => {
+    useBuildStore.setState({ open: false })
+    const card = render(KERRIGAN) as HTMLElement
+    expect(card.getAttribute('role')).toBeNull()
+    act(() => card.click())
+    expect(useBuildStore.getState().open).toBe(false)
+  })
+
+  it('an opponent card is a readout, not a control: no click handler, no button role, nothing focusable', () => {
+    const card = render(KERRIGAN)
     expect(card.getAttribute('role')).toBeNull()
     expect(card.querySelectorAll('button, [role="button"], [tabindex]')).toHaveLength(0)
   })

@@ -62,8 +62,20 @@ describe('PlayerCard.css — container-relative, not --ui-scale-relative', () =>
     expect(bare.every((literal) => literal === '1px')).toBe(true)
   })
 
-  it('authors NO :hover rule — the card is a readout, and its per-element affordances are title/aria-label attributes a touch device can reach', () => {
-    expect(cardCss).not.toContain(':hover')
+  // [Iteration 16 follow-up] The card DOES author one `:hover` rule now — the local card became the
+  // Inventory toggle, so it needs a pointer affordance. The invariant that matters is unchanged and
+  // is what this now asserts: every `:hover` in this file is inside `@media (hover: hover)`, so a
+  // tap on a touch device cannot leave the state stuck on (Iteration 13, M5). The sweep in
+  // `hud/common/hoverMediaQuery.test.ts` covers the same rule from the other direction.
+  it('every :hover rule is inside @media (hover: hover) — a tap must not leave it stuck', () => {
+    const hoverBlocks = cardCss.match(/@media\s*\(\s*hover:\s*hover\s*\)\s*\{[\s\S]*?\n\}/g) ?? []
+    const hoversInside = hoverBlocks.join('').match(/:hover/g)?.length ?? 0
+    const hoversTotal = cardCss.match(/:hover/g)?.length ?? 0
+    expect(hoversTotal).toBeGreaterThan(0)
+    expect(hoversInside).toBe(hoversTotal)
+  })
+
+  it('per-element affordances are still title/aria-label attributes, which a touch device can reach', () => {
     expect(cardTsx).toMatch(/title=\{/)
   })
 })
@@ -255,9 +267,12 @@ describe("fit arithmetic — the local card against the rail's bottom reserve", 
 describe('.player-card--local — the box FactionPanel used to occupy', () => {
   const localRule = cardCss.match(/\.player-card--local\s*\{([^}]*)\}/)?.[1] ?? ''
 
-  it('is fixed to the left edge at the rail\'s own width — strictly left of PlayBoundary, i.e. outside the map viewport', () => {
+  it("is fixed to the screen's left edge at the rail's own width, offset only by the safe-area inset", () => {
     expect(localRule).toMatch(/position:\s*fixed/)
-    expect(localRule).toMatch(/left:\s*0/)
+    // `left: var(--safe-left)` — NOT `left: 0` with the inset spent as padding, which is what left a
+    // visible gap on a notched iPhone in landscape. See `LeftRail.css`'s header.
+    expect(localRule).toMatch(/left:\s*var\(--safe-left\)/)
+    expect(localRule).not.toMatch(/padding-left/)
     expect(localRule).toMatch(/width:\s*var\(--rail-w\)/)
   })
 

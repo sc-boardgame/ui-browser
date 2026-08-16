@@ -105,7 +105,11 @@ const HOVER_RULES: Array<{ file: string; selector: string }> = [
   // 01-current-state.md §3.2); its `.hud-buildable-units__open-build:hover` row goes with it. The
   // button survives as `InventoryButton.tsx`/`.css` — the row below is its replacement, same
   // hover-guarded declaration, renamed selector only (hazard H8, desktop identity).
-  { file: 'hud/bottom/InventoryButton.css', selector: '.hud-inventory-button:hover' },
+  // [Iteration 16 follow-up] `hud/bottom/InventoryButton.css` GONE with its component — the
+  // Inventory is opened by pressing the local player card now. That card's own hover rule
+  // (`.player-card--pressable:hover`) is the replacement affordance and is declared right below,
+  // in this same sweep.
+  { file: 'hud/left/PlayerCard.css', selector: '.player-card--pressable:hover .player-card__body' },
   { file: 'hud/combat/CombatCloakWithdrawalPrompt.css', selector: '.hud-combat-cloak__btn:hover' },
   { file: 'hud/combat/CombatCloakWithdrawalPrompt.css', selector: '.hud-combat-cloak__decline:hover' },
   { file: 'hud/combat/CombatCloakWithdrawalPrompt.css', selector: '.hud-combat-cloak-pick__cancel:hover' },
