@@ -1016,24 +1016,43 @@ inverted in the same commit, because that assertion is exactly what pinned the d
 
 **(2) *"in the inventory on the technology page, scrolling is very difficult — if the swipe starts on
 a card, drag and drop is automatically activated."*** Two co-operating causes, and fixing either
-alone helps nothing: `.build-model-tile` carried `touch-action: none` (Table 1's rule for every drag
-source) **and** all three tiles rendering that class called `startDrag` straight out of
-`onPointerDown`. Touching a tile *was* dragging it, and the browser was simultaneously forbidden to
-scroll instead — on a 393px phone the Inventory panel is ~86px wide and these tiles tile it, so no
-gesture was left that could mean "scroll". New `hud/common/dnd/useHoldToDragPress.ts` takes the
-maintainer's own suggested shape: a `'touch'`/`'pen'` press arms on a **hold** and abandons on
-travel, on lift, or on the browser claiming the gesture; a mouse calls straight through, byte-
-identical. Two decisions in it are worth carrying forward. Its hold is `LONG_PRESS_MS + 100`,
-**expressed as an offset rather than a number**, because `<Card>` already long-presses at
-`LONG_PRESS_MS` for its enlarge preview and two equal timers started in one event would race — as an
-offset the sequence is deterministic AND reads as an escalation (hold → see the card; keep holding →
-drag it). And it gates on `pointerType === 'touch' || 'pen'` — the **opposite polarity** to
-`useLongPressHover`, which no-ops on `'mouse'` — for two reasons: an unrecognised pointer must fall
-back to the pre-existing immediate behaviour (mis-classifying costs that hook a preview and would
-cost this one the drag itself), and a synthetic `PointerEvent` reports `pointerType: ''`, so under
-the other polarity every component test in the repo would silently start exercising a gesture no user
-performs. `.build-model-tile` becomes Table 1's one documented exception, with its own block: it is
-the only drag source there that lives inside a scroll container the same finger needs to scroll.
+alone helps nothing: the technology tile carried `touch-action: none` (Table 1's rule for every drag
+source) **and** `TechnologyTile` called `startDrag` straight out of `onPointerDown`. Touching a card
+*was* dragging it, and the browser was simultaneously forbidden to scroll instead — on a 393px phone
+the Inventory panel is ~86px wide and these cards fill it, so no gesture was left that could mean
+"scroll". New `hud/common/dnd/useHoldToDragPress.ts` takes the maintainer's own suggested shape, and
+ended up with **three phases rather than two, because the first cut with two produced a second
+report**: *"drag and drop should only begin after moving the finger away from the card it was holding
+on — otherwise it conflicts with the 'hold for prominent preview'."* `<Card>` opens that preview on
+its own shorter `LONG_PRESS_MS` hold, so when the hold *was* the drag the preview appeared and was
+destroyed ~100ms later by the tile's own `setEnlargedCardId(null)` — a flash, not an affordance. A
+touch press now **arms** on the hold and **begins** only once the finger then travels, which gives
+each gesture an unambiguous ending: *hold and keep still* is the preview, *hold and then move* is the
+drag. **The generalizable point is that "hold to X" and "hold to drag" cannot share one hold, no
+matter how the durations are tuned** — separating arm from begin is what makes them coexist, and it
+is the same shape of answer as `useStagingItemPress`'s own press→threshold→hand-over split. Three
+smaller decisions are worth carrying forward. The hold is `LONG_PRESS_MS + 100`, **an offset rather
+than a literal**, so the two timers cannot drift into racing. The travel slop is **one constant used
+in both phases with opposite consequences** — before the hold "the finger moved" means *this was a
+scroll*, after it *this is the drag* — because the question is identical and two tunables would
+invite them to diverge; it is measured from where the finger was when it ARMED, not from where it
+first landed, or a hold that drifted 9px would begin the drag on the 2nd px of real movement. And it
+gates on `pointerType === 'touch' || 'pen'` — the **opposite polarity** to `useLongPressHover`, which
+no-ops on `'mouse'` — for two reasons: an unrecognised pointer must fall back to the pre-existing
+immediate behaviour (mis-classifying costs that hook a preview and would cost this one the drag
+itself), and a synthetic `PointerEvent` reports `pointerType: ''`, so under the other polarity every
+component test in the repo would silently start exercising a gesture no user performs.
+
+**The scope of (2) is itself a decision, and it was made by the maintainer against the first
+build.** The identical argument applies to the Units and Buildings pages, and the hook was initially
+wired into all three tiles; it was scoped back — *"we only want this longer hold for better scroll
+functionality on the technology card page"*. So `.build-model-tile--card` is the only selector that
+relaxes `touch-action` and `TechnologyTile` is the only caller, while plain `.build-model-tile` stays
+in Table 1 resolving `none`. **The consequence is recorded rather than left to be rediscovered: on
+the other Inventory pages a swipe that starts on a tile still cannot scroll the panel.**
+`touchAction.test.ts`'s exception block pins all three facts that would have to move together
+(the relaxed selector, the base rule, and which tiles press through the hook), so a future
+generalisation cannot land as half of itself — which is exactly how the original defect shipped.
 
 **(3) *"on android devices, the drag and drop FROM the staging area onto the map does not work."***
 A bookkeeping gap **in the very table that exists to prevent it**. `touchAction.test.ts`'s Table 1
@@ -1059,7 +1078,7 @@ headless Chromium on Linux is not an Android handset and is not Safari, and two 
 came from hardware this pass could not run on. One thing was observed during the pass and
 deliberately left alone because nobody reported it — at 393×852 the bottom HUD's left and right
 clusters **overlap by ~26px** (x 74–178 against x 152–389), which is a layout question with a
-visible answer, not a mechanical fix. Measured green bar: `npm test` → **322 files / 7139 tests
+visible answer, not a mechanical fix. Measured green bar: `npm test` → **322 files / 7150 tests
 passing, 269 skipped**, from a 321-files/7122-passing baseline; `npx tsc -b` clean, `npm run lint`
 silent, `npm run build` exit 0.
 

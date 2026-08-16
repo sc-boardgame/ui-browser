@@ -96,15 +96,16 @@ describe('a pointer that is not a finger — unchanged, immediate, no timer', ()
   })
 })
 
-describe('a finger — one of four outcomes', () => {
-  it('holding still for the full hold begins the drag, at the latest position', () => {
+/** Press, then rest for the whole hold — i.e. reach the ARMED phase without starting a drag. */
+function pressAndArm() {
+  act(() => fire(press('touch')))
+  act(() => vi.advanceTimersByTime(HOLD_TO_DRAG_MS))
+}
+
+describe('the holding phase — before the hold elapses', () => {
+  it('nothing begins on contact', () => {
     act(() => fire(press('touch')))
-    expect(began, 'began on contact — the whole defect').toHaveLength(0)
-    act(() => {
-      window.dispatchEvent(windowPointer('pointermove', 103, 101))
-      vi.advanceTimersByTime(HOLD_TO_DRAG_MS)
-    })
-    expect(began).toEqual([{ clientX: 103, clientY: 101 }])
+    expect(began, 'began on contact — the whole first defect').toHaveLength(0)
   })
 
   it('nothing begins one tick BEFORE the hold elapses', () => {
@@ -117,14 +118,8 @@ describe('a finger — one of four outcomes', () => {
     act(() => fire(press('touch')))
     act(() => window.dispatchEvent(windowPointer('pointermove', 100 + HOLD_TRAVEL_PX + 1, 100)))
     act(() => vi.advanceTimersByTime(HOLD_TO_DRAG_MS * 3))
+    act(() => window.dispatchEvent(windowPointer('pointermove', 300, 300)))
     expect(began, 'a swipe started a drag — this is the reported bug').toHaveLength(0)
-  })
-
-  it('drift WITHIN the slop does not abandon it — a resting finger jitters', () => {
-    act(() => fire(press('touch')))
-    act(() => window.dispatchEvent(windowPointer('pointermove', 100 + HOLD_TRAVEL_PX - 1, 100)))
-    act(() => vi.advanceTimersByTime(HOLD_TO_DRAG_MS))
-    expect(began).toHaveLength(1)
   })
 
   it('a tap — lifting before the hold — is not a drag', () => {
@@ -151,12 +146,73 @@ describe('a finger — one of four outcomes', () => {
       window.dispatchEvent(windowPointer('pointerup', 400, 400, 99))
     })
     act(() => vi.advanceTimersByTime(HOLD_TO_DRAG_MS))
+    act(() => window.dispatchEvent(windowPointer('pointermove', 140, 100)))
     expect(began).toHaveLength(1)
   })
 })
 
+// [second live device report] "drag and drop should only begin after moving the finger away from
+// the card it was holding on — otherwise it conflicts with the 'hold for prominent preview'."
+// `<Card>`'s preview opens on its own, shorter `LONG_PRESS_MS` hold; when the hold WAS the drag,
+// that preview was destroyed ~100ms later by the caller's own `setEnlargedCardId(null)`. These are
+// the assertions that keep the two gestures apart.
+describe('the armed phase — the hold has elapsed, the finger has not moved', () => {
+  it('arming alone does NOT begin the drag — a stationary hold stays a preview', () => {
+    pressAndArm()
+    expect(began, 'the drag started on the hold, killing the prominent preview').toHaveLength(0)
+  })
+
+  it('holding on well past the hold still begins nothing', () => {
+    pressAndArm()
+    act(() => vi.advanceTimersByTime(HOLD_TO_DRAG_MS * 5))
+    expect(began).toHaveLength(0)
+  })
+
+  it('jitter within the slop is not "moving away from the card"', () => {
+    pressAndArm()
+    act(() => window.dispatchEvent(windowPointer('pointermove', 100 + HOLD_TRAVEL_PX - 1, 100)))
+    expect(began, 'a resting hand flickered the preview away').toHaveLength(0)
+  })
+
+  it('moving away from the card begins the drag, at the finger', () => {
+    pressAndArm()
+    act(() => window.dispatchEvent(windowPointer('pointermove', 100 + HOLD_TRAVEL_PX + 1, 104)))
+    expect(began).toEqual([{ clientX: 111, clientY: 104 }])
+  })
+
+  it('the drag begins exactly once, however far the finger then travels', () => {
+    pressAndArm()
+    act(() => {
+      window.dispatchEvent(windowPointer('pointermove', 200, 200))
+      window.dispatchEvent(windowPointer('pointermove', 300, 300))
+      window.dispatchEvent(windowPointer('pointermove', 400, 400))
+    })
+    expect(began).toHaveLength(1)
+  })
+
+  it('lifting while armed, never having moved, begins nothing — that was the preview gesture', () => {
+    pressAndArm()
+    act(() => window.dispatchEvent(windowPointer('pointerup', 100, 100)))
+    act(() => window.dispatchEvent(windowPointer('pointermove', 300, 300)))
+    expect(began).toHaveLength(0)
+  })
+
+  it('the drift accumulated DURING the hold does not count toward moving away', () => {
+    // Travel is measured from where the finger was when it armed, not from where it first landed.
+    // Otherwise a hold that drifted 9px would start the drag on the 2nd px of real movement.
+    act(() => fire(press('touch')))
+    act(() => window.dispatchEvent(windowPointer('pointermove', 100 + HOLD_TRAVEL_PX - 1, 100)))
+    act(() => vi.advanceTimersByTime(HOLD_TO_DRAG_MS))
+    act(() => window.dispatchEvent(windowPointer('pointermove', 100 + HOLD_TRAVEL_PX + 1, 100)))
+    expect(began, 'armed at 109 and began 2px later').toHaveLength(0)
+  })
+})
+
 describe('the scroll suppressor', () => {
-  it('is installed only once the drag is armed, and preventDefaults a cancelable touchmove', () => {
+  // It goes on at ARM time, not at `begin` time, and the difference is load-bearing now that the
+  // two are separate events: the very movement that starts the drag is the one the browser would
+  // otherwise claim as a scroll, so arriving one event later would be arriving too late.
+  it('is installed once the drag ARMS — before the move that begins it', () => {
     act(() => fire(press('touch')))
     const before = new TouchEvent('touchmove', { bubbles: true, cancelable: true })
     act(() => {
@@ -165,6 +221,7 @@ describe('the scroll suppressor', () => {
     expect(before.defaultPrevented, 'suppressing scrolling before the hold armed').toBe(false)
 
     act(() => vi.advanceTimersByTime(HOLD_TO_DRAG_MS))
+    expect(began, 'armed is not yet dragging').toHaveLength(0)
     const after = new TouchEvent('touchmove', { bubbles: true, cancelable: true })
     act(() => {
       window.dispatchEvent(after)

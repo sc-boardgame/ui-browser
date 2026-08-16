@@ -140,10 +140,20 @@ export function TechnologyTile({
 
   // [live device defect — the report names THIS page: "in the inventory on the technology page,
   // scrolling is very difficult … if the swipe starts on a card, drag and drop is automatically
-  // activated". A finger must now HOLD to start the drag; a swipe scrolls the Inventory. A mouse
-  // press calls straight through, unchanged. See `useHoldToDragPress`'s header — including why its
-  // hold is deliberately LONGER than the `<Card>` below holds for its own enlarge preview, which
-  // is what makes the `setEnlargedCardId(null)` here land in the right order rather than racing.
+  // activated".] On a finger, the drag now waits for a hold AND THEN a move; a plain swipe scrolls
+  // the Inventory instead. A mouse press calls straight through, unchanged.
+  //
+  // ⚠ This is the ONLY tile wired to that hook, by maintainer instruction ("we only want this
+  // longer hold ... on the technology card page") — `ModelTile`/`ImageTile` still start their drag
+  // on contact. `.build-model-tile--card` carries the matching `touch-action` relaxation for the
+  // same reason and with the same scope; the two must stay wired together or scoped back together.
+  //
+  // The hold/move split is itself a second live report — "drag and drop should only begin after
+  // moving the finger away from the card it was holding on - otherwise it conflicts with the hold
+  // for prominent preview". The `<Card>` below opens that preview on its own, shorter
+  // `LONG_PRESS_MS` hold, so a stationary hold is now unambiguously the preview and the
+  // `setEnlargedCardId(null)` here fires only once the finger actually moves — i.e. exactly when
+  // the drag it competes with really starts, instead of ~100ms after the preview appeared.
   const beginDrag = useHoldToDragPress((at) => {
     // `<Card>`'s hover-enlarge portal is `pointer-events: auto` — useful while browsing, in the way
     // while dragging. Collapse it as the drag starts (the shared `enlargedCardId` slot, the same

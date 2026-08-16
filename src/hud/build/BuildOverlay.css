@@ -424,41 +424,14 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: var(--radius-sm);
   cursor: grab;
-  /* ⚠ [live device defect — "in the inventory on the technology page, scrolling is very difficult:
-     if the swipe starts on a card, drag and drop is automatically activated which prevents
-     scrolling"] Was `touch-action: none`, the value `touchAction.test.ts`'s Table 1 requires of
-     every drag source — and correct for every OTHER source in that table, none of which lives
-     inside a scroll container the same finger needs to scroll. On a 393px-wide phone the Inventory
-     panel is ~86px wide and these tiles tile it, so essentially every swipe in the panel begins on
-     one; `none` forbade the browser from scrolling any of them.
-
-     This tile is now the table's one documented EXCEPTION, and it is only safe because the JS half
-     changed with it: `useHoldToDragPress` (M2 of this pass) no longer starts the drag on contact
-     for a touch pointer — it starts it after a hold, and suppresses the scroll itself from that
-     moment on with a non-passive `touchmove` handler. Without that hook this value alone would
-     just trade one broken gesture for the other. `auto`, not `pan-y`: the Inventory grid genuinely
-     scrolls on BOTH axes on a phone (`.build-modal__page-scroll` above declares `pan-x pan-y` for
-     the 150px Buildings and 100px technology-card tracks), and naming one axis here would make the
-     other dead exactly where it is needed. A mouse is unaffected — `touch-action` does not apply to
-     one — so the desktop drag is byte-identical. */
-  touch-action: auto;
+  /* Every drag source resolves `touch-action: none` (`touchAction.test.ts`'s Table 1). The ONE
+     exception is the technology-card tile — `.build-model-tile--card` below, scoped by maintainer
+     instruction to that page alone. Units/Buildings/Modules/Base keep this value. */
+  touch-action: none;
   user-select: none;
   transition:
     border-color 0.15s ease,
     background 0.15s ease;
-}
-
-/* `ModelTile`/`ImageTile` render `hud-staging-tile build-model-tile` on ONE element (the shared
-   `StagingTile` shell), and `hud/common/staging/StagingTile.css` declares `.hud-staging-tile {
-   touch-action: none }`. Two single-class selectors have equal specificity, so which one won would
-   be decided by stylesheet import ORDER — i.e. by which component happened to be imported first,
-   which is not a decision this file should be making by accident. Stated as a two-class selector
-   so it wins on specificity instead, and so a reader of either file can see that the pair was
-   considered. `.hud-staging-tile`'s own `none` stays correct for every OTHER tile it dresses (the
-   Setup staging row, the combat staging band) — none of those sits in a scroll container, and
-   none of them goes through `useHoldToDragPress`. */
-.hud-staging-tile.build-model-tile {
-  touch-action: auto;
 }
 
 /* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
@@ -682,6 +655,37 @@
    50px, which fits. At `--ui-scale: 1` it is still exactly `100px` (hazard H8). */
 .build-modal__unit-grid--cards {
   grid-template-columns: repeat(auto-fill, minmax(calc(100px * var(--ui-scale)), 1fr));
+}
+
+/* ⚠ [live device defect — "in the inventory on the technology page, scrolling is very difficult:
+   if the swipe starts on a card, drag and drop is automatically activated which prevents
+   scrolling"] `.build-model-tile`'s own `touch-action: none` — Table 1's rule for every drag
+   source — is correct for every other tile in the Inventory, none of which the maintainer reported
+   a problem with. It is wrong for THIS one: on a 393px phone the Inventory panel is ~86px wide and
+   these cards fill it, so essentially every swipe on the technology page begins on a card, and
+   `none` forbade the browser from scrolling any of them.
+
+   **Scoped to `--card` by maintainer instruction** ("we only want this longer hold for better
+   scroll functionality on the technology card page"), NOT generalised to `.build-model-tile`. That
+   modifier is rendered by `TechnologyTile.tsx` and by nothing else, so this rule reaches exactly
+   the reported page. The consequence for the other pages is stated rather than hidden: a swipe
+   that starts on a Units/Buildings/Modules/Base tile still cannot scroll the panel. That is the
+   shipped behaviour, deliberately left alone.
+
+   Only safe because the JS half is scoped the same way: `TechnologyTile` — alone among the three
+   tiles that render `.build-model-tile` — presses through `useHoldToDragPress`, so a touch drag
+   here waits for a hold AND a move and suppresses the scroll itself from the moment it arms. This
+   value without that hook would just trade one broken gesture for the other.
+
+   `auto`, not `pan-y`: `.build-modal__page-scroll` grants both axes (the 100px technology-card
+   track overflows horizontally on a phone), and naming one axis here would make the other dead
+   exactly where it is needed. A mouse is unaffected — `touch-action` does not apply to one — so
+   the desktop drag is byte-identical.
+
+   Two classes rather than one so this beats `.build-model-tile` above on specificity instead of on
+   source order, which is a property of where the rule happens to sit in the file. */
+.build-model-tile.build-model-tile--card {
+  touch-action: auto;
 }
 
 .build-model-tile--card {

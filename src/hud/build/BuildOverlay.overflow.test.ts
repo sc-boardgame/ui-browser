@@ -105,23 +105,19 @@ describe('BuildOverlay.css — the Inventory scrolls horizontally instead of cli
     expect(value).not.toBe('none')
   })
 
-  // [live device defect — "in the inventory on the technology page, scrolling is very difficult:
-  // if the swipe starts on a card, drag and drop is automatically activated"] The INVERSE of what
-  // this used to assert (`.build-model-tile` resolving `touch-action: none`), and the inversion is
-  // the fix rather than a relaxation of it. A tile is still a drag source; what changed is WHEN a
-  // finger's drag begins — `useHoldToDragPress` defers it to a hold and suppresses the scroll from
-  // that moment on, so the tile no longer needs to forbid scrolling pre-emptively. On a phone this
-  // panel is ~86px wide and these tiles tile it, so `none` here meant the page could not be
-  // scrolled by finger at all.
-  it('a tile no longer forbids the browser from scrolling a swipe that starts on it', () => {
-    expect(ruleBody('.build-model-tile')).toMatch(/touch-action:\s*auto/)
+  it('a tile is still a drag source — its own touch-action: none governs a touch that starts on it', () => {
+    expect(ruleBody('.build-model-tile')).toMatch(/touch-action:\s*none/)
   })
 
-  it('…and wins that value against StagingTile.css by specificity, not by import order', () => {
-    // `ModelTile`/`ImageTile` put both classes on one element, and `.hud-staging-tile` declares
-    // `touch-action: none`. Equal specificity ⇒ whichever stylesheet is imported last would win,
-    // which is not a decision either file makes deliberately.
-    expect(ruleBody('.hud-staging-tile.build-model-tile')).toMatch(/touch-action:\s*auto/)
+  // [live device defect — "in the inventory on the technology page, scrolling is very difficult:
+  // if the swipe starts on a card, drag and drop is automatically activated"] The technology page's
+  // tile, and ONLY it, relaxes the rule above so a finger can scroll that page; its drag waits for
+  // a hold and then a move instead (`useHoldToDragPress`, wired in `TechnologyTile` alone). Scoped
+  // to `--card` by maintainer instruction rather than generalised to every Inventory tile — the
+  // full argument, and the three facts that have to move together, are in `touchAction.test.ts`'s
+  // own exception block.
+  it('…except the technology card, which relaxes it so that page can be scrolled by finger', () => {
+    expect(ruleBody('.build-model-tile.build-model-tile--card')).toMatch(/touch-action:\s*auto/)
   })
 
   it('a roster GROUP still does not scroll on its own — the roster owns the scroll', () => {
