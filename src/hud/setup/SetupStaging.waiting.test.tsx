@@ -131,7 +131,7 @@ afterEach(() => {
 })
 
 describe('the veil tracks whether this seat can act', () => {
-  it('shows, with the cursive line, when nothing is legal for me', () => {
+  it('shows, with its message, when nothing is legal for me', () => {
     seedStartingForces([])
     mount()
     expect(veil()).not.toBeNull()
@@ -232,16 +232,28 @@ describe('the CSS actually greys out and disables', () => {
     expect(CSS).toMatch(/\.setup-staging--waiting\s+\.setup-staging__tiles\s*\{[^}]*pointer-events:\s*none/)
   })
 
-  it('renders the message in a cursive family, ending in the generic keyword as a fallback', () => {
+  /**
+   * ⚠ REVERSED from what this file first asserted, on the maintainer's own follow-up: *"the cursive
+   * over the staging area looks stupid, make it normal and modern looking."* The original ask asked
+   * for cursive literally and this test pinned it; seeing it rendered changed the requirement, so
+   * the pin is now the opposite one. It is kept (rather than deleted) because "the message uses the
+   * app's own font stack" is a real property worth defending — a future edit reaching for a
+   * decorative face should fail here, not ship.
+   */
+  it('renders the message in the app\'s own UI stack — no script face, no italic', () => {
     const rule = CSS.match(/\.setup-staging__waiting-text\s*\{[^}]*\}/)?.[0] ?? ''
-    expect(rule).toMatch(/font-family:[^;]*cursive\s*;/)
+    expect(rule).toMatch(/font-family:\s*system-ui,\s*sans-serif\s*;/)
+    expect(rule).not.toMatch(/cursive/)
+    expect(rule).not.toMatch(/font-style:\s*italic/)
   })
 
   it('sizes the message well above the panel\'s other type, and scales it with the HUD', () => {
     const rule = CSS.match(/\.setup-staging__waiting-text\s*\{[^}]*\}/)?.[0] ?? ''
     const size = rule.match(/font-size:\s*calc\((\d+)px \* var\(--ui-font-scale\)\)/)
     expect(size, 'the message must scale with --ui-font-scale like every other size here').not.toBeNull()
-    // The panel's largest existing type is the 13px title; "bigger cursive text" has to clear it.
+    // The panel's largest existing type is the 13px title; the ask's *"bigger ... text"* has to
+    // clear it. This half of the ask survived the typeface reversal untouched — only the FACE was
+    // superseded, never the size.
     expect(Number(size![1])).toBeGreaterThan(13)
   })
 

@@ -207,6 +207,12 @@
    THE WAITING VEIL — *"the setup staging area appears greyed out with a bigger cursive text over
    it 'Waiting for other player...' when it's not the current player's turn"*.
 
+   ⚠ The "cursive" half of that ask was **superseded on sight** — *"the cursive over the staging area
+   looks stupid, make it normal and modern looking"* — so the message now renders in the app's own
+   `system-ui` stack. The quote above is kept verbatim as the origin of the feature, not as a
+   description of what it looks like; see `.setup-staging__waiting-text` at the bottom of this block
+   for what actually ships and why.
+
    Whether it shows is `live/setupTurn.ts`'s call (a `legal` presence check, never a turn cursor —
    read that module's header). This file only dresses it.
 
@@ -254,17 +260,29 @@
   z-index: 1;
 }
 
-/* "Bigger cursive text": the generic `cursive` family last, so a device with none of the named
-   faces still gets its own script font rather than falling back to the panel's sans.
+/* The message. It first shipped in a script face, per the ask's literal *"bigger cursive text"* —
+   **superseded by the maintainer on sight**: *"the cursive over the staging area looks stupid, make
+   it normal and modern looking."* So this is now the app's own UI stack, `system-ui, sans-serif`,
+   which every other stylesheet under `hud/**` already uses (23 call sites) — no named script face,
+   no `font-style: italic`. The script face was also the one thing in this panel that could not look
+   the same on two machines (it resolved to whichever of three named fonts the OS happened to ship,
+   or the generic `cursive` otherwise); the system stack is the deliberate opposite of that.
 
-   `22px` against the tile labels' `11px` — twice the panel's largest existing type — and scaled by
-   `--ui-font-scale` like every other size in this file, so it shrinks with the rest of the HUD on a
-   phone instead of overflowing the (now `fit-content`-width) panel. The text shadow is what keeps
-   it legible over whichever tile art happens to sit behind it. */
+   "Modern" is carried by weight and spacing rather than by a typeface: 600 gives the line presence
+   over the greyed tiles without the shoutiness of 700, and the slight positive `letter-spacing` is
+   what keeps semibold at this size from reading as cramped. The panel's own `__title` is the house
+   precedent for that pairing (700 + `0.04em`), one notch up.
+
+   The SIZE is unchanged, since that half of the original ask was never the complaint: `22px` against
+   the tile labels' `11px` and the title's `13px`, scaled by `--ui-font-scale` like every other size
+   in this file so it shrinks with the rest of the HUD on a phone instead of overflowing the
+   (`fit-content`-width) panel. The text shadow is what keeps it legible over whichever tile art
+   happens to sit behind it. */
 .setup-staging__waiting-text {
-  font-family: 'Segoe Script', 'Brush Script MT', 'Snell Roundhand', cursive;
-  font-style: italic;
+  font-family: system-ui, sans-serif;
   font-size: calc(22px * var(--ui-font-scale));
+  font-weight: 600;
+  letter-spacing: 0.01em;
   line-height: 1.2;
   text-align: center;
   color: #e8eef7;

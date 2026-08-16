@@ -77,7 +77,11 @@
  *
  * ── The "Waiting for other player..." veil ─────────────────────────────────────────────────────
  * *"Make it so that the setup staging area appears greyed out with a bigger cursive text over it
- * 'Waiting for other player...' when it's not the current player's turn."*
+ * 'Waiting for other player...' when it's not the current player's turn."* — with the "cursive"
+ * half **superseded on sight** by the maintainer's own follow-up, *"the cursive over the staging
+ * area looks stupid, make it normal and modern looking"*, so the message ships in the app's
+ * `system-ui` stack at weight 600. The ask is quoted verbatim as the feature's origin; the type is
+ * `SetupStaging.css`'s `.setup-staging__waiting-text`, which records that reversal in place.
  *
  * The condition is `live/setupTurn.ts`'s `setupAwaitingOtherPlayer`, reached through
  * `useSetupAwaitingOtherPlayer()`. **It is a `liveStore.legal` presence check, not a turn-cursor
@@ -92,8 +96,8 @@
  *  - `.setup-staging--waiting` greys the tile row in place (`grayscale(1)`, not merely `opacity`,
  *    so the 3D asset inside each tile's canvas desaturates too) and makes it inert;
  *  - `.setup-staging__waiting` is an absolutely-positioned sibling — never a wrapper — carrying the
- *    cursive line. A wrapper would have made the panel's `fit-content` width depend on the length
- *    of that sentence, so the whole staging area would visibly resize on every turn hand-over.
+ *    message. A wrapper would have made the panel's `fit-content` width depend on the length of
+ *    that sentence, so the whole staging area would visibly resize on every turn hand-over.
  *
  * **The tiles stay mounted.** Each owns a real `<Canvas>`; swapping them out for the message would
  * tear down and re-create five WebGL contexts every time the turn passes, and would hide from the

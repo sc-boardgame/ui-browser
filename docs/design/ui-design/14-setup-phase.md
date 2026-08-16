@@ -362,7 +362,19 @@ ref; see §14.5's wheel-rotation note below for how the carried planet's *orient
 **Maintainer ask:** *"Make it so that the setup staging area appears greyed out with a bigger
 cursive text over it 'Waiting for other player...' when it's not the current player's turn."*
 
-This is **decision D1 (§14.1) rendered**, and nothing more. The condition is
+**Typeface follow-up, superseding the "cursive" half on sight:** *"the cursive over the staging area
+looks stupid, make it normal and modern looking."* The message now uses the app's own
+`system-ui, sans-serif` stack — the one every other `hud/**` stylesheet already uses — at weight 600
+with a hair of positive `letter-spacing`, and no italic. "Modern" is carried by weight and spacing
+rather than by a decorative face, with the panel's own `__title` (700 + `0.04em`) as the house
+precedent one notch up. The script face was also the only thing in this panel that could not look
+the same on two machines, since it resolved to whichever of three named fonts the OS happened to
+ship. **Only the face was reversed** — the *"bigger"* half stands, and the size is unchanged at 22px
+against the tile labels' 11px and the title's 13px. `SetupStaging.waiting.test.tsx`'s font pin was
+flipped rather than deleted, so a future edit reaching for a decorative face fails a test instead of
+shipping.
+
+Otherwise this is **decision D1 (§14.1) rendered**, and nothing more. The condition is
 `src/live/setupTurn.ts`'s `setupAwaitingOtherPlayer(step, legal)`: a presence check for any command
 type the current step is *about*, over the cached `liveStore.legal`. There is no turn-cursor read
 anywhere in it, because there is no cursor to read — §14.1 already establishes that `SetupFrame`
