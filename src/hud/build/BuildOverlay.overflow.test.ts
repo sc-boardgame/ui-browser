@@ -109,6 +109,17 @@ describe('BuildOverlay.css — the Inventory scrolls horizontally instead of cli
     expect(ruleBody('.build-model-tile')).toMatch(/touch-action:\s*none/)
   })
 
+  // [live device defect — "in the inventory on the technology page, scrolling is very difficult:
+  // if the swipe starts on a card, drag and drop is automatically activated"] The technology page's
+  // tile, and ONLY it, relaxes the rule above so a finger can scroll that page; its drag waits for
+  // a hold and then a move instead (`useHoldToDragPress`, wired in `TechnologyTile` alone). Scoped
+  // to `--card` by maintainer instruction rather than generalised to every Inventory tile — the
+  // full argument, and the three facts that have to move together, are in `touchAction.test.ts`'s
+  // own exception block.
+  it('…except the technology card, which relaxes it so that page can be scrolled by finger', () => {
+    expect(ruleBody('.build-model-tile.build-model-tile--card')).toMatch(/touch-action:\s*auto/)
+  })
+
   it('a roster GROUP still does not scroll on its own — the roster owns the scroll', () => {
     // Load-bearing, and the reason it is spelled `overflow: visible` rather than the
     // `overflow-y: visible` that shipped: once `.build-modal__unit-grid` declares

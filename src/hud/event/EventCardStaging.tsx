@@ -149,11 +149,23 @@ import './EventCardStaging.css'
  *  a literal `top` is wrong under the TopBar). The event-card tray occupies the centre of the
  *  screen (`EventCardTray.css`), so the staging area sits above it rather than over it. The two
  *  staging surfaces can never be mounted at once — one is Setup, the other Regrouping. */
+/**
+ * [Defect fix, live play] *"the staging area in this scenario is much larger than it has to be."*
+ *
+ * `width` was a flat `min(760px, 82vw)` — a fixed frame regardless of what it held. A transport
+ * gift offers exactly ONE tile, so a 760px panel was drawn around it, centred over the map the
+ * player has to drag onto. This is the same defect, with the same fix, that `SetupStaging.tsx`'s own
+ * `SETUP_STAGING_PLACEMENT` already carries: `fit-content` says "as wide as the tiles actually
+ * need", and the OLD value is kept as a `maxWidth` cap so a many-tile gift still wraps at exactly
+ * the width it always did. Two fields rather than one because a single `width` cannot express
+ * "shrink to content, but stop here".
+ */
 const EVENT_STAGING_PLACEMENT: ModalPlacement = {
   top: 'var(--hud-safe-top)',
   left: '50%',
   transform: 'translateX(-50%)',
-  width: 'min(760px, 82vw)',
+  width: 'fit-content',
+  maxWidth: 'min(760px, 82vw)',
   height: 'auto',
 }
 
@@ -365,10 +377,24 @@ export function EventCardStaging() {
     <Modal
       open
       onClose={() => {
-        // Genuine no-op, exactly as in `SetupStaging.tsx`: this surface has no manual open
-        // affordance — its whole visibility is server-driven through `legal` — so a working close
-        // would strand the player with no way to bring it back. Deselecting the card in the tray is
-        // the real "close", and it already works.
+        /**
+         * [Defect fix, live play] *"Clicking the cross before dragging and dropping the transport
+         * should do the same as 'cancel choose a different event card'."*
+         *
+         * ⚠ REVERSES this handler's previous contract, which was a deliberate no-op copied from
+         * `SetupStaging.tsx` on the reasoning that *"a working close would strand the player with no
+         * way to bring it back."* That reasoning is `SetupStaging`'s and does not transfer: THIS
+         * panel is open because a tray card is selected, so releasing the selection is a way back,
+         * not a dead end — the tray reappears and the card can simply be picked again. Setup's own
+         * staging area has no such upstream selection to release, which is why its `×` stays inert.
+         *
+         * One store write, and it is the SAME one the removed `← Back` button made and the same one
+         * `EventCardOptionsRow`'s Cancel row makes: `clearSelection`, which un-hides the tray and
+         * clears any composition through `EventCardTray`'s existing effects. So the `×` now IS
+         * "cancel — choose a different event card", which is what the ask says it should be, and the
+         * panel is down to ONE way out instead of two that did the same thing.
+         */
+        useEventCardPlayStore.getState().clearSelection()
       }}
       ariaLabel="Event card — staging"
       placement={EVENT_STAGING_PLACEMENT}
@@ -385,26 +411,17 @@ export function EventCardStaging() {
       <div className="event-card-staging" {...{ [EVENT_CARD_SURFACE_ATTR]: '' }}>
         <div className="event-card-staging__header">
           <h2 className="event-card-staging__title">Staging</h2>
-          {/* [Defect fix, live play] *"There should be a 'back' button or so to get back to the
-              event card selection when you want to cancel the execution."*
+          {/* [Defect fix, live play] *"in the staging area there is the cross button and a back
+              button in the top right. Remove the back button."*
 
-              There is a Cancel — `EventCardOptionsRow`'s `CancelTargetingRow` — but it renders only
-              on the `target` and `branch` plans, and a unit/transport gift is neither: it resolves
-              through THIS panel. So while the staging area is open the player had no way back at
-              all, and the click-away that used to serve as one was (correctly) removed, because it
-              also cancelled on every press meant for the board.
-
-              One store write, the SAME one Cancel makes — `clearSelection` — which un-hides the tray
-              and clears the composition through `EventCardTray`'s existing effects. Deliberately not
-              a second lifetime to maintain, and deliberately here rather than a fourth branch in the
-              options row: this panel is where the player is looking while a gift is being placed. */}
-          <button
-            type="button"
-            className="event-card-staging__back"
-            onClick={() => useEventCardPlayStore.getState().clearSelection()}
-          >
-            ← Back
-          </button>
+              The `← Back` button that stood here is GONE, not restyled. It was added to answer
+              *"There should be a 'back' button or so to get back to the event card selection"* — a
+              real gap at the time, because the only Cancel (`EventCardOptionsRow`'s
+              `CancelTargetingRow`) renders on `target`/`branch` plans and a unit/transport gift is
+              neither. That gap is now closed by the `×` this panel already drew, which does exactly
+              what Back did (see `onClose` above). Two controls, side by side in the same corner,
+              performing the identical `clearSelection` was the actual complaint — so the one that
+              was always there stays and the one bolted on beside it goes. */}
         </div>
         <p className="event-card-staging__hint">{hint}</p>
         <div className="event-card-staging__tiles">

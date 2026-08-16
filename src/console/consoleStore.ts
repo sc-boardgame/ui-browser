@@ -50,7 +50,23 @@ export type ScreenKey =
   | 'legalcmd'
 
 /** Ring-buffer caps — keep the store from growing unbounded across a long game. */
-export const EVENT_TAIL_CAP = 200
+/**
+ * ⚠ This cap counts entries, and the tail holds **one entry per (event, seat)** — not one per
+ * event. Every held seat streams the same events, each redacted for its own viewer (see
+ * `appendEvent`), so a two-seat hotseat consumes it twice as fast as a single-seat session, and
+ * `EventFeed` — which filters to the active seat — shows each player only `cap / seats` of history.
+ *
+ * Raised 200 → 1000 alongside the sc-console fix that made the per-seat backfill real
+ * (`GameSession.bootstrap` resuming from each seat's own `log.lastSeq`). Before it, a seat only ever
+ * received events from the stretches during which it was active, so the tail held roughly one copy
+ * per event and 200 meant 200. Now that each seat genuinely receives everything, 200 would have
+ * meant ~100 events of visible history per player in a two-seat game — turning the gappy log that
+ * fix removed into a *truncated* one, which reads as the same bug.
+ *
+ * 1000 matches `sc-console`'s own `EventLog` default capacity, so the browser tail and the session's
+ * per-seat logs run out at the same depth instead of one silently clipping the other.
+ */
+export const EVENT_TAIL_CAP = 1000
 export const NOTICE_CAP = 20
 
 export interface ConsoleStore {
@@ -284,6 +300,16 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
         // arrived first and dropped the other, so the losing seat's view of that event did not
         // exist at all. Filtering that tail would then show each seat a log with holes in it,
         // decided by network timing — which is worse than the mixing it replaced.
+        //
+        // ⚠ "Every seat streams the same events" is a GUARANTEE THIS FILE DOES NOT MAKE — it is
+        // `sc-console`'s, in `GameSession.bootstrap`, which resumes each seat's stream from that
+        // seat's OWN `log.lastSeq` so activating a seat backfills whatever it missed, re-redacted
+        // for it by the server. It was NOT true when this per-seat dedup first landed: only the
+        // active seat had a stream, so each event reached the tail exactly once under whoever
+        // happened to be active, and the filter showed each player a log full of holes — the
+        // maintainer's *"the event log is partly redacted"*. Both halves are needed; neither is
+        // sufficient. If a future change makes the session stream only the active seat again, this
+        // dedup silently stops mattering and the holes come straight back.
         //
         // Per seat, each stream is still strictly monotonic and still deduped against a resync or
         // re-bootstrap re-delivering a seq it already sent, which is what this guard was for.

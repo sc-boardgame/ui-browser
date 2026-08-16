@@ -308,6 +308,37 @@ count + connector directions, never a broken/guessed asset) is a planet whose ar
 connectors can't be resolved at all — `PlanetPlaceholderTile` in `SetupStaging.tsx` — because there is
 genuinely no `World*.obj` variant to name.
 
+**Tile SIZE, re-tuned per kind (maintainer, live, both devices).** *"On both mobile and desktop, the
+setup staging area and the planets & z-axis & base tiles inside of it are too small - make them
+larger. For starting unit placement everything is fine."*
+
+The shipped stylesheet sized **every** kind from one shared rule — an 84px tile around a 64px canvas
+— and `--ui-scale` bottoms out at `UI_SCALE_MIN = 0.5`, which a portrait phone sits exactly on. So a
+phone was drawing a 42px tile around a **32px** planet render, and even the desktop's 64px was thin
+for the one tile whose art the player has to *identify* (which world is this?) before dragging it, as
+opposed to a unit tile whose label already says what it is.
+
+The fix is **per kind, not global**: `planet`, `base` and `zaxis` get their own geometry (160px tile,
+132px canvas — ~1.9× on both devices, since the term is scaled rather than replaced), and
+`unit`/`transport` keep the shared 84/64 byte-for-byte, which is the half of the report that asks for
+no change at all. Growing the roster row would also have cost wrapping rows nobody asked for: §14.7's
+row is the one that renders the most tiles at once.
+
+**How large is safe was countable here rather than guessed.** `SetupDecider.drawPlanets` deals each
+player exactly two planets, and `pendingBaseDecisionForMe` can add the base token, so the enlarged
+kinds peak at **three** tiles on screen (the z-axis step shows exactly one). Three 160px tiles plus
+gaps is ~500px against the panel's own `min(760px, 82vw)` cap, and ~256px against 322px on a 393px
+phone at the 0.5 floor — so neither device wraps, which is why this could be a near-doubling instead
+of a timid bump, and why the `maxWidth` cap was deliberately **not** raised alongside it. That
+arithmetic is executable, not just recorded: `SetupStaging.fit.test.ts` parses the values back out of
+the stylesheet and asserts the peak row fits at both scales, so a future re-tune that overflows fails
+a test rather than quietly introducing a wrapped row.
+
+The panel itself needed no change — `SETUP_STAGING_PLACEMENT`'s `width: 'fit-content'` (the earlier
+over-wide fix, above) means the *area* grows with its tiles for free, which is the other half of the
+report. And nothing about the framing moved: `setupTileFraming.ts` frames a fixed ground width in
+world units, so a larger canvas renders the same composition bigger rather than re-cropping it.
+
 #### 14.4.2 The drag: from a DOM chip to a carried real model (defect fix)
 
 Dragging a tile used to float a DOM chip (`.setup-staging-drag-chip`) showing only `chip.label` — the
@@ -325,6 +356,71 @@ placement ghosts under it stay readable), base → `BaseMarker`, unit → `UnitM
 transport → `RouteMarkerToken`, z-axis → `ZAxisMarkers`. This component decides nothing — no
 highlighting, no drop search, no submit — it is a pure rendering layer over two stores and one module
 ref; see §14.5's wheel-rotation note below for how the carried planet's *orientation* is resolved.
+
+#### 14.4.3 The "Waiting for other player..." veil
+
+**Maintainer ask:** *"Make it so that the setup staging area appears greyed out with a bigger
+cursive text over it 'Waiting for other player...' when it's not the current player's turn."*
+
+**Typeface follow-up, superseding the "cursive" half on sight:** *"the cursive over the staging area
+looks stupid, make it normal and modern looking."* The message now uses the app's own
+`system-ui, sans-serif` stack — the one every other `hud/**` stylesheet already uses — at weight 600
+with a hair of positive `letter-spacing`, and no italic. "Modern" is carried by weight and spacing
+rather than by a decorative face, with the panel's own `__title` (700 + `0.04em`) as the house
+precedent one notch up. The script face was also the only thing in this panel that could not look
+the same on two machines, since it resolved to whichever of three named fonts the OS happened to
+ship. **Only the face was reversed** — the *"bigger"* half stands, and the size is unchanged at 22px
+against the tile labels' 11px and the title's 13px. `SetupStaging.waiting.test.tsx`'s font pin was
+flipped rather than deleted, so a future edit reaching for a decorative face fails a test instead of
+shipping.
+
+Otherwise this is **decision D1 (§14.1) rendered**, and nothing more. The condition is
+`src/live/setupTurn.ts`'s `setupAwaitingOtherPlayer(step, legal)`: a presence check for any command
+type the current step is *about*, over the cached `liveStore.legal`. There is no turn-cursor read
+anywhere in it, because there is no cursor to read — §14.1 already establishes that `SetupFrame`
+carries no current-player field on purpose, and that re-deriving one from `Flow.turnOrder` +
+who-has-acted would be re-implementing a `rulesEngine` rule in the browser.
+
+`SETUP_STEP_ACTIONABLE_COMMANDS` is the hand-maintained step→types table, on `commandsArea.ts`'s
+`COMMANDS_AREA_TIERS` precedent. The two planet steps list **three** types rather than one, and that
+is the whole subtlety of the feature: `legalPlacePlanets` gates on `currentPlanetPlacer`, so a player
+who has just placed a planet and now owes his base decision is no longer the current placer and has
+no legal `PlacePlanet` — listing only `PlacePlanet` would grey the staging area out at the exact
+moment he has to drag his base token out of it. `PlaceBase`/`DeclineBasePlacement` are in the row for
+that reason, and both `setupTurn.test.ts` and `SetupStaging.waiting.test.tsx` pin it by name.
+
+**Two unknown states fail OPEN** (no veil), and the polarity is deliberate — a missed veil costs a
+moment of confusion, a false veil greys out a panel the player is supposed to be dragging from:
+
+1. `legal === null` — never fetched, or invalidated by a seat change. Treating "no answer yet" as
+   "waiting" would flash the veil for a frame on every step transition and every hotseat switch.
+2. a step with no row in the table — the staging area is not mounted for those anyway.
+
+**What it does NOT claim.** It says *"other player"*, never a name: this layer cannot know whose turn
+it is. And it does not distinguish "not your turn" from the rarer empty-set-on-your-own-turn cases —
+§14.6's `GAL-BG-120` bounce, or a starting-forces roster with no base planet yet. §14.1 already
+forbids telling those apart, and the sentence is true in all of them: the player cannot act and play
+proceeds to somebody else.
+
+**Rendering** (`SetupStaging.tsx` + `SetupStaging.css`) is two rules, and the split is load-bearing:
+
+- `.setup-staging--waiting .setup-staging__tiles` greys the row **in place** — `grayscale(1)`, not
+  merely `opacity`, so the real 3D asset inside each tile's `<Canvas>` desaturates too (a dimmed but
+  still-teal planet reads as "active, just faint") — and sets `pointer-events: none`. **That is the
+  entire disabling mechanism**: the drag lifecycle (`onTilePointerDown` → `startDrag` →
+  `beginPointerSession`) is one closure shared by all five tile kinds, and adding a `disabled` branch
+  to it would put a second turn check on the gesture path where it could disagree with the veil on
+  screen. It cannot strand an in-flight drag either — `beginPointerSession` captures the pointer on
+  the tile and follows it on `window`, so a drag already running when the veil appears completes or
+  cancels normally.
+- `.setup-staging__waiting` is an absolutely-positioned **sibling** of the tile row, never a wrapper.
+  A wrapper would make the panel's `fit-content` width (§14.4's own over-wide fix) depend on the
+  length of the sentence, so the whole staging area would visibly resize on every turn hand-over.
+
+The tiles stay **mounted** throughout: swapping them for the message would tear down and re-create
+five WebGL contexts every time the turn passes, and would hide from the player what he is about to
+place. The veil covers the panel's `STAGING` title too, on purpose — a bright title over a greyed-out
+body reads as a rendering bug rather than as a state.
 
 ### 14.5 Planet + base placement — candidate-driven ghosts
 

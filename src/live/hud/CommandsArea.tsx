@@ -57,9 +57,13 @@ import { submitStartingForces } from '../liveGestures'
 // [Iteration 11, M3, doc `.../iteration11/01-architecture.md` §2.2] Own imports for the second
 // gesture-owned row, the event-card options row — added ADDITIVELY beside Stream C's; nothing
 // above this line is touched.
-import { useEventCardPlayOptions } from '../liveReact'
+import { useEventCardPlayOptions, useGrantedUnitOffers } from '../liveReact'
 import { EventCardOptionsRow } from './EventCardOptionsRow'
 import { EVENT_CARD_SURFACE_ATTR } from './eventCardSurfaces'
+// [Hand-discard hookup] Own imports for the THIRD gesture-owned row — added ADDITIVELY beside
+// Stream C's and Iteration 11's; nothing above this line is touched.
+import { useHandDiscardRow } from '../liveReact'
+import { submitHandDiscard } from '../liveGestures'
 import './CommandsArea.css'
 
 function CommandRow({ cmd }: { cmd: Command }) {
@@ -179,6 +183,42 @@ function StartingForcesConfirmRow({ info }: { info: { placedCount: number; total
   )
 }
 
+/**
+ * DiscardHandCardsRow — the gesture-owned Commands-bar row for `DiscardCombatCards` (Regrouping
+ * Step 9, `RuleId.REGR_BG_180`), the THIRD row of this kind after `StartingForcesConfirmRow` and
+ * `EventCardOptionsRow`, and built on the first one's exact precedent.
+ *
+ * Rendered independently of `commandsAreaEntries`/`legal` (unlike every `CommandsAreaRow` above):
+ * `DiscardCombatCards` stays in `EXCLUDED_COMMAND_TYPES` on purpose — see `commandsArea.ts`'s
+ * updated reason — because a bar entry sourced from `legal` would submit the server's CANONICAL
+ * card set verbatim, i.e. pitch the player's lowest-numbered cards without asking him. The card
+ * SET is composed by clicking cards in the hand (`hud/bottom/CardHand.tsx`); this row only reports
+ * the count and commits.
+ *
+ * Disabled with an *"X/Y selected"* count until the selection is exactly the owed size — the same
+ * "disabled until the composition resolves to one submittable command" shape `StartingForcesConfirmRow`
+ * uses, and for the same reason. `label`/`canSubmit` both come from `useHandDiscardRow()` over the
+ * pure `live/handDiscard.ts`, the SAME state the hand marks its cards from, so this button's X can
+ * never disagree with how many cards look picked (hookup guide §5.2).
+ *
+ * Submits through `submitHandDiscard`, never `submitAndReport`: `DiscardCombatCards` carries an
+ * `editable` aspect, so `submitAndReport` would hand it to the console's `CardSetEditor` and ask
+ * the player to re-pick the cards he just picked — see `submitHandDiscard`'s own doc comment, and
+ * `submitStrategyChoice`'s before it, for why this bypass exists and why it stays per-command.
+ */
+function DiscardHandCardsRow({ label, canSubmit }: { label: string; canSubmit: boolean }) {
+  return (
+    <button
+      type="button"
+      className="live-commands__row"
+      disabled={!canSubmit}
+      onClick={() => submitHandDiscard()}
+    >
+      {label}
+    </button>
+  )
+}
+
 /** Dispatch a `legal` entry to its row component — every type except `UseSpecializedStrategy` is
  *  the plain `CommandRow` shape (doc 07 §7's "there is no third shape"); `UseSpecializedStrategy`
  *  is the one exception the Strategy-family bend introduces (M11). */
@@ -200,7 +240,31 @@ export function CommandsArea() {
   // `legal` (see `EventCardOptionsRow`'s own header for the four reasons). `PlayEventCard` and
   // `ResolveDrawnEventCard` stay in `EXCLUDED_COMMAND_TYPES` with reason strings naming this row.
   const eventCardOptions = useEventCardPlayOptions()
-  const visible = tiersVisible || startingForces.visible || eventCardOptions.visible
+  /**
+   * [Defect fix, live play] *"if an event card opens a staging area … the staging area opens,
+   * allowing me to drag and drop a transport, however the button area stays open as well. It should
+   * close."*
+   *
+   * Once the granted-unit/transport staging panel is up, the INPUT SURFACE is that panel: the
+   * player drags a tile out of it onto the map. Whatever this row was showing for the same card is
+   * either a redundant hint ("drag the granted unit onto the map…", which the panel itself already
+   * says) or — for Emergency Rerouting's split effect — a set of branch buttons that have already
+   * been answered. Either way it is a second surface competing with the one being used.
+   *
+   * `useGrantedUnitOffers()` is the SAME hook `EventCardStaging.tsx` mounts itself on and the SAME
+   * one `EventCardTray.tsx` hides its row for — one fact, read identically in all three places, so
+   * this bar cannot disagree with whether that panel is on screen.
+   *
+   * Note this also removes the Cancel row for a branch plan whose staging is open; that is
+   * deliberate and is why `EventCardStaging`'s `×` now performs the same `clearSelection` (see that
+   * component's own `onClose`). One way out, on the surface the player is actually looking at.
+   */
+  const grantedStagingOpen = useGrantedUnitOffers().length > 0
+  const eventCardOptionsVisible = eventCardOptions.visible && !grantedStagingOpen
+  // [Hand-discard hookup] The THIRD gesture-owned row, on the first two's precedent: sourced from
+  // the pure `live/handDiscard.ts` via its own hook, never from `commandsAreaEntries`/`legal`.
+  const handDiscard = useHandDiscardRow()
+  const visible = tiersVisible || startingForces.visible || eventCardOptionsVisible || handDiscard.visible
 
   // Collapse automatically once the toggle disappears, so a later, unrelated re-appearance of
   // Tier 2 never starts pre-expanded (doc 07 §5's "collapse automatically when the bar goes
@@ -233,7 +297,12 @@ export function CommandsArea() {
           <StartingForcesConfirmRow info={startingForces} />
         </div>
       )}
-      {eventCardOptions.visible && eventCardOptions.plan && (
+      {handDiscard.visible && (
+        <div className="live-commands__tier live-commands__tier--prompted">
+          <DiscardHandCardsRow label={handDiscard.label} canSubmit={handDiscard.canSubmit} />
+        </div>
+      )}
+      {eventCardOptionsVisible && eventCardOptions.plan && (
         <div className="live-commands__tier live-commands__tier--prompted live-commands__tier--event-cards">
           <EventCardOptionsRow plan={eventCardOptions.plan} />
         </div>

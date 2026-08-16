@@ -865,6 +865,132 @@ Until M12 runs, treat mobile support as **implemented and unit-tested, not field
 > is not evidence of anything, and the table above should be read as a list of *unknowns*, not of
 > acceptable risks.
 
+### Three touch defects found by a maintainer on a real phone — and the first browser-measured fix pass
+
+**The gap above cashed out a second time, and this time all three reports came from a real
+handset.** They are worth reading together, because the three causes are different and only one of
+them is the kind a reader would guess:
+
+> 1. *"The area above the inventory / resource overview does not accept touch input for moving the
+>    map. Above the card hand it's the same thing."*
+> 2. *"In the inventory on the technology page, scrolling is very difficult — if the swipe starts on
+>    a card, drag and drop is automatically activated which prevents scrolling. Maybe hold for a bit
+>    longer to enable drag and drop?"*
+> 3. *"On android devices, the drag and drop FROM the staging area onto the map does not work (drag
+>    and drop does not start)."*
+
+**(1) was not a touch bug at all — it was a hit area, and it was equally broken with a mouse.**
+`.hud-bottom-hud__cluster` was `pointer-events: auto`, and the CENTRE cluster's box spans the whole
+gap between the outer two clusters, because `centreClusterInsets` sets both its `left` and its
+`right` so `.hud-event-cards` has a bounded horizontal-scroll viewport. Measured at 393×852: a
+393×53px band whose two children occupied **16px** of it. The other ~377px sat directly above the
+left cluster and the right cluster and swallowed every map drag starting there. It reads as
+touch-specific only because a phone's screen is small enough that the bottom third of it is where
+you naturally put your thumb. Fixed by making a cluster `pointer-events: none` and its direct
+children `auto` — the same container/child inversion `.hud-overlay` and `.hud-bottom-hud` already
+use one level up; `bottomHudLayout.test.ts`'s assertion was inverted with it, since the old
+assertion is precisely what pinned the bug in place.
+
+**(2) was two co-operating causes, and fixing either alone would not have helped.** The technology
+tile carried `touch-action: none` (as `touchAction.test.ts`'s Table 1 requires of every drag source)
+*and* `TechnologyTile` called `startDrag` straight out of `onPointerDown` — so touching a card *was*
+dragging it, and the browser was forbidden from scrolling instead. On a 393px phone the Inventory
+panel is ~86px wide and these cards fill it, so there was no gesture left that could mean "scroll".
+The fix is new `hud/common/dnd/useHoldToDragPress.ts`, and it has **three** phases rather than two,
+because a first cut with two produced a second report:
+
+> drag and drop should only begin after moving the finger away from the card it was holding on —
+> otherwise it conflicts with the "hold for prominent preview"
+
+`<Card>` opens its prominent preview on its own `LONG_PRESS_MS` hold. When the hold *was* the drag,
+that preview appeared and was destroyed ~100 ms later by the tile's own `setEnlargedCardId(null)` —
+a flash, not an affordance. So a `'touch'`/`'pen'` press now **arms** on a hold (`LONG_PRESS_MS +
+100`, an offset rather than a literal so the two timers cannot drift into racing) and **begins** only
+once the finger then travels past the same jitter slop the hold phase uses. Each gesture gets an
+unambiguous ending: *hold and keep still* is the preview, *hold and then move* is the drag, and the
+preview collapses exactly when the drag that competes with it actually starts. The scroll suppressor
+is installed at ARM time, not at begin time — the very movement that starts the drag would otherwise
+be the browser's to claim. A mouse calls straight through, unchanged.
+
+**A third report followed, and its cause was in the fix rather than in the original code**, which
+is worth recording because the mechanism is one this repo will meet again:
+
+> the press & hold for prominent preview works inconsistently in the "upper" area of the technology
+> card page. There it seems to only update the prominent view after letting go (and then the
+> prominent displayed card stays there until I click somewhere else) … it could be that it only
+> happens after pressing and holding some cards after one another
+
+The hook's watch session opened with `beginPointerSession(document.body, …)`, which **takes pointer
+capture**. Capture retargets every subsequent event for that pointer to the captured element, and
+the spec fires boundary events to keep that consistent — so the card under the finger got a
+`pointerleave` and never got its own `pointerup`. `<Card>`'s enlarge timer is cancelled by exactly
+that `pointerleave`, so the preview could not open while the finger was down; and the missing
+`pointerup` left the card's press bookkeeping half-open, which is the *"after pressing several cards
+after one another"* half. Measured trace on the card, before the fix: `pointerenter → pointerdown →
+pointerleave`; after: `pointerenter → pointerdown → gotpointercapture → pointerup →
+lostpointercapture → pointerleave`.
+
+**Why it read as positional, and why that was the most misleading part of the report.** Chrome
+processes a *pending* pointer capture before the next pointer event — so with a perfectly stationary
+finger the retarget never happens and the preview works. Any movement at all triggers it. The
+reproduction needed **1px of jitter**, far under every threshold in the code (`HOLD_TRAVEL_PX` 10,
+`DRAG_THRESHOLD_PX` 4): stationary holds passed in all four cards, jittered holds failed in all
+four. Whether a hold jitters depends on grip and where on the screen the thumb is reaching, not on
+the page — so "the upper area" was a real and honest observation of a cause that was not positional
+at all. `beginPointerSession` gained an explicit `capture: false` option for this, documented at the
+call site: **a session that only WATCHES a press must not capture; only one that owns the gesture
+may.**
+
+**Scoped to the technology page by maintainer instruction, not generalised.** The identical argument
+applies to the Units and Buildings pages, and the fix was initially wired into all three tiles; it
+was scoped back — *"we only want this longer hold for better scroll functionality on the technology
+card page"*. So `.build-model-tile--card` is the only selector that relaxes `touch-action` and
+`TechnologyTile` is the only caller of the hook. **The consequence is real and is not a bug to be
+found later: on the Units / Buildings / Modules / Base pages a swipe that starts on a tile still
+cannot scroll the panel.** Three facts have to move together if that is ever revisited — the relaxed
+selector, the plain `.build-model-tile` still resolving `none`, and which tiles press through the
+hook — and `touchAction.test.ts`'s exception block pins all three for that reason.
+
+**(3) was a bookkeeping gap in the very table that exists to prevent it.** Table 1's rule is that a
+drag source which is an R3F mesh inside a `<Canvas>` "is covered by the canvas row" — and it lists
+the map canvas and the combat canvas, but **never the Staging canvas**. Worse, its
+`.build-model-tile` row was annotated as covering "systems 3.3/3.4 — Build overlay tile drag /
+Staging → map placement", so the table read as complete while system 3.4's real source had no row
+at all. `.staging-modal__drop canvas` therefore resolved `touch-action: auto`, Chrome took a finger
+drag there as a pan, and `useStagingItemPress` was cancelled around its 4px threshold. A mouse is
+not subject to `touch-action` at all, which is exactly why it worked on every desktop it was built
+on. The canvas now declares `none` and has its own row; the misleading annotation is corrected.
+
+**What was used to find and confirm all three, and what that is worth.** Headless Chromium at
+393×852 with `Emulation.setTouchEmulationEnabled` and real `Input.dispatchTouchEvent` sequences,
+driven over CDP — `document.elementFromPoint` for the hit areas, the observed pointer-event stream
+for the gesture arbitration. That is genuinely stronger evidence than this repo has had for any
+touch claim so far: it is Blink's own input pipeline, so `touch-action`, gesture arbitration and
+`pointercancel` are the real implementations rather than jsdom's absent ones. Before/after, measured
+rather than reasoned:
+
+| | before | after |
+|---|---|---|
+| finger in the band above the inventory/hand | `elementFromPoint` → the cluster div; camera does not move | → the map canvas; the camera pans |
+| finger swipe starting on a technology card | `scrollTop` stays 0, a drag ghost appears | `scrollTop` 0 → 125, no ghost |
+| finger hold on a technology card, held still 1.6 s | (indistinguishable from a swipe) | no ghost at all — the preview window |
+| finger hold on a technology card, then moved | (indistinguishable from a swipe) | ghost appears on the move and tracks the finger, `scrollTop` stays 0 |
+| finger drag on the Staging canvas | `pointerdown → pointermove ×2 → pointercancel` | `pointerdown → pointermove ×10 → pointerup` |
+| mouse press on a technology card | drag starts immediately | unchanged — drag starts immediately |
+
+**It is still not M12.** Headless Chromium on Linux is not an Android handset and is not Safari: it
+does not exercise iOS's aggressive cancellation, rubber-band scrolling, the visual viewport, WebGL
+context purging, or any real touch digitiser. Two of the three reports above came from hardware this
+pass could not run on. Treat these three as **fixed and browser-measured**, the rest of the mobile
+surface as **implemented and unit-tested**, and M12 as still outstanding.
+
+**One thing was observed during that pass and deliberately NOT fixed, because nobody reported it:**
+at 393×852 the bottom HUD's left cluster spans x 74–178 and its right cluster x 152–389, i.e. **they
+overlap by ~26px**, so the hand's box covers part of the resource summary. `centreClusterInsets`
+computes the centre cluster's position from the outer two's widths but nothing constrains the outer
+two against each other at that width. It is recorded here rather than silently repaired: it is a
+layout question with a visible answer (which of the two should give way), not a mechanical fix.
+
 ### Iteration 13 is NOT mobile-only — what changed on desktop
 
 This is the most likely wrong assumption a reader can take from the section above, so it is stated

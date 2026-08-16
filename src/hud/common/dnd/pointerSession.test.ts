@@ -42,8 +42,13 @@ function callsFor(spy: ReturnType<typeof vi.spyOn>, type: string): number {
  *  this module exists to prevent, and it would silently double every teardown count below. */
 const sessions: Array<() => void> = []
 
-function begin(t: Element, id: number, h: PointerSessionHandlers): () => void {
-  const dispose = beginPointerSession(t, id, h)
+function begin(
+  t: Element,
+  id: number,
+  h: PointerSessionHandlers,
+  options?: Parameters<typeof beginPointerSession>[3],
+): () => void {
+  const dispose = beginPointerSession(t, id, h, options)
   sessions.push(dispose)
   return dispose
 }
@@ -268,6 +273,49 @@ describe('beginPointerSession — ADOPT_FIRST_POINTER_ID', () => {
     Object.assign(target, { setPointerCapture, releasePointerCapture: vi.fn() })
     begin(target, ADOPT_FIRST_POINTER_ID, handlers())
     expect(setPointerCapture).not.toHaveBeenCalled()
+  })
+})
+
+// [live device defect — the Inventory's prominent preview] `capture: false` exists for a session
+// that only WATCHES a press over an element which needs to keep its own pointer events. Capture
+// retargets them, and the spec's boundary events make that visible immediately: the watched element
+// gets a `pointerleave` the moment capture is taken and never sees the `pointerup`. Measured on the
+// real thing before this option existed — the technology card's trace was `pointerenter →
+// pointerdown → pointerleave`, so `<Card>`'s enlarge timer was cancelled and its preview could
+// never open while the finger was down.
+describe('beginPointerSession — capture: false', () => {
+  it('takes no capture even with a real pointerId', () => {
+    const setPointerCapture = vi.fn()
+    Object.assign(target, { setPointerCapture, releasePointerCapture: vi.fn() })
+    begin(target, 7, handlers(), { capture: false })
+    expect(setPointerCapture).not.toHaveBeenCalled()
+  })
+
+  it('still binds on window and still filters by pointerId', () => {
+    Object.assign(target, { setPointerCapture: vi.fn(), releasePointerCapture: vi.fn() })
+    const h = handlers()
+    begin(target, 7, h, { capture: false })
+    window.dispatchEvent(ev('pointermove', 9)) // another pointer — ignored
+    expect(h.onMove).not.toHaveBeenCalled()
+    window.dispatchEvent(ev('pointermove', 7))
+    expect(h.onMove).toHaveBeenCalledTimes(1)
+    window.dispatchEvent(ev('pointerup', 7))
+    expect(h.onUp).toHaveBeenCalledTimes(1)
+  })
+
+  it('releases nothing on dispose — it never took anything', () => {
+    const releasePointerCapture = vi.fn()
+    Object.assign(target, { setPointerCapture: vi.fn(), releasePointerCapture })
+    const dispose = begin(target, 7, handlers(), { capture: false })
+    dispose()
+    expect(releasePointerCapture).not.toHaveBeenCalled()
+  })
+
+  it('the DEFAULT is still to capture — no existing caller changes behaviour', () => {
+    const setPointerCapture = vi.fn()
+    Object.assign(target, { setPointerCapture, releasePointerCapture: vi.fn() })
+    begin(target, 7, handlers())
+    expect(setPointerCapture).toHaveBeenCalledWith(7)
   })
 })
 

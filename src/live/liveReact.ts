@@ -1247,7 +1247,7 @@ export function useGrantedUnitDropHighlight(uiPlanetId: string, areaIndex: numbe
 // APPEND-ONLY section — this hook and its own import below are M1's sole addition to this file; no
 // neighbouring hook is edited and no existing import is reordered.
 
-import { eventCardPlanWantsTheBoard } from './eventCardPlay'
+import { eventCardPlanUsesAnotherSurface, eventCardPlanWantsTheBoard } from './eventCardPlay'
 
 /**
  * Whether the selected card's own plan puts the board in play — the ONE bit `hud/event/
@@ -1273,6 +1273,22 @@ export function useSelectedEventCardWantsTheBoard(): boolean {
   const { visible, plan } = useEventCardPlayOptions()
   if (!visible || plan === null) return false
   return eventCardPlanWantsTheBoard(plan)
+}
+
+/**
+ * [Defect fix, live play] The core-free sibling of the hook above, for the one bit `EventCardTray`
+ * needs in order to stop drawing the selected card ENLARGED once acting on it happens somewhere
+ * else — the board, the Build overlay, or the staging panel. See
+ * `eventCardPlay.eventCardPlanUsesAnotherSurface` for why this is a second predicate rather than a
+ * widening of `wantsTheBoard`, and why `confirm`/`pick` are deliberately excluded.
+ *
+ * Built on the SAME `useEventCardPlayOptions` as its sibling, so the enlarge, the tray's hide and
+ * the options row can never disagree about the same card's plan.
+ */
+export function useSelectedEventCardUsesAnotherSurface(): boolean {
+  const { visible, plan } = useEventCardPlayOptions()
+  if (!visible || plan === null) return false
+  return eventCardPlanUsesAnotherSurface(plan)
 }
 
 // ── Event card area targeting (Iteration 12, M2 — doc `.../iteration12/02-architecture.md` §2.1)
@@ -1416,4 +1432,129 @@ export function useOpponentEventCardTargets(): readonly OpponentEventCardBlock[]
     })
   }
   return blocks.length === 0 ? EMPTY_OPPONENT_EVENT_CARD_TARGETS : blocks
+}
+
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+// Hand-limit discard (Regrouping Step 9) — its own APPEND-ONLY section, per this file's standing
+// rule. Own imports below; no neighbouring hook is edited and no existing import is reordered.
+//
+// TWO hooks over ONE state, on purpose. Both call the same `liveHandDiscardState()`, so the hand's
+// marking and the button's counts are literally the same numbers (hookup guide §5.2, and
+// `handDiscard.ts`'s own header on why this module is that rule's sixth instance). They differ only
+// in SHAPE: `useHandDiscardSelection` returns a `sc-console/core`-free value because its consumer
+// lives in `hud/**`, which may never import `core` (§4.1); `useHandDiscardRow` may speak whatever it
+// likes, since its consumer is `live/hud/CommandsArea.tsx`, already inside the boundary.
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+
+// `CardId` (the TYPE) is already imported far above by an earlier section; only the branding
+// constructor is new here — the numbers coming back out of the pure module are plain `number`s
+// (see `handDiscard.ts`'s header on why no id conversion is involved, only re-branding).
+import { cardId } from '../engine/types'
+import { useHandDiscardStore } from './hud/handDiscardStore'
+import { liveHandDiscardState } from './liveGestures'
+import { handDiscardLabel } from './handDiscard'
+
+/** The `hud/**`-facing shape: no `Command`, no wire type, nothing from `sc-console/core`. */
+export interface HandDiscardSelection {
+  /** Whether a click on a hand card means "pick for discard" right now. `false` in mock mode. */
+  active: boolean
+  /** The picked cards, already pruned to the cards actually in hand — mark exactly these. */
+  selected: ReadonlySet<CardId>
+}
+
+const NO_HAND_DISCARD: HandDiscardSelection = { active: false, selected: new Set<CardId>() }
+
+/**
+ * `hud/bottom/CardHand.tsx`'s read — the permitted `hud/** → live/**` edge (§4.2), the same one
+ * `useEventCardHand`/`useTechnologiesOnOffer` already use.
+ *
+ * Subscribes to `legal`/`wireView` (the offer, and the hand it is measured against) and to the
+ * store's `selected` — the three inputs `liveHandDiscardState` actually reads — rather than to
+ * `useLiveLegalSeq()`, because this hook derives a VALUE that must change identity when its inputs
+ * do, not merely a boolean recomputed off `getState()`. Same reasoning `useEventCardStagingTiles`
+ * gives for subscribing to the legal array itself.
+ *
+ * The returned `Set` is rebuilt only when one of those three changes; `NO_HAND_DISCARD` is one
+ * shared constant so the overwhelmingly common inactive case is referentially stable and the hand
+ * does not re-render on every unrelated re-seed.
+ */
+export function useHandDiscardSelection(): HandDiscardSelection {
+  const live = useIsLiveMode()
+  useLiveStore((s) => s.legal)
+  useLiveStore((s) => s.wireView)
+  useHandDiscardStore((s) => s.selected)
+  if (!live) return NO_HAND_DISCARD
+  const { active, selected } = liveHandDiscardState()
+  if (!active) return NO_HAND_DISCARD
+  return { active: true, selected: new Set(selected.map((id) => cardId(id))) }
+}
+
+/** The Commands-bar row's read. `visible` is the row's own mount gate — see `useHandDiscardRow`. */
+export interface HandDiscardRow {
+  /** Whether the row renders at all. `false` ⇒ no discard is owed by this seat right now. */
+  visible: boolean
+  /** The finished button text, from the pure `handDiscardLabel` — never assembled in the component. */
+  label: string
+  /** Whether pressing it would submit — i.e. exactly `requiredCount` cards are picked. */
+  canSubmit: boolean
+}
+
+const NO_HAND_DISCARD_ROW: HandDiscardRow = { visible: false, label: '', canSubmit: false }
+
+/**
+ * `live/hud/CommandsArea.tsx`'s read for the gesture-owned `DiscardHandCardsRow` — the THIRD row of
+ * that kind, after `StartingForcesConfirmRow` (Iteration 7) and `EventCardOptionsRow` (Iteration
+ * 11), and sourced the same way both of those are: from its own pure module, never from
+ * `commandsAreaEntries`/`legal`. `DiscardCombatCards` stays in `commandsArea.ts`'s
+ * `EXCLUDED_COMMAND_TYPES` with a reason string naming this row, exactly as its two predecessors'
+ * command types do — a flat `legal` entry there would mean "submit the server's canonical card set
+ * verbatim as a plain button", which is precisely the thing this hookup exists to replace.
+ */
+export function useHandDiscardRow(): HandDiscardRow {
+  const live = useIsLiveMode()
+  useLiveStore((s) => s.legal)
+  useLiveStore((s) => s.wireView)
+  useHandDiscardStore((s) => s.selected)
+  if (!live) return NO_HAND_DISCARD_ROW
+  const { active, selectedCount, requiredCount, command } = liveHandDiscardState()
+  if (!active) return NO_HAND_DISCARD_ROW
+  return {
+    visible: true,
+    label: handDiscardLabel(selectedCount, requiredCount),
+    canSubmit: command !== null,
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+// Setup — the staging area's "waiting for another player" veil. Its own APPEND-ONLY section, per
+// this file's standing rule; own import below, no neighbouring hook edited.
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+
+import { setupAwaitingOtherPlayer } from './setupTurn'
+
+/**
+ * Whether the Setup staging area should veil itself because this seat cannot act right now — the
+ * `sc-console/core`-free boolean `hud/setup/SetupStaging.tsx` consumes over the permitted
+ * `hud/** → live/**` edge, exactly as `useHasLegalZAxisRoute` (its nearest sibling, and the same
+ * decision-D1 turn signal one command narrower) already does.
+ *
+ * All of the judgement is in the pure `./setupTurn.ts` — read its header for why this is a `legal`
+ * presence check and not a turn-cursor read, and for the two fail-open cases. This hook only
+ * supplies the two inputs and the mock-mode gate.
+ *
+ * `false` in mock mode and whenever the top frame is not a `SetupFrame`, so the staging area
+ * renders byte-identically to before this hook existed in both cases.
+ *
+ * Subscribes to `legal` (the array itself, not `useLiveLegalSeq()`) because the answer changes
+ * exactly when the legal set is replaced — the same dependency choice `useEventCardStagingTiles`
+ * documents for a value-returning hook.
+ */
+export function useSetupAwaitingOtherPlayer(): boolean {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !wireView) return false
+  const info = setupFrameInfo(wireView)
+  if (!info) return false
+  return setupAwaitingOtherPlayer(info.step, legal)
 }

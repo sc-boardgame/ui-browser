@@ -62,8 +62,24 @@ describe('BottomHud.css — the container is chrome-free and pointer-events-inve
     expect(rule).toMatch(/pointer-events:\s*none;/)
   })
 
-  it('every cluster re-enables pointer-events: auto on itself', () => {
+  // [live device defect — "the area above the inventory / resource overview does not accept touch
+  // input for moving the map; above the card hand it's the same thing"] This used to assert the
+  // opposite ("every cluster re-enables pointer-events: auto on ITSELF"), and that assertion was
+  // exactly what shipped the bug: the centre cluster's box spans the whole gap between the outer
+  // two (`centreClusterInsets` sets both its `left` and its `right` so `.hud-event-cards` has a
+  // bounded scroll viewport), so `auto` on the cluster made a full-width transparent band above the
+  // left and right clusters a hit area. Measured at 393x852 before the fix: a 393x53 band whose
+  // children occupied 16px of it. A cluster is a LAYOUT box; only its CONTENT is a hit area.
+  it('a cluster is pointer-events: none — its box is layout, not a hit area', () => {
     const rule = ruleBody(css, '.hud-bottom-hud__cluster')
+    expect(rule).toMatch(/pointer-events:\s*none;/)
+  })
+
+  it("a cluster's direct children re-enable pointer-events: auto", () => {
+    // The `> *` child combinator specifically: a rule per named child would silently not cover the
+    // NEXT child added to a cluster, and the failure mode is an element that renders correctly and
+    // cannot be touched.
+    const rule = ruleBody(css, '.hud-bottom-hud__cluster > \\*')
     expect(rule).toMatch(/pointer-events:\s*auto;/)
   })
 

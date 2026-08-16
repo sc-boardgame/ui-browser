@@ -49,6 +49,15 @@ const SYSTEMS = [
   'hud/build/placementDrag.ts',
   'hud/setup/SetupStaging.tsx',
   'hud/event/EventCardStaging.tsx',
+  // [live device defect — the Inventory's swipe-vs-drag fix] An EIGHTH entry, and the first added
+  // since M2 owned this list. `useHoldToDragPress` is not a drag system itself — it decides only
+  // WHEN one of the systems above starts — but it opens a pointer session of its own to watch the
+  // hold, so it inherits the same three defects if it opens it by hand: no `pointercancel` (the
+  // browser claiming the gesture for a scroll is *the* case it must handle, not an edge case), no
+  // capture, no `pointerId` filter (a second finger would end the hold). It is in this list for
+  // exactly that reason. Its own `touchmove` scroll suppressor is deliberately NOT a pointer
+  // session and is not one of the four types the second assertion forbids.
+  'hud/common/dnd/useHoldToDragPress.ts',
 ] as const
 
 function source(rel: string): string {

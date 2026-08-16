@@ -216,13 +216,23 @@ describe('wireSession: onConnectionState', () => {
 })
 
 describe('wireSession: onNotice', () => {
+  /**
+   * Asserts that a notice REACHES the store, not what it says. The wording belongs to `sc-console`
+   * (`GameSession.handleBootstrapRequired`) and is covered by that repo's own tests; this used to
+   * match `/resync/` and broke the moment the console made the message more specific — a
+   * cross-repo coupling this file has no reason to carry. What `wireSession` is actually
+   * responsible for is the wiring: session notice in, `consoleStore.notices` out.
+   */
   it('lands a bootstrap-required notice in the store', async () => {
     const f = makeFakes({ t1: 'player1' })
     await f.session.addSeat('t1')
     wireSession(f.session)
 
+    const before = useConsoleStore.getState().notices.length
     f.streamOpts.onBootstrapRequired?.(5)
-    expect(useConsoleStore.getState().notices.at(-1)).toMatch(/resync/)
+    const notices = useConsoleStore.getState().notices
+    expect(notices.length).toBeGreaterThan(before)
+    expect(notices.at(-1)).toBeTruthy()
   })
 })
 

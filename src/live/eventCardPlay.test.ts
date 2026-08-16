@@ -910,7 +910,11 @@ describe('M4 — ResolveDrawnEventCard', () => {
 // proof-of-faithful-extraction idiom, used by iteration 11's M6a for the same reason.
 
 import { afterEach } from 'vitest'
-import { HINT_TARGET_BY_KIND, eventCardPlanWantsTheBoard } from './eventCardPlay'
+import {
+  HINT_TARGET_BY_KIND,
+  eventCardPlanUsesAnotherSurface,
+  eventCardPlanWantsTheBoard,
+} from './eventCardPlay'
 import { WIRED_TARGET_KINDS } from './eventCardTargets'
 
 const chooseRoute = (route: number): EventCardResolution =>
@@ -1162,6 +1166,36 @@ describe('M1 — the WIRED_TARGET_KINDS gate, in BOTH directions (05-testing.md 
     // …and a bucket-A confirm does NOT want the board — nothing behind the tray to look at.
     const confirm = planFor(row('Stalling Tactic'), [play([CARD])])
     expect(eventCardPlanWantsTheBoard(confirm)).toBe(false)
+  })
+
+  /**
+   * [Defect fix, live play] *"when clicking an event card to execute it … either a staging area
+   * opens, or the inventory opens … however the event card stays enlarged in the center of the
+   * screen, blocking me from doing the action."*
+   *
+   * `eventCardPlanUsesAnotherSurface` is the strict superset of `wantsTheBoard` that decides whether
+   * the tray still draws the selected card ENLARGED. The `handoff` row is the whole point of it
+   * existing — that is the "inventory opens" case, which `wantsTheBoard` deliberately excludes
+   * (adding it there would hide the tray row and strand the player, see the predicate's own header).
+   */
+  it('`eventCardPlanUsesAnotherSurface` covers handoff too, and is a superset of wantsTheBoard', () => {
+    wired.add('route')
+    const target = planFor(row('Stellar Maelstrom'), pickLegal([chooseRoute(4)]))
+    expect(target.kind).toBe('target')
+    expect(eventCardPlanUsesAnotherSurface(target)).toBe(true)
+
+    // The regression: a Build-overlay handoff. `wantsTheBoard` says no (correctly — the row must
+    // stay so the card can be deselected); this must still say yes, or the card stays enlarged
+    // over the overlay it just opened.
+    const handoff = planFor(row('Technological Advance'), [play([CARD])])
+    expect(handoff.kind).toBe('handoff')
+    expect(eventCardPlanWantsTheBoard(handoff)).toBe(false)
+    expect(eventCardPlanUsesAnotherSurface(handoff)).toBe(true)
+
+    // …and a plain confirm still enlarges: its affordance is a button in the Commands bar, and
+    // seeing the card you are deciding about is the reason the enlarge exists.
+    const confirm = planFor(row('Stalling Tactic'), [play([CARD])])
+    expect(eventCardPlanUsesAnotherSurface(confirm)).toBe(false)
   })
 
   it('HINT_TARGET_BY_KIND has a non-empty line for every board target kind', () => {

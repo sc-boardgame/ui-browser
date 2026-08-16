@@ -33,6 +33,9 @@
   flex-direction: column;
   gap: var(--space-2);
   height: 100%;
+  /* The positioning context for `.setup-staging__waiting` below. Added with that rule; nothing
+     else in this file positions against it. */
+  position: relative;
 }
 
 .setup-staging__title {
@@ -87,8 +90,71 @@
   pointer-events: none;
 }
 
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   PIECE-TILE SIZE (maintainer, live, both devices): *"On both mobile and desktop, the setup staging
+   area and the planets & z-axis & base tiles inside of it are too small - make them larger. For
+   starting unit placement everything is fine."*
+
+   Three facts explain how small these actually were, and why the report names both devices:
+
+     - the shared base rule above sizes EVERY kind at 84px with a 64px canvas;
+     - `--ui-scale` bottoms out at `UI_SCALE_MIN = 0.5` (`state/uiScale.ts`), and a portrait phone
+       (393x852) is far below the 1280x720 reference, so it sits exactly ON that floor — a phone was
+       drawing a 42px tile around a **32px** planet render;
+     - a planet tile is the one tile whose art the player has to *identify* (which world is this?)
+       before dragging it, unlike a unit tile, whose label already says what it is.
+
+   So the fix is per-kind, not global: planet, base and z-axis get their own larger geometry, and
+   the unit/transport tiles keep the shared 84/64 exactly — *"for starting unit placement everything
+   is fine"*, and §14.7's roster row is also the one that renders the MOST tiles at once, so growing
+   it would have cost wrapping rows the report never asked for.
+
+   **How large is safe is a countable question here, not a guess.** `SetupDecider.drawPlanets` deals
+   each player exactly TWO planets, and `pendingBaseDecisionForMe` can add the base token — so the
+   enlarged kinds peak at THREE tiles on screen (round 1: two planets + base), and the z-axis step
+   shows exactly one. At 160px that is 3x160 + 2 gaps ~= 500px against the panel's own
+   `min(760px, 82vw)` cap, so the desktop row never wraps; on a 393px phone (`--ui-scale` at its 0.5
+   floor) it is 3x80 + gaps ~= 256px against 322px, so it does not wrap there either. That headroom
+   is why this can be a near-doubling rather than a timid bump.
+
+   Both devices improve because the term is SCALED, not replaced: 160px resolves to 160 at
+   `--ui-scale: 1` and 80 at the 0.5 floor, against 84/42 before — ~1.9x either way, and the phone
+   ends up with a bigger piece than the desktop used to have. The panel itself follows for free
+   (`SETUP_STAGING_PLACEMENT`'s `width: 'fit-content'`), which is the other half of the report; its
+   `maxWidth` cap is deliberately NOT raised, since the arithmetic above shows nothing reaches it.
+
+   Written as compound selectors (`.setup-staging__tile.setup-staging__tile--planet`, specificity
+   0-2-0) rather than relying on source order against the equally-specific base rule above — so
+   these survive a future reorder of this file.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+
+.setup-staging__tile.setup-staging__tile--planet,
+.setup-staging__tile.setup-staging__tile--base,
+.setup-staging__tile.setup-staging__tile--zaxis {
+  width: calc(160px * var(--ui-scale));
+}
+
+/* The art box grows PROPORTIONALLY MORE than the tile (64→132 vs 84→160): the tile's padding and
+   its label's type are unchanged, so nearly all of the extra width lands where the report is
+   pointing — the 3D piece itself. Still square (the flat pieces' top-down framing would stretch
+   otherwise) and still inside the content box: 160 - 2x`--space-1` = 152 >= 132, more clearance
+   than the shipped 84/64 pair had.
+
+   Nothing about the FRAMING changes: `setupTileFraming.ts` frames a fixed ground width in world
+   units, derived from each piece's own real scene size, so a larger canvas renders the same
+   composition bigger rather than re-cropping it. */
+.setup-staging__tile--planet .setup-staging__tile-canvas,
+.setup-staging__tile--base .setup-staging__tile-canvas,
+.setup-staging__tile--zaxis .setup-staging__tile-canvas {
+  width: calc(132px * var(--ui-scale));
+  height: calc(132px * var(--ui-scale));
+}
+
 .setup-staging__tile--placeholder {
-  height: calc(84px * var(--ui-scale));
+  /* Square with the enlarged planet tile above — this kind has no canvas to set its own height, so
+     the value is stated rather than derived. Moved in lock-step with the 84→160 change; a stale 84
+     here would have left the `[PLACEHOLDER]` planet visibly squat beside its real siblings. */
+  height: calc(160px * var(--ui-scale));
   justify-content: center;
   background: repeating-linear-gradient(
     45deg,
@@ -135,4 +201,90 @@
   font-size: calc(9px * var(--ui-font-scale));
   color: #7b8394;
   text-align: center;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   THE WAITING VEIL — *"the setup staging area appears greyed out with a bigger cursive text over
+   it 'Waiting for other player...' when it's not the current player's turn"*.
+
+   ⚠ The "cursive" half of that ask was **superseded on sight** — *"the cursive over the staging area
+   looks stupid, make it normal and modern looking"* — so the message now renders in the app's own
+   `system-ui` stack. The quote above is kept verbatim as the origin of the feature, not as a
+   description of what it looks like; see `.setup-staging__waiting-text` at the bottom of this block
+   for what actually ships and why.
+
+   Whether it shows is `live/setupTurn.ts`'s call (a `legal` presence check, never a turn cursor —
+   read that module's header). This file only dresses it.
+
+   Two rules, and the split matters: the TILES are dimmed in place, and the TEXT is a separate
+   absolutely-positioned layer. The tiles are never unmounted — each one owns a real `<Canvas>`, and
+   tearing five WebGL contexts down and back up on every turn hand-over would be both expensive and
+   visibly janky, so they stay put and simply stop being usable.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* Greyed out, literally: `grayscale(1)` desaturates the 3D asset inside each tile's canvas too,
+   which `opacity` alone cannot do — a dimmed-but-still-teal planet reads as "active, just faint".
+
+   `pointer-events: none` IS the whole disabling mechanism, and it is deliberately here rather than
+   in the component. The drag lifecycle (`onTilePointerDown` → `startDrag` → `beginPointerSession`)
+   is one closure shared by all five tile kinds; adding a `disabled` branch to it would put a second
+   turn check on the gesture path, where it could disagree with the veil the player is looking at.
+   A pointer that never reaches the tile cannot start a drag at all, so there is exactly one gate.
+
+   It also cannot strand an in-flight drag: `beginPointerSession` captures the pointer on the tile
+   and follows it on `window`, so a drag that had already started when the veil appeared keeps its
+   events and completes or cancels normally. */
+.setup-staging--waiting .setup-staging__tiles {
+  opacity: 0.35;
+  filter: grayscale(1);
+  pointer-events: none;
+}
+
+/* The text layer. `inset: 0` covers the panel INCLUDING its "STAGING" title, on purpose: the veil
+   is a statement about the whole panel, and a title left bright above a greyed-out body reads like
+   a rendering bug rather than a state.
+
+   `pointer-events: none` so the veil itself never becomes a click target over the map — the tiles
+   beneath it are already inert by the rule above, and the panel has nothing else to press (its `×`
+   is a documented no-op). */
+.setup-staging__waiting {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: rgba(12, 16, 22, 0.55);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* The message. It first shipped in a script face, per the ask's literal *"bigger cursive text"* —
+   **superseded by the maintainer on sight**: *"the cursive over the staging area looks stupid, make
+   it normal and modern looking."* So this is now the app's own UI stack, `system-ui, sans-serif`,
+   which every other stylesheet under `hud/**` already uses (23 call sites) — no named script face,
+   no `font-style: italic`. The script face was also the one thing in this panel that could not look
+   the same on two machines (it resolved to whichever of three named fonts the OS happened to ship,
+   or the generic `cursive` otherwise); the system stack is the deliberate opposite of that.
+
+   "Modern" is carried by weight and spacing rather than by a typeface: 600 gives the line presence
+   over the greyed tiles without the shoutiness of 700, and the slight positive `letter-spacing` is
+   what keeps semibold at this size from reading as cramped. The panel's own `__title` is the house
+   precedent for that pairing (700 + `0.04em`), one notch up.
+
+   The SIZE is unchanged, since that half of the original ask was never the complaint: `22px` against
+   the tile labels' `11px` and the title's `13px`, scaled by `--ui-font-scale` like every other size
+   in this file so it shrinks with the rest of the HUD on a phone instead of overflowing the
+   (`fit-content`-width) panel. The text shadow is what keeps it legible over whichever tile art
+   happens to sit behind it. */
+.setup-staging__waiting-text {
+  font-family: system-ui, sans-serif;
+  font-size: calc(22px * var(--ui-font-scale));
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  text-align: center;
+  color: #e8eef7;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
 }

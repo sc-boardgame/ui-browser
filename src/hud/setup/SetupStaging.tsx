@@ -75,6 +75,36 @@
  * targets while the drag is over the scene (`liveReact.ts`'s `useSetupUnitDropHighlight`/
  * `useSetupTransportDropHighlight`).
  *
+ * ── The "Waiting for other player..." veil ─────────────────────────────────────────────────────
+ * *"Make it so that the setup staging area appears greyed out with a bigger cursive text over it
+ * 'Waiting for other player...' when it's not the current player's turn."* — with the "cursive"
+ * half **superseded on sight** by the maintainer's own follow-up, *"the cursive over the staging
+ * area looks stupid, make it normal and modern looking"*, so the message ships in the app's
+ * `system-ui` stack at weight 600. The ask is quoted verbatim as the feature's origin; the type is
+ * `SetupStaging.css`'s `.setup-staging__waiting-text`, which records that reversal in place.
+ *
+ * The condition is `live/setupTurn.ts`'s `setupAwaitingOtherPlayer`, reached through
+ * `useSetupAwaitingOtherPlayer()`. **It is a `liveStore.legal` presence check, not a turn-cursor
+ * read** — the wire `SetupFrame` deliberately carries no `player` field (the engine's own
+ * `Frame.java` says so and says why), so deriving "whose turn is it" here would mean
+ * re-implementing a `rulesEngine` rule in the browser. Read that module's header before touching
+ * this: it also explains why an empty legal set on your OWN turn (the `GAL-BG-120` z-axis bounce)
+ * is deliberately NOT told apart from "not your turn", and why both unknown states fail OPEN (no
+ * veil) rather than closed.
+ *
+ * What renders is two things, and neither one is a re-layout:
+ *  - `.setup-staging--waiting` greys the tile row in place (`grayscale(1)`, not merely `opacity`,
+ *    so the 3D asset inside each tile's canvas desaturates too) and makes it inert;
+ *  - `.setup-staging__waiting` is an absolutely-positioned sibling — never a wrapper — carrying the
+ *    message. A wrapper would have made the panel's `fit-content` width depend on the length of
+ *    that sentence, so the whole staging area would visibly resize on every turn hand-over.
+ *
+ * **The tiles stay mounted.** Each owns a real `<Canvas>`; swapping them out for the message would
+ * tear down and re-create five WebGL contexts every time the turn passes, and would hide from the
+ * player what he is about to place. **And no handler is touched**: the disabling is
+ * `pointer-events: none` on the row, in CSS, so the one shared drag lifecycle below keeps exactly
+ * one gate rather than growing a second turn check that could disagree with the veil on screen.
+ *
  * ── Planet art (doc 03 §3) ──────────────────────────────────────────────────────────────────────
  * `item.art` (resolved in `setupStagingModel.ts` from `Catalog.planetsMeta` — see that module's
  * header for why, not `PLANET_MANIFEST_BY_ID[uiId].sourceFile` as doc 03 §3 literally says) is the
@@ -92,7 +122,8 @@ import { Modal } from '../common/Modal'
 import type { ModalPlacement } from '../common/Modal'
 import { StagingTile } from '../common/staging/StagingTile'
 import { useGameStore } from '../../state/gameStore'
-import { useHasLegalZAxisRoute, useSetupFrame } from '../../live/liveReact'
+import { useHasLegalZAxisRoute, useSetupAwaitingOtherPlayer, useSetupFrame } from '../../live/liveReact'
+import { WAITING_FOR_OTHER_PLAYER } from '../../live/setupTurn'
 import {
   beginSetupBaseDrag,
   beginSetupPlanetDrag,
@@ -374,6 +405,11 @@ export function SetupStaging() {
   const planetsInHand = useGameStore((s) => s.localPlayer.planetsInHand) ?? NO_PLANETS_IN_HAND
   const catalog = useGameStore((s) => s.catalog)
   const hasLegalZAxisRoute = useHasLegalZAxisRoute()
+  // [Waiting veil] Whether this seat can act in the current Setup step at all — a `legal` presence
+  // check, never a turn-cursor read (the wire `SetupFrame` has no such field). See
+  // `live/setupTurn.ts`'s header for the whole argument, including why an empty legal set on your
+  // OWN turn (a GAL-BG-120 bounce) is deliberately not told apart from "not your turn".
+  const awaitingOtherPlayer = useSetupAwaitingOtherPlayer()
 
   // [Iteration 7, Stream C, doc 05 §2/§3] The roster + this store's own in-progress placement —
   // see this file's own new import block for why these live alongside Stream B's planet/base
@@ -600,9 +636,25 @@ export function SetupStaging() {
       dismissOnClickAway={false}
       dismissOnEscape={false}
     >
-      <div className="setup-staging">
+      <div className={`setup-staging${awaitingOtherPlayer ? ' setup-staging--waiting' : ''}`}>
         <h2 className="setup-staging__title">Staging</h2>
-        <div className="setup-staging__tiles">
+        {/* [Waiting veil] A SIBLING of the tile row, not a wrapper around it: the row keeps its own
+            layout (a wrapping flex row whose width the panel is sized to, `SETUP_STAGING_PLACEMENT`'s
+            `fit-content`), and the veil is absolutely positioned over it by `SetupStaging.css`. A
+            wrapper would have made the panel's width depend on the length of this sentence, so the
+            whole staging area would visibly resize the moment it became somebody else's turn.
+
+            The tiles stay MOUNTED and keep their real `<Canvas>`es rather than being swapped for the
+            message: unmounting them would tear down and re-create five WebGL contexts on every turn
+            hand-over, and the player would lose sight of what he is about to place. They are only
+            dimmed and made inert (`pointer-events: none` on the row, in CSS — see that rule's own
+            comment for why that is the whole disabling mechanism and no handler is touched). */}
+        {awaitingOtherPlayer && (
+          <div className="setup-staging__waiting" role="status" aria-live="polite">
+            <span className="setup-staging__waiting-text">{WAITING_FOR_OTHER_PLAYER}</span>
+          </div>
+        )}
+        <div className="setup-staging__tiles" aria-hidden={awaitingOtherPlayer || undefined}>
           {items.length === 0 && <p className="setup-staging__hint">Nothing to place yet</p>}
           {items.map((item) => {
             if (item.kind === 'planet') {

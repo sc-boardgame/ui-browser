@@ -34,6 +34,7 @@ import { computeEnlargedPosition } from './cardPosition'
 import { promptEnlargedRect, stagingBelowEnlargedRect } from './cardEnlargeAnchor'
 import type { EnlargedRect } from './cardEnlargeAnchor'
 import { CARD_ASPECT } from './cardGeometry'
+import { previewEnlargedWidth } from './previewEnlargeSize'
 import { usePopLayer } from './popLayerContext'
 import './Card.css'
 
@@ -56,9 +57,6 @@ export interface PreviewRect {
   height: number
 }
 
-const ENLARGED_WIDTH_FRACTION = 0.24
-const ENLARGED_MAX_WIDTH = 340
-const ENLARGED_MIN_WIDTH = 220
 
 /**
  * Top-anchor bias (Iteration 3.1, docs .../iteration3.1/README.md Stream D2) applied to every
@@ -98,7 +96,7 @@ function enlargedStyleFor(anchor: CardEnlargeAnchor, previewRect: PreviewRect | 
     return promptEnlargedRect(window.innerWidth, window.innerHeight, useUiScaleStore.getState().scale)
   }
   if (!previewRect) return null
-  const width = clamp(window.innerWidth * ENLARGED_WIDTH_FRACTION, ENLARGED_MIN_WIDTH, ENLARGED_MAX_WIDTH)
+  const width = previewEnlargedWidth(window.innerWidth, window.innerHeight)
   const height = Math.round(width * CARD_ASPECT)
   const pos = computeEnlargedPosition(
     previewRect,
@@ -110,9 +108,8 @@ function enlargedStyleFor(anchor: CardEnlargeAnchor, previewRect: PreviewRect | 
   return { left: pos.left, top: pos.top, width, height }
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max)
-}
+/* `clamp` lived here for the `'preview'` width computation only; it moved to
+   `previewEnlargeSize.ts` along with that computation and has no other caller in this file. */
 
 /**
  * Renders nothing (not an empty portal) when the card isn't in the catalog, when there is no pop

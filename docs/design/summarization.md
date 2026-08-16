@@ -996,6 +996,112 @@ device script still has no executed record. Treat this iteration's touch/overflo
 as before this round: **implemented and unit-tested, not field-verified**, until that device pass
 actually happens.
 
+**Three touch defects reported from a real phone, and the first fix pass in this repo's history to
+be measured in a real browser rather than only unit-tested.** Iterations 13 and 14 built the whole
+mobile surface and closed with M12/M11 — the device run — deferred for lack of hardware; these three
+reports are what that gap looks like when it cashes out. The causes are three different things, and
+only one of them is what a reader would guess:
+
+**(1) *"the area above the inventory / resource overview does not accept touch input for moving the
+map; above the card hand it's the same thing."*** Not a touch bug at all — a hit area, equally broken
+with a mouse. `.hud-bottom-hud__cluster` was `pointer-events: auto`, and the CENTRE cluster's box
+spans the entire gap between the outer two, because `centreClusterInsets` sets both its `left` and
+its `right` so `.hud-event-cards` has a bounded scroll viewport. Measured at 393×852: a **393×53px
+band whose two children occupied 16px of it**, sitting directly above both the left cluster and the
+right cluster. It reads as touch-specific only because a phone is small enough that the bottom third
+is where a thumb goes. Fixed with the container/child `pointer-events` inversion `.hud-overlay` and
+`.hud-bottom-hud` already use one level up — a cluster is a LAYOUT box, only its children are hit
+areas. `bottomHudLayout.test.ts`'s *"every cluster re-enables `pointer-events: auto` on itself"* was
+inverted in the same commit, because that assertion is exactly what pinned the defect in place.
+
+**(2) *"in the inventory on the technology page, scrolling is very difficult — if the swipe starts on
+a card, drag and drop is automatically activated."*** Two co-operating causes, and fixing either
+alone helps nothing: the technology tile carried `touch-action: none` (Table 1's rule for every drag
+source) **and** `TechnologyTile` called `startDrag` straight out of `onPointerDown`. Touching a card
+*was* dragging it, and the browser was simultaneously forbidden to scroll instead — on a 393px phone
+the Inventory panel is ~86px wide and these cards fill it, so no gesture was left that could mean
+"scroll". New `hud/common/dnd/useHoldToDragPress.ts` takes the maintainer's own suggested shape, and
+ended up with **three phases rather than two, because the first cut with two produced a second
+report**: *"drag and drop should only begin after moving the finger away from the card it was holding
+on — otherwise it conflicts with the 'hold for prominent preview'."* `<Card>` opens that preview on
+its own shorter `LONG_PRESS_MS` hold, so when the hold *was* the drag the preview appeared and was
+destroyed ~100ms later by the tile's own `setEnlargedCardId(null)` — a flash, not an affordance. A
+touch press now **arms** on the hold and **begins** only once the finger then travels, which gives
+each gesture an unambiguous ending: *hold and keep still* is the preview, *hold and then move* is the
+drag. **The generalizable point is that "hold to X" and "hold to drag" cannot share one hold, no
+matter how the durations are tuned** — separating arm from begin is what makes them coexist, and it
+is the same shape of answer as `useStagingItemPress`'s own press→threshold→hand-over split. Three
+smaller decisions are worth carrying forward. The hold is `LONG_PRESS_MS + 100`, **an offset rather
+than a literal**, so the two timers cannot drift into racing. The travel slop is **one constant used
+in both phases with opposite consequences** — before the hold "the finger moved" means *this was a
+scroll*, after it *this is the drag* — because the question is identical and two tunables would
+invite them to diverge; it is measured from where the finger was when it ARMED, not from where it
+first landed, or a hold that drifted 9px would begin the drag on the 2nd px of real movement. And it
+gates on `pointerType === 'touch' || 'pen'` — the **opposite polarity** to `useLongPressHover`, which
+no-ops on `'mouse'` — for two reasons: an unrecognised pointer must fall back to the pre-existing
+immediate behaviour (mis-classifying costs that hook a preview and would cost this one the drag
+itself), and a synthetic `PointerEvent` reports `pointerType: ''`, so under the other polarity every
+component test in the repo would silently start exercising a gesture no user performs.
+
+**A third report landed on the fix itself, and its lesson is the most transferable thing in this
+paragraph.** *"The press & hold for prominent preview works inconsistently in the 'upper' area of
+the technology card page — it seems to only update the prominent view after letting go (and then it
+stays until I click somewhere else) … it could be that it only happens after pressing and holding
+some cards after one another."* The hook's watch session opened with
+`beginPointerSession(document.body, …)`, which **takes pointer capture** — and capture RETARGETS
+every subsequent event for that pointer to the captured element, with the spec firing boundary
+events to match. So the card under the finger received a `pointerleave` (which is precisely what
+cancels `<Card>`'s enlarge timer, so the preview could never open while the finger was down) and
+never received its own `pointerup` (leaving its press bookkeeping half-open — the "after several
+cards" half). The rule now stated at the call site and in `PointerSessionOptions.capture`: **a
+session that only WATCHES a press must not capture; only one that owns the gesture may.**
+`beginPointerSession` gained an explicit `capture: false` for it, defaulting to today's behaviour so
+no existing caller moves. **The reproduction is the part worth remembering**: a perfectly stationary
+emulated hold PASSED on all four cards, because Chrome processes a *pending* capture only before the
+next pointer event; adding **1px of jitter** — far under every threshold in the code
+(`HOLD_TRAVEL_PX` 10, `DRAG_THRESHOLD_PX` 4) — failed on all four. That is why the report read as
+positional and was not: whether a hold jitters depends on grip and reach, not on the page. A test
+that drives a gesture with mathematically perfect input is testing a user who does not exist.
+
+**The scope of (2) is itself a decision, and it was made by the maintainer against the first
+build.** The identical argument applies to the Units and Buildings pages, and the hook was initially
+wired into all three tiles; it was scoped back — *"we only want this longer hold for better scroll
+functionality on the technology card page"*. So `.build-model-tile--card` is the only selector that
+relaxes `touch-action` and `TechnologyTile` is the only caller, while plain `.build-model-tile` stays
+in Table 1 resolving `none`. **The consequence is recorded rather than left to be rediscovered: on
+the other Inventory pages a swipe that starts on a tile still cannot scroll the panel.**
+`touchAction.test.ts`'s exception block pins all three facts that would have to move together
+(the relaxed selector, the base rule, and which tiles press through the hook), so a future
+generalisation cannot land as half of itself — which is exactly how the original defect shipped.
+
+**(3) *"on android devices, the drag and drop FROM the staging area onto the map does not work."***
+A bookkeeping gap **in the very table that exists to prevent it**. `touchAction.test.ts`'s Table 1
+says a drag source that is an R3F mesh inside a `<Canvas>` is "covered by the canvas row" — and lists
+the map canvas and the combat canvas, never the Staging canvas. Its `.build-model-tile` row was
+annotated as covering *"systems 3.3/3.4 — Build overlay tile drag / Staging → map placement"*, so the
+table read as complete while system 3.4's actual source had no row at all. `.staging-modal__drop
+canvas` therefore resolved `touch-action: auto`; Chrome took a finger drag there as a pan and
+cancelled the pointer around `useStagingItemPress`'s 4px threshold. A mouse is not subject to
+`touch-action`, which is why it worked on every desktop it was built on. **The generalizable lesson
+is not "add the row" — it is that a table with an escape clause ("covered elsewhere") needs the
+escape clause itself to be checkable**, and this one was a prose annotation nothing verified.
+
+**How they were found and confirmed, and what that is worth.** Headless Chromium at 393×852 with
+`Emulation.setTouchEmulationEnabled` and real `Input.dispatchTouchEvent` sequences over CDP —
+`elementFromPoint` for hit areas, the observed pointer-event stream for gesture arbitration, and a
+screenshot checksum to prove the camera actually moved. That is Blink's own input pipeline, so
+`touch-action`, gesture arbitration and `pointercancel` are the real implementations rather than
+jsdom's absent ones — genuinely stronger evidence than any touch claim in this repo has had. Every
+one of the three was reproduced *before* the fix and re-measured after; the before/after table is in
+[`ui-design/10-known-limitations.md`](./ui-design/10-known-limitations.md). **It is still not M12:**
+headless Chromium on Linux is not an Android handset and is not Safari, and two of the three reports
+came from hardware this pass could not run on. One thing was observed during the pass and
+deliberately left alone because nobody reported it — at 393×852 the bottom HUD's left and right
+clusters **overlap by ~26px** (x 74–178 against x 152–389), which is a layout question with a
+visible answer, not a mechanical fix. Measured green bar: `npm test` → **322 files / 7156 tests
+passing, 269 skipped**, from a 321-files/7122-passing baseline; `npx tsc -b` clean, `npm run lint`
+silent, `npm run build` exit 0.
+
 ## What this project is
 
 `ui-browser` is a **visual + interaction prototype of the main screen** of a digital
@@ -1370,6 +1476,19 @@ src/
                                       outer `.hud-hand` slot is now FIXED-width (rest step only, via
                                       handLayout's `handContainerWidth`) with `overflow: visible`, so
                                       hover-spread no longer reflows EventCardsInPlay/DrawDiscardPiles
+                                      [Hand-discard hookup] the hand is now also the EDITOR for
+                                      Regrouping Step 9: while `live/handDiscard.ts` reports a discard
+                                      owed, a click PICKS the card for the pile (marked with
+                                      `.hud-hand__card--discard-picked` + `aria-pressed`) instead of
+                                      opening the prominent display, and the Commands bar's
+                                      `DiscardHandCardsRow` commits. Additive and live-gated at the
+                                      click handler — in mock mode, and whenever no discard is owed,
+                                      every path is byte-identical to the above (pinned by
+                                      CardHand.discard.test.tsx's own regression cases). Two documented
+                                      divergences while the step is open: the touch `pointerType`
+                                      gate is bypassed (picking cannot be desktop-only) and an open
+                                      prominent display is dismissed on the step's opening edge
+                                      (click is rebound, so it would have no in-hand dismissal left)
     bottom/ResourceSummaryPanel.tsx — [Iter. 3, renamed+rewritten from ResourceCards.tsx] compact
                                       4-field summary (unavailable workers / worker pool / crystal /
                                       gas); [Iter. 3.1, item 1] now mounted INLINE inside BottomBar
@@ -2026,6 +2145,23 @@ src/
                                       commit that landed their row, to name `EventCardOptionsRow`
                                       by name — a reason string that stops being true is the drift
                                       the alarm can't catch on its own
+    handDiscard.ts                 — [Hand-discard hookup, NEW] the pure resolver for Regrouping
+                                      Step 9's hand-limit discard (`RuleId.REGR_BG_180`).
+                                      `handDiscardState(legal, wireView, selected)` answers: is a
+                                      discard owed (an offered `DiscardCombatCards` exists at all),
+                                      how many cards — **Y is the offer's own `cards.length`, never
+                                      a client-side `hand.length - handLimit`** — which picks are
+                                      still real hand cards, and whether they compose to a
+                                      submittable `withCards(offer, picked)`. Read by BOTH
+                                      `hud/bottom/CardHand.tsx` (which cards render marked) and
+                                      `live/hud/CommandsArea.tsx`'s `DiscardHandCardsRow` (the
+                                      "Discard X/Y selected cards" button), so a marked card and a
+                                      counted card are the same card — the hookup guide §5.2 rule's
+                                      fifth instance, and the first with no board surface on either
+                                      side. Gates on X === Y, not X >= Y: the step means "discard TO
+                                      the limit" and over-discarding is irreversible. This is what
+                                      retired console-only discarding; the console's `CardSetEditor`
+                                      stays as the general editor.
     eventCardPlay.ts               — [Iter. 11, M3, NEW] the pure "pick vs form" classifier —
                                       `EventCardPlayPlan` (`confirm`/`pick`/`handoff`/`unsupported`),
                                       built by CALLING `sc-console/core`'s `needsResolution`/
@@ -2122,6 +2258,18 @@ src/
                                   `recoverableCardChoices`/`withCards`, submitted through the
                                   narrower `submitStrategyChoice` — the sole remaining bend of the
                                   bar's "no editable-aspect commands" rule (README §5, decision 4).
+                                  [Hand-discard hookup] `DiscardHandCardsRow` — the THIRD
+                                  gesture-owned row (after StartingForcesConfirmRow and
+                                  EventCardOptionsRow), sourced from `handDiscard.ts` via
+                                  `useHandDiscardRow()` rather than from `commandsAreaEntries`:
+                                  "Discard X/Y selected cards", disabled until X === Y, submitting
+                                  through `submitHandDiscard`. `DiscardCombatCards` stays in
+                                  EXCLUDED_COMMAND_TYPES (a flat `legal` entry would pitch the
+                                  server's canonical lowest-id cards without asking) with a reason
+                                  string naming this row, pinned by commandsArea.test.ts.
+                                  handDiscardStore.ts — the picks themselves, a third independent
+                                  selection cursor beside uiStore.selectedCardId (the hand's enlarge
+                                  cursor) and eventCardPlayStore.selectedCardId.
                                   RetreatPicker.tsx, retreatPickerStore.ts — the in-HUD "which units
                                   retreat?" panel, opened by `submitAndReport` whenever a drag/
                                   gesture resolves to a `Retreat`: a checkbox list + tally, driven by
@@ -2384,6 +2532,7 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | Change how depletion/force-mine consequences are shown (sc-boardgame/ui-browser#9) | `src/engine/types.ts`'s `ResourceDepletionState`, `src/live/paymentClassification.ts` (`classifyStaging`, bridges `sc-console/core`'s `classifyPayment`), `src/hud/bottom/resourceModalPolicy.ts` (`stagingForceMineHint`/`isSevereForceMineOutcome`), `src/hud/bottom/resourceLayout.ts` (`depletionLabel`/`worstDepletionOfType`), `src/hud/bottom/ResourceModal.tsx`'s `CardSnapOverlay` — see [ui-design/06-data-contracts.md](./ui-design/06-data-contracts.md) |
 | Add a new unit-drop mover (a gesture that resolves a unit drag to a real command), or change the retreat/recall/lift-base gestures (Iteration 6) | `src/live/liveGestures.ts`'s `UNIT_DROP_MATCHERS` (append a matcher) + the matching pure matcher in `src/live/commandBridge.ts` — see [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §5.2, [ui-design/12-live-map.md](./ui-design/12-live-map.md) §12.4.8–§12.4.11; `src/live/hud/RetreatPicker.tsx`/`retreatPickerStore.ts` for the Retreat picker itself |
 | Change the bottom-centre Commands area (prompted pass/draw/decline commands, Iteration 6) | `src/live/commandsArea.ts` (`COMMANDS_AREA_TIERS`/`EXCLUDED_COMMAND_TYPES`, the classification) + `src/live/hud/CommandsArea.tsx` (rendering) — see [ui-design/12-live-map.md](./ui-design/12-live-map.md) §12.4.7 |
+| Change the hand-limit discard (Regrouping Step 9 — click hand cards, "Discard X/Y selected cards") | `src/live/handDiscard.ts` (the pure resolver — Y, the pruning, the composed command) + `src/live/hud/handDiscardStore.ts` (the picks) + `src/hud/bottom/CardHand.tsx` (click-to-pick + the mark) + `src/live/hud/CommandsArea.tsx`'s `DiscardHandCardsRow` (the button) + `src/live/liveGestures.ts` (`submitHandDiscard`/`toggleHandDiscardPick`) — see [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §5.2 |
 | Add a new confirm-gated destructive action, or reuse the reusable confirm dialog (Iteration 6) | `src/state/confirmStore.ts` (`requestConfirm`, the mailbox) + `src/hud/common/ConfirmModal.tsx` (rendering) — see [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) §1.6 |
 | Change entity-click destroy (unit/base/transport → chooser → confirm → `Destroy*`, Iteration 6) | `src/scene/controls/useDragToken.ts` (click-vs-drag split, via `scene/dnd/clickVsDrag.ts`) + `src/live/liveGestures.ts` (`handleUnitEntityClick`) + `src/live/commandBridge.ts` (the `Destroy*` matchers) + `src/state/confirmStore.ts` — see [ui-design/12-live-map.md](./ui-design/12-live-map.md) §12.4.9 |
 | Change the Technology page, its cart/cost/art, or a technology's play-area rendering (Iteration 6) | `src/live/technologyCost.ts` (cost, from the offered command's own payment), `src/live/projection/technologyArtManifest.ts` (the 36/36 art table), `src/hud/build/TechnologyTile.tsx` (the tile), `src/hud/bottom/TechnologiesInPlay.tsx` (play-area rendering) — see [ui-design/13-build-modal.md](./ui-design/13-build-modal.md) |

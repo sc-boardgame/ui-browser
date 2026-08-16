@@ -135,20 +135,7 @@
   gap: var(--space-2);
 }
 
-.event-card-staging__back {
-  flex: 0 0 auto;
-  padding: calc(4px * var(--ui-scale)) calc(9px * var(--ui-scale));
-  font: calc(11px * var(--ui-font-scale)) / 1 var(--console-font);
-  color: #d6e2e0;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .event-card-staging__back:hover {
-    border-color: var(--faction-accent);
-    color: var(--faction-accent);
-  }
-}
+/* [Defect fix, live play] `.event-card-staging__back`'s two rules lived here. Deleted outright
+   along with the button (*"Remove the back button"*) rather than left behind as dead selectors: the
+   `×` the Modal already draws now performs the same `clearSelection`, so there is nothing left in
+   this header but the title. */

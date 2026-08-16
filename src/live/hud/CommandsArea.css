@@ -58,6 +58,19 @@
   .live-commands__row:hover {
     background: rgba(90, 130, 170, 0.35);
   }
+  /* …but a disabled row is not pressable, so it must not light up under the pointer either.
+     `StartingForcesConfirmRow` and `DiscardHandCardsRow` are both disabled-until-composed. */
+  .live-commands__row:disabled:hover {
+    background: transparent;
+  }
+}
+
+/* Disabled = "there is something left to do first", never "this is gone": the row keeps its place
+   and its text (which is precisely where the "X/Y selected" progress is read), and only stops
+   inviting a press. */
+.live-commands__row:disabled {
+  color: #8b98a5;
+  cursor: default;
 }
 
 .live-commands__toggle {

@@ -141,6 +141,35 @@
  * makes the touch gestures deterministic, because a touch `pointerenter` fires at the instant of
  * contact and would otherwise lift on finger-down and drop on finger-up.
  *
+ * ## [Hand-discard hookup] The hand is the editor for Regrouping Step 9
+ *
+ * `DiscardCombatCards` (`RuleId.REGR_BG_180` — "discard down to your hand limit") used to be
+ * reachable from the browser only through the console panel's `CardSetEditor`. It now has a board
+ * surface, and this component is half of it: while the server is asking THIS seat for a discard, a
+ * click on a hand card **picks it for the pile** instead of opening the prominent display, and
+ * every picked card renders marked (`.hud-hand__card--discard-picked`). The other half is
+ * `live/hud/CommandsArea.tsx`'s `DiscardHandCardsRow` — the *"Discard X/Y selected cards"* button.
+ * Both read the SAME `live/handDiscard.ts` state, so a marked card and a counted card are the same
+ * card by construction (hookup guide §5.2); read that module's header for where Y comes from (the
+ * server's own offer, never a client-side `hand.length - limit`).
+ *
+ * **This is additive and mode-gated at the gesture entry point** (hookup guide §3.4).
+ * `useHandDiscardSelection()` answers `active: false` in mock mode and whenever no discard is owed,
+ * and every branch below falls through to the pre-existing behaviour byte for byte in that case —
+ * which is why every pre-existing test in `CardHand.test.tsx`/`CardHand.touch.test.tsx` passes
+ * unmodified.
+ *
+ * Two deliberate divergences from the surrounding gesture rules while a discard IS owed:
+ *  - **the `lastPointerTypeRef === 'mouse'` gate is bypassed** (hazard H5's rule, which exists so a
+ *    touch TAP lifts the cluster rather than opening a card). Picking cards is the *only* way to
+ *    finish this step, so it cannot be desktop-only; a tap picks. The tap's cluster-lift toggle is
+ *    suppressed for that same press via `clusterLift.cancelTap()`, exactly as the long-press select
+ *    already does, so a pick does not also drop the hand back down;
+ *  - **the prominent display is cleared and stays closed.** With click re-bound, an overlay open at
+ *    the moment the step begins would have no in-hand dismissal left. Holding a card still opens it
+ *    on touch (the hold gesture is untouched), which keeps "let me look at this one before I pitch
+ *    it" available where hover isn't.
+ *
  * TODO(future): dragging a card from the hand onto the map is the DnD seam described in
  * docs .../04-main-viewport.md §5.4 — intentionally NOT built this iteration.
  */
@@ -170,6 +199,11 @@ import {
   handRestStep,
 } from '../common/handLayout'
 import type { HandLayoutConfig } from '../common/handLayout'
+// [Hand-discard hookup] The hand's ONE live-mode behaviour, reached over the permitted
+// `hud/** → live/**` edge through the two canonical modules (hookup guide §4.1) — never
+// `sc-console/core`, never a store in `live/**` directly. See this file's own section below.
+import { useHandDiscardSelection } from '../../live/liveReact'
+import { clearHandDiscardPicks, toggleHandDiscardPick } from '../../live/liveGestures'
 import './CardHand.css'
 
 /** The live viewport, as the two numbers `handCardWidthPx` needs. The `vh` term is not optional:
@@ -238,7 +272,23 @@ export function CardHand() {
   // slot it always was; this component's own behaviour is unchanged.
   // `select` (set, never toggle) is the scrub's writer — see `useCardSelection.ts`'s own comment on
   // it for why a scrub must not go through `toggle`.
-  const { selectedCardId, toggle: clickCard, select: selectCard } = useCardSelection(containerRef)
+  const { selectedCardId, toggle: clickCard, select: selectCard, clear: clearCardSelection } =
+    useCardSelection(containerRef)
+
+  // [Hand-discard hookup] Whether a click means "pick for the discard pile" right now, and which
+  // cards are already picked. `active` is `false` in mock mode and whenever no discard is owed, so
+  // everything below this line is a no-op on the pre-existing paths. See this file's header.
+  const discard = useHandDiscardSelection()
+
+  // The step's two lifecycle edges, in one effect because they are one transition:
+  //  - OPENING (`active` true): dismiss any open prominent display, since click no longer closes it;
+  //  - CLOSING (`active` false): drop the picks, so a selection can never leak into the next round's
+  //    discard (or sit invisibly behind a hand that has since changed).
+  // Keyed on `active` alone — this fires on the transition, never on every pick.
+  useEffect(() => {
+    if (discard.active) clearCardSelection()
+    else clearHandDiscardPicks()
+  }, [discard.active, clearCardSelection])
 
   // [Iteration 14, M9 — 05 §4.1] TAP the hand to lift it, tap again (or outside) to drop it: the
   // ask's *"tapping the general card hand area once: same effect as hovering over the general card
@@ -326,15 +376,40 @@ export function CardHand() {
 
   const restStep = handRestStep(hand.length, cfg)
   const hoverStep = handHoverStep(hand.length, cfg)
+  /**
+   * [Live feedback] *"The discard combat card 'click to select' overlaps with the click to enlarge
+   * on mobile. On mobile lock the card hand to always 'enlarged' while the discard phase is
+   * active."*
+   *
+   * On touch the hand's own gestures are a tap (lift the cluster) and a hold (open the prominent
+   * display). Adding "a tap picks this card for the pile" put a third meaning on the tap: a player
+   * trying to pick a card was also toggling the fan back down under his own finger, so the cards he
+   * was aiming at moved as he aimed at them.
+   *
+   * Locking the fan OPEN removes the conflict at its root rather than arbitrating it. While a
+   * discard is owed on a touch device the hand renders permanently at its lifted, spread tier — the
+   * same `'clusterHover'` geometry a tap used to produce — so the tap has exactly one job left, and
+   * the cards it selects hold still.
+   *
+   * Derived, never written to `hovered`: the lock is a RENDERING override composed at read time, so
+   * the tap handler and `useClusterLift` keep their existing state machine untouched and the lock
+   * cannot get stuck — it disappears with the offer that created it, in the same frame.
+   *
+   * `perCardHoverEnabled` (`useHoverCapable`) is the mobile test, and it is the same capability gate
+   * the per-card hover tier already rides on — not a viewport-width branch (hazard H6). A desktop
+   * mouse keeps every tier it had, which is why this reads "on mobile" exactly as the ask does.
+   */
+  const lockHandLifted = discard.active && !perCardHoverEnabled
+  const effectiveHovered = lockHandLifted ? (hovered ?? 'cluster') : hovered
   // Any hover tier spreads the fan; only the VERTICAL lift distinguishes `'clusterHover'` from
   // `'cardHover'` (04 §4.4: "no per-card scale-on-hover", and by the same argument no per-card
   // re-spread — a fan that reflows under the pointer is how a hover becomes jittery).
-  const step = hovered !== null ? hoverStep : restStep
+  const step = effectiveHovered !== null ? hoverStep : restStep
   // …and any hover tier also shifts the whole fan LEFT by the per-side overshoot, so the extra
   // spread goes into the map space instead of into the piles ([live feedback] *"when hovering the
   // card hand should expand to the left"* — `handHoverShiftPx`'s own header for the geometry).
   // Zero at rest, so the resting fan is exactly where it always was inside its footprint.
-  const hoverShiftXPx = hovered !== null ? handHoverShiftPx(hand.length, cfg) : 0
+  const hoverShiftXPx = effectiveHovered !== null ? handHoverShiftPx(hand.length, cfg) : 0
 
   /**
    * [Live feedback — the scrub] Every card's `onPointerMove`, in one place: the long-press hook's
@@ -442,13 +517,16 @@ export function CardHand() {
         {hand.map((id, i) => {
           const layout = computeHandLayout(hand.length, i, cfg, step)
           const isSelected = selectedCardId === id
+          // [Hand-discard hookup] Always `false` outside the discard step (`discard.selected` is one
+          // shared empty set then), so the class below is absent on every pre-existing path.
+          const isDiscardPicked = discard.selected.has(id)
 
           // 04 §4.2's expression, verbatim. `perCardHoverEnabled` is the ONLY thing standing
           // between a touch device and the `'cardHover'` tier (M6 done-when 1).
           const state: OverflowState =
-            hovered === id && perCardHoverEnabled
+            effectiveHovered === id && perCardHoverEnabled
               ? 'cardHover'
-              : hovered !== null
+              : effectiveHovered !== null
                 ? 'clusterHover'
                 : 'rest'
 
@@ -486,8 +564,12 @@ export function CardHand() {
           return (
             <div
               key={id}
-              className={`hud-hand__card${isSelected ? ' hud-hand__card--selected' : ''}${liftPx > 0 ? ' hud-hand__card--lifted' : ''}`}
+              className={`hud-hand__card${isSelected ? ' hud-hand__card--selected' : ''}${liftPx > 0 ? ' hud-hand__card--lifted' : ''}${isDiscardPicked ? ' hud-hand__card--discard-picked' : ''}`}
               style={cardStyle}
+              // The pick, as an accessibility fact and not only a filter: a screen reader announces
+              // the card as pressed/not-pressed. Absent entirely outside the discard step, so this
+              // adds no attribute to the pre-existing DOM (`undefined`, not `false`).
+              aria-pressed={discard.active ? isDiscardPicked : undefined}
               onPointerEnter={(e) => {
                 // `perCardHoverEnabled` is the capability half of the gate; `pointerType` is the
                 // per-gesture half. A hybrid laptop needs both: its mouse gets the per-card tier,
@@ -509,6 +591,11 @@ export function CardHand() {
               onPointerDown={(e) => {
                 lastPointerTypeRef.current = e.pointerType
                 pressedCardRef.current = { pointerId: e.pointerId, id }
+                // [Hand-discard hookup] A touch pick must not ALSO toggle the cluster lift on this
+                // press's `pointerup` — the same reasoning, and the same call, the long-press select
+                // already uses (05 §4.1's "and no long-press select fired on this pointer"). Only
+                // while a discard is owed; the mouse path never reached `onTap` anyway.
+                if (discard.active) clusterLift.cancelTap()
                 longPressSelect.onPointerDown(e)
               }}
               onPointerMove={handleCardPointerMove}
@@ -521,6 +608,13 @@ export function CardHand() {
                 endScrub(e)
               }}
               onClick={() => {
+                // [Hand-discard hookup] While the server is asking this seat to discard, a click
+                // PICKS. Checked before H5's pointer-type gate, deliberately: picking is the only
+                // way to finish the step, so it cannot be mouse-only (see this file's header on the
+                // two divergences). `toggleHandDiscardPick` re-checks liveness itself and answers
+                // `false` when the step has closed under a stale render, in which case this falls
+                // straight through to the pre-existing behaviour below.
+                if (toggleHandDiscardPick(id)) return
                 // H5 / 05 §4.3: `onClick` fires for touch too, and on touch a tap must lift the
                 // cluster (it already did, on the container's `pointerup`), NOT select. Only a
                 // mouse click — or a synthetic/keyboard one, hence the `'mouse'` default — selects.

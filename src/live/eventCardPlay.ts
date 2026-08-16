@@ -640,6 +640,32 @@ export function eventCardPlanWantsTheBoard(plan: EventCardPlayPlan): boolean {
   return plan.kind === 'target' || plan.kind === 'branch'
 }
 
+/**
+ * [Defect fix, live play] Whether acting on this plan happens on SOME OTHER SURFACE than the tray —
+ * the board (`target`/`branch`) or a panel that opens itself (`handoff`: the Build overlay's
+ * Technology/Upgrades pages, or the granted-unit staging area).
+ *
+ * *"when clicking an event card to execute it, depending on the event card, either a staging area
+ * opens, or the inventory opens, or something similar, prompting me to do something - however the
+ * event card stays enlarged in the center of the screen, blocking me from doing the action."*
+ *
+ * A strict superset of {@link eventCardPlanWantsTheBoard}, and deliberately a SECOND predicate
+ * rather than a widening of that one: they answer different questions and have different consumers.
+ * `wantsTheBoard` decides whether the tray ROW gets out of the way, and a `handoff` must not be
+ * added to it — hiding the row while a card is selected leaves no toggle and no Cancel
+ * (`eventCardTrayVisibility`), so the player would be stranded behind the Build overlay with no way
+ * to deselect. This predicate decides only whether the selected card is drawn ENLARGED, which has
+ * no such lifecycle: the small tray card stays, still clickable to deselect (`select` toggles), and
+ * only the full-size portal over the middle of the screen goes away.
+ *
+ * `confirm` and `pick` are excluded on purpose. Their affordance is the Commands bar — a couple of
+ * buttons along the bottom — and seeing the card you are deciding about is useful there, which is
+ * what the enlarge was for in the first place.
+ */
+export function eventCardPlanUsesAnotherSurface(plan: EventCardPlayPlan): boolean {
+  return eventCardPlanWantsTheBoard(plan) || plan.kind === 'handoff'
+}
+
 /** Every `legal` element a plan would submit — the executable form of the legality rule, used by
  *  `eventCardPlay.test.ts`'s whole-taxonomy `toBe`-identity loop (05-testing.md §2.2).
  *
