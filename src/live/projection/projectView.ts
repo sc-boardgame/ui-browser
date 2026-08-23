@@ -514,6 +514,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
             uiId: heldUiId,
             areaCount: heldManifest.areaCount,
             directions: heldManifest.directions,
+            modelUrl: heldManifest.modelUrl,
           })
         }
       }
@@ -634,6 +635,8 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       bases,
       areaCount: manifest.areaCount,
       areas,
+      // Undefined for all but Moria — its ULRD connectors cannot select the moon model.
+      modelUrl: manifest.modelUrl,
       // [Live-testing bug fix] zAxisStubs is deliberately projected empty: the z-axis half-disc
       // render path (`<ZAxisMarker>`) was removed entirely (it rendered on every printed
       // connector with no route yet, which during live Setup is every still-open connector —

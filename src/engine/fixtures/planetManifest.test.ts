@@ -107,11 +107,23 @@ describe.skipIf(!HAS_ASSETS_SRC)('PLANET_MANIFEST matches the on-disk planet mar
     for (const file of onDiskFiles()) {
       const parsed = parsePlanetFilename(file)
       if ('special' in parsed) {
-        // Special planets (moria) are recorded as excluded, not in the manifest.
-        expect(
-          EXCLUDED_SPECIAL_PLANET_FILES.includes(file as never),
-          `special file ${file} not in EXCLUDED_SPECIAL_PLANET_FILES`,
-        ).toBe(true)
+        // A `-special-<N>` name encodes NO geometry, so it cannot be cross-checked against the
+        // manifest the way every other filename is. Two outcomes are legitimate:
+        //   - excluded outright (typhon — not a galaxy tile in either ruleset, so nothing
+        //     supplies the numbers its name omits);
+        //   - present in the manifest with `directions`/`areaCount` taken from the engine's
+        //     `PlanetDef` instead of from the filename (moria) — those values are pinned
+        //     against a real catalog export in `live/projection/planetIdMap.test.ts`, which is
+        //     the only place that comparison is meaningful.
+        const special = manifestByFile.get(file)
+        if (special) {
+          expect(special.id).toBe(parsed.id)
+        } else {
+          expect(
+            EXCLUDED_SPECIAL_PLANET_FILES.includes(file as never),
+            `special file ${file} is in neither PLANET_MANIFEST nor EXCLUDED_SPECIAL_PLANET_FILES`,
+          ).toBe(true)
+        }
         continue
       }
       // typhon is excluded despite not being "special" in the filename sense.
@@ -138,13 +150,13 @@ describe.skipIf(!HAS_ASSETS_SRC)('PLANET_MANIFEST matches the on-disk planet mar
     }
   })
 
-  it('excludes moria and typhon entirely from the manifest', () => {
+  it('includes moria (geometry from the engine, not the filename) and still excludes typhon', () => {
     const ids = new Set(PLANET_MANIFEST.map((e) => e.id))
-    expect(ids.has('moria')).toBe(false)
+    expect(ids.has('moria')).toBe(true)
     expect(ids.has('typhon')).toBe(false)
   })
 
-  it('manifest count matches on-disk count minus the two excluded specials', () => {
+  it('manifest count matches on-disk count minus the excluded specials', () => {
     expect(PLANET_MANIFEST.length).toBe(onDiskFiles().length - EXCLUDED_SPECIAL_PLANET_FILES.length)
   })
 })

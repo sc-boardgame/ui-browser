@@ -556,6 +556,18 @@ export interface PlayerSummary {
 // Cardinal route directions — match World*.obj naming (see scene/constants.ts).
 export type Direction = 'U' | 'D' | 'L' | 'R'
 
+/**
+ * How many areas a planet's face is divided into (`scene/map/areas.ts`'s `CENTROIDS` has a
+ * layout per value).
+ *
+ * [Iteration 17] `5` exists for exactly one tile — **Moria**, a 4-wedge disc PLUS a moon as
+ * area index 4 — and was added here rather than inline so the six places that used to spell
+ * `2 | 3 | 4` cannot drift apart again. It is deliberately NOT open-ended: every value needs a
+ * `CENTROIDS` entry and a `World*.obj` that draws it, so widening this type is a real piece of
+ * work, not a typing convenience. See `engine/fixtures/planetManifest.ts`'s Moria entry.
+ */
+export type AreaCount = 2 | 3 | 4 | 5
+
 export interface OrderSlot {
   id: string
   ownerId: PlayerId
@@ -659,10 +671,13 @@ export interface PlanetInHand {
   /** The ui/manifest planet id (`PLANET_MANIFEST_BY_ID`'s key) — what the staging area's art
    *  lookup and every OTHER ui-side id convention in this file use. */
   uiId: string
-  areaCount: 2 | 3 | 4
+  areaCount: AreaCount
   /** This planet's OWN printed connector directions (`PLANET_MANIFEST_BY_ID`'s `directions`) —
    *  NOT rotated/placed (it isn't on the board yet), unlike `PlanetState.directions`. */
   directions: Direction[]
+  /** Set only when the tile needs a model its `directions` cannot select — see
+   *  `PlanetState.modelUrl`. Moria is currently the only one. */
+  modelUrl?: string
 }
 
 export interface PlanetState {
@@ -691,8 +706,16 @@ export interface PlanetState {
   conquestMarker?: number
   // prototype shape, real schema owned by rulesEngine/server — from the planet
   // manifest (see fixtures/planetManifest.ts); drives area subdivision + snappoints.
-  areaCount: 2 | 3 | 4
+  areaCount: AreaCount
   areas: PlanetArea[] // length === areaCount
+  /**
+   * Overrides the `World*.obj` that `directions` would otherwise select. Set ONLY for a tile
+   * whose model cannot be derived from its printed connectors — Moria is ULRD like Torus,
+   * Helios, Hydrax and Paladino Belt, but needs `World with moon.obj` for its fifth area.
+   * Undefined for every other planet, which keeps `worldModelUrl(directions)` the rule and
+   * this the single, named exception.
+   */
+  modelUrl?: string
   /** @deprecated [Live-testing bug fix] Directions that are dangling (no connected neighbor).
    *  The half-disc marker this used to drive (`<ZAxisMarker>`) is REMOVED entirely — it rendered
    *  on every open connector, which during live Setup placement is every not-yet-connected stub

@@ -29,10 +29,18 @@
  *   and has no observable effect (a swap would be imperceptible).
  * - **Single-resource planets have no numeric suffix** (Abaddon, Vyctor V) — matches the on-disk
  *   naming exactly, confirmed by `ls`.
- * - **Extra/manifest-only planets are excluded**: Avernus Station, Gehenna Station, Hydrax,
- *   Paladino Belt (real files exist on disk, but these are NOT among the engine's 12 real
- *   base-game planets — `planetIdMap.ts`'s own header calls them "simply unused in live mode")
- *   and Moria/Typhon (excluded specials, per `planetManifest.ts`). None appear below.
+ * - **The six Brood War planets are absent — a known, still-open gap.** Avernus Station, Erebus
+ *   Station, Gehenna Station, Hydrax, Moria and Paladino Belt are all real, placeable planets
+ *   since the BW1-BW10 catch-up (and Moria is mapped and rendered as of Iteration 17), and their
+ *   printed resource cards DO exist on disk (`Moria 1..4.jpg`, `Avernus Station 1..2.jpg`, …,
+ *   each with a `_depleted` sibling). They are simply not recorded here yet, so
+ *   `resourceCardArt` returns `undefined` for them and `projectView.ts` falls back to
+ *   `RESOURCE_BLANK_ART[type]` — a generic mineral/gas card instead of the printed one. That is
+ *   cosmetic and fails safe; nothing renders broken. Closing it means reading each card image's
+ *   OWN printed (type, capacity) and matching it against the engine's resource cards for that
+ *   planet, exactly as every entry below was resolved — the file NUMBER is not a reliable
+ *   areaIndex (see the Chau Sara counterexample above), so it must not be inferred by formula.
+ *   `typhon` stays out permanently: it is not a galaxy tile in either ruleset.
  * - **Depleted variants**: every file has a verified `_depleted` sibling (spot-checked
  *   `Bhekar Ro 2_depleted.jpg` — same MINERAL/2 art with a yellow "PARTIALLY DEPLETED RESOURCE"
  *   overlay replacing the normal deposit readout); the naming is uniform, so `resourceArtPath`

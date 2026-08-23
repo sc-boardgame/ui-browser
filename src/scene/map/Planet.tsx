@@ -119,7 +119,7 @@ export function Planet({
           carried piece render the SAME object the board does, instead of a flat `<img>`. Model
           derived from directions (doc 04 §6.1); PlanetMeta.modelOverride is not used by the
           fixtures — add it in that component later if a specific model is ever pinned. */}
-      <PlanetModel directions={planet.directions} faceArt={faceArt} />
+      <PlanetModel directions={planet.directions} faceArt={faceArt} modelUrl={planet.modelUrl} />
 
       {/* per-area anchors + per-area drop targets */}
       <AreaMarkers planetId={planet.id} areas={areas} world={world} rotationY={rotationY} />

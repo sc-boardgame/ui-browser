@@ -46,7 +46,7 @@ describe('routeSnappoints — the cluster', () => {
 describe('routeSnappoints — excluded endpoints', () => {
   it('drops a connection whose endpoint is not in the planet list', () => {
     const snaps = routeSnappoints(planets, [
-      ['tarsonis', 'moria'], // moria excluded this iteration
+      ['tarsonis', 'moria'], // moria is a real planet, just not in THIS fixture's planet list
       ['erebusstation', 'vyctorv'],
     ])
     expect(snaps).toHaveLength(1)

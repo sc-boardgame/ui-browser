@@ -88,7 +88,11 @@ export function SetupPieceModel({ item, visuals }: { item: StagingItem; visuals:
     if (!manifest || !item.art) return null
     return (
       <Suspense fallback={null}>
-        <PlanetModel directions={[...manifest.directions]} faceArt={item.art} />
+        <PlanetModel
+          directions={[...manifest.directions]}
+          faceArt={item.art}
+          modelUrl={manifest.modelUrl}
+        />
       </Suspense>
     )
   }

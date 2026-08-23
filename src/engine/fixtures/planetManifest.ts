@@ -11,22 +11,33 @@
  * validate this table against the on-disk names in `planetManifest.test.ts` (build-time
  * / test-only; never import it outside a test/script).
  *
- * `moria` (`moria-special-5.jpg`) and `typhon` (`typhon-L-2.png`) are both special and
- * excluded entirely this iteration (see docs .../01 §1.1, §3) — they do not appear here,
- * in the fixtures, or in any route/area computation.
+ * Two files carry the `-special-<N>` form instead, which encodes NO geometry:
+ *
+ *  - `moria` (`moria-special-5.jpg`) — **now included** [Iteration 17]. Its `directions` and
+ *    `areaCount` are taken from the engine's `PlanetDef` rather than from the filename, and it
+ *    is the only entry carrying a `modelUrl` (see its comment in the table below).
+ *  - `typhon` (`typhon-L-2.png`) — still excluded (see docs .../01 §1.1, §3): it is not a
+ *    galaxy tile in either ruleset, so no engine `PlanetDef` supplies the numbers its name
+ *    omits.
  */
-import type { Direction } from '../types'
+import type { AreaCount, Direction } from '../types'
 
 export interface PlanetManifestEntry {
   id: string
   /** Filename under assets/main/shared/marker/planetary/planets/ (source of truth). */
   sourceFile: string
   directions: Direction[]
-  areaCount: 2 | 3 | 4
+  areaCount: AreaCount
+  /**
+   * Public URL of a `World*.obj` that `worldModelUrl(directions)` could not have picked.
+   * Present on Moria alone: it is ULRD like four other tiles, so its connectors cannot select
+   * the moon model. Absent everywhere else, which keeps directions-select-the-model the rule.
+   */
+  modelUrl?: string
 }
 
 // Verified against the on-disk names — 2026-07-18 (see docs .../01 §1.1). Every planet
-// present in that directory except the two excluded specials (moria, typhon).
+// present in that directory except the one excluded special (typhon).
 export const PLANET_MANIFEST: readonly PlanetManifestEntry[] = [
   { id: 'abaddon', sourceFile: 'abaddon-LR-2.jpg', directions: ['L', 'R'], areaCount: 2 },
   {
@@ -75,6 +86,19 @@ export const PLANET_MANIFEST: readonly PlanetManifestEntry[] = [
     directions: ['U', 'L', 'R', 'D'],
     areaCount: 4,
   },
+  // [Iteration 17] The one tile whose filename does NOT encode its geometry: `-special-5` says
+  // "special", not `<DIRS>-<AREACOUNT>`, so `directions` and `areaCount` here come from the
+  // engine's own `PlanetDef` (5 areas, connectorSides ULRD — schema-65 catalog export) rather
+  // than from the name. Area 4 is the moon: FLYING_ONLY, the tile's 1 conquest point, and the
+  // only area of the five with no resource card. `modelUrl` is required because ULRD alone
+  // would select `WorldULRD.obj` and silently drop that fifth area.
+  {
+    id: 'moria',
+    sourceFile: 'moria-special-5.jpg',
+    directions: ['U', 'L', 'R', 'D'],
+    areaCount: 5,
+    modelUrl: '/assets/models/WorldWithMoon.obj',
+  },
   {
     id: 'paladinobelt',
     sourceFile: 'paladinobelt-ULRD-4.jpg',
@@ -103,7 +127,7 @@ export const PLANET_MANIFEST_BY_ID: ReadonlyMap<string, PlanetManifestEntry> = n
 
 /** Special/out-of-scope planet ids, excluded from PLANET_MANIFEST but present on disk —
  *  used only by planetManifest.test.ts to explain the gap when matching the directory. */
-export const EXCLUDED_SPECIAL_PLANET_FILES = ['moria-special-5.jpg', 'typhon-L-2.png'] as const
+export const EXCLUDED_SPECIAL_PLANET_FILES = ['typhon-L-2.png'] as const
 
 // --- build-time / test-only parser (see docs .../01 §1.2) ---
 // NOT used at runtime; do not import outside planetManifest.test.ts or scripts. Exists

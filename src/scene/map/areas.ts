@@ -1,6 +1,6 @@
 /**
  * Pure area-subdivision geometry (three-independent, unit-tested). A planet's face is
- * divided into `areaCount` (2/3/4) areas exactly as the art draws them; we do NOT draw the
+ * divided into `areaCount` (2/3/4, or 5 for Moria) areas exactly as the art draws them; we do NOT draw the
  * dividers (they are baked into the JPG) — we only compute a marker snappoint at each
  * area's centroid. See docs/agents/tasks/iteration2/02 §2.
  *
@@ -20,6 +20,8 @@
  * don't exhibit the reported bug and `artToLocal` (a single disc-radius-relative scale, no
  * per-model awareness) stays as is here.
  */
+import type { AreaCount } from '../../engine/types'
+import { STUB_REACH } from '../constants'
 import { AREA_SNAP_RADIUS_FRAC } from '../sceneConstants'
 
 export interface AreaSnap {
@@ -70,7 +72,15 @@ export function artToLocal(u: number, v: number, scale: number): { x: number; z:
  *     on the left, gas/1 on the right — area 0 = left, area 1 = right, matching the existing
  *     (unambiguous, unchanged) 2-area layout.
  */
-const CENTROIDS: Record<2 | 3 | 4, { u: number; v: number }[]> = {
+/**
+ * A centroid is normally an art-space unit DIRECTION (`{u, v}`) scaled by
+ * `AREA_SNAP_RADIUS_FRAC` — a fraction whose whole purpose is keeping a marker inside its
+ * wedge. Moria's moon is not a wedge of the disc at all, so it needs an ABSOLUTE planet-local
+ * point that bypasses that scale entirely; `{local}` is that escape hatch.
+ */
+type Centroid = { u: number; v: number } | { local: { x: number; z: number } }
+
+const CENTROIDS: Record<AreaCount, Centroid[]> = {
   2: [
     { u: -1, v: 0 }, // 0 — left
     { u: 1, v: 0 }, // 1 — right
@@ -93,6 +103,24 @@ const CENTROIDS: Record<2 | 3 | 4, { u: number; v: number }[]> = {
     { u: 1, v: 1 }, // 1 — top-right
     { u: 1, v: -1 }, // 2 — bottom-right (clockwise)
     { u: -1, v: -1 }, // 3 — bottom-left
+  ],
+  /**
+   * [Iteration 17] Moria, and only Moria: the 4-wedge disc UNCHANGED (a spread of `CENTROIDS[4]`
+   * would hide that, so it is spelled out and pinned by a test asserting the two agree), plus the
+   * moon as area index 4.
+   *
+   * The moon's point is measured, not tuned: `World with moon.obj` extends `WorldULRD.obj`'s
+   * bounds from `x[-2.5, 2.5] z[-2.5, 2.5]` to `x[-2.5, 3.5] z[-3.5, 2.5]`, and the moon's own
+   * vertices span `x[1.5, 3.5] z[-3.5, -1.5]` — a radius-1 disc centred at `(2.5, -2.5)`, which
+   * is exactly `(+STUB_REACH, -STUB_REACH)`. Models drop in 1:1 (see `scene/constants.ts`), so
+   * that is a planet-local world position directly and must NOT be scaled by disc radius.
+   */
+  5: [
+    { u: -1, v: 1 }, // 0 — top-left
+    { u: 1, v: 1 }, // 1 — top-right
+    { u: 1, v: -1 }, // 2 — bottom-right (clockwise)
+    { u: -1, v: -1 }, // 3 — bottom-left
+    { local: { x: STUB_REACH, z: -STUB_REACH } }, // 4 — the moon (absolute, unscaled)
   ],
 }
 
@@ -140,10 +168,10 @@ export function worldToPlanetLocal(
   return rotateY({ x: ground.x - world.x, z: ground.z - world.z }, -rotationY)
 }
 
-export function areaSnappoints(areaCount: 2 | 3 | 4, discRadius: number): AreaSnap[] {
+export function areaSnappoints(areaCount: AreaCount, discRadius: number): AreaSnap[] {
   const scale = discRadius * AREA_SNAP_RADIUS_FRAC
   return CENTROIDS[areaCount].map((c, index) => ({
     index,
-    local: artToLocal(c.u, c.v, scale),
+    local: 'local' in c ? c.local : artToLocal(c.u, c.v, scale),
   }))
 }

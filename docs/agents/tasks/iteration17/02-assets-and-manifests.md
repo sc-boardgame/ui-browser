@@ -58,7 +58,7 @@ own. That property is load-bearing and has its own guard test; do not collapse i
 
 Source: `assets/!New/Cards processed/<Leader Colour>/Tech/`.
 
-### 3.3 The Brood War planets — **5 of 6 DONE**, Moria remains
+### 3.3 The Brood War planets — **ALL 6 DONE**
 
 **This section was wrong when first written** and is corrected here. It claimed the manifest was
 hand-authored map geometry that had to be created. It did not: the marker filenames under
@@ -100,7 +100,29 @@ radius 1 centred at **(2.5, −2.5)**, exactly `(+STUB_REACH, −STUB_REACH)`, t
 corner. Models drop in 1:1 (`scene/constants.ts`'s header), so **those are planet-local world
 units directly**.
 
-Three things are still needed, and none of them is a measurement:
+**All three landed — Moria now renders.** Reported as "Moria does not show up on the map or in
+the staging area"; both symptoms had the same single cause, the missing `PLANET_MANIFEST` /
+`planetIdMap` entry, since the map (`scene/map/Planet.tsx`) and the staging tray
+(`hud/setup/SetupStaging.tsx`) both key off it. What was built, in the order listed below:
+
+1. `PlanetManifestEntry.modelUrl` → `projectView` → `PlanetState.modelUrl`/`PlanetInHand.modelUrl`
+   → `PlanetModel`'s optional `modelUrl` prop, which overrides `worldModelUrl(directions)`.
+   `prep-assets.mjs` copies `World with moon.obj` to the space-free public name
+   `WorldWithMoon.obj` (a URL with spaces has to be percent-encoded by every consumer or it 404s).
+2. `AreaCount` in `engine/types.ts` — a single exported type replacing the `2 | 3 | 4` that was
+   spelled out in six places, now admitting `5`.
+3. `CENTROIDS[5]` in `scene/map/areas.ts`, whose fifth entry is an ABSOLUTE planet-local point
+   (`{ local: { x: STUB_REACH, z: -STUB_REACH } }`) that bypasses `AREA_SNAP_RADIUS_FRAC`.
+
+The old `moria is not mapped` pin in `planetIdMap.test.ts` is replaced by
+`moria carries everything its fifth area needs`, which asserts the same three things positively —
+including that the moon snappoint is identical at three different disc radii, the property that
+would break first if someone folded it back into a scaled wedge centroid.
+
+The OBJ measurements above were re-derived from the file before relying on them: the moon's
+vertices span `x[1.50, 3.50] z[-3.50, -1.52]`, centre `(2.50, -2.51)`.
+
+The original three-item list, kept for the record:
 
 1. **A model-selection seam that is not `directions`.** `worldModelUrl(directions)` cannot pick the
    moon model: Moria is ULRD, like Torus, Helios, Hydrax and Paladino Belt. `PlanetModel` takes
@@ -116,7 +138,18 @@ Three things are still needed, and none of them is a measurement:
 
 It was left out rather than half-done deliberately: mapping the id without all three would render
 Moria as an ordinary 4-area ULRD planet and **silently lose its fifth area**. `planetIdMap.test.ts`
-pins the absence so that cannot be "fixed" by adding the id alone.
+pinned the absence so that could not be "fixed" by adding the id alone.
+
+#### Still open, and NOT part of this fix: Brood War resource-card art
+
+`live/projection/resourceArtManifest.ts` records no entry for any of the six Brood War planets,
+so `resourceCardArt` returns `undefined` and `projectView.ts` falls back to
+`RESOURCE_BLANK_ART[type]` — a generic mineral/gas card rather than the printed one. It fails
+safe and nothing renders broken, which is why it is not bundled in here. The art exists
+(`assets/main/shared/cards/Resources/Moria 1..4.jpg`, `Avernus Station 1..2.jpg`, …, each with a
+`_depleted` sibling). Closing it means reading each card image's own printed (type, capacity) and
+matching it to the engine's resource cards for that planet — the file NUMBER is not a reliable
+`areaIndex` (see that file's Chau Sara counterexample), so it must not be inferred by formula.
 
 ### 3.4 The 8 Brood War buildings and 9 module variants
 Buildings: `protoss_gateway_2_bw`, `protoss_gateway_3_bw`, `protoss_robotics_bay_1`,
