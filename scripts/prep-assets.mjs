@@ -161,6 +161,7 @@ import { PLANET_MANIFEST_BY_ID } from '../src/engine/fixtures/planetManifest.ts'
 import {
   COMBAT_CARD_LEADERS,
   COMBAT_CARDS_PER_RACE,
+  COMBAT_BROOD_WAR_ONLY_ORDINALS,
   COMBAT_CARD_BASE_SOURCE_DIR,
   COMBAT_CARD_SOURCE_DIR,
   baseReplacedOrdinals,
@@ -895,7 +896,13 @@ async function main() {
   console.log('\nCombat cards — real per-LEADER art, ordinals 1-N (live-testing bug fix, Bug B):')
   for (const leader of COMBAT_CARD_LEADERS) {
     const dir = COMBAT_CARD_SOURCE_DIR[leader]
-    for (let n = 1; n <= COMBAT_CARDS_PER_RACE; n++) {
+    // 1..18 plus Brood War's added 19/20 (SET-BW-006's 20-card deck) — see
+    // COMBAT_BROOD_WAR_ONLY_ORDINALS. Without the latter those 12 cards render an untextured OBJ.
+    const ordinals = [
+      ...Array.from({ length: COMBAT_CARDS_PER_RACE }, (_, i) => i + 1),
+      ...COMBAT_BROOD_WAR_ONLY_ORDINALS,
+    ]
+    for (const n of ordinals) {
       await copyOne(
         `main/${dir}/cards/combat/${combatCardSourceFile(leader, n)}`,
         `cards/combat/${leader}/${n}.jpg`,

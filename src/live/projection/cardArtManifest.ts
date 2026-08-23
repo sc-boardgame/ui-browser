@@ -58,10 +58,17 @@
  * `<n>-base.jpg`. `combatCardArt` picks between them on the card's own `availability`; see
  * `COMBAT_BASE_REPLACED_ORDINALS` for the per-race table and the catalog/disk cross-check.
  *
- * Files 19-20, called out above as depicting content absent from the catalog, are no longer that:
- * Brood War's 20-card deck (`SET-BW-006`) added a 19th and 20th design per race, and the catalog
- * carries them as `BROOD_WAR_ONLY`. They are still NOT mapped here — that needs the same
- * image-by-image verification pass the 1-18 table got, which has not been done for them.
+ * Files 19-20 are now mapped too, and the "depicts content absent from the catalog" note above
+ * is simply out of date: it was written when the catalog held the base game only. Brood War's
+ * 20-card deck (`SET-BW-006`) added a 19th and 20th design per race and the catalog carries both
+ * as `BROOD_WAR_ONLY` — six factions x 2 = the 12 cards that were resolving to no art at all.
+ * The note's own example is the evidence: `arcturusmengsk`'s 19.jpg prints a **Valkyrie**, which
+ * is a Brood War unit, on a Brood War card. See `COMBAT_BROOD_WAR_ONLY_ORDINALS`.
+ *
+ * These two were mapped by ordinal correspondence (catalog `BROOD_WAR_ONLY` ordinals 19/20 per
+ * race <-> the `19`/`20` scan in every leader's directory), NOT by the pip-by-pip image pass the
+ * 1-18 table records above. The correspondence is exact and mechanical, but it is a weaker check
+ * than the one those 18 got.
  */
 
 export const COMBAT_CARD_LEADERS = [
@@ -78,6 +85,17 @@ export type CombatCardLeader = (typeof COMBAT_CARD_LEADERS)[number]
  *  factions of a race (`SET-BW-006`'s "18 cards" note). Files 19-20 exist on disk but are not
  *  real catalog cards (see header). */
 export const COMBAT_CARDS_PER_RACE = 18
+
+/**
+ * The ordinals Brood War ADDED, per race — `SET-BW-006`'s 20-card Combat deck. The catalog
+ * carries them as `BROOD_WAR_ONLY` ("Terran Combat 19", "... 20", and the same for the other
+ * two races), and every leader's directory has the matching `19`/`20` scan, so they map by the
+ * same ordinal-IS-the-filename rule as 1-18.
+ *
+ * They are in the CURRENT table only. A base game never holds a card named "Terran Combat 19",
+ * so there is no base printing to ask for and none exists on disk.
+ */
+export const COMBAT_BROOD_WAR_ONLY_ORDINALS: readonly number[] = [19, 20]
 
 /** The printed race-display name `CatalogFixtures.factionDecks()` synthesizes combat-card
  *  `printedName`s from (`"<raceDisplayName> Combat <n>"`) — never a leader's own name (both
@@ -158,7 +176,10 @@ function buildCombatCardArtManifest(
     const ordinals =
       variant === 'base'
         ? baseReplacedOrdinals(leader)
-        : Array.from({ length: COMBAT_CARDS_PER_RACE }, (_, i) => i + 1)
+        : [
+            ...Array.from({ length: COMBAT_CARDS_PER_RACE }, (_, i) => i + 1),
+            ...COMBAT_BROOD_WAR_ONLY_ORDINALS,
+          ]
     const entries: [string, string][] = ordinals.map((n) => [
       combatCardPrintedName(leader, n),
       combatCardArtPath(leader, n, variant),
@@ -235,15 +256,13 @@ export const COMBAT_CARD_SOURCE_DIR: Readonly<Record<CombatCardLeader, string>> 
  * `assets/!New/Cards processed/<Leader Colour>/Base (replaced by BW)/`, which is why this points
  * outside `main/` and why a base game had no correct art to show before this.
  *
- * The leader-to-colour mapping is not recorded anywhere upstream, so it was established rather
- * than assumed:
- *  - `jimraynor` Blue, `aldaris` Orange, `queenofblades` Purple, `theovermind` Green — their own
- *    combat scans are literally named `Combat <Colour> (n).jpg`;
- *  - `arcturusmengsk` Red — its scans are plain-numbered, but the card's dominant saturated hue
- *    measures 0 degrees against Terran Red's 0 and Terran Blue's 200;
- *  - `tassadar` Yellow — also plain-numbered and the two Protoss folders share a dominant hue, so
- *    this one was settled by looking at the card: a yellow frame, footer "10/18", against
- *    `aldaris`'s filename-confirmed Orange. Two Protoss leaders, two Protoss colour folders.
+ * **The leader-to-colour mapping is `FACTION_COLOR_BY_SLUG` in `src/state/factions.ts`**, which
+ * has recorded it all along — `arcturusmengsk` red, `jimraynor` blue, `theovermind` green,
+ * `tassadar` yellow, `aldaris` orange, `queenofblades` purple, each naming its colour in a
+ * trailing comment beside its `PLAYER_COLORS` index. The folder names below agree with it
+ * exactly, and `cardArtManifest.test.ts` asserts that rather than leaving it to inspection: this
+ * table has to spell the on-disk folder names ("Protoss Orange") as strings, so it cannot be
+ * derived from that one, but it must never disagree with it.
  */
 export const COMBAT_CARD_BASE_SOURCE_DIR: Readonly<Record<CombatCardLeader, string>> = {
   arcturusmengsk: '!New/Cards processed/Terran Red/Base (replaced by BW)',

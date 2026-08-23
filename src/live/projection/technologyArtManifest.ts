@@ -186,6 +186,16 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
   { leader: 'arcturusmengsk', printedName: 'Defense Matrix', sourceFiles: ['Defense Matrix.jpg'] },
   { leader: 'arcturusmengsk', printedName: 'Scanner Sweep', sourceFiles: ['Scanner Sweep.jpg'] },
 
+  // --- arcturusmengsk: the Brood War-only designs -------------------------------------------------
+  // Added when the catalog gained Brood War (schemaVersion 65). Until then these files were
+  // listed in TECHNOLOGY_EXCLUDED_SOURCE_FILES as "not in the base game", which was true of
+  // the catalog at the time and is no longer true of this one.
+  { leader: 'arcturusmengsk', printedName: 'Charon Boosters', sourceFiles: ['Charon Boosters.jpg'] },
+  { leader: 'arcturusmengsk', printedName: 'Heal', sourceFiles: ['Heal 1.jpg'] },
+  { leader: 'arcturusmengsk', printedName: 'Improved Reactors', sourceFiles: ['Improved Reactors.jpg'] },
+  { leader: 'arcturusmengsk', printedName: 'Optic Flare', sourceFiles: ['Optic Flare.jpg'] },
+  { leader: 'arcturusmengsk', printedName: 'Restoration', sourceFiles: ['Restoration.jpg'] },
+
   // --- jimraynor (terran; source: terran/jimraynor/cards/technology/) ---
   { leader: 'jimraynor', printedName: 'Bunker', sourceFiles: ['Bunker 1.jpg', 'Bunker 2.jpg'] },
   { leader: 'jimraynor', printedName: 'Cloaking Field', sourceFiles: ['Cloaking Field 1.jpg'] },
@@ -211,6 +221,16 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
   { leader: 'jimraynor', printedName: 'Yamato Gun', sourceFiles: ['Yamato Gun 9-9.jpg', 'Yamato Gun 10-9.jpg'] },
   { leader: 'jimraynor', printedName: 'Defense Matrix', sourceFiles: ['Defense Matrix.jpg'] },
   { leader: 'jimraynor', printedName: 'Scanner Sweep', sourceFiles: ['Scanner Sweep.jpg'] },
+
+  // --- jimraynor: the Brood War-only designs -------------------------------------------------
+  // Added when the catalog gained Brood War (schemaVersion 65). Until then these files were
+  // listed in TECHNOLOGY_EXCLUDED_SOURCE_FILES as "not in the base game", which was true of
+  // the catalog at the time and is no longer true of this one.
+  { leader: 'jimraynor', printedName: 'Charon Boosters', sourceFiles: ['Charon Boosters.jpg'] },
+  { leader: 'jimraynor', printedName: 'Heal', sourceFiles: ['Heal 1.jpg'] },
+  { leader: 'jimraynor', printedName: 'Improved Reactors', sourceFiles: ['Improved Reactors.jpg'] },
+  { leader: 'jimraynor', printedName: 'Optic Flare', sourceFiles: ['Optic Flare.jpg'] },
+  { leader: 'jimraynor', printedName: 'Restoration', sourceFiles: ['Restoration.jpg'] },
 
   // --- aldaris (protoss; source: protoss/aldaris/cards/technology/) ---
   { leader: 'aldaris', printedName: 'Cloaking Field', sourceFiles: ['Cloaking Field.jpg'] },
@@ -258,6 +278,17 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
     baseSourceFiles: ['Summon Archon.jpg'],
   },
   { leader: 'aldaris', printedName: 'Summon Archon and Dark Archon', sourceFiles: ['Summon Archon and Dark Archon.jpg'] },
+
+  // --- aldaris: the Brood War-only designs -------------------------------------------------
+  // Added when the catalog gained Brood War (schemaVersion 65). Until then these files were
+  // listed in TECHNOLOGY_EXCLUDED_SOURCE_FILES as "not in the base game", which was true of
+  // the catalog at the time and is no longer true of this one.
+  { leader: 'aldaris', printedName: 'Disruptive Web', sourceFiles: ['Disruptive Web 1.jpg'] },
+  { leader: 'aldaris', printedName: 'Feedback', sourceFiles: ['Feedback 1.jpg'] },
+  { leader: 'aldaris', printedName: 'Khaydarin Core', sourceFiles: ['Khaydarin Core.jpg'] },
+  { leader: 'aldaris', printedName: 'Leg Enhancements', sourceFiles: ['Leg Enhancements.jpg'] },
+  { leader: 'aldaris', printedName: 'Maelstrom', sourceFiles: ['Maelstrom.jpg'] },
+  { leader: 'aldaris', printedName: 'Mind Control', sourceFiles: ['Mind Control.jpg'] },
 
   // --- tassadar (protoss; source: protoss/tassadar/cards/technology/ — squashed-lowercase
   // filenames, two upstream typos preserved verbatim: see this file's header) ---
@@ -308,6 +339,17 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
   },
   { leader: 'tassadar', printedName: 'Summon Archon and Dark Archon', sourceFiles: ['summonarchonanddarkarchon.jpg'] },
 
+  // --- tassadar: the Brood War-only designs -------------------------------------------------
+  // Added when the catalog gained Brood War (schemaVersion 65). Until then these files were
+  // listed in TECHNOLOGY_EXCLUDED_SOURCE_FILES as "not in the base game", which was true of
+  // the catalog at the time and is no longer true of this one.
+  { leader: 'tassadar', printedName: 'Disruptive Web', sourceFiles: ['disruptiveweb.jpg'] },
+  { leader: 'tassadar', printedName: 'Feedback', sourceFiles: ['feedback.jpg'] },
+  { leader: 'tassadar', printedName: 'Khaydarin Core', sourceFiles: ['khaydarincore.jpg'] },
+  { leader: 'tassadar', printedName: 'Leg Enhancements', sourceFiles: ['legenhancements.jpg'] },
+  { leader: 'tassadar', printedName: 'Maelstrom', sourceFiles: ['maelstrom.jpg'] },
+  { leader: 'tassadar', printedName: 'Mind Control', sourceFiles: ['mindcontrol.jpg'] },
+
   // --- queenofblades (zerg; source: zerg/queenofblades/cards/technology/) ---
   { leader: 'queenofblades', printedName: 'Burrow', sourceFiles: ['Burrow 0-5.jpg', 'Burrow 0-6.jpg'] },
   {
@@ -342,9 +384,10 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
   {
     leader: 'queenofblades',
     printedName: 'Improved Flyer Attack',
-    sourceFiles: ['Improved Flyer Attack 9-8.jpg', 'Improved Flyer Attack 9-8 2.jpg'],
-    // Base copies print 9/8 and 10/8 and have a file each. The two Brood War copies BOTH
-    // print 9/8, which is why that side needs the ' 2' duplicate scan.
+    // Base copies print 9/8 and 10/8 and have a file each. The expansion's reprint is a
+    // SEPARATE catalog design spelled `Improved Flyer attack` (lowercase a) and has its own
+    // entry, so nothing current resolves through this name.
+    sourceFiles: [],
     baseSourceFiles: ['Improved Flyer Attack 9-8.jpg', 'Improved Flyer Attack 10-8.jpg'],
   },
   {
@@ -358,6 +401,29 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
   { leader: 'queenofblades', printedName: 'Plague', sourceFiles: ['Plague 1.jpg'] },
   { leader: 'queenofblades', printedName: 'Spawn Broodling', sourceFiles: ['Spawn Broodling 1.jpg'] },
   { leader: 'queenofblades', printedName: 'Sunken Colony', sourceFiles: ['Sunken Colony 1.jpg'] },
+
+  // --- queenofblades: the Brood War-only designs -------------------------------------------------
+  // Added when the catalog gained Brood War (schemaVersion 65). Until then these files were
+  // listed in TECHNOLOGY_EXCLUDED_SOURCE_FILES as "not in the base game", which was true of
+  // the catalog at the time and is no longer true of this one.
+  { leader: 'queenofblades', printedName: 'Gamete Meiosis', sourceFiles: ['Gamete Meiosis.jpg'] },
+  {
+    leader: 'queenofblades',
+    printedName: 'Infest Command Center',
+    sourceFiles: ['Infest Command Center.jpg'],
+  },
+  { leader: 'queenofblades', printedName: 'Lurker Aspect', sourceFiles: ['Lurker Aspect.jpg'] },
+  { leader: 'queenofblades', printedName: 'Pneumatic Carapace', sourceFiles: ['Pneumatized Carapace.jpg'] },
+  {
+    leader: 'queenofblades',
+    printedName: 'Improved Flyer attack',
+    sourceFiles: ['Improved Flyer Attack 9-8.jpg', 'Improved Flyer Attack 9-8 2.jpg'],
+  },
+  {
+    leader: 'queenofblades',
+    printedName: 'Psionic Storm and Cloaking',
+    sourceFiles: ['!Psionic Storm and Cloaking 1.jpg'],
+  },
 
   // --- theovermind (zerg; source: zerg/theovermind/cards/technology/) ---
   { leader: 'theovermind', printedName: 'Burrow', sourceFiles: ['Burrow 0-5.jpg', 'Burrow 0-6.jpg'] },
@@ -392,9 +458,10 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
   {
     leader: 'theovermind',
     printedName: 'Improved Flyer Attack',
-    sourceFiles: ['Improved Flyer Attack 9-8.jpg', 'Improved Flyer Attack 9-8 2.jpg'],
-    // Base copies print 9/8 and 10/8 and have a file each. The two Brood War copies BOTH
-    // print 9/8, which is why that side needs the ' 2' duplicate scan.
+    // Base copies print 9/8 and 10/8 and have a file each. The expansion's reprint is a
+    // SEPARATE catalog design spelled `Improved Flyer attack` (lowercase a) and has its own
+    // entry, so nothing current resolves through this name.
+    sourceFiles: [],
     baseSourceFiles: ['Improved Flyer Attack 9-8.jpg', 'Improved Flyer Attack 10-8.jpg'],
   },
   {
@@ -408,6 +475,20 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
   { leader: 'theovermind', printedName: 'Plague', sourceFiles: ['Plague 1.jpg'] },
   { leader: 'theovermind', printedName: 'Spawn Broodling', sourceFiles: ['Spawn Broodling 1.jpg'] },
   { leader: 'theovermind', printedName: 'Sunken Colony', sourceFiles: ['Sunken Colony 1.jpg'] },
+
+  // --- theovermind: the Brood War-only designs -------------------------------------------------
+  // Added when the catalog gained Brood War (schemaVersion 65). Until then these files were
+  // listed in TECHNOLOGY_EXCLUDED_SOURCE_FILES as "not in the base game", which was true of
+  // the catalog at the time and is no longer true of this one.
+  { leader: 'theovermind', printedName: 'Gamete Meiosis', sourceFiles: ['Gamete Meiosis.jpg'] },
+  { leader: 'theovermind', printedName: 'Infest Command Center', sourceFiles: ['Infest Command Center.jpg'] },
+  { leader: 'theovermind', printedName: 'Lurker Aspect', sourceFiles: ['Lurker Aspect.jpg'] },
+  { leader: 'theovermind', printedName: 'Pneumatic Carapace', sourceFiles: ['Pneumatized Carapace.jpg'] },
+  {
+    leader: 'theovermind',
+    printedName: 'Improved Flyer attack',
+    sourceFiles: ['Improved Flyer Attack 9-8.jpg', 'Improved Flyer Attack 9-8 2.jpg'],
+  },
 ] as const
 
 /** Brood War (and otherwise non-base-game) source filenames deliberately excluded from the table
@@ -415,34 +496,12 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
  *  rather than only in prose so `technologyArtManifest.test.ts` can assert "every file on disk is
  *  either claimed by an entry or listed here" mechanically. */
 export const TECHNOLOGY_EXCLUDED_SOURCE_FILES: Readonly<Record<CombatCardLeader, readonly string[]>> = {
-  arcturusmengsk: ['Charon Boosters.jpg', 'Heal 1.jpg', 'Improved Reactors.jpg', 'Optic Flare.jpg', 'Restoration.jpg'],
-  jimraynor: ['Charon Boosters.jpg', 'Heal 1.jpg', 'Improved Reactors.jpg', 'Optic Flare.jpg', 'Restoration.jpg'],
-  aldaris: [
-    'Disruptive Web 1.jpg',
-    'Feedback 1.jpg',
-    'Khaydarin Core.jpg',
-    'Leg Enhancements.jpg',
-    'Maelstrom.jpg',
-    'Mind Control.jpg',
-  ],
-  tassadar: [
-    'disruptiveweb.jpg',
-    'feedback.jpg',
-    'khaydarincore.jpg',
-    'legenhancements.jpg',
-    'maelstrom.jpg',
-    'mindcontrol.jpg',
-  ],
-  queenofblades: [
-    // A PROTOSS-named card physically filed in a ZERG directory, with no `theovermind`
-    // counterpart — see this file's header.
-    '!Psionic Storm and Cloaking 1.jpg',
-    'Gamete Meiosis.jpg',
-    'Infest Command Center.jpg',
-    'Lurker Aspect.jpg',
-    'Pneumatized Carapace.jpg',
-  ],
-  theovermind: ['Gamete Meiosis.jpg', 'Infest Command Center.jpg', 'Lurker Aspect.jpg', 'Pneumatized Carapace.jpg'],
+  arcturusmengsk: [],
+  jimraynor: [],
+  aldaris: [],
+  tassadar: [],
+  queenofblades: [],
+  theovermind: [],
 }
 
 const BY_LEADER_NAME: ReadonlyMap<string, TechnologyArtEntry> = (() => {

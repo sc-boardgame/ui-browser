@@ -205,13 +205,16 @@ describe('TECHNOLOGY_ART_ENTRIES', () => {
     // variants (`Summon Archon` / `Summon Archon and Dark Archon`, `Guardian Aspect` /
     // `Guardian And Devourer Aspect`). Terran's two reprints kept their names and so stayed one
     // row apiece, carrying `baseSourceFiles`.
+    // Now covers BOTH rulesets' designs, not just the base game's. Terran +5 Brood War-only,
+    // Protoss +6, Zerg +5 (+1 more for queenofblades, whose `Psionic Storm and Cloaking` the
+    // catalog gives to KERRIGAN alone).
     expect(Object.fromEntries(byLeader)).toEqual({
-      arcturusmengsk: 12,
-      jimraynor: 12,
-      aldaris: 12,
-      tassadar: 12,
-      queenofblades: 14,
-      theovermind: 14,
+      arcturusmengsk: 17,
+      jimraynor: 17,
+      aldaris: 18,
+      tassadar: 18,
+      queenofblades: 20,
+      theovermind: 19,
     })
   })
 
@@ -243,11 +246,15 @@ describe('TECHNOLOGY_ART_ENTRIES', () => {
 
   it('only the designs Brood War renamed have an empty sourceFiles', () => {
     const renamed = TECHNOLOGY_ART_ENTRIES.filter((e) => e.sourceFiles.length === 0)
+    // `Improved Flyer Attack` joins them: Brood War's reprint is spelled with a lowercase 'a'
+    // in the catalog, which makes it a separate design with its own entry.
     expect(renamed.map((e) => `${e.leader}/${e.printedName}`).sort()).toEqual([
       'aldaris/Summon Archon',
       'queenofblades/Guardian Aspect',
+      'queenofblades/Improved Flyer Attack',
       'tassadar/Summon Archon',
       'theovermind/Guardian Aspect',
+      'theovermind/Improved Flyer Attack',
     ])
     // ...and each of them still has a base printing to fall back on, or it renders nothing.
     for (const e of renamed) expect(e.baseSourceFiles?.length ?? 0).toBeGreaterThan(0)
