@@ -9,8 +9,10 @@ import {
   STAGING_PLACEMENT,
   bottomBarHeightPx,
   buildPanelEdgesPx,
+  inventoryFixedWidthPx,
   inventoryLeftEdgePx,
   inventoryMinWidthPx,
+  inventoryWidthPx,
   mapDropBandPx,
   resourcesWidthPx,
   space2Px,
@@ -19,6 +21,18 @@ import {
   stagingWidthPx,
 } from './buildLayout'
 import { computeUiScale } from '../../state/uiScale'
+
+/** `buildLayout.ts`'s `STAGING_MIN_PX`, which is module-private there. Mirrored rather than
+ *  exported because it is used here only as the FLOOR a remainder must stay clear of — if the two
+ *  ever disagree this file's own "the CSS agrees with the mirror" rows fail first. */
+const STAGING_MIN_PX_MIRROR = 220
+
+/** `STAGING_HARD_REMAINING_CSS`'s value — everything between Resources' right edge and the
+ *  Inventory's right inset, less the two panel gaps. Composed from the module's own exported
+ *  mirrors, so it is not a fourth hand-typed copy of the row's arithmetic. */
+function stagingHardRemainingMirror(viewportWidthPx: number, scale: number): number {
+  return Math.max(0, 0.975 * viewportWidthPx - resourcesWidthPx(scale) - 2 * space2Px(scale))
+}
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 
@@ -409,18 +423,34 @@ describe('every placement resolves to what the pure helpers compute — at every
 // Done-when 5 / hazard H8 — the iteration's central safety claim.
 // ═════════════════════════════════════════════════════════════════════════════════════════════
 
-describe('DESKTOP IS UNTOUCHED — the resolved rects at 1280×720 are today`s, to the pixel (H8)', () => {
-  // These six numbers are `verify-geometry.mjs`'s own output for the SHIPPED (pre-M8) layout at
-  // 1280×720, ported rather than re-derived (doc 03 §2.6: "port the assertions, do not re-derive
-  // them by hand" — a hand-computed draft of these tables contained four errors).
-  it('Resources 12.8 → 270.8, Staging 278.8 → 765.2, Inventory 773.2 → 1260.8', () => {
+describe('DESKTOP — the Inventory is a CONSTANT width and Staging takes the rest', () => {
+  /* ⚠ THIS BLOCK USED TO ASSERT THE OPPOSITE, and the replacement is deliberate rather than a
+     re-baselining of numbers that drifted.
+
+     It was "DESKTOP IS UNTOUCHED — the resolved rects at 1280×720 are today's, to the pixel (H8)",
+     and its central row pinned `stagingWidthPx(w, scale) === 0.38 * w` at six desktop viewports:
+     Staging was the row's PREFERRED panel and the Inventory absorbed whatever was left. That is the
+     rule the maintainer's ask reverses — *"The Inventory panel (right panel) is too large (on
+     desktop). Make it only as large as it has to be in order for the 3 buildings (build page) to
+     fit. Important, the size should still be static and never change! Stretch the staging area
+     longer accordingly."* — so `38vw` cannot still be Staging's width and the old pin cannot still
+     hold. See `INVENTORY_WIDTH_CSS` in `buildLayout.ts` for the derivation.
+
+     What the new rows keep is the OLD ROW'S RIGOUR, not its numbers: the same six edges, at the
+     same viewports, cross-checked the same way against the shipped CSS strings — plus the property
+     the ask actually asked for, which the old shape had no way to express at all.
+
+     Resources is untouched by any of this: 12.8 → 270.8 at 1280×720, as before. */
+  it('Resources 12.8 → 270.8, Staging 278.8 → 753.8, Inventory 761.8 → 1260.8', () => {
     const edges = buildPanelEdgesPx(1280, computeUiScale(1280, 720))
     expect(edges.resources.left).toBeCloseTo(12.8, 6)
     expect(edges.resources.right).toBeCloseTo(270.8, 6)
     expect(edges.staging.left).toBeCloseTo(278.8, 6)
-    expect(edges.staging.right).toBeCloseTo(765.2, 6)
-    expect(edges.inventory.left).toBeCloseTo(773.2, 6)
+    expect(edges.staging.right).toBeCloseTo(753.8, 6)
+    expect(edges.inventory.left).toBeCloseTo(761.8, 6)
     expect(edges.inventory.right).toBeCloseTo(1260.8, 6)
+    // The Inventory's right edge and Resources' whole box are the two things that did NOT move.
+    expect(edges.inventory.right - edges.inventory.left).toBeCloseTo(499, 6)
   })
 
   it('…and the same six numbers come out of the CSS the browser is actually given', () => {
@@ -428,29 +458,52 @@ describe('DESKTOP IS UNTOUCHED — the resolved rects at 1280×720 are today`s, 
     expect(resolveCss(RESOURCE_BUILD_PLACEMENT.left!, env)).toBeCloseTo(12.8, 6)
     expect(resolveCss(RESOURCE_BUILD_PLACEMENT.width!, env)).toBeCloseTo(258, 6)
     expect(resolveCss(STAGING_PLACEMENT.left!, env)).toBeCloseTo(278.8, 6)
-    expect(resolveCss(STAGING_PLACEMENT.width!, env)).toBeCloseTo(486.4, 6) // exactly 38vw
-    expect(resolveCss(INVENTORY_PLACEMENT.left!, env)).toBeCloseTo(773.2, 6)
+    expect(resolveCss(STAGING_PLACEMENT.width!, env)).toBeCloseTo(475, 6)
+    expect(resolveCss(INVENTORY_PLACEMENT.left!, env)).toBeCloseTo(761.8, 6)
     expect(1280 - resolveCss(INVENTORY_PLACEMENT.right!, env)).toBeCloseTo(1260.8, 6)
   })
 
-  it('at 1920×1080 too: 19.2 → 277.2, 285.2 → 1014.8, 1022.8 → 1891.2', () => {
+  it('at 1920×1080 too: 19.2 → 277.2, 285.2 → 1384.2, 1392.2 → 1891.2', () => {
     const edges = buildPanelEdgesPx(1920, computeUiScale(1920, 1080))
     expect([edges.resources.left, edges.resources.right]).toEqual([19.2, 277.2])
     expect(edges.staging.left).toBeCloseTo(285.2, 6)
-    expect(edges.staging.right).toBeCloseTo(1014.8, 6)
-    expect(edges.inventory.left).toBeCloseTo(1022.8, 6)
+    expect(edges.staging.right).toBeCloseTo(1384.2, 6)
+    expect(edges.inventory.left).toBeCloseTo(1392.2, 6)
     expect(edges.inventory.right).toBeCloseTo(1891.2, 6)
+    // 868.4px before this change, on the same viewport — the report, as a number.
+    expect(edges.inventory.right - edges.inventory.left).toBeCloseTo(499, 6)
   })
 
   it.each(DESKTOP_VIEWPORTS)(
-    'at %d×%d Staging is EXACTLY 38vw — the M8 min()/max() never binds on desktop',
+    'at %d×%d the Inventory is EXACTLY 499px — one number, every desktop size',
     (w, h) => {
       const scale = computeUiScale(w, h)
       expect(scale).toBe(1)
-      expect(stagingWidthPx(w, scale)).toBeCloseTo(0.38 * w, 9)
-      // …and the Inventory's left edge is therefore still exactly `39vw + 234px + 5 * 8px`, the
-      // Iteration-6 expression this milestone replaced with a chained one.
-      expect(inventoryLeftEdgePx(w, scale)).toBeCloseTo(0.39 * w + 234 + 40, 9)
+      // *"the size should still be static and never change"*, stated as the literal claim: the
+      // SAME px value at 1280×720 and at 2560×1440, not merely "bounded" or "capped".
+      expect(inventoryWidthPx(w, scale)).toBeCloseTo(499, 9)
+      expect(inventoryFixedWidthPx(scale)).toBeCloseTo(499, 9)
+      // …and it is genuinely the three-tile content width: 3 × 150 + 2 gaps + 2 paddings + 2
+      // borders + the scrollbar, resolved from the same tokens `BuildOverlay.css` lays the grid
+      // out with. `menuCornerReserve.test.ts` uses the same technique for the other CSS mirror.
+      expect(inventoryFixedWidthPx(scale)).toBeCloseTo(3 * 150 + 4 * 8 + 2 + 15, 9)
+    },
+  )
+
+  it.each(DESKTOP_VIEWPORTS)(
+    'at %d×%d Staging absorbs everything the Inventory did not take',
+    (w, h) => {
+      const scale = computeUiScale(w, h)
+      const edges = buildPanelEdgesPx(w, scale)
+      // The row still tiles exactly: Resources | gap | Staging | gap | Inventory, no slack.
+      expect(edges.staging.left - edges.resources.right).toBeCloseTo(8, 9)
+      expect(edges.inventory.left - edges.staging.right).toBeCloseTo(8, 9)
+      // *"Stretch the staging area longer accordingly"* — Staging is now WIDER than the `38vw` it
+      // used to be pinned at, at every desktop viewport except the 1280-wide minimum, where the
+      // Inventory's real content width and `38vw` no longer both fit and the ask says which wins.
+      const wasThirtyEightVw = 0.38 * w
+      if (w > 1280) expect(stagingWidthPx(w, scale)).toBeGreaterThan(wasThirtyEightVw)
+      else expect(stagingWidthPx(w, scale)).toBeCloseTo(wasThirtyEightVw - 11.4, 6)
     },
   )
 
@@ -577,9 +630,127 @@ describe('done-when 2 — all three panels have non-zero on-screen width at 393�
     // Resources' width IS its content minimum, by construction (two scaled columns + gaps +
     // padding + borders) — asserted as an equality rather than an inequality for that reason.
     expect(edges.resources.right - edges.resources.left).toBeCloseTo(resourcesWidthPx(scale), 9)
-    // Staging never falls to its canvas floor at any reference viewport: its preferred 38vw wins.
-    expect(stagingWidthPx(w, scale)).toBeCloseTo(0.38 * w, 9)
+    // Staging never falls to its canvas floor at any reference viewport. It used to be pinned at
+    // `0.38 * w` here — its preferred width, which always won. It is a REMAINDER now (the Inventory
+    // is the sized panel; see `INVENTORY_WIDTH_CSS`), so the property that still matters, and the
+    // one this row was really guarding, is that the remainder never lands on the floor.
+    expect(stagingWidthPx(w, scale)).toBeGreaterThan(STAGING_MIN_PX_MIRROR * scale)
     expect(edges.inventory.right - edges.inventory.left).toBeGreaterThanOrEqual(inventoryMinWidthPx(scale))
+    // …and the Inventory is never wider than the content it is sized for, at any viewport — the
+    // "too large on desktop" report, as an invariant rather than a spot check.
+    expect(edges.inventory.right - edges.inventory.left).toBeLessThanOrEqual(inventoryFixedWidthPx(scale) + 1e-9)
+  })
+})
+
+describe('the Inventory is sized to the Buildings page — three tiles, and nothing spare', () => {
+  /* Maintainer: *"Make it only as large as it has to be in order for the 3 buildings (build page)
+     to fit. Important, the size should still be static and never change!"*
+
+     The width is arithmetic over `.build-modal__unit-grid--buildings`' own track and gap, so the
+     first row reads that rule out of the SHIPPED stylesheet rather than trusting the constants in
+     `buildLayout.ts` to still describe it. Without it the panel could keep resolving to 499px long
+     after the grid stopped needing exactly that — passing while the third tile wrapped. */
+  const buildOverlayCss = readFileSync(resolve(REPO_ROOT, 'src/hud/build/BuildOverlay.css'), 'utf8')
+
+  it('the Buildings grid still has the 150px track and --space-2 gap the width is derived from', () => {
+    const body = buildOverlayCss.replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(body).toMatch(
+      /\.build-modal__unit-grid--buildings\s*\{[^}]*grid-template-columns:\s*repeat\(\s*auto-fill\s*,\s*minmax\(\s*calc\(150px \* var\(--ui-scale\)\)\s*,\s*1fr\s*\)\s*\)/,
+    )
+    expect(body).toMatch(/\.build-modal__unit-grid\s*\{[^}]*gap:\s*var\(--space-2\)/)
+  })
+
+  it('the panel width is exactly what three of those tracks need, at every scale', () => {
+    for (const scale of [1, 0.8, 0.6, 0.5]) {
+      const track = 150 * scale
+      const gap = 8 * scale
+      const grid = 3 * track + 2 * gap // the grid's own content box
+      const chrome = 2 * gap + 2 + 15 // panel side paddings + borders + the page scroller's scrollbar
+      expect(inventoryFixedWidthPx(scale), `scale ${scale}`).toBeCloseTo(grid + chrome, 9)
+      // …and NOT enough for a fourth track, which is what "as large as it has to be" means.
+      expect(grid, `scale ${scale}`).toBeLessThan(4 * track + 3 * gap)
+    }
+  })
+
+  it('measured in headless Chromium: 484px is the smallest panel that fits three tracks', () => {
+    // Recorded from a probe run against the BUILT stylesheet (see the commit message): the minimum
+    // panel width whose Buildings grid resolves to three columns is 484 / 388 / 292 / 243px at
+    // `--ui-scale` 1 / 0.8 / 0.6 / 0.5, and `482 * scale + 2` reproduces all four. The shipped
+    // width is that plus the 15px scrollbar — at 484px WITH a space-taking scrollbar the same probe
+    // measured two columns, which is the whole reason that term exists.
+    for (const [scale, measuredMin] of [
+      [1, 484],
+      [0.8, 388],
+      [0.6, 292],
+      [0.5, 243],
+    ] as [number, number][]) {
+      expect(Math.ceil(482 * scale + 2), `scale ${scale}`).toBe(measuredMin)
+      expect(inventoryFixedWidthPx(scale), `scale ${scale}`).toBeGreaterThanOrEqual(measuredMin)
+    }
+  })
+
+  it('it is STATIC across the whole desktop range — one number, not a cap', () => {
+    const widths = [1280, 1366, 1440, 1600, 1920, 2560, 3440].map((w) =>
+      inventoryWidthPx(w, computeUiScale(w, Math.round((w * 9) / 16))),
+    )
+    expect(new Set(widths.map((x) => x.toFixed(6))).size).toBe(1)
+    expect(widths[0]).toBeCloseTo(499, 9)
+  })
+
+  it('…while Staging absorbs every pixel of the difference', () => {
+    // 1920×1080: the Inventory drops 868.4 → 499 and Staging rises 729.6 → 1099. The row's own
+    // span is unchanged, so the two moves are the same 369.4px seen from either side.
+    const scale = computeUiScale(1920, 1080)
+    expect(inventoryWidthPx(1920, scale)).toBeCloseTo(499, 6)
+    expect(stagingWidthPx(1920, scale)).toBeCloseTo(1099, 6)
+    expect(868.4 - 499).toBeCloseTo(1099 - 729.6, 6)
+  })
+
+  /* ── MOBILE IS UNTOUCHED ─────────────────────────────────────────────────────────────────────
+     Maintainer, mid-change: *"Make sure that it still looks good on mobile."*
+
+     Three 150px tiles need 258px at `--ui-scale: 0.5`, and a 393px-wide phone has 245px for
+     Staging AND the Inventory together — so the fixed width is not tight there, it is unreachable,
+     and `INVENTORY_WIDTH_CSS`'s second step hands the row straight back to the pre-change rule.
+     These are the values the layout shipped with, asserted to the pixel. */
+  it.each([
+    [393, 852, 95.8, 149.34],
+    [360, 640, 85, 128],
+  ] as [number, number, number, number][])(
+    'at %dx%d (portrait phone) the split is byte-identical to before: Inventory %s, Staging %s',
+    (w, h, inv, staging) => {
+      const scale = computeUiScale(w, h)
+      expect(inventoryFixedWidthPx(scale)).toBeGreaterThan(stagingHardRemainingMirror(w, scale))
+      expect(inventoryWidthPx(w, scale)).toBeCloseTo(inv, 1)
+      expect(stagingWidthPx(w, scale)).toBeCloseTo(staging, 1)
+      // The old rule is what produced these, and the row above proves the fixed width cannot have:
+      // it exceeds everything the whole row has. Staging is on its preferred `38vw` at 393px wide
+      // and already one step below it at 360px (where the Inventory's own minimum binds first) —
+      // both are pre-change behaviour, which is the point, so this asserts the ceiling rather than
+      // an equality that only holds at one of the two.
+      expect(stagingWidthPx(w, scale)).toBeLessThanOrEqual(0.38 * w + 1e-9)
+      expect(stagingWidthPx(w, scale)).toBeGreaterThan(STAGING_MIN_PX_MIRROR * scale)
+    },
+  )
+
+  it('a landscape phone DOES get the fixed width, and gains on both counts', () => {
+    // 852×393 has room for it (280.1px at that scale), so the Inventory drops 356.5 → 280.1 and
+    // Staging goes 323.8 → 400.1. Nothing here is a regression — this is the case where the phone
+    // branch is not needed because the desktop rule already fits.
+    const scale = computeUiScale(852, 393)
+    expect(inventoryWidthPx(852, scale)).toBeCloseTo(inventoryFixedWidthPx(scale), 9)
+    expect(inventoryWidthPx(852, scale)).toBeCloseTo(280.14, 1)
+    expect(stagingWidthPx(852, scale)).toBeCloseTo(400.14, 1)
+  })
+
+  it('and the fixed width never starves Staging below its own canvas floor, at any width', () => {
+    // The invariant behind `INVENTORY_AFFORDABLE_CSS`: the gate only opens when the row can pay.
+    for (let w = 260; w <= 3440; w += 3) {
+      const scale = computeUiScale(w, 800)
+      expect(stagingWidthPx(w, scale), `${w}px wide`).toBeGreaterThanOrEqual(
+        Math.min(STAGING_MIN_PX_MIRROR * scale, stagingHardRemainingMirror(w, scale)) - 1e-9,
+      )
+    }
   })
 })
 
@@ -604,12 +775,39 @@ describe('done-when 3 — Staging never overhangs the right edge', () => {
 })
 
 describe('done-when 4 — the band does not regress on desktop', () => {
-  it('mapDropBandPx(1280, 720) still covers at least 178 022 px² (today`s measured value)', () => {
+  /* ⚠ REBASELINED, deliberately, and only at the 1280-wide end.
+
+     The band is Staging's own x-range times the strip below it, so it moves with Staging's width.
+     The Inventory's fixed content width and Staging's old `38vw` do not both fit at 1280 (they
+     overrun by 11.4px), and the maintainer's ask is explicit about which gives way — so the band
+     at 1280×720 goes from 178 022 px² to 173 850 px², a **2.3% reduction**, and that number is
+     stated here rather than hidden behind a loosened `toBeGreaterThanOrEqual`.
+
+     It buys a far larger gain everywhere else, which is the whole reason the trade is worth taking:
+     the band's WIDTH at 1920×1080 goes from 729.6px to 1099px (+50.6%), and at 852×393 its area
+     goes from 48 455 px² to 59 891 px² (+23.6%) — see the two rows below, which used to pin the
+     old values and now pin these. `mapDropBandPx` is what a staged unit's drag-to-map release is
+     tested against, so a bigger band is a strictly easier drop target. */
+  it('mapDropBandPx(1280, 720) covers 173 850 px² — 2.3% under the old 178 022, and why', () => {
     const band = mapDropBandPx(1280, 720)
     const area = (band.right - band.left) * (band.bottom - band.top)
-    expect(area).toBeGreaterThanOrEqual(178_022)
-    // It is in fact EXACTLY today's, because --ui-scale is 1 there and nothing moved (H8).
-    expect(area).toBeCloseTo(486.4 * 366, 6)
+    expect(area).toBeCloseTo(475 * 366, 6)
+    // The regression is bounded and small: it is exactly the 11.4px of Staging width the
+    // Inventory's third building tile costs at this one viewport width, and nothing else.
+    expect(area).toBeGreaterThan(178_022 * 0.97)
+    expect(486.4 - 475).toBeCloseTo(11.4, 6)
+  })
+
+  it('…and the band GROWS on every wider desktop viewport, which is what pays for it', () => {
+    for (const [w, h] of [
+      [1366, 768],
+      [1600, 900],
+      [1920, 1080],
+      [2560, 1440],
+    ] as [number, number][]) {
+      const band = mapDropBandPx(w, h)
+      expect(band.right - band.left, `${w}x${h}`).toBeGreaterThan(0.38 * w)
+    }
   })
 
   it('the band GROWS at every non-desktop reference viewport (it was never allowed to shrink)', () => {
@@ -668,11 +866,12 @@ describe('the Staging panel is taller where it was too thin, and nowhere else', 
     // 852×393 it is the only reference viewport that pays anything at all.
     const band = mapDropBandPx(852, 393)
     const area = (band.right - band.left) * (band.bottom - band.top)
-    expect(area).toBeCloseTo(48_455, -1)
-    // Still above the pre-M8 baseline the "band GROWS" pin below requires — by ~3%, which is the
-    // margin a future height increase has to spend before that pin must be deliberately rebaselined.
+    // Was 48 455 px². The Inventory's fixed width FITS at this viewport (280.1px against the
+    // 356.5px it used to absorb), so Staging inherits the 76.4px difference and the band grows
+    // with it — the margin this row used to describe as "~3%" is now ~27%.
+    expect(area).toBeCloseTo(59_891, -1)
     expect(area).toBeGreaterThan(47_034)
-    expect(area / 47_034).toBeLessThan(1.05)
+    expect(area / 47_034).toBeLessThan(1.3)
   })
 
   it('…and no other reference viewport pays anything: the band there is bit-for-bit as it was', () => {
@@ -826,9 +1025,13 @@ describe('the band grew when Staging shortened (doc 12 §2.2), and still has', (
     return viewportHeightPx - barHeightPx - oldStagingBottomPx
   }
 
-  it('at 16:9 (1920×1080): band width is 38vw and height grew ~30.8%', () => {
+  it('at 16:9 (1920×1080): height grew ~30.8%, and now the WIDTH grew 50.6% too', () => {
     const band = mapDropBandPx(1920, 1080)
-    expect(band.right - band.left).toBeCloseTo(729.6, 5)
+    // Was `38vw` = 729.6px, for as long as `38vw` was Staging's width. Staging is the row's
+    // remainder now, so the band inherits every pixel the Inventory stopped absorbing.
+    expect(band.right - band.left).toBeCloseTo(1099, 5)
+    expect((1099 - 729.6) / 729.6).toBeCloseTo(0.5063, 3)
+    // The HEIGHT half of this row is untouched — nothing in this change moves a vertical edge.
     const newHeight = band.bottom - band.top
     expect(oldBandHeightPx(1080)).toBeCloseTo(421.2, 5)
     expect(newHeight).toBeCloseTo(550.8, 5)
@@ -837,7 +1040,10 @@ describe('the band grew when Staging shortened (doc 12 §2.2), and still has', (
 
   it('at a narrow window (≈1280×800, the iteration4 tiling screenshot): band also grows', () => {
     const band = mapDropBandPx(1280, 800)
-    expect(band.right - band.left).toBeCloseTo(486.4, 5)
+    // 1280 wide is the one place the band's WIDTH gives up ground (486.4 → 475) — see the
+    // rebaselining note on `done-when 4` for why, and for what it buys everywhere else.
+    expect(band.right - band.left).toBeCloseTo(475, 5)
+    // The height — which is what "band also grows" was always about here — is unchanged.
     expect(band.bottom - band.top).toBeCloseTo(408, 5)
     expect(band.bottom - band.top).toBeGreaterThan(oldBandHeightPx(800))
   })

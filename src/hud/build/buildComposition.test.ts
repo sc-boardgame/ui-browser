@@ -317,10 +317,15 @@ describe('the rects this section hit-tests against are real, finite geometry', (
     expect(rect.height).toBeGreaterThan(0)
   })
 
-  it('and they are the shipped placements: Resources 16→274, Staging 282→890, Inventory 898→1576', () => {
+  it('and they are the shipped placements: Resources 16→274, Staging 282→1069, Inventory 1077→1576', () => {
+    // Staging was 282→890 and the Inventory 898→1576 (678px wide) while the Inventory absorbed the
+    // row's spare width. It is sized to its own content now — 499px, the three Buildings tiles —
+    // and Staging takes the 179px difference; see `INVENTORY_WIDTH_CSS` in `buildLayout.ts`. Both
+    // ends of the row are unmoved: Resources' box and the Inventory's 1576px right edge.
     expect([RESOURCES_RECT.left, RESOURCES_RECT.left + RESOURCES_RECT.width]).toEqual([16, 274])
-    expect([STAGING_RECT.left, STAGING_RECT.left + STAGING_RECT.width]).toEqual([282, 890])
-    expect([BUILDING_RECT.left, BUILDING_RECT.left + BUILDING_RECT.width]).toEqual([898, 1576])
+    expect([STAGING_RECT.left, STAGING_RECT.left + STAGING_RECT.width]).toEqual([282, 1069])
+    expect([BUILDING_RECT.left, BUILDING_RECT.left + BUILDING_RECT.width]).toEqual([1077, 1576])
+    expect(BUILDING_RECT.width).toBe(499)
   })
 })
 

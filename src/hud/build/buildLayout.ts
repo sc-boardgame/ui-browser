@@ -258,6 +258,68 @@ const INVENTORY_MIN_TILE_PX = 150
  *  half of the Inventory's minimum width. */
 const INVENTORY_MIN_SPACE2_COUNT = 2
 
+/**
+ * [maintainer] *"The Inventory panel (right panel) is too large (on desktop). Make it only as
+ * large as it has to be in order for the 3 buildings (build page) to fit. Important, the size
+ * should still be static and never change! Stretch the staging area longer accordingly."*
+ *
+ * ## What changed, in one sentence
+ *
+ * The Inventory used to be the row's FLEXIBLE panel — `width: 'auto'` between a `left` chained off
+ * Staging's `38vw` and its own `1.5vw` right inset, so it simply absorbed whatever the viewport
+ * had left. That is why it grew without bound: at 1920×1080 it resolved to ~868px to hold a page
+ * whose widest content is three 150px tiles. The two roles are now SWAPPED — the Inventory takes a
+ * width derived from its own content and Staging absorbs the remainder.
+ *
+ * ## The three constants below ARE the Buildings page
+ *
+ * `.build-modal__unit-grid--buildings` (BuildOverlay.css) is
+ * `repeat(auto-fill, minmax(calc(150px * var(--ui-scale)), 1fr))` with `gap: var(--space-2)`, so
+ * three tracks need `3 × 150px × scale` plus TWO inter-tile gaps. Add the panel's own two side
+ * paddings (`INVENTORY_MIN_SPACE2_COUNT`, the same two `--space-2` the minimum width already
+ * counts) and its two borders and that is the whole width — `482px × scale + 2px`, i.e. **484px at
+ * `--ui-scale: 1`**. `auto-fill` then yields exactly three columns and never a fourth: a fourth
+ * would need `4 × 150 + 3 × 8 = 624px` of content box against the 466px this leaves.
+ *
+ * Measured, not derived on paper: headless Chromium against the built stylesheet reports 484px as
+ * the SMALLEST panel width whose Buildings grid resolves to three tracks at `--ui-scale: 1`, and
+ * 388/292/243px at 0.8/0.6/0.5 — matching `482 × scale + 2` at every one.
+ *
+ * ⚠ `INVENTORY_SCROLLBAR_PX` is the term that paper would have missed, and it is not padding.
+ * `.build-modal__page-scroll` is `overflow-y: auto`, and the Buildings page is taller than the
+ * panel, so on any platform whose scrollbars take their own space (Linux/Windows Chrome — as
+ * opposed to the overlay scrollbars macOS and headless Chromium use) the grid's content box loses
+ * 15px. Measured directly: at 484px with a 15px scrollbar the grid resolves to **two** columns,
+ * at 499px it resolves to three. Sizing without it would satisfy the ask on some machines and
+ * silently fail it on others, which is the worst of the three options.
+ *
+ * It does NOT scale — a scrollbar is chrome the browser draws at a platform size, exactly the
+ * argument `MODAL_BORDER_PX` and `STAGING_MIN_HEIGHT_PX` already make for their own terms. The
+ * cost of carrying it on an overlay-scrollbar platform is 15px of slack inside the panel, which is
+ * the right way round to be wrong.
+ */
+const INVENTORY_BUILDINGS_COLUMNS = 3
+
+/** Inter-tile gaps between `INVENTORY_BUILDINGS_COLUMNS` tiles — one fewer than the columns. */
+const INVENTORY_BUILDINGS_GAP_COUNT = INVENTORY_BUILDINGS_COLUMNS - 1 // 2
+
+/** A vertical scrollbar's own width where the platform gives it space rather than overlaying it.
+ *  See `INVENTORY_BUILDINGS_COLUMNS` for the measurement and why this is unscaled. */
+const INVENTORY_SCROLLBAR_PX = 15
+
+/** The `--space-2` count in the Inventory's fixed width: the two inter-tile grid gaps plus the
+ *  panel's own two side paddings. */
+const INVENTORY_FIXED_SPACE2_COUNT = INVENTORY_BUILDINGS_GAP_COUNT + INVENTORY_MIN_SPACE2_COUNT // 4
+
+/**
+ * The gate multiplier for "apply A only if B is non-zero", the same trick — and for the same
+ * reason, CSS has no boolean — that `hud/common/Modal.css`'s `--hud-modal-close-shift` uses. Large
+ * enough that the only inputs it mis-resolves are a gate under `INVENTORY_FIXED / 10000`, i.e. a
+ * sub-0.05px window of viewport widths. The TS mirror below spells the SAME multiplication rather
+ * than a clean `if`, so the two cannot disagree even inside that window.
+ */
+const INVENTORY_FIT_GATE_MULTIPLIER = 10000
+
 // ---------------------------------------------------------------------------------------------
 // CSS fragments. Built once, here, and used BOTH in the placements below and (via
 // `buildLayout.test.ts`'s evaluator) as the thing the pure helpers at the bottom of this file are
@@ -308,7 +370,67 @@ const STAGING_AVAILABLE_CSS = `calc(${STAGING_HARD_REMAINING_CSS} - ${INVENTORY_
  * `38vw` and step 3's is ~974px, so this resolves to exactly `38vw` — the shipped value,
  * unchanged (hazard H8).
  */
-const STAGING_WIDTH_CSS = `min(max(calc(${STAGING_MIN_PX}px * var(--ui-scale)), min(${STAGING_WIDTH_VW}vw, ${STAGING_AVAILABLE_CSS})), ${STAGING_HARD_REMAINING_CSS})`
+const STAGING_SHRINK_WIDTH_CSS = `min(max(calc(${STAGING_MIN_PX}px * var(--ui-scale)), min(${STAGING_WIDTH_VW}vw, ${STAGING_AVAILABLE_CSS})), ${STAGING_HARD_REMAINING_CSS})`
+
+/** The Inventory's own content width — three Buildings tiles, their two gaps, the panel's two side
+ *  paddings and its two borders, plus the scrollbar the page's own scroller takes on a platform
+ *  that gives scrollbars space. `499px` at `--ui-scale: 1`, `258px` at `0.5`. STATIC: every term is
+ *  either a constant or `--ui-scale`, and `--ui-scale` is itself `1` at every viewport ≥1280×720,
+ *  so on desktop this is one number that does not move with the window. See
+ *  `INVENTORY_BUILDINGS_COLUMNS` for the derivation and the measurements. */
+const INVENTORY_FIXED_WIDTH_CSS = `calc(${INVENTORY_BUILDINGS_COLUMNS * INVENTORY_MIN_TILE_PX}px * var(--ui-scale) + ${INVENTORY_FIXED_SPACE2_COUNT} * var(--space-2) + ${MODAL_BORDERS_PX}px + ${INVENTORY_SCROLLBAR_PX}px)`
+
+/** What the Inventory could have if Staging were shrunk to its own canvas floor — the most the row
+ *  can offer it. `INVENTORY_FIXED_WIDTH_CSS` fits exactly when this is at least as large. */
+const INVENTORY_AFFORDABLE_CSS = `calc(${STAGING_HARD_REMAINING_CSS} - ${STAGING_MIN_PX}px * var(--ui-scale))`
+
+/** `> 0px` exactly when the fixed width fits — the gate's condition, as a length. */
+const INVENTORY_FIT_GATE_CSS = `max(0px, calc(${INVENTORY_AFFORDABLE_CSS} - ${INVENTORY_FIXED_WIDTH_CSS}))`
+
+/** `INVENTORY_FIXED_WIDTH_CSS` when it fits, `0px` when it does not — see
+ *  `INVENTORY_FIT_GATE_MULTIPLIER` for why this is a multiplication and not an `if`. */
+const INVENTORY_FIXED_IF_FITS_CSS = `min(${INVENTORY_FIXED_WIDTH_CSS}, calc(${INVENTORY_FIT_GATE_CSS} * ${INVENTORY_FIT_GATE_MULTIPLIER}))`
+
+/** What the Inventory resolved to BEFORE this change: whatever the row had left once Staging took
+ *  `STAGING_SHRINK_WIDTH_CSS`. Kept as a live term, not as history — it is the width the Inventory
+ *  still gets on a viewport too narrow for the fixed one. */
+const INVENTORY_SHRINK_WIDTH_CSS = `max(0px, calc(${STAGING_HARD_REMAINING_CSS} - ${STAGING_SHRINK_WIDTH_CSS}))`
+
+/**
+ * The Inventory's resolved width — the panel that is now sized, and Staging the panel that flexes.
+ *
+ *   1. `INVENTORY_FIXED_IF_FITS_CSS` — its content width, whenever the row can afford it while
+ *      Staging keeps its own canvas floor. This is the desktop answer and it is a CONSTANT: 499px
+ *      at `--ui-scale: 1`, at 1280×720 and at 3440×1440 alike.
+ *   2. `max(…, INVENTORY_SHRINK_WIDTH_CSS)` — otherwise, exactly what it resolved to before this
+ *      change. ⚠ THIS IS THE MOBILE BRANCH, and it is here so that it is. Three 150px tiles need
+ *      258px at `--ui-scale: 0.5`, and a 393px-wide phone has 245px for the whole of Staging AND
+ *      the Inventory, so the fixed width is not merely tight there — it is unreachable. Letting
+ *      the Inventory take everything above Staging's floor instead would have moved ~39px from
+ *      Staging's drop canvas to an Inventory that still shows exactly ONE tile per row either way
+ *      (a phone's Inventory is ~96px; one 75px tile is all that fits at any of these widths), i.e.
+ *      it would have paid a real cost for no visible gain. So on a phone nothing moves at all —
+ *      pinned numerically, both branches, in `buildLayout.test.ts`.
+ *   3. `min(INVENTORY_FIXED_WIDTH_CSS, …)` — and never wider than its own content, which is what
+ *      makes step 1 a fixed size rather than a floor. Without it the old unbounded growth would
+ *      come straight back through step 2 on a wide viewport.
+ */
+const INVENTORY_WIDTH_CSS = `min(${INVENTORY_FIXED_WIDTH_CSS}, max(${INVENTORY_SHRINK_WIDTH_CSS}, ${INVENTORY_FIXED_IF_FITS_CSS}))`
+
+/**
+ * Staging's resolved width: *"Stretch the staging area longer accordingly"* — everything the row
+ * has left once the Inventory has taken its own. Floored at `0px` so an absurd viewport degenerates
+ * rather than inverting, the same guard `STAGING_HARD_REMAINING_CSS` carries.
+ *
+ * This is a genuine inversion of the old rule, not a tweak to it: Staging's `38vw` was a preferred
+ * width that the Inventory shrank to accommodate, and it is now a consequence. `38vw` survives only
+ * inside `STAGING_SHRINK_WIDTH_CSS`, where it still decides the split on a viewport too narrow for
+ * the Inventory's fixed width. What this costs at the desktop MINIMUM is worth stating plainly:
+ * at 1280×720 Staging goes from 486.4px to 475px, an 11px reduction, because 38vw and the
+ * Inventory's real content width no longer both fit — and the ask is explicit about which one
+ * gives way. Everywhere wider, Staging gains: +384px at 1920×1080.
+ */
+const STAGING_WIDTH_CSS = `max(0px, calc(${STAGING_HARD_REMAINING_CSS} - ${INVENTORY_WIDTH_CSS}))`
 
 /**
  * Staging's resolved height: `30vh`, but never below the un-scalable chrome floor and never past
@@ -565,17 +687,54 @@ function stagingHardRemainingPx(viewportWidthPx: number, scale: number): number 
   )
 }
 
-/** PURE. Staging's resolved width (px) — `STAGING_WIDTH_CSS`'s TS mirror, `min`/`max` and all.
- *  This is the function that makes the row behave like a flex row: `38vw` while there is room for
- *  it, then a shrink that pays for the Inventory's minimum, then a floor of its own, then the
- *  row's hard ceiling. See `STAGING_WIDTH_CSS` for the ordering argument. */
-export function stagingWidthPx(viewportWidthPx: number, scale: number): number {
+/** PURE. `STAGING_SHRINK_WIDTH_CSS`'s TS mirror — the width Staging took while it was the row's
+ *  PREFERRED panel: `38vw` while there is room for it, then a shrink that pays for the Inventory's
+ *  minimum, then a floor of its own, then the row's hard ceiling. No longer the answer on its own
+ *  (see `stagingWidthPx`), but still the term that decides the split on a viewport too narrow for
+ *  the Inventory's fixed width. */
+function stagingShrinkWidthPx(viewportWidthPx: number, scale: number): number {
   const hardRemaining = stagingHardRemainingPx(viewportWidthPx, scale)
   const available = hardRemaining - inventoryMinWidthPx(scale)
   return Math.min(
     Math.max(STAGING_MIN_PX * scale, Math.min((STAGING_WIDTH_VW / 100) * viewportWidthPx, available)),
     hardRemaining,
   )
+}
+
+/** PURE. `INVENTORY_FIXED_WIDTH_CSS`'s TS mirror — three Buildings tiles and everything around
+ *  them. 499px at `--ui-scale: 1`. */
+export function inventoryFixedWidthPx(scale: number): number {
+  return (
+    INVENTORY_BUILDINGS_COLUMNS * INVENTORY_MIN_TILE_PX * scale +
+    INVENTORY_FIXED_SPACE2_COUNT * space2Px(scale) +
+    MODAL_BORDERS_PX +
+    INVENTORY_SCROLLBAR_PX
+  )
+}
+
+/**
+ * PURE. The Inventory's resolved width (px) — `INVENTORY_WIDTH_CSS`'s TS mirror, and now the panel
+ * the row is sized around. See that constant for the three steps and the mobile branch.
+ *
+ * ⚠ `fixedIfFits` spells the same `min(fixed, gate × N)` the CSS does rather than the `if` a
+ * reader would write here. That is deliberate: `buildLayout.test.ts` evaluates the shipped CSS
+ * string and asserts it agrees with this function, so a cleaner conditional would disagree with it
+ * inside the sub-0.05px window the multiplier cannot resolve — a difference no viewport in the
+ * table would show and every future property test would.
+ */
+export function inventoryWidthPx(viewportWidthPx: number, scale: number): number {
+  const hardRemaining = stagingHardRemainingPx(viewportWidthPx, scale)
+  const fixed = inventoryFixedWidthPx(scale)
+  const affordable = hardRemaining - STAGING_MIN_PX * scale
+  const shrink = Math.max(0, hardRemaining - stagingShrinkWidthPx(viewportWidthPx, scale))
+  const fixedIfFits = Math.min(fixed, Math.max(0, affordable - fixed) * INVENTORY_FIT_GATE_MULTIPLIER)
+  return Math.min(fixed, Math.max(shrink, fixedIfFits))
+}
+
+/** PURE. Staging's resolved width (px) — `STAGING_WIDTH_CSS`'s TS mirror. Everything the row has
+ *  left once the Inventory has taken its own width. */
+export function stagingWidthPx(viewportWidthPx: number, scale: number): number {
+  return Math.max(0, stagingHardRemainingPx(viewportWidthPx, scale) - inventoryWidthPx(viewportWidthPx, scale))
 }
 
 /**

@@ -2939,6 +2939,73 @@ gains a `GrantsBuildingOrModule → 'overlayUpgrades'` row alongside its pre-exi
 the SAME overlay through the SAME `uiStore.buildOverlayOpenRequest` bridge — opening the overlay is
 page-agnostic, so there is no second `open*Overlay` function anywhere in the diff.
 
+### 13.30 The Inventory is sized, and Staging is the panel that flexes
+
+> *"The Inventory panel (right panel) is too large (on desktop). Make it only as large as it has to
+> be in order for the 3 buildings (build page) to fit. Important, the size should still be static
+> and never change! Stretch the staging area longer accordingly."* — and, mid-change: *"Make sure
+> that it still looks good on mobile."*
+
+**This reverses §13's long-standing width rule**, so read the Iteration 6 Stream J2/J3 sections
+above (doc 12 §2.2/§2.3, quoted in `buildLayout.ts`) as history rather than as current behaviour.
+Since Iteration 6's re-tile the Inventory had been the row's FLEXIBLE panel —
+`width: 'auto'` between a `left` chained off Staging's preferred `38vw` and its own `1.5vw` right
+inset, i.e. "takes the remaining width", literally. That is exactly why it grew without bound: at
+1920×1080 it resolved to **868.4px** to hold a page whose widest content is three 150px tiles. The
+two roles are now swapped. The Inventory takes a width derived from its own content; Staging takes
+the remainder.
+
+**The width is the Buildings page, arithmetically.** `.build-modal__unit-grid--buildings` is
+`repeat(auto-fill, minmax(calc(150px * var(--ui-scale)), 1fr))` with `gap: var(--space-2)`, so three
+tracks need `3 × 150 × scale` plus two inter-tile gaps; add the panel's two side paddings and two
+borders and that is `482 × scale + 2`, i.e. **484px at `--ui-scale: 1`**. `auto-fill` then yields
+exactly three columns and never a fourth (a fourth needs 624px of content box against the 466px
+this leaves).
+
+**Plus 15px that paper would have missed.** `.build-modal__page-scroll` is `overflow-y: auto` and
+the Buildings page is taller than the panel, so on any platform whose scrollbars take their own
+space (Linux/Windows Chrome, as against the overlay scrollbars macOS and headless Chromium use) the
+grid's content box loses 15px. Measured directly in headless Chromium against the built stylesheet:
+at 484px with a space-taking scrollbar the grid resolves to **two** columns; at 499px it resolves to
+three. The term is unscaled — a scrollbar is chrome the browser draws at a platform size, the same
+argument `MODAL_BORDER_PX` already makes. Shipped width: **499px at `--ui-scale: 1`**.
+
+**Static, in the literal sense asked for** — not "capped" or "bounded". `inventoryWidthPx` returns
+the same 499px at 1280×720, 1440×900, 1920×1080, 2560×1440 and 3440×1440, because every term is
+either a constant or `--ui-scale`, and `--ui-scale` is itself `1` at every viewport ≥1280×720.
+`buildLayout.test.ts` asserts that as a set-of-one over the whole desktop range.
+
+| Viewport | Inventory (was → is) | Staging (was → is) |
+|---|---|---|
+| 1280×720 | 487.6 → **499** | 486.4 → **475** |
+| 1440×900 | 582.8 → **499** | 547.2 → **631** |
+| 1920×1080 | 868.4 → **499** | 729.6 → **1099** |
+| 3440×1440 | 1772.8 → **499** | 1307.2 → **2581** |
+
+**The one thing this costs.** At 1280 wide the Inventory's real content width and Staging's old
+`38vw` do not both fit — they overrun by 11.4px — and the ask is explicit about which gives way. So
+Staging is 11.4px narrower at the documented desktop minimum, and the map drop band (Staging's own
+x-range, §2.2) goes from 178 022 px² to 173 850 px², a **2.3% reduction**, deliberately rebaselined
+in `buildLayout.test.ts`'s `done-when 4`. Everywhere wider it is a large gain: the band's width at
+1920×1080 goes 729.6 → 1099px (+50.6%).
+
+**Mobile is untouched, and that is a branch rather than a coincidence.** Three tiles need 258px at
+`--ui-scale: 0.5`, while a 393px-wide phone has 245px for Staging *and* the Inventory together — the
+fixed width is not tight there, it is unreachable. `INVENTORY_WIDTH_CSS`'s second step hands the row
+straight back to the pre-change rule, so a portrait phone resolves byte-identically to what shipped:
+**Inventory 95.8px, Staging 149.3px at 393×852**, verified in real 393/360/320/412/430-wide viewports
+in headless Chromium as well as pinned numerically. The alternative — letting the Inventory take
+everything above Staging's canvas floor — was rejected on measurement: it would have moved ~39px
+from Staging's drop canvas to an Inventory that still shows exactly ONE tile per row at any of these
+widths. A LANDSCAPE phone (852×393) does have room, so it takes the fixed width and gains on both
+counts: Inventory 356.5 → 280.1px with three columns, Staging 323.8 → 400.1px.
+
+Source: `hud/build/buildLayout.ts` (`INVENTORY_BUILDINGS_COLUMNS`, `INVENTORY_FIXED_WIDTH_CSS`,
+`INVENTORY_WIDTH_CSS`, `STAGING_WIDTH_CSS`, and their `*Px` mirrors). The CSS gate that expresses
+"apply the fixed width only if it fits" is a multiplication rather than a conditional, because CSS
+has no boolean — the same trick, documented in the same terms, as `hud/common/Modal.css`'s
+`--hud-modal-close-shift`.
+
 ---
 
 [← 12 · The live map](./12-live-map.md) · [Overview](../ui-design.md) · [14 · The Setup phase →](./14-setup-phase.md)
