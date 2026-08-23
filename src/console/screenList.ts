@@ -8,11 +8,14 @@
  */
 import type { ScreenKey } from './consoleStore'
 
-// Iteration 5 (doc 05 §4): 'research'/'eventcards' joined the tab strip. The strip already wraps
-// onto a second row (`.console-tabs { flex-wrap: wrap }`, ScreenView.css) rather than overflowing
-// or clipping, so no CSS change was needed for those two, nor for 'legalcmd' below.
+// Iteration 5 (doc 05 §4): 'research'/'eventcards' joined the tab strip; the console-tabs task
+// added 'legalcmd' as a tenth. Both notes used to say the strip "already wraps onto a second row
+// (`.console-tabs { flex-wrap: wrap }`)" — that has been FALSE since the maintainer ruled the
+// tabs must sit next to each other and scroll: it is `flex-wrap: nowrap` + `overflow-x: auto`.
 //
-// console-tabs task: 'legalcmd' joins as a tenth tab, same reasoning.
+// So adding an eleventh tab is not free. Ten labels already measure 597px against the desktop
+// panel's 480px cap, and reaching the overflow depends on the wheel/scrollbar affordances in
+// `screenTabsWheel.ts` and `ScreenView.css` — check a new tab is reachable, not just present.
 export const SCREENS: ScreenKey[] = [
   'status',
   'board',

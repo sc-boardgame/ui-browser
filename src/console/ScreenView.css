@@ -41,6 +41,30 @@
   display: none;
 }
 
+/* [desktop defect: *"the different subtabs in the overview tab are overflowing to the right and
+   are not scrollable"*]
+
+   Everything above was written for, and verified on, a PHONE, where `touch-action: pan-x` makes
+   the strip scroll by finger. A mouse has neither that finger nor a horizontal wheel axis, and
+   the two scrollbar-hiding rules above removed the only affordance left — so on desktop the far
+   tabs were genuinely unreachable. Measured in a headless browser against these exact rules, not
+   estimated: the ten `SCREENS` labels need 597px of content width, the desktop panel caps at
+   480px (`--console-panel-w`, index.css), so **117px — about two tabs — sat permanently out of
+   reach**.
+
+   The fix is `screenTabsWheel.ts`, which borrows the vertical wheel so the wheel actually pans
+   the strip. It is deliberately NOT accompanied by a "just show a scrollbar on desktop" rule:
+   `scrollbar-width: thin` was measured to take the strip from 27px to 37px, and the panel's own
+   chrome rows are all `flex: 0 0 auto` (ConsolePanel.css) — 10px more of non-shrinking header is
+   exactly the reflow the `display: none` above exists to avoid. A `::-webkit-scrollbar` height
+   alone costs no layout, but whether it paints at all depends on the platform's overlay-scrollbar
+   behaviour, which could not be confirmed headlessly — so it is left out rather than shipped on
+   an unverified assumption.
+
+   The strip visibly cuts a tab in half at the right edge, which is itself the "there is more"
+   signal; the wheel is what makes it reachable. If a stronger cue is ever wanted, scrolling the
+   ACTIVE tab into view on change is the zero-layout-cost option to reach for. */
+
 .console-tabs__tab {
   flex: 0 0 auto;
   white-space: nowrap;

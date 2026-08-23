@@ -19,6 +19,7 @@
  * should be context-aware" — the auto/manual distinction is pure UI policy, owned here.
  */
 import { useState } from 'react'
+import type React from 'react'
 import { indexView } from 'sc-console/core'
 import { useConsole } from './useConsole'
 import { useConsoleStore } from './consoleStore'
@@ -27,14 +28,26 @@ import { buildRawPayload } from './rawPayload'
 import { useStatusLine } from './useStatusLine'
 import { useLiveStore } from '../live/liveStore'
 import { SCREENS } from './screenList'
+import { wheelToHorizontalScroll } from './screenTabsWheel'
 import './ScreenView.css'
 
 export function ScreenTabs({ onManualSelect }: { onManualSelect: () => void }) {
   const screen = useConsoleStore((s) => s.screen)
   const setScreen = useConsoleStore((s) => s.setScreen)
 
+  // The strip overflows on desktop (measured: 597px of tabs in a 480px panel) and a wheel's
+  // deltaY does not scroll a horizontally-overflowing box, so it is borrowed here. The arithmetic
+  // — including when NOT to claim the event — lives in `screenTabsWheel.ts`; see its header.
+  const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const strip = e.currentTarget
+    const pan = wheelToHorizontalScroll(strip, e)
+    if (!pan.preventDefault) return
+    strip.scrollLeft = pan.scrollLeft
+    e.preventDefault()
+  }
+
   return (
-    <div className="console-tabs" role="tablist" aria-label="Console screens">
+    <div className="console-tabs" role="tablist" aria-label="Console screens" onWheel={onWheel}>
       {SCREENS.map((key) => (
         <button
           key={key}
