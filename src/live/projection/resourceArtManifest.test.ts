@@ -70,18 +70,62 @@ describe('RESOURCE_ART_ENTRIES', () => {
     }
   })
 
-  it('excludes the known manifest-only station planets and excluded specials', () => {
-    const ids = new Set(RESOURCE_ART_ENTRIES.map((e) => e.uiPlanetId))
-    for (const excluded of [
-      'avernusstation',
-      'gehennastation',
-      'hydrax',
-      'paladinobelt',
-      'moria',
-      'typhon',
-    ]) {
-      expect(ids.has(excluded), `${excluded} should not appear (manifest-only/excluded)`).toBe(false)
+  /* ⚠ THIS TEST USED TO ASSERT THE OPPOSITE for five of these ids.
+     It read "excludes the known manifest-only station planets and excluded specials" and required
+     `avernusstation`, `gehennastation`, `hydrax`, `paladinobelt` and `moria` to be ABSENT — a
+     faithful pin of the gap the manifest's header described, back when it was one. The maintainer
+     reported the consequence (*"the resource cards for the new planets are not properly hooked
+     up"* / *"it does not show the correct assets for moria in resource overview"*): with no entry,
+     `resourceCardArt` returns `undefined` and `projectView.ts` falls back to a generic blank card.
+     Closing the gap necessarily inverts the assertion, so the row is rewritten rather than
+     deleted — the ids that must still stay out are pinned right beside the ones that must now be
+     in, which is the property a bare deletion would have lost. */
+  it('records every Brood War planet that HAS resource areas, at the engine`s own area indices', () => {
+    const byPlanet = new Map<string, number[]>()
+    for (const e of RESOURCE_ART_ENTRIES) {
+      byPlanet.set(e.uiPlanetId, [...(byPlanet.get(e.uiPlanetId) ?? []), e.areaIndex].sort())
     }
+    // Straight from `GalaxyFixtures.resourceCards()` (rulesEngine) — the authoritative
+    // `(planetId, areaIndex)` rows for the Brood War tiles. An area the engine gives a resource
+    // card but this manifest does not name is exactly the reported defect, one planet later.
+    expect(byPlanet.get('avernusstation')).toEqual([0, 2])
+    expect(byPlanet.get('gehennastation')).toEqual([1, 2])
+    expect(byPlanet.get('hydrax')).toEqual([0, 2])
+    expect(byPlanet.get('moria')).toEqual([0, 1, 2, 3])
+    expect(byPlanet.get('paladinobelt')).toEqual([0, 2])
+  })
+
+  it('still excludes the two ids that genuinely have nothing to record', () => {
+    const ids = new Set(RESOURCE_ART_ENTRIES.map((e) => e.uiPlanetId))
+    // `erebusstation`: a real, mapped BW planet, but `GalaxyFixtures.resourceCards()` emits no row
+    // for it and there is no "Erebus Station *.jpg" on disk — the engine and the card set agree
+    // that it has no resource areas. NOT an outstanding gap; see the manifest's own entry list.
+    // `typhon`: not a galaxy tile in either ruleset.
+    for (const excluded of ['erebusstation', 'typhon']) {
+      expect(ids.has(excluded), `${excluded} should not appear`).toBe(false)
+    }
+  })
+
+  it('assigns each Brood War planet a distinct source file — no accidental reuse', () => {
+    // Every BW assignment is FORCED (within each planet the cards differ in type or capacity), so
+    // unlike Dylar IV/Torus there is no benign tie here and a duplicate would be a real mistake.
+    const bw = RESOURCE_ART_ENTRIES.filter((e) =>
+      ['avernusstation', 'gehennastation', 'hydrax', 'moria', 'paladinobelt'].includes(e.uiPlanetId),
+    )
+    const files = bw.map((e) => e.sourceBaseName)
+    expect(new Set(files).size).toBe(files.length)
+    expect(files.length).toBe(12)
+  })
+
+  it('Moria`s file numbers are NOT its area indices — the trap this manifest exists to avoid', () => {
+    // Kept as an explicit row because it is the sharpest counterexample in the whole table: read
+    // the numbers as area indices and all four Moria cards get the wrong art, plausibly.
+    const moria = RESOURCE_ART_ENTRIES.filter((e) => e.uiPlanetId === 'moria')
+    const byArea = new Map(moria.map((e) => [e.areaIndex, e.sourceBaseName]))
+    expect(byArea.get(0)).toBe('Moria 2') // GAS 1
+    expect(byArea.get(1)).toBe('Moria 3') // MINERAL 1
+    expect(byArea.get(2)).toBe('Moria 4') // GAS 2
+    expect(byArea.get(3)).toBe('Moria 1') // MINERAL 2
   })
 })
 

@@ -29,18 +29,20 @@
  *   and has no observable effect (a swap would be imperceptible).
  * - **Single-resource planets have no numeric suffix** (Abaddon, Vyctor V) — matches the on-disk
  *   naming exactly, confirmed by `ls`.
- * - **The six Brood War planets are absent — a known, still-open gap.** Avernus Station, Erebus
- *   Station, Gehenna Station, Hydrax, Moria and Paladino Belt are all real, placeable planets
- *   since the BW1-BW10 catch-up (and Moria is mapped and rendered as of Iteration 17), and their
- *   printed resource cards DO exist on disk (`Moria 1..4.jpg`, `Avernus Station 1..2.jpg`, …,
- *   each with a `_depleted` sibling). They are simply not recorded here yet, so
- *   `resourceCardArt` returns `undefined` for them and `projectView.ts` falls back to
- *   `RESOURCE_BLANK_ART[type]` — a generic mineral/gas card instead of the printed one. That is
- *   cosmetic and fails safe; nothing renders broken. Closing it means reading each card image's
- *   OWN printed (type, capacity) and matching it against the engine's resource cards for that
- *   planet, exactly as every entry below was resolved — the file NUMBER is not a reliable
- *   areaIndex (see the Chau Sara counterexample above), so it must not be inferred by formula.
- *   `typhon` stays out permanently: it is not a galaxy tile in either ruleset.
+ * - **The Brood War planets are recorded now — that gap is CLOSED.** [2026-08-23] Maintainer:
+ *   *"It looks like the resource cards for the new planets are not properly hooked up"*, then
+ *   *"it does not show the correct assets for moria in resource overview"*. Exactly the symptom
+ *   this file's own note predicted: with no entry, `resourceCardArt` returns `undefined` and
+ *   `projectView.ts` falls back to `RESOURCE_BLANK_ART[type]`, so every Brood War area showed a
+ *   generic mineral/gas card instead of its printed one. Avernus Station, Gehenna Station, Hydrax,
+ *   Moria and Paladino Belt are all recorded below, resolved one card at a time by the method this
+ *   header prescribes rather than by the file numbers.
+ *
+ *   ⚠ Two corrections to what the old note claimed. It said **six** BW planets had cards on disk;
+ *   there are **five**. Erebus Station has no resource areas in `GalaxyFixtures.resourceCards()`
+ *   and no card art on disk — it is not an outstanding gap, it is a planet with nothing to record,
+ *   and the entry list says so where a future reader will look. `typhon` stays out permanently for
+ *   the separate, still-true reason: it is not a galaxy tile in either ruleset.
  * - **Depleted variants**: every file has a verified `_depleted` sibling (spot-checked
  *   `Bhekar Ro 2_depleted.jpg` — same MINERAL/2 art with a yellow "PARTIALLY DEPLETED RESOURCE"
  *   overlay replacing the normal deposit readout); the naming is uniform, so `resourceArtPath`
@@ -124,6 +126,41 @@ export const RESOURCE_ART_ENTRIES: readonly ResourceArtEntry[] = [
   { uiPlanetId: 'torus', areaIndex: 2, sourceBaseName: 'Torus 3' }, // MINERAL, 1
 
   { uiPlanetId: 'vyctorv', areaIndex: 1, sourceBaseName: 'Vyctor V' }, // GAS, 1
+
+  // ── The Brood War planets, verified 2026-08-23 (maintainer: *"It looks like the resource cards
+  //    for the new planets are not properly hooked up"* / *"it does not show the correct assets for
+  //    moria in resource overview"*). Resolved by the SAME method as every entry above — each JPG
+  //    opened, its own printed type ("MINERAL DEPOSIT" blue / "VESPENE GAS POCKET" green) and
+  //    capacity number read, then matched against `GalaxyFixtures.resourceCards()`'s
+  //    `(planetId, areaIndex, ResourceType, capacity)` rows for that planet.
+  //
+  //    ⚠ THE FILE NUMBER IS NOT THE AREA INDEX HERE EITHER, and Moria is the sharpest example yet:
+  //    its four files land on areas 3, 0, 1, 2 in that order. Reading the numbers as area indices
+  //    would have put the wrong art on all four of its cards while looking entirely plausible.
+  //    There are no ties in this set — within each planet every card differs in type or capacity —
+  //    so unlike Dylar IV/Torus above, every assignment below is forced, not arbitrary.
+  { uiPlanetId: 'avernusstation', areaIndex: 0, sourceBaseName: 'Avernus Station 2' }, // GAS, 3
+  { uiPlanetId: 'avernusstation', areaIndex: 2, sourceBaseName: 'Avernus Station 1' }, // MINERAL, 1
+
+  { uiPlanetId: 'gehennastation', areaIndex: 1, sourceBaseName: 'Gehenna Station 2' }, // GAS, 2
+  { uiPlanetId: 'gehennastation', areaIndex: 2, sourceBaseName: 'Gehenna Station 1' }, // MINERAL, 2
+
+  { uiPlanetId: 'hydrax', areaIndex: 0, sourceBaseName: 'Hydrax 1' }, // MINERAL, 2
+  { uiPlanetId: 'hydrax', areaIndex: 2, sourceBaseName: 'Hydrax 2' }, // GAS, 3
+
+  { uiPlanetId: 'moria', areaIndex: 0, sourceBaseName: 'Moria 2' }, // GAS, 1
+  { uiPlanetId: 'moria', areaIndex: 1, sourceBaseName: 'Moria 3' }, // MINERAL, 1
+  { uiPlanetId: 'moria', areaIndex: 2, sourceBaseName: 'Moria 4' }, // GAS, 2
+  { uiPlanetId: 'moria', areaIndex: 3, sourceBaseName: 'Moria 1' }, // MINERAL, 2
+
+  { uiPlanetId: 'paladinobelt', areaIndex: 0, sourceBaseName: 'Paladino Belt 1' }, // MINERAL, 1
+  { uiPlanetId: 'paladinobelt', areaIndex: 2, sourceBaseName: 'Paladino Belt 2' }, // MINERAL, 2
+
+  // Erebus Station is deliberately absent and is NOT a gap: it has no resource areas at all.
+  // `GalaxyFixtures.resourceCards()` emits no row for it, and the card set on disk has no
+  // "Erebus Station *.jpg" to match — the two agree. (This file's header previously listed it
+  // among six BW planets whose "printed resource cards DO exist on disk"; that was wrong on both
+  // counts and is corrected above.)
 ] as const
 
 const BY_PLANET_AREA: ReadonlyMap<string, ResourceArtEntry> = new Map(

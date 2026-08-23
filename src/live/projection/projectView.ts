@@ -890,8 +890,10 @@ function projectLocalPlayer(
       value: def?.capacity ?? 0, // `value` = the card's resource capacity (doc 01 §1.5)
       // Bug C (live-testing fix): the hand-verified per-(planet, area) manifest, honoring the
       // depleted flag (a depleted card's OWN `_depleted` art variant, never the normal one) —
-      // falls back to the type blank for any (planet, area) outside the 26 verified real cards
-      // (station/manifest-only planets, or a future planet the manifest hasn't covered yet).
+      // falls back to the type blank for any (planet, area) outside the 38 verified real cards
+      // (was 26 — the twelve Brood War cards were added 2026-08-23, which is what stopped Moria &
+      // co. rendering generic blanks; a future planet the manifest hasn't covered yet still lands
+      // here, and Erebus Station never will: it has no resource areas at all).
       art: resourceCardArt(uiPlanet, areaId.areaIndex, isDepleted) ?? RESOURCE_BLANK_ART[type],
       depleted: isDepleted,
       // (sc-boardgame/ui-browser#9) The fine-grained sibling of `depleted` above — same `cell`
