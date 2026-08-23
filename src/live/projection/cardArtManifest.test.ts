@@ -13,8 +13,12 @@ import {
   COMBAT_CARD_ART_MANIFEST,
   COMBAT_CARD_LEADERS,
   COMBAT_CARDS_PER_RACE,
+  COMBAT_BASE_REPLACED_ORDINALS,
+  COMBAT_CARD_BASE_SOURCE_DIR,
   COMBAT_CARD_SOURCE_DIR,
+  baseReplacedOrdinals,
   combatCardArt,
+  combatCardBaseSourceFile,
   combatCardArtPath,
   combatCardPrintedName,
   combatCardSourceFile,
@@ -26,6 +30,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 // `assets/` tree is a sibling of that (mirrors scripts/prep-assets.mjs's own ASSETS_SRC).
 const UI_BROWSER_ROOT = resolve(__dirname, '..', '..', '..')
 const ASSETS_SRC = resolve(UI_BROWSER_ROOT, '..', 'assets', 'main')
+/** The replaced-base printings live OUTSIDE `main/` — see COMBAT_CARD_BASE_SOURCE_DIR. */
+const ASSETS_ROOT = resolve(UI_BROWSER_ROOT, '..', 'assets')
 const PUBLIC_ASSETS = resolve(UI_BROWSER_ROOT, 'public', 'assets')
 const HAS_ASSETS_SRC = existsSync(ASSETS_SRC)
 if (!HAS_ASSETS_SRC) {
@@ -99,4 +105,79 @@ describe('COMBAT_CARD_ART_MANIFEST paths exist under public/assets (run npm run 
       }
     })
   }
+})
+
+/**
+ * The Brood War reprint split. These are the checks that would have caught the reported gap — a
+ * base game showing Brood War faces — so they assert the two halves of the mapping against each
+ * other rather than restating the table.
+ */
+describe('base (pre-Brood-War) printings', () => {
+  it('resolves a reprinted ordinal to a DIFFERENT file per availability', () => {
+    // The whole point: one printed name, two faces. If these ever collapse to one path the bug is
+    // back, whichever direction it collapsed in.
+    const bw = combatCardArt('aldaris', 'Protoss Combat 1', 'BROOD_WAR_ONLY')
+    const base = combatCardArt('aldaris', 'Protoss Combat 1', 'BASE_ONLY')
+    expect(bw).toBe('/assets/cards/combat/aldaris/1.jpg')
+    expect(base).toBe('/assets/cards/combat/aldaris/1-base.jpg')
+    expect(base).not.toBe(bw)
+  })
+
+  it('treats BOTH, an unknown availability and an absent one as the current printing', () => {
+    for (const availability of ['BOTH', undefined, 'SOMETHING_ELSE']) {
+      expect(combatCardArt('aldaris', 'Protoss Combat 3', availability)).toBe(
+        '/assets/cards/combat/aldaris/3.jpg',
+      )
+    }
+  })
+
+  it('has no base printing for an ordinal Brood War left alone', () => {
+    // Protoss reprints are 1/2/9 only — asking for a base face for 3 must degrade to undefined
+    // rather than invent `3-base.jpg`, which prep-assets never copies.
+    expect(combatCardArt('aldaris', 'Protoss Combat 3', 'BASE_ONLY')).toBeUndefined()
+  })
+
+  it('gives both leaders of a race the same ordinals from their own colour directory', () => {
+    expect(baseReplacedOrdinals('aldaris')).toEqual(COMBAT_BASE_REPLACED_ORDINALS.Protoss)
+    expect(baseReplacedOrdinals('tassadar')).toEqual(COMBAT_BASE_REPLACED_ORDINALS.Protoss)
+    expect(COMBAT_CARD_BASE_SOURCE_DIR.aldaris).not.toBe(COMBAT_CARD_BASE_SOURCE_DIR.tassadar)
+  })
+
+  it.runIf(HAS_ASSETS_SRC)(
+    'every replaced ordinal exists on disk, and the directory holds no numbered file the table misses',
+    () => {
+      for (const leader of COMBAT_CARD_LEADERS) {
+        const dir = resolve(ASSETS_ROOT, COMBAT_CARD_BASE_SOURCE_DIR[leader])
+        expect(existsSync(dir), `missing replaced-base directory for ${leader}: ${dir}`).toBe(true)
+
+        for (const n of baseReplacedOrdinals(leader)) {
+          const file = resolve(dir, combatCardBaseSourceFile(n))
+          expect(existsSync(file), `${leader} base ordinal ${n} missing on disk: ${file}`).toBe(true)
+        }
+
+        // ...and the other direction, which is what makes this a cross-check rather than a
+        // spot-check: a numbered file on disk that the table does NOT list means the catalog and
+        // the art tree disagree about which cards the expansion replaced.
+        const onDisk = readdirSync(dir)
+          .filter((f) => /^\d+\.jpg$/i.test(f))
+          .map((f) => Number(f.replace(/\.jpg$/i, '')))
+          .sort((a, b) => a - b)
+        expect(onDisk, `${leader}'s replaced-base directory disagrees with the table`).toEqual(
+          [...baseReplacedOrdinals(leader)].sort((a, b) => a - b),
+        )
+      }
+    },
+  )
+
+  it.runIf(HAS_ASSETS_SRC)('copies every base printing into the public tree', () => {
+    for (const leader of COMBAT_CARD_LEADERS) {
+      for (const n of baseReplacedOrdinals(leader)) {
+        const publicPath = resolve(
+          PUBLIC_ASSETS,
+          combatCardArtPath(leader, n, 'base').replace('/assets/', ''),
+        )
+        expect(existsSync(publicPath), `not copied: ${publicPath} (run npm run prep-assets)`).toBe(true)
+      }
+    }
+  })
 })

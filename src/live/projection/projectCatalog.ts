@@ -114,7 +114,9 @@ function combatCardArtById(catalog: CatalogIndex): ReadonlyMap<number, string> {
     for (const id of entry.value) {
       const def = catalog.card(id)
       if (!def) continue
-      const art = combatCardArt(leaderSlug, def.printedName)
+      // Brood War reprinted 13 of the 18 designs per race WITHOUT renaming them, so the printed
+      // name alone names two different cards; `availability` is what separates them.
+      const art = combatCardArt(leaderSlug, def.printedName, def.availability)
       if (art) byId.set(id, art)
     }
   }
@@ -180,7 +182,12 @@ function technologyCardArtById(catalog: CatalogIndex): ReadonlyMap<number, strin
       const def = catalog.card(id)
       if (def?.kind !== 'TechnologyCard') continue
       const group = groups.get(def.printedName) ?? []
-      group.push({ id, copy: { major: technologyPrintedMajor(def.outcome) } })
+      // `availability` rides along so the resolver can tell a BASE_ONLY copy from the Brood War
+      // reprint sharing its printed name — both are in this group.
+      group.push({
+        id,
+        copy: { major: technologyPrintedMajor(def.outcome), availability: def.availability },
+      })
       groups.set(def.printedName, group)
     }
 

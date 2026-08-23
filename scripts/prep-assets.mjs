@@ -161,7 +161,10 @@ import { PLANET_MANIFEST_BY_ID } from '../src/engine/fixtures/planetManifest.ts'
 import {
   COMBAT_CARD_LEADERS,
   COMBAT_CARDS_PER_RACE,
+  COMBAT_CARD_BASE_SOURCE_DIR,
   COMBAT_CARD_SOURCE_DIR,
+  baseReplacedOrdinals,
+  combatCardBaseSourceFile,
   combatCardSourceFile,
 } from '../src/live/projection/cardArtManifest.ts'
 import { RESOURCE_ART_ENTRIES, resourceArtSlug } from '../src/live/projection/resourceArtManifest.ts'
@@ -173,6 +176,7 @@ import {
 import {
   TECHNOLOGY_ART_ENTRIES,
   technologyArtPath,
+  technologyBaseSourceDir,
   technologySourceDir,
 } from '../src/live/projection/technologyArtManifest.ts'
 import { CARD_BACK_SOURCE_DIR, CARD_BACK_SOURCE_EXT, LEADER_SLUGS } from '../src/state/cardBackArt.ts'
@@ -900,6 +904,20 @@ async function main() {
     }
   }
 
+  // The pre-Brood-War printings of the designs the expansion reprinted. A SEPARATE source tree —
+  // `main/` only ever mirrored the expansion's scans, which is why a base game had no correct art
+  // to show. `<n>-base.jpg` alongside `<n>.jpg`; `combatCardArt` picks on the card's availability.
+  console.log('\nCombat cards — pre-Brood-War printings of the reprinted ordinals:')
+  for (const leader of COMBAT_CARD_LEADERS) {
+    for (const n of baseReplacedOrdinals(leader)) {
+      await copyOne(
+        `${COMBAT_CARD_BASE_SOURCE_DIR[leader]}/${combatCardBaseSourceFile(n)}`,
+        `cards/combat/${leader}/${n}-base.jpg`,
+        'combat-card-base',
+      )
+    }
+  }
+
   console.log('\nTechnology cards — real per-FACTION art, one file per printed copy:')
   for (const entry of TECHNOLOGY_ART_ENTRIES) {
     const dir = technologySourceDir(entry.leader)
@@ -910,6 +928,15 @@ async function main() {
         // `/assets/` is stripped here because `copyOne` takes a path relative to `public/assets/`.
         technologyArtPath(entry.leader, entry.printedName, copyIndex).replace('/assets/', ''),
         'technology-card',
+      )
+    }
+    // ...and the pre-Brood-War printings, for the handful of designs the expansion reprinted
+    // under the same name. Different source tree, `-base` in the public name.
+    for (let copyIndex = 0; copyIndex < (entry.baseSourceFiles?.length ?? 0); copyIndex++) {
+      await copyOne(
+        `${technologyBaseSourceDir(entry.leader)}/${entry.baseSourceFiles[copyIndex]}`,
+        technologyArtPath(entry.leader, entry.printedName, copyIndex, 'base').replace('/assets/', ''),
+        'technology-card-base',
       )
     }
   }

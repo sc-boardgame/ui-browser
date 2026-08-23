@@ -1003,3 +1003,39 @@ describe('wireEventCardId (iteration 11, M3) — the ui CardId → engine EventC
     expect(wireEventCardId(EVENT_CARD_ID_OFFSET)).toBe(0)
   })
 })
+
+/**
+ * End-to-end for the Brood War reprint split (reported: *"ui-browser uses ONLY combat card assets
+ * from broodwar"*). The resolvers are unit-tested in `cardArtManifest.test.ts` /
+ * `technologyArtManifest.test.ts`; what this pins is that `projectCatalog` actually FORWARDS each
+ * card's `availability`, which is the one wire that, if cut, silently restores the defect — both
+ * cards would still resolve, just to the same face.
+ */
+describe('projectCatalog — base vs Brood War card art', () => {
+  // Two cards sharing one printed name, as a schema-65 catalog really carries them: the catalog's
+  // own BASE_ONLY/BROOD_WAR_ONLY pair for "Protoss Combat 1", plus a BOTH card the expansion left
+  // alone, in one faction's pool.
+  const reprintCatalog = new CatalogIndex({
+    cards: [
+      { kind: 'Standard', id: 1, printedName: 'Protoss Combat 1', availability: 'BASE_ONLY' },
+      { kind: 'Standard', id: 2, printedName: 'Protoss Combat 1', availability: 'BROOD_WAR_ONLY' },
+      { kind: 'Standard', id: 3, printedName: 'Protoss Combat 3', availability: 'BOTH' },
+    ],
+    factionCardPool: [{ id: 'ALDARIS' as Faction, value: [1, 2, 3] }],
+  } as unknown as CatalogJson)
+
+  it('gives the two printings of one name two different faces', () => {
+    const c = projectCatalog(reprintCatalog)
+    const base = c.cards[cardId(1)]
+    const bw = c.cards[cardId(2)]
+
+    expect(base?.art).toBe('/assets/cards/combat/aldaris/1-base.jpg')
+    expect(bw?.art).toBe('/assets/cards/combat/aldaris/1.jpg')
+    expect(base?.art).not.toBe(bw?.art)
+  })
+
+  it('leaves a card the expansion did not reprint on the shared face', () => {
+    const c = projectCatalog(reprintCatalog)
+    expect(c.cards[cardId(3)]?.art).toBe('/assets/cards/combat/aldaris/3.jpg')
+  })
+})
