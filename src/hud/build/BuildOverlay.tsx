@@ -252,6 +252,19 @@ export function BuildOverlay() {
           dismissOnClickAway={false}
           dismissOnEscape={false}
           className={dragClass}
+          /* [maintainer] *"there should be only one close button for the entire inventory (all 3
+             panels)"*. The three panels are one surface that opens and closes as a unit — this
+             `onClose` is `closeOverlay`, exactly the same handler the Inventory panel's own `×`
+             already calls — so three crosses were three controls for one action, and the player
+             had to learn that any of them did the whole thing rather than just its own panel. The
+             Inventory (right, the largest and the one the overlay is named for) keeps the `×`; this
+             panel and the Resources panel drop theirs.
+
+             `showClose={false}` is the prop that already exists for exactly this — see its doc
+             comment on `ModalProps`; `<CombatViewport>` is the other consumer. Dismissal is
+             otherwise untouched: click-away and Escape were already `false` on both panels, so the
+             surviving `×` is the only exit either way, which is the point. */
+          showClose={false}
         >
           <StagingModal
             race={race}

@@ -237,6 +237,60 @@
      instead. */
   --hud-safe-top: calc(var(--topbar-h) + var(--safe-top) + 8px);
 
+  /* ── the menu button's reserved corner ──────────────────────────────────────────────────────
+     Maintainer: *"The menu button and the 'cross' button (to close eg. inventory or console)
+     sometimes overlap (different scenarios, depending on device, mobile desktop etc). Make this
+     more resilient so these buttons never overlap."*
+
+     ## Why it was "sometimes"
+
+     The hamburger (`hud/top/TopBar.css`'s `.hud-topbar__menu`) is `position: fixed` in the
+     VIEWPORT's top-right at `--z-menu` (61, the top of the app — see that token above). A panel's
+     `×` (`hud/common/Modal.css`'s `.hud-modal__close`) is `position: absolute` in its own PANEL's
+     top-right at `--z-hud-pop` (40). Nothing related the two, so whether they collided fell out of
+     arithmetic neither side could see: the Inventory panel sits at `top: 2.5vh` while the menu
+     rides `--topbar-h`, which is `clamp(…, 6vh, …)` — two different fractions of the viewport that
+     cross over at some sizes and not others. (Worked through: at 1280×720 the `×` lands at
+     x≈1231–1255 / y≈24–48 and the menu at x≈1230–1264 / y≈15–45 — an overlap; the phone override
+     `--build-inventory-top: var(--safe-top)` in `hud/build/BuildOverlay.css` puts them in the same
+     corner outright.) Because the button paints 21 tiers higher, the overlap is always the menu
+     covering the `×`, i.e. the panel's only exit.
+
+     ## The fix: publish the corner, don't re-derive it
+
+     The four tokens below are the menu button's OWN geometry, hoisted out of `TopBar.css` so it is
+     stated once. `TopBar.css` now consumes them rather than declaring literals, so the button and
+     everything that must avoid it can never disagree — the same "derive it FROM the thing you have
+     to clear" shape `--z-menu` above uses for stacking, applied to pixels.
+
+     `--menu-reserve-w` / `--menu-reserve-bottom` are the consumer-facing pair: the width of the
+     screen-right band and the depth of the screen-top band that together bound the button, each
+     already carrying one `--hud-gap` of breathing room, so a consumer clears the button by
+     comparing against these and nothing else. `hud/common/Modal.css` is the consumer, and it is
+     deliberately the only one: putting the rule in the shared `<Modal>` chrome covers every panel
+     that has a `×`, including ones written later, instead of each having to remember.
+
+     The console panel is the one `×` that is NOT a `<Modal>` (`.console-panel__close` is an in-flow
+     item in its own header), and it needs no rule: it opens BELOW the top bar on a desktop, and on a
+     phone — where it goes full-bleed and would reach the corner — `TopBar.css` already hides the
+     menu button outright while it is open. Both halves of that are pinned as arithmetic in
+     `hud/common/menuCornerReserve.test.ts` rather than asserted here, so a future change to either
+     side fails a test instead of quietly invalidating this paragraph.
+
+     ⚠ `--menu-inset` is declared HERE rather than as a bare fallback inside `TopBar.css`'s `right`
+     expression, because `--menu-reserve-w` has to see the phone override too — a custom property
+     set on `.hud-topbar__menu` is invisible to a `:root` token. The phone value lives with the
+     other phone overrides at the bottom of this file. */
+  --menu-btn-w: 34px;
+  --menu-btn-h: 30px;
+  --menu-inset: var(--space-2);
+  /* Vertically centred in the top bar's content band, horizontally off the right edge. Both
+     expressions moved here verbatim from `TopBar.css`, which now reads them back. */
+  --menu-btn-top: calc(var(--safe-top) + var(--hud-gap) + (var(--topbar-h) - var(--menu-btn-h)) / 2);
+  --menu-btn-right: calc(var(--menu-inset) + var(--safe-right) + var(--hud-gap));
+  --menu-reserve-w: calc(var(--menu-btn-right) + var(--menu-btn-w) + var(--hud-gap));
+  --menu-reserve-bottom: calc(var(--menu-btn-top) + var(--menu-btn-h) + var(--hud-gap));
+
   /* --- playfield card sizes (Iteration 2, docs .../iteration2/03-cards-and-hand.md §1)
      --- documentation/consistency mirror of src/hud/common/cardSizes.ts, which is the
      runtime source of truth (Card/CardBack's `width` prop is a plain px number, not a
@@ -575,6 +629,16 @@ canvas {
 @media (max-width: 767.98px), (max-height: 479.98px) {
   :root {
     --rail-w: var(--rail-w-phone);
+    /* [maintainer, live device — iPhone 15 Pro] *"Menu icon is also not on the very far right but
+       has the same margin."* The composition inset drops to `0`, leaving `--safe-right` (which is
+       what keeps the button out of a landscape iPhone's display cutout) as the only offset.
+
+       MOVED here from `hud/top/TopBar.css`, where it was set on `.hud-topbar__menu` itself. It has
+       to be a `:root` value now: `--menu-reserve-w` is a `:root` token, and a custom property set
+       on a descendant is invisible to the token that has to account for it — the button would move
+       on a phone while everything avoiding it kept clearing the desktop position. Behaviour on the
+       button is unchanged; it inherits this exactly as it read its own override before. */
+    --menu-inset: 0px;
     /* The phone card's own height model — see `--player-card-ratio`'s note above. Measured in
        headless Chromium against the real phone card, which has no buildings column, no module grid,
        a smaller hero, and its conquest/order markers folded into the name's own line: 118x73 at
