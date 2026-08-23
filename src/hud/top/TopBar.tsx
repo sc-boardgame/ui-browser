@@ -64,7 +64,7 @@
  * opener — this menu item, the escape hatch, and anything added later — rather than only the one
  * that happened to own the button. See that file's own note.
  */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useGameStore } from '../../state/gameStore'
 import { useConsoleStore } from '../../console/consoleStore'
 import { managerUrl } from '../../platform/runtimeConfig'
@@ -93,6 +93,45 @@ export function TopBar() {
    * state.
    */
   const consoleOpen = useConsoleStore((s) => s.open)
+
+  /**
+   * [maintainer] *"clicking anywhere outside of the menu when the menu is open should close the
+   * menu"*.
+   *
+   * ## Why the ref is on the WRAPPER and not the popover
+   *
+   * `menuRef` is `.hud-topbar__menu`, which contains BOTH the hamburger and the popover — so a
+   * press on the hamburger counts as *inside* and this effect ignores it. That is load-bearing,
+   * not incidental: the button's own `onClick` already toggles, and `pointerdown` fires before
+   * `click`, so treating the button as "outside" would close the menu on press and then let the
+   * button's toggle re-open it on release. The menu would become impossible to close by its own
+   * button — the exact bug the obvious spelling produces.
+   *
+   * `pointerdown` rather than `click` matches `hud/common/Modal.css`'s sibling behaviour in
+   * `Modal.tsx` (the app's other click-away, on panels rather than this popover) and dismisses on
+   * press, which is what a menu should do. It also means a press that starts outside still closes
+   * the menu even if the pointer is released somewhere else — a drag onto the map, say.
+   *
+   * ⚠ NOT capture phase, and no `stopPropagation` anywhere: the press must still reach whatever
+   * was clicked. Closing the menu is additive to that click, never a swallow of it — clicking a
+   * map area with the menu open both closes the menu and selects the area, which is what "clicking
+   * anywhere outside" plainly means.
+   *
+   * The listener only exists while the menu is open, so there is no cost and nothing to guard
+   * against when it is closed — the early return is the whole subscription policy.
+   */
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!menuOpen) return
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target
+      if (!(target instanceof Node)) return
+      if (menuRef.current?.contains(target)) return
+      setMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [menuOpen])
 
   const specialLabel = phase === 'SETUP' ? 'Setup' : phase === 'GAME_OVER' ? 'Game Over' : null
 
@@ -154,7 +193,10 @@ export function TopBar() {
         </div>
 
       </div>
-      <div className={`hud-topbar__menu${consoleOpen ? ' hud-topbar__menu--console-open' : ''}`}>
+      <div
+        ref={menuRef}
+        className={`hud-topbar__menu${consoleOpen ? ' hud-topbar__menu--console-open' : ''}`}
+      >
         <button
           type="button"
           className="hud-topbar__menu-button"
