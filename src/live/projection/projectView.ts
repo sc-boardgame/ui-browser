@@ -537,7 +537,11 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       id: `${uiId}-area-${index}`,
       index,
       capacity: catalogPlanet?.areas[index]?.unitLimit ?? DEFAULT_AREA_CAPACITY,
-      unitCategory: 'all', // the engine has no per-area category restriction (doc 01 §1.3)
+      // Catalog schemaVersion 65 gave areas a real `restriction` (`UNIT-BW-015`), so the engine
+      // DOES have a per-area category restriction now — but only Brood War planets ever carry a
+      // non-`ANY` one, and the scene has no ground/flying-only affordance yet. Projected as
+      // `'all'` until it does. See docs/agents/tasks/iteration17/03-new-surfaces.md §8.
+      unitCategory: 'all',
       depletion: planetsById.get(engineId)?.depletion?.[index],
     }))
 

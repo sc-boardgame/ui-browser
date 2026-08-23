@@ -288,6 +288,27 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   // engine adds is accounted for, and a bulk "Brood War, skip it" entry would defeat it the moment
   // one of these does get a surface.
   //
+  // All 33 excluded, and for one honest reason rather than 33 different ones: the live map/HUD has
+  // no Brood War surface at all yet. Leadership cards are not drawn, installations and guard tokens
+  // are not on the board, heroes have no marker, and the Defend order has no Planning-phase
+  // affordance — so there is nothing on screen for any of these to be a click ON, and a plain
+  // verbatim-submit button in this bar would be worse than nothing for the ones that need a target.
+  //
+  // They ARE reachable today: the browser console panel is driven by `sc-console/core`'s
+  // `COMMAND_SPECS`, which has a real spec, label and editor wiring for every one of them. This
+  // table's job is only to say that the BAR does not own them, and to keep the drift alarm honest
+  // about it.
+  //
+  // Each entry names the surface it will need, so the eventual milestone has a work list rather
+  // than a rediscovery exercise. The prose behind these one-liners — and the milestones that will
+  // move them out of this table — is `docs/agents/tasks/iteration17/`, whose `03-new-surfaces.md`
+  // is kept in agreement with this table on purpose.
+  //
+  // When a milestone DOES move one of these, it must either move it into `COMMANDS_AREA_TIERS` or
+  // leave it here with a REWRITTEN reason. A reason that has stopped being true is exactly the
+  // drift the alarm above cannot catch — the same discipline `PlayEventCard`'s and
+  // `DiscardCombatCards`'s own notes record.
+  //
   // The ten `BattleFrame` rows below are additionally classified in
   // `commandBridge.ts`'s `CONSOLE_ONLY_BATTLE_COMMANDS`, so the combat viewport's stall banner
   // NAMES them instead of showing an empty bar — the two-link chain `commandBridge.test.ts`'s own
