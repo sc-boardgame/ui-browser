@@ -241,6 +241,15 @@ const LIVE_PLANET_IDS = [
   'tarsonis',
   'torus',
   'vyctorv',
+  // [Iteration 17] The Brood War tiles the id map knows (catalog schemaVersion 65). Without these
+  // copies they render their OBJ untextured — `projectCatalog` emits a `faceArt` path for every
+  // catalog planet, so a missing copy is a black disc, not a skipped planet. `moria` is the sixth
+  // Brood War tile and is deliberately NOT here: it is not in the id map either, because it needs
+  // the moon model and a fifth area (see `planetIdMap.ts`).
+  'avernusstation',
+  'gehennastation',
+  'hydrax',
+  'paladinobelt',
 ]
 const PLANET_IDS = [...new Set([...MOCK_PLANET_IDS, ...LIVE_PLANET_IDS])]
 

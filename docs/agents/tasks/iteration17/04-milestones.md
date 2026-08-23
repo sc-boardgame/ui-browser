@@ -114,8 +114,10 @@ independently of everything else.
 - Brood War **combat and technology card art** ([`02`](./02-assets-and-manifests.md) §3.1/§3.2). It
   needs image-by-image hand verification and belongs in its own pass, on its own commit, with the
   manifest header rewritten — not bolted onto a feature milestone.
-- The **6 Brood War planets** ([`02`](./02-assets-and-manifests.md) §3.3). Same reason, plus the
-  hand-authored map geometry.
+- **Moria** ([`02`](./02-assets-and-manifests.md) §3.3). The other five Brood War planets are done;
+  Moria needs a model-selection seam, an `areaCount` of 5 and an absolute 5th snappoint. Every
+  measurement it needs is recorded there, so it is a short, well-specified job — but it touches
+  `engine/types.ts` and `scene/map/areas.ts`, so it collides with M10 and belongs in its own pass.
 - The **8 Brood War buildings / 9 module variants** ([`02`](./02-assets-and-manifests.md) §3.4).
   The `_bw` suffix means they *replace* base levels, so the building-track projection has to choose
   per ruleset — a design decision, not an art drop.

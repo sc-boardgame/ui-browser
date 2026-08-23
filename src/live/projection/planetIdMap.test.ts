@@ -8,11 +8,17 @@ import {
   PLANET_ID_MAPPING,
 } from './planetIdMap'
 
-// The engine's 12 base-game planet defs, transcribed by hand from
-// rulesEngine/src/main/java/engine/catalog/CatalogFixtures.java `planets()` (lines ~270–295):
-// the printed connector `Side` set and `areaCount` for each `PlanetDefId`. This table is the
-// engine-side source of truth; asserting the manifest agrees with it (through the Side↔Direction
-// map below) pins that convention permanently.
+// The engine's planet defs: the printed connector `Side` set and `areaCount` for each
+// `PlanetDefId`. This table is the engine-side source of truth; asserting the manifest agrees
+// with it (through the Side↔Direction map below) pins that convention permanently.
+//
+// The 12 base-game entries were transcribed by hand from
+// rulesEngine/src/main/java/engine/catalog/CatalogFixtures.java `planets()` (lines ~270–295).
+// The 5 Brood War entries (catalog schemaVersion 65) were read out of a real catalog export —
+// `cd ../rulesEngine && ./gradlew catalogExport` — rather than transcribed, and every one of them
+// agrees with what its marker filename already encoded (`avernusstation-ULR-3.jpg` and friends).
+// Moria is the sixth Brood War tile and is deliberately absent from the id map; see
+// `planetIdMap.ts`'s own note for why, and `moria is not mapped` below for the pin.
 interface EnginePlanet {
   engineId: string
   uiId: string
@@ -63,6 +69,32 @@ const ENGINE_PLANETS: EnginePlanet[] = [
     connectorSides: ['NORTH', 'EAST', 'SOUTH', 'WEST'],
   },
   { engineId: 'vyctor_v', uiId: 'vyctorv', areaCount: 2, connectorSides: ['EAST', 'SOUTH', 'WEST'] },
+  // ── Brood War (catalog schemaVersion 65) ──────────────────────────────────────────────────
+  {
+    engineId: 'avernus_station',
+    uiId: 'avernusstation',
+    areaCount: 3,
+    connectorSides: ['NORTH', 'EAST', 'WEST'],
+  },
+  { engineId: 'erebus_station', uiId: 'erebusstation', areaCount: 2, connectorSides: ['EAST', 'WEST'] },
+  {
+    engineId: 'gehenna_station',
+    uiId: 'gehennastation',
+    areaCount: 3,
+    connectorSides: ['NORTH', 'SOUTH'],
+  },
+  {
+    engineId: 'hydrax',
+    uiId: 'hydrax',
+    areaCount: 4,
+    connectorSides: ['NORTH', 'EAST', 'SOUTH', 'WEST'],
+  },
+  {
+    engineId: 'paladino_belt',
+    uiId: 'paladinobelt',
+    areaCount: 4,
+    connectorSides: ['NORTH', 'EAST', 'SOUTH', 'WEST'],
+  },
 ]
 
 // The convention this whole projection pins forever (docs 01 §1.2). Duplicated here as a bare
@@ -77,9 +109,9 @@ const SIDE_TO_DIR: Record<Side, Direction> = {
 const sortedDirs = (dirs: Direction[]): Direction[] => [...dirs].sort()
 
 describe('planetIdMap', () => {
-  it('knows exactly the 12 base-game engine planets', () => {
-    expect(PLANET_ID_MAPPING.engineIds).toHaveLength(12)
-    expect(PLANET_ID_MAPPING.uiIds).toHaveLength(12)
+  it('knows exactly the 12 base-game + 5 renderable Brood War engine planets', () => {
+    expect(PLANET_ID_MAPPING.engineIds).toHaveLength(17)
+    expect(PLANET_ID_MAPPING.uiIds).toHaveLength(17)
     expect(new Set(PLANET_ID_MAPPING.engineIds)).toEqual(
       new Set(ENGINE_PLANETS.map((p) => p.engineId)),
     )
@@ -109,8 +141,14 @@ describe('planetIdMap', () => {
   it('returns undefined (never throws) for unknown ids in both directions', () => {
     expect(engineToUiPlanetId('not_a_planet')).toBeUndefined()
     expect(uiToEnginePlanetId('nope')).toBeUndefined()
-    // manifest-only extras (avernusstation etc.) are not base-game galaxy tiles.
-    expect(uiToEnginePlanetId('avernusstation')).toBeUndefined()
     expect(engineToUiPlanetId('')).toBeUndefined()
+  })
+
+  it('moria is not mapped — it needs the moon model, a 5th area and an areaCount of 5', () => {
+    // The honest absence, pinned so it cannot be "fixed" by adding the id alone: mapping Moria
+    // without the three things `planetIdMap.ts`'s note lists would render it as an ordinary
+    // 4-area ULRD planet and silently lose its fifth area (the moon).
+    expect(engineToUiPlanetId('moria')).toBeUndefined()
+    expect(PLANET_MANIFEST_BY_ID.get('moria')).toBeUndefined()
   })
 })

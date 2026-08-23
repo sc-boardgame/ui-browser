@@ -76,7 +76,10 @@ place:
 
 - the **8 Brood War units** (Corsair, Dark Archon, Dark Templar, Medic, Valkyrie, Devourer, Infested
   Terran, Lurker) — models present and already in `unitModels.ts`'s registry with heights;
-- **every Event card** — `eventCardArtManifest.ts` already covers all 70 in the catalog.
+- **every Event card** — `eventCardArtManifest.ts` already covers all 70 in the catalog;
+- **5 of the 6 Brood War planets** — the marker filenames already encoded directions and area
+  count, and the engine's own numbers agree with them exactly. Only Moria remains, and only
+  because its moon is a genuine fifth area. See [`02`](./02-assets-and-manifests.md) §3.3.
 
 ---
 

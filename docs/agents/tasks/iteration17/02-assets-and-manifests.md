@@ -58,21 +58,65 @@ own. That property is load-bearing and has its own guard test; do not collapse i
 
 Source: `assets/!New/Cards processed/<Leader Colour>/Tech/`.
 
-### 3.3 The 6 Brood War planets
-`avernus_station`, `erebus_station`, `gehenna_station`, `hydrax`, `moria`, `paladino_belt`.
+### 3.3 The Brood War planets — **5 of 6 DONE**, Moria remains
 
-Art exists at `assets/!New/Planets/BW/` (all six), and `erebusstation.jpg` is already in
-`public/assets/planets/`. **This is the one item on the list that is not only art.** Each planet also
-needs:
-- a `PLANET_MANIFEST` entry — area count, connector directions, area polygons. That is hand-authored
-  map geometry, and `planetIdMap.test.ts` cross-checks every entry against the manifest;
-- a `planetIdMap.ts` entry mapping the engine's snake_case id to the squashed manifest id
-  (`avernus_station` → `avernusstation`, and so on — all six are multi-word or need squashing);
-- the `IDENTITY_ENGINE_IDS` / overrides split in that file currently documents "the 12 engine
-  planets"; that sentence becomes wrong the moment an 18th exists.
+**This section was wrong when first written** and is corrected here. It claimed the manifest was
+hand-authored map geometry that had to be created. It did not: the marker filenames under
+`assets/main/shared/marker/planetary/planets/` already encode both attributes as
+`<planetname><DIRS>-<AREACOUNT>.<ext>`, and `PLANET_MANIFEST` already carried five of the six from
+iteration 2.
 
-Two of the six are "station" tiles, which may not have the same area topology as a planet. Check the
-scans before assuming they do.
+Cross-checked against a schema-65 catalog export — every filename agrees with the engine exactly:
+
+| engine id | ui id | engine areas / sides | marker file |
+|---|---|---|---|
+| `avernus_station` | `avernusstation` | 3, ULR | `avernusstation-ULR-3.jpg` |
+| `erebus_station` | `erebusstation` | 2, LR | `erebusstation-LR-2.jpg` |
+| `gehenna_station` | `gehennastation` | 3, UD | `gehennastation-UD-3.jpg` |
+| `hydrax` | `hydrax` | 4, ULRD | `hydrax-ULRD-4.jpg` |
+| `paladino_belt` | `paladinobelt` | 4, ULRD | `paladinobelt-ULRD-4.jpg` |
+| `moria` | — | **5**, ULRD | `moria-special-5.jpg` |
+
+**Done:** those five are mapped in `planetIdMap.ts`, pinned in `planetIdMap.test.ts` against the
+engine's own numbers, and added to `prep-assets.mjs`'s `LIVE_PLANET_IDS` so their art is copied.
+`public/assets/planets/` now holds 17 tiles. No new geometry was authored — the `World*.obj`
+variants they need (ULR, LR, UD, ULRD) were already in `MODEL_FILES`.
+
+#### Moria — everything needed, measured
+
+Moria is a **4-area disc plus a moon as area index 4**. Evidence, all independent and agreeing:
+
+- the printed tile (`moria-special-5.jpg`) shows an ordinary 4-wedge disc with a separate small
+  disc up and to the right, joined by a stalk;
+- the engine gives it 5 areas, of which **only area 4** is `FLYING_ONLY`, carries the tile's 1
+  conquest point, and has **no resource card** — the other four have GAS 1 / MINERAL 1 / GAS 2 /
+  MINERAL 2, which match the tile's icons wedge-for-wedge under the clockwise `areaIndex`
+  convention (0 = top-left, 1 = top-right, 2 = bottom-right, 3 = bottom-left);
+- its model is `assets/main/shared/models/World with moon.obj`.
+
+Measured from that OBJ: it extends `WorldULRD.obj`'s bounds from `x[-2.5, 2.5] z[-2.5, 2.5]` to
+`x[-2.5, 3.5] z[-3.5, 2.5]`. The moon's own vertices span `x[1.5, 3.5] z[-3.5, -1.5]` — a disc of
+radius 1 centred at **(2.5, −2.5)**, exactly `(+STUB_REACH, −STUB_REACH)`, the model's bounding-box
+corner. Models drop in 1:1 (`scene/constants.ts`'s header), so **those are planet-local world
+units directly**.
+
+Three things are still needed, and none of them is a measurement:
+
+1. **A model-selection seam that is not `directions`.** `worldModelUrl(directions)` cannot pick the
+   moon model: Moria is ULRD, like Torus, Helios, Hydrax and Paladino Belt. `PlanetModel` takes
+   only `directions` + `faceArt`, so either the manifest gains a model override that is plumbed
+   through `projectView` → `PlanetState`, or `PlanetModel` gains an optional `modelUrl`.
+2. **`areaCount: 5`.** The type is `2 | 3 | 4` in six non-test places
+   (`engine/types.ts` ×2, `planetManifest.ts`, `scene/map/areas.ts` ×2, `fixtures/playerView.ts`).
+3. **A 5th area snappoint.** `CENTROIDS` holds art-space unit directions scaled by
+   `AREA_SNAP_RADIUS_FRAC` (0.44) — a fraction whose whole purpose is keeping a marker *inside a
+   wedge*. The moon is not a wedge of the disc, so it wants an **absolute** planet-local position
+   `{ x: STUB_REACH, z: -STUB_REACH }`, bypassing that scale. Areas 0–3 reuse `CENTROIDS[4]`
+   unchanged.
+
+It was left out rather than half-done deliberately: mapping the id without all three would render
+Moria as an ordinary 4-area ULRD planet and **silently lose its fifth area**. `planetIdMap.test.ts`
+pins the absence so that cannot be "fixed" by adding the id alone.
 
 ### 3.4 The 8 Brood War buildings and 9 module variants
 Buildings: `protoss_gateway_2_bw`, `protoss_gateway_3_bw`, `protoss_robotics_bay_1`,
