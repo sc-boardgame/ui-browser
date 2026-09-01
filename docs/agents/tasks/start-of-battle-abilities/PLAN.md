@@ -1,0 +1,156 @@
+# Start-of-battle abilities — from an invisible button-area option to a card surface
+
+## 0. Scope
+
+The combat viewport's **step 2** (`START_OF_BATTLE_ABILITIES`, engine `BTL-BG-030`). Every battle
+passes through it, twice — once awaiting the ATTACKER, once the DEFENDER
+(`BattleDecider.java:99-112` opens it; `:394-405` hands over; there is no auto-skip). Today the only
+affordance the viewport offers there is **Pass**.
+
+---
+
+## 1. Why "there are never options" — the actual defect
+
+It is not a subtle predicate bug. It is a **classification** in `src/live/commandBridge.ts`:
+
+```
+CONSOLE_ONLY_BATTLE_COMMANDS = {
+  UseStartOfBattleAbility:            { label: …, where: 'console' },
+  UseEventCardStartOfBattleAbility:   { label: …, where: 'console' },
+  UseConsume:                         { label: …, where: 'console' },
+  …
+  UseRetreatEventCard:                { label: …, where: 'console' },
+}
+```
+
+Those four are the entire card-bearing half of step 2. Being in that table means:
+
+1. **No gesture exists.** `VIEWPORT_DRIVEN_BATTLE_COMMANDS` has only `PassStartOfBattleAbilities`
+   for step 2, and `CombatCommands.tsx` renders exactly one step-2 control (the Pass button, gated
+   on `combatBattlePassCandidate() !== null`). There has never been code that could show an ability.
+2. **Even the fallback notice is suppressed.** `CombatCommands`'s arm-2 filter drops every
+   `CONSOLE_ONLY_BATTLE_COMMANDS` row from the stall banner whenever `combatHasDrivableAction()` is
+   true — and at step 2 it always is, because `PassStartOfBattleAbilities` is always legal for the
+   awaited seat. So the banner that would have said *"use a start-of-battle ability — use the
+   console panel"* is filtered out by construction, in the one step where it was the only pointer to
+   the feature.
+
+Net effect on screen: a bar reading *"Defender (Arcturus): use or pass start-of-battle abilities"*
+with a single **Pass** button and no trace of the abilities the server is actually offering. That is
+the reported *"there are never options"*.
+
+Which step-2 commands the engine actually offers (`LegalCommandGenerator`):
+
+| Command | Card | Multiple options per card? |
+|---|---|---|
+| `UseStartOfBattleAbility` (`:1217`) | play-area Technology (`CardId`) | yes — `paymentOptions` can yield a worker payment *and* a token-assisted one |
+| `UseConsume` (`:1297`) | play-area Technology (`CardId`) | yes — destroy a worker, or any own unit in the contested area |
+| `UseEventCardStartOfBattleAbility` (`:1338`) | Event card in play area (`EventCardId`) | no |
+| `UseRetreatEventCard` (`:1368`) | Event card in play area (`EventCardId`) | yes — one per destination area |
+| `PassStartOfBattleAbilities` (`:1396`) | — | no |
+
+Out of scope (deliberately, and recorded here): `UseGuardToken` and `UseHeroStartOfBattleAbility`
+(engine `:585`/`:612`) and `ChooseStartOfBattleForcedDestroyTarget` are **not in `ui-console`'s wire
+model at all** — no `Command` variant, no `COMMAND_SPECS` entry, no `commandsArea.ts` exclusion. They
+cannot be matched or labelled from this repo until that model grows them, and they are not
+card-shaped anyway (a token; a unit). They would surface through `undrivenBattleCommands`' arm 4 (an
+unrecognised type) exactly as they do today.
+
+---
+
+## 2. The refactor
+
+**Cards on screen, big and readable. Click a card = pick that ability. Button area = Cancel /
+Confirm. A hide toggle at the top, modelled on `EventCardTray`'s.**
+
+### 2.1 One tile = one command
+
+An offer is **one legal command**, not one card. A Consume card offering "destroy a worker" and
+"destroy Zergling a3" renders as two tiles of the same card, each captioned with the console's own
+`labelCommand` text. This is what removes the need for any sub-chooser in the button area (the
+maintainer's *"button area should only be used for Cancel / Confirm"*), and it keeps every submit
+verbatim — nothing in this repo composes a step-2 command, it only selects one out of `legal`.
+
+Two rules keep that honest:
+
+* **Indistinguishable duplicates collapse.** Two candidates for the same card whose `labelCommand`
+  text is identical are the same choice as far as any player can tell; the first is kept. In
+  practice this is the `UseStartOfBattleAbility` payment pair — the engine offers the canonical
+  worker payment first and the token-assisted variant second, and `labelCommand` cannot tell them
+  apart (`use start-of-battle ability <name>`). **Known limitation, recorded:** this surface
+  therefore always submits the canonical payment; the console panel (menu → Open Console) remains
+  the way to pay with resource tokens. The alternative — pricing a `PaymentWire` client-side to
+  caption the two — would be this repo's first client-side payment derivation on a combat command,
+  for a Brood War-only nicety.
+* **Captions only where they disambiguate.** A card contributing exactly one tile shows no caption
+  (the card face already names it); a card contributing several shows each tile's own label.
+
+### 2.2 New / changed files
+
+| File | Change |
+|---|---|
+| `src/live/startOfBattleAbilities.ts` | **new, pure.** `startOfBattleOffersFromLegal(legal, ctx)` → `StartOfBattleOffer[]` (`{ key, cardId, detail, command }`), plus the `sc-console/core`-free projection `StartOfBattleAbilityCard` (`{ key, cardId, detail }`) and `offerByKey`. Owns the id mapping (`uiEventCardId` for the two Event-card commands, identity for the two Technology ones), the stable key, the dedupe and the caption rule. |
+| `src/live/commandBridge.ts` | move the four types from `CONSOLE_ONLY_BATTLE_COMMANDS` to `VIEWPORT_DRIVEN_BATTLE_COMMANDS`; add `matchStartOfBattleAbilities(legal)`. The union both tables must equal is unchanged, so the standing drift alarm still holds. |
+| `src/live/liveGestures.ts` | append-only section: `combatStartOfBattleAbilities()` (the projected list) and `submitCombatStartOfBattleAbility(key)` (verbatim submit, silent no-op on a stale key — the same degrade every gate-pre-checked gesture here uses). |
+| `src/live/hud/startOfBattleAbilityStore.ts` | **new.** `{ selectedKey, hidden, select (toggles), clear, setHidden }` — `eventCardPlayStore`'s shape exactly, and its reasoning (two readers: the card surface and the button area). |
+| `src/live/liveReact.ts` | append-only hook `useStartOfBattleAbilities()` → `readonly StartOfBattleAbilityCard[]`, empty outside live mode / off step 2 / for a spectator. |
+| `src/hud/combat/combatAbilityCardLayout.ts` | **new, pure, DOM-free.** `startOfBattleCardWidthPx(vw, vh)` — the mobile/desktop sizing, with its own test (the `bottomCardSizes.ts` convention). |
+| `src/hud/combat/CombatStartOfBattleAbilities.tsx` + `.css` | **new.** The card surface: a top toggle (`Start-of-battle abilities ▴ hide / ▾ show`) pinned under the header band, and a centred, wrapping, scrollable row of `<Card>`s. Selected tile is outlined. |
+| `src/hud/combat/CombatChrome.tsx` | mount it as a floating sibling (no sixth band — H7 unchanged). |
+| `src/hud/combat/CombatCommands.tsx` + `.css` | step 2 gains **Confirm** (a card is selected) and **Cancel** (clears the selection); **Pass** stays and is shown while nothing is selected — it is the engine's required decline and the only way the step ever closes. |
+
+### 2.3 What the button area shows at step 2 (live, awaited seat, not spectating)
+
+| State | Controls |
+|---|---|
+| a tile is selected | **Confirm** (submits that exact command) + **Cancel** (deselect) |
+| tiles on offer, none selected | **Pass**, plus a one-line hint that a card above can be chosen |
+| no tiles on offer | **Pass** (today's behaviour, byte-identical) |
+
+`Cancel` never submits anything; `Pass` keeps its current verbatim-submit path.
+
+### 2.4 Lifetime rules (all in the component, never the store — `EventCardTray`'s split)
+
+* `hidden` resets to `false` on every empty→non-empty transition of the offer list, so a hide from
+  the attacker's turn never leaks into the defender's, or into the next battle.
+* the selection is dropped whenever its key is no longer in the offer list (a reseed withdrew it).
+* no click-away deselect. `EventCardTray` deleted its own for a reported defect (pressing the board
+  cancelled the thing being targeted); Cancel is the one way back.
+
+### 2.5 Mobile and desktop
+
+* `startOfBattleCardWidthPx(vw, vh) = clamp(96, min(0.34·vw, 0.30·vh), 240)` — one formula, both
+  axes, so a phone in landscape (852×393 → 118px) is handled by the same `vh` term that keeps a
+  short desktop window honest. 1280×720 → 216px; 1920×1080 → 240px (capped); 393×852 → 134px.
+* The row wraps and the stack scrolls (`overflow-y: auto`, `touch-action: pan-y`) — the same
+  mechanism, and the same reason, as `.event-card-tray__stack`.
+* The stack is bounded by the header band above and the hands band + button area below, so it never
+  covers the controls that act on it. The one licensed width gate (`PHONE_MEDIA_QUERY`, verbatim per
+  `phoneViewport.test.ts`) tightens those insets on a phone.
+* Portal-enlarge is off (`enlargeOnHover={false}`, no `forceEnlarged`): the pop layer is
+  `--z-hud-pop` (40) and the combat modal is `--z-pop-raised` (45), so an enlarged card would render
+  *behind* the viewport. The tiles are big in place instead — which is the ask.
+
+---
+
+## 3. Tests (mandatory, layered like the rest of the repo)
+
+1. `src/live/startOfBattleAbilities.test.ts` — the pure core: all four command types map to the right
+   UI `CardId` (including the `uiEventCardId` namespacing); non-step-2 commands are ignored; keys are
+   stable and distinct; indistinguishable duplicates collapse; captions appear only for a card with
+   several distinct tiles; `legal` order is preserved; an empty `legal` gives `[]`.
+2. `src/hud/combat/combatAbilityCardLayout.test.ts` — the sizing formula at the reference viewports,
+   floor and cap included.
+3. `src/live/commandBridge.test.ts` — extend the existing allowlist block: the four types are now
+   viewport-driven, are not console-only, and a legal `UseStartOfBattleAbility` therefore no longer
+   lights the stall banner. (The union-equality alarm is untouched and must still pass.)
+4. `src/hud/combat/CombatStartOfBattleAbilities.test.tsx` — renders nothing in mock mode / off step 2
+   / with no offers / for a spectator; renders one tile per offer with the right card ids; clicking
+   selects and re-clicking deselects; the toggle hides and restores the row; a reseed that withdraws
+   the selected offer drops the selection; `hidden` self-heals on the next empty→non-empty edge.
+5. `src/hud/combat/CombatCommands.test.tsx` — extend the step-2 block: Pass while nothing is
+   selected; Confirm + Cancel once a tile is selected; Confirm submits the server's own command
+   **verbatim** (`toBe`, not `toEqual`) and writes nothing to `combatStore`; Cancel submits nothing;
+   a spectator gets none of the three.
+
+`npx vitest run` must stay fully green — 332 files / 7358 tests at baseline.
