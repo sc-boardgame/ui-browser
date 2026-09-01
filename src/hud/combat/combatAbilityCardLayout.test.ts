@@ -19,11 +19,11 @@ import { CARD_ASPECT } from '../common/cardGeometry'
 describe('startOfBattleCardWidthPx — the reference viewports', () => {
   it.each([
     ['1920x1080 desktop', 1920, 1080, ABILITY_CARD_MAX_W_PX],
-    ['1280x720 desktop', 1280, 720, 216],
-    ['1024x768', 1024, 768, 230.4],
+    ['1280x720 desktop', 1280, 720, 201.6],
+    ['1024x768', 1024, 768, 215.04],
     ['768x1024 tablet portrait', 768, 1024, ABILITY_CARD_MAX_W_PX],
     ['393x852 phone portrait', 393, 852, 133.62],
-    ['852x393 phone landscape', 852, 393, 117.9],
+    ['852x393 phone landscape', 852, 393, 110.04],
     ['320x568 small phone', 320, 568, 108.8],
   ])('%s', (_name, vw, vh, expected) => {
     expect(startOfBattleCardWidthPx(vw, vh)).toBeCloseTo(expected, 5)
@@ -38,8 +38,23 @@ describe('the three terms each do their job', () => {
     const vw = 852
     const vh = 393
     expect(0.34 * vw).toBeGreaterThan(startOfBattleCardWidthPx(vw, vh))
-    expect(startOfBattleCardWidthPx(vw, vh)).toBeCloseTo(0.3 * vh, 5)
-    expect(startOfBattleCardWidthPx(vw, vh) / CARD_ASPECT).toBeLessThan(vh)
+    expect(startOfBattleCardWidthPx(vw, vh)).toBeCloseTo(0.28 * vh, 5)
+    // More strictly than "less than the screen": it fits the strip this surface actually
+    // gets. Landscape phone = 393px tall, minus the header band (`clamp(44px, 7vh, 64px)` = 44 at
+    // this height) and its toggle allowance (34px), minus the hands band (15vh = 58.95) and the
+    // button area's allowance (74px) — the numbers `CombatStartOfBattleAbilities.css`'s phone block
+    // uses. If a retune breaks this, the tile is taller than the space it is rendered into.
+    const strip = vh - (44 + 34) - (0.15 * vh + 74)
+    expect(startOfBattleCardWidthPx(vw, vh) * CARD_ASPECT).toBeLessThan(strip)
+  })
+
+  it('a tile also fits the strip on a 1280×720 desktop', () => {
+    // Same arithmetic against the DESKTOP block's insets (`+ 44px` under the header, `+ 96px` above
+    // the hands band). `clamp(44px, 7vh, 64px)` is 50.4px at this height.
+    const vw = 1280
+    const vh = 720
+    const strip = vh - (0.07 * vh + 44) - (0.15 * vh + 96)
+    expect(startOfBattleCardWidthPx(vw, vh) * CARD_ASPECT).toBeLessThan(strip)
   })
 
   it('the vw term binds on a tall-but-narrow viewport — the phone-in-portrait case', () => {

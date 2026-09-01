@@ -21,8 +21,11 @@
  *    scrolling already provides) and rather more make one on a desktop;
  *  - the **`vh` term** stops a WIDE-BUT-SHORT viewport deriving a card taller than the space it has
  *    — a phone in landscape (852×393) is the case, and the `vw` term alone would give it a 290px
- *    card (≈ 406px tall at `CARD_ASPECT`) inside a 393px-tall screen. This surface floats between
- *    the header band and the hands band, so it has strictly LESS than the full height;
+ *    card (≈ 406px tall at `CARD_ASPECT`) inside a 393px-tall screen. Its coefficient is 0.28
+ *    rather than a round 0.30 for a measured reason: this surface floats BETWEEN the header band
+ *    (`clamp(44px, 7vh, 64px)`) and the hands band (`15vh`) plus the button area's own allowance,
+ *    so the strip it actually gets is well under the full viewport height. At 852×393 that strip is
+ *    ~182px and a 0.28 card is ~170px tall — it fits with room, where 0.30 filled it exactly;
  *  - the **floor/cap** keep the extremes sane: 96px is still a recognisable card face, and past
  *    240px a bigger tile buys nothing (the art stops gaining detail) while costing a row.
  *
@@ -36,11 +39,11 @@
  * | Viewport | Width |
  * |---|---|
  * | 1920×1080 desktop | 240 (cap) |
- * | 1280×720 desktop | 216 |
- * | 1024×768 | 230.4 |
+ * | 1280×720 desktop | 201.6 |
+ * | 1024×768 | 215.04 |
  * | 768×1024 tablet portrait | 240 (cap) |
  * | 393×852 phone portrait | 133.62 |
- * | 852×393 phone landscape | 117.9 |
+ * | 852×393 phone landscape | 110.04 |
  * | 320×568 small phone | 108.8 |
  */
 
@@ -58,7 +61,7 @@ function clamp(lo: number, v: number, hi: number): number {
 export function startOfBattleCardWidthPx(vw: number, vh: number): number {
   return clamp(
     ABILITY_CARD_MIN_W_PX,
-    Math.min(0.34 * vw, 0.3 * vh),
+    Math.min(0.34 * vw, 0.28 * vh),
     ABILITY_CARD_MAX_W_PX,
   )
 }
