@@ -396,15 +396,102 @@ describe('a selection that is no longer on offer is dropped', () => {
   })
 })
 
+/** The shipped stylesheet's text — several assertions below read it, so it is loaded once here
+ *  rather than re-read per test. */
+async function stylesheet(): Promise<string> {
+  const { readFileSync } = await import('node:fs')
+  const { resolve } = await import('node:path')
+  return readFileSync(resolve(__dirname, 'CombatStartOfBattleAbilities.css'), 'utf8')
+}
+
+/**
+ * The DECLARATIONS of one rule, by exact selector.
+ *
+ * Comments are stripped first, and that is load-bearing rather than tidiness: this stylesheet
+ * documents the defect it fixes by quoting the old declarations verbatim, so a naive text match
+ * would be satisfied — or falsified — by prose about the bug rather than by the bug. Stripping also
+ * makes the brace scan safe, since a comment may contain a `}`.
+ *
+ * The FIRST match wins, which is the base rule; the phone `@media` block's own copy of the same
+ * selector is deliberately out of reach here (it overrides only insets, never alignment).
+ */
+function ruleBody(css: string, selector: string): string {
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  const at = bare.indexOf(`${selector} {`)
+  if (at < 0) throw new Error(`no rule for ${selector}`)
+  const open = bare.indexOf('{', at)
+  const close = bare.indexOf('}', open)
+  return bare.slice(open + 1, close)
+}
+
 describe('placement — it floats, and it takes no band flow space (H7)', () => {
   it('is absolutely positioned and click-through except for the row and the toggle', async () => {
-    const { readFileSync } = await import('node:fs')
-    const { resolve } = await import('node:path')
-    const css = readFileSync(resolve(__dirname, 'CombatStartOfBattleAbilities.css'), 'utf8')
+    const css = await stylesheet()
     // Same three properties `.hud-combat__commands` relies on: absolute (no flex flow space),
     // click-through frame, per-piece opt-in.
     expect(css).toMatch(/\.hud-combat-sob\s*\{[^}]*position:\s*absolute/)
     expect(css).toMatch(/\.hud-combat-sob\s*\{[^}]*pointer-events:\s*none/)
     expect(css).toMatch(/\.hud-combat-sob__row\s*\{[^}]*pointer-events:\s*auto/)
+  })
+})
+
+/**
+ * ## ⚠⚠ Overflow: every tile must be REACHABLE, and jsdom cannot answer that
+ *
+ * A maintainer question — *"if a user on the phone has 5 start-of-battle abilities, can they still
+ * select from all?"* — and the honest first answer was **no**. The stack centred its content with
+ * `justify-content: center` plus a `margin: auto 0` on the row, and centring OVERFLOWING content in
+ * a scroll container spills it out of both ends while only the bottom end is reachable (`scrollTop`
+ * cannot go negative). Measured in real Chromium: 5 offers on a 393×852 phone put the first row at
+ * y = −38.7px at `scrollTop: 0` — permanently out of reach. 18 of 32 viewport/count combinations
+ * lost content, desktop included (8 offers at 1280×720: −107px).
+ *
+ * **This test is a text check on purpose, and it is the weaker half of a pair.** jsdom implements no
+ * layout — `scrollHeight`/`getBoundingClientRect` are all zeroes — so no test in this suite can
+ * measure reachability. The real check is
+ * `docs/agents/tasks/start-of-battle-abilities/verify-overflow.mjs`, which drives this same
+ * stylesheet in real Chromium and prints the whole table; it follows the two shipped
+ * `verify-geometry.mjs` scripts' by-hand convention. What THIS test buys is that the specific
+ * mistake cannot come back silently: `justify-content: center` on this scroll container is now a
+ * failing test rather than an invisible regression.
+ */
+describe('overflow — a long offer list stays reachable', () => {
+  it('never centres the scroll container the unsafe way', async () => {
+    const css = await stylesheet()
+    const stack = ruleBody(css, '.hud-combat-sob__stack')
+    // The exact declaration that caused the defect. `safe center` below is fine and must not match:
+    // the negative lookahead is what tells the two apart.
+    expect(stack).not.toMatch(/justify-content:\s*center\s*;/)
+    expect(stack).not.toMatch(/align-content:\s*center\s*;/)
+  })
+
+  it('uses `safe center` with a `flex-start` fallback, in that order', async () => {
+    const css = await stylesheet()
+    const stack = ruleBody(css, '.hud-combat-sob__stack')
+    const fallback = stack.indexOf('justify-content: flex-start')
+    const safe = stack.indexOf('justify-content: safe center')
+    expect(fallback, 'the fallback declaration is missing').toBeGreaterThanOrEqual(0)
+    expect(safe, 'the safe-center declaration is missing').toBeGreaterThanOrEqual(0)
+    // Order is load-bearing: a browser that does not know the `safe` keyword drops that whole
+    // declaration and keeps whichever one came first. `flex-start` first ⇒ it degrades to
+    // top-aligned-but-reachable; the other order would degrade back to the defect.
+    expect(safe, '`safe center` must come after the fallback').toBeGreaterThan(fallback)
+  })
+
+  it('is a scroll container at all, on the axis the row wraps along', async () => {
+    const css = await stylesheet()
+    const stack = ruleBody(css, '.hud-combat-sob__stack')
+    expect(stack).toMatch(/overflow-y:\s*auto/)
+    // A vertical finger-drag must scroll this, not fall through to the scene (also asserted from
+    // the other side by `hud/common/dnd/touchAction.test.ts`'s sweep, which this file is listed in).
+    expect(stack).toMatch(/touch-action:\s*pan-y/)
+    // The row WRAPS rather than scrolling sideways — which is what makes vertical the only axis
+    // that ever needs to scroll.
+    expect(ruleBody(css, '.hud-combat-sob__row')).toMatch(/flex-wrap:\s*wrap/)
+  })
+
+  it('the row carries no auto margin — the other half of the same trap', async () => {
+    const css = await stylesheet()
+    expect(ruleBody(css, '.hud-combat-sob__row')).not.toMatch(/margin:[^;]*auto/)
   })
 })

@@ -882,13 +882,17 @@ tap must not commit.
 backwards renders a confidently *wrong* card face, so the mapping lives in exactly one function
 (`live/startOfBattleAbilities.ts`) and is asserted per command type.
 
-⚠ **Recorded limitation: the payment stays a console action.** `LegalCommandGenerator.paymentOptions`
-can offer a `UseStartOfBattleAbility` twice — once with the canonical worker payment, once
-token-assisted (`RES-BW-105`) — and `labelCommand` renders both identically. Two tiles a player cannot
-tell apart is worse than one, so indistinguishable duplicates collapse to the first, which is the
-engine's canonical worker payment. Paying with resource tokens remains a console-panel action. The
-alternative would be summing a `PaymentWire` client-side to caption the two apart — this repo's first
-client-side payment derivation on a combat command, for a Brood War-only nicety.
+⚠ **Recorded limitation: the payment stays a console action — and it is exactly one card.** Only one
+start-of-battle ability in the whole catalogue is priced: **Observers** (Protoss play-area
+technology, *"You may pay 1 gas"* — `TechCardFixtures.java`, the sole
+`Ability.GrantsBattleWideDetectorForCost`, at `Cost(0, 1)`). Every other step-2 ability is free —
+Scanner Sweep pays by returning its own card, and Consume, the forced-destroy pair, Restoration and
+both Event-card abilities carry an empty payment. So the duplicate this surface collapses arises for
+one card, under Brood War only, and only while that player holds a gas resource token:
+`LegalCommandGenerator.paymentOptions` then offers Observers twice — canonical worker payment, then
+token-assisted (`RES-BW-105`) — and `labelCommand` renders both identically. Two tiles a player
+cannot tell apart is worse than one, so the first (the worker payment) is kept and **paying that one
+gas with a token remains a console-panel action**.
 
 **Not covered, and not silently.** `UseGuardToken`, `UseHeroStartOfBattleAbility` and
 `ChooseStartOfBattleForcedDestroyTarget` are absent from `ui-console`'s wire model entirely — no
@@ -908,8 +912,27 @@ withdraws the offer.
 query: `combatAbilityCardLayout.ts` clamps `min(0.34·vw, 0.28·vh)` between 96 and 240. The `vh` term
 is what stops a phone in landscape deriving a card taller than the strip this surface actually gets
 (between the header band and the hands band plus the button area's allowance) — both the phone and
-desktop cases are asserted against the same insets the stylesheet uses. The stack scrolls
-(`overflow-y: auto`, `touch-action: pan-y`) so a long offer list stays reachable.
+desktop cases are asserted against the same insets the stylesheet uses.
+
+⚠ **Overflow: centring a scroll container is how you lose content, and this surface did.** The stack
+scrolls (`overflow-y: auto`, `touch-action: pan-y`), and its first cut also centred with
+`justify-content: center` plus a `margin: auto 0` on the row. Centring OVERFLOWING content spills it
+out of *both* ends of the scroll box and only the bottom end is reachable, because `scrollTop` cannot
+go negative. Measured in real Chromium: with 5 offers on a 393×852 phone the first row sat at
+y = −38.7px at `scrollTop: 0` — permanently unselectable. **18 of 32 viewport/count combinations lost
+content, and it was not phone-only** (8 offers at 1280×720: −107px). The fix is
+`justify-content: safe center` with a bare `flex-start` declaration *before* it as the fallback for a
+browser that doesn't know the `safe` keyword — order is load-bearing, and both halves are pinned by
+`CombatStartOfBattleAbilities.test.tsx`.
+
+**jsdom cannot catch this class of defect at all** — it implements no layout, so `scrollHeight` and
+every rect are zeroes. The in-suite guards are therefore CSS *text* assertions (they stop this
+specific mistake recurring silently), and the real measurement is
+`docs/agents/tasks/start-of-battle-abilities/verify-overflow.mjs`, which drives the shipped
+stylesheet in real Chromium across four viewports × four offer counts × captions-or-not and prints
+the whole table. It is the layout-engine sibling of the two shipped `verify-geometry.mjs` scripts and
+runs by hand the same way. **Re-run it after touching either that stylesheet or
+`combatAbilityCardLayout.ts`.**
 
 ⚠ **No portal-enlarge**, deliberately: the shared pop layer is `--z-hud-pop` (40) and the combat modal
 is `--z-pop-raised` (45), so an enlarged card would render *behind* the viewport it was clicked in.

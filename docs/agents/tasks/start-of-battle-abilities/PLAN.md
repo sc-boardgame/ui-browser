@@ -202,3 +202,68 @@ commands `ui-console`'s wire model does not carry at all.
 `npx tsc` clean on both projects; `oxlint` clean. Every new behavioural test was mutation-checked —
 break the id namespacing, the stale-selection drop, the hide self-heal, the selected-key validation
 or the Pass gate, and a named test fails.
+
+---
+
+## 5. Follow-up: two maintainer questions, and the defect the second one found
+
+**"Is there any start-of-battle ability that requires payment?"** — Yes, exactly one, and knowing
+which one narrows §4's recorded limitation from "a Brood War-only nicety" to something much smaller.
+`Ability.GrantsBattleWideDetectorForCost` has a single instance in the whole catalogue:
+**Observers** (Protoss play-area technology, *"At the start of the battle: You may pay 1 gas…"*,
+`TechCardFixtures.java`, `Cost(0, 1)`). Every other step-2 ability is free — Scanner Sweep pays by
+returning its own card (`GrantsBattleWideDetectorForCardReturn`), and Consume, the forced-destroy
+pair, Restoration and both Event-card abilities all carry an empty payment. So the
+indistinguishable-duplicate collapse fires for **one card, under Brood War, only while that player
+holds a gas resource token**. Base game: never — `paymentOptions` returns a single candidate,
+because `tokenAssistedPayment` needs `Player.resourceTokens`, which has no producer there.
+
+**"Did you account for overflow? Eg. if a user on the phone has 5 start-of-battle abilities?"** — No.
+That was a real defect, now fixed.
+
+The stack centred its content with `justify-content: center` plus a `margin: auto 0` on the row.
+Centring OVERFLOWING content in a scroll container spills it out of *both* ends while only the bottom
+end is reachable, because `scrollTop` cannot go negative. Measured in real Chromium against the
+shipped stylesheet — **18 of 32** viewport/offer-count/caption combinations lost content:
+
+```
+FAIL phone portrait 393x852   n=5 detail=n  scroll=595/557  firstTop@0=-38.7   <- the reported case
+FAIL phone portrait 393x852   n=3 detail=y  scroll=622/557  firstTop@0=-65.0
+FAIL small phone 320x568      n=5 detail=y  scroll=645/331  firstTop@0=-314.3
+FAIL desktop 1280x720         n=8 detail=n  scroll=529/422  firstTop@0=-107.2   <- not phone-only
+```
+
+`firstTop@0` is where the first tile sits with the stack scrolled as far up as it goes; negative
+means unreachable. **Fix:** `justify-content: safe center` — the CSS Box Alignment keyword built for
+exactly this — with a bare `flex-start` declaration *before* it, so a browser that doesn't know
+`safe` degrades to top-aligned-but-reachable rather than back to the defect. The row's `margin: auto`
+is gone (the other half of the trap). After: **0 of 32**. Five candidate fixes were compared in the
+browser before picking this one; `flex-start` alone also fixes it but loses centring when content
+fits, and `margin: auto` alone works in this Chromium but relies on a behaviour with a worse history.
+
+**The wider lesson, recorded in `10-known-limitations.md`:** *no* test in this suite could have caught
+this. jsdom implements no layout — `scrollHeight` and every rect are zeroes — so an unreachable scroll
+container passes the entire suite. The in-suite guards added here are CSS text assertions (they stop
+this specific mistake recurring silently, and both were mutation-checked); the real measurement is
+`verify-overflow.mjs` beside this plan, the layout-engine sibling of the two shipped
+`verify-geometry.mjs` scripts. Re-run it after touching the stylesheet or the width formula.
+
+### Adjacent finding, NOT fixed here
+
+`ui-console`'s `PaymentWire = MapEntry<ResourceCardId, number>[]` looks **stale since the engine's
+BW2 payment refactor**. `engine.command.Payment` is now a two-component record
+`(Map<ResourceCardId,Integer> workers, Map<ResourceType,Integer> tokens)`; the server's codec encodes
+any non-scalar-unwrap record as an object and `decodeRecordObject` rejects unexpected shapes outright
+(`DecodeError` → HTTP 400), so the wire value is `{"workers": […], "tokens": […]}`, not a bare array.
+Consumers built on the old type — `ui-browser`'s `technologyCost.ts` (`costFromOfferedPayment` does
+`for (const entry of payment ?? [])`, which throws on an object), `cardFundedPurchase.ts`, and
+`buildPayment.ts`'s `stagedToPaymentWire` on the composing side — are all against the old shape.
+
+**This surface is unaffected** and that is worth being explicit about: it submits the command
+**verbatim** as it came off `legal`, so whatever shape the server sent round-trips by construction,
+and the offer key goes through `idKey`, which walks an object or an array identically. Nothing here
+reads or composes a payment.
+
+Left alone deliberately: it is outside this task, it starts in another repo's wire model, and the
+right fix touches the live build/purchase payment path, which has its own blast radius. Flagged to
+the maintainer rather than folded in.

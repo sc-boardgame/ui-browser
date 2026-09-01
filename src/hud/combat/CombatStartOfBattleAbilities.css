@@ -69,7 +69,29 @@
 /* The free vertical strip: below the header band and its toggle, above the hands band and the
    floating button area. `overflow-y: auto` is a no-op whenever the row already fits (the desktop
    case), and `touch-action: pan-y` makes a vertical finger-drag scroll this stack rather than fall
-   through to the scene underneath — this is a NEW scroll container, so it owns that declaration. */
+   through to the scene underneath — this is a NEW scroll container, so it owns that declaration.
+
+   ## ⚠⚠ THE TWO `justify-content` DECLARATIONS ARE NOT A TYPO — READ THIS BEFORE COLLAPSING THEM
+   ##
+   ## This rule used to say `justify-content: center` (plus `margin: auto 0` on the row), and that
+   ## combination LOST CONTENT. Measured in real Chromium at real viewports, not reasoned about:
+   ## with 5 offers on a 393×852 phone the stack scrolled 595px inside a 557px box and the FIRST
+   ## row sat at y = −38.7px at `scrollTop: 0` — i.e. permanently above the scroll origin, because
+   ## `scrollTop` cannot go negative. Centring overflowing content in a scroll container spills it
+   ## equally out of BOTH ends and only the bottom end is reachable. It was not a phone-only
+   ## defect: 8 offers did the same on a 1280×720 desktop (−107px), and 3 offers with captions did
+   ## it on a phone (−65px). `docs/agents/tasks/start-of-battle-abilities/verify-overflow.mjs`
+   ## reproduces the whole table, before and after.
+   ##
+   ## `safe center` is the CSS Box Alignment keyword built for exactly this: centre while the
+   ## content fits, fall back to `start` the moment it would overflow. The bare `flex-start` line
+   ## above it is the FALLBACK, and it is load-bearing: a browser that does not know the `safe`
+   ## keyword drops that whole declaration as invalid and keeps `flex-start` — top-aligned rather
+   ## than centred, which is a cosmetic loss, where the old rule was an unreachable-content loss.
+   ## Declaration order matters; `safe center` must come second.
+   ##
+   ## The row's `margin: auto 0` is gone for the same reason — it is the other half of the same
+   ## trap, and it is redundant once `safe center` does the centring. */
 .hud-combat-sob__stack {
   position: absolute;
   top: calc(var(--combat-header-h) + 44px);
@@ -79,7 +101,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  justify-content: safe center;
   overflow-y: auto;
   touch-action: pan-y;
   pointer-events: none;
@@ -98,10 +121,10 @@
   /* The row is the one piece that must receive clicks; everything around it stays transparent so a
      press beside the cards still reaches the scene. */
   pointer-events: auto;
-  /* `margin: auto` inside a `justify-content: center` flex column keeps a SHORT row centred while
-     letting a tall, wrapped one start at the top of the scroll area instead of overflowing both
-     ends of it. */
-  margin: auto 0;
+  /* ⚠ A `margin: auto 0` lived here, claiming to keep a short row centred while letting a tall one
+     start at the top. It did not do the second half — see the stack's own block above for the
+     measured failure. Centring is `safe center`'s job now, and this must stay `0`. */
+  margin: 0;
 }
 
 .hud-combat-sob__tile {

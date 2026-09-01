@@ -314,14 +314,23 @@ against the landed code):
   §15.16. Before that surface existed the viewport offered **no** way to use a start-of-battle
   ability at all, and did not even name one: the stall banner is suppressed whenever a driveable
   command is also legal, and `PassStartOfBattleAbilities` always is at step 2.
-- **A start-of-battle ability is always paid with the canonical worker payment.**
-  `LegalCommandGenerator.paymentOptions` can offer one `UseStartOfBattleAbility` twice — worker
-  payment and token-assisted (`RES-BW-105`) — and `labelCommand` renders both identically, so the
-  card surface collapses them to the engine's own first candidate rather than showing two tiles a
-  player cannot tell apart. **Paying with resource tokens stays a console-panel action.** Closing
-  this means captioning the two apart, which means summing a `PaymentWire` client-side on a combat
-  command — see `live/startOfBattleAbilities.ts`'s header for why that line was not crossed for a
-  Brood War-only nicety.
+- **No test in this suite can catch an unreachable scroll container.** jsdom implements no layout, so
+  `scrollHeight` and every `getBoundingClientRect` are zeroes — a surface whose content overflows out
+  of reach passes every unit test. This is not hypothetical: the step-2 card surface shipped its
+  first cut with `justify-content: center` on a scroll container, which put the first row
+  permanently above `scrollTop: 0` in 18 of 32 viewport/offer-count combinations, desktop included.
+  It was found by driving real Chromium
+  (`docs/agents/tasks/start-of-battle-abilities/verify-overflow.mjs`), and the in-suite guards that
+  remain are CSS *text* assertions — they stop that specific mistake recurring, not the class. Any
+  new scroll container in this repo needs the same by-hand check.
+- **Observers — the one priced start-of-battle ability — is always paid with workers, never tokens.**
+  Exactly one ability in the catalogue costs anything: Observers (Protoss play-area technology, *"You
+  may pay 1 gas"*, the sole `Ability.GrantsBattleWideDetectorForCost` in `TechCardFixtures.java`).
+  Under Brood War, a player holding a gas resource token is offered it twice —
+  `LegalCommandGenerator.paymentOptions`' canonical worker payment and its token-assisted sibling
+  (`RES-BW-105`) — and `labelCommand` renders both identically, so the card surface keeps the first
+  rather than showing two tiles a player cannot tell apart. **Paying that gas with a token stays a
+  console-panel action.** Scope: one card, Brood War only, only while a gas token is held.
 - **Three step-2 commands cannot be reached from anywhere in this repo.** `UseGuardToken`,
   `UseHeroStartOfBattleAbility` (both Brood War) and `ChooseStartOfBattleForcedDestroyTarget` are
   absent from `ui-console`'s wire model entirely — no `Command` variant, no `COMMAND_SPECS` entry,
