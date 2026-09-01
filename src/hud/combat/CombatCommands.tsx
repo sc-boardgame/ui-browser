@@ -583,8 +583,9 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
   // worse thing to show than no button. `abilitySelected` is therefore "selected AND still on
   // offer", and it is what both buttons are gated on.
   //
-  // The two store reads are hooks and therefore live at the TOP of this component, above every
-  // early return (`selectedAbilityKey`/`clearAbilitySelection`); only the derivations are here.
+  // The three store reads are hooks and therefore live at the TOP of this component, above every
+  // early return (`selectedAbilityKey`/`clearAbilitySelection`/`abilitiesHidden`); only the
+  // derivations are here.
   // Called unconditionally — unlike `combatStalledOn()` above, this one carries its OWN
   // `liveModeActive()` gate and returns a stable module-level empty array in mock mode
   // (`liveGestures.ts`), so there is no `live ?` ternary to write and no second empty constant to
