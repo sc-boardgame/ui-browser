@@ -1121,3 +1121,226 @@ describe('the terminal latch: concluded swaps the bar for "Leave combat area" (t
     expect(confirmButton()).not.toBeNull()
   })
 })
+
+// -----------------------------------------------------------------------------------------------
+// [start-of-battle abilities task] Step 2's Confirm/Cancel pair.
+//
+// The TILES are one component over and are tested there
+// (`CombatStartOfBattleAbilities.test.tsx`); this block is only about what the BUTTON AREA does
+// with whichever tile is selected, which is the maintainer's own division of the surface: *"The
+// button area should only be used for Cancel / Confirm (if there are cards to choose / a card is
+// selected)."*
+//
+// Everything above this line is untouched by that task except the H4 block's own CORRECTION (a
+// live-local `*Store` is data, not an overlay component).
+// -----------------------------------------------------------------------------------------------
+
+import { useStartOfBattleAbilityStore } from '../../live/hud/startOfBattleAbilityStore'
+import { startOfBattleOffersFromLegal } from '../../live/startOfBattleAbilities'
+
+const USE_ABILITY_CMD = wireCmd({
+  '@type': 'UseStartOfBattleAbility',
+  player: 'p-defender',
+  order: anyOrder,
+  ability: 7,
+  payment: [],
+})
+const CONSUME_WORKER_CMD = wireCmd({
+  '@type': 'UseConsume',
+  player: 'p-defender',
+  order: anyOrder,
+  ability: 9,
+  unitToDestroy: null,
+})
+const CONSUME_UNIT_CMD = wireCmd({
+  '@type': 'UseConsume',
+  player: 'p-defender',
+  order: anyOrder,
+  ability: 9,
+  unitToDestroy: { owner: 'p-defender', type: 'zerg_drone', index: 4 },
+})
+
+/** The key the card surface would write for a given offered command — derived through the SAME
+ *  function the component and the submit path use, never hand-typed, so this test cannot drift from
+ *  the real key format. */
+function keyFor(legal: Command[], command: Command): string {
+  const offer = startOfBattleOffersFromLegal(legal, {}).find((o) => o.command === command)
+  if (!offer) throw new Error('no offer for that command — the fixture is wrong, not the code')
+  return offer.key
+}
+
+function abilityConfirmButton(): HTMLButtonElement | null {
+  return container.querySelector('.hud-combat-commands__ability-confirm')
+}
+
+function abilityCancelButton(): HTMLButtonElement | null {
+  return container.querySelector('.hud-combat-commands__ability-cancel')
+}
+
+function hintText(): string | null {
+  return container.querySelector('.hud-combat-commands__hint')?.textContent ?? null
+}
+
+describe('step 2 — Confirm/Cancel for a selected start-of-battle ability', () => {
+  afterEach(() => {
+    goMock()
+    useStartOfBattleAbilityStore.setState({ selectedKey: null, hidden: false })
+  })
+
+  it('with abilities on offer but nothing selected: Pass, plus a hint — no Confirm, no Cancel', () => {
+    goLive([PASS_CMD, USE_ABILITY_CMD])
+    useCombatStore.setState(
+      completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'DEFENDER' }),
+    )
+    mount(<CombatCommands />)
+    expect(passButton()).not.toBeNull()
+    expect(abilityConfirmButton()).toBeNull()
+    expect(abilityCancelButton()).toBeNull()
+    expect(hintText()).toBe('Or select the card above to use its ability.')
+  })
+
+  it('the hint counts the offers, and is absent when there are none — today’s bar, unchanged', () => {
+    goLive([PASS_CMD, CONSUME_WORKER_CMD, CONSUME_UNIT_CMD])
+    useCombatStore.setState(
+      completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'DEFENDER' }),
+    )
+    mount(<CombatCommands />)
+    expect(hintText()).toBe('Or select one of the 2 cards above to use its ability.')
+
+    act(() => root?.unmount())
+    root = null
+    goLive([PASS_CMD])
+    mount(<CombatCommands />)
+    expect(passButton()).not.toBeNull()
+    expect(hintText()).toBeNull()
+  })
+
+  it('with a tile selected: Confirm + Cancel, and Pass steps aside', () => {
+    const legal = [PASS_CMD, USE_ABILITY_CMD]
+    goLive(legal)
+    useStartOfBattleAbilityStore.setState({ selectedKey: keyFor(legal, USE_ABILITY_CMD) })
+    useCombatStore.setState(
+      completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'DEFENDER' }),
+    )
+    mount(<CombatCommands />)
+    expect(abilityConfirmButton()).not.toBeNull()
+    expect(abilityCancelButton()).not.toBeNull()
+    // Mid-decision: Pass would be a second, contradictory answer on the same bar. Cancel is what
+    // gets back to it, which is why Cancel is not optional.
+    expect(passButton()).toBeNull()
+    expect(hintText()).toBeNull()
+  })
+
+  it('Confirm submits the server’s own command, verbatim, and writes nothing to combatStore', async () => {
+    const legal = [PASS_CMD, CONSUME_WORKER_CMD, CONSUME_UNIT_CMD]
+    const { submit } = goLive(legal)
+    useStartOfBattleAbilityStore.setState({ selectedKey: keyFor(legal, CONSUME_UNIT_CMD) })
+    useCombatStore.setState(
+      completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'DEFENDER' }),
+    )
+    mount(<CombatCommands />)
+
+    const beforeStore = useCombatStore.getState()
+    act(() => abilityConfirmButton()?.click())
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(submit).toHaveBeenCalledTimes(1)
+    // `toBe`, not `toEqual`: the exact object out of `legal`, and the SECOND Consume option — so a
+    // surface that submitted "the first candidate for that card" would fail here.
+    expect(submit.mock.calls[0]![0]).toBe(CONSUME_UNIT_CMD)
+    // Read-only in live mode — the reseed is the only writer of combatStore (README E2).
+    expect(useCombatStore.getState()).toBe(beforeStore)
+  })
+
+  it('Cancel submits nothing and clears the selection', () => {
+    const legal = [PASS_CMD, USE_ABILITY_CMD]
+    const { submit } = goLive(legal)
+    useStartOfBattleAbilityStore.setState({ selectedKey: keyFor(legal, USE_ABILITY_CMD) })
+    useCombatStore.setState(
+      completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'DEFENDER' }),
+    )
+    mount(<CombatCommands />)
+
+    act(() => abilityCancelButton()?.click())
+    expect(submit).not.toHaveBeenCalled()
+    expect(useStartOfBattleAbilityStore.getState().selectedKey).toBeNull()
+    // …and the bar is back to its Pass state, which is the whole point of Cancel existing.
+    expect(passButton()).not.toBeNull()
+    expect(abilityConfirmButton()).toBeNull()
+  })
+
+  it('a selection whose offer is no longer legal shows NO Confirm — not one that would no-op', () => {
+    // ⚠ The one-frame window: the card surface drops a stale key in an effect, and an effect runs
+    // AFTER the render that produced it. This bar validates the key against the current offer list
+    // itself, so it can never paint a button whose click could only degrade silently.
+    goLive([PASS_CMD, USE_ABILITY_CMD])
+    useStartOfBattleAbilityStore.setState({ selectedKey: 'UseConsume|9|null' })
+    useCombatStore.setState(
+      completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'DEFENDER' }),
+    )
+    mount(<CombatCommands />)
+    expect(abilityConfirmButton()).toBeNull()
+    expect(abilityCancelButton()).toBeNull()
+    expect(passButton()).not.toBeNull()
+  })
+
+  it('a spectator gets neither Confirm nor Cancel, even with a key in the store', () => {
+    const legal = [PASS_CMD, USE_ABILITY_CMD]
+    goLive(legal)
+    useStartOfBattleAbilityStore.setState({ selectedKey: keyFor(legal, USE_ABILITY_CMD) })
+    useCombatStore.setState(
+      completeBattle({
+        step: 'START_OF_BATTLE_ABILITIES',
+        awaiting: 'DEFENDER',
+        viewer: 'p-spectator',
+      }),
+    )
+    mount(<CombatCommands />)
+    expect(abilityConfirmButton()).toBeNull()
+    expect(abilityCancelButton()).toBeNull()
+    expect(passButton()).toBeNull()
+    // Still information: the status line is unchanged for a spectator.
+    expect(statusText()).toBe('Defender (Arcturus): use or pass start-of-battle abilities')
+  })
+
+  it('mock mode is unchanged — no ability buttons and no hint, whatever the store holds', () => {
+    goMock()
+    useStartOfBattleAbilityStore.setState({ selectedKey: 'UseStartOfBattleAbility|7|' })
+    useCombatStore.setState(
+      completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'DEFENDER' }),
+    )
+    mount(<CombatCommands />)
+    expect(abilityConfirmButton()).toBeNull()
+    expect(abilityCancelButton()).toBeNull()
+    expect(hintText()).toBeNull()
+    expect(statusText()).toBe('Defender (Arcturus): use or pass start-of-battle abilities')
+  })
+
+  it('a legal ability no longer lights the stall banner — the notice it replaces is gone', () => {
+    // Before this task these four types were CONSOLE_ONLY, so the banner *would* have named them —
+    // except that at step 2 the arm-2 filter suppressed it (Pass always makes
+    // `combatHasDrivableAction()` true). Neither the banner nor a tile: that was the defect.
+    goLive([PASS_CMD, USE_ABILITY_CMD])
+    useCombatStore.setState(
+      completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'DEFENDER' }),
+    )
+    mount(<CombatCommands />)
+    expect(stallItems()).toEqual([])
+  })
+
+  it('the waiting line never appears while an ability decision is on the table', () => {
+    // `waiting` used to fire whenever there was no Pass candidate and no Confirm — which would now
+    // include the frame where the player has a tile selected and is looking at Confirm/Cancel.
+    const legal = [USE_ABILITY_CMD] // no Pass candidate for this seat
+    goLive(legal)
+    useStartOfBattleAbilityStore.setState({ selectedKey: keyFor(legal, USE_ABILITY_CMD) })
+    useCombatStore.setState(
+      completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'DEFENDER' }),
+    )
+    mount(<CombatCommands />)
+    expect(abilityConfirmButton()).not.toBeNull()
+    expect(waitingText()).toBeNull()
+  })
+})

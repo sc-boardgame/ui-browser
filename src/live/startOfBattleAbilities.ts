@@ -220,7 +220,7 @@ export function startOfBattleOffersFromLegal(
     if (seenKeys.has(key)) continue
     const label = labelCommand(c, ctx)
     // Rule 1 — indistinguishable duplicates. See the header for the payment-pair case this covers.
-    const shownAs = `${id} ${label}`
+    const shownAs = `${id}\n${label}`
     if (seenCardAndLabel.has(shownAs)) continue
     seenKeys.add(key)
     seenCardAndLabel.add(shownAs)
