@@ -1796,6 +1796,36 @@ export const VIEWPORT_DRIVEN_BATTLE_COMMANDS: ReadonlySet<string> = new Set([
   // whole answer; there is no picker/chooser hop to build, unlike R.3's retreat fast path.
   'WithdrawCloakedUnit',
   'DeclineCloakWithdrawal',
+  // ⭐ Step 2's four CARD-BEARING abilities, MOVED here from `CONSOLE_ONLY_BATTLE_COMMANDS` (the
+  // start-of-battle ability card surface task). Maintainer report: *"in the combat ui [start-of-
+  // battle abilities] should be shown in the buttonarea (which doesn't work, there are never
+  // options)"* — and this table is precisely why there never were any. Nothing in the viewport
+  // could issue these, so `CombatCommands.tsx` had exactly one step-2 control (Pass); and because
+  // Pass is ALWAYS legal for the awaited seat at step 2, `combatHasDrivableAction()` is always
+  // `true` there, so that bar's arm-2 filter dropped even the stall row that would have named the
+  // feature. The result on screen was a bar saying "use or pass start-of-battle abilities" beside a
+  // single Pass button, with the abilities the server was actively offering nowhere at all.
+  //
+  // Their old console-only rationale was *"both carry a payment/card choice the console's editor
+  // owns"*. The card choice is now this viewport's own — `hud/combat/CombatStartOfBattleAbilities
+  // .tsx` renders ONE TILE PER LEGAL COMMAND (`live/startOfBattleAbilities.ts`), so a Consume with
+  // several destroyable units and a Retreat card with several destinations are separate tiles
+  // rather than a composed field, and every submit stays verbatim: nothing here builds a step-2
+  // command, it only selects one out of `legal`. The PAYMENT choice is deliberately NOT taken over
+  // — see that module's header for the one recorded consequence (two `UseStartOfBattleAbility`
+  // candidates that differ only in payment are indistinguishable to `labelCommand`, so the surface
+  // collapses them to the engine's canonical worker payment and the console remains the way to pay
+  // with `RES-BW-105` resource tokens).
+  //
+  // ⚠ Same reasoning as `Retreat`'s own move (R.1), and it matters for the same reason: this table
+  // and the stall banner render on the SAME surface, so leaving these here would print "use a
+  // start-of-battle ability — use the console panel" directly beside working tiles for that very
+  // ability. They render under exactly the same condition (`legal` holds the command for this
+  // seat), so there is no window in which neither exists.
+  'UseStartOfBattleAbility',
+  'UseConsume',
+  'UseEventCardStartOfBattleAbility',
+  'UseRetreatEventCard',
 ])
 
 /** Where a command this viewport cannot issue *can* be issued. Two values, because `Retreat` is the
@@ -1823,13 +1853,12 @@ export type BattleCommandSurface = 'console' | 'map'
 export const CONSOLE_ONLY_BATTLE_COMMANDS: Readonly<
   Record<string, { label: string; where: BattleCommandSurface }>
 > = {
-  // Step 2's other two options — both carry a payment/card choice the console's editor owns.
-  UseStartOfBattleAbility: { label: 'use a start-of-battle ability', where: 'console' },
-  UseEventCardStartOfBattleAbility: {
-    label: "use an Event card's start-of-battle ability",
-    where: 'console',
-  },
-  UseConsume: { label: 'use Consume', where: 'console' },
+  // ⚠ Step 2's four card-bearing abilities — `UseStartOfBattleAbility`, `UseConsume`,
+  // `UseEventCardStartOfBattleAbility`, `UseRetreatEventCard` — USED to be here (the first three at
+  // the head of this table, the fourth at its foot). All four are now in
+  // `VIEWPORT_DRIVEN_BATTLE_COMMANDS`; see their entry there for the maintainer report that moved
+  // them and why keeping them here would have printed "use the console panel" beside a working
+  // tile for the very same ability.
   // Steps 4/5 — the from-deck placement (KEY-BG-050's Cancel replacement also reaches it).
   PlaceCombatCardFromDeck: { label: 'place a combat card from your deck', where: 'console' },
   // Step 7's pending-decision facets (doc 01 §A.3) that stay here.
@@ -1859,7 +1888,6 @@ export const CONSOLE_ONLY_BATTLE_COMMANDS: Readonly<
   // a future battle command with a genuine map destination is the next candidate, and deleting a
   // union member to re-add it is churn. A row's `where` is still asserted per-row by
   // `commandBridge.test.ts`.
-  UseRetreatEventCard: { label: 'use a retreat Event card', where: 'console' },
 }
 
 /** One row of the stall banner: the offered command's type, what it asks in plain words, and which
@@ -2626,4 +2654,44 @@ export function matchRelocateUnitsDrop(
     }
   }
   return match(composed)
+}
+
+// ── Combat step 2: the card-bearing start-of-battle abilities ─────────────────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
+// below; nothing above this line is touched except the two allowlist tables, which is the whole
+// point of the change (see `VIEWPORT_DRIVEN_BATTLE_COMMANDS`'s own step-2 block for the maintainer
+// report and the measured reason those four types were unreachable).
+//
+// **This is a re-export, not a second derivation.** The classification itself — which command types
+// are card-shaped, which UI `CardId` each names, how a tile is keyed and captioned — lives in the
+// pure `live/startOfBattleAbilities.ts`, and that module is where the reasoning is written down. A
+// matcher lives HERE because that is where every other gesture→command lookup in this repo lives,
+// and because `liveGestures.ts` reaches the command layer through this file by convention. It adds
+// exactly one thing of its own: the `GestureMatch` shape, so the caller sees the same
+// `candidates`/`needsConfirm` pair every other gesture does.
+//
+// ⚠ `needsConfirm` comes out `true` for `UseStartOfBattleAbility` — `COMMAND_SPECS` declares
+// `editable: ['payment']` on it. The caller deliberately does NOT route it through the console's
+// confirm/editor flow, for the SAME documented reason `matchPurchaseTechnology`'s own doc comment
+// gives: the surface that asked the question is this viewport, and handing the answer to the
+// console panel would be both the wrong flow and a console redirect (README §5, decision 5). The
+// payment is the server's own, submitted verbatim; nothing here edits it.
+import { startOfBattleOffersFromLegal } from './startOfBattleAbilities'
+import type { LabelCtx } from 'sc-console/core'
+
+/**
+ * The legal start-of-battle ability commands for this seat, one candidate per TILE the card surface
+ * will render — `legal`'s own order, indistinguishable duplicates already collapsed.
+ *
+ * Presence-only in the same sense `matchPassStartOfBattleAbilities` is: it filters `legal` and
+ * translates nothing. Whose turn it is, whether step 2 is open, and whether the viewer is a
+ * spectator are all questions this never asks — an empty result covers every one of them, honestly
+ * and indistinguishably (decision D1).
+ */
+export function matchStartOfBattleAbilities(
+  legal: readonly Command[],
+  ctx: LabelCtx,
+): GestureMatch {
+  return match(startOfBattleOffersFromLegal(legal, ctx).map((o) => o.command))
 }

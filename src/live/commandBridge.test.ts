@@ -3406,3 +3406,73 @@ describe('matchRelocateUnitsDrop (Iteration 12, M7 — Surprise Assault)', () =>
     expect(relocateMatches.every((c) => c['@type'] === 'PlayEventCard' || c['@type'] === 'ResolveDrawnEventCard')).toBe(true)
   })
 })
+
+// ── Combat step 2: the card-bearing start-of-battle abilities ─────────────────────────────────
+// Own import line, own `describe` block at the bottom of this file, added ADDITIVELY per this
+// file's append-only rule. Nothing above this line is touched: the union-equality drift alarm and
+// the disjointness alarm both still pass unedited, because the four types MOVED between the two
+// tables rather than being added to or removed from their union.
+import { matchStartOfBattleAbilities } from './commandBridge'
+
+describe('step 2’s four card-bearing abilities are viewport-driven, not console-only', () => {
+  const FOUR = [
+    'UseStartOfBattleAbility',
+    'UseConsume',
+    'UseEventCardStartOfBattleAbility',
+    'UseRetreatEventCard',
+  ] as const
+
+  it.each(FOUR)('%s is in VIEWPORT_DRIVEN_BATTLE_COMMANDS and not in CONSOLE_ONLY', (type) => {
+    // ⚠ CORRECTION. All four used to be CONSOLE_ONLY, on the grounds that they *"carry a
+    // payment/card choice the console's editor owns"*. The CARD choice is now this viewport's own
+    // (`hud/combat/CombatStartOfBattleAbilities.tsx`, one tile per legal command); the payment
+    // choice deliberately is not, and the one consequence of that is recorded in
+    // `live/startOfBattleAbilities.ts`'s header.
+    expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has(type)).toBe(true)
+    expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, type)).toBe(false)
+  })
+
+  it('a legal start-of-battle ability therefore never lights the stall banner', () => {
+    // The end-to-end consequence, asserted through the function `CombatCommands.tsx` actually calls
+    // — so a future re-classification cannot pass the row-level assertions above while still
+    // printing "use the console panel" beside a working tile. This is the defect that was on
+    // screen: at step 2 the banner was ALSO suppressed by the arm-2 filter (Pass always makes
+    // `combatHasDrivableAction()` true there), so the player saw neither a tile nor a pointer.
+    const legal = [
+      cmd({ '@type': 'UseStartOfBattleAbility', player: 'raynor', order: anyOrder, ability: 7, payment: [] }),
+      cmd({ '@type': 'UseConsume', player: 'raynor', order: anyOrder, ability: 9, unitToDestroy: null }),
+      cmd({ '@type': 'UseEventCardStartOfBattleAbility', player: 'raynor', order: anyOrder, card: 12 }),
+      cmd({ '@type': 'UseRetreatEventCard', player: 'raynor', order: anyOrder, card: 3, destAreaIndex: 1 }),
+    ]
+    expect(undrivenBattleCommands(legal)).toEqual([])
+  })
+
+  it('matchStartOfBattleAbilities selects the server’s own commands, verbatim and in order', () => {
+    const a = cmd({ '@type': 'UseStartOfBattleAbility', player: 'raynor', order: anyOrder, ability: 7, payment: [] })
+    const b = cmd({ '@type': 'UseEventCardStartOfBattleAbility', player: 'raynor', order: anyOrder, card: 12 })
+    const pass = cmd({ '@type': 'PassStartOfBattleAbilities', player: 'raynor', order: anyOrder })
+    const { candidates } = matchStartOfBattleAbilities([pass, a, b], {})
+    // `toBe` per element: these are the exact objects out of `legal`, never rebuilt.
+    expect(candidates).toHaveLength(2)
+    expect(candidates[0]).toBe(a)
+    expect(candidates[1]).toBe(b)
+  })
+
+  it('offers nothing when `legal` holds no ability — Pass alone is not a tile', () => {
+    const pass = cmd({ '@type': 'PassStartOfBattleAbilities', player: 'raynor', order: anyOrder })
+    expect(matchStartOfBattleAbilities([pass], {}).candidates).toEqual([])
+    expect(matchStartOfBattleAbilities([], {}).candidates).toEqual([])
+  })
+
+  it('needsConfirm is honestly true for the payment-bearing type — the caller ignores it on purpose', () => {
+    // `COMMAND_SPECS.UseStartOfBattleAbility.editable === ['payment']`, so the shared `match()`
+    // reports `needsConfirm`. `liveGestures.submitCombatStartOfBattleAbility` deliberately does NOT
+    // route through the console confirm flow — same documented reason `matchPurchaseTechnology`'s
+    // caller gives. Pinned so the honesty of the flag and the deliberateness of ignoring it stay
+    // two separate, visible facts.
+    const a = cmd({ '@type': 'UseStartOfBattleAbility', player: 'raynor', order: anyOrder, ability: 7, payment: [] })
+    expect(matchStartOfBattleAbilities([a], {}).needsConfirm).toBe(true)
+    const b = cmd({ '@type': 'UseEventCardStartOfBattleAbility', player: 'raynor', order: anyOrder, card: 12 })
+    expect(matchStartOfBattleAbilities([b], {}).needsConfirm).toBe(false)
+  })
+})
