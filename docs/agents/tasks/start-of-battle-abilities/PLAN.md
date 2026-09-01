@@ -154,3 +154,51 @@ Two rules keep that honest:
    a spectator gets none of the three.
 
 `npx vitest run` must stay fully green — 332 files / 7358 tests at baseline.
+
+---
+
+## 4. As implemented
+
+Landed as planned, with four notes where the code says something the plan did not.
+
+1. **The button area keeps Pass.** The plan's §2.3 table already said so; recording it here because
+   it is the one place the implementation reads against the maintainer's literal words (*"the button
+   area should only be used for Cancel / Confirm"*). `PassStartOfBattleAbilities` is the engine's own
+   decline and the ONLY way step 2 ever closes — `battleInitEvents` opens it awaiting the attacker
+   and `closeStartOfBattleTurn` only advances on an act, with no auto-skip — so removing it would
+   make a live battle unfinishable from the viewport. It shows while nothing is selected, steps
+   aside the moment a tile is, and Cancel is what gets back to it.
+
+2. **The hint reads the hide flag.** *"Or select the card above"* is a false statement once the
+   player has put the cards away, so `CombatCommands` reads the same `hidden` bit the toggle writes
+   and says *"Or show the 2 cards above"* instead.
+
+3. **The `vh` coefficient is 0.28, not a round 0.30.** The surface floats between the header band
+   and the hands band plus the button area's allowance, so the strip it gets is well under the
+   viewport height; at 852×393 a 0.30 card filled that strip exactly. Both the phone and the desktop
+   case are now asserted against the same insets the stylesheet uses, so a retune that makes a tile
+   taller than its container fails a test rather than shipping.
+
+4. **`CombatCommands`'s own live-import assertion was narrowed.** It allowed exactly
+   `liveGestures`/`liveReact`/`commandBridge`, as a proxy for its real rule — never a live overlay
+   *component* (`live/hud/CommandsArea.tsx`, which that file's H4 header argues at length is not
+   reusable here). A live-local `*Store` is data, not UI, and `hud/event/EventCardTray.tsx` already
+   takes exactly that edge to `live/hud/eventCardPlayStore`. The rule is now stated as what it always
+   meant, with a second assertion pinning the component half directly.
+
+Two housekeeping items the change required: the new stylesheet is registered with
+`phoneViewport.test.ts`'s breakpoint sweep and `touchAction.test.ts`'s scroll-container sweep (both
+are two-sided — an unregistered file fails them). And a NUL byte that had been written in place of a
+space in two string separators was replaced; behaviourally identical, not something to leave in a
+source file.
+
+**Docs updated in the same change:** `docs/design/ui-design/15-combat-viewport.md` gains §15.16 and
+has its §15.9/§15.11/§15.13 corrected (§15.13's console-only list was already stale about the
+cloak-withdrawal pair; that is noted rather than silently rewritten), and
+`docs/design/ui-design/10-known-limitations.md` records the payment limitation and the three step-2
+commands `ui-console`'s wire model does not carry at all.
+
+**Verification:** `npx vitest run` — 335 files, 7437 tests, all green (7358 at baseline);
+`npx tsc` clean on both projects; `oxlint` clean. Every new behavioural test was mutation-checked —
+break the id namespacing, the stale-selection drop, the hide self-heal, the selected-key validation
+or the Pass gate, and a named test fails.

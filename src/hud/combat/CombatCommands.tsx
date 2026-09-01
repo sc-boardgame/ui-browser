@@ -491,6 +491,10 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
   // 2, because nothing ever writes the store there.
   const selectedAbilityKey = useStartOfBattleAbilityStore((s) => s.selectedKey)
   const clearAbilitySelection = useStartOfBattleAbilityStore((s) => s.clearSelection)
+  // The card surface's own show/hide flag, read here for ONE reason: the hint below says where to
+  // look, and "the card above" is a false statement while the cards are hidden. Reading the flag is
+  // cheaper — and more honest — than a hint that points at something the player has put away.
+  const abilitiesHidden = useStartOfBattleAbilityStore((s) => s.hidden)
 
   // [this task] The terminal latch, above everything else this component would otherwise compute.
   // Once the battle has left the wire, `state` is frozen on the pre-cascade frame (this file's own
@@ -629,9 +633,11 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
           </button>
           {abilityOffers.length > 0 && (
             <div className="hud-combat-commands__hint">
-              {abilityOffers.length === 1
-                ? 'Or select the card above to use its ability.'
-                : `Or select one of the ${abilityOffers.length} cards above to use its ability.`}
+              {abilitiesHidden
+                ? `Or show the ${abilityOffers.length === 1 ? 'card' : `${abilityOffers.length} cards`} above to use an ability.`
+                : abilityOffers.length === 1
+                  ? 'Or select the card above to use its ability.'
+                  : `Or select one of the ${abilityOffers.length} cards above to use its ability.`}
             </div>
           )}
         </>

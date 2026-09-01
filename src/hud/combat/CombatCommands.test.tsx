@@ -1215,6 +1215,19 @@ describe('step 2 — Confirm/Cancel for a selected start-of-battle ability', () 
     expect(hintText()).toBeNull()
   })
 
+  it('the hint points at the toggle instead of the cards while they are hidden', () => {
+    // "the card above" is a false statement once the player has put the cards away — the hint
+    // reads the same `hidden` flag the card surface's toggle writes, so it can never describe a
+    // row that is not on screen.
+    goLive([PASS_CMD, CONSUME_WORKER_CMD, CONSUME_UNIT_CMD])
+    useStartOfBattleAbilityStore.setState({ hidden: true })
+    useCombatStore.setState(
+      completeBattle({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'DEFENDER' }),
+    )
+    mount(<CombatCommands />)
+    expect(hintText()).toBe('Or show the 2 cards above to use an ability.')
+  })
+
   it('with a tile selected: Confirm + Cancel, and Pass steps aside', () => {
     const legal = [PASS_CMD, USE_ABILITY_CMD]
     goLive(legal)

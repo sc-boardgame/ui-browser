@@ -308,6 +308,27 @@ against the landed code):
   [`15-combat-viewport.md`](./15-combat-viewport.md). A small, named set of battle commands still
   routes through the console by deliberate design (a payment/card-set choice the console's editor
   owns, or `WithdrawCloakedUnit`'s destination-not-unit shape) — §15.9/§15.13 of that doc list them.
+  **That set has shrunk twice since:** the cloak-withdrawal pair grew its own map-pick surface, and
+  step 2's four card-bearing ability commands (`UseStartOfBattleAbility`, `UseConsume`,
+  `UseEventCardStartOfBattleAbility`, `UseRetreatEventCard`) moved to a viewport card surface —
+  §15.16. Before that surface existed the viewport offered **no** way to use a start-of-battle
+  ability at all, and did not even name one: the stall banner is suppressed whenever a driveable
+  command is also legal, and `PassStartOfBattleAbilities` always is at step 2.
+- **A start-of-battle ability is always paid with the canonical worker payment.**
+  `LegalCommandGenerator.paymentOptions` can offer one `UseStartOfBattleAbility` twice — worker
+  payment and token-assisted (`RES-BW-105`) — and `labelCommand` renders both identically, so the
+  card surface collapses them to the engine's own first candidate rather than showing two tiles a
+  player cannot tell apart. **Paying with resource tokens stays a console-panel action.** Closing
+  this means captioning the two apart, which means summing a `PaymentWire` client-side on a combat
+  command — see `live/startOfBattleAbilities.ts`'s header for why that line was not crossed for a
+  Brood War-only nicety.
+- **Three step-2 commands cannot be reached from anywhere in this repo.** `UseGuardToken`,
+  `UseHeroStartOfBattleAbility` (both Brood War) and `ChooseStartOfBattleForcedDestroyTarget` are
+  absent from `ui-console`'s wire model entirely — no `Command` variant, no `COMMAND_SPECS` entry,
+  no `commandsArea.ts` exclusion — so neither the console nor the viewport can compose, label or
+  even classify one. They surface as an unrecognised type in `undrivenBattleCommands`' arm 4, which
+  is the honest degrade, but a Brood War game that reaches one has no way to answer it. Closing this
+  starts upstream, in `ui-console`'s command model.
 - **Setup's `PlacePlanet`/`PlaceZAxisRoute`/`PlaceStartingForces` stay console-only.** The map
   *renders* the growing galaxy live as the console places tiles (`src/live/projection/
   galaxyLayout.ts`), but placing a planet, a z-axis route, or starting forces has no map gesture —
