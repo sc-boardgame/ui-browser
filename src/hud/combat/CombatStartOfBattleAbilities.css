@@ -1,0 +1,166 @@
+/*
+ * CombatStartOfBattleAbilities.css — the step-2 card surface's own skin.
+ *
+ * `.hud-combat-sob` is a click-through frame filling `.hud-combat__chrome` (which is itself
+ * `pointer-events: none`, so each interactive piece re-enables it on itself — the convention every
+ * HUD panel in this tree follows). It takes NO flex flow space and is not a sixth band (H7): it is
+ * absolutely positioned, exactly like `.hud-combat__commands` beside it.
+ *
+ * ## Two independently-anchored pieces, deliberately
+ *
+ * The toggle is pinned under the header band; the card stack fills the free strip between the
+ * header and the hands band. They are NOT a single centred flex column, and that is the one
+ * structural decision in this file: `EventCardTray.css`'s own defect note records what happens when
+ * they are — the toggle's on-screen position becomes a function of the row's height, so it slides
+ * whenever the row wraps to a second line and re-centres itself the moment the row is hidden, which
+ * is precisely when the player is looking for it.
+ *
+ * ## Why the stack stops above the hands band
+ *
+ * `--combat-hands-h` is band 5, the viewer's own hand, and `.hud-combat__commands` floats 12px above
+ * the viewport's bottom edge in front of it. A card stack that ran to the bottom would cover the
+ * Confirm/Cancel buttons that act on the very tile being clicked. `--combat-hands-h` plus a fixed
+ * allowance for the button area is the bound; both are read from the tokens `combatBandVars()`
+ * already publishes on `.hud-combat`, never re-derived here.
+ *
+ * ## Mobile
+ *
+ * The TILE width is arithmetic in TypeScript (`combatAbilityCardLayout.ts` — `<Card>`'s width is a
+ * px number and cannot come from a media query). What is left for CSS is the INSETS, and those use
+ * the one licensed width gate, `PHONE_MEDIA_QUERY` (`hud/common/phoneViewport.ts`), spelled
+ * VERBATIM below — `phoneViewport.test.ts` reads every `@media` block in `src/**` that uses those
+ * numbers and asserts they agree with the TypeScript constants. On a phone the header/hands bands
+ * are proportionally taller, so the stack gets tighter padding and a smaller gap rather than a
+ * different layout.
+ */
+
+.hud-combat-sob {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Pinned just under band 1 (the combat header), independent of whether — or how tall — the card
+   row is. `--combat-header-h` is `combatBandVars()`'s own token, set on `.hud-combat`. */
+.hud-combat-sob__toggle {
+  position: absolute;
+  top: calc(var(--combat-header-h) + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  background: rgba(18, 22, 28, 0.9);
+  color: #e8edf2;
+  border: 1px solid rgba(120, 140, 160, 0.5);
+  border-radius: 6px;
+  padding: 6px 14px;
+  font: 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+/* Touch has no hover — wrapped so a tap never leaves this state stuck (the iteration-13 M5 rule
+   every hoverable control in this tree follows). */
+@media (hover: hover) {
+  .hud-combat-sob__toggle:hover {
+    background: rgba(40, 50, 62, 0.95);
+  }
+}
+
+/* The free vertical strip: below the header band and its toggle, above the hands band and the
+   floating button area. `overflow-y: auto` is a no-op whenever the row already fits (the desktop
+   case), and `touch-action: pan-y` makes a vertical finger-drag scroll this stack rather than fall
+   through to the scene underneath — this is a NEW scroll container, so it owns that declaration. */
+.hud-combat-sob__stack {
+  position: absolute;
+  top: calc(var(--combat-header-h) + 44px);
+  bottom: calc(var(--combat-hands-h) + 96px);
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  touch-action: pan-y;
+  pointer-events: none;
+  padding: 0 12px;
+  box-sizing: border-box;
+}
+
+.hud-combat-sob__row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  max-width: 100%;
+  /* The row is the one piece that must receive clicks; everything around it stays transparent so a
+     press beside the cards still reaches the scene. */
+  pointer-events: auto;
+  /* `margin: auto` inside a `justify-content: center` flex column keeps a SHORT row centred while
+     letting a tall, wrapped one start at the top of the scroll area instead of overflowing both
+     ends of it. */
+  margin: auto 0;
+}
+
+.hud-combat-sob__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  border-radius: 6px;
+  /* A transparent ring at rest, so selecting a tile does not shift the row's layout by 2px per
+     side — the outline is drawn, not added. */
+  outline: 2px solid transparent;
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  .hud-combat-sob__tile:hover {
+    outline-color: rgba(159, 208, 255, 0.5);
+  }
+}
+.hud-combat-sob__tile:focus-visible {
+  outline-color: rgba(159, 208, 255, 0.8);
+}
+
+.hud-combat-sob__tile--selected,
+.hud-combat-sob__tile--selected:focus-visible {
+  outline-color: rgba(159, 208, 255, 0.95);
+}
+
+/* The per-tile caption — rendered only for a card that contributes several tiles (a Consume with
+   more than one destroyable unit, a Retreat card with more than one destination). Bounded to the
+   tile's own width so a long console label wraps under the card instead of widening the row. */
+.hud-combat-sob__detail {
+  max-width: 100%;
+  color: #cdd6e0;
+  font: 11px/1.35 system-ui, sans-serif;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* Phone — tighter insets and gap, same layout. `PHONE_MEDIA_QUERY` verbatim (see this file's
+   header); at the 1280×720 desktop reference it never matches, so desktop is untouched. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .hud-combat-sob__toggle {
+    top: calc(var(--combat-header-h) + 4px);
+    padding: 5px 10px;
+    font-size: 11px;
+  }
+
+  .hud-combat-sob__stack {
+    top: calc(var(--combat-header-h) + 34px);
+    bottom: calc(var(--combat-hands-h) + 74px);
+    padding: 0 6px;
+  }
+
+  .hud-combat-sob__row {
+    gap: 8px;
+  }
+
+  .hud-combat-sob__detail {
+    font-size: 10px;
+  }
+}

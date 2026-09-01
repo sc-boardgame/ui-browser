@@ -231,3 +231,72 @@
     background: rgba(90, 130, 170, 0.55);
   }
 }
+
+/*
+ * [start-of-battle abilities task] Step 2's Confirm/Cancel pair, and the hint beside Pass.
+ *
+ * The TILES are one component over (`CombatStartOfBattleAbilities.tsx` / `.css`); this bar owns
+ * only the two buttons that act on whichever tile is selected — the maintainer's own division:
+ * *"The button area should only be used for Cancel / Confirm (if there are cards to choose / a card
+ * is selected)."*
+ *
+ * Both sit INSIDE `.hud-combat__commands`, which is already `position: absolute` and takes no flex
+ * flow space, so nothing here adds a band, changes a band height or touches `--combat-hands-h`
+ * (H7). The panel's own `max-width: min(60vw, 360px)` — narrower still on a phone, unchanged by
+ * this task — still bounds them.
+ *
+ * `__ability-confirm` gets its OWN class rather than reusing `__confirm`, even though it wears the
+ * identical skin: the two can never be on screen together (`showConfirm` is the three confirm
+ * STEPS, and step 2 is not one of them), so sharing a class would cost nothing at runtime — but it
+ * would make every test and every future reader ask "which Confirm is this?" of a selector that
+ * cannot answer. The skin is duplicated, the identity is not.
+ */
+.hud-combat-commands__ability-confirm {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  background: rgba(90, 130, 170, 0.35);
+  color: #e8edf2;
+  border: 1px solid rgba(120, 140, 160, 0.4);
+  border-radius: 4px;
+  padding: 8px 12px;
+  font: 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+@media (hover: hover) {
+  .hud-combat-commands__ability-confirm:hover {
+    background: rgba(90, 130, 170, 0.55);
+  }
+}
+
+/* Cancel is a secondary action — the same shape and size as Confirm (it must be as easy to hit on a
+   phone) but visually quieter, so the pair reads as "do it / back out" rather than two equals. */
+.hud-combat-commands__ability-cancel {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  background: rgba(60, 68, 78, 0.5);
+  color: #cdd6e0;
+  border: 1px solid rgba(120, 140, 160, 0.3);
+  border-radius: 4px;
+  padding: 8px 12px;
+  font: 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .hud-combat-commands__ability-cancel:hover {
+    background: rgba(80, 90, 102, 0.6);
+  }
+}
+
+/* "Or select one of the 3 cards above to use its ability." — information, dimmer than an
+   affordance, same weight as the waiting line it sits beside in the same panel. Rendered only while
+   Pass is showing AND something is on offer, so it never describes an empty screen. */
+.hud-combat-commands__hint {
+  color: #9aa8b6;
+  font: 11px/1.4 system-ui, sans-serif;
+  text-align: center;
+}

@@ -4287,3 +4287,83 @@ export function toggleHandDiscardPick(id: number): boolean {
 export function clearHandDiscardPicks(): void {
   useHandDiscardStore.getState().clear()
 }
+
+// ── Combat step 2: the card-bearing start-of-battle abilities ─────────────────────────────────
+//
+// APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
+// below; nothing above this line is touched.
+//
+// **What this adds is one presence check and one verbatim submit** — the same two operations the
+// S.3 Pass section above already contributes, for the four commands that share step 2 with it.
+// Nothing here derives legality, an actor, a payment or a quantity: the tile list is a pure
+// function of `legal` (`live/startOfBattleAbilities.ts`) and Confirm submits the object that came
+// off the wire.
+//
+// **The three gates, and why each is here rather than in the pure module.** `liveModeActive()`
+// (mock's viewport is client-local and has no server offers); `isSpectator` (a spectator gets no
+// affordance at all, never a disabled one — `CombatCommands.tsx`'s standing rule for every battle
+// command, applied at the source so the tiles and the buttons can never disagree about it); and
+// nothing else. In particular there is **no step check**: an offer exists exactly when `legal`
+// holds the command, which at step 2 is the only time the engine ever offers one
+// (`LegalCommandGenerator`'s four generators all gate on `openAwaitedBattleFrame(...,
+// START_OF_BATTLE_ABILITIES)`). Re-asking that question here would be this repo re-deriving a rule
+// the server already answered — the exact thing `useGrantedUnitOffers`'s header forbids one phase
+// over.
+import { offerByKey, projectStartOfBattleOffers, startOfBattleOffersFromLegal } from './startOfBattleAbilities'
+import type { StartOfBattleAbilityCard, StartOfBattleOffer } from './startOfBattleAbilities'
+import { useStartOfBattleAbilityStore } from './hud/startOfBattleAbilityStore'
+import { isSpectator } from '../state/combatModel'
+import { useCombatStore } from '../state/combatStore'
+
+/** Stable empty result — a fresh `[]` per call would allocate on every mock-mode render, and this
+ *  is read from a hook that runs on every combat re-render (H3's discipline, applied to a value). */
+const NO_ABILITY_OFFERS: readonly StartOfBattleOffer[] = []
+
+/**
+ * Every start-of-battle ability the server is offering this seat right now, one entry per tile.
+ *
+ * `[]` in mock mode, with no `legal`, for a spectator, and — indistinguishably, decision D1 — when
+ * it is simply the other side's turn or step 2 is over. The surface renders nothing in all of them,
+ * which is the right answer in all of them.
+ */
+export function combatStartOfBattleOffers(): readonly StartOfBattleOffer[] {
+  if (!liveModeActive()) return NO_ABILITY_OFFERS
+  const { legal } = useLiveStore.getState()
+  if (!legal) return NO_ABILITY_OFFERS
+  // A spectator is neither the attacker nor the defender (`state/combatModel.ts`). The server would
+  // never offer him one of these anyway — every generator is `openAwaitedBattleFrame`-gated — so
+  // this is belt-and-braces at the one place both readers share, not a legality re-derivation.
+  if (isSpectator(useCombatStore.getState())) return NO_ABILITY_OFFERS
+  return startOfBattleOffersFromLegal(legal, liveLabelCtx())
+}
+
+/** The `hud/**`-facing projection of {@link combatStartOfBattleOffers} — the `Command` dropped, so
+ *  the card surface never sees one (the phase-wide `hud/**` never names `sc-console/core` rule). */
+export function combatStartOfBattleAbilities(): readonly StartOfBattleAbilityCard[] {
+  const offers = combatStartOfBattleOffers()
+  return offers.length === 0 ? EMPTY_ABILITY_CARDS : projectStartOfBattleOffers(offers)
+}
+
+const EMPTY_ABILITY_CARDS: readonly StartOfBattleAbilityCard[] = []
+
+/**
+ * Confirm: submit the offer the surface currently has selected, verbatim.
+ *
+ * The selection is re-resolved against the CURRENT `legal` at click time rather than trusting the
+ * key the render captured — the same defensive shape `toggleHandDiscardPick`/`commitSetupUnitDrop`
+ * use. A key that no longer names an offer degrades **silently** (no toast), matching every other
+ * gate-pre-checked gesture in this file: the button only renders while the offer exists, so a miss
+ * here means a reseed landed between render and click, which is not something to shout about.
+ *
+ * ⚠ `UseStartOfBattleAbility` declares `editable: ['payment']`, so `matchStartOfBattleAbilities`
+ * honestly reports `needsConfirm`. It is deliberately NOT routed through the console's confirm
+ * editor — same documented reason `submitBuildPlacement`/`matchPurchaseTechnology` give: the
+ * surface that asked the question is this viewport, and the payment being submitted is the
+ * server's own pre-filled one, untouched.
+ */
+export function submitCombatStartOfBattleAbility(): void {
+  const key = useStartOfBattleAbilityStore.getState().selectedKey
+  const offer = offerByKey(combatStartOfBattleOffers(), key)
+  if (!offer) return
+  void submitAndReport(offer.command)
+}

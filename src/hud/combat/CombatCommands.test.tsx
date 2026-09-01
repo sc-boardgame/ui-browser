@@ -589,14 +589,42 @@ describe('H4: no sc-console/core import (the boundary that actually exists)', ()
     expect(source).not.toMatch(/from\s+['"]sc-console\/core['"]/)
   })
 
-  it('reaches live/** only through the gesture/hook layer, never a live overlay component', () => {
-    // The allowed arrow, narrowly: `liveGestures`/`liveReact`/`commandBridge` (the bridge), never
-    // `live/hud/**` (which would be reusing the very component the header argues is not reusable).
+  /**
+   * ### ⚠ CORRECTION (start-of-battle abilities task) — a live-local STORE is not a live component
+   *
+   * This assertion used to allow exactly `liveGestures`/`liveReact`/`commandBridge` and nothing
+   * else, and its stated reason was the right one: never `live/hud/**`, *"which would be reusing
+   * the very component the header argues is not reusable"* (`live/hud/CommandsArea.tsx`). That
+   * reason is about a COMPONENT — which is what this test's own name says — and the allowlist was
+   * a proxy for it that happened to hold while nothing else was needed.
+   *
+   * Step 2's Confirm/Cancel pair needs one more thing: `live/hud/startOfBattleAbilityStore`, the
+   * tiny zustand slice holding which ability tile is selected. It is shared with
+   * `hud/combat/CombatStartOfBattleAbilities.tsx` precisely so the two surfaces cannot disagree
+   * about what Confirm would submit, and it is data, not UI: no JSX, no React import, no CSS.
+   *
+   * The precedent is already shipped: `hud/event/EventCardTray.tsx` takes exactly this edge to
+   * `live/hud/eventCardPlayStore` for exactly this reason (see that store's own header, which
+   * argues at length why the STORE stays in `live/hud/` while its component had to move to
+   * `hud/**`). So the rule is narrowed to what it always meant — a `*Store` module is allowed, a
+   * component is not — rather than the store being relocated to dodge a proxy.
+   */
+  it('reaches live/** only through the gesture/hook layer or a live-local store, never a live overlay component', () => {
     const liveImports = [...source.matchAll(/from\s+['"][^'"]*\/live\/([^'"]+)['"]/g)].map((m) => m[1]!)
     expect(liveImports.length).toBeGreaterThan(0)
+    const BRIDGE_LAYER = ['liveGestures', 'liveReact', 'commandBridge']
     for (const spec of liveImports) {
-      expect(['liveGestures', 'liveReact', 'commandBridge'], spec).toContain(spec)
+      const isBridgeLayer = BRIDGE_LAYER.includes(spec)
+      const isLiveLocalStore = /(^|\/)[a-zA-Z]+Store$/.test(spec)
+      expect(isBridgeLayer || isLiveLocalStore, spec).toBe(true)
     }
+  })
+
+  it('imports no live COMPONENT — the rule the assertion above is a narrowing of', () => {
+    // The thing actually forbidden: a `.tsx` under `live/hud/**`. `CommandsArea` is the named case
+    // (`CombatCommands.tsx`'s H4 header gives four reasons it cannot be reused here), but the rule
+    // is general — this bar composes no live overlay component, only values.
+    expect(source).not.toMatch(/from\s+['"][^'"]*\/live\/hud\/[A-Z][^'"]*['"]/)
   })
 })
 

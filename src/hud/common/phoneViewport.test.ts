@@ -56,6 +56,11 @@ const PHONE_STYLESHEETS: { file: string; what: string }[] = [
     what:
       'the combat button area shrinks its min/max-width — same centred, low position, much narrower footprint (live feedback, iteration 14 follow-up)',
   },
+  {
+    file: 'hud/combat/CombatStartOfBattleAbilities.css',
+    what:
+      '[start-of-battle abilities task] the step-2 ability tiles get tighter insets and gap — the TILE WIDTH itself is arithmetic in TypeScript (`combatAbilityCardLayout.ts`, since `<Card>` takes a px number and cannot read a media query), so what is left for CSS is only the free-strip insets around it',
+  },
 ]
 
 function cssFilesUnder(dir: string): string[] {

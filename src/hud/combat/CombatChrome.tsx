@@ -16,7 +16,8 @@
  * ├── <CombatModulesStrip side="viewer"/>   band 4
  * ├── <CombatHands/>                        band 5                      (C.3)
  * ├── <CombatCommands/>                     floats, no flow space       (J.1, Wave 2)
- * └── <CombatCardPreview/>                  floats, no flow space       (G.5, Wave 2)
+ * ├── <CombatCardPreview/>                  floats, no flow space       (G.5, Wave 2)
+ * └── <CombatStartOfBattleAbilities/>       floats, no flow space       (step-2 card surface)
  * ```
  *
  * **B.1 lands this once and never edits those children; whoever fills a child never edits this.**
@@ -65,6 +66,12 @@ import { CombatModulesStrip } from './CombatModulesStrip'
 import { CombatHands } from './CombatHands'
 import { CombatCommands } from './CombatCommands'
 import { CombatCardPreview } from './CombatCardPreview'
+// [start-of-battle abilities task] The step-2 card surface — a third floating child, added under
+// this file's own composition-point rule: it is listed in the table above and mounted below, and
+// this file does not reach into its render logic. It self-gates to `null` whenever the server is
+// offering this seat no start-of-battle ability, so mock mode and every step but 2 add nothing to
+// the DOM — the same "the child owns whether it appears" discipline `<CombatPanRail/>` follows.
+import { CombatStartOfBattleAbilities } from './CombatStartOfBattleAbilities'
 import { COMBAT_BATTLEFIELD_MIN_H_PX } from './combatLayout'
 
 /** Mirrors `combatLayout.ts`'s `COMBAT_BATTLEFIELD_MIN_H_PX` onto the band 3 container as an
@@ -131,6 +138,7 @@ export function CombatChrome({ panLimit, concluded }: CombatChromeProps) {
           rather than inside any one band container so they can float over the scene freely. */}
       <CombatCommands concluded={concluded} />
       <CombatCardPreview />
+      <CombatStartOfBattleAbilities />
     </div>
   )
 }

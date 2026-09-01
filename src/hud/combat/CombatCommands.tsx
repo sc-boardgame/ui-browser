@@ -269,8 +269,10 @@ import {
   combatBattlePassCandidate,
   combatHasDrivableAction,
   combatStalledOn,
+  combatStartOfBattleAbilities,
   submitCombatBattlePass,
   submitCombatConfirm,
+  submitCombatStartOfBattleAbility,
 } from '../../live/liveGestures'
 import type { UndrivenBattleCommand } from '../../live/commandBridge'
 // [this task] `CONSOLE_ONLY_BATTLE_COMMANDS` — read-only, to tell an arm-2 (hand-verified optional
@@ -278,6 +280,13 @@ import type { UndrivenBattleCommand } from '../../live/commandBridge'
 // an edit to `commandBridge.ts` — that file is under active edit elsewhere and is off-limits this
 // task; this only consumes an export it already has.
 import { CONSOLE_ONLY_BATTLE_COMMANDS } from '../../live/commandBridge'
+// [start-of-battle abilities task] Step 2's Confirm/Cancel pair. The TILES live one component over
+// (`CombatStartOfBattleAbilities.tsx`, mounted by `CombatChrome`); this bar owns only the two
+// buttons that act on whichever tile is selected, which is the maintainer's own division: *"The
+// button area should only be used for Cancel / Confirm (if there are cards to choose / a card is
+// selected)."* Both files read the SAME selection out of the same small store, so they can never
+// disagree about what Confirm would submit.
+import { useStartOfBattleAbilityStore } from '../../live/hud/startOfBattleAbilityStore'
 import './CombatCommands.css'
 
 /** *"Attacker"* / *"Defender"* — the engine's own axis, capitalised for display. */
@@ -475,6 +484,13 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
   // same discipline `useCombatUnitDraggable` follows one layer down.
   const live = useIsLiveMode()
   useLiveLegalSeq()
+  // [start-of-battle abilities task] Step 2's selection cursor, shared with the card surface that
+  // renders the tiles (`CombatStartOfBattleAbilities.tsx`). Hooks, so they run unconditionally here
+  // — above every early return below — exactly like the two above them; what is CONDITIONAL is only
+  // what is done with them further down. Both are `null`/inert in mock mode and at every step but
+  // 2, because nothing ever writes the store there.
+  const selectedAbilityKey = useStartOfBattleAbilityStore((s) => s.selectedKey)
+  const clearAbilitySelection = useStartOfBattleAbilityStore((s) => s.clearSelection)
 
   // [this task] The terminal latch, above everything else this component would otherwise compute.
   // Once the battle has left the wire, `state` is frozen on the pre-cascade frame (this file's own
@@ -549,6 +565,32 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
       : rawStall
   const canPass =
     live && state.step === 'START_OF_BATTLE_ABILITIES' && !spectating && combatBattlePassCandidate() !== null
+  // ── [start-of-battle abilities task] Step 2's Confirm/Cancel pair ────────────────────────────
+  //
+  // Both are reads of the SAME two facts the card surface renders from — the offer list and the
+  // selection cursor — so the buttons and the tiles can never disagree. Neither evaluates a rule:
+  // `combatStartOfBattleAbilities()` is a pure function of `legal` behind its own live/spectator
+  // gates (`liveGestures.ts`), and the selection is a bare store read.
+  //
+  // ⚠ The selection is validated against the CURRENT offer list here, not merely read. The card
+  // surface drops a stale key in an effect, but an effect runs AFTER the render that produced it —
+  // so for one frame after a reseed withdraws the selected offer, `selectedKey` still names it.
+  // Trusting it would paint a Confirm button whose click could only ever no-op silently, which is a
+  // worse thing to show than no button. `abilitySelected` is therefore "selected AND still on
+  // offer", and it is what both buttons are gated on.
+  //
+  // The two store reads are hooks and therefore live at the TOP of this component, above every
+  // early return (`selectedAbilityKey`/`clearAbilitySelection`); only the derivations are here.
+  // Called unconditionally — unlike `combatStalledOn()` above, this one carries its OWN
+  // `liveModeActive()` gate and returns a stable module-level empty array in mock mode
+  // (`liveGestures.ts`), so there is no `live ?` ternary to write and no second empty constant to
+  // keep in sync here.
+  const abilityOffers = combatStartOfBattleAbilities()
+  const abilitySelected =
+    selectedAbilityKey !== null && abilityOffers.some((o) => o.key === selectedAbilityKey)
+  // Nothing to choose ⇒ nothing changes about this bar at all: `canPass` alone still drives it,
+  // byte-identically to before this task, which is what every battle without a start-of-battle
+  // ability (the overwhelming majority) sees.
   // In LIVE mode the Confirm button is this seat's only when this seat is the acting side. That is a
   // read of `step` + `awaiting` (the same server state the status line already displays), never a
   // legality derivation — and it is what stops the non-acting participant from being shown a live
@@ -556,7 +598,8 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
   // stays exactly as it was.
   const showConfirm =
     confirmStep && !spectating && (!live || viewerBattleSide(state) === battleSide)
-  const waiting = live && !canPass && !showConfirm && !isResolveStep && stall.length === 0
+  const waiting =
+    live && !canPass && !showConfirm && !isResolveStep && stall.length === 0 && !abilitySelected
 
   return (
     <div className="hud-combat__commands">
@@ -568,14 +611,52 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
             : `${resolvedCount} of ${rowCount} skirmishes resolved`}
         </div>
       )}
-      {canPass && (
-        <button
-          type="button"
-          className="hud-combat-commands__pass"
-          onClick={submitCombatBattlePass}
-        >
-          Pass start-of-battle abilities
-        </button>
+      {/* [start-of-battle abilities task] Step 2's three controls, mutually exclusive by
+          construction. While a tile is selected the player is mid-decision, so the bar shows only
+          Confirm + Cancel; with nothing selected it shows Pass, which is the engine's own decline
+          and the ONLY way step 2 ever closes (`BattleDecider.java:394-405` — there is no auto-skip,
+          so both sides must act in every single battle). Cancel is what makes that reachable again
+          after a selection, which is why it is not optional — the same contract
+          `EventCardOptionsRow`'s own header states for its Cancel. */}
+      {canPass && !abilitySelected && (
+        <>
+          <button
+            type="button"
+            className="hud-combat-commands__pass"
+            onClick={submitCombatBattlePass}
+          >
+            Pass start-of-battle abilities
+          </button>
+          {abilityOffers.length > 0 && (
+            <div className="hud-combat-commands__hint">
+              {abilityOffers.length === 1
+                ? 'Or select the card above to use its ability.'
+                : `Or select one of the ${abilityOffers.length} cards above to use its ability.`}
+            </div>
+          )}
+        </>
+      )}
+      {/* No `!spectating` term here, deliberately: the gate is at the SOURCE —
+          `combatStartOfBattleOffers()` returns nothing for a spectator (`liveGestures.ts`), so
+          `abilitySelected` is already `false` for one. One gate, in the one place both this bar and
+          the card surface read through, rather than two that could drift apart. */}
+      {abilitySelected && (
+        <>
+          <button
+            type="button"
+            className="hud-combat-commands__ability-confirm"
+            onClick={submitCombatStartOfBattleAbility}
+          >
+            Use selected ability
+          </button>
+          <button
+            type="button"
+            className="hud-combat-commands__ability-cancel"
+            onClick={clearAbilitySelection}
+          >
+            Cancel
+          </button>
+        </>
       )}
       {showConfirm && (
         <>

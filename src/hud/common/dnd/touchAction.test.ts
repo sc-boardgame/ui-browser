@@ -268,6 +268,13 @@ const SCROLL_CONTAINERS: Array<{ file: string; selector: string; value: RegExp; 
   { file: 'hud/event/EventCardTray.css', selector: '.event-card-tray__stack', value: /pan-y/, note: 'event card tray — M10-owned' },
   { file: 'hud/combat/CombatStagingArea.css', selector: '.hud-combat-staging__tiles', value: /pan-x/, note: 'combat band 2 — M9-owned' },
   { file: 'hud/combat/CombatModulesStrip.css', selector: '.hud-combat-modules__row', value: /pan-x/, note: 'combat band 4 — M9-owned' },
+  // [start-of-battle abilities task] The step-2 ability tiles' stack. A NEW scroll container, so it
+  // owns its own `touch-action` from the start (the M3 onus applies to pre-existing elements only):
+  // a wrapped offer list on a phone can outgrow the free strip between the header and hands bands,
+  // and a vertical finger-drag inside it must scroll it rather than fall through to the scene.
+  // Vertical only — the row wraps rather than scrolling sideways, exactly like
+  // `.event-card-tray__stack`, whose shape and reasoning this copies.
+  { file: 'hud/combat/CombatStartOfBattleAbilities.css', selector: '.hud-combat-sob__stack', value: /pan-y/, note: 'combat step-2 ability tiles — vertical' },
   // Added when the invariant was corrected: M8's two Build overlay scroll containers, missing from
   // this sweep's "union" since M8 landed.
   // The Inventory's unit grid and Units-page roster were BOTH scroll containers here. They are not

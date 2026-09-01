@@ -1558,3 +1558,43 @@ export function useSetupAwaitingOtherPlayer(): boolean {
   if (!info) return false
   return setupAwaitingOtherPlayer(info.step, legal)
 }
+
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+// ── Combat step 2: the card-bearing start-of-battle abilities ─────────────────────────────────
+// APPEND-ONLY section — this hook and its own imports below are this task's sole addition to this
+// file; no neighbouring hook is edited and no existing import is reordered.
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+
+import { combatStartOfBattleAbilities } from './liveGestures'
+import type { StartOfBattleAbilityCard } from './startOfBattleAbilities'
+
+/**
+ * The tiles the combat viewport's step-2 card surface should render right now — a plain,
+ * `sc-console/core`-FREE list over the permitted `hud/** → live/**` edge, exactly as
+ * `useEventCardHand`/`useSetupAwaitingOtherPlayer` already are.
+ *
+ * **A presence check over `legal`, never a frame field** — `useGrantedUnitOffers`'s own rule, and
+ * the same reason: a tile exists for exactly those commands the server is offering right now, so a
+ * reseed that withdraws an offer removes its tile in the same frame the Confirm button stops being
+ * able to submit it. Empty in mock mode, for a spectator, off step 2, and when it is the other
+ * side's turn — see `combatStartOfBattleOffers`'s own header for why those are one answer.
+ *
+ * Subscribes to the legal ARRAY rather than to `useLiveLegalSeq()`: like `useGrantedUnitOffers`
+ * this derives a VALUE (it labels each offer through `sc-console/core`) rather than recomputing a
+ * boolean from `getState()`, so its dependency has to be the thing it actually reads. It also
+ * subscribes to `combatStore` for the spectator gate, which changes only on a reseed.
+ */
+export function useStartOfBattleAbilities(): readonly StartOfBattleAbilityCard[] {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  const combat = useCombatStore()
+  // Both `legal` and `combat` are read through subscriptions above purely for the re-render
+  // trigger; the ANSWER comes from the one function both this hook and the submit path call, so
+  // the tiles on screen and the command Confirm sends can never be derived two different ways.
+  void legal
+  void combat
+  if (!live) return EMPTY_START_OF_BATTLE_ABILITIES
+  return combatStartOfBattleAbilities()
+}
+
+const EMPTY_START_OF_BATTLE_ABILITIES: readonly StartOfBattleAbilityCard[] = []
