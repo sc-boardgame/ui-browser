@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Command, EventCardResolution, ResourceCardId } from 'sc-console/core'
 import { withResolutionPayment } from './commandBridge'
-import { EMPTY_PAYMENT, paymentOf } from 'sc-console/core'
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 const AC = (areaIndex: number): ResourceCardId => ({ '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex })
@@ -23,7 +22,7 @@ describe('withResolutionPayment — the generalized predicate locator (iteration
   /** One `PlayEventCard` offering to fund a `PurchaseBuildingOrModuleChoice`, alongside an
    *  unrelated resolution entry filed under the same card — the exact shape of the pre-existing
    *  "every other field survives verbatim" fixture, one resolution kind over. */
-  const playCardFundingUpgrade = (card: number, upgradeId: string, workers: unknown[] = []): Command =>
+  const playCardFundingUpgrade = (card: number, upgradeId: string, payment: unknown[] = []): Command =>
     cmd({
       '@type': 'PlayEventCard',
       player: 'p1',
@@ -35,7 +34,7 @@ describe('withResolutionPayment — the generalized predicate locator (iteration
           value: {
             '@kind': 'PurchaseBuildingOrModuleChoice',
             upgrade: { '@kind': 'Building', id: upgradeId },
-            payment: paymentOf(workers as never),
+            payment,
           },
         },
       ],
@@ -53,7 +52,7 @@ describe('withResolutionPayment — the generalized predicate locator (iteration
       typeof withResolutionPayment
     >[0]
 
-    const edited = withResolutionPayment(offered, 7, upgradeLocator('shipyard'), paymentOf([{ key: AC(3), value: 2 }]))
+    const edited = withResolutionPayment(offered, 7, upgradeLocator('shipyard'), [{ key: AC(3), value: 2 }])
 
     expect(edited['@type']).toBe('PlayEventCard')
     expect(edited.cards).toEqual([7])
@@ -62,14 +61,14 @@ describe('withResolutionPayment — the generalized predicate locator (iteration
     expect(edited.resolutions[1]!.value).toEqual({
       '@kind': 'PurchaseBuildingOrModuleChoice',
       upgrade: { '@kind': 'Building', id: 'shipyard' },
-      payment: paymentOf([{ key: AC(3), value: 2 }]),
+      payment: [{ key: AC(3), value: 2 }],
     })
   })
 
   it('leaves the command untouched when the predicate matches nothing, rather than throwing', () => {
     const offered = playCardFundingUpgrade(7, 'shipyard') as unknown as Parameters<typeof withResolutionPayment>[0]
-    expect(withResolutionPayment(offered, 7, upgradeLocator('drydock'), paymentOf([{ key: AC(0), value: 1 }]))).toEqual(offered)
-    expect(withResolutionPayment(offered, 99, upgradeLocator('shipyard'), paymentOf([{ key: AC(0), value: 1 }]))).toEqual(
+    expect(withResolutionPayment(offered, 7, upgradeLocator('drydock'), [{ key: AC(0), value: 1 }])).toEqual(offered)
+    expect(withResolutionPayment(offered, 99, upgradeLocator('shipyard'), [{ key: AC(0), value: 1 }])).toEqual(
       offered,
     )
   })
@@ -79,15 +78,15 @@ describe('withResolutionPayment — the generalized predicate locator (iteration
     // The pre-existing `string` shape means "the PurchaseTechnologyChoice entry named this" — it
     // must not accidentally match a PurchaseBuildingOrModuleChoice entry filed under the same card,
     // even when the string happens to equal the upgrade id.
-    expect(withResolutionPayment(offered, 7, 'shipyard', paymentOf([{ key: AC(0), value: 1 }]))).toEqual(offered)
+    expect(withResolutionPayment(offered, 7, 'shipyard', [{ key: AC(0), value: 1 }])).toEqual(offered)
   })
 
   it('does not mutate the offered command', () => {
     const offered = playCardFundingUpgrade(7, 'shipyard', [{ key: AC(0), value: 1 }]) as unknown as Parameters<
       typeof withResolutionPayment
     >[0]
-    withResolutionPayment(offered, 7, upgradeLocator('shipyard'), EMPTY_PAYMENT)
+    withResolutionPayment(offered, 7, upgradeLocator('shipyard'), [])
     const value = offered.resolutions[1]!.value as { payment: unknown }
-    expect(value.payment).toEqual(paymentOf([{ key: AC(0), value: 1 }]))
+    expect(value.payment).toEqual([{ key: AC(0), value: 1 }])
   })
 })

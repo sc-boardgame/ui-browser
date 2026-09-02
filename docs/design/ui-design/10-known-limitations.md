@@ -314,18 +314,17 @@ against the landed code):
   §15.16. Before that surface existed the viewport offered **no** way to use a start-of-battle
   ability at all, and did not even name one: the stall banner is suppressed whenever a driveable
   command is also legal, and `PassStartOfBattleAbilities` always is at step 2.
-- **The BW2 payment wire break went unnoticed for a whole engine milestone, because the drift alarm
-  that should have caught it is red and has been red.** `PaymentWire` stayed
-  `MapEntry<ResourceCardId, number>[]` after the engine replaced every command's bare
-  `Map<ResourceCardId,Integer>` with `Payment(workers, tokens)` — so every payment this app composed
-  was refused by the server codec and every one it read summed to zero. It is fixed now in
-  `ui-console` and here, but note what did NOT stop it: `ui-console`'s
-  `wireManifest.test.ts` ("wire-contract drift alarm (vs rulesEngine manifest)") has four failing
-  cases at HEAD, so a fifth failure was invisible; and `server`'s own
-  `CommandCodecRoundTripTest` still builds commands from a bare `Map` and therefore does not compile
-  against the current engine at all. **The `server` repo still needs that pass** — its main sources
-  are fine (the codec is reflective and never names `Payment`), but until its tests compile, the one
-  alarm positioned to catch the next wire break is off.
+- **A red cross-repo drift alarm usually means your sibling checkout moved, not that the contract
+  broke.** Two places reach for `rulesEngine` by LOCATION rather than by ref: `server`'s
+  `settings.gradle.kts` composite-builds whatever sits in a sibling `rulesEngine/` directory (the
+  `.engine-ref` SHA is read only by its Gitea workflow, so a local build can use a different engine
+  from CI), and `ui-console`'s `wireManifest.test.ts` reads that sibling's committed manifest and
+  `skipIf`s when it is absent — which it always is in CI, since `ui-browser`'s verify job checks out
+  `ui-console` and `ui-browser` and never the engine. Neither states which engine it is comparing
+  against. A checkout sitting past the pin therefore reads as a code defect: in this session it
+  produced a confident, wrong report that the payment wire shape had broken in both clients, later
+  disproved by building `server`'s `master` and `ui-console`'s `main` green against a worktree of
+  the pinned revision. Check the sibling's SHA against `server/.engine-ref` first.
 - **No test in this suite can catch an unreachable scroll container.** jsdom implements no layout, so
   `scrollHeight` and every `getBoundingClientRect` are zeroes — a surface whose content overflows out
   of reach passes every unit test. This is not hypothetical: the step-2 card surface shipped its

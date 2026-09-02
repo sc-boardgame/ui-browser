@@ -248,57 +248,46 @@ this specific mistake recurring silently, and both were mutation-checked); the r
 `verify-overflow.mjs` beside this plan, the layout-engine sibling of the two shipped
 `verify-geometry.mjs` scripts. Re-run it after touching the stylesheet or the width formula.
 
-### Adjacent finding — since FIXED, and the earlier account of it was partly wrong
+### ⚠⚠ A "defect" I reported that was not one — the workspace, not the wire
 
-**What is true.** `PaymentWire` was `MapEntry<ResourceCardId, number>[]`, which is the shape the
-engine's payment-carrying commands had *before* its BW2 milestone replaced them with
-`engine.command.Payment(Map<ResourceCardId,Integer> workers, Map<ResourceType,Integer> tokens)`.
-`rulesEngine/docs/api-reference.md`'s own status blockquote calls that *"the expansion's one
-wire-contract break"*. The server's codec is a generic reflection pass over
-`Class.getRecordComponents()`, so a two-component record encodes as `{"workers": …, "tokens": …}`
-and `IdCodec.decodeRecordObject` refuses anything else — a bare array is a `DecodeError`, i.e. HTTP
-400 on submit. So every payment `ui-console`/`ui-browser` composed was unsubmittable and every one
-they read summed to zero.
+**Recorded because the trap is reusable, and I fell in it.**
 
-**⚠ CORRECTION to the first account.** It said this was a `ui-console`-and-`ui-browser` problem.
-The drift starts one repo earlier: **`server` has not absorbed BW2 either.** Its
-`CommandCodecRoundTripTest` still constructs `Command.BuildWorkers(…, PAYMENT, …)` from a
-`private static final Map<ResourceCardId, Integer> PAYMENT`, which cannot compile against the
-current engine, and its `purchasePaymentMapEncodesAsArrayOfEntries` still asserts *"a Map must
-encode as an array of {key,value} entries"*. Its MAIN sources are unaffected — they never name
-`Payment`, because the codec is reflective — so the server still serves the new shape; it is the
-tests that are stale, which is exactly why no drift alarm fired for BW2 anywhere down the chain.
-**That repo needs its own pass, and this session could not do it**: the engine and server require a
-Java 24 toolchain and only Java 21 is installed here, so nothing Java could be compiled or run.
+I reported that `ui-console`'s `PaymentWire = MapEntry<ResourceCardId, number>[]` was stale against
+the engine's **BW2** payment refactor (`Map<ResourceCardId,Integer>` → `Payment(workers, tokens)`),
+that every payment this app composed was therefore unsubmittable, and that the `server` repo had
+not absorbed BW2 either because its `CommandCodecRoundTripTest` would not compile. I changed all
+three repos to match. **All of it was wrong.**
 
-The claim that `costFromOfferedPayment` *"throws on an object"* was also wrong — `for…of` over
-`payment ?? []` where `payment` is an object would throw, but the call sites pass it through a
-`?? []` that never fires, so it silently summed to `{0, 0}` instead. Silent, not loud, which is the
-worse of the two.
+`server/.engine-ref` pins the engine at `70a79f8`, and that is what CI checks out. At that
+revision:
 
-**This surface was and is unaffected**, which is worth being explicit about: it submits the command
-**verbatim** as it came off `legal`, so whatever shape the server sent round-trips by construction,
-and the offer key goes through `idKey`, which walks an object or an array identically.
+* `engine/command/Payment.java` **does not exist**;
+* `Command.BuildWorkers`'s component is `Map<ResourceCardId, Integer>` — a bare map, i.e. a wire
+  ARRAY;
+* the manifest reports commands 66, events 117, rejections 130, catalog schema 36 — exactly the
+  numbers the server's drift alarms already asserted.
 
-**The fix**, in the two repos with a runnable test suite:
+So `PaymentWire` was correct, the server's codec tests were correct, and the alarms were doing
+their job. Verified rather than reasoned: `server` at `origin/master` builds and tests **green**
+against a worktree of the pinned engine, and `ui-console` at `origin/main` is **840/840 green**
+against the same.
 
-* `ui-console` — `PaymentWire` is now `{workers, tokens}`, with a new `commands/payment.ts` holding
-  the shape (`paymentOf`/`workerAssignmentsOf`/`resourceTokensOf`/`EMPTY_PAYMENT`) beside
-  `paymentEditor.ts`'s semantics. Two behavioural consequences beyond the shape: `toWire` now
-  carries a seeded candidate's resource tokens through an edit instead of dropping them (dropping
-  them turns an accepted payment into `IncorrectResourcePayment`, since tokens shave their type off
-  the cost *before* the workers cover the remainder), and `paymentTotals` counts tokens (summing
-  only the workers reported a token-assisted candidate as underpaying, which printed a too-low price
-  and made `discountPayment` refuse a discount it should apply).
-* `ui-browser` — `stagedToPaymentWire` composes the new shape; `costFromOfferedPayment` reads the
-  worker half and counts the token half through the same `{mineral,gas}` → `{crystal,gas}` bridge it
-  already owns.
-* `workerAssignmentsOf` also accepts the pre-BW2 bare array, documented as **transitional and
-  read-only**. That is not defensive programming against a hypothetical — it is keyed to the server
-  lag established above, and without it such a payload reads as `undefined → []` and prices
-  everything at **zero**, a wrong number presented as fact.
+**What actually made them red** is that this workspace's sibling `rulesEngine` checkout sits on
+`main` (`64acef7`), far past the pin — and the two places that reach for the engine do so by
+LOCATION, not by ref:
 
-**Not verified against a running server.** The deployed instance is unreachable from this
-environment (the egress proxy refuses the host) and no Java toolchain is available to build one, so
-the change is measured against the engine's documented contract and the server's codec rather than
-against live traffic.
+* `server/settings.gradle.kts` walks up for a sibling `rulesEngine/` directory and composite-builds
+  whatever is in it. The `.engine-ref` SHA is read only by `.gitea/workflows/build-publish.yml`, so
+  a local build silently uses a different engine from CI.
+* `ui-console/src/core/model/wireManifest.test.ts` reads
+  `../../../../rulesEngine/docs/data/wire-manifest.json` and `describe.skipIf`s when it is absent.
+  In CI it is always absent (`ui-browser`'s verify job checks out `ui-console` and `ui-browser`, never
+  `rulesEngine`), so that alarm has only ever run locally, against whatever the developer had.
+
+Both are working as designed for a two-repo local checkout; neither states which engine it is
+comparing against, so a checkout that has moved reads as a code defect. **A red drift alarm here
+means "check what your sibling checkout is on" before it means "the contract broke."**
+
+Nothing in this plan's own subject touched a payment: the step-2 card surface submits the server's
+own command verbatim and keys offers through `idKey`, which walks either shape. The revert is
+therefore confined to the payment change and leaves the ability surface intact.

@@ -60,7 +60,7 @@
  * payment means the exact cost is zero. (`buildPayment.ts`'s header documents the mirror-image
  * fact for composition: an empty wire payment is a valid wire value, not a missing one.)
  */
-import { idKey, resourceTokensOf, workerAssignmentsOf } from 'sc-console/core'
+import { idKey } from 'sc-console/core'
 import type { Command, PaymentWire, PurchaseTechnology } from 'sc-console/core'
 import type { ResourceCardState, ResourceCost, ResourceType } from '../engine/types'
 import { matchPurchaseTechnology, purchasableTechnologiesFromLegal } from './commandBridge'
@@ -113,21 +113,11 @@ export function costFromOfferedPayment(
 ): ResourceCost | undefined {
   let crystal = 0
   let gas = 0
-  for (const entry of workerAssignmentsOf(payment)) {
+  for (const entry of payment ?? []) {
     const type = typeByKey.get(idKey(entry.key))
     if (type === undefined) return undefined
     if (type === 'crystal') crystal += entry.value
     else gas += entry.value
-  }
-  // ⚠ The TOKEN half counts too (`RES-BW-105`, the engine's BW2 refactor). A resource token shaves
-  // one resource of its own type off the cost before the workers cover the remainder, so a
-  // token-assisted offer pays exactly as much as the worker-only one — summing only the workers
-  // would report it as costing LESS, which is the "a false cost reads as fact" failure this whole
-  // module exists to avoid. Unlike a worker entry, a token carries its own `ResourceType` on the
-  // wire, so it needs no `typeByKey` join and can never be the un-typeable case above.
-  for (const entry of resourceTokensOf(payment)) {
-    if (entry.key === 'MINERAL') crystal += entry.value
-    else if (entry.key === 'GAS') gas += entry.value
   }
   return { crystal, gas }
 }

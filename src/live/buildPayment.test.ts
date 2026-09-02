@@ -5,7 +5,6 @@ import type { ResourceCardState, ResourceCost } from '../engine/types'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import { selectConstructionPayment, stagedToPaymentWire } from './buildPayment'
-import { EMPTY_PAYMENT, paymentOf } from 'sc-console/core'
 
 const AREA_1: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
 const AREA_2: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 1 }
@@ -53,7 +52,7 @@ const ZERO: ResourceCost = { crystal: 0, gas: 0 }
 
 describe('stagedToPaymentWire — doc 03 §7, live defect fix (surplus payment rejected)', () => {
   it('empty staging against a zero cost → ok with an empty wire', () => {
-    expect(stagedToPaymentWire({}, CARDS, ZERO, makeIndex())).toEqual({ kind: 'ok', wire: EMPTY_PAYMENT, spent: {} })
+    expect(stagedToPaymentWire({}, CARDS, ZERO, makeIndex())).toEqual({ kind: 'ok', wire: [], spent: {} })
   })
 
   // ── the reported bug: staged EXCEEDS cost ──────────────────────────────────────────────────
@@ -63,7 +62,7 @@ describe('stagedToPaymentWire — doc 03 §7, live defect fix (surplus payment r
     const result = stagedToPaymentWire(staged, CARDS, cost, makeIndex())
     expect(result).toEqual({
       kind: 'ok',
-      wire: paymentOf([{ key: AREA_1, value: 2 }]),
+      wire: [{ key: AREA_1, value: 2 }],
       spent: { 'res-tarsonis-1': 2 },
     })
   })
@@ -74,7 +73,7 @@ describe('stagedToPaymentWire — doc 03 §7, live defect fix (surplus payment r
     const cost: ResourceCost = { crystal: 3, gas: 0 }
     expect(stagedToPaymentWire(staged, CARDS, cost, makeIndex())).toEqual({
       kind: 'ok',
-      wire: paymentOf([{ key: AREA_1, value: 3 }]),
+      wire: [{ key: AREA_1, value: 3 }],
       spent: { 'res-tarsonis-1': 3 },
     })
   })
@@ -106,13 +105,10 @@ describe('stagedToPaymentWire — doc 03 §7, live defect fix (surplus payment r
     const cost: ResourceCost = { crystal: 2, gas: 2 }
     expect(stagedToPaymentWire(staged, CARDS, cost, makeIndex())).toEqual({
       kind: 'ok',
-      wire: {
-        workers: expect.arrayContaining([
-          { key: AREA_1, value: 2 },
-          { key: AREA_GAS, value: 2 },
-        ]),
-        tokens: [],
-      },
+      wire: expect.arrayContaining([
+        { key: AREA_1, value: 2 },
+        { key: AREA_GAS, value: 2 },
+      ]),
       spent: { 'res-tarsonis-1': 2, 'res-braken-1': 2 },
     })
   })
@@ -124,13 +120,10 @@ describe('stagedToPaymentWire — doc 03 §7, live defect fix (surplus payment r
     const result = stagedToPaymentWire(staged, CARDS, cost, makeIndex())
     expect(result).toEqual({
       kind: 'ok',
-      wire: {
-        workers: expect.arrayContaining([
-          { key: AREA_1, value: 3 },
-          { key: AREA_2, value: 1 },
-        ]),
-        tokens: [],
-      },
+      wire: expect.arrayContaining([
+        { key: AREA_1, value: 3 },
+        { key: AREA_2, value: 1 },
+      ]),
       spent: { 'res-tarsonis-1': 3, 'res-tarsonis-2': 1 }, // res-tarsonis-1 < res-tarsonis-2
     })
   })
@@ -144,13 +137,10 @@ describe('stagedToPaymentWire — doc 03 §7, live defect fix (surplus payment r
     // 'default-crystal' < 'res-tarsonis-1' < 'res-tarsonis-2' lexicographically.
     expect(first).toEqual({
       kind: 'ok',
-      wire: {
-        workers: expect.arrayContaining([
-          { key: PERM_CRYSTAL, value: 2 },
-          { key: AREA_1, value: 1 },
-        ]),
-        tokens: [],
-      },
+      wire: expect.arrayContaining([
+        { key: PERM_CRYSTAL, value: 2 },
+        { key: AREA_1, value: 1 },
+      ]),
       spent: { 'default-crystal': 2, 'res-tarsonis-1': 1 },
     })
   })
@@ -161,7 +151,7 @@ describe('stagedToPaymentWire — doc 03 §7, live defect fix (surplus payment r
     const cost: ResourceCost = { crystal: 2, gas: 0 }
     const result = stagedToPaymentWire(staged, CARDS, cost, makeIndex())
     expect(result.kind).toBe('ok')
-    expect(result).toEqual({ kind: 'ok', wire: paymentOf([{ key: AREA_1, value: 2 }]), spent: { 'res-tarsonis-1': 2 } })
+    expect(result).toEqual({ kind: 'ok', wire: [{ key: AREA_1, value: 2 }], spent: { 'res-tarsonis-1': 2 } })
     // res-tarsonis-2's 5 staged workers are untouched by this composition.
     expect((result as { spent: Record<string, number> }).spent['res-tarsonis-2']).toBeUndefined()
   })
@@ -169,7 +159,7 @@ describe('stagedToPaymentWire — doc 03 §7, live defect fix (surplus payment r
   // ── degrade-gracefully cases ────────────────────────────────────────────────────────────────
   it('ignores a staged card with a non-positive amount', () => {
     const result = stagedToPaymentWire({ 'res-tarsonis-1': 0 }, CARDS, ZERO, makeIndex())
-    expect(result).toEqual({ kind: 'ok', wire: EMPTY_PAYMENT, spent: {} })
+    expect(result).toEqual({ kind: 'ok', wire: [], spent: {} })
   })
 
   it('ignores a staged id the index has no wire mapping for (stale after a re-seed)', () => {
@@ -210,8 +200,8 @@ const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
 describe('selectConstructionPayment — SPO-BG-060 candidate selection (issue #9)', () => {
   const COST: ResourceCost = { crystal: 2, gas: 0 }
-  const plain = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
-  const discounted = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT, useSpecialDiscount: true })
+  const plain = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'marine', areaIndex: 0, payment: [], useSpecialDiscount: false })
+  const discounted = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'marine', areaIndex: 0, payment: [], useSpecialDiscount: true })
 
   it('a single candidate (today\'s only case, or a non-special order) behaves exactly like a direct stagedToPaymentWire call', () => {
     const staged = { 'res-tarsonis-1': 2 }
@@ -224,14 +214,14 @@ describe('selectConstructionPayment — SPO-BG-060 candidate selection (issue #9
     const staged = { 'res-tarsonis-1': 2 }
     const result = selectConstructionPayment([discounted], staged, CARDS, COST, makeIndex())
     expect(result.chosen).toBe(discounted)
-    expect(result.composition).toEqual({ kind: 'ok', wire: paymentOf([{ key: AREA_1, value: 2 }]), spent: { 'res-tarsonis-1': 2 } })
+    expect(result.composition).toEqual({ kind: 'ok', wire: [{ key: AREA_1, value: 2 }], spent: { 'res-tarsonis-1': 2 } })
   })
 
   it('both variants present, staged pays the FULL price → prefers the NON-discounted candidate (never burns the discount for nothing)', () => {
     const staged = { 'res-tarsonis-1': 2 }
     const result = selectConstructionPayment([plain, discounted], staged, CARDS, COST, makeIndex())
     expect(result.chosen).toBe(plain)
-    expect(result.composition).toEqual({ kind: 'ok', wire: paymentOf([{ key: AREA_1, value: 2 }]), spent: { 'res-tarsonis-1': 2 } })
+    expect(result.composition).toEqual({ kind: 'ok', wire: [{ key: AREA_1, value: 2 }], spent: { 'res-tarsonis-1': 2 } })
   })
 
   // ── issue #9's OWN reported scenario: a 1-mineral item, ZERO staged, made free by the discount.
@@ -242,17 +232,11 @@ describe('selectConstructionPayment — SPO-BG-060 candidate selection (issue #9
     const oneMineral: ResourceCost = { crystal: 1, gas: 0 }
     const result = selectConstructionPayment([plain, discounted], {}, CARDS, oneMineral, makeIndex())
     expect(result.chosen).toBe(discounted)
-    expect(result.composition).toEqual({ kind: 'ok', wire: EMPTY_PAYMENT, spent: {} })
+    expect(result.composition).toEqual({ kind: 'ok', wire: [], spent: {} })
     // Explicit, since an easy mistake here is treating an empty array/object as falsy/"nothing":
     expect(result.composition.kind).toBe('ok')
     if (result.composition.kind === 'ok') {
-      // ⚠ Both halves, and the OBJECT-ness of the payment itself. An empty payment is
-      // `{workers: [], tokens: []}` — a real, submittable value the engine requires for a free
-      // purchase — never the bare `[]` it was before the BW2 wire refactor, which the server codec
-      // now refuses outright.
-      expect(Array.isArray(result.composition.wire)).toBe(false)
-      expect(result.composition.wire.workers).toHaveLength(0)
-      expect(result.composition.wire.tokens).toHaveLength(0)
+      expect(result.composition.wire).toHaveLength(0)
       expect(Object.keys(result.composition.spent)).toHaveLength(0)
     }
   })
@@ -261,14 +245,14 @@ describe('selectConstructionPayment — SPO-BG-060 candidate selection (issue #9
     const oneMineral: ResourceCost = { crystal: 1, gas: 0 }
     const result = selectConstructionPayment([discounted], {}, CARDS, oneMineral, makeIndex())
     expect(result.chosen).toBe(discounted)
-    expect(result.composition).toEqual({ kind: 'ok', wire: EMPTY_PAYMENT, spent: {} })
+    expect(result.composition).toEqual({ kind: 'ok', wire: [], spent: {} })
   })
 
   it('both variants present, staged is exactly ONE MINERAL short → selects the discounted candidate, paying cost.crystal-1', () => {
     const staged = { 'res-tarsonis-1': 1 } // cost.crystal is 2 — exactly one short
     const result = selectConstructionPayment([plain, discounted], staged, CARDS, COST, makeIndex())
     expect(result.chosen).toBe(discounted)
-    expect(result.composition).toEqual({ kind: 'ok', wire: paymentOf([{ key: AREA_1, value: 1 }]), spent: { 'res-tarsonis-1': 1 } })
+    expect(result.composition).toEqual({ kind: 'ok', wire: [{ key: AREA_1, value: 1 }], spent: { 'res-tarsonis-1': 1 } })
   })
 
   it('both variants present, staged is exactly ONE GAS short → selects the discounted candidate, paying cost.gas-1', () => {
@@ -278,13 +262,10 @@ describe('selectConstructionPayment — SPO-BG-060 candidate selection (issue #9
     expect(result.chosen).toBe(discounted)
     expect(result.composition).toEqual({
       kind: 'ok',
-      wire: {
-        workers: expect.arrayContaining([
-          { key: AREA_1, value: 1 },
-          { key: AREA_GAS, value: 1 },
-        ]),
-        tokens: [],
-      },
+      wire: expect.arrayContaining([
+        { key: AREA_1, value: 1 },
+        { key: AREA_GAS, value: 1 },
+      ]),
       spent: { 'res-tarsonis-1': 1, 'res-braken-1': 1 },
     })
   })
@@ -303,58 +284,19 @@ describe('selectConstructionPayment — SPO-BG-060 candidate selection (issue #9
     const staged = { 'res-tarsonis-1': 1 } // one short on crystal; gas has nothing to discount (already 0)
     const result = selectConstructionPayment([plain, discounted], staged, CARDS, zeroGasCost, makeIndex())
     expect(result.chosen).toBe(discounted)
-    expect(result.composition).toEqual({ kind: 'ok', wire: paymentOf([{ key: AREA_1, value: 1 }]), spent: { 'res-tarsonis-1': 1 } })
+    expect(result.composition).toEqual({ kind: 'ok', wire: [{ key: AREA_1, value: 1 }], spent: { 'res-tarsonis-1': 1 } })
   })
 
   it('candidates differing by more than useSpecialDiscount (e.g. destroys) are NOT resolved here — chosen is undefined', () => {
-    const a = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'archon', areaIndex: 0, payment: EMPTY_PAYMENT, destroys: [] })
-    const b = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'archon', areaIndex: 0, payment: EMPTY_PAYMENT, destroys: [1] })
+    const a = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'archon', areaIndex: 0, payment: [], destroys: [] })
+    const b = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'archon', areaIndex: 0, payment: [], destroys: [1] })
     const result = selectConstructionPayment([a, b], {}, CARDS, COST, makeIndex())
     expect(result.chosen).toBeUndefined()
   })
 
   it('three candidates (not a clean discounted/non-discounted pair) are left unresolved — chosen is undefined', () => {
-    const extra = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
+    const extra = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'marine', areaIndex: 0, payment: [], useSpecialDiscount: false })
     const result = selectConstructionPayment([plain, extra, discounted], {}, CARDS, COST, makeIndex())
     expect(result.chosen).toBeUndefined()
-  })
-})
-
-// ── The BW2 payment wire break ────────────────────────────────────────────────────────────────
-//
-// This module is the one place in `ui-browser` that COMPOSES a payment, so the shape it emits is
-// what every construction/purchase submit puts on the wire. Until the engine's BW2 refactor that
-// was a bare `MapEntry<ResourceCardId, number>[]`; it is now
-// `engine.command.Payment(workers, tokens)`, which the server's reflective codec encodes as an
-// object and `IdCodec.decodeRecordObject` enforces — a bare array is a `DecodeError`, i.e. HTTP
-// 400. These pin the emitted shape directly, because a mis-shaped payment is not a display bug: it
-// makes every build and purchase in the game unsubmittable.
-describe('stagedToPaymentWire emits the BW2 payment shape', () => {
-  it('emits an OBJECT with both halves, never the pre-BW2 bare array', () => {
-    const staged = { 'res-tarsonis-1': 2 }
-    const result = stagedToPaymentWire(staged, CARDS, { crystal: 2, gas: 0 }, makeIndex())
-    expect(result.kind).toBe('ok')
-    if (result.kind !== 'ok') return
-    expect(Array.isArray(result.wire)).toBe(false)
-    expect(result.wire.workers).toEqual([{ key: AREA_1, value: 2 }])
-    expect(result.wire.tokens).toEqual([])
-  })
-
-  it('a zero-cost build emits `{workers: [], tokens: []}` — a real value, not an omission', () => {
-    // A free purchase must send exactly this; the engine refuses anything else for a free design.
-    const result = stagedToPaymentWire({}, CARDS, ZERO, makeIndex())
-    expect(result.kind).toBe('ok')
-    if (result.kind !== 'ok') return
-    expect(result.wire).toEqual({ workers: [], tokens: [] })
-  })
-
-  it('never spends a resource token — this composer stages WORKERS onto Resource cards', () => {
-    // The token half (`RES-BW-105`) is only ever carried through from a candidate the SERVER
-    // offered (`sc-console`'s `toWire` does that); nothing client-side invents one.
-    const staged = { 'res-tarsonis-1': 4, 'res-braken-1': 3 }
-    const result = stagedToPaymentWire(staged, CARDS, { crystal: 2, gas: 2 }, makeIndex())
-    expect(result.kind).toBe('ok')
-    if (result.kind !== 'ok') return
-    expect(result.wire.tokens).toEqual([])
   })
 })
