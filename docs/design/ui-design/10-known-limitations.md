@@ -314,17 +314,23 @@ against the landed code):
   §15.16. Before that surface existed the viewport offered **no** way to use a start-of-battle
   ability at all, and did not even name one: the stall banner is suppressed whenever a driveable
   command is also legal, and `PassStartOfBattleAbilities` always is at step 2.
-- **A red cross-repo drift alarm usually means your sibling checkout moved, not that the contract
-  broke.** Two places reach for `rulesEngine` by LOCATION rather than by ref: `server`'s
-  `settings.gradle.kts` composite-builds whatever sits in a sibling `rulesEngine/` directory (the
-  `.engine-ref` SHA is read only by its Gitea workflow, so a local build can use a different engine
-  from CI), and `ui-console`'s `wireManifest.test.ts` reads that sibling's committed manifest and
-  `skipIf`s when it is absent — which it always is in CI, since `ui-browser`'s verify job checks out
-  `ui-console` and `ui-browser` and never the engine. Neither states which engine it is comparing
-  against. A checkout sitting past the pin therefore reads as a code defect: in this session it
-  produced a confident, wrong report that the payment wire shape had broken in both clients, later
-  disproved by building `server`'s `master` and `ui-console`'s `main` green against a worktree of
-  the pinned revision. Check the sibling's SHA against `server/.engine-ref` first.
+- **The BW2 payment wire break went unnoticed for a whole engine milestone, because the alarms that
+  should have caught it were all pointed somewhere else.** `PaymentWire` stayed
+  `MapEntry<ResourceCardId, number>[]` after the engine replaced every command's bare
+  `Map<ResourceCardId,Integer>` with `Payment(workers, tokens)` — a shape the server's codec refuses
+  outright, so no build or purchase would have submitted. Fixed here and in `ui-console`. Note what
+  did NOT stop it: `server/.engine-ref` pinned the engine 87 commits behind `main`, so the break was
+  not live yet and CI stayed green; `ui-console`'s `wireManifest.test.ts` reads the sibling engine
+  checkout by LOCATION and `skipIf`s when absent, which it always is in CI; and its own drift alarm
+  therefore only ever ran on developer machines, against whatever they happened to have.
+- **A cross-repo drift alarm here tells you about your checkout before it tells you about the
+  contract.** `server`'s composite build uses whatever sits in a sibling `rulesEngine/` directory
+  while `.engine-ref` is read only by its Gitea workflow, so with a stale pin the local build and CI
+  verify against *different engines* and neither reports which. In this session that produced a
+  confident wrong report in both directions — first "the clients are broken", then "no they were
+  fine" — before the pin turned out to be the stale thing. Check the sibling's SHA against
+  `server/.engine-ref` first, and unshallow the clone before trusting `git merge-base`: a shallow
+  checkout will call a genuine ancestor "divergent".
 - **No test in this suite can catch an unreachable scroll container.** jsdom implements no layout, so
   `scrollHeight` and every `getBoundingClientRect` are zeroes — a surface whose content overflows out
   of reach passes every unit test. This is not hypothetical: the step-2 card surface shipped its

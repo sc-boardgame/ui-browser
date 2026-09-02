@@ -43,7 +43,8 @@
  * from the usable pool, rather than emitting a broken payment — mirroring every other
  * degrade-gracefully resolver in this codebase (`buildCost.ts`'s house style) instead of throwing.
  */
-import type { Command, PaymentWire } from 'sc-console/core'
+import { paymentOf } from 'sc-console/core'
+import type { Command, PaymentWire, WorkerAssignmentsWire } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import type { ResourceCardState, ResourceCost, ResourceType } from '../engine/types'
 
@@ -111,14 +112,21 @@ export function stagedToPaymentWire(
   draw(crystalIds, staged, cost.crystal, spent)
   draw(gasIds, staged, cost.gas, spent)
 
-  const wire: PaymentWire = []
+  // ⚠ A payment is `{workers, tokens}`, never a bare array — the engine's BW2 refactor
+  // (`engine.command.Payment`), which the server's reflective codec passes straight through and
+  // `IdCodec.decodeRecordObject` enforces: an array is a `DecodeError`, i.e. HTTP 400 on submit.
+  // Composed through `paymentOf` rather than an object literal so exactly one place in this repo
+  // decides the shape. `tokens` is empty because nothing here spends a resource token
+  // (`RES-BW-105`): this composer stages WORKERS onto Resource cards, and the token half is only
+  // ever carried through from a candidate the server itself offered.
+  const workers: WorkerAssignmentsWire = []
   for (const [uiCardId, amount] of Object.entries(spent)) {
     const key = index.resourceCardIdByUiId.get(uiCardId)
     if (!key) continue // belt-and-braces — usableIdsOfType already required index membership
-    wire.push({ key, value: amount })
+    workers.push({ key, value: amount })
   }
 
-  return { kind: 'ok', wire, spent }
+  return { kind: 'ok', wire: paymentOf(workers), spent }
 }
 
 // ── SPO-BG-060 candidate selection: which of a discounted/non-discounted pair to submit ──────

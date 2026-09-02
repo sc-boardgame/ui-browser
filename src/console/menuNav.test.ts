@@ -10,6 +10,7 @@ import {
   menuReducer,
   seatChangeForcesMenuRebuild,
 } from './menuNav'
+import { EMPTY_PAYMENT } from 'sc-console/core'
 
 // Reuse the fixture shapes from ui-console/src/core/commands/grouping.test.ts.
 function order(type: 'BUILD' | 'MOBILIZE', planet: string): PlaceOrder {
@@ -201,7 +202,7 @@ describe('M9 combat-ability commands — menu tree + editable aspects', () => {
       player: 'player1',
       order: battleOrder,
       ability: 7,
-      payment: [],
+      payment: EMPTY_PAYMENT,
     },
     { '@type': 'UseConsume', player: 'player1', order: battleOrder, ability: 7, unitToDestroy: null },
     {

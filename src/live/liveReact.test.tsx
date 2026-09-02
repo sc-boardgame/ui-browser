@@ -59,6 +59,7 @@ import {
 // lifecycle/confirm hook tests (doc 05 §3/§5). Additive only — nothing above this line is touched.
 import { useStartingForcesConfirm, useStartingForcesLifecycle } from './liveReact'
 import { useStartingForcesStore } from '../state/startingForcesStore'
+import { paymentOf } from 'sc-console/core'
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
@@ -328,10 +329,10 @@ describe('useTechnologiesOnOffer / useTechnologyCosts — the Technology page is
     }
   }
 
-  const PAYMENT: PaymentWire = [
+  const PAYMENT: PaymentWire = paymentOf([
     { key: MINERAL_CARD, value: 2 },
     { key: GAS_CARD, value: 1 },
-  ]
+  ])
   const PURCHASE_STIM_PACKS = cmd({
     '@type': 'PurchaseTechnology',
     player: 'p1',

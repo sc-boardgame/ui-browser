@@ -25,6 +25,7 @@ import { useBuildStore } from './buildStore'
 import type { PlacedItem } from './buildComposition'
 import { setStagingDropElement } from './stagingDropTarget'
 import { DRAG_THRESHOLD_PX, isClickNotDrag, releasePlacementDrag, trackPlacementGround } from './placementDrag'
+import { EMPTY_PAYMENT, paymentOf } from 'sc-console/core'
 
 // ── the pure half ────────────────────────────────────────────────────────────────────────────
 
@@ -244,7 +245,7 @@ describe('releasePlacementDrag', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
     useLiveStore
       .getState()
-      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })], 1, 'p1')
+      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })], 1, 'p1')
     const { session, submit } = fakeSession({ ok: true, events: [] })
     setLiveSession(session)
 
@@ -253,7 +254,7 @@ describe('releasePlacementDrag', () => {
     expect(submit).toHaveBeenCalledTimes(1)
     const sent = submit.mock.calls[0]![0] as unknown as { '@type': string; payment: unknown }
     expect(sent['@type']).toBe('BuildUnit')
-    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(sent.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 2 }]))
     expect(useBuildStore.getState().items).toEqual([]) // left the staging
     expect(usePlacementStore.getState().pending).toEqual([]) // reaped on resolve
     expect(useBuildStagingStore.getState().staged).toEqual({}) // fully spent ⇒ nothing left staged
@@ -271,14 +272,14 @@ describe('releasePlacementDrag', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
     useLiveStore
       .getState()
-      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })], 1, 'p1')
+      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })], 1, 'p1')
     const { session, submit } = fakeSession({ ok: true, events: [] })
     setLiveSession(session)
 
     await releasePlacementDrag(10, 20)
 
     const sent = submit.mock.calls[0]![0] as unknown as { payment: unknown }
-    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 2 }]) // NOT all 5
+    expect(sent.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 2 }])) // NOT all 5
     // The 3 surplus workers (and the minerals they represent) stay exactly where they were staged.
     expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-1': 3 })
   })
@@ -291,14 +292,14 @@ describe('releasePlacementDrag', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
     useLiveStore
       .getState()
-      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })], 1, 'p1')
+      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })], 1, 'p1')
     const { session, submit } = fakeSession({ ok: true, events: [] })
     setLiveSession(session)
 
     await releasePlacementDrag(10, 20)
 
     const sent = submit.mock.calls[0]![0] as unknown as { payment: unknown }
-    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(sent.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 2 }]))
     expect(useBuildStagingStore.getState().staged).toEqual({ 'res-tarsonis-2': 4 })
   })
 
@@ -308,7 +309,7 @@ describe('releasePlacementDrag', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
     useLiveStore
       .getState()
-      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })], 1, 'p1')
+      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })], 1, 'p1')
     const { session, submit } = fakeSession({ ok: true, events: [] })
     setLiveSession(session)
 
@@ -324,7 +325,7 @@ describe('releasePlacementDrag', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
     useLiveStore
       .getState()
-      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })], 1, 'p1')
+      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })], 1, 'p1')
     const { session } = fakeSession({
       ok: false,
       rejection: { '@kind': 'IncorrectResourcePayment', rule: 'BLD-BG-010' },
@@ -420,7 +421,7 @@ const BUILD_WORKERS = cmd({
   player: 'p1',
   order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
   count: 1,
-  payment: [],
+  payment: EMPTY_PAYMENT,
 })
 
 describe('releasePlacementDrag — kind: "worker" (Iteration 4 follow-up, doc 04 §8)', () => {
@@ -480,7 +481,7 @@ describe('releasePlacementDrag — kind: "worker" (Iteration 4 follow-up, doc 04
     expect(submit).toHaveBeenCalledTimes(1)
     const sent = submit.mock.calls[0]![0] as unknown as { '@type': string; payment: unknown }
     expect(sent['@type']).toBe('BuildWorkers')
-    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(sent.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 2 }]))
     expect(useBuildStore.getState().items).toEqual([])
   })
 
@@ -516,7 +517,7 @@ describe('releasePlacementDrag — kind: "worker" (Iteration 4 follow-up, doc 04
 
     const sent = submit.mock.calls[0]![0] as unknown as { useSpecialDiscount: boolean; payment: unknown }
     expect(sent.useSpecialDiscount).toBe(true)
-    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 1 }])
+    expect(sent.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 1 }]))
     // Before the fix, a caller-side recompute against the FULL cost (2) would find the staging
     // map "insufficient" (only 1 staged) and skip consume() entirely — leaving this worker
     // permanently marked as staged even though the accepted build already spent it.
@@ -548,7 +549,7 @@ describe('releasePlacementDrag — kind: "worker" (Iteration 4 follow-up, doc 04
     expect(submit).toHaveBeenCalledTimes(1) // an empty staged map must never short-circuit the submit
     const sent = submit.mock.calls[0]![0] as unknown as { useSpecialDiscount: boolean; payment: unknown }
     expect(sent.useSpecialDiscount).toBe(true)
-    expect(sent.payment).toEqual([]) // a genuinely empty payment array, not undefined/omitted
+    expect(sent.payment).toEqual(EMPTY_PAYMENT) // a genuinely empty payment array, not undefined/omitted
     expect(useBuildStore.getState().items).toEqual([]) // the cart item was spent, not rolled back
     expect(useBuildStagingStore.getState().staged).toEqual({}) // nothing to consume, nothing left stale
   })
@@ -606,7 +607,7 @@ const BUILD_TRANSPORT = cmd({
   player: 'p1',
   order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
   route: 10,
-  payment: [],
+  payment: EMPTY_PAYMENT,
 })
 
 describe('releasePlacementDrag — kind: "transport" (Iteration 4 follow-up, doc 04 §8)', () => {
@@ -659,7 +660,7 @@ describe('releasePlacementDrag — kind: "transport" (Iteration 4 follow-up, doc
     expect(submit).toHaveBeenCalledTimes(1)
     const sent = submit.mock.calls[0]![0] as unknown as { '@type': string; payment: unknown }
     expect(sent['@type']).toBe('BuildTransport')
-    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 3 }])
+    expect(sent.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 3 }]))
     expect(useBuildStore.getState().items).toEqual([])
   })
 
@@ -742,7 +743,7 @@ const PURCHASE_BUILDING = cmd({
   player: 'p1',
   order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
   upgrade: { '@kind': 'Building', id: 'terran_barracks_2' },
-  payment: [],
+  payment: EMPTY_PAYMENT,
   useSpecialDiscount: false,
 })
 
@@ -794,7 +795,7 @@ describe('releasePlacementDrag — kind: "building" (Iteration 5, doc 09 §3.5/�
     const sent = submit.mock.calls[0]![0] as unknown as { '@type': string; upgrade: unknown; payment: unknown }
     expect(sent['@type']).toBe('PurchaseBuildingOrModule')
     expect(sent.upgrade).toEqual({ '@kind': 'Building', id: 'terran_barracks_2' })
-    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(sent.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 2 }]))
     expect(useBuildStore.getState().items).toEqual([])
   })
 
@@ -903,7 +904,7 @@ const PURCHASE_MODULE = cmd({
   player: 'p1',
   order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
   upgrade: { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } },
-  payment: [],
+  payment: EMPTY_PAYMENT,
   useSpecialDiscount: false,
 })
 
@@ -955,7 +956,7 @@ describe('releasePlacementDrag — kind: "module" (Iteration 5, doc 09 §3.5/§5
     const sent = submit.mock.calls[0]![0] as unknown as { '@type': string; upgrade: unknown; payment: unknown }
     expect(sent['@type']).toBe('PurchaseBuildingOrModule')
     expect(sent.upgrade).toEqual({ '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } })
-    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 1 }])
+    expect(sent.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 1 }]))
     expect(useBuildStore.getState().items).toEqual([])
   })
 
@@ -983,7 +984,7 @@ const BUILD_BASE = cmd({
   player: 'p1',
   order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
   areaIndex: 1,
-  payment: [],
+  payment: EMPTY_PAYMENT,
   useSpecialDiscount: false,
 })
 
@@ -1033,7 +1034,7 @@ describe('releasePlacementDrag — kind: "base" (Iteration 5, doc 09 §4/§5)', 
     const sent = submit.mock.calls[0]![0] as unknown as { '@type': string; areaIndex: number; payment: unknown }
     expect(sent['@type']).toBe('BuildBase')
     expect(sent.areaIndex).toBe(1)
-    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(sent.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 2 }]))
     expect(useBuildStore.getState().items).toEqual([])
   })
 
@@ -1087,7 +1088,7 @@ const PURCHASE_TECHNOLOGY = cmd({
   player: 'p1',
   order: { owner: 'p1', type: 'RESEARCH', special: false, index: 0 },
   techName: 'Stim Packs',
-  payment: [],
+  payment: EMPTY_PAYMENT,
 })
 
 describe('releasePlacementDrag — kind: "technology" (Iteration 6, doc 10 §6)', () => {
@@ -1140,7 +1141,7 @@ describe('releasePlacementDrag — kind: "technology" (Iteration 6, doc 10 §6)'
     const sent = submit.mock.calls[0]![0] as unknown as { '@type': string; techName: string; payment: unknown }
     expect(sent['@type']).toBe('PurchaseTechnology')
     expect(sent.techName).toBe('Stim Packs') // carried verbatim from the offer, never re-derived
-    expect(sent.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(sent.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 2 }]))
     expect(useBuildStore.getState().items).toEqual([])
   })
 
@@ -1221,7 +1222,7 @@ const FUNDED_TECHNOLOGY = cmd({
   resolutions: [
     {
       key: 7,
-      value: { '@kind': 'PurchaseTechnologyChoice', techName: 'Stim Packs', payment: [], addOneToHand: false },
+      value: { '@kind': 'PurchaseTechnologyChoice', techName: 'Stim Packs', payment: EMPTY_PAYMENT, addOneToHand: false },
     },
   ],
 })
@@ -1269,7 +1270,7 @@ describe('releasePlacementDrag — kind: "technology", funding: "eventCard" (doc
     expect(sent['@type']).toBe('PlayEventCard')
     expect(sent.resolutions[0]!.value.techName).toBe('Stim Packs') // verbatim from the offer
     expect(sent.resolutions[0]!.value.addOneToHand).toBe(false)
-    expect(sent.resolutions[0]!.value.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(sent.resolutions[0]!.value.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 2 }]))
     expect(useBuildStore.getState().items).toEqual([])
   })
 
@@ -1363,7 +1364,7 @@ const FUNDED_BUILDING = cmd({
       value: {
         '@kind': 'PurchaseBuildingOrModuleChoice',
         upgrade: { '@kind': 'Building', id: 'terran_barracks_2' },
-        payment: [],
+        payment: EMPTY_PAYMENT,
       },
     },
   ],
@@ -1411,7 +1412,7 @@ describe('releasePlacementDrag — kind: "building", funding: "eventCard" (Itera
     }
     expect(sent['@type']).toBe('PlayEventCard')
     expect(sent.resolutions[0]!.value.upgrade).toEqual({ '@kind': 'Building', id: 'terran_barracks_2' })
-    expect(sent.resolutions[0]!.value.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(sent.resolutions[0]!.value.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 2 }]))
     expect(useBuildStore.getState().items).toEqual([])
   })
 

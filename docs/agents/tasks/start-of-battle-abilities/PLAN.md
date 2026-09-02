@@ -248,46 +248,57 @@ this specific mistake recurring silently, and both were mutation-checked); the r
 `verify-overflow.mjs` beside this plan, the layout-engine sibling of the two shipped
 `verify-geometry.mjs` scripts. Re-run it after touching the stylesheet or the width formula.
 
-### ⚠⚠ A "defect" I reported that was not one — the workspace, not the wire
+### Adjacent finding: the BW2 payment wire break, and the stale pin that hid it
 
-**Recorded because the trap is reusable, and I fell in it.**
+**The finding.** The engine's **BW2** milestone ("Resource tokens & the payment refactor") replaced
+every payment-carrying command's bare `Map<ResourceCardId,Integer>` with an
+`engine.command.Payment(Map<ResourceCardId,Integer> workers, Map<ResourceType,Integer> tokens)`
+record — `rulesEngine/docs/api-reference.md`'s own status blockquote calls it *"the expansion's one
+wire-contract break"*. The server's codec is a generic reflection pass, so that record encodes as
+`{"workers": […], "tokens": […]}` and `IdCodec.decodeRecordObject` refuses anything else: a bare
+array is a `DecodeError`, i.e. HTTP 400 on submit. Neither `ui-console` nor `ui-browser` had
+absorbed it.
 
-I reported that `ui-console`'s `PaymentWire = MapEntry<ResourceCardId, number>[]` was stale against
-the engine's **BW2** payment refactor (`Map<ResourceCardId,Integer>` → `Payment(workers, tokens)`),
-that every payment this app composed was therefore unsubmittable, and that the `server` repo had
-not absorbed BW2 either because its `CommandCodecRoundTripTest` would not compile. I changed all
-three repos to match. **All of it was wrong.**
+**Why it had not bitten yet — and why establishing that took three attempts.**
+`server/.engine-ref` pinned the engine at `70a79f8` (2026-08-03), **87 commits and three weeks
+behind `rulesEngine` `main`**, which is where `Payment` was introduced. So the deployed server still
+spoke the old shape and the clients still matched it. That lag is not the intended state — this
+project tracks `rulesEngine` closely — so the pin has been moved forward to `main` (`64acef7`) as a
+deliberate act, with the server absorbing the whole Brood War surface alongside it (33 commands, and
+the Command/Event/Rejection/catalog-schema counts that follow).
 
-`server/.engine-ref` pins the engine at `70a79f8`, and that is what CI checks out. At that
-revision:
+**The fix, across the three repos:**
 
-* `engine/command/Payment.java` **does not exist**;
-* `Command.BuildWorkers`'s component is `Map<ResourceCardId, Integer>` — a bare map, i.e. a wire
-  ARRAY;
-* the manifest reports commands 66, events 117, rejections 130, catalog schema 36 — exactly the
-  numbers the server's drift alarms already asserted.
+* `ui-console` — `PaymentWire` is `{workers, tokens}`, with a new `commands/payment.ts` holding the
+  shape beside `paymentEditor.ts`'s semantics. Two behavioural consequences beyond the shape:
+  `toWire` carries a seeded candidate's resource tokens through an edit instead of dropping them
+  (dropping them turns an accepted payment into `IncorrectResourcePayment`), and `paymentTotals`
+  counts tokens (summing only the workers reported a token-assisted candidate as underpaying, which
+  printed a too-low price and made `discountPayment` refuse a discount it should apply).
+* `ui-browser` — `stagedToPaymentWire` composes the new shape; `costFromOfferedPayment` reads the
+  worker half and counts the token half through the `{mineral,gas}` → `{crystal,gas}` bridge it
+  already owns.
+* `workerAssignmentsOf` also accepts the pre-BW2 bare array, **transitional and read-only** — a
+  server built before the pin moves still emits it, and reading it as `undefined → []` would price
+  everything at zero.
 
-So `PaymentWire` was correct, the server's codec tests were correct, and the alarms were doing
-their job. Verified rather than reasoned: `server` at `origin/master` builds and tests **green**
-against a worktree of the pinned engine, and `ui-console` at `origin/main` is **840/840 green**
-against the same.
-
-**What actually made them red** is that this workspace's sibling `rulesEngine` checkout sits on
-`main` (`64acef7`), far past the pin — and the two places that reach for the engine do so by
-LOCATION, not by ref:
+⚠ **The trap, recorded because it cost a full round trip of wrong conclusions in both directions.**
+Two places reach for the engine by **location**, not by ref, and neither says which revision it
+used:
 
 * `server/settings.gradle.kts` walks up for a sibling `rulesEngine/` directory and composite-builds
-  whatever is in it. The `.engine-ref` SHA is read only by `.gitea/workflows/build-publish.yml`, so
-  a local build silently uses a different engine from CI.
-* `ui-console/src/core/model/wireManifest.test.ts` reads
-  `../../../../rulesEngine/docs/data/wire-manifest.json` and `describe.skipIf`s when it is absent.
-  In CI it is always absent (`ui-browser`'s verify job checks out `ui-console` and `ui-browser`, never
-  `rulesEngine`), so that alarm has only ever run locally, against whatever the developer had.
+  whatever is in it; `.engine-ref` is read only by `.gitea/workflows/build-publish.yml`. With a
+  stale pin, a local `./gradlew build` verified against `main` while CI verified against `70a79f8`.
+* `ui-console/src/core/model/wireManifest.test.ts` reads that same sibling's committed manifest and
+  `describe.skipIf`s when it is absent — always, in CI, since `ui-browser`'s verify job checks out
+  `ui-console` and `ui-browser` and never the engine.
 
-Both are working as designed for a two-repo local checkout; neither states which engine it is
-comparing against, so a checkout that has moved reads as a code defect. **A red drift alarm here
-means "check what your sibling checkout is on" before it means "the contract broke."**
+So a red alarm meant *"your sibling checkout is ahead of the pin"* and a green CI run meant *"the pin
+is old"*, with nothing saying so out loud. A shallow clone made it worse:
+`git merge-base --is-ancestor` reported a genuine ancestor as "divergent" until the clone was
+unshallowed. **Check the sibling's SHA against `server/.engine-ref` first, and unshallow before
+trusting `git merge-base`.** Keeping the pin close to `main` is what makes the local build and CI
+the same build again.
 
-Nothing in this plan's own subject touched a payment: the step-2 card surface submits the server's
-own command verbatim and keys offers through `idKey`, which walks either shape. The revert is
-therefore confined to the payment change and leaves the ability surface intact.
+**This plan's own subject is unaffected either way**: the step-2 card surface submits the server's
+command verbatim and keys offers through `idKey`, which walks either payment shape.

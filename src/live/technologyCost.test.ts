@@ -5,7 +5,8 @@
  * the distinction is a correctness one, not a stylistic one.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Command, PaymentWire, ResourceCardId } from 'sc-console/core'
+import { EMPTY_PAYMENT, paymentOf } from 'sc-console/core'
+import type { Command, PaymentWire, ResourceCardId, WorkerAssignmentsWire } from 'sc-console/core'
 import { planetId } from '../engine/types'
 import type { ResourceCardState } from '../engine/types'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
@@ -54,7 +55,7 @@ function index(): ProjectionIndex {
 
 const typeByKey = () => resourceTypeByWireCardKey(CARDS, index())
 
-const purchase = (techName: string, payment: PaymentWire): Command =>
+const purchase = (techName: string, payment: WorkerAssignmentsWire): Command =>
   cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: { owner: 'p1', type: 'RESEARCH', special: false, index: 0 }, techName, payment })
 
 describe('resourceTypeByWireCardKey', () => {
@@ -79,27 +80,27 @@ describe('resourceTypeByWireCardKey', () => {
 
 describe('costFromOfferedPayment', () => {
   it('sums the offered payment, split by the card each entry names', () => {
-    const payment: PaymentWire = [
+    const payment: WorkerAssignmentsWire = [
       { key: MINERAL_CARD, value: 2 },
       { key: GAS_CARD, value: 1 },
     ]
-    expect(costFromOfferedPayment(payment, typeByKey())).toEqual({ crystal: 2, gas: 1 })
+    expect(costFromOfferedPayment(paymentOf(payment), typeByKey())).toEqual({ crystal: 2, gas: 1 })
   })
 
   it('reads an EMPTY offered payment as a real zero cost, not as "unknown"', () => {
     // `legalPurchaseTechnology` always pre-fills the exact-cost assignment, so empty means free.
-    expect(costFromOfferedPayment([], typeByKey())).toEqual({ crystal: 0, gas: 0 })
+    expect(costFromOfferedPayment(EMPTY_PAYMENT, typeByKey())).toEqual({ crystal: 0, gas: 0 })
     expect(costFromOfferedPayment(undefined, typeByKey())).toEqual({ crystal: 0, gas: 0 })
   })
 
   it('returns undefined — never a PARTIAL sum — when any entry cannot be typed', () => {
     // The failure mode `technologyCostFor`'s own rule exists to prevent: an understated cost is
     // paid short and rejected. No cost at all is honest; a wrong one reads as fact.
-    const payment: PaymentWire = [
+    const payment: WorkerAssignmentsWire = [
       { key: MINERAL_CARD, value: 2 },
       { key: UNKNOWN_CARD, value: 5 },
     ]
-    expect(costFromOfferedPayment(payment, typeByKey())).toBeUndefined()
+    expect(costFromOfferedPayment(paymentOf(payment), typeByKey())).toBeUndefined()
   })
 })
 
@@ -108,7 +109,7 @@ describe('technologyOffersFromLegal', () => {
     const legal = [
       cmd({ '@type': 'PassResearchStep', player: 'p1' }),
       purchase('Stim Packs', [{ key: MINERAL_CARD, value: 1 }]),
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [], destroys: [] }),
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT, destroys: [] }),
       purchase('Siege Mode', [{ key: GAS_CARD, value: 2 }]),
       purchase('Stim Packs', [{ key: MINERAL_CARD, value: 1 }]), // duplicate name
     ]
@@ -213,5 +214,86 @@ describe('currentTechnologyOffers / offeredTechnologyCost — the drag-start sto
     useLiveStore.getState().clear()
     useLiveStore.getState().setLegal([STIM_PACKS], 1, 'p1')
     expect(currentTechnologyOffers()).toEqual([])
+  })
+})
+
+// ── The BW2 payment wire break ────────────────────────────────────────────────────────────────
+//
+// `PaymentWire` was a bare `MapEntry<ResourceCardId, number>[]` until the engine's BW2 milestone
+// replaced every payment-carrying command's `Map<ResourceCardId,Integer>` with an
+// `engine.command.Payment(workers, tokens)` record. `sc-console`'s wire model had not absorbed it,
+// so this module was iterating an object as an array. Two consequences, both pinned here.
+describe('costFromOfferedPayment across the BW2 payment shape', () => {
+  it('reads the WORKER half of a {workers, tokens} payment', () => {
+    const payment = paymentOf([
+      { key: MINERAL_CARD, value: 2 },
+      { key: GAS_CARD, value: 1 },
+    ])
+    expect(costFromOfferedPayment(payment, typeByKey())).toEqual({ crystal: 2, gas: 1 })
+  })
+
+  /**
+   * ⚠ The token half COUNTS. A resource token (`RES-BW-105`) shaves one resource of its own type
+   * off the cost before the workers cover the remainder, so a token-assisted offer pays exactly as
+   * much as the worker-only one — it just pays part of it with tokens. Summing only the workers
+   * would price it LOWER, which is a wrong number presented as fact: precisely what this module's
+   * "never a partial sum" rule exists to prevent.
+   */
+  it('counts resource tokens, so a token-assisted offer prices the same as a worker-only one', () => {
+    const workerOnly = paymentOf([
+      { key: MINERAL_CARD, value: 2 },
+      { key: GAS_CARD, value: 1 },
+    ])
+    const tokenAssisted = paymentOf(
+      [{ key: MINERAL_CARD, value: 2 }],
+      [{ key: 'GAS', value: 1 }],
+    )
+    expect(costFromOfferedPayment(tokenAssisted, typeByKey())).toEqual(
+      costFromOfferedPayment(workerOnly, typeByKey()),
+    )
+    expect(costFromOfferedPayment(tokenAssisted, typeByKey())).toEqual({ crystal: 2, gas: 1 })
+  })
+
+  it('maps a MINERAL token to `crystal` — the same wire→UI bridge the worker half gets', () => {
+    // This module owns the one `{mineral,gas}` → `{crystal,gas}` conversion point (see its header).
+    // A token names its type on the wire in the ENGINE's vocabulary, so it needs the bridge too.
+    expect(costFromOfferedPayment(paymentOf([], [{ key: 'MINERAL', value: 3 }]), typeByKey())).toEqual({
+      crystal: 3,
+      gas: 0,
+    })
+  })
+
+  it('needs no catalog join for a token — it can never be the un-typeable case', () => {
+    // A worker entry is a Resource-CARD id that has to be typed through `typeByKey`, and an
+    // un-typeable one makes the whole cost `undefined`. A token carries its own `ResourceType`, so
+    // an empty join still prices it.
+    const noJoin = new Map<string, never>()
+    expect(costFromOfferedPayment(paymentOf([], [{ key: 'GAS', value: 2 }]), noJoin)).toEqual({
+      crystal: 0,
+      gas: 2,
+    })
+  })
+
+  it('still refuses a partial sum when a WORKER entry cannot be typed, tokens present or not', () => {
+    const untypeable = paymentOf(
+      [{ key: { '@kind': 'AreaResourceCardId', planet: 'nowhere', areaIndex: 9 }, value: 1 }],
+      [{ key: 'GAS', value: 1 }],
+    )
+    expect(costFromOfferedPayment(untypeable, typeByKey())).toBeUndefined()
+  })
+
+  /**
+   * The transitional tolerance, exercised end-to-end from this side: the `server` repo has not
+   * absorbed BW2 (its `CommandCodecRoundTripTest` still builds commands from a bare
+   * `Map<ResourceCardId,Integer>` and so does not compile against the current engine), so a server
+   * built before that lands still emits the old array. Reading it as `undefined → []` would price
+   * every technology at ZERO, which is worse than pricing none.
+   */
+  it('a pre-BW2 bare array still prices, rather than silently reading as free', () => {
+    const legacy = [
+      { key: MINERAL_CARD, value: 2 },
+      { key: GAS_CARD, value: 1 },
+    ] as unknown as PaymentWire
+    expect(costFromOfferedPayment(legacy, typeByKey())).toEqual({ crystal: 2, gas: 1 })
   })
 })

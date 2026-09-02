@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { costHintLine, createPaymentState, toWire } from 'sc-console/core'
 import type { Command, Cost, PaymentOption } from 'sc-console/core'
 import { claimsSpecialDiscount, discountHintLine } from './paymentEditorHint'
+import { EMPTY_PAYMENT } from 'sc-console/core'
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
@@ -66,16 +67,19 @@ describe('PaymentEditor\'s empty-payment round trip (issue #9) — the exact cor
     workersAlreadyOn: 0,
   }
 
-  it('an EMPTY canonical payment seeds every option at zero, and toWire hands back an EMPTY array untouched', () => {
-    const state = createPaymentState([], [oneMineralOption])
+  it('an EMPTY canonical payment seeds every option at zero, and toWire hands back an EMPTY payment untouched', () => {
+    const state = createPaymentState(EMPTY_PAYMENT, [oneMineralOption])
     expect(state.amounts.get(oneMineralOption.key)).toBe(0)
-    expect(toWire(state)).toEqual([])
+    expect(toWire(state)).toEqual(EMPTY_PAYMENT)
   })
 
   it('the SAME empty round trip holds for a command that explicitly claims the discount (issue #9\'s own shape)', () => {
-    const discounted = cmd({ '@type': 'BuildUnit', useSpecialDiscount: true, payment: [] })
+    const discounted = cmd({ '@type': 'BuildUnit', useSpecialDiscount: true, payment: EMPTY_PAYMENT })
     expect(claimsSpecialDiscount(discounted)).toBe(true)
-    const state = createPaymentState((discounted as unknown as { payment: [] }).payment, [oneMineralOption])
-    expect(toWire(state)).toEqual([])
+    const state = createPaymentState(
+      (discounted as unknown as { payment: typeof EMPTY_PAYMENT }).payment,
+      [oneMineralOption],
+    )
+    expect(toWire(state)).toEqual(EMPTY_PAYMENT)
   })
 })
