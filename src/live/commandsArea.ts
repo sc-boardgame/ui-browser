@@ -280,6 +280,65 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   UseRetreatEventCard: 'BattleFrame — combat UI planned separately',
   UseAdaptiveStrategy: 'BattleFrame — combat UI planned separately',
   ChooseAdaptiveStrategyCard: 'BattleFrame — combat UI planned separately',
+
+  // ── Brood War (engine BW2–BW11) ─────────────────────────────────────────────
+  // Every one of the 33 commands the engine's expansion adds. NONE of them has a browser surface
+  // yet, and that is the honest state of this repo — but each is listed here BY NAME with a real
+  // reason, because that is the whole point of this table: the alarm above proves a command the
+  // engine adds is accounted for, and a bulk "Brood War, skip it" entry would defeat it the moment
+  // one of these does get a surface.
+  //
+  // The ten `BattleFrame` rows below are additionally classified in
+  // `commandBridge.ts`'s `CONSOLE_ONLY_BATTLE_COMMANDS`, so the combat viewport's stall banner
+  // NAMES them instead of showing an empty bar — the two-link chain `commandBridge.test.ts`'s own
+  // alarm asserts. The rest are outside a battle and have no banner to appear in.
+
+  // Setup / Planning surfaces of their own, mirroring their base-game counterparts above.
+  ChooseLeadershipCard: 'Setup/Regrouping UI of its own — a secret commit with an optional resolution',
+  PlaceInstallation: 'map gesture — Setup area click, exactly like PlaceBase',
+  UseDefendOrder: 'Planning order-placement UI of its own (mirrors PlaceOrder)',
+  MoveUnitForDefend: 'map gesture — unit drag into the defended area (mirrors MoveUnit)',
+  TransportUnitForDefend: 'map gesture — unit drag across a route (mirrors TransportUnit)',
+  PassDefendMoveUnits: 'Defend order close-out — belongs with the Defend surface above, not a bare button',
+
+  // Build/Mobilize overlays own these, exactly as they own their base-game counterparts.
+  BuildUnitOntoLeadershipCard: 'Build overlay owns it — a BuildUnit with a card destination',
+  MoveUnitsFromLeadershipCard: "editable aspect ('unitList') — a Mobilize-order move off a card",
+
+  // Execution — the order-reveal reaction window (engine Decision D12).
+  DeclineOrderRevealReaction: 'order-reveal reaction window — belongs beside the reveal it answers, not a bare button',
+  UseMaelstromReaction: 'order-reveal reaction window — names a play-area Technology card',
+  UseConclaveFleetReaction: "editable aspect ('unitList') — brings units off a Leadership card onto the board",
+
+  // Regrouping — the hero and Leadership-card windows.
+  PlaceHero: 'map gesture — a friendly area click, exactly like PlaceBase',
+  RespawnHero: 'map gesture — a friendly area click, exactly like PlaceBase',
+  DeclineHeroRespawn: 'belongs beside RespawnHero, so there is one place to say yes or no',
+  ResearchFreeHeroTechnology: "belongs on the Technology overlay beside PurchaseTechnology (doc 10)",
+  DeclineFreeHeroTechnology: 'belongs beside ResearchFreeHeroTechnology, so there is one place to say yes or no',
+  SearchCombatDeck: 'a card CHOICE from the draw pile — a card surface, never a plain candidate button',
+  ChooseRegroupingResourceTokens: 'a mineral/gas split to compose — an editor, not a candidate button',
+  UndepleteResourceCards: "editable aspect (a resource-card set) — belongs on a resource-card surface",
+  UseWarpGateRelocation: "editable aspect ('unitList') — units plus a destination area",
+  DeclineWarpGateRelocation: 'belongs beside UseWarpGateRelocation, so there is one place to say yes or no',
+
+  // HeroRetaliationFrame — its OWN frame, not a `BattleFrame`, and deliberately not labelled as one:
+  // the engine pushes it from every unit-destruction site (combat, Scourge, Sacrifice, Consume, a
+  // voluntary destroy, a Build order's destroy cost), so it can be open with no battle at all.
+  ChooseHeroRetaliationTarget: 'HeroRetaliationFrame — its own frame, reachable outside a battle; needs a target picker',
+  DeclineHeroRetaliation: 'HeroRetaliationFrame — belongs beside ChooseHeroRetaliationTarget',
+
+  // BattleFrame — the ten Brood War battle commands, same treatment as the 25 above.
+  UseGuardToken: 'BattleFrame — combat UI planned separately (Step 2, Defend order)',
+  UseHeroStartOfBattleAbility: 'BattleFrame — combat UI planned separately (Step 2, heroes)',
+  ChooseStartOfBattleForcedDestroyTarget: 'BattleFrame — combat UI planned separately (Step 2, forced destroy)',
+  UseDefensiveModule: 'BattleFrame — combat UI planned separately (Step 5, Defensive module)',
+  ChooseCollateralDamageTarget: 'BattleFrame — combat UI planned separately (Step 7, Collateral Damage)',
+  ChooseForcedDestroyTarget: 'BattleFrame — combat UI planned separately (Step 7, forced destroy)',
+  UseRecharge: 'BattleFrame — combat UI planned separately (Step 7, Recharge)',
+  DeclineRecharge: 'BattleFrame — combat UI planned separately (Step 7, Recharge)',
+  UseInfestCommandCenterSwap: 'BattleFrame — combat UI planned separately (Step 9, Infest Command Center)',
+  DeclineInfestCommandCenterSwap: 'BattleFrame — combat UI planned separately (Step 9, Infest Command Center)',
 }
 
 // ── §2: promptedCommandTypes — the one genuinely new piece of logic (doc 07 §3.3) ─────────────

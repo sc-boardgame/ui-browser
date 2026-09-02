@@ -27,6 +27,7 @@
  * assigns them per `CardId` using each copy's own printed combat values. A technology whose design
  * isn't in the table gets `art: undefined`, same placeholder-face fallback as everything else here.
  */
+import { FACTION_RACE } from 'sc-console/core'
 import type { CatalogIndex, Faction, Race as WireRace } from 'sc-console/core'
 import { cardId, moduleCatalogKey, planetId, unitDefId } from '../../engine/types'
 import type {
@@ -260,6 +261,12 @@ function factionTechnologyCardIds(catalog: CatalogIndex): Partial<Record<string,
  *  `Record<Race, ...>` below so all three keys are always present (never a partial record). */
 const WIRE_RACES: WireRace[] = ['TERRAN', 'PROTOSS', 'ZERG']
 
+/** Every wire `Faction`, in a stable order. Sibling of `WIRE_RACES` above; used to build
+ *  `Catalog.startingForces` (`Record<Faction, ...>`) and to fold the per-faction Faction Sheets
+ *  back into the per-race shapes this projection publishes. */
+const WIRE_FACTIONS: Faction[] = ['RAYNOR', 'MENGSK', 'KERRIGAN', 'OVERMIND', 'ALDARIS', 'TASSADAR']
+
+
 /** Wire `Race` ('TERRAN'/'PROTOSS'/'ZERG') -> UI `Race` ('terran'/'protoss'/'zerg'). Exported (in
  *  addition to the private table this wraps) because `live/liveReact.ts`'s `useModulesOnOffer`
  *  needs the same conversion `projectModuleCatalog` uses below, converting `legal`'s wire-shaped
@@ -319,29 +326,40 @@ function projectBuildTracks(catalog: CatalogIndex): Record<Race, BuildingTrack[]
     for (const track of ['FIRST', 'SECOND', 'THIRD'] as const) {
       const trackBuildings = buildings.filter((b) => b.track === track)
       if (trackBuildings.length === 0) continue
-      const units: BuildableUnitDef[] = []
+      // ⚠ Keyed by unit, not by building level. `unlocksUnits` is a LIST since the engine's
+      // Brood War catalog (`BLG-BW-095`) — one level can print several unit images (Terran
+      // Barracks III shows Marine/Firebat/Medic/Ghost) — and successive levels of the same track
+      // RE-PRINT the units the level below already unlocked. Emitting one entry per
+      // (building, unit) pair would therefore list Marine three times on the Terran first track.
+      // `trackBuildings` is sorted by level, so the first sighting of a unit is the LOWEST level
+      // that unlocks it, which is exactly what `availableBuildTracks` filters a player's built
+      // level against — later re-prints are skipped rather than overwriting it with a higher one.
+      const unitsByDefId = new Map<string, BuildableUnitDef>()
       for (const building of trackBuildings) {
-        const unit = catalog.unit(building.unlocksUnit)
-        if (!unit) continue
-        units.push({
-          // RAW wire id (`terran_marine`), matching `Catalog.units` (below) and the wire
-          // `BuildUnit.unit`/`legal-commands` id space `useBuildableNow`/`matchBuildUnitDrop`
-          // compare against. Stripping to the bare model-registry id (`wireUnitTypeToDefId`)
-          // happens ONLY at the point of model lookup (`buildModels.tsx`'s `ModelView`), never
-          // here — carrying the stripped id this far was the root cause of a live bug where a
-          // unit parked via the Building modal could never be dragged to the map (its
-          // `useBuildableNow`/`matchBuildUnitDrop` gate compared a stripped id against the raw
-          // wire ids in `legal`, so it never matched).
-          unitDefId: unitDefId(unit.id),
-          name: unit.printedName,
-          cost: toResourceCost(unit.cost),
-          // The unlocking building's own level (1-based) — carried through so
-          // `availableBuildTracks` (`src/hud/build/buildAvailability.ts`) can filter this
-          // STATIC, catalog-wide roster down to what one player has actually built, without
-          // re-deriving level from array position.
-          level: building.level,
-        })
+        for (const unlockedId of building.unlocksUnits) {
+          const unit = catalog.unit(unlockedId)
+          if (!unit || unitsByDefId.has(unit.id)) continue
+          unitsByDefId.set(unit.id, {
+            // RAW wire id (`terran_marine`), matching `Catalog.units` (below) and the wire
+            // `BuildUnit.unit`/`legal-commands` id space `useBuildableNow`/`matchBuildUnitDrop`
+            // compare against. Stripping to the bare model-registry id (`wireUnitTypeToDefId`)
+            // happens ONLY at the point of model lookup (`buildModels.tsx`'s `ModelView`), never
+            // here — carrying the stripped id this far was the root cause of a live bug where a
+            // unit parked via the Building modal could never be dragged to the map (its
+            // `useBuildableNow`/`matchBuildUnitDrop` gate compared a stripped id against the raw
+            // wire ids in `legal`, so it never matched).
+            unitDefId: unitDefId(unit.id),
+            name: unit.printedName,
+            cost: toResourceCost(unit.cost),
+            // The unlocking building's own level (1-based) — carried through so
+            // `availableBuildTracks` (`src/hud/build/buildAvailability.ts`) can filter this
+            // STATIC, catalog-wide roster down to what one player has actually built, without
+            // re-deriving level from array position.
+            level: building.level,
+          })
+        }
       }
+      const units: BuildableUnitDef[] = [...unitsByDefId.values()]
       // The track's own tab label is its (lowest-level, i.e. first-listed) building's printed
       // name — e.g. Terran FIRST is always 'Barracks' regardless of how many levels are built.
       tracks.push({ track, buildingName: trackBuildings[0].printedName, units })
@@ -432,17 +450,26 @@ function projectModuleComponentCounts(catalog: CatalogIndex): Record<string, num
 }
 
 /**
- * Iteration 6, Stream U2 (doc 13 §4): each race's combined module-space cap (`MOD-BG-010`, wire
- * top-level `Catalog.moduleSpaceLimit` — Protoss 5, Terran 5, Zerg 3), read live via
- * `CatalogIndex.moduleSpaceLimit(race)` rather than hard-coded. `Partial` — a race the running
- * catalog omits is left absent, never guessed as 0 (this file's "never throw, never invent a
- * default" convention).
+ * Iteration 6, Stream U2 (doc 13 §4): each race's combined module-space cap (`MOD-BG-010` — Protoss
+ * 5, Terran 5, Zerg 3), read live rather than hard-coded.
+ *
+ * ⚠ The engine moved this cap from a per-RACE top-level table onto the per-FACTION Faction Sheet
+ * (`sc-console/core`'s `catalog.ts` header). The UI's own shape stays per-race, because every
+ * consumer of it is (`playerCardModel`, `inPlayCount` — both key off `player.race`), so this
+ * derives one from the other: the two factions of a race are read and the value is published only
+ * when they AGREE. Where they disagree the race is left absent rather than resolved by picking one
+ * — this file's standing "never throw, never invent a default" convention, and the only reading
+ * that stays honest if a future expansion gives the two factions of a race different sheets. In
+ * the shipped catalog they agree in both rulesets.
  */
 function projectModuleSpaceLimit(catalog: CatalogIndex): Partial<Record<Race, number>> {
   const result: Partial<Record<Race, number>> = {}
   for (const wireRace of WIRE_RACES) {
-    const limit = catalog.moduleSpaceLimit(wireRace)
-    if (limit !== undefined) result[WIRE_RACE_TO_UI[wireRace]] = limit
+    const factions = WIRE_FACTIONS.filter((f) => FACTION_RACE[f] === wireRace)
+    const limits = factions.map((f) => catalog.moduleSpaceLimit(f))
+    const [first] = limits
+    if (first === undefined || !limits.every((l) => l === first)) continue
+    result[WIRE_RACE_TO_UI[wireRace]] = first
   }
   return result
 }
@@ -467,11 +494,6 @@ function projectRaceBuildComponentCounts(catalog: CatalogIndex): Record<Race, Ra
   return result
 }
 
-/** The six base-game Faction identifiers, wire-side, in a stable iteration order — mirrors
- *  `WIRE_RACES` above, used ONLY to build `Catalog.startingForces` (`Record<Faction, ...>`) so
- *  all six keys are always present (the picker, doc 02, renders one card per faction regardless
- *  of who has chosen — a partial record would silently drop a card). */
-const WIRE_FACTIONS: Faction[] = ['RAYNOR', 'MENGSK', 'KERRIGAN', 'OVERMIND', 'ALDARIS', 'TASSADAR']
 
 /**
  * [Iteration 7, Stream 0, doc 01 §4 Gap 3 / §3.5] `Catalog.startingForces` — see that field's own

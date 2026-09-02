@@ -2415,10 +2415,12 @@ describe('matchPassStartOfBattleAbilities (S.4) — step 2, the command without 
 })
 
 describe('the battle-command allowlists (S.2) — the drift alarm', () => {
-  /** `commandsArea.ts`'s own set of `BattleFrame` exclusions — the 25 battle command types, derived
-   *  from that file rather than re-listed here, so the two tables cannot silently disagree. That
-   *  file already has its own alarm against `ALL_COMMAND_TYPES`, which makes this a two-link chain
-   *  a new upstream battle command cannot slip through. */
+  /** `commandsArea.ts`'s own set of `BattleFrame` exclusions — 35 battle command types (the
+   *  original 25, plus the 10 the engine's Brood War expansion adds), derived from that file
+   *  rather than re-listed here, so the two tables cannot silently disagree. That file already has
+   *  its own alarm against `ALL_COMMAND_TYPES`, which makes this a two-link chain a new upstream
+   *  battle command cannot slip through — and this is exactly the link that caught the Brood War
+   *  ten. */
   const BATTLE_TYPES = new Set(
     Object.entries(EXCLUDED_COMMAND_TYPES)
       .filter(([, reason]) => reason.startsWith('BattleFrame'))
@@ -2426,7 +2428,7 @@ describe('the battle-command allowlists (S.2) — the drift alarm', () => {
   )
 
   it('finds the battle exclusions to compare against (the derivation itself is not vacuous)', () => {
-    expect(BATTLE_TYPES.size).toBe(25)
+    expect(BATTLE_TYPES.size).toBe(35)
   })
 
   it('driven ∪ console-only EQUALS commandsArea.ts’s battle exclusions — no gaps, no strays', () => {

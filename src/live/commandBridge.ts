@@ -1881,6 +1881,26 @@ export const CONSOLE_ONLY_BATTLE_COMMANDS: Readonly<
   // Adaptive Strategy — optional to enter, REQUIRED to exit, and `pending` is null throughout.
   UseAdaptiveStrategy: { label: 'use Adaptive Strategy', where: 'console' },
   ChooseAdaptiveStrategyCard: { label: 'choose an Adaptive Strategy card', where: 'console' },
+  // ── Brood War (engine BW2–BW11) — the ten battle commands the expansion adds ────────────────
+  // None has a viewport gesture, so every one of them is named by the stall banner rather than
+  // leaving the bar blank at a step the player cannot otherwise get past. Labels say WHAT is owed
+  // and nothing else, the same discipline the rows above follow — in particular a FORCED destroy
+  // names the decision, never the side, because the ability's owner and the player who must
+  // choose are opposites (this table's own header note).
+  UseGuardToken: { label: 'discard a guard token for +2 health', where: 'console' },
+  UseHeroStartOfBattleAbility: { label: 'use a hero start-of-battle ability', where: 'console' },
+  ChooseStartOfBattleForcedDestroyTarget: {
+    label: 'destroy one of your own units (forced, start of battle)',
+    where: 'console',
+  },
+  UseDefensiveModule: { label: 'switch two units between skirmishes', where: 'console' },
+  ChooseCollateralDamageTarget: { label: 'choose a Collateral Damage target', where: 'console' },
+  ChooseForcedDestroyTarget: { label: 'destroy one of your own units (forced)', where: 'console' },
+  UseRecharge: { label: 'recharge a card instead of discarding it', where: 'console' },
+  DeclineRecharge: { label: 'decline a recharge', where: 'console' },
+  UseInfestCommandCenterSwap: { label: 'infest the enemy base', where: 'console' },
+  DeclineInfestCommandCenterSwap: { label: 'decline the Infest Command Center swap', where: 'console' },
+
   // ⚠ `Retreat` USED to be here, and was the only `where: 'map'` row in this table. It is now in
   // `VIEWPORT_DRIVEN_BATTLE_COMMANDS` — see the comment on its entry there for why R.1 moved it.
   // `WithdrawCloakedUnit`/`DeclineCloakWithdrawal` followed it there this task, for the same reason.
