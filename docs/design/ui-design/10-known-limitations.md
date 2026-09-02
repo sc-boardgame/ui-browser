@@ -314,6 +314,18 @@ against the landed code):
   §15.16. Before that surface existed the viewport offered **no** way to use a start-of-battle
   ability at all, and did not even name one: the stall banner is suppressed whenever a driveable
   command is also legal, and `PassStartOfBattleAbilities` always is at step 2.
+- **The BW2 payment wire break went unnoticed for a whole engine milestone, because the drift alarm
+  that should have caught it is red and has been red.** `PaymentWire` stayed
+  `MapEntry<ResourceCardId, number>[]` after the engine replaced every command's bare
+  `Map<ResourceCardId,Integer>` with `Payment(workers, tokens)` — so every payment this app composed
+  was refused by the server codec and every one it read summed to zero. It is fixed now in
+  `ui-console` and here, but note what did NOT stop it: `ui-console`'s
+  `wireManifest.test.ts` ("wire-contract drift alarm (vs rulesEngine manifest)") has four failing
+  cases at HEAD, so a fifth failure was invisible; and `server`'s own
+  `CommandCodecRoundTripTest` still builds commands from a bare `Map` and therefore does not compile
+  against the current engine at all. **The `server` repo still needs that pass** — its main sources
+  are fine (the codec is reflective and never names `Payment`), but until its tests compile, the one
+  alarm positioned to catch the next wire break is off.
 - **No test in this suite can catch an unreachable scroll container.** jsdom implements no layout, so
   `scrollHeight` and every `getBoundingClientRect` are zeroes — a surface whose content overflows out
   of reach passes every unit test. This is not hypothetical: the step-2 card surface shipped its

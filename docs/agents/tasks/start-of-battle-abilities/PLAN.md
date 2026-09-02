@@ -248,22 +248,57 @@ this specific mistake recurring silently, and both were mutation-checked); the r
 `verify-overflow.mjs` beside this plan, the layout-engine sibling of the two shipped
 `verify-geometry.mjs` scripts. Re-run it after touching the stylesheet or the width formula.
 
-### Adjacent finding, NOT fixed here
+### Adjacent finding — since FIXED, and the earlier account of it was partly wrong
 
-`ui-console`'s `PaymentWire = MapEntry<ResourceCardId, number>[]` looks **stale since the engine's
-BW2 payment refactor**. `engine.command.Payment` is now a two-component record
-`(Map<ResourceCardId,Integer> workers, Map<ResourceType,Integer> tokens)`; the server's codec encodes
-any non-scalar-unwrap record as an object and `decodeRecordObject` rejects unexpected shapes outright
-(`DecodeError` → HTTP 400), so the wire value is `{"workers": […], "tokens": […]}`, not a bare array.
-Consumers built on the old type — `ui-browser`'s `technologyCost.ts` (`costFromOfferedPayment` does
-`for (const entry of payment ?? [])`, which throws on an object), `cardFundedPurchase.ts`, and
-`buildPayment.ts`'s `stagedToPaymentWire` on the composing side — are all against the old shape.
+**What is true.** `PaymentWire` was `MapEntry<ResourceCardId, number>[]`, which is the shape the
+engine's payment-carrying commands had *before* its BW2 milestone replaced them with
+`engine.command.Payment(Map<ResourceCardId,Integer> workers, Map<ResourceType,Integer> tokens)`.
+`rulesEngine/docs/api-reference.md`'s own status blockquote calls that *"the expansion's one
+wire-contract break"*. The server's codec is a generic reflection pass over
+`Class.getRecordComponents()`, so a two-component record encodes as `{"workers": …, "tokens": …}`
+and `IdCodec.decodeRecordObject` refuses anything else — a bare array is a `DecodeError`, i.e. HTTP
+400 on submit. So every payment `ui-console`/`ui-browser` composed was unsubmittable and every one
+they read summed to zero.
 
-**This surface is unaffected** and that is worth being explicit about: it submits the command
+**⚠ CORRECTION to the first account.** It said this was a `ui-console`-and-`ui-browser` problem.
+The drift starts one repo earlier: **`server` has not absorbed BW2 either.** Its
+`CommandCodecRoundTripTest` still constructs `Command.BuildWorkers(…, PAYMENT, …)` from a
+`private static final Map<ResourceCardId, Integer> PAYMENT`, which cannot compile against the
+current engine, and its `purchasePaymentMapEncodesAsArrayOfEntries` still asserts *"a Map must
+encode as an array of {key,value} entries"*. Its MAIN sources are unaffected — they never name
+`Payment`, because the codec is reflective — so the server still serves the new shape; it is the
+tests that are stale, which is exactly why no drift alarm fired for BW2 anywhere down the chain.
+**That repo needs its own pass, and this session could not do it**: the engine and server require a
+Java 24 toolchain and only Java 21 is installed here, so nothing Java could be compiled or run.
+
+The claim that `costFromOfferedPayment` *"throws on an object"* was also wrong — `for…of` over
+`payment ?? []` where `payment` is an object would throw, but the call sites pass it through a
+`?? []` that never fires, so it silently summed to `{0, 0}` instead. Silent, not loud, which is the
+worse of the two.
+
+**This surface was and is unaffected**, which is worth being explicit about: it submits the command
 **verbatim** as it came off `legal`, so whatever shape the server sent round-trips by construction,
-and the offer key goes through `idKey`, which walks an object or an array identically. Nothing here
-reads or composes a payment.
+and the offer key goes through `idKey`, which walks an object or an array identically.
 
-Left alone deliberately: it is outside this task, it starts in another repo's wire model, and the
-right fix touches the live build/purchase payment path, which has its own blast radius. Flagged to
-the maintainer rather than folded in.
+**The fix**, in the two repos with a runnable test suite:
+
+* `ui-console` — `PaymentWire` is now `{workers, tokens}`, with a new `commands/payment.ts` holding
+  the shape (`paymentOf`/`workerAssignmentsOf`/`resourceTokensOf`/`EMPTY_PAYMENT`) beside
+  `paymentEditor.ts`'s semantics. Two behavioural consequences beyond the shape: `toWire` now
+  carries a seeded candidate's resource tokens through an edit instead of dropping them (dropping
+  them turns an accepted payment into `IncorrectResourcePayment`, since tokens shave their type off
+  the cost *before* the workers cover the remainder), and `paymentTotals` counts tokens (summing
+  only the workers reported a token-assisted candidate as underpaying, which printed a too-low price
+  and made `discountPayment` refuse a discount it should apply).
+* `ui-browser` — `stagedToPaymentWire` composes the new shape; `costFromOfferedPayment` reads the
+  worker half and counts the token half through the same `{mineral,gas}` → `{crystal,gas}` bridge it
+  already owns.
+* `workerAssignmentsOf` also accepts the pre-BW2 bare array, documented as **transitional and
+  read-only**. That is not defensive programming against a hypothetical — it is keyed to the server
+  lag established above, and without it such a payload reads as `undefined → []` and prices
+  everything at **zero**, a wrong number presented as fact.
+
+**Not verified against a running server.** The deployed instance is unreachable from this
+environment (the egress proxy refuses the host) and no Java toolchain is available to build one, so
+the change is measured against the engine's documented contract and the server's codec rather than
+against live traffic.

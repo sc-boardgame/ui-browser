@@ -84,6 +84,7 @@ import { useLiveToastStore } from './hud/liveToasts'
 // [Iteration 7, Stream C, doc 05 §7] Own import block for the starting-forces submit test.
 import { submitStartingForces } from './liveGestures'
 import { useStartingForcesStore } from '../state/startingForcesStore'
+import { EMPTY_PAYMENT, paymentOf } from 'sc-console/core'
 // [Closing pass — iteration7 audit-flagged test gap] Own import block for the unit/transport
 // DOM->scene drop wrapper tests (doc 05 §4). Additive only — nothing above this line is touched.
 import {
@@ -478,7 +479,7 @@ describe('liveAcceptsBuildDrop / submitBuildDrop (M4, BuildUnit DOM->scene drop)
   })
 
   it('accepts only where the cached legal set has a matching BuildUnit for that planet+area', () => {
-    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })]
+    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })]
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
     useLiveStore.getState().setLegal(legal, 1, 'p1')
 
@@ -492,7 +493,7 @@ describe('liveAcceptsBuildDrop / submitBuildDrop (M4, BuildUnit DOM->scene drop)
   })
 
   it('submitBuildDrop routes the single candidate through the confirm mailbox (BuildUnit needsConfirm)', () => {
-    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [{ key: 'x', value: 2 }] })
+    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: paymentOf([{ key: 'x' as unknown as ResourceCardId, value: 2 }]) })
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
     useLiveStore.getState().setLegal([built], 1, 'p1')
 
@@ -763,7 +764,7 @@ describe('submitChosen routes a needsConfirm command (e.g. a chosen BuildUnit) t
   })
 
   it('sets consoleStore.pendingConfirm instead of calling session.submit', () => {
-    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })
+    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })
     submitChosen(built)
     expect(useConsoleStore.getState().pendingConfirm).toBe(built)
   })
@@ -875,7 +876,7 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     useLiveStore.getState().setProjection({ state: { flow: { stack: [] } } } as unknown as WirePlayerView, indexWithCard())
     useLiveStore
       .getState()
-      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })], 1, 'p1')
+      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })], 1, 'p1')
 
     const out = await submitBuildPlacement('marine', 'tarsonis', 1, {}, ZERO_COST)
 
@@ -890,7 +891,7 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
       player: 'p1',
       unit: 'marine',
       areaIndex: 1,
-      payment: [],
+      payment: EMPTY_PAYMENT,
       destroys: [],
     })
     const { session, submit } = recordingSession({ ok: true, events: [] })
@@ -906,13 +907,13 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
     // The deliberate deviation: this gesture does NOT open the console's payment editor.
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 
   it('1 candidate, staged EXACTLY equals cost → the whole staged amount is sent', async () => {
-    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], destroys: [] })
+    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [] })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
@@ -924,12 +925,12 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     })
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
   })
 
   // ── staged insufficient for cost: reported, never a short payment ──────────────────────────
   it('staged INSUFFICIENT for cost → errors + toasts WITHOUT submitting (no fabricated short payment)', async () => {
-    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], destroys: [] })
+    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [] })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
@@ -947,7 +948,7 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
   })
 
   it('a rejection is RETURNED to the caller and also toasted', async () => {
-    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })
+    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })
     const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'BLD-BG-010' } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
@@ -965,7 +966,7 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
   })
 
   it('an unmapped/empty staging against a zero cost still submits — an empty payment is legitimate', async () => {
-    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })
+    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
@@ -974,12 +975,12 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-nowhere-9': 3 }, ZERO_COST)
 
     const sent = submit.mock.calls[0]![0] as unknown as { payment: unknown }
-    expect(sent.payment).toEqual([])
+    expect(sent.payment).toEqual(EMPTY_PAYMENT)
   })
 
   it('>1 candidate → the chooser opens, nothing is submitted, and the caller is told to roll back', async () => {
-    const a = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'archon', areaIndex: 1, payment: [], destroys: [] })
-    const b = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'archon', areaIndex: 1, payment: [], destroys: [1] })
+    const a = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'archon', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [] })
+    const b = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'archon', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [1] })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
@@ -999,8 +1000,8 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
   // These pin `selectConstructionPayment`'s rule end-to-end through this submit path: no chooser,
   // the correct candidate submitted, the correct (matching) payment attached.
 
-  const plainMarine = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], destroys: [], useSpecialDiscount: false })
-  const discountedMarine = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], destroys: [], useSpecialDiscount: true })
+  const plainMarine = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: false })
+  const discountedMarine = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: true })
 
   it('both variants legal, staged pays the FULL cost → submits the NON-discounted candidate, no chooser', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
@@ -1012,7 +1013,7 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...plainMarine, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...plainMarine, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
@@ -1027,7 +1028,7 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedMarine, payment: [{ key: AREA_CARD, value: 1 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedMarine, payment: paymentOf([{ key: AREA_CARD, value: 1 }]) })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
@@ -1040,15 +1041,15 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedMarine, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedMarine, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
   })
 
   // issue #9's OWN reported scenario: a 1-mineral unit (Marine), staged ZERO, made free by the
   // discount. The engine's discounted payment here is a genuinely EMPTY wire array — a valid
   // payment, not a missing/falsy field a client-side heuristic might mistake for "not ready".
   it('issue #9 regression: cost is 1 mineral, staged is ZERO → submits the DISCOUNTED candidate with an EMPTY payment, not blocked', async () => {
-    const oneMineralPlain = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], destroys: [], useSpecialDiscount: false })
-    const oneMineralDiscounted = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], destroys: [], useSpecialDiscount: true })
+    const oneMineralPlain = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: false })
+    const oneMineralDiscounted = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: true })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
@@ -1058,7 +1059,7 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
 
     expect(out).toEqual({ kind: 'ok', spent: {} })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...oneMineralDiscounted, payment: [] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...oneMineralDiscounted, payment: EMPTY_PAYMENT })
     expect(useChooserStore.getState().request).toBeNull()
   })
 })
@@ -1102,7 +1103,7 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
   })
 
   it('1 candidate, staged EXACTLY equals cost → submits the offered BuildWorkers verbatim (count untouched)', async () => {
-    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: [] })
+    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: EMPTY_PAYMENT })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
@@ -1111,23 +1112,23 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
     expect(useConsoleStore.getState().pendingConfirm).toBeNull() // no console confirm/editor
   })
 
   it('staged EXCEEDS cost → sends only the cost, never the whole staged set', async () => {
-    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: [] })
+    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: EMPTY_PAYMENT })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     await submitBuildWorkersPlacement({ 'res-tarsonis-1': 5 }, { crystal: 2, gas: 0 })
 
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
   })
 
   it('staged INSUFFICIENT for cost → errors + toasts WITHOUT submitting', async () => {
-    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: [] })
+    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: EMPTY_PAYMENT })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
@@ -1140,7 +1141,7 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
   })
 
   it('a rejection is RETURNED to the caller and also toasted', async () => {
-    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: [] })
+    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: EMPTY_PAYMENT })
     const rejection = { '@kind': 'InsufficientWorkers', rule: 'BLD-BG-020' } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
@@ -1153,8 +1154,8 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
   })
 
   // ── SPO-BG-060 discount-pair selection (sc-boardgame/ui-browser#9) ─────────────────────────
-  const plainWorkers = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, count: 1, payment: [], useSpecialDiscount: false })
-  const discountedWorkers = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, count: 1, payment: [], useSpecialDiscount: true })
+  const plainWorkers = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, count: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
+  const discountedWorkers = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, count: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: true })
 
   it('both variants legal, staged pays the FULL cost → submits the NON-discounted candidate, no chooser', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
@@ -1164,7 +1165,7 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
     const out = await submitBuildWorkersPlacement({ 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...plainWorkers, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...plainWorkers, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
@@ -1176,14 +1177,14 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
     const out = await submitBuildWorkersPlacement({ 'res-tarsonis-1': 1 }, { crystal: 2, gas: 0 })
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedWorkers, payment: [{ key: AREA_CARD, value: 1 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedWorkers, payment: paymentOf([{ key: AREA_CARD, value: 1 }]) })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
   // issue #9's OWN reported scenario: a 1-mineral build, staged ZERO, made free by the discount.
   it('issue #9 regression: cost is 1 mineral, staged is ZERO → submits the DISCOUNTED candidate with an EMPTY payment, not blocked', async () => {
-    const oneMineralPlain = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, count: 1, payment: [], useSpecialDiscount: false })
-    const oneMineralDiscounted = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, count: 1, payment: [], useSpecialDiscount: true })
+    const oneMineralPlain = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, count: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
+    const oneMineralDiscounted = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, count: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: true })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([oneMineralPlain, oneMineralDiscounted], 1, 'p1')
@@ -1192,7 +1193,7 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
 
     expect(out).toEqual({ kind: 'ok', spent: {} })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...oneMineralDiscounted, payment: [] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...oneMineralDiscounted, payment: EMPTY_PAYMENT })
     expect(useChooserStore.getState().request).toBeNull()
   })
 })
@@ -1242,7 +1243,7 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
   })
 
   it('a BuildTransport legal on a DIFFERENT route is not a candidate', async () => {
-    const otherRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 11, payment: [] })
+    const otherRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 11, payment: EMPTY_PAYMENT })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([otherRoute], 1, 'p1')
@@ -1254,7 +1255,7 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
   })
 
   it('1 candidate, staged EXACTLY equals cost → submits the offered BuildTransport verbatim (route untouched)', async () => {
-    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: [] })
+    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: EMPTY_PAYMENT })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
@@ -1266,23 +1267,23 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 3 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 3 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 3 }]) })
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 
   it('staged EXCEEDS cost → sends only the cost', async () => {
-    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: [] })
+    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: EMPTY_PAYMENT })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 9 }, { crystal: 3, gas: 0 })
 
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 3 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 3 }]) })
   })
 
   it('staged INSUFFICIENT for cost → errors + toasts WITHOUT submitting', async () => {
-    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: [] })
+    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: EMPTY_PAYMENT })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
@@ -1298,7 +1299,7 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
   })
 
   it('a rejection is RETURNED to the caller and also toasted', async () => {
-    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: [] })
+    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: EMPTY_PAYMENT })
     const rejection = { '@kind': 'TransportAlreadyOnRoute', rule: 'BLD-BG-030' } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
@@ -1314,8 +1315,8 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
   })
 
   // ── SPO-BG-060 discount-pair selection (sc-boardgame/ui-browser#9) ─────────────────────────
-  const plainTransport = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, route: 10, payment: [], useSpecialDiscount: false })
-  const discountedTransport = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, route: 10, payment: [], useSpecialDiscount: true })
+  const plainTransport = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, route: 10, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
+  const discountedTransport = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, route: 10, payment: EMPTY_PAYMENT, useSpecialDiscount: true })
 
   it('both variants legal, staged pays the FULL cost → submits the NON-discounted candidate, no chooser', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
@@ -1325,7 +1326,7 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
     const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 3 }, { crystal: 3, gas: 0 })
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 3 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...plainTransport, payment: [{ key: AREA_CARD, value: 3 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...plainTransport, payment: paymentOf([{ key: AREA_CARD, value: 3 }]) })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
@@ -1337,14 +1338,14 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
     const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 2 }, { crystal: 3, gas: 0 })
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedTransport, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedTransport, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
   // issue #9's OWN reported scenario: a 1-mineral build, staged ZERO, made free by the discount.
   it('issue #9 regression: cost is 1 mineral, staged is ZERO → submits the DISCOUNTED candidate with an EMPTY payment, not blocked', async () => {
-    const oneMineralPlain = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, route: 10, payment: [], useSpecialDiscount: false })
-    const oneMineralDiscounted = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, route: 10, payment: [], useSpecialDiscount: true })
+    const oneMineralPlain = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, route: 10, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
+    const oneMineralDiscounted = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, route: 10, payment: EMPTY_PAYMENT, useSpecialDiscount: true })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([oneMineralPlain, oneMineralDiscounted], 1, 'p1')
@@ -1353,7 +1354,7 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
 
     expect(out).toEqual({ kind: 'ok', spent: {} })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...oneMineralDiscounted, payment: [] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...oneMineralDiscounted, payment: EMPTY_PAYMENT })
     expect(useChooserStore.getState().request).toBeNull()
   })
 })
@@ -1474,7 +1475,7 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
       player: 'p1',
       order: buildOrder,
       upgrade: { '@kind': 'Building', id: 'terran_barracks_2' },
-      payment: [],
+      payment: EMPTY_PAYMENT,
       useSpecialDiscount: false,
     })
     const { session, submit } = recordingSession({ ok: true, events: [] })
@@ -1489,7 +1490,7 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
     expect(useConsoleStore.getState().pendingConfirm).toBeNull() // the deliberate deviation
   })
 
@@ -1499,7 +1500,7 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
       player: 'p1',
       order: buildOrder,
       upgrade: { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } },
-      payment: [],
+      payment: EMPTY_PAYMENT,
       useSpecialDiscount: false,
     })
     const { session, submit } = recordingSession({ ok: true, events: [] })
@@ -1522,7 +1523,7 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
       player: 'p1',
       order: buildOrder,
       upgrade: { '@kind': 'Building', id: 'terran_barracks_2' },
-      payment: [],
+      payment: EMPTY_PAYMENT,
       useSpecialDiscount: false,
     })
     const { session, submit } = recordingSession({ ok: true, events: [] })
@@ -1545,7 +1546,7 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
       player: 'p1',
       order: buildOrder,
       upgrade: { '@kind': 'Building', id: 'terran_barracks_2' },
-      payment: [],
+      payment: EMPTY_PAYMENT,
       useSpecialDiscount: false,
     })
     const rejection = { '@kind': 'BuildingAlreadyPurchasedThisOrder', rule: 'BLD-BG-010' } as unknown as Rejection
@@ -1569,7 +1570,7 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
     player: 'p1',
     order: buildOrder,
     upgrade: { '@kind': 'Building', id: 'terran_barracks_2' },
-    payment: [],
+    payment: EMPTY_PAYMENT,
     useSpecialDiscount: false,
   })
   const discountedPurchase = cmd({
@@ -1577,7 +1578,7 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
     player: 'p1',
     order: buildOrder,
     upgrade: { '@kind': 'Building', id: 'terran_barracks_2' },
-    payment: [],
+    payment: EMPTY_PAYMENT,
     useSpecialDiscount: true,
   })
 
@@ -1593,7 +1594,7 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
     )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...plainPurchase, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...plainPurchase, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
@@ -1609,7 +1610,7 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
     )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedPurchase, payment: [{ key: AREA_CARD, value: 1 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedPurchase, payment: paymentOf([{ key: AREA_CARD, value: 1 }]) })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
@@ -1620,7 +1621,7 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
       player: 'p1',
       order: buildOrder,
       upgrade: { '@kind': 'Building', id: 'terran_barracks_2' },
-      payment: [],
+      payment: EMPTY_PAYMENT,
       useSpecialDiscount: false,
     })
     const oneMineralDiscounted = cmd({
@@ -1628,7 +1629,7 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
       player: 'p1',
       order: buildOrder,
       upgrade: { '@kind': 'Building', id: 'terran_barracks_2' },
-      payment: [],
+      payment: EMPTY_PAYMENT,
       useSpecialDiscount: true,
     })
     const { session, submit } = recordingSession({ ok: true, events: [] })
@@ -1643,7 +1644,7 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
 
     expect(out).toEqual({ kind: 'ok', spent: {} })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...oneMineralDiscounted, payment: [] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...oneMineralDiscounted, payment: EMPTY_PAYMENT })
     expect(useChooserStore.getState().request).toBeNull()
   })
 })
@@ -1684,7 +1685,7 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
       player: 'p1',
       order: buildOrder,
       areaIndex: 1,
-      payment: [],
+      payment: EMPTY_PAYMENT,
       useSpecialDiscount: false,
     })
     const { session, submit } = recordingSession({ ok: true, events: [] })
@@ -1695,7 +1696,7 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
     const out = await submitBuildBasePlacement('tarsonis', 1, { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 
@@ -1705,7 +1706,7 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
       player: 'p1',
       order: buildOrder,
       areaIndex: 1,
-      payment: [],
+      payment: EMPTY_PAYMENT,
       useSpecialDiscount: false,
     })
     const rejection = { '@kind': 'NoFriendlyUnitInArea', rule: 'STP-BG-010' } as unknown as Rejection
@@ -1721,8 +1722,8 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
   })
 
   // ── SPO-BG-060 discount-pair selection (sc-boardgame/ui-browser#9) ─────────────────────────
-  const plainBase = cmd({ '@type': 'BuildBase', player: 'p1', order: buildOrder, areaIndex: 1, payment: [], useSpecialDiscount: false })
-  const discountedBase = cmd({ '@type': 'BuildBase', player: 'p1', order: buildOrder, areaIndex: 1, payment: [], useSpecialDiscount: true })
+  const plainBase = cmd({ '@type': 'BuildBase', player: 'p1', order: buildOrder, areaIndex: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
+  const discountedBase = cmd({ '@type': 'BuildBase', player: 'p1', order: buildOrder, areaIndex: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: true })
 
   it('both variants legal, staged pays the FULL cost → submits the NON-discounted candidate, no chooser', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
@@ -1733,7 +1734,7 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
     const out = await submitBuildBasePlacement('tarsonis', 1, { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...plainBase, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...plainBase, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
@@ -1746,14 +1747,14 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
     const out = await submitBuildBasePlacement('tarsonis', 1, { 'res-tarsonis-1': 1 }, { crystal: 2, gas: 0 })
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedBase, payment: [{ key: AREA_CARD, value: 1 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedBase, payment: paymentOf([{ key: AREA_CARD, value: 1 }]) })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
   // issue #9's OWN reported scenario: a 1-mineral base, staged ZERO, made free by the discount.
   it('issue #9 regression: cost is 1 mineral, staged is ZERO → submits the DISCOUNTED candidate with an EMPTY payment, not blocked', async () => {
-    const oneMineralPlain = cmd({ '@type': 'BuildBase', player: 'p1', order: buildOrder, areaIndex: 1, payment: [], useSpecialDiscount: false })
-    const oneMineralDiscounted = cmd({ '@type': 'BuildBase', player: 'p1', order: buildOrder, areaIndex: 1, payment: [], useSpecialDiscount: true })
+    const oneMineralPlain = cmd({ '@type': 'BuildBase', player: 'p1', order: buildOrder, areaIndex: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
+    const oneMineralDiscounted = cmd({ '@type': 'BuildBase', player: 'p1', order: buildOrder, areaIndex: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: true })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
@@ -1763,7 +1764,7 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
 
     expect(out).toEqual({ kind: 'ok', spent: {} })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...oneMineralDiscounted, payment: [] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...oneMineralDiscounted, payment: EMPTY_PAYMENT })
     expect(useChooserStore.getState().request).toBeNull()
   })
 })
@@ -2114,7 +2115,7 @@ describe('submitAndReport (exported for live/hud/CommandsArea.tsx, doc 07 §7)',
   })
 
   it('an editable-aspect command (e.g. BuildUnit) never touches the session — routes to the confirm mailbox instead, exactly once', async () => {
-    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })
+    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })
     setLiveSession(null) // proves no session is needed on this branch at all
 
     await submitAndReport(built)
@@ -2201,7 +2202,7 @@ describe('submitStrategyChoice (M11, doc 07 §4(b), narrowed by the integration 
   // path here was exactly the two-independent-paths half of the defect this fix closes. This
   // function must now REJECT it just like any other non-`UseSpecializedStrategy` type.
   it('throws for UseIndustrialStrategy — it moved to the overlay Strategy page (integration fix)', async () => {
-    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment: [] })
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment: EMPTY_PAYMENT })
     await expect(submitStrategyChoice(offered)).rejects.toThrow(/UseIndustrialStrategy/)
   })
 
@@ -2214,7 +2215,7 @@ describe('submitStrategyChoice (M11, doc 07 §4(b), narrowed by the integration 
     const discard = cmd({ '@type': 'DiscardCombatCards', player: 'p1', cards: [1] })
     await expect(submitStrategyChoice(discard)).rejects.toThrow(/DiscardCombatCards/)
 
-    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })
+    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })
     await expect(submitStrategyChoice(built)).rejects.toThrow(/BuildUnit/)
   })
 })
@@ -2258,7 +2259,7 @@ describe('submitUseIndustrialStrategyPayment (Iteration 6, Stream I-a)', () => {
   })
 
   it('1 candidate, staged EXACTLY equals cost -> submits the offered UseIndustrialStrategy with ONLY payment substituted', async () => {
-    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: EMPTY_PAYMENT })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
@@ -2267,25 +2268,25 @@ describe('submitUseIndustrialStrategyPayment (Iteration 6, Stream I-a)', () => {
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 1 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 1 }]) })
     // card + every other field is untouched — only `payment` was substituted.
     expect((submit.mock.calls[0]![0] as { card: number }).card).toBe(5)
     expect(useConsoleStore.getState().pendingConfirm).toBeNull() // no console confirm/editor, despite editable:['payment']
   })
 
   it('staged EXCEEDS cost -> sends only the printed cost, never the whole staged set (no discount, must match exactly)', async () => {
-    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: EMPTY_PAYMENT })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 5 }, { crystal: 1, gas: 0 })
 
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 1 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 1 }]) })
   })
 
   it('staged INSUFFICIENT for cost -> errors + toasts WITHOUT submitting', async () => {
-    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: EMPTY_PAYMENT })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
@@ -2298,7 +2299,7 @@ describe('submitUseIndustrialStrategyPayment (Iteration 6, Stream I-a)', () => {
   })
 
   it('a rejection is RETURNED to the caller and also toasted', async () => {
-    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: EMPTY_PAYMENT })
     const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'SOME-RULE' } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
@@ -2369,7 +2370,7 @@ describe('submitDeclineStrategyChoice (Iteration 6, Stream I-a)', () => {
 const researchOrder = { owner: 'p1', type: 'RESEARCH' as const, special: false, index: 0 }
 
 const offeredTech = (techName: string) =>
-  cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: researchOrder, techName, payment: [] })
+  cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: researchOrder, techName, payment: EMPTY_PAYMENT })
 
 describe('submitPurchaseTechnologyPlacement (doc 10 §6)', () => {
   beforeEach(() => {
@@ -2413,7 +2414,7 @@ describe('submitPurchaseTechnologyPlacement (doc 10 §6)', () => {
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: [{ key: AREA_CARD, value: 2 }] })
+    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
     // The deliberate deviation (doc 10 §6): `PurchaseTechnology` HAS an editable payment aspect,
     // yet this gesture never hands it to the console panel — the resource modal is its editor.
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
@@ -2601,7 +2602,7 @@ describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
           value: {
             '@kind': 'PurchaseTechnologyChoice',
             techName: 'Stim Packs',
-            payment: [{ key: AREA_CARD, value: 2 }],
+            payment: paymentOf([{ key: AREA_CARD, value: 2 }]),
             addOneToHand: false,
           },
         },
@@ -2642,7 +2643,7 @@ describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
     await submitCardFundedTechnologyPurchase('Ghost', { 'res-tarsonis-1': 4 }, { crystal: 2, gas: 0 })
 
     const sent = submit.mock.calls[0]![0] as { resolutions: { value: { payment: unknown } }[] }
-    expect(sent.resolutions[0]!.value.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(sent.resolutions[0]!.value.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 2 }]))
   })
 
   it('a free grant (price {0,0}) submits an EMPTY payment and consumes nothing', async () => {
@@ -2654,7 +2655,7 @@ describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
 
     expect(out).toEqual({ kind: 'ok', spent: {} })
     const sent = submit.mock.calls[0]![0] as { resolutions: { value: { payment: unknown } }[] }
-    expect(sent.resolutions[0]!.value.payment).toEqual([])
+    expect(sent.resolutions[0]!.value.payment).toEqual(EMPTY_PAYMENT)
   })
 
   it('UNDER-staged → honest toast, no submit, no round-trip', async () => {
@@ -2827,7 +2828,7 @@ describe('submitCardFundedBuildingOrModulePurchase (Iteration 11, M6b)', () => {
           value: {
             '@kind': 'PurchaseBuildingOrModuleChoice',
             upgrade: BUILDING_UPGRADE,
-            payment: [{ key: AREA_CARD, value: 2 }],
+            payment: paymentOf([{ key: AREA_CARD, value: 2 }]),
           },
         },
       ],
@@ -2880,7 +2881,7 @@ describe('submitCardFundedBuildingOrModulePurchase (Iteration 11, M6b)', () => {
     )
 
     const sent = submit.mock.calls[0]![0] as { resolutions: { value: { payment: unknown } }[] }
-    expect(sent.resolutions[0]!.value.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(sent.resolutions[0]!.value.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 2 }]))
   })
 
   /**
@@ -2900,7 +2901,7 @@ describe('submitCardFundedBuildingOrModulePurchase (Iteration 11, M6b)', () => {
 
     expect(out).toEqual({ kind: 'ok', spent: {} })
     const sent = submit.mock.calls[0]![0] as { resolutions: { value: { payment: unknown } }[] }
-    expect(sent.resolutions[0]!.value.payment).toEqual([])
+    expect(sent.resolutions[0]!.value.payment).toEqual(EMPTY_PAYMENT)
   })
 
   it('UNDER-staged → honest toast, no submit, no round-trip', async () => {
@@ -2965,7 +2966,7 @@ describe('submitCardFundedBuildingOrModulePurchase (Iteration 11, M6b)', () => {
       player: 'p1',
       order: buildOrder,
       upgrade: BUILDING_UPGRADE,
-      payment: [],
+      payment: EMPTY_PAYMENT,
       useSpecialDiscount: false,
     })
     const funded = fundedUpgrade(7, BUILDING_UPGRADE)

@@ -13,7 +13,8 @@
  *     `{0, 0}` with no flag read and no branch.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Command, PaymentWire, ResourceCardId, Upgrade } from 'sc-console/core'
+import { paymentOf } from 'sc-console/core'
+import type { Command, ResourceCardId, Upgrade, WorkerAssignmentsWire } from 'sc-console/core'
 import { planetId } from '../engine/types'
 import type { ResourceCardState } from '../engine/types'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
@@ -64,12 +65,14 @@ function index(): ProjectionIndex {
   }
 }
 
-const playCard = (card: number, techName: string, payment: PaymentWire, addOneToHand = false): Command =>
+// The helpers take the WORKER half and compose the payment themselves — every case here is
+// about worker assignments, and spelling `paymentOf([...])` at ~30 call sites would bury that.
+const playCard = (card: number, techName: string, payment: WorkerAssignmentsWire, addOneToHand = false): Command =>
   cmd({
     '@type': 'PlayEventCard',
     player: 'p1',
     cards: [card],
-    resolutions: [{ key: card, value: { '@kind': 'PurchaseTechnologyChoice', techName, payment, addOneToHand } }],
+    resolutions: [{ key: card, value: { '@kind': 'PurchaseTechnologyChoice', techName, payment: paymentOf(payment), addOneToHand } }],
   })
 
 const offers = (legal: Command[]) => cardFundedTechnologyOffersFromLegal(legal, CARDS, index())
@@ -156,7 +159,7 @@ describe('cardFundedTechnologyOffersFromLegal', () => {
       player: 'p1',
       order: { owner: 'p1', type: 'RESEARCH', special: false, index: 0 },
       techName: 'Ghost',
-      payment: [{ key: MINERAL_CARD, value: 4 }],
+      payment: paymentOf([{ key: MINERAL_CARD, value: 4 }]),
     })
     expect(offers([plain, playCard(7, 'Ghost', [], true)])).toEqual([])
   })
@@ -206,7 +209,7 @@ describe('the funding fork — currentCardFundedTechnologyOffers / cardFundedTec
     payment: [
       { key: MINERAL_CARD, value: 2 },
       { key: GAS_CARD, value: 1 },
-    ] satisfies PaymentWire,
+    ] satisfies WorkerAssignmentsWire,
   })
   /** The Event-card funding of the same technology — one resource cheaper, as the server offers it. */
   const CARD_FUNDED = playCard(7, 'Stim Packs', [
@@ -274,12 +277,12 @@ describe('the funding fork — currentCardFundedTechnologyOffers / cardFundedTec
 const BUILDING_UPGRADE: Upgrade = { '@kind': 'Building', id: 'terran_barracks_2' }
 const MODULE_UPGRADE: Upgrade = { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } }
 
-const playCardUpgrade = (card: number, upgrade: Upgrade, payment: PaymentWire): Command =>
+const playCardUpgrade = (card: number, upgrade: Upgrade, payment: WorkerAssignmentsWire): Command =>
   cmd({
     '@type': 'PlayEventCard',
     player: 'p1',
     cards: [card],
-    resolutions: [{ key: card, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment } }],
+    resolutions: [{ key: card, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment: paymentOf(payment) } }],
   })
 
 const upgradeOffers = (legal: Command[]) => cardFundedBuildingOrModuleOffersFromLegal(legal, CARDS, index())
@@ -335,7 +338,7 @@ describe('cardFundedBuildingOrModuleOffersFromLegal', () => {
       player: 'p1',
       order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
       upgrade: BUILDING_UPGRADE,
-      payment: [{ key: MINERAL_CARD, value: 4 }],
+      payment: paymentOf([{ key: MINERAL_CARD, value: 4 }]),
       useSpecialDiscount: false,
     })
     expect(upgradeOffers([plain])).toEqual([])
@@ -370,7 +373,7 @@ describe('the funding fork — currentCardFundedBuildingOrModuleOffers / cardFun
     payment: [
       { key: MINERAL_CARD, value: 2 },
       { key: GAS_CARD, value: 1 },
-    ] satisfies PaymentWire,
+    ] satisfies WorkerAssignmentsWire,
     useSpecialDiscount: false,
   })
   const CARD_FUNDED = playCardUpgrade(7, BUILDING_UPGRADE, [{ key: MINERAL_CARD, value: 2 }])
