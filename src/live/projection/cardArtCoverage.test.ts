@@ -51,7 +51,7 @@ function cardsInPools(): { faction: string; card: CardRow }[] {
 }
 
 describe('card art coverage against a real schema-65 catalog', () => {
-  const projected = projectCatalog(new CatalogIndex(catalogJson))
+  const projected = projectCatalog(new CatalogIndex(catalogJson), false)
   const rows = cardsInPools()
 
   it('the fixture really is the full both-rulesets catalog, not a base-game one', () => {

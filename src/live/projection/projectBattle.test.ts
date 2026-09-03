@@ -60,7 +60,7 @@ import { projectBattle, projectBattleIndex, combatUnitId, withConcludedTombstone
 import type { BattleUnitCarryOver, ProjectedCombatState } from './projectBattle'
 import { sampleCatalog } from './__fixtures__/sampleWireView'
 
-const catalog: Catalog = projectCatalog(sampleCatalog())
+const catalog: Catalog = projectCatalog(sampleCatalog(), false)
 
 // =================================================================================================
 // Fixture

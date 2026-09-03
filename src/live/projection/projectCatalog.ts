@@ -316,7 +316,7 @@ function toResourceCost(cost: { mineral: number; gas: number } | undefined): Res
  * gracefully: a building whose `unlocksUnit` doesn't resolve to a known catalog unit is skipped,
  * and a race with no buildings for a given track simply omits that track, rather than throwing.
  */
-function projectBuildTracks(catalog: CatalogIndex): Record<Race, BuildingTrack[]> {
+function projectBuildTracks(catalog: CatalogIndex, broodWar: boolean): Record<Race, BuildingTrack[]> {
   const buildingsByRace = new Map<WireRace, CatalogIndex['raw']['buildings']>()
   for (const b of catalog.raw.buildings ?? []) {
     const list = buildingsByRace.get(b.race)
@@ -331,7 +331,24 @@ function projectBuildTracks(catalog: CatalogIndex): Record<Race, BuildingTrack[]
       .sort((a, b) => a.level - b.level)
     const tracks: BuildingTrack[] = []
     for (const track of ['FIRST', 'SECOND', 'THIRD'] as const) {
-      const trackBuildings = buildings.filter((b) => b.track === track)
+      // Availability filter (catalog schemaVersion 65). The catalog carries BOTH rulesets'
+      // buildings, and the Brood War ones REPLACE base levels rather than extending the track
+      // (`SET-BW-007`): Terran FIRST holds `terran_barracks_2` (`BASE_ONLY`) and
+      // `terran_barracks_2_bw` (`BROOD_WAR_ONLY`) at the same level 2. Projecting both lists
+      // this game's OTHER ruleset in the Inventory — a base game offering the Medic and Valkyrie
+      // that only the Brood War barracks/starport unlock, and a Brood War game offering the
+      // families its own revision list removes. The dedup below cannot catch it: these are
+      // genuinely different units, not a re-print.
+      //
+      // `?? 'BOTH'` is deliberate tolerance, not defensiveness: `server` may still export a
+      // pre-schema-65 catalog whose buildings carry no `availability` at all, and a base game is
+      // exactly what such a payload describes — keep every entry rather than silently emptying
+      // the Inventory. Mirrors `workerAssignmentsOf`'s own pre-BW2 tolerance in `core`.
+      const trackBuildings = buildings.filter(
+        (b) =>
+          b.track === track &&
+          (b.availability ?? 'BOTH') !== (broodWar ? 'BASE_ONLY' : 'BROOD_WAR_ONLY'),
+      )
       if (trackBuildings.length === 0) continue
       // ⚠ Keyed by unit, not by building level. `unlocksUnits` is a LIST since the engine's
       // Brood War catalog (`BLG-BW-095`) — one level can print several unit images (Terran
@@ -524,7 +541,7 @@ function projectStartingForces(catalog: CatalogIndex): Record<UiFaction, Faction
   return result
 }
 
-export function projectCatalog(catalog: CatalogIndex): Catalog {
+export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalog {
   const units: Record<string, UnitDef> = {}
   for (const u of catalog.raw.units ?? []) {
     const id = unitDefId(u.id)
@@ -581,7 +598,7 @@ export function projectCatalog(catalog: CatalogIndex): Catalog {
     cardBackArt: CARD_BACK_ART,
     planetsMeta,
     resourceHeaders: { ...RESOURCE_HEADERS },
-    buildTracks: projectBuildTracks(catalog),
+    buildTracks: projectBuildTracks(catalog, broodWar),
     raceBuildCosts: projectRaceBuildCosts(catalog),
     buildings: projectBuildingCatalog(catalog),
     modules: projectModuleCatalog(catalog),

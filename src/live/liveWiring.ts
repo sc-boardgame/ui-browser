@@ -189,7 +189,10 @@ async function projectAndSeed(session: GameSession, wireView: ConsoleStore['view
     const catalog = await session.loadCatalog()
     const { view, index } = projectView(wireView, catalog)
     useLiveStore.getState().setProjection(wireView, index)
-    useGameStore.getState().seed(view, projectCatalog(catalog))
+    // The ruleset comes off the SAME wire view this function already has in hand — the catalog
+    // itself carries no ruleset, so `projectCatalog` cannot answer "which ruleset's build tracks"
+    // on its own (see its `broodWar` parameter).
+    useGameStore.getState().seed(view, projectCatalog(catalog, wireView.state.ruleset.broodWar))
   } catch {
     // Best-effort: a transient failure surfaces via consoleStore's own connection-state/notice
     // plumbing already (sessionWiring/sessionActions) — not re-reported here.

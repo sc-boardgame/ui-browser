@@ -85,6 +85,27 @@ describe('projectView — planets / orders / units / base', () => {
     ])
   })
 
+  // [Audit follow-up] A revealed STAR order projects as `'unknown'`, and that is the honest answer
+  // rather than a gap. Mengsk's Brood War Star order (`SPO-BW-035`) has NO fixed effect until its
+  // owner picks one at execution time: `ExecuteOrder.starEffectiveType` is MANDATORY for a Star
+  // order (`rulesEngine` Decision D13 — omitting it is `Rejection.StarOrderTypeChoiceRequired`).
+  // So a revealed Star token genuinely is not yet a build, a mobilize or a research order, and
+  // `'unknown'` — the value a face-down token already projects as, which every consumer downstream
+  // renders — is the only value that does not invent an effect the engine has not chosen.
+  //
+  // Pinned because it was the ONE place two independent absorptions of the same catalog catch-up
+  // disagreed (the other mapped STAR to `'build'`, "the slot it will resolve as most often"), and
+  // neither side had a test. A wrong value here is a wrong marker on the board.
+  it('projects a revealed STAR order as unknown — it has no effect until execution (D13)', () => {
+    const view = sampleWireView()
+    view.orderStacks = [{ key: 'tarsonis', value: [{ owner: 'kerrigan' }, { owner: 'raynor' }] }]
+    view.state.flow.stack = [
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'STAR', special: true, index: 0 } },
+    ]
+    const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
+    expect(p.orderSlots[1]).toEqual({ id: 'order-tarsonis-1', ownerId: 'raynor', kind: 'unknown' })
+  })
+
   it('surfaces a revealed order type from a MobilizeFrame sub-frame (kerrigan, mobilize)', () => {
     const view = sampleWireView()
     // kerrigan's order is at owner-filtered index 0 → tarsonis slot 1.
