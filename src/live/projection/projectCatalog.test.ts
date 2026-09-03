@@ -1501,7 +1501,7 @@ describe('projectCatalog — leadershipCards (SET-BW-075 / LEAD-BW-*)', () => {
   })
 
   it('registers every card in Catalog.cards under its namespaced id, with the REAL scan resolved by (faction, stage, index) — never by printed name', () => {
-    const c = projectCatalog(
+    const c = projectBroodWar(
       withLeadership([
         row('MENGSK', 'I', 2, 'The Sons Of Korhal'),
         row('KERRIGAN', 'I', 1, 'Glimpse Of The Future'), // the scan is worded "Glimpse The Future"
@@ -1546,7 +1546,7 @@ describe('projectCatalog — leadershipCards (SET-BW-075 / LEAD-BW-*)', () => {
   })
 
   it('projects every faction’s three stage backs from the manifest', () => {
-    const c = projectCatalog(sampleCatalog())
+    const c = projectBroodWar(sampleCatalog())
     expect(c.leadershipCardBacks!.TASSADAR).toEqual({
       I: '/assets/cards/leadership/tassadar/back-1.jpg',
       II: '/assets/cards/leadership/tassadar/back-2.jpg',
