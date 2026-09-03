@@ -57,6 +57,16 @@ const PHONE_STYLESHEETS: { file: string; what: string }[] = [
       'the combat button area shrinks its min/max-width — same centred, low position, much narrower footprint (live feedback, iteration 14 follow-up)',
   },
   {
+    file: 'hud/setup/FactionPicker.css',
+    what:
+      '[Setup picker redesign] the faction roster column becomes a horizontal chip strip above the detail pane, the portrait becomes a thumbnail beside the text, and the card rows become snap scrollers — a composition change, not a scaling',
+  },
+  {
+    file: 'hud/setup/LeadershipCard.css',
+    what:
+      '[Setup picker redesign] a Leadership card in a phone row is sized to the SCREEN (one card plus a peek of the next) rather than sharing the row, so its type stays at the `--ui-font-scale` floor',
+  },
+  {
     file: 'hud/combat/CombatStartOfBattleAbilities.css',
     what:
       '[start-of-battle abilities task] the step-2 ability tiles get tighter insets and gap — the TILE WIDTH itself is arithmetic in TypeScript (`combatAbilityCardLayout.ts`, since `<Card>` takes a px number and cannot read a media query), so what is left for CSS is only the free-strip insets around it',

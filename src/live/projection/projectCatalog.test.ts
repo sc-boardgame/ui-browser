@@ -3,7 +3,13 @@ import { CatalogIndex } from 'sc-console/core'
 import type { CatalogJson, Faction } from 'sc-console/core'
 import { cardId, moduleCatalogKey, planetId, unitDefId } from '../../engine/types'
 import type { Race } from '../../engine/types'
-import { projectCatalog, EVENT_CARD_ID_OFFSET, uiEventCardId, uiRaceToWireRace, wireRaceToUiRace } from './projectCatalog'
+import {
+  projectCatalog,
+  EVENT_CARD_ID_OFFSET,
+  uiEventCardId,
+  uiRaceToWireRace,
+  wireRaceToUiRace,
+} from './projectCatalog'
 import { sampleCatalog } from './__fixtures__/sampleWireView'
 import { mockCatalog } from '../../engine/fixtures/catalog'
 import { combatCardArt } from './cardArtManifest'
@@ -15,20 +21,43 @@ const catalog = sampleCatalog()
 describe('projectCatalog', () => {
   it('projects units as id + printedName', () => {
     const c = projectCatalog(catalog, false)
-    expect(c.units[unitDefId('terran_marine')]).toEqual({ id: 'terran_marine', name: 'Marine', assist: false })
-    expect(Object.keys(c.units).sort()).toEqual(['terran_firebat', 'terran_marine', 'zerg_queen', 'zerg_zergling'])
+    expect(c.units[unitDefId('terran_marine')]).toEqual({
+      id: 'terran_marine',
+      name: 'Marine',
+      assist: false,
+    })
+    expect(Object.keys(c.units).sort()).toEqual([
+      'terran_firebat',
+      'terran_marine',
+      'zerg_queen',
+      'zerg_zergling',
+    ])
   })
 
   it('projects the assist field: true for Queen (Assist keyword), false for Marine', () => {
     const c = projectCatalog(catalog, false)
-    expect(c.units[unitDefId('zerg_queen')]).toMatchObject({ id: 'zerg_queen', name: 'Queen', assist: true })
-    expect(c.units[unitDefId('terran_marine')]).toMatchObject({ id: 'terran_marine', name: 'Marine', assist: false })
+    expect(c.units[unitDefId('zerg_queen')]).toMatchObject({
+      id: 'zerg_queen',
+      name: 'Queen',
+      assist: true,
+    })
+    expect(c.units[unitDefId('terran_marine')]).toMatchObject({
+      id: 'terran_marine',
+      name: 'Marine',
+      assist: false,
+    })
   })
 
   it('projects planetsMeta keyed by ui planet id with the manifest-backed face art path', () => {
     const c = projectCatalog(catalog, false)
-    expect(c.planetsMeta[planetId('bhekarro')]).toEqual({ name: 'Bhekar Ro', faceArt: '/assets/planets/bhekarro.jpg' })
-    expect(c.planetsMeta[planetId('tarsonis')]).toEqual({ name: 'Tarsonis', faceArt: '/assets/planets/tarsonis.jpg' })
+    expect(c.planetsMeta[planetId('bhekarro')]).toEqual({
+      name: 'Bhekar Ro',
+      faceArt: '/assets/planets/bhekarro.jpg',
+    })
+    expect(c.planetsMeta[planetId('tarsonis')]).toEqual({
+      name: 'Tarsonis',
+      faceArt: '/assets/planets/tarsonis.jpg',
+    })
   })
 
   it('uses the existing static header + card-back paths', () => {
@@ -48,7 +77,12 @@ describe('projectCatalog', () => {
 
   it('leaves attack/defense undefined for non-Standard cards', () => {
     const c = projectCatalog(catalog, false)
-    expect(c.cards[cardId(8)]).toEqual({ id: 8, name: 'Backup', attack: undefined, defense: undefined })
+    expect(c.cards[cardId(8)]).toEqual({
+      id: 8,
+      name: 'Backup',
+      attack: undefined,
+      defense: undefined,
+    })
   })
 
   it('resolves a real combat card to its leader-specific art via factionCardPool (Bug B)', () => {
@@ -106,7 +140,16 @@ describe('projectCatalog', () => {
     const raw: CatalogJson = {
       schemaVersion: 65,
       cards: [
-        { kind: 'TechnologyCard', id: 99, printedName: 'Not A Real Technology', techName: 'Not A Real Technology', cost: { mineral: 0, gas: 0 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '', availability: 'BOTH' },
+        {
+          kind: 'TechnologyCard',
+          id: 99,
+          printedName: 'Not A Real Technology',
+          techName: 'Not A Real Technology',
+          cost: { mineral: 0, gas: 0 },
+          outcome: { kind: 'PermanentPlayAreaEffect' },
+          cardText: '',
+          availability: 'BOTH',
+        },
       ],
       units: [],
       planets: [],
@@ -118,15 +161,15 @@ describe('projectCatalog', () => {
       resourceCards: [],
       permanentResources: [],
       eventCards: [],
-        ordersPerRound: 0,
+      ordersPerRound: 0,
       factionCardPool: [{ id: 'RAYNOR', value: [99] }],
       eventDeckRemovalCounts: [],
       factionSheets: [],
-    broodWarFactionSheets: [],
-    broodWarUnitOverlays: [],
-    installations: [],
-    leadershipCards: [],
-    guardTokenComponentLimit: 12,
+      broodWarFactionSheets: [],
+      broodWarUnitOverlays: [],
+      installations: [],
+      leadershipCards: [],
+      guardTokenComponentLimit: 12,
       specialVictoryObjectives: [],
     }
     const c = projectCatalog(new CatalogIndex(raw), false)
@@ -152,7 +195,11 @@ describe('projectCatalog', () => {
     /** One printed copy of `Yamato Gun`, carrying its own major values — the real shipped shape
      *  (`TechnologyOutcome.JoinsCombatDeckAsStandard`: a card that joins the Combat deck IS a
      *  Combat card, so it prints that card's face directly). */
-    const yamatoCopy = (id: number, majorAttack: number, majorHealth: number): CatalogJson['cards'][number] => ({
+    const yamatoCopy = (
+      id: number,
+      majorAttack: number,
+      majorHealth: number,
+    ): CatalogJson['cards'][number] => ({
       kind: 'TechnologyCard',
       id,
       printedName: 'Yamato Gun',
@@ -226,7 +273,11 @@ describe('projectCatalog', () => {
  *  mix the underscored (`terran_siege_tank`) and already-squashed conventions `wireUnitTypeToDefId`
  *  must normalize, matching the real server's own inconsistency (see unitTypeDefId.ts's header). */
 type TrackUnitSpec = readonly [wireId: string, printedName: string, mineral: number, gas: number]
-type TrackSpec = { track: 'FIRST' | 'SECOND' | 'THIRD'; building: string; units: readonly TrackUnitSpec[] }
+type TrackSpec = {
+  track: 'FIRST' | 'SECOND' | 'THIRD'
+  building: string
+  units: readonly TrackUnitSpec[]
+}
 
 const BUILD_TRACK_TABLE: Record<'TERRAN' | 'PROTOSS' | 'ZERG', readonly TrackSpec[]> = {
   TERRAN: [
@@ -404,9 +455,21 @@ describe('projectCatalog buildTracks / raceBuildCosts', () => {
   const projected = projectCatalog(buildCatalog, false)
 
   it('projects exactly 3 tracks per race with the expected building names', () => {
-    expect(projected.buildTracks.terran.map((t) => t.buildingName)).toEqual(['Barracks', 'Factory', 'Starport'])
-    expect(projected.buildTracks.protoss.map((t) => t.buildingName)).toEqual(['Gateway', 'Robotics Bay', 'Stargate'])
-    expect(projected.buildTracks.zerg.map((t) => t.buildingName)).toEqual(['Spawning Pool', "Queen's Nest", 'Spire'])
+    expect(projected.buildTracks.terran.map((t) => t.buildingName)).toEqual([
+      'Barracks',
+      'Factory',
+      'Starport',
+    ])
+    expect(projected.buildTracks.protoss.map((t) => t.buildingName)).toEqual([
+      'Gateway',
+      'Robotics Bay',
+      'Stargate',
+    ])
+    expect(projected.buildTracks.zerg.map((t) => t.buildingName)).toEqual([
+      'Spawning Pool',
+      "Queen's Nest",
+      'Spire',
+    ])
   })
 
   it('resolves a spot unit (terran siege tank) to the RAW wire unitDefId, its printed name, and cost', () => {
@@ -422,9 +485,12 @@ describe('projectCatalog buildTracks / raceBuildCosts', () => {
     })
     // The 3D model registry only recognizes the STRIPPED id — confirms `wireUnitTypeToDefId`
     // (applied at lookup time, e.g. `buildModels.tsx`'s `ModelView`) still resolves a real model.
-    expect(Object.prototype.hasOwnProperty.call(UNIT_MODEL_DEFS, wireUnitTypeToDefId(siegeTank!.unitDefId))).toBe(
-      true,
-    )
+    expect(
+      Object.prototype.hasOwnProperty.call(
+        UNIT_MODEL_DEFS,
+        wireUnitTypeToDefId(siegeTank!.unitDefId),
+      ),
+    ).toBe(true)
   })
 
   it("orders each track's units by the unlocking building's level", () => {
@@ -434,9 +500,21 @@ describe('projectCatalog buildTracks / raceBuildCosts', () => {
 
   it('projects raceBuildCosts (worker/transport {1,0} for all races; base per race)', () => {
     expect(projected.raceBuildCosts).toEqual({
-      terran: { worker: { crystal: 1, gas: 0 }, transport: { crystal: 1, gas: 0 }, base: { crystal: 2, gas: 0 } },
-      protoss: { worker: { crystal: 1, gas: 0 }, transport: { crystal: 1, gas: 0 }, base: { crystal: 2, gas: 0 } },
-      zerg: { worker: { crystal: 1, gas: 0 }, transport: { crystal: 1, gas: 0 }, base: { crystal: 1, gas: 0 } },
+      terran: {
+        worker: { crystal: 1, gas: 0 },
+        transport: { crystal: 1, gas: 0 },
+        base: { crystal: 2, gas: 0 },
+      },
+      protoss: {
+        worker: { crystal: 1, gas: 0 },
+        transport: { crystal: 1, gas: 0 },
+        base: { crystal: 2, gas: 0 },
+      },
+      zerg: {
+        worker: { crystal: 1, gas: 0 },
+        transport: { crystal: 1, gas: 0 },
+        base: { crystal: 1, gas: 0 },
+      },
     })
   })
 
@@ -449,7 +527,10 @@ describe('projectCatalog buildTracks / raceBuildCosts', () => {
       for (const track of projected.buildTracks[race]) {
         for (const unit of track.units) {
           expect(
-            Object.prototype.hasOwnProperty.call(UNIT_MODEL_DEFS, wireUnitTypeToDefId(unit.unitDefId)),
+            Object.prototype.hasOwnProperty.call(
+              UNIT_MODEL_DEFS,
+              wireUnitTypeToDefId(unit.unitDefId),
+            ),
             `${race}/${track.track}: ${unit.unitDefId} (${unit.name}) missing from UNIT_MODEL_DEFS after stripping`,
           ).toBe(true)
         }
@@ -498,8 +579,20 @@ describe('projectCatalog buildTracks / raceBuildCosts', () => {
 
 function moduleCatalog(): CatalogIndex {
   const modules: CatalogJson['modules'] = [
-    { id: { race: 'TERRAN', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 4, abilities: [], availability: 'BOTH' },
-    { id: { race: 'PROTOSS', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 3, abilities: [], availability: 'BOTH' },
+    {
+      id: { race: 'TERRAN', type: 'SUPPLY' },
+      cost: { mineral: 1, gas: 0 },
+      componentCount: 4,
+      abilities: [],
+      availability: 'BOTH',
+    },
+    {
+      id: { race: 'PROTOSS', type: 'SUPPLY' },
+      cost: { mineral: 1, gas: 0 },
+      componentCount: 3,
+      abilities: [],
+      availability: 'BOTH',
+    },
     // Zerg has NO Supply module entry at all (MOD-BG-020) — the fixture deliberately omits it,
     // mirroring the real catalog rather than special-casing an empty cost.
   ]
@@ -604,23 +697,53 @@ function componentCountsCatalog(): CatalogIndex {
     },
   ]
   const modules: CatalogJson['modules'] = [
-    { id: { race: 'TERRAN', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 4, abilities: [], availability: 'BOTH' },
-    { id: { race: 'PROTOSS', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 3, abilities: [], availability: 'BOTH' },
-    { id: { race: 'ZERG', type: 'RESEARCH_AND_DEVELOPMENT' }, cost: { mineral: 1, gas: 0 }, componentCount: 3, abilities: [], availability: 'BOTH' },
+    {
+      id: { race: 'TERRAN', type: 'SUPPLY' },
+      cost: { mineral: 1, gas: 0 },
+      componentCount: 4,
+      abilities: [],
+      availability: 'BOTH',
+    },
+    {
+      id: { race: 'PROTOSS', type: 'SUPPLY' },
+      cost: { mineral: 1, gas: 0 },
+      componentCount: 3,
+      abilities: [],
+      availability: 'BOTH',
+    },
+    {
+      id: { race: 'ZERG', type: 'RESEARCH_AND_DEVELOPMENT' },
+      cost: { mineral: 1, gas: 0 },
+      componentCount: 3,
+      abilities: [],
+      availability: 'BOTH',
+    },
   ]
-  const raceDef = (race: 'TERRAN' | 'PROTOSS' | 'ZERG', mineral: number, componentCount: number) => ({
+  const raceDef = (
+    race: 'TERRAN' | 'PROTOSS' | 'ZERG',
+    mineral: number,
+    componentCount: number,
+  ) => ({
     id: race,
     race,
     cost: { mineral, gas: 0 },
     componentCount,
   })
-  const workers: CatalogJson['workers'] = [raceDef('TERRAN', 1, 15), raceDef('PROTOSS', 1, 15), raceDef('ZERG', 1, 15)]
+  const workers: CatalogJson['workers'] = [
+    raceDef('TERRAN', 1, 15),
+    raceDef('PROTOSS', 1, 15),
+    raceDef('ZERG', 1, 15),
+  ]
   const transports: CatalogJson['transports'] = [
     raceDef('TERRAN', 1, 7),
     raceDef('PROTOSS', 1, 7),
     raceDef('ZERG', 1, 7),
   ]
-  const bases: CatalogJson['bases'] = [raceDef('TERRAN', 2, 6), raceDef('PROTOSS', 2, 6), raceDef('ZERG', 1, 6)]
+  const bases: CatalogJson['bases'] = [
+    raceDef('TERRAN', 2, 6),
+    raceDef('PROTOSS', 2, 6),
+    raceDef('ZERG', 1, 6),
+  ]
 
   const raw: CatalogJson = {
     schemaVersion: 65,
@@ -783,7 +906,12 @@ function technologyCatalog(cards: CatalogJson['cards']): CatalogIndex {
   return new CatalogIndex(raw)
 }
 
-const techCard = (id: number, name: string, mineral: number, gas: number): CatalogJson['cards'][number] => ({
+const techCard = (
+  id: number,
+  name: string,
+  mineral: number,
+  gas: number,
+): CatalogJson['cards'][number] => ({
   kind: 'TechnologyCard',
   id,
   printedName: name,
@@ -853,7 +981,10 @@ describe('projectCatalog technologyCardIds (doc 10 §5.1)', () => {
    */
   it('picks the LOWEST CardId when one techName has several copies at different costs', () => {
     const projected = projectCatalog(
-      technologyCatalog([techCard(77, 'Cloaking Field', 0, 2), techCard(42, 'Cloaking Field', 0, 1)]),
+      technologyCatalog([
+        techCard(77, 'Cloaking Field', 0, 2),
+        techCard(42, 'Cloaking Field', 0, 1),
+      ]),
       false,
     )
     expect(projected.technologyCardIds?.['Cloaking Field']).toBe(cardId(42))
@@ -903,7 +1034,13 @@ describe('projectCatalog — CardDef.cost, keyed by CardId not name (doc 13 §2)
   })
 
   it('prices two SAME-NAMED technology designs DIFFERENTLY, by their own CardId — the Cloaking Field trap', () => {
-    const c = projectCatalog(technologyCatalog([techCard(42, 'Cloaking Field', 0, 1), techCard(77, 'Cloaking Field', 0, 2)]), false)
+    const c = projectCatalog(
+      technologyCatalog([
+        techCard(42, 'Cloaking Field', 0, 1),
+        techCard(77, 'Cloaking Field', 0, 2),
+      ]),
+      false,
+    )
     expect(c.cards[cardId(42)]!.cost).toEqual({ crystal: 0, gas: 1 })
     expect(c.cards[cardId(77)]!.cost).toEqual({ crystal: 0, gas: 2 })
     // Unlike `technologyCardIds` (display-only, lowest-id-per-name), THIS field disagrees between
@@ -986,9 +1123,14 @@ describe('projectCatalog — startingForces (doc 01 §4 Gap 3 / §3.5)', () => {
       ]),
       false,
     )
-    expect(Object.keys(c.startingForces!).sort()).toEqual(
-      ['ALDARIS', 'KERRIGAN', 'MENGSK', 'OVERMIND', 'RAYNOR', 'TASSADAR'],
-    )
+    expect(Object.keys(c.startingForces!).sort()).toEqual([
+      'ALDARIS',
+      'KERRIGAN',
+      'MENGSK',
+      'OVERMIND',
+      'RAYNOR',
+      'TASSADAR',
+    ])
     expect(c.startingForces!.RAYNOR).toEqual({
       units: ['terran_marine', 'terran_marine', 'terran_firebat'],
       workers: 8,
@@ -1121,9 +1263,19 @@ describe('projectCatalog buildTracks — Brood War duplication (catalog schemaVe
       buildings: [
         building('terran_barracks_1', 1, ['terran_marine'], 'BOTH'),
         building('terran_barracks_2', 2, ['terran_firebat'], 'BASE_ONLY'),
-        building('terran_barracks_2_bw', 2, ['terran_marine', 'terran_firebat', 'terran_medic'], 'BROOD_WAR_ONLY'),
+        building(
+          'terran_barracks_2_bw',
+          2,
+          ['terran_marine', 'terran_firebat', 'terran_medic'],
+          'BROOD_WAR_ONLY',
+        ),
         building('terran_barracks_3', 3, ['terran_ghost'], 'BASE_ONLY'),
-        building('terran_barracks_3_bw', 3, ['terran_marine', 'terran_firebat', 'terran_medic', 'terran_ghost'], 'BROOD_WAR_ONLY'),
+        building(
+          'terran_barracks_3_bw',
+          3,
+          ['terran_marine', 'terran_firebat', 'terran_medic', 'terran_ghost'],
+          'BROOD_WAR_ONLY',
+        ),
       ],
     })
   }
@@ -1166,10 +1318,9 @@ describe('projectCatalog buildTracks — Brood War duplication (catalog schemaVe
     for (const broodWar of [false, true]) {
       for (const track of projectCatalog(terranFirstTrackCatalog(), broodWar).buildTracks.terran) {
         const ids = track.units.map((u) => u.unitDefId)
-        expect(
-          new Set(ids).size,
-          `${track.track} broodWar=${broodWar}: ${ids.join(', ')}`,
-        ).toBe(ids.length)
+        expect(new Set(ids).size, `${track.track} broodWar=${broodWar}: ${ids.join(', ')}`).toBe(
+          ids.length,
+        )
       }
     }
   })
@@ -1209,5 +1360,140 @@ describe('projectCatalog moduleSpaceLimit — a race whose two factions disagree
       false,
     )
     expect(projected.moduleSpaceLimit?.terran).toBeUndefined()
+  })
+})
+
+// `Catalog.leadershipCards` — every printed Brood War Leadership card, per faction, all stages, in
+// catalog order, read from `CatalogIndex.leadershipCards(faction)`. Consumer: the Setup picker
+// (`hud/setup/leadershipDeckModel.ts`) — its Stage I preview and the Stage I choice.
+describe('projectCatalog — leadershipCards (SET-BW-075 / LEAD-BW-*)', () => {
+  // The Leadership library is projected under BOTH rulesets (the catalog carries it regardless);
+  // `true` here only names the game these cards are for.
+  const projectBroodWar = (catalog: CatalogIndex) => projectCatalog(catalog, true)
+
+  type LeadershipRow = CatalogJson['leadershipCards'][number]
+  function row(
+    faction: Faction,
+    stage: LeadershipRow['stage'],
+    index: number,
+    printedName: string,
+    over: Partial<LeadershipRow> = {},
+  ): LeadershipRow {
+    return {
+      id: { faction, stage, index },
+      faction,
+      stage,
+      printedName,
+      startingUnits: [],
+      startingWorkers: 0,
+      startingTransports: 0,
+      cardText: `${printedName} text.`,
+      specialVictoryTrait: false,
+      heroTrait: false,
+      keepInPlayArea: false,
+      effects: [],
+      ...over,
+    }
+  }
+  function withLeadership(cards: LeadershipRow[]): CatalogIndex {
+    return new CatalogIndex({ ...sampleCatalog().raw, leadershipCards: cards })
+  }
+
+  it('projects every faction (an empty list for one with no rows), keeping catalog order and every printed field', () => {
+    const c = projectBroodWar(
+      withLeadership([
+        row('RAYNOR', 'I', 0, 'Covert Operations', {
+          startingUnits: ['terran_marine', 'terran_marine', 'terran_firebat'],
+          startingWorkers: 7,
+          startingTransports: 1,
+          keepInPlayArea: true,
+          effects: [{ kind: 'HoldsUnitsOffBoardMovableDuringMobilizeAndBuildableToCard' }],
+        }),
+        row('RAYNOR', 'II', 0, 'Jim Raynor', {
+          heroTrait: true,
+          keepInPlayArea: true,
+          effects: [{ kind: 'GrantsHero' }],
+        }),
+        row('RAYNOR', 'I', 2, "Raynor's Raiders", {
+          specialVictoryTrait: true,
+          keepInPlayArea: true,
+        }),
+      ]),
+    )
+    expect(Object.keys(c.leadershipCards!).sort()).toEqual([
+      'ALDARIS',
+      'KERRIGAN',
+      'MENGSK',
+      'OVERMIND',
+      'RAYNOR',
+      'TASSADAR',
+    ])
+    expect(c.leadershipCards!.MENGSK).toEqual([])
+    expect(c.leadershipCards!.RAYNOR.map((l) => [l.stage, l.index, l.name])).toEqual([
+      ['I', 0, 'Covert Operations'],
+      ['II', 0, 'Jim Raynor'],
+      ['I', 2, "Raynor's Raiders"],
+    ])
+    expect(c.leadershipCards!.RAYNOR[0]).toEqual({
+      faction: 'RAYNOR',
+      stage: 'I',
+      index: 0,
+      name: 'Covert Operations',
+      text: 'Covert Operations text.',
+      startingUnits: ['terran_marine', 'terran_marine', 'terran_firebat'],
+      startingWorkers: 7,
+      startingTransports: 1,
+      specialVictoryTrait: false,
+      heroTrait: false,
+      keepInPlayArea: true,
+      extraChoice: 'none',
+    })
+    expect(c.leadershipCards!.RAYNOR[1]!.heroTrait).toBe(true)
+    expect(c.leadershipCards!.RAYNOR[2]!.specialVictoryTrait).toBe(true)
+  })
+
+  it('classifies extraChoice from the FIRST effect kind: Arcturus optional, Storage Facilities mandatory, everything else none', () => {
+    const c = projectBroodWar(
+      withLeadership([
+        row('MENGSK', 'I', 0, 'Emperor Arcturus I', {
+          effects: [{ kind: 'SelectsOwnStartingPlanetsAndMayReassignFirstPlayer' }],
+        }),
+        row('RAYNOR', 'I', 1, 'Storage Facilities', {
+          effects: [
+            {
+              kind: 'GrantsResourceTokensAtGameStartAndEachRegroupingPhase',
+              atGameStart: 3,
+              maxPerRegroupingPhase: 3,
+            },
+          ],
+        }),
+        row('OVERMIND', 'I', 1, 'Endless Hunger', {
+          effects: [{ kind: 'GrantsPermanentResources' }],
+        }),
+        row('TASSADAR', 'I', 2, 'Domination', { specialVictoryTrait: true }), // no effect at all
+      ]),
+    )
+    expect(c.leadershipCards!.MENGSK[0]!.extraChoice).toBe('optional')
+    expect(c.leadershipCards!.RAYNOR[0]!.extraChoice).toBe('mandatory')
+    expect(c.leadershipCards!.OVERMIND[0]!.extraChoice).toBe('none')
+    expect(c.leadershipCards!.TASSADAR[0]!.extraChoice).toBe('none')
+  })
+
+  it('the projected unit ids cross-reference Catalog.units for a printed name — the same convention as startingForces', () => {
+    const c = projectBroodWar(
+      withLeadership([
+        row('RAYNOR', 'I', 0, 'Covert Operations', {
+          startingUnits: ['terran_marine', 'terran_firebat'],
+        }),
+      ]),
+    )
+    expect(
+      c.leadershipCards!.RAYNOR[0]!.startingUnits.map((id) => c.units[unitDefId(id)]?.name),
+    ).toEqual(['Marine', 'Firebat'])
+  })
+
+  it('a catalog with no leadershipCards table at all projects six empty lists — never a fabricated card', () => {
+    const c = projectBroodWar(sampleCatalog())
+    expect(Object.values(c.leadershipCards!).every((cards) => cards.length === 0)).toBe(true)
   })
 })

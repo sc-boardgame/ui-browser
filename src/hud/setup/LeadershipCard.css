@@ -1,0 +1,239 @@
+/**
+ * LeadershipCard chrome. One custom property carries the accent (`--lcard-accent`, set inline by
+ * `LeadershipCard.tsx` from the owning faction's colour) — the head band, the stage pip and the
+ * selected ring all read it.
+ *
+ * Sizing rule (the whole reason the Setup picker was redesigned): text is set in ABSOLUTE sizes
+ * scaled by `--ui-font-scale` (floored at 0.85 by `index.css`), never by the card's own width, and
+ * the card grows to fit its text instead of clipping it. A card that has more text than its slot
+ * scrolls its slot (`FactionPicker.css`'s rows are `overflow: auto`) rather than shrinking the
+ * type below legibility. The old six-across row scaled type with `cqw` against a card that could be
+ * 150px wide; that is what produced 8px, cropped text on a phone.
+ */
+.lcard {
+  --lcard-accent: var(--panel-accent);
+  --lcard-text: calc(13px * var(--ui-font-scale));
+  --lcard-small: calc(11.5px * var(--ui-font-scale));
+  --lcard-name: calc(15px * var(--ui-font-scale));
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--ui-scale));
+  box-sizing: border-box;
+  padding: 0 0 calc(10px * var(--ui-scale));
+  margin: 0;
+  text-align: left;
+  font: inherit;
+  color: #dfe6ee;
+  background: linear-gradient(180deg, rgba(20, 24, 33, 0.98), rgba(12, 15, 21, 0.98));
+  border: 1px solid color-mix(in srgb, var(--lcard-accent) 40%, rgba(255, 255, 255, 0.12));
+  border-radius: var(--radius-md);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  outline: none;
+}
+
+/* Three compact cards share the preview row on a desktop — they grow to fill it up to a readable
+   maximum and never shrink below their floor; past that the row scrolls (`FactionPicker.css`). */
+.lcard--compact {
+  --lcard-text: calc(12.5px * var(--ui-font-scale));
+  --lcard-small: calc(11px * var(--ui-font-scale));
+  --lcard-name: calc(14px * var(--ui-font-scale));
+  flex: 1 1 240px;
+  min-width: 220px;
+  max-width: 380px;
+}
+
+.lcard--full {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 380px;
+}
+
+/* ── head band ──────────────────────────────────────────────────────────────────────────────── */
+.lcard__head {
+  display: flex;
+  align-items: baseline;
+  gap: calc(8px * var(--ui-scale));
+  padding: calc(9px * var(--ui-scale)) calc(12px * var(--ui-scale));
+  background: color-mix(in srgb, var(--lcard-accent) 22%, rgba(0, 0, 0, 0.35));
+  border-bottom: 2px solid var(--lcard-accent);
+}
+.lcard__stage {
+  flex: 0 0 auto;
+  font-size: var(--lcard-small);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--lcard-accent);
+}
+.lcard__name {
+  font-size: var(--lcard-name);
+  font-weight: 700;
+  line-height: 1.2;
+  color: #f4f6f8;
+}
+
+/* ── traits ─────────────────────────────────────────────────────────────────────────────────── */
+.lcard__traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(6px * var(--ui-scale));
+  margin: 0;
+  padding: 0 calc(12px * var(--ui-scale));
+  list-style: none;
+}
+.lcard__trait {
+  font-size: var(--lcard-small);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #c9d2dc;
+  background: rgba(255, 255, 255, 0.05);
+}
+.lcard__trait--specialVictory {
+  border-color: #e8c58a;
+  color: #f1d9a8;
+  background: rgba(232, 197, 138, 0.12);
+}
+.lcard__trait--hero {
+  border-color: #7fd2ff;
+  color: #b7e5ff;
+  background: rgba(127, 210, 255, 0.12);
+}
+
+/* ── starting forces ────────────────────────────────────────────────────────────────────────── */
+.lcard__forces {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3px * var(--ui-scale));
+  margin: 0 calc(12px * var(--ui-scale));
+  padding: calc(7px * var(--ui-scale)) calc(10px * var(--ui-scale));
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.lcard__forces-label {
+  font-size: var(--lcard-small);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #8f9aa9;
+}
+.lcard__units {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px calc(12px * var(--ui-scale));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--lcard-text);
+  color: #eef2f6;
+}
+.lcard__units b {
+  color: var(--lcard-accent);
+  font-weight: 700;
+}
+.lcard__forces-meta {
+  font-size: var(--lcard-small);
+  color: #aab4c2;
+}
+
+/* ── text ───────────────────────────────────────────────────────────────────────────────────── */
+.lcard__text {
+  margin: 0;
+  padding: 0 calc(12px * var(--ui-scale));
+  font-size: var(--lcard-text);
+  line-height: 1.4;
+  color: #cdd5de;
+}
+
+/* ── footer: state badge + hint ────────────────────────────────────────────────────────────── */
+.lcard__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: auto;
+  padding: 0 calc(12px * var(--ui-scale));
+}
+.lcard__badge {
+  align-self: flex-start;
+  font-size: var(--lcard-small);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  color: #0b0e14;
+  background: #e8c58a;
+}
+.lcard--consoleOnly .lcard__badge,
+.lcard--unavailable .lcard__badge {
+  color: #dfe6ee;
+  background: rgba(255, 255, 255, 0.14);
+}
+.lcard__hint {
+  font-size: var(--lcard-small);
+  line-height: 1.35;
+  color: #aab4c2;
+}
+
+/* ── choice states ──────────────────────────────────────────────────────────────────────────── */
+.lcard--selectable {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lcard--selectable:hover {
+    border-color: var(--lcard-accent);
+    box-shadow: 0 6px 24px color-mix(in srgb, var(--lcard-accent) 30%, transparent);
+  }
+}
+.lcard--selectable:focus-visible {
+  border-color: var(--lcard-accent);
+  box-shadow: 0 0 0 2px var(--lcard-accent);
+}
+.lcard--selected,
+.lcard--committed {
+  border-color: var(--lcard-accent);
+  box-shadow:
+    0 0 0 2px var(--lcard-accent),
+    0 8px 28px color-mix(in srgb, var(--lcard-accent) 35%, transparent);
+}
+.lcard--consoleOnly,
+.lcard--unavailable {
+  cursor: not-allowed;
+}
+.lcard--consoleOnly .lcard__head,
+.lcard--unavailable .lcard__head,
+.lcard--consoleOnly .lcard__forces,
+.lcard--unavailable .lcard__forces,
+.lcard--consoleOnly .lcard__text,
+.lcard--unavailable .lcard__text {
+  opacity: 0.6;
+}
+/* After my own commit, the cards I did NOT pick recede; the committed one keeps its ring above. */
+.lcard--inert.lcard--full {
+  opacity: 0.55;
+  filter: grayscale(0.5);
+}
+
+/* ── phone (see `hud/common/phoneViewport.ts` for the one threshold) ───────────────────────── */
+/* A card row on a phone is a horizontal scroller (`FactionPicker.css`), so a card is sized to the
+   SCREEN rather than sharing a row — wide enough to read, narrow enough that the next card peeks in
+   and says "scroll". Type stays at the `--ui-font-scale` floor; it never shrinks with the card. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .lcard--full {
+    flex: 0 0 auto;
+    width: min(68vw, 320px);
+    max-width: none;
+    scroll-snap-align: start;
+  }
+  .lcard--compact {
+    flex: 0 0 auto;
+    width: min(58vw, 240px);
+    min-width: 0;
+    max-width: none;
+    scroll-snap-align: start;
+  }
+}

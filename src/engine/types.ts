@@ -222,6 +222,63 @@ export interface FactionStartingForces {
   transports: number
 }
 
+/** A Leadership card's printed stage (`LEAD-BW-010`) — the wire `Stage` enum's exact literals. */
+export type Stage = 'I' | 'II' | 'III'
+
+/**
+ * One printed Brood War Leadership card (`LEAD-BW-*`), as the Setup picker displays it — the UI
+ * mirror of `sc-console/core`'s `LeadershipCardDefJson`, projected by `projectCatalog.ts`. Every
+ * field is printed catalog data read live, never typed out here; `hud/**` reads this shape because
+ * it may not reach `CatalogIndex` at all (hookup guide §4.1).
+ *
+ * `faction` + `stage` + `index` together ARE the wire `LeadershipCardId` (`{faction, stage, index}`
+ * — the printed position, never a shuffled-pool index: Leadership cards are per-faction and never
+ * randomized). `leadershipCardKey` below is the one string spelling of that triple, shared by
+ * `hud/**` and `live/**` so a card rendered on the board and a legal `ChooseLeadershipCard`
+ * offered by the server can be matched without either side importing the other.
+ */
+export interface LeadershipCardInfo {
+  faction: Faction
+  stage: Stage
+  index: number
+  name: string
+  /** The printed card text, verbatim. */
+  text: string
+  /** Raw wire `UnitDefId` strings — the card's own starting roster (`LEAD-BW-060`, Stage I only;
+   *  `[]` on Stage II/III). NOT resolved to printed names here; cross-reference
+   *  `Catalog.units[id].name` exactly like `FactionStartingForces.units`. */
+  startingUnits: string[]
+  /** Stage I only — `0` on Stage II/III. */
+  startingWorkers: number
+  startingTransports: number
+  /** `LEAD-BW-070` — the faction's one Special Victory card. */
+  specialVictoryTrait: boolean
+  /** `LEAD-BW-080` — Stage II/III only. */
+  heroTrait: boolean
+  /** `LEAD-BW-050` — the card stays in the holder's play area for the rest of the game. */
+  keepInPlayArea: boolean
+  /**
+   * Whether committing this card needs a `LeadershipCardResolution` beyond "which card":
+   *  - `'none'` — a bare `ChooseLeadershipCard` is the whole commit (every card but two);
+   *  - `'optional'` — the card's printed powers are independently optional, so a bare commit is
+   *    legal and simply declines them (Emperor Arcturus I: choosing your own starting planets,
+   *    handing the first-player token on);
+   *  - `'mandatory'` — the card cannot be committed without one (Storage Facilities' game-start
+   *    resource-token grant), so the server never offers it as a bare legal command.
+   * Derived by the projection from the card's own first effect kind (`api-reference.md` §9.2) —
+   * a deterministic function of catalog data, documented per hookup guide §2.5 option 1, and
+   * DISPLAY-ONLY: which card is actually choosable is always the legal set's call, never this.
+   */
+  extraChoice: 'none' | 'optional' | 'mandatory'
+}
+
+/** `{faction, stage, index}` → `"RAYNOR|I|0"` — the one shared spelling of a Leadership card id.
+ *  Total over any faction/stage string (never throws), so a `hud/**` caller can key a rendered
+ *  card and a `live/**` caller can key a wire `LeadershipCardId` without importing each other. */
+export function leadershipCardKey(id: { faction: string; stage: string; index: number }): string {
+  return `${id.faction}|${id.stage}|${id.index}`
+}
+
 /**
  * One purchasable BUILDING option's catalog data (doc `09-build-overlay-step-flow.md` §3.1/§5) —
  * keyed in `Catalog.buildings` by its `BuildingDefId` (the SAME wire id
@@ -391,6 +448,18 @@ export interface Catalog {
    * live-only), so mock fixtures never need it.
    */
   startingForces?: Record<Faction, FactionStartingForces>
+  /**
+   * Every printed Brood War Leadership card, per faction, all three stages in catalog order —
+   * `LeadershipCardInfo` for the shape. LIVE from the rulesEngine catalog's `leadershipCards`
+   * table (`projectCatalog.ts`), which the catalog carries under BOTH rulesets (the data is
+   * printed-component data, not a ruleset switch); whether the cards are in use is the running
+   * game's `ruleset.broodWar`, which `live/liveReact.ts`'s `useBroodWarRuleset()` reads off the
+   * wire view, never inferred from this map's presence. Consumers: the Setup picker
+   * (`hud/setup/**`) — the faction detail's Stage I preview and the Stage I choice itself.
+   * Optional for the same reason `startingForces` is: mock mode never shows the picker, so the
+   * mock fixture never needs it, and every pre-existing exact-shape test compiles unedited.
+   */
+  leadershipCards?: Record<Faction, LeadershipCardInfo[]>
 }
 
 // --- player-view subset (per-player redacted snapshot, GET /api/view) ---
@@ -412,6 +481,7 @@ export type Phase = 'SETUP' | 'PLANNING' | 'EXECUTION' | 'REGROUPING' | 'GAME_OV
  * step` is narrowed into this mirror (a plain assignment — the two unions are the exact same
  * string literals, kept in sync by hand). Values verified against `sc-console/core/src/core/
  * model/enums.ts` on 2026-08-23 (engine `0e05081`, which added the Brood War step below).
+ * Declaration order is the engine's real step order; `live/liveReact.ts` relies on that.
  */
 export type SetupStep =
   | 'DETERMINE_FIRST_PLAYER'
@@ -420,8 +490,8 @@ export type SetupStep =
   // Brood War only (engine BW3.4, `SET-BW-075`): the simultaneous secret Stage I Leadership
   // choice, which sits between assembling the Event deck and drawing planets because two Stage I
   // cards (Emperor Arcturus I, Forward Planning) change how planets are drawn and placed. A base
-  // game never reaches it. The setup staging model has no panel for it yet — see the iteration-17
-  // deferred list.
+  // game never reaches it. The Setup picker (`hud/setup/FactionPicker.tsx`) owns the step; the
+  // staging panel has no entry for it.
   | 'CHOOSE_STAGE_I_LEADERSHIP_CARDS'
   | 'DRAW_PLANETS'
   | 'PLACE_PLANETS_ROUND_1'

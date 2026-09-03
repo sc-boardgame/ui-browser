@@ -20,6 +20,7 @@ import {
   matchBuildUnitDrop,
   matchBuildWorkers,
   matchChooseFaction,
+  matchChooseLeadershipCard,
   matchDeclineBase,
   matchDeclineStrategyChoice,
   matchDestroyBase,
@@ -3479,5 +3480,40 @@ describe('step 2’s four card-bearing abilities are viewport-driven, not consol
     expect(matchStartOfBattleAbilities([a], {}).needsConfirm).toBe(true)
     const b = cmd({ '@type': 'UseEventCardStartOfBattleAbility', player: 'raynor', order: anyOrder, card: 12 })
     expect(matchStartOfBattleAbilities([b], {}).needsConfirm).toBe(false)
+  })
+})
+
+// ── Setup: matchChooseLeadershipCard (`SET-BW-075`) ─────────────────────────────────────────
+describe('matchChooseLeadershipCard', () => {
+  const covert = cmd({
+    '@type': 'ChooseLeadershipCard',
+    player: 'p1',
+    card: { faction: 'RAYNOR', stage: 'I', index: 0 },
+    resolution: null,
+  })
+  const raiders = cmd({
+    '@type': 'ChooseLeadershipCard',
+    player: 'p1',
+    card: { faction: 'RAYNOR', stage: 'I', index: 2 },
+    resolution: null,
+  })
+  const legal = [covert, raiders, cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' })]
+
+  it('selects only the legal ChooseLeadershipCard naming the exact {faction, stage, index}', () => {
+    const m = matchChooseLeadershipCard(legal, { faction: 'RAYNOR', stage: 'I', index: 2 })
+    expect(m.candidates).toHaveLength(1)
+    expect(m.candidates[0]).toBe(raiders)
+    expect(m.needsConfirm).toBe(false)
+  })
+
+  it('is empty for a card the server did not offer — another index, stage or faction, or nothing legal', () => {
+    expect(matchChooseLeadershipCard(legal, { faction: 'RAYNOR', stage: 'I', index: 1 }).candidates).toHaveLength(0)
+    expect(matchChooseLeadershipCard(legal, { faction: 'RAYNOR', stage: 'II', index: 0 }).candidates).toHaveLength(0)
+    expect(matchChooseLeadershipCard(legal, { faction: 'MENGSK', stage: 'I', index: 0 }).candidates).toHaveLength(0)
+    expect(matchChooseLeadershipCard([], { faction: 'RAYNOR', stage: 'I', index: 0 }).candidates).toHaveLength(0)
+  })
+
+  it('never constructs a command — the candidate is the legal entry itself, verbatim', () => {
+    expect(matchChooseLeadershipCard(legal, { faction: 'RAYNOR', stage: 'I', index: 0 }).candidates[0]).toBe(covert)
   })
 })

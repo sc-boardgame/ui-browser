@@ -31,6 +31,7 @@ import {
   trackSetupZAxisPointer,
   handleBaseClick,
   handleFactionCardClick,
+  handleLeadershipCardCommit,
   handleOrderStackClick,
   handleSetupAreaClick,
   handleSetupPlacementWheel,
@@ -3051,6 +3052,51 @@ describe('handleFactionCardClick', () => {
     useLiveStore.getState().setLegal([chooseRaynor], 1, 'p1')
 
     expect(handleFactionCardClick('KERRIGAN')).toBe(false)
+    expect(submit).not.toHaveBeenCalled()
+  })
+})
+
+// ── Setup: handleLeadershipCardCommit (`SET-BW-075`) ────────────────────────────────────────
+describe('handleLeadershipCardCommit', () => {
+  const covert = cmd({
+    '@type': 'ChooseLeadershipCard',
+    player: 'p1',
+    card: { faction: 'RAYNOR', stage: 'I', index: 0 },
+    resolution: null,
+  })
+  const COVERT_ID = { faction: 'RAYNOR', stage: 'I', index: 0 }
+
+  beforeEach(() => {
+    useConsoleStore.setState({ activeSeat: null, mapLive: true })
+    useLiveStore.getState().clear()
+    setLiveSession(null)
+  })
+
+  it('mock mode: returns false and never touches the session', () => {
+    useLiveStore.getState().setLegal([covert], 1, 'p1')
+    expect(handleLeadershipCardCommit(COVERT_ID)).toBe(false)
+  })
+
+  it('live mode: submits the offered ChooseLeadershipCard VERBATIM (direct submit, never the console confirm) and returns true', async () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([covert], 1, 'p1')
+
+    expect(handleLeadershipCardCommit(COVERT_ID)).toBe(true)
+    await Promise.resolve()
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledWith(covert)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
+  it('a card with no legal ChooseLeadershipCard (not offered, or the roster no longer awaits me) returns false, submits nothing', () => {
+    useConsoleStore.setState({ activeSeat: 'p1' })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([covert], 1, 'p1')
+
+    expect(handleLeadershipCardCommit({ faction: 'RAYNOR', stage: 'I', index: 1 })).toBe(false)
     expect(submit).not.toHaveBeenCalled()
   })
 })

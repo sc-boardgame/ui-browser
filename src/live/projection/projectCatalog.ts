@@ -28,17 +28,23 @@
  * isn't in the table gets `art: undefined`, same placeholder-face fallback as everything else here.
  */
 import { FACTION_RACE } from 'sc-console/core'
-import type { CatalogIndex, Faction, Race as WireRace } from 'sc-console/core'
+import type {
+  CatalogIndex,
+  Faction,
+  LeadershipCardDefJson,
+  Race as WireRace,
+} from 'sc-console/core'
 import { cardId, moduleCatalogKey, planetId, unitDefId } from '../../engine/types'
 import type {
   BuildableUnitDef,
   BuildingCatalogEntry,
   BuildingTrack,
-  Catalog,
   CardDef,
   CardId,
+  Catalog,
   Faction as UiFaction,
   FactionStartingForces,
+  LeadershipCardInfo,
   ModuleCatalogEntry,
   PlanetMeta,
   Race,
@@ -273,7 +279,6 @@ const WIRE_RACES: WireRace[] = ['TERRAN', 'PROTOSS', 'ZERG']
  *  back into the per-race shapes this projection publishes. */
 const WIRE_FACTIONS: Faction[] = ['RAYNOR', 'MENGSK', 'KERRIGAN', 'OVERMIND', 'ALDARIS', 'TASSADAR']
 
-
 /** Wire `Race` ('TERRAN'/'PROTOSS'/'ZERG') -> UI `Race` ('terran'/'protoss'/'zerg'). Exported (in
  *  addition to the private table this wraps) because `live/liveReact.ts`'s `useModulesOnOffer`
  *  needs the same conversion `projectModuleCatalog` uses below, converting `legal`'s wire-shaped
@@ -283,7 +288,11 @@ export function wireRaceToUiRace(race: WireRace): Race {
   return WIRE_RACE_TO_UI[race]
 }
 
-const WIRE_RACE_TO_UI: Record<WireRace, Race> = { TERRAN: 'terran', PROTOSS: 'protoss', ZERG: 'zerg' }
+const WIRE_RACE_TO_UI: Record<WireRace, Race> = {
+  TERRAN: 'terran',
+  PROTOSS: 'protoss',
+  ZERG: 'zerg',
+}
 
 /** The reverse of `WIRE_RACE_TO_UI` — UI `Race` -> wire `Race`. Exported (unlike its sibling)
  *  because a caller outside this file needs it: `live/liveGestures.ts`'s
@@ -316,7 +325,10 @@ function toResourceCost(cost: { mineral: number; gas: number } | undefined): Res
  * gracefully: a building whose `unlocksUnit` doesn't resolve to a known catalog unit is skipped,
  * and a race with no buildings for a given track simply omits that track, rather than throwing.
  */
-function projectBuildTracks(catalog: CatalogIndex, broodWar: boolean): Record<Race, BuildingTrack[]> {
+function projectBuildTracks(
+  catalog: CatalogIndex,
+  broodWar: boolean,
+): Record<Race, BuildingTrack[]> {
   const buildingsByRace = new Map<WireRace, CatalogIndex['raw']['buildings']>()
   for (const b of catalog.raw.buildings ?? []) {
     const list = buildingsByRace.get(b.race)
@@ -437,7 +449,11 @@ function projectModuleCatalog(catalog: CatalogIndex): Record<string, ModuleCatal
   const result: Record<string, ModuleCatalogEntry> = {}
   for (const m of catalog.raw.modules ?? []) {
     const race = WIRE_RACE_TO_UI[m.id.race]
-    result[moduleCatalogKey(race, m.id.type)] = { race, type: m.id.type, cost: toResourceCost(m.cost) }
+    result[moduleCatalogKey(race, m.id.type)] = {
+      race,
+      type: m.id.type,
+      cost: toResourceCost(m.cost),
+    }
   }
   return result
 }
@@ -506,7 +522,9 @@ function projectModuleSpaceLimit(catalog: CatalogIndex): Partial<Record<Race, nu
  * field folded into `RaceBuildCosts`. Same degrade-to-0 convention as `projectRaceBuildCosts`
  * (a race missing one of the three "should not happen for a real catalog").
  */
-function projectRaceBuildComponentCounts(catalog: CatalogIndex): Record<Race, RaceBuildComponentCounts> {
+function projectRaceBuildComponentCounts(
+  catalog: CatalogIndex,
+): Record<Race, RaceBuildComponentCounts> {
   const result = {} as Record<Race, RaceBuildComponentCounts>
   for (const wireRace of WIRE_RACES) {
     result[WIRE_RACE_TO_UI[wireRace]] = {
@@ -517,7 +535,6 @@ function projectRaceBuildComponentCounts(catalog: CatalogIndex): Record<Race, Ra
   }
   return result
 }
-
 
 /**
  * [Iteration 7, Stream 0, doc 01 §4 Gap 3 / §3.5] `Catalog.startingForces` — see that field's own
@@ -537,6 +554,48 @@ function projectStartingForces(catalog: CatalogIndex): Record<UiFaction, Faction
       workers: catalog.startingWorkers(faction) ?? 0,
       transports: catalog.startingTransports(faction) ?? 0,
     }
+  }
+  return result
+}
+
+/**
+ * `Catalog.leadershipCards` — see that field's own doc comment (`engine/types.ts`). Reads
+ * `CatalogIndex.leadershipCards(faction)` for all SIX factions, every stage, in the catalog's own
+ * (printed) order — the Setup picker previews any faction's Stage I deck before anyone has chosen,
+ * so every faction is projected, not just the viewer's. A faction the running catalog carries no
+ * cards for (a partial/stub catalog) projects `[]` — the honest absence, never a fabricated deck.
+ *
+ * `extraChoice` is the one derived field: the card's FIRST effect kind decides whether a bare
+ * `ChooseLeadershipCard` can commit it (`LeadershipDecider.validResolution`, rulesEngine — Emperor
+ * Arcturus I's resolution is optional, Storage Facilities' game-start grant is mandatory, every
+ * other card takes none). Named by effect kind, not by printed name, so a future card sharing an
+ * effect classifies itself. Display-only (hookup guide §2.5 option 1): the legal set alone decides
+ * what is choosable; this only lets the picker SAY why a card is missing from that set.
+ */
+function extraChoiceOf(card: LeadershipCardDefJson): LeadershipCardInfo['extraChoice'] {
+  const kind = card.effects[0]?.kind
+  if (kind === 'SelectsOwnStartingPlanetsAndMayReassignFirstPlayer') return 'optional'
+  if (kind === 'GrantsResourceTokensAtGameStartAndEachRegroupingPhase') return 'mandatory'
+  return 'none'
+}
+
+function projectLeadershipCards(catalog: CatalogIndex): Record<UiFaction, LeadershipCardInfo[]> {
+  const result = {} as Record<UiFaction, LeadershipCardInfo[]>
+  for (const faction of WIRE_FACTIONS) {
+    result[faction] = catalog.leadershipCards(faction).map((c) => ({
+      faction,
+      stage: c.stage,
+      index: c.id.index,
+      name: c.printedName,
+      text: c.cardText,
+      startingUnits: [...c.startingUnits],
+      startingWorkers: c.startingWorkers,
+      startingTransports: c.startingTransports,
+      specialVictoryTrait: c.specialVictoryTrait,
+      heroTrait: c.heroTrait,
+      keepInPlayArea: c.keepInPlayArea,
+      extraChoice: extraChoiceOf(c),
+    }))
   }
   return result
 }
@@ -609,5 +668,6 @@ export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalo
     technologyCardIds: technologyCardIdsByTechName(catalog),
     factionTechnologyCardIds: factionTechnologyCardIds(catalog),
     startingForces: projectStartingForces(catalog),
+    leadershipCards: projectLeadershipCards(catalog),
   }
 }
