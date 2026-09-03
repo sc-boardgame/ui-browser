@@ -49,13 +49,12 @@ is a regression, so read the reason before you touch it.
 | **Module-space cap** | The live chip is keyed by race; the engine's cap is per faction. The projection reconciles a race's two factions and **omits** the entry when they disagree. | `src/live/projection/projectCatalog.ts`, `projectModuleSpaceLimit` |
 | **Step 7 pauses** | `awaitingEndOfDestroyChoice` is kept as the **derived** `FORCED_DESTROY` view of the new slot, so every existing combat reader keeps its exact old meaning — including the ability-owner-is-not-the-actor trap. The raw pause is carried alongside so the other three kinds are not dropped. | `src/live/projection/projectBattle.ts`, `projectPending`; `src/state/combatTypes.ts` |
 | **The 33 new commands** | All classified as excluded from the commands bar, each naming the surface it will need. | `src/live/commandsArea.ts`, `EXCLUDED_COMMAND_TYPES` |
-| **Setup step** | `CHOOSE_STAGE_I_LEADERSHIP_CARDS` exists in the local `SetupStep` mirror but the staging model has no panel for it. | `src/engine/types.ts` |
+| **Setup step** | `CHOOSE_STAGE_I_LEADERSHIP_CARDS` is owned by the Setup picker, which renders the Stage I roster (real card scans) and commits `ChooseLeadershipCard`; the staging panel itself has no entry for the step. | `src/hud/setup/FactionPicker.tsx`, `src/live/setupLeadership.ts` |
 | **Module tracks** | `MODULE_TYPES` is a fixed list of the base game's three; `DEFENSIVE`/`ASSIST`/`OFFENSIVE` never render. | `src/live/projection/projectView.ts` |
 
 ## 4. What a Brood War game looks like on the map today
 
 Playable through the console panel; on the map, a player would see units move and battles resolve,
-and would see the game **stop** with no explanation at each of: the Stage I Leadership choice during
-Setup, any of the nine Regrouping rosters, the D12 order-reveal reaction window, and the Brood War
+and would see the game **stop** with no explanation at each of: any of the nine Regrouping rosters, the D12 order-reveal reaction window, and the Brood War
 combat pauses. `src/console/contextBanner.ts` renders the *why* for all of these correctly — so the
 console panel is the escape hatch until the surfaces exist.

@@ -51,6 +51,7 @@ import {
   matchBuildUnitDrop,
   matchBuildWorkers,
   matchChooseFaction,
+  matchChooseLeadershipCard,
   matchDeclineBase,
   matchDeclineStrategyChoice,
   matchDestroyBase,
@@ -1597,6 +1598,28 @@ export function handleFactionCardClick(faction: string): boolean {
   const { legal } = useLiveStore.getState()
   if (!legal) return false
   const { candidates } = matchChooseFaction(legal, { faction })
+  if (candidates.length === 0) return false
+  void submitAndReport(candidates[0]!)
+  return true
+}
+
+/**
+ * A Stage I Leadership-card commit (`hud/setup/LeadershipSelect.tsx`'s Commit button) → the legal
+ * `ChooseLeadershipCard` naming that card, submitted VERBATIM through `submitAndReport` — the
+ * `handleFactionCardClick` shape exactly. `ChooseLeadershipCard` has no `editable` aspect in
+ * `COMMAND_SPECS` (its optional `resolution` is a carried, server-enumerated field, not an editable
+ * one), so `submitAndReport` takes its direct-submit branch and the console is never popped open.
+ * The "are you sure?" hop is the picker's own two-step (select a card, then press Commit), owned by
+ * the caller — `live/**` cannot name the card (that needs the catalog projection `hud/**` reads).
+ * Returns `true` when it had a candidate to act on, `false` otherwise (mock mode, no legal cache
+ * yet, or the card isn't offered — the roster no longer awaits this seat, or the card needs a
+ * mandatory resolution the board cannot compose). Fire-and-forget, like every sibling here.
+ */
+export function handleLeadershipCardCommit(card: { faction: string; stage: string; index: number }): boolean {
+  if (!liveModeActive()) return false
+  const { legal } = useLiveStore.getState()
+  if (!legal) return false
+  const { candidates } = matchChooseLeadershipCard(legal, card)
   if (candidates.length === 0) return false
   void submitAndReport(candidates[0]!)
   return true

@@ -51,6 +51,14 @@
  *     each of the six base-game leaders (src/live/projection/cardArtManifest.ts, the single
  *     source of truth for the source filename per leader/ordinal — hand-verified against the
  *     printed card values/footer, see that file's header for the full verification pass).
+ *   - Leadership cards, per FACTION (Setup picker, Brood War `SET-BW-075`): the 42 real Brood War
+ *     Leadership card faces (6 factions × 3 Stage I + 2 Stage II + 2 Stage III) plus each
+ *     faction's three stage card backs (src/live/projection/leadershipCardArtManifest.ts, the single
+ *     source of truth for the source file per (faction, stage, index) — hand-verified face by face,
+ *     see that file's header — the file number is NOT the engine index). Source:
+ *     `main/<race>/<leader>/cards/lead/lead<stage>-<n>.jpg` + `lead<stage>bg.jpg`;
+ *     copied to `cards/leadership/<leader>/<stageDir>-<index>.jpg` and
+ *     `cards/leadership/<leader>/back-<stageDir>.jpg`, full quality, untouched.
  *   - Resource cards, per (planet, area) (live-testing bug fix, Bug C): the 26 real per-planet
  *     resource cards + their `_depleted` variants (src/live/projection/resourceArtManifest.ts,
  *     the single source of truth — hand-verified type+capacity per file, see that file's header).
@@ -174,6 +182,14 @@ import {
   EVENT_CARD_STAGE_DIR,
   eventCardArtSlug,
 } from '../src/live/projection/eventCardArtManifest.ts'
+import {
+  LEADERSHIP_CARD_ART_ENTRIES,
+  LEADERSHIP_STAGE_DIR,
+  leadershipCardArtPath,
+  leadershipCardArtSourcePath,
+  leadershipCardBackPath,
+  leadershipCardBackSourcePath,
+} from '../src/live/projection/leadershipCardArtManifest.ts'
 import {
   TECHNOLOGY_ART_ENTRIES,
   technologyArtPath,
@@ -891,6 +907,25 @@ async function main() {
       `cards/event/${slug}.jpg`,
       'event-card',
     )
+  }
+
+  console.log('\nLeadership cards — the 42 Brood War faces + 18 stage backs, per FACTION (Setup picker):')
+  for (const entry of LEADERSHIP_CARD_ART_ENTRIES) {
+    await copyOne(
+      // Always defined for a manifest entry; the `?? ''` only satisfies the type at this call site.
+      leadershipCardArtSourcePath(entry.faction, entry.stage, entry.index) ?? '',
+      leadershipCardArtPath(entry.faction, entry.stage, entry.index).replace(/^\/assets\//, ''),
+      'leadership-card',
+    )
+  }
+  for (const faction of ['MENGSK', 'RAYNOR', 'OVERMIND', 'KERRIGAN', 'ALDARIS', 'TASSADAR']) {
+    for (const stage of Object.keys(LEADERSHIP_STAGE_DIR)) {
+      await copyOne(
+        leadershipCardBackSourcePath(faction, stage),
+        leadershipCardBackPath(faction, stage).replace(/^\/assets\//, ''),
+        'leadership-back',
+      )
+    }
   }
 
   console.log('\nCombat cards — real per-LEADER art, ordinals 1-N (live-testing bug fix, Bug B):')

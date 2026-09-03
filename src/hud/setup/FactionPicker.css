@@ -1,85 +1,645 @@
 /**
- * FactionPicker chrome (iteration7 doc 02 §1/§7). A full-bleed, non-dismissible overlay — while
- * it is up it necessarily covers the (empty) board, which is fine (doc 02 §7: nothing is on the
- * board yet). Re-enables `pointer-events: auto` on itself (hookup guide §1.1); `.hud-overlay`
- * stays click-through.
+ * The Setup picker's chrome — shell, header, the faction surface (roster + detail) and the
+ * leadership surface. `LeadershipCard.css` dresses the cards themselves.
  *
- * [iteration7 live-feedback pass] `inset: 0` at `z-index: 35` used to paint OVER `.console-toggle`
- * (`console/ConsolePanel.css`, right-edge strip, `--z-hud`=10) — so a CLOSED console could not be
- * reopened while the picker was up, failing the acceptance box's "the console remains a complete
- * alternative route through the whole Setup phase" (the console is the documented escape hatch
- * for a stranded game). Carving a permanent gutter out of THIS box for the toggle was the first
- * attempt, but at a 1280px viewport that gutter (plus the race-grouping gaps below) ate enough of
- * the row's width to push the card size back down — the toggle's own layer is the one-line fix
- * instead: `console/ConsolePanel.css`'s `.console-toggle` now sits at `--z-hud-pop` (40, the SAME
- * tier its own `.console-panel` already used), above this picker's 35, so the closed toggle stays
- * clickable without this box giving up any of its footprint. `inset: 0` stays exactly as it was.
+ * ── Layering ────────────────────────────────────────────────────────────────────────────────
+ * A full-bleed, non-dismissible overlay at `z-index: 35`: below the pop layer (`--z-hud-pop`, 40 —
+ * which is where the console panel and its toggle live, so the console stays reachable as the
+ * documented escape hatch), below the live toasts (60) and the menu (`--z-menu`), above every HUD
+ * panel. It covers the (still empty) board on purpose. Re-enables `pointer-events: auto` on itself
+ * (hookup guide §1.1); `.hud-overlay` stays click-through.
+ *
+ * ── Sizing rule ─────────────────────────────────────────────────────────────────────────────
+ * Type is set in absolute sizes times `--ui-font-scale` (floored at 0.85 — `index.css`), never as
+ * a fraction of a card's width; boxes take `--ui-scale`. What does not fit SCROLLS (the roster
+ * strip, the detail pane, the card rows) — nothing is ever shrunk below legibility to avoid a
+ * scrollbar, which is the exact trade the previous six-cards-in-one-row layout made and lost.
+ *
+ * ── Phone ───────────────────────────────────────────────────────────────────────────────────
+ * The phone branch (`hud/common/phoneViewport.ts`'s one query, registered in
+ * `phoneViewport.test.ts`) is a COMPOSITION change, not a scaling: the roster column becomes a
+ * horizontal strip above the detail, the portrait shrinks to a thumbnail beside the text, and the
+ * card rows become snap scrollers. Those are not smaller versions of the desktop arrangement, which
+ * is what earns them a breakpoint under iteration 13's rule.
  */
 
 .faction-picker {
+  --fp-text: calc(14px * var(--ui-font-scale));
+  --fp-small: calc(12px * var(--ui-font-scale));
+  --fp-title: calc(24px * var(--ui-font-scale));
+  --fp-leader: calc(30px * var(--ui-font-scale));
+  --fp-gap: calc(12px * var(--ui-scale));
   position: fixed;
   inset: 0;
   z-index: 35;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  background: rgba(6, 8, 12, 0.88);
-  pointer-events: auto;
-  box-sizing: border-box;
-}
-
-/* [iteration7 live-feedback pass] No `max-width` here any more — `FactionCard.css`'s own
-   `max-width: 360px` per card is now the effective ceiling on the row's width (6 × 360px + gaps),
-   so a second, independent cap here could only ever fight that one. The old 1600px value was
-   actually the thing silently keeping cards small on a wide viewport once combined with the old
-   220px card cap; removing it lets a card's own max-width do the one job. */
-.faction-picker__row {
-  display: flex;
-  flex-direction: row;
   align-items: stretch;
   justify-content: center;
-  gap: var(--space-2);
-  width: 100%;
-  transition: opacity 150ms ease;
+  box-sizing: border-box;
+  padding: calc(var(--safe-top) + var(--fp-gap)) calc(var(--safe-right) + var(--fp-gap))
+    calc(var(--safe-bottom) + var(--fp-gap)) calc(var(--safe-left) + var(--fp-gap));
+  background:
+    radial-gradient(ellipse at 20% 0%, rgba(58, 208, 176, 0.08), transparent 55%),
+    radial-gradient(ellipse at 100% 100%, rgba(120, 90, 200, 0.1), transparent 50%),
+    rgba(5, 7, 11, 0.975);
+  color: #e6ebf2;
+  pointer-events: auto;
 }
 
-/* Not-my-turn (doc 02 §4): dim the WHOLE row rather than the individual cards, so "greyed" keeps
-   exactly one meaning elsewhere — taken. */
-.faction-picker__row--waiting {
-  opacity: 0.72;
+.faction-picker__panel {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 1480px);
+  min-height: 0;
+  gap: var(--fp-gap);
 }
 
-/* Soft race grouping (live feedback: "add some spacing between the different races"). Card order
-   is FIXED and already race-grouped (`factionPickerModel.ts`'s `FACTION_CARD_ORDER`:
-   MENGSK,RAYNOR | OVERMIND,KERRIGAN | TASSADAR,ALDARIS) and MUST STAY fixed — a card must never
-   move under the cursor when another player takes one — so this is pure presentation keyed off
-   `:nth-child` position, never a reorder and never a third prop threaded through the model. A
-   wider gap plus a faint vertical hairline at each of the two race-pair boundaries (before the
-   3rd and 5th card) — soft enough to read as breathing room between three groups of two, not
-   three separate widgets. */
-.faction-picker__row > .faction-card:nth-child(3),
-.faction-picker__row > .faction-card:nth-child(5) {
-  position: relative;
-  margin-left: calc(var(--space-2) * 3);
+/* ── header ─────────────────────────────────────────────────────────────────────────────────── */
+.faction-picker__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--fp-gap);
+  flex: 0 0 auto;
+  /* Leaves the top-right corner to the top bar's menu button (`--z-menu`), which floats above this
+     surface so the console stays reachable — see the layering note in the file header. */
+  padding-right: calc(56px * var(--ui-scale));
 }
-
-.faction-picker__row > .faction-card:nth-child(3)::before,
-.faction-picker__row > .faction-card:nth-child(5)::before {
-  content: '';
-  position: absolute;
-  top: 6%;
-  bottom: 6%;
-  left: calc(var(--space-2) * -2);
-  width: 1px;
-  background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.18), transparent);
+.faction-picker__heading {
+  min-width: 0;
 }
-
-.faction-picker__caption {
+.faction-picker__eyebrow {
+  margin: 0 0 2px;
+  font-size: var(--fp-small);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8f9aa9;
+}
+.faction-picker__title {
   margin: 0;
-  color: #e8c58a;
-  font-size: 0.95rem;
+  font-size: var(--fp-title);
+  font-weight: 700;
+  line-height: 1.15;
+  color: #f4f6f8;
+}
+.faction-picker__detail {
+  margin: 4px 0 0;
+  font-size: var(--fp-text);
+  color: #aab4c2;
+}
+.faction-picker__status {
+  flex: 0 0 auto;
+  margin-top: calc(6px * var(--ui-scale));
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: var(--fp-small);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #c9d2dc;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.faction-picker__status--active {
+  color: #0b0e14;
+  background: var(--panel-accent);
+  border-color: var(--panel-accent);
+}
+
+/* ── primary action ─────────────────────────────────────────────────────────────────────────── */
+.faction-picker__action {
+  --fp-action-accent: var(--faction-detail-accent, var(--panel-accent));
+  min-width: 220px;
+  padding: calc(10px * var(--ui-scale)) calc(22px * var(--ui-scale));
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: var(--fp-text);
+  font-weight: 700;
   letter-spacing: 0.02em;
+  color: #fff;
+  background: color-mix(in srgb, var(--fp-action-accent) 32%, #0b0e14);
+  border: 1px solid var(--fp-action-accent);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--fp-action-accent) 25%, transparent);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .faction-picker__action:not(:disabled):hover {
+    background: color-mix(in srgb, var(--fp-action-accent) 48%, #0b0e14);
+  }
+}
+.faction-picker__action:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.faction-picker__action:disabled {
+  cursor: default;
+  color: #8f9aa9;
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+}
+
+/* ── faction surface ────────────────────────────────────────────────────────────────────────── */
+.faction-select {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: var(--fp-gap);
+}
+.faction-select__body {
+  display: grid;
+  grid-template-columns: clamp(220px, 20vw, 300px) minmax(0, 1fr);
+  gap: var(--fp-gap);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* roster */
+.faction-roster {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px * var(--ui-scale));
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  touch-action: pan-y;
+  padding-right: 2px;
+}
+.faction-roster__group {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--ui-scale));
+}
+.faction-roster__race {
+  margin: 0 0 2px 4px;
+  font-size: var(--fp-small);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8f9aa9;
+}
+
+.faction-tile {
+  --faction-tile-accent: var(--panel-accent);
+  display: flex;
+  align-items: center;
+  gap: calc(10px * var(--ui-scale));
+  width: 100%;
+  min-height: 44px;
+  padding: calc(6px * var(--ui-scale));
+  margin: 0;
+  text-align: left;
+  font: inherit;
+  color: #e6ebf2;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-left: 3px solid color-mix(in srgb, var(--faction-tile-accent) 70%, transparent);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  outline: none;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+@media (hover: hover) {
+  .faction-tile:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+.faction-tile:focus-visible {
+  box-shadow: 0 0 0 2px var(--faction-tile-accent);
+}
+.faction-tile--focused {
+  background: color-mix(in srgb, var(--faction-tile-accent) 18%, rgba(255, 255, 255, 0.04));
+  border-color: var(--faction-tile-accent);
+}
+/* Taken: desaturate the portrait rather than hide the tile, so the roster still reads as six
+   factions rather than six holes. The ONLY thing that means "taken". */
+.faction-tile--taken .faction-tile__portrait {
+  filter: grayscale(0.85) brightness(0.65);
+}
+.faction-tile--taken .faction-tile__name {
+  color: #aab4c2;
+}
+.faction-tile__portrait {
+  flex: 0 0 auto;
+  width: calc(52px * var(--ui-scale));
+  height: calc(52px * var(--ui-scale));
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: #05070a;
+}
+.faction-tile__portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+.faction-tile__portrait-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 8px;
+  color: #5a6270;
+}
+.faction-tile__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.faction-tile__name {
+  font-size: var(--fp-text);
+  font-weight: 700;
+  line-height: 1.2;
+  color: #f4f6f8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.faction-tile__status {
+  font-size: var(--fp-small);
+  color: #8f9aa9;
+}
+.faction-tile--choosable .faction-tile__status {
+  color: var(--faction-tile-accent);
+}
+
+/* detail */
+.faction-detail {
+  --faction-detail-accent: var(--panel-accent);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fp-gap);
+  min-height: 0;
+  padding: var(--fp-gap);
+  border-radius: var(--radius-md);
+  background: rgba(12, 15, 21, 0.85);
+  border: 1px solid color-mix(in srgb, var(--faction-detail-accent) 35%, rgba(255, 255, 255, 0.1));
+  overflow-x: hidden;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.faction-detail__hero {
+  display: grid;
+  grid-template-columns: clamp(180px, 24%, 320px) minmax(0, 1fr);
+  gap: var(--fp-gap);
+  align-items: start;
+}
+.faction-detail__portrait {
+  aspect-ratio: 3 / 4;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #05070a;
+  border: 1px solid color-mix(in srgb, var(--faction-detail-accent) 55%, transparent);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+}
+.faction-detail__portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+.faction-detail--taken .faction-detail__portrait {
+  filter: grayscale(0.7) brightness(0.7);
+}
+.faction-detail__portrait-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: 1px dashed #3a4048;
+  color: #5a6270;
+  font-size: var(--fp-small);
+  letter-spacing: 0.08em;
+}
+.faction-detail__intro {
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--ui-scale));
+  min-width: 0;
+}
+.faction-detail__eyebrow {
+  display: flex;
+  gap: calc(10px * var(--ui-scale));
+  align-items: center;
+  margin: 0;
+  font-size: var(--fp-small);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8f9aa9;
+}
+.faction-detail__taken {
+  padding: 1px 8px;
+  border-radius: 999px;
+  letter-spacing: 0.06em;
+  color: #e8c58a;
+  border: 1px solid rgba(232, 197, 138, 0.5);
+}
+.faction-detail__leader {
+  margin: 0;
+  padding-bottom: calc(6px * var(--ui-scale));
+  font-size: var(--fp-leader);
+  font-weight: 700;
+  line-height: 1.1;
+  color: #f4f6f8;
+  border-bottom: 2px solid var(--faction-detail-accent);
+}
+.faction-detail__blurb {
+  margin: 0;
+  font-size: calc(15px * var(--ui-font-scale));
+  line-height: 1.45;
+  color: #cdd5de;
+}
+.faction-detail__ability {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: calc(8px * var(--ui-scale)) calc(10px * var(--ui-scale));
+  border-radius: var(--radius-sm);
+  font-size: var(--fp-text);
+  line-height: 1.4;
+  color: #eef2f6;
+  background: color-mix(in srgb, var(--faction-detail-accent) 12%, rgba(255, 255, 255, 0.03));
+  border-left: 3px solid var(--faction-detail-accent);
+}
+.faction-detail__ability-label {
+  font-size: var(--fp-small);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--faction-detail-accent);
+}
+
+.faction-detail__section {
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--ui-scale));
+}
+.faction-detail__section-title {
+  margin: 0;
+  font-size: var(--fp-small);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8f9aa9;
+}
+.faction-detail__section-note {
+  margin: 0;
+  font-size: var(--fp-small);
+  line-height: 1.4;
+  color: #aab4c2;
+}
+.faction-detail__unavailable {
+  margin: 0;
+  font-size: var(--fp-text);
+  color: #8f9aa9;
+}
+.faction-detail__forces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(8px * var(--ui-scale));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.faction-detail__force {
+  padding: calc(6px * var(--ui-scale)) calc(12px * var(--ui-scale));
+  border-radius: var(--radius-sm);
+  font-size: var(--fp-text);
+  color: #eef2f6;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.faction-detail__force b {
+  color: var(--faction-detail-accent);
+}
+.faction-detail__force--meta {
+  color: #cdd5de;
+}
+.faction-detail__deck {
+  display: flex;
+  gap: var(--fp-gap);
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+  scroll-snap-type: x proximity;
+  /* A horizontal scroller: pan-x here so a finger swipe scrolls the row, never the map behind. */
+  touch-action: pan-x;
+}
+.faction-detail__deck-item {
+  display: flex;
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+}
+/* Sticky to the pane's bottom edge: the pane scrolls when a faction's text and cards outgrow it (a
+   phone always, a short desktop window sometimes), and the commit must never scroll out of reach.
+   The gradient backdrop keeps the button legible over whatever scrolls under it. */
+.faction-detail__actions {
+  position: sticky;
+  bottom: calc(-1 * var(--fp-gap));
+  display: flex;
+  justify-content: flex-end;
+  margin: auto calc(-1 * var(--fp-gap)) calc(-1 * var(--fp-gap));
+  padding: calc(10px * var(--ui-scale)) var(--fp-gap) var(--fp-gap);
+  background: linear-gradient(180deg, rgba(12, 15, 21, 0), rgba(12, 15, 21, 0.96) 40%);
+}
+
+/* ── leadership surface ─────────────────────────────────────────────────────────────────────── */
+.leadership-select {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: var(--fp-gap);
+}
+/* The seat roster: one chip per seat, its committed card as a miniature — face-down (the seat's own
+   faction back) for everyone but me, face-up for mine, an empty slot while still choosing. */
+.leadership-select__seats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(10px * var(--ui-scale));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.leadership-select__seat {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 6px;
+  border-radius: var(--radius-md);
+  font-size: var(--fp-small);
+  color: #cdd5de;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.leadership-select__seat--committed {
+  border-color: rgba(232, 197, 138, 0.5);
+}
+.leadership-select__seat-card {
+  display: flex;
+  flex: 0 0 auto;
+}
+.leadership-select__seat-card .hud-card,
+.leadership-select__seat-card .hud-cardback {
+  border-radius: 3px;
+}
+.leadership-select__seat-slot {
+  display: block;
+  width: 40px;
+  aspect-ratio: 1354 / 2089;
+  border-radius: 3px;
+  border: 1px dashed rgba(255, 255, 255, 0.25);
+}
+.leadership-select__seat-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.leadership-select__seat-name {
+  font-weight: 700;
+  color: #f4f6f8;
+}
+.leadership-select__seat--committed .leadership-select__seat-name {
+  color: #f1d9a8;
+}
+.leadership-select__seat-state {
+  color: #8f9aa9;
+}
+/* The three faces, side by side, each as wide as `leadershipCardSizes.ts` computed for this
+   viewport; on a phone the row is wider than the screen and scrolls (snap per card). */
+.leadership-select__cards {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: calc(20px * var(--ui-scale));
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 2px;
+  scroll-snap-type: x proximity;
+  touch-action: pan-x pan-y;
+}
+.leadership-select__cards > .lead-card {
+  scroll-snap-align: center;
+}
+.leadership-select__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+}
+
+/* ── phone (see `hud/common/phoneViewport.ts` for the one threshold) ───────────────────────── */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .faction-picker {
+    --fp-title: calc(17px * var(--ui-font-scale));
+    --fp-leader: calc(20px * var(--ui-font-scale));
+    --fp-gap: 8px;
+  }
+  .faction-picker__header {
+    padding-right: 48px;
+  }
+  .faction-picker__eyebrow {
+    display: none;
+  }
+  .faction-picker__status {
+    margin-top: 0;
+  }
+
+  /* The roster becomes a strip: six chips in one scrolling row, race labels collapsed to a thin
+     divider before each group so the grouping survives without its heading. */
+  .faction-select__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .faction-roster {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0 0 2px;
+    touch-action: pan-x;
+  }
+  .faction-roster__group {
+    flex-direction: row;
+    gap: 6px;
+  }
+  .faction-roster__group + .faction-roster__group {
+    padding-left: 8px;
+    border-left: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .faction-roster__race {
+    display: none;
+  }
+  .faction-tile {
+    width: auto;
+    min-width: 120px;
+    min-height: 40px;
+    padding: 4px 8px 4px 6px;
+    gap: 6px;
+  }
+  .faction-tile__portrait {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+  }
+  .faction-tile__name {
+    font-size: calc(12px * var(--ui-font-scale));
+  }
+  .faction-tile__status {
+    font-size: calc(10.5px * var(--ui-font-scale));
+  }
+
+  /* The detail pane: a thumbnail portrait beside the text, the deck as a snap scroller, and the
+     whole pane scrolls vertically if the text still needs more room. */
+  .faction-detail {
+    padding: 8px;
+    gap: 8px;
+  }
+  .faction-detail__actions {
+    bottom: -8px;
+    margin: auto -8px -8px;
+    padding: 8px;
+  }
+  .faction-detail__hero {
+    grid-template-columns: 78px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .faction-detail__blurb {
+    font-size: calc(12.5px * var(--ui-font-scale));
+  }
+  .faction-detail__ability {
+    font-size: calc(12px * var(--ui-font-scale));
+  }
+  .faction-detail__deck {
+    scroll-snap-type: x mandatory;
+  }
+  .faction-picker__action {
+    min-width: 0;
+    width: 100%;
+    padding: 9px 14px;
+  }
+  .leadership-select__cards {
+    justify-content: flex-start;
+    scroll-snap-type: x mandatory;
+  }
+  .leadership-select__seat-slot,
+  .leadership-select__seat-card .hud-card,
+  .leadership-select__seat-card .hud-cardback {
+    width: 28px !important;
+    height: auto !important;
+    aspect-ratio: 1354 / 2089;
+  }
 }

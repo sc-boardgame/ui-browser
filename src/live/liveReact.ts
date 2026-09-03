@@ -55,6 +55,14 @@ import { commandsAreaEntries, promptedCommandTypes, type CommandsAreaEntries } f
 // section header below) — added ADDITIVELY per this file's append-only rule while Stream A edits
 // concurrently; no existing import line touched.
 import { setupFrameInfo, type SetupFrameInfo } from './setupFrameFlow'
+import {
+  CHOOSE_STAGE_I_LEADERSHIP_CARDS,
+  isBroodWarRuleset,
+  leadershipChoiceInfo,
+  localFaction,
+  pendingLeadershipChoice,
+} from './setupLeadership'
+import type { LeadershipChoiceInfo } from './setupLeadership'
 import { liveAcceptsSetupBaseDrop } from './liveGestures'
 import { useSetupPlacementStore } from '../state/setupPlacementStore'
 
@@ -530,6 +538,7 @@ const SETUP_STEP_ORDER: readonly SetupStep[] = [
   'DETERMINE_FIRST_PLAYER',
   'CHOOSE_FACTIONS',
   'ASSEMBLE_EVENT_DECK',
+  'CHOOSE_STAGE_I_LEADERSHIP_CARDS',
   'DRAW_PLANETS',
   'PLACE_PLANETS_ROUND_1',
   'PLACE_PLANETS_ROUND_2',
@@ -539,15 +548,26 @@ const SETUP_STEP_ORDER: readonly SetupStep[] = [
   'DRAW_STARTING_HANDS',
 ]
 
-const CHOOSE_FACTIONS_ORDER = SETUP_STEP_ORDER.indexOf('CHOOSE_FACTIONS')
+/** The LAST step the Setup picker owns: `CHOOSE_STAGE_I_LEADERSHIP_CARDS` (`SET-BW-075`). Every
+ *  step at or before it in engine order is the picker's — the two player-agency steps
+ *  (`CHOOSE_FACTIONS`, the Stage I choice) and the zero-agency steps folded between/ahead of them
+ *  (`DETERMINE_FIRST_PLAYER`, `ASSEMBLE_EVENT_DECK`), which flash past inside a single re-seed and
+ *  must not un-mount and re-mount the surface as they do. In a BASE game the engine folds straight
+ *  from `ASSEMBLE_EVENT_DECK` to `DRAW_PLANETS`, so the picker's `'leadership'` mode is never
+ *  entered there — `hud/setup/factionPickerFlow.ts`'s `pickerMode` gates on the step/roster, not
+ *  on this index. */
+const SETUP_PICKER_LAST_STEP_ORDER = SETUP_STEP_ORDER.indexOf(CHOOSE_STAGE_I_LEADERSHIP_CARDS)
 
 /**
- * Whether the faction picker (`hud/setup/FactionPicker.tsx`) should be mounted-and-visible right
- * now: live mode AND the top frame is a `SetupFrame` at or before `CHOOSE_FACTIONS` in step order
- * (doc 02 §7, widened per iteration7 live feedback — see below). `false` unconditionally in mock
- * mode (doc 02 §7 — mock mode has no `SetupFrame` at all, and no mock fixture gains a setup
- * state), the same gate-at-the-hook-entry rule every other live-only hook in this file follows
- * (`useOverlayPage` etc.) — never gated inside `gameStore`.
+ * Whether the Setup picker (`hud/setup/FactionPicker.tsx` — faction choice AND, under Brood War,
+ * the Stage I Leadership-card choice) should be mounted-and-visible right now: live mode AND the
+ * top frame is a `SetupFrame` at or before `CHOOSE_STAGE_I_LEADERSHIP_CARDS` in step order (doc 02
+ * §7, widened per iteration7 live feedback and again for `SET-BW-075` — see below), OR that frame
+ * carries an open Stage I roster, OR the server is offering this seat a `ChooseFaction`/
+ * `ChooseLeadershipCard` right now. `false` unconditionally in mock mode (doc 02 §7 — mock mode
+ * has no `SetupFrame` at all, and no mock fixture gains a setup state), the same
+ * gate-at-the-hook-entry rule every other live-only hook in this file follows (`useOverlayPage`
+ * etc.) — never gated inside `gameStore`.
  */
 export function useFactionPickerActive(): boolean {
   const live = useIsLiveMode()
@@ -571,7 +591,12 @@ export function useFactionPickerActive(): boolean {
   // would need a second, easy-to-forget edit at that point and would otherwise silently under-show
   // the picker again, the exact defect this widening exists to close.
   const stepOrder = top?.['@kind'] === 'SetupFrame' ? SETUP_STEP_ORDER.indexOf(top.step) : -1
-  if (stepOrder !== -1 && stepOrder <= CHOOSE_FACTIONS_ORDER) return true
+  if (stepOrder !== -1 && stepOrder <= SETUP_PICKER_LAST_STEP_ORDER) return true
+  // …OR the Setup frame carries an open Stage I roster (`SET-BW-075`). Redundant with the step
+  // check whenever this file's `SETUP_STEP_ORDER` is current — kept as its own branch for the same
+  // reason the legal-offer branch below is: the roster is the engine's OWN statement that the
+  // choice is open, and it cannot go stale the way a hand-copied step table can.
+  if (pendingLeadershipChoice(wireView) !== null) return true
   // …OR the server is actually offering me a `ChooseFaction` right now (decision D1: presence in
   // the legal set is the authority, and it outranks a frame field that disagrees with it). Kept as
   // a second, independent branch (not folded into the step check above) because it is what makes
@@ -586,7 +611,7 @@ export function useFactionPickerActive(): boolean {
   // `DETERMINE_FIRST_PLAYER` eagerly instead of lazily) that names the current chooser or removes
   // the lag entirely; this client-side step-order widening is a deliberate approximation until
   // that lands, not a replacement for it.
-  return legal?.some((c) => c['@type'] === 'ChooseFaction') ?? false
+  return legal?.some((c) => c['@type'] === 'ChooseFaction' || c['@type'] === 'ChooseLeadershipCard') ?? false
 }
 
 /**
@@ -605,6 +630,58 @@ export function useChoosableFactions(): ReadonlySet<Faction> {
     if (matchChooseFaction(legal, { faction }).candidates.length > 0) result.add(faction)
   }
   return result
+}
+
+const EMPTY_CHOOSABLE_CARDS: ReadonlySet<string> = new Set()
+
+/**
+ * The Leadership cards with a legal `ChooseLeadershipCard` right now, as `leadershipCardKey`s —
+ * the `useChoosableFactions` sibling for the Stage I choice (`SET-BW-075`). Built by walking the
+ * cached `legal` set once and keying every offered card, so `hud/**` never touches `legal` or the
+ * wire `LeadershipCardId` shape directly. Empty in mock mode, before the first live fetch, whenever
+ * the roster no longer awaits this seat, and in every base game. A card whose commit needs a
+ * mandatory resolution (Storage Facilities) is never in this set — the server never offers it bare
+ * (`matchChooseLeadershipCard`'s doc comment) — and `hud/setup/leadershipChoiceModel.ts` reads
+ * that absence against the card's own `extraChoice` to say so honestly.
+ */
+export function useChoosableLeadershipCards(): ReadonlySet<string> {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  return useMemo(() => {
+    if (!live || !legal) return EMPTY_CHOOSABLE_CARDS
+    const result = new Set<string>()
+    for (const c of legal) {
+      if (c['@type'] === 'ChooseLeadershipCard') result.add(leadershipCardKey(c.card))
+    }
+    return result
+  }, [live, legal])
+}
+
+/**
+ * The open "Choose Stage I Leadership Cards" roster, summarized for `hud/**`
+ * (`live/setupLeadership.ts`'s `leadershipChoiceInfo`), or `null` — no live view, no `SetupFrame`
+ * on top, or no roster open on it (every base game, and every Brood War step but `SET-BW-075`).
+ */
+export function useLeadershipChoice(): LeadershipChoiceInfo | null {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  return useMemo(() => (live && wireView ? leadershipChoiceInfo(wireView) : null), [live, wireView])
+}
+
+/** Whether the running game uses the Brood War expansion (`GameState.ruleset.broodWar`) — the
+ *  picker's switch between a faction sheet's starting forces and a Stage I Leadership deck.
+ *  `false` in mock mode and before the first live view (a base-game reading of an unknown). */
+export function useBroodWarRuleset(): boolean {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  return live && wireView !== null && isBroodWarRuleset(wireView)
+}
+
+/** The viewer's own chosen faction, or `null` until they have chosen one (or in mock mode). */
+export function useLocalFaction(): Faction | null {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  return live && wireView ? localFaction(wireView) : null
 }
 
 /**
@@ -1449,7 +1526,7 @@ export function useOpponentEventCardTargets(): readonly OpponentEventCardBlock[]
 // `CardId` (the TYPE) is already imported far above by an earlier section; only the branding
 // constructor is new here — the numbers coming back out of the pure module are plain `number`s
 // (see `handDiscard.ts`'s header on why no id conversion is involved, only re-branding).
-import { cardId } from '../engine/types'
+import { cardId, leadershipCardKey } from '../engine/types'
 import { useHandDiscardStore } from './hud/handDiscardStore'
 import { liveHandDiscardState } from './liveGestures'
 import { handDiscardLabel } from './handDiscard'

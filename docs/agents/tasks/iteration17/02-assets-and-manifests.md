@@ -161,8 +161,12 @@ Modules: the three new types (`DEFENSIVE`, `ASSIST`, `OFFENSIVE`) × three races
 `projectView.ts` is a fixed list of the base game's three and needs to become ruleset-aware.
 
 ### 3.5 The 42 Leadership cards
-18 Stage I, 12 Stage II, 12 Stage III — exactly 3/2/2 per faction. These have no renderer at all
-yet, so the art is only useful once [`03`](./03-new-surfaces.md) §1's picker exists. Sequence the art
-with that milestone rather than ahead of it.
+18 Stage I, 12 Stage II, 12 Stage III — exactly 3/2/2 per faction. **Done:** every face and each
+faction's three stage backs are copied by `scripts/prep-assets.mjs` from the manifest
+`src/live/projection/leadershipCardArtManifest.ts`, whose colocated test cross-checks the public
+files and the source tree. The Setup picker (doc 14 §14.2) renders the Stage I faces; Stage II/III
+faces are in place for the surfaces that do not exist yet.
 
-Source: `assets/!New/Cards processed/<Leader Colour>/Leadership/`.
+Source: `assets/main/<race>/<leader>/cards/lead/lead<stage>-<n>.jpg` — individual one-card scans
+only, never a cut from a `cardscombined.jpg` sheet. The four decks `main/` lacked were copied into it
+from `assets/!New/Cards processed/<Leader Colour>/`, so `main/` is the single source.

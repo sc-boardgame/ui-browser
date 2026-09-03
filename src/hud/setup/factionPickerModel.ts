@@ -89,9 +89,11 @@ export function portraitUrlForFaction(faction: Faction): string | undefined {
  * the same way every other unit-id-keyed field in that file already does. An id absent from
  * `catalog.units` (shouldn't happen for a real catalog — see `projectStartingForces`'s doc
  * comment) falls back to the raw id string rather than a guessed label: the id itself is still
- * real data, just not name-resolved.
+ * real data, just not name-resolved. Exported (since the Stage I Leadership cards) because
+ * `leadershipDeckModel.ts` groups a card's own printed roster the exact same way — one grouping
+ * rule for both places a starting roster is rendered.
  */
-function groupStartingUnits(ids: readonly string[], catalog: Catalog): { name: string; count: number }[] {
+export function groupStartingUnits(ids: readonly string[], catalog: Catalog): { name: string; count: number }[] {
   const order: string[] = []
   const counts = new Map<string, number>()
   for (const raw of ids) {

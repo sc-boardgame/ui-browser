@@ -32,6 +32,7 @@ import type {
   BuildUnit,
   BuildWorkers,
   ChooseFaction,
+  ChooseLeadershipCard,
   Command,
   CommandType,
   DeclineBasePlacement,
@@ -1203,6 +1204,32 @@ export async function submitDirect(session: SubmitSessionLike, cmd: Command): Pr
 export function matchChooseFaction(legal: readonly Command[], gesture: { faction: string }): GestureMatch {
   return match(
     legal.filter((c): c is ChooseFaction => c['@type'] === 'ChooseFaction' && c.faction === gesture.faction),
+  )
+}
+
+/**
+ * A Leadership-card click → the legal `ChooseLeadershipCard` naming that exact card, if any. The
+ * same plain structural filter as `matchChooseFaction` above, against the composite wire
+ * `LeadershipCardId` (`{faction, stage, index}` — the PRINTED position, never a shuffled-pool
+ * index). `LegalCommandGenerator.legalChooseLeadershipCards` (rulesEngine) enumerates one bare
+ * candidate per catalog card that `Decider.decide` accepts, so a resolved match is always 0 or 1
+ * candidates — never a chooser case — and a card whose commit REQUIRES a `resolution` (Storage
+ * Facilities' mandatory game-start token grant) is simply never offered; the picker reads that
+ * absence honestly (`hud/setup/leadershipChoiceModel.ts`) rather than assembling a command here.
+ * Never constructs a command (hookup guide §3.1): every candidate is a legal entry, verbatim.
+ */
+export function matchChooseLeadershipCard(
+  legal: readonly Command[],
+  gesture: { faction: string; stage: string; index: number },
+): GestureMatch {
+  return match(
+    legal.filter(
+      (c): c is ChooseLeadershipCard =>
+        c['@type'] === 'ChooseLeadershipCard' &&
+        c.card.faction === gesture.faction &&
+        c.card.stage === gesture.stage &&
+        c.card.index === gesture.index,
+    ),
   )
 }
 

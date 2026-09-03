@@ -1,0 +1,135 @@
+/**
+ * LeadershipCard chrome — the frame around a real `<Card>` face on the Setup picker, plus its
+ * caption. The face is the shared `.hud-card` (`hud/common/Card.css`) and is left alone; this file
+ * only adds the selection ring, the state dimming and the caption under it. One custom property
+ * carries the accent (`--lead-card-accent`, set inline from the owning faction's colour).
+ *
+ * Sizing: the face's width is a px number from `leadershipCardSizes.ts` (a `<Card>` cannot read a
+ * media query), so this stylesheet has no breakpoint of its own — a row that does not fit scrolls
+ * (`FactionPicker.css`). Caption type is absolute × `--ui-font-scale`, never card-relative.
+ */
+.lead-card {
+  --lead-card-accent: var(--panel-accent);
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  gap: calc(6px * var(--ui-scale));
+  box-sizing: content-box;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  color: #dfe6ee;
+  outline: none;
+}
+.lead-card__art {
+  border-radius: var(--radius-sm);
+  /* The ring sits on the art, not the whole block: what is selected is the card. */
+  transition: box-shadow 120ms ease;
+}
+.lead-card__art .hud-card {
+  /* The shared face is `border-radius: var(--radius-sm)`; a real card's corner is rounder. */
+  border-radius: calc(6px * var(--ui-scale));
+}
+
+/* ── caption ────────────────────────────────────────────────────────────────────────────────── */
+.lead-card__caption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 2px;
+}
+.lead-card__name {
+  font-size: calc(13px * var(--ui-font-scale));
+  font-weight: 700;
+  line-height: 1.25;
+  color: #f4f6f8;
+}
+.lead-card__forces {
+  font-size: calc(11.5px * var(--ui-font-scale));
+  line-height: 1.35;
+  color: #aab4c2;
+}
+.lead-card__forces,
+.lead-card__name {
+  overflow-wrap: anywhere;
+}
+.lead-card__badge {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  font-size: calc(10.5px * var(--ui-font-scale));
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #0b0e14;
+  background: #e8c58a;
+}
+.lead-card--consoleOnly .lead-card__badge,
+.lead-card--unavailable .lead-card__badge {
+  color: #dfe6ee;
+  background: rgba(255, 255, 255, 0.14);
+}
+.lead-card__read {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: calc(11px * var(--ui-font-scale));
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #cdd5de;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lead-card__read:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
+}
+.lead-card__read[aria-pressed='true'] {
+  color: #0b0e14;
+  background: var(--lead-card-accent);
+  border-color: var(--lead-card-accent);
+}
+.lead-card__hint {
+  font-size: calc(11px * var(--ui-font-scale));
+  line-height: 1.35;
+  color: #aab4c2;
+}
+
+/* ── choice states ──────────────────────────────────────────────────────────────────────────── */
+.lead-card--selectable {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lead-card--selectable:hover .lead-card__art {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--lead-card-accent) 70%, transparent);
+  }
+}
+.lead-card--selected .lead-card__art,
+.lead-card--committed .lead-card__art {
+  box-shadow:
+    0 0 0 3px var(--lead-card-accent),
+    0 10px 30px color-mix(in srgb, var(--lead-card-accent) 40%, transparent);
+}
+.lead-card--selected .lead-card__name,
+.lead-card--committed .lead-card__name {
+  color: var(--lead-card-accent);
+}
+.lead-card--consoleOnly,
+.lead-card--unavailable {
+  cursor: not-allowed;
+}
+.lead-card--consoleOnly .lead-card__art,
+.lead-card--unavailable .lead-card__art {
+  opacity: 0.55;
+  filter: grayscale(0.6);
+}
+/* After my own commit, the cards I did NOT pick recede; the committed one keeps its ring above. */
+.lead-card--inert .lead-card__art {
+  opacity: 0.5;
+  filter: grayscale(0.5);
+}

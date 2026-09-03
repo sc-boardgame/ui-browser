@@ -334,14 +334,28 @@ after: **151 files / 3071 tests, all passing**; `npm run build` exit 0; `npm run
 file, not a claim that nothing happened. The work is real, merged (PR #37), and documented at
 [`ui-design/14-setup-phase.md`](./ui-design/14-setup-phase.md) and
 [`../agents/tasks/iteration7/acceptance-report.md`](../agents/tasks/iteration7/acceptance-report.md)
-(**170 files / 3433 tests** at its close). In one line: it moved four of the ten Setup-phase steps
-off the console and onto the board/HUD directly — a full-width faction-picker card row, a
-step-driven staging area shared by three features (planet/base placement, the z-axis route,
-starting forces), candidate-driven placement ghosts, and a compose-locally/submit-once
-starting-forces flow — plus a live-play rework after the repo owner played the merged build (a
-shared `hud/common/staging/StagingTile.tsx` real-3D-asset tile replacing text/`<img>` placeholders,
-a wheel-rotate gesture that cycles a dragged planet among the server's own offered candidates, and
-two rendering-defect fixes).
+(**170 files / 3433 tests** at its close). In one line: it moved four of the Setup-phase steps
+off the console and onto the board/HUD directly — a faction picker, a step-driven staging area shared
+by three features (planet/base placement, the z-axis route, starting forces), candidate-driven
+placement ghosts, and a compose-locally/submit-once starting-forces flow — plus a live-play rework
+after the repo owner played the merged build (a shared `hud/common/staging/StagingTile.tsx`
+real-3D-asset tile replacing text/`<img>` placeholders, a wheel-rotate gesture that cycles a dragged
+planet among the server's own offered candidates, and two rendering-defect fixes).
+
+**The Setup picker** (`src/hud/setup/`, [`ui-design/14-setup-phase.md`](./ui-design/14-setup-phase.md)
+§14.2) is that faction picker as it stands now: one full-screen surface with a fixed, race-grouped
+faction roster beside a detail pane (portrait, leader, blurb, faction ability, and the faction's
+starting forces or — under Brood War — a preview of its three Stage I Leadership cards), an explicit
+*Play as <Leader>* commit, and, once every faction is picked in a Brood War game, the Stage I
+Leadership-card choice itself (`SET-BW-075`): the viewer's own three cards, a seat roster with
+opponents' committed cards face-down, and a *Commit* that submits the legal `ChooseLeadershipCard`
+verbatim. Leadership cards are the **real scans** from the sibling `assets` repo
+(`main/<race>/<leader>/cards/lead/`, mapped card-by-card in
+`src/live/projection/leadershipCardArtManifest.ts`, registered in `Catalog.cards` under their own id
+namespace and rendered through the shared `<Card>`), never a drawn stand-in. Two limitations are
+recorded in [§10](./ui-design/10-known-limitations.md): *Storage Facilities* needs a resolution the
+board cannot compose (console only), and *Emperor Arcturus I*'s optional powers are declined when
+committed from the board.
 
 **Iteration 8, part one** landed on top of Iteration 7's 170-files/3433-tests baseline: a
 full-screen **combat viewport** prototype (`src/hud/combat/**`, all new) — a modal with its own

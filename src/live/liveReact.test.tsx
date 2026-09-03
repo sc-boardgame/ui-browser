@@ -46,11 +46,15 @@ import { useLiveStore } from './liveStore'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import type { ProjectionIndex } from './projection/projectView'
 import {
+  useBroodWarRuleset,
   useCanDeclineStrategyChoice,
   useCanPassResearchStep,
   useChoosableFactions,
+  useChoosableLeadershipCards,
   useCommandsAreaEntries,
   useFactionPickerActive,
+  useLeadershipChoice,
+  useLocalFaction,
   useOverlayPage,
   useTechnologiesOnOffer,
   useTechnologyCosts,
@@ -1236,5 +1240,138 @@ describe('useCombatUnitDraggable — one hook, two regimes (doc 01 §C.3)', () =
         LC_ATTACKER,
       )
     expect(renderHook(() => useCombatUnitDraggable(LC_ATT_ID)).current).toBe(true)
+  })
+})
+
+// ── Setup: the Stage I Leadership choice (`SET-BW-075`) ─────────────────────────────────────
+//
+// A real-shaped Brood War `SetupFrame` at the step, carrying the open roster the server puts on the
+// wire (`live/setupLeadership.ts`'s header on the type gap). Viewer `p1` has chosen RAYNOR.
+function leadershipStepView(over: {
+  awaiting?: string[]
+  committed?: { key: string; value: { faction: string; stage: string; index: number } }[]
+  step?: string
+  roster?: boolean
+} = {}): WirePlayerView {
+  const pending =
+    over.roster === false
+      ? null
+      : {
+          stage: 'I',
+          committed: over.committed ?? [],
+          awaiting: over.awaiting ?? ['p1', 'p2'],
+          deferred: [],
+          resolutions: [],
+        }
+  return {
+    player: 'p1',
+    state: {
+      ruleset: { broodWar: true, variants: [] },
+      flow: {
+        turnOrder: ['p1', 'p2'],
+        stack: [
+          {
+            '@kind': 'SetupFrame',
+            step: over.step ?? 'CHOOSE_STAGE_I_LEADERSHIP_CARDS',
+            pendingBaseDecision: null,
+            pendingZAxisRoutePlacement: [],
+            pendingLeadershipChoice: pending,
+            pendingInstallationDecision: null,
+          },
+        ],
+      },
+      players: [
+        { key: 'p1', value: { id: 'p1', faction: 'RAYNOR' } },
+        { key: 'p2', value: { id: 'p2', faction: 'KERRIGAN' } },
+      ],
+    },
+  } as unknown as WirePlayerView
+}
+
+const CHOOSE_COVERT = cmd({
+  '@type': 'ChooseLeadershipCard',
+  player: 'p1',
+  card: { faction: 'RAYNOR', stage: 'I', index: 0 },
+  resolution: null,
+})
+const CHOOSE_RAIDERS = cmd({
+  '@type': 'ChooseLeadershipCard',
+  player: 'p1',
+  card: { faction: 'RAYNOR', stage: 'I', index: 2 },
+  resolution: null,
+})
+
+describe('useFactionPickerActive — stays up through the Brood War Stage I choice', () => {
+  it('is TRUE at CHOOSE_STAGE_I_LEADERSHIP_CARDS with nothing on offer (my commit is in, others still choosing)', () => {
+    seedLive([], leadershipStepView({ awaiting: ['p2'] }), twoMarineIndex())
+    expect(renderHook(() => useFactionPickerActive()).current).toBe(true)
+  })
+
+  it('is TRUE on an open roster even if the step mirror lagged, and on a bare ChooseLeadershipCard offer', () => {
+    seedLive([], leadershipStepView({ step: 'ASSEMBLE_EVENT_DECK' }), twoMarineIndex())
+    expect(renderHook(() => useFactionPickerActive()).current).toBe(true)
+    seedLive([CHOOSE_COVERT], leadershipStepView({ step: 'DRAW_PLANETS', roster: false }), twoMarineIndex())
+    expect(renderHook(() => useFactionPickerActive()).current).toBe(true)
+  })
+
+  it('is FALSE once Setup has moved on to DRAW_PLANETS with the roster closed', () => {
+    seedLive([], leadershipStepView({ step: 'DRAW_PLANETS', roster: false }), twoMarineIndex())
+    expect(renderHook(() => useFactionPickerActive()).current).toBe(false)
+  })
+})
+
+describe('useChoosableLeadershipCards — the legal set, keyed', () => {
+  it('contains exactly the offered cards, as leadershipCardKeys', () => {
+    seedLive([CHOOSE_COVERT, CHOOSE_RAIDERS], leadershipStepView(), twoMarineIndex())
+    const set = renderHook(() => useChoosableLeadershipCards()).current
+    expect([...set].sort()).toEqual(['RAYNOR|I|0', 'RAYNOR|I|2'])
+  })
+
+  it('is empty with nothing legal, and in mock mode on the identical legal set', () => {
+    seedLive([], leadershipStepView(), twoMarineIndex())
+    expect(renderHook(() => useChoosableLeadershipCards()).current.size).toBe(0)
+    seedLive([CHOOSE_COVERT], leadershipStepView(), twoMarineIndex())
+    switchToMockMode()
+    expect(renderHook(() => useChoosableLeadershipCards()).current.size).toBe(0)
+  })
+})
+
+describe('useLeadershipChoice / useBroodWarRuleset / useLocalFaction', () => {
+  it('summarizes the open roster for hud/**', () => {
+    seedLive(
+      [],
+      leadershipStepView({ awaiting: ['p2'], committed: [{ key: 'p1', value: { faction: 'RAYNOR', stage: 'I', index: 2 } }] }),
+      twoMarineIndex(),
+    )
+    const info = renderHook(() => useLeadershipChoice()).current!
+    expect(info.awaitingMe).toBe(false)
+    expect(info.myCommittedCard).toEqual({ faction: 'RAYNOR', stage: 'I', index: 2 })
+    expect(info.roster).toEqual([
+      { player: 'p1', committed: true },
+      { player: 'p2', committed: false },
+    ])
+  })
+
+  it('is null with no roster, and null in mock mode', () => {
+    seedLive([], leadershipStepView({ roster: false }), twoMarineIndex())
+    expect(renderHook(() => useLeadershipChoice()).current).toBeNull()
+    seedLive([], leadershipStepView(), twoMarineIndex())
+    switchToMockMode()
+    expect(renderHook(() => useLeadershipChoice()).current).toBeNull()
+  })
+
+  it('reads the ruleset and my faction off the wire, base-game/null in mock mode', () => {
+    seedLive([], leadershipStepView(), twoMarineIndex())
+    expect(renderHook(() => useBroodWarRuleset()).current).toBe(true)
+    expect(renderHook(() => useLocalFaction()).current).toBe('RAYNOR')
+    switchToMockMode()
+    expect(renderHook(() => useBroodWarRuleset()).current).toBe(false)
+    expect(renderHook(() => useLocalFaction()).current).toBeNull()
+  })
+
+  it('a base-game CHOOSE_FACTIONS view: not Brood War, no roster', () => {
+    seedLive([], chooseFactionsView(), twoMarineIndex())
+    expect(renderHook(() => useBroodWarRuleset()).current).toBe(false)
+    expect(renderHook(() => useLeadershipChoice()).current).toBeNull()
   })
 })
