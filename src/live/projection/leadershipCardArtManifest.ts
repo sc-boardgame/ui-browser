@@ -10,7 +10,8 @@
  *   - `lead<stageDigit>bg.jpg` — that stage's card back (the faction's back art with a stage pip).
  * Two leaders (arcturusmengsk, tassadar) were scanned into `main/` first; the other four were
  * copied there from `!New/Cards processed/<Race Colour>/` (assets repo commit `4ab2800`) so every
- * deck is reachable from `main/` alone.
+ * deck is reachable from `main/` alone. Every source is an INDIVIDUAL one-card scan — never a cut
+ * out of a leader's many-cards `cards/cardscombined.jpg` sheet (maintainer's rule for these cards).
  *
  * ⚠ THE FILE NUMBER IS NOT THE ENGINE INDEX. `sourceFile` is spelled out per card because the
  * two original `main/` decks were numbered in a different order from `rulesEngine`'s

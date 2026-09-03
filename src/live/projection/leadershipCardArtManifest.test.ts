@@ -69,6 +69,15 @@ describe('LEADERSHIP_CARD_ART_ENTRIES — the printed set, exactly once each', (
       )
   })
 
+  it('every source is an individual one-card scan under cards/lead/ — never a cut out of a cardscombined.jpg sheet', () => {
+    for (const e of LEADERSHIP_CARD_ART_ENTRIES) {
+      expect(e.sourceFile).not.toMatch(/combined/i)
+      expect(leadershipCardArtSourcePath(e.faction, e.stage, e.index)).toMatch(
+        /\/cards\/lead\/lead\d-\d\.jpg$/,
+      )
+    }
+  })
+
   it('within one faction and stage, no two cards share a scan (the numbering is a permutation, not a derivation)', () => {
     const seen = new Set<string>()
     for (const e of LEADERSHIP_CARD_ART_ENTRIES) {
