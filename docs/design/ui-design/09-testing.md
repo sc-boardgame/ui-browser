@@ -157,7 +157,7 @@
 
 ### The Setup picker (faction roster + detail pane, Brood War Stage I Leadership cards) — test files
 
-Measured with this work in place: **345 test files / 8138 tests** — every test this work adds or touches passes; the 3 failures (`src/live/liveGestures.test.ts`, `src/live/hud/RetreatPicker.test.tsx`) are the `Unit.location` wire mismatch doc 10 records, in code the picker does not touch (`npx vitest run`, with
+Measured with this work in place: **345 test files / 8139 tests, all passing** (`npx vitest run`, with
 the sibling `assets` checkout absent — `scripts/buildArtCrop.test.ts` and
 `src/hud/build/moduleBaseFrontCrop.test.ts` read the raw marker scans from `../assets/main/` when
 that directory exists and need real, LFS-materialised files there, not pointers).
