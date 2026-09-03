@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LeadershipChoiceInfo } from '../../live/setupLeadership'
+import { cardId } from '../../engine/types'
 import type { LeadershipCardModel } from './leadershipDeckModel'
 import {
   HINT_CONSOLE_ONLY,
@@ -16,6 +17,7 @@ function card(
 ): LeadershipCardModel {
   return {
     key: `MENGSK|I|${index}`,
+    cardId: cardId(2_000_000 + index),
     faction: 'MENGSK',
     stage: 'I',
     index,
