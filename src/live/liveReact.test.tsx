@@ -1375,3 +1375,148 @@ describe('useLeadershipChoice / useBroodWarRuleset / useLocalFaction', () => {
     expect(renderHook(() => useLeadershipChoice()).current).toBeNull()
   })
 })
+
+// ── useStartingForcesRoster — GAL-BW-145, the roster a player is actually placing ─────────────
+//
+// [live device report] *"I wasn't able to place all of my starting units as green Zerg on my
+// starting planet (for some reason it showed me 5 units but I was only able to place 3)"*.
+//
+// The staging area's tile list is this hook, mapped one-for-one (`setupStagingModel.ts`'s
+// `PLACE_STARTING_FORCES` row — never sorted, never collapsed, one tile per `rosterIndex`). Under
+// Brood War the roster lives on the player's chosen Stage I Leadership card (`LEAD-BW-060`), not
+// on his Faction Sheet, and `sc-console/core`'s `startingForcesRows` used to read the sheet either
+// way. Because `PlaceStartingForces.unitAreaIndexes` is index-aligned to the roster and SIZED by
+// it, a listing longer than the real roster is not a cosmetic slip: its surplus rows match no legal
+// candidate (`setupForces.ts`'s `areaAcceptsRosterUnit` compares `c.unitAreaIndexes[rosterIndex]`),
+// so they highlight no area and cannot be dropped anywhere. The rule itself is pinned in
+// `sc-console`'s own `setEditors.test.ts`; what is pinned HERE is the wiring — that this hook,
+// which the staging list is built from, really carries it, and really reads the live session's
+// catalog to do so.
+import { setLiveSession } from './sessionRegistry'
+import { useStartingForcesRoster } from './liveReact'
+import { CatalogIndex } from 'sc-console/core'
+import type { CatalogJson, FactionSheetDefJson, GameSession } from 'sc-console/core'
+
+/** OVERMIND's real printed data: the base sheet's five, and the two Stage I cards whose rosters
+ *  differ from it and from each other (`CatalogFixtures`/`LeadershipCardFixtures`). */
+function overmindCatalog(): CatalogIndex {
+  const sheet = (over: Partial<FactionSheetDefJson> = {}): FactionSheetDefJson => ({
+    id: 'OVERMIND',
+    normalOrderTokenCounts: [],
+    specialOrderTokenCounts: [],
+    combatCardHandLimit: 0,
+    startingUnits: [],
+    startingWorkers: 0,
+    startingTransports: 0,
+    moduleSpaceLimit: 0,
+    defendOrderTokenCount: 0,
+    ...over,
+  })
+  const unit = (id: string, printedName: string) =>
+    ({ id, printedName, availability: 'BOTH' }) as unknown as CatalogJson['units'][number]
+  const card = (index: number, printedName: string, startingUnits: string[]) =>
+    ({
+      id: { faction: 'OVERMIND', stage: 'I', index },
+      faction: 'OVERMIND',
+      stage: 'I',
+      printedName,
+      startingUnits,
+      startingWorkers: 0,
+      startingTransports: 1,
+      cardText: '',
+      specialVictoryTrait: false,
+      heroTrait: false,
+      keepInPlayArea: false,
+      effects: [],
+    }) as unknown as CatalogJson['leadershipCards'][number]
+
+  return new CatalogIndex({
+    schemaVersion: 65,
+    cards: [],
+    units: [unit('zerg_zergling', 'Zergling'), unit('zerg_hydralisk', 'Hydralisk')],
+    planets: [],
+    buildings: [],
+    workers: [],
+    transports: [],
+    bases: [],
+    modules: [],
+    resourceCards: [],
+    permanentResources: [],
+    eventCards: [],
+    ordersPerRound: 0,
+    factionCardPool: [],
+    eventDeckRemovalCounts: [],
+    specialVictoryObjectives: [],
+    factionSheets: [
+      sheet({
+        startingUnits: ['zerg_zergling', 'zerg_zergling', 'zerg_zergling', 'zerg_zergling', 'zerg_hydralisk'],
+      }),
+    ],
+    // Structurally empty under Brood War — the roster moved onto the card.
+    broodWarFactionSheets: [sheet()],
+    broodWarUnitOverlays: [],
+    installations: [],
+    leadershipCards: [
+      card(1, 'Endless Hunger', ['zerg_zergling', 'zerg_hydralisk', 'zerg_hydralisk']),
+      card(2, 'The Swarm', ['zerg_zergling', 'zerg_zergling', 'zerg_zergling', 'zerg_zergling', 'zerg_hydralisk']),
+    ],
+    guardTokenComponentLimit: 12,
+  } as unknown as CatalogJson)
+}
+
+function overmindView(broodWar: boolean, chosenLeadershipCards: unknown[] = []): WirePlayerView {
+  return {
+    player: 'p1',
+    state: {
+      ruleset: { broodWar, variants: [] },
+      flow: { stack: [{ '@kind': 'SetupFrame', step: 'PLACE_STARTING_FORCES' }] },
+      players: [{ key: 'p1', value: { id: 'p1', faction: 'OVERMIND', chosenLeadershipCards } }],
+    },
+  } as unknown as WirePlayerView
+}
+
+describe('useStartingForcesRoster — the staging list is the roster the ruleset really uses', () => {
+  beforeEach(() => {
+    setLiveSession({ catalog: overmindCatalog() } as unknown as GameSession)
+  })
+  afterEach(() => {
+    setLiveSession(null)
+  })
+
+  it('base game: the Faction Sheet roster, one row per unit, in printed order', () => {
+    seedLive([], overmindView(false), twoMarineIndex())
+    const rows = renderHook(() => useStartingForcesRoster()).current
+    expect(rows.map((r) => r.unitDefId)).toEqual([
+      'zerg_zergling',
+      'zerg_zergling',
+      'zerg_zergling',
+      'zerg_zergling',
+      'zerg_hydralisk',
+    ])
+    // `rosterIndex` is the join key `PlaceStartingForces.unitAreaIndexes` is aligned to — it must
+    // be the row's own position, never re-numbered.
+    expect(rows.map((r) => r.rosterIndex)).toEqual([0, 1, 2, 3, 4])
+  })
+
+  it('Brood War: the chosen Stage I card, not the sheet — the reported "5 shown, 3 placeable"', () => {
+    seedLive([], overmindView(true, [{ faction: 'OVERMIND', stage: 'I', index: 1 }]), twoMarineIndex())
+    const rows = renderHook(() => useStartingForcesRoster()).current
+    expect(rows.map((r) => r.label)).toEqual(['Zergling', 'Hydralisk', 'Hydralisk'])
+    expect(rows.map((r) => r.rosterIndex)).toEqual([0, 1, 2])
+  })
+
+  it('Brood War: a different Stage I card gives a different roster — the card is really read', () => {
+    seedLive([], overmindView(true, [{ faction: 'OVERMIND', stage: 'I', index: 2 }]), twoMarineIndex())
+    expect(renderHook(() => useStartingForcesRoster()).current).toHaveLength(5)
+  })
+
+  it('is empty in mock mode, and with no live session catalog to read', () => {
+    seedLive([], overmindView(false), twoMarineIndex())
+    switchToMockMode()
+    expect(renderHook(() => useStartingForcesRoster()).current).toEqual([])
+
+    setLiveSession(null)
+    seedLive([], overmindView(false), twoMarineIndex())
+    expect(renderHook(() => useStartingForcesRoster()).current).toEqual([])
+  })
+})

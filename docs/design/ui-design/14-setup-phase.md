@@ -369,7 +369,7 @@ discriminated `StagingItem[]`, built off exactly this table:
 |---|---|
 | `PLACE_PLANETS_ROUND_1` / `_ROUND_2` | unplaced drawn planets, plus a base token while a base decision is pending |
 | `PLACE_Z_AXIS_ROUTES` | one z-axis route item (both ends, as one item) |
-| `PLACE_STARTING_FORCES` | the faction's starting-unit roster + one transport |
+| `PLACE_STARTING_FORCES` | the player's starting-unit roster (§14.7 — his Faction Sheet's, or under Brood War his Stage I Leadership card's) + one transport |
 | anything else | nothing — `setupStagingItems` returns `[]` and the component renders `null` |
 
 The ask's "the z-axis only shows up in the staging area *after* planet placement" falls straight out
@@ -794,6 +794,21 @@ number[], transportRoute: RouteId }`.
 Every other Setup gesture submits on release. This one cannot: the command carries the area
 assignment of *every* starting unit plus the transport's route, all at once — placing one unit is a
 fraction of a command, not a whole one. So the shape is **compose locally, submit once**:
+
+**What the roster IS, before anything is composed from it.** `unitAreaIndexes` is index-aligned to
+the player's starting roster and sized by it, so "which roster" is load-bearing for the whole
+gesture, not just for the tiles' labels. `GAL-BW-145`: base game — his **Faction Sheet**
+(`GAL-BG-140`); Brood War — his **own chosen Stage I Leadership card** (`LEAD-BW-060`), a Brood War
+Faction Sheet's `startingUnits` being structurally empty because the roster moved onto the card.
+That resolution lives once, in `sc-console/core`'s `startingUnitRoster` (which `startingForcesRows`
+is built on), mirroring the engine's own single resolver `SetupQuery.startingRosterFor` that both
+its decider and its legal-command generator read; `src/live/liveReact.ts`'s
+`useStartingForcesRoster()` is the `hud/**`-safe wrapper, and `setupStagingModel.ts` maps it
+one-tile-per-`rosterIndex`, never sorted and never collapsed. A listing that disagrees with the
+engine's roster does not merely mislabel: rows past the real roster's length match no legal
+candidate, so `areaAcceptsRosterUnit` highlights nothing for them and they cannot be dropped
+anywhere — reported live as *"it showed me 5 units but I was only able to place 3"* (an Overmind
+player holding *Endless Hunger*, whose three units the base sheet's five were standing in for).
 
 - `src/state/startingForcesStore.ts` holds `draft: PlaceStartingForces | null` — the command **under
   construction**, seeded from an offered legal candidate the first time the step opens and edited
