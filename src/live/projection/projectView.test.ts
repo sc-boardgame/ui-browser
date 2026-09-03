@@ -1,3 +1,4 @@
+import { BASE_RULESET_BATTLE, BASE_RULESET_BUILD, BASE_RULESET_EXECUTION, BASE_RULESET_MOBILIZE, BASE_RULESET_PLANNING, BASE_RULESET_REGROUPING } from '../../engine/__fixtures__/baseRuleset.js'
 import { describe, it, expect } from 'vitest'
 import type { PlayerView } from 'sc-console/core'
 import { projectView } from './projectView'
@@ -76,7 +77,7 @@ describe('projectView — planets / orders / units / base', () => {
     // (owner + top-of-stack, PLAN-BG-060). kerrigan's bottom token stays face-down.
     view.orderStacks = [{ key: 'tarsonis', value: [{ owner: 'kerrigan' }, { owner: 'raynor' }] }]
     view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 } },
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 }, ...BASE_RULESET_EXECUTION },
     ]
     const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
     expect(p.orderSlots).toEqual([
@@ -100,7 +101,7 @@ describe('projectView — planets / orders / units / base', () => {
     const view = sampleWireView()
     view.orderStacks = [{ key: 'tarsonis', value: [{ owner: 'kerrigan' }, { owner: 'raynor' }] }]
     view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'STAR', special: true, index: 0 } },
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'STAR', special: true, index: 0 }, ...BASE_RULESET_EXECUTION },
     ]
     const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
     expect(p.orderSlots[1]).toEqual({ id: 'order-tarsonis-1', ownerId: 'raynor', kind: 'unknown' })
@@ -110,12 +111,14 @@ describe('projectView — planets / orders / units / base', () => {
     const view = sampleWireView()
     // kerrigan's order is at owner-filtered index 0 → tarsonis slot 1.
     view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'kerrigan', revealed: { owner: 'kerrigan', type: 'MOBILIZE', special: false, index: 0 } },
+      { '@kind': 'ExecutionFrame', current: 'kerrigan', revealed: { owner: 'kerrigan', type: 'MOBILIZE', special: false, index: 0 }, ...BASE_RULESET_EXECUTION },
       {
         '@kind': 'MobilizeFrame',
         order: { owner: 'kerrigan', type: 'MOBILIZE', special: false, index: 0 },
         planet: 'tarsonis',
         recallUsed: false,
+        ...BASE_RULESET_MOBILIZE,
+        ...BASE_RULESET_MOBILIZE,
       },
     ]
     const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
@@ -131,7 +134,7 @@ describe('projectView — planets / orders / units / base', () => {
     // carries that planet directly, so no OrderId→planet guess is needed at all.
     view.orderStacks = [{ key: 'tarsonis', value: [{ owner: 'raynor' }] }]
     view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 } },
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 }, ...BASE_RULESET_EXECUTION },
       {
         '@kind': 'BuildFrame',
         step: 'UNITS',
@@ -142,6 +145,7 @@ describe('projectView — planets / orders / units / base', () => {
         buildingPurchased: false,
         modulePurchased: false,
         specialDiscountUsed: false,
+        ...BASE_RULESET_BUILD,
       },
     ]
     const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
@@ -162,7 +166,7 @@ describe('projectView — planets / orders / units / base', () => {
       { key: 'bhekar_ro', value: [{ owner: 'raynor' }] },
     ]
     view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 } },
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 }, ...BASE_RULESET_EXECUTION },
       {
         '@kind': 'ResearchFrame',
         order: { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 },
@@ -196,7 +200,7 @@ describe('projectView — planets / orders / units / base', () => {
       { key: 'bhekar_ro', value: [{ owner: 'raynor' }] },
     ]
     view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 } },
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 }, ...BASE_RULESET_EXECUTION },
     ]
     const { view: projected } = run(view)
     const tarsonis = projected.planets.find((pl) => pl.id === 'tarsonis')!
@@ -216,8 +220,14 @@ describe('projectView — planets / orders / units / base', () => {
       { key: 'bhekar_ro', value: [{ owner: 'raynor' }] },
     ]
     view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 } },
-      { '@kind': 'MobilizeFrame', order: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 }, planet: 'bhekar_ro', recallUsed: false },
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 }, ...BASE_RULESET_EXECUTION },
+      {
+        '@kind': 'MobilizeFrame',
+        order: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 },
+        planet: 'bhekar_ro',
+        recallUsed: false,
+        ...BASE_RULESET_MOBILIZE,
+      },
     ]
     const { view: projected } = run(view)
     const tarsonis = projected.planets.find((pl) => pl.id === 'tarsonis')!
@@ -291,15 +301,16 @@ describe('projectView — unit ownership reads both UnitId shapes (doc 13 §1 tr
     view.state.units = view.state.units.map((entry) => {
       const modern = entry.value as unknown as {
         id: { owner: string; type: string; index: number }
-        planet: string
-        areaIndex: number
+        location: { '@kind': string; planet: string; areaIndex: number }
       }
       const legacyId = { type: modern.id.type, index: modern.id.index }
+      // The OLD `UnitId` shape (no `owner`, a sibling `controller`) paired with the CURRENT
+      // `UnitLocation` — the two migrations are independent, and `location` is not the thing this
+      // fixture is being old about.
       const legacyUnit = {
         id: legacyId,
         controller: modern.id.owner,
-        planet: modern.planet,
-        areaIndex: modern.areaIndex,
+        location: modern.location,
       }
       return { key: legacyId, value: legacyUnit } as unknown as (typeof view.state.units)[number]
     })
@@ -864,15 +875,16 @@ describe('projectView — unitCounts reads both UnitId shapes (doc 13 §1 transi
     view.state.units = view.state.units.map((entry) => {
       const modern = entry.value as unknown as {
         id: { owner: string; type: string; index: number }
-        planet: string
-        areaIndex: number
+        location: { '@kind': string; planet: string; areaIndex: number }
       }
       const legacyId = { type: modern.id.type, index: modern.id.index }
+      // The OLD `UnitId` shape (no `owner`, a sibling `controller`) paired with the CURRENT
+      // `UnitLocation` — the two migrations are independent, and `location` is not the thing this
+      // fixture is being old about.
       const legacyUnit = {
         id: legacyId,
         controller: modern.id.owner,
-        planet: modern.planet,
-        areaIndex: modern.areaIndex,
+        location: modern.location,
       }
       return { key: legacyId, value: legacyUnit } as unknown as (typeof view.state.units)[number]
     })
@@ -1124,6 +1136,7 @@ describe('projectView — ProjectionIndex.battle (Iteration 9, doc 01 §A.9)', (
         battleWideBonus: [],
         mustPlayCardsFirstFaceUp: null,
         pendingAdaptiveDraw: null,
+        ...BASE_RULESET_BATTLE,
       },
       ...view.state.flow.stack,
     ]
@@ -1169,19 +1182,44 @@ function withStack(kind: string): PlayerView {
 function frameOf(kind: string): PlayerView['state']['flow']['stack'][number] {
   switch (kind) {
     case 'SetupFrame':
-      return { '@kind': 'SetupFrame', step: 'PLACE_STARTING_FORCES', pendingBaseDecision: null, pendingZAxisRoutePlacement: [] }
+      return {
+        '@kind': 'SetupFrame',
+        step: 'PLACE_STARTING_FORCES',
+        pendingBaseDecision: null,
+        pendingZAxisRoutePlacement: [],
+        pendingLeadershipChoice: null,
+        pendingInstallationDecision: null,
+      }
     case 'PlanningFrame':
       return {
         '@kind': 'PlanningFrame',
         pending: ['raynor'],
         pendingPreemptiveActionChoices: [],
         pendingUnexpectedActionChoices: [],
+        ...BASE_RULESET_PLANNING,
       }
     case 'RegroupingFrame':
-      return { '@kind': 'RegroupingFrame', step: 'RETRIEVE_WORKERS', owesDiscard: [], pendingStrategyChoices: [] }
+      return {
+        '@kind': 'RegroupingFrame',
+        step: 'RETRIEVE_WORKERS',
+        owesDiscard: [],
+        pendingStrategyChoices: [],
+        ...BASE_RULESET_REGROUPING,
+      }
     case 'GameOverFrame':
-      return { '@kind': 'GameOverFrame', kind: 'NORMAL', winners: ['raynor'] }
+      // Engine `0e05081` replaced `kind: VictoryKind` with the full `VictoryResolution`, which
+      // carries WHY the game ended, not just what kind of ending it was.
+      return {
+        '@kind': 'GameOverFrame',
+        resolution: {
+          '@kind': 'Normal',
+          thresholds: [{ key: 'raynor', value: 15 }],
+          crossers: ['raynor'],
+          tiebreak: { decidedBy: null, standings: [] },
+        },
+        winners: ['raynor'],
+      }
     default:
-      return { '@kind': 'ExecutionFrame', current: 'raynor', revealed: null }
+      return { '@kind': 'ExecutionFrame', current: 'raynor', revealed: null, ...BASE_RULESET_EXECUTION }
   }
 }

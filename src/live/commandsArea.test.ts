@@ -1,5 +1,6 @@
+import { BASE_RULESET_EXECUTION } from '../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
-import { ALL_COMMAND_TYPES } from 'sc-console/core'
+import { ALL_COMMAND_TYPES, NO_PAYMENT } from 'sc-console/core'
 import type { Command, CommandType, PlayerView as WirePlayerView } from 'sc-console/core'
 import { commandTypeNeedsConfirm } from './commandBridge'
 import {
@@ -252,7 +253,7 @@ describe('promptedCommandTypes — the seat-aware read (doc 07 §3.3)', () => {
 
   it('BattleFrame/ExecutionFrame/BuildFrame/GameOverFrame never prompt anything (excluded outright)', () => {
     const kinds = [
-      { '@kind': 'ExecutionFrame', current: 'p1', revealed: null },
+      { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION },
       { '@kind': 'BuildFrame', step: 'UNITS', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, planet: 'x', unitsBuilt: 0, baseBuilt: false, buildingPurchased: false, modulePurchased: false, specialDiscountUsed: false },
       { '@kind': 'BattleFrame', step: 'START_OF_BATTLE_ABILITIES', awaiting: null, order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 }, planet: 'x', areaIndex: 0, attacker: 'p1', defender: 'p2', skirmishes: [], pending: null, battleWideDetector: [], triggeredSplash: [], battleWideBonus: [], mustPlayCardsFirstFaceUp: null, pendingAdaptiveDraw: null },
       { '@kind': 'GameOverFrame', kind: 'MILITARY', winners: ['p1'] },
@@ -358,7 +359,7 @@ describe('commandsAreaEntries — filtering `legal` (doc 07 §5/§7)', () => {
   // `UseSpecializedStrategy` alone derives its entry from `legal` exactly like every other Tier-1
   // type.
   it('UseSpecializedStrategy is only kept when promptedTypes names it; UseIndustrialStrategy never is, even forced (integration fix)', () => {
-    const industrial = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment: [] })
+    const industrial = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment:NO_PAYMENT })
     const specialized = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [1, 2] })
     const legal = [industrial, specialized]
 

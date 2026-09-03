@@ -3,6 +3,7 @@
 // stringified `view` for every screen's raw toggle; `buildRawPayload` is the extracted mapping
 // that gives 'legalcmd' its own (correct) source. `makeView` mirrors `screenBuilders.test.ts`'s
 // fixture (this codebase's tests are all pure-logic — no jsdom/testing-library dependency).
+import { BASE_RULESET_PLAYER, BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
 import { toWireJson } from 'sc-console/core'
 import type { Command, PlayerView } from 'sc-console/core'
@@ -31,6 +32,7 @@ function makeView(player: string): PlayerView {
             technologyDeck: [],
             playAreaTechnologies: [],
             eliminated: false,
+      ...BASE_RULESET_PLAYER,
           },
         },
       ],
@@ -44,6 +46,7 @@ function makeView(player: string): PlayerView {
       resourceCards: [],
       eventCards: [],
       eventDeck: [],
+      ...BASE_RULESET_STATE,
     },
     orderStacks: [],
     drawnEventCardCounts: [],

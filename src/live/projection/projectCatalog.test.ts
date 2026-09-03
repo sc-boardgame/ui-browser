@@ -663,6 +663,21 @@ function componentCountsCatalog(): CatalogIndex {
   return new CatalogIndex(raw)
 }
 
+/** A Faction Sheet carrying only the module-space cap the suite above reads. */
+function capSheet(id: Faction, moduleSpaceLimit: number): NonNullable<CatalogJson['factionSheets']>[number] {
+  return {
+    id,
+    normalOrderTokenCounts: [],
+    specialOrderTokenCounts: [],
+    combatCardHandLimit: 0,
+    startingUnits: [],
+    startingWorkers: 0,
+    startingTransports: 0,
+    moduleSpaceLimit,
+    defendOrderTokenCount: 0,
+  }
+}
+
 describe('projectCatalog componentCount / moduleSpaceLimit projections (Iteration 6, U2, doc 13 §4)', () => {
   const projected = projectCatalog(componentCountsCatalog(), false)
 
@@ -689,6 +704,15 @@ describe('projectCatalog componentCount / moduleSpaceLimit projections (Iteratio
   it('records a race missing from the wire moduleSpaceLimit as ABSENT, never a guessed 0', () => {
     expect(projected.moduleSpaceLimit?.zerg).toBeUndefined()
     expect(Object.keys(projected.moduleSpaceLimit ?? {}).sort()).toEqual(['protoss', 'terran'])
+  })
+
+  it("omits a race whose two factions DISAGREE rather than silently picking one side's number", () => {
+    // Catalog schemaVersion 65 made the cap per-faction precisely so a Brood War Leadership card
+    // could change it for one faction of a race and not the other. This projection is still keyed
+    // by race, so a disagreement has no correct single answer — and inventing one would put a wrong
+    // `<inPlay>/<total>` denominator on a player card, which reads as fact.
+    const raw = { ...componentCountsCatalog().raw, factionSheets: [capSheet('RAYNOR', 5), capSheet('MENGSK', 6)] }
+    expect(projectCatalog(new CatalogIndex(raw), false).moduleSpaceLimit?.terran).toBeUndefined()
   })
 
   it('projects worker/transport/base stock-cap maximums (15/7/6), identical across races, read live', () => {
@@ -914,6 +938,11 @@ describe('projectCatalog — factionTechnologyCardIds (doc 12 §7.3)', () => {
 // read from `CatalogIndex.startingUnits`/`startingWorkers`/`startingTransports` (real wire data,
 // not a gap needing an upstream request; see doc 01 §3.5's research). Consumer: the faction picker
 // (doc 02) only — `live/**` reads `CatalogIndex` directly instead (doc 06 §1, M0.3).
+//
+// Catalog schemaVersion 65 (Brood War) moved all three of those tables onto the per-faction
+// `factionSheets`, so the fixtures below build sheets instead of three parallel `IdValue` arrays.
+// `CatalogIndex`'s accessors kept their names and signatures, which is why nothing under test
+// changed shape.
 describe('projectCatalog — startingForces (doc 01 §4 Gap 3 / §3.5)', () => {
   /** `sampleCatalog()`'s raw catalog, indexed a SECOND time with real `startingUnits`/
    *  `startingWorkers`/`startingTransports` tables — `CatalogIndex` reads these at CONSTRUCTION

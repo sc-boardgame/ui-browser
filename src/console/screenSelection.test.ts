@@ -1,3 +1,4 @@
+import { BASE_RULESET_BATTLE, BASE_RULESET_PLANNING, BASE_RULESET_REGROUPING, BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
 import type { Frame, PlayerView } from 'sc-console/core'
 import { defaultScreen } from './screenSelection'
@@ -22,6 +23,7 @@ function makeView(stack: Frame[]): PlayerView {
       resourceCards: [],
       eventCards: [],
       eventDeck: [],
+      ...BASE_RULESET_STATE,
     },
     orderStacks: [],
     drawnEventCardCounts: [],
@@ -48,6 +50,8 @@ const battleFrame: Frame = {
   battleWideBonus: [],
   mustPlayCardsFirstFaceUp: null,
   pendingAdaptiveDraw: null,
+  ...BASE_RULESET_BATTLE,
+      ...BASE_RULESET_BATTLE,
 }
 
 const setupFrame: Frame = {
@@ -55,6 +59,8 @@ const setupFrame: Frame = {
   step: 'PLACE_STARTING_FORCES',
   pendingBaseDecision: null,
   pendingZAxisRoutePlacement: [],
+  pendingLeadershipChoice: null,
+  pendingInstallationDecision: null,
 }
 
 const planningFrame: Frame = {
@@ -62,6 +68,7 @@ const planningFrame: Frame = {
   pending: [],
   pendingPreemptiveActionChoices: [],
   pendingUnexpectedActionChoices: [],
+      ...BASE_RULESET_PLANNING,
 }
 
 const researchFrame: Frame = {
@@ -78,6 +85,7 @@ function regroupingFrame(step: string, pendingStrategyChoices: string[] = []): F
     step: step as never,
     owesDiscard: [],
     pendingStrategyChoices,
+    ...BASE_RULESET_REGROUPING,
   }
 }
 

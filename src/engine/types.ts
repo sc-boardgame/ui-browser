@@ -411,12 +411,18 @@ export type Phase = 'SETUP' | 'PLANNING' | 'EXECUTION' | 'REGROUPING' | 'GAME_OV
  * directly. `src/live/setupFrameFlow.ts`'s `setupFrameInfo` is the one place a wire `SetupFrame.
  * step` is narrowed into this mirror (a plain assignment — the two unions are the exact same
  * string literals, kept in sync by hand). Values verified against `sc-console/core/src/core/
- * model/enums.ts` on 2026-08-01.
+ * model/enums.ts` on 2026-08-23 (engine `0e05081`, which added the Brood War step below).
  */
 export type SetupStep =
   | 'DETERMINE_FIRST_PLAYER'
   | 'CHOOSE_FACTIONS'
   | 'ASSEMBLE_EVENT_DECK'
+  // Brood War only (engine BW3.4, `SET-BW-075`): the simultaneous secret Stage I Leadership
+  // choice, which sits between assembling the Event deck and drawing planets because two Stage I
+  // cards (Emperor Arcturus I, Forward Planning) change how planets are drawn and placed. A base
+  // game never reaches it. The setup staging model has no panel for it yet — see the iteration-17
+  // deferred list.
+  | 'CHOOSE_STAGE_I_LEADERSHIP_CARDS'
   | 'DRAW_PLANETS'
   | 'PLACE_PLANETS_ROUND_1'
   | 'PLACE_PLANETS_ROUND_2'

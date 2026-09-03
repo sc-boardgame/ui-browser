@@ -342,6 +342,26 @@ export interface CombatPendingSkirmishResolution {
    * from whichever seat the candidate commands are legal for — never from this field directly.**
    */
   awaitingEndOfDestroyChoice: CombatBattleSide | null
+  /**
+   * The raw Step 7 ability pause, verbatim from the wire (engine `315ff9c`, the skirmish-pipeline
+   * refactor). Where `awaitingEndOfDestroyChoice` above used to be the only Step 7 pause the wire
+   * could express, the engine now parks on ONE slot naming which keyword stopped it:
+   * `PRE_VALUE_FORCED_DESTROY` (Feedback), `SPAWN_BROODLING`, `COLLATERAL_DAMAGE`, or
+   * `FORCED_DESTROY` (the end-of-Destroy-Units case). `awaitingEndOfDestroyChoice` is kept as the
+   * derived `FORCED_DESTROY` view of this field so every existing reader keeps its exact meaning,
+   * including the ability-owner-not-actor trap documented above.
+   *
+   * The HUD does not yet render the three other kinds — a Brood War battle can therefore pause
+   * somewhere the combat overlay has no prompt for. Read this field, not the derived one, when
+   * adding those prompts.
+   */
+  awaitingAbilityChoice: { kind: string; side: CombatBattleSide; abilityIndex: number } | null
+  /**
+   * `KEY-BW-270` (Recharge): the side being offered a re-use of a depleted card. Its own slot on
+   * the wire, because a Recharge offer CLEARS any ability pause rather than nesting inside one —
+   * so this and {@link awaitingAbilityChoice} are never both set.
+   */
+  awaitingRechargeChoice: CombatBattleSide | null
 }
 
 /**

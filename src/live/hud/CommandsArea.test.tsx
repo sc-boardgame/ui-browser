@@ -19,6 +19,7 @@
  * Uses `react-dom/client` + `react`'s own `act` directly against a real `jsdom` DOM, mirroring
  * `hud/common/ConfirmModal.test.tsx` (no testing-library — not a repo dependency).
  */
+import { workersOnly } from 'sc-console/core'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -110,7 +111,7 @@ describe('<CommandsArea> — the Strategy-family rows (M11, doc 07 §4(b))', () 
       '@type': 'UseIndustrialStrategy',
       player: 'p1',
       card: 'ec-1',
-      payment: [{ key: 'mineral', value: 3 }],
+      payment: workersOnly([{ key: 'mineral' as never, value: 3 }]),
     })
     const decline = cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 'ec-1' })
     useLiveStore.getState().setProjection(regroupingWireView(), {} as never)

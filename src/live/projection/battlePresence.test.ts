@@ -1,3 +1,4 @@
+import { BASE_RULESET_EXECUTION } from '../../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
 import type { PlayerView as WirePlayerView } from 'sc-console/core'
 import { battlePresence } from './battlePresence'
@@ -37,7 +38,7 @@ describe('battlePresence', () => {
   })
 
   it('returns null when the top frame is open but is not a BattleFrame', () => {
-    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null }
+    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }
     expect(battlePresence(wireViewWithFrame(exec))).toBeNull()
   })
 
@@ -62,7 +63,7 @@ describe('battlePresence', () => {
   })
 
   it('returns null for a BattleFrame that exists but is NOT on top of the stack', () => {
-    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null }
+    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }
     const battle = battleFrame('helios', 1)
     // stack[0] is the ExecutionFrame; the BattleFrame sits underneath it — topFrame must read
     // stack[0], never scan for a BattleFrame the way findFrame would (doc 01 §A.1).

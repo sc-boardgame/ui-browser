@@ -1,3 +1,4 @@
+import { BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
 import { CatalogIndex, labelEventCardForViewer } from 'sc-console/core'
 import type {
@@ -66,6 +67,7 @@ function makeView(
       resourceCards: [],
       eventCards: eventCards.map((e) => ({ key: e.id, value: { id: e.id, location: e.location } })),
       eventDeck: [],
+      ...BASE_RULESET_STATE,
     },
     orderStacks: [],
     drawnEventCardCounts: [],

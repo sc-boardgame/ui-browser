@@ -33,6 +33,7 @@
  * own tokens use) and hands it to `StagingTile` as `model` — not a `<span>` with the unit's name in
  * it, which is what iteration 7 shipped in the sibling surface this file is guarding against.
  */
+import { BASE_RULESET_SKIRMISH_RESOLUTION } from '../../engine/__fixtures__/baseRuleset.js'
 import type { ReactNode } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -985,6 +986,7 @@ describe('CombatStagingArea — the steps outside the six-turn sequence never op
           awaitingTargetChoice: ['DEFENDER'],
           awaitingCloakWithdrawal: {},
           awaitingEndOfDestroyChoice: null,
+    ...BASE_RULESET_SKIRMISH_RESOLUTION,
         },
       }),
     )

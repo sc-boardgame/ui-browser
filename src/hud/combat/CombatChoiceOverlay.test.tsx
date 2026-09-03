@@ -18,6 +18,7 @@
  * Fixtures are local rather than imported from `liveGestures.test.ts`, per this directory's
  * standing "no cross-file test dependency" rule.
  */
+import { BASE_RULESET_SKIRMISH_RESOLUTION } from '../../engine/__fixtures__/baseRuleset.js'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act } from 'react'
@@ -390,6 +391,7 @@ describe('ChooseEndOfDestroyUnitsCasualty — the OPPONENT of the ability owner 
         awaitingTargetChoice: [],
         awaitingCloakWithdrawal: {},
         awaitingEndOfDestroyChoice: 'ATTACKER',
+          ...BASE_RULESET_SKIRMISH_RESOLUTION,
       },
     })
     const table = tableFor(s)
@@ -419,6 +421,7 @@ describe('ChooseEndOfDestroyUnitsCasualty — the OPPONENT of the ability owner 
           awaitingTargetChoice: [],
           awaitingCloakWithdrawal: {},
           awaitingEndOfDestroyChoice: owner,
+          ...BASE_RULESET_SKIRMISH_RESOLUTION,
         },
       })
       act(() => useCombatStore.setState(s))
@@ -529,6 +532,7 @@ describe('two facets live at once — both usable, on the same skirmish', () => 
         awaitingTargetChoice: ['DEFENDER'],
         awaitingCloakWithdrawal: {},
         awaitingEndOfDestroyChoice: 'ATTACKER',
+          ...BASE_RULESET_SKIRMISH_RESOLUTION,
       },
     })
     const table = tableFor(s)

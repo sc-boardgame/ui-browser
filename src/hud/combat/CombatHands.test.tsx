@@ -31,6 +31,7 @@
  *  - Part 2 (maintainer requirement): a spectator (`viewerBattleSide === null`) never drags from
  *    the viewer cluster either, and that cluster renders backs, not `<Card>` faces, for them.
  */
+import { BASE_RULESET_SKIRMISH_RESOLUTION } from '../../engine/__fixtures__/baseRuleset.js'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -1187,6 +1188,7 @@ function pendingCancelReplacement(
     awaitingTargetChoice: [],
     awaitingCloakWithdrawal: {},
     awaitingEndOfDestroyChoice: null,
+    ...BASE_RULESET_SKIRMISH_RESOLUTION,
   }
 }
 

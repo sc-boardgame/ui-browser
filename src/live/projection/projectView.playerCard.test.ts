@@ -1,3 +1,4 @@
+import { BASE_RULESET_EXECUTION, BASE_RULESET_PLANNING } from '../../engine/__fixtures__/baseRuleset.js'
 import { describe, it, expect } from 'vitest'
 import { projectView } from './projectView'
 import { sampleWireView, sampleCatalog } from './__fixtures__/sampleWireView'
@@ -90,6 +91,7 @@ describe('projectView — PlayerCard fields, orders remaining (iteration 16)', (
         pending,
         pendingPreemptiveActionChoices: [],
         pendingUnexpectedActionChoices: [],
+      ...BASE_RULESET_PLANNING,
       },
     ]
     return view
@@ -115,7 +117,7 @@ describe('projectView — PlayerCard fields, orders remaining (iteration 16)', (
   it('finds the PlanningFrame even when another frame sits above it on the stack', () => {
     const view = planning(['raynor', 'raynor'])
     view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: null },
+      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: null, ...BASE_RULESET_EXECUTION },
       ...view.state.flow.stack,
     ]
     expect(playerOf(view, 'raynor').ordersRemaining).toBe(2)

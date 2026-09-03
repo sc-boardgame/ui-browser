@@ -42,6 +42,7 @@
  * counts, which side/row a payload starts from, and now which PHASE is under test are all varied
  * throughout, never held at one symmetric default.
  */
+import { BASE_RULESET_SKIRMISH_RESOLUTION } from '../../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
 import {
   COMBAT_SNAP_RADIUS,
@@ -216,6 +217,7 @@ function pendingCancelReplacement(
     awaitingTargetChoice: [],
     awaitingCloakWithdrawal: {},
     awaitingEndOfDestroyChoice: null,
+    ...BASE_RULESET_SKIRMISH_RESOLUTION,
   }
 }
 

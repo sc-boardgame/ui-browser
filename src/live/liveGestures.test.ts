@@ -1,3 +1,4 @@
+import { BASE_RULESET_EXECUTION } from '../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it, beforeEach, vi } from 'vitest'
 import { labelCommand } from 'sc-console/core'
 import type {
@@ -1927,7 +1928,7 @@ describe('handleOrderStackClick — the post-reveal follow-up chooser (defect #6
       ],
       state: {
         flow: {
-          stack: [{ '@kind': 'ExecutionFrame', current: 'player2', revealed: REVEALED_ORDER }],
+          stack: [{ '@kind': 'ExecutionFrame', current: 'player2', revealed: REVEALED_ORDER, ...BASE_RULESET_EXECUTION }],
         },
       },
     } as unknown as WirePlayerView
@@ -1988,7 +1989,7 @@ describe('handleOrderStackClick — the post-reveal follow-up chooser (defect #6
     // A MobilizeFrame now sits above the ExecutionFrame — the follow-up moment has passed.
     view.state.flow.stack = [
       { '@kind': 'MobilizeFrame', order: REVEALED_ORDER, planet: 'bhekar_ro', recallUsed: false },
-      { '@kind': 'ExecutionFrame', current: 'player2', revealed: REVEALED_ORDER },
+      { '@kind': 'ExecutionFrame', current: 'player2', revealed: REVEALED_ORDER, ...BASE_RULESET_EXECUTION },
     ]
     useLiveStore.getState().setProjection(view as unknown as WirePlayerView, index())
     useLiveStore.getState().setLegal([EXECUTE, TAKE_EVENT_CARD], 1, 'player2')
@@ -2038,11 +2039,20 @@ describe('liveLabelCtx threads the live view through — unit labels get their `
         units: [
           {
             key: u('zerg_hydralisk', 1),
-            value: { id: u('zerg_hydralisk', 1), controller: 'player1', planet: 'braken', areaIndex: 0 },
+            value: {
+              id: u('zerg_hydralisk', 1),
+              controller: 'player1',
+              // engine BW3.1 (D11): position is the sealed `UnitLocation`, not two flat fields.
+              location: { '@kind': 'InArea', planet: 'braken', areaIndex: 0 },
+            },
           },
           {
             key: u('zerg_hydralisk', 2),
-            value: { id: u('zerg_hydralisk', 2), controller: 'player1', planet: 'helios', areaIndex: 1 },
+            value: {
+              id: u('zerg_hydralisk', 2),
+              controller: 'player1',
+              location: { '@kind': 'InArea', planet: 'helios', areaIndex: 1 },
+            },
           },
         ],
       },

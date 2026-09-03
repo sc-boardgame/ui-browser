@@ -26,6 +26,7 @@
  *    order's own Technology page, the card-funded Event-card page) — the label is deliberately
  *    ABSENT, and each page's own existing caption is unchanged verbatim.
  */
+import { NO_PAYMENT } from 'sc-console/core'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -114,7 +115,7 @@ function frameView(frame: Record<string, unknown>): WirePlayerView {
 
 /** Mirrors `buildStepFlow.test.ts`'s `industrialStrategyLegal` fixture exactly. */
 const industrialStrategyLegal = (): Command[] =>
-  [{ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] }] as unknown as Command[]
+  [{ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment:NO_PAYMENT }] as unknown as Command[]
 
 const purchaseTech = (techName: string, payment: { key: ResourceCardId; value: number }[]): Command =>
   cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: RESEARCH_ORDER, techName, payment })

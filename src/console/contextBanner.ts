@@ -4,7 +4,7 @@
  * `screenBuilders.ts`/`menuNav.ts`) so it's unit-testable without React and so `DoMenu.tsx` keeps
  * exporting only its component (oxlint's `react/only-export-components` rule for fast refresh).
  */
-import { labelOrder, topFrame } from 'sc-console/core'
+import { labelAbilityPause, labelOrder, labelVictory, topFrame } from 'sc-console/core'
 import type { BattleFrame, CatalogIndex, Frame, PlayerView } from 'sc-console/core'
 
 function planetName(catalog: CatalogIndex | undefined, id: string): string {
@@ -43,8 +43,12 @@ export function battleBanner(frame: BattleFrame, catalog: CatalogIndex | undefin
       facets.push(`Cancel replacement from ${p.awaitingCancelReplacement.join(', ')}`)
     if (p.awaitingCloakWithdrawal.length > 0)
       facets.push(`cloak withdrawal decision from ${p.awaitingCloakWithdrawal.map((e) => e.key).join(', ')}`)
-    if (p.awaitingEndOfDestroyChoice != null)
-      facets.push(`forced casualty from ${p.awaitingEndOfDestroyChoice}`)
+    // Engine `315ff9c` (the Step 7 pipeline refactor) collapsed the one-field-per-keyword pauses
+    // into a single `AbilityPause` slot; `labelAbilityPause` names the keyword that parked us.
+    if (p.awaitingAbilityChoice != null)
+      facets.push(`${labelAbilityPause(p.awaitingAbilityChoice.kind)} from ${p.awaitingAbilityChoice.side}`)
+    if (p.awaitingRechargeChoice != null)
+      facets.push(`Recharge decision from ${p.awaitingRechargeChoice}`)
     body =
       facets.length > 0
         ? `${base} — skirmish ${p.skirmishIndex} awaits: ${facets.join('; ')}`
@@ -120,7 +124,7 @@ export function contextBanner(view: PlayerView, catalog: CatalogIndex | undefine
       return extras.length > 0 ? `${base} — ${extras.join('; ')}` : base
     }
     case 'GameOverFrame':
-      return `Game over — ${frame.kind} victory: ${frame.winners.join(', ')}`
+      return `Game over — ${labelVictory(frame.resolution)}: ${frame.winners.join(', ')}`
     default:
       return 'your move'
   }

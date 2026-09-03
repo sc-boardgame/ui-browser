@@ -8,6 +8,7 @@
 // the transport actually hits. A regression where blank stopped being relative (e.g. defaulting to
 // an absolute origin) would fail here, exactly the class of bug the user hit.
 
+import { BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
 import {
   API_VERSION,
@@ -35,6 +36,7 @@ function makeView(player: string): PlayerView {
       resourceCards: [],
       eventCards: [],
       eventDeck: [],
+      ...BASE_RULESET_STATE,
     },
     orderStacks: [],
     drawnEventCardCounts: [],

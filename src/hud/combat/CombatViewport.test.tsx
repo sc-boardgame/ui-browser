@@ -21,6 +21,7 @@
  * `combatSceneLayout.test.ts`'s job alone (doc 07 §5's split) — this file only proves the shell wires
  * whatever that module returns into the right places.
  */
+import { BASE_RULESET_EXECUTION } from '../../engine/__fixtures__/baseRuleset.js'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -533,7 +534,7 @@ function e1Wire(battle = true): unknown {
     mustPlayCardsFirstFaceUp: null,
     pendingAdaptiveDraw: null,
   }
-  const execution = { '@kind': 'ExecutionFrame', current: E1_ATTACKER, revealed: null }
+  const execution = { '@kind': 'ExecutionFrame', current: E1_ATTACKER, revealed: null, ...BASE_RULESET_EXECUTION }
   const attUnit = { owner: E1_ATTACKER, type: 'terran_marine', index: 0 }
   const defUnit = { owner: E1_DEFENDER, type: 'zerg_zergling', index: 0 }
   return {

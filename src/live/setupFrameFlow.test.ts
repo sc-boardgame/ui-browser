@@ -1,3 +1,4 @@
+import { BASE_RULESET_EXECUTION } from '../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
 import type { PlayerView as WirePlayerView } from 'sc-console/core'
 import { setupFrameInfo } from './setupFrameFlow'
@@ -47,7 +48,7 @@ describe('setupFrameInfo', () => {
   })
 
   it('returns null when the top frame is open but is not a SetupFrame', () => {
-    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null }
+    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }
     expect(setupFrameInfo(wireViewWithFrame(exec))).toBeNull()
   })
 

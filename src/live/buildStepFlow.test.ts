@@ -1,3 +1,5 @@
+import { BASE_RULESET_EXECUTION } from '../engine/__fixtures__/baseRuleset.js'
+import { NO_PAYMENT } from 'sc-console/core'
 import { describe, expect, it, vi } from 'vitest'
 import type { Command, PlayerView as WirePlayerView } from 'sc-console/core'
 import {
@@ -16,7 +18,7 @@ import { overlayPageForFrame } from './buildStepFlow'
  *  RegroupingFrame -> STRATEGY tests below (integration fix, this module's header CORRECTION): the
  *  page's gate now needs `legal` to contain this, on top of roster membership. */
 const industrialStrategyLegal = (player = 'p1'): Command[] =>
-  [{ '@type': 'UseIndustrialStrategy', player, card: 5, payment: [] }] as unknown as Command[]
+  [{ '@type': 'UseIndustrialStrategy', player, card: 5, payment:NO_PAYMENT }] as unknown as Command[]
 
 const order = (owner: string, index: number) => ({ owner, type: 'BUILD' as const, special: false, index })
 
@@ -65,7 +67,7 @@ describe('buildPageForStep', () => {
   })
 
   it('returns null when the top frame is open but is not a BuildFrame', () => {
-    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null }
+    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }
     expect(buildPageForStep(wireViewWithFrame(exec))).toBeNull()
   })
 
@@ -82,7 +84,7 @@ describe('buildPageForStep', () => {
     // opened inside an outer frame is still returned, since it sits at index 0.
     const view = {
       player: 'p1',
-      state: { flow: { stack: [buildFrame('BASE'), { '@kind': 'ExecutionFrame', current: 'p1', revealed: null }] } },
+      state: { flow: { stack: [buildFrame('BASE'), { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }] } },
     } as unknown as WirePlayerView
     expect(buildPageForStep(view)).toBe('BASE')
   })
@@ -115,7 +117,7 @@ describe('buildPageForStep', () => {
       player: 'p1',
       state: {
         flow: {
-          stack: [buildFrame('UNITS'), { '@kind': 'ExecutionFrame', current: 'p2', revealed: null }],
+          stack: [buildFrame('UNITS'), { '@kind': 'ExecutionFrame', current: 'p2', revealed: null, ...BASE_RULESET_EXECUTION }],
         },
       },
     } as unknown as WirePlayerView
@@ -133,7 +135,7 @@ describe('buildSpecialOrderInfo', () => {
   })
 
   it('returns null when the top frame is open but is not a BuildFrame', () => {
-    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null }
+    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }
     expect(buildSpecialOrderInfo(wireViewWithFrame(exec))).toBeNull()
   })
 
@@ -385,7 +387,7 @@ describe('overlayPageForFrame', () => {
     expect(overlayPageForFrame(wireViewWithFrame(buildFrame('UPGRADES')))).toBe('UPGRADES')
     expect(overlayPageForFrame(wireViewWithFrame(buildFrame('BASE')))).toBe('BASE')
     expect(overlayPageForFrame(wireViewWithFrame(undefined))).toBeNull()
-    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null }
+    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }
     expect(overlayPageForFrame(wireViewWithFrame(exec))).toBeNull()
     const skipped = buildFrame('UPGRADES', { baseBuilt: false, buildingPurchased: false })
     expect(overlayPageForFrame(wireViewWithFrame(skipped))).toBe('UPGRADES')
@@ -419,7 +421,7 @@ describe('overlayPageForFrame', () => {
       player: 'p1',
       state: {
         flow: {
-          stack: [researchFrame('TECHNOLOGY'), { '@kind': 'ExecutionFrame', current: 'p1', revealed: null }],
+          stack: [researchFrame('TECHNOLOGY'), { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }],
         },
       },
     } as unknown as WirePlayerView

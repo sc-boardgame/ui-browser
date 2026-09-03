@@ -16,6 +16,7 @@
  * Uses `react-dom/client` + `react`'s own `act` against real `jsdom` — the harness
  * `hud/common/ConfirmModal.test.tsx` established (no testing-library; not a repo dependency).
  */
+import { workersOnly } from 'sc-console/core'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -90,8 +91,15 @@ function buildView(step: string): WirePlayerView {
   return { player: 'p1', state: { flow: { stack: [frame] } } } as unknown as WirePlayerView
 }
 
-const purchaseTech = (techName: string, payment: { key: ResourceCardId; value: number }[]): Command =>
-  cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: RESEARCH_ORDER, techName, payment })
+const purchaseTech = (techName: string, workers: { key: ResourceCardId; value: number }[]): Command =>
+  cmd({
+    '@type': 'PurchaseTechnology',
+    player: 'p1',
+    order: RESEARCH_ORDER,
+    techName,
+    // The BW2 `Payment { workers, tokens }` wrapper, applied here so call sites stay readable.
+    payment: workersOnly(workers),
+  })
 
 const PASS_RESEARCH = cmd({ '@type': 'PassResearchStep', player: 'p1', order: RESEARCH_ORDER })
 const PASS_BUILD = cmd({ '@type': 'PassBuildStep', player: 'p1', order: BUILD_ORDER })

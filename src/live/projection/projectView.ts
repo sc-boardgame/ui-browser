@@ -13,7 +13,7 @@
  * from the routes by `deriveGalaxyLayout` (M0). This module consumes that placement and fills the
  * remaining entity/player/local-player fields.
  */
-import { FACTION_RACE, topFrame } from 'sc-console/core'
+import { FACTION_RACE, topFrame, unitArea } from 'sc-console/core'
 import type {
   BaseId,
   CatalogIndex,
@@ -571,12 +571,17 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     const groups = new Map<string, { areaIndex: number; owner: string; type: string; members: UnitId[] }>()
     for (const ue of state.units) {
       const unit = ue.value
-      if (unit.planet !== engineId) continue
+      // Brood War (Decision D11): a unit held off-board on a Leadership card has no planet or
+      // area, so it belongs to no group here. The scene has no off-board holding area yet — see
+      // the iteration-17 deferred list — and inventing a position for it would be worse than
+      // leaving it out.
+      const area = unitArea(unit)
+      if (area?.planet !== engineId) continue
       const owner = unitOwner(unit)
-      const key = `${unit.areaIndex} ${owner} ${unit.id.type}`
+      const key = `${area.areaIndex} ${owner} ${unit.id.type}`
       let g = groups.get(key)
       if (!g) {
-        g = { areaIndex: unit.areaIndex, owner, type: unit.id.type, members: [] }
+        g = { areaIndex: area.areaIndex, owner, type: unit.id.type, members: [] }
         groups.set(key, g)
       }
       g.members.push(unit.id)

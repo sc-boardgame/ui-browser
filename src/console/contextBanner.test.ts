@@ -1,3 +1,4 @@
+import { BASE_RULESET_BATTLE, BASE_RULESET_BUILD, BASE_RULESET_PLANNING, BASE_RULESET_REGROUPING, BASE_RULESET_SKIRMISH_RESOLUTION, BASE_RULESET_STATE, forcedDestroyPause } from '../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
 import type { BattleFrame, Frame, PlayerView } from 'sc-console/core'
 import { battleBanner, contextBanner } from './contextBanner'
@@ -22,6 +23,7 @@ function makeView(stack: Frame[]): PlayerView {
       resourceCards: [],
       eventCards: [],
       eventDeck: [],
+      ...BASE_RULESET_STATE,
     },
     orderStacks: [],
     drawnEventCardCounts: [],
@@ -48,6 +50,8 @@ const baseFrame: BattleFrame = {
   battleWideBonus: [],
   mustPlayCardsFirstFaceUp: null,
   pendingAdaptiveDraw: null,
+  ...BASE_RULESET_BATTLE,
+      ...BASE_RULESET_BATTLE,
 }
 
 // Regression coverage for M9's reshaped `Frame.BattleFrame` — the five separate M8.5-M9.4
@@ -99,7 +103,8 @@ describe('battleBanner', () => {
         awaitingCancelReplacement: ['ATTACKER'],
         awaitingTargetChoice: ['DEFENDER'],
         awaitingCloakWithdrawal: [{ key: 'ATTACKER', value: { owner: 'player1', type: 'terran_ghost', index: 1 } }],
-        awaitingEndOfDestroyChoice: 'DEFENDER',
+        awaitingAbilityChoice: forcedDestroyPause('DEFENDER'),
+        awaitingRechargeChoice: null,
       },
     }
     expect(battleBanner(frame, undefined)).toBe(
@@ -118,7 +123,7 @@ describe('battleBanner', () => {
         awaitingCancelReplacement: [],
         awaitingTargetChoice: [],
         awaitingCloakWithdrawal: [],
-        awaitingEndOfDestroyChoice: null,
+        ...BASE_RULESET_SKIRMISH_RESOLUTION,
       },
     }
     expect(battleBanner(frame, undefined)).toBe(
@@ -194,6 +199,7 @@ describe('contextBanner — iteration 5 additions', () => {
       pending: ['player1'],
       pendingPreemptiveActionChoices: [],
       pendingUnexpectedActionChoices: [],
+      ...BASE_RULESET_PLANNING,
     }
     expect(contextBanner(makeView([frame]), undefined)).toBe('Planning — place an order')
   })
@@ -204,6 +210,7 @@ describe('contextBanner — iteration 5 additions', () => {
       pending: [],
       pendingPreemptiveActionChoices: ['player1'],
       pendingUnexpectedActionChoices: ['player2'],
+      ...BASE_RULESET_PLANNING,
     }
     expect(contextBanner(makeView([frame]), undefined)).toBe(
       'Planning — place an order — Preemptive Action choice owed from player1; ' +
@@ -217,6 +224,8 @@ describe('contextBanner — iteration 5 additions', () => {
       step: 'RETRIEVE_WORKERS' as never,
       owesDiscard: [],
       pendingStrategyChoices: [],
+      ...BASE_RULESET_REGROUPING,
+      ...BASE_RULESET_REGROUPING,
     }
     expect(contextBanner(makeView([frame]), undefined)).toBe('Regrouping — step RETRIEVE_WORKERS')
   })
@@ -227,6 +236,7 @@ describe('contextBanner — iteration 5 additions', () => {
       step: 'PLAY_EVENT_CARDS' as never,
       owesDiscard: ['player2'],
       pendingStrategyChoices: ['player1'],
+      ...BASE_RULESET_REGROUPING,
     }
     expect(contextBanner(makeView([frame]), undefined)).toBe(
       'Regrouping — step PLAY_EVENT_CARDS — Strategy card choice owed from player1; ' +
@@ -248,6 +258,7 @@ describe('contextBanner — BuildFrame (issue #9: special order / discount visib
       buildingPurchased: false,
       modulePurchased: false,
       specialDiscountUsed: false,
+      ...BASE_RULESET_BUILD,
       ...over,
     } as Frame
   }
@@ -270,6 +281,7 @@ describe('contextBanner — BuildFrame (issue #9: special order / discount visib
     const frame = buildFrame({
       order: { owner: 'player1', type: 'BUILD', special: true, index: 0 },
       specialDiscountUsed: false,
+      ...BASE_RULESET_BUILD,
     })
     expect(contextBanner(makeView([frame]), undefined)).toBe(
       'Build order on char — step UNITS (built 0) · pass advances · ' +
@@ -281,6 +293,7 @@ describe('contextBanner — BuildFrame (issue #9: special order / discount visib
     const frame = buildFrame({
       order: { owner: 'player1', type: 'BUILD', special: true, index: 0 },
       specialDiscountUsed: true,
+      ...BASE_RULESET_BUILD,
     })
     expect(contextBanner(makeView([frame]), undefined)).toBe(
       'Build order on char — step UNITS (built 0) · pass advances · ' +

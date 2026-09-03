@@ -1,3 +1,4 @@
+import { BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   AuthError,
@@ -30,6 +31,7 @@ function makeView(player: string): PlayerView {
       resourceCards: [],
       eventCards: [],
       eventDeck: [],
+      ...BASE_RULESET_STATE,
     },
     orderStacks: [],
     drawnEventCardCounts: [],
