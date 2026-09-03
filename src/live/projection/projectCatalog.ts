@@ -494,7 +494,8 @@ function projectModuleCatalog(catalog: CatalogIndex): Record<string, ModuleCatal
 function projectUnitComponentCounts(catalog: CatalogIndex): Record<UnitDefId, number> {
   const result: Record<UnitDefId, number> = {}
   for (const u of catalog.raw.units ?? []) {
-    result[unitDefId(u.id)] = u.componentCount
+    // Through the index, for the same reason the `units` map above is — see its comment.
+    result[unitDefId(u.id)] = (catalog.unit(u.id) ?? u).componentCount
   }
   return result
 }
@@ -645,7 +646,15 @@ export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalo
   const units: Record<string, UnitDef> = {}
   for (const u of catalog.raw.units ?? []) {
     const id = unitDefId(u.id)
-    units[id] = { id, name: u.printedName, assist: u.assist }
+    // `catalog.unit(id)`, not the raw row it came from: `catalog.raw.units` is the BASE printing,
+    // and a Brood War game reprints some units outright (`broodWarUnitOverlays` — the Archon's
+    // cost and support value, the Scourge's Sacrifice). The index applies that overlay; the raw
+    // array cannot. Neither of today's two overlays changes `printedName` or `assist`, so this
+    // publishes the same map either way right now — which is exactly why it is worth reading from
+    // the ruleset-aware source rather than leaving the agreement to coincidence, the same reason
+    // `projectBuildTracks` below already resolves its units through `catalog.unit`.
+    const def = catalog.unit(u.id) ?? u
+    units[id] = { id, name: def.printedName, assist: def.assist }
   }
 
   const artByCardId = combatCardArtById(catalog)

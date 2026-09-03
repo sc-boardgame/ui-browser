@@ -1562,3 +1562,83 @@ describe('projectCatalog — leadershipCards (SET-BW-075 / LEAD-BW-*)', () => {
     ])
   })
 })
+
+// ── The Brood War unit overlay reaches the projected maps ─────────────────────────────────────
+//
+// `catalog.raw.units` is the BASE printing. A Brood War game reprints some units outright
+// (`broodWarUnitOverlays` — the real catalog's two entries change the Archon's cost and support
+// value and give the Scourge Sacrifice), and `CatalogIndex` applies that overlay when it was built
+// for a Brood War game. Reading `raw.units` therefore serves base-game data in a Brood War game.
+//
+// Neither shipped overlay changes `printedName`, `assist` or `componentCount`, so today the two
+// sources agree on everything these maps publish — which is precisely why this is pinned: the
+// agreement is a coincidence of the current data, not a property of the projection, and a future
+// overlay touching either field would otherwise be dropped silently.
+
+function overlayCatalog(): CatalogJson {
+  const archon = (over: Partial<CatalogJson['units'][number]>): CatalogJson['units'][number] =>
+    ({
+      id: 'protoss_archon',
+      race: 'PROTOSS',
+      printedName: 'Archon',
+      cost: { mineral: 0, gas: 1 },
+      componentCount: 3,
+      type: 'GROUND',
+      canTargetGround: true,
+      canTargetFlying: true,
+      supportValue: 2,
+      assist: false,
+      abilities: [],
+      availability: 'BOTH',
+      ...over,
+    }) as CatalogJson['units'][number]
+
+  return {
+    schemaVersion: 65,
+    cards: [],
+    units: [archon({})],
+    planets: [],
+    buildings: [],
+    workers: [],
+    transports: [],
+    bases: [],
+    modules: [],
+    resourceCards: [],
+    permanentResources: [],
+    eventCards: [],
+    ordersPerRound: 0,
+    factionCardPool: [],
+    eventDeckRemovalCounts: [],
+    specialVictoryObjectives: [],
+    factionSheets: [],
+    broodWarFactionSheets: [],
+    // A hypothetical overlay that DOES touch the two fields these maps publish. The real catalog's
+    // two entries do not — that is the point (see this block's header).
+    broodWarUnitOverlays: [archon({ printedName: 'Archon (BW)', assist: true, componentCount: 4 })],
+    installations: [],
+    leadershipCards: [],
+    guardTokenComponentLimit: 12,
+  } as unknown as CatalogJson
+}
+
+describe('projectCatalog — units come from the ruleset the index was built for', () => {
+  it('a base-game index publishes the base printing', () => {
+    const c = projectCatalog(new CatalogIndex(overlayCatalog()), false)
+    expect(c.units[unitDefId('protoss_archon')]).toEqual({
+      id: unitDefId('protoss_archon'),
+      name: 'Archon',
+      assist: false,
+    })
+    expect(c.unitComponentCounts?.[unitDefId('protoss_archon')]).toBe(3)
+  })
+
+  it('a Brood War index publishes the overlay, not the raw row underneath it', () => {
+    const c = projectCatalog(new CatalogIndex(overlayCatalog(), { broodWar: true }), true)
+    expect(c.units[unitDefId('protoss_archon')]).toEqual({
+      id: unitDefId('protoss_archon'),
+      name: 'Archon (BW)',
+      assist: true,
+    })
+    expect(c.unitComponentCounts?.[unitDefId('protoss_archon')]).toBe(4)
+  })
+})

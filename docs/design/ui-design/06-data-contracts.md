@@ -406,6 +406,33 @@ Leadership card under its namespaced id (`LEADERSHIP_CARD_ID_OFFSET`, 2 000 000)
 resolved by id through `leadershipCardArtManifest.ts`. See
 [`14-setup-phase.md`](./14-setup-phase.md) §14.2.3.
 
+### The catalog is served for ONE ruleset, and both layers must agree on which
+
+`/api/catalog` is ruleset-agnostic: it carries the base game's and Brood War's component data **side
+by side** — `factionSheets` vs `broodWarFactionSheets`, `units` vs `broodWarUnitOverlays`, and an
+`availability` (`BOTH` / `BASE_ONLY` / `BROOD_WAR_ONLY`) on buildings, modules and units. Nothing in
+the payload says which game it is for. Two independent layers therefore have to be told, and both
+had defaulted to the base game:
+
+- **`sc-console`'s `CatalogIndex`** takes `{ broodWar }` and picks the Faction Sheet table and the
+  unit overlay from it. `GameSession.loadCatalog` resolves it before building the index — from the
+  bootstrapped seat's own view when there is one, else `/api/meta`, which carries the same `ruleset`
+  and needs no seat — and rejects rather than falling back, since a silent default is the failure
+  being prevented. `SET-BW-008`'s sheets are not a refinement of the base ones: they raise the
+  module-space cap for every race (Zerg 3→5, Terran 5→6, Protoss 5→6), which this UI renders
+  directly as the player card's `modules <in play>/<limit>`.
+- **`projectCatalog(catalog, broodWar)`** takes the same fact as a required parameter. It filters
+  `availability` where a ruleset REPLACES rather than extends (the build tracks — see
+  [`13-build-modal.md`](./13-build-modal.md)), and it resolves every unit through `catalog.unit(id)`
+  rather than the `catalog.raw.units` row, so a reprinted unit is published as its own ruleset
+  prints it. Neither of the two shipped overlays changes a field these maps publish, so the two
+  sources agree today — the projection reads the ruleset-aware one anyway, because that agreement is
+  a property of the current data and not of the code.
+
+The rule for anything new here: read a ruleset-dependent fact through the index, never off
+`catalog.raw`. `raw` is the right source only for tables the catalog carries once (planets, event
+cards, Leadership cards, card art).
+
 ### Iteration 11 additions — `eventCardsInHand` / `pendingEventCardResolution`
 
 Two new optional `LocalPlayerState` fields, added for [`16-event-cards.md`](./16-event-cards.md)'s

@@ -12,15 +12,22 @@
  *    before any projection has landed (the two paths every page load takes);
  *  - the mock-mode gate actually gates (`useFactionPickerActive`) — nothing renders in mock;
  *  - no `<img>` is ever pointed at a guessed path (hookup guide §1.4);
- *  - the two surfaces mount on the right frames, with the right things clickable.
+ *  - the two surfaces mount on the right frames, with the right things clickable;
+ *  - [live device report] the Stage I preview row's TOUCH contract — the hold that opens a
+ *    prominent display and survives the release, the tap that closes it, the fixed rect every card
+ *    opens into, and the DOM ancestry the row's `touch-action` delegation depends on. See the last
+ *    describe block; `LeadershipCard.tsx`'s header carries the argument.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Command, PlayerView as WirePlayerView } from 'sc-console/core'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useGameStore } from '../../state/gameStore'
+import { useUiStore } from '../../state/uiStore'
+import { CLICK_TRAVEL_THRESHOLD_PX } from '../../scene/sceneConstants'
+import { SELECT_PRESS_MS } from '../common/useLongPressHover'
 import { useLiveStore } from '../../live/liveStore'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
 import type { ProjectionIndex } from '../../live/projection/projectView'
@@ -493,5 +500,140 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
     expect(document.querySelector('.faction-picker__detail')?.textContent).toBe(
       'Committed. Waiting for 1 more player to choose…',
     )
+  })
+})
+
+/**
+ * [live device report] *"the area where the Leadership cards are placed for preview is not
+ * scrollable … Additionally, on mobile the hold for prominent preview of a leadership card 1. is
+ * not in a fixed place for ALL leadership cards 2. you have to hold for the leadership card to stay
+ * in the prominent preview — instead it should stay after hold and release but clicking anywhere
+ * again should close it"*.
+ *
+ * Three separate contracts, driven here through the REAL `<FactionPicker>` with real
+ * `PointerEvent`s (the `CombatHands.touch.test.tsx` shape) rather than against the hooks in
+ * isolation, because every one of them is a composition fact: which surface binds the hold, which
+ * `enlargeAnchor` the shared `<Card>` gets, and how the row nests inside the pane.
+ *
+ * ⚠ The scroll half of the report is a `touch-action` fact, and jsdom implements `touch-action` not
+ * at all — `hud/common/dnd/touchAction.test.ts` asserts the CSS text (`.faction-detail__deck`
+ * permits `pan-y` and delegates it to `.faction-detail`). What that file structurally cannot see is
+ * DOM ancestry: whether the pane it names really encloses the row. That is the one thing pinned
+ * here, and the two together are the whole claim.
+ */
+describe('<FactionPicker> — the Stage I preview row on a touchscreen', () => {
+  const previewCards = () => [
+    ...document.querySelectorAll<HTMLElement>('.faction-detail__deck .lead-card'),
+  ]
+  const enlarged = () => document.querySelector<HTMLElement>('.hud-card-enlarged')
+
+  function dispatchPointer(
+    el: Element,
+    name: string,
+    opts: { type?: string; id?: number; x?: number; y?: number } = {},
+  ): void {
+    const { type = 'touch', id = 1, x = 10, y = 10 } = opts
+    act(() => {
+      el.dispatchEvent(
+        new PointerEvent(name, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: id,
+          pointerType: type,
+          clientX: x,
+          clientY: y,
+        }),
+      )
+    })
+  }
+
+  const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+
+  /** Hold `el` past the open threshold and lift the finger — the whole reported gesture. */
+  function holdAndRelease(el: Element): void {
+    dispatchPointer(el, 'pointerdown')
+    advance(SELECT_PRESS_MS)
+    dispatchPointer(el, 'pointerup')
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    useUiStore.getState().setSelectedCardId(null)
+    useGameStore.getState().seed(NOBODY_SEATED, CATALOG_WITH_LEADERSHIP)
+    seed(setupView('CHOOSE_FACTIONS', {}, true), [
+      cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' }),
+    ])
+    mount()
+  })
+
+  afterEach(() => {
+    useUiStore.getState().setSelectedCardId(null)
+    vi.useRealTimers()
+  })
+
+  it('the preview row sits inside the detail pane — the ancestor its `touch-action: pan-y` delegates to', () => {
+    const row = document.querySelector('.faction-detail__deck')!
+    expect(row.closest('.faction-detail')).not.toBeNull()
+  })
+
+  it('a hold opens the prominent display, and it survives the release', () => {
+    const card = previewCards()[0]!
+    expect(enlarged()).toBeNull()
+
+    dispatchPointer(card, 'pointerdown')
+    advance(SELECT_PRESS_MS)
+    expect(enlarged()).not.toBeNull()
+
+    // The whole point of the report: lifting the finger must not take the card away with it. The
+    // built-in hover substitute's own 100ms collapse is advanced past deliberately.
+    dispatchPointer(card, 'pointerup')
+    advance(1000)
+    expect(enlarged()).not.toBeNull()
+  })
+
+  it('a tap anywhere closes it — including a tap back on the very card that opened it', () => {
+    const card = previewCards()[0]!
+    holdAndRelease(card)
+    expect(enlarged()).not.toBeNull()
+
+    dispatchPointer(document.body, 'pointerdown')
+    expect(enlarged()).toBeNull()
+
+    holdAndRelease(card)
+    expect(enlarged()).not.toBeNull()
+    dispatchPointer(card, 'pointerdown')
+    expect(enlarged()).toBeNull()
+  })
+
+  it('every card in the row opens into the SAME fixed rect (`enlargeAnchor="prompt"`)', () => {
+    const rects = previewCards().map((card) => {
+      holdAndRelease(card)
+      const box = enlarged()!
+      expect(box.className).toContain('hud-card-enlarged--prompt')
+      const rect = { left: box.style.left, top: box.style.top, width: box.style.width }
+      dispatchPointer(document.body, 'pointerdown')
+      return rect
+    })
+
+    expect(rects).toHaveLength(3)
+    expect(rects[1]).toEqual(rects[0])
+    expect(rects[2]).toEqual(rects[0])
+    // A rect that came out empty would make the equality above vacuous.
+    expect(rects[0]!.width).toMatch(/^\d/)
+  })
+
+  it('a swipe is not a hold — travel past the click/drag threshold opens nothing, so the row still scrolls', () => {
+    const card = previewCards()[0]!
+    dispatchPointer(card, 'pointerdown', { x: 10, y: 10 })
+    dispatchPointer(card, 'pointermove', { x: 10, y: 10 + CLICK_TRAVEL_THRESHOLD_PX + 1 })
+    advance(SELECT_PRESS_MS * 2)
+    expect(enlarged()).toBeNull()
+  })
+
+  it('a mouse press opens nothing — the hold is the touch substitute, and desktop hover is untouched', () => {
+    const card = previewCards()[0]!
+    dispatchPointer(card, 'pointerdown', { type: 'mouse' })
+    advance(SELECT_PRESS_MS * 2)
+    expect(useUiStore.getState().selectedCardId).toBeNull()
   })
 })

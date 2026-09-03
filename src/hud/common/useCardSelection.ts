@@ -24,6 +24,17 @@
  * inside the portaled enlarged overlay itself (`.hud-card-enlarged` — the same `closest()` check
  * `CardHand`'s original effect used, kept verbatim).
  *
+ * ## A `null` container is a real answer, not a missing one
+ *
+ * Registering a container buys one thing: pointerdowns landing back inside that cluster do not
+ * dismiss, because the cluster still has gestures of its own to run (tap-to-lift, swipe-to-scrub).
+ * A surface with no such second gesture wants the opposite, and the Setup picker's Leadership
+ * preview row is one — the ask is literally *"clicking anywhere again should close it"*. Passing
+ * `null` says that: this consumer registers no inside region, so every pointerdown outside the
+ * enlarged overlay dismisses, including one on the very card that opened it. It is a declared
+ * policy rather than the absence of one, which is why it is spelled `null` here instead of by
+ * quietly handing the hook a ref nobody ever attaches.
+ *
  * ## [Iteration 14, M9] One listener, TWO jobs
  *
  * Touch adds a second dismissal to the same gesture: a tap-lifted cluster (`useClusterLift`, 05
@@ -162,8 +173,10 @@ export function subscribeDismissPointerDown(listener: (e: PointerEvent) => void)
  * how every caller already has it (a `useRef` on the cluster's own wrapping `<div>`) — the ref may
  * not be attached yet on the render that calls this hook, so registration happens in an effect,
  * exactly as `CardHand`'s original inline effect did.
+ *
+ * `null` registers nothing — see "A `null` container is a real answer" in this module's header.
  */
-export function useCardSelection(containerRef: RefObject<HTMLElement | null>): {
+export function useCardSelection(containerRef: RefObject<HTMLElement | null> | null): {
   selectedCardId: CardId | null
   toggle(id: CardId): void
   select(id: CardId): void
@@ -179,7 +192,7 @@ export function useCardSelection(containerRef: RefObject<HTMLElement | null>): {
   }, [])
 
   useEffect(() => {
-    const el = containerRef.current
+    const el = containerRef?.current
     if (!el) return
     containers.add(el)
     return () => {

@@ -45,12 +45,33 @@
  * NOT scroll — `touch-action: pan-x` on an `overflow-y: auto` list — intersects to nothing under
  * the root `none` and is genuinely dead under a finger. The invariant is therefore one-directional:
  *
- *     every axis a container's `touch-action` PERMITS must be an axis its `overflow` SCROLLS.
+ *     every axis a container's `touch-action` PERMITS must be an axis its `overflow` SCROLLS,
+ *     or an axis it explicitly DELEGATES to an enclosing container that scrolls it.
  *
  * Not the converse. Permitting FEWER axes than you scroll is deliberate policy and stays legal —
  * `.hud-left-rail` declares `pan-y` while its unspecified `overflow-x` computes to `auto` (CSS
  * Overflow §3: a non-`visible` value on one axis computes `visible` on the other to `auto`), and
  * that is exactly the point of declaring it: no horizontal rubber-banding of a vertical list.
+ *
+ * ── The `delegates` clause, and why the invariant is not simply "permitted ⊆ own overflow" ──────
+ *
+ * The used value at a scroll container is `(own touch-action ∩ inherited) | (axes it scrolls)` —
+ * the re-enable is a UNION with the intersection, not a replacement of it. So a nested scroller can
+ * legitimately keep an axis it does not scroll itself, provided an ANCESTOR container already
+ * permits that axis: the intersection carries it through, and the browser hands the pan to that
+ * ancestor. Asserting `permitted ⊆ own overflow` outlawed exactly that, and the omission had teeth
+ * — reported live on the Setup picker: *"the area where the Leadership cards are placed for preview
+ * is not scrollable (e.g. when placing the thumb next to the leadership cards and then swipe down,
+ * the scroll over the entire faction card doesn't happen)"*. `.faction-detail__deck` is a `pan-x`
+ * row inside `.faction-detail`'s `pan-y` pane; a bare `pan-x` intersected the pane's `pan-y` away
+ * and left a dead vertical axis over the whole card row.
+ *
+ * A row may therefore name `delegates: { axis, to }` for an axis it permits but does not scroll.
+ * That is not a licence to hand-wave: the named target must itself be a row in this table, and must
+ * really scroll that axis, so "delegated to an ancestor" cannot become "declared and forgotten".
+ * What this file still cannot see is DOM ancestry — that the target really encloses the delegator —
+ * so each delegation is paired with a render-level test that walks the real tree (for this one,
+ * `FactionPicker.test.tsx`'s "the preview row hands its vertical pan to the detail pane").
  *
  * jsdom implements `touch-action` NOT AT ALL and has no layout, so this file still proves only what
  * the CSS TEXT says — that the two properties agree on paper. It cannot prove a finger scrolls
@@ -233,7 +254,18 @@ describe('the technology-card tile is the one Table-1 exception — a swipe scro
 // added by the live-device fix (`.console-connect`, `.console-tabbar`, which used to clip their
 // content against `.console-panel`'s `overflow: hidden` with no way to reach it).
 
-const SCROLL_CONTAINERS: Array<{ file: string; selector: string; value: RegExp; note: string }> = [
+interface ScrollContainerRow {
+  file: string
+  selector: string
+  value: RegExp
+  note: string
+  /** An axis this container PERMITS but does not scroll itself, handed to an enclosing container
+   *  that does (see this file's header). `to` names that container's selector, which must be a row
+   *  in this same table. */
+  delegates?: { axis: Axis; to: string }
+}
+
+const SCROLL_CONTAINERS: ScrollContainerRow[] = [
   { file: 'hud/left/LeftRail.css', selector: '.hud-left-rail', value: /pan-y/, note: 'LeftRail — vertical' },
   { file: 'hud/common/Modal.css', selector: '.hud-modal__content', value: /auto/, note: 'generic modal content (shape varies by caller)' },
   { file: 'live/hud/LiveHud.css', selector: '.live-retreat__list', value: /pan-y/, note: 'retreat picker list' },
@@ -291,7 +323,10 @@ const SCROLL_CONTAINERS: Array<{ file: string; selector: string; value: RegExp; 
   { file: 'hud/build/BuildOverlay.css', selector: '.staging-modal__resource-values', value: /pan-x/, note: 'Staging Requested/Available readout — horizontal only' },
   { file: 'hud/setup/FactionPicker.css', selector: '.faction-roster', value: /pan-y/, note: 'Setup picker — the faction roster column (a horizontal pan-x strip in its phone rule)' },
   { file: 'hud/setup/FactionPicker.css', selector: '.faction-detail', value: /pan-y/, note: 'Setup picker — the faction detail pane, vertical' },
-  { file: 'hud/setup/FactionPicker.css', selector: '.faction-detail__deck', value: /pan-x/, note: 'Setup picker — the Stage I preview card row, horizontal' },
+  // [live device defect — "the area where the Leadership cards are placed for preview is not
+  // scrollable … swipe down [and] the scroll over the entire faction card doesn't happen"] The row
+  // scrolls `x` itself and DELEGATES `y` to the pane it sits in; see the header's `delegates` note.
+  { file: 'hud/setup/FactionPicker.css', selector: '.faction-detail__deck', value: /pan-x pan-y/, note: 'Setup picker — the Stage I preview card row: scrolls x, hands y to the detail pane', delegates: { axis: 'y', to: '.faction-detail' } },
   { file: 'hud/setup/FactionPicker.css', selector: '.leadership-select__cards', value: /pan-x pan-y/, note: 'Setup picker — the Stage I choice row: three faces side by side, scrolls both ways on a phone' },
 ]
 
@@ -340,9 +375,10 @@ function permittedAxes(touchAction: string): Set<Axis> {
 }
 
 describe('M3 sweep — every scroll container permits only axes its own overflow scrolls (02 §3, corrected)', () => {
-  it.each(SCROLL_CONTAINERS.map((s) => [`${s.note} (${s.file} ${s.selector})`, s.file, s.selector, s.value] as const))(
+  it.each(SCROLL_CONTAINERS.map((s) => [`${s.note} (${s.file} ${s.selector})`, s] as const))(
     '%s',
-    (_label, file, selector, value) => {
+    (_label, row) => {
+      const { file, selector, value } = row
       const body = ruleBody(css(file), selector)
       const decl = body.match(/touch-action:\s*([^;]+);/)
       expect(decl, `${selector} in ${file} has no touch-action declaration at all`).toBeTruthy()
@@ -357,11 +393,25 @@ describe('M3 sweep — every scroll container permits only axes its own overflow
       expect(permits.size, `${selector} in ${file} permits no pan axis at all`).toBeGreaterThan(0)
       expect(scrolls.size, `${selector} in ${file} is listed as a scroll container but declares no scrollable overflow`).toBeGreaterThan(0)
       for (const axis of permits) {
+        if (scrolls.has(axis)) continue
+        // The one legal way out (see the header): the axis is handed to an enclosing container that
+        // really scrolls it, and that container is itself pinned by this table.
+        const delegated = row.delegates?.axis === axis ? row.delegates : undefined
         expect(
-          scrolls.has(axis),
-          `${selector} in ${file} permits pan-${axis} but its overflow-${axis} does not scroll — ` +
-            `under #app-root's touch-action: none that axis intersects to nothing and is dead under a finger ` +
-            `(Blink re-enables panning only along axes the user can actually scroll)`,
+          delegated !== undefined,
+          `${selector} in ${file} permits pan-${axis} but its overflow-${axis} does not scroll, ` +
+            `and it names no \`delegates\` target — under #app-root's touch-action: none that axis ` +
+            `intersects to nothing and is dead under a finger (Blink re-enables panning only along ` +
+            `axes the user can actually scroll)`,
+        ).toBe(true)
+        const target = SCROLL_CONTAINERS.find((s) => s.selector === delegated?.to)
+        expect(
+          target,
+          `${selector} delegates pan-${axis} to "${delegated?.to}", which is not a row in this table`,
+        ).toBeTruthy()
+        expect(
+          scrollableAxes(ruleBody(css(target!.file), target!.selector)).has(axis),
+          `${selector} delegates pan-${axis} to ${target!.selector}, which does not scroll ${axis} either`,
         ).toBe(true)
       }
     },

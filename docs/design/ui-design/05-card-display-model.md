@@ -100,11 +100,14 @@ as the hand/pile cluster, which is not a correctness bug — the overlay paints 
 viewport (re-derived, not re-guessed, whenever the hand or this anchor moves — see
 `verify-geometry.mjs`'s "hovered hand card vs. the prompt card" block).
 
-`enlargeAnchor="prompt"` is set on exactly three call sites — `CardHand`, `EventCardsInPlay`,
-`TechnologiesInPlay` — and nowhere else; every other `<Card>` keeps `'preview'`, and
-`StagingModal`/`BuildingModal` keep `'stagingBelow'`. Selecting **any** card on any of the three
-surfaces now opens the prominent display at the identical rect, which is the ask's actual
-complaint resolved.
+`enlargeAnchor="prompt"` is set on four call sites — `CardHand`, `EventCardsInPlay`,
+`TechnologiesInPlay`, and `LeadershipCard` (the Setup picker, both its surfaces; §14.2.3) — and
+nowhere else; every other `<Card>` keeps `'preview'`, and `StagingModal`/`BuildingModal` keep
+`'stagingBelow'`. Selecting **any** card on any of those surfaces opens the prominent display at
+the identical rect, which is the ask's actual complaint resolved. The Leadership row is the same
+complaint on a different surface, reported later and from a phone (*"the hold for prominent preview
+of a leadership card is not in a fixed place for ALL leadership cards"*): three cards side by side,
+each enlarging around its own preview, land in three different places.
 
 The click-away/dismiss logic that used to be `CardHand`'s own inline effect is now
 `src/hud/common/useCardSelection.ts` — one module-scoped registry of container elements and one
@@ -115,6 +118,13 @@ unchanged: a single global slot, correct because only one card is ever prominent
 time, and selecting a card in a different cluster dismisses whatever was selected before. A
 `pointerdown` inside *any* registered container, or inside the portaled `.hud-card-enlarged`
 overlay itself, does not dismiss.
+
+A consumer may pass `null` instead of a container ref, and one does: the Setup picker's Leadership
+preview row. Registering a container buys exactly one thing — pointerdowns landing back inside the
+cluster do not dismiss, because the cluster still has gestures of its own to run (tap-to-lift,
+swipe-to-scrub). A surface with no such second gesture wants the opposite, and that row's contract
+is literally *"clicking anywhere again should close it"*, a tap on the card that opened it
+included. `null` is that policy stated, not a missing argument.
 
 ### `useCardImage` (`src/hud/common/useCardImage.ts`)
 

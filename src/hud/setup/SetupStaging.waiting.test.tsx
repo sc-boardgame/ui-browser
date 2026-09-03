@@ -263,3 +263,30 @@ describe('the CSS actually greys out and disables', () => {
     expect(rule).toMatch(/position:\s*absolute/)
   })
 })
+
+// [Brood War — the installation token] When the only thing on offer to this seat is a command the
+// staging area cannot issue, the veil must stop saying somebody else is being waited on. The
+// decision is pinned in `live/setupTurn.test.ts`; what only a render can show is that the component
+// actually swaps the sentence, and that it swaps ONLY the sentence — the tiles stay greyed and
+// inert, because the staging area still genuinely cannot place an installation token.
+describe('the veil names a console-only command instead of claiming someone else is acting', () => {
+  it('swaps the message when PlaceInstallation is the only thing offered to me', () => {
+    seedStartingForces([
+      cmd({ '@type': 'PlaceInstallation', player: 'p1', planet: 'tarsonis', areaIndex: 0 }),
+    ])
+    mount()
+    expect(veil()).not.toBeNull()
+    expect(veil()!.textContent).not.toBe(WAITING_FOR_OTHER_PLAYER)
+    expect(veil()!.textContent).toContain('installation token')
+    expect(veil()!.textContent).toContain('console')
+  })
+
+  it('still greys and disables the tiles — the message changed, not the veil', () => {
+    seedStartingForces([
+      cmd({ '@type': 'PlaceInstallation', player: 'p1', planet: 'tarsonis', areaIndex: 0 }),
+    ])
+    mount()
+    expect(panel()!.className).toContain('setup-staging--waiting')
+    expect(tiles().length).toBeGreaterThan(0)
+  })
+})

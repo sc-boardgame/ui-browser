@@ -4,7 +4,8 @@
  * ability, and then the thing that differs by ruleset:
  *  - base game: the Faction Sheet's starting forces (`Catalog.startingForces`, `GAL-BG-140`/`150`);
  *  - Brood War: the faction's three Stage I Leadership cards — the real scanned faces, through
- *    `LeadershipCard`/`<Card>` (hover or long-press one to read it) — `Catalog.leadershipCards`,
+ *    `LeadershipCard`/`<Card>` (hover one to read it, or hold it on a touchscreen: the enlarged
+ *    card then stays put until the next tap — `LeadershipCard.tsx`'s header) — `Catalog.leadershipCards`,
  *    `LEAD-BW-060`: the starting forces are printed on the card chosen later, so the sheet's line
  *    would be a lie here and is not shown.
  * PURE PRESENTATION — `model` is `factionPickerModel.ts`'s, the deck is `leadershipDeckModel.ts`'s,
@@ -94,7 +95,8 @@ export function FactionDetail({
             <h3 className="faction-detail__section-title">Stage I Leadership cards</h3>
             <p className="faction-detail__section-note">
               Brood War: your starting forces are printed on the Stage I card you choose once every
-              faction is picked. Hover or press and hold a card to read it.
+              faction is picked. Hover a card to read it, or press and hold — it stays open until
+              you tap anywhere else.
             </p>
             {deck === undefined ? (
               <p className="faction-detail__unavailable">Leadership cards unavailable</p>
