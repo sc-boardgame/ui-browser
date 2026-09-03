@@ -123,6 +123,8 @@ describe('factionActionLabel — the primary button says what it does', () => {
     expect(factionActionLabel(null, true)).toBe('Pick a faction')
   })
   it('my turn but the faction is not offered (a legal cache mid-refresh): honest, never a false promise', () => {
-    expect(factionActionLabel(model('TASSADAR', { choosable: false }), true)).toBe('Not available right now')
+    expect(factionActionLabel(model('TASSADAR', { choosable: false }), true)).toBe(
+      'Not available right now',
+    )
   })
 })

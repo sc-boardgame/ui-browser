@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { Catalog, LeadershipCardInfo } from '../../engine/types'
-import { unitDefId } from '../../engine/types'
+import { cardId, unitDefId } from '../../engine/types'
 import { mockCatalog } from '../../engine/fixtures/catalog'
-import { LEADERSHIP_TRAIT_LABEL, leadershipDeck } from './leadershipDeckModel'
+import { LEADERSHIP_TRAIT_LABEL, forcesLine, leadershipDeck } from './leadershipDeckModel'
 
 function card(over: Partial<LeadershipCardInfo>): LeadershipCardInfo {
   return {
     faction: 'RAYNOR',
     stage: 'I',
     index: 0,
+    cardId: cardId(2_000_000 + (over.index ?? 0)),
     name: 'Card',
     text: 'Text.',
     startingUnits: [],
@@ -102,6 +103,15 @@ describe('leadershipDeck', () => {
     expect(deck.map((c) => c.key)).toEqual(['RAYNOR|I|0', 'RAYNOR|I|1', 'RAYNOR|I|2'])
   })
 
+  it("carries the card's Catalog.cards id through untouched — what <Card> renders the real face from", () => {
+    const deck = leadershipDeck(CATALOG, 'RAYNOR', 'I')!
+    expect(deck.map((c) => c.cardId)).toEqual([
+      cardId(2_000_000),
+      cardId(2_000_001),
+      cardId(2_000_002),
+    ])
+  })
+
   it('groups the printed roster by name in first-occurrence order, resolving names via Catalog.units', () => {
     const covert = leadershipDeck(CATALOG, 'RAYNOR', 'I')![0]!
     expect(covert.startingUnits).toEqual([
@@ -156,5 +166,16 @@ describe('leadershipDeck', () => {
     expect(LEADERSHIP_TRAIT_LABEL.specialVictory).toBe('Special Victory')
     expect(LEADERSHIP_TRAIT_LABEL.hero).toBe('Hero')
     expect(LEADERSHIP_TRAIT_LABEL.staysInPlay.length).toBeGreaterThan(0)
+  })
+})
+
+describe('forcesLine — the caption under a card', () => {
+  it('lists the grouped roster, then workers and transports, pluralised', () => {
+    const [covert] = leadershipDeck(CATALOG, 'RAYNOR', 'I')!
+    expect(forcesLine(covert!)).toBe('3× Marine · 2× Firebat · 7 workers · 1 transport')
+  })
+
+  it('is undefined for a card with no printed roster (Stage II/III)', () => {
+    expect(forcesLine(leadershipDeck(CATALOG, 'RAYNOR', 'II')![0]!)).toBeUndefined()
   })
 })

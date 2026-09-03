@@ -241,6 +241,12 @@ export interface LeadershipCardInfo {
   faction: Faction
   stage: Stage
   index: number
+  /** This card's entry in `Catalog.cards` — a ui `CardId` in the Leadership-card namespace
+   *  (`projectCatalog.ts`'s `uiLeadershipCardId`), so the shared `<Card>` component renders the REAL
+   *  scanned card face (`CardDef.art`, resolved by id through `leadershipCardArtManifest.ts`) with
+   *  its ordinary preview → hover/long-press enlarge. The face carries every printed fact; the
+   *  fields below exist for captions and matching, never as a second rendering of the card. */
+  cardId: CardId
   name: string
   /** The printed card text, verbatim. */
   text: string
@@ -460,6 +466,14 @@ export interface Catalog {
    * mock fixture never needs it, and every pre-existing exact-shape test compiles unedited.
    */
   leadershipCards?: Record<Faction, LeadershipCardInfo[]>
+  /**
+   * Each faction's Leadership card BACK art per stage (`/assets/cards/leadership/<leader>/back-<n>
+   * .jpg`, `leadershipCardArtManifest.ts`) — what an opponent's committed-but-unrevealed Stage I card
+   * is drawn as during `SET-BW-075` (the server redacts everyone else's choice, so a face-down card
+   * is the honest rendering). A stage the manifest carries no back for is simply absent. Same
+   * optionality reasoning as `leadershipCards` above.
+   */
+  leadershipCardBacks?: Record<Faction, Partial<Record<Stage, string>>>
 }
 
 // --- player-view subset (per-player redacted snapshot, GET /api/view) ---

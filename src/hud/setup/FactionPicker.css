@@ -161,7 +161,9 @@
   flex-direction: column;
   gap: calc(10px * var(--ui-scale));
   min-height: 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  touch-action: pan-y;
   padding-right: 2px;
 }
 .faction-roster__group {
@@ -280,7 +282,9 @@
   border-radius: var(--radius-md);
   background: rgba(12, 15, 21, 0.85);
   border: 1px solid color-mix(in srgb, var(--faction-detail-accent) 35%, rgba(255, 255, 255, 0.1));
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  touch-action: pan-y;
 }
 .faction-detail__hero {
   display: grid;
@@ -426,6 +430,7 @@
   display: flex;
   gap: var(--fp-gap);
   overflow-x: auto;
+  overflow-y: hidden;
   padding-bottom: 4px;
   scroll-snap-type: x proximity;
   /* A horizontal scroller: pan-x here so a finger swipe scrolls the row, never the map behind. */
@@ -434,12 +439,19 @@
 .faction-detail__deck-item {
   display: flex;
   flex: 0 0 auto;
+  scroll-snap-align: start;
 }
+/* Sticky to the pane's bottom edge: the pane scrolls when a faction's text and cards outgrow it (a
+   phone always, a short desktop window sometimes), and the commit must never scroll out of reach.
+   The gradient backdrop keeps the button legible over whatever scrolls under it. */
 .faction-detail__actions {
+  position: sticky;
+  bottom: calc(-1 * var(--fp-gap));
   display: flex;
   justify-content: flex-end;
-  margin-top: auto;
-  padding-top: calc(4px * var(--ui-scale));
+  margin: auto calc(-1 * var(--fp-gap)) calc(-1 * var(--fp-gap));
+  padding: calc(10px * var(--ui-scale)) var(--fp-gap) var(--fp-gap);
+  background: linear-gradient(180deg, rgba(12, 15, 21, 0), rgba(12, 15, 21, 0.96) 40%);
 }
 
 /* ── leadership surface ─────────────────────────────────────────────────────────────────────── */
@@ -450,10 +462,12 @@
   min-height: 0;
   gap: var(--fp-gap);
 }
+/* The seat roster: one chip per seat, its committed card as a miniature — face-down (the seat's own
+   faction back) for everyone but me, face-up for mine, an empty slot while still choosing. */
 .leadership-select__seats {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(8px * var(--ui-scale));
+  gap: calc(10px * var(--ui-scale));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -461,35 +475,63 @@
 .leadership-select__seat {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 10px 3px 8px;
-  border-radius: 999px;
+  gap: 8px;
+  padding: 4px 12px 4px 6px;
+  border-radius: var(--radius-md);
   font-size: var(--fp-small);
   color: #cdd5de;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 .leadership-select__seat--committed {
-  color: #f1d9a8;
   border-color: rgba(232, 197, 138, 0.5);
 }
-.leadership-select__seat-mark {
+.leadership-select__seat-card {
+  display: flex;
+  flex: 0 0 auto;
+}
+.leadership-select__seat-card .hud-card,
+.leadership-select__seat-card .hud-cardback {
+  border-radius: 3px;
+}
+.leadership-select__seat-slot {
+  display: block;
+  width: 40px;
+  aspect-ratio: 1354 / 2089;
+  border-radius: 3px;
+  border: 1px dashed rgba(255, 255, 255, 0.25);
+}
+.leadership-select__seat-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.leadership-select__seat-name {
   font-weight: 700;
+  color: #f4f6f8;
+}
+.leadership-select__seat--committed .leadership-select__seat-name {
+  color: #f1d9a8;
 }
 .leadership-select__seat-state {
   color: #8f9aa9;
 }
+/* The three faces, side by side, each as wide as `leadershipCardSizes.ts` computed for this
+   viewport; on a phone the row is wider than the screen and scrolls (snap per card). */
 .leadership-select__cards {
   display: flex;
-  align-items: stretch;
+  align-items: flex-start;
   justify-content: center;
-  gap: var(--fp-gap);
+  gap: calc(20px * var(--ui-scale));
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  padding: 2px;
+  padding: 4px 2px;
   scroll-snap-type: x proximity;
   touch-action: pan-x pan-y;
+}
+.leadership-select__cards > .lead-card {
+  scroll-snap-align: center;
 }
 .leadership-select__actions {
   display: flex;
@@ -566,6 +608,11 @@
     padding: 8px;
     gap: 8px;
   }
+  .faction-detail__actions {
+    bottom: -8px;
+    margin: auto -8px -8px;
+    padding: 8px;
+  }
   .faction-detail__hero {
     grid-template-columns: 78px minmax(0, 1fr);
     gap: 8px;
@@ -587,6 +634,12 @@
   .leadership-select__cards {
     justify-content: flex-start;
     scroll-snap-type: x mandatory;
-    touch-action: pan-x;
+  }
+  .leadership-select__seat-slot,
+  .leadership-select__seat-card .hud-card,
+  .leadership-select__seat-card .hud-cardback {
+    width: 28px !important;
+    height: auto !important;
+    aspect-ratio: 1354 / 2089;
   }
 }

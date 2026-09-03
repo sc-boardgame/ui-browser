@@ -66,6 +66,7 @@ describe('leadershipChoiceInfo — the hud-safe summary', () => {
   it('a freshly opened roster: everyone in seating order still choosing, awaiting me, nothing committed', () => {
     const info = leadershipChoiceInfo(setupView(CHOOSE_STAGE_I_LEADERSHIP_CARDS, OPEN))!
     expect(info.stage).toBe('I')
+    expect(info.viewer).toBe('raynor')
     expect(info.roster).toEqual([
       { player: 'raynor', committed: false },
       { player: 'kerrigan', committed: false },

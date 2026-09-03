@@ -3,7 +3,7 @@
 
 ## 14. The Setup phase — playing it on the board, not in the console
 
-Iteration 7 moved four of the ten `SetupStep`s from console-only editors onto the map/HUD: choosing
+Iteration 7 moved four of the `SetupStep`s from console-only editors onto the map/HUD: choosing
 a faction, placing drawn planets and a base, placing the two-ended z-axis route, and composing
 starting forces. It landed as six merged streams — `feat/it7-stream0` (projection/asset gaps + the
 shared drop-search extraction), `feat/it7-streamA` (the faction picker), `feat/it7-a2-factioncopy`
@@ -32,27 +32,34 @@ recorded deferral — see [`10-known-limitations.md`](./10-known-limitations.md)
 for all seven is in
 [`../../agents/tasks/iteration7/acceptance-report.md`](../../agents/tasks/iteration7/acceptance-report.md).
 
-### 14.1 The ten `SetupStep`s, and the turn signal
+### 14.1 The eleven `SetupStep`s, and the turn signal
 
-`SetupStep` (mirrored from the engine in `ui-console/src/core/model/enums.ts`) has ten values:
-`DETERMINE_FIRST_PLAYER`, `CHOOSE_FACTIONS`, `ASSEMBLE_EVENT_DECK`, `DRAW_PLANETS`,
+`SetupStep` has eleven values in the engine (`engine/state/SetupStep.java`), in this order:
+`DETERMINE_FIRST_PLAYER`, `CHOOSE_FACTIONS`, `ASSEMBLE_EVENT_DECK`,
+`CHOOSE_STAGE_I_LEADERSHIP_CARDS` (Brood War only, `SET-BW-075`), `DRAW_PLANETS`,
 `PLACE_PLANETS_ROUND_1`, `PLACE_PLANETS_ROUND_2`, `PLACE_Z_AXIS_ROUTES`, `PLACE_STARTING_FORCES`,
-`SPLIT_DECKS`, `DRAW_STARTING_HANDS`. **Five of the ten are engine-folded** — `SetupDecider.java`'s
-`resolveAutoSteps` (rulesEngine, "folds every zero-player-agency Setup step currently open") walks
+`SPLIT_DECKS`, `DRAW_STARTING_HANDS`. This repo's own mirror of the union lives in
+`src/engine/types.ts` (a superset of `sc-console/core`'s copy, which does not list the Brood War
+step yet); its declaration order is the engine's real step order and `src/live/liveReact.ts` relies
+on that. **Five of the eleven are engine-folded** — `SetupDecider.java`'s `resolveAutoSteps`
+(rulesEngine, "folds every zero-player-agency Setup step currently open") walks
 `DETERMINE_FIRST_PLAYER`, `ASSEMBLE_EVENT_DECK`, `DRAW_PLANETS`, `SPLIT_DECKS`, and
 `DRAW_STARTING_HANDS` automatically, with no player command and hence nothing for this repo to hook
 up; they can all pass within a single re-seed, and the UI's only obligation toward them is to not
 look broken while they flash past (no stuck overlay, no error toast, an empty staging box that
-renders `null`). The other five all have exactly one live UI owner: `CHOOSE_FACTIONS` → the faction
-picker (§14.2), `PLACE_PLANETS_ROUND_1`/`_ROUND_2` and `PLACE_Z_AXIS_ROUTES` → the Setup staging
-area plus the scene placement layers (§14.4–§14.6), `PLACE_STARTING_FORCES` → the same staging area
-plus the starting-forces store (§14.7).
+renders `null`). In a base game the engine also skips `CHOOSE_STAGE_I_LEADERSHIP_CARDS` outright.
+The other six all have exactly one live UI owner: `CHOOSE_FACTIONS` and
+`CHOOSE_STAGE_I_LEADERSHIP_CARDS` → the Setup picker (§14.2), `PLACE_PLANETS_ROUND_1`/`_ROUND_2` and
+`PLACE_Z_AXIS_ROUTES` → the Setup staging area plus the scene placement layers (§14.4–§14.6),
+`PLACE_STARTING_FORCES` → the same staging area plus the starting-forces store (§14.7).
 
-`Frame.SetupFrame` — the wire type this repo receives — carries exactly three fields: `step`,
-`pendingBaseDecision`, `pendingZAxisRoutePlacement`. It has **no current-player field.** The engine's
-own doc comment on the Java record spells out why: several Setup steps are nobody's individual turn,
-and the steps that are a turn cycle derive whose turn it is from `Flow.turnOrder`/`Flow.firstPlayer`
-plus who has already acted — never a stored cursor on the frame.
+`Frame.SetupFrame` — the wire type this repo receives — carries five fields: `step`,
+`pendingBaseDecision`, `pendingZAxisRoutePlacement`, `pendingLeadershipChoice` (the open
+`SET-BW-075` roster, `null` outside that step — §14.2.4) and `pendingInstallationDecision`. It has
+**no current-player field.** The engine's own doc comment on the Java record spells out why: several
+Setup steps are nobody's individual turn, and the steps that are a turn cycle derive whose turn it is
+from `Flow.turnOrder`/`Flow.firstPlayer` plus who has already acted — never a stored cursor on the
+frame.
 
 **Decision D1 (the client's turn signal).** Every Setup legal-command generator opens with a turn
 check and returns an empty list when it isn't the querying player's turn
@@ -68,113 +75,208 @@ that from a related but different empty-set case (e.g. §14.6's z-axis "route re
 This is why a `SetupFrame` field for "current placer" was deliberately **not** requested upstream —
 the presence check is already correct and cannot drift out of sync with the engine's own rule.
 
-### 14.2 The faction picker
+### 14.2 The Setup picker — factions, then Stage I Leadership cards
 
-`src/hud/setup/` — `FactionPicker.tsx`, `FactionCard.tsx`, `FactionCard.css`, `factionCopy.ts`,
-`factionPickerModel.ts`. A full-width row of six tall portrait cards, one per `Faction`
-(`FACTION_CARD_ORDER` in `factionPickerModel.ts`: race-grouped `MENGSK, RAYNOR, OVERMIND, KERRIGAN,
-TASSADAR, ALDARIS`, never sorted by availability), mounted **unconditionally** by `HudOverlay` — the
-same "observe, don't gate the mount" discipline `BuildOverlay` already uses. Each card is a pure
-presentation component: portrait (top ~2/3, `object-fit: cover`, top-anchored), race + faction name,
-then a body (blurb, starting units/workers/transports, ability line, taken-by marker).
+`src/hud/setup/` — `FactionPicker.tsx` (the container), `FactionSelect.tsx` + `FactionRoster.tsx`
++ `FactionDetail.tsx` (the faction surface), `LeadershipSelect.tsx` + `LeadershipCard.tsx` (the
+leadership surface), `PickerHeader.tsx` (the header both share), `FactionPicker.css` +
+`LeadershipCard.css`, and the pure modules every decision lives in: `factionPickerModel.ts`,
+`factionPickerFlow.ts`, `leadershipDeckModel.ts`, `leadershipChoiceModel.ts`,
+`leadershipCardSizes.ts`, `factionCopy.ts`. One full-screen, non-dismissible surface
+(`position: fixed; inset: 0`, `z-index: 35` — under the pop layer at 40 where the console lives, the
+live toasts at 60 and the menu at `--z-menu`, so the console stays reachable throughout) that
+carries a game from "which faction am I?" through, under Brood War, "which Stage I Leadership card
+do I start with?", then disappears on its own when Setup moves on to `DRAW_PLANETS`.
 
-**The mount gate: "at or before `CHOOSE_FACTIONS`," not "at `CHOOSE_FACTIONS`" (live-feedback
-widening, two rounds).** `useFactionPickerActive()` (`src/live/liveReact.ts`) originally returned
-`null` unless `top.step === 'CHOOSE_FACTIONS'` exactly — a defect an earlier closing pass caught and
-widened to "`step === 'CHOOSE_FACTIONS'` **OR** a `ChooseFaction` is actually legal for me right now"
-(decision D1). That first widening still left a residual the repo owner's own subsequent live pass
-ruled insufficient: "the faction picker only appears to all players after the first player has already
-chosen." Root cause: every new game actually starts at `DETERMINE_FIRST_PLAYER`, one of the five
-zero-player-agency steps the engine folds automatically (§14.1) while resolving the first
-`ChooseFaction`, and the engine folds it **player-by-player as each pick lands**, not all at once — so
-a seat whose own pick the engine hasn't folded to yet had neither the step match nor a legal
-`ChooseFaction` of its own, and saw nothing until its turn came. Fixed by adding a third, broader
-condition: "at or before `CHOOSE_FACTIONS` in `SetupStep`'s own declaration order" —
-`SETUP_STEP_ORDER.indexOf(top.step) <= CHOOSE_FACTIONS_ORDER` — rather than hand-listing
-`DETERMINE_FIRST_PLAYER` by name, so a future zero-agency step inserted ahead of `CHOOSE_FACTIONS` is
-covered by construction instead of needing a second, easy-to-forget edit. The D1 legal-offer branch
-stays as its own independent check afterward (`liveReact.ts`'s own comment: kept independent so the
-picker still activates on the very first frame even if a future engine reorder ever outran this
-hand-copied table). This is explicitly a **display-only, deliberate approximation**, not the
-fully-correct fix — the code's own comment names the real fix as an upstream wire field (e.g. a
-`currentFactionChooser`) or the engine folding `DETERMINE_FIRST_PLAYER` eagerly instead of lazily; D1
-itself is untouched, so a card stays clickable only when a matching `ChooseFaction` is actually
-offered, never inferred from the step widening. Regression: `liveReact.test.tsx`'s "is TRUE at
-`DETERMINE_FIRST_PLAYER` even with nothing on offer (display-only; D1 still gates clicks)" and its
-sibling gate cases, plus `FactionPicker.test.tsx` (the component's first test file, added by the
-earlier widening pass).
+Screenshots of the shipped surface, taken against a real two-seat Brood War game on a desktop
+(1440×900, 1280×720) and a landscape phone (852×393, 740×360), are in
+[`screenshots/setup-picker/`](./screenshots/setup-picker/).
 
-**`factionPickerModel.ts`** (`(catalog, view, choosable) → FactionCardModel[]`) is the whole
-feature's logic, and its central job is keeping **three independent facts apart** rather than
-conflating them into one "is this card usable" flag:
+#### 14.2.1 Mount gate and mode
 
-| Fact | `FactionCardModel` field | Source |
-|---|---|---|
-| Taken by whom | `takenBy: string \| undefined` | `view.players` — a seat gets an entry only once it has chosen a faction (decision D2 in the plan: `state.players` is genuinely incomplete during `CHOOSE_FACTIONS`, not a bug); the legal set is empty for every non-chooser and so can never answer "taken" |
-| Choosable right now | `choosable: boolean` | the caller-supplied `Set<Faction>` built from per-faction `matchChooseFaction` non-emptiness (D1) |
-| My turn at all | *(not a `FactionCardModel` field)* | computed once by the caller as `choosable.size > 0` — i.e. "any" card being choosable, independent of any one card's own flag |
+`FactionPicker` is mounted **unconditionally** by `HudOverlay` (the `BuildOverlay` discipline: a
+component that must observe a step transition cannot be mounted behind that step) and renders `null`
+unless `useFactionPickerActive()` (`src/live/liveReact.ts`) is true: live mode **and** the top frame
+is a `SetupFrame` at or before `CHOOSE_STAGE_I_LEADERSHIP_CARDS` in step order, **or** that frame
+carries an open Stage I roster, **or** the server is offering this seat a `ChooseFaction` or
+`ChooseLeadershipCard` right now. The step-order check is what keeps the surface up from the very
+first frame of a new game (`DETERMINE_FIRST_PLAYER`, before any seat's pick has been folded) across
+the zero-agency steps in between, with no unmount/remount as they flash past; the roster and
+legal-offer branches are independent so the gate cannot go stale behind the hand-copied step table.
+Mock mode never mounts anything (no mock fixture has a `SetupFrame`).
 
-`FactionCardModel.choosable` itself is `choosable.has(faction) && takenBy === undefined` — a card
-can be legal-if-I-had-a-turn but still show taken, and the model keeps that distinction explicit
-rather than collapsing it. `src/state/factions.test.ts` and `factionPickerModel.test.ts` pin the
-invariant `takenBy !== undefined ⇒ choosable === false`.
+Which surface shows is `factionPickerFlow.ts`'s `pickerMode(step, hasOpenRoster)`: `'leadership'`
+exactly when the step is `CHOOSE_STAGE_I_LEADERSHIP_CARDS` or the frame carries an open roster (the
+roster is the engine's own statement and outranks a lagging step mirror), `'faction'` otherwise. A
+base game never opens the step, so it never sees the leadership surface.
 
-**The confirm hop.** Clicking an available card does not submit immediately. `FactionPicker.tsx`'s
-`chooseFaction` awaits `state/confirmStore.ts`'s `requestConfirm({ title: 'Play as <Leader>
-(<Race>)?' })` and only calls `handleFactionCardClick` on `ok` — the existing request/render-split
-confirm modal (`hud/common/ConfirmModal.tsx`), not the console's `pendingConfirm`/editor path
-(`ChooseFaction` has no `editable` aspect to edit). `matchChooseFaction`
-(`src/live/commandBridge.ts`) is a plain structural filter — `c['@type'] === 'ChooseFaction' &&
-c.faction === gesture.faction` — never constructing a command; there is never more than one
-candidate for a given faction, so `handleFactionCardClick` submits directly with no chooser.
+#### 14.2.2 The faction surface
 
-**Colour.** The FALSE plan claim that "there is no faction accent colour" is corrected in
-[`../agents/tasks/iteration7/README.md`](../../agents/tasks/iteration7/README.md)'s D3 and
-[`01-setup-surface-inventory.md`](../../agents/tasks/iteration7/01-setup-surface-inventory.md)'s
-Gap 5 — see those corrections for the full account. As shipped: `src/state/factions.ts` already
-exported `FACTION_COLOR_BY_FACTION: Record<Faction, string>`, six entries sourced from
-`PLAYER_COLORS` (`palette.ts`) via `FACTION_COLOR_BY_SLUG`, with `factions.test.ts` asserting by
-set-equality that the six faction colors are exactly the six `PLAYER_COLORS` values — i.e. the six
-hexes are named in exactly one place. No `FACTION_ACCENT` table was added; the picker reuses this
-existing table. It is applied through a **new** CSS custom property, `--faction-card-accent`, set
-inline per card (`FactionCard.tsx`, `style={{ '--faction-card-accent': model.accent }}`) —
-deliberately **not** named `--faction-accent`, because that name is already a global `:root`
-property with a different, established meaning: "the local player's own faction colour"
-(`src/hud/useFactionTheme.ts`, which sets it from the viewer's own `heroArt`-derived faction and is
-consumed by `TopBar.css`'s active-phase highlight and `PlayBoundary.css`'s frame border). Reusing
-that name inside the picker would have shadowed a global meaning with a per-card one; the new,
-differently-named property keeps the two apart.
+A header (eyebrow, title, a status pill — *Your pick* in the accent colour, or *Waiting* — and one
+sentence of detail) over two panes:
 
-**Copy.** `factionCopy.ts` is hand-authored UI copy — `FACTION_COPY: Record<Faction, FactionCopy>`
-(`leaderName`, `blurb`, `ability`, `ruleId`) — explicitly **not** game data and never consulted by a
-gesture, matcher, or legality check (decision D4). Each `ability` line cites the `rulesEngine` rule
-it paraphrases (e.g. Terran → `MOB-BG-130`), and `factionCopy.test.ts` asserts every faction has an
-entry and every rule id matches the `XXX-BG-NNN`/`XXX-BW-NNN` citation pattern. The three numeric
-stat lines (starting units/workers/transports) are real catalog data, never typed out — read from
-`Catalog.startingForces` (a new per-faction projection, doc 01 Gap 3), which mirrors
-`sc-console/core`'s `CatalogIndex.startingUnits`/`startingWorkers`/`startingTransports`.
+- **The roster** (`FactionRoster.tsx`): six tiles in `FACTION_CARD_ORDER`'s fixed, race-grouped
+  order (`MENGSK, RAYNOR | OVERMIND, KERRIGAN | TASSADAR, ALDARIS` — never sorted by availability, so
+  a tile never moves under the pointer when another player takes one), grouped under three race
+  headings. A tile is a `radio` button: portrait thumbnail, leader name, and a status line
+  (*Available* in the faction colour, *Open*, *Taken · <player>*, *Your faction*). Pointing at a
+  tile only changes the detail pane — it never submits. Arrow keys walk the six tiles.
+- **The detail pane** (`FactionDetail.tsx`): the pointed-at faction at a readable size — the real
+  portrait (`/assets/portraits/<leader>.jpg`, 3:4, top-anchored), race eyebrow with the taken-by
+  chip, leader name underlined in the faction colour, `factionCopy.ts`'s blurb and faction-ability
+  paraphrase (each citing the rule it paraphrases), then the ruleset-dependent block: in a **base
+  game** the Faction Sheet's starting forces (`Catalog.startingForces`, `GAL-BG-140`/`150`) as
+  count-chips; under **Brood War** the faction's three **Stage I Leadership cards — the real scanned
+  faces** (§14.2.3) at a reference size, with the note that the starting forces are printed on the
+  card chosen later. The primary button, *Play as <Leader>*, is the commit: `handleFactionCardClick`
+  submits the legal `ChooseFaction` for that faction, verbatim. Pointing at a tile and pressing a
+  button that names what it does are the two deliberate steps — there is no further confirm dialog.
+  When the faction is taken the button reads *Taken by <player>*; when it is not this seat's turn,
+  *Waiting for another player…* (decision D1: the frame has no current-chooser field, so no name is
+  ever guessed); a faction that is untaken on my turn yet missing from the legal set (a legal cache
+  mid-refresh) reads *Not available right now* rather than promising a submit that would find no
+  candidate. The button is sticky to the pane's bottom edge, so it never scrolls out of reach when a
+  faction's text and cards outgrow the pane.
 
-**Card sizing and text scaling (defect fix — clipped ability text, all six cards, not just
-Overmind).** Cards originally sized text in fixed `px`/viewport units against a `max-width: 220px`
-card. Live feedback reported clipped ability text on the Overmind card specifically, but reading
-`FactionCard.css` shows the real cause was universal: every text size was independent of the card's
-own `max-width`, so card and text saturated at different viewport widths with nothing keeping them in
-proportion — Overmind's ability line was simply the first to overflow, not the only one that could.
-Fixed by (1) raising `max-width` 220px → 360px, and (2) switching every text size in the card body to
-a `cqw` (container-query width) `clamp()` against `container-type: inline-size` set on the card root
-— the same idiom `hud/common/Card.css`'s `.hud-card__face` already established for its own name/stat
-text — so text now scales with the *card's* own rendered width instead of the viewport's. **Soft race
-grouping.** Card order stays fixed (`FACTION_CARD_ORDER`, above); a wider gap plus a faint vertical
-hairline is added purely via `:nth-child(3)`/`:nth-child(5)` CSS position selectors, before the 3rd
-and 5th card, matching the fixed race-paired order — never a reorder, never a third field threaded
-through the model.
+Which faction the pane shows when nothing is pointed at is `defaultFocusedFaction`: the pointed-at
+faction if still on the roster, else the first choosable one, else the first untaken one, else the
+first. `factionPickerModel.ts` keeps the three facts a tile needs apart — *taken by whom*
+(`view.players`, decision D2: a seat gets a `players` entry only once it has chosen), *choosable
+right now* (the caller-supplied set from `useChoosableFactions()`), and *my turn at all*
+(`choosable.size > 0`, computed once by the caller) — and enforces `takenBy !== undefined ⇒
+choosable === false` by construction. Colour is `FACTION_COLOR_BY_FACTION` (`state/factions.ts`),
+applied per tile through `--faction-tile-accent` and per pane through `--faction-detail-accent` —
+never the global `--faction-accent`, which means the *local* player's faction.
 
-**The console-toggle occlusion fix.** The picker's `inset: 0` full-viewport overlay used to paint
-over `.console-toggle` (`src/console/ConsolePanel.css`) at a `z-index` below it, making the console
-unreachable while the picker was up — an audit-found defect distinct from, but reported alongside,
-the sizing fix. Fixed by raising `.console-toggle` to `--z-hud-pop` (40), the same layer the picker
-itself renders at, so the console stays reachable throughout `CHOOSE_FACTIONS` rather than being
-blocked until the step ends.
+A double-tap guard (`FactionSelect.tsx`) disables the button while a commit is in flight and
+releases it on the next roster change or after `SUBMIT_GUARD_MS`, whichever comes first (a rejected
+submit changes no state, so the timer is what re-arms it).
+
+#### 14.2.3 Leadership cards are the real scans
+
+A Leadership card is never drawn by this repo. `LeadershipCard.tsx` renders the shared `<Card>`
+(`hud/common/Card.tsx`, hookup guide §1.5) over the card's own `Catalog.cards` entry, so a
+Leadership card gets the app's one preview → hover/long-press enlarge path and on-demand image
+loading, exactly like a combat or event card; under the face sits a one-line caption — the printed
+name and, on the choice surface, the printed starting roster (`leadershipDeckModel.ts`'s
+`forcesLine`: *3× Marine · 2× Firebat · 7 workers · 1 transport*) — so a row of small cards is
+scannable, while the card itself is where the rules text is read.
+
+The faces come from the sibling `assets` repo: `main/<race>/<leader>/cards/lead/lead<stage>-<n>.jpg`
+(seven per leader — three Stage I, two Stage II, two Stage III — plus `lead<stage>bg.jpg`, that
+stage's card back). `src/live/projection/leadershipCardArtManifest.ts` is the single source of
+truth for which scan is which printed card: **the file number is not the engine index** (Mengsk's
+`lead1-1.jpg` is *The Sons Of Korhal*, engine index 2; Tassadar's `lead3-1.jpg` is *Ultimate
+Sacrifice*, index 1), so every one of the 42 entries names its `sourceFile` and the `printedName`
+it was verified against face by face. `scripts/prep-assets.mjs` copies them to
+`public/assets/cards/leadership/<leader>/<stageDir>-<index>.jpg` (engine index, 0-based) and
+`back-<stageDir>.jpg`; `leadershipCardArtManifest.test.ts` cross-checks the table against the
+copied tree and, when `../assets` is checked out, the source tree. Art is resolved by the wire
+`(faction, stage, index)` triple, never by printed name — one scan is worded differently from the
+engine (`GLIMPSE THE FUTURE` vs. `Glimpse Of The Future`).
+
+`projectCatalog.ts` registers every card in `Catalog.cards` under `uiLeadershipCardId(faction,
+stage, index)` — a third, disjoint id namespace (`LEADERSHIP_CARD_ID_OFFSET`, 2 000 000, packing
+the triple positionally) beside the raw combat/technology ids and the event range — and publishes
+`Catalog.leadershipCards` (per faction, all stages, catalog order: `LeadershipCardInfo` with the
+`cardId`, printed name and text, starting roster, traits and `extraChoice`, see §14.2.5) and
+`Catalog.leadershipCardBacks` (per faction and stage). `leadershipDeckModel.ts` filters a faction's
+cards to one stage and groups the printed roster by name (`groupStartingUnits`, shared with the
+faction sheet's line); the deck is `undefined` for a catalog with no `leadershipCards` map at all
+(a stub), the honest absence.
+
+Sizes are `leadershipCardSizes.ts`'s pure functions of the viewport (`bottomCardSizes.ts`'s idiom —
+a `<Card>` takes a px number and cannot read a media query): the choice cards are as tall as the
+room between header and Commit button allows (60% of the viewport height on a desktop, 52% on a
+phone-sized one), capped so three fit in one row on a desktop and clamped to [120, 440]px; the
+preview cards are 13% of the viewport width in [110, 230]px. On a phone a row that does not fit
+scrolls, snapping per card.
+
+#### 14.2.4 The leadership surface
+
+Once every faction is picked the engine folds `ASSEMBLE_EVENT_DECK`, opens
+`CHOOSE_STAGE_I_LEADERSHIP_CARDS` and puts a `PendingLeadershipChoice` on the frame — `(stage,
+committed, awaiting, deferred, resolutions)`, api-reference §8.2. `src/live/setupLeadership.ts` is
+the one place that field is read: `pendingLeadershipChoice(view)` narrows it off the top
+`SetupFrame` (the server encodes the engine record generically, so the field is on every wire frame
+even though `sc-console/core`'s `SetupFrame` *type* predates it — the module widens the type by
+that one optional field and invents nothing), and `leadershipChoiceInfo(view)` turns it into the
+`hud/**`-safe `LeadershipChoiceInfo`: the stage, `viewer` (`view.player`), a seating-order `roster`
+of `{player, committed}`, `awaitingMe`, and `myCommittedCard`. **Who has committed is derived from
+`awaiting`/`deferred`, never from `committed`**: `PlayerView.withoutHiddenLeadershipChoices`
+(rulesEngine, `LEAD-BW-020`, Decision D3) blanks every `committed`/`resolutions` entry but the
+viewer's own before the view leaves the server, so `committed` holds at most my own card. The same
+module reads `isBroodWarRuleset` (`GameState.ruleset.broodWar` — the engine's own switch, never
+inferred from the catalog, which carries the card library under both rulesets) and `localFaction`
+(my own `players` entry). Four hooks in `liveReact.ts` expose these to `hud/**`:
+`useLeadershipChoice()`, `useChoosableLeadershipCards()` (the legal `ChooseLeadershipCard`s, keyed
+by `leadershipCardKey` — `engine/types.ts`'s one string spelling of the triple, shared by both
+sides of the boundary), `useBroodWarRuleset()`, `useLocalFaction()`.
+
+`LeadershipSelect.tsx` shows my own faction's three Stage I cards at the choice size (during this
+step a player may look at his own deck only, `LEAD-BW-090` — browsing the others happens on the
+faction surface before it), a seat roster, and the Commit button. The seat roster is one chip per
+seat in seating order with that seat's committed card as a miniature: **face-down** — the seat's own
+faction's Stage I card back (`Catalog.leadershipCardBacks`) — for everyone but me, since the server
+redacts their choice until the reveal; **face-up** for my own; an empty slot while a seat is still
+choosing. Clicking a card selects it (a ring in the faction colour; hovering or long-pressing still
+enlarges it to read); *Commit "<name>"* submits the legal `ChooseLeadershipCard` for it, verbatim
+(`handleLeadershipCardCommit` → `matchChooseLeadershipCard`, `src/live/commandBridge.ts`, a
+structural filter on the composite `LeadershipCardId`). After my commit the surface stays up with my
+card ringed and marked *Committed*, the other two receding, the header counting the seats still
+choosing; when the last seat commits the engine reveals and resolves every card
+(`LeadershipCardsRevealed`) and moves to `DRAW_PLANETS`, and the picker is gone.
+
+#### 14.2.5 What is choosable, and the two cards that need more than a click
+
+`leadershipChoiceModel.ts`'s `leadershipChoiceCards(deck, choosableKeys, roster)` gives every card
+one of five states, keeping *offered* (the legal set), *why not offered* (the card's own
+`extraChoice`) and *committed* (my own, redaction-safe) apart: `choosable` — the roster awaits me
+and the server lists a `ChooseLeadershipCard` for the card; `committed` — my own committed card;
+`consoleOnly` — awaiting me but never offered bare because the card's commit needs a mandatory
+`LeadershipCardResolution`; `unavailable` — awaiting me, not offered, no resolution to blame (a
+mechanic the engine has not authored yet, or a legal cache still catching up); `inert` — not mine
+to act on (I have committed another card, the roster doesn't await me, or there is no roster — the
+faction-detail preview). `extraChoice` is derived once, in `projectCatalog.ts`, from the card's
+first effect kind (api-reference §9.2): `'mandatory'` for *Storage Facilities*
+(`GrantsResourceTokensAtGameStartAndEachRegroupingPhase` — its game-start token grant is not
+optional, so `LeadershipDecider.validResolution` refuses a bare commit and `LegalCommandGenerator`
+never offers one), `'optional'` for *Emperor Arcturus I* (both printed powers are independently
+optional, so a bare commit is legal and declines them), `'none'` for the other sixteen. It is
+display-only: the legal set alone decides what is clickable; `extraChoice` only lets the picker say
+*why* a card is missing from it.
+
+What the player sees: *Storage Facilities* is dimmed with a **Console only** badge and the line
+*Needs a resource-token choice the board cannot compose yet — commit this card from the console*;
+*Emperor Arcturus I* is choosable, with the line *Committing here declines its optional powers
+(choosing starting planets, passing the first-player token) — use the console to exercise them*. Both
+are recorded as open limitations in [`10-known-limitations.md`](./10-known-limitations.md): the
+board never assembles a `ChooseLeadershipCard` client-side (hookup guide §3.1), so a resolution
+form is the missing piece, not a rule the client should learn.
+
+#### 14.2.6 Phone
+
+The phone branch (`hud/common/phoneViewport.ts`'s one media query, registered in
+`phoneViewport.test.ts`) is a composition change, not a scaling: the roster column becomes a
+horizontal chip strip above the detail pane (race headings collapse to dividers), the portrait
+becomes a thumbnail beside the text, the card rows become snap scrollers, the Commit button spans
+the width, and the seat miniatures shrink. Type is set in absolute sizes × `--ui-font-scale`
+throughout — never as a fraction of a card's width — and whatever does not fit scrolls rather than
+shrinking below legibility.
+
+#### 14.2.7 Tests
+
+`factionPickerModel.test.ts` (the three facts and the taken ⇒ not-choosable invariant),
+`factionPickerFlow.test.ts` (mode, default focus, status and button copy),
+`leadershipDeckModel.test.ts` (stage filter, order, `cardId`, roster grouping, traits, `forcesLine`),
+`leadershipChoiceModel.test.ts` (the five states and their hints), `leadershipCardSizes.test.ts`,
+`factionCopy.test.ts`, and the DOM-level `FactionPicker.test.tsx` (mount safety, the mock gate, both
+surfaces on real-shaped wire frames, real `<Card>` faces in both rows, the face-down opponent chip,
+selection and the Commit button). On the live side: `setupLeadership.test.ts` (the wire reader,
+redaction-safe derivation, `viewer`), `liveReact.test.tsx` (the widened gate and the four hooks),
+`commandBridge.test.ts` (`matchChooseLeadershipCard`), `liveGestures.test.ts`
+(`handleLeadershipCardCommit`), `projectCatalog.test.ts` (`leadershipCards`, `extraChoice`, the id
+namespace, `Catalog.cards` registration, the backs) and `leadershipCardArtManifest.test.ts`.
 
 ### 14.3 The shared `resolveSceneDropTarget` extraction and the new setup `DragKind`s
 

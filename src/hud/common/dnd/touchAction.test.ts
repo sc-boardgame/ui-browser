@@ -289,6 +289,10 @@ const SCROLL_CONTAINERS: Array<{ file: string; selector: string; value: RegExp; 
   // of the panel. Registered here because this sweep's whole purpose is that a NEW scroll container
   // cannot appear without a touch-action decision — it caught this one on its first run.
   { file: 'hud/build/BuildOverlay.css', selector: '.staging-modal__resource-values', value: /pan-x/, note: 'Staging Requested/Available readout — horizontal only' },
+  { file: 'hud/setup/FactionPicker.css', selector: '.faction-roster', value: /pan-y/, note: 'Setup picker — the faction roster column (a horizontal pan-x strip in its phone rule)' },
+  { file: 'hud/setup/FactionPicker.css', selector: '.faction-detail', value: /pan-y/, note: 'Setup picker — the faction detail pane, vertical' },
+  { file: 'hud/setup/FactionPicker.css', selector: '.faction-detail__deck', value: /pan-x/, note: 'Setup picker — the Stage I preview card row, horizontal' },
+  { file: 'hud/setup/FactionPicker.css', selector: '.leadership-select__cards', value: /pan-x pan-y/, note: 'Setup picker — the Stage I choice row: three faces side by side, scrolls both ways on a phone' },
 ]
 
 type Axis = 'x' | 'y'

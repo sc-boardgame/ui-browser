@@ -27,6 +27,7 @@ import type { ProjectionIndex } from '../../live/projection/projectView'
 import { mockCatalog } from '../../engine/fixtures/catalog'
 import { mockPlayerView } from '../../engine/fixtures/playerView'
 import type { Catalog, LeadershipCardInfo } from '../../engine/types'
+import { cardId } from '../../engine/types'
 import { PopLayerProvider } from '../common/PopLayer'
 import { FactionPicker } from './FactionPicker'
 import { HINT_CONSOLE_ONLY } from './leadershipChoiceModel'
@@ -46,7 +47,11 @@ function idx(): ProjectionIndex {
   }
 }
 
-function setupView(step: string, extra: Record<string, unknown> = {}, broodWar = false): WirePlayerView {
+function setupView(
+  step: string,
+  extra: Record<string, unknown> = {},
+  broodWar = false,
+): WirePlayerView {
   return {
     player: 'p1',
     state: {
@@ -81,16 +86,29 @@ const determineFirstPlayerView = () => setupView('DETERMINE_FIRST_PLAYER')
 function leadershipView(awaiting: string[] = ['p1', 'p2']): WirePlayerView {
   return setupView(
     'CHOOSE_STAGE_I_LEADERSHIP_CARDS',
-    { pendingLeadershipChoice: { stage: 'I', committed: [], awaiting, deferred: [], resolutions: [] } },
+    {
+      pendingLeadershipChoice: {
+        stage: 'I',
+        committed: [],
+        awaiting,
+        deferred: [],
+        resolutions: [],
+      },
+    },
     true,
   )
 }
 
-function raynorCard(index: number, name: string, over: Partial<LeadershipCardInfo> = {}): LeadershipCardInfo {
+function raynorCard(
+  index: number,
+  name: string,
+  over: Partial<LeadershipCardInfo> = {},
+): LeadershipCardInfo {
   return {
     faction: 'RAYNOR',
     stage: 'I',
     index,
+    cardId: cardId(2_000_100 + index),
     name,
     text: `${name} text.`,
     startingUnits: ['marine'],
@@ -104,14 +122,34 @@ function raynorCard(index: number, name: string, over: Partial<LeadershipCardInf
   }
 }
 
+const RAYNOR_DECK = [
+  raynorCard(0, 'Covert Operations'),
+  raynorCard(1, 'Storage Facilities', { extraChoice: 'mandatory' }),
+  raynorCard(2, "Raynor's Raiders", { specialVictoryTrait: true }),
+]
+
 const CATALOG_WITH_LEADERSHIP: Catalog = {
   ...mockCatalog,
+  // The faces `<Card>` renders — real public paths, exactly as `projectCatalog` registers them.
+  cards: {
+    ...mockCatalog.cards,
+    ...Object.fromEntries(
+      RAYNOR_DECK.map((c) => [
+        c.cardId,
+        { id: c.cardId, name: c.name, art: `/assets/cards/leadership/jimraynor/1-${c.index}.jpg` },
+      ]),
+    ),
+  },
+  leadershipCardBacks: {
+    RAYNOR: { I: '/assets/cards/leadership/jimraynor/back-1.jpg' },
+    MENGSK: {},
+    KERRIGAN: { I: '/assets/cards/leadership/queenofblades/back-1.jpg' },
+    OVERMIND: {},
+    ALDARIS: {},
+    TASSADAR: {},
+  },
   leadershipCards: {
-    RAYNOR: [
-      raynorCard(0, 'Covert Operations'),
-      raynorCard(1, 'Storage Facilities', { extraChoice: 'mandatory' }),
-      raynorCard(2, "Raynor's Raiders", { specialVictoryTrait: true }),
-    ],
+    RAYNOR: RAYNOR_DECK,
     MENGSK: [],
     KERRIGAN: [],
     OVERMIND: [],
@@ -199,7 +237,9 @@ describe('<FactionPicker> — the faction surface', () => {
   })
 
   it('the detail pane defaults to the choosable faction and its button names the leader', () => {
-    seed(chooseFactionsView(), [cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'TASSADAR' })])
+    seed(chooseFactionsView(), [
+      cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'TASSADAR' }),
+    ])
     mount()
 
     expect(document.querySelector('.faction-detail__leader')?.textContent).toBe('Tassadar')
@@ -209,14 +249,18 @@ describe('<FactionPicker> — the faction surface', () => {
   })
 
   it('pointing at another tile only changes the detail pane — it never submits', () => {
-    seed(chooseFactionsView(), [cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'TASSADAR' })])
+    seed(chooseFactionsView(), [
+      cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'TASSADAR' }),
+    ])
     mount()
 
     act(() => {
       document.querySelector<HTMLButtonElement>('.faction-tile[data-faction="OVERMIND"]')!.click()
     })
     expect(document.querySelector('.faction-detail__leader')?.textContent).toBe('The Overmind')
-    expect(document.querySelector('.faction-tile--focused')?.getAttribute('data-faction')).toBe('OVERMIND')
+    expect(document.querySelector('.faction-tile--focused')?.getAttribute('data-faction')).toBe(
+      'OVERMIND',
+    )
     // Not offered to me right now ⇒ the button is inert, and says why.
     const button = document.querySelector<HTMLButtonElement>('.faction-picker__action')!
     expect(button.disabled).toBe(true)
@@ -240,8 +284,12 @@ describe('<FactionPicker> — the faction surface', () => {
 
     expect(document.querySelectorAll('.faction-tile--choosable')).toHaveLength(0)
     expect(document.querySelector('.faction-picker__status')?.textContent).toBe('Waiting')
-    expect(document.querySelector('.faction-picker__detail')?.textContent).toMatch(/another player/i)
-    expect(document.querySelector<HTMLButtonElement>('.faction-picker__action')!.disabled).toBe(true)
+    expect(document.querySelector('.faction-picker__detail')?.textContent).toMatch(
+      /another player/i,
+    )
+    expect(document.querySelector<HTMLButtonElement>('.faction-picker__action')!.disabled).toBe(
+      true,
+    )
   })
 
   it('base game: the detail pane shows the faction sheet forces, not a Leadership deck', () => {
@@ -249,24 +297,38 @@ describe('<FactionPicker> — the faction surface', () => {
     seed(chooseFactionsView(), [cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' })])
     mount()
 
-    expect(document.querySelector('.faction-detail__section-title')?.textContent).toBe('Starting forces')
-    expect(document.querySelectorAll('.lcard')).toHaveLength(0)
+    expect(document.querySelector('.faction-detail__section-title')?.textContent).toBe(
+      'Starting forces',
+    )
+    expect(document.querySelectorAll('.lead-card')).toHaveLength(0)
   })
 
-  it('Brood War: the detail pane previews the pointed-at faction’s three Stage I cards, read-only', () => {
+  it('Brood War: the detail pane previews the pointed-at faction’s three Stage I cards as REAL faces, read-only', () => {
     useGameStore.getState().seed(NOBODY_SEATED, CATALOG_WITH_LEADERSHIP)
-    seed(setupView('CHOOSE_FACTIONS', {}, true), [cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' })])
+    seed(setupView('CHOOSE_FACTIONS', {}, true), [
+      cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' }),
+    ])
     mount()
 
-    expect(document.querySelector('.faction-detail__section-title')?.textContent).toBe('Stage I Leadership cards')
-    const cards = document.querySelectorAll('.lcard--compact')
+    expect(document.querySelector('.faction-detail__section-title')?.textContent).toBe(
+      'Stage I Leadership cards',
+    )
+    const cards = document.querySelectorAll('.faction-detail__deck .lead-card')
     expect(cards).toHaveLength(3)
-    expect([...cards].map((c) => c.querySelector('.lcard__name')?.textContent)).toEqual([
+    expect([...cards].map((c) => c.querySelector('.lead-card__name')?.textContent)).toEqual([
       'Covert Operations',
       'Storage Facilities',
       "Raynor's Raiders",
     ])
-    expect(document.querySelectorAll('.lcard button, button.lcard')).toHaveLength(0)
+    // Each is the shared <Card> over the card's own Catalog.cards entry — never a drawn stand-in.
+    const faces = [...document.querySelectorAll('.faction-detail__deck .lead-card .hud-card')]
+    expect(faces).toHaveLength(3)
+    expect(faces.map((f) => f.getAttribute('aria-label'))).toEqual([
+      'Covert Operations',
+      'Storage Facilities',
+      "Raynor's Raiders",
+    ])
+    expect(document.querySelectorAll('.faction-detail__deck [role="radio"]')).toHaveLength(0)
   })
 
   it('stays up through ASSEMBLE_EVENT_DECK (which flashes past) and disappears at DRAW_PLANETS', () => {
@@ -284,7 +346,9 @@ describe('<FactionPicker> — the faction surface', () => {
 
 describe('<FactionPicker> — a brand-new game, before the first command is decided', () => {
   it('renders the roster while the frame still reads DETERMINE_FIRST_PLAYER, with the offered faction choosable', () => {
-    seed(determineFirstPlayerView(), [cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' })])
+    seed(determineFirstPlayerView(), [
+      cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' }),
+    ])
     mount()
 
     expect(document.querySelectorAll('.faction-tile')).toHaveLength(6)
@@ -313,17 +377,49 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
     useGameStore.getState().seed(NOBODY_SEATED, CATALOG_WITH_LEADERSHIP)
   })
 
+  it("an opponent's committed card is face-DOWN in their own faction's Stage I back — the server redacts it, so nothing else would be honest", () => {
+    // p2 has taken KERRIGAN (a seated player with real heroArt) and committed; I am still choosing.
+    useGameStore.getState().seed(
+      {
+        ...NOBODY_SEATED,
+        players: [
+          {
+            ...mockPlayerView.players[0]!,
+            id: 'p2' as never,
+            heroArt: '/assets/heroes/queenofblades.png',
+          },
+        ],
+      },
+      CATALOG_WITH_LEADERSHIP,
+    )
+    seed(leadershipView(['p1']), [CHOOSE_COVERT])
+    mount()
+
+    const committedSeat = document.querySelector('.leadership-select__seat--committed')!
+    expect(committedSeat.textContent).toContain('p2')
+    const back = committedSeat.querySelector<HTMLImageElement>('.hud-cardback img')
+    expect(back?.getAttribute('src')).toBe('/assets/cards/leadership/queenofblades/back-1.jpg')
+    expect(committedSeat.querySelector('.hud-card')).toBeNull()
+  })
+
   it('switches to my own Stage I deck at full size once the roster opens, marking the offered cards choosable and the mandatory-resolution card console-only', () => {
     seed(leadershipView(), [CHOOSE_COVERT, CHOOSE_RAIDERS])
     mount()
 
     expect(document.querySelector('.faction-picker--leadership')).not.toBeNull()
     expect(document.querySelectorAll('.faction-tile')).toHaveLength(0)
-    const cards = document.querySelectorAll('.lcard--full')
+    const cards = document.querySelectorAll('.leadership-select__cards .lead-card')
     expect(cards).toHaveLength(3)
-    expect(document.querySelectorAll('.lcard--choosable')).toHaveLength(2)
-    expect(document.querySelector('.lcard--consoleOnly .lcard__hint')?.textContent).toBe(HINT_CONSOLE_ONLY)
-    expect(document.querySelector('.faction-picker__title')?.textContent).toBe('Choose your Stage I Leadership card')
+    expect(
+      document.querySelectorAll('.leadership-select__cards .lead-card .hud-card'),
+    ).toHaveLength(3)
+    expect(document.querySelectorAll('.lead-card--choosable')).toHaveLength(2)
+    expect(document.querySelector('.lead-card--consoleOnly .lead-card__hint')?.textContent).toBe(
+      HINT_CONSOLE_ONLY,
+    )
+    expect(document.querySelector('.faction-picker__title')?.textContent).toBe(
+      'Choose your Stage I Leadership card',
+    )
   })
 
   it('Commit stays disabled until a choosable card is selected, then names the card', () => {
@@ -333,11 +429,18 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
     const button = document.querySelector<HTMLButtonElement>('.faction-picker__action')!
     expect(button.disabled).toBe(true)
     act(() => {
-      ;[...document.querySelectorAll<HTMLButtonElement>('.lcard--full')][2]!.click()
+      ;[
+        ...document.querySelectorAll<HTMLElement>('.leadership-select__cards .lead-card'),
+      ][2]!.click()
     })
     expect(button.disabled).toBe(false)
-    expect(button.textContent).toBe('Commit “Raynor\'s Raiders”')
-    expect(document.querySelector('.lcard--selected .lcard__name')?.textContent).toBe("Raynor's Raiders")
+    expect(button.textContent).toBe("Commit “Raynor's Raiders”")
+    expect(document.querySelector('.lead-card--selected .lead-card__name')?.textContent).toBe(
+      "Raynor's Raiders",
+    )
+    expect(document.querySelector('.lead-card--selected')?.getAttribute('aria-checked')).toBe(
+      'true',
+    )
   })
 
   it('a console-only card does not become selected when clicked', () => {
@@ -345,10 +448,14 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
     mount()
 
     act(() => {
-      ;[...document.querySelectorAll<HTMLButtonElement>('.lcard--full')][1]!.click()
+      ;[
+        ...document.querySelectorAll<HTMLElement>('.leadership-select__cards .lead-card'),
+      ][1]!.click()
     })
-    expect(document.querySelector('.lcard--selected')).toBeNull()
-    expect(document.querySelector<HTMLButtonElement>('.faction-picker__action')!.disabled).toBe(true)
+    expect(document.querySelector('.lead-card--selected')).toBeNull()
+    expect(document.querySelector<HTMLButtonElement>('.faction-picker__action')!.disabled).toBe(
+      true,
+    )
   })
 
   it('after my commit: my card is marked, no Commit button, and the seat roster shows who is still choosing', () => {
@@ -370,10 +477,21 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
     )
     mount()
 
-    expect(document.querySelector('.lcard--committed .lcard__name')?.textContent).toBe('Covert Operations')
+    expect(document.querySelector('.lead-card--committed .lead-card__name')?.textContent).toBe(
+      'Covert Operations',
+    )
     expect(document.querySelector('.faction-picker__action')).toBeNull()
     expect(document.querySelector('.faction-picker__status')?.textContent).toBe('Committed')
     expect(document.querySelectorAll('.leadership-select__seat--committed')).toHaveLength(1)
-    expect(document.querySelector('.faction-picker__detail')?.textContent).toBe('Committed. Waiting for 1 more player to choose…')
+    // My own committed card shows face-up in my seat chip; the other seat, still choosing, an empty slot.
+    expect(
+      document
+        .querySelector('.leadership-select__seat--committed .hud-card')
+        ?.getAttribute('aria-label'),
+    ).toBe('Covert Operations')
+    expect(document.querySelectorAll('.leadership-select__seat-slot')).toHaveLength(1)
+    expect(document.querySelector('.faction-picker__detail')?.textContent).toBe(
+      'Committed. Waiting for 1 more player to choose…',
+    )
   })
 })

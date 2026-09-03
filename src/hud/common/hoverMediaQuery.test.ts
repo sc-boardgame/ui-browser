@@ -144,7 +144,10 @@ const HOVER_RULES: Array<{ file: string; selector: string }> = [
   // attributes, which touch devices reach without a hover state to get stuck in. That negative is
   // asserted directly by `playerCardLayout.test.ts`, so this sweep losing a row cannot hide an
   // unguarded rule quietly coming back.
-  { file: 'hud/setup/FactionCard.css', selector: '.faction-card--choosable:hover' },
+  { file: 'hud/setup/FactionPicker.css', selector: '.faction-tile:hover' },
+  { file: 'hud/setup/FactionPicker.css', selector: '.faction-picker__action:not(:disabled):hover' },
+  { file: 'hud/setup/LeadershipCard.css', selector: '.lead-card--selectable:hover .lead-card__art' },
+  { file: 'hud/setup/LeadershipCard.css', selector: '.lead-card__read:hover' },
   { file: 'hud/top/TopBar.css', selector: '.hud-topbar__menu-popover-item:hover' },
   { file: 'join/JoinFailed.css', selector: '.join-failed__link:hover' },
   { file: 'live/hud/CommandsArea.css', selector: '.live-commands__row:hover' },
@@ -189,7 +192,7 @@ describe('M5 sweep — a `hover: hover` device resolves every wrapped rule ident
 
 describe('M5 — the three split :hover/:focus-visible pairs keep :focus-visible UNGATED', () => {
   const SPLIT_PAIRS: Array<{ file: string; selector: string }> = [
-    { file: 'hud/setup/FactionCard.css', selector: '.faction-card--choosable:focus-visible' },
+    { file: 'hud/setup/FactionPicker.css', selector: '.faction-tile:focus-visible' },
     { file: 'hud/top/TopBar.css', selector: '.hud-topbar__menu-popover-item:focus-visible' },
     { file: 'join/JoinFailed.css', selector: '.join-failed__link:focus-visible' },
   ]

@@ -382,6 +382,30 @@ rather than invent one. `moduleComponentCounts` stays empty for the same reason 
 09 §8): it is that map's direct sibling (same `moduleCatalogKey` space) and mock has no live `legal`
 list to make either truthful.
 
+### Setup picker additions — `SetupStep`, `LeadershipCardInfo`, `Catalog.leadershipCards`/`leadershipCardBacks`
+
+`SetupStep` gains `CHOOSE_STAGE_I_LEADERSHIP_CARDS` (Brood War, `SET-BW-075`, between
+`ASSEMBLE_EVENT_DECK` and `DRAW_PLANETS`) — a step the engine already puts on the wire but
+`sc-console/core`'s own copy of the union does not list, so this repo's mirror is a superset of the
+wire type. `Stage` (`'I' | 'II' | 'III'`) mirrors the wire enum.
+
+`LeadershipCardInfo` is one printed Brood War Leadership card, projected for display
+(`projectCatalog.ts`): `faction`/`stage`/`index` (together the wire `LeadershipCardId`), `cardId`
+(its entry in `Catalog.cards` — a ui id in the Leadership namespace, `uiLeadershipCardId`, so the
+shared `<Card>` renders the real scan), `name`, `text`, the Stage I starting roster
+(`startingUnits` as raw `UnitDefId`s, `startingWorkers`, `startingTransports`), the three printed
+traits, and `extraChoice` (`'none' | 'optional' | 'mandatory'` — whether committing the card needs a
+`LeadershipCardResolution`, derived from its first effect kind; display-only). `leadershipCardKey`
+is the one shared string spelling of the id triple (`"RAYNOR|I|0"`).
+
+`Catalog.leadershipCards?: Record<Faction, LeadershipCardInfo[]>` — every card, per faction, all
+stages, catalog order; `Catalog.leadershipCardBacks?: Record<Faction, Partial<Record<Stage,
+string>>>` — each faction's stage card-back art. Both optional for the same reason
+`startingForces` is: mock mode never shows the picker. `Catalog.cards` additionally carries every
+Leadership card under its namespaced id (`LEADERSHIP_CARD_ID_OFFSET`, 2 000 000), with `art`
+resolved by id through `leadershipCardArtManifest.ts`. See
+[`14-setup-phase.md`](./14-setup-phase.md) §14.2.3.
+
 ### Iteration 11 additions — `eventCardsInHand` / `pendingEventCardResolution`
 
 Two new optional `LocalPlayerState` fields, added for [`16-event-cards.md`](./16-event-cards.md)'s

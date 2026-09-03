@@ -155,6 +155,31 @@
 | `src/live/projection/unitDefSpaces.test.ts` | **NEW (the id-space fix, `b8ae652`)** pins that `Catalog.units`' key and `BuildingTrack.units[].unitDefId` are the same string for the same unit, across all races/leaders — the regression guard against the two id spaces drifting apart again |
 | `src/console/screenSelection.test.ts` (extended) | **(the `flow.stack` fix, `b8ae652`)** the two order-stack fixtures now list the active frame at the HEAD of `flow.stack`, matching the corrected convention (see [`08-deviations.md`](./08-deviations.md) and the sibling `sc-console/core` fix, commit `512b40c`) — was inverted before this fix, invisible because the pre-fix fixtures happened to be single-frame |
 
+### The Setup picker (faction roster + detail pane, Brood War Stage I Leadership cards) — test files
+
+Measured with this work in place: **341 test files / 7604 tests, all passing** (`npx vitest run`, with
+the sibling `assets` checkout absent — `scripts/buildArtCrop.test.ts` and
+`src/hud/build/moduleBaseFrontCrop.test.ts` read the raw marker scans from `../assets/main/` when
+that directory exists and need real, LFS-materialised files there, not pointers).
+
+
+| File | Covers |
+|---|---|
+| `src/hud/setup/factionPickerModel.test.ts` | `factionCardModels`: fixed race-grouped order, `takenBy` from `view.players` (never from the default-leader fallback), the `takenBy ⇒ !choosable` invariant, portrait paths through the shared slug table, starting-force grouping and honest absence |
+| `src/hud/setup/factionPickerFlow.test.ts` | `pickerMode` (faction vs. leadership, the roster outranking a lagging step), `defaultFocusedFaction` (pointed-at → first choosable → first untaken → first), the status copy (never names a player), `factionActionLabel`'s four states |
+| `src/hud/setup/leadershipDeckModel.test.ts` | `leadershipDeck`: honest `undefined` for a catalog with no card table, `[]` for a faction/stage with none, stage filter and catalog order, `leadershipCardKey`s, `cardId` pass-through, roster grouping by name via `Catalog.units`, trait derivation (Special Victory/Hero imply staying in play), `forcesLine` |
+| `src/hud/setup/leadershipChoiceModel.test.ts` | `leadershipChoiceCards`: the five states (`choosable`/`committed`/`consoleOnly`/`unavailable`/`inert`) and their hints, a commit winning over a stale legal set, no reordering; `seatsStillChoosing` |
+| `src/hud/setup/leadershipCardSizes.test.ts` | `leadershipChoiceCardWidthPx` (height-bound vs. width-bound, clamps, the phone case) and `leadershipPreviewCardWidthPx` |
+| `src/hud/setup/factionCopy.test.ts` | Every faction has copy; every ability cites a rule id in the `XXX-BG-NNN`/`XXX-BW-NNN` shape; the two leaders of a race share their ability text |
+| `src/hud/setup/FactionPicker.test.tsx` (jsdom) | Mount safety in mock and pre-projection live mode; the mock gate; the faction surface (six radio tiles, the offered one choosable, detail pane defaults and its button, pointing never submits, no guessed portrait path, base-game forces vs. Brood War preview of real `<Card>` faces, staying up through `ASSEMBLE_EVENT_DECK` and gone at `DRAW_PLANETS`); the leadership surface (three real faces, choosable/console-only states, selection enabling Commit, a console-only card never selecting, my committed card face-up in my seat chip, an opponent's face-DOWN in their faction's back) |
+| `src/live/setupLeadership.test.ts` | `pendingLeadershipChoice` off the top `SetupFrame` (null outside the step / on other frames), `leadershipChoiceInfo` (seating-order roster derived from `awaiting`/`deferred`, never from the redacted `committed`; `awaitingMe`; `myCommittedCard`; `viewer`), `isBroodWarRuleset`, `localFaction` |
+| `src/live/liveReact.test.tsx` (extended) | `useFactionPickerActive` through the Stage I step, on an open roster with a lagging step, and on a bare offer; `useChoosableLeadershipCards`, `useLeadershipChoice`, `useBroodWarRuleset`, `useLocalFaction` — each empty/null in mock mode |
+| `src/live/commandBridge.test.ts` (extended) | `matchChooseLeadershipCard`: exact `(faction, stage, index)` match, empty for anything not offered, the candidate is the legal entry itself |
+| `src/live/liveGestures.test.ts` (extended) | `handleLeadershipCardCommit`: mock mode inert; live mode submits the offered command verbatim without the console confirm; an unoffered card submits nothing |
+| `src/live/projection/projectCatalog.test.ts` (extended) | `Catalog.leadershipCards` (every faction, catalog order, every printed field, `cardId`), `extraChoice` from the first effect kind, `Catalog.cards` registration with art resolved by id (not by printed name) and `undefined` off the manifest, the disjoint/injective id namespace, `Catalog.leadershipCardBacks` |
+| `src/live/projection/leadershipCardArtManifest.test.ts` | The 42-entry table is the printed set exactly once each; every entry names a scan of its own stage; the two `main/`-scanned decks' own numbering is recorded rather than assumed; path schemes; every public face and back exists; when `../assets` is checked out, every source file exists |
+| `src/hud/common/phoneViewport.test.ts`, `hoverMediaQuery.test.ts`, `dnd/touchAction.test.ts` (registries) | `FactionPicker.css` is a declared phone-branch stylesheet; its `:hover` rules and `LeadershipCard.css`'s are gated on `(hover: hover)` with `.faction-tile:focus-visible` ungated; its four scroll containers (`.faction-roster`, `.faction-detail`, `.faction-detail__deck`, `.leadership-select__cards`) declare the axes they scroll |
+
 ### Issue #9 (sc-boardgame/ui-browser#9) — new/extended test files
 
 PR #10 (`fix/issue9-special-build-discount`) took the suite from 117 files / 2130 tests to 118

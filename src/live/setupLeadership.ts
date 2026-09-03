@@ -63,6 +63,8 @@ export function pendingLeadershipChoice(view: WirePlayerView): WirePendingLeader
 /** The `hud/**`-safe summary of an open roster. */
 export interface LeadershipChoiceInfo {
   stage: Stage
+  /** The viewer's own `PlayerId` (`view.player`) — which seat of `roster` is "me". */
+  viewer: string
   /** Every seat in seating order (`flow.turnOrder`) with whether it has committed — the public
    *  half of the roster, derived from `awaiting`/`deferred` (see the header on redaction). */
   roster: { player: string; committed: boolean }[]
@@ -86,6 +88,7 @@ export function leadershipChoiceInfo(view: WirePlayerView): LeadershipChoiceInfo
   const mine = (pending.committed ?? []).find((entry) => entry.key === view.player)
   return {
     stage: pending.stage,
+    viewer: view.player,
     roster,
     awaitingMe: awaiting.has(view.player),
     myCommittedCard: mine

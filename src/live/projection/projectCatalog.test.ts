@@ -6,7 +6,9 @@ import type { Race } from '../../engine/types'
 import {
   projectCatalog,
   EVENT_CARD_ID_OFFSET,
+  LEADERSHIP_CARD_ID_OFFSET,
   uiEventCardId,
+  uiLeadershipCardId,
   uiRaceToWireRace,
   wireRaceToUiRace,
 } from './projectCatalog'
@@ -1438,6 +1440,7 @@ describe('projectCatalog — leadershipCards (SET-BW-075 / LEAD-BW-*)', () => {
       faction: 'RAYNOR',
       stage: 'I',
       index: 0,
+      cardId: cardId(uiLeadershipCardId('RAYNOR', 'I', 0)),
       name: 'Covert Operations',
       text: 'Covert Operations text.',
       startingUnits: ['terran_marine', 'terran_marine', 'terran_firebat'],
@@ -1495,5 +1498,67 @@ describe('projectCatalog — leadershipCards (SET-BW-075 / LEAD-BW-*)', () => {
   it('a catalog with no leadershipCards table at all projects six empty lists — never a fabricated card', () => {
     const c = projectBroodWar(sampleCatalog())
     expect(Object.values(c.leadershipCards!).every((cards) => cards.length === 0)).toBe(true)
+  })
+
+  it('registers every card in Catalog.cards under its namespaced id, with the REAL scan resolved by (faction, stage, index) — never by printed name', () => {
+    const c = projectCatalog(
+      withLeadership([
+        row('MENGSK', 'I', 2, 'The Sons Of Korhal'),
+        row('KERRIGAN', 'I', 1, 'Glimpse Of The Future'), // the scan is worded "Glimpse The Future"
+        row('RAYNOR', 'I', 3, 'Not A Printed Card'), // off the manifest
+      ]),
+    )
+    const korhal = c.cards[cardId(uiLeadershipCardId('MENGSK', 'I', 2))]!
+    expect(korhal).toEqual({
+      id: cardId(uiLeadershipCardId('MENGSK', 'I', 2)),
+      name: 'The Sons Of Korhal',
+      art: '/assets/cards/leadership/arcturusmengsk/1-2.jpg',
+    })
+    expect(c.cards[cardId(uiLeadershipCardId('KERRIGAN', 'I', 1))]!.art).toBe(
+      '/assets/cards/leadership/queenofblades/1-1.jpg',
+    )
+    expect(c.cards[cardId(uiLeadershipCardId('RAYNOR', 'I', 3))]!.art).toBeUndefined()
+    expect(c.leadershipCards!.MENGSK[0]!.cardId).toBe(korhal.id)
+  })
+
+  it('the Leadership-card id namespace is disjoint from combat/technology and event ids, and injective over the printed set', () => {
+    expect(LEADERSHIP_CARD_ID_OFFSET).toBeGreaterThan(EVENT_CARD_ID_OFFSET)
+    const ids = new Set<number>()
+    for (const faction of [
+      'RAYNOR',
+      'MENGSK',
+      'KERRIGAN',
+      'OVERMIND',
+      'ALDARIS',
+      'TASSADAR',
+    ] as Faction[]) {
+      for (const [stage, count] of [
+        ['I', 3],
+        ['II', 2],
+        ['III', 2],
+      ] as const) {
+        for (let index = 0; index < count; index++)
+          ids.add(uiLeadershipCardId(faction, stage, index))
+      }
+    }
+    expect(ids.size).toBe(42)
+    expect(Math.min(...ids)).toBeGreaterThanOrEqual(LEADERSHIP_CARD_ID_OFFSET)
+  })
+
+  it('projects every faction’s three stage backs from the manifest', () => {
+    const c = projectCatalog(sampleCatalog())
+    expect(c.leadershipCardBacks!.TASSADAR).toEqual({
+      I: '/assets/cards/leadership/tassadar/back-1.jpg',
+      II: '/assets/cards/leadership/tassadar/back-2.jpg',
+      III: '/assets/cards/leadership/tassadar/back-3.jpg',
+    })
+    expect(Object.keys(c.leadershipCardBacks!).sort()).toEqual([
+      'ALDARIS',
+      'KERRIGAN',
+      'MENGSK',
+      'OVERMIND',
+      'RAYNOR',
+      'TASSADAR',
+    ])
   })
 })

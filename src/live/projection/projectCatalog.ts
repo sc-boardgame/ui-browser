@@ -34,6 +34,11 @@ import type {
   LeadershipCardDefJson,
   Race as WireRace,
 } from 'sc-console/core'
+import {
+  leadershipCardArt,
+  leadershipCardBackPath,
+  LEADERSHIP_STAGE_DIR,
+} from './leadershipCardArtManifest'
 import { cardId, moduleCatalogKey, planetId, unitDefId } from '../../engine/types'
 import type {
   BuildableUnitDef,
@@ -51,6 +56,7 @@ import type {
   RaceBuildComponentCounts,
   RaceBuildCosts,
   ResourceCost,
+  Stage,
   UnitDef,
   UnitDefId,
 } from '../../engine/types'
@@ -83,6 +89,25 @@ export function uiEventCardId(wireEventCardId: number): number {
  */
 export function wireEventCardId(uiCardId: number): number | undefined {
   return uiCardId >= EVENT_CARD_ID_OFFSET ? uiCardId - EVENT_CARD_ID_OFFSET : undefined
+}
+
+/**
+ * The ui `CardId` namespace for Brood War Leadership cards — a third, disjoint range beside the raw
+ * combat/technology ids (small ints) and `EVENT_CARD_ID_OFFSET`'s event range, so `Catalog.cards`
+ * can hold all three families in one map for the shared `<Card>` component. The id packs the wire
+ * `LeadershipCardId` triple positionally: `OFFSET + faction·100 + stage·10 + index` (faction in
+ * `WIRE_FACTIONS` order, stage I/II/III as 0/1/2) — 42 cards, `index` < 10 and stage < 10 by
+ * construction, so the packing is collision-free and `uiLeadershipCardId` is injective.
+ */
+export const LEADERSHIP_CARD_ID_OFFSET = 2_000_000
+const STAGE_ORDINAL: Record<Stage, number> = { I: 0, II: 1, III: 2 }
+export function uiLeadershipCardId(faction: Faction, stage: Stage, index: number): number {
+  return (
+    LEADERSHIP_CARD_ID_OFFSET +
+    WIRE_FACTIONS.indexOf(faction) * 100 +
+    STAGE_ORDINAL[stage] * 10 +
+    index
+  )
 }
 
 // Static asset paths — identical to the mock catalog fixture (src/engine/fixtures/catalog.ts).
@@ -586,6 +611,7 @@ function projectLeadershipCards(catalog: CatalogIndex): Record<UiFaction, Leader
       faction,
       stage: c.stage,
       index: c.id.index,
+      cardId: cardId(uiLeadershipCardId(faction, c.stage, c.id.index)),
       name: c.printedName,
       text: c.cardText,
       startingUnits: [...c.startingUnits],
@@ -596,6 +622,19 @@ function projectLeadershipCards(catalog: CatalogIndex): Record<UiFaction, Leader
       keepInPlayArea: c.keepInPlayArea,
       extraChoice: extraChoiceOf(c),
     }))
+  }
+  return result
+}
+
+/** `Catalog.leadershipCardBacks` — every faction's three stage backs, straight from the manifest
+ *  (no catalog input: a back is per faction and stage, not per card). */
+function projectLeadershipCardBacks(): Record<UiFaction, Partial<Record<Stage, string>>> {
+  const result = {} as Record<UiFaction, Partial<Record<Stage, string>>>
+  for (const faction of WIRE_FACTIONS) {
+    result[faction] = {}
+    for (const stage of Object.keys(LEADERSHIP_STAGE_DIR) as Stage[]) {
+      result[faction][stage] = leadershipCardBackPath(faction, stage)
+    }
   }
   return result
 }
@@ -638,6 +677,19 @@ export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalo
     const id = uiEventCardId(e.id)
     cards[id] = { id: cardId(id), name: e.printedName, art: eventCardArt(e.printedName, e.stage) }
   }
+  // Leadership cards (Brood War, `LEAD-BW-*`) share the same `cards` map under their own namespaced
+  // ids (see `uiLeadershipCardId`), so the shared `<Card>` renders the real scanned face for the
+  // Setup picker. `art` resolves by the wire `(faction, stage, index)` triple through
+  // `leadershipCardArtManifest.ts` — never by printed name (one scan's title is worded differently
+  // from the engine's) — and degrades to `undefined` (placeholder face) for an id off the manifest.
+  for (const c of catalog.raw.leadershipCards ?? []) {
+    const id = uiLeadershipCardId(c.faction, c.stage, c.id.index)
+    cards[id] = {
+      id: cardId(id),
+      name: c.printedName,
+      art: leadershipCardArt(c.faction, c.stage, c.id.index),
+    }
+  }
 
   // Planet face art + printed name, keyed by the UI/manifest planet id. Planets whose engine id
   // is not a known galaxy tile (no manifest mapping) are skipped rather than guessed.
@@ -669,5 +721,6 @@ export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalo
     factionTechnologyCardIds: factionTechnologyCardIds(catalog),
     startingForces: projectStartingForces(catalog),
     leadershipCards: projectLeadershipCards(catalog),
+    leadershipCardBacks: projectLeadershipCardBacks(),
   }
 }

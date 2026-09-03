@@ -38,6 +38,7 @@ const DECK = [
 function roster(over: Partial<LeadershipChoiceInfo> = {}): LeadershipChoiceInfo {
   return {
     stage: 'I',
+    viewer: 'p1',
     roster: [
       { player: 'p1', committed: false },
       { player: 'p2', committed: false },

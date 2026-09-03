@@ -106,7 +106,8 @@ export function FactionPicker() {
           />
         ) : (
           <LeadershipSelect
-            faction={cards.find((c) => c.faction === localFaction) ?? null}
+            factions={cards}
+            localFaction={localFaction}
             catalog={catalog}
             roster={leadership}
             choosableKeys={choosableCards}

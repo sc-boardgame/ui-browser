@@ -15,6 +15,8 @@ import { useEffect, useState } from 'react'
 import type { Catalog, Faction } from '../../engine/types'
 import type { FactionCardModel } from './factionPickerModel'
 import { defaultFocusedFaction, factionStatus } from './factionPickerFlow'
+import { leadershipPreviewCardWidthPx } from './leadershipCardSizes'
+import { useViewportSize } from '../common/useViewportSize'
 import { FactionRoster } from './FactionRoster'
 import { FactionDetail } from './FactionDetail'
 import { PickerHeader } from './PickerHeader'
@@ -58,6 +60,8 @@ export function FactionSelect({
   }, [models])
 
   const status = factionStatus(myTurn)
+  const viewport = useViewportSize()
+  const previewCardWidth = leadershipPreviewCardWidthPx(viewport.width, viewport.height)
 
   return (
     <div className="faction-select">
@@ -75,6 +79,7 @@ export function FactionSelect({
             model={detail}
             catalog={catalog}
             broodWar={broodWar}
+            previewCardWidth={previewCardWidth}
             myTurn={myTurn}
             localPlayerId={localPlayerId}
             submitting={submitting === detail.faction}

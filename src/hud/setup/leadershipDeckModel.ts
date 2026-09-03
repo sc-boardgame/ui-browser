@@ -7,10 +7,11 @@
  *
  * Two consumers, one model: the faction detail's Stage I PREVIEW (any faction, before anyone has
  * chosen — `LEAD-BW-090` allows looking at any deck outside a choice step) and the Stage I CHOICE
- * itself (`leadershipChoiceModel.ts` layers the per-card state on top of this). Both read the same
- * printed facts, so they are resolved once, here.
+ * itself (`leadershipChoiceModel.ts` layers the per-card state on top of this). Both render the
+ * REAL card face through the shared `<Card>` (`cardId`); the printed facts resolved here feed the
+ * caption under it and the choice-state logic, never a second drawing of the card.
  */
-import type { Catalog, Faction, LeadershipCardInfo, Stage } from '../../engine/types'
+import type { CardId, Catalog, Faction, LeadershipCardInfo, Stage } from '../../engine/types'
 import { leadershipCardKey } from '../../engine/types'
 import { groupStartingUnits } from './factionPickerModel'
 
@@ -20,6 +21,8 @@ export type LeadershipTrait = 'specialVictory' | 'hero' | 'staysInPlay'
 export interface LeadershipCardModel {
   /** `leadershipCardKey` of the card's id — matches a legal `ChooseLeadershipCard`'s own key. */
   key: string
+  /** The card's `Catalog.cards` entry — what `<Card>` renders (the real scanned face). */
+  cardId: CardId
   faction: Faction
   stage: Stage
   index: number
@@ -70,6 +73,7 @@ export function leadershipDeck(
     .filter((card) => card.stage === stage)
     .map((card) => ({
       key: leadershipCardKey(card),
+      cardId: card.cardId,
       faction: card.faction,
       stage: card.stage,
       index: card.index,
@@ -81,4 +85,15 @@ export function leadershipDeck(
       startingTransports: card.startingTransports,
       extraChoice: card.extraChoice,
     }))
+}
+
+/** `3× Marine · 2× Firebat · 7 workers · 1 transport` — the printed starting roster as one caption
+ *  line (`LeadershipCard.tsx`'s `caption="full"`); `undefined` for a card with no roster (Stage
+ *  II/III). Kept here, beside the grouping it reads, so the component file exports components only. */
+export function forcesLine(model: LeadershipCardModel): string | undefined {
+  if (model.startingUnits.length === 0) return undefined
+  const units = model.startingUnits.map((u) => `${u.count}× ${u.name}`)
+  const workers = `${model.startingWorkers} worker${model.startingWorkers === 1 ? '' : 's'}`
+  const transports = `${model.startingTransports} transport${model.startingTransports === 1 ? '' : 's'}`
+  return [...units, workers, transports].join(' · ')
 }
