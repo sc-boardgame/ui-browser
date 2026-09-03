@@ -7,18 +7,16 @@
  *
  * Pure: `(WirePlayerView) -> summary`. No React, no store, no I/O — see the colocated test.
  *
- * ── The wire fact, and the type gap it lives behind ──────────────────────────────────────────
+ * ── The wire fact ────────────────────────────────────────────────────────────────────────────
  * `Frame.SetupFrame` (rulesEngine `engine/state/Frame.java`) carries a trailing
  * `Optional<PendingLeadershipChoice> pendingLeadershipChoice` — the open `SET-BW-075` roster:
  * `(stage, committed: Map<PlayerId, LeadershipCardId>, awaiting: Set<PlayerId>, deferred:
  * Set<PlayerId>, resolutions: Map<PlayerId, LeadershipCardResolution>)` (api-reference.md §8.2).
  * The server encodes engine records generically (`OutboundJson`: one key per record component, an
- * `Optional` as its value or `null`, a `Map` as `[{key, value}]` entries), so the field IS on
- * every wire `SetupFrame` — but `sc-console/core`'s hand-mirrored `SetupFrame` TYPE
- * (`model/view.ts`) predates BW3 and does not list it. `WirePendingLeadershipChoice` below is the
- * honest, local statement of that wire shape; `SetupFrameWithLeadership` widens the core type by
- * exactly that one optional field. Nothing here is invented (hookup guide §2.5): every value read
- * is a real record component the engine already publishes, only the TypeScript type lags.
+ * `Optional` as its value or `null`, a `Map` as `[{key, value}]` entries), and `sc-console/core`
+ * mirrors it as `SetupFrame.pendingLeadershipChoice: PendingLeadershipChoice | null`
+ * (`model/view.ts`) — the type read here, nothing local. Nothing here is invented (hookup guide
+ * §2.5): every value read is a real record component the engine already publishes.
  *
  * ── Redaction, and why "who has committed" is computed from `awaiting` ──────────────────────
  * `PlayerView.withoutHiddenLeadershipChoices` (rulesEngine) blanks every `committed`/`resolutions`
@@ -28,36 +26,21 @@
  * the only redaction-safe derivation, and it is the one `leadershipChoiceInfo` makes.
  */
 import { topFrame } from 'sc-console/core'
-import type { LeadershipCardId, PlayerView as WirePlayerView, SetupFrame } from 'sc-console/core'
+import type { PendingLeadershipChoice, PlayerView as WirePlayerView } from 'sc-console/core'
 import type { Faction, SetupStep, Stage } from '../engine/types'
 
 /** The Brood War-only Setup step this module is about (`SET-BW-075`). One constant, so the hooks
  *  and the picker's mode decision spell it the same way. */
 export const CHOOSE_STAGE_I_LEADERSHIP_CARDS: SetupStep = 'CHOOSE_STAGE_I_LEADERSHIP_CARDS'
 
-/** Wire form of `engine.state.PendingLeadershipChoice` — see the header for the sourcing. */
-export interface WirePendingLeadershipChoice {
-  stage: Stage
-  /** Redacted to the viewer's own entry (at most one) by the server. */
-  committed: { key: string; value: LeadershipCardId }[]
-  awaiting: string[]
-  /** Subtle Planning's (BW11) own seam — always empty until that Event card lands, but read
-   *  honestly rather than assumed empty, since a deferred seat has NOT committed. */
-  deferred: string[]
-  /** Redacted like `committed`; never read here (the resolution is the engine's to apply). */
-  resolutions: { key: string; value: unknown }[]
-}
-
-type SetupFrameWithLeadership = SetupFrame & {
-  pendingLeadershipChoice?: WirePendingLeadershipChoice | null
-}
-
 /** The open Stage I roster on the top `SetupFrame`, or `null` — no frame, a non-Setup frame, or a
  *  Setup frame outside the step (the engine leaves the `Optional` empty there). */
-export function pendingLeadershipChoice(view: WirePlayerView): WirePendingLeadershipChoice | null {
+export function pendingLeadershipChoice(view: WirePlayerView): PendingLeadershipChoice | null {
   const top = topFrame(view)
   if (!top || top['@kind'] !== 'SetupFrame') return null
-  return (top as SetupFrameWithLeadership).pendingLeadershipChoice ?? null
+  // `?? null` tolerates a view from a server that predates the field (an older/stub payload) —
+  // an absent Optional and an empty one both read as "no open roster".
+  return top.pendingLeadershipChoice ?? null
 }
 
 /** The `hud/**`-safe summary of an open roster. */
@@ -80,6 +63,8 @@ export function leadershipChoiceInfo(view: WirePlayerView): LeadershipChoiceInfo
   const pending = pendingLeadershipChoice(view)
   if (!pending) return null
   const awaiting = new Set(pending.awaiting ?? [])
+  // `deferred` is Subtle Planning's (BW11) own seam — empty until that Event card lands, but a
+  // deferred seat has NOT committed, so it is read honestly rather than assumed empty.
   const deferred = new Set(pending.deferred ?? [])
   const roster = (view.state.flow.turnOrder ?? []).map((player) => ({
     player,

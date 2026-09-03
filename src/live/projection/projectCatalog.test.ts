@@ -1366,7 +1366,7 @@ describe('projectCatalog moduleSpaceLimit — a race whose two factions disagree
 })
 
 // `Catalog.leadershipCards` — every printed Brood War Leadership card, per faction, all stages, in
-// catalog order, read from `CatalogIndex.leadershipCards(faction)`. Consumer: the Setup picker
+// catalog order, read from the raw catalog's `leadershipCards` table. Consumer: the Setup picker
 // (`hud/setup/leadershipDeckModel.ts`) — its Stage I preview and the Stage I choice.
 describe('projectCatalog — leadershipCards (SET-BW-075 / LEAD-BW-*)', () => {
   // The Leadership library is projected under BOTH rulesets (the catalog carries it regardless);

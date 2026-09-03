@@ -584,8 +584,8 @@ function projectStartingForces(catalog: CatalogIndex): Record<UiFaction, Faction
 }
 
 /**
- * `Catalog.leadershipCards` — see that field's own doc comment (`engine/types.ts`). Reads
- * `CatalogIndex.leadershipCards(faction)` for all SIX factions, every stage, in the catalog's own
+ * `Catalog.leadershipCards` — see that field's own doc comment (`engine/types.ts`). Reads the
+ * catalog's `leadershipCards` table for all SIX factions, every stage, in the catalog's own
  * (printed) order — the Setup picker previews any faction's Stage I deck before anyone has chosen,
  * so every faction is projected, not just the viewer's. A faction the running catalog carries no
  * cards for (a partial/stub catalog) projects `[]` — the honest absence, never a fabricated deck.
@@ -607,21 +607,23 @@ function extraChoiceOf(card: LeadershipCardDefJson): LeadershipCardInfo['extraCh
 function projectLeadershipCards(catalog: CatalogIndex): Record<UiFaction, LeadershipCardInfo[]> {
   const result = {} as Record<UiFaction, LeadershipCardInfo[]>
   for (const faction of WIRE_FACTIONS) {
-    result[faction] = catalog.leadershipCards(faction).map((c) => ({
-      faction,
-      stage: c.stage,
-      index: c.id.index,
-      cardId: cardId(uiLeadershipCardId(faction, c.stage, c.id.index)),
-      name: c.printedName,
-      text: c.cardText,
-      startingUnits: [...c.startingUnits],
-      startingWorkers: c.startingWorkers,
-      startingTransports: c.startingTransports,
-      specialVictoryTrait: c.specialVictoryTrait,
-      heroTrait: c.heroTrait,
-      keepInPlayArea: c.keepInPlayArea,
-      extraChoice: extraChoiceOf(c),
-    }))
+    result[faction] = (catalog.raw.leadershipCards ?? [])
+      .filter((c) => c.faction === faction)
+      .map((c) => ({
+        faction,
+        stage: c.stage,
+        index: c.id.index,
+        cardId: cardId(uiLeadershipCardId(faction, c.stage, c.id.index)),
+        name: c.printedName,
+        text: c.cardText,
+        startingUnits: [...c.startingUnits],
+        startingWorkers: c.startingWorkers,
+        startingTransports: c.startingTransports,
+        specialVictoryTrait: c.specialVictoryTrait,
+        heroTrait: c.heroTrait,
+        keepInPlayArea: c.keepInPlayArea,
+        extraChoice: extraChoiceOf(c),
+      }))
   }
   return result
 }

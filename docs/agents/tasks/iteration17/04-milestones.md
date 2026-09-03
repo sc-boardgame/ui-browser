@@ -30,7 +30,15 @@ The catalog is now two catalogs. `CatalogIndex` takes `{ broodWar }` and applies
 ### M2 — The Leadership card row and picker
 [`03`](./03-new-surfaces.md) §1. The biggest single piece, and the one most others need.
 
-- **Owns:** a new `src/hud/leadership/**`, plus `projectView.ts`'s player projection.
+**Status: the Setup half exists.** The Stage I picker is part of the Setup faction picker
+(`src/hud/setup/**` — `LeadershipSelect.tsx`, `leadershipChoiceModel.ts`; wire reader
+`src/live/setupLeadership.ts`; doc 14 §14.2): it previews any faction's Stage I deck before the
+faction is chosen, renders the real scans, commits a bare `ChooseLeadershipCard`, and derives the
+"waiting on" roster from `awaiting`/`deferred`. Still open here: the play-area row, the Regrouping
+(Stage II/III) wiring, and the resolution-carrying commits (Emperor Arcturus I's planets/first-player
+choice, Storage Facilities' mandatory tokens) — doc 10 lists those three seams.
+
+- **Owns:** a new `src/hud/leadership/**` for the row, plus `projectView.ts`'s player projection.
 - **Do:** project `chosenLeadershipCards` / `leadershipCardsInPlayArea`; render a play-area row; build
   the picker for `ChooseLeadershipCard` with printed card text; wire the Setup and Regrouping steps.
 - **Done when:** a two-seat Brood War game can get through both Leadership steps on the map alone.
@@ -38,10 +46,12 @@ The catalog is now two catalogs. `CatalogIndex` takes `{ broodWar }` and applies
   copy is driven by `awaiting`, not by `committed.length`.
 
 ### M3 — Leadership card art
-[`02`](./02-assets-and-manifests.md) §3.5. Sequenced after M2 because art with no renderer is dead
-weight.
+[`02`](./02-assets-and-manifests.md) §3.5. **Done** — `src/live/projection/leadershipCardArtManifest.ts`
+maps all 42 faces plus the 18 stage backs to individual scans under `assets/main/`, `prep-assets.mjs`
+copies them, `projectCatalog` registers each as a `Catalog.cards` entry, and the manifest's test
+fails on a missing public file.
 
-- **Owns:** `scripts/prep-assets.mjs`, a new leadership-art manifest + its on-disk cross-check test.
+- **Owns:** `scripts/prep-assets.mjs`, the leadership-art manifest + its on-disk cross-check test.
 - **Done when:** all 42 cards render real art, and the cross-check test fails if a file is missing.
 
 ### M4 — Board installations

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { PlayerView as WirePlayerView } from 'sc-console/core'
+import type { PendingLeadershipChoice, PlayerView as WirePlayerView } from 'sc-console/core'
 import { sampleWireView } from './projection/__fixtures__/sampleWireView'
 import {
   CHOOSE_STAGE_I_LEADERSHIP_CARDS,
@@ -8,12 +8,11 @@ import {
   localFaction,
   pendingLeadershipChoice,
 } from './setupLeadership'
-import type { WirePendingLeadershipChoice } from './setupLeadership'
 
 /** `sampleWireView()` (raynor + kerrigan, viewer raynor) re-topped with a Setup frame. */
 function setupView(
   step: string,
-  pending: WirePendingLeadershipChoice | null,
+  pending: PendingLeadershipChoice | null,
   over: Partial<WirePlayerView> = {},
 ): WirePlayerView {
   const view = sampleWireView()
@@ -32,7 +31,7 @@ function setupView(
   } as unknown as WirePlayerView
 }
 
-const OPEN: WirePendingLeadershipChoice = {
+const OPEN: PendingLeadershipChoice = {
   stage: 'I',
   committed: [],
   awaiting: ['raynor', 'kerrigan'],
@@ -40,7 +39,7 @@ const OPEN: WirePendingLeadershipChoice = {
   resolutions: [],
 }
 
-describe('pendingLeadershipChoice — the wire field sc-console/core does not type yet', () => {
+describe("pendingLeadershipChoice — the top SetupFrame's open roster", () => {
   it('reads the roster off the top SetupFrame', () => {
     expect(pendingLeadershipChoice(setupView(CHOOSE_STAGE_I_LEADERSHIP_CARDS, OPEN))).toEqual(OPEN)
   })

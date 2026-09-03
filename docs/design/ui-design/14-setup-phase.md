@@ -198,9 +198,9 @@ Once every faction is picked the engine folds `ASSEMBLE_EVENT_DECK`, opens
 `CHOOSE_STAGE_I_LEADERSHIP_CARDS` and puts a `PendingLeadershipChoice` on the frame — `(stage,
 committed, awaiting, deferred, resolutions)`, api-reference §8.2. `src/live/setupLeadership.ts` is
 the one place that field is read: `pendingLeadershipChoice(view)` narrows it off the top
-`SetupFrame` (the server encodes the engine record generically, so the field is on every wire frame
-even though `sc-console/core`'s `SetupFrame` *type* predates it — the module widens the type by
-that one optional field and invents nothing), and `leadershipChoiceInfo(view)` turns it into the
+`SetupFrame` (`sc-console/core` types it as `SetupFrame.pendingLeadershipChoice:
+PendingLeadershipChoice | null`, the server encoding the engine record generically), and
+`leadershipChoiceInfo(view)` turns it into the
 `hud/**`-safe `LeadershipChoiceInfo`: the stage, `viewer` (`view.player`), a seating-order `roster`
 of `{player, committed}`, `awaitingMe`, and `myCommittedCard`. **Who has committed is derived from
 `awaiting`/`deferred`, never from `committed`**: `PlayerView.withoutHiddenLeadershipChoices`
