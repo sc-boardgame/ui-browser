@@ -69,14 +69,39 @@
  * `jimraynor` 22 = 17 + 5 BW, `aldaris` 21 = 15 + 6 BW, `tassadar` 21 = 15 + 6 BW,
  * `queenofblades` 21 = 16 + 4 BW + 1 anomaly, `theovermind` 20 = 16 + 4 BW.
  *
- * **Two entries are combined-printing scans, not a mismatch**: `Summon Archon and Dark Archon.jpg`
- * (protoss) and `Guardian and Devourer Aspect.jpg` (zerg) each depict TWO unlocks on one physical
- * card — the base-game unlock this catalog implements (`Summon Archon` / `Guardian Aspect`) PLUS a
- * Brood War unlock this engine's catalog does not. Both cards' body text is a strict superset of
- * the base-game ability text, and no file depicting ONLY the base-game unlock exists in the source
- * pack for either — they are the one real, correctly-named depiction of each, used because they do
- * not misname the technology, not because they are a perfect match. Recorded as a known limitation
- * in docs/design/ui-design/10-known-limitations.md.
+ * ## Correction 3 — the Brood War reprints, and where the base printings actually live
+ *
+ * Everything above was written against an art tree that holds only ONE printing of each design:
+ * the files under `main/<race>/<leader>/cards/technology/` are the **Brood War** scans. The
+ * expansion did not only add technologies, it REPRINTED some, and a schema-65 catalog carries both
+ * printings — `BASE_ONLY` and `BROOD_WAR_ONLY` copies of the same design, sometimes under the same
+ * printed name and sometimes under a new one. Resolving on the printed name alone therefore served
+ * base-game cards their Brood War faces (the reported gap: *"ui-browser uses ONLY combat card
+ * assets from broodwar"*).
+ *
+ * The replaced printings exist in a directory the `main/` tree never mirrored,
+ * `!New/Cards processed/<Leader Colour>/Base (replaced by BW)/`, and are recorded per entry in
+ * `baseSourceFiles`. `assignTechnologyArtVariants` picks the list from each COPY's own
+ * `availability`. Five designs per race-pair are same-name reprints; two were renamed and are just
+ * separate entries now:
+ *
+ * | race    | same name, two printings                              | renamed by Brood War |
+ * |---------|-------------------------------------------------------|----------------------|
+ * | Terran  | `Lockdown`, `Siege Mode`                              | —                    |
+ * | Protoss | `Increased Reaver Capacity`                           | `Summon Archon` -> `Summon Archon and Dark Archon` |
+ * | Zerg    | `Dark Swarm`, `Improved Flyer Attack`, `Metabolic Boost` | `Guardian Aspect` -> `Guardian And Devourer Aspect` |
+ *
+ * **This retires the "combined-printing scan" note that stood here**, which said
+ * `Summon Archon and Dark Archon.jpg` and `Guardian and Devourer Aspect.jpg` were "the one real,
+ * correctly-named depiction" of the base-game unlock because no base-only scan existed in the
+ * source pack. One does; it is simply in the replaced-base directory. The base entries now use it,
+ * and the combined scans belong to the Brood War designs that actually print them.
+ *
+ * **It also retires two of the three "upstream filename disagrees with the catalog" cases** that
+ * `assignTechnologyArtVariants` documents. Those were not upstream mistakes: `Siege Mode`'s catalog
+ * copies read 8/8 + 9/8 while the files read `8-9` + `9-8` because the copies were the BASE ones
+ * and the files were the BROOD WAR reprints. Against `baseSourceFiles` every base copy value-matches
+ * its own file exactly — Terran 8-8/9-8, Protoss 9-7/9-8/10-8, Zerg 9-8/10-8.
  *
  * ## Public layout and lookup API
  *
@@ -91,8 +116,8 @@
  * renders its placeholder face. `assignTechnologyArtVariants` is the whole-design resolver
  * `projectCatalog.ts` actually calls.
  */
-import { COMBAT_CARD_SOURCE_DIR } from './cardArtManifest.ts'
-import type { CombatCardLeader } from './cardArtManifest.ts'
+import { COMBAT_CARD_BASE_SOURCE_DIR, COMBAT_CARD_SOURCE_DIR } from './cardArtManifest.ts'
+import type { CardArtVariant, CombatCardLeader } from './cardArtManifest.ts'
 
 export interface TechnologyArtEntry {
   /** The faction whose own `cards/technology/` directory `sourceFiles` names — see correction 1. */
@@ -106,9 +131,26 @@ export interface TechnologyArtEntry {
    * One source filename per printed COPY of this design in that faction's own deck, exactly as it
    * appears on disk (verified with `ls`), ORDERED: value-bearing copies ascending by their printed
    * `<attack>-<health>` suffix, then plain-numbered copies ascending, so the list order matches
-   * the catalog's own ascending-value copy order. Never empty.
+   * the catalog's own ascending-value copy order.
+   *
+   * Empty only for a design Brood War RENAMED (`Summon Archon`, `Guardian Aspect`): its sole
+   * printing is the base-game one, so it has `baseSourceFiles` and nothing here, and the
+   * expansion's replacement is its own entry under its own name.
    */
   sourceFiles: readonly string[]
+  /**
+   * The PRE-BROOD-WAR printings of this design's copies, when the expansion reprinted it under
+   * the SAME printed name — from `!New/Cards processed/<Leader Colour>/Base (replaced by BW)/`,
+   * one file per `BASE_ONLY` copy, ordered exactly like `sourceFiles`.
+   *
+   * Absent for the vast majority of designs, which the expansion left alone (`BOTH`) or added
+   * outright (`BROOD_WAR_ONLY`). Present on five designs per race-pair — Terran `Lockdown` and
+   * `Siege Mode`, Protoss `Increased Reaver Capacity`, Zerg `Dark Swarm`, `Improved Flyer Attack`
+   * and `Metabolic Boost`. A reprint that CHANGED the printed name is not a variant at all, just a
+   * separate entry (`Summon Archon` -> `Summon Archon and Dark Archon`, `Guardian Aspect` ->
+   * `Guardian And Devourer Aspect`).
+   */
+  baseSourceFiles?: readonly string[]
 }
 
 /**
@@ -123,28 +165,72 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
   { leader: 'arcturusmengsk', printedName: 'Cloaking Field', sourceFiles: ['Cloaking Field 1.jpg'] },
   { leader: 'arcturusmengsk', printedName: 'EMP Shockwave', sourceFiles: ['EMP Shockwave.jpg', 'EMP Shockwave 2.jpg'] },
   { leader: 'arcturusmengsk', printedName: 'Irradiate', sourceFiles: ['Irradiate 1.jpg'] },
-  { leader: 'arcturusmengsk', printedName: 'Lockdown', sourceFiles: ['Lockdown 1.jpg'] },
+  {
+    leader: 'arcturusmengsk',
+    printedName: 'Lockdown',
+    sourceFiles: ['Lockdown 1.jpg'],
+    baseSourceFiles: ['Lockdown 1.jpg', 'Lockdown 2.jpg'],
+  },
   { leader: 'arcturusmengsk', printedName: 'Nuke', sourceFiles: ['Nuke.jpg'] },
-  { leader: 'arcturusmengsk', printedName: 'Siege Mode', sourceFiles: ['Siege Mode 8-9.jpg', 'Siege Mode 9-8.jpg'] },
+  {
+    leader: 'arcturusmengsk',
+    printedName: 'Siege Mode',
+    // Brood War reprinted the 8/8 copy as 8/9; the 9/8 copy is unchanged in VALUES but is
+    // still a separate scan, so both printings list both copies.
+    sourceFiles: ['Siege Mode 8-9.jpg', 'Siege Mode 9-8.jpg'],
+    baseSourceFiles: ['Siege Mode 8-8.jpg', 'Siege Mode 9-8.jpg'],
+  },
   { leader: 'arcturusmengsk', printedName: 'Spider Mines', sourceFiles: ['Spider Mines 7-7.jpg', 'Spider Mines 8-7.jpg'] },
   { leader: 'arcturusmengsk', printedName: 'Stim Packs', sourceFiles: ['Stim Packs 7-3.jpg', 'Stim Packs 7-4.jpg'] },
   { leader: 'arcturusmengsk', printedName: 'Yamato Gun', sourceFiles: ['Yamato Gun 9-9.jpg', 'Yamato Gun 10-9.jpg'] },
   { leader: 'arcturusmengsk', printedName: 'Defense Matrix', sourceFiles: ['Defense Matrix.jpg'] },
   { leader: 'arcturusmengsk', printedName: 'Scanner Sweep', sourceFiles: ['Scanner Sweep.jpg'] },
 
+  // --- arcturusmengsk: the Brood War-only designs -------------------------------------------------
+  // Added when the catalog gained Brood War (schemaVersion 65). Until then these files were
+  // listed in TECHNOLOGY_EXCLUDED_SOURCE_FILES as "not in the base game", which was true of
+  // the catalog at the time and is no longer true of this one.
+  { leader: 'arcturusmengsk', printedName: 'Charon Boosters', sourceFiles: ['Charon Boosters.jpg'] },
+  { leader: 'arcturusmengsk', printedName: 'Heal', sourceFiles: ['Heal 1.jpg'] },
+  { leader: 'arcturusmengsk', printedName: 'Improved Reactors', sourceFiles: ['Improved Reactors.jpg'] },
+  { leader: 'arcturusmengsk', printedName: 'Optic Flare', sourceFiles: ['Optic Flare.jpg'] },
+  { leader: 'arcturusmengsk', printedName: 'Restoration', sourceFiles: ['Restoration.jpg'] },
+
   // --- jimraynor (terran; source: terran/jimraynor/cards/technology/) ---
   { leader: 'jimraynor', printedName: 'Bunker', sourceFiles: ['Bunker 1.jpg', 'Bunker 2.jpg'] },
   { leader: 'jimraynor', printedName: 'Cloaking Field', sourceFiles: ['Cloaking Field 1.jpg'] },
   { leader: 'jimraynor', printedName: 'EMP Shockwave', sourceFiles: ['EMP Shockwave.jpg'] },
   { leader: 'jimraynor', printedName: 'Irradiate', sourceFiles: ['Irradiate 1.jpg'] },
-  { leader: 'jimraynor', printedName: 'Lockdown', sourceFiles: ['Lockdown 1.jpg'] },
+  {
+    leader: 'jimraynor',
+    printedName: 'Lockdown',
+    sourceFiles: ['Lockdown 1.jpg'],
+    baseSourceFiles: ['Lockdown 1.jpg', 'Lockdown 2.jpg'],
+  },
   { leader: 'jimraynor', printedName: 'Nuke', sourceFiles: ['Nuke.jpg'] },
-  { leader: 'jimraynor', printedName: 'Siege Mode', sourceFiles: ['Siege Mode 8-9.jpg', 'Siege Mode 9-8.jpg'] },
+  {
+    leader: 'jimraynor',
+    printedName: 'Siege Mode',
+    // Brood War reprinted the 8/8 copy as 8/9; the 9/8 copy is unchanged in VALUES but is
+    // still a separate scan, so both printings list both copies.
+    sourceFiles: ['Siege Mode 8-9.jpg', 'Siege Mode 9-8.jpg'],
+    baseSourceFiles: ['Siege Mode 8-8.jpg', 'Siege Mode 9-8.jpg'],
+  },
   { leader: 'jimraynor', printedName: 'Spider Mines', sourceFiles: ['Spider Mines 7-7.jpg', 'Spider Mines 8-7.jpg'] },
   { leader: 'jimraynor', printedName: 'Stim Packs', sourceFiles: ['Stim Packs 7-3.jpg', 'Stim Packs 7-4.jpg'] },
   { leader: 'jimraynor', printedName: 'Yamato Gun', sourceFiles: ['Yamato Gun 9-9.jpg', 'Yamato Gun 10-9.jpg'] },
   { leader: 'jimraynor', printedName: 'Defense Matrix', sourceFiles: ['Defense Matrix.jpg'] },
   { leader: 'jimraynor', printedName: 'Scanner Sweep', sourceFiles: ['Scanner Sweep.jpg'] },
+
+  // --- jimraynor: the Brood War-only designs -------------------------------------------------
+  // Added when the catalog gained Brood War (schemaVersion 65). Until then these files were
+  // listed in TECHNOLOGY_EXCLUDED_SOURCE_FILES as "not in the base game", which was true of
+  // the catalog at the time and is no longer true of this one.
+  { leader: 'jimraynor', printedName: 'Charon Boosters', sourceFiles: ['Charon Boosters.jpg'] },
+  { leader: 'jimraynor', printedName: 'Heal', sourceFiles: ['Heal 1.jpg'] },
+  { leader: 'jimraynor', printedName: 'Improved Reactors', sourceFiles: ['Improved Reactors.jpg'] },
+  { leader: 'jimraynor', printedName: 'Optic Flare', sourceFiles: ['Optic Flare.jpg'] },
+  { leader: 'jimraynor', printedName: 'Restoration', sourceFiles: ['Restoration.jpg'] },
 
   // --- aldaris (protoss; source: protoss/aldaris/cards/technology/) ---
   { leader: 'aldaris', printedName: 'Cloaking Field', sourceFiles: ['Cloaking Field.jpg'] },
@@ -166,6 +252,13 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
       'Increased Reaver Capacity 9-8.jpg',
       'Increased Reaver Capacity 10-9.jpg',
     ],
+    // Brood War reprinted the third copy 10/8 -> 10/9. With the base scans available the
+    // catalog's 9/7 + 9/8 + 10/8 now value-match their files exactly.
+    baseSourceFiles: [
+      'Increased Reaver Capacity 9-7.jpg',
+      'Increased Reaver Capacity 9-8.jpg',
+      'Increased Reaver Capacity 10-8.jpg',
+    ],
   },
   { leader: 'aldaris', printedName: 'Observers', sourceFiles: ['Observers.jpg'] },
   { leader: 'aldaris', printedName: 'Psionic Storm', sourceFiles: ['Psionic Storm 1.jpg'] },
@@ -174,7 +267,28 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
   { leader: 'aldaris', printedName: 'Singularity Charge', sourceFiles: ['Singularity Charge 1.jpg'] },
   { leader: 'aldaris', printedName: 'Stasis Field', sourceFiles: ['Stasis Field 1.jpg'] },
   // Combined-printing scan — see this file's header.
-  { leader: 'aldaris', printedName: 'Summon Archon', sourceFiles: ['Summon Archon and Dark Archon.jpg'] },
+  // Brood War RENAMED this design, so the two printings are separate entries rather than
+  // variants of one: the catalog holds BASE_ONLY 'Summon Archon' and BROOD_WAR_ONLY
+  // 'Summon Archon and Dark Archon'. Pointing the base name at the expansion's combined
+  // scan (what this entry used to do) gave a base game the wrong card outright.
+  {
+    leader: 'aldaris',
+    printedName: 'Summon Archon',
+    sourceFiles: [],
+    baseSourceFiles: ['Summon Archon.jpg'],
+  },
+  { leader: 'aldaris', printedName: 'Summon Archon and Dark Archon', sourceFiles: ['Summon Archon and Dark Archon.jpg'] },
+
+  // --- aldaris: the Brood War-only designs -------------------------------------------------
+  // Added when the catalog gained Brood War (schemaVersion 65). Until then these files were
+  // listed in TECHNOLOGY_EXCLUDED_SOURCE_FILES as "not in the base game", which was true of
+  // the catalog at the time and is no longer true of this one.
+  { leader: 'aldaris', printedName: 'Disruptive Web', sourceFiles: ['Disruptive Web 1.jpg'] },
+  { leader: 'aldaris', printedName: 'Feedback', sourceFiles: ['Feedback 1.jpg'] },
+  { leader: 'aldaris', printedName: 'Khaydarin Core', sourceFiles: ['Khaydarin Core.jpg'] },
+  { leader: 'aldaris', printedName: 'Leg Enhancements', sourceFiles: ['Leg Enhancements.jpg'] },
+  { leader: 'aldaris', printedName: 'Maelstrom', sourceFiles: ['Maelstrom.jpg'] },
+  { leader: 'aldaris', printedName: 'Mind Control', sourceFiles: ['Mind Control.jpg'] },
 
   // --- tassadar (protoss; source: protoss/tassadar/cards/technology/ — squashed-lowercase
   // filenames, two upstream typos preserved verbatim: see this file's header) ---
@@ -198,6 +312,13 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
       'increasedreavercapacity9-8.jpg',
       'increasedreavercapacity10-9.jpg',
     ],
+    // Title Case here, unlike this leader's own squashed-lowercase tree: the replaced-base
+    // directory names its files the same way for every colour.
+    baseSourceFiles: [
+      'Increased Reaver Capacity 9-7.jpg',
+      'Increased Reaver Capacity 9-8.jpg',
+      'Increased Reaver Capacity 10-8.jpg',
+    ],
   },
   { leader: 'tassadar', printedName: 'Observers', sourceFiles: ['observers.jpg'] },
   // `psionicstory.jpg` — upstream typo for "Psionic Storm", on disk exactly as written.
@@ -206,7 +327,28 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
   { leader: 'tassadar', printedName: 'Shield Battery', sourceFiles: ['shieldbattery.jpg'] },
   { leader: 'tassadar', printedName: 'Singularity Charge', sourceFiles: ['singularitycharge.jpg'] },
   { leader: 'tassadar', printedName: 'Stasis Field', sourceFiles: ['stasisfield.jpg'] },
-  { leader: 'tassadar', printedName: 'Summon Archon', sourceFiles: ['summonarchonanddarkarchon.jpg'] },
+  // Brood War RENAMED this design, so the two printings are separate entries rather than
+  // variants of one: the catalog holds BASE_ONLY 'Summon Archon' and BROOD_WAR_ONLY
+  // 'Summon Archon and Dark Archon'. Pointing the base name at the expansion's combined
+  // scan (what this entry used to do) gave a base game the wrong card outright.
+  {
+    leader: 'tassadar',
+    printedName: 'Summon Archon',
+    sourceFiles: [],
+    baseSourceFiles: ['Summon Archon.jpg'],
+  },
+  { leader: 'tassadar', printedName: 'Summon Archon and Dark Archon', sourceFiles: ['summonarchonanddarkarchon.jpg'] },
+
+  // --- tassadar: the Brood War-only designs -------------------------------------------------
+  // Added when the catalog gained Brood War (schemaVersion 65). Until then these files were
+  // listed in TECHNOLOGY_EXCLUDED_SOURCE_FILES as "not in the base game", which was true of
+  // the catalog at the time and is no longer true of this one.
+  { leader: 'tassadar', printedName: 'Disruptive Web', sourceFiles: ['disruptiveweb.jpg'] },
+  { leader: 'tassadar', printedName: 'Feedback', sourceFiles: ['feedback.jpg'] },
+  { leader: 'tassadar', printedName: 'Khaydarin Core', sourceFiles: ['khaydarincore.jpg'] },
+  { leader: 'tassadar', printedName: 'Leg Enhancements', sourceFiles: ['legenhancements.jpg'] },
+  { leader: 'tassadar', printedName: 'Maelstrom', sourceFiles: ['maelstrom.jpg'] },
+  { leader: 'tassadar', printedName: 'Mind Control', sourceFiles: ['mindcontrol.jpg'] },
 
   // --- queenofblades (zerg; source: zerg/queenofblades/cards/technology/) ---
   { leader: 'queenofblades', printedName: 'Burrow', sourceFiles: ['Burrow 0-5.jpg', 'Burrow 0-6.jpg'] },
@@ -216,21 +358,72 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
     sourceFiles: ['Chitinous Plating 8-10.jpg', 'Chitinous Plating 9-9.jpg'],
   },
   { leader: 'queenofblades', printedName: 'Consume', sourceFiles: ['Consume.jpg'] },
-  { leader: 'queenofblades', printedName: 'Dark Swarm', sourceFiles: ['Dark Swarm 1.jpg'] },
+  {
+    leader: 'queenofblades',
+    printedName: 'Dark Swarm',
+    sourceFiles: ['Dark Swarm 1.jpg'],
+    baseSourceFiles: ['Dark Swarm 1.jpg', 'Dark Swarm 2.jpg'],
+  },
   { leader: 'queenofblades', printedName: 'Ensnare', sourceFiles: ['Ensnare 1.jpg'] },
   // Combined-printing scan — see this file's header.
-  { leader: 'queenofblades', printedName: 'Guardian Aspect', sourceFiles: ['Guardian and Devourer Aspect.jpg'] },
+  // Renamed by Brood War, exactly like Summon Archon above — BASE_ONLY 'Guardian Aspect'
+  // vs BROOD_WAR_ONLY 'Guardian And Devourer Aspect' (the catalog capitalises 'And'; the
+  // file on disk does not).
+  {
+    leader: 'queenofblades',
+    printedName: 'Guardian Aspect',
+    sourceFiles: [],
+    baseSourceFiles: ['Guardian Aspect.jpg'],
+  },
+  {
+    leader: 'queenofblades',
+    printedName: 'Guardian And Devourer Aspect',
+    sourceFiles: ['Guardian and Devourer Aspect.jpg'],
+  },
   { leader: 'queenofblades', printedName: 'Improved Carapace', sourceFiles: ['Improved Carapace 1.jpg'] },
   {
     leader: 'queenofblades',
     printedName: 'Improved Flyer Attack',
-    sourceFiles: ['Improved Flyer Attack 9-8.jpg', 'Improved Flyer Attack 9-8 2.jpg'],
+    // Base copies print 9/8 and 10/8 and have a file each. The expansion's reprint is a
+    // SEPARATE catalog design spelled `Improved Flyer attack` (lowercase a) and has its own
+    // entry, so nothing current resolves through this name.
+    sourceFiles: [],
+    baseSourceFiles: ['Improved Flyer Attack 9-8.jpg', 'Improved Flyer Attack 10-8.jpg'],
   },
-  { leader: 'queenofblades', printedName: 'Metabolic Boost', sourceFiles: ['Metabolic Boost.jpg'] },
+  {
+    leader: 'queenofblades',
+    printedName: 'Metabolic Boost',
+    sourceFiles: ['Metabolic Boost.jpg'],
+    // Same filename in both trees, different scan.
+    baseSourceFiles: ['Metabolic Boost.jpg'],
+  },
   { leader: 'queenofblades', printedName: 'Parasite', sourceFiles: ['Parasite.jpg'] },
   { leader: 'queenofblades', printedName: 'Plague', sourceFiles: ['Plague 1.jpg'] },
   { leader: 'queenofblades', printedName: 'Spawn Broodling', sourceFiles: ['Spawn Broodling 1.jpg'] },
   { leader: 'queenofblades', printedName: 'Sunken Colony', sourceFiles: ['Sunken Colony 1.jpg'] },
+
+  // --- queenofblades: the Brood War-only designs -------------------------------------------------
+  // Added when the catalog gained Brood War (schemaVersion 65). Until then these files were
+  // listed in TECHNOLOGY_EXCLUDED_SOURCE_FILES as "not in the base game", which was true of
+  // the catalog at the time and is no longer true of this one.
+  { leader: 'queenofblades', printedName: 'Gamete Meiosis', sourceFiles: ['Gamete Meiosis.jpg'] },
+  {
+    leader: 'queenofblades',
+    printedName: 'Infest Command Center',
+    sourceFiles: ['Infest Command Center.jpg'],
+  },
+  { leader: 'queenofblades', printedName: 'Lurker Aspect', sourceFiles: ['Lurker Aspect.jpg'] },
+  { leader: 'queenofblades', printedName: 'Pneumatic Carapace', sourceFiles: ['Pneumatized Carapace.jpg'] },
+  {
+    leader: 'queenofblades',
+    printedName: 'Improved Flyer attack',
+    sourceFiles: ['Improved Flyer Attack 9-8.jpg', 'Improved Flyer Attack 9-8 2.jpg'],
+  },
+  {
+    leader: 'queenofblades',
+    printedName: 'Psionic Storm and Cloaking',
+    sourceFiles: ['!Psionic Storm and Cloaking 1.jpg'],
+  },
 
   // --- theovermind (zerg; source: zerg/theovermind/cards/technology/) ---
   { leader: 'theovermind', printedName: 'Burrow', sourceFiles: ['Burrow 0-5.jpg', 'Burrow 0-6.jpg'] },
@@ -240,20 +433,62 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
     sourceFiles: ['Chitinous Plating 8-10.jpg', 'Chitinous Plating 9-9.jpg'],
   },
   { leader: 'theovermind', printedName: 'Consume', sourceFiles: ['Consume.jpg'] },
-  { leader: 'theovermind', printedName: 'Dark Swarm', sourceFiles: ['Dark Swarm 1.jpg'] },
+  {
+    leader: 'theovermind',
+    printedName: 'Dark Swarm',
+    sourceFiles: ['Dark Swarm 1.jpg'],
+    baseSourceFiles: ['Dark Swarm 1.jpg', 'Dark Swarm 2.jpg'],
+  },
   { leader: 'theovermind', printedName: 'Ensnare', sourceFiles: ['Ensnare 1.jpg'] },
-  { leader: 'theovermind', printedName: 'Guardian Aspect', sourceFiles: ['Guardian and Devourer Aspect.jpg'] },
+  // Renamed by Brood War, exactly like Summon Archon above — BASE_ONLY 'Guardian Aspect'
+  // vs BROOD_WAR_ONLY 'Guardian And Devourer Aspect' (the catalog capitalises 'And'; the
+  // file on disk does not).
+  {
+    leader: 'theovermind',
+    printedName: 'Guardian Aspect',
+    sourceFiles: [],
+    baseSourceFiles: ['Guardian Aspect.jpg'],
+  },
+  {
+    leader: 'theovermind',
+    printedName: 'Guardian And Devourer Aspect',
+    sourceFiles: ['Guardian and Devourer Aspect.jpg'],
+  },
   { leader: 'theovermind', printedName: 'Improved Carapace', sourceFiles: ['Improved Carapace 1.jpg'] },
   {
     leader: 'theovermind',
     printedName: 'Improved Flyer Attack',
-    sourceFiles: ['Improved Flyer Attack 9-8.jpg', 'Improved Flyer Attack 9-8 2.jpg'],
+    // Base copies print 9/8 and 10/8 and have a file each. The expansion's reprint is a
+    // SEPARATE catalog design spelled `Improved Flyer attack` (lowercase a) and has its own
+    // entry, so nothing current resolves through this name.
+    sourceFiles: [],
+    baseSourceFiles: ['Improved Flyer Attack 9-8.jpg', 'Improved Flyer Attack 10-8.jpg'],
   },
-  { leader: 'theovermind', printedName: 'Metabolic Boost', sourceFiles: ['Metabolic Boost.jpg'] },
+  {
+    leader: 'theovermind',
+    printedName: 'Metabolic Boost',
+    sourceFiles: ['Metabolic Boost.jpg'],
+    // Same filename in both trees, different scan.
+    baseSourceFiles: ['Metabolic Boost.jpg'],
+  },
   { leader: 'theovermind', printedName: 'Parasite', sourceFiles: ['Parasite.jpg'] },
   { leader: 'theovermind', printedName: 'Plague', sourceFiles: ['Plague 1.jpg'] },
   { leader: 'theovermind', printedName: 'Spawn Broodling', sourceFiles: ['Spawn Broodling 1.jpg'] },
   { leader: 'theovermind', printedName: 'Sunken Colony', sourceFiles: ['Sunken Colony 1.jpg'] },
+
+  // --- theovermind: the Brood War-only designs -------------------------------------------------
+  // Added when the catalog gained Brood War (schemaVersion 65). Until then these files were
+  // listed in TECHNOLOGY_EXCLUDED_SOURCE_FILES as "not in the base game", which was true of
+  // the catalog at the time and is no longer true of this one.
+  { leader: 'theovermind', printedName: 'Gamete Meiosis', sourceFiles: ['Gamete Meiosis.jpg'] },
+  { leader: 'theovermind', printedName: 'Infest Command Center', sourceFiles: ['Infest Command Center.jpg'] },
+  { leader: 'theovermind', printedName: 'Lurker Aspect', sourceFiles: ['Lurker Aspect.jpg'] },
+  { leader: 'theovermind', printedName: 'Pneumatic Carapace', sourceFiles: ['Pneumatized Carapace.jpg'] },
+  {
+    leader: 'theovermind',
+    printedName: 'Improved Flyer attack',
+    sourceFiles: ['Improved Flyer Attack 9-8.jpg', 'Improved Flyer Attack 9-8 2.jpg'],
+  },
 ] as const
 
 /** Brood War (and otherwise non-base-game) source filenames deliberately excluded from the table
@@ -261,34 +496,12 @@ export const TECHNOLOGY_ART_ENTRIES: readonly TechnologyArtEntry[] = [
  *  rather than only in prose so `technologyArtManifest.test.ts` can assert "every file on disk is
  *  either claimed by an entry or listed here" mechanically. */
 export const TECHNOLOGY_EXCLUDED_SOURCE_FILES: Readonly<Record<CombatCardLeader, readonly string[]>> = {
-  arcturusmengsk: ['Charon Boosters.jpg', 'Heal 1.jpg', 'Improved Reactors.jpg', 'Optic Flare.jpg', 'Restoration.jpg'],
-  jimraynor: ['Charon Boosters.jpg', 'Heal 1.jpg', 'Improved Reactors.jpg', 'Optic Flare.jpg', 'Restoration.jpg'],
-  aldaris: [
-    'Disruptive Web 1.jpg',
-    'Feedback 1.jpg',
-    'Khaydarin Core.jpg',
-    'Leg Enhancements.jpg',
-    'Maelstrom.jpg',
-    'Mind Control.jpg',
-  ],
-  tassadar: [
-    'disruptiveweb.jpg',
-    'feedback.jpg',
-    'khaydarincore.jpg',
-    'legenhancements.jpg',
-    'maelstrom.jpg',
-    'mindcontrol.jpg',
-  ],
-  queenofblades: [
-    // A PROTOSS-named card physically filed in a ZERG directory, with no `theovermind`
-    // counterpart — see this file's header.
-    '!Psionic Storm and Cloaking 1.jpg',
-    'Gamete Meiosis.jpg',
-    'Infest Command Center.jpg',
-    'Lurker Aspect.jpg',
-    'Pneumatized Carapace.jpg',
-  ],
-  theovermind: ['Gamete Meiosis.jpg', 'Infest Command Center.jpg', 'Lurker Aspect.jpg', 'Pneumatized Carapace.jpg'],
+  arcturusmengsk: [],
+  jimraynor: [],
+  aldaris: [],
+  tassadar: [],
+  queenofblades: [],
+  theovermind: [],
 }
 
 const BY_LEADER_NAME: ReadonlyMap<string, TechnologyArtEntry> = (() => {
@@ -312,14 +525,27 @@ export function technologyArtSlug(printedName: string): string {
  *  — see this file's header. Does not itself check that the pair/copy is a real verified entry;
  *  callers needing that guarantee go through `technologyArt`, which returns `undefined` rather
  *  than compute a possibly-wrong path. */
-export function technologyArtPath(leader: CombatCardLeader, printedName: string, copyIndex: number): string {
-  return `/assets/cards/technology/${leader}/${technologyArtSlug(printedName)}-${copyIndex + 1}.jpg`
+export function technologyArtPath(
+  leader: CombatCardLeader,
+  printedName: string,
+  copyIndex: number,
+  variant: CardArtVariant = 'current',
+): string {
+  const suffix = variant === 'base' ? '-base' : ''
+  return `/assets/cards/technology/${leader}/${technologyArtSlug(printedName)}${suffix}-${copyIndex + 1}.jpg`
 }
 
 /** `(leader, printedName) -> that faction's ordered source filenames, one per printed copy`, or
- *  `[]` when the pair isn't in the table (degrade, never guess). */
-export function technologySourceFiles(leader: CombatCardLeader, printedName: string): readonly string[] {
-  return BY_LEADER_NAME.get(`${leader} ${printedName}`)?.sourceFiles ?? []
+ *  `[]` when the pair isn't in the table (degrade, never guess). `variant: 'base'` asks for the
+ *  pre-Brood-War printings instead, which most designs simply do not have. */
+export function technologySourceFiles(
+  leader: CombatCardLeader,
+  printedName: string,
+  variant: CardArtVariant = 'current',
+): readonly string[] {
+  const entry = BY_LEADER_NAME.get(`${leader} ${printedName}`)
+  if (!entry) return []
+  return (variant === 'base' ? entry.baseSourceFiles : entry.sourceFiles) ?? []
 }
 
 /** `(leader, printedName, copyIndex) -> art path`, or `undefined` when the pair isn't one of the
@@ -327,10 +553,15 @@ export function technologySourceFiles(leader: CombatCardLeader, printedName: str
  *  `copyIndex` defaults to 0 (the first printed copy), so a caller that only has a design name and
  *  wants a representative face — `Catalog.technologyCardIds`' lowest-id-per-name bridge — keeps
  *  the pre-rework single-argument-ish shape. */
-export function technologyArt(leader: CombatCardLeader, printedName: string, copyIndex = 0): string | undefined {
-  const files = technologySourceFiles(leader, printedName)
+export function technologyArt(
+  leader: CombatCardLeader,
+  printedName: string,
+  copyIndex = 0,
+  variant: CardArtVariant = 'current',
+): string | undefined {
+  const files = technologySourceFiles(leader, printedName, variant)
   if (copyIndex < 0 || copyIndex >= files.length) return undefined
-  return technologyArtPath(leader, printedName, copyIndex)
+  return technologyArtPath(leader, printedName, copyIndex, variant)
 }
 
 /** The printed `<attack>-<health>` values a source filename carries, or `undefined` for a file
@@ -344,32 +575,43 @@ export function technologyArtPrintedValues(sourceFile: string): { attack: number
 }
 
 /** One printed copy of a design, as `projectCatalog.ts` knows it: its own printed major combat
- *  values when the card has any (a `JoinsCombatDeckAsStandard` outcome), otherwise nothing. */
+ *  values when the card has any (a `JoinsCombatDeckAsStandard` outcome), otherwise nothing, plus
+ *  the catalog `availability` that says WHICH PRINTING it is. */
 export interface TechnologyCopy {
   major?: { attack: number; health: number }
+  /** `'BASE_ONLY'` selects `baseSourceFiles`; anything else (including absent, i.e. a
+   *  pre-schema-65 catalog) selects `sourceFiles`. See `assignTechnologyArtVariants`. */
+  availability?: string
 }
 
 /**
  * Resolve one art path per printed COPY of a design — the whole-design resolver `projectCatalog.ts`
  * calls once per (faction, printedName) group, in the catalog's own `CardId` order.
  *
- * Three passes, in order:
+ * **The group is split by printing first.** A design Brood War reprinted under the same name has
+ * BOTH printings in one group — the catalog carries e.g. four `Lockdown` copies for one faction,
+ * two `BASE_ONLY` and two `BROOD_WAR_ONLY` — and they draw from different directories. So the
+ * copies are partitioned on `availability`, each partition is matched against its own file list
+ * independently by the three passes below, and the results are merged back in the caller's order.
+ * Without that split a base copy could take a Brood War file (or vice versa) purely by position,
+ * which is the defect this fixes.
+ *
+ * Three passes, per partition, in order:
  *  1. **Value match.** A copy carrying printed major values takes the first still-unused file whose
  *     own `<attack>-<health>` suffix equals them. This is what makes `Yamato Gun` 10/9 and 9/9 show
  *     their own faces rather than one arbitrary sibling's.
  *  2. **Fill in order.** Every still-unassigned copy takes the next still-unused file, in list
  *     order. This covers designs whose copies print no values at all (a `Bunker` reinforcement, a
- *     `Parasite` play-area effect) and the handful where the upstream filename's suffix disagrees
- *     with the catalog's printed values: `Siege Mode` (catalog 8/8 + 9/8, files `8-9` + `9-8` — the
- *     9/8 copy value-matches, the 8/8 copy takes the leftover `8-9`), `Increased Reaver Capacity`
- *     (catalog 9/7 + 9/8 + 10/8, files `9-7` + `9-8` + `10-9` — likewise) and `Improved Flyer
- *     Attack` (catalog 9/8 + 10/8, files `9-8` + `9-8 2`). In each of those the leftover file IS
- *     the missing copy's real scan, just misnamed upstream — a mismatch a value-only resolver would
- *     turn into "no art at all", which is strictly worse.
+ *     `Parasite` play-area effect) and the one remaining case where the upstream filename's suffix
+ *     disagrees with the catalog's printed values: Brood War `Improved Flyer attack`, whose two
+ *     copies both print 9/8 against files `9-8` + `9-8 2`. (The `Siege Mode` and `Increased Reaver
+ *     Capacity` mismatches this used to list were never upstream errors — see correction 3 in the
+ *     file header. Against the right printing's files they value-match exactly.)
  *  3. **Share the last file.** A copy still unassigned because the catalog carries more copies than
  *     the directory has scans reuses the LAST file — deliberately, and only ever between copies
- *     that print identical values (see this file's header). `undefined` only when the design has no
- *     entry at all.
+ *     that print identical values (see this file's header). `undefined` only when that printing has
+ *     no files at all: a `BASE_ONLY` copy of a design with no `baseSourceFiles`, or a design with no
+ *     entry.
  *
  * Pure and total: no I/O, no store access, never throws. Returns one entry per input copy, in the
  * same order.
@@ -379,38 +621,53 @@ export function assignTechnologyArtVariants(
   printedName: string,
   copies: readonly TechnologyCopy[],
 ): (string | undefined)[] {
-  const files = technologySourceFiles(leader, printedName)
-  if (files.length === 0) return copies.map(() => undefined)
+  const out: (string | undefined)[] = copies.map(() => undefined)
 
-  const assigned: (number | undefined)[] = copies.map(() => undefined)
-  const taken = new Set<number>()
+  for (const variant of ['current', 'base'] as const) {
+    const want = variant === 'base'
+    const indices = copies
+      .map((copy, i) => ({ copy, i }))
+      .filter(({ copy }) => (copy.availability === 'BASE_ONLY') === want)
+    if (indices.length === 0) continue
 
-  copies.forEach((copy, i) => {
-    if (!copy.major) return
-    for (let f = 0; f < files.length; f++) {
-      if (taken.has(f)) continue
-      const printed = technologyArtPrintedValues(files[f])
-      if (printed && printed.attack === copy.major.attack && printed.health === copy.major.health) {
-        assigned[i] = f
-        taken.add(f)
-        return
+    const files = technologySourceFiles(leader, printedName, variant)
+    if (files.length === 0) continue
+
+    const assigned: (number | undefined)[] = indices.map(() => undefined)
+    const taken = new Set<number>()
+
+    indices.forEach(({ copy }, k) => {
+      if (!copy.major) return
+      for (let f = 0; f < files.length; f++) {
+        if (taken.has(f)) continue
+        const printed = technologyArtPrintedValues(files[f])
+        if (printed && printed.attack === copy.major.attack && printed.health === copy.major.health) {
+          assigned[k] = f
+          taken.add(f)
+          return
+        }
       }
-    }
-  })
+    })
 
-  let next = 0
-  copies.forEach((_, i) => {
-    if (assigned[i] !== undefined) return
-    while (next < files.length && taken.has(next)) next++
-    if (next < files.length) {
-      assigned[i] = next
-      taken.add(next)
-    } else {
-      assigned[i] = files.length - 1
-    }
-  })
+    let next = 0
+    indices.forEach((_, k) => {
+      if (assigned[k] !== undefined) return
+      while (next < files.length && taken.has(next)) next++
+      if (next < files.length) {
+        assigned[k] = next
+        taken.add(next)
+      } else {
+        assigned[k] = files.length - 1
+      }
+    })
 
-  return assigned.map((f) => (f === undefined ? undefined : technologyArtPath(leader, printedName, f)))
+    indices.forEach(({ i }, k) => {
+      const f = assigned[k]
+      out[i] = f === undefined ? undefined : technologyArtPath(leader, printedName, f, variant)
+    })
+  }
+
+  return out
 }
 
 // --- source-tree location (single source of truth for scripts/prep-assets.mjs AND the on-disk
@@ -421,4 +678,11 @@ export function assignTechnologyArtVariants(
  *  (every one of the six has one — see this file's header, correction 1). */
 export function technologySourceDir(leader: CombatCardLeader): string {
   return `${COMBAT_CARD_SOURCE_DIR[leader]}/cards/technology`
+}
+
+/** Where a `baseSourceFiles` entry lives — the replaced-base directory, which is NOT under
+ *  `main/` at all. Shared with the combat cards, so the leader-to-colour mapping is recorded once
+ *  (see `COMBAT_CARD_BASE_SOURCE_DIR`'s own comment for how it was established). */
+export function technologyBaseSourceDir(leader: CombatCardLeader): string {
+  return COMBAT_CARD_BASE_SOURCE_DIR[leader]
 }

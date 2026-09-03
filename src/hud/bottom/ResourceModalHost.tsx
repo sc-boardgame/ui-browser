@@ -17,6 +17,24 @@
  * the same build-overlay-aware `placement`, the same never-dismiss-on-click-away/escape policy (the
  * overlay owns dismissal), and the same fade-while-dragging class. The panel's own trigger is gone
  * — nothing in the bottom HUD opens this by hand any more; `hud/build/**` is now its only opener.
+ *
+ * ## `showClose={!buildOpen}` — the one close button for the whole inventory
+ *
+ * Maintainer: *"remove the cross close buttons on the resource menu and the staging area - there
+ * should be only one close button for the entire inventory (all 3 panels)"*. While the build
+ * overlay is up, this panel is the LEFT third of that one surface (`hud/build/buildLayout.ts` tiles
+ * all three), so its `×` was a third control for an action the Inventory panel's `×` already
+ * performs whole: `BuildOverlay`'s unmount effect calls `closeResourceModalIfBuildOwned()`, which
+ * closes this panel along with the other two. `hud/build/BuildOverlay.tsx` drops the Staging
+ * panel's `×` in the same change, for the same reason.
+ *
+ * ⚠ Gated on `buildOpen` rather than hard-coded `false`, and that is not defensive noise. The
+ * ownership split it mirrors is real and already implemented: `uiStore.openResourceModal` takes a
+ * `'user' | 'build'` source, and `closeResourceModal` (this panel's own `onClose`) is what a
+ * user-owned open would need to get back out through. `hud/build/**` being the only opener today
+ * is a fact about today — the paragraph above says as much — and a `false` here would turn a
+ * user-owned reopening into a panel with NO exit, since click-away and Escape are both off. The
+ * gate costs one boolean and keeps the two halves consistent by construction.
  */
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
@@ -51,6 +69,7 @@ export function ResourceModalHost() {
       dismissOnClickAway={false}
       dismissOnEscape={false}
       className={placementDragging ? PLACEMENT_DRAG_MODAL_CLASS : undefined}
+      showClose={!buildOpen}
     >
       <ResourceModal />
     </Modal>

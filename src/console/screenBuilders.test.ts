@@ -1,3 +1,4 @@
+import { BASE_RULESET_BATTLE, BASE_RULESET_PLAYER, BASE_RULESET_SKIRMISH, BASE_RULESET_SKIRMISH_RESOLUTION, BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
 import {
   CatalogIndex,
@@ -55,6 +56,7 @@ function makeView(player: string): PlayerView {
             technologyDeck: [],
             playAreaTechnologies: [],
             eliminated: false,
+      ...BASE_RULESET_PLAYER,
           },
         },
       ],
@@ -68,6 +70,7 @@ function makeView(player: string): PlayerView {
       resourceCards: [],
       eventCards: [],
       eventDeck: [],
+      ...BASE_RULESET_STATE,
     },
     orderStacks: [],
     drawnEventCardCounts: [],
@@ -106,6 +109,7 @@ function makeBattleView(): PlayerView {
         attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
         defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
         splashTriggeredBy: ['ATTACKER'],
+        ...BASE_RULESET_SKIRMISH,
       },
     ],
     pending: {
@@ -114,13 +118,15 @@ function makeBattleView(): PlayerView {
       awaitingCancelReplacement: [],
       awaitingTargetChoice: ['DEFENDER'],
       awaitingCloakWithdrawal: [],
-      awaitingEndOfDestroyChoice: null,
+      ...BASE_RULESET_SKIRMISH_RESOLUTION,
     },
     battleWideDetector: ['ATTACKER'],
     triggeredSplash: [{ '@kind': 'CardTriggered', side: 'ATTACKER', card: 12 }],
     battleWideBonus: [],
     mustPlayCardsFirstFaceUp: null,
     pendingAdaptiveDraw: null,
+    ...BASE_RULESET_BATTLE,
+      ...BASE_RULESET_BATTLE,
   }
   return {
     ...base,

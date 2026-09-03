@@ -24,6 +24,7 @@
 // the life of a connection (bug #2), so a hotseat switch or an explicit `switchSeat` must leave it
 // completely alone.
 
+import { BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   GameSession,
@@ -61,6 +62,7 @@ function makeView(player: string): PlayerView {
       resourceCards: [],
       eventCards: [],
       eventDeck: [],
+      ...BASE_RULESET_STATE,
     },
     orderStacks: [],
     drawnEventCardCounts: [],

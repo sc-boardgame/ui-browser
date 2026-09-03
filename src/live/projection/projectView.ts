@@ -13,7 +13,7 @@
  * from the routes by `deriveGalaxyLayout` (M0). This module consumes that placement and fills the
  * remaining entity/player/local-player fields.
  */
-import { FACTION_RACE, topFrame } from 'sc-console/core'
+import { FACTION_RACE, topFrame, unitArea } from 'sc-console/core'
 import type {
   BaseId,
   CatalogIndex,
@@ -514,6 +514,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
             uiId: heldUiId,
             areaCount: heldManifest.areaCount,
             directions: heldManifest.directions,
+            modelUrl: heldManifest.modelUrl,
           })
         }
       }
@@ -537,7 +538,11 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       id: `${uiId}-area-${index}`,
       index,
       capacity: catalogPlanet?.areas[index]?.unitLimit ?? DEFAULT_AREA_CAPACITY,
-      unitCategory: 'all', // the engine has no per-area category restriction (doc 01 §1.3)
+      // Catalog schemaVersion 65 gave areas a real `restriction` (`UNIT-BW-015`), so the engine
+      // DOES have a per-area category restriction now — but only Brood War planets ever carry a
+      // non-`ANY` one, and the scene has no ground/flying-only affordance yet. Projected as
+      // `'all'` until it does. See docs/agents/tasks/iteration17/03-new-surfaces.md §8.
+      unitCategory: 'all',
       depletion: planetsById.get(engineId)?.depletion?.[index],
     }))
 
@@ -566,12 +571,17 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     const groups = new Map<string, { areaIndex: number; owner: string; type: string; members: UnitId[] }>()
     for (const ue of state.units) {
       const unit = ue.value
-      if (unit.planet !== engineId) continue
+      // Brood War (Decision D11): a unit held off-board on a Leadership card has no planet or
+      // area, so it belongs to no group here. The scene has no off-board holding area yet — see
+      // the iteration-17 deferred list — and inventing a position for it would be worse than
+      // leaving it out.
+      const area = unitArea(unit)
+      if (area?.planet !== engineId) continue
       const owner = unitOwner(unit)
-      const key = `${unit.areaIndex} ${owner} ${unit.id.type}`
+      const key = `${area.areaIndex} ${owner} ${unit.id.type}`
       let g = groups.get(key)
       if (!g) {
-        g = { areaIndex: unit.areaIndex, owner, type: unit.id.type, members: [] }
+        g = { areaIndex: area.areaIndex, owner, type: unit.id.type, members: [] }
         groups.set(key, g)
       }
       g.members.push(unit.id)
@@ -630,6 +640,8 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       bases,
       areaCount: manifest.areaCount,
       areas,
+      // Undefined for all but Moria — its ULRD connectors cannot select the moon model.
+      modelUrl: manifest.modelUrl,
       // [Live-testing bug fix] zAxisStubs is deliberately projected empty: the z-axis half-disc
       // render path (`<ZAxisMarker>`) was removed entirely (it rendered on every printed
       // connector with no route yet, which during live Setup is every still-open connector —
@@ -883,8 +895,10 @@ function projectLocalPlayer(
       value: def?.capacity ?? 0, // `value` = the card's resource capacity (doc 01 §1.5)
       // Bug C (live-testing fix): the hand-verified per-(planet, area) manifest, honoring the
       // depleted flag (a depleted card's OWN `_depleted` art variant, never the normal one) —
-      // falls back to the type blank for any (planet, area) outside the 26 verified real cards
-      // (station/manifest-only planets, or a future planet the manifest hasn't covered yet).
+      // falls back to the type blank for any (planet, area) outside the 38 verified real cards
+      // (was 26 — the twelve Brood War cards were added 2026-08-23, which is what stopped Moria &
+      // co. rendering generic blanks; a future planet the manifest hasn't covered yet still lands
+      // here, and Erebus Station never will: it has no resource areas at all).
       art: resourceCardArt(uiPlanet, areaId.areaIndex, isDepleted) ?? RESOURCE_BLANK_ART[type],
       depleted: isDepleted,
       // (sc-boardgame/ui-browser#9) The fine-grained sibling of `depleted` above — same `cell`

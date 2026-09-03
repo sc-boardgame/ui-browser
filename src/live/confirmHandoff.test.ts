@@ -1,3 +1,4 @@
+import { NO_PAYMENT } from 'sc-console/core'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Command } from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
@@ -11,7 +12,7 @@ beforeEach(resetConsoleStore)
 
 describe('openConfirmFor', () => {
   it('sets consoleStore.pendingConfirm to the given command', () => {
-    const cmd = { '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [] } as unknown as Command
+    const cmd = { '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment:NO_PAYMENT } as unknown as Command
     openConfirmFor(cmd)
     expect(useConsoleStore.getState().pendingConfirm).toBe(cmd)
   })

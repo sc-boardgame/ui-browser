@@ -161,7 +161,11 @@ import { PLANET_MANIFEST_BY_ID } from '../src/engine/fixtures/planetManifest.ts'
 import {
   COMBAT_CARD_LEADERS,
   COMBAT_CARDS_PER_RACE,
+  COMBAT_BROOD_WAR_ONLY_ORDINALS,
+  COMBAT_CARD_BASE_SOURCE_DIR,
   COMBAT_CARD_SOURCE_DIR,
+  baseReplacedOrdinals,
+  combatCardBaseSourceFile,
   combatCardSourceFile,
 } from '../src/live/projection/cardArtManifest.ts'
 import { RESOURCE_ART_ENTRIES, resourceArtSlug } from '../src/live/projection/resourceArtManifest.ts'
@@ -173,6 +177,7 @@ import {
 import {
   TECHNOLOGY_ART_ENTRIES,
   technologyArtPath,
+  technologyBaseSourceDir,
   technologySourceDir,
 } from '../src/live/projection/technologyArtManifest.ts'
 import { CARD_BACK_SOURCE_DIR, CARD_BACK_SOURCE_EXT, LEADER_SLUGS } from '../src/state/cardBackArt.ts'
@@ -241,6 +246,17 @@ const LIVE_PLANET_IDS = [
   'tarsonis',
   'torus',
   'vyctorv',
+  // [Iteration 17] The Brood War tiles (catalog schemaVersion 65). Without these copies they
+  // render their OBJ untextured — `projectCatalog` emits a `faceArt` path for every catalog
+  // planet, so a missing copy is a black disc, not a skipped planet. `erebusstation`, the sixth,
+  // is already in MOCK_PLANET_IDS above and reaches PLANET_IDS through the union.
+  // `moria` joined this list once its moon model, `AreaCount` of 5 and fifth snappoint landed —
+  // its art is `moria-special-5.jpg` and its model is `WorldWithMoon.obj` (see MODEL_FILES).
+  'avernusstation',
+  'gehennastation',
+  'hydrax',
+  'moria',
+  'paladinobelt',
 ]
 const PLANET_IDS = [...new Set([...MOCK_PLANET_IDS, ...LIVE_PLANET_IDS])]
 
@@ -257,6 +273,13 @@ const MODEL_FILES = [
   //   abaddon/erebus->LR, bhekarro/halcyon/gehennastation->UD, antigaprime/pridewater/tarsonis->ULD,
   //   braken->UR, chausara->UL, avernusstation->ULR, dylariv/helios/hydrax/paladinobelt/torus->ULRD,
   //   vyctorv->LRD) — this list is derived from worldModelUrl(directions) in src/scene/constants.ts
+  //
+  // [Iteration 17] Moria's model is the one that is NOT derived from directions — it is ULRD like
+  // four other tiles, so `planetManifest.ts` names it outright via `modelUrl`. Renamed on copy:
+  // the authored file has spaces, and a public URL with spaces has to be percent-encoded by every
+  // consumer or it 404s. `WorldWithMoon.obj` is the single public name — keep it in step with
+  // `planetManifest.ts`'s `modelUrl`.
+  { src: 'World with moon.obj', dest: 'WorldWithMoon.obj' },
   'hexagon.obj', // iteration 2 FIX 2: the real order-marker hexagon prism (authored UVs)
   'square.obj', // z-axis route marker task: the flat tile textured with the z-axis color art
   'Trapezoid.obj', // doc 09 §3.4: the building-marker model — not yet copied before this pass
@@ -797,8 +820,11 @@ async function main() {
   }
 
   console.log('\nModels D — World*.obj (referenced variants only):')
-  for (const file of MODEL_FILES) {
-    await copyOne(`main/shared/models/${file}`, `models/${file}`, 'model')
+  for (const entry of MODEL_FILES) {
+    // A plain string copies under its own name; `{src, dest}` renames on the way out (only
+    // 'World with moon.obj' needs that — see the note in MODEL_FILES).
+    const { src, dest } = typeof entry === 'string' ? { src: entry, dest: entry } : entry
+    await copyOne(`main/shared/models/${src}`, `models/${dest}`, 'model')
   }
 
   console.log('\nZ-axis route marker color art (pueple.jpg source typo fixed to purple.jpg):')
@@ -870,11 +896,31 @@ async function main() {
   console.log('\nCombat cards — real per-LEADER art, ordinals 1-N (live-testing bug fix, Bug B):')
   for (const leader of COMBAT_CARD_LEADERS) {
     const dir = COMBAT_CARD_SOURCE_DIR[leader]
-    for (let n = 1; n <= COMBAT_CARDS_PER_RACE; n++) {
+    // 1..18 plus Brood War's added 19/20 (SET-BW-006's 20-card deck) — see
+    // COMBAT_BROOD_WAR_ONLY_ORDINALS. Without the latter those 12 cards render an untextured OBJ.
+    const ordinals = [
+      ...Array.from({ length: COMBAT_CARDS_PER_RACE }, (_, i) => i + 1),
+      ...COMBAT_BROOD_WAR_ONLY_ORDINALS,
+    ]
+    for (const n of ordinals) {
       await copyOne(
         `main/${dir}/cards/combat/${combatCardSourceFile(leader, n)}`,
         `cards/combat/${leader}/${n}.jpg`,
         'combat-card',
+      )
+    }
+  }
+
+  // The pre-Brood-War printings of the designs the expansion reprinted. A SEPARATE source tree —
+  // `main/` only ever mirrored the expansion's scans, which is why a base game had no correct art
+  // to show. `<n>-base.jpg` alongside `<n>.jpg`; `combatCardArt` picks on the card's availability.
+  console.log('\nCombat cards — pre-Brood-War printings of the reprinted ordinals:')
+  for (const leader of COMBAT_CARD_LEADERS) {
+    for (const n of baseReplacedOrdinals(leader)) {
+      await copyOne(
+        `${COMBAT_CARD_BASE_SOURCE_DIR[leader]}/${combatCardBaseSourceFile(n)}`,
+        `cards/combat/${leader}/${n}-base.jpg`,
+        'combat-card-base',
       )
     }
   }
@@ -889,6 +935,15 @@ async function main() {
         // `/assets/` is stripped here because `copyOne` takes a path relative to `public/assets/`.
         technologyArtPath(entry.leader, entry.printedName, copyIndex).replace('/assets/', ''),
         'technology-card',
+      )
+    }
+    // ...and the pre-Brood-War printings, for the handful of designs the expansion reprinted
+    // under the same name. Different source tree, `-base` in the public name.
+    for (let copyIndex = 0; copyIndex < (entry.baseSourceFiles?.length ?? 0); copyIndex++) {
+      await copyOne(
+        `${technologyBaseSourceDir(entry.leader)}/${entry.baseSourceFiles[copyIndex]}`,
+        technologyArtPath(entry.leader, entry.printedName, copyIndex, 'base').replace('/assets/', ''),
+        'technology-card-base',
       )
     }
   }

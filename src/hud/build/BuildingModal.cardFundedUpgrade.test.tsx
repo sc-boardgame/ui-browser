@@ -18,6 +18,7 @@
  * testing-library, no `@react-three/fiber` mock needed — this page renders `<ImageTile>`, a flat
  * `<img>`, never a `<ModelTile>`'s R3F `<Canvas>`).
  */
+import { workersOnly } from 'sc-console/core'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -97,22 +98,22 @@ function buildView(): WirePlayerView {
 const fundedUpgrade = (
   card: number,
   upgrade: unknown,
-  payment: { key: ResourceCardId; value: number }[] = [],
+  workers: { key: ResourceCardId; value: number }[] = [],
 ): Command =>
   cmd({
     '@type': 'PlayEventCard',
     player: 'p1',
     cards: [card],
-    resolutions: [{ key: card, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment } }],
+    resolutions: [{ key: card, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment: workersOnly(workers) } }],
   })
 
-const purchaseUpgrade = (upgrade: unknown, payment: { key: ResourceCardId; value: number }[] = []): Command =>
+const purchaseUpgrade = (upgrade: unknown, workers: { key: ResourceCardId; value: number }[] = []): Command =>
   cmd({
     '@type': 'PurchaseBuildingOrModule',
     player: 'p1',
     order: BUILD_ORDER,
     upgrade,
-    payment,
+    payment: workersOnly(workers),
     useSpecialDiscount: false,
   })
 

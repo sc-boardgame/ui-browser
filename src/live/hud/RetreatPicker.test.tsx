@@ -46,12 +46,12 @@ function battleView(): WirePlayerView {
         stack: [{ '@kind': 'BattleFrame', order: ORDER, planet: 'tarsonis', areaIndex: 0 }],
       },
       units: [
-        { key: 1, value: { id: u('marine', 0), controller: 'p1', planet: 'tarsonis', areaIndex: 0 } },
-        { key: 2, value: { id: u('marine', 1), controller: 'p1', planet: 'tarsonis', areaIndex: 0 } },
-        { key: 3, value: { id: u('ghost', 7), controller: 'p1', planet: 'tarsonis', areaIndex: 0 } },
+        { key: 1, value: { id: u('marine', 0), controller: 'p1', location: { '@kind': 'InArea', planet: 'tarsonis', areaIndex: 0 } } },
+        { key: 2, value: { id: u('marine', 1), controller: 'p1', location: { '@kind': 'InArea', planet: 'tarsonis', areaIndex: 0 } } },
+        { key: 3, value: { id: u('ghost', 7), controller: 'p1', location: { '@kind': 'InArea', planet: 'tarsonis', areaIndex: 0 } } },
         // Not the viewer's, and elsewhere — neither may appear as a choice.
-        { key: 4, value: { id: u('zealot', 1, 'p2'), controller: 'p2', planet: 'tarsonis', areaIndex: 0 } },
-        { key: 5, value: { id: u('marine', 9), controller: 'p1', planet: 'braken', areaIndex: 0 } },
+        { key: 4, value: { id: u('zealot', 1, 'p2'), controller: 'p2', location: { '@kind': 'InArea', planet: 'tarsonis', areaIndex: 0 } } },
+        { key: 5, value: { id: u('marine', 9), controller: 'p1', location: { '@kind': 'InArea', planet: 'braken', areaIndex: 0 } } },
       ],
     },
   } as unknown as WirePlayerView

@@ -5,6 +5,7 @@
  * **F.1** — the phase model: `actingBattleSide`/`actingSide`, `canAct`, the three completeness
  * predicates, and the unit gate table (`canDragUnit`/`canDropUnitOn`), doc 09 §3 / doc 10 F.1.
  */
+import { BASE_RULESET_SKIRMISH_RESOLUTION } from '../engine/__fixtures__/baseRuleset.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   actingBattleSide,
@@ -530,6 +531,7 @@ const PENDING_RESOLUTION: CombatState['pending'] = {
   awaitingTargetChoice: ['DEFENDER'],
   awaitingCloakWithdrawal: {},
   awaitingEndOfDestroyChoice: null,
+    ...BASE_RULESET_SKIRMISH_RESOLUTION,
 }
 
 const NINE_STEPS: StepRow[] = [

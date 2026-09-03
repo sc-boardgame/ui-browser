@@ -20,6 +20,7 @@
  *    other-player InPlayArea excluded from both; an event id (5) that COLLIDES with a combat
  *    CardId (5) — proves the namespacing offset.
  */
+import { BASE_RULESET_EXECUTION, BASE_RULESET_PLAYER, BASE_RULESET_STATE } from '../../../engine/__fixtures__/baseRuleset.js'
 import { CatalogIndex } from 'sc-console/core'
 import type {
   CatalogJson,
@@ -35,6 +36,16 @@ import type {
 
 function entry<K, V>(key: K, value: V): MapEntry<K, V> {
   return { key, value }
+}
+
+/** A unit standing in an area — the only location a base-ruleset unit can have (Decision D11). */
+function unitAt(id: Unit['id'], planet: string, areaIndex: number): Unit {
+  return {
+    id,
+    location: { '@kind': 'InArea', planet, areaIndex },
+    mindControlledBy: null,
+    heroFrom: null,
+  }
 }
 
 export function sampleWireView(): PlayerView {
@@ -63,6 +74,7 @@ export function sampleWireView(): PlayerView {
     technologyDeck: [],
     playAreaTechnologies: [],
     eliminated: false,
+    ...BASE_RULESET_PLAYER,
   }
 
   const kerrigan: Player = {
@@ -78,6 +90,7 @@ export function sampleWireView(): PlayerView {
     technologyDeck: [],
     playAreaTechnologies: [],
     eliminated: false,
+    ...BASE_RULESET_PLAYER,
   }
 
   const planets: Planet[] = [
@@ -95,12 +108,12 @@ export function sampleWireView(): PlayerView {
   ]
 
   const units: Unit[] = [
-    { id: { owner: 'raynor', type: 'terran_marine', index: 5 }, planet: 'tarsonis', areaIndex: 0 },
-    { id: { owner: 'raynor', type: 'terran_marine', index: 2 }, planet: 'tarsonis', areaIndex: 0 },
+    unitAt({ owner: 'raynor', type: 'terran_marine', index: 5 }, 'tarsonis', 0),
+    unitAt({ owner: 'raynor', type: 'terran_marine', index: 2 }, 'tarsonis', 0),
     // Same (planet, area, controller) as the marines above but a DIFFERENT type — proves unit
     // groups split by type, each with its own `unitDefId`, instead of collapsing into one group.
-    { id: { owner: 'raynor', type: 'terran_firebat', index: 9 }, planet: 'tarsonis', areaIndex: 0 },
-    { id: { owner: 'kerrigan', type: 'zerg_zergling', index: 1 }, planet: 'tarsonis', areaIndex: 1 },
+    unitAt({ owner: 'raynor', type: 'terran_firebat', index: 9 }, 'tarsonis', 0),
+    unitAt({ owner: 'kerrigan', type: 'zerg_zergling', index: 1 }, 'tarsonis', 1),
   ]
 
   const bases = [entry({ owner: 'raynor', index: 0 }, { id: { owner: 'raynor', index: 0 }, planet: 'tarsonis', areaIndex: 0 })]
@@ -119,7 +132,7 @@ export function sampleWireView(): PlayerView {
       round: 2,
       firstPlayer: 'raynor',
       turnOrder: ['raynor', 'kerrigan'],
-      stack: [{ '@kind': 'ExecutionFrame', current: 'raynor', revealed: null }],
+      stack: [{ '@kind': 'ExecutionFrame', current: 'raynor', revealed: null, ...BASE_RULESET_EXECUTION }],
     },
     rng: null,
     ruleset: { broodWar: false, variants: [] },
@@ -139,6 +152,7 @@ export function sampleWireView(): PlayerView {
       { key: 7, value: { id: 7, location: { '@kind': 'InPlayArea', player: 'kerrigan' } } }, // not mine → excluded
     ],
     eventDeck: [],
+    ...BASE_RULESET_STATE,
   }
 
   const tarsonisOrders: RedactedOrder[] = [{ owner: 'raynor' }, { owner: 'kerrigan' }]

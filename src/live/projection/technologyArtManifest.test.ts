@@ -33,6 +33,7 @@ import {
   technologyArtPath,
   technologyArtPrintedValues,
   technologyArtSlug,
+  technologyBaseSourceDir,
   technologySourceDir,
   technologySourceFiles,
 } from './technologyArtManifest'
@@ -42,6 +43,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 // `assets/` tree is a sibling of that (mirrors scripts/prep-assets.mjs's own ASSETS_SRC).
 const UI_BROWSER_ROOT = resolve(__dirname, '..', '..', '..')
 const ASSETS_SRC = resolve(UI_BROWSER_ROOT, '..', 'assets', 'main')
+/** The replaced-base printings live OUTSIDE `main/` — see `technologyBaseSourceDir`. */
+const ASSETS_ROOT = resolve(UI_BROWSER_ROOT, '..', 'assets')
 const PUBLIC_ASSETS = resolve(UI_BROWSER_ROOT, 'public', 'assets')
 const HAS_ASSETS_SRC = existsSync(ASSETS_SRC)
 if (!HAS_ASSETS_SRC) {
@@ -197,13 +200,21 @@ describe('TECHNOLOGY_ART_ENTRIES', () => {
   it('covers all six factions, with that race\'s printed design count each', () => {
     const byLeader = new Map<CombatCardLeader, number>()
     for (const e of TECHNOLOGY_ART_ENTRIES) byLeader.set(e.leader, (byLeader.get(e.leader) ?? 0) + 1)
+    // Protoss and Zerg gained one row each: Brood War RENAMED one of their designs, so the base
+    // printing and the expansion's replacement are two entries rather than one design with two
+    // variants (`Summon Archon` / `Summon Archon and Dark Archon`, `Guardian Aspect` /
+    // `Guardian And Devourer Aspect`). Terran's two reprints kept their names and so stayed one
+    // row apiece, carrying `baseSourceFiles`.
+    // Now covers BOTH rulesets' designs, not just the base game's. Terran +5 Brood War-only,
+    // Protoss +6, Zerg +5 (+1 more for queenofblades, whose `Psionic Storm and Cloaking` the
+    // catalog gives to KERRIGAN alone).
     expect(Object.fromEntries(byLeader)).toEqual({
-      arcturusmengsk: 12,
-      jimraynor: 12,
-      aldaris: 11,
-      tassadar: 11,
-      queenofblades: 13,
-      theovermind: 13,
+      arcturusmengsk: 17,
+      jimraynor: 17,
+      aldaris: 18,
+      tassadar: 18,
+      queenofblades: 20,
+      theovermind: 19,
     })
   })
 
@@ -218,11 +229,35 @@ describe('TECHNOLOGY_ART_ENTRIES', () => {
 
   it('every entry lists at least one source file, and no file twice within an entry', () => {
     for (const e of TECHNOLOGY_ART_ENTRIES) {
-      expect(e.sourceFiles.length, `${e.leader}/${e.printedName} lists no source file`).toBeGreaterThan(0)
+      // A design Brood War renamed away has no CURRENT printing at all — its only face is the
+      // base-game one — so the claim is "at least one file across both printings", not "at least
+      // one `sourceFiles`". An entry with neither would be a row that can never resolve art.
+      const all = [...e.sourceFiles, ...(e.baseSourceFiles ?? [])]
+      expect(all.length, `${e.leader}/${e.printedName} lists no source file at all`).toBeGreaterThan(0)
       expect(new Set(e.sourceFiles).size, `${e.leader}/${e.printedName} repeats a source file`).toBe(
         e.sourceFiles.length,
       )
+      expect(
+        new Set(e.baseSourceFiles ?? []).size,
+        `${e.leader}/${e.printedName} repeats a base source file`,
+      ).toBe((e.baseSourceFiles ?? []).length)
     }
+  })
+
+  it('only the designs Brood War renamed have an empty sourceFiles', () => {
+    const renamed = TECHNOLOGY_ART_ENTRIES.filter((e) => e.sourceFiles.length === 0)
+    // `Improved Flyer Attack` joins them: Brood War's reprint is spelled with a lowercase 'a'
+    // in the catalog, which makes it a separate design with its own entry.
+    expect(renamed.map((e) => `${e.leader}/${e.printedName}`).sort()).toEqual([
+      'aldaris/Summon Archon',
+      'queenofblades/Guardian Aspect',
+      'queenofblades/Improved Flyer Attack',
+      'tassadar/Summon Archon',
+      'theovermind/Guardian Aspect',
+      'theovermind/Improved Flyer Attack',
+    ])
+    // ...and each of them still has a base printing to fall back on, or it renders nothing.
+    for (const e of renamed) expect(e.baseSourceFiles?.length ?? 0).toBeGreaterThan(0)
   })
 
   it('no source file is claimed by two different entries of the same leader', () => {
@@ -321,4 +356,119 @@ describe('TECHNOLOGY_ART_ENTRIES paths exist under public/assets (run npm run pr
       })
     })
   }
+})
+
+/**
+ * The Brood War reprint split. `assignTechnologyArtVariants` now partitions a design's copies on
+ * `availability` before matching them to files, because a reprinted design's BASE and BROOD WAR
+ * copies arrive in ONE group and draw from two different directories.
+ */
+describe('base (pre-Brood-War) printings', () => {
+  it('gives a reprinted design base and Brood War copies different faces', () => {
+    // Terran Siege Mode: catalog carries BASE 8/8 + 9/8 and BROOD_WAR 8/9 + 9/8, in that order.
+    const paths = assignTechnologyArtVariants('arcturusmengsk', 'Siege Mode', [
+      { major: { attack: 8, health: 8 }, availability: 'BASE_ONLY' },
+      { major: { attack: 9, health: 8 }, availability: 'BASE_ONLY' },
+      { major: { attack: 8, health: 9 }, availability: 'BROOD_WAR_ONLY' },
+      { major: { attack: 9, health: 8 }, availability: 'BROOD_WAR_ONLY' },
+    ])
+    expect(paths).toEqual([
+      '/assets/cards/technology/arcturusmengsk/siege-mode-base-1.jpg',
+      '/assets/cards/technology/arcturusmengsk/siege-mode-base-2.jpg',
+      '/assets/cards/technology/arcturusmengsk/siege-mode-1.jpg',
+      '/assets/cards/technology/arcturusmengsk/siege-mode-2.jpg',
+    ])
+    // No file is served to both printings.
+    expect(new Set(paths).size).toBe(4)
+  })
+
+  it('value-matches every base copy exactly - the old "upstream misnaming" was this bug', () => {
+    // Against the BASE files, 8/8 takes `Siege Mode 8-8.jpg` outright instead of falling through
+    // to a leftover. Order-independence is the proof: reverse the copies and each still gets its
+    // own file rather than being filled positionally.
+    const reversed = assignTechnologyArtVariants('arcturusmengsk', 'Siege Mode', [
+      { major: { attack: 9, health: 8 }, availability: 'BASE_ONLY' },
+      { major: { attack: 8, health: 8 }, availability: 'BASE_ONLY' },
+    ])
+    expect(reversed).toEqual([
+      '/assets/cards/technology/arcturusmengsk/siege-mode-base-2.jpg',
+      '/assets/cards/technology/arcturusmengsk/siege-mode-base-1.jpg',
+    ])
+  })
+
+  it('resolves all three Increased Reaver Capacity base copies to their own files', () => {
+    const paths = assignTechnologyArtVariants('aldaris', 'Increased Reaver Capacity', [
+      { major: { attack: 9, health: 7 }, availability: 'BASE_ONLY' },
+      { major: { attack: 9, health: 8 }, availability: 'BASE_ONLY' },
+      { major: { attack: 10, health: 8 }, availability: 'BASE_ONLY' },
+    ])
+    expect(new Set(paths).size).toBe(3)
+    expect(paths.every((p) => p?.includes('-base-'))).toBe(true)
+  })
+
+  it('gives a BASE_ONLY copy of a never-reprinted design no art, not the Brood War one', () => {
+    // `Yamato Gun` was never reprinted, so it has no baseSourceFiles. A BASE_ONLY copy of it
+    // cannot exist in a real catalog, but if one appeared it must degrade rather than silently
+    // borrow the expansion's face - that borrowing is precisely the reported defect.
+    expect(
+      assignTechnologyArtVariants('arcturusmengsk', 'Yamato Gun', [
+        { major: { attack: 9, health: 9 }, availability: 'BASE_ONLY' },
+      ]),
+    ).toEqual([undefined])
+  })
+
+  it('treats an absent availability as the current printing (pre-schema-65 catalog)', () => {
+    const [path] = assignTechnologyArtVariants('arcturusmengsk', 'Siege Mode', [
+      { major: { attack: 9, health: 8 } },
+    ])
+    expect(path).toBe('/assets/cards/technology/arcturusmengsk/siege-mode-2.jpg')
+  })
+
+  it('serves the renamed designs from their own entries, not each other', () => {
+    // The exact pairing that was wrong before: base `Summon Archon` pointed at the expansion's
+    // combined `Summon Archon and Dark Archon` scan.
+    expect(technologyArt('aldaris', 'Summon Archon', 0, 'base')).toBe(
+      '/assets/cards/technology/aldaris/summon-archon-base-1.jpg',
+    )
+    expect(technologyArt('aldaris', 'Summon Archon', 0)).toBeUndefined()
+    expect(technologyArt('aldaris', 'Summon Archon and Dark Archon', 0)).toBe(
+      '/assets/cards/technology/aldaris/summon-archon-and-dark-archon-1.jpg',
+    )
+  })
+
+  it.runIf(HAS_ASSETS_SRC)('every baseSourceFiles entry exists on disk', () => {
+    for (const entry of TECHNOLOGY_ART_ENTRIES) {
+      for (const file of entry.baseSourceFiles ?? []) {
+        const path = resolve(ASSETS_ROOT, technologyBaseSourceDir(entry.leader), file)
+        expect(existsSync(path), `${entry.leader}/${entry.printedName}: missing ${path}`).toBe(true)
+      }
+    }
+  })
+
+  it.runIf(HAS_ASSETS_SRC)('claims every non-combat file in each replaced-base directory', () => {
+    // The other direction. A replaced-base directory holds exactly the combat ordinals (plain
+    // `<n>.jpg`, cross-checked in cardArtManifest.test.ts) plus the technology scans - so any
+    // non-numeric file no entry claims means the catalog and the art tree disagree.
+    for (const leader of COMBAT_CARD_LEADERS) {
+      const dir = resolve(ASSETS_ROOT, technologyBaseSourceDir(leader))
+      const claimed = new Set(
+        TECHNOLOGY_ART_ENTRIES.filter((e) => e.leader === leader).flatMap((e) => e.baseSourceFiles ?? []),
+      )
+      const onDisk = readdirSync(dir).filter((f) => !/^\d+\.jpg$/i.test(f))
+      expect(onDisk.filter((f) => !claimed.has(f)).sort(), `unclaimed in ${leader} base dir`).toEqual([])
+    }
+  })
+
+  it('copies every base printing into the public tree', () => {
+    for (const entry of TECHNOLOGY_ART_ENTRIES) {
+      const files = entry.baseSourceFiles ?? []
+      files.forEach((_, copyIndex) => {
+        const publicPath = resolve(
+          PUBLIC_ASSETS,
+          technologyArtPath(entry.leader, entry.printedName, copyIndex, 'base').replace('/assets/', ''),
+        )
+        expect(existsSync(publicPath), `not copied: ${publicPath} (run npm run prep-assets)`).toBe(true)
+      })
+    }
+  })
 })

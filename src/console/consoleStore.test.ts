@@ -1,3 +1,4 @@
+import { BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameSession, type Command, type PlayerView } from 'sc-console/core'
 import { EVENT_TAIL_CAP, NOTICE_CAP, useConsoleStore } from './consoleStore'
@@ -43,6 +44,7 @@ function makeView(player: string): PlayerView {
       resourceCards: [],
       eventCards: [],
       eventDeck: [],
+      ...BASE_RULESET_STATE,
     },
     orderStacks: [],
     drawnEventCardCounts: [],

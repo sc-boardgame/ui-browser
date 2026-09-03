@@ -15,6 +15,7 @@
  * Node environment (no `// @vitest-environment jsdom`), matching `placementDrag.test.ts` — this is
  * the store/submit half of the module, which needs no DOM.
  */
+import { NO_PAYMENT } from 'sc-console/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Command, PlayerView as WirePlayerView, SubmitResult } from 'sc-console/core'
 import { useConsoleStore } from '../../console/consoleStore'
@@ -109,7 +110,7 @@ function armAGenuineRelease(): ReturnType<typeof fakeSession> {
   useLiveStore.getState().setProjection(buildFrameView(), index())
   useLiveStore
     .getState()
-    .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] })], 1, 'p1')
+    .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment:NO_PAYMENT })], 1, 'p1')
   useGameStore.setState((s) => ({
     catalog: { ...s.catalog, buildTracks: { ...s.catalog.buildTracks, terran: MARINE_TRACKS } },
     localPlayer: { ...s.localPlayer, resourceCards: CRYSTAL_CARDS },

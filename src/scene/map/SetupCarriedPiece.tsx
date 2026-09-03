@@ -178,7 +178,12 @@ function CarriedPlanet({
   if (!manifest || !faceArt) return null
   return (
     <group rotation={[0, rotationY, 0]}>
-      <PlanetModel directions={directions} faceArt={faceArt} opacity={CARRIED_PLANET_OPACITY} />
+      <PlanetModel
+        directions={directions}
+        faceArt={faceArt}
+        opacity={CARRIED_PLANET_OPACITY}
+        modelUrl={manifest.modelUrl}
+      />
     </group>
   )
 }

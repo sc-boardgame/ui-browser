@@ -3,7 +3,7 @@
  * each real connection at the midpoint of the two planets' centers — exactly where their
  * stubs meet, since GRID_SPACING = 2·STUB_REACH. See docs/agents/tasks/iteration2/02 §3.
  *
- * Endpoints not present in `planets` (e.g. the excluded moria/typhon) yield no snap.
+ * Endpoints not present in `planets` (an id this layout does not hold) yield no snap.
  */
 import type { Direction } from '../../engine/types'
 import { DIRECTION_AXIS, STUB_REACH, gridToWorld } from '../constants'

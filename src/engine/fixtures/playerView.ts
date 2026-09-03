@@ -21,6 +21,7 @@
 import { uiBaseId } from '../../live/projection/baseUiId'
 import { cardId, planetId, playerId, unitDefId } from '../types'
 import type {
+  AreaCount,
   PlanetArea,
   PlanetId,
   PlanetState,
@@ -159,7 +160,7 @@ function manifestOf(id: string) {
 
 /** Builds placeholder PlanetArea[] from a manifest areaCount — real capacity/unitCategory
  *  values come from the rules engine later (see 01 §5.1). */
-function areasFor(planetIdStr: string, areaCount: 2 | 3 | 4): PlanetArea[] {
+function areasFor(planetIdStr: string, areaCount: AreaCount): PlanetArea[] {
   return Array.from({ length: areaCount }, (_, index) => ({
     id: `${planetIdStr}-area-${index}`,
     index,

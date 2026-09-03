@@ -84,7 +84,7 @@ function minimalCatalog(): CatalogIndex {
 
 describe('unit-def id space consistency (live projection)', () => {
   it('Catalog.units and BuildingTrack.units[].unitDefId agree, for the same unit, on the RAW wire id', () => {
-    const projected = projectCatalog(minimalCatalog())
+    const projected = projectCatalog(minimalCatalog(), false)
 
     // Catalog.units — the same {filter+map unitDefId(u.id)} construction `buildableUnits` uses.
     const catalogUnitIds = Object.keys(projected.units)

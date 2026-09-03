@@ -73,34 +73,28 @@
      `--z-menu` (index.css) is still needed once it is out: `.live-hud-root` is `inset: 0` at 60,
      and the menu has to clear that too. See that token for the `<ConfirmModal>` trade-off. */
   z-index: var(--z-menu);
-  /* Iteration 13, M6: `position: fixed` sits OUTSIDE `.hud-topbar`'s own padding box, so the
-     safe-top inset has to be added here too, or the menu button would sit under a notch on a
-     device where `.hud-topbar`'s content is otherwise correctly pushed clear of it. `0px` on
-     desktop — byte-identical. */
-  /* Same `+ var(--hud-gap)` as the phase strip's own inset above — the menu button is the other
-     thing the maintainer named as needing to be inside the viewport border. */
-  top: calc(var(--safe-top) + var(--hud-gap) + (var(--topbar-h) - 30px) / 2);
-  right: calc(var(--menu-inset, var(--space-2)) + var(--safe-right) + var(--hud-gap));
+  /* ⚠ THE EXPRESSIONS MOVED, THE POSITION DID NOT. `--menu-btn-top`/`--menu-btn-right` (index.css)
+     hold exactly what used to be spelled out here, character for character once the tokens are
+     substituted — including Iteration 13 M6's `--safe-top`/`--safe-right` notch clearance (`0px` on
+     desktop, byte-identical) and the `+ var(--hud-gap)` that puts the button inside
+     `hud/PlayBoundary.css`'s frame, the same inset the phase strip above takes.
+
+     They are declared at `:root` now because the button is no longer the only thing that needs to
+     know where it is: `--menu-reserve-w`/`--menu-reserve-bottom` are derived from these same two
+     expressions, and `hud/common/Modal.css` keeps every panel's `×` out of the resulting corner.
+     Re-inlining a literal here would silently break that — the button would move and the things
+     avoiding it would not. The old hard-coded `30px` in the `top` calc was the button's own height;
+     it is `--menu-btn-h`, read by `.hud-topbar__menu-button` below from the same token. */
+  top: var(--menu-btn-top);
+  right: var(--menu-btn-right);
 }
 
 /* [maintainer, live device — iPhone 15 Pro] *"Menu icon is also not on the very far right but has
-   the same margin."*
-
-   The margin is `--space-2` above (8px, 4px at `--ui-scale: 0.5`) — a composition inset, the same
-   kind the console panel's own `--hud-gap` was. It reads as deliberate breathing room on a desktop
-   and as a misalignment on a phone, where it is the only thing between the button and the edge and
-   the console that opens from it now goes edge to edge. Dropped to `0`, leaving `--safe-right` as
-   the only offset: on a landscape iPhone that is what keeps the button out of the display cutout,
-   and it is `0px` in portrait and on desktop.
-
-   Expressed as a `var()` override on the existing expression rather than a second `right`
-   declaration, so there is one place the button's horizontal position is computed. Same thresholds
-   as `ConsolePanel.css`'s — see that file for why a breakpoint is used at all. */
-@media (max-width: 767.98px), (max-height: 479.98px) {
-  .hud-topbar__menu {
-    --menu-inset: 0px;
-  }
-}
+   the same margin."* — that override is still live, but it is declared at `:root` in `index.css`
+   now, inside the phone block beside the other phone tokens. It was moved for one reason: it
+   changes where this button IS, so `--menu-reserve-w` (which everything else uses to stay off the
+   button) has to see it, and a `:root` token cannot read a property set down here on
+   `.hud-topbar__menu`. The button still resolves it by inheritance, unchanged. */
 
 /* [maintainer] *"On mobile the console stretches over the entire width of the screen - the menu
    icon should NOT be visible here."*
@@ -124,8 +118,10 @@
 }
 
 .hud-topbar__menu-button {
-  width: 34px;
-  height: 30px;
+  /* The same two tokens `--menu-btn-top` and `--menu-reserve-w`/`--menu-reserve-bottom` are built
+     from (index.css) — the button's size and the space reserved for it cannot drift apart. */
+  width: var(--menu-btn-w);
+  height: var(--menu-btn-h);
   display: flex;
   flex-direction: column;
   align-items: center;

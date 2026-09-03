@@ -219,7 +219,7 @@
  * need are folded in; see `projectResolvedRows` below for the step gate, the spectator rule and the
  * `standardFromDeck` hole.
  */
-import { FACTION_RACE, mapGet, topFrame } from 'sc-console/core'
+import { FACTION_RACE, mapGet, topFrame, unitArea } from 'sc-console/core'
 import type {
   AdaptiveStrategyDraw as WireAdaptiveStrategyDraw,
   BattleFrame as WireBattleFrame,
@@ -643,7 +643,10 @@ function contestedAreaUnitIds(wire: WirePlayerView, frame: WireBattleFrame): Uni
   const ids: UnitId[] = []
   for (const entry of wire.state.units) {
     const unit = entry.value
-    if (unit.planet !== frame.planet || unit.areaIndex !== frame.areaIndex) continue
+    // Brood War (Decision D11): a unit held off-board on a Leadership card has no area at all,
+    // so `unitArea` returns undefined and it is correctly not in the contested area.
+    const area = unitArea(unit)
+    if (area?.planet !== frame.planet || area.areaIndex !== frame.areaIndex) continue
     const owner = unit.id.owner
     if (owner !== frame.attacker && owner !== frame.defender) continue
     ids.push(unit.id)
@@ -733,8 +736,9 @@ function emptyPlacement(): CombatCardPlacement {
  * is pure string formatting (no lookup), so — unlike `attackerUnit`/`supportingUnits` — there is no
  * dangling-id case to guard here: the format never throws, whether or not the unit is still alive.
  *
- * `awaitingEndOfDestroyChoice` is copied verbatim, side and all — see the type's own header for why
- * this projection does NOT flip it to the actor's side.
+ * `awaitingEndOfDestroyChoice` is DERIVED from the wire's `awaitingAbilityChoice` slot (engine
+ * `315ff9c`) rather than copied from a field of its own, but its side is still copied verbatim —
+ * see the type's own header for why this projection does NOT flip it to the actor's side.
  */
 function projectPending(pending: WirePendingBattleDecision | null): CombatPendingDecision | null {
   if (pending === null) return null
@@ -751,7 +755,16 @@ function projectPending(pending: WirePendingBattleDecision | null): CombatPendin
     awaitingCancelReplacement: pending.awaitingCancelReplacement,
     awaitingTargetChoice: pending.awaitingTargetChoice,
     awaitingCloakWithdrawal,
-    awaitingEndOfDestroyChoice: pending.awaitingEndOfDestroyChoice,
+    // Engine `315ff9c` replaced the single `awaitingEndOfDestroyChoice` field with one
+    // `AbilityPause` slot tagged by keyword. `FORCED_DESTROY` is exactly what the old field meant
+    // (the end-of-Destroy-Units forced casualty), so the derived field keeps its precise old
+    // meaning — including its side being the ability OWNER's — and every existing reader is
+    // unaffected. The raw pause is carried alongside so the other three kinds are not silently
+    // dropped on the floor.
+    awaitingEndOfDestroyChoice:
+      pending.awaitingAbilityChoice?.kind === 'FORCED_DESTROY' ? pending.awaitingAbilityChoice.side : null,
+    awaitingAbilityChoice: pending.awaitingAbilityChoice,
+    awaitingRechargeChoice: pending.awaitingRechargeChoice,
   }
 }
 

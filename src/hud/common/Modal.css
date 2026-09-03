@@ -41,19 +41,84 @@
 
 /* [Doc .../iteration5/07 §B5] Published as custom properties (not just literals baked into
    `.hud-modal__close` below) so a caller whose OWN in-flow content also wants the top-right
-   corner (e.g. BuildOverlay.css's `.staging-modal__header`) can reserve exactly this much space
-   via `padding-right: calc(...)` instead of silently copying `24px`/`6px` — this file stays the
-   single source of truth for the close button's geometry, so a future resize here can't quietly
-   put a sibling control back underneath it. */
+   corner can reserve exactly this much space via `padding-right: calc(...)` instead of silently
+   copying `24px`/`6px` — this file stays the single source of truth for the close button's
+   geometry, so a future resize here can't quietly put a sibling control back underneath it. */
 .hud-modal {
   --hud-modal-close-size: 24px;
   --hud-modal-close-inset: 6px;
+
+  /* ── ⚠ THE MENU BUTTON'S CORNER — the general "the × is never under the hamburger" guarantee ──
+     Maintainer: *"The menu button and the 'cross' button … sometimes overlap (different scenarios,
+     depending on device, mobile desktop etc). Make this more resilient so these buttons never
+     overlap."* See `--menu-reserve-w`'s own note in index.css for how the two got into the same
+     corner in the first place, and why it was intermittent.
+
+     This lives HERE, in the shared chrome, rather than in the one panel that was observed
+     colliding (the Inventory). Every `<Modal>` gets it for free, including ones written later —
+     which is the "more resilient" half of the ask: a future right-anchored, top-anchored panel
+     cannot reintroduce the defect by forgetting a rule it never had to know about. It also keeps
+     this file feature-free, as its header requires: the rule reads only the panel's own placement,
+     never who the caller is.
+
+     ## The two inputs, and why `Modal.tsx` has to supply them
+
+     CSS cannot ask "where is my own fixed box relative to the viewport" — but `Modal.tsx` already
+     holds that answer, because `placement.top`/`placement.right` ARE the box's insets and it
+     writes them onto this element. It re-publishes the pair as `--hud-modal-panel-top` /
+     `--hud-modal-panel-right` (see `menuCornerReserve.ts` for exactly when a placement value is
+     usable and what the fallbacks mean). The defaults below are the no-placement case: the
+     far-left/far-top resource geometry at the top of this file.
+
+     `--hud-modal-panel-right: 100vw` is the deliberate "unknown / not right-anchored" sentinel —
+     it drives `need-x` to `0`, i.e. no adjustment at all, which is the correct answer for a panel
+     that is centred or left-anchored (every such panel is nowhere near the corner).
+
+     ## The arithmetic
+
+     The `×`'s right edge sits `panel-right + close-inset` in from the screen's right edge, and its
+     top edge `panel-top + close-inset` down from the screen's top. `need-x`/`need-y` are how far
+     short of `--menu-reserve-w`/`--menu-reserve-bottom` each of those falls, floored at zero — so
+     each is `0` exactly when that axis is already clear.
+
+     `--hud-modal-close-shift` then applies the HORIZONTAL escape, but only while the VERTICAL axis
+     also overlaps. That gate is the `min(need-x, need-y × 1000)`:
+
+       · `need-y = 0` (panel starts below the button)  → `min(need-x, 0px)` = `0px`, no shift. This
+         is the branch that keeps the `×` in its normal corner on every panel that was already
+         fine — a bottom-right panel does not get its close button nudged for nothing.
+       · `need-y > 0`                                  → the multiplier makes the second term
+         enormous (≥1000× a positive px value) and `need-x` wins unchanged.
+
+     ⚠ It is a multiplication because CSS has no boolean: this is the one way to write "apply A
+     only if B is non-zero" in a plain `calc()`. `1000` is chosen so the gate cannot bind in
+     practice — it only would if `0 < need-y < need-x/1000`, i.e. a sub-0.1px vertical overlap.
+
+     Horizontal was chosen over vertical for where the button goes: shifted left the `×` comes to
+     rest immediately beside the hamburger, reading as a pair of chrome buttons, whereas pushing it
+     down would drop it into the middle of the panel's own content. */
+  --hud-modal-panel-top: var(--modal-inset);
+  --hud-modal-panel-right: 100vw;
+  --hud-modal-close-need-x: max(
+    0px,
+    calc(var(--menu-reserve-w) - var(--hud-modal-panel-right) - var(--hud-modal-close-inset))
+  );
+  --hud-modal-close-need-y: max(
+    0px,
+    calc(var(--menu-reserve-bottom) - var(--hud-modal-panel-top) - var(--hud-modal-close-inset))
+  );
+  --hud-modal-close-shift: min(
+    var(--hud-modal-close-need-x),
+    calc(var(--hud-modal-close-need-y) * 1000)
+  );
 }
 
 .hud-modal__close {
   position: absolute;
   top: var(--hud-modal-close-inset);
-  right: var(--hud-modal-close-inset);
+  /* `+ --hud-modal-close-shift`, which is `0px` for every panel that does not reach the menu
+     button's corner — see the block above. */
+  right: calc(var(--hud-modal-close-inset) + var(--hud-modal-close-shift));
   width: var(--hud-modal-close-size);
   height: var(--hud-modal-close-size);
   display: flex;

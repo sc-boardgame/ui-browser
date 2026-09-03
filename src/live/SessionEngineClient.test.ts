@@ -42,7 +42,7 @@ describe('SessionEngineClient.getCatalog', () => {
 
     const catalog = await client.getCatalog()
 
-    expect(catalog).toEqual(projectCatalog(sampleCatalog()))
+    expect(catalog).toEqual(projectCatalog(sampleCatalog(), false))
   })
 })
 

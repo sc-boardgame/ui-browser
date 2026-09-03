@@ -206,10 +206,10 @@ describe('the funding fork — currentCardFundedTechnologyOffers / cardFundedTec
     player: 'p1',
     order: { owner: 'p1', type: 'RESEARCH', special: false, index: 0 },
     techName: 'Stim Packs',
-    payment: [
+    payment: paymentOf([
       { key: MINERAL_CARD, value: 2 },
       { key: GAS_CARD, value: 1 },
-    ] satisfies WorkerAssignmentsWire,
+    ] satisfies WorkerAssignmentsWire),
   })
   /** The Event-card funding of the same technology — one resource cheaper, as the server offers it. */
   const CARD_FUNDED = playCard(7, 'Stim Packs', [
@@ -370,10 +370,10 @@ describe('the funding fork — currentCardFundedBuildingOrModuleOffers / cardFun
     player: 'p1',
     order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
     upgrade: BUILDING_UPGRADE,
-    payment: [
+    payment: paymentOf([
       { key: MINERAL_CARD, value: 2 },
       { key: GAS_CARD, value: 1 },
-    ] satisfies WorkerAssignmentsWire,
+    ] satisfies WorkerAssignmentsWire),
     useSpecialDiscount: false,
   })
   const CARD_FUNDED = playCardUpgrade(7, BUILDING_UPGRADE, [{ key: MINERAL_CARD, value: 2 }])

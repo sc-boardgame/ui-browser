@@ -17,6 +17,10 @@
  *    `dismissOnClickAway` and `dismissOnEscape` props (both default `true`); the `×` button
  *    always closes regardless, and `showClose={false}` omits it entirely for a caller whose own
  *    content already carries an exit (see that prop's own doc comment).
+ *  - The `×` automatically keeps clear of the top-bar menu button, which is `position: fixed` in
+ *    the viewport's top-right corner and paints above every panel. Nothing is measured and no
+ *    caller opts in: the `placement` insets are re-published as custom properties and
+ *    `Modal.css`'s `--hud-modal-close-shift` does the rest. See `menuCornerReserve.ts`.
  *  - Focus: moves focus into the panel on open and restores it to the opener on close (basic
  *    a11y; a single focus() is enough for the prototype).
  */
@@ -25,6 +29,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { usePopLayer } from './popLayerContext'
 import { shouldDismissOnClickAway, shouldDismissOnEscape } from './modalDismissPolicy'
+import { menuCornerReserveVars } from './menuCornerReserve'
 import './Modal.css'
 
 /** Optional placement/size overrides (CSS length strings). Any omitted field falls back to
@@ -151,6 +156,11 @@ export function Modal({
     maxWidth: placement?.maxWidth,
     height: placement?.height,
     transform: placement?.transform,
+    // Re-publishes the SAME placement insets as custom properties, so `Modal.css` can keep the `×`
+    // out of the menu button's corner (`--hud-modal-close-shift`). Nothing here decides anything:
+    // the spread is unconditional and identical for every caller, so this file stays feature-free.
+    // `menuCornerReserve.ts` documents the whole rule, including which values it refuses and why.
+    ...menuCornerReserveVars(placement),
   }
 
   return createPortal(

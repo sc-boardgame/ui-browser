@@ -31,6 +31,7 @@
  * suites all render React against real `jsdom`. This file uses the same `react-dom/client` + `act`
  * approach (no testing-library — not a repo dependency) with a null-rendering probe component.
  */
+import { BASE_RULESET_BATTLE, BASE_RULESET_EXECUTION } from '../engine/__fixtures__/baseRuleset.js'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -395,6 +396,8 @@ function chooseFactionsView(): WirePlayerView {
             step: 'CHOOSE_FACTIONS',
             pendingBaseDecision: null,
             pendingZAxisRoutePlacement: [],
+      pendingLeadershipChoice: null,
+      pendingInstallationDecision: null,
           },
         ],
       },
@@ -415,6 +418,8 @@ function placePlanetsView(): WirePlayerView {
             step: 'PLACE_PLANETS_ROUND_1',
             pendingBaseDecision: null,
             pendingZAxisRoutePlacement: [],
+      pendingLeadershipChoice: null,
+      pendingInstallationDecision: null,
           },
         ],
       },
@@ -482,6 +487,8 @@ function determineFirstPlayerView(): WirePlayerView {
             step: 'DETERMINE_FIRST_PLAYER',
             pendingBaseDecision: null,
             pendingZAxisRoutePlacement: [],
+      pendingLeadershipChoice: null,
+      pendingInstallationDecision: null,
           },
         ],
       },
@@ -745,6 +752,7 @@ function battleFrameWire(planet: string, areaIndex: number): WirePlayerView {
     battleWideBonus: [],
     mustPlayCardsFirstFaceUp: null,
     pendingAdaptiveDraw: null,
+      ...BASE_RULESET_BATTLE,
   }
   return { player: 'p1', state: { flow: { stack: [frame] } } } as unknown as WirePlayerView
 }
@@ -903,8 +911,9 @@ function combatWire(opts: { battle?: boolean; planet?: string; areaIndex?: numbe
     battleWideBonus: [],
     mustPlayCardsFirstFaceUp: null,
     pendingAdaptiveDraw: null,
+      ...BASE_RULESET_BATTLE,
   }
-  const execution = { '@kind': 'ExecutionFrame', current: LC_ATTACKER, revealed: null }
+  const execution = { '@kind': 'ExecutionFrame', current: LC_ATTACKER, revealed: null, ...BASE_RULESET_EXECUTION }
   return {
     player: LC_ATTACKER,
     state: {

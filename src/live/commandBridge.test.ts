@@ -1437,6 +1437,8 @@ const AC = (areaIndex: number): ResourceCardId => ({ '@kind': 'AreaResourceCardI
 
 /** One `PlayEventCard` offering to fund `techName`. `addOneToHand` defaults to `false` — the branch
  *  a drag-out-of-Staging gesture names (see the matcher's own section header). */
+// `workers` is the bare worker assignment; the `Payment { workers, tokens }` wrapper the engine
+// introduced in BW2 is applied here so the call sites stay readable.
 const playCard = (
   card: number,
   techName: string,

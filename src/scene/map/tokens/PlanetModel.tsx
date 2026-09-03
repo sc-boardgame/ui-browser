@@ -35,6 +35,7 @@ export function PlanetModel({
   directions,
   faceArt,
   opacity = 1,
+  modelUrl,
 }: {
   /** The planet's PRINTED connector directions — picks the `World*.obj` variant. */
   directions: Direction[]
@@ -42,8 +43,14 @@ export function PlanetModel({
   faceArt: string
   /** 0..1; defaults to 1 (opaque — the map's own render, unchanged). */
   opacity?: number
+  /**
+   * Overrides the model `directions` would select. Set only where the connectors cannot
+   * identify the tile — Moria is ULRD like four other planets but needs the moon model. Left
+   * undefined everywhere else, so `worldModelUrl` stays the rule and this the one exception.
+   */
+  modelUrl?: string
 }) {
-  const url = useMemo(() => worldModelUrl(directions), [directions])
+  const url = useMemo(() => modelUrl ?? worldModelUrl(directions), [modelUrl, directions])
   const { topGeo, restGeo } = useWorldModel(url)
 
   // --- top-face texture (owned per-instance; loaded + disposed here, StrictMode-safe) ---

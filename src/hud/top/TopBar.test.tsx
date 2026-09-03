@@ -85,6 +85,108 @@ describe('<TopBar> — menu popover toggle (pre-existing behaviour)', () => {
 
 
 /**
+ * Maintainer: *"clicking anywhere outside of the menu when the menu is open should close the
+ * menu"*.
+ *
+ * `pointerdown` is dispatched as a plain `MouseEvent` of that type: jsdom has no `PointerEvent`
+ * constructor, and the handler reads only `event.target`, so the two are indistinguishable to it.
+ * Note that `openMenu()` above uses `.click()`, which does NOT synthesise a preceding
+ * `pointerdown` in jsdom — that is why every pre-existing toggle test in this file is unaffected
+ * by the listener this block covers, and why the button case below has to dispatch both halves by
+ * hand to be a faithful reproduction.
+ */
+describe('<TopBar> — the menu closes on a press outside it', () => {
+  function pressOn(target: EventTarget): void {
+    act(() => {
+      target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    })
+  }
+
+  const popoverOpen = () => document.querySelector('.hud-topbar__menu-popover') !== null
+
+  it('closes when the press lands anywhere else on the page', () => {
+    openMenu()
+    expect(popoverOpen()).toBe(true)
+    pressOn(document.body)
+    expect(popoverOpen()).toBe(false)
+    expect(menuButton().getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('closes on a press over an unrelated element, not just bare document.body', () => {
+    // The realistic case: the map canvas, a HUD panel, anything with its own handlers.
+    const elsewhere = document.createElement('div')
+    document.body.appendChild(elsewhere)
+    openMenu()
+    pressOn(elsewhere)
+    expect(popoverOpen()).toBe(false)
+    elsewhere.remove()
+  })
+
+  it('does NOT close on a press inside the popover — an item press must reach the item', () => {
+    openMenu()
+    const title = document.querySelector('.hud-topbar__menu-popover')!
+    pressOn(title)
+    expect(popoverOpen()).toBe(true)
+  })
+
+  it('does NOT close on a press inside a menu ITEM', () => {
+    openMenu()
+    pressOn(menuItems()[0]!)
+    expect(popoverOpen()).toBe(true)
+  })
+
+  /* ⚠ THE REGRESSION THIS GUARDS, spelled out because the obvious implementation has it.
+     If the hamburger counted as "outside", a press on it would close the menu on `pointerdown`
+     and the button's own `onClick` would then re-open it on release — the menu could never be
+     closed by the button that opens it. The ref is on the WRAPPER (`.hud-topbar__menu`), which
+     contains the button, so this sequence closes exactly once. */
+  it('a full press-then-click on the hamburger CLOSES the menu, and does not re-open it', () => {
+    openMenu()
+    expect(popoverOpen()).toBe(true)
+    pressOn(menuButton())
+    expect(popoverOpen(), 'the press alone must not close it').toBe(true)
+    act(() => menuButton().click())
+    expect(popoverOpen(), 'the click toggles it shut, once').toBe(false)
+  })
+
+  it('does not swallow the press — the element underneath still receives it', () => {
+    // Closing the menu is ADDITIVE to whatever was clicked (no capture phase, no
+    // stopPropagation): clicking a map area with the menu open both closes the menu and hits the
+    // area. A dismissal that ate the click would cost the player a second one, every time.
+    const elsewhere = document.createElement('div')
+    document.body.appendChild(elsewhere)
+    let reached = 0
+    elsewhere.addEventListener('pointerdown', () => {
+      reached += 1
+    })
+    openMenu()
+    pressOn(elsewhere)
+    expect(reached).toBe(1)
+    expect(popoverOpen()).toBe(false)
+    elsewhere.remove()
+  })
+
+  it('is inert while the menu is closed — a stray press changes nothing', () => {
+    expect(popoverOpen()).toBe(false)
+    pressOn(document.body)
+    expect(popoverOpen()).toBe(false)
+  })
+
+  it('stops listening once the menu closes, and listens again on reopen', () => {
+    // The listener's whole lifecycle is the `menuOpen` effect, so this is really "the cleanup
+    // runs" — asserted through behaviour rather than by counting addEventListener calls.
+    openMenu()
+    pressOn(document.body)
+    expect(popoverOpen()).toBe(false)
+    openMenu()
+    expect(popoverOpen()).toBe(true)
+    pressOn(document.body)
+    expect(popoverOpen()).toBe(false)
+  })
+})
+
+
+/**
  * The menu's three items (maintainer request). What used to be here — a `Debug` heading, three
  * "Open combat view …" fixture items, a "not implemented" note, and the reseed-vs-preserve blocks
  * that pinned `openCombat`-vs-`{open:true}` for them — is **deleted, not skipped**: the instruction

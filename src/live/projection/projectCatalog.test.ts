@@ -14,25 +14,25 @@ const catalog = sampleCatalog()
 
 describe('projectCatalog', () => {
   it('projects units as id + printedName', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     expect(c.units[unitDefId('terran_marine')]).toEqual({ id: 'terran_marine', name: 'Marine', assist: false })
     expect(Object.keys(c.units).sort()).toEqual(['terran_firebat', 'terran_marine', 'zerg_queen', 'zerg_zergling'])
   })
 
   it('projects the assist field: true for Queen (Assist keyword), false for Marine', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     expect(c.units[unitDefId('zerg_queen')]).toMatchObject({ id: 'zerg_queen', name: 'Queen', assist: true })
     expect(c.units[unitDefId('terran_marine')]).toMatchObject({ id: 'terran_marine', name: 'Marine', assist: false })
   })
 
   it('projects planetsMeta keyed by ui planet id with the manifest-backed face art path', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     expect(c.planetsMeta[planetId('bhekarro')]).toEqual({ name: 'Bhekar Ro', faceArt: '/assets/planets/bhekarro.jpg' })
     expect(c.planetsMeta[planetId('tarsonis')]).toEqual({ name: 'Tarsonis', faceArt: '/assets/planets/tarsonis.jpg' })
   })
 
   it('uses the existing static header + card-back paths', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     expect(c.cardBackArt).toBe('/assets/cards/back/genericcardbg.jpg')
     expect(c.resourceHeaders).toEqual({
       crystal: '/assets/resources/header-crystal.png',
@@ -41,18 +41,18 @@ describe('projectCatalog', () => {
   })
 
   it('maps Standard cards to major attack/defense and leaves art undefined (no guessed path)', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     expect(c.cards[cardId(5)]).toEqual({ id: 5, name: 'Assault', attack: 3, defense: 2 })
     expect(c.cards[cardId(5)].art).toBeUndefined()
   })
 
   it('leaves attack/defense undefined for non-Standard cards', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     expect(c.cards[cardId(8)]).toEqual({ id: 8, name: 'Backup', attack: undefined, defense: undefined })
   })
 
   it('resolves a real combat card to its leader-specific art via factionCardPool (Bug B)', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     // id 30 = "Terran Combat 1", riding in RAYNOR's factionCardPool -> jimraynor's ordinal 1.
     expect(c.cards[cardId(30)]).toEqual({
       id: 30,
@@ -81,7 +81,7 @@ describe('projectCatalog', () => {
    * that DOES resolve is the technology path, never the combat one.
    */
   it('resolves a Technology card via the technology-art manifest, never the combat-card manifest, even though it shares a factionCardPool entry with a combat card', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     // The original Bug B guarantee, unaffected by this stream's wiring: 'Bunker' is not one of
     // jimraynor's 18 real combat-card designs, so the COMBAT resolution path still yields nothing
     // for it.
@@ -129,7 +129,7 @@ describe('projectCatalog', () => {
     guardTokenComponentLimit: 12,
       specialVictoryObjectives: [],
     }
-    const c = projectCatalog(new CatalogIndex(raw))
+    const c = projectCatalog(new CatalogIndex(raw), false)
     expect(c.cards[cardId(99)].art).toBeUndefined()
   })
 
@@ -177,7 +177,7 @@ describe('projectCatalog', () => {
       cards: [...base.cards, yamatoCopy(60, 10, 9), yamatoCopy(61, 9, 9)],
       factionCardPool: [{ id: 'RAYNOR', value: [30, 31, 60, 61] }],
     }
-    const c = projectCatalog(new CatalogIndex(raw))
+    const c = projectCatalog(new CatalogIndex(raw), false)
 
     // major 10/9 -> the `Yamato Gun 10-9.jpg` scan (copy 2 in the manifest's ascending order);
     // major 9/9 -> the `Yamato Gun 9-9.jpg` scan (copy 1). Distinct faces, each the right one.
@@ -187,7 +187,7 @@ describe('projectCatalog', () => {
   })
 
   it('namespaces event cards so they never collide with a real combat CardId', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     // Combat card 5 and event card 5 both exist; the event card lives at the offset id.
     expect(c.cards[cardId(5)].name).toBe('Assault') // combat card, untouched
     expect(c.cards[cardId(uiEventCardId(5))]).toMatchObject({ name: 'Aggressive Strategy' })
@@ -198,7 +198,7 @@ describe('projectCatalog', () => {
   })
 
   it('resolves a real base-game Event card to its manifest-backed art (event-card-art-mapping task)', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     // wire id 5 = "Aggressive Strategy" @ stage I.
     expect(c.cards[cardId(uiEventCardId(5))]).toEqual({
       id: uiEventCardId(5),
@@ -401,7 +401,7 @@ function buildTracksCatalog(): CatalogIndex {
 
 describe('projectCatalog buildTracks / raceBuildCosts', () => {
   const buildCatalog = buildTracksCatalog()
-  const projected = projectCatalog(buildCatalog)
+  const projected = projectCatalog(buildCatalog, false)
 
   it('projects exactly 3 tracks per race with the expected building names', () => {
     expect(projected.buildTracks.terran.map((t) => t.buildingName)).toEqual(['Barracks', 'Factory', 'Starport'])
@@ -531,7 +531,7 @@ function moduleCatalog(): CatalogIndex {
 }
 
 describe('projectCatalog modules', () => {
-  const projected = projectCatalog(moduleCatalog())
+  const projected = projectCatalog(moduleCatalog(), false)
 
   it('projects a modules map keyed by moduleCatalogKey(race, type), carrying cost', () => {
     expect(projected.modules[moduleCatalogKey('terran', 'SUPPLY')]).toEqual({
@@ -663,8 +663,23 @@ function componentCountsCatalog(): CatalogIndex {
   return new CatalogIndex(raw)
 }
 
+/** A Faction Sheet carrying only the module-space cap the suite above reads. */
+function capSheet(id: Faction, moduleSpaceLimit: number): NonNullable<CatalogJson['factionSheets']>[number] {
+  return {
+    id,
+    normalOrderTokenCounts: [],
+    specialOrderTokenCounts: [],
+    combatCardHandLimit: 0,
+    startingUnits: [],
+    startingWorkers: 0,
+    startingTransports: 0,
+    moduleSpaceLimit,
+    defendOrderTokenCount: 0,
+  }
+}
+
 describe('projectCatalog componentCount / moduleSpaceLimit projections (Iteration 6, U2, doc 13 §4)', () => {
-  const projected = projectCatalog(componentCountsCatalog())
+  const projected = projectCatalog(componentCountsCatalog(), false)
 
   it("projects per-unit-type stock-cap maximums (UNIT-BG-050's componentCount), keyed by the same UnitDefId space as `units`", () => {
     expect(projected.unitComponentCounts).toEqual({
@@ -689,6 +704,15 @@ describe('projectCatalog componentCount / moduleSpaceLimit projections (Iteratio
   it('records a race missing from the wire moduleSpaceLimit as ABSENT, never a guessed 0', () => {
     expect(projected.moduleSpaceLimit?.zerg).toBeUndefined()
     expect(Object.keys(projected.moduleSpaceLimit ?? {}).sort()).toEqual(['protoss', 'terran'])
+  })
+
+  it("omits a race whose two factions DISAGREE rather than silently picking one side's number", () => {
+    // Catalog schemaVersion 65 made the cap per-faction precisely so a Brood War Leadership card
+    // could change it for one faction of a race and not the other. This projection is still keyed
+    // by race, so a disagreement has no correct single answer — and inventing one would put a wrong
+    // `<inPlay>/<total>` denominator on a player card, which reads as fact.
+    const raw = { ...componentCountsCatalog().raw, factionSheets: [capSheet('RAYNOR', 5), capSheet('MENGSK', 6)] }
+    expect(projectCatalog(new CatalogIndex(raw), false).moduleSpaceLimit?.terran).toBeUndefined()
   })
 
   it('projects worker/transport/base stock-cap maximums (15/7/6), identical across races, read live', () => {
@@ -772,13 +796,13 @@ const techCard = (id: number, name: string, mineral: number, gas: number): Catal
 
 describe('projectCatalog technologyCardIds (doc 10 §5.1)', () => {
   it('maps a technology card`s techName to its CardId', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     // The sample catalog's one TechnologyCard: 'Bunker', id 31, riding in RAYNOR's own pool.
     expect(c.technologyCardIds?.['Bunker']).toBe(cardId(31))
   })
 
   it('names only TECHNOLOGY cards — a Standard/Reinforcement card never enters this map', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     // [merge M13←U2] Still EXHAUSTIVE, deliberately: U2 added two more `TechnologyCard`s to the
     // shared `sampleCatalog` fixture (unit-unlocking ones, for `technologyUnlockedUnits`) after
     // this stream branched. The list grows with the fixture's technology cards and with nothing
@@ -809,7 +833,7 @@ describe('projectCatalog technologyCardIds (doc 10 §5.1)', () => {
    * one the map names. Mirrors `unitDefSpaces.test.ts`'s role for the unit id spaces.
    */
   it('id-space pin: every named CardId resolves to exactly one CardDef, with the matching name', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     for (const [techName, id] of Object.entries(c.technologyCardIds ?? {})) {
       const matching = Object.values(c.cards).filter((def) => def.id === id)
       expect(matching).toHaveLength(1)
@@ -830,6 +854,7 @@ describe('projectCatalog technologyCardIds (doc 10 §5.1)', () => {
   it('picks the LOWEST CardId when one techName has several copies at different costs', () => {
     const projected = projectCatalog(
       technologyCatalog([techCard(77, 'Cloaking Field', 0, 2), techCard(42, 'Cloaking Field', 0, 1)]),
+      false,
     )
     expect(projected.technologyCardIds?.['Cloaking Field']).toBe(cardId(42))
   })
@@ -850,7 +875,7 @@ describe('projectCatalog — play-area technology CardIds (doc 10 §9.2 item 3)'
    * collide with the namespaced event range.
    */
   it('a technology CardId resolves to exactly one CardDef, with no collision against combat/event ids', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     // id 31 = 'Bunker', a TechnologyCard riding in RAYNOR's factionCardPool right behind combat
     // card 30 — the same shared pool entry, but a completely distinct CardId, resolving to its
     // own CardDef through the ordinary flat `cards` map (no offset, no second lookup).
@@ -866,19 +891,19 @@ describe('projectCatalog — play-area technology CardIds (doc 10 §9.2 item 3)'
 
 describe('projectCatalog — CardDef.cost, keyed by CardId not name (doc 13 §2)', () => {
   it('projects a technology card`s printed cost onto CardDef.cost', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     // id 31 = 'Bunker', cost {mineral: 1, gas: 0} in the sample catalog.
     expect(c.cards[cardId(31)]!.cost).toEqual({ crystal: 1, gas: 0 })
   })
 
   it('leaves cost undefined for combat/reinforcement cards — they carry no printed resource cost', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     expect(c.cards[cardId(5)]!.cost).toBeUndefined() // 'Assault', a Standard combat card
     expect(c.cards[cardId(8)]!.cost).toBeUndefined() // 'Backup', a Reinforcement card
   })
 
   it('prices two SAME-NAMED technology designs DIFFERENTLY, by their own CardId — the Cloaking Field trap', () => {
-    const c = projectCatalog(technologyCatalog([techCard(42, 'Cloaking Field', 0, 1), techCard(77, 'Cloaking Field', 0, 2)]))
+    const c = projectCatalog(technologyCatalog([techCard(42, 'Cloaking Field', 0, 1), techCard(77, 'Cloaking Field', 0, 2)]), false)
     expect(c.cards[cardId(42)]!.cost).toEqual({ crystal: 0, gas: 1 })
     expect(c.cards[cardId(77)]!.cost).toEqual({ crystal: 0, gas: 2 })
     // Unlike `technologyCardIds` (display-only, lowest-id-per-name), THIS field disagrees between
@@ -889,18 +914,18 @@ describe('projectCatalog — CardDef.cost, keyed by CardId not name (doc 13 §2)
 
 describe('projectCatalog — factionTechnologyCardIds (doc 12 §7.3)', () => {
   it('lists RAYNOR`s own technology CardIds — a scan of factionCardPool filtered to TechnologyCard', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     // RAYNOR's pool is [30 (combat), 31 (Bunker, technology)] in the sample catalog.
     expect(c.factionTechnologyCardIds?.RAYNOR).toEqual([cardId(31)])
   })
 
   it('never includes a combat card id, even though it shares the same pool entry', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     expect(c.factionTechnologyCardIds?.RAYNOR).not.toContain(cardId(30))
   })
 
   it('a faction absent from factionCardPool is simply absent from the map — never a guessed empty array', () => {
-    const c = projectCatalog(catalog)
+    const c = projectCatalog(catalog, false)
     expect(c.factionTechnologyCardIds?.KERRIGAN).toBeUndefined()
   })
 
@@ -913,6 +938,11 @@ describe('projectCatalog — factionTechnologyCardIds (doc 12 §7.3)', () => {
 // read from `CatalogIndex.startingUnits`/`startingWorkers`/`startingTransports` (real wire data,
 // not a gap needing an upstream request; see doc 01 §3.5's research). Consumer: the faction picker
 // (doc 02) only — `live/**` reads `CatalogIndex` directly instead (doc 06 §1, M0.3).
+//
+// Catalog schemaVersion 65 (Brood War) moved all three of those tables onto the per-faction
+// `factionSheets`, so the fixtures below build sheets instead of three parallel `IdValue` arrays.
+// `CatalogIndex`'s accessors kept their names and signatures, which is why nothing under test
+// changed shape.
 describe('projectCatalog — startingForces (doc 01 §4 Gap 3 / §3.5)', () => {
   /** `sampleCatalog()`'s raw catalog, indexed a SECOND time with real `startingUnits`/
    *  `startingWorkers`/`startingTransports` tables — `CatalogIndex` reads these at CONSTRUCTION
@@ -954,6 +984,7 @@ describe('projectCatalog — startingForces (doc 01 §4 Gap 3 / §3.5)', () => {
         forcesSheet('ALDARIS', [], 8, 1),
         forcesSheet('TASSADAR', [], 8, 1),
       ]),
+      false,
     )
     expect(Object.keys(c.startingForces!).sort()).toEqual(
       ['ALDARIS', 'KERRIGAN', 'MENGSK', 'OVERMIND', 'RAYNOR', 'TASSADAR'],
@@ -969,6 +1000,7 @@ describe('projectCatalog — startingForces (doc 01 §4 Gap 3 / §3.5)', () => {
   it('the projected unit ids cross-reference Catalog.units for a printed name — no separate name resolution needed', () => {
     const c = projectCatalog(
       startingForcesCatalog([forcesSheet('RAYNOR', ['terran_marine', 'terran_firebat'], 8, 1)]),
+      false,
     )
     const names = c.startingForces!.RAYNOR.units.map((id) => c.units[unitDefId(id)]?.name)
     expect(names).toEqual(['Marine', 'Firebat'])
@@ -977,6 +1009,7 @@ describe('projectCatalog — startingForces (doc 01 §4 Gap 3 / §3.5)', () => {
   it('degrades workers/transports to 0 (never fabricated further) for a faction the catalog omits an entry for', () => {
     const c = projectCatalog(
       startingForcesCatalog([forcesSheet('RAYNOR', [], 8, 1)]), // every other faction's sheet omitted
+      false,
     )
     expect(c.startingForces!.KERRIGAN).toEqual({ units: [], workers: 0, transports: 0 })
   })
@@ -1001,5 +1034,180 @@ describe('wireEventCardId (iteration 11, M3) — the ui CardId → engine EventC
     for (const wire of catalog.raw.cards) expect(wireEventCardId(wire.id)).toBeUndefined()
     expect(wireEventCardId(EVENT_CARD_ID_OFFSET - 1)).toBeUndefined()
     expect(wireEventCardId(EVENT_CARD_ID_OFFSET)).toBe(0)
+  })
+})
+
+/**
+ * End-to-end for the Brood War reprint split (reported: *"ui-browser uses ONLY combat card assets
+ * from broodwar"*). The resolvers are unit-tested in `cardArtManifest.test.ts` /
+ * `technologyArtManifest.test.ts`; what this pins is that `projectCatalog` actually FORWARDS each
+ * card's `availability`, which is the one wire that, if cut, silently restores the defect — both
+ * cards would still resolve, just to the same face.
+ */
+describe('projectCatalog — base vs Brood War card art', () => {
+  // Two cards sharing one printed name, as a schema-65 catalog really carries them: the catalog's
+  // own BASE_ONLY/BROOD_WAR_ONLY pair for "Protoss Combat 1", plus a BOTH card the expansion left
+  // alone, in one faction's pool.
+  const reprintCatalog = new CatalogIndex({
+    cards: [
+      { kind: 'Standard', id: 1, printedName: 'Protoss Combat 1', availability: 'BASE_ONLY' },
+      { kind: 'Standard', id: 2, printedName: 'Protoss Combat 1', availability: 'BROOD_WAR_ONLY' },
+      { kind: 'Standard', id: 3, printedName: 'Protoss Combat 3', availability: 'BOTH' },
+    ],
+    factionCardPool: [{ id: 'ALDARIS' as Faction, value: [1, 2, 3] }],
+  } as unknown as CatalogJson)
+
+  it('gives the two printings of one name two different faces', () => {
+    const c = projectCatalog(reprintCatalog, false)
+    const base = c.cards[cardId(1)]
+    const bw = c.cards[cardId(2)]
+
+    expect(base?.art).toBe('/assets/cards/combat/aldaris/1-base.jpg')
+    expect(bw?.art).toBe('/assets/cards/combat/aldaris/1.jpg')
+    expect(base?.art).not.toBe(bw?.art)
+  })
+
+  it('leaves a card the expansion did not reprint on the shared face', () => {
+    const c = projectCatalog(reprintCatalog, false)
+    expect(c.cards[cardId(3)]?.art).toBe('/assets/cards/combat/aldaris/3.jpg')
+  })
+})
+
+// [Iteration 17] The live defect this closes: Terran units appeared duplicated in the Inventory.
+// Two independent causes, both from the schema-65 catch-up, so both are pinned here against a
+// fixture shaped like the real catalog rather than a minimal one. (Ported from the branch that
+// first fixed it; the availability half is rewritten against the real `projectCatalog(catalog,
+// broodWar)` signature, since `CatalogIndex` has no ruleset of its own to ask.)
+describe('projectCatalog buildTracks — Brood War duplication (catalog schemaVersion 65)', () => {
+  /**
+   * Terran FIRST as the real catalog actually carries it: the base-game levels AND the Brood War
+   * ones, at the SAME level numbers, because the Brood War buildings REPLACE base levels rather
+   * than extending the track (`SET-BW-007`). The Brood War unlock lists are also CUMULATIVE —
+   * level 3 re-lists everything level 2 unlocked (`BLG-BW-095`).
+   */
+  function terranFirstTrackCatalog(): CatalogIndex {
+    const unit = (id: string): CatalogJson['units'][number] => ({
+      id,
+      race: 'TERRAN',
+      printedName: id,
+      cost: { mineral: 1, gas: 0 },
+      componentCount: 1,
+      type: 'GROUND',
+      canTargetGround: true,
+      canTargetFlying: false,
+      supportValue: 0,
+      assist: false,
+      abilities: [],
+      availability: 'BOTH',
+    })
+    const building = (
+      id: string,
+      level: number,
+      unlocksUnits: string[],
+      availability: CatalogJson['buildings'][number]['availability'],
+    ): CatalogJson['buildings'][number] => ({
+      id,
+      race: 'TERRAN',
+      printedName: 'Barracks',
+      level,
+      cost: { mineral: 1, gas: 0 },
+      unlocksUnits,
+      track: 'FIRST',
+      availability,
+    })
+    return new CatalogIndex({
+      ...buildTracksCatalog().raw,
+      units: ['terran_marine', 'terran_firebat', 'terran_medic', 'terran_ghost'].map(unit),
+      buildings: [
+        building('terran_barracks_1', 1, ['terran_marine'], 'BOTH'),
+        building('terran_barracks_2', 2, ['terran_firebat'], 'BASE_ONLY'),
+        building('terran_barracks_2_bw', 2, ['terran_marine', 'terran_firebat', 'terran_medic'], 'BROOD_WAR_ONLY'),
+        building('terran_barracks_3', 3, ['terran_ghost'], 'BASE_ONLY'),
+        building('terran_barracks_3_bw', 3, ['terran_marine', 'terran_firebat', 'terran_medic', 'terran_ghost'], 'BROOD_WAR_ONLY'),
+      ],
+    })
+  }
+
+  const first = (catalog: CatalogIndex, broodWar: boolean) =>
+    projectCatalog(catalog, broodWar).buildTracks.terran.find((t) => t.track === 'FIRST')!
+
+  it('a BASE-ruleset game lists each unit ONCE, from the base buildings only', () => {
+    // Cause 1 — the availability filter. The catalog carries BOTH rulesets' buildings; without
+    // the filter the base and Brood War buildings at the same level are both projected, and
+    // Marine appeared three times, Firebat three times, Medic and Ghost twice. Medic is the
+    // load-bearing assertion: it is a `BROOD_WAR_ONLY` unit reachable ONLY through the Brood War
+    // barracks, so its presence in a base game is not a duplicate but a unit that does not exist.
+    const track = first(terranFirstTrackCatalog(), false)
+    expect(track.units.map((u) => u.unitDefId)).toEqual([
+      'terran_marine',
+      'terran_firebat',
+      'terran_ghost',
+    ])
+    expect(track.units.map((u) => u.level)).toEqual([1, 2, 3])
+  })
+
+  it('a BROOD WAR game lists each unit once too, at its LOWEST unlocking level', () => {
+    // Cause 2 — the cumulative unlock lists. Even after the availability filter a unit
+    // legitimately appears at several levels of one track. `availableBuildTracks` gates on
+    // `unit.level <= builtLevel`, so keeping the HIGHER level would leave a unit locked after the
+    // player has genuinely unlocked it: lowest-level is the only correct answer, not merely the
+    // deduplicating one. Note the base-only levels are gone in exchange.
+    const track = first(terranFirstTrackCatalog(), true)
+    expect(track.units.map((u) => u.unitDefId)).toEqual([
+      'terran_marine',
+      'terran_firebat',
+      'terran_medic',
+      'terran_ghost',
+    ])
+    expect(track.units.map((u) => u.level)).toEqual([1, 2, 2, 3])
+  })
+
+  it('no unit id ever repeats within a track, under either ruleset', () => {
+    for (const broodWar of [false, true]) {
+      for (const track of projectCatalog(terranFirstTrackCatalog(), broodWar).buildTracks.terran) {
+        const ids = track.units.map((u) => u.unitDefId)
+        expect(
+          new Set(ids).size,
+          `${track.track} broodWar=${broodWar}: ${ids.join(', ')}`,
+        ).toBe(ids.length)
+      }
+    }
+  })
+
+  it('keeps every building when the catalog predates schemaVersion 65 and carries no availability', () => {
+    // The tolerance `projectBuildTracks` documents: `server` may still export a pre-65 catalog.
+    // An absent `availability` must read as `BOTH` (keep), never as "filtered out" — the failure
+    // mode there is an EMPTY Inventory, which is worse than a duplicated one.
+    const raw = terranFirstTrackCatalog().raw
+    const noAvailability = {
+      ...raw,
+      buildings: raw.buildings.map(({ availability: _availability, ...rest }) => rest),
+    } as unknown as CatalogJson
+    const track = first(new CatalogIndex(noAvailability), false)
+    expect(track.units.length).toBeGreaterThan(0)
+  })
+})
+
+// [Audit follow-up] `projectModuleSpaceLimit` omits a race whose two factions disagree rather
+// than silently picking one — the behaviour exists but nothing pinned it.
+describe('projectCatalog moduleSpaceLimit — a race whose two factions disagree', () => {
+  it('omits the race rather than silently picking one side', () => {
+    const raw = buildTracksCatalog().raw
+    const sheet = (id: 'RAYNOR' | 'MENGSK', moduleSpaceLimit: number) => ({
+      id,
+      normalOrderTokenCounts: [],
+      specialOrderTokenCounts: [],
+      combatCardHandLimit: 8,
+      startingUnits: [],
+      startingWorkers: 0,
+      startingTransports: 0,
+      moduleSpaceLimit,
+      defendOrderTokenCount: 0,
+    })
+    const projected = projectCatalog(
+      new CatalogIndex({ ...raw, factionSheets: [sheet('RAYNOR', 5), sheet('MENGSK', 4)] }),
+      false,
+    )
+    expect(projected.moduleSpaceLimit?.terran).toBeUndefined()
   })
 })

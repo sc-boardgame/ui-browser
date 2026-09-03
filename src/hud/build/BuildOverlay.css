@@ -792,16 +792,21 @@
   justify-content: space-between;
   gap: var(--space-2);
   flex-shrink: 0;
-  /* [Doc .../iteration5/07 §B5] Modal.tsx renders the shared `.hud-modal__close` × as an
-     out-of-flow sibling of this content, positioned by Modal.css's own
-     `--hud-modal-close-size`/`--hud-modal-close-inset` custom properties — so it reserves NO
-     space in this in-flow flex row, and `justify-content: space-between` used to push `Clear`
-     flush against the content's right edge, exactly where the × floats above it. Reserve the ×'s
-     footprint here, in the ONE header that has its own right-aligned control, rather than
-     hard-coding a copy of Modal.css's geometry (which would silently rot the moment the close
-     button is resized) or giving `Modal.tsx` a `headerActions` slot (rejected — it would change
-     the shared modal's API for one consumer; see doc 07 §B5's "Rejected alternative"). */
-  padding-right: calc(var(--hud-modal-close-inset) + var(--hud-modal-close-size) + var(--space-2));
+  /* ── the × reserve is GONE, because the × is ────────────────────────────────────────────────
+     [Doc .../iteration5/07 §B5] used to reserve `--hud-modal-close-inset + --hud-modal-close-size
+     + --space-2` here: `Modal.tsx` rendered the shared `.hud-modal__close` × as an out-of-flow
+     sibling of this content, so it claimed no space in this in-flow flex row and
+     `justify-content: space-between` pushed `Clear` flush right, directly underneath it.
+
+     This panel has no × any more (maintainer: *"there should be only one close button for the
+     entire inventory (all 3 panels)"* — `hud/build/BuildOverlay.tsx` passes `showClose={false}`,
+     and that file carries the reasoning). Keeping the padding would hold a 38px gap open against
+     nothing, so `Clear` would sit short of the right edge for no visible reason — dead reserve is
+     worse than no reserve, because it looks deliberate. Removed with the thing it was reserving
+     for; `git log` has it if the × ever comes back to this panel.
+
+     ⚠ Modal.css's two custom properties stay published for exactly this use — this was their only
+     consumer, not their justification. */
 }
 
 .staging-modal__clear {

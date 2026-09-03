@@ -8,6 +8,7 @@
 // for real (ui-console's own session.test.ts uses a real `sleep(80)` for the equivalent case —
 // deliberately not reused here, per doc 02's "no timers" instruction for this test).
 
+import { BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameSession, type GameStatus, type PlayerView, type StreamFactoryOptions } from 'sc-console/core'
 import { useConsoleStore } from './consoleStore'
@@ -31,6 +32,7 @@ function makeView(player: string): PlayerView {
       resourceCards: [],
       eventCards: [],
       eventDeck: [],
+      ...BASE_RULESET_STATE,
     },
     orderStacks: [],
     drawnEventCardCounts: [],

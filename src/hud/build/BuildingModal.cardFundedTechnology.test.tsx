@@ -14,6 +14,7 @@
  *
  * Same `react-dom/client` + `act` harness the sibling file uses (no testing-library).
  */
+import { workersOnly } from 'sc-console/core'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -85,18 +86,18 @@ function researchView(step = 'TECHNOLOGY'): WirePlayerView {
 const fundedTech = (
   card: number,
   techName: string,
-  payment: { key: ResourceCardId; value: number }[] = [],
+  workers: { key: ResourceCardId; value: number }[] = [],
   addOneToHand = false,
 ): Command =>
   cmd({
     '@type': 'PlayEventCard',
     player: 'p1',
     cards: [card],
-    resolutions: [{ key: card, value: { '@kind': 'PurchaseTechnologyChoice', techName, payment, addOneToHand } }],
+    resolutions: [{ key: card, value: { '@kind': 'PurchaseTechnologyChoice', techName, payment: workersOnly(workers), addOneToHand } }],
   })
 
-const purchaseTech = (techName: string, payment: { key: ResourceCardId; value: number }[]): Command =>
-  cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: RESEARCH_ORDER, techName, payment })
+const purchaseTech = (techName: string, workers: { key: ResourceCardId; value: number }[]): Command =>
+  cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: RESEARCH_ORDER, techName, payment: workersOnly(workers) })
 
 const TRACKS: BuildingTrack[] = []
 const RACE_COSTS: RaceBuildCosts = {

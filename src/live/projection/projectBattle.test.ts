@@ -27,6 +27,7 @@
  * projection disagrees with this one — including the case that matters most, that the raw-`planetId`
  * copy disagrees on **all 81** for `bhekar_ro` and on **none** for `tarsonis`.
  */
+import { BASE_RULESET_BATTLE, BASE_RULESET_EXECUTION, BASE_RULESET_PLAYER, BASE_RULESET_SKIRMISH, BASE_RULESET_SKIRMISH_RESOLUTION, BASE_RULESET_STATE, forcedDestroyPause } from '../../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
 import type {
   AdaptiveStrategyDraw,
@@ -60,7 +61,7 @@ import { projectBattle, projectBattleIndex, combatUnitId, withConcludedTombstone
 import type { BattleUnitCarryOver, ProjectedCombatState } from './projectBattle'
 import { sampleCatalog } from './__fixtures__/sampleWireView'
 
-const catalog: Catalog = projectCatalog(sampleCatalog())
+const catalog: Catalog = projectCatalog(sampleCatalog(), false)
 
 // =================================================================================================
 // Fixture
@@ -119,6 +120,7 @@ function player(id: string, faction: Faction, hand: number[], modules: MapEntry<
     technologyDeck: [],
     playAreaTechnologies: [],
     eliminated: false,
+      ...BASE_RULESET_PLAYER,
   }
 }
 
@@ -134,6 +136,7 @@ function skirmish(over: Partial<Skirmish> = {}): Skirmish {
     attackerCards: placement(null),
     defenderCards: placement(null),
     splashTriggeredBy: [],
+        ...BASE_RULESET_SKIRMISH,
     ...over,
   }
 }
@@ -221,8 +224,9 @@ function battleView(opts: BattleOpts = {}): PlayerView {
     battleWideBonus: [],
     mustPlayCardsFirstFaceUp,
     pendingAdaptiveDraw,
+    ...BASE_RULESET_BATTLE,
   }
-  const execution = { '@kind': 'ExecutionFrame' as const, current: ATTACKER, revealed: null }
+  const execution = { '@kind': 'ExecutionFrame' as const, current: ATTACKER, revealed: null, ...BASE_RULESET_EXECUTION }
   const stack = noBattle ? [execution] : battleNotOnTop ? [execution, frame] : [frame]
 
   const units: Unit[] = [
@@ -232,12 +236,12 @@ function battleView(opts: BattleOpts = {}): PlayerView {
     // is written as `withoutUnits: [X]` PLUS `extraUnits: [{id: X, …another area}]`. Filtering the
     // concatenation instead would delete the re-added entry too and silently turn every retreat
     // test into a destruction test that passes for the wrong reason.
-    ...BATTLE_UNITS.map((id) => ({ id, planet, areaIndex })).filter((u) => !gone.has(combatUnitId(u.id))),
+    ...BATTLE_UNITS.map((id) => unitAt(id, planet, areaIndex)).filter((u) => !gone.has(combatUnitId(u.id))),
     // Noise the contested-area filter must exclude: same planet one area away, another planet
     // entirely, and a third player standing right in the contested area.
-    { id: uid(DEFENDER, 'terran_marine', 50), planet, areaIndex: areaIndex + 1 },
-    { id: uid(ATTACKER, 'zerg_zergling', 51), planet: 'tarsonis', areaIndex },
-    { id: uid(THIRD, 'protoss_zealot', 52), planet, areaIndex },
+    unitAt(uid(DEFENDER, 'terran_marine', 50), planet, areaIndex + 1),
+    unitAt(uid(ATTACKER, 'zerg_zergling', 51), 'tarsonis', areaIndex),
+    unitAt(uid(THIRD, 'protoss_zealot', 52), planet, areaIndex),
     ...extraUnits,
   ]
 
@@ -265,6 +269,7 @@ function battleView(opts: BattleOpts = {}): PlayerView {
       resourceCards: [],
       eventCards: [],
       eventDeck: [],
+      ...BASE_RULESET_STATE,
     },
     orderStacks: [],
     drawnEventCardCounts: [],
@@ -362,7 +367,8 @@ describe('projectBattle — a SkirmishResolution pending', () => {
       awaitingCancelReplacement: ['ATTACKER'],
       awaitingTargetChoice: ['DEFENDER'],
       awaitingCloakWithdrawal: [entry('ATTACKER', Z2), entry('DEFENDER', M2)],
-      awaitingEndOfDestroyChoice: 'ATTACKER',
+      awaitingAbilityChoice: forcedDestroyPause('ATTACKER'),
+      awaitingRechargeChoice: null,
     }
     const s = stateOf({ pending })
     expect(s.pending).toEqual({
@@ -371,7 +377,12 @@ describe('projectBattle — a SkirmishResolution pending', () => {
       awaitingCancelReplacement: ['ATTACKER'],
       awaitingTargetChoice: ['DEFENDER'],
       awaitingCloakWithdrawal: { ATTACKER: id(Z2), DEFENDER: id(M2) },
+      // The projection keeps the DERIVED `awaitingEndOfDestroyChoice` (engine `315ff9c` folded it
+      // into the tagged `AbilityPause` slot, and `FORCED_DESTROY` is exactly what it used to mean)
+      // alongside the raw pause, so every existing reader keeps its precise old meaning.
       awaitingEndOfDestroyChoice: 'ATTACKER',
+      awaitingAbilityChoice: forcedDestroyPause('ATTACKER'),
+      awaitingRechargeChoice: null,
     })
   })
 
@@ -382,7 +393,7 @@ describe('projectBattle — a SkirmishResolution pending', () => {
       awaitingCancelReplacement: [],
       awaitingTargetChoice: [],
       awaitingCloakWithdrawal: [],
-      awaitingEndOfDestroyChoice: null,
+      ...BASE_RULESET_SKIRMISH_RESOLUTION,
     }
     expect(stateOf({ pending }).pending).toEqual({
       '@kind': 'SkirmishResolution',
@@ -391,6 +402,7 @@ describe('projectBattle — a SkirmishResolution pending', () => {
       awaitingTargetChoice: [],
       awaitingCloakWithdrawal: {},
       awaitingEndOfDestroyChoice: null,
+      ...BASE_RULESET_SKIRMISH_RESOLUTION,
     })
   })
 
@@ -404,7 +416,8 @@ describe('projectBattle — a SkirmishResolution pending', () => {
       awaitingCancelReplacement: [],
       awaitingTargetChoice: [],
       awaitingCloakWithdrawal: [],
-      awaitingEndOfDestroyChoice: 'DEFENDER',
+      awaitingAbilityChoice: forcedDestroyPause('DEFENDER'),
+        awaitingRechargeChoice: null,
     }
     const s = stateOf({ pending })
     expect(s.pending).toMatchObject({ awaitingEndOfDestroyChoice: 'DEFENDER' })
@@ -422,7 +435,7 @@ describe('projectBattle — a SkirmishResolution pending', () => {
       awaitingCancelReplacement: [],
       awaitingTargetChoice: [],
       awaitingCloakWithdrawal: [entry('ATTACKER', unit)],
-      awaitingEndOfDestroyChoice: null,
+      ...BASE_RULESET_SKIRMISH_RESOLUTION,
     })
     for (const unit of [GHOST_FRONT, UNNAMED]) {
       expect(() => stateOf({ pending: pendingOf(unit) })).not.toThrow()
@@ -739,7 +752,7 @@ describe('projectBattle — a destroyed unit the frame still names (the blank-pa
     const s = stateOf({
       skirmishes: custom.slice(0, 2),
       // Same planet, a DIFFERENT area — alive, off the battlefield.
-      extraUnits: [{ id: RETREATED, planet: 'bhekar_ro', areaIndex: 0 }],
+      extraUnits: [unitAt(RETREATED, 'bhekar_ro', 0)],
     })
     expect(s.units[id(RETREATED)]).toBeUndefined() // not projected — it is not in this battle
     expect(s.skirmishes[0]!.supportingUnits).not.toContain(id(RETREATED)) // and not named either
@@ -942,7 +955,7 @@ describe('projectBattle — a unit destroyed by splash, named by no skirmish row
       {
         wireRows: 2,
         withoutUnits: [H4], // taken off the contested area…
-        extraUnits: [{ id: H4, planet: 'bhekar_ro', areaIndex: 0 }], // …but alive one area over
+        extraUnits: [unitAt(H4, 'bhekar_ro', 0)], // …but alive one area over
       },
       before,
     )
@@ -1032,7 +1045,7 @@ describe('withConcludedTombstones — the battle`s last casualties, after the fr
       units,
       battleView({
         withoutUnits: [H4], // off the contested area…
-        extraUnits: [{ id: H4, planet: 'bhekar_ro', areaIndex: 0 }], // …but alive one area over
+        extraUnits: [unitAt(H4, 'bhekar_ro', 0)], // …but alive one area over
       }),
     )
     expect(settled[id(H4)]!.destroyed).toBeFalsy()
@@ -1203,7 +1216,7 @@ describe('projectBattle — resolvedRows is derived, and step-gated', () => {
       awaitingCancelReplacement: ['ATTACKER'],
       awaitingTargetChoice: [],
       awaitingCloakWithdrawal: [],
-      awaitingEndOfDestroyChoice: null,
+      ...BASE_RULESET_SKIRMISH_RESOLUTION,
     }
     expect(resolved({ pending })).toEqual([0, 3])
   })
@@ -1354,3 +1367,12 @@ describe('projectBattle — negative controls (H5: a plausible-but-wrong project
     expect(24).toBe(6 * 2 * 2)
   })
 })
+/**
+ * A unit standing in an area. Engine BW3.1 (Decision D11) turned `Unit`'s flat `planet`/`areaIndex`
+ * into the sealed `UnitLocation`, because Covert Operations and Conclave Fleet hold built units
+ * off-board on the card itself; `InArea` is the only location a base-ruleset unit can have.
+ */
+function unitAt(id: Unit['id'], planet: string, areaIndex: number): Unit {
+  return { id, location: { '@kind': 'InArea', planet, areaIndex }, mindControlledBy: null, heroFrom: null }
+}
+

@@ -28,7 +28,13 @@ export class SessionEngineClient implements EngineClient {
   }
 
   async getCatalog(): Promise<UiCatalog> {
-    return projectCatalog(await this.session.loadCatalog())
+    // `projectCatalog` needs the ruleset (the catalog carries none of its own — see its
+    // `broodWar` parameter), so the seat's view is read alongside the catalog. `session.view()`
+    // is cached per `seq`, so this does not add a round trip in the common case: `getView()`
+    // below races this method in `EngineProvider`'s `Promise.all` bootstrap and one of the two
+    // populates the cache for the other.
+    const [catalog, { view }] = await Promise.all([this.session.loadCatalog(), this.session.view()])
+    return projectCatalog(catalog, view.state.ruleset.broodWar)
   }
 
   /**
