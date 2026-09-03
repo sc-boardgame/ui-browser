@@ -433,8 +433,18 @@
   overflow-y: hidden;
   padding-bottom: 4px;
   scroll-snap-type: x proximity;
-  /* A horizontal scroller: pan-x here so a finger swipe scrolls the row, never the map behind. */
-  touch-action: pan-x;
+  /* A horizontal scroller inside a VERTICAL one (`.faction-detail`), so both axes are permitted
+     even though this box only scrolls `x` itself — `pan-y` here is a DELEGATION, not a claim.
+     Under `#app-root { touch-action: none }` the used value at a scroll container is
+     `(own touch-action ∩ inherited) | (axes this box itself scrolls)`. With a bare `pan-x` the
+     inherited `pan-y` this row sits inside is intersected away and nothing puts it back, so a
+     finger that landed on (or beside) a card could not scroll the pane behind it — reported live:
+     *"placing the thumb next to the leadership cards and then swiping down, the scroll over the
+     entire faction card doesn't happen"*. Naming `pan-y` keeps that axis through the intersection
+     and the browser hands the vertical pan to `.faction-detail`, the nearest ancestor that scrolls
+     it. `touchAction.test.ts` pins the delegation (and that the ancestor really scrolls `y`);
+     `FactionPicker.test.tsx` pins the DOM ancestry that makes it real. */
+  touch-action: pan-x pan-y;
 }
 .faction-detail__deck-item {
   display: flex;
