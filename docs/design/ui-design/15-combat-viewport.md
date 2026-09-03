@@ -498,8 +498,9 @@ already named by the server (`pending.awaitingCloakWithdrawal`); what the player
 **destination area index**, not a unit — a genuinely different gesture shape, and no surface in the
 viewport picks an area of the battle's own planet today (the map that could is occluded by the
 modal). It stays console-only, alongside a handful of other commands that carry a payment or a card
-choice the console's editor already owns (`UseStartOfBattleAbility`, `PlaceCombatCardFromDeck`,
-Adaptive Strategy's enter/exit pair, `UseRetreatEventCard`). `CombatCommands.tsx`'s status bar names
+choice the console's editor already owns (`PlaceCombatCardFromDeck`, Adaptive Strategy's
+enter/exit pair). **The four step-2 ability commands used to be in that list and no longer are —
+see [§15.16](#1516-step-2s-ability-cards).** `CombatCommands.tsx`'s status bar names
 exactly this set: it computes the *set difference* between what `legal` currently offers and what
 the viewport itself has a button for, and — when that difference is non-empty — shows an honest
 stall message naming the command and pointing at the console, rather than either fabricating an
@@ -565,7 +566,9 @@ cards, which turn face-down after they confirm placement and stay that way until
 | `CombatSkirmishRows.tsx` / `CombatUnitSlots.tsx` / `CombatCardSlots.tsx` / `CombatSkirmishClickTargets.tsx` | The board itself: units, placed cards, and the invisible per-row resolve/pending-decision hit targets |
 | `CombatChoiceOverlay.tsx` | The step-7/8 in-scene unit choosers (§15.9) |
 | `CombatRetreatPrompt.tsx` / `scene/map/RetreatDestinationMarkers.tsx` | The step-9 retreat handoff to the map (§15.9) |
-| `CombatCommands.tsx` | The floating status/Confirm bar; the stall banner |
+| `CombatCommands.tsx` | The floating status/Confirm bar; the stall banner; step 2's Pass and its Confirm/Cancel pair (§15.16) |
+| `CombatStartOfBattleAbilities.tsx` / `combatAbilityCardLayout.ts` | Step 2's card surface and its pure tile-width formula (§15.16) |
+| `live/startOfBattleAbilities.ts` / `live/hud/startOfBattleAbilityStore.ts` | Pure — one tile per legal step-2 ability command — and the selection/hide cursor both surfaces share (§15.16) |
 | `CombatDragContext.tsx` / `CombatDragGhost.tsx` / `CombatSlotHighlights.tsx` | The one drag controller, its in-scene ghost, and candidate/hover highlighting |
 | `CombatCardPreview.tsx` / `combatCardPreviewStore.ts` / `combatCardPreviewLayout.ts` | The two per-side card previews (§15.10) |
 | `CombatStagingArea.tsx` / `CombatHands.tsx` / `CombatModulesStrip.tsx` / `CombatHeader.tsx` | The remaining bands |
@@ -611,13 +614,18 @@ through the terminal-latch cascade that would otherwise close it on the player's
 still no second live client), `TopBar.tsx`'s three debug fixtures, and `combatStore`'s eight
 mutating actions (never called in live mode).
 
-**Deliberately console-only, and why:** `WithdrawCloakedUnit`/`DeclineCloakWithdrawal` (the gesture
-shape is "pick a destination," not "pick a unit," and no viewport surface picks an area of the
-battle's planet); every command that carries a payment or a card-set choice the console's own
-editor owns (`UseStartOfBattleAbility`, `UseEventCardStartOfBattleAbility`, `UseConsume`,
-`PlaceCombatCardFromDeck`, Adaptive Strategy's two commands, `UseRetreatEventCard`). All of these are
-named, live, in `CombatCommands.tsx`'s stall banner whenever `legal` actually offers one — the
-viewport never pretends they don't exist, it points at where they can be answered.
+**Deliberately console-only, and why:** every command that carries a payment or a card-set choice
+the console's own editor owns — `PlaceCombatCardFromDeck` and Adaptive Strategy's two commands. All
+of these are named, live, in `CombatCommands.tsx`'s stall banner whenever `legal` actually offers
+one — the viewport never pretends they don't exist, it points at where they can be answered.
+
+⚠ **Two groups have left this list since it was written, and the paragraph above is the corrected
+one.** `WithdrawCloakedUnit`/`DeclineCloakWithdrawal` moved to the viewport when the cloak
+withdrawal grew its own map-pick surface (the same shape `Retreat` already had). The four step-2
+ability commands — `UseStartOfBattleAbility`, `UseConsume`, `UseEventCardStartOfBattleAbility`,
+`UseRetreatEventCard` — moved when the card surface in [§15.16](#1516-step-2s-ability-cards) was
+built. What genuinely remains console-only is a **payment**, not a card: see §15.16's own recorded
+limitation.
 
 ---
 
@@ -831,3 +839,101 @@ is what stops it intercepting the map drag aimed underneath it.
 markers, its own commands. That independence was verified rather than assumed, and one hidden coupling
 turned up: `battlePresence` reached the cloak section through the *retreat* section's import block in
 `liveGestures.ts`. It is now imported by the cloak section itself. Nothing else moved.
+
+---
+
+### 15.16 Step 2's ability cards
+
+*(Numbered after §15.15 rather than beside §15.9, where it belongs by subject, for the same
+cross-reference reason that section records.)*
+
+Every battle passes through step 2 twice — `battleInitEvents` (`BattleDecider.java:99-112`) opens it
+awaiting the ATTACKER, `closeStartOfBattleTurn` (`:394-405`) hands over to the DEFENDER, and there is
+no auto-skip — so it is the first thing a player ever sees of a live battle.
+
+**What was wrong.** A maintainer report: *"in the combat ui [start-of-battle abilities] should be
+shown in the buttonarea (which doesn't work, there are never options)."* It was not a predicate slip.
+All four card-bearing step-2 commands were classified `CONSOLE_ONLY_BATTLE_COMMANDS`, so no gesture in
+the viewport could issue one and `CombatCommands.tsx` had exactly one step-2 control (Pass). The stall
+banner that would at least have *named* the feature was suppressed too: that bar drops console-only
+rows whenever `combatHasDrivableAction()` is true, and at step 2 it always is, because Pass is always
+legal for the awaited seat. The player saw neither a tile nor a pointer.
+
+**What replaces it.** `CombatStartOfBattleAbilities.tsx` — a floating card surface (a sixth *floating*
+child of `CombatChrome`, never a sixth band: absolutely positioned, no flex flow space, H7 intact),
+with a show/hide toggle pinned under the header band modelled directly on `EventCardTray`'s.
+
+**One tile is one legal COMMAND, not one card.** That single decision is what keeps the button area to
+Cancel/Confirm with no sub-chooser anywhere: a Consume technology offering *"destroy a worker"* and
+*"destroy Zergling a3"* is two tiles of the same card, each captioned with the console's own
+`labelCommand` text; a Retreat card with three destinations is three tiles. Clicking selects; nothing
+submits until Confirm, because three of the four commands are irreversible battle decisions a stray
+tap must not commit.
+
+| Command | Card | Tiles |
+|---|---|---|
+| `UseStartOfBattleAbility` | play-area Technology (`CardId`) | one (see the limitation below) |
+| `UseConsume` | play-area Technology (`CardId`) | one per destroyable unit, plus the worker |
+| `UseEventCardStartOfBattleAbility` | Event card in play area (`EventCardId`) | one |
+| `UseRetreatEventCard` | Event card in play area (`EventCardId`) | one per destination area |
+
+⚠ **The two id spaces.** A Technology `CardId` is already the key `Catalog.cards` uses; an
+`EventCardId` shares that map only under `projectCatalog.ts`'s namespacing offset. Getting this
+backwards renders a confidently *wrong* card face, so the mapping lives in exactly one function
+(`live/startOfBattleAbilities.ts`) and is asserted per command type.
+
+⚠ **Recorded limitation: the payment stays a console action — and it is exactly one card.** Only one
+start-of-battle ability in the whole catalogue is priced: **Observers** (Protoss play-area
+technology, *"You may pay 1 gas"* — `TechCardFixtures.java`, the sole
+`Ability.GrantsBattleWideDetectorForCost`, at `Cost(0, 1)`). Every other step-2 ability is free —
+Scanner Sweep pays by returning its own card, and Consume, the forced-destroy pair, Restoration and
+both Event-card abilities carry an empty payment. So the duplicate this surface collapses arises for
+one card, under Brood War only, and only while that player holds a gas resource token:
+`LegalCommandGenerator.paymentOptions` then offers Observers twice — canonical worker payment, then
+token-assisted (`RES-BW-105`) — and `labelCommand` renders both identically. Two tiles a player
+cannot tell apart is worse than one, so the first (the worker payment) is kept and **paying that one
+gas with a token remains a console-panel action**.
+
+**Not covered, and not silently.** `UseGuardToken`, `UseHeroStartOfBattleAbility` and
+`ChooseStartOfBattleForcedDestroyTarget` are absent from `ui-console`'s wire model entirely — no
+`Command` variant, no `COMMAND_SPECS` entry, no `commandsArea.ts` exclusion — so they cannot be
+matched or labelled from this repo at all, and neither of the first two is card-shaped (a token; a
+unit). They keep surfacing through `undrivenBattleCommands`' arm 4, as an unrecognised type.
+
+**The button area, per the maintainer's own division.** Nothing selected ⇒ **Pass** plus a one-line
+hint; a tile selected ⇒ **Confirm** + **Cancel**, with Pass stepping aside. Pass is kept because it is
+the engine's own decline and the only way step 2 ever closes; Cancel is what gets back to it, which is
+why Cancel is not optional (the same contract `EventCardOptionsRow` states for its own). The bar
+validates the selected key against the *current* offer list rather than trusting the store, so it can
+never paint a Confirm whose click could only degrade silently in the one frame after a reseed
+withdraws the offer.
+
+**Mobile and desktop.** `<Card>`'s width is a px number, so the tile size is arithmetic, not a media
+query: `combatAbilityCardLayout.ts` clamps `min(0.34·vw, 0.28·vh)` between 96 and 240. The `vh` term
+is what stops a phone in landscape deriving a card taller than the strip this surface actually gets
+(between the header band and the hands band plus the button area's allowance) — both the phone and
+desktop cases are asserted against the same insets the stylesheet uses.
+
+⚠ **Overflow: centring a scroll container is how you lose content, and this surface did.** The stack
+scrolls (`overflow-y: auto`, `touch-action: pan-y`), and its first cut also centred with
+`justify-content: center` plus a `margin: auto 0` on the row. Centring OVERFLOWING content spills it
+out of *both* ends of the scroll box and only the bottom end is reachable, because `scrollTop` cannot
+go negative. Measured in real Chromium: with 5 offers on a 393×852 phone the first row sat at
+y = −38.7px at `scrollTop: 0` — permanently unselectable. **18 of 32 viewport/count combinations lost
+content, and it was not phone-only** (8 offers at 1280×720: −107px). The fix is
+`justify-content: safe center` with a bare `flex-start` declaration *before* it as the fallback for a
+browser that doesn't know the `safe` keyword — order is load-bearing, and both halves are pinned by
+`CombatStartOfBattleAbilities.test.tsx`.
+
+**jsdom cannot catch this class of defect at all** — it implements no layout, so `scrollHeight` and
+every rect are zeroes. The in-suite guards are therefore CSS *text* assertions (they stop this
+specific mistake recurring silently), and the real measurement is
+`docs/agents/tasks/start-of-battle-abilities/verify-overflow.mjs`, which drives the shipped
+stylesheet in real Chromium across four viewports × four offer counts × captions-or-not and prints
+the whole table. It is the layout-engine sibling of the two shipped `verify-geometry.mjs` scripts and
+runs by hand the same way. **Re-run it after touching either that stylesheet or
+`combatAbilityCardLayout.ts`.**
+
+⚠ **No portal-enlarge**, deliberately: the shared pop layer is `--z-hud-pop` (40) and the combat modal
+is `--z-pop-raised` (45), so an enlarged card would render *behind* the viewport it was clicked in.
+The tiles are big in place instead, which is the ask rather than a workaround for it.

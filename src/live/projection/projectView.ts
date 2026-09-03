@@ -209,14 +209,23 @@ function frameToPhase(frame: Frame): UiPhase | undefined {
   }
 }
 
-/** Wire `OrderType` → the UI `OrderSlot.kind` a revealed order of that type projects as. */
-const ORDER_TYPE_TO_KIND: Record<WireOrderType, Exclude<OrderSlot['kind'], 'unknown' | undefined>> = {
+/**
+ * Wire `OrderType` → the UI `OrderSlot.kind` a revealed order of that type projects as.
+ *
+ * ⚠ `STAR` maps to `'unknown'`, and that is the honest answer rather than a gap: Mengsk's Brood
+ * War Star order has NO fixed effect until its owner picks one at execution time
+ * (`ExecuteOrder.starEffectiveType`), so a revealed Star token genuinely is not a build, a mobilize
+ * or a research order yet. `'unknown'` is the value a face-down token already projects as, and
+ * every consumer downstream already renders it.
+ */
+const ORDER_TYPE_TO_KIND: Record<WireOrderType, RevealedKind> = {
   BUILD: 'build',
   MOBILIZE: 'mobilize',
   RESEARCH: 'research',
+  STAR: 'unknown',
 }
 
-type RevealedKind = Exclude<OrderSlot['kind'], 'unknown' | undefined>
+type RevealedKind = Exclude<OrderSlot['kind'], undefined>
 
 /** The single planet whose TOP order token belongs to `owner`, or `undefined` when `owner` has no
  *  top token or more than one (ambiguous — the engine deliberately won't tell us which of an
@@ -527,7 +536,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     const areas: PlanetArea[] = Array.from({ length: manifest.areaCount }, (_, index) => ({
       id: `${uiId}-area-${index}`,
       index,
-      capacity: catalogPlanet?.unitLimitPerArea[index] ?? DEFAULT_AREA_CAPACITY,
+      capacity: catalogPlanet?.areas[index]?.unitLimit ?? DEFAULT_AREA_CAPACITY,
       unitCategory: 'all', // the engine has no per-area category restriction (doc 01 §1.3)
       depletion: planetsById.get(engineId)?.depletion?.[index],
     }))

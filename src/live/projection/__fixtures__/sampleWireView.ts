@@ -162,7 +162,7 @@ export function sampleWireView(): PlayerView {
  *  Reinforcement combat card, and two event cards (one whose id collides with a combat id). */
 export function sampleCatalog(): CatalogIndex {
   const raw: CatalogJson = {
-    schemaVersion: 16,
+    schemaVersion: 65,
     cards: [
       {
         kind: 'Standard',
@@ -175,6 +175,7 @@ export function sampleCatalog(): CatalogIndex {
         matchingUnits: { kind: 'Any' },
         cardText: '',
         abilities: [],
+        availability: 'BOTH',
       },
       {
         kind: 'Reinforcement',
@@ -184,6 +185,7 @@ export function sampleCatalog(): CatalogIndex {
         matchesSupportUnits: false,
         cardText: '',
         abilities: [],
+        availability: 'BOTH',
       },
       // A real combat-card printed name (RAYNOR/jimraynor's own ordinal-1 design) — proves
       // projectCatalog resolves `art` via the factionCardPool -> leader -> cardArtManifest chain
@@ -201,6 +203,7 @@ export function sampleCatalog(): CatalogIndex {
         matchingUnits: { kind: 'Any' },
         cardText: '',
         abilities: [],
+        availability: 'BOTH',
       },
       // A Technology card sharing RAYNOR's pool — proves a non-combat printed name never
       // resolves art even though it rides in the same factionCardPool entry.
@@ -212,6 +215,7 @@ export function sampleCatalog(): CatalogIndex {
         cost: { mineral: 1, gas: 0 },
         outcome: { kind: 'PermanentPlayAreaEffect' },
         cardText: '',
+        availability: 'BOTH',
       },
       // Iteration 6, Stream U2 (doc 13 §4 / doc 12 §3.3): two REAL tech-required-unit-unlock
       // designs. Zerg Guardian and Protoss Archon have NO unlocking BUILDING at all
@@ -235,6 +239,7 @@ export function sampleCatalog(): CatalogIndex {
           },
         },
         cardText: '',
+        availability: 'BOTH',
       },
       {
         kind: 'TechnologyCard',
@@ -247,6 +252,7 @@ export function sampleCatalog(): CatalogIndex {
           unlock: { unit: 'zerg_guardian', cost: { mineral: 0, gas: 0 }, destroys: 'zerg_mutalisk', destroyCount: 1 },
         },
         cardText: '',
+        availability: 'BOTH',
       },
     ],
     units: [
@@ -260,8 +266,6 @@ export function sampleCatalog(): CatalogIndex {
       planet('bhekar_ro', 'Bhekar Ro', 3, ['NORTH', 'SOUTH'], [2, 2, 2]),
       planet('vyctor_v', 'Vyctor V', 2, ['WEST', 'EAST', 'SOUTH'], [2, 2]),
     ],
-    normalOrderTokenCounts: [],
-    specialOrderTokenCounts: [],
     buildings: [],
     workers: [],
     transports: [],
@@ -282,18 +286,23 @@ export function sampleCatalog(): CatalogIndex {
       { id: 5, printedName: 'Aggressive Strategy', kind: 'NORMAL', stage: 'I', keepInPlayArea: true, cardText: '', abilities: [], strategy: true, effects: [] },
       { id: 20, printedName: 'Air Support', kind: 'NORMAL', stage: 'II', keepInPlayArea: false, cardText: '', abilities: [], strategy: false, effects: [] },
     ],
-    combatCardHandLimit: [],
     ordersPerRound: 0,
     // RAYNOR's pool: the real combat card (id 30) then a technology card (id 31) — mirrors
     // CatalogFixtures.factionDecks()'s "combat cards first, then technology cards" append order,
     // though projectCatalog.ts resolves by PRINTED NAME, not position, so order isn't load-bearing.
     factionCardPool: [{ id: 'RAYNOR', value: [30, 31] }],
-    startingUnits: [],
-    startingWorkers: [],
-    startingTransports: [],
     eventDeckRemovalCounts: [],
-    moduleSpaceLimit: [{ id: 'TERRAN', value: 5 }],
     specialVictoryObjectives: [],
+    // The seven per-faction/per-race top-level tables the engine's Brood War catalog folded into
+    // one Faction Sheet row (`sc-console/core`'s `catalog.ts` header). Only the Terran pair is
+    // filled in — `projectModuleSpaceLimit` publishes a race only when BOTH its factions agree,
+    // so this fixture deliberately exercises that: terran resolves to 5, the other two are absent.
+    factionSheets: [factionSheet('RAYNOR', 5), factionSheet('MENGSK', 5)],
+    broodWarFactionSheets: [],
+    broodWarUnitOverlays: [],
+    installations: [],
+    leadershipCards: [],
+    guardTokenComponentLimit: 12,
   }
   return new CatalogIndex(raw)
 }
@@ -310,6 +319,7 @@ function unit(id: string, race: 'TERRAN' | 'ZERG' | 'PROTOSS', printedName: stri
     canTargetFlying: false,
     supportValue: 0,
     assist,
+    availability: 'BOTH',
     // schemaVersion 36: always present, `[]` for every base-game unit but Terran's Science
     // Vessel (`KEY-BG-040`'s printed Detector) — none of this fixture's callers build one.
     abilities: [],
@@ -323,7 +333,31 @@ function planet(
   connectorSides: CatalogJson['planets'][number]['connectorSides'],
   unitLimitPerArea: number[],
 ): CatalogJson['planets'][number] {
-  return { id, printedName, areaCount, conquestPointValues: [], connectorSides, unitLimitPerArea }
+  // One `AreaDefJson` per area since the engine's Brood War catalog — the three parallel
+  // index-aligned lists (`areaCount`/`conquestPointValues`/`unitLimitPerArea`) collapsed into
+  // `areas`. This helper keeps its old, more convenient parameters and builds the list.
+  const areas = Array.from({ length: areaCount }, (_, i) => ({
+    unitLimit: unitLimitPerArea[i] ?? 0,
+    restriction: 'ANY' as const,
+    strategic: false,
+    conquestPoints: 0,
+  }))
+  return { id, printedName, areas, connectorSides, availability: 'BOTH' }
+}
+
+/** One Faction Sheet row — the shape that replaced the per-faction/per-race top-level tables. */
+function factionSheet(id: 'RAYNOR' | 'MENGSK', moduleSpaceLimit: number): CatalogJson['factionSheets'][number] {
+  return {
+    id,
+    normalOrderTokenCounts: [],
+    specialOrderTokenCounts: [],
+    combatCardHandLimit: 8,
+    startingUnits: [],
+    startingWorkers: 0,
+    startingTransports: 0,
+    moduleSpaceLimit,
+    defendOrderTokenCount: 0,
+  }
 }
 
 function resourceDef(

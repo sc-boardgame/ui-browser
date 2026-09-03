@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { CatalogIndex } from 'sc-console/core'
-import type { CatalogJson } from 'sc-console/core'
+import type { CatalogJson, Faction } from 'sc-console/core'
 import { cardId, moduleCatalogKey, planetId, unitDefId } from '../../engine/types'
 import type { Race } from '../../engine/types'
 import { projectCatalog, EVENT_CARD_ID_OFFSET, uiEventCardId, uiRaceToWireRace, wireRaceToUiRace } from './projectCatalog'
@@ -104,14 +104,12 @@ describe('projectCatalog', () => {
    */
   it('leaves art undefined for a Technology card whose printed name has no manifest entry, even when it rides a real factionCardPool entry', () => {
     const raw: CatalogJson = {
-      schemaVersion: 16,
+      schemaVersion: 65,
       cards: [
-        { kind: 'TechnologyCard', id: 99, printedName: 'Not A Real Technology', techName: 'Not A Real Technology', cost: { mineral: 0, gas: 0 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '' },
+        { kind: 'TechnologyCard', id: 99, printedName: 'Not A Real Technology', techName: 'Not A Real Technology', cost: { mineral: 0, gas: 0 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '', availability: 'BOTH' },
       ],
       units: [],
       planets: [],
-      normalOrderTokenCounts: [],
-      specialOrderTokenCounts: [],
       buildings: [],
       workers: [],
       transports: [],
@@ -120,14 +118,15 @@ describe('projectCatalog', () => {
       resourceCards: [],
       permanentResources: [],
       eventCards: [],
-      combatCardHandLimit: [],
-      ordersPerRound: 0,
+        ordersPerRound: 0,
       factionCardPool: [{ id: 'RAYNOR', value: [99] }],
-      startingUnits: [],
-      startingWorkers: [],
-      startingTransports: [],
       eventDeckRemovalCounts: [],
-      moduleSpaceLimit: [],
+      factionSheets: [],
+    broodWarFactionSheets: [],
+    broodWarUnitOverlays: [],
+    installations: [],
+    leadershipCards: [],
+    guardTokenComponentLimit: 12,
       specialVictoryObjectives: [],
     }
     const c = projectCatalog(new CatalogIndex(raw))
@@ -169,6 +168,7 @@ describe('projectCatalog', () => {
         abilities: [],
       },
       cardText: '',
+      availability: 'BOTH',
     })
 
     const base = sampleCatalog().raw
@@ -337,6 +337,7 @@ function buildTracksCatalog(): CatalogIndex {
           // schemaVersion 36: always present, `[]` for every base-game unit but Terran's
           // Science Vessel (`terran_science_vessel`, `KEY-BG-040`'s printed Detector trait).
           abilities: wireId === 'terran_science_vessel' ? [{ kind: 'GrantsDetector' }] : [],
+          availability: 'BOTH',
         })
         buildings.push({
           id: `${race.toLowerCase()}_${spec.track.toLowerCase()}_${index + 1}`,
@@ -344,8 +345,9 @@ function buildTracksCatalog(): CatalogIndex {
           printedName: spec.building,
           level: index + 1,
           cost: { mineral: 1, gas: 0 }, // building cost itself is irrelevant to buildTracks/raceBuildCosts
-          unlocksUnit: wireId,
+          unlocksUnits: [wireId],
           track: spec.track,
+          availability: 'BOTH',
         })
       })
     }
@@ -371,12 +373,10 @@ function buildTracksCatalog(): CatalogIndex {
   }))
 
   const raw: CatalogJson = {
-    schemaVersion: 16,
+    schemaVersion: 65,
     cards: [],
     units,
     planets: [],
-    normalOrderTokenCounts: [],
-    specialOrderTokenCounts: [],
     buildings,
     workers,
     transports,
@@ -385,14 +385,15 @@ function buildTracksCatalog(): CatalogIndex {
     resourceCards: [],
     permanentResources: [],
     eventCards: [],
-    combatCardHandLimit: [],
     ordersPerRound: 0,
     factionCardPool: [],
-    startingUnits: [],
-    startingWorkers: [],
-    startingTransports: [],
     eventDeckRemovalCounts: [],
-    moduleSpaceLimit: [],
+    factionSheets: [],
+    broodWarFactionSheets: [],
+    broodWarUnitOverlays: [],
+    installations: [],
+    leadershipCards: [],
+    guardTokenComponentLimit: 12,
     specialVictoryObjectives: [],
   }
   return new CatalogIndex(raw)
@@ -497,18 +498,16 @@ describe('projectCatalog buildTracks / raceBuildCosts', () => {
 
 function moduleCatalog(): CatalogIndex {
   const modules: CatalogJson['modules'] = [
-    { id: { race: 'TERRAN', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 4, abilities: [] },
-    { id: { race: 'PROTOSS', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 3, abilities: [] },
+    { id: { race: 'TERRAN', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 4, abilities: [], availability: 'BOTH' },
+    { id: { race: 'PROTOSS', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 3, abilities: [], availability: 'BOTH' },
     // Zerg has NO Supply module entry at all (MOD-BG-020) — the fixture deliberately omits it,
     // mirroring the real catalog rather than special-casing an empty cost.
   ]
   const raw: CatalogJson = {
-    schemaVersion: 16,
+    schemaVersion: 65,
     cards: [],
     units: [],
     planets: [],
-    normalOrderTokenCounts: [],
-    specialOrderTokenCounts: [],
     buildings: [],
     workers: [],
     transports: [],
@@ -517,14 +516,15 @@ function moduleCatalog(): CatalogIndex {
     resourceCards: [],
     permanentResources: [],
     eventCards: [],
-    combatCardHandLimit: [],
     ordersPerRound: 0,
     factionCardPool: [],
-    startingUnits: [],
-    startingWorkers: [],
-    startingTransports: [],
     eventDeckRemovalCounts: [],
-    moduleSpaceLimit: [],
+    factionSheets: [],
+    broodWarFactionSheets: [],
+    broodWarUnitOverlays: [],
+    installations: [],
+    leadershipCards: [],
+    guardTokenComponentLimit: 12,
     specialVictoryObjectives: [],
   }
   return new CatalogIndex(raw)
@@ -572,6 +572,7 @@ function componentCountsCatalog(): CatalogIndex {
       supportValue: 0,
       assist: false,
       abilities: [],
+      availability: 'BOTH',
     },
     {
       id: 'terran_marine',
@@ -585,6 +586,7 @@ function componentCountsCatalog(): CatalogIndex {
       supportValue: 0,
       assist: false,
       abilities: [],
+      availability: 'BOTH',
     },
     {
       id: 'protoss_carrier',
@@ -598,12 +600,13 @@ function componentCountsCatalog(): CatalogIndex {
       supportValue: 0,
       assist: false,
       abilities: [],
+      availability: 'BOTH',
     },
   ]
   const modules: CatalogJson['modules'] = [
-    { id: { race: 'TERRAN', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 4, abilities: [] },
-    { id: { race: 'PROTOSS', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 3, abilities: [] },
-    { id: { race: 'ZERG', type: 'RESEARCH_AND_DEVELOPMENT' }, cost: { mineral: 1, gas: 0 }, componentCount: 3, abilities: [] },
+    { id: { race: 'TERRAN', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 4, abilities: [], availability: 'BOTH' },
+    { id: { race: 'PROTOSS', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 }, componentCount: 3, abilities: [], availability: 'BOTH' },
+    { id: { race: 'ZERG', type: 'RESEARCH_AND_DEVELOPMENT' }, cost: { mineral: 1, gas: 0 }, componentCount: 3, abilities: [], availability: 'BOTH' },
   ]
   const raceDef = (race: 'TERRAN' | 'PROTOSS' | 'ZERG', mineral: number, componentCount: number) => ({
     id: race,
@@ -620,12 +623,10 @@ function componentCountsCatalog(): CatalogIndex {
   const bases: CatalogJson['bases'] = [raceDef('TERRAN', 2, 6), raceDef('PROTOSS', 2, 6), raceDef('ZERG', 1, 6)]
 
   const raw: CatalogJson = {
-    schemaVersion: 16,
+    schemaVersion: 65,
     cards: [],
     units,
     planets: [],
-    normalOrderTokenCounts: [],
-    specialOrderTokenCounts: [],
     buildings: [],
     workers,
     transports,
@@ -634,20 +635,30 @@ function componentCountsCatalog(): CatalogIndex {
     resourceCards: [],
     permanentResources: [],
     eventCards: [],
-    combatCardHandLimit: [],
     ordersPerRound: 0,
     factionCardPool: [],
-    startingUnits: [],
-    startingWorkers: [],
-    startingTransports: [],
     eventDeckRemovalCounts: [],
-    // Deliberately omits ZERG — proves `moduleSpaceLimit` records an absence rather than a
-    // guessed 0 for a race the wire catalog didn't carry an entry for.
-    moduleSpaceLimit: [
-      { id: 'TERRAN', value: 5 },
-      { id: 'PROTOSS', value: 5 },
-    ],
     specialVictoryObjectives: [],
+    // Deliberately omits every ZERG sheet — proves `projectModuleSpaceLimit` records an ABSENCE
+    // rather than a guessed 0 for a race the wire catalog carries no Faction Sheet for. Both
+    // factions of each present race are given, and they AGREE: the projection publishes a race
+    // only when they do (see `projectCatalog.ts`'s own note).
+    factionSheets: (['RAYNOR', 'MENGSK', 'ALDARIS', 'TASSADAR'] as const).map((id) => ({
+      id,
+      normalOrderTokenCounts: [],
+      specialOrderTokenCounts: [],
+      combatCardHandLimit: 6,
+      startingUnits: [],
+      startingWorkers: 0,
+      startingTransports: 0,
+      moduleSpaceLimit: 5,
+      defendOrderTokenCount: 0,
+    })),
+    broodWarFactionSheets: [],
+    broodWarUnitOverlays: [],
+    installations: [],
+    leadershipCards: [],
+    guardTokenComponentLimit: 12,
   }
   return new CatalogIndex(raw)
 }
@@ -722,12 +733,10 @@ describe('uiRaceToWireRace / wireRaceToUiRace', () => {
 
 function technologyCatalog(cards: CatalogJson['cards']): CatalogIndex {
   const raw: CatalogJson = {
-    schemaVersion: 16,
+    schemaVersion: 65,
     cards,
     units: [],
     planets: [],
-    normalOrderTokenCounts: [],
-    specialOrderTokenCounts: [],
     buildings: [],
     workers: [],
     transports: [],
@@ -736,14 +745,15 @@ function technologyCatalog(cards: CatalogJson['cards']): CatalogIndex {
     resourceCards: [],
     permanentResources: [],
     eventCards: [],
-    combatCardHandLimit: [],
     ordersPerRound: 0,
     factionCardPool: [],
-    startingUnits: [],
-    startingWorkers: [],
-    startingTransports: [],
     eventDeckRemovalCounts: [],
-    moduleSpaceLimit: [],
+    factionSheets: [],
+    broodWarFactionSheets: [],
+    broodWarUnitOverlays: [],
+    installations: [],
+    leadershipCards: [],
+    guardTokenComponentLimit: 12,
     specialVictoryObjectives: [],
   }
   return new CatalogIndex(raw)
@@ -757,6 +767,7 @@ const techCard = (id: number, name: string, mineral: number, gas: number): Catal
   cost: { mineral, gas },
   outcome: { kind: 'PermanentPlayAreaEffect' },
   cardText: '',
+  availability: 'BOTH',
 })
 
 describe('projectCatalog technologyCardIds (doc 10 §5.1)', () => {
@@ -906,30 +917,43 @@ describe('projectCatalog — startingForces (doc 01 §4 Gap 3 / §3.5)', () => {
   /** `sampleCatalog()`'s raw catalog, indexed a SECOND time with real `startingUnits`/
    *  `startingWorkers`/`startingTransports` tables — `CatalogIndex` reads these at CONSTRUCTION
    *  time, so mutating an already-built `CatalogIndex.raw` after the fact wouldn't take effect. */
-  function startingForcesCatalog(overrides: Partial<Pick<CatalogJson, 'startingUnits' | 'startingWorkers' | 'startingTransports'>>): CatalogIndex {
-    return new CatalogIndex({ ...sampleCatalog().raw, ...overrides })
+  function startingForcesCatalog(sheets: CatalogJson['factionSheets']): CatalogIndex {
+    return new CatalogIndex({ ...sampleCatalog().raw, factionSheets: sheets })
+  }
+
+  /** One Faction Sheet row. The engine's Brood War catalog folded `startingUnits`/
+   *  `startingWorkers`/`startingTransports` out of three per-faction top-level tables and onto
+   *  this row, so a fixture that omits a faction now omits its whole SHEET rather than three
+   *  separate entries — which is what the degrade case below actually exercises. */
+  function forcesSheet(
+    id: Faction,
+    units: string[],
+    workers: number,
+    transports: number,
+  ): CatalogJson['factionSheets'][number] {
+    return {
+      id,
+      normalOrderTokenCounts: [],
+      specialOrderTokenCounts: [],
+      combatCardHandLimit: 6,
+      startingUnits: units,
+      startingWorkers: workers,
+      startingTransports: transports,
+      moduleSpaceLimit: 5,
+      defendOrderTokenCount: 0,
+    }
   }
 
   it('projects units/workers/transports for all six factions, keyed by the wire Faction', () => {
     const c = projectCatalog(
-      startingForcesCatalog({
-        startingUnits: [
-          { id: 'RAYNOR', value: ['terran_marine', 'terran_marine', 'terran_firebat'] },
-          { id: 'MENGSK', value: ['terran_marine'] },
-          { id: 'KERRIGAN', value: ['zerg_zergling', 'zerg_zergling'] },
-          { id: 'OVERMIND', value: ['zerg_zergling'] },
-          { id: 'ALDARIS', value: [] },
-          { id: 'TASSADAR', value: [] },
-        ],
-        startingWorkers: [
-          { id: 'RAYNOR', value: 8 }, { id: 'MENGSK', value: 8 }, { id: 'KERRIGAN', value: 8 },
-          { id: 'OVERMIND', value: 8 }, { id: 'ALDARIS', value: 8 }, { id: 'TASSADAR', value: 8 },
-        ],
-        startingTransports: [
-          { id: 'RAYNOR', value: 1 }, { id: 'MENGSK', value: 1 }, { id: 'KERRIGAN', value: 1 },
-          { id: 'OVERMIND', value: 1 }, { id: 'ALDARIS', value: 1 }, { id: 'TASSADAR', value: 1 },
-        ],
-      }),
+      startingForcesCatalog([
+        forcesSheet('RAYNOR', ['terran_marine', 'terran_marine', 'terran_firebat'], 8, 1),
+        forcesSheet('MENGSK', ['terran_marine'], 8, 1),
+        forcesSheet('KERRIGAN', ['zerg_zergling', 'zerg_zergling'], 8, 1),
+        forcesSheet('OVERMIND', ['zerg_zergling'], 8, 1),
+        forcesSheet('ALDARIS', [], 8, 1),
+        forcesSheet('TASSADAR', [], 8, 1),
+      ]),
     )
     expect(Object.keys(c.startingForces!).sort()).toEqual(
       ['ALDARIS', 'KERRIGAN', 'MENGSK', 'OVERMIND', 'RAYNOR', 'TASSADAR'],
@@ -944,9 +968,7 @@ describe('projectCatalog — startingForces (doc 01 §4 Gap 3 / §3.5)', () => {
 
   it('the projected unit ids cross-reference Catalog.units for a printed name — no separate name resolution needed', () => {
     const c = projectCatalog(
-      startingForcesCatalog({
-        startingUnits: [{ id: 'RAYNOR', value: ['terran_marine', 'terran_firebat'] }],
-      }),
+      startingForcesCatalog([forcesSheet('RAYNOR', ['terran_marine', 'terran_firebat'], 8, 1)]),
     )
     const names = c.startingForces!.RAYNOR.units.map((id) => c.units[unitDefId(id)]?.name)
     expect(names).toEqual(['Marine', 'Firebat'])
@@ -954,10 +976,7 @@ describe('projectCatalog — startingForces (doc 01 §4 Gap 3 / §3.5)', () => {
 
   it('degrades workers/transports to 0 (never fabricated further) for a faction the catalog omits an entry for', () => {
     const c = projectCatalog(
-      startingForcesCatalog({
-        startingWorkers: [{ id: 'RAYNOR', value: 8 }], // every other faction omitted
-        startingTransports: [{ id: 'RAYNOR', value: 1 }],
-      }),
+      startingForcesCatalog([forcesSheet('RAYNOR', [], 8, 1)]), // every other faction's sheet omitted
     )
     expect(c.startingForces!.KERRIGAN).toEqual({ units: [], workers: 0, transports: 0 })
   })

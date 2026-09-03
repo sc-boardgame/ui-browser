@@ -29,7 +29,7 @@ import { projectCatalog } from './projectCatalog'
  *  same wire unit id, `terran_marine`. */
 function minimalCatalog(): CatalogIndex {
   const raw: CatalogJson = {
-    schemaVersion: 16,
+    schemaVersion: 65,
     cards: [],
     units: [
       {
@@ -45,11 +45,10 @@ function minimalCatalog(): CatalogIndex {
         assist: false,
         // schemaVersion 36: always present; `[]` — Marine isn't Terran's Science Vessel.
         abilities: [],
+        availability: 'BOTH',
       },
     ],
     planets: [],
-    normalOrderTokenCounts: [],
-    specialOrderTokenCounts: [],
     buildings: [
       {
         id: 'terran_first_1',
@@ -57,8 +56,9 @@ function minimalCatalog(): CatalogIndex {
         printedName: 'Barracks',
         level: 1,
         cost: { mineral: 1, gas: 0 },
-        unlocksUnit: 'terran_marine',
+        unlocksUnits: ['terran_marine'],
         track: 'FIRST',
+        availability: 'BOTH',
       },
     ],
     workers: [],
@@ -68,14 +68,15 @@ function minimalCatalog(): CatalogIndex {
     resourceCards: [],
     permanentResources: [],
     eventCards: [],
-    combatCardHandLimit: [],
     ordersPerRound: 0,
     factionCardPool: [],
-    startingUnits: [],
-    startingWorkers: [],
-    startingTransports: [],
     eventDeckRemovalCounts: [],
-    moduleSpaceLimit: [],
+    factionSheets: [],
+    broodWarFactionSheets: [],
+    broodWarUnitOverlays: [],
+    installations: [],
+    leadershipCards: [],
+    guardTokenComponentLimit: 12,
     specialVictoryObjectives: [],
   }
   return new CatalogIndex(raw)

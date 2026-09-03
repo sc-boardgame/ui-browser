@@ -55,6 +55,7 @@ import {
 // bottom of this file, added ADDITIVELY per this file's append-only rule while Stream C appends
 // its own tests concurrently. Nothing above this line is touched.
 import { matchPlaceZAxisRouteMajor, matchPlaceZAxisRouteMinor } from './commandBridge'
+import { EMPTY_PAYMENT, paymentOf } from 'sc-console/core'
 
 const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 
@@ -778,8 +779,8 @@ describe('matchBuildUnitDrop', () => {
   it('matches a BuildUnit for the unit type + area on the active BuildFrame planet', () => {
     const wire = wireViewWithBuildFrame('tarsonis')
     const legal = [
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] }),
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'ghost', areaIndex: 1, payment: [] }),
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT }),
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'ghost', areaIndex: 1, payment: EMPTY_PAYMENT }),
     ]
     const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
     expect(m.candidates).toHaveLength(1)
@@ -788,21 +789,21 @@ describe('matchBuildUnitDrop', () => {
 
   it('is empty when dropped on a planet other than the active BuildFrame planet (false-positive guard)', () => {
     const wire = wireViewWithBuildFrame('tarsonis')
-    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [] })]
+    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT })]
     const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'braken', toAreaIndex: 0 })
     expect(m.candidates).toHaveLength(0)
   })
 
   it('is empty when there is no open BuildFrame', () => {
     const wire = wireViewWithBuildFrame(undefined)
-    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [] })]
+    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT })]
     const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
     expect(m.candidates).toHaveLength(0)
   })
 
   it('is empty when the area does not match', () => {
     const wire = wireViewWithBuildFrame('tarsonis')
-    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [] })]
+    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT })]
     const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
     expect(m.candidates).toHaveLength(0)
   })
@@ -818,7 +819,7 @@ describe('matchBuildUnitDrop', () => {
       player: 'p1',
       unit: 'archon',
       areaIndex: 1,
-      payment: [],
+      payment: EMPTY_PAYMENT,
       destroys: [u('high-templar', 0), u('high-templar', 1)],
     })
     const legal = [offered]
@@ -833,7 +834,7 @@ describe('matchBuildUnitDrop', () => {
 
   it('leaves an ordinary unit\'s empty destroys set intact', () => {
     const wire = wireViewWithBuildFrame('tarsonis')
-    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [], destroys: [] })
+    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT, destroys: [] })
     const legal = [offered]
     const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
     expect(m.candidates).toEqual([offered])
@@ -852,7 +853,7 @@ describe('matchBuildUnitDrop', () => {
       player: 'p1',
       unit: 'marine',
       areaIndex: 1,
-      payment: [],
+      payment: EMPTY_PAYMENT,
       destroys: [],
       useSpecialDiscount: true,
     })
@@ -863,8 +864,8 @@ describe('matchBuildUnitDrop', () => {
 
   it('returns BOTH a discounted and non-discounted candidate for the same unit+area together (never deduped)', () => {
     const wire = wireViewWithBuildFrame('tarsonis')
-    const plain = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], destroys: [], useSpecialDiscount: false })
-    const discounted = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], destroys: [], useSpecialDiscount: true })
+    const plain = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: false })
+    const discounted = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: true })
     const m = matchBuildUnitDrop([plain, discounted], wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
     expect(m.candidates).toEqual([plain, discounted])
   })
@@ -873,9 +874,9 @@ describe('matchBuildUnitDrop', () => {
 describe('buildableUnitDefIds', () => {
   it('collects unit types with at least one legal BuildUnit', () => {
     const legal = [
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [] }),
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [] }),
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'ghost', areaIndex: 0, payment: [] }),
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT }),
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT }),
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'ghost', areaIndex: 0, payment: EMPTY_PAYMENT }),
       cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
     ]
     expect(buildableUnitDefIds(legal)).toEqual(new Set(['marine', 'ghost']))
@@ -891,7 +892,7 @@ describe('buildableUnitDefIds', () => {
   // discount item must present as buildable, never inert.
   it('a candidate with an EMPTY payment (fully discounted) still marks the unit buildable (issue #9)', () => {
     const legal = [
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: [], useSpecialDiscount: true }),
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: true }),
     ]
     expect(buildableUnitDefIds(legal)).toEqual(new Set(['marine']))
   })
@@ -967,7 +968,7 @@ describe('withPayment substitution keeps the SELECTED command (no construction)'
       player: 'p1',
       unit: 'archon',
       areaIndex: 1,
-      payment: [{ key: AREA_CARD, value: 9 }],
+      payment: paymentOf([{ key: AREA_CARD, value: 9 }]),
       destroys: [u('high-templar', 0), u('high-templar', 1)],
     })
     const m = matchBuildUnitDrop([offered], wire, {
@@ -981,19 +982,19 @@ describe('withPayment substitution keeps the SELECTED command (no construction)'
 
   it('differs from the offered candidate ONLY in `payment`', () => {
     const offered = offeredBuildUnit()
-    const edited = withPayment(offered, [{ key: AREA_CARD, value: 2 }])
+    const edited = withPayment(offered, paymentOf([{ key: AREA_CARD, value: 2 }]))
 
     expect(Object.keys(edited).sort()).toEqual(Object.keys(offered).sort())
     for (const key of Object.keys(offered)) {
       if (key === 'payment') continue
       expect(edited[key as keyof typeof edited]).toBe(offered[key as keyof typeof offered])
     }
-    expect(edited.payment).toEqual([{ key: AREA_CARD, value: 2 }])
+    expect(edited.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 2 }]))
   })
 
   it('carries every server-prefilled field through verbatim (e.g. a tech unit\'s destroys set)', () => {
     const offered = offeredBuildUnit()
-    const edited = withPayment(offered, []) as unknown as { destroys: unknown; unit: string; areaIndex: number }
+    const edited = withPayment(offered, EMPTY_PAYMENT) as unknown as { destroys: unknown; unit: string; areaIndex: number }
     // Same reference, not a copy: nothing about the destroy set is re-derived client-side.
     expect(edited.destroys).toBe((offered as unknown as { destroys: unknown }).destroys)
     expect(edited.unit).toBe('archon')
@@ -1003,7 +1004,7 @@ describe('withPayment substitution keeps the SELECTED command (no construction)'
   it('does not mutate the offered candidate (the legal cache stays pristine)', () => {
     const offered = offeredBuildUnit()
     const before = offered.payment
-    withPayment(offered, [{ key: AREA_CARD, value: 5 }])
+    withPayment(offered, paymentOf([{ key: AREA_CARD, value: 5 }]))
     expect(offered.payment).toBe(before)
   })
 })
@@ -1018,7 +1019,7 @@ describe('withPayment substitution keeps the SELECTED command (no construction)'
 describe('matchBuildWorkers', () => {
   it('matches the legal BuildWorkers for the open order', () => {
     const legal = [
-      cmd({ '@type': 'BuildWorkers', player: 'p1', order: order('p1', 0), count: 1, payment: [] }),
+      cmd({ '@type': 'BuildWorkers', player: 'p1', order: order('p1', 0), count: 1, payment: EMPTY_PAYMENT }),
       cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
     ]
     const m = matchBuildWorkers(legal)
@@ -1039,27 +1040,27 @@ describe('matchBuildWorkers', () => {
 
 describe('matchBuildTransport', () => {
   it('matches the legal BuildTransport for the given route only', () => {
-    const onRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 10, payment: [] })
-    const otherRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 11, payment: [] })
+    const onRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 10, payment: EMPTY_PAYMENT })
+    const otherRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 11, payment: EMPTY_PAYMENT })
     const m = matchBuildTransport([onRoute, otherRoute], { route: 10 })
     expect(m.candidates).toEqual([onRoute])
     expect(m.needsConfirm).toBe(true)
   })
 
   it('is empty when no BuildTransport targets that route', () => {
-    const otherRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 11, payment: [] })
+    const otherRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 11, payment: EMPTY_PAYMENT })
     expect(matchBuildTransport([otherRoute], { route: 10 }).candidates).toEqual([])
   })
 
   it('ignores other command types entirely', () => {
-    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [] })]
+    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT })]
     expect(matchBuildTransport(legal, { route: 10 }).candidates).toEqual([])
   })
 })
 
 describe('buildableWorkersNow', () => {
   it('true when at least one legal BuildWorkers exists', () => {
-    const legal = [cmd({ '@type': 'BuildWorkers', player: 'p1', order: order('p1', 0), count: 1, payment: [] })]
+    const legal = [cmd({ '@type': 'BuildWorkers', player: 'p1', order: order('p1', 0), count: 1, payment: EMPTY_PAYMENT })]
     expect(buildableWorkersNow(legal)).toBe(true)
   })
 
@@ -1074,8 +1075,8 @@ describe('buildableWorkersNow', () => {
 describe('buildableTransportRoutesNow', () => {
   it('collects every route with a legal BuildTransport', () => {
     const legal = [
-      cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 10, payment: [] }),
-      cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 11, payment: [] }),
+      cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 10, payment: EMPTY_PAYMENT }),
+      cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 11, payment: EMPTY_PAYMENT }),
       cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
     ]
     expect(buildableTransportRoutesNow(legal)).toEqual(new Set([10, 11]))
@@ -1121,7 +1122,7 @@ describe('matchPassBuildStep', () => {
 
 describe('matchUseIndustrialStrategy', () => {
   it('matches the legal UseIndustrialStrategy for the owed choice', () => {
-    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })
+    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: EMPTY_PAYMENT })
     const legal = [offered, cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
     const m = matchUseIndustrialStrategy(legal)
     expect(m.candidates).toHaveLength(1)
@@ -1142,7 +1143,7 @@ describe('matchUseIndustrialStrategy', () => {
 describe('matchDeclineStrategyChoice', () => {
   it('matches the legal DeclineStrategyChoice for the owed choice', () => {
     const offered = cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 5 })
-    const legal = [offered, cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: [] })]
+    const legal = [offered, cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: EMPTY_PAYMENT })]
     const m = matchDeclineStrategyChoice(legal)
     expect(m.candidates).toHaveLength(1)
     expect(m.candidates[0]).toBe(offered)
@@ -1167,7 +1168,7 @@ const purchaseBuilding = (buildingDefId: string) =>
     player: 'p1',
     order: order('p1', 0),
     upgrade: { '@kind': 'Building', id: buildingDefId },
-    payment: [],
+    payment: EMPTY_PAYMENT,
     useSpecialDiscount: false,
   })
 
@@ -1177,7 +1178,7 @@ const purchaseModule = (race: string, type: string) =>
     player: 'p1',
     order: order('p1', 0),
     upgrade: { '@kind': 'Module', id: { race, type } },
-    payment: [],
+    payment: EMPTY_PAYMENT,
     useSpecialDiscount: false,
   })
 
@@ -1289,7 +1290,7 @@ describe('matchBuildBase', () => {
   }
 
   const buildBase = (areaIndex: number) =>
-    cmd({ '@type': 'BuildBase', player: 'p1', order: order('p1', 0), areaIndex, payment: [], useSpecialDiscount: false })
+    cmd({ '@type': 'BuildBase', player: 'p1', order: order('p1', 0), areaIndex, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
 
   it('matches a BuildBase for the area on the active BuildFrame planet', () => {
     const wire = wireViewWithBuildFrame('tarsonis')
@@ -1331,7 +1332,7 @@ describe('matchBuildBase', () => {
       player: 'p1',
       order: order('p1', 0),
       areaIndex: 1,
-      payment: [],
+      payment: EMPTY_PAYMENT,
       useSpecialDiscount: true,
     })
     const m = matchBuildBase([offered], wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
@@ -1345,15 +1346,15 @@ describe('matchBuildBase', () => {
 
 const researchOrder = { owner: 'p1', type: 'RESEARCH' as const, special: false, index: 0 }
 
-const purchaseTech = (techName: string, payment: unknown[] = []): Command =>
-  cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: researchOrder, techName, payment })
+const purchaseTech = (techName: string, workers: unknown[] = []): Command =>
+  cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: researchOrder, techName, payment: paymentOf(workers as never) })
 
 describe('purchasableTechnologiesFromLegal (doc 10 §3.1)', () => {
   it('enumerates ONLY the legal PurchaseTechnology commands, in legal order', () => {
     const legal = [
       cmd({ '@type': 'PassResearchStep', player: 'p1', order: researchOrder }),
       purchaseTech('Stim Packs'),
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: [], destroys: [] }),
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT, destroys: [] }),
       purchaseTech('Siege Mode'),
     ]
     expect(purchasableTechnologiesFromLegal(legal)).toEqual(['Stim Packs', 'Siege Mode'])
@@ -1439,7 +1440,7 @@ const AC = (areaIndex: number): ResourceCardId => ({ '@kind': 'AreaResourceCardI
 const playCard = (
   card: number,
   techName: string,
-  payment: unknown[] = [],
+  workers: unknown[] = [],
   addOneToHand = false,
   extraResolutions: unknown[] = [],
 ): Command =>
@@ -1449,7 +1450,7 @@ const playCard = (
     cards: [card],
     resolutions: [
       ...extraResolutions,
-      { key: card, value: { '@kind': 'PurchaseTechnologyChoice', techName, payment, addOneToHand } },
+      { key: card, value: { '@kind': 'PurchaseTechnologyChoice', techName, payment: paymentOf(workers as never), addOneToHand } },
     ],
   })
 
@@ -1538,7 +1539,7 @@ describe('cardFundedTechnologyChoiceIn (doc 11 §5)', () => {
     const found = cardFundedTechnologyChoiceIn(playCard(42, 'Ghost', [{ key: AC(0), value: 1 }]), 'Ghost')
     expect(found?.card).toBe(42)
     expect(found?.choice.techName).toBe('Ghost')
-    expect(found?.choice.payment).toEqual([{ key: AC(0), value: 1 }])
+    expect(found?.choice.payment).toEqual(paymentOf([{ key: AC(0), value: 1 }]))
   })
 
   it('is undefined for a non-PlayEventCard, an unknown name, and the addOneToHand branch', () => {
@@ -1554,7 +1555,7 @@ describe('withResolutionPayment (doc 11 §5) — substitution, never constructio
       { key: 7, value: { '@kind': 'GainConquestPointChoice' } },
     ]) as unknown as Parameters<typeof withResolutionPayment>[0]
 
-    const edited = withResolutionPayment(offered, 7, 'Ghost', [{ key: AC(3), value: 2 }])
+    const edited = withResolutionPayment(offered, 7, 'Ghost', paymentOf([{ key: AC(3), value: 2 }]))
 
     expect(edited['@type']).toBe('PlayEventCard')
     expect(edited.player).toBe('p1')
@@ -1564,7 +1565,7 @@ describe('withResolutionPayment (doc 11 §5) — substitution, never constructio
     expect(edited.resolutions[1]!.value).toEqual({
       '@kind': 'PurchaseTechnologyChoice',
       techName: 'Ghost',
-      payment: [{ key: AC(3), value: 2 }],
+      payment: paymentOf([{ key: AC(3), value: 2 }]),
       addOneToHand: false,
     })
   })
@@ -1573,26 +1574,26 @@ describe('withResolutionPayment (doc 11 §5) — substitution, never constructio
     const offered = playCard(7, 'Ghost', [{ key: AC(0), value: 1 }]) as unknown as Parameters<
       typeof withResolutionPayment
     >[0]
-    withResolutionPayment(offered, 7, 'Ghost', [])
+    withResolutionPayment(offered, 7, 'Ghost', EMPTY_PAYMENT)
     const value = offered.resolutions[0]!.value as { payment: unknown }
-    expect(value.payment).toEqual([{ key: AC(0), value: 1 }])
+    expect(value.payment).toEqual(paymentOf([{ key: AC(0), value: 1 }]))
   })
 
   it('substitutes exactly one entry even when two entries name the same technology', () => {
     const offered = playCard(7, 'Ghost', [], false, [
-      { key: 7, value: { '@kind': 'PurchaseTechnologyChoice', techName: 'Ghost', payment: [], addOneToHand: false } },
+      { key: 7, value: { '@kind': 'PurchaseTechnologyChoice', techName: 'Ghost', payment: EMPTY_PAYMENT, addOneToHand: false } },
     ]) as unknown as Parameters<typeof withResolutionPayment>[0]
 
-    const edited = withResolutionPayment(offered, 7, 'Ghost', [{ key: AC(1), value: 5 }])
+    const edited = withResolutionPayment(offered, 7, 'Ghost', paymentOf([{ key: AC(1), value: 5 }]))
 
     const payments = edited.resolutions.map((e) => (e.value as { payment?: unknown }).payment)
-    expect(payments).toEqual([[{ key: AC(1), value: 5 }], []])
+    expect(payments).toEqual([paymentOf([{ key: AC(1), value: 5 }]), EMPTY_PAYMENT])
   })
 
   it('leaves a command carrying no such entry untouched rather than throwing', () => {
     const offered = playCard(7, 'Ghost') as unknown as Parameters<typeof withResolutionPayment>[0]
-    expect(withResolutionPayment(offered, 99, 'Ghost', [{ key: AC(0), value: 1 }])).toEqual(offered)
-    expect(withResolutionPayment(offered, 7, 'Siege Mode', [{ key: AC(0), value: 1 }])).toEqual(offered)
+    expect(withResolutionPayment(offered, 99, 'Ghost', paymentOf([{ key: AC(0), value: 1 }]))).toEqual(offered)
+    expect(withResolutionPayment(offered, 7, 'Siege Mode', paymentOf([{ key: AC(0), value: 1 }]))).toEqual(offered)
   })
 })
 
@@ -1609,21 +1610,21 @@ const BUILDING_UPGRADE = { '@kind': 'Building', id: 'terran_barracks_2' } as con
 const MODULE_UPGRADE = { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } } as const
 
 /** One `PlayEventCard` offering to fund `upgrade`. */
-const playCardUpgrade = (card: number, upgrade: unknown, payment: unknown[] = []): Command =>
+const playCardUpgrade = (card: number, upgrade: unknown, workers: unknown[] = []): Command =>
   cmd({
     '@type': 'PlayEventCard',
     player: 'p1',
     cards: [card],
-    resolutions: [{ key: card, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment } }],
+    resolutions: [{ key: card, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment: paymentOf(workers as never) } }],
   })
 
-const purchaseUpgrade = (upgrade: unknown, payment: unknown[] = []): Command =>
+const purchaseUpgrade = (upgrade: unknown, workers: unknown[] = []): Command =>
   cmd({
     '@type': 'PurchaseBuildingOrModule',
     player: 'p1',
     order: order('p1', 0),
     upgrade,
-    payment,
+    payment: paymentOf(workers as never),
     useSpecialDiscount: false,
   })
 
@@ -1741,7 +1742,7 @@ describe('cardFundedBuildingOrModuleChoiceIn (Iteration 11, M6b)', () => {
     )
     expect(found?.card).toBe(42)
     expect(found?.choice.upgrade).toEqual(BUILDING_UPGRADE)
-    expect(found?.choice.payment).toEqual([{ key: AC(0), value: 1 }])
+    expect(found?.choice.payment).toEqual(paymentOf([{ key: AC(0), value: 1 }]))
   })
 
   it('is undefined for a non-PlayEventCard and an upgrade this command does not name', () => {
@@ -1763,23 +1764,23 @@ describe('withResolutionPayment — the building/module locator (Iteration 11, M
       cards: [7],
       resolutions: [
         { key: 7, value: { '@kind': 'GainConquestPointChoice' } },
-        { key: 7, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: BUILDING_UPGRADE, payment: [] } },
+        { key: 7, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: BUILDING_UPGRADE, payment: EMPTY_PAYMENT } },
       ],
     }) as unknown as Parameters<typeof withResolutionPayment>[0]
 
-    const edited = withResolutionPayment(offered, 7, upgradeLocator(BUILDING_UPGRADE), [{ key: AC(3), value: 2 }])
+    const edited = withResolutionPayment(offered, 7, upgradeLocator(BUILDING_UPGRADE), paymentOf([{ key: AC(3), value: 2 }]))
 
     expect(edited.resolutions[0]).toBe(offered.resolutions[0]) // untouched, still first
     expect(edited.resolutions[1]!.value).toEqual({
       '@kind': 'PurchaseBuildingOrModuleChoice',
       upgrade: BUILDING_UPGRADE,
-      payment: [{ key: AC(3), value: 2 }],
+      payment: paymentOf([{ key: AC(3), value: 2 }]),
     })
   })
 
   it('a Module locator does not match a Building entry for a different upgrade, and vice versa', () => {
     const offered = playCardUpgrade(7, BUILDING_UPGRADE, []) as unknown as Parameters<typeof withResolutionPayment>[0]
-    const edited = withResolutionPayment(offered, 7, upgradeLocator(MODULE_UPGRADE), [{ key: AC(0), value: 1 }])
+    const edited = withResolutionPayment(offered, 7, upgradeLocator(MODULE_UPGRADE), paymentOf([{ key: AC(0), value: 1 }]))
     expect(edited).toEqual(offered) // no entry matched — untouched, never thrown
   })
 })
@@ -2414,10 +2415,12 @@ describe('matchPassStartOfBattleAbilities (S.4) — step 2, the command without 
 })
 
 describe('the battle-command allowlists (S.2) — the drift alarm', () => {
-  /** `commandsArea.ts`'s own set of `BattleFrame` exclusions — the 25 battle command types, derived
-   *  from that file rather than re-listed here, so the two tables cannot silently disagree. That
-   *  file already has its own alarm against `ALL_COMMAND_TYPES`, which makes this a two-link chain
-   *  a new upstream battle command cannot slip through. */
+  /** `commandsArea.ts`'s own set of `BattleFrame` exclusions — 35 battle command types (the
+   *  original 25, plus the 10 the engine's Brood War expansion adds), derived from that file
+   *  rather than re-listed here, so the two tables cannot silently disagree. That file already has
+   *  its own alarm against `ALL_COMMAND_TYPES`, which makes this a two-link chain a new upstream
+   *  battle command cannot slip through — and this is exactly the link that caught the Brood War
+   *  ten. */
   const BATTLE_TYPES = new Set(
     Object.entries(EXCLUDED_COMMAND_TYPES)
       .filter(([, reason]) => reason.startsWith('BattleFrame'))
@@ -2425,7 +2428,7 @@ describe('the battle-command allowlists (S.2) — the drift alarm', () => {
   )
 
   it('finds the battle exclusions to compare against (the derivation itself is not vacuous)', () => {
-    expect(BATTLE_TYPES.size).toBe(25)
+    expect(BATTLE_TYPES.size).toBe(35)
   })
 
   it('driven ∪ console-only EQUALS commandsArea.ts’s battle exclusions — no gaps, no strays', () => {
@@ -3106,7 +3109,7 @@ describe('matchGainUnitsChoice (iteration 11 M7, doc 03-resolution-kinds/01-gain
       order: order('p1', 0),
       unit: 'terran_marine',
       areaIndex: 2,
-      payment: [],
+      payment: EMPTY_PAYMENT,
       destroys: [],
     })
     const gift = giftCard(20, 0, 'tarsonis', 2)
@@ -3157,7 +3160,7 @@ describe('grantedUnitOptionIndexesFromLegal (iteration 11 M7)', () => {
       order: order('p1', 0),
       unit: 'terran_marine',
       areaIndex: 0,
-      payment: [],
+      payment: EMPTY_PAYMENT,
       destroys: [],
     })
     expect(grantedUnitOptionIndexesFromLegal([build], SCOUTING_PARTY)).toEqual([])
@@ -3404,5 +3407,75 @@ describe('matchRelocateUnitsDrop (Iteration 12, M7 — Surprise Assault)', () =>
     const relocateMatches = matchRelocateUnitsDrop(withRelocate, index, g).candidates
     expect(relocateMatches).toHaveLength(1)
     expect(relocateMatches.every((c) => c['@type'] === 'PlayEventCard' || c['@type'] === 'ResolveDrawnEventCard')).toBe(true)
+  })
+})
+
+// ── Combat step 2: the card-bearing start-of-battle abilities ─────────────────────────────────
+// Own import line, own `describe` block at the bottom of this file, added ADDITIVELY per this
+// file's append-only rule. Nothing above this line is touched: the union-equality drift alarm and
+// the disjointness alarm both still pass unedited, because the four types MOVED between the two
+// tables rather than being added to or removed from their union.
+import { matchStartOfBattleAbilities } from './commandBridge'
+
+describe('step 2’s four card-bearing abilities are viewport-driven, not console-only', () => {
+  const FOUR = [
+    'UseStartOfBattleAbility',
+    'UseConsume',
+    'UseEventCardStartOfBattleAbility',
+    'UseRetreatEventCard',
+  ] as const
+
+  it.each(FOUR)('%s is in VIEWPORT_DRIVEN_BATTLE_COMMANDS and not in CONSOLE_ONLY', (type) => {
+    // ⚠ CORRECTION. All four used to be CONSOLE_ONLY, on the grounds that they *"carry a
+    // payment/card choice the console's editor owns"*. The CARD choice is now this viewport's own
+    // (`hud/combat/CombatStartOfBattleAbilities.tsx`, one tile per legal command); the payment
+    // choice deliberately is not, and the one consequence of that is recorded in
+    // `live/startOfBattleAbilities.ts`'s header.
+    expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has(type)).toBe(true)
+    expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, type)).toBe(false)
+  })
+
+  it('a legal start-of-battle ability therefore never lights the stall banner', () => {
+    // The end-to-end consequence, asserted through the function `CombatCommands.tsx` actually calls
+    // — so a future re-classification cannot pass the row-level assertions above while still
+    // printing "use the console panel" beside a working tile. This is the defect that was on
+    // screen: at step 2 the banner was ALSO suppressed by the arm-2 filter (Pass always makes
+    // `combatHasDrivableAction()` true there), so the player saw neither a tile nor a pointer.
+    const legal = [
+      cmd({ '@type': 'UseStartOfBattleAbility', player: 'raynor', order: anyOrder, ability: 7, payment: EMPTY_PAYMENT }),
+      cmd({ '@type': 'UseConsume', player: 'raynor', order: anyOrder, ability: 9, unitToDestroy: null }),
+      cmd({ '@type': 'UseEventCardStartOfBattleAbility', player: 'raynor', order: anyOrder, card: 12 }),
+      cmd({ '@type': 'UseRetreatEventCard', player: 'raynor', order: anyOrder, card: 3, destAreaIndex: 1 }),
+    ]
+    expect(undrivenBattleCommands(legal)).toEqual([])
+  })
+
+  it('matchStartOfBattleAbilities selects the server’s own commands, verbatim and in order', () => {
+    const a = cmd({ '@type': 'UseStartOfBattleAbility', player: 'raynor', order: anyOrder, ability: 7, payment: EMPTY_PAYMENT })
+    const b = cmd({ '@type': 'UseEventCardStartOfBattleAbility', player: 'raynor', order: anyOrder, card: 12 })
+    const pass = cmd({ '@type': 'PassStartOfBattleAbilities', player: 'raynor', order: anyOrder })
+    const { candidates } = matchStartOfBattleAbilities([pass, a, b], {})
+    // `toBe` per element: these are the exact objects out of `legal`, never rebuilt.
+    expect(candidates).toHaveLength(2)
+    expect(candidates[0]).toBe(a)
+    expect(candidates[1]).toBe(b)
+  })
+
+  it('offers nothing when `legal` holds no ability — Pass alone is not a tile', () => {
+    const pass = cmd({ '@type': 'PassStartOfBattleAbilities', player: 'raynor', order: anyOrder })
+    expect(matchStartOfBattleAbilities([pass], {}).candidates).toEqual([])
+    expect(matchStartOfBattleAbilities([], {}).candidates).toEqual([])
+  })
+
+  it('needsConfirm is honestly true for the payment-bearing type — the caller ignores it on purpose', () => {
+    // `COMMAND_SPECS.UseStartOfBattleAbility.editable === ['payment']`, so the shared `match()`
+    // reports `needsConfirm`. `liveGestures.submitCombatStartOfBattleAbility` deliberately does NOT
+    // route through the console confirm flow — same documented reason `matchPurchaseTechnology`'s
+    // caller gives. Pinned so the honesty of the flag and the deliberateness of ignoring it stay
+    // two separate, visible facts.
+    const a = cmd({ '@type': 'UseStartOfBattleAbility', player: 'raynor', order: anyOrder, ability: 7, payment: EMPTY_PAYMENT })
+    expect(matchStartOfBattleAbilities([a], {}).needsConfirm).toBe(true)
+    const b = cmd({ '@type': 'UseEventCardStartOfBattleAbility', player: 'raynor', order: anyOrder, card: 12 })
+    expect(matchStartOfBattleAbilities([b], {}).needsConfirm).toBe(false)
   })
 })
