@@ -17,10 +17,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Command } from 'sc-console/core'
 import {
+  SETUP_CONSOLE_ONLY_COMMANDS,
   SETUP_STEP_ACTIONABLE_COMMANDS,
   WAITING_FOR_OTHER_PLAYER,
   canActInSetupStep,
   setupAwaitingOtherPlayer,
+  setupConsoleOnlyNotice,
 } from './setupTurn'
 import type { SetupStep } from '../engine/types'
 
@@ -144,5 +146,57 @@ describe('the copy', () => {
   // would be exactly the client-side guess it exists to avoid.
   it('says "other player", never a specific one', () => {
     expect(WAITING_FOR_OTHER_PLAYER).toBe('Waiting for other player...')
+  })
+})
+
+// ── The one case where "waiting for other player" is a lie ────────────────────────────────────
+//
+// Two Brood War Stage I Leadership cards place an installation token after their holder's starting
+// units land. While that decision stands the engine offers `PlaceStartingForces` to NOBODY (its own
+// `currentStartingForcesPlacer` returns empty) and `PlaceInstallation` to exactly the seat that owes
+// it — so that seat, alone of the six, is being told to wait for a turn that is already his. The
+// staging area still cannot issue the command (it has no map gesture yet, by decision), so what is
+// fixed here is the MESSAGE, not the veil: name the thing and point at the console, the same move
+// the combat viewport makes for its own console-only commands.
+
+const PLACE_INSTALLATION = cmd('PlaceInstallation', { planet: 'tarsonis', areaIndex: 0 })
+
+describe('a console-only command legal for me is not "waiting for other player"', () => {
+  it('names the pending installation token and points at the console', () => {
+    const notice = setupConsoleOnlyNotice('PLACE_STARTING_FORCES', [PLACE_INSTALLATION])
+    expect(notice).toContain('installation token')
+    expect(notice).toContain('console')
+    // The veil itself is unchanged: the staging area genuinely cannot issue this command, so the
+    // tiles must stay inert. Only the sentence over them differs.
+    expect(setupAwaitingOtherPlayer('PLACE_STARTING_FORCES', [PLACE_INSTALLATION])).toBe(true)
+  })
+
+  it('is null for every ordinary state, so the pre-existing copy is what renders', () => {
+    // Nothing offered at all — the honest "waiting", at every staging step.
+    for (const step of STAGING_STEPS) {
+      expect(setupConsoleOnlyNotice(step, [])).toBeNull()
+    }
+    // Offered to somebody else: `legal` is this seat's own set, so it simply does not appear here.
+    expect(setupConsoleOnlyNotice('PLACE_STARTING_FORCES', [cmd('PlacePlanet')])).toBeNull()
+    // A step with no console-only row, even holding the command (which the engine never does).
+    expect(setupConsoleOnlyNotice('PLACE_PLANETS_ROUND_1', [PLACE_INSTALLATION])).toBeNull()
+    // Unfetched legal set — the veil is lifted entirely there anyway (fail-open rule 1).
+    expect(setupConsoleOnlyNotice('PLACE_STARTING_FORCES', null)).toBeNull()
+  })
+
+  it('stays a presence check over @type, never a rule — a nonsense payload still counts', () => {
+    expect(setupConsoleOnlyNotice('PLACE_STARTING_FORCES', [cmd('PlaceInstallation')])).not.toBeNull()
+  })
+
+  it('the console-only table only names steps that mount a staging area, with non-empty rows', () => {
+    for (const [step, table] of Object.entries(SETUP_CONSOLE_ONLY_COMMANDS)) {
+      expect(STAGING_STEPS).toContain(step as SetupStep)
+      expect(Object.keys(table!).length, step).toBeGreaterThan(0)
+      // A type in BOTH tables would be contradictory: the staging area cannot both drive a command
+      // and send the player to the console for it.
+      for (const type of Object.keys(table!)) {
+        expect(SETUP_STEP_ACTIONABLE_COMMANDS[step as SetupStep] ?? []).not.toContain(type)
+      }
+    }
   })
 })

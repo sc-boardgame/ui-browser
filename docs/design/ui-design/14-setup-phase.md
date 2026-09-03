@@ -547,6 +547,26 @@ it is. And it does not distinguish "not your turn" from the rarer empty-set-on-y
 forbids telling those apart, and the sentence is true in all of them: the player cannot act and play
 proceeds to somebody else.
 
+**The one case where that sentence is false, and what is said instead.** Under Brood War two Stage I
+Leadership cards — the Overmind's *The Overmind* and the Protoss *Warp Gate* — place an installation
+token **after** their holder's starting units land, so `decidePlaceStartingForces` emits an
+`InstallationDecisionPending` alongside the placement. While that decision stands the engine offers
+`PlaceStartingForces` to **nobody** (`SetupQuery.currentStartingForcesPlacer` returns empty) and
+`PlaceInstallation` to exactly the seat that owes it. Five of six seats are honestly waiting; the
+sixth is being told to sit still while the whole game waits on him.
+
+`PlaceInstallation` is console-only for now — it needs a Setup area click, "exactly like PlaceBase",
+which does not exist yet (`commandsArea.ts`'s own Brood War block). So the veil stays up and the
+tiles stay inert, because the staging area genuinely cannot issue it; what changes is the **sentence
+over them**. `setupTurn.ts`'s `SETUP_CONSOLE_ONLY_COMMANDS` maps step → command type → a label, and
+`setupConsoleOnlyNotice` completes it into *"Your turn: place your Leadership card's installation
+token — use the console panel (the board has no surface for it yet)."* This is the same move
+`commandBridge.ts`'s `CONSOLE_ONLY_BATTLE_COMMANDS` already makes for the combat viewport's stall
+banner: when the only thing on offer is a command this surface cannot drive, name it and point at
+the console rather than render something that looks like nothing is happening. A row moves out of
+that table when its command gets a real gesture, and the notice stops rendering with no other
+change.
+
 **Rendering** (`SetupStaging.tsx` + `SetupStaging.css`) is two rules, and the split is load-bearing:
 
 - `.setup-staging--waiting .setup-staging__tiles` greys the row **in place** — `grayscale(1)`, not

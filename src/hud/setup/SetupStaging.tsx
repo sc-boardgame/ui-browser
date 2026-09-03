@@ -84,7 +84,9 @@
  * `SetupStaging.css`'s `.setup-staging__waiting-text`, which records that reversal in place.
  *
  * The condition is `live/setupTurn.ts`'s `setupAwaitingOtherPlayer`, reached through
- * `useSetupAwaitingOtherPlayer()`. **It is a `liveStore.legal` presence check, not a turn-cursor
+ * `useSetupAwaitingOtherPlayer()`; the same module's `setupConsoleOnlyNotice` decides what the veil
+ * SAYS, which is not always "waiting" — see its own doc comment for the Brood War installation-token
+ * case where the game is in fact waiting for the veiled player, and the console is the way out. **It is a `liveStore.legal` presence check, not a turn-cursor
  * read** — the wire `SetupFrame` deliberately carries no `player` field (the engine's own
  * `Frame.java` says so and says why), so deriving "whose turn is it" here would mean
  * re-implementing a `rulesEngine` rule in the browser. Read that module's header before touching
@@ -122,7 +124,12 @@ import { Modal } from '../common/Modal'
 import type { ModalPlacement } from '../common/Modal'
 import { StagingTile } from '../common/staging/StagingTile'
 import { useGameStore } from '../../state/gameStore'
-import { useHasLegalZAxisRoute, useSetupAwaitingOtherPlayer, useSetupFrame } from '../../live/liveReact'
+import {
+  useHasLegalZAxisRoute,
+  useSetupAwaitingOtherPlayer,
+  useSetupConsoleOnlyNotice,
+  useSetupFrame,
+} from '../../live/liveReact'
 import { WAITING_FOR_OTHER_PLAYER } from '../../live/setupTurn'
 import {
   beginSetupBaseDrag,
@@ -410,6 +417,10 @@ export function SetupStaging() {
   // `live/setupTurn.ts`'s header for the whole argument, including why an empty legal set on your
   // OWN turn (a GAL-BG-120 bounce) is deliberately not told apart from "not your turn".
   const awaitingOtherPlayer = useSetupAwaitingOtherPlayer()
+  // The veil is up either way; this only decides what it SAYS. `null` — every base-game state and
+  // every ordinary Brood War one — keeps the pre-existing message verbatim. See `setupTurn.ts`'s
+  // `SETUP_CONSOLE_ONLY_COMMANDS` for the one case where "waiting for other player" is a lie.
+  const consoleOnlyNotice = useSetupConsoleOnlyNotice()
 
   // [Iteration 7, Stream C, doc 05 §2/§3] The roster + this store's own in-progress placement —
   // see this file's own new import block for why these live alongside Stream B's planet/base
@@ -651,7 +662,9 @@ export function SetupStaging() {
             comment for why that is the whole disabling mechanism and no handler is touched). */}
         {awaitingOtherPlayer && (
           <div className="setup-staging__waiting" role="status" aria-live="polite">
-            <span className="setup-staging__waiting-text">{WAITING_FOR_OTHER_PLAYER}</span>
+            <span className="setup-staging__waiting-text">
+              {consoleOnlyNotice ?? WAITING_FOR_OTHER_PLAYER}
+            </span>
           </div>
         )}
         <div className="setup-staging__tiles" aria-hidden={awaitingOtherPlayer || undefined}>

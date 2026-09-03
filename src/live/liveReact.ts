@@ -1607,7 +1607,7 @@ export function useHandDiscardRow(): HandDiscardRow {
 // this file's standing rule; own import below, no neighbouring hook edited.
 // ══════════════════════════════════════════════════════════════════════════════════════════════
 
-import { setupAwaitingOtherPlayer } from './setupTurn'
+import { setupAwaitingOtherPlayer, setupConsoleOnlyNotice } from './setupTurn'
 
 /**
  * Whether the Setup staging area should veil itself because this seat cannot act right now — the
@@ -1634,6 +1634,22 @@ export function useSetupAwaitingOtherPlayer(): boolean {
   const info = setupFrameInfo(wireView)
   if (!info) return false
   return setupAwaitingOtherPlayer(info.step, legal)
+}
+
+/**
+ * The veil's copy when the thing blocking this seat is a console-only Setup command it is being
+ * OFFERED — `null` whenever the ordinary "Waiting for other player…" reading is the honest one.
+ * All of the judgement is in `./setupTurn.ts`'s `setupConsoleOnlyNotice`; this hook only supplies
+ * the two inputs and the mock-mode gate, exactly as its sibling above does.
+ */
+export function useSetupConsoleOnlyNotice(): string | null {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  const legal = useLiveStore((s) => s.legal)
+  if (!live || !wireView) return null
+  const info = setupFrameInfo(wireView)
+  if (!info) return null
+  return setupConsoleOnlyNotice(info.step, legal)
 }
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════

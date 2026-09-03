@@ -121,3 +121,63 @@ export function setupAwaitingOtherPlayer(step: SetupStep, legal: readonly Comman
  *  Says "other player", never a name: this module cannot know whose turn it is (see the header),
  *  and inventing a name would be the client-side guess the whole module exists to avoid. */
 export const WAITING_FOR_OTHER_PLAYER = 'Waiting for other player...'
+
+/**
+ * ## The one case where "waiting" is a LIE, and what is said instead
+ *
+ * The veil above claims *"you cannot act right now"*, and every case in this module's header makes
+ * that true. There is one that does not, and it is not a rule edge — it is a whole command with no
+ * board surface yet.
+ *
+ * Under Brood War, two Stage I Leadership cards (the Overmind's *The Overmind*, and the Protoss
+ * *Warp Gate*) place an installation token **after** their holder's starting units land:
+ * `SetupDecider.decidePlaceStartingForces` emits an `InstallationDecisionPending` alongside the
+ * placement, and while that decision stands `SetupQuery.currentStartingForcesPlacer` returns
+ * nothing — so `PlaceStartingForces` is offered to NOBODY and every seat's staging area veils. For
+ * five of six seats that is honest. For the one seat the decision names it is exactly backwards:
+ * the game is waiting for **him**, `PlaceInstallation` is legal for him and nobody else, and the
+ * board is telling him to sit still.
+ *
+ * That command is deliberately console-only for now (`commandsArea.ts`'s own Brood War block: it
+ * needs a Setup area click, "exactly like PlaceBase", which does not exist yet). The fix is not to
+ * pretend the staging area can issue it — {@link canActInSetupStep} rightly still says no, so the
+ * tiles stay inert — but to stop mis-stating WHY the veil is up. This is the same move the combat
+ * viewport already makes with `commandBridge.ts`'s `CONSOLE_ONLY_BATTLE_COMMANDS`: when the only
+ * thing on offer is a command this surface cannot issue, NAME it and point at the console, rather
+ * than render a bar that looks like nothing is happening.
+ *
+ * The table is keyed by step and command type, so a second console-only Setup command gets its own
+ * line rather than widening one message into a vague one; the label completes the sentence in
+ * {@link setupConsoleOnlyNotice}. When `PlaceInstallation` gets its map gesture, its row moves out
+ * of here and the notice stops rendering with no other change.
+ */
+export const SETUP_CONSOLE_ONLY_COMMANDS: Readonly<
+  Partial<Record<SetupStep, Readonly<Record<string, string>>>>
+> = {
+  PLACE_STARTING_FORCES: {
+    PlaceInstallation: 'place your Leadership card’s installation token',
+  },
+}
+
+/**
+ * The veil's copy when the reason it is up is a console-only command legal for THIS seat — `null`
+ * when it is not, which is every base-game state and every ordinary Brood War one, so the caller
+ * falls back to {@link WAITING_FOR_OTHER_PLAYER} unchanged.
+ *
+ * A presence check over `legal` like everything else here: it reads `@type` only, never a field,
+ * and it asks the same question in the same way {@link canActInSetupStep} does. `legal === null`
+ * (unfetched) yields `null` — the same fail-open polarity the header sets out, and moot anyway
+ * since an unfetched set lifts the veil entirely.
+ */
+export function setupConsoleOnlyNotice(
+  step: SetupStep,
+  legal: readonly Command[] | null,
+): string | null {
+  const table = SETUP_CONSOLE_ONLY_COMMANDS[step]
+  if (!table || legal === null) return null
+  for (const command of legal) {
+    const label = table[command['@type']]
+    if (label) return `Your turn: ${label} — use the console panel (the board has no surface for it yet).`
+  }
+  return null
+}
