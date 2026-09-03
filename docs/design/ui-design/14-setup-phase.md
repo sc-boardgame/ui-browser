@@ -156,11 +156,37 @@ submit changes no state, so the timer is what re-arms it).
 
 A Leadership card is never drawn by this repo. `LeadershipCard.tsx` renders the shared `<Card>`
 (`hud/common/Card.tsx`, hookup guide §1.5) over the card's own `Catalog.cards` entry, so a
-Leadership card gets the app's one preview → hover/long-press enlarge path and on-demand image
-loading, exactly like a combat or event card; under the face sits a one-line caption — the printed
-name and, on the choice surface, the printed starting roster (`leadershipDeckModel.ts`'s
-`forcesLine`: *3× Marine · 2× Firebat · 7 workers · 1 transport*) — so a row of small cards is
-scannable, while the card itself is where the rules text is read.
+Leadership card gets the app's one preview → enlarge path and on-demand image loading, exactly like
+a combat or event card; under the face sits a one-line caption — the printed name and, on the
+choice surface, the printed starting roster (`leadershipDeckModel.ts`'s `forcesLine`: *3× Marine ·
+2× Firebat · 7 workers · 1 transport*) — so a row of small cards is scannable, while the card
+itself is where the rules text is read.
+
+**Reading a card, by surface and by pointer.** The read-only PREVIEW row keeps `<Card>`'s ordinary
+hover enlarge (there is nothing else to click there). A SELECTABLE card on the choice surface turns
+it off — the enlarged overlay portals over the preview and would swallow the very click meant to
+select it, the `EventCardTray`/`CardHand` precedent that a clickable card never hover-enlarges — and
+carries a *Read card* button in its caption instead, which `LeadershipSelect` turns into
+`forceEnlarged` so exactly one card is open at a time and a click anywhere else closes it.
+
+On a touchscreen the preview row's gesture is a **hold**, and what it opens is the app's prominent
+display rather than a hover: a `SELECT_PRESS_MS` press writes the one global `uiStore.selectedCardId`
+slot through `useCardSelection`, `<Card forceEnlarged>` keeps the portal open **past the release**,
+and the shared `document`-level `pointerdown` listener closes it
+([`05-card-display-model.md` §4](./05-card-display-model.md)) — the same three pieces the hand and
+the in-play strips use, not a fourth mechanism. One thing differs from those three, deliberately:
+this surface registers **no** container (`useCardSelection(null)`), so a tap on a preview card
+dismisses too, which is what "close it by clicking anywhere" means. A mouse reaches none of it —
+`useLongPressHover` is a no-op for `pointerType === 'mouse'` — so desktop hover-enlarge is
+unchanged. `<Card>`'s own hover-substitute press still runs underneath (that is what
+`enlargeOnHover` buys the mouse, and it cannot be gated per pointer type from outside the
+component); it opens the identical portal on the identical card and is simply subsumed once the
+finger lifts.
+
+Both surfaces pass `enlargeAnchor="prompt"`: the enlarged card lands in a **fixed** rect derived
+from the viewport alone (`cardEnlargeAnchor.ts`'s `promptEnlargedRect`), never around the preview it
+grew from — three cards side by side under the default `'preview'` anchor enlarge into three
+different places, which on a phone reads as the card moving about.
 
 The faces come from the sibling `assets` repo: `main/<race>/<leader>/cards/lead/lead<stage>-<n>.jpg`
 (seven per leader — three Stage I, two Stage II, two Stage III — plus `lead<stage>bg.jpg`, that
@@ -219,8 +245,8 @@ faction surface before it), a seat roster, and the Commit button. The seat roste
 seat in seating order with that seat's committed card as a miniature: **face-down** — the seat's own
 faction's Stage I card back (`Catalog.leadershipCardBacks`) — for everyone but me, since the server
 redacts their choice until the reveal; **face-up** for my own; an empty slot while a seat is still
-choosing. Clicking a card selects it (a ring in the faction colour; hovering or long-pressing still
-enlarges it to read); *Commit "<name>"* submits the legal `ChooseLeadershipCard` for it, verbatim
+choosing. Clicking a card selects it (a ring in the faction colour; its caption's *Read card* button is how
+it is enlarged to read — §14.2.3); *Commit "<name>"* submits the legal `ChooseLeadershipCard` for it, verbatim
 (`handleLeadershipCardCommit` → `matchChooseLeadershipCard`, `src/live/commandBridge.ts`, a
 structural filter on the composite `LeadershipCardId`). After my commit the surface stays up with my
 card ringed and marked *Committed*, the other two receding, the header counting the seats still
@@ -264,6 +290,20 @@ the width, and the seat miniatures shrink. Type is set in absolute sizes × `--u
 throughout — never as a fraction of a card's width — and whatever does not fit scrolls rather than
 shrinking below legibility.
 
+**Nested scrollers and `touch-action`.** The detail pane (`.faction-detail`) scrolls vertically and
+the Stage I preview row (`.faction-detail__deck`) inside it scrolls horizontally, so the row is a
+scroll container nested in a scroll container. Under `#app-root { touch-action: none }` the used
+value at a scroll container is `(own touch-action ∩ inherited) | (axes this box itself scrolls)` —
+the re-enable is a UNION with the intersection, not a replacement of it. A row declaring only
+`pan-x` therefore intersects the pane's `pan-y` away and gets nothing back for it: the whole card
+row, and the gaps beside the cards, become dead to a vertical swipe. The row declares `pan-x pan-y`
+instead — `pan-y` being a **delegation**, not a claim about its own overflow: the axis survives the
+intersection and the browser hands the pan to `.faction-detail`, the nearest ancestor that scrolls
+it. `hud/common/dnd/touchAction.test.ts`'s Table 2 records the delegation explicitly
+(`delegates: { axis, to }`, whose target must itself be a listed container that really scrolls that
+axis); the DOM ancestry it cannot see — that the pane really encloses the row — is pinned in
+`FactionPicker.test.tsx`.
+
 #### 14.2.7 Tests
 
 `factionPickerModel.test.ts` (the three facts and the taken ⇒ not-choosable invariant),
@@ -272,7 +312,10 @@ shrinking below legibility.
 `leadershipChoiceModel.test.ts` (the five states and their hints), `leadershipCardSizes.test.ts`,
 `factionCopy.test.ts`, and the DOM-level `FactionPicker.test.tsx` (mount safety, the mock gate, both
 surfaces on real-shaped wire frames, real `<Card>` faces in both rows, the face-down opponent chip,
-selection and the Commit button). On the live side: `setupLeadership.test.ts` (the wire reader,
+selection and the Commit button, and — driven with real `PointerEvent`s — the preview row's touch
+contract: the hold that opens the prominent display and survives the release, the tap that closes
+it, the fixed rect all three cards open into, the swipe that opens nothing, and the row's nesting
+inside the detail pane). `hud/common/dnd/touchAction.test.ts` holds the CSS half of that last one. On the live side: `setupLeadership.test.ts` (the wire reader,
 redaction-safe derivation, `viewer`), `liveReact.test.tsx` (the widened gate and the four hooks),
 `commandBridge.test.ts` (`matchChooseLeadershipCard`), `liveGestures.test.ts`
 (`handleLeadershipCardCommit`), `projectCatalog.test.ts` (`leadershipCards`, `extraChoice`, the id
