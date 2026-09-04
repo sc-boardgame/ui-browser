@@ -48,11 +48,61 @@
 import * as THREE from 'three'
 
 /**
- * The largest edge, in pixels, any texture may reach the GPU with. 1024² RGBA is ~4 MB — generous
- * for a surface this app never draws above a few hundred CSS pixels, and a 50× saving on the
- * worst-offending source asset.
+ * ## The budgets, and how each number was derived
+ *
+ * A single global cap was the first cut and it was wrong in both directions: too generous for an
+ * icon, and **too tight for the one full-screen surface in the app**. The combat backdrop is 1774px
+ * wide native and fills the combat viewport, so a flat 1024 cap softened it visibly on any desktop
+ * — a real quality regression, caught by asking the question this table now answers for every
+ * caller: *how many device pixels can this surface actually show?*
+ *
+ * Each budget is `max CSS px the surface is ever drawn at × 3` (a DPR ceiling that covers every
+ * phone; desktops report 2), rounded up to a power of two. A texture at or under its budget is
+ * passed through byte-identically, so a budget that is generous costs nothing but bytes — and one
+ * that is too tight costs image quality, which is why they are derived rather than guessed.
  */
-export const MAX_TEXTURE_EDGE_PX = 1024
+export const TEXTURE_BUDGET = {
+  /**
+   * A surface that fills the viewport. `hud/combat/CombatBackdrop.tsx` is the only one: it is a
+   * quad behind the whole combat scene, so its on-screen size is the viewport's. 2048 clears the
+   * largest committed backdrop (1774px) outright, which is the point — the asset is *already*
+   * smaller than this surface can show, so it must reach the GPU untouched.
+   */
+  fullscreen: 2048,
+
+  /**
+   * Board-scale art: something that can fill a large part of the map at maximum zoom. A planet is
+   * the reference — `PLANET_DISC_RADIUS` 3.4 world units across against the 2.91 units of world
+   * height visible at `CAMERA_MIN_DISTANCE` (4) through a 40° FOV, i.e. **a planet is wider than
+   * the viewport is tall** when fully zoomed in. On a 1080p screen at 2× DPR that is >2000 device
+   * pixels, so 1024 is already the *floor* here rather than a saving; it is the default because
+   * anything on the board that this file cannot bound more tightly belongs in this row.
+   */
+  board: 1024,
+
+  /**
+   * A token or marker sitting on a planet, or a tile in an overlay. Reference:
+   * `ROUTE_MARKER_RADIUS` = `PLANET_DISC_RADIUS * 0.16`, so ~0.54 world units across — 19% of the
+   * visible world height at maximum zoom, ~200 CSS px on a 1080p screen, ~400 device px at 2×.
+   * An overlay tile is smaller still (60–110 CSS px).
+   */
+  marker: 512,
+
+  /**
+   * An icon: a worker badge, a resource disc. `--worker-icon-size-detail` is 60px, the largest of
+   * them, and 256 covers 85 CSS px at 3×.
+   */
+  icon: 256,
+} as const
+
+export type TextureBudget = (typeof TEXTURE_BUDGET)[keyof typeof TEXTURE_BUDGET]
+
+/**
+ * The default budget for a caller that does not name one — `board`, the conservative choice: it is
+ * the largest budget that is not the full-screen special case, so an un-audited call site errs
+ * toward too many pixels rather than a soft texture.
+ */
+export const MAX_TEXTURE_EDGE_PX: number = TEXTURE_BUDGET.board
 
 export interface CappedSize {
   width: number
@@ -124,10 +174,13 @@ export function downscaledImage<T extends SizedImage>(
  * matters precisely because `useLoader`'s cache means the same texture object is handed to every
  * render and every consumer.
  */
-export function capTextureSize(texture: THREE.Texture): THREE.Texture {
+export function capTextureSize(
+  texture: THREE.Texture,
+  budget: number = MAX_TEXTURE_EDGE_PX,
+): THREE.Texture {
   const image = texture.image as SizedImage | undefined
   if (!image) return texture
-  const capped = downscaledImage(image)
+  const capped = downscaledImage(image, budget)
   if (capped !== image) {
     // `Texture.image` is typed `HTMLImageElement` by three's own `.d.ts`, but the runtime accepts
     // any `TexImageSource` — a `<canvas>` is the documented way to hand it resized pixels, and
@@ -148,16 +201,20 @@ export function capTextureSize(texture: THREE.Texture): THREE.Texture {
  *
  * `colorSpace`, `anisotropy` and friends stay the caller's to set, exactly as before: this function
  * decides size and nothing else.
+ *
+ * `options.budget` names the caller's surface from {@link TEXTURE_BUDGET}. Omitting it takes
+ * `board` — the conservative default, so a new call site errs toward too many pixels rather than a
+ * soft texture. Name a smaller one only with the surface's real maximum display size to hand.
  */
 export function loadCappedTexture(
   url: string,
   onLoad: (texture: THREE.Texture) => void,
-  onError?: (err: unknown) => void,
+  options?: { budget?: number; onError?: (err: unknown) => void },
 ): void {
   new THREE.TextureLoader().load(
     url,
-    (texture) => onLoad(capTextureSize(texture)),
+    (texture) => onLoad(capTextureSize(texture, options?.budget)),
     undefined,
-    onError,
+    options?.onError,
   )
 }

@@ -13,7 +13,7 @@
  * 6000×9000, and the ~4267² card scans.
  */
 import { describe, expect, it } from 'vitest'
-import { MAX_TEXTURE_EDGE_PX, cappedSize, downscaledImage } from './cappedTexture'
+import { MAX_TEXTURE_EDGE_PX, TEXTURE_BUDGET, cappedSize, downscaledImage } from './cappedTexture'
 
 /** Bytes an RGBA texture of this size occupies on the GPU, mip chain excluded. */
 function gpuBytes(w: number, h: number): number {
@@ -119,5 +119,35 @@ describe('downscaledImage — degrade, never fail', () => {
     } finally {
       document.createElement = realCreate as typeof document.createElement
     }
+  })
+})
+
+describe('the per-surface budgets', () => {
+  it('the default is the conservative one — an un-audited call site errs toward too many pixels', () => {
+    expect(MAX_TEXTURE_EDGE_PX).toBe(TEXTURE_BUDGET.board)
+  })
+
+  it('the full-screen budget clears every committed backdrop, so a backdrop is never downscaled', () => {
+    // The regression this row exists for: the first cut capped every caller at 1024, which softened
+    // the 1774px-wide combat backdrop on any desktop. The asset is already SMALLER than the surface
+    // can show, so the cap has to be a no-op there.
+    const widestCommittedBackdrop = 1782 // `public/assets/combat/backdrops`, measured
+    expect(TEXTURE_BUDGET.fullscreen).toBeGreaterThanOrEqual(widestCommittedBackdrop)
+    expect(cappedSize(1774, 887, TEXTURE_BUDGET.fullscreen).needsDownscale).toBe(false)
+  })
+
+  it('the budgets are ordered, and each is a power of two', () => {
+    const { fullscreen, board, marker, icon } = TEXTURE_BUDGET
+    expect(icon).toBeLessThan(marker)
+    expect(marker).toBeLessThan(board)
+    expect(board).toBeLessThan(fullscreen)
+    for (const b of [fullscreen, board, marker, icon]) expect(Math.log2(b) % 1).toBe(0)
+  })
+
+  it('each budget covers its documented surface at a 3x device pixel ratio', () => {
+    // The derivation, restated as arithmetic so a future edit to a number has to face it.
+    expect(TEXTURE_BUDGET.icon).toBeGreaterThanOrEqual(60 * 3) //  --worker-icon-size-detail
+    expect(TEXTURE_BUDGET.marker).toBeGreaterThanOrEqual(110 * 3) // the widest overlay tile
+    expect(TEXTURE_BUDGET.board).toBeGreaterThanOrEqual(340 * 3) // an order marker at maximum zoom
   })
 })
