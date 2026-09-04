@@ -886,6 +886,8 @@ Specifically still unproven:
 | iOS does not purge a `ModelTile`'s WebGL context | The worst case (11 contexts on the Terran Inventory page, 16 in combat staging) is a **static count of the code**, not a device measurement. The `IntersectionObserver` gate that bounds it is untested against real iOS purge behaviour |
 | Unit models do not clip at the feet at a portrait aspect | Proven aspect-*independent* arithmetically, but iteration 8's one live run found exactly this defect at a different aspect |
 | The `--ui-scale` floor of `0.5` is comfortable rather than merely fitting | A judgement that needs eyes on a device |
+| Android raises no long-press menu over the app | jsdom has no Blink and cannot long-press. The `contextmenu` handler and its carve-outs are proven; that Blink's menu is *this* event on *this* device is a statement about the engine ([§17.1](./17-platform-input.md)) |
+| One tap on a planet no longer picks an order for you | The tap's compatibility `click` is synthesised by the engine. The tests replay the sequence Blink would produce and pin the app's answer to it; nothing here can show Blink producing it ([§17.3](./17-platform-input.md)) |
 
 Until M12 runs, treat mobile support as **implemented and unit-tested, not field-verified.**
 
@@ -1051,15 +1053,18 @@ unchanged. The following are real desktop-visible effects, all reviewed and deli
 | **Tile canvases mount/unmount while scrolling** | M11's `IntersectionObserver` gate is not touch-gated, so Inventory and staging tiles release their WebGL context when scrolled out of view on desktop too. Desktop benefits from the lower context count as well |
 | **No trackpad overscroll / swipe-navigation over the app** | `overscroll-behavior: none` on `html`/`body` |
 | **Drag sources are no longer text-selectable** | `user-select: none` on buildable-unit tiles, combat hand cards, and the resource-modal worker. **Console log and bug-report text is deliberately excluded** and stays selectable — that is the app's one copy/paste workflow |
+| **Right-click over the app opens no browser menu** | `contextmenu` is cancelled everywhere inside `#app-root`. The event is not touch-specific, so the handler that removes Android's long-press menu removes desktop right-click with it. **The console panel and every editable field are carved out** and keep their menu, for the same copy/paste reason the row above names. See [§17.2](./17-platform-input.md) |
+| **Images cannot be dragged as images** | `-webkit-user-drag: none` on `#app-root img`. Removes the native HTML5 image drag, which could otherwise start a ghost image and take the pointer stream away from `useDomDrag`'s own session mid-drag |
 | **macOS Safari trackpad pinch no longer page-zooms over the map** | `gesturestart`/`gesturechange` are suppressed on the canvas unconditionally, and Safari fires them for trackpad gestures, not only touch |
 | **Two new Setup rotate buttons** | Rendered on desktop by design (R-1) — a control both platforms get, beside the still-working wheel-cycle |
 | **The common play area moved right** | It sat *under* the LeftRail at every viewport including desktop; `left` is now `calc(var(--rail-w) + var(--space-2))`. A pre-existing overlap this iteration fixed, not one it introduced |
 | **The BottomBar scrolls rather than truncating** | Only reachable if the window is narrow enough to overflow — but then the hidden segments become reachable instead of silently lost |
 
 **Genuinely unchanged on desktop:** every mouse input path (wheel zoom, right-drag rotate,
-`contextmenu` suppression, double-right-click reset), all authored `:hover` rules (the
-`@media (hover: hover)` guards match on any mouse device), `dvh` (identical to `vh` where there is
-no dynamic toolbar), and the viewport meta (desktop browsers ignore it).
+double-right-click reset), all authored `:hover` rules (the `@media (hover: hover)` guards match on
+any mouse device), `dvh` (identical to `vh` where there is no dynamic toolbar), and the viewport
+meta (desktop browsers ignore it). `contextmenu` suppression used to sit in this list as a
+map-canvas-only behaviour; it is now app-wide and appears in the table above instead.
 
 ---
 

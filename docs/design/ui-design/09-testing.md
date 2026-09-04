@@ -204,6 +204,20 @@ the numbers as landed on `main` are one file / 21 tests higher: **119 files / 22
 | `src/live/projection/projectView.test.ts` (extended) | **(PR #13)** each projected resource card's `depletionState` matches the wire depletion cell it was read from, `undefined` when the planet's depletion array has no entry for that area |
 | `src/state/buildStaging.test.ts` (extended) | **(PR #13)** the module header's corrected premise doesn't change `stageWorker`'s behavior — same clamp-at-0/no-upper-clamp cases, now documented against the real reason (force-mine is legal, not "no capacity field exists") |
 
+### Platform input — test files
+
+The suppression policy and the pointer→click activation contract described in
+[§17](./17-platform-input.md). Same pattern as everything else: the decision is a pure module, the
+component around it is a listener, and each is pinned separately.
+
+| File | Covers |
+|---|---|
+| `src/platform/contextMenuPolicy.test.ts` | `suppressesContextMenu` against a real jsdom tree — suppressed inside `#app-root` at any depth including the canvas; left alone outside it (the `/join` failure page, a document with no app at all); the console panel and every editable element kind (`input`/`textarea`/`select`/`[contenteditable]`, and a child of one) carved out; a non-element target (`null`, the document, a window) never guessed at |
+| `src/hud/ContextMenuSuppressor.test.tsx` | A dispatched, cancelable `contextmenu` really is cancelled on HUD chrome and really is not on the carve-outs; exactly one `document` listener is added on mount and removed on unmount, after which the same event runs to completion; the component renders nothing |
+| `src/live/hud/tapActivation.test.ts` | `activationIsTrusted`'s complete eight-row truth table, plus the one row that is the point (a pointer-driven click with no preceding `pointerdown` on that element is rejected) and the two that keep it from over-blocking (a fast genuine tap; `detail` read as a click count, so a double-click's second click still works) |
+| `src/live/hud/CommandChooser.tapActivation.test.tsx` | The Android sequence replayed against the real component: the popover opens from a gesture elsewhere, then `mousedown`/`mouseup`/`click` (detail 1, no `pointerdown`) lands on a row. Nothing is submitted, the chooser stays open, the deliberate tap that follows submits the row that was actually tapped, and every row kind is guarded (candidates, extra rows, "open in console ▸"). Mouse, keyboard and `.click()` paths are asserted unchanged. **7 of its 10 rows fail if the guard is removed** |
+| `src/hud/common/dnd/touchAction.test.ts` (extended) | The CSS-text half: `#app-root` still carries both WebKit properties, `#app-root img` bans the image drag, `html`/`body` carry no drag rule, and no stylesheet outside the two allowed files declares `-webkit-touch-callout: none` — a declaration that would read as "Android is handled here" and do nothing there |
+
 The pattern throughout: anything that can be pure (coordinate math, layout math, fixture
 invariants, store reducers) is factored out of components/hooks into a plain-TS module and tested
 directly, without a live `Canvas` or DOM. `npm run build` (`tsc -b && vite build`) and `npm run lint`

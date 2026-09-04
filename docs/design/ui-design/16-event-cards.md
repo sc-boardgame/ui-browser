@@ -459,4 +459,4 @@ is M6a's own proof that the `withResolutionPayment` generalization changed no ex
 
 ---
 
-[← 15 · The combat viewport](./15-combat-viewport.md) · [Overview](../ui-design.md)
+[← 15 · The combat viewport](./15-combat-viewport.md) · [Overview](../ui-design.md) · [17 · Platform input →](./17-platform-input.md)
