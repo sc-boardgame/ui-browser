@@ -89,12 +89,20 @@ ENV UI_VERSION=${UI_VERSION}
 ARG UI_BASE_PATH=/play/
 ENV UI_BASE_PATH=${UI_BASE_PATH}
 
-# `npm run build` = `prebuild` (build ui-console) && `tsc -b` && `vite build`. Running the
-# repo's own script rather than the underlying commands keeps this honest: if the build contract
-# changes in package.json, the image follows.
+# `npm run build` = `prebuild` (build ui-console, then `prep-derivatives`) && `tsc -b` &&
+# `vite build`. Running the repo's own script rather than the underlying commands keeps this
+# honest: if the build contract changes in package.json, the image follows.
 #
-# NODE_OPTIONS raises the heap because `public/assets` is ~400 MB of art and Vite's asset pass
-# is memory-hungry on a constrained CI runner.
+# `prep-derivatives` is the step that decides how big this image is. `public/assets` is ~893 MB of
+# print-resolution art; it builds `public-derived/` — every image resized to what its surface can
+# actually display, plus `@256w`/`@512w` card variants — and `vite.config.ts` points `publicDir`
+# there, so `dist/` (and therefore the runtime stage) carries ~415 MB instead. It needs `sharp`,
+# which is a devDependency and is present because the `npm ci` above installs dev dependencies;
+# `--ignore-scripts` does not affect it, since sharp ships prebuilt platform packages rather than
+# an install script. Cold-building the whole tree takes about a minute, parallel across cores.
+#
+# NODE_OPTIONS raises the heap because Vite's asset pass is memory-hungry on a constrained CI
+# runner even at the derived size.
 ENV NODE_OPTIONS=--max-old-space-size=4096
 RUN cd ui-browser && npm run build
 

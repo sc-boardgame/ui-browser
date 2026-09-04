@@ -4,15 +4,16 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "prebuild": "npm --prefix ../ui-console run build",
+    "prebuild": "npm --prefix ../ui-console run build && npm run prep-derivatives",
     "build": "tsc -b && vite build",
-    "predev": "npm --prefix ../ui-console run build",
+    "predev": "npm --prefix ../ui-console run build && npm run prep-derivatives",
     "dev": "vite",
     "lint": "oxlint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "preview": "vite preview",
     "prep-assets": "node scripts/prep-assets.mjs",
+    "prep-derivatives": "node scripts/prep-derivatives.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },
