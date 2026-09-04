@@ -156,6 +156,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { loadCappedTexture } from '../../scene/lib/cappedTexture'
 import { COMBAT_BACKDROP } from './combatLayout'
 import { backdropCoverCrop, combatBackdropPlane } from './combatBackdropPlane'
 import type { CombatSlotTable } from './combatTypes'
@@ -211,8 +212,11 @@ export function CombatBackdrop({ textureUrl, table, distance }: CombatBackdropPr
     if (!textureUrl) return
     let disposed = false
     let texture: THREE.Texture | null = null
-    const loader = new THREE.TextureLoader()
-    loader.load(textureUrl, (tex) => {
+    // Capped, not raw: this repo's committed art is scanned at print resolution and a texture
+    // costs `w * h * 4` bytes on the GPU whatever its file size. See
+    // `scene/lib/cappedTexture.ts` for the measured figures and the Android context loss they
+    // caused. Same callback timing and same ownership as the `TextureLoader` pair this replaced.
+    loadCappedTexture(textureUrl, (tex) => {
       if (disposed) {
         tex.dispose()
         return

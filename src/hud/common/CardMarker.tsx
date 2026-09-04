@@ -64,6 +64,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
+import { loadCappedTexture } from '../../scene/lib/cappedTexture'
 import { UNIT_MODEL_HEIGHT } from '../../scene/sceneConstants'
 import { CARD_ASPECT } from './cardGeometry'
 
@@ -151,8 +152,11 @@ export function CardMarker({
     if (!textureUrl) return
     let disposed = false
     let texture: THREE.Texture | null = null
-    const loader = new THREE.TextureLoader()
-    loader.load(textureUrl, (tex) => {
+    // Capped, not raw: this repo's committed art is scanned at print resolution and a texture
+    // costs `w * h * 4` bytes on the GPU whatever its file size. See
+    // `scene/lib/cappedTexture.ts` for the measured figures and the Android context loss they
+    // caused. Same callback timing and same ownership as the `TextureLoader` pair this replaced.
+    loadCappedTexture(textureUrl, (tex) => {
       if (disposed) {
         tex.dispose()
         return

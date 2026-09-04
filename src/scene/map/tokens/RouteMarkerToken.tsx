@@ -72,6 +72,7 @@
  */
 import { forwardRef, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { loadCappedTexture } from '../../lib/cappedTexture'
 import type { Group } from 'three'
 import type { LeaderSlug } from '../../../state/factions'
 import { TRANSPORT_COIN_FLIP_X } from '../../sceneConstants'
@@ -110,8 +111,11 @@ export const RouteMarkerToken = forwardRef<
   useEffect(() => {
     let disposed = false
     let texture: THREE.Texture | null = null
-    const loader = new THREE.TextureLoader()
-    loader.load(url, (tex) => {
+    // Capped, not raw: this repo's committed art is scanned at print resolution and a texture
+    // costs `w * h * 4` bytes on the GPU whatever its file size. See
+    // `scene/lib/cappedTexture.ts` for the measured figures and the Android context loss they
+    // caused. Same callback timing and same ownership as the `TextureLoader` pair this replaced.
+    loadCappedTexture(url, (tex) => {
       if (disposed) {
         tex.dispose()
         return

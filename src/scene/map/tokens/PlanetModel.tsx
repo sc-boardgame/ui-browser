@@ -26,6 +26,7 @@
  */
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { loadCappedTexture } from '../../lib/cappedTexture'
 import type { Direction } from '../../../engine/types'
 import { worldModelUrl } from '../../constants'
 import { STUB_MATERIAL_COLOR } from '../../sceneConstants'
@@ -58,8 +59,11 @@ export function PlanetModel({
   useEffect(() => {
     let disposed = false
     let texture: THREE.Texture | null = null
-    const loader = new THREE.TextureLoader()
-    loader.load(faceArt, (tex) => {
+    // Capped, not raw: this repo's committed art is scanned at print resolution and a texture
+    // costs `w * h * 4` bytes on the GPU whatever its file size. See
+    // `scene/lib/cappedTexture.ts` for the measured figures and the Android context loss they
+    // caused. Same callback timing and same ownership as the `TextureLoader` pair this replaced.
+    loadCappedTexture(faceArt, (tex) => {
       if (disposed) {
         tex.dispose()
         return

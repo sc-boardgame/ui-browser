@@ -122,6 +122,7 @@
  */
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { capTextureSize } from '../../lib/cappedTexture'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { useFrame, useLoader } from '@react-three/fiber'
 import type { ThreeEvent } from '@react-three/fiber'
@@ -243,13 +244,20 @@ export function OrderMarkerStack({
   )
   // Fixed-per-leader-set, shared textures (cached by useLoader; StrictMode-safe). Correct color
   // space set once.
+  //
+  // ⚠ These are the LARGEST textures on the always-alive map canvas: the order-marker scans are
+  // 2048² each, i.e. ~16.8 MB apiece on the GPU, and a four-player game loads three per leader —
+  // ~200 MB before a single planet is drawn. `capTextureSize` (below, where the shared texture is
+  // configured anyway) brings each to ~4 MB. See `scene/lib/cappedTexture.ts` for why that number
+  // matters on a phone; it is idempotent, which is what makes it safe to apply to a `useLoader`-
+  // cached object every render.
   const textures = useLoader(THREE.TextureLoader, urls)
   const texByLeaderKind = useMemo(() => {
     const map = new Map<OrderMarkerLeader, Record<(typeof ORDER_MARKER_KINDS)[number], THREE.Texture>>()
     leaders.forEach((leader, li) => {
       const kindMap = {} as Record<(typeof ORDER_MARKER_KINDS)[number], THREE.Texture>
       ORDER_MARKER_KINDS.forEach((k, ki) => {
-        const t = textures[li * ORDER_MARKER_KINDS.length + ki]
+        const t = capTextureSize(textures[li * ORDER_MARKER_KINDS.length + ki])
         t.colorSpace = THREE.SRGBColorSpace
         t.anisotropy = 4
         t.needsUpdate = true

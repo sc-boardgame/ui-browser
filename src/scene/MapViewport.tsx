@@ -13,6 +13,14 @@
  * the one place in the tree that is both inside the Canvas and outside `Scene.tsx` (not an owned
  * file for this milestone). Renders nothing — the hook only binds DOM listeners on the canvas
  * element via an effect.
+ *
+ * [Android context-loss fix] `useMapContextRecovery()` keeps this canvas alive. It is the OLDEST
+ * WebGL context on the page — created at boot, never unmounted — and a browser enforces its context
+ * ceiling by killing the oldest, so every mini-tile an overlay mounts is a threat to the board
+ * itself. The `key` below is how the recovery remounts this canvas when the browser's own restore
+ * does not arrive; `onCreated` hands it the real canvas element to listen on. Read
+ * `scene/mapContextRecovery.ts`'s header for the policy, and `state/webglContextBudget.ts`'s for
+ * the other half — the cap that stops the app over-committing in the first place.
  */
 import { useMemo } from 'react'
 import { Canvas } from '@react-three/fiber'
@@ -21,6 +29,7 @@ import { CameraControlProvider } from './camera/CameraControlProvider'
 import { Scene } from './Scene'
 import { useTouchGestures } from './controls/useTouchGestures'
 import { useGameStore } from '../state/gameStore'
+import { useMapContextRecovery } from './mapContextRecovery'
 import type { Ground } from './lib/ground'
 
 function TouchGestureLayer() {
@@ -35,8 +44,16 @@ export function MapViewport() {
     [planets],
   )
 
+  const { canvasKey, attach } = useMapContextRecovery()
+
   return (
-    <Canvas dpr={[1, 2]} className="map-viewport" frameloop="always">
+    <Canvas
+      key={canvasKey}
+      dpr={[1, 2]}
+      className="map-viewport"
+      frameloop="always"
+      onCreated={({ gl }) => attach(gl.domElement)}
+    >
       <color attach="background" args={[SPACE_BACKGROUND]} />
       <CameraControlProvider planetPositions={planetPositions}>
         <Scene />
