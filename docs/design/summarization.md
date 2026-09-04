@@ -2945,6 +2945,8 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | Change the Inventory overlay (Units / Buildings & Modules / Technology pages), its `<inPlay>/<total>` readouts, or its page navigator (Iteration 6) | `src/hud/build/inPlayCount.ts` + `InventoryReadout.tsx` (the shared readout), `src/hud/build/buildingsModulesRoster.ts` (page 2), `src/hud/build/technologyInventory.ts` (page 3, degrades honestly while `technologyDeck` stays redacted), `src/hud/build/inventoryNav.ts` (the free-browsing navigator reconciling the local page against the engine-derived one) — see [ui-design/13-build-modal.md](./ui-design/13-build-modal.md) §13.13 onward and [ui-design/12-live-map.md](./ui-design/12-live-map.md) §12.4.7 |
 | Disable another browser built-in on touch (long-press menu/selection, page zoom, pull-to-refresh, image drag), or find out which engine a switch actually reaches | [`ui-design/17-platform-input.md`](./ui-design/17-platform-input.md) §17.1's per-engine table first — several switches are WebKit-only. Then `src/index.css`'s `#app-root` block (CSS-reachable behaviours), `src/platform/contextMenuPolicy.ts` + `src/hud/ContextMenuSuppressor.tsx` (the `contextmenu` event — Android's long-press menu), `src/scene/controls/useTouchGestures.ts` (WebKit's `gesture*` events), `index.html`'s viewport meta |
 | Open a popover at the pointer's own coordinates from a pointerup, without one tap also picking from it | `src/live/hud/tapActivation.ts`'s `useTapSafeActivation` — every activatable row must use it (Blink hit-tests the tap's compatibility `click` after `pointerup` has already rendered the popover). `src/live/hud/CommandChooser.tsx`'s `<ChooserRow>` is the worked example; see [`ui-design/17-platform-input.md`](./ui-design/17-platform-input.md) §17.3 |
+| Add a `<Canvas>`, or work out why the map went blank | [`ui-design/18-gpu-budget.md`](./ui-design/18-gpu-budget.md) first — a browser bounds live WebGL contexts and enforces the bound by killing the OLDEST, which is always the map. `src/state/webglContextBudget.ts` (the admission cap tiles pass through), `src/hud/common/staging/tileCanvasSettings.ts` (per-tile renderer settings), `src/scene/mapContextRecovery.ts` (what gets the board back) |
+| Load a texture | `loadCappedTexture` / `capTextureSize` from `src/scene/lib/cappedTexture.ts`, never a bare `new THREE.TextureLoader()` — `textureCapSweep.test.ts` fails the build otherwise. This repo's art is scanned at print resolution and a texture costs `w * h * 4` bytes on the GPU whatever its file size; see [`ui-design/18-gpu-budget.md`](./ui-design/18-gpu-budget.md) §18.1 |
 | Add a test | Prefer a pure module + `*.test.ts` next to it (see `src/scene/lib/*.test.ts` for the pattern) over a component/DOM test |
 
 ## Current state & TODO seams
@@ -3219,6 +3221,9 @@ app — mounted as one extra sibling inside `HudOverlay.tsx`, independent of `En
     per-engine table of browser built-ins the app suppresses and which switch reaches which engine,
     the scoped context-menu policy and its console/editable-field carve-outs, and the pointer→click
     activation contract for popovers opened at the pointer's own coordinates.
+  - [`ui-design/18-gpu-budget.md`](./ui-design/18-gpu-budget.md) — the GPU budget: the texture size
+    cap, the WebGL context admission budget, the map's context-loss recovery, and the per-surface
+    renderer settings. Read it before adding a `<Canvas>` or a texture load.
 - [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) — **the developer guide** for
   building a new UI element and hooking it to real gameplay (mock-first render → live data via the
   projection → acting via the bridge → boundaries/tests), with a worked example and checklist.

@@ -218,6 +218,22 @@ component around it is a listener, and each is pinned separately.
 | `src/live/hud/CommandChooser.tapActivation.test.tsx` | The Android sequence replayed against the real component: the popover opens from a gesture elsewhere, then `mousedown`/`mouseup`/`click` (detail 1, no `pointerdown`) lands on a row. Nothing is submitted, the chooser stays open, the deliberate tap that follows submits the row that was actually tapped, and every row kind is guarded (candidates, extra rows, "open in console ▸"). Mouse, keyboard and `.click()` paths are asserted unchanged. **7 of its 10 rows fail if the guard is removed** |
 | `src/hud/common/dnd/touchAction.test.ts` (extended) | The CSS-text half: `#app-root` still carries both WebKit properties, `#app-root img` bans the image drag, `html`/`body` carry no drag rule, and no stylesheet outside the two allowed files declares `-webkit-touch-callout: none` — a declaration that would read as "Android is handled here" and do nothing there |
 
+### The GPU budget — test files
+
+The context/texture budget described in [§18](./18-gpu-budget.md). jsdom implements **no WebGL at
+all**, so none of these can create a context, lose one, or measure a framebuffer; each pins the
+bookkeeping or the arithmetic and says so.
+
+| File | Covers |
+|---|---|
+| `src/state/webglContextBudget.test.ts` | The admission/eviction/back-off state machine as pure arithmetic: the starting budget from `navigator.deviceMemory` (including a nonsense report read as *no signal*), first-come admission with the Terran Units page and combat staging as the real scenarios, oldest-first eviction with evicted tiles returning to the FRONT of the queue, and back-off converging on the floor instead of oscillating — with every tile still accounted for |
+| `src/hud/common/staging/useTileContextSlot.test.tsx` | The React wiring: a tile asks only while it wants a slot, releases on unmount as well as on scrolling out, a refused tile is served the moment one frees, and the granted count cannot drift upward across repeated mount/unmount cycles |
+| `src/scene/lib/cappedTexture.test.ts` | `cappedSize` against this repo's real asset dimensions (6000×9000, 4267², 2048², 1024²) including the resulting GPU-megabyte figures; aspect preservation; degenerate sizes left alone; and the degrade path where no 2D canvas context exists |
+| `src/scene/lib/textureCapSweep.test.ts` | The drift alarm — no raw `THREE.TextureLoader` outside the capping module, every `useLoader(THREE.TextureLoader, …)` file calls `capTextureSize`, and a row proving the sweep actually scanned something |
+| `src/scene/mapContextRecovery.test.tsx` | `shouldRemountMapCanvas` as a pure decision, then the hook driven by real `webglcontextlost`/`webglcontextrestored` events on a real canvas element: the budget is told, a browser restore is honoured with no remount, a restore that never comes is answered with one, the remount cap holds while back-off continues past it, and the listeners are neither stacked nor leaked |
+| `src/hud/common/staging/tileCanvasSettings.test.ts` | The per-tile renderer settings, and that `StagingTile` passes them and consults **both** mount gates |
+| `src/hud/setup/SetupRotateButtons.test.tsx` (extended) | The touch-target rows: the desktop size unchanged, ≥48px under the touch-primary media query, and that the touch size never multiplies by `--ui-scale` |
+
 The pattern throughout: anything that can be pure (coordinate math, layout math, fixture
 invariants, store reducers) is factored out of components/hooks into a plain-TS module and tested
 directly, without a live `Canvas` or DOM. `npm run build` (`tsc -b && vite build`) and `npm run lint`

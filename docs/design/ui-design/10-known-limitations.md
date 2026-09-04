@@ -473,6 +473,16 @@ against the landed code):
   already-processed sources. A future pass should downscale/re-encode it at copy time (the same
   treatment other oversized sources have gotten historically) rather than shipping a 17MB PNG for a
   small on-screen icon.
+  - **Its worst cost was not the download, and that half is now fixed at runtime.** As a WebGL
+    texture (`WorkerMarker`, the parking canvas and every staging tile that shows a worker) this
+    asset cost `6000 x 9000 x 4` = **~216 MB of GPU memory** on upload — more than a phone has for
+    the whole tab, and enough on its own to make the browser start killing WebGL contexts, which it
+    does oldest-first: the map. Every texture in the app now loads through
+    `src/scene/lib/cappedTexture.ts`, which downscales anything over 1024px on its longest edge
+    before upload, bringing this one to ~2.8 MB. See [§18 · The GPU budget](./18-gpu-budget.md).
+    **The note above still stands for the other half**: the 17 MB download and the byte-for-byte
+    copy in `prep-assets.mjs` are unchanged, and a build-time resize remains the right fix for
+    those.
   - **Iteration 14, post-testing fix: the ~22%-content-coverage problem this asset has is now
     understood precisely, and fixed for exactly one of its three on-screen contexts.** The scan's
     non-transparent pixels are confined to x:[867,5133], y:[2513,6633] — roughly 22% of the full
@@ -888,6 +898,8 @@ Specifically still unproven:
 | The `--ui-scale` floor of `0.5` is comfortable rather than merely fitting | A judgement that needs eyes on a device |
 | Android raises no long-press menu over the app | jsdom has no Blink and cannot long-press. The `contextmenu` handler and its carve-outs are proven; that Blink's menu is *this* event on *this* device is a statement about the engine ([§17.1](./17-platform-input.md)) |
 | One tap on a planet no longer picks an order for you | The tap's compatibility `click` is synthesised by the engine. The tests replay the sequence Blink would produce and pin the app's answer to it; nothing here can show Blink producing it ([§17.3](./17-platform-input.md)) |
+| The map's WebGL context survives opening the Inventory | jsdom implements no WebGL: no test can create a context, lose one, or measure GPU memory. The budget's bookkeeping, the texture arithmetic and the loss handling are each pinned; that the device's ceiling is now cleared is not ([§18](./18-gpu-budget.md)) |
+| The rotate buttons are comfortable to press mid-drag | 52px is above the platform minimum, which is a specification, not a measurement. Whether it is comfortable *while a second finger is dragging a planet* needs a thumb on a device |
 
 Until M12 runs, treat mobile support as **implemented and unit-tested, not field-verified.**
 

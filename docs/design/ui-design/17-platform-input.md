@@ -141,4 +141,4 @@ the same unverified column as the rest of §10's touch table until M12 runs on r
 
 ---
 
-[← 16 · Event cards on the board](./16-event-cards.md) · [Overview](../ui-design.md)
+[← 16 · Event cards on the board](./16-event-cards.md) · [Overview](../ui-design.md) · [18 · The GPU budget →](./18-gpu-budget.md)
