@@ -1,8 +1,6 @@
 name: CI
 
-# Lints, tests and builds the SPA on every pull request and on every push to a branch other than
-# `main`. `main` is deliberately excluded: everything reaching it has already been verified on the
-# branch or PR it came from.
+# Lints, tests and builds the SPA on every pull request and on every push, `main` included.
 #
 # ── Two checkouts, not one ───────────────────────────────────────────────────────────────────
 # This project does not build alone. package.json declares `"sc-console": "file:../ui-console"`
@@ -31,8 +29,6 @@ name: CI
 on:
   pull_request:
   push:
-    branches-ignore:
-      - main
 
 # One run per branch: a PR event and a push event for the same branch share this group, so the
 # older of the two is cancelled instead of both building the same commit.
