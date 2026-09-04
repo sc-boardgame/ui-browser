@@ -132,12 +132,96 @@ Consistent with §10's standing caveat on mobile: none of this is device-verifie
 | `live/hud/tapActivation.test.ts` | The activation rule's complete eight-row truth table |
 | `live/hud/CommandChooser.tapActivation.test.tsx` | The Android sequence (`pointerdown`/`pointerup` elsewhere → popover opens → `mousedown`/`mouseup`/`click`, detail 1, no pointerdown) replayed against the real component; 7 of its 10 rows fail if the guard is removed |
 | `hud/common/dnd/touchAction.test.ts` | The CSS-text half: the `#app-root` declarations, `#app-root img`'s drag ban, and a sweep forbidding a `-webkit-touch-callout: none` anywhere it would read as "Android is handled here" |
+| `hud/common/dnd/touchAction.test.ts` (exception block) | §17.5's pairing invariant: which tile modifiers relax `touch-action`, that the base class still resolves `none`, and which components call the hook |
+| `hud/common/dnd/useHoldToDragPress.test.tsx` | §17.5's three-phase decision table in full, plus that the hold and `LONG_PRESS_MS` are never equal |
+| `hud/build/ImageTile.holdToDrag.test.tsx` | That the gate reaches the three purchase kinds and not the two Units-page kinds, through the real React pointer plumbing |
 
 What none of them can show is a browser. jsdom has no gesture recognition, no `touch-action`, no
 compatibility-event synthesis and no Blink, so the component test reproduces the *input* Blink would
 produce and asserts the app's answer to it — not that Blink produces it. The per-engine claims in
 §17.1 and §17.3 are statements about the engines, sourced from their behaviour, and they belong in
 the same unverified column as the rest of §10's touch table until M12 runs on real hardware.
+
+### 17.5 The Inventory's drag-versus-scroll rule
+
+The Inventory panel (`.build-modal__page-scroll`, `touch-action: pan-x pan-y`) is a scroll container
+full of drag sources. Under a finger those two are the same gesture, so every tile in it resolves the
+conflict one of two ways, and **which way is a property of the tile, declared in two places that must
+agree**.
+
+| Page | Tile component | `touch-action` | A finger that presses and moves |
+|---|---|---|---|
+| Units | `ModelTile`, and `ImageTile` for `'worker'`/`'transport'` | `none` (`.build-model-tile`) | drags, from the moment of contact |
+| Buildings / Modules / Base | `ImageTile` for `'building'`/`'module'`/`'base'` | `auto` (`.build-model-tile--purchase`) | scrolls the panel — unless it held first |
+| Technology | `TechnologyTile` | `auto` (`.build-model-tile--card`) | scrolls the panel — unless it held first |
+
+**Positional arbitration (row 1).** `touch-action: none` forbids the browser to pan from anywhere on
+the tile, and the tile starts its drag out of `onPointerDown`. The decision is then made by *which
+pixel the finger lands on*: the tile box drags, everything around it — the `<inPlay>/<total>` line
+above it, the cost line below it, the section headings, the dividers, the empty grid tracks beside a
+short section — scrolls. Nothing distinguishes the two until the finger has already moved.
+
+**Gestural arbitration (rows 2 and 3).** The tile lets the browser pan again, and gets its drag back
+from `hud/common/dnd/useHoldToDragPress` instead: a `'touch'`/`'pen'` press runs
+*holding → armed → dragging*, and only the last of those starts anything.
+
+| what the finger does | phase | outcome |
+|---|---|---|
+| moves past `HOLD_TRAVEL_PX` (10px) before the hold | holding | abandoned — the browser scrolls, as it was allowed to |
+| `pointercancel` (the browser has claimed it) | either | abandoned — it already *is* a scroll |
+| lifts before the hold elapses | holding | abandoned — a tap is not a drag |
+| rests for `HOLD_TO_DRAG_MS` (300ms) | → armed | nothing visible; a non-passive `touchmove` suppressor is installed |
+| lifts while armed, never having moved | armed | abandoned — it was only a press |
+| moves past `HOLD_TRAVEL_PX` while armed | → dragging | `startDrag` fires, at the finger |
+
+Arming and beginning are separate events because `<Card>`'s prominent preview is a hold too
+(`LONG_PRESS_MS`, 400ms): *hold and keep still* is the preview, *hold and then move* is the drag. The
+two timers must never be equal — timers of the same duration started in the same event race — but
+their order is free, because arming paints nothing and cancels nothing. The drag arms first, which
+is why a quick hold-then-move opens no preview at all rather than opening one and destroying it on
+the next frame. The scroll suppressor is installed at ARM time and not at begin time: the very
+movement that starts the drag would otherwise be the browser's to claim.
+
+**A mouse never takes any of this.** `useHoldToDragPress` passes every pointer that is not
+`'touch'`/`'pen'` straight through to the same synchronous `startDrag` call the untouched tiles make,
+and `touch-action` does not apply to a mouse at all. Every desktop drag in the Inventory is identical
+on all three pages.
+
+**The pairing invariant.** A tile's hook and its `touch-action` are only ever correct together —
+the hook alone leaves a tile the browser is still forbidden to scroll from, and the relaxed
+`touch-action` alone deletes the drag. `hud/common/dnd/touchAction.test.ts`'s exception block pins
+all of it: which modifiers relax the property, that the base `.build-model-tile` still resolves
+`none`, and which components call the hook. Changing a tile's row in the table above means changing
+both halves in the same commit.
+
+### 17.6 Touch targets
+
+The app's chrome is sized in flat px for a mouse and scaled by `--ui-scale` for the viewport; neither
+of those is a statement about a fingertip. Where a control is small enough that the difference
+matters, it is widened on **`@media (pointer: coarse)`** — the capability, never a viewport
+breakpoint, for the same reason `useHoldToDragPress` gates on `pointerType`: a touchscreen laptop and
+a large phone both get the right answer, and a mouse at any window size keeps the compact chrome.
+
+**The console panel's `×`** is the one that has needed it. On a phone the panel goes full-bleed
+(`ConsolePanel.css`'s own media query), so its header's close button lands in the viewport's top-right
+corner, and at its mouse size — 18px, deliberately tuned down when the header was found to be too
+tall — that is ~4.6mm: roughly a fifth of the area of the 44px minimum every platform guideline
+names, in the corner a thumb reaches worst, inside the top band where iOS Safari's own auto-hidden
+chrome takes the first tap for itself. It failed intermittently, which is how it was reported.
+
+Under a coarse pointer the painted box is 32px and an `::after` widens the hit area to 44px. The
+expansion is **horizontal only**, and that is a constraint rather than a preference: there are 2px
+above the button before the viewport edge, and `ConnectBar`'s own Connect button sits directly below
+it, so a vertical expansion would start swallowing a control instead of empty chrome. Sideways there
+is nothing but header. `consolePanelHeaderChrome.test.ts` pins both halves — the touch sizes, and
+that nothing outside the coarse block resizes the button, so the desktop header keeps the height it
+was tuned to.
+
+It is worth stating what this was *not*, since the report guessed otherwise and the guess was
+reasonable: not an overlay. Measured at 852×393 with the panel open, `elementFromPoint` returns the
+button across its whole box and nothing else across any of it; the top-bar menu button is hidden
+outright while the panel is open (see `--menu-reserve-w` in `index.css`, pinned by
+`hud/common/menuCornerReserve.test.ts`), and both toast layers are `pointer-events: none`.
 
 ---
 

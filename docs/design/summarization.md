@@ -1045,8 +1045,10 @@ each gesture an unambiguous ending: *hold and keep still* is the preview, *hold 
 drag. **The generalizable point is that "hold to X" and "hold to drag" cannot share one hold, no
 matter how the durations are tuned** — separating arm from begin is what makes them coexist, and it
 is the same shape of answer as `useStagingItemPress`'s own press→threshold→hand-over split. Three
-smaller decisions are worth carrying forward. The hold is `LONG_PRESS_MS + 100`, **an offset rather
-than a literal**, so the two timers cannot drift into racing. The travel slop is **one constant used
+smaller decisions are worth carrying forward. The two timers must never be **equal** (equal timers
+started in the same event race), but their ORDER is free — arming paints nothing and cancels nothing
+— so the hold is now the shorter of the two, and a quick hold-then-move opens no preview at all
+rather than opening one and destroying it. The travel slop is **one constant used
 in both phases with opposite consequences** — before the hold "the finger moved" means *this was a
 scroll*, after it *this is the drag* — because the question is identical and two tunables would
 invite them to diverge; it is measured from where the finger was when it ARMED, not from where it
@@ -1077,16 +1079,17 @@ next pointer event; adding **1px of jitter** — far under every threshold in th
 positional and was not: whether a hold jitters depends on grip and reach, not on the page. A test
 that drives a gesture with mathematically perfect input is testing a user who does not exist.
 
-**The scope of (2) is itself a decision, and it was made by the maintainer against the first
-build.** The identical argument applies to the Units and Buildings pages, and the hook was initially
-wired into all three tiles; it was scoped back — *"we only want this longer hold for better scroll
-functionality on the technology card page"*. So `.build-model-tile--card` is the only selector that
-relaxes `touch-action` and `TechnologyTile` is the only caller, while plain `.build-model-tile` stays
-in Table 1 resolving `none`. **The consequence is recorded rather than left to be rediscovered: on
-the other Inventory pages a swipe that starts on a tile still cannot scroll the panel.**
-`touchAction.test.ts`'s exception block pins all three facts that would have to move together
-(the relaxed selector, the base rule, and which tiles press through the hook), so a future
-generalisation cannot land as half of itself — which is exactly how the original defect shipped.
+**The scope of (2) is itself a decision, re-taken per page as reports arrive.** It covered only the
+Technology page when it landed, and now also covers the Buildings / Modules / Base page — where the
+positional rule proved unusable in practice (*"sometimes drag and drop just isn't enabled and it
+always falls back to scroll"*), because a tile box is 50×57px and everything around it scrolls. The
+Units page is deliberately still on the positional rule, so **a swipe that starts on one of its tiles
+cannot scroll the panel.** The live table is
+[`ui-design/17-platform-input.md` §17.5](./ui-design/17-platform-input.md); this paragraph is only
+the reasoning behind it. `touchAction.test.ts`'s exception block pins the three facts that must move
+together for any page (the relaxed selector, the base rule still resolving `none`, and which tiles
+press through the hook), so a change cannot land as half of itself — which is exactly how the
+original defect shipped.
 
 **(3) *"on android devices, the drag and drop FROM the staging area onto the map does not work."***
 A bookkeeping gap **in the very table that exists to prevent it**. `touchAction.test.ts`'s Table 1

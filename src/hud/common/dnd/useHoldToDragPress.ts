@@ -18,16 +18,38 @@
  * So there was no gesture left that could mean "scroll". Fixing only (1) would not have helped:
  * the drag still begins on contact, and the two would then fight over the same finger.
  *
- * ## Scope: the technology page, and deliberately nowhere else
+ * ## Scope: the Technology page and the Buildings / Modules / Base page — not the Units page
  *
- * `ModelTile` and `ImageTile` render the same `.build-model-tile` class and have the same shape of
- * problem, and this hook was initially wired into all three. **The maintainer scoped it back** —
- * *"we only want this longer hold for better scroll functionality on the technology card page"* —
- * so `TechnologyTile` is the only caller, and `.build-model-tile--card` is the only selector that
- * relaxes `touch-action`. The cost is stated rather than hidden: on the Units / Buildings / Modules
- * / Base pages a swipe that starts on a tile still cannot scroll the panel. That is the shipped
- * behaviour, left alone on purpose. Before wiring a fourth caller in, read that sentence again —
- * this is a scoping decision, not an unfinished rollout.
+ * Two callers, each pinned by `touchAction.test.ts`'s exception block:
+ *
+ *  - `TechnologyTile` — every tile on the Inventory's Technology page.
+ *  - `ImageTile`, **for `kind` `'building' | 'module' | 'base'` only** — every tile on the
+ *    Inventory's Buildings / Modules / Base page, from a second live report:
+ *
+ *    > in the inventory the drag and drop vs scroll behavior is buggy on the build page with
+ *    > buildings modules and base. For some reason, sometimes drag and drop just isn't enabled and
+ *    > it always falls back to scroll.
+ *
+ *    On that page the decision between "drag" and "scroll" was made by WHICH PIXEL the finger
+ *    landed on: a `touch-action: none` tile box dragged on contact, and every other pixel — the
+ *    `<inPlay>/<total>` line above a tile, the cost line below it, the `BUILDINGS`/`MODULES`/`BASE`
+ *    headings, the dividers, and the empty grid tracks beside a section holding one or three tiles
+ *    — scrolled. Measured at 852×393 (headless Chromium, real `Input.dispatchTouchEvent`): a tile
+ *    is a 50×57px box, and the Base section is one such box in a 269×90px band. Nothing about that
+ *    is visible until the finger has already moved, which is why it reads as intermittent.
+ *
+ *    Both halves of the technology fix are what this page needed too, and for the same reason they
+ *    were needed there: the hook alone would still be forbidden to scroll, and the `touch-action`
+ *    relaxation alone would delete the drag. `.build-model-tile--purchase` is the matching
+ *    selector.
+ *
+ *  - `ImageTile`'s OTHER kinds (`'worker' | 'transport'`) and `ModelTile` are **not** wired to it,
+ *    so the Units page keeps the contact drag and its `touch-action: none`. That is a scoping
+ *    decision and not an unfinished rollout — the same one the maintainer made when this hook first
+ *    landed (*"we only want this longer hold for better scroll functionality on the technology card
+ *    page"*), re-taken against a report that named three pages and not that one. Wiring a third
+ *    caller in means relaxing its `touch-action` in the same commit; the two are only ever correct
+ *    together.
  *
  * ## Mouse is byte-identical, and that is the load-bearing constraint
  *
@@ -70,13 +92,11 @@
  * drag that began and ended on the same pixel already released outside the staging rect and snapped
  * back (`BuildDragContext`'s `onUp`), i.e. a tap was already a no-op that ran a whole gesture first.
  *
- * ## Why the hold is LONGER than `LONG_PRESS_MS`, not equal to it
+ * ## How the hold relates to `LONG_PRESS_MS`
  *
- * Even with the phases separated, the two timers must not fire together: `<Card>`'s preview should
- * be on screen *before* the drag can arm, so the escalation reads in one direction only. Two timers
- * of the same duration started in the same event would race, and the loser would run after the
- * winner. Expressed as `LONG_PRESS_MS + …` rather than as a bare number so the relationship cannot
- * silently drift if either is retuned.
+ * It is shorter than it, and it used to be longer. {@link HOLD_TO_DRAG_MS} carries the whole
+ * argument: the two timers must never be EQUAL, but the order between them is free, because arming
+ * is invisible and cannot pre-empt a preview that has not opened yet.
  *
  * ## Suppressing the scroll once the drag is armed
  *
@@ -95,12 +115,32 @@
  */
 import { useCallback, useEffect, useRef } from 'react'
 import { beginPointerSession, pointerIdOf } from './pointerSession'
-import { LONG_PRESS_MS } from '../../../scene/dnd/longPressHover'
 
-/** How long a finger must rest on a card before the drag ARMS — which is not the same as when it
- *  begins; see this file's header's three-phase table. Strictly greater than `LONG_PRESS_MS` so
- *  `<Card>`'s prominent preview is always on screen first. */
-export const HOLD_TO_DRAG_MS = LONG_PRESS_MS + 100
+/**
+ * How long a finger must rest on a tile before the drag ARMS — which is not the same as when it
+ * begins; see this file's header's three-phase table.
+ *
+ * **A bare number, and deliberately SHORTER than `longPressHover.ts`'s `LONG_PRESS_MS` (400).**
+ * It used to be written `LONG_PRESS_MS + 100`, on the reasoning that `<Card>`'s prominent preview
+ * must always be on screen before the drag can arm. The offset is gone because that ordering was
+ * never what kept the two gestures apart — the ARMED phase is, and arming is *invisible*: it
+ * starts no drag, paints nothing, and cancels nothing `<Card>` is doing. The preview still opens
+ * on its own `LONG_PRESS_MS` timer whether or not this one has already fired, and a hold that is
+ * released without travelling still leaves nothing behind. What the two timers must never be is
+ * EQUAL — two timers of the same duration started in the same event race, and the loser runs after
+ * the winner — and being 100ms apart in the other direction satisfies that just as well.
+ *
+ * Inverting the order buys one thing the old order could not: a hold-then-move that is quicker
+ * than `LONG_PRESS_MS` now never opens the preview at all, instead of opening it and destroying it
+ * on the next frame. That flash is the exact defect the armed phase was introduced to remove.
+ *
+ * 300ms is the value the live report asked for — *"on technology card page it just takes a tiny
+ * bit too long for hold to enable drag and drop"* — and the timer is only ever reached by a
+ * finger that is HOLDING STILL: {@link HOLD_TRAVEL_PX} abandons a moving one within a few
+ * milliseconds whatever this number says. So shortening it trades none of the swipe-scrolls
+ * behaviour away; it only shortens the wait for a press that was already deliberate.
+ */
+export const HOLD_TO_DRAG_MS = 300
 
 /**
  * The one number that answers *"has this finger moved?"*, used in BOTH phases with opposite

@@ -155,9 +155,10 @@
 
 .console-panel__close {
   /* [live device defect follow-up #2] 20px -> 18px — a dimension, not the 16px glyph size, which is
-     unchanged (doc 03 §2.3 floor). Saves 2px off the header row, which this box's height dominates. */
-  width: 18px;
-  height: 18px;
+     unchanged (doc 03 §2.3 floor). Saves 2px off the header row, which this box's height dominates.
+     ⚠ This is the MOUSE size. A finger gets `--console-close-size` below instead. */
+  width: var(--console-close-size, 18px);
+  height: var(--console-close-size, 18px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -169,6 +170,46 @@
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: var(--radius-sm);
   cursor: pointer;
+}
+
+/* ⚠ [live device defect — "on mobile the x button in the top right of the console is sometimes not
+   clickable / takes many tries for it to actually close. Maybe some overlay issue with the menu?"]
+   It is not an overlay. Measured at 852x393 in headless Chromium with the panel open: the button
+   resolves to an 18x18 box at (830, 2) — 2px from the top edge of the viewport and 4px from the
+   right — and `document.elementFromPoint` returns the button itself across that whole box and
+   nothing else across any of it. The menu button cannot be the cause either: `TopBar.css` hides it
+   outright while this panel is open (index.css's `--menu-reserve-w` note states that contract, and
+   `hud/common/menuCornerReserve.test.ts` pins it), and both toast layers are `pointer-events: none`.
+
+   What is left is the size. 18px is ~4.6mm — roughly a fifth of the AREA of the 44px minimum every
+   platform guideline names — and it sits in the corner a thumb reaches worst, inside the top band
+   where iOS Safari's own auto-hidden chrome takes the first tap for itself. A target that small
+   fails intermittently rather than always, which is exactly how it was reported.
+
+   Gated on `pointer: coarse`, not on a viewport breakpoint: this is the capability the defect is
+   about, so a hybrid touchscreen laptop gets the bigger target and a mouse — at any window size —
+   keeps the compact chrome the header was deliberately tuned to (the follow-up #2 note above).
+
+   32px rather than 44: the panel goes full-bleed on a phone (the media query above), so this row's
+   height is the tab pane's to lose, and the button's own box is what sets it. The header grows by
+   14px, ~3.5% of a 393px-tall panel. The remaining reach comes free instead — `::after` widens the
+   HIT area to 44px without painting anything or moving the layout. It can only widen HORIZONTALLY:
+   above the button there are 2px before the viewport edge, and below it the Connect button sits at
+   y 25..45 directly underneath, so a vertical expansion would start eating a control rather than
+   empty chrome. Sideways there is nothing but empty header — the title ends ~750px to the left. */
+@media (pointer: coarse) {
+  .console-panel__close {
+    --console-close-size: 32px;
+    position: relative;
+    font-size: 20px;
+  }
+
+  .console-panel__close::after {
+    content: '';
+    position: absolute;
+    /* ±6px each side: 32 + 12 = 44. Vertically flush with the painted box, for the reason above. */
+    inset: 0 -6px;
+  }
 }
 
 /* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */

@@ -39,6 +39,7 @@ import type { EventStreamLike, ServerClientLike, StreamFactoryOptions } from 'sc
 import { useConsoleStore } from './consoleStore'
 import { loadConnection, saveConnection, type ConsoleConnection } from './connectionConfig'
 import { syncGameIdentity, wireSession } from './sessionWiring'
+import { installWakeResync } from './wakeResync'
 import * as actions from './sessionActions'
 import { ConsoleContext, type ConsoleContextValue } from './ConsoleContext'
 
@@ -87,6 +88,31 @@ export function ConsoleProvider({ children, client, streamFactory }: ConsoleProv
       })
     }
   }, [])
+
+  // [live device defects: an order that never flips and cannot be re-clicked; a purchase refused
+  // as "no legal command" that the console then made — sc-boardgame/ui-browser#62] Nothing in this
+  // client polls: the view refresh and the legal-command refetch are both driven by the event seq
+  // advancing, so an SSE feed that dies silently freezes everything at once until a manual reload.
+  // `sc-console`'s `EventStream` now detects that on a timeout; this reacts to the browser telling
+  // us the tab woke up, which is when a player is actually looking at the frozen board. See
+  // `wakeResync.ts` for which signals count and why a blink is filtered out.
+  //
+  // Reads `sessionRef` at FIRE time rather than closing over the session: `actions.connect()`
+  // replaces the instance, and a listener pinned to the old one would resync a closed session
+  // forever. `resync()` throws synchronously when no seat is active (`GameSession.bootstrap` ->
+  // `requireActiveSeat`), which is the ordinary state before anyone connects — hence the try, not
+  // a store read to pre-check it.
+  useEffect(
+    () =>
+      installWakeResync(() => {
+        try {
+          void sessionRef.current?.resync().catch(() => {})
+        } catch {
+          // no active seat — nothing to resync, and nothing to report
+        }
+      }),
+    [],
+  )
 
   // Restore persisted seats/activeSeat/hotseat/open onto the freshly-built session above — the
   // restore half of the reload-survival fix (doc: connectionConfig's stored shape). This is async
