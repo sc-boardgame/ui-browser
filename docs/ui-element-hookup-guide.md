@@ -399,6 +399,15 @@ useChooserStore.getState().open({ candidates, screenX, screenY, extraRows? })
 Don't build a second popover; if your gesture's ambiguity doesn't fit the existing `ChooserRequest`
 shape, extend it (it's a small, purpose-built store) rather than forking.
 
+⚠️ **Any popover you anchor at the gesture's own coordinates must gate its rows through
+`useTapSafeActivation` (`src/live/hud/tapActivation.ts`).** A chooser opened from a `pointerup` puts
+a row directly under the finger that has not finished lifting, and Blink hit-tests the tap's
+compatibility `click` *after* that, so the same tap picks a row — on Android only, since WebKit
+derives the click from the touch's original target. `CommandChooser`'s `<ChooserRow>` is the worked
+example: it takes an `onActivate` callback rather than an `onClick`, and the hook decides whether
+the click is real. Reusing the chooser gets this for free; a hand-rolled popover does not. See
+[`design/ui-design/17-platform-input.md`](./design/ui-design/17-platform-input.md) §17.3.
+
 ### 3.6 Extending drop-target `accepts` (`liveGestures`/`liveReact`)
 
 To make an existing (or new) scene drop target legality-aware in live mode:

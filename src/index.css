@@ -572,6 +572,29 @@ body {
   overscroll-behavior: none;
 }
 
+/* Images are never dragged as images. Two different built-ins are turned off by the one pair of
+   declarations, and both fight gestures this app implements itself:
+
+     - Blink/Android: a long press on an `<img>` starts the platform drag-and-drop of the image.
+       That is a SEPARATE built-in from the long-press menu (which is the `contextmenu` event,
+       cancelled by `hud/ContextMenuSuppressor.tsx`) — suppressing the menu alone still leaves the
+       image draggable out from under a card the app wanted to drag itself.
+     - Every desktop engine: the native HTML5 image drag, which starts a ghost image on `mousedown`
+       + move and silently steals the pointer stream from `hud/common/dnd/useDomDrag.ts`'s own
+       pointer session mid-drag.
+
+   `-webkit-user-drag` is the WebKit/Blink property that actually does the work (both engines ship
+   the prefixed spelling and neither ships an unprefixed one; `user-drag` is written alongside it
+   only so the intent survives if one ever standardises). Scoped to `#app-root` for the same reason
+   `user-select` above is: the console panel's own images are inside it and have nothing to drag,
+   while anything mounted beside the app stays an ordinary web page. `CombatModulesStrip.tsx` also
+   sets `draggable={false}` on its own `<img>`, which is the DOM-attribute spelling of the same ban
+   and is left in place — belt and braces on the one surface that was fixed individually. */
+#app-root img {
+  -webkit-user-drag: none;
+  user-drag: none;
+}
+
 canvas {
   display: block;
 }

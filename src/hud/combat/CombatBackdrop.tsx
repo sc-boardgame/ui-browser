@@ -156,6 +156,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { TEXTURE_BUDGET, loadCappedTexture } from '../../scene/lib/cappedTexture'
 import { COMBAT_BACKDROP } from './combatLayout'
 import { backdropCoverCrop, combatBackdropPlane } from './combatBackdropPlane'
 import type { CombatSlotTable } from './combatTypes'
@@ -211,24 +212,37 @@ export function CombatBackdrop({ textureUrl, table, distance }: CombatBackdropPr
     if (!textureUrl) return
     let disposed = false
     let texture: THREE.Texture | null = null
-    const loader = new THREE.TextureLoader()
-    loader.load(textureUrl, (tex) => {
-      if (disposed) {
-        tex.dispose()
-        return
-      }
-      tex.colorSpace = THREE.SRGBColorSpace
-      tex.anisotropy = BACKDROP_ANISOTROPY
-      texture = tex
-      textureRef.current = tex
-      material.map = tex
-      material.color.set('#ffffff')
-      material.needsUpdate = true
-      const image = tex.image as { width?: number; height?: number } | null
-      const w = image?.width ?? 0
-      const h = image?.height ?? 0
-      setImageAspect(w > 0 && h > 0 ? w / h : null)
-    })
+    // Capped, not raw: this repo's committed art is scanned at print resolution and a texture
+    // costs `w * h * 4` bytes on the GPU whatever its file size. See
+    // `scene/lib/cappedTexture.ts` for the measured figures and the Android context loss they
+    // caused. Same callback timing and same ownership as the `TextureLoader` pair this replaced.
+    //
+    // ⚠️ `fullscreen`, and it is load-bearing: this quad sits behind the WHOLE combat scene, so its
+    // on-screen size is the viewport's. The first cut of the cap used one global 1024 for every
+    // caller, which softened a 1774px-wide backdrop on any desktop — the asset is already smaller
+    // than this surface can show, so it has to reach the GPU untouched. `fullscreen` (2048) clears
+    // every committed backdrop outright, making this a no-op here by design.
+    loadCappedTexture(
+      textureUrl,
+      (tex) => {
+        if (disposed) {
+          tex.dispose()
+          return
+        }
+        tex.colorSpace = THREE.SRGBColorSpace
+        tex.anisotropy = BACKDROP_ANISOTROPY
+        texture = tex
+        textureRef.current = tex
+        material.map = tex
+        material.color.set('#ffffff')
+        material.needsUpdate = true
+        const image = tex.image as { width?: number; height?: number } | null
+        const w = image?.width ?? 0
+        const h = image?.height ?? 0
+        setImageAspect(w > 0 && h > 0 ? w / h : null)
+      },
+      { budget: TEXTURE_BUDGET.fullscreen },
+    )
     return () => {
       disposed = true
       textureRef.current = null

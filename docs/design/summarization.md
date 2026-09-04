@@ -1625,6 +1625,30 @@ src/
     JoinFailed.tsx, JoinFailed.css — rendered instead of the app when the fragment is absent/malformed
     consumeJoin.test.ts, joinHandoff.test.ts, entryOrder.test.ts — all pure/DOM-free
 
+  platform/               — [PLATFORM] pure capability/policy modules about the BROWSER, not the
+                             game. Each is a predicate over feature-detected inputs; the render-
+                             nothing component that feeds it real ones lives in `hud/`. No module
+                             here sniffs a user agent. See
+                             [ui-design/17-platform-input.md](./ui-design/17-platform-input.md)
+    contextMenuPolicy.ts     — PURE: which `contextmenu` events the app cancels (everything inside
+                             `#app-root` except `.console-panel` and editable fields). This is the
+                             ANDROID half of "no long-press menu": `-webkit-touch-callout` is a
+                             WebKit-only property, so Blink needs the event cancelled instead.
+                             Driven by `hud/ContextMenuSuppressor.tsx`
+    orientationLock.ts        — PURE: whether to ask for the real `screen.orientation.lock` and
+                             whether to show the rotate-me gate — driven by `hud/OrientationGate.tsx`
+    mobilePwa.ts               — PURE: fullscreen/standalone capability probes — driven by
+                             `hud/FullscreenGesture.tsx`
+    runtimeConfig.ts            — PURE: the operator-set `public/config.js` globals
+
+  assets/                 — [ASSETS] the shipped-pixel budget table. PURE data + predicates, imported
+                             by BOTH `scripts/prep-derivatives.mjs` (which resizes) and
+                             `hud/common/cardSrcSet.ts` (which writes the srcset), so the two can
+                             never name different files. See
+                             [ui-design/18-gpu-budget.md](./ui-design/18-gpu-budget.md) §18.5
+    assetBudgets.ts          — per-family max shipped pixels, derived from each surface's own
+                             maximum display size; the card variant widths
+
   engine/                 — [ENGINE SEAM] contract layer; the only thing the rest of the app
                              should treat as "the server"
     types.ts                — hand-authored PlayerView/Catalog subset, branded ids
@@ -2927,6 +2951,11 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | Change the Technology page, its cart/cost/art, or a technology's play-area rendering (Iteration 6) | `src/live/technologyCost.ts` (cost, from the offered command's own payment), `src/live/projection/technologyArtManifest.ts` (the 36/36 art table), `src/hud/build/TechnologyTile.tsx` (the tile), `src/hud/bottom/TechnologiesInPlay.tsx` (play-area rendering) — see [ui-design/13-build-modal.md](./ui-design/13-build-modal.md) |
 | Change Industrial Strategy's payment or the card-funded discounted technology purchase (Iteration 6) | `src/live/strategyPayment.ts` (Industrial Strategy's cost, off the card's own catalog effect) / `src/live/cardFundedPurchase.ts` (the `PlayEventCard` resolution's price) — see [ui-design/13-build-modal.md](./ui-design/13-build-modal.md) |
 | Change the Inventory overlay (Units / Buildings & Modules / Technology pages), its `<inPlay>/<total>` readouts, or its page navigator (Iteration 6) | `src/hud/build/inPlayCount.ts` + `InventoryReadout.tsx` (the shared readout), `src/hud/build/buildingsModulesRoster.ts` (page 2), `src/hud/build/technologyInventory.ts` (page 3, degrades honestly while `technologyDeck` stays redacted), `src/hud/build/inventoryNav.ts` (the free-browsing navigator reconciling the local page against the engine-derived one) — see [ui-design/13-build-modal.md](./ui-design/13-build-modal.md) §13.13 onward and [ui-design/12-live-map.md](./ui-design/12-live-map.md) §12.4.7 |
+| Disable another browser built-in on touch (long-press menu/selection, page zoom, pull-to-refresh, image drag), or find out which engine a switch actually reaches | [`ui-design/17-platform-input.md`](./ui-design/17-platform-input.md) §17.1's per-engine table first — several switches are WebKit-only. Then `src/index.css`'s `#app-root` block (CSS-reachable behaviours), `src/platform/contextMenuPolicy.ts` + `src/hud/ContextMenuSuppressor.tsx` (the `contextmenu` event — Android's long-press menu), `src/scene/controls/useTouchGestures.ts` (WebKit's `gesture*` events), `index.html`'s viewport meta |
+| Open a popover at the pointer's own coordinates from a pointerup, without one tap also picking from it | `src/live/hud/tapActivation.ts`'s `useTapSafeActivation` — every activatable row must use it (Blink hit-tests the tap's compatibility `click` after `pointerup` has already rendered the popover). `src/live/hud/CommandChooser.tsx`'s `<ChooserRow>` is the worked example; see [`ui-design/17-platform-input.md`](./ui-design/17-platform-input.md) §17.3 |
+| Add a `<Canvas>`, or work out why the map went blank | [`ui-design/18-gpu-budget.md`](./ui-design/18-gpu-budget.md) first — a browser bounds live WebGL contexts and enforces the bound by killing the OLDEST, which is always the map. `src/state/webglContextBudget.ts` (the admission cap tiles pass through), `src/hud/common/staging/tileCanvasSettings.ts` (per-tile renderer settings), `src/scene/mapContextRecovery.ts` (what gets the board back) |
+| Load a texture | `loadCappedTexture` / `capTextureSize` from `src/scene/lib/cappedTexture.ts`, never a bare `new THREE.TextureLoader()` — `textureCapSweep.test.ts` fails the build otherwise. This repo's art is scanned at print resolution and a texture costs `w * h * 4` bytes on the GPU whatever its file size; see [`ui-design/18-gpu-budget.md`](./ui-design/18-gpu-budget.md) §18.1 |
+| Add an `<img>` for committed art, or work out why `dist/` is so large | [`ui-design/18-gpu-budget.md`](./ui-design/18-gpu-budget.md) §18.5. `public/assets` is the 893 MB print-resolution archive and is never served directly: `scripts/prep-derivatives.mjs` builds `public-derived/` (every image resized to what its surface can display, plus `@256w`/`@512w` card variants) and `vite.config.ts`'s `publicDir` points there. Budgets live in `src/assets/assetBudgets.ts`; a card `<img>` spreads `cardImageSizing()` from `src/hud/common/cardSrcSet.ts` so the browser fetches the right variant |
 | Add a test | Prefer a pure module + `*.test.ts` next to it (see `src/scene/lib/*.test.ts` for the pattern) over a component/DOM test |
 
 ## Current state & TODO seams
@@ -3197,6 +3226,14 @@ app — mounted as one extra sibling inside `HudOverlay.tsx`, independent of `En
   - [`ui-design/13-build-modal.md`](./ui-design/13-build-modal.md) — the Build overlay: the
     Building/Parking-space modals, the cart's pure/reactive split, 3D model resolution, the
     processed-icon asset pipeline, and (as of Iteration 4) the real `BuildUnit` wiring.
+  - [`ui-design/17-platform-input.md`](./ui-design/17-platform-input.md) — platform input: the
+    per-engine table of browser built-ins the app suppresses and which switch reaches which engine,
+    the scoped context-menu policy and its console/editable-field carve-outs, and the pointer→click
+    activation contract for popovers opened at the pointer's own coordinates.
+  - [`ui-design/18-gpu-budget.md`](./ui-design/18-gpu-budget.md) — the asset budget: the build-time
+    asset pipeline and card `srcset` variants, the runtime texture cap, the WebGL context admission
+    budget, the map's context-loss recovery, and the per-surface renderer settings. Read it before
+    adding a `<Canvas>`, a texture load, or an `<img>` pointing at committed art.
 - [`../ui-element-hookup-guide.md`](../ui-element-hookup-guide.md) — **the developer guide** for
   building a new UI element and hooking it to real gameplay (mock-first render → live data via the
   projection → acting via the bridge → boundaries/tests), with a worked example and checklist.

@@ -89,9 +89,16 @@ export function usePanZoom() {
   }, [ctrl, gl])
 
   // Right-drag rotate (azimuth only — see cameraController.ts's fixed-angle contract for
-  // why tilt/distance are untouched). Suppress the browser's context menu on the canvas
-  // ONLY (the DOM HUD keeps its normal right-click) — there is no other contextmenu
-  // handler anywhere in src/, so right-click currently just pops the browser menu.
+  // why tilt/distance are untouched). Suppress the browser's context menu on the canvas, so a
+  // right-drag rotate never also pops a menu mid-gesture.
+  //
+  // ⚠️ This is NO LONGER the only contextmenu handler in src/, and the "the DOM HUD keeps its
+  // normal right-click" half of what this comment used to say is retired. `hud/ContextMenuSuppressor.tsx`
+  // now cancels the event app-wide (everything inside `#app-root` except the console panel and
+  // editable fields) — the Android long-press menu has no CSS switch, so the event is the only
+  // place to disable it. See `platform/contextMenuPolicy.ts`. This canvas-scoped listener stays:
+  // it runs first, it keeps the rotate gesture correct on its own terms if the app-wide policy is
+  // ever scoped down, and it is what a reader of this gesture expects to find here.
   useEffect(() => {
     const el = gl.domElement
 

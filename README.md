@@ -62,6 +62,15 @@ the sibling checkout has to be inside the context — exactly like `../server`'s
 Art assets are already committed under `public/assets/`; re-run `npm run prep-assets` after
 changing which files the fixtures reference.
 
+**Nothing serves `public/` directly.** It is the pristine, print-resolution archive (893 MB), and
+`npm run prep-derivatives` builds `public-derived/` from it — every image resized to what its
+surface can actually display, plus `@256w`/`@512w` card variants for `<img srcset>` — which is what
+`vite.config.ts` points `publicDir` at, in dev and in the production build alike. `predev` and
+`prebuild` run it automatically; it is gitignored, incremental, and takes about a minute cold. The
+result is a 415 MB `dist/` and a phone that fetches ~0.2 MB for a hand of eight cards instead of
+~14 MB. See [`docs/design/ui-design/18-gpu-budget.md`](docs/design/ui-design/18-gpu-budget.md) §18.5
+for where every budget number comes from.
+
 ## Layout
 
 ```

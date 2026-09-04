@@ -51,6 +51,7 @@
  */
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { loadCappedTexture } from '../../lib/cappedTexture'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { PlanetId } from '../../../engine/types'
 import { FACTION_COLOR_BY_SLUG, type LeaderSlug } from '../../../state/factions'
@@ -122,8 +123,11 @@ export function BaseMarker({ leaderSlug, position, planetId, baseUiId }: BaseMar
   useEffect(() => {
     let disposed = false
     let texture: THREE.Texture | null = null
-    const loader = new THREE.TextureLoader()
-    loader.load(url, (tex) => {
+    // Capped, not raw: this repo's committed art is scanned at print resolution and a texture
+    // costs `w * h * 4` bytes on the GPU whatever its file size. See
+    // `scene/lib/cappedTexture.ts` for the measured figures and the Android context loss they
+    // caused. Same callback timing and same ownership as the `TextureLoader` pair this replaced.
+    loadCappedTexture(url, (tex) => {
       if (disposed) {
         tex.dispose()
         return

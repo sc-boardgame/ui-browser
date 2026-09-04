@@ -533,3 +533,53 @@ describe('M3 — user-select: none is scoped to drag sources only (02 §3, 04 §
     }
   })
 })
+
+// ── the ANDROID half of the same long press ──────────────────────────────────────────────────────
+//
+// The block above is complete for WebKit and silently incomplete for Blink. `-webkit-touch-callout`
+// is a WebKit-only property: Blink never implemented it and drops the declaration as unknown, so on
+// Android the long-press menu was still Chrome's own — and it is raised by the `contextmenu` EVENT,
+// which no stylesheet can reach. That half therefore lives in JS
+// (`platform/contextMenuPolicy.ts` + `hud/ContextMenuSuppressor.tsx`, tested beside each), and what
+// this file can still pin is the pair of CSS declarations that DO carry weight on both engines, and
+// the fact that the callout property is not mistaken for covering Android.
+//
+// See `docs/design/ui-design/17-platform-input.md` for the per-engine table these two rows encode.
+
+describe('Android long press — the CSS half, and the line where CSS stops', () => {
+  it('#app-root still carries both WebKit properties — neither is retired by the JS half', () => {
+    const appRootBlock = stripComments(css('index.css')).match(/#app-root\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(appRootBlock).toMatch(/-webkit-touch-callout:\s*none/)
+    expect(appRootBlock).toMatch(/-webkit-tap-highlight-color:\s*transparent/)
+  })
+
+  it('images inside the app are undraggable — the long-press image drag is a SEPARATE built-in', () => {
+    // Suppressing the menu does not stop Blink starting a platform drag of an `<img>` on a long
+    // press, nor a desktop engine starting the native HTML5 image drag on a mouse drag — either of
+    // which steals the pointer stream from `useDomDrag`'s own session mid-gesture.
+    const body = ruleBody(css('index.css'), '#app-root img')
+    expect(body).toMatch(/-webkit-user-drag:\s*none/)
+  })
+
+  it('html/body carry no drag rule either — the ban is the APP\'s, not the document\'s', () => {
+    const htmlBodyBlock = stripComments(css('index.css')).match(/html,\s*body\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(htmlBodyBlock).not.toMatch(/user-drag/)
+  })
+
+  it('no stylesheet anywhere tries to disable the Android menu in CSS', () => {
+    // The failure this catches is silent by construction: a `-webkit-touch-callout: none` added to
+    // a new surface reads as "long press is handled here" and does nothing at all on Android, so a
+    // future reader could reasonably conclude the event handler is redundant and delete it. Only
+    // `#app-root` (iOS) and `SetupRotateButtons.css` (its own pre-existing declaration) may say it.
+    const allowed = new Set(['index.css', 'hud/setup/SetupRotateButtons.css'])
+    const offenders: string[] = []
+    for (const file of walkCss(SRC_ROOT)) {
+      const rel = file.slice(SRC_ROOT.length + 1)
+      if (allowed.has(rel)) continue
+      if (/-webkit-touch-callout:\s*none/.test(stripComments(readFileSync(file, 'utf8')))) {
+        offenders.push(rel)
+      }
+    }
+    expect(offenders, 'a stylesheet outside the two allowed files declares -webkit-touch-callout: none').toEqual([])
+  })
+})

@@ -43,6 +43,13 @@ ui-browser/deploy/
 ui-browser/.gitea/
 ui-browser/.github/
 
+# Generated from `ui-browser/public` by `scripts/prep-derivatives.mjs`, which the image's own
+# `npm run build` runs anyway. Excluded so a LOCAL `docker build` does not push ~430 MB of
+# already-derived art through the build context — and so the image's copy is always derived from
+# the committed originals inside the build rather than from whatever a developer happened to have
+# on disk.
+ui-browser/public-derived/
+
 # NOTE: test sources are deliberately NOT excluded. `npm run build` runs `tsc -b`, and
 # tsconfig.json references tsconfig.test.json, whose `include` is exactly `src/**/*.test.ts(x)`.
 # A context without those files makes that project match zero inputs and tsc fails with TS18003

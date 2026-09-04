@@ -25,6 +25,7 @@
  * `placementStore`.
  */
 import { createPortal } from 'react-dom'
+import { cardImageSizing } from './cardSrcSet'
 import type { CardId } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { useUiScaleStore } from '../../state/uiScale'
@@ -56,7 +57,6 @@ export interface PreviewRect {
   width: number
   height: number
 }
-
 
 /**
  * Top-anchor bias (Iteration 3.1, docs .../iteration3.1/README.md Stream D2) applied to every
@@ -91,9 +91,14 @@ const ENLARGED_TOP_ANCHOR_FRACTION = 1
  * sync with a live resize while open, exactly as every other anchor here already behaves.
  */
 function enlargedStyleFor(anchor: CardEnlargeAnchor, previewRect: PreviewRect | null | undefined) {
-  if (anchor === 'stagingBelow') return stagingBelowEnlargedRect(window.innerWidth, window.innerHeight)
+  if (anchor === 'stagingBelow')
+    return stagingBelowEnlargedRect(window.innerWidth, window.innerHeight)
   if (anchor === 'prompt') {
-    return promptEnlargedRect(window.innerWidth, window.innerHeight, useUiScaleStore.getState().scale)
+    return promptEnlargedRect(
+      window.innerWidth,
+      window.innerHeight,
+      useUiScaleStore.getState().scale,
+    )
   }
   if (!previewRect) return null
   const width = previewEnlargedWidth(window.innerWidth, window.innerHeight)
@@ -167,7 +172,17 @@ export function CardEnlargedOverlay({
       onPointerLeave={onPointerLeave}
     >
       {face.kind === 'art' ? (
-        <img src={face.src} alt={face.name} decoding="async" />
+        // The enlarge is the LARGE end of the range and the one surface the card scans are sized
+        // for, so its `sizes` is the overlay's own rect width — the browser then takes the 1024w
+        // primary on any desktop and a variant only where the box is genuinely small (a phone's
+        // enlarge is height-bound to ~212px). See `cardSrcSet.ts`; this is the row that keeps
+        // "no visible quality loss" true.
+        <img
+          src={face.src}
+          {...cardImageSizing(face.src, style.width ?? 0)}
+          alt={face.name}
+          decoding="async"
+        />
       ) : (
         <CardPlaceholderFace face={face} />
       )}

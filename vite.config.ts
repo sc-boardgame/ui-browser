@@ -91,6 +91,20 @@ export default defineConfig(({ mode }) => {
   return {
     base: basePath,
     plugins: [react()],
+    // ── Assets are served from the DERIVED tree, not the committed one ───────────────────────
+    //
+    // `public/` is the pristine, print-resolution archive: 893 MB, every card scanned at ~1350 x
+    // 2100, and the input `scripts/assetDimensions.test.ts` measures. `public-derived/` is what
+    // `scripts/prep-derivatives.mjs` builds from it — the same tree under the same `/assets/...`
+    // URLs, with every image resized to what its surface can actually display and `@256w`/`@512w`
+    // variants written beside each card for `<img srcset>` to choose from.
+    //
+    // Pointing `publicDir` here rather than post-processing `dist/` means the dev server and the
+    // production build serve the same files, so a size defect cannot hide until deploy. Both
+    // `predev` and `prebuild` regenerate the tree first (package.json), and it is gitignored —
+    // nothing about the committed originals changes. See `src/assets/assetBudgets.ts` for where
+    // each budget number comes from.
+    publicDir: 'public-derived',
     // Replaced with a JSON-stringified literal at build/transform time (also picked up by
     // Vitest, which shares this same config) — see src/vite-env.d.ts for the ambient
     // `declare const __UI_VERSION__: string`.

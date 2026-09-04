@@ -58,6 +58,34 @@
  * margin) and for the degrade rule (no `IntersectionObserver` ⇒ always mounted, never the reverse).
  * Every OTHER part of the tile — the box, the label, the drag handler — is unaffected: a tile whose
  * canvas hasn't mounted yet is still a real, working drag source, exactly as before this milestone.
+ *
+ * ⚠️ **That gate alone was not enough, and the gap was reported from a real Android handset**:
+ * *"when opening the inventory on android, the planets and units and markers disappear on the
+ * map."* Visibility bounds a SCROLLING list; it bounds nothing when a dozen tiles are visible
+ * together, which is precisely the Inventory. The browser then enforces its own ceiling by killing
+ * the OLDEST context — always the map, mounted at boot and never unmounted. So the canvas now
+ * passes TWO gates, both of which must say yes: `useCanvasMountGate` ("on screen?") and
+ * `useTileContextSlot` ("a context left to spend?" — `state/webglContextBudget.ts`). A tile refused
+ * either one is identical to a tile refused the first: box, label, frame and drag source intact,
+ * only the `<Canvas>` withheld.
+ *
+ * ## The canvas's own GL settings
+ *
+ * Every tile is a 3D view roughly 60–110 CSS px on a side showing one static model, so the three
+ * `gl` settings below are chosen against that, not against the map's:
+ *
+ *  - `antialias: false` — MSAA allocates a multisampled colour + depth buffer per context, which is
+ *    the single largest per-context memory item, and it buys almost nothing on a thumbnail. Paid
+ *    once per tile, it is what turns a dozen thumbnails into real GPU pressure on a phone.
+ *  - `powerPreference: 'low-power'` — the honest hint for a thumbnail. On a multi-GPU machine it
+ *    keeps the tiles off the discrete GPU; where the hint is ignored it costs nothing.
+ *  - `dpr={[1, TILE_MAX_DPR]}` — a 3x phone renders a 96px tile at 288px square for no visible
+ *    gain; capping at 1.5 cuts each tile's framebuffer to roughly a quarter of the 3x area. The MAP
+ *    keeps its own `[1, 2]`: it is the surface a player actually looks at.
+ *
+ * The values themselves live in `tileCanvasSettings.ts` — see that module for the full reasoning,
+ * including the one optimization (`frameloop="demand"`) deliberately not taken yet and what blocks
+ * it.
  */
 import { Canvas } from '@react-three/fiber'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
@@ -65,7 +93,10 @@ import { PieceLights } from './PieceLights'
 import { MODEL_TILE_CAMERA } from './stagingTileCamera'
 import type { StagingTileCamera } from './stagingTileCamera'
 import { useCanvasMountGate } from './canvasBudget'
+import { useTileContextSlot } from './useTileContextSlot'
+import { TILE_GL_SETTINGS, TILE_MAX_DPR } from './tileCanvasSettings'
 import './StagingTile.css'
+
 
 export interface StagingTileProps<P> {
   /** The caller's own root class(es), added alongside `hud-staging-tile`. */
@@ -120,7 +151,10 @@ export function StagingTile<P>({
   // [Iteration 13, M11] Gates the `<Canvas>` only — see this file's header section on the WebGL
   // context budget. `ref` goes on the canvas box itself, since that box's on-screen position is
   // what "is this tile visible" means here.
-  const { ref: canvasBoxRef, mounted: canvasMounted } = useCanvasMountGate<HTMLDivElement>()
+  const { ref: canvasBoxRef, mounted: onScreen } = useCanvasMountGate<HTMLDivElement>()
+  // The second gate. Asked for only while the tile is on screen, so an off-screen tile can never
+  // hold a context away from a visible one.
+  const canvasMounted = useTileContextSlot(onScreen)
   return (
     <div
       className={classes('hud-staging-tile', className)}
@@ -136,7 +170,8 @@ export function StagingTile<P>({
       <div ref={canvasBoxRef} className={classes('hud-staging-tile__canvas', canvasClassName)}>
         {canvasMounted && (
           <Canvas
-            dpr={[1, 2]}
+            dpr={[1, TILE_MAX_DPR]}
+            gl={TILE_GL_SETTINGS}
             camera={{ position: camera.position, fov: camera.fov, near: 0.01, far: 100 }}
             onCreated={({ camera: cam }) => cam.lookAt(...camera.target)}
           >

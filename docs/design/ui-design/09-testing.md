@@ -204,6 +204,38 @@ the numbers as landed on `main` are one file / 21 tests higher: **119 files / 22
 | `src/live/projection/projectView.test.ts` (extended) | **(PR #13)** each projected resource card's `depletionState` matches the wire depletion cell it was read from, `undefined` when the planet's depletion array has no entry for that area |
 | `src/state/buildStaging.test.ts` (extended) | **(PR #13)** the module header's corrected premise doesn't change `stageWorker`'s behavior — same clamp-at-0/no-upper-clamp cases, now documented against the real reason (force-mine is legal, not "no capacity field exists") |
 
+### Platform input — test files
+
+The suppression policy and the pointer→click activation contract described in
+[§17](./17-platform-input.md). Same pattern as everything else: the decision is a pure module, the
+component around it is a listener, and each is pinned separately.
+
+| File | Covers |
+|---|---|
+| `src/platform/contextMenuPolicy.test.ts` | `suppressesContextMenu` against a real jsdom tree — suppressed inside `#app-root` at any depth including the canvas; left alone outside it (the `/join` failure page, a document with no app at all); the console panel and every editable element kind (`input`/`textarea`/`select`/`[contenteditable]`, and a child of one) carved out; a non-element target (`null`, the document, a window) never guessed at |
+| `src/hud/ContextMenuSuppressor.test.tsx` | A dispatched, cancelable `contextmenu` really is cancelled on HUD chrome and really is not on the carve-outs; exactly one `document` listener is added on mount and removed on unmount, after which the same event runs to completion; the component renders nothing |
+| `src/live/hud/tapActivation.test.ts` | `activationIsTrusted`'s complete eight-row truth table, plus the one row that is the point (a pointer-driven click with no preceding `pointerdown` on that element is rejected) and the two that keep it from over-blocking (a fast genuine tap; `detail` read as a click count, so a double-click's second click still works) |
+| `src/live/hud/CommandChooser.tapActivation.test.tsx` | The Android sequence replayed against the real component: the popover opens from a gesture elsewhere, then `mousedown`/`mouseup`/`click` (detail 1, no `pointerdown`) lands on a row. Nothing is submitted, the chooser stays open, the deliberate tap that follows submits the row that was actually tapped, and every row kind is guarded (candidates, extra rows, "open in console ▸"). Mouse, keyboard and `.click()` paths are asserted unchanged. **7 of its 10 rows fail if the guard is removed** |
+| `src/hud/common/dnd/touchAction.test.ts` (extended) | The CSS-text half: `#app-root` still carries both WebKit properties, `#app-root img` bans the image drag, `html`/`body` carry no drag rule, and no stylesheet outside the two allowed files declares `-webkit-touch-callout: none` — a declaration that would read as "Android is handled here" and do nothing there |
+
+### The GPU budget — test files
+
+The context/texture budget described in [§18](./18-gpu-budget.md). jsdom implements **no WebGL at
+all**, so none of these can create a context, lose one, or measure a framebuffer; each pins the
+bookkeeping or the arithmetic and says so.
+
+| File | Covers |
+|---|---|
+| `src/state/webglContextBudget.test.ts` | The admission/eviction/back-off state machine as pure arithmetic: the starting budget from `navigator.deviceMemory` (including a nonsense report read as *no signal*), first-come admission with the Terran Units page and combat staging as the real scenarios, oldest-first eviction with evicted tiles returning to the FRONT of the queue, and back-off converging on the floor instead of oscillating — with every tile still accounted for |
+| `src/hud/common/staging/useTileContextSlot.test.tsx` | The React wiring: a tile asks only while it wants a slot, releases on unmount as well as on scrolling out, a refused tile is served the moment one frees, and the granted count cannot drift upward across repeated mount/unmount cycles |
+| `src/scene/lib/cappedTexture.test.ts` | `cappedSize` against this repo's real asset dimensions (6000×9000, 4267², 2048², 1024²) including the resulting GPU-megabyte figures; aspect preservation; degenerate sizes left alone; and the degrade path where no 2D canvas context exists |
+| `src/scene/lib/textureCapSweep.test.ts` | The drift alarm — no raw `THREE.TextureLoader` outside the capping module, every `useLoader(THREE.TextureLoader, …)` file calls `capTextureSize`, and a row proving the sweep actually scanned something |
+| `src/scene/mapContextRecovery.test.tsx` | `shouldRemountMapCanvas` as a pure decision, then the hook driven by real `webglcontextlost`/`webglcontextrestored` events on a real canvas element: the budget is told, a browser restore is honoured with no remount, a restore that never comes is answered with one, the remount cap holds while back-off continues past it, and the listeners are neither stacked nor leaked |
+| `src/hud/common/staging/tileCanvasSettings.test.ts` | The per-tile renderer settings, and that `StagingTile` passes them and consults **both** mount gates |
+| `src/assets/assetBudgets.test.ts` | The budget table's arithmetic (family classification, longest-prefix wins, variant naming), and then **every raster in `public/assets` measured with `sharp`** — the backdrop budget proven a no-op for every committed backdrop, and a pinned list of exactly which families the budget shrinks, so an edit that starts shrinking a new one has to come and declare it. Found `portraits/jimraynor.jpg` to be a WebP with a `.jpg` extension |
+| `src/hud/common/cardSrcSet.test.ts` | The `srcset` names exactly the widths the generator writes (shared table, so they cannot drift), the primary is always among the candidates, `sizes` is the element's own rendered width, and a non-card image gets no attributes at all rather than a guessed set |
+| `src/hud/setup/SetupRotateButtons.test.tsx` (extended) | The touch-target rows: the desktop size unchanged, ≥48px under the touch-primary media query, and that the touch size never multiplies by `--ui-scale` |
+
 The pattern throughout: anything that can be pure (coordinate math, layout math, fixture
 invariants, store reducers) is factored out of components/hooks into a plain-TS module and tested
 directly, without a live `Canvas` or DOM. `npm run build` (`tsc -b && vite build`) and `npm run lint`

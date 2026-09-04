@@ -9,6 +9,7 @@
  * per-leader resolution exists.
  */
 import { useGameStore } from '../../state/gameStore'
+import { cardImageSizing } from './cardSrcSet'
 import { CARD_ASPECT } from './cardGeometry'
 import './CardBack.css'
 
@@ -34,7 +35,17 @@ export function CardBack({ count, width = 64, className, artOverride }: CardBack
       role="img"
       aria-label={typeof count === 'number' ? `Card pile, ${count} cards` : 'Card back'}
     >
-      {backArt && <img src={backArt} alt="" loading="lazy" decoding="async" />}
+      {/* Same sizing contract as `<Card>`'s preview — a draw/discard pile is 68px wide and has no
+          business fetching a 1024w card back. See `cardSrcSet.ts`. */}
+      {backArt && (
+        <img
+          src={backArt}
+          {...cardImageSizing(backArt, width)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+        />
+      )}
       {typeof count === 'number' && <span className="hud-cardback__count">{count}</span>}
     </div>
   )

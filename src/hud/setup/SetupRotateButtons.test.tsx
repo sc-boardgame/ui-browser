@@ -269,4 +269,51 @@ describe('SetupRotateButtons.css — clears the LeftRail and the BottomBar (done
     const body = ruleBody('.setup-rotate-buttons__btn')
     expect(body).toMatch(/touch-action:\s*none/)
   })
+
+  // ── touch targets (maintainer, live device): *"on mobile, during planet placement, make the
+  //    planet rotate buttons (for during drag) a bit bigger."* ──────────────────────────────────
+  //
+  // The base rule sizes the button at `36px * var(--ui-scale)`, and `--ui-scale` floors at `0.5`:
+  // **18x18 px on a phone**, on the one control that exists to be pressed while a second finger is
+  // already dragging. jsdom resolves no media query and no `calc()`, so these are CSS-text
+  // assertions — the same instrument, and the same caveat, as `touchAction.test.ts`'s own tables.
+
+  /** The body of a rule nested inside the touch-primary media block. */
+  function touchRuleBody(selector: string): string {
+    const at = css.indexOf('@media (pointer: coarse) and (hover: none)')
+    if (at === -1) throw new Error('no touch-primary media block in SetupRotateButtons.css')
+    const block = css.slice(at)
+    const needle = `${selector} {`
+    const start = block.indexOf(needle)
+    if (start === -1) throw new Error(`no ${JSON.stringify(selector)} rule inside the media block`)
+    const bodyStart = start + needle.length
+    return block.slice(bodyStart, block.indexOf('}', bodyStart))
+  }
+
+  it('the desktop size is unchanged — the base rule still scales 36px by --ui-scale', () => {
+    const body = ruleBody('.setup-rotate-buttons__btn')
+    expect(body).toMatch(/width:\s*calc\(36px \* var\(--ui-scale\)\)/)
+    expect(body).toMatch(/height:\s*calc\(36px \* var\(--ui-scale\)\)/)
+  })
+
+  it('a touch-primary device gets a real touch target — at least 48px on both axes', () => {
+    const body = touchRuleBody('.setup-rotate-buttons__btn')
+    const px = (prop: string) => Number(new RegExp(`${prop}:\\s*(\\d+)px`).exec(body)?.[1] ?? NaN)
+    expect(px('width')).toBeGreaterThanOrEqual(48)
+    expect(px('height')).toBeGreaterThanOrEqual(48)
+  })
+
+  it('the touch size does NOT multiply by --ui-scale — a fingertip is not a layout proportion', () => {
+    // This is the actual bug being fixed, not a style preference: scaling the target down on the
+    // very devices that need it larger is what produced an 18px button. Pinned so a future "make
+    // everything consistent" pass cannot quietly reintroduce it.
+    const body = touchRuleBody('.setup-rotate-buttons__btn')
+    expect(body).not.toMatch(/--ui-scale/)
+  })
+
+  it('is gated on the app\'s established touch-primary probe, not a device branch', () => {
+    // `(pointer: coarse) and (hover: none)` is `platform/mobilePwa.ts`'s TOUCH_PRIMARY_MEDIA_QUERY.
+    // A touchscreen laptop reports `hover: hover` and correctly keeps the desktop size.
+    expect(css).toMatch(/@media \(pointer: coarse\) and \(hover: none\)/)
+  })
 })

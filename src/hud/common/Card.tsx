@@ -26,6 +26,7 @@
  *   enlarge/load path — this just adds a second trigger for the same portal.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { cardImageSizing } from './cardSrcSet'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { CardId } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
@@ -207,10 +208,18 @@ export function Card({
       {face.kind === 'art' ? (
         <>
           {/* Lightweight placeholder while the on-demand full asset loads/decodes. */}
-          <div className={`hud-card__placeholder${loaded ? ' hud-card__placeholder--hidden' : ''}`} />
+          <div
+            className={`hud-card__placeholder${loaded ? ' hud-card__placeholder--hidden' : ''}`}
+          />
           <img
             ref={setImgRef}
             src={loaded ? face.src : undefined}
+            // The preview is the small end of the range: a 40-100px box drawing a card committed at
+            // print resolution. `srcset` + a `sizes` equal to this card's OWN rendered width lets
+            // the browser take the 256w or 512w variant instead — see `cardSrcSet.ts`. Omitted
+            // entirely (both attributes) for anything that is not a card asset, so a placeholder or
+            // an art override outside `/assets/cards` behaves exactly as before.
+            {...(loaded ? cardImageSizing(face.src, width) : {})}
             alt={face.name}
             loading="lazy"
             decoding="async"
