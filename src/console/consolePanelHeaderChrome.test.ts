@@ -81,10 +81,13 @@ describe('live device defect follow-up #2 — header/statusline/tabbar dimension
     expect(body).toMatch(/padding:\s*2px\s+var\(--space-2\)\s*;/)
   })
 
-  it('.console-panel__close: 18px, down from 20px — font-size (the glyph) stays 16px', () => {
+  it('.console-panel__close: 18px under a MOUSE, down from 20px — font-size (the glyph) stays 16px', () => {
+    // The dimension is now `var(--console-close-size, 18px)`: 18px is the FALLBACK, and nothing
+    // sets the variable outside the `pointer: coarse` block, so a mouse still resolves exactly the
+    // number this follow-up tuned. The touch branch has its own block at the end of this file.
     const body = ruleBody(css(), '.console-panel__close')
-    expect(body).toMatch(/width:\s*18px\s*;/)
-    expect(body).toMatch(/height:\s*18px\s*;/)
+    expect(body).toMatch(/width:\s*var\(--console-close-size,\s*18px\)\s*;/)
+    expect(body).toMatch(/height:\s*var\(--console-close-size,\s*18px\)\s*;/)
     expect(body).toMatch(/font-size:\s*16px\s*;/)
   })
 
@@ -267,5 +270,64 @@ describe('.console-connect arithmetic model (pure — see file header for assump
     const tabpanesBeforeDesktop = desktopPanel - (headerTrio + connectBeforeDesktop)
     const tabpanesAfterDesktop = desktopPanel - (headerTrio + connectAfter)
     expect(tabpanesAfterDesktop).toBeGreaterThan(tabpanesBeforeDesktop)
+  })
+})
+
+// ── the touch target — a SEPARATE defect from the one this file was created for ─────────────────
+//
+// [live device defect] *"on mobile the x button in the top right of the console is sometimes not
+// clickable / takes many tries for it to actually close. Maybe some overlay issue with the menu?"*
+//
+// Measured at 852x393 in headless Chromium with the panel open: the button resolves to an 18x18 box
+// at (830, 2) — 2px from the viewport's top edge, 4px from its right — and `elementFromPoint`
+// returns the button across that whole box and nothing else across any of it. So it is not an
+// overlay, and it cannot be the menu: `TopBar.css` hides the menu button outright while this panel
+// is open (index.css's `--menu-reserve-w` note states that contract; `hud/common/
+// menuCornerReserve.test.ts` pins it), and both toast layers are `pointer-events: none`.
+//
+// It is the size. These rows pin the fix and, more importantly, pin that it did NOT come at the
+// desktop chrome's expense — the whole point of follow-up #2 above, which this must not undo.
+describe('the close button is a real touch target under a finger, and unchanged under a mouse', () => {
+  /** The `@media (pointer: coarse)` block's own text. */
+  function coarseBlock(): string {
+    const text = css()
+    const at = text.indexOf('@media (pointer: coarse)')
+    expect(at, 'no `@media (pointer: coarse)` block in ConsolePanel.css').toBeGreaterThanOrEqual(0)
+    // The block nests one level, so match to the closing brace of the LAST rule inside it.
+    const end = text.indexOf('\n}', at)
+    return text.slice(at, end)
+  }
+
+  it('is gated on the CAPABILITY, never on a viewport breakpoint', () => {
+    // A breakpoint would give a touchscreen laptop the mouse target and a large-screen phone the
+    // wrong one; `pointer: coarse` is the thing the defect is actually about. Same reasoning as
+    // `hud/common/dnd/useHoldToDragPress.ts`'s `pointerType` gate.
+    expect(coarseBlock()).toContain('.console-panel__close')
+  })
+
+  it('a finger gets at least 32px of painted button', () => {
+    const declared = coarseBlock().match(/--console-close-size:\s*(\d+)px/)?.[1]
+    expect(declared, 'the coarse-pointer block sets no --console-close-size').toBeTruthy()
+    expect(Number(declared)).toBeGreaterThanOrEqual(32)
+  })
+
+  it('…and at least 44px of HIT area, widened sideways only', () => {
+    // Vertically there is nowhere to go: 2px to the viewport edge above, and ConnectBar's own
+    // Connect button sits directly below at y 25..45 — expanding down would eat a control rather
+    // than empty chrome. `inset: 0 -Npx` is that constraint written down.
+    const block = coarseBlock()
+    const size = Number(block.match(/--console-close-size:\s*(\d+)px/)?.[1] ?? 0)
+    const inset = block.match(/inset:\s*0\s+-(\d+)px\s*;/)
+    expect(inset, 'the ::after hit-area expander is gone, or is no longer horizontal-only').toBeTruthy()
+    expect(size + 2 * Number(inset![1])).toBeGreaterThanOrEqual(44)
+  })
+
+  it('nothing outside that block resizes the button — the desktop header keeps its tuned height', () => {
+    // The regression this guards is silent: a bare `width: 32px` on `.console-panel__close` would
+    // pass every row above while putting 14px back into the header on every desktop, undoing the
+    // maintainer ruling this whole file exists for.
+    const base = ruleBody(css(), '.console-panel__close')
+    expect(base).not.toMatch(/width:\s*\d+px\s*;/)
+    expect(base).not.toMatch(/height:\s*\d+px\s*;/)
   })
 })

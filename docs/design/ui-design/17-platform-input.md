@@ -194,6 +194,35 @@ all of it: which modifiers relax the property, that the base `.build-model-tile`
 `none`, and which components call the hook. Changing a tile's row in the table above means changing
 both halves in the same commit.
 
+### 17.6 Touch targets
+
+The app's chrome is sized in flat px for a mouse and scaled by `--ui-scale` for the viewport; neither
+of those is a statement about a fingertip. Where a control is small enough that the difference
+matters, it is widened on **`@media (pointer: coarse)`** — the capability, never a viewport
+breakpoint, for the same reason `useHoldToDragPress` gates on `pointerType`: a touchscreen laptop and
+a large phone both get the right answer, and a mouse at any window size keeps the compact chrome.
+
+**The console panel's `×`** is the one that has needed it. On a phone the panel goes full-bleed
+(`ConsolePanel.css`'s own media query), so its header's close button lands in the viewport's top-right
+corner, and at its mouse size — 18px, deliberately tuned down when the header was found to be too
+tall — that is ~4.6mm: roughly a fifth of the area of the 44px minimum every platform guideline
+names, in the corner a thumb reaches worst, inside the top band where iOS Safari's own auto-hidden
+chrome takes the first tap for itself. It failed intermittently, which is how it was reported.
+
+Under a coarse pointer the painted box is 32px and an `::after` widens the hit area to 44px. The
+expansion is **horizontal only**, and that is a constraint rather than a preference: there are 2px
+above the button before the viewport edge, and `ConnectBar`'s own Connect button sits directly below
+it, so a vertical expansion would start swallowing a control instead of empty chrome. Sideways there
+is nothing but header. `consolePanelHeaderChrome.test.ts` pins both halves — the touch sizes, and
+that nothing outside the coarse block resizes the button, so the desktop header keeps the height it
+was tuned to.
+
+It is worth stating what this was *not*, since the report guessed otherwise and the guess was
+reasonable: not an overlay. Measured at 852×393 with the panel open, `elementFromPoint` returns the
+button across its whole box and nothing else across any of it; the top-bar menu button is hidden
+outright while the panel is open (see `--menu-reserve-w` in `index.css`, pinned by
+`hud/common/menuCornerReserve.test.ts`), and both toast layers are `pointer-events: none`.
+
 ---
 
 [← 16 · Event cards on the board](./16-event-cards.md) · [Overview](../ui-design.md) · [18 · The GPU budget →](./18-gpu-budget.md)

@@ -915,6 +915,57 @@ variant for the hint to ever have anything to key off of — that PR has since m
 `rulesEngine`'s `main`, which is what made this section's work live (see the cross-repo dependency
 note in `06-data-contracts.md`).
 
+### 11.18 Feed liveness: nothing in this client polls, so a dead stream freezes all of it
+
+Every piece of live state in this app is refreshed off one signal — **an event arriving on the SSE
+feed**:
+
+| Consumer | What refreshes it | Where |
+|---|---|---|
+| `consoleStore.view` (and, through it, `gameStore`, the map and the whole HUD) | `onEvent` marks the view stale and schedules one coalesced `session.view()` per burst | `sessionWiring.ts`'s `scheduleViewRefresh` |
+| `liveStore.legal` — the legal-command set every map/Inventory gesture resolves against | refetched only once `consoleStore.lastSeq` advances past the cached seq | `live/legalCache.ts`, `live/liveWiring.ts` |
+| `consoleStore.eventTail` — the redacted log, and the planet half of the order-reveal join | appended per event | `consoleStore.appendEvent`, `live/projection/orderRevealSignal.ts` |
+
+There is no timer anywhere in that column. That is a deliberate design (the server is the only
+authority and it pushes), and it has one failure mode, which is total rather than partial: **if the
+feed stops delivering, every one of those freezes at once, and nothing in the UI says so.** The board
+stops updating, a revealed order never flips (the `OrderRevealed` event that carries its planet never
+arrives, so `effectiveOrderKind` stays `'unknown'` — §12 and `orderRevealSignal.ts`) and cannot be
+clicked again, and a purchase the server is offering right now is refused locally as *"can't purchase
+this right now — no legal build order offers it"*. The console panel keeps working throughout,
+because `DoMenu` fetches `legalCommands()` itself on every open — a fresh request that does not go
+through the cache. Both live reports of this state describe exactly that asymmetry, and both say a
+page reload cures it.
+
+Two mechanisms keep the feed honest. Neither is a poll of game state; both are about the *transport*.
+
+**The idle watchdog, in `sc-console`.** `EventStream` races every body read against
+`idleTimeoutMs` (60s) and treats silence as death — abort, reconnect, resume from `Last-Event-ID`.
+Before it, the reconnect loop had no way to notice a socket that dies quietly (a backgrounded phone,
+a carrier proxy reaping an idle connection, a Wi-Fi → cellular handover): `read()` simply never
+settles, so the loop parked with `state === 'live'` forever. See `ui-console`'s
+`docs/design/03-transport-and-sse.md` for the window's semantics — it measures bytes, so a
+server-side keepalive comment (which the server does not send today) would turn it into a true
+liveness signal instead of a timeout.
+
+**Wake resync, here.** `src/console/wakeResync.ts`, installed once by `ConsoleProvider`. The watchdog
+is a timeout and cannot know the tab was asleep, so a phone out of a pocket would otherwise show a
+frozen board for up to a full window. Three signals force `GameSession.resync()` — a fresh view plus
+a stream restart that backfills from this seat's own log:
+
+- `visibilitychange` → visible, **having been hidden ≥ 3s**. The threshold is the module's reason for
+  existing as a policy: on a phone that event also fires for a glance at the notification shade, and
+  re-bootstrapping on every blink is its own churn.
+- `online` — unconditional; it only fires on a real transition, and the connection that spanned the
+  outage is dead by definition.
+- `pageshow` with `persisted` — a bfcache restore, which iOS Safari uses aggressively and which does
+  not reliably come with a `visibilitychange`.
+
+A resync that turns out to have been unnecessary costs one request and delivers no events, which is
+what makes "when in doubt, resync" affordable. Nothing in the module reads or writes a store, and it
+never decides anything is stale — the ordinary `onEvent` path updates everything downstream exactly
+as it would have live.
+
 ---
 
 [← 10 · Known limitations](./10-known-limitations.md) · [Overview](../ui-design.md)
