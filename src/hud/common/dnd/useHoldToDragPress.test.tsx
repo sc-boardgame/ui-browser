@@ -16,6 +16,7 @@ import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HOLD_TO_DRAG_MS, HOLD_TRAVEL_PX, useHoldToDragPress } from './useHoldToDragPress'
+import { LONG_PRESS_MS } from '../../../scene/dnd/longPressHover'
 
 /** A press event as the three tiles hand one over — structurally, not a real `PointerEvent`. */
 function press(pointerType: string | undefined, x = 100, y = 100) {
@@ -83,6 +84,23 @@ afterEach(() => {
     // already gone
   }
   vi.useRealTimers()
+})
+
+// [live device report] "on technology card page it just takes a tiny bit too long for hold to
+// enable drag and drop (instead of scroll)". The hold went 500ms -> 300ms, which also INVERTED its
+// order against `<Card>`'s own preview timer. `HOLD_TO_DRAG_MS`'s doc comment carries the argument;
+// these two rows are the part of it a future retune can actually break.
+describe('the hold, against <Card>\'s prominent-preview timer', () => {
+  it('is never EQUAL to LONG_PRESS_MS — equal timers started in the same event race', () => {
+    expect(HOLD_TO_DRAG_MS).not.toBe(LONG_PRESS_MS)
+  })
+
+  it('is shorter than it, so a quick hold-then-move never opens a preview it would destroy', () => {
+    // The order is free BECAUSE arming is invisible (it starts no drag and cancels nothing). What
+    // this buys is the removal of the preview FLASH: a drag that arms before the preview timer
+    // fires leaves no preview to collapse. A future change back to `LONG_PRESS_MS + n` re-opens it.
+    expect(HOLD_TO_DRAG_MS).toBeLessThan(LONG_PRESS_MS)
+  })
 })
 
 describe('a pointer that is not a finger — unchanged, immediate, no timer', () => {

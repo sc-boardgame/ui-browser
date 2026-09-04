@@ -40,6 +40,14 @@
  * roster these tiles come from is now the catalog, not `legal` — see `BuildingModal.tsx`'s
  * `BuildingsModulesPage`.)
  *
+ * **[live device defect — the drag/scroll arbitration on the Buildings / Modules / Base page]** The
+ * three purchase kinds (`'building' | 'module' | 'base'`) no longer start their drag on contact
+ * under a finger: they press through `hud/common/dnd/useHoldToDragPress` and carry
+ * `.build-model-tile--purchase`, which relaxes their `touch-action`. `'worker'`/`'transport'` — the
+ * Units page's two flat tiles — are unchanged, and so is every mouse gesture on every kind. See
+ * `HOLD_TO_DRAG_KINDS` below for the report and the measurement, and `useHoldToDragPress`'s header
+ * for why the hook and the CSS are only ever correct together.
+ *
  * **Iteration 6, Stream J5 (doc 12 §4)**: gained a `locked` state, additive and defaulting to
  * `false` — every pre-J5 call site (worker, transport, and every unmaxed building/module/base)
  * renders byte-identically. Mirrors `ModelTile`'s identical `locked`/`hint` pair (doc 12 §3.3)
@@ -54,6 +62,27 @@ import type { Race } from '../../engine/types'
 import { useBuildDrag } from './buildDragApi'
 import type { PlacedItemKind } from './buildComposition'
 import type { ModuleType } from './moduleMarkerIcons'
+import { useHoldToDragPress } from '../common/dnd/useHoldToDragPress'
+import type { PressPoint } from '../common/dnd/useHoldToDragPress'
+
+/**
+ * The kinds whose tiles live on the Inventory's **Buildings / Modules / Base** page, and the ONE
+ * thing that decides — for this component — whether a finger drags on contact or has to hold first.
+ *
+ * [live device defect] *"in the inventory the drag and drop vs scroll behavior is buggy on the
+ * build page with buildings modules and base. For some reason, sometimes drag and drop just isn't
+ * enabled and it always falls back to scroll."* On that page the answer to "drag or scroll?" was
+ * decided by which pixel the finger landed on — the `touch-action: none` tile box dragged on
+ * contact, everything around it (the in-play line above, the cost line below, the section headings,
+ * the dividers, the empty grid tracks beside a two-tile section) scrolled — and nothing says which
+ * you are on until the finger has already moved. The gesture decides now, exactly as it already did
+ * on the Technology page: a swipe scrolls wherever it starts, a hold-then-move drags.
+ *
+ * `'worker'`/`'transport'` are deliberately NOT in this set: they are the Units page's two flat
+ * tiles, that page was not reported, and its `.build-model-tile` keeps `touch-action: none`. See
+ * `useHoldToDragPress`'s header — the hook and the CSS relaxation are only ever correct together.
+ */
+const HOLD_TO_DRAG_KINDS: ReadonlySet<PlacedItemKind> = new Set<PlacedItemKind>(['building', 'module', 'base'])
 
 export function ImageTile({
   kind,
@@ -85,26 +114,42 @@ export function ImageTile({
 }) {
   const { startDrag } = useBuildDrag()
 
+  // `target: 'toStaging'` — the only gesture THIS TILE supports: it only ever drags a fresh
+  // worker/transport/building/module/base from the building modal INTO the staging,
+  // matching `ModelTile`'s own drag-start call. (An item ALREADY IN the staging is a
+  // different drag source entirely — `StagingCanvas.tsx`'s parked models, via
+  // `hud/build/placementDrag.ts`'s `useStagingItemPress` — and, as of the Iteration 4 follow-up
+  // (doc 04 §8) / this stream (doc 09 §3.5), every kind IS map-draggable; this tile itself never
+  // becomes that source.)
+  const begin = (at: PressPoint) =>
+    startDrag({ kind, buildingDefId, moduleDefId, label, color, target: 'toStaging' }, at.clientX, at.clientY)
+
+  // Called unconditionally (it is a hook); WHETHER its handler is the one bound below is the
+  // `HOLD_TO_DRAG_KINDS` decision. A mouse is byte-identical either way — the hook passes every
+  // non-`'touch'`/`'pen'` pointer straight through to `begin` in the same synchronous call the
+  // untouched branch makes — so this only ever moves the FINGER gesture, and only on the three
+  // kinds that were reported.
+  const holdThenMove = useHoldToDragPress(begin)
+  const holdsToDrag = HOLD_TO_DRAG_KINDS.has(kind)
+
   const onPointerDown = (e: ReactPointerEvent) => {
     e.preventDefault()
-    // `target: 'toStaging'` — the only gesture THIS TILE supports: it only ever drags a fresh
-    // worker/transport/building/module/base from the building modal INTO the staging,
-    // matching `ModelTile`'s own drag-start call. (An item ALREADY IN the staging is a
-    // different drag source entirely — `StagingCanvas.tsx`'s parked models, via
-    // `hud/build/placementDrag.ts`'s `useStagingItemPress` — and, as of the Iteration 4 follow-up
-    // (doc 04 §8) / this stream (doc 09 §3.5), every kind IS map-draggable; this tile itself never
-    // becomes that source.)
-    startDrag({ kind, buildingDefId, moduleDefId, label, color, target: 'toStaging' }, e.clientX, e.clientY)
+    if (holdsToDrag) holdThenMove(e)
+    else begin(e)
   }
 
   // [fix(hud): make building tiles larger] `kind === 'building'` only — see `BuildOverlay.css`'s
   // `.build-model-tile--building` for what this unlocks. Modules/base/worker/transport are
   // unaffected, keeping the shipped sizing the maintainer's report didn't ask to change.
   const sizeClass = kind === 'building' ? ' build-model-tile--building' : ''
+  // The other half of the hold gate, and it must move with it: the tile has to let the browser pan
+  // again, or the hold would have bought a gesture the page is still forbidden to scroll with.
+  // `.build-model-tile.build-model-tile--purchase` in `BuildOverlay.css` is that relaxation.
+  const gestureClass = holdsToDrag ? ' build-model-tile--purchase' : ''
 
   return (
     <div
-      className={`build-model-tile${sizeClass}${locked ? ' build-model-tile--locked' : ''}`}
+      className={`build-model-tile${sizeClass}${gestureClass}${locked ? ' build-model-tile--locked' : ''}`}
       role="button"
       tabIndex={locked ? -1 : 0}
       aria-disabled={locked || undefined}

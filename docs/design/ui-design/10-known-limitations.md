@@ -995,15 +995,16 @@ at all. `beginPointerSession` gained an explicit `capture: false` option for thi
 call site: **a session that only WATCHES a press must not capture; only one that owns the gesture
 may.**
 
-**Scoped to the technology page by maintainer instruction, not generalised.** The identical argument
-applies to the Units and Buildings pages, and the fix was initially wired into all three tiles; it
-was scoped back — *"we only want this longer hold for better scroll functionality on the technology
-card page"*. So `.build-model-tile--card` is the only selector that relaxes `touch-action` and
-`TechnologyTile` is the only caller of the hook. **The consequence is real and is not a bug to be
-found later: on the Units / Buildings / Modules / Base pages a swipe that starts on a tile still
-cannot scroll the panel.** Three facts have to move together if that is ever revisited — the relaxed
-selector, the plain `.build-model-tile` still resolving `none`, and which tiles press through the
-hook — and `touchAction.test.ts`'s exception block pins all three for that reason.
+**Which Inventory pages use this gate is a live decision, and the current answer is in
+[§17.5](./17-platform-input.md#175-the-inventorys-drag-versus-scroll-rule)** — that section is the
+system description; this one is the report that produced the mechanism. It was scoped to the
+Technology page when it landed and now also covers the Buildings / Modules / Base page, after a
+second report that the positional rule there was unusable (*"sometimes drag and drop just isn't
+enabled and it always falls back to scroll"*). The Units page is still on the positional rule: **a
+swipe that starts on one of its tiles cannot scroll the panel.** Three facts have to move together
+for any page that is ever added or removed — the relaxed selector, the plain `.build-model-tile`
+still resolving `none`, and which tiles press through the hook — and `touchAction.test.ts`'s
+exception block pins all three for that reason.
 
 **(3) was a bookkeeping gap in the very table that exists to prevent it.** Table 1's rule is that a
 drag source which is an R3F mesh inside a `<Canvas>` "is covered by the canvas row" — and it lists

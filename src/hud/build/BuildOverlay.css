@@ -665,17 +665,15 @@
    these cards fill it, so essentially every swipe on the technology page begins on a card, and
    `none` forbade the browser from scrolling any of them.
 
-   **Scoped to `--card` by maintainer instruction** ("we only want this longer hold for better
-   scroll functionality on the technology card page"), NOT generalised to `.build-model-tile`. That
-   modifier is rendered by `TechnologyTile.tsx` and by nothing else, so this rule reaches exactly
-   the reported page. The consequence for the other pages is stated rather than hidden: a swipe
-   that starts on a Units/Buildings/Modules/Base tile still cannot scroll the panel. That is the
-   shipped behaviour, deliberately left alone.
+   **Scoped to `--card`**, NOT generalised to `.build-model-tile`. That modifier is rendered by
+   `TechnologyTile.tsx` and by nothing else, so this rule reaches exactly the reported page. The
+   Buildings / Modules / Base page has its own rule directly below — a second selector for a second
+   report, deliberately not a widening of this one.
 
-   Only safe because the JS half is scoped the same way: `TechnologyTile` — alone among the three
-   tiles that render `.build-model-tile` — presses through `useHoldToDragPress`, so a touch drag
-   here waits for a hold AND a move and suppresses the scroll itself from the moment it arms. This
-   value without that hook would just trade one broken gesture for the other.
+   Only safe because the JS half is scoped the same way: `TechnologyTile` presses through
+   `useHoldToDragPress`, so a touch drag here waits for a hold AND a move and suppresses the scroll
+   itself from the moment it arms. This value without that hook would just trade one broken gesture
+   for the other.
 
    `auto`, not `pan-y`: `.build-modal__page-scroll` grants both axes (the 100px technology-card
    track overflows horizontally on a phone), and naming one axis here would make the other dead
@@ -690,6 +688,37 @@
 
 .build-model-tile--card {
   cursor: grab;
+}
+
+/* ⚠ [live device defect — "in the inventory the drag and drop vs scroll behavior is buggy on the
+   build page with buildings modules and base. For some reason, sometimes drag and drop just isn't
+   enabled and it always falls back to scroll. Takes forever until at some point it finally works."]
+   The same pair of declarations as `--card` above, for the same reason, on the page the second
+   report names — and, like that one, only half of the fix: `ImageTile` presses the three purchase
+   kinds through `useHoldToDragPress`, and renders THIS class exactly when it does. Neither half is
+   correct alone (the hook without this would still be forbidden to scroll; this without the hook
+   would delete the drag), so they are written to move together and `touchAction.test.ts`'s
+   exception block fails if one of them moves without the other.
+
+   What was actually broken, measured at 852×393 in headless Chromium with real
+   `Input.dispatchTouchEvent` sequences: whether a finger dragged or scrolled was decided by WHICH
+   PIXEL it landed on. A tile box is 50×57px and resolved `touch-action: none`, so it dragged on
+   contact; the `<inPlay>/<total>` line above it, the cost line below it, the BUILDINGS/MODULES/BASE
+   headings, the dividers and the empty grid tracks beside a section holding one or three tiles all
+   resolved `pan-x pan-y` and scrolled — the Base section is one 50×57 box in a 269×90 band. Nothing
+   distinguishes the two until the finger has already moved, which is why the report reads as
+   intermittent ("sometimes ... isn't enabled"). With this rule the browser may pan from anywhere on
+   the page including a tile, and the drag is reached by the gesture instead: hold, then move.
+
+   `auto` rather than a named axis, for the reason `--card` gives above: `.build-modal__page-scroll`
+   grants both axes and the Buildings track (`--buildings`, 150px scaled) overflows horizontally on
+   a phone, so naming one axis would make the other dead exactly where it is needed. A mouse is
+   unaffected — `touch-action` does not apply to one — so every desktop drag is byte-identical.
+
+   Two classes rather than one, again so this beats `.build-model-tile` on specificity rather than
+   on source order. */
+.build-model-tile.build-model-tile--purchase {
+  touch-action: auto;
 }
 
 .build-model-tile__canvas--card {
