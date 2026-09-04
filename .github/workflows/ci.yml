@@ -1,0 +1,187 @@
+name: CI
+
+# Lints, tests and builds the SPA on every pull request and on every push to `main`.
+#
+# ── Two checkouts, not one ───────────────────────────────────────────────────────────────────
+# This project does not build alone. package.json declares `"sc-console": "file:../ui-console"`
+# and `prebuild` runs `npm --prefix ../ui-console run build`, so the sibling repo must sit beside
+# this checkout or `npm ci` fails at dependency resolution before a line is compiled. The
+# workspace is therefore laid out the way a developer's machine is —
+#
+#   $GITHUB_WORKSPACE/
+#     ui-browser/    <- this repo
+#     ui-console/    <- the sibling dependency
+#
+# ── Which ui-console revision ────────────────────────────────────────────────────────────────
+# These two repos ship coordinated changes on IDENTICALLY NAMED branches (a wire-contract change
+# lands in both at once), so a run pinned to `main` would verify this branch against a console it
+# was never meant to pair with. The resolve step therefore prefers a same-named branch in
+# ui-console and falls back to `main` when there is none — which is the common case and behaves
+# exactly like a plain `main` pin.
+#
+# ── Required GitHub configuration (Settings -> Secrets and variables -> Actions) ─────────────
+#   Secret    SIBLING_REPO_TOKEN   a token that can READ sc-boardgame/ui-console. The default
+#                                  GITHUB_TOKEN is scoped to THIS repository only and cannot read
+#                                  a second private repo, so the sibling checkout needs its own.
+#   Variable  UI_CONSOLE_REPO      optional; defaults to sc-boardgame/ui-console
+#   Variable  UI_CONSOLE_REF       optional; pins the sibling revision, skipping the branch match
+
+# ── Exactly one run per commit ────────────────────────────────────────────────────────────────
+# `pull_request` covers the branches, `push` covers `main`, and the two do not overlap.
+#
+# Subscribing `push` to every branch as well looks like it covers more, and does not: a branch
+# with an open PR fires `push` AND `pull_request` for the SAME commit, so every commit was built
+# twice. Collapsing that with one shared concurrency group was worse still — it cancelled one of
+# the pair, and a cancelled check is not a success, so the PR read red with every test passing.
+#
+# `pull_request` is also the better half of the pair to keep. It builds the MERGE of the branch
+# into its base, which is what will actually land, and it re-runs when the base moves; `push`
+# only ever sees the branch head in isolation. On `main` there is no merge to test — the
+# commit IS what landed — so that is the half `push` covers.
+#
+# The gap this leaves is deliberate and worth stating: a branch with NO open pull request gets no
+# run. Open the PR (or use the manual trigger below) and it is covered.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# Supersede an in-flight run when a newer commit arrives for the same branch. `head_ref` is set on
+# pull_request events, `ref_name` on push; both yield the bare branch name. `event_name` stays in
+# the key so the streams can never cancel each other — they no longer overlap for the same commit,
+# but a cancelled check reads as a failure, and that is not a failure mode worth re-opening.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify (lint + tests + build)
+    runs-on: ubuntu-latest
+    # The self-hosted Gitea runner also executes .github/workflows/ (see push-to-gitea.yml), and
+    # this job has no business running there — .gitea/workflows/ is that side's pipeline.
+    if: ${{ github.server_url == 'https://github.com' }}
+    steps:
+      - name: Checkout ui-browser
+        uses: actions/checkout@v4
+        with:
+          path: ui-browser
+          # Shallow on purpose: the committed `public/assets` make this a ~900 MB repository, and
+          # nothing in this job reads history. (`scripts/uiVersion.ts` falls back to
+          # package.json's version when `git describe` finds no tag, which is the normal case on
+          # a branch build anyway.)
+          fetch-depth: 1
+
+      - name: Check the sibling-repo token is configured
+        env:
+          SIBLING_REPO_TOKEN: ${{ secrets.SIBLING_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Without this the checkout below fails as "Repository not found", which reads like the
+          # repo was deleted rather than like a missing secret. Say what is actually wrong.
+          [ -n "${SIBLING_REPO_TOKEN}" ] || {
+            echo "::error::SIBLING_REPO_TOKEN is not set. This repo cannot install without a" \
+                 "checkout of the private sc-boardgame/ui-console beside it, and the default" \
+                 "GITHUB_TOKEN cannot read another repository. Add a read-scoped token as the" \
+                 "SIBLING_REPO_TOKEN secret."
+            exit 1
+          }
+
+      - name: Resolve the ui-console revision
+        id: console
+        env:
+          SIBLING_REPO_TOKEN: ${{ secrets.SIBLING_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          REPO="${{ vars.UI_CONSOLE_REPO || 'sc-boardgame/ui-console' }}"
+          REF="${{ vars.UI_CONSOLE_REF }}"
+          if [ -z "$REF" ]; then
+            BRANCH="${{ github.head_ref || github.ref_name }}"
+            # `git ls-remote` rather than the API: one call, no extra permissions, and its exit
+            # status IS the answer. Output is discarded so the credentialed URL never reaches the
+            # log.
+            if git ls-remote --exit-code --heads \
+                 "https://x-access-token:${SIBLING_REPO_TOKEN}@github.com/${REPO}.git" \
+                 "$BRANCH" >/dev/null 2>&1; then
+              REF="$BRANCH"
+            else
+              REF="main"
+            fi
+          fi
+          echo "REF=$REF" >> "$GITHUB_OUTPUT"
+          echo "REPO=$REPO" >> "$GITHUB_OUTPUT"
+          echo "ui-console: \`${REPO}\` @ \`${REF}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout ui-console (sibling dependency)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.console.outputs.REPO }}
+          ref: ${{ steps.console.outputs.REF }}
+          token: ${{ secrets.SIBLING_REPO_TOKEN }}
+          path: ui-console
+          fetch-depth: 1
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          # The runtime the deployed image builds with (ui-browser/Dockerfile's build stage), so
+          # verify cannot pass on a Node the release build never sees.
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            ui-browser/package-lock.json
+            ui-console/package-lock.json
+
+      - name: Install
+        run: |
+          set -euo pipefail
+          # ui-console first: ui-browser's lockfile links it at `file:../ui-console`.
+          npm --prefix ui-console ci --no-audit --fund=false
+          # `--ignore-scripts` mirrors the Dockerfile: ui-browser's install-time hooks are not
+          # needed to populate node_modules, and the real `prebuild` (which compiles ui-console)
+          # runs later, once, from the Build step.
+          npm --prefix ui-browser ci --no-audit --fund=false --ignore-scripts
+
+      - name: Build sc-console (ui-browser imports its dist)
+        run: npm --prefix ui-console run build
+
+      - name: Lint
+        run: npm --prefix ui-browser run lint
+
+      - name: Test
+        run: |
+          set -euo pipefail
+          # Four test files cross-check the art MANIFESTS against the source art repo
+          # (sc-boardgame/assets, ~4 GB, a separate checkout) rather than the committed
+          # `public/assets`. That repo is deliberately not cloned here — it would dominate every
+          # run's wall clock. Skip exactly those four when it is absent, loudly; a developer
+          # running `npm test` locally, where `../assets` exists, still gets the full suite.
+          EXCLUDES=()
+          if [ ! -d assets ]; then
+            echo "::warning::art-source repo (assets/) not checked out — skipping the 4 manifest cross-check test files"
+            EXCLUDES=(
+              --exclude 'src/engine/fixtures/planetManifest.test.ts'
+              --exclude 'src/live/projection/cardArtManifest.test.ts'
+              --exclude 'src/live/projection/eventCardArtManifest.test.ts'
+              --exclude 'src/live/projection/resourceArtManifest.test.ts'
+            )
+          fi
+          # --no-file-parallelism is the real fix, not a nicety. src/console/sessionWiring.test.ts
+          # asserts that a refetch did NOT happen, and a refetch left in flight by the PREVIOUS
+          # test can resolve after beforeEach has reset the store — so the assertion sees state
+          # the test never created. Running files sequentially removes the contention, and on this
+          # suite it is also faster, because these are tiny node-environment tests where worker
+          # startup dominates. --retry=2 stays as a bounded net for genuine timing flake: a real
+          # break still fails all three attempts.
+          npm --prefix ui-browser test -- "${EXCLUDES[@]}" --no-file-parallelism --retry=2
+
+      - name: Build
+        # `prebuild` recompiles ui-console (harmless — it is already built above), then
+        # `tsc -b && vite build`. This is the step that proves the bundle the image ships still
+        # comes out, which lint and the node-environment tests do not.
+        run: npm --prefix ui-browser run build
