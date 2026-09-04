@@ -937,16 +937,22 @@ because `DoMenu` fetches `legalCommands()` itself on every open — a fresh requ
 through the cache. Both live reports of this state describe exactly that asymmetry, and both say a
 page reload cures it.
 
-Two mechanisms keep the feed honest. Neither is a poll of game state; both are about the *transport*.
+Three mechanisms keep the feed honest. None is a poll of game state; all three are about the
+*transport*.
+
+**A keepalive, on the server.** `SseChannel` writes an SSE comment (`: keepalive`) every 15s an idle
+connection has nothing to send. A comment carries no `id:`/`data:`, so it is invisible to a client
+and cannot disturb `Last-Event-ID` — but it is bytes, which is what stops intermediaries reaping a
+quiet stream, and what gives the watchdog below something real to measure. See the server's
+`docs/design/05-observe-and-reconnect.md`.
 
 **The idle watchdog, in `sc-console`.** `EventStream` races every body read against
 `idleTimeoutMs` (60s) and treats silence as death — abort, reconnect, resume from `Last-Event-ID`.
-Before it, the reconnect loop had no way to notice a socket that dies quietly (a backgrounded phone,
-a carrier proxy reaping an idle connection, a Wi-Fi → cellular handover): `read()` simply never
-settles, so the loop parked with `state === 'live'` forever. See `ui-console`'s
-`docs/design/03-transport-and-sse.md` for the window's semantics — it measures bytes, so a
-server-side keepalive comment (which the server does not send today) would turn it into a true
-liveness signal instead of a timeout.
+Because the window counts bytes rather than deliveries, 60s against the 15s keepalive means *three
+keepalives missed*, not "the player thought for a minute". Before the watchdog, the reconnect loop
+had no way to notice a socket that dies quietly (a backgrounded phone, a carrier proxy reaping an
+idle connection, a Wi-Fi → cellular handover): `read()` simply never settles, so the loop parked with
+`state === 'live'` forever. See `ui-console`'s `docs/design/03-transport-and-sse.md`.
 
 **Wake resync, here.** `src/console/wakeResync.ts`, installed once by `ConsoleProvider`. The watchdog
 is a timeout and cannot know the tab was asleep, so a phone out of a pocket would otherwise show a

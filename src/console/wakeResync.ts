@@ -19,11 +19,12 @@
  * because `DoMenu` fetches `legalCommands()` itself on every open, which is exactly the asymmetry
  * #62 and its follow-up describe.
  *
- * `sc-console`'s `EventStream` now has an idle watchdog, so a dead connection is detected and
- * replaced on its own. This module is the other half, and it exists because that watchdog's window
- * is a *timeout*: it cannot know the tab was asleep. A phone that has been in a pocket for ten
- * minutes would otherwise show a frozen board for up to a full window after the player looks at it
- * again. The browser already knows the moment that happens, so react to it instead of waiting.
+ * The transport now defends itself twice over: the server writes a keepalive comment every 15s an
+ * idle connection has nothing to send, and `sc-console`'s `EventStream` treats 60s of silence as
+ * death and reconnects. This module is the third piece, and it exists because that watchdog is a
+ * *timeout*: it cannot know the tab was asleep. A phone that has been in a pocket for ten minutes
+ * would otherwise show a frozen board for up to a full window after the player looks at it again.
+ * The browser already knows the moment that happens, so react to it instead of waiting.
  *
  * ## What counts as waking up
  *
