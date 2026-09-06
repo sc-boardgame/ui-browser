@@ -21,7 +21,7 @@
  * `ChooseLeadershipCard` submitted verbatim; `false` means nothing was sent and the guard drops.
  */
 import { useEffect, useState } from 'react'
-import type { Catalog, Faction, Stage } from '../../engine/types'
+import type { Catalog, Faction } from '../../engine/types'
 import type { LeadershipChoiceInfo } from '../../live/setupLeadership'
 import { Card } from '../common/Card'
 import { CardBack } from '../common/CardBack'
@@ -30,6 +30,7 @@ import type { FactionCardModel } from './factionPickerModel'
 import {
   LEADERSHIP_STATUS_CHOOSE,
   LEADERSHIP_STATUS_WAITING,
+  leadershipSelectTitle,
   leadershipStatusCommitted,
 } from './factionPickerFlow'
 import { leadershipDeck } from './leadershipDeckModel'
@@ -41,13 +42,6 @@ import { SUBMIT_GUARD_MS } from './FactionSelect'
 
 function raceLabel(race: string): string {
   return race.charAt(0).toUpperCase() + race.slice(1)
-}
-
-/** The surface's own title, and the `aria-label` the picker dialog announces — spelled once so the
- *  two can never name different stages. Exported for `FactionPicker.tsx`, which labels the dialog
- *  around this surface, and for the tests that assert on it. */
-export function leadershipSelectTitle(stage: Stage): string {
-  return `Choose your Stage ${stage} Leadership card`
 }
 
 export interface LeadershipSelectProps {

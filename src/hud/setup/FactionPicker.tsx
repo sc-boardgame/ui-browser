@@ -36,9 +36,9 @@ import {
 } from '../../live/liveReact'
 import { handleFactionCardClick, handleLeadershipCardCommit } from '../../live/liveGestures'
 import { factionCardModels } from './factionPickerModel'
-import { pickerMode } from './factionPickerFlow'
+import { leadershipSelectTitle, pickerMode } from './factionPickerFlow'
 import { FactionSelect } from './FactionSelect'
-import { LeadershipSelect, leadershipSelectTitle } from './LeadershipSelect'
+import { LeadershipSelect } from './LeadershipSelect'
 import './FactionPicker.css'
 
 export function FactionPicker() {

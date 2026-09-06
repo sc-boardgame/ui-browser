@@ -3,7 +3,7 @@
  * `FactionPicker.tsx` composes inputs and renders; every decision worth a test lives here (hookup
  * guide §4.4). No React, no store, no `sc-console/core`.
  */
-import type { Faction, SetupStep } from '../../engine/types'
+import type { Faction, SetupStep, Stage } from '../../engine/types'
 import type { FactionCardModel } from './factionPickerModel'
 
 /**
@@ -73,6 +73,14 @@ export const FACTION_STATUS_WAITING: PickerStatus = {
  *  frame carries no current-chooser field (docs §14.1), and a guessed name would be a lie. */
 export function factionStatus(myTurn: boolean): PickerStatus {
   return myTurn ? FACTION_STATUS_YOUR_TURN : FACTION_STATUS_WAITING
+}
+
+/** The leadership surface's own title, which is also the `aria-label` the picker dialog announces
+ *  — spelled once, here with the rest of the picker's copy, so the surface and the dialog around it
+ *  can never name different stages. The stage is the roster's (`LeadershipChoiceInfo.stage`): the
+ *  same surface serves the Stage I choice at Setup and the Stage II/III ones at Regrouping. */
+export function leadershipSelectTitle(stage: Stage): string {
+  return `Choose your Stage ${stage} Leadership card`
 }
 
 export const LEADERSHIP_STATUS_CHOOSE: PickerStatus = {

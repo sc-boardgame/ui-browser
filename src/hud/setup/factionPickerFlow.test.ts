@@ -9,6 +9,7 @@ import {
   factionActionLabel,
   factionStatus,
   leadershipStatusCommitted,
+  leadershipSelectTitle,
   pickerMode,
 } from './factionPickerFlow'
 
@@ -40,6 +41,13 @@ describe('pickerMode — which surface the Setup picker shows', () => {
 
   it('is leadership at the Brood War Stage I step (SET-BW-075)', () => {
     expect(pickerMode('CHOOSE_STAGE_I_LEADERSHIP_CARDS', false)).toBe('leadership')
+  })
+
+  it('is leadership on a roster with NO Setup step at all — the Stage II/III choice at Regrouping', () => {
+    // `useSetupFrame()` is null there (the top frame is a `RegroupingFrame`), so the roster is the
+    // only input left. Before issue #67 this answered 'faction', and the picker showed six
+    // already-taken factions instead of the Leadership deck.
+    expect(pickerMode(null, true)).toBe('leadership')
   })
 
   it('an open roster outranks a step mirror that has not caught up', () => {
@@ -126,5 +134,13 @@ describe('factionActionLabel — the primary button says what it does', () => {
     expect(factionActionLabel(model('TASSADAR', { choosable: false }), true)).toBe(
       'Not available right now',
     )
+  })
+})
+
+describe('leadershipSelectTitle — the surface and the dialog name the same stage', () => {
+  it('names the stage the roster says is open, all three of them', () => {
+    expect(leadershipSelectTitle('I')).toBe('Choose your Stage I Leadership card')
+    expect(leadershipSelectTitle('II')).toBe('Choose your Stage II Leadership card')
+    expect(leadershipSelectTitle('III')).toBe('Choose your Stage III Leadership card')
   })
 })
