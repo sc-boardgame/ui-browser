@@ -86,9 +86,9 @@
  * so at most ONE transport tile ever renders alongside the unit tiles above — both can be present
  * at once for Invasion Preparation (`GainUnitsOrTransports`: pick either).
  *
- * The gate (`useEventCardTransportGainInfo`, this file's own local hook — `live/liveReact.ts` is
- * outside this milestone's scope, `04-milestones.md` §2 Wave 4's file-ownership row) is, once again,
- * a presence check, not a frame field: `live/liveGestures.ts`'s `eventCardTransportGainInfo()`
+ * The gate (`useEventCardTransportGainInfo`, `live/liveReact.ts` — it began as this file's own
+ * local hook and moved there when `CommandsArea` had to ask the same question, issue #53) is, once
+ * again, a presence check, not a frame field: `live/liveGestures.ts`'s `eventCardTransportGainInfo()`
  * reads `legal` and — for Emergency Rerouting's two-branch card — whether the "gain" branch was
  * actually chosen (`eventCardComposeStore.branch`). See that function's own doc comment for the
  * full two-design story and hazard H12 (this is NOT the Setup transport gesture reused).
@@ -119,7 +119,7 @@ import { grantedUnitModelIds } from '../../scene/map/tokens/unitModelFor'
 import { useSetupPieceVisuals } from '../setup/setupPieceVisuals'
 import { releasePlacementDrag, trackPlacementGround } from '../build/placementDrag'
 import { usePlacementStore } from '../../state/placementStore'
-import { useGrantedUnitOffers, useLiveLegalSeq } from '../../live/liveReact'
+import { useEventCardTransportGainInfo, useGrantedUnitOffers } from '../../live/liveReact'
 import type { GrantedUnitOffer } from '../../live/grantedUnits'
 import { EVENT_CARD_SURFACE_ATTR } from '../../live/hud/eventCardSurfaces'
 // [Iteration 12, M9] The transport-gift half's own imports — appended additively; nothing above
@@ -129,13 +129,8 @@ import { EVENT_CARD_SURFACE_ATTR } from '../../live/hud/eventCardSurfaces'
 // `useSetupPieceVisuals` one directory over).
 import { setupTileCamera } from '../setup/setupTileFraming'
 import { resolveSceneDropTarget } from '../../live/sceneDrop'
-import {
-  confirmEventCardTransportGain,
-  eventCardTransportGainInfo,
-  liveModeActive,
-} from '../../live/liveGestures'
+import { confirmEventCardTransportGain, liveModeActive } from '../../live/liveGestures'
 import type { EventCardTransportGainInfo } from '../../live/liveGestures'
-import { useEventCardComposeStore } from '../../live/hud/eventCardComposeStore'
 import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
 // ── [Iteration 13, M2 — pointer sessions] ───────────────────────────────────────────────────────
 // Own import line, added ADDITIVELY below every import above. Both of this file's presses (the
@@ -211,22 +206,6 @@ function GrantedUnitTile({
 // [Iteration 12, M9 — doc `.../iteration12/07-implementation-seams.md` §5] The transport-gift tile.
 // Own section, appended below `GrantedUnitTile` above (nothing above this line is touched).
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
-
-/**
- * The transport-gift half's own local hook — mirrors `RouteMarkers.tsx`'s
- * `useEventCardTransportGainHighlight` (also this milestone's own, also local for the same
- * scope reason: `live/liveReact.ts` is not a file this milestone owns). Subscribes to every fact
- * that can change the answer, then reads it SYNCHRONOUSLY through `live/liveGestures.ts`'s
- * `eventCardTransportGainInfo()` (hazard H7 — never cache the session itself in React state).
- */
-function useEventCardTransportGainInfo(): EventCardTransportGainInfo | null {
-  useLiveLegalSeq()
-  useEventCardPlayStore((s) => s.selectedCardId)
-  useEventCardComposeStore((s) => s.branch)
-  useEventCardComposeStore((s) => s.model)
-  useEventCardComposeStore((s) => s.picked)
-  return eventCardTransportGainInfo()
-}
 
 /** The one transport tile — see this file's header for why there is at most one, never a per-branch
  *  list the way units get. `onPress` only forwards the raw event: the drag lifecycle (a single

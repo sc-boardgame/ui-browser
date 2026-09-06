@@ -342,14 +342,16 @@ after the repo owner played the merged build (a shared `hud/common/staging/Stagi
 real-3D-asset tile replacing text/`<img>` placeholders, a wheel-rotate gesture that cycles a dragged
 planet among the server's own offered candidates, and two rendering-defect fixes).
 
-**The Setup picker** (`src/hud/setup/`, [`ui-design/14-setup-phase.md`](./ui-design/14-setup-phase.md)
+**The picker** (`src/hud/setup/`, [`ui-design/14-setup-phase.md`](./ui-design/14-setup-phase.md)
 §14.2) is that faction picker as it stands now: one full-screen surface with a fixed, race-grouped
 faction roster beside a detail pane (portrait, leader, blurb, faction ability, and the faction's
 starting forces or — under Brood War — a preview of its three Stage I Leadership cards), an explicit
-*Play as <Leader>* commit, and, once every faction is picked in a Brood War game, the Stage I
-Leadership-card choice itself (`SET-BW-075`): the viewer's own three cards, a seat roster with
-opponents' committed cards face-down, and a *Commit* that submits the legal `ChooseLeadershipCard`
-verbatim. Leadership cards are the **real scans** from the sibling `assets` repo
+*Play as <Leader>* commit, and the Leadership-card choice itself: the viewer's own cards for the
+stage being chosen, a seat roster with opponents' committed cards face-down, and a *Commit* that
+submits the legal `ChooseLeadershipCard` verbatim. It serves all three of those choices — Stage I
+once every faction is picked (`SET-BW-075`) and Stage II/III during a Regrouping phase rounds later,
+at that phase's `CHOOSE_LEADERSHIP_CARDS` step (`REGR-BW-107`) — and **which stage is open is the
+engine's own roster field**, read off whichever frame carries it, never the frame kind or the step. Leadership cards are the **real scans** from the sibling `assets` repo
 (`main/<race>/<leader>/cards/lead/`, mapped card-by-card in
 `src/live/projection/leadershipCardArtManifest.ts`, registered in `Catalog.cards` under their own id
 namespace and rendered through the shared `<Card>`), never a drawn stand-in. Two limitations are

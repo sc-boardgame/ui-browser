@@ -3,16 +3,22 @@
  * `FactionPicker.tsx` composes inputs and renders; every decision worth a test lives here (hookup
  * guide §4.4). No React, no store, no `sc-console/core`.
  */
-import type { Faction, SetupStep } from '../../engine/types'
+import type { Faction, SetupStep, Stage } from '../../engine/types'
 import type { FactionCardModel } from './factionPickerModel'
 
 /**
- * Which of its two surfaces the picker shows. `'leadership'` exactly when the Setup step IS the
- * Brood War Stage I choice (`SET-BW-075`) or an open roster says so — the roster is the engine's
- * own statement and outranks a step that hasn't caught up (it is set by the same fold that moves
- * the step, so the two agree in practice; this is belt and braces against a stale mirror).
+ * Which of its two surfaces the picker shows. `'leadership'` exactly when an open roster says so,
+ * or when the Setup step IS the Brood War Stage I choice (`SET-BW-075`).
+ *
+ * **The roster is the load-bearing input, not the step.** It is the engine's own statement that a
+ * choice is open, it carries which stage is being chosen, and it is the ONLY signal available for
+ * the Stage II/III choices: those run at Regrouping's `CHOOSE_LEADERSHIP_CARDS` step
+ * (`REGR-BW-107`), where there is no `SetupStep` at all and `step` is `null`. The step check is
+ * kept beside it as belt and braces for the one case it covers — a Setup frame whose roster a
+ * client has not seen yet.
+ *
  * Everything at or before `CHOOSE_FACTIONS`, including the zero-agency steps that flash past, is
- * `'faction'` — a BASE game never sees `'leadership'` because the engine never opens the step.
+ * `'faction'` — a BASE game never sees `'leadership'` because the engine never opens a roster.
  */
 export type PickerMode = 'faction' | 'leadership'
 
@@ -67,6 +73,14 @@ export const FACTION_STATUS_WAITING: PickerStatus = {
  *  frame carries no current-chooser field (docs §14.1), and a guessed name would be a lie. */
 export function factionStatus(myTurn: boolean): PickerStatus {
   return myTurn ? FACTION_STATUS_YOUR_TURN : FACTION_STATUS_WAITING
+}
+
+/** The leadership surface's own title, which is also the `aria-label` the picker dialog announces
+ *  — spelled once, here with the rest of the picker's copy, so the surface and the dialog around it
+ *  can never name different stages. The stage is the roster's (`LeadershipChoiceInfo.stage`): the
+ *  same surface serves the Stage I choice at Setup and the Stage II/III ones at Regrouping. */
+export function leadershipSelectTitle(stage: Stage): string {
+  return `Choose your Stage ${stage} Leadership card`
 }
 
 export const LEADERSHIP_STATUS_CHOOSE: PickerStatus = {

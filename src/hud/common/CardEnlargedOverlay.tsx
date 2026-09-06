@@ -134,6 +134,7 @@ export function CardEnlargedOverlay({
   rect,
   onPointerEnter,
   onPointerLeave,
+  onClick,
 }: {
   id: CardId
   anchor?: CardEnlargeAnchor
@@ -149,6 +150,13 @@ export function CardEnlargedOverlay({
   rect?: EnlargedRect
   onPointerEnter?: () => void
   onPointerLeave?: () => void
+  /** Clicking the enlarged card itself. `undefined` (the default) leaves the overlay inert to
+   *  clicks, which is what every caller that opens it from a hover wants. A caller whose display is
+   *  opened by a CLICK passes one, because a thing you opened by tapping has to close by tapping it
+   *  again — `hud/combat/CombatCardPreview.tsx` is the first (issue #66). The overlay stays
+   *  presentation-only: it neither knows nor decides what closing means, it only forwards the
+   *  press. */
+  onClick?: () => void
 }) {
   const cardDef = useGameStore((s) => s.catalog.cards[id])
   const popLayer = usePopLayer()
@@ -170,6 +178,7 @@ export function CardEnlargedOverlay({
       style={style}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
+      onClick={onClick}
     >
       {face.kind === 'art' ? (
         // The enlarge is the LARGE end of the range and the one surface the card scans are sized

@@ -22,14 +22,22 @@
  *   `hovered[side]`, not to a forced `null`); clicking any OTHER card of this side (including when
  *   nothing is locked yet) replaces `locked[side]` with it. **The other side's `locked`/`hovered`
  *   are never read or written** — both setters update exactly one side's slot in one `set()`.
+ * - `dismiss(side)` — the prominent display's OWN close, wired to a click on the big card itself
+ *   (`CombatCardPreview.tsx`). It clears `locked[side]` AND `hovered[side]`, which is the whole
+ *   difference from `toggleLocked`: the fall-back-to-`hovered` rule is right for un-locking a card
+ *   in the row (the pointer is still on it, so the hover preview should return) and wrong for
+ *   closing the display (the player asked for it to go). On touch it is the difference between
+ *   working and not working at all — the tap that opens the display sets `hovered` on the way in
+ *   and no `pointerout` ever follows, so a `locked`-only clear would leave the same card on screen.
  *
- * ⚠ Both setters are a no-op when the value is unchanged — return the same state object so
+ * ⚠ Every action here is a no-op when nothing would change — it returns the same state object so
  * zustand's `Object.is` skips the notification, the same discipline `combatDragStore.setHoveredSlotId`
  * already has and has a `toBe` test for. `setHovered` needs this for real: R3F's pointer-over/out can
  * repeat the same id across renders. `toggleLocked`'s two branches always produce a value distinct
  * from the current one by construction (clearing what's already set, or setting something that
- * wasn't already it) — the guard is kept anyway, both for defence and so the two setters read as the
- * same discipline. Nothing in this feature may read the pointer in `useFrame`.
+ * wasn't already it) — the guard is kept anyway, both for defence and so all three read as the same
+ * discipline; `dismiss` on an already-closed side is the one case that genuinely repeats.
+ * Nothing in this feature may read the pointer in `useFrame`.
  */
 import { create } from 'zustand'
 import type { CardId } from '../../engine/types'
@@ -49,6 +57,17 @@ export const useCombatCardPreviewStore = create<CombatCardPreviewState>((set, ge
     const next = current === id ? null : id
     if (next === current) return
     set((state) => ({ locked: { ...state.locked, [side]: next } }))
+  },
+
+  dismiss: (side) => {
+    const state = get()
+    // Same no-op-when-unchanged discipline as the two setters above, over both slots at once:
+    // dismissing a side that is already closed must not notify.
+    if (state.locked[side] === null && state.hovered[side] === null) return
+    set((s) => ({
+      locked: { ...s.locked, [side]: null },
+      hovered: { ...s.hovered, [side]: null },
+    }))
   },
 }))
 

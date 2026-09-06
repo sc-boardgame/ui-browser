@@ -163,3 +163,55 @@ describe('toggleLocked — click semantics, verbatim from the ask', () => {
     expect(useCombatCardPreviewStore.getState().hovered.viewer).toBe(CARD_B)
   })
 })
+
+/**
+ * Issue #66 — *"In combat ui, clicking the prominent view of a card should close the prominent
+ * view again."* The display is opened by a tap on a small card in the row and covers most of a
+ * phone screen, so the card that would close it is underneath the thing covering it.
+ */
+describe('dismiss — the prominent display closes itself', () => {
+  it('closes the side outright: nothing selected afterwards', () => {
+    useCombatCardPreviewStore.getState().toggleLocked('viewer', CARD_A)
+    useCombatCardPreviewStore.getState().dismiss('viewer')
+    expect(selectPreview(useCombatCardPreviewStore.getState(), 'viewer')).toBeNull()
+  })
+
+  it('clears `hovered` too — a `locked`-only clear would re-open the same card on touch', () => {
+    // The touch sequence exactly: the finger emits `pointerover` (hover set) and then `click`
+    // (lock set), and no `pointerout` ever follows. `toggleLocked` alone falls back to `hovered`,
+    // which still holds this card — the display would not move.
+    useCombatCardPreviewStore.getState().setHovered('viewer', CARD_A)
+    useCombatCardPreviewStore.getState().toggleLocked('viewer', CARD_A)
+    useCombatCardPreviewStore.getState().toggleLocked('viewer', CARD_A)
+    expect(selectPreview(useCombatCardPreviewStore.getState(), 'viewer')).toBe(CARD_A)
+
+    useCombatCardPreviewStore.getState().dismiss('viewer')
+    expect(useCombatCardPreviewStore.getState().hovered.viewer).toBeNull()
+    expect(useCombatCardPreviewStore.getState().locked.viewer).toBeNull()
+  })
+
+  it('never touches the other side — asserted by reference', () => {
+    useCombatCardPreviewStore.getState().setHovered('opponent', CARD_C)
+    useCombatCardPreviewStore.getState().toggleLocked('opponent', CARD_B)
+    const hoveredBefore = useCombatCardPreviewStore.getState().hovered
+    const lockedBefore = useCombatCardPreviewStore.getState().locked
+
+    useCombatCardPreviewStore.getState().toggleLocked('viewer', CARD_A)
+    useCombatCardPreviewStore.getState().dismiss('viewer')
+
+    expect(useCombatCardPreviewStore.getState().hovered.opponent).toBe(hoveredBefore.opponent)
+    expect(useCombatCardPreviewStore.getState().locked.opponent).toBe(lockedBefore.opponent)
+    expect(selectPreview(useCombatCardPreviewStore.getState(), 'opponent')).toBe(CARD_B)
+  })
+
+  it('is a no-op on an already-closed side — same state object, no subscriber call', () => {
+    const before = useCombatCardPreviewStore.getState()
+    const listener = vi.fn()
+    const unsubscribe = useCombatCardPreviewStore.subscribe(listener)
+    useCombatCardPreviewStore.getState().dismiss('viewer')
+    unsubscribe()
+    expect(listener).not.toHaveBeenCalled()
+    expect(useCombatCardPreviewStore.getState().hovered).toBe(before.hovered)
+    expect(useCombatCardPreviewStore.getState().locked).toBe(before.locked)
+  })
+})

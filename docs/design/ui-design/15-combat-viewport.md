@@ -527,7 +527,17 @@ only the "where" step, never a second implementation of "how many, which ones."
 ### 15.10 The card preview
 
 Two independent per-side slots (`hud/combat/combatCardPreviewStore.ts`): hover shows a card, a
-click locks it (released by clicking the same card again or another face-up card on the same side).
+click locks it (released by clicking the same card again or another face-up card on the same side),
+and **clicking the enlarged card itself closes that side** — `dismiss(side)`, wired from
+`CombatCardPreview.tsx` through `CardEnlargedOverlay`'s optional `onClick`. The display is opened by
+a tap on a card in the row and covers most of a phone screen, so the card that would otherwise close
+it is underneath the thing covering it (issue #66). `dismiss` clears `locked` **and** `hovered` for
+the side, which is what separates it from `toggleLocked`: falling back to `hovered` is right for
+un-locking a card in the row (the pointer is still on it) and wrong for closing the display — and on
+touch it is the difference between working and not working, since the tap that opens the display
+sets `hovered` on the way in and no `pointerout` ever follows. The other side is never touched, by
+any of the three actions.
+
 The store lives beside the viewport rather than on `combatStore` — a hover isn't a battle fact — and
 is plain zustand rather than React context, since the trigger sits inside `<Canvas>` while the
 overlay renders in the DOM. `combatCardPreviewLayout.ts` (pure, DOM-free) pins each side's preview

@@ -369,10 +369,11 @@ does. **A rejected submit rolls nothing back**, because nothing was taken away: 
 not client state, and on a rejection it simply keeps rendering, because `legal` still offers it.
 
 The staging area is mounted unconditionally by `HudOverlay.tsx` and self-gates to `null` on a
-presence check over `legal` — "is the server offering a `GainUnitsChoice` for the card the tray has
-selected, and for which printed branches" — never a frame field, never a phase test. There is no
-`openStaging()` anywhere in this repo; "open" is a consequence of selecting the right card, exactly
-as R4d describes.
+presence check over `legal` — "is the server offering a `GainUnitsChoice` (or a
+`GainTransportsChoice`) for the card the tray has selected, and for which printed branches" — never
+a frame field, never a phase test. There is no `openStaging()` anywhere in this repo; "open" is a
+consequence of selecting the right card, exactly as R4d describes. That same predicate is what two
+other surfaces read to get out of its way — §16.6.4.
 
 #### 16.6.2 Q2, closed — and closed better than the plan expected
 
@@ -427,6 +428,37 @@ the one thing the tray selection already did — the exact defect this fix remov
 stone toward eventually giving it a button. The taxonomy itself (18 designs bucket A, 6 bucket B, 14
 bucket C) is unchanged by the fix; only the UI plan for these five designs changed, from a console
 redirect to a correct, silent hand-off.
+
+#### 16.6.4 While the staging panel is up, it is the only surface
+
+The panel stages two kinds of gift: a **unit** tile per offered `GainUnitsChoice` branch, and — for
+a `GainTransportsChoice` — one **transport** tile, dragged onto a route instead of an area. Both can
+be present at once (Invasion Preparation's "pick either"), and Emergency Rerouting reaches the
+transport tile only after its branch step has been answered with "gain a new one".
+
+Three surfaces have to agree about whether that panel is on screen:
+
+| surface | what it does when the panel is up |
+|---|---|
+| `hud/event/EventCardStaging.tsx` | renders — this is the panel |
+| `hud/event/EventCardTray.tsx` | hides the card row, so the panel is not drawn over it |
+| `live/hud/CommandsArea.tsx` | renders **no** event-card options row |
+
+All three read the one predicate, `useEventCardStagingOpen()` (`src/live/liveReact.ts` — the union of
+`useGrantedUnitOffers().length > 0` and `useEventCardTransportGainInfo() !== null`), so they cannot
+disagree. The rule the bar's silence expresses is the governing one this whole feature derives from:
+once the panel is up the **input surface is the panel**, and whatever the bar was showing for the
+same card is either a hint the panel already gives or a set of branch buttons already answered — a
+second surface competing with the one being used (README D1/D2, §16.3). Two surfaces reading only
+the unit half of that predicate is how the button area came to sit under an open transport staging
+area (issue #53).
+
+Suppressing the bar also removes the `target`/`branch` plans' Cancel row, which is why the panel's
+own `×` performs the identical `clearSelection` — one way back, on the surface the player is
+actually looking at. That single store write un-hides the tray and clears any composition through
+`EventCardTray`'s existing effects, so there is no second lifetime to keep in step. It is the one
+exit: `eventCardTrayToggleVisible` is false while a card is selected, and the `←` Back button that
+once sat beside the `×` doing the same thing is gone.
 
 ### 16.7 M8 — the two designated cuts
 

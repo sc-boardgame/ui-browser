@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PendingLeadershipChoice, PlayerView as WirePlayerView } from 'sc-console/core'
 import { sampleWireView } from './projection/__fixtures__/sampleWireView'
 import {
+  CHOOSE_LEADERSHIP_CARDS,
   CHOOSE_STAGE_I_LEADERSHIP_CARDS,
   isBroodWarRuleset,
   leadershipChoiceInfo,
@@ -28,6 +29,27 @@ function setupView(
     ...view,
     ...over,
     state: { ...view.state, ...(over.state ?? {}), flow: { ...view.state.flow, stack: [frame] } },
+  } as unknown as WirePlayerView
+}
+
+/** The same view re-topped with a Regrouping frame — where the Stage II/III choices live
+ *  (`REGR-BW-107`). Only the fields this module reads are spelled out; the rest of
+ *  `RegroupingFrame` is irrelevant to it. */
+function regroupingView(
+  step: string,
+  pending: PendingLeadershipChoice | null,
+): WirePlayerView {
+  const view = sampleWireView()
+  const frame = {
+    '@kind': 'RegroupingFrame',
+    step,
+    owesDiscard: [],
+    pendingStrategyChoices: [],
+    pendingLeadershipChoice: pending,
+  }
+  return {
+    ...view,
+    state: { ...view.state, flow: { ...view.state.flow, stack: [frame] } },
   } as unknown as WirePlayerView
 }
 
@@ -58,6 +80,42 @@ describe("pendingLeadershipChoice — the top SetupFrame's open roster", () => {
         state: { ...sampleWireView().state, flow: { ...sampleWireView().state.flow, stack: [] } },
       }),
     ).toBeNull()
+  })
+})
+
+describe('pendingLeadershipChoice — the Stage II/III roster on the RegroupingFrame', () => {
+  it('reads the roster off the top RegroupingFrame at CHOOSE_LEADERSHIP_CARDS', () => {
+    const stage2 = { ...OPEN, stage: 'II' as const }
+    expect(pendingLeadershipChoice(regroupingView(CHOOSE_LEADERSHIP_CARDS, stage2))).toEqual(stage2)
+  })
+
+  it('carries the stage through verbatim — the roster is the only thing that says which choice is open', () => {
+    for (const stage of ['I', 'II', 'III'] as const) {
+      const info = leadershipChoiceInfo(regroupingView(CHOOSE_LEADERSHIP_CARDS, { ...OPEN, stage }))!
+      expect(info.stage).toBe(stage)
+    }
+  })
+
+  it('summarizes a Regrouping roster exactly as it does a Setup one', () => {
+    const info = leadershipChoiceInfo(
+      regroupingView(CHOOSE_LEADERSHIP_CARDS, {
+        ...OPEN,
+        stage: 'III',
+        awaiting: ['kerrigan'],
+        committed: [{ key: 'raynor', value: { faction: 'RAYNOR', stage: 'III', index: 0 } }],
+      }),
+    )!
+    expect(info.awaitingMe).toBe(false)
+    expect(info.myCommittedCard).toEqual({ faction: 'RAYNOR', stage: 'III', index: 0 })
+    expect(info.roster).toEqual([
+      { player: 'raynor', committed: true },
+      { player: 'kerrigan', committed: false },
+    ])
+  })
+
+  it('is null on a Regrouping frame with no roster open — every other Regrouping step', () => {
+    expect(pendingLeadershipChoice(regroupingView('RETRIEVE_WORKERS', null))).toBeNull()
+    expect(leadershipChoiceInfo(regroupingView('PLAY_EVENT_CARDS', null))).toBeNull()
   })
 })
 

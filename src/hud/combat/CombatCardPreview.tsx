@@ -6,7 +6,8 @@
  * A tiny DOM component: renders **two** `<CardEnlargedOverlay>`s, one per side, each `null` when
  * that side has nothing selected (`selectPreview(combatCardPreviewStore, side)`), positioned via
  * `combatCardPreviewLayout.ts`'s `combatCardPreviewRect`. No props — everything comes from
- * `combatCardPreviewStore` (G.5).
+ * `combatCardPreviewStore` (G.5). Clicking one closes that side (`dismiss`), which is the only
+ * behaviour this component owns; everything else about the display is the store's.
  *
  * H4: reuse `hud/common/CardEnlargedOverlay.tsx` — do not reimplement. See that component's own
  * header and `combatCardPreviewStore.ts`'s header for the full argument. This file's only job is to
@@ -27,9 +28,15 @@ const PREVIEW_SIDES: readonly CombatSide[] = ['opponent', 'viewer']
 
 function CombatCardPreviewSide({ side }: { side: CombatSide }) {
   const cardId = useCombatCardPreviewStore((s) => selectPreview(s, side))
+  const dismiss = useCombatCardPreviewStore((s) => s.dismiss)
   if (!cardId) return null
   const rect = combatCardPreviewRect(side, window.innerWidth, window.innerHeight)
-  return <CardEnlargedOverlay id={cardId} rect={rect} />
+  // [Issue #66] *"clicking the prominent view of a card should close the prominent view again."*
+  // The display opens on a tap on the small card and covers a large part of a phone screen; before
+  // this the only way to close it was finding that small card again underneath. `dismiss` rather
+  // than `toggleLocked(side, cardId)`: the latter falls back to `hovered`, which on touch still
+  // holds this very card, so the display would not have gone anywhere. See the store's header.
+  return <CardEnlargedOverlay id={cardId} rect={rect} onClick={() => dismiss(side)} />
 }
 
 export function CombatCardPreview() {

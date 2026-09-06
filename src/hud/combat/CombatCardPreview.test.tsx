@@ -121,3 +121,52 @@ describe('CombatCardPreview — H4: renders through the real CardEnlargedOverlay
     expect(overlay!.parentElement).toBe(popLayer)
   })
 })
+
+/**
+ * Issue #66 — *"clicking the prominent view of a card should close the prominent view again."*
+ * The store's own test pins the `dismiss` semantics; what is pinned HERE is the wiring a pure
+ * store test structurally cannot see — that the rendered overlay actually carries the click, and
+ * that only the clicked side goes.
+ */
+describe('CombatCardPreview — clicking the prominent view closes it (#66)', () => {
+  it('a click on the big card removes it', () => {
+    useCombatCardPreviewStore.getState().toggleLocked('viewer', CARD_VIEWER)
+    render()
+    expect(document.querySelectorAll('.hud-card-enlarged').length).toBe(1)
+
+    act(() => {
+      document.querySelector<HTMLElement>('.hud-card-enlarged')!.click()
+    })
+    expect(document.querySelectorAll('.hud-card-enlarged').length).toBe(0)
+  })
+
+  it('a display opened the way touch opens it — hover AND lock on the same card — closes too', () => {
+    useCombatCardPreviewStore.getState().setHovered('viewer', CARD_VIEWER)
+    useCombatCardPreviewStore.getState().toggleLocked('viewer', CARD_VIEWER)
+    render()
+
+    act(() => {
+      document.querySelector<HTMLElement>('.hud-card-enlarged')!.click()
+    })
+    expect(document.querySelectorAll('.hud-card-enlarged').length).toBe(0)
+  })
+
+  it('leaves the other side open', () => {
+    useCombatCardPreviewStore.getState().toggleLocked('viewer', CARD_VIEWER)
+    useCombatCardPreviewStore.getState().toggleLocked('opponent', CARD_OPPONENT)
+    render()
+
+    const viewerOverlay = Array.from(document.querySelectorAll<HTMLElement>('.hud-card-enlarged')).find(
+      (el) => el.querySelector('img')?.getAttribute('src') === '/assets/cards/combat/101.jpg',
+    )!
+    act(() => {
+      viewerOverlay.click()
+    })
+
+    const remaining = document.querySelectorAll('.hud-card-enlarged')
+    expect(remaining.length).toBe(1)
+    expect(remaining[0].querySelector('img')?.getAttribute('src')).toBe(
+      '/assets/cards/combat/102.jpg',
+    )
+  })
+})

@@ -315,8 +315,8 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   // alarm asserts. The rest are outside a battle and have no banner to appear in.
 
   // Setup / Planning surfaces of their own, mirroring their base-game counterparts above.
-  ChooseLeadershipCard: 'Setup UI of its own — the Setup picker owns the Stage I commit '
-    + '(hud/setup/LeadershipSelect.tsx); the Regrouping stages are still console-only',
+  ChooseLeadershipCard: 'picker UI of its own — hud/setup/LeadershipSelect.tsx owns every stage: '
+    + "Stage I at Setup and Stage II/III at Regrouping's CHOOSE_LEADERSHIP_CARDS step",
   PlaceInstallation: 'map gesture — Setup area click, exactly like PlaceBase',
   UseDefendOrder: 'Planning order-placement UI of its own (mirrors PlaceOrder)',
   MoveUnitForDefend: 'map gesture — unit drag into the defended area (mirrors MoveUnit)',

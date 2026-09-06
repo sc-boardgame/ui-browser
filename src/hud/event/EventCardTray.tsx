@@ -74,7 +74,7 @@ import { Card } from '../common/Card'
 import { CARD_W_EVENT_TRAY } from '../common/cardSizes'
 import {
   useEventCardHand,
-  useGrantedUnitOffers,
+  useEventCardStagingOpen,
   useSelectedEventCardUsesAnotherSurface,
   useSelectedEventCardWantsTheBoard,
 } from '../../live/liveReact'
@@ -109,11 +109,15 @@ export function EventCardTray() {
    * pushing it into the pure classifier, and for the same stated reason: the hide is a policy the
    * tray applies, not a field on the plan.
    *
-   * `useGrantedUnitOffers()` is the same hook `EventCardStaging.tsx` gates its own mounting on, so
-   * the row hides exactly when that panel appears — one fact, read the same way in both places,
-   * rather than two conditions that can disagree.
+   * `useEventCardStagingOpen()` is the same hook `EventCardStaging.tsx` gates its own mounting on,
+   * so the row hides exactly when that panel appears — one fact, read the same way in both places,
+   * rather than two conditions that can disagree. **[Issue #53]** It used to be
+   * `useGrantedUnitOffers().length > 0`, only the unit half of that gate; a transport gift stages a
+   * tile too. The row happened to hide anyway for Emergency Rerouting (a `branch` plan, so
+   * `planWantsBoard` covered it) — but only by luck of the plan kind, which is exactly the kind of
+   * agreement-by-coincidence the shared hook removes.
    */
-  const stagingOpen = useGrantedUnitOffers().length > 0
+  const stagingOpen = useEventCardStagingOpen()
   const wantsBoard = planWantsBoard || stagingOpen
   /**
    * [Defect fix, live play] *"when clicking an event card to execute it … either a staging area

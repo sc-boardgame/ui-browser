@@ -133,6 +133,15 @@ const RAYNOR_DECK = [
   raynorCard(0, 'Covert Operations'),
   raynorCard(1, 'Storage Facilities', { extraChoice: 'mandatory' }),
   raynorCard(2, "Raynor's Raiders", { specialVictoryTrait: true }),
+  // Stage II carries no starting roster (`LEAD-BW-060` is Stage I only) — the same shape the real
+  // catalog publishes, so the surface is exercised against a truthful Stage II card.
+  raynorCard(0, 'The Hyperion', {
+    stage: 'II',
+    cardId: cardId(2_000_200),
+    startingUnits: [],
+    startingWorkers: 0,
+    startingTransports: 0,
+  }),
 ]
 
 const CATALOG_WITH_LEADERSHIP: Catalog = {
@@ -143,14 +152,21 @@ const CATALOG_WITH_LEADERSHIP: Catalog = {
     ...Object.fromEntries(
       RAYNOR_DECK.map((c) => [
         c.cardId,
-        { id: c.cardId, name: c.name, art: `/assets/cards/leadership/jimraynor/1-${c.index}.jpg` },
+        {
+          id: c.cardId,
+          name: c.name,
+          art: `/assets/cards/leadership/jimraynor/${c.stage === 'I' ? 1 : 2}-${c.index}.jpg`,
+        },
       ]),
     ),
   },
   leadershipCardBacks: {
     RAYNOR: { I: '/assets/cards/leadership/jimraynor/back-1.jpg' },
     MENGSK: {},
-    KERRIGAN: { I: '/assets/cards/leadership/queenofblades/back-1.jpg' },
+    KERRIGAN: {
+      I: '/assets/cards/leadership/queenofblades/back-1.jpg',
+      II: '/assets/cards/leadership/queenofblades/back-2.jpg',
+    },
     OVERMIND: {},
     ALDARIS: {},
     TASSADAR: {},
@@ -164,6 +180,42 @@ const CATALOG_WITH_LEADERSHIP: Catalog = {
     TASSADAR: [],
   },
 }
+
+/** The SAME Brood War game, rounds later: the Stage II/III choice at Regrouping's own
+ *  `CHOOSE_LEADERSHIP_CARDS` step (`REGR-BW-107`). There is no `SetupFrame` and no `SetupStep`
+ *  anywhere in this view — the roster on the `RegroupingFrame` is the whole signal. */
+function regroupingLeadershipView(
+  stage: 'II' | 'III',
+  awaiting: string[] = ['p1', 'p2'],
+  committed: { key: string; value: { faction: string; stage: string; index: number } }[] = [],
+): WirePlayerView {
+  return {
+    player: 'p1',
+    state: {
+      ruleset: { broodWar: true, variants: [] },
+      flow: {
+        turnOrder: ['p1', 'p2'],
+        stack: [
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'CHOOSE_LEADERSHIP_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+            pendingLeadershipChoice: { stage, committed, awaiting, deferred: [], resolutions: [] },
+          },
+        ],
+      },
+      players: [{ key: 'p1', value: { id: 'p1', faction: 'RAYNOR' } }],
+    },
+  } as unknown as WirePlayerView
+}
+
+const CHOOSE_HYPERION = cmd({
+  '@type': 'ChooseLeadershipCard',
+  player: 'p1',
+  card: { faction: 'RAYNOR', stage: 'II', index: 0 },
+  resolution: null,
+})
 
 const CHOOSE_COVERT = cmd({
   '@type': 'ChooseLeadershipCard',
@@ -429,6 +481,16 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
     )
   })
 
+  it('shows only the OPEN stage\u2019s cards \u2014 the Stage II card in the same deck is not on the Stage I surface', () => {
+    seed(leadershipView(), [CHOOSE_COVERT, CHOOSE_RAIDERS])
+    mount()
+
+    const names = [
+      ...document.querySelectorAll('.leadership-select__cards .lead-card__name'),
+    ].map((n) => n.textContent)
+    expect(names).toEqual(['Covert Operations', 'Storage Facilities', "Raynor's Raiders"])
+  })
+
   it('Commit stays disabled until a choosable card is selected, then names the card', () => {
     seed(leadershipView(), [CHOOSE_COVERT, CHOOSE_RAIDERS])
     mount()
@@ -635,5 +697,88 @@ describe('<FactionPicker> — the Stage I preview row on a touchscreen', () => {
     dispatchPointer(card, 'pointerdown', { type: 'mouse' })
     advance(SELECT_PRESS_MS * 2)
     expect(useUiStore.getState().selectedCardId).toBeNull()
+  })
+})
+
+/**
+ * Issues #67/#68 — the Stage II/III choice. The roster moves to the `RegroupingFrame`
+ * (`REGR-BW-107`) and there is no `SetupStep` left to read, so before this the picker mounted on
+ * the legal-offer fallback alone and showed the FACTION surface with every faction already taken:
+ * a game that could not be advanced from the browser at all.
+ */
+describe('<FactionPicker> \u2014 the Stage II/III choice at Regrouping (REGR-BW-107)', () => {
+  beforeEach(() => {
+    useGameStore.getState().seed(NOBODY_SEATED, CATALOG_WITH_LEADERSHIP)
+  })
+
+  it('opens the LEADERSHIP surface, not the faction one, off a RegroupingFrame roster', () => {
+    seed(regroupingLeadershipView('II'), [CHOOSE_HYPERION])
+    mount()
+
+    expect(document.querySelector('.faction-picker--leadership')).not.toBeNull()
+    expect(document.querySelectorAll('.faction-tile')).toHaveLength(0)
+    expect(document.querySelector('.faction-picker')?.getAttribute('aria-label')).toBe(
+      'Choose your Stage II Leadership card',
+    )
+  })
+
+  it("shows the open stage's OWN cards and names the stage \u2014 never Stage I's", () => {
+    seed(regroupingLeadershipView('II'), [CHOOSE_HYPERION])
+    mount()
+
+    const names = [
+      ...document.querySelectorAll('.leadership-select__cards .lead-card__name'),
+    ].map((n) => n.textContent)
+    expect(names).toEqual(['The Hyperion'])
+    expect(document.querySelector('.faction-picker__title')?.textContent).toBe(
+      'Choose your Stage II Leadership card',
+    )
+    expect(document.querySelector('.leadership-select__cards')?.getAttribute('aria-label')).toBe(
+      'Stage II Leadership cards',
+    )
+  })
+
+  it('the eyebrow says Regrouping, not Setup \u2014 this choice happens rounds into the game', () => {
+    seed(regroupingLeadershipView('II'), [CHOOSE_HYPERION])
+    mount()
+
+    expect(document.querySelector('.faction-picker__eyebrow')?.textContent).toContain('Regrouping')
+    expect(document.querySelector('.faction-picker__eyebrow')?.textContent).not.toContain('Setup')
+  })
+
+  it('the offered card is choosable and Commit names it \u2014 the way out of the stuck game', () => {
+    seed(regroupingLeadershipView('II'), [CHOOSE_HYPERION])
+    mount()
+
+    const button = document.querySelector<HTMLButtonElement>('.faction-picker__action')!
+    expect(button.disabled).toBe(true)
+    act(() => {
+      document.querySelector<HTMLElement>('.leadership-select__cards .lead-card')!.click()
+    })
+    expect(button.disabled).toBe(false)
+    expect(button.textContent).toBe('Commit \u201CThe Hyperion\u201D')
+  })
+
+  it("an opponent's committed Stage II card shows their faction's STAGE II back", () => {
+    useGameStore.getState().seed(
+      {
+        ...NOBODY_SEATED,
+        players: [
+          {
+            ...mockPlayerView.players[0]!,
+            id: 'p2' as never,
+            heroArt: '/assets/heroes/queenofblades.png',
+          },
+        ],
+      },
+      CATALOG_WITH_LEADERSHIP,
+    )
+    seed(regroupingLeadershipView('II', ['p1']), [CHOOSE_HYPERION])
+    mount()
+
+    const back = document.querySelector<HTMLImageElement>(
+      '.leadership-select__seat--committed .hud-cardback img',
+    )
+    expect(back?.getAttribute('src')).toBe('/assets/cards/leadership/queenofblades/back-2.jpg')
   })
 })
