@@ -2056,21 +2056,37 @@ export function buildModuleRoster(modules, race): RosteredModule[]
 ```
 
 **"Max Level" is the highest level `Catalog.buildings` actually carries for that building, never a
-hard-coded 3.** `buildBuildingRoster` groups `Catalog.buildings` (already catalog-wide —
-`projectBuildingCatalog`'s own header: *"a flat, total re-keying of `catalog.raw.buildings` — every
-entry is kept"*) by `(race, printedName)`, one group per `tracks` entry (so the tile inherits its
-`BuildingTrackId` for the `buildingLevels` lookup without needing a `track` field on
-`BuildingCatalogEntry` itself). `builtLevel + 1` selects the tile shown; when no such level exists
-in the group, the tile shows the group's own highest level instead, `maxed: true`, `cost: undefined`
-— never a fabricated `0/0`. Robotics Bay/Queen's Nest/Spire max at 2, everything else at 3, and the
-function never assumes otherwise; a `builtLevel` already past the highest known level (should not
-happen for a real catalog) degrades to `maxed` against that highest level rather than throwing.
+hard-coded 3.** `buildBuildingRoster` groups `Catalog.buildings` by `(race, printedName)`, one group
+per `tracks` entry (so the tile inherits its `BuildingTrackId` for the `buildingLevels` lookup
+without needing a `track` field on `BuildingCatalogEntry` itself). `builtLevel + 1` selects the tile
+shown; when no such level exists in the group, the tile shows the group's own highest level instead,
+`maxed: true`, `cost: undefined` — never a fabricated `0/0`. Robotics Bay/Queen's Nest/Spire max at
+2, everything else at 3, and the function never assumes otherwise; a `builtLevel` already past the
+highest known level (should not happen for a real catalog) degrades to `maxed` against that highest
+level rather than throwing.
+
+**That search needs one printing per level, and `projectCatalog.ts` is what guarantees it.** The
+catalog is ruleset-neutral: it carries both printings of every component, and a Brood War building
+*replaces* a base level rather than extending the track (`SET-BW-007`), so `terran_starport_2`
+(`BASE_ONLY`) and `terran_starport_2_bw` (`BROOD_WAR_ONLY`) share a race, a printed name and a
+level. `projectBuildingCatalog` therefore filters by the running game's `ruleset.broodWar`
+(`availableUnder`, the same predicate `projectBuildTracks` applies to the track projection), leaving
+exactly one entry per triple. Without it the group above held two level-2 candidates and took
+whichever the catalog listed first — the base one — so a Brood War game's Buildings page offered a
+`buildingDefId` no legal `PurchaseBuildingOrModule` would ever name: a tile that looked normal,
+dragged normally, and then did nothing on release, because `matchPurchaseBuildingOrModule` found no
+candidate (issue #65). The disambiguation lives in the projection rather than in each caller,
+because a `Catalog.buildings` holding one printing per component is what every reader of it already
+assumes.
 
 **Modules need no per-race special-casing at all.** `buildModuleRoster` filters `Catalog.modules` to
 `race`, full stop. Zerg's absent Supply module (`MOD-BG-020`) falls out automatically, because the
 real catalog never defines one for Zerg in the first place — `catalog.modules` simply has no
 `'zerg:SUPPLY'` entry to iterate. Writing a "skip Zerg Supply" branch would have been exactly the
-client-side special case doc 12 §4 rules out; the fix is that there is no branch.
+client-side special case doc 12 §4 rules out; the fix is that there is no branch. `Catalog.modules`
+carries the same `availableUnder` filter as the buildings map — no two module entries ever collide
+on their `(race, type)` key, so nothing there can pick the wrong printing, but a base game must not
+be shown the three Brood War module types as purchasable.
 
 **The draggability rule mirrors page 1's `inventoryUnitDraggability` on purpose, including the
 one-argument-key trick.** `inventoryBuildingDraggability({ maxed })` cannot see `legal` — there is no

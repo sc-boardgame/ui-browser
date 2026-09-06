@@ -75,7 +75,7 @@ that from a related but different empty-set case (e.g. §14.6's z-axis "route re
 This is why a `SetupFrame` field for "current placer" was deliberately **not** requested upstream —
 the presence check is already correct and cannot drift out of sync with the engine's own rule.
 
-### 14.2 The Setup picker — factions, then Stage I Leadership cards
+### 14.2 The picker — factions, then Leadership cards
 
 `src/hud/setup/` — `FactionPicker.tsx` (the container), `FactionSelect.tsx` + `FactionRoster.tsx`
 + `FactionDetail.tsx` (the faction surface), `LeadershipSelect.tsx` + `LeadershipCard.tsx` (the
@@ -85,8 +85,16 @@ leadership surface), `PickerHeader.tsx` (the header both share), `FactionPicker.
 `leadershipCardSizes.ts`, `factionCopy.ts`. One full-screen, non-dismissible surface
 (`position: fixed; inset: 0`, `z-index: 35` — under the pop layer at 40 where the console lives, the
 live toasts at 60 and the menu at `--z-menu`, so the console stays reachable throughout) that
-carries a game from "which faction am I?" through, under Brood War, "which Stage I Leadership card
-do I start with?", then disappears on its own when Setup moves on to `DRAW_PLANETS`.
+carries a game from "which faction am I?" through, under Brood War, "which Leadership card do I
+take for this stage?", then disappears on its own when the choice it is serving closes.
+
+Its name is historical: it is the faction picker **and** the Leadership picker, and the Leadership
+half is not confined to Setup. The engine asks the same question three times — Stage I during Setup
+(`SET-BW-075`) and Stage II/III during a Regrouping phase, rounds later, at that phase's own
+`CHOOSE_LEADERSHIP_CARDS` step (`REGR-BW-107`, folded between `RETRIEVE_WORKERS` and
+`GAIN_CONQUEST_POINTS` in the round where a new game stage is reached, and skipped in every other
+round per `LEAD-BW-030`). One surface serves all three; **which stage is being chosen is the open
+roster's own `stage` field**, never the frame kind and never the step.
 
 Screenshots of the shipped surface, taken against a real two-seat Brood War game on a desktop
 (1440×900, 1280×720) and a landscape phone (852×393, 740×360), are in
@@ -97,18 +105,21 @@ Screenshots of the shipped surface, taken against a real two-seat Brood War game
 `FactionPicker` is mounted **unconditionally** by `HudOverlay` (the `BuildOverlay` discipline: a
 component that must observe a step transition cannot be mounted behind that step) and renders `null`
 unless `useFactionPickerActive()` (`src/live/liveReact.ts`) is true: live mode **and** the top frame
-is a `SetupFrame` at or before `CHOOSE_STAGE_I_LEADERSHIP_CARDS` in step order, **or** that frame
-carries an open Stage I roster, **or** the server is offering this seat a `ChooseFaction` or
+is a `SetupFrame` at or before `CHOOSE_STAGE_I_LEADERSHIP_CARDS` in step order, **or** the top frame
+carries an open Leadership roster, **or** the server is offering this seat a `ChooseFaction` or
 `ChooseLeadershipCard` right now. The step-order check is what keeps the surface up from the very
 first frame of a new game (`DETERMINE_FIRST_PLAYER`, before any seat's pick has been folded) across
-the zero-agency steps in between, with no unmount/remount as they flash past; the roster and
-legal-offer branches are independent so the gate cannot go stale behind the hand-copied step table.
-Mock mode never mounts anything (no mock fixture has a `SetupFrame`).
+the zero-agency steps in between, with no unmount/remount as they flash past. The roster branch is
+what mounts the surface for the Stage II/III choices at all: the roster is on a `RegroupingFrame`
+then, so there is no `SetupStep` to compare — and it is independent of the legal-offer branch so the
+gate cannot go stale behind the hand-copied step table. Mock mode never mounts anything (no mock
+fixture has a `SetupFrame`).
 
 Which surface shows is `factionPickerFlow.ts`'s `pickerMode(step, hasOpenRoster)`: `'leadership'`
-exactly when the step is `CHOOSE_STAGE_I_LEADERSHIP_CARDS` or the frame carries an open roster (the
-roster is the engine's own statement and outranks a lagging step mirror), `'faction'` otherwise. A
-base game never opens the step, so it never sees the leadership surface.
+exactly when a roster is open or the step is `CHOOSE_STAGE_I_LEADERSHIP_CARDS`, `'faction'`
+otherwise. **The roster is the load-bearing input**; the step check is belt and braces for a
+`SetupFrame` whose roster a client has not seen yet, and it is no help at all during Regrouping,
+where `step` is `null`. A base game never opens a roster, so it never sees the leadership surface.
 
 #### 14.2.2 The faction surface
 
@@ -220,13 +231,17 @@ scrolls, snapping per card.
 
 #### 14.2.4 The leadership surface
 
-Once every faction is picked the engine folds `ASSEMBLE_EVENT_DECK`, opens
-`CHOOSE_STAGE_I_LEADERSHIP_CARDS` and puts a `PendingLeadershipChoice` on the frame — `(stage,
-committed, awaiting, deferred, resolutions)`, api-reference §8.2. `src/live/setupLeadership.ts` is
-the one place that field is read: `pendingLeadershipChoice(view)` narrows it off the top
-`SetupFrame` (`sc-console/core` types it as `SetupFrame.pendingLeadershipChoice:
-PendingLeadershipChoice | null`, the server encoding the engine record generically), and
-`leadershipChoiceInfo(view)` turns it into the
+Two frames carry the roster, because the game asks the same question at two different moments. Once
+every faction is picked the engine folds `ASSEMBLE_EVENT_DECK`, opens
+`CHOOSE_STAGE_I_LEADERSHIP_CARDS` and puts a `PendingLeadershipChoice` on the **`SetupFrame`**;
+every later stage opens the same record on the **`RegroupingFrame`** at its `CHOOSE_LEADERSHIP_CARDS`
+step. The record is identical either way — `(stage, committed, awaiting, deferred, resolutions)`,
+api-reference §8.2 — and `stage` on it is what says which choice is open.
+
+`src/live/setupLeadership.ts` is the one place that field is read: `pendingLeadershipChoice(view)`
+narrows it off whichever of the two frames is on top (`sc-console/core` types both as
+`pendingLeadershipChoice: PendingLeadershipChoice | null`, the server encoding the engine record
+generically), and `leadershipChoiceInfo(view)` turns it into the
 `hud/**`-safe `LeadershipChoiceInfo`: the stage, `viewer` (`view.player`), a seating-order `roster`
 of `{player, committed}`, `awaitingMe`, and `myCommittedCard`. **Who has committed is derived from
 `awaiting`/`deferred`, never from `committed`**: `PlayerView.withoutHiddenLeadershipChoices`
@@ -239,19 +254,25 @@ inferred from the catalog, which carries the card library under both rulesets) a
 by `leadershipCardKey` — `engine/types.ts`'s one string spelling of the triple, shared by both
 sides of the boundary), `useBroodWarRuleset()`, `useLocalFaction()`.
 
-`LeadershipSelect.tsx` shows my own faction's three Stage I cards at the choice size (during this
-step a player may look at his own deck only, `LEAD-BW-090` — browsing the others happens on the
-faction surface before it), a seat roster, and the Commit button. The seat roster is one chip per
-seat in seating order with that seat's committed card as a miniature: **face-down** — the seat's own
-faction's Stage I card back (`Catalog.leadershipCardBacks`) — for everyone but me, since the server
-redacts their choice until the reveal; **face-up** for my own; an empty slot while a seat is still
-choosing. Clicking a card selects it (a ring in the faction colour; its caption's *Read card* button is how
+`LeadershipSelect.tsx` shows my own faction's cards **for the stage the roster names** at the choice
+size — three at Stage I, two at Stage II and two at Stage III (during this step a player may look at
+his own deck only, `LEAD-BW-090` — browsing the others happens on the faction surface before it) —
+a seat roster, and the Commit button. `roster.stage` is read for the deck
+(`leadershipDeck(catalog, faction, stage)`), the card backs, the title
+(`factionPickerFlow.ts`'s `leadershipSelectTitle`, which is also the dialog's `aria-label`, so the
+two can never name different stages), the card-group `aria-label`, and the eyebrow — which says
+*Setup* at Stage I and *Regrouping* at Stage II/III, because that is where the player actually is.
+Nothing here is a constant. The seat roster is one chip per seat in seating order with that seat's
+committed card as a miniature: **face-down** — the seat's own faction's card back for that stage
+(`Catalog.leadershipCardBacks`) — for everyone but me, since the server redacts their choice until
+the reveal; **face-up** for my own; an empty slot while a seat is still choosing. Clicking a card selects it (a ring in the faction colour; its caption's *Read card* button is how
 it is enlarged to read — §14.2.3); *Commit "<name>"* submits the legal `ChooseLeadershipCard` for it, verbatim
 (`handleLeadershipCardCommit` → `matchChooseLeadershipCard`, `src/live/commandBridge.ts`, a
 structural filter on the composite `LeadershipCardId`). After my commit the surface stays up with my
-card ringed and marked *Committed*, the other two receding, the header counting the seats still
-choosing; when the last seat commits the engine reveals and resolves every card
-(`LeadershipCardsRevealed`) and moves to `DRAW_PLANETS`, and the picker is gone.
+card ringed and marked *Committed*, the rest of the stage's cards receding, the header counting the
+seats still choosing; when the last seat commits the engine reveals and resolves every card
+(`LeadershipCardsRevealed`) and advances — to `DRAW_PLANETS` at Stage I, to `GAIN_CONQUEST_POINTS`
+at Stage II/III — and the picker is gone.
 
 #### 14.2.5 What is choosable, and the two cards that need more than a click
 
