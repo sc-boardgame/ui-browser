@@ -196,7 +196,7 @@ export type CombatDragPayload = CombatUnitDragPayload | CombatCardDragPayload
  * precedent. It is **not** on `combatStore` (that is wire-shaped; a hover is not a battle fact) and
  * **not** React context, because the trigger is inside the `<Canvas>` and the overlay is in the DOM.
  *
- * ⚠ **Both setters must no-op on an unchanged value** — return the same state object so zustand's
+ * ⚠ **Every action must no-op when nothing would change** — return the same state object so zustand's
  * `Object.is` skips the notification, exactly as `combatDragStore.setHoveredSlotId` already does and
  * has a `toBe` test for. R3F's `onPointerOver`/`onPointerOut` are discrete events, not per-frame, so
  * a `set` in those handlers is correct — but nothing in this feature may read the pointer in
@@ -211,4 +211,10 @@ export interface CombatCardPreviewState {
   /** Click semantics, verbatim from the ask: clicking the LOCKED card of this side clears it;
    *  clicking any other card of this side replaces it. **The other side is never touched.** */
   toggleLocked(side: CombatSide, id: CardId): void
+  /** Close this side's prominent display outright — BOTH slots, so `selectPreview` cannot fall
+   *  back to a hover and re-open what was just dismissed. Clearing only `locked` would be a
+   *  no-visible-change on a touch screen, where the tap that opened the display leaves `hovered`
+   *  set behind it (a finger emits `pointerover` before `click` and no `pointerout` after). **The
+   *  other side is never touched**, exactly as with the two setters above. */
+  dismiss(side: CombatSide): void
 }
