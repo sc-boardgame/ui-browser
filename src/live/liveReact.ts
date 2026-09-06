@@ -1701,3 +1701,61 @@ export function useStartOfBattleAbilities(): readonly StartOfBattleAbilityCard[]
 }
 
 const EMPTY_START_OF_BATTLE_ABILITIES: readonly StartOfBattleAbilityCard[] = []
+
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+// ── The event-card staging area's own "is it open?" — issue #53 ───────────────────────────────
+// APPEND-ONLY section — these two hooks and their own imports below are this fix's sole addition
+// to this file; no neighbouring hook is edited and no existing import is reordered.
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+
+import { eventCardTransportGainInfo } from './liveGestures'
+import type { EventCardTransportGainInfo } from './liveGestures'
+import { useEventCardComposeStore } from './hud/eventCardComposeStore'
+
+/**
+ * The transport-gift session for the selected event card, or `null` — the `useGrantedUnitOffers`
+ * sibling for the OTHER thing `hud/event/EventCardStaging.tsx` can stage (`GainTransportsChoice`:
+ * Invasion Preparation's transport branch, and Emergency Rerouting's "gain" branch once that branch
+ * has been chosen).
+ *
+ * Lived as a private hook inside `EventCardStaging.tsx` until this fix, for a scope reason its own
+ * comment records ("`live/liveReact.ts` is not a file this milestone owns"). It is here now because
+ * a SECOND surface has to ask the same question — see {@link useEventCardStagingOpen}.
+ *
+ * Subscribes to every fact that can change the answer, then reads it SYNCHRONOUSLY through
+ * `live/liveGestures.ts`'s `eventCardTransportGainInfo()` (hazard H7 — never cache the session
+ * itself in React state).
+ */
+export function useEventCardTransportGainInfo(): EventCardTransportGainInfo | null {
+  useLiveLegalSeq()
+  useEventCardPlayStore((s) => s.selectedCardId)
+  useEventCardComposeStore((s) => s.branch)
+  useEventCardComposeStore((s) => s.model)
+  useEventCardComposeStore((s) => s.picked)
+  return eventCardTransportGainInfo()
+}
+
+/**
+ * Whether the event-card staging panel is on screen right now — the exact condition
+ * `hud/event/EventCardStaging.tsx` self-gates on, and the one fact three surfaces have to agree
+ * about:
+ *
+ *  - the panel itself, deciding whether to render;
+ *  - `hud/event/EventCardTray.tsx`, which hides the card row so the panel is not drawn over it;
+ *  - `live/hud/CommandsArea.tsx`, which hides the event-card options row because once the panel is
+ *    up, the INPUT SURFACE is that panel — the player drags a tile out of it onto the map.
+ *
+ * **Issue #53** is what happens when they disagree. The other two asked
+ * `useGrantedUnitOffers().length > 0` — the UNIT half of the gate — while the panel itself also
+ * opens for a transport gift. So Emergency Rerouting's "gain a transport" branch opened the staging
+ * area with the branch buttons and Cancel still sitting in the button area beneath it: *"the
+ * buttonarea should not be shown."* Both halves live here now, so a surface reading this hook
+ * cannot be right about one kind of gift and wrong about the other.
+ *
+ * `false` unconditionally in mock mode, where both underlying hooks are empty by construction.
+ */
+export function useEventCardStagingOpen(): boolean {
+  const offers = useGrantedUnitOffers()
+  const transport = useEventCardTransportGainInfo()
+  return offers.length > 0 || transport !== null
+}

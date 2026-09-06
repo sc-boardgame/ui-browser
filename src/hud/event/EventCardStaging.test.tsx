@@ -381,6 +381,18 @@ describe('<EventCardStaging> — the × returns to the card selection', () => {
     expect(closeButton()).not.toBeNull()
   })
 
+  it('does the same for a TRANSPORT gift — the case the report was actually about (#53)', () => {
+    // *"the cross in the top right should act the same as the 'cancel, choose another event card'
+    // option."* Same control, same one store write, on the panel the transport tile opens.
+    goLiveWithPlan([giftTransport(4)], INVASION_PREP)
+    mount()
+
+    const close = closeButton()
+    expect(close, 'no × on the transport staging panel').not.toBeNull()
+    act(() => close!.click())
+    expect(useEventCardPlayStore.getState().selectedCardId).toBeNull()
+  })
+
   it('is the ONLY way out — the second, redundant Back button is gone', () => {
     goLive([gift(0)])
     useEventCardPlayStore.setState({ selectedCardId: SCOUTING_PARTY })
@@ -718,6 +730,23 @@ describe('<CommandsArea> — the button area closes while the staging panel is t
     expect(container.querySelector('.live-commands__tier--event-cards')).toBeNull()
     // Nothing else is legal in this fixture, so the whole bar should be gone — the visible symptom
     // the report describes ("the button area stays open as well").
+    expect(container.querySelector('.live-commands')).toBeNull()
+  })
+
+  /**
+   * Issue #53 — *"Event card execution (gain 1 transport) still showed the button area when the
+   * staging area for drag and drop of the transport was already open."*
+   *
+   * The case the original fix missed: a TRANSPORT gift stages a tile with no `GainUnitsChoice`
+   * anywhere in `legal`, so the gate's old input (`useGrantedUnitOffers().length > 0`) was false
+   * and the bar stayed up underneath the open panel. This is the same fixture the transport-tile
+   * block above renders the panel from, so the two cannot drift.
+   */
+  it('renders no event-card options row while a TRANSPORT gift is staged', () => {
+    goLiveWithPlan([giftTransport(4)], INVASION_PREP)
+    mountCommands()
+
+    expect(container.querySelector('.live-commands__tier--event-cards')).toBeNull()
     expect(container.querySelector('.live-commands')).toBeNull()
   })
 
