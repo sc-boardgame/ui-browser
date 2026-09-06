@@ -1327,6 +1327,52 @@ describe('projectCatalog buildTracks — Brood War duplication (catalog schemaVe
     }
   })
 
+  /**
+   * Issue #65 — the same availability filter, on the OTHER map. `Catalog.buildings` used to keep
+   * every printing, which is harmless for a read by id but not for `buildingsModulesRoster.ts`'s
+   * search by `(race, printedName, level)`: that triple matched both printings and took the first,
+   * so a Brood War game's Buildings page offered `terran_barracks_2` and nothing the player dragged
+   * out of it ever matched a legal `PurchaseBuildingOrModule`.
+   */
+  it("the buildings map carries ONE printing per level — this ruleset's", () => {
+    const catalog = terranFirstTrackCatalog()
+
+    const base = projectCatalog(catalog, false).buildings
+    expect(Object.keys(base).sort()).toEqual([
+      'terran_barracks_1',
+      'terran_barracks_2',
+      'terran_barracks_3',
+    ])
+
+    const broodWar = projectCatalog(catalog, true).buildings
+    expect(Object.keys(broodWar).sort()).toEqual([
+      'terran_barracks_1',
+      'terran_barracks_2_bw',
+      'terran_barracks_3_bw',
+    ])
+  })
+
+  it('never leaves two entries sharing a (race, printedName, level) — the triple the roster searches by', () => {
+    for (const broodWar of [false, true]) {
+      const entries = Object.values(projectCatalog(terranFirstTrackCatalog(), broodWar).buildings)
+      const triples = entries.map((b) => `${b.race}|${b.printedName}|${b.level}`)
+      expect(new Set(triples).size, `broodWar=${broodWar}: ${triples.join(', ')}`).toBe(
+        triples.length,
+      )
+    }
+  })
+
+  it('keeps every building in the map too when the catalog predates schemaVersion 65', () => {
+    const raw = terranFirstTrackCatalog().raw
+    const noAvailability = {
+      ...raw,
+      buildings: raw.buildings.map(({ availability: _availability, ...rest }) => rest),
+    } as unknown as CatalogJson
+    expect(Object.keys(projectCatalog(new CatalogIndex(noAvailability), false).buildings)).toHaveLength(
+      raw.buildings.length,
+    )
+  })
+
   it('keeps every building when the catalog predates schemaVersion 65 and carries no availability', () => {
     // The tolerance `projectBuildTracks` documents: `server` may still export a pre-65 catalog.
     // An absent `availability` must read as `BOTH` (keep), never as "filtered out" — the failure

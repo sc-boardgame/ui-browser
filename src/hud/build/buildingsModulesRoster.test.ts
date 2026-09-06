@@ -155,3 +155,48 @@ describe('buildModuleRoster (doc 12 §4/§9)', () => {
     expect(roster.map((m) => m.type)).toEqual(['SUPPLY'])
   })
 })
+
+/**
+ * Issue #65 — *"Cannot build a starport via ui right now — no legal command offers it — works via
+ * console though."* This module identifies a track's next level by `(race, printedName, level)`,
+ * and the unfiltered catalog holds TWO entries for that triple under Brood War: the `BASE_ONLY`
+ * printing and the `BROOD_WAR_ONLY` one that replaces it (`SET-BW-007`). The roster took whichever
+ * came first — the base one — so the tile carried a `buildingDefId` the server never offers.
+ *
+ * The filter is `projectCatalog.ts`'s (`availableUnder`, pinned in its own test); what is pinned
+ * HERE is the consequence: given a map with one printing per level, the roster names the id that
+ * ruleset's legal `PurchaseBuildingOrModule` actually carries — and given one with two, it cannot.
+ */
+describe('buildBuildingRoster — one printing per level is a precondition, not a nicety (#65)', () => {
+  const broodWarStarports: Record<string, BuildingCatalogEntry> = {
+    starport1: building('terran_starport_1', 'Starport', 1, 1),
+    starport2bw: building('terran_starport_2_bw', 'Starport', 2, 2),
+    starport3bw: building('terran_starport_3_bw', 'Starport', 3, 3),
+  }
+
+  it("names the ruleset's own next-level id — a Brood War Starport I upgrades to the _bw level 2", () => {
+    const roster = buildBuildingRoster(broodWarStarports, tracks, { THIRD: 1 }, 'terran')
+    expect(roster.find((b) => b.printedName === 'Starport')).toEqual({
+      printedName: 'Starport',
+      buildingDefId: 'terran_starport_2_bw',
+      level: 2,
+      cost: { crystal: 2, gas: 0 },
+      maxed: false,
+    })
+  })
+
+  it('is ambiguous — and picks wrong — if both printings ever reach it, which is why the projection filters', () => {
+    const bothPrintings: Record<string, BuildingCatalogEntry> = {
+      ...broodWarStarports,
+      starport2: building('terran_starport_2', 'Starport', 2, 2),
+    }
+    const roster = buildBuildingRoster(bothPrintings, tracks, { THIRD: 1 }, 'terran')
+    // Not an assertion about which id is "right" — there is no right answer from this map alone.
+    // It documents the failure mode: the level-2 candidates are two, and only one of them is ever
+    // offered, so whichever this returns is a coin toss the player pays for.
+    expect(
+      Object.values(bothPrintings).filter((b) => b.printedName === 'Starport' && b.level === 2),
+    ).toHaveLength(2)
+    expect(roster.find((b) => b.printedName === 'Starport')!.level).toBe(2)
+  })
+})

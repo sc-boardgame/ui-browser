@@ -12,13 +12,19 @@
  * `liveStore.legal`, not through either hook, so nothing about submission changes here.
  *
  * **Neither function is a client-side rulebook** (hookup guide §3.1). Both are display
- * classifications over facts the server printed: `Catalog.buildings`/`Catalog.modules` (already
- * catalog-wide — `projectBuildingCatalog`'s own header: "a flat, total re-keying of
- * `catalog.raw.buildings` — every entry is kept") and the player's own real
- * `LocalPlayerState.buildingLevels`. Nothing here decides whether a command may be SENT, and
- * nothing here compares `inPlay` to `total` either (doc 12 §5.2's hard rule) — that pairing stays
- * entirely inside `inPlayCount.ts`; this module only ever answers "what tiles exist" and "what's
- * the next building level", never "how many do I have".
+ * classifications over facts the server printed: `Catalog.buildings`/`Catalog.modules` and the
+ * player's own real `LocalPlayerState.buildingLevels`. Nothing here decides whether a command may
+ * be SENT, and nothing here compares `inPlay` to `total` either (doc 12 §5.2's hard rule) — that
+ * pairing stays entirely inside `inPlayCount.ts`; this module only ever answers "what tiles exist"
+ * and "what's the next building level", never "how many do I have".
+ *
+ * **Those two maps carry ONE printing per component, and this module depends on it.**
+ * `projectCatalog.ts` filters both by the running game's `ruleset.broodWar` (`availableUnder`),
+ * which is what lets {@link buildBuildingRoster} identify a track's next level by
+ * `(race, printedName, level)` — under Brood War the unfiltered catalog holds two entries for that
+ * triple, a `BASE_ONLY` printing and the `BROOD_WAR_ONLY` one that replaces it (`SET-BW-007`), and
+ * this search has no way to tell them apart. Picking the wrong one produced a Buildings tile whose
+ * `buildingDefId` no legal `PurchaseBuildingOrModule` would ever name (issue #65).
  */
 import type { BuildingCatalogEntry, BuildingLevels, BuildingTrack, ModuleCatalogEntry, Race, ResourceCost } from '../../engine/types'
 import { MODULE_TYPES } from './moduleMarkerIcons'

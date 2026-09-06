@@ -338,6 +338,24 @@ function toResourceCost(cost: { mineral: number; gas: number } | undefined): Res
 }
 
 /**
+ * Whether a catalog component belongs to the ruleset this game is being played under (catalog
+ * schemaVersion 65's `availability`). The catalog is ruleset-NEUTRAL: it carries both printings,
+ * and a Brood War entry REPLACES a base level rather than extending the track (`SET-BW-007`) —
+ * Terran FIRST holds `terran_barracks_2` (`BASE_ONLY`) and `terran_barracks_2_bw`
+ * (`BROOD_WAR_ONLY`) at the same race, printed name and level. So "which of these two is the real
+ * one right now" is a question only `GameState.ruleset.broodWar` answers, and every projection
+ * that groups or looks components up by anything OTHER than their own id has to ask it.
+ *
+ * `?? 'BOTH'` is deliberate tolerance, not defensiveness: `server` may still export a
+ * pre-schema-65 catalog whose entries carry no `availability` at all, and a base game is exactly
+ * what such a payload describes — keep every entry rather than silently emptying the Inventory.
+ * Mirrors `workerAssignmentsOf`'s own pre-BW2 tolerance in `core`.
+ */
+function availableUnder(availability: string | undefined, broodWar: boolean): boolean {
+  return (availability ?? 'BOTH') !== (broodWar ? 'BASE_ONLY' : 'BROOD_WAR_ONLY')
+}
+
+/**
  * Build the build-modal's per-race `BuildingTrack[]` LIVE from `catalog.raw.buildings`: group by
  * race, then by track (`FIRST`/`SECOND`/`THIRD`), ordered by building `level` (`BLG-BG-050`'s "a
  * higher-level building's own unlock stacks with the lower level's" — the whole reason a track
@@ -368,23 +386,13 @@ function projectBuildTracks(
       .sort((a, b) => a.level - b.level)
     const tracks: BuildingTrack[] = []
     for (const track of ['FIRST', 'SECOND', 'THIRD'] as const) {
-      // Availability filter (catalog schemaVersion 65). The catalog carries BOTH rulesets'
-      // buildings, and the Brood War ones REPLACE base levels rather than extending the track
-      // (`SET-BW-007`): Terran FIRST holds `terran_barracks_2` (`BASE_ONLY`) and
-      // `terran_barracks_2_bw` (`BROOD_WAR_ONLY`) at the same level 2. Projecting both lists
-      // this game's OTHER ruleset in the Inventory — a base game offering the Medic and Valkyrie
-      // that only the Brood War barracks/starport unlock, and a Brood War game offering the
-      // families its own revision list removes. The dedup below cannot catch it: these are
-      // genuinely different units, not a re-print.
-      //
-      // `?? 'BOTH'` is deliberate tolerance, not defensiveness: `server` may still export a
-      // pre-schema-65 catalog whose buildings carry no `availability` at all, and a base game is
-      // exactly what such a payload describes — keep every entry rather than silently emptying
-      // the Inventory. Mirrors `workerAssignmentsOf`'s own pre-BW2 tolerance in `core`.
+      // Availability filter (catalog schemaVersion 65) — see `availableUnder` above. Projecting
+      // both printings would list this game's OTHER ruleset in the Inventory: a base game offering
+      // the Medic and Valkyrie that only the Brood War barracks/starport unlock, and a Brood War
+      // game offering the families its own revision list removes. The dedup below cannot catch it:
+      // these are genuinely different units, not a re-print.
       const trackBuildings = buildings.filter(
-        (b) =>
-          b.track === track &&
-          (b.availability ?? 'BOTH') !== (broodWar ? 'BASE_ONLY' : 'BROOD_WAR_ONLY'),
+        (b) => b.track === track && availableUnder(b.availability, broodWar),
       )
       if (trackBuildings.length === 0) continue
       // ⚠ Keyed by unit, not by building level. `unlocksUnits` is a LIST since the engine's
@@ -446,16 +454,30 @@ function projectRaceBuildCosts(catalog: CatalogIndex): Record<Race, RaceBuildCos
 }
 
 /**
- * The Buildings-page display map (doc 09 §3.1/§5): every catalog `BuildingDefJson`, keyed by its
- * own wire id — the SAME id `PurchaseBuildingOrModule.upgrade.id` carries, so a Buildings-page
- * tile built from a `legal` offer can look its printed name/level/cost up with one map read, no
- * derivation. Unlike `projectBuildTracks` (grouped by track, filtered to a resolvable
- * `unlocksUnit`), this is a flat, total re-keying of `catalog.raw.buildings` — every entry is kept
- * (including a level-1 starting building, never offered by `legal` but harmless to carry).
+ * The Buildings-page display map (doc 09 §3.1/§5): every catalog `BuildingDefJson` OF THIS GAME'S
+ * RULESET, keyed by its own wire id — the SAME id `PurchaseBuildingOrModule.upgrade.id` carries,
+ * so a Buildings-page tile built from a `legal` offer can look its printed name/level/cost up with
+ * one map read, no derivation. Unlike `projectBuildTracks` (grouped by track, filtered to a
+ * resolvable `unlocksUnit`), this is a flat re-keying — every surviving entry is kept, including a
+ * level-1 starting building, never offered by `legal` but harmless to carry.
+ *
+ * **The `availableUnder` filter is what makes the map's OTHER access pattern sound** (issue #65).
+ * Reads by id are unambiguous with or without it, but `buildingsModulesRoster.ts` searches this
+ * map by `(race, printedName, level)` to find the next level a track can buy — and under Brood War
+ * that triple matches TWO entries, the base printing and its Brood War replacement. It took
+ * whichever the catalog listed first, which is the base one, so the Buildings page offered
+ * `terran_starport_2` in a Brood War game: a tile that looked normal, dragged normally, and then
+ * matched no legal `PurchaseBuildingOrModule` at all, because the server only ever offers
+ * `terran_starport_2_bw`. Filtering here leaves exactly one entry per triple, so that search cannot
+ * pick the wrong printing — rather than teaching every caller to disambiguate.
  */
-function projectBuildingCatalog(catalog: CatalogIndex): Record<string, BuildingCatalogEntry> {
+function projectBuildingCatalog(
+  catalog: CatalogIndex,
+  broodWar: boolean,
+): Record<string, BuildingCatalogEntry> {
   const result: Record<string, BuildingCatalogEntry> = {}
   for (const b of catalog.raw.buildings ?? []) {
+    if (!availableUnder(b.availability, broodWar)) continue
     result[b.id] = {
       id: b.id,
       race: WIRE_RACE_TO_UI[b.race],
@@ -470,9 +492,17 @@ function projectBuildingCatalog(catalog: CatalogIndex): Record<string, BuildingC
 /** The Modules-page display map (doc 09 §3.1/§5): every catalog `ModuleDefJson`, keyed by
  *  `moduleCatalogKey(race, type)` — a `ModuleDefId` is the composite `{race, type}` the wire
  *  `Upgrade.Module.id` carries, so a bare `type` key would collide across races. */
-function projectModuleCatalog(catalog: CatalogIndex): Record<string, ModuleCatalogEntry> {
+function projectModuleCatalog(
+  catalog: CatalogIndex,
+  broodWar: boolean,
+): Record<string, ModuleCatalogEntry> {
   const result: Record<string, ModuleCatalogEntry> = {}
   for (const m of catalog.raw.modules ?? []) {
+    // Same `availableUnder` filter the buildings map applies, for the milder half of the same
+    // reason: no two module entries ever share a `(race, type)` key, so nothing here can pick the
+    // wrong printing — but the Brood War module types (Defensive, Assist, Offensive) are real
+    // catalog entries that a BASE game must not show as purchasable.
+    if (!availableUnder(m.availability, broodWar)) continue
     const race = WIRE_RACE_TO_UI[m.id.race]
     result[moduleCatalogKey(race, m.id.type)] = {
       race,
@@ -722,8 +752,8 @@ export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalo
     resourceHeaders: { ...RESOURCE_HEADERS },
     buildTracks: projectBuildTracks(catalog, broodWar),
     raceBuildCosts: projectRaceBuildCosts(catalog),
-    buildings: projectBuildingCatalog(catalog),
-    modules: projectModuleCatalog(catalog),
+    buildings: projectBuildingCatalog(catalog, broodWar),
+    modules: projectModuleCatalog(catalog, broodWar),
     unitComponentCounts: projectUnitComponentCounts(catalog),
     moduleComponentCounts: projectModuleComponentCounts(catalog),
     moduleSpaceLimit: projectModuleSpaceLimit(catalog),
