@@ -1,13 +1,18 @@
 /**
- * FactionPicker — the Setup picker: one full-screen surface that carries a game from "which faction
- * am I?" (`CHOOSE_FACTIONS`, `SET-BG-020`) through, under Brood War, "which Stage I Leadership card
- * do I start with?" (`CHOOSE_STAGE_I_LEADERSHIP_CARDS`, `SET-BW-075`). Mounted UNCONDITIONALLY by
+ * FactionPicker — the picker: one full-screen surface that carries a game from "which faction am
+ * I?" (`CHOOSE_FACTIONS`, `SET-BG-020`) through, under Brood War, every Leadership-card choice
+ * (`LEAD-BW-020`) — Stage I at Setup (`SET-BW-075`) and Stage II/III at Regrouping's own
+ * `CHOOSE_LEADERSHIP_CARDS` step (`REGR-BW-107`), rounds later. Mounted UNCONDITIONALLY by
  * `HudOverlay` (the `BuildOverlay` discipline: a component that must OBSERVE a step transition
  * cannot be mounted behind that step); renders `null` unless `useFactionPickerActive()` is true
- * (live mode AND a `SetupFrame` at or before the Stage I choice, or an open roster, or a legal
- * offer — see that hook). Re-enables `pointer-events: auto` on ITSELF (hookup guide §1.1), never on
- * `.hud-overlay`. Not dismissible — no close affordance, by design: it disappears on its own the
- * moment the step advances past what it owns.
+ * (live mode AND a `SetupFrame` at or before the Stage I choice, or an open roster on whichever
+ * frame carries one, or a legal offer — see that hook). Re-enables `pointer-events: auto` on
+ * ITSELF (hookup guide §1.1), never on `.hud-overlay`. Not dismissible — no close affordance, by
+ * design: it disappears on its own the moment the step advances past what it owns.
+ *
+ * **The name is historical.** It is the faction picker AND the Leadership picker; `pickerMode`
+ * decides which of the two surfaces is on screen, and an open roster is what says "leadership" —
+ * so the surface reaches the player during Regrouping just as it does during Setup.
  *
  * This component only COMPOSES: it reads the stores through narrow selectors and live hooks,
  * reconstructs the ui `PlayerView` shape `factionCardModels` wants, picks the surface with
@@ -33,7 +38,7 @@ import { handleFactionCardClick, handleLeadershipCardCommit } from '../../live/l
 import { factionCardModels } from './factionPickerModel'
 import { pickerMode } from './factionPickerFlow'
 import { FactionSelect } from './FactionSelect'
-import { LeadershipSelect } from './LeadershipSelect'
+import { LeadershipSelect, leadershipSelectTitle } from './LeadershipSelect'
 import './FactionPicker.css'
 
 export function FactionPicker() {
@@ -89,7 +94,9 @@ export function FactionPicker() {
       role="dialog"
       aria-modal="true"
       aria-label={
-        mode === 'faction' ? 'Choose your faction' : 'Choose your Stage I Leadership card'
+        mode === 'faction' || leadership === null
+          ? 'Choose your faction'
+          : leadershipSelectTitle(leadership.stage)
       }
     >
       <div className="faction-picker__panel">

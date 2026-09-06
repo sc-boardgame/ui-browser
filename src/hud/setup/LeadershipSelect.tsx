@@ -1,20 +1,27 @@
 /**
- * LeadershipSelect — the picker's LEADERSHIP surface (`CHOOSE_STAGE_I_LEADERSHIP_CARDS`,
- * `SET-BW-075`/`LEAD-BW-020`): my own faction's three Stage I cards — the real scanned faces, as
- * large as the screen allows, through `LeadershipCard`/`<Card>` — a seat roster showing who has
- * committed (an opponent's committed card face-DOWN, their faction's own Stage I back, since the
- * server redacts everyone else's choice until the reveal; my own face-up), and the Commit button.
- * Owns only the pointed-at card and the double-tap guard; every card's STATE and hint is
+ * LeadershipSelect — the picker's LEADERSHIP surface (`LEAD-BW-020`): my own faction's cards for
+ * the stage currently being chosen — the real scanned faces, as large as the screen allows,
+ * through `LeadershipCard`/`<Card>` — a seat roster showing who has committed (an opponent's
+ * committed card face-DOWN, their faction's own back for that stage, since the server redacts
+ * everyone else's choice until the reveal; my own face-up), and the Commit button. Owns only the
+ * pointed-at card and the double-tap guard; every card's STATE and hint is
  * `leadershipChoiceModel.ts`'s, the copy `factionPickerFlow.ts`'s, the sizes
  * `leadershipCardSizes.ts`'s. During this step a player may look at his OWN deck only
  * (`LEAD-BW-090`), which is why this surface shows one faction and offers no way to browse the
  * others — the browsing happens on the faction surface before the step.
  *
+ * **The stage is `roster.stage`, never a constant.** The same surface serves all three choices: the
+ * Stage I one at Setup (`SET-BW-075`) and the Stage II/III ones at Regrouping's
+ * `CHOOSE_LEADERSHIP_CARDS` step (`REGR-BW-107`). The engine states which is open on the roster it
+ * publishes (`live/setupLeadership.ts`), so the deck, the card backs and every line of copy here
+ * read that one field — a hard-coded `'I'` showed the Stage I cards during a Stage II choice, with
+ * a Commit button that could never match a legal command.
+ *
  * `onCommit(card)` → `live/liveGestures.ts`'s `handleLeadershipCardCommit`, the legal
  * `ChooseLeadershipCard` submitted verbatim; `false` means nothing was sent and the guard drops.
  */
 import { useEffect, useState } from 'react'
-import type { Catalog, Faction } from '../../engine/types'
+import type { Catalog, Faction, Stage } from '../../engine/types'
 import type { LeadershipChoiceInfo } from '../../live/setupLeadership'
 import { Card } from '../common/Card'
 import { CardBack } from '../common/CardBack'
@@ -34,6 +41,13 @@ import { SUBMIT_GUARD_MS } from './FactionSelect'
 
 function raceLabel(race: string): string {
   return race.charAt(0).toUpperCase() + race.slice(1)
+}
+
+/** The surface's own title, and the `aria-label` the picker dialog announces — spelled once so the
+ *  two can never name different stages. Exported for `FactionPicker.tsx`, which labels the dialog
+ *  around this surface, and for the tests that assert on it. */
+export function leadershipSelectTitle(stage: Stage): string {
+  return `Choose your Stage ${stage} Leadership card`
 }
 
 export interface LeadershipSelectProps {
@@ -64,8 +78,9 @@ export function LeadershipSelect({
   const viewport = useViewportSize()
   const cardWidth = leadershipChoiceCardWidthPx(viewport.width, viewport.height)
 
+  const stage = roster.stage
   const faction = factions.find((f) => f.faction === localFaction) ?? null
-  const deck = faction ? leadershipDeck(catalog, faction.faction, 'I') : undefined
+  const deck = faction ? leadershipDeck(catalog, faction.faction, stage) : undefined
   const cards = leadershipChoiceCards(deck ?? [], choosableKeys, roster)
   const committed = roster.myCommittedCard !== null
   const selected = cards.find((c) => c.key === pointed && c.state === 'choosable') ?? null
@@ -104,11 +119,16 @@ export function LeadershipSelect({
       ? LEADERSHIP_STATUS_CHOOSE
       : LEADERSHIP_STATUS_WAITING
 
-  const eyebrow = faction ? `Setup · ${faction.leaderName} · ${raceLabel(faction.race)}` : 'Setup'
+  // Stage I is chosen during Setup; Stage II/III are chosen inside a Regrouping phase, rounds
+  // later. The eyebrow names where the player actually is, so the surface never claims to be Setup
+  // in the middle of a game.
+  const where = stage === 'I' ? 'Setup' : 'Regrouping'
+  const eyebrow = faction ? `${where} · ${faction.leaderName} · ${raceLabel(faction.race)}` : where
   const accent = faction?.accent ?? 'var(--panel-accent)'
 
   /** A seat's committed card, as the viewer may see it: mine face-up, anyone else's face-down in
-   *  THEIR faction's Stage I back (`Catalog.leadershipCardBacks`); a seat still choosing shows an
+   *  THEIR faction's own back for this stage (`Catalog.leadershipCardBacks`); a seat still
+   *  choosing shows an
    *  empty slot. Never a guessed face. */
   const seatCard = (seat: { player: string; committed: boolean }) => {
     if (!seat.committed) return <span className="leadership-select__seat-slot" aria-hidden="true" />
@@ -116,13 +136,17 @@ export function LeadershipSelect({
       return <Card id={myCommitted.cardId} width={SEAT_CARD_WIDTH} enlargeOnHover={false} />
     }
     const seatFaction = factions.find((f) => f.takenBy === seat.player)?.faction
-    const back = seatFaction ? catalog.leadershipCardBacks?.[seatFaction]?.I : undefined
+    const back = seatFaction ? catalog.leadershipCardBacks?.[seatFaction]?.[stage] : undefined
     return <CardBack width={SEAT_CARD_WIDTH} artOverride={back} />
   }
 
   return (
     <div className="leadership-select">
-      <PickerHeader eyebrow={eyebrow} title="Choose your Stage I Leadership card" status={status} />
+      <PickerHeader
+        eyebrow={eyebrow}
+        title={leadershipSelectTitle(stage)}
+        status={status}
+      />
       <ul className="leadership-select__seats" aria-label="Players">
         {roster.roster.map((seat) => (
           <li
@@ -145,7 +169,7 @@ export function LeadershipSelect({
         <div
           className="leadership-select__cards"
           role="radiogroup"
-          aria-label="Stage I Leadership cards"
+          aria-label={`Stage ${stage} Leadership cards`}
         >
           {cards.map((card) => (
             <LeadershipCard

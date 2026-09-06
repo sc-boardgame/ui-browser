@@ -592,10 +592,14 @@ export function useFactionPickerActive(): boolean {
   // the picker again, the exact defect this widening exists to close.
   const stepOrder = top?.['@kind'] === 'SetupFrame' ? SETUP_STEP_ORDER.indexOf(top.step) : -1
   if (stepOrder !== -1 && stepOrder <= SETUP_PICKER_LAST_STEP_ORDER) return true
-  // …OR the Setup frame carries an open Stage I roster (`SET-BW-075`). Redundant with the step
-  // check whenever this file's `SETUP_STEP_ORDER` is current — kept as its own branch for the same
-  // reason the legal-offer branch below is: the roster is the engine's OWN statement that the
-  // choice is open, and it cannot go stale the way a hand-copied step table can.
+  // …OR the top frame carries an open Leadership roster. For Stage I (`SET-BW-075`) that is the
+  // same `SetupFrame` the step check above already covers, and this branch is redundant with it —
+  // kept for the same reason the legal-offer branch below is: the roster is the engine's OWN
+  // statement that the choice is open, and it cannot go stale the way a hand-copied step table
+  // can. For Stage II/III (`REGR-BW-107`) it is the ONLY branch that fires from the frame at all:
+  // the roster sits on a `RegroupingFrame` then, there is no `SetupStep` to compare, and without
+  // this the picker would only ever be mounted by the legal-offer fallback below — showing the
+  // FACTION surface, since `pickerMode` would have no roster to switch it.
   if (pendingLeadershipChoice(wireView) !== null) return true
   // …OR the server is actually offering me a `ChooseFaction` right now (decision D1: presence in
   // the legal set is the authority, and it outranks a frame field that disagrees with it). Kept as
@@ -636,7 +640,10 @@ const EMPTY_CHOOSABLE_CARDS: ReadonlySet<string> = new Set()
 
 /**
  * The Leadership cards with a legal `ChooseLeadershipCard` right now, as `leadershipCardKey`s —
- * the `useChoosableFactions` sibling for the Stage I choice (`SET-BW-075`). Built by walking the
+ * the `useChoosableFactions` sibling for the Leadership choice — Stage I at Setup
+ * (`SET-BW-075`), Stage II/III at Regrouping (`REGR-BW-107`). Every key carries the card's own
+ * stage, so nothing here filters by one: the server offers cards of the stage it has opened and no
+ * other. Built by walking the
  * cached `legal` set once and keying every offered card, so `hud/**` never touches `legal` or the
  * wire `LeadershipCardId` shape directly. Empty in mock mode, before the first live fetch, whenever
  * the roster no longer awaits this seat, and in every base game. A card whose commit needs a
@@ -658,9 +665,12 @@ export function useChoosableLeadershipCards(): ReadonlySet<string> {
 }
 
 /**
- * The open "Choose Stage I Leadership Cards" roster, summarized for `hud/**`
- * (`live/setupLeadership.ts`'s `leadershipChoiceInfo`), or `null` — no live view, no `SetupFrame`
- * on top, or no roster open on it (every base game, and every Brood War step but `SET-BW-075`).
+ * The open Leadership-card roster, summarized for `hud/**` (`live/setupLeadership.ts`'s
+ * `leadershipChoiceInfo`), or `null` — no live view, a top frame that carries no roster, or no
+ * roster open on the one that does. Covers all three choices: Stage I on the `SetupFrame`
+ * (`SET-BW-075`) and Stage II/III on the `RegroupingFrame` (`REGR-BW-107`).
+ * `LeadershipChoiceInfo.stage` says which is open, and it is the only thing that does — the frame
+ * kind says WHEN, never WHAT. `null` for every base game.
  */
 export function useLeadershipChoice(): LeadershipChoiceInfo | null {
   const live = useIsLiveMode()
