@@ -11,14 +11,23 @@ import type {
   PlayerView,
   ResolveDrawnEventCard,
 } from 'sc-console/core'
-import { buildResolutionSteps, applyResolutionStep } from './resolutionSteps'
+import {
+  buildResolutionSteps,
+  applyResolutionStep,
+  finishResolutions,
+  nextEditorStep,
+} from './resolutionSteps'
 
 // Local fixtures on purpose — mirrors this repo's own `screenBuilders.test.ts`/`screenSelection.
 // test.ts` convention (a minimal-but-structurally-complete `PlayerView`) plus a small catalog
 // builder mirroring `sc-console`'s own `resolutionEditor.test.ts` fixtures (not imported — that
 // would cross `importBoundary.test.ts`'s "never import a core test file" rule).
 
-function eventCardDef(id: number, effects: EventCardEffectJson[], printedName = 'Test Card'): EventCardDefJson {
+function eventCardDef(
+  id: number,
+  effects: EventCardEffectJson[],
+  printedName = 'Test Card',
+): EventCardDefJson {
   return {
     id,
     printedName,
@@ -47,7 +56,10 @@ function makeCatalog(eventCards: EventCardDefJson[]): CatalogIndex {
 }
 
 function makeView(
-  eventCards: { id: number; location: PlayerView['state']['eventCards'][number]['value']['location'] }[],
+  eventCards: {
+    id: number
+    location: PlayerView['state']['eventCards'][number]['value']['location']
+  }[],
   player = 'player1',
 ): PlayerView {
   return {
@@ -78,7 +90,10 @@ function makeView(
   }
 }
 
-function playEventCard(cards: number[], resolutions: { key: number; value: EventCardResolution }[] = []): PlayEventCard {
+function playEventCard(
+  cards: number[],
+  resolutions: { key: number; value: EventCardResolution }[] = [],
+): PlayEventCard {
   return { '@type': 'PlayEventCard', player: 'player1', cards, resolutions }
 }
 
@@ -88,7 +103,10 @@ function candidateFor(cards: number[], card: number, resolution: EventCardResolu
 }
 
 /** Accelerated Progress's continuation command (rulesEngine cf028d6): ONE `card`, not a batch. */
-function resolveDrawn(card: number, resolutions: { key: number; value: EventCardResolution }[] = []): ResolveDrawnEventCard {
+function resolveDrawn(
+  card: number,
+  resolutions: { key: number; value: EventCardResolution }[] = [],
+): ResolveDrawnEventCard {
   return { '@type': 'ResolveDrawnEventCard', player: 'player1', card, resolutions }
 }
 
@@ -122,7 +140,10 @@ describe('buildResolutionSteps', () => {
   it('a two-card play only steps through the card(s) that actually need a resolution', () => {
     // Card 1 needs nothing; card 2 needs a chooseRoute resolution (mirrors a Versatile-Strategy
     // two-card play mixing a no-resolution design with one that needs one).
-    const catalog = makeCatalog([eventCardDef(1, []), eventCardDef(2, [{ kind: 'DestroysTransportsOnChosenRoute' }])])
+    const catalog = makeCatalog([
+      eventCardDef(1, []),
+      eventCardDef(2, [{ kind: 'DestroysTransportsOnChosenRoute' }]),
+    ])
     const cmd = playEventCard([1, 2])
     const candidates = [candidateFor([1, 2], 2, { '@kind': 'ChooseRouteChoice', route: 5 })]
     const steps = buildResolutionSteps(cmd, candidates, makeView([]), catalog)
@@ -195,7 +216,10 @@ describe('buildResolutionSteps', () => {
     const few = [candidateFor([1], 1, { '@kind': 'ChooseRouteChoice', route: 1 })]
     const fewSteps = buildResolutionSteps(cmd, few, makeView([]), catalog)
     expect(fewSteps[0]!.models[0]!.kind).toBe('chooseRoute')
-    const fewModel = fewSteps[0]!.models[0]! as Extract<(typeof fewSteps)[0]['models'][0], { kind: 'chooseRoute' }>
+    const fewModel = fewSteps[0]!.models[0]! as Extract<
+      (typeof fewSteps)[0]['models'][0],
+      { kind: 'chooseRoute' }
+    >
     expect(fewModel.routes.items.length).toBeLessThan(fewModel.routes.total + 1)
     expect(fewModel.routes.items.length).toBe(fewModel.routes.total)
 
@@ -203,7 +227,10 @@ describe('buildResolutionSteps', () => {
       candidateFor([1], 1, { '@kind': 'ChooseRouteChoice', route: i }),
     )
     const manySteps = buildResolutionSteps(cmd, many, makeView([]), catalog)
-    const manyModel = manySteps[0]!.models[0]! as Extract<(typeof manySteps)[0]['models'][0], { kind: 'chooseRoute' }>
+    const manyModel = manySteps[0]!.models[0]! as Extract<
+      (typeof manySteps)[0]['models'][0],
+      { kind: 'chooseRoute' }
+    >
     expect(manyModel.routes.total).toBe(250)
     expect(manyModel.routes.items.length).toBe(200) // RESOLUTION_LIST_CAP
   })
@@ -213,8 +240,13 @@ describe('buildResolutionSteps', () => {
     const cmd = playEventCard([1])
     const candidates = [candidateFor([1], 1, { '@kind': 'ChooseRouteChoice', route: 3 })]
     const steps = buildResolutionSteps(cmd, candidates, makeView([]), catalog)
-    const next = applyResolutionStep(cmd, 1, steps[0]!.models[0]!, { kind: 'chooseRoute', route: 7 })
-    expect(next.resolutions).toEqual([{ key: 1, value: { '@kind': 'ChooseRouteChoice', route: 7 } }])
+    const next = applyResolutionStep(cmd, 1, steps[0]!.models[0]!, {
+      kind: 'chooseRoute',
+      route: 7,
+    })
+    expect(next.resolutions).toEqual([
+      { key: 1, value: { '@kind': 'ChooseRouteChoice', route: 7 } },
+    ])
     // The original command is untouched — pure, immutable update.
     expect(cmd.resolutions).toEqual([])
   })
@@ -266,10 +298,15 @@ describe('buildResolutionSteps — ResolveDrawnEventCard', () => {
     const cmd = resolveDrawn(1)
     const candidates = [drawnCandidateFor(1, { '@kind': 'ChooseRouteChoice', route: 3 })]
     const steps = buildResolutionSteps(cmd, candidates, makeView([]), catalog)
-    const next = applyResolutionStep(cmd, 1, steps[0]!.models[0]!, { kind: 'chooseRoute', route: 7 })
+    const next = applyResolutionStep(cmd, 1, steps[0]!.models[0]!, {
+      kind: 'chooseRoute',
+      route: 7,
+    })
     expect(next['@type']).toBe('ResolveDrawnEventCard')
     expect(next.card).toBe(1)
-    expect(next.resolutions).toEqual([{ key: 1, value: { '@kind': 'ChooseRouteChoice', route: 7 } }])
+    expect(next.resolutions).toEqual([
+      { key: 1, value: { '@kind': 'ChooseRouteChoice', route: 7 } },
+    ])
     expect(cmd.resolutions).toEqual([])
   })
 })
@@ -284,14 +321,20 @@ describe('event-card redaction (labelEventCardForViewer, the exact call Resoluti
   const catalog = makeCatalog([eventCardDef(99, [], 'Surprise Assault')])
 
   it('never names a DrawnUnread card, even to its own owner', () => {
-    const view = makeView([{ id: 99, location: { '@kind': 'DrawnUnread', player: 'player1' } }], 'player1')
+    const view = makeView(
+      [{ id: 99, location: { '@kind': 'DrawnUnread', player: 'player1' } }],
+      'player1',
+    )
     const label = labelEventCardForViewer(99, view, catalog)
     expect(label).not.toContain('Surprise Assault')
     expect(label).toBe('an unread event card (#99)')
   })
 
   it('does name a Revealed card to its owner (contrast case — not every card is hidden)', () => {
-    const view = makeView([{ id: 99, location: { '@kind': 'Revealed', player: 'player1' } }], 'player1')
+    const view = makeView(
+      [{ id: 99, location: { '@kind': 'Revealed', player: 'player1' } }],
+      'player1',
+    )
     const label = labelEventCardForViewer(99, view, catalog)
     expect(label).toContain('Surprise Assault')
   })
@@ -321,12 +364,85 @@ describe('event-card redaction (labelEventCardForViewer, the exact call Resoluti
       'player1',
     )
     const cmd = playEventCard([1])
-    const candidates = [candidateFor([1], 1, { '@kind': 'ChooseOpponentsEventCardChoice', card: 77 })]
+    const candidates = [
+      candidateFor([1], 1, { '@kind': 'ChooseOpponentsEventCardChoice', card: 77 }),
+    ]
     const steps = buildResolutionSteps(cmd, candidates, view, drawnUnreadCatalog)
     expect(steps[0]!.models[0]!.kind).toBe('chooseOpponentsEventCard')
-    const model = steps[0]!.models[0]! as Extract<(typeof steps)[0]['models'][0], { kind: 'chooseOpponentsEventCard' }>
+    const model = steps[0]!.models[0]! as Extract<
+      (typeof steps)[0]['models'][0],
+      { kind: 'chooseOpponentsEventCard' }
+    >
     for (const item of model.cards.items) {
       expect(item.label).not.toContain('Secret Sabotage')
     }
+  })
+})
+
+describe('nextEditorStep — a card that executes another one', () => {
+  const end = eventCardDef(
+    68,
+    [{ kind: 'OffersConquestPointOrExecutesAnotherEventCard', conquestPoints: 1 }],
+    'The End Draws Near',
+  )
+  const maelstrom = eventCardDef(
+    49,
+    [{ kind: 'DestroysTransportsOnChosenRoute' }],
+    'Stellar Maelstrom',
+  )
+  const catalog = makeCatalog([end, maelstrom])
+  const view = makeView([
+    { id: 68, location: { '@kind': 'Revealed', player: 'player1' } },
+    { id: 49, location: { '@kind': 'Revealed', player: 'player1' } },
+  ])
+  const executeMaelstrom = (route: number) =>
+    playEventCard(
+      [68],
+      [
+        { key: 49, value: { '@kind': 'ChooseRouteChoice', route } },
+        { key: 68, value: { '@kind': 'ExecuteAnotherEventCardChoice', card: 49 } },
+      ],
+    )
+  const offers: Command[] = [
+    playEventCard([68], [{ key: 68, value: { '@kind': 'GainConquestPointChoice' } }]),
+    executeMaelstrom(0),
+    executeMaelstrom(3),
+  ]
+
+  it('asks about the executed card after The End Draws Near picks it', () => {
+    const cmd = offers[0] as PlayEventCard
+    const first = nextEditorStep(cmd, [], offers, view, catalog)
+    expect(first?.card).toBe(68)
+    const picked = applyResolutionStep(cmd, 68, first!.models[0]!, {
+      kind: 'endDrawsNear',
+      executeCard: 49,
+    })
+    const second = nextEditorStep(picked, [68], offers, view, catalog)
+    expect(second?.card).toBe(49)
+    expect(second?.executedBy).toBe(68)
+    expect(second?.candidates).toEqual([
+      { '@kind': 'ChooseRouteChoice', route: 0 },
+      { '@kind': 'ChooseRouteChoice', route: 3 },
+    ])
+    const done = applyResolutionStep(picked, 49, second!.models[0]!, {
+      kind: 'chooseRoute',
+      route: 3,
+    })
+    expect(nextEditorStep(done, [68, 49], offers, view, catalog)).toBeUndefined()
+    const sorted = (c: PlayEventCard) => [...c.resolutions].sort((a, b) => a.key - b.key)
+    expect(sorted(finishResolutions(done, [68, 49], catalog))).toEqual(
+      sorted(offers[2] as PlayEventCard),
+    )
+  })
+
+  it('taking the conquest point drops the nested answer the representative carried', () => {
+    const rep = offers[1] as PlayEventCard
+    const first = nextEditorStep(rep, [], offers, view, catalog)
+    const cp = applyResolutionStep(rep, 68, first!.models[0]!, {
+      kind: 'endDrawsNear',
+      executeCard: null,
+    })
+    expect(nextEditorStep(cp, [68], offers, view, catalog)).toBeUndefined()
+    expect(finishResolutions(cp, [68], catalog)).toEqual(offers[0])
   })
 })

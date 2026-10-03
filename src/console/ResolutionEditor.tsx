@@ -60,12 +60,12 @@ import type {
   PlayerView,
   ResolutionModel,
   ResolutionSelection,
+  EventCardId,
   ResourceType,
   TransportId,
 } from 'sc-console/core'
-import { buildResolutionSteps, applyResolutionStep } from './resolutionSteps'
+import { applyResolutionStep, finishResolutions, nextEditorStep } from './resolutionSteps'
 import type { ResolvableEventCommand } from './resolutionSteps'
-import type { ResolutionStep } from './resolutionSteps'
 import type { EditorProps } from './editorTypes'
 
 /** A single-select `<select>` over a capped option list, always with a "— enter manually —"
@@ -132,14 +132,20 @@ function GainUnitsForm({
   const [manualArea, setManualArea] = useState(seeded?.areaIndex ?? 0)
 
   const optionIndex = optionSel !== null ? optionItems[optionSel]!.value : manualOption
-  const dest = destSel !== null ? destItems[destSel]!.value : { planet: manualPlanet, areaIndex: manualArea }
+  const dest =
+    destSel !== null ? destItems[destSel]!.value : { planet: manualPlanet, areaIndex: manualArea }
 
   return (
     <div className="dm-editor">
       <CapNotice list={model.options} />
       <label className="dm-editor-row">
         which printed option?
-        <PickList ariaLabel="option" items={optionItems} selected={optionSel} onSelect={setOptionSel} />
+        <PickList
+          ariaLabel="option"
+          items={optionItems}
+          selected={optionSel}
+          onSelect={setOptionSel}
+        />
       </label>
       {optionSel === null && (
         <label className="dm-editor-row">
@@ -155,7 +161,12 @@ function GainUnitsForm({
       <CapNotice list={model.destinations} />
       <label className="dm-editor-row">
         gain the units where?
-        <PickList ariaLabel="destination" items={destItems} selected={destSel} onSelect={setDestSel} />
+        <PickList
+          ariaLabel="destination"
+          items={destItems}
+          selected={destSel}
+          onSelect={setDestSel}
+        />
       </label>
       {destSel === null && (
         <>
@@ -177,7 +188,14 @@ function GainUnitsForm({
       <div className="dm-extras">
         <button
           className="dm-btn dm-primary"
-          onClick={() => onDone({ kind: 'gainUnits', optionIndex, planet: dest.planet, areaIndex: dest.areaIndex })}
+          onClick={() =>
+            onDone({
+              kind: 'gainUnits',
+              optionIndex,
+              planet: dest.planet,
+              areaIndex: dest.areaIndex,
+            })
+          }
         >
           Confirm
         </button>
@@ -230,7 +248,10 @@ function GainTransportsForm({
           value={manualRoute}
           onChange={(e) => setManualRoute(Number(e.target.value))}
         />
-        <button className="dm-btn" onClick={() => setSelected((prev) => new Set(prev).add(manualRoute))}>
+        <button
+          className="dm-btn"
+          onClick={() => setSelected((prev) => new Set(prev).add(manualRoute))}
+        >
           add route id
         </button>
       </div>
@@ -265,7 +286,12 @@ function DepleteAreasForm({
   onDone: (s: ResolutionSelection) => void
 }) {
   const [selected, setSelected] = useState<Set<string>>(
-    () => new Set((seed?.kind === 'depleteAreas' ? seed.areas : []).map((a) => areaKey(a.planet, a.areaIndex))),
+    () =>
+      new Set(
+        (seed?.kind === 'depleteAreas' ? seed.areas : []).map((a) =>
+          areaKey(a.planet, a.areaIndex),
+        ),
+      ),
   )
   const [manualEntries, setManualEntries] = useState<Map<string, AreaResourceCardId>>(new Map())
   const [manualPlanet, setManualPlanet] = useState('')
@@ -289,7 +315,13 @@ function DepleteAreasForm({
 
   function addManual() {
     const key = areaKey(manualPlanet, manualArea)
-    setManualEntries((prev) => new Map(prev).set(key, { '@kind': 'AreaResourceCardId', planet: manualPlanet, areaIndex: manualArea }))
+    setManualEntries((prev) =>
+      new Map(prev).set(key, {
+        '@kind': 'AreaResourceCardId',
+        planet: manualPlanet,
+        areaIndex: manualArea,
+      }),
+    )
     setSelected((prev) => new Set(prev).add(key))
   }
 
@@ -315,7 +347,11 @@ function DepleteAreasForm({
         </label>
       ))}
       <div className="dm-editor-row">
-        <input placeholder="planet id" value={manualPlanet} onChange={(e) => setManualPlanet(e.target.value)} />
+        <input
+          placeholder="planet id"
+          value={manualPlanet}
+          onChange={(e) => setManualPlanet(e.target.value)}
+        />
         <input
           className="dm-num"
           type="number"
@@ -330,7 +366,9 @@ function DepleteAreasForm({
       <div className="dm-extras">
         <button
           className="dm-btn dm-primary"
-          onClick={() => onDone({ kind: 'depleteAreas', areas: [...selected].map((k) => allByKey.get(k)!) })}
+          onClick={() =>
+            onDone({ kind: 'depleteAreas', areas: [...selected].map((k) => allByKey.get(k)!) })
+          }
         >
           Confirm
         </button>
@@ -353,7 +391,10 @@ function UndepleteAreaForm({
   const items = model.areas.items.map((a) => ({ value: a.id, label: a.label }))
   const seededArea = seed?.kind === 'undepleteArea' ? seed.area : undefined
   const seedIdx = seededArea
-    ? items.findIndex((it) => it.value.planet === seededArea.planet && it.value.areaIndex === seededArea.areaIndex)
+    ? items.findIndex(
+        (it) =>
+          it.value.planet === seededArea.planet && it.value.areaIndex === seededArea.areaIndex,
+      )
     : -1
   const [choice, setChoice] = useState<'none' | number | 'custom'>(
     seededArea == null ? 'none' : seedIdx >= 0 ? seedIdx : 'custom',
@@ -363,29 +404,49 @@ function UndepleteAreaForm({
 
   let area: AreaResourceCardId | null
   if (choice === 'none') area = null
-  else if (choice === 'custom') area = { '@kind': 'AreaResourceCardId', planet: manualPlanet, areaIndex: manualArea }
+  else if (choice === 'custom')
+    area = { '@kind': 'AreaResourceCardId', planet: manualPlanet, areaIndex: manualArea }
   else area = items[choice]!.value
 
   return (
     <div className="dm-editor">
       <CapNotice list={model.areas} />
       <label className="dm-check">
-        <input type="radio" name="undeplete" checked={choice === 'none'} onChange={() => setChoice('none')} />
+        <input
+          type="radio"
+          name="undeplete"
+          checked={choice === 'none'}
+          onChange={() => setChoice('none')}
+        />
         <span>[none — decline the undeplete]</span>
       </label>
       {items.map((it, i) => (
         <label className="dm-check" key={i}>
-          <input type="radio" name="undeplete" checked={choice === i} onChange={() => setChoice(i)} />
+          <input
+            type="radio"
+            name="undeplete"
+            checked={choice === i}
+            onChange={() => setChoice(i)}
+          />
           <span>{it.label}</span>
         </label>
       ))}
       <label className="dm-check">
-        <input type="radio" name="undeplete" checked={choice === 'custom'} onChange={() => setChoice('custom')} />
+        <input
+          type="radio"
+          name="undeplete"
+          checked={choice === 'custom'}
+          onChange={() => setChoice('custom')}
+        />
         <span>— enter manually —</span>
       </label>
       {choice === 'custom' && (
         <div className="dm-editor-row">
-          <input placeholder="planet id" value={manualPlanet} onChange={(e) => setManualPlanet(e.target.value)} />
+          <input
+            placeholder="planet id"
+            value={manualPlanet}
+            onChange={(e) => setManualPlanet(e.target.value)}
+          />
           <input
             className="dm-num"
             type="number"
@@ -395,7 +456,10 @@ function UndepleteAreaForm({
         </div>
       )}
       <div className="dm-extras">
-        <button className="dm-btn dm-primary" onClick={() => onDone({ kind: 'undepleteArea', area })}>
+        <button
+          className="dm-btn dm-primary"
+          onClick={() => onDone({ kind: 'undepleteArea', area })}
+        >
           Confirm
         </button>
       </div>
@@ -416,11 +480,14 @@ function RelocateTransportsForm({
 }) {
   const transportKey = (id: TransportId) => `${id.owner}#${id.index}`
   const seededMoves = new Map(
-    (seed?.kind === 'relocateTransports' ? seed.moves : []).map((m) => [transportKey(m.transport), m.route] as const),
+    (seed?.kind === 'relocateTransports' ? seed.moves : []).map(
+      (m) => [transportKey(m.transport), m.route] as const,
+    ),
   )
   const [choice, setChoice] = useState<Map<string, number | 'stay'>>(() => {
     const init = new Map<string, number | 'stay'>()
-    for (const t of model.transports.items) init.set(transportKey(t.id), seededMoves.get(transportKey(t.id)) ?? 'stay')
+    for (const t of model.transports.items)
+      init.set(transportKey(t.id), seededMoves.get(transportKey(t.id)) ?? 'stay')
     return init
   })
 
@@ -436,7 +503,9 @@ function RelocateTransportsForm({
       <div className="dm-hint">move up to {model.max} of your transports</div>
       <CapNotice list={model.transports} />
       <CapNotice list={model.routes} />
-      {model.transports.items.length === 0 && <div className="dm-hint">(no eligible transports offered)</div>}
+      {model.transports.items.length === 0 && (
+        <div className="dm-hint">(no eligible transports offered)</div>
+      )}
       {model.transports.items.map((t) => {
         const key = transportKey(t.id)
         return (
@@ -445,7 +514,12 @@ function RelocateTransportsForm({
             <select
               value={String(choice.get(key) ?? 'stay')}
               onChange={(e) =>
-                setChoice((prev) => new Map(prev).set(key, e.target.value === 'stay' ? 'stay' : Number(e.target.value)))
+                setChoice((prev) =>
+                  new Map(prev).set(
+                    key,
+                    e.target.value === 'stay' ? 'stay' : Number(e.target.value),
+                  ),
+                )
               }
             >
               <option value="stay">[leave in place]</option>
@@ -460,7 +534,10 @@ function RelocateTransportsForm({
       })}
       <div className="dm-tally">moving {moves.length} transport(s)</div>
       <div className="dm-extras">
-        <button className="dm-btn dm-primary" onClick={() => onDone({ kind: 'relocateTransports', moves })}>
+        <button
+          className="dm-btn dm-primary"
+          onClick={() => onDone({ kind: 'relocateTransports', moves })}
+        >
           Confirm
         </button>
       </div>
@@ -482,7 +559,9 @@ function ChooseRouteForm({
   const items = model.routes.items.map((r) => ({ value: r.id, label: r.label }))
   const seededRoute = seed?.kind === 'chooseRoute' ? seed.route : undefined
   const seedIdx = items.findIndex((it) => it.value === seededRoute)
-  const [sel, setSel] = useState<number | null>(seedIdx >= 0 ? seedIdx : items.length > 0 ? 0 : null)
+  const [sel, setSel] = useState<number | null>(
+    seedIdx >= 0 ? seedIdx : items.length > 0 ? 0 : null,
+  )
   const [manual, setManual] = useState(seededRoute ?? 0)
   const route = sel !== null ? items[sel]!.value : manual
 
@@ -496,11 +575,19 @@ function ChooseRouteForm({
       {sel === null && (
         <label className="dm-editor-row">
           route id
-          <input className="dm-num" type="number" value={manual} onChange={(e) => setManual(Number(e.target.value))} />
+          <input
+            className="dm-num"
+            type="number"
+            value={manual}
+            onChange={(e) => setManual(Number(e.target.value))}
+          />
         </label>
       )}
       <div className="dm-extras">
-        <button className="dm-btn dm-primary" onClick={() => onDone({ kind: 'chooseRoute', route })}>
+        <button
+          className="dm-btn dm-primary"
+          onClick={() => onDone({ kind: 'chooseRoute', route })}
+        >
           Confirm
         </button>
       </div>
@@ -521,12 +608,22 @@ function SwapZAxisForm({
 }) {
   const items = model.ends.items.map((e) => ({ value: e, label: e.label }))
   const seeded = seed?.kind === 'swapZAxis' ? seed : undefined
-  const idxA = items.findIndex((it) => it.value.route === seeded?.routeA && it.value.majorEnd === seeded?.routeAMajorEnd)
-  const idxB = items.findIndex((it) => it.value.route === seeded?.routeB && it.value.majorEnd === seeded?.routeBMajorEnd)
+  const idxA = items.findIndex(
+    (it) => it.value.route === seeded?.routeA && it.value.majorEnd === seeded?.routeAMajorEnd,
+  )
+  const idxB = items.findIndex(
+    (it) => it.value.route === seeded?.routeB && it.value.majorEnd === seeded?.routeBMajorEnd,
+  )
   const [selA, setSelA] = useState<number | null>(idxA >= 0 ? idxA : items.length > 0 ? 0 : null)
   const [selB, setSelB] = useState<number | null>(idxB >= 0 ? idxB : items.length > 1 ? 1 : null)
-  const [manualA, setManualA] = useState({ route: seeded?.routeA ?? 0, majorEnd: seeded?.routeAMajorEnd ?? true })
-  const [manualB, setManualB] = useState({ route: seeded?.routeB ?? 0, majorEnd: seeded?.routeBMajorEnd ?? true })
+  const [manualA, setManualA] = useState({
+    route: seeded?.routeA ?? 0,
+    majorEnd: seeded?.routeAMajorEnd ?? true,
+  })
+  const [manualB, setManualB] = useState({
+    route: seeded?.routeB ?? 0,
+    majorEnd: seeded?.routeBMajorEnd ?? true,
+  })
   const a = selA !== null ? items[selA]!.value : manualA
   const b = selB !== null ? items[selB]!.value : manualB
 
@@ -627,14 +724,16 @@ function RelocateUnitsForm({
   }
 
   const destItems = model.destinations.items.map((d) => ({ value: d, label: d.label }))
-  const seededDest = seed?.kind === 'relocateUnits' ? { planet: seed.planet, areaIndex: seed.areaIndex } : undefined
+  const seededDest =
+    seed?.kind === 'relocateUnits' ? { planet: seed.planet, areaIndex: seed.areaIndex } : undefined
   const destSeedIdx = destItems.findIndex(
     (d) => d.value.planet === seededDest?.planet && d.value.areaIndex === seededDest?.areaIndex,
   )
   const [destSel, setDestSel] = useState<number | null>(destSeedIdx >= 0 ? destSeedIdx : null)
   const [manualPlanet, setManualPlanet] = useState(seededDest?.planet ?? '')
   const [manualArea, setManualArea] = useState(seededDest?.areaIndex ?? 0)
-  const dest = destSel !== null ? destItems[destSel]!.value : { planet: manualPlanet, areaIndex: manualArea }
+  const dest =
+    destSel !== null ? destItems[destSel]!.value : { planet: manualPlanet, areaIndex: manualArea }
 
   return (
     <div className="dm-editor">
@@ -654,7 +753,12 @@ function RelocateUnitsForm({
       <CapNotice list={model.destinations} />
       <label className="dm-editor-row">
         move them where?
-        <PickList ariaLabel="destination" items={destItems} selected={destSel} onSelect={setDestSel} />
+        <PickList
+          ariaLabel="destination"
+          items={destItems}
+          selected={destSel}
+          onSelect={setDestSel}
+        />
       </label>
       {destSel === null && (
         <>
@@ -790,7 +894,9 @@ function PurchaseBuildingOrModuleForm({
     return (
       <div className="dm-editor">
         <CapNotice list={model.upgrades} />
-        {model.upgrades.items.length === 0 && <div className="dm-hint">(nothing offered to purchase)</div>}
+        {model.upgrades.items.length === 0 && (
+          <div className="dm-hint">(nothing offered to purchase)</div>
+        )}
         {model.upgrades.items.map((u, i) => (
           <label className="dm-check" key={i}>
             <input type="radio" name="upgrade" onChange={() => setPickIdx(i)} />
@@ -802,7 +908,10 @@ function PurchaseBuildingOrModuleForm({
   }
 
   const chosen = model.upgrades.items[pickIdx]!
-  const costCommand = { '@type': 'PurchaseBuildingOrModule', upgrade: chosen.upgrade } as unknown as BuildCommand
+  const costCommand = {
+    '@type': 'PurchaseBuildingOrModule',
+    upgrade: chosen.upgrade,
+  } as unknown as BuildCommand
   return (
     <InlinePaymentStep
       view={view}
@@ -811,7 +920,9 @@ function PurchaseBuildingOrModuleForm({
       canonical={chosen.payment}
       costCommand={costCommand}
       free={model.free}
-      onDone={(payment) => onDone({ kind: 'purchaseBuildingOrModule', upgrade: chosen.upgrade, payment })}
+      onDone={(payment) =>
+        onDone({ kind: 'purchaseBuildingOrModule', upgrade: chosen.upgrade, payment })
+      }
     />
   )
 }
@@ -836,7 +947,9 @@ function PurchaseTechnologyForm({
     return (
       <div className="dm-editor">
         <CapNotice list={model.techs} />
-        {model.techs.items.length === 0 && <div className="dm-hint">(nothing offered to purchase)</div>}
+        {model.techs.items.length === 0 && (
+          <div className="dm-hint">(nothing offered to purchase)</div>
+        )}
         {model.techs.items.map((t, i) => (
           <label className="dm-check" key={i}>
             <input type="radio" name="tech" onChange={() => setPickIdx(i)} />
@@ -848,12 +961,19 @@ function PurchaseTechnologyForm({
   }
 
   const chosen = model.techs.items[pickIdx]!
-  const costCommand = { '@type': 'PurchaseTechnology', techName: chosen.techName } as unknown as BuildCommand
+  const costCommand = {
+    '@type': 'PurchaseTechnology',
+    techName: chosen.techName,
+  } as unknown as BuildCommand
   return (
     <>
       {model.addOneToHandAllowed && (
         <label className="dm-check">
-          <input type="checkbox" checked={addOneToHand} onChange={(e) => setAddOneToHand(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={addOneToHand}
+            onChange={(e) => setAddOneToHand(e.target.checked)}
+          />
           <span>add one of the gained cards directly to hand?</span>
         </label>
       )}
@@ -894,7 +1014,9 @@ function ChooseOpponentsEventCardForm({
   const items = model.cards.items.map((c) => ({ value: c.id, label: c.label }))
   const seededCard = seed?.kind === 'chooseOpponentsEventCard' ? seed.card : undefined
   const seedIdx = items.findIndex((it) => it.value === seededCard)
-  const [sel, setSel] = useState<number | null>(seedIdx >= 0 ? seedIdx : items.length > 0 ? 0 : null)
+  const [sel, setSel] = useState<number | null>(
+    seedIdx >= 0 ? seedIdx : items.length > 0 ? 0 : null,
+  )
   const [manual, setManual] = useState(seededCard ?? 0)
   const card = sel !== null ? items[sel]!.value : manual
 
@@ -909,7 +1031,12 @@ function ChooseOpponentsEventCardForm({
       {sel === null && (
         <label className="dm-editor-row">
           card id
-          <input className="dm-num" type="number" value={manual} onChange={(e) => setManual(Number(e.target.value))} />
+          <input
+            className="dm-num"
+            type="number"
+            value={manual}
+            onChange={(e) => setManual(Number(e.target.value))}
+          />
         </label>
       )}
       <div className="dm-extras">
@@ -934,31 +1061,45 @@ function EndDrawsNearForm({
   onDone: (s: ResolutionSelection) => void
 }) {
   const seededCard = seed?.kind === 'endDrawsNear' ? seed.executeCard : undefined
-  const [choice, setChoice] = useState<'conquest' | number>(seededCard == null ? 'conquest' : seededCard)
+  const [choice, setChoice] = useState<'conquest' | number>(
+    seededCard == null ? 'conquest' : seededCard,
+  )
 
   return (
     <div className="dm-editor">
       {model.needingResolution.length > 0 && (
         <div className="dm-hint">
-          (not offered here — {model.needingResolution.map((c) => c.label).join(', ')} would each need a
-          resolution of their own; pick a prepared candidate from the menu instead)
+          (not offered here — {model.needingResolution.map((c) => c.label).join(', ')} would each
+          need a resolution of their own; pick a prepared candidate from the menu instead)
         </div>
       )}
       <CapNotice list={model.executable} />
       <label className="dm-check">
-        <input type="radio" name="endDrawsNear" checked={choice === 'conquest'} onChange={() => setChoice('conquest')} />
+        <input
+          type="radio"
+          name="endDrawsNear"
+          checked={choice === 'conquest'}
+          onChange={() => setChoice('conquest')}
+        />
         <span>take {model.conquestPoints} conquest point(s)</span>
       </label>
       {model.executable.items.map((c) => (
         <label className="dm-check" key={c.id}>
-          <input type="radio" name="endDrawsNear" checked={choice === c.id} onChange={() => setChoice(c.id)} />
+          <input
+            type="radio"
+            name="endDrawsNear"
+            checked={choice === c.id}
+            onChange={() => setChoice(c.id)}
+          />
           <span>execute {c.label} instead</span>
         </label>
       ))}
       <div className="dm-extras">
         <button
           className="dm-btn dm-primary"
-          onClick={() => onDone({ kind: 'endDrawsNear', executeCard: choice === 'conquest' ? null : choice })}
+          onClick={() =>
+            onDone({ kind: 'endDrawsNear', executeCard: choice === 'conquest' ? null : choice })
+          }
         >
           Confirm
         </button>
@@ -983,22 +1124,38 @@ function TokensAndTechnologyForm({
   const seeded = seed?.kind === 'tokensAndTechnology' ? seed : undefined
   const items = model.options.items.map((o) => ({ value: o, label: o.label }))
   const seedIdx = items.findIndex(
-    (it) => it.value.chosenTokenType === seeded?.chosenTokenType && it.value.takeTechnology === seeded?.takeTechnology,
+    (it) =>
+      it.value.chosenTokenType === seeded?.chosenTokenType &&
+      it.value.takeTechnology === seeded?.takeTechnology,
   )
-  const [sel, setSel] = useState<number | null>(seedIdx >= 0 ? seedIdx : items.length > 0 ? 0 : null)
-  const [manualToken, setManualToken] = useState<ResourceType | null>(seeded?.chosenTokenType ?? null)
+  const [sel, setSel] = useState<number | null>(
+    seedIdx >= 0 ? seedIdx : items.length > 0 ? 0 : null,
+  )
+  const [manualToken, setManualToken] = useState<ResourceType | null>(
+    seeded?.chosenTokenType ?? null,
+  )
   const [manualTech, setManualTech] = useState(seeded?.takeTechnology ?? true)
   const chosen =
     sel !== null
-      ? { chosenTokenType: items[sel]!.value.chosenTokenType, takeTechnology: items[sel]!.value.takeTechnology }
+      ? {
+          chosenTokenType: items[sel]!.value.chosenTokenType,
+          takeTechnology: items[sel]!.value.takeTechnology,
+        }
       : { chosenTokenType: manualToken, takeTechnology: manualTech }
 
   return (
     <div className="dm-editor">
       <CapNotice list={model.options} />
       <label className="dm-editor-row">
-        {model.technology ? `tokens, then the free technology "${model.technology}"?` : 'tokens, then the free technology?'}
-        <PickList ariaLabel="tokens and technology" items={items} selected={sel} onSelect={setSel} />
+        {model.technology
+          ? `tokens, then the free technology "${model.technology}"?`
+          : 'tokens, then the free technology?'}
+        <PickList
+          ariaLabel="tokens and technology"
+          items={items}
+          selected={sel}
+          onSelect={setSel}
+        />
       </label>
       {sel === null && (
         <>
@@ -1007,7 +1164,9 @@ function TokensAndTechnologyForm({
             <select
               aria-label="token type"
               value={manualToken ?? 'none'}
-              onChange={(e) => setManualToken(e.target.value === 'none' ? null : (e.target.value as ResourceType))}
+              onChange={(e) =>
+                setManualToken(e.target.value === 'none' ? null : (e.target.value as ResourceType))
+              }
             >
               <option value="none">— none (the card names it) —</option>
               <option value="MINERAL">MINERAL</option>
@@ -1015,13 +1174,20 @@ function TokensAndTechnologyForm({
             </select>
           </label>
           <label className="dm-check">
-            <input type="checkbox" checked={manualTech} onChange={(e) => setManualTech(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={manualTech}
+              onChange={(e) => setManualTech(e.target.checked)}
+            />
             <span>take the free technology</span>
           </label>
         </>
       )}
       <div className="dm-extras">
-        <button className="dm-btn dm-primary" onClick={() => onDone({ kind: 'tokensAndTechnology', ...chosen })}>
+        <button
+          className="dm-btn dm-primary"
+          onClick={() => onDone({ kind: 'tokensAndTechnology', ...chosen })}
+        >
           Confirm
         </button>
       </div>
@@ -1045,7 +1211,9 @@ function DefendOrderForm({
   const seedIdx = items.findIndex(
     (it) => it.value.planet === seeded?.planet && it.value.areaIndex === seeded?.areaIndex,
   )
-  const [sel, setSel] = useState<number | null>(seedIdx >= 0 ? seedIdx : items.length > 0 ? 0 : null)
+  const [sel, setSel] = useState<number | null>(
+    seedIdx >= 0 ? seedIdx : items.length > 0 ? 0 : null,
+  )
   const [manualPlanet, setManualPlanet] = useState(seeded?.planet ?? '')
   const [manualArea, setManualArea] = useState(seeded?.areaIndex ?? 0)
   const area = sel !== null ? items[sel]!.value : { planet: manualPlanet, areaIndex: manualArea }
@@ -1077,7 +1245,9 @@ function DefendOrderForm({
       <div className="dm-extras">
         <button
           className="dm-btn dm-primary"
-          onClick={() => onDone({ kind: 'defendOrder', planet: area.planet, areaIndex: area.areaIndex })}
+          onClick={() =>
+            onDone({ kind: 'defendOrder', planet: area.planet, areaIndex: area.areaIndex })
+          }
         >
           Confirm
         </button>
@@ -1106,11 +1276,14 @@ function ExecuteLeadershipCardForm({
   // Seeded placements only ever apply to the card they were seeded FOR — switching cards starts
   // that card's placements from its first offered area/figure.
   const initialPlacements = (c: typeof chosen): { area: number; figure: number }[] => {
-    const seededPlacements = seeded && c && idKey(seeded.card) === idKey(c.card) ? seeded.placements : []
+    const seededPlacements =
+      seeded && c && idKey(seeded.card) === idKey(c.card) ? seeded.placements : []
     return c
       ? Array.from({ length: c.placementCount }, (_, i) => {
           const p = seededPlacements[i]
-          const area = p ? c.areas.items.findIndex((a) => a.planet === p.planet && a.areaIndex === p.areaIndex) : -1
+          const area = p
+            ? c.areas.items.findIndex((a) => a.planet === p.planet && a.areaIndex === p.areaIndex)
+            : -1
           const figure =
             p?.destroyedForFigure != null
               ? c.figures.items.findIndex((f) => idKey(f.id) === idKey(p.destroyedForFigure))
@@ -1159,8 +1332,14 @@ function ExecuteLeadershipCardForm({
       {placements.map((p, i) => (
         <div key={i}>
           <label className="dm-editor-row">
-            {chosen.placementCount > 1 ? `${noun} ${i + 1} of ${chosen.placementCount} — which area?` : `place the ${noun} in which area?`}
-            <select aria-label={`${noun} ${i + 1} area`} value={p.area} onChange={(e) => setPlacement(i, { area: Number(e.target.value) })}>
+            {chosen.placementCount > 1
+              ? `${noun} ${i + 1} of ${chosen.placementCount} — which area?`
+              : `place the ${noun} in which area?`}
+            <select
+              aria-label={`${noun} ${i + 1} area`}
+              value={p.area}
+              onChange={(e) => setPlacement(i, { area: Number(e.target.value) })}
+            >
               {chosen.areas.items.map((a, j) => (
                 <option key={j} value={j}>
                   {a.label}
@@ -1186,7 +1365,9 @@ function ExecuteLeadershipCardForm({
           )}
         </div>
       ))}
-      {!canPlace && <div className="dm-hint">(no legal area was offered for this card's {noun})</div>}
+      {!canPlace && (
+        <div className="dm-hint">(no legal area was offered for this card's {noun})</div>
+      )}
       <div className="dm-extras">
         <button
           className="dm-btn dm-primary"
@@ -1200,7 +1381,8 @@ function ExecuteLeadershipCardForm({
                 return {
                   planet: area.planet,
                   areaIndex: area.areaIndex,
-                  destroyedForFigure: chosen.figures.items.length > 0 ? chosen.figures.items[p.figure]!.id : null,
+                  destroyedForFigure:
+                    chosen.figures.items.length > 0 ? chosen.figures.items[p.figure]!.id : null,
                 }
               }),
             })
@@ -1235,7 +1417,11 @@ function ResolutionSubForm({
     case 'none':
       // Doc 03 §3.2's own instruction: say so, don't silently succeed. `buildResolutionSteps`
       // never produces a step whose ONLY model is 'none', so reaching this is a grouping bug.
-      return <div className="dm-notice">(this branch needs no resolution — that's a grouping bug, not something to paper over)</div>
+      return (
+        <div className="dm-notice">
+          (this branch needs no resolution — that's a grouping bug, not something to paper over)
+        </div>
+      )
     case 'gainUnits':
       return <GainUnitsForm model={model} seed={seed} onDone={onDone} />
     case 'gainTransports':
@@ -1256,14 +1442,26 @@ function ResolutionSubForm({
       return (
         <>
           {free && <div className="dm-hint">{free}</div>}
-          <PurchaseBuildingOrModuleForm model={model} view={view} catalog={catalog} player={player} onDone={onDone} />
+          <PurchaseBuildingOrModuleForm
+            model={model}
+            view={view}
+            catalog={catalog}
+            player={player}
+            onDone={onDone}
+          />
         </>
       )
     case 'purchaseTechnology':
       return (
         <>
           {free && <div className="dm-hint">{free}</div>}
-          <PurchaseTechnologyForm model={model} view={view} catalog={catalog} player={player} onDone={onDone} />
+          <PurchaseTechnologyForm
+            model={model}
+            view={view}
+            catalog={catalog}
+            player={player}
+            onDone={onDone}
+          />
         </>
       )
     case 'chooseOpponentsEventCard':
@@ -1293,21 +1491,30 @@ function branchLabel(model: ResolutionModel): string {
   }
 }
 
-export function ResolutionEditor({ command, view, catalog, candidates, onConfirm, onCancel }: EditorProps) {
+export function ResolutionEditor({
+  command,
+  view,
+  catalog,
+  candidates,
+  onConfirm,
+  onCancel,
+}: EditorProps) {
   // Either resolution-bearing command opens this editor: `PlayEventCard` (a batch of `cards`) or
   // `ResolveDrawnEventCard` (rulesEngine cf028d6 — the single card Accelerated Progress drew and
   // parked, which only this command can finish). `resolutionSteps.ts` reads whichever shape it is
   // through the core's `resolvedCardsOf`, so nothing below branches on the type.
   const cmd = command as ResolvableEventCommand
-  const steps = useMemo(
-    () => buildResolutionSteps(cmd, candidates ?? [], view, catalog),
-    [cmd, candidates, view, catalog],
-  )
-  const [stepIdx, setStepIdx] = useState(0)
+  const [done, setDone] = useState<EventCardId[]>([])
   const [branchIdx, setBranchIdx] = useState(0)
   const [resolved, setResolved] = useState<ResolvableEventCommand>(cmd)
+  // One step at a time: an answer can add a step (The End Draws Near / Informant executing a card
+  // that needs its own resolution), so the walk is recomputed from what has been answered so far.
+  const step = useMemo(
+    () => nextEditorStep(resolved, done, candidates ?? [], view, catalog),
+    [resolved, done, candidates, view, catalog],
+  )
 
-  if (steps.length === 0) {
+  if (!step) {
     return (
       <div className="dm-editor">
         <div className="dm-notice">
@@ -1323,25 +1530,29 @@ export function ResolutionEditor({ command, view, catalog, candidates, onConfirm
     )
   }
 
-  const step: ResolutionStep = steps[Math.min(stepIdx, steps.length - 1)]!
   const model = step.models[Math.min(branchIdx, step.models.length - 1)]!
   const seed = seedSelection(model, step.candidates)
+  const stepIdx = done.length
 
   function advance(selection: ResolutionSelection) {
-    const next = applyResolutionStep(resolved, step.card, model, selection)
-    setResolved(next)
-    if (stepIdx + 1 < steps.length) {
-      setStepIdx(stepIdx + 1)
+    const next = applyResolutionStep(resolved, step!.card, model, selection)
+    const nextDone = [...done, step!.card]
+    if (nextEditorStep(next, nextDone, candidates ?? [], view, catalog)) {
+      setResolved(next)
+      setDone(nextDone)
       setBranchIdx(0)
     } else {
-      onConfirm(next)
+      onConfirm(finishResolutions(next, nextDone, catalog))
     }
   }
 
   return (
     <div className="dm-editor">
       <div className="dm-hint">
-        resolving {labelEventCardForViewer(step.card, view, catalog)} ({stepIdx + 1} of {steps.length})
+        resolving {labelEventCardForViewer(step.card, view, catalog)}
+        {step.executedBy !== undefined &&
+          ` (executed by ${labelEventCardForViewer(step.executedBy, view, catalog)})`}{' '}
+        (step {stepIdx + 1})
       </div>
       {step.models.length > 1 && (
         <label className="dm-editor-row">

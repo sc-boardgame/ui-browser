@@ -17,9 +17,8 @@
  * `legalSeq` race" property doc 05 asks for).
  */
 import {
-  candidateResolutionsFor,
-  resolutionModelsFor,
-  resolvedCardsOf,
+  nextResolutionStep,
+  pruneUnreachedResolutions,
   toResolution,
   withResolution,
 } from 'sc-console/core'
@@ -37,6 +36,9 @@ import type {
 
 export interface ResolutionStep {
   card: EventCardId
+  /** The card that executes this one (The End Draws Near, Informant), when it is not one of the
+   *  command's own cards. */
+  executedBy?: EventCardId
   /**
    * 1 element for every design but the two printed-OR ones (Invasion Preparation, Emergency
    * Rerouting — doc 03 §6's deviation from a single `resolutionModelFor`): the frontend picks the
@@ -78,17 +80,47 @@ export function buildResolutionSteps(
   catalog: CatalogIndex | undefined,
 ): ResolutionStep[] {
   const steps: ResolutionStep[] = []
-  const cards = resolvedCardsOf(cmd)
-  for (const card of cards) {
-    const cardCandidates = candidateResolutionsFor(candidates, cards, card, cmd['@type'])
-    const models = resolutionModelsFor(card, catalog?.eventCardDef(card), cardCandidates, {
-      view,
-      catalog,
-    }).map((model) => onlyOfferedUnitOptions(model, cardCandidates))
-    if (models.length === 1 && models[0]!.kind === 'none') continue
-    steps.push({ card, models, candidates: cardCandidates })
+  const done: EventCardId[] = []
+  for (
+    let step = nextEditorStep(cmd, done, candidates, view, catalog);
+    step;
+    step = nextEditorStep(cmd, done, candidates, view, catalog)
+  ) {
+    steps.push(step)
+    done.push(step.card)
   }
   return steps
+}
+
+/**
+ * The next card `ResolutionEditor` must ask about, given the cards already answered (`done`) and
+ * their answers on `cmd` — or `undefined` when the walk is complete. Wraps core's
+ * `nextResolutionStep`, which also follows an answered card into the card it executes (The End
+ * Draws Near → Surprise Assault, Informant → the stolen card), seeded from the offers that go with
+ * that answer.
+ */
+export function nextEditorStep(
+  cmd: ResolvableEventCommand,
+  done: readonly EventCardId[],
+  candidates: readonly Command[],
+  view: PlayerView | undefined,
+  catalog: CatalogIndex | undefined,
+): ResolutionStep | undefined {
+  const step = nextResolutionStep(cmd, done, candidates, { view, catalog, player: cmd.player })
+  if (!step) return undefined
+  const models = step.models.map((model) => onlyOfferedUnitOptions(model, step.candidates))
+  return step.executedBy === undefined
+    ? { card: step.card, models, candidates: step.candidates }
+    : { card: step.card, executedBy: step.executedBy, models, candidates: step.candidates }
+}
+
+/** The finished command: drops answers for cards the walk no longer reaches. */
+export function finishResolutions<T extends ResolvableEventCommand>(
+  cmd: T,
+  done: readonly EventCardId[],
+  catalog: CatalogIndex | undefined,
+): T {
+  return pruneUnreachedResolutions(cmd, done, catalog)
 }
 
 /**
