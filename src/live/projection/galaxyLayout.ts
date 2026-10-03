@@ -87,6 +87,8 @@ export interface ZAxisRouteEnd {
   uiPlanetId: string
   /** The PRINTED direction (local/model frame — NOT yet world-rotated) this end attaches to. */
   direction: Direction
+  /** Which end of the route this is: the major (larger) end carries a transport (`MOB-BG-110`). */
+  end: 'major' | 'minor'
 }
 
 export interface ZAxisRouteGeometry {
@@ -102,13 +104,17 @@ export interface GalaxyLayout {
   planets: ReadonlyMap<string, PlanetPlacement>
   /** One `[uiPlanetIdA, uiPlanetIdB]` per NormalRoute, in wire endpoint (a, b) order. */
   connections: [string, string][]
-  /** ui route/snap id → wire `RouteId` (normal: `route-<a>-<b>`; z-axis: `zaxis-<planet>-<d>`). */
+  /** ui route/snap id → wire `RouteId` (normal: `route-<a>-<b>`; z-axis: `zaxis-<planet>-<d>`).
+   *  A z-axis route has TWO entries here, one per end's snap id, because a player can drop or
+   *  click on either end and both must resolve to the route (sc-boardgame/ui-browser#28: a
+   *  transport dropped on the minor end used to fail with "unknown route"). */
   routeIdByUiRoute: ReadonlyMap<string, number>
-  /** wire `RouteId` → ui route/snap id (the inverse). */
+  /** wire `RouteId` → ONE ui route/snap id. Not a full inverse of `routeIdByUiRoute`: for a
+   *  z-axis route it is the MAJOR end's snap id, the one stub a transport is drawn on
+   *  (`MOB-BG-110`). Never read endpoints off it — use `zAxisRoutes` for both ends. */
   uiRouteByRouteId: ReadonlyMap<number, string>
   /** One entry per ZAxisRoute with at least one end resolved — BOTH ends' ui planet id +
-   *  printed direction (unlike `routeIdByUiRoute`/`uiRouteByRouteId` above, which only ever
-   *  carry the majorEnd snap id). Consumed by `projectView.ts` to populate each planet's
+   *  printed direction + which end it is. Consumed by `projectView.ts` to populate each planet's
    *  `PlanetState.zAxisRouteMarkers` (color assignment lives in `zAxisColors.ts`, kept out of
    *  this module since it is pure geometry, not color policy). */
   zAxisRoutes: ZAxisRouteGeometry[]
@@ -224,7 +230,7 @@ export function deriveGalaxyLayout(
     }
   }
 
-  // ── z-axis routes: majorEnd → snap id maps (unchanged), PLUS (new) both-ends geometry ──────
+  // ── z-axis routes: both ends → snap id map, majorEnd ← route id, PLUS both-ends geometry ──────
   const zAxisRoutesOut: ZAxisRouteGeometry[] = []
   for (const route of zAxisRoutes) {
     const majorUi = engineToUiPlanetId(route.majorEnd.planet)
@@ -245,11 +251,15 @@ export function deriveGalaxyLayout(
       diagnostics.push(
         `z-axis route ${route.id}: unknown minor planet '${route.minorEnd.planet}' — skipped that end`,
       )
+    } else {
+      // The minor end resolves to the same route, but only in this direction: `uiRouteByRouteId`
+      // keeps naming the major end (#28).
+      routeIdByUiRoute.set(zAxisSnapId(minorUi, SIDE_TO_DIR[route.minorEnd.side]), route.id)
     }
 
     const ends: ZAxisRouteEnd[] = []
-    if (majorUi) ends.push({ uiPlanetId: majorUi, direction: SIDE_TO_DIR[route.majorEnd.side] })
-    if (minorUi) ends.push({ uiPlanetId: minorUi, direction: SIDE_TO_DIR[route.minorEnd.side] })
+    if (majorUi) ends.push({ uiPlanetId: majorUi, direction: SIDE_TO_DIR[route.majorEnd.side], end: 'major' })
+    if (minorUi) ends.push({ uiPlanetId: minorUi, direction: SIDE_TO_DIR[route.minorEnd.side], end: 'minor' })
     if (ends.length > 0) zAxisRoutesOut.push({ id: route.id, ends })
   }
 

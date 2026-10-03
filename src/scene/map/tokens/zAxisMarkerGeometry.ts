@@ -60,6 +60,12 @@
  * the outward side. Do NOT try to mirror/decouple the digit; a mirror would flip the glyph.
  */
 import type { Direction } from '../../../engine/types'
+import { DIRECTION_AXIS, GRID_SPACING, PLANET_DISC_RADIUS, STUB_REACH } from '../../constants'
+import {
+  Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE,
+  Z_AXIS_MARKER_OUTWARD_OFFSET,
+  Z_AXIS_MARKER_SIZE,
+} from '../../sceneConstants'
 import type { Bounds, ModelTransform } from './unitModelGeometry'
 
 export type { Bounds, ModelTransform }
@@ -166,4 +172,63 @@ export function zAxisMarkerRotationY(direction: Direction): number {
   const quarterTurns = turnsBetween(BASELINE_ARROW_DIRECTION, targetArrowDirection)
   const base = quarterTurns === 0 ? 0 : -quarterTurns * (Math.PI / 2)
   return base + Z_AXIS_MARKER_YAW_ADJUSTMENT
+}
+
+// --- placement along the stub (#34 neighbour clearance) --------------------------------------
+
+/**
+ * Where a z-axis marker sits along its stub and how deep it is, planet-local.
+ *
+ * `reach` is the distance from the planet centre to the tile's centre, which is also the
+ * half-disc's dome apex (the half-disc fills the tile's planet-facing half, its flat edge toward
+ * the planet — see this file's header). `depthScale` squashes the tile along the stub only.
+ *
+ * The flat edge always sits on the same spot, `STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET -
+ * Z_AXIS_MARKER_SIZE / 2`, so the marker stays attached to the connector, and both ends of a
+ * route render the same size. When the stub points straight at a grid-adjacent planet
+ * (`facesPlanet`, #34) the marker keeps its width and attachment but is squashed along the stub
+ * so its dome stops `Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE` short of that planet's disc, instead of
+ * reaching onto it.
+ */
+export function zAxisMarkerPlacement(facesPlanet = false): { reach: number; depthScale: number } {
+  const half = Z_AXIS_MARKER_SIZE / 2
+  const flatEdge = STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET - half
+  const fullReach = flatEdge + half
+  if (!facesPlanet) return { reach: fullReach, depthScale: 1 }
+  const limit = GRID_SPACING - PLANET_DISC_RADIUS - Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE
+  if (fullReach <= limit) return { reach: fullReach, depthScale: 1 }
+  return { reach: limit, depthScale: (limit - flatEdge) / half }
+}
+
+/** Grid placement of a planet as the scene sees it (`PlanetState`'s `pos` + `rotationY`). */
+export interface GridPlanet {
+  id: string
+  pos: { x: number; z: number }
+  rotationY?: number
+}
+
+/**
+ * Whether `planetId`'s connector in PRINTED `direction` points straight at another planet on the
+ * grid (#34). That happens when a planet sits next to a neighbour that has no matching connector:
+ * no normal route joins them, the stub stays free, and a z-axis end may be placed on it.
+ *
+ * The printed direction is rotated into the world by the planet's own `rotationY` (the same
+ * `RotationY` convention `routes.ts`'s `zAxisSnappoints` uses) and rounded back onto the grid.
+ */
+export function stubFacesPlanet(
+  planets: readonly GridPlanet[],
+  planetId: string,
+  direction: Direction,
+): boolean {
+  const planet = planets.find((p) => p.id === planetId)
+  if (!planet) return false
+  const axis = DIRECTION_AXIS[direction]
+  const phi = planet.rotationY ?? 0
+  const c = Math.cos(phi)
+  const s = Math.sin(phi)
+  const dx = Math.round(axis.x * c + axis.z * s)
+  const dz = Math.round(-axis.x * s + axis.z * c)
+  const x = planet.pos.x + dx
+  const z = planet.pos.z + dz
+  return planets.some((p) => p.id !== planetId && p.pos.x === x && p.pos.z === z)
 }

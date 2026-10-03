@@ -235,7 +235,7 @@ describe('galaxyLayout — placement', () => {
     expect(layout.uiRouteByRouteId.get(1)).toBe(snapId)
   })
 
-  it('zAxisRoutes exposes BOTH resolved ends (major + minor), unlike routeIdByUiRoute', () => {
+  it('zAxisRoutes exposes BOTH resolved ends (major + minor), each labelled', () => {
     const routes = [
       normal(0, 'dylar_iv', 'EAST', 'abaddon', 'WEST'),
       zaxis(1, 'dylar_iv', 'NORTH', 'abaddon', 'EAST'),
@@ -245,8 +245,8 @@ describe('galaxyLayout — placement', () => {
       {
         id: 1,
         ends: [
-          { uiPlanetId: 'dylariv', direction: 'U' },
-          { uiPlanetId: 'abaddon', direction: 'R' },
+          { uiPlanetId: 'dylariv', direction: 'U', end: 'major' },
+          { uiPlanetId: 'abaddon', direction: 'R', end: 'minor' },
         ],
       },
     ])
@@ -259,12 +259,25 @@ describe('galaxyLayout — placement', () => {
       layout = deriveGalaxyLayout(routes, ['dylar_iv'])
     }).not.toThrow()
     expect(layout.zAxisRoutes).toEqual([
-      { id: 1, ends: [{ uiPlanetId: 'dylariv', direction: 'U' }] },
+      { id: 1, ends: [{ uiPlanetId: 'dylariv', direction: 'U', end: 'major' }] },
     ])
     expect(layout.diagnostics.some((d) => d.includes('unknown minor planet'))).toBe(true)
     // the majorEnd map is untouched by the minor end being unknown.
     const snapId = zAxisSnapId('dylariv', 'U')
     expect(layout.routeIdByUiRoute.get(snapId)).toBe(1)
+  })
+
+  // sc-boardgame/ui-browser#28: a transport dropped on a z-axis route's minor end failed with
+  // "unknown route", because only the major end's snap id resolved to the route.
+  it('resolves BOTH ends of a z-axis route to its id, but names only the major end back (#28)', () => {
+    const routes = [
+      normal(0, 'dylar_iv', 'EAST', 'abaddon', 'WEST'),
+      zaxis(1, 'dylar_iv', 'NORTH', 'abaddon', 'EAST'),
+    ]
+    const layout = deriveGalaxyLayout(routes, ['dylar_iv', 'abaddon'])
+    expect(layout.routeIdByUiRoute.get(zAxisSnapId('dylariv', 'U'))).toBe(1)
+    expect(layout.routeIdByUiRoute.get(zAxisSnapId('abaddon', 'R'))).toBe(1)
+    expect(layout.uiRouteByRouteId.get(1)).toBe(zAxisSnapId('dylariv', 'U'))
   })
 
   it('records ui↔wire route ids for normal routes (route-<a>-<b> convention)', () => {

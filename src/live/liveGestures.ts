@@ -2086,7 +2086,10 @@ export function commitSetupTransportDrop(uiRouteId: string): void {
   if (!liveAcceptsSetupTransportDrop(uiRouteId)) return
   const { index } = useLiveStore.getState()
   const routeId = index?.routeIdByUiRoute.get(uiRouteId) ?? null
-  useStartingForcesStore.getState().setTransportRoute(uiRouteId, routeId)
+  // A drop on a z-axis route's minor end still shows the transport on the major end, where it
+  // will actually stand (`MOB-BG-110`, #28).
+  const shownOn = (routeId !== null && index?.uiRouteByRouteId.get(routeId)) || uiRouteId
+  useStartingForcesStore.getState().setTransportRoute(shownOn, routeId)
 }
 
 /** The transport tile's release-MISS branch — the `unassignSetupUnit` sibling. */

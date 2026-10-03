@@ -1,6 +1,16 @@
 import { describe, it, expect } from 'vitest'
+import type { NavigationRoute, Side } from 'sc-console/core'
 import type { Direction } from '../../../engine/types'
+import { deriveGalaxyLayout } from '../../../live/projection/galaxyLayout'
+import { GRID_SPACING, PLANET_DISC_RADIUS, STUB_REACH } from '../../constants'
 import {
+  Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE,
+  Z_AXIS_MARKER_OUTWARD_OFFSET,
+  Z_AXIS_MARKER_SIZE,
+} from '../../sceneConstants'
+import {
+  stubFacesPlanet,
+  zAxisMarkerPlacement,
   zAxisMarkerRotationY,
   zAxisMarkerTransform,
   ZAXIS_HALF_PLACED_OPACITY,
@@ -113,5 +123,62 @@ describe('ZAXIS_MARKER_ALPHA_TEST vs. ZAXIS_HALF_PLACED_OPACITY', () => {
   it('the alphaTest threshold stays strictly above 0, so the luma-keyed background (alpha ' +
     'exactly 0) is still discarded regardless of which opacity a caller uses', () => {
     expect(ZAXIS_MARKER_ALPHA_TEST).toBeGreaterThan(0)
+  })
+})
+
+// ── placement along the stub (#29, #34) ──────────────────────────────────────────────────────
+
+describe('zAxisMarkerPlacement', () => {
+  // The half-disc fills the planet-facing half of its tile: flat edge at `reach - depth`, dome
+  // apex at `reach`, where depth is half the tile times `depthScale`.
+  const flatEdge = (p: { reach: number; depthScale: number }) => p.reach - (Z_AXIS_MARKER_SIZE / 2) * p.depthScale
+
+  it('keeps an unobstructed marker where it always rendered: full depth, apex at stub reach + offset', () => {
+    expect(zAxisMarkerPlacement()).toEqual({ reach: STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET, depthScale: 1 })
+  })
+
+  it('squashes a marker that points at a neighbouring planet, keeping it on the connector (#34)', () => {
+    const neighbourDiscEdge = GRID_SPACING - PLANET_DISC_RADIUS
+    // Unsquashed, the dome lands inside the neighbour's disc — the reported overlap.
+    expect(zAxisMarkerPlacement().reach).toBeGreaterThan(neighbourDiscEdge)
+    const p = zAxisMarkerPlacement(true)
+    expect(p.reach).toBeLessThanOrEqual(neighbourDiscEdge - Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE)
+    expect(p.depthScale).toBeGreaterThan(0)
+    expect(p.depthScale).toBeLessThan(1)
+    // Still attached exactly where the unobstructed marker is.
+    expect(approx(flatEdge(p), flatEdge(zAxisMarkerPlacement()))).toBe(true)
+  })
+})
+
+describe('stubFacesPlanet', () => {
+  // The galaxy from sc-boardgame/ui-browser#34, laid out by the live projection itself: Dylar IV
+  // sits left of Tarsonis and above Vyctor V, and Vyctor V has no NORTH connector, so no route
+  // joins them and Dylar IV's EAST stub (rotated to point down) points straight at Vyctor V.
+  const route = (id: number, aP: string, aS: Side, bP: string, bS: Side): NavigationRoute => ({
+    '@kind': 'NormalRoute',
+    id,
+    a: { planet: aP, side: aS },
+    b: { planet: bP, side: bS },
+  })
+  const layout = deriveGalaxyLayout(
+    [
+      route(0, 'tarsonis', 'SOUTH', 'braken', 'EAST'),
+      route(1, 'braken', 'NORTH', 'vyctor_v', 'EAST'),
+      route(2, 'tarsonis', 'WEST', 'dylar_iv', 'NORTH'),
+    ],
+    ['tarsonis', 'braken', 'vyctor_v', 'dylar_iv'],
+  )
+  const planets = [...layout.planets].map(([id, p]) => ({ id, pos: p.pos, rotationY: p.rotationY }))
+
+  it("flags Dylar IV's EAST stub, which points at Vyctor V (#34)", () => {
+    expect(stubFacesPlanet(planets, 'dylariv', 'R')).toBe(true)
+  })
+
+  it("does not flag Tarsonis's NORTH stub, which points at empty space", () => {
+    expect(stubFacesPlanet(planets, 'tarsonis', 'U')).toBe(false)
+  })
+
+  it('is false for a planet that is not on the board', () => {
+    expect(stubFacesPlanet(planets, 'char', 'U')).toBe(false)
   })
 })

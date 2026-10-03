@@ -197,6 +197,10 @@ export const Z_AXIS_MARKER_SIZE = 2.0
 /** Extra outward push (world units) along the stub for a z-axis marker, so its half-disc
  *  sits ON the connector stub tip rather than overlapping the planet disc. Screenshot-tuned. */
 export const Z_AXIS_MARKER_OUTWARD_OFFSET = 1.0
+/** [#34] Gap (world units) a z-axis marker keeps from a grid-adjacent planet's disc when its stub
+ *  points straight at that planet. Without it the marker's outward offset drops it onto the
+ *  neighbour, so the marker is squashed along the stub instead. */
+export const Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE = 0.3
 
 // --- debug ---
 /** Draw thin lines per logical connection (routes really come from the OBJ stubs). */

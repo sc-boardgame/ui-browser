@@ -61,8 +61,8 @@ import {
 } from '../../state/setupPlacementStore'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import type { Direction } from '../../engine/types'
-import { DIRECTION_AXIS, PLANET_DISC_RADIUS, STUB_REACH, gridToWorld } from '../constants'
-import { DROP_HIGHLIGHT_COLOR, SNAP_ANCHOR_COLOR, TOKEN_Y, Z_AXIS_MARKER_OUTWARD_OFFSET } from '../sceneConstants'
+import { DIRECTION_AXIS, PLANET_DISC_RADIUS, gridToWorld } from '../constants'
+import { DROP_HIGHLIGHT_COLOR, SNAP_ANCHOR_COLOR, TOKEN_Y } from '../sceneConstants'
 import { useRegisterDropTarget } from '../dnd/registry'
 import type { DragPayload, DropTarget } from '../dnd/types'
 import { submitSetupFirstPlanet, submitSetupPlanetGhost, resolveSetupZAxisDrop } from '../../live/liveGestures'
@@ -80,7 +80,7 @@ import { ZAxisMarkers } from './tokens/ZAxisMarkers'
 // [Iteration 7 follow-up, mousewheel-rotate] Own import line — the pure grouping this layer uses
 // to know whether the hovered ghost has a sibling worth hinting at (`hasSiblings` below).
 import { groupPlacementCandidates } from '../../live/setupPlacementCycle'
-import { ZAXIS_HALF_PLACED_OPACITY } from './tokens/zAxisMarkerGeometry'
+import { stubFacesPlanet, ZAXIS_HALF_PLACED_OPACITY, zAxisMarkerPlacement } from './tokens/zAxisMarkerGeometry'
 
 /** Slightly below `TOKEN_Y` so a ghost never z-fights a real planet's top face. */
 const GHOST_Y = TOKEN_Y - 0.04
@@ -271,7 +271,8 @@ function zAxisStubWorld(
   const world = gridToWorld(planet.pos.x, planet.pos.z)
   const rotationY = planet.rotationY ?? 0
   const axis = DIRECTION_AXIS[direction]
-  const reach = STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET
+  // The same spot the placed marker will land on, neighbour clearance included (#34).
+  const { reach } = zAxisMarkerPlacement(stubFacesPlanet(planets, uiPlanetId, direction))
   const local = { x: axis.x * reach, z: axis.z * reach }
   return { ...planetLocalToWorld(local, world, rotationY), rotationY }
 }
@@ -349,7 +350,14 @@ function ZAxisHalfPlacedMarker({ endpoint }: { endpoint: ZAxisEndpoint }) {
   return (
     <group position={[world.x, 0, world.z]} rotation={[0, rotationY, 0]}>
       <ZAxisMarkers
-        markers={[{ direction: endpoint.direction, colorName: ZAXIS_PREVIEW_COLOR }]}
+        markers={[
+          {
+            direction: endpoint.direction,
+            colorName: ZAXIS_PREVIEW_COLOR,
+            end: 'major',
+            facesPlanet: stubFacesPlanet(planets, endpoint.uiPlanetId, endpoint.direction),
+          },
+        ]}
         opacity={ZAXIS_HALF_PLACED_OPACITY}
       />
     </group>

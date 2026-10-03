@@ -54,7 +54,7 @@ import type {
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import { SLUG_BY_FACTION } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
-import { deriveGalaxyLayout } from './galaxyLayout'
+import { deriveGalaxyLayout, zAxisSnapId } from './galaxyLayout'
 import type { GalaxyLayout } from './galaxyLayout'
 import { projectBattleIndex } from './projectBattle'
 import type { BattleProjectionIndex } from './projectBattle'
@@ -90,7 +90,8 @@ export interface ProjectionIndex {
    *  not per planet: a planet holds one base per area, so a planet-keyed map could only ever
    *  address one of them — sc-boardgame/ui-browser#32. */
   baseIdByUiBase: ReadonlyMap<string, BaseId>
-  /** [Iter. 6, doc 08 §3] ui route-marker id (`tr-<owner>-<index>`) → the wire `TransportId` it
+  /** [Iter. 6, doc 08 §3] ui route-marker id (`tr-<owner>-<index>`, plus `…-minor` for a z-axis
+   *  transport's twin on the route's minor end) → the wire `TransportId` it
    *  was projected from. Mirrors `resourceCardIdByUiId` (Iteration 4): the ui id ENCODES the
    *  parts but is not delimiter-safe (a `PlayerId` may contain a `-`), so it is never parsed back
    *  — same reasoning as `commandBridge.ts`'s `sourceUiPlanetOf`. Populated in the SAME
@@ -465,13 +466,16 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
   // ── z-axis route marker colors (one-pair-one-color — zAxisColors.ts), fanned out to a
   // per-ui-planet-id marker list so each end's PlanetState can be populated directly below ──
   const zAxisColorByRouteId = assignZAxisRouteColors(layout.zAxisRoutes.map((r) => r.id))
-  const zAxisMarkersByUiPlanet = new Map<string, { direction: Direction; colorName: string }[]>()
+  const zAxisMarkersByUiPlanet = new Map<
+    string,
+    { direction: Direction; colorName: string; end: 'major' | 'minor' }[]
+  >()
   for (const route of layout.zAxisRoutes) {
     const colorName = zAxisColorByRouteId.get(route.id)
     if (!colorName) continue // defensive; every id passed in gets an assignment
     for (const end of route.ends) {
       const list = zAxisMarkersByUiPlanet.get(end.uiPlanetId) ?? []
-      list.push({ direction: end.direction, colorName })
+      list.push({ direction: end.direction, colorName, end: end.end })
       zAxisMarkersByUiPlanet.set(end.uiPlanetId, list)
     }
   }
@@ -663,6 +667,11 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
   // [Iter. 6, doc 08 §3] ui route-marker id → the wire `TransportId` it was projected from,
   // populated in this SAME loop — see `ProjectionIndex.transportIdByUiMarker`'s own doc comment.
   const transportIdByUiMarker = new Map<string, TransportId>()
+  const minorEndSnapByRouteId = new Map<number, string>()
+  for (const route of layout.zAxisRoutes) {
+    const minor = route.ends.find((e) => e.end === 'minor')
+    if (minor) minorEndSnapByRouteId.set(route.id, zAxisSnapId(minor.uiPlanetId, minor.direction))
+  }
   for (const te of state.transports) {
     const t = te.value
     const uiRoute = layout.uiRouteByRouteId.get(t.route)
@@ -676,6 +685,15 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     const uiMarkerId = `tr-${t.id.owner}-${t.id.index}`
     routeMarkers.push({ id: uiMarkerId, routeId: uiRoute, heroArt })
     transportIdByUiMarker.set(uiMarkerId, t.id)
+    // A transport on a z-axis route stands on its major end (`MOB-BG-110`), but is ALSO drawn on
+    // the minor end, so it reads from both planets (the maintainer's call on #29). The twin is the
+    // same wire transport, so it vanishes with it and a drag of either names the same transport.
+    const minor = minorEndSnapByRouteId.get(t.route)
+    if (minor) {
+      const twinId = `${uiMarkerId}-minor`
+      routeMarkers.push({ id: twinId, routeId: minor, heroArt })
+      transportIdByUiMarker.set(twinId, t.id)
+    }
   }
 
   // ── in-play event cards, PER PLAYER (Iteration 12, M5, R-A, doc

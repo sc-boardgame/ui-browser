@@ -1232,6 +1232,28 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
     expect(submit).not.toHaveBeenCalled()
   })
 
+  // sc-boardgame/ui-browser#28: "On a z-axis, I can only place the transport on one of the ends,
+  // the other one gives an unknown route error."
+  it('a drop on a z-axis route\'s MINOR end submits the BuildTransport for that route', async () => {
+    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 3, payment: EMPTY_PAYMENT })
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, {
+      ...indexWithCard(),
+      routeIdByUiRoute: new Map([
+        ['zaxis-antigaprime-U', 3],
+        ['zaxis-helios-R', 3],
+      ]),
+    })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setLegal([offered], 1, 'p1')
+
+    const out = await submitBuildTransportPlacement('zaxis-helios-R', {}, ZERO_COST)
+
+    expect(out.kind).toBe('ok')
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toMatchObject({ '@type': 'BuildTransport', route: 3 })
+  })
+
   it('0 candidates for the resolved route → error + toast, nothing submitted', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
@@ -4294,6 +4316,28 @@ describe('liveAcceptsSetupTransportDrop / commitSetupTransportDrop / unassignSet
 
     commitSetupTransportDrop('route-tarsonis-braken')
     expect(useStartingForcesStore.getState().transportUiRoute).toBe('route-tarsonis-braken')
+  })
+
+  // sc-boardgame/ui-browser#28: the minor end of a z-axis route used to resolve to no route at all.
+  it('a drop on a z-axis route\'s MINOR end is accepted, and the transport is shown on the MAJOR end', () => {
+    const legal = [psf([0, 1, 2], 12)]
+    useLiveStore.getState().setProjection(
+      {} as WirePlayerView,
+      index({
+        routeIdByUiRoute: new Map([
+          ['zaxis-tarsonis-U', 12],
+          ['zaxis-braken-L', 12],
+        ]),
+        uiRouteByRouteId: new Map([[12, 'zaxis-tarsonis-U']]),
+      }),
+    )
+    useLiveStore.getState().setLegal(legal, 1, 'p1')
+    useStartingForcesStore.getState().seed(legal[0] as never)
+
+    expect(liveAcceptsSetupTransportDrop('zaxis-braken-L')).toBe(true)
+    commitSetupTransportDrop('zaxis-braken-L')
+    expect(useStartingForcesStore.getState().transportUiRoute).toBe('zaxis-tarsonis-U')
+    expect(useStartingForcesStore.getState().draft?.transportRoute).toBe(12)
   })
 
   it('unassignSetupTransport clears the chosen route unconditionally, and is a harmless no-op when none is chosen', () => {
