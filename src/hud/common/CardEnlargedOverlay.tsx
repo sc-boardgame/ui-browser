@@ -32,7 +32,7 @@ import { useUiScaleStore } from '../../state/uiScale'
 import { cardFace } from './cardFace'
 import { CardPlaceholderFace } from './CardPlaceholderFace'
 import { computeEnlargedPosition } from './cardPosition'
-import { promptEnlargedRect, stagingBelowEnlargedRect } from './cardEnlargeAnchor'
+import { inPlayEnlargedRect, promptEnlargedRect, stagingBelowEnlargedRect } from './cardEnlargeAnchor'
 import type { EnlargedRect } from './cardEnlargeAnchor'
 import { CARD_ASPECT } from './cardGeometry'
 import { previewEnlargedWidth } from './previewEnlargeSize'
@@ -47,8 +47,9 @@ import './Card.css'
  *  column, where the top anchor covers what is being browsed. `'prompt'` (iteration 14, M8) is a
  *  FIXED rect, independent of any preview at all — right for the hand, event cards in play, and
  *  technologies in play, where the "prominent display" must land in the same place regardless of
- *  which card, or where in the fan, was clicked. See `cardEnlargeAnchor.ts` for all three. */
-export type CardEnlargeAnchor = 'preview' | 'stagingBelow' | 'prompt'
+ *  which card, or where in the fan, was clicked. `'inPlay'` is `'prompt'` kept on the RIGHT edge on a
+ *  phone too — the in-play panels (`hud/inplay/`). See `cardEnlargeAnchor.ts` for all four. */
+export type CardEnlargeAnchor = 'preview' | 'stagingBelow' | 'prompt' | 'inPlay'
 
 /** A preview's on-screen rect, the `'preview'` anchor's input. */
 export interface PreviewRect {
@@ -93,8 +94,8 @@ const ENLARGED_TOP_ANCHOR_FRACTION = 1
 function enlargedStyleFor(anchor: CardEnlargeAnchor, previewRect: PreviewRect | null | undefined) {
   if (anchor === 'stagingBelow')
     return stagingBelowEnlargedRect(window.innerWidth, window.innerHeight)
-  if (anchor === 'prompt') {
-    return promptEnlargedRect(
+  if (anchor === 'prompt' || anchor === 'inPlay') {
+    return (anchor === 'prompt' ? promptEnlargedRect : inPlayEnlargedRect)(
       window.innerWidth,
       window.innerHeight,
       useUiScaleStore.getState().scale,
@@ -169,7 +170,7 @@ export function CardEnlargedOverlay({
   // rect actually came from `promptEnlargedRect` (top-bar clearance is part of THAT anchor's
   // contract). An explicit `rect` prop wins outright and is never nudged by it, matching the doc
   // comment above: `rect` "consults neither" `anchor` nor `previewRect`.
-  const isPromptAnchor = !rect && anchor === 'prompt'
+  const isPromptAnchor = !rect && (anchor === 'prompt' || anchor === 'inPlay')
 
   const face = cardFace(cardDef)
   return createPortal(

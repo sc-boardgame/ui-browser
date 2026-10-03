@@ -2742,3 +2742,113 @@ export function matchStartOfBattleAbilities(
 ): GestureMatch {
   return match(startOfBattleOffersFromLegal(legal, ctx).map((o) => o.command))
 }
+
+// ── In-play card panels: units held on Leadership cards (Covert Operations, Conclave Fleet) ───
+//
+// APPEND-ONLY section, per this file's standing rule. Three commands move units on and off a
+// Leadership card's off-board holding area (`UnitLocation.HeldOnLeadershipCard`, Decision D11):
+//  - `BuildUnitOntoLeadershipCard` — a build cart unit released onto the card in the player's
+//    in-play panel. Same payment composition as `BuildUnit`; the card replaces the area.
+//  - `MoveUnitsFromLeadershipCard` — Covert Operations, during the holder's own Mobilize order.
+//  - `UseConclaveFleetReaction` — Conclave Fleet, a reaction to any Mobilize reveal.
+// The engine offers both moves as ONE canonical candidate per destination carrying every unit the
+// card holds ("move them all together", `LegalCommandGenerator.legalMoveUnitsFromLeadershipCard`),
+// so the gesture drags the card's whole stack and these matchers only ever compare against it.
+import type {
+  BuildUnitOntoLeadershipCard,
+  MoveUnitsFromLeadershipCard,
+  UseConclaveFleetReaction,
+} from 'sc-console/core'
+import { findFrame } from 'sc-console/core'
+import { leadershipCardKey } from '../engine/types'
+
+/** The wire ids of every unit `wireView` shows held on the card named by `cardKey`
+ *  (`leadershipCardKey`'s spelling), in the wire's own order. */
+export function heldUnitIdsOnCard(wireView: WirePlayerView, cardKey: string): UnitId[] {
+  const out: UnitId[] = []
+  for (const entry of wireView.state.units) {
+    const loc = entry.value.location
+    if (loc?.['@kind'] === 'HeldOnLeadershipCard' && leadershipCardKey(loc.card) === cardKey) {
+      out.push(entry.value.id)
+    }
+  }
+  return out
+}
+
+/** A build-cart unit released on a Leadership card → the legal `BuildUnitOntoLeadershipCard`s for
+ *  that unit type and card (the plain/special-discount pair, when a special order offers both —
+ *  `selectConstructionPayment` picks between them exactly as it does for `BuildUnit`). */
+export function matchBuildUnitOntoLeadershipCard(
+  legal: readonly Command[],
+  gesture: { unitDefId: string; cardKey: string },
+): GestureMatch {
+  return match(
+    legal.filter(
+      (c): c is BuildUnitOntoLeadershipCard =>
+        c['@type'] === 'BuildUnitOntoLeadershipCard' &&
+        c.unit === gesture.unitDefId &&
+        leadershipCardKey(c.card) === gesture.cardKey,
+    ),
+  )
+}
+
+/** The cards (by `leadershipCardKey`) that at least one legal `BuildUnitOntoLeadershipCard` would
+ *  build `unitDefId` onto right now — the presence check that highlights a drop zone. */
+export function leadershipCardKeysAcceptingBuild(legal: readonly Command[], unitDefId: string): ReadonlySet<string> {
+  const keys = new Set<string>()
+  for (const c of legal) {
+    if (c['@type'] === 'BuildUnitOntoLeadershipCard' && c.unit === unitDefId) keys.add(leadershipCardKey(c.card))
+  }
+  return keys
+}
+
+/** A card's held stack released on a planet area → the legal `MoveUnitsFromLeadershipCard` (the
+ *  open Mobilize order's active planet) or `UseConclaveFleetReaction` (one of the holder's own base
+ *  areas) moving units off THAT card into THAT area. `planet` is compared in UI id space, like
+ *  every other area matcher here. */
+export function matchHeldUnitsDrop(
+  legal: readonly Command[],
+  wireView: WirePlayerView,
+  gesture: { cardKey: string; toUiPlanetId: string; toAreaIndex: number },
+): GestureMatch {
+  const held = new Set(heldUnitIdsOnCard(wireView, gesture.cardKey).map(idKey))
+  if (held.size === 0) return match([])
+  const fromThisCard = (units: readonly UnitId[]) => units.length > 0 && units.every((u) => held.has(idKey(u)))
+  const mobilizePlanet = findFrame(wireView, 'MobilizeFrame')?.planet
+  const candidates = legal.filter((c): c is MoveUnitsFromLeadershipCard | UseConclaveFleetReaction => {
+    if (c['@type'] === 'MoveUnitsFromLeadershipCard') {
+      return (
+        mobilizePlanet !== undefined &&
+        engineToUiPlanetId(mobilizePlanet) === gesture.toUiPlanetId &&
+        c.areaIndex === gesture.toAreaIndex &&
+        fromThisCard(c.units)
+      )
+    }
+    if (c['@type'] === 'UseConclaveFleetReaction') {
+      return (
+        engineToUiPlanetId(c.planet) === gesture.toUiPlanetId &&
+        c.areaIndex === gesture.toAreaIndex &&
+        fromThisCard(c.units)
+      )
+    }
+    return false
+  })
+  return match(candidates)
+}
+
+/** Whether any legal command would move units off the card named by `cardKey` at all — the
+ *  presence check that makes a held-units tile draggable. */
+export function heldUnitsMovableFromCard(
+  legal: readonly Command[],
+  wireView: WirePlayerView,
+  cardKey: string,
+): boolean {
+  const held = new Set(heldUnitIdsOnCard(wireView, cardKey).map(idKey))
+  if (held.size === 0) return false
+  return legal.some(
+    (c) =>
+      (c['@type'] === 'MoveUnitsFromLeadershipCard' || c['@type'] === 'UseConclaveFleetReaction') &&
+      c.units.length > 0 &&
+      c.units.every((u) => held.has(idKey(u))),
+  )
+}

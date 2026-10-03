@@ -41,6 +41,7 @@ const SCENE_DRAG_KINDS: Record<SceneDragKind, true> = {
   // [Iteration 12, M9] The eighth — an Event card's TRANSPORT gift, one command over. Added on
   // BOTH sides in this same commit, same reason.
   grantedTransport: true,
+  heldUnits: true,
 }
 
 const UI_STORE_DRAG_KINDS: Record<UiStoreDragKind, true> = {
@@ -57,6 +58,7 @@ const UI_STORE_DRAG_KINDS: Record<UiStoreDragKind, true> = {
   setupTransport: true,
   grantedUnit: true,
   grantedTransport: true,
+  heldUnits: true,
 }
 
 describe('DragKind — scene/dnd/types.ts and state/uiStore.ts stay hand-synced (doc 04 §5)', () => {

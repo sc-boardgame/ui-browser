@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { promptEnlargedRect, stagingBelowEnlargedRect } from './cardEnlargeAnchor'
+import { inPlayEnlargedRect, promptEnlargedRect, stagingBelowEnlargedRect } from './cardEnlargeAnchor'
 import { inventoryLeftEdgePx, stagingRectPx } from '../build/buildLayout'
 import { computeUiScale } from '../../state/uiScale'
 import { CARD_ASPECT } from './cardGeometry'
@@ -255,6 +255,25 @@ describe('promptEnlargedRect', () => {
     const results = Array.from({ length: 7 }, () => promptEnlargedRect(1280, 720, 1))
     for (const rect of results) {
       expect(rect).toEqual(results[0])
+    }
+  })
+})
+
+describe('inPlayEnlargedRect — the in-play panels always enlarge on the right edge', () => {
+  it('equals the prompt rect on a desktop', () => {
+    const scale = computeUiScale(1440, 900)
+    expect(inPlayEnlargedRect(1440, 900, scale)).toEqual(promptEnlargedRect(1440, 900, scale))
+  })
+
+  it('keeps the phone rect size but pins it to the right edge', () => {
+    for (const [w, h] of [[844, 390], [393, 852]] as const) {
+      const scale = computeUiScale(w, h)
+      const prompt = promptEnlargedRect(w, h, scale)
+      const rect = inPlayEnlargedRect(w, h, scale)
+      expect(rect.width).toBe(prompt.width)
+      expect(rect.top).toBe(prompt.top)
+      expect(rect.left + rect.width).toBeLessThanOrEqual(w)
+      expect(rect.left).toBeGreaterThan(w / 2 - rect.width)
     }
   })
 })

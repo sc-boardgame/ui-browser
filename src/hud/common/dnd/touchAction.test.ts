@@ -333,7 +333,9 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
   // §5.3, 02-architecture.md §3.4): `.hud-event-cards` is the centre cluster's own horizontal
   // scroll container, the only cluster member that can grow without bound (the hand and piles have
   // bounded card counts; in-play cards do not).
-  { file: 'hud/bottom/EventCardsInPlay.css', selector: '.hud-event-cards', value: /pan-x/, note: 'event cards in play — centre cluster scroll container, M7-owned' },
+  // [In-play card panels] The bottom centre strip above is gone; its cards (and every other in-play
+  // card) live in the in-play panels, which scroll on both axes when they run out of room.
+  { file: 'hud/inplay/InPlay.css', selector: '.inplay-panel', value: /pan-x pan-y/, note: 'in-play panels — both axes' },
   { file: 'hud/event/EventCardTray.css', selector: '.event-card-tray__stack', value: /pan-y/, note: 'event card tray — M10-owned' },
   { file: 'hud/combat/CombatStagingArea.css', selector: '.hud-combat-staging__tiles', value: /pan-x/, note: 'combat band 2 — M9-owned' },
   { file: 'hud/combat/CombatModulesStrip.css', selector: '.hud-combat-modules__row', value: /pan-x/, note: 'combat band 4 — M9-owned' },

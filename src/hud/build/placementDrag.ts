@@ -160,6 +160,14 @@ import { grantedUnitDropId } from '../../live/liveGestures'
 // appending their own import line for the same symbol — no conflict, a duplicate-declaration parse
 // error.
 import { beginPointerSession, pointerIdOf } from '../common/dnd/pointerSession'
+// In-play card panels: a cart unit released on a Leadership card in the viewer's own panel builds
+// onto that card (`BuildUnitOntoLeadershipCard`), and a card's held units drag onto the map.
+import { cardDropZoneAt, useCardDropHoverStore } from '../inplay/cardDropZones'
+import { useInPlayPanelStore } from '../inplay/inPlayPanelStore'
+import {
+  liveLeadershipCardsAcceptingBuild,
+  submitBuildUnitOntoCardPlacement,
+} from '../../live/liveGestures'
 
 // [Iter. 6, Stream F, doc 08 §4.1] `DRAG_THRESHOLD_PX`/`isClickNotDrag` now live in
 // `scene/dnd/clickVsDrag.ts` (re-exported here so every existing import of this module keeps
@@ -293,6 +301,27 @@ function isSubmitReleaseNow(clientX: number, clientY: number): boolean {
  *  reads it — see this file's header). */
 export function trackPlacementGround(clientX: number, clientY: number): void {
   setPlacementGround(getLiveCameraController()?.groundHitFromClient(clientX, clientY) ?? null)
+  // The Leadership-card snap highlight: only while a cart unit that some card would accept is in
+  // flight, and the store write is change-only, so this costs one rect test per card per move.
+  const hover = useCardDropHoverStore.getState()
+  if (hover.acceptingCardKeys.size > 0) hover.setHovered(cardDropZoneAt(clientX, clientY, hover.acceptingCardKeys))
+}
+
+/** Drag-start half of the Leadership-card drop: remember which of the viewer's cards would take this
+ *  unit, and open the viewer's own in-play panel so those cards are on screen to drop on. A no-op
+ *  (nothing remembered, nothing opened) when no card would — the overwhelmingly common case. */
+function beginCardDropTargets(unitDefId: string): void {
+  const accepting = liveLeadershipCardsAcceptingBuild(unitDefId)
+  useCardDropHoverStore.getState().setAccepting(accepting)
+  if (accepting.size === 0) return
+  const localPlayerId = useGameStore.getState().localPlayerId
+  if (localPlayerId) useInPlayPanelStore.getState().openPlayer(localPlayerId)
+}
+
+function endCardDropTargets(): void {
+  const hover = useCardDropHoverStore.getState()
+  hover.setHovered(null)
+  if (hover.acceptingCardKeys.size > 0) hover.setAccepting(new Set())
 }
 
 /**
@@ -315,6 +344,7 @@ export async function releasePlacementDrag(clientX: number, clientY: number): Pr
   usePlacementStore.getState().endDrag()
   setPlacementGround(null)
   useBuildDragStore.getState().setActive(null)
+  endCardDropTargets()
   if (!drag) return
 
   if (drag.kind === 'unit') {
@@ -345,6 +375,10 @@ export async function releasePlacementDrag(clientX: number, clientY: number): Pr
   // explicit kind — the fallthrough is `'base'`'s and must stay reachable only by it.
   if (drag.kind === 'grantedUnit') {
     releaseGrantedUnitPlacement(drag, clientX, clientY)
+    return
+  }
+  if (drag.kind === 'heldUnits') {
+    releaseHeldUnitsPlacement(drag, clientX, clientY)
     return
   }
   await releaseBasePlacement(drag, clientX, clientY)
@@ -379,6 +413,7 @@ export function cancelPlacementDrag(): void {
   usePlacementStore.getState().endDrag()
   setPlacementGround(null)
   useBuildDragStore.getState().setActive(null)
+  endCardDropTargets()
 }
 
 /**
@@ -411,6 +446,14 @@ async function releaseUnitPlacement(
   clientX: number,
   clientY: number,
 ): Promise<void> {
+  // A release over a Leadership card in an in-play panel is a build ONTO that card. Checked before
+  // the ground raycast, which would otherwise resolve whatever planet sits behind the panel.
+  const cardKey = cardDropZoneAt(clientX, clientY)
+  if (cardKey !== null) {
+    await releaseUnitOntoCard(drag, cardKey)
+    return
+  }
+
   const target = resolveBuildPlacementTarget(drag.unitDefId, clientX, clientY)
   if (!target) return // miss → snap-back; the item never left the cart
 
@@ -437,6 +480,36 @@ async function releaseUnitPlacement(
     return
   }
   useBuildStore.getState().restoreItem(item)
+}
+
+/** `releaseUnitPlacement`'s card branch: `BuildUnitOntoLeadershipCard` instead of `BuildUnit`, with
+ *  the same capture → remove → submit → consume-or-restore sequence. No provisional map token —
+ *  the unit is going onto the card, and the re-seed draws it there. */
+async function releaseUnitOntoCard(drag: Extract<PlacementDrag, { kind: 'unit' }>, cardKey: string): Promise<void> {
+  const item = useBuildStore.getState().items.find((it) => it.id === drag.placedItemId)
+  if (!item) return
+  useBuildStore.getState().removeItem(drag.placedItemId)
+  const staged = useBuildStagingStore.getState().staged
+  const outcome = await submitBuildUnitOntoCardPlacement(drag.unitDefId, cardKey, staged, costOfUnit(drag.unitDefId))
+  if (outcome.kind === 'ok') {
+    if (outcome.spent) useBuildStagingStore.getState().consume(outcome.spent)
+    return
+  }
+  useBuildStore.getState().restoreItem(item)
+}
+
+/** `kind: 'heldUnits'` release: the card's held stack onto a planet area. `'grantedUnit'`-shaped —
+ *  resolved through the shared scene search, so `AreaMarkers` stays the one place a drop on an area
+ *  is interpreted, and nothing to roll back on a miss or a rejection. */
+function releaseHeldUnitsPlacement(
+  drag: Extract<PlacementDrag, { kind: 'heldUnits' }>,
+  clientX: number,
+  clientY: number,
+): void {
+  const payload = { kind: 'heldUnits' as const, id: drag.cardKey }
+  const resolution = resolveSceneDropTarget(payload, clientX, clientY)
+  if (!resolution) return
+  resolution.target.onDrop(payload)
 }
 
 /**
@@ -799,6 +872,7 @@ export function useStagingItemPress(opts: {
           // Free reuse: this is the same store `AreaMarkers` already watches, so every legal area
           // ring-highlights for the dragged unit type with nothing new built (doc 04 §3).
           useBuildDragStore.getState().setActive(current.item.unitDefId)
+          beginCardDropTargets(current.item.unitDefId)
         } else if (current.item.kind === 'worker' || current.item.kind === 'transport') {
           usePlacementStore.getState().startDrag({
             kind: current.item.kind,

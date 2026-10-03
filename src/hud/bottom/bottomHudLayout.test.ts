@@ -123,7 +123,8 @@ describe('pointer-events source of truth — the click-through chain in the gaps
     expect(rootMatch, 'could not find the .hud-bottom-hud root element in BottomHud.tsx').toBeTruthy()
     const body = rootMatch?.[1] ?? ''
     const topLevelDivs = body.match(/<div className="hud-bottom-hud__cluster[^"]*"/g) ?? []
-    expect(topLevelDivs.length).toBe(2)
+    // One: the centre cluster is gone (its cards moved to the in-play panels), the right remains.
+    expect(topLevelDivs.length).toBe(1)
   })
 })
 
@@ -141,11 +142,11 @@ describe('BottomHud.tsx — cluster order and membership (M1 does not touch any 
   // inventory"), and an empty positioned box would still sit over the map and still feed the centre
   // cluster's inset arithmetic. Centre-before-right is the half of the ordering that carries the
   // z-order meaning (02 §6: right paints over centre), and it is unchanged.
-  it('renders the surviving clusters in DOM order centre, right — the order z-order relies on (02 §6: right paints over centre)', () => {
-    const centreIdx = tsx.indexOf('hud-bottom-hud__cluster--centre')
-    const rightIdx = tsx.indexOf('hud-bottom-hud__cluster--right')
-    expect(centreIdx).toBeGreaterThan(-1)
-    expect(rightIdx).toBeGreaterThan(centreIdx)
+  // The centre cluster is gone too: the viewer's event and technology cards in play moved into the
+  // in-play panel beside their player card (`hud/inplay/PlayerInPlayPanel.tsx`).
+  it('only the right cluster survives — the centre cluster is gone', () => {
+    expect(tsx).not.toContain('hud-bottom-hud__cluster--centre')
+    expect(tsx).toContain('hud-bottom-hud__cluster--right')
   })
 
   it('the left cluster is gone — no element carries its class any more', () => {
@@ -167,8 +168,8 @@ describe('BottomHud.tsx — cluster order and membership (M1 does not touch any 
   it('LocalPlayerCard renders as a bare child of .hud-bottom-hud, not inside a cluster', () => {
     const localCardIdx = tsx.search(/<LocalPlayerCard\s*\//)
     expect(localCardIdx).toBeGreaterThan(-1)
-    const centreIdx = tsx.indexOf('hud-bottom-hud__cluster--centre')
-    expect(localCardIdx).toBeLessThan(centreIdx)
+    const rightIdx = tsx.indexOf('hud-bottom-hud__cluster--right')
+    expect(localCardIdx).toBeLessThan(rightIdx)
   })
 
   it('FactionPanel is gone entirely — no element of that name is rendered any more', () => {
@@ -190,29 +191,17 @@ describe('BottomHud.tsx — cluster order and membership (M1 does not touch any 
       // worker-placement surface every Build/Research order is paid through).
       'BuildOverlay',
       'ResourceModalHost',
-      'EventCardsInPlay',
-      'TechnologiesInPlay',
       'CardHand',
       'DrawDiscardPiles',
     ]) {
       expect(tsx, `<${name}> is missing from BottomHud.tsx`).toMatch(new RegExp(`<${name}\\b`))
     }
-    for (const name of ['BuildableUnits', 'ModuleSlots']) {
+    for (const name of ['BuildableUnits', 'ModuleSlots', 'EventCardsInPlay', 'TechnologiesInPlay']) {
       expect(tsx, `<${name}> should be deleted (Iteration 14, M2)`).not.toMatch(new RegExp(`<${name}\\b`))
     }
   })
 
-  it('the centre cluster holds exactly EventCardsInPlay + TechnologiesInPlay; the right cluster holds exactly CardHand + DrawDiscardPiles', () => {
-    // [M1b] The centre cluster's opening tag now also carries a computed inline `style` attribute
-    // (Q2's insets) between the className and the closing `>`, so the old immediate `">` match is
-    // loosened to `"[^>]*>` — still anchored to the exact class string, just tolerant of what
-    // other attributes follow it.
-    const centreBlock = tsx.match(/hud-bottom-hud__cluster--centre"[^>]*>([\s\S]*?)<\/div>\s*<div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--right"/)?.[1] ?? ''
-    expect(centreBlock).toMatch(/<EventCardsInPlay/)
-    expect(centreBlock).toMatch(/<TechnologiesInPlay/)
-    expect(centreBlock).not.toMatch(/<CardHand/)
-    expect(centreBlock).not.toMatch(/<DrawDiscardPiles/)
-
+  it('the right cluster holds exactly CardHand + DrawDiscardPiles', () => {
     const rightBlock = tsx.match(/hud-bottom-hud__cluster--right">([\s\S]*?)<\/div>\s*<\/div>\s*\)\s*\}/)?.[1] ?? ''
     expect(rightBlock).toMatch(/<CardHand/)
     expect(rightBlock).toMatch(/<DrawDiscardPiles/)

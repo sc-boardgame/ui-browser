@@ -226,3 +226,16 @@ export function promptEnlargedRect(vw: number, vh: number, scale: number): Enlar
 
   return { left: Math.max(0, vw - width - RIGHT_GAP_BASE_PX * scale), top: 0, width, height }
 }
+
+/**
+ * The `'inPlay'` anchor: the prominent display for a card in an in-play panel (`hud/inplay/`).
+ * Maintainer: *"Make the prominent display for in-play cards always appear on the right side in the
+ * same place."* On a desktop that is exactly `promptEnlargedRect` (already right-pinned). On a phone
+ * `promptEnlargedRect` falls back to the shared phone rect, which is LEFT-pinned (a Staging-panel
+ * concern) — so this keeps that rect's size and moves it to the right edge instead.
+ */
+export function inPlayEnlargedRect(vw: number, vh: number, scale: number): EnlargedRect {
+  const rect = promptEnlargedRect(vw, vh, scale)
+  if (!isPhoneSizedViewport(vw, vh)) return rect
+  return { ...rect, left: Math.max(0, vw - rect.width - BAND_MARGIN_PX) }
+}

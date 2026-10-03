@@ -71,7 +71,11 @@ export function BuildPlacementLayer() {
   // branch's already-filtered ids (see this file's header for both narrowings). Every other
   // `PlacementDrag` kind still renders nothing at all.
   const ghostUnitDefId =
-    drag.kind === 'unit' ? drag.unitDefId : drag.kind === 'grantedUnit' ? drag.unitDefIds[0] : undefined
+    drag.kind === 'unit'
+      ? drag.unitDefId
+      : drag.kind === 'grantedUnit' || drag.kind === 'heldUnits'
+        ? drag.unitDefIds[0]
+        : undefined
   if (ghostUnitDefId === undefined) return null
 
   // The placement is always the local player's own build/grant, so the visuals come from their

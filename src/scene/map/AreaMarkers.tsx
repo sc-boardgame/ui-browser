@@ -23,12 +23,14 @@ import {
   handleEventCardAreaClick,
   handleSetupAreaClick,
   liveAcceptsGrantedUnitDrop,
+  liveAcceptsHeldUnitsDrop,
   liveAcceptsLiftBaseDrop,
   liveAcceptsSetupBaseDrop,
   liveAcceptsSetupUnitDrop,
   liveAcceptsUnitDrop,
   liveModeActive,
   submitGrantedUnitDrop,
+  submitHeldUnitsDrop,
   submitLiftBaseDrop,
   submitSetupBaseDrop,
   submitUnitDrop,
@@ -37,6 +39,7 @@ import {
   useBuildDropHighlight,
   useEventCardAreaTargetHighlight,
   useGrantedUnitDropHighlight,
+  useHeldUnitsDropHighlight,
   useIsLiveMode,
   useSetupBaseDropHighlight,
   useSetupUnitDropHighlight,
@@ -88,6 +91,7 @@ function AreaDropTarget({
   // four (an event-card staging drag, a Setup DOM drag, a build-tile DOM drag and a scene unit drag
   // can never run at once), so it keeps sharing DROP_HIGHLIGHT_COLOR for the same reason they do.
   const grantedUnitHighlight = useGrantedUnitDropHighlight(planetId, area.index)
+  const heldUnitsHighlight = useHeldUnitsDropHighlight(planetId, area.index)
   // [Iteration 12, M2, doc `.../iteration12/02-architecture.md` §2.1] The sixth sibling: this area
   // is a live target of the currently-selected event card (Refinery Bombardement, Rich Vein).
   // Legal-driven only, through the SAME presence check `onAreaClick` below re-reads to decide
@@ -103,6 +107,7 @@ function AreaDropTarget({
     setupBaseHighlight ||
     setupUnitHighlight ||
     grantedUnitHighlight ||
+    heldUnitsHighlight ||
     eventCardHighlight
 
   const target = useMemo<DropTarget>(() => {
@@ -147,6 +152,8 @@ function AreaDropTarget({
         // capacity, ownership or per-card limit is applied on this side of the wire; every area the
         // engine did not offer simply refuses through this ordinary path.
         if (p.kind === 'grantedUnit') return liveAcceptsGrantedUnitDrop(p.id, planetId, area.index)
+        // A Leadership card's held stack (in-play panel); `id` is the card's `leadershipCardKey`.
+        if (p.kind === 'heldUnits') return liveAcceptsHeldUnitsDrop(p.id, planetId, area.index)
         return liveAcceptsUnitDrop(p, planetId, area.index)
       },
       onDrop: (p: DragPayload) => {
@@ -177,6 +184,10 @@ function AreaDropTarget({
           // belt-and-braces `liveModeActive()` gate as its four siblings above: the event-card
           // staging area renders only in live mode, so this payload can never reach a mock board.
           if (liveModeActive()) submitGrantedUnitDrop(p.id, planetId, area.index)
+          return
+        }
+        if (p.kind === 'heldUnits') {
+          if (liveModeActive()) void submitHeldUnitsDrop(p.id, planetId, area.index)
           return
         }
         if (liveModeActive()) {

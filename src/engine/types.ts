@@ -641,6 +641,35 @@ export interface PlayerSummary {
    *  `playerCardModel.ts`'s `builtBuildings`, which resolves each track's printed name and marker
    *  art from `Catalog.buildTracks`. */
   buildingLevels?: BuildingLevels
+
+  // ── In-play card panels (`hud/inplay/PlayerInPlayPanel.tsx`) ────────────────────────────────
+  //
+  // The per-player in-play panel beside each player card shows everything a player has face up in
+  // their play area, sectioned by kind. All three fields are PUBLIC for every seat:
+  // `Player.playAreaTechnologies` and `Player.leadershipCardsInPlayArea`/`armedLeadershipCards` are
+  // untouched by `PlayerView` for any viewer, and a unit's `HeldOnLeadershipCard` location is
+  // ordinary public board state like any other unit's area. Optional for the same reason every
+  // additive field here is; the one real producer (`projectView.ts`) always populates them.
+
+  /** This player's permanent play-area technologies (wire `Player.playAreaTechnologies`), as the
+   *  ordinary technology-card `CardId`s `LocalPlayerState.playAreaTechnologies` uses. */
+  playAreaTechnologies?: CardId[]
+  /** This player's face-up Leadership cards (Brood War): `Player.leadershipCardsInPlayArea`, then any
+   *  `armedLeadershipCards` key not already in it, as ui Leadership-card `CardId`s
+   *  (`projectCatalog.ts`'s `uiLeadershipCardId`). Always `[]` under the base ruleset. */
+  leadershipCardsInPlay?: CardId[]
+  /** Units held off-board on one of this player's Leadership cards (Covert Operations, Conclave
+   *  Fleet — `UnitLocation.HeldOnLeadershipCard`), one entry per card that holds any. */
+  cardHeldUnits?: CardHeldUnits[]
+}
+
+/** The units held on one Leadership card, grouped by type in a stable order. `cardKey` is the wire
+ *  `LeadershipCardId` spelled by `leadershipCardKey`, so `live/**` can name the card in a command.
+ *  `unitDefId` is the RAW wire unit type (the `Catalog.units` key), like `GrantedUnit`'s. */
+export interface CardHeldUnits {
+  card: CardId
+  cardKey: string
+  units: { unitDefId: UnitDefId; count: number }[]
 }
 
 // Cardinal route directions — match World*.obj naming (see scene/constants.ts).

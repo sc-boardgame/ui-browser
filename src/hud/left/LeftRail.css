@@ -54,7 +54,10 @@
      a RIGHT-aligned menu button, so the top-left corner it used to reserve is empty. That recovers
      a full `--topbar-h` of vertical room, which is what the five-opponent case below needs most. */
   top: calc(var(--safe-top) + var(--hud-gap));
-  width: var(--rail-w);
+  /* The card column plus the in-play tab column beside it (`hud/inplay/InPlay.css`'s
+     `--inplay-toggle-w`; the 2px is the seat's own gap). The cards stay capped at `--rail-w`, and
+     the rail is `pointer-events: none`, so the extra column takes nothing from the map but the tabs. */
+  width: calc(var(--rail-w) + var(--inplay-toggle-w) + 2px);
   /* Iteration 13, M1: `dvh` fills to the true bottom edge under a sliding mobile address bar —
      see src/index.css's `#app-root` comment (doc 02 §1.2, hazard H6).
      Iteration 13, M6: both edge insets (`--safe-top`/`--safe-bottom`) are subtracted too, so the

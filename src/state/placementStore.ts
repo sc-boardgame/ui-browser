@@ -79,6 +79,7 @@ export type PlacementDragKind =
   | 'base'
   | 'technology'
   | 'grantedUnit'
+  | 'heldUnits'
 
 /**
  * The parking-cart item currently in flight over the map. A discriminated union on `kind`
@@ -235,6 +236,22 @@ export type PlacementDrag =
        *  `core`'s `unitGiftLabel` reads). Drives the in-flight ghost
        *  (`scene/map/BuildPlacementLayer.tsx`) and nothing else; EMPTY when the definition is
        *  unreachable, in which case no ghost renders rather than a guessed one. */
+      unitDefIds: readonly string[]
+      origin: { x: number; y: number }
+    }
+  | {
+      /**
+       * The units held on one of the viewer's own Leadership cards (Covert Operations, Conclave
+       * Fleet), in flight from the in-play panel (`hud/inplay/HeldUnitsTile.tsx`) toward a planet
+       * area. `'grantedUnit'`-shaped: no cart entry and no cost — the tile is a read of the wire
+       * view, so a rejected drop has nothing to restore. The engine only ever moves a card's whole
+       * stack, so the drag names the card, never individual units.
+       */
+      kind: 'heldUnits'
+      /** The card, as `leadershipCardKey` spells the wire `LeadershipCardId`. */
+      cardKey: string
+      label: string
+      /** Wire unit types on the card, for the in-flight ghost (the first one is drawn). */
       unitDefIds: readonly string[]
       origin: { x: number; y: number }
     }

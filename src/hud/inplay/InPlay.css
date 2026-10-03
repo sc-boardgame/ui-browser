@@ -1,0 +1,344 @@
+/**
+ * In-play panels: the arrow tabs, the common-play-area dropdown, and the per-player panel that
+ * opens beside a player card. Same chrome vocabulary as the phase strip (`TopBar.css`): a dark
+ * translucent fill, the teal hairline, `--radius-md`.
+ */
+:root {
+  /* A player tab's width. Floored so it stays a real touch target at `--ui-scale: 0.5`. */
+  --inplay-toggle-w: max(20px, calc(22px * var(--ui-scale)));
+}
+
+/* --- the tabs ------------------------------------------------------------------------------- */
+
+/* Shared chrome: a dark glass fill with a teal edge and a soft drop shadow, the same family as the
+   phase strip; open, it lights up in the accent. */
+.inplay-toggle {
+  pointer-events: auto;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0;
+  background: linear-gradient(180deg, rgba(24, 33, 46, 0.94), rgba(9, 13, 19, 0.94));
+  border: 1px solid rgba(58, 208, 176, 0.35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 2px 10px rgba(0, 0, 0, 0.45);
+  color: #9fe9d8;
+  font: inherit;
+  font-size: calc(10px * var(--ui-font-scale));
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    color 160ms ease;
+}
+
+.inplay-toggle:hover,
+.inplay-toggle:focus-visible {
+  border-color: var(--panel-accent);
+  color: #e9fffa;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 12px rgba(58, 208, 176, 0.35);
+  outline: none;
+}
+
+.inplay-toggle--open {
+  background: linear-gradient(180deg, rgba(58, 208, 176, 0.32), rgba(20, 70, 62, 0.92));
+  border-color: var(--panel-accent);
+  color: #f2fffc;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 0 14px rgba(58, 208, 176, 0.4);
+}
+
+/* The card-stack glyph, and the count in a small accent pill. */
+.inplay-toggle__glyph {
+  width: max(12px, calc(14px * var(--ui-scale)));
+  aspect-ratio: 16 / 18;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.inplay-toggle__glyph-back {
+  fill: rgba(58, 208, 176, 0.18);
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: 0.6;
+}
+
+.inplay-toggle__glyph-front {
+  fill: rgba(11, 14, 20, 0.9);
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+
+.inplay-toggle__count {
+  min-width: 1.6em;
+  padding: 2px 4px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: rgba(58, 208, 176, 0.9);
+  color: #06120f;
+  font-size: max(10px, calc(10px * var(--ui-font-scale)));
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  letter-spacing: 0;
+}
+
+.inplay-toggle--open .inplay-toggle__count {
+  background: #f2fffc;
+}
+
+.inplay-toggle__arrow {
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  transition: transform 180ms ease;
+}
+
+/* A player's pull-tab: a slim vertical handle flush against the card's right edge — flat on the card
+   side, rounded on the open side, with an accent seam where it meets the card. */
+.inplay-toggle--right {
+  position: relative;
+  flex-direction: column;
+  gap: 5px;
+  width: var(--inplay-toggle-w);
+  min-height: max(44px, calc(56px * var(--ui-scale)));
+  padding: 6px 0;
+  border-left-color: transparent;
+  border-radius: 0 10px 10px 0;
+}
+
+.inplay-toggle--right::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--panel-accent);
+  opacity: 0.55;
+  box-shadow: 0 0 6px rgba(58, 208, 176, 0.6);
+}
+
+.inplay-toggle--right.inplay-toggle--open .inplay-toggle__arrow {
+  transform: rotate(180deg);
+}
+
+/* The common play area's drawer handle: hangs from the very top of the screen, wider than tall,
+   flat along the screen edge and rounded below. */
+.inplay-toggle--down {
+  gap: 6px;
+  min-width: clamp(112px, 11vw, 180px);
+  height: max(24px, calc(28px * var(--ui-scale)));
+  padding: 0 12px;
+  border-top-color: transparent;
+  border-radius: 0 0 12px 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.inplay-toggle--down::after {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--panel-accent);
+  opacity: 0.55;
+  box-shadow: 0 0 6px rgba(58, 208, 176, 0.6);
+}
+
+.inplay-toggle--down {
+  position: relative;
+}
+
+.inplay-toggle--down .inplay-toggle__arrow {
+  transform: rotate(90deg);
+}
+
+.inplay-toggle--down.inplay-toggle--open .inplay-toggle__arrow {
+  transform: rotate(-90deg);
+}
+
+.inplay-toggle__label {
+  white-space: nowrap;
+}
+
+/* --- the rail seat: an opponent card with its tab beside it ------------------------------------ */
+
+/* The seat spans the rail's width so the card's own `min(100%, ...)` fit still resolves against
+   the rail; the seat itself is not a hit area (the rail's `> *` rule would make it one), only the
+   card and the tab are. */
+.hud-left-rail > .player-seat {
+  pointer-events: none;
+}
+
+.player-seat {
+  display: flex;
+  /* Top-aligned: the tab's own measured `margin-top` lines it up with the card's body. */
+  align-items: flex-start;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.player-seat > .player-card,
+.player-seat > .player-seat__toggle {
+  pointer-events: auto;
+}
+
+.player-seat > .player-card {
+  /* The rail widens by the tab's column (`LeftRail.css`), so the card is capped at `--rail-w`. */
+  max-width: var(--rail-w);
+}
+
+/* The viewer's own tab: flush against the bottom-left card's right edge, near its bottom. */
+.player-seat__toggle--local {
+  position: fixed;
+  left: calc(var(--hud-gap) + var(--rail-w));
+  bottom: calc(var(--safe-bottom) + var(--hud-gap) + 8px);
+  z-index: var(--z-hud);
+}
+
+/* --- panels ---------------------------------------------------------------------------------- */
+
+.inplay-panel {
+  pointer-events: auto;
+  box-sizing: border-box;
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  background: rgba(11, 14, 20, 0.82);
+  border: 1px solid rgba(58, 208, 176, 0.3);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  /* Too many cards scroll rather than grow past the screen — mostly a phone concern. */
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+  scrollbar-width: thin;
+}
+
+/* The common play area drops DOWN: cards wrap into rows under the tab. */
+.inplay-panel--global {
+  flex-wrap: wrap;
+  max-width: min(40vw, 480px);
+  max-height: calc(100dvh - var(--safe-top) - var(--hud-gap) * 2 - 48px);
+  padding-top: var(--space-2);
+}
+
+/* A player's panel opens SIDEWAYS: sections side by side in one row. Position and limits are set
+   inline by `PlayerInPlayPanelHost`, measured against the seat it opens beside. */
+.inplay-panel--player {
+  position: fixed;
+  z-index: var(--z-hud);
+  flex-direction: row;
+  align-items: flex-start;
+  width: max-content;
+}
+
+.inplay-panel__empty {
+  margin: var(--space-1) 0 0;
+  color: #7b8394;
+  font-size: calc(11px * var(--ui-font-scale));
+  white-space: nowrap;
+}
+
+.inplay-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.inplay-section + .inplay-section {
+  padding-left: var(--space-2);
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.inplay-section__title {
+  margin: 0;
+  color: #7b8394;
+  font-size: calc(10px * var(--ui-font-scale));
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.inplay-section__cards {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.inplay-card {
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* --- Leadership cards: held units and the build drop zone ------------------------------------- */
+
+.inplay-leadership {
+  border-radius: var(--radius-sm);
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+  transition: outline-color 120ms ease;
+}
+
+/* A unit in flight that this card would take: outlined, so the player sees where it can go. */
+.inplay-leadership--drop-ok {
+  outline-color: rgba(58, 208, 176, 0.55);
+}
+
+/* The card the release would build onto — the snap target. */
+.inplay-leadership--drop-hover {
+  outline-color: var(--panel-accent);
+  box-shadow: 0 0 12px rgba(58, 208, 176, 0.6);
+}
+
+/* The units on a card sit over its lower half, like figures standing on it. */
+.inplay-held {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 55%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  background: linear-gradient(to top, rgba(11, 14, 20, 0.85), rgba(11, 14, 20, 0.2));
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+
+.inplay-held--movable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.inplay-held__canvas {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.inplay-held__label {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(11, 14, 20, 0.85);
+  color: #f2f4fa;
+  font-size: calc(10px * var(--ui-font-scale));
+  font-weight: 700;
+  line-height: 1.3;
+}

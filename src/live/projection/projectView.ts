@@ -64,6 +64,7 @@ import type { PlanetIdMapping } from './planetIdMap'
 import { uiEventCardId } from './projectCatalog'
 import { resourceCardArt } from './resourceArtManifest'
 import { wireUnitTypeToDefId } from './unitTypeDefId'
+import { projectPlayersInPlay } from './projectInPlay'
 import { assignZAxisRouteColors } from './zAxisColors'
 
 export interface ProjectionIndex {
@@ -726,6 +727,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
   // ONCE here rather than per player inside the map below — see each helper's own doc comment (and
   // `PlayerSummary`'s) for why every one of these is public for every seat.
   const ordersRemainingByPlayer = planningOrdersRemaining(wire)
+  const inPlayByPlayer = projectPlayersInPlay(wire)
   const resourcesByPlayer = projectPlayerResources(wire, catalog, playersById, planetsById)
   // ⚠ BOTH count sidecars below deliberately OMIT THE VIEWER, because the engine reasons "he can
   // already see this himself" — and both would therefore report 0 for the viewer's OWN card if read
@@ -784,6 +786,9 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       eventCardsDrawn: (drawnEventCardCounts.get(pid) ?? 0) + (pid === wire.player ? viewerOwnVisibleEventCards : 0),
       moduleCounts,
       buildingLevels,
+      playAreaTechnologies: inPlayByPlayer.get(pid)?.playAreaTechnologies ?? [],
+      leadershipCardsInPlay: inPlayByPlayer.get(pid)?.leadershipCardsInPlay ?? [],
+      cardHeldUnits: inPlayByPlayer.get(pid)?.cardHeldUnits ?? [],
     }
   })
 

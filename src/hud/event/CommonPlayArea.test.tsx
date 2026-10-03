@@ -1,18 +1,12 @@
 // @vitest-environment jsdom
 /**
- * <CommonPlayArea> — the M6 top-left corner (iteration 12, R-B, doc
- * `.../iteration12/03-new-surfaces.md` §2.2). Two things this milestone's own bar calls out by
- * name (doc `.../iteration12/05-testing.md` §2, M5/M6 row):
+ * <CommonPlayArea> — the common play area as a collapsible menu in the top-left of the map
+ * (iteration 12, R-B; reworked into a menu for the in-play card panels).
  *
- *  1. "zero common cards ⇒ the component renders `null`, not an empty box" — R-B's own wording.
- *  2. THE MANDATORY H8 ASSERTION: "a common-play-area card appears top-left and NOT in the
- *     bottom-bar strip." A test that only checks the new corner INCLUDES a common card would stay
- *     green even if `eventCardsInPlay` still carried it too (the exact double-render defect H8
- *     names) — so this file renders `<CommonPlayArea>` and `<EventCardsInPlay>` SIDE BY SIDE off
- *     the same store and asserts the card is in exactly one of the two DOM trees, never both.
- *
- * Uses `react-dom/client` + `react`'s own `act` directly (no testing-library — not a repo
- * dependency), mirroring `EventCardTray.test.tsx`/`RetreatPicker.test.tsx`/`CommandsArea.test.tsx`.
+ *  1. Empty gate: zero common cards ⇒ `null`, not an empty tab.
+ *  2. Collapsed by default: only the arrow tab (with the count) shows; pressing it drops the cards.
+ *  3. H8: a common card renders in this menu and NOT in the viewer's own player panel, and an
+ *     ordinary in-play card the other way round — both read the same store, as in the real tree.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -20,7 +14,8 @@ import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useGameStore } from '../../state/gameStore'
 import { CommonPlayArea } from './CommonPlayArea'
-import { EventCardsInPlay } from '../bottom/EventCardsInPlay'
+import { PlayerInPlayContents, PlayerInPlayToggle } from '../inplay/PlayerInPlayPanel'
+import { useInPlayPanelStore } from '../inplay/inPlayPanelStore'
 import type { CardId } from '../../engine/types'
 import { cardId } from '../../engine/types'
 
@@ -45,8 +40,24 @@ function catalogWithCards(ids: CardId[]) {
   } as unknown as ReturnType<typeof useGameStore.getState>['catalog']
 }
 
+const LOCAL = 'p1' as ReturnType<typeof useGameStore.getState>['localPlayerId'] & string
+
 function setLocalPlayerEventCards(opts: { eventCardsInPlay: CardId[]; eventCardsInCommonPlay?: CardId[] }) {
   useGameStore.setState((s) => ({
+    localPlayerId: LOCAL,
+    players: [
+      {
+        id: LOCAL,
+        name: 'p1',
+        leader: 'p1',
+        race: 'terran',
+        colorIndex: 0,
+        conquestPoints: 0,
+        isActive: false,
+        heroArt: '',
+        eventCardsInPlay: opts.eventCardsInPlay,
+      },
+    ] as ReturnType<typeof useGameStore.getState>['players'],
     localPlayer: {
       ...s.localPlayer,
       eventCardsInPlay: opts.eventCardsInPlay,
@@ -60,6 +71,7 @@ let root: Root
 
 beforeEach(() => {
   useGameStore.setState({ catalog: catalogWithCards([COMMON_CARD, IN_PLAY_CARD]) })
+  useInPlayPanelStore.setState({ globalOpen: false, openPlayerId: null })
   container = document.createElement('div')
   document.body.appendChild(container)
 })
@@ -84,7 +96,9 @@ function mountBoth() {
     root.render(
       <>
         <CommonPlayArea />
-        <EventCardsInPlay />
+        <div className="own-panel">
+          <PlayerInPlayContents player={useGameStore.getState().players[0]!} />
+        </div>
       </>,
     )
   })
@@ -94,7 +108,15 @@ function corner() {
   return container.querySelector('.common-play-area')
 }
 function strip() {
-  return container.querySelector('.hud-event-cards')
+  return container.querySelector('.own-panel')
+}
+function toggle() {
+  return corner()!.querySelector('.inplay-toggle') as HTMLButtonElement
+}
+function expand() {
+  act(() => {
+    toggle().click()
+  })
 }
 
 describe('<CommonPlayArea> — empty gate (R-B: "only when there is actually something in the common playarea")', () => {
@@ -111,35 +133,93 @@ describe('<CommonPlayArea> — empty gate (R-B: "only when there is actually som
   })
 })
 
-describe('<CommonPlayArea> — renders the corner when non-empty', () => {
-  it('renders one card preview per id in eventCardsInCommonPlay', () => {
+describe('<CommonPlayArea> — a collapsed menu when non-empty', () => {
+  it('shows only the arrow tab, with the card count, until it is pressed', () => {
     setLocalPlayerEventCards({ eventCardsInPlay: [], eventCardsInCommonPlay: [COMMON_CARD] })
     mountCommonPlayAreaOnly()
-    const el = corner()
-    expect(el).not.toBeNull()
-    expect(el!.querySelectorAll('[role="img"]').length).toBe(1)
-    expect(el!.querySelector(`[aria-label="Card ${COMMON_CARD}"]`)).not.toBeNull()
+    expect(corner()).not.toBeNull()
+    expect(toggle().getAttribute('aria-expanded')).toBe('false')
+    expect(toggle().querySelector('.inplay-toggle__count')!.textContent).toBe('1')
+    expect(corner()!.querySelectorAll('[role="img"]').length).toBe(0)
+  })
+
+  it('pressing the tab drops one card preview per common card; pressing again folds them away', () => {
+    setLocalPlayerEventCards({ eventCardsInPlay: [], eventCardsInCommonPlay: [COMMON_CARD] })
+    mountCommonPlayAreaOnly()
+    expand()
+    expect(toggle().getAttribute('aria-expanded')).toBe('true')
+    expect(corner()!.querySelectorAll('[role="img"]').length).toBe(1)
+    expect(corner()!.querySelector(`[aria-label="Card ${COMMON_CARD}"]`)).not.toBeNull()
+    expand()
+    expect(corner()!.querySelectorAll('[role="img"]').length).toBe(0)
   })
 })
 
-// [H8, the mandatory assertion] The exact defect: a filter that ADDS `InCommonPlayArea` to the new
-// field WITHOUT REMOVING it from `eventCardsInPlay`'s allowlist draws every common card twice.
-// This is proven at the RENDER layer, not just the projection layer — both components read off
-// the SAME `localPlayer` snapshot, exactly as they do in the real HudOverlay tree.
-describe('<CommonPlayArea> + <EventCardsInPlay> — H8: exactly one place each card renders', () => {
-  it('a common-play-area card appears in the top-left corner and is ABSENT from the bottom-bar strip', () => {
+// [H8, the mandatory assertion] Every common card must render in exactly one place: the menu,
+// never the viewer's own in-play panel — proven at the render layer off one shared snapshot.
+describe('<CommonPlayArea> + the own in-play panel — H8: exactly one place each card renders', () => {
+  it('a common-play-area card appears in the menu and is ABSENT from the own panel', () => {
     setLocalPlayerEventCards({ eventCardsInPlay: [IN_PLAY_CARD], eventCardsInCommonPlay: [COMMON_CARD] })
     mountBoth()
+    expand()
 
     expect(corner()!.querySelector(`[aria-label="Card ${COMMON_CARD}"]`)).not.toBeNull()
     expect(strip()!.querySelector(`[aria-label="Card ${COMMON_CARD}"]`)).toBeNull()
   })
 
-  it('an ordinary in-play-area card appears in the bottom-bar strip and is ABSENT from the top-left corner', () => {
+  it('an ordinary in-play-area card appears in the own panel and is ABSENT from the menu', () => {
     setLocalPlayerEventCards({ eventCardsInPlay: [IN_PLAY_CARD], eventCardsInCommonPlay: [COMMON_CARD] })
     mountBoth()
+    expand()
 
     expect(strip()!.querySelector(`[aria-label="Card ${IN_PLAY_CARD}"]`)).not.toBeNull()
     expect(corner()!.querySelector(`[aria-label="Card ${IN_PLAY_CARD}"]`)).toBeNull()
+  })
+})
+
+describe('<PlayerInPlayContents> — one section per kind of card', () => {
+  function mountContents(over: Record<string, unknown>) {
+    const player = { ...useGameStore.getState().players[0]!, ...over }
+    act(() => {
+      root = createRoot(container)
+      root.render(<PlayerInPlayContents player={player} />)
+    })
+  }
+
+  it('shows an Event cards and a Technology section, and leaves empty kinds out', () => {
+    setLocalPlayerEventCards({ eventCardsInPlay: [IN_PLAY_CARD] })
+    mountContents({ playAreaTechnologies: [COMMON_CARD] })
+    const sections = [...container.querySelectorAll('.inplay-section')].map((s) => s.getAttribute('aria-label'))
+    expect(sections).toEqual(['Event cards', 'Technology'])
+    expect(container.querySelector(`[aria-label="Card ${COMMON_CARD}"]`)).not.toBeNull()
+  })
+
+  it('says so when the player has nothing in play', () => {
+    setLocalPlayerEventCards({ eventCardsInPlay: [] })
+    mountContents({})
+    expect(container.querySelector('.inplay-section')).toBeNull()
+    expect(container.textContent).toMatch(/Nothing in play/)
+  })
+})
+
+describe('<PlayerInPlayToggle> — only shown when there is something behind it', () => {
+  function mountToggle(over: Record<string, unknown>) {
+    const player = { ...useGameStore.getState().players[0]!, ...over }
+    act(() => {
+      root = createRoot(container)
+      root.render(<PlayerInPlayToggle player={player} />)
+    })
+  }
+
+  it('renders nothing for a player with no cards in play', () => {
+    setLocalPlayerEventCards({ eventCardsInPlay: [] })
+    mountToggle({})
+    expect(container.querySelector('.inplay-toggle')).toBeNull()
+  })
+
+  it('renders the tab with the count once a card is in play', () => {
+    setLocalPlayerEventCards({ eventCardsInPlay: [IN_PLAY_CARD] })
+    mountToggle({ playAreaTechnologies: [COMMON_CARD] })
+    expect(container.querySelector('.inplay-toggle__count')!.textContent).toBe('2')
   })
 })

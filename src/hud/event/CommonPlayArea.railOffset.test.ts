@@ -27,16 +27,16 @@ function ruleBody(selector: string): string {
   return css.slice(bodyStart, bodyEnd)
 }
 
-describe('CommonPlayArea.css — the top-left strip clears the LeftRail (03 §6.2)', () => {
-  it('.common-play-area anchors left past the rail, not flush against the viewport edge', () => {
+describe('CommonPlayArea.css — the top-left menu clears the LeftRail (03 §6.2)', () => {
+  it('.common-play-area anchors left past the rail AND its in-play tab column, not flush against the edge', () => {
     const body = ruleBody('.common-play-area')
-    expect(body).toMatch(/left:\s*calc\(var\(--rail-w\)\s*\+\s*var\(--space-2\)\)/)
+    expect(body).toMatch(/left:\s*calc\(var\(--hud-gap\)\s*\+\s*var\(--rail-w\)\s*\+\s*var\(--inplay-toggle-w\)/)
     // The pre-fix literal must be gone, not merely superseded later in the cascade.
     expect(body).not.toMatch(/left:\s*var\(--space-2\);/)
   })
 
-  it('.common-play-area still anchors top to the shared bar-safe token (untouched by this fix)', () => {
+  it('.common-play-area hangs from the top edge of the screen (only the safe-area inset above it)', () => {
     const body = ruleBody('.common-play-area')
-    expect(body).toMatch(/top:\s*var\(--hud-safe-top\)/)
+    expect(body).toMatch(/top:\s*var\(--safe-top\);/)
   })
 })

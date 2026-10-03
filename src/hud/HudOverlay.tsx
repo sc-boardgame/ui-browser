@@ -101,6 +101,7 @@ import { CombatViewport } from './combat/CombatViewport'
 import { EventCardTray } from './event/EventCardTray'
 import { EventCardStaging } from './event/EventCardStaging'
 import { CommonPlayArea } from './event/CommonPlayArea'
+import { PlayerInPlayPanelHost } from './inplay/PlayerInPlayPanel'
 import { OpponentPlayAreaPicker } from './event/OpponentPlayAreaPicker'
 import { ResearchCardPicker } from './research/ResearchCardPicker'
 
@@ -158,6 +159,10 @@ export function HudOverlay() {
             renders null while `localPlayer.eventCardsInCommonPlay` is empty/absent (see this
             file's header and CommonPlayArea.tsx's own). Display only. */}
         <CommonPlayArea />
+        {/* The one open player's in-play panel, beside that player's card. Mounted here rather than
+            inside the card: the opponent rail is a scroll container and would clip a panel opening
+            sideways out of it. Inside <PopLayerProvider> for <Card>'s enlarge portal. */}
+        <PlayerInPlayPanelHost />
         {/* [Iteration 12, M5, R-A] The opponents' play-area picker (Saboteur, Informant, The End
             Draws Near) — unconditional mount, renders null unless the tray's selected card is
             currently a `{kind:'target', targetKind:'inPlayCard'}` plan (see this file's header

@@ -14,6 +14,7 @@
 import { useGameStore } from '../../state/gameStore'
 import { selectOpponents } from '../common/opponents'
 import { PlayerCard } from './PlayerCard'
+import { PlayerSeat } from '../inplay/PlayerInPlayPanel'
 import './LeftRail.css'
 
 export function LeftRail() {
@@ -31,8 +32,11 @@ export function LeftRail() {
       aria-label="Opponents"
       style={{ ['--rail-count' as string]: Math.max(1, opponents.length) }}
     >
+      {/* Each card sits in a seat with its in-play tab beside it (`hud/inplay/PlayerInPlayPanel.tsx`). */}
       {opponents.map((player) => (
-        <PlayerCard key={player.id} player={player} />
+        <PlayerSeat key={player.id} player={player}>
+          <PlayerCard player={player} />
+        </PlayerSeat>
       ))}
     </div>
   )

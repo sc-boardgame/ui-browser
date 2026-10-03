@@ -19,6 +19,7 @@
  */
 import { useGameStore } from '../../state/gameStore'
 import { PlayerCard } from '../left/PlayerCard'
+import { LocalInPlayToggle } from '../inplay/PlayerInPlayPanel'
 
 export function LocalPlayerCard() {
   const players = useGameStore((s) => s.players)
@@ -27,5 +28,11 @@ export function LocalPlayerCard() {
 
   if (!local) return null
 
-  return <PlayerCard player={local} variant="local" />
+  return (
+    <>
+      <PlayerCard player={local} variant="local" />
+      {/* The viewer's own in-play tab — beside the card, opening the same panel an opponent's does. */}
+      <LocalInPlayToggle player={local} />
+    </>
+  )
 }

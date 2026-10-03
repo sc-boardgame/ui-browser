@@ -325,13 +325,16 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   PassDefendMoveUnits: 'Defend order close-out — belongs with the Defend surface above, not a bare button',
 
   // Build/Mobilize overlays own these, exactly as they own their base-game counterparts.
-  BuildUnitOntoLeadershipCard: 'Build overlay owns it — a BuildUnit with a card destination',
-  MoveUnitsFromLeadershipCard: "editable aspect ('unitList') — a Mobilize-order move off a card",
+  BuildUnitOntoLeadershipCard: 'build-cart unit dragged onto the Leadership card in the own in-play panel '
+    + '(hud/inplay/PlayerInPlayPanel.tsx)',
+  MoveUnitsFromLeadershipCard: 'map gesture — the held-units tile dragged from the in-play panel onto an area '
+    + "(hud/inplay/PlayerInPlayPanel.tsx); console editable aspect ('unitList') stays",
 
   // Execution — the order-reveal reaction window (engine Decision D12).
   DeclineOrderRevealReaction: 'order-reveal reaction window — belongs beside the reveal it answers, not a bare button',
   UseMaelstromReaction: 'order-reveal reaction window — names a play-area Technology card',
-  UseConclaveFleetReaction: "editable aspect ('unitList') — brings units off a Leadership card onto the board",
+  UseConclaveFleetReaction: 'map gesture — the held-units tile dragged from the in-play panel onto a base area '
+    + "(hud/inplay/PlayerInPlayPanel.tsx); console editable aspect ('unitList') stays",
 
   // Regrouping — the hero and Leadership-card windows.
   PlaceHero: 'map gesture — a friendly area click, exactly like PlaceBase',

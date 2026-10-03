@@ -59,48 +59,14 @@
  * part of the chrome item 1 removes — a border between segments makes no sense once there is no
  * shared bar background for it to sit on).
  */
-import { useEffect, useMemo, useState } from 'react'
-import { useGameStore } from '../../state/gameStore'
-import { useUiScale } from '../../state/uiScale'
-import { centreClusterInsets } from './centreClusterInsets'
 import { LocalPlayerCard } from './LocalPlayerCard'
 import { BuildOverlay } from '../build/BuildOverlay'
 import { ResourceModalHost } from './ResourceModalHost'
-import { EventCardsInPlay } from './EventCardsInPlay'
-import { TechnologiesInPlay } from './TechnologiesInPlay'
 import { CardHand } from './CardHand'
 import { DrawDiscardPiles } from './DrawDiscardPiles'
 import './BottomHud.css'
 
-/** The live viewport, as the two numbers `handCardWidthPx`/`pileCardWidthPx` need — the same
- *  private hook `CardHand.tsx` keeps for the same reason (not shared: neither file is allowed to
- *  import from the other's file-scope for this milestone/M9's concurrent one). No `ResizeObserver`
- *  — Q2 explicitly rejects that; this is a `resize` listener, the same mechanism `<UiScale/>`
- *  itself uses to keep `--ui-scale` live. */
-function useViewportSize(): { width: number; height: number } {
-  const [size, setSize] = useState(() => ({
-    width: typeof window === 'undefined' ? 1280 : window.innerWidth,
-    height: typeof window === 'undefined' ? 720 : window.innerHeight,
-  }))
-
-  useEffect(() => {
-    const onResize = () => setSize({ width: window.innerWidth, height: window.innerHeight })
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-
-  return size
-}
-
 export function BottomHud() {
-  const handCount = useGameStore((s) => s.localPlayer.hand.length)
-  const uiScale = useUiScale()
-  const { width, height } = useViewportSize()
-  const centreInsets = useMemo(
-    () => centreClusterInsets(width, height, uiScale, handCount),
-    [width, height, uiScale, handCount],
-  )
-
   return (
     <div className="hud-bottom-hud">
       {/* [Live feedback, iteration 14 follow-up, item 1] NOT a cluster — a bare child of this
@@ -128,10 +94,10 @@ export function BottomHud() {
               never load-bearing — it only needs a live mount point. */}
       <ResourceModalHost />
       <BuildOverlay />
-      <div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--centre" style={{ left: centreInsets.left, right: centreInsets.right, bottom: centreInsets.bottom }}>
-        <EventCardsInPlay />
-        <TechnologiesInPlay />
-      </div>
+      {/* The centre cluster (the viewer's own event and technology cards in play) is GONE: those
+          cards live in the in-play panel beside the viewer's player card now
+          (`hud/inplay/PlayerInPlayPanel.tsx`), maintainer's choice — one place per card, and the
+          bottom centre stays free for the map. */}
       <div className="hud-bottom-hud__cluster hud-bottom-hud__cluster--right">
         <CardHand />
         <DrawDiscardPiles />

@@ -4444,3 +4444,128 @@ async function submitSpecialResearch(command: Command): Promise<void> {
 export function clearSpecialResearchPick(): void {
   useSpecialResearchPickStore.getState().clear()
 }
+
+// ── In-play card panels: units held on Leadership cards ────────────────────────────────────────
+//
+// APPEND-ONLY section. The board side of `commandBridge.ts`'s matching section of the same name:
+// a held-units tile in a player's in-play panel (`hud/inplay/HeldUnitsTile.tsx`) dragged onto a
+// planet area, and a build-cart unit released onto a Leadership card in the viewer's own panel.
+//
+// Both submits skip `submitAndReport`'s console-confirm branch, for the reason
+// `submitBuildPlacement`'s header gives for its own: the drop IS the composition. A held-units
+// drop carries no payment and the engine already chose the unit set (the card's whole stack), and
+// an onto-card build is composed from the staged workers exactly like an onto-area one.
+import {
+  heldUnitIdsOnCard,
+  heldUnitsMovableFromCard,
+  leadershipCardKeysAcceptingBuild,
+  matchBuildUnitOntoLeadershipCard,
+  matchHeldUnitsDrop,
+} from './commandBridge'
+
+/** Hot-path predicate behind `AreaMarkers`' `accepts` (and the area highlight) for a `'heldUnits'`
+ *  payload, whose `id` is the card's `leadershipCardKey`. A presence check over the cached legal set
+ *  and nothing else. */
+export function liveAcceptsHeldUnitsDrop(cardKey: string, toUiPlanetId: string, toAreaIndex: number): boolean {
+  const { legal, wireView } = useLiveStore.getState()
+  if (!legal || !wireView) return false
+  return matchHeldUnitsDrop(legal, wireView, { cardKey, toUiPlanetId, toAreaIndex }).candidates.length > 0
+}
+
+/** Whether the held stack on `cardKey` can leave the card anywhere right now (the tile's drag gate). */
+export function liveHeldUnitsMovable(cardKey: string): boolean {
+  const { legal, wireView } = useLiveStore.getState()
+  if (!legal || !wireView) return false
+  return heldUnitsMovableFromCard(legal, wireView, cardKey)
+}
+
+/** How many units `wireView` holds on `cardKey` — 0 when not connected. */
+export function liveHeldUnitCount(cardKey: string): number {
+  const { wireView } = useLiveStore.getState()
+  return wireView ? heldUnitIdsOnCard(wireView, cardKey).length : 0
+}
+
+/** `AreaMarkers`' `onDrop` body for a `'heldUnits'` payload: submit the one legal move of this
+ *  card's stack into this area, or the chooser when the engine offers more than one. */
+export async function submitHeldUnitsDrop(
+  cardKey: string,
+  toUiPlanetId: string,
+  toAreaIndex: number,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal, wireView } = useLiveStore.getState()
+  if (!session || !legal || !wireView) return { kind: 'error', message: 'not connected' }
+  const { candidates } = matchHeldUnitsDrop(legal, wireView, { cardKey, toUiPlanetId, toAreaIndex })
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message: "these units can't move from the card to there right now",
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  if (candidates.length > 1) {
+    openChooser(candidates)
+    return { kind: 'error', message: 'several moves fit this drop — choose one' }
+  }
+  const outcome = await submitDirect(session, candidates[0]!)
+  reportOutcome(outcome)
+  return outcome
+}
+
+/** The Leadership cards (by `leadershipCardKey`) a build-cart `unitDefId` could be built onto now. */
+export function liveLeadershipCardsAcceptingBuild(unitDefId: string): ReadonlySet<string> {
+  const { legal } = useLiveStore.getState()
+  return legal ? leadershipCardKeysAcceptingBuild(legal, unitDefId) : new Set()
+}
+
+/**
+ * `submitBuildPlacement`'s exact sibling with a card in place of an area: compose the staged
+ * workers into the payment of the legal `BuildUnitOntoLeadershipCard` for this unit and card,
+ * choosing between a special order's discounted/plain pair the same way, and report the outcome.
+ * `spent` rides on an accepted outcome so the caller consumes exactly what was paid.
+ */
+export async function submitBuildUnitOntoCardPlacement(
+  unitDefId: string,
+  cardKey: string,
+  staged: Readonly<Record<string, number>>,
+  cost: ResourceCost,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal, index } = useLiveStore.getState()
+  if (!session || !legal || !index) return { kind: 'error', message: 'not connected' }
+
+  const { candidates } = matchBuildUnitOntoLeadershipCard(legal, { unitDefId, cardKey })
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message: "can't build this onto that card right now — no legal build order accepts it",
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
+  if (selection.chosen === undefined) {
+    openChooser(candidates)
+    return { kind: 'error', message: 'several legal builds here — choose one' }
+  }
+  const chosen = selection.chosen
+  if (chosen['@type'] !== 'BuildUnitOntoLeadershipCard') return { kind: 'error', message: 'unexpected candidate' }
+  const composition = selection.composition
+  if (composition.kind === 'insufficient') {
+    const { needed, available } = composition
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message:
+        `not enough staged workers to pay for this build — needs ${needed.crystal} minerals/` +
+        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  const outcome = await submitDirect(session, withPayment(chosen, composition.wire))
+  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
+}

@@ -494,12 +494,6 @@ describe('live device defect — bottom-HUD contents scale with var(--ui-scale)'
     })
   })
 
-  describe('EventCardsInPlay.css / TechnologiesInPlay.css', () => {
-    it('neither strip has a dimensional px literal to scale — both are gap/flex/transition only', () => {
-      expect(barePxLiterals(readOwnedCss('EventCardsInPlay.css'))).toEqual([])
-      expect(barePxLiterals(readOwnedCss('TechnologiesInPlay.css'))).toEqual([])
-    })
-  })
 
   // [Iteration 16] The `FactionPanel.css` block that used to sit here is GONE, not merely
   // relocated: `FactionPanel` is deleted, and its replacement (`LocalPlayerCard` ->
@@ -577,9 +571,6 @@ describe('live device defect — bottom-HUD contents scale with var(--ui-scale)'
       // font-size 11px + border 1px; NEW non-empty-discard count badge font-size 11px + border 1px —
       // 6, up from the predecessor's 4 (the new badge is two more of the same two terms).
       'DrawDiscardPiles.css': 6,
-      // [Iteration 14, M7] gap/flex/transition only — no dimensional literal.
-      'EventCardsInPlay.css': 0,
-      'TechnologiesInPlay.css': 0,
       // [Iteration 16] `'FactionPanel.css': 2` removed — the file is deleted. Its replacement,
       // `hud/left/PlayerCard.css`, is deliberately NOT added to this table: this alarm counts bare
       // px literals as a proxy for "a dimension that forgot to scale by --ui-scale", and that proxy

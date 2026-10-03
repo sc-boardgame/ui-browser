@@ -1,58 +1,65 @@
 /**
  * CommonPlayArea — the ownerless common play area (R-B, doc
- * `.../iteration12/03-new-surfaces.md` §2 / §2.2). The maintainer's ruling, verbatim: *"…this is
- * not yet implemented — for now just display the 'common play area' cards in the top left corner
- * of the map (only when there is actually something in the common playarea)."*
+ * `.../iteration12/03-new-surfaces.md` §2), as a collapsible menu in the top-left of the map.
  *
- * **DISPLAY ONLY.** This is a display, not a claim that the common play area is modelled — R-B
- * says so explicitly ("not yet implemented"). It reads `LocalPlayerState.eventCardsInCommonPlay`
- * (the SAME contract `eventCardsInHand`/`playAreaTechnologies` document: this says what art to
- * draw, never a legality claim) and renders nothing else. It is deliberately **not clickable**
- * this iteration, even though The End Draws Near can target a common-area card: those clicks go
- * through R-A's opponents'-play-area picker (a later milestone), which shows *targets*. Two
- * clickable surfaces for one choice is the display-side form of the H8 two-surfaces defect this
- * milestone's own projection split (see `eventCardsInCommonPlay`'s own doc comment in
- * `engine/types.ts`, and the allowlist edit in `projectView.ts`) exists to avoid.
+ * It used to lay every common card out permanently in that corner, which on a phone took a large
+ * bite out of the board (maintainer: *"especially on mobile, they take too much space. Convert this
+ * to an expandable menu / area. Between the Phase-Header and the enemy player cards add an
+ * arrow-like expand button"*). Now it is only a drawer handle hanging from the top edge of the
+ * screen (with a card count); pressing it drops the cards down beneath it, pressing it again folds
+ * them away. Each card reads through
+ * the app's prominent display — hover on a desktop, touch and hold on a phone (`InPlayCard`).
  *
- * **`data-event-card-surface` judgement call: NOT applied.** That marker exists so the
- * `EventCardTray`'s click-away effect (`pointerdown` outside the tray) does not clear a live
- * selection out from under a surface the player is mid-click on (H1) — it only matters for a
- * surface that itself participates in, or must survive, the tray's selection lifecycle. This
- * component sets no selection, clears none, and has no click handler at all, so there is nothing
- * for the tray's click-away to threaten here.
+ * **DISPLAY ONLY**, as before: it reads `LocalPlayerState.eventCardsInCommonPlay` (what art to
+ * draw, never a legality claim) and nothing here is a click target for a card. The End Draws Near
+ * targets a common card through the opponents'-play-area picker, which shows targets — two
+ * clickable surfaces for one choice would be the H8 defect again.
  *
- * **Empty gate**: renders `null` when there is nothing in the common play area — R-B says so
- * explicitly ("only when there is actually something..."), and it is also the honest gate: an
- * always-present empty box would state "there is a common play area and it is empty" every round
- * of every game, which is noise (the same argument `EventCardTray`'s own phase gate makes).
+ * **Empty gate**: renders `null` when the common play area is empty — an always-present tab over
+ * nothing would say "there is a common play area and it is empty" every round of every game.
  *
- * **Mount**: `HudOverlay.tsx`, unconditionally, self-gating to `null` — same discipline as
- * `EventCardTray`/`EventCardStaging`/`SetupStaging`.
+ * **Mount**: `HudOverlay.tsx`, unconditionally, self-gating to `null`.
  */
 import type { CardId } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
-import { Card } from '../common/Card'
-import { CARD_W_COMMON_PLAY } from '../common/cardSizes'
+import { useViewportSize } from '../common/useViewportSize'
+import { InPlayCard } from '../inplay/InPlayCard'
+import { InPlayToggle } from '../inplay/InPlayToggle'
+import { inPlayPanelCardWidthPx } from '../inplay/inPlaySizes'
+import { useInPlayPanelStore } from '../inplay/inPlayPanelStore'
+import '../inplay/InPlay.css'
 import './CommonPlayArea.css'
 
-// A single stable reference for the "absent" case — the shipped mount-safety regression class
-// (`SetupStaging.test.tsx`'s own header, `EventCardTray.tsx`'s `EMPTY_EVENT_CARDS_IN_HAND` in
-// `liveReact.ts`): an inline `?? []` mints a NEW array on every `getSnapshot` call while the field
-// is absent, and zustand's `useSyncExternalStore`-backed selector treats that as "the store
-// changed" forever, which is an infinite render loop the instant this is mounted unconditionally
-// (as `HudOverlay.tsx` does). Module-level `const` so the reference never changes.
+// A single stable reference for the "absent" case: an inline `?? []` mints a new array on every
+// `getSnapshot` and zustand's selector would treat that as a change forever (an infinite render
+// loop the instant this mounts unconditionally, as `HudOverlay.tsx` does).
 const EMPTY_COMMON_PLAY_CARDS: readonly CardId[] = []
 
 export function CommonPlayArea() {
   const cards = useGameStore((s) => s.localPlayer.eventCardsInCommonPlay ?? EMPTY_COMMON_PLAY_CARDS)
+  const open = useInPlayPanelStore((s) => s.globalOpen)
+  const toggleGlobal = useInPlayPanelStore((s) => s.toggleGlobal)
+  const { width: vw, height: vh } = useViewportSize()
 
   if (cards.length === 0) return null
 
+  const cardWidth = inPlayPanelCardWidthPx(vw, vh)
   return (
     <div className="common-play-area" aria-label="Common play area">
-      {cards.map((id) => (
-        <Card key={id} id={id} width={CARD_W_COMMON_PLAY} />
-      ))}
+      <InPlayToggle
+        direction="down"
+        open={open}
+        count={cards.length}
+        label="Common play area"
+        onToggle={toggleGlobal}
+      />
+      {open && (
+        <div className="inplay-panel inplay-panel--global">
+          {cards.map((id) => (
+            <InPlayCard key={id} id={id} width={cardWidth} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }

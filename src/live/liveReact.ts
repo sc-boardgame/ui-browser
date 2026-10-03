@@ -1811,3 +1811,15 @@ export function useSpecialResearchRow(): SpecialResearchRow {
     canDecline: choice.drawEventCard !== null,
   }
 }
+
+// ── In-play card panels: a Leadership card's held units in flight ─────────────────────────────
+// APPEND-ONLY section. The area ring highlight for a `'heldUnits'` placement drag — the same
+// presence check `AreaMarkers`' `accepts` runs, so a lit area and an accepting area are one set.
+import { liveAcceptsHeldUnitsDrop } from './liveGestures'
+
+export function useHeldUnitsDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const drag = usePlacementStore((s) => s.drag)
+  useLiveLegalSeq()
+  if (drag?.kind !== 'heldUnits') return false
+  return liveAcceptsHeldUnitsDrop(drag.cardKey, uiPlanetId, areaIndex)
+}
