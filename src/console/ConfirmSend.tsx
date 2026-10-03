@@ -24,6 +24,7 @@ import { PaymentEditor } from './PaymentEditor'
 import { CardSetEditor } from './CardSetEditor'
 import { RetreatEditor } from './RetreatEditor'
 import { StartingForcesEditor } from './StartingForcesEditor'
+import { UndepleteEditor } from './UndepleteEditor'
 import { ResolutionEditor } from './ResolutionEditor'
 import type { EditorProps } from './editorTypes'
 
@@ -55,6 +56,8 @@ function editorFor(aspect: EditableAspect, props: EditorProps) {
       return <RetreatEditor {...props} />
     case 'areaList':
       return <StartingForcesEditor {...props} />
+    case 'resourceCardSet':
+      return <UndepleteEditor {...props} />
     case 'eventCardResolution':
       return <ResolutionEditor {...props} />
   }
