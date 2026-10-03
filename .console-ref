@@ -5,4 +5,4 @@
 #
 # One non-comment line: a full SHA on ui-console's `main`. Renovate (renovate.json) opens a PR to
 # move it whenever `main` moves, so a ui-console fix reaches production as a ui-browser release.
-cc704393e5424af3af7eca4331ea743ef89294ab
+ffec6f03508469fbc9a2bc688c5cccb74b9f1c26
