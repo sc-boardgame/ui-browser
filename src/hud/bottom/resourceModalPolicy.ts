@@ -65,3 +65,26 @@ export function stagingForceMineHint(mode: ResourceModalMode, outcome: ForceMine
 export function isSevereForceMineOutcome(outcome: ForceMineOutcome | undefined): boolean {
   return outcome === 'DOUBLE_FORCE_MINE_FULL_DEPLETE' || outcome === 'ILLEGAL'
 }
+
+/** How long a refused worker drop's message stays up in the resource modal's header. */
+export const WORKER_DROP_ERROR_MS = 2500
+
+/**
+ * Why dropping one more pool worker on a resource card is refused, or `undefined` when the drop is
+ * allowed. Only an outright illegal placement is refused: an empty pool, or a card the worker
+ * can't legally go on (`ILLEGAL` — past a permanent resource's capacity, `RES-BG-060`, or past the
+ * force-mine limit, `RES-BG-070`…`RES-BG-100`). A force mine is a legal choice and stays allowed;
+ * its consequence is already shown on the card. `outcome` is what the card would classify as WITH
+ * the extra worker; `permanent` picks the wording for a permanent resource field.
+ */
+export function workerDropRefusal(
+  poolCount: number,
+  outcome: ForceMineOutcome | undefined,
+  permanent: boolean,
+): string | undefined {
+  if (poolCount <= 0) return 'No workers left in the pool.'
+  if (outcome !== 'ILLEGAL') return undefined
+  return permanent
+    ? "This field is full. Permanent resources can't be force mined."
+    : "No more workers fit on this card, it can't be force mined further."
+}

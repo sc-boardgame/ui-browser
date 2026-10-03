@@ -5,6 +5,7 @@ import {
   RESOURCE_MODAL_STAGING_HINT,
   resourceModalMode,
   stagingForceMineHint,
+  workerDropRefusal,
 } from './resourceModalPolicy'
 
 describe('resourceModalMode — doc 03 §4 table, all four cells', () => {
@@ -81,5 +82,22 @@ describe('isSevereForceMineOutcome', () => {
   it('is true for DOUBLE_FORCE_MINE_FULL_DEPLETE and ILLEGAL', () => {
     expect(isSevereForceMineOutcome('DOUBLE_FORCE_MINE_FULL_DEPLETE')).toBe(true)
     expect(isSevereForceMineOutcome('ILLEGAL')).toBe(true)
+  })
+})
+
+describe('workerDropRefusal', () => {
+  it('refuses any drop once the pool is empty', () => {
+    expect(workerDropRefusal(0, 'NORMAL', false)).toBe('No workers left in the pool.')
+  })
+
+  it('refuses an illegal placement, worded for permanent and planet fields', () => {
+    expect(workerDropRefusal(3, 'ILLEGAL', true)).toMatch(/can't be force mined/)
+    expect(workerDropRefusal(3, 'ILLEGAL', false)).toMatch(/No more workers fit/)
+  })
+
+  it('allows normal placements and force mines', () => {
+    expect(workerDropRefusal(3, 'NORMAL', false)).toBeUndefined()
+    expect(workerDropRefusal(3, 'SINGLE_FORCE_MINE', false)).toBeUndefined()
+    expect(workerDropRefusal(3, 'DOUBLE_FORCE_MINE_FULL_DEPLETE', false)).toBeUndefined()
   })
 })

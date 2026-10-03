@@ -20,6 +20,47 @@
   color: #cfe9e2;
 }
 
+/* --- sticky head: title, worker pool, hints, drop error ---
+   Pinned to the top of the modal's scroll area (`.hud-modal__content`, which has no padding of
+   its own, so `top: 0` is flush) while the resource cards scroll beneath it: on a phone with many
+   cards the pool would otherwise scroll away from the lower cards it has to be dragged onto.
+   Opaque, and above the stacked cards' own z-indexes. Cards hidden under it are not drop targets
+   (ResourceModal.tsx's `CardBandContext`). */
+.resource-modal__head {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  background: rgb(11, 14, 20);
+  box-shadow: 0 6px 8px -6px rgba(0, 0, 0, 0.8);
+}
+
+/* The title line. Controls that belong with the pool (the build flow's auto-allocate toggle) sit
+   at its right end, so they stay reachable while the cards scroll. */
+.resource-modal__head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 24px;
+}
+
+/* Why a worker drop was refused (an empty pool, or a card it can't legally go on). Clears itself
+   after `WORKER_DROP_ERROR_MS`. */
+.resource-modal__drop-error {
+  margin: 0;
+  padding: 4px var(--space-2);
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffd9d9;
+  background: rgba(200, 40, 40, 0.35);
+  border: 1px solid rgba(255, 90, 90, 0.6);
+  border-radius: var(--radius-sm);
+}
+
 /* --- worker pool region (source of draggable workers + drop target for returns) --- */
 .resource-modal__pool {
   display: flex;
@@ -79,6 +120,18 @@
 
 .resource-modal__header--active {
   outline-color: var(--panel-accent);
+}
+
+/* A Leadership-granted permanent field (Endless Hunger, Orbital Platform) uses the number-free
+   default field art; its value (`ResourceValueNumber`, drawn in the printed numerals' style) sits
+   where the default fields have theirs printed: right end, vertically centred above the art's
+   darker bottom band. */
+.resource-modal__granted-value {
+  position: absolute;
+  top: 10%;
+  right: 6%;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
+  pointer-events: none;
 }
 
 .resource-modal__column-header {

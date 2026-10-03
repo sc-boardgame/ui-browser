@@ -895,6 +895,10 @@ export interface ResourceCardState {
   // out first (see `ResourceModal`'s grid, which excludes `isDefault` cards and renders them
   // only as the two headers). Absent/false for every real per-planet card.
   isDefault?: boolean
+  // Brood War: set on a permanent resource field a Leadership card granted (Endless Hunger, Orbital
+  // Platform) — the card's printed name. Such a card is also `isDefault` (permanent, never force
+  // mined, no planet), but renders as its own field below the default headers instead of as one.
+  grantedBy?: string
 }
 
 export interface LocalPlayerState {

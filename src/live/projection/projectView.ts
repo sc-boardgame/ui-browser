@@ -438,15 +438,13 @@ function projectPlayerResources(
     stats[type].depletionExtra += forceMineHeadroom(planetsById.get(rc.id.planet)?.depletion?.[rc.id.areaIndex])
   }
 
-  // ── permanent resources: every player owns one instance of each catalog entry (`RES-BG-060`) ──
-  const permanents = catalog.raw.permanentResources ?? []
-  for (const pid of playersById.keys()) {
+  // ── permanent resources: every player owns one instance of each catalog entry (`RES-BG-060`),
+  //    plus any their own Leadership cards granted (Endless Hunger, Orbital Platform) ──
+  for (const [pid, p] of playersById) {
     const stats = statsFor(pid)
     const perm = permWorkersByPlayer.get(pid)
-    for (let index = 0; index < permanents.length; index += 1) {
-      const def = permanents[index]!
-      const type = wireResourceTypeToUi(def.type)
-      stats[type].available += Math.max(0, def.capacity - (perm?.get(index) ?? 0))
+    for (const def of permanentResourcesOf(catalog, p)) {
+      stats[def.type].available += Math.max(0, def.capacity - (perm?.get(def.index) ?? 0))
     }
   }
 
@@ -879,15 +877,21 @@ function projectLocalPlayer(
   // ── worker assignments: split area-tied cards from permanent (default header) resources ──
   const areaWorkers = new Map<string, number>() // `${planet}|${areaIndex}` → worker count
   const permWorkers: Record<UiResourceType, number> = { crystal: 0, gas: 0 }
+  const grantedWorkers = new Map<number, number>() // Leadership-granted permanent index → workers
+  const permanents = permanentResourcesOf(catalog, me)
   for (const entry of me?.workerPool.working ?? []) {
     const key = entry.key
     if (key['@kind'] === 'AreaResourceCardId') {
       areaWorkers.set(`${key.planet}|${key.areaIndex}`, entry.value)
     } else {
-      // PermanentResourceId — the always-available base resource behind a default header card.
-      const def = catalog.permanentResource(key.index)
-      const type = def ? wireResourceTypeToUi(def.type) : 'crystal'
-      permWorkers[type] += entry.value
+      // PermanentResourceId — the catalog's base pair backs the default header cards; an index past
+      // them is a Leadership-granted field with its own card (below).
+      const def = permanents[key.index]
+      if (def?.grantedBy !== undefined) {
+        grantedWorkers.set(key.index, (grantedWorkers.get(key.index) ?? 0) + entry.value)
+      } else {
+        permWorkers[def?.type ?? 'crystal'] += entry.value
+      }
     }
   }
 
@@ -967,6 +971,28 @@ function projectLocalPlayer(
   if (crystalPermId) resourceCardIdByUiId.set('default-crystal', crystalPermId)
   const gasPermId = permanentResourceIdFor(catalog, 'gas', wire.player)
   if (gasPermId) resourceCardIdByUiId.set('default-gas', gasPermId)
+
+  // ── Leadership-granted permanent resource fields (Endless Hunger, Orbital Platform) ──
+  // One card per granted resource, drawn with the number-free default field art (the field's own
+  // value is lettered over it by the resource overview) under its column. Permanent
+  // like the headers (`isDefault`: never force mined, never grouped into a planet row), and paid
+  // with its own `PermanentResourceId` index so the engine charges the right field.
+  for (const def of permanents) {
+    if (def.grantedBy === undefined) continue
+    const id = `granted-${def.index}`
+    resourceCards.push({
+      id,
+      planetId: planetId(''),
+      areaIndex: 0,
+      type: def.type,
+      value: def.capacity,
+      art: RESOURCE_BLANK_ART[def.type],
+      workersPlaced: grantedWorkers.get(def.index) ?? 0,
+      isDefault: true,
+      grantedBy: def.grantedBy,
+    })
+    resourceCardIdByUiId.set(id, { '@kind': 'PermanentResourceId', owner: wire.player, index: def.index })
+  }
 
   // ── resourceSummary: COMPUTED here (doc 01 §1.5). This deliberately deviates from the
   // "the UI never computes aggregates" rule (engine/types.ts ResourceSummary): the wire view has
@@ -1174,6 +1200,42 @@ function projectLocalPlayer(
   }
 
   return { localPlayer, resourceCardIdByUiId }
+}
+
+/** One permanent resource a player owns, numbered the way the engine numbers its
+ *  `PermanentResourceId.index`. `grantedBy` is the printed name of the Leadership card that granted
+ *  it, absent for the catalog's own base pair. */
+interface OwnedPermanentResource {
+  index: number
+  type: UiResourceType
+  capacity: number
+  grantedBy?: string
+}
+
+/**
+ * Every permanent resource `player` owns: the catalog's base pair (`CORE-BG-150`, indices 0 and 1)
+ * followed by whatever their own chosen Leadership cards grant (Endless Hunger, Orbital Platform),
+ * numbered on from there. Mirrors the engine's `LeadershipChoiceQuery.grantedPermanentResources`,
+ * which walks `chosenLeadershipCards` and reads only each card's FIRST effect, so the indices this
+ * returns are the ones `ResourcePaymentQuery` accepts in a payment. No grants for a base-game player
+ * or for a card the catalog doesn't know.
+ */
+function permanentResourcesOf(catalog: CatalogIndex, player: WirePlayer | undefined): OwnedPermanentResource[] {
+  const out: OwnedPermanentResource[] = (catalog.raw.permanentResources ?? []).map((def, index) => ({
+    index,
+    type: wireResourceTypeToUi(def.type),
+    capacity: def.capacity,
+  }))
+  for (const cardId of player?.chosenLeadershipCards ?? []) {
+    const def = catalog.leadershipCard(cardId)
+    const effect = def?.effects[0]
+    if (!def || effect?.kind !== 'GrantsPermanentResources') continue
+    const resources = (effect.resources ?? []) as ReadonlyArray<{ type: WireResourceType; capacity: number }>
+    for (const r of resources) {
+      out.push({ index: out.length, type: wireResourceTypeToUi(r.type), capacity: r.capacity, grantedBy: def.printedName })
+    }
+  }
+  return out
 }
 
 /** Total permanent-resource capacity of a UI resource type (cosmetic default-header `value`). */

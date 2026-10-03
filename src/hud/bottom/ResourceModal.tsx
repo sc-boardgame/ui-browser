@@ -53,7 +53,7 @@
  * the identical DnD/badge logic instead of duplicating it. Default cards are filtered OUT of
  * the per-planet grid (`groupResources` input) so they render exactly once, as a header only.
  */
-import { useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ResourceType } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
@@ -62,7 +62,9 @@ import { useBuildStore } from '../build/buildStore'
 import { CARD_ASPECT } from '../common/cardGeometry'
 import { SnapRegistry } from '../common/dnd/snapRegistry'
 import { useDomDrag, useSnapTarget } from '../common/dnd/useDomDrag'
+import type { VisibleBand } from '../common/dnd/useDomDrag'
 import { RESOURCE_LABEL } from '../common/resourceLabels'
+import { ResourceValueNumber } from './ResourceValueNumber'
 import type { ResourceCardState } from '../../engine/types'
 import { useIsLiveMode } from '../../live/liveReact'
 // [Iteration 13, M8] Own import line, added ADDITIVELY — see `useDetailCardSize` below for why
@@ -82,6 +84,8 @@ import {
   RESOURCE_MODAL_STAGING_HINT,
   resourceModalMode,
   stagingForceMineHint,
+  WORKER_DROP_ERROR_MS,
+  workerDropRefusal,
 } from './resourceModalPolicy'
 import type { ResourceModalMode } from './resourceModalPolicy'
 import './ResourceModal.css'
@@ -94,6 +98,11 @@ const POOL_TARGET_ID = 'worker-pool'
  *  ids seeded in `playerView.ts`'s `resourceCards`. */
 const DEFAULT_CRYSTAL_CARD_ID = 'default-crystal'
 const DEFAULT_GAS_CARD_ID = 'default-gas'
+/** The screen band the cards can be seen in: the scroll area below the sticky header (title, pool,
+ *  hints). Card snap targets outside it don't resolve, so a worker dropped on the header lands in
+ *  the pool, never on a card scrolled underneath it. Absent outside `ResourceModal`. */
+const CardBandContext = createContext<(() => VisibleBand | null) | undefined>(undefined)
+
 /** Snap radius (px) — generous, since detail cards are large. */
 const SNAP_RADIUS_PX = 90
 /**
@@ -257,7 +266,7 @@ function CardSnapOverlay(props: {
   // 'readonly' disables the anchor entirely (no drop target at all); 'staging' keeps it enabled
   // (a new pool worker can still land here — it just mutates buildStagingStore, not gameStore).
   const anchorDisabled = mode === 'readonly'
-  const snapRef = useSnapTarget(registry, cardId, anchorDisabled)
+  const snapRef = useSnapTarget(registry, cardId, anchorDisabled, useContext(CardBandContext))
   const placeWorkerOnResource = useGameStore((s) => s.placeWorkerOnResource)
   const stagePlace = useBuildStagingStore((s) => s.place)
   // Narrow selector: only this card's own staged count.
@@ -418,11 +427,15 @@ function HeaderCard(props: {
   onActiveTargetChange: (targetId: string | null) => void
 }) {
   const { card, src, alt, registry, active, widthPx, heightPx, mode, onActiveTargetChange } = props
+  const granted = card?.grantedBy !== undefined
 
   return (
     <div
-      className={`resource-modal__header${active ? ' resource-modal__header--active' : ''}`}
+      className={`resource-modal__header${active ? ' resource-modal__header--active' : ''}${
+        granted ? ` resource-modal__header--granted resource-modal__header--${card!.type}` : ''
+      }`}
       style={{ width: widthPx, height: heightPx }}
+      title={card?.grantedBy}
     >
       <img
         className="resource-modal__column-header"
@@ -431,6 +444,16 @@ function HeaderCard(props: {
         style={{ width: widthPx, height: heightPx }}
         draggable={false}
       />
+      {/* A Leadership-granted field uses the number-free default field art (`card.art`): draw its
+          own value where the default fields have theirs printed, in the printed numerals' style. */}
+      {granted && (
+        <ResourceValueNumber
+          className="resource-modal__granted-value"
+          value={card!.value}
+          type={card!.type}
+          heightPx={Math.round(heightPx * 0.62)}
+        />
+      )}
       {card && (
         <CardSnapOverlay
           card={card}
@@ -473,6 +496,9 @@ export function ResourceModal() {
   // Default cards are excluded from the per-planet grid — they render ONLY as the two
   // headers above (item 6B), never duplicated as a planet-row card.
   const rows = groupResources(resourceCards.filter((c) => !c.isDefault))
+  // Leadership-granted permanent fields (Endless Hunger, Orbital Platform): directly under the
+  // default headers and above every planet row, each field in its own type's column.
+  const grantedRows = grantedFieldRows(resourceCards)
   const poolRef = useSnapTarget(registry, POOL_TARGET_ID, dndDisabled)
 
   // Iteration 4 (doc 03 §4.1): the pool's own count is `workers.available − Σ staged` — a
@@ -498,89 +524,167 @@ export function ResourceModal() {
   // dims the source so the player sees the limit coming, same as before, just no longer also
   // preventing the gesture from starting.
   const poolExhausted = mode !== 'readonly' && poolCount <= 0
+
+  // An illegal drop is refused up front with a short message instead of being staged and later
+  // rejected by the server: an empty pool, or a card the worker can't legally go on.
+  const [dropError, setDropError] = useState<string | null>(null)
+  useEffect(() => {
+    if (dropError === null) return
+    const timer = setTimeout(() => setDropError(null), WORKER_DROP_ERROR_MS)
+    return () => clearTimeout(timer)
+  }, [dropError])
+  const dropPoolWorker = (targetId: string) => {
+    const card = resourceCards.find((c) => c.id === targetId)
+    if (!card) return
+    // `workersPlaced` already counts mock-placed workers; staging adds this card's staged ones.
+    const paying = mode === 'staging' ? (staged[targetId] ?? 0) + 1 : 1
+    const refusal = workerDropRefusal(poolCount, classifyStaging(card, paying), card.isDefault === true)
+    if (refusal !== undefined) {
+      setDropError(refusal)
+      return
+    }
+    setDropError(null)
+    if (mode === 'staging') stagePlace(targetId, +1, workers.available)
+    else if (mode === 'mock') placeWorkerOnResource(targetId, +1)
+  }
+
+  // The header (title, pool, hints) is sticky: the cards scroll under it, so the pool stays in
+  // reach however many cards there are. Cards hidden beneath it stop being drop targets.
+  const headRef = useRef<HTMLDivElement | null>(null)
+  const cardBand = useCallback((): VisibleBand | null => {
+    const head = headRef.current
+    // `.resource-modal` → `.hud-modal__content`, the element that scrolls.
+    const scroller = head?.parentElement?.parentElement
+    if (!head || !scroller) return null
+    return { top: head.getBoundingClientRect().bottom, bottom: scroller.getBoundingClientRect().bottom }
+  }, [])
   // [Iteration 13, M8] The two always-present crystal/gas HEADERS render at the same scaled
   // column width the stacked detail cards below them do — see `useDetailCardSize`.
   const { widthPx: detailCardWidthPx } = useDetailCardSize()
 
   return (
     <div className="resource-modal">
-      <h2 className="resource-modal__title">Resources</h2>
+      <div className="resource-modal__head" ref={headRef}>
+        <div className="resource-modal__head-row">
+          <h2 className="resource-modal__title">Resources</h2>
+        </div>
 
-      <div
-        ref={poolRef}
-        className={`resource-modal__pool${
-          activeTarget === POOL_TARGET_ID ? ' resource-modal__pool--active' : ''
-        }`}
-      >
-        <span className="resource-modal__pool-label">Worker Pool</span>
-        <DraggableWorker
-          registry={registry}
-          count={poolCount}
-          label="Drag a worker from the pool onto a resource"
-          onActiveTargetChange={setActiveTarget}
-          disabled={dndDisabled}
-          exhausted={poolExhausted}
-          onDrop={(targetId) => {
-            // Dropping a pool worker on a resource card places it there (+1). A drop on the
-            // pool itself (or a miss) is a no-op snap-back.
-            if (!targetId || targetId === POOL_TARGET_ID) return
-            if (mode === 'staging') stagePlace(targetId, +1, workers.available)
-            else if (mode === 'mock') placeWorkerOnResource(targetId, +1)
-          }}
-        />
-      </div>
-
-      {mode === 'readonly' && <p className="resource-modal__live-hint">{RESOURCE_MODAL_LIVE_HINT}</p>}
-      {mode === 'staging' && <p className="resource-modal__live-hint">{RESOURCE_MODAL_STAGING_HINT}</p>}
-
-      <div className="resource-modal__grid">
-        {/* Item 6B: the default crystal/gas headers — the resource everyone always has,
-            shown once above each column, ABOVE every planet row. Item 6B follow-up: each is
-            also a worker-drop snap target, backed by its own `isDefault` resource-card entry
-            (see the file header comment + HeaderCard/CardSnapOverlay above). */}
-        <div className="resource-modal__header-row">
-          <HeaderCard
-            card={crystalHeaderCard}
-            src={resourceHeaders.crystal}
-            alt={`${RESOURCE_LABEL.crystal} (default resource)`}
+        <div
+          ref={poolRef}
+          className={`resource-modal__pool${
+            activeTarget === POOL_TARGET_ID ? ' resource-modal__pool--active' : ''
+          }`}
+        >
+          <span className="resource-modal__pool-label">Worker Pool</span>
+          <DraggableWorker
             registry={registry}
-            active={activeTarget === DEFAULT_CRYSTAL_CARD_ID}
-            widthPx={detailCardWidthPx}
-            heightPx={resourceFieldHeightPx('crystal', detailCardWidthPx)}
-            mode={mode}
+            count={poolCount}
+            label="Drag a worker from the pool onto a resource"
             onActiveTargetChange={setActiveTarget}
-          />
-          <HeaderCard
-            card={gasHeaderCard}
-            src={resourceHeaders.gas}
-            alt={`${RESOURCE_LABEL.gas} (default resource)`}
-            registry={registry}
-            active={activeTarget === DEFAULT_GAS_CARD_ID}
-            widthPx={detailCardWidthPx}
-            heightPx={resourceFieldHeightPx('gas', detailCardWidthPx)}
-            mode={mode}
-            onActiveTargetChange={setActiveTarget}
+            disabled={dndDisabled}
+            exhausted={poolExhausted}
+            onDrop={(targetId) => {
+              // Dropping a pool worker on a resource card places it there (+1), unless that is
+              // illegal. A drop on the pool itself (or a miss) is a no-op snap-back.
+              if (!targetId || targetId === POOL_TARGET_ID) return
+              dropPoolWorker(targetId)
+            }}
           />
         </div>
 
-        {rows.map((row) => (
-          <div className="resource-modal__row" key={row.planetId}>
-            {row.columns.map((column) => (
-              <DetailColumn
-                key={column.type}
-                type={column.type}
-                cards={column.cards}
-                registry={registry}
-                activeTarget={activeTarget}
-                mode={mode}
-                onActiveTargetChange={setActiveTarget}
-              />
-            ))}
-          </div>
-        ))}
+        {mode === 'readonly' && <p className="resource-modal__live-hint">{RESOURCE_MODAL_LIVE_HINT}</p>}
+        {mode === 'staging' && <p className="resource-modal__live-hint">{RESOURCE_MODAL_STAGING_HINT}</p>}
+        {dropError !== null && (
+          <p className="resource-modal__drop-error" role="alert">
+            {dropError}
+          </p>
+        )}
       </div>
+
+      <CardBandContext.Provider value={cardBand}>
+        <div className="resource-modal__grid">
+          {/* Item 6B: the default crystal/gas headers — the resource everyone always has,
+              shown once above each column, ABOVE every planet row. Item 6B follow-up: each is
+              also a worker-drop snap target, backed by its own `isDefault` resource-card entry
+              (see the file header comment + HeaderCard/CardSnapOverlay above). */}
+          <div className="resource-modal__header-row">
+            <HeaderCard
+              card={crystalHeaderCard}
+              src={resourceHeaders.crystal}
+              alt={`${RESOURCE_LABEL.crystal} (default resource)`}
+              registry={registry}
+              active={activeTarget === DEFAULT_CRYSTAL_CARD_ID}
+              widthPx={detailCardWidthPx}
+              heightPx={resourceFieldHeightPx('crystal', detailCardWidthPx)}
+              mode={mode}
+              onActiveTargetChange={setActiveTarget}
+            />
+            <HeaderCard
+              card={gasHeaderCard}
+              src={resourceHeaders.gas}
+              alt={`${RESOURCE_LABEL.gas} (default resource)`}
+              registry={registry}
+              active={activeTarget === DEFAULT_GAS_CARD_ID}
+              widthPx={detailCardWidthPx}
+              heightPx={resourceFieldHeightPx('gas', detailCardWidthPx)}
+              mode={mode}
+              onActiveTargetChange={setActiveTarget}
+            />
+          </div>
+
+          {grantedRows.map((row, i) => (
+            <div className="resource-modal__header-row" key={`granted-${i}`}>
+              {(['crystal', 'gas'] as const).map((type) => {
+                const card = row[type]
+                if (!card) return <div key={type} style={{ width: detailCardWidthPx, flexShrink: 0 }} />
+                return (
+                  <HeaderCard
+                    key={type}
+                    card={card}
+                    src={card.art}
+                    alt={`${RESOURCE_LABEL[type]} ${card.value} (permanent, from ${card.grantedBy})`}
+                    registry={registry}
+                    active={activeTarget === card.id}
+                    widthPx={detailCardWidthPx}
+                    heightPx={resourceFieldHeightPx(type, detailCardWidthPx)}
+                    mode={mode}
+                    onActiveTargetChange={setActiveTarget}
+                  />
+                )
+              })}
+            </div>
+          ))}
+
+          {rows.map((row) => (
+            <div className="resource-modal__row" key={row.planetId}>
+              {row.columns.map((column) => (
+                <DetailColumn
+                  key={column.type}
+                  type={column.type}
+                  cards={column.cards}
+                  registry={registry}
+                  activeTarget={activeTarget}
+                  mode={mode}
+                  onActiveTargetChange={setActiveTarget}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+      </CardBandContext.Provider>
     </div>
   )
+}
+
+/** The Leadership-granted permanent fields (`grantedBy` set), paired into rows: the n-th granted
+ *  crystal field beside the n-th granted gas field, so each sits in its own type's column. */
+function grantedFieldRows(
+  cards: readonly ResourceCardState[],
+): { crystal?: ResourceCardState; gas?: ResourceCardState }[] {
+  const granted = cards.filter((c) => c.grantedBy !== undefined)
+  const crystal = granted.filter((c) => c.type === 'crystal')
+  const gas = granted.filter((c) => c.type === 'gas')
+  return Array.from({ length: Math.max(crystal.length, gas.length) }, (_, i) => ({ crystal: crystal[i], gas: gas[i] }))
 }
 
 /** A same-planet same-type stack of detail cards (reuses `stackOffset`, at the detail width).

@@ -124,16 +124,36 @@ export function useDomDrag({
  * when true, skips registration entirely (no target is ever resolvable, so no drop can land here)
  * without the caller needing to conditionally call the hook itself (which rules-of-hooks forbids).
  * Defaults to `false`, so every existing call site is unaffected.
+ *
+ * `visibleBand` (optional): the vertical screen band the target can currently be seen in, e.g. a
+ * scroll area minus a sticky header pinned over its top. A target whose centre lies outside the
+ * band reports no rect, so a drop aimed at whatever covers it (the sticky header's own target)
+ * can't resolve to the hidden target underneath. A band with no height (no layout yet, as in
+ * jsdom) clips nothing.
  */
+export interface VisibleBand {
+  top: number
+  bottom: number
+}
+
 export function useSnapTarget(
   registry: SnapRegistry,
   id: string,
   disabled = false,
+  visibleBand?: () => VisibleBand | null,
 ): RefObject<HTMLDivElement | null> {
   const elRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     if (disabled) return
-    return registry.register(id, () => elRef.current?.getBoundingClientRect() ?? null)
-  }, [registry, id, disabled])
+    return registry.register(id, () => {
+      const rect = elRef.current?.getBoundingClientRect() ?? null
+      const band = rect && visibleBand ? visibleBand() : null
+      if (rect && band && band.bottom > band.top) {
+        const centreY = rect.top + rect.height / 2
+        if (centreY < band.top || centreY > band.bottom) return null
+      }
+      return rect
+    })
+  }, [registry, id, disabled, visibleBand])
   return elRef
 }
