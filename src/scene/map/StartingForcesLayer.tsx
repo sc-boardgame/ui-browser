@@ -47,6 +47,8 @@ import { useMemo } from 'react'
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
 import { useStartingForcesStore } from '../../state/startingForcesStore'
+import { useLiveStore } from '../../live/liveStore'
+import { transportGhostUiRoutes } from './transportGhost'
 import { useBasePlanetUiId, useStartingForcesRoster } from '../../live/liveReact'
 import { DROP_HIGHLIGHT_COLOR, TOKEN_Y } from '../sceneConstants'
 import { clusterOffsets } from './tokens/clusterLayout'
@@ -113,6 +115,7 @@ export function StartingForcesLayer() {
   const players = useGameStore((s) => s.players)
   const localPlayerId = useGameStore((s) => s.localPlayerId)
   const dropTargets = useUiStore((s) => s.dropTargets)
+  const routeIdByUiRoute = useLiveStore((s) => s.index?.routeIdByUiRoute)
 
   const visuals = useMemo(() => makeOwnerVisuals(players), [players])
 
@@ -149,7 +152,10 @@ export function StartingForcesLayer() {
     })
   }
 
-  const transportAnchor = transportUiRoute ? dropTargets[transportUiRoute]?.worldAnchor : undefined
+  const transportAnchors = (transportUiRoute ? transportGhostUiRoutes(transportUiRoute, routeIdByUiRoute) : [])
+    .map((ui) => ({ ui, anchor: dropTargets[ui]?.worldAnchor }))
+    .filter((t): t is { ui: string; anchor: NonNullable<typeof t.anchor> } => t.anchor !== undefined)
+  const leaderSlug = leaderSlugFromHeroArt(players.find((p) => p.id === localPlayerId)?.heroArt)
 
   return (
     <group>
@@ -162,15 +168,11 @@ export function StartingForcesLayer() {
           position={t.position}
         />
       ))}
-      {transportAnchor && (
-        <group position={[transportAnchor.x, TOKEN_Y, transportAnchor.z]}>
-          <RouteMarkerToken
-            leaderSlug={leaderSlugFromHeroArt(players.find((p) => p.id === localPlayerId)?.heroArt)}
-            emissive={DROP_HIGHLIGHT_COLOR}
-            emissiveIntensity={0.35}
-          />
+      {transportAnchors.map(({ ui, anchor }) => (
+        <group key={ui} position={[anchor.x, TOKEN_Y, anchor.z]}>
+          <RouteMarkerToken leaderSlug={leaderSlug} emissive={DROP_HIGHLIGHT_COLOR} emissiveIntensity={0.35} />
         </group>
-      )}
+      ))}
     </group>
   )
 }

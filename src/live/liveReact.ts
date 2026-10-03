@@ -1759,3 +1759,55 @@ export function useEventCardStagingOpen(): boolean {
   const transport = useEventCardTransportGainInfo()
   return offers.length > 0 || transport !== null
 }
+
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+// Special Research order — the purchased card picked face up (sc-boardgame/ui-browser#90). Own
+// APPEND-ONLY section.
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+
+import { labelCommand } from 'sc-console/core'
+import { liveSpecialResearchChoice } from './liveGestures'
+import { specialResearchConfirmCommand } from './specialResearch'
+import { useSpecialResearchPickStore } from './hud/specialResearchPickStore'
+
+/** The purchased cards `hud/research/ResearchCardPicker.tsx` shows, each with whether it is the
+ *  current pick — `null` while no `TECH_CARD_TO_HAND` is offered. Core-free, for `hud/**`. */
+export function useSpecialResearchCards(): { id: CardId; picked: boolean }[] | null {
+  useIsLiveMode()
+  useLiveStore((s) => s.legal)
+  const picked = useSpecialResearchPickStore((s) => s.picked)
+  const choice = liveSpecialResearchChoice()
+  if (!choice) return null
+  return choice.cards.map((c) => ({ id: cardId(c.card), picked: c.card === picked }))
+}
+
+export interface SpecialResearchRow {
+  visible: boolean
+  /** Confirm's label: the picked card's own command label, or a prompt to pick one. */
+  confirmLabel: string
+  canConfirm: boolean
+  canDecline: boolean
+}
+
+const NO_SPECIAL_RESEARCH_ROW: SpecialResearchRow = {
+  visible: false,
+  confirmLabel: '',
+  canConfirm: false,
+  canDecline: false,
+}
+
+/** The Commands bar's Confirm/Decline row for the same pick. */
+export function useSpecialResearchRow(): SpecialResearchRow {
+  useIsLiveMode()
+  useLiveStore((s) => s.legal)
+  const picked = useSpecialResearchPickStore((s) => s.picked)
+  const choice = liveSpecialResearchChoice()
+  if (!choice) return NO_SPECIAL_RESEARCH_ROW
+  const command = specialResearchConfirmCommand(choice, picked)
+  return {
+    visible: true,
+    confirmLabel: command ? labelCommand(command, liveLabelCtx()) : 'pick a card to take to hand',
+    canConfirm: command !== null,
+    canDecline: choice.drawEventCard !== null,
+  }
+}

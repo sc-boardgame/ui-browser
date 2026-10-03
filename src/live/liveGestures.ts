@@ -4393,3 +4393,54 @@ export function submitCombatStartOfBattleAbility(): void {
   if (!offer) return
   void submitAndReport(offer.command)
 }
+
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+// Special Research order — the purchased card picked face up (sc-boardgame/ui-browser#90). Own
+// APPEND-ONLY section; the pure selection is `./specialResearch.ts`.
+// ══════════════════════════════════════════════════════════════════════════════════════════════
+
+import { specialResearchChoice, specialResearchConfirmCommand } from './specialResearch'
+import type { SpecialResearchChoice } from './specialResearch'
+import { useSpecialResearchPickStore } from './hud/specialResearchPickStore'
+
+/** The SPECIAL_CAPABILITY card pick `legal` offers right now, or `null` (mock mode included). */
+export function liveSpecialResearchChoice(): SpecialResearchChoice | null {
+  if (!liveModeActive()) return null
+  return specialResearchChoice(useLiveStore.getState().legal ?? [])
+}
+
+/** A card click on the picker: picks it, or un-picks it. Ignores a card no longer offered. */
+export function toggleSpecialResearchPick(card: number): void {
+  const choice = liveSpecialResearchChoice()
+  if (!choice?.cards.some((c) => c.card === card)) return
+  useSpecialResearchPickStore.getState().toggle(card)
+}
+
+/** Confirm: take the picked card to hand. Straight to `submitDirect`, like the other pick-then-confirm
+ *  rows (`submitHandDiscard`); the pick stays on a rejection so nothing is lost. */
+export function confirmSpecialResearchCard(): void {
+  const command = specialResearchConfirmCommand(
+    liveSpecialResearchChoice(),
+    useSpecialResearchPickStore.getState().picked,
+  )
+  if (command) void submitSpecialResearch(command)
+}
+
+/** Decline: the rule's other option, draw an Event card instead (`SPO-BG-090`). */
+export function declineSpecialResearchCard(): void {
+  const command = liveSpecialResearchChoice()?.drawEventCard
+  if (command) void submitSpecialResearch(command)
+}
+
+async function submitSpecialResearch(command: Command): Promise<void> {
+  const session = getLiveSession()
+  if (!session) return
+  const outcome = await submitDirect(session, command)
+  reportOutcome(outcome)
+  if (outcome.kind === 'ok') useSpecialResearchPickStore.getState().clear()
+}
+
+/** Drops the pick — the picker calls this when the step closes. */
+export function clearSpecialResearchPick(): void {
+  useSpecialResearchPickStore.getState().clear()
+}

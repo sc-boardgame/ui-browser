@@ -64,6 +64,9 @@ import { EVENT_CARD_SURFACE_ATTR } from './eventCardSurfaces'
 // Stream C's and Iteration 11's; nothing above this line is touched.
 import { useHandDiscardRow } from '../liveReact'
 import { submitHandDiscard } from '../liveGestures'
+// sc-boardgame/ui-browser#90: the special Research card pick's Confirm/Decline row.
+import { useSpecialResearchRow } from '../liveReact'
+import { confirmSpecialResearchCard, declineSpecialResearchCard } from '../liveGestures'
 import './CommandsArea.css'
 
 function CommandRow({ cmd }: { cmd: Command }) {
@@ -222,6 +225,19 @@ function DiscardHandCardsRow({ label, canSubmit }: { label: string; canSubmit: b
 /** Dispatch a `legal` entry to its row component — every type except `UseSpecializedStrategy` is
  *  the plain `CommandRow` shape (doc 07 §7's "there is no third shape"); `UseSpecializedStrategy`
  *  is the one exception the Strategy-family bend introduces (M11). */
+function SpecialResearchRows({ confirmLabel, canConfirm, canDecline }: { confirmLabel: string; canConfirm: boolean; canDecline: boolean }) {
+  return (
+    <>
+      <button type="button" className="live-commands__row" disabled={!canConfirm} onClick={() => confirmSpecialResearchCard()}>
+        {confirmLabel}
+      </button>
+      <button type="button" className="live-commands__row" disabled={!canDecline} onClick={() => declineSpecialResearchCard()}>
+        decline: draw an event card
+      </button>
+    </>
+  )
+}
+
 function CommandsAreaRow({ cmd }: { cmd: Command }) {
   if (cmd['@type'] === 'UseSpecializedStrategy') return <StrategyCardSetRow cmd={cmd as UseSpecializedStrategy} />
   return <CommandRow cmd={cmd} />
@@ -272,7 +288,9 @@ export function CommandsArea() {
   // [Hand-discard hookup] The THIRD gesture-owned row, on the first two's precedent: sourced from
   // the pure `live/handDiscard.ts` via its own hook, never from `commandsAreaEntries`/`legal`.
   const handDiscard = useHandDiscardRow()
-  const visible = tiersVisible || startingForces.visible || eventCardOptionsVisible || handDiscard.visible
+  const specialResearch = useSpecialResearchRow()
+  const visible =
+    tiersVisible || startingForces.visible || eventCardOptionsVisible || handDiscard.visible || specialResearch.visible
 
   // Collapse automatically once the toggle disappears, so a later, unrelated re-appearance of
   // Tier 2 never starts pre-expanded (doc 07 §5's "collapse automatically when the bar goes
@@ -308,6 +326,11 @@ export function CommandsArea() {
       {handDiscard.visible && (
         <div className="live-commands__tier live-commands__tier--prompted">
           <DiscardHandCardsRow label={handDiscard.label} canSubmit={handDiscard.canSubmit} />
+        </div>
+      )}
+      {specialResearch.visible && (
+        <div className="live-commands__tier live-commands__tier--prompted">
+          <SpecialResearchRows {...specialResearch} />
         </div>
       )}
       {eventCardOptionsVisible && eventCardOptions.plan && (

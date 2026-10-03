@@ -73,6 +73,7 @@
  */
 import { topFrame } from 'sc-console/core'
 import type { Command, CommandType, Frame, PlayerId, PlayerView as WirePlayerView } from 'sc-console/core'
+import { specialResearchChoice } from './specialResearch'
 
 // ── §1: the allowlist ────────────────────────────────────────────────────────────────────────
 
@@ -482,7 +483,12 @@ export function commandsAreaEntries(
 ): CommandsAreaEntries {
   const prompted: Command[] = []
   const common: Command[] = []
+  // sc-boardgame/ui-browser#90: when a purchased card can be taken to hand, the whole
+  // SPECIAL_CAPABILITY choice moves to the card picker and its own Confirm/Decline row
+  // (`specialResearch.ts`), so none of its candidates is a plain button here.
+  const researchCardPick = specialResearchChoice(legal) !== null
   for (const cmd of legal) {
+    if (researchCardPick && cmd['@type'] === 'ChooseSpecialResearchCapability') continue
     const tier = COMMANDS_AREA_TIERS[cmd['@type']]
     if (tier === 'prompted') {
       if (promptedTypes.has(cmd['@type'])) prompted.push(cmd)

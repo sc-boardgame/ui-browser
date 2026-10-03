@@ -306,6 +306,7 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
   { file: 'hud/common/Modal.css', selector: '.hud-modal__content', value: /auto/, note: 'generic modal content (shape varies by caller)' },
   { file: 'live/hud/LiveHud.css', selector: '.live-retreat__list', value: /pan-y/, note: 'retreat picker list' },
   { file: 'hud/event/OpponentPlayAreaPicker.css', selector: '.opponent-play-area-picker', value: /pan-y/, note: "opponents' play-area picker" },
+  { file: 'hud/research/ResearchCardPicker.css', selector: '.research-card-picker', value: /pan-y/, note: 'special Research card picker' },
   { file: 'console/ScreenView.css', selector: '.console-screen__body-scroll', value: /auto/, note: 'console screen view — scrolls both axes (own header says so)' },
   { file: 'console/ScreenView.css', selector: '.console-screen__status', value: /pan-x/, note: 'console screen status line' },
   { file: 'console/EventFeed.css', selector: '.console-events__scroll', value: /pan-y/, note: 'console log view' },

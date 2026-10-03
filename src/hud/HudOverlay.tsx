@@ -102,6 +102,7 @@ import { EventCardTray } from './event/EventCardTray'
 import { EventCardStaging } from './event/EventCardStaging'
 import { CommonPlayArea } from './event/CommonPlayArea'
 import { OpponentPlayAreaPicker } from './event/OpponentPlayAreaPicker'
+import { ResearchCardPicker } from './research/ResearchCardPicker'
 
 export function HudOverlay() {
   return (
@@ -163,6 +164,9 @@ export function HudOverlay() {
             discipline and OpponentPlayAreaPicker.tsx's own for the render gate). Must stay INSIDE
             <PopLayerProvider> so <Card>'s hover-enlarge portal finds the pop-layer node. */}
         <OpponentPlayAreaPicker />
+        {/* sc-boardgame/ui-browser#90: a special Research order's purchased cards, picked face up
+            — unconditional mount, renders null unless `legal` offers one to take to hand. */}
+        <ResearchCardPicker />
       </PopLayerProvider>
     </div>
   )
