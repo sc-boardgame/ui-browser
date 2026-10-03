@@ -1073,8 +1073,9 @@ describe('projectView — z-axis route markers', () => {
     const tarsonis = projected.planets.find((p) => p.id === 'tarsonis')!
     const vyctorv = projected.planets.find((p) => p.id === 'vyctorv')!
     const bhekarro = projected.planets.find((p) => p.id === 'bhekarro')!
-    expect(tarsonis.zAxisRouteMarkers).toEqual([{ direction: 'U', colorName: 'yellow' }])
-    expect(vyctorv.zAxisRouteMarkers).toEqual([{ direction: 'L', colorName: 'yellow' }])
+    // ...and says which end is which, so the major end can render as the larger piece (#29).
+    expect(tarsonis.zAxisRouteMarkers).toEqual([{ direction: 'U', colorName: 'yellow', end: 'major' }])
+    expect(vyctorv.zAxisRouteMarkers).toEqual([{ direction: 'L', colorName: 'yellow', end: 'minor' }])
     // A placed planet with no z-axis route of its own still gets an (empty) array, never
     // undefined — mirrors the deprecated zAxisStubs' own "always populated, honestly" contract.
     expect(bhekarro.zAxisRouteMarkers).toEqual([])

@@ -465,13 +465,16 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
   // ── z-axis route marker colors (one-pair-one-color — zAxisColors.ts), fanned out to a
   // per-ui-planet-id marker list so each end's PlanetState can be populated directly below ──
   const zAxisColorByRouteId = assignZAxisRouteColors(layout.zAxisRoutes.map((r) => r.id))
-  const zAxisMarkersByUiPlanet = new Map<string, { direction: Direction; colorName: string }[]>()
+  const zAxisMarkersByUiPlanet = new Map<
+    string,
+    { direction: Direction; colorName: string; end: 'major' | 'minor' }[]
+  >()
   for (const route of layout.zAxisRoutes) {
     const colorName = zAxisColorByRouteId.get(route.id)
     if (!colorName) continue // defensive; every id passed in gets an assignment
     for (const end of route.ends) {
       const list = zAxisMarkersByUiPlanet.get(end.uiPlanetId) ?? []
-      list.push({ direction: end.direction, colorName })
+      list.push({ direction: end.direction, colorName, end: end.end })
       zAxisMarkersByUiPlanet.set(end.uiPlanetId, list)
     }
   }

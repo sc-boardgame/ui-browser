@@ -92,13 +92,15 @@ describe('galaxyLayout golden — real recorded 12-planet Setup', () => {
     }
   })
 
-  it('maps every z-axis route to its majorEnd stub snap id', () => {
+  it('maps every z-axis route to its majorEnd stub snap id, and both ends back to the route', () => {
     for (const r of fixture.routes) {
       if (r['@kind'] !== 'ZAxisRoute') continue
       const majorUi = engineToUiPlanetId(r.majorEnd.planet)!
+      const minorUi = engineToUiPlanetId(r.minorEnd.planet)!
       const expectedSnap = `zaxis-${majorUi}-${SIDE_TO_DIR[r.majorEnd.side]}`
       expect(layout.uiRouteByRouteId.get(r.id)).toBe(expectedSnap)
       expect(layout.routeIdByUiRoute.get(expectedSnap)).toBe(r.id)
+      expect(layout.routeIdByUiRoute.get(`zaxis-${minorUi}-${SIDE_TO_DIR[r.minorEnd.side]}`)).toBe(r.id)
     }
   })
 
@@ -113,8 +115,8 @@ describe('galaxyLayout golden — real recorded 12-planet Setup', () => {
       const minorUi = engineToUiPlanetId(r.minorEnd.planet)!
       expect(geom!.ends).toEqual(
         expect.arrayContaining([
-          { uiPlanetId: majorUi, direction: SIDE_TO_DIR[r.majorEnd.side] },
-          { uiPlanetId: minorUi, direction: SIDE_TO_DIR[r.minorEnd.side] },
+          { uiPlanetId: majorUi, direction: SIDE_TO_DIR[r.majorEnd.side], end: 'major' },
+          { uiPlanetId: minorUi, direction: SIDE_TO_DIR[r.minorEnd.side], end: 'minor' },
         ]),
       )
       expect(geom!.ends.length).toBe(2)
@@ -124,7 +126,20 @@ describe('galaxyLayout golden — real recorded 12-planet Setup', () => {
   it('records one connection per normal route with round-tripping route ids', () => {
     const normalCount = fixture.routes.filter((r) => r['@kind'] === 'NormalRoute').length
     expect(layout.connections.length).toBe(normalCount)
+    // Every route's named ui id resolves back to it. The reverse holds for everything but a
+    // z-axis route's minor end, which resolves to the route without being its name (#28).
+    for (const [wireId, uiRoute] of layout.uiRouteByRouteId) {
+      expect(layout.routeIdByUiRoute.get(uiRoute)).toBe(wireId)
+    }
+    const minorSnaps = new Set(
+      fixture.routes.flatMap((r) =>
+        r['@kind'] === 'ZAxisRoute'
+          ? [`zaxis-${engineToUiPlanetId(r.minorEnd.planet)}-${SIDE_TO_DIR[r.minorEnd.side]}`]
+          : [],
+      ),
+    )
     for (const [uiRoute, wireId] of layout.routeIdByUiRoute) {
+      if (minorSnaps.has(uiRoute)) continue
       expect(layout.uiRouteByRouteId.get(wireId)).toBe(uiRoute)
     }
   })

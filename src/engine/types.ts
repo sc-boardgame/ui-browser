@@ -819,8 +819,11 @@ export interface PlanetState {
    *  see `src/live/projection/zAxisColors.ts`'s assignment rule). Rendered by
    *  `scene/map/tokens/ZAxisMarkers.tsx` as a textured half-disc (`square.obj` +
    *  `markers/planetary/z-axis/<colorName>.jpg`) attached to the connector, its flat/arrow edge
-   *  facing inward toward the connector and its body extending outward along the stub. */
-  zAxisRouteMarkers?: { direction: Direction; colorName: string }[]
+   *  facing inward toward the connector and its body extending outward along the stub.
+   *  `end` says which end of its route this connector is (#29): the major end is the larger
+   *  piece and carries a transport (`MOB-BG-110`), the minor end renders smaller. Absent means
+   *  major, which keeps hand-built fixtures that predate the field rendering as before. */
+  zAxisRouteMarkers?: { direction: Direction; colorName: string; end?: 'major' | 'minor' }[]
 }
 
 // prototype shape, real schema owned by rulesEngine/server.

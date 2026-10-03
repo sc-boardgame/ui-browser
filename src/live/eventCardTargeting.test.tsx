@@ -90,7 +90,8 @@ function projectionIndex() {
       uiIds: Object.values(ENGINE_TO_UI),
     },
     uiRouteByRouteId: UI_ROUTE_BY_ROUTE_ID,
-    routeIdByUiRoute: new Map([...UI_ROUTE_BY_ROUTE_ID].map(([id, ui]) => [ui, id])),
+    // Both ends of z-axis route 9 resolve to it; only the major end is named back (galaxyLayout.ts).
+    routeIdByUiRoute: new Map([...[...UI_ROUTE_BY_ROUTE_ID].map(([id, ui]) => [ui, id] as const), ['zaxis-torus-down', 9]]),
   } as never
 }
 
@@ -282,6 +283,8 @@ describe('a click names an offered command, carried by reference', () => {
     seed(MAELSTROM, [four, nine])
     expect(eventCardCommandForRouteClick('route-char-torus')).toBe(four)
     expect(eventCardCommandForRouteClick('zaxis-char-up')).toBe(nine)
+    // #28: the minor end of a z-axis route is the same route.
+    expect(eventCardCommandForRouteClick('zaxis-torus-down')).toBe(nine)
     expect(eventCardCommandForRouteClick('route-nowhere')).toBeNull()
   })
 

@@ -20,11 +20,11 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import type { Direction } from '../../../engine/types'
-import { DIRECTION_AXIS, STUB_REACH } from '../../constants'
-import { TOKEN_Y, Z_AXIS_MARKER_OUTWARD_OFFSET } from '../../sceneConstants'
+import { DIRECTION_AXIS } from '../../constants'
+import { TOKEN_Y } from '../../sceneConstants'
 import { useZAxisMarkerModel } from './useZAxisMarkerModel'
 import { useZAxisMarkerTexture } from './useZAxisMarkerTexture'
-import { zAxisMarkerRotationY, ZAXIS_MARKER_ALPHA_TEST } from './zAxisMarkerGeometry'
+import { zAxisMarkerPlacement, zAxisMarkerRotationY, ZAXIS_MARKER_ALPHA_TEST } from './zAxisMarkerGeometry'
 import { zAxisColorArt } from './zAxisMarkerAssets'
 
 const SQUARE_MODEL_URL = '/assets/models/square.obj'
@@ -42,6 +42,12 @@ const SQUARE_MODEL_URL = '/assets/models/square.obj'
 export interface ZAxisRouteMarker {
   direction: Direction
   colorName: string
+  /** Which end of its route this connector is; absent means major. The minor end renders
+   *  smaller (#29) — see `zAxisMarkerPlacement`. */
+  end?: 'major' | 'minor'
+  /** The stub points straight at a grid-adjacent planet, so the marker is pulled in clear of it
+   *  (#34) — see `stubFacesPlanet`. */
+  facesPlanet?: boolean
 }
 
 /**
@@ -61,6 +67,8 @@ export function ZAxisMarkers({ markers, opacity = 1 }: { markers: ZAxisRouteMark
           key={`${m.direction}-${m.colorName}`}
           direction={m.direction}
           colorName={m.colorName}
+          end={m.end}
+          facesPlanet={m.facesPlanet}
           opacity={opacity}
         />
       ))}
@@ -68,7 +76,13 @@ export function ZAxisMarkers({ markers, opacity = 1 }: { markers: ZAxisRouteMark
   )
 }
 
-function ZAxisMarkerToken({ direction, colorName, opacity }: ZAxisRouteMarker & { opacity: number }) {
+function ZAxisMarkerToken({
+  direction,
+  colorName,
+  end,
+  facesPlanet,
+  opacity,
+}: ZAxisRouteMarker & { opacity: number }) {
   const geometry = useZAxisMarkerModel(SQUARE_MODEL_URL)
   const url = zAxisColorArt(colorName)
   const texture = useZAxisMarkerTexture(url)
@@ -99,12 +113,12 @@ function ZAxisMarkerToken({ direction, colorName, opacity }: ZAxisRouteMarker & 
   useEffect(() => () => material.dispose(), [material])
 
   const axis = DIRECTION_AXIS[direction]
-  const reach = STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET
+  const { reach, scale } = zAxisMarkerPlacement(end, facesPlanet)
   const position: [number, number, number] = [axis.x * reach, TOKEN_Y, axis.z * reach]
   const rotationY = zAxisMarkerRotationY(direction)
 
   return (
-    <group position={position} rotation={[0, rotationY, 0]}>
+    <group position={position} rotation={[0, rotationY, 0]} scale={[scale, 1, scale]}>
       <mesh geometry={geometry} material={material} />
     </group>
   )

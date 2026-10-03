@@ -60,6 +60,13 @@
  * the outward side. Do NOT try to mirror/decouple the digit; a mirror would flip the glyph.
  */
 import type { Direction } from '../../../engine/types'
+import { DIRECTION_AXIS, GRID_SPACING, PLANET_DISC_RADIUS, STUB_REACH } from '../../constants'
+import {
+  Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE,
+  Z_AXIS_MARKER_OUTWARD_OFFSET,
+  Z_AXIS_MARKER_SIZE,
+  Z_AXIS_MINOR_MARKER_SCALE,
+} from '../../sceneConstants'
 import type { Bounds, ModelTransform } from './unitModelGeometry'
 
 export type { Bounds, ModelTransform }
@@ -166,4 +173,65 @@ export function zAxisMarkerRotationY(direction: Direction): number {
   const quarterTurns = turnsBetween(BASELINE_ARROW_DIRECTION, targetArrowDirection)
   const base = quarterTurns === 0 ? 0 : -quarterTurns * (Math.PI / 2)
   return base + Z_AXIS_MARKER_YAW_ADJUSTMENT
+}
+
+// --- placement along the stub (#29 major/minor size, #34 neighbour clearance) ----------------
+
+/**
+ * Where a z-axis marker sits along its stub and how big it is, planet-local.
+ *
+ * `reach` is the distance from the planet centre to the tile's centre, which is also the
+ * half-disc's dome apex (the half-disc fills the tile's planet-facing half, its flat edge toward
+ * the planet — see this file's header). `scale` multiplies the baked `Z_AXIS_MARKER_SIZE`.
+ *
+ * - The major end renders full size and the minor end at `Z_AXIS_MINOR_MARKER_SCALE`, so the two
+ *   ends of a route read as the larger and smaller piece (#29). Both keep their flat edge at the
+ *   same spot, `STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET - Z_AXIS_MARKER_SIZE / 2`.
+ * - When the stub points straight at a grid-adjacent planet (`facesPlanet`), the apex is pulled
+ *   in so it stops `Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE` short of that planet's disc (#34). At the
+ *   default reach the marker would sit on top of the neighbour.
+ */
+export function zAxisMarkerPlacement(
+  end: 'major' | 'minor' = 'major',
+  facesPlanet = false,
+): { reach: number; scale: number } {
+  const scale = end === 'minor' ? Z_AXIS_MINOR_MARKER_SCALE : 1
+  const flatEdge = STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET - Z_AXIS_MARKER_SIZE / 2
+  const reach = flatEdge + (Z_AXIS_MARKER_SIZE * scale) / 2
+  if (!facesPlanet) return { reach, scale }
+  const limit = GRID_SPACING - PLANET_DISC_RADIUS - Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE
+  return { reach: Math.min(reach, limit), scale }
+}
+
+/** Grid placement of a planet as the scene sees it (`PlanetState`'s `pos` + `rotationY`). */
+export interface GridPlanet {
+  id: string
+  pos: { x: number; z: number }
+  rotationY?: number
+}
+
+/**
+ * Whether `planetId`'s connector in PRINTED `direction` points straight at another planet on the
+ * grid (#34). That happens when a planet sits next to a neighbour that has no matching connector:
+ * no normal route joins them, the stub stays free, and a z-axis end may be placed on it.
+ *
+ * The printed direction is rotated into the world by the planet's own `rotationY` (the same
+ * `RotationY` convention `routes.ts`'s `zAxisSnappoints` uses) and rounded back onto the grid.
+ */
+export function stubFacesPlanet(
+  planets: readonly GridPlanet[],
+  planetId: string,
+  direction: Direction,
+): boolean {
+  const planet = planets.find((p) => p.id === planetId)
+  if (!planet) return false
+  const axis = DIRECTION_AXIS[direction]
+  const phi = planet.rotationY ?? 0
+  const c = Math.cos(phi)
+  const s = Math.sin(phi)
+  const dx = Math.round(axis.x * c + axis.z * s)
+  const dz = Math.round(-axis.x * s + axis.z * c)
+  const x = planet.pos.x + dx
+  const z = planet.pos.z + dz
+  return planets.some((p) => p.id !== planetId && p.pos.x === x && p.pos.z === z)
 }

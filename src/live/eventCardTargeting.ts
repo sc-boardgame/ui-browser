@@ -165,17 +165,21 @@ export function eventCardCommandForAreaClick(uiPlanetId: string, areaIndex: numb
 /**
  * The offered `legal` element a click on the ui route/snap id `uiRouteId` would submit, or `null`.
  *
- * Goes wire → ui via `index.uiRouteByRouteId` rather than ui → wire, for the same reason as the
- * area case: the candidate is the thing that exists, and the click is matched against it.
+ * Resolves the clicked id through `index.routeIdByUiRoute`, which knows BOTH ends of a z-axis
+ * route; `uiRouteByRouteId` names only the major end, so comparing against it made a click on the
+ * minor end match nothing (#28). The candidate is still the thing that exists — the click only
+ * picks among the offered targets.
  */
 export function eventCardCommandForRouteClick(uiRouteId: string): Command | null {
   const active = activeEventCardTargets()
   if (!active || active.targetKind !== 'route') return null
   const index = useLiveStore.getState().index
   if (!index) return null
+  const route = index.routeIdByUiRoute.get(uiRouteId)
+  if (route === undefined) return null
   for (const { target, command } of active.targets) {
     if (target.kind !== 'route') continue
-    if (index.uiRouteByRouteId.get(target.route) !== uiRouteId) continue
+    if (target.route !== route) continue
     return command
   }
   return null
@@ -253,10 +257,9 @@ export function eventCardAcceptsInPlayCard(uiCardId: CardId): boolean {
 // file already goes.
 //
 // ── ids: `ProjectionIndex`, never a parser ────────────────────────────────────────────────────
-// A z-axis route has TWO snappoints on screen but only ONE entry in `routeIdByUiRoute`/
-// `uiRouteByRouteId` — the MAJOR end's (`galaxyLayout.ts` says so on both fields: *"unlike
-// `routeIdByUiRoute`/`uiRouteByRouteId` above, which only ever carry the majorEnd snap id"*). The
-// minor end's snap id therefore cannot come from those maps, and is NOT parsed or guessed: it comes
+// A z-axis route has TWO snappoints on screen but only ONE entry in `uiRouteByRouteId` — the
+// MAJOR end's (`galaxyLayout.ts` says so on the field). The minor end's snap id therefore cannot
+// come from that map, and is NOT parsed or guessed: it comes
 // from `index.layout.zAxisRoutes`, which carries BOTH ends' `(uiPlanetId, direction)`, rebuilt
 // through `galaxyLayout.ts`'s OWN exported `zAxisSnapId` builder — the same function
 // `projectView.ts` uses — so the two can never disagree about the convention. Which of the two is

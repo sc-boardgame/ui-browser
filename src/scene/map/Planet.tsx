@@ -42,6 +42,7 @@ import { PendingUnitTokens } from './tokens/PendingUnitTokens'
 import { DebugUnitTokens } from './tokens/DebugUnitTokens'
 import { PlanetModel } from './tokens/PlanetModel'
 import { ZAxisMarkers } from './tokens/ZAxisMarkers'
+import { stubFacesPlanet } from './tokens/zAxisMarkerGeometry'
 import { useIsLiveMode } from '../../live/liveReact'
 import { BaseMarker } from './tokens/BaseMarker'
 import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
@@ -62,6 +63,17 @@ export function Planet({
   const world = gridToWorld(planet.pos.x, planet.pos.z)
 
   const players = useGameStore((s) => s.players)
+  // [#34] A z-axis marker whose stub points straight at a neighbouring planet is pulled in clear
+  // of it, which needs the other planets' grid cells, not just this one's.
+  const allPlanets = useGameStore((s) => s.planets)
+  const zAxisMarkers = useMemo(
+    () =>
+      (planet.zAxisRouteMarkers ?? []).map((m) => ({
+        ...m,
+        facesPlanet: stubFacesPlanet(allPlanets, planet.id, m.direction),
+      })),
+    [allPlanets, planet.id, planet.zAxisRouteMarkers],
+  )
   const ownerVisuals = useMemo(() => makeOwnerVisuals(players), [players])
   // Base marker owner -> leader resolution, per base (see BaseMarker.tsx / baseMarkerOwner.ts
   // headers). Each base's AREA placement is resolved below, once `areas` exists, from its own
@@ -142,9 +154,7 @@ export function Planet({
       <CloakWithdrawalDestinationMarkers planetId={planet.id} areas={areas} />
 
       {/* real z-axis route markers (see this file's header) */}
-      {planet.zAxisRouteMarkers && planet.zAxisRouteMarkers.length > 0 && (
-        <ZAxisMarkers markers={planet.zAxisRouteMarkers} />
-      )}
+      {zAxisMarkers.length > 0 && <ZAxisMarkers markers={zAxisMarkers} />}
 
       {/* base markers — one per base, each snapped to its OWN area centroid, like a unit token
           (see BaseMarker.tsx / baseMarkerGeometry.ts). `areaIndex ?? 0` covers mock fixtures with
