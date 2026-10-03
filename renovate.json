@@ -1,0 +1,37 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Only the sibling-repo pins are managed here. Each update is a `fix(deps):` commit, so merging it makes release-please propose a patch release.",
+  "enabledManagers": [
+    "custom.regex"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The ui-console revision pinned in .console-ref: its last line, a full SHA on ui-console's `main`.",
+      "managerFilePatterns": [
+        "/(^|/)\\.console-ref$/"
+      ],
+      "matchStrings": [
+        "(?:^|\\n)(?<currentDigest>[0-9a-f]{40})\\s*$"
+      ],
+      "depNameTemplate": "ui-console",
+      "packageNameTemplate": "https://github.com/sc-boardgame/ui-console",
+      "currentValueTemplate": "main",
+      "datasourceTemplate": "git-refs"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "semanticCommits": "enabled",
+      "semanticCommitType": "fix",
+      "semanticCommitScope": "deps",
+      "commitMessageTopic": "{{depName}} pin",
+      "prBodyNotes": [
+        "CI on this PR builds and tests against the new revision."
+      ]
+    }
+  ]
+}
