@@ -16,8 +16,8 @@ name: CI
 # These two repos ship coordinated changes on IDENTICALLY NAMED branches (a wire-contract change
 # lands in both at once), so a run pinned to `main` would verify this branch against a console it
 # was never meant to pair with. The resolve step therefore prefers a same-named branch in
-# ui-console and falls back to `main` when there is none — which is the common case and behaves
-# exactly like a plain `main` pin.
+# ui-console and falls back to the revision pinned in `.console-ref` when there is none — which
+# is the common case. Renovate moves that pin forward with a PR whenever ui-console's `main` moves.
 #
 # ── Required GitHub configuration (Settings -> Secrets and variables -> Actions) ─────────────
 #   Secret    SIBLING_REPO_TOKEN   a token that can READ sc-boardgame/ui-console. The default
@@ -110,7 +110,8 @@ jobs:
                  "$BRANCH" >/dev/null 2>&1; then
               REF="$BRANCH"
             else
-              REF="main"
+              REF="$(grep -vE '^\s*(#|$)' ui-browser/.console-ref | head -n1 | tr -d '[:space:]')"
+              [ -n "$REF" ] || { echo "::error::ui-browser/.console-ref names no revision"; exit 1; }
             fi
           fi
           echo "REF=$REF" >> "$GITHUB_OUTPUT"

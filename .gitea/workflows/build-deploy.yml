@@ -32,7 +32,7 @@ name: build-and-deploy
 #                       GITHUB_ is reserved there.)
 # Variables (Settings -> Actions -> Variables), all optional:
 #   UI_CONSOLE_REPO   default gitea_admin/ui-console
-#   UI_CONSOLE_REF    default main — pin to a tag for a reproducible release build
+#   UI_CONSOLE_REF    overrides .console-ref for a one-off build without a commit
 # The token used for the deploy push is injected automatically as github.token.
 
 on:
@@ -77,11 +77,21 @@ jobs:
         with:
           path: ui-browser
 
+      - name: Resolve the ui-console revision
+        id: console
+        run: |
+          set -euo pipefail
+          REF="${{ vars.UI_CONSOLE_REF }}"
+          [ -n "$REF" ] || REF="$(grep -vE '^\s*(#|$)' ui-browser/.console-ref | head -n1 | tr -d '[:space:]')"
+          [ -n "$REF" ] || { echo "::error::ui-browser/.console-ref names no revision"; exit 1; }
+          echo "REF=$REF" >> "$GITHUB_OUTPUT"
+          echo "ui-console ref: $REF"
+
       - name: Checkout ui-console (sibling dependency)
         uses: actions/checkout@v4
         with:
           repository: ${{ vars.UI_CONSOLE_REPO || 'gitea_admin/ui-console' }}
-          ref: ${{ vars.UI_CONSOLE_REF || 'main' }}
+          ref: ${{ steps.console.outputs.REF }}
           token: ${{ secrets.SIBLING_REPO_TOKEN }}
           path: ui-console
 
@@ -142,11 +152,21 @@ jobs:
         with:
           path: ui-browser
 
+      - name: Resolve the ui-console revision
+        id: console
+        run: |
+          set -euo pipefail
+          REF="${{ vars.UI_CONSOLE_REF }}"
+          [ -n "$REF" ] || REF="$(grep -vE '^\s*(#|$)' ui-browser/.console-ref | head -n1 | tr -d '[:space:]')"
+          [ -n "$REF" ] || { echo "::error::ui-browser/.console-ref names no revision"; exit 1; }
+          echo "REF=$REF" >> "$GITHUB_OUTPUT"
+          echo "ui-console ref: $REF"
+
       - name: Checkout ui-console (sibling dependency)
         uses: actions/checkout@v4
         with:
           repository: ${{ vars.UI_CONSOLE_REPO || 'gitea_admin/ui-console' }}
-          ref: ${{ vars.UI_CONSOLE_REF || 'main' }}
+          ref: ${{ steps.console.outputs.REF }}
           token: ${{ secrets.SIBLING_REPO_TOKEN }}
           path: ui-console
 
