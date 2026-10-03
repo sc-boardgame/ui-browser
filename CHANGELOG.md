@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.14.0](https://github.com/sc-boardgame/ui-browser/compare/v0.13.0...v0.14.0) (2026-10-03)
+
+
+### Features
+
+* build step indicator, kept staging, advance confirm, auto worker allocation and return workers ([#93](https://github.com/sc-boardgame/ui-browser/issues/93)) ([d359c40](https://github.com/sc-boardgame/ui-browser/commit/d359c408ea3c38fb8e96f1689f7b9824f437f45a))
+* collapsible in-play card panels with leadership-card unit drag and drop ([#95](https://github.com/sc-boardgame/ui-browser/issues/95)) ([b3b2d93](https://github.com/sc-boardgame/ui-browser/commit/b3b2d9325ad3d619586a28b11b85867b86537d04))
+* leadership resource fields, illegal worker drop errors, sticky resource overview head ([#94](https://github.com/sc-boardgame/ui-browser/issues/94)) ([2fa2ea3](https://github.com/sc-boardgame/ui-browser/commit/2fa2ea36c4a2aca0c33de005919c640be92de2fe))
+
+
+### Bug Fixes
+
+* console resolution editor walks into the card The End Draws Near executes ([#85](https://github.com/sc-boardgame/ui-browser/issues/85)) ([cdabb2d](https://github.com/sc-boardgame/ui-browser/commit/cdabb2da4a479ce44c46a1f561dfab20d7ee0471))
+* **deps:** update ui-console pin to 5bca794 (Collateral Damage after all skirmishes) ([#96](https://github.com/sc-boardgame/ui-browser/issues/96)) ([d54e2ce](https://github.com/sc-boardgame/ui-browser/commit/d54e2ce275b5e327bc940a683c396d3b94767929))
+* **deps:** update ui-console pin to b74826f ([#83](https://github.com/sc-boardgame/ui-browser/issues/83)) ([a7696f4](https://github.com/sc-boardgame/ui-browser/commit/a7696f44007c4c0bdab98e0fb194ad1fc1d5593d))
+* transport preview on both z-axis ends, research card pick from the cards ([#91](https://github.com/sc-boardgame/ui-browser/issues/91)) ([6b40ee9](https://github.com/sc-boardgame/ui-browser/commit/6b40ee9f8d36929a257a3da0c242a03158ba1105))
+
 ## [0.13.0](https://github.com/sc-boardgame/ui-browser/compare/v0.12.5...v0.13.0) (2026-10-03)
 
 
