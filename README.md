@@ -96,3 +96,11 @@ src/
 - [`deploy/README.md`](deploy/README.md) — deployment: the container image, the Helm chart
   ([`deploy/helm/ui-browser/`](deploy/helm/ui-browser/README.md)), Argo CD, the GitHub → Gitea →
   Harbor → Argo CD pipeline.
+
+## Releasing
+
+Merging release-please's release PR tags the release, and Gitea deploys it. Renovate keeps
+`.console-ref` current through `fix(deps)` PRs. Use conventional commit subjects (`feat:`, `fix:`,
+…), or a change never triggers a release. Which release PRs to merge across the repos, and in
+which order, is in [the cross-repo release
+guide](https://github.com/sc-boardgame/manager/blob/master/docs/releasing.md).
