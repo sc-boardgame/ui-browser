@@ -37,11 +37,11 @@
  * [Iteration 5, Stream 8 part B — docs .../iteration5/09 §1/§2.1] **Live mode only** (§8): the
  * overlay's visible PAGE is derived from the live wire view's `Frame.BuildFrame.step`
  * (`useOverlayPage()`, never a local page counter), and a step CHANGE — from anywhere, not just
- * this session's own Next-step click — clears the cart/pending placement/staged workers
- * (`buildStepFlow.handleBuildStepChange`). `prevPageRef` is seeded with the FIRST observed page (at
- * mount) rather than `null`, so mounting on an already-open step never fires a spurious clear —
- * `buildStore.openOverlay`'s own "cart deliberately NOT cleared on open" contract (above) stays
- * true in live mode too; only a REAL transition clears. A transition INTO "no BuildFrame at all"
+ * this session's own Next-step click — drops any pending map placement
+ * (`buildStepFlow.handleBuildStepChange`; it used to clear the cart and the staged workers too,
+ * until the maintainer asked for the staging to stop clearing itself — see that function's doc).
+ * `prevPageRef` is seeded with the FIRST observed page (at mount) rather than `null`, so mounting
+ * on an already-open step never reads as a transition. A transition INTO "no BuildFrame at all"
  * (the order closed, doc 09 §1's "no BuildFrame came back") also closes the overlay — the same
  * effect, not a second one. Mock mode is untouched: `useOverlayPage()` returns `null`
  * unconditionally there (gated at the hook's own entry via `useIsLiveMode()`, per hookup guide
@@ -172,15 +172,12 @@ export function BuildOverlay() {
   // [Iteration 5, doc 09 §2.1] Keyed on the DERIVED STEP, not the Next-step button's click handler
   // — see the header comment for why. Runs whether or not the overlay is currently open (the ref
   // must stay live so a step change while CLOSED doesn't get misread as a change on the next
-  // reopen); the clearing calls themselves are harmless no-ops against an already-empty
-  // cart/pending/staging.
+  // reopen); the pending-placement clear is a harmless no-op when nothing is pending.
   useEffect(() => {
     const prev = prevPageRef.current
     prevPageRef.current = page
     const changed = handleBuildStepChange(prev, page, {
-      clearItems: () => useBuildStore.getState().clearItems(),
       clearPending: () => usePlacementStore.getState().clearPending(),
-      clearStaging: () => useBuildStagingStore.getState().clear(),
     })
     // doc 09 §1 / doc 06 §1.2 (Iteration 6, Stream D1): `buildOverlayLifecycleAction` derives both
     // halves from the same (prev, next, changed) observation — 'close' when a real transition

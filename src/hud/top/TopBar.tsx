@@ -70,12 +70,15 @@ import { useConsoleStore } from '../../console/consoleStore'
 import { managerUrl } from '../../platform/runtimeConfig'
 import type { Phase } from '../../engine/types'
 import { VersionBadge } from '../common/VersionBadge'
+import { useOverlayPage } from '../../live/liveReact'
+import { BuildStepIndicator } from '../build/BuildStepIndicator'
 import './TopBar.css'
 
 const PHASES: Phase[] = ['PLANNING', 'EXECUTION', 'REGROUPING']
 
 export function TopBar() {
   const phase = useGameStore((s) => s.phase)
+  const overlayPage = useOverlayPage()
   const [menuOpen, setMenuOpen] = useState(false)
   /**
    * [maintainer] *"On mobile the console stretches over the entire width of the screen - the menu
@@ -191,7 +194,8 @@ export function TopBar() {
             ))
           )}
         </div>
-
+        {/* The local player's Build step, hung under the strip (`BuildStepIndicator.tsx`). */}
+        <BuildStepIndicator page={overlayPage} variant="topbar" />
       </div>
       <div
         ref={menuRef}

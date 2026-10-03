@@ -168,59 +168,56 @@ describe('buildSpecialOrderInfo', () => {
 
 describe('handleBuildStepChange', () => {
   function actions() {
-    return {
-      clearItems: vi.fn(),
-      clearPending: vi.fn(),
-      clearStaging: vi.fn(),
-    }
+    return { clearPending: vi.fn() }
   }
 
-  it('fires all three clears on a real step change', () => {
+  it('drops the pending placement on a real step change', () => {
     const a = actions()
     const fired = handleBuildStepChange('UNITS', 'UPGRADES', a)
     expect(fired).toBe(true)
-    expect(a.clearItems).toHaveBeenCalledTimes(1)
     expect(a.clearPending).toHaveBeenCalledTimes(1)
-    expect(a.clearStaging).toHaveBeenCalledTimes(1)
   })
 
   it('fires on a transition INTO no-frame-open (the order closed)', () => {
     const a = actions()
     expect(handleBuildStepChange('BASE', null, a)).toBe(true)
-    expect(a.clearItems).toHaveBeenCalledTimes(1)
+    expect(a.clearPending).toHaveBeenCalledTimes(1)
   })
 
   it('fires on a transition OUT OF no-frame-open (a fresh BuildFrame opened)', () => {
     const a = actions()
     expect(handleBuildStepChange(null, 'UNITS', a)).toBe(true)
-    expect(a.clearItems).toHaveBeenCalledTimes(1)
+    expect(a.clearPending).toHaveBeenCalledTimes(1)
   })
 
   it('does NOT fire when the page is unchanged (same step observed again)', () => {
     const a = actions()
     expect(handleBuildStepChange('UNITS', 'UNITS', a)).toBe(false)
-    expect(a.clearItems).not.toHaveBeenCalled()
+    expect(a.clearPending).not.toHaveBeenCalled()
   })
 
   it('does NOT fire on two consecutive no-frame observations (never had a page, still don\'t)', () => {
     const a = actions()
     expect(handleBuildStepChange(null, null, a)).toBe(false)
-    expect(a.clearItems).not.toHaveBeenCalled()
+    expect(a.clearPending).not.toHaveBeenCalled()
   })
 
   // The whole point of §2.1: the trigger is a pure function of (prev, next) — it has NO notion of
-  // "the button was clicked." This case models a step change that arrived from somewhere else
-  // entirely (the console, another of the player's own seats moving the same order) and asserts
-  // the clearing still fires identically — proving the effect can never be button-click-specific.
+  // "the button was clicked." A step change that arrived from somewhere else entirely (the
+  // console, another of the player's own seats moving the same order) fires identically.
   it('fires identically for a step change that did not originate from this session\'s own button', () => {
     const a = actions()
-    // No submit/click of any kind happened here — this call site never touches
-    // `submitPassBuildStep`/`matchPassBuildStep` at all, only the two observed page values.
     const fired = handleBuildStepChange('UPGRADES', 'BASE', a)
     expect(fired).toBe(true)
-    expect(a.clearItems).toHaveBeenCalledTimes(1)
     expect(a.clearPending).toHaveBeenCalledTimes(1)
-    expect(a.clearStaging).toHaveBeenCalledTimes(1)
+  })
+
+  // The maintainer's "the staging area should no longer automatically be cleared" — the action
+  // set no longer even HAS a cart or staged-worker clear to call.
+  it('has no cart or staged-worker clear to call at all', () => {
+    const a = actions()
+    handleBuildStepChange('UNITS', 'UPGRADES', a)
+    expect(Object.keys(a)).toEqual(['clearPending'])
   })
 })
 

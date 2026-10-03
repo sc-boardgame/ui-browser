@@ -1,0 +1,93 @@
+/* BuildStepIndicator — see the component's header. Font sizes ride `--ui-font-scale` and padding
+   rides `--ui-scale`, like the rest of the Build overlay chrome. */
+
+.build-step-indicator {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+  min-width: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.build-step-indicator__steps {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+  background: rgba(11, 14, 20, 0.7);
+  border: 1px solid rgba(58, 208, 176, 0.3);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+
+.build-step-indicator__step {
+  padding: calc(2px * var(--ui-scale)) calc(6px * var(--ui-scale));
+  font-size: calc(10px * var(--ui-font-scale));
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #7b8394;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+/* The small chevron between two chips: the steps run left to right. */
+.build-step-indicator__arrow {
+  flex-shrink: 0;
+  width: calc(5px * var(--ui-scale));
+  height: calc(8px * var(--ui-scale));
+  fill: none;
+  stroke: #7b8394;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.build-step-indicator__step--done {
+  color: #59606d;
+  text-decoration: line-through;
+}
+
+.build-step-indicator__step--current {
+  color: #0b0e14;
+  background: var(--faction-accent, #3ad0b0);
+}
+
+/* In the Staging header it sits between the title and Clear, a notch larger than in the top bar so
+   it reads at a glance while composing. On a narrow panel it gives way (clips) before the title or
+   Clear do. */
+.build-step-indicator--staging {
+  flex: 0 1 auto;
+  margin: 0 0 var(--space-2);
+  overflow: hidden;
+}
+
+.build-step-indicator--staging .build-step-indicator__step {
+  font-size: calc(12px * var(--ui-font-scale));
+}
+
+.build-step-indicator--staging .build-step-indicator__step {
+  padding: calc(3px * var(--ui-scale)) calc(9px * var(--ui-scale));
+}
+
+/* In the top bar it hangs just below the centred phase strip, so it never competes with the strip
+   or the corner controls for width. */
+.build-step-indicator--topbar {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 2px;
+  padding: 2px 6px;
+  background: rgba(11, 14, 20, 0.7);
+  border: 1px solid rgba(58, 208, 176, 0.3);
+  border-radius: var(--radius-md);
+}
+
+.build-step-indicator--topbar .build-step-indicator__steps {
+  background: none;
+  border: none;
+  padding: 0;
+}

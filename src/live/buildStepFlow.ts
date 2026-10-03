@@ -16,11 +16,11 @@
  *  3. The console and this map overlay can never disagree — both read the same frame off the same
  *     wire view.
  *
- * ## §2.1 — the clearing effect's trigger condition
+ * ## §2.1 — the step-change effect's trigger condition
  *
- * `handleBuildStepChange` is the pure half of the "clear on step change, not on button click"
- * requirement: it only compares the previous and next derived page and fires the clearing actions
- * on an actual difference — deliberately blind to WHERE the change came from (this session's own
+ * `handleBuildStepChange` is the pure half of the "react to a step change, not to a button click"
+ * requirement: it only compares the previous and next derived page and fires its action on an
+ * actual difference — deliberately blind to WHERE the change came from (this session's own
  * Next-step click, a step passed from the console, or another of the player's own seats moving the
  * same order). The component wiring it up (`hud/build/BuildOverlay.tsx`) supplies the actions as a
  * plain object so this module never needs to import anything from `hud/**` (forbidden — `live/**`
@@ -226,21 +226,27 @@ export function buildSpecialOrderInfo(view: WirePlayerView): BuildSpecialOrderIn
   return { special: top.order.special, discountUsed: top.specialDiscountUsed }
 }
 
-/** What the §2.1 clearing effect needs to invoke — supplied by the caller so this module stays
- *  free of any `hud/**`/`state/**` store import (see the module header). */
+/** What the §2.1 step-change effect needs to invoke — supplied by the caller so this module stays
+ *  free of any `hud/**`/`state/**` store import (see the module header).
+ *
+ *  [maintainer: *"the staging area should no longer automatically be cleared eg. when advancing the
+ *  build step"*] This used to be three clears — the cart, the pending placement and the staged
+ *  payment workers. Now the cart survives every step change, and the staged workers survive
+ *  every step change too (closing the overlay still returns them to the pool, as it always did);
+ *  the player decides when to empty the staging, with its own Clear button. Advancing with
+ *  something still staged for the CURRENT step asks first instead (`hud/build/buildStepItems.ts`
+ *  and the Next-step button in `hud/build/BuildingModal.tsx`). Only an in-flight map
+ *  placement is still dropped — it belongs to the step that just ended and has nowhere to land. */
 export interface BuildStepClearActions {
-  clearItems: () => void
   clearPending: () => void
-  clearStaging: () => void
 }
 
 /**
- * Runs the §2.1 clearing sequence (cart → pending placement → staged-payment workers) exactly when
- * the derived page actually CHANGED, and reports whether it fired so the caller can layer its own
- * "no frame came back ⇒ close the overlay" decision on top (§1) without duplicating the comparison.
+ * Runs the §2.1 step-change reaction (drop any pending map placement) exactly when the derived
+ * page actually CHANGED, and reports whether it fired so the caller can layer its own "no frame
+ * came back ⇒ close the overlay" decision on top (§1) without duplicating the comparison.
  * `prevPage === nextPage` (including `null === null`, the "never had a page, still don't" case) is
- * a no-op — deliberately so a fresh mount/reopen with an already-composed cart doesn't wipe it
- * (`buildStore.openOverlay`'s own "cart deliberately NOT cleared on open" contract).
+ * a no-op.
  */
 export function handleBuildStepChange(
   prevPage: OverlayPage | null,
@@ -248,9 +254,7 @@ export function handleBuildStepChange(
   actions: BuildStepClearActions,
 ): boolean {
   if (prevPage === nextPage) return false
-  actions.clearItems()
   actions.clearPending()
-  actions.clearStaging()
   return true
 }
 

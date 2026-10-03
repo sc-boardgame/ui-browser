@@ -468,6 +468,56 @@ function HeaderCard(props: {
   )
 }
 
+/**
+ * The pool's staging controls, a row along the bottom of the Worker Pool box (staging mode only —
+ * nothing is staged in any other mode):
+ *
+ *  - **Auto** (maintainer: *"a toggle button at the top somewhere that auto-allocates workers to
+ *    resource fields depending on what units / buildings / cards are dragged into the staging
+ *    area"*) — a real on/off switch. It only flips `buildStagingStore.autoAllocate`; the allocation
+ *    itself runs in `StagingModal.tsx`, which owns the Requested cost (`autoAllocateWorkers` in
+ *    `hud/build/buildResources.ts` has the rule).
+ *  - **Return workers** (maintainer: *"a oneshot button 'return workers' that returns all non-fixed
+ *    (planned) workers to the pool"*) — empties the staged map; workers already fixed on a card by
+ *    an earlier build are not staging and stay put. It also switches Auto off, or Auto would put
+ *    them straight back the next time the staging changes.
+ */
+function PoolControls() {
+  const auto = useBuildStagingStore((s) => s.autoAllocate)
+  const setAuto = useBuildStagingStore((s) => s.setAutoAllocate)
+  const hasStaged = useBuildStagingStore((s) => Object.values(s.staged).some((n) => n > 0))
+  return (
+    <div className="resource-modal__pool-controls">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={auto}
+        aria-label="Auto-place workers"
+        className={`resource-modal__switch${auto ? ' resource-modal__switch--on' : ''}`}
+        title="Place workers automatically to pay for what is staged for this step"
+        onClick={() => setAuto(!auto)}
+      >
+        <span className="resource-modal__switch-track" aria-hidden="true">
+          <span className="resource-modal__switch-thumb" />
+        </span>
+        <span className="resource-modal__switch-label">Auto</span>
+      </button>
+      <button
+        type="button"
+        className="resource-modal__return"
+        aria-label="Return workers"
+        disabled={!hasStaged}
+        onClick={() => {
+          setAuto(false)
+          useBuildStagingStore.getState().clear()
+        }}
+      >
+        Return<span className="resource-modal__return-more"> workers</span>
+      </button>
+    </div>
+  )
+}
+
 export function ResourceModal() {
   const resourceCards = useGameStore((s) => s.localPlayer.resourceCards)
   const workers = useGameStore((s) => s.localPlayer.workers)
@@ -590,6 +640,7 @@ export function ResourceModal() {
               dropPoolWorker(targetId)
             }}
           />
+          {mode === 'staging' && <PoolControls />}
         </div>
 
         {mode === 'readonly' && <p className="resource-modal__live-hint">{RESOURCE_MODAL_LIVE_HINT}</p>}

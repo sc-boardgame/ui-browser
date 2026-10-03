@@ -59,12 +59,14 @@ import { usePlacementStore } from '../../state/placementStore'
 import { CardEnlargedOverlay } from '../common/CardEnlargedOverlay'
 import { ownTechnologyCardId } from './ownTechnologyCard'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
-import { useBuildingOrModuleCosts, useIsLiveMode, useTechnologyCosts } from '../../live/liveReact'
+import { useBuildingOrModuleCosts, useIsLiveMode, useOverlayPage, useTechnologyCosts } from '../../live/liveReact'
 import { RESOURCE_LABEL } from '../common/resourceLabels'
 import { useBuildDrag } from './buildDragApi'
 import { itemCost, totalCost } from './buildCost'
 import { placedItemsToBuildItems } from './buildComposition'
-import { availableFromStaging } from './buildResources'
+import { autoAllocateWorkers, availableFromStaging } from './buildResources'
+import { itemsForPage } from './buildStepItems'
+import { BuildStepIndicator } from './BuildStepIndicator'
 import { StagingCanvas } from './StagingCanvas'
 import { useBuildStore } from './buildStore'
 import { setStagingDropElement } from './stagingDropTarget'
@@ -228,10 +230,17 @@ export function StagingModal({
   // comment for why there is no plain-purchase offered-cost map to merge with here.
   const buildingOrModuleCosts = useBuildingOrModuleCosts()
 
+  // [maintainer: the staging no longer clears itself between Build steps] So it can hold items
+  // from a step that has already ended; Requested — and the Auto allocation below — count only the
+  // items the CURRENT step can build (`buildStepItems.ts`). No order driving the overlay (mock
+  // mode, browsing) keeps every item, as before.
+  const page = useOverlayPage()
+  const stepItems = useMemo(() => itemsForPage(items, live ? page : null), [items, live, page])
+
   const requested = useMemo(
     () =>
       totalCost(
-        placedItemsToBuildItems(items),
+        placedItemsToBuildItems(stepItems),
         tracks,
         raceCosts,
         buildings,
@@ -241,9 +250,33 @@ export function StagingModal({
         buildingOrModuleCosts.buildings,
         buildingOrModuleCosts.modules,
       ),
-    [items, tracks, raceCosts, buildings, modules, technologyCosts, cards, buildingOrModuleCosts],
+    [stepItems, tracks, raceCosts, buildings, modules, technologyCosts, cards, buildingOrModuleCosts],
   )
   const available = useMemo(() => availableFromStaging(staged, resourceCards), [staged, resourceCards])
+
+  // The resource overview's Auto toggle (`buildStagingStore.autoAllocate`): re-stage the workers
+  // whenever what they must pay for, or what they can be placed on, actually changes. Keyed on the
+  // VALUES rather than the arrays' identities, because every live re-seed hands back fresh arrays
+  // with the same contents — re-running on those would undo a hand-placed tweak for nothing.
+  const autoAllocate = useBuildStagingStore((s) => s.autoAllocate)
+  const workersAvailable = useGameStore((s) => s.localPlayer.workers.available)
+  const autoAllocationKey = autoAllocate
+    ? JSON.stringify([
+        requested.crystal,
+        requested.gas,
+        workersAvailable,
+        resourceCards.map((c) => [c.id, c.type, c.value, c.workersPlaced, c.depletionState ?? 'NONE', !!c.isDefault]),
+      ])
+    : null
+  const autoInputsRef = useRef({ requested, resourceCards, workersAvailable })
+  autoInputsRef.current = { requested, resourceCards, workersAvailable }
+  useEffect(() => {
+    if (autoAllocationKey === null) return
+    const inputs = autoInputsRef.current
+    useBuildStagingStore
+      .getState()
+      .setStaged(autoAllocateWorkers(inputs.requested, inputs.resourceCards, inputs.workersAvailable))
+  }, [autoAllocationKey])
 
   const hoveredItem = hoveredItemId ? items.find((it) => it.id === hoveredItemId) : undefined
 
@@ -288,6 +321,7 @@ export function StagingModal({
     <div className="staging-modal">
       <div className="staging-modal__header">
         <h2 className="staging-modal__title">Staging</h2>
+        {live && <BuildStepIndicator page={page} variant="staging" />}
         <button
           type="button"
           className="staging-modal__clear"

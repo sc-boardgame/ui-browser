@@ -184,6 +184,7 @@ import {
   submitUseIndustrialStrategyPayment,
 } from '../../live/liveGestures'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
+import { confirmAdvanceWithStagedItems } from './advanceConfirm'
 import { baseMarkerArt, baseMarkerFrontArt } from '../../scene/map/tokens/baseMarkerAssets'
 import {
   buildingMarkerFrontArt,
@@ -1186,14 +1187,18 @@ export function BuildingModal({
         <div className="build-modal__next-step">
           <p className="build-modal__next-step-hint">
             {technologyPage
-              ? 'Skipping ends this Research order, and clears the staging and any staged workers.'
-              : 'Advancing clears the staging and un-stages any workers — nothing carries between Build steps.'}
+              ? 'Skipping ends this Research order. The staging is kept.'
+              : 'Each step builds only its own items; the staging is kept when you advance.'}
           </p>
           <button
             type="button"
             className="build-modal__next-step-button"
             disabled={technologyPage ? !canPassResearch : !canPassBuild}
-            onClick={() => (technologyPage ? submitPassResearchStep() : submitPassBuildStep())}
+            onClick={async () => {
+              if (!(await confirmAdvanceWithStagedItems(page))) return
+              if (technologyPage) submitPassResearchStep()
+              else submitPassBuildStep()
+            }}
           >
             {technologyPage ? 'Skip and finish' : 'Next step'}
           </button>

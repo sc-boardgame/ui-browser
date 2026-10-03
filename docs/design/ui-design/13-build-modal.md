@@ -712,6 +712,18 @@ nothing carries between Build steps") rather than letting it happen silently. A 
 `BuildFrame` at all" also closes the whole overlay (`BuildOverlay.tsx`'s same effect, not a second
 one) — §1's "the order closed" case.
 
+> **Superseded (maintainer, after Iteration 16):** *"the staging area should no longer
+> automatically be cleared eg. when advancing the build step."* `handleBuildStepChange` now only
+> drops a pending map placement; the cart and the staged workers both survive every step change
+> (closing the overlay still returns staged workers to the pool). The worry above, staged workers
+> funding the next step's build, is answered by making the carry-over visible rather than
+> impossible: the workers stay on their cards, Requested counts only the current step's items
+> (`hud/build/buildStepItems.ts`), and the Next-step button asks for confirmation while anything
+> staged still belongs to the current step (`hud/build/advanceConfirm.ts`). The resource
+> overview's Auto toggle (`autoAllocateWorkers`, `hud/build/buildResources.ts`) re-stages workers
+> for the current step's items whenever they change, and the current step is shown at the top of
+> the Staging panel and under the top bar's phase strip (`hud/build/BuildStepIndicator.tsx`).
+
 **§8 — mock mode gate.** `useBuildPage()`/`useCanPassBuildStep()` both check `useIsLiveMode()` at
 their own entry (hookup guide §3.4) and return `null`/`false` unconditionally when not live — NOT
 inferred from `wireView`/`legal` being absent, because `liveStore.clear()` is not yet called on

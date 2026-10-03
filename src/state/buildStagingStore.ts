@@ -25,6 +25,13 @@
  * Removes only those workers; everything staged beyond what the cost needed stays put. `clear()`
  * remains for the genuine reset case — the build overlay closing (doc 03 §9) — never for a
  * successful build.
+ *
+ * `autoAllocate` / `setStaged` (maintainer: *"a toggle button … that auto-allocates workers to
+ * resource fields depending on what units / buildings / cards are dragged into the staging area"*):
+ * the resource overview's Auto toggle. While it is on, `hud/build/StagingModal.tsx` replaces
+ * `staged` with `autoAllocateWorkers`'s answer whenever the current step's Requested cost, the pool
+ * or the resource cards change; between those changes the player can still move workers by hand.
+ * The flag outlives the overlay (it is a preference, not staging), so it stays on across orders.
  */
 import { create } from 'zustand'
 import { consumeStaged, stageWorker } from './buildStaging'
@@ -40,6 +47,10 @@ export interface BuildStagingStore {
    *  payment, never the whole map. See the module header. */
   consume: (spent: Readonly<Record<string, number>>) => void
   clear: () => void
+  /** Replace the whole map — the Auto toggle's allocation. */
+  setStaged: (staged: Readonly<Record<string, number>>) => void
+  autoAllocate: boolean
+  setAutoAllocate: (on: boolean) => void
 }
 
 export const useBuildStagingStore = create<BuildStagingStore>((set) => ({
@@ -48,4 +59,7 @@ export const useBuildStagingStore = create<BuildStagingStore>((set) => ({
     set((s) => ({ staged: stageWorker(s.staged, cardId, delta, available) })),
   consume: (spent) => set((s) => ({ staged: consumeStaged(s.staged, spent) })),
   clear: () => set({ staged: {} }),
+  setStaged: (staged) => set({ staged: { ...staged } }),
+  autoAllocate: false,
+  setAutoAllocate: (on) => set({ autoAllocate: on }),
 }))

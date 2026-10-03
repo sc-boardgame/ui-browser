@@ -28,3 +28,52 @@ export function availableFromStaging(
   }
   return { crystal, gas }
 }
+
+/**
+ * The resource overview's **Auto** toggle (maintainer: *"a toggle button … that auto-allocates
+ * workers to resource fields depending on what units / buildings / cards are dragged into the
+ * staging area"*): the staged-worker map that pays `cost` without the player dragging a single
+ * worker.
+ *
+ * The rule, in order:
+ *  1. Only a card's **normal** headroom is ever used — `value - workersPlaced`, the workers it can
+ *     take before a further one would force mine it (`classifyPayment`'s `'NORMAL'` band in
+ *     `sc-console/core`). Force mining partially or fully depletes a card for good, so it stays a
+ *     choice the player makes by hand; a fully depleted card has no headroom at all.
+ *  2. The default (permanent) resource first, then the planet cards in ascending id order — the
+ *     same deterministic order `live/buildPayment.ts`'s `stagedToPaymentWire` draws a payment in,
+ *     so the workers this places are exactly the ones that payment will spend.
+ *  3. Never more workers than the pool holds (`available`, `localPlayer.workers.available`):
+ *     minerals are filled first, then gas from what is left.
+ *
+ * When the headroom or the pool runs out the result simply covers less than `cost`; the staging's
+ * Available readout then shows the shortfall exactly as it does for a hand-placed staging. Pure.
+ */
+export function autoAllocateWorkers(
+  cost: ResourceCost,
+  cards: readonly ResourceCardState[],
+  available: number,
+): Record<string, number> {
+  const staged: Record<string, number> = {}
+  let pool = Math.max(0, available)
+  for (const type of ['crystal', 'gas'] as const) {
+    let need = Math.max(0, cost[type])
+    const ofType = cards
+      .filter((c) => c.type === type)
+      .sort((a, b) => {
+        if (!!a.isDefault !== !!b.isDefault) return a.isDefault ? -1 : 1
+        return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+      })
+    for (const card of ofType) {
+      if (need <= 0 || pool <= 0) break
+      const headroom =
+        card.depletionState === 'FULLY_DEPLETED' ? 0 : Math.max(0, card.value - card.workersPlaced)
+      const take = Math.min(headroom, need, pool)
+      if (take <= 0) continue
+      staged[card.id] = take
+      need -= take
+      pool -= take
+    }
+  }
+  return staged
+}
