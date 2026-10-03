@@ -139,6 +139,55 @@ describe('buildResolutionSteps', () => {
     expect(steps[0]!.models.map((m) => m.kind)).toEqual(['gainUnits', 'gainTransports'])
   })
 
+  // Issue #38: Flagship prints one branch per race. The engine only offers the acting player's
+  // own, so the editor must not list the other two — picking one was a guaranteed refusal.
+  it("a unit gift lists only the branches the server offered, not every race's printed branch", () => {
+    const flagship = eventCardDef(1, [
+      {
+        kind: 'GainUnits',
+        options: [
+          { units: [{ unit: 'terran_battlecruiser', count: 1 }] },
+          {
+            units: [
+              { unit: 'zerg_guardian', count: 1 },
+              { unit: 'zerg_scourge', count: 1 },
+            ],
+          },
+          { units: [{ unit: 'protoss_carrier', count: 1 }] },
+        ],
+      },
+    ])
+    const catalog = makeCatalog([flagship])
+    const cmd = playEventCard([1])
+    const candidates = [
+      candidateFor([1], 1, {
+        '@kind': 'GainUnitsChoice',
+        optionIndex: 0,
+        planet: 'char',
+        areaIndex: 0,
+      }),
+      candidateFor([1], 1, {
+        '@kind': 'GainUnitsChoice',
+        optionIndex: 0,
+        planet: 'char',
+        areaIndex: 1,
+      }),
+    ]
+    const steps = buildResolutionSteps(cmd, candidates, makeView([]), catalog)
+    const model = steps[0]!.models[0]!
+    expect(model.kind).toBe('gainUnits')
+    if (model.kind !== 'gainUnits') return
+    expect(model.options.items.map((o) => o.index)).toEqual([0])
+    expect(model.options.items[0]!.label).toContain('terran_battlecruiser')
+    expect(model.options.total).toBe(1)
+    expect(model.destinations.items).toHaveLength(2)
+
+    // With nothing offered at all, the printed list is kept for the manual-entry path.
+    const unoffered = buildResolutionSteps(cmd, [cmd], makeView([]), catalog)
+    const full = unoffered[0]!.models[0]!
+    expect(full.kind === 'gainUnits' && full.options.items.map((o) => o.index)).toEqual([0, 1, 2])
+  })
+
   it('never silently truncates: the cap notice is present past RESOLUTION_LIST_CAP, absent under it', () => {
     const catalog = makeCatalog([eventCardDef(1, [{ kind: 'DestroysTransportsOnChosenRoute' }])])
     const cmd = playEventCard([1])
