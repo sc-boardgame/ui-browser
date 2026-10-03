@@ -726,6 +726,16 @@ function branchModelKind(kind: ResolutionModel['kind']): EventCardBoardTargetKin
     case 'purchaseTechnology':
     case 'none':
       return null
+    // The three BW11 kinds (ui-console 8b26927). None is ever one branch of a split-effect design
+    // (each is its card's ONLY model, so `models.length > 1` never holds for it), and none has a
+    // live-HUD board target yet: `projectResolutionTarget` maps none of their wire `@kind`s, so
+    // their cards already degrade to `unsupported` + the console's resolution editor. Pointing a
+    // branch row at a target the board cannot draw would be the opposite of that fail-safe.
+    // `defendOrder` names an area, but placing it opens a `DefendFrame` this HUD has no surface for.
+    case 'tokensAndTechnology':
+    case 'defendOrder':
+    case 'executeLeadershipCard':
+      return null
   }
 }
 

@@ -42,6 +42,23 @@ Each faction has exactly 3 Stage I, 2 Stage II and 2 Stage III cards.
 not a sibling `Decline…` command. A picker that treats "nothing selected" as "can't submit" strands
 the player.
 
+**The remaining Stage II and the Stage III cards (engine BW10.11–BW11):**
+`BuildFreeWorker`/`BuildFreeTransport` (Make Do With Little — Build overlay),
+`PlaceConquestPointToken` (Tactical Mastery — area click; `GameState.conquestPointTokens` also needs
+a board marker), `RotateOrderStack`/`DeclineOrderStackRotation` (Khala Devotee — order-stack click at
+the end of Planning, `PlanningFrame.pendingOrderStackRotationChoices`), `DeclineBonusOrderPlacement`
+(The Will Of The Conclave, `PlanningFrame.doubleOrderPlacers`), `PlaceFreeLeadershipUnit` (Scorched
+Earth Policy, `RegroupingFrame.pendingFreeUnitPlacement`), `ChoosePsiDisruptorPlanet`/
+`RetreatFromPsiDisruptor` (`RegroupingFrame.pendingPsiDisruptor`), `UseReturnToAiur`/
+`UseUltimateSacrifice` (`RegroupingFrame.pendingLeadershipCardResolutions`). Armed cards
+(`Player.armedLeadershipCards`) and `GameState.transportImmunity` are public and want a play-area
+indicator.
+
+**Brood War Event cards (engine BW11):** `UseDesperateMeasures` and `UseSubtlePlanning` each name a
+play-area Event card and belong on the event-card tray. Encrypted Data Chip / Xel'Naga Artifact,
+Fortified Position and Inspiring Leadership resolve through `PlayEventCard`; the live tray degrades
+them to the console's resolution editor, which has a form for each.
+
 ---
 
 ## 2. Heroes (engine BW10)

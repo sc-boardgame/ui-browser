@@ -86,6 +86,11 @@ export function contextBanner(view: PlayerView, catalog: CatalogIndex | undefine
         extras.push(`Preemptive Action choice owed from ${frame.pendingPreemptiveActionChoices.join(', ')}`)
       if (frame.pendingUnexpectedActionChoices.length > 0)
         extras.push(`Unexpected Action choice owed from ${frame.pendingUnexpectedActionChoices.join(', ')}`)
+      // BW10.13 (Khala Devotee): the last end-of-Planning pause, after every placement — mirrors
+      // ui-console 8b26927's `tui/doMenu.ts` banner. `?.` because an older server's frame doesn't
+      // carry the field.
+      if (frame.pendingOrderStackRotationChoices?.length > 0)
+        extras.push(`order-stack rotation owed from ${frame.pendingOrderStackRotationChoices.join(', ')} (Khala Devotee)`)
       return extras.length > 0 ? `Planning — place an order — ${extras.join('; ')}` : 'Planning — place an order'
     }
     case 'ExecutionFrame':
@@ -98,7 +103,10 @@ export function contextBanner(view: PlayerView, catalog: CatalogIndex | undefine
       // banner is byte-identical to before this fix): `frame.order.special` and
       // `frame.specialDiscountUsed` are both already on the wire `BuildFrame` (M10.4), just never
       // surfaced here.
-      const base = `Build order on ${planetName(catalog, frame.planet)} — step ${frame.step} (built ${frame.unitsBuilt}) · pass advances`
+      // BW10.11 (Make Do With Little): the once-per-order free worker/transport, noted only once
+      // spent — additive, so every pre-BW10.11 banner is byte-identical.
+      const free = frame.freeBuildUsed ? ' · free build used' : ''
+      const base = `Build order on ${planetName(catalog, frame.planet)} — step ${frame.step} (built ${frame.unitsBuilt})${free} · pass advances`
       if (!frame.order.special) return base
       const discount = frame.specialDiscountUsed
         ? 'special order — one-resource discount already used'
@@ -107,6 +115,10 @@ export function contextBanner(view: PlayerView, catalog: CatalogIndex | undefine
     }
     case 'ResearchFrame':
       return `Research order on ${planetName(catalog, frame.planet)} — step ${frame.step}`
+    case 'DefendFrame':
+      // BW6, and (BW11) Fortified Position's Defend order from Regrouping Step 8 — the one sub-frame
+      // that opens outside Execution, so `player` is what says whose it is.
+      return `Defend order${frame.player ? ` (${frame.player})` : ''} on ${planetName(catalog, frame.planet)} area ${frame.areaIndex} — move/transport units in, or pass to place the guard token`
     case 'MobilizeFrame':
       return `Mobilize on ${planetName(catalog, frame.planet)} — move/transport units, or pass to close`
     case 'BattleFrame':
@@ -121,6 +133,26 @@ export function contextBanner(view: PlayerView, catalog: CatalogIndex | undefine
         extras.push(`Strategy card choice owed from ${frame.pendingStrategyChoices.join(', ')}`)
       if (frame.owesDiscard.length > 0)
         extras.push(`hand-limit discard owed from ${frame.owesDiscard.join(', ')}`)
+      // BW11 Stage III decisions hold Step 5 until they drain, and Subtle Planning defers players
+      // to a second Leadership roster — mirrors ui-console 8b26927's `tui/doMenu.ts` banner. `?.`
+      // because an older server's frame doesn't carry these fields.
+      if (frame.pendingLeadershipCardResolutions?.length > 0)
+        extras.push(`Leadership card resolution owed from ${frame.pendingLeadershipCardResolutions.join(', ')}`)
+      if (frame.pendingFreeUnitPlacement)
+        extras.push(
+          `${frame.pendingFreeUnitPlacement.remaining} free unit(s) owed from ${frame.pendingFreeUnitPlacement.player}`,
+        )
+      if (frame.pendingPsiDisruptor)
+        extras.push(
+          frame.pendingPsiDisruptor['@kind'] === 'ChoosingPlanet'
+            ? `Psi-Disruptor planet choice owed from ${frame.pendingPsiDisruptor.player}`
+            : `Psi-Disruptor retreat owed from ${frame.pendingPsiDisruptor.retreatQueue[0] ?? '?'}`,
+        )
+      const choice = frame.pendingLeadershipChoice
+      if (choice && choice.deferred?.length > 0 && choice.awaiting.length > 0)
+        extras.push(
+          `Leadership choice owed from ${choice.awaiting.join(', ')} (then ${choice.deferred.join(', ')}, via Subtle Planning)`,
+        )
       return extras.length > 0 ? `${base} — ${extras.join('; ')}` : base
     }
     case 'GameOverFrame':

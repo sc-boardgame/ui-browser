@@ -2,11 +2,11 @@
  * eventCardTargets — the PURE "what does this offered resolution ask the player to point at?"
  * projection (iteration 12, M1; doc `.../iteration12/02-architecture.md` §1.1).
  *
- * ── Why this is a switch over 13 wire variants and NOT a 38-row card table ────────────────────
+ * ── Why this is a switch over 16 wire variants and NOT a 38-row card table ────────────────────
  * A per-card table of gestures would rot the first time the engine prints a new design, and it
  * would be a client-side rulebook — the thing `docs/ui-element-hookup-guide.md` forbids outright.
  * It does not need to be one: **a gesture is a function of the offered resolution's `@kind`, and
- * nothing else.** `EventCardResolution` has exactly 13 variants
+ * nothing else.** `EventCardResolution` has exactly 16 variants (13 until the BW11 trio, ui-console 8b26927)
  * (`ui-console/src/core/model/commands.ts:71-93`), each already carrying the ids of exactly the
  * board things it names. So there is no card name anywhere in this file, and a new design built
  * from an existing resolution kind becomes contextual for free.
@@ -29,10 +29,10 @@
  *
  * ── The three `kind` vocabularies (doc `07-implementation-seams.md` §1) ──────────────────────
  * Three different `kind` strings describe the same concept and they never match each other: the
- * WIRE `EventCardResolution['@kind']` (13 variants, what this file switches on), the CORE
- * model/selection `kind` (12 — `sc-console/core`'s `ResolutionModel`/`ResolutionSelection`, what
+ * WIRE `EventCardResolution['@kind']` (16 variants, what this file switches on), the CORE
+ * model/selection `kind` (15 — `sc-console/core`'s `ResolutionModel`/`ResolutionSelection`, what
  * the composers speak), and this module's own {@link EventCardTarget}`['kind']` (8 — what the
- * board understands). The 13 → 12 collapse is at the bottom of this switch: `GainConquestPointChoice`
+ * board understands). The 16 → 15 collapse is in this switch: `GainConquestPointChoice`
  * and `ExecuteAnotherEventCardChoice` are TWO wire variants but ONE model kind (`endDrawsNear`,
  * distinguished by whether `executeCard` is `null`). **Do not collapse the two switches.**
  *
@@ -250,8 +250,17 @@ export function projectResolutionTarget(res: EventCardResolution): EventCardTarg
       return [...ABSTENTION]
     case 'ExecuteAnotherEventCardChoice':
       // …and its other branch, which DOES name a card. Two wire variants, one model kind
-      // (`endDrawsNear`) — see this file's header on the 13 → 12 collapse.
+      // (`endDrawsNear`) — see this file's header on the 16 → 15 collapse.
       return [{ kind: 'inPlayCard', card: res.card }]
+    case 'ReceiveResourceTokensAndFreeTechnologyChoice':
+    case 'DefendOrderChoice':
+    case 'ExecuteLeadershipCardChoice':
+      // The three BW11 variants (Encrypted Data Chip / Xel'Naga Artifact, Fortified Position,
+      // Inspiring Leadership). Named here rather than left to `default` so the decision is on
+      // record: none has a live-HUD surface yet — a token/technology pick, a Defend order whose
+      // `DefendFrame` the board cannot drive, and a Leadership card plus its placements — so each
+      // degrades to `unsupported` + the console's resolution editor, which has a form for all three.
+      return null
     default:
       // The fail-safe. An `@kind` this build has never heard of degrades to `unsupported` + the
       // console, exactly as an unknown DESIGN already does — never to a silent "nothing to point

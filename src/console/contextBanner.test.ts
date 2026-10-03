@@ -301,3 +301,101 @@ describe('contextBanner — BuildFrame (issue #9: special order / discount visib
     )
   })
 })
+
+// ── Brood War BW10.11–BW11 (ui-console 8b26927 / engine 6e614ce) — mirrors `tui/doMenu.ts` ──
+describe('contextBanner — BW10.11–BW11 frames and rosters', () => {
+  it('a BuildFrame whose Make Do With Little free build is spent says so', () => {
+    const frame = {
+      '@kind': 'BuildFrame',
+      step: 'UNITS' as never,
+      order: { owner: 'player1', type: 'BUILD', special: false, index: 0 },
+      planet: 'char',
+      unitsBuilt: 1,
+      baseBuilt: false,
+      buildingPurchased: false,
+      modulePurchased: false,
+      specialDiscountUsed: false,
+      ...BASE_RULESET_BUILD,
+      freeBuildUsed: true,
+    } as Frame
+    expect(contextBanner(makeView([frame]), undefined)).toBe(
+      'Build order on char — step UNITS (built 1) · free build used · pass advances',
+    )
+  })
+
+  it('names the Khala Devotee order-stack rotation roster on PlanningFrame', () => {
+    const frame: Frame = {
+      '@kind': 'PlanningFrame',
+      pending: [],
+      pendingPreemptiveActionChoices: [],
+      pendingUnexpectedActionChoices: [],
+      ...BASE_RULESET_PLANNING,
+      pendingOrderStackRotationChoices: ['player2'],
+    }
+    expect(contextBanner(makeView([frame]), undefined)).toBe(
+      'Planning — place an order — order-stack rotation owed from player2 (Khala Devotee)',
+    )
+  })
+
+  it('renders a DefendFrame banner naming whose Defend order it is', () => {
+    const frame: Frame = {
+      '@kind': 'DefendFrame',
+      player: 'player2',
+      planet: 'char',
+      areaIndex: 1,
+      movedThisOrder: [],
+    }
+    expect(contextBanner(makeView([frame]), undefined)).toBe(
+      'Defend order (player2) on char area 1 — move/transport units in, or pass to place the guard token',
+    )
+  })
+
+  it('names the Stage III Leadership-card rosters that hold Regrouping Step 5', () => {
+    const frame: Frame = {
+      '@kind': 'RegroupingFrame',
+      step: 'CHOOSE_LEADERSHIP_CARDS' as never,
+      owesDiscard: [],
+      pendingStrategyChoices: [],
+      ...BASE_RULESET_REGROUPING,
+      pendingLeadershipCardResolutions: ['player1'],
+      pendingFreeUnitPlacement: { player: 'player2', card: { stage: 'III', faction: 'MENGSK', index: 0 } as never, remaining: 2 },
+      pendingPsiDisruptor: {
+        '@kind': 'Retreating',
+        player: 'player1',
+        card: { stage: 'III', faction: 'TASSADAR', index: 0 } as never,
+        planet: 'char',
+        retreatQueue: ['player2'],
+      },
+    }
+    expect(contextBanner(makeView([frame]), undefined)).toBe(
+      'Regrouping — step CHOOSE_LEADERSHIP_CARDS — Leadership card resolution owed from player1; ' +
+        '2 free unit(s) owed from player2; Psi-Disruptor retreat owed from player2',
+    )
+  })
+
+  it('names a Psi-Disruptor planet choice and a Subtle Planning deferral', () => {
+    const frame: Frame = {
+      '@kind': 'RegroupingFrame',
+      step: 'CHOOSE_LEADERSHIP_CARDS' as never,
+      owesDiscard: [],
+      pendingStrategyChoices: [],
+      ...BASE_RULESET_REGROUPING,
+      pendingPsiDisruptor: {
+        '@kind': 'ChoosingPlanet',
+        player: 'player1',
+        card: { stage: 'III', faction: 'TASSADAR', index: 0 } as never,
+      },
+      pendingLeadershipChoice: {
+        stage: 'II' as never,
+        committed: [],
+        awaiting: ['player2'],
+        deferred: ['player1'],
+        resolutions: [],
+      },
+    }
+    expect(contextBanner(makeView([frame]), undefined)).toBe(
+      'Regrouping — step CHOOSE_LEADERSHIP_CARDS — Psi-Disruptor planet choice owed from player1; ' +
+        'Leadership choice owed from player2 (then player1, via Subtle Planning)',
+    )
+  })
+})

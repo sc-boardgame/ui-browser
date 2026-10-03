@@ -40,6 +40,7 @@ import {
   createPaymentState,
   dec,
   freeNoticeLine,
+  idKey,
   inc,
   labelEventCardForViewer,
   optionLine,
@@ -59,6 +60,7 @@ import type {
   PlayerView,
   ResolutionModel,
   ResolutionSelection,
+  ResourceType,
   TransportId,
 } from 'sc-console/core'
 import { buildResolutionSteps, applyResolutionStep } from './resolutionSteps'
@@ -965,6 +967,252 @@ function EndDrawsNearForm({
   )
 }
 
+// ── tokensAndTechnology / defendOrder / executeLeadershipCard (BW11) ─────────
+
+/** Encrypted Data Chip / Xel'Naga Artifact: at most four complete answers (token type × take or
+ *  decline the free technology), so a pick over the engine's own options — or a hand-built pair. */
+function TokensAndTechnologyForm({
+  model,
+  seed,
+  onDone,
+}: {
+  model: Extract<ResolutionModel, { kind: 'tokensAndTechnology' }>
+  seed: ResolutionSelection | undefined
+  onDone: (s: ResolutionSelection) => void
+}) {
+  const seeded = seed?.kind === 'tokensAndTechnology' ? seed : undefined
+  const items = model.options.items.map((o) => ({ value: o, label: o.label }))
+  const seedIdx = items.findIndex(
+    (it) => it.value.chosenTokenType === seeded?.chosenTokenType && it.value.takeTechnology === seeded?.takeTechnology,
+  )
+  const [sel, setSel] = useState<number | null>(seedIdx >= 0 ? seedIdx : items.length > 0 ? 0 : null)
+  const [manualToken, setManualToken] = useState<ResourceType | null>(seeded?.chosenTokenType ?? null)
+  const [manualTech, setManualTech] = useState(seeded?.takeTechnology ?? true)
+  const chosen =
+    sel !== null
+      ? { chosenTokenType: items[sel]!.value.chosenTokenType, takeTechnology: items[sel]!.value.takeTechnology }
+      : { chosenTokenType: manualToken, takeTechnology: manualTech }
+
+  return (
+    <div className="dm-editor">
+      <CapNotice list={model.options} />
+      <label className="dm-editor-row">
+        {model.technology ? `tokens, then the free technology "${model.technology}"?` : 'tokens, then the free technology?'}
+        <PickList ariaLabel="tokens and technology" items={items} selected={sel} onSelect={setSel} />
+      </label>
+      {sel === null && (
+        <>
+          <label className="dm-editor-row">
+            token type
+            <select
+              aria-label="token type"
+              value={manualToken ?? 'none'}
+              onChange={(e) => setManualToken(e.target.value === 'none' ? null : (e.target.value as ResourceType))}
+            >
+              <option value="none">— none (the card names it) —</option>
+              <option value="MINERAL">MINERAL</option>
+              <option value="GAS">GAS</option>
+            </select>
+          </label>
+          <label className="dm-check">
+            <input type="checkbox" checked={manualTech} onChange={(e) => setManualTech(e.target.checked)} />
+            <span>take the free technology</span>
+          </label>
+        </>
+      )}
+      <div className="dm-extras">
+        <button className="dm-btn dm-primary" onClick={() => onDone({ kind: 'tokensAndTechnology', ...chosen })}>
+          Confirm
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Fortified Position: the friendly area the Defend order goes in. Units move in afterwards,
+ *  through the ordinary Defend-order commands the menu then offers. */
+function DefendOrderForm({
+  model,
+  seed,
+  onDone,
+}: {
+  model: Extract<ResolutionModel, { kind: 'defendOrder' }>
+  seed: ResolutionSelection | undefined
+  onDone: (s: ResolutionSelection) => void
+}) {
+  const seeded = seed?.kind === 'defendOrder' ? seed : undefined
+  const items = model.areas.items.map((a) => ({ value: a, label: a.label }))
+  const seedIdx = items.findIndex(
+    (it) => it.value.planet === seeded?.planet && it.value.areaIndex === seeded?.areaIndex,
+  )
+  const [sel, setSel] = useState<number | null>(seedIdx >= 0 ? seedIdx : items.length > 0 ? 0 : null)
+  const [manualPlanet, setManualPlanet] = useState(seeded?.planet ?? '')
+  const [manualArea, setManualArea] = useState(seeded?.areaIndex ?? 0)
+  const area = sel !== null ? items[sel]!.value : { planet: manualPlanet, areaIndex: manualArea }
+
+  return (
+    <div className="dm-editor">
+      <CapNotice list={model.areas} />
+      <label className="dm-editor-row">
+        place the Defend order in which friendly area?
+        <PickList ariaLabel="defended area" items={items} selected={sel} onSelect={setSel} />
+      </label>
+      {sel === null && (
+        <>
+          <label className="dm-editor-row">
+            planet
+            <input value={manualPlanet} onChange={(e) => setManualPlanet(e.target.value)} />
+          </label>
+          <label className="dm-editor-row">
+            area index
+            <input
+              className="dm-num"
+              type="number"
+              value={manualArea}
+              onChange={(e) => setManualArea(Number(e.target.value))}
+            />
+          </label>
+        </>
+      )}
+      <div className="dm-extras">
+        <button
+          className="dm-btn dm-primary"
+          onClick={() => onDone({ kind: 'defendOrder', planet: area.planet, areaIndex: area.areaIndex })}
+        >
+          Confirm
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Inspiring Leadership: which unused Stage II card to execute, then one area per placement its
+ *  effect makes (plus, for a hero with no unbuilt figure left, which own figure makes way —
+ *  `HERO-BW-050`). Mirrors `ui-console/src/tui/editors.ts`'s own `executeLeadershipCard` arm. */
+function ExecuteLeadershipCardForm({
+  model,
+  seed,
+  onDone,
+}: {
+  model: Extract<ResolutionModel, { kind: 'executeLeadershipCard' }>
+  seed: ResolutionSelection | undefined
+  onDone: (s: ResolutionSelection) => void
+}) {
+  const seeded = seed?.kind === 'executeLeadershipCard' ? seed : undefined
+  const cards = model.cards.items
+  const seedCardIdx = seeded ? cards.findIndex((c) => idKey(c.card) === idKey(seeded.card)) : -1
+  const [cardIdx, setCardIdx] = useState(seedCardIdx >= 0 ? seedCardIdx : 0)
+  const chosen = cards[cardIdx]
+  // Seeded placements only ever apply to the card they were seeded FOR — switching cards starts
+  // that card's placements from its first offered area/figure.
+  const initialPlacements = (c: typeof chosen): { area: number; figure: number }[] => {
+    const seededPlacements = seeded && c && idKey(seeded.card) === idKey(c.card) ? seeded.placements : []
+    return c
+      ? Array.from({ length: c.placementCount }, (_, i) => {
+          const p = seededPlacements[i]
+          const area = p ? c.areas.items.findIndex((a) => a.planet === p.planet && a.areaIndex === p.areaIndex) : -1
+          const figure =
+            p?.destroyedForFigure != null
+              ? c.figures.items.findIndex((f) => idKey(f.id) === idKey(p.destroyedForFigure))
+              : -1
+          return { area: Math.max(area, 0), figure: Math.max(figure, 0) }
+        })
+      : []
+  }
+  const [placements, setPlacements] = useState(() => initialPlacements(chosen))
+
+  if (!chosen) {
+    return (
+      <div className="dm-editor">
+        <div className="dm-hint">(no unused Stage II Leadership card was offered)</div>
+      </div>
+    )
+  }
+
+  const noun = chosen.placementNoun ?? 'placement'
+  const canPlace = chosen.placementCount === 0 || chosen.areas.items.length > 0
+  const setPlacement = (i: number, patch: Partial<{ area: number; figure: number }>) =>
+    setPlacements((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p)))
+
+  return (
+    <div className="dm-editor">
+      <CapNotice list={model.cards} />
+      <label className="dm-editor-row">
+        execute which of your unused Stage II Leadership cards?
+        <select
+          aria-label="leadership card"
+          value={cardIdx}
+          onChange={(e) => {
+            const next = Number(e.target.value)
+            setCardIdx(next)
+            setPlacements(initialPlacements(cards[next]))
+          }}
+        >
+          {cards.map((c, i) => (
+            <option key={i} value={i}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {chosen.placementCount > 0 && <CapNotice list={chosen.areas} />}
+      {placements.map((p, i) => (
+        <div key={i}>
+          <label className="dm-editor-row">
+            {chosen.placementCount > 1 ? `${noun} ${i + 1} of ${chosen.placementCount} — which area?` : `place the ${noun} in which area?`}
+            <select aria-label={`${noun} ${i + 1} area`} value={p.area} onChange={(e) => setPlacement(i, { area: Number(e.target.value) })}>
+              {chosen.areas.items.map((a, j) => (
+                <option key={j} value={j}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {chosen.figures.items.length > 0 && (
+            <label className="dm-editor-row">
+              no unbuilt figure left — destroy which of yours for it?
+              <select
+                aria-label={`${noun} ${i + 1} figure`}
+                value={p.figure}
+                onChange={(e) => setPlacement(i, { figure: Number(e.target.value) })}
+              >
+                {chosen.figures.items.map((f, j) => (
+                  <option key={j} value={j}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      ))}
+      {!canPlace && <div className="dm-hint">(no legal area was offered for this card's {noun})</div>}
+      <div className="dm-extras">
+        <button
+          className="dm-btn dm-primary"
+          disabled={!canPlace}
+          onClick={() =>
+            onDone({
+              kind: 'executeLeadershipCard',
+              card: chosen.card,
+              placements: placements.map((p) => {
+                const area = chosen.areas.items[p.area]!
+                return {
+                  planet: area.planet,
+                  areaIndex: area.areaIndex,
+                  destroyedForFigure: chosen.figures.items.length > 0 ? chosen.figures.items[p.figure]!.id : null,
+                }
+              }),
+            })
+          }
+        >
+          Confirm
+        </button>
+      </div>
+    </div>
+  )
+}
+
 // ── dispatch ──────────────────────────────────────────────────────────────────
 
 function ResolutionSubForm({
@@ -1022,6 +1270,12 @@ function ResolutionSubForm({
       return <ChooseOpponentsEventCardForm model={model} seed={seed} onDone={onDone} />
     case 'endDrawsNear':
       return <EndDrawsNearForm model={model} seed={seed} onDone={onDone} />
+    case 'tokensAndTechnology':
+      return <TokensAndTechnologyForm model={model} seed={seed} onDone={onDone} />
+    case 'defendOrder':
+      return <DefendOrderForm model={model} seed={seed} onDone={onDone} />
+    case 'executeLeadershipCard':
+      return <ExecuteLeadershipCardForm model={model} seed={seed} onDone={onDone} />
   }
 }
 

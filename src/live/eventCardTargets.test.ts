@@ -108,6 +108,26 @@ describe('the wire variant table itself', () => {
   })
 })
 
+describe('the three BW11 wire variants (ui-console 8b26927) — deliberately no board target yet', () => {
+  // Named cases in `projectResolutionTarget`, not the `default`: each degrades to `null` (→
+  // `unsupported` + the console's resolution editor, which has a form for all three), never to
+  // `[]` (which would read as "nothing to point at ⇒ a confirm button").
+  const BW11_VARIANTS: EventCardResolution[] = [
+    res({ '@kind': 'ReceiveResourceTokensAndFreeTechnologyChoice', chosenTokenType: 'GAS', takeTechnology: true }),
+    res({ '@kind': 'DefendOrderChoice', planet: 'char', areaIndex: 1 }),
+    res({
+      '@kind': 'ExecuteLeadershipCardChoice',
+      card: { stage: 'II', faction: 'RAYNOR', index: 0 },
+      placements: [{ planet: 'char', areaIndex: 0, destroyedForFigure: null }],
+    }),
+  ]
+  for (const resolution of BW11_VARIANTS) {
+    it(`${resolution['@kind']} projects to null`, () => {
+      expect(projectResolutionTarget(resolution)).toBeNull()
+    })
+  }
+})
+
 describe('projectResolutionTarget — one case per wire `@kind` (05-testing.md §2 M1)', () => {
   for (const variant of WIRE_VARIANTS) {
     it(`${variant.kind} projects to [${variant.kinds.join(', ')}]`, () => {

@@ -10,16 +10,20 @@
 // already checked against the real types at their use sites, so re-declaring the types here would
 // only add a second thing to keep in sync.
 
-/** `Player`'s four Brood War fields. */
+/** `Player`'s five Brood War fields (`armedLeadershipCards`: BW11's later-phase Stage III cards). */
 export const BASE_RULESET_PLAYER = {
   resourceTokens: [],
   chosenLeadershipCards: [],
   leadershipCardsInPlayArea: [],
   specialOrderPool: [],
+  armedLeadershipCards: [],
 }
 
-/** `GameState`'s two new entity maps: board installations (BW4) and guard tokens (BW6). */
-export const BASE_RULESET_STATE = { installations: [], guardTokens: [] }
+/**
+ * `GameState`'s Brood War maps: board installations (BW4), guard tokens (BW6), Tactical Mastery's
+ * conquest-point tokens (BW10.12) and Return To Aiur's transport immunity (BW11).
+ */
+export const BASE_RULESET_STATE = { installations: [], guardTokens: [], conquestPointTokens: [], transportImmunity: [] }
 
 /** `Frame.ExecutionFrame`'s four Brood War fields, including the D12 reaction roster. */
 export const BASE_RULESET_EXECUTION = {
@@ -29,11 +33,19 @@ export const BASE_RULESET_EXECUTION = {
   maelstromBlockers: [],
 }
 
-/** `Frame.PlanningFrame`'s one Brood War field (`DEF-BW-050`'s once-per-phase Defend order). */
-export const BASE_RULESET_PLANNING = { usedDefendOrderThisPhase: [] }
+/**
+ * `Frame.PlanningFrame`'s three Brood War fields: `DEF-BW-050`'s once-per-phase Defend order, Khala
+ * Devotee's end-of-Planning order-stack rotation roster (BW10.13) and The Will Of The Conclave's
+ * doubled placers (BW11).
+ */
+export const BASE_RULESET_PLANNING = {
+  usedDefendOrderThisPhase: [],
+  pendingOrderStackRotationChoices: [],
+  doubleOrderPlacers: [],
+}
 
-/** `Frame.BuildFrame`'s one Brood War field. */
-export const BASE_RULESET_BUILD = { builtThisOrder: [] }
+/** `Frame.BuildFrame`'s two Brood War fields (`freeBuildUsed`: Make Do With Little, BW10.11). */
+export const BASE_RULESET_BUILD = { builtThisOrder: [], freeBuildUsed: false }
 
 /** `Frame.MobilizeFrame`'s two Brood War fields (the Assist and Offensive modules). */
 export const BASE_RULESET_MOBILIZE = {
@@ -49,7 +61,7 @@ export const BASE_RULESET_BATTLE = {
 }
 
 /**
- * `Frame.RegroupingFrame`'s nine Brood War fields — every one of them a roster the engine will not
+ * `Frame.RegroupingFrame`'s thirteen Brood War fields — every one of them a roster the engine will not
  * advance the step past until it is drained, which is why a client that renders none of them
  * cannot explain why a Brood War Regrouping phase has stopped.
  */
@@ -63,6 +75,11 @@ export const BASE_RULESET_REGROUPING = {
   pendingHeroRespawn: [],
   pendingCombatDeckSearch: [],
   pendingInstallationDecision: null,
+  // Stage III Leadership cards (BW11) — all four gate Step 5 -> Step 6.
+  pendingFreeUnitPlacement: null,
+  pendingPsiDisruptor: null,
+  leadershipCardsRevealedThisPhase: [],
+  pendingLeadershipCardResolutions: [],
 }
 
 /**
@@ -81,5 +98,8 @@ export function forcedDestroyPause(side: 'ATTACKER' | 'DEFENDER', abilityIndex =
   return { kind: 'FORCED_DESTROY', side, abilityIndex }
 }
 
-/** `Skirmish`'s one Brood War field — whether this skirmish's cards are face-up. */
-export const BASE_RULESET_SKIRMISH = { cardsRevealed: false }
+/**
+ * `Skirmish`'s two Brood War fields — whether this skirmish's cards are face-up, and (BW11) each
+ * side's front-line final health as revealed (empty before the reveal).
+ */
+export const BASE_RULESET_SKIRMISH = { cardsRevealed: false, revealedFinalHealth: [] }

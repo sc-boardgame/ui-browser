@@ -281,7 +281,7 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   UseAdaptiveStrategy: 'BattleFrame — combat UI planned separately',
   ChooseAdaptiveStrategyCard: 'BattleFrame — combat UI planned separately',
 
-  // ── Brood War (engine BW2–BW11) ─────────────────────────────────────────────
+  // ── Brood War (engine BW2–BW10.10) ──────────────────────────────────────────
   // Every one of the 33 commands the engine's expansion adds. NONE of them has a browser surface
   // yet, and that is the honest state of this repo — but each is listed here BY NAME with a real
   // reason, because that is the whole point of this table: the alarm above proves a command the
@@ -361,6 +361,25 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   DeclineRecharge: 'BattleFrame — combat UI planned separately (Step 7, Recharge)',
   UseInfestCommandCenterSwap: 'BattleFrame — combat UI planned separately (Step 9, Infest Command Center)',
   DeclineInfestCommandCenterSwap: 'BattleFrame — combat UI planned separately (Step 9, Infest Command Center)',
+
+  // ── Brood War, continued (engine BW10.11–BW11; ui-console #21/#22) ──────────────────────────
+  // The remaining Stage II and all Stage III Leadership cards, plus the Brood War Event cards'
+  // own commands — 13 more, same one honest reason as the block above (no Brood War surface on the
+  // map/HUD yet; every one is reachable through the console panel's `COMMAND_SPECS`), each still
+  // naming the surface it will need.
+  BuildFreeWorker: 'Build overlay owns it — a BuildWorkers of one, free (Make Do With Little)',
+  BuildFreeTransport: 'Build overlay owns it — a BuildTransport onto a route, free (Make Do With Little)',
+  PlaceConquestPointToken: 'map gesture — a friendly area click, exactly like PlaceBase (Tactical Mastery)',
+  RotateOrderStack: 'map gesture — an order-stack click, like RevealOrder (Khala Devotee)',
+  DeclineOrderStackRotation: 'belongs beside RotateOrderStack, so there is one place to say yes or no',
+  PlaceFreeLeadershipUnit: 'map gesture — a friendly area click with a unit type to pick (Scorched Earth Policy)',
+  ChoosePsiDisruptorPlanet: 'map gesture — a planet click (Psi-Disruptor)',
+  RetreatFromPsiDisruptor: "editable aspect ('unitList') — units plus a route and destination area, like Retreat",
+  UseReturnToAiur: 'editable aspect (a route set, plus own transports to destroy first) — a route-picking surface',
+  UseUltimateSacrifice: 'map gesture — a unit click plus a target area (Ultimate Sacrifice)',
+  DeclineBonusOrderPlacement: 'Planning order-placement UI of its own — belongs beside PlaceOrder (The Will Of The Conclave)',
+  UseDesperateMeasures: 'names a play-area Event card and a revealed gold order — belongs on the event-card tray',
+  UseSubtlePlanning: 'names a play-area Event card — belongs on the event-card tray beside the Leadership picker',
 }
 
 // ── §2: promptedCommandTypes — the one genuinely new piece of logic (doc 07 §3.3) ─────────────
