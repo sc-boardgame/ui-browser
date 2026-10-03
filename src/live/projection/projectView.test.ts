@@ -384,6 +384,31 @@ describe('projectView — route markers from transports', () => {
     const { index } = run()
     expect(index.transportIdByUiMarker.get('tr-raynor-0')).toEqual({ owner: 'raynor', index: 0 })
   })
+
+  // #29 follow-up: a z-axis transport stands on the major end but is drawn on both ends; the twin
+  // is the same wire transport, so it disappears with it.
+  it('draws a z-axis transport on BOTH ends, the twin naming the same transport', () => {
+    const wire = sampleWireView()
+    wire.state.routes.push({
+      key: 2,
+      value: {
+        '@kind': 'ZAxisRoute',
+        id: 2,
+        majorEnd: { planet: 'tarsonis', side: 'NORTH' },
+        minorEnd: { planet: 'vyctor_v', side: 'WEST' },
+      },
+    })
+    wire.state.transports = [{ key: { owner: 'raynor', index: 0 }, value: { id: { owner: 'raynor', index: 0 }, route: 2 } }]
+    const { view, index } = projectView(wire, catalog)
+    expect(view.routeMarkers).toEqual([
+      { id: 'tr-raynor-0', routeId: 'zaxis-tarsonis-U', heroArt: '/assets/heroes/jimraynor.png' },
+      { id: 'tr-raynor-0-minor', routeId: 'zaxis-vyctorv-L', heroArt: '/assets/heroes/jimraynor.png' },
+    ])
+    expect(index.transportIdByUiMarker.get('tr-raynor-0-minor')).toEqual({ owner: 'raynor', index: 0 })
+
+    wire.state.transports = []
+    expect(projectView(wire, catalog).view.routeMarkers).toEqual([])
+  })
 })
 
 // [Iter. 6, doc 08 §3] The reverse lookup `matchDestroyBase` needs to turn a clicked base marker
