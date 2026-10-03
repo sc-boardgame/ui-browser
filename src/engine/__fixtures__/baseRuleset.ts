@@ -53,11 +53,12 @@ export const BASE_RULESET_MOBILIZE = {
   offensiveModuleTransportsUsedThisOrder: [],
 }
 
-/** `Frame.BattleFrame`'s three Brood War fields. */
+/** `Frame.BattleFrame`'s four Brood War fields. */
 export const BASE_RULESET_BATTLE = {
   guardTokenHealthBonus: [],
   heroBattleWideBonus: [],
   defensiveModuleUsed: false,
+  triggeredCollateralDamage: [],
 }
 
 /**
