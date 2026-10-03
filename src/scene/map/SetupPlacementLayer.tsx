@@ -265,7 +265,6 @@ function zAxisStubWorld(
   planets: ReturnType<typeof useGameStore.getState>['planets'],
   uiPlanetId: string,
   direction: Direction,
-  end: 'major' | 'minor',
 ): { x: number; z: number; rotationY: number } | undefined {
   const planet = planets.find((p) => p.id === uiPlanetId)
   if (!planet) return undefined
@@ -273,7 +272,7 @@ function zAxisStubWorld(
   const rotationY = planet.rotationY ?? 0
   const axis = DIRECTION_AXIS[direction]
   // The same spot the placed marker will land on, neighbour clearance included (#34).
-  const { reach } = zAxisMarkerPlacement(end, stubFacesPlanet(planets, uiPlanetId, direction))
+  const { reach } = zAxisMarkerPlacement(stubFacesPlanet(planets, uiPlanetId, direction))
   const local = { x: axis.x * reach, z: axis.z * reach }
   return { ...planetLocalToWorld(local, world, rotationY), rotationY }
 }
@@ -282,17 +281,9 @@ function zAxisStubWorld(
  *  drop target, addressed by the EXISTING `zAxisSnapId(uiPlanetId, direction)` id — no new
  *  drop-target kind, per doc 04 §3. `onDrop` is {@link resolveSetupZAxisDrop}, closed over THIS
  *  endpoint, exactly as `SetupGhost`'s `onDrop` is closed over one ghost's key. */
-function ZAxisEndpointTarget({
-  endpoint,
-  end,
-  hovered,
-}: {
-  endpoint: ZAxisEndpoint
-  end: 'major' | 'minor'
-  hovered: boolean
-}) {
+function ZAxisEndpointTarget({ endpoint, hovered }: { endpoint: ZAxisEndpoint; hovered: boolean }) {
   const planets = useGameStore((s) => s.planets)
-  const stub = zAxisStubWorld(planets, endpoint.uiPlanetId, endpoint.direction, end)
+  const stub = zAxisStubWorld(planets, endpoint.uiPlanetId, endpoint.direction)
 
   const id = zAxisSnapId(endpoint.uiPlanetId, endpoint.direction)
   const target = useMemo<DropTarget>(
@@ -450,7 +441,6 @@ export function SetupPlacementLayer() {
           <ZAxisEndpointTarget
             key={zAxisSnapId(e.uiPlanetId, e.direction)}
             endpoint={e}
-            end={zAxisMajorEnd ? 'minor' : 'major'}
             hovered={i === hoveredIndex}
           />
         ))}

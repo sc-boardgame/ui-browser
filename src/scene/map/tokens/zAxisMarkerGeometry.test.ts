@@ -129,33 +129,24 @@ describe('ZAXIS_MARKER_ALPHA_TEST vs. ZAXIS_HALF_PLACED_OPACITY', () => {
 // ── placement along the stub (#29, #34) ──────────────────────────────────────────────────────
 
 describe('zAxisMarkerPlacement', () => {
-  // The half-disc fills the planet-facing half of its tile: flat edge at `reach - size/2`, dome
-  // apex at `reach`.
-  const flatEdge = (p: { reach: number; scale: number }) => p.reach - (Z_AXIS_MARKER_SIZE * p.scale) / 2
+  // The half-disc fills the planet-facing half of its tile: flat edge at `reach - depth`, dome
+  // apex at `reach`, where depth is half the tile times `depthScale`.
+  const flatEdge = (p: { reach: number; depthScale: number }) => p.reach - (Z_AXIS_MARKER_SIZE / 2) * p.depthScale
 
-  it('keeps the major end where it always rendered: full size, apex at stub reach + offset', () => {
-    expect(zAxisMarkerPlacement('major')).toEqual({ reach: STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET, scale: 1 })
-    // An absent `end` (fixtures that predate the field) reads as major.
-    expect(zAxisMarkerPlacement()).toEqual(zAxisMarkerPlacement('major'))
+  it('keeps an unobstructed marker where it always rendered: full depth, apex at stub reach + offset', () => {
+    expect(zAxisMarkerPlacement()).toEqual({ reach: STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET, depthScale: 1 })
   })
 
-  it('renders the minor end smaller, its flat edge on the same spot as the major end (#29)', () => {
-    const major = zAxisMarkerPlacement('major')
-    const minor = zAxisMarkerPlacement('minor')
-    expect(minor.scale).toBeLessThan(major.scale)
-    expect(approx(flatEdge(minor), flatEdge(major))).toBe(true)
-  })
-
-  it('stops short of a neighbouring planet the stub points at (#34)', () => {
+  it('squashes a marker that points at a neighbouring planet, keeping it on the connector (#34)', () => {
     const neighbourDiscEdge = GRID_SPACING - PLANET_DISC_RADIUS
-    // Unclamped, the major end's apex lands inside the neighbour's disc — the reported overlap.
-    expect(zAxisMarkerPlacement('major').reach).toBeGreaterThan(neighbourDiscEdge)
-    for (const end of ['major', 'minor'] as const) {
-      const p = zAxisMarkerPlacement(end, true)
-      expect(p.reach).toBeLessThanOrEqual(neighbourDiscEdge - Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE)
-      // ...and still clear of its own planet's disc.
-      expect(flatEdge(p)).toBeGreaterThanOrEqual(PLANET_DISC_RADIUS)
-    }
+    // Unsquashed, the dome lands inside the neighbour's disc — the reported overlap.
+    expect(zAxisMarkerPlacement().reach).toBeGreaterThan(neighbourDiscEdge)
+    const p = zAxisMarkerPlacement(true)
+    expect(p.reach).toBeLessThanOrEqual(neighbourDiscEdge - Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE)
+    expect(p.depthScale).toBeGreaterThan(0)
+    expect(p.depthScale).toBeLessThan(1)
+    // Still attached exactly where the unobstructed marker is.
+    expect(approx(flatEdge(p), flatEdge(zAxisMarkerPlacement()))).toBe(true)
   })
 })
 

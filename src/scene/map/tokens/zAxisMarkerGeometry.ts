@@ -65,7 +65,6 @@ import {
   Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE,
   Z_AXIS_MARKER_OUTWARD_OFFSET,
   Z_AXIS_MARKER_SIZE,
-  Z_AXIS_MINOR_MARKER_SCALE,
 } from '../../sceneConstants'
 import type { Bounds, ModelTransform } from './unitModelGeometry'
 
@@ -175,32 +174,30 @@ export function zAxisMarkerRotationY(direction: Direction): number {
   return base + Z_AXIS_MARKER_YAW_ADJUSTMENT
 }
 
-// --- placement along the stub (#29 major/minor size, #34 neighbour clearance) ----------------
+// --- placement along the stub (#34 neighbour clearance) --------------------------------------
 
 /**
- * Where a z-axis marker sits along its stub and how big it is, planet-local.
+ * Where a z-axis marker sits along its stub and how deep it is, planet-local.
  *
  * `reach` is the distance from the planet centre to the tile's centre, which is also the
  * half-disc's dome apex (the half-disc fills the tile's planet-facing half, its flat edge toward
- * the planet — see this file's header). `scale` multiplies the baked `Z_AXIS_MARKER_SIZE`.
+ * the planet — see this file's header). `depthScale` squashes the tile along the stub only.
  *
- * - The major end renders full size and the minor end at `Z_AXIS_MINOR_MARKER_SCALE`, so the two
- *   ends of a route read as the larger and smaller piece (#29). Both keep their flat edge at the
- *   same spot, `STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET - Z_AXIS_MARKER_SIZE / 2`.
- * - When the stub points straight at a grid-adjacent planet (`facesPlanet`), the apex is pulled
- *   in so it stops `Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE` short of that planet's disc (#34). At the
- *   default reach the marker would sit on top of the neighbour.
+ * The flat edge always sits on the same spot, `STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET -
+ * Z_AXIS_MARKER_SIZE / 2`, so the marker stays attached to the connector, and both ends of a
+ * route render the same size. When the stub points straight at a grid-adjacent planet
+ * (`facesPlanet`, #34) the marker keeps its width and attachment but is squashed along the stub
+ * so its dome stops `Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE` short of that planet's disc, instead of
+ * reaching onto it.
  */
-export function zAxisMarkerPlacement(
-  end: 'major' | 'minor' = 'major',
-  facesPlanet = false,
-): { reach: number; scale: number } {
-  const scale = end === 'minor' ? Z_AXIS_MINOR_MARKER_SCALE : 1
-  const flatEdge = STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET - Z_AXIS_MARKER_SIZE / 2
-  const reach = flatEdge + (Z_AXIS_MARKER_SIZE * scale) / 2
-  if (!facesPlanet) return { reach, scale }
+export function zAxisMarkerPlacement(facesPlanet = false): { reach: number; depthScale: number } {
+  const half = Z_AXIS_MARKER_SIZE / 2
+  const flatEdge = STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET - half
+  const fullReach = flatEdge + half
+  if (!facesPlanet) return { reach: fullReach, depthScale: 1 }
   const limit = GRID_SPACING - PLANET_DISC_RADIUS - Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE
-  return { reach: Math.min(reach, limit), scale }
+  if (fullReach <= limit) return { reach: fullReach, depthScale: 1 }
+  return { reach: limit, depthScale: (limit - flatEdge) / half }
 }
 
 /** Grid placement of a planet as the scene sees it (`PlanetState`'s `pos` + `rotationY`). */

@@ -42,11 +42,10 @@ const SQUARE_MODEL_URL = '/assets/models/square.obj'
 export interface ZAxisRouteMarker {
   direction: Direction
   colorName: string
-  /** Which end of its route this connector is; absent means major. The minor end renders
-   *  smaller (#29) — see `zAxisMarkerPlacement`. */
+  /** Which end of its route this connector is; absent means major. Both ends render alike. */
   end?: 'major' | 'minor'
-  /** The stub points straight at a grid-adjacent planet, so the marker is pulled in clear of it
-   *  (#34) — see `stubFacesPlanet`. */
+  /** The stub points straight at a grid-adjacent planet, so the marker is squashed along the
+   *  stub to stay clear of it (#34) — see `stubFacesPlanet` and `zAxisMarkerPlacement`. */
   facesPlanet?: boolean
 }
 
@@ -67,7 +66,6 @@ export function ZAxisMarkers({ markers, opacity = 1 }: { markers: ZAxisRouteMark
           key={`${m.direction}-${m.colorName}`}
           direction={m.direction}
           colorName={m.colorName}
-          end={m.end}
           facesPlanet={m.facesPlanet}
           opacity={opacity}
         />
@@ -79,7 +77,6 @@ export function ZAxisMarkers({ markers, opacity = 1 }: { markers: ZAxisRouteMark
 function ZAxisMarkerToken({
   direction,
   colorName,
-  end,
   facesPlanet,
   opacity,
 }: ZAxisRouteMarker & { opacity: number }) {
@@ -113,12 +110,14 @@ function ZAxisMarkerToken({
   useEffect(() => () => material.dispose(), [material])
 
   const axis = DIRECTION_AXIS[direction]
-  const { reach, scale } = zAxisMarkerPlacement(end, facesPlanet)
+  const { reach, depthScale } = zAxisMarkerPlacement(facesPlanet)
   const position: [number, number, number] = [axis.x * reach, TOKEN_Y, axis.z * reach]
   const rotationY = zAxisMarkerRotationY(direction)
 
+  // `depthScale` acts in the tile's own frame (scale applies before the group's rotation), and
+  // the tile's local Z is the stub axis, so only the marker's depth along the stub changes.
   return (
-    <group position={position} rotation={[0, rotationY, 0]} scale={[scale, 1, scale]}>
+    <group position={position} rotation={[0, rotationY, 0]} scale={[1, 1, depthScale]}>
       <mesh geometry={geometry} material={material} />
     </group>
   )
