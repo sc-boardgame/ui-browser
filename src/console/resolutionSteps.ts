@@ -81,11 +81,37 @@ export function buildResolutionSteps(
   const cards = resolvedCardsOf(cmd)
   for (const card of cards) {
     const cardCandidates = candidateResolutionsFor(candidates, cards, card, cmd['@type'])
-    const models = resolutionModelsFor(card, catalog?.eventCardDef(card), cardCandidates, { view, catalog })
+    const models = resolutionModelsFor(card, catalog?.eventCardDef(card), cardCandidates, {
+      view,
+      catalog,
+    }).map((model) => onlyOfferedUnitOptions(model, cardCandidates))
     if (models.length === 1 && models[0]!.kind === 'none') continue
     steps.push({ card, models, candidates: cardCandidates })
   }
   return steps
+}
+
+/**
+ * A unit gift's printed branch list, narrowed to the branches the server actually offered (issue
+ * #38). `core`'s `gainUnits` model lists EVERY printed branch straight off the card definition —
+ * Flagship's Battlecruiser, Guardian + Scourge and Carrier alike — but the branches are one per race
+ * (`REGR_BG_140`) and the engine only ever offers the acting player's own, so picking any other one
+ * was a guaranteed `WrongRaceUpgrade` refusal. Every other list this editor shows is already
+ * candidate-derived; this makes the option list follow the same rule.
+ *
+ * When no `GainUnitsChoice` was offered at all the model is returned unchanged, so the
+ * "enter manually" deviation path still has the printed labels to show.
+ */
+function onlyOfferedUnitOptions(
+  model: ResolutionModel,
+  candidates: readonly EventCardResolution[],
+): ResolutionModel {
+  if (model.kind !== 'gainUnits') return model
+  const offered = new Set<number>()
+  for (const c of candidates) if (c['@kind'] === 'GainUnitsChoice') offered.add(c.optionIndex)
+  if (offered.size === 0) return model
+  const items = model.options.items.filter((o) => offered.has(o.index))
+  return { ...model, options: { ...model.options, items, total: items.length } }
 }
 
 /**
