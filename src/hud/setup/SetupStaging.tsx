@@ -85,8 +85,9 @@
  *
  * The condition is `live/setupTurn.ts`'s `setupAwaitingOtherPlayer`, reached through
  * `useSetupAwaitingOtherPlayer()`; the same module's `setupConsoleOnlyNotice` decides what the veil
- * SAYS, which is not always "waiting" — see its own doc comment for the Brood War installation-token
- * case where the game is in fact waiting for the veiled player, and the console is the way out. **It is a `liveStore.legal` presence check, not a turn-cursor
+ * SAYS (a console-only command legal for this seat would be named instead of "waiting" — see its own
+ * doc comment; the Brood War installation token that first needed it now has a real surface, and
+ * this panel steps aside for it — sc-boardgame/ui-browser#100). **It is a `liveStore.legal` presence check, not a turn-cursor
  * read** — the wire `SetupFrame` deliberately carries no `player` field (the engine's own
  * `Frame.java` says so and says why), so deriving "whose turn is it" here would mean
  * re-implementing a `rulesEngine` rule in the browser. Read that module's header before touching
@@ -129,6 +130,7 @@ import {
   useSetupAwaitingOtherPlayer,
   useSetupConsoleOnlyNotice,
   useSetupFrame,
+  useInstallationPlacement,
 } from '../../live/liveReact'
 import { WAITING_FOR_OTHER_PLAYER } from '../../live/setupTurn'
 import {
@@ -421,6 +423,14 @@ export function SetupStaging() {
   // every ordinary Brood War one — keeps the pre-existing message verbatim. See `setupTurn.ts`'s
   // `SETUP_CONSOLE_ONLY_COMMANDS` for the one case where "waiting for other player" is a lie.
   const consoleOnlyNotice = useSetupConsoleOnlyNotice()
+  // [sc-boardgame/ui-browser#100] The Overmind / Warp Gate installation token this seat owes after
+  // its starting units land. `hud/installation/InstallationStaging.tsx` renders it at this panel's
+  // own top-centre spot, so this panel steps aside for as long as the placement is owed — it has
+  // nothing left to offer this seat until then (the engine offers `PlaceStartingForces` to nobody
+  // while the decision stands), and two staging panels stacked on one spot would hide each other.
+  // Only the RENDER is skipped below, after every hook: the component stays mounted, so none of the
+  // unmount-cancel effects fire.
+  const installationOwed = useInstallationPlacement() !== null
 
   // [Iteration 7, Stream C, doc 05 §2/§3] The roster + this store's own in-progress placement —
   // see this file's own new import block for why these live alongside Stream B's planet/base
@@ -624,6 +634,7 @@ export function SetupStaging() {
   )
 
   if (!frame || !setupStepHasStagingRow(frame.step)) return null
+  if (installationOwed) return null
 
   const items = setupStagingItems(
     {

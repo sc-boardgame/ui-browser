@@ -2891,3 +2891,71 @@ export function matchHeroDrop(
 export function matchDeclineHeroRespawn(legal: readonly Command[]): GestureMatch {
   return match(legal.filter((c): c is DeclineHeroRespawn => c['@type'] === 'DeclineHeroRespawn'))
 }
+
+// ── Brood War installation tokens: `PlaceInstallation` (sc-boardgame/ui-browser#100) ───────────
+//
+// APPEND-ONLY section, per this file's standing rule. A Leadership card that "places an
+// installation" — The Overmind / Warp Gate after their holder's starting units land at Setup,
+// Cerebrate Doggath when it is revealed at Regrouping (BW10.9) — leaves a
+// `pendingInstallationDecision` on the `SetupFrame`/`RegroupingFrame`, and the engine then offers
+// the owing player one `PlaceInstallation{player, planet, areaIndex}` per legal area
+// (`LegalCommandGenerator.legalPlaceInstallations`: every area of every placed planet that its own
+// `Decider` accepts — friendly, no base/installation, not a flying area). There is no decline: the
+// placement is mandatory. So the whole gesture is "which area", and the matcher below is a pure
+// presence filter on that, never a restatement of the area rule.
+import type { PlaceInstallation } from 'sc-console/core'
+
+/** An area released on (or tapped) → the legal `PlaceInstallation` into THAT area. `planet` is
+ *  compared in UI id space (`engineToUiPlanetId`), like every other area matcher in this file. At
+ *  most one ever matches — the command carries nothing else to vary. */
+export function matchPlaceInstallation(
+  legal: readonly Command[],
+  gesture: { toUiPlanetId: string; toAreaIndex: number },
+): GestureMatch {
+  return match(
+    legal.filter(
+      (c): c is PlaceInstallation =>
+        c['@type'] === 'PlaceInstallation' &&
+        c.areaIndex === gesture.toAreaIndex &&
+        engineToUiPlanetId(c.planet) === gesture.toUiPlanetId,
+    ),
+  )
+}
+
+/** What the staging tile needs to know about the installation the viewer owes the board. */
+export interface InstallationPlacementOffer {
+  /** The wire `InstallationDefId` the open decision names — `null` only if a legal
+   *  `PlaceInstallation` is on offer but no frame carries the decision (a wire this client does not
+   *  expect; the tile then still renders, generically named, rather than hiding a legal move). */
+  installation: string | null
+  /** How many areas the engine offers — never 0 (no offer at all is `null`, not this). */
+  areaCount: number
+}
+
+/**
+ * Whether the viewer owes an installation placement right now, and of what — a presence check over
+ * `legal` (the gate: the legal set is the viewer's own, so a `PlaceInstallation` in it means the
+ * decision names him), with the token's TYPE read from whichever frame holds the decision. `null`
+ * whenever no `PlaceInstallation` is legal, which is every base-game state and every other seat.
+ */
+export function installationPlacementOffer(
+  legal: readonly Command[] | null,
+  wireView: WirePlayerView | null,
+): InstallationPlacementOffer | null {
+  if (!legal) return null
+  const areaCount = legal.filter((c) => c['@type'] === 'PlaceInstallation').length
+  if (areaCount === 0) return null
+  const pending =
+    (wireView && findFrame(wireView, 'RegroupingFrame')?.pendingInstallationDecision) ||
+    (wireView && findFrame(wireView, 'SetupFrame')?.pendingInstallationDecision) ||
+    null
+  return { installation: pending?.installation ?? null, areaCount }
+}
+
+/** A short readable name for an installation type the catalog cannot name (no live session, or an
+ *  id it does not list) — `cerebrate_token` → `Cerebrate`. The catalog's own `printedName` is
+ *  preferred wherever it is reachable; this is only the fallback. */
+export function installationFallbackName(type: string): string {
+  const words = type.replace(/_token$/, '').split('_').filter(Boolean)
+  return words.map((w) => w[0]!.toUpperCase() + w.slice(1)).join(' ') || 'Installation'
+}

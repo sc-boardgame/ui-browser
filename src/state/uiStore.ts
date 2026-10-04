@@ -59,6 +59,9 @@ export type DragKind =
   | 'grantedUnit'
   | 'grantedTransport'
   | 'heldUnits'
+  // [#100] A Brood War installation token from `hud/installation/InstallationStaging.tsx` — see
+  // `scene/dnd/types.ts`'s own copy of this note.
+  | 'installation'
   | 'hero'
 
 export interface DragState {

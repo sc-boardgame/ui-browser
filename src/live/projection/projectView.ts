@@ -649,6 +649,21 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
         return { id, ownerId: playerId(b.value.id.owner), areaIndex: b.value.areaIndex }
       })
 
+    // [sc-boardgame/ui-browser#100] Brood War board installations on this planet — public board
+    // state, read straight off the wire `Installation` (`{ id: {owner, type, index}, planet,
+    // areaIndex }`). `?? []` because a wire from before BW4 has no `installations` list at all.
+    const installations = (state.installations ?? [])
+      .filter((e) => e.value.planet === engineId)
+      .map((e) => {
+        const { owner, type, index: n } = e.value.id
+        return {
+          id: `inst-${uiId}-a${e.value.areaIndex}-${type}-${owner}-${n}`,
+          ownerId: playerId(owner),
+          type,
+          areaIndex: e.value.areaIndex,
+        }
+      })
+
     planets.push({
       id: planetId(uiId),
       pos: placement.pos,
@@ -657,6 +672,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       orderSlots,
       unitGroups,
       bases,
+      installations,
       areaCount: manifest.areaCount,
       areas,
       // Undefined for all but Moria — its ULRD connectors cannot select the moon model.

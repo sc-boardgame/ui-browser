@@ -67,6 +67,12 @@ export type DragKind =
   | 'grantedUnit'
   | 'grantedTransport'
   | 'heldUnits'
+  // [sc-boardgame/ui-browser#100] A Brood War installation token (Cerebrate Doggath's, The
+  // Overmind's, Warp Gate's), dragged out of `hud/installation/InstallationStaging.tsx` onto a planet
+  // area — `PlaceInstallation`. 'heldUnits'-shaped: resolved via `resolveSceneDropTarget`, only ever
+  // a `DropTarget.accepts`/`onDrop` payload kind on `AreaMarkers`. `id` is unused (the engine owes at
+  // most one installation at a time, so the drop names no token).
+  | 'installation'
   | 'hero'
 
 export type DropTargetId = string

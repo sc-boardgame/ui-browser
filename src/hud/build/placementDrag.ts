@@ -381,6 +381,10 @@ export async function releasePlacementDrag(clientX: number, clientY: number): Pr
     releaseHeldUnitsPlacement(drag, clientX, clientY)
     return
   }
+  if (drag.kind === 'installation') {
+    releaseInstallationPlacement(clientX, clientY)
+    return
+  }
   if (drag.kind === 'hero') {
     releaseHeroPlacement(clientX, clientY)
     return
@@ -511,6 +515,17 @@ function releaseHeldUnitsPlacement(
   clientY: number,
 ): void {
   const payload = { kind: 'heldUnits' as const, id: drag.cardKey }
+  const resolution = resolveSceneDropTarget(payload, clientX, clientY)
+  if (!resolution) return
+  resolution.target.onDrop(payload)
+}
+
+/** `kind: 'installation'` release (#100): the owed installation token onto a planet area —
+ *  `'heldUnits'`-shaped, through the same shared scene search, so `AreaMarkers` stays the one place
+ *  a drop on an area is interpreted (its `onDrop` submits the `PlaceInstallation`). A miss is a
+ *  silent snap-back: the staging tile is a `legal`-derived read and simply keeps rendering. */
+function releaseInstallationPlacement(clientX: number, clientY: number): void {
+  const payload = { kind: 'installation' as const, id: 'installation' }
   const resolution = resolveSceneDropTarget(payload, clientX, clientY)
   if (!resolution) return
   resolution.target.onDrop(payload)

@@ -294,6 +294,9 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   // are not on the board, heroes have no marker, and the Defend order has no Planning-phase
   // affordance — so there is nothing on screen for any of these to be a click ON, and a plain
   // verbatim-submit button in this bar would be worse than nothing for the ones that need a target.
+  // (Written before any of them had a surface. Several now do — the rows below say which — and
+  // installations ARE on the board since sc-boardgame/ui-browser#100; every row stays in this table
+  // all the same, because none of them belongs in the bar.)
   //
   // They ARE reachable today: the browser console panel is driven by `sc-console/core`'s
   // `COMMAND_SPECS`, which has a real spec, label and editor wiring for every one of them. This
@@ -318,7 +321,8 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   // Setup / Planning surfaces of their own, mirroring their base-game counterparts above.
   ChooseLeadershipCard: 'picker UI of its own — hud/setup/LeadershipSelect.tsx owns every stage: '
     + "Stage I at Setup and Stage II/III at Regrouping's CHOOSE_LEADERSHIP_CARDS step",
-  PlaceInstallation: 'map gesture — Setup area click, exactly like PlaceBase',
+  PlaceInstallation: 'map gesture — the owed token dragged from its staging tile onto a lit area, or a tap on '
+    + 'that area (hud/installation/InstallationStaging.tsx); Setup and Regrouping alike',
   UseDefendOrder: 'Planning order-placement UI of its own (mirrors PlaceOrder)',
   MoveUnitForDefend: 'map gesture — unit drag into the defended area (mirrors MoveUnit)',
   TransportUnitForDefend: 'map gesture — unit drag across a route (mirrors TransportUnit)',

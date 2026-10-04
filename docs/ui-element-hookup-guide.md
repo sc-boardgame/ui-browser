@@ -512,6 +512,17 @@ is a `legal`-derived read, not client state, so a rejected submit simply leaves 
 generalization question this section has asked at three, six, and now seven call sites keeps
 resolving the same way.
 
+**Update (sc-boardgame/ui-browser#100) — the installation token, and a tap twin.** A Brood War
+installation the viewer owes (`PlaceInstallation` — Cerebrate Doggath at Regrouping, The Overmind /
+Warp Gate at Setup) is staged by `hud/installation/InstallationStaging.tsx` and dragged onto an area
+through the `placementStore` pipeline the held-units tile uses: a new `'installation'`
+`PlacementDragKind` and `DragKind` (both unions, per §4.1's sync test), the shared
+`resolveSceneDropTarget` search, and its own `accepts`/`onDrop` branch in `AreaMarkers.tsx`; the
+ghost is the real token (`BuildPlacementLayer.tsx`). New here: the legal areas are lit for as long as
+the placement is owed, not only mid-drag, and **tapping** a lit area submits too
+(`handleInstallationAreaClick`, ahead of Setup's own area click) — the phone path, with no selection
+state at all, because the one owed token is the only thing a tap there could mean.
+
 ---
 
 ## 4. Boundaries & conventions

@@ -576,6 +576,13 @@ token **after** their holder's starting units land, so `decidePlaceStartingForce
 `PlaceInstallation` to exactly the seat that owes it. Five of six seats are honestly waiting; the
 sixth is being told to sit still while the whole game waits on him.
 
+> **Superseded (sc-boardgame/ui-browser#100).** `PlaceInstallation` now has a board surface: the
+> owed token gets its own staging tile (`hud/installation/InstallationStaging.tsx` — drag it onto a
+> lit area, or tap one), and `SetupStaging` renders nothing while the placement is owed, so the
+> veil this section describes is never on screen for that seat. `SETUP_CONSOLE_ONLY_COMMANDS` is
+> empty; the mechanism stays for the next Setup command without a surface. The original account
+> follows.
+
 `PlaceInstallation` is console-only for now — it needs a Setup area click, "exactly like PlaceBase",
 which does not exist yet (`commandsArea.ts`'s own Brood War block). So the veil stays up and the
 tiles stay inert, because the staging area genuinely cannot issue it; what changes is the **sentence

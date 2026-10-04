@@ -1849,3 +1849,28 @@ export function useHeroDropHighlight(uiPlanetId: string, areaIndex: number): boo
   if (drag?.kind !== 'hero') return false
   return liveAcceptsHeroDrop(uiPlanetId, areaIndex)
 }
+
+// ── Brood War installation tokens: `PlaceInstallation` (sc-boardgame/ui-browser#100) ──────────
+// APPEND-ONLY section. The staging tile's gate, and the area ring highlight for an owed
+// installation. The highlight is NOT drag-gated — like the Event-card transport gift's route
+// highlight, it lights the instant the placement is owed, so the player sees where the token may go
+// before grabbing it, and can simply TAP a lit area instead of dragging (`AreaMarkers`' click path).
+// One presence check behind both the ring and `accepts`, so a lit area and an accepting area are one
+// set.
+import { liveAcceptsInstallationDrop, liveInstallationPlacement } from './liveGestures'
+import type { LiveInstallationPlacement } from './liveGestures'
+
+/** The installation placement the viewer owes, or `null` — recomputed on every legal refresh and
+ *  every re-seed (the token's type is read off the frame). */
+export function useInstallationPlacement(): LiveInstallationPlacement | null {
+  useIsLiveMode()
+  useLiveLegalSeq()
+  useLiveStore((s) => s.wireView)
+  return liveInstallationPlacement()
+}
+
+export function useInstallationDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const placement = useInstallationPlacement()
+  if (!placement) return false
+  return liveAcceptsInstallationDrop(uiPlanetId, areaIndex)
+}

@@ -47,6 +47,9 @@ import { useIsLiveMode } from '../../live/liveReact'
 import { BaseMarker } from './tokens/BaseMarker'
 import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
 import { DepletionMarker } from './tokens/DepletionMarker'
+import { InstallationMarker } from './tokens/InstallationMarker'
+import { installationMarkerArt } from './tokens/installationMarkerAssets'
+import { FACTION_COLOR_BY_SLUG } from '../../state/factions'
 import { handleBaseClick, handlePlanetClick } from '../../live/liveGestures'
 import { BattleAreaMarker } from './BattleAreaMarker'
 import { CloakWithdrawalDestinationMarkers } from './CloakWithdrawalDestinationMarkers'
@@ -189,6 +192,22 @@ export function Planet({
               baseUiId={base.id}
             />
           </group>
+        )
+      })}
+
+      {/* [sc-boardgame/ui-browser#100] Brood War installation tokens — one per installation, on its
+          own area's centroid exactly like a base (an area holds one or the other, never both). The
+          art is picked by the installation's type and, for the Infested Command Center, its
+          owner's leader (`installationMarkerAssets.ts`). Inert — see InstallationMarker.tsx. */}
+      {(planet.installations ?? []).map((inst) => {
+        const leaderSlug = resolveBaseMarkerLeaderSlug(players, inst.ownerId)
+        return (
+          <InstallationMarker
+            key={inst.id}
+            art={installationMarkerArt(inst.type, leaderSlug)}
+            fallbackColor={FACTION_COLOR_BY_SLUG[leaderSlug]}
+            position={areas[Math.min(inst.areaIndex, areas.length - 1)].local}
+          />
         )
       })}
 

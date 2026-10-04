@@ -113,6 +113,12 @@ exists); and the Warp Gate's end-of-Regrouping relocation prompt (`UseWarpGateRe
 `InstallationId` is `{owner, type, index}` where `type` is the def id, so a marker can pick art from
 `type` directly.
 
+**Done for placement and rendering (sc-boardgame/ui-browser#100):** `PlanetState.installations` is
+projected, `scene/map/tokens/InstallationMarker.tsx` draws each token on its area
+(`markers/installations/`, art per type via `installationMarkerAssets.ts`), and `PlaceInstallation`
+is a staging-tile drag or a tap on a lit area (`hud/installation/InstallationStaging.tsx`), at Setup
+and Regrouping alike. The Warp Gate relocation prompt is still open.
+
 ---
 
 ## 4. Guard tokens and the Defend order (engine BW6)

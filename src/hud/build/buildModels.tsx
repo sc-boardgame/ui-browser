@@ -383,3 +383,24 @@ export function ModelView({
     </Suspense>
   )
 }
+
+/**
+ * [sc-boardgame/ui-browser#100] A Brood War installation token for a staging tile
+ * (`hud/installation/InstallationStaging.tsx`). Not a `ModelView` kind — `PlacedItemKind` is the
+ * build cart's own union and an installation is never a cart item — but the token is physically a
+ * base-shaped square with a base-layout packed scan, so it is drawn by the same `PackedMarker` on
+ * `square.obj`, oriented the way the base tile is (`packedMarkerYRotation('base')`). `textureUrl:
+ * null` (an unknown type) renders the faction-coloured token alone, like every kind above.
+ */
+export function InstallationModelView({ textureUrl, color }: { textureUrl: string | null; color: string }) {
+  return (
+    <Suspense fallback={null}>
+      <PackedMarker
+        modelUrl={SQUARE_MODEL_URL}
+        textureUrl={textureUrl}
+        fallbackColor={color}
+        rotationY={packedMarkerYRotation('base')}
+      />
+    </Suspense>
+  )
+}

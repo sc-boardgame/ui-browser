@@ -149,43 +149,35 @@ describe('the copy', () => {
   })
 })
 
-// ── The one case where "waiting for other player" is a lie ────────────────────────────────────
+// ── The one case where "waiting for other player" was a lie ───────────────────────────────────
 //
 // Two Brood War Stage I Leadership cards place an installation token after their holder's starting
 // units land. While that decision stands the engine offers `PlaceStartingForces` to NOBODY (its own
 // `currentStartingForcesPlacer` returns empty) and `PlaceInstallation` to exactly the seat that owes
-// it — so that seat, alone of the six, is being told to wait for a turn that is already his. The
-// staging area still cannot issue the command (it has no map gesture yet, by decision), so what is
-// fixed here is the MESSAGE, not the veil: name the thing and point at the console, the same move
-// the combat viewport makes for its own console-only commands.
+// it. This used to be answered by naming the command over the veil and pointing at the console.
+// [sc-boardgame/ui-browser#100] The command now has a board surface of its own — the installation
+// staging tile, which `SetupStaging` steps aside for — so its console-only row is gone and the
+// notice no longer fires for it. The mechanism (and the table's own invariants) stay.
 
 const PLACE_INSTALLATION = cmd('PlaceInstallation', { planet: 'tarsonis', areaIndex: 0 })
 
-describe('a console-only command legal for me is not "waiting for other player"', () => {
-  it('names the pending installation token and points at the console', () => {
-    const notice = setupConsoleOnlyNotice('PLACE_STARTING_FORCES', [PLACE_INSTALLATION])
-    expect(notice).toContain('installation token')
-    expect(notice).toContain('console')
-    // The veil itself is unchanged: the staging area genuinely cannot issue this command, so the
-    // tiles must stay inert. Only the sentence over them differs.
+describe('setupConsoleOnlyNotice — the console-only veil sentence', () => {
+  it('no longer fires for PlaceInstallation, which has its own staging tile now (#100)', () => {
+    expect(setupConsoleOnlyNotice('PLACE_STARTING_FORCES', [PLACE_INSTALLATION])).toBeNull()
+    for (const table of Object.values(SETUP_CONSOLE_ONLY_COMMANDS)) {
+      expect(Object.keys(table ?? {})).not.toContain('PlaceInstallation')
+    }
+    // The veil predicate itself is untouched: the Setup staging area still cannot issue it. The
+    // panel simply is not rendered while it is owed (SetupStaging's own gate).
     expect(setupAwaitingOtherPlayer('PLACE_STARTING_FORCES', [PLACE_INSTALLATION])).toBe(true)
   })
 
   it('is null for every ordinary state, so the pre-existing copy is what renders', () => {
-    // Nothing offered at all — the honest "waiting", at every staging step.
     for (const step of STAGING_STEPS) {
       expect(setupConsoleOnlyNotice(step, [])).toBeNull()
     }
-    // Offered to somebody else: `legal` is this seat's own set, so it simply does not appear here.
     expect(setupConsoleOnlyNotice('PLACE_STARTING_FORCES', [cmd('PlacePlanet')])).toBeNull()
-    // A step with no console-only row, even holding the command (which the engine never does).
-    expect(setupConsoleOnlyNotice('PLACE_PLANETS_ROUND_1', [PLACE_INSTALLATION])).toBeNull()
-    // Unfetched legal set — the veil is lifted entirely there anyway (fail-open rule 1).
     expect(setupConsoleOnlyNotice('PLACE_STARTING_FORCES', null)).toBeNull()
-  })
-
-  it('stays a presence check over @type, never a rule — a nonsense payload still counts', () => {
-    expect(setupConsoleOnlyNotice('PLACE_STARTING_FORCES', [cmd('PlaceInstallation')])).not.toBeNull()
   })
 
   it('the console-only table only names steps that mount a staging area, with non-empty rows', () => {

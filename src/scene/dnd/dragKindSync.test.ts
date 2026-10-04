@@ -42,6 +42,7 @@ const SCENE_DRAG_KINDS: Record<SceneDragKind, true> = {
   // BOTH sides in this same commit, same reason.
   grantedTransport: true,
   heldUnits: true,
+  installation: true,
   hero: true,
 }
 
@@ -60,6 +61,7 @@ const UI_STORE_DRAG_KINDS: Record<UiStoreDragKind, true> = {
   grantedUnit: true,
   grantedTransport: true,
   heldUnits: true,
+  installation: true,
   hero: true,
 }
 

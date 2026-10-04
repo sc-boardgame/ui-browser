@@ -757,6 +757,25 @@ export interface PlanetBase {
 }
 
 /**
+ * One board installation on a planet (Brood War, engine BW4 / `INST-BW-040`) —
+ * [sc-boardgame/ui-browser#100]. Projected from the wire `GameState.installations`
+ * (`{ id: {owner, type, index}, planet, areaIndex }`, sc-console `core/model/view.ts`) by
+ * `projectView.ts`, and drawn by `scene/map/tokens/InstallationMarker.tsx` in its own area, the way
+ * a `PlanetBase` is. An area holds a base OR an installation, never both (`INST-BW-010`), so the two
+ * share the area-centroid placement without colliding.
+ */
+export interface PlanetInstallation {
+  /** A stable ui key — `inst-<uiPlanet>-a<area>-<type>-<owner>-<index>`. Encodes its parts, like
+   *  `PlanetBase.id`, but is never parsed back; it only keys React lists. */
+  id: string
+  ownerId: PlayerId
+  /** The wire `InstallationDefId` (`overmind_token`, `warp_gate_token`, `cerebrate_token`,
+   *  `infested_command_center`) — picks the token art (`installationMarkerAssets.ts`). */
+  type: string
+  areaIndex: number
+}
+
+/**
  * [Iteration 7, Stream C, doc 05 §2] One row of the viewer's own faction's starting-unit roster,
  * in the catalog's own order — computed live-side (`live/liveReact.ts`'s `useStartingForcesRoster`)
  * via `sc-console/core`'s `startingForcesRows`, never re-derived here: `hud/**` may not import
@@ -821,6 +840,9 @@ export interface PlanetState {
    * own guess ("maybe because we already have a base on a1 of the zerg player") was exactly right.
    */
   bases: PlanetBase[]
+  /** Brood War board installations on this planet, one per installation (#100). Optional: the mock
+   *  fixtures and the base ruleset never carry any, and absent renders exactly like `[]`. */
+  installations?: PlanetInstallation[]
   // Deprecated by iteration 2: the yellow 'N' half-circle this drove is re-cast as the
   // z-axis route marker (see zAxisStubs below / docs/agents/tasks/iteration2/02 §5).
   // Field kept for now (a real conquest chip may return later) but fixtures no longer

@@ -264,29 +264,27 @@ describe('the CSS actually greys out and disables', () => {
   })
 })
 
-// [Brood War — the installation token] When the only thing on offer to this seat is a command the
-// staging area cannot issue, the veil must stop saying somebody else is being waited on. The
-// decision is pinned in `live/setupTurn.test.ts`; what only a render can show is that the component
-// actually swaps the sentence, and that it swaps ONLY the sentence — the tiles stay greyed and
-// inert, because the staging area still genuinely cannot place an installation token.
-describe('the veil names a console-only command instead of claiming someone else is acting', () => {
-  it('swaps the message when PlaceInstallation is the only thing offered to me', () => {
+// [Brood War — the installation token] When the only thing on offer to this seat was a command the
+// staging area could not issue (`PlaceInstallation`, The Overmind / Warp Gate's token), the veil
+// used to name it and point at the console. [sc-boardgame/ui-browser#100] The token now has its own
+// staging tile (`hud/installation/InstallationStaging.tsx`) at this panel's spot, so this panel
+// steps aside entirely while the placement is owed — and comes straight back for every other seat,
+// whose honest answer is still "waiting".
+describe('the owed installation token takes this panel\'s place (#100)', () => {
+  it('renders nothing while PlaceInstallation is offered to me', () => {
     seedStartingForces([
       cmd({ '@type': 'PlaceInstallation', player: 'p1', planet: 'tarsonis', areaIndex: 0 }),
     ])
     mount()
-    expect(veil()).not.toBeNull()
-    expect(veil()!.textContent).not.toBe(WAITING_FOR_OTHER_PLAYER)
-    expect(veil()!.textContent).toContain('installation token')
-    expect(veil()!.textContent).toContain('console')
+    expect(panel()).toBeNull()
+    expect(veil()).toBeNull()
+    expect(tiles()).toHaveLength(0)
   })
 
-  it('still greys and disables the tiles — the message changed, not the veil', () => {
-    seedStartingForces([
-      cmd({ '@type': 'PlaceInstallation', player: 'p1', planet: 'tarsonis', areaIndex: 0 }),
-    ])
+  it('keeps the honest "waiting" veil for a seat that owes nothing', () => {
+    seedStartingForces([])
     mount()
-    expect(panel()!.className).toContain('setup-staging--waiting')
-    expect(tiles().length).toBeGreaterThan(0)
+    expect(panel()).not.toBeNull()
+    expect(veil()!.textContent).toBe(WAITING_FOR_OTHER_PLAYER)
   })
 })

@@ -4752,3 +4752,80 @@ export async function submitDeclineHeroRespawn(): Promise<SubmitOutcome> {
   reportOutcome(outcome)
   return outcome
 }
+
+// ── Brood War installation tokens: `PlaceInstallation` (sc-boardgame/ui-browser#100) ───────────
+//
+// APPEND-ONLY section. The board side of `commandBridge.ts`'s section of the same name: the
+// installation token the viewer owes (`hud/installation/InstallationStaging.tsx`) dragged onto a
+// planet area, or — the touch-friendly twin — a highlighted area simply TAPPED while the placement
+// is owed. Both end in the same one-candidate submit. Like the held-units drop above, the submit
+// skips `submitAndReport`'s console-confirm branch: `PlaceInstallation` has no editable aspect, and
+// the area IS the whole answer.
+import { installationFallbackName, installationPlacementOffer, matchPlaceInstallation } from './commandBridge'
+
+/** `installationPlacementOffer`, resolved to the plain, `sc-console/core`-free shape `hud/**` can
+ *  hold: the token's type (for its art) and its printed name (for the label). */
+export interface LiveInstallationPlacement {
+  /** The wire `InstallationDefId`, or `null` when no frame names it (see the bridge's own note). */
+  installation: string | null
+  /** The catalog's printed name (`Cerebrate`, `Overmind`, `Warp Gate`), or a readable fallback. */
+  name: string
+}
+
+/** The installation placement the viewer owes right now, or `null` — the staging tile's gate. */
+export function liveInstallationPlacement(): LiveInstallationPlacement | null {
+  if (!liveModeActive()) return null
+  const { legal, wireView } = useLiveStore.getState()
+  const offer = installationPlacementOffer(legal, wireView)
+  if (!offer) return null
+  const type = offer.installation
+  const printed = type ? getLiveSession()?.catalog?.installation(type)?.printedName : undefined
+  return { installation: type, name: printed ?? (type ? installationFallbackName(type) : 'Installation') }
+}
+
+/** Hot-path predicate behind `AreaMarkers`' `accepts` and its ring highlight for an
+ *  `'installation'` payload. A presence check over the cached legal set and nothing else. */
+export function liveAcceptsInstallationDrop(toUiPlanetId: string, toAreaIndex: number): boolean {
+  const { legal } = useLiveStore.getState()
+  if (!legal) return false
+  return matchPlaceInstallation(legal, { toUiPlanetId, toAreaIndex }).candidates.length > 0
+}
+
+/** `AreaMarkers`' `onDrop` body for an `'installation'` payload (and the area tap below): submit the
+ *  one legal `PlaceInstallation` into this area, reporting a rejection — or a miss on an area the
+ *  engine does not offer — through the usual toast path. */
+export async function submitInstallationDrop(toUiPlanetId: string, toAreaIndex: number): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal } = useLiveStore.getState()
+  if (!session || !legal) return { kind: 'error', message: 'not connected' }
+  const { candidates } = matchPlaceInstallation(legal, { toUiPlanetId, toAreaIndex })
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message: "the installation can't go there — pick a highlighted area (friendly, no base, not a flying area)",
+    }
+    reportOutcome(outcome)
+    return outcome
+  }
+  if (candidates.length > 1) {
+    openChooser(candidates)
+    return { kind: 'error', message: 'several placements fit this area — choose one' }
+  }
+  const outcome = await submitDirect(session, candidates[0]!)
+  reportOutcome(outcome)
+  return outcome
+}
+
+/**
+ * Tap-to-place: a click on an area while an installation placement is owed AND this area is one the
+ * engine offers submits it, with no drag at all — the iPhone-friendly path, and the "area click,
+ * exactly like PlaceBase" `commandsArea.ts` always said this command would get. Returns whether it
+ * consumed the click (the convention `handleSetupAreaClick` set), so an area that is not on offer
+ * falls through to the other click handlers untouched.
+ */
+export function handleInstallationAreaClick(toUiPlanetId: string, toAreaIndex: number): boolean {
+  if (!liveModeActive()) return false
+  if (!liveAcceptsInstallationDrop(toUiPlanetId, toAreaIndex)) return false
+  void submitInstallationDrop(toUiPlanetId, toAreaIndex)
+  return true
+}

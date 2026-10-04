@@ -85,6 +85,11 @@
  *   - Base markers, per LEADER (building-modal task): each of the six leaders' own
  *     `marker/modules/base.jpg` (src/scene/map/tokens/baseMarkerAssets.ts, the single source of
  *     truth for the per-leader source dir / public path), copied to `markers/bases/<leader>.jpg`.
+ *   - Installation tokens (Brood War, sc-boardgame/ui-browser#100): the Overmind, Warp Gate and
+ *     Cerebrate tokens plus both Zerg leaders' Infested Command Center printings, from each
+ *     printing leader's `marker/special/` (src/scene/map/tokens/installationMarkerAssets.ts, the
+ *     single source of truth for source file / public path), copied untouched to
+ *     `markers/installations/`. Same packed two-face layout as `base.jpg`, so no crop.
  *   - Faction worker markers + building markers + the shared resource-cost marker
  *     (building-modal task, src/hud/build/buildAssets.ts — the single source of truth for all
  *     three): each leader's own `marker/special/worker.jpg` (a NEW `markers/workers/<leader>.jpg`
@@ -210,6 +215,7 @@ import {
   baseMarkerArtSourceFile,
   baseMarkerFrontArt,
 } from '../src/scene/map/tokens/baseMarkerAssets.ts'
+import { installationArtJobs } from '../src/scene/map/tokens/installationMarkerAssets.ts'
 import {
   RESOURCE_COST_MARKERS_ART,
   RESOURCE_COST_MARKERS_SOURCE_FILE,
@@ -1055,6 +1061,13 @@ async function main() {
   for (const leader of LEADER_SLUGS) {
     const dest = baseMarkerArt(leader).replace(/^\/assets\//, '')
     await copyOne(baseMarkerArtSourceFile(leader), dest, 'base-marker')
+  }
+
+  // --- Installation tokens (Brood War, #100) — src/scene/map/tokens/installationMarkerAssets.ts is
+  // the single source of truth for which scans ship and where. ---
+  console.log('\nInstallation tokens (untouched):')
+  for (const job of installationArtJobs()) {
+    await copyOne(job.src, job.url.replace(/^\/assets\//, ''), 'installation')
   }
 
   // --- Faction worker markers, per LEADER (building-modal task) — the building modal's own

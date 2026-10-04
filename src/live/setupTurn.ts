@@ -138,8 +138,10 @@ export const WAITING_FOR_OTHER_PLAYER = 'Waiting for other player...'
  * the game is waiting for **him**, `PlaceInstallation` is legal for him and nobody else, and the
  * board is telling him to sit still.
  *
- * That command is deliberately console-only for now (`commandsArea.ts`'s own Brood War block: it
- * needs a Setup area click, "exactly like PlaceBase", which does not exist yet). The fix is not to
+ * [sc-boardgame/ui-browser#100 — resolved] That command WAS console-only when this was written; it
+ * now has its own staging tile and area tap, and its row below is gone. What follows is kept as the
+ * mechanism's rationale. It was deliberately console-only (`commandsArea.ts`'s own Brood War block:
+ * it needed a Setup area click, "exactly like PlaceBase", which did not exist yet). The fix is not to
  * pretend the staging area can issue it — {@link canActInSetupStep} rightly still says no, so the
  * tiles stay inert — but to stop mis-stating WHY the veil is up. This is the same move the combat
  * viewport already makes with `commandBridge.ts`'s `CONSOLE_ONLY_BATTLE_COMMANDS`: when the only
@@ -154,9 +156,11 @@ export const WAITING_FOR_OTHER_PLAYER = 'Waiting for other player...'
 export const SETUP_CONSOLE_ONLY_COMMANDS: Readonly<
   Partial<Record<SetupStep, Readonly<Record<string, string>>>>
 > = {
-  PLACE_STARTING_FORCES: {
-    PlaceInstallation: 'place your Leadership card’s installation token',
-  },
+  // [sc-boardgame/ui-browser#100] `PlaceInstallation`'s row moved out, exactly as planned above: the
+  // owed token now has its own staging tile (`hud/installation/InstallationStaging.tsx`, a drag or
+  // a tap on a lit area), and `SetupStaging` steps aside for it while the placement is owed — so
+  // this veil is never on screen for that seat at all. The table stays, empty, for the next Setup
+  // command that ships without a board surface.
 }
 
 /**

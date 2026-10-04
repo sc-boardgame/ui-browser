@@ -81,6 +81,7 @@ export type PlacementDragKind =
   | 'technology'
   | 'grantedUnit'
   | 'heldUnits'
+  | 'installation'
   | 'hero'
 
 /**
@@ -255,6 +256,21 @@ export type PlacementDrag =
       label: string
       /** Wire unit types on the card, for the in-flight ghost (the first one is drawn). */
       unitDefIds: readonly string[]
+      origin: { x: number; y: number }
+    }
+  | {
+      /**
+       * [sc-boardgame/ui-browser#100] The Brood War installation token the viewer owes the board
+       * (Cerebrate Doggath at Regrouping; The Overmind / Warp Gate at Setup), in flight from
+       * `hud/installation/InstallationStaging.tsx` toward a planet area — `PlaceInstallation`.
+       * `'heldUnits'`-shaped: no cart entry, no cost, and the tile is a `legal`-derived read, so a
+       * miss or a rejection has nothing to restore. The engine owes at most one installation at a
+       * time, so nothing but the type (for the ghost's art) needs carrying.
+       */
+      kind: 'installation'
+      /** The wire `InstallationDefId` — picks the ghost's token art. */
+      installation: string
+      label: string
       origin: { x: number; y: number }
     }
   | {

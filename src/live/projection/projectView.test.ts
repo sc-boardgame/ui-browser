@@ -306,6 +306,55 @@ describe('projectView — planets / orders / units / base', () => {
   })
 })
 
+/**
+ * [sc-boardgame/ui-browser#100] Brood War board installations (Cerebrate Doggath's token, The
+ * Overmind's, Warp Gate's, an Infested Command Center) were on the wire and never reached the map.
+ * Each is projected onto its own planet with its owner, its def id (which picks the art) and its
+ * area — the same per-area shape `PlanetState.bases` has.
+ */
+describe('projectView — board installations (#100)', () => {
+  const withInstallations = () => {
+    const wire = sampleWireView()
+    wire.state.installations = [
+      {
+        key: { owner: 'kerrigan', type: 'cerebrate_token', index: 0 },
+        value: { id: { owner: 'kerrigan', type: 'cerebrate_token', index: 0 }, planet: 'tarsonis', areaIndex: 2 },
+      },
+      {
+        key: { owner: 'kerrigan', type: 'infested_command_center', index: 1 },
+        value: { id: { owner: 'kerrigan', type: 'infested_command_center', index: 1 }, planet: 'vyctor_v', areaIndex: 0 },
+      },
+    ] as unknown as typeof wire.state.installations
+    return run(wire).view
+  }
+
+  it('puts each installation on its own planet, in its own area, with owner and type', () => {
+    const view = withInstallations()
+    expect(view.planets.find((p) => p.id === 'tarsonis')!.installations).toEqual([
+      { id: 'inst-tarsonis-a2-cerebrate_token-kerrigan-0', ownerId: 'kerrigan', type: 'cerebrate_token', areaIndex: 2 },
+    ])
+    expect(view.planets.find((p) => p.id === 'vyctorv')!.installations).toEqual([
+      {
+        id: 'inst-vyctorv-a0-infested_command_center-kerrigan-1',
+        ownerId: 'kerrigan',
+        type: 'infested_command_center',
+        areaIndex: 0,
+      },
+    ])
+  })
+
+  it('projects an empty list for a planet with none, and for the base ruleset', () => {
+    expect(withInstallations().planets.find((p) => p.id === 'bhekarro')!.installations).toEqual([])
+    for (const p of run().view.planets) expect(p.installations).toEqual([])
+  })
+
+  it('tolerates a wire with no installations list at all (pre-BW4)', () => {
+    const wire = sampleWireView()
+    delete (wire.state as { installations?: unknown }).installations
+    for (const p of run(wire).view.planets) expect(p.installations).toEqual([])
+  })
+})
+
 // doc 13 §1 / rulesEngine `aaee8ec` ("Gap-fix plan Step 0: give UnitId a real, permanent owner",
 // 2026-07-27 13:48): the engine's `UnitId` now carries `owner`, and `Unit` drops `controller`.
 // `server/.engine-ref` still pins an ancestor of that commit, so today's wire — and the

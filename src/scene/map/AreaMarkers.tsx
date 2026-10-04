@@ -21,9 +21,11 @@ import { planetLocalToWorld, worldToPlanetLocal } from './areas'
 import {
   commitSetupUnitDrop,
   handleEventCardAreaClick,
+  handleInstallationAreaClick,
   handleSetupAreaClick,
   liveAcceptsGrantedUnitDrop,
   liveAcceptsHeldUnitsDrop,
+  liveAcceptsInstallationDrop,
   liveAcceptsHeroDrop,
   liveAcceptsLiftBaseDrop,
   liveAcceptsSetupBaseDrop,
@@ -32,6 +34,7 @@ import {
   liveModeActive,
   submitGrantedUnitDrop,
   submitHeldUnitsDrop,
+  submitInstallationDrop,
   submitHeroDrop,
   submitLiftBaseDrop,
   submitSetupBaseDrop,
@@ -42,6 +45,7 @@ import {
   useEventCardAreaTargetHighlight,
   useGrantedUnitDropHighlight,
   useHeldUnitsDropHighlight,
+  useInstallationDropHighlight,
   useHeroDropHighlight,
   useIsLiveMode,
   useSetupBaseDropHighlight,
@@ -95,6 +99,12 @@ function AreaDropTarget({
   // can never run at once), so it keeps sharing DROP_HIGHLIGHT_COLOR for the same reason they do.
   const grantedUnitHighlight = useGrantedUnitDropHighlight(planetId, area.index)
   const heldUnitsHighlight = useHeldUnitsDropHighlight(planetId, area.index)
+  // [sc-boardgame/ui-browser#100] Every area the engine offers for the installation token the viewer
+  // owes (`PlaceInstallation`). Lit for as long as the placement is owed, not only mid-drag, so the
+  // player sees the legal areas before grabbing the staging tile — and can tap one instead.
+  // Exclusive with the others (an owed installation blocks every other action of its seat), so it
+  // shares DROP_HIGHLIGHT_COLOR like they do.
+  const installationHighlight = useInstallationDropHighlight(planetId, area.index)
   const heroHighlight = useHeroDropHighlight(planetId, area.index)
   // [Iteration 12, M2, doc `.../iteration12/02-architecture.md` §2.1] The sixth sibling: this area
   // is a live target of the currently-selected event card (Refinery Bombardement, Rich Vein).
@@ -112,6 +122,7 @@ function AreaDropTarget({
     setupUnitHighlight ||
     grantedUnitHighlight ||
     heldUnitsHighlight ||
+    installationHighlight ||
     heroHighlight ||
     eventCardHighlight
 
@@ -159,6 +170,8 @@ function AreaDropTarget({
         if (p.kind === 'grantedUnit') return liveAcceptsGrantedUnitDrop(p.id, planetId, area.index)
         // A Leadership card's held stack (in-play panel); `id` is the card's `leadershipCardKey`.
         if (p.kind === 'heldUnits') return liveAcceptsHeldUnitsDrop(p.id, planetId, area.index)
+        // [#100] The owed installation token (staging tile); its `id` carries nothing — see DragKind.
+        if (p.kind === 'installation') return liveAcceptsInstallationDrop(planetId, area.index)
         // The pending hero (hero staging tile) — `PlaceHero`/`RespawnHero` into this area.
         if (p.kind === 'hero') return liveAcceptsHeroDrop(planetId, area.index)
         return liveAcceptsUnitDrop(p, planetId, area.index)
@@ -195,6 +208,10 @@ function AreaDropTarget({
         }
         if (p.kind === 'heldUnits') {
           if (liveModeActive()) void submitHeldUnitsDrop(p.id, planetId, area.index)
+          return
+        }
+        if (p.kind === 'installation') {
+          if (liveModeActive()) void submitInstallationDrop(planetId, area.index)
           return
         }
         if (p.kind === 'hero') {
@@ -237,7 +254,9 @@ function AreaDropTarget({
   // only), but the identical section survives verbatim in `CloakWithdrawalDestinationMarkers.tsx`,
   // which was itself built by copying it. Read it there.
   const onAreaPointerDown = (e: ThreeEvent<PointerEvent>) => {
-    if (eventCardHighlight) {
+    // [#100] Same reason for a lit installation area: the tap below is the placement, so the planet's
+    // own press-to-click gesture must not also arm off it.
+    if (eventCardHighlight || installationHighlight) {
       e.stopPropagation()
     }
   }
@@ -252,6 +271,12 @@ function AreaDropTarget({
   // call time (hazard H7), never off `eventCardHighlight`'s stale render-time snapshot.
   const onAreaClick = (e: ThreeEvent<PointerEvent>) => {
     if (handleEventCardAreaClick(planetId, area.index)) {
+      e.stopPropagation()
+      return
+    }
+    // [#100] Tap-to-place an owed installation token — consumes the click only on an offered area
+    // (read from `legal` at call time, never off the render-time highlight snapshot).
+    if (handleInstallationAreaClick(planetId, area.index)) {
       e.stopPropagation()
       return
     }

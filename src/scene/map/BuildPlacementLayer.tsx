@@ -47,6 +47,9 @@ import { DRAG_LIFT_Y, DROP_HIGHLIGHT_COLOR } from '../sceneConstants'
 import { makeOwnerVisuals } from './ownerColor'
 import { UnitModel } from './tokens/UnitModel'
 import { unitModelFor } from './tokens/unitModelFor'
+import { InstallationMarker } from './tokens/InstallationMarker'
+import { installationMarkerArt } from './tokens/installationMarkerAssets'
+import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
 
 export function BuildPlacementLayer() {
   const drag = usePlacementStore((s) => s.drag) // discrete: mount/unmount only
@@ -67,6 +70,21 @@ export function BuildPlacementLayer() {
   })
 
   if (!drag || !localPlayerId) return null
+  // [sc-boardgame/ui-browser#100] An owed installation token in flight: the real token, lifted and
+  // following the pointer — the same "the board model IS the ghost" rule as the units below. The
+  // group carries the world position, so the marker itself sits at the group's origin.
+  if (drag.kind === 'installation') {
+    const leaderSlug = resolveBaseMarkerLeaderSlug(players, localPlayerId)
+    return (
+      <group ref={floatRef} visible={false}>
+        <InstallationMarker
+          art={installationMarkerArt(drag.installation, leaderSlug)}
+          fallbackColor={ownerVisuals(localPlayerId).color}
+          position={{ x: 0, z: 0 }}
+        />
+      </group>
+    )
+  }
   // [Iteration 11, M7] The one wire id this ghost draws — `'unit'`'s own, or the FIRST of a granted
   // branch's already-filtered ids (see this file's header for both narrowings). Every other
   // `PlacementDrag` kind still renders nothing at all.
