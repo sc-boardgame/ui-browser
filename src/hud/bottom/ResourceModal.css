@@ -303,7 +303,7 @@
    digit is baked into the art itself at the TOP-RIGHT corner (see the card jpgs in
    public/assets/resources/ — checked directly against bhekarro-1.jpg / tarsonis-1.jpg), inside
    the same top strip a covered/stacked card exposes (`stripHeightPx`, see the .tsx file header
-   comment's item 6C). At `--worker-icon-size-detail` (60px, item 6A) on a 116px-wide detail
+   comment's item 6C). At `--worker-icon-size-detail` (item 6A) on a 116px-wide detail
    card, one worker cluster (icon + count) is already ~65% of the card's own width, so anchoring
    it at the LEFT edge is what keeps its right edge clear of that printed digit — anywhere
    further right runs into it (see the `--staged` bugfix comment below, which did exactly that). */
@@ -341,7 +341,7 @@
 .resource-modal__worker {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 5px;
   padding: 2px;
   border: none;
   background: transparent;
@@ -378,8 +378,8 @@
   opacity: 0.4;
 }
 
-/* Item 6A (iteration 3.1 fix pass): doubled via the shared `--worker-icon-size-detail`
-   custom property (index.css — was 30px, now 60px), not an inline literal. */
+/* Item 6A (iteration 3.1 fix pass): sized via the shared `--worker-icon-size-detail` custom
+   property (index.css), not an inline literal. */
 .resource-modal__worker-icon {
   width: var(--worker-icon-size-detail);
   height: var(--worker-icon-size-detail);

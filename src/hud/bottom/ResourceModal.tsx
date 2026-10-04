@@ -88,9 +88,17 @@ import {
   workerDropRefusal,
 } from './resourceModalPolicy'
 import type { ResourceModalMode } from './resourceModalPolicy'
+import { factionWorkerIconArt } from '../build/buildAssets'
+import { leaderSlugFromHeroArt } from '../../state/factions'
 import './ResourceModal.css'
 
-const WORKER_ICON = '/assets/markers/special/worker.png'
+/** The local player's own worker icon — their race and colour, not one fixed leader's. Every
+ *  worker this modal draws is the viewer's own (it is their resource placement surface). */
+function useLocalWorkerIcon(): string {
+  const heroArt = useGameStore((s) => s.players.find((p) => p.id === s.localPlayerId)?.heroArt)
+  return factionWorkerIconArt(leaderSlugFromHeroArt(heroArt))
+}
+
 /** Id of the worker-pool snap target (workers dragged here are returned to the pool). */
 const POOL_TARGET_ID = 'worker-pool'
 /** Ids of the two synthetic `isDefault` resource cards backing the always-present crystal/gas
@@ -187,6 +195,7 @@ function DraggableWorker(props: {
     disabled = false,
     exhausted = false,
   } = props
+  const workerIcon = useLocalWorkerIcon()
   const { floatRef, dragging, startDrag } = useDomDrag({
     registry,
     radius: SNAP_RADIUS_PX,
@@ -207,13 +216,13 @@ function DraggableWorker(props: {
         style={dragging ? { opacity: 0.3 } : undefined}
         onPointerDown={disabled ? undefined : startDrag}
       >
-        <img className="resource-modal__worker-icon" src={WORKER_ICON} alt="" draggable={false} />
+        <img className="resource-modal__worker-icon" src={workerIcon} alt="" draggable={false} />
         <span className="resource-modal__worker-count">{count}</span>
       </div>
       {dragging &&
         createPortal(
           <div ref={floatRef} className="resource-modal__worker resource-modal__worker--floating">
-            <img className="resource-modal__worker-icon" src={WORKER_ICON} alt="" draggable={false} />
+            <img className="resource-modal__worker-icon" src={workerIcon} alt="" draggable={false} />
           </div>,
           document.body,
         )}

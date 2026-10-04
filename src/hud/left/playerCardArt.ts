@@ -10,7 +10,8 @@
  * sprites), which put four black rectangles on a translucent panel — reported by the maintainer
  * as *"the conquest point, order, mineral and gas assets have black backgrounds — remove those."*
  *
- * They are now OFFLINE-PROCESSED into their own alpha-keyed PNGs, the same recipe every other
+ * They are now OFFLINE-PROCESSED into their own alpha-keyed PNGs (the worker reuses the per-leader
+ * icon `buildAssets.ts`'s `factionWorkerIconArt` already resolves), the same recipe every other
  * marker family in this repo already uses (`processWorkerIcon` / `processTransportIcon` /
  * `processBuildingFrontIcon`): extract the measured rect, key the black field to alpha, resize to
  * fit, write PNG. That is strictly better than the sprite approach for reasons beyond the
@@ -31,7 +32,8 @@
 // `node` — which needs a real, resolvable specifier, with no bundler in the loop. Same convention
 // `buildAssets.ts`, `cardBackArt.ts` and `firstBuildingCrop.ts` already follow, and for the same
 // reason: this module owns the crop table that script applies.
-import { RESOURCE_COST_MARKERS_ART } from '../build/buildAssets.ts'
+import { RESOURCE_COST_MARKERS_ART, factionWorkerIconArt } from '../build/buildAssets.ts'
+import { leaderSlugFromHeroArt } from '../../state/factions.ts'
 import {
   ORDER_MARKER_BACK_SOURCE_KIND,
   ORDER_MARKER_LEADERS,
@@ -51,8 +53,13 @@ export const CONQUEST_POINT_ART = '/assets/markers/playercard/conquestpoint.png'
  *  marker on a field — so it is copied whole, with no keying to do. */
 export const EVENT_CARD_BACK_ART = '/assets/cards/event/back.jpg'
 
-/** The worker marker, behind the available/unavailable worker counts. Alpha-keyed. */
-export const WORKER_ICON_ART = '/assets/markers/playercard/worker.png'
+/** `PlayerSummary.heroArt` -> that leader's worker marker, behind the available/unavailable worker
+ *  counts — the player's own race and colour, the same processed icon the build modal shows
+ *  (`factionWorkerIconArt`). Never throws: an absent/unrecognized `heroArt` degrades to the
+ *  default leader. */
+export function workerIconArtFromHeroArt(heroArt: string | undefined): string {
+  return factionWorkerIconArt(leaderSlugFromHeroArt(heroArt))
+}
 
 /** The crystal / gas discs, alpha-keyed out of the shared cost-marker strip. */
 export const RESOURCE_ICON_ART: Readonly<Record<ResourceType, string>> = {
@@ -116,25 +123,6 @@ export const RESOURCE_DISC_CROP: Readonly<Record<ResourceType, SpriteRect>> = {
 }
 
 /**
- * The worker marker's actual artwork inside the shared `markers/special/worker.png` scan.
- *
- * The file is a 6000×9000 canvas whose pictogram occupies only the middle of it — measured by the
- * alpha channel's own non-transparent bounding box: x ∈ [867, 5133], y ∈ [2513, 6633], i.e. 71% of
- * the canvas' width and 46% of its height. Drawn whole at this card's icon size, the visible worker
- * would shrink to roughly a third of the box and read as "no worker icon" — the live defect
- * `hud/bottom/ResourceSummary.css` was already fixed for, by hand-written CSS. Here it is a crop.
- */
-export const WORKER_ICON_CROP: SpriteRect = {
-  sourceArt: '/assets/markers/special/worker.png',
-  sourceWidth: 6000,
-  sourceHeight: 9000,
-  x: 867,
-  y: 2513,
-  width: 4266,
-  height: 4120,
-}
-
-/**
  * The face-down cap of a leader's order token, inside that leader's own packed
  * `orders/<leader>/build.jpg` (2048×2048): a top hexagon carrying the order-type ICON stacked over a
  * bottom hexagon carrying the generic, leader-COLOURED back. The card wants the back — it is
@@ -188,7 +176,6 @@ export const EVENT_CARD_BACK_SOURCE_FILE = 'main/shared/cards/event/Backs/Events
 export function playerCardIconJobs(): { crop: SpriteRect | null; sourceArt: string; publicPath: string }[] {
   return [
     { crop: null, sourceArt: CONQUEST_POINT_SOURCE_ART, publicPath: CONQUEST_POINT_ART },
-    { crop: WORKER_ICON_CROP, sourceArt: WORKER_ICON_CROP.sourceArt, publicPath: WORKER_ICON_ART },
     {
       crop: RESOURCE_DISC_CROP.crystal,
       sourceArt: RESOURCE_DISC_CROP.crystal.sourceArt,

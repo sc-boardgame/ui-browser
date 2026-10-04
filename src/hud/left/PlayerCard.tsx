@@ -71,8 +71,8 @@ import {
   CONQUEST_POINT_ART,
   EVENT_CARD_BACK_ART,
   RESOURCE_ICON_ART,
-  WORKER_ICON_ART,
   orderTokenBackArtFromHeroArt,
+  workerIconArtFromHeroArt,
 } from './playerCardArt'
 import { useBuildStore } from '../build/buildStore'
 import { usePlayerCardStore } from '../../state/playerCardStore'
@@ -342,7 +342,7 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
             <div className="player-card__chips">
               <StatChip
                 className="player-card__chip--workers"
-                imageUrl={WORKER_ICON_ART}
+                imageUrl={workerIconArtFromHeroArt(player.heroArt)}
                 value={player.workersAvailable}
                 // Top-left corner: the Unavailable Workers area — workers already spent this round
                 // (`RES-BG-040` returns them at Regrouping). Shown even at 0, unlike the resource

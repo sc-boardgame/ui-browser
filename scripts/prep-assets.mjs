@@ -147,6 +147,7 @@
  *     cross-checks that list against the real on-disk directory.
  */
 import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { dirname, extname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -156,14 +157,15 @@ import {
   BUILDING_TRIM_THRESHOLD,
   TRANSPORT_ALPHA_THRESHOLD,
   TRANSPORT_ICON_MAX_SIZE,
-  WORKER_ALPHA_THRESHOLD,
   WORKER_ICON_MAX_SIZE,
-  WORKER_TRIM_THRESHOLD,
+  WORKER_PEEL_GREY_RIM,
   frontBandRect,
   keyLuminanceToAlpha,
   rowLuminanceMeans,
   transportLeftHalfRect,
-  workerSwatchMaskRect,
+  workerCutoutAlpha,
+  dilateMask,
+  largestComponent,
 } from './buildArtCrop.mjs'
 import { PLANET_MANIFEST_BY_ID } from '../src/engine/fixtures/planetManifest.ts'
 import {
@@ -590,18 +592,6 @@ async function computeRowLuminanceMeans(srcPath, sourceHeight) {
   return rowLuminanceMeans(data, info.width, info.height, info.channels)
 }
 
-/** Fill `rect` with solid black on `sharpImg` (composited in place) — used to blank the worker
- *  icon's print-reference swatch before content-bbox trimming (see buildArtCrop.mjs's header). */
-async function blankRectBlack(sharpImg, rect) {
-  if (rect.width <= 0 || rect.height <= 0) return sharpImg
-  const patch = await sharp({
-    create: { width: rect.width, height: rect.height, channels: 3, background: { r: 0, g: 0, b: 0 } },
-  })
-    .png()
-    .toBuffer()
-  return sharpImg.composite([{ input: patch, left: rect.left, top: rect.top }])
-}
-
 /** Read `sharpImg`'s current raw RGB(A) pixels, key near-black pixels to transparent alpha
  *  (`keyLuminanceToAlpha`), and return a fresh `sharp` instance over the resulting RGBA buffer —
  *  the shared last step of all three processed-icon recipes. */
@@ -611,19 +601,62 @@ async function keyToAlphaSharp(sharpImg, threshold) {
   return sharp(keyed, { raw: { width: info.width, height: info.height, channels: 4 } })
 }
 
+/** Longest side a hand-cut worker (6000x9000 for Arcturus) is shrunk to before finding its token. */
+const WORKER_HAND_CUT_WORK_SIZE = 1024
+
 /**
- * Worker icon recipe (doc 02 §2.2): blank the print-reference swatch, trim to the blob's real
- * content bbox, key the black field to alpha, resize to fit `WORKER_ICON_MAX_SIZE`, write PNG.
+ * Worker icon recipe: cut the token's silhouette out of the black field (`workerCutoutAlpha` —
+ * largest blob, holes filled, swatch and stray specks dropped, edge antialiased), crop to it,
+ * resize to fit `WORKER_ICON_MAX_SIZE`, write PNG. Used by every surface that shows a worker —
+ * the player card, the resource modal, the building modal and the staging marker.
  */
-async function processWorkerIcon(srcPath, destPath) {
-  const meta = await sharp(srcPath).metadata()
-  const swatchRect = workerSwatchMaskRect(meta.width, meta.height)
-  let img = sharp(srcPath)
-  img = await blankRectBlack(img, swatchRect)
-  img = img.trim({ threshold: WORKER_TRIM_THRESHOLD })
-  const keyed = await keyToAlphaSharp(img, WORKER_ALPHA_THRESHOLD)
+export async function processWorkerIcon(srcPath, destPath, leader) {
+  // A hand cut (GIMP) beside the scan wins over the automatic silhouette — today only Arcturus's
+  // `worker-processed.png`. Its alpha is taken as is, minus any stray marks off the token.
+  const handCut = resolve(dirname(srcPath), 'worker-processed.png')
+  let data
+  let info
+  let alpha
+  if (existsSync(handCut)) {
+    ;({ data, info } = await sharp(handCut)
+      .resize({ width: WORKER_HAND_CUT_WORK_SIZE, height: WORKER_HAND_CUT_WORK_SIZE, fit: 'inside' })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true }))
+    const opaque = new Uint8Array(info.width * info.height)
+    for (let i = 0; i < opaque.length; i++) opaque[i] = data[i * 4 + 3] > 8 ? 1 : 0
+    const token = dilateMask(largestComponent(opaque, info.width, info.height), info.width, info.height, 2)
+    alpha = new Uint8Array(opaque.length)
+    for (let i = 0; i < alpha.length; i++) alpha[i] = token[i] ? data[i * 4 + 3] : 0
+  } else {
+    ;({ data, info } = await sharp(srcPath).removeAlpha().raw().toBuffer({ resolveWithObject: true }))
+    alpha = workerCutoutAlpha(data, info.width, info.height, info.channels, {
+      peelGreyRim: WORKER_PEEL_GREY_RIM.has(leader),
+    })
+  }
+  const rgba = Buffer.alloc(info.width * info.height * 4)
+  let minX = info.width
+  let minY = info.height
+  let maxX = -1
+  let maxY = -1
+  for (let i = 0; i < alpha.length; i++) {
+    rgba[i * 4] = data[i * info.channels]
+    rgba[i * 4 + 1] = data[i * info.channels + 1]
+    rgba[i * 4 + 2] = data[i * info.channels + 2]
+    rgba[i * 4 + 3] = alpha[i]
+    if (alpha[i] > 2) {
+      const x = i % info.width
+      const y = (i - x) / info.width
+      if (x < minX) minX = x
+      if (x > maxX) maxX = x
+      if (y < minY) minY = y
+      if (y > maxY) maxY = y
+    }
+  }
+  if (maxX < 0) throw new Error(`worker icon: no token found in ${srcPath}`)
   await mkdir(dirname(destPath), { recursive: true })
-  await keyed
+  await sharp(rgba, { raw: { width: info.width, height: info.height, channels: 4 } })
+    .extract({ left: minX, top: minY, width: maxX - minX + 1, height: maxY - minY + 1 })
     .resize({ width: WORKER_ICON_MAX_SIZE, height: WORKER_ICON_MAX_SIZE, fit: 'inside' })
     .png()
     .toFile(destPath)
@@ -1120,11 +1153,11 @@ async function main() {
   // derived from the three raw two-sided scans just above, via buildArtCrop.mjs's geometry +
   // sharp's actual pixel work. Written BESIDE the raw copies (new `-icon`/`-front` filenames),
   // never replacing them. ---
-  console.log('\nWorker icons — processed (swatch blanked, trimmed, alpha-keyed):')
+  console.log('\nWorker icons — processed (hand cut where one exists, else silhouette cutout):')
   for (const leader of LEADER_SLUGS) {
     const src = resolve(ASSETS_SRC, factionWorkerArtSourceFile(leader))
     const dest = resolve(PUBLIC_ASSETS, factionWorkerIconArt(leader).replace(/^\/assets\//, ''))
-    await processWorkerIcon(src, dest)
+    await processWorkerIcon(src, dest, leader)
     console.log(`  [worker-icon] ${leader} -> public/assets/${factionWorkerIconArt(leader).replace(/^\/assets\//, '')}`)
   }
 

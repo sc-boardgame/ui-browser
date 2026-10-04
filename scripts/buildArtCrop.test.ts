@@ -36,7 +36,9 @@ import {
   rowLuminanceMeans,
   scaleToHeight,
   transportLeftHalfRect,
-  workerSwatchMaskRect,
+  workerCutoutAlpha,
+  fillHoles,
+  largestComponent,
 } from './buildArtCrop.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -120,17 +122,54 @@ describe('keyLuminanceToAlpha', () => {
   })
 })
 
-describe('workerSwatchMaskRect', () => {
-  it('covers the bottom-left corner per the measured fractions', () => {
-    const rect = workerSwatchMaskRect(1024, 1024)
-    expect(rect).toEqual({ left: 0, top: Math.round(1024 * 0.84), width: Math.round(1024 * 0.18), height: 1024 - Math.round(1024 * 0.84) })
+/** A `size`x`size` RGB scan: black field, a bright `token` disc with a dark (art) centre, and a
+ *  bright swatch square in the bottom-left corner — the shape of every leader's worker.jpg. */
+function workerScan(size: number): Buffer {
+  const data = Buffer.alloc(size * size * 3)
+  const c = size / 2
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const d = Math.hypot(x - c, y - c)
+      let v = 0
+      if (d < size * 0.3) v = d < size * 0.08 ? 10 : 200 // dark art inside the token
+      if (x < size * 0.1 && y > size * 0.9) v = 220 // print-reference swatch
+      data.fill(v, (y * size + x) * 3, (y * size + x) * 3 + 3)
+    }
+  }
+  return data
+}
+
+describe('worker silhouette cutout', () => {
+  const size = 64
+  const alpha = workerCutoutAlpha(workerScan(size), size, size, 3)
+  const at = (x: number, y: number) => alpha[y * size + x]
+
+  it('keeps the token opaque, including its dark art (no punched holes)', () => {
+    expect(at(32, 32)).toBe(255)
+    expect(at(32, 20)).toBe(255)
   })
 
-  it('scales with the image size (not a fixed pixel rect)', () => {
-    const small = workerSwatchMaskRect(512, 512)
-    const large = workerSwatchMaskRect(1024, 1024)
-    expect(large.width).toBe(small.width * 2)
-    expect(large.height).toBe(small.height * 2)
+  it('drops the black field and the print swatch', () => {
+    expect(at(1, 1)).toBe(0)
+    expect(at(3, 61)).toBe(0)
+  })
+
+  it('largestComponent keeps only the biggest blob; fillHoles closes enclosed gaps', () => {
+    // 6x6: a ring (8 px, hole in the middle) plus one stray pixel in the far corner
+    const m = Uint8Array.from([
+      0, 0, 0, 0, 0, 0,
+      0, 1, 1, 1, 0, 0,
+      0, 1, 0, 1, 0, 0,
+      0, 1, 1, 1, 0, 0,
+      0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 1,
+    ])
+    const ring = largestComponent(m, 6, 6)
+    expect(ring[35]).toBe(0)
+    expect(ring[14]).toBe(0)
+    const filled = fillHoles(ring, 6, 6)
+    expect(filled[14]).toBe(1)
+    expect(filled[0]).toBe(0)
   })
 })
 

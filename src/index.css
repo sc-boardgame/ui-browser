@@ -394,7 +394,10 @@
      `ResourceSummary.css`'s own `.resource-summary__worker-icon` comment for why this was always
      "allowed to overflow" its (smaller, TS-sized) field at scale 1 and is not meant to any more. */
   --worker-icon-size: calc(52px * var(--ui-scale));
-  --worker-icon-size-detail: calc(60px * var(--ui-scale));
+  /* 30px since the per-leader worker icons: those are trimmed to the token itself, whereas the
+     old shared `markers/special/worker.png` drew its token at under half of a 60px box (a
+     6000x9000 canvas with the art in its middle). 30px keeps the token the size it was. */
+  --worker-icon-size-detail: calc(30px * var(--ui-scale));
 
   /* Iteration 14, item 3. The bottom HUD's worker row reads at a glance beside two resource
      cards; it is not the modal's drag target (`--worker-icon-size-detail`, 60px) and it is no

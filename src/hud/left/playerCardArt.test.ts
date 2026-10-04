@@ -11,15 +11,15 @@ import {
   ORDER_TOKEN_BACK_CROP,
   RESOURCE_DISC_CROP,
   RESOURCE_ICON_ART,
-  WORKER_ICON_ART,
-  WORKER_ICON_CROP,
   orderTokenBackArt,
   orderTokenBackArtFromHeroArt,
   orderTokenBackCrop,
   playerCardIconJobs,
+  workerIconArtFromHeroArt,
 } from './playerCardArt'
 import { ORDER_MARKER_BACK_SOURCE_KIND, ORDER_MARKER_LEADERS, orderMarkerArt } from '../../scene/map/tokens/orderMarkerAssets'
-import { RESOURCE_COST_MARKERS_ART } from '../build/buildAssets'
+import { RESOURCE_COST_MARKERS_ART, factionWorkerIconArt } from '../build/buildAssets'
+import { DEFAULT_LEADER_SLUG, LEADER_SLUGS } from '../../state/factions'
 
 /**
  * [Iteration 16] `playerCardArt.ts` — the card's icon paths and the measured crops
@@ -61,7 +61,7 @@ function hasAlphaChannel(file: string): boolean {
 describe('every icon the card draws exists and carries transparency', () => {
   const ICONS = [
     ['conquest point', CONQUEST_POINT_ART],
-    ['worker', WORKER_ICON_ART],
+    ...LEADER_SLUGS.map((l) => [`worker (${l})`, workerIconArtFromHeroArt(`/assets/heroes/${l}.png`)] as const),
     ['crystal disc', RESOURCE_ICON_ART.crystal],
     ['gas disc', RESOURCE_ICON_ART.gas],
     ...ORDER_MARKER_LEADERS.map((l) => [`order token (${l})`, orderTokenBackArt(l)] as const),
@@ -97,7 +97,7 @@ describe('prep-assets lockstep', () => {
 
   it('every job in the list names a source that exists and a public path that was produced', () => {
     const jobs = playerCardIconJobs()
-    expect(jobs.length).toBe(4 + ORDER_MARKER_LEADERS.length)
+    expect(jobs.length).toBe(3 + ORDER_MARKER_LEADERS.length)
     for (const job of jobs) {
       expect(existsSync(publicPath(job.sourceArt)), `${job.sourceArt} (source) missing`).toBe(true)
       expect(existsSync(publicPath(job.publicPath)), `${job.publicPath} (output) missing`).toBe(true)
@@ -114,7 +114,6 @@ describe('crop rects — every rect is a real sub-rectangle of a real file', () 
   const CROPS = [
     ['crystal disc', RESOURCE_DISC_CROP.crystal],
     ['gas disc', RESOURCE_DISC_CROP.gas],
-    ['worker icon', WORKER_ICON_CROP],
     ['order-token back (default leader)', orderTokenBackCrop('arcturusmengsk')],
   ] as const
 
@@ -165,5 +164,15 @@ describe('the order token — same file and same face the 3D markers use', () =>
 
   it("crops the BOTTOM half of the packed scan — the generic leader-coloured back, never the top half's order-type ICON (PLAN-BG-030: an order's type is secret)", () => {
     expect(ORDER_TOKEN_BACK_CROP.y).toBeGreaterThan(ORDER_TOKEN_BACK_CROP.sourceHeight / 2)
+  })
+})
+
+describe('the worker icon follows the player\'s own leader', () => {
+  it.each(LEADER_SLUGS)('%s gets its own processed worker icon', (leader) => {
+    expect(workerIconArtFromHeroArt(`/assets/heroes/${leader}.png`)).toBe(factionWorkerIconArt(leader))
+  })
+
+  it('an absent heroArt degrades to the default leader rather than throwing', () => {
+    expect(workerIconArtFromHeroArt(undefined)).toBe(factionWorkerIconArt(DEFAULT_LEADER_SLUG))
   })
 })

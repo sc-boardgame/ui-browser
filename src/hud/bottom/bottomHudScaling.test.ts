@@ -444,7 +444,7 @@ describe('live device defect — bottom-HUD contents scale with var(--ui-scale)'
     it('all three scale as calc(Npx * var(--ui-scale)) — doc 03 §2.5\'s table row', () => {
       const css = readIndexCss()
       expect(css).toContain('--worker-icon-size: calc(52px * var(--ui-scale));')
-      expect(css).toContain('--worker-icon-size-detail: calc(60px * var(--ui-scale));')
+      expect(css).toContain('--worker-icon-size-detail: calc(30px * var(--ui-scale));')
       // [Iteration 14, M3] New third token — the compact worker row's own smaller icon
       // (`ResourceSummary.css`'s `.resource-summary__workers-icon`), scaled the same way from day one.
       expect(css).toContain('--worker-icon-size-summary: calc(22px * var(--ui-scale));')
