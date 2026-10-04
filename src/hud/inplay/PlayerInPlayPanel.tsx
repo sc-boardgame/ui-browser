@@ -113,11 +113,69 @@ function useCardBodyBox(getBody: () => HTMLElement | null): DOMRect | null {
   return box
 }
 
-/** The viewer's own tab, fixed flush against the bottom-left card's body; it is its own panel anchor. */
+/**
+ * Where the viewer's own tab sits RELATIVE TO THE LOCAL CARD: how far right of the card's left edge
+ * the body ends (`dx`), how far above the card's bottom edge the body ends (`dy`), and the body's
+ * height. All three are differences between two boxes of the same fixed card, so they survive the
+ * card moving on screen; they change only when the card or its body changes size, which a
+ * `ResizeObserver` reports. `null` until the card is laid out (or while it has no size).
+ */
+interface LocalTabOffsets {
+  dx: number
+  dy: number
+  height: number
+}
+
+function useLocalCardOffsets(): LocalTabOffsets | null {
+  const [offsets, setOffsets] = useState<LocalTabOffsets | null>(null)
+  useLayoutEffect(() => {
+    const card = document.querySelector<HTMLElement>('.player-card--local')
+    const body = card?.querySelector<HTMLElement>('.player-card__body') ?? null
+    if (!card || !body) return
+    const measure = () => {
+      const c = card.getBoundingClientRect()
+      const b = body.getBoundingClientRect()
+      // A card with no box (detached, or not laid out yet) says nothing; the CSS fallback places
+      // the tab until it does.
+      const next =
+        b.width === 0 || b.height === 0
+          ? null
+          : { dx: b.right - c.left, dy: c.bottom - b.bottom, height: b.height }
+      setOffsets((prev) =>
+        prev === next ||
+        (prev && next && prev.dx === next.dx && prev.dy === next.dy && prev.height === next.height)
+          ? prev
+          : next,
+      )
+    }
+    measure()
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    ro?.observe(card)
+    ro?.observe(body)
+    window.addEventListener('resize', measure)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  })
+  return offsets
+}
+
+/**
+ * The viewer's own tab, flush against the bottom-left card's body; it is its own panel anchor.
+ *
+ * sc-boardgame/ui-browser#106: the tab used to be placed at the body's measured SCREEN position
+ * (`top`/`left` in px), re-measured on resize, scroll and body resizes. Anything that moved the
+ * fixed card without resizing its body left the tab at a stale spot — on an iPhone, rotating into
+ * landscape measures while Safari is still mid-rotation, which put the tab below the bottom of the
+ * screen until something (opening the console, whose log scrolls) happened to re-measure. Now the
+ * tab is anchored in CSS to the same corner the card is (`.player-seat__toggle--local`), and only
+ * its offsets from that corner are measured — those cannot go stale when the card moves.
+ */
 export function LocalInPlayToggle({ player }: { player: PlayerSummary }) {
   const ref = useRef<HTMLDivElement | null>(null)
   const empty = inPlayCount(player) === 0
-  const body = useCardBodyBox(() => document.querySelector<HTMLElement>('.player-card--local .player-card__body'))
+  const offsets = useLocalCardOffsets()
   useEffect(() => {
     const el = ref.current
     if (!el) return
@@ -128,9 +186,19 @@ export function LocalInPlayToggle({ player }: { player: PlayerSummary }) {
     <div
       ref={ref}
       className="player-seat__toggle--local"
-      style={body ? { left: body.right, top: body.top, bottom: 'auto' } : undefined}
+      style={
+        offsets
+          ? ({
+              '--inplay-local-dx': `${offsets.dx}px`,
+              '--inplay-local-dy': `${offsets.dy}px`,
+            } as CSSProperties)
+          : undefined
+      }
     >
-      <PlayerInPlayToggle player={player} style={body ? { height: body.height, minHeight: 0 } : undefined} />
+      <PlayerInPlayToggle
+        player={player}
+        style={offsets ? { height: offsets.height, minHeight: 0 } : undefined}
+      />
     </div>
   )
 }

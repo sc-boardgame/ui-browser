@@ -202,12 +202,17 @@
   max-width: var(--rail-w);
 }
 
-/* The viewer's own tab: flush against the bottom-left card's right edge, near its bottom. */
+/* The viewer's own tab: flush against the bottom-left card's body. Anchored to the SAME corner as
+   `.player-card--local` (`PlayerCard.css` — keep the two `left`/`bottom` bases in step), offset by
+   the body's measured position inside the card (`LocalInPlayToggle`). The fallbacks place it at
+   the card's right edge, near its bottom, until the card has been measured. ui-browser#106. */
 .player-seat__toggle--local {
   position: fixed;
-  left: calc(var(--hud-gap) + var(--rail-w));
-  bottom: calc(var(--safe-bottom) + var(--hud-gap) + 8px);
+  left: calc(var(--hud-gap) + var(--inplay-local-dx, var(--rail-w)));
+  bottom: calc(var(--safe-bottom) + var(--hud-gap) + var(--inplay-local-dy, 8px));
   z-index: var(--z-hud);
+  /* No line box around the inline-flex button, so the wrapper's bottom IS the tab's bottom. */
+  display: flex;
 }
 
 /* --- panels ---------------------------------------------------------------------------------- */
