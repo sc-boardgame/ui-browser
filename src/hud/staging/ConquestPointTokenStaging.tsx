@@ -6,9 +6,10 @@
  *
  * Self-gated exactly like `InstallationStaging`: renders while `useConquestPointTokenPlacement()`
  * (a presence check over the viewer's own `legal`) says a token is owed, `null` otherwise. The
- * tile shows the shared red "1" coin (`scene/map/tokens/boardTokenAssets.ts`) with a "×N" count
- * of the tokens still owed; each drag — or each tap on a lit area — places one, and the tile stays
- * until the last one lands (the engine stops offering the command).
+ * panel shows one tile per token still owed — each the shared red "1" coin
+ * (`scene/map/tokens/boardTokenAssets.ts`) — since each token goes to its own area; each drag — or
+ * each tap on a lit area — places one, and the panel stays until the last one lands (the engine
+ * stops offering the command).
  */
 import { useCallback } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'

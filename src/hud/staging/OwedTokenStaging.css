@@ -3,7 +3,7 @@
  * Brood War installation token (sc-boardgame/ui-browser#100) and Tactical Mastery's special
  * conquest-point tokens. The `<Modal>` shell
  * is `hud/common/Modal.css`; the tile's STRUCTURE is `hud/common/staging/StagingTile.css`. This
- * file only styles how the one tile, its sentence, the owed count and the decline button look —
+ * file only styles how the tiles, their sentence and the decline button look —
  * `EventCardStaging.css`'s own values, scaled the same way (`--ui-scale` for boxes,
  * `--ui-font-scale` for type), so the panel shrinks with the rest of the HUD on a phone instead of
  * rendering at desktop size.
@@ -38,7 +38,6 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  align-self: center;
   width: calc(98px * var(--ui-scale));
   padding: var(--space-1);
   background: rgba(255, 255, 255, 0.04);
@@ -71,17 +70,13 @@
   color: #e8edf2;
 }
 
-/* "×2" — how many of this piece are still owed (Tactical Mastery places two). Pinned to the tile's
-   top-right corner, over the canvas, like a stack count. */
-.owed-token-staging__count {
-  position: absolute;
-  top: 2px;
-  right: 4px;
-  font-size: calc(12px * var(--ui-font-scale));
-  font-weight: 700;
-  color: #e8edf2;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
-  pointer-events: none;
+/* One tile per owed piece (Tactical Mastery owes two, each for its own area), side by side and
+   centred; wraps on a narrow phone panel. */
+.owed-token-staging__tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1);
 }
 
 /* The decline beside a placement the rules make optional (none today; `OwedTokenPanel`'s slot). Same look as

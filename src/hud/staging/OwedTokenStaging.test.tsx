@@ -3,7 +3,7 @@
  * <OwedTokenStaging> — the one mount for every owed board token: an installation token and Tactical
  * Mastery's conquest-point tokens. The decisions
  * are pure and pinned in `live/boardTokenPlacement.test.ts`; what only a render shows is the gate,
- * the "×N" owed count, at-most-one-panel, and what each press writes.
+ * one tile per owed token, at-most-one-panel, and what each press writes.
  *
  * `react-dom/client` + `act` directly, no testing-library — the repo's own convention.
  */
@@ -136,14 +136,20 @@ describe('<OwedTokenStaging> — the gate', () => {
 })
 
 describe('<OwedTokenStaging> — Tactical Mastery conquest-point tokens', () => {
-  it('shows one tile with the count still owed, and no decline (mandatory)', () => {
+  it('shows one tile per token still owed, each for its own area, and no decline (mandatory)', () => {
     goLive(view([TACTICAL]), [cpt(0), cpt(2)])
     mount()
     expect(panels()).toHaveLength(1)
-    expect(document.querySelector('.owed-token-staging__count')!.textContent).toBe('×2')
+    expect(document.querySelectorAll('.owed-token-staging__tile')).toHaveLength(2)
     expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(conquestPointTokenStagingHint(2))
     expect(document.querySelector('.owed-token-staging__decline')).toBeNull()
     expect(document.querySelector('.hud-modal__close')).toBeNull()
+  })
+
+  it('shows a single tile once only one area can still take a token', () => {
+    goLive(view([TACTICAL]), [cpt(0)])
+    mount()
+    expect(document.querySelectorAll('.owed-token-staging__tile')).toHaveLength(1)
   })
 
   it("the press writes a 'conquestPointToken' PlacementDrag", () => {
