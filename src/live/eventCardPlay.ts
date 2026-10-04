@@ -37,9 +37,10 @@
  * right" (hookup guide §3.1).
  *
  * ── Honest degradation is a TYPE, not a convention ──────────────────────────────────────────
- * `{kind: 'unsupported', reason}` is the contract for every card this UI cannot compose. The card
- * stays visible, stays selectable, says plainly why, and keeps the console reachable. It never
- * offers a wrong or partial answer and it never silently disappears from the row. The `undefined`
+ * `{kind: 'unsupported', reason, options}` is the contract for every card this UI cannot compose.
+ * The card stays visible, stays selectable, says plainly why, and lists whatever complete answers
+ * the server offered as plain buttons (`options`, possibly empty). It never offers a wrong or
+ * partial answer and it never silently disappears from the row. The `undefined`
  * def case inherits `needsResolutionEditor`'s own fail-safe polarity (`:543` answers `true`):
  * unknown ⇒ `unsupported`, NEVER `confirm`.
  *
@@ -100,12 +101,15 @@ import type {
   EventCardId,
   EventCardResolution,
   LabelCtx,
+  LeadershipCardId,
+  PlanetId,
   PlayEventCard,
   ResolutionBearingCommand,
   ResolutionCtx,
   ResolutionModel,
   ResolutionSelection,
   ResolveDrawnEventCard,
+  UnitId,
 } from 'sc-console/core'
 // ── Iteration 12, M1 — the targeting layer's own import. APPEND-ONLY: the projection is pure and
 //    has no dependency of its own, so this line adds no transitive weight to the classifier.
@@ -241,8 +245,14 @@ export type EventCardPlayPlan =
       abstentions: readonly EventCardPlayOption[]
       compose: EventCardComposeSession | null
     }
-  /** Honest degradation. Says so plainly; the card stays visible and the console stays reachable. */
-  | { kind: 'unsupported'; reason: string }
+  /**
+   * A form composed in the button area itself, for designs whose answer names more than one thing
+   * and has no board surface: Surprise Assault, Inspiring Leadership. See {@link EventCardForm}.
+   */
+  | { kind: 'form'; form: EventCardForm }
+  /** Honest degradation: the reason, plus every offered complete answer as a plain button (capped
+   *  at {@link UNSUPPORTED_OPTION_CAP}; the reason says so when it is). */
+  | { kind: 'unsupported'; reason: string; options: readonly EventCardPlayOption[] }
 
 export interface EventCardPlayInput {
   /** The live legal set, verbatim. Every command in the returned plan comes out of THIS array. */
@@ -268,14 +278,16 @@ export const REASON_NOT_OFFERED =
 
 /** The catalog does not know this design, so we cannot tell a 4-entry pick from a 3,000-entry
  *  cross product. `needsResolutionEditor(undefined)` answers `true` for the same reason (`:543`)
- *  and this inherits its polarity: unknown degrades toward the console, never toward a button. */
+ *  and this inherits its polarity: unknown never becomes a single confirm button — the offered
+ *  answers are listed as they are, one button each. */
 export const REASON_UNKNOWN_DESIGN =
-  "this card's design isn't in the catalog, so its options can't be shown here — use the console"
+  "this card's design isn't in the catalog — choose one of the offered resolutions below"
 
-/** A genuine cross product of independently-chosen components (R4c/R4d) that no board surface
- *  composes yet. M5/M6b/M7 replace this with a `handoff` for the designs they cover. */
+/** A genuine cross product of independently-chosen components (R4c/R4d) that no surface composes.
+ *  Every design shipped today has a handoff, branch, compose or form plan, so this is the
+ *  fall-through for an unknown future effect (or a composer refusing a malformed offer). */
 export const REASON_NEEDS_EDITOR =
-  "this card's options aren't playable from the board yet — use the console for now"
+  "this card's choices can't be composed here — choose one of the offered resolutions below"
 
 /** [Iteration 11, M5] The `overlayTechnology` handoff's hint text.
  *
@@ -349,14 +361,34 @@ export const LABEL_CONFIRM_COMPOSE = 'Confirm selection'
  *  of the 79 possible ≤2-subsets on a 12-area board), so presenting the offered candidates as
  *  "your options" would be a lie by omission (02-card-taxonomy.md §6.1). */
 export const REASON_NON_EXHAUSTIVE_CANDIDATES =
-  "this card lets you choose a combination the server doesn't pre-list; use the console for now"
+  'this card allows more combinations than the server pre-lists — choose one of the offered ones below'
 
 /** The design says it has a resolution, but the offered command carries no candidate for THIS
  *  card. Defensive: it would mean the engine offered a resolution-bearing command with an empty
- *  `resolutions` entry for the card it names. Degrades to the console rather than to a bare
+ *  `resolutions` entry for the card it names. Degrades to a plain line rather than to a bare
  *  "confirm" that would submit an unresolved command. */
 export const REASON_NO_CANDIDATES =
-  "the server offered this card but listed no options for it — use the console"
+  'the server offered this card but listed no options for it, so it cannot be played right now'
+
+/** How many offered answers an `unsupported` plan lists before it stops (a form's cross product
+ *  can run to thousands). The reason line names the total when the list is cut. */
+export const UNSUPPORTED_OPTION_CAP = 30
+
+/** `{kind:'unsupported'}` over `offers`, each listed verbatim with its `labelCommand` label. */
+function unsupportedWithOffers(
+  reason: string,
+  offers: readonly Command[],
+  labelCtx: LabelCtx,
+): EventCardPlayPlan {
+  const shown = offers.slice(0, UNSUPPORTED_OPTION_CAP)
+  const suffix =
+    offers.length > shown.length ? ` (showing ${shown.length} of ${offers.length})` : ''
+  return {
+    kind: 'unsupported',
+    reason: reason + suffix,
+    options: shown.map((c) => ({ label: labelCommand(c, labelCtx), command: c })),
+  }
+}
 
 // ── the classifier ───────────────────────────────────────────────────────────────────────────
 
@@ -460,7 +492,7 @@ function pickOptions(candidates: readonly OfferedCandidate[], labelCtx: LabelCtx
  * than an oversight:
  *
  *  1. **an unrecognised wire `@kind`** — `projectResolutionTarget` returned `null`, i.e. this build
- *     does not know what the candidate names. Degrades to `unsupported` + the console, never to a
+ *     does not know what the candidate names. Degrades to `unsupported` (offers listed verbatim), never to a
  *     confirm button (the polarity `needsResolution(undefined) === false` inverted once already);
  *  2. **`{kind:'overlay'}`** — the two purchase variants compose in the Build overlay, a surface
  *     that is already shipped and already has its `handoff`. Giving them a second one would be
@@ -564,11 +596,11 @@ export function eventCardPlayPlan(input: EventCardPlayInput): EventCardPlayPlan 
   const offers = offeredCommandsFor(legal, card, type)
   // `legal` first, deliberately: "the server isn't offering this" is both the more informative
   // answer and the one that keeps the projection from ever answering a legality question.
-  if (offers.length === 0) return { kind: 'unsupported', reason: REASON_NOT_OFFERED }
+  if (offers.length === 0) return { kind: 'unsupported', reason: REASON_NOT_OFFERED, options: [] }
   // Fail-safe polarity, inherited from `needsResolutionEditor(undefined) === true` (`:543`). Note
   // `needsResolution(undefined)` answers FALSE, so an unguarded bucket-A path would have turned an
   // unknown design into a `confirm` button — the exact inversion this guard exists to prevent.
-  if (!def) return { kind: 'unsupported', reason: REASON_UNKNOWN_DESIGN }
+  if (!def) return unsupportedWithOffers(REASON_UNKNOWN_DESIGN, offers, labelCtx)
 
   // ── bucket A (R4a): no resolution-bearing effect at all — the command IS the whole answer.
   if (!needsResolution(def)) {
@@ -601,7 +633,11 @@ export function eventCardPlayPlan(input: EventCardPlayInput): EventCardPlayPlan 
     // of `composePlanFor` rather than a widening of it. `null` ⇒ not this design; fall through.
     const swapped = composeSwapZAxisPlanFor(legal, offers, card, type, def, labelCtx)
     if (swapped) return swapped
-    return { kind: 'unsupported', reason: formReason(def) }
+    // …and Surprise Assault / Inspiring Leadership compose in the button area itself — see the
+    // "button-area forms" section at the bottom of this file. `null` ⇒ not one of those designs.
+    const form = formPlanFor(legal, offers, card, type, def, labelCtx)
+    if (form) return form
+    return unsupportedWithOffers(formReason(def), offers, labelCtx)
   }
 
   // ── bucket B (R4b): every enumerated candidate is already a complete, labelable answer.
@@ -612,12 +648,13 @@ export function eventCardPlayPlan(input: EventCardPlayInput): EventCardPlayPlan 
   const board = targetPlan(candidates, labelCtx)
   if (board) return board
   const options = pickOptions(candidates, labelCtx)
-  if (options.length === 0) return { kind: 'unsupported', reason: REASON_NO_CANDIDATES }
+  if (options.length === 0) return { kind: 'unsupported', reason: REASON_NO_CANDIDATES, options: [] }
   return { kind: 'pick', options }
 }
 
 /** Whether this plan gives the player something to press OR to point at. `false` ⇒ the row shows
  *  an honest line instead — never nothing. Exported so the tray and the row agree by construction.
+ *  A `form` is actionable (its rows are buttons), and so is an `unsupported` plan that lists offers.
  *
  *  [Iteration 12, M1] A `target` plan is actionable even when its `abstentions` are empty: the
  *  affordance is the board, not the button area. A `branch` plan is actionable because its rows
@@ -628,7 +665,9 @@ export function eventCardPlanIsActionable(plan: EventCardPlayPlan): boolean {
     (plan.kind === 'pick' && plan.options.length > 0) ||
     plan.kind === 'handoff' ||
     plan.kind === 'target' ||
-    (plan.kind === 'branch' && plan.options.length > 0)
+    (plan.kind === 'branch' && plan.options.length > 0) ||
+    plan.kind === 'form' ||
+    (plan.kind === 'unsupported' && plan.options.length > 0)
   )
 }
 
@@ -663,7 +702,12 @@ export function eventCardPlanWantsTheBoard(plan: EventCardPlayPlan): boolean {
  * what the enlarge was for in the first place.
  */
 export function eventCardPlanUsesAnotherSurface(plan: EventCardPlayPlan): boolean {
-  return eventCardPlanWantsTheBoard(plan) || plan.kind === 'handoff'
+  return (
+    eventCardPlanWantsTheBoard(plan) ||
+    plan.kind === 'handoff' ||
+    // Surprise Assault's units are dragged on the map, so the enlarged card must not cover it.
+    (plan.kind === 'form' && plan.form.kind === 'relocateUnits')
+  )
 }
 
 /** Every `legal` element a plan would submit — the executable form of the legality rule, used by
@@ -674,7 +718,8 @@ export function eventCardPlanUsesAnotherSurface(plan: EventCardPlayPlan): boolea
  *  row submits nothing at all, which is a property worth stating here rather than only in a test. */
 export function commandsInPlan(plan: EventCardPlayPlan): Command[] {
   if (plan.kind === 'confirm') return [plan.command]
-  if (plan.kind === 'pick') return plan.options.map((o) => o.command)
+  if (plan.kind === 'pick' || plan.kind === 'unsupported') return plan.options.map((o) => o.command)
+  if (plan.kind === 'form') return [...plan.form.offered]
   if (plan.kind === 'target') {
     return [...plan.targets.map((t) => t.command), ...plan.abstentions.map((o) => o.command)]
   }
@@ -729,7 +774,7 @@ function branchModelKind(kind: ResolutionModel['kind']): EventCardBoardTargetKin
     // The three BW11 kinds (ui-console 8b26927). None is ever one branch of a split-effect design
     // (each is its card's ONLY model, so `models.length > 1` never holds for it), and none has a
     // live-HUD board target yet: `projectResolutionTarget` maps none of their wire `@kind`s, so
-    // their cards already degrade to `unsupported` + the console's resolution editor. Pointing a
+    // their cards are handled elsewhere (a pick, or a button-area form). Pointing a
     // branch row at a target the board cannot draw would be the opposite of that fail-safe.
     // `defendOrder` names an area, but placing it opens a `DefendFrame` this HUD has no surface for.
     case 'tokensAndTechnology':
@@ -1053,7 +1098,7 @@ function matchSwapZAxisSelection(
  *  3. **`'routeEnd'` is not in `WIRED_TARGET_KINDS`** — the same sequencing device `targetPlan` and
  *     `composePlanFor` use. Unlike M7's/M10's entries this gate is LIVE: remove `'routeEnd'` from
  *     that set and this function answers `null`, putting the card back on its pre-iteration-12
- *     console path with nothing else to change.
+ *     `unsupported` path with nothing else to change.
  *
  * `targets`/`abstentions` are `targetPlan`'s OWN output, reused verbatim rather than re-derived —
  * M4's reason, unchanged: the single-click and multi-click surfaces must never disagree about which
@@ -1094,7 +1139,7 @@ function composeSwapZAxisPlanFor(
   // this card a candidate of some OTHER wire `@kind` (which the classifier must tolerate — it never
   // pre-empts the server) would otherwise produce a plan whose `targetKind` is, say, `'area'` while
   // its `compose.model` is `swapZAxis`: a board that collects area clicks for a Confirm that can
-  // only ever refuse them. Degrade to the honest console reason instead.
+  // only ever refuse them. Degrade to the honest `unsupported` reason instead.
   if (board.targetKind !== targetKind) return null
 
   // The carrier for `withResolution` — any offered element for THIS card is equally valid (every
@@ -1114,5 +1159,328 @@ function composeSwapZAxisPlanFor(
   return {
     ...board,
     compose: { min: SWAP_Z_AXIS_END_COUNT, max: SWAP_Z_AXIS_END_COUNT, model, confirm },
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+// Button-area forms — Surprise Assault (`RelocatesUpToNUnitsToAnyPlanet`) and Inspiring Leadership
+// (`ExecutesUnusedStageIILeadershipCard`). Both answers name several independent things (units +
+// destination; card + placement areas + destroy target), and neither has a board composer, so the
+// Commands bar composes them. Surprise Assault's map drag (`matchRelocateUnitsDrop`) stays the
+// other way in; the form's hint says so.
+//
+// The engine enumerates both answer spaces EXHAUSTIVELY (`LegalCommandGenerator
+// .relocateUnitsChoices`: every ≤maxUnits subset of one area's units × every friendly-or-empty
+// area, plus "move none"; `.unusedLeadershipCardChoices`: every card × every placement set). So a
+// complete selection is MATCHED against the offered candidates and the matching `legal` element is
+// returned by reference — the legality rule holds, nothing is constructed, and an unoffered
+// combination simply cannot be confirmed. The `ResolutionModel` is read for labels only.
+// ═══════════════════════════════════════════════════════════════════════════════════════════════
+
+/** An area a form row names. */
+export interface EventCardFormArea {
+  planet: PlanetId
+  areaIndex: number
+  label: string
+}
+
+/** A unit a form row names. */
+export interface EventCardFormUnit {
+  id: UnitId
+  label: string
+}
+
+/** Surprise Assault: up to `max` units from ONE area, then a destination. */
+export interface RelocateUnitsForm {
+  kind: 'relocateUnits'
+  /** The printed `maxUnits` (display only — what is pickable is decided by {@link canAdd}). */
+  max: number
+  /** Every unit any offered candidate moves, in offer order. */
+  units: readonly EventCardFormUnit[]
+  /** The offered "move none" answer, when the server lists one. */
+  none: EventCardPlayOption | null
+  /** Whether `unit` can join `picked` — some offered candidate moves all of them together. */
+  canAdd: (picked: readonly UnitId[], unit: UnitId) => boolean
+  /** The destinations offered for exactly the `picked` set (empty when it is not offered). */
+  destinationsFor: (picked: readonly UnitId[]) => readonly EventCardFormArea[]
+  /** The offered command moving exactly `picked` to `destination`, or `null`. */
+  confirm: (picked: readonly UnitId[], destination: { planet: PlanetId; areaIndex: number }) => Command | null
+  /** Every `legal` element this form can submit. */
+  offered: readonly Command[]
+}
+
+/** One unused Stage II Leadership card Inspiring Leadership may execute. */
+export interface LeadershipFormCard {
+  card: LeadershipCardId
+  label: string
+  /** How many areas its effect places into (0 ⇒ the card alone is the answer). */
+  placementCount: number
+  /** What the placements are ("hero", "installation", "conquest point token", …). */
+  placementNoun: string
+  areas: readonly EventCardFormArea[]
+  /** Own figures a hero placement may destroy (`HERO-BW-050`); non-empty ⇒ one must be chosen. */
+  figures: readonly EventCardFormUnit[]
+}
+
+export interface LeadershipFormSelection {
+  card: LeadershipCardId
+  areas: readonly { planet: PlanetId; areaIndex: number }[]
+  figure: UnitId | null
+}
+
+/** Inspiring Leadership: which card, then its placement areas (and a destroy target, for a hero). */
+export interface ExecuteLeadershipCardForm {
+  kind: 'executeLeadershipCard'
+  cards: readonly LeadershipFormCard[]
+  /** The offered command for exactly this selection (areas as a SET), or `null`. */
+  confirm: (selection: LeadershipFormSelection) => Command | null
+  offered: readonly Command[]
+}
+
+export type EventCardForm = RelocateUnitsForm | ExecuteLeadershipCardForm
+
+/** Hint line for Surprise Assault's form — UI chrome, exported so the row and its tests agree. */
+export function hintRelocateUnits(max: number): string {
+  return `Drag up to ${max} of your units from one area onto any area on the map, or choose them below.`
+}
+
+/** Hint line for Inspiring Leadership's form. */
+export const HINT_EXECUTE_LEADERSHIP_CARD = 'Choose an unused Stage II Leadership card to execute.'
+
+const FORM_EFFECT_KINDS: ReadonlySet<string> = new Set([
+  'RelocatesUpToNUnitsToAnyPlanet',
+  'ExecutesUnusedStageIILeadershipCard',
+])
+
+const areaKey = (planet: PlanetId, areaIndex: number): string => `${planet}#${areaIndex}`
+const unitSetKey = (units: readonly UnitId[]): string => units.map((u) => idKey(u)).sort().join('|')
+
+/** A label that never throws — `labelUnit` would call a catalog the caller may only half-seed. */
+function fallbackUnitLabel(id: UnitId): string {
+  return `${id.type} #${id.index}`
+}
+
+/**
+ * Prefers candidates carried by a single-card offer: a Versatile Strategy batch also lists this
+ * card's candidates, and the plain form must never submit a two-card batch on the player's behalf.
+ */
+function singleCardCandidates(candidates: readonly OfferedCandidate[]): OfferedCandidate[] {
+  const single = candidates.filter((c) => cardGroupOf(c.command).length === 1)
+  return single.length > 0 ? single : [...candidates]
+}
+
+/** The design's `ResolutionModel`, for labels only — `undefined` when it can't be built. */
+function labelModel(
+  card: EventCardId,
+  def: EventCardDefJson,
+  candidates: readonly EventCardResolution[],
+  labelCtx: LabelCtx,
+): ResolutionModel | undefined {
+  try {
+    return resolutionModelsFor(card, def, candidates, { view: labelCtx.view, catalog: labelCtx.catalog })[0]
+  } catch {
+    return undefined
+  }
+}
+
+/** The form plan for Surprise Assault / Inspiring Leadership, or `null` for every other design
+ *  (or when no candidate of the right wire `@kind` was offered). */
+function formPlanFor(
+  legal: readonly Command[],
+  offers: readonly Command[],
+  card: EventCardId,
+  type: EventCardPlayCommandType,
+  def: EventCardDefJson,
+  labelCtx: LabelCtx,
+): EventCardPlayPlan | null {
+  const effect = (def.effects ?? []).find((e) => FORM_EFFECT_KINDS.has(e.kind))
+  if (!effect) return null
+  const offered = singleCardCandidates(offeredCandidates(legal, offers, card, type))
+  const model = labelModel(
+    card,
+    def,
+    offered.map((c) => c.candidate),
+    labelCtx,
+  )
+  const form =
+    effect.kind === 'RelocatesUpToNUnitsToAnyPlanet'
+      ? relocateUnitsForm(offered, effect, model, labelCtx)
+      : executeLeadershipCardForm(offered, model)
+  return form ? { kind: 'form', form } : null
+}
+
+function relocateUnitsForm(
+  offered: readonly OfferedCandidate[],
+  effect: NonNullable<EventCardDefJson['effects']>[number],
+  model: ResolutionModel | undefined,
+  labelCtx: LabelCtx,
+): RelocateUnitsForm | null {
+  const unitLabels = new Map<string, string>()
+  const areaLabels = new Map<string, string>()
+  let max = Number((effect as { maxUnits?: unknown }).maxUnits)
+  if (model?.kind === 'relocateUnits') {
+    for (const u of model.units.items) unitLabels.set(idKey(u.id), u.label)
+    for (const d of model.destinations.items) areaLabels.set(areaKey(d.planet, d.areaIndex), d.label)
+    max = model.max
+  }
+
+  let none: EventCardPlayOption | null = null
+  const units: EventCardFormUnit[] = []
+  const seenUnits = new Set<string>()
+  const bySet = new Map<string, { area: EventCardFormArea; command: Command }[]>()
+  const sets: Set<string>[] = []
+  const commands: Command[] = []
+  for (const { candidate, command } of offered) {
+    if (candidate['@kind'] !== 'RelocateUnitsChoice') continue
+    commands.push(command)
+    if (candidate.units.length === 0) {
+      none ??= { label: describeResolution(candidate, labelCtx), command }
+      continue
+    }
+    for (const id of candidate.units) {
+      const k = idKey(id)
+      if (seenUnits.has(k)) continue
+      seenUnits.add(k)
+      units.push({ id, label: unitLabels.get(k) ?? fallbackUnitLabel(id) })
+    }
+    const setKey = unitSetKey(candidate.units)
+    let entries = bySet.get(setKey)
+    if (!entries) {
+      entries = []
+      bySet.set(setKey, entries)
+      sets.push(new Set(candidate.units.map((u) => idKey(u))))
+    }
+    const aKey = areaKey(candidate.planet, candidate.areaIndex)
+    entries.push({
+      area: {
+        planet: candidate.planet,
+        areaIndex: candidate.areaIndex,
+        label: areaLabels.get(aKey) ?? `${candidate.planet} area ${candidate.areaIndex}`,
+      },
+      command,
+    })
+  }
+  if (commands.length === 0) return null
+  if (!Number.isFinite(max) || max < 1) max = Math.max(1, ...sets.map((s) => s.size))
+
+  const entriesFor = (picked: readonly UnitId[]) =>
+    picked.length === 0 ? [] : (bySet.get(unitSetKey(picked)) ?? [])
+  return {
+    kind: 'relocateUnits',
+    max,
+    units,
+    none,
+    canAdd: (picked, unit) => {
+      const want = [...picked, unit].map((u) => idKey(u))
+      return sets.some((s) => want.every((k) => s.has(k)))
+    },
+    destinationsFor: (picked) => {
+      const seen = new Set<string>()
+      const out: EventCardFormArea[] = []
+      for (const { area } of entriesFor(picked)) {
+        const k = areaKey(area.planet, area.areaIndex)
+        if (seen.has(k)) continue
+        seen.add(k)
+        out.push(area)
+      }
+      return out
+    },
+    confirm: (picked, destination) =>
+      entriesFor(picked).find(
+        (e) => e.area.planet === destination.planet && e.area.areaIndex === destination.areaIndex,
+      )?.command ?? null,
+    offered: commands,
+  }
+}
+
+function executeLeadershipCardForm(
+  offered: readonly OfferedCandidate[],
+  model: ResolutionModel | undefined,
+): ExecuteLeadershipCardForm | null {
+  const modelCards = new Map<string, { label: string; noun: string | undefined; areas: Map<string, string>; figures: Map<string, string> }>()
+  if (model?.kind === 'executeLeadershipCard') {
+    for (const c of model.cards.items) {
+      modelCards.set(idKey(c.card), {
+        label: c.label,
+        noun: c.placementNoun,
+        areas: new Map(c.areas.items.map((a) => [areaKey(a.planet, a.areaIndex), a.label])),
+        figures: new Map(c.figures.items.map((f) => [idKey(f.id), f.label])),
+      })
+    }
+  }
+
+  interface Row {
+    card: LeadershipFormCard & { areas: EventCardFormArea[]; figures: EventCardFormUnit[] }
+    seenAreas: Set<string>
+    seenFigures: Set<string>
+    entries: { areas: string; figure: string; command: Command }[]
+  }
+  const rows = new Map<string, Row>()
+  const commands: Command[] = []
+  for (const { candidate, command } of offered) {
+    if (candidate['@kind'] !== 'ExecuteLeadershipCardChoice') continue
+    commands.push(command)
+    const cardKey = idKey(candidate.card)
+    const labels = modelCards.get(cardKey)
+    let row = rows.get(cardKey)
+    if (!row) {
+      const { faction, stage, index } = candidate.card
+      row = {
+        card: {
+          card: candidate.card,
+          label: labels?.label ?? `Leadership card ${faction} ${stage}/${index}`,
+          placementCount: 0,
+          placementNoun: labels?.noun ?? 'placement',
+          areas: [],
+          figures: [],
+        },
+        seenAreas: new Set(),
+        seenFigures: new Set(),
+        entries: [],
+      }
+      rows.set(cardKey, row)
+    }
+    row.card.placementCount = Math.max(row.card.placementCount, candidate.placements.length)
+    let figure = ''
+    for (const p of candidate.placements) {
+      const aKey = areaKey(p.planet, p.areaIndex)
+      if (!row.seenAreas.has(aKey)) {
+        row.seenAreas.add(aKey)
+        row.card.areas.push({
+          planet: p.planet,
+          areaIndex: p.areaIndex,
+          label: labels?.areas.get(aKey) ?? `${p.planet} area ${p.areaIndex}`,
+        })
+      }
+      if (p.destroyedForFigure) {
+        const fKey = idKey(p.destroyedForFigure)
+        figure = fKey
+        if (!row.seenFigures.has(fKey)) {
+          row.seenFigures.add(fKey)
+          row.card.figures.push({
+            id: p.destroyedForFigure,
+            label: labels?.figures.get(fKey) ?? fallbackUnitLabel(p.destroyedForFigure),
+          })
+        }
+      }
+    }
+    const areas = candidate.placements.map((p) => areaKey(p.planet, p.areaIndex)).sort().join('|')
+    row.entries.push({ areas, figure, command })
+  }
+  if (commands.length === 0) return null
+
+  return {
+    kind: 'executeLeadershipCard',
+    cards: [...rows.values()].map((r) => r.card),
+    confirm: ({ card, areas, figure }) => {
+      const row = rows.get(idKey(card))
+      if (!row) return null
+      const wantAreas = areas.map((a) => areaKey(a.planet, a.areaIndex)).sort().join('|')
+      const wantFigure = figure ? idKey(figure) : ''
+      return (
+        row.entries.find((e) => e.areas === wantAreas && e.figure === wantFigure)?.command ?? null
+      )
+    },
+    offered: commands,
   }
 }

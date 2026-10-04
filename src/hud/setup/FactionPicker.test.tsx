@@ -37,7 +37,7 @@ import type { Catalog, LeadershipCardInfo } from '../../engine/types'
 import { cardId } from '../../engine/types'
 import { PopLayerProvider } from '../common/PopLayer'
 import { FactionPicker } from './FactionPicker'
-import { HINT_CONSOLE_ONLY } from './leadershipChoiceModel'
+import { HINT_TOKEN_SPLIT } from './leadershipChoiceModel'
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
@@ -131,7 +131,7 @@ function raynorCard(
 
 const RAYNOR_DECK = [
   raynorCard(0, 'Covert Operations'),
-  raynorCard(1, 'Storage Facilities', { extraChoice: 'mandatory' }),
+  raynorCard(1, 'Storage Facilities', { extraChoice: 'mandatory', gameStartTokens: 3 }),
   raynorCard(2, "Raynor's Raiders", { specialVictoryTrait: true }),
   // Stage II carries no starting roster (`LEAD-BW-060` is Stage I only) — the same shape the real
   // catalog publishes, so the surface is exercised against a truthful Stage II card.
@@ -461,7 +461,7 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
     expect(committedSeat.querySelector('.hud-card')).toBeNull()
   })
 
-  it('switches to my own Stage I deck at full size once the roster opens, marking the offered cards choosable and the mandatory-resolution card console-only', () => {
+  it('switches to my own Stage I deck at full size once the roster opens, marking the offered cards choosable and the mandatory-resolution card composable on the card', () => {
     seed(leadershipView(), [CHOOSE_COVERT, CHOOSE_RAIDERS])
     mount()
 
@@ -472,10 +472,10 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
     expect(
       document.querySelectorAll('.leadership-select__cards .lead-card .hud-card'),
     ).toHaveLength(3)
-    expect(document.querySelectorAll('.lead-card--choosable')).toHaveLength(2)
-    expect(document.querySelector('.lead-card--consoleOnly .lead-card__hint')?.textContent).toBe(
-      HINT_CONSOLE_ONLY,
-    )
+    expect(document.querySelectorAll('.lead-card--choosable')).toHaveLength(3)
+    expect(
+      document.querySelector('[data-card-key="RAYNOR|I|1"] .lead-card__hint')?.textContent,
+    ).toBe(HINT_TOKEN_SPLIT)
     expect(document.querySelector('.faction-picker__title')?.textContent).toBe(
       'Choose your Stage I Leadership card',
     )
@@ -512,7 +512,7 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
     )
   })
 
-  it('a console-only card does not become selected when clicked', () => {
+  it('the mandatory-resolution card becomes selected when clicked and opens its token editor', () => {
     seed(leadershipView(), [CHOOSE_COVERT, CHOOSE_RAIDERS])
     mount()
 
@@ -521,9 +521,12 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
         ...document.querySelectorAll<HTMLElement>('.leadership-select__cards .lead-card'),
       ][1]!.click()
     })
-    expect(document.querySelector('.lead-card--selected')).toBeNull()
+    expect(document.querySelector('.lead-card--selected .lead-card__name')?.textContent).toBe(
+      'Storage Facilities',
+    )
+    expect(document.querySelector('.lead-card--selected .token-split')).not.toBeNull()
     expect(document.querySelector<HTMLButtonElement>('.faction-picker__action')!.disabled).toBe(
-      true,
+      false,
     )
   })
 

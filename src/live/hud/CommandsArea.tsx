@@ -47,7 +47,8 @@
 import { useEffect, useState } from 'react'
 import { labelCommand, recoverableCardChoices, withCards } from 'sc-console/core'
 import type { CardId, Command, UseSpecializedStrategy } from 'sc-console/core'
-import { useCommandsAreaEntries } from '../liveReact'
+import { useCommandsAreaEntries, useDecisionPanelGroups } from '../liveReact'
+import type { DecisionPanelGroup } from '../commandsArea'
 import { liveLabelCtx, submitAndReport, submitStrategyChoice } from '../liveGestures'
 import { commandsAreaVisibility } from '../commandsArea'
 // [Iteration 7, Stream C, doc 05 §5] Own imports for the gesture-owned starting-forces Confirm
@@ -67,6 +68,10 @@ import { submitHandDiscard } from '../liveGestures'
 // sc-boardgame/ui-browser#90: the special Research card pick's Confirm/Decline row.
 import { useSpecialResearchRow } from '../liveReact'
 import { confirmSpecialResearchCard, declineSpecialResearchCard } from '../liveGestures'
+// Storage Facilities' Regrouping token grant: a composed split, not a candidate button.
+import { useRegroupingTokenCap } from '../liveReact'
+import { submitRegroupingResourceTokens } from '../liveGestures'
+import { ResourceTokenSplit } from './ResourceTokenSplit'
 import './CommandsArea.css'
 
 function CommandRow({ cmd }: { cmd: Command }) {
@@ -238,9 +243,64 @@ function SpecialResearchRows({ confirmLabel, canConfirm, canDecline }: { confirm
   )
 }
 
+/**
+ * RegroupingTokensRow — Storage Facilities' per-Regrouping grant (`ChooseRegroupingResourceTokens`,
+ * `RES-BW-105`). `legal` offers only all-mineral and all-gas at the cap, so the bar shows one
+ * split picker over that cap instead of two candidate buttons, and Take submits the composed split
+ * directly (`submitRegroupingResourceTokens`). Starts all mineral, the first offered candidate.
+ */
+function RegroupingTokensRow({ cap }: { cap: number }) {
+  const [mineral, setMineral] = useState(cap)
+  useEffect(() => setMineral(cap), [cap])
+  const m = Math.min(mineral, cap)
+  return (
+    <div className="live-commands__token-split">
+      <div className="live-commands__strategy-menu-hint">
+        Storage Facilities: take {cap} resource token{cap === 1 ? '' : 's'}
+      </div>
+      <ResourceTokenSplit total={cap} mineral={m} onChange={setMineral} />
+      <button
+        type="button"
+        className="live-commands__row"
+        onClick={() => submitRegroupingResourceTokens(m)}
+      >
+        Take {m} mineral · {cap - m} gas
+      </button>
+    </div>
+  )
+}
+
 function CommandsAreaRow({ cmd }: { cmd: Command }) {
   if (cmd['@type'] === 'UseSpecializedStrategy') return <StrategyCardSetRow cmd={cmd as UseSpecializedStrategy} />
   return <CommandRow cmd={cmd} />
+}
+
+/**
+ * The decision panel: commands with no board surface of their own yet (`commandsArea.ts` §1b),
+ * one heading per decision and one button per server candidate. Each button submits its candidate
+ * verbatim through `submitAndReport`, which never opens the console.
+ */
+function DecisionPanel({ groups }: { groups: DecisionPanelGroup[] }) {
+  const labelCtx = liveLabelCtx()
+  return (
+    <div className="live-commands__tier live-commands__tier--prompted live-commands__tier--decisions">
+      {groups.map((g) => (
+        <div key={g.title} className="live-commands__decision" role="group" aria-label={g.title}>
+          <div className="live-commands__decision-title">{g.title}</div>
+          {g.candidates.map((cmd, i) => (
+            <button
+              key={`${g.title}-${i}`}
+              type="button"
+              className="live-commands__row"
+              onClick={() => void submitAndReport(cmd)}
+            >
+              {labelCommand(cmd, labelCtx) || cmd['@type']}
+            </button>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
 }
 
 export function CommandsArea() {
@@ -289,8 +349,16 @@ export function CommandsArea() {
   // the pure `live/handDiscard.ts` via its own hook, never from `commandsAreaEntries`/`legal`.
   const handDiscard = useHandDiscardRow()
   const specialResearch = useSpecialResearchRow()
+  const tokenCap = useRegroupingTokenCap()
+  const decisionGroups = useDecisionPanelGroups()
   const visible =
-    tiersVisible || startingForces.visible || eventCardOptionsVisible || handDiscard.visible || specialResearch.visible
+    tiersVisible ||
+    startingForces.visible ||
+    eventCardOptionsVisible ||
+    handDiscard.visible ||
+    specialResearch.visible ||
+    tokenCap !== null ||
+    decisionGroups.length > 0
 
   // Collapse automatically once the toggle disappears, so a later, unrelated re-appearance of
   // Tier 2 never starts pre-expanded (doc 07 §5's "collapse automatically when the bar goes
@@ -318,6 +386,7 @@ export function CommandsArea() {
           ))}
         </div>
       )}
+      {decisionGroups.length > 0 && <DecisionPanel groups={decisionGroups} />}
       {startingForces.visible && (
         <div className="live-commands__tier live-commands__tier--prompted">
           <StartingForcesConfirmRow info={startingForces} />
@@ -331,6 +400,11 @@ export function CommandsArea() {
       {specialResearch.visible && (
         <div className="live-commands__tier live-commands__tier--prompted">
           <SpecialResearchRows {...specialResearch} />
+        </div>
+      )}
+      {tokenCap !== null && (
+        <div className="live-commands__tier live-commands__tier--prompted">
+          <RegroupingTokensRow cap={tokenCap} />
         </div>
       )}
       {eventCardOptionsVisible && eventCardOptions.plan && (

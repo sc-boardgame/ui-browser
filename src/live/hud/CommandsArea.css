@@ -134,3 +134,30 @@
   border: 1px solid rgba(120, 140, 160, 0.4);
   border-radius: 4px;
 }
+
+/* The decision panel (`commandsArea.ts` §1b): a heading per decision, one row per candidate.
+ * Scrolls rather than growing past a third of the screen when the server offers many candidates. */
+.live-commands__tier--decisions {
+  touch-action: pan-y;
+  max-height: 34vh;
+  overflow-y: auto;
+}
+
+.live-commands__decision + .live-commands__decision {
+  margin-top: 6px;
+}
+
+.live-commands__decision-title {
+  color: #f0a860;
+  font: 600 11px/1.4 system-ui, sans-serif;
+  padding: 2px 4px;
+}
+
+/* Storage Facilities' Regrouping token split (`RegroupingTokensRow`). */
+.live-commands__token-split {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 220px;
+  padding: 4px 8px;
+}

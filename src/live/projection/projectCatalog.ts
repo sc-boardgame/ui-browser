@@ -625,14 +625,21 @@ function projectStartingForces(catalog: CatalogIndex): Record<UiFaction, Faction
  * `ChooseLeadershipCard` can commit it (`LeadershipDecider.validResolution`, rulesEngine — Emperor
  * Arcturus I's resolution is optional, Storage Facilities' game-start grant is mandatory, every
  * other card takes none). Named by effect kind, not by printed name, so a future card sharing an
- * effect classifies itself. Display-only (hookup guide §2.5 option 1): the legal set alone decides
- * what is choosable; this only lets the picker SAY why a card is missing from that set.
+ * effect classifies itself. It tells the picker which in-card editor a card needs (Storage
+ * Facilities' token split, Emperor Arcturus I's optional powers).
  */
 function extraChoiceOf(card: LeadershipCardDefJson): LeadershipCardInfo['extraChoice'] {
   const kind = card.effects[0]?.kind
   if (kind === 'SelectsOwnStartingPlanetsAndMayReassignFirstPlayer') return 'optional'
   if (kind === 'GrantsResourceTokensAtGameStartAndEachRegroupingPhase') return 'mandatory'
   return 'none'
+}
+
+/** Storage Facilities' `atGameStart` — the token total its game-start resolution splits. */
+function gameStartTokensOf(card: LeadershipCardDefJson): { gameStartTokens?: number } {
+  const effect = card.effects[0]
+  if (effect?.kind !== 'GrantsResourceTokensAtGameStartAndEachRegroupingPhase') return {}
+  return typeof effect.atGameStart === 'number' ? { gameStartTokens: effect.atGameStart } : {}
 }
 
 function projectLeadershipCards(catalog: CatalogIndex): Record<UiFaction, LeadershipCardInfo[]> {
@@ -654,6 +661,7 @@ function projectLeadershipCards(catalog: CatalogIndex): Record<UiFaction, Leader
         heroTrait: c.heroTrait,
         keepInPlayArea: c.keepInPlayArea,
         extraChoice: extraChoiceOf(c),
+        ...gameStartTokensOf(c),
       }))
   }
   return result

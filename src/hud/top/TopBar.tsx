@@ -57,8 +57,8 @@
  * ### Why "Open Console" is a plain store write
  *
  * `useConsoleStore.setState({ open: true })` — the same one-liner `live/hud/EventCardOptionsRow.tsx`
- * already uses for its own "open in console" escape hatch, so there is one way to open the panel and
- * not two. The panel's own staleness refresh (its B4c fix: a panel opened after a quiet period must
+ * used for its (since removed) "open in console" escape hatch, so there is one way to open the panel
+ * and not two. The panel's own staleness refresh (its B4c fix: a panel opened after a quiet period must
  * not show a stale view) used to hang off its screen-edge toggle's click handler, which this task
  * removes; `ConsolePanel.tsx` now runs it from an effect on `open` instead, so it covers every
  * opener — this menu item, the escape hatch, and anything added later — rather than only the one

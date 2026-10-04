@@ -43,14 +43,6 @@
     background: rgba(90, 130, 170, 0.35);
   }
 }
-.live-chooser__sep {
-  height: 1px;
-  margin: 4px 2px;
-  background: rgba(120, 140, 160, 0.3);
-}
-.live-chooser__row--console {
-  color: #9fd0ff;
-}
 
 /* ── retreat picker (Iteration 6, Stream B — centred, pop-layer-free) ────── */
 /* Deliberately NOT a `hud/common/Modal` consumer: `live/**` may not import `hud/**`

@@ -5,8 +5,10 @@ import type { Command, CommandType, PlayerView as WirePlayerView } from 'sc-cons
 import { commandTypeNeedsConfirm } from './commandBridge'
 import {
   COMMANDS_AREA_TIERS,
+  DECISION_PANEL_COMMANDS,
   EXCLUDED_COMMAND_TYPES,
   commandsAreaEntries,
+  decisionPanelGroups,
   commandsAreaVisibility,
   promptedCommandTypes,
 } from './commandsArea'
@@ -456,5 +458,25 @@ describe('commandsAreaVisibility — doc 07 §5\'s render-nothing rule', () => {
     const prompted = [cmd({ '@type': 'DeclineEventCards', player: 'p1' })]
     const common = [cmd({ '@type': 'UseDoubleTime', player: 'p1' })]
     expect(commandsAreaVisibility({ prompted, common })).toEqual({ visible: true, tier2Available: true })
+  })
+})
+
+describe('DECISION_PANEL_COMMANDS — commands answered by the decision panel', () => {
+  it('names only real command types, every one of them excluded from the bar tiers', () => {
+    for (const type of Object.keys(DECISION_PANEL_COMMANDS)) {
+      expect(ALL_TYPES_SET.has(type as CommandType), type).toBe(true)
+      expect(Object.hasOwn(EXCLUDED_COMMAND_TYPES, type), type).toBe(true)
+      expect(Object.hasOwn(COMMANDS_AREA_TIERS, type), type).toBe(false)
+    }
+  })
+
+  it('groups candidates by heading in legal order and ignores everything else', () => {
+    const rotate = cmd({ '@type': 'RotateOrderStack', player: 'p1', planet: 'a' })
+    const pass = cmd({ '@type': 'PassMobilizeStep', player: 'p1' })
+    const decline = cmd({ '@type': 'DeclineOrderStackRotation', player: 'p1' })
+    expect(decisionPanelGroups([rotate, pass, decline])).toEqual([
+      { title: 'Khala Devotee: rotate an order stack', candidates: [rotate, decline] },
+    ])
+    expect(decisionPanelGroups([pass])).toEqual([])
   })
 })

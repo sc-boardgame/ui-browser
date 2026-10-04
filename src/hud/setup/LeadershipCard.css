@@ -65,7 +65,6 @@
   color: #0b0e14;
   background: #e8c58a;
 }
-.lead-card--consoleOnly .lead-card__badge,
 .lead-card--unavailable .lead-card__badge {
   color: #dfe6ee;
   background: rgba(255, 255, 255, 0.14);
@@ -119,11 +118,9 @@
 .lead-card--committed .lead-card__name {
   color: var(--lead-card-accent);
 }
-.lead-card--consoleOnly,
 .lead-card--unavailable {
   cursor: not-allowed;
 }
-.lead-card--consoleOnly .lead-card__art,
 .lead-card--unavailable .lead-card__art {
   opacity: 0.55;
   filter: grayscale(0.6);
@@ -132,4 +129,39 @@
 .lead-card--inert .lead-card__art {
   opacity: 0.5;
   filter: grayscale(0.5);
+}
+
+/* ── in-card resolution editor (`LeadershipResolutionEditor.tsx`) ─────────────────────────── */
+.lead-card__composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--lead-card-accent) 55%, transparent);
+  background: rgba(11, 14, 20, 0.85);
+  font-size: calc(11.5px * var(--ui-font-scale));
+  cursor: default;
+}
+.lead-card__composer-title {
+  font-weight: 700;
+  color: #f4f6f8;
+}
+.lead-card__composer-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lead-card__composer select {
+  width: 100%;
+  font: inherit;
+  color: #e8edf2;
+  background: #141a22;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+.lead-card__composer-note {
+  color: #e8c58a;
 }

@@ -26,7 +26,7 @@ export interface ChooserRequest {
   /** Screen coordinates to anchor the popover near (clamped by the component). */
   screenX: number
   screenY: number
-  /** Optional extra rows (non-command actions) rendered above the "open in console" row. */
+  /** Optional extra rows (non-command actions) rendered below the command rows. */
   extraRows?: ChooserExtraRow[]
 }
 

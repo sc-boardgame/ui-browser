@@ -31,11 +31,14 @@
  *     `liveStore.legal` by `eventCardPlay.ts`. Nothing here builds, narrows or substitutes one.
  *
  * ── Honest degradation, rendered ────────────────────────────────────────────────────────────
- * `{kind:'unsupported'}` renders the plan's own reason as a plain, non-lying line plus an "open in
- * console ▸" row — the same escape hatch `CommandChooser.tsx:101-109` already ships, and the same
- * *plain panel open* it uses for its `>1`-candidate case (`useConsoleStore.setState({open: true})`),
- * never `openConfirmFor`'s pre-navigated confirm screen. The card itself stays in the tray, still
- * visible and still selectable: this component never removes anything from the row.
+ * `{kind:'unsupported'}` renders the plan's own reason as a plain, non-lying line, followed by the
+ * offered answers the plan lists (`plan.options`, each a `legal` element by reference) as ordinary
+ * buttons. There is no console escape hatch: everything playable is playable from this bar. The
+ * card itself stays in the tray, still visible and still selectable.
+ *
+ * ── `{kind:'form'}` ────────────────────────────────────────────────────────────────────────────
+ * Surprise Assault / Inspiring Leadership compose in this bar (`EventCardFormRows.tsx`), keyed by
+ * the selected card so a new selection starts from scratch.
  *
  * Position-agnostic on purpose (no `position`/`bottom`/anchoring of its own) so that if the
  * maintainer prefers a visually distinct second strip, the change is one mount point and one CSS
@@ -116,7 +119,6 @@
  * `data-event-card-surface` the same way the `branch`/`target` rows above already do.
  */
 import { useEffect } from 'react'
-import { useConsoleStore } from '../../console/consoleStore'
 import { useUiStore } from '../../state/uiStore'
 import {
   confirmEventCardTransportRelocate,
@@ -129,27 +131,8 @@ import type { EventCardComposeSession, EventCardPlayPlan } from '../eventCardPla
 import { HINT_TARGET_BY_KIND, LABEL_CANCEL_TARGETING, LABEL_CONFIRM_COMPOSE } from '../eventCardPlay'
 import { useEventCardPlayStore } from './eventCardPlayStore'
 import { useEventCardComposeStore } from './eventCardComposeStore'
+import { ExecuteLeadershipCardFormRows, RelocateUnitsFormRows } from './EventCardFormRows'
 import './EventCardOptionsRow.css'
-
-/** The console escape hatch for an unsupported card. Opens the panel on whatever it was last
- *  showing — deliberately NOT `openConfirmFor(cmd)`, which pre-navigates to the console's
- *  `ResolutionEditor` and is the redirect this iteration exists to remove
- *  (`01-architecture.md` §4.4). Mirrors `CommandChooser.tsx`'s own `>1`-candidate branch. */
-function openConsolePanel(): void {
-  useConsoleStore.setState({ open: true })
-}
-
-function ConsoleEscapeRow() {
-  return (
-    <button
-      type="button"
-      className="live-commands__row event-card-options__console"
-      onClick={openConsolePanel}
-    >
-      open in console ▸
-    </button>
-  )
-}
 
 /** [Iteration 12, M1] The way back — see `LABEL_CANCEL_TARGETING`'s own header. Clearing the tray
  *  selection is the WHOLE action: `EventCardTray.tsx`'s existing effects turn that one store write
@@ -262,6 +245,7 @@ export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
   // below, per the Rules of Hooks — see this file's own M12 section at the bottom for what it
   // does and why it is safe against the open/close loop hazard.
   usePurchaseHandoffAutoOpen(plan)
+  const selectedCardId = useEventCardPlayStore((s) => s.selectedCardId)
 
   if (plan.kind === 'confirm') {
     return (
@@ -272,6 +256,14 @@ export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
       >
         {plan.label}
       </button>
+    )
+  }
+
+  if (plan.kind === 'form') {
+    return plan.form.kind === 'relocateUnits' ? (
+      <RelocateUnitsFormRows key={selectedCardId ?? ''} form={plan.form} />
+    ) : (
+      <ExecuteLeadershipCardFormRows key={selectedCardId ?? ''} form={plan.form} />
     )
   }
 
@@ -355,7 +347,16 @@ export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
   return (
     <>
       <div className="event-card-options__hint">{plan.reason}</div>
-      <ConsoleEscapeRow />
+      {plan.options.map((option, i) => (
+        <button
+          key={`event-card-offer-${i}`}
+          type="button"
+          className="live-commands__row"
+          onClick={() => void submitEventCardOption(option.command)}
+        >
+          {option.label}
+        </button>
+      ))}
     </>
   )
 }
@@ -400,8 +401,7 @@ export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
  * ITS way back (this file's header, `LABEL_CANCEL_TARGETING`).
  *
  * `useEventCardPlayStore` is already imported by this file (`cancelTargeting` above uses it), so
- * this adds no new cross-module dependency; `useUiStore` likewise, previously only for
- * `openConsolePanel`'s sibling `useConsoleStore` import — now also read here for the SAME
+ * this adds no new cross-module dependency; `useUiStore` is read here for the SAME
  * `buildOverlayOpenRequest` field the removed `openTechnologyOverlay` click handler used to write.
  */
 function usePurchaseHandoffAutoOpen(plan: EventCardPlayPlan): void {

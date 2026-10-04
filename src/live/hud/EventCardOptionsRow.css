@@ -18,6 +18,41 @@
   white-space: normal;
 }
 
-.event-card-options__console {
-  color: #9fd0ff;
+.event-card-form__label {
+  color: #8b98a5;
+  font: 11px/1.4 system-ui, sans-serif;
+  padding: 4px 12px 0;
+}
+
+/* Button-area forms (Surprise Assault, Inspiring Leadership): a wrapping grid of toggle chips,
+   scrolled rather than grown when a destination list is long. */
+.event-card-form__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 520px;
+  max-height: 180px;
+  overflow-y: auto;
+  touch-action: pan-y;
+  padding: 2px 8px;
+}
+
+.event-card-form__chip {
+  background: transparent;
+  color: #e8edf2;
+  border: 1px solid rgba(120, 140, 160, 0.4);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font: 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.event-card-form__chip--selected {
+  background: rgba(90, 130, 170, 0.45);
+  border-color: #9fd0ff;
+}
+
+.event-card-form__chip:disabled {
+  color: #5d6873;
+  cursor: default;
 }

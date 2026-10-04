@@ -14,8 +14,8 @@
  *  - **no Decline affordance here, ever** — even with `DeclineEventCards` sitting in `legal` and
  *    a card selected. A second Decline surface is a defect this repo has shipped twice
  *    (`12-live-map.md:736-753`; `14-setup-phase.md:434-446`); README D2.
- *  - **an unsupported card keeps the console reachable** — a plain reason line plus "open in
- *    console ▸", which opens the PANEL and never `openConfirmFor`'s pre-navigated confirm screen.
+ *  - **an unsupported card never sends the player to the console** — a plain reason line plus the
+ *    server's offered answers as ordinary buttons, each submitting its `legal` element directly.
  *
  * Uses `react-dom/client` + `react`'s own `act` directly, mirroring `CommandsArea.test.tsx`.
  */
@@ -257,41 +257,25 @@ describe('<EventCardOptionsRow> via <CommandsArea> — R4b: all the options as b
 })
 
 describe('<EventCardOptionsRow> via <CommandsArea> — honest degradation', () => {
-  it('a bucket-C card shows a plain unsupported line and no option button', () => {
+  it('an unsupported card shows its reason plus the offered answers as buttons — no console row', () => {
     const { session, submit } = recordingSession()
     setLiveSession(session)
-    seed(
-      [REFINERY_SABOTAGE],
-      [play([REFINERY_SABOTAGE], [[{ planet: 'char', areaIndex: 0 }]])],
-      REFINERY_SABOTAGE,
-    )
+    const offered = play([REFINERY_SABOTAGE], [[{ planet: 'char', areaIndex: 0 }]])
+    // The bare test view has no planets, so the multi-area composer degrades (see
+    // `eventCardPlay.test.ts`'s "resolutionModelsFor throws" case) to the honest reason.
+    seed([REFINERY_SABOTAGE], [offered], REFINERY_SABOTAGE)
 
     render()
 
     expect(hint()?.textContent).toBe(REASON_NON_EXHAUSTIVE_CANDIDATES)
-    // The only button in the row is the console escape hatch — no option is invented.
+    expect(container.textContent).not.toMatch(/console/i)
     expect(rows()).toHaveLength(1)
-    expect(rows()[0]!.className).toContain('event-card-options__console')
-    expect(submit).not.toHaveBeenCalled()
-  })
-
-  it('the console stays reachable — "open in console ▸" opens the PANEL, never a pre-navigated confirm', () => {
-    const { session } = recordingSession()
-    setLiveSession(session)
-    seed(
-      [REFINERY_SABOTAGE],
-      [play([REFINERY_SABOTAGE], [[{ planet: 'char', areaIndex: 0 }]])],
-      REFINERY_SABOTAGE,
-    )
-
-    render()
     act(() => {
       rows()[0]!.click()
     })
-
-    expect(useConsoleStore.getState().open).toBe(true)
-    // `openConfirmFor` would have filled the mailbox as well — the console redirect doc 01 §4.4
-    // forbids. Only the panel opened.
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(offered)
+    expect(useConsoleStore.getState().open).toBe(false)
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 

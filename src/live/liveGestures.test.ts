@@ -494,15 +494,22 @@ describe('liveAcceptsBuildDrop / submitBuildDrop (M4, BuildUnit DOM->scene drop)
     expect(liveAcceptsBuildDrop('marine', 'tarsonis', 1)).toBe(false)
   })
 
-  it('submitBuildDrop routes the single candidate through the confirm mailbox (BuildUnit needsConfirm)', () => {
+  // ⚠ CORRECTION (no console). This used to assert the console's confirm mailbox received the
+  // candidate; editable commands are now submitted directly with the server's canonical payment.
+  it('submitBuildDrop submits the single candidate directly — never the console', async () => {
     const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: paymentOf([{ key: 'x' as unknown as ResourceCardId, value: 2 }]) })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
     useLiveStore.getState().setLegal([built], 1, 'p1')
 
     submitBuildDrop('marine', 'tarsonis', 1)
 
-    expect(useConsoleStore.getState().pendingConfirm).toBe(built)
-    expect(useConsoleStore.getState().open).toBe(true)
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
+    expect(submit.mock.calls[0]![0]).toBe(built)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+    expect(useConsoleStore.getState().open).toBe(false)
+    setLiveSession(null)
   })
 
   it('submitBuildDrop is a no-op when there is no matching candidate', () => {
@@ -758,17 +765,23 @@ describe('submitRetreatFromPicker (Iter. 6, M4)', () => {
   })
 })
 
-describe('submitChosen routes a needsConfirm command (e.g. a chosen BuildUnit) to the mailbox', () => {
+// ⚠ CORRECTION (no console). A chosen editable command used to be handed to the console's
+// confirm mailbox; it is now submitted directly, carrying the server's canonical payment.
+describe('submitChosen submits a needsConfirm command (e.g. a chosen BuildUnit) directly', () => {
   beforeEach(() => {
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
     useLiveStore.getState().clear()
-    setLiveSession(null) // submitAndReport must not even need a session for a needsConfirm command
   })
 
-  it('sets consoleStore.pendingConfirm instead of calling session.submit', () => {
+  it('calls session.submit and never touches consoleStore.pendingConfirm', async () => {
     const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
     submitChosen(built)
-    expect(useConsoleStore.getState().pendingConfirm).toBe(built)
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
+    expect(submit.mock.calls[0]![0]).toBe(built)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+    setLiveSession(null)
   })
 })
 
@@ -2147,13 +2160,17 @@ describe('submitAndReport (exported for live/hud/CommandsArea.tsx, doc 07 §7)',
     expect(submit.mock.calls[0]![0]).toBe(offered) // same object identity — never reconstructed
   })
 
-  it('an editable-aspect command (e.g. BuildUnit) never touches the session — routes to the confirm mailbox instead, exactly once', async () => {
+  // ⚠ CORRECTION (no console). This used to route editable commands to the console's mailbox.
+  it('an editable-aspect command (e.g. BuildUnit) is submitted directly, exactly once — never the console', async () => {
     const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })
-    setLiveSession(null) // proves no session is needed on this branch at all
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
 
     await submitAndReport(built)
 
-    expect(useConsoleStore.getState().pendingConfirm).toBe(built)
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(built)
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 
   it('calling it twice for two different commands submits each exactly once, not the other one twice', async () => {
@@ -5421,28 +5438,29 @@ describe('submitUnitDrop — RelocateUnitsChoice (Iteration 12, M7 — Surprise 
     )
   })
 
-  it("drag ≤2 units onto the offered destination area — the composed command reaches the console's Confirm mailbox", () => {
+  // ⚠ CORRECTION (no console). The composed command used to land in the console's Confirm
+  // mailbox; it is now submitted directly.
+  it('drag ≤2 units onto the offered destination area — the composed command is submitted directly', async () => {
     // The server offered a relocation naming marine 0 only; the drag names the WHOLE two-unit
     // group sitting at that spot, and `matchRelocateUnitsDrop` rewrites `units` wholesale to it.
     const offered = relocate([u('marine', 0)], 'tarsonis', 1)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
 
     submitUnitDrop(twoMemberGroup, 'tarsonis', 1)
 
-    // `PlayEventCard` carries `editable: ['eventCardResolution']`, so a lone resolved candidate
-    // reaches `submitAndReport`'s existing `commandTypeNeedsConfirm` branch — the console's own,
-    // already-shipped `ResolutionEditor`/Confirm control finishes the submit from here, exactly
-    // like an ordinary editable BuildUnit reaching the mailbox.
-    expect(commandTypeNeedsConfirm('PlayEventCard')).toBe(true)
-    const pending = useConsoleStore.getState().pendingConfirm as unknown as {
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
+    const sent = submit.mock.calls[0]![0] as unknown as {
       '@type': string
       resolutions: { key: number; value: { units: UnitId[] } }[]
-    } | null
-    expect(pending).not.toBeNull()
-    expect(pending?.['@type']).toBe('PlayEventCard')
+    }
+    expect(sent['@type']).toBe('PlayEventCard')
     // The dragged ≤2 units, not the server's own offered subset — the composed-submit rewrite.
-    expect(pending?.resolutions[0]?.value.units).toEqual([u('marine', 0), u('marine', 1)])
+    expect(sent.resolutions[0]?.value.units).toEqual([u('marine', 0), u('marine', 1)])
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
     expect(useChooserStore.getState().request).toBeNull() // exactly one candidate — no chooser
+    setLiveSession(null)
   })
 
   it('liveAcceptsUnitDrop agrees with the drop — the same matcher list drives the hover highlight (hookup guide §5.2)', () => {

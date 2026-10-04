@@ -684,10 +684,15 @@ function waitingText(): string | null {
   return container.querySelector('.hud-combat-commands__waiting')?.textContent ?? null
 }
 
+/** Each decision-panel group's text: its heading followed by its button labels. */
 function stallItems(): string[] {
-  return [...container.querySelectorAll('.hud-combat-commands__stall-item')].map(
+  return [...container.querySelectorAll('.hud-combat-commands__decision')].map(
     (n) => n.textContent ?? '',
   )
+}
+
+function decisionButtons(): HTMLButtonElement[] {
+  return [...container.querySelectorAll<HTMLButtonElement>('.hud-combat-commands__decision-option')]
 }
 
 describe('S.3 — step 2 (START_OF_BATTLE_ABILITIES): the affordance that unblocks live combat', () => {
@@ -857,15 +862,16 @@ describe('S.3 — the stall banner, keyed on `legal` and never on a pending flag
   // The step-8 case, which is the one that would have shipped blank: `frame.pending` is null
   // throughout (`autoTransitionSplash` returns no events and waits — BattleDecider.java:528-539),
   // `awaiting` is stale from step 6, and `actingBattleSide` returns null. Only `legal` knows.
-  it('RESOLVE_SPLASH_DAMAGE with a legal ChooseSplashCasualty: the banner names it and points at the console', () => {
+  it('RESOLVE_SPLASH_DAMAGE with a legal ChooseSplashCasualty: the decision panel offers it as a button, never the console', () => {
     goLive([CHOOSE_SPLASH])
     useCombatStore.setState(
       completeBattle({ step: 'RESOLVE_SPLASH_DAMAGE', awaiting: 'DEFENDER' }),
     )
     mount(<CombatCommands />)
     expect(stallItems()).toHaveLength(1)
-    expect(stallItems()[0]).toContain('choose a splash casualty')
-    expect(stallItems()[0]).toContain('console panel')
+    expect(stallItems()[0]).toContain('Choose a splash casualty')
+    expect(stallItems()[0]).not.toContain('console')
+    expect(decisionButtons()).toHaveLength(1)
     // The bar narrates the step rather than inventing an actor for it.
     expect(statusText()).toBe('splash damage is being resolved')
   })
@@ -874,7 +880,7 @@ describe('S.3 — the stall banner, keyed on `legal` and never on a pending flag
     goLive([wireCmd({ '@type': 'ChooseAdaptiveStrategyCard', player: 'p-defender', order: anyOrder, card: 7 })])
     useCombatStore.setState(completeBattle({ step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER' }))
     mount(<CombatCommands />)
-    expect(stallItems()[0]).toContain('choose an Adaptive Strategy card')
+    expect(stallItems()[0]).toContain('Choose an Adaptive Strategy card')
   })
 
   // ⚠ CORRECTION (Iteration 10, milestone **R.1**) — this test asserted the OPPOSITE and had to be
@@ -957,7 +963,7 @@ describe('S.3 — the stall banner, keyed on `legal` and never on a pending flag
   // all — see the new test immediately below this one for what they do now.
   // `ChooseAdaptiveStrategyCard` is a genuine remaining console-only stall with no viewport surface
   // (Adaptive Strategy is optional to enter but required to exit once used, and `pending` is `null`
-  // throughout — `commandBridge.ts`'s own CONSOLE_ONLY_BATTLE_COMMANDS entry).
+  // throughout — `commandBridge.ts`'s own PANEL_BATTLE_COMMANDS entry).
   const CHOOSE_ADAPTIVE_STRATEGY_CARD = wireCmd({
     '@type': 'ChooseAdaptiveStrategyCard',
     player: 'p-defender',
@@ -973,25 +979,29 @@ describe('S.3 — the stall banner, keyed on `legal` and never on a pending flag
     destAreaIndex: 1,
   })
 
-  it('the reported defect: defender placing combat cards, driveable — console-only extras also legal draw no alarming banner', () => {
+  // ⚠ CORRECTION (decision panel). This used to assert the two optional extras were SUPPRESSED
+  // while the card drag was available, because the only thing the bar could say about them was
+  // "use the console panel". They are buttons now, so they are shown beside Confirm: the panel is
+  // the only place a blind deck draw or Adaptive Strategy can be taken from.
+  it('the optional extras (deck draw, Adaptive Strategy) are offered as buttons beside the driveable card drag', () => {
     goLive([PLACE_STANDARD_CARD, CONFIRM_CARD_PLACEMENT, PLACE_FROM_DECK, USE_ADAPTIVE_STRATEGY])
     useCombatStore.setState(completeBattle({ step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
     mount(<CombatCommands />)
-    // The card drag is fully available (Confirm renders, enabled) — this is not a stall, so neither
-    // extra ("place a combat card from your deck" / "use Adaptive Strategy") is shown, alarming or
-    // otherwise.
     expect(confirmButton()).not.toBeNull()
     expect(confirmButton()?.disabled).toBe(false)
-    expect(stallItems()).toEqual([])
+    expect(stallItems()).toHaveLength(2)
+    expect(stallItems()[0]).toContain('Place a combat card from your deck')
+    expect(stallItems()[1]).toContain('Use Adaptive Strategy')
+    expect(decisionButtons()).toHaveLength(2)
   })
 
-  it('a genuine stall with no viewport surface at all still lights the banner even though the fix now suppresses optional extras', () => {
+  it('a genuine stall with no in-scene gesture is answered from the decision panel', () => {
     goLive([CHOOSE_ADAPTIVE_STRATEGY_CARD])
     useCombatStore.setState(completeBattle({ step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER' }))
     mount(<CombatCommands />)
     expect(stallItems()).toHaveLength(1)
-    expect(stallItems()[0]).toContain('choose an Adaptive Strategy card')
-    expect(stallItems()[0]).toContain('console panel')
+    expect(stallItems()[0]).toContain('Choose an Adaptive Strategy card')
+    expect(stallItems()[0]).not.toContain('console')
   })
 
   it('this task — WithdrawCloakedUnit no longer lights the banner: it has its own map-pick surface now', () => {

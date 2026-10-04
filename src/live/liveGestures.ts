@@ -37,12 +37,10 @@ import { useLiveStore } from './liveStore'
 import { getLiveSession } from './sessionRegistry'
 import { uiToEnginePlanetId } from './projection/planetIdMap'
 import { uiRaceToWireRace } from './projection/projectCatalog'
-import { openConfirmFor } from './confirmHandoff'
 import { selectConstructionPayment, stagedToPaymentWire } from './buildPayment'
 import {
   cardFundedBuildingOrModuleChoiceIn,
   cardFundedTechnologyChoiceIn,
-  commandTypeNeedsConfirm,
   draggedUnitOf,
   matchBuildBase,
   matchCardFundedBuildingOrModulePurchase,
@@ -51,7 +49,6 @@ import {
   matchBuildUnitDrop,
   matchBuildWorkers,
   matchChooseFaction,
-  matchChooseLeadershipCard,
   matchDeclineBase,
   matchDeclineStrategyChoice,
   matchDestroyBase,
@@ -78,6 +75,12 @@ import {
   type SubmitOutcome,
 } from './commandBridge'
 import { asPlayEventCard } from './cardFundedPurchase'
+import {
+  leadershipCommitCommand,
+  regroupingTokenChoice,
+  regroupingTokensCommand,
+  type LeadershipResolutionDraft,
+} from './leadershipResolution'
 import type { ProjectionIndex } from './projection/projectView'
 import { useChooserStore, type ChooserExtraRow } from './hud/chooserStore'
 import { useRetreatPickerStore } from './hud/retreatPickerStore'
@@ -201,14 +204,12 @@ export async function submitAndReport(cmd: Command): Promise<void> {
     useRetreatPickerStore.getState().open(cmd as Retreat)
     return
   }
-  if (commandTypeNeedsConfirm(cmd['@type'])) {
-    // Editable/payment-bearing commands (e.g. BuildUnit) never go straight to the wire — hand
-    // them to the console's existing confirm/editor flow instead (doc 04 §4.1), pre-loaded with
-    // the server's canonical payment. `DoMenu` picks the mailbox up and does the actual submit
-    // (through its OWN session, via `useConsole()` — this needs no `getLiveSession()` at all).
-    openConfirmFor(cmd)
-    return
-  }
+  // ⚠ CORRECTION (no console). Editable/payment-bearing commands used to be handed to the console
+  // panel's confirm/editor flow here (`openConfirmFor`). The maintainer: *"We don't want to have to
+  // use the console anymore."* Every surface that composes an editable field (build payments, card
+  // sets, unit lists, event-card resolutions) now does so in the HUD and submits directly, so what
+  // still reaches this line is a server candidate taken as offered — its editable field already
+  // carries the server's canonical value — and it goes straight to the wire like any other.
   const session = getLiveSession()
   if (!session) return
   reportOutcome(await submitDirect(session, cmd))
@@ -1653,29 +1654,40 @@ export function handleFactionCardClick(faction: string): boolean {
 }
 
 /**
- * A Stage I Leadership-card commit (`hud/setup/LeadershipSelect.tsx`'s Commit button) → the legal
- * `ChooseLeadershipCard` naming that card, submitted VERBATIM through `submitAndReport` — the
- * `handleFactionCardClick` shape exactly. `ChooseLeadershipCard` has no `editable` aspect in
- * `COMMAND_SPECS` (its optional `resolution` is a carried, server-enumerated field, not an editable
- * one), so `submitAndReport` takes its direct-submit branch and the console is never popped open.
- * The "are you sure?" hop is the picker's own two-step (select a card, then press Commit), owned by
- * the caller — `live/**` cannot name the card (that needs the catalog projection `hud/**` reads).
- * Returns `true` when it had a candidate to act on, `false` otherwise (mock mode, no legal cache
- * yet, or the card isn't offered — the roster no longer awaits this seat, or the card needs a
- * mandatory resolution the board cannot compose). Fire-and-forget, like every sibling here.
+ * A Leadership-card commit (`hud/setup/LeadershipSelect.tsx`'s Commit button) → the
+ * `ChooseLeadershipCard` for that card, straight to `submitDirect` (never the console confirm).
+ * Without a `draft` it is the offered bare candidate, verbatim; with one it carries the resolution
+ * the card's in-card editor composed (`leadershipResolution.ts` — Storage Facilities' token split,
+ * Emperor Arcturus I's optional powers). The "are you sure?" hop is the picker's own two-step
+ * (select a card, then press Commit). Returns `true` when a command was sent, `false` otherwise
+ * (mock mode, no legal cache yet, or nothing to send — the roster no longer awaits this seat).
  */
-export function handleLeadershipCardCommit(card: {
-  faction: string
-  stage: string
-  index: number
-}): boolean {
+export function handleLeadershipCardCommit(
+  card: { faction: string; stage: string; index: number },
+  draft?: LeadershipResolutionDraft,
+): boolean {
   if (!liveModeActive()) return false
   const { legal } = useLiveStore.getState()
   if (!legal) return false
-  const { candidates } = matchChooseLeadershipCard(legal, card)
-  if (candidates.length === 0) return false
-  void submitAndReport(candidates[0]!)
+  const command = leadershipCommitCommand(legal, card, draft)
+  if (!command) return false
+  const session = getLiveSession()
+  if (!session) return false
+  void submitDirect(session, command).then(reportOutcome)
   return true
+}
+
+/**
+ * Storage Facilities' Regrouping grant (`ChooseRegroupingResourceTokens`, `RES-BW-105`): take the
+ * full offered cap as `mineral` minerals and the rest as gas. Direct submit, like the other
+ * composed rows of the Commands bar (`submitHandDiscard`).
+ */
+export function submitRegroupingResourceTokens(mineral: number): void {
+  if (!liveModeActive()) return
+  const choice = regroupingTokenChoice(useLiveStore.getState().legal)
+  const session = getLiveSession()
+  if (!choice || !session) return
+  void submitDirect(session, regroupingTokensCommand(choice, mineral)).then(reportOutcome)
 }
 
 // ── Setup staging → map placement (Iteration 7, Stream B, docs .../iteration7/03 §4-§6) ──────
@@ -2965,6 +2977,61 @@ export function combatHasDrivableAction(): boolean {
   return legal.some((c) => VIEWPORT_DRIVEN_BATTLE_COMMANDS.has(c['@type']))
 }
 
+// ── Combat: the decision panel ─────────────────────────────────────────────────────────────────
+//
+// Every battle command with no in-scene gesture (`PANEL_BATTLE_COMMANDS`, plus any type nothing in
+// this repo has classified yet) is answered from the combat viewport's own decision panel: one
+// button per candidate the server offers, labelled with the console core's `labelCommand`, submitted
+// verbatim. None of these commands carries an editable field (every candidate is fully enumerated by
+// `legal`), so the submit goes straight to the wire and never through `openConfirmFor`.
+import { battleDecisionGroups } from './commandBridge'
+
+/** One button in the decision panel. */
+export interface BattleDecisionOption {
+  key: string
+  label: string
+  command: Command
+}
+
+/** One decision in the panel: its heading and its buttons. */
+export interface BattleDecision {
+  title: string
+  options: BattleDecisionOption[]
+}
+
+function capitalise(text: string): string {
+  return text.length === 0 ? text : text[0]!.toUpperCase() + text.slice(1)
+}
+
+/** The decision panel's content for this seat — `[]` in mock mode, with no legal set, or when every
+ *  battle command on offer already has an in-scene gesture. */
+export function combatDecisions(): BattleDecision[] {
+  if (!liveModeActive()) return []
+  const { legal } = useLiveStore.getState()
+  if (!legal) return []
+  const groups = battleDecisionGroups(legal)
+  if (groups.length === 0) return []
+  const ctx = liveLabelCtx()
+  return groups.map((g) => ({
+    title: capitalise(g.title),
+    options: g.candidates.map((command) => ({
+      key: JSON.stringify(command),
+      // An unknown type (a command added upstream that the console core cannot label yet) falls
+      // back to its bare type name rather than an empty button.
+      label: capitalise(labelCommand(command, ctx) || command['@type']),
+      command,
+    })),
+  }))
+}
+
+/** A decision-panel button: submit the server's own command verbatim and report the outcome. */
+export async function submitCombatDecision(command: Command): Promise<void> {
+  if (!liveModeActive()) return
+  const session = getLiveSession()
+  if (!session) return
+  reportOutcome(await submitDirect(session, command))
+}
+
 // ── Combat: the step-7/8 unit choosers (Iteration 10, milestones C.2/C.3) ──────────────────────
 //
 // APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
@@ -3064,7 +3131,7 @@ export function submitCombatChoice(unitId: string): void {
 // real component, on both the map path and this one. This is **H4** taken literally: the reuse is
 // named at the function, and a hand-rolled checkbox list beside the shipped one would have been a
 // failed milestone. The one genuinely new question is WHERE, and it had no surface anywhere in the
-// viewport (`CONSOLE_ONLY_BATTLE_COMMANDS`'s cloak-pair note says so in as many words: *"no
+// viewport (`PANEL_BATTLE_COMMANDS`'s cloak-pair note says so in as many words: *"no
 // viewport surface picks an area of the battle's planet today, and the map that could is occluded
 // by the modal"*).
 //

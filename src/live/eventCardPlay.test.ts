@@ -546,7 +546,7 @@ describe('bucket B (R4b) — every candidate is already a complete answer: N but
 
   it('degrades honestly when a resolution-bearing offer carries no candidate for this card', () => {
     const plan = planFor(row('Saboteur'), [play([CARD])])
-    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NO_CANDIDATES })
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NO_CANDIDATES, options: [] })
   })
 })
 
@@ -590,10 +590,14 @@ describe('bucket C (R4c/R4d) — a form: no buttons are invented', () => {
   for (const r of TAXONOMY.filter(
     (x) => x.bucket === 'C' && !HANDOFF_COVERED.has(x.name) && !BRANCH_COVERED.has(x.name) && !COMPOSE_COVERED.has(x.name),
   )) {
-    it(`${r.name} (stage ${r.stage}) degrades honestly and offers no command`, () => {
-      const plan = planFor(r, [play([CARD], [depleteArea('char', 0)])])
+    it(`${r.name} (stage ${r.stage}) degrades honestly, listing only the offered command verbatim`, () => {
+      // A candidate of the wrong wire `@kind` for this design: no composer accepts it, so the
+      // offer is listed as-is (by reference) under a plain reason — never invented, never dropped.
+      const offered = play([CARD], [depleteArea('char', 0)])
+      const plan = planFor(r, [offered])
       expect(plan.kind).toBe('unsupported')
-      expect(commandsInPlan(plan)).toHaveLength(0)
+      expect(commandsInPlan(plan)).toHaveLength(1)
+      expect(commandsInPlan(plan)[0]).toBe(offered)
       if (plan.kind === 'unsupported') expect(plan.reason.length).toBeGreaterThan(0)
     })
   }
@@ -607,9 +611,15 @@ describe('bucket C (R4c/R4d) — a form: no buttons are invented', () => {
     }
   })
 
-  it('every other form design gets the generic "not from the board yet" reason', () => {
-    const plan = planFor(row('Surprise Assault'), [play([CARD], [depleteArea('char', 0)])])
-    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NEEDS_EDITOR })
+  it('a form design no composer accepts gets the generic reason, with its offers as buttons', () => {
+    const offered = play([CARD], [depleteArea('char', 0)])
+    const plan = planFor(row('Surprise Assault'), [offered])
+    expect(plan.kind).toBe('unsupported')
+    if (plan.kind !== 'unsupported') return
+    expect(plan.reason).toBe(REASON_NEEDS_EDITOR)
+    expect(plan.reason).not.toMatch(/console/)
+    expect(plan.options).toHaveLength(1)
+    expect(plan.options[0]!.command).toBe(offered)
   })
 })
 
@@ -649,7 +659,7 @@ describe('M5 — the technology handoff (Technological Advance / Technological B
 
   it('an unoffered technology card still says so plainly — the handoff never overrides REASON_NOT_OFFERED', () => {
     const plan = planFor(row('Technological Advance'), [])
-    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NOT_OFFERED })
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NOT_OFFERED, options: [] })
   })
 
   it('classifies identically under ResolveDrawnEventCard — the same handoff, one @type over', () => {
@@ -685,7 +695,7 @@ describe('the granted-unit staging handoff (Scouting Party / Air Support / Invas
 
   it('an unoffered granted-unit card still says so plainly — the handoff never overrides REASON_NOT_OFFERED', () => {
     const plan = planFor(row('Scouting Party'), [])
-    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NOT_OFFERED })
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NOT_OFFERED, options: [] })
   })
 
   it('classifies identically under ResolveDrawnEventCard — the same handoff, one @type over', () => {
@@ -753,7 +763,7 @@ describe('M6b — the buildings/modules handoff (Base Construction / Brilliant E
 
   it('an unoffered buildings/modules card still says so plainly — the handoff never overrides REASON_NOT_OFFERED', () => {
     const plan = planFor(row('Base Construction'), [])
-    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NOT_OFFERED })
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NOT_OFFERED, options: [] })
   })
 
   it('classifies identically under ResolveDrawnEventCard — the same handoff, one @type over', () => {
@@ -774,7 +784,13 @@ describe('the fail-safe directions', () => {
       def: undefined,
       labelCtx: CTX,
     })
-    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_UNKNOWN_DESIGN })
+    expect(plan.kind).toBe('unsupported')
+    if (plan.kind === 'unsupported') {
+      expect(plan.reason).toBe(REASON_UNKNOWN_DESIGN)
+      // The offer is listed verbatim as a button of its own — still never a single `confirm`.
+      expect(plan.options.map((o) => o.command)).toEqual([offered])
+      expect(plan.options[0]!.command).toBe(offered)
+    }
     expect(plan.kind).not.toBe('confirm')
     // `needsResolution(undefined)` is FALSE, so an unguarded bucket-A path would have made this a
     // confirm button — this assertion is exactly why the guard is placed before that branch.
@@ -783,7 +799,7 @@ describe('the fail-safe directions', () => {
 
   it('a card `legal` is not offering says so, and offers nothing', () => {
     const plan = planFor(row('Stalling Tactic'), [play([99]), resolveDrawn(CARD)])
-    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NOT_OFFERED })
+    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NOT_OFFERED, options: [] })
   })
 
   it('an empty legal set offers nothing for any design in the deck', () => {
@@ -892,11 +908,13 @@ describe('M4 — ResolveDrawnEventCard', () => {
     expect(planFor(row('Stalling Tactic'), onlyDrawn, 'PlayEventCard')).toEqual({
       kind: 'unsupported',
       reason: REASON_NOT_OFFERED,
+      options: [],
     })
     const onlyPlay = [play([CARD])]
     expect(planFor(row('Stalling Tactic'), onlyPlay, 'ResolveDrawnEventCard')).toEqual({
       kind: 'unsupported',
       reason: REASON_NOT_OFFERED,
+      options: [],
     })
   })
 })
@@ -1479,7 +1497,11 @@ describe('Iteration 12, M4 — the multi-area composer', () => {
       def: defOf(row('Refinery Sabotage')),
       labelCtx: ctxWithPartialView,
     })
-    expect(plan).toEqual({ kind: 'unsupported', reason: REASON_NON_EXHAUSTIVE_CANDIDATES })
+    expect(plan.kind).toBe('unsupported')
+    if (plan.kind === 'unsupported') {
+      expect(plan.reason).toBe(REASON_NON_EXHAUSTIVE_CANDIDATES)
+      expect(plan.options).toHaveLength(sabotageLegal().length)
+    }
   })
 
   it('with `area` unwired, Refinery Sabotage / Materials Shortage keep the honest non-exhaustive reason', () => {
@@ -1489,7 +1511,11 @@ describe('Iteration 12, M4 — the multi-area composer', () => {
     withAreaUnwired(() => {
       for (const name of ['Refinery Sabotage', 'Materials Shortage']) {
         const plan = planFor(row(name), sabotageLegal())
-        expect(plan, name).toEqual({ kind: 'unsupported', reason: REASON_NON_EXHAUSTIVE_CANDIDATES })
+        expect(plan.kind, name).toBe('unsupported')
+        if (plan.kind !== 'unsupported') continue
+        expect(plan.reason, name).toBe(REASON_NON_EXHAUSTIVE_CANDIDATES)
+        // The offered sample is listed as buttons, each the `legal` element itself.
+        expect(plan.options.map((o) => o.command), name).toHaveLength(5)
       }
     })
   })

@@ -134,8 +134,8 @@ export function ConsolePanel() {
   // ⚠ **This used to live in the screen-edge toggle's click handler, and that was the bug this
   // move fixes** — not merely a refactor forced by the toggle's removal (maintainer request: the
   // console button moved into the top-bar menu). Hanging the refresh off ONE button meant every
-  // other way of opening the panel skipped it: `live/hud/EventCardOptionsRow.tsx`'s "open in
-  // console" escape hatch has always been a bare `setState({ open: true })`, so the panel it opens
+  // other way of opening the panel skipped it: `live/hud/EventCardOptionsRow.tsx`'s former "open in
+  // console" escape hatch (since removed) was a bare `setState({ open: true })`, so the panel it opens
   // could show a stale view, and the new menu item would have inherited exactly that. As an effect
   // on `open` it covers every opener, present and future, including a store write from a test.
   //

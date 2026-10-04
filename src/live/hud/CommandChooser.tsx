@@ -2,7 +2,7 @@
  * CommandChooser — the one shared anchored popover for "this gesture means one of N commands"
  * (hookup Phase 3, Stream C, doc 03 §3.7). Renders the `chooserStore` request as a small
  * screen-anchored list: one `labelCommand` row per candidate + any extra rows (e.g. PlaceOrder's
- * "Focus planet") + a persistent last row "open in console ▸".
+ * "Focus planet"). There is no "open in console" row any more: every row is answered here.
  *
  * Deviation from doc 03 §3.7 (documented): it does NOT reuse `hud/common/Modal.tsx`/the pop layer,
  * because the `live → *` import boundary forbids `live/**` importing `hud/**`. Instead it
@@ -10,14 +10,9 @@
  * viewport, closes on outside-click/Escape) — smaller than Modal and self-contained under
  * `src/live/`.
  *
- * Row click → `submitChosen` (direct-submit types go straight to the wire; a payment/editable
- * candidate — e.g. `BuildUnit` — routes through `openConfirmFor` inside `submitAndReport` itself,
- * so this component doesn't need to know which). "open in console ▸" (doc 04 §4.1): when the
- * candidates this gesture offered are down to exactly ONE command, pre-navigate the console
- * straight to its confirm/editor screen (`openConfirmFor`) — the same one click either row would
- * have reached anyway; otherwise (0 or >1 candidates already shown as separate rows above — "open
- * in console" is really "I want the FULL menu, not one of these") just open the panel, landing on
- * whatever the panel was last showing. Documented choice, not a TODO.
+ * Row click → `submitChosen`, which submits the chosen candidate directly (a payment/editable
+ * candidate carries the server's canonical value). The "open in console ▸" row that used to close
+ * this list was removed with the rest of the console fallbacks.
  *
  * ⚠️ EVERY row activates through `<ChooserRow/>`, never a bare `<button onClick={…}>`. This popover
  * is anchored at the coordinates of the gesture that opened it, so on a touchscreen its first row
@@ -29,10 +24,8 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { labelCommand } from 'sc-console/core'
-import { useConsoleStore } from '../../console/consoleStore'
 import { useChooserStore } from './chooserStore'
 import { liveLabelCtx, submitChosen } from '../liveGestures'
-import { openConfirmFor } from '../confirmHandoff'
 import { useTapSafeActivation } from './tapActivation'
 import './LiveHud.css'
 
@@ -100,15 +93,6 @@ export function CommandChooser() {
   const left = Math.max(8, Math.min(request.screenX, window.innerWidth - POP_W - 8))
   const top = Math.max(8, Math.min(request.screenY, window.innerHeight - POP_H - 8))
 
-  const openConsole = () => {
-    if (request.candidates.length === 1) {
-      openConfirmFor(request.candidates[0]!)
-    } else {
-      useConsoleStore.setState({ open: true })
-    }
-    close()
-  }
-
   return (
     <div className="live-chooser" ref={ref} style={{ left, top }} role="menu">
       {request.candidates.map((cmd, i) => (
@@ -132,10 +116,6 @@ export function CommandChooser() {
           {row.label}
         </ChooserRow>
       ))}
-      <div className="live-chooser__sep" />
-      <ChooserRow className="live-chooser__row live-chooser__row--console" onActivate={openConsole}>
-        open in console ▸
-      </ChooserRow>
     </div>
   )
 }

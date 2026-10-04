@@ -29,7 +29,7 @@ describe('resourceModalMode — doc 03 §4 table, all four cells', () => {
 describe('RESOURCE_MODAL_LIVE_HINT', () => {
   it('is the exact doc 04 §4.3 wording', () => {
     expect(RESOURCE_MODAL_LIVE_HINT).toBe(
-      "workers are assigned when paying for builds — see the console's payment step",
+      'workers are assigned when paying for builds — open the Build overlay to stage them',
     )
   })
 })

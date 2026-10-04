@@ -17,12 +17,15 @@
  * read that one field — a hard-coded `'I'` showed the Stage I cards during a Stage II choice, with
  * a Commit button that could never match a legal command.
  *
- * `onCommit(card)` → `live/liveGestures.ts`'s `handleLeadershipCardCommit`, the legal
- * `ChooseLeadershipCard` submitted verbatim; `false` means nothing was sent and the guard drops.
+ * `onCommit(card, draft)` → `live/liveGestures.ts`'s `handleLeadershipCardCommit`; `false` means
+ * nothing was sent and the guard drops. `draft` is the selected card's resolution, composed in its
+ * in-card editor (`LeadershipResolutionEditor.tsx`): Storage Facilities' mandatory token split,
+ * Emperor Arcturus I's optional powers; `undefined` for every other card.
  */
 import { useEffect, useState } from 'react'
 import type { Catalog, Faction } from '../../engine/types'
 import type { LeadershipChoiceInfo } from '../../live/setupLeadership'
+import type { ArcturusOptions, LeadershipResolutionDraft } from '../../live/leadershipResolution'
 import { Card } from '../common/Card'
 import { CardBack } from '../common/CardBack'
 import { useViewportSize } from '../common/useViewportSize'
@@ -34,7 +37,14 @@ import {
   leadershipStatusCommitted,
 } from './factionPickerFlow'
 import { leadershipDeck } from './leadershipDeckModel'
-import { leadershipChoiceCards, seatsStillChoosing } from './leadershipChoiceModel'
+import {
+  EMPTY_ARCTURUS,
+  commitDraftFor,
+  leadershipChoiceCards,
+  seatsStillChoosing,
+  type ArcturusEditorState,
+} from './leadershipChoiceModel'
+import { ArcturusEditor, TokenSplitEditor } from './LeadershipResolutionEditor'
 import { SEAT_CARD_WIDTH, leadershipChoiceCardWidthPx } from './leadershipCardSizes'
 import { LeadershipCard } from './LeadershipCard'
 import { PickerHeader } from './PickerHeader'
@@ -54,7 +64,12 @@ export interface LeadershipSelectProps {
   catalog: Catalog
   roster: LeadershipChoiceInfo
   choosableKeys: ReadonlySet<string>
-  onCommit: (card: { faction: string; stage: string; index: number }) => boolean
+  /** What Emperor Arcturus I's editor offers (planets, seats). */
+  arcturusOptions: ArcturusOptions
+  onCommit: (
+    card: { faction: string; stage: string; index: number },
+    draft?: LeadershipResolutionDraft,
+  ) => boolean
 }
 
 export function LeadershipSelect({
@@ -63,12 +78,23 @@ export function LeadershipSelect({
   catalog,
   roster,
   choosableKeys,
+  arcturusOptions,
   onCommit,
 }: LeadershipSelectProps) {
   const [pointed, setPointed] = useState<string | null>(null)
   /** The one card open in the enlarged "read" view, if any (`LeadershipCard`'s `reading`). */
   const [reading, setReading] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  /** The selected card's editor state — reset whenever another card is pointed at. The token
+   *  share starts at MAX, clamped to the card's total: all mineral, like the Regrouping row. */
+  const [tokenMineral, setTokenMineral] = useState(Number.MAX_SAFE_INTEGER)
+  const [arcturus, setArcturus] = useState<ArcturusEditorState>(EMPTY_ARCTURUS)
+  const point = (key: string) => {
+    if (key === pointed) return
+    setPointed(key)
+    setTokenMineral(Number.MAX_SAFE_INTEGER)
+    setArcturus(EMPTY_ARCTURUS)
+  }
   const viewport = useViewportSize()
   const cardWidth = leadershipChoiceCardWidthPx(viewport.width, viewport.height)
 
@@ -79,6 +105,25 @@ export function LeadershipSelect({
   const committed = roster.myCommittedCard !== null
   const selected = cards.find((c) => c.key === pointed && c.state === 'choosable') ?? null
   const myCommitted = cards.find((c) => c.state === 'committed') ?? null
+  const draft = selected ? commitDraftFor(selected, tokenMineral, arcturus) : undefined
+
+  /** The selected card's in-card editor, if its commit carries a resolution. */
+  const composerFor = (card: (typeof cards)[number]) => {
+    if (card.key !== selected?.key || committed) return undefined
+    if (draft?.kind === 'tokens') {
+      return (
+        <TokenSplitEditor
+          total={draft.mineral + draft.gas}
+          mineral={draft.mineral}
+          onChange={setTokenMineral}
+        />
+      )
+    }
+    if (card.extraChoice === 'optional') {
+      return <ArcturusEditor options={arcturusOptions} value={arcturus} onChange={setArcturus} />
+    }
+    return undefined
+  }
 
   useEffect(() => {
     if (!submitting) return
@@ -175,9 +220,10 @@ export function LeadershipSelect({
               state={card.state}
               hint={card.hint}
               selected={card.state === 'committed' || card.key === selected?.key}
-              onSelect={() => setPointed(card.key)}
+              onSelect={() => point(card.key)}
               reading={reading === card.key}
               onToggleRead={() => setReading((open) => (open === card.key ? null : card.key))}
+              composer={composerFor(card)}
             />
           ))}
         </div>
@@ -187,15 +233,14 @@ export function LeadershipSelect({
           <button
             type="button"
             className="faction-picker__action"
-            disabled={selected === null || submitting}
+            disabled={selected === null || draft === null || submitting}
             onClick={() => {
-              if (selected === null) return
+              if (selected === null || draft === null) return
               if (
-                !onCommit({
-                  faction: selected.faction,
-                  stage: selected.stage,
-                  index: selected.index,
-                })
+                !onCommit(
+                  { faction: selected.faction, stage: selected.stage, index: selected.index },
+                  draft,
+                )
               )
                 return
               setSubmitting(true)

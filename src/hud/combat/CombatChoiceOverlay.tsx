@@ -31,7 +31,7 @@
  * only honest surface today is the console. Doc 02 §F.6's **H16** carries that corollary verbatim:
  * *"do not over-unify — the cloak decision is a destination + decline, not a unit pick, and forcing
  * it into the unit chooser would offer the wrong gesture."* It stays in
- * `commandBridge.ts`'s `CONSOLE_ONLY_BATTLE_COMMANDS`, so `CombatCommands.tsx`'s stall banner keeps
+ * `commandBridge.ts`'s `PANEL_BATTLE_COMMANDS`, so `CombatCommands.tsx`'s stall banner keeps
  * naming it and pointing at the surface that can answer it.
  *
  * ## ⚠⚠ Everything comes from `legal`. Nothing here reads `pending`.

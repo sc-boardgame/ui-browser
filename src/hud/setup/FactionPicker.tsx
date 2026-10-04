@@ -26,6 +26,7 @@ import { useGameStore } from '../../state/gameStore'
 import type { PlayerView } from '../../engine/types'
 import { playerId } from '../../engine/types'
 import {
+  useArcturusOptions,
   useBroodWarRuleset,
   useChoosableFactions,
   useChoosableLeadershipCards,
@@ -48,6 +49,7 @@ export function FactionPicker() {
   const broodWar = useBroodWarRuleset()
   const localFaction = useLocalFaction()
   const choosableCards = useChoosableLeadershipCards()
+  const arcturusOptions = useArcturusOptions()
   const catalog = useGameStore((s) => s.catalog)
   const players = useGameStore((s) => s.players)
   const planets = useGameStore((s) => s.planets)
@@ -118,6 +120,7 @@ export function FactionPicker() {
             catalog={catalog}
             roster={leadership}
             choosableKeys={choosableCards}
+            arcturusOptions={arcturusOptions}
             onCommit={handleLeadershipCardCommit}
           />
         )}

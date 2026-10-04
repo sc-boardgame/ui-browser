@@ -336,3 +336,32 @@ describe('<CommandsArea> — the starting-forces Confirm row (Iteration 7, doc 0
     expect(container.querySelector('.live-commands')).toBeNull()
   })
 })
+
+// ── The decision panel (`commandsArea.ts` §1b): commands with no board surface of their own ─────
+describe('<CommandsArea> — the decision panel', () => {
+  it('renders one heading per decision and one button per candidate, and a click submits it directly', async () => {
+    const decline = cmd({ '@type': 'DeclineOrderStackRotation', player: 'p1' })
+    const rotate = cmd({ '@type': 'RotateOrderStack', player: 'p1', planet: 'tarsonis' })
+    const search = cmd({ '@type': 'SearchCombatDeck', player: 'p1', card: 7 })
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(regroupingWireView(), {} as never)
+    useLiveStore.getState().setLegal([rotate, decline, search], 1, 'p1')
+
+    render()
+
+    const titles = [...container.querySelectorAll('.live-commands__decision-title')].map((n) => n.textContent)
+    expect(titles).toEqual(['Khala Devotee: rotate an order stack', 'Search your combat deck for a card'])
+    const buttons = container.querySelectorAll<HTMLButtonElement>('.live-commands__decision .live-commands__row')
+    expect(buttons).toHaveLength(3)
+    expect(container.textContent).not.toContain('console')
+
+    await act(async () => {
+      buttons[1]!.click()
+    })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(decline)
+    expect(useConsoleStore.getState().open).toBe(false)
+    setLiveSession(null)
+  })
+})

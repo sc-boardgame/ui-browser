@@ -305,6 +305,7 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
   { file: 'hud/left/LeftRail.css', selector: '.hud-left-rail', value: /pan-y/, note: 'LeftRail — vertical' },
   { file: 'hud/common/Modal.css', selector: '.hud-modal__content', value: /auto/, note: 'generic modal content (shape varies by caller)' },
   { file: 'live/hud/LiveHud.css', selector: '.live-retreat__list', value: /pan-y/, note: 'retreat picker list' },
+  { file: 'live/hud/EventCardOptionsRow.css', selector: '.event-card-form__chips', value: /pan-y/, note: 'event-card form chips (Surprise Assault / Inspiring Leadership)' },
   { file: 'hud/event/OpponentPlayAreaPicker.css', selector: '.opponent-play-area-picker', value: /pan-y/, note: "opponents' play-area picker" },
   { file: 'hud/research/ResearchCardPicker.css', selector: '.research-card-picker', value: /pan-y/, note: 'special Research card picker' },
   { file: 'console/ScreenView.css', selector: '.console-screen__body-scroll', value: /auto/, note: 'console screen view — scrolls both axes (own header says so)' },
@@ -346,6 +347,8 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
   // Vertical only — the row wraps rather than scrolling sideways, exactly like
   // `.event-card-tray__stack`, whose shape and reasoning this copies.
   { file: 'hud/combat/CombatStartOfBattleAbilities.css', selector: '.hud-combat-sob__stack', value: /pan-y/, note: 'combat step-2 ability tiles — vertical' },
+  { file: 'hud/combat/CombatCommands.css', selector: '.hud-combat-commands__decisions', value: /pan-y/, note: 'combat decision panel — vertical' },
+  { file: 'live/hud/CommandsArea.css', selector: '.live-commands__tier--decisions', value: /pan-y/, note: 'Commands-area decision panel — vertical' },
   // Added when the invariant was corrected: M8's two Build overlay scroll containers, missing from
   // this sweep's "union" since M8 landed.
   // The Inventory's unit grid and Units-page roster were BOTH scroll containers here. They are not

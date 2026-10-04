@@ -2382,7 +2382,7 @@ describe('commandTypeNeedsConfirm — the eleven in-scope battle types (doc 01 �
 import { ALL_COMMAND_TYPES } from 'sc-console/core'
 import type { CommandType } from 'sc-console/core'
 import {
-  CONSOLE_ONLY_BATTLE_COMMANDS,
+  PANEL_BATTLE_COMMANDS,
   VIEWPORT_DRIVEN_BATTLE_COMMANDS,
   matchPassStartOfBattleAbilities,
   undrivenBattleCommands,
@@ -2437,7 +2437,7 @@ describe('the battle-command allowlists (S.2) — the drift alarm', () => {
   it('driven ∪ console-only EQUALS commandsArea.ts’s battle exclusions — no gaps, no strays', () => {
     const classified = new Set([
       ...VIEWPORT_DRIVEN_BATTLE_COMMANDS,
-      ...Object.keys(CONSOLE_ONLY_BATTLE_COMMANDS),
+      ...Object.keys(PANEL_BATTLE_COMMANDS),
     ])
     // Both directions, so a battle command added upstream (missing here) and a stale/typo entry
     // (present here, unknown there) each fail with a readable diff.
@@ -2446,13 +2446,13 @@ describe('the battle-command allowlists (S.2) — the drift alarm', () => {
 
   it('the two tables are disjoint — no type is both driven here and delegated elsewhere', () => {
     for (const type of VIEWPORT_DRIVEN_BATTLE_COMMANDS) {
-      expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, type), type).toBe(false)
+      expect(Object.prototype.hasOwnProperty.call(PANEL_BATTLE_COMMANDS, type), type).toBe(false)
     }
   })
 
   it('every entry in both tables is a REAL command type in ALL_COMMAND_TYPES', () => {
     const all = new Set<string>(ALL_COMMAND_TYPES as readonly CommandType[])
-    for (const type of [...VIEWPORT_DRIVEN_BATTLE_COMMANDS, ...Object.keys(CONSOLE_ONLY_BATTLE_COMMANDS)]) {
+    for (const type of [...VIEWPORT_DRIVEN_BATTLE_COMMANDS, ...Object.keys(PANEL_BATTLE_COMMANDS)]) {
       expect(all.has(type), `${type} is not a real command type`).toBe(true)
     }
   })
@@ -2467,8 +2467,8 @@ describe('the battle-command allowlists (S.2) — the drift alarm', () => {
     // surface under the SAME condition, so a `where: 'map'` row would have told the player to leave
     // for a surface he no longer needs, right beside a working button.
     expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('Retreat')).toBe(true)
-    expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, 'Retreat')).toBe(false)
-    const mapDelegated = Object.entries(CONSOLE_ONLY_BATTLE_COMMANDS)
+    expect(Object.prototype.hasOwnProperty.call(PANEL_BATTLE_COMMANDS, 'Retreat')).toBe(false)
+    const mapDelegated = Object.entries(PANEL_BATTLE_COMMANDS)
       .filter(([, v]) => v.where === 'map')
       .map(([type]) => type)
     expect(mapDelegated).toEqual([])
@@ -2499,7 +2499,7 @@ describe('undrivenBattleCommands (S.2) — a set difference over server output, 
     const rows = undrivenBattleCommands([splash])
     expect(rows.map((r) => r.type)).toEqual(['ChooseSplashCasualty'])
     expect(rows[0]!.label).toBe('choose a splash casualty')
-    expect(rows[0]!.where).toBe('console')
+    expect(rows[0]!.where).toBe('panel')
   })
 
   it('commands the viewport DOES drive are never reported', () => {
@@ -2541,7 +2541,7 @@ describe('undrivenBattleCommands (S.2) — a set difference over server output, 
   // silence — the opposite of the blank-bar failure this whole milestone exists to remove.
   it('an entirely unknown command type is reported by its bare name, not silently swallowed', () => {
     const rows = undrivenBattleCommands([cmd({ '@type': 'ChooseWhateverComesNext', player: 'raynor' })])
-    expect(rows).toEqual([{ type: 'ChooseWhateverComesNext', label: 'ChooseWhateverComesNext', where: 'console' }])
+    expect(rows).toEqual([{ type: 'ChooseWhateverComesNext', label: 'ChooseWhateverComesNext', where: 'panel' }])
   })
 
   it('a known-but-non-battle type is NOT treated as unknown (arm 3 vs arm 4)', () => {
@@ -2769,8 +2769,8 @@ describe('the chooser types vs. the allowlists (C.2) — the two tables agree ab
     // not a unit chooser (the two assertions above are unaffected either way).
     expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('WithdrawCloakedUnit')).toBe(true)
     expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('DeclineCloakWithdrawal')).toBe(true)
-    expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, 'WithdrawCloakedUnit')).toBe(false)
-    expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, 'DeclineCloakWithdrawal')).toBe(false)
+    expect(Object.prototype.hasOwnProperty.call(PANEL_BATTLE_COMMANDS, 'WithdrawCloakedUnit')).toBe(false)
+    expect(Object.prototype.hasOwnProperty.call(PANEL_BATTLE_COMMANDS, 'DeclineCloakWithdrawal')).toBe(false)
   })
 
   it('a legal WithdrawCloakedUnit/DeclineCloakWithdrawal therefore never lights the stall banner', () => {
@@ -2795,7 +2795,7 @@ describe('the chooser types vs. the allowlists (C.2) — the two tables agree ab
   it('every chooser type is classified by exactly one of the two allowlists', () => {
     for (const type of COMBAT_CHOICE_COMMAND_TYPES) {
       const driven = VIEWPORT_DRIVEN_BATTLE_COMMANDS.has(type)
-      const deferred = Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, type)
+      const deferred = Object.prototype.hasOwnProperty.call(PANEL_BATTLE_COMMANDS, type)
       expect(driven !== deferred, type).toBe(true)
     }
   })
@@ -3435,7 +3435,7 @@ describe('step 2’s four card-bearing abilities are viewport-driven, not consol
     // choice deliberately is not, and the one consequence of that is recorded in
     // `live/startOfBattleAbilities.ts`'s header.
     expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has(type)).toBe(true)
-    expect(Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, type)).toBe(false)
+    expect(Object.prototype.hasOwnProperty.call(PANEL_BATTLE_COMMANDS, type)).toBe(false)
   })
 
   it('a legal start-of-battle ability therefore never lights the stall banner', () => {

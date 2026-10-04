@@ -50,7 +50,13 @@ import { getLiveSession } from './sessionRegistry'
 import { useBuildDragStore } from './buildDragStore'
 import { liveOrderRevealSignals, pendingRevealFromView } from './projection/orderRevealSignal'
 import type { OrderRevealSignal, PendingOrderReveal } from './projection/orderRevealSignal'
-import { commandsAreaEntries, promptedCommandTypes, type CommandsAreaEntries } from './commandsArea'
+import {
+  commandsAreaEntries,
+  decisionPanelGroups,
+  promptedCommandTypes,
+  type CommandsAreaEntries,
+  type DecisionPanelGroup,
+} from './commandsArea'
 // [Iteration 7, Stream B, doc 03 §3] Own import, own section at the bottom of this file (see the
 // section header below) — added ADDITIVELY per this file's append-only rule while Stream A edits
 // concurrently; no existing import line touched.
@@ -493,6 +499,14 @@ export function useCommandsAreaEntries(): CommandsAreaEntries {
   return commandsAreaEntries(legal, prompted)
 }
 
+/** The Commands area's decision panel (`commandsArea.ts` §1b) for this seat — `[]` in mock mode
+ *  and before `legal` is fetched. */
+export function useDecisionPanelGroups(): DecisionPanelGroup[] {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  return useMemo(() => (live && legal ? decisionPanelGroups(legal) : []), [live, legal])
+}
+
 // ── Setup staging (Iteration 7, Stream B, doc 03 §3) ─────────────────────────────────────────
 // APPEND-ONLY section — this hook and its own import above are Stream B's sole addition to this
 // file; Streams A/C add their own hooks the same way, each in its own section. Never edit a
@@ -648,8 +662,8 @@ const EMPTY_CHOOSABLE_CARDS: ReadonlySet<string> = new Set()
  * wire `LeadershipCardId` shape directly. Empty in mock mode, before the first live fetch, whenever
  * the roster no longer awaits this seat, and in every base game. A card whose commit needs a
  * mandatory resolution (Storage Facilities) is never in this set — the server never offers it bare
- * (`matchChooseLeadershipCard`'s doc comment) — and `hud/setup/leadershipChoiceModel.ts` reads
- * that absence against the card's own `extraChoice` to say so honestly.
+ * — so `hud/setup/leadershipChoiceModel.ts` makes it choosable from its own `extraChoice` and the
+ * picker composes the resolution (`leadershipResolution.ts`).
  */
 export function useChoosableLeadershipCards(): ReadonlySet<string> {
   const live = useIsLiveMode()
@@ -1822,6 +1836,34 @@ export function useHeldUnitsDropHighlight(uiPlanetId: string, areaIndex: number)
   useLiveLegalSeq()
   if (drag?.kind !== 'heldUnits') return false
   return liveAcceptsHeldUnitsDrop(drag.cardKey, uiPlanetId, areaIndex)
+}
+
+// ── Leadership-card resolutions composed on the board (Storage Facilities, Emperor Arcturus I) ──
+import { arcturusOptions, regroupingTokenChoice, type ArcturusOptions } from './leadershipResolution'
+
+const NO_ARCTURUS_OPTIONS: ArcturusOptions = { planets: [], seats: [], firstPlayer: null }
+
+/** What Emperor Arcturus I's in-card editor offers (`leadershipResolution.ts`'s `arcturusOptions`):
+ *  the reachable planets from the session catalog, and the seats. Empty in mock mode. */
+export function useArcturusOptions(): ArcturusOptions {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  return useMemo(
+    () =>
+      live && wireView
+        ? arcturusOptions(wireView, getLiveSession()?.catalog?.raw.planets)
+        : NO_ARCTURUS_OPTIONS,
+    [live, wireView],
+  )
+}
+
+/** The token cap of Storage Facilities' open Regrouping grant for this seat, or `null` when
+ *  `legal` offers none — the Commands bar's token-split row shows exactly while this is non-null. */
+export function useRegroupingTokenCap(): number | null {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  if (!live) return null
+  return regroupingTokenChoice(legal)?.cap ?? null
 }
 
 // ── Heroes: the hero staging tile ──────────────────────────────────────────────────────────────

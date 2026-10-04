@@ -112,7 +112,7 @@ afterEach(() => {
 describe('the reported defect — one tap must not both open the chooser and pick from it', () => {
   it("the tap's compatibility click on the first row submits nothing", () => {
     openChooserAt([MOVE, BUILD])
-    expect(rows().length).toBe(3) // two candidates + "open in console"
+    expect(rows().length).toBe(2)
 
     compatibilityClickOn(rows()[0]!)
 
@@ -126,7 +126,7 @@ describe('the reported defect — one tap must not both open the chooser and pic
     compatibilityClickOn(rows()[0]!)
 
     expect(useChooserStore.getState().request).not.toBeNull()
-    expect(rows().length).toBe(3)
+    expect(rows().length).toBe(2)
   })
 
   it('the deliberate tap that follows DOES submit — and submits the row that was tapped', () => {
@@ -148,18 +148,10 @@ describe('the reported defect — one tap must not both open the chooser and pic
     expect(submitChosen).not.toHaveBeenCalled()
   })
 
-  it('"open in console ▸" is guarded too, not just the command rows', () => {
-    const openSpy = vi.fn()
+  it('has no "open in console" row — every choice is answered in the popover', () => {
     openChooserAt([MOVE, BUILD])
-    const consoleRow = host.querySelector('.live-chooser__row--console')!
-    consoleRow.addEventListener('click', openSpy)
-
-    compatibilityClickOn(consoleRow)
-
-    // The listener above proves the event really reached the row; the store proves the row's own
-    // handler declined to act on it.
-    expect(openSpy).toHaveBeenCalledTimes(1)
-    expect(useChooserStore.getState().request).not.toBeNull()
+    expect(host.querySelector('.live-chooser__row--console')).toBeNull()
+    expect(host.textContent).not.toContain('console')
   })
 
   it('an extra row (PlaceOrder\'s "Focus planet") is guarded too', () => {

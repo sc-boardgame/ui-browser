@@ -270,12 +270,16 @@ export interface LeadershipCardInfo {
    *    legal and simply declines them (Emperor Arcturus I: choosing your own starting planets,
    *    handing the first-player token on);
    *  - `'mandatory'` — the card cannot be committed without one (Storage Facilities' game-start
-   *    resource-token grant), so the server never offers it as a bare legal command.
+   *    resource-token grant), so the server never offers it as a bare legal command; the picker
+   *    composes it on the card (`live/leadershipResolution.ts`).
    * Derived by the projection from the card's own first effect kind (`api-reference.md` §9.2) —
    * a deterministic function of catalog data, documented per hookup guide §2.5 option 1, and
    * DISPLAY-ONLY: which card is actually choosable is always the legal set's call, never this.
    */
   extraChoice: 'none' | 'optional' | 'mandatory'
+  /** Storage Facilities only: how many resource tokens its game-start grant gives
+   *  (`atGameStart`) — the total its mandatory resolution must split. Absent on every other card. */
+  gameStartTokens?: number
 }
 
 /** `{faction, stage, index}` → `"RAYNOR|I|0"` — the one shared spelling of a Leadership card id.

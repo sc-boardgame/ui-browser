@@ -32,7 +32,7 @@ export function resourceModalMode(isLive: boolean, buildOpen: boolean): Resource
 /** The one-line footer hint shown in place of DnD when live and the build overlay is closed
  *  (doc 04 §4.3's exact wording). */
 export const RESOURCE_MODAL_LIVE_HINT =
-  "workers are assigned when paying for builds — see the console's payment step"
+  'workers are assigned when paying for builds — open the Build overlay to stage them'
 
 /** The one-line footer hint shown in `'staging'` mode (doc 03 §4's exact wording). */
 export const RESOURCE_MODAL_STAGING_HINT = 'drag workers onto resources to pay for this build'

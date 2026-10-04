@@ -35,6 +35,8 @@ export interface LeadershipCardModel {
   startingWorkers: number
   startingTransports: number
   extraChoice: LeadershipCardInfo['extraChoice']
+  /** See `LeadershipCardInfo.gameStartTokens`. */
+  gameStartTokens?: number
 }
 
 /** Printed label for each trait — UI chrome, spelled once. */
@@ -84,6 +86,7 @@ export function leadershipDeck(
       startingWorkers: card.startingWorkers,
       startingTransports: card.startingTransports,
       extraChoice: card.extraChoice,
+      ...(card.gameStartTokens !== undefined ? { gameStartTokens: card.gameStartTokens } : {}),
     }))
 }
 

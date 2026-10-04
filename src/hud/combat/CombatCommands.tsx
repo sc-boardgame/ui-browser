@@ -194,14 +194,23 @@
  * it is unaffected (mock mode never sets it `true` — nothing in the debug menu ever leaves the wire
  * — so the default is also mock mode's own answer, not merely a placeholder for it).
  *
- * ## ⚠⚠ CORRECTION (this task) — "an undriven command exists" is not "the player is stalled"
+ * ## ⚠⚠ CORRECTION (decision panel) — the stall banner is gone
+ *
+ * The maintainer: *"We don't want to have to use the console anymore, we want to have ui
+ * integration for everything."* The banner below used to NAME each undriven battle command and
+ * send the player to the console panel. It is now a decision panel: one button per candidate the
+ * server offers (`combatDecisions()`, `liveGestures.ts`), submitted verbatim. Optional extras are no
+ * longer suppressed when a gesture also exists, since the panel is now the only way to take them.
+ * The history below is kept for the reasoning about which commands are optional.
+ *
+ * ## ⚠⚠ CORRECTION (earlier) — "an undriven command exists" is not "the player is stalled"
  *
  * A maintainer report: the defender placing combat cards — an ordinary, fully-driveable drag onto a
  * skirmish row — saw the alarming *"This decision cannot be made in the combat view"* banner anyway.
  * Verified against the engine rather than assumed: at `PLACE_COMBAT_CARDS`,
  * `LegalCommandGenerator.legalPlaceCombatCardFromDeck`/`legalUseAdaptiveStrategy` offer
  * `PlaceCombatCardFromDeck`/`UseAdaptiveStrategy` — both classified `console`-only in
- * `commandBridge.ts`'s `CONSOLE_ONLY_BATTLE_COMMANDS` — **unconditionally alongside**
+ * `commandBridge.ts`'s `PANEL_BATTLE_COMMANDS` — **unconditionally alongside**
  * `PlaceStandardCard`/`PlaceReinforcementCard`, whenever a skirmish still needs a card. Both are
  * genuinely optional alternatives to the hand-card drag (a blind deck draw; an Adaptive-Strategy
  * peek), never the only way forward. `combatStalledOn()` (`undrivenBattleCommands` under it) was
@@ -219,7 +228,7 @@
  * **What renders when it is true (a driveable action exists) is NOT simply "nothing" — it is arm-
  * aware.** `combatStalledOn()`'s rows come from two different arms of `undrivenBattleCommands`, and
  * they earn different trust:
- *  - Arm 2 rows (`CONSOLE_ONLY_BATTLE_COMMANDS` — `PlaceCombatCardFromDeck`, `UseAdaptiveStrategy`,
+ *  - Arm 2 rows (`PANEL_BATTLE_COMMANDS` — `PlaceCombatCardFromDeck`, `UseAdaptiveStrategy`,
  *    `WithdrawCloakedUnit`, …) are HAND-VERIFIED optional: every one of them was read against
  *    `LegalCommandGenerator` while classifying it, and none is ever the only way forward when a
  *    driveable command is also legal (this file's own "one skirmish resolves at a time" invariant,
@@ -267,19 +276,14 @@ import type { CombatBattleSide, CombatBattleStep } from './combatTypes'
 import { useIsLiveMode, useLiveLegalSeq } from '../../live/liveReact'
 import {
   combatBattlePassCandidate,
-  combatHasDrivableAction,
-  combatStalledOn,
+  combatDecisions,
   combatStartOfBattleAbilities,
   submitCombatBattlePass,
   submitCombatConfirm,
+  submitCombatDecision,
   submitCombatStartOfBattleAbility,
 } from '../../live/liveGestures'
-import type { UndrivenBattleCommand } from '../../live/commandBridge'
-// [this task] `CONSOLE_ONLY_BATTLE_COMMANDS` — read-only, to tell an arm-2 (hand-verified optional
-// extra) stall row apart from an arm-4 (unknown type) one; see this file's header CORRECTION. Not
-// an edit to `commandBridge.ts` — that file is under active edit elsewhere and is off-limits this
-// task; this only consumes an export it already has.
-import { CONSOLE_ONLY_BATTLE_COMMANDS } from '../../live/commandBridge'
+import type { BattleDecision } from '../../live/liveGestures'
 // [start-of-battle abilities task] Step 2's Confirm/Cancel pair. The TILES live one component over
 // (`CombatStartOfBattleAbilities.tsx`, mounted by `CombatChrome`); this bar owns only the two
 // buttons that act on whichever tile is selected, which is the maintainer's own division: *"The
@@ -445,9 +449,9 @@ function handleConfirm(live: boolean, step: CombatBattleStep): void {
   useCombatStore.getState().confirmPhase()
 }
 
-/** Stable empty stall list — a fresh `[]` per render would be a needless allocation on the mock
- *  path, which never has a stall to report (H3's discipline, applied to a plain value). */
-const NO_STALL: readonly UndrivenBattleCommand[] = []
+/** Stable empty decision list — a fresh `[]` per render would be a needless allocation on the mock
+ *  path, which never has a server decision to show (H3's discipline, applied to a plain value). */
+const NO_DECISIONS: readonly BattleDecision[] = []
 
 /** The three steps that have a Confirm command at all (doc 09 §3.4). Everything else — step 2's
  *  Pass, step 6's row clicks, and the steps this viewport does not drive — has none, and must not
@@ -561,18 +565,11 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
   // ── [S.3] The three live-only reads. All three are presence checks over the server's own `legal`
   // set; not one of them evaluates a rule, and every one is `false`/empty in mock mode.
   //
-  // [this task] The banner no longer shows every `combatStalledOn()` row unconditionally. When
-  // `combatHasDrivableAction()` says a viewport gesture is available, the hand-verified optional
-  // extras (`CONSOLE_ONLY_BATTLE_COMMANDS` — arm 2) are dropped; an unrecognised type (arm 4) never
-  // is. See this file's own header CORRECTION for the maintainer report this fixes and the full
-  // arm-by-arm justification.
-  const rawStall = live ? combatStalledOn() : NO_STALL
-  const stall =
-    rawStall.length > 0 && live && combatHasDrivableAction()
-      ? rawStall.filter(
-          (s) => !Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, s.type),
-        )
-      : rawStall
+  // The decision panel: every battle command this seat is offered that has no in-scene gesture,
+  // one button per candidate. Optional extras (a blind deck draw, Adaptive Strategy, a guard token,
+  // …) are shown beside the ordinary gestures rather than suppressed, because the panel is the only
+  // place they can be taken from.
+  const decisions = live && !spectating ? combatDecisions() : NO_DECISIONS
   const canPass =
     live &&
     state.step === 'START_OF_BATTLE_ABILITIES' &&
@@ -616,7 +613,7 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
   const showConfirm =
     confirmStep && !spectating && (!live || viewerBattleSide(state) === battleSide)
   const waiting =
-    live && !canPass && !showConfirm && !isResolveStep && stall.length === 0 && !abilitySelected
+    live && !canPass && !showConfirm && !isResolveStep && decisions.length === 0 && !abilitySelected
 
   return (
     <div className="hud-combat__commands">
@@ -700,21 +697,23 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
             : `Waiting for the ${battleSideLabel(battleSide)}${playerName ? ` (${playerName})` : ''}.`}
         </div>
       )}
-      {stall.length > 0 && (
-        <div className="hud-combat-commands__stall" role="status">
-          <div className="hud-combat-commands__stall-title">
-            This decision cannot be made in the combat view:
-          </div>
-          <ul className="hud-combat-commands__stall-list">
-            {stall.map((s) => (
-              <li key={s.type} className="hud-combat-commands__stall-item">
-                {s.label}
-                <span className="hud-combat-commands__stall-where">
-                  {s.where === 'map' ? ' — use the map' : ' — use the console panel'}
-                </span>
-              </li>
-            ))}
-          </ul>
+      {decisions.length > 0 && (
+        <div className="hud-combat-commands__decisions" role="group" aria-label="Battle decisions">
+          {decisions.map((d) => (
+            <div key={d.title} className="hud-combat-commands__decision">
+              <div className="hud-combat-commands__decision-title">{d.title}</div>
+              {d.options.map((o) => (
+                <button
+                  key={o.key}
+                  type="button"
+                  className="hud-combat-commands__decision-option"
+                  onClick={() => void submitCombatDecision(o.command)}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          ))}
         </div>
       )}
     </div>

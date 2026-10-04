@@ -144,7 +144,7 @@ export const WAITING_FOR_OTHER_PLAYER = 'Waiting for other player...'
  * it needed a Setup area click, "exactly like PlaceBase", which did not exist yet). The fix is not to
  * pretend the staging area can issue it — {@link canActInSetupStep} rightly still says no, so the
  * tiles stay inert — but to stop mis-stating WHY the veil is up. This is the same move the combat
- * viewport already makes with `commandBridge.ts`'s `CONSOLE_ONLY_BATTLE_COMMANDS`: when the only
+ * viewport already makes with `commandBridge.ts`'s `PANEL_BATTLE_COMMANDS`: when the only
  * thing on offer is a command this surface cannot issue, NAME it and point at the console, rather
  * than render a bar that looks like nothing is happening.
  *
@@ -181,7 +181,7 @@ export function setupConsoleOnlyNotice(
   if (!table || legal === null) return null
   for (const command of legal) {
     const label = table[command['@type']]
-    if (label) return `Your turn: ${label} — use the console panel (the board has no surface for it yet).`
+    if (label) return `Your turn: ${label}.`
   }
   return null
 }

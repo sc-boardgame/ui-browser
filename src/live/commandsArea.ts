@@ -305,6 +305,11 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   // table's job is only to say that the BAR does not own them, and to keep the drift alarm honest
   // about it.
   //
+  // ⚠ CORRECTION (no console). The console is no longer the fallback: every row here that still has
+  // no board surface is answered from the Commands area's decision panel
+  // ({@link DECISION_PANEL_COMMANDS}, §1b), and the Brood War battle rows from the combat
+  // viewport's own decision panel.
+  //
   // Each entry names the surface it will need, so the eventual milestone has a work list rather
   // than a rediscovery exercise. The prose behind these one-liners — and the milestones that will
   // move them out of this table — is `docs/agents/tasks/iteration17/`, whose `03-new-surfaces.md`
@@ -316,7 +321,7 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   // `DiscardCombatCards`'s own notes record.
   //
   // The ten `BattleFrame` rows below are additionally classified in
-  // `commandBridge.ts`'s `CONSOLE_ONLY_BATTLE_COMMANDS`, so the combat viewport's stall banner
+  // `commandBridge.ts`'s `PANEL_BATTLE_COMMANDS`, so the combat viewport's stall banner
   // NAMES them instead of showing an empty bar — the two-link chain `commandBridge.test.ts`'s own
   // alarm asserts. The rest are outside a battle and have no banner to appear in.
 
@@ -350,7 +355,8 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   ResearchFreeHeroTechnology: "belongs on the Technology overlay beside PurchaseTechnology (doc 10)",
   DeclineFreeHeroTechnology: 'belongs beside ResearchFreeHeroTechnology, so there is one place to say yes or no',
   SearchCombatDeck: 'a card CHOICE from the draw pile — a card surface, never a plain candidate button',
-  ChooseRegroupingResourceTokens: 'a mineral/gas split to compose — an editor, not a candidate button',
+  ChooseRegroupingResourceTokens: 'composed split, not a candidate button — CommandsArea.tsx renders its own '
+    + 'RegroupingTokensRow over the offered cap (live/leadershipResolution.ts)',
   UndepleteResourceCards: "editable aspect (a resource-card set) — belongs on a resource-card surface",
   UseWarpGateRelocation: "editable aspect ('unitList') — units plus a destination area",
   DeclineWarpGateRelocation: 'belongs beside UseWarpGateRelocation, so there is one place to say yes or no',
@@ -392,6 +398,78 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   DeclineBonusOrderPlacement: 'Planning order-placement UI of its own — belongs beside PlaceOrder (The Will Of The Conclave)',
   UseDesperateMeasures: 'names a play-area Event card and a revealed gold order — belongs on the event-card tray',
   UseSubtlePlanning: 'names a play-area Event card — belongs on the event-card tray beside the Leadership picker',
+}
+
+// ── §1b: the decision panel — commands with no board surface yet ─────────────────────────────
+//
+// The maintainer: *"We don't want to have to use the console anymore, we want to have ui
+// integration for everything."* Every command below is still listed in
+// {@link EXCLUDED_COMMAND_TYPES} (the bar's tiers do not own it), but until it has a gesture of its
+// own it is answered from the Commands area's decision panel: one heading per command type, one
+// button per candidate the server offers, submitted verbatim. Each candidate is complete as offered
+// (an editable field carries the server's canonical value), so nothing here composes a command.
+//
+// Not listed, because another surface owns them: the hero-placement trio (`PlaceHero`,
+// `RespawnHero`, `DeclineHeroRespawn`), `PlaceConquestPointToken` (its staging tile),
+// `ChooseRegroupingResourceTokens` (the Storage Facilities
+// token picker) and every `BattleFrame` command (the combat viewport's own decision panel).
+
+/** Command type → the decision panel's heading for it. A Use/Decline pair shares one heading. */
+export const DECISION_PANEL_COMMANDS: Readonly<Record<string, string>> = {
+  // Planning
+  UsePreemptiveAction: 'Preemptive Action: place an extra order',
+  UseUnexpectedAction: 'Unexpected Action: place an extra order',
+  UseDefendOrder: 'Defend order: choose the area to defend',
+  MoveUnitForDefend: 'Defend order: move units into the defended area',
+  TransportUnitForDefend: 'Defend order: move units into the defended area',
+  PassDefendMoveUnits: 'Defend order: move units into the defended area',
+  DeclineBonusOrderPlacement: 'The Will of the Conclave: bonus order',
+  UseSubtlePlanning: 'Subtle Planning',
+  // Execution
+  DeclineOrderRevealReaction: 'React to the revealed order',
+  UseMaelstromReaction: 'React to the revealed order',
+  RotateOrderStack: 'Khala Devotee: rotate an order stack',
+  DeclineOrderStackRotation: 'Khala Devotee: rotate an order stack',
+  UseDesperateMeasures: 'Desperate Measures',
+  BuildFreeWorker: 'Make Do With Little: free build',
+  BuildFreeTransport: 'Make Do With Little: free build',
+  PlaceFreeLeadershipUnit: 'Scorched Earth Policy: place a free unit',
+  ChoosePsiDisruptorPlanet: 'Psi-Disruptor: choose a planet',
+  RetreatFromPsiDisruptor: 'Psi-Disruptor: retreat your units',
+  UseReturnToAiur: 'Return to Aiur',
+  UseUltimateSacrifice: 'Ultimate Sacrifice',
+  UseWarpGateRelocation: 'Warp Gate: relocate units',
+  DeclineWarpGateRelocation: 'Warp Gate: relocate units',
+  // Heroes
+  ChooseHeroRetaliationTarget: 'Hero retaliation',
+  DeclineHeroRetaliation: 'Hero retaliation',
+  ResearchFreeHeroTechnology: 'Free hero technology',
+  DeclineFreeHeroTechnology: 'Free hero technology',
+  SearchCombatDeck: 'Search your combat deck for a card',
+  // Regrouping
+  UndepleteResourceCards: 'Undeplete resource cards',
+}
+
+/** One heading of the decision panel and the server candidates it offers. */
+export interface DecisionPanelGroup {
+  title: string
+  candidates: Command[]
+}
+
+/** Narrow `legal` to the decision panel's groups, in `legal` order. Pure; selects, never builds. */
+export function decisionPanelGroups(legal: readonly Command[]): DecisionPanelGroup[] {
+  const groups = new Map<string, DecisionPanelGroup>()
+  for (const cmd of legal) {
+    const title = DECISION_PANEL_COMMANDS[cmd['@type']]
+    if (title === undefined) continue
+    let group = groups.get(title)
+    if (!group) {
+      group = { title, candidates: [] }
+      groups.set(title, group)
+    }
+    group.candidates.push(cmd)
+  }
+  return [...groups.values()]
 }
 
 // ── §2: promptedCommandTypes — the one genuinely new piece of logic (doc 07 §3.3) ─────────────

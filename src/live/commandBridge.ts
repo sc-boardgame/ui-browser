@@ -1214,8 +1214,8 @@ export function matchChooseFaction(legal: readonly Command[], gesture: { faction
  * index). `LegalCommandGenerator.legalChooseLeadershipCards` (rulesEngine) enumerates one bare
  * candidate per catalog card that `Decider.decide` accepts, so a resolved match is always 0 or 1
  * candidates — never a chooser case — and a card whose commit REQUIRES a `resolution` (Storage
- * Facilities' mandatory game-start token grant) is simply never offered; the picker reads that
- * absence honestly (`hud/setup/leadershipChoiceModel.ts`) rather than assembling a command here.
+ * Facilities' mandatory game-start token grant) is simply never offered; that one is composed in
+ * `leadershipResolution.ts` instead, never here.
  * Never constructs a command (hookup guide §3.1): every candidate is a legal entry, verbatim.
  */
 export function matchChooseLeadershipCard(
@@ -1751,7 +1751,7 @@ export function matchPassStartOfBattleAbilities(legal: readonly Command[]): Gest
 
 /**
  * The battle command `@type`s **this viewport can itself issue**. Hand-maintained, drift-alarmed
- * (see {@link CONSOLE_ONLY_BATTLE_COMMANDS} and `commandBridge.test.ts`'s alarm) — an allowlist,
+ * (see {@link PANEL_BATTLE_COMMANDS} and `commandBridge.test.ts`'s alarm) — an allowlist,
  * never a derivation from `COMMAND_SPECS.phase` (`commandsArea.ts`'s §1 records why that field
  * misclassifies: `UseRecall` declares `phase: 'combat'` and is genuinely `MobilizeFrame`-gated).
  *
@@ -1784,7 +1784,7 @@ export const VIEWPORT_DRIVEN_BATTLE_COMMANDS: ReadonlySet<string> = new Set([
   // argument and for what C.5 must change here.
   'ChooseSkirmishTarget',
   'ChooseEndOfDestroyUnitsCasualty',
-  // Step 9 — the retreat, MOVED here from `CONSOLE_ONLY_BATTLE_COMMANDS` by Iteration 10's R.1.
+  // Step 9 — the retreat, MOVED here from `PANEL_BATTLE_COMMANDS` by Iteration 10's R.1.
   //
   // It used to be the one entry in that table whose `where` was `'map'`, on the measured grounds
   // that a retreat's destination is chosen spatially on the map and the viewport occludes the map.
@@ -1800,7 +1800,7 @@ export const VIEWPORT_DRIVEN_BATTLE_COMMANDS: ReadonlySet<string> = new Set([
   // under exactly the same condition (`legal` holds a `Retreat` for this seat), so there is no
   // window in which neither exists.
   'Retreat',
-  // Step 7's cloak-withdrawal pair, MOVED here from `CONSOLE_ONLY_BATTLE_COMMANDS` (this task).
+  // Step 7's cloak-withdrawal pair, MOVED here from `PANEL_BATTLE_COMMANDS` (this task).
   //
   // `CombatChoiceOverlay.tsx`'s header is still correct that this is NOT a unit chooser — the
   // victim is named by the SERVER (`pending.awaitingCloakWithdrawal`'s map value) and the player
@@ -1823,7 +1823,7 @@ export const VIEWPORT_DRIVEN_BATTLE_COMMANDS: ReadonlySet<string> = new Set([
   // whole answer; there is no picker/chooser hop to build, unlike R.3's retreat fast path.
   'WithdrawCloakedUnit',
   'DeclineCloakWithdrawal',
-  // ⭐ Step 2's four CARD-BEARING abilities, MOVED here from `CONSOLE_ONLY_BATTLE_COMMANDS` (the
+  // ⭐ Step 2's four CARD-BEARING abilities, MOVED here from `PANEL_BATTLE_COMMANDS` (the
   // start-of-battle ability card surface task). Maintainer report: *"in the combat ui [start-of-
   // battle abilities] should be shown in the buttonarea (which doesn't work, there are never
   // options)"* — and this table is precisely why there never were any. Nothing in the viewport
@@ -1855,12 +1855,11 @@ export const VIEWPORT_DRIVEN_BATTLE_COMMANDS: ReadonlySet<string> = new Set([
   'UseRetreatEventCard',
 ])
 
-/** Where a command this viewport cannot issue *can* be issued. Two values, because `Retreat` is the
- *  one battle command that already has a real surface elsewhere and it is **not** the console:
- *  `commandsArea.ts:231` excludes it with the reason *"BattleFrame — has its own map gesture
- *  instead"*, and that gesture is a unit drag on the map (`liveGestures.ts:323`). Telling a player
- *  to open the console for a retreat would send him to the wrong surface. */
-export type BattleCommandSurface = 'console' | 'map'
+/** Where a battle command that has no in-scene gesture is answered. `'panel'` is the combat
+ *  viewport's own decision panel (`hud/combat/CombatCommands.tsx`), which renders one button per
+ *  candidate the server offers. `'map'` is kept for a future battle command with a genuine map
+ *  destination; nothing uses it today. No battle command is ever sent to the console panel. */
+export type BattleCommandSurface = 'panel' | 'map'
 
 /**
  * Every OTHER battle command type — the deliberate-absence half of the same allowlist, with what it
@@ -1876,8 +1875,12 @@ export type BattleCommandSurface = 'console' | 'map'
  * `NotYourTurn` guard), so a viewport that named a side from that field would tell the wrong player
  * to act. The banner only ever names the *decision*, and it only ever renders it for the seat whose
  * own `legal` carries it.
+ *
+ * The label is also the heading the decision panel groups this type's buttons under, so a
+ * Use/Decline pair (`UseRecharge`/`DeclineRecharge`, the Infest Command Center pair) shares ONE
+ * label and renders as one decision with both answers beside each other.
  */
-export const CONSOLE_ONLY_BATTLE_COMMANDS: Readonly<
+export const PANEL_BATTLE_COMMANDS: Readonly<
   Record<string, { label: string; where: BattleCommandSurface }>
 > = {
   // ⚠ Step 2's four card-bearing abilities — `UseStartOfBattleAbility`, `UseConsume`,
@@ -1887,7 +1890,7 @@ export const CONSOLE_ONLY_BATTLE_COMMANDS: Readonly<
   // them and why keeping them here would have printed "use the console panel" beside a working
   // tile for the very same ability.
   // Steps 4/5 — the from-deck placement (KEY-BG-050's Cancel replacement also reaches it).
-  PlaceCombatCardFromDeck: { label: 'place a combat card from your deck', where: 'console' },
+  PlaceCombatCardFromDeck: { label: 'place a combat card from your deck', where: 'panel' },
   // Step 7's pending-decision facets (doc 01 §A.3) that stay here.
   //
   // ⚠ `ChooseSkirmishTarget` and `ChooseEndOfDestroyUnitsCasualty` USED to be in this table and
@@ -1904,29 +1907,29 @@ export const CONSOLE_ONLY_BATTLE_COMMANDS: Readonly<
   // which the overlay cannot reach until C.5 makes the staging tiles pickable. Keeping the banner
   // means such a choice always has at least one honest way out. See the step-7/8 chooser section's
   // CORRECTION item 2.
-  ChooseSplashCasualty: { label: 'choose a splash casualty', where: 'console' },
+  ChooseSplashCasualty: { label: 'choose a splash casualty', where: 'panel' },
   // Adaptive Strategy — optional to enter, REQUIRED to exit, and `pending` is null throughout.
-  UseAdaptiveStrategy: { label: 'use Adaptive Strategy', where: 'console' },
-  ChooseAdaptiveStrategyCard: { label: 'choose an Adaptive Strategy card', where: 'console' },
+  UseAdaptiveStrategy: { label: 'use Adaptive Strategy', where: 'panel' },
+  ChooseAdaptiveStrategyCard: { label: 'choose an Adaptive Strategy card', where: 'panel' },
   // ── Brood War (engine BW2–BW11) — the ten battle commands the expansion adds ────────────────
   // None has a viewport gesture, so every one of them is named by the stall banner rather than
   // leaving the bar blank at a step the player cannot otherwise get past. Labels say WHAT is owed
   // and nothing else, the same discipline the rows above follow — in particular a FORCED destroy
   // names the decision, never the side, because the ability's owner and the player who must
   // choose are opposites (this table's own header note).
-  UseGuardToken: { label: 'discard a guard token for +2 health', where: 'console' },
-  UseHeroStartOfBattleAbility: { label: 'use a hero start-of-battle ability', where: 'console' },
+  UseGuardToken: { label: 'discard a guard token for +2 health', where: 'panel' },
+  UseHeroStartOfBattleAbility: { label: 'use a hero start-of-battle ability', where: 'panel' },
   ChooseStartOfBattleForcedDestroyTarget: {
     label: 'destroy one of your own units (forced, start of battle)',
-    where: 'console',
+    where: 'panel',
   },
-  UseDefensiveModule: { label: 'switch two units between skirmishes', where: 'console' },
-  ChooseCollateralDamageTarget: { label: 'choose a Collateral Damage target', where: 'console' },
-  ChooseForcedDestroyTarget: { label: 'destroy one of your own units (forced)', where: 'console' },
-  UseRecharge: { label: 'recharge a card instead of discarding it', where: 'console' },
-  DeclineRecharge: { label: 'decline a recharge', where: 'console' },
-  UseInfestCommandCenterSwap: { label: 'infest the enemy base', where: 'console' },
-  DeclineInfestCommandCenterSwap: { label: 'decline the Infest Command Center swap', where: 'console' },
+  UseDefensiveModule: { label: 'switch two units between skirmishes', where: 'panel' },
+  ChooseCollateralDamageTarget: { label: 'choose a Collateral Damage target', where: 'panel' },
+  ChooseForcedDestroyTarget: { label: 'destroy one of your own units (forced)', where: 'panel' },
+  UseRecharge: { label: 'recharge a card instead of discarding it', where: 'panel' },
+  DeclineRecharge: { label: 'recharge a card instead of discarding it', where: 'panel' },
+  UseInfestCommandCenterSwap: { label: 'infest the enemy base', where: 'panel' },
+  DeclineInfestCommandCenterSwap: { label: 'infest the enemy base', where: 'panel' },
 
   // ⚠ `Retreat` USED to be here, and was the only `where: 'map'` row in this table. It is now in
   // `VIEWPORT_DRIVEN_BATTLE_COMMANDS` — see the comment on its entry there for why R.1 moved it.
@@ -1951,7 +1954,7 @@ export interface UndrivenBattleCommand {
  *
  * A set difference over server output, in four arms and no rules:
  *  1. in {@link VIEWPORT_DRIVEN_BATTLE_COMMANDS} ⇒ skipped; a button exists for it.
- *  2. in {@link CONSOLE_ONLY_BATTLE_COMMANDS} ⇒ **reported**, with its label and surface.
+ *  2. in {@link PANEL_BATTLE_COMMANDS} ⇒ **reported**, with its label and surface.
  *  3. classified by `commandsArea.ts` (either table) but in neither of the two above ⇒ skipped: it
  *     is a real, NON-battle command (`PassMobilizeStep`, `DeclineEventCards`, …) that has nothing
  *     to do with this bar. Without this arm every ordinary out-of-battle legal command would light
@@ -1972,7 +1975,7 @@ export function undrivenBattleCommands(legal: readonly Command[]): UndrivenBattl
     const type = c['@type']
     if (seen.has(type)) continue
     if (VIEWPORT_DRIVEN_BATTLE_COMMANDS.has(type)) continue
-    const known = CONSOLE_ONLY_BATTLE_COMMANDS[type]
+    const known = PANEL_BATTLE_COMMANDS[type]
     if (known) {
       seen.add(type)
       rows.push({ type, label: known.label, where: known.where })
@@ -1987,9 +1990,39 @@ export function undrivenBattleCommands(legal: readonly Command[]): UndrivenBattl
     }
     // Arm 4: the runtime drift escape.
     seen.add(type)
-    rows.push({ type, label: type, where: 'console' })
+    rows.push({ type, label: type, where: 'panel' })
   }
   return rows
+}
+
+/** One decision in the combat viewport's decision panel: a heading and every command the server
+ *  offers for it, each of which becomes one button. */
+export interface BattleDecisionGroup {
+  /** The heading — {@link PANEL_BATTLE_COMMANDS}' label, or the bare type for an unknown one. */
+  title: string
+  /** The offered commands in `legal` order, submitted verbatim on click. */
+  candidates: Command[]
+}
+
+/**
+ * The decision panel's content: every command {@link undrivenBattleCommands} reports, with the
+ * actual candidates kept instead of collapsed to one row per type, and grouped by heading so a
+ * Use/Decline pair lands in one group. Pure and order-preserving; reads nothing but `legal`.
+ */
+export function battleDecisionGroups(legal: readonly Command[]): BattleDecisionGroup[] {
+  const undriven = new Map(undrivenBattleCommands(legal).map((r) => [r.type, r.label]))
+  const groups = new Map<string, BattleDecisionGroup>()
+  for (const c of legal) {
+    const title = undriven.get(c['@type'])
+    if (title === undefined) continue
+    let group = groups.get(title)
+    if (!group) {
+      group = { title, candidates: [] }
+      groups.set(title, group)
+    }
+    group.candidates.push(c)
+  }
+  return [...groups.values()]
 }
 
 // ── Battle: the step-7/8 UNIT choosers (Iteration 10, milestones C.2/C.1/C.3) ──────────────────
@@ -2104,7 +2137,7 @@ export function undrivenBattleCommands(legal: readonly Command[]): UndrivenBattl
 // > §A.4's own CORRECTION, item 1). Putting the derivation in `hud/combat/` would additionally have
 // > pushed a `legal`-reading module to the wrong side of the `live/**` boundary.
 // >
-// > **2 — two entries MOVED from {@link CONSOLE_ONLY_BATTLE_COMMANDS} to
+// > **2 — two entries MOVED from {@link PANEL_BATTLE_COMMANDS} to
 // > {@link VIEWPORT_DRIVEN_BATTLE_COMMANDS}, which is the one non-additive edit in this file.**
 // > `ChooseSkirmishTarget` and `ChooseEndOfDestroyUnitsCasualty` are now genuinely driven by this
 // > viewport, so leaving them classified as console-only would have made the stall banner say
@@ -2264,7 +2297,7 @@ export function matchCombatChoice(
 // any player who is not the side `frame.pendingRetreat()` names (`:1547-1551`), so the mere
 // PRESENCE of a `Retreat` in this seat's `legal` is the server's own answer to "do I owe a
 // retreat". Reading `pending.side` and comparing it to a client-derived battle side would be the
-// `awaitingEndOfDestroyChoice` trap one facet over (this file's `CONSOLE_ONLY_BATTLE_COMMANDS`
+// `awaitingEndOfDestroyChoice` trap one facet over (this file's `PANEL_BATTLE_COMMANDS`
 // header) — and `actingBattleSide` is the wrong instrument for a resolution-phase affordance in any
 // case (`CombatChoiceOverlay.tsx`'s own gate note).
 

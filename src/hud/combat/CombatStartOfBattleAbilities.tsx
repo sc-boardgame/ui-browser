@@ -10,7 +10,7 @@
  * ## What this replaces
  *
  * Nothing — and that is the defect it exists for. Before this component the four card-bearing
- * step-2 commands were classified `CONSOLE_ONLY_BATTLE_COMMANDS` (`live/commandBridge.ts`), so no
+ * step-2 commands were classified `PANEL_BATTLE_COMMANDS` (`live/commandBridge.ts`), so no
  * gesture in the viewport could issue one, and `CombatCommands.tsx` had exactly one step-2 control
  * (Pass). The stall banner that would at least have NAMED the feature was suppressed too: that bar
  * drops console-only rows whenever `combatHasDrivableAction()` is true, and at step 2 it always is,

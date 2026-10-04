@@ -7,7 +7,7 @@
  * A maintainer report: *"in the combat ui [start-of-battle abilities] should be shown in the
  * buttonarea (which doesn't work, there are never options)"*. Measured before writing anything:
  * the defect is not a predicate slip, it is a **classification**. All four card-bearing step-2
- * commands sat in `commandBridge.ts`'s `CONSOLE_ONLY_BATTLE_COMMANDS`, so
+ * commands sat in `commandBridge.ts`'s `PANEL_BATTLE_COMMANDS`, so
  * `VIEWPORT_DRIVEN_BATTLE_COMMANDS` carried exactly one step-2 entry
  * (`PassStartOfBattleAbilities`) and `CombatCommands.tsx` rendered exactly one step-2 control
  * (Pass). There was never code that could show an ability. Worse, the fallback stall row that
