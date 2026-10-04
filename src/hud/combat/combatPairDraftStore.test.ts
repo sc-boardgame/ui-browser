@@ -4,7 +4,13 @@
  * discipline `combatDragStore.test.ts` uses for its sibling store.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
-import { draftedUnitIds, useCombatPairDraftStore } from './combatPairDraftStore'
+import type { CombatSkirmish } from '../../state/combatTypes'
+import {
+  confirmedRowCount,
+  draftedUnitIds,
+  reconcileDraftRows,
+  useCombatPairDraftStore,
+} from './combatPairDraftStore'
 
 beforeEach(() => {
   useCombatPairDraftStore.getState().clear()
@@ -147,5 +153,99 @@ describe('combatPairDraftStore — remove()', () => {
     const before = useCombatPairDraftStore.getState().rows
     useCombatPairDraftStore.getState().remove('u-1')
     expect(useCombatPairDraftStore.getState().rows).toBe(before)
+  })
+})
+
+/** A projected skirmish row — real (both halves) or padded (both `null`). */
+function sk(attackerUnit: string | null, defenderUnit: string | null): CombatSkirmish {
+  return { attackerUnit, defenderUnit } as unknown as CombatSkirmish
+}
+
+const UNITS = new Set(['a-1', 'a-2', 'a-3', 'd-1', 'd-2', 'd-3'])
+
+describe('combatPairDraftStore — confirmedRowCount()', () => {
+  it('counts the leading real rows and stops at the first padded one', () => {
+    expect(confirmedRowCount([])).toBe(0)
+    expect(confirmedRowCount([sk(null, null), sk(null, null)])).toBe(0)
+    expect(confirmedRowCount([sk('a-1', 'd-1'), sk(null, null)])).toBe(1)
+    expect(confirmedRowCount([sk('a-1', 'd-1'), sk('a-2', 'd-2')])).toBe(2)
+  })
+})
+
+describe('combatPairDraftStore — moveRow()', () => {
+  it('swaps the row into the target position', () => {
+    const { place, moveRow } = useCombatPairDraftStore.getState()
+    place(0, 'a-1', 'ATTACKER')
+    place(1, 'a-2', 'ATTACKER')
+    place(1, 'd-2', 'DEFENDER')
+    moveRow(1, 0)
+    expect(useCombatPairDraftStore.getState().rows).toEqual([
+      { attackerUnit: 'a-2', defenderUnit: 'd-2' },
+      { attackerUnit: 'a-1', defenderUnit: null },
+    ])
+  })
+
+  it('is a no-op with the same reference when row === target', () => {
+    useCombatPairDraftStore.getState().place(0, 'a-1', 'ATTACKER')
+    const before = useCombatPairDraftStore.getState().rows
+    useCombatPairDraftStore.getState().moveRow(0, 0)
+    expect(useCombatPairDraftStore.getState().rows).toBe(before)
+  })
+})
+
+describe('combatPairDraftStore — reconcileDraftRows() (issue #104)', () => {
+  it('keeps every other drafted half when one pair is confirmed — attacker first, then defender', () => {
+    // The attacker drafted all three of their own front-line units, then the defender for row 0,
+    // which submitted; the frame that confirms row 0 must leave rows 1 and 2 drafted.
+    const rows = [
+      { attackerUnit: 'a-1', defenderUnit: 'd-1' },
+      { attackerUnit: 'a-2', defenderUnit: null },
+      { attackerUnit: 'a-3', defenderUnit: null },
+    ]
+    const frame = [sk('a-1', 'd-1'), sk(null, null), sk(null, null)]
+    expect(reconcileDraftRows(rows, frame, UNITS)).toEqual([
+      { attackerUnit: null, defenderUnit: null },
+      { attackerUnit: 'a-2', defenderUnit: null },
+      { attackerUnit: 'a-3', defenderUnit: null },
+    ])
+  })
+
+  it('returns the same reference when the frame settles nothing in the draft', () => {
+    const rows = [
+      { attackerUnit: null, defenderUnit: null },
+      { attackerUnit: 'a-2', defenderUnit: null },
+    ]
+    expect(reconcileDraftRows(rows, [sk('a-1', 'd-1'), sk(null, null)], UNITS)).toBe(rows)
+  })
+
+  it('drops a half whose unit left the battle', () => {
+    const rows = [
+      { attackerUnit: 'a-1', defenderUnit: null },
+      { attackerUnit: 'a-2', defenderUnit: null },
+    ]
+    expect(reconcileDraftRows(rows, [sk(null, null), sk(null, null)], new Set(['a-2']))).toEqual([
+      { attackerUnit: null, defenderUnit: null },
+      { attackerUnit: 'a-2', defenderUnit: null },
+    ])
+  })
+
+  it('moves a half off a row the server filled to the first free row past the confirmed ones', () => {
+    // The server confirmed (a-3, d-3) at row 0, where a-1 was drafted.
+    const rows = [
+      { attackerUnit: 'a-1', defenderUnit: null },
+      { attackerUnit: 'a-2', defenderUnit: null },
+    ]
+    const frame = [sk('a-3', 'd-3'), sk(null, null), sk(null, null)]
+    expect(reconcileDraftRows(rows, frame, UNITS)).toEqual([
+      { attackerUnit: null, defenderUnit: null },
+      { attackerUnit: 'a-2', defenderUnit: null },
+      { attackerUnit: 'a-1', defenderUnit: null },
+    ])
+  })
+
+  it('hands back the hoisted empty array when nothing is left drafted', () => {
+    const empty = useCombatPairDraftStore.getState().rows
+    const rows = [{ attackerUnit: 'a-1', defenderUnit: 'd-1' }]
+    expect(reconcileDraftRows(rows, [sk('a-1', 'd-1')], UNITS)).toBe(empty)
   })
 })

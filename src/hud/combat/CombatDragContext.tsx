@@ -205,6 +205,15 @@
  * differently than the local aim, or destroyed a unit the player was mid-drag on) from leaving any
  * residue anywhere: `CombatState` is never written from here in the first place, and the draft that
  * named the old aim is gone by the time the next frame renders, regardless of whether the two agree.
+ *
+ * > **CORRECTION (issue #104) — the reseed now RECONCILES the draft while the battle is still in
+ * > `ESTABLISH_SKIRMISHES`.** Wiping it on every frame meant the frame confirming the first pair
+ * > also threw away every other drafted half, so the attacker could never place all of their own
+ * > front-line units first and the defender's after. The reseed now drops only the halves that frame
+ * > settled (a now-confirmed or vanished unit) and moves a half the server overwrote to a free row
+ * > (`reconcileDraftRows`); any other frame still clears it whole. And because `PairSkirmish`
+ * > appends, a completed row is first moved to the next confirmed row (`moveRow`) before it is
+ * > submitted, so the draft and the confirmed rows never disagree on where a pair sits.
  */
 import { useCallback, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
@@ -240,7 +249,7 @@ import {
   submitCombatUnplaceCard,
 } from '../../live/liveGestures'
 import { useCombatReseedEpoch } from '../../live/liveReact'
-import { useCombatPairDraftStore } from './combatPairDraftStore'
+import { confirmedRowCount, useCombatPairDraftStore } from './combatPairDraftStore'
 import './CombatDragContext.css'
 
 export interface CombatDragProviderProps {
@@ -366,6 +375,9 @@ function applyLiveRelease(release: CombatRelease): void {
       // would still be correct here since `place` returns void and we re-derive from `getState()`.
       const row = useCombatPairDraftStore.getState().rows[release.row]
       if (row?.attackerUnit && row?.defenderUnit) {
+        // `PairSkirmish` appends, so the pair will land at the next confirmed row — move the draft
+        // there first, so the other rows' drafted halves stay where the player put them (#104).
+        draft.moveRow(release.row, confirmedRowCount(useCombatStore.getState().skirmishes))
         submitCombatPairSkirmish(row.attackerUnit, row.defenderUnit)
       }
       break
@@ -497,9 +509,20 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
   // it just clears on every change — including the very first render, which clears an already-empty
   // draft harmlessly. In mock mode the epoch never changes (`noteCombatReseed` is only ever called
   // from the live observer), so this fires once on mount and never again.
+  //
+  // [Issue #104] A frame still in `ESTABLISH_SKIRMISHES` RECONCILES the draft instead of wiping it:
+  // only the halves that frame settled (now-confirmed or vanished units) go, so the attacker can
+  // draft every one of their own front-line units first and then the defender's, one pair landing
+  // per completed row. Any other frame — a later step, a closed battle — still clears it whole.
   const reseedEpoch = useCombatReseedEpoch()
   useEffect(() => {
-    useCombatPairDraftStore.getState().clear()
+    const combat = useCombatStore.getState()
+    const draft = useCombatPairDraftStore.getState()
+    if (!combat.open || combat.step !== 'ESTABLISH_SKIRMISHES') {
+      draft.clear()
+      return
+    }
+    draft.reconcile(combat.skirmishes, new Set(Object.keys(combat.units)))
   }, [reseedEpoch])
 
   const startDrag = useCallback(

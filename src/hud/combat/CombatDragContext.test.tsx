@@ -777,6 +777,11 @@ const LIVE_DEFENDER_UNIT: UnitId = { owner: 'p2', type: 'zerg_zergling', index: 
 
 const LIVE_ATTACKER_ID = combatUnitId(LIVE_ATTACKER_UNIT)
 const LIVE_DEFENDER_ID = combatUnitId(LIVE_DEFENDER_UNIT)
+/** A second unit per side, for the issue #104 "all of one side first" tests. */
+const LIVE_ATTACKER_UNIT_2: UnitId = { owner: 'p1', type: 'terran_marine', index: 2 }
+const LIVE_DEFENDER_UNIT_2: UnitId = { owner: 'p2', type: 'zerg_zergling', index: 3 }
+const LIVE_ATTACKER_ID_2 = combatUnitId(LIVE_ATTACKER_UNIT_2)
+const LIVE_DEFENDER_ID_2 = combatUnitId(LIVE_DEFENDER_UNIT_2)
 
 /** The `ProjectionIndex.battle` reverse lookup A.1 populates (doc 01 §A.9) — the one bridge from an
  *  opaque `CombatUnit.id` back to the wire `UnitId` every battle command names. */
@@ -794,6 +799,8 @@ function liveBattleIndex(): ProjectionIndex {
       unitIdByCombatUnitId: new Map<string, UnitId>([
         [LIVE_ATTACKER_ID, LIVE_ATTACKER_UNIT],
         [LIVE_DEFENDER_ID, LIVE_DEFENDER_UNIT],
+        [LIVE_ATTACKER_ID_2, LIVE_ATTACKER_UNIT_2],
+        [LIVE_DEFENDER_ID_2, LIVE_DEFENDER_UNIT_2],
       ]),
     },
   }
@@ -1352,7 +1359,105 @@ describe('CombatDragProvider — live mode: a reseed mid-drag (doc 01 §E.4, doc
     // aim written some other way (nothing here ever WAS written to combatStore from the drag side).
     expect(useCombatStore.getState().skirmishes[0]!.attackerUnit).toBe(LIVE_ATTACKER_ID)
     expect(useCombatStore.getState().skirmishes[0]!.defenderUnit).toBe(LIVE_DEFENDER_ID)
-    // No residue in the draft: the epoch change cleared it unconditionally.
+    // No residue in the draft: the frame confirmed the drafted unit, so reconciling dropped it.
+    expect(useCombatPairDraftStore.getState().rows).toEqual([])
+  })
+})
+
+describe("CombatDragProvider — live mode: all attacker units first, then the defender's (issue #104)", () => {
+  afterEach(resetLiveCombatState)
+
+  const pair = (attackerUnit: UnitId, defenderUnit: UnitId): Command =>
+    wireCmd({ '@type': 'PairSkirmish', player: 'p1', order: 'o1', attackerUnit, defenderUnit })
+  const payload = (unitId: string): CombatUnitDragPayload => ({
+    kind: 'combatUnit',
+    unitId,
+    from: { kind: 'staging' },
+    unitDefId: 'MARINE',
+    color: '#fff',
+  })
+  const drop = (unitId: string, row: number) => {
+    vi.mocked(resolveCombatRelease).mockReturnValueOnce({ kind: 'pair', unitId, row })
+    act(() => api!.startDrag(payload(unitId), 10, 20))
+    act(() => window.dispatchEvent(new PointerEvent('pointerup', { clientX: 5, clientY: 5 })))
+  }
+  const twoByTwo = (skirmishes: CombatSkirmish[]) =>
+    liveCombatState({
+      units: {
+        [LIVE_ATTACKER_ID]: unit(LIVE_ATTACKER_ID, 'p1'),
+        [LIVE_ATTACKER_ID_2]: unit(LIVE_ATTACKER_ID_2, 'p1'),
+        [LIVE_DEFENDER_ID]: unit(LIVE_DEFENDER_ID, 'p2'),
+        [LIVE_DEFENDER_ID_2]: unit(LIVE_DEFENDER_ID_2, 'p2'),
+      },
+      skirmishes,
+    })
+
+  it('a confirmed pair keeps the other drafted attacker units, and the second pair still submits', async () => {
+    const legal = [
+      pair(LIVE_ATTACKER_UNIT, LIVE_DEFENDER_UNIT),
+      pair(LIVE_ATTACKER_UNIT, LIVE_DEFENDER_UNIT_2),
+      pair(LIVE_ATTACKER_UNIT_2, LIVE_DEFENDER_UNIT),
+      pair(LIVE_ATTACKER_UNIT_2, LIVE_DEFENDER_UNIT_2),
+    ]
+    useCombatStore.getState().openCombat(twoByTwo([skirmish(), skirmish()]))
+    const { session, submit } = recordingSession()
+    seedLiveBattle(legal)
+    setLiveSession(session)
+    mount()
+
+    // Both of the attacker's own front-line units first.
+    drop(LIVE_ATTACKER_ID, 0)
+    drop(LIVE_ATTACKER_ID_2, 1)
+    expect(submit).not.toHaveBeenCalled()
+
+    // Then a defender unit against the SECOND row: the server appends it as skirmish 0, so the
+    // draft moves that row up to where it will land.
+    drop(LIVE_DEFENDER_ID_2, 1)
+    await Promise.resolve()
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(legal[3])
+    expect(useCombatPairDraftStore.getState().rows).toEqual([
+      { attackerUnit: LIVE_ATTACKER_ID_2, defenderUnit: LIVE_DEFENDER_ID_2 },
+      { attackerUnit: LIVE_ATTACKER_ID, defenderUnit: null },
+    ])
+
+    // The frame confirming that pair lands — the other drafted attacker unit survives it.
+    act(() => {
+      noteCombatReseed()
+      useCombatStore
+        .getState()
+        .openCombat(
+          twoByTwo([
+            skirmish({ attackerUnit: LIVE_ATTACKER_ID_2, defenderUnit: LIVE_DEFENDER_ID_2 }),
+            skirmish(),
+          ]),
+        )
+    })
+    expect(useCombatPairDraftStore.getState().rows).toEqual([
+      { attackerUnit: null, defenderUnit: null },
+      { attackerUnit: LIVE_ATTACKER_ID, defenderUnit: null },
+    ])
+
+    // The remaining defender unit completes the remaining row.
+    drop(LIVE_DEFENDER_ID, 1)
+    await Promise.resolve()
+    expect(submit).toHaveBeenCalledTimes(2)
+    expect(submit.mock.calls[1]![0]).toBe(legal[0])
+  })
+
+  it('a frame past ESTABLISH_SKIRMISHES still clears the whole draft', () => {
+    useCombatStore.getState().openCombat(twoByTwo([skirmish(), skirmish()]))
+    seedLiveBattle([pair(LIVE_ATTACKER_UNIT, LIVE_DEFENDER_UNIT)])
+    mount()
+    drop(LIVE_ATTACKER_ID, 0)
+    expect(useCombatPairDraftStore.getState().rows).toHaveLength(1)
+
+    act(() => {
+      noteCombatReseed()
+      useCombatStore
+        .getState()
+        .openCombat({ ...twoByTwo([skirmish(), skirmish()]), step: 'ASSIGN_SUPPORT' })
+    })
     expect(useCombatPairDraftStore.getState().rows).toEqual([])
   })
 })

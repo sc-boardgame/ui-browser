@@ -69,8 +69,16 @@
  * > once the draft became visible: re-aiming an already-drafted unit at a second row used to leave a
  * > stale duplicate half behind at the first (harmless while invisible; a real double-render once
  * > rendered). See `place`'s own doc comment.
+ *
+ * > **CORRECTION (issue #104) — a reseed no longer clears this store unconditionally.** While the
+ * > battle is still in `ESTABLISH_SKIRMISHES`, `CombatDragContext.tsx` calls {@link
+ * > reconcileDraftRows} (via `reconcile`) instead, which drops only what the new frame settled, so
+ * > the rest of a half-built arrangement survives each confirmed pair. `clear()` remains for any
+ * > frame past that step.
  */
 import { create } from 'zustand'
+
+import type { CombatSkirmish } from '../../state/combatTypes'
 
 /** One padded front-line row's local aim — never a board fact (see this file's header). */
 export interface CombatPairDraftRow {
@@ -104,8 +112,19 @@ export interface CombatPairDraftState {
    *  new `rows` reference, when `unitId` is not drafted anywhere (the same no-op-when-unchanged
    *  discipline `combatDragStore.setHoveredSlotId` documents). */
   remove: (unitId: string) => void
-  /** Full reset, back to the hoisted empty array (see this file's header). `CombatDragContext.tsx`
-   *  calls this on every `useCombatReseedEpoch()` change — the store's ONLY clear trigger. */
+  /**
+   * Move `row`'s draft to `target` (swapping with whatever `target` held), so a row about to be
+   * submitted sits where the server will put it. `PairSkirmish` APPENDS a skirmish (the row index
+   * is not on the wire), so the confirmed pair lands at {@link confirmedRowCount}, not at the
+   * padded row the player happened to complete first. A no-op, with no new `rows` reference, when
+   * `row === target`.
+   */
+  moveRow: (row: number, target: number) => void
+  /** Reconcile with a fresh frame instead of wiping (issue #104) — see {@link reconcileDraftRows}.
+   *  `CombatDragContext.tsx` calls this on every `useCombatReseedEpoch()` change. */
+  reconcile: (skirmishes: CombatSkirmish[], unitIds: ReadonlySet<string>) => void
+  /** Full reset, back to the hoisted empty array (see this file's header) — for a frame that has
+   *  left `ESTABLISH_SKIRMISHES` (or closed the battle), where no draft can survive. */
   clear: () => void
 }
 
@@ -151,8 +170,104 @@ export const useCombatPairDraftStore = create<CombatPairDraftState>((set, get) =
     if (changed) set({ rows: next })
   },
 
+  moveRow: (row, target) => {
+    if (row === target) return
+    const next = get().rows.slice()
+    while (next.length <= Math.max(row, target)) next.push(emptyRow())
+    const moved = next[row]!
+    next[row] = next[target]!
+    next[target] = moved
+    set({ rows: next })
+  },
+
+  reconcile: (skirmishes, unitIds) => {
+    const current = get().rows
+    const next = reconcileDraftRows(current, skirmishes, unitIds)
+    if (next !== current) set({ rows: next })
+  },
+
   clear: () => set({ rows: EMPTY_ROWS }),
 }))
+
+/**
+ * How many leading rows of a projected `skirmishes` list are real, server-confirmed pairs. The live
+ * projection pads the list with fully-empty rows after the real ones (`projectBattle.ts`'s padding
+ * note), so this is the index of the first fully-empty row — where the next `PairSkirmish` lands.
+ */
+export function confirmedRowCount(skirmishes: CombatSkirmish[]): number {
+  const firstEmpty = skirmishes.findIndex(
+    (sk) => sk.attackerUnit === null && sk.defenderUnit === null,
+  )
+  return firstEmpty === -1 ? skirmishes.length : firstEmpty
+}
+
+/**
+ * The draft as it should stand after a fresh frame (issue #104: "it is still not possible to first
+ * place all frontline units of the first player and then the frontline units of the second
+ * player"). The store used to be wiped on EVERY accepted frame, so the first completed pair's frame
+ * threw away every other row's drafted half — placing all of the attacker's units first and then
+ * the defender's could never work past the first pair. Now a frame only removes what it actually
+ * settles:
+ *
+ *  - a half whose unit is now confirmed in some skirmish (the pair that just landed), or that is no
+ *    longer in the battle at all, is dropped;
+ *  - a half left on a row the server has since filled on that side (a pair landed somewhere the
+ *    local aim did not expect) moves to the first row past the confirmed ones that is free on its
+ *    side, so it stays visible and droppable rather than hiding under a confirmed unit.
+ *
+ * Returns `rows` itself (same reference) when nothing changes, and {@link EMPTY_ROWS} when nothing
+ * is left drafted (H3).
+ */
+export function reconcileDraftRows(
+  rows: CombatPairDraftRow[],
+  skirmishes: CombatSkirmish[],
+  unitIds: ReadonlySet<string>,
+): CombatPairDraftRow[] {
+  if (rows.length === 0) return rows
+  const confirmedRows = confirmedRowCount(skirmishes)
+  const confirmed = new Set<string>()
+  for (const sk of skirmishes) {
+    if (sk.attackerUnit !== null) confirmed.add(sk.attackerUnit)
+    if (sk.defenderUnit !== null) confirmed.add(sk.defenderUnit)
+  }
+  const keep = (id: string | null): string | null =>
+    id !== null && unitIds.has(id) && !confirmed.has(id) ? id : null
+  const next = rows.map((r) => ({
+    attackerUnit: keep(r.attackerUnit),
+    defenderUnit: keep(r.defenderUnit),
+  }))
+
+  const sides = ['attackerUnit', 'defenderUnit'] as const
+  for (const side of sides) {
+    for (let row = 0; row < next.length; row++) {
+      const id = next[row]![side]
+      if (id === null) continue
+      const occupied = row < skirmishes.length && skirmishes[row]![side] !== null
+      if (!occupied) continue
+      next[row]![side] = null
+      let target = confirmedRows
+      while (target < next.length && next[target]![side] !== null) target++
+      while (next.length <= target) next.push(emptyRow())
+      next[target]![side] = id
+    }
+  }
+
+  while (
+    next.length > 0 &&
+    next[next.length - 1]!.attackerUnit === null &&
+    next[next.length - 1]!.defenderUnit === null
+  ) {
+    next.pop()
+  }
+  if (next.length === 0) return EMPTY_ROWS
+  const unchanged =
+    next.length === rows.length &&
+    next.every(
+      (r, i) =>
+        r.attackerUnit === rows[i]!.attackerUnit && r.defenderUnit === rows[i]!.defenderUnit,
+    )
+  return unchanged ? rows : next
+}
 
 /**
  * Every unit id currently drafted, either half — a pure read, no store dependency of its own beyond
