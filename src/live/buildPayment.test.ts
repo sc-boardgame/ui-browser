@@ -4,7 +4,7 @@ import { planetId } from '../engine/types'
 import type { ResourceCardState, ResourceCost } from '../engine/types'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
-import { selectConstructionPayment, stagedToPaymentWire } from './buildPayment'
+import { collapsePaymentVariants, selectConstructionPayment, stagedToPaymentWire } from './buildPayment'
 import { EMPTY_PAYMENT, paymentOf } from 'sc-console/core'
 
 const AREA_1: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
@@ -314,7 +314,7 @@ describe('selectConstructionPayment — SPO-BG-060 candidate selection (issue #9
   })
 
   it('three candidates (not a clean discounted/non-discounted pair) are left unresolved — chosen is undefined', () => {
-    const extra = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
+    const extra = cmd({ '@type': 'BuildUnit', player: 'raynor', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT, useSpecialDiscount: false, destroys: [1] })
     const result = selectConstructionPayment([plain, extra, discounted], {}, CARDS, COST, makeIndex())
     expect(result.chosen).toBeUndefined()
   })
@@ -389,5 +389,75 @@ describe('stagedToPaymentWire — marked resource tokens (RES-BW-105)', () => {
   it('counts marked tokens as available when the staging falls short', () => {
     const result = stagedToPaymentWire({ 'token:gas': 1 }, CARDS, { crystal: 1, gas: 2 }, makeIndex())
     expect(result).toEqual({ kind: 'insufficient', needed: { crystal: 1, gas: 2 }, available: { crystal: 0, gas: 1 } })
+  })
+})
+
+// ── sc-boardgame/ui-browser#134: no "pay with a worker or a resource token" menu ──────────────
+//
+// While a player holds a resource token of a type a cost charges for, the engine offers every
+// construction twice (`RES-BW-105`, `LegalCommandGenerator.paymentOptions`/`pricings`): paid by
+// workers alone, and token-assisted. The staged payment replaces either one, spending exactly the
+// tokens marked in the resource overview, so the pair must never surface as a choice.
+describe('collapsePaymentVariants / selectConstructionPayment — worker-paid vs token-assisted (#134)', () => {
+  const workerPaid = cmd({
+    '@type': 'BuildUnit',
+    player: 'raynor',
+    unit: 'marine',
+    areaIndex: 0,
+    payment: paymentOf([{ key: AREA_1, value: 1 }]),
+    useSpecialDiscount: false,
+  })
+  const tokenAssisted = cmd({
+    '@type': 'BuildUnit',
+    player: 'raynor',
+    unit: 'marine',
+    areaIndex: 0,
+    payment: paymentOf([], [{ key: 'MINERAL', value: 1 }]),
+    useSpecialDiscount: false,
+  })
+  const ONE_MINERAL: ResourceCost = { crystal: 1, gas: 0 }
+
+  it('collapses candidates that differ only in payment, keeping the first (the engine\'s worker-only one)', () => {
+    expect(collapsePaymentVariants([workerPaid, tokenAssisted])).toEqual([workerPaid])
+    expect(collapsePaymentVariants([workerPaid, tokenAssisted])[0]).toBe(workerPaid)
+  })
+
+  it('keeps candidates apart when any other field differs', () => {
+    const discounted = cmd({ ...(tokenAssisted as object), useSpecialDiscount: true })
+    const otherArea = cmd({ ...(tokenAssisted as object), areaIndex: 1 })
+    expect(collapsePaymentVariants([workerPaid, discounted, otherArea])).toEqual([workerPaid, discounted, otherArea])
+  })
+
+  it('a worker-paid/token-assisted pair is resolved, never left to the chooser — a marked token pays', () => {
+    const result = selectConstructionPayment([workerPaid, tokenAssisted], { 'token:crystal': 1 }, CARDS, ONE_MINERAL, makeIndex())
+    expect(result.chosen).toBeDefined()
+    expect(result.composition).toEqual({
+      kind: 'ok',
+      wire: paymentOf([], [{ key: 'MINERAL', value: 1 }]),
+      spent: { 'token:crystal': 1 },
+    })
+  })
+
+  it('with no token marked the same pair is paid by the staged workers alone — no token is spent', () => {
+    const result = selectConstructionPayment([workerPaid, tokenAssisted], { 'res-tarsonis-1': 1 }, CARDS, ONE_MINERAL, makeIndex())
+    expect(result.chosen).toBeDefined()
+    expect(result.composition).toEqual({
+      kind: 'ok',
+      wire: paymentOf([{ key: AREA_1, value: 1 }]),
+      spent: { 'res-tarsonis-1': 1 },
+    })
+  })
+
+  it('the pair alongside a special order\'s discounted pair still resolves as one discount pair', () => {
+    const discountedWorker = cmd({ ...(workerPaid as object), useSpecialDiscount: true, payment: EMPTY_PAYMENT })
+    const discountedToken = cmd({ ...(tokenAssisted as object), useSpecialDiscount: true, payment: EMPTY_PAYMENT })
+    const result = selectConstructionPayment(
+      [workerPaid, tokenAssisted, discountedWorker, discountedToken],
+      { 'res-tarsonis-1': 1 },
+      CARDS,
+      ONE_MINERAL,
+      makeIndex(),
+    )
+    expect(result.chosen).toBe(workerPaid)
   })
 })

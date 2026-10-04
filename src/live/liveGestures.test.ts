@@ -2540,7 +2540,8 @@ describe('submitPurchaseTechnologyPlacement (doc 10 §6)', () => {
   it('>1 candidate for one name → the chooser, and nothing submitted', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
-    useLiveStore.getState().setLegal([offeredTech('Stim Packs'), offeredTech('Stim Packs')], 1, 'p1')
+    const otherOrder = cmd({ ...(offeredTech('Stim Packs') as object), order: { ...researchOrder, index: 1 } })
+    useLiveStore.getState().setLegal([offeredTech('Stim Packs'), otherOrder], 1, 'p1')
 
     const out = await submitPurchaseTechnologyPlacement('Stim Packs', {}, ZERO_COST)
 
@@ -5517,5 +5518,127 @@ describe('submitUnitDrop — RelocateUnitsChoice (Iteration 12, M7 — Surprise 
     const request = useChooserStore.getState().request
     expect(request?.candidates).toHaveLength(2)
     expect(request?.candidates.map((c) => c['@type']).sort()).toEqual(['MoveUnit', 'PlayEventCard'])
+  })
+})
+
+// ── sc-boardgame/ui-browser#134: no "pay with a worker or a resource token" menu ──────────────
+//
+// With a resource token in hand the engine offers each purchase twice — paid by workers, and
+// token-assisted (`RES-BW-105`). That pair opened the chooser ("... (paying with 1 mineral token)"),
+// so the token marking in the resource overview did nothing. The staged payment decides instead:
+// a marked token pays, an unmarked one is never spent.
+describe('payment pairs never open the chooser (#134)', () => {
+  const ONE_MINERAL: ResourceCost = { crystal: 1, gas: 0 }
+  const workerPaidMarine = cmd({
+    '@type': 'BuildUnit',
+    player: 'p1',
+    unit: 'marine',
+    areaIndex: 1,
+    payment: paymentOf([{ key: AREA_CARD, value: 1 }]),
+    destroys: [],
+    useSpecialDiscount: false,
+  })
+  const tokenAssistedMarine = cmd({
+    ...(workerPaidMarine as object),
+    payment: paymentOf([], [{ key: 'MINERAL', value: 1 }]),
+  })
+  const workerPaidTech = cmd({
+    ...(offeredTech('Stim Packs') as object),
+    payment: paymentOf([{ key: AREA_CARD, value: 1 }]),
+  })
+  const tokenAssistedTech = cmd({
+    ...(offeredTech('Stim Packs') as object),
+    payment: paymentOf([], [{ key: 'MINERAL', value: 1 }]),
+  })
+
+  beforeEach(() => {
+    useChooserStore.getState().close()
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+    useLiveStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
+    setLiveSession(null)
+    seedResourceCard()
+  })
+
+  it('a build with a MARKED token submits once, paying with that token', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([workerPaidMarine, tokenAssistedMarine], 1, 'p1')
+
+    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'token:crystal': 1 }, ONE_MINERAL)
+
+    expect(useChooserStore.getState().request).toBeNull()
+    expect(out).toEqual({ kind: 'ok', spent: { 'token:crystal': 1 } })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect((submit.mock.calls[0]![0] as { payment: unknown }).payment).toEqual(
+      paymentOf([], [{ key: 'MINERAL', value: 1 }]),
+    )
+  })
+
+  it('a build with NO token marked submits once, paying with the staged workers only', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    useLiveStore.getState().setLegal([workerPaidMarine, tokenAssistedMarine], 1, 'p1')
+
+    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 1 }, ONE_MINERAL)
+
+    expect(useChooserStore.getState().request).toBeNull()
+    expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect((submit.mock.calls[0]![0] as { payment: unknown }).payment).toEqual(
+      paymentOf([{ key: AREA_CARD, value: 1 }]),
+    )
+  })
+
+  it('a technology purchase with a marked token submits once, paying with that token', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection({} as unknown as WirePlayerView, indexWithCard())
+    useLiveStore.getState().setLegal([workerPaidTech, tokenAssistedTech], 1, 'p1')
+
+    const out = await submitPurchaseTechnologyPlacement('Stim Packs', { 'token:crystal': 1 }, ONE_MINERAL)
+
+    expect(useChooserStore.getState().request).toBeNull()
+    expect(out).toEqual({ kind: 'ok', spent: { 'token:crystal': 1 } })
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect((submit.mock.calls[0]![0] as { payment: unknown }).payment).toEqual(
+      paymentOf([], [{ key: 'MINERAL', value: 1 }]),
+    )
+  })
+
+  it('a genuine ambiguity (two destroy sets) lists each choice once, not once per payment twin', async () => {
+    const { session } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
+    const archon = (destroys: number[], payment: unknown) =>
+      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'archon', areaIndex: 1, payment, destroys })
+    const workers = paymentOf([{ key: AREA_CARD, value: 1 }])
+    const token = paymentOf([], [{ key: 'MINERAL', value: 1 }])
+    useLiveStore
+      .getState()
+      .setLegal([archon([0], workers), archon([0], token), archon([1], workers), archon([1], token)], 1, 'p1')
+
+    void submitBuildPlacement('archon', 'tarsonis', 1, { 'token:crystal': 1 }, ONE_MINERAL)
+
+    await vi.waitFor(() => expect(useChooserStore.getState().request).not.toBeNull())
+    const rows = useChooserStore.getState().request!.candidates as unknown as { destroys: number[]; payment: unknown }[]
+    expect(rows.map((r) => r.destroys)).toEqual([[0], [1]])
+    expect(rows.every((r) => JSON.stringify(r.payment) === JSON.stringify(token))).toBe(true)
+    useChooserStore.getState().close()
+  })
+
+  it('a build-tile drop submits the worker-paid candidate, never the chooser', async () => {
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
+    useLiveStore.getState().setLegal([workerPaidMarine, tokenAssistedMarine], 1, 'p1')
+
+    submitBuildDrop('marine', 'tarsonis', 1)
+
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
+    expect(submit.mock.calls[0]![0]).toBe(workerPaidMarine)
+    expect(useChooserStore.getState().request).toBeNull()
   })
 })

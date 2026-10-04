@@ -200,6 +200,33 @@ export interface ConstructionPaymentSelection<T> {
   composition: PaymentComposition
 }
 
+/**
+ * (sc-boardgame/ui-browser#134) Collapse candidates that differ ONLY in their `payment`, keeping
+ * the first of each. Under Brood War the engine offers every construction/purchase twice while the
+ * player holds a resource token of a type the cost charges for (`RES-BW-105`, `rulesEngine`'s
+ * `LegalCommandGenerator.paymentOptions`/`pricings`): once paid by workers alone, once
+ * token-assisted. That pair is not a choice the player makes from a menu: every payment-bearing
+ * gesture REPLACES the offered payment with the one composed from the staging
+ * (`stagedToPaymentWire`, which spends exactly the tokens marked in the resource overview), so the
+ * two candidates are the same command once submitted. Left uncollapsed they read as a genuine
+ * ambiguity and opened the "worker or resource token" chooser, making the token marking pointless.
+ *
+ * Any field other than `payment` still tells candidates apart (`useSpecialDiscount`, `destroys`,
+ * the area, ...), so a genuine ambiguity is never hidden. Order is preserved.
+ */
+export function collapsePaymentVariants<T extends Command>(candidates: readonly T[]): T[] {
+  const seen = new Set<string>()
+  const kept: T[] = []
+  for (const c of candidates) {
+    const { payment: _payment, ...rest } = c as T & { payment?: unknown }
+    const key = JSON.stringify(rest)
+    if (seen.has(key)) continue
+    seen.add(key)
+    kept.push(c)
+  }
+  return kept
+}
+
 function claimsSpecialDiscount(c: unknown): boolean {
   return (c as { useSpecialDiscount?: boolean }).useSpecialDiscount === true
 }
@@ -207,18 +234,21 @@ function claimsSpecialDiscount(c: unknown): boolean {
 /**
  * Choose which of 1–2 same-build candidates to submit (see this section's header for the full
  * rule and the `rulesEngine` citations backing it), and compose the wire payment for it out of the
- * currently staged workers. `candidates` must already be narrowed to ONE structural match (same
+ * currently staged workers. `offered` must already be narrowed to ONE structural match (same
  * `unit`+`areaIndex`, same `route`, same `upgrade`, same Base area — whatever `commandBridge.ts`'s
- * matcher for that command type filters on) — this function only ever discriminates on
+ * matcher for that command type filters on) — beyond collapsing candidates that differ only in
+ * `payment` ({@link collapsePaymentVariants}), this function only ever discriminates on
  * `useSpecialDiscount`, never on any other field.
  */
 export function selectConstructionPayment<T extends Command>(
-  candidates: readonly T[],
+  offered: readonly T[],
   staged: Readonly<Record<string, number>>,
   cards: readonly ResourceCardState[],
   cost: ResourceCost,
   index: ProjectionIndex,
 ): ConstructionPaymentSelection<T> {
+  // A worker-paid/token-assisted pair is one build: the staged payment replaces either (#134).
+  const candidates = collapsePaymentVariants(offered)
   if (candidates.length === 0) {
     // Defensive only — every real call site already checks `candidates.length === 0` itself
     // before ever calling this. Kept total (never throws) rather than assuming a caller's guard.

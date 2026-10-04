@@ -37,7 +37,7 @@ import { useLiveStore } from './liveStore'
 import { getLiveSession } from './sessionRegistry'
 import { uiToEnginePlanetId } from './projection/planetIdMap'
 import { uiRaceToWireRace } from './projection/projectCatalog'
-import { selectConstructionPayment, stagedToPaymentWire } from './buildPayment'
+import { collapsePaymentVariants, selectConstructionPayment, stagedToPaymentWire } from './buildPayment'
 import {
   cardFundedBuildingOrModuleChoiceIn,
   cardFundedTechnologyChoiceIn,
@@ -314,7 +314,10 @@ function chooseConstruction(
     reportOutcome(outcome)
     return Promise.resolve(outcome)
   }
-  const paid = candidates.map((c) => ('payment' in c ? { ...c, payment: composition.wire } : c))
+  // Worker-paid/token-assisted twins become identical once the staged payment replaces theirs (#134).
+  const paid = collapsePaymentVariants(candidates).map((c) =>
+    'payment' in c ? { ...c, payment: composition.wire } : c,
+  )
   return new Promise((resolve) => {
     openChooser(paid, undefined, undefined, undefined, {
       onPick: (cmd) => {
@@ -853,11 +856,9 @@ export function submitBuildDrop(
 ): void {
   const { legal, wireView } = useLiveStore.getState()
   if (!legal || !wireView) return
-  const { candidates } = matchBuildUnitDrop(legal, wireView, {
-    unitDefId,
-    toUiPlanetId,
-    toAreaIndex,
-  })
+  const candidates = collapsePaymentVariants(
+    matchBuildUnitDrop(legal, wireView, { unitDefId, toUiPlanetId, toAreaIndex }).candidates,
+  )
   if (candidates.length === 0) return
   if (candidates.length === 1) {
     void submitAndReport(candidates[0]!)
@@ -1314,7 +1315,8 @@ export async function submitPurchaseTechnologyPlacement(
   const { legal, index } = useLiveStore.getState()
   if (!session || !legal || !index) return { kind: 'error', message: 'not connected' }
 
-  const { candidates } = matchPurchaseTechnology(legal, { technologyId })
+  // A worker-paid/token-assisted pair is one purchase: the staged payment replaces either (#134).
+  const candidates = collapsePaymentVariants(matchPurchaseTechnology(legal, { technologyId }).candidates)
   if (candidates.length === 0) {
     const outcome: SubmitOutcome = {
       kind: 'error',
