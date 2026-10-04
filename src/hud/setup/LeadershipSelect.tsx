@@ -19,11 +19,12 @@
  *
  * `onCommit(card, draft)` → `live/liveGestures.ts`'s `handleLeadershipCardCommit`; `false` means
  * nothing was sent and the guard drops. `draft` is the selected card's resolution, composed in its
- * in-card editor (`LeadershipResolutionEditor.tsx`): Storage Facilities' mandatory token split,
- * Emperor Arcturus I's optional powers, the Zerg Stage III cards' offered target (`TargetEditor` —
+ * editor (`LeadershipResolutionEditor.tsx`, shown beside Commit — see `composerFor`): Storage
+ * Facilities' mandatory token split, Emperor Arcturus I's optional powers, the Zerg Stage III cards' offered target (`TargetEditor` —
  * Teeming Spawn's build planet among them); `undefined` for every other card.
  */
 import { useEffect, useState } from 'react'
+import type { CSSProperties } from 'react'
 import type { Catalog, Faction } from '../../engine/types'
 import type { LeadershipChoiceInfo } from '../../live/setupLeadership'
 import type {
@@ -129,9 +130,12 @@ export function LeadershipSelect({
     ? commitDraftFor(selected, tokenMineral, arcturus, targets !== undefined, pickedTarget)
     : undefined
 
-  /** The selected card's in-card editor, if its commit carries a resolution. */
-  const composerFor = (card: (typeof cards)[number]) => {
-    if (card.key !== selected?.key || committed) return undefined
+  /** The selected card's resolution editor, if its commit carries one. It renders in the
+   *  non-scrolling actions row beside Commit, never under the card: the card row is sized to the
+   *  viewport height and clips its overflow, so on a phone in landscape an editor in the card's
+   *  caption sat below the visible area and the choice could not be made (ui-browser #133). */
+  const composerFor = (card: (typeof cards)[number] | null) => {
+    if (card === null || committed) return undefined
     if (draft?.kind === 'tokens') {
       return (
         <TokenSplitEditor
@@ -149,6 +153,8 @@ export function LeadershipSelect({
     }
     return undefined
   }
+
+  const composer = composerFor(selected)
 
   useEffect(() => {
     if (!submitting) return
@@ -244,12 +250,19 @@ export function LeadershipSelect({
               onSelect={() => point(card.key)}
               reading={reading === card.key}
               onToggleRead={() => setReading((open) => (open === card.key ? null : card.key))}
-              composer={composerFor(card)}
             />
           ))}
         </div>
       )}
       <div className="leadership-select__actions">
+        {selected && composer && (
+          <div
+            className="leadership-select__composer"
+            style={{ '--lead-card-accent': accent } as CSSProperties}
+          >
+            {composer}
+          </div>
+        )}
         {!committed && roster.awaitingMe && (
           <button
             type="button"

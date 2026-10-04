@@ -545,8 +545,19 @@
 }
 .leadership-select__actions {
   display: flex;
+  align-items: flex-end;
   justify-content: flex-end;
+  gap: var(--fp-gap);
   flex: 0 0 auto;
+}
+/* The selected card's resolution editor (`LeadershipResolutionEditor.tsx`) — here, in the row that
+   never scrolls, so it is on screen whatever the card row clips (ui-browser #133). */
+.leadership-select__composer {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.leadership-select__composer .lead-card__composer {
+  margin-top: 0;
 }
 
 /* ── phone (see `hud/common/phoneViewport.ts` for the one threshold) ───────────────────────── */
@@ -644,6 +655,9 @@
   .leadership-select__cards {
     justify-content: flex-start;
     scroll-snap-type: x mandatory;
+  }
+  .leadership-select__actions .faction-picker__action {
+    flex: 1 1 0;
   }
   .leadership-select__seat-slot,
   .leadership-select__seat-card .hud-card,

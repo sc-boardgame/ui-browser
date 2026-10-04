@@ -1,7 +1,8 @@
 /**
- * LeadershipResolutionEditor — the in-card editors for the two Stage I cards whose commit carries
- * an extra choice (`LeadershipCardResolution`, api-reference §8.2), shown under the SELECTED card on
- * `LeadershipSelect`:
+ * LeadershipResolutionEditor — the editors for the Leadership cards whose commit carries an extra
+ * choice (`LeadershipCardResolution`, api-reference §8.2), shown for the SELECTED card in
+ * `LeadershipSelect`'s actions row beside Commit (never under the card, where the clipped card row
+ * hid it on a phone — ui-browser #133):
  *  - `TokenSplitEditor` — Storage Facilities' mandatory game-start grant, split mineral/gas;
  *  - `TargetEditor` — the Zerg Stage III cards' target, one of the candidates the server offers
  *    (Teeming Spawn's / Subtle Influence's planet, The Swarm Flies' transports);
@@ -9,7 +10,7 @@
  *    planets, and/or hand the first-player token to another seat.
  * Controlled and presentation-only; the draft each one yields is `leadershipChoiceModel.ts`'s, and
  * the command is built in `live/leadershipResolution.ts`. Clicks and keys stop here so they never
- * reach the card's own radio wrapper (Enter/Space there would re-select instead of acting).
+ * reach an ancestor's handler (Enter/Space on a card's radio wrapper re-selects instead of acting).
  */
 import type { ReactNode, SyntheticEvent } from 'react'
 import type { ArcturusOptions, OfferedResolutionChoice } from '../../live/leadershipResolution'

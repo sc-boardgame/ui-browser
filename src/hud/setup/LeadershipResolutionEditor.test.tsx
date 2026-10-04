@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /**
- * The in-card resolution editors on the Leadership picker, driven through the real
- * `<FactionPicker>`: Storage Facilities' mandatory token split and Emperor Arcturus I's optional
- * powers are composed on the selected card and committed straight to the session — nothing is
- * left for the console.
+ * The resolution editors on the Leadership picker, driven through the real `<FactionPicker>`:
+ * Storage Facilities' mandatory token split and Emperor Arcturus I's optional powers are composed
+ * for the selected card and committed straight to the session — nothing is left for the console.
+ * The editor lives in the actions row beside Commit, never inside the card row: that row is sized
+ * to the viewport and clips, which hid the token split on a phone (ui-browser #133).
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -165,6 +166,12 @@ afterEach(() => {
 
 const leadCard = (key: string) => document.querySelector<HTMLElement>(`[data-card-key="${key}"]`)!
 const commit = () => document.querySelector<HTMLButtonElement>('.faction-picker__action')!
+/** The selected card's editor — wherever it is, there is exactly one. */
+const composer = () => {
+  const all = document.querySelectorAll<HTMLElement>('.lead-card__composer')
+  expect(all).toHaveLength(1)
+  return all[0]!
+}
 const click = (el: HTMLElement) => act(() => el.click())
 function choose(select: HTMLSelectElement, value: string) {
   act(() => {
@@ -176,7 +183,7 @@ function choose(select: HTMLSelectElement, value: string) {
 describe('Storage Facilities — the mandatory token split', () => {
   it('opens on the selected card, starts all mineral, and commits the composed split', async () => {
     click(leadCard('RAYNOR|I|1'))
-    const editor = leadCard('RAYNOR|I|1').querySelector('.lead-card__composer')!
+    const editor = composer()!
     expect(editor.textContent).toContain('Take 3 resource tokens')
     expect(editor.querySelector('[aria-label="Minerals"]')?.textContent).toBe('3')
     expect(editor.querySelector('[aria-label="Gas"]')?.textContent).toBe('0')
@@ -206,17 +213,43 @@ describe('Storage Facilities — the mandatory token split', () => {
   })
 })
 
+describe('the editor is always on screen (ui-browser #133)', () => {
+  // A phone in landscape: the card row is as tall as the room allows and clips its overflow, so
+  // anything under a card's face sat below the fold — the reporter could not change the split and
+  // committed the default all-mineral one. jsdom has no layout, so the contract is structural: the
+  // editor renders in the non-scrolling actions row beside Commit, never inside the card row.
+  for (const [name, key] of [
+    ['Storage Facilities', 'RAYNOR|I|1'],
+    ['Emperor Arcturus I', 'RAYNOR|I|0'],
+  ] as const) {
+    it(`${name}: the editor sits beside Commit, outside the clipped card row`, () => {
+      click(leadCard(key))
+      const editor = composer()
+      expect(editor.closest('.leadership-select__cards')).toBeNull()
+      expect(editor.closest('.leadership-select__actions')).toBe(
+        commit().closest('.leadership-select__actions'),
+      )
+    })
+  }
+
+  it('no editor shows before a card is selected, and a card without a choice opens none', () => {
+    expect(document.querySelector('.lead-card__composer')).toBeNull()
+    click(leadCard('RAYNOR|I|2'))
+    expect(document.querySelector('.lead-card__composer')).toBeNull()
+  })
+})
+
 describe('Emperor Arcturus I — the optional powers', () => {
   it('committing untouched sends the offered bare command, declining both powers', async () => {
     click(leadCard('RAYNOR|I|0'))
-    expect(leadCard('RAYNOR|I|0').querySelector('.lead-card__composer')).not.toBeNull()
+    expect(composer()).not.toBeNull()
     await act(async () => commit().click())
     expect(submit).toHaveBeenCalledWith(BARE_ARCTURUS)
   })
 
   it('offers only the planets of this ruleset, and needs two different ones once the pick is on', async () => {
     click(leadCard('RAYNOR|I|0'))
-    const editor = leadCard('RAYNOR|I|0').querySelector<HTMLElement>('.lead-card__composer')!
+    const editor = composer()!
     click(editor.querySelector<HTMLInputElement>('input[type="checkbox"]')!)
     expect(commit().disabled).toBe(true)
 
@@ -265,7 +298,7 @@ describe('a card whose commit targets an offered planet (Teeming Spawn, ui-brows
 
   it('never picks the first planet for the player: Commit waits for a pick', () => {
     click(leadCard('RAYNOR|I|2'))
-    const editor = leadCard('RAYNOR|I|2').querySelector<HTMLElement>('.lead-card__composer')!
+    const editor = composer()!
     const target = editor.querySelector<HTMLSelectElement>('[aria-label="Target"]')!
     expect([...target.options].map((o) => o.textContent)).toEqual(['Choose…', 'Aiur', 'Char'])
     expect(commit().disabled).toBe(true)
@@ -273,7 +306,7 @@ describe('a card whose commit targets an offered planet (Teeming Spawn, ui-brows
 
   it('commits the offered candidate for the planet the player picked', async () => {
     click(leadCard('RAYNOR|I|2'))
-    const editor = leadCard('RAYNOR|I|2').querySelector<HTMLElement>('.lead-card__composer')!
+    const editor = composer()!
     const target = editor.querySelector<HTMLSelectElement>('[aria-label="Target"]')!
     choose(target, [...target.options].find((o) => o.textContent === 'Char')!.value)
     expect(commit().disabled).toBe(false)

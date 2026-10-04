@@ -461,7 +461,7 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
     expect(committedSeat.querySelector('.hud-card')).toBeNull()
   })
 
-  it('switches to my own Stage I deck at full size once the roster opens, marking the offered cards choosable and the mandatory-resolution card composable on the card', () => {
+  it('switches to my own Stage I deck at full size once the roster opens, marking the offered cards choosable and the mandatory-resolution card composable', () => {
     seed(leadershipView(), [CHOOSE_COVERT, CHOOSE_RAIDERS])
     mount()
 
@@ -485,9 +485,9 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
     seed(leadershipView(), [CHOOSE_COVERT, CHOOSE_RAIDERS])
     mount()
 
-    const names = [
-      ...document.querySelectorAll('.leadership-select__cards .lead-card__name'),
-    ].map((n) => n.textContent)
+    const names = [...document.querySelectorAll('.leadership-select__cards .lead-card__name')].map(
+      (n) => n.textContent,
+    )
     expect(names).toEqual(['Covert Operations', 'Storage Facilities', "Raynor's Raiders"])
   })
 
@@ -524,7 +524,9 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
     expect(document.querySelector('.lead-card--selected .lead-card__name')?.textContent).toBe(
       'Storage Facilities',
     )
-    expect(document.querySelector('.lead-card--selected .token-split')).not.toBeNull()
+    // Beside Commit, not under the card: the card row clips (ui-browser #133).
+    expect(document.querySelector('.leadership-select__actions .token-split')).not.toBeNull()
+    expect(document.querySelector('.leadership-select__cards .token-split')).toBeNull()
     expect(document.querySelector<HTMLButtonElement>('.faction-picker__action')!.disabled).toBe(
       false,
     )
@@ -729,9 +731,9 @@ describe('<FactionPicker> \u2014 the Stage II/III choice at Regrouping (REGR-BW-
     seed(regroupingLeadershipView('II'), [CHOOSE_HYPERION])
     mount()
 
-    const names = [
-      ...document.querySelectorAll('.leadership-select__cards .lead-card__name'),
-    ].map((n) => n.textContent)
+    const names = [...document.querySelectorAll('.leadership-select__cards .lead-card__name')].map(
+      (n) => n.textContent,
+    )
     expect(names).toEqual(['The Hyperion'])
     expect(document.querySelector('.faction-picker__title')?.textContent).toBe(
       'Choose your Stage II Leadership card',

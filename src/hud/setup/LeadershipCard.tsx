@@ -52,12 +52,7 @@
  * than `--faction-accent` (the LOCAL player's colour, `hud/useFactionTheme.ts`) for the same
  * shadowing reason the roster tile's `--faction-tile-accent` has its own.
  */
-import type {
-  CSSProperties,
-  KeyboardEvent,
-  PointerEvent as ReactPointerEvent,
-  ReactNode,
-} from 'react'
+import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { Card } from '../common/Card'
 import { useCardSelection } from '../common/useCardSelection'
 import { SELECT_PRESS_MS, useLongPressHover } from '../common/useLongPressHover'
@@ -88,8 +83,6 @@ export interface LeadershipCardProps {
   /** The choice surface's on-demand enlarged view: whether THIS card is open, and the toggle. */
   reading?: boolean
   onToggleRead?: () => void
-  /** The selected card's in-card resolution editor (`LeadershipResolutionEditor.tsx`), if any. */
-  composer?: ReactNode
 }
 
 export function LeadershipCard({
@@ -103,7 +96,6 @@ export function LeadershipCard({
   onSelect,
   reading,
   onToggleRead,
-  composer,
 }: LeadershipCardProps) {
   const selectable = onSelect !== undefined && state === 'choosable'
   /** The read-only PREVIEW surface (`FactionDetail`'s row) — the only one with a hold gesture; the
@@ -191,7 +183,6 @@ export function LeadershipCard({
         )}
         {badge && <span className="lead-card__badge">{badge}</span>}
         {hint && <span className="lead-card__hint">{hint}</span>}
-        {composer}
       </div>
     </div>
   )

@@ -11,7 +11,7 @@
  *  - **composed** — a card the server never offers bare because its commit needs a mandatory
  *    resolution (`extraChoice: 'mandatory'`, Storage Facilities). While another of my cards IS
  *    offered (so the roster awaits me and the legal cache is current) it is choosable too, and its
- *    in-card editor (`LeadershipResolutionEditor.tsx`) composes that resolution;
+ *    editor (`LeadershipResolutionEditor.tsx`, beside Commit) composes that resolution;
  *  - **committed** — my own committed card, visible to me alone until the whole roster reveals.
  */
 import type { LeadershipChoiceInfo } from '../../live/setupLeadership'
@@ -40,10 +40,10 @@ export interface LeadershipChoiceCardModel extends LeadershipCardModel {
 /** The hints, spelled once so the component and its tests read the SAME strings (the
  *  `setupTurn.ts` `WAITING_FOR_OTHER_PLAYER` convention). */
 export const HINT_TOKEN_SPLIT =
-  'Choose how its resource tokens split between mineral and gas on the card, then commit.'
+  'Choose how its resource tokens split between mineral and gas beside the Commit button, then commit.'
 export const HINT_OPTIONAL_POWERS =
-  'Its powers are optional — set them on the card before committing, or commit as is to decline them.'
-export const HINT_CHOOSE_TARGET = 'Choose its target on the card, then commit.'
+  'Its powers are optional — set them beside the Commit button, or commit as is to decline them.'
+export const HINT_CHOOSE_TARGET = 'Choose its target beside the Commit button, then commit.'
 export const HINT_NOT_OFFERED = 'Not offered by the server right now.'
 
 export function leadershipChoiceCards(
