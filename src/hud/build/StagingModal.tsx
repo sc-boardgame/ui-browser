@@ -66,7 +66,6 @@ import { itemCost, totalCost } from './buildCost'
 import { placedItemsToBuildItems } from './buildComposition'
 import { autoAllocateWorkers, availableFromStaging } from './buildResources'
 import { stagedTokens } from '../../state/buildStaging'
-import { itemsForPage } from './buildStepItems'
 import { BuildStepIndicator } from './BuildStepIndicator'
 import { StagingCanvas } from './StagingCanvas'
 import { useBuildStore } from './buildStore'
@@ -232,16 +231,15 @@ export function StagingModal({
   const buildingOrModuleCosts = useBuildingOrModuleCosts()
 
   // [maintainer: the staging no longer clears itself between Build steps] So it can hold items
-  // from a step that has already ended; Requested — and the Auto allocation below — count only the
-  // items the CURRENT step can build (`buildStepItems.ts`). No order driving the overlay (mock
-  // mode, browsing) keeps every item, as before.
+  // from a step that has already ended or is still to come. Requested — and the Auto allocation
+  // below — count EVERY staged item, whatever the current step (ui-browser#135: "requested
+  // resources for ALL things in the staging area"); the page only drives the step indicator.
   const page = useOverlayPage()
-  const stepItems = useMemo(() => itemsForPage(items, live ? page : null), [items, live, page])
 
   const requested = useMemo(
     () =>
       totalCost(
-        placedItemsToBuildItems(stepItems),
+        placedItemsToBuildItems(items),
         tracks,
         raceCosts,
         buildings,
@@ -251,7 +249,7 @@ export function StagingModal({
         buildingOrModuleCosts.buildings,
         buildingOrModuleCosts.modules,
       ),
-    [stepItems, tracks, raceCosts, buildings, modules, technologyCosts, cards, buildingOrModuleCosts],
+    [items, tracks, raceCosts, buildings, modules, technologyCosts, cards, buildingOrModuleCosts],
   )
   const available = useMemo(() => availableFromStaging(staged, resourceCards), [staged, resourceCards])
 

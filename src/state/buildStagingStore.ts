@@ -29,7 +29,7 @@
  * `autoAllocate` / `setStaged` (maintainer: *"a toggle button … that auto-allocates workers to
  * resource fields depending on what units / buildings / cards are dragged into the staging area"*):
  * the resource overview's Auto toggle. While it is on, `hud/build/StagingModal.tsx` replaces
- * `staged` with `autoAllocateWorkers`'s answer whenever the current step's Requested cost, the pool
+ * `staged` with `autoAllocateWorkers`'s answer whenever the whole staging's Requested cost, the pool
  * or the resource cards change; between those changes the player can still move workers by hand.
  * The flag outlives the overlay (it is a preference, not staging), so it stays on across orders.
  */

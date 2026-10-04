@@ -3,9 +3,9 @@
  * labelled — the shared vocabulary behind three maintainer asks that all needed the same mapping:
  *
  *  - *"the staging area should no longer automatically be cleared eg. when advancing the build
- *    step"* — so the staging can now hold items from a step that has already ended, and the
- *    Requested readout and the Auto worker allocation (`buildResources.ts`'s
- *    `autoAllocateWorkers`) count only {@link itemsForPage}.
+ *    step"* — so the staging can now hold items from a step that has already ended. The
+ *    Requested readout and the Auto worker allocation still count EVERY staged item, not only
+ *    {@link itemsForPage} (ui-browser#135).
  *  - *"During a build command, show the build step we're in somewhere clearly visible at the
  *    top"* — {@link buildStepProgress}, rendered by `BuildStepIndicator.tsx`.
  *  - *"When attempting to click next … while still having things in the staging area belonging to
