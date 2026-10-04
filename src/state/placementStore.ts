@@ -81,6 +81,7 @@ export type PlacementDragKind =
   | 'technology'
   | 'grantedUnit'
   | 'heldUnits'
+  | 'hero'
 
 /**
  * The parking-cart item currently in flight over the map. A discriminated union on `kind`
@@ -254,6 +255,18 @@ export type PlacementDrag =
       label: string
       /** Wire unit types on the card, for the in-flight ghost (the first one is drawn). */
       unitDefIds: readonly string[]
+      origin: { x: number; y: number }
+    }
+  | {
+      /**
+       * The hero the server is waiting for the viewer to place (a revealed Stage II hero card,
+       * `PlaceHero`) or respawn (Torrasque, `RespawnHero`), in flight from `hud/hero/HeroStaging.tsx`
+       * toward a planet area. `'heldUnits'`-shaped: a `legal`-derived read, nothing to restore.
+       */
+      kind: 'hero'
+      label: string
+      /** The hero's figure (raw wire unit id) for the in-flight ghost; absent when unknown. */
+      unitDefId: string | undefined
       origin: { x: number; y: number }
     }
 

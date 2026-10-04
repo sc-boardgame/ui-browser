@@ -59,6 +59,7 @@ export type DragKind =
   | 'grantedUnit'
   | 'grantedTransport'
   | 'heldUnits'
+  | 'hero'
 
 export interface DragState {
   entityId: string

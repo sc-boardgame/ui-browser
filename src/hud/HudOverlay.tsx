@@ -104,6 +104,7 @@ import { CommonPlayArea } from './event/CommonPlayArea'
 import { PlayerInPlayPanelHost } from './inplay/PlayerInPlayPanel'
 import { OpponentPlayAreaPicker } from './event/OpponentPlayAreaPicker'
 import { ResearchCardPicker } from './research/ResearchCardPicker'
+import { HeroStaging } from './hero/HeroStaging'
 
 export function HudOverlay() {
   return (
@@ -172,6 +173,9 @@ export function HudOverlay() {
         {/* sc-boardgame/ui-browser#90: a special Research order's purchased cards, picked face up
             — unconditional mount, renders null unless `legal` offers one to take to hand. */}
         <ResearchCardPicker />
+        {/* The pending hero's staging area (PlaceHero / Torrasque's RespawnHero) — unconditional
+            mount, renders null unless `legal` offers one (see HeroStaging.tsx's own header). */}
+        <HeroStaging />
       </PopLayerProvider>
     </div>
   )

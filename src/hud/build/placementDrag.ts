@@ -381,6 +381,10 @@ export async function releasePlacementDrag(clientX: number, clientY: number): Pr
     releaseHeldUnitsPlacement(drag, clientX, clientY)
     return
   }
+  if (drag.kind === 'hero') {
+    releaseHeroPlacement(clientX, clientY)
+    return
+  }
   await releaseBasePlacement(drag, clientX, clientY)
 }
 
@@ -507,6 +511,15 @@ function releaseHeldUnitsPlacement(
   clientY: number,
 ): void {
   const payload = { kind: 'heldUnits' as const, id: drag.cardKey }
+  const resolution = resolveSceneDropTarget(payload, clientX, clientY)
+  if (!resolution) return
+  resolution.target.onDrop(payload)
+}
+
+/** `kind: 'hero'` release: the hero tile onto a planet area. `'heldUnits'`-shaped — the area's own
+ *  `onDrop` submits, and a miss or a rejection has nothing to roll back. */
+function releaseHeroPlacement(clientX: number, clientY: number): void {
+  const payload = { kind: 'hero' as const, id: 'hero' }
   const resolution = resolveSceneDropTarget(payload, clientX, clientY)
   if (!resolution) return
   resolution.target.onDrop(payload)

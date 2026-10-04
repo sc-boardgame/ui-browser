@@ -1,0 +1,6 @@
+/* HeroStaging — reuses `hud/event/EventCardStaging.css`'s panel, tile and button rules; only the
+   inert tile (the respawn is on offer but no area accepts the hero) is styled here. */
+.hero-staging__tile--inert {
+  cursor: default;
+  opacity: 0.6;
+}

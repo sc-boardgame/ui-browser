@@ -67,6 +67,7 @@ export type DragKind =
   | 'grantedUnit'
   | 'grantedTransport'
   | 'heldUnits'
+  | 'hero'
 
 export type DropTargetId = string
 

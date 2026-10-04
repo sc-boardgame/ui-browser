@@ -4703,3 +4703,52 @@ export async function submitBuildUnitOntoCardPlacement(
   reportOutcome(reported)
   return reported
 }
+
+// ── Heroes: the hero staging tile ──────────────────────────────────────────────────────────────
+//
+// APPEND-ONLY section. The board side of `commandBridge.ts`'s "Heroes" section: the hero tile in
+// `hud/hero/HeroStaging.tsx` dragged onto a planet area submits the one legal `PlaceHero`/
+// `RespawnHero` there (or opens the chooser when the engine offers a choice of unit to destroy
+// for the figure, `HERO-BW-050`). Like a held-units drop, the drop IS the composition, so no
+// console-confirm step.
+import { matchDeclineHeroRespawn, matchHeroDrop } from './commandBridge'
+
+/** Hot-path predicate behind `AreaMarkers`' `accepts` (and the area highlight) for a `'hero'`
+ *  payload. A presence check over the cached legal set and nothing else. */
+export function liveAcceptsHeroDrop(toUiPlanetId: string, toAreaIndex: number): boolean {
+  const { legal } = useLiveStore.getState()
+  if (!legal) return false
+  return matchHeroDrop(legal, { toUiPlanetId, toAreaIndex }).candidates.length > 0
+}
+
+/** `AreaMarkers`' `onDrop` body for a `'hero'` payload. */
+export async function submitHeroDrop(toUiPlanetId: string, toAreaIndex: number): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal } = useLiveStore.getState()
+  if (!session || !legal) return { kind: 'error', message: 'not connected' }
+  const { candidates } = matchHeroDrop(legal, { toUiPlanetId, toAreaIndex })
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = { kind: 'error', message: "the hero can't be placed there" }
+    reportOutcome(outcome)
+    return outcome
+  }
+  if (candidates.length > 1) {
+    openChooser(candidates)
+    return { kind: 'error', message: 'choose which unit to destroy to free the figure' }
+  }
+  const outcome = await submitDirect(session, candidates[0]!)
+  reportOutcome(outcome)
+  return outcome
+}
+
+/** The hero tile's Decline button (Torrasque's respawn, `HERO-BW-030`). */
+export async function submitDeclineHeroRespawn(): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal } = useLiveStore.getState()
+  if (!session || !legal) return { kind: 'error', message: 'not connected' }
+  const decline = matchDeclineHeroRespawn(legal).candidates[0]
+  if (!decline) return { kind: 'error', message: 'the respawn can no longer be declined' }
+  const outcome = await submitDirect(session, decline)
+  reportOutcome(outcome)
+  return outcome
+}

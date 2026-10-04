@@ -75,7 +75,9 @@ export function BuildPlacementLayer() {
       ? drag.unitDefId
       : drag.kind === 'grantedUnit' || drag.kind === 'heldUnits'
         ? drag.unitDefIds[0]
-        : undefined
+        : drag.kind === 'hero'
+          ? drag.unitDefId
+          : undefined
   if (ghostUnitDefId === undefined) return null
 
   // The placement is always the local player's own build/grant, so the visuals come from their
@@ -99,6 +101,7 @@ export function BuildPlacementLayer() {
       scale={scale}
       emissive={DROP_HIGHLIGHT_COLOR}
       emissiveIntensity={0.35}
+      heroTokenArt={drag.kind === 'hero' ? visuals.heroTokenArt : undefined}
     />
   )
 }

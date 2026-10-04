@@ -2852,3 +2852,42 @@ export function heldUnitsMovableFromCard(
       c.units.every((u) => held.has(idKey(u))),
   )
 }
+
+// ── Heroes: placing a revealed hero, and the Torrasque respawn ────────────────────────────────
+//
+// APPEND-ONLY section (sc-boardgame/ui-browser, "place heroes from the staging area"). A revealed
+// Stage II hero card opens `RegroupingFrame.pendingHeroPlacements` (`HERO-BW-020`) and the engine
+// offers one `PlaceHero` per legal (area, figure-to-destroy) pair; Torrasque's end-of-Regrouping
+// respawn offers `RespawnHero`s plus `DeclineHeroRespawn` (`HERO-BW-030`). The hero staging tile
+// (`hud/hero/HeroStaging.tsx`) is dragged onto an area; these matchers answer that drop.
+import type { DeclineHeroRespawn, PlaceHero, RespawnHero } from 'sc-console/core'
+
+export type HeroPlacementCommand = PlaceHero | RespawnHero
+
+function isHeroPlacement(c: Command): c is HeroPlacementCommand {
+  return c['@type'] === 'PlaceHero' || c['@type'] === 'RespawnHero'
+}
+
+/** The hero placements in `legal` (both kinds), in legal order. */
+export function heroPlacementsFromLegal(legal: readonly Command[]): HeroPlacementCommand[] {
+  return legal.filter(isHeroPlacement)
+}
+
+/** A hero tile released on a planet area → the legal `PlaceHero`/`RespawnHero`s into THAT area.
+ *  Several when the engine offers a choice of which own unit to destroy to free the figure
+ *  (`HERO-BW-050`); the caller opens the chooser then. `planet` compared in UI id space. */
+export function matchHeroDrop(
+  legal: readonly Command[],
+  gesture: { toUiPlanetId: string; toAreaIndex: number },
+): GestureMatch {
+  return match(
+    heroPlacementsFromLegal(legal).filter(
+      (c) => engineToUiPlanetId(c.planet) === gesture.toUiPlanetId && c.areaIndex === gesture.toAreaIndex,
+    ),
+  )
+}
+
+/** The legal `DeclineHeroRespawn`, when Torrasque's respawn may be refused right now. */
+export function matchDeclineHeroRespawn(legal: readonly Command[]): GestureMatch {
+  return match(legal.filter((c): c is DeclineHeroRespawn => c['@type'] === 'DeclineHeroRespawn'))
+}

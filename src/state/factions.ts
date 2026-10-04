@@ -117,7 +117,12 @@ export function leaderSlugFromHeroArt(heroArt: string | undefined): LeaderSlug {
  *  `heroArt` already names; this normalises an absent/unrecognised `heroArt` to the default
  *  leader's token so a hero is never drawn without one (sc-boardgame/ui-browser#101). */
 export function heroTokenArtFromHeroArt(heroArt: string | undefined): string {
-  return `/assets/heroes/${leaderSlugFromHeroArt(heroArt)}.png`
+  return heroTokenArtForLeader(leaderSlugFromHeroArt(heroArt))
+}
+
+/** A leader's hero-token art by slug (`heroTokenArtFromHeroArt`'s resolved half). */
+export function heroTokenArtForLeader(slug: LeaderSlug): string {
+  return `/assets/heroes/${slug}.png`
 }
 
 /** `heroArt` -> that leader's faction identifier (e.g. `'RAYNOR'`). */

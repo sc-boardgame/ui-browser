@@ -24,6 +24,7 @@ import {
   handleSetupAreaClick,
   liveAcceptsGrantedUnitDrop,
   liveAcceptsHeldUnitsDrop,
+  liveAcceptsHeroDrop,
   liveAcceptsLiftBaseDrop,
   liveAcceptsSetupBaseDrop,
   liveAcceptsSetupUnitDrop,
@@ -31,6 +32,7 @@ import {
   liveModeActive,
   submitGrantedUnitDrop,
   submitHeldUnitsDrop,
+  submitHeroDrop,
   submitLiftBaseDrop,
   submitSetupBaseDrop,
   submitUnitDrop,
@@ -40,6 +42,7 @@ import {
   useEventCardAreaTargetHighlight,
   useGrantedUnitDropHighlight,
   useHeldUnitsDropHighlight,
+  useHeroDropHighlight,
   useIsLiveMode,
   useSetupBaseDropHighlight,
   useSetupUnitDropHighlight,
@@ -92,6 +95,7 @@ function AreaDropTarget({
   // can never run at once), so it keeps sharing DROP_HIGHLIGHT_COLOR for the same reason they do.
   const grantedUnitHighlight = useGrantedUnitDropHighlight(planetId, area.index)
   const heldUnitsHighlight = useHeldUnitsDropHighlight(planetId, area.index)
+  const heroHighlight = useHeroDropHighlight(planetId, area.index)
   // [Iteration 12, M2, doc `.../iteration12/02-architecture.md` §2.1] The sixth sibling: this area
   // is a live target of the currently-selected event card (Refinery Bombardement, Rich Vein).
   // Legal-driven only, through the SAME presence check `onAreaClick` below re-reads to decide
@@ -108,6 +112,7 @@ function AreaDropTarget({
     setupUnitHighlight ||
     grantedUnitHighlight ||
     heldUnitsHighlight ||
+    heroHighlight ||
     eventCardHighlight
 
   const target = useMemo<DropTarget>(() => {
@@ -154,6 +159,8 @@ function AreaDropTarget({
         if (p.kind === 'grantedUnit') return liveAcceptsGrantedUnitDrop(p.id, planetId, area.index)
         // A Leadership card's held stack (in-play panel); `id` is the card's `leadershipCardKey`.
         if (p.kind === 'heldUnits') return liveAcceptsHeldUnitsDrop(p.id, planetId, area.index)
+        // The pending hero (hero staging tile) — `PlaceHero`/`RespawnHero` into this area.
+        if (p.kind === 'hero') return liveAcceptsHeroDrop(planetId, area.index)
         return liveAcceptsUnitDrop(p, planetId, area.index)
       },
       onDrop: (p: DragPayload) => {
@@ -188,6 +195,10 @@ function AreaDropTarget({
         }
         if (p.kind === 'heldUnits') {
           if (liveModeActive()) void submitHeldUnitsDrop(p.id, planetId, area.index)
+          return
+        }
+        if (p.kind === 'hero') {
+          if (liveModeActive()) void submitHeroDrop(planetId, area.index)
           return
         }
         if (liveModeActive()) {

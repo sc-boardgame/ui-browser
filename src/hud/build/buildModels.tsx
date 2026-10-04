@@ -257,6 +257,7 @@ export function ModelView({
   level,
   moduleType,
   technologyArt,
+  heroTokenArt,
 }: {
   kind: PlacedItemKind
   unitDefId?: string
@@ -287,6 +288,8 @@ export function ModelView({
    *  `technology` branch below renders the untextured faction-colored model rather than a guessed
    *  (possibly broken) image — never a regression, only ever an upgrade over the placeholder. */
   technologyArt?: string
+  /** `kind: 'unit'` only — set for a hero: the figure is drawn on this hero token (`UnitModel`). */
+  heroTokenArt?: string
 }) {
   if (kind === 'transport') {
     return (
@@ -369,7 +372,14 @@ export function ModelView({
   const { url, scale } = unitModelFor(unitDefId, race)
   return (
     <Suspense fallback={null}>
-      <UnitModel modelUrl={url} color={color} scale={scale} position={position} opacity={opacity} />
+      <UnitModel
+        modelUrl={url}
+        color={color}
+        scale={scale}
+        position={position}
+        opacity={opacity}
+        heroTokenArt={heroTokenArt}
+      />
     </Suspense>
   )
 }

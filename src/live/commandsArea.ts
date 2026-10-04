@@ -337,9 +337,9 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
     + "(hud/inplay/PlayerInPlayPanel.tsx); console editable aspect ('unitList') stays",
 
   // Regrouping — the hero and Leadership-card windows.
-  PlaceHero: 'map gesture — a friendly area click, exactly like PlaceBase',
-  RespawnHero: 'map gesture — a friendly area click, exactly like PlaceBase',
-  DeclineHeroRespawn: 'belongs beside RespawnHero, so there is one place to say yes or no',
+  PlaceHero: 'map gesture — the hero staging tile dragged onto an area (hud/hero/HeroStaging.tsx)',
+  RespawnHero: 'map gesture — the hero staging tile dragged onto an area (hud/hero/HeroStaging.tsx)',
+  DeclineHeroRespawn: 'the hero staging panel\'s Decline button, beside RespawnHero (hud/hero/HeroStaging.tsx)',
   ResearchFreeHeroTechnology: "belongs on the Technology overlay beside PurchaseTechnology (doc 10)",
   DeclineFreeHeroTechnology: 'belongs beside ResearchFreeHeroTechnology, so there is one place to say yes or no',
   SearchCombatDeck: 'a card CHOICE from the draw pile — a card surface, never a plain candidate button',

@@ -1823,3 +1823,29 @@ export function useHeldUnitsDropHighlight(uiPlanetId: string, areaIndex: number)
   if (drag?.kind !== 'heldUnits') return false
   return liveAcceptsHeldUnitsDrop(drag.cardKey, uiPlanetId, areaIndex)
 }
+
+// ── Heroes: the hero staging tile ──────────────────────────────────────────────────────────────
+// APPEND-ONLY section. The tile's content (`heroPlacement.ts`, a presence check over `legal`) and
+// the area ring highlight while it is in flight — the same check `AreaMarkers`' `accepts` runs, so
+// a lit area and an accepting area are one set.
+import { liveAcceptsHeroDrop } from './liveGestures'
+import { heroPlacementOffer } from './heroPlacement'
+import type { HeroPlacementOffer } from './heroPlacement'
+
+export function useHeroPlacementOffer(): HeroPlacementOffer | null {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  const wireView = useLiveStore((s) => s.wireView)
+  const catalog = getLiveSession()?.catalog
+  return useMemo(() => {
+    if (!live || !legal) return null
+    return heroPlacementOffer(legal, catalog, wireView ?? undefined)
+  }, [live, legal, wireView, catalog])
+}
+
+export function useHeroDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const drag = usePlacementStore((s) => s.drag)
+  useLiveLegalSeq()
+  if (drag?.kind !== 'hero') return false
+  return liveAcceptsHeroDrop(uiPlanetId, areaIndex)
+}
