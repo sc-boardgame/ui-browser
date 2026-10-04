@@ -111,7 +111,7 @@ function mount(children: React.ReactNode = <InstallationStaging />): void {
   })
 }
 
-const tiles = () => [...document.querySelectorAll('.installation-staging__tile')] as HTMLElement[]
+const tiles = () => [...document.querySelectorAll('.owed-token-staging__tile')] as HTMLElement[]
 
 beforeEach(() => {
   container = document.createElement('div')
@@ -136,7 +136,7 @@ afterEach(() => {
 describe('<InstallationStaging> — the gate', () => {
   it('renders nothing, and does not throw, in mock mode', () => {
     expect(() => mount()).not.toThrow()
-    expect(container.querySelector('.installation-staging')).toBeNull()
+    expect(container.querySelector('.owed-token-staging')).toBeNull()
   })
 
   it('renders nothing in live mode before any projection or legal set has landed', () => {
@@ -155,8 +155,8 @@ describe('<InstallationStaging> — the gate', () => {
     goLive(CEREBRATE_REGROUPING, [place(0), place(2)])
     mount()
     expect(tiles()).toHaveLength(1)
-    expect(document.querySelector('.installation-staging__tile-label')!.textContent).toBe('Cerebrate')
-    expect(document.querySelector('.installation-staging__hint')!.textContent).toBe(
+    expect(document.querySelector('.owed-token-staging__tile-label')!.textContent).toBe('Cerebrate')
+    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(
       installationStagingHint('Cerebrate'),
     )
     expect(installationStagingHint('Cerebrate')).toMatch(/drag it onto .*area/i)
@@ -180,7 +180,7 @@ describe('<InstallationStaging> — Setup hand-over', () => {
     )
     expect(document.querySelector('.setup-staging')).toBeNull()
     expect(tiles()).toHaveLength(1)
-    expect(document.querySelector('.installation-staging__tile-label')!.textContent).toBe('Overmind')
+    expect(document.querySelector('.owed-token-staging__tile-label')!.textContent).toBe('Overmind')
   })
 })
 

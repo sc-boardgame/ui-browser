@@ -67,6 +67,7 @@ import type { Race } from '../../engine/types'
 import type { LeaderSlug } from '../../state/factions'
 import { UnitModel } from '../../scene/map/tokens/UnitModel'
 import { RouteMarkerToken } from '../../scene/map/tokens/RouteMarkerToken'
+import { CoinMarker } from '../../scene/map/tokens/CoinMarker'
 import { baseMarkerArt } from '../../scene/map/tokens/baseMarkerAssets'
 import { useBaseMarkerModel } from '../../scene/map/tokens/useBaseMarkerModel'
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
@@ -401,6 +402,19 @@ export function InstallationModelView({ textureUrl, color }: { textureUrl: strin
         fallbackColor={color}
         rotationY={packedMarkerYRotation('base')}
       />
+    </Suspense>
+  )
+}
+
+/**
+ * A round Brood War token in the transport-coin layout for a staging tile — Tactical Mastery's
+ * special conquest-point token (`hud/staging/ConquestPointTokenStaging.tsx`). The same
+ * `CoinMarker` the map draws it with, at the same scale, so the tile shows the exact piece.
+ */
+export function CoinModelView({ artUrl, scale }: { artUrl: string; scale?: number }) {
+  return (
+    <Suspense fallback={null}>
+      <CoinMarker artUrl={artUrl} scale={scale} />
     </Suspense>
   )
 }

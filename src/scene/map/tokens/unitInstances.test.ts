@@ -39,6 +39,15 @@ describe('expandUnitInstances', () => {
     expect(out.slice(2, 5).every((i) => i.groupId === 'g2')).toBe(true)
   })
 
+  it("copies a mind-controlled group's controller onto every instance, and only onto those", () => {
+    const out = expandUnitInstances([
+      group({ id: 'mc', count: 2, mindControlledBy: playerId('p2') }),
+      group({ id: 'plain', count: 1 }),
+    ])
+    expect(out.map((i) => i.mindControlledBy)).toEqual(['p2', 'p2', undefined])
+    expect('mindControlledBy' in out[2]!).toBe(false)
+  })
+
   it('returns [] for an empty group list', () => {
     expect(expandUnitInstances([])).toEqual([])
   })

@@ -83,6 +83,7 @@ export type PlacementDragKind =
   | 'heldUnits'
   | 'installation'
   | 'hero'
+  | 'conquestPointToken'
 
 /**
  * The parking-cart item currently in flight over the map. A discriminated union on `kind`
@@ -283,6 +284,17 @@ export type PlacementDrag =
       label: string
       /** The hero's figure (raw wire unit id) for the in-flight ghost; absent when unknown. */
       unitDefId: string | undefined
+      origin: { x: number; y: number }
+    }
+  | {
+      /**
+       * A Tactical Mastery special conquest-point token the viewer still owes, in flight from
+       * `hud/staging/OwedTokenStaging.tsx` toward a planet area — `PlaceConquestPointToken`.
+       * `'installation'`-shaped: the tokens are interchangeable and owner-neutral, so the drag names
+       * nothing (one shared art for the ghost).
+       */
+      kind: 'conquestPointToken'
+      label: string
       origin: { x: number; y: number }
     }
 

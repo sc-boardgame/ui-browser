@@ -48,6 +48,7 @@ import { BaseMarker } from './tokens/BaseMarker'
 import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
 import { DepletionMarker } from './tokens/DepletionMarker'
 import { InstallationMarker } from './tokens/InstallationMarker'
+import { BoardTokenMarkers } from './tokens/BoardTokenMarkers'
 import { installationMarkerArt } from './tokens/installationMarkerAssets'
 import { FACTION_COLOR_BY_SLUG } from '../../state/factions'
 import { handleBaseClick, handlePlanetClick } from '../../live/liveGestures'
@@ -210,6 +211,15 @@ export function Planet({
           />
         )
       })}
+
+      {/* Brood War board tokens beside the base: Tactical Mastery's special conquest-point tokens and
+          the Defend order's guard tokens (BoardTokenMarkers.tsx). Zero nodes on every planet that
+          holds neither — every base-game planet. */}
+      <BoardTokenMarkers
+        conquestPointTokens={planet.conquestPointTokens}
+        guardTokens={planet.guardTokens}
+        areas={areas}
+      />
 
       {/* depletion markers — one per AREA whose `PlanetArea.depletion` is present and not 'NONE',
           placed BESIDE that area's base (R-C, doc 03 §3; see `depletionMarkerGeometry.ts`'s own

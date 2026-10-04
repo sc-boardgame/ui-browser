@@ -30,13 +30,15 @@
  * future caller that doesn't want the affordance) skips the handlers entirely — no dead
  * hover state for tokens that never show a tooltip.
  */
-import { forwardRef, useMemo, useState } from 'react'
+import { Suspense, forwardRef, useMemo, useState } from 'react'
 import type { Group } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { useUnitModel } from './useUnitModel'
 import { HeroTokenBase } from './HeroTokenBase'
 import { HERO_TOKEN_THICKNESS, heroTokenRadius } from './heroTokenGeometry'
+import { CoinMarker } from './CoinMarker'
+import { MIND_CONTROL_UNDER_HERO_MARGIN, mindControlCoin } from './boardTokenGeometry'
 import { UNIT_MODEL_HEIGHT } from '../../sceneConstants'
 import { useLongPressHover } from '../../dnd/longPressHover'
 
@@ -65,6 +67,11 @@ export interface UnitModelProps {
    *  standing on that round token (`HeroTokenBase.tsx`, sc-boardgame/ui-browser#101). Omit for an
    *  ordinary unit. */
   heroTokenArt?: string
+  /** Set for a unit under Brood War Mind Control (`KEY-BW-260`): the CONTROLLER's mind-control
+   *  marker (`OwnerVisuals.mindControlArt`). Drawn as a coin under the figure — and under its hero
+   *  token, a size larger, if it is also a hero — sized from the figure's own base like the hero
+   *  token, so the rim always shows (`boardTokenGeometry.ts`'s `mindControlCoin`). */
+  mindControlArt?: string
 }
 
 export const UnitModel = forwardRef<Group, UnitModelProps & { position?: [number, number, number] }>(
@@ -79,14 +86,19 @@ export const UnitModel = forwardRef<Group, UnitModelProps & { position?: [number
       position,
       opacity = 1,
       heroTokenArt,
+      mindControlArt,
     },
     ref,
   ) {
     const geometry = useUnitModel(modelUrl)
     const tokenRadius = useMemo(
-      () => (heroTokenArt ? heroTokenRadius(geometry.getAttribute('position')?.array) : 0),
-      [geometry, heroTokenArt],
+      () => (heroTokenArt || mindControlArt ? heroTokenRadius(geometry.getAttribute('position')?.array) : 0),
+      [geometry, heroTokenArt, mindControlArt],
     )
+    const mcCoin = mindControlArt
+      ? mindControlCoin(tokenRadius * (heroTokenArt ? MIND_CONTROL_UNDER_HERO_MARGIN : 1))
+      : null
+    const mcLift = mcCoin?.lift ?? 0
     const [hovered, setHovered] = useState(false)
 
     const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
@@ -122,8 +134,20 @@ export const UnitModel = forwardRef<Group, UnitModelProps & { position?: [number
           onPointerCancel={name ? longPressHover.onPointerCancel : undefined}
           onPointerLeave={name ? longPressHover.onPointerLeave : undefined}
         >
-          {heroTokenArt && <HeroTokenBase artUrl={heroTokenArt} radius={tokenRadius} opacity={opacity} />}
-          <mesh geometry={geometry} position={heroTokenArt ? [0, HERO_TOKEN_THICKNESS, 0] : undefined}>
+          {mindControlArt && mcCoin && (
+            <Suspense fallback={null}>
+              <CoinMarker artUrl={mindControlArt} scale={mcCoin.scale} />
+            </Suspense>
+          )}
+          {heroTokenArt && (
+            <group position={mcLift ? [0, mcLift, 0] : undefined}>
+              <HeroTokenBase artUrl={heroTokenArt} radius={tokenRadius} opacity={opacity} />
+            </group>
+          )}
+          <mesh
+            geometry={geometry}
+            position={heroTokenArt || mcLift ? [0, mcLift + (heroTokenArt ? HERO_TOKEN_THICKNESS : 0), 0] : undefined}
+          >
             <meshStandardMaterial
               color={color}
               emissive={emissive}

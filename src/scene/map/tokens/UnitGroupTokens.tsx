@@ -175,6 +175,8 @@ export function UnitGroupTokens({
                 scale={unitModelScale(inst.unitDefId)}
                 name={name}
                 heroTokenArt={inst.hero ? visuals.heroTokenArt : undefined}
+                // Brood War Mind Control: the CONTROLLER's mind-control marker under the figure.
+                mindControlArt={inst.mindControlledBy ? ownerVisuals(inst.mindControlledBy).mindControlArt : undefined}
               />
             </group>
           )

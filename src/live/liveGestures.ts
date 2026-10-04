@@ -4829,3 +4829,81 @@ export function handleInstallationAreaClick(toUiPlanetId: string, toAreaIndex: n
   void submitInstallationDrop(toUiPlanetId, toAreaIndex)
   return true
 }
+
+// ── Brood War owed board tokens: Tactical Mastery's conquest-point tokens ───────────────────────
+//
+// APPEND-ONLY section. The board side of `commandBridge.ts`'s section of the same name, built
+// exactly like the installation section above: an owed token (`hud/staging/OwedTokenStaging.tsx`)
+// dragged onto a planet area, or a highlighted area simply TAPPED while the debt stands. Both end in
+// the one submit for that area (the shared helper below also opens the chooser should an area ever
+// carry several candidates, rather than guessing).
+import { conquestPointTokenOffer, matchPlaceConquestPointToken } from './commandBridge'
+import type { LeadershipCardLookup } from './commandBridge'
+
+function leadershipLookup(): LeadershipCardLookup | null {
+  return (getLiveSession()?.catalog as LeadershipCardLookup | undefined) ?? null
+}
+
+/** The shared drop/tap submit for an area-matched owed placement: 0 candidates → a toast naming
+ *  `missMessage`, 1 → submitted directly, more → the chooser. */
+async function submitAreaPlacement(
+  matcher: (legal: readonly Command[], gesture: { toUiPlanetId: string; toAreaIndex: number }) => { candidates: Command[] },
+  toUiPlanetId: string,
+  toAreaIndex: number,
+  missMessage: string,
+): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal } = useLiveStore.getState()
+  if (!session || !legal) return { kind: 'error', message: 'not connected' }
+  const { candidates } = matcher(legal, { toUiPlanetId, toAreaIndex })
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = { kind: 'error', message: missMessage }
+    reportOutcome(outcome)
+    return outcome
+  }
+  if (candidates.length > 1) {
+    openChooser(candidates)
+    return { kind: 'error', message: 'several placements fit this area — choose one' }
+  }
+  const outcome = await submitDirect(session, candidates[0]!)
+  reportOutcome(outcome)
+  return outcome
+}
+
+// ── conquest-point tokens (Tactical Mastery) ──
+
+/** `conquestPointTokenOffer`, live — the staging tile's gate and its "still owed" count. */
+export interface LiveConquestPointTokenPlacement {
+  /** Tokens still owed, or `null` when the count is not readable (the tile then shows none). */
+  owed: number | null
+}
+
+export function liveConquestPointTokenPlacement(): LiveConquestPointTokenPlacement | null {
+  if (!liveModeActive()) return null
+  const { legal, wireView } = useLiveStore.getState()
+  const offer = conquestPointTokenOffer(legal, wireView, leadershipLookup())
+  return offer ? { owed: offer.owed } : null
+}
+
+export function liveAcceptsConquestPointTokenDrop(toUiPlanetId: string, toAreaIndex: number): boolean {
+  const { legal } = useLiveStore.getState()
+  if (!legal) return false
+  return matchPlaceConquestPointToken(legal, { toUiPlanetId, toAreaIndex }).candidates.length > 0
+}
+
+export function submitConquestPointTokenDrop(toUiPlanetId: string, toAreaIndex: number): Promise<SubmitOutcome> {
+  return submitAreaPlacement(
+    matchPlaceConquestPointToken,
+    toUiPlanetId,
+    toAreaIndex,
+    "the conquest-point token can't go there — pick a highlighted area (one that provides no conquest points yet)",
+  )
+}
+
+/** Tap-to-place, `handleInstallationAreaClick`'s twin: consumes the click only on an offered area. */
+export function handleConquestPointTokenAreaClick(toUiPlanetId: string, toAreaIndex: number): boolean {
+  if (!liveModeActive()) return false
+  if (!liveAcceptsConquestPointTokenDrop(toUiPlanetId, toAreaIndex)) return false
+  void submitConquestPointTokenDrop(toUiPlanetId, toAreaIndex)
+  return true
+}

@@ -273,6 +273,28 @@ describe('projectView — planets / orders / units / base', () => {
     ])
   })
 
+  it('splits a mind-controlled unit (mindControlledBy set) into its own group carrying the controller', () => {
+    const view = sampleWireView()
+    const marine = view.state.units.find(
+      (u) => u.value.id.owner === 'raynor' && u.value.id.type === 'terran_marine' && u.value.id.index === 5,
+    )!
+    marine.value = { ...marine.value, mindControlledBy: 'kerrigan' as never }
+    const { view: projected, index } = run(view)
+    const p = projected.planets.find((pl) => pl.id === 'tarsonis')!
+    expect(p.unitGroups).toContainEqual({
+      id: 'ug-tarsonis-a0-raynor-marine-mc-kerrigan',
+      ownerId: 'raynor',
+      count: 1,
+      areaIndex: 0,
+      unitDefId: 'marine',
+      mindControlledBy: 'kerrigan',
+    })
+    expect(p.unitGroups.find((g) => g.id === 'ug-tarsonis-a0-raynor-marine')!.count).toBe(1)
+    expect(index.unitsByGroup.get('ug-tarsonis-a0-raynor-marine-mc-kerrigan')).toEqual([
+      { owner: 'raynor', type: 'terran_marine', index: 5 },
+    ])
+  })
+
   it('projects the base owner + areaIndex and keeps conquestMarker absent', () => {
     const p = tarsonis()
     expect(p.bases).toEqual([{ id: 'base-tarsonis-a0', ownerId: 'raynor', areaIndex: 0 }])
@@ -1341,3 +1363,42 @@ function frameOf(kind: string): PlayerView['state']['flow']['stack'][number] {
       return { '@kind': 'ExecutionFrame', current: 'raynor', revealed: null, ...BASE_RULESET_EXECUTION }
   }
 }
+
+/**
+ * Brood War board tokens with no type of their own: Tactical Mastery's special conquest-point tokens
+ * and the Defend order's guard tokens (`{ id: {owner, index}, planet, areaIndex }` both). Each is
+ * projected onto its own planet and area, like an installation.
+ */
+describe('projectView — conquest-point and guard tokens', () => {
+  const token = (owner: string, index: number, planet: string, areaIndex: number) => ({
+    key: { owner, index },
+    value: { id: { owner, index }, planet, areaIndex },
+  })
+
+  it('puts each token on its own planet, in its own area, with its owner', () => {
+    const wire = sampleWireView()
+    wire.state.conquestPointTokens = [
+      token('raynor', 0, 'tarsonis', 1),
+      token('raynor', 1, 'vyctor_v', 2),
+    ] as unknown as typeof wire.state.conquestPointTokens
+    wire.state.guardTokens = [token('kerrigan', 0, 'tarsonis', 1)] as unknown as typeof wire.state.guardTokens
+    const { view } = run(wire)
+    const tarsonis = view.planets.find((p) => p.id === 'tarsonis')!
+    expect(tarsonis.conquestPointTokens).toEqual([{ id: 'cpt-tarsonis-a1-raynor-0', ownerId: 'raynor', areaIndex: 1 }])
+    expect(tarsonis.guardTokens).toEqual([{ id: 'guard-tarsonis-a1-kerrigan-0', ownerId: 'kerrigan', areaIndex: 1 }])
+    expect(view.planets.find((p) => p.id === 'vyctorv')!.conquestPointTokens).toEqual([
+      { id: 'cpt-vyctorv-a2-raynor-1', ownerId: 'raynor', areaIndex: 2 },
+    ])
+    expect(view.planets.find((p) => p.id === 'bhekarro')!.guardTokens).toEqual([])
+  })
+
+  it('tolerates a wire with neither list at all (pre-BW6)', () => {
+    const wire = sampleWireView()
+    delete (wire.state as { conquestPointTokens?: unknown }).conquestPointTokens
+    delete (wire.state as { guardTokens?: unknown }).guardTokens
+    for (const p of run(wire).view.planets) {
+      expect(p.conquestPointTokens).toEqual([])
+      expect(p.guardTokens).toEqual([])
+    }
+  })
+})

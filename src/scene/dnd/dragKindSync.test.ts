@@ -44,6 +44,7 @@ const SCENE_DRAG_KINDS: Record<SceneDragKind, true> = {
   heldUnits: true,
   installation: true,
   hero: true,
+  conquestPointToken: true,
 }
 
 const UI_STORE_DRAG_KINDS: Record<UiStoreDragKind, true> = {
@@ -63,6 +64,7 @@ const UI_STORE_DRAG_KINDS: Record<UiStoreDragKind, true> = {
   heldUnits: true,
   installation: true,
   hero: true,
+  conquestPointToken: true,
 }
 
 describe('DragKind — scene/dnd/types.ts and state/uiStore.ts stay hand-synced (doc 04 §5)', () => {

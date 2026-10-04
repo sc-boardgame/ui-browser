@@ -74,6 +74,10 @@ export type DragKind =
   // most one installation at a time, so the drop names no token).
   | 'installation'
   | 'hero'
+  // The sibling of 'installation', same shape and same resolution path: a Tactical Mastery
+  // conquest-point token (`PlaceConquestPointToken`) dragged out of
+  // `hud/staging/ConquestPointTokenStaging.tsx`. `id` is unused (the tokens are interchangeable).
+  | 'conquestPointToken'
 
 export type DropTargetId = string
 

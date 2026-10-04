@@ -74,6 +74,7 @@ export function DragLayer() {
           emissiveIntensity={emissiveIntensity}
           scale={unitModelScale(group.unitDefId)}
           heroTokenArt={group.hero ? visuals.heroTokenArt : undefined}
+          mindControlArt={group.mindControlledBy ? ownerVisuals(group.mindControlledBy).mindControlArt : undefined}
         />
       )
       break

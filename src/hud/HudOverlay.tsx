@@ -104,8 +104,8 @@ import { CommonPlayArea } from './event/CommonPlayArea'
 import { PlayerInPlayPanelHost } from './inplay/PlayerInPlayPanel'
 import { OpponentPlayAreaPicker } from './event/OpponentPlayAreaPicker'
 import { ResearchCardPicker } from './research/ResearchCardPicker'
-import { InstallationStaging } from './installation/InstallationStaging'
 import { HeroStaging } from './hero/HeroStaging'
+import { OwedTokenStaging } from './staging/OwedTokenStaging'
 
 export function HudOverlay() {
   return (
@@ -177,8 +177,10 @@ export function HudOverlay() {
         {/* sc-boardgame/ui-browser#100: the Brood War installation token the viewer owes the board
             (Cerebrate Doggath at Regrouping; The Overmind / Warp Gate at Setup, where it takes
             <SetupStaging>'s place) — unconditional mount, renders null unless `legal` offers a
-            `PlaceInstallation`. A <Modal>, so inside <PopLayerProvider> like its siblings. */}
-        <InstallationStaging />
+            `PlaceInstallation`. A <Modal>, so inside <PopLayerProvider> like its siblings.
+            Now mounted through <OwedTokenStaging>, which also hosts its sibling — Tactical
+            Mastery's conquest-point tokens — and keeps at most one of the two on screen. */}
+        <OwedTokenStaging />
         {/* The pending hero's staging area (PlaceHero / Torrasque's RespawnHero) — unconditional
             mount, renders null unless `legal` offers one (see HeroStaging.tsx's own header). */}
         <HeroStaging />

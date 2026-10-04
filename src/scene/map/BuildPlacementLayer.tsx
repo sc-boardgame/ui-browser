@@ -50,6 +50,9 @@ import { unitModelFor } from './tokens/unitModelFor'
 import { InstallationMarker } from './tokens/InstallationMarker'
 import { installationMarkerArt } from './tokens/installationMarkerAssets'
 import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
+import { CoinMarker } from './tokens/CoinMarker'
+import { CONQUEST_POINT_TOKEN_ART } from './tokens/boardTokenAssets'
+import { CONQUEST_POINT_TOKEN_SCALE } from './tokens/boardTokenGeometry'
 
 export function BuildPlacementLayer() {
   const drag = usePlacementStore((s) => s.drag) // discrete: mount/unmount only
@@ -82,6 +85,14 @@ export function BuildPlacementLayer() {
           fallbackColor={ownerVisuals(localPlayerId).color}
           position={{ x: 0, z: 0 }}
         />
+      </group>
+    )
+  }
+  // The installation's sibling: an owed Tactical Mastery conquest-point token (the shared coin).
+  if (drag.kind === 'conquestPointToken') {
+    return (
+      <group ref={floatRef} visible={false}>
+        <CoinMarker artUrl={CONQUEST_POINT_TOKEN_ART.url} scale={CONQUEST_POINT_TOKEN_SCALE} />
       </group>
     )
   }

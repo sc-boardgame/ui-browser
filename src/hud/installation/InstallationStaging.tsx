@@ -44,34 +44,20 @@
  *
  * No `×`: closing would strand a mandatory placement with no way back (the reason `SetupStaging`'s
  * close is inert too), so the Modal draws none.
+ *
+ * The panel shell and the press are shared with Tactical Mastery's conquest-point tokens — `hud/staging/OwedTokenPanel.tsx` and
+ * `hud/staging/owedTokenDrag.ts`, extracted from this file when that arrived.
  */
 import { useCallback } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { Modal } from '../common/Modal'
-import type { ModalPlacement } from '../common/Modal'
-import { StagingTile } from '../common/staging/StagingTile'
 import { InstallationModelView } from '../build/buildModels'
 import { useSetupPieceVisuals } from '../setup/setupPieceVisuals'
 import { setupTileCamera } from '../setup/setupTileFraming'
-import { cancelPlacementDrag, releasePlacementDrag, trackPlacementGround } from '../build/placementDrag'
-import { beginPointerSession } from '../common/dnd/pointerSession'
-import { usePlacementStore } from '../../state/placementStore'
 import { useInstallationPlacement } from '../../live/liveReact'
-import { liveModeActive } from '../../live/liveGestures'
 import { installationMarkerArt } from '../../scene/map/tokens/installationMarkerAssets'
+import { OwedTokenPanel } from '../staging/OwedTokenPanel'
+import { beginOwedTokenDrag } from '../staging/owedTokenDrag'
 import { installationStagingHint } from './installationStagingCopy'
-import './InstallationStaging.css'
-
-/** Centre-top on `--hud-safe-top`, shrink-to-fit — `EventCardStaging`'s own placement, for the same
- *  reasons its header gives (clear of the TopBar, no wider than the one tile needs). */
-const INSTALLATION_STAGING_PLACEMENT: ModalPlacement = {
-  top: 'var(--hud-safe-top)',
-  left: '50%',
-  transform: 'translateX(-50%)',
-  width: 'fit-content',
-  maxWidth: 'min(760px, 82vw)',
-  height: 'auto',
-}
 
 export function InstallationStaging() {
   const placement = useInstallationPlacement()
@@ -81,64 +67,27 @@ export function InstallationStaging() {
   const name = placement?.name ?? ''
 
   const onPress = useCallback(
-    (_payload: unknown, e: ReactPointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0 || !liveModeActive()) return
-      // Keep the press from reaching any document-level click-away listener — the same guard every
-      // staging tile's press carries.
-      e.stopPropagation()
-      usePlacementStore.getState().startDrag({
-        kind: 'installation',
-        installation: type,
-        label: name,
-        origin: { x: e.clientX, y: e.clientY },
-      })
-      trackPlacementGround(e.clientX, e.clientY)
-      beginPointerSession(e.currentTarget, e.pointerId, {
-        onMove: (ev: PointerEvent) => trackPlacementGround(ev.clientX, ev.clientY),
-        onUp: (ev: PointerEvent) => {
-          void releasePlacementDrag(ev.clientX, ev.clientY)
-        },
-        // The shared preamble only — no drop resolved, nothing submitted; the tile needs no restore.
-        onCancel: () => cancelPlacementDrag(),
-      })
-    },
+    (e: ReactPointerEvent<HTMLDivElement>) =>
+      beginOwedTokenDrag({ kind: 'installation', installation: type, label: name }, e),
     [type, name],
   )
 
   if (!placement) return null
 
   return (
-    <Modal
-      open
-      onClose={() => {
-        // Never reachable (`showClose={false}`, no click-away, no Escape) — the placement is owed.
-      }}
+    <OwedTokenPanel
       ariaLabel="Installation — staging"
-      placement={INSTALLATION_STAGING_PLACEMENT}
-      dismissOnClickAway={false}
-      dismissOnEscape={false}
-      showClose={false}
-    >
-      <div className="installation-staging">
-        <h2 className="installation-staging__title">Staging</h2>
-        <p className="installation-staging__hint">{installationStagingHint(name)}</p>
-        <StagingTile
-          className="installation-staging__tile"
-          canvasClassName="installation-staging__tile-canvas"
-          labelClassName="installation-staging__tile-label"
-          label={name}
-          ariaLabel={`Drag the ${name} token onto an area on the map`}
-          camera={setupTileCamera('base')}
-          payload={placement}
-          onPress={onPress}
-          model={
-            <InstallationModelView
-              textureUrl={type ? installationMarkerArt(type, visuals.leaderSlug) : null}
-              color={visuals.color}
-            />
-          }
+      hint={installationStagingHint(name)}
+      label={name}
+      tileAriaLabel={`Drag the ${name} token onto an area on the map`}
+      camera={setupTileCamera('base')}
+      onPress={onPress}
+      model={
+        <InstallationModelView
+          textureUrl={type ? installationMarkerArt(type, visuals.leaderSlug) : null}
+          color={visuals.color}
         />
-      </div>
-    </Modal>
+      }
+    />
   )
 }

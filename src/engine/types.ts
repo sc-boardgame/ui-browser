@@ -710,6 +710,11 @@ export interface UnitGroup {
   /** Brood War hero (wire `Unit.heroFrom` set). A hero is never grouped with ordinary units of
    *  the same type, and renders standing on its owner's hero token (ui-browser#101). */
   hero?: boolean
+  /** Brood War Mind Control (`KEY-BW-260`, wire `Unit.mindControlledBy`): the player who currently
+   *  controls these units, when that is not their owner. Mind-controlled units are never grouped with
+   *  their owner's ordinary units, and each is drawn with the controller's mind-control marker beside
+   *  it (`UnitGroupTokens.tsx`). Absent for every ordinary unit. */
+  mindControlledBy?: PlayerId
 }
 
 // prototype shape, real schema owned by rulesEngine/server — which units may occupy
@@ -772,6 +777,21 @@ export interface PlanetInstallation {
   /** The wire `InstallationDefId` (`overmind_token`, `warp_gate_token`, `cerebrate_token`,
    *  `infested_command_center`) — picks the token art (`installationMarkerAssets.ts`). */
   type: string
+  areaIndex: number
+}
+
+/**
+ * One Brood War board token with no type of its own — a Tactical Mastery special conquest-point
+ * token (wire `GameState.conquestPointTokens`, `{ id: {owner, index}, planet, areaIndex }`) or a
+ * Defend-order guard token (wire `GameState.guardTokens`, the same shape). Projected by
+ * `projectView.ts` and drawn on its area by `scene/map/tokens/BoardTokenMarkers.tsx`.
+ */
+export interface PlanetBoardToken {
+  /** A stable ui key — `<kind>-<uiPlanet>-a<area>-<owner>-<index>`. Keys React lists only. */
+  id: string
+  /** Who placed it. A conquest-point token is owner-neutral once placed (whoever controls the area
+   *  scores it), so this is bookkeeping there; a guard token belongs to its owner's side. */
+  ownerId: PlayerId
   areaIndex: number
 }
 
@@ -843,6 +863,11 @@ export interface PlanetState {
   /** Brood War board installations on this planet, one per installation (#100). Optional: the mock
    *  fixtures and the base ruleset never carry any, and absent renders exactly like `[]`. */
   installations?: PlanetInstallation[]
+  /** Tactical Mastery's special conquest-point tokens on this planet (Brood War BW10.12), one per
+   *  token. Optional like `installations`; absent renders exactly like `[]`. */
+  conquestPointTokens?: PlanetBoardToken[]
+  /** Guard tokens placed by the Defend order (Brood War BW6), one per token. Optional, same rule. */
+  guardTokens?: PlanetBoardToken[]
   // Deprecated by iteration 2: the yellow 'N' half-circle this drove is re-cast as the
   // z-axis route marker (see zAxisStubs below / docs/agents/tasks/iteration2/02 §5).
   // Field kept for now (a real conquest chip may return later) but fixtures no longer

@@ -295,8 +295,10 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   // affordance — so there is nothing on screen for any of these to be a click ON, and a plain
   // verbatim-submit button in this bar would be worse than nothing for the ones that need a target.
   // (Written before any of them had a surface. Several now do — the rows below say which — and
-  // installations ARE on the board since sc-boardgame/ui-browser#100; every row stays in this table
-  // all the same, because none of them belongs in the bar.)
+  // installations ARE on the board since sc-boardgame/ui-browser#100, as are heroes (#113), and
+  // Tactical Mastery's conquest-point tokens, guard tokens and mind-control markers since the
+  // board-tokens follow-up; every row stays in this table all the same, because none of them
+  // belongs in the bar.)
   //
   // They ARE reachable today: the browser console panel is driven by `sc-console/core`'s
   // `COMMAND_SPECS`, which has a real spec, label and editor wiring for every one of them. This
@@ -323,7 +325,8 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
     + "Stage I at Setup and Stage II/III at Regrouping's CHOOSE_LEADERSHIP_CARDS step",
   PlaceInstallation: 'map gesture — the owed token dragged from its staging tile onto a lit area, or a tap on '
     + 'that area (hud/installation/InstallationStaging.tsx); Setup and Regrouping alike',
-  UseDefendOrder: 'Planning order-placement UI of its own (mirrors PlaceOrder)',
+  UseDefendOrder: 'Planning order-placement UI of its own (mirrors PlaceOrder) — still missing; the guard '
+    + 'tokens it places are drawn on the map (scene/map/tokens/BoardTokenMarkers.tsx), render only',
   MoveUnitForDefend: 'map gesture — unit drag into the defended area (mirrors MoveUnit)',
   TransportUnitForDefend: 'map gesture — unit drag across a route (mirrors TransportUnit)',
   PassDefendMoveUnits: 'Defend order close-out — belongs with the Defend surface above, not a bare button',
@@ -377,7 +380,8 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   // naming the surface it will need.
   BuildFreeWorker: 'Build overlay owns it — a BuildWorkers of one, free (Make Do With Little)',
   BuildFreeTransport: 'Build overlay owns it — a BuildTransport onto a route, free (Make Do With Little)',
-  PlaceConquestPointToken: 'map gesture — a friendly area click, exactly like PlaceBase (Tactical Mastery)',
+  PlaceConquestPointToken: 'map gesture — an owed token dragged from its staging tile onto a lit area, or a tap '
+    + 'on that area (hud/staging/ConquestPointTokenStaging.tsx; Tactical Mastery)',
   RotateOrderStack: 'map gesture — an order-stack click, like RevealOrder (Khala Devotee)',
   DeclineOrderStackRotation: 'belongs beside RotateOrderStack, so there is one place to say yes or no',
   PlaceFreeLeadershipUnit: 'map gesture — a friendly area click with a unit type to pick (Scorched Earth Policy)',

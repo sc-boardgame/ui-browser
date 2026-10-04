@@ -2959,3 +2959,78 @@ export function installationFallbackName(type: string): string {
   const words = type.replace(/_token$/, '').split('_').filter(Boolean)
   return words.map((w) => w[0]!.toUpperCase() + w.slice(1)).join(' ') || 'Installation'
 }
+
+// ── Brood War owed board tokens: `PlaceConquestPointToken` (Tactical Mastery) ───────────────────
+//
+// APPEND-ONLY section, per this file's standing rule — the installation section's sibling.
+// Tactical Mastery (BW10.12) owes its holder special conquest-point tokens at Regrouping, and the
+// engine offers one `PlaceConquestPointToken{player, planet, areaIndex}` per area that still
+// provides no conquest points. Mandatory, no decline. So the gesture is again "which area", and the
+// matcher below is a presence filter on that, never a restatement of the area rule. The debt is not
+// stored on any frame (rulesEngine `docs/api-reference.md` §3.16) — the engine derives it live as
+// the card's printed `tokens` minus the tokens this player already placed, capped by how many areas
+// could still take one; `conquestPointTokenOffer` reads the same three facts off the wire to show
+// the count still owed.
+import type { LeadershipCardId, PlaceConquestPointToken } from 'sc-console/core'
+
+/** The catalog lookups this section needs — `CatalogIndex.leadershipCard`, narrowed so tests can
+ *  pass a two-line fake. */
+export interface LeadershipCardLookup {
+  leadershipCard(id: LeadershipCardId): { printedName?: string; effects?: readonly { kind: string; [k: string]: unknown }[] } | undefined
+}
+
+/** An area released on (or tapped) → the legal `PlaceConquestPointToken` into THAT area. */
+export function matchPlaceConquestPointToken(
+  legal: readonly Command[],
+  gesture: { toUiPlanetId: string; toAreaIndex: number },
+): GestureMatch {
+  return match(
+    legal.filter(
+      (c): c is PlaceConquestPointToken =>
+        c['@type'] === 'PlaceConquestPointToken' &&
+        c.areaIndex === gesture.toAreaIndex &&
+        engineToUiPlanetId(c.planet) === gesture.toUiPlanetId,
+    ),
+  )
+}
+
+/** What the conquest-point staging tile needs to know. */
+export interface ConquestPointTokenOffer {
+  /** How many tokens the viewer still owes, as the engine derives it — or `null` when the card's
+   *  printed count is not readable here (no catalog); the tile then shows no count. Never 0. */
+  owed: number | null
+  /** How many areas the engine offers — never 0 (no offer at all is `null`, not this). */
+  areaCount: number
+}
+
+/**
+ * Whether the viewer owes Tactical Mastery tokens right now — a presence check over `legal` (the
+ * gate), with the count still owed derived exactly as the engine's own
+ * `LeadershipChoiceQuery.conquestPointTokensOwed` does: the printed `tokens` of the viewer's chosen
+ * card whose first effect is `PlacesConquestPointTokensAtResolution`, minus the tokens he already
+ * placed (`GameState.conquestPointTokens` entries he owns), capped by the areas still eligible —
+ * which is exactly the offered area count, since the engine offers every eligible area.
+ */
+export function conquestPointTokenOffer(
+  legal: readonly Command[] | null,
+  wireView: WirePlayerView | null,
+  catalog: LeadershipCardLookup | null | undefined,
+): ConquestPointTokenOffer | null {
+  if (!legal) return null
+  const areaCount = legal.filter((c) => c['@type'] === 'PlaceConquestPointToken').length
+  if (areaCount === 0) return null
+  const viewer = wireView?.player
+  const me = viewer ? wireView!.state.players?.find((p) => p.key === viewer)?.value : undefined
+  let printed: number | null = null
+  for (const card of me?.chosenLeadershipCards ?? []) {
+    const effect = catalog?.leadershipCard(card)?.effects?.[0]
+    if (effect?.kind === 'PlacesConquestPointTokensAtResolution' && typeof effect.tokens === 'number') {
+      printed = effect.tokens
+      break
+    }
+  }
+  if (printed === null) return { owed: null, areaCount }
+  const placed = (wireView?.state.conquestPointTokens ?? []).filter((e) => e.value.id.owner === viewer).length
+  const owed = Math.min(printed - placed, areaCount)
+  return { owed: owed > 0 ? owed : null, areaCount }
+}

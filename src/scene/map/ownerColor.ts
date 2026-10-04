@@ -14,6 +14,7 @@ import {
   RACE_BY_SLUG,
   unitModelUrlFromHeroArt,
 } from '../../state/factions'
+import { mindControlArt } from './tokens/boardTokenAssets'
 
 function heroArtById(players: PlayerSummary[]): Map<string, string | undefined> {
   return new Map(players.map((p) => [p.id as string, p.heroArt]))
@@ -34,6 +35,9 @@ export interface OwnerVisuals {
   race: Race
   /** The owner's hero-token art — what a hero unit stands on (ui-browser#101). */
   heroTokenArt: string
+  /** The mind-control marker drawn beside a unit THIS player controls by Mind Control (Brood War
+   *  `KEY-BW-260`) — Aldaris' or Tassadar's own printing (`boardTokenAssets.ts`). */
+  mindControlArt: string
 }
 
 /** Like `makeColorOf`, but also resolves the owner's race (and its race-representative unit
@@ -47,6 +51,7 @@ export function makeOwnerVisuals(players: PlayerSummary[]): (ownerId: string) =>
       unitModelUrl: unitModelUrlFromHeroArt(heroArt),
       race: RACE_BY_SLUG[leaderSlugFromHeroArt(heroArt)],
       heroTokenArt: heroTokenArtFromHeroArt(heroArt),
+      mindControlArt: mindControlArt(leaderSlugFromHeroArt(heroArt)),
     }
   }
 }

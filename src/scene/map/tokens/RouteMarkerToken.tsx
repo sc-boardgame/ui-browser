@@ -70,16 +70,11 @@
  *    SAME `routeMarkers`/`moveRouteMarker` mechanism (approach (b) in docs 05 §2) rather than
  *    inventing a second one.
  */
-import { forwardRef, useEffect, useMemo } from 'react'
-import * as THREE from 'three'
-import { loadCappedTexture } from '../../lib/cappedTexture'
+import { forwardRef } from 'react'
 import type { Group } from 'three'
 import type { LeaderSlug } from '../../../state/factions'
-import { TRANSPORT_COIN_FLIP_X } from '../../sceneConstants'
 import { transportArt } from './transportArt'
-import { useTransportModel } from './useTransportModel'
-
-const COIN_MODEL_URL = '/assets/models/coin8.obj'
+import { CoinMarker } from './CoinMarker'
 
 export interface RouteMarkerTokenProps {
   /** Owner's leader identity — picks which per-leader `transport.jpg` textures the coin.
@@ -92,62 +87,20 @@ export interface RouteMarkerTokenProps {
   emissiveIntensity?: number
 }
 
+/** The transport coin: `CoinMarker` (the shared `coin8.obj` + texture renderer, extracted from this
+ *  component when the Brood War conquest-point and mind-control coins needed the same piece) with
+ *  the owner's per-leader `transport.jpg`. */
 export const RouteMarkerToken = forwardRef<
   Group,
   RouteMarkerTokenProps & { position?: [number, number, number] }
->(function RouteMarkerToken(
-  { leaderSlug, emissive = '#000000', emissiveIntensity = 0, position },
-  ref,
-) {
-  const geometry = useTransportModel(COIN_MODEL_URL)
-  const url = transportArt(leaderSlug)
-
-  // --- coin texture (owned per-token; loaded + disposed here, StrictMode-safe) — follows
-  // Planet.tsx's top-face texture effect exactly. ---
-  const material = useMemo(
-    () => new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.15 }),
-    [],
-  )
-  useEffect(() => {
-    let disposed = false
-    let texture: THREE.Texture | null = null
-    // Capped, not raw: this repo's committed art is scanned at print resolution and a texture
-    // costs `w * h * 4` bytes on the GPU whatever its file size. See
-    // `scene/lib/cappedTexture.ts` for the measured figures and the Android context loss they
-    // caused. Same callback timing and same ownership as the `TextureLoader` pair this replaced.
-    loadCappedTexture(url, (tex) => {
-      if (disposed) {
-        tex.dispose()
-        return
-      }
-      tex.colorSpace = THREE.SRGBColorSpace
-      tex.anisotropy = 4
-      texture = tex
-      material.map = tex
-      material.needsUpdate = true
-    })
-    return () => {
-      disposed = true
-      if (texture) {
-        material.map = null
-        texture.dispose()
-      }
-    }
-  }, [url, material])
-  useEffect(() => () => material.dispose(), [material])
-
+>(function RouteMarkerToken({ leaderSlug, emissive, emissiveIntensity, position }, ref) {
   return (
-    <group ref={ref} position={position}>
-      {/* Coin already lies flat in X/Z (thin along Y) — TRANSPORT_COIN_FLIP_X is the one knob
-          that swaps which authored-UV cap (== which half of transport.jpg) faces up. */}
-      <mesh geometry={geometry} rotation={[TRANSPORT_COIN_FLIP_X, 0, 0]}>
-        <primitive
-          object={material}
-          attach="material"
-          emissive={emissive}
-          emissiveIntensity={emissiveIntensity}
-        />
-      </mesh>
-    </group>
+    <CoinMarker
+      ref={ref}
+      artUrl={transportArt(leaderSlug)}
+      emissive={emissive}
+      emissiveIntensity={emissiveIntensity}
+      position={position}
+    />
   )
 })

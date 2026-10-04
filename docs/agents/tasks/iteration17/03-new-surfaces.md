@@ -54,6 +54,14 @@ Earth Policy, `RegroupingFrame.pendingFreeUnitPlacement`), `ChoosePsiDisruptorPl
 (`Player.armedLeadershipCards`) and `GameState.transportImmunity` are public and want a play-area
 indicator.
 
+**Done for Tactical Mastery (board-tokens follow-up to #100):** `PlaceConquestPointToken` is a
+staging-tile drag or a tap on a lit area (`hud/staging/ConquestPointTokenStaging.tsx`, showing the
+"×N" still owed — derived like the engine's `conquestPointTokensOwed`), and
+`PlanetState.conquestPointTokens` is projected and drawn beside the base
+(`scene/map/tokens/BoardTokenMarkers.tsx`) with the shared red "1" coin
+(`main/shared/marker/planetary/conquestpoint.jpg`). The per-leader `marker/special/conquest.jpg`
+scans are the conquest-TRACK markers (emblem / "+15"), not this token.
+
 **Brood War Event cards (engine BW11):** `UseDesperateMeasures` and `UseSubtlePlanning` each name a
 play-area Event card and belong on the event-card tray. Encrypted Data Chip / Xel'Naga Artifact,
 Fortified Position and Inspiring Leadership resolve through `PlayEventCard`; the live tray degrades
@@ -137,6 +145,11 @@ means we are executing an order" will mislabel it. It also does *not* advance
 (`MoveUnitForDefend` / `TransportUnitForDefend` — note neither carries a destination, because the
 destination *is* the chosen area); and, in combat, spending a placed token for the health bonus
 (`UseGuardToken`, gated by `BattleFrame.guardTokenHealthBonus`).
+
+**Done for rendering only (board-tokens follow-up to #100):** `PlanetState.guardTokens` is projected
+and each token drawn below its area's base (`scene/map/tokens/GuardTokenMarker.tsx`, the shared
+`main/shared/marker/special/guardtoken.jpg` cut along its printed hexagon). Placement stays with the
+Defend order, which still has no Planning affordance.
 
 ---
 
@@ -224,6 +237,12 @@ the ability **owner's** side; for `FORCED_DESTROY` and `SPAWN_BROODLING` the pla
 is that side's *opponent*. Derive the actor from whichever seat the candidate commands are legal
 for, never from the pause's own `side`. `combatTypes.ts` documents this at length on the derived
 field; the same warning now applies to the raw one.
+
+**Mind Control on the map (board-tokens follow-up to #100):** a unit with `Unit.mindControlledBy`
+set is split into its own unit group (`UnitGroup.mindControlledBy`) and drawn with the CONTROLLER's
+mind-control marker beside the figure (`UnitGroupTokens.tsx`; Aldaris' or Tassadar's
+`marker/special/mindcontrol.jpg`). It keeps its owner's colour — the marker is what says who
+controls it, as on the physical board.
 
 ---
 

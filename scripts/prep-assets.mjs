@@ -90,6 +90,11 @@
  *     printing leader's `marker/special/` (src/scene/map/tokens/installationMarkerAssets.ts, the
  *     single source of truth for source file / public path), copied untouched to
  *     `markers/installations/`. Same packed two-face layout as `base.jpg`, so no crop.
+ *   - Brood War board tokens (the board-tokens follow-up to #100): the shared special
+ *     conquest-point token (Tactical Mastery) and guard token (Defend order), plus Aldaris' and
+ *     Tassadar's mind-control markers (src/scene/map/tokens/boardTokenAssets.ts, the single source
+ *     of truth — its header says which scan is which and why the per-leader `conquest.jpg` track
+ *     markers are not used), copied untouched to `markers/special/`.
  *   - Faction worker markers + building markers + the shared resource-cost marker
  *     (building-modal task, src/hud/build/buildAssets.ts — the single source of truth for all
  *     three): each leader's own `marker/special/worker.jpg` (a NEW `markers/workers/<leader>.jpg`
@@ -216,6 +221,7 @@ import {
   baseMarkerFrontArt,
 } from '../src/scene/map/tokens/baseMarkerAssets.ts'
 import { installationArtJobs } from '../src/scene/map/tokens/installationMarkerAssets.ts'
+import { boardTokenArtJobs } from '../src/scene/map/tokens/boardTokenAssets.ts'
 import {
   RESOURCE_COST_MARKERS_ART,
   RESOURCE_COST_MARKERS_SOURCE_FILE,
@@ -1068,6 +1074,13 @@ async function main() {
   console.log('\nInstallation tokens (untouched):')
   for (const job of installationArtJobs()) {
     await copyOne(job.src, job.url.replace(/^\/assets\//, ''), 'installation')
+  }
+
+  // --- Brood War board tokens (conquest-point, guard, mind-control) —
+  // src/scene/map/tokens/boardTokenAssets.ts is the single source of truth. ---
+  console.log('\nBoard tokens (untouched):')
+  for (const job of boardTokenArtJobs()) {
+    await copyOne(job.src, job.url.replace(/^\/assets\//, ''), 'board-token')
   }
 
   // --- Faction worker markers, per LEADER (building-modal task) — the building modal's own

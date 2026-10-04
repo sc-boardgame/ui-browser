@@ -523,6 +523,15 @@ the placement is owed, not only mid-drag, and **tapping** a lit area submits too
 (`handleInstallationAreaClick`, ahead of Setup's own area click) — the phone path, with no selection
 state at all, because the one owed token is the only thing a tap there could mean.
 
+**Update (board-tokens follow-up) — one owed-token family.** Tactical Mastery's special
+conquest-point tokens use the same pipeline, and the panel is now shared:
+`hud/staging/OwedTokenPanel.tsx` (the Modal, one tile, an optional "×N still owed" count and an
+optional decline button) and `hud/staging/owedTokenDrag.ts` (the press).
+`hud/staging/OwedTokenStaging.tsx` is the one HUD mount and keeps at most one panel on screen.
+`ConquestPointTokenStaging.tsx` adds a `'conquestPointToken'` drag kind (both unions), its own
+`accepts`/`onDrop`/always-on highlight/tap branch in `AreaMarkers.tsx` (`PlaceConquestPointToken`),
+and its own coin ghost in `BuildPlacementLayer.tsx`.
+
 ---
 
 ## 4. Boundaries & conventions

@@ -63,6 +63,8 @@ export type DragKind =
   // `scene/dnd/types.ts`'s own copy of this note.
   | 'installation'
   | 'hero'
+  // The owed conquest-point token — see `scene/dnd/types.ts`'s own copy of this note.
+  | 'conquestPointToken'
 
 export interface DragState {
   entityId: string

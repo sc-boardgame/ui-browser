@@ -1874,3 +1874,23 @@ export function useInstallationDropHighlight(uiPlanetId: string, areaIndex: numb
   if (!placement) return false
   return liveAcceptsInstallationDrop(uiPlanetId, areaIndex)
 }
+
+// ── Brood War owed board tokens: Tactical Mastery's conquest-point tokens ──────────────────────
+// APPEND-ONLY section — the installation section's sibling, same shape: a gate for the
+// staging tile, and an always-on (not drag-gated) area ring for every area the engine offers, so
+// the player sees where the piece may go before grabbing it and can simply tap a lit area instead.
+import { liveAcceptsConquestPointTokenDrop, liveConquestPointTokenPlacement } from './liveGestures'
+import type { LiveConquestPointTokenPlacement } from './liveGestures'
+
+export function useConquestPointTokenPlacement(): LiveConquestPointTokenPlacement | null {
+  useIsLiveMode()
+  useLiveLegalSeq()
+  useLiveStore((s) => s.wireView)
+  return liveConquestPointTokenPlacement()
+}
+
+export function useConquestPointTokenDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const placement = useConquestPointTokenPlacement()
+  if (!placement) return false
+  return liveAcceptsConquestPointTokenDrop(uiPlanetId, areaIndex)
+}

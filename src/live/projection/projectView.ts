@@ -581,9 +581,18 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     // shape is mid-transition — see that helper's doc comment.
     // A hero (`heroFrom` set) gets a group of its own — it must never merge with ordinary units of
     // its figure's type, or it could not be drawn on its hero token (ui-browser#101).
+    // Likewise a mind-controlled unit (`mindControlledBy` set, Brood War `KEY-BW-260`): its group
+    // carries the controller, so the marker beside it is drawn on exactly those units.
     const groups = new Map<
       string,
-      { areaIndex: number; owner: string; type: string; hero: boolean; members: UnitId[] }
+      {
+        areaIndex: number
+        owner: string
+        type: string
+        hero: boolean
+        mindControlledBy: string | null
+        members: UnitId[]
+      }
     >()
     for (const ue of state.units) {
       const unit = ue.value
@@ -595,10 +604,11 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       if (area?.planet !== engineId) continue
       const owner = unitOwner(unit)
       const hero = unit.heroFrom != null
-      const key = `${area.areaIndex} ${owner} ${unit.id.type}${hero ? ' hero' : ''}`
+      const mindControlledBy = unit.mindControlledBy ?? null
+      const key = `${area.areaIndex} ${owner} ${unit.id.type}${hero ? ' hero' : ''}${mindControlledBy ? ` mc:${mindControlledBy}` : ''}`
       let g = groups.get(key)
       if (!g) {
-        g = { areaIndex: area.areaIndex, owner, type: unit.id.type, hero, members: [] }
+        g = { areaIndex: area.areaIndex, owner, type: unit.id.type, hero, mindControlledBy, members: [] }
         groups.set(key, g)
       }
       g.members.push(unit.id)
@@ -609,14 +619,15 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
           a.areaIndex - b.areaIndex ||
           (a.owner < b.owner ? -1 : a.owner > b.owner ? 1 : 0) ||
           (a.type < b.type ? -1 : a.type > b.type ? 1 : 0) ||
-          Number(a.hero) - Number(b.hero),
+          Number(a.hero) - Number(b.hero) ||
+          (a.mindControlledBy ?? '').localeCompare(b.mindControlledBy ?? ''),
       )
       .map((g) => {
         const members = [...g.members].sort(
           (x, y) => (x.type < y.type ? -1 : x.type > y.type ? 1 : x.index - y.index),
         )
         const defId = wireUnitTypeToDefId(g.type)
-        const id = `ug-${uiId}-a${g.areaIndex}-${g.owner}-${defId}${g.hero ? '-hero' : ''}`
+        const id = `ug-${uiId}-a${g.areaIndex}-${g.owner}-${defId}${g.hero ? '-hero' : ''}${g.mindControlledBy ? `-mc-${g.mindControlledBy}` : ''}`
         unitsByGroup.set(id, members)
         return {
           id,
@@ -625,6 +636,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
           areaIndex: g.areaIndex,
           unitDefId: unitDefId(defId),
           ...(g.hero ? { hero: true } : {}),
+          ...(g.mindControlledBy ? { mindControlledBy: playerId(g.mindControlledBy) } : {}),
         }
       })
 
@@ -664,6 +676,23 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
         }
       })
 
+    // Brood War Tactical Mastery conquest-point tokens and Defend-order guard tokens on this planet —
+    // public board state, the same `{ id: {owner, index}, planet, areaIndex }` shape for both.
+    // `?? []` because a wire from before BW6/BW10.12 has no such list at all.
+    const boardTokens = (
+      kind: 'cpt' | 'guard',
+      entries: readonly { value: { id: { owner: string; index: number }; planet: string; areaIndex: number } }[] | undefined,
+    ) =>
+      (entries ?? [])
+        .filter((e) => e.value.planet === engineId)
+        .map((e) => ({
+          id: `${kind}-${uiId}-a${e.value.areaIndex}-${e.value.id.owner}-${e.value.id.index}`,
+          ownerId: playerId(e.value.id.owner),
+          areaIndex: e.value.areaIndex,
+        }))
+    const conquestPointTokens = boardTokens('cpt', state.conquestPointTokens)
+    const guardTokens = boardTokens('guard', state.guardTokens)
+
     planets.push({
       id: planetId(uiId),
       pos: placement.pos,
@@ -673,6 +702,8 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       unitGroups,
       bases,
       installations,
+      conquestPointTokens,
+      guardTokens,
       areaCount: manifest.areaCount,
       areas,
       // Undefined for all but Moria — its ULRD connectors cannot select the moon model.

@@ -22,11 +22,13 @@ import {
   commitSetupUnitDrop,
   handleEventCardAreaClick,
   handleInstallationAreaClick,
+  handleConquestPointTokenAreaClick,
   handleSetupAreaClick,
   liveAcceptsGrantedUnitDrop,
   liveAcceptsHeldUnitsDrop,
   liveAcceptsInstallationDrop,
   liveAcceptsHeroDrop,
+  liveAcceptsConquestPointTokenDrop,
   liveAcceptsLiftBaseDrop,
   liveAcceptsSetupBaseDrop,
   liveAcceptsSetupUnitDrop,
@@ -36,6 +38,7 @@ import {
   submitHeldUnitsDrop,
   submitInstallationDrop,
   submitHeroDrop,
+  submitConquestPointTokenDrop,
   submitLiftBaseDrop,
   submitSetupBaseDrop,
   submitUnitDrop,
@@ -47,6 +50,7 @@ import {
   useHeldUnitsDropHighlight,
   useInstallationDropHighlight,
   useHeroDropHighlight,
+  useConquestPointTokenDropHighlight,
   useIsLiveMode,
   useSetupBaseDropHighlight,
   useSetupUnitDropHighlight,
@@ -106,6 +110,10 @@ function AreaDropTarget({
   // shares DROP_HIGHLIGHT_COLOR like they do.
   const installationHighlight = useInstallationDropHighlight(planetId, area.index)
   const heroHighlight = useHeroDropHighlight(planetId, area.index)
+  // Its sibling, same rule: every area the engine offers for an owed Tactical Mastery
+  // conquest-point token.
+  const conquestPointTokenHighlight = useConquestPointTokenDropHighlight(planetId, area.index)
+  const owedTokenHighlight = installationHighlight || conquestPointTokenHighlight
   // [Iteration 12, M2, doc `.../iteration12/02-architecture.md` §2.1] The sixth sibling: this area
   // is a live target of the currently-selected event card (Refinery Bombardement, Rich Vein).
   // Legal-driven only, through the SAME presence check `onAreaClick` below re-reads to decide
@@ -122,7 +130,7 @@ function AreaDropTarget({
     setupUnitHighlight ||
     grantedUnitHighlight ||
     heldUnitsHighlight ||
-    installationHighlight ||
+    owedTokenHighlight ||
     heroHighlight ||
     eventCardHighlight
 
@@ -174,6 +182,7 @@ function AreaDropTarget({
         if (p.kind === 'installation') return liveAcceptsInstallationDrop(planetId, area.index)
         // The pending hero (hero staging tile) — `PlaceHero`/`RespawnHero` into this area.
         if (p.kind === 'hero') return liveAcceptsHeroDrop(planetId, area.index)
+        if (p.kind === 'conquestPointToken') return liveAcceptsConquestPointTokenDrop(planetId, area.index)
         return liveAcceptsUnitDrop(p, planetId, area.index)
       },
       onDrop: (p: DragPayload) => {
@@ -218,6 +227,10 @@ function AreaDropTarget({
           if (liveModeActive()) void submitHeroDrop(planetId, area.index)
           return
         }
+        if (p.kind === 'conquestPointToken') {
+          if (liveModeActive()) void submitConquestPointTokenDrop(planetId, area.index)
+          return
+        }
         if (liveModeActive()) {
           // Live: submit MoveUnit/TransportUnit (or open the chooser for multi-route). No
           // optimistic mutation — the ~1-RTT re-seed moves the token (doc 03 §3.3).
@@ -256,7 +269,7 @@ function AreaDropTarget({
   const onAreaPointerDown = (e: ThreeEvent<PointerEvent>) => {
     // [#100] Same reason for a lit installation area: the tap below is the placement, so the planet's
     // own press-to-click gesture must not also arm off it.
-    if (eventCardHighlight || installationHighlight) {
+    if (eventCardHighlight || owedTokenHighlight) {
       e.stopPropagation()
     }
   }
@@ -277,6 +290,11 @@ function AreaDropTarget({
     // [#100] Tap-to-place an owed installation token — consumes the click only on an offered area
     // (read from `legal` at call time, never off the render-time highlight snapshot).
     if (handleInstallationAreaClick(planetId, area.index)) {
+      e.stopPropagation()
+      return
+    }
+    // Its sibling: tap-to-place an owed Tactical Mastery conquest-point token.
+    if (handleConquestPointTokenAreaClick(planetId, area.index)) {
       e.stopPropagation()
       return
     }
