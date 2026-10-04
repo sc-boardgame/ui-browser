@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.15.0](https://github.com/sc-boardgame/ui-browser/compare/v0.14.0...v0.15.0) (2026-10-04)
+
+
+### Features
+
+* pick the Psi-Disruptor planet and retreat by dragging on the map ([#125](https://github.com/sc-boardgame/ui-browser/issues/125)) ([0ef6b98](https://github.com/sc-boardgame/ui-browser/commit/0ef6b980fd5eed885d56f968360e784170055a23))
+* place heroes from a staging area by dragging them onto the map ([#115](https://github.com/sc-boardgame/ui-browser/issues/115)) ([5521449](https://github.com/sc-boardgame/ui-browser/commit/55214499de716d7e56c6e32a756d20cd93327600))
+* place installation tokens (Cerebrate) from a staging tile and draw them on the map ([#114](https://github.com/sc-boardgame/ui-browser/issues/114)) ([1cf6334](https://github.com/sc-boardgame/ui-browser/commit/1cf63340ace878dc664136a174f83a4f3f59ce67))
+* place Tactical Mastery conquest-point tokens from a staging tile; draw guard and mind-control tokens ([#118](https://github.com/sc-boardgame/ui-browser/issues/118)) ([6c631a9](https://github.com/sc-boardgame/ui-browser/commit/6c631a926d77dac517a30974b8396195f7b71b8c))
+* place the Defend order and its guard token from the board ([#130](https://github.com/sc-boardgame/ui-browser/issues/130)) ([2ada7df](https://github.com/sc-boardgame/ui-browser/commit/2ada7dfdb477f575cd783907c30610ab51c2cb30))
+* play every action from the game UI instead of the console ([#116](https://github.com/sc-boardgame/ui-browser/issues/116)) ([5f5bdbc](https://github.com/sc-boardgame/ui-browser/commit/5f5bdbc0311a0448330ba834e6cf38785e1fa86a))
+* spend round resource tokens from stacks in the resource overview ([#124](https://github.com/sc-boardgame/ui-browser/issues/124)) ([2dae5e5](https://github.com/sc-boardgame/ui-browser/commit/2dae5e528975778e00d7b80277c2d22cc823bbe7))
+
+
+### Bug Fixes
+
+* **combat:** keep drafted front-line units when a pair is confirmed ([#108](https://github.com/sc-boardgame/ui-browser/issues/108)) ([921d56e](https://github.com/sc-boardgame/ui-browser/commit/921d56edf53317e0496a5d8c6455db1da510f8c4))
+* count workers on resources toward the worker build limit ([#126](https://github.com/sc-boardgame/ui-browser/issues/126)) ([e27d0a8](https://github.com/sc-boardgame/ui-browser/commit/e27d0a8d24369521a4e01265751f2aa15b6e1eb2))
+* **deps:** update ui-console pin to 7d72e81 (engine c97ca3f) ([#132](https://github.com/sc-boardgame/ui-browser/issues/132)) ([7b51fc5](https://github.com/sc-boardgame/ui-browser/commit/7b51fc500bc9286d1db49340a882c14c2d624a94))
+* draw heroes on their faction's hero token on the map and in battle ([#113](https://github.com/sc-boardgame/ui-browser/issues/113)) ([1195640](https://github.com/sc-boardgame/ui-browser/commit/119564071f6f63342fc8361123ccfef8a1932bb9)), closes [#101](https://github.com/sc-boardgame/ui-browser/issues/101)
+* explain a full Special Order Pool instead of auto-taking the Event card ([#127](https://github.com/sc-boardgame/ui-browser/issues/127)) ([53797a6](https://github.com/sc-boardgame/ui-browser/commit/53797a621f9837e19dde5f308815bf76b4fa8023))
+* keep the own in-play tab beside the player card after a rotation ([#110](https://github.com/sc-boardgame/ui-browser/issues/110)) ([6304bb0](https://github.com/sc-boardgame/ui-browser/commit/6304bb0670a1e88d3ce0458ffcba69abce4999d4)), closes [#106](https://github.com/sc-boardgame/ui-browser/issues/106)
+* let the player pick the Leadership card's target planet ([#128](https://github.com/sc-boardgame/ui-browser/issues/128)) ([1faeaf0](https://github.com/sc-boardgame/ui-browser/commit/1faeaf08cda1f22517bbc9933be407ac5b843de2)), closes [#121](https://github.com/sc-boardgame/ui-browser/issues/121)
+* let the player pick the Retreat card's area and survivors ([#112](https://github.com/sc-boardgame/ui-browser/issues/112)) ([9c6b3de](https://github.com/sc-boardgame/ui-browser/commit/9c6b3de7ea088ad56fdadd3145cc71307c7dbed6))
+* offer Brood War's Defensive, Assist and Offensive modules on the Modules page ([#111](https://github.com/sc-boardgame/ui-browser/issues/111)) ([b8f342c](https://github.com/sc-boardgame/ui-browser/commit/b8f342cc776492c5c13da4464b36d5dc36d2dc47)), closes [#103](https://github.com/sc-boardgame/ui-browser/issues/103)
+* pick the card the thumb lifts off when discarding on touch ([#107](https://github.com/sc-boardgame/ui-browser/issues/107)) ([87a7abe](https://github.com/sc-boardgame/ui-browser/commit/87a7abe94cd42f47bfe192c1aec5105bf92c598e)), closes [#105](https://github.com/sc-boardgame/ui-browser/issues/105)
+* show each player's own race worker on player cards and resources ([#117](https://github.com/sc-boardgame/ui-browser/issues/117)) ([e99b48a](https://github.com/sc-boardgame/ui-browser/commit/e99b48a8e078385fecdcd3cafb72709d1c97ae72))
+* show one conquest-point staging tile per owed token ([#119](https://github.com/sc-boardgame/ui-browser/issues/119)) ([60e6d73](https://github.com/sc-boardgame/ui-browser/commit/60e6d730e591a7abc64a517a85c8bb483d1539db))
+
 ## [0.14.0](https://github.com/sc-boardgame/ui-browser/compare/v0.13.0...v0.14.0) (2026-10-03)
 
 
