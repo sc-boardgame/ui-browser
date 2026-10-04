@@ -38,6 +38,7 @@ import {
   matchRetreatDrop,
   matchRevealOrder,
   matchRevealedFollowUp,
+  revealedFollowUpNote,
   matchStartingForces,
   matchUnitDrop,
   matchUseIndustrialStrategy,
@@ -682,6 +683,42 @@ describe('matchRevealedFollowUp', () => {
     const m = matchRevealedFollowUp(legal)
     expect(m.candidates).toHaveLength(2)
     expect(m.needsConfirm).toBe(false)
+  })
+})
+
+describe('revealedFollowUpNote (ui-browser #122)', () => {
+  const view = () =>
+    ({
+      player: 'p1',
+      state: {
+        ruleset: { broodWar: true, variants: [] },
+        players: [{ key: 'p1', value: { specialOrderPool: [{ key: 'BUILD', value: 2 }] } }],
+      },
+    }) as unknown as WirePlayerView
+  const o = (special: boolean) => ({ ...order('p1', 0), special })
+
+  it('is null while Execute is offered', () => {
+    const legal = [
+      cmd({ '@type': 'ExecuteOrder', player: 'p1', order: o(true) }),
+      cmd({ '@type': 'TakeEventCardOption', player: 'p1', order: o(true) }),
+    ]
+    expect(revealedFollowUpNote(legal, view())).toBeNull()
+  })
+
+  it('names the full Special Order Pool when only the Event card is offered for a special order', () => {
+    const legal = [cmd({ '@type': 'TakeEventCardOption', player: 'p1', order: o(true) })]
+    expect(revealedFollowUpNote(legal, view())).toContain(
+      'Special Order Pool is full (2 special orders',
+    )
+  })
+
+  it('falls back to a generic note for a standard order', () => {
+    const legal = [cmd({ '@type': 'TakeEventCardOption', player: 'p1', order: o(false) })]
+    expect(revealedFollowUpNote(legal, view())).toContain("Can't execute this order")
+  })
+
+  it('is null with no follow-up at all', () => {
+    expect(revealedFollowUpNote([], view())).toBeNull()
   })
 })
 

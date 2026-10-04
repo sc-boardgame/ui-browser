@@ -28,6 +28,9 @@ export interface ChooserRequest {
   screenY: number
   /** Optional extra rows (non-command actions) rendered below the command rows. */
   extraRows?: ChooserExtraRow[]
+  /** Optional non-interactive explanation rendered above the rows (e.g. why an option the
+   *  player expected is missing from the engine's offer). */
+  note?: string
 }
 
 export interface ChooserStore {

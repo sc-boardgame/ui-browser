@@ -26,6 +26,13 @@
   font: 12px/1.4 system-ui, sans-serif;
 }
 
+.live-chooser__note {
+  padding: 6px 8px;
+  font-size: 0.85em;
+  opacity: 0.85;
+  border-bottom: 1px solid rgba(90, 130, 170, 0.35);
+  margin-bottom: 4px;
+}
 .live-chooser__row {
   display: block;
   width: 100%;

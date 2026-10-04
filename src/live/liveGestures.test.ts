@@ -2008,6 +2008,36 @@ describe('handleOrderStackClick — the post-reveal follow-up chooser (defect #6
     expect(useChooserStore.getState().request).toBeNull()
   })
 
+  // ui-browser #122: a Brood War special order revealed with a full Special Order Pool
+  // (`SPO-BW-035`) offers only the Event card. That lone candidate must not be direct-submitted —
+  // the player clicked expecting to execute — so the chooser opens with a note saying why.
+  it('opens the chooser with a full-pool note instead of direct-submitting a lone Take-Event-Card', () => {
+    const SPECIAL = { owner: 'player2', type: 'MOBILIZE', special: true, index: 0 }
+    const takeOnly = cmd({ '@type': 'TakeEventCardOption', player: 'player2', order: SPECIAL })
+    const view = postRevealView() as unknown as { state: Record<string, unknown> }
+    view.state.ruleset = { broodWar: true, variants: [] }
+    view.state.players = [
+      {
+        key: 'player2',
+        value: {
+          specialOrderPool: [{ key: 'BUILD', value: 1 }],
+          moduleCounts: [{ key: 'RESEARCH_AND_DEVELOPMENT', value: 1 }],
+        },
+      },
+    ]
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(view as unknown as WirePlayerView, index())
+    useLiveStore.getState().setLegal([takeOnly], 1, 'player2')
+
+    expect(handleOrderStackClick('bhekarro')).toBe(true)
+
+    expect(submit).not.toHaveBeenCalled()
+    const request = useChooserStore.getState().request
+    expect(request?.candidates).toEqual([takeOnly])
+    expect(request?.note).toContain('Special Order Pool is full (1 special order')
+  })
+
   it('is inert on a planet whose top token the viewer does not own', () => {
     const view = postRevealView() as unknown as { orderStacks: { key: string; value: unknown[] }[] }
     view.orderStacks[0]!.value = [{ owner: 'player1' }] // p1's token on top now

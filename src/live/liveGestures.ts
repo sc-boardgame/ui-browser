@@ -65,6 +65,7 @@ import {
   matchRetreatDrop,
   matchRevealOrder,
   matchRevealedFollowUp,
+  revealedFollowUpNote,
   matchUnitDrop,
   matchUseIndustrialStrategy,
   sourceUiPlanetOf,
@@ -266,9 +267,10 @@ function openChooser(
   candidates: Command[],
   anchor?: ScreenAnchor,
   extraRows?: ChooserExtraRow[],
+  note?: string,
 ): void {
   const a = anchorOr(anchor)
-  useChooserStore.getState().open({ candidates, screenX: a.x, screenY: a.y, extraRows })
+  useChooserStore.getState().open({ candidates, screenX: a.x, screenY: a.y, extraRows, note })
 }
 
 // ── unit drop: the one shared resolver (Iteration 6, M4 — doc 03 §3) ─────────────────────────
@@ -704,8 +706,16 @@ export function handleOrderStackClick(uiPlanetId: string, anchor?: ScreenAnchor)
   // (only one of the two legal — e.g. an empty event deck) direct-submits, exactly as the reveal
   // branch above does for its own single candidate, rather than popping a one-row menu the player
   // must click twice through. Either way the command submitted is the server's own offer, verbatim.
+  //
+  // Exception (ui-browser #122): when Execute is missing from the offer (a Brood War special order
+  // with a full Special Order Pool, `SPO-BW-035`), the lone Take-Event-Card candidate is NOT
+  // direct-submitted. The player clicked expecting to execute, so the chooser opens with a note
+  // saying why the Event card is the only option, and the player confirms it themselves.
   const { candidates } = matchRevealedFollowUp(legal)
-  if (candidates.length === 1) void submitAndReport(candidates[0]!)
+  const { wireView } = useLiveStore.getState()
+  const note = wireView ? revealedFollowUpNote(legal, wireView) : null
+  if (note !== null) openChooser(candidates, anchor, undefined, note)
+  else if (candidates.length === 1) void submitAndReport(candidates[0]!)
   else openChooser(candidates, anchor)
   return true
 }

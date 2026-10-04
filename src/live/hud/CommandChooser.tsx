@@ -95,6 +95,7 @@ export function CommandChooser() {
 
   return (
     <div className="live-chooser" ref={ref} style={{ left, top }} role="menu">
+      {request.note && <div className="live-chooser__note">{request.note}</div>}
       {request.candidates.map((cmd, i) => (
         <ChooserRow
           key={`cmd-${i}`}

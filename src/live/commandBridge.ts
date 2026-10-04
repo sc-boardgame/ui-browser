@@ -527,6 +527,35 @@ export function matchRevealedFollowUp(legal: readonly Command[]): GestureMatch {
   return match(candidates)
 }
 
+/**
+ * Why the revealed order offers no `ExecuteOrder`, or `null` when it does (ui-browser #122).
+ *
+ * Under Brood War a revealed special order may only be executed while the owner's Special Order
+ * Pool still has room (`SPO-BW-035`); once it is full the engine offers `TakeEventCardOption`
+ * alone. The follow-up click used to direct-submit that single candidate, so the player who meant
+ * to execute silently drew an Event card instead and never saw why. The engine's own offer is
+ * the whole decision here: this only explains the absence, it never decides legality.
+ */
+export function revealedFollowUpNote(
+  legal: readonly Command[],
+  wireView: WirePlayerView,
+): string | null {
+  const { candidates } = matchRevealedFollowUp(legal)
+  if (candidates.some((c) => c['@type'] === 'ExecuteOrder')) return null
+  const take = candidates.find((c): c is TakeEventCardOption => c['@type'] === 'TakeEventCardOption')
+  if (take === undefined) return null
+  const player = wireView.state?.players?.find((e) => e.key === wireView.player)?.value
+  if (take.order.special && wireView.state?.ruleset?.broodWar && player !== undefined) {
+    const inPool = (player.specialOrderPool ?? []).reduce((n, e) => n + e.value, 0)
+    return (
+      `Can't execute: your Special Order Pool is full (${inPool} special order` +
+      `${inPool === 1 ? '' : 's'} already executed this round). ` +
+      'Take the Event card instead; the pool empties during Regrouping.'
+    )
+  }
+  return "Can't execute this order right now. Take the Event card instead."
+}
+
 /** A Setup area click → the legal `PlaceBase` for that planet+area. */
 export function matchPlaceBase(
   legal: readonly Command[],
