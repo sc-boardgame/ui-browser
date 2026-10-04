@@ -26,6 +26,7 @@ import { useStartOfBattleAbilityStore } from '../../live/hud/startOfBattleAbilit
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { uiEventCardId } from '../../live/projection/projectCatalog'
 import { CombatStartOfBattleAbilities } from './CombatStartOfBattleAbilities'
+import { submitCombatStartOfBattleAbility } from '../../live/liveGestures'
 import type { CombatSkirmish, CombatState, CombatCardPlacement } from './combatTypes'
 
 const ORDER = { owner: 'p-attacker', type: 'MOBILIZE' as const, special: false, index: 0 }
@@ -111,10 +112,13 @@ function mount(element: ReactElement): void {
 }
 
 function recordingSession() {
-  const submit = vi.fn(async (_cmd: Command | Record<string, unknown>) => ({
-    ok: true,
-    events: [],
-  }) as SubmitResult)
+  const submit = vi.fn(
+    async (_cmd: Command | Record<string, unknown>) =>
+      ({
+        ok: true,
+        events: [],
+      }) as SubmitResult,
+  )
   return { session: { submit } as never, submit }
 }
 
@@ -261,9 +265,7 @@ describe('selection', () => {
     expect(selectedTiles()).toHaveLength(1)
     // The store is what `CombatCommands` reads, so the DOM state and the button area's state are
     // the same fact rather than two.
-    expect(useStartOfBattleAbilityStore.getState().selectedKey).toBe(
-      tiles()[1]!.dataset.offerKey,
-    )
+    expect(useStartOfBattleAbilityStore.getState().selectedKey).toBe(tiles()[1]!.dataset.offerKey)
   })
 
   it('clicking the SAME tile again deselects it', () => {
@@ -493,5 +495,63 @@ describe('overflow — a long offer list stays reachable', () => {
   it('the row carries no auto margin — the other half of the same trap', async () => {
     const css = await stylesheet()
     expect(ruleBody(css, '.hud-combat-sob__row')).not.toMatch(/margin:[^;]*auto/)
+  })
+})
+
+describe('the Retreat card (ui-browser#97): the player picks the area and the survivor order', () => {
+  const RETREAT_CARD = 19
+  const HYDRA_0 = { owner: 'p-defender', type: 'zerg_hydralisk', index: 0 }
+  const HYDRA_1 = { owner: 'p-defender', type: 'zerg_hydralisk', index: 1 }
+  const retreatTo = (destAreaIndex: number, units = [HYDRA_0, HYDRA_1]) =>
+    wireCmd({
+      '@type': 'UseRetreatEventCard',
+      player: 'p-defender',
+      order: ORDER,
+      card: RETREAT_CARD,
+      destAreaIndex,
+      units,
+    })
+
+  function destButtons(): HTMLButtonElement[] {
+    return [...container.querySelectorAll<HTMLButtonElement>('.hud-combat-sob__retreat-dest')]
+  }
+
+  it('shows ONE tile for the card, and its destinations only once it is selected', () => {
+    goLive([retreatTo(0), retreatTo(3), PASS])
+    useCombatStore.setState(battle())
+    mount(<CombatStartOfBattleAbilities />)
+    expect(tiles()).toHaveLength(1)
+    expect(destButtons()).toHaveLength(0)
+    act(() => tiles()[0]!.click())
+    expect(destButtons().map((b) => b.textContent)).toEqual(['Area 0', 'Area 3'])
+    expect(destButtons().some((b) => b.getAttribute('aria-checked') === 'true')).toBe(false)
+  })
+
+  it('submits nothing before an area is picked, then the picked area in the chosen order', () => {
+    const rec = goLive([retreatTo(0), retreatTo(3), PASS])
+    useCombatStore.setState(battle())
+    mount(<CombatStartOfBattleAbilities />)
+    act(() => tiles()[0]!.click())
+
+    submitCombatStartOfBattleAbility()
+    expect(rec.submit).not.toHaveBeenCalled()
+
+    act(() => destButtons()[1]!.click())
+    // Keep Hydralisk #1 first.
+    act(() =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Move zerg_hydralisk #1 up"]')!
+        .click(),
+    )
+    submitCombatStartOfBattleAbility()
+    expect(rec.submit).toHaveBeenCalledWith(retreatTo(3, [HYDRA_1, HYDRA_0]))
+  })
+
+  it('preselects the area when the server offers only one', () => {
+    goLive([retreatTo(0), PASS])
+    useCombatStore.setState(battle())
+    mount(<CombatStartOfBattleAbilities />)
+    act(() => tiles()[0]!.click())
+    expect(destButtons()[0]!.getAttribute('aria-checked')).toBe('true')
   })
 })

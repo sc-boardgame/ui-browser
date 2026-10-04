@@ -260,7 +260,11 @@ export async function submitStrategyChoice(cmd: Command): Promise<void> {
   reportOutcome(await submitDirect(session, cmd))
 }
 
-function openChooser(candidates: Command[], anchor?: ScreenAnchor, extraRows?: ChooserExtraRow[]): void {
+function openChooser(
+  candidates: Command[],
+  anchor?: ScreenAnchor,
+  extraRows?: ChooserExtraRow[],
+): void {
   const a = anchorOr(anchor)
   useChooserStore.getState().open({ candidates, screenX: a.x, screenY: a.y, extraRows })
 }
@@ -491,9 +495,16 @@ export function routeMarkerDraggable(uiMarkerId?: string): boolean {
  *  `_payload` is unused today (the message names only the destination) but kept in the
  *  signature — every other gesture reporter in this file takes the drag/gesture payload, and a
  *  future refinement (e.g. naming the unit) would need it without a signature change. */
-export function reportUnitDropMiss(_payload: LiveDragPayload, toUiPlanetId: string, toAreaIndex: number): void {
+export function reportUnitDropMiss(
+  _payload: LiveDragPayload,
+  toUiPlanetId: string,
+  toAreaIndex: number,
+): void {
   if (!liveModeActive()) return
-  reportOutcome({ kind: 'error', message: `no legal move for this unit into ${toUiPlanetId} area ${toAreaIndex + 1}` })
+  reportOutcome({
+    kind: 'error',
+    message: `no legal move for this unit into ${toUiPlanetId} area ${toAreaIndex + 1}`,
+  })
 }
 
 // ── LiftBase: base-token drop (Iteration 6, Stream C, doc 04 §3) ────────────────────────────
@@ -711,11 +722,16 @@ export function handlePlanetClick(uiPlanetId: string, anchor?: ScreenAnchor): vo
  *  cached legal set + last projected wire view, never a fetch. Used both by the AreaMarkers'
  *  extended `accepts` (the actual hit-test target, via `buildDrop.ts`) and by the reactive
  *  highlight hook (`liveReact.useBuildDropHighlight`). */
-export function liveAcceptsBuildDrop(unitDefId: string, toUiPlanetId: string, toAreaIndex: number): boolean {
+export function liveAcceptsBuildDrop(
+  unitDefId: string,
+  toUiPlanetId: string,
+  toAreaIndex: number,
+): boolean {
   const { legal, wireView } = useLiveStore.getState()
   if (!legal || !wireView) return false
   return (
-    matchBuildUnitDrop(legal, wireView, { unitDefId, toUiPlanetId, toAreaIndex }).candidates.length > 0
+    matchBuildUnitDrop(legal, wireView, { unitDefId, toUiPlanetId, toAreaIndex }).candidates
+      .length > 0
   )
 }
 
@@ -723,10 +739,18 @@ export function liveAcceptsBuildDrop(unitDefId: string, toUiPlanetId: string, to
  *  braces — the target wouldn't have accepted the drop otherwise); 1 → `submitAndReport` (which,
  *  since a `BuildUnit` always needsConfirm, routes to `openConfirmFor`); >1 → the chooser (whose
  *  row click also goes through `submitAndReport`, so it still lands on the confirm/editor flow). */
-export function submitBuildDrop(unitDefId: string, toUiPlanetId: string, toAreaIndex: number): void {
+export function submitBuildDrop(
+  unitDefId: string,
+  toUiPlanetId: string,
+  toAreaIndex: number,
+): void {
   const { legal, wireView } = useLiveStore.getState()
   if (!legal || !wireView) return
-  const { candidates } = matchBuildUnitDrop(legal, wireView, { unitDefId, toUiPlanetId, toAreaIndex })
+  const { candidates } = matchBuildUnitDrop(legal, wireView, {
+    unitDefId,
+    toUiPlanetId,
+    toAreaIndex,
+  })
   if (candidates.length === 0) return
   if (candidates.length === 1) {
     void submitAndReport(candidates[0]!)
@@ -779,7 +803,11 @@ export async function submitBuildPlacement(
   const { legal, wireView, index } = useLiveStore.getState()
   if (!session || !legal || !wireView || !index) return { kind: 'error', message: 'not connected' }
 
-  const { candidates } = matchBuildUnitDrop(legal, wireView, { unitDefId, toUiPlanetId, toAreaIndex })
+  const { candidates } = matchBuildUnitDrop(legal, wireView, {
+    unitDefId,
+    toUiPlanetId,
+    toAreaIndex,
+  })
   // [Iteration 4 follow-up] This branch used to be reachable only for a WRONG-AREA drop (the old
   // parking-space gate already required `useBuildableNow` to be true SOMEWHERE before a drag could
   // start at all — see `stagingDraggability.ts`). Now that a parked unit is always draggable
@@ -850,7 +878,8 @@ export async function submitBuildPlacement(
   // store against what was actually submitted, never a second, independently recomputed
   // `stagedToPaymentWire` call that could diverge once a discount is in play (see
   // `SubmitOutcome.spent`'s own doc comment).
-  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  const reported: SubmitOutcome =
+    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
   reportOutcome(reported)
   return reported
 }
@@ -924,7 +953,8 @@ export async function submitBuildWorkersPlacement(
   // store against what was actually submitted, never a second, independently recomputed
   // `stagedToPaymentWire` call that could diverge once a discount is in play (see
   // `SubmitOutcome.spent`'s own doc comment).
-  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  const reported: SubmitOutcome =
+    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
   reportOutcome(reported)
   return reported
 }
@@ -973,7 +1003,8 @@ export async function submitBuildTransportPlacement(
     return { kind: 'error', message: 'several legal builds here — choose one' }
   }
   const chosen = selection.chosen
-  if (chosen['@type'] !== 'BuildTransport') return { kind: 'error', message: 'unexpected candidate' }
+  if (chosen['@type'] !== 'BuildTransport')
+    return { kind: 'error', message: 'unexpected candidate' }
 
   const composition = selection.composition
   if (composition.kind === 'insufficient') {
@@ -995,7 +1026,8 @@ export async function submitBuildTransportPlacement(
   // store against what was actually submitted, never a second, independently recomputed
   // `stagedToPaymentWire` call that could diverge once a discount is in play (see
   // `SubmitOutcome.spent`'s own doc comment).
-  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  const reported: SubmitOutcome =
+    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
   reportOutcome(reported)
   return reported
 }
@@ -1004,7 +1036,11 @@ export async function submitBuildTransportPlacement(
 
 /** Handle a Setup area-anchor click. Submits the matching `PlaceBase`; offers
  *  `DeclineBasePlacement` in the chooser when both are legal. Returns true if it acted. */
-export function handleSetupAreaClick(uiPlanetId: string, areaIndex: number, anchor?: ScreenAnchor): boolean {
+export function handleSetupAreaClick(
+  uiPlanetId: string,
+  areaIndex: number,
+  anchor?: ScreenAnchor,
+): boolean {
   if (!liveModeActive()) return false
   const { legal, index } = useLiveStore.getState()
   if (!legal || !index) return false
@@ -1080,7 +1116,10 @@ export async function submitPurchaseBuildingOrModulePlacement(
       ? gesture
       : {
           kind: 'module',
-          moduleDefId: { race: uiRaceToWireRace(gesture.moduleDefId.race), type: gesture.moduleDefId.type },
+          moduleDefId: {
+            race: uiRaceToWireRace(gesture.moduleDefId.race),
+            type: gesture.moduleDefId.type,
+          },
         }
   const { candidates } = matchPurchaseBuildingOrModule(legal, wireGesture)
   if (candidates.length === 0) {
@@ -1104,7 +1143,8 @@ export async function submitPurchaseBuildingOrModulePlacement(
     return { kind: 'error', message: 'several legal purchases here — choose one' }
   }
   const chosen = selection.chosen
-  if (chosen['@type'] !== 'PurchaseBuildingOrModule') return { kind: 'error', message: 'unexpected candidate' }
+  if (chosen['@type'] !== 'PurchaseBuildingOrModule')
+    return { kind: 'error', message: 'unexpected candidate' }
 
   const composition = selection.composition
   if (composition.kind === 'insufficient') {
@@ -1126,7 +1166,8 @@ export async function submitPurchaseBuildingOrModulePlacement(
   // store against what was actually submitted, never a second, independently recomputed
   // `stagedToPaymentWire` call that could diverge once a discount is in play (see
   // `SubmitOutcome.spent`'s own doc comment).
-  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  const reported: SubmitOutcome =
+    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
   reportOutcome(reported)
   return reported
 }
@@ -1188,7 +1229,8 @@ export async function submitPurchaseTechnologyPlacement(
     return { kind: 'error', message: 'several legal technology purchases here — choose one' }
   }
   const chosen = candidates[0]!
-  if (chosen['@type'] !== 'PurchaseTechnology') return { kind: 'error', message: 'unexpected candidate' }
+  if (chosen['@type'] !== 'PurchaseTechnology')
+    return { kind: 'error', message: 'unexpected candidate' }
 
   const cards = useGameStore.getState().localPlayer.resourceCards
   const composition = stagedToPaymentWire(staged, cards, cost, index)
@@ -1208,7 +1250,8 @@ export async function submitPurchaseTechnologyPlacement(
   const outcome = await submitDirect(session, cmd)
   // Same `spent` contract as the five construction submits — the caller consumes the staging store
   // against what was ACTUALLY submitted, never a second recomputation (see `SubmitOutcome.spent`).
-  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  const reported: SubmitOutcome =
+    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
   reportOutcome(reported)
   return reported
 }
@@ -1319,7 +1362,8 @@ export async function submitCardFundedTechnologyPurchase(
   const cmd = withResolutionPayment(chosen, found.card, technologyId, composition.wire)
   const outcome = await submitDirect(session, cmd)
   // Same `spent` contract as every other composed-payment submit in this file.
-  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  const reported: SubmitOutcome =
+    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
   reportOutcome(reported)
   return reported
 }
@@ -1405,12 +1449,14 @@ export async function submitCardFundedBuildingOrModulePurchase(
   const cmd = withResolutionPayment(
     chosen,
     found.card,
-    (value) => value['@kind'] === 'PurchaseBuildingOrModuleChoice' && upgradeEquals(value.upgrade, upgrade),
+    (value) =>
+      value['@kind'] === 'PurchaseBuildingOrModuleChoice' && upgradeEquals(value.upgrade, upgrade),
     composition.wire,
   )
   const outcome = await submitDirect(session, cmd)
   // Same `spent` contract as every other composed-payment submit in this file.
-  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  const reported: SubmitOutcome =
+    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
   reportOutcome(reported)
   return reported
 }
@@ -1481,7 +1527,8 @@ export async function submitBuildBasePlacement(
   // store against what was actually submitted, never a second, independently recomputed
   // `stagedToPaymentWire` call that could diverge once a discount is in play (see
   // `SubmitOutcome.spent`'s own doc comment).
-  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  const reported: SubmitOutcome =
+    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
   reportOutcome(reported)
   return reported
 }
@@ -1533,7 +1580,8 @@ export async function submitUseIndustrialStrategyPayment(
   // At most one candidate is ever legal (doc 11 §2, point 1 — `EventCardTurnQuery.
   // activeStrategyCard` yields at most one card) — no chooser needed. `>1` is defensive only.
   const chosen = candidates[0]!
-  if (chosen['@type'] !== 'UseIndustrialStrategy') return { kind: 'error', message: 'unexpected candidate' }
+  if (chosen['@type'] !== 'UseIndustrialStrategy')
+    return { kind: 'error', message: 'unexpected candidate' }
 
   const cards = useGameStore.getState().localPlayer.resourceCards
   const composition = stagedToPaymentWire(staged, cards, cost, index)
@@ -1553,7 +1601,8 @@ export async function submitUseIndustrialStrategyPayment(
   const outcome = await submitDirect(session, cmd)
   // Attach exactly what was spent so the caller consumes the staging store against what was
   // actually submitted (mirrors every other construction gesture's `SubmitOutcome.spent` use).
-  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  const reported: SubmitOutcome =
+    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
   reportOutcome(reported)
   return reported
 }
@@ -1615,7 +1664,11 @@ export function handleFactionCardClick(faction: string): boolean {
  * yet, or the card isn't offered — the roster no longer awaits this seat, or the card needs a
  * mandatory resolution the board cannot compose). Fire-and-forget, like every sibling here.
  */
-export function handleLeadershipCardCommit(card: { faction: string; stage: string; index: number }): boolean {
+export function handleLeadershipCardCommit(card: {
+  faction: string
+  stage: string
+  index: number
+}): boolean {
   if (!liveModeActive()) return false
   const { legal } = useLiveStore.getState()
   if (!legal) return false
@@ -2042,20 +2095,35 @@ function currentUnitPartial(excludeRosterIndex?: number): ReadonlyMap<number, nu
  *  planet's numerically-coincident area index — the same false-positive risk
  *  `matchBuildUnitDrop`'s own doc comment names), then delegated to `areaAcceptsRosterUnit`'s
  *  partial-consistency check. */
-export function liveAcceptsSetupUnitDrop(rosterIndex: number, toUiPlanetId: string, toAreaIndex: number): boolean {
+export function liveAcceptsSetupUnitDrop(
+  rosterIndex: number,
+  toUiPlanetId: string,
+  toAreaIndex: number,
+): boolean {
   if (!liveModeActive()) return false
   const { legal, index, wireView } = useLiveStore.getState()
   if (!legal || !index || !wireView) return false
   if (!useStartingForcesStore.getState().draft) return false
   if (basePlanetUiId(wireView) !== toUiPlanetId) return false
   const uiRoute = useStartingForcesStore.getState().transportUiRoute
-  return areaAcceptsRosterUnit(legal, index, currentUnitPartial(rosterIndex), rosterIndex, toAreaIndex, uiRoute)
+  return areaAcceptsRosterUnit(
+    legal,
+    index,
+    currentUnitPartial(rosterIndex),
+    rosterIndex,
+    toAreaIndex,
+    uiRoute,
+  )
 }
 
 /** Commit a unit drop: record `rosterIndex → toAreaIndex` in `startingForcesStore` — no command is
  *  submitted here (doc 05 §1: "compose locally, submit once"). Re-checks acceptance itself (never
  *  trusts the caller), the same defensive shape `submitLiftBaseDrop`/`submitBuildDrop` use. */
-export function commitSetupUnitDrop(rosterIndex: number, toUiPlanetId: string, toAreaIndex: number): void {
+export function commitSetupUnitDrop(
+  rosterIndex: number,
+  toUiPlanetId: string,
+  toAreaIndex: number,
+): void {
   if (!liveAcceptsSetupUnitDrop(rosterIndex, toUiPlanetId, toAreaIndex)) return
   useStartingForcesStore.getState().assign(rosterIndex, toAreaIndex)
 }
@@ -2156,10 +2224,7 @@ export function submitStartingForces(): void {
 // actually lives in (`commandBridge.ts`'s "Setup: PlaceZAxisRoute" section, and
 // `live/setupZAxis.ts`'s header) — this section only ever forwards a `ZAxisEndpoint` it already
 // received from one of those two, never re-derives one from an id.
-import {
-  matchPlaceZAxisRouteMajor,
-  matchPlaceZAxisRouteMinor,
-} from './commandBridge'
+import { matchPlaceZAxisRouteMajor, matchPlaceZAxisRouteMinor } from './commandBridge'
 import { zAxisMajorEndpoints, zAxisMinorEndpointsFor } from './setupZAxis'
 import { zAxisSnapId } from './projection/galaxyLayout'
 import type { ZAxisEndpoint } from '../state/setupPlacementStore'
@@ -2230,7 +2295,9 @@ export function trackSetupZAxisPointer(clientX: number, clientY: number): void {
 
   const hit = resolveSceneDropTarget({ kind: 'setupZAxis', id: 'zaxis' }, clientX, clientY)
   const index = hit
-    ? store.zAxisEndpoints.findIndex((e) => zAxisSnapId(e.uiPlanetId, e.direction) === hit.target.id)
+    ? store.zAxisEndpoints.findIndex(
+        (e) => zAxisSnapId(e.uiPlanetId, e.direction) === hit.target.id,
+      )
     : -1
   store.setHoveredIndex(index >= 0 ? index : null)
 }
@@ -2238,7 +2305,10 @@ export function trackSetupZAxisPointer(clientX: number, clientY: number): void {
 /** Report a z-axis drop that no target accepted. Says WHAT is true, never WHY — same discipline as
  *  `reportSetupPlacementMiss`/`reportUnitDropMiss` (the cause is the server's to know). */
 function reportSetupZAxisMiss(): void {
-  reportOutcome({ kind: 'error', message: 'nothing here accepts the z-axis route — nothing was placed' })
+  reportOutcome({
+    kind: 'error',
+    message: 'nothing here accepts the z-axis route — nothing was placed',
+  })
 }
 
 /**
@@ -2612,8 +2682,8 @@ export function combatAcceptsUnitDrop(unitId: string, slot: CombatSlotRef): bool
   if (!wire) return false
   if (slot.kind === 'support') {
     return (
-      matchAssignSupport(legal, index, { supportingUnit: unitId, skirmishIndex: slot.row }).candidates
-        .length > 0
+      matchAssignSupport(legal, index, { supportingUnit: unitId, skirmishIndex: slot.row })
+        .candidates.length > 0
     )
   }
   if (slot.kind !== 'frontline') return false
@@ -3127,7 +3197,11 @@ export function combatRetreatDestinations(): Command[] {
 //
 // The store stays read-only, exactly as every submit in this file already is: nothing here runs a
 // `combatStore` action or writes optimistically; the §E reseed remains the only writer (README E2).
-import { cloakWithdrawalDestinationCandidates, matchCloakWithdrawalDecline, matchCloakWithdrawalDestinations } from './commandBridge'
+import {
+  cloakWithdrawalDestinationCandidates,
+  matchCloakWithdrawalDecline,
+  matchCloakWithdrawalDestinations,
+} from './commandBridge'
 // [Retreat task] Re-imported HERE, into this section's own import block, because it used to arrive
 // via the retreat-pick section's block one section up — which is deleted. This section always used
 // it (`combatAcceptsCloakWithdrawalDestination`/`submitCloakWithdrawalClick` both call it to check
@@ -3244,7 +3318,10 @@ export function endCloakWithdrawalPick(): void {
  * regardless of what `legal` holds — this is a structural narrowing, not a rule evaluation, and it
  * mirrors `retreatDestinationsAt`'s own `sourceUiPlanetId` check for the same-planet branch.
  */
-export function combatAcceptsCloakWithdrawalDestination(uiPlanetId: string, areaIndex: number): boolean {
+export function combatAcceptsCloakWithdrawalDestination(
+  uiPlanetId: string,
+  areaIndex: number,
+): boolean {
   if (!cloakWithdrawalPickActive()) return false
   const { legal, wireView } = useLiveStore.getState()
   if (!legal || !wireView) return false
@@ -3350,7 +3427,11 @@ export function liveAcceptsGrantedUnitDrop(
  * roll back (see `placementDrag.releaseGrantedUnitPlacement`'s header), so no caller needs the
  * answer — the toast and the next re-seed are the whole feedback.
  */
-export function submitGrantedUnitDrop(payloadId: string, toUiPlanetId: string, toAreaIndex: number): void {
+export function submitGrantedUnitDrop(
+  payloadId: string,
+  toUiPlanetId: string,
+  toAreaIndex: number,
+): void {
   const parsed = parseGrantedUnitDropId(payloadId)
   if (!parsed) return
   void submitGrantedUnitPlacement(parsed.cardId, parsed.optionIndex, toUiPlanetId, toAreaIndex)
@@ -3405,7 +3486,10 @@ export async function submitGrantedUnitPlacement(
   // `submitCardFundedTechnologyPurchase` makes for the same reason.
   if (candidates.length > 1) {
     openChooser(candidates)
-    return { kind: 'error', message: 'several Event card plays could place these units — choose one' }
+    return {
+      kind: 'error',
+      message: 'several Event card plays could place these units — choose one',
+    }
   }
   const chosen = candidates[0]!
   if (chosen['@type'] !== 'PlayEventCard') {
@@ -3640,10 +3724,7 @@ import { matchRelocateUnitsDrop } from './commandBridge'
 // header just established — inert for M9's own gesture either way, since that gesture never reads
 // `WIRED_TARGET_KINDS` at all.
 
-import {
-  toResolution,
-  withResolution,
-} from 'sc-console/core'
+import { toResolution, withResolution } from 'sc-console/core'
 import type {
   EventCardId,
   PlayEventCard,
@@ -3723,9 +3804,14 @@ function gainTransportsSession(): GainTransportsSession | null {
     model = compose.model
   } else {
     const plan = selectedEventCardPlan()
-    if (plan === null || plan.kind !== 'handoff' || plan.target !== 'grantedUnitStaging') return null
+    if (plan === null || plan.kind !== 'handoff' || plan.target !== 'grantedUnitStaging')
+      return null
     const catalog = getLiveSession()?.catalog
-    const found = grantedTransportGiftModel(selectedCardId, catalog, useLiveStore.getState().wireView ?? undefined)
+    const found = grantedTransportGiftModel(
+      selectedCardId,
+      catalog,
+      useLiveStore.getState().wireView ?? undefined,
+    )
     if (!found || found.kind !== 'gainTransports') return null
     model = found
   }
@@ -3922,13 +4008,17 @@ function offeredRelocateTransports(
   legal: readonly Command[],
   card: EventCardId,
 ): { moves: readonly { transport: TransportId; route: RouteId }[]; command: Command }[] {
-  const out: { moves: readonly { transport: TransportId; route: RouteId }[]; command: Command }[] = []
+  const out: { moves: readonly { transport: TransportId; route: RouteId }[]; command: Command }[] =
+    []
   for (const c of legal) {
     if (c['@type'] !== 'PlayEventCard') continue
     for (const entry of (c as unknown as ResolutionBearingCommand).resolutions ?? []) {
       if (entry.key !== card) continue
       if (entry.value['@kind'] !== 'RelocateTransportsChoice') continue
-      out.push({ moves: entry.value.moves.map((m) => ({ transport: m.key, route: m.value })), command: c })
+      out.push({
+        moves: entry.value.moves.map((m) => ({ transport: m.key, route: m.value })),
+        command: c,
+      })
     }
   }
   return out
@@ -3962,7 +4052,8 @@ function relocateTransportsSession(): RelocateTransportsSession | null {
   const compose = useEventCardComposeStore.getState()
   // Only the "move" branch (`'transportMoves'`, `relocateTransports`) is this session's — the
   // "gain" branch (`'route'`, `gainTransports`) is `gainTransportsSession`'s, one section up.
-  if (compose.branch !== 'transportMoves' || compose.model?.kind !== 'relocateTransports') return null
+  if (compose.branch !== 'transportMoves' || compose.model?.kind !== 'relocateTransports')
+    return null
 
   const offered = offeredRelocateTransports(legal, card)
   if (offered.length === 0) return null
@@ -3991,7 +4082,9 @@ function relocateMovePool(
  *  second pick outright is correct here: the SAME transport moving to two different routes at once
  *  is not a real answer. */
 function relocateAlreadyPicked(picked: readonly EventCardTarget[], transportKey: string): boolean {
-  return picked.some((t) => t.kind === 'transportMoves' && t.moves.some((m) => idKey(m.transport) === transportKey))
+  return picked.some(
+    (t) => t.kind === 'transportMoves' && t.moves.some((m) => idKey(m.transport) === transportKey),
+  )
 }
 
 /**
@@ -4053,7 +4146,9 @@ export function liveAcceptsRelocateTransportDrop(uiMarkerId: string, uiRouteId: 
   if (picked.length >= session.model.max) return false
   const transportKey = idKey(transportId)
   if (relocateAlreadyPicked(picked, transportKey)) return false
-  return relocateMovePool(session).some((m) => idKey(m.transport) === transportKey && m.route === routeId)
+  return relocateMovePool(session).some(
+    (m) => idKey(m.transport) === transportKey && m.route === routeId,
+  )
 }
 
 /**
@@ -4068,7 +4163,10 @@ export function commitRelocateTransportDrop(uiMarkerId: string, uiRouteId: strin
   const transportId = index?.transportIdByUiMarker.get(uiMarkerId)
   const routeId = index?.routeIdByUiRoute.get(uiRouteId)
   if (transportId === undefined || routeId === undefined) return
-  const target: EventCardTarget = { kind: 'transportMoves', moves: [{ transport: transportId, route: routeId }] }
+  const target: EventCardTarget = {
+    kind: 'transportMoves',
+    moves: [{ transport: transportId, route: routeId }],
+  }
   useEventCardComposeStore.getState().toggle(target)
 }
 
@@ -4085,7 +4183,9 @@ function matchRelocateTransportsSelection(
   for (const target of picked) {
     if (target.kind !== 'transportMoves') return null
     for (const m of target.moves) {
-      const found = pool.find((p) => idKey(p.transport) === idKey(m.transport) && p.route === m.route)
+      const found = pool.find(
+        (p) => idKey(p.transport) === idKey(m.transport) && p.route === m.route,
+      )
       if (!found) return null // a pick that names no real candidate pairing — refuse, never invent
       moves.push(found)
     }
@@ -4124,7 +4224,10 @@ function buildRelocateTransportsCommand(
 export function confirmEventCardTransportRelocate(): void {
   const session = relocateTransportsSession()
   if (!session) return
-  const command = buildRelocateTransportsCommand(session, useEventCardComposeStore.getState().picked)
+  const command = buildRelocateTransportsCommand(
+    session,
+    useEventCardComposeStore.getState().picked,
+  )
   if (command) void submitEventCardOption(command)
 }
 
@@ -4141,8 +4244,14 @@ export interface EventCardTransportRelocateInfo {
 export function eventCardTransportRelocateInfo(): EventCardTransportRelocateInfo | null {
   const session = relocateTransportsSession()
   if (!session) return null
-  const pickedCount = useEventCardComposeStore.getState().picked.filter((t) => t.kind === 'transportMoves').length
-  return { pickedCount, max: session.model.max, canConfirm: pickedCount >= 1 && pickedCount <= session.model.max }
+  const pickedCount = useEventCardComposeStore
+    .getState()
+    .picked.filter((t) => t.kind === 'transportMoves').length
+  return {
+    pickedCount,
+    max: session.model.max,
+    canConfirm: pickedCount >= 1 && pickedCount <= session.model.max,
+  }
 }
 
 // ── M11 ── (Iteration 12, **Navigation Error**: click one z-axis route END, then another, then
@@ -4249,7 +4358,11 @@ const EMPTY_DISCARD_SELECTION: ReadonlySet<number> = new Set<number>()
 export function liveHandDiscardState(): HandDiscardState {
   if (!liveModeActive()) return handDiscardState([], undefined, EMPTY_DISCARD_SELECTION)
   const { legal, wireView } = useLiveStore.getState()
-  return handDiscardState(legal ?? [], wireView ?? undefined, useHandDiscardStore.getState().selected)
+  return handDiscardState(
+    legal ?? [],
+    wireView ?? undefined,
+    useHandDiscardStore.getState().selected,
+  )
 }
 
 /**
@@ -4335,7 +4448,12 @@ export function clearHandDiscardPicks(): void {
 // START_OF_BATTLE_ABILITIES)`). Re-asking that question here would be this repo re-deriving a rule
 // the server already answered — the exact thing `useGrantedUnitOffers`'s header forbids one phase
 // over.
-import { offerByKey, projectStartOfBattleOffers, startOfBattleOffersFromLegal } from './startOfBattleAbilities'
+import {
+  offerByKey,
+  projectStartOfBattleOffers,
+  retreatCardCommand,
+  startOfBattleOffersFromLegal,
+} from './startOfBattleAbilities'
 import type { StartOfBattleAbilityCard, StartOfBattleOffer } from './startOfBattleAbilities'
 import { useStartOfBattleAbilityStore } from './hud/startOfBattleAbilityStore'
 import { isSpectator } from '../state/combatModel'
@@ -4388,9 +4506,16 @@ const EMPTY_ABILITY_CARDS: readonly StartOfBattleAbilityCard[] = []
  * server's own pre-filled one, untouched.
  */
 export function submitCombatStartOfBattleAbility(): void {
-  const key = useStartOfBattleAbilityStore.getState().selectedKey
+  const { selectedKey: key, retreatDest, retreatOrder } = useStartOfBattleAbilityStore.getState()
   const offer = offerByKey(combatStartOfBattleOffers(), key)
   if (!offer) return
+  if (offer.retreat) {
+    // A Retreat card submits only once the player has picked a destination (ui-browser#97) —
+    // never the first candidate by default.
+    const command = retreatCardCommand(offer.retreat, retreatDest, retreatOrder)
+    if (command) void submitAndReport(command)
+    return
+  }
   void submitAndReport(offer.command)
 }
 
@@ -4466,10 +4591,17 @@ import {
 /** Hot-path predicate behind `AreaMarkers`' `accepts` (and the area highlight) for a `'heldUnits'`
  *  payload, whose `id` is the card's `leadershipCardKey`. A presence check over the cached legal set
  *  and nothing else. */
-export function liveAcceptsHeldUnitsDrop(cardKey: string, toUiPlanetId: string, toAreaIndex: number): boolean {
+export function liveAcceptsHeldUnitsDrop(
+  cardKey: string,
+  toUiPlanetId: string,
+  toAreaIndex: number,
+): boolean {
   const { legal, wireView } = useLiveStore.getState()
   if (!legal || !wireView) return false
-  return matchHeldUnitsDrop(legal, wireView, { cardKey, toUiPlanetId, toAreaIndex }).candidates.length > 0
+  return (
+    matchHeldUnitsDrop(legal, wireView, { cardKey, toUiPlanetId, toAreaIndex }).candidates.length >
+    0
+  )
 }
 
 /** Whether the held stack on `cardKey` can leave the card anywhere right now (the tile's drag gate). */
@@ -4551,7 +4683,8 @@ export async function submitBuildUnitOntoCardPlacement(
     return { kind: 'error', message: 'several legal builds here — choose one' }
   }
   const chosen = selection.chosen
-  if (chosen['@type'] !== 'BuildUnitOntoLeadershipCard') return { kind: 'error', message: 'unexpected candidate' }
+  if (chosen['@type'] !== 'BuildUnitOntoLeadershipCard')
+    return { kind: 'error', message: 'unexpected candidate' }
   const composition = selection.composition
   if (composition.kind === 'insufficient') {
     const { needed, available } = composition
@@ -4565,7 +4698,8 @@ export async function submitBuildUnitOntoCardPlacement(
     return outcome
   }
   const outcome = await submitDirect(session, withPayment(chosen, composition.wire))
-  const reported: SubmitOutcome = outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  const reported: SubmitOutcome =
+    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
   reportOutcome(reported)
   return reported
 }

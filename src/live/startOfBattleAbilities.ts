@@ -22,7 +22,7 @@
  * | `UseStartOfBattleAbility` (`:1217`) | `ability: CardId` — a play-area Technology | yes: `paymentOptions` yields the canonical worker payment and, under `RES-BW-105`, a token-assisted one |
  * | `UseConsume` (`:1297`) | `ability: CardId` — a play-area Technology | yes: destroy a worker, or any own unit in the contested area |
  * | `UseEventCardStartOfBattleAbility` (`:1338`) | `card: EventCardId` — in the play area | no |
- * | `UseRetreatEventCard` (`:1368`) | `card: EventCardId` — in the play area | yes: one per destination area of the battle's planet |
+ * | `UseRetreatEventCard` (`:1368`) | `card: EventCardId` — in the play area | yes: one per destination area of the battle's planet — folded into ONE tile per card, the destination picked below it (ui-browser#97) |
  *
  * `PassStartOfBattleAbilities` (`:1396`) is deliberately NOT here: it names no card, so it has no
  * tile, and it keeps its own long-standing button in `CombatCommands.tsx`.
@@ -77,10 +77,11 @@
  * confidently WRONG card face, which is why the mapping lives in one place and is asserted per
  * command type.
  */
-import { idKey, labelCommand } from 'sc-console/core'
+import { findFrame, idKey, labelCommand } from 'sc-console/core'
 import type {
   Command,
   LabelCtx,
+  UnitId,
   UseConsume,
   UseEventCardStartOfBattleAbility,
   UseRetreatEventCard,
@@ -117,8 +118,25 @@ export interface StartOfBattleOffer {
   /** The console's own label for this offer, shown under the tile ONLY when its card contributes
    *  several distinct tiles; `null` otherwise. See the header's rule 2. */
   detail: string | null
-  /** The server's own command, carried verbatim from `legal` — never rebuilt, never edited. */
+  /** The server's own command, carried verbatim from `legal` — never rebuilt, never edited. For a
+   *  Retreat card this is only the first destination's candidate; see {@link retreat}. */
   command: Command
+  /** Retreat card only (ui-browser#97): every destination `legal` offers for this card, and the
+   *  units that will move, so the PLAYER picks where to go and which units survive. `null` for the
+   *  other three types. */
+  retreat: RetreatCardChoice | null
+}
+
+/**
+ * A Retreat card's open choice (ui-browser#97). The card used to contribute one tile PER
+ * DESTINATION, each a bare card face with a small caption, so on a phone it read as "one card" and
+ * a tap retreated to whichever area that tile happened to be. It is one tile now, and the
+ * destination and the survivor order are chosen explicitly below the card before Confirm.
+ */
+export interface RetreatCardChoice {
+  destinations: { areaIndex: number; label: string; command: UseRetreatEventCard }[]
+  /** The units that move, in the engine's default survivor order (the first candidate's own). */
+  units: { key: string; label: string; unit: UnitId }[]
 }
 
 /** The `sc-console/core`-FREE projection `hud/**` consumes — the same `hud/** → live/**` edge, and
@@ -127,16 +145,18 @@ export interface StartOfBattleAbilityCard {
   key: string
   cardId: CardId
   detail: string | null
+  /** Retreat card only: the destinations and units to choose between, as plain labels. */
+  retreat: {
+    destinations: { areaIndex: number; label: string }[]
+    units: { key: string; label: string }[]
+  } | null
 }
 
 /** Narrowing predicate for the four types, kept beside the list so neither can drift. */
 function isAbilityCommand(
   c: Command,
 ): c is
-  | UseStartOfBattleAbility
-  | UseConsume
-  | UseEventCardStartOfBattleAbility
-  | UseRetreatEventCard {
+  UseStartOfBattleAbility | UseConsume | UseEventCardStartOfBattleAbility | UseRetreatEventCard {
   return START_OF_BATTLE_ABILITY_COMMANDS.includes(c['@type'])
 }
 
@@ -179,8 +199,54 @@ function offerKey(
     case 'UseEventCardStartOfBattleAbility':
       return `UseEventCardStartOfBattleAbility|${c.card}`
     default:
-      return `UseRetreatEventCard|${c.card}|${c.destAreaIndex}`
+      // ONE tile per Retreat card, not per destination (ui-browser#97): the destination is chosen
+      // below the card, so it is not part of the tile's identity.
+      return `UseRetreatEventCard|${c.card}`
   }
+}
+
+const RESTRICTION_LABEL: Record<string, string> = {
+  ANY: 'any units',
+  GROUND_ONLY: 'ground units only',
+  FLYING_ONLY: 'flying units only',
+}
+
+/** "Area 0 · any units · limit 3" — the printed area facts from the catalog, nothing derived. */
+function retreatDestinationLabel(areaIndex: number, ctx: LabelCtx): string {
+  const battle = ctx.view ? findFrame(ctx.view, 'BattleFrame') : undefined
+  const area = battle ? ctx.catalog?.planet(battle.planet)?.areas?.[areaIndex] : undefined
+  if (!area) return `Area ${areaIndex}`
+  const restriction = RESTRICTION_LABEL[area.restriction] ?? area.restriction
+  return `Area ${areaIndex} · ${restriction} · limit ${area.unitLimit}`
+}
+
+function retreatUnitLabel(u: UnitId, ctx: LabelCtx): string {
+  return `${ctx.catalog ? ctx.catalog.unitName(u.type) : u.type} #${u.index}`
+}
+
+/**
+ * The Retreat-card command a destination + survivor order names, or `undefined` when either no
+ * longer matches what `legal` offers. The server's own candidate for that destination with ONLY
+ * its `units` substituted — and only by a reordering of that candidate's own list, so nothing is
+ * invented client-side.
+ */
+export function retreatCardCommand(
+  choice: RetreatCardChoice,
+  destAreaIndex: number | null,
+  order: readonly string[] | null,
+): UseRetreatEventCard | undefined {
+  const dest = choice.destinations.find((d) => d.areaIndex === destAreaIndex)
+  if (!dest) return undefined
+  const byKey = new Map(dest.command.units.map((u) => [idKey(u), u] as const))
+  const keys = order ?? [...byKey.keys()]
+  if (keys.length !== byKey.size || new Set(keys).size !== keys.length) return undefined
+  const units: UnitId[] = []
+  for (const k of keys) {
+    const u = byKey.get(k)
+    if (!u) return undefined
+    units.push(u)
+  }
+  return { ...dest.command, units }
 }
 
 /**
@@ -204,6 +270,7 @@ export function startOfBattleOffersFromLegal(
     cardId: CardId
     label: string
     command: Command
+    retreat: RetreatCardChoice | null
   }
 
   const seenKeys = new Set<string>()
@@ -215,6 +282,37 @@ export function startOfBattleOffersFromLegal(
     const id = uiCardIdOf(c)
     if (id === undefined) continue
     const key = offerKey(c)
+    if (c['@type'] === 'UseRetreatEventCard') {
+      // Every destination of one Retreat card folds into that card's single tile.
+      const existing = raw.find((r) => r.key === key)
+      const destination = {
+        areaIndex: c.destAreaIndex,
+        label: retreatDestinationLabel(c.destAreaIndex, ctx),
+        command: c,
+      }
+      if (existing?.retreat) {
+        if (!existing.retreat.destinations.some((d) => d.areaIndex === c.destAreaIndex)) {
+          existing.retreat.destinations.push(destination)
+        }
+        continue
+      }
+      seenKeys.add(key)
+      raw.push({
+        key,
+        cardId: id,
+        label: labelCommand(c, ctx),
+        command: c,
+        retreat: {
+          destinations: [destination],
+          units: (c.units ?? []).map((u) => ({
+            key: idKey(u),
+            label: retreatUnitLabel(u, ctx),
+            unit: u,
+          })),
+        },
+      })
+      continue
+    }
     // Two byte-identical offers of the same command (never expected from the engine, which
     // enumerates a distinct candidate space) collapse to one; the key is the identity.
     if (seenKeys.has(key)) continue
@@ -224,7 +322,7 @@ export function startOfBattleOffersFromLegal(
     if (seenCardAndLabel.has(shownAs)) continue
     seenKeys.add(key)
     seenCardAndLabel.add(shownAs)
-    raw.push({ key, cardId: id, label, command: c })
+    raw.push({ key, cardId: id, label, command: c, retreat: null })
   }
 
   // Rule 2 — a caption only where the card contributes more than one tile.
@@ -236,6 +334,7 @@ export function startOfBattleOffersFromLegal(
     cardId: r.cardId,
     detail: (tilesPerCard.get(r.cardId) ?? 0) > 1 ? r.label : null,
     command: r.command,
+    retreat: r.retreat,
   }))
 }
 
@@ -245,7 +344,17 @@ export function startOfBattleOffersFromLegal(
 export function projectStartOfBattleOffers(
   offers: readonly StartOfBattleOffer[],
 ): StartOfBattleAbilityCard[] {
-  return offers.map(({ key, cardId: id, detail }) => ({ key, cardId: id, detail }))
+  return offers.map(({ key, cardId: id, detail, retreat }) => ({
+    key,
+    cardId: id,
+    detail,
+    retreat: retreat
+      ? {
+          destinations: retreat.destinations.map(({ areaIndex, label }) => ({ areaIndex, label })),
+          units: retreat.units.map(({ key: unitKey, label }) => ({ key: unitKey, label })),
+        }
+      : null,
+  }))
 }
 
 /** The offer a selection key names, or `undefined` — the submit path's whole lookup. `undefined`

@@ -75,6 +75,7 @@ import { Card } from '../common/Card'
 import { useStartOfBattleAbilities } from '../../live/liveReact'
 import { useStartOfBattleAbilityStore } from '../../live/hud/startOfBattleAbilityStore'
 import { startOfBattleCardWidthPx } from './combatAbilityCardLayout'
+import type { StartOfBattleAbilityCard } from '../../live/startOfBattleAbilities'
 import './CombatStartOfBattleAbilities.css'
 
 /**
@@ -115,6 +116,10 @@ export function CombatStartOfBattleAbilities() {
   const select = useStartOfBattleAbilityStore((s) => s.select)
   const clearSelection = useStartOfBattleAbilityStore((s) => s.clearSelection)
   const setHidden = useStartOfBattleAbilityStore((s) => s.setHidden)
+  const retreatDest = useStartOfBattleAbilityStore((s) => s.retreatDest)
+  const retreatOrder = useStartOfBattleAbilityStore((s) => s.retreatOrder)
+  const setRetreatDest = useStartOfBattleAbilityStore((s) => s.setRetreatDest)
+  const setRetreatOrder = useStartOfBattleAbilityStore((s) => s.setRetreatOrder)
   const { vw, vh } = useViewportSize()
 
   // ⚠ Effect dependencies are PRIMITIVES derived from `offers`, never `offers` itself: the hook
@@ -154,6 +159,7 @@ export function CombatStartOfBattleAbilities() {
   if (!hasOffers) return null
 
   const cardWidth = startOfBattleCardWidthPx(vw, vh)
+  const selectedRetreat = offers.find((o) => o.key === selectedKey)?.retreat ?? null
 
   return (
     <div className="hud-combat-sob">
@@ -200,7 +206,115 @@ export function CombatStartOfBattleAbilities() {
               </div>
             ))}
           </div>
+          {selectedRetreat && (
+            <RetreatCardChooser
+              retreat={selectedRetreat}
+              dest={retreatDest}
+              order={retreatOrder}
+              onDest={setRetreatDest}
+              onOrder={setRetreatOrder}
+            />
+          )}
         </div>
+      )}
+    </div>
+  )
+}
+
+type RetreatChoice = NonNullable<StartOfBattleAbilityCard['retreat']>
+
+/**
+ * The Retreat card's own choice (ui-browser#97): WHERE the units go, and WHICH survive when the
+ * destination has no room for all of them. Before this the card was one tile per destination and a
+ * tap on any of them committed that destination — the reporter never saw a choice at all. Nothing
+ * is preselected unless the server offers exactly one destination, and Confirm stays disabled
+ * (`CombatCommands`) until one is picked. Only destinations the server offers are listed, so an
+ * area the units may not enter (a flying-only area for ground units) never appears.
+ */
+function RetreatCardChooser({
+  retreat,
+  dest,
+  order,
+  onDest,
+  onOrder,
+}: {
+  retreat: RetreatChoice
+  dest: number | null
+  order: string[] | null
+  onDest: (areaIndex: number | null) => void
+  onOrder: (order: string[] | null) => void
+}) {
+  const only = retreat.destinations.length === 1 ? retreat.destinations[0]!.areaIndex : null
+  useEffect(() => {
+    if (only !== null && dest === null) onDest(only)
+  }, [only, dest, onDest])
+
+  const labelByKey = new Map(retreat.units.map((u) => [u.key, u.label]))
+  const defaultKeys = retreat.units.map((u) => u.key)
+  // A stale order (a reseed changed the units underneath it) falls back to the default.
+  const keys =
+    order && order.length === defaultKeys.length && order.every((k) => labelByKey.has(k))
+      ? order
+      : defaultKeys
+
+  const move = (from: number, to: number) => {
+    if (to < 0 || to >= keys.length) return
+    const next = [...keys]
+    const [k] = next.splice(from, 1)
+    next.splice(to, 0, k!)
+    onOrder(next)
+  }
+
+  return (
+    <div className="hud-combat-sob__retreat" role="group" aria-label="Retreat card choices">
+      <p className="hud-combat-sob__retreat-title">Retreat to which area?</p>
+      <div
+        className="hud-combat-sob__retreat-dests"
+        role="radiogroup"
+        aria-label="Retreat destination"
+      >
+        {retreat.destinations.map((d) => (
+          <button
+            key={d.areaIndex}
+            type="button"
+            role="radio"
+            aria-checked={dest === d.areaIndex}
+            className={`hud-combat-sob__retreat-dest${dest === d.areaIndex ? ' hud-combat-sob__retreat-dest--selected' : ''}`}
+            onClick={() => onDest(d.areaIndex)}
+          >
+            {d.label}
+          </button>
+        ))}
+      </div>
+      {keys.length > 1 && (
+        <>
+          <p className="hud-combat-sob__retreat-title">
+            Units kept first (any beyond the area&apos;s room are destroyed, from the bottom up)
+          </p>
+          <ol className="hud-combat-sob__retreat-units">
+            {keys.map((k, i) => (
+              <li key={k} className="hud-combat-sob__retreat-unit">
+                <span>{labelByKey.get(k)}</span>
+                <button
+                  type="button"
+                  aria-label={`Move ${labelByKey.get(k)} up`}
+                  disabled={i === 0}
+                  onClick={() => move(i, i - 1)}
+                >
+                  ▲
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Move ${labelByKey.get(k)} down`}
+                  disabled={i === keys.length - 1}
+                  onClick={() => move(i, i + 1)}
+                >
+                  ▼
+                </button>
+              </li>
+            ))}
+          </ol>
+        </>
       )}
     </div>
   )

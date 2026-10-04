@@ -54,7 +54,9 @@
   border: 1px solid rgba(120, 140, 160, 0.5);
   border-radius: 6px;
   padding: 6px 14px;
-  font: 12px/1.4 system-ui, sans-serif;
+  font:
+    12px/1.4 system-ui,
+    sans-serif;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -159,9 +161,82 @@
 .hud-combat-sob__detail {
   max-width: 100%;
   color: #cdd6e0;
-  font: 11px/1.35 system-ui, sans-serif;
+  font:
+    11px/1.35 system-ui,
+    sans-serif;
   text-align: center;
   overflow-wrap: anywhere;
+}
+
+/* The Retreat card's destination + survivor-order chooser (ui-browser#97), shown under the cards
+   once a Retreat tile is selected. Inside the scrolling stack, so a phone reaches it by scrolling. */
+.hud-combat-sob__retreat {
+  pointer-events: auto;
+  margin-top: 10px;
+  max-width: min(420px, 100%);
+  background: rgba(18, 22, 28, 0.94);
+  color: #e8edf2;
+  border: 1px solid rgba(120, 140, 160, 0.5);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font:
+    12px/1.4 system-ui,
+    sans-serif;
+}
+
+.hud-combat-sob__retreat-title {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.hud-combat-sob__retreat-dests {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.hud-combat-sob__retreat-dest {
+  text-align: left;
+  padding: 8px 10px;
+  min-height: 36px;
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: inherit;
+}
+
+.hud-combat-sob__retreat-dest--selected {
+  background: rgba(70, 130, 190, 0.45);
+  border-color: rgba(140, 200, 255, 0.9);
+}
+
+.hud-combat-sob__retreat-units {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.hud-combat-sob__retreat-unit {
+  padding: 2px 0;
+}
+
+.hud-combat-sob__retreat-unit span {
+  display: inline-block;
+  min-width: 120px;
+}
+
+.hud-combat-sob__retreat-unit button {
+  min-width: 32px;
+  min-height: 28px;
+  margin-left: 4px;
+  font: inherit;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  color: inherit;
 }
 
 /* Phone — tighter insets and gap, same layout. `PHONE_MEDIA_QUERY` verbatim (see this file's

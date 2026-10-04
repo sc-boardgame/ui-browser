@@ -401,7 +401,10 @@ function confirmGate(
       if (complete) return { complete, reason: null }
       const side = actingSide(state)
       const count = side === null ? 0 : state.staging[side].length
-      return { complete, reason: `${count} unit${count === 1 ? '' : 's'} still in the staging area` }
+      return {
+        complete,
+        reason: `${count} unit${count === 1 ? '' : 's'} still in the staging area`,
+      }
     }
     case 'PLACE_COMBAT_CARDS': {
       const complete = cardPlacementComplete(state, battleSide)
@@ -491,6 +494,7 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
   // 2, because nothing ever writes the store there.
   const selectedAbilityKey = useStartOfBattleAbilityStore((s) => s.selectedKey)
   const clearAbilitySelection = useStartOfBattleAbilityStore((s) => s.clearSelection)
+  const retreatDest = useStartOfBattleAbilityStore((s) => s.retreatDest)
   // The card surface's own show/hide flag, read here for ONE reason: the hint below says where to
   // look, and "the card above" is a false statement while the cards are hidden. Reading the flag is
   // cheaper — and more honest — than a hint that points at something the player has put away.
@@ -565,10 +569,15 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
   const rawStall = live ? combatStalledOn() : NO_STALL
   const stall =
     rawStall.length > 0 && live && combatHasDrivableAction()
-      ? rawStall.filter((s) => !Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, s.type))
+      ? rawStall.filter(
+          (s) => !Object.prototype.hasOwnProperty.call(CONSOLE_ONLY_BATTLE_COMMANDS, s.type),
+        )
       : rawStall
   const canPass =
-    live && state.step === 'START_OF_BATTLE_ABILITIES' && !spectating && combatBattlePassCandidate() !== null
+    live &&
+    state.step === 'START_OF_BATTLE_ABILITIES' &&
+    !spectating &&
+    combatBattlePassCandidate() !== null
   // ── [start-of-battle abilities task] Step 2's Confirm/Cancel pair ────────────────────────────
   //
   // Both are reads of the SAME two facts the card surface renders from — the offer list and the
@@ -593,6 +602,9 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
   const abilityOffers = combatStartOfBattleAbilities()
   const abilitySelected =
     selectedAbilityKey !== null && abilityOffers.some((o) => o.key === selectedAbilityKey)
+  // A Retreat card needs its destination picked before Confirm can send anything (ui-browser#97).
+  const abilityNeedsRetreatDest =
+    abilityOffers.find((o) => o.key === selectedAbilityKey)?.retreat != null && retreatDest === null
   // Nothing to choose ⇒ nothing changes about this bar at all: `canPass` alone still drives it,
   // byte-identically to before this task, which is what every battle without a start-of-battle
   // ability (the overwhelming majority) sees.
@@ -653,8 +665,9 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps = {}) 
             type="button"
             className="hud-combat-commands__ability-confirm"
             onClick={submitCombatStartOfBattleAbility}
+            disabled={abilityNeedsRetreatDest}
           >
-            Use selected ability
+            {abilityNeedsRetreatDest ? 'Pick a retreat area first' : 'Use selected ability'}
           </button>
           <button
             type="button"

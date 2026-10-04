@@ -46,12 +46,28 @@ export interface StartOfBattleAbilityStore {
   /** Clears the selection outright — the Cancel button, and the component's stale-offer effect. */
   clearSelection: () => void
   setHidden: (hidden: boolean) => void
+  /** Retreat card only (ui-browser#97): the destination area the player picked, or `null` until
+   *  they pick one. Reset whenever the selection changes. */
+  retreatDest: number | null
+  /** Retreat card only: the survivor order as unit keys, or `null` for the engine's default. */
+  retreatOrder: string[] | null
+  setRetreatDest: (areaIndex: number | null) => void
+  setRetreatOrder: (order: string[] | null) => void
 }
 
 export const useStartOfBattleAbilityStore = create<StartOfBattleAbilityStore>((set) => ({
   selectedKey: null,
   hidden: false,
-  select: (key) => set((s) => ({ selectedKey: s.selectedKey === key ? null : key })),
-  clearSelection: () => set({ selectedKey: null }),
+  select: (key) =>
+    set((s) => ({
+      selectedKey: s.selectedKey === key ? null : key,
+      retreatDest: null,
+      retreatOrder: null,
+    })),
+  clearSelection: () => set({ selectedKey: null, retreatDest: null, retreatOrder: null }),
   setHidden: (hidden) => set({ hidden }),
+  retreatDest: null,
+  retreatOrder: null,
+  setRetreatDest: (retreatDest) => set({ retreatDest }),
+  setRetreatOrder: (retreatOrder) => set({ retreatOrder }),
 }))
