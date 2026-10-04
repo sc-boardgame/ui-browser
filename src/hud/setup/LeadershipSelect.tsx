@@ -20,12 +20,17 @@
  * `onCommit(card, draft)` → `live/liveGestures.ts`'s `handleLeadershipCardCommit`; `false` means
  * nothing was sent and the guard drops. `draft` is the selected card's resolution, composed in its
  * in-card editor (`LeadershipResolutionEditor.tsx`): Storage Facilities' mandatory token split,
- * Emperor Arcturus I's optional powers; `undefined` for every other card.
+ * Emperor Arcturus I's optional powers, the Zerg Stage III cards' offered target (`TargetEditor` —
+ * Teeming Spawn's build planet among them); `undefined` for every other card.
  */
 import { useEffect, useState } from 'react'
 import type { Catalog, Faction } from '../../engine/types'
 import type { LeadershipChoiceInfo } from '../../live/setupLeadership'
-import type { ArcturusOptions, LeadershipResolutionDraft } from '../../live/leadershipResolution'
+import type {
+  ArcturusOptions,
+  LeadershipResolutionDraft,
+  OfferedResolutionChoice,
+} from '../../live/leadershipResolution'
 import { Card } from '../common/Card'
 import { CardBack } from '../common/CardBack'
 import { useViewportSize } from '../common/useViewportSize'
@@ -44,11 +49,13 @@ import {
   seatsStillChoosing,
   type ArcturusEditorState,
 } from './leadershipChoiceModel'
-import { ArcturusEditor, TokenSplitEditor } from './LeadershipResolutionEditor'
+import { ArcturusEditor, TargetEditor, TokenSplitEditor } from './LeadershipResolutionEditor'
 import { SEAT_CARD_WIDTH, leadershipChoiceCardWidthPx } from './leadershipCardSizes'
 import { LeadershipCard } from './LeadershipCard'
 import { PickerHeader } from './PickerHeader'
 import { SUBMIT_GUARD_MS } from './FactionSelect'
+
+const NO_OFFERED_CHOICES: ReadonlyMap<string, readonly OfferedResolutionChoice[]> = new Map()
 
 function raceLabel(race: string): string {
   return race.charAt(0).toUpperCase() + race.slice(1)
@@ -66,6 +73,8 @@ export interface LeadershipSelectProps {
   choosableKeys: ReadonlySet<string>
   /** What Emperor Arcturus I's editor offers (planets, seats). */
   arcturusOptions: ArcturusOptions
+  /** Per card key, the targets the server offers for a card whose commit picks one. */
+  offeredChoices?: ReadonlyMap<string, readonly OfferedResolutionChoice[]>
   onCommit: (
     card: { faction: string; stage: string; index: number },
     draft?: LeadershipResolutionDraft,
@@ -79,6 +88,7 @@ export function LeadershipSelect({
   roster,
   choosableKeys,
   arcturusOptions,
+  offeredChoices = NO_OFFERED_CHOICES,
   onCommit,
 }: LeadershipSelectProps) {
   const [pointed, setPointed] = useState<string | null>(null)
@@ -89,11 +99,13 @@ export function LeadershipSelect({
    *  share starts at MAX, clamped to the card's total: all mineral, like the Regrouping row. */
   const [tokenMineral, setTokenMineral] = useState(Number.MAX_SAFE_INTEGER)
   const [arcturus, setArcturus] = useState<ArcturusEditorState>(EMPTY_ARCTURUS)
+  const [target, setTarget] = useState<string | null>(null)
   const point = (key: string) => {
     if (key === pointed) return
     setPointed(key)
     setTokenMineral(Number.MAX_SAFE_INTEGER)
     setArcturus(EMPTY_ARCTURUS)
+    setTarget(null)
   }
   const viewport = useViewportSize()
   const cardWidth = leadershipChoiceCardWidthPx(viewport.width, viewport.height)
@@ -101,11 +113,21 @@ export function LeadershipSelect({
   const stage = roster.stage
   const faction = factions.find((f) => f.faction === localFaction) ?? null
   const deck = faction ? leadershipDeck(catalog, faction.faction, stage) : undefined
-  const cards = leadershipChoiceCards(deck ?? [], choosableKeys, roster)
+  const cards = leadershipChoiceCards(
+    deck ?? [],
+    choosableKeys,
+    roster,
+    new Set(offeredChoices.keys()),
+  )
   const committed = roster.myCommittedCard !== null
   const selected = cards.find((c) => c.key === pointed && c.state === 'choosable') ?? null
   const myCommitted = cards.find((c) => c.state === 'committed') ?? null
-  const draft = selected ? commitDraftFor(selected, tokenMineral, arcturus) : undefined
+  const targets = selected ? offeredChoices.get(selected.key) : undefined
+  // A target no longer offered (the legal set moved on) is no pick at all.
+  const pickedTarget = target !== null && targets?.some((t) => t.key === target) ? target : null
+  const draft = selected
+    ? commitDraftFor(selected, tokenMineral, arcturus, targets !== undefined, pickedTarget)
+    : undefined
 
   /** The selected card's in-card editor, if its commit carries a resolution. */
   const composerFor = (card: (typeof cards)[number]) => {
@@ -118,6 +140,9 @@ export function LeadershipSelect({
           onChange={setTokenMineral}
         />
       )
+    }
+    if (targets !== undefined) {
+      return <TargetEditor choices={targets} value={pickedTarget} onChange={setTarget} />
     }
     if (card.extraChoice === 'optional') {
       return <ArcturusEditor options={arcturusOptions} value={arcturus} onChange={setArcturus} />
@@ -181,11 +206,7 @@ export function LeadershipSelect({
 
   return (
     <div className="leadership-select">
-      <PickerHeader
-        eyebrow={eyebrow}
-        title={leadershipSelectTitle(stage)}
-        status={status}
-      />
+      <PickerHeader eyebrow={eyebrow} title={leadershipSelectTitle(stage)} status={status} />
       <ul className="leadership-select__seats" aria-label="Players">
         {roster.roster.map((seat) => (
           <li

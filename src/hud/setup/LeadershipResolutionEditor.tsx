@@ -3,6 +3,8 @@
  * an extra choice (`LeadershipCardResolution`, api-reference §8.2), shown under the SELECTED card on
  * `LeadershipSelect`:
  *  - `TokenSplitEditor` — Storage Facilities' mandatory game-start grant, split mineral/gas;
+ *  - `TargetEditor` — the Zerg Stage III cards' target, one of the candidates the server offers
+ *    (Teeming Spawn's / Subtle Influence's planet, The Swarm Flies' transports);
  *  - `ArcturusEditor` — Emperor Arcturus I's two optional powers: pick your own two starting
  *    planets, and/or hand the first-player token to another seat.
  * Controlled and presentation-only; the draft each one yields is `leadershipChoiceModel.ts`'s, and
@@ -10,7 +12,7 @@
  * reach the card's own radio wrapper (Enter/Space there would re-select instead of acting).
  */
 import type { ReactNode, SyntheticEvent } from 'react'
-import type { ArcturusOptions } from '../../live/leadershipResolution'
+import type { ArcturusOptions, OfferedResolutionChoice } from '../../live/leadershipResolution'
 import { ResourceTokenSplit } from '../../live/hud/ResourceTokenSplit'
 import type { ArcturusEditorState } from './leadershipChoiceModel'
 
@@ -102,6 +104,33 @@ export function ArcturusEditor({
           <option key={seat} value={seat}>
             Pass it to {seat}
             {seat === options.firstPlayer ? ' (holds it now)' : ''}
+          </option>
+        ))}
+      </select>
+    </Composer>
+  )
+}
+
+export function TargetEditor({
+  choices,
+  value,
+  onChange,
+}: {
+  choices: readonly OfferedResolutionChoice[]
+  value: string | null
+  onChange: (key: string | null) => void
+}) {
+  return (
+    <Composer label="Target">
+      <select
+        aria-label="Target"
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value || null)}
+      >
+        <option value="">Choose…</option>
+        {choices.map((c) => (
+          <option key={c.key} value={c.key}>
+            {c.label}
           </option>
         ))}
       </select>

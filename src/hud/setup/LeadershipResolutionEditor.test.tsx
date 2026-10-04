@@ -249,3 +249,35 @@ it('no line on the Leadership picker mentions the console', () => {
   click(leadCard('RAYNOR|I|1'))
   expect(document.querySelector('.faction-picker')!.textContent).not.toMatch(/console/i)
 })
+
+describe('a card whose commit targets an offered planet (Teeming Spawn, ui-browser #121)', () => {
+  const onPlanet = (planet: string) =>
+    cmd({
+      '@type': 'ChooseLeadershipCard',
+      player: 'p1',
+      card: { faction: 'RAYNOR', stage: 'I', index: 2 },
+      resolution: { '@kind': 'ChoosesPlanet', planet },
+    })
+
+  beforeEach(() => {
+    act(() => useLiveStore.getState().setLegal([onPlanet('aiur'), onPlanet('char')], 2, 'p1'))
+  })
+
+  it('never picks the first planet for the player: Commit waits for a pick', () => {
+    click(leadCard('RAYNOR|I|2'))
+    const editor = leadCard('RAYNOR|I|2').querySelector<HTMLElement>('.lead-card__composer')!
+    const target = editor.querySelector<HTMLSelectElement>('[aria-label="Target"]')!
+    expect([...target.options].map((o) => o.textContent)).toEqual(['Choose…', 'Aiur', 'Char'])
+    expect(commit().disabled).toBe(true)
+  })
+
+  it('commits the offered candidate for the planet the player picked', async () => {
+    click(leadCard('RAYNOR|I|2'))
+    const editor = leadCard('RAYNOR|I|2').querySelector<HTMLElement>('.lead-card__composer')!
+    const target = editor.querySelector<HTMLSelectElement>('[aria-label="Target"]')!
+    choose(target, [...target.options].find((o) => o.textContent === 'Char')!.value)
+    expect(commit().disabled).toBe(false)
+    await act(async () => commit().click())
+    expect(submit).toHaveBeenCalledWith(onPlanet('char'))
+  })
+})

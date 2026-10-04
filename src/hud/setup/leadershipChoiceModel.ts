@@ -43,17 +43,24 @@ export const HINT_TOKEN_SPLIT =
   'Choose how its resource tokens split between mineral and gas on the card, then commit.'
 export const HINT_OPTIONAL_POWERS =
   'Its powers are optional — set them on the card before committing, or commit as is to decline them.'
+export const HINT_CHOOSE_TARGET = 'Choose its target on the card, then commit.'
 export const HINT_NOT_OFFERED = 'Not offered by the server right now.'
 
 export function leadershipChoiceCards(
   deck: readonly LeadershipCardModel[],
   choosableKeys: ReadonlySet<string>,
   roster: LeadershipChoiceInfo | null,
+  /** Cards whose commit is a pick among offered targets (`useLeadershipOfferedChoices`). */
+  targetedKeys: ReadonlySet<string> = new Set(),
 ): LeadershipChoiceCardModel[] {
   const committedKey = roster?.myCommittedCard ? leadershipCardKey(roster.myCommittedCard) : null
   return deck.map((card) => {
     const state = stateOf(card, choosableKeys, roster, committedKey)
-    return { ...card, state, hint: hintFor(card, state) }
+    const hint =
+      state === 'choosable' && targetedKeys.has(card.key)
+        ? HINT_CHOOSE_TARGET
+        : hintFor(card, state)
+    return { ...card, state, hint }
   })
 }
 
@@ -116,13 +123,18 @@ export function arcturusDraftOf(state: ArcturusEditorState): LeadershipResolutio
 
 /**
  * The resolution draft Commit sends for `card`: `undefined` for a card that takes none, `null`
- * while its editor is incomplete. `tokenMineral` is Storage Facilities' mineral share.
+ * while its editor is incomplete. `tokenMineral` is Storage Facilities' mineral share. `targeted`
+ * says the card's commit is a pick among offered targets, and `targetKey` is the one picked
+ * (`null` until the player picks — the first target is never chosen for them).
  */
 export function commitDraftFor(
   card: LeadershipCardModel,
   tokenMineral: number,
   arcturus: ArcturusEditorState,
+  targeted = false,
+  targetKey: string | null = null,
 ): LeadershipResolutionDraft | null | undefined {
+  if (targeted) return targetKey === null ? null : { kind: 'offered', key: targetKey }
   if (card.extraChoice === 'mandatory') {
     const total = card.gameStartTokens
     if (total === undefined) return null

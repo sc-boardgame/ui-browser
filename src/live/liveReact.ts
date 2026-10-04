@@ -1847,7 +1847,13 @@ export function useHeldUnitsDropHighlight(uiPlanetId: string, areaIndex: number)
 }
 
 // ── Leadership-card resolutions composed on the board (Storage Facilities, Emperor Arcturus I) ──
-import { arcturusOptions, regroupingTokenChoice, type ArcturusOptions } from './leadershipResolution'
+import {
+  arcturusOptions,
+  offeredResolutionChoices,
+  regroupingTokenChoice,
+  type ArcturusOptions,
+  type OfferedResolutionChoice,
+} from './leadershipResolution'
 
 const NO_ARCTURUS_OPTIONS: ArcturusOptions = { planets: [], seats: [], firstPlayer: null }
 
@@ -1863,6 +1869,31 @@ export function useArcturusOptions(): ArcturusOptions {
         : NO_ARCTURUS_OPTIONS,
     [live, wireView],
   )
+}
+
+const NO_OFFERED_CHOICES: ReadonlyMap<string, OfferedResolutionChoice[]> = new Map()
+
+/** Per Leadership card key, the targets `legal` offers for it (Teeming Spawn's and Subtle
+ *  Influence's planet, The Swarm Flies' transports) — the picker's in-card target list. Cards
+ *  committed bare or composed on the card have no entry. Empty in mock mode. */
+export function useLeadershipOfferedChoices(): ReadonlyMap<string, OfferedResolutionChoice[]> {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  return useMemo(() => {
+    if (!live || !legal) return NO_OFFERED_CHOICES
+    const planetNames = new Map(
+      (getLiveSession()?.catalog?.raw.planets ?? []).map((p) => [p.id, p.printedName] as const),
+    )
+    const result = new Map<string, OfferedResolutionChoice[]>()
+    for (const c of legal) {
+      if (c['@type'] !== 'ChooseLeadershipCard') continue
+      const key = leadershipCardKey(c.card)
+      if (result.has(key)) continue
+      const choices = offeredResolutionChoices(legal, c.card, planetNames)
+      if (choices) result.set(key, choices)
+    }
+    return result
+  }, [live, legal])
 }
 
 /** The token cap of Storage Facilities' open Regrouping grant for this seat, or `null` when

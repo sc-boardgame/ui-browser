@@ -13,6 +13,11 @@
  *  - **Emperor Arcturus I** (`SelectsOwnStartingPlanetsAndMayReassignFirstPlayer`): both powers are
  *    optional, so the bare legal candidate is the starting point and the resolution is layered on
  *    it (two distinct reachable planets and/or a seated new first player — api-reference §8.2).
+ *  - **Teeming Spawn, Subtle Influence, The Swarm Flies** (the Zerg Stage III cards): `legal` offers
+ *    one candidate per target (a planet each, or the Swarm Flies' "destroy none" / "destroy one
+ *    per route" pair). The player picks one of those offered candidates on the card
+ *    (`offeredResolutionChoices`); nothing is ever chosen for them — sending the first candidate
+ *    unasked once built Teeming Spawn's order on whichever planet sorted first (ui-browser #121).
  *
  * Pure: imports `sc-console/core` types only.
  */
@@ -32,6 +37,8 @@ export type LeadershipResolutionDraft =
   | { kind: 'tokens'; mineral: number; gas: number }
   /** Emperor Arcturus I: `planets` (exactly two) and `newFirstPlayer` are each `null` to decline. */
   | { kind: 'arcturus'; planets: readonly string[] | null; newFirstPlayer: string | null }
+  /** One of the candidates `legal` offers for the card, by its `offeredResolutionChoices` key. */
+  | { kind: 'offered'; key: string }
 
 /** The wire `Map<ResourceType, Integer>` for a split, zero counts left out. */
 export function resourceTokenEntries(
@@ -63,12 +70,68 @@ export function arcturusPlanetsValid(planets: readonly string[] | null): boolean
 
 /**
  * The `ChooseLeadershipCard` to submit for `card`, or `null` when nothing can be sent:
- *  - no draft — the offered bare candidate (the pre-existing behaviour);
+ *  - no draft — the offered bare candidate; never a targeted candidate picked for the player;
+ *  - `'offered'` — the offered candidate the player picked on the card;
  *  - `'arcturus'` — that bare candidate with the composed resolution (bare again if both powers
  *    are declined);
  *  - `'tokens'` — a command built for a card the server never offers bare. Still gated on `legal`
  *    offering me SOME `ChooseLeadershipCard`, so it is only ever sent while the roster awaits me.
  */
+/** The one stable spelling of an offered candidate's resolution — `'none'` for the bare one. */
+export function offeredResolutionKey(c: ChooseLeadershipCard): string {
+  return c.resolution == null ? 'none' : JSON.stringify(c.resolution)
+}
+
+/** One target the player can pick on the card, as offered by the server. */
+export interface OfferedResolutionChoice {
+  key: string
+  label: string
+}
+
+/**
+ * The targets `legal` offers for `card`, when its commit is a choice among offered candidates
+ * (`ChoosesPlanet`, `DestroysTransports`); `null` for every card that is committed bare or composed
+ * on the card instead (Emperor Arcturus I, Storage Facilities). `planetNames` maps a wire planet id
+ * to its printed name; an unknown id is shown as is.
+ */
+export function offeredResolutionChoices(
+  legal: readonly Command[] | null,
+  card: { faction: string; stage: string; index: number },
+  planetNames: ReadonlyMap<string, string>,
+): OfferedResolutionChoice[] | null {
+  const forCard = (legal ?? []).filter(
+    (c): c is ChooseLeadershipCard => c['@type'] === 'ChooseLeadershipCard' && sameCard(c, card),
+  )
+  const targeted = forCard.some(
+    (c) =>
+      c.resolution?.['@kind'] === 'ChoosesPlanet' ||
+      c.resolution?.['@kind'] === 'DestroysTransports',
+  )
+  if (!targeted) return null
+  return forCard.map((c) => ({
+    key: offeredResolutionKey(c),
+    label: offeredResolutionLabel(c, planetNames),
+  }))
+}
+
+function offeredResolutionLabel(
+  c: ChooseLeadershipCard,
+  planetNames: ReadonlyMap<string, string>,
+): string {
+  const r = c.resolution
+  if (r == null) return 'Destroy no transports'
+  switch (r['@kind']) {
+    case 'ChoosesPlanet':
+      return planetNames.get(r.planet) ?? r.planet
+    case 'DestroysTransports': {
+      const n = r.transports?.length ?? 0
+      return `Destroy ${n} enemy transport${n === 1 ? '' : 's'} (one per route)`
+    }
+    default:
+      return offeredResolutionKey(c)
+  }
+}
+
 export function leadershipCommitCommand(
   legal: readonly Command[],
   card: { faction: string; stage: string; index: number },
@@ -79,7 +142,10 @@ export function leadershipCommitCommand(
   )
   const forCard = offered.filter((c) => sameCard(c, card))
   const bare = forCard.find((c) => c.resolution == null) ?? null
-  if (!draft) return bare ?? forCard[0] ?? null
+  if (!draft) return bare
+  if (draft.kind === 'offered') {
+    return forCard.find((c) => offeredResolutionKey(c) === draft.key) ?? null
+  }
   if (draft.kind === 'arcturus') {
     if (!bare || !arcturusPlanetsValid(draft.planets)) return null
     if (draft.planets === null && draft.newFirstPlayer === null) return bare

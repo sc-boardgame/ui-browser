@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { Command, PlayerView as WirePlayerView } from 'sc-console/core'
+import type { ChooseLeadershipCard, Command, PlayerView as WirePlayerView } from 'sc-console/core'
 import {
   arcturusOptions,
   arcturusPlanetsValid,
   leadershipCommitCommand,
+  offeredResolutionChoices,
+  offeredResolutionKey,
   regroupingTokenChoice,
   regroupingTokensCommand,
   resourceTokenEntries,
@@ -150,5 +152,59 @@ describe('arcturusOptions', () => {
       seats: ['p1', 'p2'],
       firstPlayer: 'p2',
     })
+  })
+})
+
+describe('offered targets (the Zerg Stage III cards)', () => {
+  const TEEMING = { faction: 'OVERMIND', stage: 'III', index: 1 }
+  const SWARM = { faction: 'OVERMIND', stage: 'III', index: 0 }
+  const onPlanet = (planet: string) =>
+    cmd({
+      '@type': 'ChooseLeadershipCard',
+      player: 'p1',
+      card: TEEMING,
+      resolution: { '@kind': 'ChoosesPlanet', planet },
+    }) as ChooseLeadershipCard
+  const names = new Map([
+    ['avernus_station', 'Avernus Station'],
+    ['dylar_iv', 'Dylar IV'],
+  ])
+  const legal = [onPlanet('avernus_station'), onPlanet('dylar_iv')]
+
+  it('lists every offered planet by name, and nothing for a bare-only card', () => {
+    expect(offeredResolutionChoices(legal, TEEMING, names)?.map((c) => c.label)).toEqual([
+      'Avernus Station',
+      'Dylar IV',
+    ])
+    expect(offeredResolutionChoices([bareArcturus], ARCTURUS, names)).toBeNull()
+  })
+
+  it('no draft never sends a targeted candidate (ui-browser #121)', () => {
+    expect(leadershipCommitCommand(legal, TEEMING)).toBeNull()
+  })
+
+  it('an offered draft sends exactly the picked candidate', () => {
+    const key = offeredResolutionKey(onPlanet('dylar_iv'))
+    expect(leadershipCommitCommand(legal, TEEMING, { kind: 'offered', key })).toBe(legal[1])
+    expect(leadershipCommitCommand(legal, TEEMING, { kind: 'offered', key: 'gone' })).toBeNull()
+  })
+
+  it('The Swarm Flies: destroying none and destroying one per route are both offered', () => {
+    const bare = cmd({
+      '@type': 'ChooseLeadershipCard',
+      player: 'p1',
+      card: SWARM,
+      resolution: null,
+    })
+    const all = cmd({
+      '@type': 'ChooseLeadershipCard',
+      player: 'p1',
+      card: SWARM,
+      resolution: { '@kind': 'DestroysTransports', transports: [{ owner: 'p2', index: 0 }] },
+    })
+    expect(offeredResolutionChoices([bare, all], SWARM, names)?.map((c) => c.label)).toEqual([
+      'Destroy no transports',
+      'Destroy 1 enemy transport (one per route)',
+    ])
   })
 })
