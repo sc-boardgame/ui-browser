@@ -532,6 +532,20 @@ optional decline button) and `hud/staging/owedTokenDrag.ts` (the press).
 `accepts`/`onDrop`/always-on highlight/tap branch in `AreaMarkers.tsx` (`PlaceConquestPointToken`),
 and its own coin ghost in `BuildPlacementLayer.tsx`.
 
+**Update — the Defend order (BW6) joins the family.** `hud/staging/DefendOrderStaging.tsx` takes the
+same spot, after both mandatory placements. The Defend order is placed like any other order: a
+planet click's chooser (`handlePlanetClick`) has one "Defend order" row beside the `PlaceOrder`s.
+`UseDefendOrder` also names the area, so that row submits nothing; it records the planet in
+`live/defendPlanetStore` and the panel shows the leader's printed Defend token
+(`main/<race>/<leader>/marker/orders/defend.jpg`, a coin in the transport layout) with a Cancel
+button. That planet's offered areas light; a `'defendOrder'` drag onto one, or a tap on it, submits
+its `UseDefendOrder`. The pick clears itself when the offer goes away. While the order is open
+the panel shows the guard token (not draggable: it always goes on the defended area): units dragged
+into the defended area are a new `UNIT_DROP_MATCHERS` entry (`matchDefendUnitDrop`, matched against
+the `DefendFrame`'s own area, since neither command names a destination), and the panel's "Done"
+submits `PassDefendMoveUnits`, which places the token. Once no unit can move in, the panel is skipped
+and `autoFinishDefendOrder` submits it by itself (once per legal set).
+
 ---
 
 ## 4. Boundaries & conventions

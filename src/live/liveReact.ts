@@ -1975,3 +1975,46 @@ export function useConquestPointTokenDropHighlight(uiPlanetId: string, areaIndex
   if (!placement) return false
   return liveAcceptsConquestPointTokenDrop(uiPlanetId, areaIndex)
 }
+
+// ── Brood War: the Defend order & guard tokens (BW6) ───────────────────────────────────────────
+// The reactive halves of `liveGestures.ts`'s Defend section: the staging panel's two gates and the
+// area highlights for the Defend token and the defended area.
+import {
+  liveAcceptsDefendOrderDrop,
+  liveDefendInProgress,
+  liveDefendOrderPlanet,
+  liveIsDefendedArea,
+} from './liveGestures'
+import type { LiveDefendInProgress } from './liveGestures'
+import { useDefendPlanetStore } from './defendPlanetStore'
+
+/** The planet the viewer picked the Defend order for (planet-click chooser), while still offered. */
+export function useDefendOrderPlanet(): string | null {
+  useIsLiveMode()
+  useLiveLegalSeq()
+  useDefendPlanetStore((s) => s.planet)
+  return liveDefendOrderPlanet()
+}
+
+/** The viewer's own open Defend order, or `null`. */
+export function useDefendInProgress(): LiveDefendInProgress | null {
+  useIsLiveMode()
+  useLiveLegalSeq()
+  useLiveStore((s) => s.wireView)
+  return liveDefendInProgress()
+}
+
+/** Lit while the Defend token is up: the picked planet's areas the server offers it for. */
+export function useDefendOrderDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const planet = useDefendOrderPlanet()
+  if (planet !== uiPlanetId) return false
+  return liveAcceptsDefendOrderDrop(uiPlanetId, areaIndex)
+}
+
+/** Lit for as long as the viewer's Defend order is open: the defended area, where units go and
+ *  where its guard token is put. */
+export function useDefendedAreaHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const progress = useDefendInProgress()
+  if (!progress) return false
+  return liveIsDefendedArea(uiPlanetId, areaIndex)
+}

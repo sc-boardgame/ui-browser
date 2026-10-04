@@ -367,6 +367,16 @@ const UNIT_DROP_MATCHERS: readonly UnitDropMatcher[] = [
       toAreaIndex: g.toAreaIndex,
       memberIndex: g.payload.memberIndex,
     }).candidates,
+  // Brood War Defend order (`DEF-BW-030`): MoveUnitForDefend / TransportUnitForDefend into the open
+  // DefendFrame's own area — frame-gated like UseRecall, so it reads `g.wireView`. See the Defend
+  // section at the bottom of this file and of `commandBridge.ts`.
+  (g) =>
+    matchDefendUnitDrop(g.legal, g.index, g.wireView, {
+      groupId: g.payload.id,
+      toUiPlanetId: g.toUiPlanetId,
+      toAreaIndex: g.toAreaIndex,
+      memberIndex: g.payload.memberIndex,
+    }).candidates,
   // Psi-Disruptor: the retreat off the chosen planet — the same drag as a battle Retreat, keyed on
   // the destination (`commandBridge.ts`'s Psi-Disruptor section).
   (g) =>
@@ -738,9 +748,22 @@ export function handlePlanetClick(uiPlanetId: string, anchor?: ScreenAnchor): vo
     void submitAndReport(psi[0]!)
     return
   }
-  const { candidates } = matchPlaceOrder(legal, index, { uiPlanetId })
-  if (candidates.length === 0) return
-  openChooser(candidates, anchor)
+  // The Brood War Defend order is placed on the same Planning turn an ordinary order would be, so
+  // it sits in the same chooser as one "Defend order" row. `UseDefendOrder` also names the area, so
+  // the row submits nothing: it puts up the Defend token (`hud/staging/DefendOrderStaging.tsx`),
+  // which the player drags onto one of this planet's lit areas.
+  const candidates = matchPlaceOrder(legal, index, { uiPlanetId }).candidates
+  const defend = defendOfferedOn(legal, uiPlanetId)
+  if (candidates.length === 0 && !defend) return
+  const extraRows = defend
+    ? [
+        {
+          label: `place a Defend order on ${liveDefendOrderPlanetName(uiPlanetId)}`,
+          onPick: () => useDefendPlanetStore.getState().choose(uiPlanetId),
+        },
+      ]
+    : undefined
+  openChooser(candidates, anchor, extraRows)
 }
 
 // ── BuildUnit DOM→scene drop (§3.5, M4) ──────────────────────────────────────────────────────
@@ -4999,4 +5022,133 @@ export function handleConquestPointTokenAreaClick(toUiPlanetId: string, toAreaIn
   if (!liveAcceptsConquestPointTokenDrop(toUiPlanetId, toAreaIndex)) return false
   void submitConquestPointTokenDrop(toUiPlanetId, toAreaIndex)
   return true
+}
+
+// ── Brood War: the Defend order & guard tokens (BW6) ─────────────────────────────────────────
+//
+// APPEND-ONLY section — the board side of `commandBridge.ts`'s section of the same name. Three
+// gestures, all selecting a server-offered command verbatim:
+//  - a planet click's "Defend order" row (`handlePlanetClick` above) picks the planet
+//    (`defendPlanetStore`), then the Defend token (`hud/staging/DefendOrderStaging.tsx`) dragged
+//    onto, or a tap on, one of that planet's lit areas → `UseDefendOrder`;
+//  - a unit dragged into the defended area → `MoveUnitForDefend`/`TransportUnitForDefend` (the
+//    `UNIT_DROP_MATCHERS` entry above);
+//  - the panel's "Done" button, or automatically once no unit can move in → `PassDefendMoveUnits`,
+//    which puts the guard token on the defended area (the command names no area).
+import {
+  defendInProgress,
+  matchDefendUnitDrop,
+  matchPassDefendMoveUnits,
+  isOpenDefendArea,
+  matchUseDefendOrder,
+  matchUseDefendOrderOnPlanet,
+} from './commandBridge'
+import type { DefendInProgress } from './commandBridge'
+import { defendOfferedOn, useDefendPlanetStore } from './defendPlanetStore'
+
+/** The planet the viewer picked the Defend order for, while it is still offered there — the Defend
+ *  token tile's gate. `null` otherwise. */
+export function liveDefendOrderPlanet(): string | null {
+  if (!liveModeActive()) return null
+  const planet = useDefendPlanetStore.getState().planet
+  if (planet === null || !defendOfferedOn(useLiveStore.getState().legal, planet)) return null
+  return planet
+}
+
+/** Only the picked planet's offered areas take the Defend token. */
+export function liveAcceptsDefendOrderDrop(toUiPlanetId: string, toAreaIndex: number): boolean {
+  const { legal } = useLiveStore.getState()
+  if (!legal || liveDefendOrderPlanet() !== toUiPlanetId) return false
+  return matchUseDefendOrder(legal, { toUiPlanetId, toAreaIndex }).candidates.length > 0
+}
+
+export async function submitDefendOrderDrop(toUiPlanetId: string, toAreaIndex: number): Promise<SubmitOutcome> {
+  if (liveDefendOrderPlanet() !== toUiPlanetId) {
+    const outcome: SubmitOutcome = { kind: 'error', message: 'drop the Defend token on one of the highlighted areas' }
+    reportOutcome(outcome)
+    return outcome
+  }
+  const outcome = await submitAreaPlacement(
+    matchUseDefendOrder,
+    toUiPlanetId,
+    toAreaIndex,
+    "the Defend order can't go there — drop it on one of the highlighted areas",
+  )
+  if (outcome.kind !== 'error') useDefendPlanetStore.getState().clear()
+  return outcome
+}
+
+/** Tap-to-place the Defend token on a lit area; consumes the click only there. */
+export function handleDefendOrderAreaClick(toUiPlanetId: string, toAreaIndex: number): boolean {
+  if (!liveAcceptsDefendOrderDrop(toUiPlanetId, toAreaIndex)) return false
+  void submitDefendOrderDrop(toUiPlanetId, toAreaIndex)
+  return true
+}
+
+/** The picked planet's printed name, for the Defend token tile (the engine id without a catalog). */
+export function liveDefendOrderPlanetName(uiPlanetId: string): string {
+  const offer = matchUseDefendOrderOnPlanet(useLiveStore.getState().legal ?? [], { uiPlanetId }).candidates[0] as
+    | { planet: string }
+    | undefined
+  if (!offer) return uiPlanetId
+  const catalog = getLiveSession()?.catalog
+  return catalog ? catalog.planetName(offer.planet) : offer.planet
+}
+
+/** The Defend token tile's Cancel: back to choosing an order. */
+export function cancelDefendOrderPick(): void {
+  useDefendPlanetStore.getState().clear()
+}
+
+/** The viewer's open Defend order, live — the guard-token panel's gate and text. */
+export interface LiveDefendInProgress extends DefendInProgress {
+  /** The defended planet's printed name (the engine id when no catalog is loaded). */
+  planetName: string
+}
+
+export function liveDefendInProgress(): LiveDefendInProgress | null {
+  if (!liveModeActive()) return null
+  const { legal, wireView } = useLiveStore.getState()
+  const progress = defendInProgress(legal, wireView)
+  if (!progress) return null
+  const catalog = getLiveSession()?.catalog
+  return { ...progress, planetName: catalog ? catalog.planetName(progress.planet) : progress.planet }
+}
+
+/** Whether this is the viewer's own open Defend order's area (lit while the order is open). */
+export function liveIsDefendedArea(toUiPlanetId: string, toAreaIndex: number): boolean {
+  if (!liveDefendInProgress()) return false
+  return isOpenDefendArea(useLiveStore.getState().wireView, { toUiPlanetId, toAreaIndex })
+}
+
+let autoFinishedFor: readonly Command[] | null = null
+
+/** Once no unit can move into the defended area, there is nothing left to choose: submit
+ *  `PassDefendMoveUnits` by itself, at most once per legal set (a re-render or a strict-mode double
+ *  effect must not submit twice). Returns whether it submitted. */
+export function autoFinishDefendOrder(): boolean {
+  const progress = liveDefendInProgress()
+  if (!progress || progress.canMoveMore) return false
+  const { legal } = useLiveStore.getState()
+  if (autoFinishedFor === legal) return false
+  autoFinishedFor = legal
+  void submitPassDefendMoveUnits()
+  return true
+}
+
+/** The panel's "Done" button, and its automatic finish once no unit can move in: places the guard
+ *  token on the defended area and ends the order (`PassDefendMoveUnits`). */
+export async function submitPassDefendMoveUnits(): Promise<SubmitOutcome> {
+  const session = getLiveSession()
+  const { legal } = useLiveStore.getState()
+  if (!session || !legal) return { kind: 'error', message: 'not connected' }
+  const { candidates } = matchPassDefendMoveUnits(legal)
+  if (candidates.length === 0) {
+    const outcome: SubmitOutcome = { kind: 'error', message: 'no Defend order is open' }
+    reportOutcome(outcome)
+    return outcome
+  }
+  const outcome = await submitDirect(session, candidates[0]!)
+  reportOutcome(outcome)
+  return outcome
 }

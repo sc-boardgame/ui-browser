@@ -151,6 +151,14 @@ and each token drawn below its area's base (`scene/map/tokens/GuardTokenMarker.t
 `main/shared/marker/special/guardtoken.jpg` cut along its printed hexagon). Placement stays with the
 Defend order, which still has no Planning affordance.
 
+**Done (Defend order surface):** a planet click's chooser offers "Defend order"; picking it puts up
+the leader's Defend token (`hud/staging/DefendOrderStaging.tsx`), and dragging it onto one of that
+planet's lit areas (or tapping one) submits `UseDefendOrder`; units
+dragged into the defended area submit `MoveUnitForDefend`/`TransportUnitForDefend`; the panel's
+"Done" (automatic once no unit can move in) submits `PassDefendMoveUnits`, which puts the guard token
+on the defended area. Fortified Position's Defend order (Regrouping) gets the same panel, since both read the open `DefendFrame`. Spending
+a token in battle (`UseGuardToken`) is still the combat bar's job.
+
 ---
 
 ## 5. Resource tokens (engine BW2)

@@ -363,7 +363,9 @@ const Z_AXIS_COLOR_FILES = [
 // art ACROSS leaders. So no extra file is copied for 'unknown' at all — `orderMarkerAssets.ts`'s
 // `orderMarkerArt(leader, 'unknown')` just returns that SAME leader's `build.jpg` path, and
 // `OrderSlots.tsx` rotates the marker's mesh 180° so that other cap faces the camera instead of
-// the type-icon cap. `defend.jpg` and the old shared `specialorder.jpg` copy are both gone.
+// the type-icon cap. `defend.jpg` and the old shared `specialorder.jpg` copy are both gone from THIS
+// list; `defend.jpg` is copied again by `boardTokenArtJobs()` below, as the round Defend-order coin
+// it really is (drawn by `CoinMarker`, never on hexagon.obj).
 const ORDER_MARKER_KINDS = ['build', 'mobilize', 'research']
 const ORDER_MARKER_LEADERS = [
   'arcturusmengsk', // terran

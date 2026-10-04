@@ -7,6 +7,7 @@ import {
   GUARD_TOKEN_ART,
   GUARD_TOKEN_OUTLINE,
   boardTokenArtJobs,
+  defendOrderArt,
   mindControlArt,
 } from './boardTokenAssets.ts'
 
@@ -48,6 +49,8 @@ describe('boardTokenArtJobs — the prep-assets copy list', () => {
     expect(urls).toContain(GUARD_TOKEN_ART.url)
     expect(urls).toContain(mindControlArt('aldaris'))
     expect(urls).toContain(mindControlArt('tassadar'))
+    expect(urls).toContain(defendOrderArt('aldaris'))
+    expect(urls).toContain(defendOrderArt('queenofblades'))
   })
 
   it('every listed file is committed under public/ as a real JPEG, not an LFS pointer', () => {

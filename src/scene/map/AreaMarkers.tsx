@@ -23,6 +23,9 @@ import {
   handleEventCardAreaClick,
   handleInstallationAreaClick,
   handleConquestPointTokenAreaClick,
+  liveAcceptsDefendOrderDrop,
+  submitDefendOrderDrop,
+  handleDefendOrderAreaClick,
   handleSetupAreaClick,
   liveAcceptsGrantedUnitDrop,
   liveAcceptsHeldUnitsDrop,
@@ -51,6 +54,8 @@ import {
   useInstallationDropHighlight,
   useHeroDropHighlight,
   useConquestPointTokenDropHighlight,
+  useDefendOrderDropHighlight,
+  useDefendedAreaHighlight,
   useIsLiveMode,
   useSetupBaseDropHighlight,
   useSetupUnitDropHighlight,
@@ -114,6 +119,11 @@ function AreaDropTarget({
   // conquest-point token.
   const conquestPointTokenHighlight = useConquestPointTokenDropHighlight(planetId, area.index)
   const owedTokenHighlight = installationHighlight || conquestPointTokenHighlight
+  // The Brood War Defend order: the picked planet's areas the Defend token may go while it is up
+  // (a tap places it there too), and the defended area for as long as the viewer's Defend order is
+  // open (units are dragged there; its guard token goes there by itself).
+  const defendOrderHighlight = useDefendOrderDropHighlight(planetId, area.index)
+  const defendedAreaHighlight = useDefendedAreaHighlight(planetId, area.index)
   // [Iteration 12, M2, doc `.../iteration12/02-architecture.md` §2.1] The sixth sibling: this area
   // is a live target of the currently-selected event card (Refinery Bombardement, Rich Vein).
   // Legal-driven only, through the SAME presence check `onAreaClick` below re-reads to decide
@@ -131,6 +141,8 @@ function AreaDropTarget({
     grantedUnitHighlight ||
     heldUnitsHighlight ||
     owedTokenHighlight ||
+    defendOrderHighlight ||
+    defendedAreaHighlight ||
     heroHighlight ||
     eventCardHighlight
 
@@ -183,6 +195,8 @@ function AreaDropTarget({
         // The pending hero (hero staging tile) — `PlaceHero`/`RespawnHero` into this area.
         if (p.kind === 'hero') return liveAcceptsHeroDrop(planetId, area.index)
         if (p.kind === 'conquestPointToken') return liveAcceptsConquestPointTokenDrop(planetId, area.index)
+        // The Defend token (`UseDefendOrder`).
+        if (p.kind === 'defendOrder') return liveAcceptsDefendOrderDrop(planetId, area.index)
         return liveAcceptsUnitDrop(p, planetId, area.index)
       },
       onDrop: (p: DragPayload) => {
@@ -231,6 +245,10 @@ function AreaDropTarget({
           if (liveModeActive()) void submitConquestPointTokenDrop(planetId, area.index)
           return
         }
+        if (p.kind === 'defendOrder') {
+          if (liveModeActive()) void submitDefendOrderDrop(planetId, area.index)
+          return
+        }
         if (liveModeActive()) {
           // Live: submit MoveUnit/TransportUnit (or open the chooser for multi-route). No
           // optimistic mutation — the ~1-RTT re-seed moves the token (doc 03 §3.3).
@@ -269,7 +287,7 @@ function AreaDropTarget({
   const onAreaPointerDown = (e: ThreeEvent<PointerEvent>) => {
     // [#100] Same reason for a lit installation area: the tap below is the placement, so the planet's
     // own press-to-click gesture must not also arm off it.
-    if (eventCardHighlight || owedTokenHighlight) {
+    if (eventCardHighlight || owedTokenHighlight || defendOrderHighlight) {
       e.stopPropagation()
     }
   }
@@ -295,6 +313,11 @@ function AreaDropTarget({
     }
     // Its sibling: tap-to-place an owed Tactical Mastery conquest-point token.
     if (handleConquestPointTokenAreaClick(planetId, area.index)) {
+      e.stopPropagation()
+      return
+    }
+    // The Defend token, once a planet click's chooser picked the Defend order for this planet.
+    if (handleDefendOrderAreaClick(planetId, area.index)) {
       e.stopPropagation()
       return
     }

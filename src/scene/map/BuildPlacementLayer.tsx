@@ -52,7 +52,7 @@ import { installationMarkerArt } from './tokens/installationMarkerAssets'
 import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
 import { CoinMarker } from './tokens/CoinMarker'
 import { CONQUEST_POINT_TOKEN_ART } from './tokens/boardTokenAssets'
-import { CONQUEST_POINT_TOKEN_SCALE } from './tokens/boardTokenGeometry'
+import { CONQUEST_POINT_TOKEN_SCALE, DEFEND_ORDER_COIN_SCALE } from './tokens/boardTokenGeometry'
 
 export function BuildPlacementLayer() {
   const drag = usePlacementStore((s) => s.drag) // discrete: mount/unmount only
@@ -93,6 +93,14 @@ export function BuildPlacementLayer() {
     return (
       <group ref={floatRef} visible={false}>
         <CoinMarker artUrl={CONQUEST_POINT_TOKEN_ART.url} scale={CONQUEST_POINT_TOKEN_SCALE} />
+      </group>
+    )
+  }
+  // The Brood War Defend order: the viewer's own Defend token.
+  if (drag.kind === 'defendOrder') {
+    return (
+      <group ref={floatRef} visible={false}>
+        <CoinMarker artUrl={drag.artUrl} scale={DEFEND_ORDER_COIN_SCALE} />
       </group>
     )
   }

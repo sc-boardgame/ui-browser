@@ -20,7 +20,7 @@ import { usePlacementStore } from '../../state/placementStore'
 import type { PlacementDrag } from '../../state/placementStore'
 import { liveModeActive } from '../../live/liveGestures'
 
-type OwedTokenDrag = Extract<PlacementDrag, { kind: 'installation' | 'conquestPointToken' }>
+type OwedTokenDrag = Extract<PlacementDrag, { kind: 'installation' | 'conquestPointToken' | 'defendOrder' }>
 /** The drag minus its `origin`, which the press supplies. */
 export type OwedTokenDragSpec = OwedTokenDrag extends infer D ? (D extends unknown ? Omit<D, 'origin'> : never) : never
 

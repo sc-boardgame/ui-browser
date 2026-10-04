@@ -381,7 +381,11 @@ export async function releasePlacementDrag(clientX: number, clientY: number): Pr
     releaseHeldUnitsPlacement(drag, clientX, clientY)
     return
   }
-  if (drag.kind === 'installation' || drag.kind === 'conquestPointToken') {
+  if (
+    drag.kind === 'installation' ||
+    drag.kind === 'conquestPointToken' ||
+    drag.kind === 'defendOrder'
+  ) {
     releaseOwedTokenPlacement(drag.kind, clientX, clientY)
     return
   }
@@ -523,10 +527,11 @@ function releaseHeldUnitsPlacement(
 /** `kind: 'installation'` release (#100), and its sibling `'conquestPointToken'` (Tactical Mastery):
  *  the owed token onto a planet area — `'heldUnits'`-shaped, through the same shared scene search,
  *  so `AreaMarkers` stays the one place a drop on an area is interpreted (its `onDrop` submits the
- *  `PlaceInstallation` / `PlaceConquestPointToken`). A miss is a silent
+ *  `PlaceInstallation` / `PlaceConquestPointToken`; for the Defend order's token,
+ *  `UseDefendOrder`). A miss is a silent
  *  snap-back: the staging tile is a `legal`-derived read and simply keeps rendering. */
 function releaseOwedTokenPlacement(
-  kind: 'installation' | 'conquestPointToken',
+  kind: 'installation' | 'conquestPointToken' | 'defendOrder',
   clientX: number,
   clientY: number,
 ): void {

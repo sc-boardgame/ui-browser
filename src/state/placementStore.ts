@@ -84,6 +84,7 @@ export type PlacementDragKind =
   | 'installation'
   | 'hero'
   | 'conquestPointToken'
+  | 'defendOrder'
 
 /**
  * The parking-cart item currently in flight over the map. A discriminated union on `kind`
@@ -295,6 +296,17 @@ export type PlacementDrag =
        */
       kind: 'conquestPointToken'
       label: string
+      origin: { x: number; y: number }
+    }
+  | {
+      /**
+       * The Brood War Defend order (BW6): the viewer's Defend coin in flight from
+       * `hud/staging/DefendOrderStaging.tsx` toward one of his areas (`UseDefendOrder`).
+       * `'conquestPointToken'`-shaped; `artUrl` is the coin's leader-specific face for the ghost.
+       */
+      kind: 'defendOrder'
+      label: string
+      artUrl: string
       origin: { x: number; y: number }
     }
 

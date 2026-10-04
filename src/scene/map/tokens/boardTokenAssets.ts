@@ -24,7 +24,13 @@
  *    coin faces in the transport layout. Chosen by the CONTROLLING player's leader; a controller who
  *    is not one of those two (not a real case — Mind Control is a Protoss Dark Archon keyword) gets
  *    Tassadar's.
+ *  - **Defend order token** — `main/<race>/<leader>/marker/orders/defend.jpg`: every leader prints
+ *    one (a shield on one face, the faction emblem on the other), two coins side by side in the
+ *    same 672×280 transport layout — so `CoinMarker` draws it. It is the Defend coin on the Defend
+ *    order's staging tile (`hud/staging/DefendOrderStaging.tsx`) and its drag ghost; the order
+ *    never stays on the board (`DEF-BW-020`), the guard token it places does.
  */
+import { LEADER_SLUGS, RACE_BY_SLUG } from '../../../state/factions.ts'
 import type { LeaderSlug } from '../../../state/factions.ts'
 
 /** One file `scripts/prep-assets.mjs` copies: `src` under `../assets/`, `url` its public path. */
@@ -79,7 +85,24 @@ export const GUARD_TOKEN_OUTLINE: readonly (readonly [number, number])[] = [
   [0, 0.922],
 ]
 
+function defendOrderArtJob(leader: LeaderSlug): BoardTokenArtJob {
+  return {
+    src: `main/${RACE_BY_SLUG[leader]}/${leader}/marker/orders/defend.jpg`,
+    url: `/assets/markers/orders/${leader}/defend.jpg`,
+  }
+}
+
+/** The Defend order token printed for `leader` (see this file's header). */
+export function defendOrderArt(leader: LeaderSlug): string {
+  return defendOrderArtJob(leader).url
+}
+
 /** Every file `scripts/prep-assets.mjs` copies for this family, in a stable order. */
 export function boardTokenArtJobs(): BoardTokenArtJob[] {
-  return [CONQUEST_POINT_TOKEN_ART, GUARD_TOKEN_ART, ...Object.values(MIND_CONTROL_ART)]
+  return [
+    CONQUEST_POINT_TOKEN_ART,
+    GUARD_TOKEN_ART,
+    ...Object.values(MIND_CONTROL_ART),
+    ...LEADER_SLUGS.map(defendOrderArtJob),
+  ]
 }

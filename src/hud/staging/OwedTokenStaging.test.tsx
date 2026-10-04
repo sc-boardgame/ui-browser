@@ -27,9 +27,11 @@ import { setLiveCameraController } from '../../live/cameraRegistry'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
 import type { ProjectionIndex } from '../../live/projection/projectView'
 import { usePlacementStore } from '../../state/placementStore'
+import { useDefendPlanetStore } from '../../live/defendPlanetStore'
 import { PopLayerProvider } from '../common/PopLayer'
 import { OwedTokenStaging } from './OwedTokenStaging'
-import { conquestPointTokenStagingHint } from './owedTokenStagingCopy'
+import { conquestPointTokenStagingHint, defendMoveUnitsStagingHint, defendOrderStagingHint } from './owedTokenStagingCopy'
+import { useGameStore } from '../../state/gameStore'
 
 const TACTICAL = { faction: 'MENGSK', stage: 'II', index: 1 }
 const cpt = (areaIndex: number): Command =>
@@ -157,5 +159,82 @@ describe('<OwedTokenStaging> — Tactical Mastery conquest-point tokens', () => 
     mount()
     press(tile()!)
     expect(usePlacementStore.getState().drag).toMatchObject({ kind: 'conquestPointToken' })
+  })
+})
+
+describe('<OwedTokenStaging> — the Defend order (BW6)', () => {
+  const useDefend = { '@type': 'UseDefendOrder', player: 'p1', planet: 'tarsonis', areaIndex: 1 } as unknown as Command
+  const pass = { '@type': 'PassDefendMoveUnits', player: 'p1' } as unknown as Command
+  const move = { '@type': 'MoveUnitForDefend', player: 'p1', unit: { owner: 'p1', index: 3 } } as unknown as Command
+  const defending = (): WirePlayerView => {
+    const v = view([])
+    ;(v.state.flow as { stack: object[] }).stack = [
+      { '@kind': 'DefendFrame', player: 'p1', planet: 'tarsonis', areaIndex: 1, movedThisOrder: [] },
+      { '@kind': 'PlanningFrame' },
+    ]
+    return v
+  }
+
+  it('Planning: nothing until a planet click picks the Defend order there', () => {
+    goLive(view([]), [useDefend])
+    mount()
+    expect(panels()).toHaveLength(0)
+  })
+
+  it("once picked: the leader's Defend token, a 'defendOrder' drag carrying its art, and Cancel", () => {
+    useGameStore.setState({ localPlayerId: 'p1' as never, players: [{ id: 'p1', heroArt: '/assets/heroes/aldaris.png' } as never] })
+    session.catalog = { ...session.catalog, planetName: () => 'Tarsonis' } as typeof session.catalog
+    goLive(view([]), [useDefend])
+    useDefendPlanetStore.getState().choose('tarsonis')
+    mount()
+    expect(panels()).toHaveLength(1)
+    expect(document.querySelector('[aria-label="Defend order — staging"]')).not.toBeNull()
+    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(defendOrderStagingHint('Tarsonis'))
+    press(tile()!)
+    expect(usePlacementStore.getState().drag).toMatchObject({
+      kind: 'defendOrder',
+      artUrl: '/assets/markers/orders/aldaris/defend.jpg',
+    })
+    const cancel = document.querySelector('.owed-token-staging__decline') as HTMLButtonElement
+    expect(cancel.textContent).toBe('Cancel')
+    act(() => cancel.click())
+    expect(panels()).toHaveLength(0)
+  })
+
+  it('yields to an owed (mandatory) placement', () => {
+    goLive(view([TACTICAL]), [cpt(0), useDefend])
+    useDefendPlanetStore.getState().choose('tarsonis')
+    mount()
+    expect(panels()).toHaveLength(1)
+    expect(document.querySelector('[aria-label="Conquest-point token — staging"]')).not.toBeNull()
+  })
+
+  it('Defend order open: the guard token is shown, not dragged, and Done places it', async () => {
+    session.catalog = { ...session.catalog, planetName: () => 'Tarsonis' } as typeof session.catalog
+    goLive(defending(), [move, pass])
+    mount()
+    expect(document.querySelector('[aria-label="Defend order — staging"]')).not.toBeNull()
+    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(defendMoveUnitsStagingHint('Tarsonis'))
+    press(tile()!)
+    expect(usePlacementStore.getState().drag).toBeNull()
+    expect(session.submit).not.toHaveBeenCalled()
+    const button = document.querySelector('.owed-token-staging__decline') as HTMLButtonElement
+    expect(button.textContent).toBe('Done')
+    await act(async () => button.click())
+    expect(session.submit).toHaveBeenCalledWith(pass)
+  })
+
+  it('Defend order open with no unit able to move in: no panel, the order finishes by itself', async () => {
+    goLive(defending(), [pass])
+    await act(async () => mount())
+    expect(panels()).toHaveLength(0)
+    expect(session.submit).toHaveBeenCalledTimes(1)
+    expect(session.submit).toHaveBeenCalledWith(pass)
+  })
+
+  it("an opponent's open Defend order shows nothing to me", () => {
+    goLive(defending(), [])
+    mount()
+    expect(panels()).toHaveLength(0)
   })
 })

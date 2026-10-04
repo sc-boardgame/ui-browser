@@ -3150,3 +3150,128 @@ export function conquestPointTokenOffer(
   const owed = Math.min(printed - placed, areaCount)
   return { owed: owed > 0 ? owed : null, areaCount }
 }
+
+// ── Brood War: the Defend order & guard tokens (BW6) ───────────────────────────────────────────
+//
+// APPEND-ONLY section. The board side of the Defend order (`DEF-BW-010`…`040`):
+//  - `UseDefendOrder{planet, areaIndex}` — a planet click's chooser picks "Defend order" for the
+//    planet, then the Defend token dragged out of `hud/staging/DefendOrderStaging.tsx` onto one of
+//    its areas selects the server's offer for that area.
+//  - `MoveUnitForDefend{unit}` / `TransportUnitForDefend{unit, route}` — an ordinary unit drag into
+//    the defended area. Neither command names a destination (`DEF-BW-030`: every move lands in the
+//    open `DefendFrame`'s own area), so the drop is matched against the FRAME's planet and area.
+//  - `PassDefendMoveUnits` — the staging panel's "Done" (or automatic once no unit can move in),
+//    which places the guard token on the defended area and closes the order.
+// Every match is a structural filter over `legal`; nothing here decides legality.
+import type { DefendFrame, MoveUnitForDefend, PassDefendMoveUnits, TransportUnitForDefend, UseDefendOrder } from 'sc-console/core'
+
+/** The open `DefendFrame`, when it is the top frame — the Planning path (`UseDefendOrder`) and
+ *  Fortified Position's Regrouping path alike. `undefined` otherwise. */
+export function openDefendFrame(wireView: WirePlayerView | null | undefined): DefendFrame | undefined {
+  if (!wireView) return undefined
+  const frame = safeTopFrame(wireView)
+  return frame?.['@kind'] === 'DefendFrame' ? (frame as DefendFrame) : undefined
+}
+
+/** Every `UseDefendOrder` the server offers — one per area of the viewer's that may take it. */
+export function defendOrderOffersFromLegal(legal: readonly Command[] | null | undefined): UseDefendOrder[] {
+  return (legal ?? []).filter((c): c is UseDefendOrder => c['@type'] === 'UseDefendOrder')
+}
+
+/** The legal `UseDefendOrder`s on a planet (one per offered area) — whether a planet click's
+ *  chooser shows its "Defend order" row. */
+export function matchUseDefendOrderOnPlanet(
+  legal: readonly Command[],
+  gesture: { uiPlanetId: string },
+): GestureMatch {
+  return match(defendOrderOffersFromLegal(legal).filter((c) => engineToUiPlanetId(c.planet) === gesture.uiPlanetId))
+}
+
+/** The Defend coin released on (or dropped into) an area → the legal `UseDefendOrder` for it. */
+export function matchUseDefendOrder(
+  legal: readonly Command[],
+  gesture: { toUiPlanetId: string; toAreaIndex: number },
+): GestureMatch {
+  return match(
+    defendOrderOffersFromLegal(legal).filter(
+      (c) => c.areaIndex === gesture.toAreaIndex && engineToUiPlanetId(c.planet) === gesture.toUiPlanetId,
+    ),
+  )
+}
+
+/** Whether `(toUiPlanetId, toAreaIndex)` is the open Defend order's own area. */
+function isDefendedArea(frame: DefendFrame, gesture: { toUiPlanetId: string; toAreaIndex: number }): boolean {
+  return frame.areaIndex === gesture.toAreaIndex && engineToUiPlanetId(frame.planet) === gesture.toUiPlanetId
+}
+
+/**
+ * A unit drop while a Defend order is open → the legal `MoveUnitForDefend` (the unit already on the
+ * defended planet) or `TransportUnitForDefend` (from another planet, one candidate per route that
+ * reaches the defended planet — several ⇒ the chooser). Only a drop ON the defended area matches.
+ * The dragged-unit narrowing and its whole-group fallback are `matchUnitDrop`'s, for its reasons.
+ */
+export function matchDefendUnitDrop(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  wireView: WirePlayerView | null,
+  gesture: { groupId: string; toUiPlanetId: string; toAreaIndex: number; memberIndex?: number },
+): GestureMatch {
+  const frame = openDefendFrame(wireView)
+  if (!frame || !isDefendedArea(frame, gesture)) return match([])
+  const members = index.unitsByGroup.get(gesture.groupId) ?? []
+  if (members.length === 0) return match([])
+  const dragged = gesture.memberIndex !== undefined ? members[gesture.memberIndex] : undefined
+  const memberKeys = new Set((dragged ? [dragged] : members).map((u) => idKey(u)))
+  const candidates = legal.filter((c): c is MoveUnitForDefend | TransportUnitForDefend => {
+    if (c['@type'] === 'MoveUnitForDefend') return memberKeys.has(idKey(c.unit))
+    if (c['@type'] === 'TransportUnitForDefend') {
+      return memberKeys.has(idKey(c.unit)) && routeTouchesPlanet(index, c.route, gesture.toUiPlanetId)
+    }
+    return false
+  })
+  return match(candidates)
+}
+
+/** Whether `(toUiPlanetId, toAreaIndex)` is the open Defend order's area (where its guard token goes). */
+export function isOpenDefendArea(
+  wireView: WirePlayerView | null,
+  gesture: { toUiPlanetId: string; toAreaIndex: number },
+): boolean {
+  const frame = openDefendFrame(wireView)
+  return !!frame && isDefendedArea(frame, gesture)
+}
+
+/** The staging panel's "Done" button (or its automatic finish) — the bare `PassDefendMoveUnits`
+ *  offer, which places the guard token on the defended area and ends the order. */
+export function matchPassDefendMoveUnits(legal: readonly Command[]): GestureMatch {
+  return match(legal.filter((c): c is PassDefendMoveUnits => c['@type'] === 'PassDefendMoveUnits'))
+}
+
+/** What the Defend staging panel shows while the viewer's own Defend order is open. */
+export interface DefendInProgress {
+  /** Engine planet id and area of the defended area. */
+  planet: string
+  areaIndex: number
+  /** How many units this order already moved in (`DefendFrame.movedThisOrder`). */
+  moved: number
+  /** Whether any `MoveUnitForDefend`/`TransportUnitForDefend` is still offered. */
+  canMoveMore: boolean
+}
+
+/** The viewer's open Defend order — gated on the server offering `PassDefendMoveUnits`, which it
+ *  does exactly for the order's own player while the frame is open. */
+export function defendInProgress(
+  legal: readonly Command[] | null | undefined,
+  wireView: WirePlayerView | null | undefined,
+): DefendInProgress | null {
+  if (!legal) return null
+  const frame = openDefendFrame(wireView)
+  if (!frame) return null
+  if (!legal.some((c) => c['@type'] === 'PassDefendMoveUnits')) return null
+  return {
+    planet: frame.planet,
+    areaIndex: frame.areaIndex,
+    moved: frame.movedThisOrder?.length ?? 0,
+    canMoveMore: legal.some((c) => c['@type'] === 'MoveUnitForDefend' || c['@type'] === 'TransportUnitForDefend'),
+  }
+}

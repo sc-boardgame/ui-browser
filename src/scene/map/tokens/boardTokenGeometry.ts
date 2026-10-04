@@ -21,6 +21,11 @@ export const CONQUEST_POINT_TOKEN_SCALE = 0.8
 export const CONQUEST_POINT_TOKEN_DIAMETER = TRANSPORT_COIN_DIAMETER * CONQUEST_POINT_TOKEN_SCALE
 export const CONQUEST_POINT_TOKEN_OFFSET = { x: -PLANET_DISC_RADIUS * 0.19, z: 0 }
 
+/** The Defend order coin (staging tile and drag ghost only — it never stays on the board), the
+ *  conquest-point coin's size: both are order-token-sized cardboard coins. */
+export const DEFEND_ORDER_COIN_SCALE = CONQUEST_POINT_TOKEN_SCALE
+export const DEFEND_ORDER_COIN_DIAMETER = TRANSPORT_COIN_DIAMETER * DEFEND_ORDER_COIN_SCALE
+
 /** The guard token's widest span — the depletion marker's size class. */
 export const GUARD_TOKEN_SIZE = PLANET_DISC_RADIUS * 0.17
 export const GUARD_TOKEN_OFFSET = { x: 0, z: PLANET_DISC_RADIUS * 0.17 }

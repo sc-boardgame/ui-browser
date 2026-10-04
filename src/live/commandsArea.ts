@@ -330,11 +330,12 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
     + "Stage I at Setup and Stage II/III at Regrouping's CHOOSE_LEADERSHIP_CARDS step",
   PlaceInstallation: 'map gesture — the owed token dragged from its staging tile onto a lit area, or a tap on '
     + 'that area (hud/installation/InstallationStaging.tsx); Setup and Regrouping alike',
-  UseDefendOrder: 'Planning order-placement UI of its own (mirrors PlaceOrder) — still missing; the guard '
-    + 'tokens it places are drawn on the map (scene/map/tokens/BoardTokenMarkers.tsx), render only',
-  MoveUnitForDefend: 'map gesture — unit drag into the defended area (mirrors MoveUnit)',
-  TransportUnitForDefend: 'map gesture — unit drag across a route (mirrors TransportUnit)',
-  PassDefendMoveUnits: 'Defend order close-out — belongs with the Defend surface above, not a bare button',
+  UseDefendOrder: 'a planet click\'s order chooser picks "Defend order", then the Defend token is dragged '
+    + 'from its staging tile onto (or a tap on) one of that planet\'s lit areas (hud/staging/DefendOrderStaging.tsx)',
+  MoveUnitForDefend: 'map gesture — unit drag into the defended area (UNIT_DROP_MATCHERS, matchDefendUnitDrop)',
+  TransportUnitForDefend: 'map gesture — unit drag across a route into the defended area (matchDefendUnitDrop)',
+  PassDefendMoveUnits: 'the Defend staging panel\'s "Done" button, or submitted automatically once no unit '
+    + 'can move into the defended area (hud/staging/DefendOrderStaging.tsx)',
 
   // Build/Mobilize overlays own these, exactly as they own their base-game counterparts.
   BuildUnitOntoLeadershipCard: 'build-cart unit dragged onto the Leadership card in the own in-play panel '
@@ -410,7 +411,8 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
 // (an editable field carries the server's canonical value), so nothing here composes a command.
 //
 // Not listed, because another surface owns them: the hero-placement trio (`PlaceHero`,
-// `RespawnHero`, `DeclineHeroRespawn`), `PlaceConquestPointToken` (its staging tile),
+// `RespawnHero`, `DeclineHeroRespawn`), `PlaceConquestPointToken` (its staging tile), the Defend
+// order's four commands (`hud/staging/DefendOrderStaging.tsx` and the unit drag),
 // `ChooseRegroupingResourceTokens` (the Storage Facilities
 // token picker) and every `BattleFrame` command (the combat viewport's own decision panel).
 
@@ -419,10 +421,6 @@ export const DECISION_PANEL_COMMANDS: Readonly<Record<string, string>> = {
   // Planning
   UsePreemptiveAction: 'Preemptive Action: place an extra order',
   UseUnexpectedAction: 'Unexpected Action: place an extra order',
-  UseDefendOrder: 'Defend order: choose the area to defend',
-  MoveUnitForDefend: 'Defend order: move units into the defended area',
-  TransportUnitForDefend: 'Defend order: move units into the defended area',
-  PassDefendMoveUnits: 'Defend order: move units into the defended area',
   DeclineBonusOrderPlacement: 'The Will of the Conclave: bonus order',
   UseSubtlePlanning: 'Subtle Planning',
   // Execution

@@ -78,6 +78,9 @@ export type DragKind =
   // conquest-point token (`PlaceConquestPointToken`) dragged out of
   // `hud/staging/ConquestPointTokenStaging.tsx`. `id` is unused (the tokens are interchangeable).
   | 'conquestPointToken'
+  // The Brood War Defend order (BW6), from `hud/staging/DefendOrderStaging.tsx`: the Defend token
+  // (`UseDefendOrder` into the drop area). `id` is unused.
+  | 'defendOrder'
 
 export type DropTargetId = string
 
