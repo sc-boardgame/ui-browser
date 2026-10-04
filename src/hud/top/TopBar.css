@@ -46,6 +46,28 @@
   background: var(--faction-accent);
 }
 
+/* ui-browser#139: the game stage at the end of the phase strip, set off by a divider. `--due`
+   highlights it while the local player still owes that stage's Leadership card. */
+.hud-topbar__stage {
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #c9d1dc;
+  border-left: 1px solid rgba(58, 208, 176, 0.3);
+  user-select: none;
+  white-space: nowrap;
+}
+
+.hud-topbar__stage--due {
+  color: #f0b44c;
+}
+
+.hud-topbar__stage-hint {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
 .hud-topbar__menu {
   pointer-events: auto;
   position: fixed;

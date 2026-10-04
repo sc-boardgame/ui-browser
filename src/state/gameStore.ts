@@ -18,6 +18,7 @@ import type {
   LocalPlayerState,
   PlanetState,
   RouteMarkerState,
+  Stage,
 } from '../engine/types'
 
 const emptyCatalog: Catalog = {
@@ -28,9 +29,21 @@ const emptyCatalog: Catalog = {
   resourceHeaders: { crystal: '', gas: '' },
   buildTracks: { terran: [], protoss: [], zerg: [] },
   raceBuildCosts: {
-    terran: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
-    protoss: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
-    zerg: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
+    terran: {
+      worker: { crystal: 0, gas: 0 },
+      transport: { crystal: 0, gas: 0 },
+      base: { crystal: 0, gas: 0 },
+    },
+    protoss: {
+      worker: { crystal: 0, gas: 0 },
+      transport: { crystal: 0, gas: 0 },
+      base: { crystal: 0, gas: 0 },
+    },
+    zerg: {
+      worker: { crystal: 0, gas: 0 },
+      transport: { crystal: 0, gas: 0 },
+      base: { crystal: 0, gas: 0 },
+    },
   },
   buildings: {},
   modules: {},
@@ -54,6 +67,10 @@ export interface GameStoreState {
   // --- PlayerView-shaped snapshot (empty/defaults until seed() runs) ---
   phase: Phase
   round: number
+  /** See `PlayerView.eventDeckStage` (ui-browser#139). */
+  eventDeckStage: Stage | null
+  /** See `PlayerView.leadershipChoiceDue` (ui-browser#139). */
+  leadershipChoiceDue: Stage | null
   localPlayerId: PlayerView['localPlayerId'] | null
   players: PlayerSummary[]
   planets: PlanetState[]
@@ -127,6 +144,8 @@ export interface GameStoreState {
 export const useGameStore = create<GameStoreState>((set) => ({
   phase: 'EXECUTION',
   round: 0,
+  eventDeckStage: null,
+  leadershipChoiceDue: null,
   localPlayerId: null,
   players: [],
   planets: [],
@@ -141,6 +160,8 @@ export const useGameStore = create<GameStoreState>((set) => ({
     set({
       phase: view.phase,
       round: view.round,
+      eventDeckStage: view.eventDeckStage ?? null,
+      leadershipChoiceDue: view.leadershipChoiceDue ?? null,
       localPlayerId: view.localPlayerId,
       players: view.players,
       planets: view.planets,

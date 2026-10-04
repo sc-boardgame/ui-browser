@@ -76,6 +76,34 @@ import './TopBar.css'
 
 const PHASES: Phase[] = ['PLANNING', 'EXECUTION', 'REGROUPING']
 
+/**
+ * ui-browser#139: the game stage, read off the Event deck's top card (its back is public), at the
+ * end of the phase strip. The deck can turn to a new stage mid-round, but that stage's Leadership
+ * cards are only chosen at the next Regrouping Phase's step 5 (`REGR-BW-107`). Until the local
+ * player has chosen theirs, the badge says so, so nobody is left wondering why nothing was offered.
+ * Renders nothing when the engine reports no stage (empty deck, or an engine without the field).
+ */
+export function EventDeckStage() {
+  const stage = useGameStore((s) => s.eventDeckStage)
+  const due = useGameStore((s) => s.leadershipChoiceDue)
+  if (!stage) return null
+  const hint = due ? 'Leadership card at next Regrouping' : null
+  return (
+    <span
+      className={`hud-topbar__stage${due ? ' hud-topbar__stage--due' : ''}`}
+      role="status"
+      title={
+        due
+          ? `The Event deck reached Stage ${due}: you choose your Stage ${due} Leadership card at the next Regrouping Phase`
+          : `The Event deck is in Stage ${stage}`
+      }
+    >
+      Stage {stage}
+      {hint ? <span className="hud-topbar__stage-hint"> · {hint}</span> : null}
+    </span>
+  )
+}
+
 export function TopBar() {
   const phase = useGameStore((s) => s.phase)
   const overlayPage = useOverlayPage()
@@ -193,6 +221,7 @@ export function TopBar() {
               </span>
             ))
           )}
+          <EventDeckStage />
         </div>
         {/* The local player's Build step, hung under the strip (`BuildStepIndicator.tsx`). */}
         <BuildStepIndicator page={overlayPage} variant="topbar" />

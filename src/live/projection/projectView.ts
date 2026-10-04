@@ -49,6 +49,7 @@ import type {
   ResourceType as UiResourceType,
   RouteMarkerState,
   Phase as UiPhase,
+  Stage,
   UnitDefId,
 } from '../../engine/types'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
@@ -445,7 +446,9 @@ function projectPlayerResources(
     const type: UiResourceType = def ? wireResourceTypeToUi(def.type) : 'crystal'
     const placed = areaWorkersByPlayer.get(rc.owner)?.get(`${rc.id.planet}|${rc.id.areaIndex}`) ?? 0
     stats[type].available += Math.max(0, (def?.capacity ?? 0) - placed)
-    stats[type].depletionExtra += forceMineHeadroom(planetsById.get(rc.id.planet)?.depletion?.[rc.id.areaIndex])
+    stats[type].depletionExtra += forceMineHeadroom(
+      planetsById.get(rc.id.planet)?.depletion?.[rc.id.areaIndex],
+    )
   }
 
   // ── permanent resources: every player owns one instance of each catalog entry (`RES-BG-060`),
@@ -612,7 +615,14 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       const key = `${area.areaIndex} ${owner} ${unit.id.type}${hero ? ' hero' : ''}${mindControlledBy ? ` mc:${mindControlledBy}` : ''}`
       let g = groups.get(key)
       if (!g) {
-        g = { areaIndex: area.areaIndex, owner, type: unit.id.type, hero, mindControlledBy, members: [] }
+        g = {
+          areaIndex: area.areaIndex,
+          owner,
+          type: unit.id.type,
+          hero,
+          mindControlledBy,
+          members: [],
+        }
         groups.set(key, g)
       }
       g.members.push(unit.id)
@@ -627,8 +637,8 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
           (a.mindControlledBy ?? '').localeCompare(b.mindControlledBy ?? ''),
       )
       .map((g) => {
-        const members = [...g.members].sort(
-          (x, y) => (x.type < y.type ? -1 : x.type > y.type ? 1 : x.index - y.index),
+        const members = [...g.members].sort((x, y) =>
+          x.type < y.type ? -1 : x.type > y.type ? 1 : x.index - y.index,
         )
         const defId = wireUnitTypeToDefId(g.type)
         const id = `ug-${uiId}-a${g.areaIndex}-${g.owner}-${defId}${g.hero ? '-hero' : ''}${g.mindControlledBy ? `-mc-${g.mindControlledBy}` : ''}`
@@ -685,7 +695,11 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     // `?? []` because a wire from before BW6/BW10.12 has no such list at all.
     const boardTokens = (
       kind: 'cpt' | 'guard',
-      entries: readonly { value: { id: { owner: string; index: number }; planet: string; areaIndex: number } }[] | undefined,
+      entries:
+        | readonly {
+            value: { id: { owner: string; index: number }; planet: string; areaIndex: number }
+          }[]
+        | undefined,
     ) =>
       (entries ?? [])
         .filter((e) => e.value.planet === engineId)
@@ -810,7 +824,9 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
   //   `pendingEventCardResolution`). Adding those back is what makes the viewer's card mean the
   //   same thing an opponent's does; without it, holding two revealed event cards reads as "0".
   const handSizes = new Map((wire.handSizes ?? []).map((e) => [e.key, e.value]))
-  const drawnEventCardCounts = new Map((wire.drawnEventCardCounts ?? []).map((e) => [e.key, e.value]))
+  const drawnEventCardCounts = new Map(
+    (wire.drawnEventCardCounts ?? []).map((e) => [e.key, e.value]),
+  )
   let viewerOwnVisibleEventCards = 0
   for (const entry of state.eventCards) {
     const loc = entry.value.location
@@ -850,7 +866,9 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
         gas: { available: 0, depletionExtra: 0 },
       },
       combatCardsInHand: handSizes.get(pid) ?? p?.hand.length ?? 0,
-      eventCardsDrawn: (drawnEventCardCounts.get(pid) ?? 0) + (pid === wire.player ? viewerOwnVisibleEventCards : 0),
+      eventCardsDrawn:
+        (drawnEventCardCounts.get(pid) ?? 0) +
+        (pid === wire.player ? viewerOwnVisibleEventCards : 0),
       moduleCounts,
       buildingLevels,
       playAreaTechnologies: inPlayByPlayer.get(pid)?.playAreaTechnologies ?? [],
@@ -861,7 +879,8 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
 
   // ── connections (ui planet-id pairs) ─────────────────────────────────────────
   const connections = layout.connections.map(
-    ([a, b]) => [planetId(a), planetId(b)] as [ReturnType<typeof planetId>, ReturnType<typeof planetId>],
+    ([a, b]) =>
+      [planetId(a), planetId(b)] as [ReturnType<typeof planetId>, ReturnType<typeof planetId>],
   )
 
   const { localPlayer: localPlayerBase, resourceCardIdByUiId } = projectLocalPlayer(
@@ -884,6 +903,8 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     connections,
     localPlayer,
     routeMarkers,
+    eventDeckStage: wire.eventDeckTopStage ?? null,
+    leadershipChoiceDue: leadershipChoiceDue(wire),
   }
 
   const index: ProjectionIndex = {
@@ -901,6 +922,22 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
   }
 
   return { view, index }
+}
+
+/**
+ * ui-browser#139: the stage whose Leadership card the viewer still owes. The deck turning to a new
+ * stage mid-round does not open the choice; Regrouping step 5 does (`REGR-BW-107`, `LEAD-BW-020`),
+ * so between the two the top bar says the choice is coming instead of leaving the player to wonder
+ * why nothing was offered. Stage I is chosen at Setup, so it is never owed here.
+ */
+export function leadershipChoiceDue(wire: WirePlayerView): Stage | null {
+  const stage = wire.eventDeckTopStage
+  const ruleset = wire.state.ruleset
+  if (!stage || stage === 'I' || !ruleset?.broodWar) return null
+  if ((ruleset.variants ?? []).includes('NO_LEADERSHIP_CARDS')) return null
+  const me = wire.state.players.find((e) => e.key === wire.player)?.value
+  if (!me || me.eliminated) return null
+  return (me.chosenLeadershipCards ?? []).some((card) => card.stage === stage) ? null : stage
 }
 
 /** `wire.player`'s two synthetic default-header ui ids → the `PermanentResourceId` they were
@@ -944,7 +981,9 @@ function projectLocalPlayer(
   // `PlayerView.combatCardDrawPileSizes`, keyed by player id, the same "count, not identity" shape
   // `handSizes` already uses (see `sc-console` `PlayerView`, mirroring engine
   // `engine/view/PlayerView.java`'s `combatCardDrawPileSizes`).
-  const combatCardDrawPileSizes = new Map((wire.combatCardDrawPileSizes ?? []).map((e) => [e.key, e.value]))
+  const combatCardDrawPileSizes = new Map(
+    (wire.combatCardDrawPileSizes ?? []).map((e) => [e.key, e.value]),
+  )
 
   // ── worker assignments: split area-tied cards from permanent (default header) resources ──
   const areaWorkers = new Map<string, number>() // `${planet}|${areaIndex}` → worker count
@@ -1063,7 +1102,11 @@ function projectLocalPlayer(
       isDefault: true,
       grantedBy: def.grantedBy,
     })
-    resourceCardIdByUiId.set(id, { '@kind': 'PermanentResourceId', owner: wire.player, index: def.index })
+    resourceCardIdByUiId.set(id, {
+      '@kind': 'PermanentResourceId',
+      owner: wire.player,
+      index: def.index,
+    })
   }
 
   // ── resourceSummary: COMPUTED here (doc 01 §1.5). This deliberately deviates from the
@@ -1186,7 +1229,10 @@ function projectLocalPlayer(
   // the legality signal, a legal `ResolveDrawnEventCard` is (M4).
   const pendingEventCardResolutionCard = state.eventCards
     .map((e) => e.value)
-    .find((c) => c.location['@kind'] === 'DrawnForImmediateExecution' && c.location.player === wire.player)
+    .find(
+      (c) =>
+        c.location['@kind'] === 'DrawnForImmediateExecution' && c.location.player === wire.player,
+    )
   const pendingEventCardResolution = pendingEventCardResolutionCard
     ? cardId(uiEventCardId(pendingEventCardResolutionCard.id))
     : undefined
@@ -1267,7 +1313,9 @@ function projectLocalPlayer(
     // representative face-up card for display purposes only — deterministically the LAST element
     // of `me.discardPile` — not a claim about which card was discarded most recently. `undefined`
     // only when the discard is genuinely empty, so a truly empty pile still shows the empty slot.
-    discardTopId: me?.discardPile.length ? cardId(me.discardPile[me.discardPile.length - 1]) : undefined,
+    discardTopId: me?.discardPile.length
+      ? cardId(me.discardPile[me.discardPile.length - 1])
+      : undefined,
     workers: {
       available: me?.workerPool.available ?? 0,
       unavailable: me?.workerPool.unavailable ?? 0,
@@ -1301,19 +1349,32 @@ interface OwnedPermanentResource {
  * returns are the ones `ResourcePaymentQuery` accepts in a payment. No grants for a base-game player
  * or for a card the catalog doesn't know.
  */
-function permanentResourcesOf(catalog: CatalogIndex, player: WirePlayer | undefined): OwnedPermanentResource[] {
-  const out: OwnedPermanentResource[] = (catalog.raw.permanentResources ?? []).map((def, index) => ({
-    index,
-    type: wireResourceTypeToUi(def.type),
-    capacity: def.capacity,
-  }))
+function permanentResourcesOf(
+  catalog: CatalogIndex,
+  player: WirePlayer | undefined,
+): OwnedPermanentResource[] {
+  const out: OwnedPermanentResource[] = (catalog.raw.permanentResources ?? []).map(
+    (def, index) => ({
+      index,
+      type: wireResourceTypeToUi(def.type),
+      capacity: def.capacity,
+    }),
+  )
   for (const cardId of player?.chosenLeadershipCards ?? []) {
     const def = catalog.leadershipCard(cardId)
     const effect = def?.effects[0]
     if (!def || effect?.kind !== 'GrantsPermanentResources') continue
-    const resources = (effect.resources ?? []) as ReadonlyArray<{ type: WireResourceType; capacity: number }>
+    const resources = (effect.resources ?? []) as ReadonlyArray<{
+      type: WireResourceType
+      capacity: number
+    }>
     for (const r of resources) {
-      out.push({ index: out.length, type: wireResourceTypeToUi(r.type), capacity: r.capacity, grantedBy: def.printedName })
+      out.push({
+        index: out.length,
+        type: wireResourceTypeToUi(r.type),
+        capacity: r.capacity,
+        grantedBy: def.printedName,
+      })
     }
   }
   return out

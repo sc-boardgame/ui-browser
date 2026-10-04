@@ -1180,6 +1180,13 @@ export interface PlayerView {
   /** Optional: placeholder route markers (iteration 3, A5/B3). Absent/empty is valid — no
    *  markers are seeded. See RouteMarkerState above. */
   routeMarkers?: RouteMarkerState[]
+  /** The printed stage of the Event deck's top card (engine `PlayerView.eventDeckTopStage`), `null`
+   *  for an empty deck or an engine too old to report it. ui-browser#139. */
+  eventDeckStage?: Stage | null
+  /** The stage whose Leadership card the local player still owes: the deck has reached it but they
+   *  have not chosen one yet, so the choice is due at the next Regrouping Phase (`REGR-BW-107`).
+   *  `null` when nothing is owed (base game, the No Leadership Cards variant, Stage I, or chosen). */
+  leadershipChoiceDue?: Stage | null
 }
 
 // --- thin command/event/rejection envelopes ---

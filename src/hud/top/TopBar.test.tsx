@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TopBar } from './TopBar'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useConsoleStore } from '../../console/consoleStore'
+import { useGameStore } from '../../state/gameStore'
 import { DEFAULT_MANAGER_URL, RUNTIME_CONFIG_GLOBAL } from '../../platform/runtimeConfig'
 
 let container: HTMLDivElement
@@ -82,7 +83,6 @@ describe('<TopBar> — menu popover toggle (pre-existing behaviour)', () => {
     expect(document.querySelector('.hud-topbar__menu-popover')).toBeNull()
   })
 })
-
 
 /**
  * Maintainer: *"clicking anywhere outside of the menu when the menu is open should close the
@@ -185,7 +185,6 @@ describe('<TopBar> — the menu closes on a press outside it', () => {
   })
 })
 
-
 /**
  * The menu's three items (maintainer request). What used to be here — a `Debug` heading, three
  * "Open combat view …" fixture items, a "not implemented" note, and the reseed-vs-preserve blocks
@@ -198,7 +197,11 @@ describe('<TopBar> — the menu items', () => {
   it('is a role="menu" popover containing exactly three role="menuitem" buttons, in order', () => {
     openMenu()
     const items = menuItems()
-    expect(items.map((i) => i.textContent)).toEqual(['Open Manager', 'Open Console', 'Forfeit Game'])
+    expect(items.map((i) => i.textContent)).toEqual([
+      'Open Manager',
+      'Open Console',
+      'Forfeit Game',
+    ])
   })
 
   it('carries no Debug section any more — no heading, no note, no combat-view item', () => {
@@ -363,5 +366,37 @@ describe('<TopBar> — "Forfeit Game"', () => {
     act(() => menuItems()[2]!.click())
     expect(useConsoleStore.getState().open).toBe(false)
     expect(useCombatStore.getState().open).toBe(false)
+  })
+})
+
+/**
+ * ui-browser#139: the game stage badge at the end of the phase strip. The player saw Stage III
+ * event cards but nothing told them the Stage III Leadership choice only comes at the next
+ * Regrouping Phase (`REGR-BW-107`).
+ */
+describe('<TopBar> event deck stage badge (ui-browser#139)', () => {
+  const badge = () => container.querySelector('.hud-topbar__stage')
+
+  afterEach(() => {
+    act(() => useGameStore.setState({ eventDeckStage: null, leadershipChoiceDue: null }))
+  })
+
+  it('renders nothing while no stage is known', () => {
+    act(() => useGameStore.setState({ eventDeckStage: null, leadershipChoiceDue: null }))
+    expect(badge()).toBeNull()
+  })
+
+  it('says the Stage III Leadership card comes at the next Regrouping while it is owed', () => {
+    act(() => useGameStore.setState({ eventDeckStage: 'III', leadershipChoiceDue: 'III' }))
+    expect(badge()?.textContent).toBe(
+      'Stage III · Leadership card at next Regrouping',
+    )
+    expect(badge()?.classList.contains('hud-topbar__stage--due')).toBe(true)
+  })
+
+  it('shows just the stage once the card is chosen', () => {
+    act(() => useGameStore.setState({ eventDeckStage: 'III', leadershipChoiceDue: null }))
+    expect(badge()?.textContent).toBe('Stage III')
+    expect(badge()?.classList.contains('hud-topbar__stage--due')).toBe(false)
   })
 })
