@@ -189,3 +189,33 @@ describe('projectView — PlayerCard fields, workers / modules / buildings (iter
     expect(playerOf(undefined, 'kerrigan').buildingLevels).toEqual({})
   })
 })
+
+describe('projectView — the local player\'s round resource tokens (RES-BW-105)', () => {
+  it('maps Player.resourceTokens onto localPlayer.resourceTokens, MINERAL as crystal', () => {
+    const view = sampleWireView()
+    const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
+    raynor.resourceTokens = [
+      { key: 'MINERAL', value: 2 },
+      { key: 'GAS', value: 1 },
+    ]
+    expect(run(view).view.localPlayer.resourceTokens).toEqual({ crystal: 2, gas: 1 })
+  })
+
+  it('reads as none when the player holds no tokens', () => {
+    expect(run().view.localPlayer.resourceTokens).toEqual({ crystal: 0, gas: 0 })
+  })
+})
+
+describe('projectView — resource tokens count toward PlayerCard available resources (RES-BW-105)', () => {
+  it("adds each player's tokens to that type's available, never to force-minable headroom", () => {
+    const view = sampleWireView()
+    const kerrigan = view.state.players.find((e) => e.key === 'kerrigan')!.value
+    kerrigan.resourceTokens = [
+      { key: 'MINERAL', value: 2 },
+      { key: 'GAS', value: 1 },
+    ]
+    const p = playerOf(view, 'kerrigan')
+    expect(p.resources?.crystal).toEqual({ available: 4 + 2, depletionExtra: 0 })
+    expect(p.resources?.gas).toEqual({ available: 2 + 1, depletionExtra: 0 })
+  })
+})

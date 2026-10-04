@@ -191,3 +191,75 @@ describe('ResourceModal — layout', () => {
     expect(workersOn('res-tarsonis-1')).toBe(0)
   })
 })
+
+describe('ResourceModal — round resource tokens (RES-BW-105)', () => {
+  function seedTokens(crystal: number, gas: number): void {
+    seed(3)
+    const s = useGameStore.getState()
+    useGameStore.setState({ localPlayer: { ...s.localPlayer, resourceTokens: { crystal, gas } } })
+  }
+  function staging(): void {
+    useConsoleStore.setState({ activeSeat: 'raynor', mapLive: true })
+    useBuildStore.setState({ open: true })
+  }
+  const cell = (type: 'crystal' | 'gas') => container.querySelector(`.resource-modal__tokens--${type}`) as HTMLElement | null
+  const click = (el: Element) => act(() => (el as HTMLElement).click())
+
+  it('renders no token row for a player without tokens', () => {
+    seedTokens(0, 0)
+    mount()
+    expect(container.querySelector('.resource-modal__token-row')).toBeNull()
+  })
+
+  it('sits between the worker pool and the default fields, one stack per held type', () => {
+    seedTokens(2, 0)
+    mount()
+    const grid = container.querySelector('.resource-modal__grid')!
+    expect(grid.firstElementChild!.classList.contains('resource-modal__token-row')).toBe(true)
+    expect(cell('crystal')!.querySelector('.resource-modal__token-count')!.textContent).toBe('2')
+    // No gas tokens: the gas column keeps its place empty.
+    expect(cell('gas')).toBeNull()
+    expect(grid.firstElementChild!.children).toHaveLength(2)
+  })
+
+  it('is display-only outside a payment step', () => {
+    useConsoleStore.setState({ activeSeat: 'raynor', mapLive: true }) // live, build overlay closed
+    seedTokens(2, 1)
+    mount()
+    const stack = cell('crystal')!.querySelector('.resource-modal__token-stack') as HTMLButtonElement
+    expect(stack.disabled).toBe(true)
+    click(stack)
+    expect(useBuildStagingStore.getState().staged).toEqual({})
+  })
+
+  it('marks one token per click, shown greyed with an orange count, and stops at what is held', () => {
+    staging()
+    seedTokens(2, 1)
+    mount()
+    const stack = cell('crystal')!.querySelector('.resource-modal__token-stack')!
+    click(stack)
+    expect(cell('crystal')!.querySelector('.resource-modal__token-count')!.textContent).toBe('1')
+    expect(cell('crystal')!.querySelector('.resource-modal__token-used')!.textContent).toBe('1')
+    click(stack)
+    click(stack) // only two held
+    expect(cell('crystal')!.querySelector('.resource-modal__token-count')!.textContent).toBe('0')
+    expect(cell('crystal')!.querySelector('.resource-modal__token-used')!.textContent).toBe('2')
+    expect(useBuildStagingStore.getState().staged).toEqual({ 'token:crystal': 2 })
+    // The marked token gives one back.
+    click(cell('crystal')!.querySelector('.resource-modal__token-marked')!)
+    expect(useBuildStagingStore.getState().staged).toEqual({ 'token:crystal': 1 })
+  })
+
+  it('marked tokens never count against the worker pool, and Return workers keeps them', () => {
+    staging()
+    seedTokens(1, 1)
+    mount()
+    click(cell('gas')!.querySelector('.resource-modal__token-stack')!)
+    const poolCount = () => container.querySelector('.resource-modal__pool .resource-modal__worker-count')!.textContent
+    expect(poolCount()).toBe('3')
+    act(() => useBuildStagingStore.getState().place('default-crystal', 1, 3))
+    expect(poolCount()).toBe('2')
+    click(container.querySelector('.resource-modal__return')!)
+    expect(useBuildStagingStore.getState().staged).toEqual({ 'token:gas': 1 })
+  })
+})

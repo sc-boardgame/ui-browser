@@ -11,6 +11,7 @@
  * matching this codebase's degrade-gracefully convention (`buildCost.ts`'s house style).
  */
 import type { ResourceCardState, ResourceCost } from '../../engine/types'
+import { TOKEN_STAGING_KEY } from '../../state/buildStaging'
 
 export function availableFromStaging(
   staged: Readonly<Record<string, number>>,
@@ -21,6 +22,15 @@ export function availableFromStaging(
   let gas = 0
   for (const [cardId, count] of Object.entries(staged)) {
     if (count <= 0) continue
+    // A marked resource token (`RES-BW-105`) yields one resource of its own type, like a worker.
+    if (cardId === TOKEN_STAGING_KEY.crystal) {
+      crystal += count
+      continue
+    }
+    if (cardId === TOKEN_STAGING_KEY.gas) {
+      gas += count
+      continue
+    }
     const type = typeById.get(cardId)
     if (!type) continue // unknown/stale ui card id — ignored, never thrown on
     if (type === 'crystal') crystal += count

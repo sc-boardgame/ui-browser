@@ -91,6 +91,8 @@ export interface SpriteRect {
   y: number
   width: number
   height: number
+  /** The crop is printed upside down in its source and must be turned 180° to read upright. */
+  rotate180?: boolean
 }
 
 /**
@@ -99,7 +101,7 @@ export interface SpriteRect {
  * Measured, not guessed: a luminance threshold (`sum(rgb) > 200`) over the decoded image gives two
  * disjoint column runs — 37–286 and 303–555 — against a single row run, and each run's width equals
  * its height to within a pixel, which is the check that says these really are the two round tokens
- * and not a mis-split.
+ * and not a mis-split. The crystal disc is printed upside down in the strip, so its crop is turned.
  */
 export const RESOURCE_DISC_CROP: Readonly<Record<ResourceType, SpriteRect>> = {
   crystal: {
@@ -110,6 +112,8 @@ export const RESOURCE_DISC_CROP: Readonly<Record<ResourceType, SpriteRect>> = {
     y: 18,
     width: 250,
     height: 250,
+    // The strip prints the crystal disc upside down (its crystal cluster hangs from the top edge).
+    rotate180: true,
   },
   gas: {
     sourceArt: RESOURCE_COST_MARKERS_ART,

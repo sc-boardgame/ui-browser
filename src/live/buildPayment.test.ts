@@ -358,3 +358,36 @@ describe('stagedToPaymentWire emits the BW2 payment shape', () => {
     expect(result.wire.tokens).toEqual([])
   })
 })
+
+describe('stagedToPaymentWire — marked resource tokens (RES-BW-105)', () => {
+  const STAGED_WORKERS = { 'res-tarsonis-1': 2, 'res-braken-1': 1 }
+
+  it('pays with marked tokens first and the rest with workers', () => {
+    const result = stagedToPaymentWire({ ...STAGED_WORKERS, 'token:crystal': 1 }, CARDS, { crystal: 2, gas: 1 }, makeIndex())
+    expect(result).toEqual({
+      kind: 'ok',
+      wire: paymentOf(
+        [
+          { key: AREA_1, value: 1 },
+          { key: AREA_GAS, value: 1 },
+        ],
+        [{ key: 'MINERAL', value: 1 }],
+      ),
+      spent: { 'token:crystal': 1, 'res-tarsonis-1': 1, 'res-braken-1': 1 },
+    })
+  })
+
+  it('never spends more tokens of a type than the cost charges for it', () => {
+    const result = stagedToPaymentWire({ 'token:crystal': 3, 'token:gas': 2 }, CARDS, { crystal: 1, gas: 0 }, makeIndex())
+    expect(result).toEqual({
+      kind: 'ok',
+      wire: paymentOf([], [{ key: 'MINERAL', value: 1 }]),
+      spent: { 'token:crystal': 1 },
+    })
+  })
+
+  it('counts marked tokens as available when the staging falls short', () => {
+    const result = stagedToPaymentWire({ 'token:gas': 1 }, CARDS, { crystal: 1, gas: 2 }, makeIndex())
+    expect(result).toEqual({ kind: 'insufficient', needed: { crystal: 1, gas: 2 }, available: { crystal: 0, gas: 1 } })
+  })
+})

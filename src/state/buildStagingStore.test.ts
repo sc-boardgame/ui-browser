@@ -35,4 +35,19 @@ describe('buildStagingStore', () => {
       expect(useBuildStagingStore.getState().staged).toEqual({})
     })
   })
+
+  it('setStaged (the Auto allocation) replaces the workers but keeps marked resource tokens', () => {
+    useBuildStagingStore.setState({ staged: { 'token:crystal': 1, 'res-tarsonis-1': 2 } })
+    useBuildStagingStore.getState().setStaged({ 'default-crystal': 1 })
+    expect(useBuildStagingStore.getState().staged).toEqual({ 'default-crystal': 1, 'token:crystal': 1 })
+  })
+
+  it('placeToken marks and unmarks a token, clamped at what is held', () => {
+    const { placeToken } = useBuildStagingStore.getState()
+    placeToken('gas', 1, 1)
+    placeToken('gas', 1, 1)
+    expect(useBuildStagingStore.getState().staged).toEqual({ 'token:gas': 1 })
+    placeToken('gas', -1, 1)
+    expect(useBuildStagingStore.getState().staged).toEqual({})
+  })
 })

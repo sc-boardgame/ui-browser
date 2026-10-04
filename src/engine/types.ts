@@ -985,6 +985,10 @@ export interface ResourceCardState {
 }
 
 export interface LocalPlayerState {
+  /** Brood War round resource tokens this player holds (`Player.resourceTokens`, `RES-BW-105`) —
+   *  each pays one resource of its type. Public on the wire. Optional so hand-built literals compile
+   *  unedited; absent reads as none (every base-game player). */
+  resourceTokens?: ResourceCost
   buildableUnits: UnitDefId[]
   moduleSlots: { id: string; filled: boolean }[]
   resourceCards: ResourceCardState[]

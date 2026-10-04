@@ -44,7 +44,8 @@
  * degrade-gracefully resolver in this codebase (`buildCost.ts`'s house style) instead of throwing.
  */
 import { paymentOf } from 'sc-console/core'
-import type { Command, PaymentWire, WorkerAssignmentsWire } from 'sc-console/core'
+import type { Command, PaymentWire, ResourceTokensWire, WorkerAssignmentsWire } from 'sc-console/core'
+import { isTokenStagingKey, stagedTokens, TOKEN_STAGING_KEY } from '../state/buildStaging'
 import type { ProjectionIndex } from './projection/projectView'
 import type { ResourceCardState, ResourceCost, ResourceType } from '../engine/types'
 
@@ -101,32 +102,44 @@ export function stagedToPaymentWire(
   const crystalIds = usableIdsOfType(staged, typeById, index, 'crystal')
   const gasIds = usableIdsOfType(staged, typeById, index, 'gas')
 
-  const availableCrystal = sumStaged(staged, crystalIds)
-  const availableGas = sumStaged(staged, gasIds)
+  // Marked resource tokens (`RES-BW-105`, the resource overview's token stacks) pay first, each one
+  // resource of its own type, never more of a type than the cost charges for it — any marked beyond
+  // that stay marked for the next payment, exactly like surplus staged workers.
+  const marked = stagedTokens(staged)
+  const tokenCrystal = Math.min(marked.crystal, Math.max(0, cost.crystal))
+  const tokenGas = Math.min(marked.gas, Math.max(0, cost.gas))
+
+  const availableCrystal = sumStaged(staged, crystalIds) + marked.crystal
+  const availableGas = sumStaged(staged, gasIds) + marked.gas
 
   if (availableCrystal < cost.crystal || availableGas < cost.gas) {
     return { kind: 'insufficient', needed: cost, available: { crystal: availableCrystal, gas: availableGas } }
   }
 
   const spent: Record<string, number> = {}
-  draw(crystalIds, staged, cost.crystal, spent)
-  draw(gasIds, staged, cost.gas, spent)
+  if (tokenCrystal > 0) spent[TOKEN_STAGING_KEY.crystal] = tokenCrystal
+  if (tokenGas > 0) spent[TOKEN_STAGING_KEY.gas] = tokenGas
+  draw(crystalIds, staged, cost.crystal - tokenCrystal, spent)
+  draw(gasIds, staged, cost.gas - tokenGas, spent)
 
   // ⚠ A payment is `{workers, tokens}`, never a bare array — the engine's BW2 refactor
   // (`engine.command.Payment`), which the server's reflective codec passes straight through and
   // `IdCodec.decodeRecordObject` enforces: an array is a `DecodeError`, i.e. HTTP 400 on submit.
   // Composed through `paymentOf` rather than an object literal so exactly one place in this repo
-  // decides the shape. `tokens` is empty because nothing here spends a resource token
-  // (`RES-BW-105`): this composer stages WORKERS onto Resource cards, and the token half is only
-  // ever carried through from a candidate the server itself offered.
+  // decides the shape. `tokens` carries the marked resource tokens this payment used.
   const workers: WorkerAssignmentsWire = []
   for (const [uiCardId, amount] of Object.entries(spent)) {
+    if (isTokenStagingKey(uiCardId)) continue
     const key = index.resourceCardIdByUiId.get(uiCardId)
     if (!key) continue // belt-and-braces — usableIdsOfType already required index membership
     workers.push({ key, value: amount })
   }
 
-  return { kind: 'ok', wire: paymentOf(workers), spent }
+  const tokens: ResourceTokensWire = []
+  if (tokenCrystal > 0) tokens.push({ key: 'MINERAL', value: tokenCrystal })
+  if (tokenGas > 0) tokens.push({ key: 'GAS', value: tokenGas })
+
+  return { kind: 'ok', wire: paymentOf(workers, tokens), spent }
 }
 
 // ── SPO-BG-060 candidate selection: which of a discounted/non-discounted pair to submit ──────

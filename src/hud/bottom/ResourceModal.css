@@ -214,6 +214,99 @@
 /* Item 6B: the default crystal/gas "header" images sit once above their column, above
    every planet row — same gap + same column width as `.resource-modal__row` /
    `.resource-modal__column` below so they line up. */
+/* --- round resource tokens (Brood War, `ResourceTokenRow`) ---
+   One cell per type, aligned over that type's default field: the stack of free tokens on the left
+   with its count, and — once any are marked for the payment — one greyed token to its right with
+   the marked count in orange. Disc size scales with the column so it fits a phone-width panel. */
+.resource-modal__token-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.resource-modal__tokens {
+  --token-disc: calc(40px * var(--ui-scale, 1));
+  display: flex;
+  align-items: flex-end;
+  gap: calc(10px * var(--ui-scale, 1));
+  flex-shrink: 0;
+  min-height: calc(var(--token-disc) + 10px);
+}
+
+.resource-modal__token-stack,
+.resource-modal__token-marked {
+  position: relative;
+  width: calc(var(--token-disc) + 6px);
+  height: calc(var(--token-disc) + 10px);
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.resource-modal__token-stack:disabled {
+  cursor: default;
+}
+
+.resource-modal__token-disc {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: var(--token-disc);
+  height: var(--token-disc);
+  border-radius: 50%;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
+}
+
+/* Every token is marked: the stack stays as an outline of where they came from. */
+.resource-modal__token-disc--empty {
+  opacity: 0.25;
+}
+
+.resource-modal__token-marked .resource-modal__token-disc {
+  opacity: 0.5;
+  filter: grayscale(0.6) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
+}
+
+@media (hover: hover) {
+  .resource-modal__token-stack:not(:disabled):hover .resource-modal__token-disc {
+    filter: brightness(1.2) drop-shadow(0 0 4px var(--panel-accent));
+  }
+}
+
+.resource-modal__token-stack:focus-visible .resource-modal__token-disc {
+  filter: brightness(1.2) drop-shadow(0 0 4px var(--panel-accent));
+}
+
+.resource-modal__token-count,
+.resource-modal__token-used {
+  position: absolute;
+  left: calc(var(--token-disc) / 2);
+  bottom: calc(var(--token-disc) / 2);
+  transform: translate(-50%, 50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--token-disc);
+  height: var(--token-disc);
+  text-align: center;
+  font-size: calc(18px * var(--ui-scale, 1));
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  text-shadow:
+    0 0 3px rgba(0, 0, 0, 0.95),
+    0 1px 2px rgba(0, 0, 0, 0.95);
+  pointer-events: none;
+}
+
+.resource-modal__token-used {
+  color: var(--worker-count-accent);
+}
+
 .resource-modal__header-row {
   display: flex;
   gap: var(--space-2);

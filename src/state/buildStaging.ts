@@ -52,6 +52,7 @@
  * `exhausted` prop); this is the one place THAT refusal actually happens, on drop. The very same
  * principle is why a force-mine/illegal staged assignment is now surfaced rather than blocked.
  */
+import type { ResourceCost, ResourceType } from '../engine/types'
 
 /** `staged[cardId] + delta`, clamped at 0 (can't stage a negative worker count) and, only for a
  *  positive `delta`, refused once the total already staged across every card has reached
@@ -75,7 +76,72 @@ export function stageWorker(
 /** Sum of every card's staged count — the quantity the pool-exhaustion check compares against
  *  `available`. Not exported: an implementation detail of the one clamp this module enforces. */
 function totalStaged(staged: Readonly<Record<string, number>>): number {
-  return Object.values(staged).reduce((sum, n) => sum + n, 0)
+  return stagedWorkerTotal(staged)
+}
+
+// ── Resource tokens (Brood War, `RES-BW-105`) ────────────────────────────────────────────────
+//
+// A marked round resource token rides in the SAME staging map as the workers, under one synthetic
+// key per type. That is deliberate: every payment composer already returns the `spent` map it drew
+// on and every accepted submit already `consume`s exactly that map, so a token spent by a payment
+// leaves the staging the same way a spent worker does — with no second bookkeeping path to keep in
+// step across the dozen submit sites. The keys can never collide with a ui resource-card id
+// (`res-<planet>-<n>` | `default-*` | `granted-*`), and every reader that means "workers" filters
+// them out through `isTokenStagingKey`.
+
+/** The staging-map key a marked resource token of `type` is counted under. */
+export const TOKEN_STAGING_KEY: Readonly<Record<ResourceType, string>> = {
+  crystal: 'token:crystal',
+  gas: 'token:gas',
+}
+
+/** True for a resource-token key, false for a worker's resource-card id. */
+export function isTokenStagingKey(key: string): boolean {
+  return key === TOKEN_STAGING_KEY.crystal || key === TOKEN_STAGING_KEY.gas
+}
+
+/** How many resource tokens of each type are marked for the current payment. */
+export function stagedTokens(staged: Readonly<Record<string, number>>): ResourceCost {
+  return {
+    crystal: Math.max(0, staged[TOKEN_STAGING_KEY.crystal] ?? 0),
+    gas: Math.max(0, staged[TOKEN_STAGING_KEY.gas] ?? 0),
+  }
+}
+
+/** Workers staged across every card — the tokens are not workers and never count against the pool. */
+export function stagedWorkerTotal(staged: Readonly<Record<string, number>>): number {
+  return Object.entries(staged).reduce((sum, [key, n]) => (isTokenStagingKey(key) ? sum : sum + n), 0)
+}
+
+/** Only the token entries of `staged` — what a whole-map replacement of the workers keeps. */
+export function tokenEntries(staged: Readonly<Record<string, number>>): Record<string, number> {
+  const result: Record<string, number> = {}
+  for (const [key, n] of Object.entries(staged)) if (isTokenStagingKey(key) && n > 0) result[key] = n
+  return result
+}
+
+/** Only the worker entries of `staged`. */
+export function workerEntries(staged: Readonly<Record<string, number>>): Record<string, number> {
+  const result: Record<string, number> = {}
+  for (const [key, n] of Object.entries(staged)) if (!isTokenStagingKey(key) && n > 0) result[key] = n
+  return result
+}
+
+/** Mark (`+1`) or unmark (`-1`) one resource token of `type`. Marking stops at `held` (the tokens the
+ *  player actually has, `Player.resourceTokens`): like the worker pool clamp, a token you don't
+ *  have can't be picked up. Same no-zero-entries convention as `stageWorker`. */
+export function stageToken(
+  staged: Readonly<Record<string, number>>,
+  type: ResourceType,
+  delta: 1 | -1,
+  held: number,
+): Record<string, number> {
+  const key = TOKEN_STAGING_KEY[type]
+  const current = staged[key] ?? 0
+  const next = Math.max(0, Math.min(Math.max(0, held), current + delta))
+  if (delta > 0 && next <= current) return { ...staged }
+  const { [key]: _omitted, ...rest } = staged
+  return next === 0 ? rest : { ...rest, [key]: next }
 }
 
 /**

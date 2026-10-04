@@ -89,6 +89,8 @@ import {
 } from './resourceModalPolicy'
 import type { ResourceModalMode } from './resourceModalPolicy'
 import { factionWorkerIconArt } from '../build/buildAssets'
+import { RESOURCE_ICON_ART } from '../left/playerCardArt'
+import { stagedTokens, stagedWorkerTotal } from '../../state/buildStaging'
 import { leaderSlugFromHeroArt } from '../../state/factions'
 import './ResourceModal.css'
 
@@ -494,7 +496,7 @@ function HeaderCard(props: {
 function PoolControls() {
   const auto = useBuildStagingStore((s) => s.autoAllocate)
   const setAuto = useBuildStagingStore((s) => s.setAutoAllocate)
-  const hasStaged = useBuildStagingStore((s) => Object.values(s.staged).some((n) => n > 0))
+  const hasStaged = useBuildStagingStore((s) => stagedWorkerTotal(s.staged) > 0)
   return (
     <div className="resource-modal__pool-controls">
       <button
@@ -518,11 +520,108 @@ function PoolControls() {
         disabled={!hasStaged}
         onClick={() => {
           setAuto(false)
-          useBuildStagingStore.getState().clear()
+          // Workers only: marked resource tokens stay marked (the token row puts those back).
+          const store = useBuildStagingStore.getState()
+          store.setStaged({})
         }}
       >
         Return<span className="resource-modal__return-more"> workers</span>
       </button>
+    </div>
+  )
+}
+
+/**
+ * The round resource tokens (Brood War, `RES-BW-105`), one cell per type, sitting between the Worker
+ * Pool and the default fields, each over its own type's column (maintainer: *"a stack of tokens with
+ * a number indicating how many there are. Clicking that stack displays one resource token slightly
+ * greyed out on the right of the stack with an orange number indicating how many are used in this
+ * payment step"*).
+ *
+ *  - The STACK shows the tokens still free (held minus marked). Clicking it marks one more for the
+ *    payment (`buildStagingStore.placeToken`, clamped at what is held) — in `'staging'` mode (and the
+ *    offline `'mock'` demo); `'readonly'` (live, no payment step open) only shows the count.
+ *  - The greyed MARKED token, right of the stack, shows how many are marked, in orange. Clicking it
+ *    gives one back to the stack.
+ *  - A payment spends marked tokens first (`stagedToPaymentWire`), and an accepted one removes exactly
+ *    the tokens it used — the same `spent`/`consume` path as workers — so the next re-seed's smaller
+ *    `resourceTokens` count and the cleared mark arrive together.
+ *
+ * Renders nothing when the player holds no tokens of either type (every base-game player).
+ */
+/** Each disc of a token stack sits this far right of / above the one under it. */
+const STACK_STEP_X_PX = 2
+const STACK_STEP_Y_PX = 4
+
+function ResourceTokenRow(props: { mode: ResourceModalMode; widthPx: number }) {
+  const { mode, widthPx } = props
+  const held = useGameStore((s) => s.localPlayer.resourceTokens)
+  const staged = useBuildStagingStore((s) => s.staged)
+  const placeToken = useBuildStagingStore((s) => s.placeToken)
+  const marked = mode === 'readonly' ? { crystal: 0, gas: 0 } : stagedTokens(staged)
+  const heldCrystal = held?.crystal ?? 0
+  const heldGas = held?.gas ?? 0
+  if (heldCrystal <= 0 && heldGas <= 0) return null
+
+  return (
+    <div className="resource-modal__token-row">
+      {(['crystal', 'gas'] as const).map((type) => {
+        const total = type === 'crystal' ? heldCrystal : heldGas
+        if (total <= 0) return <div key={type} style={{ width: widthPx, flexShrink: 0 }} />
+        const used = Math.min(marked[type], total)
+        const free = total - used
+        const interactive = mode !== 'readonly'
+        // Up to three discs drawn for the stack (one faint outline once every token is marked).
+        const layers = Math.min(Math.max(free, 1), 3)
+        const label = RESOURCE_LABEL[type].toLowerCase()
+        return (
+          <div key={type} className={`resource-modal__tokens resource-modal__tokens--${type}`} style={{ width: widthPx }}>
+            <button
+              type="button"
+              className="resource-modal__token-stack"
+              aria-label={
+                interactive
+                  ? `Use a ${label} resource token for this payment (${free} left)`
+                  : `${free} ${label} resource token(s)`
+              }
+              disabled={!interactive || free <= 0}
+              onClick={() => placeToken(type, +1, total)}
+            >
+              {Array.from({ length: layers }, (_, i) => (
+                <img
+                  key={i}
+                  className={`resource-modal__token-disc${free <= 0 ? ' resource-modal__token-disc--empty' : ''}`}
+                  src={RESOURCE_ICON_ART[type]}
+                  alt=""
+                  draggable={false}
+                  style={{ bottom: i * STACK_STEP_Y_PX, left: i * STACK_STEP_X_PX }}
+                />
+              ))}
+              {/* Centred on the TOP disc of the stack, which sits offset from the bottom one. */}
+              <span
+                className="resource-modal__token-count"
+                style={{
+                  left: `calc(var(--token-disc) / 2 + ${(layers - 1) * STACK_STEP_X_PX}px)`,
+                  bottom: `calc(var(--token-disc) / 2 + ${(layers - 1) * STACK_STEP_Y_PX}px)`,
+                }}
+              >
+                {free}
+              </span>
+            </button>
+            {used > 0 && (
+              <button
+                type="button"
+                className="resource-modal__token-marked"
+                aria-label={`${used} ${label} resource token(s) used in this payment — click to put one back`}
+                onClick={() => placeToken(type, -1, total)}
+              >
+                <img className="resource-modal__token-disc" src={RESOURCE_ICON_ART[type]} alt="" draggable={false} />
+                <span className="resource-modal__token-used">{used}</span>
+              </button>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -566,7 +665,7 @@ export function ResourceModal() {
   // raw `workers.available` — see its module header for the iteration-4 reversal); `poolCount`
   // here only needs to agree with that reducer's own arithmetic so the badge and the enforced
   // limit read as one number to the player.
-  const stagedTotal = Object.values(staged).reduce((sum, n) => sum + n, 0)
+  const stagedTotal = stagedWorkerTotal(staged)
   const poolCount = mode === 'staging' ? workers.available - stagedTotal : workers.available
   // Iteration 4 follow-up ("infinite workers" defect): once the pool is drained the drag source
   // should READ as unavailable rather than silently no-op on drop (see DraggableWorker's
@@ -663,6 +762,8 @@ export function ResourceModal() {
 
       <CardBandContext.Provider value={cardBand}>
         <div className="resource-modal__grid">
+          <ResourceTokenRow mode={mode} widthPx={detailCardWidthPx} />
+
           {/* Item 6B: the default crystal/gas headers — the resource everyone always has,
               shown once above each column, ABOVE every planet row. Item 6B follow-up: each is
               also a worker-drop snap target, backed by its own `isDefault` resource-card entry

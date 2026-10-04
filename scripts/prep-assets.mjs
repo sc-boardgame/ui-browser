@@ -683,7 +683,9 @@ async function processTransportIcon(srcPath, destPath) {
   const meta = await sharp(srcPath).metadata()
   const rect = transportLeftHalfRect(meta.width, meta.height)
   const img = sharp(srcPath).extract(rect)
-  const keyed = await keyToAlphaSharp(img, TRANSPORT_ALPHA_THRESHOLD)
+  let keyed = await keyToAlphaSharp(img, TRANSPORT_ALPHA_THRESHOLD)
+  // A crop printed upside down in its source (the crystal disc) is turned upright here.
+  if (crop?.rotate180) keyed = sharp(await keyed.png().toBuffer()).rotate(180)
   await mkdir(dirname(destPath), { recursive: true })
   await keyed
     .resize({ width: TRANSPORT_ICON_MAX_SIZE, height: TRANSPORT_ICON_MAX_SIZE, fit: 'inside' })
@@ -737,7 +739,9 @@ async function processPlayerCardIcon(srcPath, destPath, crop) {
     }
     img = img.extract({ left: crop.x, top: crop.y, width: crop.width, height: crop.height })
   }
-  const keyed = await keyToAlphaSharp(img, TRANSPORT_ALPHA_THRESHOLD)
+  let keyed = await keyToAlphaSharp(img, TRANSPORT_ALPHA_THRESHOLD)
+  // A crop printed upside down in its source (the crystal disc) is turned upright here.
+  if (crop?.rotate180) keyed = sharp(await keyed.png().toBuffer()).rotate(180)
   await mkdir(dirname(destPath), { recursive: true })
   await keyed
     .resize({ width: TRANSPORT_ICON_MAX_SIZE, height: TRANSPORT_ICON_MAX_SIZE, fit: 'inside' })

@@ -65,6 +65,7 @@ import { useBuildDrag } from './buildDragApi'
 import { itemCost, totalCost } from './buildCost'
 import { placedItemsToBuildItems } from './buildComposition'
 import { autoAllocateWorkers, availableFromStaging } from './buildResources'
+import { stagedTokens } from '../../state/buildStaging'
 import { itemsForPage } from './buildStepItems'
 import { BuildStepIndicator } from './BuildStepIndicator'
 import { StagingCanvas } from './StagingCanvas'
@@ -260,16 +261,23 @@ export function StagingModal({
   // with the same contents — re-running on those would undo a hand-placed tweak for nothing.
   const autoAllocate = useBuildStagingStore((s) => s.autoAllocate)
   const workersAvailable = useGameStore((s) => s.localPlayer.workers.available)
+  // Marked resource tokens pay their share first (`stagedToPaymentWire` spends them before any
+  // worker), so Auto only places workers for what is left.
+  const tokens = stagedTokens(staged)
+  const workerRequested = {
+    crystal: Math.max(0, requested.crystal - tokens.crystal),
+    gas: Math.max(0, requested.gas - tokens.gas),
+  }
   const autoAllocationKey = autoAllocate
     ? JSON.stringify([
-        requested.crystal,
-        requested.gas,
+        workerRequested.crystal,
+        workerRequested.gas,
         workersAvailable,
         resourceCards.map((c) => [c.id, c.type, c.value, c.workersPlaced, c.depletionState ?? 'NONE', !!c.isDefault]),
       ])
     : null
-  const autoInputsRef = useRef({ requested, resourceCards, workersAvailable })
-  autoInputsRef.current = { requested, resourceCards, workersAvailable }
+  const autoInputsRef = useRef({ requested: workerRequested, resourceCards, workersAvailable })
+  autoInputsRef.current = { requested: workerRequested, resourceCards, workersAvailable }
   useEffect(() => {
     if (autoAllocationKey === null) return
     const inputs = autoInputsRef.current

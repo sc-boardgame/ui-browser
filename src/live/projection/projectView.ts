@@ -397,6 +397,7 @@ function forceMineHeadroom(cell: string | undefined): number {
  *
  * Permanent resources (`RES-BG-060`) are folded into `available` exactly like the two synthetic
  * default-header cards are folded into `resourceSummary`, and contribute 0 to `depletionExtra`.
+ * So are the player's round resource tokens (`RES-BW-105`), one resource each.
  */
 function projectPlayerResources(
   wire: WirePlayerView,
@@ -455,6 +456,9 @@ function projectPlayerResources(
     for (const def of permanentResourcesOf(catalog, p)) {
       stats[def.type].available += Math.max(0, def.capacity - (perm?.get(def.index) ?? 0))
     }
+    // Brood War round resource tokens (`RES-BW-105`, public): each pays one resource of its type,
+    // so they count toward what the player can spend. Never force-minable.
+    for (const t of p.resourceTokens ?? []) stats[wireResourceTypeToUi(t.key)].available += t.value
   }
 
   return byPlayer
@@ -1233,7 +1237,11 @@ function projectLocalPlayer(
     base: state.bases.filter((b) => b.value.id.owner === wire.player).length,
   }
 
+  const resourceTokens = { crystal: 0, gas: 0 }
+  for (const t of me?.resourceTokens ?? []) resourceTokens[wireResourceTypeToUi(t.key)] += t.value
+
   const localPlayer: LocalPlayerState = {
+    resourceTokens,
     buildableUnits,
     moduleSlots,
     resourceCards,
