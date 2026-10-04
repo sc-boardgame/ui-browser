@@ -34,9 +34,16 @@ describe('moduleMarkerFile', () => {
   })
 
   it('never throws for an unrecognized moduleType', () => {
-    // Brood War module types (MOD-BW-*) have no ModuleType member at all; cast to simulate
-    // a stale/unexpected wire value reaching this resolver defensively.
-    expect(moduleMarkerFile('terran', 'ASSIST' as never)).toBe('')
+    // Cast to simulate a stale/unexpected wire value reaching this resolver defensively.
+    expect(moduleMarkerFile('terran', 'WARP' as never)).toBe('')
+  })
+
+  it("resolves Brood War's three module types for every race (MOD-BW-110)", () => {
+    for (const race of ['terran', 'protoss', 'zerg'] as const) {
+      expect(moduleMarkerFile(race, 'DEFENSIVE')).toBe('defensivemodule.jpg')
+      expect(moduleMarkerFile(race, 'ASSIST')).toBe('assistmodule.jpg')
+      expect(moduleMarkerFile(race, 'OFFENSIVE')).toBe('offensivemodule.jpg')
+    }
   })
 })
 

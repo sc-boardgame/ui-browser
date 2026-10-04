@@ -86,39 +86,102 @@ export interface ModuleBaseFrontCropEntry {
 // coverage requires: `moduleMarkerFilesForLeader(leader)` (the three base-game `ModuleType`s,
 // skipping Zerg's absent Supply module) plus `'base.jpg'`, for all six leaders — 22 files total,
 // matching this table's entry count exactly (`moduleBaseFrontCrop.test.ts` pins that count).
+// Brood War's Defensive/Assist/Offensive markers (2026-10-04, issue #103) were checked against each
+// leader's `goldmodule.jpg` band and share its layout exactly, so they reuse that leader's rect
+// (aldaris's Offensive source is a `.png`; its public name stays `offensivemodule.jpg`). 40 total.
 export const MODULE_BASE_FRONT_CROP: readonly ModuleBaseFrontCropEntry[] = [
   // --- terran: arcturusmengsk (border luminance ~41.1) ---
   { leader: 'arcturusmengsk', fileName: 'supplymodule.jpg', sourceHeight: 1024, top: 65, height: 449 },
   { leader: 'arcturusmengsk', fileName: 'airsupportmodule.jpg', sourceHeight: 1024, top: 65, height: 449 },
   { leader: 'arcturusmengsk', fileName: 'goldmodule.jpg', sourceHeight: 1024, top: 65, height: 449 },
+  { leader: 'arcturusmengsk', fileName: 'defensivemodule.jpg', sourceHeight: 1024, top: 65, height: 449 },
+  { leader: 'arcturusmengsk', fileName: 'assistmodule.jpg', sourceHeight: 1024, top: 65, height: 449 },
+  { leader: 'arcturusmengsk', fileName: 'offensivemodule.jpg', sourceHeight: 1024, top: 65, height: 449 },
   { leader: 'arcturusmengsk', fileName: 'base.jpg', sourceHeight: 1024, top: 64, height: 450 },
 
   // --- terran: jimraynor (border luminance ~28.3) — airsupportmodule.jpg is the 2048 outlier ---
   { leader: 'jimraynor', fileName: 'supplymodule.jpg', sourceHeight: 1024, top: 64, height: 449 },
   { leader: 'jimraynor', fileName: 'airsupportmodule.jpg', sourceHeight: 2048, top: 130, height: 897 },
   { leader: 'jimraynor', fileName: 'goldmodule.jpg', sourceHeight: 1024, top: 64, height: 449 },
+  {
+    leader: 'jimraynor',
+    fileName: 'defensivemodule.jpg',
+    sourceHeight: 1024,
+    top: 64,
+    height: 449,
+  },
+  { leader: 'jimraynor', fileName: 'assistmodule.jpg', sourceHeight: 1024, top: 64, height: 449 },
+  {
+    leader: 'jimraynor',
+    fileName: 'offensivemodule.jpg',
+    sourceHeight: 1024,
+    top: 64,
+    height: 449,
+  },
   { leader: 'jimraynor', fileName: 'base.jpg', sourceHeight: 1024, top: 64, height: 449 },
 
   // --- protoss: aldaris (border luminance ~94.0) ---
   { leader: 'aldaris', fileName: 'supplymodule.jpg', sourceHeight: 1024, top: 63, height: 452 },
   { leader: 'aldaris', fileName: 'airsupportmodule.jpg', sourceHeight: 1024, top: 63, height: 452 },
   { leader: 'aldaris', fileName: 'goldmodule.jpg', sourceHeight: 1024, top: 63, height: 452 },
+  { leader: 'aldaris', fileName: 'defensivemodule.jpg', sourceHeight: 1024, top: 63, height: 452 },
+  { leader: 'aldaris', fileName: 'assistmodule.jpg', sourceHeight: 1024, top: 63, height: 452 },
+  { leader: 'aldaris', fileName: 'offensivemodule.jpg', sourceHeight: 1024, top: 63, height: 452 },
   { leader: 'aldaris', fileName: 'base.jpg', sourceHeight: 1024, top: 63, height: 452 },
 
   // --- protoss: tassadar (border luminance ~97.1) ---
   { leader: 'tassadar', fileName: 'supplymodule.jpg', sourceHeight: 1024, top: 63, height: 451 },
   { leader: 'tassadar', fileName: 'airsupportmodule.jpg', sourceHeight: 1024, top: 63, height: 451 },
   { leader: 'tassadar', fileName: 'goldmodule.jpg', sourceHeight: 1024, top: 63, height: 450 },
+  { leader: 'tassadar', fileName: 'defensivemodule.jpg', sourceHeight: 1024, top: 63, height: 450 },
+  { leader: 'tassadar', fileName: 'assistmodule.jpg', sourceHeight: 1024, top: 63, height: 450 },
+  { leader: 'tassadar', fileName: 'offensivemodule.jpg', sourceHeight: 1024, top: 63, height: 450 },
   { leader: 'tassadar', fileName: 'base.jpg', sourceHeight: 1024, top: 63, height: 452 },
 
   // --- zerg: queenofblades (border luminance ~36.7) — no supplymodule.jpg (MOD-BG-020) ---
   { leader: 'queenofblades', fileName: 'airsupportmodule.jpg', sourceHeight: 1024, top: 63, height: 452 },
   { leader: 'queenofblades', fileName: 'goldmodule.jpg', sourceHeight: 1024, top: 63, height: 452 },
+  {
+    leader: 'queenofblades',
+    fileName: 'defensivemodule.jpg',
+    sourceHeight: 1024,
+    top: 63,
+    height: 452,
+  },
+  {
+    leader: 'queenofblades',
+    fileName: 'assistmodule.jpg',
+    sourceHeight: 1024,
+    top: 63,
+    height: 452,
+  },
+  {
+    leader: 'queenofblades',
+    fileName: 'offensivemodule.jpg',
+    sourceHeight: 1024,
+    top: 63,
+    height: 452,
+  },
   { leader: 'queenofblades', fileName: 'base.jpg', sourceHeight: 1024, top: 63, height: 452 },
 
   // --- zerg: theovermind (border luminance ~78.9) — no supplymodule.jpg (MOD-BG-020) ---
   { leader: 'theovermind', fileName: 'airsupportmodule.jpg', sourceHeight: 1024, top: 63, height: 450 },
   { leader: 'theovermind', fileName: 'goldmodule.jpg', sourceHeight: 1024, top: 63, height: 450 },
+  {
+    leader: 'theovermind',
+    fileName: 'defensivemodule.jpg',
+    sourceHeight: 1024,
+    top: 63,
+    height: 450,
+  },
+  { leader: 'theovermind', fileName: 'assistmodule.jpg', sourceHeight: 1024, top: 63, height: 450 },
+  {
+    leader: 'theovermind',
+    fileName: 'offensivemodule.jpg',
+    sourceHeight: 1024,
+    top: 63,
+    height: 450,
+  },
   { leader: 'theovermind', fileName: 'base.jpg', sourceHeight: 1024, top: 63, height: 450 },
 ] as const
 

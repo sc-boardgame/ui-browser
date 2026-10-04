@@ -57,7 +57,8 @@ import type { Race, ResourceCost } from '../engine/types'
  *  import (this file must be readable from `scene/**` too, and there is no established `hud <->
  *  scene` edge — see this module's own header), the same reason that file gives for not importing
  *  the wire type directly. */
-export type ModuleType = 'SUPPLY' | 'AIR_SUPPORT' | 'RESEARCH_AND_DEVELOPMENT'
+export type ModuleType =
+  'SUPPLY' | 'AIR_SUPPORT' | 'RESEARCH_AND_DEVELOPMENT' | 'DEFENSIVE' | 'ASSIST' | 'OFFENSIVE'
 
 /** The `PlacementDrag` union's discriminants. The first seven mirror
  *  `hud/build/buildComposition.ts`'s `PlacedItemKind` — kept in sync manually, the same convention

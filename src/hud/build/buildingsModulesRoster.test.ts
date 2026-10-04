@@ -146,13 +146,24 @@ describe('buildModuleRoster (doc 12 §4/§9)', () => {
     expect(buildModuleRoster({}, 'terran')).toEqual([])
   })
 
-  it('skips an entry whose type is not one of the three base-game members, rather than rendering it broken', () => {
+  it('skips an entry whose type is not a known ModuleType, rather than rendering it broken', () => {
     const modules: Record<string, ModuleCatalogEntry> = {
       'terran:SUPPLY': module_('terran', 'SUPPLY', 1),
-      'terran:ASSIST': module_('terran', 'ASSIST', 9),
+      'terran:WARP': module_('terran', 'WARP', 9),
     }
     const roster = buildModuleRoster(modules, 'terran')
     expect(roster.map((m) => m.type)).toEqual(['SUPPLY'])
+  })
+
+  it("rosters Brood War's Defensive, Assist and Offensive modules (issue #103)", () => {
+    const modules: Record<string, ModuleCatalogEntry> = {
+      'terran:SUPPLY': module_('terran', 'SUPPLY', 1),
+      'terran:DEFENSIVE': module_('terran', 'DEFENSIVE', 2),
+      'terran:ASSIST': module_('terran', 'ASSIST', 1),
+      'terran:OFFENSIVE': module_('terran', 'OFFENSIVE', 2),
+    }
+    const roster = buildModuleRoster(modules, 'terran')
+    expect(roster.map((m) => m.type)).toEqual(['SUPPLY', 'DEFENSIVE', 'ASSIST', 'OFFENSIVE'])
   })
 })
 

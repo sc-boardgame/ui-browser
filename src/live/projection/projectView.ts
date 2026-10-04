@@ -133,8 +133,16 @@ const HERO_ART_BY_FACTION: Record<Faction, string> = Object.fromEntries(
   ]),
 ) as Record<Faction, string>
 
-/** The three module tracks, in a fixed display order. */
-const MODULE_TYPES: readonly ModuleType[] = ['SUPPLY', 'RESEARCH_AND_DEVELOPMENT', 'AIR_SUPPORT']
+/** The module tracks, in a fixed display order: the base game's three, then Brood War's three
+ *  (`MOD-BW-110`). */
+const MODULE_TYPES: readonly ModuleType[] = [
+  'SUPPLY',
+  'RESEARCH_AND_DEVELOPMENT',
+  'AIR_SUPPORT',
+  'DEFENSIVE',
+  'ASSIST',
+  'OFFENSIVE',
+]
 
 /** Default per-area unit capacity when the wire catalog carries no `unitLimitPerArea` entry. */
 const DEFAULT_AREA_CAPACITY = 2

@@ -87,13 +87,20 @@ function resolveModuleIcon(
   return { file, src }
 }
 
+/** The module types that act during a battle: Air Support, and Brood War's Defensive module
+ *  (`MOD-BW-120`, switching two units between skirmishes when defending). */
+const BATTLE_MODULE_TYPES: ReadonlySet<ModuleType> = new Set<ModuleType>([
+  'AIR_SUPPORT',
+  'DEFENSIVE',
+])
+
 export interface CombatModulesStripProps {
   side: CombatSide
 }
 
 export function CombatModulesStrip({ side }: CombatModulesStripProps) {
   const modules = useCombatStore((s) => s.modules[side])
-  const shown = useMemo(() => modules.filter((m) => m.type === 'AIR_SUPPORT'), [modules])
+  const shown = useMemo(() => modules.filter((m) => BATTLE_MODULE_TYPES.has(m.type)), [modules])
   const playerId = useCombatStore((s) => playerIdForSide(s, side))
   const heroArt = useGameStore((s) => s.players.find((p) => p.id === playerId)?.heroArt)
   const leaderSlug = leaderSlugFromHeroArt(heroArt)

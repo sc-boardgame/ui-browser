@@ -528,6 +528,9 @@ describe('projectView — local player (bottom bar)', () => {
       { id: 'module-supply', filled: true },
       { id: 'module-research_and_development', filled: false },
       { id: 'module-air_support', filled: true },
+      { id: 'module-defensive', filled: false },
+      { id: 'module-assist', filled: false },
+      { id: 'module-offensive', filled: false },
     ])
   })
 
@@ -624,7 +627,14 @@ describe('projectView — local player (bottom bar)', () => {
   // reads, so both fields are pinned to be consistent with one another.
 
   it('projects the real per-type module counts from Player.moduleCounts (moduleCounts), independent of the moduleSlots boolean', () => {
-    expect(local().moduleCounts).toEqual({ SUPPLY: 1, RESEARCH_AND_DEVELOPMENT: 0, AIR_SUPPORT: 2 })
+    expect(local().moduleCounts).toEqual({
+      SUPPLY: 1,
+      RESEARCH_AND_DEVELOPMENT: 0,
+      AIR_SUPPORT: 2,
+      DEFENSIVE: 0,
+      ASSIST: 0,
+      OFFENSIVE: 0,
+    })
   })
 
   it('defaults an absent module type to 0, never omits it', () => {
@@ -632,7 +642,14 @@ describe('projectView — local player (bottom bar)', () => {
     const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
     raynor.moduleCounts = []
     const { view: projected } = run(view)
-    expect(projected.localPlayer.moduleCounts).toEqual({ SUPPLY: 0, RESEARCH_AND_DEVELOPMENT: 0, AIR_SUPPORT: 0 })
+    expect(projected.localPlayer.moduleCounts).toEqual({
+      SUPPLY: 0,
+      RESEARCH_AND_DEVELOPMENT: 0,
+      AIR_SUPPORT: 0,
+      DEFENSIVE: 0,
+      ASSIST: 0,
+      OFFENSIVE: 0,
+    })
   })
 
   // ── Iteration 6, Stream U2 (doc 13 §4 / doc 12 §3.3): Zerg Guardian and Protoss Archon have NO

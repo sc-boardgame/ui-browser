@@ -222,11 +222,14 @@ describe('CombatModulesStrip — handedness (README D3): opponent left, viewer r
 })
 
 describe('CombatModulesStrip — shared module guard (item 8)', () => {
-  it('MODULE_TYPES.length === 3 — moduleMarkerIcons.ts was not simplified', () => {
-    expect(MODULE_TYPES.length).toBe(3)
+  it('MODULE_TYPES.length === 6 — moduleMarkerIcons.ts was not simplified', () => {
+    expect(MODULE_TYPES.length).toBe(6)
     expect(MODULE_TYPES).toContain('SUPPLY')
     expect(MODULE_TYPES).toContain('AIR_SUPPORT')
     expect(MODULE_TYPES).toContain('RESEARCH_AND_DEVELOPMENT')
+    expect(MODULE_TYPES).toContain('DEFENSIVE')
+    expect(MODULE_TYPES).toContain('ASSIST')
+    expect(MODULE_TYPES).toContain('OFFENSIVE')
   })
 })
 
@@ -261,6 +264,26 @@ describe('CombatModulesStrip — filtering (item 8): only AIR_SUPPORT modules re
       : moduleMarkerArt(leaderSlug, file)
     expect(img!.getAttribute('src')).toBe(expectedSrc)
     expect(img!.getAttribute('alt')).toBe('Air Support Module')
+  })
+
+  it("also renders Brood War's Defensive module, which acts during a battle (MOD-BW-120)", () => {
+    useCombatStore.setState(
+      battle({
+        modules: {
+          viewer: [
+            { race: 'protoss', type: 'ASSIST' },
+            { race: 'protoss', type: 'DEFENSIVE' },
+            { race: 'protoss', type: 'OFFENSIVE' },
+          ],
+          opponent: [],
+        },
+      }),
+    )
+    useGameStore.setState({ players: [player('p-viewer', '/assets/heroes/tassadar.png')] })
+    mount(<CombatModulesStrip side="viewer" />)
+
+    const imgs = document.querySelectorAll('.hud-combat-modules--viewer img')
+    expect(Array.from(imgs, (img) => img.getAttribute('alt'))).toEqual(['Defensive Module'])
   })
 
   it('renders the label and zero icons when a side has only non-air-support modules', () => {

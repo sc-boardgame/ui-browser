@@ -795,10 +795,17 @@ function projectAdaptiveDraw(draw: WireAdaptiveStrategyDraw): CombatAdaptiveDraw
   }
 }
 
-/** The three module tracks in a fixed display order, so the strip's contents are stable across
+/** The module tracks in a fixed display order, so the strip's contents are stable across
  *  reseeds regardless of the wire's own `moduleCounts` entry order. Mirrors `projectView.ts`'s
  *  `MODULE_TYPES`. */
-const MODULE_TYPES = ['SUPPLY', 'RESEARCH_AND_DEVELOPMENT', 'AIR_SUPPORT'] as const
+const MODULE_TYPES = [
+  'SUPPLY',
+  'RESEARCH_AND_DEVELOPMENT',
+  'AIR_SUPPORT',
+  'DEFENSIVE',
+  'ASSIST',
+  'OFFENSIVE',
+] as const
 
 /**
  * `Player.moduleCounts` expanded to one `ModuleRef` per counted module — the `(race, type)` pair

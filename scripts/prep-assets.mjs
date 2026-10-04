@@ -95,7 +95,7 @@
  *     `main/shared/marker/planetary/resources/resourcemarkers.jpg` crystal/gas cost-icon strip,
  *     copied to `markers/planetary/resources/resourcemarkers.jpg`.
  *   - Module markers, per LEADER x per FILE (doc 09 §3.3/§3.4, build-overlay-step-flow task):
- *     each leader's race-appropriate `marker/modules/*.jpg` — the three base-game `ModuleType`s
+ *     each leader's race-appropriate `marker/modules/*.jpg` — every `ModuleType` (Brood War's too)
  *     (src/hud/build/moduleMarkerIcons.ts's `moduleMarkerFile`, resolved per leader by
  *     `buildAssets.ts`'s `moduleMarkerFilesForLeader`), skipping Zerg's absent Supply module
  *     (`MOD-BG-020`). Copied to `markers/modules/<leader>/<file>.jpg`. RAW copy — like the
@@ -147,7 +147,7 @@
  *     cross-checks that list against the real on-disk directory.
  */
 import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { dirname, extname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import {
@@ -1047,8 +1047,8 @@ async function main() {
     }
   }
 
-  // --- Module markers, per LEADER x per FILE (doc 09 §3.3/§3.4) — the three base-game
-  // ModuleTypes' marker jpgs (src/hud/build/moduleMarkerIcons.ts's moduleMarkerFile /
+  // --- Module markers, per LEADER x per FILE (doc 09 §3.3/§3.4) — every ModuleType's marker
+  // jpg (src/hud/build/moduleMarkerIcons.ts's moduleMarkerFile /
   // buildAssets.ts's moduleMarkerFilesForLeader), skipping Zerg's absent Supply module. RAW copy —
   // confirmed TWO-SIDED scans (same family as the building markers, see moduleMarkerIcons.ts's
   // trailing doc comment). The parking-canvas 3D model's PackedMarker (buildModels.tsx) still
@@ -1058,7 +1058,20 @@ async function main() {
   for (const leader of LEADER_SLUGS) {
     for (const file of moduleMarkerFilesForLeader(leader)) {
       const dest = moduleMarkerArt(leader, file).replace(/^\/assets\//, '')
-      await copyOne(moduleMarkerSourceFile(leader, file), dest, 'module-marker')
+      const srcRel = moduleMarkerSourceFile(leader, file)
+      if (extname(srcRel) === extname(dest)) {
+        await copyOne(srcRel, dest, 'module-marker')
+      } else {
+        // aldaris's Offensive module ships only as a .png (buildAssets.ts's
+        // MODULE_MARKER_SOURCE_OVERRIDE): re-encode it so the public file is a real .jpg.
+        const destPath = resolve(PUBLIC_ASSETS, dest)
+        await mkdir(dirname(destPath), { recursive: true })
+        await sharp(resolve(ASSETS_SRC, srcRel))
+          .flatten({ background: '#000000' })
+          .jpeg({ quality: 90 })
+          .toFile(destPath)
+        console.log(`  [module-marker] ${srcRel} -> public/assets/${dest} (re-encoded)`)
+      }
     }
   }
 

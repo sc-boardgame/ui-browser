@@ -162,11 +162,14 @@ describe('projectView — PlayerCard fields, workers / modules / buildings (iter
     expect(playerOf(undefined, 'kerrigan').workersAvailable).toBe(5)
   })
 
-  it("moduleCounts carries every base-game type, with a real per-type count — including one bought TWICE", () => {
+  it("moduleCounts carries every module type, with a real per-type count — including one bought TWICE", () => {
     expect(playerOf(undefined, 'raynor').moduleCounts).toEqual({
       SUPPLY: 1,
       RESEARCH_AND_DEVELOPMENT: 0,
       AIR_SUPPORT: 2,
+      DEFENSIVE: 0,
+      ASSIST: 0,
+      OFFENSIVE: 0,
     })
   })
 
@@ -175,6 +178,9 @@ describe('projectView — PlayerCard fields, workers / modules / buildings (iter
       SUPPLY: 0,
       RESEARCH_AND_DEVELOPMENT: 0,
       AIR_SUPPORT: 0,
+      DEFENSIVE: 0,
+      ASSIST: 0,
+      OFFENSIVE: 0,
     })
   })
 

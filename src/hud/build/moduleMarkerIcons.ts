@@ -4,14 +4,17 @@
  * `buildTrackIcons.ts`'s building-marker tables, kept in its own tested module per that doc's
  * instruction ("put the table in one tested module beside `buildTrackIcons.ts`").
  *
- * The base game has exactly three `ModuleType`s (the wire type itself only has three members —
- * `assistmodule`/`offensivemodule`/`defensivemodule` on disk are Brood War (`MOD-BW-*`, engine
- * M12) and have no `ModuleDefId` the (M11.6) engine would ever offer, so they are deliberately
- * NOT in `MODULE_MARKER_FILE` below and never rendered):
+ * Six `ModuleType`s: the base game's three plus Brood War's three (`MOD-BW-110`). The catalog
+ * only lists the Brood War three under a Brood War ruleset (`projectCatalog.ts`'s
+ * `availableUnder`), so a base game never renders them:
  *
  *   SUPPLY                    -> supplymodule.jpg
  *   AIR_SUPPORT               -> airsupportmodule.jpg
  *   RESEARCH_AND_DEVELOPMENT  -> goldmodule.jpg (maintainer-confirmed; not a printed "R&D" name)
+ *   DEFENSIVE                 -> defensivemodule.jpg (Brood War, `MOD-BW-120`)
+ *   ASSIST                    -> assistmodule.jpg (Brood War, `MOD-BW-130`)
+ *   OFFENSIVE                 -> offensivemodule.jpg (Brood War, `MOD-BW-140`; aldaris's source
+ *                                file is a `.png`, see `buildAssets.ts`'s `moduleMarkerSourceFile`)
  *
  * Zerg ships no `supplymodule.jpg` at all (verified with `ls` against both
  * `zerg/theovermind|queenofblades/marker/modules/`) — matching `MOD-BG-020` (Zerg have no Supply
@@ -20,25 +23,38 @@
  * degrade-gracefully shape `buildTrackIcons.ts`'s `buildingMarkerFileForLevel` has — the caller
  * falls back to a text label.
  *
- * `ModuleType` below is a LOCAL copy of the wire `sc-console/core` type's three base-game members
+ * `ModuleType` below is a LOCAL copy of the wire `sc-console/core` type's six members
  * (`projectView.ts`'s import, mirrored) — this module lives under `src/hud/build/**`, which
  * `importBoundary.test.ts`'s "phase-wide rule" forbids from importing `sc-console/core` directly
- * (only the projected `gameStore` shape may cross that boundary), so the three literal strings are
+ * (only the projected `gameStore` shape may cross that boundary), so the literal strings are
  * spelled out locally rather than imported.
  */
 import type { Race } from '../../engine/types'
 
 /** Local mirror of the wire `ModuleType` (`sc-console/core`) — see this file's header for why it
  *  isn't imported directly. */
-export type ModuleType = 'SUPPLY' | 'AIR_SUPPORT' | 'RESEARCH_AND_DEVELOPMENT'
+export type ModuleType =
+  | 'SUPPLY'
+  | 'AIR_SUPPORT'
+  | 'RESEARCH_AND_DEVELOPMENT'
+  | 'DEFENSIVE'
+  | 'ASSIST'
+  | 'OFFENSIVE'
 
-/** The three module tracks, in a fixed display order — mirrors `projectView.ts`'s own local
- *  (non-exported) `MODULE_TYPES` constant; kept as a SEPARATE copy here (not imported) because
+/** The six module tracks (the base game's three, then Brood War's), in a fixed display order —
+ *  mirrors `projectView.ts`'s own local (non-exported) `MODULE_TYPES` constant; kept as a SEPARATE copy here (not imported) because
  *  that one lives in the projection layer, not the asset layer, and this module must stay
  *  importable from `scripts/prep-assets.mjs` (plain Node ESM, no bundler) the same way
- *  `buildAssets.ts`'s tables already are. If the set of base-game `ModuleType`s ever changes,
- *  update both. */
-export const MODULE_TYPES: readonly ModuleType[] = ['SUPPLY', 'AIR_SUPPORT', 'RESEARCH_AND_DEVELOPMENT']
+ *  `buildAssets.ts`'s tables already are. If the set of `ModuleType`s ever changes, update both
+ *  (and `projectBattle.ts`'s copy). */
+export const MODULE_TYPES: readonly ModuleType[] = [
+  'SUPPLY',
+  'AIR_SUPPORT',
+  'RESEARCH_AND_DEVELOPMENT',
+  'DEFENSIVE',
+  'ASSIST',
+  'OFFENSIVE',
+]
 
 /** `ModuleType` -> its marker jpg filename under `marker/modules/`, resolved to a public path by
  *  `buildAssets.ts`'s `buildingMarkerArt`-shaped convention at render time. Every base-game race
@@ -49,6 +65,9 @@ const MODULE_MARKER_FILE: Readonly<Record<ModuleType, string>> = {
   SUPPLY: 'supplymodule.jpg',
   AIR_SUPPORT: 'airsupportmodule.jpg',
   RESEARCH_AND_DEVELOPMENT: 'goldmodule.jpg',
+  DEFENSIVE: 'defensivemodule.jpg',
+  ASSIST: 'assistmodule.jpg',
+  OFFENSIVE: 'offensivemodule.jpg',
 }
 
 /** `ModuleType` -> a printed display label for the Modules page tile (doc 09 §3.1's "printed
@@ -58,6 +77,9 @@ export const MODULE_DISPLAY_NAME: Readonly<Record<ModuleType, string>> = {
   SUPPLY: 'Supply Module',
   AIR_SUPPORT: 'Air Support Module',
   RESEARCH_AND_DEVELOPMENT: 'Research & Development Module',
+  DEFENSIVE: 'Defensive Module',
+  ASSIST: 'Assist Module',
+  OFFENSIVE: 'Offensive Module',
 }
 
 /** `(race, moduleType)` pairs with NO marker art on disk — currently just Zerg's Supply module
@@ -74,9 +96,7 @@ function raceModuleKey(race: Race, moduleType: ModuleType): string {
  * `(race, moduleType)` -> the module-marker jpg filename, or `''` when that race prints no marker
  * art for that type (currently only Zerg's Supply module) or `moduleType` is unrecognized. Never
  * throws — the caller falls back to a text label for an empty result, matching
- * `buildTrackIcons.ts`'s degrade-gracefully convention. Never called for a Brood War module type
- * (`assistmodule`/`offensivemodule`/`defensivemodule`): those have no `ModuleType` member at all
- * in the base-game wire contract, so there is nothing for a caller to pass here.
+ * `buildTrackIcons.ts`'s degrade-gracefully convention.
  */
 export function moduleMarkerFile(race: Race, moduleType: ModuleType): string {
   if (MODULE_MARKER_MISSING.has(raceModuleKey(race, moduleType))) return ''

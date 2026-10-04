@@ -20,8 +20,8 @@
  *   - the shared resource-cost marker jpg (`main/shared/marker/planetary/resources/
  *     resourcemarkers.jpg`) — one file, no per-leader/per-race variant, the printed
  *     crystal/gas-cost icon strip used to show a buildable's price.
- *   - the per-race module-marker jpgs (`modules/<file>.jpg`, doc 09 §3.3/§3.4) — the three
- *     base-game `ModuleType`s' filenames (`moduleMarkerIcons.ts`'s `moduleMarkerFile`), skipping
+ *   - the per-race module-marker jpgs (`modules/<file>.jpg`, doc 09 §3.3/§3.4) — every
+ *     `ModuleType`'s filename, Brood War's three included (`moduleMarkerIcons.ts`'s `moduleMarkerFile`), skipping
  *     Zerg's absent Supply module. RAW copy only (see `moduleMarkerIcons.ts`'s trailing doc
  *     comment for why a processed front-face icon isn't produced yet — these are confirmed
  *     TWO-SIDED scans, same as the building markers, just with per-leader colour-bar hues the
@@ -175,10 +175,19 @@ export function moduleMarkerFilesForLeader(leader: LeaderSlug): readonly string[
   return MODULE_TYPES.map((type) => moduleMarkerFile(race, type)).filter((file) => file !== '')
 }
 
+/** Module markers whose source file on disk doesn't carry the public `.jpg` name, keyed
+ *  `<leader>|<public fileName>`. Aldaris's Offensive module ships only as a `.png`;
+ *  `scripts/prep-assets.mjs` re-encodes it to the public `.jpg` so every leader keeps the same
+ *  public filename. */
+const MODULE_MARKER_SOURCE_OVERRIDE: Readonly<Record<string, string>> = {
+  'aldaris|offensivemodule.jpg': 'offensivemodule.png',
+}
+
 /** The source file `scripts/prep-assets.mjs` copies for `leader`'s `fileName` module marker
  *  (e.g. `moduleMarkerSourceFile('aldaris', 'goldmodule.jpg')`). */
 export function moduleMarkerSourceFile(leader: LeaderSlug, fileName: string): string {
-  return `main/${BUILD_ASSET_LEADER_DIR[leader]}/marker/modules/${fileName}`
+  const sourceName = MODULE_MARKER_SOURCE_OVERRIDE[`${leader}|${fileName}`] ?? fileName
+  return `main/${BUILD_ASSET_LEADER_DIR[leader]}/marker/modules/${sourceName}`
 }
 
 /** `(leaderSlug, fileName)` -> the public asset path `scripts/prep-assets.mjs` copies that module
