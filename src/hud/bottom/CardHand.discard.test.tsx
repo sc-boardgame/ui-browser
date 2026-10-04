@@ -35,6 +35,8 @@ import { useConsoleStore } from '../../console/consoleStore'
 import { useLiveStore } from '../../live/liveStore'
 import { useHandDiscardStore } from '../../live/hud/handDiscardStore'
 import { PopLayerProvider } from '../common/PopLayer'
+import { handCardWidthPx } from '../common/bottomCardSizes'
+import { DEFAULT_HAND_CONFIG, handHoverShiftPx, handHoverStep, handMaxFanWidthPx } from '../common/handLayout'
 import { CardHand } from './CardHand'
 
 /** The fixture hand, `[0..6]` — the same seven cards every other CardHand test is written against. */
@@ -322,5 +324,95 @@ describe('on touch, the hand stays lifted for the whole discard step', () => {
     })
     // Not merely "different" — strictly lower, i.e. actually back at rest rather than stuck part-way.
     for (let i = 0; i < lifted.length; i++) expect(translateYs()[i]!).toBeGreaterThan(lifted[i]!)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// 6 — issue #105: a touch pick lands on the card the finger LIFTS OFF, not the one it pressed
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * *"When discarding combat cards, on mobile, when swiping the thumb left and right on the card hand
+ * and then releasing, not the card where the thumb left is selected, but the card where it first
+ * started."*
+ *
+ * Implicit touch pointer capture pins `pointerup` and `click` to the card the press started on, so
+ * the release card is found from geometry. jsdom has no layout, so the hand's rect is stubbed and
+ * the finger is placed with the same fan maths the component renders with (the touch hand is
+ * locked lifted during a discard, hence the hover step and shift).
+ */
+describe('on touch, a slide-and-release picks the card under the release point', () => {
+  const VW = 1280
+  const VH = 720
+  const RECT = { left: 400, top: 500, width: 300, height: 120 }
+  const CENTRE_X = RECT.left + RECT.width / 2
+  const COUNT = HAND.length
+
+  function cfg() {
+    return { ...DEFAULT_HAND_CONFIG, cardWidth: handCardWidthPx(VW, VH, 1), maxFanWidthPx: handMaxFanWidthPx(VW) }
+  }
+
+  /** A clientX squarely on card `index`'s visible strip of the lifted fan. */
+  function xOnCard(index: number): number {
+    const c = cfg()
+    const step = handHoverStep(COUNT, c)
+    return CENTRE_X + handHoverShiftPx(COUNT, c) + (index - (COUNT - 1) / 2) * step - c.cardWidth / 2 + step / 2
+  }
+
+  function pointer(el: Element, name: string, x: number): void {
+    act(() => {
+      el.dispatchEvent(
+        new PointerEvent(name, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', clientX: x, clientY: RECT.top }),
+      )
+    })
+  }
+
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', { value: VW, writable: true, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: VH, writable: true, configurable: true })
+    stubHoverCapable(false)
+    seedLive([discardOffer([HAND[0]!, HAND[1]!])])
+    render()
+    const hand = container.querySelector('.hud-hand') as HTMLElement
+    hand.getBoundingClientRect = () =>
+      ({ ...RECT, right: RECT.left + RECT.width, bottom: RECT.top + RECT.height, x: RECT.left, y: RECT.top, toJSON: () => ({}) }) as DOMRect
+  })
+
+  /** One touch gesture as the browser delivers it: every event lands on the START card. */
+  function swipe(from: number, to: number): void {
+    const start = cardEls()[from]!
+    pointer(start, 'pointerdown', xOnCard(from))
+    pointer(start, 'pointermove', xOnCard(to))
+    pointer(start, 'pointerup', xOnCard(to))
+    act(() => {
+      start.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+  }
+
+  it('picks the card the thumb left, not the card it started on', () => {
+    swipe(1, 5)
+    expect(pickedIndexes()).toEqual([5])
+  })
+
+  it('works sliding left as well', () => {
+    swipe(6, 2)
+    expect(pickedIndexes()).toEqual([2])
+  })
+
+  it('a plain tap still picks the tapped card, exactly once', () => {
+    swipe(3, 3)
+    expect(pickedIndexes()).toEqual([3])
+    swipe(3, 3)
+    expect(pickedIndexes()).toEqual([])
+  })
+
+  it('still picks when the browser sends no click after a moved touch', () => {
+    const start = cardEls()[0]!
+    pointer(start, 'pointerdown', xOnCard(0))
+    pointer(start, 'pointerup', xOnCard(4))
+    expect(pickedIndexes()).toEqual([4])
+    // …and the next ordinary tap is not swallowed by the previous gesture.
+    swipe(2, 2)
+    expect(pickedIndexes()).toEqual([2, 4])
   })
 })

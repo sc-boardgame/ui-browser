@@ -469,6 +469,40 @@ export function CardHand() {
     if (scrubRef.current?.pointerId === e.pointerId) scrubRef.current = null
   }
 
+  /**
+   * [Live feedback — issue #105] *"When discarding combat cards, on mobile, when swiping the thumb
+   * left and right on the card hand and then releasing, not the card where the thumb left is
+   * selected, but the card where it first started."*
+   *
+   * The discard pick used to ride `onClick` alone. For a touch pointer the browser's implicit
+   * pointer capture (see `handleCardPointerMove`) pins the whole gesture — its `click` included —
+   * to the card the finger first LANDED on, so a finger that slid along the fan and lifted off a
+   * different card still picked the card it started on.
+   *
+   * So on touch the pick happens on `pointerup`, against the card under the RELEASE point, found
+   * by the same geometry the scrub uses (never `e.target`, which is the pinned start card). The
+   * `click` the browser may still send afterwards for this gesture is swallowed via
+   * `touchPickedRef`, or the release card would be picked and then un-picked (or the start card
+   * toggled as well). A plain tap without movement releases over the card it pressed, so it picks
+   * exactly what it always did. Mouse and keyboard keep the `onClick` path untouched: a mouse
+   * `click` already targets the card under the cursor at release.
+   */
+  const touchPickedRef = useRef(false)
+  const pickReleasedCard = (e: ReactPointerEvent<HTMLDivElement>): void => {
+    if (!discard.active || e.pointerType === 'mouse') return
+    const rect = containerRef.current?.getBoundingClientRect()
+    if (rect === undefined) return
+    const index = handCardIndexAtOffsetX(
+      hand.length,
+      e.clientX - (rect.left + rect.width / 2) - hoverShiftXPx,
+      cfg,
+      step,
+    )
+    const id = hand[index]
+    if (id === undefined) return
+    if (toggleHandDiscardPick(id)) touchPickedRef.current = true
+  }
+
   // `Math.round` to match `<Card>`'s own `Math.round(width * CARD_ASPECT)` exactly — the overflow
   // maths and the element being offset must agree to the pixel, or the card's bottom edge misses
   // the safe-area line.
@@ -590,6 +624,7 @@ export function CardHand() {
               }}
               onPointerDown={(e) => {
                 lastPointerTypeRef.current = e.pointerType
+                touchPickedRef.current = false
                 pressedCardRef.current = { pointerId: e.pointerId, id }
                 // [Hand-discard hookup] A touch pick must not ALSO toggle the cluster lift on this
                 // press's `pointerup` — the same reasoning, and the same call, the long-press select
@@ -602,12 +637,19 @@ export function CardHand() {
               onPointerUp={(e) => {
                 longPressSelect.onPointerUp(e)
                 endScrub(e)
+                pickReleasedCard(e)
               }}
               onPointerCancel={(e) => {
                 longPressSelect.onPointerCancel(e)
                 endScrub(e)
               }}
               onClick={() => {
+                // [Issue #105] This gesture's pick already happened on `pointerup`, against the card
+                // the finger lifted off — see `pickReleasedCard`.
+                if (touchPickedRef.current) {
+                  touchPickedRef.current = false
+                  return
+                }
                 // [Hand-discard hookup] While the server is asking this seat to discard, a click
                 // PICKS. Checked before H5's pointer-type gate, deliberately: picking is the only
                 // way to finish the step, so it cannot be mouse-only (see this file's header on the
