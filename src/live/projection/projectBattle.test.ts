@@ -585,6 +585,13 @@ describe('projectBattle — units are filtered to the contested area', () => {
     expect(s.units[id(Z1)]).toMatchObject({ race: 'zerg', assist: false })
   })
 
+  it('[ui-browser#101] flags a hero (wire heroFrom set) so it renders on its hero token; ordinary units carry no flag', () => {
+    const heroM1: Unit = { ...unitAt(M1, 'bhekar_ro', 1), heroFrom: 'some_hero_card' as never }
+    const s = stateOf({ withoutUnits: [M1], extraUnits: [heroM1] })
+    expect(s.units[id(M1)]).toMatchObject({ unitDefId: 'terran_marine', hero: true })
+    expect(s.units[id(Z1)]).not.toHaveProperty('hero')
+  })
+
   it('degrades assist to false for a unit type the catalog does not carry', () => {
     expect(catalog.units[('zerg_hydralisk' as unknown) as never]).toBeUndefined()
     expect(stateOf().units[id(H4)]).toMatchObject({ unitDefId: 'zerg_hydralisk', assist: false })

@@ -186,7 +186,7 @@ import { buildUnitNameMap, unitDisplayName } from '../../scene/map/tokens/unitDi
 // [maintainer: "the units are always blue and red and not in the colors of the factions"]
 // FACTION colour, not seat colour — see `makeFactionColorOf`'s own note for why
 // `ownerColor`/`colorIndex` was always red-and-blue in a two-player game.
-import { makeFactionColorOf } from '../../state/factions'
+import { makeFactionColorOf, makeHeroTokenArtOf } from '../../state/factions'
 import { useCombatStore } from '../../state/combatStore'
 import { sideOfUnit, supportersBySide } from '../../state/combatModel'
 import { useGameStore } from '../../state/gameStore'
@@ -524,6 +524,7 @@ export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
   )
 
   const colorOf = useMemo(() => makeFactionColorOf(players), [players])
+  const heroTokenArtOf = useMemo(() => makeHeroTokenArtOf(players), [players])
   const unitNameMap = useMemo(() => buildUnitNameMap(buildTracks), [buildTracks])
 
   const slotsByKey = useMemo(() => {
@@ -582,6 +583,7 @@ export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
         scale={scale * COMBAT_UNIT_SCALE}
         name={name}
         opacity={opacity}
+        heroTokenArt={unit.hero ? heroTokenArtOf(unit.owner) : undefined}
       />
     )
 

@@ -225,7 +225,7 @@ import { buildUnitNameMap, unitDisplayName } from '../../scene/map/tokens/unitDi
 // [maintainer: "the units are always blue and red and not in the colors of the factions"]
 // FACTION colour, not seat colour — see `makeFactionColorOf`'s own note for why
 // `ownerColor`/`colorIndex` was always red-and-blue in a two-player game.
-import { makeFactionColorOf } from '../../state/factions'
+import { makeFactionColorOf, makeHeroTokenArtOf } from '../../state/factions'
 import { selectStaging, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { useCombatDrag } from './combatDragApi'
@@ -245,9 +245,17 @@ export interface CombatStagingAreaProps {
 /** The real 3D content for one staged unit — `unitModelFor` resolves the model exactly as the map
  *  does, wrapped in `<Suspense>` because `useUnitModel` suspends on the `.obj` load (matches
  *  `ModelView`'s and `SetupPieceModel`'s own per-branch `<Suspense fallback={null}>`). */
-function CombatStagingUnitModel({ unit, color }: { unit: CombatUnit; color: string }) {
+function CombatStagingUnitModel({
+  unit,
+  color,
+  heroTokenArt,
+}: {
+  unit: CombatUnit
+  color: string
+  heroTokenArt?: string
+}) {
   const { url, scale } = unitModelFor(unit.unitDefId, unit.race)
-  const model = <UnitModel modelUrl={url} color={color} scale={scale} />
+  const model = <UnitModel modelUrl={url} color={color} scale={scale} heroTokenArt={heroTokenArt} />
   return (
     <Suspense fallback={null}>
       {/* [Splash fix] A wreck lies on its side HERE TOO, not only in a skirmish slot. A unit killed
@@ -279,11 +287,14 @@ function CombatStagingUnitModel({ unit, color }: { unit: CombatUnit; color: stri
 function CombatStagingUnitTile({
   unit,
   color,
+  heroTokenArt,
   label,
   startDrag,
 }: {
   unit: CombatUnit
   color: string
+  /** The owner's hero-token art, set only for a hero (ui-browser#101). */
+  heroTokenArt?: string
   label: string
   startDrag: (payload: CombatDragPayload, x: number, y: number) => void
 }) {
@@ -321,7 +332,7 @@ function CombatStagingUnitTile({
       ariaLabel={draggable ? `Drag ${label} into a skirmish` : label}
       payload={payload}
       onPress={onPress}
-      model={<CombatStagingUnitModel unit={unit} color={color} />}
+      model={<CombatStagingUnitModel unit={unit} color={color} heroTokenArt={heroTokenArt} />}
     />
   )
 }
@@ -354,6 +365,7 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
   const drafted = useMemo(() => draftedUnitIds(draftRows), [draftRows])
 
   const colorOf = useMemo(() => makeFactionColorOf(players), [players])
+  const heroTokenArtOf = useMemo(() => makeHeroTokenArtOf(players), [players])
   const unitNameMap = useMemo(() => buildUnitNameMap(buildTracks), [buildTracks])
 
   // [This task] ⭐⭐ The panel disappears once this side has nothing staged — see this file's header
@@ -393,6 +405,7 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
               key={unit.id}
               unit={unit}
               color={color}
+              heroTokenArt={unit.hero ? heroTokenArtOf(unit.owner) : undefined}
               label={label}
               startDrag={startDrag}
             />

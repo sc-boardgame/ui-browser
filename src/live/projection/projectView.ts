@@ -571,7 +571,12 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     // ProjectionIndex.unitsByGroup in stable order (unit type then index). Owner comes from
     // `unitOwner` (above), not a bare `unit.controller`/`unit.id.owner` read, because the wire
     // shape is mid-transition — see that helper's doc comment.
-    const groups = new Map<string, { areaIndex: number; owner: string; type: string; members: UnitId[] }>()
+    // A hero (`heroFrom` set) gets a group of its own — it must never merge with ordinary units of
+    // its figure's type, or it could not be drawn on its hero token (ui-browser#101).
+    const groups = new Map<
+      string,
+      { areaIndex: number; owner: string; type: string; hero: boolean; members: UnitId[] }
+    >()
     for (const ue of state.units) {
       const unit = ue.value
       // Brood War (Decision D11): a unit held off-board on a Leadership card has no planet or
@@ -581,10 +586,11 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
       const area = unitArea(unit)
       if (area?.planet !== engineId) continue
       const owner = unitOwner(unit)
-      const key = `${area.areaIndex} ${owner} ${unit.id.type}`
+      const hero = unit.heroFrom != null
+      const key = `${area.areaIndex} ${owner} ${unit.id.type}${hero ? ' hero' : ''}`
       let g = groups.get(key)
       if (!g) {
-        g = { areaIndex: area.areaIndex, owner, type: unit.id.type, members: [] }
+        g = { areaIndex: area.areaIndex, owner, type: unit.id.type, hero, members: [] }
         groups.set(key, g)
       }
       g.members.push(unit.id)
@@ -594,14 +600,15 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
         (a, b) =>
           a.areaIndex - b.areaIndex ||
           (a.owner < b.owner ? -1 : a.owner > b.owner ? 1 : 0) ||
-          (a.type < b.type ? -1 : a.type > b.type ? 1 : 0),
+          (a.type < b.type ? -1 : a.type > b.type ? 1 : 0) ||
+          Number(a.hero) - Number(b.hero),
       )
       .map((g) => {
         const members = [...g.members].sort(
           (x, y) => (x.type < y.type ? -1 : x.type > y.type ? 1 : x.index - y.index),
         )
         const defId = wireUnitTypeToDefId(g.type)
-        const id = `ug-${uiId}-a${g.areaIndex}-${g.owner}-${defId}`
+        const id = `ug-${uiId}-a${g.areaIndex}-${g.owner}-${defId}${g.hero ? '-hero' : ''}`
         unitsByGroup.set(id, members)
         return {
           id,
@@ -609,6 +616,7 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
           count: members.length,
           areaIndex: g.areaIndex,
           unitDefId: unitDefId(defId),
+          ...(g.hero ? { hero: true } : {}),
         }
       })
 

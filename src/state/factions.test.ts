@@ -1,6 +1,6 @@
 import { raceColor } from './palette'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LEADER_SLUG, FACTION_BY_SLUG, FACTION_COLOR_BY_FACTION, FACTION_COLOR_BY_SLUG, LEADER_SLUGS, RACE_BY_SLUG, SLUG_BY_FACTION, UNIT_MODEL_BY_RACE, factionColorFromFaction, factionColorFromFactionOrUndefined, factionColorFromHeroArt, factionFromHeroArt, leaderSlugFromHeroArt, makeFactionColorOf, unitModelUrlFromHeroArt } from './factions'
+import { DEFAULT_LEADER_SLUG, FACTION_BY_SLUG, FACTION_COLOR_BY_FACTION, FACTION_COLOR_BY_SLUG, LEADER_SLUGS, RACE_BY_SLUG, SLUG_BY_FACTION, UNIT_MODEL_BY_RACE, factionColorFromFaction, factionColorFromFactionOrUndefined, factionColorFromHeroArt, factionFromHeroArt, heroTokenArtFromHeroArt, leaderSlugFromHeroArt, makeFactionColorOf, makeHeroTokenArtOf, unitModelUrlFromHeroArt } from './factions'
 import { PLAYER_COLORS } from './palette'
 
 const EXPECTED = {
@@ -214,5 +214,19 @@ describe('makeFactionColorOf', () => {
     const colorOf = makeFactionColorOf([p('seated', undefined)])
     expect(colorOf('seated', 'zerg')).toBe(factionColorFromHeroArt(undefined))
     expect(colorOf('seated', 'zerg')).not.toBe(raceColor('zerg'))
+  })
+})
+
+describe('heroTokenArtFromHeroArt / makeHeroTokenArtOf (ui-browser#101)', () => {
+  it('is the leader\'s own hero token, and degrades to the default leader\'s rather than nothing', () => {
+    expect(heroTokenArtFromHeroArt('/assets/heroes/tassadar.png')).toBe('/assets/heroes/tassadar.png')
+    expect(heroTokenArtFromHeroArt(undefined)).toBe(`/assets/heroes/${DEFAULT_LEADER_SLUG}.png`)
+    expect(heroTokenArtFromHeroArt('/assets/heroes/nobody.png')).toBe(`/assets/heroes/${DEFAULT_LEADER_SLUG}.png`)
+  })
+
+  it('resolves an owner id through the player list', () => {
+    const artOf = makeHeroTokenArtOf([{ id: 'p1', heroArt: '/assets/heroes/queenofblades.png' }])
+    expect(artOf('p1')).toBe('/assets/heroes/queenofblades.png')
+    expect(artOf('unknown')).toBe(`/assets/heroes/${DEFAULT_LEADER_SLUG}.png`)
   })
 })

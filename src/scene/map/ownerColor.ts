@@ -9,6 +9,7 @@
 import type { PlayerSummary, Race } from '../../engine/types'
 import {
   factionColorFromHeroArt,
+  heroTokenArtFromHeroArt,
   leaderSlugFromHeroArt,
   RACE_BY_SLUG,
   unitModelUrlFromHeroArt,
@@ -31,6 +32,8 @@ export interface OwnerVisuals {
    *  below, and use this only as that function's fallback. */
   unitModelUrl: string
   race: Race
+  /** The owner's hero-token art — what a hero unit stands on (ui-browser#101). */
+  heroTokenArt: string
 }
 
 /** Like `makeColorOf`, but also resolves the owner's race (and its race-representative unit
@@ -43,6 +46,7 @@ export function makeOwnerVisuals(players: PlayerSummary[]): (ownerId: string) =>
       color: factionColorFromHeroArt(heroArt),
       unitModelUrl: unitModelUrlFromHeroArt(heroArt),
       race: RACE_BY_SLUG[leaderSlugFromHeroArt(heroArt)],
+      heroTokenArt: heroTokenArtFromHeroArt(heroArt),
     }
   }
 }

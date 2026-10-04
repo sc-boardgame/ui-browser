@@ -161,6 +161,10 @@ export interface CombatUnit {
    * projection gap this feature has (doc 01 §4's box).
    */
   assist: boolean
+  /** Brood War hero (wire `Unit.heroFrom` set): drawn standing on its owner's hero token
+   *  (ui-browser#101). Absent for an ordinary unit, and for a tombstone — a destroyed unit is gone
+   *  from the wire, so whether it was a hero is no longer known. */
+  hero?: boolean
   /**
    * **This unit has been destroyed, and the frame still names it.** The renderer lays it on its
    * side at the slot it died in (`CombatUnitSlots.tsx`'s `COMBAT_UNIT_DESTROYED_TILT`) rather than

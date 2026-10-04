@@ -112,6 +112,14 @@ export function leaderSlugFromHeroArt(heroArt: string | undefined): LeaderSlug {
   return LEADER_SLUG_SET.has(slug) ? (slug as LeaderSlug) : DEFAULT_LEADER_SLUG
 }
 
+/** `heroArt` -> that leader's round HERO TOKEN (`marker/special/hero-processed.png`, copied to
+ *  `/assets/heroes/<slug>.png` by `scripts/prep-assets.mjs`'s `HERO_FILES`). It is the same file
+ *  `heroArt` already names; this normalises an absent/unrecognised `heroArt` to the default
+ *  leader's token so a hero is never drawn without one (sc-boardgame/ui-browser#101). */
+export function heroTokenArtFromHeroArt(heroArt: string | undefined): string {
+  return `/assets/heroes/${leaderSlugFromHeroArt(heroArt)}.png`
+}
+
 /** `heroArt` -> that leader's faction identifier (e.g. `'RAYNOR'`). */
 export function factionFromHeroArt(heroArt: string | undefined): Faction {
   return FACTION_BY_SLUG[leaderSlugFromHeroArt(heroArt)]
@@ -155,6 +163,15 @@ export function makeFactionColorOf(
   const heroArtById = new Map(players.map((p) => [p.id, p.heroArt]))
   return (owner, race) =>
     heroArtById.has(owner) ? factionColorFromHeroArt(heroArtById.get(owner)) : raceColor(race)
+}
+
+/** Owner id -> that owner's hero-token art (`heroTokenArtFromHeroArt`), curried over the player
+ *  list like `makeFactionColorOf`. Used by the combat renderers to stand a hero on its token. */
+export function makeHeroTokenArtOf(
+  players: readonly { id: string; heroArt?: string }[],
+): (owner: string) => string {
+  const heroArtById = new Map(players.map((p) => [p.id, p.heroArt]))
+  return (owner) => heroTokenArtFromHeroArt(heroArtById.get(owner))
 }
 
 /** `heroArt` -> the public model url for that leader's race's unit token. */

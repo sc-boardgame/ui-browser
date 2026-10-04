@@ -247,6 +247,32 @@ describe('projectView — planets / orders / units / base', () => {
     ])
   })
 
+  it('[ui-browser#101] splits a hero (heroFrom set) into its own `-hero` group flagged `hero`, never merged with plain units of its type', () => {
+    const view = sampleWireView()
+    const marine = view.state.units.find(
+      (u) => u.value.id.owner === 'raynor' && u.value.id.type === 'terran_marine' && u.value.id.index === 5,
+    )!
+    marine.value = { ...marine.value, heroFrom: 'some_hero_card' as never }
+    const { view: projected, index } = run(view)
+    const p = projected.planets.find((pl) => pl.id === 'tarsonis')!
+    expect(p.unitGroups).toEqual([
+      { id: 'ug-tarsonis-a0-raynor-firebat', ownerId: 'raynor', count: 1, areaIndex: 0, unitDefId: 'firebat' },
+      { id: 'ug-tarsonis-a0-raynor-marine', ownerId: 'raynor', count: 1, areaIndex: 0, unitDefId: 'marine' },
+      {
+        id: 'ug-tarsonis-a0-raynor-marine-hero',
+        ownerId: 'raynor',
+        count: 1,
+        areaIndex: 0,
+        unitDefId: 'marine',
+        hero: true,
+      },
+      { id: 'ug-tarsonis-a1-kerrigan-zergling', ownerId: 'kerrigan', count: 1, areaIndex: 1, unitDefId: 'zergling' },
+    ])
+    expect(index.unitsByGroup.get('ug-tarsonis-a0-raynor-marine-hero')).toEqual([
+      { owner: 'raynor', type: 'terran_marine', index: 5 },
+    ])
+  })
+
   it('projects the base owner + areaIndex and keeps conquestMarker absent', () => {
     const p = tarsonis()
     expect(p.bases).toEqual([{ id: 'base-tarsonis-a0', ownerId: 'raynor', areaIndex: 0 }])

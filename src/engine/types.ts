@@ -707,6 +707,9 @@ export interface UnitGroup {
   // falls back to the owner's race-representative model (marine/zealot/zergling) — this keeps
   // live mode compiling and rendering unchanged. Mock fixtures set it to showcase the roster.
   unitDefId?: UnitDefId
+  /** Brood War hero (wire `Unit.heroFrom` set). A hero is never grouped with ordinary units of
+   *  the same type, and renders standing on its owner's hero token (ui-browser#101). */
+  hero?: boolean
 }
 
 // prototype shape, real schema owned by rulesEngine/server — which units may occupy

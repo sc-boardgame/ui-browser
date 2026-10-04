@@ -174,6 +174,7 @@ export function UnitGroupTokens({
                 color={visuals.color}
                 scale={unitModelScale(inst.unitDefId)}
                 name={name}
+                heroTokenArt={inst.hero ? visuals.heroTokenArt : undefined}
               />
             </group>
           )

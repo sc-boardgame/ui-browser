@@ -30,11 +30,13 @@
  * future caller that doesn't want the affordance) skips the handlers entirely — no dead
  * hover state for tokens that never show a tooltip.
  */
-import { forwardRef, useState } from 'react'
+import { forwardRef, useMemo, useState } from 'react'
 import type { Group } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { useUnitModel } from './useUnitModel'
+import { HeroTokenBase } from './HeroTokenBase'
+import { HERO_TOKEN_THICKNESS, heroTokenRadius } from './heroTokenGeometry'
 import { UNIT_MODEL_HEIGHT } from '../../sceneConstants'
 import { useLongPressHover } from '../../dnd/longPressHover'
 
@@ -59,14 +61,32 @@ export interface UnitModelProps {
    *  parked unit is the one caller passing < 1; `transparent` is derived from this rather than a
    *  separate prop so a caller can't set one without the other. */
   opacity?: number
+  /** Set for a HERO: the owner's hero-token art (`OwnerVisuals.heroTokenArt`). The figure is drawn
+   *  standing on that round token (`HeroTokenBase.tsx`, sc-boardgame/ui-browser#101). Omit for an
+   *  ordinary unit. */
+  heroTokenArt?: string
 }
 
 export const UnitModel = forwardRef<Group, UnitModelProps & { position?: [number, number, number] }>(
   function UnitModel(
-    { modelUrl, color, emissive = '#000000', emissiveIntensity = 0, scale = 1, name, position, opacity = 1 },
+    {
+      modelUrl,
+      color,
+      emissive = '#000000',
+      emissiveIntensity = 0,
+      scale = 1,
+      name,
+      position,
+      opacity = 1,
+      heroTokenArt,
+    },
     ref,
   ) {
     const geometry = useUnitModel(modelUrl)
+    const tokenRadius = useMemo(
+      () => (heroTokenArt ? heroTokenRadius(geometry.getAttribute('position')?.array) : 0),
+      [geometry, heroTokenArt],
+    )
     const [hovered, setHovered] = useState(false)
 
     const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
@@ -102,7 +122,8 @@ export const UnitModel = forwardRef<Group, UnitModelProps & { position?: [number
           onPointerCancel={name ? longPressHover.onPointerCancel : undefined}
           onPointerLeave={name ? longPressHover.onPointerLeave : undefined}
         >
-          <mesh geometry={geometry}>
+          {heroTokenArt && <HeroTokenBase artUrl={heroTokenArt} radius={tokenRadius} opacity={opacity} />}
+          <mesh geometry={geometry} position={heroTokenArt ? [0, HERO_TOKEN_THICKNESS, 0] : undefined}>
             <meshStandardMaterial
               color={color}
               emissive={emissive}

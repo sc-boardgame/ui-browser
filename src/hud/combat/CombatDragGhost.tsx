@@ -132,6 +132,8 @@ import { UnitModel } from '../../scene/map/tokens/UnitModel'
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import { CardMarker } from '../common/CardMarker'
 import { useCombatStore } from '../../state/combatStore'
+import { useGameStore } from '../../state/gameStore'
+import { makeHeroTokenArtOf } from '../../state/factions'
 import { actingSide, canDropUnitOn, combatLayoutInput } from '../../state/combatModel'
 import { useCombatDragStore } from './combatDragStore'
 import { getCombatPointer } from './combatDragPointer'
@@ -172,6 +174,7 @@ export function CombatDragGhost({ distance }: CombatDragGhostProps) {
   // the per-frame hit test below reads `useCombatStore.getState()` fresh instead (see this file's
   // header).
   const combat = useCombatStore()
+  const players = useGameStore((s) => s.players)
   const size = useThree((s) => s.size)
   const gl = useThree((s) => s.gl)
 
@@ -235,15 +238,25 @@ export function CombatDragGhost({ distance }: CombatDragGhostProps) {
   }
 
   // payload.kind === 'combatUnit'
-  const race = combat.units[payload.unitId]?.race ?? FALLBACK_RACE
+  const draggedUnit = combat.units[payload.unitId]
+  const race = draggedUnit?.race ?? FALLBACK_RACE
   const { url, scale } = unitModelFor(payload.unitDefId, race)
+  // A hero keeps its token under it while in flight (ui-browser#101).
+  const heroTokenArt = draggedUnit?.hero
+    ? makeHeroTokenArtOf(players)(draggedUnit.owner)
+    : undefined
 
   return (
     <primitive object={ghostGroup}>
       {/* Presentational fields (`unitDefId`, `color`) come straight off the payload — captured at
           drag start so this frame loop never re-resolves them (doc 04 §3). Full opacity — see this
           file's header on why the in-flight ghost is NOT one of the low-opacity materials. */}
-      <UnitModel modelUrl={url} color={payload.color} scale={scale * COMBAT_UNIT_SCALE} />
+      <UnitModel
+        modelUrl={url}
+        color={payload.color}
+        scale={scale * COMBAT_UNIT_SCALE}
+        heroTokenArt={heroTokenArt}
+      />
     </primitive>
   )
 }

@@ -394,6 +394,11 @@ export function projectBattle(
   // ── units: BattleQuery.unitsInContestedArea, both battle owners, in its own (type, index) order ──
   const units: Record<string, CombatUnit> = {}
   const unitIdByCombatUnitId = new Map<string, UnitId>()
+  // Brood War heroes (`heroFrom` set) stand on their hero token in battle too (ui-browser#101).
+  const heroIds = new Set<string>()
+  for (const entry of wire.state.units) {
+    if (entry.value.heroFrom != null) heroIds.add(combatUnitId(entry.value.id))
+  }
   for (const id of contestedAreaUnitIds(wire, frame)) {
     const uiId = combatUnitId(id)
     unitIdByCombatUnitId.set(uiId, id)
@@ -405,6 +410,7 @@ export function projectBattle(
       unitDefId: id.type,
       race: raceOf(id.owner),
       assist: catalog.units[unitDefId(id.type)]?.assist ?? false,
+      ...(heroIds.has(uiId) ? { hero: true } : {}),
     }
   }
 

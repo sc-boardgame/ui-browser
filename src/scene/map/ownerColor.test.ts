@@ -46,7 +46,7 @@ describe('makeColorOf', () => {
 })
 
 describe('makeOwnerVisuals', () => {
-  it('returns color + unit model url + race for each owner', () => {
+  it('returns color + unit model url + race + hero token art for each owner', () => {
     const players = [
       player('p1', '/assets/heroes/theovermind.png', 0),
       player('p2', '/assets/heroes/tassadar.png', 1),
@@ -56,11 +56,13 @@ describe('makeOwnerVisuals', () => {
       color: FACTION_COLOR_BY_SLUG.theovermind,
       unitModelUrl: '/assets/models/units/zergling.obj',
       race: 'zerg',
+      heroTokenArt: '/assets/heroes/theovermind.png',
     })
     expect(visualsOf('p2')).toEqual({
       color: FACTION_COLOR_BY_SLUG.tassadar,
       unitModelUrl: '/assets/models/units/zealot.obj',
       race: 'protoss',
+      heroTokenArt: '/assets/heroes/tassadar.png',
     })
   })
 })

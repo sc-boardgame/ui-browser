@@ -73,6 +73,7 @@ export function DragLayer() {
           emissive={DROP_HIGHLIGHT_COLOR}
           emissiveIntensity={emissiveIntensity}
           scale={unitModelScale(group.unitDefId)}
+          heroTokenArt={group.hero ? visuals.heroTokenArt : undefined}
         />
       )
       break

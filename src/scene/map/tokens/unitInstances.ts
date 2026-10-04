@@ -14,6 +14,8 @@ export interface UnitInstance {
   groupId: string
   ownerId: PlayerId
   unitDefId: UnitGroup['unitDefId']
+  /** Copied from `UnitGroup.hero` — draws the figure on its owner's hero token. */
+  hero?: boolean
   /** [Iter. 6, A1] 0-based position of this unit WITHIN ITS OWN GROUP — the index into
    *  `ProjectionIndex.unitsByGroup.get(groupId)`, which `projectView.ts` emits in the same
    *  deterministic (type, index) order this function preserves. Not the index in the returned
@@ -27,7 +29,13 @@ export function expandUnitInstances(groups: UnitGroup[]): UnitInstance[] {
   const out: UnitInstance[] = []
   for (const g of groups) {
     for (let i = 0; i < g.count; i++) {
-      out.push({ groupId: g.id, ownerId: g.ownerId, unitDefId: g.unitDefId, indexInGroup: i })
+      out.push({
+        groupId: g.id,
+        ownerId: g.ownerId,
+        unitDefId: g.unitDefId,
+        indexInGroup: i,
+        ...(g.hero ? { hero: true } : {}),
+      })
     }
   }
   return out
