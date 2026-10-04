@@ -219,7 +219,11 @@ export async function submitAndReport(cmd: Command): Promise<void> {
 
 /** Submit a command chosen from the chooser popover (closes the chooser first). */
 export function submitChosen(cmd: Command): void {
-  useChooserStore.getState().close()
+  const request = useChooserStore.getState().take()
+  if (request?.onPick) {
+    request.onPick(cmd)
+    return
+  }
   void submitAndReport(cmd)
 }
 
@@ -268,9 +272,62 @@ function openChooser(
   anchor?: ScreenAnchor,
   extraRows?: ChooserExtraRow[],
   note?: string,
+  settle?: { onPick: (cmd: Command) => void; onDismiss: () => void },
 ): void {
   const a = anchorOr(anchor)
-  useChooserStore.getState().open({ candidates, screenX: a.x, screenY: a.y, extraRows, note })
+  useChooserStore
+    .getState()
+    .open({ candidates, screenX: a.x, screenY: a.y, extraRows, note, ...settle })
+}
+
+/**
+ * The chooser fallback for a staged construction (`BuildUnit`/`BuildWorkers`/`BuildTransport`/
+ * `BuildBase`/`PurchaseBuildingOrModule`/`BuildUnitOntoLeadershipCard`) that
+ * `selectConstructionPayment` could not narrow to one candidate (ui-browser#136).
+ *
+ * This used to open the chooser and return an error at once, so the caller put the cart item back
+ * straight away — and the row the player then picked was submitted verbatim, with the server's
+ * representative payment instead of the staged one. Accepted, it left the built piece sitting in
+ * the staging and every staged worker still marked. Now the outcome waits for the chooser: the
+ * picked row is submitted with the staged payment, and an accepted pick reports `spent` like a
+ * direct build does, so the caller consumes the staging and keeps the cart item gone. A rejected
+ * pick, or a dismissed chooser, settles as a failure and the caller restores the item as before.
+ */
+function chooseConstruction(
+  session: NonNullable<ReturnType<typeof getLiveSession>>,
+  candidates: readonly Command[],
+  staged: Readonly<Record<string, number>>,
+  cost: ResourceCost,
+  index: ProjectionIndex,
+  what: string,
+): Promise<SubmitOutcome> {
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const composition = stagedToPaymentWire(staged, cards, cost, index)
+  if (composition.kind === 'insufficient') {
+    const { needed, available } = composition
+    const outcome: SubmitOutcome = {
+      kind: 'error',
+      message:
+        `not enough staged workers to pay for this build — needs ${needed.crystal} minerals/` +
+        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
+    }
+    reportOutcome(outcome)
+    return Promise.resolve(outcome)
+  }
+  const paid = candidates.map((c) => ('payment' in c ? { ...c, payment: composition.wire } : c))
+  return new Promise((resolve) => {
+    openChooser(paid, undefined, undefined, undefined, {
+      onPick: (cmd) => {
+        void submitDirect(session, cmd).then((outcome) => {
+          const reported: SubmitOutcome =
+            outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+          reportOutcome(reported)
+          resolve(reported)
+        })
+      },
+      onDismiss: () => resolve({ kind: 'error', message: `${what} cancelled` }),
+    })
+  })
 }
 
 // ── unit drop: the one shared resolver (Iteration 6, M4 — doc 03 §3) ─────────────────────────
@@ -885,15 +942,13 @@ export async function submitBuildPlacement(
   // (Guardian/Archon), OR a special Build order's discounted/non-discounted pair of the SAME build
   // (`SPO-BG-060`, sc-boardgame/ui-browser#9). `selectConstructionPayment` (`buildPayment.ts`)
   // resolves the latter deterministically from the staged payment; `chosen === undefined` means it
-  // couldn't (the former case, or any other multi-way ambiguity), so fall back to the existing
-  // chooser exactly as before. The cart rollback stays attached to THIS call: the item goes back
-  // now, and the chooser's own row runs the normal `submitAndReport` path (console confirm/editor)
-  // from there.
+  // couldn't (the former case, or any other multi-way ambiguity), so fall back to the chooser.
+  // The outcome waits for the pick (`chooseConstruction`, ui-browser#136), so the cart rollback
+  // still belongs to THIS call.
   const cards = useGameStore.getState().localPlayer.resourceCards
   const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
   if (selection.chosen === undefined) {
-    openChooser(candidates)
-    return { kind: 'error', message: 'several legal builds here — choose one' }
+    return chooseConstruction(session, candidates, staged, cost, index, 'build')
   }
 
   // `GestureMatch.candidates` is typed `Command[]` (the shared match shape), but `withPayment` is
@@ -977,8 +1032,7 @@ export async function submitBuildWorkersPlacement(
   const cards = useGameStore.getState().localPlayer.resourceCards
   const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
   if (selection.chosen === undefined) {
-    openChooser(candidates)
-    return { kind: 'error', message: 'several legal builds here — choose one' }
+    return chooseConstruction(session, candidates, staged, cost, index, 'build')
   }
   const chosen = selection.chosen
   if (chosen['@type'] !== 'BuildWorkers') return { kind: 'error', message: 'unexpected candidate' }
@@ -1049,8 +1103,7 @@ export async function submitBuildTransportPlacement(
   const cards = useGameStore.getState().localPlayer.resourceCards
   const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
   if (selection.chosen === undefined) {
-    openChooser(candidates)
-    return { kind: 'error', message: 'several legal builds here — choose one' }
+    return chooseConstruction(session, candidates, staged, cost, index, 'build')
   }
   const chosen = selection.chosen
   if (chosen['@type'] !== 'BuildTransport')
@@ -1189,8 +1242,7 @@ export async function submitPurchaseBuildingOrModulePlacement(
   const cards = useGameStore.getState().localPlayer.resourceCards
   const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
   if (selection.chosen === undefined) {
-    openChooser(candidates)
-    return { kind: 'error', message: 'several legal purchases here — choose one' }
+    return chooseConstruction(session, candidates, staged, cost, index, 'purchase')
   }
   const chosen = selection.chosen
   if (chosen['@type'] !== 'PurchaseBuildingOrModule')
@@ -1551,8 +1603,7 @@ export async function submitBuildBasePlacement(
   const cards = useGameStore.getState().localPlayer.resourceCards
   const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
   if (selection.chosen === undefined) {
-    openChooser(candidates)
-    return { kind: 'error', message: 'several legal builds here — choose one' }
+    return chooseConstruction(session, candidates, staged, cost, index, 'build')
   }
   const chosen = selection.chosen
   if (chosen['@type'] !== 'BuildBase') return { kind: 'error', message: 'unexpected candidate' }
@@ -4795,8 +4846,7 @@ export async function submitBuildUnitOntoCardPlacement(
   const cards = useGameStore.getState().localPlayer.resourceCards
   const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
   if (selection.chosen === undefined) {
-    openChooser(candidates)
-    return { kind: 'error', message: 'several legal builds here — choose one' }
+    return chooseConstruction(session, candidates, staged, cost, index, 'build')
   }
   const chosen = selection.chosen
   if (chosen['@type'] !== 'BuildUnitOntoLeadershipCard')

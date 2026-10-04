@@ -31,18 +31,40 @@ export interface ChooserRequest {
   /** Optional non-interactive explanation rendered above the rows (e.g. why an option the
    *  player expected is missing from the engine's offer). */
   note?: string
+  /** Optional owner of a picked command row. When set, `submitChosen` hands the picked command
+   *  here instead of submitting it verbatim — for a gesture that must compose the command itself
+   *  and learn its outcome (a build picked out of several, ui-browser#136). */
+  onPick?: (cmd: Command) => void
+  /** Called when the request goes away WITHOUT a command row being picked: outside-click, Escape,
+   *  an extra row, or another request replacing it. Lets an `onPick` owner settle its gesture. */
+  onDismiss?: () => void
 }
 
 export interface ChooserStore {
   request: ChooserRequest | null
   /** Open the chooser with a set of candidates anchored at a screen position. */
   open: (request: ChooserRequest) => void
-  /** Dismiss the chooser (pick / outside-click / Escape). */
+  /** Dismiss the chooser (outside-click / Escape / an extra row) — fires the request's `onDismiss`. */
   close: () => void
+  /** Take the open request for a picked command row: clears it WITHOUT firing `onDismiss`. */
+  take: () => ChooserRequest | null
 }
 
-export const useChooserStore = create<ChooserStore>((set) => ({
+export const useChooserStore = create<ChooserStore>((set, get) => ({
   request: null,
-  open: (request) => set({ request }),
-  close: () => set({ request: null }),
+  open: (request) => {
+    const previous = get().request
+    set({ request })
+    previous?.onDismiss?.()
+  },
+  close: () => {
+    const previous = get().request
+    set({ request: null })
+    previous?.onDismiss?.()
+  },
+  take: () => {
+    const previous = get().request
+    set({ request: null })
+    return previous
+  },
 }))

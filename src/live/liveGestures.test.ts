@@ -993,7 +993,9 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     expect(sent.payment).toEqual(EMPTY_PAYMENT)
   })
 
-  it('>1 candidate → the chooser opens, nothing is submitted, and the caller is told to roll back', async () => {
+  // ui-browser#136: the outcome waits for the chooser, so a dismissed chooser is what tells the
+  // caller to roll back (an accepted pick is covered in `placementDrag.chooserBuild.test.ts`).
+  it('>1 candidate → the chooser opens, nothing is submitted, and a dismissal tells the caller to roll back', async () => {
     const a = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'archon', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [] })
     const b = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'archon', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [1] })
     const { session, submit } = recordingSession({ ok: true, events: [] })
@@ -1001,11 +1003,14 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([a, b], 1, 'p1')
 
-    const out = await submitBuildPlacement('archon', 'tarsonis', 1, {}, ZERO_COST)
+    const pending = submitBuildPlacement('archon', 'tarsonis', 1, {}, ZERO_COST)
+    await Promise.resolve()
 
-    expect(out.kind).toBe('error')
-    expect(submit).not.toHaveBeenCalled()
     expect(useChooserStore.getState().request?.candidates).toEqual([a, b])
+    expect(submit).not.toHaveBeenCalled()
+    useChooserStore.getState().close()
+    expect((await pending).kind).toBe('error')
+    expect(submit).not.toHaveBeenCalled()
   })
 
   // ── SPO-BG-060 discount-pair selection (sc-boardgame/ui-browser#9) ─────────────────────────
