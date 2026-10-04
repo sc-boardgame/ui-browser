@@ -1227,12 +1227,17 @@ function projectLocalPlayer(
 
   // ── raceBuildCounts (doc 12 §5.2's third table row): worker/transport/base IN-PLAY counts, the
   // counterpart to `Catalog.raceBuildComponentCounts`'s maximums (doc 13 §4). `worker` is the FULL
-  // pool (available + unavailable — the stock cap counts every worker, not just placed ones);
+  // pool (available + unavailable + every worker placed on a resource in `working` — the same total
+  // the engine's `ComponentLimitQuery.workersInPlay` checks `WorkerComponentLimitExceeded` against;
+  // leaving `working` out under-counted mid-Build, after paying, as if more workers could be built);
   // `transport`/`base` are counted by real wire ownership. Neither `TransportId` nor `BaseId` has
   // the `UnitId` mirror gap (doc 13 §1) — both ALREADY carry a real `owner` on today's wire — so
   // no `unitOwner`-style transitional helper is needed for either.
   const raceBuildCounts = {
-    worker: (me?.workerPool.available ?? 0) + (me?.workerPool.unavailable ?? 0),
+    worker:
+      (me?.workerPool.available ?? 0) +
+      (me?.workerPool.unavailable ?? 0) +
+      (me?.workerPool.working ?? []).reduce((sum, entry) => sum + entry.value, 0),
     transport: state.transports.filter((t) => t.value.id.owner === wire.player).length,
     base: state.bases.filter((b) => b.value.id.owner === wire.player).length,
   }

@@ -995,9 +995,11 @@ describe('projectView — localPlayer in-play counts (doc 12 §5.2)', () => {
     expect(Object.keys(view.localPlayer.unitCounts ?? {})).not.toContain('zerg_zergling')
   })
 
-  it('projects raceBuildCounts: worker = the FULL pool (available + unavailable), transport/base by real wire ownership', () => {
+  it('projects raceBuildCounts: worker = the FULL pool (available + unavailable + working), transport/base by real wire ownership', () => {
     const { view } = run()
-    expect(view.localPlayer.raceBuildCounts).toEqual({ worker: 6, transport: 1, base: 1 })
+    expect(view.localPlayer.raceBuildCounts).toEqual({ worker: 12, transport: 1, base: 1 })
+    // 4 available + 2 unavailable + 6 working (2 + 3 + 1): the engine's WorkerComponentLimitExceeded
+    // counts placed workers too, so leaving them out showed room for workers it would refuse.
   })
 })
 
