@@ -161,3 +161,11 @@
   min-width: 220px;
   padding: 4px 8px;
 }
+
+/* A decision answered on the map: the line saying which gesture (`BOARD_GESTURE_HINTS`). */
+.live-commands__gesture-hint {
+  color: #f0a860;
+  font: 12px/1.4 system-ui, sans-serif;
+  padding: 4px 6px;
+  max-width: 320px;
+}

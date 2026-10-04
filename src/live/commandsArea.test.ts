@@ -4,8 +4,10 @@ import { ALL_COMMAND_TYPES, NO_PAYMENT } from 'sc-console/core'
 import type { Command, CommandType, PlayerView as WirePlayerView } from 'sc-console/core'
 import { commandTypeNeedsConfirm } from './commandBridge'
 import {
+  BOARD_GESTURE_HINTS,
   COMMANDS_AREA_TIERS,
   DECISION_PANEL_COMMANDS,
+  boardGestureHints,
   EXCLUDED_COMMAND_TYPES,
   commandsAreaEntries,
   decisionPanelGroups,
@@ -478,5 +480,21 @@ describe('DECISION_PANEL_COMMANDS — commands answered by the decision panel', 
       { title: 'Khala Devotee: rotate an order stack', candidates: [rotate, decline] },
     ])
     expect(decisionPanelGroups([pass])).toEqual([])
+  })
+})
+
+describe('BOARD_GESTURE_HINTS — decisions answered on the map', () => {
+  it('names real excluded types that the decision panel does not also list', () => {
+    for (const type of Object.keys(BOARD_GESTURE_HINTS)) {
+      expect(ALL_TYPES_SET.has(type as CommandType), type).toBe(true)
+      expect(Object.hasOwn(EXCLUDED_COMMAND_TYPES, type), type).toBe(true)
+      expect(Object.hasOwn(DECISION_PANEL_COMMANDS, type), type).toBe(false)
+    }
+  })
+
+  it('shows the Psi-Disruptor lines only while legal offers them', () => {
+    const retreat = cmd({ '@type': 'RetreatFromPsiDisruptor', player: 'p1', units: [], route: 1, destAreaIndex: 0 })
+    expect(boardGestureHints([retreat])).toEqual([BOARD_GESTURE_HINTS.RetreatFromPsiDisruptor])
+    expect(boardGestureHints([])).toEqual([])
   })
 })

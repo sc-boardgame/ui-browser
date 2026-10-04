@@ -75,6 +75,7 @@ import {
   type SubmitOutcome,
 } from './commandBridge'
 import { asPlayEventCard } from './cardFundedPurchase'
+import { matchPsiDisruptorPlanetClick, matchPsiDisruptorRetreatDrop } from './commandBridge'
 import {
   leadershipCommitCommand,
   regroupingTokenChoice,
@@ -363,6 +364,15 @@ const UNIT_DROP_MATCHERS: readonly UnitDropMatcher[] = [
       toUiPlanetId: g.toUiPlanetId,
       toAreaIndex: g.toAreaIndex,
       memberIndex: g.payload.memberIndex,
+    }).candidates,
+  // Psi-Disruptor: the retreat off the chosen planet — the same drag as a battle Retreat, keyed on
+  // the destination (`commandBridge.ts`'s Psi-Disruptor section).
+  (g) =>
+    matchPsiDisruptorRetreatDrop(g.legal, g.index, {
+      draggedUnit: g.draggedUnit,
+      sourceUiPlanetId: g.sourceUiPlanetId,
+      toUiPlanetId: g.toUiPlanetId,
+      toAreaIndex: g.toAreaIndex,
     }).candidates,
 ]
 
@@ -712,6 +722,12 @@ export function handlePlanetClick(uiPlanetId: string, anchor?: ScreenAnchor): vo
   if (!liveModeActive()) return
   const { legal, index } = useLiveStore.getState()
   if (!legal || !index) return
+  // Psi-Disruptor: the holder picks a planet with a click (`ChoosePsiDisruptorPlanet`).
+  const psi = matchPsiDisruptorPlanetClick(legal, index, { uiPlanetId }).candidates
+  if (psi.length > 0) {
+    void submitAndReport(psi[0]!)
+    return
+  }
   const { candidates } = matchPlaceOrder(legal, index, { uiPlanetId })
   if (candidates.length === 0) return
   openChooser(candidates, anchor)

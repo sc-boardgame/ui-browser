@@ -47,7 +47,7 @@
 import { useEffect, useState } from 'react'
 import { labelCommand, recoverableCardChoices, withCards } from 'sc-console/core'
 import type { CardId, Command, UseSpecializedStrategy } from 'sc-console/core'
-import { useCommandsAreaEntries, useDecisionPanelGroups } from '../liveReact'
+import { useBoardGestureHints, useCommandsAreaEntries, useDecisionPanelGroups } from '../liveReact'
 import type { DecisionPanelGroup } from '../commandsArea'
 import { liveLabelCtx, submitAndReport, submitStrategyChoice } from '../liveGestures'
 import { commandsAreaVisibility } from '../commandsArea'
@@ -351,6 +351,7 @@ export function CommandsArea() {
   const specialResearch = useSpecialResearchRow()
   const tokenCap = useRegroupingTokenCap()
   const decisionGroups = useDecisionPanelGroups()
+  const gestureHints = useBoardGestureHints()
   const visible =
     tiersVisible ||
     startingForces.visible ||
@@ -358,7 +359,8 @@ export function CommandsArea() {
     handDiscard.visible ||
     specialResearch.visible ||
     tokenCap !== null ||
-    decisionGroups.length > 0
+    decisionGroups.length > 0 ||
+    gestureHints.length > 0
 
   // Collapse automatically once the toggle disappears, so a later, unrelated re-appearance of
   // Tier 2 never starts pre-expanded (doc 07 §5's "collapse automatically when the bar goes
@@ -383,6 +385,15 @@ export function CommandsArea() {
         <div className="live-commands__tier live-commands__tier--prompted">
           {prompted.map((cmd, i) => (
             <CommandsAreaRow key={`prompted-${i}`} cmd={cmd} />
+          ))}
+        </div>
+      )}
+      {gestureHints.length > 0 && (
+        <div className="live-commands__tier live-commands__tier--prompted">
+          {gestureHints.map((hint) => (
+            <div key={hint} className="live-commands__gesture-hint" role="status">
+              {hint}
+            </div>
           ))}
         </div>
       )}

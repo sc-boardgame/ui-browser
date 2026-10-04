@@ -391,8 +391,8 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   RotateOrderStack: 'map gesture — an order-stack click, like RevealOrder (Khala Devotee)',
   DeclineOrderStackRotation: 'belongs beside RotateOrderStack, so there is one place to say yes or no',
   PlaceFreeLeadershipUnit: 'map gesture — a friendly area click with a unit type to pick (Scorched Earth Policy)',
-  ChoosePsiDisruptorPlanet: 'map gesture — a planet click (Psi-Disruptor)',
-  RetreatFromPsiDisruptor: "editable aspect ('unitList') — units plus a route and destination area, like Retreat",
+  ChoosePsiDisruptorPlanet: 'map gesture — a planet click (Psi-Disruptor), liveGestures.handlePlanetClick',
+  RetreatFromPsiDisruptor: 'map gesture — a unit drag off the chosen planet, like Retreat (matchPsiDisruptorRetreatDrop)',
   UseReturnToAiur: 'editable aspect (a route set, plus own transports to destroy first) — a route-picking surface',
   UseUltimateSacrifice: 'map gesture — a unit click plus a target area (Ultimate Sacrifice)',
   DeclineBonusOrderPlacement: 'Planning order-placement UI of its own — belongs beside PlaceOrder (The Will Of The Conclave)',
@@ -434,8 +434,6 @@ export const DECISION_PANEL_COMMANDS: Readonly<Record<string, string>> = {
   BuildFreeWorker: 'Make Do With Little: free build',
   BuildFreeTransport: 'Make Do With Little: free build',
   PlaceFreeLeadershipUnit: 'Scorched Earth Policy: place a free unit',
-  ChoosePsiDisruptorPlanet: 'Psi-Disruptor: choose a planet',
-  RetreatFromPsiDisruptor: 'Psi-Disruptor: retreat your units',
   UseReturnToAiur: 'Return to Aiur',
   UseUltimateSacrifice: 'Ultimate Sacrifice',
   UseWarpGateRelocation: 'Warp Gate: relocate units',
@@ -448,6 +446,26 @@ export const DECISION_PANEL_COMMANDS: Readonly<Record<string, string>> = {
   SearchCombatDeck: 'Search your combat deck for a card',
   // Regrouping
   UndepleteResourceCards: 'Undeplete resource cards',
+}
+
+/**
+ * Commands answered by a board gesture rather than a button, and the line that tells the player
+ * which gesture. Shown in the Commands area while `legal` offers the type, so a decision that has
+ * moved onto the map still says what is owed.
+ */
+export const BOARD_GESTURE_HINTS: Readonly<Record<string, string>> = {
+  ChoosePsiDisruptorPlanet:
+    'Psi-Disruptor: click a planet where you have units. Opponents there must retreat.',
+  RetreatFromPsiDisruptor:
+    'Psi-Disruptor: drag one of your units off the planet onto a highlighted area. All your units there retreat with it.',
+}
+
+/** The {@link BOARD_GESTURE_HINTS} lines for the types `legal` offers, in table order. */
+export function boardGestureHints(legal: readonly Command[]): string[] {
+  const offered = new Set(legal.map((c) => c['@type']))
+  return Object.entries(BOARD_GESTURE_HINTS)
+    .filter(([type]) => offered.has(type as CommandType))
+    .map(([, hint]) => hint)
 }
 
 /** One heading of the decision panel and the server candidates it offers. */

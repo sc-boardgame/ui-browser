@@ -59,6 +59,8 @@ import type {
   Race,
   Upgrade,
   Retreat,
+  ChoosePsiDisruptorPlanet,
+  RetreatFromPsiDisruptor,
   RevealOrder,
   Rejection,
   RouteId,
@@ -293,6 +295,58 @@ export function matchRetreatDrop(
   const byDest = new Map<string, Retreat>()
   for (const c of matching) {
     const key = `${c.route ?? 'same'}|${c.destAreaIndex}`
+    if (!byDest.has(key)) byDest.set(key, c)
+  }
+  return match([...byDest.values()])
+}
+
+// ── Psi-Disruptor (Brood War Stage III Leadership card) ─────────────────────────────────────
+//
+// `ChoosePsiDisruptorPlanet` is a planet click; `RetreatFromPsiDisruptor` is a unit drag off the
+// chosen planet, the same gesture as a battle `Retreat`. Its `units` are fixed by the engine (every
+// unit the player controls on that planet), so the drag only names the destination: the route
+// must reach the drop planet and `destAreaIndex` must be the drop area. Both select the server's
+// own offer verbatim.
+
+/** A planet click → the `ChoosePsiDisruptorPlanet` naming that planet, if offered. */
+export function matchPsiDisruptorPlanetClick(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: { uiPlanetId: string },
+): GestureMatch {
+  const engineId = index.planetIdMap.toEngine(gesture.uiPlanetId)
+  if (engineId === undefined) return match([])
+  return match(
+    legal.filter(
+      (c): c is ChoosePsiDisruptorPlanet =>
+        c['@type'] === 'ChoosePsiDisruptorPlanet' && c.planet === engineId,
+    ),
+  )
+}
+
+/** A unit drop → the `RetreatFromPsiDisruptor` candidates it could mean, one per (route, area). */
+export function matchPsiDisruptorRetreatDrop(
+  legal: readonly Command[],
+  index: ProjectionIndex,
+  gesture: {
+    draggedUnit: UnitId | undefined
+    sourceUiPlanetId: string | undefined
+    toUiPlanetId: string
+    toAreaIndex: number
+  },
+): GestureMatch {
+  // The retreat always leaves the planet: a drop back onto the source planet means nothing.
+  if (gesture.sourceUiPlanetId !== undefined && gesture.sourceUiPlanetId === gesture.toUiPlanetId) {
+    return match([])
+  }
+  const draggedKey = gesture.draggedUnit ? idKey(gesture.draggedUnit) : undefined
+  const byDest = new Map<string, RetreatFromPsiDisruptor>()
+  for (const c of legal) {
+    if (c['@type'] !== 'RetreatFromPsiDisruptor') continue
+    if (c.destAreaIndex !== gesture.toAreaIndex) continue
+    if (draggedKey !== undefined && !c.units.some((u) => idKey(u) === draggedKey)) continue
+    if (!routeTouchesPlanet(index, c.route, gesture.toUiPlanetId)) continue
+    const key = `${c.route}|${c.destAreaIndex}`
     if (!byDest.has(key)) byDest.set(key, c)
   }
   return match([...byDest.values()])

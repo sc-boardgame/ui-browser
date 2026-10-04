@@ -52,6 +52,7 @@ import { liveOrderRevealSignals, pendingRevealFromView } from './projection/orde
 import type { OrderRevealSignal, PendingOrderReveal } from './projection/orderRevealSignal'
 import {
   commandsAreaEntries,
+  boardGestureHints,
   decisionPanelGroups,
   promptedCommandTypes,
   type CommandsAreaEntries,
@@ -497,6 +498,13 @@ export function useCommandsAreaEntries(): CommandsAreaEntries {
   if (!live || !legal) return EMPTY_COMMANDS_AREA_ENTRIES
   const prompted = wireView && seat ? promptedCommandTypes(wireView, seat) : EMPTY_PROMPTED_TYPES
   return commandsAreaEntries(legal, prompted)
+}
+
+/** The Commands area's board-gesture hints (`commandsArea.ts`'s `BOARD_GESTURE_HINTS`). */
+export function useBoardGestureHints(): string[] {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  return useMemo(() => (live && legal ? boardGestureHints(legal) : []), [live, legal])
 }
 
 /** The Commands area's decision panel (`commandsArea.ts` §1b) for this seat — `[]` in mock mode

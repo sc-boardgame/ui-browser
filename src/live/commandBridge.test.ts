@@ -3517,3 +3517,56 @@ describe('matchChooseLeadershipCard', () => {
     expect(matchChooseLeadershipCard(legal, { faction: 'RAYNOR', stage: 'I', index: 0 }).candidates[0]).toBe(covert)
   })
 })
+
+// ── Psi-Disruptor: planet click and retreat drag ────────────────────────────────────────────────
+import { matchPsiDisruptorPlanetClick, matchPsiDisruptorRetreatDrop } from './commandBridge'
+
+describe('matchPsiDisruptorPlanetClick', () => {
+  it('selects the ChoosePsiDisruptorPlanet naming the clicked planet, mapping ui→engine id', () => {
+    const index = makeIndex()
+    const legal = [
+      cmd({ '@type': 'ChoosePsiDisruptorPlanet', player: 'p1', planet: 'antiga_prime' }),
+      cmd({ '@type': 'ChoosePsiDisruptorPlanet', player: 'p1', planet: 'tarsonis' }),
+    ]
+    const m = matchPsiDisruptorPlanetClick(legal, index, { uiPlanetId: 'antigaprime' })
+    expect(m.candidates).toEqual([legal[0]])
+    expect(matchPsiDisruptorPlanetClick(legal, index, { uiPlanetId: 'braken' }).candidates).toEqual([])
+  })
+})
+
+describe('matchPsiDisruptorRetreatDrop', () => {
+  const index = makeIndex()
+  const units = [u('marine', 0), u('marine', 1)]
+  const retreat = (route: number, destAreaIndex: number) =>
+    cmd({ '@type': 'RetreatFromPsiDisruptor', player: 'p1', units, route, destAreaIndex })
+  const gesture = (over: Partial<Parameters<typeof matchPsiDisruptorRetreatDrop>[2]> = {}) => ({
+    draggedUnit: u('marine', 1) as UnitId | undefined,
+    sourceUiPlanetId: 'tarsonis' as string | undefined,
+    toUiPlanetId: 'braken',
+    toAreaIndex: 1,
+    ...over,
+  })
+
+  it('matches the offer whose route reaches the drop planet and whose area is the drop area', () => {
+    // Route 10 is `route-tarsonis-braken`; route 11 is `route-tarsonis-halcyon` (see makeIndex).
+    const legal = [retreat(10, 1), retreat(10, 2), retreat(11, 1)]
+    expect(matchPsiDisruptorRetreatDrop(legal, index, gesture()).candidates).toEqual([legal[0]])
+    expect(matchPsiDisruptorRetreatDrop(legal, index, gesture({ toAreaIndex: 2 })).candidates).toEqual([legal[1]])
+  })
+
+  it('ignores a drop back onto the source planet and a unit that is not retreating', () => {
+    const legal = [retreat(10, 1)]
+    expect(
+      matchPsiDisruptorRetreatDrop(legal, index, gesture({ toUiPlanetId: 'tarsonis' })).candidates,
+    ).toEqual([])
+    expect(
+      matchPsiDisruptorRetreatDrop(legal, index, gesture({ draggedUnit: u('marine', 5) })).candidates,
+    ).toEqual([])
+  })
+
+  it('submits the units exactly as offered — the drag never rewrites them', () => {
+    const legal = [retreat(10, 1)]
+    const [only] = matchPsiDisruptorRetreatDrop(legal, index, gesture()).candidates
+    expect(only).toBe(legal[0])
+  })
+})
