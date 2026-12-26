@@ -15,6 +15,7 @@ import { managerUrl } from '../../platform/runtimeConfig'
 import type { Phase } from '../../engine/types'
 import { VersionBadge } from '../common/VersionBadge'
 import { useTurnLine } from '../../live/useTurnLine'
+import { useActionSlotStore } from '../../live/hud/actionSlotStore'
 import './TopBar.css'
 
 const PHASES: Phase[] = ['PLANNING', 'EXECUTION', 'REGROUPING']
@@ -63,6 +64,8 @@ function TurnLineRow() {
     </div>
   )
 }
+
+const setActionSlot = (slot: HTMLElement | null) => useActionSlotStore.setState({ slot })
 
 export function TopBar() {
   const phase = useGameStore((s) => s.phase)
@@ -149,6 +152,8 @@ export function TopBar() {
             <EventDeckStage />
           </div>
           <TurnLineRow />
+          {/* live/hud/CommandsArea.tsx puts its one-line requests here. */}
+          {!buildOpen && <div className="hud-topbar__action" ref={setActionSlot} />}
         </div>
       </div>
       <div

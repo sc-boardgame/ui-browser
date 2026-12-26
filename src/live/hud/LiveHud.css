@@ -1,16 +1,13 @@
-/* The live layer: menus, messages and the action bar, over the board and every panel. */
+/* No box and no layer of its own: the parts belong on different levels (index.css, `--z-bar` on). */
 .live-hud-root {
-  position: fixed;
-  inset: 0;
-  pointer-events: none; /* children take presses themselves; the rest passes to the board */
-  z-index: 60;
+  display: contents;
 }
 
 /* --- the menu that opens where you press ------------------------------------------------------- */
 
 .live-chooser {
   position: fixed;
-  z-index: 1; /* over the action bar */
+  z-index: var(--z-live);
   box-sizing: border-box;
   max-width: calc(100vw - 16px);
   max-height: calc(100dvh - 16px);
@@ -163,7 +160,7 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  z-index: 2;
+  z-index: var(--z-live);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -237,7 +234,7 @@
   top: var(--hud-safe-top);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 3;
+  z-index: var(--z-live);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -292,6 +289,7 @@
   position: fixed;
   top: var(--menu-reserve-bottom);
   right: calc(var(--hud-gap) + var(--safe-right));
+  z-index: var(--z-bar);
   width: min(276px, 34vw);
   overflow: hidden;
   background: var(--plate);
@@ -327,6 +325,16 @@
   object-fit: contain;
 }
 
+/* A battle fills the screen, and these two belong to it. */
+body:has(.hud-combat) :is(.live-event-notices, .live-commands) {
+  z-index: calc(var(--z-pop-raised) + 1);
+}
+
+/* What an event card buys is chosen in the Inventory, so its buttons stay on top of that. */
+body:has(.build-modal) .live-commands {
+  z-index: calc(var(--z-hud-pop) + 1);
+}
+
 /* The Build screen and the faction and Leadership choices need that corner themselves. */
 body:has(.build-modal, .faction-select, .leadership-select) .live-event-notices {
   display: none;
@@ -338,9 +346,29 @@ body:has(.build-modal, .faction-select, .leadership-select) .live-event-notices 
 }
 
 @media (max-width: 767.98px), (max-height: 479.98px) {
-  /* A phone has no room for the log beside the pieces to drag. */
-  body:has(.setup-staging, .event-card-staging, .owed-token-staging) .live-event-notices {
+  /* A phone has no room for the log beside pieces to drag or cards to choose from. */
+  body:has(
+      .setup-staging,
+      .event-card-staging,
+      .owed-token-staging,
+      .research-card-picker,
+      .opponent-play-area-picker
+    )
+    .live-event-notices {
     display: none;
+  }
+
+  /* Below the event cards, not over them. */
+  body:has(.event-card-tray__stack) .live-event-notices {
+    top: auto;
+    bottom: var(--hud-safe-bottom);
+  }
+
+  /* In a battle both sides' units stand in the corners. */
+  body:has(.hud-combat) .live-event-notices {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
   }
 
   .live-event-notice {

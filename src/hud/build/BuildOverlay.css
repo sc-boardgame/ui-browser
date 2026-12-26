@@ -487,8 +487,14 @@
 
 .staging-modal__resources {
   display: flex;
-  gap: calc(20px * var(--ui-scale));
   flex-shrink: 0;
+}
+
+/* One half each, with a line between, so a number can only belong to the icon it stands next to. */
+.staging-modal__meter + .staging-modal__meter {
+  margin-left: 12px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line-strong);
 }
 
 .staging-modal__meter {
@@ -507,11 +513,11 @@
 }
 
 .staging-modal__meter-name {
+  color: var(--text-muted);
   font-size: var(--fs-13);
 }
 
 .staging-modal__meter-value {
-  margin-left: auto;
   font: 600 var(--fs-14) / 1.2 var(--font-display);
   white-space: nowrap;
 }

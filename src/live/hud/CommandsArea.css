@@ -4,7 +4,7 @@
   left: var(--staging-center);
   transform: translateX(-50%);
   width: max-content;
-  z-index: 60;
+  z-index: var(--z-bar);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -15,17 +15,6 @@
 
 .live-commands > * {
   pointer-events: auto;
-}
-
-/* Nothing to press here, the answer is on the map: one quiet line that lets drags through. */
-.live-commands--hint {
-  padding: 8px 14px;
-  background: var(--plate);
-  border: 1px solid var(--act);
-  border-radius: var(--radius-md);
-  font-size: var(--fs-14);
-  font-weight: 500;
-  white-space: nowrap;
 }
 
 .live-commands__tier {
@@ -175,7 +164,92 @@
   gap: 8px;
 }
 
+/* --- the request inside the phase strip ---------------------------------------------------------- */
+
+.live-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 2px 2px 2px 12px;
+  background: var(--plate-2);
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-13);
+  line-height: 18px;
+}
+
+.live-strip__text {
+  min-width: 0;
+}
+
+.live-strip__text b {
+  color: var(--act);
+  font-weight: 600;
+}
+
+/* The turn line's text starts in the middle of a sentence. */
+.live-strip__text > * {
+  display: inline-block;
+}
+
+.live-strip__text > *::first-letter {
+  text-transform: uppercase;
+}
+
+.live-strip__text > * + * {
+  margin-left: 8px;
+}
+
+.live-strip .live-commands__row,
+.live-strip .live-commands__toggle {
+  min-height: var(--tap);
+  padding: 4px 14px;
+  font-size: var(--fs-14);
+}
+
+.live-strip__buttons {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
 @media (max-width: 767.98px), (max-height: 479.98px) {
+  .live-strip {
+    padding-left: 8px;
+    background: none;
+    border-top: 0;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  /* A line of its own may break; two stay one line each. */
+  .live-strip__text > :only-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .live-strip__text > :not(:only-child) {
+    display: block;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Nothing beside it, so it may use both lines. */
+  .live-strip__text:last-child span {
+    white-space: normal;
+  }
+
+  .live-strip .live-commands__row,
+  .live-strip .live-commands__toggle {
+    min-height: 40px;
+    padding: 4px 10px;
+  }
+
   .live-commands__tier:not(.live-commands__tier--stacked) {
     gap: 14px;
     padding: 6px 6px 6px 12px;

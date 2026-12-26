@@ -25,6 +25,8 @@ export function isUsableInset(value: string | undefined): value is string {
   const v = value.trim()
   if (v === '') return false
   if (v.includes('%')) return false
+  // Sizes that only the browser knows, and that `calc()` rejects.
+  if (/^(fit|min|max)-content$/.test(v)) return false
   return v !== 'auto' && v !== 'inherit' && v !== 'initial' && v !== 'unset' && v !== 'revert'
 }
 

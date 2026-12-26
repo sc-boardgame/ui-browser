@@ -40,6 +40,13 @@ describe('eventLogText', () => {
     ).toBe('Jonas revealed a special Build order on Char')
   })
 
+  it('announces the phases in one short sentence', () => {
+    expect(
+      tidyConsoleLine('Planning phase began — Jonas goes first (12 order placement(s) scheduled)'),
+    ).toBe('The planning phase began, Jonas goes first')
+    expect(tidyConsoleLine('Regrouping phase began')).toBe('The regrouping phase began')
+  })
+
   it('leaves out bookkeeping the screen already shows', () => {
     expect(text({ '@kind': 'BattleStepAdvanced' })).toBeUndefined()
   })

@@ -28,6 +28,8 @@ const FIGURE_ELEVATION_DEG = 38
 const FLAT_ELEVATION_DEG = 78
 /** Share of its cell a piece may fill. */
 const FILL = 0.84
+/** The largest a cell may be, as a share of the panel's height: a few pieces don't fill the panel. */
+const MAX_CELL = 0.62
 /** How much of the real size difference between pieces is kept: 0 none, 1 all of it. */
 const SIZE_CONTRAST = 0.2
 /** Cells of a short row stay together instead of spreading over the whole panel. */
@@ -101,7 +103,8 @@ export function stagingSpots(
   height: number,
 ): PieceSpot[] {
   if (pieces.length === 0 || !(width > 0) || !(height > 0)) return []
-  const { columns, rows, size } = stagingCells(pieces.length, width, height)
+  const { columns, rows, size: room } = stagingCells(pieces.length, width, height)
+  const size = Math.min(room, height * MAX_CELL)
   const pitchX = Math.min(width / columns, size * MAX_PITCH)
   const pitchY = height / rows
   const outlines = pieces.map(pieceOutline)

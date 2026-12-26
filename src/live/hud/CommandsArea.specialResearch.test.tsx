@@ -99,10 +99,7 @@ const click = async (b: HTMLButtonElement) => {
 describe('special Research card pick — Commands bar', () => {
   it('shows only Confirm (disabled until a pick) and Decline, never one button per card', () => {
     render([draw, take(295), take(296)])
-    expect(rows().map((b) => b.textContent)).toEqual([
-      'Draw an event card',
-      'Pick a card to take to hand',
-    ])
+    expect(rows().map((b) => b.textContent)).toEqual(['Event', 'Take'])
     expect(rows()[0]!.disabled).toBe(false)
     expect(rows()[1]!.disabled).toBe(true)
   })

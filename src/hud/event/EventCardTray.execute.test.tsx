@@ -235,10 +235,10 @@ describe('the button that moves the cards out of the way of the map', () => {
 
   it('hides the cards, stays where it was, and brings them back', () => {
     mount()
-    expect(mapToggle()!.textContent).toBe('Show map')
+    expect(mapToggle()!.textContent).toBe('Map')
     press(mapToggle()!)
     expect(container.querySelector('.event-card-tray__card')).toBeNull()
-    expect(mapToggle()!.textContent).toBe('Show cards')
+    expect(mapToggle()!.textContent).toBe('Cards')
     expect(mapToggle()!.getAttribute('aria-expanded')).toBe('false')
     press(mapToggle()!)
     expect(container.querySelector('.event-card-tray__card')).not.toBeNull()

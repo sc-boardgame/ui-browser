@@ -61,10 +61,10 @@ function PaymentMeter({ type, paid, due }: { type: 'crystal' | 'gas'; paid: numb
         alt=""
         draggable={false}
       />
-      <span className="staging-modal__meter-name">{RESOURCE_LABEL[type]}</span>
       <span className="staging-modal__meter-value">
         <strong>{paid}</strong>/<strong>{due}</strong> paid
       </span>
+      <span className="staging-modal__meter-name">{RESOURCE_LABEL[type]}</span>
       <span className="staging-modal__meter-track" aria-hidden="true">
         {Array.from({ length: Math.max(paid, due, 1) }, (_, i) => (
           <i key={i} className={i < paid ? 'is-paid' : i < due ? 'is-due' : undefined} />

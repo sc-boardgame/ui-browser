@@ -199,9 +199,16 @@ export const HINT_TARGET_BY_KIND: Readonly<Record<EventCardBoardTargetKind, stri
   area: 'Pick a lit area on the map.',
   route: 'Pick a lit route on the map.',
   routeEnd: 'Pick a lit end of a route on the map.',
-  inPlayCard: 'Pick one of the event cards shown above.',
+  inPlayCard: 'Pick one of the event cards.',
   unitsToArea: 'Drag the lit units to another area.',
   transportMoves: 'Drag a transport onto a lit route.',
+}
+
+export type EventCardMapPick = Extract<EventCardPlayPlan, { kind: 'target' }>
+
+/** Whether the next press belongs on the map, so that only a line and the way back are left to show. */
+export function isMapPick(plan: EventCardPlayPlan): plan is EventCardMapPick {
+  return plan.kind === 'target' && plan.abstentions.length === 0
 }
 
 /**

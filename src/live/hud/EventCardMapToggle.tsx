@@ -12,7 +12,7 @@ export function EventCardMapToggle() {
       aria-expanded={!hidden}
       onClick={() => setHidden(!hidden)}
     >
-      {hidden ? 'Show cards' : 'Show map'}
+      {hidden ? 'Cards' : 'Map'}
     </button>
   )
 }

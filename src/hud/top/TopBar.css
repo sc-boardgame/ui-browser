@@ -95,6 +95,21 @@
   color: var(--act);
 }
 
+/* A request in the strip says whose turn it is as well. */
+.hud-topbar__action:empty,
+.hud-topbar__turn:has(+ .hud-topbar__action:not(:empty)) {
+  display: none;
+}
+
+.hud-topbar__action {
+  min-width: 0;
+}
+
+/* Buttons make the strip taller, and the panels below it make room. */
+body:has(.live-strip__buttons) {
+  --hud-safe-top: calc(var(--topbar-h) + var(--safe-top) + 20px);
+}
+
 .hud-topbar__menu {
   pointer-events: auto;
   position: fixed;
@@ -212,7 +227,11 @@
   }
 
   .hud-topbar__stage {
-    padding: 0 6px;
+    padding: 0 4px 0 6px;
+  }
+
+  .hud-topbar__phase--active {
+    padding: 0 8px;
   }
 
   .hud-topbar__turn {

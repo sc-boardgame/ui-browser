@@ -11,6 +11,7 @@ import type { EventCardTransportRelocateInfo } from '../liveGestures'
 import { useLiveStore } from '../liveStore'
 import type {
   EventCardComposeSession,
+  EventCardMapPick,
   EventCardPlayOption,
   EventCardPlayPlan,
 } from '../eventCardPlay'
@@ -100,6 +101,16 @@ function ConfirmTransportRelocateRow() {
 
 /** The action bar while an event card is picked: its name, whatever that card asks for, and always a
  *  way back to the other cards. */
+/** The buttons of an `isMapPick` plan, for the phase strip. */
+export function EventCardMapPickButtons({ plan }: { plan: EventCardMapPick }) {
+  return (
+    <>
+      <BackButton />
+      {plan.compose && <ConfirmComposeRow compose={plan.compose} />}
+    </>
+  )
+}
+
 export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
   usePurchaseHandoffAutoOpen(plan)
   const selectedCardId = useEventCardPlayStore((s) => s.selectedCardId)

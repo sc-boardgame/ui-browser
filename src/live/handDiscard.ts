@@ -79,5 +79,5 @@ export function handDiscardState(
 
 /** The button's label, exported so the row and its tests read the same text. */
 export function handDiscardLabel(selectedCount: number, requiredCount: number): string {
-  return `Discard ${selectedCount} of ${requiredCount}`
+  return `Discard ${selectedCount}/${requiredCount}`
 }

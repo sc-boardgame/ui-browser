@@ -7,10 +7,12 @@
  * card's targets) render their own small form in the same bar and submit through
  * `../liveGestures.ts`, never through the console.
  */
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { labelCommand, recoverableCardChoices, topFrame, withCards } from 'sc-console/core'
 import type { CardId, Command, UseSpecializedStrategy } from 'sc-console/core'
+import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
 import { useConsoleStore } from '../../console/consoleStore'
 import type { DecisionPanelGroup } from '../commandsArea'
@@ -38,17 +40,13 @@ import {
   useStartingForcesConfirm,
 } from '../liveReact'
 import { useLiveStore } from '../liveStore'
-import {
-  commandButtonText,
-  inventoryPromptFor,
-  mapPrompt,
-  promptFor,
-  type ActionPrompt,
-} from './actionPrompt'
+import { useTurnLine } from '../useTurnLine'
+import { commandButtonText, inventoryPromptFor, promptFor, type ActionPrompt } from './actionPrompt'
 import { eventCardTrayToggleVisible } from './eventCardTrayVisibility'
-import { useChooserStore } from './chooserStore'
+import { useActionSlotStore } from './actionSlotStore'
 import { EventCardMapToggle } from './EventCardMapToggle'
-import { EventCardOptionsRow } from './EventCardOptionsRow'
+import { EventCardMapPickButtons, EventCardOptionsRow } from './EventCardOptionsRow'
+import { HINT_TARGET_BY_KIND, isMapPick } from '../eventCardPlay'
 import { useEventCardPlayStore } from './eventCardPlayStore'
 import { EVENT_CARD_SURFACE_ATTR } from './eventCardSurfaces'
 import { tidyConsoleLine } from './eventLogText'
@@ -207,10 +205,30 @@ function DecisionPanel({ groups }: { groups: DecisionPanelGroup[] }) {
   )
 }
 
-const isTouch = () =>
-  typeof window !== 'undefined' &&
-  typeof window.matchMedia === 'function' &&
-  window.matchMedia('(pointer: coarse)').matches
+/** A request that fits on one line: what it is about and at most two buttons. */
+interface Ask extends ActionPrompt {
+  buttons?: ReactNode
+}
+
+/** A request inside the phase strip, where it covers no part of the board. */
+function StripAsk({ ask, more }: { ask: Ask; more: ReactNode }) {
+  const turn = useTurnLine()
+  const title = ask.inTurnLine && turn?.mine ? turn.text : ask.title
+  return (
+    <div className="live-strip" role="status" {...{ [EVENT_CARD_SURFACE_ATTR]: '' }}>
+      <div className="live-strip__text">
+        <b>{title}</b>
+        {ask.sub && <span>{ask.sub}</span>}
+      </div>
+      {(ask.buttons || more) && (
+        <div className="live-strip__buttons">
+          {more}
+          {ask.buttons}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function CommandsArea() {
   const entries = useCommandsAreaEntries()
@@ -220,13 +238,16 @@ export function CommandsArea() {
   const prompted = inventoryOpen
     ? entries.prompted.filter((c) => c['@type'] !== 'PassResearchStep')
     : entries.prompted
-  const { visible: tiersVisible, tier2Available } = commandsAreaVisibility({ prompted, common })
+  const { tier2Available } = commandsAreaVisibility({ prompted, common })
   const [expanded, setExpanded] = useState(false)
 
   const startingForces = useStartingForcesConfirm()
   const eventCardOptions = useEventCardPlayOptions()
   const { phaseOpen: eventCardsOpen } = useEventCardHand()
   const selectedEventCard = useEventCardPlayStore((s) => s.selectedCardId)
+  const eventCardName = useGameStore((s) =>
+    selectedEventCard === null ? undefined : s.catalog.cards[selectedEventCard]?.name,
+  )
   const mapToggle = eventCardTrayToggleVisible(eventCardsOpen, selectedEventCard) ? (
     <EventCardMapToggle />
   ) : null
@@ -242,136 +263,163 @@ export function CommandsArea() {
 
   const wireView = useLiveStore((s) => s.wireView)
   const activeSeat = useConsoleStore((s) => s.activeSeat)
-  const choosing = useChooserStore((s) => s.request !== null)
+  const stripSlot = useActionSlotStore((s) => s.slot)
 
   const frame = wireView ? topFrame(wireView) : undefined
   // The Inventory opens by itself for these steps; this brings it back after it was closed.
   const inventoryPrompt = inventoryOpen ? null : inventoryPromptFor(frame, activeSeat)
-
-  const visible =
-    tiersVisible ||
-    inventoryPrompt !== null ||
-    startingForces.visible ||
-    Boolean(eventCardPlan) ||
-    handDiscard.visible ||
-    specialResearch.visible ||
-    tokenCap !== null ||
-    decisionGroups.length > 0 ||
-    gestureHints.length > 0 ||
-    mapToggle !== null
 
   // Leaves no stale "expanded" behind for the next time the extra commands come up.
   useEffect(() => {
     if (!tier2Available) setExpanded(false)
   }, [tier2Available])
 
-  if (!visible) {
-    const hint = choosing || inventoryOpen ? null : mapPrompt(frame, activeSeat, isTouch())
-    return hint ? (
-      <div className="live-commands live-commands--hint" role="status">
-        {hint}
-      </div>
-    ) : null
-  }
-
   const prompt = promptFor(prompted)
   const canSkipEventCards = prompted.some((c) => c['@type'] === 'DeclineEventCards')
-  return (
-    // Marked as an event-card surface: a press in here must not count as a press outside the
-    // selected card, which would drop the selection its buttons are about.
-    <div className="live-commands" {...{ [EVENT_CARD_SURFACE_ATTR]: '' }}>
-      {!canSkipEventCards && mapToggle}
-      {gestureHints.map((hint) => (
-        <Section key={hint} className="live-commands__gesture-hint" title={hint} />
-      ))}
+  const promptedRows = prompted.map((cmd, i) => <CommandsAreaRow key={`prompted-${i}`} cmd={cmd} />)
+  const showPrompted =
+    prompted.length > 0 &&
+    !(eventCardPlan && prompted.every((c) => c['@type'] === 'DeclineEventCards'))
+  // A longer list, and the card set of Specialized Strategy, need a panel of their own.
+  const promptedNeedsPanel =
+    prompted.length > 2 || prompted.some((c) => c['@type'] === 'UseSpecializedStrategy')
 
-      {eventCardPlan && <EventCardOptionsRow plan={eventCardPlan} />}
+  // The battle covers the phase strip.
+  const slot = frame?.['@kind'] === 'BattleFrame' ? null : stripSlot
+  const mapPick = slot && eventCardPlan && isMapPick(eventCardPlan) ? eventCardPlan : null
 
-      {inventoryPrompt && (
-        <Section title={inventoryPrompt.title} sub={inventoryPrompt.sub}>
-          {prompted.map((cmd, i) => (
-            <CommandsAreaRow key={`prompted-${i}`} cmd={cmd} />
-          ))}
+  const asks: Ask[] = [...gestureHints]
+  if (mapPick)
+    asks.push({
+      title: eventCardName ?? 'Event card',
+      sub: HINT_TARGET_BY_KIND[mapPick.targetKind],
+      buttons: <EventCardMapPickButtons plan={mapPick} />,
+    })
+  if (inventoryPrompt)
+    asks.push({
+      ...inventoryPrompt,
+      buttons: (
+        <>
+          {promptedRows}
           <Button primary onClick={() => useUiStore.getState().requestBuildOverlayOpen()}>
             Inventory
           </Button>
-        </Section>
-      )}
-
-      {!inventoryPrompt &&
-        prompted.length > 0 &&
-        !(eventCardPlan && prompted.every((c) => c['@type'] === 'DeclineEventCards')) && (
-          <Section title={prompt?.title} sub={prompt?.sub} stacked={prompted.length > 2}>
-            {canSkipEventCards && mapToggle}
-            {prompted.map((cmd, i) => (
-              <CommandsAreaRow key={`prompted-${i}`} cmd={cmd} />
-            ))}
-          </Section>
-        )}
-
-      {decisionGroups.length > 0 && <DecisionPanel groups={decisionGroups} />}
-
-      {startingForces.visible && (
-        <Section
-          title="Starting forces"
-          sub={`${startingForces.placedCount}/${startingForces.totalCount} placed`}
+        </>
+      ),
+    })
+  else if (showPrompted && !promptedNeedsPanel)
+    asks.push({
+      title: '',
+      ...prompt,
+      buttons: (
+        <>
+          {canSkipEventCards && mapToggle}
+          {promptedRows}
+        </>
+      ),
+    })
+  if (startingForces.visible)
+    asks.push({
+      title: 'Starting forces',
+      sub: `${startingForces.placedCount}/${startingForces.totalCount} placed`,
+      buttons: (
+        <Button
+          primary
+          disabled={startingForces.candidate === null}
+          onClick={() => submitStartingForces()}
         >
-          <Button
-            primary
-            disabled={startingForces.candidate === null}
-            onClick={() => submitStartingForces()}
-          >
-            Confirm
-          </Button>
-        </Section>
-      )}
+          Confirm
+        </Button>
+      ),
+    })
+  if (handDiscard.visible)
+    asks.push({
+      title: 'Over hand limit',
+      sub: 'Pick from your hand.',
+      buttons: (
+        <Button primary disabled={!handDiscard.canSubmit} onClick={() => submitHandDiscard()}>
+          {handDiscard.label}
+        </Button>
+      ),
+    })
 
-      {handDiscard.visible && (
-        <Section title="Discard to hand limit" sub="Pick from your hand.">
-          <Button primary disabled={!handDiscard.canSubmit} onClick={() => submitHandDiscard()}>
-            {handDiscard.label}
-          </Button>
-        </Section>
-      )}
-
-      {specialResearch.visible && (
-        <Section title="Take one card" sub="Or draw an event card.">
+  if (specialResearch.visible)
+    asks.push({
+      title: 'Take one card',
+      sub: 'Or an event card.',
+      buttons: (
+        <>
           <Button
             disabled={!specialResearch.canDecline}
             onClick={() => declineSpecialResearchCard()}
           >
-            Draw an event card
+            Event
           </Button>
           <Button
             primary
             disabled={!specialResearch.canConfirm}
             onClick={() => confirmSpecialResearchCard()}
           >
-            {tidyConsoleLine(specialResearch.confirmLabel)}
+            Take
           </Button>
-        </Section>
-      )}
+        </>
+      ),
+    })
 
-      {tokenCap !== null && <RegroupingTokens cap={tokenCap} />}
+  const stripAsk = slot ? asks[0] : undefined
+  // The open Inventory has its own button for its own step, and covers the board anyway.
+  const floatingAsks = inventoryOpen ? [] : slot ? asks.slice(1) : asks
+  const moreToggle = (inStrip: boolean) =>
+    tier2Available ? (
+      <button
+        type="button"
+        className="live-commands__toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((e) => !e)}
+      >
+        {inStrip ? (expanded ? 'Less' : 'More') : expanded ? 'Fewer options' : 'More options'}
+      </button>
+    ) : null
+  const toggleInStrip = Boolean(stripAsk?.buttons)
 
-      {expanded && common.length > 0 && (
-        <Section title={promptFor(common)?.title} stacked>
-          {common.map((cmd, i) => (
-            <CommandsAreaRow key={`common-${i}`} cmd={cmd} />
-          ))}
-        </Section>
-      )}
+  const panels = [
+    !(canSkipEventCards && showPrompted) && mapToggle && <Fragment key="map">{mapToggle}</Fragment>,
+    ...floatingAsks.map(({ title, sub, buttons }) => (
+      <Section key={title} title={title} sub={sub}>
+        {buttons}
+      </Section>
+    )),
+    eventCardPlan && !mapPick && <EventCardOptionsRow key="event-card" plan={eventCardPlan} />,
+    !inventoryPrompt && showPrompted && promptedNeedsPanel && (
+      <Section key="prompted" title={prompt?.title} sub={prompt?.sub} stacked={prompted.length > 2}>
+        {canSkipEventCards && mapToggle}
+        {promptedRows}
+      </Section>
+    ),
+    decisionGroups.length > 0 && <DecisionPanel key="decisions" groups={decisionGroups} />,
+    tokenCap !== null && <RegroupingTokens key="tokens" cap={tokenCap} />,
+    expanded && common.length > 0 && (
+      <Section key="common" title={promptFor(common)?.title} stacked>
+        {common.map((cmd, i) => (
+          <CommandsAreaRow key={`common-${i}`} cmd={cmd} />
+        ))}
+      </Section>
+    ),
+    !toggleInStrip && tier2Available && <Fragment key="more">{moreToggle(false)}</Fragment>,
+  ].filter(Boolean)
 
-      {tier2Available && (
-        <button
-          type="button"
-          className="live-commands__toggle"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((e) => !e)}
-        >
-          {expanded ? 'Fewer options' : 'More options'}
-        </button>
+  return (
+    <>
+      {slot &&
+        stripAsk &&
+        createPortal(<StripAsk ask={stripAsk} more={toggleInStrip && moreToggle(true)} />, slot)}
+      {panels.length > 0 && (
+        // Marked as an event-card surface: a press in here must not count as a press outside the
+        // selected card, which would drop the selection its buttons are about.
+        <div className="live-commands" {...{ [EVENT_CARD_SURFACE_ATTR]: '' }}>
+          {panels}
+        </div>
       )}
-    </div>
+    </>
   )
 }

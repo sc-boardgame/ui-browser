@@ -66,6 +66,13 @@ export function tidyConsoleLine(line: string): string {
       /^Execution phase began — first to act: (.*)$/,
       'The execution phase began, $1 goes first',
     )
+    .replace(
+      /^Planning phase began — (.*) goes first \(\d+ order placement\(s\) scheduled\)/,
+      'The planning phase began, $1 goes first',
+    )
+    .replace(/^Regrouping phase began(?: — )?/, (m) =>
+      m.endsWith(' ') ? 'The regrouping phase began, ' : 'The regrouping phase began',
+    )
     .replace(/(?:\/a(?:rea )?| area )(\d+)/g, (_m, n: string) => ` area ${Number(n) + 1}`)
     .replace(/\bskirmish (\d+)\b/g, (_m, n: string) => `skirmish ${Number(n) + 1}`)
     .replace(

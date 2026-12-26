@@ -340,15 +340,24 @@ export const DECISION_PANEL_COMMANDS: Readonly<Record<string, string>> = {
  * which gesture. Shown in the Commands area while `legal` offers the type, so a decision that has
  * moved onto the map still says what is owed.
  */
-export const BOARD_GESTURE_HINTS: Readonly<Record<string, string>> = {
-  ChoosePsiDisruptorPlanet:
-    'Psi-Disruptor: click a planet where you have units. Opponents there must retreat.',
-  RetreatFromPsiDisruptor:
-    'Psi-Disruptor: drag one of your units off the planet onto a highlighted area. All your units there retreat with it.',
+export const BOARD_GESTURE_HINTS: Readonly<Record<string, BoardGestureHint>> = {
+  ChoosePsiDisruptorPlanet: {
+    title: 'Psi-Disruptor',
+    sub: 'Choose a planet with your units. Opponents there retreat.',
+  },
+  RetreatFromPsiDisruptor: {
+    title: 'Psi-Disruptor',
+    sub: 'Drag a unit to a lit area. All your units there retreat with it.',
+  },
+}
+
+export interface BoardGestureHint {
+  title: string
+  sub: string
 }
 
 /** The {@link BOARD_GESTURE_HINTS} lines for the types `legal` offers, in table order. */
-export function boardGestureHints(legal: readonly Command[]): string[] {
+export function boardGestureHints(legal: readonly Command[]): BoardGestureHint[] {
   const offered = new Set(legal.map((c) => c['@type']))
   return Object.entries(BOARD_GESTURE_HINTS)
     .filter(([type]) => offered.has(type as CommandType))

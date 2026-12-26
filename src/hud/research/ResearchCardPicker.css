@@ -1,6 +1,6 @@
 .research-card-picker {
   position: fixed;
-  top: calc((var(--hud-safe-top) + 100dvh - var(--card-strip-bottom)) / 2);
+  top: calc((var(--hud-safe-top) + 100dvh - var(--hud-safe-bottom)) / 2);
   left: var(--staging-center);
   transform: translate(-50%, -50%);
   display: flex;
@@ -9,7 +9,7 @@
   gap: 8px;
   width: max-content;
   max-width: var(--card-strip-max-w);
-  max-height: calc(100dvh - var(--hud-safe-top) - var(--card-strip-bottom));
+  max-height: calc(100dvh - var(--hud-safe-top) - var(--hud-safe-bottom));
   box-sizing: border-box;
   padding: 8px 12px 12px;
   background: var(--plate);

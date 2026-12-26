@@ -18,6 +18,11 @@ describe('the payment meters fit the staging panel', () => {
     expect(cssRule(css, '.staging-modal__meter-value')).toMatch(/white-space:\s*nowrap/)
   })
 
+  it('put each number beside its own icon, with a line between the two resources', () => {
+    expect(cssRule(css, '.staging-modal__meter-value')).not.toMatch(/margin-left/)
+    expect(css).toMatch(/\.staging-modal__meter \+ \.staging-modal__meter \{[^}]*border-left:/)
+  })
+
   it('drop the resource name on phones, where the icon says it', () => {
     expect(cssAtRule(css, 'max-height: 479.98px')).toMatch(/\.staging-modal__meter-name/)
   })

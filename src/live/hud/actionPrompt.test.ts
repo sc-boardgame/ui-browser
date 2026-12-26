@@ -1,6 +1,6 @@
 import type { Command, Frame } from 'sc-console/core'
 import { describe, expect, it } from 'vitest'
-import { commandButtonText, inventoryPromptFor, mapPrompt, promptFor } from './actionPrompt'
+import { commandButtonText, inventoryPromptFor, promptFor } from './actionPrompt'
 
 const cmd = (type: string) => ({ '@type': type, player: 'p1' }) as unknown as Command
 const frame = (f: Record<string, unknown>) => f as unknown as Frame
@@ -22,19 +22,9 @@ describe('the action bar’s texts', () => {
 
   it('says how many cards a research order draws', () => {
     expect(commandButtonText(cmd('DrawResearchCombatCards'), 'draw 3 combat cards')).toEqual({
-      label: 'Draw 3 combat cards',
+      label: 'Draw 3 cards',
       primary: true,
     })
-  })
-
-  it('points to the map only on my turn, in the words of the device', () => {
-    const planning = frame({ '@kind': 'PlanningFrame', pending: ['p1', 'p2'] })
-    expect(mapPrompt(planning, 'p1', false)).toBe('Click a planet to place an order')
-    expect(mapPrompt(planning, 'p1', true)).toBe('Tap a planet to place an order')
-    expect(mapPrompt(planning, 'p2', false)).toBeNull()
-    expect(
-      mapPrompt(frame({ '@kind': 'ExecutionFrame', current: 'p1', revealed: null }), 'p1', false),
-    ).toBe('Click an order to reveal')
   })
 
   it('points to the Inventory only for the player who builds', () => {

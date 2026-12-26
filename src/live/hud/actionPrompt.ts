@@ -5,15 +5,25 @@ import { tidyConsoleLine } from './eventLogText'
 export interface ActionPrompt {
   title: string
   sub?: string
+  /** The turn line already says what this is about, with the planet. */
+  inTurnLine?: boolean
 }
 
 /** Titles for the plain "carry on" commands, by the command that offers the way out. */
 const PROMPT: Readonly<Record<string, ActionPrompt>> = {
-  PassMobilizeStep: { title: 'Move your units', sub: 'Drag units and transports.' },
-  DrawResearchCombatCards: { title: 'Research' },
-  PassResearchStep: { title: 'Buy technology', sub: 'Pick it in the Inventory.' },
+  PassMobilizeStep: {
+    title: 'Move your units',
+    sub: 'Drag units and transports.',
+    inTurnLine: true,
+  },
+  DrawResearchCombatCards: { title: 'Research', inTurnLine: true },
+  PassResearchStep: {
+    title: 'Buy technology',
+    sub: 'Pick it in the Inventory.',
+    inTurnLine: true,
+  },
   DeclineEventCards: {
-    title: 'Play an event card',
+    title: 'Event cards',
     sub: 'Pick one, or skip.',
   },
   DeclineBasePlacement: { title: 'Place a base?', sub: 'Tap a lit area.' },
@@ -48,7 +58,8 @@ const BUTTON: Readonly<Record<string, ButtonText>> = {
 }
 
 export function commandButtonText(cmd: Command, fallback: string): ButtonText & { label: string } {
-  return { label: tidyConsoleLine(fallback || cmd['@type']), ...BUTTON[cmd['@type']] }
+  const label = tidyConsoleLine(fallback || cmd['@type']).replace(/^(Draw \d+) combat /, '$1 ')
+  return { label, ...BUTTON[cmd['@type']] }
 }
 
 /** The first command in `PROMPT`'s order that is on offer names the bar. */
@@ -58,31 +69,13 @@ export function promptFor(commands: readonly Command[]): ActionPrompt | null {
   return type ? PROMPT[type]! : null
 }
 
-/** What to do when the answer is a press on the map, so there is no button to show. */
-export function mapPrompt(
-  frame: Frame | undefined,
-  seat: PlayerId | null,
-  touch: boolean,
-): string | null {
-  const press = touch ? 'Tap' : 'Click'
-  switch (frame?.['@kind']) {
-    case 'PlanningFrame':
-      return frame.pending[0] === seat ? `${press} a planet to place an order` : null
-    case 'ExecutionFrame':
-      return frame.current === seat && frame.revealed === null
-        ? `${press} an order to reveal`
-        : null
-    default:
-      return null
-  }
-}
-
 /** The steps you answer in the Inventory. */
 export function inventoryPromptFor(
   frame: Frame | undefined,
   seat: PlayerId | null,
 ): ActionPrompt | null {
-  if (frame?.['@kind'] === 'BuildFrame' && frame.order.owner === seat) return { title: 'Build' }
+  if (frame?.['@kind'] === 'BuildFrame' && frame.order.owner === seat)
+    return { title: 'Build', inTurnLine: true }
   if (
     frame?.['@kind'] === 'ResearchFrame' &&
     frame.step === 'TECHNOLOGY' &&

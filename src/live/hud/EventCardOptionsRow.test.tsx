@@ -186,7 +186,7 @@ function render() {
   })
 }
 
-/** The card's own buttons, without "Back" and "Show map". */
+/** The card's own buttons, without "Back" and "Map". */
 function rows(): HTMLButtonElement[] {
   return [
     ...container.querySelectorAll<HTMLButtonElement>(

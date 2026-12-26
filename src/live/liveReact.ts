@@ -11,7 +11,7 @@ import { useConsoleStore } from '../console/consoleStore'
 import { useLiveStore } from './liveStore'
 import { useUiStore } from '../state/uiStore'
 import { isLiveMode } from './liveMode'
-import { labelCommand, startingForcesRows, topFrame } from 'sc-console/core'
+import { startingForcesRows, topFrame } from 'sc-console/core'
 import type { CommandType, LoggedEvent, ModuleType, PlaceStartingForces } from 'sc-console/core'
 import { cardId, leadershipCardKey } from '../engine/types'
 import type {
@@ -96,6 +96,7 @@ import { liveOrderRevealSignals, pendingRevealFromView } from './projection/orde
 import type { OrderRevealSignal, PendingOrderReveal } from './projection/orderRevealSignal'
 import {
   boardGestureHints,
+  type BoardGestureHint,
   commandsAreaEntries,
   decisionPanelGroups,
   promptedCommandTypes,
@@ -487,7 +488,7 @@ export function useCommandsAreaEntries(): CommandsAreaEntries {
 }
 
 /** The Commands area's board-gesture hints (`commandsArea.ts`'s `BOARD_GESTURE_HINTS`). */
-export function useBoardGestureHints(): string[] {
+export function useBoardGestureHints(): BoardGestureHint[] {
   const live = useIsLiveMode()
   const legal = useLiveStore((s) => s.legal)
   return useMemo(() => (live && legal ? boardGestureHints(legal) : []), [live, legal])
@@ -1323,15 +1324,12 @@ export function useSpecialResearchCards(): { id: CardId; picked: boolean }[] | n
 
 export interface SpecialResearchRow {
   visible: boolean
-  /** Confirm's label: the picked card's own command label, or a prompt to pick one. */
-  confirmLabel: string
   canConfirm: boolean
   canDecline: boolean
 }
 
 const NO_SPECIAL_RESEARCH_ROW: SpecialResearchRow = {
   visible: false,
-  confirmLabel: '',
   canConfirm: false,
   canDecline: false,
 }
@@ -1346,7 +1344,6 @@ export function useSpecialResearchRow(): SpecialResearchRow {
   const command = specialResearchConfirmCommand(choice, picked)
   return {
     visible: true,
-    confirmLabel: command ? labelCommand(command, liveLabelCtx()) : 'pick a card to take to hand',
     canConfirm: command !== null,
     canDecline: choice.drawEventCard !== null,
   }

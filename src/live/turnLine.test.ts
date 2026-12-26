@@ -8,7 +8,11 @@ const player = (id: string, over: Partial<PlayerSummary> = {}) =>
 
 function line(
   frame: Record<string, unknown> | null,
-  { phase = 'EXECUTION', active = null }: { phase?: Phase; active?: string | null } = {},
+  {
+    phase = 'EXECUTION',
+    active = null,
+    touch = false,
+  }: { phase?: Phase; active?: string | null; touch?: boolean } = {},
 ) {
   const found = turnLine({
     phase,
@@ -16,6 +20,7 @@ function line(
     localPlayerId: 'p1',
     frame: frame as unknown as Frame | null,
     planetName: (id) => (id === 'char' ? 'Char' : id),
+    touch,
   })
   return found && `${found.who}: ${found.text}`
 }
@@ -47,10 +52,19 @@ describe('turnLine', () => {
 
   it('counts my orders while planning', () => {
     expect(line(null, { phase: 'PLANNING', active: 'p1' })).toBe(
-      'Your turn: place an order, 3 left',
+      'Your turn: click a planet, 3 orders left',
     )
     expect(line(null, { phase: 'PLANNING', active: 'p2' })).toBe('Jonas: is placing an order')
     expect(ordersLeft(1)).toBe('1 order left')
+  })
+
+  it('says what to press on the map, in the words of the device', () => {
+    const mine = { active: 'p1' }
+    expect(line(null, { ...mine, phase: 'PLANNING', touch: true })).toBe(
+      'Your turn: tap a planet, 3 orders left',
+    )
+    expect(line(null, { ...mine, touch: true })).toBe('Your turn: tap an order to reveal')
+    expect(line(null, mine)).toBe('Your turn: click an order to reveal')
   })
 
   it('names the battle and its step', () => {

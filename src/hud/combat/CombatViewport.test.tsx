@@ -258,18 +258,10 @@ describe('z-index tier source of truth — combat viewport vs. the console panel
     )
   })
 
-  it('the console panel sits one tier ABOVE combat — the fix itself', () => {
-    expect(consoleCss).toMatch(
-      /\.console-panel\s*{[^}]*z-index:\s*calc\(var\(--z-pop-raised\)\s*\+\s*1\)/,
-    )
+  it('the console panel sits ABOVE combat, on its own tier', () => {
+    // hud/top/TopBar.reachability.test.ts compares the tiers' numbers.
+    expect(consoleCss).toMatch(/\.console-panel\s*{[^}]*z-index:\s*var\(--z-console\)/)
     expect(consoleCss).not.toContain('.console-toggle {') // deleted, not merely unstyled
-  })
-
-  it('the console panel stays BELOW --z-pop-blocking — a destructive ConfirmModal still dominates it', () => {
-    // Not a literal number comparison (both sides are `calc` expressions over the same shared
-    // `--z-hud-pop` root) — the relationship pinned here is that no ACTUAL `z-index` declaration
-    // reads `--z-pop-blocking`.
-    expect(consoleCss).not.toMatch(/z-index:\s*(?:var|calc)\([^)]*--z-pop-blocking/)
   })
 })
 

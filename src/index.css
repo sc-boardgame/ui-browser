@@ -102,7 +102,13 @@
      That is accepted deliberately — the button opens a menu, it does not dismiss the dialog or
      act on the game, and `ConfirmModal` disables click-away outright so the question stays until
      answered. */
-  --z-menu: 61;
+  --z-menu: 62;
+  /* The action bar and the event log: over the board and its cards, under every panel. */
+  --z-bar: 30;
+  /* What opens at your finger or reports a failure: the order menu, the retreat list, error messages. */
+  --z-live: 60;
+  /* Under the menu only, so that nothing shows through an open console. */
+  --z-console: 61;
 
   /* bar-aware modal bottom edge --- the one shared var every modal that must clear the bottom
      bar anchors its `bottom` inset to, rather than each guessing its own height: bar height + a

@@ -54,12 +54,10 @@ function menuZ(): number {
   return Number(m![1])
 }
 
-/** `.live-hud-root`'s tier — the layer that was covering the menu at 46, and the highest thing in
- *  the app. Read from its own stylesheet so a change there breaks this rather than the menu. */
-function liveHudZ(): number {
-  const body = ruleBody(css('live/hud/LiveHud.css'), '.live-hud-root')
-  const m = /z-index:\s*(\d+)/.exec(body)
-  expect(m, '.live-hud-root declares no numeric z-index').toBeTruthy()
+/** A tier that index.css gives as a plain number. */
+function tier(name: string): number {
+  const m = new RegExp(`${name}:\\s*(\\d+)`).exec(stripComments(css('index.css')))
+  expect(m, `index.css defines no ${name}`).toBeTruthy()
   return Number(m![1])
 }
 
@@ -88,12 +86,12 @@ describe('the menu button clears every full-screen surface', () => {
   it('sits above the LIVE HUD layer — the one that was still covering it at 46', () => {
     // The third occurrence of this defect, and the reason the menu now has its OWN tier instead
     // of a number picked per surface.
-    expect(menuZ()).toBeGreaterThan(liveHudZ())
+    expect(menuZ()).toBeGreaterThan(tier('--z-live'))
   })
 
   it('is defined FROM the layer it must clear, not as a bare literal in the rule', () => {
     // The property that stops a fourth occurrence: `.hud-topbar__menu` names a token, and the token
-    // is documented against `.live-hud-root`'s tier. A literal in the rule is what let this recur.
+    // is documented in index.css. A literal in the rule is what let this recur.
     expect(ruleBody(css('hud/top/TopBar.css'), '.hud-topbar__menu')).toMatch(
       /z-index:\s*var\(--z-menu\)/,
     )
@@ -125,10 +123,10 @@ describe('the menu button clears every full-screen surface', () => {
     // A small button in the corner floating over the console costs nothing — the panel has its
     // own × to close, and the menu's item is "Open Console", not a toggle, so nothing about the
     // pair is ambiguous.
-    const panel = ruleBody(css('console/ConsolePanel.css'), '.console-panel')
-    const m = /z-index:\s*calc\(var\(--z-pop-raised\)\s*\+\s*(\d+)\)/.exec(panel)
-    expect(m, '.console-panel no longer declares a raised tier').toBeTruthy()
-    expect(menuZ()).toBeGreaterThan(tiers().raised + Number(m![1]))
+    expect(ruleBody(css('console/ConsolePanel.css'), '.console-panel')).toMatch(
+      /z-index:\s*var\(--z-console\)/,
+    )
+    expect(menuZ()).toBeGreaterThan(tier('--z-console'))
   })
 
   it('is hidden on a PHONE while the console is full-screen — and only there', () => {
@@ -144,8 +142,29 @@ describe('the menu button clears every full-screen surface', () => {
   it('DOES now outrank the destructive confirm — the accepted trade-off, asserted not assumed', () => {
     // This row required the opposite: `menuZ < --z-pop-blocking`, so a `<ConfirmModal>` would
     // cover the menu. That is incompatible with "the menu can ALWAYS be opened" once the
-    // covering layer turned out to be `.live-hud-root` at 60 — there is no tier both above 60
+    // covering layer turned out to be the live layer at 60 — there is no tier both above 60
     // and below 50.
     expect(menuZ()).toBeGreaterThan(tiers().blocking)
+  })
+})
+
+describe('messages never show through a panel', () => {
+  const live = css('live/hud/LiveHud.css')
+
+  it('keeps everything of the live layer under the open console', () => {
+    expect(tier('--z-console')).toBeGreaterThan(tier('--z-live'))
+    expect(tier('--z-console')).toBeGreaterThan(tiers().raised! + 1)
+    expect(ruleBody(live, '.live-hud-root')).toMatch(/display:\s*contents/)
+    for (const part of ['.live-chooser', '.live-retreat', '.live-toasts'])
+      expect(ruleBody(live, part), part).toMatch(/z-index:\s*var\(--z-live\)/)
+  })
+
+  it('keeps the action bar and the event log under every panel and dialog', () => {
+    expect(tier('--z-bar')).toBeGreaterThan(tiers().hud!)
+    expect(tier('--z-bar')).toBeLessThan(tiers().hudPop!)
+    expect(ruleBody(live, '.live-event-notices')).toMatch(/z-index:\s*var\(--z-bar\)/)
+    expect(ruleBody(css('live/hud/CommandsArea.css'), '.live-commands')).toMatch(
+      /z-index:\s*var\(--z-bar\)/,
+    )
   })
 })

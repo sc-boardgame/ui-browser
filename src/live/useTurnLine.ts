@@ -4,6 +4,11 @@ import { useLiveStore } from './liveStore'
 import { getLiveSession } from './sessionRegistry'
 import { turnLine, type TurnLine } from './turnLine'
 
+const isTouch = () =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(pointer: coarse)').matches
+
 export function useTurnLine(): TurnLine | null {
   const phase = useGameStore((s) => s.phase)
   const players = useGameStore((s) => s.players)
@@ -16,6 +21,7 @@ export function useTurnLine(): TurnLine | null {
     localPlayerId,
     frame: wireView ? (topFrame(wireView) ?? null) : null,
     planetName: (id) => catalog?.planetName(id) ?? id,
+    touch: isTouch(),
   })
 }
 

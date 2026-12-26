@@ -50,6 +50,14 @@ describe('stagingSpots', () => {
     for (let n = 1; n < 24; n++) expect(size(n + 1)).toBeLessThanOrEqual(size(n))
   })
 
+  it.each(PANELS)('does not blow up a few pieces to fill the %s panel', (_, width, height) => {
+    for (const piece of KINDS) {
+      const [spot] = stagingSpots([piece], width, height)
+      const { width: w, height: h } = pieceOutline(piece)
+      expect(Math.max(w, h) * spot!.scale).toBeLessThan(height * 0.55)
+    }
+  })
+
   it('draws a large unit larger than a small one, but not by its full size', () => {
     const [cruiser, ghost] = stagingSpots(
       [

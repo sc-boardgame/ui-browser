@@ -179,8 +179,8 @@ describe('the hand marking and the button count can never disagree', () => {
 
 describe('handDiscardLabel', () => {
   it('reads X of Y', () => {
-    expect(handDiscardLabel(0, 3)).toBe('Discard 0 of 3')
-    expect(handDiscardLabel(2, 3)).toBe('Discard 2 of 3')
+    expect(handDiscardLabel(0, 3)).toBe('Discard 0/3')
+    expect(handDiscardLabel(2, 3)).toBe('Discard 2/3')
   })
 
   // The overwhelmingly common case is one card over the limit; "1/1 selected cards" reads like a bug.

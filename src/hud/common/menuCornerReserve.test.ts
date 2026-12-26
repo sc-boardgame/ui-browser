@@ -173,6 +173,9 @@ describe('panelRightInset', () => {
     // Every centred panel lands here — `left: '50%'` carries a percentage, `width: 'fit-content'`
     // is not a length — and the sentinel is exactly what they want: no adjustment at all.
     expect(panelRightInset({ left: '50%', width: 'fit-content' })).toBe(RIGHT_UNKNOWN)
+    expect(panelRightInset({ left: 'var(--staging-center)', width: 'fit-content' })).toBe(
+      RIGHT_UNKNOWN,
+    )
     expect(panelRightInset({ top: '50%', left: '50%' })).toBe(RIGHT_UNKNOWN)
     expect(panelRightInset({ right: 'auto', left: '1vw', width: 'auto' })).toBe(RIGHT_UNKNOWN)
     expect(panelRightInset(undefined)).toBe(RIGHT_UNKNOWN)

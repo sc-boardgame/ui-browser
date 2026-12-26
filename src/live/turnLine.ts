@@ -18,6 +18,7 @@ export interface TurnLineInput {
   /** The frame on top of the engine's flow stack; null in the sample game. */
   frame: Frame | null
   planetName: (enginePlanetId: string) => string
+  touch: boolean
 }
 
 const BUILD_STEP: Record<string, string> = {
@@ -26,7 +27,7 @@ const BUILD_STEP: Record<string, string> = {
   BASE: 'base',
 }
 const RESEARCH_STEP: Record<string, string> = {
-  COMBAT_CARDS: 'draw combat cards',
+  COMBAT_CARDS: 'draw cards',
   TECHNOLOGY: 'buy technology',
   SPECIAL_CAPABILITY: 'use the special order',
 }
@@ -63,6 +64,7 @@ export function turnLine({
   localPlayerId,
   frame,
   planetName,
+  touch,
 }: TurnLineInput): TurnLine | null {
   const byId = (id: string | null | undefined) => players.find((p) => p.id === id) ?? null
   const line = (player: PlayerSummary | null, you: string, they: string): TurnLine | null => {
@@ -76,6 +78,7 @@ export function turnLine({
     who,
     text,
   })
+  const press = touch ? 'tap' : 'click'
   const active = players.find((p) => p.isActive) ?? null
 
   const isSpecial = frame !== null && 'order' in frame && frame.order.special
@@ -146,10 +149,10 @@ export function turnLine({
   if (phase === 'PLANNING')
     return line(
       active,
-      `place an order, ${active?.ordersRemaining ?? 0} left`,
+      `${press} a planet, ${ordersLeft(active?.ordersRemaining ?? 0)}`,
       'is placing an order',
     )
   if (phase === 'EXECUTION')
-    return line(active, 'reveal an order', 'is choosing an order to reveal')
+    return line(active, `${press} an order to reveal`, 'is choosing an order to reveal')
   return line(active, 'make your choice', 'is choosing')
 }
