@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { usePlayerNamesStore } from '../state/playerNames'
 import type { FmtCtx, LoggedEvent, RedactedEvent } from 'sc-console/core'
 import {
   BUG_REPORT_TEXT_MAX,
@@ -90,6 +91,21 @@ describe('buildEventLogLines', () => {
     // Exact seq padding (padSeq pads to width 5, matching EventFeed's own rendering).
     expect(lines[0]).toMatch(/^ {4}1 /)
     expect(lines[1]).toMatch(/^ {3}12 /)
+  })
+
+  it('names seats, never people: reports are published', () => {
+    usePlayerNamesStore.setState({ names: { player1: 'Ada', player2: 'Bo' } })
+    const events = [
+      { '@kind': 'WorkerDestroyed', player: 'player1' },
+      { '@kind': 'PreemptiveActionDeclined', player: 'player2' },
+    ] as RedactedEvent[]
+    const lines = buildEventLogLines(
+      events.map((event, seq) => ({ seq, receivedAt: 0, event })),
+      { viewer: null },
+    )
+    expect(lines.join('\n')).toMatch(/player1[\s\S]*player2/)
+    expect(lines.join('\n')).not.toMatch(/Ada|Bo\b/)
+    usePlayerNamesStore.setState({ names: {} })
   })
 
   it('is empty for an empty tail', () => {

@@ -18,7 +18,8 @@
  * is new is that the manager can now hand over all of them in a single navigation instead of
  * needing one tab per seat, each racing the others' write to the same `localStorage` key.
  *
- * and nothing else — the query string is empty and MUST stay empty. A fragment is never sent to a
+ * plus an optional `n=<base64url(url)>`, where the players' names can be read. The query string is
+ * empty and MUST stay empty. A fragment is never sent to a
  * server, so the seat token appears in no access log, no `Referer` and no OpenShift Route log.
  * That property is the entire reason the handoff is shaped this way; moving any of `b`/`t`/`p`
  * into the query would quietly hand a bearer credential to every proxy on the path.
@@ -72,6 +73,8 @@ export interface JoinSeat {
 export interface JoinHandoffSet {
   baseUrl: string
   seats: JoinSeat[]
+  /** Where to read the players' names. Absent from an older manager's links. */
+  namesUrl?: string
 }
 
 export type JoinParseSet =
@@ -188,7 +191,9 @@ export function parseJoinFragmentSet(fragment: string): JoinParseSet {
     seats.push({ player, token })
   }
 
-  return { ok: true, handoff: { baseUrl, seats } }
+  // Names are decoration: an unreadable address costs the names, not the game.
+  const namesUrl = normalizeBaseUrl(decodeBase64Url(params.get('n') ?? '') ?? '')
+  return { ok: true, handoff: { baseUrl, seats, ...(namesUrl === null ? {} : { namesUrl }) } }
 }
 
 /**
@@ -241,7 +246,11 @@ export function mergeJoinHandoffSet(conn: ConsoleConnection, h: JoinHandoffSet):
     // least one (`parseJoinFragmentSet` rejects an empty set), so this is never undefined.
     activeSeat: arriving[0]!.player,
   }
-  if (!sameGame) delete merged.adminToken
+  if (!sameGame) {
+    delete merged.adminToken
+    delete merged.namesUrl
+  }
+  if (h.namesUrl !== undefined) merged.namesUrl = h.namesUrl
   return merged
 }
 

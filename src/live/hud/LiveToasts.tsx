@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useLiveToastStore, type LiveToast } from './liveToasts'
+import { namePlayers } from '../../state/playerNames'
 import './LiveHud.css'
 
 const DISMISS_MS = 6000
@@ -27,7 +28,7 @@ function ToastItem({ toast, onDismiss }: { toast: LiveToast; onDismiss: (id: num
       <AlertIcon />
       <div>
         {toast.lines.map((line, i) => (
-          <div key={i}>{line}</div>
+          <div key={i}>{namePlayers(line)}</div>
         ))}
       </div>
       <button type="button" className="live-toast__button" aria-label="Dismiss" onClick={() => onDismiss(toast.id)}>

@@ -51,6 +51,7 @@ import { LeadershipCard } from './LeadershipCard'
 import { PickerBar } from './PickerBar'
 import { PickerHeader } from './PickerHeader'
 import { SUBMIT_GUARD_MS } from './FactionSelect'
+import { playerNameFrom, usePlayerNamesStore } from '../../state/playerNames'
 
 const NO_OFFERED_CHOICES: ReadonlyMap<string, readonly OfferedResolutionChoice[]> = new Map()
 
@@ -88,6 +89,7 @@ export function LeadershipSelect({
   offeredChoices = NO_OFFERED_CHOICES,
   onCommit,
 }: LeadershipSelectProps) {
+  const names = usePlayerNamesStore((s) => s.names)
   const [pointed, setPointed] = useState<string | null>(null)
   /** The one card open in the enlarged "read" view, if any (`LeadershipCard`'s `reading`). */
   const [reading, setReading] = useState<string | null>(null)
@@ -221,7 +223,7 @@ export function LeadershipSelect({
           >
             <span className="leadership-select__seat-card">{seatCard(seat)}</span>
             <span className="leadership-select__seat-text">
-              <span className="leadership-select__seat-name">{seat.player}</span>
+              <span className="leadership-select__seat-name">{playerNameFrom(names, seat.player)}</span>
               <span className="leadership-select__seat-state">
                 {seat.committed ? 'Has chosen' : 'Choosing'}
               </span>

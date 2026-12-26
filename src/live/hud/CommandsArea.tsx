@@ -47,6 +47,7 @@ import { useEventCardPlayStore } from './eventCardPlayStore'
 import { EVENT_CARD_SURFACE_ATTR } from './eventCardSurfaces'
 import { tidyConsoleLine } from './eventLogText'
 import { ResourceTokenSplit } from './ResourceTokenSplit'
+import { namePlayers } from '../../state/playerNames'
 import './CommandsArea.css'
 
 /** One request for an answer: a title, a line of help, and the buttons. `stacked` puts the buttons
@@ -89,7 +90,7 @@ function CommandRow({ cmd }: { cmd: Command }) {
   const { label, primary } = commandButtonText(cmd, labelCommand(cmd, liveLabelCtx()))
   return (
     <Button primary={primary} onClick={() => void submitAndReport(cmd)}>
-      {label}
+      {namePlayers(label)}
     </Button>
   )
 }
@@ -120,7 +121,7 @@ function StrategyCardSetRow({ cmd }: { cmd: UseSpecializedStrategy }) {
   if (!open) {
     return (
       <Button primary onClick={() => setOpen(true)}>
-        {commandButtonText(cmd, labelCommand(cmd, labelCtx)).label}
+        {namePlayers(commandButtonText(cmd, labelCommand(cmd, labelCtx)).label)}
       </Button>
     )
   }
@@ -182,7 +183,7 @@ function DecisionPanel({ groups }: { groups: DecisionPanelGroup[] }) {
           <div className="live-commands__title live-commands__decision-title">{g.title}</div>
           {g.candidates.map((cmd, i) => (
             <Button key={`${g.title}-${i}`} onClick={() => void submitAndReport(cmd)}>
-              {tidyConsoleLine(labelCommand(cmd, labelCtx) || cmd['@type'])}
+              {namePlayers(tidyConsoleLine(labelCommand(cmd, labelCtx) || cmd['@type']))}
             </Button>
           ))}
         </div>

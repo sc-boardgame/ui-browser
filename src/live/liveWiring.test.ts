@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameSession, type Command, type PlayerView } from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
+import { usePlayerNamesStore } from '../state/playerNames'
 import { useLiveStore } from './liveStore'
 import { wireLive } from './liveWiring'
 import { projectView } from './projection/projectView'
@@ -185,6 +186,25 @@ describe('wireLive: initial pickup', () => {
 
     expect(seedSpy).not.toHaveBeenCalled()
     unsubscribe()
+  })
+})
+
+describe('wireLive: player names', () => {
+  it('puts a name on the board as soon as it is known, without waiting for a move', async () => {
+    const { session } = makeSession()
+    useConsoleStore.setState({ activeSeat: 'raynor', mapLive: true, view: wireView(2), viewSeq: 1 })
+    const unsubscribe = wireLive(session)
+    await flushMicrotasks()
+
+    usePlayerNamesStore.setState({ names: { kerrigan: 'Ada' } })
+    await flushMicrotasks()
+    const { players } = useGameStore.getState()
+    expect(players.map((p) => [p.name, p.leader])).toEqual([
+      ['raynor', 'Jim Raynor'],
+      ['Ada', 'Queen of Blades'],
+    ])
+    unsubscribe()
+    usePlayerNamesStore.setState({ names: {} })
   })
 })
 

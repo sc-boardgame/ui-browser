@@ -62,6 +62,8 @@ export interface ConsoleConnection {
   baseUrl: string
   seats: ConsoleSeat[]
   adminToken?: string
+  /** Where the manager lists the names of this game's players. Not a secret. */
+  namesUrl?: string
   /** The last active seat's player name — restored on mount via `restoreConnection`
    *  (sessionActions.ts) once its seat token has been re-added. Not a secret. */
   activeSeat?: string
@@ -105,6 +107,7 @@ function coerce(raw: unknown): ConsoleConnection {
   if (typeof obj.adminToken === 'string' && obj.adminToken.length > 0) {
     base.adminToken = obj.adminToken
   }
+  if (typeof obj.namesUrl === 'string') base.namesUrl = obj.namesUrl
   if (typeof obj.activeSeat === 'string' && obj.activeSeat.length > 0) {
     base.activeSeat = obj.activeSeat
   }
@@ -174,6 +177,7 @@ export function redactConnection(conn: ConsoleConnection): {
   baseUrl: string
   seats: { player?: string; token: string }[]
   adminToken?: string
+  namesUrl?: string
   activeSeat?: string
   hotseat?: boolean
   open?: boolean
@@ -186,6 +190,7 @@ export function redactConnection(conn: ConsoleConnection): {
   if (conn.adminToken !== undefined) out.adminToken = mask(conn.adminToken)
   // Not secrets — passed through verbatim so a redacted dump stays a complete, safe-to-log
   // projection of the connection.
+  if (conn.namesUrl !== undefined) out.namesUrl = conn.namesUrl
   if (conn.activeSeat !== undefined) out.activeSeat = conn.activeSeat
   if (conn.hotseat !== undefined) out.hotseat = conn.hotseat
   if (conn.open !== undefined) out.open = conn.open

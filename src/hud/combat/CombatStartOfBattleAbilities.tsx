@@ -76,6 +76,7 @@ import { useStartOfBattleAbilities } from '../../live/liveReact'
 import { useStartOfBattleAbilityStore } from '../../live/hud/startOfBattleAbilityStore'
 import { startOfBattleCardWidthPx } from './combatAbilityCardLayout'
 import type { StartOfBattleAbilityCard } from '../../live/startOfBattleAbilities'
+import { namePlayers } from '../../state/playerNames'
 import './CombatStartOfBattleAbilities.css'
 
 /**
@@ -201,7 +202,7 @@ export function CombatStartOfBattleAbilities() {
                     text is the console's own `labelCommand` string, never one written here, so the
                     two surfaces can never describe the same command differently. */}
                 {offer.detail !== null && (
-                  <div className="hud-combat-sob__detail">{offer.detail}</div>
+                  <div className="hud-combat-sob__detail">{namePlayers(offer.detail)}</div>
                 )}
               </div>
             ))}

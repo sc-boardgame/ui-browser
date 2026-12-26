@@ -78,6 +78,15 @@ export const SLUG_BY_FACTION: Record<Faction, LeaderSlug> = {
   TASSADAR: 'tassadar',
 }
 
+export const LEADER_NAME_BY_FACTION: Record<Faction, string> = {
+  RAYNOR: 'Jim Raynor',
+  MENGSK: 'Arcturus Mengsk',
+  KERRIGAN: 'Queen of Blades',
+  OVERMIND: 'The Overmind',
+  ALDARIS: 'Aldaris',
+  TASSADAR: 'Tassadar',
+}
+
 /** Faction colors — reuse `PLAYER_COLORS` entries directly so the two palettes never drift. */
 export const FACTION_COLOR_BY_SLUG: Record<LeaderSlug, string> = {
   jimraynor: PLAYER_COLORS[1], // blue

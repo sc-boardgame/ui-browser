@@ -41,6 +41,7 @@ import {
   retreatForSelection,
   useRetreatPickerStore,
 } from './retreatPickerStore'
+import { namePlayers } from '../../state/playerNames'
 import './LiveHud.css'
 import './CommandsArea.css'
 
@@ -106,7 +107,7 @@ export function RetreatPicker() {
             return (
               <label className="live-retreat__row" key={key}>
                 <input type="checkbox" checked={selected.has(key)} onChange={() => toggle(key)} />
-                <span>{c.label}</span>
+                <span>{namePlayers(c.label)}</span>
               </label>
             )
           })}

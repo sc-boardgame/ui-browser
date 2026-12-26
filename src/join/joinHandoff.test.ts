@@ -280,4 +280,29 @@ describe('mergeJoinHandoffSet — the hotseat merge', () => {
     expect(merged.seats).toEqual(set.seats)
     expect(merged.adminToken).toBeUndefined()
   })
+
+  it("takes the names' address from the link, and drops the previous game's", () => {
+    const namesUrl = 'https://hub.example.com/api/sessions/g/players'
+    const joined = mergeJoinHandoffSet({ baseUrl: '', seats: [] }, { ...set, namesUrl })
+    expect(joined.namesUrl).toBe(namesUrl)
+    // The same game through an older link keeps it; another game does not.
+    expect(mergeJoinHandoffSet(joined, set).namesUrl).toBe(namesUrl)
+    expect(mergeJoinHandoffSet({ ...joined, baseUrl: 'https://other.example.com' }, set).namesUrl).toBeUndefined()
+  })
+})
+
+describe("parseJoinFragmentSet — the address of the players' names", () => {
+  const link = (n: string) => `#b=${btoa(BASE)}&t=${TOKEN}&p=player1&n=${n}`
+  const namesUrlIn = (n: string) => {
+    const parsed = parseJoinFragmentSet(link(n))
+    return parsed.ok ? parsed.handoff.namesUrl : 'rejected'
+  }
+
+  it('is read when it is a web address, and never costs the seat otherwise', () => {
+    const url = 'https://hub.example.com/api/sessions/g/players'
+    expect(namesUrlIn(btoa(url).replace(/=+$/, ''))).toBe(url)
+    expect(namesUrlIn('')).toBeUndefined()
+    expect(namesUrlIn('%%%')).toBeUndefined()
+    expect(namesUrlIn(btoa('javascript:alert(1)').replace(/=+$/, ''))).toBeUndefined()
+  })
 })

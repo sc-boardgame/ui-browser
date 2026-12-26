@@ -31,6 +31,7 @@ import { combatCardPlacementSide } from './combatDrop'
 import { battleTask, battleWait } from './combatTask'
 import type { Task } from './combatTask'
 import type { CombatBattleSide, CombatBattleStep, CombatState } from './combatTypes'
+import { namePlayers } from '../../state/playerNames'
 import './CombatCommands.css'
 
 const CONFIRMED_STEPS: ReadonlySet<CombatBattleStep> = new Set([
@@ -217,7 +218,7 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
                   className="combat-commands__option"
                   onClick={() => void submitCombatDecision(o.command)}
                 >
-                  {tidyConsoleLine(o.label)}
+                  {namePlayers(tidyConsoleLine(o.label))}
                 </Button>
               ))}
             </div>

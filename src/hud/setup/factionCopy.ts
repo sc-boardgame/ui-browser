@@ -1,4 +1,4 @@
-import type { Faction } from '../../state/factions'
+import { LEADER_NAME_BY_FACTION, type Faction } from '../../state/factions'
 
 /** Hand-authored UI copy — NOT game data and never consulted by a gesture, matcher, or legality
  *  check (iteration7 README decision D4). The catalog carries starting units/workers/transports
@@ -23,32 +23,32 @@ const PROTOSS_SHIELDS = {
 
 export const FACTION_COPY: Record<Faction, FactionCopy> = {
   MENGSK: {
-    leaderName: 'Arcturus Mengsk',
+    leaderName: LEADER_NAME_BY_FACTION.MENGSK,
     blurb: 'Terran Dominion emperor, commanding disciplined marines and mechanized armor to crush all rivals.',
     ...TERRAN_LIFTOFF,
   },
   RAYNOR: {
-    leaderName: 'Jim Raynor',
+    leaderName: LEADER_NAME_BY_FACTION.RAYNOR,
     blurb: "Renegade commander of Raynor's Raiders, fighting the Dominion with grit and guerrilla tactics.",
     ...TERRAN_LIFTOFF,
   },
   OVERMIND: {
-    leaderName: 'The Overmind',
+    leaderName: LEADER_NAME_BY_FACTION.OVERMIND,
     blurb: "The Zerg Swarm's ancient hive-mind, consuming worlds with endless waves of bio-engineered horrors.",
     ...ZERG_HEALING,
   },
   KERRIGAN: {
-    leaderName: 'Queen of Blades',
+    leaderName: LEADER_NAME_BY_FACTION.KERRIGAN,
     blurb: 'The infested former Ghost, leading her own zerg broods with cunning, ferocity, and vengeance.',
     ...ZERG_HEALING,
   },
   TASSADAR: {
-    leaderName: 'Tassadar',
+    leaderName: LEADER_NAME_BY_FACTION.TASSADAR,
     blurb: 'Protoss Executor wielding psionic power and high templar wisdom to defend his people.',
     ...PROTOSS_SHIELDS,
   },
   ALDARIS: {
-    leaderName: 'Aldaris',
+    leaderName: LEADER_NAME_BY_FACTION.ALDARIS,
     blurb: "Protoss Judicator upholding the Conclave's traditions with zealous, unwavering discipline.",
     ...PROTOSS_SHIELDS,
   },

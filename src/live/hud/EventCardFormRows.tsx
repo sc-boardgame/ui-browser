@@ -25,6 +25,7 @@ import type {
   LeadershipFormCard,
   RelocateUnitsForm,
 } from '../eventCardPlay'
+import { namePlayers } from '../../state/playerNames'
 
 interface AreaRef {
   planet: PlanetId
@@ -53,7 +54,7 @@ function Chip({
       disabled={disabled}
       onClick={onClick}
     >
-      {label}
+      {namePlayers(label)}
     </button>
   )
 }
@@ -97,7 +98,7 @@ function ConfirmRow({
         if (command) void submitEventCardOption(command)
       }}
     >
-      {label}
+      {namePlayers(label)}
     </button>
   )
 }
@@ -227,7 +228,7 @@ export function ExecuteLeadershipCardFormRows({ form }: { form: ExecuteLeadershi
               return (
                 <Chip
                   key={idKey(f.id)}
-                  label={f.label}
+                  label={namePlayers(f.label)}
                   selected={selected}
                   onClick={() => setFigure(selected ? null : f.id)}
                 />

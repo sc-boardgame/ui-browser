@@ -48,7 +48,9 @@ import type { GameSession, PlayerView } from 'sc-console/core'
 import type { ConsoleStore } from '../console/consoleStore'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
+import { usePlayerNamesStore } from '../state/playerNames'
 import { useLiveStore } from './liveStore'
+import { startPlayerNamesFeed } from './playerNamesFeed'
 import { getLiveSession, setLiveSession } from './sessionRegistry'
 import { isLiveMode } from './liveMode'
 import { legalCacheBelongsToAnotherSeat, shouldRefetchLegal } from './legalCache'
@@ -156,7 +158,7 @@ export function wireLive(session: GameSession): () => void {
     try {
       const catalog = await session.loadCatalog()
       if (closed || run !== projectionRun) return
-      const { view, index } = projectView(wireView, catalog)
+      const { view, index } = projectView(wireView, catalog, usePlayerNamesStore.getState().names)
       useLiveStore.getState().setProjection(wireView, index)
       // The catalog names no ruleset; the view does.
       useGameStore.getState().seed(view, projectCatalog(catalog, wireView.state.ruleset.broodWar))
@@ -215,6 +217,14 @@ export function wireLive(session: GameSession): () => void {
     void project(state.view)
   }
 
+  const stopNamesFeed = startPlayerNamesFeed()
+  // A name that arrives between two moves goes on the board at once.
+  const unsubscribeNames = usePlayerNamesStore.subscribe(() => {
+    const { activeSeat, mapLive, view } = useConsoleStore.getState()
+    if (appliedView !== null && appliedView.seat === activeSeat && view && isLiveMode({ activeSeat, mapLive }))
+      void project(view)
+  })
+
   const unsubscribe = useConsoleStore.subscribe(evaluate)
   evaluate(useConsoleStore.getState()) // catch a session that's already live at wiring time
   return () => {
@@ -222,6 +232,8 @@ export function wireLive(session: GameSession): () => void {
     clearTimeout(retryTimer)
     clearTimeout(legalRetryTimer)
     unsubscribe()
+    unsubscribeNames()
+    stopNamesFeed()
     // Only clear if we're still the current session (a new `connect()` may have re-wired first).
     if (getLiveSession() === session) setLiveSession(null)
   }

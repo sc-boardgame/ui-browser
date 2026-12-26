@@ -277,6 +277,14 @@ describe('connectionConfig no token leakage', () => {
     expect(red.adminToken).toBe('***cret')
   })
 
+  it("keeps the names' address across a save and load", () => {
+    const store = memoryStore()
+    const namesUrl = 'https://hub.example.com/api/sessions/g/players'
+    saveConnection({ ...conn, namesUrl }, store)
+    expect(loadConnection(store).namesUrl).toBe(namesUrl)
+    expect(redactConnection({ ...conn, namesUrl }).namesUrl).toBe(namesUrl)
+  })
+
   it('redactConnection passes activeSeat/hotseat/open/mapLive through verbatim (not secrets)', () => {
     const red = redactConnection({ ...conn, activeSeat: 'player1', hotseat: true, open: false, mapLive: false })
     expect(red.activeSeat).toBe('player1')

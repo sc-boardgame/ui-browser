@@ -53,8 +53,9 @@ import type {
   UnitDefId,
 } from '../../engine/types'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
-import { SLUG_BY_FACTION } from '../../state/factions'
+import { LEADER_NAME_BY_FACTION, SLUG_BY_FACTION } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
+import { playerNameFrom, type PlayerNames } from '../../state/playerNames'
 import { deriveGalaxyLayout, zAxisSnapId } from './galaxyLayout'
 import type { GalaxyLayout } from './galaxyLayout'
 import { projectBattleIndex } from './projectBattle'
@@ -467,7 +468,11 @@ function projectPlayerResources(
   return byPlayer
 }
 
-export function projectView(wire: WirePlayerView, catalog: CatalogIndex): ProjectionResult {
+export function projectView(
+  wire: WirePlayerView,
+  catalog: CatalogIndex,
+  names: PlayerNames = {},
+): ProjectionResult {
   const state = wire.state
 
   // ── galaxy layout (geometry) from the routes + placed planets ────────────────
@@ -847,8 +852,8 @@ export function projectView(wire: WirePlayerView, catalog: CatalogIndex): Projec
     for (const entry of p?.moduleCounts ?? []) moduleCounts[entry.key] = entry.value
     return {
       id: playerId(pid),
-      name: pid, // the PlayerId IS the leader string (doc 01 §1.4)
-      leader: pid,
+      name: playerNameFrom(names, pid),
+      leader: faction ? LEADER_NAME_BY_FACTION[faction] : '',
       race: faction ? (FACTION_RACE[faction].toLowerCase() as UiRace) : 'terran',
       colorIndex: i, // turn-order position, stable across seats (doc 01 §1.4)
       conquestPoints: p?.conquestPoints ?? 0,

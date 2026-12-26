@@ -18,6 +18,7 @@ import type { EngineClient } from '../engine/engineClient'
 import type { Catalog as UiCatalog, Command, Event, PlayerView as UiPlayerView } from '../engine/types'
 import { projectCatalog } from './projection/projectCatalog'
 import { projectView } from './projection/projectView'
+import { usePlayerNamesStore } from '../state/playerNames'
 import { useLiveStore } from './liveStore'
 
 export class SessionEngineClient implements EngineClient {
@@ -52,7 +53,7 @@ export class SessionEngineClient implements EngineClient {
       this.session.view(),
       this.session.loadCatalog(),
     ])
-    const { view, index } = projectView(wire, catalog)
+    const { view, index } = projectView(wire, catalog, usePlayerNamesStore.getState().names)
     useLiveStore.getState().setProjection(wire, index)
     return view
   }

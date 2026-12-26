@@ -28,6 +28,7 @@ vi.mock('sc-console/core', async (importOriginal) => {
 vi.mock('../sessionRegistry', () => ({ getLiveSession: () => ({ catalog: undefined }) }))
 
 import { useConsoleStore } from '../../console/consoleStore'
+import { usePlayerNamesStore } from '../../state/playerNames'
 import { NOTICE_DISMISS_MS, useEventNoticeStore } from './eventNotices'
 import { EventNotices } from './EventNotices'
 
@@ -70,6 +71,18 @@ afterEach(() => {
   container.remove()
   useEventNoticeStore.getState().clear()
   useConsoleStore.setState({ eventTail: [] })
+})
+
+describe('EventNotices: player names', () => {
+  it("shows a seat under its player's name", () => {
+    mount()
+    act(() => {
+      usePlayerNamesStore.setState({ names: { player2: 'Ada' } })
+      useEventNoticeStore.getState().push('Player2 took a base from player1', 'player2')
+    })
+    expect(shown()).toEqual(['Ada took a base from Player 1'])
+    act(() => usePlayerNamesStore.setState({ names: {} }))
+  })
 })
 
 describe('EventNotices — only events that arrive AFTER mounting are announced', () => {

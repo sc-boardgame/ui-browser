@@ -39,7 +39,7 @@ describe('projectView — players', () => {
       isActive: true, // ExecutionFrame.current = raynor
       heroArt: '/assets/heroes/jimraynor.png',
       name: 'raynor',
-      leader: 'raynor',
+      leader: 'Jim Raynor',
     })
     expect(kerrigan).toMatchObject({
       colorIndex: 1,

@@ -159,7 +159,9 @@ export function ConsoleProvider({ children, client, streamFactory }: ConsoleProv
           restoreLoopRef.current?.stop()
           sessionRef.current?.close()
           const conn = loadConnection()
-          saveConnection({ ...conn, baseUrl })
+          // The names belong to the game that was joined, not to one typed in by hand.
+          const namesUrl = baseUrl === conn.baseUrl ? conn.namesUrl : undefined
+          saveConnection({ ...conn, baseUrl, namesUrl })
           useConsoleStore.setState({
             baseUrl,
             seats: [],

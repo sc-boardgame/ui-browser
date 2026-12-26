@@ -16,6 +16,7 @@ import { useChooserStore, type ChooserRequest } from './chooserStore'
 import { liveLabelCtx, submitChosen } from '../liveGestures'
 import { tidyConsoleLine } from './eventLogText'
 import { useTapSafeActivation } from './tapActivation'
+import { namePlayers } from '../../state/playerNames'
 import './LiveHud.css'
 
 /** Gap kept between the menu and the screen edge. */
@@ -124,7 +125,7 @@ function OrderMenu({ orders, request }: { orders: PlaceOrder[]; request: Chooser
         <div className="order-menu__order">
           <ChooserRow
             className="live-chooser__row order-menu__pick"
-            aria-label={tidyConsoleLine(defend.label)}
+            aria-label={namePlayers(tidyConsoleLine(defend.label))}
             onActivate={() => {
               close()
               defend.onPick()
@@ -212,7 +213,7 @@ export function CommandChooser() {
         <div className="live-chooser__list">
           {request.candidates.map((cmd, i) => (
             <ChooserRow key={`cmd-${i}`} className="live-chooser__row" onActivate={() => submitChosen(cmd)}>
-              {ROW_LABEL[cmd['@type']] ?? tidyConsoleLine(labelCommand(cmd, labelCtx))}
+              {ROW_LABEL[cmd['@type']] ?? namePlayers(tidyConsoleLine(labelCommand(cmd, labelCtx)))}
             </ChooserRow>
           ))}
           {request.extraRows?.map((row, i) => (
@@ -224,7 +225,7 @@ export function CommandChooser() {
                 row.onPick()
               }}
             >
-              {tidyConsoleLine(row.label)}
+              {namePlayers(tidyConsoleLine(row.label))}
             </ChooserRow>
           ))}
         </div>

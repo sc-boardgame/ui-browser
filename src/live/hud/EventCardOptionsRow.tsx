@@ -134,6 +134,7 @@ import { useEventCardPlayStore } from './eventCardPlayStore'
 import { useEventCardComposeStore } from './eventCardComposeStore'
 import { tidyConsoleLine } from './eventLogText'
 import { ExecuteLeadershipCardFormRows, RelocateUnitsFormRows } from './EventCardFormRows'
+import { namePlayers } from '../../state/playerNames'
 import './EventCardOptionsRow.css'
 
 /** [Iteration 12, M1] The way back — see `LABEL_CANCEL_TARGETING`'s own header. Clearing the tray
@@ -254,7 +255,7 @@ function OptionButton({ option, name }: { option: EventCardPlayOption; name: str
       className="live-commands__row"
       onClick={() => void submitEventCardOption(option.command)}
     >
-      {optionText(option.label, name)}
+      {namePlayers(optionText(option.label, name))}
     </button>
   )
 }
@@ -291,7 +292,7 @@ function PlanRows({ plan, name }: { plan: Exclude<EventCardPlayPlan, { kind: 'co
               className="live-commands__row"
               onClick={() => useEventCardComposeStore.getState().setBranch(option.kind, option.model)}
             >
-              {optionText(option.label, name)}
+              {namePlayers(optionText(option.label, name))}
             </button>
           ))}
           <ConfirmTransportRelocateRow />

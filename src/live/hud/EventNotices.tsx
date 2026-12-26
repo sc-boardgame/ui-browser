@@ -42,6 +42,7 @@ import { useGameStore } from '../../state/gameStore'
 import { getLiveSession } from '../sessionRegistry'
 import { eventLogText } from './eventLogText'
 import { NOTICE_DISMISS_MS, useEventNoticeStore, type EventNotice } from './eventNotices'
+import { namePlayers } from '../../state/playerNames'
 import './LiveHud.css'
 
 /** Presentational only — the expiry timer is the QUEUE's, not the item's. See `useDrainOldest`. */
@@ -52,7 +53,7 @@ function NoticeItem({ notice }: { notice: EventNotice }) {
   return (
     <div className="live-event-notice" role="status">
       {badge ? <img src={badge} alt="" draggable={false} /> : null}
-      <span>{notice.text}</span>
+      <span>{namePlayers(notice.text)}</span>
     </div>
   )
 }
