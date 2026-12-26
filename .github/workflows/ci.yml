@@ -67,7 +67,7 @@ jobs:
     if: ${{ github.server_url == 'https://github.com' }}
     steps:
       - name: Checkout ui-browser
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: ui-browser
           # Shallow on purpose: the committed `public/assets` make this a ~900 MB repository, and
@@ -103,7 +103,7 @@ jobs:
           echo "ui-console: \`${REPO}\` @ \`${REF}\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Checkout ui-console (sibling dependency)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ steps.console.outputs.REPO }}
           ref: ${{ steps.console.outputs.REF }}
@@ -112,11 +112,11 @@ jobs:
           fetch-depth: 1
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           # The runtime the deployed image builds with (ui-browser/Dockerfile's build stage), so
           # verify cannot pass on a Node the release build never sees.
-          node-version: '24'
+          node-version: '26'
           cache: npm
           cache-dependency-path: |
             ui-browser/package-lock.json

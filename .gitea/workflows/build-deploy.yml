@@ -68,10 +68,10 @@ jobs:
     #     flaky path entirely.
     #   * It is the exact runtime the image builds with, so verify cannot pass on a Node that
     #     the release build never sees.
-    # `node:24-bookworm`, not `-slim`: the slim variant ships no git, and actions/checkout needs
+    # `node:26-bookworm`, not `-slim`: the slim variant ships no git, and actions/checkout needs
     # it.
     container:
-      image: node:24-bookworm
+      image: node:26-bookworm
     steps:
       - name: Checkout ui-browser
         uses: actions/checkout@v4

@@ -2,7 +2,7 @@
 
 Read [`README.md`](README.md) and [`docs/`](docs). The client embeds [ui-console](https://github.com/sc-boardgame/ui-console) at the revision pinned in [`.console-ref`](.console-ref).
 
-Node.js 24.
+Node.js 26.
 
 ```sh
 npm ci

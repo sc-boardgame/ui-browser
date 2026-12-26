@@ -348,7 +348,7 @@ Every one of these cost a failed pipeline run on `gitea.apps.example.com`:
 - **The runner's egress to GitHub is unreliable.** `actions/setup-node` downloads Node from
   GitHub releases and stalled for 20+ minutes (a 6-minute request timeout, a retry, then a hung
   socket to a GitHub CDN address). Docker Hub pulls are healthy, so the verify job runs inside
-  `node:24-bookworm` instead. Avoid any action that fetches a release asset from GitHub.
+  `node:26-bookworm` instead. Avoid any action that fetches a release asset from GitHub.
 - **A job with `container:` gets `sh -e {0}`, not bash.** Every `set -euo pipefail` block dies
   with "Illegal option -o pipefail" before running a line. The workflow sets
   `defaults.run.shell: bash`.

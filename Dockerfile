@@ -27,9 +27,9 @@
 # ─────────────────────────────────────────────────────────────────────────────────────────────
 
 # ---- build stage -------------------------------------------------------------
-# Node 22+ is the floor (ui-console's `engines`, and ui-browser's README quickstart). 24 is the
+# Node 22+ is the floor (ui-console's `engines`, and ui-browser's README quickstart). 26 is the
 # current LTS line and satisfies both.
-FROM node:24-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 WORKDIR /workspace
 
 # Manifests first, so `npm ci` caches independently of sources. Both are copied before either
@@ -111,7 +111,7 @@ RUN cd ui-browser && npm run build
 # of 80 (no CAP_NET_BIND_SERVICE), and is explicitly built to tolerate an arbitrary UID — which
 # is exactly what OpenShift's `restricted-v2` SCC assigns. The stock nginx image needs root to
 # start and would be rejected outright.
-FROM nginxinc/nginx-unprivileged:1.29-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
 
 USER root
 
