@@ -105,6 +105,15 @@ export default defineConfig(({ mode }) => {
     // nothing about the committed originals changes. See `src/assets/assetBudgets.ts` for where
     // each budget number comes from.
     publicDir: 'public-derived',
+    build: {
+      chunkSizeWarningLimit: 1200,
+      rolldownOptions: {
+        output: {
+          // Libraries change far less often than the game, so returning players keep them cached.
+          codeSplitting: { groups: [{ name: 'vendor', test: /node_modules/ }] },
+        },
+      },
+    },
     // Replaced with a JSON-stringified literal at build/transform time (also picked up by
     // Vitest, which shares this same config) — see src/vite-env.d.ts for the ambient
     // `declare const __UI_VERSION__: string`.

@@ -6,24 +6,68 @@
  * the pure bridge via `liveGestures`' getState-based predicates — these hooks only provide the
  * re-render trigger + the mode gate.
  */
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useConsoleStore } from '../console/consoleStore'
 import { useLiveStore } from './liveStore'
 import { useUiStore } from '../state/uiStore'
 import { isLiveMode } from './liveMode'
-import type { CommandType, LoggedEvent, ModuleType } from 'sc-console/core'
-import { topFrame } from 'sc-console/core'
-import type { Race, ResourceCost } from '../engine/types'
-import type { Faction } from '../engine/types'
-import { orderStackActionable, liveAcceptsBuildDrop, liveAcceptsUnitDrop } from './liveGestures'
+import { labelCommand, startingForcesRows, topFrame } from 'sc-console/core'
+import type { CommandType, LoggedEvent, ModuleType, PlaceStartingForces } from 'sc-console/core'
+import { cardId, leadershipCardKey } from '../engine/types'
+import type {
+  CardId,
+  Faction,
+  PlayerId,
+  Race,
+  ResourceCost,
+  SetupStep,
+  StartingForcesRosterRow,
+} from '../engine/types'
 import {
+  combatAcceptsUnitDrag,
+  combatReseedEpoch,
+  combatStartOfBattleAbilities,
+  eventCardTransportGainInfo,
+  grantedUnitDropId,
+  liveAcceptsBuildDrop,
+  liveAcceptsConquestPointTokenDrop,
+  liveAcceptsDefendOrderDrop,
+  liveAcceptsGrantedUnitDrop,
+  liveAcceptsHeldUnitsDrop,
+  liveAcceptsHeroDrop,
+  liveAcceptsInstallationDrop,
+  liveAcceptsSetupBaseDrop,
+  liveAcceptsSetupTransportDrop,
+  liveAcceptsSetupUnitDrop,
+  liveAcceptsUnitDrop,
+  liveConquestPointTokenPlacement,
+  liveDefendInProgress,
+  liveDefendOrderPlanet,
+  liveHandDiscardState,
+  liveInstallationPlacement,
+  liveIsDefendedArea,
+  liveLabelCtx,
+  liveSpecialResearchChoice,
+  noteCombatReseed,
+  orderStackActionable,
+  subscribeCombatReseed,
+} from './liveGestures'
+import type {
+  EventCardTransportGainInfo,
+  LiveConquestPointTokenPlacement,
+  LiveDefendInProgress,
+  LiveInstallationPlacement,
+} from './liveGestures'
+import {
+  buildableTransportRoutesNow,
   buildableUnitDefIds,
   buildableWorkersNow,
-  buildableTransportRoutesNow,
+  grantedUnitOptionIndexesFromLegal,
   matchChooseFaction,
   matchDeclineStrategyChoice,
   matchPassBuildStep,
   matchPassResearchStep,
+  matchStartingForces,
   matchUseIndustrialStrategy,
   purchasableBuildingsFromLegal,
   purchasableModulesFromLegal,
@@ -36,32 +80,29 @@ import {
   cardFundedTechnologyOffersFromLegal,
   cardFundedTechnologyPriceMap,
 } from './cardFundedPurchase'
-import type { CardFundedBuildingOrModuleOffer, CardFundedTechnologyOffer } from './cardFundedPurchase'
+import type {
+  CardFundedBuildingOrModuleOffer,
+  CardFundedTechnologyOffer,
+} from './cardFundedPurchase'
 import { useGameStore } from '../state/gameStore'
-import { wireRaceToUiRace } from './projection/projectCatalog'
-import {
-  overlayPageForFrame,
-  buildSpecialOrderInfo,
-  type OverlayPage,
-  type BuildSpecialOrderInfo,
-} from './buildStepFlow'
-import { industrialStrategyCost, type IndustrialStrategyCost } from './strategyPayment'
+import { wireEventCardId, wireRaceToUiRace } from './projection/projectCatalog'
+import { buildSpecialOrderInfo, overlayPageForFrame } from './buildStepFlow'
+import type { BuildSpecialOrderInfo, OverlayPage } from './buildStepFlow'
+import { industrialStrategyCost } from './strategyPayment'
+import type { IndustrialStrategyCost } from './strategyPayment'
 import { getLiveSession } from './sessionRegistry'
 import { useBuildDragStore } from './buildDragStore'
 import { liveOrderRevealSignals, pendingRevealFromView } from './projection/orderRevealSignal'
 import type { OrderRevealSignal, PendingOrderReveal } from './projection/orderRevealSignal'
 import {
-  commandsAreaEntries,
   boardGestureHints,
+  commandsAreaEntries,
   decisionPanelGroups,
   promptedCommandTypes,
-  type CommandsAreaEntries,
-  type DecisionPanelGroup,
 } from './commandsArea'
-// [Iteration 7, Stream B, doc 03 §3] Own import, own section at the bottom of this file (see the
-// section header below) — added ADDITIVELY per this file's append-only rule while Stream A edits
-// concurrently; no existing import line touched.
-import { setupFrameInfo, type SetupFrameInfo } from './setupFrameFlow'
+import type { CommandsAreaEntries, DecisionPanelGroup } from './commandsArea'
+import { setupFrameInfo } from './setupFrameFlow'
+import type { SetupFrameInfo } from './setupFrameFlow'
 import {
   CHOOSE_STAGE_I_LEADERSHIP_CARDS,
   isBroodWarRuleset,
@@ -70,33 +111,47 @@ import {
   pendingLeadershipChoice,
 } from './setupLeadership'
 import type { LeadershipChoiceInfo } from './setupLeadership'
-import { liveAcceptsSetupBaseDrop } from './liveGestures'
 import { useSetupPlacementStore } from '../state/setupPlacementStore'
-
-// [Iteration 11, doc `.../iteration11/04-milestones.md` §2 M2] Own import, own section at the
-// bottom of this file (see the section header below) — added ADDITIVELY per this file's
-// append-only rule; no existing import line touched.
-import type { CardId } from '../engine/types'
-
-// [Iteration 11, M3 — doc `.../iteration11/04-milestones.md` §2 M3] Own import block, own section
-// at the BOTTOM of this file — added ADDITIVELY per this file's append-only rule while a sibling
-// milestone edits this file concurrently; no existing import line touched.
-import { liveLabelCtx } from './liveGestures'
-import { eventCardPlayPlan, type EventCardPlayPlan } from './eventCardPlay'
+import {
+  eventCardPlanUsesAnotherSurface,
+  eventCardPlanWantsTheBoard,
+  eventCardPlayPlan,
+} from './eventCardPlay'
+import type { EventCardPlayPlan } from './eventCardPlay'
 import { useEventCardPlayStore } from './hud/eventCardPlayStore'
-import { wireEventCardId } from './projection/projectCatalog'
-
-// [Iteration 7, Stream C, doc 05 §3/§4/§5] Own import block, own section at the bottom of this
-// file — added ADDITIVELY per this file's append-only rule while Streams A/B edit concurrently.
-import { useEffect, useRef } from 'react'
-import { startingForcesRows } from 'sc-console/core'
-import type { PlaceStartingForces } from 'sc-console/core'
-import { matchStartingForces } from './commandBridge'
 import { basePlanetUiId } from './setupForces'
-import { liveAcceptsSetupUnitDrop, liveAcceptsSetupTransportDrop } from './liveGestures'
 import { useStartingForcesStore } from '../state/startingForcesStore'
 import { useSetupForcesDragStore } from './setupForcesDragStore'
-import type { SetupStep, StartingForcesRosterRow } from '../engine/types'
+import { battlePresence } from './projection/battlePresence'
+import { useCombatStore } from '../state/combatStore'
+import { projectBattle, withConcludedTombstones } from './projection/projectBattle'
+import type { BattleUnitCarryOver } from './projection/projectBattle'
+import { canDragUnit } from '../state/combatModel'
+import { usePlacementStore } from '../state/placementStore'
+import { grantedUnitOffers, NO_GRANTED_UNIT_OFFERS } from './grantedUnits'
+import type { GrantedUnitOffer } from './grantedUnits'
+import {
+  activeEventCardTargets,
+  eventCardAcceptsAreaClick,
+  eventCardAcceptsInPlayCard,
+  eventCardAcceptsRouteClick,
+} from './eventCardTargeting'
+import { useHandDiscardStore } from './hud/handDiscardStore'
+import { handDiscardLabel } from './handDiscard'
+import { setupAwaitingOtherPlayer, setupConsoleOnlyNotice } from './setupTurn'
+import type { StartOfBattleAbilityCard } from './startOfBattleAbilities'
+import { useEventCardComposeStore } from './hud/eventCardComposeStore'
+import { specialResearchConfirmCommand } from './specialResearch'
+import { useSpecialResearchPickStore } from './hud/specialResearchPickStore'
+import {
+  arcturusOptions,
+  offeredResolutionChoices,
+  regroupingTokenChoice,
+} from './leadershipResolution'
+import type { ArcturusOptions, OfferedResolutionChoice } from './leadershipResolution'
+import { heroPlacementOffer } from './heroPlacement'
+import type { HeroPlacementOffer } from './heroPlacement'
+import { useDefendPlanetStore } from './defendPlanetStore'
 
 /** True when the map is in live mode — a reactive subscription for scene components that need to
  *  switch behavior/affordances (mock renders identically when this is false). */
@@ -516,9 +571,6 @@ export function useDecisionPanelGroups(): DecisionPanelGroup[] {
 }
 
 // ── Setup staging (Iteration 7, Stream B, doc 03 §3) ─────────────────────────────────────────
-// APPEND-ONLY section — this hook and its own import above are Stream B's sole addition to this
-// file; Streams A/C add their own hooks the same way, each in its own section. Never edit a
-// neighbouring hook or reorder an existing import to make room for one of these.
 
 /**
  * The current `SetupFrame`'s UI-local summary (`setupFrameFlow.ts`'s `setupFrameInfo`) — `null`
@@ -537,8 +589,7 @@ export function useSetupFrame(): SetupFrameInfo | null {
 
 // ── Iteration 7, Stream A: the faction picker (doc 02 §7) ───────────────────────────────────
 //
-// APPEND-ONLY section — Streams B/C add their own Setup hooks in their own headed sections in
-// this same file (doc 06 §2.1's collision map). Never edit a neighbour's hook from here.
+// Never edit a neighbour's hook from here.
 
 /** The six base-game `Faction` identifiers, hand-typed (matches this repo's own established style
  *  for a small, fixed, six-entry table — see `state/factions.ts`'s `SLUG_BY_FACTION`/
@@ -741,8 +792,7 @@ export function useSetupBaseDropHighlight(uiPlanetId: string, areaIndex: number)
 }
 
 // ── Setup: starting forces (Iteration 7, Stream C, doc 05 §2/§3/§4/§5) ───────────────────────
-// APPEND-ONLY section — this file's standing rule; own imports above, own hooks below. Never edit
-// a neighbouring hook (Streams A/B add their own the same way).
+// Never edit a neighbouring hook (Streams A/B add their own the same way).
 
 const EMPTY_ROSTER: readonly StartingForcesRosterRow[] = []
 
@@ -907,11 +957,6 @@ export function useHasLegalZAxisRoute(): boolean {
 }
 
 // ── Battle marker (iteration9 doc 03 §3/§6, milestone MK.3) ─────────────────────────────────
-// APPEND-ONLY section — this file's standing rule (see the Iteration 7 sections above). Own
-// import block, own hook, nothing else in this file touched.
-
-import { battlePresence } from './projection/battlePresence'
-import { useCombatStore } from '../state/combatStore'
 
 /**
  * Is there a battle happening at exactly this area — `AreaMarkers`'/`BattleAreaMarker`'s (MK.5)
@@ -950,19 +995,6 @@ export function useBattleAreaMarker(uiPlanetId: string, areaIndex: number): bool
 }
 
 // ── Combat: the lifecycle and the drag-source gate (Iteration 9, milestone A.4, doc 02 §E) ────
-// APPEND-ONLY section — this file's standing rule. Own import block, own hooks, nothing above this
-// line touched (including the battle-marker section immediately above, a sibling milestone's).
-
-import { useState, useSyncExternalStore } from 'react'
-import { projectBattle, withConcludedTombstones } from './projection/projectBattle'
-import type { BattleUnitCarryOver } from './projection/projectBattle'
-import { canDragUnit } from '../state/combatModel'
-import {
-  combatAcceptsUnitDrag,
-  combatReseedEpoch,
-  noteCombatReseed,
-  subscribeCombatReseed,
-} from './liveGestures'
 
 /**
  * **The hook that makes the combat viewport live** (doc 02 §E.2). Exists mostly for its effects —
@@ -1176,8 +1208,6 @@ export function useCombatUnitDraggable(unitId: string): boolean {
 }
 
 // ── Event card tray (Iteration 11, doc `.../iteration11/04-milestones.md` §2 M2) ─────────────
-// APPEND-ONLY section — this hook and its own import above are this milestone's sole addition to
-// this file; do not edit a neighbouring hook or reorder an existing import to make room for it.
 
 /** `hud/event/EventCardTray.tsx`'s plain, `sc-console/core`-FREE read (`01-architecture.md` §2.4's
  *  own requirement for a `hud/**`-resident consumer, extended here from `EventCardStaging.tsx` to
@@ -1226,8 +1256,6 @@ export function useEventCardHand(): EventCardHand {
 }
 
 // ── Event card options row (Iteration 11, M3, doc `.../iteration11/04-milestones.md` §2 M3) ──
-// APPEND-ONLY section — this hook and its own import block above are M3's sole addition to this
-// file; do not edit a neighbouring hook or reorder an existing import to make room for it.
 
 /** `live/hud/EventCardOptionsRow.tsx`'s whole input. Unlike `useEventCardHand` (which feeds a
  *  `hud/**` component and is therefore `sc-console/core`-FREE by necessity), this shape carries
@@ -1287,14 +1315,8 @@ export function useEventCardPlayOptions(): EventCardPlayOptions {
 // APPEND-ONLY section — these two hooks and their own imports below are this milestone's sole
 // addition to this file; no neighbouring hook is edited and no existing import is reordered.
 
-import { usePlacementStore } from '../state/placementStore'
-import { grantedUnitOffers, NO_GRANTED_UNIT_OFFERS } from './grantedUnits'
-import type { GrantedUnitOffer } from './grantedUnits'
-import { grantedUnitOptionIndexesFromLegal } from './commandBridge'
-import { grantedUnitDropId, liveAcceptsGrantedUnitDrop } from './liveGestures'
-// `useEventCardPlayStore` is deliberately NOT re-imported here: M3's own import block near the top
-// of this file already brings it in. Both milestones read the tray's selection — which is exactly
-// why that store has one home — so the M3↔M7 merge deduped this line and kept M3's, untouched.
+// Both milestones read the tray's selection — which is exactly why that store has one home — so
+// the M3↔M7 merge deduped this line and kept M3's, untouched.
 
 /**
  * `hud/event/EventCardStaging.tsx`'s plain, `sc-console/core`-FREE read — the same
@@ -1353,10 +1375,6 @@ export function useGrantedUnitDropHighlight(uiPlanetId: string, areaIndex: numbe
 }
 
 // ── Event card targeting (Iteration 12, M1 — doc `.../iteration12/02-architecture.md` §4) ──────
-// APPEND-ONLY section — this hook and its own import below are M1's sole addition to this file; no
-// neighbouring hook is edited and no existing import is reordered.
-
-import { eventCardPlanUsesAnotherSurface, eventCardPlanWantsTheBoard } from './eventCardPlay'
 
 /**
  * Whether the selected card's own plan puts the board in play — the ONE bit `hud/event/
@@ -1401,10 +1419,6 @@ export function useSelectedEventCardUsesAnotherSurface(): boolean {
 }
 
 // ── Event card area targeting (Iteration 12, M2 — doc `.../iteration12/02-architecture.md` §2.1)
-// APPEND-ONLY section — this hook and its own import below are M2's sole addition to this file; no
-// neighbouring hook is edited and no existing import is reordered.
-
-import { eventCardAcceptsAreaClick } from './eventCardTargeting'
 
 /**
  * Whether this planet area should ring-highlight because the selected event card currently offers
@@ -1436,8 +1450,6 @@ export function useEventCardAreaTargetHighlight(uiPlanetId: string, areaIndex: n
 // neighbouring hook is edited (in particular the M2 section directly above) and no existing import
 // is reordered.
 
-import { eventCardAcceptsRouteClick } from './eventCardTargeting'
-
 /**
  * Whether this route snappoint should ring-highlight because the selected event card currently
  * offers it as a target (Stellar Maelstrom). Drives `RouteMarkers.tsx`'s `RouteSnapRing` highlight
@@ -1467,9 +1479,6 @@ export function useEventCardRouteTargetHighlight(uiRouteId: string): boolean {
 // APPEND-ONLY section — this hook, its own types and its own import below are M5's sole addition
 // to this file; no neighbouring hook is edited (in particular the M2/M3 sections directly above)
 // and no existing import is reordered or widened.
-
-import type { PlayerId } from '../engine/types'
-import { activeEventCardTargets, eventCardAcceptsInPlayCard } from './eventCardTargeting'
 
 /** One opponent's row in `OpponentPlayAreaPicker.tsx`: their name, and every card THIS PLAYER'S
  *  own `PlayerSummary.eventCardsInPlay` carries, each paired with whether `legal` is offering it
@@ -1543,25 +1552,15 @@ export function useOpponentEventCardTargets(): readonly OpponentEventCardBlock[]
   return blocks.length === 0 ? EMPTY_OPPONENT_EVENT_CARD_TARGETS : blocks
 }
 
-// ══════════════════════════════════════════════════════════════════════════════════════════════
-// Hand-limit discard (Regrouping Step 9) — its own APPEND-ONLY section, per this file's standing
-// rule. Own imports below; no neighbouring hook is edited and no existing import is reordered.
-//
-// TWO hooks over ONE state, on purpose. Both call the same `liveHandDiscardState()`, so the hand's
-// marking and the button's counts are literally the same numbers (hookup guide §5.2, and
-// `handDiscard.ts`'s own header on why this module is that rule's sixth instance). They differ only
-// in SHAPE: `useHandDiscardSelection` returns a `sc-console/core`-free value because its consumer
-// lives in `hud/**`, which may never import `core` (§4.1); `useHandDiscardRow` may speak whatever it
-// likes, since its consumer is `live/hud/CommandsArea.tsx`, already inside the boundary.
+// TWO hooks over ONE state, on purpose. They differ only in SHAPE: `useHandDiscardSelection`
+// returns a `sc-console/core`-free value because its consumer lives in `hud/**`, which may never
+// import `core` (§4.1); `useHandDiscardRow` may speak whatever it likes, since its consumer is
+// `live/hud/CommandsArea.tsx`, already inside the boundary.
 // ══════════════════════════════════════════════════════════════════════════════════════════════
 
 // `CardId` (the TYPE) is already imported far above by an earlier section; only the branding
 // constructor is new here — the numbers coming back out of the pure module are plain `number`s
 // (see `handDiscard.ts`'s header on why no id conversion is involved, only re-branding).
-import { cardId, leadershipCardKey } from '../engine/types'
-import { useHandDiscardStore } from './hud/handDiscardStore'
-import { liveHandDiscardState } from './liveGestures'
-import { handDiscardLabel } from './handDiscard'
 
 /** The `hud/**`-facing shape: no `Command`, no wire type, nothing from `sc-console/core`. */
 export interface HandDiscardSelection {
@@ -1635,11 +1634,7 @@ export function useHandDiscardRow(): HandDiscardRow {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════
-// Setup — the staging area's "waiting for another player" veil. Its own APPEND-ONLY section, per
-// this file's standing rule; own import below, no neighbouring hook edited.
-// ══════════════════════════════════════════════════════════════════════════════════════════════
-
-import { setupAwaitingOtherPlayer, setupConsoleOnlyNotice } from './setupTurn'
+// Setup — the staging area's "waiting for another player" veil.
 
 /**
  * Whether the Setup staging area should veil itself because this seat cannot act right now — the
@@ -1686,12 +1681,6 @@ export function useSetupConsoleOnlyNotice(): string | null {
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════
 // ── Combat step 2: the card-bearing start-of-battle abilities ─────────────────────────────────
-// APPEND-ONLY section — this hook and its own imports below are this task's sole addition to this
-// file; no neighbouring hook is edited and no existing import is reordered.
-// ══════════════════════════════════════════════════════════════════════════════════════════════
-
-import { combatStartOfBattleAbilities } from './liveGestures'
-import type { StartOfBattleAbilityCard } from './startOfBattleAbilities'
 
 /**
  * The tiles the combat viewport's step-2 card surface should render right now — a plain,
@@ -1726,13 +1715,6 @@ const EMPTY_START_OF_BATTLE_ABILITIES: readonly StartOfBattleAbilityCard[] = []
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════
 // ── The event-card staging area's own "is it open?" — issue #53 ───────────────────────────────
-// APPEND-ONLY section — these two hooks and their own imports below are this fix's sole addition
-// to this file; no neighbouring hook is edited and no existing import is reordered.
-// ══════════════════════════════════════════════════════════════════════════════════════════════
-
-import { eventCardTransportGainInfo } from './liveGestures'
-import type { EventCardTransportGainInfo } from './liveGestures'
-import { useEventCardComposeStore } from './hud/eventCardComposeStore'
 
 /**
  * The transport-gift session for the selected event card, or `null` — the `useGrantedUnitOffers`
@@ -1783,14 +1765,7 @@ export function useEventCardStagingOpen(): boolean {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════
-// Special Research order — the purchased card picked face up (sc-boardgame/ui-browser#90). Own
-// APPEND-ONLY section.
-// ══════════════════════════════════════════════════════════════════════════════════════════════
-
-import { labelCommand } from 'sc-console/core'
-import { liveSpecialResearchChoice } from './liveGestures'
-import { specialResearchConfirmCommand } from './specialResearch'
-import { useSpecialResearchPickStore } from './hud/specialResearchPickStore'
+// Special Research order — the purchased card picked face up (sc-boardgame/ui-browser#90).
 
 /** The purchased cards `hud/research/ResearchCardPicker.tsx` shows, each with whether it is the
  *  current pick — `null` while no `TECH_CARD_TO_HAND` is offered. Core-free, for `hud/**`. */
@@ -1835,9 +1810,8 @@ export function useSpecialResearchRow(): SpecialResearchRow {
 }
 
 // ── In-play card panels: a Leadership card's held units in flight ─────────────────────────────
-// APPEND-ONLY section. The area ring highlight for a `'heldUnits'` placement drag — the same
-// presence check `AreaMarkers`' `accepts` runs, so a lit area and an accepting area are one set.
-import { liveAcceptsHeldUnitsDrop } from './liveGestures'
+// The area ring highlight for a `'heldUnits'` placement drag — the same presence check
+// `AreaMarkers`' `accepts` runs, so a lit area and an accepting area are one set.
 
 export function useHeldUnitsDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
   const drag = usePlacementStore((s) => s.drag)
@@ -1847,13 +1821,6 @@ export function useHeldUnitsDropHighlight(uiPlanetId: string, areaIndex: number)
 }
 
 // ── Leadership-card resolutions composed on the board (Storage Facilities, Emperor Arcturus I) ──
-import {
-  arcturusOptions,
-  offeredResolutionChoices,
-  regroupingTokenChoice,
-  type ArcturusOptions,
-  type OfferedResolutionChoice,
-} from './leadershipResolution'
 
 const NO_ARCTURUS_OPTIONS: ArcturusOptions = { planets: [], seats: [], firstPlayer: null }
 
@@ -1906,12 +1873,9 @@ export function useRegroupingTokenCap(): number | null {
 }
 
 // ── Heroes: the hero staging tile ──────────────────────────────────────────────────────────────
-// APPEND-ONLY section. The tile's content (`heroPlacement.ts`, a presence check over `legal`) and
-// the area ring highlight while it is in flight — the same check `AreaMarkers`' `accepts` runs, so
-// a lit area and an accepting area are one set.
-import { liveAcceptsHeroDrop } from './liveGestures'
-import { heroPlacementOffer } from './heroPlacement'
-import type { HeroPlacementOffer } from './heroPlacement'
+// The tile's content (`heroPlacement.ts`, a presence check over `legal`) and the area ring
+// highlight while it is in flight — the same check `AreaMarkers`' `accepts` runs, so a lit area
+// and an accepting area are one set.
 
 export function useHeroPlacementOffer(): HeroPlacementOffer | null {
   const live = useIsLiveMode()
@@ -1932,14 +1896,11 @@ export function useHeroDropHighlight(uiPlanetId: string, areaIndex: number): boo
 }
 
 // ── Brood War installation tokens: `PlaceInstallation` (sc-boardgame/ui-browser#100) ──────────
-// APPEND-ONLY section. The staging tile's gate, and the area ring highlight for an owed
-// installation. The highlight is NOT drag-gated — like the Event-card transport gift's route
-// highlight, it lights the instant the placement is owed, so the player sees where the token may go
-// before grabbing it, and can simply TAP a lit area instead of dragging (`AreaMarkers`' click path).
-// One presence check behind both the ring and `accepts`, so a lit area and an accepting area are one
-// set.
-import { liveAcceptsInstallationDrop, liveInstallationPlacement } from './liveGestures'
-import type { LiveInstallationPlacement } from './liveGestures'
+// The staging tile's gate, and the area ring highlight for an owed installation. The highlight
+// is NOT drag-gated — like the Event-card transport gift's route highlight, it lights the
+// instant the placement is owed, so the player sees where the token may go before grabbing it,
+// and can simply TAP a lit area instead of dragging (`AreaMarkers`' click path). One presence
+// check behind both the ring and `accepts`, so a lit area and an accepting area are one set.
 
 /** The installation placement the viewer owes, or `null` — recomputed on every legal refresh and
  *  every re-seed (the token's type is read off the frame). */
@@ -1957,11 +1918,6 @@ export function useInstallationDropHighlight(uiPlanetId: string, areaIndex: numb
 }
 
 // ── Brood War owed board tokens: Tactical Mastery's conquest-point tokens ──────────────────────
-// APPEND-ONLY section — the installation section's sibling, same shape: a gate for the
-// staging tile, and an always-on (not drag-gated) area ring for every area the engine offers, so
-// the player sees where the piece may go before grabbing it and can simply tap a lit area instead.
-import { liveAcceptsConquestPointTokenDrop, liveConquestPointTokenPlacement } from './liveGestures'
-import type { LiveConquestPointTokenPlacement } from './liveGestures'
 
 export function useConquestPointTokenPlacement(): LiveConquestPointTokenPlacement | null {
   useIsLiveMode()
@@ -1979,14 +1935,6 @@ export function useConquestPointTokenDropHighlight(uiPlanetId: string, areaIndex
 // ── Brood War: the Defend order & guard tokens (BW6) ───────────────────────────────────────────
 // The reactive halves of `liveGestures.ts`'s Defend section: the staging panel's two gates and the
 // area highlights for the Defend token and the defended area.
-import {
-  liveAcceptsDefendOrderDrop,
-  liveDefendInProgress,
-  liveDefendOrderPlanet,
-  liveIsDefendedArea,
-} from './liveGestures'
-import type { LiveDefendInProgress } from './liveGestures'
-import { useDefendPlanetStore } from './defendPlanetStore'
 
 /** The planet the viewer picked the Defend order for (planet-click chooser), while still offered. */
 export function useDefendOrderPlanet(): string | null {

@@ -75,9 +75,10 @@ interface Fakes {
  */
 const sessionsToClose: GameSession[] = []
 
-afterEach(() => {
+afterEach(async () => {
   for (const session of sessionsToClose) session.close()
   sessionsToClose.length = 0
+  await flushMicrotasks() // lets a view still in flight land before the next test resets the store
 })
 
 /** Mirrors ui-console/src/core/session/session.test.ts's makeFakes: a fake ServerClientLike +
@@ -201,6 +202,23 @@ describe('wireSession: onEvent', () => {
     expect(useConsoleStore.getState().lastSeq).toBeUndefined()
     f.streamOpts.onEvent(42, { '@kind': 'OrderPlaced' })
     expect(useConsoleStore.getState().lastSeq).toBe(42)
+  })
+})
+
+describe('wireSession: a replaced session', () => {
+  it('drops a view still in flight when another session takes over', async () => {
+    const old = makeFakes({ t1: 'player1' })
+    await old.session.addSeat('t1')
+    let answer = (_: Awaited<ReturnType<GameSession['view']>>): void => {}
+    vi.spyOn(old.session, 'view').mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    wireSession(old.session)
+    old.streamOpts.onEvent(1, { '@kind': 'OrderPlaced' })
+    await flushMicrotasks()
+
+    wireSession(makeFakes({ t2: 'player2' }).session)
+    answer({ seq: 99, view: makeView('player1') })
+    await flushMicrotasks()
+    expect(useConsoleStore.getState().viewSeq).toBeUndefined()
   })
 })
 

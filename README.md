@@ -82,7 +82,7 @@ for where every budget number comes from.
 src/
   App.tsx        composes the providers → MapViewport + HudOverlay
   engine/        the EngineClient seam + mock fixtures ("the server", to the rest of the app)
-  state/         two zustand stores: gameStore (server snapshot) + uiStore (local interaction)
+  state/         zustand stores: gameStore (server snapshot), uiStore (local interaction) and per-feature stores
   scene/         everything inside the <Canvas>
   hud/           the DOM overlay
   console/       the real-server console panel (sc-console/core in the browser)

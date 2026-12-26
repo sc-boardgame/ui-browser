@@ -18,102 +18,198 @@
  * toast explains. The mock optimistic path (`gameStore.moveUnitGroup`) is untouched and only runs
  * when NOT live — the mode check lives here at the gesture entry point, never inside `gameStore`.
  */
-import { labelCommand, topFrame, withPayment } from 'sc-console/core'
+import {
+  idKey,
+  labelCommand,
+  topFrame,
+  toResolution,
+  withPayment,
+  withResolution,
+} from 'sc-console/core'
 import type {
+  CombatCardSlot,
   Command,
+  EventCardId,
   FmtCtx,
   LabelCtx,
   ModuleType,
   PlayerView as WirePlayerView,
+  PlayEventCard,
+  ResolutionBearingCommand,
+  ResolutionModel,
+  ResolutionSelection,
+  ResolveDrawnEventCard,
   Retreat,
+  RouteId,
+  TransportId,
   UnitId,
 } from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
 import { requestConfirm } from '../state/confirmStore'
-import type { Race, ResourceCost } from '../engine/types'
+import { cardId } from '../engine/types'
+import type { CardId, Race, ResourceCost, SetupStep } from '../engine/types'
 import { isLiveMode } from './liveMode'
 import { useLiveStore } from './liveStore'
 import { getLiveSession } from './sessionRegistry'
 import { uiToEnginePlanetId } from './projection/planetIdMap'
-import { uiRaceToWireRace } from './projection/projectCatalog'
-import { collapsePaymentVariants, selectConstructionPayment, stagedToPaymentWire } from './buildPayment'
+import { uiRaceToWireRace, wireEventCardId } from './projection/projectCatalog'
 import {
+  collapsePaymentVariants,
+  selectConstructionPayment,
+  stagedToPaymentWire,
+} from './buildPayment'
+import {
+  battleDecisionGroups,
   cardFundedBuildingOrModuleChoiceIn,
   cardFundedTechnologyChoiceIn,
+  cloakWithdrawalDestinationCandidates,
+  combatChoiceCandidateIds,
+  conquestPointTokenOffer,
+  defendInProgress,
   draggedUnitOf,
+  heldUnitIdsOnCard,
+  heldUnitsMovableFromCard,
+  installationFallbackName,
+  installationPlacementOffer,
+  isOpenDefendArea,
+  leadershipCardKeysAcceptingBuild,
+  matchAssignSupport,
+  matchBattleConfirm,
   matchBuildBase,
-  matchCardFundedBuildingOrModulePurchase,
-  matchCardFundedTechnologyPurchase,
   matchBuildTransport,
   matchBuildUnitDrop,
+  matchBuildUnitOntoLeadershipCard,
   matchBuildWorkers,
+  matchCardFundedBuildingOrModulePurchase,
+  matchCardFundedTechnologyPurchase,
   matchChooseFaction,
+  matchCloakWithdrawalDecline,
+  matchCloakWithdrawalDestinations,
+  matchCombatChoice,
   matchDeclineBase,
+  matchDeclineHeroRespawn,
   matchDeclineStrategyChoice,
+  matchDefendUnitDrop,
   matchDestroyBase,
   matchDestroyTransport,
   matchDestroyUnit,
+  matchGainUnitsChoice,
+  matchHeldUnitsDrop,
+  matchHeroDrop,
   matchLiftBase,
+  matchPairSkirmish,
   matchPassBuildStep,
+  matchPassDefendMoveUnits,
   matchPassResearchStep,
+  matchPassStartOfBattleAbilities,
   matchPlaceBase,
+  matchPlaceCombatCard,
+  matchPlaceConquestPointToken,
+  matchPlaceInstallation,
   matchPlaceOrder,
+  matchPlacePlanet,
+  matchPlaceZAxisRouteMajor,
+  matchPlaceZAxisRouteMinor,
+  matchPsiDisruptorPlanetClick,
+  matchPsiDisruptorRetreatDrop,
   matchPurchaseBuildingOrModule,
   matchPurchaseTechnology,
   matchRecallDrop,
+  matchRelocateUnitsDrop,
+  matchResolveSkirmish,
+  matchRetreatDestinations,
   matchRetreatDrop,
-  matchRevealOrder,
   matchRevealedFollowUp,
-  revealedFollowUpNote,
+  matchRevealOrder,
+  matchStartingForces,
+  matchUnassignSupport,
   matchUnitDrop,
+  matchUnpairSkirmish,
+  matchUnplaceCombatCard,
+  matchUseDefendOrder,
+  matchUseDefendOrderOnPlanet,
   matchUseIndustrialStrategy,
+  revealedFollowUpNote,
   sourceUiPlanetOf,
+  submitDirect,
+  undrivenBattleCommands,
   upgradeEquals,
   viewerOwnsTopOrder,
-  submitDirect,
+  VIEWPORT_DRIVEN_BATTLE_COMMANDS,
   withResolutionPayment,
-  type SubmitOutcome,
+} from './commandBridge'
+import type {
+  DefendInProgress,
+  LeadershipCardLookup,
+  SubmitOutcome,
+  UndrivenBattleCommand,
 } from './commandBridge'
 import { asPlayEventCard } from './cardFundedPurchase'
-import { matchPsiDisruptorPlanetClick, matchPsiDisruptorRetreatDrop } from './commandBridge'
 import {
   leadershipCommitCommand,
   regroupingTokenChoice,
   regroupingTokensCommand,
-  type LeadershipResolutionDraft,
 } from './leadershipResolution'
+import type { LeadershipResolutionDraft } from './leadershipResolution'
 import type { ProjectionIndex } from './projection/projectView'
-import { useChooserStore, type ChooserExtraRow } from './hud/chooserStore'
+import { useChooserStore } from './hud/chooserStore'
+import type { ChooserExtraRow } from './hud/chooserStore'
 import { useRetreatPickerStore } from './hud/retreatPickerStore'
 import { toastLinesForOutcome, useLiveToastStore } from './hud/liveToasts'
-// [Iteration 7, Stream B, doc 03 §4/§5 — milestone B.5] Own import lines, own section at the
-// BOTTOM of this file (see that section's header), added ADDITIVELY per this file's append-only
-// rule while Streams A/C append their own Setup entry points concurrently. No existing import
-// line is touched and nothing above is reordered.
-import { useUiStore, type DragKind } from '../state/uiStore'
+import { useUiStore } from '../state/uiStore'
+import type { DragKind } from '../state/uiStore'
 import {
-  SETUP_FIRST_PLANET_TARGET_ID,
   setSetupPlacementGround,
+  SETUP_FIRST_PLANET_TARGET_ID,
   setupGhostTargetId,
   useSetupPlacementStore,
-  type SetupPlacementDrag,
 } from '../state/setupPlacementStore'
+import type { SetupPlacementDrag, ZAxisEndpoint } from '../state/setupPlacementStore'
 import { resolveSceneDropTarget } from './sceneDrop'
 import { getLiveCameraController } from './cameraRegistry'
 import { deriveSetupPlacementGhosts } from './setupPlacementGhosts'
-import { matchPlacePlanet } from './commandBridge'
-// [Iteration 7 follow-up — mousewheel rotate, requested after a live playtest] Own import line,
-// added additively alongside the doc 03 §4/§5 planet-ghost machinery below. `cycleCandidateIndex`
-// is the pure "which offered candidate does this wheel notch select" decision — see that module's
-// header for why this is a selection among `setupPlanetCandidates`, never a computed rotation.
 import { candidateGridKey, cycleCandidateIndex } from './setupPlacementCycle'
-// [Iteration 7, Stream C, doc 05] Own import block, own section at the bottom of this file — added
-// ADDITIVELY per this file's append-only rule while Streams A/B edit concurrently; no existing
-// import line touched.
-import { matchStartingForces } from './commandBridge'
 import { areaAcceptsRosterUnit, basePlanetUiId, routeAcceptsTransport } from './setupForces'
 import { useStartingForcesStore } from '../state/startingForcesStore'
+import { zAxisMajorEndpoints, zAxisMinorEndpointsFor } from './setupZAxis'
+import { zAxisSnapId } from './projection/galaxyLayout'
+import type { CombatBattleStep } from '../state/combatTypes'
+import { battleFrameOf } from './projection/projectBattle'
+import { battlePresence } from './projection/battlePresence'
+import {
+  activeEventCardTargets,
+  eventCardCommandForRouteClick,
+  eventCardRouteEndTargetForClick,
+  eventCardTargetOptionForAreaClick,
+  selectedEventCardPlan,
+} from './eventCardTargeting'
+import { eventCardTargetKey } from './eventCardTargets'
+import type { EventCardTarget } from './eventCardTargets'
+import { useEventCardComposeStore } from './hud/eventCardComposeStore'
+import { useEventCardPlayStore } from './hud/eventCardPlayStore'
+import { grantedTransportGiftModel, grantedTransportOffer } from './grantedUnits'
+import type { GrantedTransportOffer } from './grantedUnits'
+import { handDiscardState } from './handDiscard'
+import type { HandDiscardState } from './handDiscard'
+import { useHandDiscardStore } from './hud/handDiscardStore'
+import {
+  offerByKey,
+  projectStartOfBattleOffers,
+  retreatCardCommand,
+  startOfBattleOffersFromLegal,
+} from './startOfBattleAbilities'
+import type { StartOfBattleAbilityCard, StartOfBattleOffer } from './startOfBattleAbilities'
+import { useStartOfBattleAbilityStore } from './hud/startOfBattleAbilityStore'
+import { isSpectator } from '../state/combatModel'
+import { useCombatStore } from '../state/combatStore'
+import { specialResearchChoice, specialResearchConfirmCommand } from './specialResearch'
+import type { SpecialResearchChoice } from './specialResearch'
+import { useSpecialResearchPickStore } from './hud/specialResearchPickStore'
+import { defendOfferedOn, useDefendPlanetStore } from './defendPlanetStore'
+// `cycleCandidateIndex` is the pure "which offered candidate does this wheel notch select"
+// decision — see that module's header for why this is a selection among `setupPlanetCandidates`,
+// never a computed rotation.
 
 /** Structural drag payload — typed here (not imported from `scene/dnd/types`) to keep the import
  *  boundary one-directional (`scene → live`). Matches the scene's `DragPayload` shape. */
@@ -280,6 +376,57 @@ function openChooser(
     .open({ candidates, screenX: a.x, screenY: a.y, extraRows, note, ...settle })
 }
 
+type LiveSession = NonNullable<ReturnType<typeof getLiveSession>>
+type Composition = ReturnType<typeof stagedToPaymentWire>
+
+/** Toasts `message` and returns it as the failed outcome. */
+function fail(message: string): SubmitOutcome {
+  const outcome: SubmitOutcome = { kind: 'error', message }
+  reportOutcome(outcome)
+  return outcome
+}
+
+function failUnderpaid(
+  { needed, available }: Extract<Composition, { kind: 'insufficient' }>,
+  purpose: string,
+): SubmitOutcome {
+  return fail(
+    `not enough staged workers to pay ${purpose} — needs ${needed.crystal} minerals/` +
+      `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
+  )
+}
+
+/** Submits a command paid with staged workers. `spent` tells the caller what to take off the staging. */
+async function submitPaid(
+  session: LiveSession,
+  composition: Composition,
+  purpose: string,
+  withStagedPayment: (payment: Extract<Composition, { spent: unknown }>['wire']) => Command,
+): Promise<SubmitOutcome> {
+  if (composition.kind === 'insufficient') return failUnderpaid(composition, purpose)
+  const outcome = await submitDirect(session, withStagedPayment(composition.wire))
+  const reported: SubmitOutcome =
+    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
+  reportOutcome(reported)
+  return reported
+}
+
+/** Picks the discounted or plain variant from the staged payment, or asks when it can't tell. */
+function submitConstruction(
+  session: LiveSession,
+  candidates: readonly Command[],
+  staged: Readonly<Record<string, number>>,
+  cost: ResourceCost,
+  index: ProjectionIndex,
+  what: 'build' | 'purchase',
+): Promise<SubmitOutcome> {
+  const cards = useGameStore.getState().localPlayer.resourceCards
+  const { chosen, composition } = selectConstructionPayment(candidates, staged, cards, cost, index)
+  if (chosen === undefined) return chooseConstruction(session, candidates, staged, cost, index, what)
+  if (!('payment' in chosen)) return Promise.resolve({ kind: 'error', message: 'unexpected candidate' })
+  return submitPaid(session, composition, `for this ${what}`, (payment) => withPayment(chosen, payment))
+}
+
 /**
  * The chooser fallback for a staged construction (`BuildUnit`/`BuildWorkers`/`BuildTransport`/
  * `BuildBase`/`PurchaseBuildingOrModule`/`BuildUnitOntoLeadershipCard`) that
@@ -294,7 +441,7 @@ function openChooser(
  * pick, or a dismissed chooser, settles as a failure and the caller restores the item as before.
  */
 function chooseConstruction(
-  session: NonNullable<ReturnType<typeof getLiveSession>>,
+  session: LiveSession,
   candidates: readonly Command[],
   staged: Readonly<Record<string, number>>,
   cost: ResourceCost,
@@ -303,17 +450,7 @@ function chooseConstruction(
 ): Promise<SubmitOutcome> {
   const cards = useGameStore.getState().localPlayer.resourceCards
   const composition = stagedToPaymentWire(staged, cards, cost, index)
-  if (composition.kind === 'insufficient') {
-    const { needed, available } = composition
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message:
-        `not enough staged workers to pay for this build — needs ${needed.crystal} minerals/` +
-        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
-    }
-    reportOutcome(outcome)
-    return Promise.resolve(outcome)
-  }
+  if (composition.kind === 'insufficient') return Promise.resolve(failUnderpaid(composition, 'for this build'))
   // Worker-paid/token-assisted twins become identical once the staged payment replaces theirs (#134).
   const paid = collapsePaymentVariants(candidates).map((c) =>
     'payment' in c ? { ...c, payment: composition.wire } : c,
@@ -931,12 +1068,7 @@ export async function submitBuildPlacement(
     // branch belt-and-braces dead code. This one no longer is, so it must actively toast: nothing
     // downstream (`releasePlacementDrag`) calls `reportOutcome` on this path, only on the final
     // `submitDirect` outcome.
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message: "can't build this here right now — no legal build order accepts it",
-    }
-    reportOutcome(outcome)
-    return outcome
+    return fail("can't build this here right now — no legal build order accepts it")
   }
   // §5.4/(#9): `matchBuildUnitDrop` filters on unit AND areaIndex within the frame's planet, so >1
   // is reachable for two reasons now — a tech-required unit's alternative `destroys` sets
@@ -946,48 +1078,7 @@ export async function submitBuildPlacement(
   // couldn't (the former case, or any other multi-way ambiguity), so fall back to the chooser.
   // The outcome waits for the pick (`chooseConstruction`, ui-browser#136), so the cart rollback
   // still belongs to THIS call.
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
-  if (selection.chosen === undefined) {
-    return chooseConstruction(session, candidates, staged, cost, index, 'build')
-  }
-
-  // `GestureMatch.candidates` is typed `Command[]` (the shared match shape), but `withPayment` is
-  // `<T extends Command & { payment: PaymentWire }>`. Narrow EXPLICITLY — never cast: widening
-  // `GestureMatch` or casting would both be worse than one guard at the single call site that
-  // needs the field.
-  const chosen = selection.chosen
-  if (chosen['@type'] !== 'BuildUnit') return { kind: 'error', message: 'unexpected candidate' }
-
-  const composition = selection.composition
-  if (composition.kind === 'insufficient') {
-    // Reported live-defect fix's OTHER half: don't fabricate a short payment the server will
-    // reject anyway — this is a fact already knowable client-side (the same numbers the parking
-    // modal's "Available" readout already shows), not a legality judgement, so it's honest to
-    // short-circuit here rather than spend a round trip proving it.
-    const { needed, available } = composition
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message:
-        `not enough staged workers to pay for this build — needs ${needed.crystal} minerals/` +
-        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
-    }
-    reportOutcome(outcome)
-    return outcome
-  }
-
-  // `chosen` is now narrowed to `BuildUnit` by the discriminant guard above — no cast anywhere.
-  const cmd = withPayment(chosen, composition.wire)
-  const outcome = await submitDirect(session, cmd)
-  // (#9 follow-up) Attach exactly what was spent — including a legitimately EMPTY map for a
-  // fully-discounted zero-payment build — so the caller (`placementDrag.ts`) consumes the staging
-  // store against what was actually submitted, never a second, independently recomputed
-  // `stagedToPaymentWire` call that could diverge once a discount is in play (see
-  // `SubmitOutcome.spent`'s own doc comment).
-  const reported: SubmitOutcome =
-    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
-  reportOutcome(reported)
-  return reported
+  return submitConstruction(session, candidates, staged, cost, index, 'build')
 }
 
 // ── staging → map: BuildWorkers / BuildTransport (Iteration 4 follow-up, doc 04 §8) ─────
@@ -1017,12 +1108,7 @@ export async function submitBuildWorkersPlacement(
 
   const { candidates } = matchBuildWorkers(legal)
   if (candidates.length === 0) {
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message: "can't build a worker right now — no legal build order accepts it",
-    }
-    reportOutcome(outcome)
-    return outcome
+    return fail("can't build a worker right now — no legal build order accepts it")
   }
   // >1 previously meant only a defensive belt-and-braces case (`legalBuildWorkers` offers at most
   // one candidate per open BuildFrame); it is now also reachable for a special order's discounted/
@@ -1030,38 +1116,7 @@ export async function submitBuildWorkersPlacement(
   // resolves that deterministically from the staged payment (see its header). `chosen ===
   // undefined` means it couldn't (a genuine, otherwise-unexplained multi-way case), so fall back
   // to the chooser exactly as before.
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
-  if (selection.chosen === undefined) {
-    return chooseConstruction(session, candidates, staged, cost, index, 'build')
-  }
-  const chosen = selection.chosen
-  if (chosen['@type'] !== 'BuildWorkers') return { kind: 'error', message: 'unexpected candidate' }
-
-  const composition = selection.composition
-  if (composition.kind === 'insufficient') {
-    const { needed, available } = composition
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message:
-        `not enough staged workers to pay for this build — needs ${needed.crystal} minerals/` +
-        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
-    }
-    reportOutcome(outcome)
-    return outcome
-  }
-
-  const cmd = withPayment(chosen, composition.wire)
-  const outcome = await submitDirect(session, cmd)
-  // (#9 follow-up) Attach exactly what was spent — including a legitimately EMPTY map for a
-  // fully-discounted zero-payment build — so the caller (`placementDrag.ts`) consumes the staging
-  // store against what was actually submitted, never a second, independently recomputed
-  // `stagedToPaymentWire` call that could diverge once a discount is in play (see
-  // `SubmitOutcome.spent`'s own doc comment).
-  const reported: SubmitOutcome =
-    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
-  reportOutcome(reported)
-  return reported
+  return submitConstruction(session, candidates, staged, cost, index, 'build')
 }
 
 /**
@@ -1083,57 +1138,18 @@ export async function submitBuildTransportPlacement(
 
   const route = index.routeIdByUiRoute.get(uiRouteId)
   if (route === undefined) {
-    const outcome: SubmitOutcome = { kind: 'error', message: 'unknown route' }
-    reportOutcome(outcome)
-    return outcome
+    return fail('unknown route')
   }
 
   const { candidates } = matchBuildTransport(legal, { route })
   if (candidates.length === 0) {
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message: "can't build a transport on this route right now — no legal build order accepts it",
-    }
-    reportOutcome(outcome)
-    return outcome
+    return fail("can't build a transport on this route right now — no legal build order accepts it")
   }
   // >1 previously meant only a defensive belt-and-braces case (`legalBuildTransport` filters to one
   // candidate per RouteId); it is now also reachable for a special order's discounted/non-
   // discounted pair (`SPO-BG-060`, sc-boardgame/ui-browser#9) — resolved deterministically by
   // `selectConstructionPayment` (see its header); `chosen === undefined` falls back to the chooser.
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
-  if (selection.chosen === undefined) {
-    return chooseConstruction(session, candidates, staged, cost, index, 'build')
-  }
-  const chosen = selection.chosen
-  if (chosen['@type'] !== 'BuildTransport')
-    return { kind: 'error', message: 'unexpected candidate' }
-
-  const composition = selection.composition
-  if (composition.kind === 'insufficient') {
-    const { needed, available } = composition
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message:
-        `not enough staged workers to pay for this build — needs ${needed.crystal} minerals/` +
-        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
-    }
-    reportOutcome(outcome)
-    return outcome
-  }
-
-  const cmd = withPayment(chosen, composition.wire)
-  const outcome = await submitDirect(session, cmd)
-  // (#9 follow-up) Attach exactly what was spent — including a legitimately EMPTY map for a
-  // fully-discounted zero-payment build — so the caller (`placementDrag.ts`) consumes the staging
-  // store against what was actually submitted, never a second, independently recomputed
-  // `stagedToPaymentWire` call that could diverge once a discount is in play (see
-  // `SubmitOutcome.spent`'s own doc comment).
-  const reported: SubmitOutcome =
-    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
-  reportOutcome(reported)
-  return reported
+  return submitConstruction(session, candidates, staged, cost, index, 'build')
 }
 
 // ── Setup area click → PlaceBase / DeclineBasePlacement (§3.5) ────────────────────────────────
@@ -1227,12 +1243,7 @@ export async function submitPurchaseBuildingOrModulePlacement(
         }
   const { candidates } = matchPurchaseBuildingOrModule(legal, wireGesture)
   if (candidates.length === 0) {
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message: "can't purchase this right now — no legal build order offers it",
-    }
-    reportOutcome(outcome)
-    return outcome
+    return fail("can't purchase this right now — no legal build order offers it")
   }
   // >1 previously meant only a defensive belt-and-braces case (one upgrade id names exactly one
   // thing — `BLG-BG-030`/`040` allow exactly one level above the current one; a module type+race
@@ -1240,39 +1251,7 @@ export async function submitPurchaseBuildingOrModulePlacement(
   // discounted pair of the SAME upgrade (`SPO-BG-060`, sc-boardgame/ui-browser#9) — resolved
   // deterministically by `selectConstructionPayment` (see its header); `chosen === undefined`
   // falls back to the chooser.
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
-  if (selection.chosen === undefined) {
-    return chooseConstruction(session, candidates, staged, cost, index, 'purchase')
-  }
-  const chosen = selection.chosen
-  if (chosen['@type'] !== 'PurchaseBuildingOrModule')
-    return { kind: 'error', message: 'unexpected candidate' }
-
-  const composition = selection.composition
-  if (composition.kind === 'insufficient') {
-    const { needed, available } = composition
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message:
-        `not enough staged workers to pay for this purchase — needs ${needed.crystal} minerals/` +
-        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
-    }
-    reportOutcome(outcome)
-    return outcome
-  }
-
-  const cmd = withPayment(chosen, composition.wire)
-  const outcome = await submitDirect(session, cmd)
-  // (#9 follow-up) Attach exactly what was spent — including a legitimately EMPTY map for a
-  // fully-discounted zero-payment build — so the caller (`placementDrag.ts`) consumes the staging
-  // store against what was actually submitted, never a second, independently recomputed
-  // `stagedToPaymentWire` call that could diverge once a discount is in play (see
-  // `SubmitOutcome.spent`'s own doc comment).
-  const reported: SubmitOutcome =
-    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
-  reportOutcome(reported)
-  return reported
+  return submitConstruction(session, candidates, staged, cost, index, 'purchase')
 }
 
 // ── Technology page: staging → anywhere-outside (Iteration 6, doc 10 §6/§7) ─────────────────
@@ -1318,12 +1297,7 @@ export async function submitPurchaseTechnologyPlacement(
   // A worker-paid/token-assisted pair is one purchase: the staged payment replaces either (#134).
   const candidates = collapsePaymentVariants(matchPurchaseTechnology(legal, { technologyId }).candidates)
   if (candidates.length === 0) {
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message: "can't buy this technology right now — no legal research order offers it",
-    }
-    reportOutcome(outcome)
-    return outcome
+    return fail("can't buy this technology right now — no legal research order offers it")
   }
   // >1 is defensive only: one `techName` names one purchasable design, and there is no
   // discounted/non-discounted pair to disambiguate (see this section's header). Fall back to the
@@ -1338,26 +1312,9 @@ export async function submitPurchaseTechnologyPlacement(
 
   const cards = useGameStore.getState().localPlayer.resourceCards
   const composition = stagedToPaymentWire(staged, cards, cost, index)
-  if (composition.kind === 'insufficient') {
-    const { needed, available } = composition
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message:
-        `not enough staged workers to pay for this technology — needs ${needed.crystal} minerals/` +
-        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
-    }
-    reportOutcome(outcome)
-    return outcome
-  }
-
-  const cmd = withPayment(chosen, composition.wire)
-  const outcome = await submitDirect(session, cmd)
-  // Same `spent` contract as the five construction submits — the caller consumes the staging store
-  // against what was ACTUALLY submitted, never a second recomputation (see `SubmitOutcome.spent`).
-  const reported: SubmitOutcome =
-    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
-  reportOutcome(reported)
-  return reported
+  return submitPaid(session, composition, 'for this technology', (payment) =>
+    withPayment(chosen, payment),
+  )
 }
 
 /**
@@ -1432,12 +1389,7 @@ export async function submitCardFundedTechnologyPurchase(
 
   const { candidates } = matchCardFundedTechnologyPurchase(legal, { technologyId })
   if (candidates.length === 0) {
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message: "can't buy this technology right now — no Event card in play offers to fund it",
-    }
-    reportOutcome(outcome)
-    return outcome
+    return fail("can't buy this technology right now — no Event card in play offers to fund it")
   }
   // `PlayEventCard.cards` is a BATCH, so two distinct batches may each fund the same technology.
   // Defer to the shared chooser rather than picking a batch on the player's behalf.
@@ -1451,25 +1403,9 @@ export async function submitCardFundedTechnologyPurchase(
 
   const cards = useGameStore.getState().localPlayer.resourceCards
   const composition = stagedToPaymentWire(staged, cards, price, index)
-  if (composition.kind === 'insufficient') {
-    const { needed, available } = composition
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message:
-        `not enough staged workers to pay for this technology — needs ${needed.crystal} minerals/` +
-        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
-    }
-    reportOutcome(outcome)
-    return outcome
-  }
-
-  const cmd = withResolutionPayment(chosen, found.card, technologyId, composition.wire)
-  const outcome = await submitDirect(session, cmd)
-  // Same `spent` contract as every other composed-payment submit in this file.
-  const reported: SubmitOutcome =
-    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
-  reportOutcome(reported)
-  return reported
+  return submitPaid(session, composition, 'for this technology', (payment) =>
+    withResolutionPayment(chosen, found.card, technologyId, payment),
+  )
 }
 
 // ── The CARD-FUNDED building/module purchase: staging → anywhere-outside (Iteration 11, M6b,
@@ -1519,12 +1455,7 @@ export async function submitCardFundedBuildingOrModulePurchase(
 
   const { candidates } = matchCardFundedBuildingOrModulePurchase(legal, { upgrade })
   if (candidates.length === 0) {
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message: "can't purchase this right now — no Event card in play offers to fund it",
-    }
-    reportOutcome(outcome)
-    return outcome
+    return fail("can't purchase this right now — no Event card in play offers to fund it")
   }
   // `PlayEventCard.cards` is a BATCH, so two distinct batches may each fund the same upgrade.
   // Defer to the shared chooser rather than picking a batch on the player's behalf.
@@ -1538,31 +1469,15 @@ export async function submitCardFundedBuildingOrModulePurchase(
 
   const cards = useGameStore.getState().localPlayer.resourceCards
   const composition = stagedToPaymentWire(staged, cards, price, index)
-  if (composition.kind === 'insufficient') {
-    const { needed, available } = composition
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message:
-        `not enough staged workers to pay for this purchase — needs ${needed.crystal} minerals/` +
-        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
-    }
-    reportOutcome(outcome)
-    return outcome
-  }
-
-  const cmd = withResolutionPayment(
-    chosen,
-    found.card,
-    (value) =>
-      value['@kind'] === 'PurchaseBuildingOrModuleChoice' && upgradeEquals(value.upgrade, upgrade),
-    composition.wire,
+  return submitPaid(session, composition, 'for this purchase', (payment) =>
+    withResolutionPayment(
+      chosen,
+      found.card,
+      (value) =>
+        value['@kind'] === 'PurchaseBuildingOrModuleChoice' && upgradeEquals(value.upgrade, upgrade),
+      payment,
+    ),
   )
-  const outcome = await submitDirect(session, cmd)
-  // Same `spent` contract as every other composed-payment submit in this file.
-  const reported: SubmitOutcome =
-    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
-  reportOutcome(reported)
-  return reported
 }
 
 // ── Base page: parking → map area (Iteration 5, doc 09 §4) ──────────────────────────────────
@@ -1590,50 +1505,14 @@ export async function submitBuildBasePlacement(
 
   const { candidates } = matchBuildBase(legal, wireView, { toUiPlanetId, toAreaIndex })
   if (candidates.length === 0) {
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message: "can't build a base here right now — no legal build order accepts it",
-    }
-    reportOutcome(outcome)
-    return outcome
+    return fail("can't build a base here right now — no legal build order accepts it")
   }
   // >1 previously meant only a defensive belt-and-braces case (`matchBuildBase` filters on
   // areaIndex within the frame's own planet — one Base order names at most one legal area per
   // drop); it is now also reachable for a special order's discounted/non-discounted pair of the
   // SAME area (`SPO-BG-060`, sc-boardgame/ui-browser#9) — resolved deterministically by
   // `selectConstructionPayment` (see its header); `chosen === undefined` falls back to the chooser.
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
-  if (selection.chosen === undefined) {
-    return chooseConstruction(session, candidates, staged, cost, index, 'build')
-  }
-  const chosen = selection.chosen
-  if (chosen['@type'] !== 'BuildBase') return { kind: 'error', message: 'unexpected candidate' }
-
-  const composition = selection.composition
-  if (composition.kind === 'insufficient') {
-    const { needed, available } = composition
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message:
-        `not enough staged workers to pay for this build — needs ${needed.crystal} minerals/` +
-        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
-    }
-    reportOutcome(outcome)
-    return outcome
-  }
-
-  const cmd = withPayment(chosen, composition.wire)
-  const outcome = await submitDirect(session, cmd)
-  // (#9 follow-up) Attach exactly what was spent — including a legitimately EMPTY map for a
-  // fully-discounted zero-payment build — so the caller (`placementDrag.ts`) consumes the staging
-  // store against what was actually submitted, never a second, independently recomputed
-  // `stagedToPaymentWire` call that could diverge once a discount is in play (see
-  // `SubmitOutcome.spent`'s own doc comment).
-  const reported: SubmitOutcome =
-    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
-  reportOutcome(reported)
-  return reported
+  return submitConstruction(session, candidates, staged, cost, index, 'build')
 }
 
 // ── Regrouping: Industrial Strategy payment (Iteration 6, Stream I-a, doc
@@ -1673,12 +1552,7 @@ export async function submitUseIndustrialStrategyPayment(
 
   const { candidates } = matchUseIndustrialStrategy(legal)
   if (candidates.length === 0) {
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message: "can't pay the Strategy cost right now — no legal choice is offered",
-    }
-    reportOutcome(outcome)
-    return outcome
+    return fail("can't pay the Strategy cost right now — no legal choice is offered")
   }
   // At most one candidate is ever legal (doc 11 §2, point 1 — `EventCardTurnQuery.
   // activeStrategyCard` yields at most one card) — no chooser needed. `>1` is defensive only.
@@ -1688,26 +1562,9 @@ export async function submitUseIndustrialStrategyPayment(
 
   const cards = useGameStore.getState().localPlayer.resourceCards
   const composition = stagedToPaymentWire(staged, cards, cost, index)
-  if (composition.kind === 'insufficient') {
-    const { needed, available } = composition
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message:
-        `not enough staged workers to pay the Strategy cost — needs ${needed.crystal} minerals/` +
-        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
-    }
-    reportOutcome(outcome)
-    return outcome
-  }
-
-  const cmd = withPayment(chosen, composition.wire)
-  const outcome = await submitDirect(session, cmd)
-  // Attach exactly what was spent so the caller consumes the staging store against what was
-  // actually submitted (mirrors every other construction gesture's `SubmitOutcome.spent` use).
-  const reported: SubmitOutcome =
-    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
-  reportOutcome(reported)
-  return reported
+  return submitPaid(session, composition, 'the Strategy cost', (payment) =>
+    withPayment(chosen, payment),
+  )
 }
 
 /**
@@ -1726,8 +1583,7 @@ export function submitDeclineStrategyChoice(): void {
 
 // ── Iteration 7, Stream A: the faction picker (doc 02 §6) ───────────────────────────────────
 //
-// APPEND-ONLY section — Streams B/C add their own Setup entry points in their own headed sections
-// in this same file (doc 06 §2.1's collision map). Never edit a neighbour's handler from here.
+// Never edit a neighbour's handler from here.
 
 /**
  * A faction-card click → the legal `ChooseFaction` for `faction`, submitted VERBATIM through the
@@ -1794,10 +1650,10 @@ export function submitRegroupingResourceTokens(mineral: number): void {
 
 // ── Setup staging → map placement (Iteration 7, Stream B, docs .../iteration7/03 §4-§6) ──────
 //
-// APPEND-ONLY section, per doc 06 §2.1's collision rule for this file. Streams A and C add their
-// own Setup entry points the same way, each in its own section. Nothing above this line is edited
-// by Stream B, and — per that same rule — there is deliberately NO shared `SETUP_MATCHERS` array:
-// unlike `UNIT_DROP_MATCHERS` (alternative readings of ONE drag), these are different drags.
+// Streams A and C add their own Setup entry points the same way, each in its own section.
+// Nothing above this line is edited by Stream B, and — per that same rule — there is
+// deliberately NO shared `SETUP_MATCHERS` array: unlike `UNIT_DROP_MATCHERS` (alternative
+// readings of ONE drag), these are different drags.
 //
 // The gesture, end to end (doc 03 §1):
 //   pointerdown on a staging tile  -> `beginSetupPlanetDrag` / `beginSetupBaseDrag`
@@ -2171,9 +2027,6 @@ export function submitSetupBaseDrop(toUiPlanetId: string, toAreaIndex: number): 
 
 // ── Setup: starting forces (Iteration 7, Stream C, doc 05 §4/§5/§6) ──────────────────────────
 //
-// Own section, own header, appended per this file's standing append-only rule (Streams A/B are
-// editing this file concurrently in sibling worktrees — never touch a neighbour's function).
-//
 // Two DOM→scene drops (a roster unit, the one transport — `hud/setup/SetupStaging.tsx` starts
 // them, `live/sceneDrop.ts`'s `resolveSceneDropTarget` resolves the release, `scene/map/
 // AreaMarkers.tsx`/`RouteMarkers.tsx` invoke the winning target's `onDrop` directly, doc 05 §4's
@@ -2316,13 +2169,10 @@ export function submitStartingForces(): void {
 // ── Setup: PlaceZAxisRoute — two placements, one command (Iteration 7, Stream B, doc 04, milestone
 // B.7) ─────────────────────────────────────────────────────────────────────────────────────────
 //
-// APPEND-ONLY section, per doc 06 §2.1's collision rule for this file. Own header, own imports
-// immediately below — nothing above this line is touched, INCLUDING the doc 03 planet/base section
-// just above (a sibling Stream-B milestone, not this one, and this file's own top-of-file rule is
-// "never edit a neighbour's function"). In particular `trackSetupPlacementPointer`/
-// `releaseSetupPlacementDrag` are `'setupPlanet'`/`'setupBase'`-only by construction, so the z-axis
-// gesture gets its OWN pointer-tracking/release entry points below rather than growing a third
-// branch into functions this milestone does not own.
+// In particular `trackSetupPlacementPointer`/ `releaseSetupPlacementDrag` are
+// `'setupPlanet'`/`'setupBase'`-only by construction, so the z-axis gesture gets its OWN
+// pointer-tracking/release entry points below rather than growing a third branch into functions
+// this milestone does not own.
 //
 // The gesture, end to end (doc 04 §2):
 //   pointerdown on the zaxis staging tile -> beginSetupZAxisDrag
@@ -2338,11 +2188,6 @@ export function submitStartingForces(): void {
 // actually lives in (`commandBridge.ts`'s "Setup: PlaceZAxisRoute" section, and
 // `live/setupZAxis.ts`'s header) — this section only ever forwards a `ZAxisEndpoint` it already
 // received from one of those two, never re-derives one from an id.
-import { matchPlaceZAxisRouteMajor, matchPlaceZAxisRouteMinor } from './commandBridge'
-import { zAxisMajorEndpoints, zAxisMinorEndpointsFor } from './setupZAxis'
-import { zAxisSnapId } from './projection/galaxyLayout'
-import type { ZAxisEndpoint } from '../state/setupPlacementStore'
-import type { SetupStep } from '../engine/types'
 
 /** The captured `PlaceZAxisRoute` legal set for the CURRENT drag — mirrors `setupPlanetCandidates`
  *  above (a module ref: per-gesture bookkeeping with no direct React consumer). Re-captured at
@@ -2574,9 +2419,6 @@ export function noteSetupStep(step: SetupStep): void {
 // ── Setup: the CARRIED piece's ground position for a starting-forces drag (Iteration 7, Setup
 // staging rework) ───────────────────────────────────────────────────────────────────────────────
 //
-// APPEND-ONLY section, per doc 06 §2.1's collision rule for this file — own header, nothing above
-// this line touched.
-//
 // Purely a RENDERING seam: `scene/map/SetupCarriedPiece.tsx` draws the real model of whatever is
 // being dragged out of the Setup staging area, at the pointer's ground position, exactly as
 // `scene/map/BuildPlacementLayer.tsx` draws the in-flight build placement (the repo's convention
@@ -2608,9 +2450,6 @@ export function clearSetupForcesPointer(): void {
 
 // ── Combat: the eleven battle gestures (Iteration 9, milestone A.4, doc 01 §B/§C) ─────────────
 //
-// APPEND-ONLY section, per this file's standing rule and doc 02 §4.1's collision map. Own header,
-// own import block immediately below; nothing above this line is touched.
-//
 // **What this section is.** The gesture entry points the combat viewport calls in LIVE mode, and
 // the two `legal`-backed gate predicates that replace `combatModel.ts`'s `canDragUnit`/
 // `canDropUnitOn` there (doc 01 §C.3). Every submit below is a plain structural selection from
@@ -2639,21 +2478,6 @@ export function clearSetupForcesPointer(): void {
 // snap-back. Every OTHER gesture here was already pre-checked by its own gate predicate or by a
 // disabled button, so zero there means a reseed landed mid-gesture; those degrade to a silent
 // no-op, exactly as `submitLiftBaseDrop` does for the same reason.
-import { idKey } from 'sc-console/core'
-import type { CombatCardSlot } from 'sc-console/core'
-import type { CardId } from '../engine/types'
-import type { CombatBattleStep } from '../state/combatTypes'
-import { battleFrameOf } from './projection/projectBattle'
-import {
-  matchAssignSupport,
-  matchBattleConfirm,
-  matchPairSkirmish,
-  matchPlaceCombatCard,
-  matchResolveSkirmish,
-  matchUnassignSupport,
-  matchUnpairSkirmish,
-  matchUnplaceCombatCard,
-} from './commandBridge'
 
 /**
  * The structural shape of one `hud/combat/combatTypes.ts` `CombatSlot` that {@link
@@ -2984,9 +2808,6 @@ export function subscribeCombatReseed(listener: () => void): () => void {
 
 // ── Combat: step 2's Pass, and the stall report (Iteration 10, milestones S.3/S.4) ─────────────
 //
-// APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
-// below; nothing above this line — including Iteration 9's A.4 combat section — is touched.
-//
 // **Why step 2 needed a submit at all.** Re-measured against `rulesEngine` HEAD, file:line, in
 // `commandBridge.ts`'s own S.2/S.4 section header: `battleInitEvents` (`BattleDecider.java:99-112`)
 // opens every battle at `START_OF_BATTLE_ABILITIES` awaiting the ATTACKER and stops;
@@ -3000,12 +2821,6 @@ export function subscribeCombatReseed(listener: () => void): () => void {
 // `frame.pending === null` (`commandBridge.ts`'s second box). `combatStalledOn` is a plain call
 // through `undrivenBattleCommands` — a set difference over server output — and it is the ONLY thing
 // this file adds beyond one more presence check and one more verbatim submit.
-import {
-  matchPassStartOfBattleAbilities,
-  undrivenBattleCommands,
-  VIEWPORT_DRIVEN_BATTLE_COMMANDS,
-} from './commandBridge'
-import type { UndrivenBattleCommand } from './commandBridge'
 
 /**
  * The one legal `PassStartOfBattleAbilities` for this seat, or `null` — the step-2 Pass button's
@@ -3086,7 +2901,6 @@ export function combatHasDrivableAction(): boolean {
 // button per candidate the server offers, labelled with the console core's `labelCommand`, submitted
 // verbatim. None of these commands carries an editable field (every candidate is fully enumerated by
 // `legal`), so the submit goes straight to the wire and never through `openConfirmFor`.
-import { battleDecisionGroups } from './commandBridge'
 
 /** One button in the decision panel. */
 export interface BattleDecisionOption {
@@ -3136,10 +2950,6 @@ export async function submitCombatDecision(command: Command): Promise<void> {
 
 // ── Combat: the step-7/8 unit choosers (Iteration 10, milestones C.2/C.3) ──────────────────────
 //
-// APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
-// below; nothing above this line — including Iteration 9's A.4 section and Iteration 10's S.3/S.4
-// section — is touched.
-//
 // **Two functions, the same shape every other affordance in this file has**: a `getState()` wrapper
 // around a pure `commandBridge.ts` derivation (`combatChoiceCandidateIds`) and a `getState()`
 // wrapper around a pure matcher + the shared `submitCombatCandidates` (`matchCombatChoice`). All of
@@ -3158,7 +2968,6 @@ export async function submitCombatDecision(command: Command): Promise<void> {
 // that — *"an over-stale pick … produces the honest toast, never a silent no-op"* — so this is the
 // second gesture in this file, after `submitCombatPairSkirmish`, that reports zero rather than
 // swallowing it. The message says WHAT is true and never WHY (the cause is the server's to know).
-import { combatChoiceCandidateIds, matchCombatChoice } from './commandBridge'
 
 /** Shared empty result — a stable identity, so a caller that memoises on it never re-renders for a
  *  fresh-but-equal empty set. */
@@ -3198,11 +3007,6 @@ export function submitCombatChoice(unitId: string): void {
 }
 
 // ── Combat step 9: the retreat handoff (Iteration 10, milestone R.1) ───────────────────────────
-//
-// APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
-// below; nothing above this line is touched — in particular NOT `submitAndReport`'s `Retreat`
-// interception (`:187-198`) and NOT `submitRetreatFromPicker`, both of which this section depends
-// on behaving exactly as they already do.
 //
 // ## The problem this closes, measured
 //
@@ -3257,7 +3061,6 @@ export function submitCombatChoice(unitId: string): void {
 //
 // Like every submit in this file, nothing here runs a `combatStore` action, writes optimistically,
 // or has anything to roll back; the §E reseed is still the only writer (README E2).
-import { matchRetreatDestinations } from './commandBridge'
 
 /**
  * Every destination this seat's retreat is currently offered to — one representative `Retreat` per
@@ -3293,12 +3096,9 @@ export function combatRetreatDestinations(): Command[] {
 // where to retreat to — remove that! Retreating should only be happening via the map (drag and
 // drop)."*
 //
-// Those sections WERE that option. R.1 asked the question with a chooser of destination rows, R.2
-// moved it to a click on a highlighted area, and both are a second way to answer a retreat beside
-// the map drag that has shipped since Iteration 6. The drag is now the only one. Note that R.2's own
-// header already described itself as putting the destination question *"back onto the board, where
-// it was before the viewport existed, WITHOUT reintroducing the drag"* — the drag is precisely what
-// the maintainer wants, so the reason that section existed is the reason it goes.
+// Those sections WERE that option. R.1 asked the question with a chooser of destination rows,
+// R.2 moved it to a click on a highlighted area, and both are a second way to answer a retreat
+// beside the map drag that has shipped since Iteration 6. The drag is now the only one.
 //
 // **What is deliberately NOT touched, because it IS the surviving path:**
 //  - `submitAndReport`'s `Retreat` interception and `submitRetreatFromPicker` (Iteration 6) —
@@ -3319,14 +3119,9 @@ export function combatRetreatDestinations(): Command[] {
 // the same change; `CombatRetreatPrompt`'s button and `CombatRetreatPickBar` are replaced by a
 // non-interactive notice.
 //
-// ⚠ This file's append-only rule is a COLLISION convention (doc 06 §2.1 — it exists so parallel
-// streams can add sections to one large file without conflicting), not a prohibition on removing a
-// feature. Removing one complete, self-headed section is the same unit that convention creates.
+// Removing one complete, self-headed section is the same unit that convention creates.
 
 // ── Combat step 7: the cloak withdrawal handoff (this task) ────────────────────────────────────
-//
-// APPEND-ONLY section, per this file's standing rule. Own import line immediately below; nothing
-// above this line is touched.
 //
 // ## What this closes, and the shape it reuses
 //
@@ -3354,32 +3149,21 @@ export function combatRetreatDestinations(): Command[] {
 //
 // ## HIDE, NEVER CLOSE — reusing the retreat section's own reasoning, not re-deriving it
 //
-// `CombatViewport.tsx`'s hide mechanism (`--picking`, that file's own header "THE HIDE MECHANISM")
-// already generalizes over "some destination pick is running" — it does not know or care WHICH one.
-// This section therefore adds its own module-scope armed flag, its own subscribe pair and its own
-// begin/end functions — mirroring `retreatPickArmed`'s shape exactly, one section up — rather than
-// smuggling a second meaning into the retreat flag. Two independent flags, one shared CSS class,
-// `CombatViewport.tsx` ORs the two `useSyncExternalStore` reads together. Reusing the retreat flag
-// itself would couple two decisions that the engine keeps genuinely separate (different steps,
-// different `PendingBattleDecision` variants) for no benefit — nothing here calls into the retreat
-// section's own state, and nothing there calls into this one's.
+// This section therefore adds its own module-scope armed flag, its own subscribe pair and its
+// own begin/end functions — mirroring `retreatPickArmed`'s shape exactly, one section up —
+// rather than smuggling a second meaning into the retreat flag. Two independent flags, one
+// shared CSS class, `CombatViewport.tsx` ORs the two `useSyncExternalStore` reads together.
+// Reusing the retreat flag itself would couple two decisions that the engine keeps genuinely
+// separate (different steps, different `PendingBattleDecision` variants) for no benefit —
+// nothing here calls into the retreat section's own state, and nothing there calls into this
+// one's.
 //
 // The store stays read-only, exactly as every submit in this file already is: nothing here runs a
 // `combatStore` action or writes optimistically; the §E reseed remains the only writer (README E2).
-import {
-  cloakWithdrawalDestinationCandidates,
-  matchCloakWithdrawalDecline,
-  matchCloakWithdrawalDestinations,
-} from './commandBridge'
-// [Retreat task] Re-imported HERE, into this section's own import block, because it used to arrive
-// via the retreat-pick section's block one section up — which is deleted. This section always used
-// it (`combatAcceptsCloakWithdrawalDestination`/`submitCloakWithdrawalClick` both call it to check
-// the click landed on the battle's own planet); it just never had to say so while its neighbour did.
-// Caught by `CombatCloakWithdrawalPrompt.test.tsx` failing with a bare `ReferenceError`, which is
-// exactly the kind of silent cross-section coupling this file's per-section import blocks exist to
-// prevent — and a reminder that "the cloak flow shares nothing with the retreat flow" was true of
-// the LOGIC but not of the imports.
-import { battlePresence } from './projection/battlePresence'
+// This section always used it
+// (`combatAcceptsCloakWithdrawalDestination`/`submitCloakWithdrawalClick` both call it to check
+// the click landed on the battle's own planet); it just never had to say so while its neighbour
+// did.
 
 /** Every destination this seat's cloak withdrawal is currently offered — one representative
  *  `WithdrawCloakedUnit` per area, selected from `legal`. `[]` is also "no cloak withdrawal is owed
@@ -3528,18 +3312,10 @@ export function submitCloakWithdrawalClick(uiPlanetId: string, areaIndex: number
 // ── Event card unit gifts: the granted-unit drop (Iteration 11, M7 — doc ──────────────────────
 //    `.../iteration11/03-resolution-kinds/01-gainUnits.md`) ──────────────────────────────────────
 //
-// Own import block, own section at the BOTTOM of this file — added ADDITIVELY per this file's
-// append-only rule while sibling milestones append their own `submit*` functions concurrently. No
-// existing import line or function above is touched, and in particular M3's `submitEventCardOption`
-// is neither widened nor reused: this milestone adds its own narrow submit, exactly as the
-// collision map requires.
-//
 // ONE DRAG, ONE DROP, ONE SUBMIT (decision D4). Every offered `GainUnitsChoice` candidate is
 // already a complete answer — see `commandBridge.ts`'s own M7 section header for the three engine
 // facts behind that. So there is no composition step here, no "N of M placed" state, and no
 // Confirm row: the drop IS the answer.
-
-import { matchGainUnitsChoice } from './commandBridge'
 
 /** The opaque `DragPayload.id` a granted-unit drag carries: `"<uiCardId>:<optionIndex>"`. Both
  *  numbers are needed to name the offer, and `DragPayload` has exactly one string field for a
@@ -3643,12 +3419,7 @@ export async function submitGrantedUnitPlacement(
     toAreaIndex,
   })
   if (candidates.length === 0) {
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message: 'those units can no longer be placed there — nothing was sent',
-    }
-    reportOutcome(outcome)
-    return outcome
+    return fail('those units can no longer be placed there — nothing was sent')
   }
   // `PlayEventCard.cards` is a BATCH, so two distinct batches may each carry this same resolution.
   // Defer to the shared chooser rather than picking one on the player's behalf — the same call
@@ -3671,10 +3442,6 @@ export async function submitGrantedUnitPlacement(
 
 // ── Regrouping Step 8: submitting an Event-card option from the board (Iteration 11, M3, doc
 //    `.../iteration11/01-architecture.md` §4.4) ─────────────────────────────────────────────────
-//
-// APPEND-ONLY section — M3's sole addition to this file; M5/M7 add their OWN `submit*` beside it
-// and must NOT widen this one (04-milestones.md §3's collision map: "M3 owns
-// `submitEventCardOption`").
 
 /** The three command types in iteration 11's scope. `submitEventCardOption` accepts exactly these
  *  and throws on anything else — see its doc comment for why the narrowness is the requirement. */
@@ -3719,11 +3486,9 @@ export async function submitEventCardOption(cmd: Command): Promise<void> {
 // ── Event card area targeting (Iteration 12, M2 — doc `.../iteration12/02-architecture.md` §2.1,
 //    07-implementation-seams.md §2.1) ───────────────────────────────────────────────────────────
 //
-// APPEND-ONLY section — this milestone's sole addition to this file. `WIRED_TARGET_KINDS` gains its
-// first entry (`'area'`, `eventCardTargets.ts`) in this SAME commit as this handler — the
-// load-bearing sequencing rule `04-milestones.md` §1 states. Unlocks Refinery Bombardement and Rich
-// Vein. No existing import line or function above is touched, and `submitEventCardOption` (the
-// iteration 11, M3 section directly above) is reused verbatim, not widened.
+// `WIRED_TARGET_KINDS` gains its first entry (`'area'`, `eventCardTargets.ts`) in this SAME
+// commit as this handler — the load-bearing sequencing rule `04-milestones.md` §1 states.
+// Unlocks Refinery Bombardement and Rich Vein.
 //
 // [Iteration 12, M4b — the join with M4's multi-area composer, doc `.../iteration12/07-implementation
 // -seams.md` §2.1/§3, `04-milestones.md` §5 hazards H2/H7/H10/H11] M4 gave Refinery Sabotage /
@@ -3736,10 +3501,6 @@ export async function submitEventCardOption(cmd: Command): Promise<void> {
 // type verbatim, never re-derived or reconstructed here. A composing click never calls
 // `submitEventCardOption` at all; only the eventual Confirm row (`EventCardOptionsRow.tsx`'s
 // `ConfirmComposeRow`, unmodified by this milestone) does.
-
-import { activeEventCardTargets, eventCardTargetOptionForAreaClick } from './eventCardTargeting'
-import { eventCardTargetKey } from './eventCardTargets'
-import { useEventCardComposeStore } from './hud/eventCardComposeStore'
 
 /**
  * The map click half of area targeting. Mirrors `handleSetupAreaClick`'s own boolean "did I
@@ -3783,13 +3544,9 @@ export function handleEventCardAreaClick(uiPlanetId: string, areaIndex: number):
 //    route in the buttonarea, I want to click the route on the map!!"; doc
 //    `.../iteration12/02-architecture.md` §2.1, `07-implementation-seams.md` §2.1) ────────────────
 //
-// APPEND-ONLY section — this milestone's sole addition to this file. `WIRED_TARGET_KINDS` gains
-// `'route'` (`eventCardTargets.ts`) in this SAME commit as this handler — the load-bearing
-// sequencing rule `04-milestones.md` §1 states. Unlocks Stellar Maelstrom. No existing import line
-// or function above is touched (in particular the M2 section directly above is untouched), and
-// `submitEventCardOption` (the iteration 11, M3 section further up) is reused verbatim, not widened.
-
-import { eventCardCommandForRouteClick } from './eventCardTargeting'
+// `WIRED_TARGET_KINDS` gains `'route'` (`eventCardTargets.ts`) in this SAME commit as this
+// handler — the load-bearing sequencing rule `04-milestones.md` §1 states. Unlocks Stellar
+// Maelstrom.
 
 /**
  * The map click half of route targeting. Mirrors `handleEventCardAreaClick`'s own boolean "did I
@@ -3813,15 +3570,14 @@ export function handleEventCardRouteClick(uiRouteId: string): boolean {
 // ── M7 ── (Iteration 12, Surprise Assault: drag ≤2 units to an area, doc
 //    `.../iteration12/04-milestones.md` §2 Wave 3, `07-implementation-seams.md` §§1-3) ────────────
 //
-// Own import line, own section at the BOTTOM of this file per this file's established append-only
-// convention — no existing import line or function above is touched. Unlike the M2/M3 sections
-// directly above, this milestone adds NO new scene handler and NO new submit function: its whole
-// extension is the new LAST entry of `UNIT_DROP_MATCHERS` above (§"unit drop: the one shared
-// resolver") plus the one pure matcher it calls, `matchRelocateUnitsDrop` (`commandBridge.ts`, its
-// own M7 section). A Surprise Assault relocation reaches the wire through the SAME generic
-// `submitUnitDrop`/`liveAcceptsUnitDrop`/`unitDropCandidates` triple every other unit drag in this
-// file already uses, so `AreaMarkers.tsx` needs no edit and the hover highlight can never disagree
-// with the drop (hookup guide §5.2 — both read this exact matcher list).
+// Unlike the M2/M3 sections directly above, this milestone adds NO new scene handler and NO new
+// submit function: its whole extension is the new LAST entry of `UNIT_DROP_MATCHERS` above
+// (§"unit drop: the one shared resolver") plus the one pure matcher it calls,
+// `matchRelocateUnitsDrop` (`commandBridge.ts`, its own M7 section). A Surprise Assault
+// relocation reaches the wire through the SAME generic
+// `submitUnitDrop`/`liveAcceptsUnitDrop`/`unitDropCandidates` triple every other unit drag in
+// this file already uses, so `AreaMarkers.tsx` needs no edit and the hover highlight can never
+// disagree with the drop (hookup guide §5.2 — both read this exact matcher list).
 //
 // Disjoint from the three matchers already in `UNIT_DROP_MATCHERS` by `@type`
 // (`PlayEventCard`/`ResolveDrawnEventCard`, never `MoveUnit`/`TransportUnit`/`Retreat`/`UseRecall`)
@@ -3838,17 +3594,15 @@ export function handleEventCardRouteClick(uiRouteId: string): boolean {
 // pre-loaded with the composed command — the dragged units already sit in its
 // `RelocateUnitsChoice.units` field — so its own, already-shipped Confirm control is what finishes
 // the submit ("drag ≤2 units to a destination area, Confirm submits").
-import { matchRelocateUnitsDrop } from './commandBridge'
 
 // ── M9 ── (Iteration 12, "Gain a transport onto a route" — the staging area opens with a transport
 //    tile, the player drags it to a highlighted route; doc `.../iteration12/04-milestones.md` §2
 //    Wave 4, `07-implementation-seams.md` §5) ──────────────────────────────────────────────────────
 //
-// Own import lines, own section at the BOTTOM of this file per this file's established append-only
-// convention (M2/M3/M7's own sections above). Nothing above this line is touched — in particular
-// `liveAcceptsSetupTransportDrop`/`commitSetupTransportDrop` (the Setup section, far above this one)
-// are READ ONLY, by `RouteMarkers.tsx`'s pre-existing `RouteDropTarget` registration, exactly as
-// they always were; neither is edited, neither is widened.
+// Nothing above this line is touched — in particular
+// `liveAcceptsSetupTransportDrop`/`commitSetupTransportDrop` (the Setup section, far above this
+// one) are READ ONLY, by `RouteMarkers.tsx`'s pre-existing `RouteDropTarget` registration,
+// exactly as they always were; neither is edited, neither is widened.
 //
 // **⚠ Hazard H12 (doc 07 §5), why this section exists at all.** An earlier plan draft said this
 // milestone reuses the shipped Setup transport→route drop "almost verbatim." It does not, and the
@@ -3884,31 +3638,12 @@ import { matchRelocateUnitsDrop } from './commandBridge'
 // branch case and on `selectedEventCardPlan()`'s `handoff` shape for the no-branch one, imported
 // read-only from `eventCardTargeting.ts` (never edited — see this milestone's own scope note).
 //
-// **Also therefore: no `WIRED_TARGET_KINDS` edit in this commit.** `'transportMoves'` — the model
-// kind `RelocateTransportsChoice`/`relocateTransports` actually projects to (`eventCardTargets.ts`'s
-// own switch; `eventCardPlay.ts`'s already-shipped `branchModelKind` confirms it: `gainTransports`→
-// `'route'`, `relocateTransports`→`'transportMoves'`) — belongs to M10's "move" branch, in the SAME
-// commit as ITS OWN board wiring, per `04-milestones.md` §1's own rule ("each wiring milestone adds
-// exactly ONE entry… never earlier"). Adding it here would be earlier, and — as this section's own
-// header just established — inert for M9's own gesture either way, since that gesture never reads
-// `WIRED_TARGET_KINDS` at all.
-
-import { toResolution, withResolution } from 'sc-console/core'
-import type {
-  EventCardId,
-  PlayEventCard,
-  ResolutionBearingCommand,
-  ResolutionModel,
-  ResolutionSelection,
-  ResolveDrawnEventCard,
-  RouteId,
-} from 'sc-console/core'
-import { selectedEventCardPlan } from './eventCardTargeting'
-import type { EventCardTarget } from './eventCardTargets'
-import { useEventCardPlayStore } from './hud/eventCardPlayStore'
-import { grantedTransportGiftModel, grantedTransportOffer } from './grantedUnits'
-import type { GrantedTransportOffer } from './grantedUnits'
-import { wireEventCardId } from './projection/projectCatalog'
+// **Also therefore: no `WIRED_TARGET_KINDS` edit in this commit. `'transportMoves'` — the model
+// kind `RelocateTransportsChoice`/`relocateTransports` actually projects to
+// (`eventCardTargets.ts`'s own switch; `eventCardPlay.ts`'s already-shipped `branchModelKind`
+// confirms it: `gainTransports`→ `'route'`, `relocateTransports`→`'transportMoves'`) — belongs
+// to M10's "move" branch, in the SAME commit as ITS OWN board wiring, per `04-milestones.md`
+// §1's own rule ("each wiring milestone adds exactly ONE entry… never earlier").
 
 /** Every `GainTransportsChoice` candidate `legal` currently offers for `card`, each paired with the
  *  legal command that carries it, by reference. `'PlayEventCard'` only — the same scope
@@ -4120,29 +3855,6 @@ export function eventCardTransportGainInfo(): EventCardTransportGainInfo | null 
 //    drag an EXISTING transport marker route→route, up to `model.max`, then Confirm; doc
 //    `.../iteration12/04-milestones.md` §2 Wave 4/§2.6, `07-implementation-seams.md` §1/§2/§3) ────
 //
-// Appended AFTER M9's own section above — nothing above this line is touched, including
-// `routeMarkerDraggable` far above, which this section only DELEGATES to (`relocateTransportDraggable`,
-// defined below) rather than moving.
-//
-// **Own import line, own section, per this file's append-only convention** — but grepped FIRST
-// (hazard: the M4b/M9 duplicate-`useEventCardComposeStore`-import merge fallout, fixed in
-// `2fdd16a`): every binding this section needs except one is ALREADY imported somewhere in this
-// file, and is reused here verbatim rather than re-imported —
-//   `toResolution`/`withResolution`, `EventCardId`/`PlayEventCard`/`ResolutionBearingCommand`/
-//   `ResolutionModel`/`ResolutionSelection`/`ResolveDrawnEventCard`/`RouteId` — M9's own
-//   `sc-console/core` import block, directly above this section;
-//   `EventCardTarget` — M9's own `./eventCardTargets` import, directly above this section;
-//   `useEventCardPlayStore` — M9's own `./hud/eventCardPlayStore` import, directly above this
-//   section;
-//   `wireEventCardId` — M9's own `./projection/projectCatalog` import, directly above this section;
-//   `useEventCardComposeStore` — imported once, in M3's own section far above (`activeEventCard
-//   Targets`'s neighbourhood);
-//   `idKey` — imported once, in the combat section far above;
-//   `Command` — this file's OWN top-of-file import;
-//   `useLiveStore`, `liveModeActive`, `submitEventCardOption` — plain bindings this file already
-//   defines/imports at module scope.
-// `TransportId` is the ONE new binding this section needs.
-//
 // **Why this is a SEPARATE, INDEPENDENT session from `gainTransportsSession()` just above, rather
 // than a shared one:** the two are gated on DIFFERENT `eventCardComposeStore.branch` values
 // (`'route'` vs. `'transportMoves'`) and speak DIFFERENT model/selection kinds
@@ -4168,7 +3880,6 @@ export function eventCardTransportGainInfo(): EventCardTransportGainInfo | null 
 // both explicitly OUT of this milestone's scope. This milestone's own tests exercise the exported
 // function directly, the same way `liveGestures.eventCardTransportGain.test.ts` already tests
 // `confirmEventCardTransportGain` without going through a rendered button.
-import type { TransportId } from 'sc-console/core'
 
 /** Every `RelocateTransportsChoice` candidate `legal` currently offers for `card`, each paired with
  *  the legal command that carries it, by reference — the `relocateTransports` sibling of
@@ -4427,30 +4138,12 @@ export function eventCardTransportRelocateInfo(): EventCardTransportRelocateInfo
 //    Confirm; doc `.../iteration12/04-milestones.md` §2 Wave 5/§2.6,
 //    `07-implementation-seams.md` §1/§2/§3) ─────────────────────────────────────────────────────
 //
-// Appended AFTER M10's own section above — nothing above this line is touched.
-//
-// **Imports GREPPED FIRST**, per the merge trap this iteration already hit once (two milestones
-// each adding the same import in their own headed section, merged without conflict into a
-// redeclaration that broke 51 test files, fixed in `2fdd16a`). Every binding this section needs
-// except one already exists in this file and is reused verbatim rather than re-imported:
-//   `useEventCardComposeStore` — M2's own `./hud/eventCardComposeStore` import (this file, in the
-//   area-targeting section far above);
-//   `liveModeActive` — a plain function this file defines at module scope.
-// `eventCardRouteEndTargetForClick` is the ONE new binding, and it is deliberately imported on its
-// own line rather than folded into M2's/M3's/M9's existing `./eventCardTargeting` import lines —
-// appending is what keeps two parallel milestones' edits from colliding inside one line.
-//
-// **Why this one DOES ride on `activeEventCardTargets()`/`WIRED_TARGET_KINDS`**, unlike M9's and
-// M10's sections above (whose own headers explain at length why they bypass it): Navigation Error
-// is a single-model bucket-C design, so it is neither a `handoff` (no `handoffFor` row) nor a
-// `branch` (`resolutionModelsFor` returns exactly one model). `eventCardPlay.ts`'s own `// ── M11 ──`
-// section turns it into a real `{kind:'target', targetKind:'routeEnd', compose:{min:2,max:2}}` plan
-// — which is also what makes the tray auto-hide fire (`eventCardPlanWantsTheBoard`) and what lets
-// the shipped `ConfirmComposeRow` submit it with no edit to `EventCardOptionsRow.tsx` at all.
-// So `'routeEnd'` joining `WIRED_TARGET_KINDS` in this same commit is LOAD-BEARING here, not
-// documentation: remove it and this whole gesture goes dark.
-
-import { eventCardRouteEndTargetForClick } from './eventCardTargeting'
+// `eventCardPlay.ts`'s own `// ── M11 ──` section turns it into a real `{kind:'target',
+// targetKind:'routeEnd', compose:{min:2,max:2}}` plan — which is also what makes the tray
+// auto-hide fire (`eventCardPlanWantsTheBoard`) and what lets the shipped `ConfirmComposeRow`
+// submit it with no edit to `EventCardOptionsRow.tsx` at all. So `'routeEnd'` joining
+// `WIRED_TARGET_KINDS` in this same commit is LOAD-BEARING here, not documentation: remove it
+// and this whole gesture goes dark.
 
 /**
  * The board's live hit-test half of the route-END pick — the click sibling of
@@ -4494,10 +4187,6 @@ export function handleEventCardRouteEndClick(uiSnapId: string): boolean {
   return true
 }
 
-// ══════════════════════════════════════════════════════════════════════════════════════════════
-// Hand-limit discard (Regrouping Step 9, `RuleId.REGR_BG_180`) — its own APPEND-ONLY section, per
-// this file's standing rule. Own imports immediately below; nothing above this line is touched.
-//
 // The gesture, end to end:
 //   click a hand card    -> `hud/bottom/CardHand.tsx` -> `toggleHandDiscardPick` below
 //   the Commands-bar row -> `live/hud/CommandsArea.tsx`'s `DiscardHandCardsRow`
@@ -4505,11 +4194,6 @@ export function handleEventCardRouteEndClick(uiSnapId: string): boolean {
 // The pure half — is a discard owed, how many, does the selection add up — is `./handDiscard.ts`;
 // read its header first. Nothing in this section decides any of that.
 // ══════════════════════════════════════════════════════════════════════════════════════════════
-
-import { cardId } from '../engine/types'
-import { handDiscardState } from './handDiscard'
-import type { HandDiscardState } from './handDiscard'
-import { useHandDiscardStore } from './hud/handDiscardStore'
 
 /** One shared empty set for the inactive path, so the mock-mode read allocates nothing per call —
  *  this sits on the hand's click path, which runs on every card click in BOTH modes. */
@@ -4598,9 +4282,6 @@ export function clearHandDiscardPicks(): void {
 
 // ── Combat step 2: the card-bearing start-of-battle abilities ─────────────────────────────────
 //
-// APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
-// below; nothing above this line is touched.
-//
 // **What this adds is one presence check and one verbatim submit** — the same two operations the
 // S.3 Pass section above already contributes, for the four commands that share step 2 with it.
 // Nothing here derives legality, an actor, a payment or a quantity: the tile list is a pure
@@ -4617,16 +4298,6 @@ export function clearHandDiscardPicks(): void {
 // START_OF_BATTLE_ABILITIES)`). Re-asking that question here would be this repo re-deriving a rule
 // the server already answered — the exact thing `useGrantedUnitOffers`'s header forbids one phase
 // over.
-import {
-  offerByKey,
-  projectStartOfBattleOffers,
-  retreatCardCommand,
-  startOfBattleOffersFromLegal,
-} from './startOfBattleAbilities'
-import type { StartOfBattleAbilityCard, StartOfBattleOffer } from './startOfBattleAbilities'
-import { useStartOfBattleAbilityStore } from './hud/startOfBattleAbilityStore'
-import { isSpectator } from '../state/combatModel'
-import { useCombatStore } from '../state/combatStore'
 
 /** Stable empty result — a fresh `[]` per call would allocate on every mock-mode render, and this
  *  is read from a hook that runs on every combat re-render (H3's discipline, applied to a value). */
@@ -4689,13 +4360,7 @@ export function submitCombatStartOfBattleAbility(): void {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════
-// Special Research order — the purchased card picked face up (sc-boardgame/ui-browser#90). Own
-// APPEND-ONLY section; the pure selection is `./specialResearch.ts`.
-// ══════════════════════════════════════════════════════════════════════════════════════════════
-
-import { specialResearchChoice, specialResearchConfirmCommand } from './specialResearch'
-import type { SpecialResearchChoice } from './specialResearch'
-import { useSpecialResearchPickStore } from './hud/specialResearchPickStore'
+// Special Research order — the purchased card picked face up (sc-boardgame/ui-browser#90).
 
 /** The SPECIAL_CAPABILITY card pick `legal` offers right now, or `null` (mock mode included). */
 export function liveSpecialResearchChoice(): SpecialResearchChoice | null {
@@ -4741,21 +4406,14 @@ export function clearSpecialResearchPick(): void {
 
 // ── In-play card panels: units held on Leadership cards ────────────────────────────────────────
 //
-// APPEND-ONLY section. The board side of `commandBridge.ts`'s matching section of the same name:
-// a held-units tile in a player's in-play panel (`hud/inplay/HeldUnitsTile.tsx`) dragged onto a
-// planet area, and a build-cart unit released onto a Leadership card in the viewer's own panel.
+// The board side of `commandBridge.ts`'s matching section of the same name: a held-units tile in
+// a player's in-play panel (`hud/inplay/HeldUnitsTile.tsx`) dragged onto a planet area, and a
+// build-cart unit released onto a Leadership card in the viewer's own panel.
 //
 // Both submits skip `submitAndReport`'s console-confirm branch, for the reason
 // `submitBuildPlacement`'s header gives for its own: the drop IS the composition. A held-units
 // drop carries no payment and the engine already chose the unit set (the card's whole stack), and
 // an onto-card build is composed from the staged workers exactly like an onto-area one.
-import {
-  heldUnitIdsOnCard,
-  heldUnitsMovableFromCard,
-  leadershipCardKeysAcceptingBuild,
-  matchBuildUnitOntoLeadershipCard,
-  matchHeldUnitsDrop,
-} from './commandBridge'
 
 /** Hot-path predicate behind `AreaMarkers`' `accepts` (and the area highlight) for a `'heldUnits'`
  *  payload, whose `id` is the card's `leadershipCardKey`. A presence check over the cached legal set
@@ -4798,12 +4456,7 @@ export async function submitHeldUnitsDrop(
   if (!session || !legal || !wireView) return { kind: 'error', message: 'not connected' }
   const { candidates } = matchHeldUnitsDrop(legal, wireView, { cardKey, toUiPlanetId, toAreaIndex })
   if (candidates.length === 0) {
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message: "these units can't move from the card to there right now",
-    }
-    reportOutcome(outcome)
-    return outcome
+    return fail("these units can't move from the card to there right now")
   }
   if (candidates.length > 1) {
     openChooser(candidates)
@@ -4838,48 +4491,18 @@ export async function submitBuildUnitOntoCardPlacement(
 
   const { candidates } = matchBuildUnitOntoLeadershipCard(legal, { unitDefId, cardKey })
   if (candidates.length === 0) {
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message: "can't build this onto that card right now — no legal build order accepts it",
-    }
-    reportOutcome(outcome)
-    return outcome
+    return fail("can't build this onto that card right now — no legal build order accepts it")
   }
-  const cards = useGameStore.getState().localPlayer.resourceCards
-  const selection = selectConstructionPayment(candidates, staged, cards, cost, index)
-  if (selection.chosen === undefined) {
-    return chooseConstruction(session, candidates, staged, cost, index, 'build')
-  }
-  const chosen = selection.chosen
-  if (chosen['@type'] !== 'BuildUnitOntoLeadershipCard')
-    return { kind: 'error', message: 'unexpected candidate' }
-  const composition = selection.composition
-  if (composition.kind === 'insufficient') {
-    const { needed, available } = composition
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message:
-        `not enough staged workers to pay for this build — needs ${needed.crystal} minerals/` +
-        `${needed.gas} gas, ${available.crystal} minerals/${available.gas} gas staged`,
-    }
-    reportOutcome(outcome)
-    return outcome
-  }
-  const outcome = await submitDirect(session, withPayment(chosen, composition.wire))
-  const reported: SubmitOutcome =
-    outcome.kind === 'ok' ? { ...outcome, spent: composition.spent } : outcome
-  reportOutcome(reported)
-  return reported
+  return submitConstruction(session, candidates, staged, cost, index, 'build')
 }
 
 // ── Heroes: the hero staging tile ──────────────────────────────────────────────────────────────
 //
-// APPEND-ONLY section. The board side of `commandBridge.ts`'s "Heroes" section: the hero tile in
+// The board side of `commandBridge.ts`'s "Heroes" section: the hero tile in
 // `hud/hero/HeroStaging.tsx` dragged onto a planet area submits the one legal `PlaceHero`/
 // `RespawnHero` there (or opens the chooser when the engine offers a choice of unit to destroy
 // for the figure, `HERO-BW-050`). Like a held-units drop, the drop IS the composition, so no
 // console-confirm step.
-import { matchDeclineHeroRespawn, matchHeroDrop } from './commandBridge'
 
 /** Hot-path predicate behind `AreaMarkers`' `accepts` (and the area highlight) for a `'hero'`
  *  payload. A presence check over the cached legal set and nothing else. */
@@ -4896,9 +4519,7 @@ export async function submitHeroDrop(toUiPlanetId: string, toAreaIndex: number):
   if (!session || !legal) return { kind: 'error', message: 'not connected' }
   const { candidates } = matchHeroDrop(legal, { toUiPlanetId, toAreaIndex })
   if (candidates.length === 0) {
-    const outcome: SubmitOutcome = { kind: 'error', message: "the hero can't be placed there" }
-    reportOutcome(outcome)
-    return outcome
+    return fail("the hero can't be placed there")
   }
   if (candidates.length > 1) {
     openChooser(candidates)
@@ -4923,13 +4544,12 @@ export async function submitDeclineHeroRespawn(): Promise<SubmitOutcome> {
 
 // ── Brood War installation tokens: `PlaceInstallation` (sc-boardgame/ui-browser#100) ───────────
 //
-// APPEND-ONLY section. The board side of `commandBridge.ts`'s section of the same name: the
-// installation token the viewer owes (`hud/installation/InstallationStaging.tsx`) dragged onto a
-// planet area, or — the touch-friendly twin — a highlighted area simply TAPPED while the placement
-// is owed. Both end in the same one-candidate submit. Like the held-units drop above, the submit
-// skips `submitAndReport`'s console-confirm branch: `PlaceInstallation` has no editable aspect, and
+// The board side of `commandBridge.ts`'s section of the same name: the installation token the
+// viewer owes (`hud/installation/InstallationStaging.tsx`) dragged onto a planet area, or — the
+// touch-friendly twin — a highlighted area simply TAPPED while the placement is owed. Both end
+// in the same one-candidate submit. Like the held-units drop above, the submit skips
+// `submitAndReport`'s console-confirm branch: `PlaceInstallation` has no editable aspect, and
 // the area IS the whole answer.
-import { installationFallbackName, installationPlacementOffer, matchPlaceInstallation } from './commandBridge'
 
 /** `installationPlacementOffer`, resolved to the plain, `sc-console/core`-free shape `hud/**` can
  *  hold: the token's type (for its art) and its printed name (for the label). */
@@ -4968,12 +4588,7 @@ export async function submitInstallationDrop(toUiPlanetId: string, toAreaIndex: 
   if (!session || !legal) return { kind: 'error', message: 'not connected' }
   const { candidates } = matchPlaceInstallation(legal, { toUiPlanetId, toAreaIndex })
   if (candidates.length === 0) {
-    const outcome: SubmitOutcome = {
-      kind: 'error',
-      message: "the installation can't go there — pick a highlighted area (friendly, no base, not a flying area)",
-    }
-    reportOutcome(outcome)
-    return outcome
+    return fail("the installation can't go there — pick a highlighted area (friendly, no base, not a flying area)")
   }
   if (candidates.length > 1) {
     openChooser(candidates)
@@ -5000,13 +4615,11 @@ export function handleInstallationAreaClick(toUiPlanetId: string, toAreaIndex: n
 
 // ── Brood War owed board tokens: Tactical Mastery's conquest-point tokens ───────────────────────
 //
-// APPEND-ONLY section. The board side of `commandBridge.ts`'s section of the same name, built
-// exactly like the installation section above: an owed token (`hud/staging/OwedTokenStaging.tsx`)
-// dragged onto a planet area, or a highlighted area simply TAPPED while the debt stands. Both end in
-// the one submit for that area (the shared helper below also opens the chooser should an area ever
-// carry several candidates, rather than guessing).
-import { conquestPointTokenOffer, matchPlaceConquestPointToken } from './commandBridge'
-import type { LeadershipCardLookup } from './commandBridge'
+// The board side of `commandBridge.ts`'s section of the same name, built exactly like the
+// installation section above: an owed token (`hud/staging/OwedTokenStaging.tsx`) dragged onto a
+// planet area, or a highlighted area simply TAPPED while the debt stands. Both end in the one
+// submit for that area (the shared helper below also opens the chooser should an area ever carry
+// several candidates, rather than guessing).
 
 function leadershipLookup(): LeadershipCardLookup | null {
   return (getLiveSession()?.catalog as LeadershipCardLookup | undefined) ?? null
@@ -5087,16 +4700,6 @@ export function handleConquestPointTokenAreaClick(toUiPlanetId: string, toAreaIn
 //    `UNIT_DROP_MATCHERS` entry above);
 //  - the panel's "Done" button, or automatically once no unit can move in → `PassDefendMoveUnits`,
 //    which puts the guard token on the defended area (the command names no area).
-import {
-  defendInProgress,
-  matchDefendUnitDrop,
-  matchPassDefendMoveUnits,
-  isOpenDefendArea,
-  matchUseDefendOrder,
-  matchUseDefendOrderOnPlanet,
-} from './commandBridge'
-import type { DefendInProgress } from './commandBridge'
-import { defendOfferedOn, useDefendPlanetStore } from './defendPlanetStore'
 
 /** The planet the viewer picked the Defend order for, while it is still offered there — the Defend
  *  token tile's gate. `null` otherwise. */
@@ -5116,9 +4719,7 @@ export function liveAcceptsDefendOrderDrop(toUiPlanetId: string, toAreaIndex: nu
 
 export async function submitDefendOrderDrop(toUiPlanetId: string, toAreaIndex: number): Promise<SubmitOutcome> {
   if (liveDefendOrderPlanet() !== toUiPlanetId) {
-    const outcome: SubmitOutcome = { kind: 'error', message: 'drop the Defend token on one of the highlighted areas' }
-    reportOutcome(outcome)
-    return outcome
+    return fail('drop the Defend token on one of the highlighted areas')
   }
   const outcome = await submitAreaPlacement(
     matchUseDefendOrder,
@@ -5196,9 +4797,7 @@ export async function submitPassDefendMoveUnits(): Promise<SubmitOutcome> {
   if (!session || !legal) return { kind: 'error', message: 'not connected' }
   const { candidates } = matchPassDefendMoveUnits(legal)
   if (candidates.length === 0) {
-    const outcome: SubmitOutcome = { kind: 'error', message: 'no Defend order is open' }
-    reportOutcome(outcome)
-    return outcome
+    return fail('no Defend order is open')
   }
   const outcome = await submitDirect(session, candidates[0]!)
   reportOutcome(outcome)

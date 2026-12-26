@@ -41,17 +41,25 @@
  * copying `liveLabelCtx` into this file**: two label contexts is exactly how the row and the map
  * come to disagree about which candidate a click named.
  */
-import type { Command } from 'sc-console/core'
-import type { CardId } from '../engine/types'
 import { topFrame } from 'sc-console/core'
+import type { Command, EventCardId, ResolutionBearingCommand } from 'sc-console/core'
+import type { CardId } from '../engine/types'
 import { useGameStore } from '../state/gameStore'
 import { useLiveStore } from './liveStore'
 import { liveLabelCtx, liveModeActive } from './liveGestures'
 import { eventCardPlayPlan } from './eventCardPlay'
-import type { EventCardComposeSession, EventCardPlayPlan, EventCardTargetOption } from './eventCardPlay'
+import type {
+  EventCardComposeSession,
+  EventCardPlayPlan,
+  EventCardTargetOption,
+} from './eventCardPlay'
 import { useEventCardPlayStore } from './hud/eventCardPlayStore'
 import { wireEventCardId } from './projection/projectCatalog'
-import type { EventCardBoardTargetKind } from './eventCardTargets'
+import { eventCardTargetKey } from './eventCardTargets'
+import type { EventCardBoardTargetKind, EventCardTarget } from './eventCardTargets'
+import { zAxisSnapId } from './projection/galaxyLayout'
+import type { ProjectionIndex } from './projection/projectView'
+import { useEventCardComposeStore } from './hud/eventCardComposeStore'
 
 /**
  * What the board is being asked for right now. `compose` is `null` when one click submits.
@@ -265,13 +273,6 @@ export function eventCardAcceptsInPlayCard(uiCardId: CardId): boolean {
 // `projectView.ts` uses — so the two can never disagree about the convention. Which of the two is
 // the major end is decided by comparing against `uiRouteByRouteId`, not by array position (that
 // array drops an end whose planet is unplaced, so position is not stable).
-
-import type { EventCardId, ResolutionBearingCommand } from 'sc-console/core'
-import { zAxisSnapId } from './projection/galaxyLayout'
-import type { ProjectionIndex } from './projection/projectView'
-import { eventCardTargetKey } from './eventCardTargets'
-import type { EventCardTarget } from './eventCardTargets'
-import { useEventCardComposeStore } from './hud/eventCardComposeStore'
 
 /** One end of a z-axis route, as `SwapZAxisRouteEndpointsChoice` names it. */
 type RouteEndTarget = Extract<EventCardTarget, { kind: 'routeEnd' }>

@@ -59,9 +59,13 @@ export async function syncGameIdentity(session: GameSession): Promise<void> {
   }
 }
 
+/** The session that owns the store; a view still on its way from a replaced one is dropped. */
+let wiredSession: GameSession | undefined
+
 /** Wires one `GameSession`'s callbacks into `consoleStore`. Call once per constructed session
  *  (`ConsoleProvider` calls this at mount and again after every `connect()` reconstruction). */
 export function wireSession(session: GameSession): void {
+  wiredSession = session
   let refreshQueued = false
 
   const scheduleViewRefresh = (): void => {
@@ -69,13 +73,14 @@ export function wireSession(session: GameSession): void {
     refreshQueued = true
     queueMicrotask(() => {
       refreshQueued = false
+      if (wiredSession !== session) return
       const state = useConsoleStore.getState()
       const panelWantsView = state.open && state.screen !== 'status'
       if (!panelWantsView && !liveMapWantsView(state)) return
       session
         .view()
         .then(({ seq, view }) => {
-          useConsoleStore.getState().setView(view, seq)
+          if (wiredSession === session) useConsoleStore.getState().setView(view, seq)
         })
         .catch(() => {
           // Best-effort: a failed refetch surfaces via the connection-state/notice callbacks

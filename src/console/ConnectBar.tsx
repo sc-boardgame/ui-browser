@@ -115,7 +115,8 @@ export function ConnectBar() {
         />
         <input
           className="console-connect__token"
-          type="text"
+          type="password"
+          autoComplete="off"
           aria-label="Seat token"
           placeholder="seat token or join link"
           title="A bare seat token, or the manager's join link (sets the base URL and adds the seat together)."

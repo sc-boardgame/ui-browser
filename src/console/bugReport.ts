@@ -75,9 +75,7 @@ export async function fetchBugReportConfig(
 // -----------------------------------------------------------------------------------------------
 
 /** Client context the server cannot know on its own (contracts.md's `client: {...}` bag) — every
- *  field here is harmless-to-share operational context, never a credential. `appVersion` is
- *  optional: `ui-browser` has no build-time version stamp wired up yet, so callers that have
- *  nothing to put there simply omit it rather than fabricate one. */
+ *  field here is harmless-to-share operational context, never a credential. */
 export interface BugReportClientContext {
   userAgent: string
   appVersion?: string

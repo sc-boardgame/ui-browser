@@ -86,6 +86,7 @@ export function BugReportPanel({
     try {
       const fmtCtx = { viewer: session.activeSeat, catalog: session.catalog }
       const client: BugReportClientContext = {
+        appVersion: __UI_VERSION__,
         userAgent: navigator.userAgent,
         seat: activeSeat,
         screen: currentScreen,

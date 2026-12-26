@@ -135,6 +135,9 @@ jobs:
       - name: Build sc-console (ui-browser imports its dist)
         run: npm --prefix ui-console run build
 
+      - name: Audit runtime dependencies
+        run: npm --prefix ui-browser audit --omit=dev --audit-level=high
+
       - name: Lint
         run: npm --prefix ui-browser run lint
 
@@ -156,14 +159,7 @@ jobs:
               --exclude 'src/live/projection/resourceArtManifest.test.ts'
             )
           fi
-          # --no-file-parallelism is the real fix, not a nicety. src/console/sessionWiring.test.ts
-          # asserts that a refetch did NOT happen, and a refetch left in flight by the PREVIOUS
-          # test can resolve after beforeEach has reset the store — so the assertion sees state
-          # the test never created. Running files sequentially removes the contention, and on this
-          # suite it is also faster, because these are tiny node-environment tests where worker
-          # startup dominates. --retry=2 stays as a bounded net for genuine timing flake: a real
-          # break still fails all three attempts.
-          npm --prefix ui-browser test -- "${EXCLUDES[@]}" --no-file-parallelism --retry=2
+          npm --prefix ui-browser test -- "${EXCLUDES[@]}"
 
       - name: Build
         # `prebuild` recompiles ui-console (harmless — it is already built above), then

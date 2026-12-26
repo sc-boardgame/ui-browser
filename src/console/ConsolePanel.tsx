@@ -73,7 +73,7 @@ const TABS: { key: PanelTab; label: string }[] = [
   { key: 'log', label: 'Log' },
   { key: 'actions', label: 'Actions' },
   { key: 'overview', label: 'Overview' },
-  { key: 'debug', label: 'Debug' },
+  ...(import.meta.env.DEV ? [{ key: 'debug' as const, label: 'Debug' }] : []),
   // console-tabs task: sits next to Debug, same tab-bar styling/structure as every entry above.
   { key: 'bugreport', label: 'Bugreport' },
 ]
@@ -221,15 +221,15 @@ export function ConsolePanel() {
             </div>
             {/* Debug stays mounted too (same reasoning as Log/Actions) so an in-progress
                 race/unit/planet/area selection survives switching tabs. */}
-            <div
-              className={
-                activeTab === 'debug'
-                  ? 'console-tabpane console-tabpane--active'
-                  : 'console-tabpane'
-              }
-            >
-              <DebugPanel />
-            </div>
+            {import.meta.env.DEV && (
+              <div
+                className={
+                  activeTab === 'debug' ? 'console-tabpane console-tabpane--active' : 'console-tabpane'
+                }
+              >
+                <DebugPanel />
+              </div>
+            )}
             {/* Bugreport stays mounted too, for the strongest reason of any tab here: switching
                 away must never lose a carefully-typed report the user hasn't submitted yet. */}
             <div

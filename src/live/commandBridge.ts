@@ -19,78 +19,111 @@ import {
   ApiVersionError,
   AuthError,
   BadRequestError,
+  COMMAND_SPECS,
+  findFrame,
   ForbiddenError,
   HttpStatusError,
-  ServerUnreachableError,
-  COMMAND_SPECS,
   idKey,
+  resolvedCardsOf,
+  ServerUnreachableError,
   topFrame,
+  withResolution,
 } from 'sc-console/core'
 import type {
+  AssignSupport,
   BaseId,
   BuildBase,
   BuildTransport,
   BuildUnit,
+  BuildUnitOntoLeadershipCard,
   BuildWorkers,
+  CardId,
+  ChooseEndOfDestroyUnitsCasualty,
   ChooseFaction,
   ChooseLeadershipCard,
+  ChoosePsiDisruptorPlanet,
+  ChooseSkirmishTarget,
+  ChooseSplashCasualty,
+  CombatCardSlot,
   Command,
   CommandType,
+  ConfirmArrangement,
+  ConfirmCardPlacement,
+  ConfirmSupport,
   DeclineBasePlacement,
+  DeclineCloakWithdrawal,
+  DeclineHeroRespawn,
   DeclineStrategyChoice,
+  DefendFrame,
   DestroyBase,
   DestroyTransport,
   DestroyUnit,
   EventCardId,
   EventCardResolution,
   ExecuteOrder,
+  LabelCtx,
+  LeadershipCardId,
   LiftBase,
   ModuleType,
   MoveUnit,
+  MoveUnitForDefend,
+  MoveUnitsFromLeadershipCard,
+  PairSkirmish,
   PassBuildStep,
+  PassDefendMoveUnits,
   PassResearchStep,
+  PassStartOfBattleAbilities,
   PaymentWire,
   PlaceBase,
+  PlaceConquestPointToken,
+  PlaceHero,
+  PlaceInstallation,
   PlaceOrder,
+  PlacePlanet,
+  PlaceReinforcementCard,
+  PlaceStandardCard,
   PlaceStartingForces,
-  PlayEventCard,
+  PlaceZAxisRoute,
   PlayerView as WirePlayerView,
+  PlayEventCard,
   PurchaseBuildingOrModule,
   PurchaseTechnology,
   Race,
-  Upgrade,
+  Rejection,
+  ResolutionBearingCommand,
+  ResolveDrawnEventCard,
+  ResolveSkirmish,
+  RespawnHero,
   Retreat,
-  ChoosePsiDisruptorPlanet,
   RetreatFromPsiDisruptor,
   RevealOrder,
-  Rejection,
   RouteId,
+  Side,
   SubmitResult,
   TakeEventCardOption,
   TransportId,
   TransportUnit,
+  TransportUnitForDefend,
+  UnassignSupport,
   UnitId,
+  UnpairSkirmish,
+  UnplaceCombatCard,
+  Upgrade,
+  UseConclaveFleetReaction,
+  UseDefendOrder,
   UseIndustrialStrategy,
   UseRecall,
   WithdrawCloakedUnit,
-  DeclineCloakWithdrawal,
 } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { engineToUiPlanetId, uiToEnginePlanetId } from './projection/planetIdMap'
-// [Iteration 7, Stream B, doc 03 §4 — milestone B.3] Own import line, own section at the BOTTOM of
-// this file (see that section's header), added ADDITIVELY per this file's append-only rule while
-// Streams A/C append their own matchers concurrently. No existing import line is touched.
-import type { PlacePlanet, Side } from 'sc-console/core'
-// [Iteration 11, M3/M4 — doc `.../iteration11/01-architecture.md` §4.2] Own import lines, own
-// section at the BOTTOM of this file (see that section's header), added ADDITIVELY per this file's
-// append-only rule. No existing import line is touched.
-import { resolvedCardsOf } from 'sc-console/core'
-import type { ResolutionBearingCommand } from 'sc-console/core'
-// [Iteration 11, M7, doc `.../iteration11/03-resolution-kinds/01-gainUnits.md`] Own import line,
-// own section at the BOTTOM of this file (see that section's header) — added ADDITIVELY per this
-// file's append-only rule while sibling milestones append their own matchers concurrently. No
-// existing import line is touched.
 import { uiEventCardId } from './projection/projectCatalog'
+import { leadershipCardKey } from '../engine/types'
+import type { Direction } from '../engine/types'
+import { SIDE_TO_DIR } from './projection/galaxyLayout'
+import type { CombatBattleStep } from '../state/combatTypes'
+import { COMMANDS_AREA_TIERS, EXCLUDED_COMMAND_TYPES } from './commandsArea'
+import { startOfBattleOffersFromLegal } from './startOfBattleAbilities'
 
 /** The result of a gesture→command match. */
 export interface GestureMatch {
@@ -1280,8 +1313,7 @@ export async function submitDirect(session: SubmitSessionLike, cmd: Command): Pr
 
 // ── Iteration 7, Stream A: the faction picker (doc 02 §6) ───────────────────────────────────
 //
-// APPEND-ONLY section — Streams B/C add their own Setup matchers in their own headed sections in
-// this same file (doc 06 §2.1's collision map). Never edit a neighbour's matcher from here.
+// Never edit a neighbour's matcher from here.
 
 /**
  * A faction-card click → the legal `ChooseFaction` naming it, if any. A plain structural filter,
@@ -1325,9 +1357,7 @@ export function matchChooseLeadershipCard(
 
 // ── Setup: PlacePlanet (Iteration 7, Stream B, docs .../iteration7/03 §4 — milestone B.3) ────
 //
-// APPEND-ONLY section, per doc 06 §2.1's collision rule for this file: Streams A/B/C each add
-// their own Setup matchers in their own section with their own header. Nothing above this line is
-// edited by Stream B.
+// Nothing above this line is edited by Stream B.
 //
 // `legalPlacePlanets` (`LegalCommandGenerator.java:188`) enumerates, for each planet in the
 // viewer's hand, EVERY legal placement — `attachment: null` on an empty map, otherwise the full
@@ -1414,11 +1444,6 @@ export function placePlanetAttachmentSides(cmd: PlacePlanet): PlacePlanetAttachm
 
 // ── Setup: PlaceZAxisRoute (Iteration 7, Stream B, doc 04 §3 — milestone B.7) ─────────────────
 //
-// APPEND-ONLY section, per doc 06 §2.1's collision rule for this file: nothing above this line is
-// edited by this milestone, including `matchPlacePlanet`'s section just above (a sibling Stream-B
-// milestone, not this one) — see this file's OWN top-of-file rule ("Stream B/C append their own
-// Setup matchers in their own headed sections"). Own import line, immediately below.
-//
 // ── Read this before touching either function below ──────────────────────────────────────────
 // `sc-boardgame/ui-browser#36` (see `routeTouchesPlanet`'s doc comment above) was a route's UI id
 // naming only its MAJOR end, so code deriving "does this route touch planet X" from that id made
@@ -1432,9 +1457,6 @@ export function placePlanetAttachmentSides(cmd: PlacePlanet): PlacePlanetAttachm
 // asymmetry regression pins it the same way `setupZAxis.test.ts` pins it one layer up (the pure
 // endpoint-highlight derivation) — belt and braces, since this is "the gesture most exposed to"
 // exactly this class of bug (doc 04 §1).
-import type { PlaceZAxisRoute } from 'sc-console/core'
-import type { Direction } from '../engine/types'
-import { SIDE_TO_DIR } from './projection/galaxyLayout'
 
 /**
  * A drop on a stub → every legal `PlaceZAxisRoute` whose MAJOR end is that stub (doc 04 §2 step
@@ -1492,10 +1514,6 @@ export function matchPlaceZAxisRouteMinor(
 
 // ── Battle: the eleven turn-1/2/3/4/5/6 commands (Iteration 9, milestone A.2, doc 01 §B) ─────
 //
-// APPEND-ONLY section, per this file's own top-of-file rule and doc 02 §4.1's collision map: this
-// milestone owns the whole remainder of `commandBridge.ts`'s battle surface, so nothing above this
-// line is touched by it. Own import line, immediately below.
-//
 // **The one rule this section exists to prove (doc 02's A.2 acceptance row).** Every matcher below
 // SELECTS an entry already sitting in the server-offered `legal` array — none of them ASSEMBLES a
 // `Command`. Every predicate reads existing fields off `c` and existing fields off the gesture;
@@ -1539,36 +1557,15 @@ export function matchPlaceZAxisRouteMinor(
 // assertion flips to `true` and fails loudly — instead of the confirm mailbox silently never
 // opening for a command that now needs it.
 //
-// **`matchPairSkirmish`/`matchAssignSupport`/`matchUnassignSupport` take `index: ProjectionIndex`,
-// exactly like doc 01 §B.3 sketches.** The client-local gestures they answer (the pairing draft
-// store, a support drag) name units the way the rest of the combat UI does — by `CombatUnit.id`,
-// the opaque `bu-${owner}|${type}|${index}` string `projectBattle.ts`'s `combatUnitId` produces —
-// never by the wire `UnitId` record a `Command` actually needs. `ProjectionIndex.battle` (milestone
-// **A.1**, `projectView.ts`) is exactly the bridge: `index.battle?.unitIdByCombatUnitId.get(id)`
-// resolves one opaque string back to its wire `UnitId`, the same "id space translation via an
-// index map" shape `matchUnitDrop`'s `index.unitsByGroup` and `matchPlaceOrder`'s
-// `index.planetIdMap.toEngine` already use above. **The id is never parsed** —
-// `projectBattle.ts`'s own header calls that out by name, and `combatUnitId`'s format is
-// deliberately not re-derived here; an unresolvable id (unknown to `index.battle`, or no battle
-// projected at all — `index.battle` is `undefined` outside a `BattleFrame`) degrades to **zero
-// candidates**, this file's standing "an incomplete precondition means found nothing, never a
-// throw" rule (`safeTopFrame`'s doc comment above states the same rule for a different guard).
-import type {
-  AssignSupport,
-  CardId,
-  CombatCardSlot,
-  ConfirmArrangement,
-  ConfirmCardPlacement,
-  ConfirmSupport,
-  PairSkirmish,
-  PlaceReinforcementCard,
-  PlaceStandardCard,
-  ResolveSkirmish,
-  UnassignSupport,
-  UnpairSkirmish,
-  UnplaceCombatCard,
-} from 'sc-console/core'
-import type { CombatBattleStep } from '../state/combatTypes'
+// **`matchPairSkirmish`/`matchAssignSupport`/`matchUnassignSupport` take `index:
+// ProjectionIndex`, exactly like doc 01 §B.3 sketches. The client-local gestures they answer
+// (the pairing draft store, a support drag) name units the way the rest of the combat UI does —
+// by `CombatUnit.id`, the opaque `bu-${owner}|${type}|${index}` string `projectBattle.ts`'s
+// `combatUnitId` produces — never by the wire `UnitId` record a `Command` actually needs.
+// `ProjectionIndex.battle` (milestone **A.1**, `projectView.ts`) is exactly the bridge:
+// `index.battle?.unitIdByCombatUnitId.get(id)` resolves one opaque string back to its wire
+// `UnitId`, the same "id space translation via an index map" shape `matchUnitDrop`'s
+// `index.unitsByGroup` and `matchPlaceOrder`'s `index.planetIdMap.toEngine` already use above.
 
 /**
  * A completed front-line pairing (both halves of a row filled in the client-local draft store,
@@ -1756,10 +1753,6 @@ export function matchResolveSkirmish(
 
 // ── Battle: step 2's Pass, and the stall allowlist (Iteration 10, milestones S.2/S.4) ─────────
 //
-// APPEND-ONLY section, per this file's own top-of-file rule: nothing above this line is touched,
-// including the Iteration-9 battle section immediately above (a different iteration's milestone).
-// Own import line, immediately below.
-//
 // **Two things live here, for one reason: both are pure reads of the server-offered `legal` set.**
 //
 //  1. `matchPassStartOfBattleAbilities` — the twelfth battle matcher, and the one without which a
@@ -1812,8 +1805,6 @@ export function matchResolveSkirmish(
 // or what is owed; it reads what the server already offered and reports which of those offers this
 // viewport has no gesture for. The allowlists are hand-maintained on purpose (the
 // `COMMANDS_AREA_TIERS` precedent) and drift-alarmed in `commandBridge.test.ts`.
-import type { PassStartOfBattleAbilities } from 'sc-console/core'
-import { COMMANDS_AREA_TIERS, EXCLUDED_COMMAND_TYPES } from './commandsArea'
 
 /**
  * The legal `PassStartOfBattleAbilities` for this seat, if any — step 2's whole affordance.
@@ -2117,11 +2108,6 @@ export function battleDecisionGroups(legal: readonly Command[]): BattleDecisionG
 
 // ── Battle: the step-7/8 UNIT choosers (Iteration 10, milestones C.2/C.1/C.3) ──────────────────
 //
-// APPEND-ONLY section, per this file's own top-of-file rule. Own import line immediately below;
-// nothing above this line is touched **except** two entries that MOVED between the two allowlist
-// tables above — see the CORRECTION box at the end of this header for exactly which, and why that
-// one edit could not be additive.
-//
 // ## What this section is: the whole candidate derivation for three of the four step-7/8 choosers
 //
 // Doc 01 §A.5's measurement, restated: **the four choosers are three shapes, and two of the three
@@ -2216,43 +2202,34 @@ export function battleDecisionGroups(legal: readonly Command[]): BattleDecisionG
 // unresolvable/dangling target degrades to zero candidates (A.2's shipped convention) instead of
 // producing a ui id nothing on the board can be positioned at.
 //
-// > ### ⚠ CORRECTION (as built) to doc 02 §F.2's stage-1 ownership table — TWO rows
-// >
-// > **1 — `src/hud/combat/combatChoice.ts` (C.2's row) was never created; C.2's derivation landed
-// > HERE.** The task that built the choosers owned `commandBridge.ts` (append-only) and a new
-// > component under `hud/combat/`, not a new pure module. `commandBridge.ts` is already *the* pure,
-// > `legal`-reading module in this repo, and it carries the matcher discipline and the
-// > `toBe`-referential-identity test convention this derivation wants to inherit — the identical
-// > argument S.2 made when `battleAffordances.ts` was folded in here rather than created (doc 01
-// > §A.4's own CORRECTION, item 1). Putting the derivation in `hud/combat/` would additionally have
-// > pushed a `legal`-reading module to the wrong side of the `live/**` boundary.
-// >
-// > **2 — two entries MOVED from {@link PANEL_BATTLE_COMMANDS} to
-// > {@link VIEWPORT_DRIVEN_BATTLE_COMMANDS}, which is the one non-additive edit in this file.**
-// > `ChooseSkirmishTarget` and `ChooseEndOfDestroyUnitsCasualty` are now genuinely driven by this
-// > viewport, so leaving them classified as console-only would have made the stall banner say
-// > *"open the console panel"* at the very moment the scene was highlighting the answer — a false
-// > statement in a table whose entire documented purpose is *"the battle command @types this
-// > viewport can itself issue"*. The union of the two tables is unchanged, so `commandBridge.test.ts`'s
-// > drift alarm (allowlist ∪ deferred **equals** `commandsArea.ts`'s 25 `BattleFrame` exclusions)
-// > still holds in both directions, and no other test moved.
-// >
-// > **`ChooseSplashCasualty` deliberately did NOT move, even though this section drives it too.**
-// > It is battle-scoped — the command carries no `skirmishIndex` (`commands.ts:354-357`) and
-// > `BattleQuery.splashCasualtyCandidates` may name units in **no skirmish at all**, i.e. units
-// > this viewport renders in `CombatStagingArea`'s 2D panels rather than at a `combatSlots()`
-// > position. The in-scene overlay can only reach the ones that are on the board; making the
-// > staging tiles pickable is a **separate milestone (C.5)** that owns `CombatStagingArea.tsx`.
-// > Until that lands, a splash choice whose only candidates are staged units would have **no
-// > affordance and no banner** if this entry moved — the exact silent stall this iteration exists
-// > to remove. So it stays here, the banner keeps offering the console as a guaranteed way out, and
-// > the overlay is an additional, faster path for the candidates it can reach. **When C.5 lands,
-// > move this entry and delete this paragraph.**
-import type {
-  ChooseEndOfDestroyUnitsCasualty,
-  ChooseSkirmishTarget,
-  ChooseSplashCasualty,
-} from 'sc-console/core'
+// > ### ⚠ CORRECTION (as built) to doc 02 §F.2's stage-1 ownership table — TWO rows > > **1 —
+// `src/hud/combat/combatChoice.ts` (C.2's row) was never created; C.2's derivation landed >
+// HERE. `commandBridge.ts` is already *the* pure, > `legal`-reading module in this repo, and it
+// carries the matcher discipline and the > `toBe`-referential-identity test convention this
+// derivation wants to inherit — the identical > argument S.2 made when `battleAffordances.ts`
+// was folded in here rather than created (doc 01 > §A.4's own CORRECTION, item 1). Putting the
+// derivation in `hud/combat/` would additionally have > pushed a `legal`-reading module to the
+// wrong side of the `live/**` boundary. > > **2 — two entries MOVED from {@link
+// PANEL_BATTLE_COMMANDS} to > {@link VIEWPORT_DRIVEN_BATTLE_COMMANDS}, which is the one
+// non-additive edit in this file.** > `ChooseSkirmishTarget` and
+// `ChooseEndOfDestroyUnitsCasualty` are now genuinely driven by this > viewport, so leaving them
+// classified as console-only would have made the stall banner say > *"open the console panel"*
+// at the very moment the scene was highlighting the answer — a false > statement in a table
+// whose entire documented purpose is *"the battle command @types this > viewport can itself
+// issue"*. The union of the two tables is unchanged, so `commandBridge.test.ts`'s > drift alarm
+// (allowlist ∪ deferred **equals** `commandsArea.ts`'s 25 `BattleFrame` exclusions) > still
+// holds in both directions, and no other test moved. > > **`ChooseSplashCasualty` deliberately
+// did NOT move, even though this section drives it too.** > It is battle-scoped — the command
+// carries no `skirmishIndex` (`commands.ts:354-357`) and >
+// `BattleQuery.splashCasualtyCandidates` may name units in **no skirmish at all**, i.e. units >
+// this viewport renders in `CombatStagingArea`'s 2D panels rather than at a `combatSlots()` >
+// position. The in-scene overlay can only reach the ones that are on the board; making the >
+// staging tiles pickable is a **separate milestone (C.5)** that owns `CombatStagingArea.tsx`. >
+// Until that lands, a splash choice whose only candidates are staged units would have **no >
+// affordance and no banner** if this entry moved — the exact silent stall this iteration exists
+// > to remove. So it stays here, the banner keeps offering the console as a guaranteed way out,
+// and > the overlay is an additional, faster path for the candidates it can reach. **When C.5
+// lands, > move this entry and delete this paragraph.**
 
 /**
  * The three battle commands that ask *"pick one of your own units"* — each carrying that unit in a
@@ -2356,9 +2333,6 @@ export function matchCombatChoice(
 
 // ── Combat step 9: the retreat's DESTINATIONS (Iteration 10, milestone R.1) ────────────────────
 //
-// APPEND-ONLY section, per this file's standing rule. No new imports: `Command` and `Retreat` are
-// already named by this file's own top import block (`matchRetreatDrop` above uses both).
-//
 // **Why a second retreat matcher exists beside `matchRetreatDrop`, and why it is not a duplicate.**
 // `matchRetreatDrop` answers *"the player dropped a unit HERE — which `Retreat`s could that mean?"*
 // It is keyed on a destination the player already named spatially, on the map. This one answers the
@@ -2377,11 +2351,8 @@ export function matchCombatChoice(
 // visible; the WHICH-UNITS half is then answered by the shipped `live/hud/RetreatPicker.tsx` over
 // core's `retreatUnitChoices`/`withRetreatUnits`, exactly as it already is for a map drag.
 //
-// ⚠ **The representative that survives the collapse is a real `legal` element, by identity.** The
-// first one seen for a destination is kept as-is — never rebuilt, never merged — so the object this
-// returns is `toBe`-identical to an entry in `legal`, and `RetreatPicker`'s `withRetreatUnits`
-// substitutes exactly one field of it (`retreatPickerStore.ts`'s own header pins that). The opaque
-// `order`, the `route` and the `destAreaIndex` are the server's own values throughout.
+// ⚠ **The representative that survives the collapse is a real `legal` element, by identity. The
+// opaque `order`, the `route` and the `destAreaIndex` are the server's own values throughout.
 //
 // **No seat derivation, and none is possible or needed.** `legalRetreats` returns `List.of()` for
 // any player who is not the side `frame.pendingRetreat()` names (`:1547-1551`), so the mere
@@ -2433,9 +2404,6 @@ export function matchRetreatDestinations(legal: readonly Command[]): GestureMatc
 // still uses to answer *"does this seat owe a retreat right now"*.
 
 // ── Combat step 7: the cloak withdrawal's destination + decline (this task) ────────────────────
-//
-// APPEND-ONLY section, per this file's standing rule. No new imports beyond `WithdrawCloakedUnit`/
-// `DeclineCloakWithdrawal`, added to this file's own top import block.
 //
 // ## What this closes
 //
@@ -2543,10 +2511,6 @@ export function cloakWithdrawalDestinationCandidates(
 // ── Event card unit gifts: GainUnitsChoice (Iteration 11, M7 — doc ────────────────────────────
 //    `.../iteration11/03-resolution-kinds/01-gainUnits.md`) ──────────────────────────────────────
 //
-// Own import line, own section at the BOTTOM of this file, added ADDITIVELY per this file's
-// append-only rule while sibling milestones append their own matchers concurrently. No existing
-// import line or function above is touched.
-//
 // **Why one drag is the whole answer** (decision D4, verified against the engine for this
 // milestone): `EventCardResolution.GainUnitsChoice` is `(optionIndex, planet, areaIndex)` — ONE
 // planet, ONE area — `UnitGiftOption` bundles every unit/count a branch grants so they all land in
@@ -2648,10 +2612,6 @@ export function grantedUnitOptionIndexesFromLegal(
 // ── Regrouping Step 8: playing an Event card from the board (Iteration 11, M3/M4, doc
 //    `.../iteration11/01-architecture.md` §4.2) ─────────────────────────────────────────────────
 //
-// APPEND-ONLY section — its own import line is at the top of this file's import block, added
-// additively; nothing above this line is touched (this file's standing extension convention,
-// iteration6 doc 05 §1.1).
-//
 // Three commands are in scope and they get three matchers. All three SELECT from `legal` — none
 // constructs a card list, a resolution, or a batch. `PlayEventCard`/`ResolveDrawnEventCard` both
 // carry `editable: ['eventCardResolution']`, so `needsConfirm` comes back honestly `true`; the
@@ -2728,10 +2688,9 @@ export function matchResolveDrawnEventCard(
 // ── Iteration 12, M7 — Surprise Assault: RelocateUnitsChoice (doc
 //    `.../iteration12/04-milestones.md` §2 Wave 3, `07-implementation-seams.md` §§1-3) ────────────
 //
-// Own import lines, appended at the bottom of this file per its own append-only rule; nothing
-// above this line is touched. Registered as the FOURTH (last) entry of `liveGestures.ts`'s
-// `UNIT_DROP_MATCHERS` — disjoint from the three matchers already there by `@type`
-// (`PlayEventCard`/`ResolveDrawnEventCard`, never `MoveUnit`/`TransportUnit`/`Retreat`/`UseRecall`).
+// Registered as the FOURTH (last) entry of `liveGestures.ts`'s `UNIT_DROP_MATCHERS` — disjoint
+// from the three matchers already there by `@type` (`PlayEventCard`/`ResolveDrawnEventCard`,
+// never `MoveUnit`/`TransportUnit`/`Retreat`/`UseRecall`).
 //
 // **Why this composes instead of selecting verbatim, unlike M2/M3's area/route clicks.** A
 // `RelocateUnitsChoice` candidate's own `units` is whichever subset the engine happened to print
@@ -2764,8 +2723,6 @@ export function matchResolveDrawnEventCard(
 // `AreaMarkers.tsx`'s existing, untouched `onDrop`. The console panel that opens is pre-loaded with
 // the composed command — the dragged units are already sitting in its `RelocateUnitsChoice.units`
 // field — so its own, already-shipped Confirm control is what finishes the submit.
-import type { ResolveDrawnEventCard } from 'sc-console/core'
-import { withResolution } from 'sc-console/core'
 
 /**
  * A unit-group drag onto a destination area → the legal `PlayEventCard`/`ResolveDrawnEventCard`
@@ -2828,11 +2785,6 @@ export function matchRelocateUnitsDrop(
 
 // ── Combat step 2: the card-bearing start-of-battle abilities ─────────────────────────────────
 //
-// APPEND-ONLY section, per this file's standing rule. Own header, own import block immediately
-// below; nothing above this line is touched except the two allowlist tables, which is the whole
-// point of the change (see `VIEWPORT_DRIVEN_BATTLE_COMMANDS`'s own step-2 block for the maintainer
-// report and the measured reason those four types were unreachable).
-//
 // **This is a re-export, not a second derivation.** The classification itself — which command types
 // are card-shaped, which UI `CardId` each names, how a tile is keyed and captioned — lives in the
 // pure `live/startOfBattleAbilities.ts`, and that module is where the reasoning is written down. A
@@ -2847,8 +2799,6 @@ export function matchRelocateUnitsDrop(
 // gives: the surface that asked the question is this viewport, and handing the answer to the
 // console panel would be both the wrong flow and a console redirect (README §5, decision 5). The
 // payment is the server's own, submitted verbatim; nothing here edits it.
-import { startOfBattleOffersFromLegal } from './startOfBattleAbilities'
-import type { LabelCtx } from 'sc-console/core'
 
 /**
  * The legal start-of-battle ability commands for this seat, one candidate per TILE the card surface
@@ -2877,13 +2827,6 @@ export function matchStartOfBattleAbilities(
 // The engine offers both moves as ONE canonical candidate per destination carrying every unit the
 // card holds ("move them all together", `LegalCommandGenerator.legalMoveUnitsFromLeadershipCard`),
 // so the gesture drags the card's whole stack and these matchers only ever compare against it.
-import type {
-  BuildUnitOntoLeadershipCard,
-  MoveUnitsFromLeadershipCard,
-  UseConclaveFleetReaction,
-} from 'sc-console/core'
-import { findFrame } from 'sc-console/core'
-import { leadershipCardKey } from '../engine/types'
 
 /** The wire ids of every unit `wireView` shows held on the card named by `cardKey`
  *  (`leadershipCardKey`'s spelling), in the wire's own order. */
@@ -2978,12 +2921,11 @@ export function heldUnitsMovableFromCard(
 
 // ── Heroes: placing a revealed hero, and the Torrasque respawn ────────────────────────────────
 //
-// APPEND-ONLY section (sc-boardgame/ui-browser, "place heroes from the staging area"). A revealed
-// Stage II hero card opens `RegroupingFrame.pendingHeroPlacements` (`HERO-BW-020`) and the engine
-// offers one `PlaceHero` per legal (area, figure-to-destroy) pair; Torrasque's end-of-Regrouping
-// respawn offers `RespawnHero`s plus `DeclineHeroRespawn` (`HERO-BW-030`). The hero staging tile
-// (`hud/hero/HeroStaging.tsx`) is dragged onto an area; these matchers answer that drop.
-import type { DeclineHeroRespawn, PlaceHero, RespawnHero } from 'sc-console/core'
+// A revealed Stage II hero card opens `RegroupingFrame.pendingHeroPlacements` (`HERO-BW-020`)
+// and the engine offers one `PlaceHero` per legal (area, figure-to-destroy) pair; Torrasque's
+// end-of-Regrouping respawn offers `RespawnHero`s plus `DeclineHeroRespawn` (`HERO-BW-030`). The
+// hero staging tile (`hud/hero/HeroStaging.tsx`) is dragged onto an area; these matchers answer
+// that drop.
 
 export type HeroPlacementCommand = PlaceHero | RespawnHero
 
@@ -3017,16 +2959,14 @@ export function matchDeclineHeroRespawn(legal: readonly Command[]): GestureMatch
 
 // ── Brood War installation tokens: `PlaceInstallation` (sc-boardgame/ui-browser#100) ───────────
 //
-// APPEND-ONLY section, per this file's standing rule. A Leadership card that "places an
-// installation" — The Overmind / Warp Gate after their holder's starting units land at Setup,
-// Cerebrate Doggath when it is revealed at Regrouping (BW10.9) — leaves a
-// `pendingInstallationDecision` on the `SetupFrame`/`RegroupingFrame`, and the engine then offers
-// the owing player one `PlaceInstallation{player, planet, areaIndex}` per legal area
-// (`LegalCommandGenerator.legalPlaceInstallations`: every area of every placed planet that its own
-// `Decider` accepts — friendly, no base/installation, not a flying area). There is no decline: the
-// placement is mandatory. So the whole gesture is "which area", and the matcher below is a pure
-// presence filter on that, never a restatement of the area rule.
-import type { PlaceInstallation } from 'sc-console/core'
+// A Leadership card that "places an installation" — The Overmind / Warp Gate after their
+// holder's starting units land at Setup, Cerebrate Doggath when it is revealed at Regrouping
+// (BW10.9) — leaves a `pendingInstallationDecision` on the `SetupFrame`/`RegroupingFrame`, and
+// the engine then offers the owing player one `PlaceInstallation{player, planet, areaIndex}` per
+// legal area (`LegalCommandGenerator.legalPlaceInstallations`: every area of every placed planet
+// that its own `Decider` accepts — friendly, no base/installation, not a flying area). There is
+// no decline: the placement is mandatory. So the whole gesture is "which area", and the matcher
+// below is a pure presence filter on that, never a restatement of the area rule.
 
 /** An area released on (or tapped) → the legal `PlaceInstallation` into THAT area. `planet` is
  *  compared in UI id space (`engineToUiPlanetId`), like every other area matcher in this file. At
@@ -3085,16 +3025,14 @@ export function installationFallbackName(type: string): string {
 
 // ── Brood War owed board tokens: `PlaceConquestPointToken` (Tactical Mastery) ───────────────────
 //
-// APPEND-ONLY section, per this file's standing rule — the installation section's sibling.
-// Tactical Mastery (BW10.12) owes its holder special conquest-point tokens at Regrouping, and the
-// engine offers one `PlaceConquestPointToken{player, planet, areaIndex}` per area that still
-// provides no conquest points. Mandatory, no decline. So the gesture is again "which area", and the
-// matcher below is a presence filter on that, never a restatement of the area rule. The debt is not
-// stored on any frame (rulesEngine `docs/api-reference.md` §3.16) — the engine derives it live as
-// the card's printed `tokens` minus the tokens this player already placed, capped by how many areas
-// could still take one; `conquestPointTokenOffer` reads the same three facts off the wire to show
-// the count still owed.
-import type { LeadershipCardId, PlaceConquestPointToken } from 'sc-console/core'
+// Tactical Mastery (BW10.12) owes its holder special conquest-point tokens at Regrouping, and
+// the engine offers one `PlaceConquestPointToken{player, planet, areaIndex}` per area that still
+// provides no conquest points. Mandatory, no decline. So the gesture is again "which area", and
+// the matcher below is a presence filter on that, never a restatement of the area rule. The debt
+// is not stored on any frame (rulesEngine `docs/api-reference.md` §3.16) — the engine derives it
+// live as the card's printed `tokens` minus the tokens this player already placed, capped by how
+// many areas could still take one; `conquestPointTokenOffer` reads the same three facts off the
+// wire to show the count still owed.
 
 /** The catalog lookups this section needs — `CatalogIndex.leadershipCard`, narrowed so tests can
  *  pass a two-line fake. */
@@ -3170,7 +3108,6 @@ export function conquestPointTokenOffer(
 //  - `PassDefendMoveUnits` — the staging panel's "Done" (or automatic once no unit can move in),
 //    which places the guard token on the defended area and closes the order.
 // Every match is a structural filter over `legal`; nothing here decides legality.
-import type { DefendFrame, MoveUnitForDefend, PassDefendMoveUnits, TransportUnitForDefend, UseDefendOrder } from 'sc-console/core'
 
 /** The open `DefendFrame`, when it is the top frame — the Planning path (`UseDefendOrder`) and
  *  Fortified Position's Regrouping path alike. `undefined` otherwise. */
