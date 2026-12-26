@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.16.0](https://github.com/sc-boardgame/ui-browser/compare/v0.15.1...v0.16.0) (2026-12-26)
+
+
+### Features
+
+* arrange units by size, bring back lost information and shorten the wording ([#169](https://github.com/sc-boardgame/ui-browser/issues/169)) ([aa787a8](https://github.com/sc-boardgame/ui-browser/commit/aa787a80ae0c5260e97d6cad25bae060b505d493))
+* redesign the board, battle and setup screens ([#163](https://github.com/sc-boardgame/ui-browser/issues/163)) ([563f6e6](https://github.com/sc-boardgame/ui-browser/commit/563f6e681f8ff5055c5a35d602c6e03a38b925d4))
+* show the players' names in the game ([#167](https://github.com/sc-boardgame/ui-browser/issues/167)) ([13bec29](https://github.com/sc-boardgame/ui-browser/commit/13bec29b1ab9456fd55ef1f0a35889b983687993))
+
+
+### Bug Fixes
+
+* **deps:** update the ui-console pin and dependencies, move to Node 26 ([#166](https://github.com/sc-boardgame/ui-browser/issues/166)) ([202b713](https://github.com/sc-boardgame/ui-browser/commit/202b7139afa49c54aea89ff6249b1e9dc512e6e4))
+* place order tokens on the printed order space of every planet ([#164](https://github.com/sc-boardgame/ui-browser/issues/164)) ([978b06e](https://github.com/sc-boardgame/ui-browser/commit/978b06ec92b890a42dda1bbcbda4a15a96a30cd4))
+
 ## [0.15.1](https://github.com/sc-boardgame/ui-browser/compare/v0.15.0...v0.15.1) (2026-12-26)
 
 
