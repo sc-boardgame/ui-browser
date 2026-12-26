@@ -160,11 +160,13 @@ resources:
   requests:
     cpu: 25m
     memory: 64Mi
+    ephemeral-storage: 64Mi
   limits:
     # No CPU limit on purpose: throttling a request-serving process to hit an arbitrary ceiling
     # trades latency for nothing on a single-node cluster. Memory IS capped — a leak should be
     # OOM-killed rather than pressuring the one node everything else runs on.
     memory: 256Mi
+    ephemeral-storage: 512Mi
 
 # Probes hit /healthz, which nginx answers itself.
 probes:

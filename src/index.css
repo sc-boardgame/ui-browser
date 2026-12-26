@@ -586,16 +586,14 @@ body {
        + move and silently steals the pointer stream from `hud/common/dnd/useDomDrag.ts`'s own
        pointer session mid-drag.
 
-   `-webkit-user-drag` is the WebKit/Blink property that actually does the work (both engines ship
-   the prefixed spelling and neither ships an unprefixed one; `user-drag` is written alongside it
-   only so the intent survives if one ever standardises). Scoped to `#app-root` for the same reason
+   `-webkit-user-drag` is the WebKit/Blink property that actually does the work (neither
+   ships an unprefixed one). Scoped to `#app-root` for the same reason
    `user-select` above is: the console panel's own images are inside it and have nothing to drag,
    while anything mounted beside the app stays an ordinary web page. `CombatModulesStrip.tsx` also
    sets `draggable={false}` on its own `<img>`, which is the DOM-attribute spelling of the same ban
    and is left in place — belt and braces on the one surface that was fixed individually. */
 #app-root img {
   -webkit-user-drag: none;
-  user-drag: none;
 }
 
 canvas {

@@ -35,6 +35,7 @@
  * connection anywhere a human can read it.
  */
 import type { ConsoleConnection } from '../console/connectionConfig'
+import { withoutTrailingSlashes } from '../platform/url'
 
 /** The three fields a handoff carries, after validation. `token` is a bearer credential. */
 export interface JoinHandoff {
@@ -123,7 +124,7 @@ function normalizeBaseUrl(value: string): string | null {
     return null
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
-  return value.replace(/\/+$/, '')
+  return withoutTrailingSlashes(value)
 }
 
 /**

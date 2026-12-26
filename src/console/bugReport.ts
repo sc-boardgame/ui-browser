@@ -20,6 +20,7 @@
 import { formatEvent } from 'sc-console/core'
 import type { FmtCtx, LoggedEvent } from 'sc-console/core'
 import { padSeq } from './browserAnsi'
+import { withoutTrailingSlashes } from '../platform/url'
 
 /** Something sane, client-side — the server also caps (per the task's contract); this is a UX
  *  guard (and a hint printed near the textarea), not the authoritative limit. */
@@ -27,12 +28,6 @@ export const BUG_REPORT_TEXT_MAX = 4000
 
 const CONFIG_PATH = '/api/bug-report/config'
 const SUBMIT_PATH = '/api/bug-report'
-
-/** Mirrors `ServerClient`'s own trailing-slash trim (`http.ts`: `opts.baseUrl.replace(/\/+$/, '')`)
- *  so a base URL saved with or without a trailing slash never produces a doubled `//api/...`. */
-function trimBase(baseUrl: string): string {
-  return baseUrl.replace(/\/+$/, '')
-}
 
 // -----------------------------------------------------------------------------------------------
 // GET /api/bug-report/config
@@ -55,7 +50,7 @@ export async function fetchBugReportConfig(
 ): Promise<BugReportConfigResult> {
   let res: Response
   try {
-    res = await fetchImpl(`${trimBase(baseUrl)}${CONFIG_PATH}`)
+    res = await fetchImpl(`${withoutTrailingSlashes(baseUrl)}${CONFIG_PATH}`)
   } catch (err) {
     return { status: 'unknown', error: err instanceof Error ? err.message : 'could not reach the server' }
   }
@@ -121,7 +116,7 @@ export async function submitBugReport(
 ): Promise<BugReportSubmitResult> {
   let res: Response
   try {
-    res = await fetchImpl(`${trimBase(baseUrl)}${SUBMIT_PATH}`, {
+    res = await fetchImpl(`${withoutTrailingSlashes(baseUrl)}${SUBMIT_PATH}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

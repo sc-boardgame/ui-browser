@@ -139,7 +139,7 @@ export type ParsedPlanetFilename =
 
 const SPECIAL_RE = /^(.+)-special-\d+$/
 const TRAILING_COUNT_RE = /^(.+?)-(\d+)$/
-const TRAILING_DIRS_RE = /([ULRD]+)$/
+const TRAILING_DIRS_RE = /(?:^|[^ULRD])([ULRD]+)$/
 
 /**
  * Parses a planet marker filename of the form `<id><DIRS>-<AREACOUNT>.<ext>` (dash

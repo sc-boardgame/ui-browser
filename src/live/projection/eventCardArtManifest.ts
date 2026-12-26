@@ -139,7 +139,7 @@ export function eventCardArtSlug(printedName: string, stage: Stage): string {
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/^-|-$/g, '')
   return `${nameSlug}-${EVENT_CARD_STAGE_DIR[stage]}`
 }
 

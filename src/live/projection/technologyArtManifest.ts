@@ -517,7 +517,7 @@ export function technologyArtSlug(printedName: string): string {
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/^-|-$/g, '')
 }
 
 /** The public asset path `scripts/prep-assets.mjs` copies the `copyIndex`-th printed copy of this
@@ -569,7 +569,7 @@ export function technologyArt(
  *  Tolerates a trailing copy number after the pair (`Improved Flyer Attack 9-8 2.jpg`), which is
  *  how the upstream pack disambiguates two scans it named identically. */
 export function technologyArtPrintedValues(sourceFile: string): { attack: number; health: number } | undefined {
-  const match = /(\d+)-(\d+)(?:\s+\d+)?\.jpg$/i.exec(sourceFile)
+  const match = /(?:^|\D)(\d+)-(\d+)(?:\s+\d+)?\.jpg$/i.exec(sourceFile)
   if (!match) return undefined
   return { attack: Number(match[1]), health: Number(match[2]) }
 }

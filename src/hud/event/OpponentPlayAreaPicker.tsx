@@ -59,6 +59,7 @@
 import type { CardId } from '../../engine/types'
 import { Card } from '../common/Card'
 import { CARD_W_EVENT_TRAY } from '../common/cardSizes'
+import { pressable } from '../common/pressable'
 import { useOpponentEventCardTargets } from '../../live/liveReact'
 import { eventCardCommandForInPlayCard } from '../../live/eventCardTargeting'
 import { submitEventCardOption } from '../../live/liveGestures'
@@ -95,7 +96,7 @@ export function OpponentPlayAreaPicker() {
                 key={id}
                 className={`opponent-play-area-picker__card${enabled ? '' : ' opponent-play-area-picker__card--disabled'}`}
                 aria-disabled={enabled ? undefined : true}
-                onClick={enabled ? () => submitInPlayCard(id) : undefined}
+                {...(enabled ? pressable(() => submitInPlayCard(id)) : {})}
               >
                 <Card id={id} width={CARD_W_EVENT_TRAY} enlargeOnHover={false} />
               </div>

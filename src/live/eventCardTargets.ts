@@ -289,7 +289,7 @@ export function eventCardTargetKey(target: EventCardTarget): string {
     case 'inPlayCard':
       return `inPlayCard:${target.card}`
     case 'unitsToArea':
-      return `unitsToArea:${target.planet}#${target.areaIndex}#${target.units.map(idKey).join(',')}`
+      return `unitsToArea:${target.planet}#${target.areaIndex}#${target.units.map((u) => idKey(u)).join(',')}`
     case 'transportMoves':
       return `transportMoves:${target.moves.map((m) => `${idKey(m.transport)}>${m.route}`).join(',')}`
     case 'overlay':

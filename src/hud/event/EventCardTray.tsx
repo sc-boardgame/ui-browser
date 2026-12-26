@@ -72,6 +72,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { CardId } from '../../engine/types'
 import { Card } from '../common/Card'
 import { CARD_W_EVENT_TRAY } from '../common/cardSizes'
+import { pressable } from '../common/pressable'
 import {
   useEventCardHand,
   useEventCardStagingOpen,
@@ -290,7 +291,7 @@ export function EventCardTray() {
               <div
                 key={pending}
                 className={`event-card-tray__card event-card-tray__card--drawn${selectedCardId === pending ? ' event-card-tray__card--selected' : ''}`}
-                onClick={() => clickCard(pending)}
+                {...pressable(() => clickCard(pending))}
               >
                 <Card
                   id={pending}
@@ -308,7 +309,7 @@ export function EventCardTray() {
                   key={id}
                   className={`event-card-tray__card${selectedCardId === id ? ' event-card-tray__card--selected' : ''}${pending !== null ? ' event-card-tray__card--unavailable' : ''}`}
                   aria-disabled={pending !== null || undefined}
-                  onClick={pending !== null ? undefined : () => clickCard(id)}
+                  {...(pending !== null ? {} : pressable(() => clickCard(id)))}
                 >
                   <Card
                     id={id}

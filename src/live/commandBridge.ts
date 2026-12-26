@@ -2877,7 +2877,7 @@ export function matchHeldUnitsDrop(
   wireView: WirePlayerView,
   gesture: { cardKey: string; toUiPlanetId: string; toAreaIndex: number },
 ): GestureMatch {
-  const held = new Set(heldUnitIdsOnCard(wireView, gesture.cardKey).map(idKey))
+  const held = new Set(heldUnitIdsOnCard(wireView, gesture.cardKey).map((u) => idKey(u)))
   if (held.size === 0) return match([])
   const fromThisCard = (units: readonly UnitId[]) => units.length > 0 && units.every((u) => held.has(idKey(u)))
   const mobilizePlanet = findFrame(wireView, 'MobilizeFrame')?.planet
@@ -2909,7 +2909,7 @@ export function heldUnitsMovableFromCard(
   wireView: WirePlayerView,
   cardKey: string,
 ): boolean {
-  const held = new Set(heldUnitIdsOnCard(wireView, cardKey).map(idKey))
+  const held = new Set(heldUnitIdsOnCard(wireView, cardKey).map((u) => idKey(u)))
   if (held.size === 0) return false
   return legal.some(
     (c) =>

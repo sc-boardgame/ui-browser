@@ -18,6 +18,9 @@
  * all — it needs only the currently-committed `baseUrl` to decide whether a `connect` must run
  * first, exactly as `planSeatSubmit` decides for a typed field value.
  */
+
+import { withoutTrailingSlashes } from '../platform/url'
+
 export interface SeatSubmitPlan {
   /** Whether there's a valid (non-empty) token to add. `false` ⇒ do nothing. */
   submit: boolean
@@ -68,7 +71,7 @@ export interface SeatLinkPlan {
  * `baseUrl`, untouched.
  */
 function sameOrigin(a: string, b: string): boolean {
-  return a.replace(/\/+$/, '') === b.replace(/\/+$/, '')
+  return withoutTrailingSlashes(a) === withoutTrailingSlashes(b)
 }
 
 /**

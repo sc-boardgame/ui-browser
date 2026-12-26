@@ -3,6 +3,7 @@
 [![CI](https://github.com/sc-boardgame/ui-browser/actions/workflows/ci.yml/badge.svg)](https://github.com/sc-boardgame/ui-browser/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/sc-boardgame/ui-browser/actions/workflows/codeql.yml/badge.svg)](https://github.com/sc-boardgame/ui-browser/security/code-scanning)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sc-boardgame/ui-browser/badge)](https://scorecard.dev/viewer/?uri=github.com/sc-boardgame/ui-browser)
+[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=sc-boardgame_ui-browser&metric=security_rating)](https://sonarcloud.io/summary/overall?id=sc-boardgame_ui-browser)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 The browser client for the digital *StarCraft: The Board Game* — a full-screen 3D map of the

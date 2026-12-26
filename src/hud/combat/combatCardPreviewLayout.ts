@@ -55,8 +55,8 @@ function resolveLengthPx(value: string, viewportHeightPx: number): number {
     const [min, preferred, max] = clampMatch[1].split(',').map((part) => resolveLengthPx(part, viewportHeightPx))
     return clamp(preferred, min, max)
   }
-  if (trimmed.endsWith('px')) return parseFloat(trimmed)
-  if (trimmed.endsWith('vh')) return (parseFloat(trimmed) / 100) * viewportHeightPx
+  if (trimmed.endsWith('px')) return Number.parseFloat(trimmed)
+  if (trimmed.endsWith('vh')) return (Number.parseFloat(trimmed) / 100) * viewportHeightPx
   throw new Error(`combatCardPreviewLayout: unsupported CSS length "${value}"`)
 }
 

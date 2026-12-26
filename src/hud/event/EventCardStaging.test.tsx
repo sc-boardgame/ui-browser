@@ -540,13 +540,14 @@ describe('<EventCardStaging> — the transport-gift tile (Invasion Preparation, 
   it('a non-primary button starts nothing (no `pointerup` listener leaks)', () => {
     goLiveWithPlan([giftTransport(4)], INVASION_PREP)
     mount()
+    const listen = vi.spyOn(window, 'addEventListener')
     act(() => {
       transportTile()!.dispatchEvent(
         new PointerEvent('pointerdown', { bubbles: true, button: 2, clientX: 10, clientY: 10 }),
       )
     })
-    // No registered target's `onDrop` fires on a stray `pointerup` — proven by the drop test below
-    // registering exactly one target and asserting call count, which a leaked listener would double.
+    expect(listen.mock.calls.map(([type]) => type)).not.toContain('pointerup')
+    listen.mockRestore()
   })
 
   it('a real drag: pointerdown then pointerup over a registered route target calls its `onDrop` with the `grantedTransport` payload', () => {

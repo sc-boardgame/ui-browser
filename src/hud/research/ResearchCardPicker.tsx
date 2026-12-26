@@ -11,6 +11,7 @@
 import { useEffect } from 'react'
 import { Card } from '../common/Card'
 import { CARD_W_EVENT_TRAY } from '../common/cardSizes'
+import { pressable } from '../common/pressable'
 import { useSpecialResearchCards } from '../../live/liveReact'
 import { clearSpecialResearchPick, toggleSpecialResearchPick } from '../../live/liveGestures'
 import './ResearchCardPicker.css'
@@ -34,9 +35,8 @@ export function ResearchCardPicker() {
           <div
             key={id}
             className={`research-card-picker__card${picked ? ' research-card-picker__card--picked' : ''}`}
-            role="button"
             aria-pressed={picked}
-            onClick={() => toggleSpecialResearchPick(id)}
+            {...pressable(() => toggleSpecialResearchPick(id))}
           >
             <Card id={id} width={CARD_W_EVENT_TRAY} enlargeOnHover={false} />
           </div>

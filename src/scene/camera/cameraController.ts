@@ -78,7 +78,7 @@ export interface CameraController {
 function readInset(name: string): number {
   if (typeof window === 'undefined') return 0
   const raw = getComputedStyle(document.documentElement).getPropertyValue(name)
-  const n = parseFloat(raw)
+  const n = Number.parseFloat(raw)
   return Number.isFinite(n) ? n : 0
 }
 
