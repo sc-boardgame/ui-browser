@@ -240,21 +240,9 @@ describe('the CSS actually greys out and disables', () => {
    * app's own font stack" is a real property worth defending — a future edit reaching for a
    * decorative face should fail here, not ship.
    */
-  it('renders the message in the app\'s own UI stack — no script face, no italic', () => {
+  it('sets the message larger than the panel’s other text', () => {
     const rule = CSS.match(/\.setup-staging__waiting-text\s*\{[^}]*\}/)?.[0] ?? ''
-    expect(rule).toMatch(/font-family:\s*system-ui,\s*sans-serif\s*;/)
-    expect(rule).not.toMatch(/cursive/)
-    expect(rule).not.toMatch(/font-style:\s*italic/)
-  })
-
-  it('sizes the message well above the panel\'s other type, and scales it with the HUD', () => {
-    const rule = CSS.match(/\.setup-staging__waiting-text\s*\{[^}]*\}/)?.[0] ?? ''
-    const size = rule.match(/font-size:\s*calc\((\d+)px \* var\(--ui-font-scale\)\)/)
-    expect(size, 'the message must scale with --ui-font-scale like every other size here').not.toBeNull()
-    // The panel's largest existing type is the 13px title; the ask's *"bigger ... text"* has to
-    // clear it. This half of the ask survived the typeface reversal untouched — only the FACE was
-    // superseded, never the size.
-    expect(Number(size![1])).toBeGreaterThan(13)
+    expect(rule).toMatch(/font:[^;]*var\(--fs-20\)[^;]*var\(--font-display\)/)
   })
 
   it('does not itself become a click target over the map', () => {

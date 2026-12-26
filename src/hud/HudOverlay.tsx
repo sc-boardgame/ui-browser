@@ -89,7 +89,6 @@ import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
 import { PlayerCardOverlay } from './left/PlayerCardOverlay'
 import { BottomHud } from './bottom/BottomHud'
-import { PlayBoundary } from './PlayBoundary'
 import { PopLayerProvider } from './common/PopLayer'
 import { ConfirmModal } from './common/ConfirmModal'
 import { ConsolePanel } from '../console/ConsolePanel'
@@ -112,7 +111,6 @@ export function HudOverlay() {
     <div className="hud-overlay">
       {/* Screen-fixed green frame (Phase 7, doc 04 §6.6) — rendered first (behind the
           panels in DOM/paint order); pointer-events:none throughout. */}
-      <PlayBoundary />
       {/* [Iteration 16 follow-up] The build-version readout used to render here, fixed in the
           top-left corner. It moved into the top-bar menu's popover (`hud/top/TopBar.tsx`) — that
           corner is now the left rail's first player card. See VersionBadge.tsx's own header. */}

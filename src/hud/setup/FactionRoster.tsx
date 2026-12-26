@@ -24,22 +24,9 @@ export interface FactionRosterProps {
   onFocus: (faction: Faction) => void
 }
 
-/** Groups consecutive models by race, preserving `FACTION_CARD_ORDER` — never re-sorts. */
-function raceGroups(
-  models: readonly FactionCardModel[],
-): { race: Race; models: FactionCardModel[] }[] {
-  const groups: { race: Race; models: FactionCardModel[] }[] = []
-  for (const model of models) {
-    const last = groups[groups.length - 1]
-    if (last && last.race === model.race) last.models.push(model)
-    else groups.push({ race: model.race, models: [model] })
-  }
-  return groups
-}
-
 function tileStatus(model: FactionCardModel, localPlayerId: string): string {
-  if (model.takenBy === undefined) return model.choosable ? 'Available' : 'Open'
-  return model.takenBy === localPlayerId ? 'Your faction' : `Taken · ${model.takenBy}`
+  if (model.takenBy === undefined) return RACE_LABEL[model.race]
+  return model.takenBy === localPlayerId ? 'Your faction' : `Taken by ${model.takenBy}`
 }
 
 export function FactionRoster({ models, focused, localPlayerId, onFocus }: FactionRosterProps) {
@@ -66,50 +53,39 @@ export function FactionRoster({ models, focused, localPlayerId, onFocus }: Facti
 
   return (
     <div className="faction-roster" role="radiogroup" aria-label="Factions" onKeyDown={onKeyDown}>
-      {raceGroups(models).map((group) => (
-        <section
-          key={group.race}
-          className={`faction-roster__group faction-roster__group--${group.race}`}
-        >
-          <h3 className="faction-roster__race">{RACE_LABEL[group.race]}</h3>
-          {group.models.map((model) => {
-            const isFocused = model.faction === focused
-            const classes = [
-              'faction-tile',
-              isFocused && 'faction-tile--focused',
-              model.takenBy !== undefined && 'faction-tile--taken',
-              model.choosable && 'faction-tile--choosable',
-            ]
-              .filter(Boolean)
-              .join(' ')
-            return (
-              <button
-                key={model.faction}
-                type="button"
-                role="radio"
-                aria-checked={isFocused}
-                data-faction={model.faction}
-                tabIndex={isFocused || (focused === null && model === models[0]) ? 0 : -1}
-                className={classes}
-                style={{ '--faction-tile-accent': model.accent } as CSSProperties}
-                onClick={() => onFocus(model.faction)}
-              >
-                <span className="faction-tile__portrait" aria-hidden="true">
-                  {model.portraitUrl ? (
-                    <img src={model.portraitUrl} alt="" />
-                  ) : (
-                    <span className="faction-tile__portrait-placeholder">[PLACEHOLDER]</span>
-                  )}
-                </span>
-                <span className="faction-tile__text">
-                  <span className="faction-tile__name">{model.leaderName}</span>
-                  <span className="faction-tile__status">{tileStatus(model, localPlayerId)}</span>
-                </span>
-              </button>
-            )
-          })}
-        </section>
-      ))}
+      {models.map((model) => {
+        const isFocused = model.faction === focused
+        const classes = [
+          'faction-tile',
+          isFocused && 'faction-tile--focused',
+          model.takenBy !== undefined && 'faction-tile--taken',
+          model.choosable && 'faction-tile--choosable',
+        ]
+          .filter(Boolean)
+          .join(' ')
+        return (
+          <button
+            key={model.faction}
+            type="button"
+            role="radio"
+            aria-checked={isFocused}
+            data-faction={model.faction}
+            tabIndex={isFocused || (focused === null && model === models[0]) ? 0 : -1}
+            className={classes}
+            style={{ '--faction-tile-accent': model.accent } as CSSProperties}
+            onClick={() => onFocus(model.faction)}
+          >
+            <span className="faction-tile__portrait" aria-hidden="true">
+              {model.portraitUrl && <img src={model.portraitUrl} alt="" />}
+            </span>
+            <span className="faction-tile__text">
+              <span className="faction-tile__name">{model.leaderName}</span>
+              <span className="faction-tile__status">{tileStatus(model, localPlayerId)}</span>
+            </span>
+            <span className="faction-tile__color" aria-hidden="true" />
+          </button>
+        )
+      })}
     </div>
   )
 }

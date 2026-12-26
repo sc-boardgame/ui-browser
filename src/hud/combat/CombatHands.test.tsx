@@ -128,7 +128,7 @@ function mount(startDrag: (...args: unknown[]) => void = () => {}): void {
     root = createRoot(container)
     root.render(
       <PopLayerProvider>
-        <CombatDragContext.Provider value={{ startDrag: startDrag as never }}>
+        <CombatDragContext.Provider value={{ startDrag: startDrag as never, release: () => {} }}>
           <CombatHands />
         </CombatDragContext.Provider>
       </PopLayerProvider>,
@@ -959,7 +959,7 @@ describe('CombatHands — the hovered viewer fan expands INWARD from a pinned ou
     const rowRule = /\.hud-combat-hands\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
     const clusterRule = /\.hud-combat-hands__cluster\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
     const cardRule = /\.hud-combat-hands__card\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
-    expect(rowRule).toMatch(/overflow:\s*visible;/)
+    expect(rowRule).not.toMatch(/overflow:/)
     expect(clusterRule).toMatch(/overflow:\s*visible;/)
     for (const rule of [rowRule, clusterRule, cardRule]) {
       expect(rule).not.toMatch(/overflow-x/)

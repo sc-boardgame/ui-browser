@@ -15,9 +15,9 @@
  * Two ways to read a card, by surface. The PREVIEW keeps `<Card>`'s ordinary hover enlarge (nothing
  * else to click there). A SELECTABLE card turns it off — the enlarged overlay portals over the
  * preview and would swallow the very click meant to select it (the `EventCardTray`/`CardHand`
- * precedent: a clickable card never hover-enlarges) — and offers a *Read card* button in its
- * caption instead, which the owner turns into `forceEnlarged` (`reading`) so exactly one card is
- * open at a time and a click anywhere else closes it.
+ * precedent: a clickable card never hover-enlarges). There the first click selects a card and the
+ * next one opens it; a card that can't be chosen opens at once, and so does holding any card. The
+ * owner keeps `reading`, so exactly one card is open at a time and a click anywhere closes it.
  *
  * ## The preview surface's touch gesture: hold to open, tap anywhere to close
  *
@@ -52,6 +52,7 @@
  * than `--faction-accent` (the LOCAL player's colour, `hud/useFactionTheme.ts`) for the same
  * shadowing reason the roster tile's `--faction-tile-accent` has its own.
  */
+import { useRef } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { Card } from '../common/Card'
 import { useCardSelection } from '../common/useCardSelection'
@@ -62,7 +63,7 @@ import type { LeadershipCardState } from './leadershipChoiceModel'
 import './LeadershipCard.css'
 
 const STATE_BADGE: Partial<Record<LeadershipCardState, string>> = {
-  committed: 'Committed',
+  committed: 'Chosen',
   unavailable: 'Not offered',
 }
 
@@ -76,13 +77,12 @@ export interface LeadershipCardProps {
   caption: 'name' | 'full'
   /** Choice-surface state; omitted for the read-only preview. */
   state?: LeadershipCardState
-  hint?: string
   selected?: boolean
   /** Present ⇒ the card is a selectable radio (the choice surface). */
   onSelect?: () => void
-  /** The choice surface's on-demand enlarged view: whether THIS card is open, and the toggle. */
+  /** The choice surface's enlarged view: whether THIS card is open, and the switch for it. */
   reading?: boolean
-  onToggleRead?: () => void
+  onRead?: (open: boolean) => void
 }
 
 export function LeadershipCard({
@@ -91,57 +91,62 @@ export function LeadershipCard({
   width,
   caption,
   state,
-  hint,
   selected,
   onSelect,
-  reading,
-  onToggleRead,
+  reading = false,
+  onRead,
 }: LeadershipCardProps) {
   const selectable = onSelect !== undefined && state === 'choosable'
-  /** The read-only PREVIEW surface (`FactionDetail`'s row) — the only one with a hold gesture; the
-   *  choice surface reads a card through its own *Read card* button instead. */
+  /** The read-only PREVIEW surface (`FactionDetail`'s row). */
   const previewSurface = onSelect === undefined
   const { select, isSelected } = useCardSelection(null)
   const held = previewSurface && isSelected(model.cardId)
 
+  /** Some browsers still send a click when a hold ends; it must not close the card again. */
+  const openedByHold = useRef(false)
   const holdToRead = useLongPressHover<ReactPointerEvent<HTMLDivElement>>({
     pressMs: SELECT_PRESS_MS,
-    onHoverStart: () => select(model.cardId),
+    onHoverStart: () => {
+      if (previewSurface) {
+        select(model.cardId)
+        return
+      }
+      openedByHold.current = true
+      onRead?.(true)
+    },
     // ⚠ Deliberate no-op — the whole point of the live report is that the prominent display must
     // survive the `pointerup` this hook retracts on. The shared document listener closes it. See
     // `CardHand`/`EventCardsInPlay`'s copies of this comment; do not "fix" the hook.
     onHoverEnd: () => {},
   })
-  const holdHandlers = previewSurface
-    ? {
-        onPointerDown: holdToRead.onPointerDown,
-        onPointerMove: holdToRead.onPointerMove,
-        onPointerUp: holdToRead.onPointerUp,
-        onPointerCancel: holdToRead.onPointerCancel,
-        onPointerLeave: holdToRead.onPointerLeave,
-      }
-    : {}
+  const activate = () => {
+    if (openedByHold.current) {
+      openedByHold.current = false
+      return
+    }
+    if (selectable && !selected) onSelect()
+    else onRead?.(!reading)
+  }
 
   const classes = [
     'lead-card',
+    `lead-card--${caption}`,
     state && `lead-card--${state}`,
     selected && 'lead-card--selected',
     selectable && 'lead-card--selectable',
   ]
     .filter(Boolean)
     .join(' ')
-  const style = { '--lead-card-accent': accent, width } as CSSProperties
+  const style = { '--lead-card-accent': accent, '--lead-card-w': `${width}px` } as CSSProperties
   const badge = state ? STATE_BADGE[state] : undefined
   const forces = caption === 'full' ? forcesLine(model) : undefined
 
-  const onKeyDown = selectable
-    ? (e: KeyboardEvent<HTMLDivElement>) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          onSelect()
-        }
-      }
-    : undefined
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return
+    e.preventDefault()
+    openedByHold.current = false
+    activate()
+  }
 
   return (
     <div
@@ -152,37 +157,30 @@ export function LeadershipCard({
       aria-disabled={onSelect ? !selectable : undefined}
       aria-label={model.name}
       data-card-key={model.key}
-      onClick={selectable ? onSelect : undefined}
-      onKeyDown={onKeyDown}
-      {...holdHandlers}
+      onClick={previewSurface ? undefined : activate}
+      onKeyDown={previewSurface ? undefined : onKeyDown}
+      onPointerDown={(e) => {
+        openedByHold.current = false
+        holdToRead.onPointerDown(e)
+      }}
+      onPointerMove={holdToRead.onPointerMove}
+      onPointerUp={holdToRead.onPointerUp}
+      onPointerCancel={holdToRead.onPointerCancel}
+      onPointerLeave={holdToRead.onPointerLeave}
     >
       <div className="lead-card__art">
         <Card
           id={model.cardId}
           width={width}
           enlargeOnHover={previewSurface}
-          forceEnlarged={reading === true || held}
+          forceEnlarged={reading || held}
           enlargeAnchor="prompt"
         />
       </div>
       <div className="lead-card__caption">
         <span className="lead-card__name">{model.name}</span>
         {forces && <span className="lead-card__forces">{forces}</span>}
-        {onToggleRead && (
-          <button
-            type="button"
-            className="lead-card__read"
-            aria-pressed={reading === true}
-            onClick={(e) => {
-              e.stopPropagation()
-              onToggleRead()
-            }}
-          >
-            {reading ? 'Close' : 'Read card'}
-          </button>
-        )}
         {badge && <span className="lead-card__badge">{badge}</span>}
-        {hint && <span className="lead-card__hint">{hint}</span>}
       </div>
     </div>
   )

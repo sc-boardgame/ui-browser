@@ -19,7 +19,7 @@
 import { useCallback } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Modal } from '../common/Modal'
-import type { ModalPlacement } from '../common/Modal'
+import { STAGING_PANEL_PLACEMENT } from '../common/staging/stagingPlacement'
 import { StagingTile } from '../common/staging/StagingTile'
 import { ModelView } from '../build/buildModels'
 import { useSetupPieceVisuals } from '../setup/setupPieceVisuals'
@@ -33,29 +33,21 @@ import { usePlacementStore } from '../../state/placementStore'
 import { heroTokenArtForLeader } from '../../state/factions'
 import { useHeroPlacementOffer } from '../../live/liveReact'
 import { submitDeclineHeroRespawn } from '../../live/liveGestures'
+import { useEventCardTrayOpen } from '../../live/hud/useEventCardTrayOpen'
 import type { HeroPlacementOffer } from '../../live/heroPlacement'
 import '../event/EventCardStaging.css'
 import './HeroStaging.css'
 
-/** Centre-top, the same anchor the event-card staging area uses. */
-const HERO_STAGING_PLACEMENT: ModalPlacement = {
-  top: 'var(--hud-safe-top)',
-  left: '50%',
-  transform: 'translateX(-50%)',
-  width: 'fit-content',
-  maxWidth: 'min(760px, 82vw)',
-  height: 'auto',
-}
-
 function hintFor(offer: HeroPlacementOffer): string {
-  if (!offer.placeable) return 'No area can take the hero right now'
+  if (!offer.placeable) return 'No area can take this hero right now.'
   return offer.mode === 'respawn'
-    ? 'Drag onto an area with your base or Overmind installation'
-    : 'Drag onto a friendly area of the map'
+    ? 'Drag it onto an area with your base or Overmind.'
+    : 'Drag it onto a friendly area on the map.'
 }
 
 export function HeroStaging() {
   const offer = useHeroPlacementOffer()
+  const trayOpen = useEventCardTrayOpen()
   const visuals = useSetupPieceVisuals()
 
   const onTilePointerDown = useCallback(
@@ -80,9 +72,9 @@ export function HeroStaging() {
     [offer],
   )
 
-  if (!offer) return null
+  if (!offer || trayOpen) return null
 
-  const title = offer.mode === 'respawn' ? `${offer.name} returns` : `Place ${offer.name}`
+  const title = offer.mode === 'respawn' ? `${offer.name} returns` : `Place ${offer.name.replace(/^The /, 'the ')}`
 
   return (
     <Modal
@@ -91,7 +83,7 @@ export function HeroStaging() {
       // panel can't be dismissed; Torrasque's respawn is refused with its own Decline button.
       onClose={() => {}}
       ariaLabel="Hero — staging"
-      placement={HERO_STAGING_PLACEMENT}
+      placement={STAGING_PANEL_PLACEMENT}
       dismissOnClickAway={false}
       dismissOnEscape={false}
       showClose={false}
@@ -130,7 +122,7 @@ export function HeroStaging() {
             className="event-card-staging__confirm"
             onClick={() => void submitDeclineHeroRespawn()}
           >
-            Decline respawn
+            Don't bring it back
           </button>
         )}
       </div>

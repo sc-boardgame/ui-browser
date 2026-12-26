@@ -1,31 +1,5 @@
 // @vitest-environment jsdom
-/**
- * Pins the fix for the stale "Build" panel title (`13-build-modal.md` §13.26 — see the doc comment
- * on `BuildingModal`'s title JSX for the full account of why this is a NEW element, not a rewrite
- * of the pre-existing, widely-pinned `.build-modal__title` fallback string).
- *
- * **Why this lives in its own file rather than extending one of the five pre-existing ones.** Every
- * pre-existing `BuildingModal.*.test.tsx` file that queries `.build-modal__title` already pins that
- * element's exact `textContent` for its own scenario ('Build'/'Research'/'Strategy'/'Technology'/
- * 'Event card') — this iteration's bar forbids editing any of them, and the fix deliberately leaves
- * every one of those assertions passing unchanged (proven collectively by the full suite still being
- * green). What none of them pins is the NEW `.build-modal__panel-title` element this fix adds, and
- * that it appears in exactly the states doc 12 calls "the Inventory" and nowhere else — that is this
- * file's whole job, one case per reachable state:
- *
- *  - mock mode (the exact scenario `docs/agents/tasks/iteration6/live-verification.md` §3b caught
- *    live: button says Inventory, panel said only "Build");
- *  - live mode with no order open at all;
- *  - live mode with a REAL Build order active (the panel is showing more than just a bare catalogue
- *    here — it's still correctly part of "the Inventory" per doc 12 §1.2's seed/deviate policy, so
- *    the new label appears here too, alongside the still-meaningful "Build" caption);
- *  - live mode on the Inventory's own third page (Technology-inventory) — the label appears there
- *    too, since it's still one of the Inventory's three pages, and the existing "Technology" caption
- *    is untouched;
- *  - and, on the three full-takeover pages that are NOT the Inventory (Strategy, the Research
- *    order's own Technology page, the card-funded Event-card page) — the label is deliberately
- *    ABSENT, and each page's own existing caption is unchanged verbatim.
- */
+/** The build panel's title names what it is showing. */
 import { NO_PAYMENT } from 'sc-console/core'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -154,9 +128,7 @@ function seed(view: WirePlayerView, legal: Command[]): void {
   useLiveStore.getState().setLegal(legal, 1, 'p1')
 }
 
-const panelTitle = () => container.querySelector('.build-modal__panel-title')
 const title = () => container.querySelector('.build-modal__title')!
-const nextPageButton = () => container.querySelector('[aria-label="Next Inventory page"]') as HTMLButtonElement
 
 beforeEach(() => {
   useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
@@ -188,64 +160,54 @@ afterEach(() => {
   container.remove()
 })
 
-describe('BuildingModal — the panel title fix: a new, primary "Inventory" label', () => {
-  it('appears in mock mode — the exact scenario the live-verification screenshot caught (button: Inventory, panel: bare "Build")', () => {
+describe('BuildingModal — the panel title says what the panel is', () => {
+  it('"Inventory" in mock mode', () => {
     useConsoleStore.setState({ activeSeat: null, mapLive: true })
     render()
 
-    expect(panelTitle()?.textContent).toBe('Inventory')
-    expect(title().textContent).toBe('Build') // unchanged — pinned elsewhere too; not rewritten here
+    expect(title().textContent).toBe('Inventory')
   })
 
-  it('appears in live mode with no order open at all', () => {
+  it('"Inventory" with no order open', () => {
     render() // beforeEach already cleared the live store — nothing seeded
 
-    expect(panelTitle()?.textContent).toBe('Inventory')
-    expect(title().textContent).toBe('Build')
+    expect(title().textContent).toBe('Inventory')
   })
 
-  it('appears in live mode with a REAL Build order active on the Inventory\'s default page', () => {
+  it('"Inventory" during a Build order', () => {
     seed(buildView('UPGRADES'), [])
     render()
 
-    expect(panelTitle()?.textContent).toBe('Inventory')
-    expect(title().textContent).toBe('Build') // the Build-order meaning is preserved as a caption
+    expect(title().textContent).toBe('Inventory')
   })
 
-  it('appears alongside the unchanged "Technology" caption on the Inventory\'s own third page', () => {
+  it('"Inventory" on its Technology page too', () => {
     render()
-    act(() => {
-      nextPageButton().click()
-      nextPageButton().click()
-    })
+    act(() => (container.querySelector('[role="tab"][aria-label="Technology"]') as HTMLElement).click())
 
-    expect(panelTitle()?.textContent).toBe('Inventory')
-    expect(title().textContent).toBe('Technology')
+    expect(title().textContent).toBe('Inventory')
   })
 
-  it('is ABSENT on the Strategy page (Industrial Strategy is not the Inventory), whose own title is untouched', () => {
+  it('"Strategy" for Industrial Strategy', () => {
     seed(frameView(regroupingFrame('DESTROY_BASES_AND_TRANSPORTS')), industrialStrategyLegal())
     render()
 
-    expect(panelTitle()).toBeNull()
     expect(title().textContent).toBe('Strategy')
   })
 
-  it('is ABSENT on the Research order\'s own Technology page, whose own title is untouched', () => {
+  it('"Research" during a Research order', () => {
     seed(researchView('TECHNOLOGY'), [purchaseTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }])])
     render()
 
-    expect(panelTitle()).toBeNull()
     expect(title().textContent).toBe('Research')
   })
 
-  it('is ABSENT on the card-funded Event-card page, whose own title is untouched', () => {
+  it('"Event card" when an event card pays', () => {
     seed(frameView(regroupingFrame('PLAY_EVENT_CARDS', { pendingStrategyChoices: [] })), [
       fundedTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }]),
     ])
     render()
 
-    expect(panelTitle()).toBeNull()
     expect(title().textContent).toBe('Event card')
   })
 })

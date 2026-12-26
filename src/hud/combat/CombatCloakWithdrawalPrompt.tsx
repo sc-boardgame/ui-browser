@@ -117,7 +117,7 @@ export function CombatCloakWithdrawalPrompt() {
   return (
     <div className="hud-combat__cloak" role="status">
       <p className="hud-combat-cloak__title">
-        One of your cloaked units would be destroyed — withdraw it, or let it stand.
+        A cloaked unit of yours is about to be destroyed. Withdraw it?
       </p>
       {withdrawOffered.length > 0 && (
         <button
@@ -125,7 +125,7 @@ export function CombatCloakWithdrawalPrompt() {
           className="hud-combat-cloak__btn hud-combat-cloak__withdraw"
           onClick={() => beginCloakWithdrawalPick()}
         >
-          Withdraw the cloaked unit
+          Withdraw it
         </button>
       )}
       {declineCandidate !== null && (
@@ -134,12 +134,12 @@ export function CombatCloakWithdrawalPrompt() {
           className="hud-combat-cloak__btn hud-combat-cloak__decline"
           onClick={() => submitCloakWithdrawalDecline()}
         >
-          Decline withdrawal
+          Let it be destroyed
         </button>
       )}
       {withdrawOffered.length > 0 && (
         <p className="hud-combat-cloak__hint">
-          The board opens so you can click where to withdraw it.
+          You choose the area on the map.
         </p>
       )}
     </div>
@@ -176,9 +176,9 @@ export function CombatCloakWithdrawalPickBar() {
 
   return (
     <div className="hud-combat__cloak-pick" role="status">
-      <p className="hud-combat-cloak__title">Click a highlighted area to withdraw the unit there.</p>
+      <p className="hud-combat-cloak__title">Pick a highlighted area for the unit</p>
       <p className="hud-combat-cloak__hint">
-        The combat window is waiting behind the board — it comes back either way.
+        The battle comes back afterwards.
       </p>
       <button
         type="button"

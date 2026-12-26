@@ -1,167 +1,142 @@
-/**
- * LeadershipCard chrome — the frame around a real `<Card>` face on the Setup picker, plus its
- * caption. The face is the shared `.hud-card` (`hud/common/Card.css`) and is left alone; this file
- * only adds the selection ring, the state dimming and the caption under it. One custom property
- * carries the accent (`--lead-card-accent`, set inline from the owning faction's colour).
- *
- * Sizing: the face's width is a px number from `leadershipCardSizes.ts` (a `<Card>` cannot read a
- * media query), so this stylesheet has no breakpoint of its own — a row that does not fit scrolls
- * (`FactionPicker.css`). Caption type is absolute × `--ui-font-scale`, never card-relative.
- */
 .lead-card {
-  --lead-card-accent: var(--panel-accent);
+  --lead-card-accent: var(--act);
   display: flex;
   flex-direction: column;
   flex: 0 0 auto;
-  gap: calc(6px * var(--ui-scale));
-  box-sizing: content-box;
+  gap: 8px;
+  width: var(--lead-card-w);
   padding: 4px;
-  border-radius: var(--radius-md);
-  color: #dfe6ee;
-  outline: none;
+  color: var(--text);
 }
+
+.lead-card--selectable:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: 2px;
+}
+
 .lead-card__art {
-  border-radius: var(--radius-sm);
-  /* The ring sits on the art, not the whole block: what is selected is the card. */
-  transition: box-shadow 120ms ease;
-}
-.lead-card__art .hud-card {
-  /* The shared face is `border-radius: var(--radius-sm)`; a real card's corner is rounder. */
+  flex: 0 0 auto;
+  width: var(--lead-card-w);
   border-radius: calc(6px * var(--ui-scale));
 }
 
-/* ── caption ────────────────────────────────────────────────────────────────────────────────── */
+.lead-card__art .hud-card {
+  border-radius: calc(6px * var(--ui-scale));
+}
+
 .lead-card__caption {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  align-items: flex-start;
+  gap: 4px;
   min-width: 0;
-  padding: 0 2px;
 }
+
 .lead-card__name {
-  font-size: calc(13px * var(--ui-font-scale));
-  font-weight: 700;
-  line-height: 1.25;
-  color: #f4f6f8;
+  font: 600 var(--fs-15) / 1.25 var(--font-display);
 }
+
+.lead-card--name .lead-card__name {
+  font-size: var(--fs-13);
+}
+
 .lead-card__forces {
-  font-size: calc(11.5px * var(--ui-font-scale));
+  font-size: var(--fs-13);
   line-height: 1.35;
-  color: #aab4c2;
+  color: var(--text-muted);
 }
+
 .lead-card__forces,
 .lead-card__name {
   overflow-wrap: anywhere;
 }
+
 .lead-card__badge {
-  align-self: flex-start;
-  margin-top: 2px;
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: var(--radius-sm);
-  font-size: calc(10.5px * var(--ui-font-scale));
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #0b0e14;
-  background: #e8c58a;
-}
-.lead-card--unavailable .lead-card__badge {
-  color: #dfe6ee;
-  background: rgba(255, 255, 255, 0.14);
-}
-.lead-card__read {
-  align-self: flex-start;
-  margin-top: 2px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font: inherit;
-  font-size: calc(11px * var(--ui-font-scale));
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: #cdd5de;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .lead-card__read:hover {
-    background: rgba(255, 255, 255, 0.14);
-  }
-}
-.lead-card__read[aria-pressed='true'] {
-  color: #0b0e14;
-  background: var(--lead-card-accent);
-  border-color: var(--lead-card-accent);
-}
-.lead-card__hint {
-  font-size: calc(11px * var(--ui-font-scale));
-  line-height: 1.35;
-  color: #aab4c2;
+  font: 600 var(--fs-12) / 1.4 var(--font-display);
+  color: var(--text);
+  background: var(--plate-hover);
 }
 
-/* ── choice states ──────────────────────────────────────────────────────────────────────────── */
 .lead-card--selectable {
   cursor: pointer;
 }
+
+.lead-card--selected,
+.lead-card--unavailable,
+.lead-card--inert {
+  cursor: zoom-in;
+}
+
 @media (hover: hover) {
   .lead-card--selectable:hover .lead-card__art {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--lead-card-accent) 70%, transparent);
+    box-shadow: 0 0 0 2px var(--line-strong);
   }
 }
+
 .lead-card--selected .lead-card__art,
 .lead-card--committed .lead-card__art {
-  box-shadow:
-    0 0 0 3px var(--lead-card-accent),
-    0 10px 30px color-mix(in srgb, var(--lead-card-accent) 40%, transparent);
+  box-shadow: 0 0 0 3px var(--act);
 }
-.lead-card--selected .lead-card__name,
-.lead-card--committed .lead-card__name {
-  color: var(--lead-card-accent);
-}
-.lead-card--unavailable {
-  cursor: not-allowed;
-}
-.lead-card--unavailable .lead-card__art {
-  opacity: 0.55;
-  filter: grayscale(0.6);
-}
-/* After my own commit, the cards I did NOT pick recede; the committed one keeps its ring above. */
+
+.lead-card--unavailable .lead-card__art,
 .lead-card--inert .lead-card__art {
   opacity: 0.5;
   filter: grayscale(0.5);
 }
 
-/* ── in-card resolution editor (`LeadershipResolutionEditor.tsx`) ─────────────────────────── */
 .lead-card__composer {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
-  padding: 6px 8px;
-  border-radius: var(--radius-sm);
-  border: 1px solid color-mix(in srgb, var(--lead-card-accent) 55%, transparent);
-  background: rgba(11, 14, 20, 0.85);
-  font-size: calc(11.5px * var(--ui-font-scale));
-  cursor: default;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+  font-size: var(--fs-14);
 }
+
 .lead-card__composer-title {
-  font-weight: 700;
-  color: #f4f6f8;
+  font: 600 var(--fs-15) / 1.25 var(--font-display);
 }
+
 .lead-card__composer-check {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  min-height: var(--tap);
 }
+
+.lead-card__composer-check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--act);
+}
+
 .lead-card__composer select {
-  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--tap);
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
   font: inherit;
-  color: #e8edf2;
-  background: #141a22;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 4px;
-  padding: 2px 4px;
+  color: var(--text);
+  background: var(--plate-2);
 }
+
 .lead-card__composer-note {
-  color: #e8c58a;
+  color: var(--warn);
+}
+
+/* On a phone the caption stands beside the card: below it, it would sit under the fold. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .lead-card--full {
+    flex-direction: row;
+    width: calc((100% - 24px) / 3 - 8px);
+    min-width: calc(var(--lead-card-w) + 100px);
+  }
+
+  .lead-card--full .lead-card__caption {
+    flex: 1 1 0;
+  }
 }

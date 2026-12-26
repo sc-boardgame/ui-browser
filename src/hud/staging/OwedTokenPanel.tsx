@@ -16,25 +16,15 @@
  */
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Modal } from '../common/Modal'
-import type { ModalPlacement } from '../common/Modal'
+import { STAGING_PANEL_PLACEMENT } from '../common/staging/stagingPlacement'
 import { StagingTile } from '../common/staging/StagingTile'
 import type { StagingTileCamera } from '../common/staging/stagingTileCamera'
 import './OwedTokenStaging.css'
 
-/** Centre-top on `--hud-safe-top`, shrink-to-fit — `EventCardStaging`'s own placement, for the same
- *  reasons its header gives (clear of the TopBar, no wider than the one tile needs). */
-const OWED_TOKEN_STAGING_PLACEMENT: ModalPlacement = {
-  top: 'var(--hud-safe-top)',
-  left: '50%',
-  transform: 'translateX(-50%)',
-  width: 'fit-content',
-  maxWidth: 'min(760px, 82vw)',
-  height: 'auto',
-}
-
 export interface OwedTokenPanelProps {
   /** The Modal's accessible name (`Installation — staging`, …). */
   ariaLabel: string
+  title: string
   hint: string
   label: string
   tileAriaLabel: string
@@ -51,6 +41,7 @@ export interface OwedTokenPanelProps {
 
 export function OwedTokenPanel({
   ariaLabel,
+  title,
   hint,
   label,
   tileAriaLabel,
@@ -67,13 +58,13 @@ export function OwedTokenPanel({
         // Never reachable (`showClose={false}`, no click-away, no Escape) — the placement is owed.
       }}
       ariaLabel={ariaLabel}
-      placement={OWED_TOKEN_STAGING_PLACEMENT}
+      placement={STAGING_PANEL_PLACEMENT}
       dismissOnClickAway={false}
       dismissOnEscape={false}
       showClose={false}
     >
       <div className="owed-token-staging">
-        <h2 className="owed-token-staging__title">Staging</h2>
+        <h2 className="owed-token-staging__title">{title}</h2>
         <p className="owed-token-staging__hint">{hint}</p>
         <div className="owed-token-staging__tiles">
           {Array.from({ length: Math.max(1, count ?? 1) }, (_, i) => (

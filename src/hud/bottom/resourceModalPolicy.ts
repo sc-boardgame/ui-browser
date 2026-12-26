@@ -32,10 +32,10 @@ export function resourceModalMode(isLive: boolean, buildOpen: boolean): Resource
 /** The one-line footer hint shown in place of DnD when live and the build overlay is closed
  *  (doc 04 §4.3's exact wording). */
 export const RESOURCE_MODAL_LIVE_HINT =
-  'workers are assigned when paying for builds — open the Build overlay to stage them'
+  'Workers go to your resources when you pay for something.'
 
 /** The one-line footer hint shown in `'staging'` mode (doc 03 §4's exact wording). */
-export const RESOURCE_MODAL_STAGING_HINT = 'drag workers onto resources to pay for this build'
+export const RESOURCE_MODAL_STAGING_HINT = 'Drag workers onto your resources, or let the game pay.'
 
 /**
  * The terse per-card tail shown next to a staged card in `'staging'` mode ONLY (`undefined` in
@@ -48,11 +48,11 @@ export function stagingForceMineHint(mode: ResourceModalMode, outcome: ForceMine
   if (mode !== 'staging') return undefined
   switch (outcome) {
     case 'SINGLE_FORCE_MINE':
-      return 'force mine — card will be partially depleted'
+      return 'Force mining: partly depletes this card'
     case 'DOUBLE_FORCE_MINE_FULL_DEPLETE':
-      return 'force mine — FULL DEPLETE (card destroyed)'
+      return 'Force mining: uses up this card for good'
     case 'ILLEGAL':
-      return 'illegal — will be rejected'
+      return 'Not allowed'
     default:
       return undefined // 'NORMAL', or undefined (capacity unknown) — nothing to show
   }

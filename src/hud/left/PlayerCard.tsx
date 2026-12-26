@@ -63,7 +63,6 @@
 import { useGameStore } from '../../state/gameStore'
 import { factionColorFromHeroArt } from '../../state/factions'
 import { leaderInitials } from '../common/initials'
-import { usePhoneViewport } from '../common/usePhoneViewport'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
 import { RESOURCE_LABEL } from '../common/resourceLabels'
 import type { PlayerSummary, ResourceType } from '../../engine/types'
@@ -74,6 +73,7 @@ import {
   orderTokenBackArtFromHeroArt,
   workerIconArtFromHeroArt,
 } from './playerCardArt'
+import { ordersLeft } from '../../live/turnLine'
 import { useBuildStore } from '../build/buildStore'
 import { usePlayerCardStore } from '../../state/playerCardStore'
 import { buildingRows, moduleFields, moduleSpaceLimitFor } from './playerCardModel'
@@ -94,7 +94,7 @@ export const DESIGN_WIDTH_PX = 490
 /** An opponent card's own `title`/hover sentence. Same "press again to close" shape as the local
  *  card's, because it is the same gesture with the same toggle semantics — only the surface it opens
  *  differs. */
-export const LARGE_VIEW_TOGGLE_LABEL = 'Show this player\'s card in detail. Press again to close.'
+export const LARGE_VIEW_TOGGLE_LABEL = "Show this player's card in detail. Press again to close."
 
 export const INVENTORY_TOGGLE_LABEL =
   'Open the Inventory — browse Units, Buildings & Modules, and Technology. Press again to close.'
@@ -118,70 +118,85 @@ function statText(value: number | undefined): string {
   return value === undefined ? '—' : String(value)
 }
 
-/**
- * One icon with its count printed over it — the card's whole chip vocabulary.
- *
- * The icon is a plain `<img>`. It used to be a CSS background cropped out of the raw packed scan in
- * place, which put a black rectangle behind every token on a translucent panel (maintainer: *"the
- * conquest point, order, mineral and gas assets have black backgrounds — remove those"*). The crops
- * are now offline-processed, alpha-keyed PNGs — see `playerCardArt.ts`.
- *
- * `corner` / `leadingCorner` are the two optional small numbers a chip can carry outside its own
- * icon: force-mine headroom on the two resource chips (trailing, `+N`), and the unavailable-worker
- * count on the worker chip (leading). Both are omitted entirely when they have nothing to say.
- */
+/** One number under its icon. `sub` is the quieter second number beside it: the total for workers,
+ *  the extra from force mining for a resource. */
 function StatChip({
   className,
   imageUrl,
   value,
-  corner,
-  leadingCorner,
+  sub,
   label,
 }: {
   className: string
   imageUrl: string
   value: number | undefined
-  corner?: number
-  leadingCorner?: number
+  sub?: string
   label: string
 }) {
   return (
-    <div className={`player-card__chip ${className}`} title={label} aria-label={`${label}: ${statText(value)}`}>
+    <div
+      className={`player-card__chip ${className}`}
+      title={label}
+      aria-label={`${label}: ${statText(value)}`}
+    >
       <img className="player-card__chip-art" src={imageUrl} alt="" draggable={false} />
-      <span className="player-card__chip-value">{statText(value)}</span>
-      {leadingCorner !== undefined && (
-        <span className="player-card__chip-corner player-card__chip-corner--leading" aria-hidden="true">
-          {leadingCorner}
-        </span>
-      )}
-      {corner !== undefined && corner > 0 && (
-        <span className="player-card__chip-corner" aria-hidden="true">
-          +{corner}
-        </span>
-      )}
+      <span className="player-card__chip-number">
+        <span className="player-card__chip-value">{statText(value)}</span>
+        {sub !== undefined && (
+          <span className="player-card__chip-sub" aria-hidden="true">
+            {sub}
+          </span>
+        )}
+      </span>
     </div>
   )
 }
 
-/** Minerals or gas: the same chip plus the force-mine corner badge, with the wording the rest of
- *  the HUD uses for the blue resource (`resourceLabels.ts` — "Minerals" to the player, `crystal` in
- *  the code, an already-settled deviation this card must not re-litigate). */
 function ResourceChip({ type, player }: { type: ResourceType; player: PlayerSummary }) {
   const stat = player.resources?.[type]
   const label = RESOURCE_LABEL[type]
+  const extra = stat?.depletionExtra ?? 0
   return (
     <StatChip
       className={`player-card__chip--${type}`}
       imageUrl={RESOURCE_ICON_ART[type]}
       value={stat?.available}
-      corner={stat?.depletionExtra}
+      sub={extra > 0 ? `+${extra}` : undefined}
       label={
-        stat && stat.depletionExtra > 0
-          ? `${label} available (up to ${stat.depletionExtra} more by force mining)`
+        extra > 0
+          ? `${label} available (up to ${extra} more by force mining)`
           : `${label} available`
       }
     />
   )
+}
+
+/** Three squares, one per building level, filled from the bottom up. */
+function LevelSquares({ level }: { level: number }) {
+  return (
+    <span className="player-card__levels" aria-hidden="true">
+      {[3, 2, 1].map((n) => (
+        <span
+          key={n}
+          className={
+            n <= level ? 'player-card__level player-card__level--on' : 'player-card__level'
+          }
+        />
+      ))}
+    </span>
+  )
+}
+
+/** The line under the name: whose turn it is and the orders still to place, else who they lead. */
+function statusLine(player: PlayerSummary, isLocal: boolean, showOrders: boolean): string {
+  const orders =
+    showOrders && player.ordersRemaining !== undefined ? ordersLeft(player.ordersRemaining) : null
+  if (player.isActive) {
+    const turn = isLocal ? 'Your turn' : 'Their turn'
+    // Without "left" the line still fits the narrowest desktop card.
+    return orders ? `${turn}, ${orders.replace(/ left$/, '')}` : turn
+  }
+  return orders ?? (player.leader === player.name ? '' : player.leader)
 }
 
 export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
@@ -223,7 +238,6 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
   // to enlarge, and `PlayerCardOverlay` gives dismissal its own backdrop rather than making the
   // card's whole surface a close button (which would make it unreadable on touch).
   const isLarge = variant === 'large'
-  const isPhone = usePhoneViewport()
   const enlargedId = usePlayerCardStore((s) => s.enlargedPlayerId)
   const toggleLargeCard = usePlayerCardStore((s) => s.toggleLargeCard)
 
@@ -257,35 +271,11 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
   // makes this a deliberate, narrow exception to "CSS decides, not React".
   //
   // The large view always uses the desktop placement: it has the width for it, and its whole purpose
-  // is to be the card at full detail.
-  const markersBesideName = isPhone && !isLarge
-  const markers = (
-    <div className="player-card__markers">
-      <div
-        className="player-card__conquest"
-        title="Conquest points"
-        aria-label={`Conquest points: ${player.conquestPoints}`}
-      >
-        <img className="player-card__conquest-art" src={CONQUEST_POINT_ART} alt="" draggable={false} />
-        <span className="player-card__conquest-value">{player.conquestPoints}</span>
-      </div>
-      {showOrders && (
-        <div
-          className="player-card__orders"
-          title="Orders left to place this round"
-          aria-label={`Orders left to place: ${statText(player.ordersRemaining)}`}
-        >
-          <img
-            className="player-card__orders-art"
-            src={orderTokenBackArtFromHeroArt(player.heroArt)}
-            alt=""
-            draggable={false}
-          />
-          <span className="player-card__orders-value">{statText(player.ordersRemaining)}</span>
-        </div>
-      )}
-    </div>
-  )
+
+  const total =
+    player.workersAvailable === undefined || player.workersUnavailable === undefined
+      ? undefined
+      : player.workersAvailable + player.workersUnavailable
 
   return (
     <div
@@ -301,55 +291,47 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
       onClick={press}
       onKeyDown={onKeyDown}
     >
-      <div className="player-card__top">
-        {/* The hero tile is rendered here rather than reused from `hud/common/FactionBadge.tsx`,
-            which every other per-player surface uses. `FactionBadge` sizes itself from a NUMBER
-            prop written as an inline `width`/`height` style; this card's geometry is
-            container-relative (see this file's Layout note), so there is no pixel number to pass —
-            and an inline style could only be overridden from CSS with `!important`. Copying ~10
-            lines of markup is the cheaper answer than either widening that shared component's
-            contract or fighting its inline styles. `initials` is still carried, as `alt` text, so
-            a player whose `heroArt` fails to load degrades exactly the way the badge does. */}
-        <div className="player-card__hero" role="img" aria-label={`Faction badge: ${initials}`}>
-          <img className="player-card__hero-art" src={player.heroArt} alt={initials} draggable={false} />
-        </div>
-        {!markersBesideName && markers}
-      </div>
-
       <div className="player-card__body">
-        {/* Whose turn it is, called out on the card itself: an accent ring around the whole body
-            plus this label sitting IN that ring's top edge (maintainer's ask). Rendered only for the
-            active player — an "in" badge on every card would be noise, and a permanently-present
-            empty slot would push the layout around as priority moves. The wording is per-seat: your
-            own card says "Your turn", an opponent's says "Their turn", which is the one place on
-            this card the viewer's identity changes what it says. */}
-        {player.isActive && (
-          <span className="player-card__turn" aria-label={isLocal ? 'Your turn' : `${player.name}'s turn`}>
-            {isLocal ? 'Your turn' : 'Their turn'}
-          </span>
-        )}
-        {/* The buildings column is a sibling of (name + stats), not of stats alone — it runs the
-            full height of the body panel, level with the player's name, exactly as the design's own
-            tiles do. Nesting it under the stats row instead makes the card noticeably taller for no
-            gain, since three building tiles are taller than the chips-plus-modules stack. */}
+        <div className="player-card__head">
+          <div className="player-card__hero" role="img" aria-label={`Faction badge: ${initials}`}>
+            <img
+              className="player-card__hero-art"
+              src={player.heroArt}
+              alt={initials}
+              draggable={false}
+            />
+          </div>
+          <div className="player-card__ident">
+            <div className="player-card__name">{player.name}</div>
+            <div className="player-card__status">{statusLine(player, isLocal, showOrders)}</div>
+          </div>
+          {showOrders && (
+            <div
+              className="player-card__marker player-card__orders"
+              title="Orders left to place this round"
+              aria-label={`Orders left to place: ${statText(player.ordersRemaining)}`}
+            >
+              <img src={orderTokenBackArtFromHeroArt(player.heroArt)} alt="" draggable={false} />
+              <span className="player-card__orders-value">{statText(player.ordersRemaining)}</span>
+            </div>
+          )}
+          <div
+            className="player-card__marker player-card__conquest"
+            title="Conquest points"
+            aria-label={`Conquest points: ${player.conquestPoints}`}
+          >
+            <img src={CONQUEST_POINT_ART} alt="" draggable={false} />
+            <span className="player-card__conquest-value">{player.conquestPoints}</span>
+          </div>
+        </div>
         <div className="player-card__main">
           <div className="player-card__stats">
-            <div className="player-card__ident">
-              <div className="player-card__name">{player.name}</div>
-              {markersBesideName && markers}
-            </div>
-
             <div className="player-card__chips">
               <StatChip
                 className="player-card__chip--workers"
                 imageUrl={workerIconArtFromHeroArt(player.heroArt)}
                 value={player.workersAvailable}
-                // Top-left corner: the Unavailable Workers area — workers already spent this round
-                // (`RES-BG-040` returns them at Regrouping). Shown even at 0, unlike the resource
-                // chips' `+N`: "0 committed" is a real, useful state at the start of a round, and a
-                // number that appears and vanishes on one chip is harder to read than one that
-                // always sits there. Absent only when the view didn't carry the field at all.
-                leadingCorner={player.workersUnavailable}
+                sub={total === undefined ? undefined : `/${total}`}
                 label={
                   player.workersUnavailable === undefined
                     ? 'Workers available'
@@ -371,7 +353,6 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
                 label="Event cards drawn this round"
               />
             </div>
-
             <div
               className="player-card__modules"
               aria-label={
@@ -388,18 +369,17 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
                   aria-label={field.label}
                 >
                   {field.art !== '' && (
-                    <img className="player-card__module-art" src={field.art} alt="" draggable={false} />
+                    <img
+                      className="player-card__module-art"
+                      src={field.art}
+                      alt=""
+                      draggable={false}
+                    />
                   )}
                 </div>
               ))}
             </div>
           </div>
-
-          {/* One row per building TRACK, always — see `buildingRows`. The tile draws ART ONLY: the
-              building's name and stage live in `title`/`aria-label` and appear on hover, never as
-              text on the card (maintainer's ask). A row with no art to draw — either unbuilt, or
-              built at a level the box printed no marker for — renders its own frame, and the two
-              cases are told apart by the `--built` modifier, not by a caption. */}
           <div className="player-card__buildings" aria-label="Buildings">
             {buildings.map((building) => (
               <div
@@ -409,8 +389,14 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
                 aria-label={building.label}
               >
                 {building.art !== '' && (
-                  <img className="player-card__building-art" src={building.art} alt="" draggable={false} />
+                  <img
+                    className="player-card__building-art"
+                    src={building.art}
+                    alt=""
+                    draggable={false}
+                  />
                 )}
+                <LevelSquares level={building.level} />
               </div>
             ))}
           </div>

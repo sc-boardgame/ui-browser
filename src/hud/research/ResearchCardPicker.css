@@ -1,18 +1,20 @@
-/* ResearchCardPicker — same placement as `.opponent-play-area-picker`: centred over the map. */
 .research-card-picker {
   position: fixed;
-  top: 50%;
-  left: 50%;
+  top: calc((var(--hud-safe-top) + 100dvh - var(--card-strip-bottom)) / 2);
+  left: var(--staging-center);
   transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 14px 20px 18px;
-  border-radius: 10px;
-  background: rgba(8, 12, 18, 0.78);
-  max-width: 90vw;
-  max-height: 80vh;
+  gap: 8px;
+  width: max-content;
+  max-width: var(--card-strip-max-w);
+  max-height: calc(100dvh - var(--hud-safe-top) - var(--card-strip-bottom));
+  box-sizing: border-box;
+  padding: 8px 12px 12px;
+  background: var(--plate);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
   overflow-y: auto;
   touch-action: pan-y;
   pointer-events: auto;
@@ -21,30 +23,24 @@
 
 .research-card-picker__title {
   margin: 0;
-  color: #e8edf2;
-  font: 600 14px/1.4 system-ui, sans-serif;
-  text-align: center;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  font: 600 var(--fs-15) / 1.3 var(--font-display);
+  color: var(--text);
 }
 
 .research-card-picker__row {
   display: flex;
-  flex-direction: row;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: center;
-  gap: 20px;
-  flex-wrap: wrap;
+  gap: clamp(8px, 1.5vw, 20px);
 }
 
 .research-card-picker__card {
+  border-radius: var(--radius-md);
   cursor: pointer;
-  border-radius: 8px;
-  outline: 3px solid transparent;
-  outline-offset: 3px;
-  transition: outline-color 120ms ease, transform 120ms ease;
 }
 
 .research-card-picker__card--picked {
-  outline-color: #f5c542;
-  transform: translateY(-6px);
+  outline: 3px solid var(--act);
+  outline-offset: 2px;
 }

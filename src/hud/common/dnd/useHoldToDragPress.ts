@@ -202,7 +202,13 @@ export interface PressPoint {
  * the tile's whole lifetime and still closes over the CURRENT props — the same trick
  * `useStagingItemPress` and `BuildDragContext` both already use.
  */
-export function useHoldToDragPress(begin: (at: PressPoint) => void): (e: HoldPressEvent) => void {
+export function useHoldToDragPress(
+  begin: (at: PressPoint) => void,
+  /** A touch lifted again without moving: a tap. */
+  onTap?: () => void,
+): (e: HoldPressEvent) => void {
+  const onTapRef = useRef(onTap)
+  onTapRef.current = onTap
   const beginRef = useRef(begin)
   beginRef.current = begin
   // The in-flight gesture's teardown (watch session + timer + scroll suppressor), so an unmount
@@ -290,7 +296,10 @@ export function useHoldToDragPress(begin: (at: PressPoint) => void): (e: HoldPre
     // `pointerSessionSweep.test.ts` requires an `onCancel` that is not the commit path, and here
     // NEITHER release is one. Lifting while ARMED is the same: a hold that was only ever a
     // hold — the preview gesture — and it must not leave a drag behind.
-    const onUp = () => abort()
+    const onUp = () => {
+      abort()
+      onTapRef.current?.()
+    }
     const onCancel = () => abort()
 
     timer = setTimeout(() => {

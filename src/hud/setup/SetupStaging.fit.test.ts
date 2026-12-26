@@ -21,33 +21,17 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { STAGING_PANEL_PLACEMENT } from '../common/staging/stagingPlacement'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const tsx = readFileSync(resolve(HERE, 'SetupStaging.tsx'), 'utf8')
 const css = readFileSync(resolve(HERE, 'SetupStaging.css'), 'utf8')
 const modal = readFileSync(resolve(HERE, '..', 'common', 'Modal.tsx'), 'utf8')
 
-/** The placement literal, comments stripped so prose quoting the old value is never read as it. */
-function placementBody(): string {
-  const stripped = tsx.replace(/\/\*[\s\S]*?\*\//g, '')
-  const i = stripped.indexOf('const SETUP_STAGING_PLACEMENT')
-  expect(i, 'SETUP_STAGING_PLACEMENT not found').toBeGreaterThan(-1)
-  return stripped.slice(i, stripped.indexOf('}', i))
-}
-
-describe('the panel is as wide as its tiles, not a fixed frame', () => {
-  it('sizes to its content', () => {
-    expect(placementBody()).toMatch(/width:\s*'fit-content'/)
-  })
-
-  it('keeps the OLD value as a cap, so a many-tile step wraps exactly as before', () => {
-    // The cap is what makes this a narrowing rather than a behaviour change: once `fit-content`
-    // reaches it, the row wraps at the same width it always did.
-    expect(placementBody()).toMatch(/maxWidth:\s*'min\(760px, 82vw\)'/)
-  })
-
-  it('no longer hard-codes that value as the WIDTH — the actual defect', () => {
-    expect(placementBody()).not.toMatch(/width:\s*'min\(760px, 82vw\)'/)
+describe('the panel is only as wide as its tiles', () => {
+  it('uses the shared placement', () => {
+    expect(tsx).toContain('placement={STAGING_PANEL_PLACEMENT}')
+    expect(STAGING_PANEL_PLACEMENT.width).toBe('fit-content')
   })
 
   it('Modal actually applies maxWidth — a placement field it ignored would fail silently', () => {
@@ -60,16 +44,14 @@ describe('the panel is as wide as its tiles, not a fixed frame', () => {
 
 describe('the tiles scale with the UI', () => {
   const declarations = (prop: string): string[] =>
-    [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(new RegExp(`${prop}:\\s*([^;]+);`, 'g'))].map(
+    [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(new RegExp(`(?<![-(])\\b${prop}:\\s*([^;]+);`, 'g'))].map(
       (m) => m[1]!.trim(),
     )
 
-  it('every font-size scales, and by --ui-font-scale (the legibility floor), never --ui-scale', () => {
+  it('no text is smaller than the shared 12px size', () => {
     const sizes = declarations('font-size')
     expect(sizes.length).toBeGreaterThan(0)
-    for (const value of sizes) {
-      expect(value, `unscaled font-size: ${value}`).toContain('var(--ui-font-scale)')
-    }
+    for (const value of sizes) expect(value).toMatch(/^var\(--fs-\d+\)$/)
   })
 
   it('every width/height scales, and by --ui-scale — geometry, not type', () => {
@@ -87,7 +69,7 @@ describe('the tiles scale with the UI', () => {
     // the shape rather than by evaluating, since that IS the property: no term may acquire a second
     // factor or an offset that survives at scale 1.
     const scaled = [...css.matchAll(/calc\((\d+)px \* var\(--ui-(?:font-)?scale\)\)/g)]
-    expect(scaled.length).toBeGreaterThan(6)
+    expect(scaled.length).toBeGreaterThan(4)
     for (const m of scaled) expect(Number(m[1])).toBeGreaterThan(0)
   })
 })

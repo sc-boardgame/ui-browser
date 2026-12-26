@@ -3,145 +3,110 @@
   top: 0;
   left: 0;
   width: 100vw;
-  /* Iteration 13, M6 (doc 02 §1.3): additive safe-area inset — `0px` and byte-identical on
-     desktop/any non-notched device. Pushes the bar's content clear of a hardware notch on the
-     top edge without changing its own `--topbar-h` sizing token. */
-  height: calc(var(--topbar-h) + var(--safe-top) + var(--hud-gap));
   display: flex;
-  align-items: center;
   justify-content: center;
-  pointer-events: none; /* only interactive children re-enable pointer-events */
+  pointer-events: none; /* only the plate and the menu take presses; the rest is map */
   box-sizing: border-box;
-  /* [Iteration 16 follow-up] `+ var(--hud-gap)` on the top padding (and the matching growth of this
-     bar's own height above), so the phase strip sits INSIDE `hud/PlayBoundary.css`'s frame rather
-     than on top of its border — the frame now spans the whole screen (maintainer: "move phases at
-     the top and the menu button inside of the viewport border"). The bar's box still starts at
-     `top: 0`; only where its content lands moved. */
-  padding: calc(var(--safe-top) + var(--hud-gap)) var(--space-2) 0;
+  padding: calc(var(--safe-top) + var(--hud-gap)) var(--menu-reserve-w) 0;
+}
+
+.hud-topbar[hidden] {
+  display: none;
+}
+
+.hud-topbar__plate {
+  pointer-events: auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  background: var(--plate);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  user-select: none;
 }
 
 .hud-topbar__phase-strip {
-  pointer-events: auto;
   display: flex;
+  align-items: center;
+  justify-content: center;
   gap: 2px;
-  background: rgba(11, 14, 20, 0.7);
-  border: 1px solid rgba(58, 208, 176, 0.3);
-  border-radius: var(--radius-md);
-  padding: 3px;
+  padding: 3px 4px;
 }
 
-.hud-topbar__phase {
-  padding: 4px 10px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: #7b8394;
-  border-radius: var(--radius-sm);
-  user-select: none;
-}
-
-.hud-topbar__phase--active {
-  color: #0b0e14;
-  /* Stream B3: active-phase highlight follows the local player's faction accent. */
-  background: var(--faction-accent);
-}
-
-/* ui-browser#139: the game stage at the end of the phase strip, set off by a divider. `--due`
-   highlights it while the local player still owes that stage's Leadership card. */
+.hud-topbar__phase,
+.hud-topbar__round,
 .hud-topbar__stage {
-  padding: 4px 10px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: #c9d1dc;
-  border-left: 1px solid rgba(58, 208, 176, 0.3);
-  user-select: none;
+  padding: 0 10px;
+  font: 600 var(--fs-14) / 26px var(--font-display);
+  color: var(--text-muted);
+  border-radius: var(--radius-sm);
   white-space: nowrap;
 }
 
+.hud-topbar__round {
+  color: var(--text);
+}
+
+.hud-topbar__phase--active {
+  color: var(--ground-raised);
+  background: var(--text);
+}
+
 .hud-topbar__stage--due {
-  color: #f0b44c;
+  color: var(--warn);
 }
 
 .hud-topbar__stage-hint {
+  font: 500 var(--fs-13) / 26px var(--font-text);
+}
+
+/* Whose turn it is. Teal only when it is yours: that colour always means "you can act". */
+.hud-topbar__turn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 12px;
+  background: var(--plate-2);
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-13);
+}
+
+.hud-topbar__turn img {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.hud-topbar__turn-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-topbar__turn b {
   font-weight: 600;
-  letter-spacing: 0.02em;
+}
+
+.hud-topbar__turn--mine b {
+  color: var(--act);
 }
 
 .hud-topbar__menu {
   pointer-events: auto;
   position: fixed;
-  /* ⚠ ALWAYS REACHABLE — maintainer: *"make sure that the menu (and therefore the console) can
-     always be opened - in faction selection as well as in combat ui."*
-
-     ## The real cause, after two wrong fixes
-
-     **`position: fixed` CREATES A STACKING CONTEXT** (CSS Position L3; MDN's stacking-context list
-     names `fixed` explicitly — unlike `absolute`/`relative`, which need a numeric `z-index`).
-     `.hud-topbar` is `position: fixed`, so while this menu was a CHILD of it, whatever `z-index`
-     the menu declared ranked it only *within the top bar*. The bar itself is `z-index: auto`, so
-     the whole subtree painted below every numbered overlay — `FactionPicker` (35), the combat
-     modal (`--z-pop-raised`), `.live-hud-root` (60).
-
-     That is why raising this value twice did not work, and could not have: the reported symptom
-     both times was devtools showing the button correctly computing the new number while it stayed
-     visually behind. **A child's z-index cannot lift it out of its parent's stacking context.**
-
-     The fix is structural and lives in `TopBar.tsx`: the menu is now a SIBLING of `.hud-topbar`,
-     rendered from the same fragment, so it participates in `.hud-overlay`'s stacking context
-     directly and this `z-index` finally means what it says. Nothing about its position changed —
-     it is `position: fixed`, so it was never laid out by the bar in the first place.
-
-     `--z-menu` (index.css) is still needed once it is out: `.live-hud-root` is `inset: 0` at 60,
-     and the menu has to clear that too. See that token for the `<ConfirmModal>` trade-off. */
+  /* Above every panel, the battle and the live layer; the note at `--z-menu` in index.css says why. */
   z-index: var(--z-menu);
-  /* ⚠ THE EXPRESSIONS MOVED, THE POSITION DID NOT. `--menu-btn-top`/`--menu-btn-right` (index.css)
-     hold exactly what used to be spelled out here, character for character once the tokens are
-     substituted — including Iteration 13 M6's `--safe-top`/`--safe-right` notch clearance (`0px` on
-     desktop, byte-identical) and the `+ var(--hud-gap)` that puts the button inside
-     `hud/PlayBoundary.css`'s frame, the same inset the phase strip above takes.
-
-     They are declared at `:root` now because the button is no longer the only thing that needs to
-     know where it is: `--menu-reserve-w`/`--menu-reserve-bottom` are derived from these same two
-     expressions, and `hud/common/Modal.css` keeps every panel's `×` out of the resulting corner.
-     Re-inlining a literal here would silently break that — the button would move and the things
-     avoiding it would not. The old hard-coded `30px` in the `top` calc was the button's own height;
-     it is `--menu-btn-h`, read by `.hud-topbar__menu-button` below from the same token. */
+  /* Other panels reserve this corner through --menu-reserve-w / --menu-reserve-bottom, which are
+     built from the same tokens. Move the button there, never here. */
   top: var(--menu-btn-top);
   right: var(--menu-btn-right);
 }
 
-/* [maintainer, live device — iPhone 15 Pro] *"Menu icon is also not on the very far right but has
-   the same margin."* — that override is still live, but it is declared at `:root` in `index.css`
-   now, inside the phone block beside the other phone tokens. It was moved for one reason: it
-   changes where this button IS, so `--menu-reserve-w` (which everything else uses to stay off the
-   button) has to see it, and a `:root` token cannot read a property set down here on
-   `.hud-topbar__menu`. The button still resolves it by inheritance, unchanged. */
-
-/* [maintainer] *"On mobile the console stretches over the entire width of the screen - the menu
-   icon should NOT be visible here."*
-
-   On a phone the console is full-bleed (`ConsolePanel.css`'s own phone rule: `inset: 0`), and the
-   menu sits at `--z-menu` — above everything, deliberately — so it floated over the console as a
-   lone button on an otherwise full-screen panel.
-
-   Split by what each side knows: the `--console-open` modifier is React's (only it knows
-   `consoleStore.open`), the media query is CSS's (only it knows the panel is full-bleed at this
-   size). On DESKTOP the console is a corner panel with map around it, so the menu stays visible
-   there — which is why this is not simply "hide the menu whenever the console is open".
-
-   `display: none` rather than `visibility`/opacity: the popover is a child, so one declaration
-   takes the button and any open menu with it, and nothing invisible is left holding pointer events
-   over the console's own chrome. */
-@media (max-width: 767.98px), (max-height: 479.98px) {
-  .hud-topbar__menu--console-open {
-    display: none;
-  }
-}
-
 .hud-topbar__menu-button {
-  /* The same two tokens `--menu-btn-top` and `--menu-reserve-w`/`--menu-reserve-bottom` are built
-     from (index.css) — the button's size and the space reserved for it cannot drift apart. */
   width: var(--menu-btn-w);
   height: var(--menu-btn-h);
   display: flex;
@@ -149,72 +114,102 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  background: rgba(11, 14, 20, 0.7);
-  border: 1px solid rgba(58, 208, 176, 0.3);
-  border-radius: var(--radius-sm);
+  background: var(--plate);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 
 .hud-topbar__menu-button span {
-  width: 16px;
+  width: 18px;
   height: 2px;
-  background: #cfd6e4;
+  background: var(--text);
 }
 
 .hud-topbar__menu-popover {
   position: absolute;
-  top: calc(100% + var(--space-1));
+  top: calc(100% + 4px);
   right: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 160px;
-  padding: var(--space-2);
-  background: var(--chrome-bg-alt);
-  border: 1px solid rgba(58, 208, 176, 0.3);
+  min-width: 190px;
+  padding: 6px;
+  background: var(--plate);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-}
-
-.hud-topbar__menu-popover-title {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: #cfd6e4;
+  box-shadow: var(--shadow-pop);
 }
 
 .hud-topbar__menu-popover-item {
   appearance: none;
   width: 100%;
+  min-height: var(--tap);
   background: transparent;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: var(--radius-sm);
-  padding: 4px 6px;
-  font: inherit;
-  font-size: 11px;
-  color: #cfd6e4;
+  padding: 0 10px;
+  font: 500 var(--fs-14) / 1.2 var(--font-text);
+  color: var(--text);
   text-align: left;
   cursor: pointer;
 }
 
-/* [Iteration 13, M5] `:hover` and `:focus-visible` split so only the FORMER is gated on
-   `hover: hover` — `:focus-visible` is a keyboard affordance, not a hover-stuck-after-tap risk,
-   and stays live even on a touch-only device with an external keyboard. Identical combined
-   styling on a `hover: hover` device either way (both rules apply there). */
-@media (hover: hover) {
-  .hud-topbar__menu-popover-item:hover {
-    background: rgba(58, 208, 176, 0.15);
-    border-color: rgba(58, 208, 176, 0.4);
-    outline: none;
-  }
-}
-.hud-topbar__menu-popover-item:focus-visible {
-  background: rgba(58, 208, 176, 0.15);
-  border-color: rgba(58, 208, 176, 0.4);
-  outline: none;
+.hud-topbar__menu-popover-item:disabled {
+  color: var(--text-muted);
+  opacity: 0.6;
+  cursor: default;
 }
 
-.hud-topbar__menu-popover-note {
-  font-size: 11px;
-  color: #7b8394;
+@media (hover: hover) {
+  .hud-topbar__menu-button:hover,
+  .hud-topbar__menu-popover-item:not(:disabled):hover {
+    background: var(--plate-hover);
+  }
+}
+
+.hud-topbar__menu-button:focus-visible,
+.hud-topbar__menu-popover-item:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: 1px;
+}
+
+/* On a phone the strip is one line between the player cards and the menu: the phase you are in and
+   whose turn it is. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .hud-topbar {
+    padding-left: calc(var(--rail-w) + var(--inplay-toggle-w) + 2 * var(--hud-gap));
+  }
+
+  .hud-topbar__plate {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .hud-topbar__phase-strip {
+    flex-shrink: 0;
+  }
+
+  .hud-topbar__round,
+  .hud-topbar__phase:not(.hud-topbar__phase--active),
+  .hud-topbar__stage-hint {
+    display: none;
+  }
+
+  .hud-topbar__stage {
+    padding: 0 6px;
+  }
+
+  .hud-topbar__turn {
+    height: auto;
+    min-width: 0;
+    padding: 0 10px 0 6px;
+    background: none;
+    border-top: 0;
+  }
+
+  /* The console is a full-screen sheet on a phone and its own × sits in the button's corner. */
+  .hud-topbar__menu--console-open {
+    display: none;
+  }
 }

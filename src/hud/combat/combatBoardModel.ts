@@ -1,0 +1,157 @@
+import { playerIdForSide, supportersBySide, viewerBattleSide } from '../../state/combatModel'
+import { isCardPlaced } from '../../live/combatCardPlacementLog'
+import type { SkirmishReveal } from '../../live/skirmishRevealLog'
+import type { CombatPairDraftRow } from './combatPairDraftStore'
+import type { CombatBattleSide, CombatSide, CombatState } from './combatTypes'
+
+export interface BoardUnit {
+  id: string
+  name: string
+  destroyed: boolean
+}
+
+export interface BoardHalf {
+  side: CombatSide
+  front: BoardUnit | null
+  /** The front unit is only this player's plan so far: its opposite is still missing. */
+  planned: boolean
+  support: BoardUnit[]
+  standardPlaced: boolean
+  reinforcementPlaced: boolean
+  /** Final values, known once the cards are revealed. */
+  attack: number | null
+  health: number | null
+}
+
+export interface BoardRow {
+  row: number
+  resolved: boolean
+  opponent: BoardHalf
+  viewer: BoardHalf
+}
+
+export interface BoardInput {
+  state: CombatState
+  drafts: readonly CombatPairDraftRow[]
+  reveals: ReadonlyMap<number, SkirmishReveal>
+  placements: ReadonlyMap<string, boolean>
+  /** The battle is over. Its last skirmish ends together with it, so no frame ever lists that one
+   *  as resolved. */
+  concluded?: boolean
+  unitName: (unitDefId: string) => string
+}
+
+/** One entry per skirmish: who fights, who supports, and what the cards made of it. */
+export function boardRows({
+  state,
+  drafts,
+  reveals,
+  placements,
+  concluded = false,
+  unitName,
+}: BoardInput): BoardRow[] {
+  const rightSide: CombatBattleSide = viewerBattleSide(state) ?? 'ATTACKER'
+  const leftSide: CombatBattleSide = rightSide === 'ATTACKER' ? 'DEFENDER' : 'ATTACKER'
+
+  const unit = (id: string | null | undefined): BoardUnit | null => {
+    const u = id ? state.units[id] : undefined
+    return u ? { id: u.id, name: unitName(u.unitDefId), destroyed: u.destroyed === true } : null
+  }
+
+  return state.skirmishes.map((sk, row) => {
+    const support = supportersBySide(state, row)
+    const reveal = reveals.get(row)
+
+    const half = (side: CombatSide, battleSide: CombatBattleSide): BoardHalf => {
+      const attacking = battleSide === 'ATTACKER'
+      const settled = unit(attacking ? sk.attackerUnit : sk.defenderUnit)
+      const draft = drafts[row]
+      const planned = settled ? null : unit(attacking ? draft?.attackerUnit : draft?.defenderUnit)
+      const cards = attacking ? sk.attackerCards : sk.defenderCards
+      const shown = reveal && (attacking ? reveal.attacker : reveal.defender)
+      return {
+        side,
+        front: settled ?? planned,
+        planned: planned !== null,
+        support: support[side].map((u) => unit(u.id)!),
+        standardPlaced:
+          cards.standard !== null ||
+          cards.standardFromDeck ||
+          shown !== undefined ||
+          isCardPlaced(placements, row, battleSide, 'STANDARD'),
+        reinforcementPlaced:
+          cards.reinforcement !== null ||
+          (shown?.reinforcement ?? null) !== null ||
+          isCardPlaced(placements, row, battleSide, 'REINFORCEMENT'),
+        attack: shown?.finalAttack ?? null,
+        health: shown?.finalHealth ?? null,
+      }
+    }
+
+    return {
+      row,
+      resolved: state.resolvedRows.includes(row) || (concluded && reveal !== undefined),
+      opponent: half('opponent', leftSide),
+      viewer: half('viewer', rightSide),
+    }
+  })
+}
+
+/** How a finished skirmish ended, in words; null while it is still open. */
+export interface SupportGroup {
+  name: string
+  destroyed: boolean
+  units: BoardUnit[]
+}
+
+/** Units of the same kind share one line. */
+export function supportGroups(units: readonly BoardUnit[]): SupportGroup[] {
+  const groups: SupportGroup[] = []
+  for (const unit of units) {
+    const same = groups.find((g) => g.name === unit.name && g.destroyed === unit.destroyed)
+    if (same) same.units.push(unit)
+    else groups.push({ name: unit.name, destroyed: unit.destroyed, units: [unit] })
+  }
+  return groups
+}
+
+/** How many columns a half needs, so that its support takes two or three lines, not a tower. */
+export function supportColumns(groupCount: number): number {
+  return groupCount <= 2 ? 1 : groupCount <= 4 ? 2 : 3
+}
+
+export function skirmishOutcome({ resolved, opponent, viewer }: BoardRow): string | null {
+  if (!resolved) return null
+  const lost = [opponent, viewer].filter((h) => h.front?.destroyed)
+  if (lost.length === 2) return 'Both destroyed'
+  if (lost.length === 1) return `${lost[0]!.front!.name} destroyed`
+  return 'Both survive'
+}
+
+/** The battle's four steps as the player sees them; -1 before the first and after the last. */
+export const BATTLE_STEPS = ['Pair', 'Support', 'Cards', 'Resolve'] as const
+export function battleStepIndex(step: CombatState['step']): number {
+  switch (step) {
+    case 'ESTABLISH_SKIRMISHES':
+      return 0
+    case 'ASSIGN_SUPPORT':
+      return 1
+    case 'PLACE_COMBAT_CARDS':
+      return 2
+    case 'RESOLVE_SKIRMISHES':
+    case 'RESOLVE_SPLASH_DAMAGE':
+    case 'RESOLVE_RETREATS':
+      return 3
+    default:
+      return -1
+  }
+}
+
+export function playerName(
+  state: CombatState,
+  side: CombatSide,
+  players: readonly { id: string; name: string }[],
+): string {
+  const id = playerIdForSide(state, side)
+  return players.find((p) => p.id === id)?.name.trim() || id || 'Opponent'
+}

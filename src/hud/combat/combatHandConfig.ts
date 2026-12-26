@@ -46,6 +46,7 @@
  */
 import { COMBAT_HAND_OVERFLOW, visiblePx } from '../common/bottomOverflow'
 import { DEFAULT_HAND_CONFIG, handContainerWidth, handHoverStep, handRestStep } from '../common/handLayout'
+import type { OverflowSpec } from '../common/bottomOverflow'
 import type { HandLayoutConfig } from '../common/handLayout'
 import { isPhoneSizedViewport } from '../common/phoneViewport'
 
@@ -519,8 +520,8 @@ export function combatHandHoverShiftPx(
  * evidence the DRAG asks for before taking a finger away from a gesture that is already running.
  * Under 5px, nothing at all happens: a still thumb keeps inspecting.
  */
-export function combatHandDragEscapePx(cardHeightPx: number): number {
-  return Math.round(visiblePx(cardHeightPx, COMBAT_HAND_OVERFLOW, 'rest') / 2)
+export function combatHandDragEscapePx(cardHeightPx: number, overflow = COMBAT_HAND_OVERFLOW): number {
+  return Math.round(visiblePx(cardHeightPx, overflow, 'rest') / 2)
 }
 
 /**
@@ -541,3 +542,23 @@ export function combatHandDragEscapePx(cardHeightPx: number): number {
  * old 24px, and, unlike the old one, reachable on touch. `hoverMediaQuery.test.ts`'s row for
  * `.hud-combat-hands__card:hover` goes with it (H7).
  */
+
+/** Phones show less of each resting card: the skirmish board needs that height more, and a tap
+ *  lifts the hand anyway. */
+const COMBAT_HAND_OVERFLOW_PHONE: OverflowSpec = { ...COMBAT_HAND_OVERFLOW, rest: 0.44 }
+
+export function combatHandOverflow(viewportWidthPx: number, viewportHeightPx: number): OverflowSpec {
+  return isPhoneSizedViewport(viewportWidthPx, viewportHeightPx)
+    ? COMBAT_HAND_OVERFLOW_PHONE
+    : COMBAT_HAND_OVERFLOW
+}
+
+/** The widest a resting hand gets, as CSS: the action bar between the two hands keeps clear of it. */
+export const COMBAT_HAND_RESERVE_CSS = `calc(${
+  COMBAT_HANDS_EDGE_PADDING_PX + COMBAT_HANDS_CLEARANCE_MARGIN_PX + COMBAT_HAND_CARD_WIDTH_PX
+}px + max(0px, min(${COMBAT_HAND_MAX_WIDTH_VW_FRACTION * 100}vw, 50vw - ${
+  COMBAT_COMMANDS_RESERVE_PX / 2 +
+  COMBAT_HANDS_EDGE_PADDING_PX +
+  COMBAT_HANDS_CLEARANCE_MARGIN_PX +
+  COMBAT_HAND_CARD_WIDTH_PX
+}px)))`

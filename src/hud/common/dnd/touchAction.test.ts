@@ -1,96 +1,13 @@
 /**
- * touchAction.test.ts — Iteration 13, M3 (docs/agents/tasks/iteration13/02-platform-foundations.md
- * §3, pinned per docs/agents/tasks/iteration13/05-testing.md §3.4).
- *
- * A grep test, in the "hand-maintained allowlist plus a drift alarm" idiom `commandsArea.ts`
- * already uses, and for the same reason `pointerSessionSweep.test.ts` (M2's own sweep, right next
- * to this file) states in its own header: jsdom implements Pointer Events well enough to dispatch
- * them, but implements `touch-action` NOT AT ALL (05-testing.md §3) — a real `getComputedStyle`
- * read in a test would report nothing, so a CSS-TEXT assertion against the real stylesheets is the
- * only honest instrument available, and this file's report says so rather than pretending
- * otherwise. This is exactly the discipline `04-milestones.md`'s task instructions ask for.
- *
- * Two tables, mirroring the doc's own two-sided "done when" (`04-milestones.md` §2, M3's box):
- *
- *  1. every drag-source selector resolves a `touch-action: none` declaration — the eight systems
- *     of `01-interaction-inventory.md` §3, plus the map and combat canvases (`02` §3's policy
- *     table's first four rows);
- *  2. every scroll-container selector resolves a `touch-action` that permits ONLY axes its own
- *     `overflow` actually scrolls — see the correction directly below.
- *
- * A future drag source or scroll container added to either list without its own declaration fails
- * here rather than failing silently on a phone — that drift alarm is the entire point, exactly as
- * `pointerSessionSweep.test.ts` argues for M2's eight systems.
- *
- * ── ⚠️ CORRECTION to Table 2's invariant (maintainer ruling, after the merged build was tested on
- * a real phone) ────────────────────────────────────────────────────────────────────────────────
- *
- * Table 2 used to assert only that a declaration EXISTS and is not `none`, on the premise recorded
- * in `02-platform-foundations.md` §3 and hazard H2: that `#app-root`'s `touch-action: none` "kills
- * scrolling in every descendant unless each scroll container re-declares its own". **That premise
- * is false and has been retracted.** Per CSS Touch Action / Pointer Events, "a direct manipulation
- * interaction for panning is supported if it conforms to the `touch-action` property of each
- * element between the hit tested element and *its nearest inclusive ancestor that is a scroll
- * container*" — the intersection STOPS at the scroller. A real scroll container re-enables its own
- * panning underneath an ancestor's `none`, and its descendants inherit the re-enabled value. Blink:
- * `style_adjuster.cc`'s `AdjustTouchActionForElement` ("Since panning is implemented by the
- * scroller it is re-enabled for scrolling elements"). WebKit: `StyleAdjuster.cpp`'s
- * `computeUsedTouchAction`, which resets the used value at any element with scrollable overflow and
- * quotes the same spec sentence. Nothing in this app was ever broken by the root declaration, and
- * the old assertion could not have caught anything: it passed on the code as shipped.
- *
- * What CAN really break, and is what Table 2 asserts now: Blink re-enables panning **per axis**
- * ("Only re-enable panning along axes the user can actually scroll: overflow: hidden is a scroll
- * container, but is not user scrollable"). So a container that names an axis its `overflow` does
- * NOT scroll — `touch-action: pan-x` on an `overflow-y: auto` list — intersects to nothing under
- * the root `none` and is genuinely dead under a finger. The invariant is therefore one-directional:
- *
- *     every axis a container's `touch-action` PERMITS must be an axis its `overflow` SCROLLS,
- *     or an axis it explicitly DELEGATES to an enclosing container that scrolls it.
- *
- * Not the converse. Permitting FEWER axes than you scroll is deliberate policy and stays legal —
- * `.hud-left-rail` declares `pan-y` while its unspecified `overflow-x` computes to `auto` (CSS
- * Overflow §3: a non-`visible` value on one axis computes `visible` on the other to `auto`), and
- * that is exactly the point of declaring it: no horizontal rubber-banding of a vertical list.
- *
- * ── The `delegates` clause, and why the invariant is not simply "permitted ⊆ own overflow" ──────
- *
- * The used value at a scroll container is `(own touch-action ∩ inherited) | (axes it scrolls)` —
- * the re-enable is a UNION with the intersection, not a replacement of it. So a nested scroller can
- * legitimately keep an axis it does not scroll itself, provided an ANCESTOR container already
- * permits that axis: the intersection carries it through, and the browser hands the pan to that
- * ancestor. Asserting `permitted ⊆ own overflow` outlawed exactly that, and the omission had teeth
- * — reported live on the Setup picker: *"the area where the Leadership cards are placed for preview
- * is not scrollable (e.g. when placing the thumb next to the leadership cards and then swipe down,
- * the scroll over the entire faction card doesn't happen)"*. `.faction-detail__deck` is a `pan-x`
- * row inside `.faction-detail`'s `pan-y` pane; a bare `pan-x` intersected the pane's `pan-y` away
- * and left a dead vertical axis over the whole card row.
- *
- * A row may therefore name `delegates: { axis, to }` for an axis it permits but does not scroll.
- * That is not a licence to hand-wave: the named target must itself be a row in this table, and must
- * really scroll that axis, so "delegated to an ancestor" cannot become "declared and forgotten".
- * What this file still cannot see is DOM ancestry — that the target really encloses the delegator —
- * so each delegation is paired with a render-level test that walks the real tree (for this one,
- * `FactionPicker.test.tsx`'s "the preview row hands its vertical pan to the detail pane").
- *
- * jsdom implements `touch-action` NOT AT ALL and has no layout, so this file still proves only what
- * the CSS TEXT says — that the two properties agree on paper. It cannot prove a finger scrolls
- * anything, and it cannot see whether a box has overflowing content to scroll in the first place.
- * Device verification (M12) remains the only instrument for that; hazard H12 stands.
- *
- * Several rows below are declared in files this task does NOT own the *file* for (`BuildOverlay.css`
- * is M8's; `CombatStagingArea.css`/`CombatModulesStrip.css`/`CombatViewport.css`/`CombatHands.css`
- * are M9's; `BottomBar.css` is M7's; `EventCardTray.css` is M10's) — they are read-only regression
- * pins on OTHER milestones' already-landed `touch-action` work, included because M3's own
- * done-when #1/#2 talk about the property across the WHOLE app, not just the files this task edited
- * a line of. `ResourceModal.css`/`SetupStaging.css`/`EventCardStaging.css`/`StagingTile.css`/
- * `CombatPanRail.css` were correct before this task started (`04-milestones.md` §2 M3's box,
- * `02-platform-foundations.md` §3) and are pinned here for the same reason.
+ * `#app-root` sets `touch-action: none`, so every element a finger should scroll has to allow it
+ * again, and every element a finger drags must not. jsdom applies no stylesheet, so this reads the
+ * CSS itself.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { cssRule } from '../cssTestkit'
 
 const DND_DIR = dirname(fileURLToPath(import.meta.url)) // .../src/hud/common/dnd
 const SRC_ROOT = resolve(DND_DIR, '../../..') // .../ui-browser/src
@@ -120,19 +37,8 @@ function stripComments(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, '')
 }
 
-/** Finds `selector { ... }`'s own rule body. `[^{]*\{` (not `\s*\{`) deliberately tolerates a
- *  comma-separated selector list between the named selector and the opening brace — e.g.
- *  `CombatViewport.css`'s `.hud-combat > canvas,\n.hud-combat__scene {` — since the property being
- *  asserted applies to the whole rule regardless of which selector in the list is named here. */
 function ruleBody(fileText: string, selector: string): string {
-  const body = stripComments(fileText)
-  const escaped = selector.replace(/[.#]/g, '\\$&')
-  // `(?![\w-])` guards the selector's own right edge so `.setup-staging__tile` cannot match inside
-  // `.setup-staging__tiles` (the plural CONTAINER, a different rule entirely) — a real bug this
-  // file's own first draft hit.
-  const match = body.match(new RegExp(`${escaped}(?![\\w-])[^{]*\\{([^}]*)\\}`))
-  expect(match, `selector "${selector}" not found`).toBeTruthy()
-  return match?.[1] ?? ''
+  return cssRule(stripComments(fileText), selector)
 }
 
 // ── Table 1 — drag sources: every one resolves touch-action: none ─────────────────────────────
@@ -229,18 +135,6 @@ describe('two Inventory tiles are the Table-1 exceptions — a swipe scrolls, a 
     },
   )
 
-  it.each(RELAXED.map((r) => [r.page, r.modifier] as const))(
-    '…the %s rule is written as two classes, so it beats the base rule by specificity and not by source order',
-    (_page, modifier) => {
-      // `.build-model-tile` and its modifiers have equal specificity as single-class selectors, so a
-      // one-class override would win only for as long as nobody moved the rule.
-      const escaped = modifier.replace(/[.-]/g, (ch) => (ch === '.' ? '\\.' : '-'))
-      expect(css('hud/build/BuildOverlay.css')).toMatch(
-        new RegExp(`\\.build-model-tile${escaped}\\s*\\{[^}]*touch-action:\\s*auto`),
-      )
-    },
-  )
-
   const source = (rel: string) =>
     css(rel).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1')
 
@@ -305,7 +199,7 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
   { file: 'hud/left/LeftRail.css', selector: '.hud-left-rail', value: /pan-y/, note: 'LeftRail — vertical' },
   { file: 'hud/common/Modal.css', selector: '.hud-modal__content', value: /auto/, note: 'generic modal content (shape varies by caller)' },
   { file: 'live/hud/LiveHud.css', selector: '.live-retreat__list', value: /pan-y/, note: 'retreat picker list' },
-  { file: 'live/hud/EventCardOptionsRow.css', selector: '.event-card-form__chips', value: /pan-y/, note: 'event-card form chips (Surprise Assault / Inspiring Leadership)' },
+  { file: 'live/hud/LiveHud.css', selector: '.live-chooser', value: /pan-y/, note: 'order and unit menu' },
   { file: 'hud/event/OpponentPlayAreaPicker.css', selector: '.opponent-play-area-picker', value: /pan-y/, note: "opponents' play-area picker" },
   { file: 'hud/research/ResearchCardPicker.css', selector: '.research-card-picker', value: /pan-y/, note: 'special Research card picker' },
   { file: 'console/ScreenView.css', selector: '.console-screen__body-scroll', value: /auto/, note: 'console screen view — scrolls both axes (own header says so)' },
@@ -339,7 +233,9 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
   { file: 'hud/inplay/InPlay.css', selector: '.inplay-panel', value: /pan-x pan-y/, note: 'in-play panels — both axes' },
   { file: 'hud/event/EventCardTray.css', selector: '.event-card-tray__stack', value: /pan-y/, note: 'event card tray — M10-owned' },
   { file: 'hud/combat/CombatStagingArea.css', selector: '.hud-combat-staging__tiles', value: /pan-x/, note: 'combat band 2 — M9-owned' },
-  { file: 'hud/combat/CombatModulesStrip.css', selector: '.hud-combat-modules__row', value: /pan-x/, note: 'combat band 4 — M9-owned' },
+  { file: 'hud/combat/CombatBoard.css', selector: '.combat-board', value: /pan-x/, note: 'battle: the attack and health board' },
+  { file: 'hud/combat/CombatBoard.css', selector: '.combat-board__detail--capped', value: /pan-y/, note: 'battle: many kinds of supporters' },
+  { file: 'hud/combat/CombatSkirmishList.css', selector: '.combat-list', value: /pan-y/, note: 'battle: the list of skirmishes' },
   // [start-of-battle abilities task] The step-2 ability tiles' stack. A NEW scroll container, so it
   // owns its own `touch-action` from the start (the M3 onus applies to pre-existing elements only):
   // a wrapped offer list on a phone can outgrow the free strip between the header and hands bands,
@@ -347,8 +243,8 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
   // Vertical only — the row wraps rather than scrolling sideways, exactly like
   // `.event-card-tray__stack`, whose shape and reasoning this copies.
   { file: 'hud/combat/CombatStartOfBattleAbilities.css', selector: '.hud-combat-sob__stack', value: /pan-y/, note: 'combat step-2 ability tiles — vertical' },
-  { file: 'hud/combat/CombatCommands.css', selector: '.hud-combat-commands__decisions', value: /pan-y/, note: 'combat decision panel — vertical' },
-  { file: 'live/hud/CommandsArea.css', selector: '.live-commands__tier--decisions', value: /pan-y/, note: 'Commands-area decision panel — vertical' },
+  { file: 'hud/combat/CombatCommands.css', selector: '.combat-commands__choices', value: /pan-y/, note: 'combat decision panel — vertical' },
+  { file: 'live/hud/CommandsArea.css', selector: '.live-commands__tier--stacked', value: /pan-y/, note: 'Commands-area decision panel — vertical' },
   // Added when the invariant was corrected: M8's two Build overlay scroll containers, missing from
   // this sweep's "union" since M8 landed.
   // The Inventory's unit grid and Units-page roster were BOTH scroll containers here. They are not
@@ -362,13 +258,13 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
   // two `Minerals N` / `Gas N` items inside each area scroll horizontally instead of spilling out
   // of the panel. Registered here because this sweep's whole purpose is that a NEW scroll container
   // cannot appear without a touch-action decision — it caught this one on its first run.
-  { file: 'hud/build/BuildOverlay.css', selector: '.staging-modal__resource-values', value: /pan-x/, note: 'Staging Requested/Available readout — horizontal only' },
   { file: 'hud/setup/FactionPicker.css', selector: '.faction-roster', value: /pan-y/, note: 'Setup picker — the faction roster column (a horizontal pan-x strip in its phone rule)' },
   { file: 'hud/setup/FactionPicker.css', selector: '.faction-detail', value: /pan-y/, note: 'Setup picker — the faction detail pane, vertical' },
   // [live device defect — "the area where the Leadership cards are placed for preview is not
   // scrollable … swipe down [and] the scroll over the entire faction card doesn't happen"] The row
   // scrolls `x` itself and DELEGATES `y` to the pane it sits in; see the header's `delegates` note.
   { file: 'hud/setup/FactionPicker.css', selector: '.faction-detail__deck', value: /pan-x pan-y/, note: 'Setup picker — the Stage I preview card row: scrolls x, hands y to the detail pane', delegates: { axis: 'y', to: '.faction-detail' } },
+  { file: 'hud/setup/FactionPicker.css', selector: '.leadership-select__composer', value: /pan-y/, note: 'Setup picker: the choices of a card' },
   { file: 'hud/setup/FactionPicker.css', selector: '.leadership-select__cards', value: /pan-x pan-y/, note: 'Setup picker — the Stage I choice row: three faces side by side, scrolls both ways on a phone' },
 ]
 

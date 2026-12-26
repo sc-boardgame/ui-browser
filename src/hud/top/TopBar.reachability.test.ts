@@ -34,6 +34,8 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { cssRules } from '../common/cssTestkit'
+import { PHONE_MEDIA_QUERY } from '../common/phoneViewport'
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -173,13 +175,11 @@ describe('the menu button clears every full-screen surface', () => {
     // `TopBar.test.tsx`) AND the phone media query — and this asserts the CSS half plus, crucially,
     // that it is SCOPED: an unconditional `.hud-topbar__menu--console-open { display: none }` would
     // hide the button on desktop too, where the console is a corner panel with map around it.
-    const css_ = stripComments(css('hud/top/TopBar.css'))
-    const rule = /@media[^{]*\{[^@]*?\.hud-topbar__menu--console-open\s*\{[^}]*display:\s*none[^}]*\}/.exec(css_)
-    expect(rule, 'no phone-scoped rule hiding the menu behind an open console').toBeTruthy()
-    expect(rule![0]).toContain('max-width: 767.98px')
-    // …and never outside a media query.
-    const unscoped = /(^|\})\s*\.hud-topbar__menu--console-open\s*\{/.exec(css_)
-    expect(unscoped, 'the hide is not scoped to phone viewports').toBeNull()
+    const topBar = stripComments(css('hud/top/TopBar.css'))
+    const hidden = cssRules(topBar).filter((r) => r.selector === '.hud-topbar__menu--console-open')
+    expect(hidden).toHaveLength(1)
+    expect(hidden[0]!.body).toMatch(/display:\s*none/)
+    expect(hidden[0]!.media).toEqual([`@media ${PHONE_MEDIA_QUERY}`])
   })
 
   it('DOES now outrank the destructive confirm — the accepted trade-off, asserted not assumed', () => {

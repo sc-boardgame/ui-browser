@@ -8,7 +8,7 @@
  * Acceptance lines pinned here, each of which would otherwise be a review check:
  *  - the roster comes from the CATALOG, not `legal` — every building track and every module type
  *    renders with an EMPTY `legal` set (doc 12 §1.1's reversal, seen from this page too);
- *  - a maxed building shows "Max Level" (via the shared `.build-model-tile__hint` slot) instead of
+ *  - a maxed building shows "Highest level" (via the shared `.build-model-tile__hint` slot) instead of
  *    a cost, and is NOT a drag source — the page-2 equivalent of page 1's structural lock;
  *  - an unmaxed building IS a drag source with an empty `legal` (doc 12 §1.1.1);
  *  - a module's `<inPlay>/<total>` renders nothing when the catalog carries no maximum, and a real
@@ -196,31 +196,31 @@ describe('Inventory page 2 — Buildings/Modules come from the catalog, never `l
     expect(labelsIn(modulesGrid())).toEqual(['Supply Module', 'Air Support Module'])
   })
 
-  it('titles itself Build, not Research or Strategy', () => {
+  it('titles itself Inventory, not Research or Strategy', () => {
     seed({ buildingLevels: {} })
     render()
-    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Build')
+    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Inventory')
   })
 })
 
-describe('Inventory page 2 — Buildings: next level, or "Max Level" (doc 12 §4)', () => {
+describe('Inventory page 2 — Buildings: next level, or "Highest level" (doc 12 §4)', () => {
   it('shows the NEXT level\'s cost for an unmaxed building', () => {
     seed({ buildingLevels: { FIRST: 1 } })
     render()
 
     const barracks = tileFor(buildingsGrid(), 'Barracks')
     const cost = barracks.parentElement!.querySelector('.inventory-readout__cost')!
-    expect(cost.textContent!.replace(/\s+/g, ' ').trim()).toBe('20')
+    expect(cost.textContent!.replace(/\s+/g, ' ').trim()).toBe('2')
     expect(barracks.classList.contains('build-model-tile--locked')).toBe(false)
   })
 
-  it('a track at its highest catalog level shows "Max Level" instead of a cost', () => {
+  it('a track at its highest catalog level shows "Highest level" instead of a cost', () => {
     seed({ buildingLevels: { FIRST: 3 } })
     render()
 
     const barracks = tileFor(buildingsGrid(), 'Barracks')
     expect(barracks.classList.contains('build-model-tile--locked')).toBe(true)
-    expect(barracks.querySelector('.build-model-tile__hint')!.textContent).toBe('Max Level')
+    expect(barracks.querySelector('.build-model-tile__hint')!.textContent).toBe('Highest level')
     expect(barracks.parentElement!.querySelector('.inventory-readout__cost')).toBeNull()
   })
 
@@ -230,7 +230,7 @@ describe('Inventory page 2 — Buildings: next level, or "Max Level" (doc 12 §4
 
     const factory = tileFor(buildingsGrid(), 'Factory')
     expect(factory.classList.contains('build-model-tile--locked')).toBe(true)
-    expect(factory.querySelector('.build-model-tile__hint')!.textContent).toBe('Max Level')
+    expect(factory.querySelector('.build-model-tile__hint')!.textContent).toBe('Highest level')
   })
 
   it('shows every building even with NOTHING built at all — the catalogue is the roster', () => {
@@ -240,7 +240,7 @@ describe('Inventory page 2 — Buildings: next level, or "Max Level" (doc 12 §4
   })
 })
 
-describe('Inventory page 2 — draggability is the structural "Max Level" lock, never `legal` (doc 12 §1.1.1)', () => {
+describe('Inventory page 2 — draggability is the structural "Highest level" lock, never `legal` (doc 12 §1.1.1)', () => {
   it('an UNMAXED building starts a drag with no legal command anywhere', () => {
     seed({ buildingLevels: { FIRST: 1 }, legal: [] })
     render()
@@ -290,8 +290,8 @@ describe('Inventory page 2 — mock mode (doc 12 §8)', () => {
     render()
     expect(labelsIn(buildingsGrid())).toEqual([])
     expect(labelsIn(modulesGrid())).toEqual([])
-    expect(buildingsGrid().textContent).toContain('no buildings known for this race')
-    expect(modulesGrid().textContent).toContain('no modules known for this race')
+    expect(buildingsGrid().textContent).toContain('No buildings for this race.')
+    expect(modulesGrid().textContent).toContain('No modules for this race.')
   })
 })
 
@@ -338,16 +338,16 @@ describe('Inventory page 2 — a long module name renders as one tile among its 
 /** [fix(hud): "requires X" text is hover-only] Page 2's maxed-building hint reuses the SAME
  *  `.build-model-tile__hint` slot page 1's locked units print through (`PurchaseTile`'s own doc
  *  comment) — so it inherited the same hover-only CSS treatment for free. Pinned here too, on this
- *  page's own "Max Level" case, rather than assumed from page 1's coverage alone. */
-describe('Inventory page 2 — a maxed building\'s "Max Level" hint is hover-only too (fix(hud))', () => {
+ *  page's own "Highest level" case, rather than assumed from page 1's coverage alone. */
+describe('Inventory page 2 — a maxed building\'s "Highest level" hint is hover-only too (fix(hud))', () => {
   it('marks the maxed-building hint span aria-hidden, with the same text always on title/aria-label', () => {
     seed({ buildingLevels: { FIRST: 3 } }) // Barracks tops out at level 3 in this file's own BUILDINGS fixture
     render()
     const tile = tileFor(buildingsGrid(), 'Barracks')
     expect(tile.classList.contains('build-model-tile--locked')).toBe(true)
     const hint = tile.querySelector('.build-model-tile__hint')!
-    expect(hint.textContent).toBe('Max Level')
+    expect(hint.textContent).toBe('Highest level')
     expect(hint.getAttribute('aria-hidden')).toBe('true')
-    expect(tile.getAttribute('title')).toBe('Barracks — Max Level')
+    expect(tile.getAttribute('title')).toBe('Barracks — Highest level')
   })
 })

@@ -86,7 +86,7 @@ vi.mock('../../live/liveGestures', async (importOriginal) => {
 import { unitModelFor } from '../../scene/map/tokens/unitModelFor'
 import type { CardId } from '../../engine/types'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
-import { canDropUnitOn } from '../../state/combatModel'
+import { canDropUnitOn, combatLayoutInput } from '../../state/combatModel'
 import { useCombatDragStore } from './combatDragStore'
 import { setCombatPointer } from './combatDragPointer'
 import { setCombatPanLimit, setCombatPanX } from './combatPan'
@@ -101,13 +101,16 @@ import {
 } from './combatSceneLayout'
 import { cardSpin } from './combatCardGeometry'
 import { CombatDragGhost } from './CombatDragGhost'
-import type { CombatDragPayload, CombatState, CombatUnit } from './combatTypes'
+import type { CombatDragPayload, CombatSlotTable, CombatState, CombatUnit } from './combatTypes'
 import { combatAcceptsUnitDrop } from '../../live/liveGestures'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useLiveStore } from '../../live/liveStore'
 import type { ProjectionIndex } from '../../live/projection/projectView'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
 import type { Command, UnitId } from 'sc-console/core'
+
+/** An aspect wide enough that nothing has to move closer together. */
+const ROOMY = 8
 
 const VIEWER = 'p-viewer'
 const OPPONENT = 'p-opponent'
@@ -188,6 +191,10 @@ const CARD_PAYLOAD: CombatDragPayload = {
 }
 
 const DISTANCE = 7.2
+const field = (): CombatSlotTable => ({
+  ...combatSlots(combatLayoutInput(useCombatStore.getState()), 800 / 450),
+  distance: DISTANCE,
+})
 
 let container: HTMLDivElement
 let root: Root | null = null
@@ -195,7 +202,7 @@ let root: Root | null = null
 function mount(): void {
   act(() => {
     root = createRoot(container)
-    root.render(<CombatDragGhost distance={DISTANCE} />)
+    root.render(<CombatDragGhost table={field()} />)
   })
 }
 
@@ -342,7 +349,7 @@ describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)
     mount()
     expect(capturedFrameCallback).not.toBeNull()
 
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } }, ROOMY)
     const candidate = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0] // sk0-viewer-support-1, x = 1.55
 
     // Screen-centre's ground point is EXACTLY (panX, 0, COMBAT_AIM_Z) for any distance (ndcX=ndcY=0
@@ -376,7 +383,7 @@ describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
     mount()
 
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } }, ROOMY)
     const candidate = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
     setCombatPanLimit(10)
     setCombatPanX(candidate.position[0])
@@ -399,7 +406,7 @@ describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)
 
     act(() => capturedFrameCallback!())
 
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } }, ROOMY)
     const candidates = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))
     const x = 650 / 800
     const y = 100 / 450
@@ -416,7 +423,7 @@ describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)
     mount()
     expect(capturedFrameCallback).not.toBeNull()
 
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     const candidates = candidateSlotsFor(CARD_PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))
     expect(candidates.length).toBeGreaterThan(0) // sanity: PLACE_COMBAT_CARDS offers card slots
     const candidate = candidates[0]
@@ -440,9 +447,9 @@ describe('CombatDragGhost — no setState in useFrame (hookup guide §1.8)', () 
 
     let renderCount = 0
     function Probe() {
-      const [distance] = useState(DISTANCE)
+      const [table] = useState(field)
       renderCount++
-      return <CombatDragGhost distance={distance} />
+      return <CombatDragGhost table={table} />
     }
 
     act(() => {
@@ -452,7 +459,7 @@ describe('CombatDragGhost — no setState in useFrame (hookup guide §1.8)', () 
     const countAfterMount = renderCount
     expect(capturedFrameCallback).not.toBeNull()
 
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } }, ROOMY)
     const candidate = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
 
     // Sweep panX so hoveredSlotId flips real-id -> null -> real-id -> null across frames — the exact
@@ -525,7 +532,7 @@ describe('CombatDragGhost — B.3, the live gate is combatAcceptsUnitDrop (doc 0
     seedB3Live([]) // no AssignSupport at all — combatAcceptsUnitDrop must refuse every slot
     mount()
 
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } }, ROOMY)
     // Sanity: MOCK mode's own gate finds a real candidate here (the existing suite already proves
     // this exact geometry works under `canDropUnitOn`) — so a null result below can only be the
     // live gate refusing it, never "there was nothing there anyway".
@@ -549,7 +556,7 @@ describe('CombatDragGhost — B.3, the live gate is combatAcceptsUnitDrop (doc 0
     seedB3Live([B3_ASSIGN_SUPPORT_LEGAL])
     mount()
 
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } }, ROOMY)
     const mockCandidate = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
 
     setCombatPanLimit(10)

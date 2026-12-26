@@ -1,23 +1,5 @@
-/**
- * The threshold agreement test — the reason `phoneViewport.ts` exists as a module rather than as a
- * number typed into each of the places that needs it.
- *
- * Four stylesheets and one pure function all have to make the same call about what counts as a
- * phone-sized viewport. CSS cannot import from TypeScript, so the only thing that can hold them
- * together is an assertion that reads the shipped CSS text and compares it to the constants. Drift
- * here is invisible in every other test and on every desktop, and it produces the worst kind of
- * bug: a device that gets the full-screen console AND the desktop card position at once, i.e. half
- * a layout, at one narrow band of viewport sizes nobody has open.
- *
- * The sweep is deliberately two-sided — every declared user carries the query, AND no OTHER `@media
- * (max-width|max-height)` block exists in `src/**` that this file has not been told about. Half two
- * is what makes half one mean anything: a fifth breakpoint added later, with its own hand-typed
- * number, would satisfy every per-file check while reintroducing exactly the drift this prevents.
- */
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { allStylesheets } from './cssTestkit'
 import {
   PHONE_MAX_HEIGHT_PX,
   PHONE_MAX_WIDTH_PX,
@@ -25,86 +7,34 @@ import {
   isPhoneSizedViewport,
 } from './phoneViewport'
 
-const SRC_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-
-/** Every stylesheet that takes the phone branch, and what it does there — named so the list reads
- *  as the inventory of deliberate breakpoints it is, not as a set of files that happen to match.
- *
- *  [Live feedback, iteration 14 follow-up] `hud/bottom/FactionPanel.css` is REMOVED from this
- *  list, not merely relabeled — its `PHONE_MEDIA_QUERY` block (hiding the leader's name) is gone
- *  from the file entirely, since `FactionPanel` no longer shares the left cluster's width budget
- *  (it moved to its own fixed position, out of the map viewport — see that file's own header for
- *  the full reasoning). The "NO other stylesheet... carries a width/height breakpoint" sweep below
- *  is exactly what now guards against this rule silently reappearing there. */
-const PHONE_STYLESHEETS: { file: string; what: string }[] = [
-  { file: 'console/ConsolePanel.css', what: 'the console goes full screen' },
-  { file: 'hud/top/TopBar.css', what: 'the menu button loses its composition inset' },
-  { file: 'hud/build/BuildOverlay.css', what: 'the Inventory panel takes the full screen height' },
-  { file: 'hud/common/Card.css', what: 'an enlarged card clears the notch' },
-  {
-    file: 'hud/left/PlayerCard.css',
-    what:
-      '[Iteration 16] the rail/local cards drop their buildings and modules and pull the conquest/orders tokens in beside the hero — the large view keeps all of it, which is what `:not(.player-card--large)` is for',
+/** The only other breakpoints: a file, and why the phone one doesn't do there. */
+const OWN_BREAKPOINTS: Record<string, { query: string; why: string }> = {
+  'hud/combat/CombatHeader.css': {
+    query: '(max-width: 1279.98px), (max-height: 479.98px)',
+    why: 'the step names only fit beside the title on a wide screen',
   },
-  {
-    file: 'index.css',
-    what:
-      '[Iteration 16] `--rail-w` switches to `--rail-w-phone` (min(40vw, 34vh)) so the redesigned player card is legible on a phone — see that block for the map-width trade-off it takes',
+  'hud/combat/CombatRowNumbers.css': {
+    query: '(max-height: 479.98px)',
+    why: 'the numbers shrink with the battlefield’s height only',
   },
-  {
-    file: 'hud/combat/CombatCommands.css',
-    what:
-      'the combat button area shrinks its min/max-width — same centred, low position, much narrower footprint (live feedback, iteration 14 follow-up)',
+  'hud/setup/FactionPicker.css': {
+    query: '(min-width: 780px) and (max-height: 479.98px)',
+    why: 'a wide phone has room for the card text beside the cards',
   },
-  {
-    file: 'hud/setup/FactionPicker.css',
-    what:
-      '[Setup picker redesign] the faction roster column becomes a horizontal chip strip above the detail pane, the portrait becomes a thumbnail beside the text, and the card rows become snap scrollers — a composition change, not a scaling',
-  },
-  {
-    file: 'hud/combat/CombatStartOfBattleAbilities.css',
-    what:
-      '[start-of-battle abilities task] the step-2 ability tiles get tighter insets and gap — the TILE WIDTH itself is arithmetic in TypeScript (`combatAbilityCardLayout.ts`, since `<Card>` takes a px number and cannot read a media query), so what is left for CSS is only the free-strip insets around it',
-  },
-]
-
-function cssFilesUnder(dir: string): string[] {
-  const out: string[] = []
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry)
-    if (statSync(full).isDirectory()) out.push(...cssFilesUnder(full))
-    else if (entry.endsWith('.css')) out.push(full)
-  }
-  return out
 }
 
-describe('the phone threshold is one number, not five', () => {
-  it.each(PHONE_STYLESHEETS.map((s) => [s.file, s.what] as const))(
-    '%s carries the shared query verbatim (%s)',
-    (file) => {
-      const css = readFileSync(join(SRC_ROOT, file), 'utf8')
-      expect(css, `${file} does not carry the shared phone media query`).toContain(PHONE_MEDIA_QUERY)
-    },
-  )
-
-  it('NO other stylesheet in src/** carries a width/height breakpoint of its own', () => {
-    const declared = new Set(PHONE_STYLESHEETS.map((s) => join(SRC_ROOT, s.file)))
-    const offenders: string[] = []
-    for (const file of cssFilesUnder(SRC_ROOT)) {
-      const css = readFileSync(file, 'utf8')
-      const queries = css.match(/@media[^{]*\((?:max|min)-(?:width|height)[^{]*/g) ?? []
-      if (queries.length === 0) continue
-      // A declared file may only carry the shared query — never a second, different one.
-      const foreign = queries.filter((q) => !q.includes(PHONE_MEDIA_QUERY))
-      if (!declared.has(file) || foreign.length > 0) {
-        offenders.push(`${file.slice(SRC_ROOT.length + 1)}: ${(declared.has(file) ? foreign : queries).join(' | ')}`)
+describe('the phone breakpoint', () => {
+  it('is the same in every stylesheet and in the code', () => {
+    const other: string[] = []
+    let phoneBlocks = 0
+    for (const { file, css } of allStylesheets()) {
+      for (const [, query] of css.matchAll(/@media\s*([^{]*(?:width|height)[^{]*?)\s*\{/g)) {
+        if (query === PHONE_MEDIA_QUERY) phoneBlocks++
+        else if (query !== OWN_BREAKPOINTS[file]?.query) other.push(`${file}: ${query}`)
       }
     }
-    expect(
-      offenders,
-      'a width/height breakpoint exists that phoneViewport.ts does not own — add it to ' +
-        'PHONE_STYLESHEETS if it is a deliberate phone branch, or express it through --ui-scale',
-    ).toEqual([])
+    expect(phoneBlocks).toBeGreaterThan(10)
+    expect(other).toEqual([])
   })
 
   it('the query string is built from the constants, so editing one edits the other', () => {

@@ -127,7 +127,7 @@ describe('DiscardHandCardsRow — visibility', () => {
     seedStep9([discardOffer([10, 11])])
     render()
     expect(discardButton()).toBeDefined()
-    expect(rowTexts()).toEqual(['Discard 0/2 selected cards'])
+    expect(rowTexts()).toEqual(['Discard 0 of 2'])
   })
 
   /**
@@ -151,28 +151,22 @@ describe('DiscardHandCardsRow — the X/Y count and enablement', () => {
     render()
     expect(discardButton()!.disabled).toBe(true)
     pick(13)
-    expect(discardButton()!.textContent).toBe('Discard 1/2 selected cards')
+    expect(discardButton()!.textContent).toBe('Discard 1 of 2')
     expect(discardButton()!.disabled).toBe(true)
   })
 
   it('enables at exactly Y', () => {
     render()
     pick(13, 14)
-    expect(discardButton()!.textContent).toBe('Discard 2/2 selected cards')
+    expect(discardButton()!.textContent).toBe('Discard 2 of 2')
     expect(discardButton()!.disabled).toBe(false)
   })
 
   it('disables again past Y — over-discarding is not this button\'s job', () => {
     render()
     pick(12, 13, 14)
-    expect(discardButton()!.textContent).toBe('Discard 3/2 selected cards')
+    expect(discardButton()!.textContent).toBe('Discard 3 of 2')
     expect(discardButton()!.disabled).toBe(true)
-  })
-
-  it('says "card", singular, when exactly one is owed', () => {
-    useLiveStore.getState().setLegal([discardOffer([10])], 2, 'p1')
-    render()
-    expect(discardButton()!.textContent).toBe('Discard 0/1 selected card')
   })
 })
 

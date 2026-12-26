@@ -92,13 +92,22 @@ describe('combatCardPreviewRect — left/right, per README D3`s fixed screen han
   })
 })
 
-describe('combatCardPreviewRect — never overlaps the staging band`s own vertical extent (H7)', () => {
-  it('sits at or below the live-derived staging band bottom, at every tested viewport and side', () => {
-    for (const [w, h] of VIEWPORTS) {
-      const bandBottom = combatPreviewBandBottomPx(h)
+describe('combatCardPreviewRect — beside the battle, or over it where there is no room', () => {
+  it('sits below the unit panels on desktop', () => {
+    for (const [w, h] of [[1280, 720], [1920, 1080], [3840, 2160]] as const) {
+      for (const side of ['viewer', 'opponent'] as const) {
+        expect(combatCardPreviewRect(side, w, h).top, `${side} ${w}x${h}`).toBeGreaterThan(combatPreviewBandBottomPx(h))
+      }
+    }
+  })
+
+  it('stays readable and fully on screen on a phone, over the panels', () => {
+    for (const [w, h] of [[667, 375], [844, 390], [932, 430]] as const) {
       for (const side of ['viewer', 'opponent'] as const) {
         const rect = combatCardPreviewRect(side, w, h)
-        expect(rect.top, `${side} ${w}x${h}`).toBeGreaterThanOrEqual(bandBottom)
+        expect(rect.width, `${side} ${w}x${h}`).toBeGreaterThanOrEqual(200)
+        expect(rect.top, `${side} ${w}x${h}`).toBeGreaterThanOrEqual(0)
+        expect(rect.top + rect.height, `${side} ${w}x${h}`).toBeLessThanOrEqual(h)
       }
     }
   })

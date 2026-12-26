@@ -108,7 +108,7 @@
 import { useCallback } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Modal } from '../common/Modal'
-import type { ModalPlacement } from '../common/Modal'
+import { STAGING_PANEL_PLACEMENT } from '../common/staging/stagingPlacement'
 import { StagingTile } from '../common/staging/StagingTile'
 import { ModelView } from '../build/buildModels'
 import { grantedUnitModelIds } from '../../scene/map/tokens/unitModelFor'
@@ -144,26 +144,6 @@ import './EventCardStaging.css'
  *  a literal `top` is wrong under the TopBar). The event-card tray occupies the centre of the
  *  screen (`EventCardTray.css`), so the staging area sits above it rather than over it. The two
  *  staging surfaces can never be mounted at once — one is Setup, the other Regrouping. */
-/**
- * [Defect fix, live play] *"the staging area in this scenario is much larger than it has to be."*
- *
- * `width` was a flat `min(760px, 82vw)` — a fixed frame regardless of what it held. A transport
- * gift offers exactly ONE tile, so a 760px panel was drawn around it, centred over the map the
- * player has to drag onto. This is the same defect, with the same fix, that `SetupStaging.tsx`'s own
- * `SETUP_STAGING_PLACEMENT` already carries: `fit-content` says "as wide as the tiles actually
- * need", and the OLD value is kept as a `maxWidth` cap so a many-tile gift still wraps at exactly
- * the width it always did. Two fields rather than one because a single `width` cannot express
- * "shrink to content, but stop here".
- */
-const EVENT_STAGING_PLACEMENT: ModalPlacement = {
-  top: 'var(--hud-safe-top)',
-  left: '50%',
-  transform: 'translateX(-50%)',
-  width: 'fit-content',
-  maxWidth: 'min(760px, 82vw)',
-  height: 'auto',
-}
-
 /** One offered branch's tile. Kept as its own component (rather than inlined in the map below) so
  *  the per-tile model resolution has somewhere to live with its own comment. */
 function GrantedUnitTile({
@@ -237,7 +217,7 @@ function TransportGiftTile({
           `submitEventCardTransportDrop` doc comment). */}
       {info.offer.count > 1 && (
         <span className="event-card-staging__tile-status">
-          {info.pickedCount}/{info.offer.count} picked
+          {info.pickedCount} of {info.offer.count} picked
         </span>
       )}
     </StagingTile>
@@ -260,7 +240,7 @@ function ConfirmTransportGainRow({ info }: { info: EventCardTransportGainInfo })
       disabled={!info.canConfirm}
       onClick={confirmEventCardTransportGain}
     >
-      Confirm ({info.pickedCount}/{info.offer.count})
+      Confirm {info.pickedCount} of {info.offer.count}
     </button>
   )
 }
@@ -347,10 +327,10 @@ export function EventCardStaging() {
   // Invasion Preparation can offer BOTH a unit tile and the transport tile at once ("pick either").
   const hint =
     offers.length > 0 && transportInfo
-      ? 'Drag a tile onto the map'
+      ? 'Drag it onto the map.'
       : transportInfo
-        ? 'Drag onto a route on the map'
-        : 'Drag onto an area of the map'
+        ? 'Drag it onto a route on the map.'
+        : 'Drag it onto an area on the map.'
 
   return (
     <Modal
@@ -376,7 +356,7 @@ export function EventCardStaging() {
         useEventCardPlayStore.getState().clearSelection()
       }}
       ariaLabel="Event card — staging"
-      placement={EVENT_STAGING_PLACEMENT}
+      placement={STAGING_PANEL_PLACEMENT}
       dismissOnClickAway={false}
       dismissOnEscape={false}
     >
@@ -389,7 +369,7 @@ export function EventCardStaging() {
           See `live/hud/eventCardSurfaces.ts`. */}
       <div className="event-card-staging" {...{ [EVENT_CARD_SURFACE_ATTR]: '' }}>
         <div className="event-card-staging__header">
-          <h2 className="event-card-staging__title">Staging</h2>
+          <h2 className="event-card-staging__title">Place what the card gives you</h2>
           {/* [Defect fix, live play] *"in the staging area there is the cross button and a back
               button in the top right. Remove the back button."*
 

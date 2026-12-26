@@ -1,50 +1,6 @@
 /**
- * inventoryNav — the Inventory's own free-browsing page navigator (Iteration 6, Stream J,
- * doc `.../iteration6/12-inventory-overlay.md` §6, milestone M24/J-navigator). Pure, colocated-
- * tested logic; `BuildingModal.tsx` is the sole consumer (component-local `useState`, per doc 12
- * §1.2 — "like `CardHand`'s hover and `menuNav`'s tree — one reader, no other consumer").
- *
- * ## The reconciliation this module exists to make explicit
- *
- * Doc 12 §1.2 asks for two things that sound like opposites and are not: the overlay's page stays
- * **derived** from the engine (`overlayPageForFrame`, `buildStepFlow.ts`) whenever the engine is
- * actually driving something, AND the Inventory gets **local, free-browsing** navigation between
- * its three fixed pages. Reconciled the same way `useScreenAutoSelect` already reconciles the
- * console's Overview tabs against `defaultScreen`: the derived value **seeds** the local one, the
- * player may **deviate** from the seed by clicking an arrow, and a REAL subsequent derived change
- * **reseeds**, overriding whatever the player had browsed to. Two differences from
- * `useScreenAutoSelect`'s own console policy, both deliberate:
- *
- *  1. `useScreenAutoSelect`'s `manualRef` never resets — once the player picks a console tab, auto-
- *     selection stops for that panel's entire lifetime. The Inventory's derived page can legitimately
- *     change SEVERAL times while the modal stays open (a Build order walks `UNITS` → `UPGRADES` →
- *     `BASE` one `PassBuildStep` at a time) and doc 12 §1.2 is explicit that each of those real
- *     transitions should re-show the new step's page: *"when the order advances to `UPGRADES`, the
- *     player is shown Buildings & Modules. After that they may navigate away."* So the "stop
- *     auto-selecting" behaviour here is scoped to ONE derived value, not the panel's lifetime — the
- *     exact shape M23's interim toggle already used (`useEffect(() => setBrowse(false), [page])`),
- *     generalized from a boolean to three pages.
- *  2. Not every derived `OverlayPage` seeds a local Inventory page at all. `'TECHNOLOGY'` (a Research
- *     order's own step) and `'STRATEGY'` (Industrial Strategy) are full takeovers of the modal —
- *     `TechnologyPage`/`StrategyPage` replace the Inventory entirely while they're showing, exactly
- *     as before this milestone (`BuildingModal.tsx`'s `technologyPage`/`isStrategy` gates, untouched).
- *     A transition INTO one of those, or into "no order at all" (`null`), leaves the Inventory's own
- *     last-browsed page untouched underneath — there is nothing to reseed FROM those, and nothing
- *     useful to reseed TO, so the player's place in the Inventory is preserved for whenever they
- *     return to it.
- *
- * ## Why Base folds into the same local page as Buildings/Modules
- *
- * The engine's own `BuildFrame.step` has three real values (`UNITS`, `UPGRADES`, `BASE`) because a
- * Build order actually walks three separate sub-steps, each its own `PassBuildStep`. Doc 12 titles
- * its own page 2 **"Buildings, Modules, Base"** — one browsable page with three areas — and this
- * repo's milestone plan (`05-milestones-testing-acceptance.md` M22) names it the same way. The
- * Inventory's local navigator therefore has exactly THREE pages, matching doc 12 §6's own count
- * ("the Inventory always has three pages, whatever the game state"): `UNITS`, `UPGRADES` (rendering
- * Buildings, Modules AND Base together — `BuildingModal.tsx`'s render body, not this module), and
- * `TECHNOLOGY_INVENTORY`. The engine's `BASE` step still exists and still drives the Next-step
- * button and the special-order hint exactly as before; it simply seeds the SAME local page `UPGRADES`
- * already occupies, rather than needing a fourth local slot.
+ * Which Inventory page is open. The Build step opens its own page (Units, or Buildings, Modules and
+ * Base together); the player may then browse freely until the step really changes.
  */
 import type { OverlayPage } from '../../live/buildStepFlow'
 
@@ -57,23 +13,13 @@ import type { OverlayPage } from '../../live/buildStepFlow'
  */
 export type InventoryPage = 'UNITS' | 'UPGRADES' | 'TECHNOLOGY_INVENTORY'
 
-/** Cycle order + display label, in one place so the arrows and any future breadcrumb agree. */
+/** In tab order. */
 export const INVENTORY_PAGES: readonly InventoryPage[] = ['UNITS', 'UPGRADES', 'TECHNOLOGY_INVENTORY']
 
 export const INVENTORY_PAGE_LABEL: Record<InventoryPage, string> = {
   UNITS: 'Units',
-  UPGRADES: 'Buildings & Modules',
+  UPGRADES: 'Buildings and modules',
   TECHNOLOGY_INVENTORY: 'Technology',
-}
-
-export function nextInventoryPage(current: InventoryPage): InventoryPage {
-  const i = INVENTORY_PAGES.indexOf(current)
-  return INVENTORY_PAGES[(i + 1) % INVENTORY_PAGES.length]!
-}
-
-export function previousInventoryPage(current: InventoryPage): InventoryPage {
-  const i = INVENTORY_PAGES.indexOf(current)
-  return INVENTORY_PAGES[(i - 1 + INVENTORY_PAGES.length) % INVENTORY_PAGES.length]!
 }
 
 /**

@@ -42,6 +42,7 @@ import {
   useRetreatPickerStore,
 } from './retreatPickerStore'
 import './LiveHud.css'
+import './CommandsArea.css'
 
 export function RetreatPicker() {
   const pending = useRetreatPickerStore((s) => s.pending)
@@ -95,9 +96,9 @@ export function RetreatPicker() {
 
   return (
     <div className="live-retreat" role="dialog" aria-label="Choose units to retreat">
-      <p className="live-retreat__title">Retreat — choose units</p>
+      <p className="live-retreat__title">Choose units to retreat</p>
       {choices.length === 0 ? (
-        <p className="live-retreat__empty">(no eligible units to retreat)</p>
+        <p className="live-retreat__empty">None of your units can retreat.</p>
       ) : (
         <div className="live-retreat__list">
           {choices.map((c) => {
@@ -111,16 +112,16 @@ export function RetreatPicker() {
           })}
         </div>
       )}
-      <p className="live-retreat__tally">retreating {selected.size} unit(s)</p>
+      <p className="live-retreat__tally">{selected.size} {selected.size === 1 ? 'unit' : 'units'} will retreat</p>
       <p className="live-retreat__caution">
-        Units beyond the destination&apos;s capacity are destroyed, in the order listed above — the
-        list is a priority order.
+        If the destination is too small, the units at the top of the list go first and the rest are
+        destroyed.
       </p>
       <div className="live-retreat__actions">
-        <button type="button" className="live-retreat__btn" onClick={close}>
+        <button type="button" className="live-commands__row" onClick={close}>
           Cancel
         </button>
-        <button type="button" className="live-retreat__btn live-retreat__btn--primary" onClick={confirm}>
+        <button type="button" className="live-commands__row live-commands__row--primary" onClick={confirm}>
           Confirm
         </button>
       </div>

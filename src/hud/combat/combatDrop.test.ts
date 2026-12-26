@@ -83,6 +83,9 @@ import { cardId } from '../../engine/types'
 import { matchPlaceCombatCard, matchUnplaceCombatCard } from '../../live/commandBridge'
 import type { Command } from 'sc-console/core'
 
+/** An aspect wide enough that nothing has to move closer together. */
+const ROOMY = 8
+
 /**
  * [B.1] The mock gate every pre-existing case below now passes explicitly — `(u, s) =>
  * canDropUnitOn(state, u, s)`, byte-identical to `combatDrop.ts`'s pre-B.1 hard-wired call. This is
@@ -128,7 +131,7 @@ function table(
     rowCount,
     supportCounts: { viewer: viewerCounts, opponent: opponentCounts },
   }
-  return combatSlots(input)
+  return combatSlots(input, ROOMY)
 }
 
 function unit(id: string, owner: string): CombatUnit {

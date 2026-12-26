@@ -41,7 +41,7 @@ import { usePlacementStore } from '../../state/placementStore'
 import { PopLayerProvider } from '../common/PopLayer'
 import { SetupStaging } from '../setup/SetupStaging'
 import { InstallationStaging } from './InstallationStaging'
-import { installationStagingHint } from './installationStagingCopy'
+import { INSTALLATION_STAGING_HINT } from './installationStagingCopy'
 
 const place = (areaIndex: number): Command =>
   ({ '@type': 'PlaceInstallation', player: 'p1', planet: 'tarsonis', areaIndex }) as unknown as Command
@@ -156,10 +156,8 @@ describe('<InstallationStaging> — the gate', () => {
     mount()
     expect(tiles()).toHaveLength(1)
     expect(document.querySelector('.owed-token-staging__tile-label')!.textContent).toBe('Cerebrate')
-    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(
-      installationStagingHint('Cerebrate'),
-    )
-    expect(installationStagingHint('Cerebrate')).toMatch(/drag it onto .*area/i)
+    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(INSTALLATION_STAGING_HINT)
+    expect(INSTALLATION_STAGING_HINT).toMatch(/drag it onto .*area/i)
   })
 
   it('offers no close button — the placement is mandatory', () => {

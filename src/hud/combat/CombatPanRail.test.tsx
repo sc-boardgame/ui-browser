@@ -27,6 +27,9 @@ import { combatCameraDistance, combatPanLimit, combatSlots } from './combatScene
 import type { CombatSide, CombatState } from './combatTypes'
 import { EXAMPLE_BATTLE, EXAMPLE_BATTLE_WIDE } from './fixtures/exampleBattle'
 
+/** An aspect wide enough that nothing has to move closer together. */
+const ROOMY = 8
+
 const ASPECT_16_9 = 16 / 9
 
 function panLimitFor(state: CombatState): number {
@@ -37,7 +40,7 @@ function panLimitFor(state: CombatState): number {
     supportCounts.viewer.push(bySide.viewer.length)
     supportCounts.opponent.push(bySide.opponent.length)
   }
-  const table = combatSlots({ rowCount, supportCounts })
+  const table = combatSlots({ rowCount, supportCounts }, ROOMY)
   const distance = combatCameraDistance(rowCount)
   return combatPanLimit(table.halfExtentX, ASPECT_16_9, distance)
 }

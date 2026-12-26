@@ -78,7 +78,12 @@
  * No React, no store, no `await`, no I/O — see the colocated `handDiscard.test.ts`.
  */
 import { cardSetChoices, withCards } from 'sc-console/core'
-import type { CardId, Command, DiscardCombatCards, PlayerView as WirePlayerView } from 'sc-console/core'
+import type {
+  CardId,
+  Command,
+  DiscardCombatCards,
+  PlayerView as WirePlayerView,
+} from 'sc-console/core'
 
 /**
  * Everything both surfaces need, resolved once. `active: false` collapses every "nothing to do
@@ -163,15 +168,7 @@ export function handDiscardState(
   }
 }
 
-/**
- * The button's own label — *"Discard 2/3 selected cards"*. UI chrome, not command text (which
- * always comes from `labelCommand`), and exported for the same reason `eventCardPlay.ts` exports
- * its `HINT_*`/`LABEL_*` strings: the row and its tests read the SAME text rather than two copies
- * that drift.
- *
- * Singular at `requiredCount === 1`, because a hand one card over the limit is the overwhelmingly
- * common case and *"Discard 1/1 selected cards"* reads like a bug.
- */
+/** The button's label, exported so the row and its tests read the same text. */
 export function handDiscardLabel(selectedCount: number, requiredCount: number): string {
-  return `Discard ${selectedCount}/${requiredCount} selected card${requiredCount === 1 ? '' : 's'}`
+  return `Discard ${selectedCount} of ${requiredCount}`
 }

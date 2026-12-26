@@ -171,11 +171,11 @@ export function CombatStartOfBattleAbilities() {
         aria-expanded={!hidden}
         onClick={() => setHidden(!hidden)}
       >
-        Start-of-battle abilities {hidden ? '▾ show' : '▴ hide'}
+        {hidden ? 'Show' : 'Hide'} the {offers.length === 1 ? 'card' : `${offers.length} cards`} you can use
       </button>
       {!hidden && (
         <div
-          className="hud-combat-sob__stack"
+          className={`hud-combat-sob__stack${selectedRetreat ? ' hud-combat-sob__stack--choosing' : ''}`}
           role="group"
           aria-label={`Start-of-battle abilities on offer (${offers.length})`}
         >
@@ -282,14 +282,14 @@ function RetreatCardChooser({
             className={`hud-combat-sob__retreat-dest${dest === d.areaIndex ? ' hud-combat-sob__retreat-dest--selected' : ''}`}
             onClick={() => onDest(d.areaIndex)}
           >
-            {d.label}
+            {`Area ${d.areaIndex + 1} ${d.label.replace(/^[^·]*/, '')}`.trim()}
           </button>
         ))}
       </div>
       {keys.length > 1 && (
         <>
           <p className="hud-combat-sob__retreat-title">
-            Units kept first (any beyond the area&apos;s room are destroyed, from the bottom up)
+            If the area is too small, units are lost from the bottom up
           </p>
           <ol className="hud-combat-sob__retreat-units">
             {keys.map((k, i) => (

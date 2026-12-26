@@ -168,10 +168,10 @@ export const UnitModel = forwardRef<Group, UnitModelProps & { position?: [number
               whiteSpace: 'nowrap',
               padding: '2px 8px',
               borderRadius: 4,
-              background: 'rgba(10, 13, 19, 0.85)',
-              color: '#e8ecf2',
-              fontSize: 12,
-              fontFamily: 'inherit',
+              background: 'var(--plate)',
+              color: 'var(--text)',
+              fontSize: 13,
+              fontFamily: 'var(--font-text)',
               userSelect: 'none',
             }}
           >

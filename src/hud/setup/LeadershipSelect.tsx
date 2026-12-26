@@ -36,12 +36,7 @@ import { Card } from '../common/Card'
 import { CardBack } from '../common/CardBack'
 import { useViewportSize } from '../common/useViewportSize'
 import type { FactionCardModel } from './factionPickerModel'
-import {
-  LEADERSHIP_STATUS_CHOOSE,
-  LEADERSHIP_STATUS_WAITING,
-  leadershipSelectTitle,
-  leadershipStatusCommitted,
-} from './factionPickerFlow'
+import { LEADERSHIP_SECRET_NOTE, leadershipSelectTitle, leadershipWaitingLine } from './factionPickerFlow'
 import { leadershipDeck } from './leadershipDeckModel'
 import {
   EMPTY_ARCTURUS,
@@ -53,6 +48,7 @@ import {
 import { ArcturusEditor, TargetEditor, TokenSplitEditor } from './LeadershipResolutionEditor'
 import { SEAT_CARD_WIDTH, leadershipChoiceCardWidthPx } from './leadershipCardSizes'
 import { LeadershipCard } from './LeadershipCard'
+import { PickerBar } from './PickerBar'
 import { PickerHeader } from './PickerHeader'
 import { SUBMIT_GUARD_MS } from './FactionSelect'
 
@@ -102,6 +98,7 @@ export function LeadershipSelect({
   const [arcturus, setArcturus] = useState<ArcturusEditorState>(EMPTY_ARCTURUS)
   const [target, setTarget] = useState<string | null>(null)
   const point = (key: string) => {
+    setReading(null)
     if (key === pointed) return
     setPointed(key)
     setTokenMineral(Number.MAX_SAFE_INTEGER)
@@ -164,34 +161,37 @@ export function LeadershipSelect({
   useEffect(() => {
     setSubmitting(false)
   }, [roster])
-  // A click anywhere but inside the enlarged overlay closes the read view — the card's own Read
-  // button stops propagation, so toggling it never races this. Escape closes it too.
+  // A click outside the cards, or Escape, closes the enlarged card. A click on a card or on the
+  // enlarged card itself is `LeadershipCard`'s to handle.
   useEffect(() => {
     if (reading === null) return
-    const onPointerDown = (e: PointerEvent) => {
-      if ((e.target as Element | null)?.closest?.('.hud-card-enlarged')) return
+    const onClick = (e: MouseEvent) => {
+      if ((e.target as Element | null)?.closest?.('.hud-card-enlarged, .lead-card')) return
       setReading(null)
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setReading(null)
     }
-    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('click', onClick, true)
     document.addEventListener('keydown', onKeyDown)
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('click', onClick, true)
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [reading])
 
-  const status = committed
-    ? leadershipStatusCommitted(seatsStillChoosing(roster))
-    : roster.awaitingMe
-      ? LEADERSHIP_STATUS_CHOOSE
-      : LEADERSHIP_STATUS_WAITING
-
-  // Stage I is chosen during Setup; Stage II/III are chosen inside a Regrouping phase, rounds
-  // later. The eyebrow names where the player actually is, so the surface never claims to be Setup
-  // in the middle of a game.
+  const waiting = leadershipWaitingLine(seatsStillChoosing(roster))
+  const choosing = !committed && roster.awaitingMe
+  const prompt = committed
+    ? { title: myCommitted ? `You chose ${myCommitted.name}` : 'You have chosen', detail: waiting }
+    : !roster.awaitingMe
+      ? { title: 'Waiting for the other players', detail: waiting }
+      : selected
+        ? {
+            title: `Choose ${selected.name}?`,
+            detail: selected.hint ?? "You can't change this once you confirm.",
+          }
+        : { title: 'Pick a card', detail: 'Select it again to see it in full size.' }
   const where = stage === 'I' ? 'Setup' : 'Regrouping'
   const eyebrow = faction ? `${where} · ${faction.leaderName} · ${raceLabel(faction.race)}` : where
   const accent = faction?.accent ?? 'var(--panel-accent)'
@@ -212,7 +212,7 @@ export function LeadershipSelect({
 
   return (
     <div className="leadership-select">
-      <PickerHeader eyebrow={eyebrow} title={leadershipSelectTitle(stage)} status={status} />
+      <PickerHeader eyebrow={eyebrow} title={leadershipSelectTitle(stage)} detail={LEADERSHIP_SECRET_NOTE} />
       <ul className="leadership-select__seats" aria-label="Players">
         {roster.roster.map((seat) => (
           <li
@@ -223,7 +223,7 @@ export function LeadershipSelect({
             <span className="leadership-select__seat-text">
               <span className="leadership-select__seat-name">{seat.player}</span>
               <span className="leadership-select__seat-state">
-                {seat.committed ? 'committed' : 'choosing…'}
+                {seat.committed ? 'Has chosen' : 'Choosing'}
               </span>
             </span>
           </li>
@@ -245,49 +245,42 @@ export function LeadershipSelect({
               width={cardWidth}
               caption="full"
               state={card.state}
-              hint={card.hint}
               selected={card.state === 'committed' || card.key === selected?.key}
               onSelect={() => point(card.key)}
               reading={reading === card.key}
-              onToggleRead={() => setReading((open) => (open === card.key ? null : card.key))}
+              onRead={(open) => setReading(open ? card.key : null)}
             />
           ))}
         </div>
       )}
-      <div className="leadership-select__actions">
-        {selected && composer && (
-          <div
-            className="leadership-select__composer"
-            style={{ '--lead-card-accent': accent } as CSSProperties}
-          >
-            {composer}
-          </div>
-        )}
-        {!committed && roster.awaitingMe && (
+      {selected && composer && (
+        <div
+          className="leadership-select__composer"
+          style={{ '--lead-card-accent': accent } as CSSProperties}
+        >
+          {composer}
+        </div>
+      )}
+      <PickerBar title={prompt.title} detail={prompt.detail} active={choosing}>
+        {choosing && (
           <button
             type="button"
             className="faction-picker__action"
             disabled={selected === null || draft === null || submitting}
             onClick={() => {
               if (selected === null || draft === null) return
-              if (
-                !onCommit(
-                  { faction: selected.faction, stage: selected.stage, index: selected.index },
-                  draft,
-                )
-              )
-                return
-              setSubmitting(true)
+              const card = {
+                faction: selected.faction,
+                stage: selected.stage,
+                index: selected.index,
+              }
+              if (onCommit(card, draft)) setSubmitting(true)
             }}
           >
-            {submitting
-              ? 'Committing…'
-              : selected
-                ? `Commit “${selected.name}”`
-                : 'Select a card to commit'}
+            {submitting ? 'Confirming…' : 'Confirm card'}
           </button>
         )}
-      </div>
+      </PickerBar>
     </div>
   )
 }

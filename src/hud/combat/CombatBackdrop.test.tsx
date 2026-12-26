@@ -68,6 +68,9 @@ import {
   combatBackdropPlane,
 } from './combatBackdropPlane'
 
+/** An aspect wide enough that nothing has to move closer together. */
+const ROOMY = 8
+
 let container: HTMLDivElement
 let root: Root
 
@@ -87,7 +90,7 @@ function floats(attr: string | null): number[] {
 }
 
 function tableWithRowCount(rowCount: number) {
-  return combatSlots({ rowCount, supportCounts: { viewer: [], opponent: [] } })
+  return combatSlots({ rowCount, supportCounts: { viewer: [], opponent: [] } }, ROOMY)
 }
 
 /** The real camera basis for a given distance, written out independently of the component. */
@@ -536,7 +539,7 @@ describe('CombatBackdrop — coverage: the plane fills the frame at every aspect
     () => {
       fakeSize = { width: 500, height: 1000 }
       const aspect = 0.5
-      const wide = combatSlots({ rowCount: 2, supportCounts: { viewer: [6, 0], opponent: [] } })
+      const wide = combatSlots({ rowCount: 2, supportCounts: { viewer: [6, 0], opponent: [] } }, ROOMY)
       const distance = combatCameraDistance(wide.rowCount)
       const panLimit = combatPanLimit(wide.halfExtentX, aspect, distance)
       expect(panLimit).toBeGreaterThan(0)
@@ -570,7 +573,7 @@ describe('CombatBackdrop — coverage: the plane fills the frame at every aspect
     const table = combatSlots({
       rowCount: MAX_RENDERED_ROWS,
       supportCounts: { viewer: [6, 6, 6, 6, 6, 6, 6, 6], opponent: [] },
-    })
+    }, ROOMY)
     const distance = combatCameraDistance(table.rowCount)
     expect(distance).toBe(COMBAT_CAMERA_DISTANCE_MAX)
     const { position, width, height } = rendered(table, distance)

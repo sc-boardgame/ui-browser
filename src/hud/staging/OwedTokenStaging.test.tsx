@@ -30,7 +30,7 @@ import { usePlacementStore } from '../../state/placementStore'
 import { useDefendPlanetStore } from '../../live/defendPlanetStore'
 import { PopLayerProvider } from '../common/PopLayer'
 import { OwedTokenStaging } from './OwedTokenStaging'
-import { conquestPointTokenStagingHint, defendMoveUnitsStagingHint, defendOrderStagingHint } from './owedTokenStagingCopy'
+import { DEFEND_MOVE_UNITS_HINT, DEFEND_ORDER_HINT, conquestPointTokenStagingHint } from './owedTokenStagingCopy'
 import { useGameStore } from '../../state/gameStore'
 
 const TACTICAL = { faction: 'MENGSK', stage: 'II', index: 1 }
@@ -189,7 +189,7 @@ describe('<OwedTokenStaging> — the Defend order (BW6)', () => {
     mount()
     expect(panels()).toHaveLength(1)
     expect(document.querySelector('[aria-label="Defend order — staging"]')).not.toBeNull()
-    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(defendOrderStagingHint('Tarsonis'))
+    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(DEFEND_ORDER_HINT)
     press(tile()!)
     expect(usePlacementStore.getState().drag).toMatchObject({
       kind: 'defendOrder',
@@ -214,7 +214,7 @@ describe('<OwedTokenStaging> — the Defend order (BW6)', () => {
     goLive(defending(), [move, pass])
     mount()
     expect(document.querySelector('[aria-label="Defend order — staging"]')).not.toBeNull()
-    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(defendMoveUnitsStagingHint('Tarsonis'))
+    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(DEFEND_MOVE_UNITS_HINT)
     press(tile()!)
     expect(usePlacementStore.getState().drag).toBeNull()
     expect(session.submit).not.toHaveBeenCalled()

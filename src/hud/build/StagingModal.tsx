@@ -51,7 +51,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { cardId } from '../../engine/types'
-import type { BuildingTrack, RaceBuildCosts, Race, ResourceCost } from '../../engine/types'
+import type { BuildingTrack, RaceBuildCosts, Race } from '../../engine/types'
 import { FACTION_BY_SLUG } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
@@ -60,63 +60,44 @@ import { CardEnlargedOverlay } from '../common/CardEnlargedOverlay'
 import { ownTechnologyCardId } from './ownTechnologyCard'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { useBuildingOrModuleCosts, useIsLiveMode, useOverlayPage, useTechnologyCosts } from '../../live/liveReact'
+import { RESOURCE_ICON_ART } from '../left/playerCardArt'
 import { RESOURCE_LABEL } from '../common/resourceLabels'
 import { useBuildDrag } from './buildDragApi'
 import { itemCost, totalCost } from './buildCost'
 import { placedItemsToBuildItems } from './buildComposition'
 import { autoAllocateWorkers, availableFromStaging } from './buildResources'
 import { stagedTokens } from '../../state/buildStaging'
+import { useBuildPlace } from '../../live/useTurnLine'
 import { BuildStepIndicator } from './BuildStepIndicator'
 import { StagingCanvas } from './StagingCanvas'
 import { useBuildStore } from './buildStore'
 import { setStagingDropElement } from './stagingDropTarget'
 import { useLongPressHover } from '../common/useLongPressHover'
 
-const CRYSTAL_ICON = '/assets/resources/crystal-blank.png'
-const GAS_ICON = '/assets/resources/gas-blank.png'
 
 /** The one-line footer shown in mock mode, where the parking→map placement gesture doesn't exist
  *  (doc .../iteration4/04 §7). Mirrors `resourceModalPolicy.ts`'s live-hint convention. Generic
  *  "placement" (not "unit placement") since the Iteration 4 follow-up extended this to
  *  worker/transport items too — doc 04 §8. */
-const STAGING_PLACEMENT_HINT = 'placement needs a live Build order'
+const STAGING_PLACEMENT_HINT = 'You can place these once you play a Build order.'
 
-/** One Requested/Available area: a labelled box holding the two type numbers. `shortfall` tints
- *  the numbers that fall short of `compareTo` (Available vs. Requested) — cosmetic only. */
-function ResourceArea({
-  label,
-  cost,
-  shortfallAgainst,
-}: {
-  label: string
-  cost: ResourceCost
-  /** When given, a type whose `cost` value is LESS than the corresponding value here is tinted
-   *  as a shortfall (display comparison only — see the file header). */
-  shortfallAgainst?: ResourceCost
-}) {
+/** How much of the price the staged workers and tokens cover, one square per resource. */
+function PaymentMeter({ type, paid, due }: { type: 'crystal' | 'gas'; paid: number; due: number }) {
+  const short = paid < due
   return (
-    <div className="staging-modal__resource-area">
-      <span className="staging-modal__resource-area-label">{label}</span>
-      <div className="staging-modal__resource-values">
-        <span
-          className={`staging-modal__resource-item staging-modal__resource-item--crystal${
-            shortfallAgainst && cost.crystal < shortfallAgainst.crystal
-              ? ' staging-modal__resource-item--shortfall'
-              : ''
-          }`}
-        >
-          <img className="staging-modal__resource-icon" src={CRYSTAL_ICON} alt="" draggable={false} />
-          {RESOURCE_LABEL.crystal} <strong>{cost.crystal}</strong>
-        </span>
-        <span
-          className={`staging-modal__resource-item staging-modal__resource-item--gas${
-            shortfallAgainst && cost.gas < shortfallAgainst.gas ? ' staging-modal__resource-item--shortfall' : ''
-          }`}
-        >
-          <img className="staging-modal__resource-icon" src={GAS_ICON} alt="" draggable={false} />
-          {RESOURCE_LABEL.gas} <strong>{cost.gas}</strong>
-        </span>
-      </div>
+    <div
+      className={`staging-modal__meter staging-modal__meter--${type}${short ? ' staging-modal__meter--short' : ''}`}
+    >
+      <img className="staging-modal__resource-icon" src={RESOURCE_ICON_ART[type]} alt="" draggable={false} />
+      <span className="staging-modal__meter-name">{RESOURCE_LABEL[type]}</span>
+      <span className="staging-modal__meter-value">
+        <strong>{paid}</strong> of <strong>{due}</strong> paid
+      </span>
+      <span className="staging-modal__meter-track" aria-hidden="true">
+        {Array.from({ length: Math.max(paid, due, 1) }, (_, i) => (
+          <i key={i} className={i < paid ? 'is-paid' : i < due ? 'is-due' : undefined} />
+        ))}
+      </span>
     </div>
   )
 }
@@ -235,6 +216,7 @@ export function StagingModal({
   // below — count EVERY staged item, whatever the current step (ui-browser#135: "requested
   // resources for ALL things in the staging area"); the page only drives the step indicator.
   const page = useOverlayPage()
+  const place = useBuildPlace()
 
   const requested = useMemo(
     () =>
@@ -326,16 +308,8 @@ export function StagingModal({
   return (
     <div className="staging-modal">
       <div className="staging-modal__header">
-        <h2 className="staging-modal__title">Staging</h2>
-        {live && <BuildStepIndicator page={page} variant="staging" />}
-        <button
-          type="button"
-          className="staging-modal__clear"
-          onClick={clearItems}
-          disabled={items.length === 0}
-        >
-          Clear
-        </button>
+        <h2 className="staging-modal__title">{place ? `Build on ${place}` : 'Staging'}</h2>
+        {live && <BuildStepIndicator page={page} />}
       </div>
 
       <div
@@ -358,25 +332,35 @@ export function StagingModal({
           onHoverItem={handleHoverItem}
         />
         {items.length === 0 && (
-          <p className="staging-modal__hint">Drag workers, transports and units here</p>
+          <p className="staging-modal__hint">{page === 'TECHNOLOGY' ? 'Drag a technology card here' : 'Tap or drag what you want to build'}</p>
+        )}
+        {items.length > 0 && (
+          <button
+            type="button"
+            className="staging-modal__clear"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={clearItems}
+          >
+            Clear
+          </button>
         )}
         {hoveredCost && (
           // doc 03 §6's "a small `2◆ 1▲` chip" — one extra readout, no new arithmetic
           // (`itemCost`, already pure + tested).
           <div className="staging-modal__item-cost-chip" aria-hidden="true">
             <span className="staging-modal__item-cost-chip-value staging-modal__item-cost-chip-value--crystal">
-              {hoveredCost.crystal}◆
+              {hoveredCost.crystal} {RESOURCE_LABEL.crystal.toLowerCase()}
             </span>
             <span className="staging-modal__item-cost-chip-value staging-modal__item-cost-chip-value--gas">
-              {hoveredCost.gas}▲
+              {hoveredCost.gas} {RESOURCE_LABEL.gas.toLowerCase()}
             </span>
           </div>
         )}
       </div>
 
       <div className="staging-modal__resources">
-        <ResourceArea label="Requested" cost={requested} />
-        <ResourceArea label="Available" cost={available} shortfallAgainst={requested} />
+        <PaymentMeter type="crystal" paid={available.crystal} due={requested.crystal} />
+        <PaymentMeter type="gas" paid={available.gas} due={requested.gas} />
       </div>
 
       {/* Mock mode: the map placement gesture doesn't exist (doc 04 §7). Same hint style the

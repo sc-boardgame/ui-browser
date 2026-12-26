@@ -89,6 +89,7 @@
  */
 import { Canvas } from '@react-three/fiber'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import { onEnter } from '../pressable'
 import { PieceLights } from './PieceLights'
 import { MODEL_TILE_CAMERA } from './stagingTileCamera'
 import type { StagingTileCamera } from './stagingTileCamera'
@@ -117,6 +118,8 @@ export interface StagingTileProps<P> {
   /** Pointer-down anywhere on the tile. Omit (or set `disabled`) for a tile that is not a drag
    *  source; no handler is attached at all in that case, rather than a disabled one. */
   onPress?: (payload: P, e: ReactPointerEvent<HTMLDivElement>) => void
+  /** Enter or Space on the focused tile. */
+  onActivate?: (payload: P) => void
   /** Not a drag source, and not focusable (`hud/build/ModelTile.tsx`'s `locked` state). The visual
    *  treatment is the caller's own modifier class — this only governs behaviour/ARIA. */
   disabled?: boolean
@@ -144,6 +147,7 @@ export function StagingTile<P>({
   title,
   payload,
   onPress,
+  onActivate,
   disabled = false,
   model,
   camera = MODEL_TILE_CAMERA,
@@ -166,6 +170,7 @@ export function StagingTile<P>({
       title={title ?? label}
       // No handler at all when disabled — not a disabled one. There is no drag to start, so there
       // is nothing for a pointer-down to swallow either.
+      onKeyDown={disabled || !onActivate ? undefined : onEnter(() => onActivate(payload))}
       onPointerDown={disabled || !onPress ? undefined : (e) => onPress(payload, e)}
     >
       <div ref={canvasBoxRef} className={classes('hud-staging-tile__canvas', canvasClassName)}>

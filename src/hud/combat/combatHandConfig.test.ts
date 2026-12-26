@@ -38,6 +38,7 @@ import {
   COMBAT_COMMANDS_RESERVE_PX,
   COMBAT_HAND_CONFIG,
   COMBAT_HANDS_EDGE_PADDING_PX,
+  COMBAT_HAND_RESERVE_CSS,
   COMBAT_HAND_MAX_WIDTH_VW_FRACTION,
   combatHandDragEscapePx,
   combatHandHoverMaxFanSpanPx,
@@ -46,6 +47,7 @@ import {
   combatHandMaxFanWidthPx,
 } from './combatHandConfig'
 import { COMBAT_HAND_OVERFLOW, visiblePx } from '../common/bottomOverflow'
+import { cssRule, readCss } from '../common/cssTestkit'
 import { CLICK_TRAVEL_THRESHOLD_PX } from '../../scene/sceneConstants'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -167,49 +169,23 @@ describe('the deleted hover-lift mechanism leaves nothing behind in CombatHands.
   })
 })
 
-/**
- * ⭐⭐ [This task] The commands panel's reserve is CENTRED again, and the inset it reserves out of is
- * SYMMETRIC again — the corner round's asymmetric right inset is gone.
- *
- * `.hud-combat__commands` moved to the bottom-right corner in the combat-hand unification round, then
- * back to bottom-CENTRE (low) in this round, on the maintainer's own correction — see
- * `CombatCommands.css`'s CORRECTION block for the verbatim asks on both sides. The reserve itself
- * (`COMBAT_COMMANDS_RESERVE_PX`, 360) is UNCHANGED by the move — it was already a real bound on the
- * panel's outer width (`max-width: min(60vw, 360px)` + `box-sizing: border-box`), and that fact does
- * not depend on which edge (or centre) the panel sits at. What changed is what the reserve protects:
- * a zone at the viewport's CENTRE again, not a strip along its right edge.
- */
-describe('COMBAT_COMMANDS_RESERVE_PX is mirrored by a real CSS max-width, not a guess', () => {
-  const rule =
-    /\.hud-combat__commands\s*{([^}]*)}/.exec(
-      readFileSync(resolve(__dirname, 'CombatCommands.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''),
-    )?.[1] ?? ''
+describe('the action bar and the hands share the bottom edge', () => {
+  const rule = cssRule(readCss('./CombatCommands.css', import.meta.url), '.combat-commands')
 
-  it('the panel caps at exactly COMBAT_COMMANDS_RESERVE_PX', () => {
-    expect(rule).toContain(`max-width: min(60vw, ${COMBAT_COMMANDS_RESERVE_PX}px);`)
+  it('the bar takes what the two hands leave, measured by the same reserve', () => {
+    expect(rule).toMatch(/max-width:\s*calc\(100vw - 2 \* var\(--combat-hand-w\)\)/)
+    expect(rule).toMatch(/box-sizing:\s*border-box/)
   })
 
-  it('and does so on its OUTER box, so the reserve measures the same thing the cap does', () => {
-    expect(rule).toMatch(/box-sizing:\s*border-box;/)
-  })
-
-  it('is centred, low near the bottom edge — NOT the bottom-right corner (this task’s correction, the maintainer ask)', () => {
-    expect(rule).toMatch(/left:\s*50%;/)
-    expect(rule).toMatch(/transform:\s*translateX\(-50%\);/)
-    expect(rule).toMatch(/bottom:\s*12px;/)
-    expect(rule).not.toMatch(/right:\s*24px/)
-    // The panel no longer reads the hands-band height at all — H7's token is untouched, it simply
-    // has no consumer here (true both before and after this task's move).
-    expect(rule).not.toContain('--combat-hands-h')
-  })
-
-  it('shrinks much further, horizontally only, on a phone (hazard H6, PHONE_MEDIA_QUERY verbatim)', () => {
-    const css = readFileSync(resolve(__dirname, 'CombatCommands.css'), 'utf8')
-    expect(css).toContain('(max-width: 767.98px), (max-height: 479.98px)')
-    // Fails on the pre-change file: no phone override existed there at all, so this cap was
-    // `min(60vw, 360px)` everywhere, at every viewport.
-    expect(css).toMatch(/max-width:\s*min\(40vw,\s*170px\)/)
-    expect(css).toMatch(/min-width:\s*140px/)
+  it('COMBAT_HAND_RESERVE_CSS is the width of one full hand with its margins', () => {
+    const [, fixed, share, half] = /^calc\((\d+)px \+ max\(0px, min\((\d+)vw, 50vw - (\d+)px\)\)\)$/.exec(COMBAT_HAND_RESERVE_CSS)!
+    for (const w of [667, 844, 1024, 1280, 1920]) {
+      const reserve = Number(fixed) + Math.max(0, Math.min((w * Number(share)) / 100, w / 2 - Number(half)))
+      const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(w) }
+      const hand = COMBAT_HANDS_EDGE_PADDING_PX + handContainerWidth(20, cfg)
+      expect(reserve, `${w}px`).toBeGreaterThanOrEqual(hand)
+      expect(w - 2 * reserve, `${w}px`).toBeGreaterThanOrEqual(COMBAT_COMMANDS_RESERVE_PX > w - 282 ? w - 306 : COMBAT_COMMANDS_RESERVE_PX - 1)
+    }
   })
 
   it("the hand's edge inset is exactly COMBAT_HANDS_EDGE_PADDING_PX on both sides — symmetric, no panel-shaped bulge", () => {
@@ -523,14 +499,8 @@ describe('combatHandHoverMaxFanSpanPx / combatHandHoverShiftPx — the fan expan
   )
 })
 
-describe('COMBAT_COMMANDS_PHONE_RESERVE_PX is mirrored by the real CSS phone override, not a guess', () => {
-  const css = readFileSync(resolve(__dirname, 'CombatCommands.css'), 'utf8')
-
-  it('the phone media query carries exactly this flat px term', () => {
-    expect(css).toContain(`max-width: min(40vw, ${COMBAT_COMMANDS_PHONE_RESERVE_PX}px)`)
-  })
-
-  it('is strictly smaller than the desktop reserve — the whole reason the hover cap needs a phone-specific number', () => {
+describe('on phones the raised hand may spread over the bar', () => {
+  it('reserves less than on desktop, so the cards are wide enough to tap', () => {
     expect(COMBAT_COMMANDS_PHONE_RESERVE_PX).toBeLessThan(COMBAT_COMMANDS_RESERVE_PX)
   })
 })

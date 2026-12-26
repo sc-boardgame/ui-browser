@@ -47,12 +47,15 @@ import { CombatCardSlots } from './CombatCardSlots'
 import { CombatSlotHighlights } from './CombatSlotHighlights'
 import { CombatSkirmishClickTargets } from './CombatSkirmishClickTargets'
 import { CombatChoiceOverlay } from './CombatChoiceOverlay'
+import { CombatRowNumbers } from './CombatRowNumbers'
+import { useCombatStore } from '../../state/combatStore'
 
 export interface CombatSkirmishRowsProps {
   table: CombatSlotTable
 }
 
 export function CombatSkirmishRows({ table }: CombatSkirmishRowsProps) {
+  const resolvedRows = useCombatStore((s) => s.resolvedRows)
   return (
     <>
       <CombatUnitSlots table={table} />
@@ -60,6 +63,13 @@ export function CombatSkirmishRows({ table }: CombatSkirmishRowsProps) {
       <CombatSlotHighlights table={table} />
       <CombatSkirmishClickTargets table={table} />
       <CombatChoiceOverlay table={table} />
+      {!table.focus && (
+        <CombatRowNumbers
+          rowCount={table.rowCount}
+          rowPitch={table.rowPitch}
+          resolved={resolvedRows}
+        />
+      )}
     </>
   )
 }

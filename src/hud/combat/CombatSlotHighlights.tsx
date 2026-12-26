@@ -260,8 +260,7 @@ function HoverRing({
 // ---------------------------------------------------------------------------------------------
 
 export function CombatSlotHighlights({ table }: CombatSlotHighlightsProps) {
-  const dragging = useCombatDragStore((s) => s.dragging)
-  const payload = useCombatDragStore((s) => s.payload)
+  const payload = useCombatDragStore((s) => (s.dragging ? s.payload : s.picked))
   const hoveredSlotId = useCombatDragStore((s) => s.hoveredSlotId)
   // Whole-store subscription — same H3 reasoning as `CombatUnitSlots`/`CombatDragGhost`: this
   // component reacts to any battle change (the table it's handed already reflects one) and the
@@ -285,14 +284,14 @@ export function CombatSlotHighlights({ table }: CombatSlotHighlightsProps) {
   // never promise a destination the drop then refuses. See this file's header, "The highlight
   // invariant". Mock mode keeps B.1's byte-identical closure.
   const candidates = useMemo(() => {
-    if (!dragging || !payload) return NO_CANDIDATES
+    if (!payload) return NO_CANDIDATES
     const gate: CombatDropGate = liveModeActive()
       ? combatAcceptsUnitDrop
       : (u, s) => canDropUnitOn(combat, u, s)
     return candidateSlotsFor(payload, table, combat, gate)
-  }, [dragging, payload, table, combat])
+  }, [payload, table, combat])
 
-  if (!dragging || !payload) return null
+  if (!payload) return null
 
   const hoveredSlot = hoveredSlotId ? (candidates.find((s) => s.id === hoveredSlotId) ?? null) : null
 

@@ -956,6 +956,7 @@ export function handlePlanetClick(uiPlanetId: string, anchor?: ScreenAnchor): vo
     ? [
         {
           label: `place a Defend order on ${liveDefendOrderPlanetName(uiPlanetId)}`,
+          order: 'defend' as const,
           onPick: () => useDefendPlanetStore.getState().choose(uiPlanetId),
         },
       ]

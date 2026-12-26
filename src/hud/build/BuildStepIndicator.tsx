@@ -27,18 +27,12 @@ const CHIP_LABEL: Readonly<Record<BuildStep, string>> = {
   BASE: 'Base',
 }
 
-export function BuildStepIndicator({
-  page,
-  variant,
-}: {
-  page: OverlayPage | null
-  variant: 'staging' | 'topbar'
-}) {
+export function BuildStepIndicator({ page }: { page: OverlayPage | null }) {
   const progress = buildStepProgress(page)
   if (!progress) return null
   return (
     <div
-      className={`build-step-indicator build-step-indicator--${variant}`}
+      className="build-step-indicator"
       role="status"
       aria-label={`Build step ${progress.number} of ${progress.total}: ${progress.label}`}
     >

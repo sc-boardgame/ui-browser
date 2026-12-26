@@ -200,7 +200,7 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
     render()
 
     expect(container.querySelectorAll('.build-model-tile')).toHaveLength(0)
-    expect(container.querySelector('.build-modal__empty')!.textContent).toContain('no technologies available')
+    expect(container.querySelector('.build-modal__empty')!.textContent).toContain('There is no technology you can buy')
   })
 
   it('prices each tile from its OWN offered payment (doc 10 §5)', () => {
@@ -216,12 +216,10 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
     // > tile uses (maintainer: unify the two Technology surfaces with the manual Inventory). The
     // > EXPECTED VALUES are unchanged — the two icon items are reformatted into the same string —
     // > so this row still asserts exactly the pricing claim it always did.
-    const costs = [...container.querySelectorAll('.build-purchase-tile')].map((tile) => {
-      const crystal = tile.querySelector('.inventory-readout__cost-item--crystal')!
-      const gas = tile.querySelector('.inventory-readout__cost-item--gas')!
-      return `${crystal.textContent!.trim()}\u25c6 ${gas.textContent!.trim()}\u25b2`
-    })
-    expect(costs).toEqual(['1◆ 0▲', '0◆ 2▲'])
+    const costs = [...container.querySelectorAll('.build-purchase-tile .inventory-readout__cost')].map((el) =>
+      [...el.querySelectorAll('[title]')].map((item) => item.getAttribute('title')).join(', '),
+    )
+    expect(costs).toEqual(['Minerals 1', 'Gas 2'])
   })
 
   /**
@@ -288,7 +286,7 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
     seedResearch([purchaseTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }])], 'COMBAT_CARDS')
     render()
 
-    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Build')
+    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Inventory')
     expect(container.textContent).not.toContain('Stim Packs')
   })
 
@@ -298,7 +296,7 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
     useLiveStore.getState().setLegal([purchaseTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }])], 1, 'p1')
     render()
 
-    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Build')
+    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Inventory')
     expect(container.textContent).not.toContain('Stim Packs')
   })
 
@@ -307,7 +305,7 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
     seedResearch([purchaseTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }])])
     render()
 
-    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Build')
+    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Inventory')
     expect(container.textContent).not.toContain('Stim Packs')
     expect(container.querySelector('.build-modal__next-step')).toBeNull()
   })
@@ -340,7 +338,7 @@ describe('BuildingModal — the Next-step button chooses its command by page (do
     render()
 
     const button = container.querySelector('.build-modal__next-step-button') as HTMLButtonElement
-    expect(button.textContent).toBe('Next step')
+    expect(button.textContent).toBe('Next: Base')
 
     await act(async () => {
       button.click()

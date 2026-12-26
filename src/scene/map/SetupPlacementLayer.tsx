@@ -65,7 +65,11 @@ import { DIRECTION_AXIS, PLANET_DISC_RADIUS, gridToWorld } from '../constants'
 import { DROP_HIGHLIGHT_COLOR, SNAP_ANCHOR_COLOR, TOKEN_Y } from '../sceneConstants'
 import { useRegisterDropTarget } from '../dnd/registry'
 import type { DragPayload, DropTarget } from '../dnd/types'
-import { submitSetupFirstPlanet, submitSetupPlanetGhost, resolveSetupZAxisDrop } from '../../live/liveGestures'
+import {
+  submitSetupFirstPlanet,
+  submitSetupPlanetGhost,
+  resolveSetupZAxisDrop,
+} from '../../live/liveGestures'
 // [Iteration 7, Stream B, doc 04 §3/§4 — milestone B.7] The z-axis endpoint highlight + half-placed
 // marker. Own import lines (this file is not one of the two files Stream C edits concurrently —
 // `commandBridge.ts`/`liveGestures.ts` — so this is an ordinary additive change, not an
@@ -80,7 +84,11 @@ import { ZAxisMarkers } from './tokens/ZAxisMarkers'
 // [Iteration 7 follow-up, mousewheel-rotate] Own import line — the pure grouping this layer uses
 // to know whether the hovered ghost has a sibling worth hinting at (`hasSiblings` below).
 import { groupPlacementCandidates } from '../../live/setupPlacementCycle'
-import { stubFacesPlanet, ZAXIS_HALF_PLACED_OPACITY, zAxisMarkerPlacement } from './tokens/zAxisMarkerGeometry'
+import {
+  stubFacesPlanet,
+  ZAXIS_HALF_PLACED_OPACITY,
+  zAxisMarkerPlacement,
+} from './tokens/zAxisMarkerGeometry'
 
 /** Slightly below `TOKEN_Y` so a ghost never z-fights a real planet's top face. */
 const GHOST_Y = TOKEN_Y - 0.04
@@ -95,10 +103,10 @@ const HINT_STYLE: CSSProperties = {
   whiteSpace: 'nowrap',
   padding: '2px 8px',
   borderRadius: 4,
-  background: 'rgba(10, 13, 19, 0.85)',
-  color: '#e8ecf2',
-  fontSize: 11,
-  fontFamily: 'inherit',
+  background: 'var(--plate)',
+  color: 'var(--text)',
+  fontSize: 13,
+  fontFamily: 'var(--font-text)',
   userSelect: 'none',
 }
 
@@ -110,7 +118,15 @@ function printedDirections(uiPlanetId: string): Direction[] {
 
 /** One connector tick, drawn in the PLANET-LOCAL frame — the parent `<group>` carries the
  *  candidate's `rotationY`, exactly as `<Planet>` carries a placed planet's. */
-function ConnectorTick({ direction, color, opacity }: { direction: Direction; color: string; opacity: number }) {
+function ConnectorTick({
+  direction,
+  color,
+  opacity,
+}: {
+  direction: Direction
+  color: string
+  opacity: number
+}) {
   const axis = DIRECTION_AXIS[direction]
   const mid = PLANET_DISC_RADIUS * (1 + TICK_LENGTH / 2)
   return (
@@ -162,7 +178,8 @@ function SetupGhost({
       // identical to this line's pre-rotate-feature behaviour.
       onDrop: () => {
         const store = useSetupPlacementStore.getState()
-        const selected = store.hoveredIndex !== null ? store.candidates[store.hoveredIndex] : undefined
+        const selected =
+          store.hoveredIndex !== null ? store.candidates[store.hoveredIndex] : undefined
         submitSetupPlanetGhost(selected?.key ?? ghost.key)
       },
     }),

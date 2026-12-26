@@ -85,24 +85,23 @@ export function DrawDiscardPiles() {
   return (
     <div className="hud-draw-discard" aria-label="Draw and discard piles">
       <div className="hud-draw-discard__pile">
-        <span className="hud-draw-discard__label">Draw</span>
+        <span className="hud-draw-discard__label">
+          Draw <b>{drawCount}</b>
+        </span>
         <div className="hud-draw-discard__frame" style={{ width: pileWidth, height: frameHeight }}>
           <div className="hud-draw-discard__shift" style={{ transform: `translateY(${shiftY}px)` }}>
-            <CardBack count={drawCount} width={pileWidth} artOverride={drawBackArt} />
+            <CardBack width={pileWidth} artOverride={drawBackArt} />
           </div>
         </div>
       </div>
       <div className="hud-draw-discard__pile">
-        <span className="hud-draw-discard__label">Discard</span>
+        <span className="hud-draw-discard__label">
+          Discard <b>{discardCount}</b>
+        </span>
         <div className="hud-draw-discard__frame" style={{ width: pileWidth, height: frameHeight }}>
           <div className="hud-draw-discard__shift" style={{ transform: `translateY(${shiftY}px)` }}>
             {discardTopId !== undefined ? (
-              <div className="hud-draw-discard__discard-card">
-                <Card id={discardTopId} width={pileWidth} />
-                {discardCount > 0 && (
-                  <span className="hud-draw-discard__count">{discardCount}</span>
-                )}
-              </div>
+              <Card id={discardTopId} width={pileWidth} />
             ) : (
               <DiscardEmptySlot count={discardCount} width={pileWidth} />
             )}
@@ -127,8 +126,6 @@ function DiscardEmptySlot({ count, width }: { count: number; width: number }) {
       style={{ width, height: heightPx }}
       role="img"
       aria-label={count > 0 ? `Discard pile, ${count} cards` : 'Discard pile, empty'}
-    >
-      {count > 0 && <span className="hud-draw-discard__empty-count">{count}</span>}
-    </div>
+    />
   )
 }

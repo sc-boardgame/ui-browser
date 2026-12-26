@@ -2,14 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { Faction } from '../../engine/types'
 import type { FactionCardModel } from './factionPickerModel'
 import {
-  FACTION_STATUS_WAITING,
-  FACTION_STATUS_YOUR_TURN,
-  LEADERSHIP_STATUS_CHOOSE,
   defaultFocusedFaction,
-  factionActionLabel,
-  factionStatus,
-  leadershipStatusCommitted,
+  factionPrompt,
+  factionStatusLine,
   leadershipSelectTitle,
+  leadershipWaitingLine,
   pickerMode,
 } from './factionPickerFlow'
 
@@ -91,49 +88,55 @@ describe('defaultFocusedFaction — the detail pane is never empty', () => {
   })
 })
 
-describe('status copy', () => {
-  it('factionStatus maps decision D1 turn signal to the two statuses, active only on my turn', () => {
-    expect(factionStatus(true)).toBe(FACTION_STATUS_YOUR_TURN)
-    expect(factionStatus(false)).toBe(FACTION_STATUS_WAITING)
-    expect(FACTION_STATUS_YOUR_TURN.active).toBe(true)
-    expect(FACTION_STATUS_WAITING.active).toBe(false)
+describe('factionStatusLine', () => {
+  const open = [model('RAYNOR'), model('KERRIGAN'), model('TASSADAR')]
+  const taken = (count: number) =>
+    open.map((m, i) => (i < count ? { ...m, takenBy: `p${i + 2}` } : m))
+
+  it('says whose turn it is, without naming a player the game doesn’t name', () => {
+    expect(factionStatusLine(open, true)).toBe('Your turn to pick.')
+    expect(factionStatusLine(open, false)).toMatch(/^Another player is choosing\./)
   })
 
-  it('the waiting copy names no player — the frame carries no current-chooser field', () => {
-    expect(FACTION_STATUS_WAITING.detail).toMatch(/another player/i)
-    expect(FACTION_STATUS_WAITING.detail).not.toMatch(/p[0-9]/)
-  })
-
-  it('leadershipStatusCommitted counts the seats still choosing, singular and plural', () => {
-    expect(leadershipStatusCommitted(1).detail).toBe(
-      'Committed. Waiting for 1 more player to choose…',
+  it('lists the factions that are gone', () => {
+    expect(factionStatusLine(taken(1), true)).toBe('Your turn to pick. Leader RAYNOR is taken.')
+    expect(factionStatusLine(taken(3), true)).toBe(
+      'Your turn to pick. Leader RAYNOR, Leader KERRIGAN and Leader TASSADAR are taken.',
     )
-    expect(leadershipStatusCommitted(3).detail).toBe(
-      'Committed. Waiting for 3 more players to choose…',
-    )
-    expect(leadershipStatusCommitted(2).active).toBe(false)
-    expect(LEADERSHIP_STATUS_CHOOSE.active).toBe(true)
   })
 })
 
-describe('factionActionLabel — the primary button says what it does', () => {
-  it('names the leader when the faction is mine to take', () => {
-    expect(factionActionLabel(model('TASSADAR', { choosable: true }), true)).toBe(
-      'Play as Leader TASSADAR',
+describe('factionPrompt', () => {
+  const title = (over: Partial<FactionCardModel>, myTurn: boolean) =>
+    factionPrompt(model('TASSADAR', over), myTurn, 'p1').title
+
+  it('asks for a faction I can take, and warns that it is final', () => {
+    expect(factionPrompt(model('TASSADAR', { choosable: true }), true, 'p1')).toEqual({
+      title: 'Play as Leader TASSADAR?',
+      detail: "You can't change this once you confirm.",
+    })
+  })
+
+  it('names who took it, and points to another one only on my turn', () => {
+    expect(title({ takenBy: 'p2' }, true)).toBe('Leader TASSADAR is taken by p2')
+    expect(factionPrompt(model('TASSADAR', { takenBy: 'p2' }), true, 'p1').detail).toBe(
+      'Pick another faction.',
     )
+    expect(factionPrompt(model('TASSADAR', { takenBy: 'p2' }), false, 'p1').detail).toBeUndefined()
   })
-  it('names who took it, my turn or not', () => {
-    expect(factionActionLabel(model('TASSADAR', { takenBy: 'p2' }), true)).toBe('Taken by p2')
-    expect(factionActionLabel(model('TASSADAR', { takenBy: 'p2' }), false)).toBe('Taken by p2')
+
+  it('tells me what I play, that it isn’t my turn, or that this one isn’t offered', () => {
+    expect(title({ takenBy: 'p1' }, false)).toBe('You play as Leader TASSADAR')
+    expect(title({}, false)).toBe('Waiting for another player to pick')
+    expect(title({}, true)).toBe("You can't pick Leader TASSADAR right now")
   })
-  it('says it is waiting when it is not my turn, and prompts for a pick with no focus', () => {
-    expect(factionActionLabel(model('TASSADAR'), false)).toBe('Waiting for another player…')
-    expect(factionActionLabel(null, true)).toBe('Pick a faction')
-  })
-  it('my turn but the faction is not offered (a legal cache mid-refresh): honest, never a false promise', () => {
-    expect(factionActionLabel(model('TASSADAR', { choosable: false }), true)).toBe(
-      'Not available right now',
-    )
+})
+
+describe('leadershipWaitingLine', () => {
+  it('counts the players still choosing', () => {
+    expect(leadershipWaitingLine(0)).toBe('Everyone has chosen.')
+    expect(leadershipWaitingLine(1)).toBe('Waiting for 1 player to choose.')
+    expect(leadershipWaitingLine(3)).toBe('Waiting for 3 players to choose.')
   })
 })
 

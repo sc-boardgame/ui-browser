@@ -27,16 +27,16 @@ describe('resourceModalMode — doc 03 §4 table, all four cells', () => {
 })
 
 describe('RESOURCE_MODAL_LIVE_HINT', () => {
-  it('is the exact doc 04 §4.3 wording', () => {
+  it('says when workers are used', () => {
     expect(RESOURCE_MODAL_LIVE_HINT).toBe(
-      'workers are assigned when paying for builds — open the Build overlay to stage them',
+      'Workers go to your resources when you pay for something.',
     )
   })
 })
 
 describe('RESOURCE_MODAL_STAGING_HINT', () => {
-  it('is the exact doc 03 §4 wording', () => {
-    expect(RESOURCE_MODAL_STAGING_HINT).toBe('drag workers onto resources to pay for this build')
+  it('says how to pay', () => {
+    expect(RESOURCE_MODAL_STAGING_HINT).toBe('Drag workers onto your resources, or let the game pay.')
   })
 })
 
@@ -57,18 +57,18 @@ describe('stagingForceMineHint', () => {
 
   it('has a distinct hint for SINGLE_FORCE_MINE', () => {
     expect(stagingForceMineHint('staging', 'SINGLE_FORCE_MINE')).toBe(
-      'force mine — card will be partially depleted',
+      'Force mining: partly depletes this card',
     )
   })
 
   it('has a distinct hint for DOUBLE_FORCE_MINE_FULL_DEPLETE', () => {
     expect(stagingForceMineHint('staging', 'DOUBLE_FORCE_MINE_FULL_DEPLETE')).toBe(
-      'force mine — FULL DEPLETE (card destroyed)',
+      'Force mining: uses up this card for good',
     )
   })
 
   it('has a distinct hint for ILLEGAL', () => {
-    expect(stagingForceMineHint('staging', 'ILLEGAL')).toBe('illegal — will be rejected')
+    expect(stagingForceMineHint('staging', 'ILLEGAL')).toBe('Not allowed')
   })
 })
 

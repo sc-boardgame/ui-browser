@@ -1,320 +1,147 @@
-/*
- * CombatCommands.css — the combat button area's own skin (doc 10 §2.9, item 9).
- *
- * Milestone J.1. `.hud-combat__commands` is `position: absolute`, horizontally CENTRED and pinned
- * low, just above the viewport's own bottom edge (see the CORRECTION block below), inside
- * `.hud-combat__chrome` — it takes NO flex flow space and is not a sixth band (H7). Modelled on
- * `src/live/hud/CommandsArea.css`'s `.live-commands` skin (a duplication, not a shared import — the
- * import boundary forbids `hud/**` from reaching `live/**`'s CSS-adjacent internals anyway; see
- * `CombatCommands.tsx`'s own H4 header), never on a `sc-console`-facing stylesheet.
- *
- * ## ⭐⭐ CORRECTION (this task) — back to CENTRED, still low, and a misread from the previous round
- *
- * The combat-hand unification round moved this panel to the viewport's bottom-right corner
- * (`right: 24px; bottom: 12px`, no horizontal centring at all), reading the maintainer's *"the
- * 'buttonarea' conditionally placed in the middle should be placed lower (at the bottom right above
- * the screen end)"* as "move it to the bottom-right corner." That was a misparse. The maintainer's
- * own follow-up, verbatim: *"why did the buttonarea move to the bottom right? It should still be
- * centered between the 2 card hands."* Read together, the original ask meant "lower" as a VERTICAL
- * instruction only — "at the bottom, right above the screen's own end" — never a move off the centre
- * axis. The panel is `left: 50%; transform: translateX(-50%)` again, and it stays low
- * (`bottom: 12px`, unchanged from the corner round) rather than reverting all the way to the OLDER
- * pre-unification position (`bottom: var(--combat-hands-h)`, the panel's bottom edge on band 5's top
- * edge) — that older position is what put the panel "in the middle of the screen over bands 3/4" in
- * the first place, i.e. exactly the height the maintainer's original "lower" was asking to fix. So
- * this is a THIRD, distinct position from either prior round: centred horizontally, low vertically —
- * sitting in the gap between the two hand clusters, at the same low band along the bottom edge they
- * occupy, rather than floating above them.
- *
- * It no longer reads `--combat-hands-h` (unchanged from the corner round — that token is untouched,
- * `combatLayout.ts` stays frozen, H7 — this panel simply has never gone back to being one of its
- * consumers).
- *
- * Two consequences, both deliberate and both load-bearing elsewhere:
- *
- * 1. **The two hand clusters get a SYMMETRIC inset again.** `.hud-combat-hands`'s right inset was
- *    widened to `combatHandsRightInsetPx()` (`combatHandConfig.ts`) so the viewer's fan would sit
- *    beside a panel occupying the right corner; with the panel centred again there is no reason for
- *    the right side to differ from the left, so both fans now get the same
- *    `COMBAT_HANDS_EDGE_PADDING_PX` inset (`CombatHands.tsx`) and `combatHandsRightInsetPx()` is
- *    deleted.
- * 2. **The panel's width is STILL genuinely BOUNDED**, not merely "usually about this wide" — this
- *    did not revert. `combatHandConfig.ts`'s fan budget reserves `COMBAT_COMMANDS_RESERVE_PX` (360)
- *    for this box at the viewport's CENTRE again (a `centerClearBudget`, not the corner round's
- *    `sideBySideBudget`), and `max-width: min(60vw, 360px)` with `box-sizing: border-box` is still
- *    what makes 360 the panel's true maximum OUTER width, at any viewport, for any status sentence
- *    (the status line already ellipsizes). `combatHandConfig.test.ts` asserts this rule still says
- *    so — the same mirrored-literal-with-a-test discipline the rest of this pair already uses.
- *
- * ## Mobile — much narrower, horizontally only (this task, hazard H6)
- *
- * [Live feedback — *"On mobile device (in the combat ui), the buttonarea needs to be much smaller
- * (horizontally)."*] The one licensed width gate this iteration, `PHONE_MEDIA_QUERY`
- * (`hud/common/phoneViewport.ts`), spelled VERBATIM below (`phoneViewport.test.ts` enforces the exact
- * string). Only `min-width`/`max-width` change under it — never `bottom`/`left`/`transform`, so the
- * panel's vertical position and horizontal centring are identical on a phone, just narrower. At the
- * 1280×720 desktop reference this rule never matches (1280 > 767.98 and 720 > 479.98), so nothing
- * here changes desktop behaviour (hazard H8).
- */
-
-.hud-combat__commands {
-  position: absolute;
-  /* Centred horizontally between the two hand clusters, low — just above the viewport's own bottom
-     edge. See the CORRECTION block above for why this is neither prior round's position. */
-  left: 50%;
-  bottom: 12px;
-  transform: translateX(-50%);
+/* Bottom centre, between the two hands. Its width is what the hands leave free. */
+.combat-commands {
   z-index: 2;
-  pointer-events: auto;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
-  /* `border-box` so `min-width`/`max-width` bound the panel's OUTER box — which is what
-     `combatHandConfig.ts`'s reserve is measured against. */
   box-sizing: border-box;
-  min-width: 260px;
-  max-width: min(60vw, 360px);
-  background: rgba(18, 22, 28, 0.97);
-  border: 1px solid rgba(120, 140, 160, 0.4);
-  border-radius: 6px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
-  padding: 8px 10px;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--combat-hand-w));
+  pointer-events: auto;
 }
 
-/* [This task] Mobile — much smaller horizontally (the live ask above). `min-width` is lowered
-   alongside `max-width`: leaving the desktop 260px floor in place here would make the narrower
-   `max-width` inert (a `min-width` above `max-width` always wins), which is exactly the kind of
-   silent no-op this rule exists to avoid. Neither `bottom` nor `left`/`transform` is touched — the
-   panel stays centred and low, only its horizontal footprint shrinks. */
-@media (max-width: 767.98px), (max-height: 479.98px) {
-  .hud-combat__commands {
-    min-width: 140px;
-    max-width: min(40vw, 170px);
-  }
-}
-
-.hud-combat-commands__status {
-  color: #e8edf2;
-  font: 13px/1.4 system-ui, sans-serif;
-  font-weight: 600;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.hud-combat-commands__confirm {
-  display: block;
-  width: 100%;
+.combat-commands__bar,
+.combat-commands__choices {
   box-sizing: border-box;
-  text-align: center;
-  background: rgba(90, 130, 170, 0.35);
-  color: #e8edf2;
-  border: 1px solid rgba(120, 140, 160, 0.4);
-  border-radius: 4px;
-  padding: 8px 12px;
-  font: 12px/1.4 system-ui, sans-serif;
+  background: var(--plate);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+}
+
+.combat-commands__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  min-height: 44px;
+  padding: 8px 8px 8px 16px;
+}
+
+.combat-commands__bar--act,
+.combat-commands__choices {
+  border-color: var(--act);
+}
+
+.combat-commands__text {
+  min-width: 0;
+}
+
+.combat-commands__text:only-child {
+  padding-right: 8px;
+}
+
+.combat-commands__title {
+  font: 600 var(--fs-17) / 1.25 var(--font-display);
+}
+
+.combat-commands__sub {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  line-height: 1.35;
+}
+
+.combat-commands__buttons {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.combat-commands__button {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 6px 16px;
+  color: var(--text);
+  background: var(--plate-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  font: 600 var(--fs-15) / 1.2 var(--font-display);
   cursor: pointer;
 }
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
-@media (hover: hover) {
-  .hud-combat-commands__confirm:hover:not(:disabled) {
-    background: rgba(90, 130, 170, 0.55);
-  }
-}
-.hud-combat-commands__confirm:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+
+.combat-commands__button--primary:not(:disabled) {
+  color: var(--on-act);
+  background: var(--act);
+  border-color: transparent;
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
 }
 
-.hud-combat-commands__reason {
-  color: #f0a860;
-  font: 11px/1.4 system-ui, sans-serif;
-  text-align: center;
+.combat-commands__button:disabled {
+  color: var(--text-muted);
+  border-color: var(--line);
+  cursor: default;
 }
 
-.hud-combat-commands__resolve-count {
-  color: #9fd0ff;
-  font: 12px/1.4 system-ui, sans-serif;
-  text-align: center;
+.combat-commands__button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -4px;
 }
 
-/*
- * [Iteration 10, S.3] Step 2's Pass button, the waiting line, and the stall banner.
- *
- * All three sit INSIDE `.hud-combat__commands`, which is already `position: absolute` and takes no
- * flex flow space — nothing below adds a band, changes a band height, or touches
- * `--combat-hands-h` (H7; `combatLayout.ts`/`combatSceneLayout.ts` stay frozen; this file does not
- * read that token at all any more, regardless of which edge or centre position it currently sits
- * at). The panel's own `max-width: min(60vw, 360px)` (narrower still on a phone) still bounds the
- * banner, and the list wraps inside it.
- */
 
-/* The Pass button reuses the Confirm skin verbatim — same affordance, same weight, one step
- * earlier. It is never rendered disabled: it exists only while `legal` offers the command. */
-.hud-combat-commands__pass {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  text-align: center;
-  background: rgba(90, 130, 170, 0.35);
-  color: #e8edf2;
-  border: 1px solid rgba(120, 140, 160, 0.4);
-  border-radius: 4px;
-  padding: 8px 12px;
-  font: 12px/1.4 system-ui, sans-serif;
-  cursor: pointer;
-}
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
-@media (hover: hover) {
-  .hud-combat-commands__pass:hover {
-    background: rgba(90, 130, 170, 0.55);
-  }
-}
-
-/* "Waiting for the Attacker (Tassadar)." — information, dimmer than an affordance. */
-.hud-combat-commands__waiting {
-  color: #9aa8b6;
-  font: 11px/1.4 system-ui, sans-serif;
-  text-align: center;
-}
-
-/* The decision panel: battle decisions with no in-scene gesture, one button per server-offered
- * candidate. Warm border, like `__reason`, because it asks the player for something. */
-.hud-combat-commands__decisions {
+.combat-commands__choices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 45dvh;
+  padding: 10px;
+  overflow-y: auto;
   touch-action: pan-y;
+}
+
+.combat-commands__choice {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  border: 1px solid rgba(240, 168, 96, 0.45);
-  border-radius: 4px;
-  background: rgba(240, 168, 96, 0.08);
-  padding: 6px 8px;
-  max-height: 40vh;
-  overflow-y: auto;
 }
 
-.hud-combat-commands__decision {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.hud-combat-commands__decision-title {
-  color: #f0a860;
-  font: 11px/1.4 system-ui, sans-serif;
-  font-weight: 600;
-}
-
-.hud-combat-commands__decision-option {
-  min-height: 32px;
-  padding: 4px 10px;
-  border: 1px solid rgba(232, 237, 242, 0.35);
-  border-radius: 4px;
-  background: rgba(20, 28, 38, 0.9);
-  color: #e8edf2;
-  font: 12px/1.3 system-ui, sans-serif;
+.combat-commands__option {
+  font: 500 var(--fs-14) / 1.3 var(--font-text);
   text-align: left;
-  cursor: pointer;
 }
 
-.hud-combat-commands__decision-option:hover,
-.hud-combat-commands__decision-option:focus-visible {
-  border-color: #f0a860;
-  background: rgba(240, 168, 96, 0.18);
-}
-
-/*
- * [this task] The terminal-latch state — a concluded battle offers exactly one affordance. Reuses
- * the Confirm/Pass skin verbatim (same weight, same "the one thing to do here" affordance), never a
- * warm/`__reason`-style treatment: leaving is not a problem being reported, it is the ordinary exit.
- */
-.hud-combat-commands__leave {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  text-align: center;
-  background: rgba(90, 130, 170, 0.35);
-  color: #e8edf2;
-  border: 1px solid rgba(120, 140, 160, 0.4);
-  border-radius: 4px;
-  padding: 8px 12px;
-  font: 12px/1.4 system-ui, sans-serif;
-  cursor: pointer;
-}
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
 @media (hover: hover) {
-  .hud-combat-commands__leave:hover {
-    background: rgba(90, 130, 170, 0.55);
+  .combat-commands__button:not(:disabled):hover {
+    background: var(--plate-hover);
+  }
+
+  .combat-commands__button--primary:not(:disabled):hover {
+    background: color-mix(in srgb, var(--act) 85%, #fff);
   }
 }
 
-/*
- * [start-of-battle abilities task] Step 2's Confirm/Cancel pair, and the hint beside Pass.
- *
- * The TILES are one component over (`CombatStartOfBattleAbilities.tsx` / `.css`); this bar owns
- * only the two buttons that act on whichever tile is selected — the maintainer's own division:
- * *"The button area should only be used for Cancel / Confirm (if there are cards to choose / a card
- * is selected)."*
- *
- * Both sit INSIDE `.hud-combat__commands`, which is already `position: absolute` and takes no flex
- * flow space, so nothing here adds a band, changes a band height or touches `--combat-hands-h`
- * (H7). The panel's own `max-width: min(60vw, 360px)` — narrower still on a phone, unchanged by
- * this task — still bounds them.
- *
- * `__ability-confirm` gets its OWN class rather than reusing `__confirm`, even though it wears the
- * identical skin: the two can never be on screen together (`showConfirm` is the three confirm
- * STEPS, and step 2 is not one of them), so sharing a class would cost nothing at runtime — but it
- * would make every test and every future reader ask "which Confirm is this?" of a selector that
- * cannot answer. The skin is duplicated, the identity is not.
- */
-.hud-combat-commands__ability-confirm {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  text-align: center;
-  background: rgba(90, 130, 170, 0.35);
-  color: #e8edf2;
-  border: 1px solid rgba(120, 140, 160, 0.4);
-  border-radius: 4px;
-  padding: 8px 12px;
-  font: 12px/1.4 system-ui, sans-serif;
-  cursor: pointer;
-}
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
-@media (hover: hover) {
-  .hud-combat-commands__ability-confirm:hover {
-    background: rgba(90, 130, 170, 0.55);
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .combat-commands {
+    gap: 4px;
+    /* The hand's corner is padding of the row there. */
+    max-width: 100%;
   }
-}
 
-/* Cancel is a secondary action — the same shape and size as Confirm (it must be as easy to hit on a
-   phone) but visually quieter, so the pair reads as "do it / back out" rather than two equals. */
-.hud-combat-commands__ability-cancel {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  text-align: center;
-  background: rgba(60, 68, 78, 0.5);
-  color: #cdd6e0;
-  border: 1px solid rgba(120, 140, 160, 0.3);
-  border-radius: 4px;
-  padding: 8px 12px;
-  font: 12px/1.4 system-ui, sans-serif;
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .hud-combat-commands__ability-cancel:hover {
-    background: rgba(80, 90, 102, 0.6);
+  .combat-commands__bar {
+    gap: 6px 10px;
+    padding: 5px 5px 5px 10px;
   }
-}
 
-/* "Or select one of the 3 cards above to use its ability." — information, dimmer than an
-   affordance, same weight as the waiting line it sits beside in the same panel. Rendered only while
-   Pass is showing AND something is on offer, so it never describes an empty screen. */
-.hud-combat-commands__hint {
-  color: #9aa8b6;
-  font: 11px/1.4 system-ui, sans-serif;
-  text-align: center;
+  .combat-commands__title {
+    line-height: 1.2;
+  }
+
+  .combat-commands__sub {
+    line-height: 1.25;
+  }
+
+  .combat-commands__button {
+    padding: 4px 12px;
+  }
 }

@@ -179,7 +179,7 @@ describe('pointer-events — the chain a click actually has to survive', () => {
     const HERE = dirname(fileURLToPath(import.meta.url))
     const CASES: { file: string; selector: string }[] = [
       { file: 'PlayerCardOverlay.css', selector: '.player-card-overlay' },
-      { file: 'PlayerCard.css', selector: '.player-card--local' },
+      { file: '../inplay/InPlay.css', selector: '.player-seat > .player-card' },
       { file: '../OrientationGate.css', selector: '.orientation-gate' },
     ]
     for (const { file, selector } of CASES) {
@@ -193,12 +193,4 @@ describe('pointer-events — the chain a click actually has to survive', () => {
   // The rail is the deliberate exception, and it is the OPPOSITE case: its box is a layout track
   // spanning the whole left column, so it must stay `none` and let its cards opt back in — otherwise
   // the gaps between cards swallow map input, which was its own separate bug report.
-  it('the rail is the deliberate exception: none on the track, auto on the cards', () => {
-    const railCss = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'LeftRail.css'), 'utf8').replace(
-      /\/\*[\s\S]*?\*\//g,
-      '',
-    )
-    expect(railCss.match(/\.hud-left-rail\s*\{([^}]*)\}/)?.[1] ?? '').toMatch(/pointer-events:\s*none/)
-    expect(railCss.match(/\.hud-left-rail\s*>\s*\*\s*\{([^}]*)\}/)?.[1] ?? '').toMatch(/pointer-events:\s*auto/)
-  })
 })

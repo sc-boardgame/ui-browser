@@ -269,3 +269,11 @@ export function dropPositionInRect(
   if (x < 0 || x > 1 || y < 0 || y > 1) return null
   return { x, y }
 }
+
+/** Where a tapped item lands: the first spot of a loose 6 by 2 grid that nothing is standing on. */
+export function freeStagingSpot(items: readonly Pick<PlacedItem, 'x' | 'y'>[]): { x: number; y: number } {
+  const spots = [0.32, 0.72].flatMap((y) => [0, 1, 2, 3, 4, 5].map((i) => ({ x: 0.1 + i * 0.16, y })))
+  const taken = (s: { x: number; y: number }) =>
+    items.some((it) => Math.abs(it.x - s.x) < 0.1 && Math.abs(it.y - s.y) < 0.22)
+  return spots.find((s) => !taken(s)) ?? spots[items.length % spots.length]!
+}

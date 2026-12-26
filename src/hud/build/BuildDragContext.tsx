@@ -53,12 +53,14 @@
 import { useCallback, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useBuildStore } from './buildStore'
-import { dropPositionInRect } from './buildComposition'
+import { dropPositionInRect, freeStagingSpot } from './buildComposition'
 import { getStagingDropRect } from './stagingDropTarget'
 import { cancelPlacementDrag, releasePlacementDrag, trackPlacementGround } from './placementDrag'
 import { ADOPT_FIRST_POINTER_ID, beginPointerSession } from '../common/dnd/pointerSession'
 import { BuildDragContext } from './buildDragApi'
 import type { BuildDragPayload } from './buildDragApi'
+
+const TAP_TRAVEL_PX = 8
 
 function moveGhostTo(el: HTMLDivElement | null, clientX: number, clientY: number): void {
   if (!el) return
@@ -73,6 +75,25 @@ export function BuildDragProvider({ children }: { children: ReactNode }) {
   // listeners) AND mirrored to state only for the discrete ghost label/color render.
   const payloadRef = useRef<BuildDragPayload | null>(null)
   const [ghost, setGhost] = useState<BuildDragPayload | null>(null)
+
+  const place = useCallback(
+    (item: BuildDragPayload, at: { x: number; y: number }) =>
+      addItem(
+        item.kind,
+        item.unitDefId,
+        at.x,
+        at.y,
+        item.buildingDefId,
+        item.moduleDefId,
+        item.technologyId,
+        item.technologyCardId,
+      ),
+    [addItem],
+  )
+  const addToStaging = useCallback(
+    (item: BuildDragPayload) => place(item, freeStagingSpot(useBuildStore.getState().items)),
+    [place],
+  )
 
   const startDrag = useCallback(
     (payload: BuildDragPayload, clientX: number, clientY: number) => {
@@ -104,17 +125,14 @@ export function BuildDragProvider({ children }: { children: ReactNode }) {
         const rect = getStagingDropRect()
         if (!rect) return // no parking modal mounted → snap-back
         const pos = dropPositionInRect(rect, ev.clientX, ev.clientY)
-        if (!pos) return // released outside the parking area → snap-back
-        addItem(
-          active.kind,
-          active.unitDefId,
-          pos.x,
-          pos.y,
-          active.buildingDefId,
-          active.moduleDefId,
-          active.technologyId,
-          active.technologyCardId,
-        )
+        if (!pos) {
+          // A press that never went anywhere is a tap, which adds the item. Any other release
+          // outside the staging puts it back.
+          // A technology card is the exception: tapping it opens it to read.
+          if (active.kind !== 'technology' && Math.hypot(ev.clientX - clientX, ev.clientY - clientY) <= TAP_TRAVEL_PX) addToStaging(active)
+          return
+        }
+        place(active, pos)
       }
       // [Iteration 13, M2 — doc 02 §4.3, hazard H3] The abort path. Note what it shares with `onUp`
       // (the ghost teardown, which is pure presentation) and what it does not: no
@@ -130,11 +148,11 @@ export function BuildDragProvider({ children }: { children: ReactNode }) {
       }
       beginPointerSession(document.body, ADOPT_FIRST_POINTER_ID, { onMove, onUp, onCancel })
     },
-    [addItem],
+    [place, addToStaging],
   )
 
   return (
-    <BuildDragContext.Provider value={{ startDrag }}>
+    <BuildDragContext.Provider value={{ startDrag, addToStaging }}>
       {children}
       {dragging && ghost && ghost.target === 'toStaging' && (
         <div ref={ghostRef} className="build-drag-ghost" aria-hidden="true">

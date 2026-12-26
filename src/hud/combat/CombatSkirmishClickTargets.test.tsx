@@ -39,6 +39,9 @@ import { useLiveStore } from '../../live/liveStore'
 import { setLiveSession } from '../../live/sessionRegistry'
 import type { Command } from 'sc-console/core'
 
+/** An aspect wide enough that nothing has to move closer together. */
+const ROOMY = 8
+
 const ATTACKER = 'p-attacker'
 const DEFENDER = 'p-defender'
 
@@ -83,7 +86,7 @@ function tableFor(s: CombatState): CombatSlotTable {
     supportCounts.viewer.push(bySide.viewer.length)
     supportCounts.opponent.push(bySide.opponent.length)
   }
-  return combatSlots({ rowCount, supportCounts })
+  return combatSlots({ rowCount, supportCounts }, ROOMY)
 }
 
 /** The bounding box a correct implementation must reproduce for `row` — computed independently from
@@ -414,7 +417,7 @@ describe('the hot-seat seam, flipped (doc 09 §4.3 item 1 — pre-tested here)',
     }
     act(() => freshStore.setState(s))
 
-    const freshTable = freshCombatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const freshTable = freshCombatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     act(() => {
       root = createRoot(container)
       root.render(<FreshComponent table={freshTable} />)
@@ -449,7 +452,7 @@ describe('the hot-seat seam, flipped (doc 09 §4.3 item 1 — pre-tested here)',
     }
     act(() => freshStore.setState(s))
 
-    const freshTable = freshCombatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const freshTable = freshCombatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     act(() => {
       root = createRoot(container)
       root.render(<FreshComponent table={freshTable} />)

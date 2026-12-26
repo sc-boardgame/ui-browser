@@ -97,8 +97,7 @@ export function CombatRetreatNotice() {
     <div className="hud-combat__retreat-notice" role="status">
       <p className="hud-combat-retreat-notice__title">{retreatSentence(requiredCount)}</p>
       <p className="hud-combat-retreat-notice__hint">
-        Drag your units on the board into the area you want them to retreat to. The combat window is
-        waiting behind it and comes back when the battle ends.
+        Drag each unit on the map into a neighbouring area. The battle comes back afterwards.
       </p>
     </div>
   )

@@ -44,6 +44,7 @@ import { InPlayToggle } from './InPlayToggle'
 import { inPlayPanelCardWidthPx } from './inPlaySizes'
 import { registerCardDropZone, useCardDropHoverStore } from './cardDropZones'
 import { useInPlayPanelStore } from './inPlayPanelStore'
+import { useBuildStore } from '../build/buildStore'
 import { getInPlayAnchor, inPlayCount, registerInPlayAnchor } from './inPlayAnchors'
 import './InPlay.css'
 
@@ -80,150 +81,57 @@ export function PlayerInPlayToggle({
   )
 }
 
-/**
- * The box of a player card's BODY (the framed panel, below the hero icon that overhangs its top) —
- * what a tab lines up with: same top, same height, flush against its right edge. Measured, because
- * the body's offset depends on the card's container-query sizing (`PlayerCard.css`), and kept in
- * step with every resize of the card. `null` until the card is mounted.
- */
-function useCardBodyBox(getBody: () => HTMLElement | null): DOMRect | null {
-  const [box, setBox] = useState<DOMRect | null>(null)
-  useLayoutEffect(() => {
-    const body = getBody()
-    if (!body) return
-    const measure = () => {
-      const r = body.getBoundingClientRect()
-      setBox((prev) =>
-        prev && prev.top === r.top && prev.left === r.left && prev.width === r.width && prev.height === r.height
-          ? prev
-          : r,
-      )
-    }
-    measure()
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
-    ro?.observe(body)
-    window.addEventListener('resize', measure)
-    window.addEventListener('scroll', measure, true)
-    return () => {
-      ro?.disconnect()
-      window.removeEventListener('resize', measure)
-      window.removeEventListener('scroll', measure, true)
-    }
-  })
-  return box
-}
-
-/**
- * Where the viewer's own tab sits RELATIVE TO THE LOCAL CARD: how far right of the card's left edge
- * the body ends (`dx`), how far above the card's bottom edge the body ends (`dy`), and the body's
- * height. All three are differences between two boxes of the same fixed card, so they survive the
- * card moving on screen; they change only when the card or its body changes size, which a
- * `ResizeObserver` reports. `null` until the card is laid out (or while it has no size).
- */
-interface LocalTabOffsets {
-  dx: number
-  dy: number
-  height: number
-}
-
-function useLocalCardOffsets(): LocalTabOffsets | null {
-  const [offsets, setOffsets] = useState<LocalTabOffsets | null>(null)
-  useLayoutEffect(() => {
-    const card = document.querySelector<HTMLElement>('.player-card--local')
-    const body = card?.querySelector<HTMLElement>('.player-card__body') ?? null
-    if (!card || !body) return
-    const measure = () => {
-      const c = card.getBoundingClientRect()
-      const b = body.getBoundingClientRect()
-      // A card with no box (detached, or not laid out yet) says nothing; the CSS fallback places
-      // the tab until it does.
-      const next =
-        b.width === 0 || b.height === 0
-          ? null
-          : { dx: b.right - c.left, dy: c.bottom - b.bottom, height: b.height }
-      setOffsets((prev) =>
-        prev === next ||
-        (prev && next && prev.dx === next.dx && prev.dy === next.dy && prev.height === next.height)
-          ? prev
-          : next,
-      )
-    }
-    measure()
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
-    ro?.observe(card)
-    ro?.observe(body)
-    window.addEventListener('resize', measure)
-    return () => {
-      ro?.disconnect()
-      window.removeEventListener('resize', measure)
-    }
-  })
-  return offsets
-}
-
-/**
- * The viewer's own tab, flush against the bottom-left card's body; it is its own panel anchor.
- *
- * sc-boardgame/ui-browser#106: the tab used to be placed at the body's measured SCREEN position
- * (`top`/`left` in px), re-measured on resize, scroll and body resizes. Anything that moved the
- * fixed card without resizing its body left the tab at a stale spot — on an iPhone, rotating into
- * landscape measures while Safari is still mid-rotation, which put the tab below the bottom of the
- * screen until something (opening the console, whose log scrolls) happened to re-measure. Now the
- * tab is anchored in CSS to the same corner the card is (`.player-seat__toggle--local`), and only
- * its offsets from that corner are measured — those cannot go stale when the card moves.
- */
-export function LocalInPlayToggle({ player }: { player: PlayerSummary }) {
-  const ref = useRef<HTMLDivElement | null>(null)
-  const empty = inPlayCount(player) === 0
-  const offsets = useLocalCardOffsets()
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    return registerInPlayAnchor(player.id, el)
-  }, [player.id, empty])
-  if (empty) return null
+/** The tab beside your own card that opens and closes the Inventory. Pressing the card does the
+ *  same; the tab is what tells you so. */
+function InventoryTab() {
+  const open = useBuildStore((s) => s.open)
   return (
-    <div
-      ref={ref}
-      className="player-seat__toggle--local"
-      style={
-        offsets
-          ? ({
-              '--inplay-local-dx': `${offsets.dx}px`,
-              '--inplay-local-dy': `${offsets.dy}px`,
-            } as CSSProperties)
-          : undefined
-      }
+    <button
+      type="button"
+      className={`inplay-toggle inplay-toggle--right${open ? ' inplay-toggle--open' : ''}`}
+      aria-expanded={open}
+      aria-label={open ? 'Close the Inventory' : 'Open the Inventory'}
+      title="Inventory"
+      onClick={() => {
+        const { closeOverlay, openOverlay } = useBuildStore.getState()
+        if (open) closeOverlay()
+        else openOverlay()
+      }}
     >
-      <PlayerInPlayToggle
-        player={player}
-        style={offsets ? { height: offsets.height, minHeight: 0 } : undefined}
-      />
-    </div>
+      <svg className="inplay-toggle__glyph" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 8l8-4 8 4v9l-8 4-8-4z" />
+        <path d="M4 8l8 4 8-4M12 12v9" />
+      </svg>
+    </button>
   )
 }
 
-/** One opponent's rail seat: their card with the in-play tab beside it, lined up with the card's body. */
-export function PlayerSeat({ player, children }: { player: PlayerSummary; children: React.ReactNode }) {
+/** One player's card with its tabs beside it. The in-play panel opens next to this seat. */
+export function PlayerSeat({
+  player,
+  local = false,
+  children,
+}: {
+  player: PlayerSummary
+  local?: boolean
+  children: React.ReactNode
+}) {
   const ref = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     const el = ref.current
     if (!el) return
     return registerInPlayAnchor(player.id, el)
   }, [player.id])
-  const body = useCardBodyBox(() => ref.current?.querySelector<HTMLElement>('.player-card__body') ?? null)
-  const seatTop = ref.current?.getBoundingClientRect().top
-  const tabStyle: CSSProperties | undefined =
-    body && seatTop !== undefined ? { marginTop: body.top - seatTop, height: body.height, minHeight: 0 } : undefined
   return (
-    <div ref={ref} className="player-seat">
+    <div ref={ref} className={`player-seat${local ? ' player-seat--local' : ''}`}>
       {children}
-      <PlayerInPlayToggle player={player} className="player-seat__toggle" style={tabStyle} />
+      <div className="player-seat__tabs">
+        {local && <InventoryTab />}
+        <PlayerInPlayToggle player={player} />
+      </div>
     </div>
   )
 }
-
-// ── held units ──────────────────────────────────────────────────────────────────────────────────
 
 function heldLabel(held: CardHeldUnits, unitName: (id: string) => string): string {
   return held.units.map((u) => `${u.count}× ${unitName(u.unitDefId)}`).join(', ')

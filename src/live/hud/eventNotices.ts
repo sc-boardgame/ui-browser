@@ -65,12 +65,14 @@ export interface EventNotice {
   /** The formatted, human-readable line — `formatEvent`'s output, the same text the console's event
    *  feed shows. Formatting happens at the push site, so this module needs no catalog or viewer. */
   text: string
+  /** Whose event it is, for the faction badge. */
+  player: string | null
 }
 
 interface EventNoticeStore {
   /** Newest FIRST. See this file's header. */
   notices: EventNotice[]
-  push: (text: string) => void
+  push: (text: string, player?: string | null) => void
   dismiss: (id: number) => void
   /** Drops everything — used when the feed is reset (a new game/connection), so notices from the
    *  old one cannot outlive it on screen. */
@@ -81,8 +83,8 @@ let nextId = 1
 
 export const useEventNoticeStore = create<EventNoticeStore>((set) => ({
   notices: [],
-  push: (text) =>
-    set((s) => ({ notices: [{ id: nextId++, text }, ...s.notices].slice(0, MAX_NOTICES) })),
+  push: (text, player = null) =>
+    set((s) => ({ notices: [{ id: nextId++, text, player }, ...s.notices].slice(0, MAX_NOTICES) })),
   dismiss: (id) => set((s) => ({ notices: s.notices.filter((n) => n.id !== id) })),
   clear: () => set({ notices: [] }),
 }))

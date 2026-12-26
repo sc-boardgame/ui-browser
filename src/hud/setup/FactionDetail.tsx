@@ -1,30 +1,24 @@
 /**
- * FactionDetail — the Setup picker's right-hand pane: everything about the ONE faction the roster
- * points at, at a size that is actually readable. Portrait, leader, race, blurb, the faction
- * ability, and then the thing that differs by ruleset:
- *  - base game: the Faction Sheet's starting forces (`Catalog.startingForces`, `GAL-BG-140`/`150`);
- *  - Brood War: the faction's three Stage I Leadership cards — the real scanned faces, through
- *    `LeadershipCard`/`<Card>` (hover one to read it, or hold it on a touchscreen: the enlarged
- *    card then stays put until the next tap — `LeadershipCard.tsx`'s header) — `Catalog.leadershipCards`,
- *    `LEAD-BW-060`: the starting forces are printed on the card chosen later, so the sheet's line
- *    would be a lie here and is not shown.
- * PURE PRESENTATION — `model` is `factionPickerModel.ts`'s, the deck is `leadershipDeckModel.ts`'s,
- * the button label is `factionPickerFlow.ts`'s; this file decides nothing.
- *
- * The primary button is the commit ("Play as <Leader>"). Pointing at a tile and pressing this
- * button are the two deliberate steps — there is no further confirm dialog: choosing a faction is
- * irreversible, and the two-step (pick, then press a button that names what it does) IS the
- * confirmation, the pattern every lobby screen uses.
+ * Everything about the one faction the roster points at: leader, ability, and either the base
+ * game's starting forces or, in Brood War, its Stage I Leadership cards (the forces are printed
+ * on the card chosen later).
  */
 import type { CSSProperties } from 'react'
 import type { Catalog } from '../../engine/types'
 import type { FactionCardModel } from './factionPickerModel'
-import { factionActionLabel } from './factionPickerFlow'
 import { leadershipDeck } from './leadershipDeckModel'
 import { LeadershipCard } from './LeadershipCard'
 
 function raceLabel(race: string): string {
   return race.charAt(0).toUpperCase() + race.slice(1)
+}
+
+/** Ability copy reads "Name — effect"; the name is set bold on its own. */
+function splitAbility(ability: string): [string | null, string] {
+  const at = ability.indexOf(' — ')
+  if (at < 0) return [null, ability]
+  const text = ability.slice(at + 3)
+  return [ability.slice(0, at), text.charAt(0).toUpperCase() + text.slice(1)]
 }
 
 export interface FactionDetailProps {
@@ -33,11 +27,6 @@ export interface FactionDetailProps {
   broodWar: boolean
   /** Rendered width of one preview card (`leadershipCardSizes.ts`), computed by the caller. */
   previewCardWidth: number
-  myTurn: boolean
-  localPlayerId: string
-  /** True while this faction's own submit is in flight — disables the button against a double tap. */
-  submitting: boolean
-  onChoose: () => void
 }
 
 export function FactionDetail({
@@ -45,58 +34,33 @@ export function FactionDetail({
   catalog,
   broodWar,
   previewCardWidth,
-  myTurn,
-  localPlayerId,
-  submitting,
-  onChoose,
 }: FactionDetailProps) {
-  const canChoose = model.choosable && myTurn && !submitting
   const deck = broodWar ? leadershipDeck(catalog, model.faction, 'I') : undefined
-  const takenLine =
-    model.takenBy === undefined
-      ? undefined
-      : model.takenBy === localPlayerId
-        ? 'Your faction'
-        : `Taken by ${model.takenBy}`
+  const [abilityName, abilityText] = splitAbility(model.ability)
 
   return (
     <section
-      className={`faction-detail${model.takenBy !== undefined ? ' faction-detail--taken' : ''}`}
+      className="faction-detail"
       style={{ '--faction-detail-accent': model.accent } as CSSProperties}
       aria-labelledby="faction-detail-title"
     >
-      <div className="faction-detail__hero">
-        <div className="faction-detail__portrait">
-          {model.portraitUrl ? (
-            <img src={model.portraitUrl} alt={model.leaderName} />
-          ) : (
-            <div className="faction-detail__portrait-placeholder">[PLACEHOLDER]</div>
-          )}
-        </div>
-        <div className="faction-detail__intro">
-          <p className="faction-detail__eyebrow">
-            <span>{raceLabel(model.race)}</span>
-            {takenLine && <span className="faction-detail__taken">{takenLine}</span>}
-          </p>
-          <h2 id="faction-detail-title" className="faction-detail__leader">
-            {model.leaderName}
-          </h2>
-          <p className="faction-detail__blurb">{model.blurb}</p>
-          <p className="faction-detail__ability">
-            <span className="faction-detail__ability-label">Faction ability</span>
-            {model.ability}
-          </p>
-        </div>
+      <div className="faction-detail__intro">
+        <h2 id="faction-detail-title" className="faction-detail__leader">
+          {model.leaderName}
+        </h2>
+        <p className="faction-detail__race">{raceLabel(model.race)}</p>
+        <p className="faction-detail__blurb">{model.blurb}</p>
+        <p className="faction-detail__ability">
+          {abilityName && <b>{abilityName}.</b>} {abilityText}
+        </p>
       </div>
-
       <div className="faction-detail__section">
         {broodWar ? (
           <>
             <h3 className="faction-detail__section-title">Stage I Leadership cards</h3>
             <p className="faction-detail__section-note">
-              Brood War: your starting forces are printed on the Stage I card you choose once every
-              faction is picked. Hover a card to read it, or press and hold — it stays open until
-              you tap anywhere else.
+              You choose one of these after everyone has a faction. Hover over a card, or press and
+              hold it, to read it.
             </p>
             {deck === undefined ? (
               <p className="faction-detail__unavailable">Leadership cards unavailable</p>
@@ -148,16 +112,6 @@ export function FactionDetail({
         )}
       </div>
 
-      <div className="faction-detail__actions">
-        <button
-          type="button"
-          className="faction-picker__action"
-          disabled={!canChoose}
-          onClick={canChoose ? onChoose : undefined}
-        >
-          {submitting ? 'Choosing…' : factionActionLabel(model, myTurn)}
-        </button>
-      </div>
     </section>
   )
 }

@@ -1,0 +1,25 @@
+.combat-modules {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.combat-modules__img {
+  display: block;
+  width: auto;
+  height: 34px;
+  max-width: 48px;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+
+.combat-modules__fallback {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .combat-modules__img {
+    height: 28px;
+  }
+}

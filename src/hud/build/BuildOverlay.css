@@ -1,68 +1,93 @@
-/**
- * Styling for the two coordinated build modals (BuildingModal + StagingModal), their
- * draggable 3D tiles (ModelTile), and the floating drag ghost (BuildDragContext). Reuses the
- * shared modal chrome's dark/teal palette (see Modal.css) so it reads as one system.
- */
+/* The Build screen: the staging (top centre), the Inventory (right), and what is dragged between them. */
 
-/* ---- shared bits ---- */
+/* --- shared chrome ------------------------------------------------------------------------------ */
 
-/* ─────────────────────────────────────────────────────────────────────────────────────────────
-   TYPE SCALE (maintainer, live device): *"The 'Next step' button in the building ui appears too
-   large on mobile device taking away too much space. Also the headlines for the different building
-   sections (eg. 'Buildings', 'Modules', 'Base', 'Units', 'Spawning Pool', ...) are way too large."*
+.build-modal,
+.staging-modal {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  padding-inline: max(0px, calc(8px - var(--space-2)));
+  color: var(--text);
+  font-size: var(--fs-14);
+}
 
-   Every `font-size` in this file was a BARE px value — this stylesheet was never swept when
-   Iteration 13 introduced `--ui-scale`/`--ui-font-scale`. M8 scaled this overlay's grid TRACKS and
-   canvas heights and stopped there, so on a phone every box shrank around type that did not: a
-   15px panel title and an 11px uppercase section heading inside an Inventory content box that is
-   ~86px wide at 393x852. The headings were not large in absolute terms; they were large relative
-   to everything else, which is exactly what the report describes.
+.build-modal__title,
+.staging-modal__title {
+  margin: 0;
+  font: 600 var(--fs-17) / 1.2 var(--font-display);
+  color: var(--text);
+}
 
-   All 26 of them now read `calc(Npx * var(--ui-font-scale))`, per doc 03 §2.3: TYPE takes
-   `--ui-font-scale` (floored at 0.85 so text stays legible), never `--ui-scale` (floored at 0.5)
-   directly. Box geometry — the button paddings below — takes `--ui-scale`, because a button's
-   padding is geometry, not type. Both are exactly `1` at >=1280x720, so every value in this file
-   resolves to its shipped px on desktop (hazard H8) and `BuildOverlay.tileOverflow.test.ts`
-   asserts that rather than assuming it.
-   ───────────────────────────────────────────────────────────────────────────────────────────── */
+.build-modal__title {
+  min-height: calc(var(--hud-modal-close-size) + 4px);
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
 
-/* ─────────────────────────────────────────────────────────────────────────────────────────────
-   ONE SCROLL CONTAINER FOR THE INVENTORY'S PAGES — and the chrome around it stays put.
+.build-modal__empty,
+.build-modal__hint-line,
+.build-modal__special-order-hint,
+.build-modal__next-step-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  line-height: 1.4;
+}
 
-   Two maintainer instructions, the second correcting the first pass at the first:
-     1. *"instead of having each individual section ('Buildings', 'Modules', 'Base') scrollable,
-        only make the entire Build page scrollable."*
-     2. *"This was wrong — now you made the entire page scrollable. However the 'Inventory',
-        'Build', 'Technology' headlines should remain fixed. Same for the 'Next step' and the page
-        cycle arrows."*
+.build-modal__empty {
+  grid-column: 1 / -1;
+}
 
-   The Inventory used to nest scrollers: each `.build-modal__units` section took `flex: 1 1 auto`
-   and its own grid owned a scroll, so the Buildings / Modules / Base page was three independent
-   scroll boxes stacked in a panel ~86px wide on a phone — each showing a sliver of its own list,
-   and the page itself unable to move. Instruction 1 is that.
+.build-modal__hint-line {
+  margin-bottom: var(--space-1);
+  flex-shrink: 0;
+}
 
-   Pass one put the scroll on `.build-modal`. That satisfied instruction 1 and broke something it
-   had not occurred to me to preserve: the titles, the page arrows and the Next-step button are
-   SIBLINGS of the pages inside that box, so they scrolled away with the content. Chrome stays put
-   by being OUTSIDE the scroller — which means the scroller cannot be the panel. It is
-   `.build-modal__page-scroll`, an element that wraps the pages and nothing else
-   (`BuildingModal.tsx`).
+.build-modal__special-order-hint {
+  margin: 0 0 8px;
+  color: var(--special);
+  flex-shrink: 0;
+}
 
-   Both axes, because both genuinely overflow: `pan-x pan-y` for the same reason M8 gave the grids
-   their own — `index.css` sets `#app-root { touch-action: none }`, so a scroll container that does
-   not opt back in is dead under a finger, and the Buildings (150px) and technology-card (100px)
-   tracks are wider than the panel's content box on a phone.
+/* --- the Inventory's pages ---------------------------------------------------------------------- */
 
-   `flex: 1 1 auto; min-height: 0` is what makes it the one flexible child of the panel's column:
-   the chrome above and below sizes to its content and this takes the rest. `min-height: 0` is not
-   ornamental — without it the automatic minimum size floors a flex item at its content height and
-   the box grows instead of scrolling, which is the classic way a nested flex scroller silently
-   does nothing.
+.build-modal__tabs {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+  margin: 6px 0 8px;
+}
 
-   ⚠ `.staging-modal` gets none of this: it is a fixed-height panel whose content is a drop canvas
-   plus a readout, it has no list to overflow, and a scroll container there would make the drop
-   target scrollable under a drag.
-   ───────────────────────────────────────────────────────────────────────────────────────────── */
+.build-modal__tab {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0 6px;
+  background: var(--plate-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font: 600 var(--fs-14) / 1.1 var(--font-display);
+  cursor: pointer;
+}
+
+.build-modal__tab[aria-selected='true'] {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--ground-raised);
+}
+
+.build-modal__tab:focus-visible,
+.build-model-tile:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: 1px;
+}
+
+/* The one scroller of the panel. */
 .build-modal__page-scroll {
   display: flex;
   flex-direction: column;
@@ -73,338 +98,73 @@
   touch-action: pan-x pan-y;
 }
 
-.build-modal,
-.staging-modal {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  color: #d6e2e0;
-  font-size: calc(12px * var(--ui-font-scale));
-}
-
-
-.build-modal__title,
-.staging-modal__title {
-  margin: 0 0 var(--space-2);
-  font-size: calc(15px * var(--ui-font-scale));
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: #eaf3f1;
-}
-
-/* [fix(hud): stale "Build" panel title] The Inventory's own primary heading — see the doc comment
-   on `BuildingModal`'s title block for why this is a NEW element rather than a rewrite of
-   `.build-modal__title`. Takes over `.build-modal__title`'s old visual weight verbatim (same
-   size/weight/tracking/colour) so the panel still reads with exactly one prominent heading; the
-   demoted `.build-modal__title--sub` below picks up `.build-modal__subtitle`'s existing small-caps
-   treatment rather than inventing a third heading style. */
-.build-modal__panel-title {
-  margin: 0 0 2px;
-  font-size: calc(15px * var(--ui-font-scale));
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: #eaf3f1;
-}
-
-.build-modal__title--sub {
-  margin: 0 0 var(--space-2);
-  font-size: calc(11px * var(--ui-font-scale));
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #9aa3b5;
-}
-
 .build-modal__subtitle {
   margin: 0 0 var(--space-1);
-  font-size: calc(11px * var(--ui-font-scale));
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #9aa3b5;
+  font: 600 var(--fs-15) / 1.3 var(--font-display);
+  color: var(--text);
 }
 
 .build-modal__divider {
   height: 1px;
   margin: var(--space-2) 0;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--line);
   flex-shrink: 0;
 }
 
-/* ---- building modal: top flat purchases ---- */
-
-/* [maintainer, live device — SECOND report on these two tiles] *"In the building ui, worker and
-   transport tiles still appear way too large on mobile device."*
-
-   "Still" is accurate, and the earlier fix was not wrong — it was incomplete, because it addressed
-   the ART and this is about the BOX. That pass scaled `.build-model-tile__canvas`'s height with
-   `--ui-scale`, so a worker's icon now draws at ~35px tall on a phone, the same height as a unit
-   tile's model. What it left alone is this grid: `1fr 1fr` gives each of the two tiles HALF the
-   Inventory panel, while every unit tile next to them sits in a `minmax(calc(78px * var(--ui-scale)),
-   1fr)` track. So the worker and transport tiles kept rendering as two wide slabs — bordered,
-   backgrounded, several times the width of the tiles directly below them — with a correctly-sized
-   icon marooned in the middle of each. Relative size is what a person sees, and by that measure
-   they were still way too large.
-
-   They now take the SAME track definition as `.build-modal__unit-grid` above, referenced rather
-   than restated, so the two grids cannot drift: a worker tile is a unit tile's size, on every
-   viewport, by construction.
-
-   ⚠ DESKTOP MOVES HERE, and it is the one place in this task where it does. At 1920x1080 the
-   Inventory's ~469.6px content box previously gave two ~231px tiles and now gives five ~87.5px
-   tracks, so the worker and transport tiles shrink to a unit tile's size there too and sit at the
-   start of a five-column row. That is a deliberate call, not an oversight: the alternative is a
-   width cap that only binds on small screens, i.e. two different layouts for the same two tiles,
-   which is precisely what this repo's mobile rule exists to avoid ("a phone gets the same UI,
-   smaller; it is never a different UI"). The maintainer reported the phone; the desktop rendering
-   was the same defect, less visible. Flagged in the commit message so it is a decision on the
-   record rather than a surprise. */
-.build-modal__flat {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(78px * var(--ui-scale)), 1fr));
-  gap: var(--space-2);
-  flex-shrink: 0;
-}
-
-/* ---- building modal: units section ---- */
-
-.build-modal__units {
-  display: flex;
-  flex-direction: column;
-  /* [maintainer] `flex: 1 1 auto; min-height: 0` made each section compete for the panel's height
-     and then scroll inside its share — three sections, three slivers. They size to their content
-     now and the panel scrolls past them. */
-  flex: 0 0 auto;
-}
-
-/* [Iteration 13, M8 — docs .../iteration13/03-scaling-and-fit.md §3 ("Inventory tile grid"), §5.2
-   step 3, milestone 04 §2 M8 done-when 7] `overflow-x: auto` is NEW, and it is this milestone's
-   horizontal-scroll guarantee. The track minimum below is a hard floor: at `--ui-scale: 0.5` the
-   Inventory panel's own content box is ~87px wide, which still holds one 78px unit track but NOT
-   the 150px buildings track (`--buildings` below) or the 100px technology-card track
-   (`--cards`) — so on a portrait phone those two pages genuinely overflow, and without this they
-   would be CLIPPED, which is the one thing doc 03's overflow policy forbids ("scroll on the axis
-   that overflows, never clip, never wrap into a different layout").
-
-   Precisely what changed, because it is easy to overstate: `overflow-x` was already USED as
-   `auto` here, not `visible` — CSS Overflow §3 says a computed `visible` on one axis beside a
-   non-`visible` value on the other becomes `auto`, and this rule has carried `overflow-y: auto`
-   since Iteration 6. So the box could already be scrolled by a MOUSE. What did not exist is the
-   `touch-action` below, and without it the swipe is dead on a phone: `index.css` sets
-   `#app-root { touch-action: none }` (M1/M3, hazard H2), which suppresses the browser's own
-   panning for every descendant that does not opt back in. This declaration is that opt-in, and it
-   is M8's under the Wave-1/Wave-2 boundary rule in milestone 04 §2 M3: *M3 owns `touch-action` on
-   EXISTING elements; the milestone that CREATES a scroll container owns the `touch-action` on the
-   container it created.* M8 created this element's horizontal scrolling, so the axis pair is
-   declared together here rather than split across two milestones — and `overflow-x: auto` is
-   spelled out beside it so the used value is stated rather than inferred.
-
-   `pan-x pan-y` (not `none`) because both axes must keep scrolling. The grid is not a drag
-   source — its TILES are, and each carries its own `touch-action: none` (`.build-model-tile`
-   below), which governs a touch that starts on a tile.
-
-   [Iteration 13, M8 continued — doc .../iteration13/03-scaling-and-fit.md §6.2, "`ModelTile` /
-   `ImageTile`": "the ~300px intrinsic min-width becomes `calc(300px * var(--ui-scale))`; the grid
-   gets `overflow: auto`."] The overflow above shipped; the scale did not — this track's `78px`
-   floor was still bare, so at `--ui-scale: 0.5` it did not shrink with everything else and the
-   step-1-before-step-2 policy (this doc's own intro: "1. Make it smaller. 2. If it still doesn't
-   fit, make it scroll.") was skipped for this surface. `calc(78px * var(--ui-scale))` closes that:
-   at `--ui-scale: 1` (desktop, hazard H8) it resolves to exactly `78px`, byte-identical to what
-   shipped; at `0.5` it resolves to `39px`, which fits inside the Inventory panel's ~86px content
-   box at 393×852 with room to spare. */
-.build-modal__unit-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(78px * var(--ui-scale)), 1fr));
-  gap: var(--space-2);
-  /* [maintainer] Was `overflow: auto` + `flex: 1 1 auto` — i.e. its own scroll box. The panel
-     scrolls now (see `.build-modal` above), so this grows to its natural height and hands the
-     overflow up. `align-content: start` stays: it is what keeps a short grid's rows at the top of
-     whatever height it ends up with, rather than spread down it. */
-  overflow: visible;
-  align-content: start;
-  padding-top: var(--space-1);
-  flex: 0 0 auto;
-}
-
-.build-modal__empty {
-  grid-column: 1 / -1;
-  color: #9aa3b5;
-  font-style: italic;
-}
-
-/* ---- Iteration 5 (doc .../iteration5/09 §2): the Next-step button, live mode only ---- */
-
-.build-modal__next-step {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
-  flex-shrink: 0;
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.build-modal__next-step-hint {
-  margin: 0;
-  font-size: calc(10px * var(--ui-font-scale));
-  font-style: italic;
-  color: #9aa3b5;
-}
-
-.build-modal__next-step-button {
-  /* Geometry, so `--ui-scale` (not `--ui-font-scale`): at 393x852 this was 7/12px of padding
-     around 13px type inside a panel ~86px wide — the button alone claimed a visible slice of the
-     Inventory's height for no information. Exactly `7px 12px` at `--ui-scale: 1`. */
-  padding: calc(7px * var(--ui-scale)) calc(12px * var(--ui-scale));
-  font-size: calc(13px * var(--ui-font-scale));
-  font-weight: 600;
-  color: #eaf3f1;
-  background: rgba(58, 208, 176, 0.16);
-  border: 1px solid rgba(58, 208, 176, 0.55);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
-@media (hover: hover) {
-  .build-modal__next-step-button:hover:not(:disabled) {
-    background: rgba(58, 208, 176, 0.28);
-  }
-}
-
-.build-modal__next-step-button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* ---- Iteration 6, Stream I-a (doc .../iteration6/11 §2–§4): the Strategy page ---- */
-
-.build-modal__strategy-tile {
-  margin: var(--space-2) 0;
-  padding: 10px 12px;
-  font-size: calc(13px * var(--ui-font-scale));
-  color: #eaf3f1;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-sm);
-}
-
-.build-modal__strategy-actions {
-  display: flex;
-  gap: var(--space-2);
-  margin-top: auto;
-}
-
-.build-modal__strategy-pay,
-.build-modal__strategy-decline {
-  flex: 1 1 0;
-  padding: 7px 12px;
-  font-size: calc(13px * var(--ui-font-scale));
-  font-weight: 600;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.build-modal__strategy-pay {
-  color: #eaf3f1;
-  background: rgba(58, 208, 176, 0.16);
-  border: 1px solid rgba(58, 208, 176, 0.55);
-}
-
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
-@media (hover: hover) {
-  .build-modal__strategy-pay:hover {
-    background: rgba(58, 208, 176, 0.28);
-  }
-}
-
-.build-modal__strategy-decline {
-  color: #d6e2e0;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-}
-
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
-@media (hover: hover) {
-  .build-modal__strategy-decline:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.14);
-  }
-}
-
-.build-modal__strategy-decline:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* ---- Iteration 6, Stream J3 (doc .../iteration6/12 §3): the Units page roster ---- */
-/* The three-way track-tab strip (`.build-track-tab*`, removed with `TrackTab` itself) is REPLACED
-   by a vertical list of labelled per-building sections showing the FULL race roster at once — a
-   deliberate reversal of an Iteration-5 decision, recorded in `13-build-modal.md` §13.21. The
-   scroll moved with it: it used to live on the single visible track's `.build-modal__unit-grid`,
-   and now lives on `.build-modal__roster` so the headings scroll WITH their units rather than the
-   grids scrolling independently under fixed headings. */
-
-/* [Iteration 13, M8] `overflow-x: auto` + `touch-action` added for the same reason, and under the
-   same ownership rule, as `.build-modal__unit-grid` above — this is the Units page's own scroll
-   container (it owns the scroll so the headings scroll WITH their units), so the horizontal axis
-   has to be granted here rather than on the per-group grids inside it. */
+.build-modal__units,
 .build-modal__roster {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  /* [maintainer] Same change as `.build-modal__unit-grid`: this used to be the Units page's own
-     scroll container — the one page that already had exactly one — and the panel is now that
-     container for every page. */
-  overflow: visible;
   flex: 0 0 auto;
-  padding-top: var(--space-1);
+}
+
+.build-modal__roster {
+  gap: var(--space-2);
 }
 
 .build-modal__roster-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .build-modal__roster-heading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
   margin: 0;
-  padding-bottom: 2px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: calc(11px * var(--ui-font-scale));
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #9aa3b5;
+  font: 500 var(--fs-13) / 1.4 var(--font-text);
+  color: var(--text-muted);
 }
 
-.build-modal__roster-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* A group's grid no longer scrolls on its own — `.build-modal__roster` above owns the scroll, so
-   every section grows to its natural height inside it. Page 2/3 still use the shipped scrolling
-   `.build-modal__unit-grid` unchanged; only a grid INSIDE a roster group is overridden.
-   [Iteration 13, M8] `overflow-y: visible` widened to `overflow: visible` — REQUIRED, not
-   cosmetic: M8 gave `.build-modal__unit-grid` an `overflow-x: auto`, and per CSS Overflow §3 a
-   computed `visible` on one axis alongside a non-`visible` value on the other computes to `auto`.
-   Left as `overflow-y: visible`, every roster group would silently have become its own
-   independently-scrolling box — exactly the behaviour this rule exists to prevent. */
-.build-modal__roster-group .build-modal__unit-grid {
-  overflow: visible;
-  touch-action: auto;
+/* The floor keeps the longest names ("Hydralisk", "Transport") whole on a phone. */
+.build-modal__flat,
+.build-modal__unit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(66px, calc(78px * var(--ui-scale))), 1fr));
+  gap: var(--space-2);
+  align-content: start;
   flex: 0 0 auto;
-  padding-top: var(--space-1);
 }
 
-/* ---- model tile (draggable 3D source) ---- */
+.build-modal__unit-grid--buildings {
+  grid-template-columns: repeat(auto-fill, minmax(max(104px, calc(150px * var(--ui-scale))), 1fr));
+}
+
+.build-modal__unit-grid--cards {
+  grid-template-columns: repeat(auto-fill, minmax(max(82px, calc(100px * var(--ui-scale))), 1fr));
+}
+
+/* --- one thing to build ------------------------------------------------------------------------- */
+
+.build-purchase-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  padding-bottom: 5px;
+  background: var(--plate-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
 
 .build-model-tile {
   display: flex;
@@ -412,313 +172,41 @@
   align-items: center;
   gap: 2px;
   padding: 4px;
-  /* The R3F <canvas> has a 300px intrinsic min-content width; without this a `1fr` grid column
-     (min-width: auto) refuses to shrink below it, overflowing the modal. Only takes effect once
-     this tile's own WIDTH is actually definite — see `.build-purchase-tile`'s `align-items:
-     stretch` below, which is the other half of the fix (fix(hud): unit/module tile overlap). */
-  min-width: 0;
-  /* Anchors `.build-model-tile__hint`'s hover-reveal tooltip (fix(hud): hint text is hover-only) —
-     an ordinary in-flow ancestor for absolute positioning, no effect on the flow layout itself. */
+  min-width: 0; /* a canvas would otherwise hold the grid track open */
   position: relative;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   cursor: grab;
-  /* Every drag source resolves `touch-action: none` (`touchAction.test.ts`'s Table 1). The ONE
-     exception is the technology-card tile — `.build-model-tile--card` below, scoped by maintainer
-     instruction to that page alone. Units/Buildings/Modules/Base keep this value. */
-  touch-action: none;
+  touch-action: none; /* a drag starts here; the relaxed kinds below hold first */
   user-select: none;
-  transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
-}
-
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
-@media (hover: hover) {
-  .build-model-tile:hover {
-    border-color: rgba(58, 208, 176, 0.55);
-    background: rgba(58, 208, 176, 0.08);
-  }
 }
 
 .build-model-tile:active {
   cursor: grabbing;
 }
 
-/* [live device defect] *"All tiles (units, buildings, bases, event cards) in the inventory ui appear
-   very stretched vertically and thin horizontally"* — and, for the two flat tiles specifically,
-   *"Workers and Transports in the build menu appear WAY too big."* Both are this one declaration.
+.build-model-tile.build-model-tile--card,
+.build-model-tile.build-model-tile--purchase {
+  touch-action: auto;
+}
 
-   M8 scaled the grid TRACK MINIMUMS (`.build-modal__unit-grid` and its two modifiers, `calc(Npx *
-   var(--ui-scale))`) and left this height as a bare `64px`. So a tile's width halves with the UI
-   while its art box does not, and the box's aspect inverts:
+@media (hover: hover) {
+  .build-purchase-tile:hover:not(:has(.build-model-tile--locked)) {
+    background: var(--plate-hover);
+    border-color: var(--act);
+  }
 
-     unit tile, 78px track base : 78/64 = 1.22 at --ui-scale 1  ->  39/64 = 0.61 at 0.5
-     building tile, 150px base  : 150/92 = 1.63                 ->  75/92 = 0.82
+  .build-modal__tab:not([aria-selected='true']):hover {
+    background: var(--plate-hover);
+  }
+}
 
-   i.e. exactly "stretched vertically and thin horizontally", and it is the SAME declaration that
-   makes the worker/transport tiles look oversized: their grid (`.build-modal__flat`, a fixed
-   `1fr 1fr`) is far wider than a unit track, so their `object-fit: contain` art is HEIGHT-bound and
-   renders at exactly this many px tall whatever the viewport. At 852×393 that is 62.5×64 CSS px —
-   the same size it renders at on a 1920×1080 desktop, inside a UI scaled to 0.546, and wider than
-   an entire neighbouring unit tile (45.6px).
-
-   **Why `calc(64px * var(--ui-scale))` and not `aspect-ratio`.** `aspect-ratio` is the better tool
-   when a box's shape is intrinsic and its width is definite — see `.build-technology-tile__no-card`
-   below, which now uses it. It is the WRONG tool here, and not by a little: these tiles sit in
-   `minmax(<min>, 1fr)` tracks, so their real width is the track's 1fr STRETCH, not its minimum.
-   `aspect-ratio: 78 / 64` on the shipped desktop layout (Inventory content 469.6px -> five 87.5px
-   tracks) would resolve the height to 71.8px, not 64px — desktop moves, which hazard H8 forbids,
-   and the maintainer did not report a desktop defect. There is also nothing intrinsic to preserve:
-   the content is either a `<canvas>` (no natural size) or an `<img>` already letterboxed by
-   `object-fit: contain`, so no shape is being distorted by the box — only the box's own proportion
-   relative to a UI that shrank around it. The property that must hold is "the art box scales with
-   the same `--ui-scale` its track minimum does", which is one number in one direction, resolves to
-   exactly `64px` at `--ui-scale: 1` (H8, pinned in `BuildOverlay.tileOverflow.test.ts`), and makes
-   the AUTHORED tile aspect (`78s : 64s`) scale-INVARIANT — which is the property
-   `BuildOverlay.tileAspect.test.ts` pins, and the one the report is actually about. */
 .build-model-tile__canvas {
   width: 100%;
   height: calc(64px * var(--ui-scale));
 }
 
-/* `<ImageTile>`'s art (worker/transport processed icons) sits in the same box a `<ModelTile>`'s
-   mini `<Canvas>` would — sized/positioned identically so both tile kinds sit flush in the
-   `build-modal__flat` grid. */
-.build-model-tile__image {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.build-model-tile__label {
-  font-size: calc(10px * var(--ui-font-scale));
-  color: #c3ccdb;
-  text-align: center;
-  white-space: nowrap;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* [Iteration 6, Stream J3 — doc .../iteration6/12 §3.3] The STRUCTURAL locked state: the player
-   has not built the building this unit hangs off, so there is nothing to stage. Greyed and
-   desaturated (the 3D model included, via `filter` on the whole tile), with the grab cursor and
-   the hover highlight both withheld — the tile is not a drag source at all (`ModelTile` attaches
-   no pointer handler when locked).
-
-   There is deliberately NO third "unlocked but not right now" grey. An unlocked tile always looks
-   normal and is always stageable, even with an empty `legal`; whether a submit succeeds is
-   answered honestly at drop-out time, by the server. */
-.build-model-tile--locked {
-  cursor: default;
-  opacity: 0.42;
-  filter: grayscale(0.85);
-}
-
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
-@media (hover: hover) {
-  .build-model-tile--locked:hover {
-    border-color: rgba(255, 255, 255, 0.08);
-    background: rgba(255, 255, 255, 0.03);
-  }
-}
-
-/* [fix(hud): "requires X" text is hover-only] The printed-catalog reason ("Requires Barracks 2")
-   for a locked tile. Used to sit permanently in-flow under the tile, competing with every other
-   tile below it for vertical space — the maintainer's own report ("remove the text, show only on
-   hover"). It stays in the DOM with the exact same text a pre-existing test
-   (`BuildingModal.units.test.tsx`) pins verbatim — only its VISUAL presentation moves off the
-   normal flow, into an absolutely-positioned tooltip revealed by `.build-model-tile--locked:hover`
-   below. `aria-hidden="true"` (set by `ModelTile`/`ImageTile`/`TechnologyTile`) keeps it out of the
-   accessibility tree entirely — the SAME information already lives, always-on, in the tile's own
-   `title`/`aria-label` (doc's own "keep it reachable for keyboard/assistive users" requirement), so
-   a screen reader never depends on this decorative duplicate or on hover state. */
-.build-model-tile__hint {
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  z-index: 3;
-  margin-top: 4px;
-  padding: 3px 6px;
-  width: max-content;
-  max-width: 140px;
-  transform: translateX(-50%);
-  font-size: calc(9px * var(--ui-font-scale));
-  font-style: italic;
-  line-height: 1.2;
-  color: #eaf3f1;
-  text-align: center;
-  background: rgba(11, 14, 20, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: var(--radius-sm);
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity 0.12s ease,
-    visibility 0.12s ease;
-}
-
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
-@media (hover: hover) {
-  .build-model-tile--locked:hover .build-model-tile__hint {
-    opacity: 1;
-    visibility: visible;
-  }
-}
-
-/* ---- Iteration 5 (doc .../iteration5/09 §3/§4): Buildings/Modules/Base purchase tiles ---- */
-/* Wraps an <ImageTile> with its printed cost — the same `.build-modal__unit-grid` layout the
-   Units page's unit tiles already use, so all three pages read as one grid vocabulary. */
-
-/* [fix(hud): unit/module tile overlap] `align-items: stretch` (was `center`) — the actual root
-   cause of the "tiles are too large and overlapping" / "long module names overlap" reports. A
-   `center`-aligned flex child sizes itself to its OWN content's preferred width, ignoring this
-   wrapper's real (grid-track-constrained) width entirely — invisible for a short label/plain image,
-   but the R3F `<canvas>` inside a `<ModelTile>` has a ~300px intrinsic min-content width with
-   nothing here to shrink it, so it rendered at ~300px regardless of an ~87px grid column and spilled
-   over both neighbours (`overflow: visible` is the default — nothing clips it). `stretch` forces
-   the immediate child (`.build-model-tile`) to the wrapper's own width, which — because THIS
-   wrapper is itself a CSS Grid item under `.build-modal__unit-grid`'s `minmax(_, 1fr)` tracks —
-   is always exactly its track's width, so `.build-model-tile`'s existing `min-width: 0` can finally
-   do its job and the canvas shrinks to fit. The same fixed-width chain is what makes
-   `.build-model-tile__label`'s `max-width: 100%` resolve to a real pixel value instead of `none`
-   (a percentage against an indefinite/auto ancestor width resolves to `none` per spec) — which is
-   the "module names sometimes long" half of the same bug: without a definite ancestor width, the
-   nowrap label's own ellipsis/overflow-hidden rules had nothing to clip against and it simply grew
-   the tile wider than its column. Grid tracks are separated by `gap: var(--space-2)` (`.build-modal
-   __unit-grid`) with no negative margin/absolute positioning anywhere in this chain, so two
-   same-row tiles now can never occupy the same pixel — see `BuildOverlay.tileOverflow.test.ts`,
-   which pins this whole chain's CSS properties by construction rather than one screenshot's numbers. */
-.build-purchase-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
-}
-
-.build-purchase-tile__cost {
-  font-size: calc(10px * var(--ui-font-scale));
-  color: #9aa3b5;
-  text-align: center;
-}
-
-/* [fix(hud): make building tiles larger] Buildings-only modifiers — the maintainer's report was
-   specific to buildings ("make building tiles overall larger"), not modules/base/units, which keep
-   the shipped 78px/64px sizing. A building's own printed art (`buildingMarkerFrontArt`) is a WIDE
-   trimmed band (≈900x430px, ≈2.1 aspect — see `.build-model-tile__canvas`'s own note below) shown
-   `object-fit: contain` inside the same near-square box every other kind uses, so it rendered small
-   and letterboxed relative to its own detail. Wider column + taller canvas gives it room to read at
-   a size closer to its native aspect, without touching the shared `.build-modal__unit-grid`/
-   `.build-model-tile__canvas` sizing every other page still relies on. `BuildingsModulesPage` adds
-   `build-modal__unit-grid--buildings` to the buildings section's own grid only (Modules/Base below
-   it keep the plain `.build-modal__unit-grid`), and `ImageTile` adds `build-model-tile--building`
-   to a tile's class list exactly when `kind === 'building'`.
-
-   [Iteration 13, M8 continued — doc 03 §6.2, `ModelTile`/`ImageTile`] Same `calc(Npx *
-   var(--ui-scale))` treatment as the shared `.build-modal__unit-grid` track above, and the one
-   that actually mattered at 393×852: unscaled, this 150px floor was ~64px wider than the
-   Inventory panel's ~86px content box there, so the Buildings page could only ever be swiped, in
-   violation of this doc's own "make it smaller first" policy. Scaled to `--ui-scale: 0.5` it
-   resolves to 75px, which fits inside that ~86px box. At `--ui-scale: 1` it is still exactly
-   `150px` (hazard H8). */
-.build-modal__unit-grid--buildings {
-  grid-template-columns: repeat(auto-fill, minmax(calc(150px * var(--ui-scale)), 1fr));
-}
-
-/* [live device defect] Scaled for the same reason, and to the same rule, as the shared
-   `.build-model-tile__canvas` height above: this modifier's whole purpose is to hold a wider
-   aspect than the shared tile (`--buildings`' 150px track against 92px, i.e. 1.63) and an unscaled
-   height inverted that to 0.82 at `--ui-scale: 0.5`. Exactly `92px` at `--ui-scale: 1` (H8). */
 .build-model-tile--building .build-model-tile__canvas {
   height: calc(92px * var(--ui-scale));
-}
-
-/* ---- Iteration 6 (doc .../iteration6/10 §3): the Technology page ---- */
-/* A technology tile is a real <Card>, not a marker icon — so its box is card-shaped rather than
-   the 64px-high square the marker tiles use, and the grid column is wider to match. Everything
-   else (the drag affordance, the label, the cost chip) is the shipped tile vocabulary unchanged. */
-
-.build-modal__hint-line {
-  margin: 0 0 var(--space-1);
-  font-size: calc(11px * var(--ui-font-scale));
-  color: #9aa3b5;
-  flex-shrink: 0;
-}
-
-/* [Iteration 13, M8 continued — doc 03 §6.2, `ModelTile`/`ImageTile`] Same `calc(Npx *
-   var(--ui-scale))` treatment as `.build-modal__unit-grid`/`--buildings` above. Unscaled, this
-   100px floor was ~14px wider than the Inventory panel's ~86px content box at 393×852, so the
-   Technology page also overflowed and had to be swiped. Scaled to `--ui-scale: 0.5` it resolves to
-   50px, which fits. At `--ui-scale: 1` it is still exactly `100px` (hazard H8). */
-.build-modal__unit-grid--cards {
-  grid-template-columns: repeat(auto-fill, minmax(calc(100px * var(--ui-scale)), 1fr));
-}
-
-/* ⚠ [live device defect — "in the inventory on the technology page, scrolling is very difficult:
-   if the swipe starts on a card, drag and drop is automatically activated which prevents
-   scrolling"] `.build-model-tile`'s own `touch-action: none` — Table 1's rule for every drag
-   source — is correct for every other tile in the Inventory, none of which the maintainer reported
-   a problem with. It is wrong for THIS one: on a 393px phone the Inventory panel is ~86px wide and
-   these cards fill it, so essentially every swipe on the technology page begins on a card, and
-   `none` forbade the browser from scrolling any of them.
-
-   **Scoped to `--card`**, NOT generalised to `.build-model-tile`. That modifier is rendered by
-   `TechnologyTile.tsx` and by nothing else, so this rule reaches exactly the reported page. The
-   Buildings / Modules / Base page has its own rule directly below — a second selector for a second
-   report, deliberately not a widening of this one.
-
-   Only safe because the JS half is scoped the same way: `TechnologyTile` presses through
-   `useHoldToDragPress`, so a touch drag here waits for a hold AND a move and suppresses the scroll
-   itself from the moment it arms. This value without that hook would just trade one broken gesture
-   for the other.
-
-   `auto`, not `pan-y`: `.build-modal__page-scroll` grants both axes (the 100px technology-card
-   track overflows horizontally on a phone), and naming one axis here would make the other dead
-   exactly where it is needed. A mouse is unaffected — `touch-action` does not apply to one — so
-   the desktop drag is byte-identical.
-
-   Two classes rather than one so this beats `.build-model-tile` above on specificity instead of on
-   source order, which is a property of where the rule happens to sit in the file. */
-.build-model-tile.build-model-tile--card {
-  touch-action: auto;
-}
-
-.build-model-tile--card {
-  cursor: grab;
-}
-
-/* ⚠ [live device defect — "in the inventory the drag and drop vs scroll behavior is buggy on the
-   build page with buildings modules and base. For some reason, sometimes drag and drop just isn't
-   enabled and it always falls back to scroll. Takes forever until at some point it finally works."]
-   The same pair of declarations as `--card` above, for the same reason, on the page the second
-   report names — and, like that one, only half of the fix: `ImageTile` presses the three purchase
-   kinds through `useHoldToDragPress`, and renders THIS class exactly when it does. Neither half is
-   correct alone (the hook without this would still be forbidden to scroll; this without the hook
-   would delete the drag), so they are written to move together and `touchAction.test.ts`'s
-   exception block fails if one of them moves without the other.
-
-   What was actually broken, measured at 852×393 in headless Chromium with real
-   `Input.dispatchTouchEvent` sequences: whether a finger dragged or scrolled was decided by WHICH
-   PIXEL it landed on. A tile box is 50×57px and resolved `touch-action: none`, so it dragged on
-   contact; the `<inPlay>/<total>` line above it, the cost line below it, the BUILDINGS/MODULES/BASE
-   headings, the dividers and the empty grid tracks beside a section holding one or three tiles all
-   resolved `pan-x pan-y` and scrolled — the Base section is one 50×57 box in a 269×90 band. Nothing
-   distinguishes the two until the finger has already moved, which is why the report reads as
-   intermittent ("sometimes ... isn't enabled"). With this rule the browser may pan from anywhere on
-   the page including a tile, and the drag is reached by the gesture instead: hold, then move.
-
-   `auto` rather than a named axis, for the reason `--card` gives above: `.build-modal__page-scroll`
-   grants both axes and the Buildings track (`--buildings`, 150px scaled) overflows horizontally on
-   a phone, so naming one axis would make the other dead exactly where it is needed. A mouse is
-   unaffected — `touch-action` does not apply to one — so every desktop drag is byte-identical.
-
-   Two classes rather than one, again so this beats `.build-model-tile` on specificity rather than
-   on source order. */
-.build-model-tile.build-model-tile--purchase {
-  touch-action: auto;
 }
 
 .build-model-tile__canvas--card {
@@ -728,162 +216,223 @@
   height: auto;
 }
 
-/* A technology with no `CardId` in the projected catalog (mock mode, or a catalog that doesn't
-   carry the design). A named box — never a guessed <img> — mirroring <Card>'s own placeholder
-   face without a CardDef to build one from. */
-/* [live device defect] The one box in this file where `aspect-ratio` IS the right tool, and it is
-   worth stating why the two fixes differ. Unlike `.build-model-tile__canvas`, this box's width is
-   DEFINITE (a px value of its own, not a `1fr` stretch) and its shape is INTRINSIC — it stands in
-   for a real `<Card>`, so it must keep the printed card aspect exactly, whatever the scale. Written
-   as two independently-scaled px values (`calc(92px * s)` / `calc(129px * s)`) the ratio would be
-   correct only for as long as nobody edited one of them; written as one scaled width plus the ratio
-   it is correct by construction. `92 / 129` is the shipped pair, so at `--ui-scale: 1` this still
-   resolves to exactly 92×129px (H8) and at 0.5 to 46×64.5px. */
+.build-model-tile__image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.build-model-tile__label {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.build-model-tile--locked {
+  cursor: default;
+}
+
+.build-model-tile--locked .build-model-tile__canvas {
+  opacity: 0.4;
+  filter: grayscale(0.85);
+}
+
+.build-model-tile--locked .build-model-tile__label {
+  color: var(--text-muted);
+}
+
+.build-purchase-tile:has(.build-model-tile--locked) .inventory-readout__cost {
+  display: none;
+}
+
+.build-model-tile__hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  line-height: 16px;
+  text-align: center;
+}
+
+.build-model-tile__hint svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+}
+
 .build-technology-tile__no-card {
   display: flex;
   align-items: center;
   justify-content: center;
   width: calc(92px * var(--ui-scale));
-  /* The card-ish aspect this box shipped with, restated as a ratio rather than a second px literal
-     that has to be kept in agreement with the width by hand.
-     ⚠️ It is NOT `cardGeometry.ts`'s `CARD_ASPECT`, though the comment here used to say it was:
-     129/92 = 1.402 against a real card's 2089/1354 = 1.543, so this placeholder is ~9% shorter than
-     the `<Card>` it stands in for (the matching height would be 142px). Left at the shipped 92×129
-     because correcting it would change the box on DESKTOP, which hazard H8 forbids and which no
-     report asked for; `BuildOverlay.tileAspect.test.ts` pins the discrepancy so the number and the
-     claim can never silently disagree again. */
   aspect-ratio: 92 / 129;
   padding: 4px;
   text-align: center;
-  font-size: calc(10px * var(--ui-font-scale));
-  color: #c3ccdb;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px dashed rgba(255, 255, 255, 0.22);
+  font-size: var(--fs-12);
+  border: 1px dashed var(--line-strong);
   border-radius: var(--radius-sm);
 }
 
-/* ---- Iteration 6, doc .../iteration6/12 §6 (milestone M24): the Inventory's page-arrows navigator */
-/* "At the bottom of every page: ← page arrows →" — cycles the Inventory's three fixed pages
-   (Units / Buildings & Modules / Technology, `hud/build/inventoryNav.ts`). Replaces M23's interim
-   `.build-modal__inventory-nav-button` toggle (single button, "Technology inventory →" / "← Back")
-   outright — there is exactly one navigation mechanism for the Inventory now, not two. Absent on
-   the three full-takeover surfaces (Strategy, a Research order's own TECHNOLOGY step, the
-   card-funded purchase page) — see `BuildingModal.tsx`'s header for why those stay separate. */
-.build-modal__inventory-nav {
-  flex-shrink: 0;
+.inventory-readout__inplay {
+  position: absolute;
+  top: 2px;
+  right: 5px;
+  z-index: 1;
+  padding: 0 3px;
+  background: var(--plate-2);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font: 600 var(--fs-12) / 16px var(--font-display);
+  pointer-events: none;
+}
+
+.inventory-readout__cost {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
+  justify-content: center;
+  gap: 8px;
+  min-height: 16px;
 }
 
-.build-modal__inventory-nav-arrow {
+.inventory-readout__cost-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font: 600 var(--fs-14) / 1 var(--font-display);
+}
+
+.inventory-readout__cost-item--crystal {
+  color: var(--mineral);
+}
+
+.inventory-readout__cost-item--gas {
+  color: var(--gas);
+}
+
+.inventory-readout__cost-icon {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+/* --- going on ----------------------------------------------------------------------------------- */
+
+.build-modal__next-step {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   flex-shrink: 0;
-  padding: 5px 10px;
-  font-size: calc(13px * var(--ui-font-scale));
-  font-weight: 600;
-  color: #c3ccdb;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: var(--radius-sm);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+.build-modal__next-step-button,
+.build-modal__strategy-pay {
+  min-height: var(--tap);
+  padding: 0 16px;
+  background: var(--act);
+  border: 0;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  color: var(--on-act);
+  font: 600 var(--fs-15) / 1.1 var(--font-display);
   cursor: pointer;
 }
 
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+.build-modal__next-step-button:disabled,
+.build-modal__strategy-decline:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 @media (hover: hover) {
-  .build-modal__inventory-nav-arrow:hover {
-    background: rgba(255, 255, 255, 0.09);
+  .build-modal__next-step-button:hover:not(:disabled),
+  .build-modal__strategy-pay:hover {
+    filter: brightness(1.1);
   }
 }
 
-.build-modal__inventory-nav-label {
-  flex: 1 1 auto;
-  text-align: center;
-  font-size: calc(11px * var(--ui-font-scale));
-  font-weight: 600;
-  color: #c3ccdb;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+.build-modal__strategy-tile {
+  margin: var(--space-2) 0;
+  font-size: var(--fs-15);
 }
 
-/* The degraded-deck notice (doc 12 §7.1 / doc 13 §2) — a warmer tone than the ordinary hint-line
-   grey so it reads as "temporarily missing", not just informational. */
-.build-modal__technology-degraded {
-  color: #e0c26a;
+.build-modal__strategy-actions {
+  display: flex;
+  gap: var(--space-2);
 }
 
-/* ---- staging modal ---- */
+.build-modal__strategy-pay,
+.build-modal__strategy-decline {
+  flex: 1 1 0;
+}
+
+.build-modal__strategy-decline,
+.staging-modal__clear {
+  min-height: var(--tap);
+  padding: 0 14px;
+  background: var(--plate-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font: 600 var(--fs-14) / 1.1 var(--font-display);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .build-modal__strategy-decline:hover:not(:disabled),
+  .staging-modal__clear:hover:not(:disabled) {
+    background: var(--plate-hover);
+  }
+}
+
+/* --- the staging -------------------------------------------------------------------------------- */
+
+.staging-modal {
+  container-type: inline-size;
+}
+
+/* Too narrow for the title and three steps: the current step says enough. */
+@container (width < 330px) {
+  .staging-modal__header :is(.build-step-indicator__step:not(.build-step-indicator__step--current), .build-step-indicator__arrow) {
+    display: none;
+  }
+}
 
 .staging-modal__header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
   flex-shrink: 0;
-  /* ── the × reserve is GONE, because the × is ────────────────────────────────────────────────
-     [Doc .../iteration5/07 §B5] used to reserve `--hud-modal-close-inset + --hud-modal-close-size
-     + --space-2` here: `Modal.tsx` rendered the shared `.hud-modal__close` × as an out-of-flow
-     sibling of this content, so it claimed no space in this in-flow flex row and
-     `justify-content: space-between` pushed `Clear` flush right, directly underneath it.
-
-     This panel has no × any more (maintainer: *"there should be only one close button for the
-     entire inventory (all 3 panels)"* — `hud/build/BuildOverlay.tsx` passes `showClose={false}`,
-     and that file carries the reasoning). Keeping the padding would hold a 38px gap open against
-     nothing, so `Clear` would sit short of the right edge for no visible reason — dead reserve is
-     worse than no reserve, because it looks deliberate. Removed with the thing it was reserving
-     for; `git log` has it if the × ever comes back to this panel.
-
-     ⚠ Modal.css's two custom properties stay published for exactly this use — this was their only
-     consumer, not their justification. */
+  min-height: 28px;
 }
 
+.staging-modal__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.staging-modal__header .build-step-indicator {
+  margin-left: auto;
+}
+
+/* Inside the drop area, so it takes no room from the header, and only once there is something to clear. */
 .staging-modal__clear {
-  padding: 3px 10px;
-  font-size: calc(11px * var(--ui-font-scale));
-  color: #d6e2e0;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 1;
 }
 
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
-@media (hover: hover) {
-  .staging-modal__clear:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.14);
-  }
-}
-
-.staging-modal__clear:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* ⚠ [live device defect — "on android devices, the drag and drop FROM the staging area onto the
-   map does not work (drag and drop does not start)"] `touch-action: none` is the whole fix, and it
-   was missing because of a gap in how the drag-source policy was book-kept rather than an
-   oversight at this element.
-
-   `StagingCanvas.tsx` renders an R3F `<Canvas>` in here, and its parked models' `onPointerDown`
-   (`useStagingItemPress`) is the drag source. `hud/common/dnd/touchAction.test.ts`'s Table 1 says
-   a source that is a mesh INSIDE a `<Canvas>` is covered by that canvas's own row — and it lists
-   the map canvas and the combat canvas, but never this one. Its `.build-model-tile` row is
-   annotated "systems 3.3/3.4 — Build overlay tile drag / Staging -> map placement", which is the
-   error: 3.4's source is this canvas, not that tile, so the table read as complete while this
-   surface had no row at all. Measured here before the fix (headless Chromium, 393x852, real
-   `Input.dispatchTouchEvent`): the effective `touch-action` resolved to `auto` and a finger drag
-   produced `pointerdown → pointermove → pointermove → pointercancel` — Chrome claimed the gesture
-   as a pan two moves in, so `useStagingItemPress` was cancelled before/around its 4px threshold
-   and the drag never started. A MOUSE drag is not subject to `touch-action` at all, which is
-   exactly why this was invisible on the desktop the feature was built on.
-
-   Declared on both the box and the canvas, matching `index.css`'s own `.map-viewport canvas`
-   belt-and-braces pair: the canvas is what the finger actually hits, and the box is what governs
-   the gesture if the canvas is ever unmounted (`useCanvasMountGate`) or swapped for a placeholder.
-   `none`, not `pan-*`, because this box scrolls in no direction — it is a fixed-height drop
-   target, and `.staging-modal` deliberately has no scroll container of its own (see the
-   `.build-modal__page-scroll` block at the top of this file). */
 .staging-modal__drop,
 .staging-modal__drop canvas {
   touch-action: none;
@@ -894,21 +443,10 @@
   flex: 1 1 auto;
   min-height: 0;
   margin: var(--space-2) 0;
-  border: 1px dashed rgba(58, 208, 176, 0.4);
-  border-radius: var(--radius-sm);
-  background: radial-gradient(ellipse at 50% 35%, rgba(58, 208, 176, 0.08), rgba(11, 14, 20, 0.2));
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--ground-raised);
   overflow: hidden;
-}
-
-/* [Iteration 4, item 5 — doc .../iteration4/04 §7] Mock-mode footer: the parking→map placement
-   gesture is live-only. Same treatment as `.resource-modal__live-hint`. */
-.staging-modal__placement-hint {
-  margin: 0;
-  padding-top: var(--space-1);
-  flex-shrink: 0;
-  font-size: calc(11px * var(--ui-font-scale));
-  font-style: italic;
-  color: #9aa3b5;
 }
 
 .staging-modal__hint {
@@ -918,263 +456,136 @@
   align-items: center;
   justify-content: center;
   margin: 0;
-  color: #7c869a;
-  font-style: italic;
+  padding: 0 12px;
+  color: var(--text-muted);
+  text-align: center;
   pointer-events: none;
 }
 
-/* ---- floating drag ghost ---- */
+.staging-modal__placement-hint {
+  margin: 6px 0 0;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.staging-modal__resources {
+  display: flex;
+  gap: calc(20px * var(--ui-scale));
+  flex-shrink: 0;
+}
+
+.staging-modal__meter {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.staging-modal__resource-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.staging-modal__meter-name {
+  font-size: var(--fs-13);
+}
+
+.staging-modal__meter-value {
+  margin-left: auto;
+  font: 600 var(--fs-14) / 1.2 var(--font-display);
+  white-space: nowrap;
+}
+
+.staging-modal__meter--short .staging-modal__meter-value {
+  color: var(--warn);
+}
+
+.staging-modal__meter-track {
+  flex: 1 0 100%;
+  display: flex;
+  gap: 3px;
+}
+
+.staging-modal__meter-track i {
+  flex: 1 1 0;
+  height: 6px;
+  background: var(--plate-2);
+}
+
+.staging-modal__meter-track .is-due {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--warn);
+}
+
+.staging-modal__meter--crystal .is-paid {
+  background: var(--mineral);
+}
+
+.staging-modal__meter--gas .is-paid {
+  background: var(--gas);
+}
+
+.staging-modal__item-cost-chip {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 10px;
+  padding: 3px 9px;
+  background: var(--plate);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.staging-modal__item-cost-chip-value--crystal {
+  color: var(--mineral);
+}
+
+.staging-modal__item-cost-chip-value--gas {
+  color: var(--gas);
+}
 
 .build-drag-ghost {
   position: fixed;
   top: 0;
   left: 0;
-  /* Same "transient overlay above the panels" tier as `<Card>`'s enlarge portal
-     (Card.css's `.hud-card-enlarged`) — see index.css's `--z-pop-raised` for the shared
-     rationale. Was a locally-computed `calc(var(--z-hud-pop, 40) + 5)`; named here so this
-     and the card-enlarge tier can't silently drift apart. */
   z-index: var(--z-pop-raised);
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  background: rgba(11, 14, 20, 0.92);
-  border: 1px solid rgba(58, 208, 176, 0.6);
-  border-radius: var(--radius-sm);
-  color: #eaf3f1;
-  font-size: calc(12px * var(--ui-font-scale));
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--plate);
+  border: 1px solid var(--act);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+  font: 600 var(--fs-14) / 1.2 var(--font-display);
   pointer-events: none;
   user-select: none;
 }
 
 .build-drag-ghost__swatch {
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2) inset;
-}
-
-/* =========================================================================================
- * Iteration 4, Stream C (doc .../iteration4/03 §5/§6) — Requested/Available resource areas +
- * the per-item hover cost chip. Appended as its own section (not interleaved with the rules
- * above) — this replaces the old `.staging-modal__cost*` single-strip block, which stood
- * immediately after `.staging-modal__hint` above.
- * ========================================================================================= */
-
-.staging-modal__resources {
-  display: flex;
-  gap: var(--space-2);
-  flex-shrink: 0;
-  padding-top: var(--space-1);
-}
-
-/* [live device defect] *"requested & available resources take too much space ... make the resource
-   fields a bit smaller."* Two changes, both of which resolve to today's values at `--ui-scale: 1`
-   (hazard H8):
-
-   1. **The padding and gap scale.** They were bare `4px`/`6px 10px` — M1 scaled `--space-1`/
-      `--space-2` and every other fixed-px geometry term in the app, and this rule was missed. 22px
-      of vertical padding+gap on a panel whose whole height is 117.9px in landscape is 19% of the
-      panel spent on the readout's chrome alone.
-   2. **`min-width: 0`.** This is the load-bearing one. `flex: 1 1 0` does NOT make a flex item
-      shrinkable below its own content: the automatic minimum size (`min-width: auto`) floors it at
-      min-content, which here is ≈176px at `--ui-scale: 1` and ≈168px at 0.5 once the icon scales
-      with it (icon + word + number, twice). At 393×852 each of these two areas is allotted 67.7px
-      of the panel — so the pair FORCED `.staging-modal__resources` to ≈420px
-      inside a 139.3px content box and spilled ~280px sideways across the Inventory panel. That
-      overflow is why the readout "takes too much space": it was not merely large, it was ignoring
-      the panel's width entirely. With `min-width: 0` each area takes exactly its share and the
-      values row inside it scrolls (see `.staging-modal__resource-values`), which is doc 03 §3's
-      policy — smaller first, then scroll, never clip. Non-binding on desktop: at 1280×720 an area
-      is 230.2px wide against a 176px min-content, so nothing shrinks and nothing scrolls. */
-.staging-modal__resource-area {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale));
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  width: 12px;
+  height: 12px;
   border-radius: var(--radius-sm);
 }
 
-.staging-modal__resource-area-label {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #9aa3b5;
-}
-
-/* [live device defect] The scroll half of "make it smaller, then make it scroll" (doc 03 §3). Once
-   `.staging-modal__resource-area` above can shrink, the two `Minerals N` / `Gas N` items inside it
-   no longer fit on a phone (≈168px of min-content against a 55.7px area content box at 393×852) —
-   and doc 03's policy for that is to scroll the axis that overflows, never to clip it and never to
-   re-wrap into a different layout (wrapping would make the readout TALLER, which is the opposite of
-   what the report asks for). `touch-action: pan-x` is not optional: `index.css` sets
-   `#app-root { touch-action: none }` (hazard H2), so a scroll container without it scrolls under a
-   mouse and is dead under a finger. Inert on desktop, where the row never overflows its area.
-
-   ⚠️ `--space-3` IS NOT DEFINED ANYWHERE IN THIS APP — `grep -rn -- '--space-3' src/` matches this
-   line and nothing else; `index.css` declares `--space-1` and `--space-2` only. So this `gap` has
-   always computed to `normal` (0 for flex), on desktop as well as on a phone, and the two items
-   have always sat flush. It is left exactly as-is rather than quietly repaired: giving it a real
-   value would widen this row on DESKTOP, which hazard H8 forbids and which no report asked for.
-   Recorded here so the next reader does not mistake it for a working token. */
-.staging-modal__resource-values {
-  display: flex;
-  min-width: 0;
-  gap: var(--space-3);
-  overflow-x: auto;
-  touch-action: pan-x;
-}
-
-/* `flex-shrink: 0` states what already happened by accident: an item's automatic minimum size
-   already floored it at min-content, so it never shrank — but that floor disappears the moment
-   something in this subtree gains a `min-width: 0`, and a squashed number is worse than a scroll. */
-/* ⚠ The three `font-size` declarations in this readout are the ONE exception to the type sweep at
-   the top of this file, and they are pinned as such by `BuildOverlay.stagingFit.test.ts`: the
-   Requested/Available NUMBERS stay at bare 13/16/10px. They are the figures a player reads to
-   decide whether a purchase is affordable, they already sit at or below doc 03 §2.3's legibility
-   floor, and a previous live-device pass scaled this area's padding, gaps and icon (geometry)
-   while deliberately leaving the numbers alone. The blanket sweep above would have quietly undone
-   that decision. */
-.staging-modal__resource-item {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  gap: 4px;
-  font-size: 13px;
-  color: #c3ccdb;
-}
-
-.staging-modal__resource-item strong {
-  font-size: 16px;
-  font-weight: 700;
-}
-
-/* [live device defect] Scaled — an icon is geometry, not text, so doc 03 §2.3's "leave anything at
-   or below 16px alone" floor does not apply to it (the same ruling `--worker-icon-size` in
-   `index.css` already carries). This is ~40% of each readout item's min-content width, so it is the
-   single biggest lever on "make the resource fields a bit smaller" that costs no legibility of the
-   NUMBERS, which stay at their unscaled 16px. Exactly 18px at `--ui-scale: 1` (H8). */
-.staging-modal__resource-icon {
-  width: calc(18px * var(--ui-scale));
-  height: calc(18px * var(--ui-scale));
-  object-fit: contain;
-}
-
-.staging-modal__resource-item--crystal strong {
-  color: #6fb7ff;
-}
-
-.staging-modal__resource-item--gas strong {
-  color: #6fe0a0;
-}
-
-/* Shortfall (doc 03 §5): Available's number for a type reads below Requested's — a DISPLAY
-   comparison only, never a legality check (the server still decides). */
-.staging-modal__resource-item--shortfall strong {
-  color: #ff7a7a;
-}
-
-/* Per-item hover cost chip (doc 03 §6) — the parked piece the pointer is currently over. */
-.staging-modal__item-cost-chip {
-  position: absolute;
-  top: var(--space-1);
-  right: var(--space-1);
-  display: flex;
-  gap: 10px;
-  padding: 3px 9px;
-  background: rgba(11, 14, 20, 0.85);
-  border: 1px solid rgba(58, 208, 176, 0.5);
-  border-radius: var(--radius-sm);
-  font-size: calc(12px * var(--ui-font-scale));
-  font-weight: 700;
-  color: #eaf3f1;
-}
-
-.staging-modal__item-cost-chip-value--crystal {
-  color: #6fb7ff;
-}
-
-.staging-modal__item-cost-chip-value--gas {
-  color: #6fe0a0;
-}
-
-/* ---- Iteration 6, Stream J4 (doc .../iteration6/12-inventory-overlay.md §5) ---- */
-/* The two shared Inventory-tile annotations (`InventoryReadout.tsx`): `<inPlay>/<total>` above a
-   tile, the icon-based cost readout below. Reuses the Staging area's own resource icons/accent
-   vars (`--resource-crystal-accent`/`--resource-gas-accent`) — no new assets, no new colours. */
-
-.inventory-readout__inplay {
-  display: block;
-  font-size: calc(10px * var(--ui-font-scale));
-  font-weight: 700;
-  color: #9aa3b5;
-  text-align: center;
-}
-
-.inventory-readout__cost {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-
-.inventory-readout__cost-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-size: calc(10px * var(--ui-font-scale));
-  font-weight: 700;
-}
-
-.inventory-readout__cost-item--crystal {
-  color: var(--resource-crystal-accent);
-}
-
-.inventory-readout__cost-item--gas {
-  color: var(--resource-gas-accent);
-}
-
-.inventory-readout__cost-icon {
-  width: 11px;
-  height: 11px;
-  object-fit: contain;
-}
-
-/* ─────────────────────────────────────────────────────────────────────────────────────────────
-   PHONE-SIZED VIEWPORTS: the Inventory panel takes the whole screen height.
-
-   Maintainer, live device: *"On mobile devices, make the inventory ui (right modal) stretch over
-   the entire height of the screen."*
-
-   `INVENTORY_PLACEMENT` (buildLayout.ts) runs from `2.5vh` down to `--hud-safe-bottom`, i.e. it
-   clears the top bar's gap above and the bottom bar below — a desktop composition, where the point
-   is that the map stays visible around the panels. On a phone that costs the Inventory roughly a
-   quarter of its height for chrome the player is not using while they are shopping, and the
-   Inventory is the panel whose content genuinely does not fit (its content box is ~86px wide there,
-   so everything in it is already scrolling).
-
-   Only the two custom properties move. `INVENTORY_PLACEMENT` reads them with its own shipped values
-   as `var()` FALLBACKS, so nothing here changes any other viewport, and the panel's left/right
-   edges — the ones the row's tiling arithmetic and the map drop band depend on — are untouched on
-   every viewport including this one.
-
-   `--safe-top`/`--safe-bottom` rather than `0`: "the entire height of the screen" still must not
-   put content under a notch or a home indicator. Both are `0px` on a device without them.
-
-   ⚠ This DOES cover the top and bottom bars while the overlay is open, which is the ask and is
-   safe here in a way it was not for the console panel: the Build overlay is modal and carries its
-   own close affordance, so nothing a player needs to leave it lives on the bars underneath. The
-   same media-query thresholds as `ConsolePanel.css`'s — see that file for why a breakpoint is used
-   at all, and why these numbers.
-   ───────────────────────────────────────────────────────────────────────────────────────────── */
+/* On a phone the Inventory takes the whole height, and names say which meter is which through the
+   icon alone. */
 @media (max-width: 767.98px), (max-height: 479.98px) {
   :root {
     --build-inventory-top: var(--safe-top);
     --build-inventory-bottom: var(--safe-bottom);
+  }
+
+  .staging-modal__meter-name,
+  .build-modal__tab-more,
+  .build-modal__next-step-hint {
+    display: none;
   }
 }

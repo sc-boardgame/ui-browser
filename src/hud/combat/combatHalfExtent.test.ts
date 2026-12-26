@@ -53,7 +53,6 @@ import { combatLayoutInput, supportersBySide } from '../../state/combatModel'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import {
   CARD_PITCH,
-  cardColumnX,
   combatCameraDistance,
   combatPanLimit,
   combatSlots,
@@ -66,6 +65,12 @@ import type {
   CombatState,
   CombatUnit,
 } from './combatTypes'
+
+/** An aspect wide enough that nothing has to move closer together. */
+const ROOMY = 8
+const cardColumnX = (supporters: number) =>
+  combatSlots({ rowCount: 1, supportCounts: { viewer: [supporters], opponent: [0] } }, ROOMY).cardColumn
+    .viewer
 
 // -------------------------------------------------------------------------------------------
 // Helpers
@@ -147,7 +152,7 @@ function makeBattle(
  *  `CombatViewport.tsx`/`CombatDragGhost.tsx`/`CombatDragContext.tsx` plus a fourth mirror that used
  *  to live right here) read straight off the live store, then fed to `combatSlots`. */
 function tableFromStore(): CombatSlotTable {
-  return combatSlots(combatLayoutInput(useCombatStore.getState()))
+  return combatSlots(combatLayoutInput(useCombatStore.getState()), ROOMY)
 }
 
 const of = (slots: CombatSlot[], side: CombatSide, kind: CombatSlot['kind']): CombatSlot[] =>
@@ -170,7 +175,7 @@ function findPanCrossover(rowCount: number, aspect: number): number {
     const t = combatSlots({
       rowCount,
       supportCounts: { viewer: Array(rowCount).fill(m), opponent: Array(rowCount).fill(0) },
-    })
+    }, ROOMY)
     if (combatPanLimit(t.halfExtentX, aspect, distance) > 0) return m
   }
   throw new Error(
@@ -254,7 +259,7 @@ describe('D.4 acceptance: assigning a third supporter to the widest row (doc 04 
     useCombatStore.getState().assignSupport('v-extra', 0)
 
     const layoutInput = combatLayoutInput(useCombatStore.getState())
-    const table = combatSlots(layoutInput)
+    const table = combatSlots(layoutInput, ROOMY)
     const cardSlots = table.slots.filter(
       (s) => s.kind === 'standardCard' || s.kind === 'reinforcementCard',
     )
@@ -462,7 +467,7 @@ describe('NEGATIVE CONTROL: halfExtentX computed from units alone, omitting the 
       const t = combatSlots({
         rowCount: ROW_COUNT,
         supportCounts: { viewer: Array(ROW_COUNT).fill(m), opponent: Array(ROW_COUNT).fill(0) },
-      })
+      }, ROOMY)
       const unitOnlyHalfExtent = Math.max(
         ...t.slots
           .filter((s) => s.kind === 'frontline' || s.kind === 'support')

@@ -218,21 +218,18 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useCombatStore } from '../../state/combatStore'
-import { canDropUnitOn, combatLayoutInput } from '../../state/combatModel'
+import { canDropUnitOn, combatLayoutInput, viewerBattleSide } from '../../state/combatModel'
+import { combatAcceptsCard } from '../../live/combatBoard'
 import { useCombatDragStore } from './combatDragStore'
 import { setCombatPointer } from './combatDragPointer'
-import { getCombatPanX } from './combatPan'
-import {
-  combatCameraDistance,
-  combatGroundPoint,
-  combatSlots,
-  COMBAT_SNAP_RADIUS,
-  nearestSlot,
-} from './combatSceneLayout'
+import { combatGroundAt, combatSnapRadius, currentCombatField } from './combatFocus'
+import { useCombatFocusStore } from './combatFocusStore'
+import { combatSlots, nearestSlot } from './combatSceneLayout'
 import { candidateSlotsFor, resolveCombatRelease } from './combatDrop'
 import type { CombatDropGate, CombatRelease } from './combatDrop'
 import { CombatDragContext } from './combatDragApi'
-import type { CombatDragPayload, CombatState } from './combatTypes'
+import { SELECT_PRESS_MS } from '../common/useLongPressHover'
+import type { CombatDragPayload, CombatSlot, CombatState } from './combatTypes'
 // [Iteration 9, B.2] The live release branch — see this file's header. `hud/** → live/**` is the
 // allowed import edge (`live/importBoundary.test.ts`); `liveGestures.ts`'s functions are all
 // synchronous and all internally gated on `liveModeActive()`, so nothing here needs its own guard
@@ -326,20 +323,12 @@ function resolveReleaseAt(
   clientY: number,
 ): CombatRelease {
   const state = useCombatStore.getState()
-  const table = combatSlots(combatLayoutInput(state))
-  const distance = combatCameraDistance(table.rowCount)
-  const aspect = viewportAspect()
-  const x = clientX / Math.max(1, window.innerWidth)
-  const y = clientY / Math.max(1, window.innerHeight)
-  const ground = combatGroundPoint(x, y, aspect, getCombatPanX(), distance)
-  // [Iteration 9, B.2 — doc 01 §C.3] Live mode's gate is `liveGestures.ts`'s `legal`-backed
-  // `combatAcceptsUnitDrop`, passed directly (parameter contravariance — see that function's own
-  // header). Mock mode keeps the pre-B.1 hard-wired closure, byte-identical.
-  const gate: CombatDropGate = liveModeActive()
-    ? combatAcceptsUnitDrop
-    : (u, s) => canDropUnitOn(state, u, s)
-  const candidates = candidateSlotsFor(payload, table, state, gate)
-  const slot = nearestSlot({ x: ground[0], z: ground[2] }, candidates, COMBAT_SNAP_RADIUS)
+  const listed = listedRowAt(clientX, clientY)
+  if (listed !== null) return resolveCombatRelease(payload, slotInRow(payload, listed, state), state)
+  const table = currentCombatField(state, viewportAspect())
+  const ground = combatGroundAt(table, clientX, clientY, window.innerWidth, window.innerHeight)
+  const candidates = candidateSlotsFor(payload, table, state, unitGate(state))
+  const slot = nearestSlot({ x: ground[0], z: ground[2] }, candidates, combatSnapRadius(table))
   return resolveCombatRelease(payload, slot, state)
 }
 
@@ -415,6 +404,47 @@ function applyLiveRelease(release: CombatRelease): void {
   }
 }
 
+const unitGate = (state: CombatState): CombatDropGate =>
+  liveModeActive() ? combatAcceptsUnitDrop : (u, s) => canDropUnitOn(state, u, s)
+
+/** Everywhere the piece may go, whichever skirmish is on show. */
+function slotsAnywhere(payload: CombatDragPayload, state: CombatState): CombatSlot[] {
+  const table = combatSlots(combatLayoutInput(state), viewportAspect())
+  return candidateSlotsFor(payload, table, state, unitGate(state))
+}
+
+/** The skirmish whose entry in the list lies under the pointer. */
+function listedRowAt(clientX: number, clientY: number): number | null {
+  const entry = document.elementFromPoint?.(clientX, clientY)?.closest('[data-skirmish]')
+  return entry ? Number(entry.getAttribute('data-skirmish')) : null
+}
+
+/** The place a piece takes when it is dropped on a skirmish as a whole. */
+function slotInRow(payload: CombatDragPayload, row: number, state: CombatState): CombatSlot | null {
+  const slots = slotsAnywhere(payload, state).filter((s) => s.row === row)
+  if (payload.kind === 'combatUnit') return slots[0] ?? null
+  const free = slots.find(({ kind }) => {
+    const slot = kind === 'standardCard' ? 'standard' : 'reinforcement'
+    if (liveModeActive()) return combatAcceptsCard(row, payload.cardId, slot)
+    const { attackerCards, defenderCards } = state.skirmishes[row]!
+    return (viewerBattleSide(state) === 'DEFENDER' ? defenderCards : attackerCards)[slot] === null
+  })
+  return free ?? null
+}
+
+/** A press that travels no further than this is a tap. Fingers wobble more than a mouse. */
+const TAP_TRAVEL_PX = 8
+
+/** Whether a tap may pick this piece: it can go somewhere right now, and it is not a card already
+ *  lying on the field (tapping that one shows it large). */
+function canPick(payload: CombatDragPayload): boolean {
+  if (payload.kind === 'combatCard' && payload.from.kind !== 'hand') return false
+  const state = useCombatStore.getState()
+  if (payload.kind === 'combatCard' && !state.hands.viewer.includes(payload.cardId)) return false
+  if (payload.kind === 'combatUnit' && !state.units[payload.unitId]) return false
+  return slotsAnywhere(payload, state).length > 0
+}
+
 export function CombatDragProvider({ children }: CombatDragProviderProps) {
   const begin = useCombatDragStore((s) => s.begin)
   const endDrag = useCombatDragStore((s) => s.end)
@@ -440,6 +470,9 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
   // the window listeners without waiting for a pointer event that may never come once the tree is
   // gone. `null` whenever no gesture is in flight.
   const teardownRef = useRef<(() => void) | null>(null)
+  const picked = useCombatDragStore((s) => s.picked)
+  const pick = useCombatDragStore((s) => s.pick)
+  const clearPick = useCombatDragStore((s) => s.clearPick)
 
   // [Wave 2, K.1] The 7-way routing table from this file's header, one case per `CombatRelease.kind`
   // (`combatDrop.ts`, F.4). `'none'` is silent (doc 04 §6): the dragged unit/card's disappearance
@@ -466,6 +499,8 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
   // truth for something `combatStore` already represents correctly.
   const applyRelease = useCallback(
     (release: CombatRelease) => {
+      clearPick()
+      if ('row' in release) useCombatFocusStore.getState().show(release.row)
       if (liveModeActive()) {
         applyLiveRelease(release)
         return
@@ -494,6 +529,7 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
       }
     },
     [
+      clearPick,
       pairSkirmish,
       unpairSkirmish,
       assignSupport,
@@ -532,6 +568,7 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
       // (should not happen with one pointer, but a misbehaving caller could) cannot leak them.
       teardownRef.current?.()
 
+      const startedAt = performance.now()
       payloadRef.current = payload
       begin(payload)
       setCombatPointer(clientX, clientY)
@@ -551,7 +588,12 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
         // ghosts read as one continuous object as the pointer crosses the band boundary — whichever
         // one is currently hidden costs nothing extra to keep updating underneath.
         positionDomGhost(domGhostRef.current, ev.clientX, ev.clientY)
-        setDomGhostOccluded(domGhostRef.current, overStagingPanel(ev.clientX, ev.clientY))
+        const listed = listedRowAt(ev.clientX, ev.clientY)
+        setDomGhostOccluded(
+          domGhostRef.current,
+          listed !== null || overStagingPanel(ev.clientX, ev.clientY),
+        )
+        if (listed !== null) useCombatFocusStore.getState().show(listed)
       }
 
       const finish = (release: CombatRelease) => {
@@ -563,6 +605,14 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
 
       const onUp = (ev: PointerEvent) => {
         const active = payloadRef.current
+        if (active && Math.hypot(ev.clientX - clientX, ev.clientY - clientY) <= TAP_TRAVEL_PX) {
+          teardownRef.current = null
+          payloadRef.current = null
+          endDrag()
+          // A long press reads the card; only a short one picks it.
+          if (performance.now() - startedAt < SELECT_PRESS_MS && canPick(active)) pick(active)
+          return
+        }
         finish(active ? resolveReleaseAt(active, ev.clientX, ev.clientY) : { kind: 'none' })
       }
 
@@ -577,8 +627,49 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
       // Follows one pointer, so a second finger lifting cannot end this drag.
       teardownRef.current = beginPointerSession(document.body, ADOPT_FIRST_POINTER_ID, { onMove, onUp, onCancel })
     },
-    [begin, endDrag, applyRelease],
+    [begin, endDrag, applyRelease, pick],
   )
+
+  // The second tap of a tap-tap placement may land on the battlefield itself, not only on the board.
+  useEffect(() => {
+    if (!picked) return
+    let down: { x: number; y: number } | null = null
+    const onDown = (e: PointerEvent) => {
+      const onField = e.target instanceof Element && e.target.closest('.hud-combat canvas') !== null
+      const inPanel = e.target instanceof Element && e.target.closest('.hud-combat__chrome') !== null
+      down = onField && !inPanel ? { x: e.clientX, y: e.clientY } : null
+    }
+    const onUp = (e: PointerEvent) => {
+      const start = down
+      down = null
+      if (!start || payloadRef.current) return
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > TAP_TRAVEL_PX) return
+      const release = resolveReleaseAt(picked, e.clientX, e.clientY)
+      if (release.kind === 'pair' || release.kind === 'assign' || release.kind === 'placeCard') {
+        applyRelease(release)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      clearPick()
+    }
+    window.addEventListener('pointerdown', onDown, true)
+    window.addEventListener('pointerup', onUp)
+    // Capture on window: ahead of the battle window's own Escape, which would close it.
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [picked, applyRelease, clearPick])
+
+  // A picked piece stays picked only while it can still go somewhere.
+  const step = useCombatStore((s) => s.step)
+  useEffect(() => {
+    if (picked && !canPick(picked)) clearPick()
+  }, [picked, reseedEpoch, step, clearPick])
 
   // Unmount mid-drag (this file's header): remove any still-attached listeners and reset the
   // discrete drag state, but resolve NOTHING — `assignSupport`/`unassignSupport` are never called
@@ -588,11 +679,12 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
       teardownRef.current?.()
       payloadRef.current = null
       endDrag()
+      clearPick()
     }
-  }, [endDrag])
+  }, [endDrag, clearPick])
 
   return (
-    <CombatDragContext.Provider value={{ startDrag }}>
+    <CombatDragContext.Provider value={{ startDrag, release: applyRelease }}>
       {children}
       {/* The DOM ghost (this file's header CORRECTION) — mounted whenever a gesture is live,
           regardless of payload kind; `positionDomGhost`/`setDomGhostOccluded` above are what decide

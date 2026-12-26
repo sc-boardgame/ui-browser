@@ -46,7 +46,7 @@
  * > is: `distance` — the exact same value already passed to `CombatCameraRig` and `CombatDragGhost`
  * > — is now passed to it too, rather than re-derived inside it from `table.rowCount`. That is the
  * > whole prop change; the `textureUrl` wiring above is untouched. Passing the camera's own number
- * > (instead of recomputing `combatCameraDistance(table.rowCount)` in a third place) is what makes
+ * > (instead of recomputing it in a third place) is what makes
  * > "the backdrop is behind everything" provable: the plane is placed relative to the camera, and
  * > this file hands both the camera and the backdrop the same scalar. See `CombatBackdrop.tsx`'s
  * > header for the full rationale, including what the backdrop images actually contain.
@@ -69,8 +69,7 @@ export interface CombatSceneProps {
    *  down — so the renderer, the drag hit test and the tests all read the same table, and nothing
    *  re-derives it on the `getSnapshot` path (H3). */
   table: CombatSlotTable
-  /** `combatCameraDistance(table.rowCount)`, computed once at open and never changed for that
-   *  battle (doc 03 §2.3). Needed by the camera rig AND by the drag ghost's inverse projection. */
+  /** `table.distance`. Needed by the camera rig AND by the drag ghost's inverse projection. */
   distance: number
 }
 
@@ -92,11 +91,11 @@ export function CombatScene({ table, distance }: CombatSceneProps) {
             the live frame, so nothing should ever see through to it. */}
         <color attach="background" args={[COMBAT_SKY]} />
         {/* Imperative camera only — no scene-registry side effect (README D2 above). */}
-        <CombatCameraRig distance={distance} />
+        <CombatCameraRig distance={distance} focus={table.focus} />
         <PieceLights />
         <CombatBackdrop textureUrl={backdropTextureUrl} table={table} distance={distance} />
         <CombatSkirmishRows table={table} />
-        <CombatDragGhost distance={distance} />
+        <CombatDragGhost table={table} />
       </Canvas>
     </ErrorBoundary>
   )

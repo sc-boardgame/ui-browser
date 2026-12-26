@@ -1,35 +1,21 @@
-/**
- * Owed-token staging chrome — the one panel every board token the viewer OWES is dragged from: a
- * Brood War installation token (sc-boardgame/ui-browser#100) and Tactical Mastery's special
- * conquest-point tokens. The `<Modal>` shell
- * is `hud/common/Modal.css`; the tile's STRUCTURE is `hud/common/staging/StagingTile.css`. This
- * file only styles how the tiles, their sentence and the decline button look —
- * `EventCardStaging.css`'s own values, scaled the same way (`--ui-scale` for boxes,
- * `--ui-font-scale` for type), so the panel shrinks with the rest of the HUD on a phone instead of
- * rendering at desktop size.
- */
-
 .owed-token-staging {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  max-width: calc(320px * var(--ui-scale));
+  gap: 4px;
+  max-width: 340px;
 }
 
 .owed-token-staging__title {
   margin: 0;
-  font-size: calc(13px * var(--ui-font-scale));
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: #cfd6e4;
-  text-transform: uppercase;
+  font: 600 var(--fs-15) / 1.3 var(--font-display);
+  color: var(--text);
 }
 
 .owed-token-staging__hint {
-  margin: 0 0 var(--space-1);
-  font-size: calc(12px * var(--ui-font-scale));
+  margin: 0;
+  font-size: var(--fs-13);
   line-height: 1.35;
-  color: #9aa3b4;
+  color: var(--text-muted);
 }
 
 .owed-token-staging__tile {
@@ -38,15 +24,14 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  width: calc(98px * var(--ui-scale));
-  padding: var(--space-1);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(58, 208, 176, 0.3);
-  border-radius: var(--radius-sm);
+  width: max(76px, calc(98px * var(--ui-scale)));
+  box-sizing: border-box;
+  padding: 4px;
+  background: var(--plate-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
   cursor: grab;
   user-select: none;
-  /* The press is a drag on touch too — the pointer session owns the gesture, the page must not
-     scroll or zoom under it (the same reason every staging tile sets this). */
   touch-action: none;
 }
 
@@ -55,43 +40,42 @@
 }
 
 .owed-token-staging__tile-canvas {
-  width: calc(64px * var(--ui-scale));
-  height: calc(64px * var(--ui-scale));
-  border-radius: var(--radius-sm);
+  width: max(44px, calc(64px * var(--ui-scale)));
+  height: max(44px, calc(64px * var(--ui-scale)));
   pointer-events: none;
 }
 
 .owed-token-staging__tile-label {
-  text-align: center;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-size: calc(11px * var(--ui-font-scale));
+  overflow: visible;
+  font-size: var(--fs-12);
   line-height: 1.25;
-  color: #e8edf2;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: var(--text);
 }
 
-/* One tile per owed piece (Tactical Mastery owes two, each for its own area), side by side and
-   centred; wraps on a narrow phone panel. */
 .owed-token-staging__tiles {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-1);
+  gap: 6px;
+  margin-top: 4px;
 }
 
-/* The decline beside a placement the rules make optional (none today; `OwedTokenPanel`'s slot). Same look as
-   `EventCardStaging.css`'s confirm button, centred under the tile. */
 .owed-token-staging__decline {
-  align-self: center;
-  padding: calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale));
-  font-size: calc(12px * var(--ui-font-scale));
-  color: #e8edf2;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: var(--radius-sm);
+  align-self: flex-start;
+  min-height: var(--tap);
+  margin-top: 4px;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  font: 600 var(--fs-14) / 1.2 var(--font-display);
+  color: var(--text);
+  background: var(--plate-2);
   cursor: pointer;
 }
 
-.owed-token-staging__decline:hover {
-  background: rgba(255, 255, 255, 0.1);
+@media (hover: hover) {
+  .owed-token-staging__decline:hover {
+    background: var(--plate-hover);
+  }
 }

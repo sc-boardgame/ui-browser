@@ -655,7 +655,7 @@ describe('the Inventory is sized to the Buildings page — three tiles, and noth
   it('the Buildings grid still has the 150px track and --space-2 gap the width is derived from', () => {
     const body = buildOverlayCss.replace(/\/\*[\s\S]*?\*\//g, '')
     expect(body).toMatch(
-      /\.build-modal__unit-grid--buildings\s*\{[^}]*grid-template-columns:\s*repeat\(\s*auto-fill\s*,\s*minmax\(\s*calc\(150px \* var\(--ui-scale\)\)\s*,\s*1fr\s*\)\s*\)/,
+      /\.build-modal__unit-grid--buildings\s*\{[^}]*grid-template-columns:\s*repeat\(\s*auto-fill\s*,\s*minmax\(\s*max\(104px, calc\(150px \* var\(--ui-scale\)\)\)\s*,\s*1fr\s*\)\s*\)/,
     )
     expect(body).toMatch(/\.build-modal__unit-grid\s*\{[^}]*gap:\s*var\(--space-2\)/)
   })

@@ -57,7 +57,7 @@ import { useInstallationPlacement } from '../../live/liveReact'
 import { installationMarkerArt } from '../../scene/map/tokens/installationMarkerAssets'
 import { OwedTokenPanel } from '../staging/OwedTokenPanel'
 import { beginOwedTokenDrag } from '../staging/owedTokenDrag'
-import { installationStagingHint } from './installationStagingCopy'
+import { INSTALLATION_STAGING_HINT } from './installationStagingCopy'
 
 export function InstallationStaging() {
   const placement = useInstallationPlacement()
@@ -77,7 +77,8 @@ export function InstallationStaging() {
   return (
     <OwedTokenPanel
       ariaLabel="Installation — staging"
-      hint={installationStagingHint(name)}
+      title={`Place your ${name}`}
+      hint={INSTALLATION_STAGING_HINT}
       label={name}
       tileAriaLabel={`Drag the ${name} token onto an area on the map`}
       camera={setupTileCamera('base')}

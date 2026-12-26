@@ -98,5 +98,6 @@ export function forcesLine(model: LeadershipCardModel): string | undefined {
   const units = model.startingUnits.map((u) => `${u.count}× ${u.name}`)
   const workers = `${model.startingWorkers} worker${model.startingWorkers === 1 ? '' : 's'}`
   const transports = `${model.startingTransports} transport${model.startingTransports === 1 ? '' : 's'}`
-  return [...units, workers, transports].join(' · ')
+  // No-break spaces inside an item, so a narrow caption wraps between items only.
+  return [...units, workers, transports].map((s) => s.replaceAll(' ', '\u00a0')).join(' · ')
 }

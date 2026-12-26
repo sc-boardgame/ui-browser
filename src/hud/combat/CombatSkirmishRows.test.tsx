@@ -62,6 +62,12 @@ vi.mock('./CombatChoiceOverlay', () => ({
     return null
   },
 }))
+vi.mock('./CombatRowNumbers', () => ({
+  CombatRowNumbers: (props: unknown) => {
+    calls.CombatRowNumbers = props
+    return null
+  },
+}))
 
 import { CombatSkirmishRows } from './CombatSkirmishRows'
 import type { CombatSlotTable } from './combatTypes'
@@ -80,6 +86,9 @@ const TABLE: CombatSlotTable = {
   ],
   rowCount: 1,
   halfExtentX: 2,
+  rowPitch: 1.05,
+  cardColumn: { viewer: 2.1, opponent: 2.1 },
+  distance: 9.6,
 }
 
 let container: HTMLDivElement
@@ -100,7 +109,7 @@ afterEach(() => {
   container.remove()
 })
 
-describe('CombatSkirmishRows — composes exactly the four documented children (doc 03 §6.2, doc 10 §1)', () => {
+describe('CombatSkirmishRows — composes the parts of the 3D board', () => {
   it('renders CombatUnitSlots with only `table`, the same instance', () => {
     act(() => {
       root = createRoot(container)
@@ -146,7 +155,15 @@ describe('CombatSkirmishRows — composes exactly the four documented children (
     expect((calls.CombatChoiceOverlay as { table: CombatSlotTable }).table).toBe(TABLE)
   })
 
-  it('renders nothing else (no stray DOM, no sixth child)', () => {
+  it('numbers the rows to match the skirmish panels, and marks resolved ones', () => {
+    act(() => {
+      root = createRoot(container)
+      root.render(<CombatSkirmishRows table={TABLE} />)
+    })
+    expect(calls.CombatRowNumbers).toEqual({ rowCount: 1, rowPitch: 1.05, resolved: [] })
+  })
+
+  it('renders nothing else (no stray DOM, no other child)', () => {
     act(() => {
       root = createRoot(container)
       root.render(<CombatSkirmishRows table={TABLE} />)
@@ -155,6 +172,7 @@ describe('CombatSkirmishRows — composes exactly the four documented children (
       [
         'CombatCardSlots',
         'CombatChoiceOverlay',
+        'CombatRowNumbers',
         'CombatSkirmishClickTargets',
         'CombatSlotHighlights',
         'CombatUnitSlots',
@@ -168,7 +186,7 @@ describe('CombatSkirmishRows — composes exactly the four documented children (
       root = createRoot(container)
       root.render(<CombatSkirmishRows table={TABLE} />)
     })
-    const table2: CombatSlotTable = { slots: [], rowCount: 0, halfExtentX: 2.76 }
+    const table2: CombatSlotTable = { ...TABLE, slots: [], rowCount: 0, halfExtentX: 2.76 }
     act(() => {
       root!.render(<CombatSkirmishRows table={table2} />)
     })

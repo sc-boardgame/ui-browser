@@ -1,58 +1,39 @@
-/**
- * EventCardOptionsRow (iteration 11, M3) — only the two things the shared `.live-commands__*`
- * skin does not already provide. Every BUTTON in this row reuses `.live-commands__row` verbatim,
- * so an option button is visually indistinguishable from any other row in the bar; that is the
- * point of §2.2's "a sibling surface architecturally, the same bar on screen."
- *
- * Deliberately position-agnostic: no `position`, no `bottom`, no anchoring. `.live-commands`'
- * own fixed anchor is the only one, so moving this row into a separate strip later stays a
- * one-mount-point change (`01-architecture.md` §2.2's stated alternative, Q1).
- */
-
 .event-card-options__hint {
-  min-width: 220px;
-  max-width: 360px;
-  color: #cdb98a;
-  font: 12px/1.4 system-ui, sans-serif;
-  padding: 8px 12px;
-  white-space: normal;
+  max-width: 46ch;
+  font-size: var(--fs-14);
+  line-height: 1.4;
 }
 
 .event-card-form__label {
-  color: #8b98a5;
-  font: 11px/1.4 system-ui, sans-serif;
-  padding: 4px 12px 0;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
 }
 
-/* Button-area forms (Surprise Assault, Inspiring Leadership): a wrapping grid of toggle chips,
-   scrolled rather than grown when a destination list is long. */
 .event-card-form__chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  max-width: 520px;
-  max-height: 180px;
-  overflow-y: auto;
-  touch-action: pan-y;
-  padding: 2px 8px;
+  gap: 6px;
+  max-width: 560px;
 }
 
 .event-card-form__chip {
-  background: transparent;
-  color: #e8edf2;
-  border: 1px solid rgba(120, 140, 160, 0.4);
-  border-radius: 4px;
-  padding: 4px 8px;
-  font: 12px/1.4 system-ui, sans-serif;
+  min-height: var(--tap);
+  padding: 4px 12px;
+  background: var(--plate-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font: 500 var(--fs-14) / 1.3 var(--font-text);
   cursor: pointer;
 }
 
 .event-card-form__chip--selected {
-  background: rgba(90, 130, 170, 0.45);
-  border-color: #9fd0ff;
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--ground-raised);
 }
 
 .event-card-form__chip:disabled {
-  color: #5d6873;
+  opacity: 0.45;
   cursor: default;
 }

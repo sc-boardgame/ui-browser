@@ -79,6 +79,9 @@ import { readFileSync } from 'fs'
 import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
 
+/** An aspect wide enough that nothing has to move closer together. */
+const ROOMY = 8
+
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
 const VIEWER = 'p-viewer'
@@ -158,7 +161,7 @@ function battleForCardPlacement(): CombatState {
 }
 
 function tableFor(s: CombatState): CombatSlotTable {
-  return combatSlots({ rowCount: s.skirmishes.length, supportCounts: { viewer: [1], opponent: [0] } })
+  return combatSlots({ rowCount: s.skirmishes.length, supportCounts: { viewer: [1], opponent: [0] } }, ROOMY)
 }
 
 const PAYLOAD: CombatDragPayload = {
@@ -212,11 +215,23 @@ describe('CombatSlotHighlights — nothing renders when no drag is running', () 
   it('dragging: false renders nothing, even with a stale payload left over', () => {
     const s = battleWithOneRow()
     useCombatStore.setState(s)
-    useCombatDragStore.setState({ dragging: false, payload: PAYLOAD, hoveredSlotId: null })
+    useCombatDragStore.setState({ dragging: false, payload: PAYLOAD, picked: null, hoveredSlotId: null })
     mount(tableFor(s))
     expect(container.querySelectorAll('linesegments').length).toBe(0)
     expect(container.querySelectorAll('mesh').length).toBe(0)
     expect(capturedModels.length).toBe(0)
+  })
+})
+
+describe('CombatSlotHighlights — a unit picked with a tap', () => {
+  it('shows the same candidates as a drag', () => {
+    const s = battleWithOneRow()
+    useCombatStore.setState(s)
+    useCombatDragStore.setState({ dragging: false, payload: null, picked: PAYLOAD, hoveredSlotId: null })
+    mount(tableFor(s))
+    expect(container.querySelectorAll('linesegments').length).toBe(1)
+    act(() => useCombatDragStore.getState().clearPick())
+    expect(container.querySelectorAll('linesegments').length).toBe(0)
   })
 })
 
@@ -251,7 +266,7 @@ describe('CombatSlotHighlights — candidate outlines appear on PICKUP, not on h
     const s = battleWithOneRow()
     useCombatStore.setState(s)
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
-    const wideTable = combatSlots({ rowCount: 1, supportCounts: { viewer: [3], opponent: [0] } })
+    const wideTable = combatSlots({ rowCount: 1, supportCounts: { viewer: [3], opponent: [0] } }, ROOMY)
     mount(wideTable)
 
     const expected = candidateSlotsFor(PAYLOAD, wideTable, s, (u, s2) => canDropUnitOn(s, u, s2))
@@ -268,7 +283,7 @@ describe('CombatSlotHighlights — candidate outlines appear on PICKUP, not on h
     const s = battleForCardPlacement()
     useCombatStore.setState(s)
     useCombatDragStore.setState({ dragging: true, payload: CARD_PAYLOAD, hoveredSlotId: null })
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     mount(table)
 
     const expected = candidateSlotsFor(CARD_PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))
@@ -294,7 +309,7 @@ describe('CombatSlotHighlights — candidate outlines appear on PICKUP, not on h
     const s = battleForCardPlacement()
     useCombatStore.setState(s)
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     mount(table)
     expect(container.querySelectorAll('linesegments').length).toBe(0)
   })
@@ -341,7 +356,7 @@ describe('CombatSlotHighlights — hover ring + ghost preview, at the slot-table
   it('a hovered CARD slot still draws the ring, but renders NO UnitModel preview (CardMarker has no opacity prop to reuse)', () => {
     const s = battleForCardPlacement()
     useCombatStore.setState(s)
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     const hovered = candidateSlotsFor(CARD_PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
     useCombatDragStore.setState({ dragging: true, payload: CARD_PAYLOAD, hoveredSlotId: hovered.id })
     mount(table)
@@ -416,7 +431,7 @@ describe('CombatSlotHighlights — degenerate inputs (doc 03 §3.4), applied to 
     const s = state({ skirmishes: [] })
     useCombatStore.setState(s)
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
-    const table = combatSlots({ rowCount: 0, supportCounts: { viewer: [], opponent: [] } })
+    const table = combatSlots({ rowCount: 0, supportCounts: { viewer: [], opponent: [] } }, ROOMY)
     expect(() => mount(table)).not.toThrow()
     expect(container.querySelectorAll('linesegments').length).toBe(0)
   })

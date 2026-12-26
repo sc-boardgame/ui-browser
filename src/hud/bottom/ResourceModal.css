@@ -7,17 +7,14 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  color: #e6efee;
-  font: 500 13px/1.3 system-ui, sans-serif;
+  color: var(--text);
+  font: 500 var(--fs-14) / 1.3 var(--font-text);
 }
 
 .resource-modal__title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #cfe9e2;
+  font: 600 var(--fs-17) / 1.2 var(--font-display);
+  color: var(--text);
 }
 
 /* --- sticky head: title, worker pool, hints, drop error ---
@@ -34,7 +31,7 @@
   flex-direction: column;
   gap: var(--space-2);
   padding-bottom: var(--space-2);
-  background: rgb(11, 14, 20);
+  background: var(--plate);
   box-shadow: 0 6px 8px -6px rgba(0, 0, 0, 0.8);
 }
 
@@ -52,13 +49,12 @@
    after `WORKER_DROP_ERROR_MS`. */
 .resource-modal__drop-error {
   margin: 0;
-  padding: 4px var(--space-2);
-  font-size: 12px;
-  font-weight: 700;
-  color: #ffd9d9;
-  background: rgba(200, 40, 40, 0.35);
-  border: 1px solid rgba(255, 90, 90, 0.6);
-  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font-size: var(--fs-13);
+  color: var(--text);
+  background: var(--plate);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
 }
 
 /* --- worker pool region (source of draggable workers + drop target for returns) --- */
@@ -67,8 +63,8 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px dashed rgba(58, 208, 176, 0.35);
+  background: var(--plate-2);
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
 }
 
@@ -78,8 +74,8 @@
 }
 
 .resource-modal__pool-label {
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
 }
 
 /* The pool's staging controls (`PoolControls`): a row along the bottom of the pool box, under a
@@ -106,102 +102,48 @@
   justify-content: space-between;
   gap: 6px;
   padding-top: 6px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--line);
 }
 
-/* An on/off switch: a track with a sliding thumb, the label beside it. */
-.resource-modal__switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0;
-  font-size: calc(11px * var(--ui-font-scale));
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: #9aa3b5;
-  background: none;
-  border: none;
+/* Both are the size of a finger; the pressed look says the game is paying. */
+.resource-modal__switch,
+.resource-modal__return {
+  flex: 1 1 auto;
+  min-height: var(--tap);
+  padding: 0 8px;
+  background: var(--plate);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font: 600 var(--fs-14) / 1.1 var(--font-display);
+  white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
-}
-
-.resource-modal__switch-track {
-  position: relative;
-  flex-shrink: 0;
-  width: calc(26px * var(--ui-scale));
-  height: calc(14px * var(--ui-scale));
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-sizing: border-box;
-  transition: background 0.15s, border-color 0.15s;
-}
-
-.resource-modal__switch-thumb {
-  position: absolute;
-  top: 1px;
-  left: 1px;
-  width: calc(10px * var(--ui-scale));
-  height: calc(10px * var(--ui-scale));
-  border-radius: 50%;
-  background: #9aa3b5;
-  transition: transform 0.15s, background 0.15s;
 }
 
 .resource-modal__switch--on {
-  color: #eaf3f1;
-}
-
-.resource-modal__switch--on .resource-modal__switch-track {
-  background: var(--faction-accent, #3ad0b0);
-  border-color: var(--faction-accent, #3ad0b0);
-}
-
-.resource-modal__switch--on .resource-modal__switch-thumb {
-  background: #fff;
-  transform: translateX(calc(12px * var(--ui-scale)));
-}
-
-.resource-modal__return {
-  padding: 2px 8px;
-  font-size: calc(10px * var(--ui-font-scale));
-  font-weight: 600;
-  color: #d6e2e0;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  white-space: nowrap;
-  touch-action: manipulation;
-}
-
-@media (hover: hover) {
-  .resource-modal__return:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.14);
-  }
-}
-
-/* On a phone-narrow panel the button reads just "Return" so it fits beside the switch (its
-   accessible name stays "Return workers"). A container query, not a viewport breakpoint: what
-   matters is the row's own width. */
-@container (width < 150px) {
-  .resource-modal__return-more {
-    display: none;
-  }
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--ground-raised);
 }
 
 .resource-modal__return:disabled {
-  opacity: 0.4;
+  opacity: 0.45;
   cursor: default;
 }
 
-/* Live-mode read-only hint (hookup Phase 3, M4, doc 04 §4.3) — shown in place of any DnD hint,
-   never in mock mode. */
+@media (hover: hover) {
+  .resource-modal__switch:not(.resource-modal__switch--on):hover,
+  .resource-modal__return:hover:not(:disabled) {
+    background: var(--plate-hover);
+  }
+}
+
 .resource-modal__live-hint {
   margin: 0;
-  font-size: 11px;
-  font-style: italic;
-  color: #9aa3b5;
+  font-size: var(--fs-12);
+  line-height: 1.35;
+  color: var(--text-muted);
 }
 
 /* --- detail card grid --- */
@@ -293,7 +235,7 @@
   width: var(--token-disc);
   height: var(--token-disc);
   text-align: center;
-  font-size: calc(18px * var(--ui-scale, 1));
+  font-size: var(--fs-17);
   font-weight: 800;
   line-height: 1;
   color: #fff;
@@ -482,7 +424,7 @@
 }
 
 .resource-modal__worker-count {
-  font-size: 15px;
+  font-size: var(--fs-15);
   font-weight: 800;
   color: var(--worker-count-accent);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
@@ -510,13 +452,11 @@
 
 .resource-modal__depletion-badge {
   display: inline-block;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  font-size: var(--fs-12);
+  font-weight: 600;
   padding: 1px 4px;
   border-radius: var(--radius-sm);
-  background: rgba(11, 14, 20, 0.75);
+  background: var(--plate);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
 
@@ -530,10 +470,10 @@
 
 .resource-modal__force-mine-hint {
   display: inline-block;
-  font-size: 9px;
+  font-size: var(--fs-12);
   font-weight: 700;
   color: var(--depletion-partial-accent);
-  background: rgba(11, 14, 20, 0.75);
+  background: var(--plate);
   border-radius: var(--radius-sm);
   padding: 1px 4px;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
@@ -554,4 +494,24 @@
   z-index: calc(var(--z-hud-pop) + 1);
   pointer-events: none;
   opacity: 0.9;
+}
+
+/* The pool is where a finger picks a worker up. */
+.resource-modal__pool .resource-modal__worker--source {
+  min-width: var(--tap);
+  min-height: 36px;
+  justify-content: flex-end;
+}
+
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  /* Every line above the cards is one the cards don't get. */
+  .resource-modal__head-row,
+  .resource-modal__live-hint,
+  .resource-modal__return:disabled {
+    display: none;
+  }
+
+  .resource-modal__pool {
+    padding: 4px 6px 6px;
+  }
 }

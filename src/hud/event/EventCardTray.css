@@ -1,95 +1,26 @@
-/**
- * EventCardTray — centred, floating over the map (R1). `.hud-overlay` (index.css) sets
- * `pointer-events: none` on the whole overlay root, so this component re-enables it on itself,
- * the same convention every other HUD panel in this file tree uses (see HudOverlay.tsx's header).
- */
-
-/* [Defect fix, live play] The container is now a full-viewport, CLICK-THROUGH frame whose only job
-   is to be a common ancestor for the tray's two independently-anchored pieces — the toggle (pinned
-   to the top of the SCREEN) and the card stack (centred). It used to be one centred flex column
-   holding both, which is what made the toggle "float around respective to the shown event cards":
-   its position was the column's layout, so it slid whenever the card row wrapped and re-centred
-   itself vertically the moment the row was hidden.
-
-   Being a common ancestor still matters — `EventCardTray.tsx`'s click-away effect asks
-   `containerRef.current?.contains(target)`, and both pieces must answer yes. `pointer-events: none`
-   here (re-enabled per piece below) keeps the frame from swallowing map/HUD input across the whole
-   screen. */
+/* A full-screen frame that takes no presses itself, so the board stays usable around the cards. */
 .event-card-tray {
-  /* The strip the toggle occupies at the top of the free area: its own ~31px height plus a gap.
-     The card stack is centred in what is left below it, so the two never overlap. */
-  --event-card-tray-toggle-reserve: 40px;
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: var(--z-hud);
 }
 
-/* Pinned to the top of the viewport, independent of whether — or how tall — the card row is.
-   `--hud-safe-top` is the shared "just below the TopBar" token (index.css), the same one every
-   other top-anchored HUD surface uses, so this never has to know the TopBar's height itself. */
-.event-card-tray__toggle {
-  position: fixed;
-  top: var(--hud-safe-top);
-  left: 50%;
-  transform: translateX(-50%);
-  pointer-events: auto;
-  background: rgba(18, 22, 28, 0.9);
-  color: #e8edf2;
-  border: 1px solid rgba(120, 140, 160, 0.5);
-  border-radius: 6px;
-  padding: 6px 14px;
-  font: 12px/1.4 system-ui, sans-serif;
-  cursor: pointer;
-}
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
-@media (hover: hover) {
-  .event-card-tray__toggle:hover {
-    background: rgba(40, 50, 62, 0.95);
-  }
-}
-
-/* The note + card row, centred as one unit in the free strip below the toggle and laid out
-   independently of it. Not click-through since issue #137 — see point 3 below. */
-/* Iteration 13, M10 (docs/agents/tasks/iteration13/03-scaling-and-fit.md §6.2): six cards'
-   `flex-wrap: wrap` row can grow taller than a phone's free vertical strip (`--hud-safe-top` to
-   `--hud-safe-bottom`) with no way to reach the wrapped rows — the row itself has no scroll
-   mechanism of its own. Capped and made scrollable HERE rather than on `.event-card-tray__row` so
-   the note (`.event-card-tray__pending-note`) scrolls WITH the row it describes, not off-screen
-   above it. `overflow-y: auto` is a no-op (no scrollbar, nothing clipped) whenever the wrapped
-   content already fits — the desktop case, unchanged. This is a NEW scroll container, so M10 (not
-   M3, which owns `touch-action` on pre-existing elements only — doc `04-milestones.md` §4/§5 H onus)
-   owns its `touch-action: pan-y`: a vertical finger-drag inside the tray must scroll it, not fall
-   through to the map's own gesture handling underneath. */
-/* [Issue #137] "On mobile event card selection has no scroll — if there are more than 2 event
-   cards, they cannot be read or selected anymore. Also the spacing between the event cards is
-   unnecessarily large." Three things in this rule, each measured in real Chromium by
-   `docs/agents/tasks/issue-137/verify-event-tray.mjs` (44 of 50 cases failed before, 0 after):
-
-   1. `width: max-content` (capped at the row's own 90vw). A fixed box at `left: 50%` with no width
-      shrink-wraps to the space RIGHT of that edge — half the viewport. On a 393px phone that is
-      ~196px, so the row could only ever hold ONE 150px card and three cards became one 733px-tall
-      column. The translate still centres it; it just no longer starts from half the screen.
-   2. Centred in the strip BELOW the toggle, not on the viewport. The height cap already excluded
-      the bars, but `top: 50%` centred it on the whole screen, and the bottom bar is much taller
-      than the top one — so a full-height stack ran ~36px under the bottom bar on a phone, and its
-      top could slide under the toggle. `--event-card-tray-toggle-reserve` is the toggle's strip.
-   3. `pointer-events: auto`. It used to be click-through, which made every touch that started on
-      the stack but not on a card (the pending-card note, the gap above the row) land on the map
-      instead of scrolling the tray. The box is content-sized, so it covers nothing it does not
-      draw over anyway. */
+/* Centred between the phase strip and the action bar. More cards than fit scroll. */
 .event-card-tray__stack {
   position: fixed;
-  top: calc((var(--hud-safe-top) + var(--event-card-tray-toggle-reserve) + 100dvh - var(--hud-safe-bottom)) / 2);
-  left: 50%;
+  top: calc((var(--hud-safe-top) + 100dvh - var(--card-strip-bottom)) / 2);
+  left: var(--staging-center);
   transform: translate(-50%, -50%);
   width: max-content;
-  max-width: 90vw;
+  max-width: var(--card-strip-max-w);
+  max-height: calc(100dvh - var(--hud-safe-top) - var(--card-strip-bottom));
+  box-sizing: border-box;
+  padding: 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  max-height: calc(100dvh - var(--hud-safe-top) - var(--event-card-tray-toggle-reserve) - var(--hud-safe-bottom));
+  gap: 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -98,47 +29,44 @@
 
 .event-card-tray__row {
   display: flex;
-  flex-direction: row;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: center;
-  gap: clamp(8px, 1.5vw, 20px); /* R2: at least four `CARD_W_EVENT_TRAY`-wide cards fit at a
-                conservative 16:9 desktop width — pinned by `cardSizes.test.ts`. Shrinks to 8px on a
-                phone (issue #137: "the spacing between the event cards is unnecessarily large"). */
-  flex-wrap: wrap;
-  max-width: 90vw;
-  pointer-events: auto;
+  gap: clamp(8px, 1.5vw, 20px);
 }
 
 .event-card-tray__card {
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 
-.event-card-tray__empty {
-  color: #cdd6e0;
-  font: 13px/1.4 system-ui, sans-serif;
+@media (hover: hover) {
+  .event-card-tray__card:not(.event-card-tray__card--unavailable):hover {
+    outline: 2px solid var(--line-strong);
+    outline-offset: 2px;
+  }
 }
 
-/* [Iteration 11, M4] The drawn card awaiting `ResolveDrawnEventCard`, and the hand cards that are
-   unavailable while it is pending. The hand cards STAY on screen — dimmed and non-clickable —
-   rather than vanishing: a row that silently empties teaches the player nothing, and a row that
-   looks clickable when the engine would refuse (`Rejection
-   .RecursiveEventCardResolutionMustBeResolvedFirst`) is worse. */
-
-.event-card-tray__pending-note {
-  margin: 0;
-  color: #cdb98a;
-  font: 12px/1.4 system-ui, sans-serif;
-  text-align: center;
-}
-
-.event-card-tray__card--drawn {
-  outline: 2px solid rgba(205, 185, 138, 0.85);
-  outline-offset: 4px;
-  border-radius: 6px;
+.event-card-tray__card--drawn,
+.event-card-tray__card--selected {
+  outline: 2px solid var(--act);
+  outline-offset: 2px;
 }
 
 .event-card-tray__card--unavailable {
   cursor: not-allowed;
   opacity: 0.35;
   filter: grayscale(0.7);
+}
+
+.event-card-tray__empty,
+.event-card-tray__pending-note {
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-14);
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--plate);
 }

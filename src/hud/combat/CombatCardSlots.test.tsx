@@ -93,6 +93,9 @@ import type {
   CombatState,
 } from './combatTypes'
 
+/** An aspect wide enough that nothing has to move closer together. */
+const ROOMY = 8
+
 const CARD_V0 = cardId(10)
 const CARD_O1 = cardId(11)
 const CARD_O1R = cardId(12)
@@ -142,7 +145,7 @@ function mount(table: CombatSlotTable, startDrag: (...args: unknown[]) => void =
   act(() => {
     root = createRoot(container)
     root.render(
-      <CombatDragContext.Provider value={{ startDrag: startDrag as never }}>
+      <CombatDragContext.Provider value={{ startDrag: startDrag as never, release: () => {} }}>
         <CombatCardSlots table={table} />
       </CombatDragContext.Provider>,
     )
@@ -235,7 +238,7 @@ afterEach(() => {
 
 describe('CombatCardSlots — only card slots render (frontline/support ignored)', () => {
   it('renders exactly 4 elements for a 1-row table, regardless of how many unit slots that table also has', () => {
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [2], opponent: [1] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [2], opponent: [1] } }, ROOMY)
     const sk: CombatSkirmish = {
       attackerUnit: 'o-u0',
       defenderUnit: 'v-u0',
@@ -250,7 +253,7 @@ describe('CombatCardSlots — only card slots render (frontline/support ignored)
   })
 
   it('an empty table (rowCount 0) renders nothing and does not throw', () => {
-    const table = combatSlots({ rowCount: 0, supportCounts: { viewer: [], opponent: [] } })
+    const table = combatSlots({ rowCount: 0, supportCounts: { viewer: [], opponent: [] } }, ROOMY)
     useCombatStore.setState(battle([]))
     expect(() => mount(table)).not.toThrow()
     expect(groups().length).toBe(0)
@@ -258,14 +261,14 @@ describe('CombatCardSlots — only card slots render (frontline/support ignored)
   })
 
   it('does not throw when skirmishes is shorter than the table rowCount (defensive)', () => {
-    const table = combatSlots({ rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } })
+    const table = combatSlots({ rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } }, ROOMY)
     useCombatStore.setState(battle([])) // zero skirmishes, but a 2-row table
     expect(() => mount(table)).not.toThrow()
   })
 })
 
 describe('CombatCardSlots — the full 3-state table, both sides, positioned from the real slot table', () => {
-  const table = combatSlots({ rowCount: 3, supportCounts: { viewer: [0, 0, 0], opponent: [0, 0, 0] } })
+  const table = combatSlots({ rowCount: 3, supportCounts: { viewer: [0, 0, 0], opponent: [0, 0, 0] } }, ROOMY)
   const skirmishes: CombatSkirmish[] = [
     {
       // Row 0: opponent both null/not-faceUp -> 'empty' twice (Iteration 8 defect fix: this
@@ -365,7 +368,7 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
 
   it('a wider table (more supporters) moves the SAME logical card slot outward — proving positions track the table, not a fixed literal', () => {
     const narrow = table
-    const wide = combatSlots({ rowCount: 3, supportCounts: { viewer: [0, 3, 0], opponent: [0, 0, 0] } })
+    const wide = combatSlots({ rowCount: 3, supportCounts: { viewer: [0, 3, 0], opponent: [0, 0, 0] } }, ROOMY)
     const narrowSlot = slotFor(narrow, 0, 'viewer', 'standardCard')
     const wideSlot = slotFor(wide, 0, 'viewer', 'standardCard')
     expect(wideSlot.position[0]).toBeGreaterThan(narrowSlot.position[0])
@@ -516,7 +519,7 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
 })
 
 describe('CombatCardSlots — item 4 trigger half: hover/click drive combatCardPreviewStore', () => {
-  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
 
   beforeEach(() => {
     useCombatCardPreviewStore.setState({
@@ -600,7 +603,7 @@ describe('CombatCardSlots — item 4 trigger half: hover/click drive combatCardP
 })
 
 describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', () => {
-  const table = combatSlots({ rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } })
+  const table = combatSlots({ rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } }, ROOMY)
 
   /** `own`'s placed, own, non-deck standard card at row 0 — the one fixture every sub-test below
    *  starts from, varied by `overrides`. */
@@ -865,7 +868,7 @@ describe("CombatCardSlots — ⭐ THE HONESTY RULE's premise, end to end (doc 05
   it.each([false, true])(
     "an opponent slot with standard===null renders an EMPTY OUTLINE, not a card back — the defect fix itself (faceUp=%s)",
     (faceUp) => {
-      const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+      const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
       useCombatStore.setState(battle([opponentUnplacedFixture(faceUp)]))
       useGameStore.setState({ players: [player('p-attacker', '/assets/heroes/aldaris.png', 1)] })
       mount(table)
@@ -890,7 +893,7 @@ describe("CombatCardSlots — ⭐ THE HONESTY RULE's premise, end to end (doc 05
   )
 
   it('a placed-but-hidden opponent card (resolved id, faceUp=false) still renders a card BACK, never an empty outline — the ambiguity the honesty rule guards is about the ID, not about revealing an already-known card', () => {
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     useCombatStore.setState(battle([opponentHiddenFixture()]))
     useGameStore.setState({ players: [player('p-attacker', '/assets/heroes/aldaris.png', 1)] })
     mount(table)
@@ -912,7 +915,7 @@ describe("CombatCardSlots — ⭐ THE HONESTY RULE's premise, end to end (doc 05
   })
 
   it('the two opponent backs load the OPPONENT\'s own leader art (state/cardBackArt.ts), not the shared generic fallback', () => {
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     useCombatStore.setState(battle([opponentHiddenFixture()]))
     useGameStore.setState({ players: [player('p-attacker', '/assets/heroes/aldaris.png', 1)] })
     const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
@@ -928,7 +931,7 @@ describe("CombatCardSlots — ⭐ THE HONESTY RULE's premise, end to end (doc 05
 
   it("resolves the RIGHT opponent's back regardless of which screen side the viewer battle-side is on", () => {
     // Viewer is the ATTACKER this time — the opponent must resolve to the DEFENDER's back art.
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     const sk: CombatSkirmish = {
       attackerUnit: 'v-u0',
       defenderUnit: 'o-u0',
@@ -949,7 +952,7 @@ describe("CombatCardSlots — ⭐ THE HONESTY RULE's premise, end to end (doc 05
   })
 
   it('degrades to the shared generic back art (never throws) when the opponent player is unresolvable', () => {
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     useCombatStore.setState(battle([opponentHiddenFixture()]))
     useGameStore.setState({ players: [] }) // opponent id resolves to nothing in `players`
     const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
@@ -995,7 +998,7 @@ describe('CombatCardSlots — ⭐⭐ spectator, end to end (maintainer requireme
   }
 
   it("a spectator's right ('viewer') side with a resolved id and faceUp=false renders a BACK, not the card's art — the leak the fix closes (own now correctly false there)", () => {
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     const sk: CombatSkirmish = {
       attackerUnit: 'a-u0',
       defenderUnit: 'd-u0',
@@ -1025,7 +1028,7 @@ describe('CombatCardSlots — ⭐⭐ spectator, end to end (maintainer requireme
   })
 
   it("a spectator's right side with a resolved id and faceUp=true still renders the real art — faceUp is a genuine reveal in the non-redactable regime, own or not", () => {
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     const sk: CombatSkirmish = {
       attackerUnit: 'a-u0',
       defenderUnit: 'd-u0',
@@ -1045,7 +1048,7 @@ describe('CombatCardSlots — ⭐⭐ spectator, end to end (maintainer requireme
   })
 
   it('nothing throws for a spectator on either an empty or a fully-placed battle', () => {
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     const empty: CombatSkirmish = {
       attackerUnit: null,
       defenderUnit: null,
@@ -1058,7 +1061,7 @@ describe('CombatCardSlots — ⭐⭐ spectator, end to end (maintainer requireme
   })
 
   it("a spectator's right-side back art resolves to the ATTACKER's own leader art, never the spectator's own (playerIdForSide, not a raw state.viewer read)", () => {
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     const sk: CombatSkirmish = {
       attackerUnit: 'a-u0',
       defenderUnit: 'd-u0',
@@ -1087,7 +1090,7 @@ describe('CombatCardSlots — ⭐⭐ spectator, end to end (maintainer requireme
 
 describe('CombatCardSlots — face-up art resolution (doc 05 §3)', () => {
   it("a face-up card's texture comes from gameStore.catalog.cards[id].art, not a guessed path", () => {
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     const sk: CombatSkirmish = {
       attackerUnit: 'o-u0',
       defenderUnit: 'v-u0',
@@ -1105,7 +1108,7 @@ describe('CombatCardSlots — face-up art resolution (doc 05 §3)', () => {
   })
 
   it('an opponent card explicitly marked faceUp shows the real art, not a back', () => {
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     const sk: CombatSkirmish = {
       attackerUnit: 'o-u0',
       defenderUnit: 'v-u0',
@@ -1141,7 +1144,7 @@ describe('CombatCardSlots — an empty outline and a filled card are PROVABLY CO
   //    let the second defect ship past the first fix's own test.
 
   it('an empty outline and a filled card at the SAME slot render the SAME position, rotation and width', () => {
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     const slot = slotFor(table, 0, 'viewer', 'standardCard')
     const findGroupAt = (pos: readonly [number, number, number]) =>
       groups().find((el) => {
@@ -1202,7 +1205,7 @@ describe('CombatCardSlots — an empty outline and a filled card are PROVABLY CO
   })
 
   it('CardMarker receives width = CARD_LOCAL_HALF[0] * 2 on every card slot, both states, both sides', () => {
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } }, ROOMY)
     const sk: CombatSkirmish = {
       attackerUnit: 'o-u0',
       defenderUnit: 'v-u0',
@@ -1236,7 +1239,7 @@ describe('CombatCardSlots — an empty outline and a filled card are PROVABLY CO
     // `CARD_LOCAL_HALF` (combatCardGeometry.ts) and `cardHalf` (combatSceneLayout.ts, private) are
     // independently declared in two frozen-vs-owned files; this proves they cannot drift apart: the
     // LOCAL half-extents, swapped, must equal the real slot table's WORLD half-extents exactly.
-    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+    const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     const slot = slotFor(table, 0, 'viewer', 'standardCard')
     const swapped: [number, number] = [CARD_LOCAL_HALF[1], CARD_LOCAL_HALF[0]]
     expect(swapped[0]).toBeCloseTo(slot.half[0])
@@ -1245,7 +1248,7 @@ describe('CombatCardSlots — an empty outline and a filled card are PROVABLY CO
 })
 
 describe('CombatCardSlots — ⭐ B.6: redactable is sourced from useIsLiveMode(), not COMBAT_HOTSEAT (doc 02 §D.2)', () => {
-  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
   // `battle()`'s default orientation: viewer === defender, so `defenderCards` is the viewer's own
   // side and `attackerCards` is the opponent's — matching every other describe block in this file.
   const sk: CombatSkirmish = {
@@ -1348,7 +1351,7 @@ describe("CombatCardSlots — ⭐⭐⭐ [this task] the maintainer's report, rep
   // in, only with whether the event log has recorded a placement. These tests prove the fix is
   // correctly step-INDEPENDENT: the same (nothing-placed ⇒ empty, something-placed ⇒ back) answer
   // holds at every step the viewport builds, including `PLACE_COMBAT_CARDS` itself.
-  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
   const sk: CombatSkirmish = {
     attackerUnit: 'o-u0',
     defenderUnit: 'v-u0',
@@ -1410,7 +1413,7 @@ describe("CombatCardSlots — ⭐⭐⭐ [this task] the maintainer's report, rep
 })
 
 describe('CombatCardSlots — ⭐ B.6: a row in resolvedRows renders no card slot of either kind, on either side (doc 02 §4.7)', () => {
-  const table = combatSlots({ rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } })
+  const table = combatSlots({ rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } }, ROOMY)
   const skirmishes: CombatSkirmish[] = [
     {
       // Row 0: fully placed and face-up on both sides — resolving it must still hide everything.
@@ -1578,7 +1581,7 @@ function resolvedSkirmish(attackerUnit: string, defenderUnit: string): CombatSki
 }
 
 describe('CombatCardSlots — ⭐⭐ Iteration 10: a RESOLVED row shows both sides\' cards, revealed, from the event stream', () => {
-  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
 
   beforeEach(() => {
     useGameStore.setState({
@@ -1723,7 +1726,7 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: a RESOLVED row shows both sid
 })
 
 describe('CombatCardSlots — ⭐⭐ Iteration 10: a SPECTATOR sees the revealed cards too ("for all players")', () => {
-  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
 
   /** A viewer who is neither attacker nor defender. `viewerBattleSide` is `null`, so `own` is
    *  `false` on BOTH screen sides — and `projectBattle.ts:571` returns `[]` for `resolvedRows`
@@ -1819,7 +1822,7 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: a SPECTATOR sees the revealed
 })
 
 describe('CombatCardSlots — ⭐⭐ Iteration 10: an UNRESOLVED row is UNCHANGED (the honesty rule survives intact)', () => {
-  const table = combatSlots({ rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } })
+  const table = combatSlots({ rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } }, ROOMY)
 
   beforeEach(() => {
     useGameStore.setState({
@@ -1918,7 +1921,7 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: an UNRESOLVED row is UNCHANGE
 })
 
 describe('CombatCardSlots — ⭐⭐ Iteration 10: failing safe (malformed payloads, stale battles, mock mode)', () => {
-  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
 
   beforeEach(() => {
     useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [0] }))
@@ -2044,7 +2047,7 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: failing safe (malformed paylo
  * after the behaviour under it changed.
  */
 describe("CombatCardSlots — [card-flip task] the viewer's own committed cards flip to backs until the row reveals", () => {
-  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+  const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
   const VIEWER_HERO = '/assets/heroes/arcturusmengsk.png'
 
   /** The viewer's (defender's) own standard card at row 0, NOT forced face-up — the ordinary case

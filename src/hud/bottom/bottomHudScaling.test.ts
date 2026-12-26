@@ -477,20 +477,10 @@ describe('live device defect — bottom-HUD contents scale with var(--ui-scale)'
   })
 
   describe('DrawDiscardPiles.css', () => {
-    it('row gap, pile gap, both badges\' position/min-width/padding all scale — [M5] both count badges are TOP-anchored now, not bottom-anchored (04 §3.3: the pile overflows ~2/3 off the bottom edge, so a bottom-anchored badge would render off screen)', () => {
+    it('the gap between the piles scales; the readable labels do not', () => {
       const css = readOwnedCss('DrawDiscardPiles.css')
       expect(css).toContain('gap: calc(8px * var(--ui-scale));')
-      expect(css).toContain('gap: calc(2px * var(--ui-scale));')
-      expect(css).toContain('right: calc(3px * var(--ui-scale));')
-      expect(css).toContain('top: calc(3px * var(--ui-scale));')
-      expect(css).not.toContain('bottom: calc(3px * var(--ui-scale));')
-      expect(css).toContain('min-width: calc(18px * var(--ui-scale));')
-      expect(css).toContain('padding: calc(1px * var(--ui-scale)) calc(4px * var(--ui-scale));')
-    })
-
-    it('[Iteration 14, M5, Q5 default: yes] the non-empty discard also carries a .hud-draw-discard__count badge, same position/sizing as the empty-slot one', () => {
-      const css = readOwnedCss('DrawDiscardPiles.css')
-      expect(css).toMatch(/\.hud-draw-discard__count\s*\{/)
+      expect(css).toMatch(/\.hud-draw-discard__label \{[^}]*font-size: var\(--fs-12\)/)
     })
   })
 

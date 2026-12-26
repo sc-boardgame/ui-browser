@@ -1,171 +1,193 @@
-/**
- * CommandsArea — bottom-centre "Commands" strip (Iteration 6, Stream E, doc 07 §2).
- *
- * Anchored to `--hud-safe-bottom` (doc 06 §2.2, introduced by a sibling stream in this same
- * iteration wave) so this bar and the build/resource modals' bottom inset can never drift apart —
- * if the bottom bar's height ever changes, both follow from the one token. That token may not be
- * declared yet in every worktree this lands in; the fallback below (`--bottom-h` + the same 8px
- * breathing gap doc 06 §2.2 specifies) is BYTE-IDENTICAL to `--hud-safe-bottom`'s own definition,
- * so this renders correctly either way and needs no follow-up edit once the two land together —
- * only the (harmless) fallback becomes dead weight. This file does not declare `--hud-safe-bottom`
- * itself (that stays doc 06's token to own — see `07-design-tokens.md`), precisely so the two
- * streams landing in parallel can never collide on one `:root` declaration.
- *
- * `.hud-overlay` is `pointer-events: none` (src/index.css) — like every other interactive HUD
- * piece, this re-enables pointer events on itself, never the container.
- */
-
 .live-commands {
   position: fixed;
-  bottom: var(--hud-safe-bottom, calc(var(--bottom-h) + 8px));
-  left: 50%;
+  bottom: var(--hud-safe-bottom);
+  left: var(--staging-center);
   transform: translateX(-50%);
+  width: max-content;
+  z-index: 60;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
+  align-items: center;
   gap: 6px;
+  max-width: min(720px, var(--staging-max-w));
+  pointer-events: none;
+}
+
+.live-commands > * {
   pointer-events: auto;
-  z-index: 60; /* matches .live-hud-root, the shared live-only-overlay layer */
+}
+
+/* Nothing to press here, the answer is on the map: one quiet line that lets drags through. */
+.live-commands--hint {
+  padding: 8px 14px;
+  background: var(--plate);
+  border: 1px solid var(--act);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .live-commands__tier {
+  box-sizing: border-box;
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  max-width: 100%;
+  padding: 10px 10px 10px 16px;
+  background: var(--plate);
+  border: 1px solid var(--act);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+}
+
+.live-commands__tier--stacked {
   flex-direction: column;
-  gap: 2px;
-  background: rgba(18, 22, 28, 0.97);
-  border: 1px solid rgba(120, 140, 160, 0.4);
-  border-radius: 6px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
-  padding: 4px;
+  align-items: stretch;
+  padding: 12px;
+  overflow-y: auto;
+  touch-action: pan-y;
+  max-height: calc(100dvh - var(--hud-safe-top) - var(--hud-safe-bottom) - 16px);
 }
 
-.live-commands__row {
-  display: block;
-  width: 100%;
-  min-width: 220px;
-  text-align: left;
-  background: transparent;
-  color: #e8edf2;
-  border: none;
-  border-radius: 4px;
-  padding: 8px 12px;
-  font: 12px/1.4 system-ui, sans-serif;
+.live-commands__text {
+  min-width: 0;
+}
+
+.live-commands__title {
+  font: 600 var(--fs-17) / 1.3 var(--font-display);
+}
+
+.live-commands__sub {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  line-height: 1.4;
+}
+
+.live-commands__buttons {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.live-commands__tier--stacked .live-commands__buttons {
+  flex-direction: column;
+  align-items: stretch;
+  flex-shrink: 1;
+}
+
+.live-commands__row,
+.live-commands__toggle {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 6px 18px;
+  background: var(--plate-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font: 600 var(--fs-15) / 1.2 var(--font-display);
   cursor: pointer;
-  white-space: nowrap;
-}
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
-@media (hover: hover) {
-  .live-commands__row:hover {
-    background: rgba(90, 130, 170, 0.35);
-  }
-  /* …but a disabled row is not pressable, so it must not light up under the pointer either.
-     `StartingForcesConfirmRow` and `DiscardHandCardsRow` are both disabled-until-composed. */
-  .live-commands__row:disabled:hover {
-    background: transparent;
-  }
 }
 
-/* Disabled = "there is something left to do first", never "this is gone": the row keeps its place
-   and its text (which is precisely where the "X/Y selected" progress is read), and only stops
-   inviting a press. */
+.live-commands__row--primary:not(:disabled) {
+  background: var(--act);
+  border-color: transparent;
+  color: var(--on-act);
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+
 .live-commands__row:disabled {
-  color: #8b98a5;
+  color: var(--text-muted);
+  border-color: var(--line);
   cursor: default;
 }
 
 .live-commands__toggle {
-  align-self: center;
-  background: rgba(18, 22, 28, 0.97);
-  color: #9fd0ff;
-  border: 1px solid rgba(120, 140, 160, 0.4);
-  border-radius: 6px;
-  padding: 4px 14px;
-  font: 12px/1.4 system-ui, sans-serif;
-  cursor: pointer;
+  min-height: var(--tap);
+  background: var(--plate);
+  font-size: var(--fs-14);
 }
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+
 @media (hover: hover) {
+  .live-commands__row:not(:disabled):hover,
   .live-commands__toggle:hover {
-    background: rgba(90, 130, 170, 0.25);
+    background: var(--plate-hover);
+  }
+
+  .live-commands__row--primary:not(:disabled):hover {
+    background: color-mix(in srgb, var(--act) 85%, #fff);
   }
 }
 
-/**
- * StrategyCardSetRow's open state (M11, doc 07 §4(b)) — the small in-bar menu that replaces
- * `UseSpecializedStrategy`'s collapsed row while the player edits which combat cards to recover.
- * Deliberately reuses `.live-commands__row`'s own button styling for Confirm/Cancel (below)
- * instead of the console's `dm-*` classes (`DoMenu.css`) — this bar is its own self-contained
- * stylesheet, never borrowing a console skin, the same reasoning `.live-commands__tier` already
- * follows for its own background/border.
- */
+.live-commands__row:focus-visible,
+.live-commands__toggle:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -4px;
+}
+
+.live-commands__tier--decisions .live-commands__row {
+  width: 100%;
+  margin-top: 6px;
+  font: 500 var(--fs-14) / 1.3 var(--font-text);
+  text-align: left;
+}
+
+.live-commands__decision + .live-commands__decision {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
 .live-commands__strategy-menu {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 220px;
-  padding: 4px 8px;
-}
-
-.live-commands__strategy-menu-hint {
-  color: #9aa7b2;
-  font: 12px/1.4 system-ui, sans-serif;
-  padding: 4px 4px;
+  gap: 4px;
 }
 
 .live-commands__strategy-menu-check {
   display: flex;
   align-items: center;
-  gap: 6px;
-  color: #e8edf2;
-  font: 12px/1.4 system-ui, sans-serif;
-  padding: 4px 4px;
+  gap: 10px;
+  min-height: var(--tap);
+  font-size: var(--fs-14);
   cursor: pointer;
+}
+
+.live-commands__strategy-menu-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--act);
 }
 
 .live-commands__strategy-menu-actions {
   display: flex;
-  gap: 4px;
-  margin-top: 2px;
-}
-.live-commands__strategy-menu-actions .live-commands__row {
-  width: auto;
-  flex: 1;
-  text-align: center;
-  border: 1px solid rgba(120, 140, 160, 0.4);
-  border-radius: 4px;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
-/* The decision panel (`commandsArea.ts` §1b): a heading per decision, one row per candidate.
- * Scrolls rather than growing past a third of the screen when the server offers many candidates. */
-.live-commands__tier--decisions {
-  touch-action: pan-y;
-  max-height: 34vh;
-  overflow-y: auto;
-}
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .live-commands__tier:not(.live-commands__tier--stacked) {
+    gap: 14px;
+    padding: 6px 6px 6px 12px;
+  }
 
-.live-commands__decision + .live-commands__decision {
-  margin-top: 6px;
-}
+  .live-commands__title {
+    line-height: 1.2;
+  }
 
-.live-commands__decision-title {
-  color: #f0a860;
-  font: 600 11px/1.4 system-ui, sans-serif;
-  padding: 2px 4px;
-}
+  /* The picked event card stands on the left at full height, the bar beside it. */
+  body:has(.hud-card-enlarged--event-tray) .live-commands {
+    left: auto;
+    right: calc(var(--safe-right) + var(--hud-gap));
+    transform: none;
+    align-items: flex-end;
+    max-width: calc(100vw - var(--event-card-left) - var(--event-card-w) - var(--safe-right) - var(--hud-gap) - 12px);
+  }
 
-/* Storage Facilities' Regrouping token split (`RegroupingTokensRow`). */
-.live-commands__token-split {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 220px;
-  padding: 4px 8px;
-}
-
-/* A decision answered on the map: the line saying which gesture (`BOARD_GESTURE_HINTS`). */
-.live-commands__gesture-hint {
-  color: #f0a860;
-  font: 12px/1.4 system-ui, sans-serif;
-  padding: 4px 6px;
-  max-width: 320px;
+  body:has(.hud-card-enlarged--event-tray) .live-commands__tier {
+    flex-wrap: wrap;
+  }
 }

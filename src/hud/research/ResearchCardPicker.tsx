@@ -10,7 +10,8 @@
  */
 import { useEffect } from 'react'
 import { Card } from '../common/Card'
-import { CARD_W_EVENT_TRAY } from '../common/cardSizes'
+import { eventTrayCardWidthPx } from '../common/cardSizes'
+import { useViewportSize } from '../common/useViewportSize'
 import { pressable } from '../common/pressable'
 import { useSpecialResearchCards } from '../../live/liveReact'
 import { clearSpecialResearchPick, toggleSpecialResearchPick } from '../../live/liveGestures'
@@ -19,6 +20,8 @@ import './ResearchCardPicker.css'
 export function ResearchCardPicker() {
   const cards = useSpecialResearchCards()
   const open = cards !== null
+  const viewport = useViewportSize()
+  const cardWidth = eventTrayCardWidthPx(viewport.width, viewport.height)
 
   // A pick never outlives the step it was made in.
   useEffect(() => {
@@ -29,7 +32,7 @@ export function ResearchCardPicker() {
 
   return (
     <div className="research-card-picker" aria-label="Purchased technology cards">
-      <h3 className="research-card-picker__title">Take one purchased card to hand, or decline to draw an event card</h3>
+      <h3 className="research-card-picker__title">The cards you bought</h3>
       <div className="research-card-picker__row" role="group">
         {cards.map(({ id, picked }) => (
           <div
@@ -38,7 +41,7 @@ export function ResearchCardPicker() {
             aria-pressed={picked}
             {...pressable(() => toggleSpecialResearchPick(id))}
           >
-            <Card id={id} width={CARD_W_EVENT_TRAY} enlargeOnHover={false} />
+            <Card id={id} width={cardWidth} enlargeOnHover={false} />
           </div>
         ))}
       </div>

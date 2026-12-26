@@ -64,17 +64,22 @@
  * opener — this menu item, the escape hatch, and anything added later — rather than only the one
  * that happened to own the button. See that file's own note.
  */
+import { useBuildStore } from '../build/buildStore'
 import { useEffect, useRef, useState } from 'react'
 import { useGameStore } from '../../state/gameStore'
 import { useConsoleStore } from '../../console/consoleStore'
 import { managerUrl } from '../../platform/runtimeConfig'
 import type { Phase } from '../../engine/types'
 import { VersionBadge } from '../common/VersionBadge'
-import { useOverlayPage } from '../../live/liveReact'
-import { BuildStepIndicator } from '../build/BuildStepIndicator'
+import { useTurnLine } from '../../live/useTurnLine'
 import './TopBar.css'
 
 const PHASES: Phase[] = ['PLANNING', 'EXECUTION', 'REGROUPING']
+const PHASE_LABEL: Partial<Record<Phase, string>> = {
+  PLANNING: 'Planning',
+  EXECUTION: 'Execution',
+  REGROUPING: 'Regrouping',
+}
 
 /**
  * ui-browser#139: the game stage, read off the Event deck's top card (its back is public), at the
@@ -104,9 +109,24 @@ export function EventDeckStage() {
   )
 }
 
+/** The line under the phases: whose turn it is and what they are doing. */
+function TurnLineRow() {
+  const line = useTurnLine()
+  if (!line) return null
+  return (
+    <div className={`hud-topbar__turn${line.mine ? ' hud-topbar__turn--mine' : ''}`} role="status">
+      {line.player && <img src={line.player.heroArt} alt="" draggable={false} />}
+      <span className="hud-topbar__turn-text">
+        <b>{line.mine ? `${line.who}:` : line.who}</b> {line.text}
+      </span>
+    </div>
+  )
+}
+
 export function TopBar() {
   const phase = useGameStore((s) => s.phase)
-  const overlayPage = useOverlayPage()
+  const round = useGameStore((s) => s.round)
+  const buildOpen = useBuildStore((s) => s.open)
   const [menuOpen, setMenuOpen] = useState(false)
   /**
    * [maintainer] *"On mobile the console stretches over the entire width of the screen - the menu
@@ -203,28 +223,33 @@ export function TopBar() {
        Nothing else moves: `.hud-topbar__menu` is itself `position: fixed`, so its placement is
        viewport-relative and identical outside the bar. Do not "tidy" it back inside. */
     <>
-      <div className="hud-topbar">
-        <div className="hud-topbar__phase-strip" role="tablist" aria-label="Round phase">
-          {specialLabel ? (
-            <span className="hud-topbar__phase" role="status">
-              {specialLabel}
-            </span>
-          ) : (
-            PHASES.map((p) => (
-              <span
-                key={p}
-                className={`hud-topbar__phase${p === phase ? ' hud-topbar__phase--active' : ''}`}
-                role="tab"
-                aria-selected={p === phase}
-              >
-                {p}
+      {/* The Build screen's own panels cover this spot and carry the same facts. */}
+      <div className="hud-topbar" hidden={buildOpen}>
+        <div className="hud-topbar__plate">
+          <div className="hud-topbar__phase-strip" role="tablist" aria-label="Round phase">
+            {specialLabel ? (
+              <span className="hud-topbar__phase hud-topbar__phase--active" role="status">
+                {specialLabel}
               </span>
-            ))
-          )}
-          <EventDeckStage />
+            ) : (
+              <>
+                {round > 0 && <span className="hud-topbar__round">Round {round}</span>}
+                {PHASES.map((p) => (
+                  <span
+                    key={p}
+                    className={`hud-topbar__phase${p === phase ? ' hud-topbar__phase--active' : ''}`}
+                    role="tab"
+                    aria-selected={p === phase}
+                  >
+                    {PHASE_LABEL[p]}
+                  </span>
+                ))}
+              </>
+            )}
+            <EventDeckStage />
+          </div>
+          <TurnLineRow />
         </div>
-        {/* The local player's Build step, hung under the strip (`BuildStepIndicator.tsx`). */}
-        <BuildStepIndicator page={overlayPage} variant="topbar" />
       </div>
       <div
         ref={menuRef}

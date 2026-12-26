@@ -34,30 +34,28 @@
  * for the full "projection readout, not a rulebook" contract this is the render half of.
  */
 import type { ResourceCost } from '../../engine/types'
+import { RESOURCE_ICON_ART } from '../left/playerCardArt'
 import { RESOURCE_LABEL } from '../common/resourceLabels'
 import type { InPlayTotal } from './inPlayCount'
 
-const CRYSTAL_ICON = '/assets/resources/crystal-blank.png'
-const GAS_ICON = '/assets/resources/gas-blank.png'
 
 /** `<mineralIcon><cost> | <gasIcon><cost>` — see this file's header. */
 export function CostReadout({ cost }: { cost: ResourceCost }) {
   return (
     <span className="inventory-readout__cost">
-      <span
-        className="inventory-readout__cost-item inventory-readout__cost-item--crystal"
-        title={`${RESOURCE_LABEL.crystal} ${cost.crystal}`}
-      >
-        <img className="inventory-readout__cost-icon" src={CRYSTAL_ICON} alt="" draggable={false} />
-        {cost.crystal}
-      </span>
-      <span
-        className="inventory-readout__cost-item inventory-readout__cost-item--gas"
-        title={`${RESOURCE_LABEL.gas} ${cost.gas}`}
-      >
-        <img className="inventory-readout__cost-icon" src={GAS_ICON} alt="" draggable={false} />
-        {cost.gas}
-      </span>
+      {(['crystal', 'gas'] as const)
+        .filter((type) => cost[type] > 0)
+        .map((type) => (
+          <span
+            key={type}
+            className={`inventory-readout__cost-item inventory-readout__cost-item--${type}`}
+            title={`${RESOURCE_LABEL[type]} ${cost[type]}`}
+          >
+            <img className="inventory-readout__cost-icon" src={RESOURCE_ICON_ART[type]} alt="" draggable={false} />
+            {cost[type]}
+          </span>
+        ))}
+      {cost.crystal + cost.gas === 0 && <span className="inventory-readout__cost-item">Free</span>}
     </span>
   )
 }
@@ -66,7 +64,7 @@ export function CostReadout({ cost }: { cost: ResourceCost }) {
 export function InPlayCount({ count }: { count: InPlayTotal | undefined }) {
   if (!count) return null
   return (
-    <span className="inventory-readout__inplay">
+    <span className="inventory-readout__inplay" title={`${count.inPlay} of ${count.total} in play`}>
       {count.inPlay}/{count.total}
     </span>
   )

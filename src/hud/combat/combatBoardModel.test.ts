@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest'
+import { cardId } from '../../engine/types'
+import type { SkirmishReveal } from '../../live/skirmishRevealLog'
+import { EMPTY_COMBAT_STATE } from '../../state/combatStore'
+import {
+  battleStepIndex,
+  boardRows,
+  skirmishOutcome,
+  supportColumns,
+  supportGroups,
+} from './combatBoardModel'
+import type { BoardInput } from './combatBoardModel'
+import { battleTask, battleWait } from './combatTask'
+import type { CombatSkirmish, CombatState } from './combatTypes'
+
+const NO_CARDS = { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false }
+
+const skirmish = (over: Partial<CombatSkirmish> = {}): CombatSkirmish => ({
+  attackerUnit: null,
+  defenderUnit: null,
+  supportingUnits: [],
+  attackerCards: NO_CARDS,
+  defenderCards: NO_CARDS,
+  ...over,
+})
+const unit = (id: string, owner: string, destroyed = false) =>
+  ({
+    id,
+    owner,
+    unitDefId: id,
+    race: 'terran',
+    assist: false,
+    destroyed,
+  }) as CombatState['units'][string]
+
+/** p1 attacks and is the viewer. */
+function battle(over: Partial<CombatState> = {}): CombatState {
+  return {
+    ...EMPTY_COMBAT_STATE,
+    open: true,
+    step: 'ESTABLISH_SKIRMISHES',
+    attacker: 'p1',
+    defender: 'p2',
+    viewer: 'p1',
+    units: Object.fromEntries(
+      [unit('marine', 'p1'), unit('medic', 'p1'), unit('hydralisk', 'p2')].map((u) => [u.id, u]),
+    ),
+    skirmishes: [skirmish({ attackerUnit: 'marine', defenderUnit: 'hydralisk' }), skirmish()],
+    ...over,
+  }
+}
+
+const rowsOf = (state: CombatState, over: Partial<BoardInput> = {}) =>
+  boardRows({
+    state,
+    drafts: [],
+    reveals: new Map(),
+    placements: new Map(),
+    unitName: (id) => id.charAt(0).toUpperCase() + id.slice(1),
+    ...over,
+  })
+
+const reveal = {
+  attacker: { finalAttack: 7, finalHealth: 6, reinforcement: cardId(9) },
+  defender: { finalAttack: 5, finalHealth: 5, reinforcement: null },
+} as unknown as SkirmishReveal
+
+describe('boardRows', () => {
+  it('puts the viewer on their own side, attacking or defending', () => {
+    expect(rowsOf(battle())[0]!.viewer.front?.name).toBe('Marine')
+    expect(rowsOf(battle({ viewer: 'p2' }))[0]!.viewer.front?.name).toBe('Hydralisk')
+  })
+
+  it('shows a half-made pair as planned', () => {
+    const row = rowsOf(battle(), {
+      drafts: [
+        { attackerUnit: null, defenderUnit: null },
+        { attackerUnit: 'medic', defenderUnit: null },
+      ],
+    })[1]!
+    expect(row.viewer).toMatchObject({ front: { name: 'Medic' }, planned: true })
+    expect(row.opponent.front).toBeNull()
+  })
+
+  it('knows attack and health only once the cards are revealed', () => {
+    expect(rowsOf(battle())[0]!.viewer).toMatchObject({ attack: null, health: null })
+    expect(rowsOf(battle(), { reveals: new Map([[0, reveal]]) })[0]).toMatchObject({
+      viewer: { attack: 7, health: 6, standardPlaced: true, reinforcementPlaced: true },
+      opponent: { attack: 5, health: 5, standardPlaced: true, reinforcementPlaced: false },
+    })
+  })
+
+  it('counts the last skirmish as done when the battle is over', () => {
+    const reveals = new Map([[0, reveal]])
+    expect(rowsOf(battle(), { reveals })[0]!.resolved).toBe(false)
+    expect(rowsOf(battle(), { reveals, concluded: true }).map((r) => r.resolved)).toEqual([
+      true,
+      false,
+    ])
+  })
+})
+
+describe('skirmishOutcome', () => {
+  const outcome = (lost: string[], resolved = true) => {
+    const state = battle({ resolvedRows: resolved ? [0] : [] })
+    for (const id of lost) state.units[id] = { ...state.units[id]!, destroyed: true }
+    return skirmishOutcome(rowsOf(state)[0]!)
+  }
+
+  it('says who was destroyed', () => {
+    expect(outcome([], false)).toBeNull()
+    expect(outcome([])).toBe('Both survive')
+    expect(outcome(['hydralisk'])).toBe('Hydralisk destroyed')
+    expect(outcome(['marine', 'hydralisk'])).toBe('Both destroyed')
+  })
+})
+
+describe('battleTask', () => {
+  it('counts the pairs, and only whole ones', () => {
+    expect(battleTask(battle(), 'ATTACKER').sub).toMatch(/1 of 2 paired/)
+    const half = battle({ skirmishes: [skirmish({ attackerUnit: 'marine' }), skirmish()] })
+    expect(battleTask(half, 'ATTACKER').sub).toMatch(/0 of 2 paired/)
+  })
+
+  it('counts the cards still missing on the player’s own side', () => {
+    const state = battle({
+      step: 'PLACE_COMBAT_CARDS',
+      skirmishes: [
+        skirmish({ attackerCards: { ...NO_CARDS, standard: cardId(1) } }),
+        skirmish({ defenderCards: { ...NO_CARDS, standardFromDeck: true } }),
+      ],
+    })
+    expect(battleTask(state, 'ATTACKER').sub).toMatch(/1 to go/)
+    expect(battleTask(state, 'DEFENDER').sub).toMatch(/1 to go/)
+  })
+
+  it('has a title for every step', () => {
+    for (const step of [
+      'START_OF_BATTLE_ABILITIES',
+      'ASSIGN_SUPPORT',
+      'RESOLVE_SKIRMISHES',
+      'RESOLVE_RETREATS',
+    ] as const) {
+      expect(battleTask(battle({ step }), 'ATTACKER').title).not.toBe('The battle goes on')
+    }
+  })
+})
+
+describe('battleWait', () => {
+  it('names who the battle waits for, and what they are doing', () => {
+    expect(battleWait(battle({ step: 'ASSIGN_SUPPORT' }), 'Jonas')).toEqual({
+      title: 'Waiting for Jonas',
+      sub: 'They are sending in support.',
+    })
+  })
+
+  it('names nobody while the game itself is at work', () => {
+    expect(battleWait(battle({ step: 'DRAW_COMBAT_CARDS' }), null).title).toBe(
+      'Combat cards are being drawn',
+    )
+  })
+})
+
+describe('battleStepIndex', () => {
+  it('is off the strip before the pairing starts', () => {
+    expect(battleStepIndex('START_OF_BATTLE_ABILITIES')).toBe(-1)
+    expect(battleStepIndex('ESTABLISH_SKIRMISHES')).toBe(0)
+    expect(battleStepIndex('RESOLVE_RETREATS')).toBe(3)
+  })
+})
+
+describe('support in a skirmish panel', () => {
+  const of = (id: string, name: string, destroyed = false) => ({ id, name, destroyed })
+
+  it('groups units by kind, and keeps the destroyed ones apart', () => {
+    const groups = supportGroups([
+      of('1', 'Marine'),
+      of('2', 'Ghost'),
+      of('3', 'Marine'),
+      of('4', 'Marine', true),
+    ])
+    expect(groups.map((g) => [g.name, g.destroyed, g.units.map((u) => u.id)])).toEqual([
+      ['Marine', false, ['1', '3']],
+      ['Ghost', false, ['2']],
+      ['Marine', true, ['4']],
+    ])
+  })
+
+  it.each([
+    [0, 1],
+    [2, 1],
+    [3, 2],
+    [4, 2],
+    [5, 3],
+    [9, 3],
+  ])('gives %i kinds %i columns', (kinds, columns) => {
+    expect(supportColumns(kinds)).toBe(columns)
+  })
+})

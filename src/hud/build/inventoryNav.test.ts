@@ -1,39 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  INVENTORY_PAGES,
   inventorySeedForOverlayPage,
-  nextInventoryPage,
-  previousInventoryPage,
   reconcileInventoryPage,
 } from './inventoryNav'
 import type { InventoryPage } from './inventoryNav'
 import type { OverlayPage } from '../../live/buildStepFlow'
-
-describe('nextInventoryPage / previousInventoryPage — pure local cycling, doc 12 §6', () => {
-  it('cycles forward through all three pages and wraps back to the first', () => {
-    expect(nextInventoryPage('UNITS')).toBe('UPGRADES')
-    expect(nextInventoryPage('UPGRADES')).toBe('TECHNOLOGY_INVENTORY')
-    expect(nextInventoryPage('TECHNOLOGY_INVENTORY')).toBe('UNITS')
-  })
-
-  it('cycles backward through all three pages and wraps to the last', () => {
-    expect(previousInventoryPage('UNITS')).toBe('TECHNOLOGY_INVENTORY')
-    expect(previousInventoryPage('TECHNOLOGY_INVENTORY')).toBe('UPGRADES')
-    expect(previousInventoryPage('UPGRADES')).toBe('UNITS')
-  })
-
-  it('INVENTORY_PAGES lists exactly the three fixed pages, in cycle order', () => {
-    expect(INVENTORY_PAGES).toEqual(['UNITS', 'UPGRADES', 'TECHNOLOGY_INVENTORY'])
-  })
-
-  it('a full forward cycle from any starting page returns to itself', () => {
-    for (const page of INVENTORY_PAGES) {
-      let p = page
-      for (let i = 0; i < INVENTORY_PAGES.length; i++) p = nextInventoryPage(p)
-      expect(p).toBe(page)
-    }
-  })
-})
 
 describe('inventorySeedForOverlayPage — which derived page seeds which local page (doc 12 §1.2/§4)', () => {
   it('UNITS seeds UNITS', () => {

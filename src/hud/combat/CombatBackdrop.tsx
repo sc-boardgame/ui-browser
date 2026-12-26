@@ -175,10 +175,19 @@ export interface CombatBackdropProps {
   /** The battlefield geometry. Only `halfExtentX` is read — it sizes the pan-travel term of the
    *  plane's width (this file's header, "Coverage"). */
   table: CombatSlotTable
-  /** `combatCameraDistance(table.rowCount)`, the SAME number `CombatCameraRig` puts the camera at
+  /** `table.distance`, the SAME number `CombatCameraRig` puts the camera at
    *  — passed rather than re-derived so the backdrop and the camera cannot disagree about where the
    *  camera is, which is the one way this plane could end up in front of a unit. */
   distance: number
+}
+
+/** How much larger the plane has to be to still fill the window after the view moved by `shift`. */
+function shiftCover(
+  shift: readonly [number, number] | undefined,
+  size: { width?: number; height?: number } | undefined,
+): number {
+  if (!shift || !size?.width || !size.height) return 1
+  return 1 + 2 * Math.max(Math.abs(shift[0]) / size.width, Math.abs(shift[1]) / size.height)
 }
 
 export function CombatBackdrop({ textureUrl, table, distance }: CombatBackdropProps) {
@@ -191,7 +200,7 @@ export function CombatBackdrop({ textureUrl, table, distance }: CombatBackdropPr
       ? (size.width as number) / (size.height as number)
       : 1
 
-  const plane = combatBackdropPlane(distance, aspect, table.halfExtentX)
+  const plane = combatBackdropPlane(distance, aspect, table.halfExtentX, table.focus?.aimZ)
   const planeAspect = plane.width / plane.height
 
   const material = useMemo(
@@ -269,7 +278,12 @@ export function CombatBackdrop({ textureUrl, table, distance }: CombatBackdropPr
   }, [imageAspect, planeAspect])
 
   return (
-    <mesh position={plane.position} rotation={[plane.rotationX, 0, 0]} material={material}>
+    <mesh
+      position={plane.position}
+      rotation={[plane.rotationX, 0, 0]}
+      scale={shiftCover(table.focus?.shift, size)}
+      material={material}
+    >
       <planeGeometry args={[plane.width, plane.height]} />
     </mesh>
   )

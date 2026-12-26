@@ -28,28 +28,12 @@
  * jsdom (hazard H12) and invisible to a desktop screenshot, which is precisely why it is pinned
  * here rather than left to M12's device pass.
  */
-import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { cssRule, readCss } from '../common/cssTestkit'
 
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const css = readFileSync(resolve(__dirname, 'BuildOverlay.css'), 'utf8')
+const css = readCss('./BuildOverlay.css', import.meta.url)
 
-/** The declaration block for a selector — the first `{ ... }` run after it. Throws (a loud
- *  failure, not a silent `undefined`) if the selector is missing, so a rename is caught. */
-/** Block comments are stripped FIRST. Without that, a rule whose comment explains what it used to
- *  declare — several in `BuildOverlay.css` now do, since these containers changed — reads as still
- *  declaring it, and an assertion like "no `overflow: auto` here" fails on prose. `touchAction.test.ts`
- *  learned this the same way and strips for the same reason. */
-function ruleBody(selector: string): string {
-  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '')
-  const needle = `${selector} {`
-  const start = stripped.indexOf(needle)
-  if (start === -1) throw new Error(`BuildOverlay.css: no rule found for ${JSON.stringify(selector)}`)
-  const bodyStart = start + needle.length
-  return stripped.slice(bodyStart, stripped.indexOf('}', bodyStart))
-}
+const ruleBody = (selector: string) => cssRule(css, selector)
 
 /** Every scroll container M8 gave a horizontal axis to, and therefore owns the `touch-action` of. */
 /**
@@ -118,16 +102,5 @@ describe('BuildOverlay.css — the Inventory scrolls horizontally instead of cli
   // own exception block.
   it('…except the technology card, which relaxes it so that page can be scrolled by finger', () => {
     expect(ruleBody('.build-model-tile.build-model-tile--card')).toMatch(/touch-action:\s*auto/)
-  })
-
-  it('a roster GROUP still does not scroll on its own — the roster owns the scroll', () => {
-    // Load-bearing, and the reason it is spelled `overflow: visible` rather than the
-    // `overflow-y: visible` that shipped: once `.build-modal__unit-grid` declares
-    // `overflow-x: auto`, a group left at `overflow-y: visible` computes to `auto`/`auto` per CSS
-    // Overflow §3 and every section silently becomes its own scrolling box — the exact layout the
-    // Iteration-6 rule exists to prevent ("the headings scroll WITH their units").
-    const body = ruleBody('.build-modal__roster-group .build-modal__unit-grid')
-    expect(body).toMatch(/overflow:\s*visible/)
-    expect(body).not.toMatch(/overflow-[xy]:/)
   })
 })

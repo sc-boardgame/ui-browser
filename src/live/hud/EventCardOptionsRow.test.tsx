@@ -36,6 +36,7 @@ import {
   HINT_GRANTED_UNIT_STAGING,
   HINT_OVERLAY_TECHNOLOGY,
   HINT_OVERLAY_UPGRADES,
+  LABEL_CANCEL_TARGETING,
   REASON_NEEDS_EDITOR,
   REASON_NON_EXHAUSTIVE_CANDIDATES,
 } from '../eventCardPlay'
@@ -171,9 +172,13 @@ function render() {
   })
 }
 
-function rows() {
-  return [...container.querySelectorAll<HTMLButtonElement>('.live-commands__row')]
+/** The card's own buttons, without "Back" and "Look at the map". */
+function rows(): HTMLButtonElement[] {
+  return [
+    ...container.querySelectorAll<HTMLButtonElement>('.live-commands__row:not(.live-commands__map-toggle)'),
+  ].filter((b) => b.textContent !== LABEL_CANCEL_TARGETING)
 }
+
 function hint() {
   return container.querySelector('.event-card-options__hint')
 }
@@ -194,7 +199,7 @@ describe('<EventCardOptionsRow> via <CommandsArea> — R4a: one confirmation but
     render()
     // `PlayEventCard` is excluded from `COMMANDS_AREA_TIERS`, so with nothing selected the bar has
     // nothing to show and disappears entirely — the empty case doc 05 §4 step 12 calls out.
-    expect(container.querySelector('.live-commands')).toBeNull()
+    expect(rows()).toHaveLength(0)
   })
 
   it('a bucket-A card shows exactly ONE button, and clicking it submits the legal element itself', () => {
@@ -241,7 +246,7 @@ describe('<EventCardOptionsRow> via <CommandsArea> — R4b: all the options as b
 
       expect(rows()).toHaveLength(4)
       // Labelled by the candidate's own `describeResolution`, never a hand-written string.
-      expect(rows()[2]!.textContent).toContain('deplete')
+      expect(rows()[2]!.textContent).toBe('Deplete char area 3')
       act(() => {
         rows()[2]!.click()
       })
@@ -297,21 +302,17 @@ describe('<EventCardOptionsRow> — the negative that must stay true (README D2)
 
     render()
 
-    // `DeclineEventCards` is `'prompted'` at exactly this frame/step (`commandsArea.ts:107`,
-    // `:307-311`), so the bar DOES render it — as an ordinary Tier-1 `CommandRow`, which is the
-    // one surface it is supposed to have. What must never happen is a SECOND one inside the
-    // options row, so the assertion is scoped to that tier by class, not to the bar as a whole.
     const optionsTier = container.querySelector('.live-commands__tier--event-cards')
     expect(optionsTier, 'the options row rendered at all').not.toBeNull()
     const optionButtons = [...optionsTier!.querySelectorAll('button')]
     expect(optionButtons.length).toBeGreaterThan(0)
     for (const button of optionButtons) {
-      expect(button.textContent ?? '').not.toMatch(/decline/i)
+      expect(button.textContent ?? '').not.toMatch(/decline|skip/i)
     }
-    // ...and there is still exactly ONE Decline on screen overall — the bar's own prompted row.
-    const allDecline = rows().filter((r) => /decline/i.test(r.textContent ?? ''))
-    expect(allDecline).toHaveLength(1)
-    expect(optionsTier!.contains(allDecline[0]!)).toBe(false)
+    // Skipping every card comes back with "Back", once no single card is chosen.
+    expect(rows().filter((r) => r.textContent === 'Skip')).toHaveLength(0)
+    act(() => useEventCardPlayStore.getState().clearSelection())
+    expect(rows().filter((r) => r.textContent === 'Skip')).toHaveLength(1)
   })
 
   it('a selection that has left the hand hides the row rather than reporting on a card nobody can see', () => {
@@ -319,7 +320,7 @@ describe('<EventCardOptionsRow> — the negative that must stay true (README D2)
     setLiveSession(session)
     seed([], [play([STALLING_TACTIC])], STALLING_TACTIC)
     render()
-    expect(container.querySelector('.live-commands')).toBeNull()
+    expect(rows()).toHaveLength(0)
   })
 })
 
@@ -588,7 +589,7 @@ describe('<EventCardOptionsRow> — M12 hazards: no open/close loop, and ordinar
 
     render()
 
-    expect(container.querySelector('.live-commands')).toBeNull()
+    expect(rows()).toHaveLength(0)
     expect(useUiStore.getState().buildOverlayOpenRequest).toBe(0)
     expect(submit).not.toHaveBeenCalled()
 

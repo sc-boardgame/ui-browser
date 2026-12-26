@@ -356,7 +356,7 @@
  *    carry a real battle-scoped right-side hand count for a spectator is a `live/**` change outside
  *    this file's ownership; flagged, not silently worked around.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { Card } from '../common/Card'
 import { CardBack } from '../common/CardBack'
@@ -369,12 +369,11 @@ import {
 } from '../common/handLayout'
 import type { HandLayoutConfig } from '../common/handLayout'
 import {
-  COMBAT_HAND_OVERFLOW,
   cardLiftPx,
   overflowTranslateYPx,
   visiblePx,
 } from '../common/bottomOverflow'
-import type { OverflowState } from '../common/bottomOverflow'
+import type { OverflowSpec, OverflowState } from '../common/bottomOverflow'
 import { useCardSelection } from '../common/useCardSelection'
 import { useClusterLift } from '../common/useClusterLift'
 import { useHoverCapable } from '../common/useHoverCapable'
@@ -385,6 +384,7 @@ import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
 import { playerIdForSide, viewerBattleSide } from '../../state/combatModel'
 import { makeFactionColorOf } from '../../state/factions'
 import { useCombatDrag } from './combatDragApi'
+import { useCombatDragStore } from './combatDragStore'
 import { combatCardPlacementSide } from './combatDrop'
 import {
   COMBAT_HAND_CONFIG,
@@ -393,7 +393,12 @@ import {
   combatHandHoverShiftPx,
   combatHandHoverStep,
   combatHandMaxFanWidthPx,
+  combatHandOverflow,
 } from './combatHandConfig'
+import { isPhoneSizedViewport } from '../common/phoneViewport'
+import { useWindowSize } from '../common/useWindowSize'
+import { combatHandStrip, HAND_STRIP_EDGE_PX, hiddenCards } from './combatHandStrip'
+import { useHandScroll } from './useHandScroll'
 import type { CardId } from '../../engine/types'
 import type { CombatCardDragPayload } from './combatTypes'
 import './CombatHands.css'
@@ -409,27 +414,8 @@ const COMBAT_HAND_DRAG_FALLBACK_COLOR = '#3a3f4d'
  *  left-to-right stacking order, so without this bump hovering the leftmost card would raise it to
  *  full visibility UNDERNEATH every card in front of it. Larger than any hand this game deals. */
 const CARD_HOVER_Z_BUMP = 1000
-
-/** Live viewport size, the same resize-tracked seam `hud/bottom/CardHand.tsx`'s/`BottomHud.tsx`'s own
- *  `useViewportSize` use — a private per-file copy of the same shape, not a shared import (neither of
- *  those files exports one). [This task] Widened from width-only to width+height: the combat hand's
- *  new hover cap ({@link combatHandHoverStep}) has to tell a PHONE-sized viewport from a merely
- *  narrow desktop one (hazard H6), and `phoneViewport.ts`'s `isPhoneSizedViewport` — the one licensed
- *  gate — reads BOTH axes (a landscape phone like 852×393 matches on height alone, hazard H9's own
- *  worked example). The rest budget (`combatHandMaxFanWidthPx`) still only ever reads width; height
- *  is new, and used by nothing else in this file. */
-function useViewportSize(): { width: number; height: number } {
-  const [size, setSize] = useState(() => ({
-    width: typeof window === 'undefined' ? 1280 : window.innerWidth,
-    height: typeof window === 'undefined' ? 720 : window.innerHeight,
-  }))
-  useEffect(() => {
-    const onResize = () => setSize({ width: window.innerWidth, height: window.innerHeight })
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-  return size
-}
+/** How far a picked card stands out of the hand while its skirmish is chosen. */
+const PICKED_RAISE_PX = 22
 
 /** `COMBAT_HAND_CONFIG` with the live viewport's real fan budget substituted in — the `1280` baked
  *  into the exported constant is only a self-consistent default (its own doc comment says so). */
@@ -475,12 +461,14 @@ function fanCardStyle(
   state: OverflowState,
   mirrored: boolean,
   shiftXPx: number,
+  overflow: OverflowSpec,
+  picked = false,
 ): { transform: string; zIndex: number } {
   const layout = computeHandLayout(count, index, cfg, step)
   const fanX = layout.translateX + shiftXPx
   const translateX = mirrored ? -fanX : fanX
   const rotateDeg = mirrored ? -layout.rotateDeg : layout.rotateDeg
-  const translateYPx = overflowTranslateYPx(cardHeightPx, COMBAT_HAND_OVERFLOW, state)
+  const translateYPx = overflowTranslateYPx(cardHeightPx, overflow, state) - (picked ? PICKED_RAISE_PX : 0)
   return {
     transform: `translate(calc(-50% + ${translateX}px), ${translateYPx}px) rotate(${rotateDeg}deg)`,
     zIndex: layout.zIndex + (state === 'cardHover' ? CARD_HOVER_Z_BUMP : 0),
@@ -503,6 +491,7 @@ function CombatHandBacks({
   mirrored,
   modifier,
   ariaLabel,
+  overflow,
 }: {
   count: number
   artOverride: string
@@ -510,6 +499,7 @@ function CombatHandBacks({
   cardHeightPx: number
   mirrored: boolean
   modifier: 'opponent' | 'viewer'
+  overflow: OverflowSpec
   ariaLabel: string
 }) {
   const step = handRestStep(count, cfg)
@@ -520,7 +510,7 @@ function CombatHandBacks({
       aria-label={ariaLabel}
       style={{
         width: handContainerWidth(count, cfg),
-        height: visiblePx(cardHeightPx, COMBAT_HAND_OVERFLOW, 'rest'),
+        height: visiblePx(cardHeightPx, overflow, 'rest'),
       }}
     >
       {Array.from({ length: count }, (_, i) => (
@@ -529,7 +519,7 @@ function CombatHandBacks({
           className="hud-combat-hands__card"
           // A display-only fan never leaves the `'rest'` tier, so it never spreads and never shifts
           // — 0, not `combatHandHoverShiftPx`, and that is a statement rather than an omission.
-          style={fanCardStyle(count, i, cfg, step, cardHeightPx, 'rest', mirrored, 0)}
+          style={fanCardStyle(count, i, cfg, step, cardHeightPx, 'rest', mirrored, 0, overflow)}
         >
           <CardBack width={cfg.cardWidth} artOverride={artOverride} />
         </div>
@@ -554,6 +544,9 @@ function CombatViewerHand({
   startCardDrag,
   viewportWidth,
   viewportHeight,
+  overflow,
+  pickedId,
+  onPick,
 }: {
   hand: readonly CardId[]
   cfg: HandLayoutConfig
@@ -561,8 +554,14 @@ function CombatViewerHand({
   startCardDrag: ((id: CardId, e: ReactPointerEvent<HTMLDivElement>) => void) | null
   viewportWidth: number
   viewportHeight: number
+  overflow: OverflowSpec
+  pickedId: CardId | null
+  /** Picks a card with a tap; null while no card can be placed. */
+  onPick: ((id: CardId) => void) | null
 }) {
   const perCardHoverEnabled = useHoverCapable()
+  const strip = combatHandStrip(hand.length, viewportWidth, viewportHeight)
+  const { scroll, scrollBy, swipe } = useHandScroll(strip?.scrollMax ?? 0)
   // ONE piece of state, three meanings, exactly as `CardHand` encodes it: `null` = rest,
   // `'cluster'` = the pointer is somewhere in this fan's hit area, a `CardId` = it is on THAT card.
   // The two tiers can never both be active because the type cannot express it.
@@ -585,7 +584,17 @@ function CombatViewerHand({
 
   const clusterLift = useClusterLift<ReactPointerEvent<HTMLDivElement>>({
     containerRef,
-    onTap: () => setHovered((prev) => (prev === null ? 'cluster' : null)),
+    onTap: () => {
+      const id = lastPressedIdRef.current
+      // The first tap spreads the hand so one card can be hit; the next one picks it. A phone's
+      // hand, and any long one, is spread to begin with.
+      if ((hovered !== null || strip) && onPick && id !== null) {
+        onPick(id)
+        setHovered(null)
+        return
+      }
+      setHovered((prev) => (prev === null ? 'cluster' : null))
+    },
     onDismiss: () => setHovered(null),
   })
 
@@ -608,6 +617,7 @@ function CombatViewerHand({
    * `useLongPressHover` cancels its own timer against, so "the hold is dead" and "this is a drag"
    * are measured from one place and can never disagree about where the press began.
    */
+  const lastPressedIdRef = useRef<CardId | null>(null)
   const pressedCardRef = useRef<{
     pointerId: number
     id: CardId
@@ -634,7 +644,7 @@ function CombatViewerHand({
   /** ⭐⭐ [Live report, this round] How far up the finger must travel before this press stops being
    *  an inspect gesture and becomes a drag — see {@link combatHandDragEscapePx} for the derivation
    *  and for why it is a signed vertical distance rather than an angle or a bounding box. */
-  const dragEscapePx = combatHandDragEscapePx(cardHeightPx)
+  const dragEscapePx = combatHandDragEscapePx(cardHeightPx, overflow)
 
   /**
    * ⭐⭐ Whether this press is one a DEFERRED drag is waiting behind.
@@ -691,7 +701,7 @@ function CombatViewerHand({
   // comment (`combatHandConfig.ts`) for the bound it derives.
   const restStep = handRestStep(hand.length, cfg)
   const hoverStep = combatHandHoverStep(hand.length, viewportWidth, viewportHeight, cfg)
-  const step = hovered !== null ? hoverStep : restStep
+  const step = strip ? strip.step : hovered !== null ? hoverStep : restStep
   // ⭐⭐ [Live feedback, follow-up — *"still no fan out … It can get much closer to the middle so fan
   // out to the left should be possible much more"*] …and any hover tier ALSO slides the whole fan
   // inward by exactly half its own growth, which pins its OUTER (screen-edge) edge to the resting
@@ -700,10 +710,13 @@ function CombatViewerHand({
   // the same reason: a fan that spreads symmetrically about a fixed centre is bounded by whichever
   // side has less room, and this one's screen-edge side has only `COMBAT_HANDS_EDGE_PADDING_PX`.
   // Zero at rest, so the resting fan is exactly where it always was inside its footprint.
-  const hoverShiftXPx =
-    hovered !== null ? combatHandHoverShiftPx(hand.length, viewportWidth, viewportHeight, cfg) : 0
-  const containerWidth = handContainerWidth(hand.length, cfg)
-  const restVisibleHeightPx = visiblePx(cardHeightPx, COMBAT_HAND_OVERFLOW, 'rest')
+  const hoverShiftXPx = strip
+    ? strip.scrollMax / 2 - scroll
+    : hovered !== null
+      ? combatHandHoverShiftPx(hand.length, viewportWidth, viewportHeight, cfg)
+      : 0
+  const containerWidth = strip?.width ?? handContainerWidth(hand.length, cfg)
+  const restVisibleHeightPx = visiblePx(cardHeightPx, overflow, 'rest')
 
   /**
    * ⭐⭐ Has this press left the hand upward — i.e. is it a DRAG now? [Live report, this round]
@@ -750,6 +763,7 @@ function CombatViewerHand({
     longPressSelect.onPointerMove(e)
 
     const pressed = pressedCardRef.current
+    if (scrubRef.current === null && !pressed?.dragStarted && swipe.onPointerMove(e)) return
     if (pressed !== null && pressed.pointerId === e.pointerId && deferredDragPointer(e)) {
       // Latched: the drag controller owns this finger through its own `window` listeners from here
       // to release. Nothing below may run for it again.
@@ -805,10 +819,10 @@ function CombatViewerHand({
     if (pressedCardRef.current?.pointerId === e.pointerId) pressedCardRef.current = null
   }
 
-  return (
+  const cluster = (
     <div
       ref={containerRef}
-      className="hud-combat-hands__cluster hud-combat-hands__cluster--viewer"
+      className={`hud-combat-hands__cluster hud-combat-hands__cluster--viewer${strip && strip.scrollMax > 0 ? ' hud-combat-hands__cluster--long' : ''}`}
       role="group"
       aria-label={`Your hand, ${hand.length} cards`}
       style={{ width: containerWidth, height: restVisibleHeightPx }}
@@ -843,9 +857,9 @@ function CombatViewerHand({
         // `.hud-combat-hands__card--lifted::after` re-claims that gap as hit area, so the pointer
         // following the card up never leaves the card and the lift cannot oscillate. Same mechanism,
         // same custom-property seam, as `hud/bottom/CardHand.tsx`/`CardHand.css`.
-        const liftPx = cardLiftPx(cardHeightPx, COMBAT_HAND_OVERFLOW, state)
+        const liftPx = cardLiftPx(cardHeightPx, overflow, state)
         const cardStyle = {
-          ...fanCardStyle(hand.length, i, cfg, step, cardHeightPx, state, false, hoverShiftXPx),
+          ...fanCardStyle(hand.length, i, cfg, step, cardHeightPx, state, false, hoverShiftXPx, overflow, pickedId === id),
           cursor: startCardDrag === null ? undefined : 'grab',
           // Hazard H1 in the licensed direction: the SIZE is computed in TS and handed to CSS, never
           // mirrored from it. The stylesheet only decides the SHAPE of the box (`::after`,
@@ -856,7 +870,7 @@ function CombatViewerHand({
         return (
           <div
             key={id}
-            className={`hud-combat-hands__card${isSelected ? ' hud-combat-hands__card--selected' : ''}${liftPx > 0 ? ' hud-combat-hands__card--lifted' : ''}`}
+            className={`hud-combat-hands__card${pickedId === id ? ' hud-combat-hands__card--picked' : ''}${isSelected ? ' hud-combat-hands__card--selected' : ''}${liftPx > 0 ? ' hud-combat-hands__card--lifted' : ''}`}
             style={cardStyle}
             onPointerEnter={(e) => {
               // Capability half of the gate (`useHoverCapable`) plus the per-gesture half
@@ -875,6 +889,7 @@ function CombatViewerHand({
             }}
             onPointerDown={(e) => {
               lastPointerTypeRef.current = e.pointerType
+              lastPressedIdRef.current = id
               // One pointer owns the press — the identical discipline `useLongPressHover` and
               // `useClusterLift` already apply, and it matters more now than it did: a second finger
               // landing mid-gesture must not reset `dragStarted` and start a SECOND drag with a
@@ -900,6 +915,7 @@ function CombatViewerHand({
                 dragStarted: false,
               }
               longPressSelect.onPointerDown(e)
+              swipe.onPointerDown(e)
             }}
             onPointerMove={handleCardPointerMove}
             onPointerUp={(e) => {
@@ -940,6 +956,35 @@ function CombatViewerHand({
       })}
     </div>
   )
+
+  if (!strip || strip.scrollMax === 0) return cluster
+  const [before, after] = hiddenCards(strip, scroll)
+  const page = Math.max(strip.step, strip.width - cfg.cardWidth)
+  return (
+    <div className="hud-combat-hands__strip" onWheel={(e) => scrollBy(e.deltaX + e.deltaY)}>
+      <button
+        type="button"
+        className="hud-combat-hands__more"
+        aria-label={`${before} more cards to the left`}
+        disabled={before === 0}
+        onClick={() => scrollBy(-page)}
+      >
+        <span aria-hidden="true">‹</span>
+        {before > 0 && before}
+      </button>
+      {cluster}
+      <button
+        type="button"
+        className="hud-combat-hands__more"
+        aria-label={`${after} more cards to the right`}
+        disabled={after === 0}
+        onClick={() => scrollBy(page)}
+      >
+        <span aria-hidden="true">›</span>
+        {after > 0 && after}
+      </button>
+    </div>
+  )
 }
 
 export function CombatHands() {
@@ -973,12 +1018,18 @@ export function CombatHands() {
   // match the unit colours beside it, and `colorIndex` is turn-order position.
   const colorOf = useMemo(() => makeFactionColorOf(players), [players])
 
-  const { width: viewportWidth, height: viewportHeight } = useViewportSize()
+  const { width: viewportWidth, height: viewportHeight } = useWindowSize()
   const cfg = useCombatHandConfig(viewportWidth)
+  // On a phone the header says how many cards the other player holds, so the hand gets the room.
+  const phone = isPhoneSizedViewport(viewportWidth, viewportHeight)
+  const edge = phone ? HAND_STRIP_EDGE_PX : COMBAT_HANDS_EDGE_PADDING_PX
   // `Math.round` to match `<Card>`/`<CardBack>`'s own `Math.round(width * CARD_ASPECT)` exactly —
   // the overflow maths and the element being offset must agree to the pixel, or the card's bottom
   // edge misses the anchor line.
   const cardHeightPx = Math.round(handCardHeight(cfg))
+  const overflow = combatHandOverflow(viewportWidth, viewportHeight)
+  const picked = useCombatDragStore((s) => s.picked)
+  const pick = useCombatDragStore((s) => s.pick)
 
   /** The viewer's own drag-payload builder — the opponent cluster never drags any more (Part 1). */
   function buildDragPayload(id: CardId, ownerId: string): CombatCardDragPayload {
@@ -1011,19 +1062,24 @@ export function CombatHands() {
       // any more, so both fans get the same edge inset and clearing the panel is
       // `combatHandMaxFanWidthPx`'s job (a centred reserve), not a wider right-side padding's.
       style={{
-        paddingLeft: COMBAT_HANDS_EDGE_PADDING_PX,
-        paddingRight: COMBAT_HANDS_EDGE_PADDING_PX,
+        paddingLeft: edge,
+        paddingRight: edge,
       }}
     >
-      <CombatHandBacks
-        count={opponentCount}
-        artOverride={opponentBackArt}
-        cfg={cfg}
-        cardHeightPx={cardHeightPx}
-        mirrored
-        modifier="opponent"
-        ariaLabel={`Opponent hand, ${opponentCount} cards`}
-      />
+      {phone ? (
+        <span />
+      ) : (
+        <CombatHandBacks
+          count={opponentCount}
+          artOverride={opponentBackArt}
+          cfg={cfg}
+          cardHeightPx={cardHeightPx}
+          overflow={overflow}
+          mirrored
+          modifier="opponent"
+          ariaLabel={`Opponent hand, ${opponentCount} cards`}
+        />
+      )}
       {isSpectator ? (
         // Part 2: `hand` (== `hands.viewer`) is NOT the spectator's own battle hand — see this
         // file's header. Backs, using this array's length only as a "how many" placeholder; no id
@@ -1033,6 +1089,7 @@ export function CombatHands() {
           artOverride={rightBackArt}
           cfg={cfg}
           cardHeightPx={cardHeightPx}
+          overflow={overflow}
           mirrored={false}
           modifier="viewer"
           ariaLabel={`Your hand, ${hand.length} cards`}
@@ -1042,7 +1099,10 @@ export function CombatHands() {
           hand={hand}
           cfg={cfg}
           cardHeightPx={cardHeightPx}
+          overflow={overflow}
           startCardDrag={startCardDrag}
+          pickedId={picked?.kind === 'combatCard' ? picked.cardId : null}
+          onPick={startCardDrag ? (id) => pick(buildDragPayload(id, rightOwnerId)) : null}
           viewportWidth={viewportWidth}
           viewportHeight={viewportHeight}
         />

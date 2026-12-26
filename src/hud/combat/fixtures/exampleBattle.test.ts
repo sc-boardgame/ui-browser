@@ -31,6 +31,9 @@ import { COMBAT_STEP6_FIRST_PLACER } from '../combatTypes'
 import type { CombatSide, CombatSlotTable, CombatState, CombatUnit } from '../combatTypes'
 import { EXAMPLE_BATTLE, EXAMPLE_BATTLE_ATTACKER_VIEW, EXAMPLE_BATTLE_WIDE } from './exampleBattle'
 
+/** An aspect wide enough that nothing has to move closer together. */
+const ROOMY = 8
+
 // ---------------------------------------------------------------------------------------------
 // A.3 availability probe — combatSceneLayout.ts's functions may still be `throw new Error('not
 // implemented: A.3')` depending on scheduling (doc 08 §4 warns E.1 may start before A.3 lands).
@@ -38,7 +41,7 @@ import { EXAMPLE_BATTLE, EXAMPLE_BATTLE_ATTACKER_VIEW, EXAMPLE_BATTLE_WIDE } fro
 // ---------------------------------------------------------------------------------------------
 let a3Available = true
 try {
-  combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+  combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
 } catch (err) {
   if (err instanceof Error && err.message.includes('not implemented: A.3')) {
     a3Available = false
@@ -82,7 +85,7 @@ function layoutInputFor(state: CombatState) {
 const ASPECT_16_9 = 16 / 9
 
 function panLimitFor(state: CombatState): number {
-  const table: CombatSlotTable = combatSlots(layoutInputFor(state))
+  const table: CombatSlotTable = combatSlots(layoutInputFor(state), ROOMY)
   const distance = combatCameraDistance(state.skirmishes.length)
   return combatPanLimit(table.halfExtentX, ASPECT_16_9, distance)
 }
@@ -101,7 +104,7 @@ function findPanCrossover(rowCount: number, aspect: number): number {
     const table = combatSlots({
       rowCount,
       supportCounts: { viewer: Array(rowCount).fill(m), opponent: Array(rowCount).fill(0) },
-    })
+    }, ROOMY)
     if (combatPanLimit(table.halfExtentX, aspect, distance) > 0) return m
   }
   throw new Error(
@@ -296,7 +299,7 @@ describe.each<[string, CombatState]>([
   })
 
   a3It('viewer front-line slots land at positive world x, opponent front-line slots at negative x [A.3]', () => {
-    const table = combatSlots(layoutInputFor(arrangedForWidthTest(state)))
+    const table = combatSlots(layoutInputFor(arrangedForWidthTest(state)), ROOMY)
     const frontlineSlots = table.slots.filter((s) => s.kind === 'frontline')
     expect(frontlineSlots.length).toBeGreaterThan(0)
     for (const slot of frontlineSlots) {

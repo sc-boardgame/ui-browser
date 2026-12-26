@@ -189,10 +189,10 @@ describe('the Confirm row only exists for a composable `target` plan', () => {
     mount()
     const button = confirmRow()
     expect(button).toBeDefined()
-    expect(button!.textContent).toBe(`${LABEL_CONFIRM_COMPOSE} (0/2)`)
+    expect(button!.textContent).toBe(`${LABEL_CONFIRM_COMPOSE} 0 of 2`)
 
     pick('char', 0)
-    expect(confirmRow()!.textContent).toBe(`${LABEL_CONFIRM_COMPOSE} (1/2)`)
+    expect(confirmRow()!.textContent).toBe(`${LABEL_CONFIRM_COMPOSE} 1 of 2`)
   })
 
   it('is enabled at 0 picks — the optional case (`model.optional`) — and stays enabled through the bound', () => {

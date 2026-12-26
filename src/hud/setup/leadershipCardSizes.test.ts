@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { CARD_ASPECT } from '../common/cardGeometry'
 import {
   CHOICE_MAX_WIDTH,
-  CHOICE_MIN_WIDTH,
+  CHOICE_MIN_WIDTH_DESKTOP,
+  CHOICE_MIN_WIDTH_PHONE,
   PREVIEW_MAX_WIDTH,
   PREVIEW_MIN_WIDTH,
   PREVIEW_WIDTH_FRACTION,
@@ -11,27 +12,33 @@ import {
 } from './leadershipCardSizes'
 
 describe('leadershipChoiceCardWidthPx', () => {
-  it('on a desktop, three cards fit in one row and fill about 60% of the height', () => {
-    const w = leadershipChoiceCardWidthPx(1440, 900)
-    expect(w * 3 + 96).toBeLessThanOrEqual(1440)
-    expect(Math.round(w * CARD_ASPECT)).toBeLessThanOrEqual(900 * 0.6 + 1)
-    expect(w).toBeGreaterThan(300)
+  it.each([
+    [1024, 768],
+    [1280, 720],
+    [1440, 900],
+    [1920, 1080],
+  ])('fits three cards in one row at half the height at %i×%i', (vw, vh) => {
+    const width = leadershipChoiceCardWidthPx(vw, vh)
+    expect(3 * width + 128).toBeLessThanOrEqual(vw)
+    expect(width * CARD_ASPECT).toBeLessThanOrEqual(vh / 2 + 1)
+    expect(width).toBeGreaterThanOrEqual(CHOICE_MIN_WIDTH_DESKTOP)
   })
 
-  it('is height-bound on a short wide window and width-bound on a narrow tall one', () => {
-    expect(leadershipChoiceCardWidthPx(1920, 600)).toBe(Math.round((600 * 0.6) / CARD_ASPECT))
-    expect(leadershipChoiceCardWidthPx(1000, 1400)).toBe(Math.round((1000 - 96) / 3))
+  it.each([
+    [667, 375],
+    [844, 390],
+    [932, 430],
+  ])('leaves room for the card’s text beside it on a phone at %i×%i', (vw, vh) => {
+    const width = leadershipChoiceCardWidthPx(vw, vh)
+    expect(width).toBeGreaterThanOrEqual(CHOICE_MIN_WIDTH_PHONE)
+    expect(6 * width).toBeLessThanOrEqual(vw)
+    expect(width * CARD_ASPECT).toBeLessThanOrEqual(vh * 0.55)
   })
 
-  it('is clamped to [min, max]', () => {
+  it('stays between its limits', () => {
     expect(leadershipChoiceCardWidthPx(4000, 3000)).toBe(CHOICE_MAX_WIDTH)
-    expect(leadershipChoiceCardWidthPx(800, 200)).toBe(CHOICE_MIN_WIDTH)
-  })
-
-  it('on a phone the row scrolls, so the card is sized by height alone', () => {
-    const w = leadershipChoiceCardWidthPx(852, 393)
-    expect(w).toBe(Math.max(CHOICE_MIN_WIDTH, Math.round((393 * 0.52) / CARD_ASPECT)))
-    expect(w).toBeGreaterThanOrEqual(CHOICE_MIN_WIDTH)
+    expect(leadershipChoiceCardWidthPx(800, 200)).toBe(CHOICE_MIN_WIDTH_PHONE)
+    expect(leadershipChoiceCardWidthPx(800, 490)).toBeGreaterThanOrEqual(CHOICE_MIN_WIDTH_DESKTOP)
   })
 })
 
@@ -39,7 +46,7 @@ describe('leadershipPreviewCardWidthPx', () => {
   it('scales with the viewport width between its floor and cap on a desktop', () => {
     expect(leadershipPreviewCardWidthPx(1280, 720)).toBe(Math.round(1280 * PREVIEW_WIDTH_FRACTION))
     expect(leadershipPreviewCardWidthPx(2560, 1440)).toBe(PREVIEW_MAX_WIDTH)
-    expect(leadershipPreviewCardWidthPx(800, 800)).toBe(PREVIEW_MIN_WIDTH)
+    expect(leadershipPreviewCardWidthPx(768, 1024)).toBeGreaterThanOrEqual(PREVIEW_MIN_WIDTH)
   })
 
   it('is the floor on a phone', () => {

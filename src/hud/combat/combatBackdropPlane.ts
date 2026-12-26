@@ -94,9 +94,10 @@ export function combatBackdropPlane(
   distance: number,
   aspect: number,
   halfExtentX: number,
+  aimZ?: number,
 ): CombatBackdropPlane {
-  const camera = combatCameraPosition(0, distance)
-  const target = combatCameraTarget(0)
+  const camera = combatCameraPosition(0, distance, aimZ)
+  const target = combatCameraTarget(0, aimZ)
   const dx = target[0] - camera[0]
   const dy = target[1] - camera[1]
   const dz = target[2] - camera[2]

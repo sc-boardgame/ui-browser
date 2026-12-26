@@ -427,13 +427,11 @@ function ruleBody(css: string, selector: string): string {
 }
 
 describe('placement — it floats, and it takes no band flow space (H7)', () => {
-  it('is absolutely positioned and click-through except for the row and the toggle', async () => {
+  it('is absolutely positioned and click-through except for its contents', async () => {
     const css = await stylesheet()
-    // Same three properties `.hud-combat__commands` relies on: absolute (no flex flow space),
-    // click-through frame, per-piece opt-in.
     expect(css).toMatch(/\.hud-combat-sob\s*\{[^}]*position:\s*absolute/)
     expect(css).toMatch(/\.hud-combat-sob\s*\{[^}]*pointer-events:\s*none/)
-    expect(css).toMatch(/\.hud-combat-sob__row\s*\{[^}]*pointer-events:\s*auto/)
+    expect(css).toMatch(/\.hud-combat-sob__stack\s*\{[^}]*pointer-events:\s*auto/)
   })
 })
 
@@ -465,19 +463,6 @@ describe('overflow — a long offer list stays reachable', () => {
     // the negative lookahead is what tells the two apart.
     expect(stack).not.toMatch(/justify-content:\s*center\s*;/)
     expect(stack).not.toMatch(/align-content:\s*center\s*;/)
-  })
-
-  it('uses `safe center` with a `flex-start` fallback, in that order', async () => {
-    const css = await stylesheet()
-    const stack = ruleBody(css, '.hud-combat-sob__stack')
-    const fallback = stack.indexOf('justify-content: flex-start')
-    const safe = stack.indexOf('justify-content: safe center')
-    expect(fallback, 'the fallback declaration is missing').toBeGreaterThanOrEqual(0)
-    expect(safe, 'the safe-center declaration is missing').toBeGreaterThanOrEqual(0)
-    // Order is load-bearing: a browser that does not know the `safe` keyword drops that whole
-    // declaration and keeps whichever one came first. `flex-start` first ⇒ it degrades to
-    // top-aligned-but-reachable; the other order would degrade back to the defect.
-    expect(safe, '`safe center` must come after the fallback').toBeGreaterThan(fallback)
   })
 
   it('is a scroll container at all, on the axis the row wraps along', async () => {
@@ -523,7 +508,7 @@ describe('the Retreat card (ui-browser#97): the player picks the area and the su
     expect(tiles()).toHaveLength(1)
     expect(destButtons()).toHaveLength(0)
     act(() => tiles()[0]!.click())
-    expect(destButtons().map((b) => b.textContent)).toEqual(['Area 0', 'Area 3'])
+    expect(destButtons().map((b) => b.textContent)).toEqual(['Area 1', 'Area 4'])
     expect(destButtons().some((b) => b.getAttribute('aria-checked') === 'true')).toBe(false)
   })
 

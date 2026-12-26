@@ -1,0 +1,351 @@
+.combat-board {
+  display: flex;
+  gap: 12px;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+  padding: 2px var(--space-2);
+  list-style: none;
+  overflow-x: auto;
+  touch-action: pan-x;
+  pointer-events: auto;
+}
+
+/* Centres a short row, and still scrolls to the first plate when the row is too long. */
+.combat-board > :first-child {
+  margin-left: auto;
+}
+
+.combat-board > :last-child {
+  margin-right: auto;
+}
+
+.combat-board__plate {
+  /* A half with many support units gets more columns, and the plate the width for them. */
+  flex: 0 1 calc(152px * var(--columns, 2));
+  min-width: 224px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  background: var(--plate);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.combat-board__plate--target {
+  border-color: var(--act);
+}
+
+.combat-board__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.combat-board__title {
+  font: 600 var(--fs-15) / 1.2 var(--font-display);
+  white-space: nowrap;
+}
+
+.combat-board__outcome {
+  font: 600 var(--fs-13) / 1.2 var(--font-display);
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.combat-board__outcome--loss {
+  color: var(--danger);
+}
+
+.combat-board__reveal,
+.combat-board__split,
+.combat-board__target {
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 0 14px;
+  font: 600 var(--fs-14) / 1.2 var(--font-display);
+  cursor: pointer;
+}
+
+.combat-board__reveal {
+  color: var(--on-act);
+  background: var(--act);
+  border: 0;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+}
+
+.combat-board__split {
+  color: var(--text);
+  background: var(--plate-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+}
+
+.combat-board__target {
+  flex: 1 1 auto;
+  min-height: var(--tap);
+  padding: 0 8px;
+  color: var(--act);
+  background: color-mix(in srgb, var(--act) 14%, var(--plate));
+  border: 1px solid var(--act);
+  border-radius: var(--radius-md);
+}
+
+.combat-board__targets {
+  display: flex;
+  gap: 8px;
+}
+
+.combat-board__halves {
+  display: flex;
+  gap: 10px;
+}
+
+.combat-board__half {
+  flex: var(--half-columns, 1) 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding-top: 5px;
+  border-top: 2px solid var(--side-color);
+}
+
+.combat-board__half--viewer {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.combat-board__half .combat-board__target {
+  align-self: stretch;
+}
+
+.combat-board__front {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+}
+
+.combat-board__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 var(--fs-14) / 1.3 var(--font-text);
+}
+
+.combat-board__name--empty,
+.combat-board__name--planned {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.combat-board__name--lost {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.combat-board__detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  max-width: 100%;
+}
+
+.combat-board__detail:empty {
+  display: none;
+}
+
+.combat-board__half--viewer .combat-board__detail {
+  justify-content: flex-end;
+}
+
+.combat-board__sub,
+.combat-board__chip {
+  font-size: var(--fs-13);
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.combat-board__chip {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.combat-board__sub--due {
+  color: var(--warn);
+}
+
+.combat-board__take-back {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -6px -4px 0;
+  padding: 0;
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.combat-board__stats {
+  display: flex;
+  gap: 12px;
+}
+
+.combat-board__stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 var(--fs-20) / 1.2 var(--font-display);
+}
+
+.combat-board__stat svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.combat-board__stat--attack {
+  color: var(--danger);
+}
+
+.combat-board__stat--health {
+  color: var(--gas);
+}
+
+@media (hover: hover) {
+  .combat-board__take-back:hover {
+    color: var(--text);
+  }
+
+  .combat-board__split:hover {
+    background: var(--plate-hover);
+  }
+
+  .combat-board__reveal:hover {
+    background: color-mix(in srgb, var(--act) 85%, #fff);
+  }
+
+  .combat-board__target:hover {
+    background: color-mix(in srgb, var(--act) 28%, var(--plate));
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .combat-board {
+    gap: 8px;
+  }
+
+  .combat-board__plate {
+    flex-basis: calc(112px * var(--columns, 2));
+    min-width: min(100%, calc(184px + 116px * (var(--columns, 2) - 2)));
+    gap: 2px;
+    padding: 2px 8px 6px;
+  }
+
+  .combat-board__reveal,
+  .combat-board__split {
+    min-height: 40px;
+    padding: 0 12px;
+  }
+
+  /* One plate's button must not push its names below those of its neighbours. */
+  .combat-board:has(.combat-board__head button) .combat-board__head {
+    min-height: 40px;
+  }
+
+  .combat-board__halves {
+    gap: 8px;
+  }
+
+  .combat-board__half {
+    gap: 1px;
+    padding-top: 2px;
+  }
+
+  /* No room for a line of help under every name; the numbers and buttons matter more. */
+  .combat-board__plate--target .combat-board__detail {
+    display: none;
+  }
+
+  .combat-board__take-back {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    margin: -11px -10px -11px -4px;
+  }
+
+  .combat-board__stats {
+    gap: 8px;
+  }
+}
+
+/* The plate of the one skirmish on show: a half on each side of its title and buttons. */
+.combat-board--focus {
+  padding: 2px calc(var(--safe-right) + var(--hud-gap)) 0 calc(var(--safe-left) + var(--hud-gap));
+  overflow: visible;
+}
+
+.combat-board--focus .combat-board__plate {
+  flex: 1 1 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 2px 14px;
+  min-width: 0;
+  max-width: 900px;
+  min-height: 66px;
+  padding: 6px 10px 8px;
+}
+
+.combat-board--focus .combat-board__halves {
+  display: contents;
+}
+
+.combat-board--focus .combat-board__half {
+  grid-area: 1 / 1 / span 2;
+}
+
+.combat-board--focus .combat-board__half--viewer {
+  grid-column: 3;
+}
+
+.combat-board--focus .combat-board__head {
+  grid-area: 1 / 2;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 0;
+}
+
+.combat-board--focus .combat-board__targets {
+  grid-area: 2 / 2;
+  align-items: center;
+}
+
+.combat-board--focus .combat-board__outcome {
+  text-align: center;
+}
+
+.combat-board__detail--capped {
+  /* Room for the buttons that stick out of their line. */
+  margin-right: -10px;
+  padding-right: 10px;
+  max-width: none;
+  max-height: 64px;
+  overflow-y: auto;
+  touch-action: pan-y;
+}

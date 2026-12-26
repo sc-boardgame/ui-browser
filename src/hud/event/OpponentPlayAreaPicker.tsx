@@ -58,7 +58,8 @@
  */
 import type { CardId } from '../../engine/types'
 import { Card } from '../common/Card'
-import { CARD_W_EVENT_TRAY } from '../common/cardSizes'
+import { eventTrayCardWidthPx } from '../common/cardSizes'
+import { useViewportSize } from '../common/useViewportSize'
 import { pressable } from '../common/pressable'
 import { useOpponentEventCardTargets } from '../../live/liveReact'
 import { eventCardCommandForInPlayCard } from '../../live/eventCardTargeting'
@@ -74,6 +75,8 @@ function submitInPlayCard(id: CardId): void {
 
 export function OpponentPlayAreaPicker() {
   const blocks = useOpponentEventCardTargets()
+  const viewport = useViewportSize()
+  const cardWidth = eventTrayCardWidthPx(viewport.width, viewport.height)
 
   if (blocks.length === 0) return null
 
@@ -98,7 +101,7 @@ export function OpponentPlayAreaPicker() {
                 aria-disabled={enabled ? undefined : true}
                 {...(enabled ? pressable(() => submitInPlayCard(id)) : {})}
               >
-                <Card id={id} width={CARD_W_EVENT_TRAY} enlargeOnHover={false} />
+                <Card id={id} width={cardWidth} enlargeOnHover={false} />
               </div>
             ))}
           </div>

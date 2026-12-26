@@ -125,7 +125,7 @@ function mount(side: 'viewer' | 'opponent', startDrag: (...args: unknown[]) => v
   act(() => {
     root = createRoot(container)
     root.render(
-      <CombatDragContext.Provider value={{ startDrag: startDrag as never }}>
+      <CombatDragContext.Provider value={{ startDrag: startDrag as never, release: () => {} }}>
         <CombatStagingArea side={side} />
       </CombatDragContext.Provider>,
     )
@@ -300,7 +300,7 @@ describe('CombatStagingArea — the panel disappears once its side has placed ev
     mount('opponent')
     const panel = document.querySelector('.hud-combat-staging--opponent')!
     expect(panel.className).toBe('hud-combat-staging hud-combat-staging--opponent')
-    expect(panel.querySelector('.hud-combat-staging__caption')!.textContent).toBe('Staging Area')
+    expect(panel.querySelector('.hud-combat-staging__caption')!.textContent).toBe('Their units')
     expect(panel.querySelectorAll('.hud-staging-tile').length).toBe(1)
     // Unchanged from the old block: no inline height is ever set from content — the panel's height
     // comes from the containing band (`--combat-staging-h`), never from this component.
@@ -324,10 +324,7 @@ describe('CombatStagingArea — the panel disappears once its side has placed ev
     expect(document.querySelector('.hud-combat-staging--opponent')).toBeNull()
   })
 
-  it('⭐ the panel does NOT vanish underneath its own drag — the raw staged array is what counts, not the visible tile count', () => {
-    // Dragging a side's LAST unit out: the tile is filtered from the row (the X.1 mid-drag skip), but
-    // the unit is still in `state.staging[side]` because no drop has happened, so the panel — the
-    // gesture's own origin — must stay mounted. A count taken AFTER the skip filters would fail this.
+  it('⭐ the panel does NOT vanish underneath its own drag — the dragged unit’s tile stays, dimmed', () => {
     useCombatStore.setState(battle({ staging: { viewer: [V1.id], opponent: [] } }))
     useCombatDragStore.setState({
       dragging: true,
@@ -337,7 +334,7 @@ describe('CombatStagingArea — the panel disappears once its side has placed ev
     mount('viewer')
     const panel = document.querySelector('.hud-combat-staging--viewer')
     expect(panel).not.toBeNull()
-    expect(panel!.querySelectorAll('.hud-staging-tile').length).toBe(0)
+    expect(panel!.querySelectorAll('.hud-combat-staging__tile--dragged').length).toBe(1)
   })
 
   it('⭐ a splash wreck keeps its panel alive — the one thing that is ONLY ever drawn here', () => {
@@ -568,8 +565,8 @@ describe('CombatStagingArea — interaction gating: a spectator gets no drag sou
   })
 })
 
-describe('CombatStagingArea — the in-flight dragged unit disappears from its own tile (X.1, test-audit.md §4.1 MISSING)', () => {
-  it('is absent from its own tile while dragging === true; the other unit in the same panel still renders', () => {
+describe('CombatStagingArea — the unit being dragged', () => {
+  it('dims its own tile while dragging, so the row doesn’t jump; the other unit is unchanged', () => {
     useCombatStore.setState(battle()) // ESTABLISH_SKIRMISHES by default — viewer panel draggable
     useCombatDragStore.setState({
       dragging: true,
@@ -583,13 +580,12 @@ describe('CombatStagingArea — the in-flight dragged unit disappears from its o
       hoveredSlotId: null,
     })
     mount('viewer')
-    const labels = [
-      ...document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile__label'),
-    ].map((l) => l.textContent)
-    expect(labels).toEqual(['Firebat']) // V1 (Marine) is the in-flight drag; V2 (Firebat) still renders
+    const tiles = [...document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile')]
+    expect(tiles.map((t) => t.textContent)).toEqual(['Marine', 'Firebat'])
+    expect(tiles.map((t) => t.classList.contains('hud-combat-staging__tile--dragged'))).toEqual([true, false])
   })
 
-  it('reappears once the drag store goes back to not-dragging', () => {
+  it('is back to normal once the drag store goes back to not-dragging', () => {
     useCombatStore.setState(battle())
     useCombatDragStore.setState({
       dragging: false,
@@ -921,7 +917,7 @@ describe('CombatStagingArea — the mock hot seat hands the panels over at exact
     }
   })
 
-  it('the dragged unit is still filtered from its own tile mid-drag, on whichever panel is acting', () => {
+  it('the dragged unit is still dimmed mid-drag, on whichever panel is acting', () => {
     // The X.1 contract, re-checked against DRIVEN state at the turn where the LEFT panel is the
     // acting one — the case a viewer-only fixture cannot reach.
     openDrivenBattle()
@@ -932,7 +928,7 @@ describe('CombatStagingArea — the mock hot seat hands the panels over at exact
       hoveredSlotId: null,
     })
     mount('opponent')
-    expect(document.querySelectorAll('.hud-combat-staging--opponent .hud-staging-tile').length).toBe(0)
+    expect(document.querySelectorAll('.hud-combat-staging--opponent .hud-combat-staging__tile--dragged').length).toBe(1)
   })
 
   it('a spectator gets no panel at any of the six driven turns', () => {

@@ -259,7 +259,7 @@ describe('SetupRotateButtons.css — clears the LeftRail and the BottomBar (done
 
   it('.setup-rotate-buttons anchors left past the rail and bottom past the bar', () => {
     const body = ruleBody('.setup-rotate-buttons')
-    expect(body).toMatch(/left:\s*calc\(var\(--rail-w\)\s*\+\s*var\(--space-2\)\)/)
+    expect(body).toMatch(/left:\s*calc\(var\(--hud-gap\) \+ var\(--rail-w\) \+ var\(--inplay-toggle-w\)/)
     expect(body).toMatch(/bottom:\s*var\(--hud-safe-bottom\)/)
     expect(body).toMatch(/z-index:\s*var\(--z-hud-pop\)/)
     expect(body).toMatch(/position:\s*fixed/)
@@ -290,10 +290,10 @@ describe('SetupRotateButtons.css — clears the LeftRail and the BottomBar (done
     return block.slice(bodyStart, block.indexOf('}', bodyStart))
   }
 
-  it('the desktop size is unchanged — the base rule still scales 36px by --ui-scale', () => {
+  it('a mouse gets the shared button size', () => {
     const body = ruleBody('.setup-rotate-buttons__btn')
-    expect(body).toMatch(/width:\s*calc\(36px \* var\(--ui-scale\)\)/)
-    expect(body).toMatch(/height:\s*calc\(36px \* var\(--ui-scale\)\)/)
+    expect(body).toMatch(/width:\s*var\(--tap\)/)
+    expect(body).toMatch(/height:\s*var\(--tap\)/)
   })
 
   it('a touch-primary device gets a real touch target — at least 48px on both axes', () => {

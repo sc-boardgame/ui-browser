@@ -14,11 +14,12 @@
 import { useEffect, useState } from 'react'
 import type { Catalog, Faction } from '../../engine/types'
 import type { FactionCardModel } from './factionPickerModel'
-import { defaultFocusedFaction, factionStatus } from './factionPickerFlow'
+import { defaultFocusedFaction, factionPrompt, factionStatusLine } from './factionPickerFlow'
 import { leadershipPreviewCardWidthPx } from './leadershipCardSizes'
 import { useViewportSize } from '../common/useViewportSize'
 import { FactionRoster } from './FactionRoster'
 import { FactionDetail } from './FactionDetail'
+import { PickerBar } from './PickerBar'
 import { PickerHeader } from './PickerHeader'
 
 /** How long a commit stays "in flight" before the button re-arms if no re-seed arrived (a rejected
@@ -59,13 +60,24 @@ export function FactionSelect({
     setSubmitting(null)
   }, [models])
 
-  const status = factionStatus(myTurn)
   const viewport = useViewportSize()
   const previewCardWidth = leadershipPreviewCardWidthPx(viewport.width, viewport.height)
+  const busy = detail !== null && submitting === detail.faction
+  const canChoose = detail !== null && detail.choosable && myTurn && !busy
+  const prompt = detail && factionPrompt(detail, myTurn, localPlayerId)
 
   return (
     <div className="faction-select">
-      <PickerHeader eyebrow="Setup" title="Choose your faction" status={status} />
+      {detail?.portraitUrl && (
+        <div
+          key={detail.faction}
+          className={`faction-select__backdrop${detail.takenBy !== undefined ? ' faction-select__backdrop--taken' : ''}`}
+          aria-hidden="true"
+        >
+          <img src={detail.portraitUrl} alt="" />
+        </div>
+      )}
+      <PickerHeader title="Choose your faction" detail={factionStatusLine(models, myTurn)} />
       <div className="faction-select__body">
         <FactionRoster
           models={models}
@@ -80,16 +92,24 @@ export function FactionSelect({
             catalog={catalog}
             broodWar={broodWar}
             previewCardWidth={previewCardWidth}
-            myTurn={myTurn}
-            localPlayerId={localPlayerId}
-            submitting={submitting === detail.faction}
-            onChoose={() => {
-              if (!onChoose(detail.faction)) return
-              setSubmitting(detail.faction)
-            }}
           />
         )}
       </div>
+      {detail && prompt && (
+        <PickerBar title={prompt.title} detail={prompt.detail} active={canChoose || busy}>
+          <button
+            type="button"
+            className="faction-picker__action"
+            disabled={!canChoose}
+            onClick={() => {
+              if (!canChoose || !onChoose(detail.faction)) return
+              setSubmitting(detail.faction)
+            }}
+          >
+            {busy ? 'Confirming…' : 'Confirm faction'}
+          </button>
+        </PickerBar>
+      )}
     </div>
   )
 }

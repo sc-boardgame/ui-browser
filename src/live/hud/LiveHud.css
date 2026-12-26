@@ -1,232 +1,356 @@
-/**
- * Placeholder styling for the live-mode HUD overlays (hookup Phase 3, Streams C/D). Theme-neutral
- * dark chrome; both the chooser popover and the toast layer sit above the HUD via a high z-index.
- * `[PLACEHOLDER]` — refined visuals are a later polish pass (doc 04 §4.2 / §3.7).
- */
-
+/* The live layer: menus, messages and the action bar, over the board and every panel. */
 .live-hud-root {
   position: fixed;
   inset: 0;
-  pointer-events: none;
-  z-index: 60; /* above the HUD panels + pop layer */
+  pointer-events: none; /* children take presses themselves; the rest passes to the board */
+  z-index: 60;
 }
 
-/* ── command chooser popover ─────────────────────────────────────────────── */
+/* --- the menu that opens where you press ------------------------------------------------------- */
+
 .live-chooser {
   position: fixed;
-  min-width: 200px;
-  max-width: 320px;
+  z-index: 1; /* over the action bar */
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  touch-action: pan-y;
   pointer-events: auto;
-  background: rgba(18, 22, 28, 0.97);
-  color: #e8edf2;
-  border: 1px solid rgba(120, 140, 160, 0.4);
-  border-radius: 6px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
-  padding: 4px;
-  font: 12px/1.4 system-ui, sans-serif;
+  padding: 0 12px 12px;
+  background: var(--plate);
+  border: 1px solid var(--act);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+}
+
+.live-chooser__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-right: -10px;
+}
+
+.live-chooser__title {
+  font: 600 var(--fs-17) / 1.2 var(--font-display);
+}
+
+.live-chooser__close {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
 }
 
 .live-chooser__note {
-  padding: 6px 8px;
-  font-size: 0.85em;
-  opacity: 0.85;
-  border-bottom: 1px solid rgba(90, 130, 170, 0.35);
-  margin-bottom: 4px;
+  max-width: 320px;
+  margin-bottom: 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  line-height: 1.4;
 }
+
+.live-chooser__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 220px;
+  max-width: 340px;
+}
+
 .live-chooser__row {
-  display: block;
-  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: var(--plate-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font: 500 var(--fs-14) / 1.3 var(--font-text);
   text-align: left;
-  background: transparent;
-  color: inherit;
-  border: none;
-  border-radius: 4px;
-  padding: 6px 8px;
   cursor: pointer;
 }
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+
 @media (hover: hover) {
-  .live-chooser__row:hover {
-    background: rgba(90, 130, 170, 0.35);
+  .live-chooser__row:not(:disabled):hover {
+    background: var(--plate-hover);
+    border-color: var(--line-strong);
+  }
+
+  .live-chooser__close:hover {
+    color: var(--text);
   }
 }
 
-/* ── retreat picker (Iteration 6, Stream B — centred, pop-layer-free) ────── */
-/* Deliberately NOT a `hud/common/Modal` consumer: `live/**` may not import `hud/**`
-   (`live/importBoundary.test.ts` rule 2), the same constraint `.live-chooser` above works around.
-   Centred rather than pointer-anchored — it is a decision panel, not a menu. */
+.live-chooser__row:focus-visible,
+.live-chooser__close:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: -2px;
+}
+
+.order-menu {
+  display: flex;
+  gap: 8px;
+}
+
+.order-menu__order {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 88px;
+}
+
+.order-menu__pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 2px 7px;
+}
+
+.order-menu__pick:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.order-menu__token {
+  display: block;
+  width: 60px;
+  height: 52px;
+  color: var(--special);
+}
+
+.order-menu__token--round {
+  width: 52px;
+}
+
+.order-menu__name {
+  font: 600 var(--fs-15) / 1.2 var(--font-display);
+}
+
+.order-menu__none {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.order-menu__special {
+  padding: 4px 0;
+  background: none;
+  border-color: var(--special);
+  color: var(--special);
+  font: 600 var(--fs-14) / 1.2 var(--font-display);
+  text-align: center;
+}
+
+.order-menu__note {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+/* --- choosing which units retreat -------------------------------------------------------------- */
+
 .live-retreat {
   position: fixed;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  min-width: 260px;
-  max-width: min(420px, 90vw);
+  z-index: 2;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
   pointer-events: auto;
-  background: rgba(18, 22, 28, 0.98);
-  color: #e8edf2;
-  border: 1px solid rgba(120, 140, 160, 0.45);
-  border-radius: 8px;
-  box-shadow:
-    0 8px 30px rgba(0, 0, 0, 0.6),
-    0 0 0 100vmax rgba(0, 0, 0, 0.3);
-  padding: 12px 14px;
-  font: 12px/1.45 system-ui, sans-serif;
+  padding: 14px 16px;
+  background: var(--plate);
+  border: 1px solid var(--act);
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5);
+  font-size: var(--fs-14);
+  line-height: 1.4;
 }
 
 .live-retreat__title {
   margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 600;
+  font: 600 var(--fs-17) / 1.2 var(--font-display);
 }
 
 .live-retreat__list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: 40vh;
   overflow-y: auto;
-  /* Iteration 13, M3 (doc 02 §3, hazard H2): named explicitly in M3's own done-when #2. */
   touch-action: pan-y;
 }
 
 .live-retreat__row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 6px;
-  border-radius: 4px;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+
+.live-retreat__row input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--act);
+}
+
 @media (hover: hover) {
   .live-retreat__row:hover {
-    background: rgba(90, 130, 170, 0.28);
+    background: var(--plate-hover);
   }
 }
 
 .live-retreat__empty,
-.live-retreat__tally {
+.live-retreat__tally,
+.live-retreat__caution {
   margin: 8px 0 0;
-  color: #b7c0c8;
+  color: var(--text-muted);
 }
 
 .live-retreat__caution {
-  margin: 6px 0 0;
-  padding-top: 6px;
-  border-top: 1px solid rgba(120, 140, 160, 0.25);
-  color: #e8c58a;
-  font-size: 11px;
+  color: var(--warn);
+  font-size: var(--fs-13);
 }
 
 .live-retreat__actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
-.live-retreat__btn {
-  padding: 5px 14px;
-  border-radius: 4px;
-  font: inherit;
-  cursor: pointer;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #d6e2e0;
-}
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
-@media (hover: hover) {
-  .live-retreat__btn:hover {
-    background: rgba(255, 255, 255, 0.14);
-  }
-}
+/* --- something went wrong ---------------------------------------------------------------------- */
 
-.live-retreat__btn--primary {
-  background: rgba(70, 120, 170, 0.85);
-  border-color: rgba(120, 170, 220, 0.8);
-  color: #fff;
-}
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
-@media (hover: hover) {
-  .live-retreat__btn--primary:hover {
-    filter: brightness(1.12);
-  }
-}
-
-/* ── transient toasts (top-center) ───────────────────────────────────────── */
 .live-toasts {
   position: fixed;
-  top: 12px;
+  top: var(--hud-safe-top);
   left: 50%;
   transform: translateX(-50%);
+  z-index: 3;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  width: max-content;
+  max-width: min(520px, calc(100vw - 16px));
   pointer-events: none;
-  max-width: min(560px, 90vw);
 }
 
 .live-toast {
-  background: rgba(60, 20, 24, 0.96);
-  color: #ffe8e8;
-  border: 1px solid rgba(200, 90, 90, 0.5);
-  border-radius: 6px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-  padding: 8px 12px;
-  font: 12px/1.45 ui-monospace, monospace;
-  white-space: pre-wrap;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: auto;
+  padding: 8px 8px 8px 14px;
+  background: var(--plate);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--fs-14);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
-.live-toast > div:first-child {
-  font-weight: 600;
+
+.live-toast__icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: var(--danger);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-/* ── event notices (top-right of the map viewport) ────────────────────────────────────────────
-   Maintainer request: *"In the top right corner of the map viewport, every time an event is sent to
-   the client, write the message there in a 'redish' message box. The message stays there for 2
-   seconds and then disappears. If multiple messages occur at once, make the new message appear at
-   the top and existing messages will be moved down."*
+.live-toast__button {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 0 12px;
+  background: var(--plate-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font: 600 var(--fs-14) / 1 var(--font-display);
+  cursor: pointer;
+}
 
-   Positioned against the same edges the console panel uses (`--hud-gap` + the safe-area insets,
-   below the top bar) so it reads as part of the same chrome rather than floating at a second set of
-   margins — `ConsolePanel.css` is the reference for that expression.
+/* --- the event log ----------------------------------------------------------------------------- */
 
-   ⚠ NEWEST-AT-TOP IS NOT DONE HERE. `eventNotices.ts`'s `push` PREPENDS, so the array is already
-   newest-first and a plain `column` renders it correctly. Doing it with `column-reverse` instead
-   would put the ordering in two places — the store's and the stylesheet's — and they would disagree
-   the first time either changed. The store's own test pins the order; this rule just lays it out.
-
-   `pointer-events: none`, like `.live-toasts`: a notice is narration and must never eat a click
-   meant for the board underneath it, least of all when six of them are stacked over the corner.
-
-   Sized with `--ui-scale`/`--ui-font-scale` from the start rather than in a later phone pass (the
-   defect three other surfaces in this repo shipped): both are exactly `1` at >=1280x720. */
 .live-event-notices {
   position: fixed;
-  top: calc(var(--topbar-h) + var(--safe-top) + var(--hud-gap));
+  top: var(--menu-reserve-bottom);
   right: calc(var(--hud-gap) + var(--safe-right));
-  display: flex;
-  flex-direction: column;
-  gap: calc(6px * var(--ui-scale));
+  width: min(276px, 34vw);
+  overflow: hidden;
+  background: var(--plate);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
   pointer-events: none;
-  /* Under the console panel's tier (`--z-pop-raised` + 1) and above ordinary HUD chrome, so the
-     console — which opens over this same corner — covers it rather than fighting it. */
-  z-index: var(--z-hud-pop);
-  max-width: min(calc(320px * var(--ui-scale)), 60vw);
 }
 
 .live-event-notice {
-  /* "Redish", matching `.live-toast`'s own red family rather than inventing a second one. */
-  background: rgba(96, 26, 30, 0.94);
-  color: #ffe4e4;
-  border: 1px solid rgba(214, 96, 96, 0.55);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-  padding: calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale));
-  font: calc(11px * var(--ui-font-scale)) / 1.4 var(--console-font);
-  white-space: pre-wrap;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  line-height: 18px;
   overflow-wrap: anywhere;
   animation: live-event-notice-in 140ms ease-out;
+}
+
+.live-event-notice + .live-event-notice {
+  border-top: 1px solid var(--line);
+}
+
+.live-event-notice:first-child {
+  color: var(--text);
+}
+
+.live-event-notice img {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+/* The Build screen, a battle and the faction and Leadership choices need that corner themselves. */
+body:has(.build-modal, .hud-combat, .faction-select, .leadership-select) .live-event-notices {
+  display: none;
+}
+
+/* The board needs the room more than the older lines do. */
+.live-event-notice:nth-child(n + 5) {
+  display: none;
+}
+
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  /* A phone has no room for the log beside the pieces to drag. */
+  body:has(.setup-staging, .event-card-staging, .owed-token-staging) .live-event-notices {
+    display: none;
+  }
+
+  .live-event-notice {
+    padding: 5px 8px;
+    line-height: 16px;
+  }
+
+  .live-event-notice:nth-child(n + 3) {
+    display: none;
+  }
 }
 
 @keyframes live-event-notice-in {
@@ -234,8 +358,10 @@
     opacity: 0;
     transform: translateY(-4px);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-event-notice {
+    animation: none;
   }
 }

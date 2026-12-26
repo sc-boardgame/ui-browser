@@ -227,6 +227,7 @@ import { buildUnitNameMap, unitDisplayName } from '../../scene/map/tokens/unitDi
 // `ownerColor`/`colorIndex` was always red-and-blue in a two-player game.
 import { makeFactionColorOf, makeHeroTokenArtOf } from '../../state/factions'
 import { selectStaging, useCombatStore } from '../../state/combatStore'
+import { viewerBattleSide } from '../../state/combatModel'
 import { useGameStore } from '../../state/gameStore'
 import { useCombatDrag } from './combatDragApi'
 import { useCombatDragStore } from './combatDragStore'
@@ -290,6 +291,7 @@ function CombatStagingUnitTile({
   heroTokenArt,
   label,
   startDrag,
+  dragged,
 }: {
   unit: CombatUnit
   color: string
@@ -297,6 +299,7 @@ function CombatStagingUnitTile({
   heroTokenArt?: string
   label: string
   startDrag: (payload: CombatDragPayload, x: number, y: number) => void
+  dragged: boolean
 }) {
   // Phase-gated: `useCombatUnitDraggable` (B.4, `live/liveReact.ts`) is the ONE gate this file
   // consumes — never re-derived here (see this file's header table). A unit it says no to gets no
@@ -310,6 +313,8 @@ function CombatStagingUnitTile({
   // name a destroyed unit — but it is what the projection's `stagingFor` filter used to guarantee
   // by dropping wrecks outright, and that filter had to go for the wreck to render at all.
   const draggable = useCombatUnitDraggable(unit.id) && unit.destroyed !== true
+  const picked = useCombatDragStore((s) => s.picked?.kind === 'combatUnit' && s.picked.unitId === unit.id)
+  const pick = useCombatDragStore((s) => s.pick)
   const payload: CombatDragPayload = {
     kind: 'combatUnit',
     unitId: unit.id,
@@ -325,13 +330,14 @@ function CombatStagingUnitTile({
     : undefined
   return (
     <StagingTile
-      className={`hud-combat-staging__tile${draggable ? ' hud-combat-staging__tile--draggable' : ''}`}
+      className={`hud-combat-staging__tile${draggable ? ' hud-combat-staging__tile--draggable' : ''}${picked ? ' hud-combat-staging__tile--picked' : ''}${dragged ? ' hud-combat-staging__tile--dragged' : ''}`}
       canvasClassName="hud-combat-staging__tile-canvas"
       labelClassName="hud-combat-staging__tile-label"
       label={label}
-      ariaLabel={draggable ? `Drag ${label} into a skirmish` : label}
+      ariaLabel={draggable ? `Place ${label} in a skirmish` : label}
       payload={payload}
       onPress={onPress}
+      onActivate={draggable ? pick : undefined}
       model={<CombatStagingUnitModel unit={unit} color={color} heroTokenArt={heroTokenArt} />}
     />
   )
@@ -381,17 +387,19 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
   // ⚠ `units.length`, not the post-filter tile count: a unit currently being dragged out, or held in
   // the pair draft, is still IN `state.staging[side]` and still counts — see the header's "mid-drag"
   // note for why the panel must not vanish underneath its own gesture.
-  if (units.length === 0) return null
+  // Pieces already drafted into a pair are drawn on the field, so an emptied tray goes away.
+  if (units.every((u) => drafted.has(u.id))) return null
 
   return (
     <div className={`hud-combat-staging hud-combat-staging--${side}`}>
-      <span className="hud-combat-staging__caption">Staging Area</span>
+      <span className="hud-combat-staging__caption">
+        {side === 'viewer' && viewerBattleSide(combat) !== null ? 'Your units' : 'Their units'}
+      </span>
       <div className="hud-combat-staging__tiles">
         {units.map((unit) => {
           // Mid-drag: the real model IS the ghost (`CombatDragGhost`, D.3) — this tile disappears for
           // the duration, `StagingCanvas.ParkedItem`'s pattern (doc 04 §6), and reappears on a miss
           // (state unchanged) or is simply gone on a hit (state changed, `unit` no longer in `units`).
-          if (unit.id === draggedUnitId) return null
           // Provisionally paired (this file's header, live-defect pass): the unit is still in
           // `state.staging[side]` (no command has been sent — README E2, no optimism), but it now
           // renders at its target front-line row instead, translucent (`CombatUnitSlots.tsx`). One
@@ -408,6 +416,7 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
               heroTokenArt={unit.hero ? heroTokenArtOf(unit.owner) : undefined}
               label={label}
               startDrag={startDrag}
+              dragged={unit.id === draggedUnitId}
             />
           )
         })}

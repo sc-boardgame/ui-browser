@@ -177,11 +177,14 @@ const labels = () => [...container.querySelectorAll('.build-model-tile__label')]
  */
 const prices = () =>
   [...container.querySelectorAll('.build-purchase-tile')].map((tile) => {
-    const crystal = tile.querySelector('.inventory-readout__cost-item--crystal')
-    const gas = tile.querySelector('.inventory-readout__cost-item--gas')
-    return crystal && gas
-      ? `${crystal.textContent!.trim()}◆ ${gas.textContent!.trim()}▲`
-      : null
+    // Only what a tile costs is shown: "crystal 1, gas 2", or "Free".
+    const readout = tile.querySelector('.inventory-readout__cost')
+    if (!readout) return null
+    const items = (['crystal', 'gas'] as const).flatMap((type) => {
+      const item = readout.querySelector(`.inventory-readout__cost-item--${type}`)
+      return item ? [`${type} ${item.textContent!.trim()}`] : []
+    })
+    return items.length > 0 ? items.join(', ') : readout.textContent!.trim()
   })
 
 describe('BuildingModal — the card-funded technology page (doc 11 §5)', () => {
@@ -211,14 +214,14 @@ describe('BuildingModal — the card-funded technology page (doc 11 §5)', () =>
     ])
     render()
 
-    expect(prices()).toEqual(['1◆ 0▲', '2◆ 1▲'])
+    expect(prices()).toEqual(['crystal 1', 'crystal 2, gas 1'])
     expect(container.textContent!.toLowerCase()).not.toContain('discount')
   })
 
-  it('a free grant (empty offered payment) reads 0◆ 0▲, not an absent or invented price', () => {
+  it('a free grant (empty offered payment) reads Free, not an absent or invented price', () => {
     seed(eventCardView(), [fundedTech(7, 'Stim Packs', [])])
     render()
-    expect(prices()).toEqual(['0◆ 0▲'])
+    expect(prices()).toEqual(['Free'])
   })
 
   it('renders NO Next-step button — there is no pass to submit during a Regrouping Event step', () => {
@@ -230,21 +233,21 @@ describe('BuildingModal — the card-funded technology page (doc 11 §5)', () =>
   it('does not appear at all when no PlayEventCard offers a technology', () => {
     seed(eventCardView(), [cmd({ '@type': 'DeclineEventCards', player: 'p1' })])
     render()
-    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Build')
+    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Inventory')
     expect(labels()).not.toContain('Stim Packs') // the default Units page, not this one
   })
 
   it('does not appear for the addOneToHand branch alone (the drag never means "…and add to hand")', () => {
     seed(eventCardView(), [fundedTech(7, 'Stim Packs', [], true)])
     render()
-    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Build')
+    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Inventory')
   })
 
   it('is absent in mock mode even with a card-funded legal set seeded', () => {
     useConsoleStore.setState({ activeSeat: null, mapLive: false })
     seed(eventCardView(), [fundedTech(7, 'Stim Packs')])
     render()
-    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Build')
+    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Inventory')
     expect(labels()).not.toContain('Stim Packs')
   })
 })
@@ -266,7 +269,7 @@ describe('BuildingModal — M13 plain Technology page is untouched by Stream I-b
     expect(container.querySelector('.build-modal__title')!.textContent).toBe('Research')
     // Only the plain offer's tile, at the plain offer's own price.
     expect(labels()).toEqual(['Stim Packs'])
-    expect(prices()).toEqual(['3◆ 0▲'])
+    expect(prices()).toEqual(['crystal 3'])
     // …and the Research page keeps its own terminal button.
     expect(container.querySelector('.build-modal__next-step-button')!.textContent).toBe('Skip and finish')
   })

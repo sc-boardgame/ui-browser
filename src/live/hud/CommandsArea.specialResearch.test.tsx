@@ -74,9 +74,9 @@ const click = async (b: HTMLButtonElement) => {
 describe('special Research card pick — Commands bar', () => {
   it('shows only Confirm (disabled until a pick) and Decline, never one button per card', () => {
     render([draw, take(295), take(296)])
-    expect(rows().map((b) => b.textContent)).toEqual(['pick a card to take to hand', 'decline: draw an event card'])
-    expect(rows()[0]!.disabled).toBe(true)
-    expect(rows()[1]!.disabled).toBe(false)
+    expect(rows().map((b) => b.textContent)).toEqual(['Draw an event card', 'Pick a card to take to hand'])
+    expect(rows()[0]!.disabled).toBe(false)
+    expect(rows()[1]!.disabled).toBe(true)
   })
 
   it('Confirm submits the picked card once and clears the pick', async () => {
@@ -84,8 +84,8 @@ describe('special Research card pick — Commands bar', () => {
     setLiveSession({ submit } as never)
     render([draw, take(295), take(296)])
     act(() => useSpecialResearchPickStore.getState().toggle(296))
-    expect(rows()[0]!.disabled).toBe(false)
-    await click(rows()[0]!)
+    expect(rows()[1]!.disabled).toBe(false)
+    await click(rows()[1]!)
     expect(submit).toHaveBeenCalledTimes(1)
     expect(submit.mock.calls[0]![0]).toMatchObject({ choice: 'TECH_CARD_TO_HAND', card: 296 })
     expect(useSpecialResearchPickStore.getState().picked).toBeNull()
@@ -95,13 +95,13 @@ describe('special Research card pick — Commands bar', () => {
     const submit = vi.fn(async (_cmd: Command) => ({ ok: true }) as SubmitResult)
     setLiveSession({ submit } as never)
     render([draw, take(295)])
-    await click(rows()[1]!)
+    await click(rows()[0]!)
     expect(submit).toHaveBeenCalledTimes(1)
     expect(submit.mock.calls[0]![0]).toMatchObject({ choice: 'DRAW_EVENT_CARD' })
   })
 
   it('leaves the draw as the plain bar button when nothing can be taken to hand', () => {
     render([draw])
-    expect(rows().map((b) => b.textContent)).toEqual(['draw an event card'])
+    expect(rows().map((b) => b.textContent)).toEqual(['Draw an event card'])
   })
 })

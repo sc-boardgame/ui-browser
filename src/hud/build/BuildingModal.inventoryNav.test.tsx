@@ -1,21 +1,6 @@
 // @vitest-environment jsdom
-/**
- * Render tests for the Inventory's page-arrows navigator itself (Iteration 6, doc
- * `.../iteration6/12-inventory-overlay.md` §6, milestone M24 — `13-build-modal.md` §13.25). The
- * per-page CONTENT is pinned in each page's own file (`BuildingModal.units.test.tsx`,
- * `.buildingsModules.test.tsx`, `.technologyInventory.test.tsx`); this file pins the thing none of
- * those own — the navigator's cross-page behaviour: that the derived `OverlayPage` seeds and
- * RESEEDS the local page over a real manual browse, that `BASE` folds into the same local page as
- * Buildings/Modules, that the Next-step button is genuinely conditional (absent, not merely
- * disabled) with no order open, that it stays visible while browsing any local page once a real
- * order IS open, that mock mode is untouched, and that M23's interim toggle is gone rather than
- * living on beside this one.
- *
- * Uses `react-dom/client` + `react`'s own `act` against real `jsdom`, exactly like this file's
- * sibling page-render tests. `@react-three/fiber` is stubbed (as `BuildingModal.units.test.tsx`
- * does) purely so a `tracks` array with real units doesn't need a WebGL context — most cases here
- * use an EMPTY `tracks` array and never touch it at all.
- */
+/** The Inventory's page tabs: which page opens for which Build step, free browsing, and when the
+ *  step button shows. Each page's content has its own test file. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -129,11 +114,9 @@ afterEach(() => {
   container.remove()
 })
 
-const navLabel = () => container.querySelector('.build-modal__inventory-nav-label')?.textContent
-const nextPageButton = () =>
-  container.querySelector('[aria-label="Next Inventory page"]') as HTMLButtonElement | null
-const previousPageButton = () =>
-  container.querySelector('[aria-label="Previous Inventory page"]') as HTMLButtonElement | null
+const tabs = () => [...container.querySelectorAll('[role="tab"]')] as HTMLButtonElement[]
+const navLabel = () => tabs().find((t) => t.getAttribute('aria-selected') === 'true')?.getAttribute('aria-label')
+const openPage = (label: string) => act(() => tabs().find((t) => t.getAttribute('aria-label') === label)!.click())
 const subtitles = () => [...container.querySelectorAll('.build-modal__subtitle')].map((el) => el.textContent)
 const nextStepButton = () => container.querySelector('.build-modal__next-step-button') as HTMLButtonElement | null
 
@@ -150,14 +133,14 @@ describe('BuildingModal — the Inventory navigator seeds from the derived page 
     useLiveStore.getState().setProjection(buildView('UPGRADES'), index())
     useLiveStore.getState().setLegal([PASS_BUILD], 1, 'p1')
     render()
-    expect(navLabel()).toBe('Buildings & Modules')
+    expect(navLabel()).toBe('Buildings and modules')
   })
 
   it('a real Build order at BASE ALSO seeds Buildings & Modules — Base has no local page of its own (doc 12 §4)', () => {
     useLiveStore.getState().setProjection(buildView('BASE'), index())
     useLiveStore.getState().setLegal([PASS_BUILD], 1, 'p1')
     render()
-    expect(navLabel()).toBe('Buildings & Modules')
+    expect(navLabel()).toBe('Buildings and modules')
   })
 
   it('BASE renders its own tile ALONGSIDE Buildings and Modules on that one local page', () => {
@@ -176,10 +159,7 @@ describe('BuildingModal — a real derived transition RESEEDS the page, overridi
     expect(navLabel()).toBe('Units')
 
     // Manual deviation: browse forward to the Technology inventory page.
-    act(() => {
-      nextPageButton()!.click()
-      nextPageButton()!.click()
-    })
+    openPage('Technology')
     expect(navLabel()).toBe('Technology')
 
     // The engine genuinely advances (the Next-step button's own effect, simulated directly here by
@@ -189,7 +169,7 @@ describe('BuildingModal — a real derived transition RESEEDS the page, overridi
       useLiveStore.getState().setLegal([PASS_BUILD], 1, 'p1')
     })
 
-    expect(navLabel()).toBe('Buildings & Modules')
+    expect(navLabel()).toBe('Buildings and modules')
   })
 
   it('once reseeded, the player may browse away again — reseeding is re-armed, not a one-time event', () => {
@@ -201,32 +181,30 @@ describe('BuildingModal — a real derived transition RESEEDS the page, overridi
       useLiveStore.getState().setProjection(buildView('UPGRADES'), index())
       useLiveStore.getState().setLegal([PASS_BUILD], 1, 'p1')
     })
-    expect(navLabel()).toBe('Buildings & Modules')
+    expect(navLabel()).toBe('Buildings and modules')
 
-    act(() => {
-      previousPageButton()!.click() // browse back to Units, manually
-    })
+    openPage('Units')
     expect(navLabel()).toBe('Units')
 
     act(() => {
       useLiveStore.getState().setProjection(buildView('BASE'), index())
       useLiveStore.getState().setLegal([PASS_BUILD], 1, 'p1')
     })
-    expect(navLabel()).toBe('Buildings & Modules')
+    expect(navLabel()).toBe('Buildings and modules')
   })
 
   it('a transition to "no order" (the order closing) preserves the last-browsed local page rather than resetting it', () => {
     useLiveStore.getState().setProjection(buildView('UPGRADES'), index())
     useLiveStore.getState().setLegal([PASS_BUILD], 1, 'p1')
     render()
-    expect(navLabel()).toBe('Buildings & Modules')
+    expect(navLabel()).toBe('Buildings and modules')
 
     act(() => {
       useLiveStore.getState().clear()
     })
 
-    expect(navLabel()).toBe('Buildings & Modules')
-    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Build')
+    expect(navLabel()).toBe('Buildings and modules')
+    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Inventory')
   })
 })
 
@@ -234,13 +212,9 @@ describe('BuildingModal — the conditional Next Step (doc 12 §6)', () => {
   it('is entirely ABSENT (not merely disabled) with no order open, on every local page', () => {
     render()
     expect(nextStepButton()).toBeNull()
-    act(() => {
-      nextPageButton()!.click()
-    })
+    openPage('Buildings and modules')
     expect(nextStepButton()).toBeNull()
-    act(() => {
-      nextPageButton()!.click()
-    })
+    openPage('Technology')
     expect(nextStepButton()).toBeNull()
   })
 
@@ -249,7 +223,7 @@ describe('BuildingModal — the conditional Next Step (doc 12 §6)', () => {
     useLiveStore.getState().setLegal([PASS_BUILD], 1, 'p1')
     render()
     const button = nextStepButton()!
-    expect(button.textContent).toBe('Next step')
+    expect(button.textContent).toBe('Next: Upgrades')
     expect(button.disabled).toBe(false)
   })
 
@@ -257,13 +231,11 @@ describe('BuildingModal — the conditional Next Step (doc 12 §6)', () => {
     useLiveStore.getState().setProjection(buildView('UNITS'), index())
     useLiveStore.getState().setLegal([PASS_BUILD], 1, 'p1')
     render()
-    act(() => {
-      nextPageButton()!.click()
-    })
-    expect(navLabel()).toBe('Buildings & Modules')
+    openPage('Buildings and modules')
+    expect(navLabel()).toBe('Buildings and modules')
     const button = nextStepButton()!
     expect(button).not.toBeNull()
-    expect(button.textContent).toBe('Next step')
+    expect(button.textContent).toBe('Next: Upgrades')
   })
 
   it('disappears again once the order closes (no PassBuildStep offered any more)', () => {
@@ -279,29 +251,29 @@ describe('BuildingModal — the conditional Next Step (doc 12 §6)', () => {
   })
 })
 
-describe('BuildingModal — M23`s interim toggle is gone, not duplicated alongside the real navigator', () => {
-  it('no `.build-modal__inventory-nav-button` (the removed toggle) exists anywhere in the DOM', () => {
+describe('BuildingModal — the page tabs', () => {
+  it('lists every page at once and marks the open one', () => {
     render()
-    expect(container.querySelector('.build-modal__inventory-nav-button')).toBeNull()
-    act(() => {
-      nextPageButton()!.click()
-    })
-    expect(container.querySelector('.build-modal__inventory-nav-button')).toBeNull()
+    expect(container.querySelectorAll('[role="tablist"]')).toHaveLength(1)
+    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Units', 'Buildings and modules', 'Technology'])
+    expect(tabs().map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
   })
 
-  it('exactly one `.build-modal__inventory-nav` block renders — never two side by side', () => {
+  it('the step button names the step it leads to', () => {
+    useLiveStore.getState().setProjection(buildView('UPGRADES'), index())
+    useLiveStore.getState().setLegal([PASS_BUILD], 1, 'p1')
     render()
-    expect(container.querySelectorAll('.build-modal__inventory-nav').length).toBe(1)
+    expect(nextStepButton()!.textContent).toBe('Next: Base')
+    act(() => useLiveStore.getState().setProjection(buildView('BASE'), index()))
+    expect(nextStepButton()!.textContent).toBe('Finish building')
   })
 })
 
 describe('BuildingModal — mock mode is untouched by the navigator (doc 12 §8 / this iteration`s "byte-identical" bar)', () => {
-  it('renders no arrows at all, and always the Units page, regardless of clicking anything', () => {
+  it('renders no tabs, and always the Units page', () => {
     useConsoleStore.setState({ activeSeat: null, mapLive: false })
     render()
-    expect(nextPageButton()).toBeNull()
-    expect(previousPageButton()).toBeNull()
-    expect(container.querySelector('.build-modal__inventory-nav')).toBeNull()
+    expect(tabs()).toHaveLength(0)
     expect(subtitles()).toEqual(['Units'])
     expect(container.querySelector('.build-modal__next-step')).toBeNull()
   })

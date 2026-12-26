@@ -1,669 +1,586 @@
-/**
- * The Setup picker's chrome — shell, header, the faction surface (roster + detail) and the
- * leadership surface. `LeadershipCard.css` dresses the cards themselves.
- *
- * ── Layering ────────────────────────────────────────────────────────────────────────────────
- * A full-bleed, non-dismissible overlay at `z-index: 35`: below the pop layer (`--z-hud-pop`, 40 —
- * which is where the console panel and its toggle live, so the console stays reachable as the
- * documented escape hatch), below the live toasts (60) and the menu (`--z-menu`), above every HUD
- * panel. It covers the (still empty) board on purpose. Re-enables `pointer-events: auto` on itself
- * (hookup guide §1.1); `.hud-overlay` stays click-through.
- *
- * ── Sizing rule ─────────────────────────────────────────────────────────────────────────────
- * Type is set in absolute sizes times `--ui-font-scale` (floored at 0.85 — `index.css`), never as
- * a fraction of a card's width; boxes take `--ui-scale`. What does not fit SCROLLS (the roster
- * strip, the detail pane, the card rows) — nothing is ever shrunk below legibility to avoid a
- * scrollbar, which is the exact trade the previous six-cards-in-one-row layout made and lost.
- *
- * ── Phone ───────────────────────────────────────────────────────────────────────────────────
- * The phone branch (`hud/common/phoneViewport.ts`'s one query, registered in
- * `phoneViewport.test.ts`) is a COMPOSITION change, not a scaling: the roster column becomes a
- * horizontal strip above the detail, the portrait shrinks to a thumbnail beside the text, and the
- * card rows become snap scrollers. Those are not smaller versions of the desktop arrangement, which
- * is what earns them a breakpoint under iteration 13's rule.
- */
-
+/* Setup pickers: the faction choice and the Leadership choice share one frame, a header on top,
+   the choices in a scrolling middle and one bar at the bottom that holds the button. */
 .faction-picker {
-  --fp-text: calc(14px * var(--ui-font-scale));
-  --fp-small: calc(12px * var(--ui-font-scale));
-  --fp-title: calc(24px * var(--ui-font-scale));
-  --fp-leader: calc(30px * var(--ui-font-scale));
-  --fp-gap: calc(12px * var(--ui-scale));
+  --fp-gap: calc(16px * var(--ui-scale));
+  --fp-pad-x: calc(32px * var(--ui-scale));
   position: fixed;
   inset: 0;
   z-index: 35;
   display: flex;
-  align-items: stretch;
   justify-content: center;
-  box-sizing: border-box;
-  padding: calc(var(--safe-top) + var(--fp-gap)) calc(var(--safe-right) + var(--fp-gap))
-    calc(var(--safe-bottom) + var(--fp-gap)) calc(var(--safe-left) + var(--fp-gap));
-  background:
-    radial-gradient(ellipse at 20% 0%, rgba(58, 208, 176, 0.08), transparent 55%),
-    radial-gradient(ellipse at 100% 100%, rgba(120, 90, 200, 0.1), transparent 50%),
-    rgba(5, 7, 11, 0.975);
-  color: #e6ebf2;
+  background: var(--ground);
+  color: var(--text);
+  font-family: var(--font-text);
   pointer-events: auto;
 }
 
 .faction-picker__panel {
   display: flex;
+  width: 100%;
+  min-height: 0;
+}
+
+.faction-select,
+.leadership-select {
+  position: relative;
+  display: flex;
   flex-direction: column;
-  width: min(100%, 1480px);
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
   gap: var(--fp-gap);
 }
 
-/* ── header ─────────────────────────────────────────────────────────────────────────────────── */
 .faction-picker__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--fp-gap);
+  position: relative;
   flex: 0 0 auto;
-  /* Leaves the top-right corner to the top bar's menu button (`--z-menu`), which floats above this
-     surface so the console stays reachable — see the layering note in the file header. */
-  padding-right: calc(56px * var(--ui-scale));
+  padding: calc(var(--safe-top) + 20px * var(--ui-scale)) var(--menu-reserve-w) 0
+    calc(var(--safe-left) + var(--fp-pad-x));
 }
-.faction-picker__heading {
-  min-width: 0;
-}
+
 .faction-picker__eyebrow {
-  margin: 0 0 2px;
-  font-size: var(--fp-small);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #8f9aa9;
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--text-muted);
 }
+
 .faction-picker__title {
   margin: 0;
-  font-size: var(--fp-title);
-  font-weight: 700;
-  line-height: 1.15;
-  color: #f4f6f8;
+  font: 600 calc(30px * var(--ui-font-scale)) / 1.15 var(--font-display);
+  color: var(--text);
 }
+
 .faction-picker__detail {
   margin: 4px 0 0;
-  font-size: var(--fp-text);
-  color: #aab4c2;
-}
-.faction-picker__status {
-  flex: 0 0 auto;
-  margin-top: calc(6px * var(--ui-scale));
-  padding: 4px 12px;
-  border-radius: 999px;
-  font-size: var(--fp-small);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #c9d2dc;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-}
-.faction-picker__status--active {
-  color: #0b0e14;
-  background: var(--panel-accent);
-  border-color: var(--panel-accent);
+  font-size: var(--fs-15);
+  line-height: 1.4;
+  color: var(--text-muted);
 }
 
-/* ── primary action ─────────────────────────────────────────────────────────────────────────── */
+.picker-bar {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fp-gap);
+  min-height: calc(72px * var(--ui-scale));
+  box-sizing: border-box;
+  padding: 10px calc(var(--safe-right) + var(--fp-pad-x)) calc(var(--safe-bottom) + 10px)
+    calc(var(--safe-left) + var(--fp-pad-x));
+  background: var(--plate);
+  border-top: 1px solid var(--line);
+}
+
+.picker-bar--active {
+  border-top-color: var(--act);
+}
+
+.picker-bar__text {
+  min-width: 0;
+}
+
+.picker-bar__title {
+  margin: 0;
+  font: 600 var(--fs-17) / 1.25 var(--font-display);
+  color: var(--text);
+}
+
+.picker-bar__detail {
+  margin: 2px 0 0;
+  font-size: var(--fs-13);
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
 .faction-picker__action {
-  --fp-action-accent: var(--faction-detail-accent, var(--panel-accent));
-  min-width: 220px;
-  padding: calc(10px * var(--ui-scale)) calc(22px * var(--ui-scale));
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--fp-text);
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: #fff;
-  background: color-mix(in srgb, var(--fp-action-accent) 32%, #0b0e14);
-  border: 1px solid var(--fp-action-accent);
-  box-shadow: 0 4px 18px color-mix(in srgb, var(--fp-action-accent) 25%, transparent);
+  flex: 0 0 auto;
+  min-width: 148px;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  font: 600 var(--fs-15) / 1.2 var(--font-display);
+  color: var(--on-act);
+  background: var(--act);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
   cursor: pointer;
 }
+
 @media (hover: hover) {
   .faction-picker__action:not(:disabled):hover {
-    background: color-mix(in srgb, var(--fp-action-accent) 48%, #0b0e14);
+    background: color-mix(in srgb, var(--act) 85%, #fff);
   }
 }
+
+/* clip-path cuts an outline off, so focus is drawn inside the button. */
 .faction-picker__action:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
+  outline: 2px solid var(--on-act);
+  outline-offset: -5px;
 }
+
 .faction-picker__action:disabled {
   cursor: default;
-  color: #8f9aa9;
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.14);
-  box-shadow: none;
+  color: var(--text-muted);
+  background: var(--plate-hover);
 }
 
-/* ── faction surface ────────────────────────────────────────────────────────────────────────── */
-.faction-select {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-  gap: var(--fp-gap);
+/* ---------- faction ---------- */
+.faction-select__backdrop {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 62%;
+  overflow: hidden;
+  opacity: 0.5;
+  mask-image: linear-gradient(90deg, transparent, #000 75%), linear-gradient(#000 40%, transparent 88%);
+  mask-composite: intersect;
+  pointer-events: none;
 }
+
+.faction-select__backdrop img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.faction-select__backdrop--taken {
+  filter: grayscale(0.85) brightness(0.7);
+}
+
 .faction-select__body {
+  position: relative;
   display: grid;
-  grid-template-columns: clamp(220px, 20vw, 300px) minmax(0, 1fr);
-  gap: var(--fp-gap);
+  grid-template-columns: clamp(240px, 22vw, 340px) minmax(0, 1fr);
+  gap: calc(40px * var(--ui-scale));
   flex: 1 1 auto;
   min-height: 0;
+  padding: 0 calc(var(--safe-right) + var(--fp-pad-x)) 0 calc(var(--safe-left) + var(--fp-pad-x));
 }
 
-/* roster */
 .faction-roster {
   display: flex;
   flex-direction: column;
-  gap: calc(10px * var(--ui-scale));
+  gap: 8px;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
   touch-action: pan-y;
-  padding-right: 2px;
-}
-.faction-roster__group {
-  display: flex;
-  flex-direction: column;
-  gap: calc(6px * var(--ui-scale));
-}
-.faction-roster__race {
-  margin: 0 0 2px 4px;
-  font-size: var(--fp-small);
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #8f9aa9;
 }
 
 .faction-tile {
-  --faction-tile-accent: var(--panel-accent);
+  --faction-tile-accent: var(--line-strong);
   display: flex;
   align-items: center;
-  gap: calc(10px * var(--ui-scale));
+  gap: 12px;
+  flex: 0 0 auto;
   width: 100%;
-  min-height: 44px;
-  padding: calc(6px * var(--ui-scale));
+  min-height: calc(68px * var(--ui-scale));
   margin: 0;
+  padding: 0 12px 0 0;
+  overflow: hidden;
   text-align: left;
   font: inherit;
-  color: #e6ebf2;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-left: 3px solid color-mix(in srgb, var(--faction-tile-accent) 70%, transparent);
+  color: var(--text);
+  background: var(--plate);
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
   cursor: pointer;
-  outline: none;
-  transition:
-    background 120ms ease,
-    border-color 120ms ease;
 }
+
 @media (hover: hover) {
   .faction-tile:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--plate-hover);
   }
 }
+
 .faction-tile:focus-visible {
-  box-shadow: 0 0 0 2px var(--faction-tile-accent);
+  outline: 2px solid var(--act);
+  outline-offset: -2px;
 }
+
 .faction-tile--focused {
-  background: color-mix(in srgb, var(--faction-tile-accent) 18%, rgba(255, 255, 255, 0.04));
+  background: var(--plate-2);
   border-color: var(--faction-tile-accent);
 }
-/* Taken: desaturate the portrait rather than hide the tile, so the roster still reads as six
-   factions rather than six holes. The ONLY thing that means "taken". */
-.faction-tile--taken .faction-tile__portrait {
-  filter: grayscale(0.85) brightness(0.65);
-}
-.faction-tile--taken .faction-tile__name {
-  color: #aab4c2;
-}
+
 .faction-tile__portrait {
   flex: 0 0 auto;
-  width: calc(52px * var(--ui-scale));
-  height: calc(52px * var(--ui-scale));
-  min-width: 36px;
-  min-height: 36px;
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  background: #05070a;
+  align-self: stretch;
+  position: relative;
+  width: calc(76px * var(--ui-scale));
+  min-width: 44px;
+  background: var(--plate-2);
 }
+
 .faction-tile__portrait img {
-  display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: top center;
 }
-.faction-tile__portrait-placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  font-size: 8px;
-  color: #5a6270;
+
+.faction-tile--taken .faction-tile__portrait {
+  filter: grayscale(0.85) brightness(0.65);
 }
+
 .faction-tile__text {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   min-width: 0;
-  gap: 1px;
-}
-.faction-tile__name {
-  font-size: var(--fp-text);
-  font-weight: 700;
-  line-height: 1.2;
-  color: #f4f6f8;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.faction-tile__status {
-  font-size: var(--fp-small);
-  color: #8f9aa9;
-}
-.faction-tile--choosable .faction-tile__status {
-  color: var(--faction-tile-accent);
+  gap: 2px;
 }
 
-/* detail */
+.faction-tile__name {
+  font: 600 var(--fs-15) / 1.2 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.faction-tile--taken .faction-tile__name {
+  color: var(--text-muted);
+}
+
+.faction-tile__status {
+  font-size: var(--fs-13);
+  line-height: 1.25;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.faction-tile__color {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--faction-tile-accent);
+}
+
+.faction-tile--taken .faction-tile__color {
+  opacity: 0.45;
+}
+
 .faction-detail {
-  --faction-detail-accent: var(--panel-accent);
+  --faction-detail-accent: var(--text-muted);
   display: flex;
   flex-direction: column;
-  gap: var(--fp-gap);
+  gap: calc(28px * var(--ui-scale));
+  min-width: 0;
   min-height: 0;
-  padding: var(--fp-gap);
-  border-radius: var(--radius-md);
-  background: rgba(12, 15, 21, 0.85);
-  border: 1px solid color-mix(in srgb, var(--faction-detail-accent) 35%, rgba(255, 255, 255, 0.1));
+  padding-bottom: var(--fp-gap);
   overflow-x: hidden;
   overflow-y: auto;
   touch-action: pan-y;
 }
-.faction-detail__hero {
-  display: grid;
-  grid-template-columns: clamp(180px, 24%, 320px) minmax(0, 1fr);
-  gap: var(--fp-gap);
-  align-items: start;
-}
-.faction-detail__portrait {
-  aspect-ratio: 3 / 4;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  background: #05070a;
-  border: 1px solid color-mix(in srgb, var(--faction-detail-accent) 55%, transparent);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
-}
-.faction-detail__portrait img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top center;
-}
-.faction-detail--taken .faction-detail__portrait {
-  filter: grayscale(0.7) brightness(0.7);
-}
-.faction-detail__portrait-placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  box-sizing: border-box;
-  border: 1px dashed #3a4048;
-  color: #5a6270;
-  font-size: var(--fp-small);
-  letter-spacing: 0.08em;
-}
+
 .faction-detail__intro {
   display: flex;
   flex-direction: column;
-  gap: calc(8px * var(--ui-scale));
-  min-width: 0;
+  gap: 4px;
+  max-width: 34em;
+  font-size: var(--fs-15);
 }
-.faction-detail__eyebrow {
-  display: flex;
-  gap: calc(10px * var(--ui-scale));
-  align-items: center;
-  margin: 0;
-  font-size: var(--fp-small);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #8f9aa9;
-}
-.faction-detail__taken {
-  padding: 1px 8px;
-  border-radius: 999px;
-  letter-spacing: 0.06em;
-  color: #e8c58a;
-  border: 1px solid rgba(232, 197, 138, 0.5);
-}
+
 .faction-detail__leader {
   margin: 0;
-  padding-bottom: calc(6px * var(--ui-scale));
-  font-size: var(--fp-leader);
-  font-weight: 700;
-  line-height: 1.1;
-  color: #f4f6f8;
-  border-bottom: 2px solid var(--faction-detail-accent);
+  font: 600 calc(44px * var(--ui-font-scale)) / 1.1 var(--font-display);
 }
-.faction-detail__blurb {
+
+.faction-detail__race {
   margin: 0;
-  font-size: calc(15px * var(--ui-font-scale));
-  line-height: 1.45;
-  color: #cdd5de;
-}
-.faction-detail__ability {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: calc(8px * var(--ui-scale)) calc(10px * var(--ui-scale));
-  border-radius: var(--radius-sm);
-  font-size: var(--fp-text);
-  line-height: 1.4;
-  color: #eef2f6;
-  background: color-mix(in srgb, var(--faction-detail-accent) 12%, rgba(255, 255, 255, 0.03));
-  border-left: 3px solid var(--faction-detail-accent);
-}
-.faction-detail__ability-label {
-  font-size: var(--fp-small);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-weight: 600;
   color: var(--faction-detail-accent);
+}
+
+.faction-detail__blurb {
+  margin: calc(14px * var(--ui-scale)) 0 0;
+  font-size: var(--fs-17);
+  line-height: 1.5;
+}
+
+.faction-detail__ability {
+  margin: calc(8px * var(--ui-scale)) 0 0;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.faction-detail__ability b {
+  color: var(--text);
 }
 
 .faction-detail__section {
   display: flex;
   flex-direction: column;
-  gap: calc(8px * var(--ui-scale));
+  gap: 8px;
+  min-width: 0;
 }
+
 .faction-detail__section-title {
   margin: 0;
-  font-size: var(--fp-small);
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #8f9aa9;
+  font: 600 var(--fs-17) / 1.25 var(--font-display);
 }
+
 .faction-detail__section-note {
   margin: 0;
-  font-size: var(--fp-small);
+  max-width: 52em;
+  font-size: var(--fs-14);
   line-height: 1.4;
-  color: #aab4c2;
+  color: var(--text-muted);
 }
+
 .faction-detail__unavailable {
   margin: 0;
-  font-size: var(--fp-text);
-  color: #8f9aa9;
+  font-size: var(--fs-14);
+  color: var(--text-muted);
 }
+
 .faction-detail__forces {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(8px * var(--ui-scale));
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
+
 .faction-detail__force {
-  padding: calc(6px * var(--ui-scale)) calc(12px * var(--ui-scale));
-  border-radius: var(--radius-sm);
-  font-size: var(--fp-text);
-  color: #eef2f6;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-14);
+  background: var(--plate);
 }
+
 .faction-detail__force b {
-  color: var(--faction-detail-accent);
+  font-family: var(--font-display);
 }
-.faction-detail__force--meta {
-  color: #cdd5de;
-}
+
 .faction-detail__deck {
   display: flex;
-  gap: var(--fp-gap);
+  gap: 12px;
+  padding: 4px 0;
   overflow-x: auto;
   overflow-y: hidden;
-  padding-bottom: 4px;
   scroll-snap-type: x proximity;
-  /* A horizontal scroller inside a VERTICAL one (`.faction-detail`), so both axes are permitted
-     even though this box only scrolls `x` itself — `pan-y` here is a DELEGATION, not a claim.
-     Under `#app-root { touch-action: none }` the used value at a scroll container is
-     `(own touch-action ∩ inherited) | (axes this box itself scrolls)`. With a bare `pan-x` the
-     inherited `pan-y` this row sits inside is intersected away and nothing puts it back, so a
-     finger that landed on (or beside) a card could not scroll the pane behind it — reported live:
-     *"placing the thumb next to the leadership cards and then swiping down, the scroll over the
-     entire faction card doesn't happen"*. Naming `pan-y` keeps that axis through the intersection
-     and the browser hands the vertical pan to `.faction-detail`, the nearest ancestor that scrolls
-     it. `touchAction.test.ts` pins the delegation (and that the ancestor really scrolls `y`);
-     `FactionPicker.test.tsx` pins the DOM ancestry that makes it real. */
   touch-action: pan-x pan-y;
 }
+
 .faction-detail__deck-item {
   display: flex;
   flex: 0 0 auto;
   scroll-snap-align: start;
 }
-/* Sticky to the pane's bottom edge: the pane scrolls when a faction's text and cards outgrow it (a
-   phone always, a short desktop window sometimes), and the commit must never scroll out of reach.
-   The gradient backdrop keeps the button legible over whatever scrolls under it. */
-.faction-detail__actions {
-  position: sticky;
-  bottom: calc(-1 * var(--fp-gap));
-  display: flex;
-  justify-content: flex-end;
-  margin: auto calc(-1 * var(--fp-gap)) calc(-1 * var(--fp-gap));
-  padding: calc(10px * var(--ui-scale)) var(--fp-gap) var(--fp-gap);
-  background: linear-gradient(180deg, rgba(12, 15, 21, 0), rgba(12, 15, 21, 0.96) 40%);
-}
 
-/* ── leadership surface ─────────────────────────────────────────────────────────────────────── */
-.leadership-select {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-  gap: var(--fp-gap);
-}
-/* The seat roster: one chip per seat, its committed card as a miniature — face-down (the seat's own
-   faction back) for everyone but me, face-up for mine, an empty slot while still choosing. */
+/* ---------- leadership ---------- */
 .leadership-select__seats {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(10px * var(--ui-scale));
+  flex: 0 0 auto;
+  gap: 8px;
   margin: 0;
-  padding: 0;
+  padding: 0 calc(var(--safe-right) + var(--fp-pad-x)) 0 calc(var(--safe-left) + var(--fp-pad-x));
   list-style: none;
 }
+
 .leadership-select__seat {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 12px 4px 6px;
+  padding: 4px 12px 4px 4px;
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  font-size: var(--fp-small);
-  color: #cdd5de;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: var(--fs-13);
+  background: var(--plate);
 }
-.leadership-select__seat--committed {
-  border-color: rgba(232, 197, 138, 0.5);
-}
+
 .leadership-select__seat-card {
   display: flex;
   flex: 0 0 auto;
 }
+
 .leadership-select__seat-card .hud-card,
 .leadership-select__seat-card .hud-cardback {
   border-radius: 3px;
 }
+
 .leadership-select__seat-slot {
   display: block;
   width: 40px;
   aspect-ratio: 1354 / 2089;
+  box-sizing: border-box;
+  border: 1px dashed var(--line-strong);
   border-radius: 3px;
-  border: 1px dashed rgba(255, 255, 255, 0.25);
 }
+
 .leadership-select__seat-text {
   display: flex;
   flex-direction: column;
   gap: 1px;
 }
+
 .leadership-select__seat-name {
-  font-weight: 700;
-  color: #f4f6f8;
+  font: 600 var(--fs-14) / 1.25 var(--font-display);
 }
-.leadership-select__seat--committed .leadership-select__seat-name {
-  color: #f1d9a8;
-}
+
 .leadership-select__seat-state {
-  color: #8f9aa9;
+  color: var(--text-muted);
 }
-/* The three faces, side by side, each as wide as `leadershipCardSizes.ts` computed for this
-   viewport; on a phone the row is wider than the screen and scrolls (snap per card). */
+
+.leadership-select__seat--committed .leadership-select__seat-state {
+  color: var(--text);
+}
+
 .leadership-select__cards {
   display: flex;
   align-items: flex-start;
-  justify-content: center;
   gap: calc(20px * var(--ui-scale));
   flex: 1 1 auto;
   min-height: 0;
+  padding: 4px calc(var(--safe-right) + var(--fp-pad-x)) var(--fp-gap)
+    calc(var(--safe-left) + var(--fp-pad-x));
   overflow: auto;
-  padding: 4px 2px;
   scroll-snap-type: x proximity;
   touch-action: pan-x pan-y;
 }
+
+/* Auto margins centre a row that fits and, unlike justify-content, keep the start of one that
+   does not reachable. */
+.leadership-select__cards > .lead-card:first-child {
+  margin-left: auto;
+}
+
+.leadership-select__cards > .lead-card:last-child {
+  margin-right: auto;
+}
+
 .leadership-select__cards > .lead-card {
   scroll-snap-align: center;
 }
-.leadership-select__actions {
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  gap: var(--fp-gap);
-  flex: 0 0 auto;
-}
-/* The selected card's resolution editor (`LeadershipResolutionEditor.tsx`) — here, in the row that
-   never scrolls, so it is on screen whatever the card row clips (ui-browser #133). */
+
 .leadership-select__composer {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-.leadership-select__composer .lead-card__composer {
-  margin-top: 0;
+  position: relative;
+  flex: 0 0 auto;
+  max-height: 45%;
+  padding: 0 calc(var(--safe-right) + var(--fp-pad-x)) 0 calc(var(--safe-left) + var(--fp-pad-x));
+  overflow-y: auto;
+  touch-action: pan-y;
 }
 
-/* ── phone (see `hud/common/phoneViewport.ts` for the one threshold) ───────────────────────── */
 @media (max-width: 767.98px), (max-height: 479.98px) {
   .faction-picker {
-    --fp-title: calc(17px * var(--ui-font-scale));
-    --fp-leader: calc(20px * var(--ui-font-scale));
     --fp-gap: 8px;
+    --fp-pad-x: 12px;
   }
+
   .faction-picker__header {
-    padding-right: 48px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 12px;
+    padding-top: calc(var(--safe-top) + 8px);
   }
+
   .faction-picker__eyebrow {
     display: none;
   }
-  .faction-picker__status {
-    margin-top: 0;
+
+  .faction-picker__title {
+    font-size: 19px;
   }
 
-  /* The roster becomes a strip: six chips in one scrolling row, race labels collapsed to a thin
-     divider before each group so the grouping survives without its heading. */
+  .faction-picker__detail {
+    margin: 0;
+    font-size: var(--fs-13);
+  }
+
+  .picker-bar {
+    min-height: 0;
+    padding-top: 6px;
+    padding-bottom: calc(var(--safe-bottom) + 6px);
+  }
+
   .faction-select__body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(196px, 26%) minmax(0, 1fr);
+    gap: 16px;
   }
+
+  .faction-select__backdrop {
+    opacity: 0.3;
+  }
+
   .faction-roster {
-    flex-direction: row;
-    align-items: stretch;
+    gap: 4px;
+  }
+
+  .faction-tile {
+    gap: 8px;
+    min-height: 44px;
+    padding-right: 8px;
+  }
+
+  .faction-tile__color {
+    width: 10px;
+    height: 10px;
+  }
+
+  .faction-tile__name {
+    font-size: 14px;
+  }
+
+  .faction-detail {
+    gap: 12px;
+  }
+
+  .faction-detail__leader {
+    font-size: 24px;
+  }
+
+  .faction-detail__blurb,
+  .faction-detail__ability {
+    margin-top: 4px;
+    font-size: var(--fs-14);
+    line-height: 1.4;
+  }
+
+  .leadership-select__seats {
     gap: 6px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 0 0 2px;
-    touch-action: pan-x;
   }
-  .faction-roster__group {
-    flex-direction: row;
-    gap: 6px;
+
+  .leadership-select__seat {
+    padding: 4px 10px;
   }
-  .faction-roster__group + .faction-roster__group {
-    padding-left: 8px;
-    border-left: 1px solid rgba(255, 255, 255, 0.14);
-  }
-  .faction-roster__race {
+
+  .leadership-select__seat-card {
     display: none;
   }
-  .faction-tile {
-    width: auto;
-    min-width: 120px;
-    min-height: 40px;
-    padding: 4px 8px 4px 6px;
+
+  .leadership-select__seat-text {
+    flex-direction: row;
+    align-items: baseline;
     gap: 6px;
   }
-  .faction-tile__portrait {
-    width: 30px;
-    height: 30px;
-    min-width: 30px;
-    min-height: 30px;
+
+  .leadership-select__cards {
+    gap: 12px;
   }
-  .faction-tile__name {
-    font-size: calc(12px * var(--ui-font-scale));
-  }
-  .faction-tile__status {
-    font-size: calc(10.5px * var(--ui-font-scale));
+}
+
+/* A wide phone has room for the cards beside the text, which keeps both on screen. */
+@media (min-width: 780px) and (max-height: 479.98px) {
+  .faction-detail {
+    flex-direction: row;
+    align-items: flex-start;
   }
 
-  /* The detail pane: a thumbnail portrait beside the text, the deck as a snap scroller, and the
-     whole pane scrolls vertically if the text still needs more room. */
-  .faction-detail {
-    padding: 8px;
-    gap: 8px;
-  }
-  .faction-detail__actions {
-    bottom: -8px;
-    margin: auto -8px -8px;
-    padding: 8px;
-  }
-  .faction-detail__hero {
-    grid-template-columns: 78px minmax(0, 1fr);
-    gap: 8px;
-  }
-  .faction-detail__blurb {
-    font-size: calc(12.5px * var(--ui-font-scale));
-  }
-  .faction-detail__ability {
-    font-size: calc(12px * var(--ui-font-scale));
-  }
-  .faction-detail__deck {
-    scroll-snap-type: x mandatory;
-  }
-  .faction-picker__action {
-    min-width: 0;
-    width: 100%;
-    padding: 9px 14px;
-  }
-  .leadership-select__cards {
-    justify-content: flex-start;
-    scroll-snap-type: x mandatory;
-  }
-  .leadership-select__actions .faction-picker__action {
+  .faction-detail__intro {
     flex: 1 1 0;
+    min-width: 200px;
   }
-  .leadership-select__seat-slot,
-  .leadership-select__seat-card .hud-card,
-  .leadership-select__seat-card .hud-cardback {
-    width: 28px !important;
-    height: auto !important;
-    aspect-ratio: 1354 / 2089;
+
+  .faction-detail__section {
+    flex: 0 1 auto;
+    max-width: 62%;
   }
 }

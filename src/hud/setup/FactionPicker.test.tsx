@@ -253,6 +253,8 @@ function seed(view: WirePlayerView, legal: Command[]): void {
  *  `factionPickerModel` would honestly read as "taken" — a fact these tests set explicitly instead. */
 const NOBODY_SEATED = { ...mockPlayerView, players: [] }
 
+const barTitle = () => document.querySelector('.picker-bar__title')?.textContent
+
 beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -292,10 +294,10 @@ describe('<FactionPicker> — the faction surface', () => {
 
     expect(document.querySelectorAll('.faction-tile')).toHaveLength(6)
     expect(document.querySelectorAll('.faction-tile--choosable')).toHaveLength(1)
-    expect(document.querySelector('.faction-picker__status')?.textContent).toBe('Your pick')
+    expect(document.querySelector('.faction-picker__detail')?.textContent).toMatch(/^Your turn to pick/)
   })
 
-  it('the detail pane defaults to the choosable faction and its button names the leader', () => {
+  it('the detail pane defaults to the choosable faction and the bar asks to confirm it', () => {
     seed(chooseFactionsView(), [
       cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'TASSADAR' }),
     ])
@@ -303,7 +305,8 @@ describe('<FactionPicker> — the faction surface', () => {
 
     expect(document.querySelector('.faction-detail__leader')?.textContent).toBe('Tassadar')
     const button = document.querySelector<HTMLButtonElement>('.faction-picker__action')!
-    expect(button.textContent).toBe('Play as Tassadar')
+    expect(barTitle()).toBe('Play as Tassadar?')
+    expect(button.textContent).toBe('Confirm faction')
     expect(button.disabled).toBe(false)
   })
 
@@ -323,7 +326,7 @@ describe('<FactionPicker> — the faction surface', () => {
     // Not offered to me right now ⇒ the button is inert, and says why.
     const button = document.querySelector<HTMLButtonElement>('.faction-picker__action')!
     expect(button.disabled).toBe(true)
-    expect(button.textContent).toBe('Not available right now')
+    expect(barTitle()).toBe("You can't pick The Overmind right now")
   })
 
   it('never renders a guessed portrait path — every <img> resolves through the shared slug table', () => {
@@ -342,7 +345,7 @@ describe('<FactionPicker> — the faction surface', () => {
     mount()
 
     expect(document.querySelectorAll('.faction-tile--choosable')).toHaveLength(0)
-    expect(document.querySelector('.faction-picker__status')?.textContent).toBe('Waiting')
+    expect(barTitle()).toBe('Waiting for another player to pick')
     expect(document.querySelector('.faction-picker__detail')?.textContent).toMatch(
       /another player/i,
     )
@@ -420,7 +423,7 @@ describe('<FactionPicker> — a brand-new game, before the first command is deci
 
     expect(document.querySelector('.faction-picker')).not.toBeNull()
     expect(document.querySelectorAll('.faction-tile--choosable')).toHaveLength(0)
-    expect(document.querySelector('.faction-picker__status')?.textContent).toBe('Waiting')
+    expect(barTitle()).toBe('Waiting for another player to pick')
   })
 
   it('stays inactive in mock mode at DETERMINE_FIRST_PLAYER too (the widening is still live-only)', () => {
@@ -473,9 +476,6 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
       document.querySelectorAll('.leadership-select__cards .lead-card .hud-card'),
     ).toHaveLength(3)
     expect(document.querySelectorAll('.lead-card--choosable')).toHaveLength(3)
-    expect(
-      document.querySelector('[data-card-key="RAYNOR|I|1"] .lead-card__hint')?.textContent,
-    ).toBe(HINT_TOKEN_SPLIT)
     expect(document.querySelector('.faction-picker__title')?.textContent).toBe(
       'Choose your Stage I Leadership card',
     )
@@ -491,7 +491,7 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
     expect(names).toEqual(['Covert Operations', 'Storage Facilities', "Raynor's Raiders"])
   })
 
-  it('Commit stays disabled until a choosable card is selected, then names the card', () => {
+  it('the button stays disabled until a card is picked, and the bar names the card', () => {
     seed(leadershipView(), [CHOOSE_COVERT, CHOOSE_RAIDERS])
     mount()
 
@@ -503,7 +503,7 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
       ][2]!.click()
     })
     expect(button.disabled).toBe(false)
-    expect(button.textContent).toBe("Commit “Raynor's Raiders”")
+    expect(barTitle()).toBe("Choose Raynor's Raiders?")
     expect(document.querySelector('.lead-card--selected .lead-card__name')?.textContent).toBe(
       "Raynor's Raiders",
     )
@@ -525,8 +525,9 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
       'Storage Facilities',
     )
     // Beside Commit, not under the card: the card row clips (ui-browser #133).
-    expect(document.querySelector('.leadership-select__actions .token-split')).not.toBeNull()
+    expect(document.querySelector('.leadership-select__composer .token-split')).not.toBeNull()
     expect(document.querySelector('.leadership-select__cards .token-split')).toBeNull()
+    expect(document.querySelector('.picker-bar__detail')?.textContent).toBe(HINT_TOKEN_SPLIT)
     expect(document.querySelector<HTMLButtonElement>('.faction-picker__action')!.disabled).toBe(
       false,
     )
@@ -555,7 +556,7 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
       'Covert Operations',
     )
     expect(document.querySelector('.faction-picker__action')).toBeNull()
-    expect(document.querySelector('.faction-picker__status')?.textContent).toBe('Committed')
+    expect(barTitle()).toBe('You chose Covert Operations')
     expect(document.querySelectorAll('.leadership-select__seat--committed')).toHaveLength(1)
     // My own committed card shows face-up in my seat chip; the other seat, still choosing, an empty slot.
     expect(
@@ -564,8 +565,8 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
         ?.getAttribute('aria-label'),
     ).toBe('Covert Operations')
     expect(document.querySelectorAll('.leadership-select__seat-slot')).toHaveLength(1)
-    expect(document.querySelector('.faction-picker__detail')?.textContent).toBe(
-      'Committed. Waiting for 1 more player to choose…',
+    expect(document.querySelector('.picker-bar__detail')?.textContent).toBe(
+      'Waiting for 1 player to choose.',
     )
   })
 })
@@ -751,7 +752,7 @@ describe('<FactionPicker> \u2014 the Stage II/III choice at Regrouping (REGR-BW-
     expect(document.querySelector('.faction-picker__eyebrow')?.textContent).not.toContain('Setup')
   })
 
-  it('the offered card is choosable and Commit names it \u2014 the way out of the stuck game', () => {
+  it('the offered card is choosable and the bar names it \u2014 the way out of the stuck game', () => {
     seed(regroupingLeadershipView('II'), [CHOOSE_HYPERION])
     mount()
 
@@ -760,8 +761,7 @@ describe('<FactionPicker> \u2014 the Stage II/III choice at Regrouping (REGR-BW-
     act(() => {
       document.querySelector<HTMLElement>('.leadership-select__cards .lead-card')!.click()
     })
-    expect(button.disabled).toBe(false)
-    expect(button.textContent).toBe('Commit \u201CThe Hyperion\u201D')
+    expect(barTitle()).toBe('Choose The Hyperion?')
   })
 
   it("an opponent's committed Stage II card shows their faction's STAGE II back", () => {
@@ -785,5 +785,95 @@ describe('<FactionPicker> \u2014 the Stage II/III choice at Regrouping (REGR-BW-
       '.leadership-select__seat--committed .hud-cardback img',
     )
     expect(back?.getAttribute('src')).toBe('/assets/cards/leadership/queenofblades/back-2.jpg')
+  })
+})
+
+/** There is no button for it: the second click on a card, or a hold, opens it. */
+describe('<FactionPicker> reading a card on the choice screen', () => {
+  const cards = () => [
+    ...document.querySelectorAll<HTMLElement>('.leadership-select__cards .lead-card'),
+  ]
+  const enlarged = () => document.querySelector<HTMLElement>('.hud-card-enlarged')
+  const click = (el: Element) =>
+    act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+  const pointer = (el: Element, name: string) =>
+    act(
+      () =>
+        void el.dispatchEvent(
+          new PointerEvent(name, { bubbles: true, pointerId: 1, pointerType: 'touch' }),
+        ),
+    )
+  const selectedName = () =>
+    document.querySelector('.lead-card--selected .lead-card__name')?.textContent
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    useGameStore.getState().seed(NOBODY_SEATED, CATALOG_WITH_LEADERSHIP)
+    seed(leadershipView(), [CHOOSE_COVERT, CHOOSE_RAIDERS])
+    mount()
+  })
+  afterEach(() => void vi.useRealTimers())
+
+  it('has no button on the cards', () => {
+    expect(document.querySelectorAll('.lead-card button')).toHaveLength(0)
+  })
+
+  it('selects on the first click, opens on the second and closes on the third', () => {
+    click(cards()[0]!)
+    expect(selectedName()).toBe('Covert Operations')
+    expect(enlarged()).toBeNull()
+    click(cards()[0]!)
+    expect(enlarged()).not.toBeNull()
+    click(cards()[0]!)
+    expect(enlarged()).toBeNull()
+    expect(selectedName()).toBe('Covert Operations')
+  })
+
+  it.each([
+    ['the open card', () => enlarged()!],
+    ['anywhere else', () => document.body],
+  ])('closes on a click on %s', (_, target) => {
+    click(cards()[0]!)
+    click(cards()[0]!)
+    click(target())
+    expect(enlarged()).toBeNull()
+  })
+
+  it('closes and selects when another card is clicked', () => {
+    click(cards()[0]!)
+    click(cards()[0]!)
+    click(cards()[2]!)
+    expect(enlarged()).toBeNull()
+    expect(selectedName()).toBe("Raynor's Raiders")
+  })
+
+  it('opens on a hold without selecting, and stays open when the finger lifts', () => {
+    pointer(cards()[0]!, 'pointerdown')
+    act(() => void vi.advanceTimersByTime(SELECT_PRESS_MS))
+    pointer(cards()[0]!, 'pointerup')
+    click(cards()[0]!)
+    expect(enlarged()).not.toBeNull()
+    expect(selectedName()).toBeUndefined()
+
+    pointer(cards()[0]!, 'pointerdown')
+    pointer(cards()[0]!, 'pointerup')
+    click(enlarged()!)
+    expect(enlarged()).toBeNull()
+  })
+
+  it('selects and opens with the keyboard', () => {
+    const press = () =>
+      act(
+        () =>
+          void cards()[0]!
+            .querySelector('.hud-card')!
+            .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+      )
+    press()
+    expect(selectedName()).toBe('Covert Operations')
+    press()
+    expect(enlarged()).not.toBeNull()
+    act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+    expect(enlarged()).toBeNull()
   })
 })

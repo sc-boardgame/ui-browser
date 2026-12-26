@@ -81,7 +81,10 @@ describe('M2 sweep — all eight drag systems run on a pointer session', () => {
     '%s binds no raw pointer listener of its own any more',
     (rel) => {
       const text = code(source(rel))
+      // The battle also waits for the tap that places a picked unit, which is not a drag.
+      const tapToPlace = rel === 'hud/combat/CombatDragContext.tsx'
       for (const type of ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) {
+        if (tapToPlace && type === 'pointerup') continue
         expect(text, `${rel} still calls addEventListener('${type}', …) directly`).not.toMatch(
           new RegExp(`addEventListener\\(\\s*['"]${type}['"]`),
         )

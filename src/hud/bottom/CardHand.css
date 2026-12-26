@@ -121,7 +121,6 @@
  * blur above) precisely because these are inside `calc()`.
  */
 .hud-hand__card--discard-picked {
-  box-shadow:
-    0 0 0 calc(2px * var(--ui-scale)) #e2a33c,
+  box-shadow: 0 0 0 calc(2px * var(--ui-scale)) #e2a33c,
     0 0 calc(10px * var(--ui-scale)) calc(2px * var(--ui-scale)) rgba(226, 163, 60, 0.5);
 }

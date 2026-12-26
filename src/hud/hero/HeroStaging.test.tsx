@@ -111,7 +111,7 @@ function mount(): void {
 
 const tiles = () => [...document.querySelectorAll('.event-card-staging__tile')] as HTMLElement[]
 const declineButton = () =>
-  [...document.querySelectorAll('button')].find((b) => /decline/i.test(b.textContent ?? '')) as
+  [...document.querySelectorAll('button')].find((b) => /bring it back/.test(b.textContent ?? '')) as
     HTMLButtonElement | undefined
 
 beforeEach(() => {
@@ -170,7 +170,7 @@ describe('<HeroStaging>', () => {
     })
   })
 
-  it("Torrasque's respawn gets a Decline button that submits DeclineHeroRespawn", async () => {
+  it("Torrasque's respawn can be turned down, which submits DeclineHeroRespawn", async () => {
     goLive([respawnHero, declineRespawn], [TORRASQUE])
     mount()
     expect(document.body.textContent).toContain('Torrasque returns')

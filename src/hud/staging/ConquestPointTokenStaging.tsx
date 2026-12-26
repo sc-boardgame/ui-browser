@@ -38,6 +38,7 @@ export function ConquestPointTokenStaging() {
   return (
     <OwedTokenPanel
       ariaLabel="Conquest-point token — staging"
+      title="Tactical Mastery"
       hint={conquestPointTokenStagingHint(placement.owed)}
       label={LABEL}
       tileAriaLabel="Drag a special conquest-point token onto an area on the map"

@@ -9,31 +9,31 @@
 import { CARD_ASPECT } from '../common/cardGeometry'
 import { isPhoneSizedViewport } from '../common/phoneViewport'
 
-/** The choice surface: three cards side by side, as tall as the room between the header/seat row
- *  above and the Commit button below allows — the fraction of the viewport height that room is,
- *  measured on the shipped layout, then capped by a third of the width so three always fit in one
- *  row on a desktop. Floored so a card never becomes a sliver on a short window. */
-export const CHOICE_HEIGHT_FRACTION_DESKTOP = 0.6
+/** The choice surface: three cards in one row. On a desktop each card has its caption below, so the
+ *  room between the seat row and the bottom bar limits the height. On a phone the caption sits
+ *  beside the card, so a card gets half of a third of the width. */
+export const CHOICE_HEIGHT_FRACTION_DESKTOP = 0.5
 export const CHOICE_HEIGHT_FRACTION_PHONE = 0.52
-export const CHOICE_MIN_WIDTH = 120
+export const CHOICE_MIN_WIDTH_DESKTOP = 120
+export const CHOICE_MIN_WIDTH_PHONE = 96
 export const CHOICE_MAX_WIDTH = 440
 
 export function leadershipChoiceCardWidthPx(vw: number, vh: number): number {
   const phone = isPhoneSizedViewport(vw, vh)
   const fromHeight =
     (vh * (phone ? CHOICE_HEIGHT_FRACTION_PHONE : CHOICE_HEIGHT_FRACTION_DESKTOP)) / CARD_ASPECT
-  // Three cards, two gaps and the surface padding, in one row — on a phone the row scrolls instead.
-  const fromWidth = phone ? Infinity : (vw - 96) / 3
+  const fromWidth = phone ? (vw - 48) / 6 : (vw - 128) / 3
+  const min = phone ? CHOICE_MIN_WIDTH_PHONE : CHOICE_MIN_WIDTH_DESKTOP
   return Math.round(
-    Math.min(CHOICE_MAX_WIDTH, Math.max(CHOICE_MIN_WIDTH, Math.min(fromHeight, fromWidth))),
+    Math.min(CHOICE_MAX_WIDTH, Math.max(min, Math.min(fromHeight, fromWidth))),
   )
 }
 
 /** The faction detail's Stage I preview row: a reference-strip size (three visible at once beside
  *  the portrait on a desktop, a scrolling row on a phone), never the reading size. */
-export const PREVIEW_WIDTH_FRACTION = 0.13
+export const PREVIEW_WIDTH_FRACTION = 0.145
 export const PREVIEW_MIN_WIDTH = 110
-export const PREVIEW_MAX_WIDTH = 230
+export const PREVIEW_MAX_WIDTH = 260
 
 export function leadershipPreviewCardWidthPx(vw: number, vh: number): number {
   if (isPhoneSizedViewport(vw, vh)) return PREVIEW_MIN_WIDTH

@@ -47,74 +47,54 @@ export function defaultFocusedFaction(
   )
 }
 
-/** The faction surface's header status — copy spelled once, for the component and its tests. */
-export interface PickerStatus {
-  /** Short, in the header pill. */
-  label: string
-  /** One sentence under the title. */
-  detail: string
-  /** Whether the local player can act right now (drives the pill's accent). */
-  active: boolean
+/** Header line of the faction picker: whose move it is, and what is already gone. */
+export function factionStatusLine(models: readonly FactionCardModel[], myTurn: boolean): string {
+  const taken = models.filter((m) => m.takenBy !== undefined).map((m) => m.leaderName)
+  const lead = myTurn
+    ? 'Your turn to pick.'
+    : 'Another player is choosing. Look at the factions in the meantime.'
+  if (taken.length === 0) return lead
+  const names =
+    taken.length === 1 ? taken[0] : `${taken.slice(0, -1).join(', ')} and ${taken[taken.length - 1]}`
+  return `${lead} ${names} ${taken.length === 1 ? 'is' : 'are'} taken.`
 }
 
-export const FACTION_STATUS_YOUR_TURN: PickerStatus = {
-  label: 'Your pick',
-  detail: 'Pick a faction to see its leader, ability and starting forces, then confirm below.',
-  active: true,
-}
-export const FACTION_STATUS_WAITING: PickerStatus = {
-  label: 'Waiting',
-  detail: 'Another player is choosing — browse the factions meanwhile.',
-  active: false,
+export interface PickerPrompt {
+  title: string
+  detail?: string
 }
 
-/** `myTurn` is `choosable.size > 0` — decision D1's presence-only turn signal, computed by the
- *  caller exactly as before; this only maps it to copy. Says "another player", never a name: the
- *  frame carries no current-chooser field (docs §14.1), and a guessed name would be a lie. */
-export function factionStatus(myTurn: boolean): PickerStatus {
-  return myTurn ? FACTION_STATUS_YOUR_TURN : FACTION_STATUS_WAITING
+/** Text of the bottom bar for the faction on screen. */
+export function factionPrompt(
+  model: FactionCardModel,
+  myTurn: boolean,
+  localPlayerId: string,
+): PickerPrompt {
+  if (model.takenBy === localPlayerId) {
+    return { title: `You play as ${model.leaderName}`, detail: 'Waiting for the other players.' }
+  }
+  if (model.takenBy !== undefined) {
+    return {
+      title: `${model.leaderName} is taken by ${model.takenBy}`,
+      ...(myTurn ? { detail: 'Pick another faction.' } : {}),
+    }
+  }
+  if (!myTurn) return { title: 'Waiting for another player to pick' }
+  if (!model.choosable) {
+    return { title: `You can't pick ${model.leaderName} right now`, detail: 'Pick another faction.' }
+  }
+  return { title: `Play as ${model.leaderName}?`, detail: "You can't change this once you confirm." }
 }
 
-/** The leadership surface's own title, which is also the `aria-label` the picker dialog announces
- *  — spelled once, here with the rest of the picker's copy, so the surface and the dialog around it
- *  can never name different stages. The stage is the roster's (`LeadershipChoiceInfo.stage`): the
- *  same surface serves the Stage I choice at Setup and the Stage II/III ones at Regrouping. */
+/** The heading of the leadership surface, naming the stage actually being committed. */
 export function leadershipSelectTitle(stage: Stage): string {
   return `Choose your Stage ${stage} Leadership card`
 }
 
-export const LEADERSHIP_STATUS_CHOOSE: PickerStatus = {
-  label: 'Your pick',
-  detail:
-    'Your choice stays secret until every player has committed; all cards are then revealed together.',
-  active: true,
-}
+export const LEADERSHIP_SECRET_NOTE =
+  'Your choice stays secret until everyone has chosen. All cards are then revealed together.'
 
-/** After my commit: names how many seats are still choosing — a count, never a name (see above). */
-export function leadershipStatusCommitted(stillChoosing: number): PickerStatus {
-  const detail =
-    stillChoosing === 1
-      ? 'Committed. Waiting for 1 more player to choose…'
-      : `Committed. Waiting for ${stillChoosing} more players to choose…`
-  return { label: 'Committed', detail, active: false }
-}
-
-/** The roster is open but does not await me and I have not committed (a seat the engine deferred,
- *  or a legal cache still catching up) — honest, actionless copy. */
-export const LEADERSHIP_STATUS_WAITING: PickerStatus = {
-  label: 'Waiting',
-  detail: 'Waiting for the other players to choose their Leadership cards…',
-  active: false,
-}
-
-/** The label of the primary action button in faction mode. */
-export function factionActionLabel(model: FactionCardModel | null, myTurn: boolean): string {
-  if (model === null) return 'Pick a faction'
-  if (model.takenBy !== undefined) return `Taken by ${model.takenBy}`
-  if (!myTurn) return 'Waiting for another player…'
-  // My turn, untaken, yet not offered — the engine offers every unclaimed faction on your turn, so
-  // this is only ever a legal cache mid-refresh; say so rather than promise a submit that would go
-  // nowhere (`handleFactionCardClick` finds no candidate and does nothing).
-  if (!model.choosable) return 'Not available right now'
-  return `Play as ${model.leaderName}`
+export function leadershipWaitingLine(stillChoosing: number): string {
+  if (stillChoosing <= 0) return 'Everyone has chosen.'
+  return `Waiting for ${stillChoosing} ${stillChoosing === 1 ? 'player' : 'players'} to choose.`
 }

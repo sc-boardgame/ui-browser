@@ -17,6 +17,8 @@ import type { Command } from 'sc-console/core'
  *  old camera-focus behavior). Carries its own action callback. */
 export interface ChooserExtraRow {
   label: string
+  /** Picks the token the order menu draws for this row. */
+  order?: 'defend'
   onPick: () => void
 }
 

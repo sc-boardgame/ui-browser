@@ -299,7 +299,7 @@ export const REASON_NEEDS_EDITOR =
  *  emergent-open idiom {@link HINT_GRANTED_UNIT_STAGING} already used one milestone earlier — so
  *  this is now plain hint text, not an affordance, and reads that way. Exported so the row and its
  *  test read the SAME text, mirroring the `REASON_*` constants' own convention. */
-export const HINT_OVERLAY_TECHNOLOGY = 'Choose a technology in the Build overlay.'
+export const HINT_OVERLAY_TECHNOLOGY = 'Choose a technology in the Inventory.'
 
 /** [Iteration 11, defect fix over M3×M7] The `grantedUnitStaging` handoff's hint text — NOT a
  *  button label. `EventCardStaging.tsx` opens itself, unconditionally, off a presence check on
@@ -311,12 +311,12 @@ export const HINT_OVERLAY_TECHNOLOGY = 'Choose a technology in the Build overlay
  *  defect this fix removes. So this is a plain line, not a button — see `EventCardOptionsRow.tsx`'s
  *  handoff block, which — **as of Iteration 12, M12** — renders every handoff target as text for
  *  exactly this reason (`overlayTechnology`/`overlayUpgrades` included, no longer just this one). */
-export const HINT_GRANTED_UNIT_STAGING = 'Drag the granted unit onto the map from the staging area above.'
+export const HINT_GRANTED_UNIT_STAGING = 'Drag the unit above onto the map.'
 
 /** [Iteration 11, M6b] The `overlayUpgrades` handoff's hint text — Base Construction / Brilliant
  *  Engineering. `HINT_OVERLAY_TECHNOLOGY`'s exact sibling, including its Iteration 12 M12
  *  correction (no longer a button label — see that constant's own header). */
-export const HINT_OVERLAY_UPGRADES = 'Choose a building or module in the Build overlay.'
+export const HINT_OVERLAY_UPGRADES = 'Choose a building or module in the Inventory.'
 
 /**
  * [Iteration 12, M1] The one line the button area shows while the BOARD is the input surface —
@@ -330,12 +330,12 @@ export const HINT_OVERLAY_UPGRADES = 'Choose a building or module in the Build o
  * silently go missing for a newly-wired kind.
  */
 export const HINT_TARGET_BY_KIND: Readonly<Record<EventCardBoardTargetKind, string>> = {
-  area: 'Pick one of the highlighted areas on the map.',
-  route: 'Pick one of the highlighted routes on the map.',
-  routeEnd: 'Pick one of the highlighted route ends on the map.',
+  area: 'Pick a lit area on the map.',
+  route: 'Pick a lit route on the map.',
+  routeEnd: 'Pick a lit end of a route on the map.',
   inPlayCard: 'Pick one of the event cards shown above.',
-  unitsToArea: 'Drag the highlighted units onto a destination area.',
-  transportMoves: 'Drag a transport onto one of the highlighted routes.',
+  unitsToArea: 'Drag the lit units to another area.',
+  transportMoves: 'Drag a transport onto a lit route.',
 }
 
 /**
@@ -345,7 +345,7 @@ export const HINT_TARGET_BY_KIND: Readonly<Record<EventCardBoardTargetKind, stri
  * the tray selection, which un-hides the tray and clears the composition through the effects
  * `EventCardTray.tsx` already owns.
  */
-export const LABEL_CANCEL_TARGETING = 'Cancel — choose a different event card'
+export const LABEL_CANCEL_TARGETING = 'Back'
 
 /**
  * [Iteration 12, M4] The Confirm row's label for a `target` plan whose `compose` is non-null — UI
@@ -353,7 +353,7 @@ export const LABEL_CANCEL_TARGETING = 'Cancel — choose a different event card'
  * description (those always come from `labelCommand`/`describeResolution`). Exported so the row and
  * its tests read the SAME text.
  */
-export const LABEL_CONFIRM_COMPOSE = 'Confirm selection'
+export const LABEL_CONFIRM_COMPOSE = 'Confirm'
 
 /** `DepleteAreas` with more than one area, or an optional one. `LegalCommandGenerator
  *  .depleteAreasChoices` builds a DELIBERATELY NON-EXHAUSTIVE sample of the answer space (the

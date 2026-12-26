@@ -71,7 +71,8 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { CardId } from '../../engine/types'
 import { Card } from '../common/Card'
-import { CARD_W_EVENT_TRAY } from '../common/cardSizes'
+import { eventTrayCardWidthPx } from '../common/cardSizes'
+import { useViewportSize } from '../common/useViewportSize'
 import { pressable } from '../common/pressable'
 import {
   useEventCardHand,
@@ -80,12 +81,15 @@ import {
   useSelectedEventCardWantsTheBoard,
 } from '../../live/liveReact'
 import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
+import { usePieceOwedToMap } from '../../live/hud/useEventCardTrayOpen'
 import { useEventCardComposeStore } from '../../live/hud/eventCardComposeStore'
-import { eventCardTrayToggleVisible, eventCardTrayVisibility } from '../../live/hud/eventCardTrayVisibility'
+import { eventCardTrayVisibility } from '../../live/hud/eventCardTrayVisibility'
 import './EventCardTray.css'
 
 export function EventCardTray() {
   const { cards, pending, phaseOpen } = useEventCardHand()
+  const viewport = useViewportSize()
+  const cardWidth = eventTrayCardWidthPx(viewport.width, viewport.height)
   const selectedCardId = useEventCardPlayStore((s) => s.selectedCardId)
   const trayHidden = useEventCardPlayStore((s) => s.trayHidden)
   const select = useEventCardPlayStore((s) => s.select)
@@ -120,6 +124,8 @@ export function EventCardTray() {
    */
   const stagingOpen = useEventCardStagingOpen()
   const wantsBoard = planWantsBoard || stagingOpen
+  const piecesOwed = usePieceOwedToMap()
+  const boardFirst = wantsBoard || piecesOwed
   /**
    * [Defect fix, live play] *"when clicking an event card to execute it … either a staging area
    * opens, or the inventory opens, or something similar, prompting me to do something - however the
@@ -144,13 +150,13 @@ export function EventCardTray() {
 
   const containerRef = useRef<HTMLDivElement | null>(null)
 
-  // R5/R6 self-heal: `trayHidden` resets to `false` the instant the phase (re)opens, so a hide
-  // from a previous round never leaks into this one (04-milestones.md §2 M2's own lifetime spec).
+  // A hide from a previous round never leaks into this one. A piece that has to go onto the map
+  // first keeps the cards away.
   const wasOpenRef = useRef(false)
   useEffect(() => {
-    if (phaseOpen && !wasOpenRef.current) setHidden(false)
+    if (phaseOpen && !wasOpenRef.current) setHidden(boardFirst)
     wasOpenRef.current = phaseOpen
-  }, [phaseOpen, setHidden])
+  }, [phaseOpen, boardFirst, setHidden])
 
   // Nothing left to select once the phase closes (declined, played, or the round moved on).
   useEffect(() => {
@@ -166,22 +172,15 @@ export function EventCardTray() {
     if (!stillSelectable) clearSelection()
   }, [selectedCardId, pending, cards, clearSelection])
 
-  // [Iteration 12, M1] R2's contextual hide: *"When clicking that event card I want the event cards
-  // to be hidden and then have a free view on the map where I can click the transport route. This
-  // has to be contextual per event card!!"* — which is exactly one bit, `wantsBoard`, and it lives
-  // here rather than in the pure classifier (no side effects) or the store (no policy), beside the
-  // other two `trayHidden` transitions this file already owns (`02-architecture.md` §4).
-  //
-  // Both directions in ONE effect, on `wasOpenRef`'s own edge-triggered shape: entering a targeting
-  // plan hides, leaving one restores. Restoring matters — Cancel and "the offer was withdrawn" both
-  // leave `wantsBoard` false, and a hide that survived either would strand the player behind a
-  // toggle that `eventCardTrayToggleVisible` does not render while a card is selected.
+  // Hides the row on the way into a state that needs the map and brings it back on the way out. Both
+  // directions matter: no toggle is offered while a card is selected, so a hide that outlived its
+  // reason would strand the player.
   const wasWantingBoardRef = useRef(false)
   useEffect(() => {
-    if (wantsBoard === wasWantingBoardRef.current) return
-    wasWantingBoardRef.current = wantsBoard
-    setHidden(wantsBoard)
-  }, [wantsBoard, setHidden])
+    if (boardFirst === wasWantingBoardRef.current) return
+    wasWantingBoardRef.current = boardFirst
+    setHidden(boardFirst)
+  }, [boardFirst, setHidden])
 
   // [Iteration 12, M1] The composition's clear-down (hazard H7). `eventCardComposeStore` holds a
   // PARTIAL selection — two of four areas clicked — which is meaningful only for the card it was
@@ -236,7 +235,6 @@ export function EventCardTray() {
   if (!phaseOpen) return null
 
   const visibility = eventCardTrayVisibility(phaseOpen, selectedCardId, trayHidden)
-  const showToggle = eventCardTrayToggleVisible(phaseOpen, selectedCardId)
   // [Iteration 12, M1] CORRECTION to `02-architecture.md` §4, which says the hide is achieved by
   // "set the existing `trayHidden`" and nothing more. **The code disagrees and the code wins**:
   // `eventCardTrayVisibility` answers `'row'` — row shown, `trayHidden` deliberately IGNORED — the
@@ -252,28 +250,11 @@ export function EventCardTray() {
 
   return (
     <div className="event-card-tray" ref={containerRef}>
-      {showToggle && (
-        <button
-          type="button"
-          className="event-card-tray__toggle"
-          aria-expanded={!trayHidden}
-          onClick={() => setHidden(!trayHidden)}
-        >
-          Event cards {trayHidden ? '▾ show' : '▴ hide'}
-        </button>
-      )}
-      {/* [Defect fix, live play] The note and the card row live in their own viewport-centred
-          stack, SEPARATE from the toggle above. Before this they were siblings in one centred
-          flex COLUMN, so the toggle's on-screen position was a function of the row's height —
-          it moved whenever the row wrapped to a second line, and jumped to the middle of the
-          screen the moment the row was hidden (the row is what gave the column its height).
-          Both elements are now independently `position: fixed`; the toggle's anchor is
-          `--hud-safe-top`, the same token every other top-anchored HUD surface uses. */}
       {showRow && (
         <div className="event-card-tray__stack">
           {pending !== null && (
             <p className="event-card-tray__pending-note">
-              A drawn event card must be resolved first — your other cards are unavailable until it is.
+              The card you just drew must be resolved first.
             </p>
           )}
           <div
@@ -295,14 +276,15 @@ export function EventCardTray() {
               >
                 <Card
                   id={pending}
-                  width={CARD_W_EVENT_TRAY}
+                  width={cardWidth}
                   enlargeOnHover={false}
                   forceEnlarged={selectedCardId === pending && !usesAnotherSurface}
+                  enlargeAnchor="eventTray"
                 />
               </div>
             )}
             {cards.length === 0 && pending === null ? (
-              <p className="event-card-tray__empty">(no event cards in hand)</p>
+              <p className="event-card-tray__empty">You have no event cards.</p>
             ) : (
               cards.map((id) => (
                 <div
@@ -313,9 +295,10 @@ export function EventCardTray() {
                 >
                   <Card
                     id={id}
-                    width={CARD_W_EVENT_TRAY}
+                    width={cardWidth}
                     enlargeOnHover={false}
                     forceEnlarged={selectedCardId === id && !usesAnotherSurface}
+                    enlargeAnchor="eventTray"
                   />
                 </div>
               ))

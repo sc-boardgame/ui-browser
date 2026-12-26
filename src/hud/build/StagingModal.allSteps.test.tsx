@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * sc-boardgame/ui-browser#135: the staging's Requested readout and the Auto worker allocation
+ * sc-boardgame/ui-browser#135: the staging's payment meters and the Auto worker allocation
  * cover EVERY item in the staging, not only the items the current Build step can build. The
  * staging keeps items across steps (`buildStepItems.ts`), so a cart holding a unit and a module
  * during the UNITS step must still ask for (and Auto must still place workers for) both.
@@ -97,14 +97,13 @@ function render(): void {
   })
 }
 
-/** The numbers shown in one of the staging's readout areas ("Requested" / "Available"). */
-function readout(label: string): { crystal: number; gas: number } {
-  const area = [...document.querySelectorAll('.staging-modal__resource-area')].find(
-    (el) => el.querySelector('.staging-modal__resource-area-label')?.textContent === label,
-  )
-  if (!area) throw new Error(`no ${label} readout`)
-  const value = (kind: string) =>
-    Number(area.querySelector(`.staging-modal__resource-item--${kind} strong`)?.textContent)
+/** The payment meters: what the staged items cost, or how much of it is paid. */
+function meters(part: 'paid' | 'due'): { crystal: number; gas: number } {
+  const value = (type: string) => {
+    const numbers = document.querySelectorAll(`.staging-modal__meter--${type} strong`)
+    if (numbers.length !== 2) throw new Error(`no ${type} meter`)
+    return Number(numbers[part === 'paid' ? 0 : 1]!.textContent)
+  }
   return { crystal: value('crystal'), gas: value('gas') }
 }
 
@@ -136,18 +135,18 @@ afterEach(() => {
 })
 
 describe('the staging covers every staged item, whatever the current Build step (#135)', () => {
-  it('Requested counts items of a later step too', () => {
+  it('the cost counts items of a later step too', () => {
     useBuildStore.setState({ items: [worker('w1'), transport('t1'), base('b1')] })
     render()
     // worker 1/0 + transport 1/1 + base 2/0, all on the UNITS step.
-    expect(readout('Requested')).toEqual({ crystal: 4, gas: 1 })
+    expect(meters('due')).toEqual({ crystal: 4, gas: 1 })
   })
 
-  it('Requested still counts items of an earlier step after the order moved on', () => {
+  it('the cost still counts items of an earlier step after the order moved on', () => {
     overlayPage.current = 'BASE'
     useBuildStore.setState({ items: [worker('w1'), transport('t1'), base('b1')] })
     render()
-    expect(readout('Requested')).toEqual({ crystal: 4, gas: 1 })
+    expect(meters('due')).toEqual({ crystal: 4, gas: 1 })
   })
 
   it('Auto places workers for every staged item, not only the current step', () => {
@@ -159,7 +158,7 @@ describe('the staging covers every staged item, whatever the current Build step 
     const gas = (placed['default-gas'] ?? 0) + (placed['res-tarsonis-2'] ?? 0)
     // transport 1/1 + base 2/0.
     expect({ crystal, gas }).toEqual({ crystal: 3, gas: 1 })
-    expect(readout('Available')).toEqual(readout('Requested'))
+    expect(meters('paid')).toEqual(meters('due'))
   })
 
   it('Auto keeps the workers for a later step when the current step has nothing staged', () => {

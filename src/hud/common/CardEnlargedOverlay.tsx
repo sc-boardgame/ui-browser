@@ -49,7 +49,7 @@ import './Card.css'
  *  technologies in play, where the "prominent display" must land in the same place regardless of
  *  which card, or where in the fan, was clicked. `'inPlay'` is `'prompt'` kept on the RIGHT edge on a
  *  phone too — the in-play panels (`hud/inplay/`). See `cardEnlargeAnchor.ts` for all four. */
-export type CardEnlargeAnchor = 'preview' | 'stagingBelow' | 'prompt' | 'inPlay'
+export type CardEnlargeAnchor = 'preview' | 'stagingBelow' | 'prompt' | 'inPlay' | 'eventTray'
 
 /** A preview's on-screen rect, the `'preview'` anchor's input. */
 export interface PreviewRect {
@@ -91,6 +91,8 @@ const ENLARGED_TOP_ANCHOR_FRACTION = 1
  * below it already relies on: the overlay's position is captured once when it opens, not kept in
  * sync with a live resize while open, exactly as every other anchor here already behaves.
  */
+const EVENT_TRAY_STYLE: { width?: number } = {}
+
 function enlargedStyleFor(anchor: CardEnlargeAnchor, previewRect: PreviewRect | null | undefined) {
   if (anchor === 'stagingBelow')
     return stagingBelowEnlargedRect(window.innerWidth, window.innerHeight)
@@ -101,6 +103,8 @@ function enlargedStyleFor(anchor: CardEnlargeAnchor, previewRect: PreviewRect | 
       useUiScaleStore.getState().scale,
     )
   }
+  // Placed by Card.css, which knows how much room the phase strip and the action bar leave.
+  if (anchor === 'eventTray') return EVENT_TRAY_STYLE
   if (!previewRect) return null
   const width = previewEnlargedWidth(window.innerWidth, window.innerHeight)
   const height = Math.round(width * CARD_ASPECT)
@@ -172,10 +176,12 @@ export function CardEnlargedOverlay({
   // comment above: `rect` "consults neither" `anchor` nor `previewRect`.
   const isPromptAnchor = !rect && (anchor === 'prompt' || anchor === 'inPlay')
 
+  const isEventTrayAnchor = !rect && anchor === 'eventTray'
+
   const face = cardFace(cardDef)
   return createPortal(
     <div
-      className={`hud-card-enlarged${isPromptAnchor ? ' hud-card-enlarged--prompt' : ''}`}
+      className={`hud-card-enlarged${isPromptAnchor ? ' hud-card-enlarged--prompt' : ''}${isEventTrayAnchor ? ' hud-card-enlarged--event-tray' : ''}`}
       style={style}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
@@ -189,7 +195,7 @@ export function CardEnlargedOverlay({
         // "no visible quality loss" true.
         <img
           src={face.src}
-          {...cardImageSizing(face.src, style.width ?? 0)}
+          {...cardImageSizing(face.src, style.width ?? 360)}
           alt={face.name}
           decoding="async"
         />

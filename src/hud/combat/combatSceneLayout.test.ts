@@ -58,7 +58,6 @@ import {
   SUPPORT_PITCH,
   UNIT_SLOT_HALF,
   UNIT_SLOT_HALF_Z,
-  cardColumnX,
   combatCameraDistance,
   combatCameraPosition,
   combatCameraTarget,
@@ -71,6 +70,12 @@ import {
   visibleHalfWidth,
 } from './combatSceneLayout'
 import type { CombatLayoutInput, CombatSide, CombatSlot } from './combatTypes'
+
+/** An aspect wide enough that nothing has to move closer together. */
+const ROOMY = 8
+const cardColumnX = (supporters: number) =>
+  combatSlots({ rowCount: 1, supportCounts: { viewer: [supporters], opponent: [0] } }, ROOMY).cardColumn
+    .viewer
 
 // ---------------------------------------------------------------------------------------------
 // The INDEPENDENT forward projection — see rule 1 in this file's header
@@ -459,7 +464,7 @@ const of = (slots: CombatSlot[], side: CombatSide, kind: CombatSlot['kind']): Co
 describe('combatSlots (doc 03 §3)', () => {
   it('emits front line + supporters + two cards per side per row, for an asymmetric battle', () => {
     // 3 rows; viewer 0/2/4 supporters, opponent 1/1/1 — nothing symmetric, nothing constant.
-    const t = combatSlots(layout(3, [0, 2, 4], [1, 1, 1]))
+    const t = combatSlots(layout(3, [0, 2, 4], [1, 1, 1]), ROOMY)
     expect(t.rowCount).toBe(3)
     expect(of(t.slots, 'viewer', 'frontline')).toHaveLength(3)
     expect(of(t.slots, 'opponent', 'frontline')).toHaveLength(3)
@@ -471,7 +476,7 @@ describe('combatSlots (doc 03 §3)', () => {
   })
 
   it('gives every slot a unique, documented id and a ground-plane position', () => {
-    const t = combatSlots(layout(2, [1, 3], [4, 0]))
+    const t = combatSlots(layout(2, [1, 3], [4, 0]), ROOMY)
     expect(new Set(t.slots.map((s) => s.id)).size).toBe(t.slots.length)
     expect(t.slots.find((s) => s.id === 'sk1-viewer-support-0')).toBeDefined()
     expect(t.slots.find((s) => s.id === 'sk0-opponent-frontline')).toBeDefined()
@@ -487,7 +492,7 @@ describe('combatSlots (doc 03 §3)', () => {
   it('puts the viewer at +X and the opponent at -X, always (README D3)', () => {
     expect(sideSign('viewer')).toBe(1)
     expect(sideSign('opponent')).toBe(-1)
-    for (const t of [combatSlots(layout(1, [4], [0])), combatSlots(layout(5, [0, 1, 2, 3, 4], [2, 2, 2, 2, 2]))]) {
+    for (const t of [combatSlots(layout(1, [4], [0]), ROOMY), combatSlots(layout(5, [0, 1, 2, 3, 4], [2, 2, 2, 2, 2]), ROOMY)]) {
       for (const s of t.slots) {
         if (s.side === 'viewer') expect(s.position[0]).toBeGreaterThan(0)
         else expect(s.position[0]).toBeLessThan(0)
@@ -496,7 +501,7 @@ describe('combatSlots (doc 03 §3)', () => {
   })
 
   it('mirrors the two sides exactly when the battle is symmetric', () => {
-    const t = combatSlots(layout(3, [2, 2, 2], [2, 2, 2]))
+    const t = combatSlots(layout(3, [2, 2, 2], [2, 2, 2]), ROOMY)
     for (const v of t.slots.filter((s) => s.side === 'viewer')) {
       const o = t.slots.find(
         (s) => s.side === 'opponent' && s.row === v.row && s.kind === v.kind && s.index === v.index,
@@ -508,7 +513,7 @@ describe('combatSlots (doc 03 §3)', () => {
   })
 
   it('places supporters outward from the front line, one SUPPORT_PITCH apart', () => {
-    const t = combatSlots(layout(1, [4], [0]))
+    const t = combatSlots(layout(1, [4], [0]), ROOMY)
     const supports = of(t.slots, 'viewer', 'support').sort((a, b) => a.index - b.index)
     const front = of(t.slots, 'viewer', 'frontline')[0]
     expect(supports[0].position[0] - front.position[0]).toBeCloseTo(SUPPORT_PITCH, 10)
@@ -518,7 +523,7 @@ describe('combatSlots (doc 03 §3)', () => {
   })
 
   it('puts the reinforcement card exactly CARD_PITCH outboard of the standard card', () => {
-    const t = combatSlots(layout(3, [0, 2, 4], [1, 1, 1]))
+    const t = combatSlots(layout(3, [0, 2, 4], [1, 1, 1]), ROOMY)
     for (const side of ['viewer', 'opponent'] as const) {
       for (let row = 0; row < 3; row++) {
         const std = t.slots.find((s) => s.row === row && s.side === side && s.kind === 'standardCard')
@@ -534,7 +539,7 @@ describe('combatSlots (doc 03 §3)', () => {
   })
 
   it('aligns the card columns across rows, from a BATTLE-WIDE max (doc 03 §3.3)', () => {
-    const t = combatSlots(layout(3, [0, 2, 4], [1, 1, 1]))
+    const t = combatSlots(layout(3, [0, 2, 4], [1, 1, 1]), ROOMY)
     for (const side of ['viewer', 'opponent'] as const) {
       const xs = of(t.slots, side, 'standardCard').map((s) => s.position[0])
       expect(new Set(xs.map((x) => x.toFixed(9))).size).toBe(1)
@@ -544,7 +549,7 @@ describe('combatSlots (doc 03 §3)', () => {
   })
 
   it('keeps the max PER SIDE, not globally — a light side is not padded for a heavy one', () => {
-    const t = combatSlots(layout(2, [4, 4], [0, 0]))
+    const t = combatSlots(layout(2, [4, 4], [0, 0]), ROOMY)
     const viewerCard = of(t.slots, 'viewer', 'standardCard')[0].position[0]
     const opponentCard = of(t.slots, 'opponent', 'standardCard')[0].position[0]
     expect(viewerCard).toBeCloseTo(cardColumnX(4), 10)
@@ -559,7 +564,7 @@ describe('combatSlots (doc 03 §3)', () => {
     // back 0, this test (and the alignment test above) would be proving nothing.
     const EXPECTED_DISAGREEMENTS = 4
     const input = layout(3, [0, 2, 4], [1, 1, 1])
-    const t = combatSlots(input)
+    const t = combatSlots(input, ROOMY)
     const cards = t.slots.filter(
       (s) => s.kind === 'standardCard' || s.kind === 'reinforcementCard',
     )
@@ -588,7 +593,7 @@ describe('combatSlots (doc 03 §3)', () => {
     // > **UPDATED (THIRD PASS).** A unit slot is ALSO anisotropic now, wider across X than deep
     // > across Z — for a different reason than a card's (`COMBAT_UNIT_FACING`'s render rotation, not
     // > an in-plane spin), but the same shape.
-    const t = combatSlots(layout(1, [0], [0]))
+    const t = combatSlots(layout(1, [0], [0]), ROOMY)
     for (const s of t.slots) {
       if (s.kind === 'standardCard' || s.kind === 'reinforcementCard') {
         expect(s.half[0]).toBeGreaterThan(s.half[1])
@@ -610,7 +615,7 @@ describe('combatSlots (doc 03 §3)', () => {
       layout(1, [0], [0]),
       layout(5, [1, 1, 1, 1, 1], [0, 4, 0, 0, 0]),
     ]) {
-      const t = combatSlots(input)
+      const t = combatSlots(input, ROOMY)
       const outermost = Math.max(...t.slots.map((s) => Math.abs(s.position[0]) + s.half[0]))
       expect(t.halfExtentX).toBeCloseTo(outermost, 10)
       // ...and the outermost thing IS a card, never a unit — which is what makes the ground plane
@@ -623,15 +628,15 @@ describe('combatSlots (doc 03 §3)', () => {
   it('grows halfExtentX monotonically with the widest row', () => {
     let previous = 0
     for (const m of [0, 1, 2, 4, 7]) {
-      const t = combatSlots(layout(2, [m, 0], [0, 0]))
+      const t = combatSlots(layout(2, [m, 0], [0, 0]), ROOMY)
       expect(t.halfExtentX).toBeGreaterThan(previous)
       previous = t.halfExtentX
     }
   })
 
   it('emits slots in a deterministic order (nearestSlot ties are defined against it)', () => {
-    const a = combatSlots(layout(3, [0, 2, 4], [1, 1, 1])).slots.map((s) => s.id)
-    const b = combatSlots(layout(3, [0, 2, 4], [1, 1, 1])).slots.map((s) => s.id)
+    const a = combatSlots(layout(3, [0, 2, 4], [1, 1, 1]), ROOMY).slots.map((s) => s.id)
+    const b = combatSlots(layout(3, [0, 2, 4], [1, 1, 1]), ROOMY).slots.map((s) => s.id)
     expect(a).toEqual(b)
     expect(a.slice(0, 5)).toEqual([
       'sk0-opponent-frontline',
@@ -645,8 +650,9 @@ describe('combatSlots (doc 03 §3)', () => {
 
 describe('combatSlots — the three degenerate inputs (doc 03 §3.4)', () => {
   it('DEGENERATE 1: rowCount === 0 returns an empty table with MIN_HALF_EXTENT, never NaN', () => {
-    const t = combatSlots(layout(0, [], []))
-    expect(t).toEqual({ slots: [], rowCount: 0, halfExtentX: MIN_HALF_EXTENT })
+    const t = combatSlots(layout(0, [], []), ROOMY)
+    expect(t).toMatchObject({ slots: [], rowCount: 0, halfExtentX: MIN_HALF_EXTENT })
+    expect(t.distance).toBe(combatCameraDistance(0))
     expect(Number.isFinite(t.halfExtentX)).toBe(true)
     // Reachable (doc 01 §4's empty-side case), so it must also produce a sane camera and pan.
     expect(Number.isFinite(combatCameraDistance(t.rowCount))).toBe(true)
@@ -656,7 +662,7 @@ describe('combatSlots — the three degenerate inputs (doc 03 §3.4)', () => {
   it('DEGENERATE 2: rows beyond MAX_RENDERED_ROWS are dropped AND logged, never silently', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      const t = combatSlots(layout(12, Array(12).fill(1), Array(12).fill(1)))
+      const t = combatSlots(layout(12, Array(12).fill(1), Array(12).fill(1)), ROOMY)
       expect(t.rowCount).toBe(MAX_RENDERED_ROWS)
       expect(Math.max(...t.slots.map((s) => s.row))).toBe(MAX_RENDERED_ROWS - 1)
       expect(warn).toHaveBeenCalledTimes(1)
@@ -669,7 +675,7 @@ describe('combatSlots — the three degenerate inputs (doc 03 §3.4)', () => {
   it('DEGENERATE 2b: a battle at exactly the cap does not warn', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      expect(combatSlots(layout(MAX_RENDERED_ROWS, [], [])).rowCount).toBe(MAX_RENDERED_ROWS)
+      expect(combatSlots(layout(MAX_RENDERED_ROWS, [], []), ROOMY).rowCount).toBe(MAX_RENDERED_ROWS)
       expect(warn).not.toHaveBeenCalled()
     } finally {
       warn.mockRestore()
@@ -680,7 +686,7 @@ describe('combatSlots — the three degenerate inputs (doc 03 §3.4)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       const rendered = Array(MAX_RENDERED_ROWS).fill(0)
-      const t = combatSlots(layout(12, [...rendered, 9, 9, 9, 9], Array(12).fill(0)))
+      const t = combatSlots(layout(12, [...rendered, 9, 9, 9, 9], Array(12).fill(0)), ROOMY)
       expect(of(t.slots, 'viewer', 'standardCard')[0].position[0]).toBeCloseTo(cardColumnX(0), 10)
     } finally {
       warn.mockRestore()
@@ -688,7 +694,7 @@ describe('combatSlots — the three degenerate inputs (doc 03 §3.4)', () => {
   })
 
   it('DEGENERATE 3: a side with 0 supporters still gets a readable support band', () => {
-    const t = combatSlots(layout(2, [0, 0], [3, 3]))
+    const t = combatSlots(layout(2, [0, 0], [3, 3]), ROOMY)
     expect(of(t.slots, 'viewer', 'support')).toHaveLength(0)
     const card = Math.abs(of(t.slots, 'viewer', 'standardCard')[0].position[0])
     const front = Math.abs(of(t.slots, 'viewer', 'frontline')[0].position[0])
@@ -707,12 +713,12 @@ describe('combatSlots — the three degenerate inputs (doc 03 §3.4)', () => {
       layout(2, [-4, 1.7], [NaN, 2]),
       { rowCount: 2, supportCounts: {} as Record<CombatSide, number[]> },
     ]) {
-      const t = combatSlots(input)
+      const t = combatSlots(input, ROOMY)
       expect(Number.isFinite(t.halfExtentX)).toBe(true)
       expect(t.rowCount).toBeGreaterThanOrEqual(0)
       for (const s of t.slots) expect(s.position.every(Number.isFinite)).toBe(true)
     }
-    expect(combatSlots(layout(2, [-4, 1.7], [NaN, 2])).slots.filter((s) => s.kind === 'support')).toHaveLength(3)
+    expect(combatSlots(layout(2, [-4, 1.7], [NaN, 2]), ROOMY).slots.filter((s) => s.kind === 'support')).toHaveLength(3)
   })
 })
 
@@ -775,7 +781,7 @@ describe('geometry invariants that must survive the post-B.5 retune (doc 07 §8 
   })
 
   it('MIN_HALF_EXTENT is at least as wide as the smallest real battle', () => {
-    expect(MIN_HALF_EXTENT).toBeCloseTo(combatSlots(layout(1, [0], [0])).halfExtentX, 10)
+    expect(MIN_HALF_EXTENT).toBeCloseTo(combatSlots(layout(1, [0], [0]), ROOMY).halfExtentX, 10)
   })
 })
 
@@ -887,7 +893,7 @@ describe('THIRD PASS: the measured unit footprint (live-defect fix)', () => {
     const rowCount = MAX_RENDERED_ROWS
     const viewerCounts = Array.from({ length: rowCount }, (_, i) => (i % 5) + 1) // 1..5, varying
     const opponentCounts = Array.from({ length: rowCount }, (_, i) => 5 - (i % 5)) // 5..1, varying
-    const t = combatSlots({ rowCount, supportCounts: { viewer: viewerCounts, opponent: opponentCounts } })
+    const t = combatSlots({ rowCount, supportCounts: { viewer: viewerCounts, opponent: opponentCounts } }, ROOMY)
     const unitSlots = t.slots.filter((s) => s.kind === 'frontline' || s.kind === 'support')
     expect(unitSlots.length).toBeGreaterThan(20) // sanity: the fixture actually exercises many slots
 
@@ -912,7 +918,7 @@ describe('THIRD PASS: the measured unit footprint (live-defect fix)', () => {
     // then at their closest to the dividing line simultaneously).
     const rowCount = MAX_RENDERED_ROWS
     const counts = Array(rowCount).fill(6)
-    const t = combatSlots({ rowCount, supportCounts: { viewer: counts, opponent: counts } })
+    const t = combatSlots({ rowCount, supportCounts: { viewer: counts, opponent: counts } }, ROOMY)
     const unitSlots = t.slots.filter((s) => s.kind === 'frontline' || s.kind === 'support')
 
     for (let i = 0; i < unitSlots.length; i++) {
@@ -964,7 +970,7 @@ describe('THIRD PASS: the measured unit footprint (live-defect fix)', () => {
     const t = combatSlots({
       rowCount,
       supportCounts: { viewer: Array(rowCount).fill(m), opponent: Array(rowCount).fill(0) },
-    })
+    }, ROOMY)
     const distance = combatCameraDistance(rowCount)
     for (const aspect of [0.6, 1.0, 16 / 9, 2.4]) {
       const limit = combatPanLimit(t.halfExtentX, aspect, distance)
@@ -1218,7 +1224,7 @@ describe('visibleHalfWidth + combatPanLimit (doc 03 §5.1)', () => {
     // camera rather than the rule. Find the crossover, then assert it behaves like one.
     const aspect = 16 / 9
     const d = combatCameraDistance(3)
-    const halfFor = (m: number): number => combatSlots(layout(3, [m, m, m], [0, 0, 0])).halfExtentX
+    const halfFor = (m: number): number => combatSlots(layout(3, [m, m, m], [0, 0, 0]), ROOMY).halfExtentX
     const limits = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((m) => combatPanLimit(halfFor(m), aspect, d))
     const firstPanning = limits.findIndex((l) => l > 0)
     expect(firstPanning).toBeGreaterThan(0) // a small battle NEVER pans...
@@ -1235,7 +1241,7 @@ describe('visibleHalfWidth + combatPanLimit (doc 03 §5.1)', () => {
     // The retune's known consequence: at 16:9 the battlefield now simply fits until 6 supporters.
     // The pan must still do its job on the aspect where it is actually needed.
     const d = combatCameraDistance(3)
-    const half = combatSlots(layout(3, [1, 1, 1], [1, 1, 1])).halfExtentX
+    const half = combatSlots(layout(3, [1, 1, 1], [1, 1, 1]), ROOMY).halfExtentX
     expect(combatPanLimit(half, 0.6, d)).toBeGreaterThan(0)
     expect(combatPanLimit(half, 1.0, d)).toBeGreaterThan(0)
   })
@@ -1245,7 +1251,7 @@ describe('visibleHalfWidth + combatPanLimit (doc 03 §5.1)', () => {
     const d = combatCameraDistance(3)
     const visible = visibleHalfWidth(aspect, d)
     for (const m of [0, 1, 2, 3, 4, 6]) {
-      const half = combatSlots(layout(1, [m], [0])).halfExtentX
+      const half = combatSlots(layout(1, [m], [0]), ROOMY).halfExtentX
       const limit = combatPanLimit(half, aspect, d)
       if (half + COMBAT_PAN_MARGIN <= visible) expect(limit).toBe(0)
       else expect(limit).toBeCloseTo(half + COMBAT_PAN_MARGIN - visible, 10)
@@ -1254,7 +1260,7 @@ describe('visibleHalfWidth + combatPanLimit (doc 03 §5.1)', () => {
 
   it('shrinks as the canvas gets wider and grows as the battlefield does', () => {
     const d = COMBAT_CAMERA_DISTANCE_BASE
-    const half = combatSlots(layout(1, [12], [12])).halfExtentX
+    const half = combatSlots(layout(1, [12], [12]), ROOMY).halfExtentX
     let previous = Infinity
     for (const aspect of [0.6, 1.0, 1.6, 2.4]) {
       const limit = combatPanLimit(half, aspect, d)
@@ -1263,7 +1269,7 @@ describe('visibleHalfWidth + combatPanLimit (doc 03 §5.1)', () => {
     }
     let growing = -1
     for (const m of [8, 9, 11, 14]) {
-      const limit = combatPanLimit(combatSlots(layout(1, [m], [0])).halfExtentX, 16 / 9, d)
+      const limit = combatPanLimit(combatSlots(layout(1, [m], [0]), ROOMY).halfExtentX, 16 / 9, d)
       expect(limit).toBeGreaterThan(growing)
       growing = limit
     }
@@ -1274,7 +1280,7 @@ describe('visibleHalfWidth + combatPanLimit (doc 03 §5.1)', () => {
     const d = combatCameraDistance(3)
     // Wide enough to pan at ANY aspect the crossover lands at — the assertion is about what a full
     // pan achieves, not about which battle triggers one.
-    const t = combatSlots(layout(3, [12, 12, 12], [12, 12, 12]))
+    const t = combatSlots(layout(3, [12, 12, 12], [12, 12, 12]), ROOMY)
     const limit = combatPanLimit(t.halfExtentX, aspect, d)
     expect(limit).toBeGreaterThan(0)
     // Panned fully right, the right-hand edge of the battlefield is inside the visible width.
@@ -1333,7 +1339,7 @@ describe('nearestSlot (doc 04 §4) — mirrors snapRegistry.ts’s nearestSnap c
   })
 
   it('resolves a real slot table: a point on a slot returns that exact slot', () => {
-    const t = combatSlots(layout(3, [0, 2, 4], [1, 1, 1]))
+    const t = combatSlots(layout(3, [0, 2, 4], [1, 1, 1]), ROOMY)
     for (const s of t.slots) {
       const hit = nearestSlot({ x: s.position[0], z: s.position[2] }, t.slots, COMBAT_SNAP_RADIUS)
       expect(hit?.id).toBe(s.id)
@@ -1342,7 +1348,7 @@ describe('nearestSlot (doc 04 §4) — mirrors snapRegistry.ts’s nearestSnap c
 
   it('round-trips through the inverse projection: a screen point over a slot resolves to it', () => {
     const aspect = 16 / 9
-    const t = combatSlots(layout(3, [1, 1, 1], [1, 1, 1]))
+    const t = combatSlots(layout(3, [1, 1, 1], [1, 1, 1]), ROOMY)
     const d = combatCameraDistance(t.rowCount)
     for (const panX of [-0.8, 0, 1.2]) {
       for (const s of t.slots) {

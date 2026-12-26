@@ -258,10 +258,10 @@ describe('Inventory page 1 — the locked state (doc 12 §3.3)', () => {
     seed({ buildingLevels: { FIRST: 2 } })
     render()
     expect(tileFor('Ghost').querySelector('.build-model-tile__hint')!.textContent).toBe(
-      'Requires Barracks 3',
+      'Level 3',
     )
     expect(tileFor('Siege Tank').querySelector('.build-model-tile__hint')!.textContent).toBe(
-      'Requires Factory 2',
+      'Level 2',
     )
   })
 
@@ -331,17 +331,8 @@ describe('Inventory page 1 — the technology unlock path, by name (doc 12 §3.3
   })
 })
 
-/**
- * [fix(hud): remove the "requires X" text from greyed-out units, show only on hover] The hint
- * DOM node and its exact text stay pinned by the pre-existing
- * "prints the catalog hint under a locked tile" case above (unedited — its assertion is DOM
- * text-content, unaffected by the CSS-only hover mechanism this fix adds). What's new here is the
- * accessibility split the maintainer's report specifically asked for: the hover-revealed node
- * itself is decorative (`aria-hidden`), and the SAME words are always present, hover or not, on
- * the tile's own `title`/`aria-label` — so a keyboard/assistive-tech user never depends on hover
- * state to learn why a tile is locked.
- */
-describe('Inventory page 1 — the locked hint is hover-only, and stays reachable without hover', () => {
+/** The roster heading already names the building, so the visible hint is only the level. */
+describe('Inventory page 1 — the full requirement is on the tile itself', () => {
   it('marks the visible hint span aria-hidden — it is a decorative duplicate, not the accessible copy', () => {
     seed({ buildingLevels: { FIRST: 2 } })
     render()
@@ -349,7 +340,7 @@ describe('Inventory page 1 — the locked hint is hover-only, and stays reachabl
     expect(hint.getAttribute('aria-hidden')).toBe('true')
   })
 
-  it('carries the SAME hint text on title and aria-label regardless of hover', () => {
+  it('title and aria-label name the building and level', () => {
     seed({ buildingLevels: { FIRST: 2 } })
     render()
     const tile = tileFor('Ghost')

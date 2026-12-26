@@ -176,9 +176,14 @@ const labels = () => [...container.querySelectorAll('.build-model-tile__label')]
 /** `.inventory-readout__cost-item--crystal`/`--gas` text content, in that order, per tile. */
 const prices = () =>
   [...container.querySelectorAll('.build-purchase-tile')].map((tile) => {
-    const crystal = tile.querySelector('.inventory-readout__cost-item--crystal')
-    const gas = tile.querySelector('.inventory-readout__cost-item--gas')
-    return crystal && gas ? `${crystal.textContent}◆ ${gas.textContent}▲` : null
+    // Only what a tile costs is shown: "crystal 1, gas 2", or "Free".
+    const readout = tile.querySelector('.inventory-readout__cost')
+    if (!readout) return null
+    const items = (['crystal', 'gas'] as const).flatMap((type) => {
+      const item = readout.querySelector(`.inventory-readout__cost-item--${type}`)
+      return item ? [`${type} ${item.textContent!.trim()}`] : []
+    })
+    return items.length > 0 ? items.join(', ') : readout.textContent!.trim()
   })
 
 describe('BuildingModal — the card-funded buildings/modules page (Iteration 11, M6b)', () => {
@@ -199,14 +204,14 @@ describe('BuildingModal — the card-funded buildings/modules page (Iteration 11
     ])
     render()
 
-    expect(prices()).toEqual(['2◆ 0▲'])
+    expect(prices()).toEqual(['crystal 2'])
     expect(container.textContent!.toLowerCase()).not.toContain('discount')
   })
 
-  it('Brilliant Engineering — a free grant (empty offered payment) reads 0◆ 0▲, not an absent or invented price', () => {
+  it('Brilliant Engineering — a free grant (empty offered payment) reads Free, not an absent or invented price', () => {
     seed(eventCardView(), [fundedUpgrade(7, BUILDING_UPGRADE, [])])
     render()
-    expect(prices()).toEqual(['0◆ 0▲'])
+    expect(prices()).toEqual(['Free'])
     // The catalog's own price for this building is 3◆ — proof this is NOT the catalog cost.
     expect(BUILDINGS.terran_barracks_2!.cost).toEqual({ crystal: 3, gas: 0 })
   })
@@ -220,7 +225,7 @@ describe('BuildingModal — the card-funded buildings/modules page (Iteration 11
   it('does not appear at all when no PlayEventCard offers an upgrade', () => {
     seed(eventCardView(), [cmd({ '@type': 'DeclineEventCards', player: 'p1' })])
     render()
-    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Build')
+    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Inventory')
     expect(labels()).not.toContain('Barracks') // the default Units page, not this one
   })
 
@@ -228,7 +233,7 @@ describe('BuildingModal — the card-funded buildings/modules page (Iteration 11
     useConsoleStore.setState({ activeSeat: null, mapLive: false })
     seed(eventCardView(), [fundedUpgrade(7, BUILDING_UPGRADE)])
     render()
-    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Build')
+    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Inventory')
     expect(labels()).not.toContain('Barracks')
   })
 })
@@ -246,16 +251,15 @@ describe('BuildingModal — a real Build order still wins over a card-funded upg
     ])
     render()
 
-    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Build')
+    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Inventory')
     // The Inventory's own page-2 roster (catalog-sourced, doc 12 §4) is showing — proof this is
     // NOT the card-funded page (which would show `Barracks`/`Supply Module` from `legal` alone,
     // titled "Event card").
-    expect(container.querySelector('.build-modal__panel-title')?.textContent).toBe('Inventory')
   })
 
   it('does not appear for a plain purchase alone (the two pages are never confused)', () => {
     seed(buildView(), [purchaseUpgrade(BUILDING_UPGRADE)])
     render()
-    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Build')
+    expect(container.querySelector('.build-modal__title')!.textContent).toBe('Inventory')
   })
 })

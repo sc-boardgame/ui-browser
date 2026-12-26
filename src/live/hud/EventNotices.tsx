@@ -37,9 +37,10 @@
  * place for "you drew" vs "player2 drew" to be got wrong.
  */
 import { useEffect, useRef } from 'react'
-import { formatEvent } from 'sc-console/core'
 import { useConsoleStore } from '../../console/consoleStore'
+import { useGameStore } from '../../state/gameStore'
 import { getLiveSession } from '../sessionRegistry'
+import { eventLogText } from './eventLogText'
 import { NOTICE_DISMISS_MS, useEventNoticeStore, type EventNotice } from './eventNotices'
 import './LiveHud.css'
 
@@ -47,9 +48,11 @@ import './LiveHud.css'
 function NoticeItem({ notice }: { notice: EventNotice }) {
   // `role="status"` (a polite live region), not `alert`: this is narration of something that has
   // already happened, and `alert` interrupts a screen-reader user mid-sentence for every event.
+  const badge = useGameStore((s) => s.players.find((p) => p.id === notice.player)?.heroArt)
   return (
     <div className="live-event-notice" role="status">
-      {notice.text}
+      {badge ? <img src={badge} alt="" draggable={false} /> : null}
+      <span>{notice.text}</span>
     </div>
   )
 }
@@ -141,7 +144,8 @@ export function EventNotices() {
       if (activeSeat !== null && entry.seat !== activeSeat) continue
       // `LoggedEvent` is `{seq, event}` — the wire event is the INNER field, exactly as
       // `EventFeed` destructures it. Passing the wrapper compiles nowhere and would format nothing.
-      push(formatEvent(entry.event, { viewer: entry.seat ?? null, catalog }))
+      const line = eventLogText(entry.event, { viewer: entry.seat ?? null, catalog })
+      if (line) push(line.text, line.player)
     }
     seenRef.current = { seq: Math.max(lastSeen, highestSeq), tailLength: eventTail.length }
   }, [eventTail, activeSeat])

@@ -9,12 +9,16 @@
 import { InstallationStaging } from '../installation/InstallationStaging'
 import { useInstallationPlacement } from '../../live/liveReact'
 import { useConquestPointTokenPlacement } from '../../live/liveReact'
+import { useEventCardTrayOpen } from '../../live/hud/useEventCardTrayOpen'
 import { ConquestPointTokenStaging } from './ConquestPointTokenStaging'
 import { DefendOrderStaging } from './DefendOrderStaging'
 
 export function OwedTokenStaging() {
   const installation = useInstallationPlacement()
   const conquestPointToken = useConquestPointTokenPlacement()
+  const trayOpen = useEventCardTrayOpen()
+
+  if (trayOpen) return null
   if (installation) return <InstallationStaging />
   if (conquestPointToken) return <ConquestPointTokenStaging />
   // The Defend order (BW6): its Defend token once a planet click picked the Defend order, then the

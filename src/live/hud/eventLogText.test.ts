@@ -1,0 +1,46 @@
+import type { RedactedEvent } from 'sc-console/core'
+import { describe, expect, it } from 'vitest'
+import { eventLogText, tidyConsoleLine } from './eventLogText'
+
+const text = (event: Record<string, unknown>) =>
+  eventLogText(event as unknown as RedactedEvent, { viewer: 'Mira' })?.text
+
+describe('tidyConsoleLine', () => {
+  it.each([
+    ['deplete char/a2', 'Deplete char area 3'],
+    ['skirmish 0 resolved', 'Skirmish 1 resolved'],
+    ['Jonas gained 1 worker(s)', 'Jonas gained 1 worker'],
+    ['Jonas gained 2 combat card(s)', 'Jonas gained 2 combat cards'],
+    ['revealed a MOBILIZE order', 'Revealed a Mobilize order'],
+    ['chose HEALTH_BONUS', 'Chose health bonus'],
+    ['Stage II of the EMP Shockwave', 'Stage II of the EMP Shockwave'],
+    ['you is first', 'You are first'],
+  ])('%s', (line, expected) => {
+    expect(tidyConsoleLine(line)).toBe(expected)
+  })
+})
+
+describe('eventLogText', () => {
+  it('speaks to the viewer, and names everybody else', () => {
+    expect(text({ '@kind': 'OrderPlaced', player: 'Mira', planet: 'Char' })).toBe(
+      'You placed an order on Char',
+    )
+    expect(text({ '@kind': 'OrderPlaced', player: 'Jonas', planet: 'Char' })).toBe(
+      'Jonas placed an order on Char',
+    )
+  })
+
+  it('says which order was revealed', () => {
+    expect(
+      text({
+        '@kind': 'OrderRevealed',
+        planet: 'Char',
+        order: { owner: 'Jonas', type: 'BUILD', special: true },
+      }),
+    ).toBe('Jonas revealed a special Build order on Char')
+  })
+
+  it('leaves out bookkeeping the screen already shows', () => {
+    expect(text({ '@kind': 'BattleStepAdvanced' })).toBeUndefined()
+  })
+})

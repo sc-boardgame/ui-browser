@@ -60,6 +60,8 @@
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Race } from '../../engine/types'
 import { useBuildDrag } from './buildDragApi'
+import { LockHint } from './LockHint'
+import { onEnter } from '../common/pressable'
 import type { PlacedItemKind } from './buildComposition'
 import type { ModuleType } from './moduleMarkerIcons'
 import { useHoldToDragPress } from '../common/dnd/useHoldToDragPress'
@@ -112,7 +114,8 @@ export function ImageTile({
    *  building). Ignored when `locked` is false. */
   hint?: string
 }) {
-  const { startDrag } = useBuildDrag()
+  const { startDrag, addToStaging } = useBuildDrag()
+  const payload = { kind, buildingDefId, moduleDefId, label, color, target: 'toStaging' } as const
 
   // `target: 'toStaging'` — the only gesture THIS TILE supports: it only ever drags a fresh
   // worker/transport/building/module/base from the building modal INTO the staging,
@@ -122,14 +125,14 @@ export function ImageTile({
   // (doc 04 §8) / this stream (doc 09 §3.5), every kind IS map-draggable; this tile itself never
   // becomes that source.)
   const begin = (at: PressPoint) =>
-    startDrag({ kind, buildingDefId, moduleDefId, label, color, target: 'toStaging' }, at.clientX, at.clientY)
+    startDrag(payload, at.clientX, at.clientY)
 
   // Called unconditionally (it is a hook); WHETHER its handler is the one bound below is the
   // `HOLD_TO_DRAG_KINDS` decision. A mouse is byte-identical either way — the hook passes every
   // non-`'touch'`/`'pen'` pointer straight through to `begin` in the same synchronous call the
   // untouched branch makes — so this only ever moves the FINGER gesture, and only on the three
   // kinds that were reported.
-  const holdThenMove = useHoldToDragPress(begin)
+  const holdThenMove = useHoldToDragPress(begin, () => addToStaging?.(payload))
   const holdsToDrag = HOLD_TO_DRAG_KINDS.has(kind)
 
   const onPointerDown = (e: ReactPointerEvent) => {
@@ -153,10 +156,11 @@ export function ImageTile({
       role="button"
       tabIndex={locked ? -1 : 0}
       aria-disabled={locked || undefined}
-      aria-label={locked ? `${label} — locked. ${hint ?? ''}`.trim() : `Drag ${label} into the staging`}
+      aria-label={locked ? `${label} — locked. ${hint ?? ''}`.trim() : `Add ${label} to the staging`}
       title={locked ? (hint ? `${label} — ${hint}` : label) : label}
       // No handler at all when locked — not a disabled one, mirroring `ModelTile`'s identical rule.
       onPointerDown={locked ? undefined : onPointerDown}
+      onKeyDown={locked ? undefined : onEnter(() => addToStaging?.(payload))}
     >
       <div className="build-model-tile__canvas">
         <img className="build-model-tile__image" src={src} alt="" draggable={false} />
@@ -168,11 +172,7 @@ export function ImageTile({
           of the accessibility tree; the always-on `aria-label`/`title` above already carry the
           same words for keyboard/assistive users, so nothing about this tile's information is
           hover-only for THEM. */}
-      {locked && hint && (
-        <span className="build-model-tile__hint" aria-hidden="true">
-          {hint}
-        </span>
-      )}
+      {locked && hint && <LockHint hint={hint} />}
     </div>
   )
 }

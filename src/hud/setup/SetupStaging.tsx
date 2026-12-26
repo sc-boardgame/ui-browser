@@ -122,7 +122,7 @@
 import { useCallback, useEffect } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Modal } from '../common/Modal'
-import type { ModalPlacement } from '../common/Modal'
+import { STAGING_PANEL_PLACEMENT } from '../common/staging/stagingPlacement'
 import { StagingTile } from '../common/staging/StagingTile'
 import { useGameStore } from '../../state/gameStore'
 import {
@@ -190,34 +190,6 @@ const CLICK_TRAVEL_THRESHOLD_PX = 5
  *  therefore be one frozen module-level value applied OUTSIDE the selector — the same shape
  *  `live/liveReact.ts`'s own `EMPTY_ROSTER`/`EMPTY_CHOOSABLE_FACTIONS` constants use. */
 const NO_PLANETS_IN_HAND: readonly PlanetInHand[] = []
-
-/**
- * [maintainer] *"the staging area appears wider than it has to be"* (on every device), and *"on
- * mobile device the setup phase staging area appears too big"*.
- *
- * `width` was a flat `min(760px, 82vw)` — a fixed box regardless of what it held. The panel's
- * contents are a wrapping flex row of tiles, so a Setup step offering three planets rendered three
- * ~84px tiles inside a 760px frame: over half of it empty, centred on the screen, covering map the
- * player is about to drag onto.
- *
- * `fit-content` + a `maxWidth` cap is the same intent expressed correctly: as wide as the tiles
- * actually need, never wider than the old ceiling. The cap keeps the wrap behaviour identical for a
- * step that DOES offer many tiles — at that point `fit-content` resolves to the cap and the row
- * wraps exactly as before. Two fields rather than one because a single `width` cannot say
- * "shrink to content, but stop here"; `maxWidth` is additive on `ModalPlacement` and no other
- * caller passes it.
- *
- * The "too big on mobile" half is NOT here — it is the tile geometry itself (`SetupStaging.css`),
- * which was never swept for `--ui-scale`. Two different causes behind one report.
- */
-const SETUP_STAGING_PLACEMENT: ModalPlacement = {
-  top: 'var(--hud-safe-top)',
-  left: '50%',
-  transform: 'translateX(-50%)',
-  width: 'fit-content',
-  maxWidth: 'min(760px, 82vw)',
-  height: 'auto',
-}
 
 /** The drag's payload. `'setupPlanet'`/`'setupBase'` are Stream B's own (doc 03, milestone
  *  B.2); `'setupUnit'`/`'setupTransport'` are Stream C's (doc 05, milestone C.4); `'setupZAxis'` is
@@ -366,7 +338,7 @@ function RosterOrTransportTile({
       visuals={visuals}
       onPointerDown={onPointerDown}
     >
-      {placed && <span className="setup-staging__tile-badge">placed</span>}
+      {placed && <span className="setup-staging__tile-badge">Placed</span>}
     </SetupPieceTile>
   )
 }
@@ -396,15 +368,24 @@ function SetupZAxisTile({
       item={item}
       chip={{ kind: 'setupZAxis', id: 'zaxis', label: 'Z-Axis Route' }}
       modifier="zaxis"
-      label="Z-Axis Route"
+      label="Z-axis route"
       visuals={visuals}
       onPointerDown={onPointerDown}
     >
       <span className="setup-staging__tile-status">
-        {majorEnd ? 'Drag the 2nd end (click to cancel)' : 'Drag the 1st end'}
+        {majorEnd ? 'Drag the second end, or tap to cancel' : 'Drag the first end'}
       </span>
     </SetupPieceTile>
   )
+}
+
+function stagingTitle(items: readonly StagingItem[]): string {
+  const kinds = new Set(items.map((i) => i.kind))
+  if (kinds.has('unit') || kinds.has('transport')) return 'Drag your starting forces onto the map'
+  if (kinds.has('planet')) return kinds.has('base') ? 'Drag your base onto the map' : 'Drag a planet onto the map'
+  if (kinds.has('base')) return 'Drag your base onto the map'
+  if (kinds.has('zaxis')) return 'Drag the Z-axis route onto the map'
+  return 'Setup'
 }
 
 export function SetupStaging() {
@@ -654,14 +635,15 @@ export function SetupStaging() {
         // Genuine no-op — see this file's header for why the X button is inert here.
       }}
       ariaLabel="Setup — staging"
-      placement={SETUP_STAGING_PLACEMENT}
+      placement={STAGING_PANEL_PLACEMENT}
       dismissOnClickAway={false}
       dismissOnEscape={false}
+      showClose={false}
     >
       <div className={`setup-staging${awaitingOtherPlayer ? ' setup-staging--waiting' : ''}`}>
-        <h2 className="setup-staging__title">Staging</h2>
+        <h2 className="setup-staging__title">{stagingTitle(items)}</h2>
         {/* [Waiting veil] A SIBLING of the tile row, not a wrapper around it: the row keeps its own
-            layout (a wrapping flex row whose width the panel is sized to, `SETUP_STAGING_PLACEMENT`'s
+            layout (a wrapping flex row whose width the panel is sized to, `STAGING_PANEL_PLACEMENT`'s
             `fit-content`), and the veil is absolutely positioned over it by `SetupStaging.css`. A
             wrapper would have made the panel's width depend on the length of this sentence, so the
             whole staging area would visibly resize the moment it became somebody else's turn.
@@ -679,7 +661,7 @@ export function SetupStaging() {
           </div>
         )}
         <div className="setup-staging__tiles" aria-hidden={awaitingOtherPlayer || undefined}>
-          {items.length === 0 && <p className="setup-staging__hint">Nothing to place yet</p>}
+          {items.length === 0 && <p className="setup-staging__hint">Nothing to place yet.</p>}
           {items.map((item) => {
             if (item.kind === 'planet') {
               const chip: SetupDragChip = { kind: 'setupPlanet', id: item.uiId, label: item.label }

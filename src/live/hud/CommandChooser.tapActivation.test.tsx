@@ -56,8 +56,8 @@ vi.mock('../liveGestures', async () => {
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
-const MOVE = cmd({ '@type': 'PlaceOrder', planet: 'p1', type: 'MOBILIZE' })
-const BUILD = cmd({ '@type': 'PlaceOrder', planet: 'p1', type: 'BUILD' })
+const MOVE = cmd({ '@type': 'PlaceOrder', planet: 'p1', type: 'MOBILIZE', special: false })
+const BUILD = cmd({ '@type': 'PlaceOrder', planet: 'p1', type: 'BUILD', special: false })
 
 let host: HTMLDivElement
 let root: Root
@@ -70,7 +70,7 @@ function openChooserAt(candidates: Command[], x = 120, y = 200): void {
 }
 
 function rows(): HTMLButtonElement[] {
-  return [...host.querySelectorAll<HTMLButtonElement>('.live-chooser__row')]
+  return [...host.querySelectorAll<HTMLButtonElement>('.live-chooser__row:not(:disabled)')]
 }
 
 /** The compatibility click Blink synthesises for a tap that landed on the MAP: a real click count,
@@ -131,8 +131,8 @@ describe('the reported defect — one tap must not both open the chooser and pic
 
   it('the deliberate tap that follows DOES submit — and submits the row that was tapped', () => {
     openChooserAt([MOVE, BUILD])
-    compatibilityClickOn(rows()[0]!)
-    realClickOn(rows()[1]!)
+    compatibilityClickOn(rows()[1]!)
+    realClickOn(rows()[0]!)
 
     expect(submitChosen).toHaveBeenCalledTimes(1)
     expect(submitChosen).toHaveBeenCalledWith(BUILD)

@@ -16,10 +16,10 @@
   flex-direction: column;
   box-sizing: border-box;
   padding: var(--space-2);
-  background: rgba(11, 14, 20, 0.94);
-  border: 1px solid rgba(58, 208, 176, 0.35);
+  background: var(--plate);
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--shadow-pop);
   outline: none;
   /* Declared on the base so the placement-drag fade animates BOTH ways (out on drag start, back
      in on release) rather than only on the way out. */
@@ -45,7 +45,7 @@
    copying `24px`/`6px` — this file stays the single source of truth for the close button's
    geometry, so a future resize here can't quietly put a sibling control back underneath it. */
 .hud-modal {
-  --hud-modal-close-size: 24px;
+  --hud-modal-close-size: var(--tap);
   --hud-modal-close-inset: 6px;
 
   /* ── ⚠ THE MENU BUTTON'S CORNER — the general "the × is never under the hamburger" guarantee ──
@@ -125,11 +125,11 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  font-size: 18px;
+  font-size: 24px;
   line-height: 1;
-  color: #d6e2e0;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: var(--text-muted);
+  background: none;
+  border: 0;
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
@@ -137,7 +137,8 @@
 /* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
 @media (hover: hover) {
   .hud-modal__close:hover {
-    background: rgba(255, 255, 255, 0.14);
+    color: var(--text);
+    background: var(--plate-hover);
   }
 }
 

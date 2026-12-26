@@ -220,11 +220,9 @@
  * > never re-deriving a rule), just promoted from a test file into this one because the render site
  * > now needs the same selection, not merely a test proving it is possible.
  */
+import { focusSupportPosition } from './combatFocusLayout'
 import {
-  FRONTLINE_X,
-  rowZ,
-  sideSign,
-  SUPPORT_PITCH,
+  supportPosition,
   UNIT_SLOT_HALF,
   UNIT_SLOT_HALF_Z,
 } from './combatSceneLayout'
@@ -301,14 +299,15 @@ function prospectiveSupportSlot(table: CombatSlotTable, row: number, side: Comba
   const existing = table.slots.filter(
     (s) => s.row === row && s.side === side && s.kind === 'support',
   ).length
-  const sign = sideSign(side)
   return {
     id: `sk${row}-${side}-support-${existing}`,
     row,
     side,
     kind: 'support',
     index: existing,
-    position: [sign * (FRONTLINE_X + SUPPORT_PITCH * (existing + 1)), 0, rowZ(row, table.rowCount)],
+    position: table.focus
+      ? focusSupportPosition(side, existing + 1, existing)
+      : supportPosition(table, row, side, existing, existing),
     // Anisotropic, matching `combatSlots`' own `unitHalf` exactly (`combatSceneLayout.ts`'s THIRD
     // PASS) — a prospective slot's outline must have the same shape as the real one it previews, or
     // the candidate outline and the unit that lands in it visibly disagree.
@@ -456,6 +455,7 @@ export function candidateSlotsFor(
       if (acting === null) return []
       const candidates: CombatSlot[] = []
       for (let row = 0; row < table.rowCount; row++) {
+        if (table.focus && table.focus.row !== row) continue
         const prospective = prospectiveSupportSlot(table, row, acting)
         if (gate(payload.unitId, prospective)) candidates.push(prospective)
       }

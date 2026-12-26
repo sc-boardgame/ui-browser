@@ -62,6 +62,8 @@ import { useUiStore } from '../../state/uiStore'
 import { scaledPx, useUiScale } from '../../state/uiScale'
 import { Card } from '../common/Card'
 import { useBuildDrag } from './buildDragApi'
+import { LockHint } from './LockHint'
+import { onEnter } from '../common/pressable'
 import { ownTechnologyCardId } from './ownTechnologyCard'
 import { useHoldToDragPress } from '../common/dnd/useHoldToDragPress'
 
@@ -123,7 +125,7 @@ export function TechnologyTile({
    */
   technologyCardId?: CardId
 }) {
-  const { startDrag } = useBuildDrag()
+  const { startDrag, addToStaging } = useBuildDrag()
   const uiScale = useUiScale()
   // [reported live: a Queen of Blades player saw the Overmind's card face] An explicit `cardId`
   // (the Inventory page always has one) wins; otherwise resolve the bare `techName` within the
@@ -138,6 +140,14 @@ export function TechnologyTile({
   const catalog = useGameStore((s) => s.catalog)
   const cardIdForTech: CardId | undefined = cardId ?? ownTechnologyCardId(techName, faction, catalog)
 
+  const payload = {
+    kind: 'technology',
+    technologyId: techName,
+    technologyCardId,
+    label: techName,
+    color,
+    target: 'toStaging',
+  } as const
   // [live device defect — the report names THIS page: "in the inventory on the technology page,
   // scrolling is very difficult … if the swipe starts on a card, drag and drop is automatically
   // activated".] On a finger, the drag now waits for a hold AND THEN a move; a plain swipe scrolls
@@ -160,11 +170,7 @@ export function TechnologyTile({
     // field `<Card>` itself drives) rather than suppressing the enlarge entirely, so the
     // read-before-you-buy affordance survives.
     useUiStore.getState().setEnlargedCardId(null)
-    startDrag(
-      { kind: 'technology', technologyId: techName, technologyCardId, label: techName, color, target: 'toStaging' },
-      at.clientX,
-      at.clientY,
-    )
+    startDrag(payload, at.clientX, at.clientY)
   })
 
   const onPointerDown = (e: ReactPointerEvent) => {
@@ -178,9 +184,10 @@ export function TechnologyTile({
       role="button"
       tabIndex={locked ? -1 : 0}
       aria-disabled={locked || undefined}
-      aria-label={locked ? `${techName} — ${hint ?? 'not draggable'}`.trim() : `Drag ${techName} into the staging`}
+      aria-label={locked ? `${techName} — ${hint ?? 'not draggable'}`.trim() : `Add ${techName} to the staging`}
       title={locked ? (hint ? `${techName} — ${hint}` : techName) : techName}
       onPointerDown={locked ? undefined : onPointerDown}
+      onKeyDown={locked ? undefined : onEnter(() => addToStaging?.(payload))}
     >
       <div className="build-model-tile__canvas build-model-tile__canvas--card">
         {cardIdForTech !== undefined ? (
@@ -203,11 +210,7 @@ export function TechnologyTile({
       <span className="build-model-tile__label">{techName}</span>
       {/* [fix(hud): "requires X" text is hover-only] Same treatment as `ModelTile`/`ImageTile` —
           see either of their own comments on this block for the full rationale. */}
-      {locked && hint && (
-        <span className="build-model-tile__hint" aria-hidden="true">
-          {hint}
-        </span>
-      )}
+      {locked && hint && <LockHint hint={hint} />}
     </div>
   )
 }

@@ -1,0 +1,25 @@
+.combat-row-number {
+  display: block;
+  min-width: 20px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  color: var(--text);
+  background: var(--plate);
+  border-radius: var(--radius-sm);
+  font: 600 var(--fs-13) / 20px var(--font-display);
+  text-align: center;
+  user-select: none;
+}
+
+.combat-row-number--done {
+  color: var(--text-muted);
+  opacity: 0.8;
+}
+
+@media (max-height: 479.98px) {
+  .combat-row-number--tight {
+    min-width: 16px;
+    font-size: var(--fs-12);
+    line-height: 14px;
+  }
+}

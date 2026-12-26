@@ -118,8 +118,8 @@ function mount() {
 function row() {
   return container.querySelector('.event-card-tray')
 }
-function toggle() {
-  return container.querySelector<HTMLButtonElement>('.event-card-tray__toggle')
+function setHidden(hidden: boolean) {
+  act(() => useEventCardPlayStore.getState().setHidden(hidden))
 }
 function cardEls() {
   return container.querySelectorAll('.event-card-tray__card')
@@ -155,13 +155,12 @@ describe('<EventCardTray> — R1/R2/R3/R5/R6: absent outside PLAY_EVENT_CARDS', 
     expect(row()).toBeNull()
   })
 
-  it('renders at RegroupingFrame/PLAY_EVENT_CARDS: a row (>= 4 cards) with the toggle', () => {
+  it('renders at RegroupingFrame/PLAY_EVENT_CARDS: a row of cards', () => {
     goLive()
     useLiveStore.getState().setProjection(regroupingWireView(), {} as never)
     setLocalEventCards(CARD_IDS)
     mount()
     expect(row()).not.toBeNull()
-    expect(toggle()).not.toBeNull()
     expect(cardEls().length).toBe(CARD_IDS.length)
     expect(CARD_IDS.length).toBeGreaterThanOrEqual(4)
   })
@@ -257,51 +256,24 @@ describe('<EventCardTray> — the tray\'s selection is independent of uiStore.se
   })
 })
 
-describe('<EventCardTray> — R5/R6: the toggle', () => {
+describe('<EventCardTray> — hiding the cards', () => {
   beforeEach(() => {
     goLive()
     useLiveStore.getState().setProjection(regroupingWireView(), {} as never)
     setLocalEventCards(CARD_IDS)
   })
 
-  it('clicking the toggle hides the row but the toggle itself remains ("the toggle alone")', () => {
+  it('leaves the map free while the cards are hidden, and shows them again', () => {
     mount()
-    expect(cardEls().length).toBe(CARD_IDS.length)
-    act(() => {
-      toggle()?.click()
-    })
-    expect(useEventCardPlayStore.getState().trayHidden).toBe(true)
-    expect(toggle()).not.toBeNull()
+    setHidden(true)
     expect(cardEls().length).toBe(0)
-  })
-
-  it('clicking the toggle again shows the row', () => {
-    mount()
-    act(() => {
-      toggle()?.click()
-    })
-    act(() => {
-      toggle()?.click()
-    })
-    expect(useEventCardPlayStore.getState().trayHidden).toBe(false)
-    expect(cardEls().length).toBe(CARD_IDS.length)
-  })
-
-  it('R6: the toggle disappears once a card is selected, but the row (with the selected card) stays', () => {
-    mount()
-    act(() => {
-      cardEls()[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    })
-    expect(toggle()).toBeNull()
-    expect(row()).not.toBeNull()
+    setHidden(false)
     expect(cardEls().length).toBe(CARD_IDS.length)
   })
 
   it('trayHidden resets to false on a closed->open phase transition (a hide never leaks into the next round)', () => {
     mount()
-    act(() => {
-      toggle()?.click()
-    })
+    setHidden(true)
     expect(useEventCardPlayStore.getState().trayHidden).toBe(true)
 
     // Phase closes (a different step)...

@@ -106,18 +106,18 @@ describe('<RetreatPicker>', () => {
     // The viewer's three units in the battle area — never the opponent's, never one elsewhere.
     expect(rows()).toHaveLength(3)
     expect(rows().map((r) => r.checked)).toEqual([true, false, false])
-    expect(container.querySelector('.live-retreat__tally')!.textContent).toContain('1 unit(s)')
+    expect(container.querySelector('.live-retreat__tally')!.textContent).toBe('1 unit will retreat')
   })
 
   // Doc 03 §5, option 1: a static caution, always shown, computing nothing.
-  it('always shows the overflow caution and names the order as a priority', () => {
+  it('always shows the overflow caution and says who goes first', () => {
     act(() => {
       useLiveStore.getState().setProjection(battleView(), {} as never)
       useRetreatPickerStore.getState().open(offered)
     })
     const caution = container.querySelector('.live-retreat__caution')!.textContent!
     expect(caution).toMatch(/destroyed/i)
-    expect(caution).toMatch(/priority/i)
+    expect(caution).toMatch(/top of the list go first/)
     // No computed count anywhere — the number of doomed units is not knowable client-side.
     expect(caution).not.toMatch(/\d/)
   })
@@ -129,7 +129,7 @@ describe('<RetreatPicker>', () => {
     })
     // Tick the second unit (marine 1) as well.
     act(() => rows()[1]!.click())
-    expect(container.querySelector('.live-retreat__tally')!.textContent).toContain('2 unit(s)')
+    expect(container.querySelector('.live-retreat__tally')!.textContent).toBe('2 units will retreat')
 
     await act(async () => {
       button('Confirm').click()

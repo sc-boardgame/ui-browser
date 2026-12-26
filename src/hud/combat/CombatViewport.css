@@ -1,75 +1,10 @@
-/*
- * CombatViewport.css — the five-band grid and the shell's own chrome (doc 02 §2, §6.1).
- *
- * Milestone B.1. Every new custom property is declared on `.hud-combat` (the viewport root), NOT
- * on `:root` — scoping them here keeps the global token surface (`src/index.css`) untouched by a
- * prototype: nothing outside the viewport can accidentally depend on them, and deleting the feature
- * deletes the tokens. Values come from `combatLayout.ts` (`combatBandVars()`), written onto
- * `.hud-combat` inline by `<CombatViewport>`, so the whole vertical rhythm lives in one JS file:
- *
- *   --combat-header-h   --combat-staging-h   --combat-modules-h   --combat-hands-h
- *   --combat-panel-bg   --combat-ground      --combat-backdrop
- *
- * That is 7 tokens (A.4's CORRECTION to doc 02 §6.1's original count of 6 — see that section's own
- * correction block). This file adds none beyond it.
- *
- * `--combat-battlefield-min-h` is NOT one of them — band 3's floor is a plain literal, `120px`,
- * hand-mirrored below from `combatLayout.ts`'s `COMBAT_BATTLEFIELD_MIN_H_PX` (that module's own doc
- * comment names this file as the place it must be kept in sync by hand). `CombatChrome.tsx` also
- * applies it inline (imported straight from `combatLayout.ts`, not re-declared), so there is exactly
- * one number to keep in sync with this file's hand-written copy, not two.
- *
- * > **CORRECTION (Wave 2, W2.0 — item 7, doc 10 §2.7).** Bands 4 and 5 (`--modules`, `--hands`) no
- * > longer carry `background: var(--combat-panel-bg)` — the grey bottom bar the ask asks be removed,
- * > so the hands and the modules strip float over the scene instead of sitting on an opaque panel.
- * > Both band CONTAINERS are now `pointer-events: none` (their now-transparent empty area click-
- * > throughs to the canvas, band 3's existing pattern), with `pointer-events: auto` re-enabled on
- * > their own CONTENT wrapper (`.hud-combat-modules`, `.hud-combat-hands`) so the actual controls
- * > still receive pointer input. `--combat-panel-bg` itself is unchanged and still used by
- * > `CombatStagingArea.css` for the two staging panels, which item 7 does not touch. **H7: no band
- * > height and no band-3 flex/min-height rule changed** — see
- * > `docs/agents/tasks/iteration8/10-milestones-wave-2.md` §0/§2.7.
- *
- * > **CORRECTION (Iteration 14, floating-HUD task) — band 1 (`--header`) joins the same pattern.**
- * > Maintainer: *"remove the top bar [...] give the text [...] some background so it remains
- * > readable."* `.hud-combat__band--header` loses its `background: var(--combat-panel-bg)` the same
- * > way bands 4/5 did above, and gains the same `pointer-events: none`. The difference from item 7:
- * > `CombatHeader.tsx` has no dedicated CSS file (this file's own "what lives here" section, below,
- * > already said so before this task), so there is no `.hud-combat-header { pointer-events: auto }`
- * > rule to add here — the re-enable happens entirely in that component's own inline styles (its
- * > back button and both name chips each carry `pointerEvents: 'auto'`). Per-text readability is a
- * > small chip behind each of the title/two names (that component's own header has the full
- * > argument for why a chip and not a band-wide scrim), not a rule this file owns. **H7: `flex-basis:
- * > var(--combat-header-h)` is untouched — no band height moved.**
- *
- * ## What lives here vs. in each child's own CSS
- *
- * This file owns the SHELL: the full-screen `Modal` override, the band grid, and each band
- * CONTAINER's sizing (height / overflow / flex role). It does not own any band's internal content
- * styling — `CombatStagingArea.css` (B.6), `CombatModulesStrip.css` (C.4) and `CombatHands.css`
- * (C.3) each own their own band's insides. `CombatHeader.tsx` (B.2) has no dedicated CSS file in the
- * file-ownership map (doc 08 §3); its internal chrome is therefore expected to style itself inline
- * or via its own future file, appended INSIDE `.hud-combat__band--header` — this file only sizes
- * that band container, exactly as it does for every other band.
- */
-
-/* ---------------------------------------------------------------------------------------------
-   1. The Modal override — full-bleed, no panel chrome, raised above the HUD panels (doc 02 §3, §5)
-   --------------------------------------------------------------------------------------------- */
-
-/* Higher specificity than the base `.hud-modal` (Modal.css) is required to override its padding,
-   border and z-index — the same technique `.hud-modal--placement-drag` uses for its own overrides,
-   applied via `Modal`'s additive `className` prop so `Modal.tsx` itself stays feature-free. */
+/* The battle fills the window on `.hud-modal`'s portal and focus handling, without its panel look. */
 .hud-modal.hud-combat-modal {
   padding: 0;
   border: none;
   border-radius: 0;
   box-shadow: none;
-  /* Above the panels (`--z-hud-pop`) but below a blocking dialog (`--z-pop-blocking`) — doc 02 §5:
-     `<ConfirmModal/>` and `<LiveHud/>`'s toasts must both still float over this. */
   z-index: var(--z-pop-raised);
-  /* Placeholder fallback so there is never a flash of the page behind the modal before the canvas'
-     own clear colour (`COMBAT_SKY`, B.4) paints — the backdrop wall's own tint, not a new colour. */
   background: var(--combat-backdrop, #6e6157);
 }
 
@@ -80,45 +15,18 @@
   height: 100%;
 }
 
-/* ⭐ [The combat-hand unification task] A `.hud-combat-modal .hud-modal__close { z-index: 2 }` rule
-   lived here. It existed to REPAIR the shared `×`: `Modal.tsx` renders `.hud-modal__close` before
-   `.hud-modal__content`, both z-index:auto positioned children of the same stacking context, so by
-   CSS painting order the opaque `.hud-combat__band--header` painted straight over it and the button
-   was neither visible nor clickable. The maintainer has since asked for that button to be removed
-   outright (*"there is an unnecessary close button in the top right corner in the combat ui"*) —
-   `<CombatViewport>` now passes `showClose={false}` and `Modal` renders no `×` here at all, so
-   there is no longer an element for either this rule or the `--picking` `display: none` rule (§4)
-   to apply to. Both are deleted rather than left pointing at nothing. The exit path is unchanged
-   and is argued at the `showClose` call site: `CombatHeader`'s "Back to map", Escape, and the
-   terminal-latch "Leave combat area", all calling the same `combatStore.close()`. */
-
-/* ---------------------------------------------------------------------------------------------
-   2. The viewport root — full-bleed scene + chrome, stacked (doc 02 §1)
-   --------------------------------------------------------------------------------------------- */
-
 .hud-combat {
   position: absolute;
   inset: 0;
 }
 
-/* The one full-bleed `<Canvas>` (B.3's `CombatScene`), spanning all five bands (doc 02 §2's "the
-   canvas is full-bleed, not band-3-shaped"). `CombatScene` owns its own sizing; this rule is the
-   shell's half of the contract — it is what the canvas is stacked BELOW. */
 .hud-combat > canvas,
 .hud-combat__scene {
   position: absolute;
   inset: 0;
   z-index: 0;
-  /* Iteration 13, M3 (doc 02 §3's policy table, `04-milestones.md` §2 M3): the combat canvas owns
-     every unit/card drag inside it (CombatDragContext.tsx) — the browser must never claim a
-     gesture landing here as a page scroll. Property-only edit: M9 owns every other declaration in
-     this file (M3's ownership rule, `04-milestones.md` §2 M3's box). */
   touch-action: none;
 }
-
-/* ---------------------------------------------------------------------------------------------
-   3. The chrome — the pointer-events:none DOM overlay and its five-band column (doc 02 §1, §2)
-   --------------------------------------------------------------------------------------------- */
 
 .hud-combat__chrome {
   position: absolute;
@@ -129,108 +37,70 @@
   pointer-events: none;
 }
 
-.hud-combat__band {
-  flex: 0 0 auto;
-  box-sizing: border-box;
-  pointer-events: auto;
+.hud-combat__header {
+  flex: 0 0 var(--combat-header-h);
+}
+
+.hud-combat__main {
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
 }
 
-/* [Iteration 14, floating-HUD task] No `background` — the header floats over the scene, the same
-   item-7 click-through pattern `--modules`/`--hands` below already use: `pointer-events: none` on
-   the band container so its now-large empty stretch click/drag-throughs to the canvas, with
-   `CombatHeader.tsx`'s own elements (the back button, both name chips) re-enabling `auto` on
-   themselves — that component owns its own CSS as inline styles (no dedicated `CombatHeader.css`),
-   so there is nothing more for this rule to do. H7: `flex-basis` is untouched, no band height moved. */
-.hud-combat__band--header {
-  flex-basis: var(--combat-header-h);
-  pointer-events: none;
+.hud-combat__body {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
-/* [This task — maintainer: "the staging areas should disappear when all units are placed"]
-   `CombatStagingArea.tsx` now renders `null` for a side with nothing staged, so this band's 21vh can
-   be entirely empty for the rest of a battle. `pointer-events: none` is the consequence, and it is
-   the SAME item-7 click-through pattern `--header`/`--modules`/`--hands` above and below already
-   use: the band's empty stretch must click/drag-through to the full-bleed canvas beneath it, or it
-   would go on swallowing every click aimed at the farthest skirmish row (row 0 renders highest on
-   screen — squarely under this band) once the panels that justified `auto` are gone.
-   `.hud-combat-staging` re-enables `auto` on itself (`CombatStagingArea.css`), exactly as
-   `.hud-combat-modules`/`.hud-combat-hands` do for their own bands, so a panel that IS present keeps
-   its tiles/drag sources hit-testable as before.
-   H7: `flex-basis` is untouched — the band keeps its height whether or not it has content, because
-   `combatSceneLayout.ts`'s frozen camera fit is solved against this band column's geometry. */
-.hud-combat__band--staging {
-  flex-basis: var(--combat-staging-h);
-  pointer-events: none;
+.hud-combat__staging {
+  flex: 0 1 var(--combat-staging-h);
+  display: flex;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-2, 8px);
-  padding: var(--space-2, 8px);
+  gap: var(--space-2);
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 4px calc(var(--safe-right) + var(--hud-gap)) 0 calc(var(--safe-left) + var(--hud-gap));
 }
 
-/* Band 3 — the battlefield. `flex: 1` (the REMAINDER, doc 02 §2), not a fixed share, so it absorbs
-   an unusual viewport aspect. Genuinely empty in the DOM apart from the pan rail's own gutter —
-   `pointer-events: none` here lets a click pass straight through to the canvas beneath, matching
-   `.hud-overlay`'s own empty-centre convention on the map (doc 02 §2.1). */
-.hud-combat__band--battlefield {
-  flex: 1 1 auto;
-  min-height: 120px; /* COMBAT_BATTLEFIELD_MIN_H_PX — combatLayout.ts owns the number, this file
-                         mirrors it by hand (that module's own doc comment says so). */
-  pointer-events: none;
+.hud-combat--focus .hud-combat__staging {
+  flex-basis: auto;
+  max-height: var(--combat-staging-h);
+}
+
+.hud-combat__field {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
   align-items: flex-end;
   justify-content: center;
 }
 
-.hud-combat__pan-gutter {
-  pointer-events: auto;
-  width: 100%;
+/* The action bar decides the height, so the board above it moves up instead of being covered. */
+.hud-combat__hands {
+  position: relative;
+  flex: 0 0 auto;
   display: flex;
+  align-items: flex-end;
   justify-content: center;
+  box-sizing: border-box;
+  min-height: calc(var(--combat-hands-h) + 12px);
+  padding: 10px 0 calc(var(--safe-bottom) + var(--hud-gap));
 }
 
-/* Item 7 (doc 10 §2.7): no `background` — the modules strip floats over the scene. Empty area of
-   the band click-throughs to the canvas (`pointer-events: none`, band 3's own pattern); the actual
-   content re-enables `auto` on itself (`CombatModulesStrip.css`'s `.hud-combat-modules`). */
-.hud-combat__band--modules {
-  flex-basis: var(--combat-modules-h);
-  pointer-events: none;
-  justify-content: space-between;
-  gap: var(--space-2, 8px);
-  padding: var(--space-2, 8px);
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  /* The other player's hand is only a number here, so the action bar gets that corner. */
+  .hud-combat__hands {
+    min-height: calc(var(--safe-bottom) + 74px);
+    padding: 6px calc(var(--safe-right) + 20px + var(--combat-hand-w)) calc(var(--safe-bottom) + 6px)
+      calc(var(--safe-left) + var(--hud-gap));
+  }
 }
 
-/* Item 7 (doc 10 §2.7): no `background` — the hands float over the scene. Same click-through
-   pattern as `--modules` above; `CombatHands.css`'s `.hud-combat-hands` re-enables `auto`. */
-.hud-combat__band--hands {
-  flex-basis: var(--combat-hands-h);
-  pointer-events: none;
-}
-
-/* ---------------------------------------------------------------------------------------------
-   4. Destination-pick mode — the viewport HIDES, it never CLOSES (this task)
-   ---------------------------------------------------------------------------------------------
-   The maintainer's ask was that "Choose where to retreat" open the MAP. It cannot do that by
-   closing this viewport: `decideRetreat` ends in `concludeBattle` in the same call
-   (`BattleDecider.java:2431`), and `useCombatLifecycle`'s terminal latch only fires when a frame
-   leaves the wire while `combatStore.open` was already `true` — so a closed viewport would show the
-   player nothing at all about how his battle ended, on three of the five outcomes. See
-   `CombatViewport.tsx`'s "THE HIDE MECHANISM" section.
-
-   So `open` stays `true` and these three rules are the entire hiding. They are the shipped
-   `.hud-modal--placement-drag` recipe (`hud/common/Modal.css` — fade the panel back, stop it taking
-   input, so the 3D board behind it is usable) applied for a second reason, not a new mechanism.
-
-   `visibility: hidden` on `.hud-combat` is the LOAD-BEARING half, and `opacity: 0` would not do:
-   a `visibility: hidden` subtree is un-hit-testable regardless of any descendant's own
-   `pointer-events: auto` — and `.hud-combat__retreat`, `.hud-combat__commands`, `.hud-combat-hands`
-   and `.hud-combat-modules` all set exactly that. `pointer-events: none` on the panel is the other
-   half: the pop layer is already click-through (`PopLayer.css`) and `.hud-modal` is the only thing
-   in it that re-enables input, so neutralising the panel is what hands pointer events back to the
-   map canvas underneath.
-
-   Nothing here unmounts and nothing sets `display: none` — the `<Canvas>` keeps its GL context, its
-   loaded OBJs and its camera, for the same reason this file's header gives for never unmounting
-   `<MapViewport>` while combat is open. */
-
+/* While a retreat or a cloaked unit's destination is picked on the map, this window steps aside.
+   `visibility`, so the 3D scene does not have to be built again afterwards. */
 .hud-modal.hud-combat-modal--picking {
   pointer-events: none;
   background: none;

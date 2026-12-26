@@ -19,17 +19,6 @@
  * └───────────────────────────────────────────────────────────────────────┘
  * ```
  *
- * ## Why the geometry derivation is skipped while closed
- *
- * `combatSlots`/`combatCameraDistance`/`combatPanLimit` (`combatSceneLayout.ts`, A.3) derive the
- * battlefield's 3D geometry. There is no reason to run that derivation for a modal nobody can see,
- * so it is gated on `open` inside each `useMemo`'s BODY (the hooks themselves still run
- * unconditionally, every render, same order — the closed path never becomes a *conditional hook
- * call*, only a conditional computation). One consequence worth stating: this also means the closed
- * path never depends on A.3's implementation being present, which is what keeps this component
- * (and `HudOverlay`, which mounts it unconditionally) renderable throughout Wave 2 regardless of
- * A.3's own landing order.
- *
  * ## Mount point and layering (doc 02 §5)
  *
  * Mounted in `src/hud/HudOverlay.tsx` as a sibling after `<FactionPicker/>`, **inside**
@@ -207,7 +196,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { Modal } from '../common/Modal'
 import { useCombatStore } from '../../state/combatStore'
-import { combatLayoutInput } from '../../state/combatModel'
 import { CombatScene } from './CombatScene'
 import { CombatChrome } from './CombatChrome'
 import { CombatDragProvider } from './CombatDragContext'
@@ -225,7 +213,10 @@ import { combatRetreatOwed } from './combatRetreatOwed'
 // of the retreat one.
 import { CombatCloakWithdrawalPrompt, CombatCloakWithdrawalPickBar } from './CombatCloakWithdrawalPrompt'
 import { COMBAT_PLACEMENT, combatBandVars } from './combatLayout'
-import { combatSlots, combatCameraDistance, combatPanLimit } from './combatSceneLayout'
+import { combatSlots, combatPanLimit } from './combatSceneLayout'
+import { combatField } from './combatFocus'
+import { useCombatFocusStore } from './combatFocusStore'
+import { useFollowBattle } from './useCombatFocus'
 import type { CombatLayoutInput, CombatSlotTable } from './combatTypes'
 // [Iteration 9, milestone E.1, doc 02 §E.2] The live observer — see this file's header for why it
 // is mounted here, unconditionally, and why it must run while the viewport is closed.
@@ -246,10 +237,8 @@ import {
 import { isSpectator } from '../../state/combatModel'
 import './CombatViewport.css'
 
-/** The closed-viewport placeholder table — never fed to `combatSlots` (see the header's "why the
- *  geometry derivation is skipped while closed"). A plain literal, not `MIN_HALF_EXTENT`-derived:
- *  nothing renders it, so its exact shape only needs to satisfy the type. */
-const CLOSED_TABLE: CombatSlotTable = { slots: [], rowCount: 0, halfExtentX: 0 }
+/** Stands in for the battle while the viewport is closed. */
+const NO_BATTLE: CombatLayoutInput = { rowCount: 0, supportCounts: { viewer: [], opponent: [] } }
 
 /**
  * The live viewport aspect (width/height), read off `window` rather than R3F's `useThree` — this
@@ -334,23 +323,17 @@ export function CombatViewport() {
     if (!pickingCloakWithdrawal) endCloakWithdrawalPick()
   }, [pickingCloakWithdrawal])
 
-  // Doc 03 §3's `CombatLayoutInput` — rowCount plus each side's supporter count per row. Built from
-  // `combatModel.combatLayoutInput` (consolidated post-playtest onto A.1's `supportersBySide`) in a
-  // `useMemo`, never in a selector — it allocates, which is fine here and would NOT be fine read
-  // straight off a zustand selector (the exact H3 shape).
-  const layoutInput = useMemo<CombatLayoutInput>(() => combatLayoutInput(combat), [combat])
-
+  useFollowBattle()
+  const row = useCombatFocusStore((s) => s.row)
+  const stage = useCombatFocusStore((s) => s.stage)
   const table = useMemo<CombatSlotTable>(
-    () => (open ? combatSlots(layoutInput) : CLOSED_TABLE),
-    [open, layoutInput],
+    () => (open ? combatField(combat, row, stage, aspect) : combatSlots(NO_BATTLE, aspect)),
+    [open, combat, row, stage, aspect],
   )
-  const distance = useMemo(
-    () => (open ? combatCameraDistance(table.rowCount) : 0),
-    [open, table.rowCount],
-  )
+  const { distance } = table
   const panLimit = useMemo(
-    () => (open ? combatPanLimit(table.halfExtentX, aspect, distance) : 0),
-    [open, table.halfExtentX, aspect, distance],
+    () => (open && !table.focus ? combatPanLimit(table.halfExtentX, aspect, distance) : 0),
+    [open, table, aspect, distance],
   )
 
   if (!open) return null
@@ -383,7 +366,7 @@ export function CombatViewport() {
       // apply, and `combatStore.open` is untouched, which is what keeps the terminal latch armed.
       className={pickingDestination ? 'hud-combat-modal hud-combat-modal--picking' : 'hud-combat-modal'}
     >
-      <div className="hud-combat" style={combatBandVars() as CSSProperties}>
+      <div className={`hud-combat${table.focus ? ' hud-combat--focus' : ''}`} style={combatBandVars() as CSSProperties}>
         <CombatDragProvider>
           <CombatScene table={table} distance={distance} />
           <CombatChrome panLimit={panLimit} concluded={concluded} />
@@ -397,36 +380,6 @@ export function CombatViewport() {
             `null` by itself whenever no cloak withdrawal is on offer to this seat, in mock mode, and
             for a spectator. See `CombatCloakWithdrawalPrompt.tsx`'s own header. */}
         <CombatCloakWithdrawalPrompt />
-        {concluded && (
-          // The terminal latch's one visible consequence: an honest, modest statement that the
-          // battle has ended and everything below is its LAST held position — never a result. The
-          // real outcome (`BattleOutcome`, revealed cards, final attack/health) lives only on the
-          // event stream and is not available to project here (see `useCombatLifecycle`'s own
-          // CORRECTION) — showing one would be fabricating it, which this deliberately does not do.
-          // Styled inline rather than via `CombatViewport.css`: this task's owned-files list does
-          // not include that stylesheet, and a two-line banner does not need a shared class to earn
-          // its keep. `pointer-events: none` so it never steals the × button / Escape dismiss path.
-          <div
-            className="hud-combat__concluded-banner"
-            role="status"
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              zIndex: 5,
-              padding: '10px 16px',
-              textAlign: 'center',
-              background: 'rgba(12, 12, 16, 0.85)',
-              color: '#fff',
-              fontSize: '0.85rem',
-              letterSpacing: '0.02em',
-              pointerEvents: 'none',
-            }}
-          >
-            Battle concluded — showing the final position.
-          </div>
-        )}
       </div>
       {/* ⭐ [Retreat task] The retreat notice — mounted as a SIBLING of `.hud-combat`, deliberately
           OUTSIDE the subtree `hud-combat-modal--picking` hides. It inherits `CombatRetreatPickBar`'s

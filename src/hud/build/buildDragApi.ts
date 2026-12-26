@@ -48,6 +48,8 @@ export interface BuildDragPayload {
 export interface BuildDragApi {
   /** Begin a free-placement drag from a pointer-down at the given client coordinates. */
   startDrag: (payload: BuildDragPayload, clientX: number, clientY: number) => void
+  /** Puts the item into the staging without a drag, for a tap or the keyboard. */
+  addToStaging?: (payload: BuildDragPayload) => void
 }
 
 export const BuildDragContext = createContext<BuildDragApi | null>(null)

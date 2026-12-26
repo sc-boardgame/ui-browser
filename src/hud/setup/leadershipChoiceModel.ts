@@ -39,11 +39,9 @@ export interface LeadershipChoiceCardModel extends LeadershipCardModel {
 
 /** The hints, spelled once so the component and its tests read the SAME strings (the
  *  `setupTurn.ts` `WAITING_FOR_OTHER_PLAYER` convention). */
-export const HINT_TOKEN_SPLIT =
-  'Choose how its resource tokens split between mineral and gas beside the Commit button, then commit.'
-export const HINT_OPTIONAL_POWERS =
-  'Its powers are optional — set them beside the Commit button, or commit as is to decline them.'
-export const HINT_CHOOSE_TARGET = 'Choose its target beside the Commit button, then commit.'
+export const HINT_TOKEN_SPLIT = 'Split its resource tokens between minerals and gas, then confirm.'
+export const HINT_OPTIONAL_POWERS = 'Its powers are optional. Set them above, or confirm without them.'
+export const HINT_CHOOSE_TARGET = 'Choose its target above, then confirm.'
 export const HINT_NOT_OFFERED = 'Not offered by the server right now.'
 
 export function leadershipChoiceCards(

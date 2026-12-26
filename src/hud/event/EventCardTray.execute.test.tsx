@@ -136,6 +136,10 @@ function mount() {
 }
 
 /** A real press: `pointerdown` (what the tray's click-away listens for) and then `click`. */
+function playButton() {
+  return container.querySelector<HTMLButtonElement>('.live-commands__row--primary')
+}
+
 function press(el: HTMLElement) {
   act(() => {
     el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
@@ -150,7 +154,7 @@ describe('executing an event card is a real pointer gesture, not just a click ha
     const offered = seedSelected()
     mount()
 
-    const button = container.querySelector<HTMLButtonElement>('.live-commands__row')
+    const button = playButton()
     expect(button).not.toBeNull()
     press(button!)
 
@@ -163,7 +167,7 @@ describe('executing an event card is a real pointer gesture, not just a click ha
     seedSelected()
     mount()
 
-    const button = container.querySelector<HTMLButtonElement>('.live-commands__row')!
+    const button = playButton()!
     act(() => {
       button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     })
@@ -221,37 +225,32 @@ describe('executing an event card is a real pointer gesture, not just a click ha
   })
 })
 
-describe("the show/hide toggle's position does not depend on the card row", () => {
-  it('the toggle is a direct child of the tray frame, not of the card stack', () => {
-    // The defect was pure layout: toggle and row were siblings in one centred flex COLUMN, so the
-    // toggle slid whenever the row's height changed and re-centred when the row was hidden. They
-    // are now independently positioned, which this pins structurally — the toggle must never be
-    // inside `.event-card-tray__stack`, whose own transform is what moves with the cards.
+describe('the button that moves the cards out of the way of the map', () => {
+  function mapToggle() {
+    return container.querySelector<HTMLButtonElement>('.live-commands__map-toggle')
+  }
+
+  beforeEach(() => {
     useLiveStore.getState().setProjection(regroupingWireView(), {} as never)
     useLiveStore.getState().setLegal([], 1, 'p1')
     useGameStore.setState((s) => ({ localPlayer: { ...s.localPlayer, eventCardsInHand: [UI_ID] } }))
-    mount()
-
-    const frame = container.querySelector('.event-card-tray')!
-    const toggle = container.querySelector('.event-card-tray__toggle')!
-    const stack = container.querySelector('.event-card-tray__stack')!
-    expect(toggle.parentElement).toBe(frame)
-    expect(stack.contains(toggle)).toBe(false)
-    expect(stack.querySelector('.event-card-tray__row')).not.toBeNull()
   })
 
-  it('hiding the row leaves the toggle mounted in the same place in the tree', () => {
-    useLiveStore.getState().setProjection(regroupingWireView(), {} as never)
-    useLiveStore.getState().setLegal([], 1, 'p1')
-    useGameStore.setState((s) => ({ localPlayer: { ...s.localPlayer, eventCardsInHand: [UI_ID] } }))
+  it('hides the cards, stays where it was, and brings them back', () => {
     mount()
+    expect(mapToggle()!.textContent).toBe('Look at the map')
+    press(mapToggle()!)
+    expect(container.querySelector('.event-card-tray__card')).toBeNull()
+    expect(mapToggle()!.textContent).toBe('Show cards')
+    expect(mapToggle()!.getAttribute('aria-expanded')).toBe('false')
+    press(mapToggle()!)
+    expect(container.querySelector('.event-card-tray__card')).not.toBeNull()
+  })
 
-    act(() => {
-      useEventCardPlayStore.getState().setHidden(true)
-    })
-
-    expect(container.querySelector('.event-card-tray__stack')).toBeNull()
-    const toggle = container.querySelector('.event-card-tray__toggle')!
-    expect(toggle.parentElement).toBe(container.querySelector('.event-card-tray'))
+  it('makes room for the card’s own buttons once a card is chosen', () => {
+    mount()
+    act(() => useEventCardPlayStore.getState().select(UI_ID))
+    expect(mapToggle()).toBeNull()
+    expect(container.querySelector('.event-card-tray__card--selected')).not.toBeNull()
   })
 })

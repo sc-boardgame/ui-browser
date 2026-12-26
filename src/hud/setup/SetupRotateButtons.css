@@ -14,7 +14,7 @@
  */
 .setup-rotate-buttons {
   position: fixed;
-  left: calc(var(--rail-w) + var(--space-2));
+  left: calc(var(--hud-gap) + var(--rail-w) + var(--inplay-toggle-w) + var(--space-2));
   bottom: var(--hud-safe-bottom);
   z-index: var(--z-hud-pop);
   display: flex;
@@ -23,13 +23,13 @@
 }
 
 .setup-rotate-buttons__btn {
-  width: calc(36px * var(--ui-scale));
-  height: calc(36px * var(--ui-scale));
+  width: var(--tap);
+  height: var(--tap);
   border-radius: var(--radius-md);
-  border: 1px solid var(--panel-accent);
-  background: var(--chrome-bg);
-  color: var(--panel-accent);
-  font-size: calc(20px * var(--ui-scale));
+  border: 1px solid var(--line-strong);
+  background: var(--plate);
+  color: var(--text);
+  font-size: var(--fs-20);
   line-height: 1;
   display: flex;
   align-items: center;
@@ -46,8 +46,6 @@
 .setup-rotate-buttons__btn:disabled {
   cursor: default;
   opacity: 0.4;
-  border-color: var(--chrome-bg-alt);
-  color: var(--chrome-bg-alt);
 }
 
 /* ── Touch targets (maintainer, live device): *"on mobile, during planet placement, make the planet

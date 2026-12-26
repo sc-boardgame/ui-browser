@@ -11,6 +11,7 @@
  * see that component's header for what it shows and why the same component serves both
  * this rail and the bottom-left corner.
  */
+import { useBuildStore } from '../build/buildStore'
 import { useGameStore } from '../../state/gameStore'
 import { selectOpponents } from '../common/opponents'
 import { PlayerCard } from './PlayerCard'
@@ -20,19 +21,12 @@ import './LeftRail.css'
 export function LeftRail() {
   const players = useGameStore((s) => s.players)
   const localPlayerId = useGameStore((s) => s.localPlayerId)
+  const buildOpen = useBuildStore((s) => s.open)
   const opponents = selectOpponents(players, localPlayerId)
 
   return (
-    // `--rail-count` is the one input the rail's card-fitting arithmetic cannot get from CSS: how
-    // many cards are about to stack in this column. `LeftRail.css` uses it to shrink the cards just
-    // enough that all of them fit without scrolling — the maintainer's "up to 5 players" case. See
-    // that file's `--rail-fit-card-w` block.
-    <div
-      className="hud-left-rail"
-      aria-label="Opponents"
-      style={{ ['--rail-count' as string]: Math.max(1, opponents.length) }}
-    >
-      {/* Each card sits in a seat with its in-play tab beside it (`hud/inplay/PlayerInPlayPanel.tsx`). */}
+    // The Build screen's Resources panel lies over the rail; hiding it keeps card edges from showing.
+    <div className="hud-left-rail" aria-label="Opponents" style={buildOpen ? { visibility: 'hidden' } : undefined}>
       {opponents.map((player) => (
         <PlayerSeat key={player.id} player={player}>
           <PlayerCard player={player} />

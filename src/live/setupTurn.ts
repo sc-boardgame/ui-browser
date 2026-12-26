@@ -120,7 +120,7 @@ export function setupAwaitingOtherPlayer(step: SetupStep, legal: readonly Comman
  *
  *  Says "other player", never a name: this module cannot know whose turn it is (see the header),
  *  and inventing a name would be the client-side guess the whole module exists to avoid. */
-export const WAITING_FOR_OTHER_PLAYER = 'Waiting for other player...'
+export const WAITING_FOR_OTHER_PLAYER = 'Waiting for another player'
 
 /**
  * ## The one case where "waiting" is a LIE, and what is said instead

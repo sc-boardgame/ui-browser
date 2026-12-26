@@ -45,6 +45,9 @@ import type {
   CombatUnit,
 } from './combatTypes'
 
+/** An aspect wide enough that nothing has to move closer together. */
+const ROOMY = 8
+
 const ATTACKER = 'p-attacker'
 const DEFENDER = 'p-defender'
 
@@ -129,7 +132,7 @@ function tableFor(s: CombatState): CombatSlotTable {
     supportCounts.viewer.push(bySide.viewer.length)
     supportCounts.opponent.push(bySide.opponent.length)
   }
-  return combatSlots({ rowCount, supportCounts })
+  return combatSlots({ rowCount, supportCounts }, ROOMY)
 }
 
 /**
@@ -814,7 +817,7 @@ describe('degrades rather than throws', () => {
     const s = state()
     act(() => useCombatStore.setState(s))
     seedLive([target(0, DEF_SUP_A)])
-    expect(() => mount({ slots: [], rowCount: 0, halfExtentX: 2 })).not.toThrow()
+    expect(() => mount(combatSlots({ rowCount: 0, supportCounts: { viewer: [], opponent: [] } }, ROOMY))).not.toThrow()
     expect(container.innerHTML).toBe('')
   })
 })

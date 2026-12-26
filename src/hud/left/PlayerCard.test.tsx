@@ -59,19 +59,19 @@ function chipValue(card: Element, kind: string): string | null {
   return card.querySelector(`.player-card__chip--${kind} .player-card__chip-value`)?.textContent ?? null
 }
 
-function chipCorner(card: Element, kind: string): string | null {
-  return card.querySelector(`.player-card__chip--${kind} .player-card__chip-corner`)?.textContent ?? null
+function chipSub(card: Element, kind: string): string | null {
+  return card.querySelector(`.player-card__chip--${kind} .player-card__chip-sub`)?.textContent ?? null
 }
 
 describe('PlayerCard — the maintainer\'s spec, slot by slot', () => {
-  it('top-left is the hero art, top-middle the conquest token with the live count over it', () => {
+  it('the head shows the hero art, and the conquest token beside its count', () => {
     const card = render(ARCTURUS)
     expect(card.querySelector('.player-card__hero-art')?.getAttribute('src')).toBe(ARCTURUS.heroArt)
-    expect(card.querySelector('.player-card__conquest-art')?.getAttribute('src')).toBe(CONQUEST_POINT_ART)
+    expect(card.querySelector('.player-card__conquest img')?.getAttribute('src')).toBe(CONQUEST_POINT_ART)
     expect(card.querySelector('.player-card__conquest-value')?.textContent).toBe('4')
   })
 
-  it('the player name renders below the top row', () => {
+  it('the player name is in the head', () => {
     expect(render(ARCTURUS).querySelector('.player-card__name')?.textContent).toBe('Arcturus Mengsk')
   })
 
@@ -94,16 +94,16 @@ describe('PlayerCard — the maintainer\'s spec, slot by slot', () => {
     expect(chipValue(card, 'event')).toBe('2')
   })
 
-  it('the mineral and gas chips carry a +N force-mine corner badge', () => {
+  it('the mineral and gas chips say how much force mining could add', () => {
     const card = render(ARCTURUS)
-    expect(chipCorner(card, 'crystal')).toBe('+3')
-    expect(chipCorner(card, 'gas')).toBe('+2')
+    expect(chipSub(card, 'crystal')).toBe('+3')
+    expect(chipSub(card, 'gas')).toBe('+2')
   })
 
-  it('a chip with nothing extra to force mine has NO corner badge — a +0 is noise, not information', () => {
+  it('a chip with nothing extra to force mine says nothing, instead of +0', () => {
     const card = render(RAYNOR)
-    expect(chipCorner(card, 'crystal')).toBeNull()
-    expect(chipCorner(card, 'gas')).toBeNull()
+    expect(chipSub(card, 'crystal')).toBeNull()
+    expect(chipSub(card, 'gas')).toBeNull()
   })
 
   it('the combat chip shows THIS leader\'s own card back; the event chip the shared event-deck back', () => {
@@ -124,19 +124,13 @@ describe('PlayerCard — the maintainer\'s spec, slot by slot', () => {
     }
   })
 
-  it('the worker chip carries the unavailable-worker count as its leading corner number', () => {
-    const card = render(ARCTURUS) // workersAvailable 3, workersUnavailable 2
+  it('the worker chip counts the available workers out of all of them', () => {
+    const card = render(ARCTURUS) // 3 available, 2 not
     expect(chipValue(card, 'workers')).toBe('3')
-    expect(
-      card.querySelector('.player-card__chip--workers .player-card__chip-corner--leading')?.textContent,
-    ).toBe('2')
-  })
-
-  it('that corner shows a real 0 — unlike the resource chips\' `+N`, "nothing committed yet" is information', () => {
-    const card = render(RAYNOR) // workersUnavailable 0
-    expect(
-      card.querySelector('.player-card__chip--workers .player-card__chip-corner--leading')?.textContent,
-    ).toBe('0')
+    expect(chipSub(card, 'workers')).toBe('/5')
+    expect(card.querySelector('.player-card__chip--workers')!.getAttribute('title')).toBe(
+      'Workers available (2 unavailable)',
+    )
   })
 
   it('the module row draws one field per printed module space, with an icon on each bought module', () => {
@@ -210,7 +204,7 @@ describe('PlayerCard — the orders badge is Planning-Phase-only', () => {
     act(() => useGameStore.setState({ phase: 'PLANNING' }))
     const card = render(KERRIGAN)
     expect(card.querySelector('.player-card__orders-value')?.textContent).toBe('4')
-    expect(card.querySelector('.player-card__orders-art')?.getAttribute('src')).toBe(
+    expect(card.querySelector('.player-card__orders img')?.getAttribute('src')).toBe(
       orderTokenBackArt('queenofblades'),
     )
   })
@@ -240,11 +234,11 @@ describe('PlayerCard — honest absence', () => {
     }
   })
 
-  it('and no corner numbers at all, three unbuilt building slots, and every module field empty', () => {
+  it('and no second numbers at all, three unbuilt building slots, and every module field empty', () => {
     const card = render(bare)
     // Both kinds: no `+N` force-mine badge (the view carried no `resources`), and no leading
     // unavailable-worker number either (it carried no `workersUnavailable`) — absent is absent.
-    expect(card.querySelector('.player-card__chip-corner')).toBeNull()
+    expect(card.querySelector('.player-card__chip-sub')).toBeNull()
     // The three tracks are a property of the RACE, not of this player's progress, so they render
     // even for a summary carrying no `buildingLevels` at all — all three simply read as unbuilt.
     const tiles = [...card.querySelectorAll('.player-card__building')]
@@ -278,19 +272,18 @@ describe('PlayerCard — one component, two placements', () => {
 
   // Maintainer's ask: "the player card whose turn it currently is should be marked somehow... maybe
   // also a small label 'Their turn' in the border".
-  it('the active player gets a turn label; nobody else has one', () => {
-    expect(render(KERRIGAN).querySelector('.player-card__turn')).toBeNull()
-    expect(render({ ...KERRIGAN, isActive: true }).querySelector('.player-card__turn')?.textContent).toBe('Their turn')
+  it('says whose turn it is', () => {
+    const status = (card: Element) => card.querySelector('.player-card__status')?.textContent
+    expect(status(render(KERRIGAN))).not.toMatch(/turn/)
+    expect(status(render({ ...KERRIGAN, isActive: true }))).toBe('Their turn')
+    expect(status(render({ ...ARCTURUS, isActive: true }, 'local'))).toBe('Your turn')
   })
 
-  it("but the viewer's OWN card says 'Your turn' — the one string on this card that depends on who is looking", () => {
-    const own = render({ ...ARCTURUS, isActive: true }, 'local')
-    expect(own.querySelector('.player-card__turn')?.textContent).toBe('Your turn')
-  })
-
-  it("the label's accessible name always identifies WHOSE turn, even where the visible text says 'Their'", () => {
-    const rail = render({ ...KERRIGAN, isActive: true })
-    expect(rail.querySelector('.player-card__turn')?.getAttribute('aria-label')).toBe("Queen of Blades's turn")
+  it('and, while planning, how many orders are left to place', () => {
+    act(() => useGameStore.setState({ phase: 'PLANNING' }))
+    const status = (card: Element) => card.querySelector('.player-card__status')?.textContent
+    expect(status(render(KERRIGAN))).toBe('4 orders left')
+    expect(status(render({ ...ARCTURUS, isActive: true }, 'local'))).toBe('Your turn, 2 orders')
   })
 
   // Maintainer's ask: "remove the inventory button — instead pressing the own player card should

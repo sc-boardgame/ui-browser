@@ -31,7 +31,7 @@ import { DEFEND_ORDER_COIN_DIAMETER, DEFEND_ORDER_COIN_SCALE, GUARD_TOKEN_SIZE }
 import { GuardTokenMarker } from '../../scene/map/tokens/GuardTokenMarker'
 import { OwedTokenPanel } from './OwedTokenPanel'
 import { beginOwedTokenDrag } from './owedTokenDrag'
-import { defendMoveUnitsStagingHint, defendOrderStagingHint } from './owedTokenStagingCopy'
+import { DEFEND_MOVE_UNITS_HINT, DEFEND_ORDER_HINT, defendOrderTitle } from './owedTokenStagingCopy'
 
 const DEFEND_LABEL = 'Defend order'
 const GUARD_LABEL = 'Guard token'
@@ -60,7 +60,8 @@ function DefendCoinTile() {
   return (
     <OwedTokenPanel
       ariaLabel="Defend order — staging"
-      hint={defendOrderStagingHint(liveDefendOrderPlanetName(planet))}
+      title={defendOrderTitle(liveDefendOrderPlanetName(planet))}
+      hint={DEFEND_ORDER_HINT}
       label={DEFEND_LABEL}
       tileAriaLabel="Drag your Defend order token onto a highlighted area on the map"
       camera={DEFEND_CAMERA}
@@ -75,7 +76,8 @@ function DefendMoveUnitsTile({ planetName }: { planetName: string }) {
   return (
     <OwedTokenPanel
       ariaLabel="Defend order — staging"
-      hint={defendMoveUnitsStagingHint(planetName)}
+      title={defendOrderTitle(planetName)}
+      hint={DEFEND_MOVE_UNITS_HINT}
       label={GUARD_LABEL}
       tileAriaLabel="The guard token, placed on your defended area when you press Done"
       camera={GUARD_CAMERA}

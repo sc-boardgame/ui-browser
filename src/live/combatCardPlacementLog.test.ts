@@ -297,7 +297,10 @@ const LIVE_ROOT = dirname(fileURLToPath(import.meta.url))
 const SRC_ROOT = resolve(LIVE_ROOT, '..')
 const MODULE_PATH = join(LIVE_ROOT, 'combatCardPlacementLog.ts')
 /** The ONE legitimate consumer: the renderer, and only to feed `combatCardFace()`'s `placed`. */
-const THE_ONLY_CONSUMER = join(SRC_ROOT, 'hud', 'combat', 'CombatCardSlots.tsx')
+/** What draws the battle: the board, its numbers and the cards on the battlefield. */
+const CONSUMERS = ['CombatCardSlots.tsx', 'combatBoardModel.ts', 'useCombatBoard.ts', 'useCombatFocus.ts'].map(
+  (file) => join(SRC_ROOT, 'hud', 'combat', file),
+)
 
 function collectSources(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -323,10 +326,10 @@ describe('⚠⚠ THE GUARD — the placement log is a READ-ONLY DISPLAY path, ne
   it('finds sources to scan (guards the guard)', () => {
     expect(sources.length).toBeGreaterThan(100)
     expect(sources).toContain(MODULE_PATH)
-    expect(sources).toContain(THE_ONLY_CONSUMER)
+    for (const file of CONSUMERS) expect(sources).toContain(file)
   })
 
-  it('⭐ is imported by EXACTLY ONE non-test source: the renderer', () => {
+  it('⭐ is only imported by what draws the battle', () => {
     const importers = sources.filter((file) => {
       if (file === MODULE_PATH) return false
       return importSpecifiers(readFileSync(file, 'utf8')).some(
@@ -334,9 +337,9 @@ describe('⚠⚠ THE GUARD — the placement log is a READ-ONLY DISPLAY path, ne
       )
     })
     expect(
-      importers.map((f) => relative(SRC_ROOT, f)),
+      importers.map((f) => relative(SRC_ROOT, f)).sort(),
       'the placement log may feed the renderer and NOTHING else',
-    ).toEqual([relative(SRC_ROOT, THE_ONLY_CONSUMER)])
+    ).toEqual(CONSUMERS.map((f) => relative(SRC_ROOT, f)).sort())
   })
 
   it('⭐ specifically: no store, projection, gate, gesture or command builder imports it', () => {

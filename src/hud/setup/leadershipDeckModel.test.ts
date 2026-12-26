@@ -172,7 +172,9 @@ describe('leadershipDeck', () => {
 describe('forcesLine — the caption under a card', () => {
   it('lists the grouped roster, then workers and transports, pluralised', () => {
     const [covert] = leadershipDeck(CATALOG, 'RAYNOR', 'I')!
-    expect(forcesLine(covert!)).toBe('3× Marine · 2× Firebat · 7 workers · 1 transport')
+    expect(forcesLine(covert!)).toBe(
+      '3×\u00a0Marine · 2×\u00a0Firebat · 7\u00a0workers · 1\u00a0transport',
+    )
   })
 
   it('is undefined for a card with no printed roster (Stage II/III)', () => {

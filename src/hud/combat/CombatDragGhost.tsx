@@ -125,7 +125,7 @@
  * lifted by the identical amount, so the card never visibly changes height across pickup → drag →
  * drop.
  */
-import { useMemo, useRef } from 'react'
+import { useRef } from 'react'
 import { Group } from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { UnitModel } from '../../scene/map/tokens/UnitModel'
@@ -134,26 +134,23 @@ import { CardMarker } from '../common/CardMarker'
 import { useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { makeHeroTokenArtOf } from '../../state/factions'
-import { actingSide, canDropUnitOn, combatLayoutInput } from '../../state/combatModel'
+import { actingSide, canDropUnitOn } from '../../state/combatModel'
 import { useCombatDragStore } from './combatDragStore'
 import { getCombatPointer } from './combatDragPointer'
-import { getCombatPanX } from './combatPan'
+import { combatGroundAt, combatSnapRadius } from './combatFocus'
 import {
   CARD_W,
-  combatGroundPoint,
-  combatSlots,
-  COMBAT_SNAP_RADIUS,
   COMBAT_UNIT_SCALE,
   nearestSlot,
 } from './combatSceneLayout'
 import { CARD_PLANE_LIFT, cardSpin } from './combatCardGeometry'
 import { candidateSlotsFor } from './combatDrop'
 import type { CombatDropGate } from './combatDrop'
+import type { CombatSlotTable } from './combatTypes'
 import { combatAcceptsUnitDrop, liveModeActive } from '../../live/liveGestures'
 
 export interface CombatDragGhostProps {
-  /** `combatCameraDistance(rowCount)` — the inverse projection's second camera parameter. */
-  distance: number
+  table: CombatSlotTable
 }
 
 /** Defensive fallback for `unitModelFor`'s required `race` parameter, exercised only if the
@@ -162,7 +159,7 @@ export interface CombatDragGhostProps {
  *  a guessed literal beats a thrown error (doc 03 §3.4's TOTAL philosophy, applied to store data). */
 const FALLBACK_RACE = 'terran'
 
-export function CombatDragGhost({ distance }: CombatDragGhostProps) {
+export function CombatDragGhost({ table }: CombatDragGhostProps) {
   const dragging = useCombatDragStore((s) => s.dragging)
   const payload = useCombatDragStore((s) => s.payload)
   const setHoveredSlotId = useCombatDragStore((s) => s.setHoveredSlotId)
@@ -175,7 +172,6 @@ export function CombatDragGhost({ distance }: CombatDragGhostProps) {
   // header).
   const combat = useCombatStore()
   const players = useGameStore((s) => s.players)
-  const size = useThree((s) => s.size)
   const gl = useThree((s) => s.gl)
 
   // Constructed once, independent of whichever renderer mounts it — see this file's header for why
@@ -184,16 +180,17 @@ export function CombatDragGhost({ distance }: CombatDragGhostProps) {
   if (groupRef.current === null) groupRef.current = new Group()
   const ghostGroup = groupRef.current
 
-  const table = useMemo(() => combatSlots(combatLayoutInput(combat)), [combat])
-
   useFrame(() => {
     if (!payload) return
     const rect = gl.domElement.getBoundingClientRect()
     const pointer = getCombatPointer()
-    const x = (pointer.clientX - rect.left) / Math.max(1, rect.width)
-    const y = (pointer.clientY - rect.top) / Math.max(1, rect.height)
-    const aspect = size.width / Math.max(1, size.height)
-    const ground = combatGroundPoint(x, y, aspect, getCombatPanX(), distance)
+    const ground = combatGroundAt(
+      table,
+      pointer.clientX - rect.left,
+      pointer.clientY - rect.top,
+      rect.width,
+      rect.height,
+    )
     // A card ghost is a flat, ground-lying quad (see this file's header) — lift it off y=0 the same
     // way a PLACED card already is (item 6), so it never z-fights `CombatBackdrop`'s ground mesh. A
     // unit ghost is a standing model and stays at y=0, unchanged from part one.
@@ -214,7 +211,7 @@ export function CombatDragGhost({ distance }: CombatDragGhostProps) {
       ? combatAcceptsUnitDrop
       : (u, s) => canDropUnitOn(state, u, s)
     const candidates = candidateSlotsFor(payload, table, state, gate)
-    const hit = nearestSlot({ x: ground[0], z: ground[2] }, candidates, COMBAT_SNAP_RADIUS)
+    const hit = nearestSlot({ x: ground[0], z: ground[2] }, candidates, combatSnapRadius(table))
     setHoveredSlotId(hit ? hit.id : null)
   })
 

@@ -144,8 +144,8 @@ describe('the table itself', () => {
 describe('the copy', () => {
   // Names no player: this module cannot know whose turn it is (see its header), and a name here
   // would be exactly the client-side guess it exists to avoid.
-  it('says "other player", never a specific one', () => {
-    expect(WAITING_FOR_OTHER_PLAYER).toBe('Waiting for other player...')
+  it('says "another player", never a specific one', () => {
+    expect(WAITING_FOR_OTHER_PLAYER).toBe('Waiting for another player')
   })
 })
 

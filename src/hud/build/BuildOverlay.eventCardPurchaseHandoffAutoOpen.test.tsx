@@ -180,8 +180,8 @@ describe('<BuildOverlay> + <CommandsArea> — the purchase handoff opens itself 
 
     expect(useBuildStore.getState().open).toBe(true)
     expect(container.querySelector('.build-modal')).not.toBeNull()
-    // ...and no button rendered in the bar to have pressed in the first place.
-    expect(container.querySelectorAll('.live-commands__row')).toHaveLength(0)
+    // The bar offers only the way back.
+    expect([...container.querySelectorAll('.live-commands__row')].map((r) => r.textContent)).toEqual(['Back'])
   })
 
   it('cancelling the overlay does not immediately reopen it — the hazard this milestone names by name', () => {
@@ -248,7 +248,7 @@ describe('<BuildOverlay> + <CommandsArea> — the purchase handoff opens itself 
     render()
 
     expect(useBuildStore.getState().open).toBe(true)
-    expect(container.querySelectorAll('.live-commands__row')).toHaveLength(0)
+    expect([...container.querySelectorAll('.live-commands__row')].map((r) => r.textContent)).toEqual(['Back'])
   })
 
   it('ordinary purchases are unaffected: the manual open path (no event card selected) still works, untouched', () => {

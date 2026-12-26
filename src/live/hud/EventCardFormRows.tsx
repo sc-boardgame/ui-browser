@@ -91,7 +91,7 @@ function ConfirmRow({
   return (
     <button
       type="button"
-      className="live-commands__row event-card-options__confirm"
+      className="live-commands__row live-commands__row--primary event-card-options__confirm"
       disabled={command === null}
       onClick={() => {
         if (command) void submitEventCardOption(command)
@@ -133,7 +133,7 @@ export function RelocateUnitsFormRows({ form }: { form: RelocateUnitsForm }) {
         </button>
       )}
       <div className="event-card-form__label">
-        Units ({picked.length}/{form.max})
+        Units, {picked.length} of {form.max}
       </div>
       <div className="event-card-form__chips">
         {form.units.map((u) => {
@@ -206,7 +206,7 @@ export function ExecuteLeadershipCardFormRows({ form }: { form: ExecuteLeadershi
         <>
           <div className="event-card-form__label">
             {chosen.placementCount > 1
-              ? `Areas for the ${chosen.placementNoun}s (${areas.length}/${chosen.placementCount})`
+              ? `Areas for the ${chosen.placementNoun}s, ${areas.length} of ${chosen.placementCount}`
               : `Area for the ${chosen.placementNoun}`}
           </div>
           <AreaChips
@@ -219,7 +219,7 @@ export function ExecuteLeadershipCardFormRows({ form }: { form: ExecuteLeadershi
       {chosen && chosen.figures.length > 0 && (
         <>
           <div className="event-card-form__label">
-            No unbuilt figure left — destroy which of yours?
+            You have no figure left. Which of yours do you destroy?
           </div>
           <div className="event-card-form__chips">
             {chosen.figures.map((f) => {

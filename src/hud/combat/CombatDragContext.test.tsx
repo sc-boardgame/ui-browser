@@ -1473,3 +1473,52 @@ describe("CombatDragProvider — live mode: all attacker units first, then the d
     expect(useCombatPairDraftStore.getState().rows).toEqual([])
   })
 })
+
+describe('CombatDragProvider: placing a piece with two taps', () => {
+  const tap = (x = 10, y = 20) =>
+    act(() => void window.dispatchEvent(new PointerEvent('pointerup', { clientX: x, clientY: y })))
+
+  beforeEach(() => {
+    useCombatDragStore.setState({ picked: null })
+    useCombatStore.setState(battle())
+    mount()
+  })
+
+  it('a press that doesn’t move picks the piece and places nothing', () => {
+    act(() => api!.startDrag(UNIT_STAGED, 10, 20))
+    tap(12, 21)
+    expect(useCombatDragStore.getState()).toMatchObject({ dragging: false, picked: UNIT_STAGED })
+    expect(resolveCombatRelease).not.toHaveBeenCalled()
+  })
+
+  it('tapping it again puts it back, and so does Escape, which leaves the battle open', () => {
+    for (const putBack of [
+      () => {
+        act(() => api!.startDrag(UNIT_STAGED, 10, 20))
+        tap()
+      },
+      () => act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))),
+    ]) {
+      act(() => api!.startDrag(UNIT_STAGED, 10, 20))
+      tap()
+      expect(useCombatDragStore.getState().picked).toBe(UNIT_STAGED)
+      putBack()
+      expect(useCombatDragStore.getState().picked).toBeNull()
+      expect(useCombatStore.getState().open).toBe(true)
+    }
+  })
+
+  it('a press that moves is a drag, as before', () => {
+    act(() => api!.startDrag(UNIT_STAGED, 10, 20))
+    tap(60, 20)
+    expect(useCombatDragStore.getState().picked).toBeNull()
+    expect(resolveCombatRelease).toHaveBeenCalledOnce()
+  })
+
+  it('drops the pick when the battle moves on to a step the piece has no place in', () => {
+    act(() => api!.startDrag(UNIT_STAGED, 10, 20))
+    tap()
+    act(() => useCombatStore.setState({ step: 'PLACE_COMBAT_CARDS' }))
+    expect(useCombatDragStore.getState().picked).toBeNull()
+  })
+})

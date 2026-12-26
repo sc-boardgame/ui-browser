@@ -160,6 +160,7 @@
  * why it adds a new primary "Inventory" label rather than rewriting the pinned fallback string.
  */
 import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
 import type { BuildingTrack } from '../../engine/types'
 import type { LeaderSlug } from '../../state/factions'
@@ -197,6 +198,7 @@ import { buildingMarkerFileForLevel } from './buildTrackIcons'
 import { moduleBaseFrontCropRect } from './moduleBaseFrontCrop'
 import { MODULE_DISPLAY_NAME, moduleMarkerFile } from './moduleMarkerIcons'
 import type { ModuleType } from './moduleMarkerIcons'
+import type { OverlayPage } from '../../live/buildStepFlow'
 import { ImageTile } from './ImageTile'
 import { ModelTile } from './ModelTile'
 import { TechnologyTile } from './TechnologyTile'
@@ -222,9 +224,8 @@ import { buildTechnologyInventoryRoster } from './technologyInventory'
 // derived/local reconciliation story.
 import {
   INVENTORY_PAGE_LABEL,
+  INVENTORY_PAGES,
   inventorySeedForOverlayPage,
-  nextInventoryPage,
-  previousInventoryPage,
   reconcileInventoryPage,
 } from './inventoryNav'
 import type { InventoryPage } from './inventoryNav'
@@ -412,7 +413,7 @@ function UnitsPage({
  *  **Iteration 6, Stream J5 (doc 12 §4)**: `maxed`, additive and defaulting to `false` — every
  *  pre-J5 call site (module, base, and every unmaxed building) is unaffected. A maxed tile has no
  *  `cost` to show (the caller passes `undefined` — never a fabricated `0/0`) and is not a drag
- *  source (`ImageTile`'s own `locked`), showing `'Max Level'` where the cost would otherwise sit —
+ *  source (`ImageTile`'s own `locked`), showing `'Highest level'` where the cost would otherwise sit —
  *  the SAME `.build-model-tile__hint` slot page 1's locked units print their catalog hint through,
  *  reused rather than inventing a second "small text under a tile" convention. */
 function PurchaseTile({
@@ -449,7 +450,7 @@ function PurchaseTile({
         buildingDefId={buildingDefId}
         moduleDefId={moduleDefId}
         locked={maxed}
-        hint={maxed ? 'Max Level' : undefined}
+        hint={maxed ? 'Highest level' : undefined}
       />
       {!maxed && cost && <CostReadout cost={cost} />}
     </div>
@@ -471,7 +472,7 @@ function PurchaseTile({
  * `placementDrag.ts`'s `matchPurchaseBuildingOrModule` already resolves straight against
  * `liveStore.legal` at drag-OUT time, independent of how the tile got onto the page.
  *
- * **Buildings** show the NEXT purchasable level's cost, or `'Max Level'` (via `PurchaseTile`'s
+ * **Buildings** show the NEXT purchasable level's cost, or `'Highest level'` (via `PurchaseTile`'s
  * `maxed`) instead of a cost when there is none — the max level is whatever `Catalog.buildings`
  * actually carries for that building (2 for Robotics Bay/Queen's Nest/Spire, 3 for the rest), never
  * a hard-coded 3 (doc 12 §4). **Modules** show every module type the race's catalog carries, each
@@ -526,7 +527,7 @@ function BuildingsModulesPage({
               />
             )
           })}
-          {buildingRoster.length === 0 && <p className="build-modal__empty">no buildings known for this race</p>}
+          {buildingRoster.length === 0 && <p className="build-modal__empty">No buildings for this race.</p>}
         </div>
       </div>
 
@@ -563,7 +564,7 @@ function BuildingsModulesPage({
               />
             )
           })}
-          {moduleRoster.length === 0 && <p className="build-modal__empty">no modules known for this race</p>}
+          {moduleRoster.length === 0 && <p className="build-modal__empty">No modules for this race.</p>}
         </div>
       </div>
     </>
@@ -626,7 +627,7 @@ function strategyCostLine(cost: ResourceCost, conquestPoints: number): string {
   const cp = `${conquestPoints} conquest point${conquestPoints === 1 ? '' : 's'}`
   const mineral = `${cost.crystal} mineral${cost.crystal === 1 ? '' : 's'}`
   const gas = `${cost.gas} gas`
-  return `${cp} — ${mineral}, ${gas}`
+  return `${cp} for ${mineral} and ${gas}`
 }
 
 /**
@@ -659,7 +660,7 @@ function StrategyPage() {
     return (
       <div className="build-modal__units">
         <h3 className="build-modal__subtitle">Strategy</h3>
-        <p className="build-modal__empty">no Strategy choice owed right now</p>
+        <p className="build-modal__empty">Nothing to choose right now.</p>
       </div>
     )
   }
@@ -723,8 +724,7 @@ function TechnologyPage({ color }: { color: string }) {
     <div className="build-modal__units">
       <h3 className="build-modal__subtitle">Technology</h3>
       <p className="build-modal__hint-line">
-        Drag one into the staging, pay for it by staging workers on your resource cards, then
-        drag it out. Buying one ends this Research order.
+        Drag a card into the staging, pay for it, then drag it out. You can buy one.
       </p>
       <div className="build-modal__unit-grid build-modal__unit-grid--cards">
         {offers.map((offer) => (
@@ -733,7 +733,7 @@ function TechnologyPage({ color }: { color: string }) {
             {offer.cost && <CostReadout cost={offer.cost} />}
           </div>
         ))}
-        {offers.length === 0 && <p className="build-modal__empty">no technologies available this order</p>}
+        {offers.length === 0 && <p className="build-modal__empty">There is no technology you can buy with this order.</p>}
       </div>
     </div>
   )
@@ -763,8 +763,7 @@ function CardFundedTechnologyPage({ color }: { color: string }) {
     <div className="build-modal__units">
       <h3 className="build-modal__subtitle">Technology</h3>
       <p className="build-modal__hint-line">
-        An Event card is paying for this. Drag one into the staging, stage workers on your resource
-        cards to cover the price shown, then drag it out.
+        Your event card lets you buy one of these at this price. Drag it into the staging, pay for it, then drag it out.
       </p>
       <div className="build-modal__unit-grid build-modal__unit-grid--cards">
         {offers.map((offer) => (
@@ -809,8 +808,7 @@ function CardFundedBuildingOrModulePage({ color, leaderSlug }: { color: string; 
     <div className="build-modal__units">
       <h3 className="build-modal__subtitle">Buildings &amp; Modules</h3>
       <p className="build-modal__hint-line">
-        An Event card is paying for this. Drag one into the staging, stage workers on your resource
-        cards to cover the price shown, then drag it out.
+        Your event card lets you buy one of these at this price. Drag it into the staging, pay for it, then drag it out.
       </p>
       <div className="build-modal__unit-grid">
         {offers.map((offer) => {
@@ -852,7 +850,7 @@ function CardFundedBuildingOrModulePage({ color, leaderSlug }: { color: string; 
           )
         })}
         {offers.length === 0 && (
-          <p className="build-modal__empty">no Event card is offering to fund a purchase right now</p>
+          <p className="build-modal__empty">No event card is paying for anything right now.</p>
         )}
       </div>
     </div>
@@ -926,11 +924,8 @@ function TechnologyInventoryPage({ color }: { color: string }) {
       {roster.degraded ? (
         <>
           <p className="build-modal__hint-line build-modal__technology-degraded">
-            Your technology deck isn&apos;t visible on this connection yet, so what&apos;s still in
-            it can&apos;t be listed here. Technologies you&apos;ve already researched are shown in
-            your play area instead — that part of the game state has never been hidden.
+            Your technology deck can&apos;t be shown right now.
           </p>
-          <p className="build-modal__empty">not shown while your technology deck is hidden — see above</p>
         </>
       ) : (
         <div className="build-modal__unit-grid build-modal__unit-grid--cards">
@@ -946,12 +941,37 @@ function TechnologyInventoryPage({ color }: { color: string }) {
             </div>
           ))}
           {roster.cards.length === 0 && (
-            <p className="build-modal__empty">nothing left in your technology deck to buy</p>
+            <p className="build-modal__empty">Your technology deck is empty.</p>
           )}
         </div>
       )}
     </div>
   )
+}
+
+/** The end of a long name gives way on a phone. */
+const TAB_LABEL: Record<InventoryPage, ReactNode> = {
+  UNITS: 'Units',
+  UPGRADES: (
+    <>
+      Buildings<span className="build-modal__tab-more"> and modules</span>
+    </>
+  ),
+  TECHNOLOGY_INVENTORY: (
+    <>
+      Tech<span className="build-modal__tab-more">nology</span>
+    </>
+  ),
+}
+const NEXT_LABEL: Partial<Record<OverlayPage, string>> = {
+  UNITS: 'Next: Upgrades',
+  UPGRADES: 'Next: Base',
+  BASE: 'Finish building',
+}
+const NEXT_HINT: Partial<Record<OverlayPage, string>> = {
+  UNITS: 'You build workers, transports and units in this step.',
+  UPGRADES: 'You build one building and one module in this step.',
+  BASE: 'You can build a base in this step.',
 }
 
 export function BuildingModal({
@@ -1029,46 +1049,32 @@ export function BuildingModal({
 
   return (
     <div className="build-modal">
-      {/* The overlay is shared between the browsable Inventory, a Build order, a Research order's
-          TECHNOLOGY step, the Regrouping Strategy choice and a card-funded technology purchase, so
-          the title names whichever one is actually driving it. Every Build page keeps 'Build'.
-
-          [fix(hud): stale "Build" panel title] The bottom-bar button that opens this panel was
-          renamed **Inventory** back in doc 12 §6 (M24) — see `BuildableUnits.tsx` — but nothing
-          about `.build-modal__title` changed to match, so the Units/Buildings&Modules pages (the
-          panel's default, `showInventory` branch below) kept reading "Build" even with no Build
-          order open at all (confirmed live in
-          `docs/agents/tasks/iteration6/live-verification.md` §3b, mock mode; the same fallback
-          fires in live mode with no derived page too — see e.g. `BuildingModal.technologyInventory
-          .test.tsx`'s "renders the navigator with no order open" case). That fallback string itself
-          is NOT changed here: it is exactly what a wide spread of pre-existing, pinned tests assert
-          verbatim (`BuildingModal.buildingsModules.test.tsx`'s "titles itself Build, not Research or
-          Strategy" with a REAL BuildFrame active; `BuildingModal.inventoryNav.test.tsx`'s "a
-          transition to 'no order'" case; `BuildingModal.technologyInventory.test.tsx`'s "no order
-          open"/wrap-around cases; `BuildingModal.technology.test.tsx`'s COMBAT_CARDS/bystander/mock-
-          mode cases) — every reachable input to this fallback is independently pinned by one of
-          them, so no rewording of the string survives the "no pre-existing test may be edited" bar
-          in every state at once. Reconciled by ADDING, not rewriting: a new, primary
-          `.build-modal__panel-title` reading "Inventory" renders whenever `showInventory` is true
-          (i.e. exactly the Units/Buildings&Modules/Technology-inventory pages — never the Strategy/
-          Research/Event-card full-takeovers, which are correctly NOT the Inventory and are
-          untouched by this fix), and the existing title is demoted to a secondary caption
-          (`build-modal__title--sub`, CSS-only) alongside it — still literally "Build" in the exact
-          states those tests pin, still literally "Technology" on the Inventory's own third page
-          (unchanged), so the "you are acting on a Build/Research order" meaning those secondary
-          words carry is preserved, never lost, just no longer the ONLY thing on screen. */}
-      {showInventory && <p className="build-modal__panel-title">Inventory</p>}
-      <h2 className={showInventory ? 'build-modal__title build-modal__title--sub' : 'build-modal__title'}>
+      <h2 className="build-modal__title">
         {isStrategy
           ? 'Strategy'
           : technologyPage
             ? 'Research'
-            : showingTechnologyInventory
-              ? 'Technology'
-              : cardFundedPage || cardFundedUpgradesPage
-                ? 'Event card'
-                : 'Build'}
+            : cardFundedPage || cardFundedUpgradesPage
+              ? 'Event card'
+              : 'Inventory'}
       </h2>
+      {live && showInventory && (
+        <div className="build-modal__tabs" role="tablist" aria-label="Inventory pages">
+          {INVENTORY_PAGES.map((p) => (
+            <button
+              key={p}
+              type="button"
+              role="tab"
+              aria-selected={p === inventoryContentPage}
+              className="build-modal__tab"
+              aria-label={INVENTORY_PAGE_LABEL[p]}
+              onClick={() => setInventoryPage(p)}
+            >
+              {TAB_LABEL[p]}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* [sc-boardgame/ui-browser#9] Additive, live-only: an ordinary (non-special) Build order
           renders exactly as before this fix — no note at all. `specialOrderInfo` shares
@@ -1080,10 +1086,9 @@ export function BuildingModal({
           `buildStepFlow.ts`'s `BuildSpecialOrderInfo` doc comment for the full invariant. */}
       {live && specialOrderInfo?.special && (
         <p className="build-modal__special-order-hint">
-          Special Build order —{' '}
           {specialOrderInfo.discountUsed
-            ? 'the one-resource discount for this order has already been used.'
-            : 'one resource (mineral or gas) may be paid one less, once, for a single build this order.'}
+            ? 'Special order: you have used its discount.'
+            : 'Special order: one thing you build now costs 1 mineral or gas less.'}
         </p>
       )}
 
@@ -1126,36 +1131,6 @@ export function BuildingModal({
         )}
         {showingTechnologyInventory && <TechnologyInventoryPage color={color} />}
       </div>
-
-      {/* [Iteration 6, doc 12 §6, milestone M24] The Inventory's own page-arrows navigator — "At the
-          bottom of every page: ← page arrows →". Live-only (mock mode never derives a page to seed
-          from, and this iteration's own bar requires mock mode byte-identical), and absent on all
-          three full-takeover surfaces (Strategy/Research-Technology/card-funded), exactly like the
-          interim toggle it replaces. Cycling touches only this component's own `inventoryPage`
-          state — no command is submitted and `buildStore`/`buildStagingStore` are untouched, per doc
-          12 §1.2's "navigation is local" rule (pinned in `inventoryNav.test.ts`). */}
-      {live && showInventory && (
-        <div className="build-modal__inventory-nav">
-          <button
-            type="button"
-            className="build-modal__inventory-nav-arrow"
-            aria-label="Previous Inventory page"
-            onClick={() => setInventoryPage(previousInventoryPage)}
-          >
-            ←
-          </button>
-          <span className="build-modal__inventory-nav-label">{INVENTORY_PAGE_LABEL[inventoryContentPage]}</span>
-          <button
-            type="button"
-            className="build-modal__inventory-nav-arrow"
-            aria-label="Next Inventory page"
-            onClick={() => setInventoryPage(nextInventoryPage)}
-          >
-            →
-          </button>
-        </div>
-      )}
-
       {/* [Iteration 5, doc 09 §2; conditional presence added Iteration 6 doc 12 §6, milestone M24]
           Live-only (§8) — mock mode has no PassBuildStep to submit, so no button exists there at all.
           [Iteration 6, Stream I-a] ALSO absent on the Strategy page — Regrouping has no
@@ -1187,8 +1162,8 @@ export function BuildingModal({
         <div className="build-modal__next-step">
           <p className="build-modal__next-step-hint">
             {technologyPage
-              ? 'Skipping ends this Research order. The staging is kept.'
-              : 'Each step builds only its own items; the staging is kept when you advance.'}
+              ? 'Skipping ends this Research order.'
+              : NEXT_HINT[effectivePage]}
           </p>
           <button
             type="button"
@@ -1201,7 +1176,7 @@ export function BuildingModal({
               else submitPassBuildStep()
             }}
           >
-            {technologyPage ? 'Skip and finish' : 'Next step'}
+            {technologyPage ? 'Skip and finish' : NEXT_LABEL[effectivePage]}
           </button>
         </div>
       )}

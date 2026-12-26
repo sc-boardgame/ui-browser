@@ -108,6 +108,22 @@ export interface CombatSlotTable {
   /** Half-width of the whole battlefield in world X, **cards included** — the pan bound's input
    *  (doc 03 §5.1) and the ground plane's sizing input (doc 03 §6.1). */
   halfExtentX: number
+  /** World Z between adjacent rows. */
+  rowPitch: number
+  /** `|x|` of each side's standard cards, the same in every row. */
+  cardColumn: Record<CombatSide, number>
+  /** How far away the camera has to stand to show all of it. */
+  distance: number
+  /** Set while one skirmish has the field to itself. `rowCount` still counts all of them. */
+  focus?: CombatFocusView
+}
+
+export interface CombatFocusView {
+  row: number
+  /** World Z the camera looks at. */
+  aimZ: number
+  /** How far the field's centre sits from the window's, in CSS pixels. */
+  shift: readonly [number, number]
 }
 
 /**

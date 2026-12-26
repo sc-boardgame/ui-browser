@@ -102,6 +102,9 @@ import type { ProjectionIndex } from '../../live/projection/projectView'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
 import type { Command, UnitId } from 'sc-console/core'
 
+/** An aspect wide enough that nothing has to move closer together. */
+const ROOMY = 8
+
 const ATTACKER = 'p-opponent'
 const DEFENDER = 'p-viewer'
 
@@ -146,7 +149,7 @@ function tableFor(s: CombatState): CombatSlotTable {
     supportCounts.viewer.push(bySide.viewer.length)
     supportCounts.opponent.push(bySide.opponent.length)
   }
-  return combatSlots({ rowCount, supportCounts })
+  return combatSlots({ rowCount, supportCounts }, ROOMY)
 }
 
 function slotFor(
@@ -189,7 +192,7 @@ function mount(table: CombatSlotTable, startDrag: (...args: unknown[]) => void =
   act(() => {
     root = createRoot(container)
     root.render(
-      <CombatDragContext.Provider value={{ startDrag: startDrag as never }}>
+      <CombatDragContext.Provider value={{ startDrag: startDrag as never, release: () => {} }}>
         <CombatUnitSlots table={table} />
       </CombatDragContext.Provider>,
     )

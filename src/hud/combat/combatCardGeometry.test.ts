@@ -3,6 +3,9 @@ import { CARD_ASPECT } from '../common/cardGeometry'
 import { CARD_LOCAL_HALF, cardSpin, CARD_PLANE_LIFT } from './combatCardGeometry'
 import { CARD_W, combatSlots, sideSign } from './combatSceneLayout'
 
+/** An aspect wide enough that nothing has to move closer together. */
+const ROOMY = 8
+
 describe('combatCardGeometry', () => {
   describe('cardSpin(side)', () => {
     // ⚠ ANCHOR TEST (Iteration 8, defect fix — "all cards need to be rotated 180 degrees"). These
@@ -49,7 +52,7 @@ describe('combatCardGeometry', () => {
       // `combatSceneLayout.ts`'s `cardHalf` is private (not exported); this cross-checks the two
       // constants can never desync by reading the WORLD footprint back off a real `combatSlots()`
       // table, the same thing the drop hit test / highlight ring / click target all consume.
-      const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } })
+      const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
       const cardSlot = table.slots.find((s) => s.kind === 'standardCard')
       if (!cardSlot) throw new Error('test fixture bug: no standardCard slot')
       expect(cardSlot.half[0]).toBeCloseTo(CARD_LOCAL_HALF[1])

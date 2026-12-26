@@ -119,6 +119,7 @@
  * `data-event-card-surface` the same way the `branch`/`target` rows above already do.
  */
 import { useEffect } from 'react'
+import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
 import {
   confirmEventCardTransportRelocate,
@@ -127,10 +128,11 @@ import {
 } from '../liveGestures'
 import type { EventCardTransportRelocateInfo } from '../liveGestures'
 import { useLiveStore } from '../liveStore'
-import type { EventCardComposeSession, EventCardPlayPlan } from '../eventCardPlay'
+import type { EventCardComposeSession, EventCardPlayOption, EventCardPlayPlan } from '../eventCardPlay'
 import { HINT_TARGET_BY_KIND, LABEL_CANCEL_TARGETING, LABEL_CONFIRM_COMPOSE } from '../eventCardPlay'
 import { useEventCardPlayStore } from './eventCardPlayStore'
 import { useEventCardComposeStore } from './eventCardComposeStore'
+import { tidyConsoleLine } from './eventLogText'
 import { ExecuteLeadershipCardFormRows, RelocateUnitsFormRows } from './EventCardFormRows'
 import './EventCardOptionsRow.css'
 
@@ -143,7 +145,7 @@ function cancelTargeting(): void {
   useEventCardComposeStore.getState().clear()
 }
 
-function CancelTargetingRow() {
+function BackButton() {
   return (
     <button
       type="button"
@@ -175,47 +177,18 @@ function ConfirmComposeRow({ compose }: { compose: EventCardComposeSession }) {
   return (
     <button
       type="button"
-      className="live-commands__row event-card-options__confirm"
+      className="live-commands__row live-commands__row--primary event-card-options__confirm"
       disabled={!inBounds}
       onClick={() => {
         const command = compose.confirm(picked)
         if (command) void submitEventCardOption(command)
       }}
     >
-      {LABEL_CONFIRM_COMPOSE} ({picked.length}/{compose.max})
+      {LABEL_CONFIRM_COMPOSE} {picked.length} of {compose.max}
     </button>
   )
 }
 
-/**
- * [Iteration 12, M10b] The relocate branch's own Confirm row — closes the gap M10 deliberately left
- * open (`liveGestures.ts`'s `confirmEventCardTransportRelocate` doc comment: *"this milestone's own
- * file-ownership row… lists no HUD component… wiring an actual button is
- * `EventCardOptionsRow.tsx`/`EventCardStaging.tsx` territory"*). The `gainTransports` sibling of
- * this row, `ConfirmTransportGainRow`, lives in `hud/event/EventCardStaging.tsx` because that
- * branch's affordance IS a staging tile; this branch's affordance is dragging an EXISTING transport
- * marker already on the board (`RouteMarkers.tsx`), which has no staging surface to sit beside — so
- * this row lives here instead, beside the branch buttons that put the player into this mode.
- *
- * **Why not a NEW `plan.kind`, and why not `ConfirmComposeRow` reused:** Emergency Rerouting's plan
- * stays `{kind:'branch'}` even after a branch is chosen — `eventCardPlay.ts`'s `branchPlanFor` never
- * reads `eventCardComposeStore.branch` at all, proved by `EventCardOptionsRow.branch.test.tsx`'s own
- * "the row survives its own pointerdown" case — so there is no `{kind:'target', compose}` plan for
- * this session to ride on. Reusing `ConfirmComposeRow` would mean inventing a fake
- * `EventCardComposeSession.confirm` that reimplements `buildRelocateTransportsCommand` here, which
- * is exactly the H10 re-derivation this milestone's brief forbids — so this calls the ONE exported
- * function, `confirmEventCardTransportRelocate`, and touches no model at all.
- *
- * This is its own small subscribing component (not a plain read inside the `branch` case below), on
- * `hud/event/EventCardStaging.tsx`'s own local-hook precedent (`useEventCardTransportGainInfo`):
- * it subscribes to every store fact that can change the answer — `legal`, the tray's selection, and
- * the compose session's `branch`/`model`/`picked` — then reads the answer SYNCHRONOUSLY through
- * `eventCardTransportRelocateInfo()` (hazard H7 — never cache the session itself in React state).
- * `info` is `null` whenever there is no active `relocateTransports` session (no card selected, a
- * DIFFERENT branch chosen — M9's "gain" — or the "move" branch never chosen at all), so this row
- * renders nothing outside the one case it exists for. The label reuses `LABEL_CONFIRM_COMPOSE`, the
- * SAME UI-chrome string `ConfirmComposeRow` already prints — never a new hand-written one.
- */
 function useEventCardTransportRelocateInfoLive(): EventCardTransportRelocateInfo | null {
   useLiveStore((s) => s.legal)
   useEventCardPlayStore((s) => s.selectedCardId)
@@ -231,142 +204,122 @@ function ConfirmTransportRelocateRow() {
   return (
     <button
       type="button"
-      className="live-commands__row event-card-options__confirm"
+      className="live-commands__row live-commands__row--primary event-card-options__confirm"
       disabled={!info.canConfirm}
       onClick={confirmEventCardTransportRelocate}
     >
-      {LABEL_CONFIRM_COMPOSE} ({info.pickedCount}/{info.max})
+      {LABEL_CONFIRM_COMPOSE} {info.pickedCount} of {info.max}
     </button>
   )
 }
 
+/** The action bar while an event card is picked: its name, whatever that card asks for, and always a
+ *  way back to the other cards. */
 export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
-  // [Iteration 12, M12] Called unconditionally, before any of the kind-narrowed early returns
-  // below, per the Rules of Hooks — see this file's own M12 section at the bottom for what it
-  // does and why it is safe against the open/close loop hazard.
   usePurchaseHandoffAutoOpen(plan)
   const selectedCardId = useEventCardPlayStore((s) => s.selectedCardId)
+  const name = useGameStore((s) => (selectedCardId === null ? undefined : s.catalog.cards[selectedCardId]?.name))
 
   if (plan.kind === 'confirm') {
     return (
-      <button
-        type="button"
-        className="live-commands__row"
-        onClick={() => void submitEventCardOption(plan.command)}
-      >
-        {plan.label}
-      </button>
-    )
-  }
-
-  if (plan.kind === 'form') {
-    return plan.form.kind === 'relocateUnits' ? (
-      <RelocateUnitsFormRows key={selectedCardId ?? ''} form={plan.form} />
-    ) : (
-      <ExecuteLeadershipCardFormRows key={selectedCardId ?? ''} form={plan.form} />
-    )
-  }
-
-  if (plan.kind === 'pick') {
-    return (
-      <>
-        {plan.options.map((option, i) => (
+      <div className="live-commands__tier live-commands__tier--event-cards">
+        <div className="live-commands__title">{name}</div>
+        <div className="live-commands__buttons">
+          <BackButton />
           <button
-            key={`event-card-option-${i}`}
             type="button"
-            className="live-commands__row"
-            onClick={() => void submitEventCardOption(option.command)}
+            className="live-commands__row live-commands__row--primary"
+            onClick={() => void submitEventCardOption(plan.command)}
           >
-            {option.label}
+            Play card
           </button>
-        ))}
-      </>
+        </div>
+      </div>
     )
-  }
-
-  // [Iteration 12, M1] R-D's branch step. Pressing a row records the branch AND the
-  // `ResolutionModel` it represents — one call, because recording one without the other is exactly
-  // the H10 failure `toResolution` throws on — and SUBMITS NOTHING. The board takes over from here.
-  if (plan.kind === 'branch') {
-    return (
-      <>
-        {plan.options.map((option, i) => (
-          <button
-            key={`event-card-branch-${i}`}
-            type="button"
-            className="live-commands__row"
-            onClick={() => useEventCardComposeStore.getState().setBranch(option.kind, option.model)}
-          >
-            {option.label}
-          </button>
-        ))}
-        {/* [Iteration 12, M10b] Only renders once the "move" branch is chosen AND at least one
-            transport has been dragged — see this row's own doc comment for why it lives here
-            rather than on a `target`/`compose` plan. */}
-        <ConfirmTransportRelocateRow />
-        <CancelTargetingRow />
-      </>
-    )
-  }
-
-  // [Iteration 12, M1] The board is the input surface. Deliberately NO list of targets here — they
-  // are on the map, and a second list would be hazard H2. What stays is the honest remainder: the
-  // genuine no-referent options, one line saying what to point at, and the way back.
-  if (plan.kind === 'target') {
-    return (
-      <>
-        <div className="event-card-options__hint">{HINT_TARGET_BY_KIND[plan.targetKind]}</div>
-        {plan.abstentions.map((option, i) => (
-          <button
-            key={`event-card-abstention-${i}`}
-            type="button"
-            className="live-commands__row"
-            onClick={() => void submitEventCardOption(option.command)}
-          >
-            {option.label}
-          </button>
-        ))}
-        {/* [Iteration 12, M4] The multi-area composer's Confirm row — only when this plan is a
-            composition (`plan.compose !== null`); a single-click target plan never renders it. */}
-        {plan.compose && <ConfirmComposeRow compose={plan.compose} />}
-        <CancelTargetingRow />
-      </>
-    )
-  }
-
-  if (plan.kind === 'handoff') {
-    // [Iteration 12, M12] Every handoff target renders the SAME plain hint line now, `overlayTechnology`
-    // /`overlayUpgrades` included — `usePurchaseHandoffAutoOpen` above already opened the Build
-    // overlay for those two, and `grantedUnitStaging`'s own staging area already opens itself off
-    // the same `legal` fact. A button here for either would be hazard H2 — a second surface for
-    // one `legal` fact — so there is exactly one: the effect (or, for `grantedUnitStaging`, the
-    // staging component's own self-gate).
-    return <div className="event-card-options__hint">{plan.hint}</div>
   }
 
   return (
-    <>
-      <div className="event-card-options__hint">{plan.reason}</div>
-      {plan.options.map((option, i) => (
-        <button
-          key={`event-card-offer-${i}`}
-          type="button"
-          className="live-commands__row"
-          onClick={() => void submitEventCardOption(option.command)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </>
+    <div className="live-commands__tier live-commands__tier--stacked live-commands__tier--event-cards">
+      <div className="live-commands__title">{name}</div>
+      <PlanRows plan={plan} name={name} />
+      <BackButton />
+    </div>
   )
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════════════════════
-// [Iteration 12, M12 — doc `.../iteration12/01-event-card-action-matrix.md` §4.5] The purchase
-// handoff's own auto-open effect. Own headed section, appended below everything else in this
-// file; nothing above this line (other than the one `usePurchaseHandoffAutoOpen(plan)` call site
-// inside `EventCardOptionsRow`, commented there) belongs to M12.
-// ═══════════════════════════════════════════════════════════════════════════════════════════════
+function OptionButton({ option, name }: { option: EventCardPlayOption; name: string | undefined }) {
+  return (
+    <button
+      type="button"
+      className="live-commands__row"
+      onClick={() => void submitEventCardOption(option.command)}
+    >
+      {optionText(option.label, name)}
+    </button>
+  )
+}
+
+/** The console's label repeats the card ("execute #7 Rich Vein: gain 2 workers"); the bar's title
+ *  already names it. */
+function optionText(label: string, name: string | undefined): string {
+  const line = tidyConsoleLine(label)
+  const prefix = `Execute ${name ?? ''}`
+  if (!name || !line.toLowerCase().startsWith(prefix.toLowerCase())) return line
+  const rest = line.slice(prefix.length).replace(/^[\s:,–—-]+/, '')
+  return rest === '' ? 'Play card' : rest.charAt(0).toUpperCase() + rest.slice(1)
+}
+
+function PlanRows({ plan, name }: { plan: Exclude<EventCardPlayPlan, { kind: 'confirm' }>; name: string | undefined }) {
+  const selectedCardId = useEventCardPlayStore((s) => s.selectedCardId)
+  switch (plan.kind) {
+    // Keyed by the selection so switching to another card starts the form over.
+    case 'form':
+      return plan.form.kind === 'relocateUnits' ? (
+        <RelocateUnitsFormRows key={selectedCardId ?? ''} form={plan.form} />
+      ) : (
+        <ExecuteLeadershipCardFormRows key={selectedCardId ?? ''} form={plan.form} />
+      )
+    case 'pick':
+      return plan.options.map((option, i) => <OptionButton key={i} option={option} name={name} />)
+    case 'branch':
+      return (
+        <>
+          {plan.options.map((option, i) => (
+            <button
+              key={i}
+              type="button"
+              className="live-commands__row"
+              onClick={() => useEventCardComposeStore.getState().setBranch(option.kind, option.model)}
+            >
+              {optionText(option.label, name)}
+            </button>
+          ))}
+          <ConfirmTransportRelocateRow />
+        </>
+      )
+    case 'target':
+      return (
+        <>
+          <div className="event-card-options__hint">{HINT_TARGET_BY_KIND[plan.targetKind]}</div>
+          {plan.abstentions.map((option, i) => (
+            <OptionButton key={i} option={option} name={name} />
+          ))}
+          {plan.compose && <ConfirmComposeRow compose={plan.compose} />}
+        </>
+      )
+    case 'handoff':
+      return <div className="event-card-options__hint">{plan.hint}</div>
+    case 'unsupported':
+      return (
+        <>
+          <div className="event-card-options__hint">{plan.reason}</div>
+          {plan.options.map((option, i) => (
+            <OptionButton key={i} option={option} name={name} />
+          ))}
+        </>
+      )
+  }
+}
 
 /**
  * Opens the Build overlay itself the instant the selected card's plan becomes a purchase handoff

@@ -74,6 +74,9 @@ const TABLE: CombatSlotTable = {
   ],
   rowCount: 1,
   halfExtentX: 2,
+  rowPitch: 1.05,
+  cardColumn: { viewer: 2.1, opponent: 2.1 },
+  distance: 9.4,
 }
 
 let container: HTMLDivElement
@@ -133,7 +136,7 @@ describe('CombatScene — composes exactly the five documented children (doc 03 
       })
       const backdrop = calls.CombatBackdrop as { distance: number }
       const rig = calls.CombatCameraRig as { distance: number }
-      const ghost = calls.CombatDragGhost as { distance: number }
+      const ghost = (calls.CombatDragGhost as { table: { distance: number } }).table
       expect(backdrop.distance).toBe(rig.distance)
       expect(backdrop.distance).toBe(ghost.distance)
     },
@@ -176,12 +179,12 @@ describe('CombatScene — composes exactly the five documented children (doc 03 
     expect((calls.CombatSkirmishRows as { table: CombatSlotTable }).table).toBe(TABLE)
   })
 
-  it('renders CombatDragGhost with only `distance`, the SAME value passed to the camera rig', () => {
+  it('gives CombatDragGhost the table the field is drawn from', () => {
     act(() => {
       root = createRoot(container)
       root.render(<CombatScene table={TABLE} distance={9.4} />)
     })
-    expect(calls.CombatDragGhost).toEqual({ distance: 9.4 })
+    expect(calls.CombatDragGhost).toEqual({ table: TABLE })
   })
 
   it('re-renders with a new table/distance thread the new values to every consumer', () => {
@@ -189,12 +192,12 @@ describe('CombatScene — composes exactly the five documented children (doc 03 
       root = createRoot(container)
       root.render(<CombatScene table={TABLE} distance={9.4} />)
     })
-    const table2: CombatSlotTable = { slots: [], rowCount: 0, halfExtentX: 2.76 }
+    const table2: CombatSlotTable = { ...TABLE, slots: [], rowCount: 0, halfExtentX: 2.76 }
     act(() => {
       root!.render(<CombatScene table={table2} distance={7.2} />)
     })
     expect(calls.CombatCameraRig).toEqual({ distance: 7.2 })
-    expect(calls.CombatDragGhost).toEqual({ distance: 7.2 })
+    expect(calls.CombatDragGhost).toEqual({ table: table2 })
     expect(calls.CombatBackdrop).toEqual({ textureUrl: null, table: table2, distance: 7.2 })
     expect(calls.CombatSkirmishRows).toEqual({ table: table2 })
   })

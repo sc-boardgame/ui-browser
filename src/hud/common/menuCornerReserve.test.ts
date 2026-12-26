@@ -65,14 +65,12 @@ describe('the shipped tokens the geometry model mirrors', () => {
   const root = flat(css('index.css'))
 
   it('index.css owns the menu button size', () => {
-    expect(root).toContain('--menu-btn-w: 34px;')
-    expect(root).toContain('--menu-btn-h: 30px;')
+    expect(root).toContain('--menu-btn-w: 44px;')
+    expect(root).toContain('--menu-btn-h: 44px;')
   })
 
   it('index.css owns where the menu button sits', () => {
-    expect(root).toContain(
-      '--menu-btn-top: calc(var(--safe-top) + var(--hud-gap) + (var(--topbar-h) - var(--menu-btn-h)) / 2);',
-    )
+    expect(root).toContain('--menu-btn-top: calc(var(--safe-top) + var(--hud-gap));')
     expect(root).toContain(
       '--menu-btn-right: calc(var(--menu-inset) + var(--safe-right) + var(--hud-gap));',
     )
@@ -95,9 +93,9 @@ describe('the shipped tokens the geometry model mirrors', () => {
   })
 
   it('the sizing tokens the model resolves are unchanged', () => {
-    expect(root).toContain(
-      '--topbar-h: clamp(calc(40px * var(--ui-scale)), 6vh, calc(56px * var(--ui-scale)));',
-    )
+    expect(root).toContain('--tap: 36px;')
+    expect(root).toContain('--tap: 44px;')
+    expect(root).toContain('--topbar-h: clamp(48px, 7.6vh, 68px);')
     expect(root).toContain('--hud-gap: calc(8px * var(--ui-scale));')
     expect(root).toContain('--space-2: calc(8px * var(--ui-scale));')
   })
@@ -113,13 +111,11 @@ describe('the shipped tokens the geometry model mirrors', () => {
     expect(topbar).toContain('right: var(--menu-btn-right);')
     expect(topbar).toContain('width: var(--menu-btn-w);')
     expect(topbar).toContain('height: var(--menu-btn-h);')
-    // The two literals the tokens replaced must not creep back in beside them.
-    expect(topbar).not.toMatch(/var\(--topbar-h\)\s*-\s*30px/)
   })
 
   it('Modal.css derives the close button geometry from the reserve', () => {
     const modal = flat(css('hud/common/Modal.css'))
-    expect(modal).toContain('--hud-modal-close-size: 24px;')
+    expect(modal).toContain('--hud-modal-close-size: var(--tap);')
     expect(modal).toContain('--hud-modal-close-inset: 6px;')
     expect(modal).toContain(
       '--hud-modal-close-need-x: max( 0px, calc(var(--menu-reserve-w) - var(--hud-modal-panel-right) - var(--hud-modal-close-inset)) );',
@@ -250,11 +246,10 @@ function tokens(w: number, h: number) {
   const phone = isPhoneSizedViewport(w, h)
   const hudGap = 8 * scale
   const space2 = 8 * scale
-  const topbarH = Math.min(Math.max(40 * scale, 0.06 * h), 56 * scale)
-  const menuBtnW = 34
-  const menuBtnH = 30
+  const menuBtnW = 44
+  const menuBtnH = 44
   const menuInset = phone ? 0 : space2
-  const menuBtnTop = hudGap + (topbarH - menuBtnH) / 2
+  const menuBtnTop = hudGap
   const menuBtnRight = menuInset + hudGap
   return {
     phone,
@@ -278,7 +273,6 @@ const menuButtonRect = (w: number, h: number): Rect => {
   }
 }
 
-const CLOSE_SIZE = 24
 const CLOSE_INSET = 6
 
 /** `.hud-modal__close`'s rect for a panel at the given insets — `withShift: false` reproduces the
@@ -297,11 +291,12 @@ function modalCloseRect(
   // axis also overlaps.
   const shift = withShift ? Math.min(needX, needY * 1000) : 0
   const right = w - panelRight - CLOSE_INSET - shift
+  const closeSize = t.phone ? 44 : 36
   return {
-    left: right - CLOSE_SIZE,
+    left: right - closeSize,
     right,
     top: panelTop + CLOSE_INSET,
-    bottom: panelTop + CLOSE_INSET + CLOSE_SIZE,
+    bottom: panelTop + CLOSE_INSET + closeSize,
   }
 }
 
@@ -388,7 +383,7 @@ describe('the console close button vs the menu button', () => {
     const consolePhone =
       /@media \(max-width: 767\.98px\), \(max-height: 479\.98px\) \{ \.console-panel \{ inset: 0;/
     const menuPhone =
-      /@media \(max-width: 767\.98px\), \(max-height: 479\.98px\) \{ \.hud-topbar__menu--console-open \{ display: none; \} \}/
+      /@media \(max-width: 767\.98px\), \(max-height: 479\.98px\) \{ (?:[^@]*\} )?\.hud-topbar__menu--console-open \{ display: none; \}/
     expect(flat(css('console/ConsolePanel.css'))).toMatch(consolePhone)
     expect(flat(css('hud/top/TopBar.css'))).toMatch(menuPhone)
   })
@@ -397,10 +392,7 @@ describe('the console close button vs the menu button', () => {
     'clears the menu button at $label',
     ({ w, h }) => {
       const t = tokens(w, h)
-      const topbarH = Math.min(
-        Math.max(40 * computeUiScale(w, h), 0.06 * h),
-        56 * computeUiScale(w, h),
-      )
+      const topbarH = Math.min(Math.max(48, 0.076 * h), 68)
       const panelTop = topbarH + t.hudGap
       const rightEdge = w - t.hudGap - 8 * computeUiScale(w, h) // panel right inset + header padding
       const close: Rect = {

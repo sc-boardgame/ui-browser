@@ -281,6 +281,9 @@ export const COMBAT_DISTANCE_ROW_BACKOFF = 5.0
  *  cap. Well inside the `far: 100` clip plane doc 03 §6 sets on the canvas. */
 export const COMBAT_CAMERA_DISTANCE_MAX = 21
 
+/** The same, for backing off because a row is wide. Beyond it the field pans instead. */
+export const COMBAT_FIT_DISTANCE_MAX = 26
+
 // ---------------------------------------------------------------------------------------------
 // 2. The slot geometry (doc 03 §3.1)
 // ---------------------------------------------------------------------------------------------
@@ -322,6 +325,19 @@ export const FRONTLINE_X = 0.55
  *  > line + first support, or two supports — are the ONLY pair this constant governs; a front-line
  *  > unit against the OPPOSING side's front-line is `FRONTLINE_X`'s job, below. */
 export const SUPPORT_PITCH = 1.1
+
+/** The closest two units can stand side by side without their models touching. */
+export const SUPPORT_PITCH_MIN = 1.02
+/** The closest step along X when supporters alternate between a back and a front line. */
+export const STAGGER_PITCH_MIN = 0.52
+/** How far each of the two lines stands from the row's middle: just clear of the other line. */
+export const STAGGER_Z = 0.36
+/** Row spacing once a row is staggered. Two rows at this pitch stay within the depth of three
+ *  normal ones; more rows would not, so only battles of up to two rows stagger. */
+export const STAGGERED_ROW_PITCH = 1.5
+export const STAGGER_MAX_ROWS = 2
+/** The least room between the last supporter and the standard card, centre to centre. */
+export const CARD_CLEARANCE_MIN = 1
 
 /** From the outermost support column to the standard card.
  *
@@ -483,19 +499,26 @@ export function sideSign(side: CombatSide): 1 | -1 {
  *  `STAGING_CAMERA_POSITION` is). `panX` moves the camera **and** its target by the same amount, so
  *  the view direction never changes: a pure lateral dolly, not an orbit. That is what makes the
  *  inverse projection depend on `panX` by a single additive term. */
-export function combatCameraPosition(panX: number, distance: number): [number, number, number] {
+export function combatCameraPosition(
+  panX: number,
+  distance: number,
+  aimZ: number = COMBAT_AIM_Z,
+): [number, number, number] {
   const elevation = (COMBAT_CAMERA_ELEVATION_DEG * Math.PI) / 180
   const d = safeDistance(distance)
   return [
     finite(panX, 0),
     COMBAT_CAMERA_TARGET_Y + d * Math.sin(elevation),
-    COMBAT_AIM_Z + d * Math.cos(elevation),
+    aimZ + d * Math.cos(elevation),
   ]
 }
 
 /** The point the camera looks at, on the ground plane, trimmed by `COMBAT_AIM_Z`. */
-export function combatCameraTarget(panX: number): [number, number, number] {
-  return [finite(panX, 0), COMBAT_CAMERA_TARGET_Y, COMBAT_AIM_Z]
+export function combatCameraTarget(
+  panX: number,
+  aimZ: number = COMBAT_AIM_Z,
+): [number, number, number] {
+  return [finite(panX, 0), COMBAT_CAMERA_TARGET_Y, aimZ]
 }
 
 /** A usable viewing distance for any input — 0, negative and non-finite all degrade to the design
@@ -505,12 +528,10 @@ function safeDistance(distance: number): number {
 }
 
 /**
- * Camera distance for a battle of `rowCount` skirmishes — computed **once, at open**, and then
- * never changed for that battle. Constant up to `COMBAT_DESIGN_ROWS`; beyond that it backs off
+ * Camera distance for a battle of `rowCount` skirmishes. Constant up to `COMBAT_DESIGN_ROWS`; beyond that it backs off
  * linearly so extra rows stay in frame, clamped by `COMBAT_CAMERA_DISTANCE_MAX`.
  *
- * Depth only. A wide ROW is handled by the x-axis pan (§5), never by zooming out — the ask is
- * explicit that the camera is fixed and *"may only be moved on the x-axis"*.
+ * Depth only: a row too wide for this distance is `combatSlots`' to fit.
  */
 export function combatCameraDistance(rowCount: number): number {
   const rows = Math.max(0, finite(rowCount, 0))
@@ -534,48 +555,76 @@ export function combatCameraDistance(rowCount: number): number {
  *
  *  Row 0 is the FARTHEST from the camera (most negative z, top of screen), matching the mock's
  *  top-to-bottom row order and `skirmishes[]` array order. */
-export function rowZ(row: number, rowCount: number): number {
-  return (finite(row, 0) - (finite(rowCount, 1) - 1) / 2) * ROW_PITCH
+export function rowZ(row: number, rowCount: number, rowPitch: number = ROW_PITCH): number {
+  return (finite(row, 0) - (finite(rowCount, 1) - 1) / 2) * rowPitch
 }
+
+/** Where a row's supporters stand: `first` from the front-line unit, then every `step`, `z` to
+ *  either side of the row's middle in turn. */
+interface SupportSpacing {
+  first: number
+  step: number
+  z: number
+}
+
+const lastSupport = (spacing: SupportSpacing, count: number): number =>
+  count === 0 ? 0 : spacing.first + spacing.step * (count - 1)
 
 /**
- * The standard-card column for a side:
- *
- * ```ts
- * FRONTLINE_X + SUPPORT_PITCH * (maxSupportOnSide + 1) + CARD_GAP
- * ```
- *
- * **Battle-wide max, not per row**, so the card columns ALIGN across rows — which the mock shows
- * and which is what makes the board scannable ("all my standard cards are in that column"). The
- * cost is that one long row pushes every row's cards outward; the ask calls that case RARE and
- * answers it with the x-axis pan (§5), so alignment is the better trade.
- *
- * **Per SIDE, not globally**: an asymmetric battle (5 v 3 is the common shape — `CBT-BG-050` means
- * the bigger side always has the leftovers) must not waste half the screen padding the light side.
- *
- * With zero supporters it still leaves one `SUPPORT_PITCH` of clearance, so an empty support band
- * still reads as a band (doc 03 §3.4).
+ * Spaces `count` supporters into `room` (front-line unit to standard card): the normal pitch while
+ * it fits, then closer together, then in two staggered lines. Never closer than the models allow,
+ * so the result can be wider than `room`.
  */
-export function cardColumnX(maxSupportOnSide: number): number {
-  const max = Math.max(0, finite(maxSupportOnSide, 0))
-  return FRONTLINE_X + SUPPORT_PITCH * (max + 1) + CARD_GAP
+function supportSpacing(count: number, room: number, mayStagger: boolean): SupportSpacing {
+  const free = room - CARD_CLEARANCE_MIN
+  const even = count === 0 ? SUPPORT_PITCH : Math.min(SUPPORT_PITCH, free / count)
+  if (even >= SUPPORT_PITCH_MIN - 1e-9) return { first: even, step: even, z: 0 }
+  if (!mayStagger || count < 2) {
+    return { first: SUPPORT_PITCH_MIN, step: SUPPORT_PITCH_MIN, z: 0 }
+  }
+  const step = (free - SUPPORT_PITCH_MIN) / (count - 1)
+  return {
+    first: SUPPORT_PITCH_MIN,
+    step: Math.min(SUPPORT_PITCH_MIN, Math.max(STAGGER_PITCH_MIN, step)),
+    z: STAGGER_Z,
+  }
 }
 
-/** How far out one side reaches, cards included — the outer edge of its reinforcement card. The
- *  battlefield's `halfExtentX` is the larger of the two sides' (doc 03 §5.1), and the ground plane
- *  is sized from it (doc 03 §6.1). Not exported: everything downstream reads `table.halfExtentX`,
- *  so there is exactly one number to be wrong.
- *
- *  > **CORRECTED (post-G.2 live-review fix): the trailing term was `+ CARD_W / 2`, the OLD portrait
- *  > card's own X half-width. That was right when a card's X footprint WAS `CARD_W` (pre-item-3); now
- *  > that a placed card lies landscape (`cardHalf` below), its true X half-width is
- *  > `CARD_W * CARD_ASPECT / 2`, and the old formula undercounted every reinforcement card's outer
- *  > edge by the difference (0.163) — `combatSceneLayout.test.ts`'s "halfExtentX reaches the outer
- *  > edge of the outermost card" test, which measures the edge independently off `s.half[0]`, is what
- *  > catches this if it regresses. */
-function sideHalfExtentX(maxSupportOnSide: number): number {
-  return cardColumnX(maxSupportOnSide) + CARD_PITCH + (CARD_W * CARD_ASPECT) / 2
+/** The front-line-to-card distance for a side whose longest row has `count` supporters. */
+function supportRoom(count: number, available: number, mayStagger: boolean): number {
+  const roomy = SUPPORT_PITCH * (count + 1) + CARD_GAP
+  const least = lastSupport(supportSpacing(count, available, mayStagger), count) + CARD_CLEARANCE_MIN
+  return Math.min(roomy, Math.max(available, least))
 }
+
+/** Where supporter `index` of a row stands. An index past the row's last supporter is the spot the
+ *  next one would take. */
+export function supportPosition(
+  table: Pick<CombatSlotTable, 'cardColumn' | 'rowCount' | 'rowPitch'>,
+  row: number,
+  side: CombatSide,
+  count: number,
+  index: number,
+): [number, number, number] {
+  const spacing = supportSpacing(
+    count,
+    table.cardColumn[side] - FRONTLINE_X,
+    table.rowCount <= STAGGER_MAX_ROWS,
+  )
+  return [
+    sideSign(side) * (FRONTLINE_X + spacing.first + spacing.step * index),
+    0,
+    rowZ(row, table.rowCount, table.rowPitch) + (index % 2 === 0 ? -spacing.z : spacing.z),
+  ]
+}
+
+/** From a side's standard-card column to the outer edge of its reinforcement card. */
+/** A card lies on its side, so this is how far it reaches along X. */
+export const CARD_L = CARD_W * CARD_ASPECT
+const CARDS_REACH = CARD_PITCH + CARD_L / 2
+
+/** The standard-card column of a side with no supporters. */
+export const MIN_CARD_COLUMN = FRONTLINE_X + SUPPORT_PITCH + CARD_GAP
 
 /** `halfExtentX` for a zero-row battle, so the ground/backdrop still have a sane size and
  *  `combatPanLimit` still returns 0 rather than `NaN` (doc 03 §3.4's first degenerate case).
@@ -584,7 +633,7 @@ function sideHalfExtentX(maxSupportOnSide: number): number {
  *  minimal one-row, zero-supporter battle would have had, so an empty battle's ground is the same
  *  size as the smallest non-empty one's and the scene does not visibly shrink when the last
  *  skirmish resolves. Follows a retune of the card constants automatically. */
-export const MIN_HALF_EXTENT = sideHalfExtentX(0)
+export const MIN_HALF_EXTENT = MIN_CARD_COLUMN + CARDS_REACH
 
 /** Non-negative integer supporter count from a possibly-ragged fixture array. */
 function supportCountAt(counts: readonly number[] | undefined, row: number): number {
@@ -593,6 +642,16 @@ function supportCountAt(counts: readonly number[] | undefined, row: number): num
 }
 
 const SIDES: readonly CombatSide[] = ['opponent', 'viewer']
+
+/** Slack beyond `COMBAT_PAN_MARGIN`, so a battle that was made to fit never offers a pan. */
+const FIT_SLACK = 0.02
+
+/** What `visibleHalfWidth` loses at the nearest row's front edge, which is closer to the camera
+ *  than the point it aims at. */
+function nearRowDepth(rowCount: number, rowPitch: number): number {
+  const front = rowZ(rowCount - 1, rowCount, rowPitch) + CARD_W / 2
+  return Math.max(0, front - COMBAT_AIM_Z) * Math.cos((COMBAT_CAMERA_ELEVATION_DEG * Math.PI) / 180)
+}
 
 /**
  * The whole battlefield's slot table. **Every** unit, card and highlight in the scene is positioned
@@ -607,9 +666,12 @@ const SIDES: readonly CombatSide[] = ['opponent', 'viewer']
  *  - `rowCount === 0` → `{ slots: [], rowCount: 0, halfExtentX: MIN_HALF_EXTENT }`. **Reachable**:
  *    doc 01 §4's empty-side case gives zero skirmishes. Never throws, never `NaN`.
  *  - `rowCount > MAX_RENDERED_ROWS` → extra rows dropped **and logged** via `console.warn`.
- *  - a side with 0 supporters → `cardColumnX(0)`'s clearance, above.
+ *
+ * Supporters are spaced by how many there are and by how much of the field `aspect` shows. The
+ * camera only backs off when the tightest spacing is still too wide. The card columns line up
+ * across the rows of a side, so a side's longest row decides them.
  */
-export function combatSlots(layout: CombatLayoutInput): CombatSlotTable {
+export function combatSlots(layout: CombatLayoutInput, aspect: number): CombatSlotTable {
   const requested = Math.max(0, Math.floor(finite(layout.rowCount, 0)))
   if (requested > MAX_RENDERED_ROWS) {
     console.warn(
@@ -618,7 +680,16 @@ export function combatSlots(layout: CombatLayoutInput): CombatSlotTable {
     )
   }
   const rowCount = Math.min(requested, MAX_RENDERED_ROWS)
-  if (rowCount === 0) return { slots: [], rowCount: 0, halfExtentX: MIN_HALF_EXTENT }
+  if (rowCount === 0) {
+    return {
+      slots: [],
+      rowCount: 0,
+      rowPitch: ROW_PITCH,
+      cardColumn: { viewer: MIN_CARD_COLUMN, opponent: MIN_CARD_COLUMN },
+      halfExtentX: MIN_HALF_EXTENT,
+      distance: combatCameraDistance(0),
+    }
+  }
 
   // Battle-wide, per-side supporter maxima — computed over the RENDERED rows only, so a dropped
   // row's supporters cannot push the visible card columns outward for nothing.
@@ -630,6 +701,34 @@ export function combatSlots(layout: CombatLayoutInput): CombatSlotTable {
     }
   }
 
+  const mayStagger = rowCount <= STAGGER_MAX_ROWS
+  const rowsDistance = combatCameraDistance(rowCount)
+  // The depth of staggered rows, which is the deepest a battle that may stagger gets.
+  const nearDepth = nearRowDepth(rowCount, mayStagger ? STAGGERED_ROW_PITCH : ROW_PITCH)
+  const margin = COMBAT_PAN_MARGIN + FIT_SLACK
+  const available =
+    visibleHalfWidth(aspect, rowsDistance - nearDepth) - margin - CARDS_REACH - FRONTLINE_X
+  const cardColumn: Record<CombatSide, number> = {
+    viewer: FRONTLINE_X + supportRoom(maxSupport.viewer, available, mayStagger),
+    opponent: FRONTLINE_X + supportRoom(maxSupport.opponent, available, mayStagger),
+  }
+  const halfExtentX = Math.max(cardColumn.viewer, cardColumn.opponent) + CARDS_REACH
+  const distance = Math.min(
+    COMBAT_FIT_DISTANCE_MAX,
+    Math.max(rowsDistance, (halfExtentX + margin) / visibleHalfWidth(aspect, 1) + nearDepth),
+  )
+  const staggered = SIDES.some((side) =>
+    Array.from({ length: rowCount }, (_, row) => supportCountAt(layout.supportCounts?.[side], row))
+      .some((n) => supportSpacing(n, cardColumn[side] - FRONTLINE_X, mayStagger).z > 0),
+  )
+  const geometry = {
+    rowCount,
+    rowPitch: staggered ? STAGGERED_ROW_PITCH : ROW_PITCH,
+    cardColumn,
+    halfExtentX,
+    distance,
+  }
+
   // > **CORRECTED (post-G.2 live-review fix — "the card slots for friendly combat cards are still
   // > vertical").** This used to be `[CARD_W / 2, (CARD_W * CARD_ASPECT) / 2]` — portrait — left that
   // > way when item 3 (doc 10 §2.3) put a ±90° in-plane spin on the RENDERED card but never revisited
@@ -637,7 +736,7 @@ export function combatSlots(layout: CombatLayoutInput): CombatSlotTable {
   // > names. A card lying flat with its long axis spun into X reaches `CARD_W * CARD_ASPECT / 2`
   // > across X and only `CARD_W / 2` across Z — the transpose of the old tuple — so this is now the
   // > slot table's one and only footprint, matching the render, the drop hit test, the highlight ring
-  // > and the click target all at once (`sideHalfExtentX` above is corrected alongside it).
+  // > and the click target all at once (`CARDS_REACH` above agrees with it).
   const cardHalf: [number, number] = [(CARD_W * CARD_ASPECT) / 2, CARD_W / 2]
   // Anisotropic, like `cardHalf` above — see `UNIT_SLOT_HALF_Z`'s own comment (THIRD PASS) for why a
   // unit's rendered footprint is NOT a square: `COMBAT_UNIT_FACING`'s render rotation makes the two
@@ -646,10 +745,10 @@ export function combatSlots(layout: CombatLayoutInput): CombatSlotTable {
   const slots: CombatSlot[] = []
 
   for (let row = 0; row < rowCount; row++) {
-    const z = rowZ(row, rowCount)
+    const z = rowZ(row, rowCount, geometry.rowPitch)
     for (const side of SIDES) {
       const sign = sideSign(side)
-      const standardX = cardColumnX(maxSupport[side])
+      const standardX = cardColumn[side]
       slots.push({
         id: `sk${row}-${side}-frontline`,
         row,
@@ -667,7 +766,7 @@ export function combatSlots(layout: CombatLayoutInput): CombatSlotTable {
           side,
           kind: 'support',
           index: k,
-          position: [sign * (FRONTLINE_X + SUPPORT_PITCH * (k + 1)), 0, z],
+          position: supportPosition(geometry, row, side, supporters, k),
           half: unitHalf,
         })
       }
@@ -692,14 +791,7 @@ export function combatSlots(layout: CombatLayoutInput): CombatSlotTable {
     }
   }
 
-  return {
-    slots,
-    rowCount,
-    halfExtentX: Math.max(
-      sideHalfExtentX(maxSupport.viewer),
-      sideHalfExtentX(maxSupport.opponent),
-    ),
-  }
+  return { slots, ...geometry }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -749,9 +841,10 @@ export function combatGroundPoint(
   aspect: number,
   panX: number,
   distance: number,
+  aimZ: number = COMBAT_AIM_Z,
 ): [number, number, number] {
-  const target = combatCameraTarget(panX)
-  const camera = combatCameraPosition(panX, distance)
+  const target = combatCameraTarget(panX, aimZ)
+  const camera = combatCameraPosition(panX, distance, aimZ)
   const forward = normalize(sub(target, camera))
   const right = normalize(cross(forward, [0, 1, 0]))
   const up = cross(right, forward)

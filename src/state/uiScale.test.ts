@@ -175,14 +175,12 @@ describe('vh/dvh discipline — hazard H6, doc 02 §1.2', () => {
     expect(css).not.toMatch(/\b100dvh\b/)
   })
 
-  it('combatLayout.ts: COMBAT_PLACEMENT.height is dvh; the four band heights stay vh', () => {
+  it('combatLayout.ts: COMBAT_PLACEMENT.height is dvh; the band heights stay vh', () => {
     const ts = readFileSync(resolve(REPO_ROOT, 'src/hud/combat/combatLayout.ts'), 'utf8')
     expect(ts).toMatch(/height:\s*'100dvh'/)
     expect(ts).not.toMatch(/height:\s*'100vh'/)
-    // The four proportion/band constants must not have been touched into dvh alongside it.
-    expect(ts).toMatch(/COMBAT_HEADER_H = 'clamp\(44px, 7vh, 64px\)'/)
-    expect(ts).toMatch(/COMBAT_STAGING_H = '21vh'/)
-    expect(ts).toMatch(/COMBAT_MODULES_H = '10vh'/)
+    // The band heights must not have been touched into dvh alongside it.
+    expect(ts).toMatch(/COMBAT_STAGING_VH = 21\b/)
     expect(ts).toMatch(/COMBAT_HANDS_H = '15vh'/)
   })
 })
@@ -197,9 +195,9 @@ describe('--hud-safe-* propagation — hazard H10, doc 02 §1.3', () => {
   // terms is part of the doc's own specified expression.
   const css = readFileSync(resolve(REPO_ROOT, 'src/index.css'), 'utf8')
 
-  it('--hud-safe-bottom is bar height + the bottom safe-area inset + the breathing gap', () => {
+  it('--hud-safe-bottom is the hand or the player’s own card, whichever is higher, + the bottom safe-area inset + the breathing gap', () => {
     const decl = css.match(/--hud-safe-bottom:\s*calc\([^;]+\);/)?.[0] ?? ''
-    expect(decl).toBe('--hud-safe-bottom: calc(var(--bottom-h) + var(--safe-bottom) + 8px);')
+    expect(decl).toBe('--hud-safe-bottom: calc(max(var(--bottom-h), var(--player-card-h) + var(--hud-gap)) + var(--safe-bottom) + 8px);')
   })
 
   it('--hud-safe-top is bar height + the top safe-area inset + the breathing gap', () => {

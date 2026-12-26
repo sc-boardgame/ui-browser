@@ -1,26 +1,5 @@
 // @vitest-environment jsdom
-/**
- * DrawDiscardPiles.test.tsx — Iteration 14, M5 (docs .../iteration14/04-cards-piles-hand.md §3,
- * 06-milestones.md M5's done-when).
- *
- * Renders the REAL `<DrawDiscardPiles>` through `react-dom/client` + `act` (this repo's own
- * no-testing-library idiom — see `CommandsArea.test.tsx`, `CombatHands.test.tsx`), seeded with
- * the shared `mockPlayerView`/`mockCatalog` fixtures (draw 9, discard top `cardId(4)`, discard
- * count 3 — the same reference fixture `verify-geometry.mjs` and `04-cards-piles-hand.md` cite).
- *
- * What this pins, each to a specific M5 done-when item:
- *  1. `Draw`/`Discard` are the FIRST DOM child of their `.hud-draw-discard__pile`.
- *  2. `.hud-cardback__count` has exactly one `count`-passing consumer in this codebase
- *     (`DrawDiscardPiles`'s draw pile) — grepped, not assumed; see the commit message for the
- *     grep transcript.
- *  3. The pile wrapper's height (`.hud-draw-discard__frame`) equals
- *     `visiblePx(pileHeight, PILE_OVERFLOW, 'rest')` and the card's `translateY`
- *     (`.hud-draw-discard__shift`) equals `hiddenPx(...)`, at 1280×720 AND 393×852 — the two
- *     viewports the milestone names, computed via the real `pileCardWidthPx`/`computeUiScale`,
- *     never hand-derived (hazard H9).
- *  4. `.hud-cardback` keeps `overflow: hidden` (CardBack.css, unaffected by the M5 rework).
- *  5. Q5's default (08-open-questions.md) — a count badge on the non-empty discard — renders.
- */
+/** The draw and discard piles: labels with the counts, and how far each pile hangs off the screen. */
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -87,7 +66,7 @@ describe('DOM order — Draw/Discard label is the FIRST child of its pile (done-
       expect(first?.tagName).toBe('SPAN')
     }
     const labels = Array.from(container.querySelectorAll('.hud-draw-discard__label')).map((n) => n.textContent)
-    expect(labels).toEqual(['Draw', 'Discard'])
+    expect(labels).toEqual(['Draw 9', 'Discard 3'])
   })
 })
 
@@ -243,37 +222,6 @@ describe('the pile is actually ON SCREEN — resolved against the viewport botto
   })
 })
 
-describe('count badges are top-anchored, not bottom (done-when 2)', () => {
-  it('.hud-cardback__count (draw pile) has no other count-passing consumer in src/ — grep confirmed', () => {
-    // Mirrors the grep run for the commit message: `<CardBack ... count=` appears exactly once
-    // in src/**, at DrawDiscardPiles.tsx's draw pile. `CombatHands.tsx`'s two `<CardBack>` call
-    // sites never pass `count`. If a second `count`-passing caller is ever added, this grep (and
-    // the milestone's own instruction) says it must switch to a modifier class instead of editing
-    // `.hud-cardback__count` directly.
-    const srcRoot = resolve(HERE, '../..')
-    const drawDiscardTsx = readFileSync(resolve(srcRoot, 'hud/bottom/DrawDiscardPiles.tsx'), 'utf8')
-    const combatHandsTsx = readFileSync(resolve(srcRoot, 'hud/combat/CombatHands.tsx'), 'utf8')
-    expect(drawDiscardTsx).toMatch(/<CardBack\s+count=/)
-    expect(combatHandsTsx).not.toMatch(/<CardBack[^>]*\scount=/)
-  })
-
-  it('.hud-cardback__count is top-anchored, not bottom (CardBack.css)', () => {
-    const srcRoot = resolve(HERE, '../..')
-    const css = readFileSync(resolve(srcRoot, 'hud/common/CardBack.css'), 'utf8')
-    const block = css.match(/\.hud-cardback__count\s*\{([\s\S]*?)\}/)?.[1] ?? ''
-    expect(block).toMatch(/top:\s*3px;/)
-    expect(block).not.toMatch(/bottom:\s*3px;/)
-  })
-
-  it('.hud-draw-discard__empty-count is top-anchored, not bottom (DrawDiscardPiles.css)', () => {
-    const srcRoot = resolve(HERE, '../..')
-    const css = readFileSync(resolve(srcRoot, 'hud/bottom/DrawDiscardPiles.css'), 'utf8')
-    const block = css.match(/\.hud-draw-discard__empty-count\s*\{([\s\S]*?)\}/)?.[1] ?? ''
-    expect(block).toMatch(/top:\s*calc\(3px \* var\(--ui-scale\)\);/)
-    expect(block).not.toMatch(/bottom:\s*calc\(3px \* var\(--ui-scale\)\);/)
-  })
-})
-
 describe('.hud-cardback keeps overflow: hidden (done-when 4)', () => {
   it('CardBack.css — the back-art clip is untouched by the M5 overflow rework', () => {
     const srcRoot = resolve(HERE, '../..')
@@ -283,9 +231,8 @@ describe('.hud-cardback keeps overflow: hidden (done-when 4)', () => {
   })
 })
 
-describe('Q5 default — a count badge on the non-empty discard (done-when 5)', () => {
-  it('the discard pile (discardTopId present, discardCount 3 in the fixture) renders a .hud-draw-discard__count badge reading 3', () => {
-    setViewport(1280, 720)
+describe('the discard pile', () => {
+  it('shows its top card without any badge over the artwork', () => {
     act(() =>
       root.render(
         <PopLayerProvider>
@@ -293,23 +240,23 @@ describe('Q5 default — a count badge on the non-empty discard (done-when 5)', 
         </PopLayerProvider>,
       ),
     )
-
-    expect(mockPlayerView.localPlayer.discardTopId).toBeDefined()
-    expect(mockPlayerView.localPlayer.discardCount).toBe(3)
-
-    const badge = container.querySelector('.hud-draw-discard__count')
-    expect(badge).not.toBeNull()
-    expect(badge?.textContent).toBe('3')
-
-    // It overlays the real <Card> (`.hud-card`), not a second card-back — the discard is
-    // public/face-up (DrawDiscardPiles.tsx's own header comment).
-    const discardCardWrap = badge?.closest('.hud-draw-discard__discard-card')
-    expect(discardCardWrap?.querySelector('.hud-card')).not.toBeNull()
+    const discard = container.querySelectorAll('.hud-draw-discard__pile')[1]!
+    expect(discard.querySelector('.hud-card')).not.toBeNull()
+    expect(discard.querySelector('.hud-draw-discard__frame')!.textContent).not.toMatch(/^3|3$/)
   })
 
-  it('is NOT implemented via a <Card count> prop — the shared card component stays free of pile-specific chrome', () => {
-    const srcRoot = resolve(HERE, '../..')
-    const cardTsx = readFileSync(resolve(srcRoot, 'hud/common/Card.tsx'), 'utf8')
-    expect(cardTsx).not.toMatch(/count/)
+  it('is an empty slot that says so when nothing was discarded', () => {
+    useGameStore.setState((s) => ({
+      localPlayer: { ...s.localPlayer, discardTopId: undefined, discardCount: 0 },
+    }))
+    act(() =>
+      root.render(
+        <PopLayerProvider>
+          <DrawDiscardPiles />
+        </PopLayerProvider>,
+      ),
+    )
+    expect(container.querySelector('.hud-draw-discard__empty')!.getAttribute('aria-label')).toBe('Discard pile, empty')
+    expect(container.querySelectorAll('.hud-draw-discard__label')[1]!.textContent).toBe('Discard 0')
   })
 })

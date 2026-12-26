@@ -242,7 +242,7 @@ describe('the relocate branch has no Confirm affordance until it is the active s
 
     chooseMoveBranch()
 
-    const confirm = rowNamed(`${LABEL_CONFIRM_COMPOSE} (0/2)`)
+    const confirm = rowNamed(`${LABEL_CONFIRM_COMPOSE} 0 of 2`)
     expect(confirm).toBeDefined()
     expect(confirm!.disabled).toBe(true)
   })
@@ -259,7 +259,7 @@ describe('choosing "move", dragging a transport, then pressing Confirm submits (
       commitRelocateTransportDrop(UI_MARKER_1, UI_ROUTE_R1)
     })
 
-    const confirm = rowNamed(`${LABEL_CONFIRM_COMPOSE} (1/2)`)!
+    const confirm = rowNamed(`${LABEL_CONFIRM_COMPOSE} 1 of 2`)!
     expect(confirm.disabled).toBe(false)
 
     // The exact H1 dispatch: `pointerdown` first (what the tray's click-away listens for), then
@@ -288,7 +288,7 @@ describe('choosing "move", dragging a transport, then pressing Confirm submits (
     act(() => {
       commitRelocateTransportDrop(UI_MARKER_1, UI_ROUTE_R1)
     })
-    const confirm = rowNamed(`${LABEL_CONFIRM_COMPOSE} (1/2)`)!
+    const confirm = rowNamed(`${LABEL_CONFIRM_COMPOSE} 1 of 2`)!
 
     act(() => {
       confirm.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
@@ -308,7 +308,7 @@ describe('choosing "move", dragging a transport, then pressing Confirm submits (
       commitRelocateTransportDrop(UI_MARKER_1, UI_ROUTE_R1)
       commitRelocateTransportDrop(UI_MARKER_2, UI_ROUTE_R2)
     })
-    const confirm = rowNamed(`${LABEL_CONFIRM_COMPOSE} (2/2)`)!
+    const confirm = rowNamed(`${LABEL_CONFIRM_COMPOSE} 2 of 2`)!
 
     press(confirm)
 

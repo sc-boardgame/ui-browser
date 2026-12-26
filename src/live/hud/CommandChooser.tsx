@@ -1,37 +1,25 @@
 /**
- * CommandChooser — the one shared anchored popover for "this gesture means one of N commands"
- * (hookup Phase 3, Stream C, doc 03 §3.7). Renders the `chooserStore` request as a small
- * screen-anchored list: one `labelCommand` row per candidate + any extra rows (e.g. PlaceOrder's
- * "Focus planet"). There is no "open in console" row any more: every row is answered here.
+ * The menu that opens where you pressed: the order tokens for a planet, or a short list when a press
+ * could mean more than one thing. Closes on Escape or a press outside.
  *
- * Deviation from doc 03 §3.7 (documented): it does NOT reuse `hud/common/Modal.tsx`/the pop layer,
- * because the `live → *` import boundary forbids `live/**` importing `hud/**`. Instead it
- * re-implements the minimal anchored-popover behavior locally (fixed position, clamped to the
- * viewport, closes on outside-click/Escape) — smaller than Modal and self-contained under
- * `src/live/`.
- *
- * Row click → `submitChosen`, which submits the chosen candidate directly (a payment/editable
- * candidate carries the server's canonical value). The "open in console ▸" row that used to close
- * this list was removed with the rest of the console fallbacks.
- *
- * ⚠️ EVERY row activates through `<ChooserRow/>`, never a bare `<button onClick={…}>`. This popover
- * is anchored at the coordinates of the gesture that opened it, so on a touchscreen its first row
- * appears directly under the finger that has not finished lifting — and on Blink the tap's
- * compatibility `click` is hit-tested *after* that, finding the row rather than the map, which made
- * one tap on a planet both open this menu and pick its first entry. `tapActivation.ts`'s header
- * holds the full account and the rule.
+ * Every row activates through `<ChooserRow/>`, never a bare `<button onClick>`: the menu opens under
+ * a finger that has not finished lifting, and on Android that same tap would pick its first row. See
+ * `tapActivation.ts`.
  */
-import { useEffect, useRef } from 'react'
-import type { ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { labelCommand } from 'sc-console/core'
-import { useChooserStore } from './chooserStore'
+import type { Command, PlaceOrder } from 'sc-console/core'
+import { useGameStore } from '../../state/gameStore'
+import { orderTokenFaceStyle, type OrderTokenKind } from '../../state/orderTokenArt'
+import { useChooserStore, type ChooserRequest } from './chooserStore'
 import { liveLabelCtx, submitChosen } from '../liveGestures'
+import { tidyConsoleLine } from './eventLogText'
 import { useTapSafeActivation } from './tapActivation'
 import './LiveHud.css'
 
-/** Approx popover size, for viewport clamping so it never spills off-screen. */
-const POP_W = 320
-const POP_H = 280
+/** Gap kept between the menu and the screen edge. */
+const EDGE = 8
 
 /**
  * One activatable row. A component rather than an inline `<button>` because `useTapSafeActivation`
@@ -43,11 +31,12 @@ function ChooserRow({
   className,
   onActivate,
   children,
+  ...rest
 }: {
   className: string
   onActivate: () => void
   children: ReactNode
-}) {
+} & Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'disabled' | 'aria-label'>) {
   const activation = useTapSafeActivation(onActivate)
   return (
     <button
@@ -56,9 +45,97 @@ function ChooserRow({
       role="menuitem"
       onPointerDown={activation.onPointerDown}
       onClick={activation.onClick}
+      {...rest}
     >
       {children}
     </button>
+  )
+}
+
+const ROW_LABEL: Readonly<Record<string, string>> = {
+  ExecuteOrder: 'Execute this order',
+  TakeEventCardOption: 'Take an event card instead',
+}
+
+const isPlaceOrder = (cmd: Command): cmd is PlaceOrder => cmd['@type'] === 'PlaceOrder'
+
+const ORDERS: { type: PlaceOrder['type']; name: string; token?: OrderTokenKind }[] = [
+  { type: 'BUILD', name: 'Build', token: 'build' },
+  { type: 'MOBILIZE', name: 'Mobilize', token: 'mobilize' },
+  { type: 'RESEARCH', name: 'Research', token: 'research' },
+  { type: 'STAR', name: 'Star' },
+]
+
+function OrderToken({ name, token, heroArt }: { name: string; token?: OrderTokenKind; heroArt?: string }) {
+  return (
+    <>
+      {token ? (
+        <span
+          className={`order-menu__token${token === 'defend' ? ' order-menu__token--round' : ''}`}
+          style={orderTokenFaceStyle(heroArt, token)}
+        />
+      ) : (
+        <svg className="order-menu__token" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2L12 16.9 6.4 20l1.3-6.2L3 9.5l6.3-.7z" fill="currentColor" />
+        </svg>
+      )}
+      <span className="order-menu__name">{name}</span>
+    </>
+  )
+}
+
+/** The order tokens you can put on one planet. A type you have used up stays, greyed out, so the
+ *  others never move. */
+function OrderMenu({ orders, request }: { orders: PlaceOrder[]; request: ChooserRequest }) {
+  const close = useChooserStore((s) => s.close)
+  const heroArt = useGameStore((s) => s.players.find((p) => p.id === s.localPlayerId)?.heroArt)
+  const offered = (type: string, special: boolean) => orders.find((o) => o.type === type && o.special === special)
+  const defend = request.extraRows?.find((r) => r.order === 'defend')
+  return (
+    <div className="order-menu">
+      {ORDERS.map(({ type, name, token }) => {
+        const normal = offered(type, false)
+        const special = offered(type, true)
+        if (type === 'STAR' && !normal && !special) return null
+        return (
+          <div className="order-menu__order" key={type}>
+            <ChooserRow
+              className="live-chooser__row order-menu__pick"
+              disabled={!normal}
+              aria-label={normal ? `${name} order` : `${name} order, none left`}
+              onActivate={() => normal && submitChosen(normal)}
+            >
+              <OrderToken name={name} token={token} heroArt={heroArt} />
+              {!normal && <span className="order-menu__none">None left</span>}
+            </ChooserRow>
+            {special && (
+              <ChooserRow
+                className="live-chooser__row order-menu__special"
+                aria-label={`Special ${name} order`}
+                onActivate={() => submitChosen(special)}
+              >
+                Special
+              </ChooserRow>
+            )}
+          </div>
+        )
+      })}
+      {defend && (
+        <div className="order-menu__order">
+          <ChooserRow
+            className="live-chooser__row order-menu__pick"
+            aria-label={tidyConsoleLine(defend.label)}
+            onActivate={() => {
+              close()
+              defend.onPick()
+            }}
+          >
+            <OrderToken name="Defend" token="defend" heroArt={heroArt} />
+          </ChooserRow>
+          <span className="order-menu__note">Resolves right away</span>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -66,6 +143,7 @@ export function CommandChooser() {
   const request = useChooserStore((s) => s.request)
   const close = useChooserStore((s) => s.close)
   const ref = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null)
 
   useEffect(() => {
     if (!request) return
@@ -76,7 +154,7 @@ export function CommandChooser() {
       if (ref.current && !ref.current.contains(e.target as Node)) close()
     }
     document.addEventListener('keydown', onKey)
-    // Defer the outside-click listener one tick so the opening gesture doesn't self-close it.
+    // Deferred a tick so the click that opened the menu doesn't immediately close it.
     const id = window.setTimeout(() => document.addEventListener('pointerdown', onDown), 0)
     return () => {
       document.removeEventListener('keydown', onKey)
@@ -85,38 +163,72 @@ export function CommandChooser() {
     }
   }, [request, close])
 
+  // Beside the press, moved in from any edge it would run over.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!request || !el) return
+    const place = () => {
+      const { width, height } = el.getBoundingClientRect()
+      const fit = (want: number, size: number, room: number) => Math.max(EDGE, Math.min(want, room - size - EDGE))
+      setAt({
+        left: fit(request.screenX + 12, width, window.innerWidth),
+        top: fit(request.screenY + 12, height, window.innerHeight),
+      })
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [request])
+
   if (!request) return null
 
-  // Built fresh from the live snapshot on each render (only rendered while the popover is open).
   const labelCtx = liveLabelCtx()
-
-  const left = Math.max(8, Math.min(request.screenX, window.innerWidth - POP_W - 8))
-  const top = Math.max(8, Math.min(request.screenY, window.innerHeight - POP_H - 8))
+  const orders = request.candidates.filter(isPlaceOrder)
+  const isOrderMenu =
+    orders.length === request.candidates.length &&
+    (orders.length > 0 || Boolean(request.extraRows?.some((r) => r.order === 'defend')))
+  const planet = orders[0] && (labelCtx.catalog?.planetName(orders[0].planet) ?? orders[0].planet)
 
   return (
-    <div className="live-chooser" ref={ref} style={{ left, top }} role="menu">
+    <div
+      className="live-chooser"
+      ref={ref}
+      style={at ?? { left: request.screenX, top: request.screenY }}
+      role="menu"
+      aria-label={isOrderMenu ? 'Place an order' : 'Choose what to do'}
+    >
+      <div className="live-chooser__head">
+        <span className="live-chooser__title">
+          {isOrderMenu ? (planet ? `Order on ${planet}` : 'Place an order') : 'Choose what to do'}
+        </span>
+        <button type="button" className="live-chooser__close" aria-label="Cancel" onClick={close}>
+          ×
+        </button>
+      </div>
       {request.note && <div className="live-chooser__note">{request.note}</div>}
-      {request.candidates.map((cmd, i) => (
-        <ChooserRow
-          key={`cmd-${i}`}
-          className="live-chooser__row"
-          onActivate={() => submitChosen(cmd)}
-        >
-          {labelCommand(cmd, labelCtx)}
-        </ChooserRow>
-      ))}
-      {request.extraRows?.map((row, i) => (
-        <ChooserRow
-          key={`extra-${i}`}
-          className="live-chooser__row"
-          onActivate={() => {
-            close()
-            row.onPick()
-          }}
-        >
-          {row.label}
-        </ChooserRow>
-      ))}
+      {isOrderMenu ? (
+        <OrderMenu orders={orders} request={request} />
+      ) : (
+        <div className="live-chooser__list">
+          {request.candidates.map((cmd, i) => (
+            <ChooserRow key={`cmd-${i}`} className="live-chooser__row" onActivate={() => submitChosen(cmd)}>
+              {ROW_LABEL[cmd['@type']] ?? tidyConsoleLine(labelCommand(cmd, labelCtx))}
+            </ChooserRow>
+          ))}
+          {request.extraRows?.map((row, i) => (
+            <ChooserRow
+              key={`extra-${i}`}
+              className="live-chooser__row"
+              onActivate={() => {
+                close()
+                row.onPick()
+              }}
+            >
+              {tidyConsoleLine(row.label)}
+            </ChooserRow>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

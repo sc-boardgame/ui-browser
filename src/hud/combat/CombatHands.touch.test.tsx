@@ -160,7 +160,7 @@ function render(startDrag: (...args: unknown[]) => void = () => {}): void {
   act(() => {
     root.render(
       <PopLayerProvider>
-        <CombatDragContext.Provider value={{ startDrag: startDrag as never }}>
+        <CombatDragContext.Provider value={{ startDrag: startDrag as never, release: () => {} }}>
           <CombatHands />
         </CombatDragContext.Provider>
       </PopLayerProvider>,
@@ -547,6 +547,8 @@ const ESCAPE_PX = combatHandDragEscapePx(CARD_H_PX)
 /** Straight up and clear of the hand — the one direction that means "drag" and cannot be confused
  *  with a scrub. Deliberately far past `ESCAPE_PX`, since the boundary itself has its own test. */
 const AWAY_Y = CLUSTER_RECT.top - 240
+/** Further on: a release where the drag began counts as a tap and only picks the card. */
+const DROP_Y = AWAY_Y - 60
 
 describe('hold-to-open DURING placement — still open, and now with the scrub back', () => {
   it('a hold of SELECT_PRESS_MS opens the prominent display on a card that IS a drag source', () => {
@@ -865,7 +867,7 @@ describe('⭐⭐ the payoff — the drag carries the card the scrub landed on', 
       row: 0,
       slot: 'standard',
     }))
-    dispatchPointer(handCards()[0]!, 'pointerup', { x: xOnCard(3), y: AWAY_Y })
+    dispatchPointer(handCards()[0]!, 'pointerup', { x: xOnCard(3), y: DROP_Y })
 
     expect(useCombatDragStore.getState().dragging).toBe(false)
     expect(useCombatStore.getState().skirmishes[0]!.attackerCards.standard).toBe(HAND[3])
@@ -891,9 +893,20 @@ describe('the drag itself still works end to end, deferred or not', () => {
       row: 1,
       slot: 'reinforcement',
     })
-    dispatchPointer(handCards()[1]!, 'pointerup', { x: xOnCard(1), y: AWAY_Y })
+    dispatchPointer(handCards()[1]!, 'pointerup', { x: xOnCard(1), y: DROP_Y })
     expect(useCombatStore.getState().skirmishes[1]!.attackerCards.reinforcement).toBe(HAND[1])
     expect(useCombatStore.getState().hands.viewer).not.toContain(HAND[1])
+  })
+
+  it('letting go where the drag began picks the card instead of dropping it', () => {
+    useCombatStore.setState(placementBattle())
+    renderWithRealDrag()
+    dispatchPointer(handCards()[1]!, 'pointerdown', { x: xOnCard(1) })
+    dispatchPointer(handCards()[1]!, 'pointermove', { x: xOnCard(1), y: AWAY_Y })
+    dispatchPointer(handCards()[1]!, 'pointerup', { x: xOnCard(1), y: AWAY_Y })
+    expect(useCombatDragStore.getState().dragging).toBe(false)
+    expect(useCombatDragStore.getState().picked).toMatchObject({ cardId: HAND[1] })
+    expect(useCombatStore.getState().hands.viewer).toContain(HAND[1])
   })
 
   it('after a completed drop the hand is usable again — the press guard cannot strand itself', () => {
@@ -912,7 +925,7 @@ describe('the drag itself still works end to end, deferred or not', () => {
       row: 0,
       slot: 'standard',
     })
-    dispatchPointer(handCards()[1]!, 'pointerup', { x: xOnCard(1), y: AWAY_Y })
+    dispatchPointer(handCards()[1]!, 'pointerup', { x: xOnCard(1), y: DROP_Y })
     expect(useCombatStore.getState().hands.viewer).not.toContain(HAND[1])
 
     // A fresh press on the (now four-card) hand still holds, scrubs and drags.

@@ -180,14 +180,10 @@ describe('the hand marking and the button count can never disagree', () => {
 })
 
 describe('handDiscardLabel', () => {
-  it('reads X/Y', () => {
-    expect(handDiscardLabel(0, 3)).toBe('Discard 0/3 selected cards')
-    expect(handDiscardLabel(2, 3)).toBe('Discard 2/3 selected cards')
+  it('reads X of Y', () => {
+    expect(handDiscardLabel(0, 3)).toBe('Discard 0 of 3')
+    expect(handDiscardLabel(2, 3)).toBe('Discard 2 of 3')
   })
 
   // The overwhelmingly common case is one card over the limit; "1/1 selected cards" reads like a bug.
-  it('is singular when exactly one card is owed', () => {
-    expect(handDiscardLabel(0, 1)).toBe('Discard 0/1 selected card')
-    expect(handDiscardLabel(1, 1)).toBe('Discard 1/1 selected card')
-  })
 })

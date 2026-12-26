@@ -56,6 +56,7 @@ import { useConsoleStore } from '../../console/consoleStore'
 import { useLiveStore } from '../../live/liveStore'
 import { setLiveSession } from '../../live/sessionRegistry'
 import { setLiveCameraController } from '../../live/cameraRegistry'
+import { STAGING_PANEL_PLACEMENT } from '../common/staging/stagingPlacement'
 import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
 import { uiEventCardId } from '../../live/projection/projectCatalog'
 import { usePlacementStore } from '../../state/placementStore'
@@ -502,7 +503,7 @@ describe('<EventCardStaging> — the transport-gift tile (Invasion Preparation, 
       'Gain 2 free transports',
     )
     // count > 1 ⇒ a progress line renders, starting at 0 picked.
-    expect(tile!.querySelector('.event-card-staging__tile-status')!.textContent).toBe('0/2 picked')
+    expect(tile!.querySelector('.event-card-staging__tile-status')!.textContent).toBe('0 of 2 picked')
   })
 
   it('BOTH a unit tile and the transport tile can render at once — "pick either"', () => {
@@ -672,32 +673,13 @@ describe('<EventCardStaging> — the transport-gift tile (Invasion Preparation, 
   })
 })
 
-/**
- * [Defect fix, live play] *"the staging area in this scenario is much larger than it has to be."*
- *
- * A transport gift offers exactly ONE tile, and the panel was a flat `min(760px, 82vw)` frame drawn
- * around it, centred over the map the player has to drag onto. Asserted against the placement
- * literal rather than a rendered width, for the reason `SetupStaging.fit.test.ts` gives for the
- * identical fix on the identical defect: vitest runs with `css: false` and jsdom performs no layout,
- * so a computed width is not observable here.
- */
-describe('the staging panel is as wide as its tiles, not a fixed frame', () => {
-  const source = readFileSync(resolve(HERE, 'EventCardStaging.tsx'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-  const placement = source.slice(
-    source.indexOf('const EVENT_STAGING_PLACEMENT'),
-    source.indexOf('}', source.indexOf('const EVENT_STAGING_PLACEMENT')),
-  )
-
-  it('sizes to its content', () => {
-    expect(placement).toMatch(/width:\s*'fit-content'/)
-  })
-
-  it('keeps the OLD value as a cap, so a many-tile gift wraps exactly as before', () => {
-    expect(placement).toMatch(/maxWidth:\s*'min\(760px, 82vw\)'/)
-  })
-
-  it('no longer hard-codes that value as the WIDTH — the actual defect', () => {
-    expect(placement).not.toMatch(/width:\s*'min\(760px, 82vw\)'/)
+describe('the staging panel is only as wide as its tiles', () => {
+  it('so it covers no more of the map than it has to', () => {
+    expect(readFileSync(resolve(HERE, 'EventCardStaging.tsx'), 'utf8')).toContain('placement={STAGING_PANEL_PLACEMENT}')
+    expect(STAGING_PANEL_PLACEMENT).toMatchObject({
+      width: 'fit-content',
+      maxWidth: 'var(--staging-max-w)',
+    })
   })
 })
 

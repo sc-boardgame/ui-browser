@@ -20,17 +20,15 @@
  * `CARD_W_EVENT_TRAY` / `CARD_W_COMMON_PLAY` are other surfaces, out of scope for that
  * iteration, and stay here unchanged.
  */
-/**
- * [Iteration 11, doc `.../iteration11/04-milestones.md` §2 M2, R2] `EventCardTray`'s row —
- * "prominent... in the centre of the screen" (R1) but "not too large, so several fit next to each
- * other" (R2: driven by "several must fit in a row", not a fixed pixel target). Larger than the
- * combat hand's own rest width (`handLayout.ts`'s `DEFAULT_HAND_CONFIG.cardWidth`, but that
- * hand is compact-and-overlapped at rest, never meant to be read side-by-side) and much larger
- * than the bottom-HUD's small reference strips (`bottomCardSizes.ts`'s `inPlayCardWidthPx` /
- * `pileCardWidthPx`). Pinned by `cardSizes.test.ts`: at least four fit, with margin to spare, at
- * a conservative 16:9 desktop width.
- */
-export const CARD_W_EVENT_TRAY = 150
+import { isPhoneSizedViewport } from './phoneViewport'
+
+/** A card in the rows laid over the map (event cards, opponents' cards, bought technology). Large
+ *  enough to read the title and tell the cards apart, small enough that a whole card fits between
+ *  the phase strip and the action bar and four fit side by side on a desktop. */
+export function eventTrayCardWidthPx(vw: number, vh: number): number {
+  if (isPhoneSizedViewport(vw, vh)) return Math.round(Math.min(150, Math.max(100, vh * 0.32)))
+  return Math.round(Math.min(240, Math.max(150, Math.min(vh * 0.235, (vw * 0.84 - 72) / 4))))
+}
 /**
  * [Iteration 12, M6, R-B, doc `.../iteration12/03-new-surfaces.md` §2.2] `CommonPlayArea`'s
  * top-left corner strip — "cards at a small width," per this repo's own sizing convention. Same

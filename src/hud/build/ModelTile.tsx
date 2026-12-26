@@ -46,6 +46,7 @@ import { StagingTile } from '../common/staging/StagingTile'
 import { ModelView } from './buildModels'
 import { useBuildDrag } from './buildDragApi'
 import type { BuildDragPayload } from './buildDragApi'
+import { LockHint } from './LockHint'
 import type { PlacedItemKind } from './buildComposition'
 
 export function ModelTile({
@@ -72,7 +73,7 @@ export function ModelTile({
    *  thing left to say would be a rule the server declined to explain. */
   hint?: string
 }) {
-  const { startDrag } = useBuildDrag()
+  const { startDrag, addToStaging } = useBuildDrag()
 
   const onPress = (payload: BuildDragPayload, e: ReactPointerEvent) => {
     e.preventDefault()
@@ -85,13 +86,14 @@ export function ModelTile({
       canvasClassName="build-model-tile__canvas"
       labelClassName="build-model-tile__label"
       label={label}
-      ariaLabel={locked ? `${label} — locked. ${hint ?? ''}`.trim() : `Drag ${label} into the staging`}
+      ariaLabel={locked ? `${label} — locked. ${hint ?? ''}`.trim() : `Add ${label} to the staging`}
       title={locked ? (hint ? `${label} — ${hint}` : label) : label}
       disabled={locked}
       // `target: 'toStaging'` — the original gesture (DOM ghost + parking-rect release). Iteration 4
       // added the discriminator; this call site's behaviour is unchanged.
       payload={{ kind, unitDefId, label, color, target: 'toStaging' }}
       onPress={onPress}
+      onActivate={addToStaging}
       model={<ModelView kind={kind} unitDefId={unitDefId} race={race} color={color} leaderSlug={leaderSlug} />}
     >
       {/* [fix(hud): "requires X" text is hover-only] Stays in the DOM with the same text (a
@@ -100,11 +102,7 @@ export function ModelTile({
           of the accessibility tree; the always-on `aria-label`/`title` above already carry the
           same words for keyboard/assistive users, so nothing about this tile's information is
           hover-only for THEM. */}
-      {locked && hint && (
-        <span className="build-model-tile__hint" aria-hidden="true">
-          {hint}
-        </span>
-      )}
+      {locked && hint && <LockHint hint={hint} />}
     </StagingTile>
   )
 }

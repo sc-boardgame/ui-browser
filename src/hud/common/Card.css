@@ -29,7 +29,7 @@
 .hud-card__placeholder {
   position: absolute;
   inset: 0;
-  background: linear-gradient(135deg, #1a1e29 25%, #232a3a 50%, #1a1e29 75%);
+  background: linear-gradient(135deg, var(--plate-2) 25%, #232a3a 50%, var(--plate-2) 75%);
   background-size: 200% 200%;
   animation: hud-card-shimmer 1.4s ease-in-out infinite;
   transition: opacity 160ms ease;
@@ -59,8 +59,8 @@
   gap: 4%;
   padding: 8% 6%;
   box-sizing: border-box;
-  background: linear-gradient(160deg, #232a3a 0%, #1a1e29 100%);
-  border: 1px dashed rgba(255, 255, 255, 0.18);
+  background: linear-gradient(160deg, #232a3a 0%, var(--plate-2) 100%);
+  border: 1px dashed var(--line-strong);
   border-radius: inherit;
   text-align: center;
   color: rgba(255, 255, 255, 0.82);
@@ -115,8 +115,7 @@
   pointer-events: auto;
   border-radius: var(--radius-md);
   overflow: hidden;
-  box-shadow:
-    0 8px 28px rgba(0, 0, 0, 0.6),
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6),
     0 0 0 2px var(--panel-accent);
   animation: hud-card-enlarge-in 120ms ease-out;
 }
@@ -174,5 +173,21 @@
   to {
     opacity: 1;
     transform: scale(1);
+  }
+}
+
+/* The event card a player has picked. It ends above the action bar on a desktop. A phone is too low
+   for that, so the card stands left of the bar there (`CommandsArea.css` moves the bar). */
+.hud-card-enlarged--event-tray {
+  top: var(--hud-safe-top);
+  left: calc(50% - var(--event-card-w) / 2);
+  width: var(--event-card-w);
+  aspect-ratio: 1354 / 2089;
+}
+
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .hud-card-enlarged--event-tray {
+    margin-top: 0;
+    left: var(--event-card-left);
   }
 }

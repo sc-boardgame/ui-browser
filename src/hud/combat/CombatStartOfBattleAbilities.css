@@ -1,132 +1,55 @@
-/*
- * CombatStartOfBattleAbilities.css — the step-2 card surface's own skin.
- *
- * `.hud-combat-sob` is a click-through frame filling `.hud-combat__chrome` (which is itself
- * `pointer-events: none`, so each interactive piece re-enables it on itself — the convention every
- * HUD panel in this tree follows). It takes NO flex flow space and is not a sixth band (H7): it is
- * absolutely positioned, exactly like `.hud-combat__commands` beside it.
- *
- * ## Two independently-anchored pieces, deliberately
- *
- * The toggle is pinned under the header band; the card stack fills the free strip between the
- * header and the hands band. They are NOT a single centred flex column, and that is the one
- * structural decision in this file: `EventCardTray.css`'s own defect note records what happens when
- * they are — the toggle's on-screen position becomes a function of the row's height, so it slides
- * whenever the row wraps to a second line and re-centres itself the moment the row is hidden, which
- * is precisely when the player is looking for it.
- *
- * ## Why the stack stops above the hands band
- *
- * `--combat-hands-h` is band 5, the viewer's own hand, and `.hud-combat__commands` floats 12px above
- * the viewport's bottom edge in front of it. A card stack that ran to the bottom would cover the
- * Confirm/Cancel buttons that act on the very tile being clicked. `--combat-hands-h` plus a fixed
- * allowance for the button area is the bound; both are read from the tokens `combatBandVars()`
- * already publishes on `.hud-combat`, never re-derived here.
- *
- * ## Mobile
- *
- * The TILE width is arithmetic in TypeScript (`combatAbilityCardLayout.ts` — `<Card>`'s width is a
- * px number and cannot come from a media query). What is left for CSS is the INSETS, and those use
- * the one licensed width gate, `PHONE_MEDIA_QUERY` (`hud/common/phoneViewport.ts`), spelled
- * VERBATIM below — `phoneViewport.test.ts` reads every `@media` block in `src/**` that uses those
- * numbers and asserts they agree with the TypeScript constants. On a phone the header/hands bands
- * are proportionally taller, so the stack gets tighter padding and a smaller gap rather than a
- * different layout.
- */
-
 .hud-combat-sob {
   position: absolute;
-  inset: 0;
+  inset: var(--combat-header-h) 0 calc(var(--combat-hands-h) + 16px);
   z-index: 2;
-  pointer-events: none;
-}
-
-/* Pinned just under band 1 (the combat header), independent of whether — or how tall — the card
-   row is. `--combat-header-h` is `combatBandVars()`'s own token, set on `.hud-combat`. */
-.hud-combat-sob__toggle {
-  position: absolute;
-  top: calc(var(--combat-header-h) + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  pointer-events: auto;
-  background: rgba(18, 22, 28, 0.9);
-  color: #e8edf2;
-  border: 1px solid rgba(120, 140, 160, 0.5);
-  border-radius: 6px;
-  padding: 6px 14px;
-  font:
-    12px/1.4 system-ui,
-    sans-serif;
-  cursor: pointer;
-  white-space: nowrap;
-}
-/* Touch has no hover — wrapped so a tap never leaves this state stuck (the iteration-13 M5 rule
-   every hoverable control in this tree follows). */
-@media (hover: hover) {
-  .hud-combat-sob__toggle:hover {
-    background: rgba(40, 50, 62, 0.95);
-  }
-}
-
-/* The free vertical strip: below the header band and its toggle, above the hands band and the
-   floating button area. `overflow-y: auto` is a no-op whenever the row already fits (the desktop
-   case), and `touch-action: pan-y` makes a vertical finger-drag scroll this stack rather than fall
-   through to the scene underneath — this is a NEW scroll container, so it owns that declaration.
-
-   ## ⚠⚠ THE TWO `justify-content` DECLARATIONS ARE NOT A TYPO — READ THIS BEFORE COLLAPSING THEM
-   ##
-   ## This rule used to say `justify-content: center` (plus `margin: auto 0` on the row), and that
-   ## combination LOST CONTENT. Measured in real Chromium at real viewports, not reasoned about:
-   ## with 5 offers on a 393×852 phone the stack scrolled 595px inside a 557px box and the FIRST
-   ## row sat at y = −38.7px at `scrollTop: 0` — i.e. permanently above the scroll origin, because
-   ## `scrollTop` cannot go negative. Centring overflowing content in a scroll container spills it
-   ## equally out of BOTH ends and only the bottom end is reachable. It was not a phone-only
-   ## defect: 8 offers did the same on a 1280×720 desktop (−107px), and 3 offers with captions did
-   ## it on a phone (−65px). `docs/agents/tasks/start-of-battle-abilities/verify-overflow.mjs`
-   ## reproduces the whole table, before and after.
-   ##
-   ## `safe center` is the CSS Box Alignment keyword built for exactly this: centre while the
-   ## content fits, fall back to `start` the moment it would overflow. The bare `flex-start` line
-   ## above it is the FALLBACK, and it is load-bearing: a browser that does not know the `safe`
-   ## keyword drops that whole declaration as invalid and keeps `flex-start` — top-aligned rather
-   ## than centred, which is a cosmetic loss, where the old rule was an unreachable-content loss.
-   ## Declaration order matters; `safe center` must come second.
-   ##
-   ## The row's `margin: auto 0` is gone for the same reason — it is the other half of the same
-   ## trap, and it is redundant once `safe center` does the centring. */
-.hud-combat-sob__stack {
-  position: absolute;
-  top: calc(var(--combat-header-h) + 44px);
-  bottom: calc(var(--combat-hands-h) + 96px);
-  left: 0;
-  right: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  justify-content: safe center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.hud-combat-sob__toggle,
+.hud-combat-sob__retreat-dest,
+.hud-combat-sob__retreat-unit button {
+  box-sizing: border-box;
+  min-height: var(--tap);
+  color: var(--text);
+  background: var(--plate-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  font: 600 var(--fs-14) / 1.2 var(--font-display);
+  cursor: pointer;
+}
+
+.hud-combat-sob__toggle {
+  flex: none;
+  padding: 0 14px;
+  pointer-events: auto;
+  background: var(--plate);
+}
+
+.hud-combat-sob__stack {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 5px 12px;
   overflow-y: auto;
   touch-action: pan-y;
-  pointer-events: none;
-  padding: 0 12px;
-  box-sizing: border-box;
+  pointer-events: auto;
 }
 
 .hud-combat-sob__row {
   display: flex;
-  flex-direction: row;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: center;
-  flex-wrap: wrap;
   gap: 14px;
-  max-width: 100%;
-  /* The row is the one piece that must receive clicks; everything around it stays transparent so a
-     press beside the cards still reaches the scene. */
-  pointer-events: auto;
-  /* ⚠ A `margin: auto 0` lived here, claiming to keep a short row centred while letting a tall one
-     start at the top. It did not do the second half — see the stack's own block above for the
-     measured failure. Centring is `safe center`'s job now, and this must stay `0`. */
-  margin: 0;
 }
 
 .hud-combat-sob__tile {
@@ -134,54 +57,41 @@
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  cursor: pointer;
-  border-radius: 6px;
-  /* A transparent ring at rest, so selecting a tile does not shift the row's layout by 2px per
-     side — the outline is drawn, not added. */
+  border-radius: var(--radius-md);
   outline: 2px solid transparent;
-  outline-offset: 3px;
+  outline-offset: 2px;
+  cursor: pointer;
 }
-@media (hover: hover) {
-  .hud-combat-sob__tile:hover {
-    outline-color: rgba(159, 208, 255, 0.5);
-  }
-}
+
 .hud-combat-sob__tile:focus-visible {
-  outline-color: rgba(159, 208, 255, 0.8);
+  outline-color: var(--text);
 }
 
 .hud-combat-sob__tile--selected,
 .hud-combat-sob__tile--selected:focus-visible {
-  outline-color: rgba(159, 208, 255, 0.95);
+  outline-color: var(--act);
 }
 
-/* The per-tile caption — rendered only for a card that contributes several tiles (a Consume with
-   more than one destroyable unit, a Retreat card with more than one destination). Bounded to the
-   tile's own width so a long console label wraps under the card instead of widening the row. */
 .hud-combat-sob__detail {
   max-width: 100%;
-  color: #cdd6e0;
-  font:
-    11px/1.35 system-ui,
-    sans-serif;
+  padding: 2px 6px;
+  background: var(--plate);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-12);
+  line-height: 1.35;
   text-align: center;
   overflow-wrap: anywhere;
 }
 
-/* The Retreat card's destination + survivor-order chooser (ui-browser#97), shown under the cards
-   once a Retreat tile is selected. Inside the scrolling stack, so a phone reaches it by scrolling. */
 .hud-combat-sob__retreat {
-  pointer-events: auto;
-  margin-top: 10px;
-  max-width: min(420px, 100%);
-  background: rgba(18, 22, 28, 0.94);
-  color: #e8edf2;
-  border: 1px solid rgba(120, 140, 160, 0.5);
-  border-radius: 8px;
+  box-sizing: border-box;
+  width: min(420px, 100%);
   padding: 10px 12px;
-  font:
-    12px/1.4 system-ui,
-    sans-serif;
+  background: var(--plate);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-13);
+  line-height: 1.4;
 }
 
 .hud-combat-sob__retreat-title {
@@ -193,72 +103,84 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .hud-combat-sob__retreat-dest {
+  padding: 4px 10px;
   text-align: left;
-  padding: 8px 10px;
-  min-height: 36px;
-  border-radius: 6px;
-  font: inherit;
-  cursor: pointer;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: inherit;
 }
 
 .hud-combat-sob__retreat-dest--selected {
-  background: rgba(70, 130, 190, 0.45);
-  border-color: rgba(140, 200, 255, 0.9);
+  border-color: var(--act);
+  background: color-mix(in srgb, var(--act) 20%, var(--plate));
 }
 
 .hud-combat-sob__retreat-units {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin: 0;
-  padding-left: 20px;
+  padding: 0;
+  list-style: none;
 }
 
 .hud-combat-sob__retreat-unit {
-  padding: 2px 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .hud-combat-sob__retreat-unit span {
-  display: inline-block;
-  min-width: 120px;
+  flex: 1;
 }
 
 .hud-combat-sob__retreat-unit button {
-  min-width: 32px;
-  min-height: 28px;
-  margin-left: 4px;
-  font: inherit;
-  cursor: pointer;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 4px;
-  color: inherit;
+  min-width: var(--tap);
 }
 
-/* Phone — tighter insets and gap, same layout. `PHONE_MEDIA_QUERY` verbatim (see this file's
-   header); at the 1280×720 desktop reference it never matches, so desktop is untouched. */
-@media (max-width: 767.98px), (max-height: 479.98px) {
-  .hud-combat-sob__toggle {
-    top: calc(var(--combat-header-h) + 4px);
-    padding: 5px 10px;
-    font-size: 11px;
+.hud-combat-sob__retreat-unit button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .hud-combat-sob__tile:not(.hud-combat-sob__tile--selected):hover {
+    outline-color: var(--line-strong);
   }
 
-  .hud-combat-sob__stack {
-    top: calc(var(--combat-header-h) + 34px);
-    bottom: calc(var(--combat-hands-h) + 74px);
-    padding: 0 6px;
+  .hud-combat-sob__toggle:hover,
+  .hud-combat-sob__retreat-dest:hover {
+    background: var(--plate-hover);
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .hud-combat-sob {
+    gap: 4px;
   }
 
   .hud-combat-sob__row {
     gap: 8px;
   }
 
-  .hud-combat-sob__detail {
-    font-size: 10px;
+  /* Too low for the choices under the card: side by side instead. */
+  .hud-combat-sob__stack--choosing {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .hud-combat-sob:has(.hud-combat-sob__stack--choosing) .hud-combat-sob__toggle {
+    display: none;
+  }
+
+  .hud-combat-sob__stack--choosing .hud-combat-sob__row {
+    flex-shrink: 0;
+  }
+
+  .hud-combat-sob__retreat {
+    flex: 1;
+    width: min(360px, 50vw);
+    padding: 8px 10px;
   }
 }

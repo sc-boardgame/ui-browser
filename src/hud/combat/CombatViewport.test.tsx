@@ -47,13 +47,7 @@ import { PopLayerProvider } from '../common/PopLayer'
 import { CombatViewport } from './CombatViewport'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import type { CombatState } from './combatTypes'
-import {
-  COMBAT_BATTLEFIELD_MIN_H_PX,
-  COMBAT_HANDS_H,
-  COMBAT_HEADER_H,
-  COMBAT_MODULES_H,
-  COMBAT_STAGING_H,
-} from './combatLayout'
+import { cssRule, readCss } from '../common/cssTestkit'
 
 /** A minimal, real-shaped battle — one skirmish, one unit per side, nothing placed. Just enough to
  *  exercise the open path; the fixture proper is E.1's job. */
@@ -162,18 +156,7 @@ describe('CombatViewport — the open path (doc 08 §8: a component gated on a c
   })
 
   it('every composed child actually renders its own real content — not one silently gated to null', () => {
-    // Now that Wave 2 is fully landed, every band's content is a REAL component (CombatHeader,
-    // CombatStagingArea × 2, CombatModulesStrip × 2, CombatHands), not a `return null` stub. This is
-    // the direct check for doc 08 §8's crash class at the COMPOSITION level: it would fail if any one
-    // of the five ever regressed to rendering nothing for a perfectly ordinary battle, even though
-    // `CombatChrome`'s own wrapper divs (checked above) would still be present either way.
-    //
-    // [Staging-disappears task] `battleState()` stages nothing, and a staging panel with nothing
-    // staged now legitimately renders `null` — so this composition check has to hand each side a
-    // staged unit to still be asking its original question ("is the child WIRED", not "does the child
-    // have content today"). The deliberate `null` is a separate, directly-owned contract, pinned in
-    // `CombatStagingArea.test.tsx`; conflating the two here would let a genuinely unwired panel hide
-    // behind the new empty-state rule.
+    // An empty staging area shows nothing, so each side needs a unit in it.
     const staged = battleState()
     useCombatStore.getState().openCombat({
       ...staged,
@@ -185,11 +168,10 @@ describe('CombatViewport — the open path (doc 08 §8: a component gated on a c
       staging: { viewer: ['u4'], opponent: ['u3'] },
     })
     mount()
-    expect(document.querySelector('.hud-combat-header')).not.toBeNull()
+    expect(document.querySelector('.combat-header')).not.toBeNull()
     expect(document.querySelector('.hud-combat-staging--opponent')).not.toBeNull()
     expect(document.querySelector('.hud-combat-staging--viewer')).not.toBeNull()
-    expect(document.querySelector('.hud-combat-modules--opponent')).not.toBeNull()
-    expect(document.querySelector('.hud-combat-modules--viewer')).not.toBeNull()
+    expect(document.querySelector('.combat-board')).not.toBeNull()
     expect(document.querySelector('.hud-combat-hands')).not.toBeNull()
   })
 
@@ -215,62 +197,10 @@ describe('CombatViewport — the open path (doc 08 §8: a component gated on a c
     expect(panel!.style.height).toBe('100dvh')
   })
 
-  it('renders all five bands, in order, with band 3 (battlefield) empty apart from its pan gutter', () => {
+  it('keeps the pan rail away while the whole battle fits on screen', () => {
     useCombatStore.getState().openCombat(battleState())
     mount()
-    const bands = [...document.querySelectorAll('.hud-combat__band')]
-    expect(bands.map((b) => b.className)).toEqual([
-      'hud-combat__band hud-combat__band--header',
-      'hud-combat__band hud-combat__band--staging',
-      'hud-combat__band hud-combat__band--battlefield',
-      'hud-combat__band hud-combat__band--modules',
-      'hud-combat__band hud-combat__band--hands',
-    ])
-    const battlefield = document.querySelector('.hud-combat__band--battlefield')!
-    // Genuinely empty in the DOM (doc 02 §2.1) apart from the pan rail's OWN gutter div, which
-    // `CombatChrome` always renders. Whatever `CombatPanRail` itself does with the real
-    // `combatPanLimit` (it self-gates to `null` for this tiny one-row, no-supporter fixture, since
-    // the whole battlefield already fits — see the next `it`) happens INSIDE that div, so this
-    // assertion — checking only the battlefield band's direct children — holds regardless.
-    expect([...battlefield.children].map((c) => c.className)).toEqual(['hud-combat__pan-gutter'])
-  })
-
-  it('the real combatPanLimit for this tiny fixture is 0, so the pan rail itself renders nothing', () => {
-    // The direct, non-mocked check that band 3's gutter really is empty end-to-end, not just
-    // "whatever CombatPanRail decides to do with a stub". One skirmish, no supporters on either
-    // side — the smallest possible battle — comfortably fits the default viewport, so
-    // `combatPanLimit` is 0 and `CombatPanRail` (`limit <= 0`) returns `null` for real.
-    useCombatStore.getState().openCombat(battleState())
-    mount()
-    const gutter = document.querySelector('.hud-combat__pan-gutter')!
-    expect(gutter.children).toHaveLength(0)
-  })
-
-  it('band 3 carries its min-height floor (COMBAT_BATTLEFIELD_MIN_H_PX = 120)', () => {
-    useCombatStore.getState().openCombat(battleState())
-    mount()
-    const battlefield = document.querySelector<HTMLElement>('.hud-combat__band--battlefield')!
-    expect(battlefield.style.minHeight).toBe('120px')
-  })
-
-  it('writes exactly the 7-token band-vars budget onto .hud-combat, nothing more', () => {
-    useCombatStore.getState().openCombat(battleState())
-    mount()
-    const root = document.querySelector<HTMLElement>('.hud-combat')!
-    const combatVars = Array.from({ length: root.style.length }, (_, i) => root.style[i])
-      .filter((prop) => prop.startsWith('--combat-'))
-      .sort()
-    expect(combatVars).toEqual(
-      [
-        '--combat-backdrop',
-        '--combat-ground',
-        '--combat-hands-h',
-        '--combat-header-h',
-        '--combat-modules-h',
-        '--combat-panel-bg',
-        '--combat-staging-h',
-      ].sort(),
-    )
+    expect(document.querySelector('.hud-combat__field')!.children).toHaveLength(0)
   })
 })
 
@@ -300,9 +230,9 @@ describe('CombatViewport — exit path: Escape and the header button close; the 
   it("the header's always-present Back-to-map button calls combatStore.close()", () => {
     useCombatStore.getState().openCombat(battleState())
     mount()
-    const backBtn = document.querySelector<HTMLButtonElement>('.hud-combat-header__back')
+    const backBtn = document.querySelector<HTMLButtonElement>('.combat-header__back')
     expect(backBtn).not.toBeNull()
-    expect(backBtn!.getAttribute('aria-label')).toBe('Back to map')
+    expect(backBtn!.getAttribute('aria-label')).toBe('Back to the map')
     act(() => backBtn!.click())
     expect(useCombatStore.getState().open).toBe(false)
   })
@@ -319,7 +249,7 @@ describe('CombatViewport — exit path: Escape and the header button close; the 
   it('a pointerdown on the battlefield band does NOT close the viewport', () => {
     useCombatStore.getState().openCombat(battleState())
     mount()
-    const battlefield = document.querySelector('.hud-combat__band--battlefield')!
+    const battlefield = document.querySelector('.hud-combat__field')!
     act(() => {
       battlefield.dispatchEvent(
         new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 50, clientY: 50 }),
@@ -389,109 +319,24 @@ describe('z-index tier source of truth — combat viewport vs. the console panel
   })
 })
 
-/**
- * Pins `test-audit.md` §4.2's WEAK-graded defect (doc 10 §3.2, folded into **W2.0**): band 3's
- * `pointer-events: none` pass-through was asserted by NO test, so a regression there — or in the
- * two more `pointer-events: none` bands item 7 adds — would silently break every drag in a real
- * browser while the suite stayed green. Same `readFileSync` + regex technique as the z-index block
- * above, for the same reason: `vite.config.ts`'s `test.css: false` means jsdom never applies these
- * rules, so no computed-style assertion could catch a regression here either.
- */
-describe('pointer-events source of truth — the click-through chain (doc 10 §3.2, item 7)', () => {
-  const combatCss = readFileSync(resolve(__dirname, 'CombatViewport.css'), 'utf8')
-  const modulesCss = readFileSync(resolve(__dirname, 'CombatModulesStrip.css'), 'utf8')
-  const handsCss = readFileSync(resolve(__dirname, 'CombatHands.css'), 'utf8')
-  // [Staging-disappears task] Band 2's own content wrapper, the `auto` half of its new
-  // click-through pair — the same relationship `modulesCss`/`handsCss` above already carry.
-  const stagingCss = readFileSync(resolve(__dirname, 'CombatStagingArea.css'), 'utf8')
+describe('CombatViewport.css — the empty chrome never takes a click meant for the battlefield', () => {
+  const css = readCss('./CombatViewport.css', import.meta.url)
 
-  it('the chrome overlay is pointer-events: none — the map/canvas convention', () => {
-    expect(combatCss).toMatch(/\.hud-combat__chrome\s*{[^}]*pointer-events:\s*none/)
+  it('the overlay lets clicks through, and each panel takes its own back', () => {
+    expect(cssRule(css, '.hud-combat__chrome')).toMatch(/pointer-events:\s*none/)
+    for (const [file, selector] of [
+      ['./CombatHeader.css', '.combat-header > *'],
+      ['./CombatStagingArea.css', '.hud-combat-staging'],
+      ['./CombatCommands.css', '.combat-commands'],
+      ['./CombatHands.css', '.hud-combat-hands__cluster'],
+    ]) {
+      expect(cssRule(readCss(file!, import.meta.url), selector!), selector).toMatch(/pointer-events:\s*auto/)
+    }
   })
 
-  it('every band is pointer-events: auto by default (the base .hud-combat__band rule)', () => {
-    expect(combatCss).toMatch(/\.hud-combat__band\s*{[^}]*pointer-events:\s*auto/)
-  })
-
-  it('band 3 (battlefield) overrides back to none — the empty DOM click-throughs to the canvas', () => {
-    expect(combatCss).toMatch(/\.hud-combat__band--battlefield\s*{[^}]*pointer-events:\s*none/)
-  })
-
-  it('item 7: bands 4 and 5 are now ALSO pointer-events: none on the band container, with no background', () => {
-    const modulesRule = /\.hud-combat__band--modules\s*{([^}]*)}/.exec(combatCss)?.[1] ?? ''
-    const handsRule = /\.hud-combat__band--hands\s*{([^}]*)}/.exec(combatCss)?.[1] ?? ''
-    expect(modulesRule).toMatch(/pointer-events:\s*none/)
-    expect(handsRule).toMatch(/pointer-events:\s*none/)
-    expect(modulesRule).not.toMatch(/background/)
-    expect(handsRule).not.toMatch(/background/)
-  })
-
-  it('item 7: each band\'s own CONTENT wrapper re-enables pointer-events: auto, so its controls still receive input', () => {
-    expect(modulesCss).toMatch(/\.hud-combat-modules\s*{[^}]*pointer-events:\s*auto/)
-    expect(handsCss).toMatch(/\.hud-combat-hands\s*{[^}]*pointer-events:\s*auto/)
-  })
-
-  // [Staging-disappears task] Was: "band 2 (staging) is untouched by item 7 — still no
-  // pointer-events override". Item 7 skipped band 2 because band 2 always had two opaque panels
-  // filling it, so there was nothing to click through TO. `CombatStagingArea.tsx` now renders `null`
-  // for a side with nothing staged (the maintainer's "the staging areas should disappear when all
-  // units are placed"), so band 2's 21vh can be entirely empty for most of a battle — and an empty
-  // `pointer-events: auto` band would go on swallowing clicks aimed at the farthest skirmish row
-  // beneath it. Band 2 now joins the item-7 chain on exactly the terms bands 4/5 are pinned on above.
-  it('band 2 (staging) now joins the item-7 chain — none on the container, auto on the panel itself', () => {
-    const stagingRule = /\.hud-combat__band--staging\s*{([^}]*)}/.exec(combatCss)?.[1] ?? ''
-    expect(stagingRule).toMatch(/pointer-events:\s*none/)
-    // H7: the band still keeps its own height. The camera fit is solved against this band column's
-    // geometry, so hiding the PANELS must never collapse the BAND.
-    expect(stagingRule).toMatch(/flex-basis:\s*var\(--combat-staging-h\)/)
-    expect(stagingCss).toMatch(/\.hud-combat-staging\s*{[^}]*pointer-events:\s*auto/)
-  })
-})
-
-/**
- * **H7**, made mechanical (doc 10 §0, §2.7). `COMBAT_CAMERA_DISTANCE_BASE`, `COMBAT_AIM_Z`,
- * `COMBAT_DISTANCE_ROW_BACKOFF` and `BACKDROP_SETBACK` (`combatSceneLayout.ts`, frozen this wave)
- * were numerically re-solved against the MEASURED band-3 window `0.271…0.651` of canvas height —
- * `0.651` is band 4's own top edge, i.e. it is a direct function of the four band-height constants
- * below PLUS band 3's own flex rule. Change any one of them and that edge moves, silently
- * invalidating the fit. This pins both halves so a future change fails the suite, not a screenshot:
- * the literal VALUES in `combatLayout.ts` (so nobody quietly retunes the source of truth) and the
- * shipped CSS TEXT that consumes them (so nobody quietly re-wires the CSS to ignore it, or changes
- * band 3's own flex/min-height rule instead of touching a band height directly).
- */
-describe('band-height pin — H7, the camera fit is solved against band 4\'s top edge', () => {
-  const combatCss = readFileSync(resolve(__dirname, 'CombatViewport.css'), 'utf8')
-
-  it('the four band-height constants have not moved from the values H7 was solved against', () => {
-    expect(COMBAT_HEADER_H).toBe('clamp(44px, 7vh, 64px)')
-    expect(COMBAT_STAGING_H).toBe('21vh')
-    expect(COMBAT_MODULES_H).toBe('10vh')
-    expect(COMBAT_HANDS_H).toBe('15vh')
-    expect(COMBAT_BATTLEFIELD_MIN_H_PX).toBe(120)
-  })
-
-  it('every band still sizes itself from the matching custom property, not a literal', () => {
-    expect(combatCss).toMatch(/\.hud-combat__band--header\s*{[^}]*flex-basis:\s*var\(--combat-header-h\)/)
-    expect(combatCss).toMatch(
-      /\.hud-combat__band--staging\s*{[^}]*flex-basis:\s*var\(--combat-staging-h\)/,
-    )
-    expect(combatCss).toMatch(
-      /\.hud-combat__band--modules\s*{[^}]*flex-basis:\s*var\(--combat-modules-h\)/,
-    )
-    expect(combatCss).toMatch(/\.hud-combat__band--hands\s*{[^}]*flex-basis:\s*var\(--combat-hands-h\)/)
-  })
-
-  it('band 3 (battlefield) still takes the REMAINDER — flex: 1 1 auto, not a fixed share', () => {
-    const rule = /\.hud-combat__band--battlefield\s*{([^}]*)}/.exec(combatCss)?.[1] ?? ''
-    expect(rule).toMatch(/flex:\s*1\s+1\s+auto/)
-    expect(rule).not.toMatch(/flex-basis/)
-  })
-
-  it("band 3's min-height floor is still the hand-mirrored 120px, matching COMBAT_BATTLEFIELD_MIN_H_PX", () => {
-    const rule = /\.hud-combat__band--battlefield\s*{([^}]*)}/.exec(combatCss)?.[1] ?? ''
-    const match = /min-height:\s*(\d+)px/.exec(rule)
-    expect(match).not.toBeNull()
-    expect(Number(match?.[1])).toBe(COMBAT_BATTLEFIELD_MIN_H_PX)
+  it('the battlefield takes the height the panels leave, and the hands stay above a phone’s home bar', () => {
+    expect(cssRule(css, '.hud-combat__field')).toMatch(/flex:\s*1 1 0/)
+    expect(cssRule(css, '.hud-combat__hands')).toMatch(/var\(--safe-bottom\)/)
   })
 })
 
@@ -666,7 +511,7 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
     mount()
     expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
     // Not shown before the battle concludes.
-    expect(document.body.textContent).not.toMatch(/concluded/i)
+    expect(document.body.textContent).not.toMatch(/The battle is over/)
 
     act(() => {
       useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
@@ -674,7 +519,7 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
 
     expect(useCombatStore.getState().open).toBe(true)
     expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
-    expect(document.body.textContent).toMatch(/concluded/i)
+    expect(document.body.textContent).toMatch(/The battle is over/)
     // Nothing invented: still exactly the attacker/defender the last REAL reseed wrote. There is no
     // `BattleOutcome`/revealed-card content anywhere on `CombatState` for this hook to have shown
     // even if it wanted to (`projectBattle`'s own header — the event stream is the only place that
@@ -697,7 +542,7 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
     // now proves the thing the × was standing in for: a concluded battle is still dismissible, by a
     // control the player can actually see, and it must be, or the terminal latch would trap them.
     expect(document.querySelector('.hud-modal__close')).toBeNull()
-    const closeBtn = document.querySelector<HTMLButtonElement>('.hud-combat-commands__leave')
+    const closeBtn = document.querySelector<HTMLButtonElement>('.combat-commands__button--primary')
     expect(closeBtn).not.toBeNull()
     act(() => closeBtn!.click())
     expect(useCombatStore.getState().open).toBe(false)
@@ -718,7 +563,7 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
       useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
     })
     // ⭐ [The combat-hand unification task] The latched viewport's own exit, not the removed ×.
-    const closeBtn = document.querySelector<HTMLButtonElement>('.hud-combat-commands__leave')!
+    const closeBtn = document.querySelector<HTMLButtonElement>('.combat-commands__button--primary')!
     expect(closeBtn).not.toBeNull()
     act(() => closeBtn.click())
     expect(useCombatStore.getState().open).toBe(false)
@@ -731,7 +576,7 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
     expect(useCombatStore.getState().open).toBe(true)
     expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
     // The PREVIOUS battle's concluded banner is gone — a fresh frame clears the latch.
-    expect(document.body.textContent).not.toMatch(/concluded/i)
+    expect(document.body.textContent).not.toMatch(/The battle is over/)
   })
 
   it('a frame with no battle that was never preceded by one does not open anything (no latch either)', () => {
@@ -740,30 +585,6 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
     mount()
     expect(useCombatStore.getState().open).toBe(false)
     expect(container.innerHTML).toBe(baselineWithoutCombatViewport())
-  })
-
-  // The end-to-end proof that `concluded` actually reaches the button area through
-  // `<CombatChrome/>` — `CombatCommands.test.tsx`'s own block exercises the prop directly; this is
-  // the wiring itself, driven by a real `useCombatLifecycle()` latch rather than a passed-in prop.
-  it('the button area shows "Leave combat area" once latched, and it closes the SAME store the ×/Escape path does', () => {
-    seedLiveBattle()
-    mount()
-    // Not shown before the battle concludes — the ordinary turn bar is up instead.
-    expect(document.querySelector('.hud-combat-commands__leave')).toBeNull()
-
-    act(() => {
-      useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
-    })
-
-    const leaveBtn = document.querySelector<HTMLButtonElement>('.hud-combat-commands__leave')
-    expect(leaveBtn).not.toBeNull()
-    expect(leaveBtn?.textContent).toBe('Leave combat area')
-    // No stale skirmish-progress line alongside it.
-    expect(document.querySelector('.hud-combat-commands__resolve-count')).toBeNull()
-
-    act(() => leaveBtn!.click())
-    expect(useCombatStore.getState().open).toBe(false)
-    expect(document.querySelector('.hud-combat-modal')).toBeNull()
   })
 })
 

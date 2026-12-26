@@ -201,7 +201,7 @@ describe('a `target` plan renders the honest remainder, and NOT a list of board 
     mount()
 
     expect(container.textContent).toContain(HINT_TARGET_BY_KIND.area)
-    expect(rowNamed('undeplete nothing')).toBeDefined()
+    expect(rowNamed('Undeplete nothing')).toBeDefined()
     expect(rowNamed(LABEL_CANCEL_TARGETING)).toBeDefined()
     // Hazard H2: the areas are on the MAP. A button for one here would be a second surface for the
     // same `legal` fact — iteration 11's one real defect, exactly.
@@ -213,7 +213,7 @@ describe('a `target` plan renders the honest remainder, and NOT a list of board 
     const { abstain } = seedSelected()
     mount()
 
-    const button = rowNamed('undeplete nothing')!
+    const button = rowNamed('Undeplete nothing')!
     press(button)
 
     expect(submit).toHaveBeenCalledTimes(1)
@@ -226,7 +226,7 @@ describe('a `target` plan renders the honest remainder, and NOT a list of board 
     seedSelected()
     mount()
 
-    const button = rowNamed('undeplete nothing')!
+    const button = rowNamed('Undeplete nothing')!
     act(() => {
       button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     })
@@ -306,7 +306,7 @@ describe('a `branch` row records the branch AND its model, and submits nothing',
 // ── M1's acceptance criterion, rendered ───────────────────────────────────────────────────────
 
 describe('with WIRED_TARGET_KINDS empty, none of the above renders at all', () => {
-  it('Rich Vein still shows its two ordinary candidate buttons and no hint/Cancel row', () => {
+  it('Rich Vein still shows its two ordinary candidate buttons and no hint', () => {
     // [Iteration 12, M7] `'unitsToArea'` now ships wired permanently (this milestone's own
     // commit), same as `'area'`/`'route'` before it — so it is temporarily cleared, along with
     // anything else a later milestone has added, for the duration of this one check, and restored
@@ -319,8 +319,8 @@ describe('with WIRED_TARGET_KINDS empty, none of the above renders at all', () =
       seedSelected()
       mount()
 
-      expect(rowNamed('undeplete nothing')).toBeDefined()
-      expect(rowNamed(LABEL_CANCEL_TARGETING)).toBeUndefined()
+      expect(rowNamed('Undeplete nothing')).toBeDefined()
+      expect(rowNamed(LABEL_CANCEL_TARGETING)).toBeDefined()
       expect(container.textContent).not.toContain(HINT_TARGET_BY_KIND.area)
       // The pre-iteration-12 shape: one button per offered candidate, both of them.
       expect(rows().length).toBeGreaterThanOrEqual(2)

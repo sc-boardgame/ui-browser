@@ -1,5 +1,38 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
+  /* Text: Chakra Petch for names, numbers and buttons, IBM Plex Sans for everything read as a
+     sentence. Both are bundled (main.tsx), so the game loads nothing from a third party. */
+  --font-display: 'Chakra Petch', 'Arial Narrow', system-ui, sans-serif;
+  --font-text: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Type sizes. The px floor is the readable minimum: nothing in the HUD goes below 12px, however
+     far --ui-scale shrinks the rest on a phone. */
+  --fs-12: 12px;
+  --fs-13: max(12px, calc(13px * var(--ui-scale)));
+  --fs-14: max(13px, calc(14px * var(--ui-scale)));
+  --fs-15: max(14px, calc(15px * var(--ui-scale)));
+  --fs-17: max(15px, calc(17px * var(--ui-scale)));
+  --fs-20: max(17px, calc(20px * var(--ui-scale)));
+  /* Surfaces. Panels are opaque: the map behind them is busy, and text over it must stay legible. */
+  --ground: #04060a;
+  --ground-raised: #0b0e14;
+  --plate: #11151d;
+  --plate-2: #1a202b;
+  --plate-hover: #252d3b;
+  --line: #2b3341;
+  --line-strong: #4a566b;
+  --shadow-pop: 0 10px 24px rgba(0, 0, 0, 0.55);
+  --text: #eef2f6;
+  --text-muted: #a9b4c6;
+  /* Meanings. --act is reserved for "you can act on this"; a faction colour says whose it is. */
+  --act: #3ad0b0;
+  --on-act: #04211b;
+  --warn: #f2b544;
+  --danger: #ff7a66;
+  --special: #e9c65a;
+  --mineral: #7fd3f2;
+  --gas: #86d98f;
+  /* Smallest comfortable press target; 44px where a finger does the pressing. */
+  --tap: 36px;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -40,93 +73,15 @@
      (desktop, >=1280x720) every `calc(Npx * 1)` resolves to exactly `Npx`, so nothing on desktop
      moves by a pixel (hazard H8). `--bottom-h`/`--topbar-h` keep their `vh` term as `vh`, NOT
      `dvh` — see the `#app-root` comment below for why (hazard H6). */
-  /* [Iteration 16, player cards] Widened: `clamp(140px·s, 12.5vw, 220px·s)` -> `clamp(190px·s,
-     16vw, 280px·s)`. This is a deliberate, called-out layout change, not a tuning tweak.
-
-     The rail's width used to be sized for what the old `PlayerOverviewCard` showed — a 34px hero
-     badge beside a name, and a conquest number. Iteration 16 replaces that with the maintainer's
-     designed `hud/left/PlayerCard.tsx`, which carries a five-icon resource/card row, a module-space
-     grid of up to five fields, and a buildings column, all in one card. `PlayerCard.css` scales the
-     whole card to whatever width it is given (container queries — see its header), so it does not
-     BREAK at 140px; its numerals just become unreadably small there. The floor is what fixes that,
-     and it is the single knob for it: raising `--rail-w` is explicitly named in `PlayerCard.css` as
-     the correct response to "the numbers are too small", precisely so nobody adds a second scale
-     factor inside the card instead.
-
-     What it costs, stated plainly: the map loses this width. At 1280x720 the rail goes 160px ->
-     204.8px (12.5% -> 16% of the viewport); at 1920 it goes 220px -> 280px (both clamped at the max,
-     so 11.5% -> 14.6%).
-
-     ⚠️ THIS EXPRESSION DOES NOT APPLY ON A PHONE. Its floor was still far too small there (95px at
-     393x852, for a card designed at 490px — reported as "on mobile the cards are too small"), and it
-     could not be fixed from here: both of its terms SHRINK on a narrow screen. The phone branch is
-     `--rail-w-phone`, applied by the `@media` block at the bottom of this file; see that block for
-     the numbers and the map-width trade-off it takes.
-
-     `hud/left/playerCardLayout.test.ts` pins both branches, and every other consumer of this token
-     reads it symbolically and needs no change. */
-  --rail-w: clamp(calc(190px * var(--ui-scale)), 16vw, calc(280px * var(--ui-scale)));
-  /* [Iteration 16, player cards] An UPPER BOUND on the rendered height of one
-     `hud/left/PlayerCard.tsx`, as a multiple of its width — which is `--rail-w`.
-
-     Why the card's height is predictable at all: every internal dimension of it is a fixed multiple
-     of the card's own width (`PlayerCard.css`'s `--pcu` container-query unit), and its tallest
-     column — the three building tiles — is a fixed THREE tiles for every race and every game state
-     (`playerCardModel.ts`'s `buildingRows` returns one row per track whether built or not), as is
-     the module grid beside it. So the card's height depends on its width and on nothing else.
-     `playerCardLayout.test.ts` asserts that content-independence directly.
-
-     Why a proportional term PLUS a flat one, rather than a single ratio: two costs in the card do
-     not scale with its width — the 1px hairline borders (deliberately unscaled, doc 03 §4) and the
-     browser's sub-pixel rounding of a couple of dozen `cqw` terms. Both are fixed, so a pure ratio
-     drifts upward as the card narrows (0.679 at 280px, 0.761 at 134px). Measured in headless Chromium
-     against the real component, at the four widths `--rail-w` actually resolves to:
-
-         rail 280.00px -> 190px   ratio 0.6786      (1920x1080)
-         rail 204.80px -> 145px   ratio 0.7073      (1280x720)
-         rail 133.62px -> 102px   ratio 0.7612      (852x393, via the phone rule below)
-         rail 157.20px -> 116px   ratio 0.7389      (393x852, via the phone rule below)
-
-     Those four sit almost exactly on `h = 0.601·w + 21.7` — the slope is the card proper, the
-     intercept is the unscaled chrome. `0.63·w + 26px` is that line rounded outward, clearing every
-     measurement by 8-13px. Over-reserving is the safe direction (it leaves a gap); under-reserving
-     overlaps, which is the whole defect this token exists to prevent.
-
-     It exists because `.hud-left-rail` needs it: the bottom-left card (`.player-card--local`) is
-     several times taller than the badge-plus-name `FactionPanel` used to put there, and at EVERY
-     one of the four reference viewports it is taller than `--bottom-h` — so a rail that reserved only
-     `--bottom-h`, as it always has, would run its own scrollable box down BEHIND the card, hiding
-     the tail of the opponent list and swallowing scroll gestures in that strip. `LeftRail.css`
-     reserves `max(--bottom-h, --player-card-h)` instead. Nothing else consumes this token;
-     `--bottom-h` keeps its own unchanged meaning for the five subsystems that ask it "how far up
-     from the bottom is the map covered". */
-  /* The two terms of that model, as tokens, because the PHONE branch needs different ones and both
-     `--player-card-h` here and `LeftRail.css`'s card-fitting inverse have to agree about which are
-     in force. A phone card drops its buildings and modules (`PlayerCard.css`'s phone branch), so it
-     is roughly a third shorter for the same width — measured 0.374·w + 27.3 there against 0.601·w +
-     21.7 on desktop. Rounded outward in both cases, for the same reason: over-reserving leaves a
-     gap, under-reserving overlaps. */
-  --player-card-ratio: 0.63;
-  --player-card-flat: 26px;
-  --player-card-h: calc(var(--rail-w) * var(--player-card-ratio) + var(--player-card-flat));
-  /* [Iteration 16] The rail's width on a PHONE — see the `@media` block at the bottom of this file,
-     which is the only place this is used. Declared up here, beside `--rail-w` itself, so the two
-     are read together. `min()` of a width- and a height-relative term because the phone breakpoint
-     fires for BOTH portrait (`max-width`) and landscape (`max-height`): 40vw alone would hand a
-     852x393 landscape phone a 341px rail, nearly half its screen. */
-  /* [Iteration 16 follow-up] Raised from `min(40vw, 34vh)` — maintainer: *"make the cards just a
-     little bit bigger"*. Affordable because the same round drops the buildings and modules rows on a
-     phone (`hud/left/PlayerCard.css`'s phone branch): the card is much SHORTER there, so five of
-     them still fit the column at a wider size than before.
-
-     Then trimmed twice more, 46vw/40vh -> 42vw/36vh -> 30vw/26vh, both times because the phone card
-     stopped needing the width. First the chips row stopped giving all five chips an equal share and
-     began sizing each to its own art; then the chips grew to FILL the row outright
-     (`PlayerCard.css`'s phone branch), which closed the ~36% of the card's width that had nothing in
-     it — *"the width should if possible only be as far as directly to the event card icon"*. The
-     card ends up narrower with LARGER icons than before, because the two changes pull in opposite
-     directions and the second one wins. */
-  --rail-w-phone: min(30vw, 26vh);
+  /* The opponents' cards on the left. A phone uses --rail-w-phone below. */
+  --rail-w: clamp(224px, 17vw, 264px);
+  /* A player card's height. Fixed, not a share of its width: the type inside has a readable floor,
+     so the card cannot shrink with the viewport. The opponent rail reserves this much for the
+     player's own card below it. */
+  --player-card-h: 138px;
+  /* The rail on a phone (applied by the media block at the bottom of this file). Wide enough for a
+     name and five stats at 12px, narrow enough to leave the map more than two thirds. */
+  --rail-w-phone: clamp(156px, 23vw, 196px);
   /* Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §2.2): this token's
      DECLARATION is unchanged — same clamp, same value, at every viewport — but what it documents
      is not. It used to be the height of an opaque bar. There is no bar any more: nothing draws a
@@ -140,8 +95,16 @@
      `hud/PlayBoundary.css`'s frame (the one consumer that really was asking "where does the chrome
      stop?") moves to clear just `--safe-bottom` + `--hud-gap` instead. */
   --bottom-h: clamp(calc(120px * var(--ui-scale)), 16.5vh, calc(200px * var(--ui-scale)));
-  --topbar-h: clamp(calc(40px * var(--ui-scale)), 6vh, calc(56px * var(--ui-scale)));
+  --topbar-h: clamp(48px, 7.6vh, 68px);
   --hud-gap: calc(8px * var(--ui-scale));
+
+  /* The panels a piece is dragged out of (hud/common/staging/stagingPlacement.ts). */
+  --staging-center: 50%;
+  --staging-max-w: min(760px, 82vw);
+  /* The rows of cards laid over the map end above the action bar. */
+  --card-strip-bottom: calc(var(--hud-safe-bottom) + 76px);
+  --card-strip-max-w: 84vw;
+  --event-card-w: calc(min(100dvh - var(--hud-safe-top) - var(--card-strip-bottom), 600px) * 1354 / 2089);
   --z-canvas: 0;
   --z-hud: 10;
   --z-hud-pop: 40; /* expanded hand, tooltips — also the base for every panel portaled into
@@ -214,7 +177,7 @@
      `hud/PlayBoundary.css`, M6) — none of those three reads `--hud-safe-bottom`/`--hud-safe-top`
      at all; they add `--safe-top`/`--safe-bottom` directly to `--topbar-h`/`--rail-w`/`--bottom-h`
      themselves, independently of this token. */
-  --hud-safe-bottom: calc(var(--bottom-h) + var(--safe-bottom) + 8px);
+  --hud-safe-bottom: calc(max(var(--bottom-h), var(--player-card-h) + var(--hud-gap)) + var(--safe-bottom) + 8px);
 
   /* --- bar-aware modal TOP edge (Iteration 7, Stream B, doc 03 §8) --- the top-edge counterpart
      of `--hud-safe-bottom` above, same shape: `TopBar`'s own height token + a small breathing gap,
@@ -281,12 +244,12 @@
      expression, because `--menu-reserve-w` has to see the phone override too — a custom property
      set on `.hud-topbar__menu` is invisible to a `:root` token. The phone value lives with the
      other phone overrides at the bottom of this file. */
-  --menu-btn-w: 34px;
-  --menu-btn-h: 30px;
+  --menu-btn-w: 44px;
+  --menu-btn-h: 44px;
   --menu-inset: var(--space-2);
   /* Vertically centred in the top bar's content band, horizontally off the right edge. Both
      expressions moved here verbatim from `TopBar.css`, which now reads them back. */
-  --menu-btn-top: calc(var(--safe-top) + var(--hud-gap) + (var(--topbar-h) - var(--menu-btn-h)) / 2);
+  --menu-btn-top: calc(var(--safe-top) + var(--hud-gap));
   --menu-btn-right: calc(var(--menu-inset) + var(--safe-right) + var(--hud-gap));
   --menu-reserve-w: calc(var(--menu-btn-right) + var(--menu-btn-w) + var(--hud-gap));
   --menu-reserve-bottom: calc(var(--menu-btn-top) + var(--menu-btn-h) + var(--hud-gap));
@@ -311,9 +274,9 @@
      CSS custom property duplicating any of them is exactly the mirror hazard H1 names. */
 
   /* --- chrome / visual tokens (see .../03-layout-system.md §5) --- */
-  --chrome-bg: #0b0e14;
-  --chrome-bg-alt: #12151d;
-  --panel-accent: #3ad0b0;
+  --chrome-bg: var(--ground-raised);
+  --chrome-bg-alt: var(--plate);
+  --panel-accent: var(--act);
   /* --- faction theming (Stream B3, docs .../hookup1/.../faction-theme) --- the LOCAL
      player's faction color, applied to the frame + active-state chrome so the HUD "fits
      the faction of the player". Set at runtime on `:root` by `hud/useFactionTheme.ts`;
@@ -321,7 +284,7 @@
      runs, or in any non-app context that pulls in this stylesheet without mounting it. */
   --faction-accent: var(--panel-accent);
   --radius-sm: 2px;
-  --radius-md: 6px;
+  --radius-md: 4px;
   /* Iteration 13, M1: fixed px, scaled like `--rail-w`/`--bottom-h` above. ⚠️ `--space-2` is
      ALSO mirrored as a bare literal in `hud/build/buildLayout.ts` (`SPACE_2_PX`) — that mirror
      must read the LIVE scale, not the literal, or the TS band maths silently disagrees with the
@@ -494,6 +457,18 @@ body,
   height: 100%;
 }
 
+body {
+  font-family: var(--font-text);
+  color: var(--text);
+  background: var(--ground);
+}
+
+/* Form controls do not inherit a font by default, which left them in the browser's own Arial. */
+:where(button, input, select, textarea) {
+  font-family: inherit;
+  letter-spacing: inherit;
+}
+
 html,
 body {
   /* Iteration 13, M1 (doc 02 §1.4): kills Android pull-to-refresh and iOS rubber-band scroll —
@@ -631,28 +606,18 @@ canvas {
   pointer-events: none;
 }
 
-/* [Iteration 16] The rail is WIDER on a phone than `--rail-w`'s own `clamp()` would make it —
-   maintainer report, against the redesigned player cards: *"on mobile the cards are too small."*
-   They were: at 393x852 `--ui-scale` floors at 0.5, so `--rail-w` resolved to its own 95px floor
-   and the card — a surface designed at 490px — rendered 95px wide, roughly a fifth of its design
-   size, with numerals to match.
-
-   The desktop expression cannot fix this by itself. Its `--ui-scale` terms SHRINK on a phone (that
-   is what `--ui-scale` is for) and its `16vw` term is tiny on a narrow screen, so both inputs push
-   the same way. A phone needs the opposite: proportionally MORE of the screen, not less, because
-   the card's content does not scale down with the device.
-
-   ⚠️ THE TRADE-OFF, stated rather than buried: this takes ~40% of a portrait phone's width away
-   from the map, against ~24% before. That is a lot, and it is a product call, not a mechanical one
-   — the card is legible at this size and the map is noticeably narrower. `--rail-w-phone` (declared
-   beside `--rail-w` at the top of this file) is the single knob; lowering it back toward 30vw trades
-   legibility for map, and nothing else needs to change either way.
-
-   Same thresholds as every other phone rule — `hud/common/phoneViewport.ts` owns the numbers, and
-   `phoneViewport.test.ts`'s `PHONE_STYLESHEETS` lists this file because of this block. */
+/* Phones. The same breakpoint everywhere: hud/common/phoneViewport.ts. */
 @media (max-width: 767.98px), (max-height: 479.98px) {
   :root {
     --rail-w: var(--rail-w-phone);
+    /* Between the player cards with their 32px tabs and the menu button. */
+    --map-left: calc(var(--safe-left) + var(--hud-gap) + var(--rail-w) + 40px);
+    --staging-center: calc((var(--map-left) + 100vw - var(--menu-reserve-w)) / 2);
+    --staging-max-w: calc(100vw - var(--map-left) - var(--menu-reserve-w));
+    --card-strip-bottom: calc(var(--hud-safe-bottom) + 62px);
+    --card-strip-max-w: var(--staging-max-w);
+    --event-card-w: calc((100dvh - var(--hud-safe-top) - var(--safe-bottom) - 8px) * 1354 / 2089);
+    --event-card-left: calc(var(--map-left) + 48px);
     /* [maintainer, live device — iPhone 15 Pro] *"Menu icon is also not on the very far right but
        has the same margin."* The composition inset drops to `0`, leaving `--safe-right` (which is
        what keeps the button out of a landscape iPhone's display cutout) as the only offset.
@@ -663,22 +628,8 @@ canvas {
        on a phone while everything avoiding it kept clearing the desktop position. Behaviour on the
        button is unchanged; it inherits this exactly as it read its own override before. */
     --menu-inset: 0px;
-    /* The phone card's own height model — see `--player-card-ratio`'s note above. Measured in
-       headless Chromium against the real phone card, which has no buildings column, no module grid,
-       a smaller hero, and its conquest/order markers folded into the name's own line: 118x73 at
-       393x852 and 102x74 at 852x393.
-
-       ⚠️ Those two points do not define a useful SLOPE — the narrower card is the taller one. That is
-       not noise: the phone card's height is now dominated by terms that do not scale with its width
-       (the 1px hairlines, sub-pixel rounding, and a name line whose font has a floor), so the honest
-       model here is mostly the flat term. `0.2·w + 58px` clears both measurements by 4-9px and stays
-       an upper bound, which is all this token has to be. A consequence worth knowing: with a slope
-       this shallow, `LeftRail.css`'s fitting inverse barely shrinks anything on a phone, so five
-       opponents there fall to the 110px legibility floor and the rail scrolls — which is the right
-       outcome at that size anyway. Keeping the desktop pair here would over-reserve the rail's bottom band
-       AND over-shrink its cards (the fitting inverse would solve against a height a phone card never
-       reaches) — the second is what made a landscape phone's cards come out at 74px. */
-    --player-card-ratio: 0.2;
-    --player-card-flat: 58px;
+    --player-card-h: 56px;
+    --topbar-h: 40px;
+    --tap: 44px;
   }
 }

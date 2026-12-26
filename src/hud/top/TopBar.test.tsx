@@ -65,7 +65,7 @@ describe('<TopBar> — phase strip (pre-existing behaviour, unrelated to E.2)', 
   it('renders the three round-phase tabs by default (gameStore.phase starts at EXECUTION)', () => {
     const tabs = document.querySelectorAll('.hud-topbar__phase')
     expect(tabs).toHaveLength(3)
-    expect(document.querySelector('.hud-topbar__phase--active')?.textContent).toBe('EXECUTION')
+    expect(document.querySelector('.hud-topbar__phase--active')?.textContent).toBe('Execution')
   })
 })
 

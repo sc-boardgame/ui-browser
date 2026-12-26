@@ -1,46 +1,48 @@
-/* ResourceTokenSplit — a compact −/+ mineral·gas split (see the component's header). */
 .token-split {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  font:
-    12px/1.4 system-ui,
-    sans-serif;
-  color: #e8edf2;
+  gap: 16px;
+  font-size: var(--fs-14);
 }
+
 .token-split__side {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
+
 .token-split__step {
-  width: 24px;
-  height: 24px;
+  width: 44px;
+  height: 44px;
   padding: 0;
-  border-radius: 4px;
-  font: inherit;
-  font-weight: 700;
-  color: #e8edf2;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: var(--plate-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font: 600 20px / 1 var(--font-display);
   cursor: pointer;
 }
+
 .token-split__step:disabled {
-  color: #6f7a86;
+  opacity: 0.4;
   cursor: default;
 }
+
 .token-split__count {
   min-width: 1.2em;
-  font-weight: 700;
+  font: 600 var(--fs-20) / 1 var(--font-display);
   text-align: center;
 }
+
 .token-split__count--mineral {
-  color: #8fd3ff;
+  color: var(--mineral);
 }
+
 .token-split__count--gas {
-  color: #9be59b;
+  color: var(--gas);
 }
+
 .token-split__type {
-  color: #aab4c2;
+  color: var(--text-muted);
 }
