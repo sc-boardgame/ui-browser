@@ -460,7 +460,7 @@ describe('releasePlacementDrag', () => {
     expect(submit).not.toHaveBeenCalled()
     expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
     expect(useLiveToastStore.getState().toasts[0]!.lines.join(' ')).toContain(
-      "can't build this here right now",
+      "You can't build that here",
     )
     expect(useConsoleStore.getState().notices.length).toBeGreaterThan(0)
     // and the unit returns to its exact parking position

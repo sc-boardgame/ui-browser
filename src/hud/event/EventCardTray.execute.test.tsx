@@ -235,7 +235,7 @@ describe('the button that moves the cards out of the way of the map', () => {
 
   it('hides the cards, stays where it was, and brings them back', () => {
     mount()
-    expect(mapToggle()!.textContent).toBe('Look at the map')
+    expect(mapToggle()!.textContent).toBe('Show map')
     press(mapToggle()!)
     expect(container.querySelector('.event-card-tray__card')).toBeNull()
     expect(mapToggle()!.textContent).toBe('Show cards')

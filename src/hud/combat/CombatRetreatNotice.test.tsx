@@ -221,7 +221,7 @@ describe('`pending` is read for the COUNT and nothing else', () => {
       battle({ pending: { '@kind': 'Retreat', side: 'DEFENDER', requiredCount: 1 } as never }),
     )
     mount(<CombatRetreatNotice />)
-    expect(notice()!.textContent).toContain('1 unit ')
+    expect(notice()!.textContent).toMatch(/Retreat 1 unit(?!s)/)
   })
 
   it('⭐ drops the number rather than guessing one when `pending` is absent — and still renders', () => {
@@ -229,8 +229,8 @@ describe('`pending` is read for the COUNT and nothing else', () => {
     useCombatStore.setState(battle())
     mount(<CombatRetreatNotice />)
     const text = notice()!.textContent ?? ''
-    expect(text).toContain('You must retreat units')
-    expect(text).not.toMatch(/retreat \d/)
+    expect(text).toContain('Retreat your units')
+    expect(text).not.toMatch(/retreat \d/i)
   })
 })
 

@@ -27,15 +27,11 @@ export const MODEL_TILE_CAMERA: StagingTileCamera = {
 }
 
 /** Elevation above the ground plane for a FLAT piece, degrees. 65° reads close to square-on while
- *  staying short of a degenerate straight-down view — the same reasoning (and the same band)
- *  `hud/build/stagingLayout.ts`'s `STAGING_CAMERA_ELEVATION_DEG` records for the build staging
- *  canvas, not a second independently-tuned number. */
+ *  staying short of a degenerate straight-down view. */
 export const FLAT_PIECE_ELEVATION_DEG = 65
 
 /** The smallest ground width `flatPieceCamera` will frame — a caller passing `0`/a negative/a
- *  non-finite width gets a tiny-but-valid camera rather than one at the target (or at NaN), the
- *  same "degrade, never throw, never produce a non-finite coordinate" contract
- *  `stagingGroundPoint` has. */
+ *  non-finite width gets a tiny-but-valid camera rather than one at the target (or at NaN). */
 const MIN_FRAME_WIDTH = 0.01
 
 /**

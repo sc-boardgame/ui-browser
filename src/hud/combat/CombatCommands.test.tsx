@@ -244,8 +244,8 @@ describe('your turn: what to do, and Confirm once it is done', () => {
       step: 'ESTABLISH_SKIRMISHES',
       skirmishes: [completeSkirmish(1), { ...emptySkirmish(), attackerUnit: 'a2' }],
     })
-    expect(title()).toBe('Choose who fights whom')
-    expect(sub()).toBe('Pick a unit, then its skirmish. 1 of 2 paired.')
+    expect(title()).toBe('Pair units')
+    expect(sub()).toBe('Pick a unit, then a skirmish. 1/2')
     expect(button('Confirm')!.disabled).toBe(true)
 
     act(() => {
@@ -253,25 +253,25 @@ describe('your turn: what to do, and Confirm once it is done', () => {
         skirmishes: s.skirmishes.map((sk, i) => (i === 1 ? { ...sk, defenderUnit: 'd2' } : sk)),
       }))
     })
-    expect(title()).toBe('Every skirmish has its pair')
+    expect(title()).toBe('All paired')
     expect(button('Confirm')!.disabled).toBe(false)
   })
 
   it.each([
-    ['ATTACKER', { viewer: [], opponent: ['u1'] }, '1 unit left.'],
-    ['DEFENDER', { viewer: ['u2', 'u3'], opponent: [] }, '2 units left.'],
+    ['ATTACKER', { viewer: [], opponent: ['u1'] }, '1 left.'],
+    ['DEFENDER', { viewer: ['u2', 'u3'], opponent: [] }, '2 left.'],
   ] as const)('ASSIGN_SUPPORT counts the units still to send (%s)', (awaiting, staging, left) => {
     show({
       step: 'ASSIGN_SUPPORT',
       awaiting,
       staging: { viewer: [...staging.viewer], opponent: [...staging.opponent] },
     })
-    expect(title()).toBe('Send in your support')
+    expect(title()).toBe('Place support')
     expect(sub()).toContain(left)
     expect(button('Confirm')!.disabled).toBe(true)
 
     act(() => useCombatStore.setState({ staging: { viewer: [], opponent: [] } }))
-    expect(title()).toBe('All your units are in')
+    expect(title()).toBe('All support placed')
     expect(button('Confirm')!.disabled).toBe(false)
   })
 
@@ -281,19 +281,19 @@ describe('your turn: what to do, and Confirm once it is done', () => {
       { ...completeSkirmish(2), attackerCards: emptyPlacement() },
     ]
     show({ step: 'PLACE_COMBAT_CARDS', awaiting: 'ATTACKER', skirmishes })
-    expect(title()).toBe('Place your combat cards')
-    expect(sub()).toContain('1 to go')
+    expect(title()).toBe('Place cards')
+    expect(sub()).toContain('1 left.')
     expect(button('Confirm')!.disabled).toBe(true)
 
     act(() => useCombatStore.setState({ awaiting: 'DEFENDER' }))
-    expect(title()).toBe('Every skirmish has a card')
+    expect(title()).toBe('All cards placed')
     expect(button('Confirm')!.disabled).toBe(false)
   })
 
   it('RESOLVE_SKIRMISHES counts what is done and needs no Confirm', () => {
     show({ step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER', resolvedRows: [0] })
-    expect(title()).toBe('Pick the next skirmish to reveal')
-    expect(sub()).toBe('1 of 2 done. You choose the order.')
+    expect(title()).toBe('Reveal a skirmish')
+    expect(sub()).toBe('1/2 done')
     expect(buttons()).toEqual([])
   })
 
@@ -339,7 +339,7 @@ describe('a spectator sees who the battle waits for and no buttons', () => {
 
   it('still sees how far the reveal is', () => {
     show({ step: 'RESOLVE_SKIRMISHES', viewer: 'p-spectator', resolvedRows: [0] })
-    expect(sub()).toContain('1 of 2 done')
+    expect(sub()).toContain('1/2 done')
   })
 })
 
@@ -370,7 +370,7 @@ describe('live play submits the server’s own commands', () => {
     goLive([])
     show({ step: 'ESTABLISH_SKIRMISHES', awaiting: null })
     expect(title()).toBe('Waiting for Tassadar')
-    expect(sub()).toBe('The attacker chooses who fights whom.')
+    expect(sub()).toBe('Pairing units')
     expect(buttons()).toEqual([])
   })
 
@@ -391,12 +391,12 @@ describe('before the fight: use an ability or go on', () => {
   const keyFor = (legal: Command[], command: Command) =>
     startOfBattleOffersFromLegal(legal, {}).find((o) => o.command === command)!.key
 
-  it('Go on without passes for the awaited seat', async () => {
+  it('Skip passes for the awaited seat', async () => {
     const { submit } = goLive([PASS_CMD, USE_ABILITY_CMD])
     show(step2)
-    expect(title()).toBe('Use an ability, or go on')
-    expect(buttons()).toEqual(['Go on without'])
-    await press('Go on without')
+    expect(title()).toBe('Use an ability?')
+    expect(buttons()).toEqual(['Skip'])
+    await press('Skip')
     expect(submit.mock.calls.map((c) => c[0])).toEqual([PASS_CMD])
   })
 
@@ -416,9 +416,9 @@ describe('before the fight: use an ability or go on', () => {
     const { submit } = goLive(legal)
     useStartOfBattleAbilityStore.setState({ selectedKey: keyFor(legal, CONSUME_UNIT_CMD) })
     show(step2)
-    expect(title()).toBe('Use this ability?')
-    expect(buttons()).toEqual(['Cancel', 'Use it'])
-    await press('Use it')
+    expect(title()).toBe('Use ability?')
+    expect(buttons()).toEqual(['Cancel', 'Use'])
+    await press('Use')
     expect(submit.mock.calls.map((c) => c[0])).toEqual([CONSUME_UNIT_CMD])
   })
 
@@ -429,14 +429,14 @@ describe('before the fight: use an ability or go on', () => {
     show(step2)
     await press('Cancel')
     expect(submit).not.toHaveBeenCalled()
-    expect(buttons()).toEqual(['Go on without'])
+    expect(buttons()).toEqual(['Skip'])
   })
 
   it('an ability that is no longer offered can’t be used', () => {
     goLive([PASS_CMD, USE_ABILITY_CMD])
     useStartOfBattleAbilityStore.setState({ selectedKey: 'UseConsume|9|null' })
     show(step2)
-    expect(buttons()).toEqual(['Go on without'])
+    expect(buttons()).toEqual(['Skip'])
   })
 
   it('a spectator can’t use one', () => {
@@ -518,32 +518,32 @@ describe('with something picked up, the bar says where it can go', () => {
     goLive([PLACE_STANDARD_CARD])
     show({ step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' })
     act(() => useCombatDragStore.getState().pick(handCard(300)))
-    expect(title()).toBe('Where does this card go?')
+    expect(title()).toBe('Pick a skirmish')
     act(() => button('Cancel')!.click())
     expect(useCombatDragStore.getState().picked).toBeNull()
-    expect(title()).not.toBe('Where does this card go?')
+    expect(title()).not.toBe('Pick a skirmish')
   })
 
   it('a card that fits nowhere says why', () => {
     goLive([PLACE_STANDARD_CARD])
     show({ step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' })
     act(() => useCombatDragStore.getState().pick(handCard(301)))
-    expect(title()).toBe('This card can’t go anywhere yet')
+    expect(title()).toBe('Not playable yet')
   })
 })
 
 describe('the finished battle', () => {
   it.each(['p-defender', 'p-spectator'])('%s gets one button, back to the map', (viewer) => {
     show({ step: 'RESOLVE_SKIRMISHES', viewer }, <CombatCommands concluded />)
-    expect(title()).toBe('The battle is over')
-    expect(buttons()).toEqual(['Back to the map'])
-    act(() => button('Back to the map')!.click())
+    expect(title()).toBe('Battle over')
+    expect(buttons()).toEqual(['Back to map'])
+    act(() => button('Back to map')!.click())
     expect(useCombatStore.getState().open).toBe(false)
   })
 
   it('is not claimed while the battle runs', () => {
     show({ step: 'RESOLVE_SKIRMISHES' })
-    expect(button('Back to the map')).toBeNull()
+    expect(button('Back to map')).toBeNull()
   })
 })
 

@@ -63,7 +63,7 @@ export function CombatHeader() {
       <button
         type="button"
         className="combat-header__back"
-        aria-label="Back to the map"
+        aria-label="Back to map"
         onClick={() => useCombatStore.getState().close()}
       >
         <svg viewBox="0 0 16 16" aria-hidden="true">

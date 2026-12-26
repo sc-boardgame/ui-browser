@@ -186,7 +186,7 @@ function render() {
   })
 }
 
-/** The card's own buttons, without "Back" and "Look at the map". */
+/** The card's own buttons, without "Back" and "Show map". */
 function rows(): HTMLButtonElement[] {
   return [
     ...container.querySelectorAll<HTMLButtonElement>(
@@ -300,7 +300,7 @@ describe('<EventCardOptionsRow> via <CommandsArea> — honest degradation', () =
     setLiveSession(session)
     seed([STALLING_TACTIC], [], STALLING_TACTIC)
     render()
-    expect(hint()?.textContent).toContain('not on offer')
+    expect(hint()?.textContent).toContain("can't play this card now")
   })
 })
 
@@ -405,7 +405,7 @@ describe('<EventCardOptionsRow> via <CommandsArea> — M4: the ResolveDrawnEvent
 
     render()
 
-    expect(hint()?.textContent).toContain('not on offer')
+    expect(hint()?.textContent).toContain("can't play this card now")
     expect(submit).not.toHaveBeenCalled()
   })
 })

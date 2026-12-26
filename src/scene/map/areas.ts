@@ -120,3 +120,47 @@ export function areaSnappoints(areaCount: AreaCount, discRadius: number): AreaSn
     local: 'local' in c ? c.local : artToLocal(c.u, c.v, scale),
   }))
 }
+
+export interface Point {
+  x: number
+  z: number
+}
+
+/** The part of a planet that belongs to one area, in the planet's own frame. */
+export interface AreaRegion {
+  center: Point
+  /** Planet or moon the area lies on. */
+  disc: Point & { radius: number }
+  /** Borders to the neighbouring areas, as unit vectors that point out of this one. All of them run
+   *  through the planet's middle. */
+  borders: Point[]
+}
+
+/** Share of the disc that can be stood on; the rest is its rim. */
+const RIM_FRAC = 0.96
+const MOON_RADIUS_FRAC = 0.54
+
+export function areaRegion(
+  areas: readonly AreaSnap[],
+  index: number,
+  discRadius: number,
+): AreaRegion {
+  const center = areas[index]!.local
+  const onPlanet = (p: Point) => Math.hypot(p.x, p.z) < discRadius
+  if (!onPlanet(center)) {
+    return { center, disc: { ...center, radius: discRadius * MOON_RADIUS_FRAC }, borders: [] }
+  }
+  const own = unit(center)
+  const borders = areas
+    .filter((a) => a.index !== areas[index]!.index && onPlanet(a.local))
+    .map((a) => {
+      const other = unit(a.local)
+      return unit({ x: other.x - own.x, z: other.z - own.z })
+    })
+  return { center, disc: { x: 0, z: 0, radius: discRadius * RIM_FRAC }, borders }
+}
+
+function unit(p: Point): Point {
+  const length = Math.hypot(p.x, p.z)
+  return { x: p.x / length, z: p.z / length }
+}

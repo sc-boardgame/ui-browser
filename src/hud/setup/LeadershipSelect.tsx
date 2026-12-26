@@ -180,9 +180,9 @@ export function LeadershipSelect({
       : selected
         ? {
             title: `Choose ${selected.name}?`,
-            detail: selected.hint ?? "You can't change this once you confirm.",
+            detail: selected.hint ?? 'This is final.',
           }
-        : { title: 'Pick a card', detail: 'Select it again to see it in full size.' }
+        : { title: 'Pick a card', detail: 'Select again to enlarge.' }
   const where = stage === 'I' ? 'Setup' : 'Regrouping'
   const eyebrow = faction ? `${where} · ${faction.leaderName} · ${raceLabel(faction.race)}` : where
   const accent = faction?.accent ?? 'var(--panel-accent)'
@@ -220,7 +220,7 @@ export function LeadershipSelect({
                 {playerNameFrom(names, seat.player)}
               </span>
               <span className="leadership-select__seat-state">
-                {seat.committed ? 'Has chosen' : 'Choosing'}
+                {seat.committed ? 'Ready' : 'Choosing'}
               </span>
             </span>
           </li>
@@ -274,7 +274,7 @@ export function LeadershipSelect({
               if (onCommit(card, draft)) setSubmitting(true)
             }}
           >
-            {submitting ? 'Confirming…' : 'Confirm card'}
+            {submitting ? 'Confirming…' : 'Confirm'}
           </button>
         )}
       </PickerBar>

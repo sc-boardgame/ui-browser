@@ -54,8 +54,8 @@ function ChooserRow({
 }
 
 const ROW_LABEL: Readonly<Record<string, string>> = {
-  ExecuteOrder: 'Execute this order',
-  TakeEventCardOption: 'Take an event card instead',
+  ExecuteOrder: 'Execute',
+  TakeEventCardOption: 'Take an event card',
 }
 
 const isPlaceOrder = (cmd: Command): cmd is PlaceOrder => cmd['@type'] === 'PlaceOrder'
@@ -209,11 +209,11 @@ export function CommandChooser() {
       ref={ref}
       style={at ?? { left: request.screenX, top: request.screenY }}
       role="menu"
-      aria-label={isOrderMenu ? 'Place an order' : 'Choose what to do'}
+      aria-label={isOrderMenu ? 'Place an order' : 'Choose'}
     >
       <div className="live-chooser__head">
         <span className="live-chooser__title">
-          {isOrderMenu ? (planet ? `Order on ${planet}` : 'Place an order') : 'Choose what to do'}
+          {isOrderMenu ? (planet ? `Order on ${planet}` : 'Place an order') : 'Choose'}
         </span>
         <button type="button" className="live-chooser__close" aria-label="Cancel" onClick={close}>
           ×

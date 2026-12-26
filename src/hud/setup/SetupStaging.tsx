@@ -231,7 +231,7 @@ function SetupZAxisTile({
       onPointerDown={onPointerDown}
     >
       <span className="setup-staging__tile-status">
-        {majorEnd ? 'Drag the second end, or tap to cancel' : 'Drag the first end'}
+        {majorEnd ? 'Drag 2nd end (tap to cancel)' : 'Drag 1st end'}
       </span>
     </SetupPieceTile>
   )
@@ -239,11 +239,10 @@ function SetupZAxisTile({
 
 function stagingTitle(items: readonly StagingItem[]): string {
   const kinds = new Set(items.map((i) => i.kind))
-  if (kinds.has('unit') || kinds.has('transport')) return 'Drag your starting forces onto the map'
-  if (kinds.has('planet'))
-    return kinds.has('base') ? 'Drag your base onto the map' : 'Drag a planet onto the map'
-  if (kinds.has('base')) return 'Drag your base onto the map'
-  if (kinds.has('zaxis')) return 'Drag the Z-axis route onto the map'
+  if (kinds.has('unit') || kinds.has('transport')) return 'Place your starting forces'
+  if (kinds.has('planet')) return kinds.has('base') ? 'Place your base' : 'Place a planet'
+  if (kinds.has('base')) return 'Place your base'
+  if (kinds.has('zaxis')) return 'Place the Z-axis route'
   return 'Setup'
 }
 

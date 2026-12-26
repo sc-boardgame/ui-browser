@@ -98,8 +98,7 @@ export function CombatStartOfBattleAbilities() {
         aria-expanded={!hidden}
         onClick={() => setHidden(!hidden)}
       >
-        {hidden ? 'Show' : 'Hide'} the {offers.length === 1 ? 'card' : `${offers.length} cards`} you
-        can use
+        {hidden ? 'Show' : 'Hide'} {offers.length === 1 ? 'card' : `${offers.length} cards`}
       </button>
       {!hidden && (
         <div
@@ -213,9 +212,7 @@ function RetreatCardChooser({
       </div>
       {keys.length > 1 && (
         <>
-          <p className="hud-combat-sob__retreat-title">
-            If the area is too small, units are lost from the bottom up
-          </p>
+          <p className="hud-combat-sob__retreat-title">No room? Lost from the bottom up</p>
           <ol className="hud-combat-sob__retreat-units">
             {keys.map((k, i) => (
               <li key={k} className="hud-combat-sob__retreat-unit">

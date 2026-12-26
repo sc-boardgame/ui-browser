@@ -378,7 +378,7 @@ describe('<EventCardTray> — M4: a pending ResolveDrawnEventCard takes over the
     setPendingResolution(DRAWN)
     mount()
     expect(container.querySelector('.event-card-tray__pending-note')?.textContent).toContain(
-      'must be resolved first',
+      'Resolve the drawn card first',
     )
   })
 

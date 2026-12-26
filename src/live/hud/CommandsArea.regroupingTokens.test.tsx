@@ -83,7 +83,7 @@ const q = (sel: string) => container.querySelector<HTMLElement>(sel)
 describe('Storage Facilities — the Regrouping token split', () => {
   it('renders one split picker over the cap, not one button per candidate', () => {
     render([allMineral, allGas])
-    expect(q('.live-commands__token-split')?.textContent).toContain('take 3 resource tokens')
+    expect(q('.live-commands__token-split')?.textContent).toContain('Split 3 resource tokens')
     expect(container.querySelectorAll('.live-commands__row')).toHaveLength(1)
     expect(q('.live-commands__row')?.textContent).toBe('Take 3 mineral · 0 gas')
     expect(container.textContent).not.toMatch(/console/i)

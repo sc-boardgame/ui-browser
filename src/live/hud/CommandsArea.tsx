@@ -139,7 +139,7 @@ function StrategyCardSetRow({ cmd }: { cmd: UseSpecializedStrategy }) {
   return (
     <div className="live-commands__strategy-menu">
       {choices.length === 0 ? (
-        <div className="live-commands__sub">You have no combat cards to take back.</div>
+        <div className="live-commands__sub">No combat cards to take back.</div>
       ) : (
         choices.map((c) => (
           <label className="live-commands__strategy-menu-check" key={c.value}>
@@ -178,7 +178,7 @@ function RegroupingTokens({ cap }: { cap: number }) {
       stacked
       className="live-commands__token-split"
       title="Storage Facilities"
-      sub={`You take ${cap} resource token${cap === 1 ? '' : 's'}. Choose the split.`}
+      sub={`Split ${cap} resource token${cap === 1 ? '' : 's'}.`}
     >
       <ResourceTokenSplit total={cap} mineral={m} onChange={setMineral} />
       <Button primary onClick={() => submitRegroupingResourceTokens(m)}>
@@ -293,7 +293,7 @@ export function CommandsArea() {
             <CommandsAreaRow key={`prompted-${i}`} cmd={cmd} />
           ))}
           <Button primary onClick={() => useUiStore.getState().requestBuildOverlayOpen()}>
-            Open the Inventory
+            Inventory
           </Button>
         </Section>
       )}
@@ -313,8 +313,8 @@ export function CommandsArea() {
 
       {startingForces.visible && (
         <Section
-          title="Place your starting forces"
-          sub={`${startingForces.placedCount} of ${startingForces.totalCount} units placed`}
+          title="Starting forces"
+          sub={`${startingForces.placedCount}/${startingForces.totalCount} placed`}
         >
           <Button
             primary
@@ -327,7 +327,7 @@ export function CommandsArea() {
       )}
 
       {handDiscard.visible && (
-        <Section title="Discard down to the hand limit" sub="Pick the cards in your hand.">
+        <Section title="Discard to hand limit" sub="Pick from your hand.">
           <Button primary disabled={!handDiscard.canSubmit} onClick={() => submitHandDiscard()}>
             {handDiscard.label}
           </Button>
@@ -335,7 +335,7 @@ export function CommandsArea() {
       )}
 
       {specialResearch.visible && (
-        <Section title="Take one card to your hand" sub="Or draw an event card instead.">
+        <Section title="Take one card" sub="Or draw an event card.">
           <Button
             disabled={!specialResearch.canDecline}
             onClick={() => declineSpecialResearchCard()}

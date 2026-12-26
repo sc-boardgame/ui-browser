@@ -9,7 +9,7 @@
  */
 import type { Race } from '../../../engine/types'
 import { UNIT_MODEL_BY_RACE } from '../../../state/factions'
-import { UNIT_FOOTPRINT_BASE_RADIUS } from '../../sceneConstants'
+import { UNIT_MODEL_HEIGHT } from '../../sceneConstants'
 
 /** Every unit def id this app can render its own model for, mapped to its race. Filenames on
  *  disk are `public/assets/models/units/<key>.obj` (lowercase == the def id, matching the
@@ -108,9 +108,49 @@ export function unitModelScale(unitDefId: string | undefined): number {
 }
 
 /**
- * `unitDefId` -> its on-board FOOTPRINT radius (world units), for `tokens/unitLayout.ts`'s
- * `relaxUnitLayout` (`LayoutUnit.radius`).
+ * How far each model reaches sideways, as a multiple of its height. A tank is far wider than its
+ * height suggests and a ghost much slimmer, so spacing by height alone lets models overlap.
+ * `unitModels.test.ts` measures the models and fails when a number here no longer fits.
  */
+export const UNIT_MODEL_REACH: Record<string, number> = {
+  arbiter: 0.37,
+  archon: 0.44,
+  battlecruiser: 0.52,
+  carrier: 0.67,
+  corsair: 0.37,
+  darkarchon: 0.46,
+  darktemplar: 0.46,
+  defiler: 1.73,
+  devourer: 0.31,
+  dragoon: 0.7,
+  firebat: 0.45,
+  ghost: 0.32,
+  goliath: 0.37,
+  guardian: 0.52,
+  hightemplar: 0.44,
+  hydralisk: 0.6,
+  infestedterran: 0.45,
+  lurker: 0.75,
+  marine: 0.48,
+  medic: 0.47,
+  mutalisk: 0.67,
+  queen: 0.42,
+  reaver: 0.87,
+  sciencevessel: 0.29,
+  scourge: 0.44,
+  scout: 0.4,
+  siegetank: 0.86,
+  ultralisk: 0.66,
+  valkyrie: 0.37,
+  vulture: 1.08,
+  wraith: 0.38,
+  zealot: 0.47,
+  zergling: 0.88,
+}
+const DEFAULT_REACH = 0.5
+
+/** Radius of the circle a unit needs on the map at full size. */
 export function unitFootprintRadius(unitDefId: string | undefined): number {
-  return UNIT_FOOTPRINT_BASE_RADIUS * unitModelScale(unitDefId)
+  const reach = (unitDefId && UNIT_MODEL_REACH[unitDefId]) || DEFAULT_REACH
+  return UNIT_MODEL_HEIGHT * unitModelScale(unitDefId) * reach
 }

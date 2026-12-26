@@ -100,7 +100,7 @@ export function FactionSelect({
               setSubmitting(detail.faction)
             }}
           >
-            {busy ? 'Confirming…' : 'Confirm faction'}
+            {busy ? 'Confirming…' : 'Confirm'}
           </button>
         </PickerBar>
       )}

@@ -896,7 +896,7 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
 
     expect(out).toEqual({
       kind: 'error',
-      message: "can't build this here right now — no legal build order accepts it",
+      message: "You can't build that here.",
     })
     expect(submit).not.toHaveBeenCalled()
   })
@@ -913,7 +913,7 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     expect(submit).not.toHaveBeenCalled()
     expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
     expect(useLiveToastStore.getState().toasts[0]!.lines.join(' ')).toContain(
-      "can't build this here right now",
+      "You can't build that here",
     )
     expect(useConsoleStore.getState().notices.length).toBeGreaterThan(0)
   })

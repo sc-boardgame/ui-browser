@@ -36,9 +36,7 @@ describe('RESOURCE_MODAL_LIVE_HINT', () => {
 
 describe('RESOURCE_MODAL_STAGING_HINT', () => {
   it('says how to pay', () => {
-    expect(RESOURCE_MODAL_STAGING_HINT).toBe(
-      'Drag workers onto your resources, or let the game pay.',
-    )
+    expect(RESOURCE_MODAL_STAGING_HINT).toBe('Drag workers to resources, or use Auto.')
   })
 })
 

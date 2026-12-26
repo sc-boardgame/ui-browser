@@ -94,14 +94,14 @@ describe('factionStatusLine', () => {
     open.map((m, i) => (i < count ? { ...m, takenBy: `p${i + 2}` } : m))
 
   it('says whose turn it is, without naming a player the game doesn’t name', () => {
-    expect(factionStatusLine(open, true)).toBe('Your turn to pick.')
+    expect(factionStatusLine(open, true)).toBe('Your pick.')
     expect(factionStatusLine(open, false)).toMatch(/^Another player is choosing\./)
   })
 
   it('lists the factions that are gone', () => {
-    expect(factionStatusLine(taken(1), true)).toBe('Your turn to pick. Leader RAYNOR is taken.')
+    expect(factionStatusLine(taken(1), true)).toBe('Your pick. Leader RAYNOR is taken.')
     expect(factionStatusLine(taken(3), true)).toBe(
-      'Your turn to pick. Leader RAYNOR, Leader KERRIGAN and Leader TASSADAR are taken.',
+      'Your pick. Leader RAYNOR, Leader KERRIGAN and Leader TASSADAR are taken.',
     )
   })
 })
@@ -113,30 +113,30 @@ describe('factionPrompt', () => {
   it('asks for a faction I can take, and warns that it is final', () => {
     expect(factionPrompt(model('TASSADAR', { choosable: true }), true, 'p1')).toEqual({
       title: 'Play as Leader TASSADAR?',
-      detail: "You can't change this once you confirm.",
+      detail: 'This is final.',
     })
   })
 
   it('names who took it, and points to another one only on my turn', () => {
     expect(title({ takenBy: 'p2' }, true)).toBe('Leader TASSADAR is taken by p2')
     expect(factionPrompt(model('TASSADAR', { takenBy: 'p2' }), true, 'p1').detail).toBe(
-      'Pick another faction.',
+      'Pick another.',
     )
     expect(factionPrompt(model('TASSADAR', { takenBy: 'p2' }), false, 'p1').detail).toBeUndefined()
   })
 
   it('tells me what I play, that it isn’t my turn, or that this one isn’t offered', () => {
     expect(title({ takenBy: 'p1' }, false)).toBe('You play as Leader TASSADAR')
-    expect(title({}, false)).toBe('Waiting for another player to pick')
-    expect(title({}, true)).toBe("You can't pick Leader TASSADAR right now")
+    expect(title({}, false)).toBe('Wait for your turn')
+    expect(title({}, true)).toBe("Leader TASSADAR isn't available")
   })
 })
 
 describe('leadershipWaitingLine', () => {
   it('counts the players still choosing', () => {
     expect(leadershipWaitingLine(0)).toBe('Everyone has chosen.')
-    expect(leadershipWaitingLine(1)).toBe('Waiting for 1 player to choose.')
-    expect(leadershipWaitingLine(3)).toBe('Waiting for 3 players to choose.')
+    expect(leadershipWaitingLine(1)).toBe('Waiting for 1 player.')
+    expect(leadershipWaitingLine(3)).toBe('Waiting for 3 players.')
   })
 })
 

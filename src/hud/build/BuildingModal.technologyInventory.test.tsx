@@ -222,7 +222,7 @@ describe('BuildingModal — Technology inventory degraded path (doc 13 §2, the 
     render()
     openTechnologyInventory()
 
-    expect(container.textContent).toContain("Your technology deck can't be shown right now.")
+    expect(container.textContent).toContain('Technology deck not visible.')
     expect(grids()).toHaveLength(0)
   })
 

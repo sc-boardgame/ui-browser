@@ -282,9 +282,7 @@ describe('<FactionPicker> — the faction surface', () => {
 
     expect(document.querySelectorAll('.faction-tile')).toHaveLength(6)
     expect(document.querySelectorAll('.faction-tile--choosable')).toHaveLength(1)
-    expect(document.querySelector('.faction-picker__detail')?.textContent).toMatch(
-      /^Your turn to pick/,
-    )
+    expect(document.querySelector('.faction-picker__detail')?.textContent).toMatch(/^Your pick/)
   })
 
   it('the detail pane defaults to the choosable faction and the bar asks to confirm it', () => {
@@ -296,7 +294,7 @@ describe('<FactionPicker> — the faction surface', () => {
     expect(document.querySelector('.faction-detail__leader')?.textContent).toBe('Tassadar')
     const button = document.querySelector<HTMLButtonElement>('.faction-picker__action')!
     expect(barTitle()).toBe('Play as Tassadar?')
-    expect(button.textContent).toBe('Confirm faction')
+    expect(button.textContent).toBe('Confirm')
     expect(button.disabled).toBe(false)
   })
 
@@ -316,7 +314,7 @@ describe('<FactionPicker> — the faction surface', () => {
     // Not offered to me right now ⇒ the button is inert, and says why.
     const button = document.querySelector<HTMLButtonElement>('.faction-picker__action')!
     expect(button.disabled).toBe(true)
-    expect(barTitle()).toBe("You can't pick The Overmind right now")
+    expect(barTitle()).toBe("The Overmind isn't available")
   })
 
   it('never renders a guessed portrait path — every <img> resolves through the shared slug table', () => {
@@ -335,7 +333,7 @@ describe('<FactionPicker> — the faction surface', () => {
     mount()
 
     expect(document.querySelectorAll('.faction-tile--choosable')).toHaveLength(0)
-    expect(barTitle()).toBe('Waiting for another player to pick')
+    expect(barTitle()).toBe('Wait for your turn')
     expect(document.querySelector('.faction-picker__detail')?.textContent).toMatch(
       /another player/i,
     )
@@ -413,7 +411,7 @@ describe('<FactionPicker> — a brand-new game, before the first command is deci
 
     expect(document.querySelector('.faction-picker')).not.toBeNull()
     expect(document.querySelectorAll('.faction-tile--choosable')).toHaveLength(0)
-    expect(barTitle()).toBe('Waiting for another player to pick')
+    expect(barTitle()).toBe('Wait for your turn')
   })
 
   it('stays inactive in mock mode at DETERMINE_FIRST_PLAYER too (the widening is still live-only)', () => {
@@ -555,9 +553,7 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
         ?.getAttribute('aria-label'),
     ).toBe('Covert Operations')
     expect(document.querySelectorAll('.leadership-select__seat-slot')).toHaveLength(1)
-    expect(document.querySelector('.picker-bar__detail')?.textContent).toBe(
-      'Waiting for 1 player to choose.',
-    )
+    expect(document.querySelector('.picker-bar__detail')?.textContent).toBe('Waiting for 1 player.')
   })
 })
 

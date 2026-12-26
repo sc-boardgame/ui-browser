@@ -386,10 +386,10 @@ function PoolControls() {
         aria-checked={auto}
         aria-label="Auto-place workers"
         className={`resource-modal__switch${auto ? ' resource-modal__switch--on' : ''}`}
-        title="Places your workers to pay for everything in the staging"
+        title="Pays for everything staged"
         onClick={() => setAuto(!auto)}
       >
-        Pay for me
+        Auto
       </button>
       <button
         type="button"
@@ -403,7 +403,7 @@ function PoolControls() {
           store.setStaged({})
         }}
       >
-        Take back
+        Return
       </button>
     </div>
   )
@@ -607,7 +607,7 @@ export function ResourceModal() {
             activeTarget === POOL_TARGET_ID ? ' resource-modal__pool--active' : ''
           }`}
         >
-          <span className="resource-modal__pool-label">Free workers</span>
+          <span className="resource-modal__pool-label">Workers</span>
           <DraggableWorker
             registry={registry}
             count={poolCount}

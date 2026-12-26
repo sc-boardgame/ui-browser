@@ -50,10 +50,18 @@ export interface UnitModelProps {
   mindControlArt?: string
 }
 
-export const UnitModel = forwardRef<
-  Group,
-  UnitModelProps & { position?: [number, number, number] }
->(function UnitModel(
+type Props = UnitModelProps & { position?: [number, number, number] }
+
+/** A model that is needed for the first time loads by itself, without blanking the rest of the map. */
+export const UnitModel = forwardRef<Group, Props>(function UnitModel(props, ref) {
+  return (
+    <Suspense fallback={null}>
+      <LoadedUnitModel ref={ref} {...props} />
+    </Suspense>
+  )
+})
+
+const LoadedUnitModel = forwardRef<Group, Props>(function LoadedUnitModel(
   {
     modelUrl,
     color,

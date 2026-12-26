@@ -85,7 +85,7 @@ function Bar({
 }
 
 export interface CombatCommandsProps {
-  /** The battle is over and the window shows its last position. */
+  /** Battle over and the window shows its last position. */
   concluded?: boolean
 }
 
@@ -107,9 +107,9 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
   if (concluded) {
     return (
       <div className="combat-commands">
-        <Bar act title="The battle is over" sub="This is how it ended.">
+        <Bar act title="Battle over">
           <Button primary onClick={() => useCombatStore.getState().close()}>
-            Back to the map
+            Back to map
           </Button>
         </Bar>
       </div>
@@ -157,11 +157,11 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
         )
       if (!fits) {
         return {
-          title: 'This card can’t go anywhere yet',
-          sub: 'A reinforcement needs a standard card in its skirmish first.',
+          title: 'Not playable yet',
+          sub: 'Place a standard card first.',
         }
       }
-      return { title: 'Where does this card go?', sub: 'Pick one of the skirmishes.' }
+      return { title: 'Pick a skirmish' }
     }
     const name = unitDisplayName(picked.unitDefId, buildUnitNameMap(buildTracks), catalogUnits)
     const theirs = state.units[picked.unitId]?.owner === playerIdForSide(state, 'opponent')
@@ -181,14 +181,10 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
     )
   } else if (ability) {
     bar = (
-      <Bar
-        act
-        title="Use this ability?"
-        sub={needsArea ? 'Pick an area to retreat to first.' : undefined}
-      >
+      <Bar act title="Use ability?" sub={needsArea ? 'Pick a retreat area first.' : undefined}>
         <Button onClick={clearSelection}>Cancel</Button>
         <Button primary disabled={needsArea} onClick={submitCombatStartOfBattleAbility}>
-          Use it
+          Use
         </Button>
       </Bar>
     )
@@ -196,7 +192,7 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
     bar = (
       <Bar act {...battleTask(state, acting ?? 'ATTACKER')}>
         <Button primary onClick={submitCombatBattlePass}>
-          Go on without
+          Skip
         </Button>
       </Bar>
     )
@@ -217,7 +213,7 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
   } else if (choices.length > 0 || combatCardPlacementSide(state) === 'viewer') {
     bar =
       choices.length > 0 ? null : (
-        <Bar act title="Place a new combat card" sub="Pick a card, then its skirmish." />
+        <Bar act title="Place a new card" sub="Pick a card, then a skirmish." />
       )
   } else {
     bar = <Bar {...battleWait(state, actor === 'you' ? null : actor)} />

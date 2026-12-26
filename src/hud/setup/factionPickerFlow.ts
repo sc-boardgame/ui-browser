@@ -40,9 +40,7 @@ export function defaultFocusedFaction(
 /** Header line of the faction picker: whose move it is, and what is already gone. */
 export function factionStatusLine(models: readonly FactionCardModel[], myTurn: boolean): string {
   const taken = models.filter((m) => m.takenBy !== undefined).map((m) => m.leaderName)
-  const lead = myTurn
-    ? 'Your turn to pick.'
-    : 'Another player is choosing. Look at the factions in the meantime.'
+  const lead = myTurn ? 'Your pick.' : 'Another player is choosing.'
   if (taken.length === 0) return lead
   const names =
     taken.length === 1
@@ -68,20 +66,14 @@ export function factionPrompt(
   if (model.takenBy !== undefined) {
     return {
       title: `${model.leaderName} is taken by ${model.takenBy}`,
-      ...(myTurn ? { detail: 'Pick another faction.' } : {}),
+      ...(myTurn ? { detail: 'Pick another.' } : {}),
     }
   }
-  if (!myTurn) return { title: 'Waiting for another player to pick' }
+  if (!myTurn) return { title: 'Wait for your turn' }
   if (!model.choosable) {
-    return {
-      title: `You can't pick ${model.leaderName} right now`,
-      detail: 'Pick another faction.',
-    }
+    return { title: `${model.leaderName} isn't available`, detail: 'Pick another.' }
   }
-  return {
-    title: `Play as ${model.leaderName}?`,
-    detail: "You can't change this once you confirm.",
-  }
+  return { title: `Play as ${model.leaderName}?`, detail: 'This is final.' }
 }
 
 /** The heading of the leadership surface, naming the stage actually being committed. */
@@ -89,10 +81,9 @@ export function leadershipSelectTitle(stage: Stage): string {
   return `Choose your Stage ${stage} Leadership card`
 }
 
-export const LEADERSHIP_SECRET_NOTE =
-  'Your choice stays secret until everyone has chosen. All cards are then revealed together.'
+export const LEADERSHIP_SECRET_NOTE = 'Secret until everyone has chosen.'
 
 export function leadershipWaitingLine(stillChoosing: number): string {
   if (stillChoosing <= 0) return 'Everyone has chosen.'
-  return `Waiting for ${stillChoosing} ${stillChoosing === 1 ? 'player' : 'players'} to choose.`
+  return `Waiting for ${stillChoosing} ${stillChoosing === 1 ? 'player' : 'players'}.`
 }

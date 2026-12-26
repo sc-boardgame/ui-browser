@@ -231,7 +231,7 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
 
     expect(container.querySelectorAll('.build-model-tile')).toHaveLength(0)
     expect(container.querySelector('.build-modal__empty')!.textContent).toContain(
-      'There is no technology you can buy',
+      'No technology available',
     )
   })
 

@@ -31,10 +31,8 @@ import '../event/EventCardStaging.css'
 import './HeroStaging.css'
 
 function hintFor(offer: HeroPlacementOffer): string {
-  if (!offer.placeable) return 'No area can take this hero right now.'
-  return offer.mode === 'respawn'
-    ? 'Drag it onto an area with your base or Overmind.'
-    : 'Drag it onto a friendly area on the map.'
+  if (!offer.placeable) return 'No area available.'
+  return offer.mode === 'respawn' ? 'Drag to your base or Overmind.' : 'Drag to a friendly area.'
 }
 
 export function HeroStaging() {
@@ -117,7 +115,7 @@ export function HeroStaging() {
             className="event-card-staging__confirm"
             onClick={() => void submitDeclineHeroRespawn()}
           >
-            Don't bring it back
+            Decline
           </button>
         )}
       </div>

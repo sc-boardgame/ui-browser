@@ -13,8 +13,8 @@ import './CombatRetreatNotice.css'
 
 /** The obligation in words. */
 function retreatSentence(requiredCount: number | null): string {
-  if (requiredCount === null) return 'You must retreat units out of the contested area.'
-  return `You must retreat ${requiredCount} unit${requiredCount === 1 ? '' : 's'} out of the contested area.`
+  if (requiredCount === null) return 'Retreat your units'
+  return `Retreat ${requiredCount} unit${requiredCount === 1 ? '' : 's'}`
 }
 
 export function CombatRetreatNotice() {
@@ -32,9 +32,7 @@ export function CombatRetreatNotice() {
   return (
     <div className="hud-combat__retreat-notice" role="status">
       <p className="hud-combat-retreat-notice__title">{retreatSentence(requiredCount)}</p>
-      <p className="hud-combat-retreat-notice__hint">
-        Drag each unit on the map into a neighbouring area. The battle comes back afterwards.
-      </p>
+      <p className="hud-combat-retreat-notice__hint">Drag each to a neighbouring area.</p>
     </div>
   )
 }

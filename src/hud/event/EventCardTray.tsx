@@ -118,9 +118,7 @@ export function EventCardTray() {
       {showRow && (
         <div className="event-card-tray__stack">
           {pending !== null && (
-            <p className="event-card-tray__pending-note">
-              The card you just drew must be resolved first.
-            </p>
+            <p className="event-card-tray__pending-note">Resolve the drawn card first.</p>
           )}
           <div
             className="event-card-tray__row"

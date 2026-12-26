@@ -477,9 +477,7 @@ function TechnologyPage({ color }: { color: string }) {
   return (
     <div className="build-modal__units">
       <h3 className="build-modal__subtitle">Technology</h3>
-      <p className="build-modal__hint-line">
-        Drag a card into the staging, pay for it, then drag it out. You can buy one.
-      </p>
+      <p className="build-modal__hint-line">Buy one: stage it, pay, drag it out.</p>
       <div className="build-modal__unit-grid build-modal__unit-grid--cards">
         {offers.map((offer) => (
           <div className="build-purchase-tile" key={offer.techName}>
@@ -487,9 +485,7 @@ function TechnologyPage({ color }: { color: string }) {
             {offer.cost && <CostReadout cost={offer.cost} />}
           </div>
         ))}
-        {offers.length === 0 && (
-          <p className="build-modal__empty">There is no technology you can buy with this order.</p>
-        )}
+        {offers.length === 0 && <p className="build-modal__empty">No technology available.</p>}
       </div>
     </div>
   )
@@ -505,10 +501,7 @@ function CardFundedTechnologyPage({ color }: { color: string }) {
   return (
     <div className="build-modal__units">
       <h3 className="build-modal__subtitle">Technology</h3>
-      <p className="build-modal__hint-line">
-        Your event card lets you buy one of these at this price. Drag it into the staging, pay for
-        it, then drag it out.
-      </p>
+      <p className="build-modal__hint-line">Buy one at this price: stage it, pay, drag it out.</p>
       <div className="build-modal__unit-grid build-modal__unit-grid--cards">
         {offers.map((offer) => (
           <div className="build-purchase-tile" key={offer.techName}>
@@ -539,10 +532,7 @@ function CardFundedBuildingOrModulePage({
   return (
     <div className="build-modal__units">
       <h3 className="build-modal__subtitle">Buildings &amp; Modules</h3>
-      <p className="build-modal__hint-line">
-        Your event card lets you buy one of these at this price. Drag it into the staging, pay for
-        it, then drag it out.
-      </p>
+      <p className="build-modal__hint-line">Buy one at this price: stage it, pay, drag it out.</p>
       <div className="build-modal__unit-grid">
         {offers.map((offer) => {
           if (offer.upgrade['@kind'] === 'Building') {
@@ -584,9 +574,7 @@ function CardFundedBuildingOrModulePage({
             />
           )
         })}
-        {offers.length === 0 && (
-          <p className="build-modal__empty">No event card is paying for anything right now.</p>
-        )}
+        {offers.length === 0 && <p className="build-modal__empty">Nothing on offer.</p>}
       </div>
     </div>
   )
@@ -604,7 +592,7 @@ function TechnologyInventoryPage({ color }: { color: string }) {
       {roster.degraded ? (
         <>
           <p className="build-modal__hint-line build-modal__technology-degraded">
-            Your technology deck can&apos;t be shown right now.
+            Technology deck not visible.
           </p>
         </>
       ) : (
@@ -646,12 +634,12 @@ const TAB_LABEL: Record<InventoryPage, ReactNode> = {
 const NEXT_LABEL: Partial<Record<OverlayPage, string>> = {
   UNITS: 'Next: Upgrades',
   UPGRADES: 'Next: Base',
-  BASE: 'Finish building',
+  BASE: 'Finish',
 }
 const NEXT_HINT: Partial<Record<OverlayPage, string>> = {
-  UNITS: 'You build workers, transports and units in this step.',
-  UPGRADES: 'You build one building and one module in this step.',
-  BASE: 'You can build a base in this step.',
+  UNITS: 'This step: workers, transports, units.',
+  UPGRADES: 'This step: one building, one module.',
+  BASE: 'This step: one base.',
 }
 
 export function BuildingModal({
@@ -743,8 +731,8 @@ export function BuildingModal({
       {live && specialOrderInfo?.special && (
         <p className="build-modal__special-order-hint">
           {specialOrderInfo.discountUsed
-            ? 'Special order: you have used its discount.'
-            : 'Special order: one thing you build now costs 1 mineral or gas less.'}
+            ? 'Special order: discount used.'
+            : 'Special order: 1 mineral or gas off, once.'}
         </p>
       )}
 

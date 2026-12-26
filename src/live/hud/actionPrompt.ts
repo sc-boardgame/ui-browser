@@ -9,36 +9,37 @@ export interface ActionPrompt {
 
 /** Titles for the plain "carry on" commands, by the command that offers the way out. */
 const PROMPT: Readonly<Record<string, ActionPrompt>> = {
-  PassMobilizeStep: { title: 'Move your units', sub: 'Drag units and transports on the map.' },
-  DrawResearchCombatCards: { title: 'Draw combat cards' },
+  PassMobilizeStep: { title: 'Move your units', sub: 'Drag units and transports.' },
+  DrawResearchCombatCards: { title: 'Research' },
   PassResearchStep: { title: 'Buy technology', sub: 'Pick it in the Inventory.' },
   DeclineEventCards: {
     title: 'Play an event card',
-    sub: 'Pick a card to see what it does, or skip.',
+    sub: 'Pick one, or skip.',
   },
-  DeclineBasePlacement: { title: 'Place your base here?', sub: 'Tap a lit area to place it.' },
+  DeclineBasePlacement: { title: 'Place a base?', sub: 'Tap a lit area.' },
   DeclinePreemptiveAction: {
     title: 'Preemptive Action',
-    sub: 'Tap a planet to place an extra order.',
+    sub: 'Place an extra order.',
   },
   DeclineUnexpectedAction: {
     title: 'Unexpected Action',
-    sub: 'Tap a planet to place an extra order.',
+    sub: 'Place an extra order.',
   },
-  UseProgressiveStrategy: { title: 'Use your strategy card' },
-  UseSpecializedStrategy: { title: 'Use your strategy card' },
-  ChooseSpecialResearchCapability: { title: 'Use your special order' },
+  UseProgressiveStrategy: { title: 'Strategy card' },
+  UseSpecializedStrategy: { title: 'Strategy card' },
+  ChooseSpecialResearchCapability: { title: 'Special order' },
   UseDoubleTime: { title: 'Play Double Time' },
 }
 
 interface ButtonText {
-  label: string
+  /** Left out where the console's own wording carries a number the player needs. */
+  label?: string
   primary?: boolean
 }
 
 const BUTTON: Readonly<Record<string, ButtonText>> = {
-  PassMobilizeStep: { label: 'Finish mobilizing', primary: true },
-  DrawResearchCombatCards: { label: 'Draw combat cards', primary: true },
+  PassMobilizeStep: { label: 'Done', primary: true },
+  DrawResearchCombatCards: { primary: true },
   PassResearchStep: { label: 'Skip' },
   DeclineEventCards: { label: 'Skip' },
   DeclineBasePlacement: { label: 'No base' },
@@ -46,8 +47,8 @@ const BUTTON: Readonly<Record<string, ButtonText>> = {
   DeclineUnexpectedAction: { label: 'Skip' },
 }
 
-export function commandButtonText(cmd: Command, fallback: string): ButtonText {
-  return BUTTON[cmd['@type']] ?? { label: tidyConsoleLine(fallback || cmd['@type']) }
+export function commandButtonText(cmd: Command, fallback: string): ButtonText & { label: string } {
+  return { label: tidyConsoleLine(fallback || cmd['@type']), ...BUTTON[cmd['@type']] }
 }
 
 /** The first command in `PROMPT`'s order that is on offer names the bar. */
@@ -69,7 +70,7 @@ export function mapPrompt(
       return frame.pending[0] === seat ? `${press} a planet to place an order` : null
     case 'ExecutionFrame':
       return frame.current === seat && frame.revealed === null
-        ? `${press} one of your order stacks to reveal it`
+        ? `${press} an order to reveal`
         : null
     default:
       return null
@@ -81,8 +82,7 @@ export function inventoryPromptFor(
   frame: Frame | undefined,
   seat: PlayerId | null,
 ): ActionPrompt | null {
-  if (frame?.['@kind'] === 'BuildFrame' && frame.order.owner === seat)
-    return { title: 'You are building', sub: 'Pick what to build in the Inventory.' }
+  if (frame?.['@kind'] === 'BuildFrame' && frame.order.owner === seat) return { title: 'Build' }
   if (
     frame?.['@kind'] === 'ResearchFrame' &&
     frame.step === 'TECHNOLOGY' &&

@@ -79,7 +79,7 @@ describe('CombatHeader', () => {
     const listener = vi.fn()
     const unsubscribe = useCombatStore.subscribe(listener)
     act(() =>
-      container.querySelector<HTMLButtonElement>('button[aria-label="Back to the map"]')!.click(),
+      container.querySelector<HTMLButtonElement>('button[aria-label="Back to map"]')!.click(),
     )
     unsubscribe()
     expect(useCombatStore.getState().open).toBe(false)

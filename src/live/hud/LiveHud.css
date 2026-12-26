@@ -327,8 +327,8 @@
   object-fit: contain;
 }
 
-/* The Build screen, a battle and the faction and Leadership choices need that corner themselves. */
-body:has(.build-modal, .hud-combat, .faction-select, .leadership-select) .live-event-notices {
+/* The Build screen and the faction and Leadership choices need that corner themselves. */
+body:has(.build-modal, .faction-select, .leadership-select) .live-event-notices {
   display: none;
 }
 
@@ -348,7 +348,8 @@ body:has(.build-modal, .hud-combat, .faction-select, .leadership-select) .live-e
     line-height: 16px;
   }
 
-  .live-event-notice:nth-child(n + 3) {
+  .live-event-notice:nth-child(n + 3),
+  body:has(.hud-combat) .live-event-notice:nth-child(n + 2) {
     display: none;
   }
 }

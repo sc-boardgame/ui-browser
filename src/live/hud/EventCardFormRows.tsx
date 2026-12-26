@@ -214,9 +214,7 @@ export function ExecuteLeadershipCardFormRows({ form }: { form: ExecuteLeadershi
       )}
       {chosen && chosen.figures.length > 0 && (
         <>
-          <div className="event-card-form__label">
-            You have no figure left. Which of yours do you destroy?
-          </div>
+          <div className="event-card-form__label">No figure left. Destroy one of yours.</div>
           <div className="event-card-form__chips">
             {chosen.figures.map((f) => {
               const selected = figure !== null && idKey(figure) === idKey(f.id)

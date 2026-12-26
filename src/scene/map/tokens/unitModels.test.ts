@@ -10,10 +10,12 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { UNIT_MODEL_BY_RACE } from '../../../state/factions'
-import { UNIT_FOOTPRINT_BASE_RADIUS } from '../../sceneConstants'
+import { UNIT_MODEL_HEIGHT } from '../../sceneConstants'
 import {
   KNOWN_UNIT_MODEL_DEFS,
   UNIT_MODEL_DEFS,
+  UNIT_MODEL_REACH,
+  UNIT_MODEL_SCALE,
   unitFootprintRadius,
   unitModelScale,
   unitModelUrl,
@@ -82,24 +84,30 @@ describe('unitModelScale', () => {
 })
 
 describe('unitFootprintRadius', () => {
-  it('a scale-1 unit gets exactly the base footprint radius', () => {
-    expect(unitFootprintRadius('marine')).toBe(UNIT_FOOTPRINT_BASE_RADIUS)
-    expect(unitFootprintRadius(undefined)).toBe(UNIT_FOOTPRINT_BASE_RADIUS)
+  const figures = [...KNOWN_UNIT_MODEL_DEFS].filter((id) => !['scv', 'probe', 'drone'].includes(id))
+
+  it.each(figures)('fits the model of %s', (id) => {
+    const vertices = readFileSync(resolve(PUBLIC_ASSETS, `models/units/${id}.obj`), 'utf8')
+      .split('\n')
+      .filter((line) => line.startsWith('v '))
+      .map((line) => line.trim().split(/\s+/).slice(1, 4).map(Number))
+    const span = (axis: number) => {
+      const values = vertices.map((v) => v[axis]!)
+      return values.reduce((a, b) => Math.max(a, b)) - values.reduce((a, b) => Math.min(a, b))
+    }
+    expect(UNIT_MODEL_REACH[id]).toBeCloseTo(Math.max(span(0), span(2)) / 2 / span(1), 1)
   })
 
-  it('scales proportionally with unitModelScale for known ids', () => {
-    expect(unitFootprintRadius('battlecruiser')).toBeCloseTo(UNIT_FOOTPRINT_BASE_RADIUS * 2, 9)
-    expect(unitFootprintRadius('vulture')).toBeCloseTo(UNIT_FOOTPRINT_BASE_RADIUS * 0.5, 9)
-    expect(unitFootprintRadius('defiler')).toBeCloseTo(UNIT_FOOTPRINT_BASE_RADIUS * (1 / 3), 9)
+  it('grows with the size the unit is drawn at', () => {
+    expect(unitFootprintRadius('battlecruiser')).toBeCloseTo(
+      UNIT_MODEL_HEIGHT * UNIT_MODEL_SCALE.battlecruiser! * UNIT_MODEL_REACH.battlecruiser!,
+      9,
+    )
   })
 
-  it('a bigger-scale unit always has a strictly larger footprint than a smaller one', () => {
-    expect(unitFootprintRadius('battlecruiser')).toBeGreaterThan(unitFootprintRadius('vulture'))
-    expect(unitFootprintRadius('carrier')).toBeGreaterThan(unitFootprintRadius('marine'))
-  })
-
-  it('never throws for an unrecognized def id', () => {
-    expect(unitFootprintRadius('not-a-real-unit')).toBe(UNIT_FOOTPRINT_BASE_RADIUS)
+  it('has an answer for an unknown unit', () => {
+    expect(unitFootprintRadius('not-a-real-unit')).toBeGreaterThan(0)
+    expect(unitFootprintRadius(undefined)).toBe(unitFootprintRadius('not-a-real-unit'))
   })
 })
 

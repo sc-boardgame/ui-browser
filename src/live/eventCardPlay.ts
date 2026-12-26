@@ -162,8 +162,7 @@ export interface EventCardPlayInput {
  *  precedence (`Rejection.RecursiveEventCardResolutionMustBeResolvedFirst`), or the per-turn
  *  execution limit is already spent. Stated as an OBSERVATION of `legal`, never as a client-side
  *  rule: this module computes no limit and pre-empts no rejection. */
-export const REASON_NOT_OFFERED =
-  'this card is not on offer right now — the server is not listing it as playable'
+export const REASON_NOT_OFFERED = "You can't play this card now."
 
 /** The catalog does not know this design, so we cannot tell a 4-entry pick from a 3,000-entry
  *  cross product. `needsResolutionEditor(undefined)` answers `true` for the same reason (`:543`)

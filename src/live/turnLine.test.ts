@@ -29,13 +29,25 @@ const build = (owner: string) => ({
 
 describe('turnLine', () => {
   it('tells me what to do on my turn, and what the others are doing on theirs', () => {
-    expect(line(build('p1'))).toBe('Your turn: build on Char, buildings and modules')
+    expect(line(build('p1'))).toBe('Your turn: build on Char, upgrades')
     expect(line(build('p2'))).toBe('Jonas: is building on Char')
+  })
+
+  it('says when the order is a special one', () => {
+    const special = (owner: string) => ({ ...build(owner), order: { owner, special: true } })
+    expect(line(special('p1'))).toBe('Your turn: special build on Char, upgrades')
+    expect(line(special('p2'))).toBe('Jonas: is building on Char (special)')
+    expect(line({ '@kind': 'MobilizeFrame', planet: 'char', order: special('p1').order })).toBe(
+      'Your turn: special mobilize on Char',
+    )
+    expect(line({ '@kind': 'ResearchFrame', step: 'TECHNOLOGY', order: special('p1').order })).toBe(
+      'Your turn: special research, buy technology',
+    )
   })
 
   it('counts my orders while planning', () => {
     expect(line(null, { phase: 'PLANNING', active: 'p1' })).toBe(
-      'Your turn: place an order, 3 orders left',
+      'Your turn: place an order, 3 left',
     )
     expect(line(null, { phase: 'PLANNING', active: 'p2' })).toBe('Jonas: is placing an order')
     expect(ordersLeft(1)).toBe('1 order left')

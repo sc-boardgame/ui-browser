@@ -66,7 +66,7 @@
   --player-card-h: 138px;
   /* The rail on a phone (applied by the media block at the bottom of this file). Wide enough for a
      name and five stats at 12px, narrow enough to leave the map more than two thirds. */
-  --rail-w-phone: clamp(156px, 23vw, 196px);
+  --rail-w-phone: clamp(164px, 23vw, 196px);
   /* this token's DECLARATION is unchanged — same clamp, same value, at every viewport — but what
      it documents is not. There is no bar any more: nothing draws a background at this height,
      and no HUD element is clipped to it — the floating card clusters deliberately overflow past

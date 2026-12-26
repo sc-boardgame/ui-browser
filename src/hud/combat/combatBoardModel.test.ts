@@ -117,9 +117,9 @@ describe('skirmishOutcome', () => {
 
 describe('battleTask', () => {
   it('counts the pairs, and only whole ones', () => {
-    expect(battleTask(battle(), 'ATTACKER').sub).toMatch(/1 of 2 paired/)
+    expect(battleTask(battle(), 'ATTACKER').sub).toMatch(/ 1\/2$/)
     const half = battle({ skirmishes: [skirmish({ attackerUnit: 'marine' }), skirmish()] })
-    expect(battleTask(half, 'ATTACKER').sub).toMatch(/0 of 2 paired/)
+    expect(battleTask(half, 'ATTACKER').sub).toMatch(/ 0\/2$/)
   })
 
   it('counts the cards still missing on the player’s own side', () => {
@@ -130,8 +130,8 @@ describe('battleTask', () => {
         skirmish({ defenderCards: { ...NO_CARDS, standardFromDeck: true } }),
       ],
     })
-    expect(battleTask(state, 'ATTACKER').sub).toMatch(/1 to go/)
-    expect(battleTask(state, 'DEFENDER').sub).toMatch(/1 to go/)
+    expect(battleTask(state, 'ATTACKER').sub).toMatch(/1 left/)
+    expect(battleTask(state, 'DEFENDER').sub).toMatch(/1 left/)
   })
 
   it('has a title for every step', () => {
@@ -141,7 +141,7 @@ describe('battleTask', () => {
       'RESOLVE_SKIRMISHES',
       'RESOLVE_RETREATS',
     ] as const) {
-      expect(battleTask(battle({ step }), 'ATTACKER').title).not.toBe('The battle goes on')
+      expect(battleTask(battle({ step }), 'ATTACKER').title).not.toBe('Battle')
     }
   })
 })
@@ -150,14 +150,12 @@ describe('battleWait', () => {
   it('names who the battle waits for, and what they are doing', () => {
     expect(battleWait(battle({ step: 'ASSIGN_SUPPORT' }), 'Jonas')).toEqual({
       title: 'Waiting for Jonas',
-      sub: 'They are sending in support.',
+      sub: 'Placing support',
     })
   })
 
   it('names nobody while the game itself is at work', () => {
-    expect(battleWait(battle({ step: 'DRAW_COMBAT_CARDS' }), null).title).toBe(
-      'Combat cards are being drawn',
-    )
+    expect(battleWait(battle({ step: 'DRAW_COMBAT_CARDS' }), null).title).toBe('Drawing cards')
   })
 })
 

@@ -18,9 +18,9 @@ describe('toastLinesForOutcome', () => {
     expect(lines?.[2]).toContain('R-TURN-1')
   })
 
-  it('renders a transport error as a single ✗ line', () => {
+  it('renders a transport error as a single line', () => {
     const out: SubmitOutcome = { kind: 'error', message: 'cannot reach server' }
-    expect(toastLinesForOutcome(out, fmtCtx)).toEqual(['✗ cannot reach server'])
+    expect(toastLinesForOutcome(out, fmtCtx)).toEqual(['cannot reach server'])
   })
 })
 

@@ -296,7 +296,7 @@ describe('BuildingModal — the page tabs', () => {
     render()
     expect(nextStepButton()!.textContent).toBe('Next: Base')
     act(() => useLiveStore.getState().setProjection(buildView('BASE'), index()))
-    expect(nextStepButton()!.textContent).toBe('Finish building')
+    expect(nextStepButton()!.textContent).toBe('Finish')
   })
 })
 

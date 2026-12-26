@@ -113,7 +113,7 @@ function TransportGiftTile({
           `submitEventCardTransportDrop` doc comment). */}
       {info.offer.count > 1 && (
         <span className="event-card-staging__tile-status">
-          {info.pickedCount} of {info.offer.count} picked
+          {info.pickedCount}/{info.offer.count} picked
         </span>
       )}
     </StagingTile>
@@ -132,7 +132,7 @@ function ConfirmTransportGainRow({ info }: { info: EventCardTransportGainInfo })
       disabled={!info.canConfirm}
       onClick={confirmEventCardTransportGain}
     >
-      Confirm {info.pickedCount} of {info.offer.count}
+      Confirm {info.pickedCount}/{info.offer.count}
     </button>
   )
 }
@@ -212,8 +212,8 @@ export function EventCardStaging() {
     offers.length > 0 && transportInfo
       ? 'Drag it onto the map.'
       : transportInfo
-        ? 'Drag it onto a route on the map.'
-        : 'Drag it onto an area on the map.'
+        ? 'Drag it onto a route.'
+        : 'Drag it onto an area.'
 
   return (
     <Modal
@@ -237,7 +237,7 @@ export function EventCardStaging() {
       {/* See `live/hud/eventCardSurfaces.ts`. */}
       <div className="event-card-staging" {...{ [EVENT_CARD_SURFACE_ATTR]: '' }}>
         <div className="event-card-staging__header">
-          <h2 className="event-card-staging__title">Place what the card gives you</h2>
+          <h2 className="event-card-staging__title">Place these</h2>
           {/* *"in the staging area there is the cross button and a back button in the top right. */}
         </div>
         <p className="event-card-staging__hint">{hint}</p>

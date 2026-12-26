@@ -63,7 +63,7 @@ function PaymentMeter({ type, paid, due }: { type: 'crystal' | 'gas'; paid: numb
       />
       <span className="staging-modal__meter-name">{RESOURCE_LABEL[type]}</span>
       <span className="staging-modal__meter-value">
-        <strong>{paid}</strong> of <strong>{due}</strong> paid
+        <strong>{paid}</strong>/<strong>{due}</strong> paid
       </span>
       <span className="staging-modal__meter-track" aria-hidden="true">
         {Array.from({ length: Math.max(paid, due, 1) }, (_, i) => (
@@ -282,20 +282,20 @@ export function StagingModal({
         onPointerCancel={longPressHover.onPointerCancel}
         onPointerLeave={longPressHover.onPointerLeave}
       >
-        <StagingCanvas
-          items={items}
-          race={race}
-          color={color}
-          leaderSlug={leaderSlug}
-          raceCosts={raceCosts}
-          startDrag={startDrag}
-          onHoverItem={handleHoverItem}
-        />
+        <div className="staging-modal__pieces">
+          <StagingCanvas
+            items={items}
+            race={race}
+            color={color}
+            leaderSlug={leaderSlug}
+            raceCosts={raceCosts}
+            startDrag={startDrag}
+            onHoverItem={handleHoverItem}
+          />
+        </div>
         {items.length === 0 && (
           <p className="staging-modal__hint">
-            {page === 'TECHNOLOGY'
-              ? 'Drag a technology card here'
-              : 'Tap or drag what you want to build'}
+            {page === 'TECHNOLOGY' ? 'Drag a technology card here' : 'Tap or drag to build'}
           </p>
         )}
         {items.length > 0 && (

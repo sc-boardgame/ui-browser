@@ -191,9 +191,24 @@
   }
 
   .hud-topbar__round,
-  .hud-topbar__phase:not(.hud-topbar__phase--active),
   .hud-topbar__stage-hint {
     display: none;
+  }
+
+  /* The other phases stay as dots, so you still see how far the round is. */
+  .hud-topbar__phase:not(.hud-topbar__phase--active) {
+    align-self: center;
+    box-sizing: border-box;
+    width: 7px;
+    min-width: 0;
+    height: 7px;
+    margin: 0 3px;
+    padding: 0;
+    overflow: hidden;
+    background: var(--line-strong);
+    border-radius: 50%;
+    text-indent: 100%;
+    white-space: nowrap;
   }
 
   .hud-topbar__stage {

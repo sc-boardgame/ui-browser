@@ -288,8 +288,8 @@
   padding: 0 3px;
   background: var(--plate-2);
   border-radius: var(--radius-sm);
-  color: var(--text-muted);
-  font: 600 var(--fs-12) / 16px var(--font-display);
+  color: var(--text);
+  font: 600 var(--fs-14) / 18px var(--font-display);
   pointer-events: none;
 }
 
@@ -436,12 +436,16 @@
   margin-left: auto;
 }
 
-/* Inside the drop area, so it takes no room from the header, and only once there is something to clear. */
+.staging-modal__pieces {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Beside the pieces, so that it never lies on one. */
 .staging-modal__clear {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  z-index: 1;
+  flex: none;
+  align-self: center;
+  margin: 0 6px;
 }
 
 .staging-modal__drop,
@@ -451,6 +455,7 @@
 
 .staging-modal__drop {
   position: relative;
+  display: flex;
   flex: 1 1 auto;
   min-height: 0;
   margin: var(--space-2) 0;

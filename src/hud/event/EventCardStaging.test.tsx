@@ -472,9 +472,7 @@ describe('<EventCardStaging> — the transport-gift tile (Invasion Preparation, 
       'Gain 2 free transports',
     )
     // count > 1 ⇒ a progress line renders, starting at 0 picked.
-    expect(tile!.querySelector('.event-card-staging__tile-status')!.textContent).toBe(
-      '0 of 2 picked',
-    )
+    expect(tile!.querySelector('.event-card-staging__tile-status')!.textContent).toBe('0/2 picked')
   })
 
   it('BOTH a unit tile and the transport tile can render at once — "pick either"', () => {

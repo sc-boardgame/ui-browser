@@ -33,7 +33,7 @@ export function toastLinesForOutcome(outcome: SubmitOutcome, fmtCtx: FmtCtx): st
     case 'rejected':
       return formatRejection(outcome.rejection, fmtCtx)
     case 'error':
-      return [`✗ ${outcome.message}`]
+      return [outcome.message]
   }
 }
 

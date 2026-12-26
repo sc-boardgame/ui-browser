@@ -113,7 +113,7 @@ describe('<CommandsArea> — the Strategy-family rows (M11, doc 07 §4(b))', () 
     render()
 
     expect([...container.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
-      'Look at the map',
+      'Show map',
     ])
   })
 
@@ -291,9 +291,7 @@ describe('<CommandsArea> — the starting-forces Confirm row (Iteration 7, doc 0
     // clothes.
     expect(rowTexts()).toHaveLength(1)
     expect(rowTexts()[0]).toBe('Confirm')
-    expect(container.querySelector('.live-commands__title')?.textContent).toBe(
-      'Place your starting forces',
-    )
+    expect(container.querySelector('.live-commands__title')?.textContent).toBe('Starting forces')
   })
 
   it('shows the N-of-M progress count and stays DISABLED until everything is assigned', () => {
@@ -304,7 +302,7 @@ describe('<CommandsArea> — the starting-forces Confirm row (Iteration 7, doc 0
 
     const button = () => container.querySelector('.live-commands__row') as HTMLButtonElement
     const progress = () => container.querySelector('.live-commands__sub')?.textContent
-    expect(progress()).toBe('0 of 2 units placed')
+    expect(progress()).toBe('0/2 placed')
     expect(button().disabled).toBe(true)
 
     act(() => {
@@ -314,7 +312,7 @@ describe('<CommandsArea> — the starting-forces Confirm row (Iteration 7, doc 0
     // Every UNIT placed, but the transport was never chosen — the seeded draft's own
     // `transportRoute` is a real legal value, so without the store's separate "chosen" fact this
     // would enable on the strength of a route the player never picked.
-    expect(progress()).toBe('2 of 2 units placed')
+    expect(progress()).toBe('2/2 placed')
     expect(button().disabled).toBe(true)
 
     act(() => useStartingForcesStore.getState().setTransportRoute('route-a-b', 5 as never))

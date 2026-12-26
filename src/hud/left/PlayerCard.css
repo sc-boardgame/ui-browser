@@ -10,7 +10,9 @@
   font-family: var(--font-text);
 }
 
+/* A small phone's card: see the container query at the end. */
 .player-card__body {
+  container-type: inline-size;
   box-sizing: border-box;
   height: 100%;
   overflow: hidden;
@@ -220,7 +222,9 @@
 }
 
 /* Whose turn it is: the card takes its faction's colour. Teal text only on your own card. */
-.player-card--active .player-card__body {
+.player-card--active /* A small phone's card: see the container query at the end. */
+.player-card__body {
+  container-type: inline-size;
   border-color: var(--player-card-accent);
 }
 
@@ -247,16 +251,22 @@
 }
 
 @media (hover: hover) {
-  .player-card--pressable:hover .player-card__body {
+  .player-card--pressable:hover /* A small phone's card: see the container query at the end. */
+.player-card__body {
+    container-type: inline-size;
     border-color: var(--line-strong);
   }
 
-  .player-card--active.player-card--pressable:hover .player-card__body {
+  .player-card--active.player-card--pressable:hover /* A small phone's card: see the container query at the end. */
+.player-card__body {
+    container-type: inline-size;
     border-color: var(--player-card-accent);
   }
 }
 
-.player-card--pressable[aria-pressed='true'] .player-card__body {
+.player-card--pressable[aria-pressed='true'] /* A small phone's card: see the container query at the end. */
+.player-card__body {
+  container-type: inline-size;
   border-color: var(--text);
 }
 
@@ -265,8 +275,7 @@
 @media (max-width: 767.98px), (max-height: 479.98px) {
   .player-card:not(.player-card--large) .player-card__buildings,
   .player-card:not(.player-card--large) .player-card__modules,
-  .player-card:not(.player-card--large) .player-card__status,
-  .player-card:not(.player-card--large) .player-card__chip-sub {
+  .player-card:not(.player-card--large) .player-card__status {
     display: none;
   }
 
@@ -312,6 +321,7 @@
   }
 
   .player-card:not(.player-card--large) .player-card__chip {
+    position: relative;
     flex: 0 0 auto;
     flex-direction: row;
   }
@@ -323,5 +333,29 @@
 
   .player-card:not(.player-card--large) .player-card__chip-value {
     font-size: 1.4em;
+  }
+
+  /* What force mining adds sits on the icon: beside the number, five of these outgrow the card. */
+  .player-card:not(.player-card--large)
+    :is(.player-card__chip--crystal, .player-card__chip--gas)
+    .player-card__chip-sub {
+    position: absolute;
+    top: -0.35em;
+    left: -0.1em;
+    padding: 0 1px;
+    background: var(--plate);
+    border-radius: 0.3em;
+    font-weight: 600;
+    line-height: 1;
+  }
+}
+
+@container (width < 180px) {
+  .player-card:not(.player-card--large) .player-card__chip-art {
+    height: 1.3em;
+  }
+
+  .player-card:not(.player-card--large) .player-card__chip--all-free .player-card__chip-sub {
+    display: none;
   }
 }

@@ -53,33 +53,8 @@ export const UNIT_TOKEN_HEIGHT = 0.12
  * `unitModelTransform` (see `tokens/unitModelGeometry.ts`) to exactly this height, base at y=0.
  */
 export const UNIT_MODEL_HEIGHT = PLANET_DISC_RADIUS * 0.22
-/**
- * [D1] Cluster-layout spacing (world units) between individual unit-model instances laid out by
- * `clusterOffsets` in `UnitGroupTokens` — a `UnitGroup` with `count: N` now renders N separate
- * `UnitModel`s instead of one model + a count label, so the old `UNIT_TOKEN_SIZE` spacing (tuned
- * for a small flat chip) reads as overlapping for the taller standing models.
- */
-export const UNIT_MODEL_SPACING = UNIT_MODEL_HEIGHT * 0.9
-/**
- * [Size-aware layout] Base on-board FOOTPRINT radius (world units) for a scale-`1` unit model,
- * fed into `tokens/unitLayout.ts`'s `relaxUnitLayout` as `radius` (after multiplying by that
- * unit's own `unitModelScale`, via `tokens/unitModels.ts`'s `unitFootprintRadius`).
- */
-export const UNIT_FOOTPRINT_BASE_RADIUS = UNIT_MODEL_SPACING / 2
-/** [Size-aware layout] Extra required gap (world units) between two units' footprint circles,
- *  beyond bare touching — passed to `relaxUnitLayout`'s `margin` so adjacent units read as
- *  visually separate instead of skin-to-skin. */
-export const UNIT_LAYOUT_MARGIN = UNIT_FOOTPRINT_BASE_RADIUS * 0.3
-/** [Size-aware layout] Cap on `relaxUnitLayout`'s relaxation passes — see that function's own
- *  doc comment for why a cap is needed (guarantees termination even when an area is asked to
- *  hold more/bigger units than comfortably fit inside its bounds). */
-export const UNIT_LAYOUT_MAX_ITERATIONS = 60
-/**
- * [Size-aware layout] Radius (world units) of the circular area-bounds approximation
- * `relaxUnitLayout` clamps unit positions into — centered on the area's own centroid
- * (`AreaSnap.local`).
- */
-export const UNIT_AREA_BOUNDS_RADIUS = PLANET_DISC_RADIUS * 0.3
+/** Half the ground a unit of ordinary size takes up; the measure for hero tokens. */
+export const UNIT_FOOTPRINT_BASE_RADIUS = UNIT_MODEL_HEIGHT * 0.45
 export const ORDER_SLOT_RADIUS = PLANET_DISC_RADIUS * 0.16 // legacy primitive size (kept for reference)
 
 // iteration 2: area / route / order snappoints ---

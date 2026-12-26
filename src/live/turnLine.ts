@@ -22,7 +22,7 @@ export interface TurnLineInput {
 
 const BUILD_STEP: Record<string, string> = {
   UNITS: 'units',
-  UPGRADES: 'buildings and modules',
+  UPGRADES: 'upgrades',
   BASE: 'base',
 }
 const RESEARCH_STEP: Record<string, string> = {
@@ -78,6 +78,10 @@ export function turnLine({
   })
   const active = players.find((p) => p.isActive) ?? null
 
+  const isSpecial = frame !== null && 'order' in frame && frame.order.special
+  const special = isSpecial ? 'special ' : ''
+  const bySpecial = isSpecial ? ' (special)' : ''
+
   switch (frame?.['@kind']) {
     case 'SetupFrame': {
       const step = SETUP_STEP[frame.step]
@@ -90,20 +94,24 @@ export function turnLine({
       const step = BUILD_STEP[frame.step] ?? 'units'
       return line(
         byId(frame.order.owner),
-        `build on ${planet}, ${step}`,
-        `is building on ${planet}`,
+        `${special}build on ${planet}, ${step}`,
+        `is building on ${planet}${bySpecial}`,
       )
     }
     case 'MobilizeFrame': {
       const planet = planetName(frame.planet)
-      return line(byId(frame.order.owner), `mobilize on ${planet}`, `is mobilizing on ${planet}`)
+      return line(
+        byId(frame.order.owner),
+        `${special}mobilize on ${planet}`,
+        `is mobilizing on ${planet}${bySpecial}`,
+      )
     }
     case 'ResearchFrame': {
       const step = RESEARCH_STEP[frame.step]
       return line(
         byId(frame.order.owner),
-        step ? `research, ${step}` : 'research',
-        'is researching',
+        `${special}research${step ? `, ${step}` : ''}`,
+        `is researching${bySpecial}`,
       )
     }
     case 'DefendFrame': {
@@ -138,10 +146,10 @@ export function turnLine({
   if (phase === 'PLANNING')
     return line(
       active,
-      `place an order, ${ordersLeft(active?.ordersRemaining ?? 0)}`,
+      `place an order, ${active?.ordersRemaining ?? 0} left`,
       'is placing an order',
     )
   if (phase === 'EXECUTION')
-    return line(active, 'reveal one of your orders', 'is choosing an order to reveal')
+    return line(active, 'reveal an order', 'is choosing an order to reveal')
   return line(active, 'make your choice', 'is choosing')
 }

@@ -154,7 +154,7 @@ describe('<RetreatPicker>', () => {
     })
     const caution = container.querySelector('.live-retreat__caution')!.textContent!
     expect(caution).toMatch(/destroyed/i)
-    expect(caution).toMatch(/top of the list go first/)
+    expect(caution).toMatch(/last in the list are destroyed/)
     // No computed count anywhere — the number of doomed units is not knowable client-side.
     expect(caution).not.toMatch(/\d/)
   })

@@ -881,7 +881,7 @@ export async function submitBuildPlacement(
     toAreaIndex,
   })
   if (candidates.length === 0) {
-    return fail("can't build this here right now — no legal build order accepts it")
+    return fail("You can't build that here.")
   }
   // §5.4/(#9): `matchBuildUnitDrop` filters on unit AND areaIndex within the frame's planet, so
   // >1 is reachable for two reasons now — a tech-required unit's alternative `destroys` sets
@@ -910,7 +910,7 @@ export async function submitBuildWorkersPlacement(
 
   const { candidates } = matchBuildWorkers(legal)
   if (candidates.length === 0) {
-    return fail("can't build a worker right now — no legal build order accepts it")
+    return fail("You can't build a worker now.")
   }
   // `chosen === undefined` means it couldn't (a genuine, otherwise-unexplained multi-way case),
   // so fall back to the chooser exactly as before.
@@ -938,7 +938,7 @@ export async function submitBuildTransportPlacement(
 
   const { candidates } = matchBuildTransport(legal, { route })
   if (candidates.length === 0) {
-    return fail("can't build a transport on this route right now — no legal build order accepts it")
+    return fail("You can't build a transport here.")
   }
   return submitConstruction(session, candidates, staged, cost, index, 'build')
 }
@@ -1015,7 +1015,7 @@ export async function submitPurchaseBuildingOrModulePlacement(
         }
   const { candidates } = matchPurchaseBuildingOrModule(legal, wireGesture)
   if (candidates.length === 0) {
-    return fail("can't purchase this right now — no legal build order offers it")
+    return fail("You can't buy that now.")
   }
   return submitConstruction(session, candidates, staged, cost, index, 'purchase')
 }
@@ -1045,7 +1045,7 @@ export async function submitPurchaseTechnologyPlacement(
     matchPurchaseTechnology(legal, { technologyId }).candidates,
   )
   if (candidates.length === 0) {
-    return fail("can't buy this technology right now — no legal research order offers it")
+    return fail("You can't buy that technology now.")
   }
   // 1 is defensive only: one `techName` names one purchasable design, and there is no
   // discounted/non-discounted pair to disambiguate. Fall back to the shared chooser rather than
@@ -1099,7 +1099,7 @@ export async function submitCardFundedTechnologyPurchase(
 
   const { candidates } = matchCardFundedTechnologyPurchase(legal, { technologyId })
   if (candidates.length === 0) {
-    return fail("can't buy this technology right now — no Event card in play offers to fund it")
+    return fail("Your event card doesn't cover that technology.")
   }
   // `PlayEventCard.cards` is a BATCH, so two distinct batches may each fund the same technology.
   // Defer to the shared chooser rather than picking a batch on the player's behalf.
@@ -1148,7 +1148,7 @@ export async function submitCardFundedBuildingOrModulePurchase(
 
   const { candidates } = matchCardFundedBuildingOrModulePurchase(legal, { upgrade })
   if (candidates.length === 0) {
-    return fail("can't purchase this right now — no Event card in play offers to fund it")
+    return fail("Your event card doesn't cover that.")
   }
   // `PlayEventCard.cards` is a BATCH, so two distinct batches may each fund the same upgrade.
   // Defer to the shared chooser rather than picking a batch on the player's behalf.
@@ -1197,7 +1197,7 @@ export async function submitBuildBasePlacement(
 
   const { candidates } = matchBuildBase(legal, wireView, { toUiPlanetId, toAreaIndex })
   if (candidates.length === 0) {
-    return fail("can't build a base here right now — no legal build order accepts it")
+    return fail("You can't build a base here.")
   }
   return submitConstruction(session, candidates, staged, cost, index, 'build')
 }
@@ -1224,7 +1224,7 @@ export async function submitUseIndustrialStrategyPayment(
 
   const { candidates } = matchUseIndustrialStrategy(legal)
   if (candidates.length === 0) {
-    return fail("can't pay the Strategy cost right now — no legal choice is offered")
+    return fail("You can't pay for this strategy.")
   }
   // At most one candidate is ever legal — no chooser needed. `>1` is defensive only.
   const chosen = candidates[0]!
@@ -3348,7 +3348,7 @@ export async function submitBuildUnitOntoCardPlacement(
 
   const { candidates } = matchBuildUnitOntoLeadershipCard(legal, { unitDefId, cardKey })
   if (candidates.length === 0) {
-    return fail("can't build this onto that card right now — no legal build order accepts it")
+    return fail("You can't build that on this card.")
   }
   return submitConstruction(session, candidates, staged, cost, index, 'build')
 }

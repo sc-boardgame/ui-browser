@@ -203,7 +203,7 @@ describe('CombatViewport — exit path: Escape and the header button close; the 
     mount()
     const backBtn = document.querySelector<HTMLButtonElement>('.combat-header__back')
     expect(backBtn).not.toBeNull()
-    expect(backBtn!.getAttribute('aria-label')).toBe('Back to the map')
+    expect(backBtn!.getAttribute('aria-label')).toBe('Back to map')
     act(() => backBtn!.click())
     expect(useCombatStore.getState().open).toBe(false)
   })
@@ -459,7 +459,7 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
     mount()
     expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
     // Not shown before the battle concludes.
-    expect(document.body.textContent).not.toMatch(/The battle is over/)
+    expect(document.body.textContent).not.toMatch(/Battle over/)
 
     act(() => {
       useLiveStore.getState().setProjection(e1Wire(false) as never, e1Index())
@@ -467,7 +467,7 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
 
     expect(useCombatStore.getState().open).toBe(true)
     expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
-    expect(document.body.textContent).toMatch(/The battle is over/)
+    expect(document.body.textContent).toMatch(/Battle over/)
     // Nothing invented: still exactly the attacker/defender the last REAL reseed wrote. There is no
     // `BattleOutcome`/revealed-card content anywhere on `CombatState` for this hook to have shown
     // even if it wanted to (`projectBattle`'s own header — the event stream is the only place that
@@ -523,7 +523,7 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
 
     expect(useCombatStore.getState().open).toBe(true)
     expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
-    expect(document.body.textContent).not.toMatch(/The battle is over/)
+    expect(document.body.textContent).not.toMatch(/Battle over/)
   })
 
   it('a frame with no battle that was never preceded by one does not open anything (no latch either)', () => {

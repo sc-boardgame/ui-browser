@@ -1,22 +1,13 @@
 /**
- * DebugUnitTokens — renders the client-only `debugStore` units placed on THIS planet, using the
- * exact same rendering primitives as `UnitGroupTokens` (`UnitModel`, `areaSnappoints`/`TOKEN_Y`,
- * and — since the size-aware layout pass, see `unitLayout.ts` — `relaxUnitLayout`/
- * `unitFootprintRadius`) so a debug unit is visually indistinguishable from a real one on the
- * map, including getting the same size-aware spacing from its neighbors.
+ * Units placed from the Debug tab. They look like real ones and are spaced by the same rules, but
+ * exist only in this client and cannot be dragged.
  */
 import type { PlanetId } from '../../../engine/types'
 import { useDebugStore } from '../../../state/debugStore'
-import {
-  TOKEN_Y,
-  UNIT_AREA_BOUNDS_RADIUS,
-  UNIT_LAYOUT_MARGIN,
-  UNIT_LAYOUT_MAX_ITERATIONS,
-  UNIT_MODEL_SPACING,
-} from '../../sceneConstants'
-import type { AreaSnap } from '../areas'
-import { clusterOffsets } from './clusterLayout'
-import { relaxUnitLayout, type LayoutUnit } from './unitLayout'
+import { PLANET_DISC_RADIUS } from '../../constants'
+import { TOKEN_Y } from '../../sceneConstants'
+import { areaRegion, type AreaSnap } from '../areas'
+import { arrangeUnits } from './unitArrangement'
 import { UnitModel } from './UnitModel'
 import { unitFootprintRadius, unitModelScale, unitModelUrl } from './unitModels'
 
@@ -35,25 +26,23 @@ export function DebugUnitTokens({ planetId, areas }: { planetId: PlanetId; areas
 
   return (
     <group>
-      {areas.map((area, ai) => {
+      {areas.map((_, ai) => {
         const bucket = buckets[ai]
-        const seeds = clusterOffsets(bucket.length, UNIT_MODEL_SPACING)
-        const layoutUnits: LayoutUnit[] = bucket.map((u, i) => ({
-          id: u.id,
-          pos: seeds[i],
-          radius: unitFootprintRadius(u.unitDefId),
-        }))
-        const relaxed = relaxUnitLayout(
-          layoutUnits,
-          { center: { x: 0, z: 0 }, radius: UNIT_AREA_BOUNDS_RADIUS },
-          { margin: UNIT_LAYOUT_MARGIN, maxIterations: UNIT_LAYOUT_MAX_ITERATIONS },
+        const { scale, positions } = arrangeUnits(
+          bucket.map((u) => ({ radius: unitFootprintRadius(u.unitDefId) })),
+          areaRegion(areas, ai, PLANET_DISC_RADIUS),
+          [],
         )
-        return bucket.map((u) => {
-          const off = relaxed.get(u.id)!
+        return bucket.map((u, i) => {
+          const at = positions[i]!
           const modelUrl = unitModelUrl(u.unitDefId, u.race)
           return (
-            <group key={u.id} position={[area.local.x + off.x, TOKEN_Y, area.local.z + off.z]}>
-              <UnitModel modelUrl={modelUrl} color={u.color} scale={unitModelScale(u.unitDefId)} />
+            <group key={u.id} position={[at.x, TOKEN_Y, at.z]}>
+              <UnitModel
+                modelUrl={modelUrl}
+                color={u.color}
+                scale={unitModelScale(u.unitDefId) * scale}
+              />
             </group>
           )
         })

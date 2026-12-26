@@ -241,7 +241,7 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
           <div className="player-card__stats">
             <div className="player-card__chips">
               <StatChip
-                className="player-card__chip--workers"
+                className={`player-card__chip--workers${player.workersUnavailable === 0 ? ' player-card__chip--all-free' : ''}`}
                 imageUrl={workerIconArtFromHeroArt(player.heroArt)}
                 value={player.workersAvailable}
                 sub={total === undefined ? undefined : `/${total}`}

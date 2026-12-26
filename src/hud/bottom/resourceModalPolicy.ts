@@ -21,7 +21,7 @@ export function resourceModalMode(isLive: boolean, buildOpen: boolean): Resource
 export const RESOURCE_MODAL_LIVE_HINT = 'Workers go to your resources when you pay for something.'
 
 /** The one-line footer hint shown in `'staging'` mode. */
-export const RESOURCE_MODAL_STAGING_HINT = 'Drag workers onto your resources, or let the game pay.'
+export const RESOURCE_MODAL_STAGING_HINT = 'Drag workers to resources, or use Auto.'
 
 /**
  * The terse per-card tail shown next to a staged card in `'staging'` mode ONLY (`undefined` in

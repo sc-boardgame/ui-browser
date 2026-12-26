@@ -54,8 +54,7 @@ export function FactionDetail({ model, catalog, broodWar, previewCardWidth }: Fa
           <>
             <h3 className="faction-detail__section-title">Stage I Leadership cards</h3>
             <p className="faction-detail__section-note">
-              You choose one of these after everyone has a faction. Hover over a card, or press and
-              hold it, to read it.
+              Pick one once all factions are chosen. Hover or hold to read.
             </p>
             {deck === undefined ? (
               <p className="faction-detail__unavailable">Leadership cards unavailable</p>

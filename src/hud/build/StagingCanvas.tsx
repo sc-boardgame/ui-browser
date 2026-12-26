@@ -1,12 +1,12 @@
 /**
- * The staging's 3D content: ONE `<Canvas>` rendering every placed item as its real model at the
- * exact FREE-DROP position it was released at (no snapping). Each item's normalized (0..1)
- * parking coordinate is mapped to a world position — X across the area, the screen-vertical axis
- * onto world Z depth (top = far, bottom = near) so drops read as laid out on a receding ground.
- * - a release within the threshold is still the prototype's CLICK → `removeItem` (unchanged, and
- *   the only behaviour in mock mode);
- * - moving past it starts the parking→map placement drag, which ends in a real `BuildUnit`.
+ * Everything in the build staging, drawn in one canvas. `stagingLayout.ts` decides where each piece
+ * stands.
+ *
+ * A press that stays in place removes the piece. A press that moves starts the drag onto the map,
+ * also when no Build order allows it yet: such a piece is only faded. The piece being dragged is
+ * hidden here.
  */
+import { useMemo } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { cardId } from '../../engine/types'
 import type { Race, RaceBuildCosts } from '../../engine/types'
@@ -27,13 +27,7 @@ import type { BuildDragApi } from './buildDragApi'
 import { useBuildStore } from './buildStore'
 import { useStagingItemPress } from './placementDrag'
 import { stagingUnitDraggability } from './stagingDraggability'
-import {
-  STAGING_CAMERA_FOV,
-  STAGING_CAMERA_POSITION,
-  STAGING_CAMERA_TARGET,
-  stagingGroundPoint,
-  stagingModelScale,
-} from './stagingLayout'
+import { stagingSpots, type PieceSpot } from './stagingLayout'
 import type { PlacedItem } from './buildComposition'
 import { ErrorBoundary } from '../../shell/ErrorBoundary'
 
@@ -42,20 +36,11 @@ import { ErrorBoundary } from '../../shell/ErrorBoundary'
  *  disabled/hint vocabulary), not a new number tuned for this canvas. */
 const INERT_OPACITY = 0.45
 
-/**
- * The live canvas aspect (width/height), read off R3F's own `size` so the ground mapping below
- * is recomputed whenever the panel is laid out or the window resized. Its own hook rather than
- * an inline `useThree` so `ParkedItem` reads as one line and the dependency is explicit.
- */
-function useStagingAspect(): number {
-  const size = useThree((s) => s.size)
-  return size.height > 0 ? size.width / size.height : 1
-}
-
 /** One parked model. Its own component so the per-item legality hook (`useBuildableNow`) is a
  *  legal hook call rather than one inside a `.map`. */
 function ParkedItem({
   item,
+  spot,
   race,
   color,
   leaderSlug,
@@ -65,6 +50,7 @@ function ParkedItem({
   onHoverItem,
 }: {
   item: PlacedItem
+  spot: PieceSpot
   race: Race
   color: string
   leaderSlug: LeaderSlug
@@ -80,7 +66,6 @@ function ParkedItem({
   const draggedId = usePlacementStore((s) =>
     s.drag && 'placedItemId' in s.drag ? s.drag.placedItemId : null,
   )
-  const aspect = useStagingAspect()
   // The viewer's own wire `Faction`, derived from the leader slug this component already takes —
   // no new prop. Used ONLY to keep a name-resolved technology inside the viewer's own faction pool
   // (see the `technologyArt` selector below).
@@ -154,14 +139,14 @@ function ParkedItem({
         onHoverItem?.(null)
       }}
     >
-      {/*
-       * Position on the OUTER group and scale on it too, leaving `<ModelView>` at its own local
-       * origin: every kind's renderer is centred on (or standing at) that origin, so a uniform
-       * scale about it grows the piece in place rather than sliding it off its drop point.
-       */}
+      <mesh position={[spot.x, spot.cell.y, 0]}>
+        <planeGeometry args={[spot.cell.width, spot.cell.height]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
       <group
-        position={stagingGroundPoint(item.x, item.y, aspect)}
-        scale={stagingModelScale(item.kind)}
+        position={[spot.x, spot.y, 0]}
+        rotation={[(spot.elevationDeg * Math.PI) / 180, 0, 0]}
+        scale={spot.scale}
       >
         <ModelView
           kind={item.kind}
@@ -180,64 +165,54 @@ function ParkedItem({
   )
 }
 
-export function StagingCanvas({
-  items,
-  race,
-  color,
-  leaderSlug,
-  raceCosts,
-  startDrag,
-  onHoverItem,
-}: {
+type StagingProps = {
   items: PlacedItem[]
   race: Race
   color: string
   leaderSlug: LeaderSlug
-  /**
-   * The local player's race's flat build costs — needed to capture a worker/transport drag's
-   * printed cost at drag-start.
-   */
   raceCosts: RaceBuildCosts
-  /** The build overlay's shared drag controller, read from context by `StagingModal` — see
-   *  this file's header for why it is a prop and not a `useBuildDrag()` call in here. */
+  /** A prop, because React context does not reach into the canvas. */
   startDrag: BuildDragApi['startDrag']
-  /**
-   * doc 03 §6 — fired with the hovered item's id, or `null` on leave. Optional: the DEFAULT
-   * prototype behavior (no per-item cost chip) is unaffected when omitted.
-   */
+  /** Called with the piece under the pointer, or null once it leaves. */
   onHoverItem?: (id: string | null) => void
-}) {
+}
+
+function StagedPieces({ items, ...shared }: StagingProps) {
+  const { width, height } = useThree((s) => s.size)
+  const spots = useMemo(() => stagingSpots(items, width, height), [items, width, height])
+  return items.map((item, i) => {
+    const spot = spots[i]
+    return (
+      spot && (
+        <ParkedItem
+          key={item.id}
+          item={item}
+          spot={spot}
+          label={item.unitDefId ?? item.technologyId ?? item.kind}
+          {...shared}
+        />
+      )
+    )
+  })
+}
+
+/** The lights are set up for pieces that stand upright; here the camera looks at them from above. */
+const LIGHTS_TILT: [number, number, number] = [Math.PI / 4, 0, 0]
+
+export function StagingCanvas(props: StagingProps) {
   return (
     <ErrorBoundary
       fallback={<p role="alert">The staged pieces could not be drawn. Reload the page.</p>}
     >
       <Canvas
+        orthographic
         dpr={[1, 2]}
-        camera={{
-          position: [...STAGING_CAMERA_POSITION],
-          fov: STAGING_CAMERA_FOV,
-          near: 0.01,
-          far: 100,
-        }}
-        onCreated={({ camera }) => camera.lookAt(...STAGING_CAMERA_TARGET)}
+        camera={{ position: [0, 0, 1000], zoom: 1, near: 0.1, far: 2000 }}
       >
-        <PieceLights />
-        {items.map((item) => (
-          <ParkedItem
-            key={item.id}
-            item={item}
-            race={race}
-            color={color}
-            leaderSlug={leaderSlug}
-            // A technology's own label is its printed design name (`techName`) — the only identity it
-            // has. Ordering keeps every pre-existing kind on exactly the label it already had
-            // (`unitDefId` is only ever set for `kind: 'unit'`).
-            label={item.unitDefId ?? item.technologyId ?? item.kind}
-            raceCosts={raceCosts}
-            startDrag={startDrag}
-            onHoverItem={onHoverItem}
-          />
-        ))}
+        <group rotation={LIGHTS_TILT}>
+          <PieceLights />
+        </group>
+        <StagedPieces {...props} />
       </Canvas>
     </ErrorBoundary>
   )

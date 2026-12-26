@@ -13,7 +13,7 @@
 import { useCallback, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useBuildStore } from './buildStore'
-import { dropPositionInRect, freeStagingSpot } from './buildComposition'
+import { dropPositionInRect } from './buildComposition'
 import { getStagingDropRect } from './stagingDropTarget'
 import { cancelPlacementDrag, releasePlacementDrag, trackPlacementGround } from './placementDrag'
 import { ADOPT_FIRST_POINTER_ID, beginPointerSession } from '../common/dnd/pointerSession'
@@ -51,7 +51,7 @@ export function BuildDragProvider({ children }: { children: ReactNode }) {
     [addItem],
   )
   const addToStaging = useCallback(
-    (item: BuildDragPayload) => place(item, freeStagingSpot(useBuildStore.getState().items)),
+    (item: BuildDragPayload) => place(item, { x: 0.5, y: 0.5 }),
     [place],
   )
 

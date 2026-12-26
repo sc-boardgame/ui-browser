@@ -93,10 +93,7 @@ export function RetreatPicker() {
       <p className="live-retreat__tally">
         {selected.size} {selected.size === 1 ? 'unit' : 'units'} will retreat
       </p>
-      <p className="live-retreat__caution">
-        If the destination is too small, the units at the top of the list go first and the rest are
-        destroyed.
-      </p>
+      <p className="live-retreat__caution">No room? The last in the list are destroyed.</p>
       <div className="live-retreat__actions">
         <button type="button" className="live-commands__row" onClick={close}>
           Cancel

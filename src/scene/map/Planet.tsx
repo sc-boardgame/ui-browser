@@ -220,12 +220,7 @@ export function Planet({
         />
       )}
       {planet.unitGroups.length > 0 && (
-        <UnitGroupTokens
-          planetId={planet.id}
-          groups={planet.unitGroups}
-          areas={areas}
-          ownerVisuals={ownerVisuals}
-        />
+        <UnitGroupTokens planet={planet} areas={areas} ownerVisuals={ownerVisuals} />
       )}
       {/*
        * Provisionally-placed units: a BuildUnit has been submitted for each and its outcome

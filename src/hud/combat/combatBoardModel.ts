@@ -35,7 +35,7 @@ export interface BoardInput {
   drafts: readonly CombatPairDraftRow[]
   reveals: ReadonlyMap<number, SkirmishReveal>
   placements: ReadonlyMap<string, boolean>
-  /** The battle is over. Its last skirmish ends together with it, so no frame ever lists that one
+  /** Battle over. Its last skirmish ends together with it, so no frame ever lists that one
    *  as resolved. */
   concluded?: boolean
   unitName: (unitDefId: string) => string
