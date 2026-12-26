@@ -7,19 +7,11 @@
  * FIX 2: each marker is the REAL order art on the real hexagon.obj (a thin hexagonal prism
  * lying flat in XZ — its top face reads flat from the camera). The order JPGs pack BOTH faces
  * of the token and hexagon.obj carries AUTHORED UVs mapping its top/bottom caps onto them, so
- * we just load the model + texture and trust the UVs. Markers are noticeably larger than the
- * old primitive (ORDER_MARKER_SCALE) and centered on ORDER_HEX_IMAGE_UV.
+ * we just load the model + texture and trust the UVs.
  *
- * [Fix: per-model UV drift] The pile's (x, z) used to come from a single fixed
- * `artToLocal(u, v, PLANET_DISC_RADIUS)`, which assumed every `World*.obj` connector variant
- * places the disc identically within its own top-face UV atlas. It doesn't (see
- * `topFaceUvTransform.ts`'s header) — each variant's UV↔local mapping has its own scale/offset,
- * so the same fixed formula landed correctly on at most one variant and increasingly wrong on
- * the rest, in a way correlated with connector type (exactly the reported symptom). The pile
- * now goes through `imageUvToLocal` with THIS planet's own `uvTransform` (from `useWorldModel`,
- * threaded down by `Planet.tsx`), so every connector variant gets its own correct conversion.
+ * The printed hexagon has a different position AND size on every tile, so the pile is placed and
+ * scaled per planet (`orderSlotGeometry.ts`), never by one shared constant.
  *
-
  * [Live-testing bug fix] Every order marker used to show ARCTURUS MENGSK's art regardless of
  * the order's actual owner (only his leader folder had ever been copied by prep-assets.mjs).
  * Fixed: the texture set is now picked per SLOT by that slot's own owner's leader — resolved
@@ -42,9 +34,8 @@
  * generic/leader-colored icon ALSO packed into every leader's own `build`/`mobilize`/`research`,
  * confirmed pixel-identical across a leader's own kinds via `magick compare`) faces the camera
  * instead of the type-icon cap. `hexagon.obj`'s 12 vertices are exactly mirror-symmetric under
- * x -> -x (the elongated hex's own line of symmetry, long axis X — see `ORDER_MARKER_SCALE`'s
- * comment), so `Rz(180°): (x,y,z) -> (-x,-y,z)` maps the vertex set onto itself: the footprint is
- * unchanged, and the previously-hidden cap becomes the one facing the camera, with the other cap
+ * x -> -x (the elongated hex's own line of symmetry, long axis X), so
+ * `Rz(180°): (x,y,z) -> (-x,-y,z)` maps the vertex set onto itself: the footprint is unchanged, and the previously-hidden cap becomes the one facing the camera, with the other cap
  * now genuinely occluded behind the solid prism body (not just back-face-culled), so no view
  * angle exposes it. (`Rx(180°)` — flip Y and Z — was tried and rejected first: `CameraRig.tsx`'s
  * camera treats world Z as screen-vertical here, not depth, so that rendered the shown cap
@@ -126,28 +117,16 @@ import { capTextureSize } from '../../lib/cappedTexture'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { useFrame, useLoader } from '@react-three/fiber'
 import type { ThreeEvent } from '@react-three/fiber'
-import type { OrderSlot, PlanetId } from '../../../engine/types'
+import type { Direction, OrderSlot, PlanetId } from '../../../engine/types'
 import { useGameStore } from '../../../state/gameStore'
 import { handleOrderStackClick } from '../../../live/liveGestures'
 import { useLiveOrderReveal, useOrderStackClickable, usePendingOrderReveal } from '../../../live/liveReact'
 import { effectiveOrderKind } from '../../../live/projection/orderRevealSignal'
-import {
-  TOKEN_Y,
-  ORDER_MARKER_STACK_DY,
-  ORDER_MARKER_SCALE,
-} from '../../sceneConstants'
-import { PLANET_DISC_RADIUS } from '../../constants'
-import { artToLocal } from '../areas'
+import { TOKEN_Y, ORDER_MARKER_STACK_DY } from '../../sceneConstants'
+import { worldModelUrl } from '../../constants'
+import { useWorldModel } from '../useWorldModel'
 import { orderStackY } from './layout'
-
-/** The painted order-marker hexagon's position on the planet disc, in art space (u = image
- *  right, v = image up), as a fraction of the disc radius — mapped to planet-local via
- *  `artToLocal` (x = u·R, z = −v·R). The disc is centered at the group origin with radius
- *  `PLANET_DISC_RADIUS` in EVERY `World*.obj` variant, so this disc-relative position is
- *  model-independent (unlike the reverted per-model image-UV attempt, which mislanded the
- *  marker — e.g. off the bottom edge — by conflating image-UV space with disc space). Tune
- *  these two fractions to sit the pile on the painted hexagon. */
-const ORDER_HEX_LOCAL = { u: -0.5, v: -0.64 } as const
+import { orderSlotPlacement } from './orderSlotGeometry'
 import {
   DEFAULT_ORDER_MARKER_LEADER,
   ORDER_MARKER_KINDS,
@@ -199,9 +178,14 @@ function useHexagonGeometry(): THREE.BufferGeometry {
 export function OrderMarkerStack({
   planetId,
   slots,
+  directions,
+  modelUrl,
 }: {
   planetId: PlanetId
   slots: OrderSlot[]
+  /** Same two props `PlanetModel` picks the planet's model by. */
+  directions: Direction[]
+  modelUrl?: string
 }) {
   const geo = useHexagonGeometry()
   // Live mode: the TOP token becomes clickable when a legal RevealOrder (or, post-reveal, an
@@ -268,10 +252,10 @@ export function OrderMarkerStack({
     return map
   }, [leaders, textures])
 
-  // Snappoint over the painted hexagon — disc-relative, model-independent (see ORDER_HEX_LOCAL).
-  const p = artToLocal(ORDER_HEX_LOCAL.u, ORDER_HEX_LOCAL.v, PLANET_DISC_RADIUS)
+  const { uvTransform } = useWorldModel(modelUrl ?? worldModelUrl(directions))
+  const placement = useMemo(() => orderSlotPlacement(planetId, uvTransform), [planetId, uvTransform])
   return (
-    <group position={[p.x, 0, p.z]}>
+    <group position={[placement.x, 0, placement.z]}>
       {slots.map((slot, i) => {
         const isTopClickable = i === topIndex && clickable
         const leader = leaderByOwner.get(slot.ownerId) ?? DEFAULT_ORDER_MARKER_LEADER
@@ -299,6 +283,7 @@ export function OrderMarkerStack({
             kind={kind}
             revealedTex={kinds?.[kind]}
             backTex={kinds?.unknown}
+            scale={placement.scale}
             y={orderStackY(i, TOKEN_Y, ORDER_MARKER_STACK_DY)}
             isTopClickable={isTopClickable}
             onClick={
@@ -334,6 +319,7 @@ function OrderMarker({
   kind,
   revealedTex,
   backTex,
+  scale,
   y,
   isTopClickable,
   onClick,
@@ -343,6 +329,7 @@ function OrderMarker({
   kind: OrderMarkerKind
   revealedTex: THREE.Texture | undefined
   backTex: THREE.Texture | undefined
+  scale: number
   y: number
   isTopClickable: boolean
   onClick: ((e: ThreeEvent<PointerEvent>) => void) | undefined
@@ -421,7 +408,7 @@ function OrderMarker({
       ref={meshRef}
       geometry={geo}
       position={[0, y, 0]}
-      scale={ORDER_MARKER_SCALE}
+      scale={scale}
       // Stop the pointer-down from arming the planet's focus-click (Planet.tsx reads pointerdown→up
       // travel), so revealing an order doesn't also refocus the camera.
       onPointerDown={isTopClickable ? (e: ThreeEvent<PointerEvent>) => e.stopPropagation() : undefined}

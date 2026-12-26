@@ -1722,8 +1722,8 @@ src/
     MapViewport.tsx           — the <Canvas>; Scene.tsx — camera/lights/layers
     constants.ts               — FROZEN: world scale, direction→OBJ map, camera, chrome colors
     sceneConstants.ts           — scene-local: pan/zoom feel, thresholds, token sizes, debug flags
-                                   ([Iter. 3] BASE_MARKER_* removed; ORDER_HEX_LOCAL/
-                                   ORDER_MARKER_SCALE/UNIT_TOKEN_SIZE retuned; ROUTE_MARKER_RADIUS/
+                                   ([Iter. 3] BASE_MARKER_* removed;
+                                   UNIT_TOKEN_SIZE retuned; ROUTE_MARKER_RADIUS/
                                    _HEIGHT/_COLOR added; Z_AXIS_STUB_FRAC removed; [live-testing bug
                                    fix] the four Z_AXIS_*/STUB_BRIDGE_HALF_WIDTH constants Iter. 3/
                                    3.1 added there are gone too — the z-axis marker render path
@@ -2923,9 +2923,9 @@ camera constants (`CAMERA_FOV_DEG=40`, `CAMERA_TILT_DEG=60`, min/max distance `4
 | Change planet model/texture logic | `src/scene/map/Planet.tsx` (texturing) + `useWorldModel.ts` (OBJ split/cache) + `constants.ts` (`worldModelUrl`) |
 | Change pan/zoom/rotate feel | `src/scene/sceneConstants.ts` (sensitivity/margins) + `src/scene/lib/panZoom.ts` / `src/scene/lib/orbit.ts` (pure math, tested) |
 | Toggle the in-scene vs. CSS play boundary | `SHOW_IN_SCENE_PLAY_BOUNDARY` in `src/scene/sceneConstants.ts` (CSS version in `src/hud/PlayBoundary.tsx` is active by default) |
-| Change planet area subdivision / marker snappoints (iter. 2) | `src/scene/map/areas.ts` (`areaSnappoints`, `artToLocal`) + `src/scene/map/AreaMarkers.tsx` (anchors + per-area drop targets) + `src/scene/sceneConstants.ts` (`AREA_SNAP_RADIUS_FRAC`, `ORDER_HEX_LOCAL`) |
+| Change planet area subdivision / marker snappoints (iter. 2) | `src/scene/map/areas.ts` (`areaSnappoints`, `artToLocal`) + `src/scene/map/AreaMarkers.tsx` (anchors + per-area drop targets) + `src/scene/sceneConstants.ts` (`AREA_SNAP_RADIUS_FRAC`) |
 | Change per-area unit membership (iter. 2.1 — now real data, not display-only) | `UnitGroup.areaIndex` (`src/engine/types.ts`) + `src/scene/map/tokens/UnitGroupTokens.tsx` + `gameStore.moveUnitGroup` (`src/state/gameStore.ts`, gained `toAreaIndex`) |
-| Change the order marker (model/art/size, iter. 2.1/3; per-leader art, live-testing bug fix) | `src/scene/map/tokens/OrderSlots.tsx` (`hexagon.obj` + order-kind JPGs, keyed per slot by the owner's leader) + `src/scene/map/tokens/orderMarkerAssets.ts` (`orderMarkerLeaderSlug`/`orderMarkerArt` — the leader→asset mapping, unit-tested) + `src/scene/sceneConstants.ts` (`ORDER_MARKER_SCALE`, `ORDER_HEX_LOCAL`) + `scripts/prep-assets.mjs` (per-leader copy list) |
+| Change the order marker (model/art/size, iter. 2.1/3; per-leader art, live-testing bug fix) | `src/scene/map/tokens/OrderSlots.tsx` (`hexagon.obj` + order-kind JPGs, keyed per slot by the owner's leader) + `src/scene/map/tokens/orderMarkerAssets.ts` (`orderMarkerLeaderSlug`/`orderMarkerArt` — the leader→asset mapping, unit-tested) + `src/scene/map/tokens/orderSlotGeometry.ts` (place and size, from `orderSlot` in `planetManifest.ts`) + `scripts/prep-assets.mjs` (per-leader copy list) |
 | Change route markers / the draggable route-marker placeholder (iter. 2/3) | `src/scene/map/routes.ts` (`routeSnappoints`, `routeMarkerWorldPosition`) + `src/scene/map/RouteMarkers.tsx` + `src/scene/map/tokens/RouteMarkerToken.tsx` (iter. 3) + `gameStore.routeMarkers`/`moveRouteMarker` |
 | z-axis (dangling-stub) markers | **REMOVED entirely as of a live-testing bug fix** — `src/scene/map/zAxis.ts`, `src/scene/map/tokens/ZAxisMarker.tsx`, and the `Z_AXIS_MARKER_RADIUS`/`Z_AXIS_MARKER_SEGMENTS`/`Z_AXIS_TEX_INSET`/`STUB_BRIDGE_HALF_WIDTH` `sceneConstants.ts` entries no longer exist; `PlanetState.zAxisStubs?`/`GalaxyLayout`'s `zAxisStubs` are deprecated-but-still-typed/computed, projected as `[]`. See [`10-known-limitations.md`](./ui-design/10-known-limitations.md) for why (rendering it live meant a marker on every not-yet-connected Setup stub) |
 | Change the unit-token cluster layout (dice-pip pattern, iter. 3) | `src/scene/map/tokens/clusterLayout.ts` (`clusterOffsets`) + `src/scene/sceneConstants.ts` (`UNIT_TOKEN_SIZE`) |

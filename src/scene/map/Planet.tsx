@@ -233,7 +233,12 @@ export function Planet({
       })}
 
       {planet.orderSlots.length > 0 && (
-        <OrderMarkerStack planetId={planet.id} slots={planet.orderSlots} />
+        <OrderMarkerStack
+          planetId={planet.id}
+          slots={planet.orderSlots}
+          directions={planet.directions}
+          modelUrl={planet.modelUrl}
+        />
       )}
       {planet.unitGroups.length > 0 && (
         <UnitGroupTokens

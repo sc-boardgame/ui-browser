@@ -140,8 +140,8 @@ slab textured with the owning player's per-leader `base.jpg` (see the table row 
 (`WorldLR.obj`, `WorldLRD.obj`, `WorldULD.obj`, `WorldUD.obj` — see §4.2 item 1) plus `hexagon.obj`
 and `square.obj`; `public/assets/models/units/` holds the 35 per-race unit `.obj` models (see the
 table row below).
-Sizes are derived from `PLANET_DISC_RADIUS` in `src/scene/sceneConstants.ts` (the order marker's
-uniform scale, `ORDER_MARKER_SCALE`, is likewise derived from it — see below). Iteration 2
+Sizes are derived from `PLANET_DISC_RADIUS` in `src/scene/sceneConstants.ts` (except the order
+marker, which takes the size of the hexagon printed on each tile — see below). Iteration 2
 subdivides each planet's face into `areaCount` (2/3/4)
 areas — the dividers are baked into the art, never drawn by the client — and lays out attachments
 against per-area centroids and other calibrated art-space points rather than the old fixed Z-bands:
@@ -150,7 +150,7 @@ against per-area centroids and other calibrated art-space points rather than the
 |---|---|---|---|
 | Area anchor + drop target | `src/scene/map/AreaMarkers.tsx` | Subtle ring at each area's centroid (`src/scene/map/areas.ts`'s `areaSnappoints`); registers one `DropTarget` per area | N/A (drop surface) |
 | Route marker anchor + placeholder token | `src/scene/map/RouteMarkers.tsx` | Hex ring at the world-space midpoint of every real connection (`src/scene/map/routes.ts`'s `routeSnappoints`); registers one `DropTarget` per snappoint (**iter. 3, A5** — `kind: 'slot'`, accepts `'routeMarker'`) and renders a `RouteMarkerToken` for every `gameStore.routeMarkers` entry currently pointing at it | **Yes, as of iter. 3** — the placeholder token dragged onto/off a route snappoint |
-| Order marker (stacked) | `src/scene/map/tokens/OrderSlots.tsx`'s `OrderMarkerStack` | **Iter. 2.1**: the real `hexagon.obj` model (a thin hexagonal prism), textured with the real Terran order-marker art (build/mobilize/research/special-order JPGs keyed by `OrderSlot.kind`), scaled up by `ORDER_MARKER_SCALE`; no longer owner-tinted — the art itself conveys the order type. All of a planet's order markers still pile at ONE exact planet-local point (no radial spread), differing only in `+Y` per `orderStackY`. **Iter. 3, A2**: `ORDER_MARKER_SCALE` trimmed slightly (`disc·0.30 → disc·0.27`) and `ORDER_HEX_LOCAL` nudged right + slightly down (`{u:-0.58,v:-0.6} → {u:-0.5,v:-0.64}`). **Reveal flip + leader-aware orientation** (see §4.4.1 below): revealing an order now animates a physical flip instead of an instant texture swap, and a face-down marker's rest pose is leader-aware | No (static placeholder) |
+| Order marker (stacked) | `src/scene/map/tokens/OrderSlots.tsx`'s `OrderMarkerStack` | **Iter. 2.1**: the real `hexagon.obj` model (a thin hexagonal prism), textured with the real Terran order-marker art (build/mobilize/research/special-order JPGs keyed by `OrderSlot.kind`), scaled to the hexagon printed on that planet's tile; no longer owner-tinted — the art itself conveys the order type. All of a planet's order markers still pile at ONE exact planet-local point (no radial spread), differing only in `+Y` per `orderStackY`. **Reveal flip + leader-aware orientation** (see §4.4.1 below): revealing an order now animates a physical flip instead of an instant texture swap, and a face-down marker's rest pose is leader-aware | No (static placeholder) |
 | Unit group | `src/scene/map/tokens/UnitGroupTokens.tsx` + `UnitModel.tsx` | **Real per-race `.obj` model, one per UNIT** (replaces the deleted `UnitChip.tsx` box+count chip): `useUnitModel.ts` loads the OBJ (`useLoader(OBJLoader)`), merges its mesh geometries, and bakes `unitModelGeometry.ts`'s `unitModelTransform(bounds, UNIT_MODEL_HEIGHT)` — scaled to `UNIT_MODEL_HEIGHT` tall, centered on X/Z, base at y=0 — caching the final geometry per-url in a module `Map` (same pattern as `useWorldModel.ts`). `UnitModel.tsx` renders that geometry with a solid `meshStandardMaterial` painted the owner's FACTION color (from `ownerColor.ts`'s `makeOwnerVisuals`, not the old seat-based tint — the OBJs ship no usable textures). **[D1] No count label**: a `UnitGroup` with `count: N` is expanded by `tokens/unitInstances.ts`'s `expandUnitInstances` into N individual unit instances (one per `<UnitModel>`), so a group of 3 marines renders three separate marine models rather than one model plus a "3" — the unit count is now conveyed purely by how many models are on the ground. The specific model per instance comes from `UnitGroup.unitDefId` through `tokens/unitModels.ts`'s `unitModelUrl(unitDefId, race)` (35 known def ids → `/assets/models/units/<id>.obj`; an absent/unrecognized id — e.g. live mode, which doesn't send one yet — falls back to the owner's race-representative model: marine/zealot/zergling). Positioned at its own area's centroid — **iter. 2.1**: real per-area membership via `UnitGroup.areaIndex` (see below), not round-robin display. **Iter. 3, A4** / **[D1]**: ALL unit instances sharing an area (across possibly multiple groups) cluster together in one die-pip pattern (`clusterOffsets(totalInstances, UNIT_MODEL_SPACING)`, see below) instead of spreading in a single overflowing row; `UNIT_MODEL_SPACING = UNIT_MODEL_HEIGHT * 0.9` (`sceneConstants.ts`) replaces the old `UNIT_TOKEN_SIZE`-derived spacing so adjacent standing models don't overlap. Dragging stays at GROUP granularity (gameStore has no per-unit model): a pointer-down on any instance starts the drag for its group, and all of that group's instances hide (the floating copy in `<DragLayer/>` shows one representative model, no count) until the drag resolves. **Hover name tooltip** (see §4.4.2 below): hovering one instance shows its resolved unit name in a small pill above it | **Yes** — the one draggable in-area token type |
 | Base marker | `src/scene/map/tokens/BaseMarker.tsx` | **Real `square.obj` slab** (see §4.4.3 below), rendered when `PlanetState.base` is set: a 2-sided textured token snapped to the base's own area centroid exactly like a unit token, sized `PLANET_DISC_RADIUS * 0.26` (`BASE_MARKER_SIZE`). Textured with the owning player's per-leader `base.jpg` (`baseMarkerAssets.ts`); falls back to a solid faction-color material (`FACTION_COLOR_BY_SLUG`) before the texture loads or if it never decodes | No (static) |
 | Z-axis route marker + snappoint | `src/scene/map/tokens/ZAxisMarker.tsx` | **Textured** half-disc (`/assets/z-axis/yellow.jpg`), one per flagged dangling stub — **replaces the old `ConquestChip.tsx`, which is deleted**. **Iter. 3, B**: re-textured with authored UVs (no more black margin), repositioned so its flat edge caps the stub seam, and now also renders an anchor ring + registers a `'slot'`/`'routeMarker'` `DropTarget` + an initial `RouteMarkerToken`, exactly like a normal route snappoint (see below) | The half-disc itself: No. **Iter. 3**: its snappoint carries a draggable `RouteMarkerToken`, same as a real route |
@@ -199,24 +199,13 @@ against per-area centroids and other calibrated art-space points rather than the
   `moveUnitGroup`, same `DROP_SNAP_RADIUS` hit-test, no new hit-test logic. Placeholder markers are
   seeded via the optional `PlayerView.routeMarkers` field (§6) — one per real connection, plus one
   per `zAxisStubs` entry (see below) — so there's something to drag from the start.
-- **Order-marker pile** (`src/scene/sceneConstants.ts`'s `ORDER_HEX_LOCAL`, calibrated in art space
-  against the painted lower-left hexagon graphic, mapped to planet-local via `artToLocal`): every
-  order marker on a planet shares that one `(x, z)`, stacked upward by
-  `ORDER_MARKER_STACK_DY = 0.06` per marker (`src/scene/map/tokens/layout.ts`'s `orderStackY`) —
-  an exact pile, not a spread row. **Iteration 2.1**: each marker is now the real `hexagon.obj`
-  model (`public/assets/models/hexagon.obj`, its first mesh geometry cached module-level, the same
-  pattern as `useWorldModel`'s split-geometry cache) uniformly scaled by `ORDER_MARKER_SCALE`
-  (`src/scene/sceneConstants.ts`, derived from `PLANET_DISC_RADIUS`) and textured with the real
-  Terran order art
-  (`public/assets/markers/orders/{build,mobilize,research,specialorder}.jpg`, copied by
-  `scripts/prep-assets.mjs`) keyed by `OrderSlot.kind` (an unrecognized/missing kind falls back to
-  the neutral `specialorder.jpg`). The model's authored UVs pack both faces of the token onto the
-  JPG, so the marker is no longer owner-tinted — the art conveys the order type. **Iteration 3,
-  A2**: both calibration constants were nudged from the defect screenshot
-  (`current-looks.png`) — `ORDER_HEX_LOCAL` moved right and slightly down
-  (`{u:-0.58,v:-0.6} → {u:-0.5,v:-0.64}`, magnitudes still `< ~0.7` so the pile stays over the
-  painted hexagon and inside the disc) and `ORDER_MARKER_SCALE`'s underlying half-width factor
-  shrank slightly (`disc·0.30 → disc·0.27`).
+- **Order-marker pile** (`src/scene/map/tokens/orderSlotGeometry.ts`): every order marker on a
+  planet shares one `(x, z)`, stacked upward by `ORDER_MARKER_STACK_DY = 0.06` per marker
+  (`src/scene/map/tokens/layout.ts`'s `orderStackY`) — an exact pile, not a spread row. The
+  printed hexagon differs per tile in position and size, so it is measured per tile
+  (`orderSlot` in `src/engine/fixtures/planetManifest.ts`) and converted with the UV transform of
+  that planet's own model. Each marker is the real `hexagon.obj`, scaled to cover the printed
+  hexagon exactly. `orderSlotGeometry.test.ts` checks every planet against the shipped art.
 - **Z-axis markers — orientation, seam placement, and route snappoints** (`src/scene/map/zAxis.ts`,
   unit-tested in `z-axis.test.ts`): the mockup's yellow half-circles are re-interpreted this
   iteration as z-axis **route** markers (not conquest chips — see the terminology note in §8's

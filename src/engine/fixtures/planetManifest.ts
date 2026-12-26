@@ -22,12 +22,24 @@
  */
 import type { AreaCount, Direction } from '../types'
 
+/** The printed order hexagon, as fractions of the square marker image (u right, v up). */
+export interface PrintedOrderSlot {
+  /** Center of the hexagon. */
+  u: number
+  v: number
+  /** Width of the hexagon, corner to corner. */
+  width: number
+}
+
 export interface PlanetManifestEntry {
   id: string
   /** Filename under assets/main/shared/marker/planetary/planets/ (source of truth). */
   sourceFile: string
   directions: Direction[]
   areaCount: AreaCount
+  /** Where the order space is printed on this tile's art. It differs per tile, also between
+   *  tiles that share a model. */
+  orderSlot: PrintedOrderSlot
   /**
    * Public URL of a `World*.obj` that `worldModelUrl(directions)` could not have picked.
    * Present on Moria alone: it is ULRD like four other tiles, so its connectors cannot select
@@ -39,52 +51,89 @@ export interface PlanetManifestEntry {
 // Verified against the on-disk names — 2026-07-18 (see docs .../01 §1.1). Every planet
 // present in that directory except the one excluded special (typhon).
 export const PLANET_MANIFEST: readonly PlanetManifestEntry[] = [
-  { id: 'abaddon', sourceFile: 'abaddon-LR-2.jpg', directions: ['L', 'R'], areaCount: 2 },
+  {
+    id: 'abaddon',
+    sourceFile: 'abaddon-LR-2.jpg',
+    directions: ['L', 'R'],
+    areaCount: 2,
+    orderSlot: { u: 0.329, v: 0.309, width: 0.221 },
+  },
   {
     id: 'antigaprime',
     sourceFile: 'antigaprime-ULD-3.jpg',
     directions: ['U', 'L', 'D'],
     areaCount: 3,
+    orderSlot: { u: 0.401, v: 0.259, width: 0.183 },
   },
   {
     id: 'avernusstation',
     sourceFile: 'avernusstation-ULR-3.jpg',
     directions: ['U', 'L', 'R'],
     areaCount: 3,
+    orderSlot: { u: 0.365, v: 0.275, width: 0.179 },
   },
-  { id: 'bhekarro', sourceFile: 'bhekarro-UD-3.jpg', directions: ['U', 'D'], areaCount: 3 },
-  { id: 'braken', sourceFile: 'braken-UR-3.jpg', directions: ['U', 'R'], areaCount: 3 },
-  { id: 'chausara', sourceFile: 'chausara-UL-3.jpg', directions: ['U', 'L'], areaCount: 3 },
+  {
+    id: 'bhekarro',
+    sourceFile: 'bhekarro-UD-3.jpg',
+    directions: ['U', 'D'],
+    areaCount: 3,
+    orderSlot: { u: 0.36, v: 0.285, width: 0.17 },
+  },
+  {
+    id: 'braken',
+    sourceFile: 'braken-UR-3.jpg',
+    directions: ['U', 'R'],
+    areaCount: 3,
+    orderSlot: { u: 0.339, v: 0.269, width: 0.173 },
+  },
+  {
+    id: 'chausara',
+    sourceFile: 'chausara-UL-3.jpg',
+    directions: ['U', 'L'],
+    areaCount: 3,
+    orderSlot: { u: 0.379, v: 0.252, width: 0.18 },
+  },
   {
     id: 'dylariv',
     sourceFile: 'dylarivULRD-4.jpg',
     directions: ['U', 'L', 'R', 'D'],
     areaCount: 4,
+    orderSlot: { u: 0.4, v: 0.283, width: 0.136 },
   },
   {
     id: 'erebusstation',
     sourceFile: 'erebusstation-LR-2.jpg',
     directions: ['L', 'R'],
     areaCount: 2,
+    orderSlot: { u: 0.322, v: 0.315, width: 0.223 },
   },
   {
     id: 'gehennastation',
     sourceFile: 'gehennastation-UD-3.jpg',
     directions: ['U', 'D'],
     areaCount: 3,
+    orderSlot: { u: 0.36, v: 0.285, width: 0.172 },
   },
-  { id: 'halcyon', sourceFile: 'halcyon-UD-3.jpg', directions: ['U', 'D'], areaCount: 3 },
+  {
+    id: 'halcyon',
+    sourceFile: 'halcyon-UD-3.jpg',
+    directions: ['U', 'D'],
+    areaCount: 3,
+    orderSlot: { u: 0.361, v: 0.281, width: 0.169 },
+  },
   {
     id: 'helios',
     sourceFile: 'helios-ULRD-4.jpg',
     directions: ['U', 'L', 'R', 'D'],
     areaCount: 4,
+    orderSlot: { u: 0.394, v: 0.274, width: 0.136 },
   },
   {
     id: 'hydrax',
     sourceFile: 'hydrax-ULRD-4.jpg',
     directions: ['U', 'L', 'R', 'D'],
     areaCount: 4,
+    orderSlot: { u: 0.393, v: 0.274, width: 0.137 },
   },
   // [Iteration 17] The one tile whose filename does NOT encode its geometry: `-special-5` says
   // "special", not `<DIRS>-<AREACOUNT>`, so `directions` and `areaCount` here come from the
@@ -97,6 +146,7 @@ export const PLANET_MANIFEST: readonly PlanetManifestEntry[] = [
     sourceFile: 'moria-special-5.jpg',
     directions: ['U', 'L', 'R', 'D'],
     areaCount: 5,
+    orderSlot: { u: 0.347, v: 0.27, width: 0.105 },
     modelUrl: '/assets/models/WorldWithMoon.obj',
   },
   {
@@ -104,21 +154,36 @@ export const PLANET_MANIFEST: readonly PlanetManifestEntry[] = [
     sourceFile: 'paladinobelt-ULRD-4.jpg',
     directions: ['U', 'L', 'R', 'D'],
     areaCount: 4,
+    orderSlot: { u: 0.394, v: 0.273, width: 0.137 },
   },
   {
     id: 'pridewater',
     sourceFile: 'pridewaterULD-3.jpg',
     directions: ['U', 'L', 'D'],
     areaCount: 3,
+    orderSlot: { u: 0.399, v: 0.264, width: 0.185 },
   },
-  { id: 'tarsonis', sourceFile: 'tarsonis-ULD-3.jpg', directions: ['U', 'L', 'D'], areaCount: 3 },
+  {
+    id: 'tarsonis',
+    sourceFile: 'tarsonis-ULD-3.jpg',
+    directions: ['U', 'L', 'D'],
+    areaCount: 3,
+    orderSlot: { u: 0.399, v: 0.259, width: 0.179 },
+  },
   {
     id: 'torus',
     sourceFile: 'torus-ULRD-4.jpg',
     directions: ['U', 'L', 'R', 'D'],
     areaCount: 4,
+    orderSlot: { u: 0.393, v: 0.275, width: 0.136 },
   },
-  { id: 'vyctorv', sourceFile: 'vyctorv-LRD-2.jpg', directions: ['L', 'R', 'D'], areaCount: 2 },
+  {
+    id: 'vyctorv',
+    sourceFile: 'vyctorv-LRD-2.jpg',
+    directions: ['L', 'R', 'D'],
+    areaCount: 2,
+    orderSlot: { u: 0.343, v: 0.42, width: 0.199 },
+  },
 ] as const
 
 export const PLANET_MANIFEST_BY_ID: ReadonlyMap<string, PlanetManifestEntry> = new Map(
@@ -134,8 +199,7 @@ export const EXCLUDED_SPECIAL_PLANET_FILES = ['typhon-L-2.png'] as const
 // solely so a future rename of the source directory is caught by a failing test rather
 // than silently producing a stale manifest.
 export type ParsedPlanetFilename =
-  | { id: string; directions: Direction[]; areaCount: number }
-  | { id: string; special: true }
+  { id: string; directions: Direction[]; areaCount: number } | { id: string; special: true }
 
 const SPECIAL_RE = /^(.+)-special-\d+$/
 const TRAILING_COUNT_RE = /^(.+?)-(\d+)$/

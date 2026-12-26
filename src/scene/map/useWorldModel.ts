@@ -37,7 +37,7 @@ const splitCache = new Map<string, SplitModel>()
 /** Faces whose (interpolated) normal points sufficiently up are "top" faces. */
 const TOP_NORMAL_Y = 0.5
 
-function firstMeshGeometry(obj: THREE.Object3D): THREE.BufferGeometry | null {
+export function firstMeshGeometry(obj: THREE.Object3D): THREE.BufferGeometry | null {
   let found: THREE.BufferGeometry | null = null
   obj.traverse((child) => {
     if (!found && (child as THREE.Mesh).isMesh) {
@@ -47,7 +47,8 @@ function firstMeshGeometry(obj: THREE.Object3D): THREE.BufferGeometry | null {
   return found
 }
 
-function splitGeometry(geo: THREE.BufferGeometry): SplitModel {
+/** Exported for tests, which split the real models without a loader. */
+export function splitGeometry(geo: THREE.BufferGeometry): SplitModel {
   const src = geo.index ? geo.toNonIndexed() : geo
   const pos = src.getAttribute('position')
   const uv = src.getAttribute('uv')
