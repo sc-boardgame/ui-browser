@@ -1,18 +1,23 @@
 # ui-browser
 
+[![CI](https://github.com/sc-boardgame/ui-browser/actions/workflows/ci.yml/badge.svg)](https://github.com/sc-boardgame/ui-browser/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/sc-boardgame/ui-browser/actions/workflows/codeql.yml/badge.svg)](https://github.com/sc-boardgame/ui-browser/security/code-scanning)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sc-boardgame/ui-browser/badge)](https://scorecard.dev/viewer/?uri=github.com/sc-boardgame/ui-browser)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+
 The browser client for the digital *StarCraft: The Board Game* — a full-screen 3D map of the
-galaxy plus a DOM HUD overlay, and a console panel that talks to a real [`server`](../server).
+galaxy plus a DOM HUD overlay, and a console panel that talks to a real [`server`](https://github.com/sc-boardgame/server).
 
 ## What it solves
 
-The [`rulesEngine`](../rulesEngine) knows the rules and the [`server`](../server) exposes them
+The [`rulesEngine`](https://github.com/sc-boardgame/rulesEngine) knows the rules and the [`server`](https://github.com/sc-boardgame/server) exposes them
 over HTTP/SSE, but a board game is a *spatial* thing: you need to see planets, routes, units, and
 cards laid out to play it. `ui-browser` is that surface.
 
 - **Map + HUD** — one React-Three-Fiber `<Canvas>` (pan, zoom, click-to-focus, drag unit tokens
   between areas, real per-race unit models painted in faction colors) framed by DOM chrome: phase
   strip, opponent rail, hand, resource panel, card enlarge.
-- **Console panel** — a browser rendering of the sibling [`ui-console`](../ui-console) terminal
+- **Console panel** — a browser rendering of the sibling [`ui-console`](https://github.com/sc-boardgame/ui-console) terminal
   client, consuming its isomorphic core (`sc-console/core`) directly. Log, actions, and overview
   tabs beside the map.
 - **Live mode** — `src/live/` projects the server's wire `PlayerView`/catalog into the shape the
@@ -104,3 +109,8 @@ Merging release-please's release PR tags the release, and Gitea deploys it. Reno
 …), or a change never triggers a release. Which release PRs to merge across the repos, and in
 which order, is in [the cross-repo release
 guide](https://github.com/sc-boardgame/manager/blob/master/docs/releasing.md).
+
+## License
+
+[AGPL-3.0-or-later](LICENSE). Unofficial fan project, not affiliated with Blizzard
+Entertainment or Fantasy Flight Games; see [NOTICE](NOTICE).
