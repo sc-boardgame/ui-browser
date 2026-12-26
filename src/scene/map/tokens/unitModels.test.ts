@@ -131,18 +131,10 @@ describe('UNIT_MODEL_DEFS — every def id has a real copied .obj on disk', () =
  * The drift alarm the Archon defect had no equivalent of.
  *
  * `archon` was not mis-mapped, it was **absent** — and absence is exactly what a registry cannot
- * notice about itself. Every test above asks "does each key I have resolve to a real file?", which
- * a missing unit passes trivially. This asks the other direction: **does the engine name a unit I
- * do not have?** `unitModelUrl`'s fallback then quietly draws that unit as its race's
- * representative, which is what shipped, and which no green suite could ever have flagged.
+ * notice about itself.
  *
- * The source of truth is the engine's own data file, read from the sibling checkout — never copied
- * in here, since a copied list drifts in precisely the way this exists to catch.
- *
- * **Skipped, not failed, when the sibling is absent.** `../rulesEngine` is a developer checkout,
- * not a dependency of this package: it is missing in CI and in a worktree, and a test that reddened
- * there would be turned off within a week. The trade is stated rather than hidden — this alarm only
- * rings on a machine that has the engine, which is the machine where the fix would be made anyway.
+ * The source of truth is the engine's own data file, read from the sibling checkout — never
+ * copied in here, since a copied list drifts in precisely the way this exists to catch.
  */
 describe('UNIT_MODEL_DEFS — the engine names no unit this registry is missing', () => {
   const UNITS_CSV = resolve(

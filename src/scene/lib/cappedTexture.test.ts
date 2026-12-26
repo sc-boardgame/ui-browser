@@ -2,15 +2,8 @@
 /**
  * cappedTexture.test.ts — the texture size cap.
  *
- * Two halves, and the split is the point. `cappedSize` is arithmetic and is tested exhaustively;
- * `downscaledImage` needs a 2D canvas context, which **jsdom does not implement** (`getContext`
- * returns `null` without the optional `canvas` package, which this repo does not depend on). So the
- * DOM half is tested for the thing that actually matters about it there — the degrade rule: an
- * environment that cannot downscale must still hand back a usable image, never nothing.
- *
- * The real figures under test come from this repo's own committed art (`public/assets/`), so the
- * scenarios are the actual assets rather than round numbers: `markers/special/worker.png` at
- * 6000×9000, and the ~4267² card scans.
+ * So the DOM half is tested for the thing that actually matters about it there — the degrade
+ * rule: an environment that cannot downscale must still hand back a usable image, never nothing.
  */
 import { describe, expect, it } from 'vitest'
 import { MAX_TEXTURE_EDGE_PX, TEXTURE_BUDGET, cappedSize, downscaledImage } from './cappedTexture'
@@ -86,9 +79,6 @@ describe('downscaledImage — degrade, never fail', () => {
   })
 
   it('returns the SOURCE where no 2D context exists — jsdom, and any browser with canvas off', () => {
-    // The rule this file exists to pin: "could not optimise" must never become "showed nothing".
-    // jsdom's `getContext('2d')` is null, so an oversized image comes back untouched and the
-    // texture uploads exactly as it did before this module existed.
     expect(document.createElement('canvas').getContext('2d')).toBeNull()
     const huge = { width: 6000, height: 9000 }
     expect(downscaledImage(huge)).toBe(huge)

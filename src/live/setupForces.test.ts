@@ -29,15 +29,23 @@ describe('basePlanetUiId', () => {
     return {
       player: 'p1',
       state: {
-        bases: bases.map((b) => ({ key: { owner: b.owner, index: 0 }, value: { id: { owner: b.owner, index: 0 }, planet: b.planet, areaIndex: 0 } })),
+        bases: bases.map((b) => ({
+          key: { owner: b.owner, index: 0 },
+          value: { id: { owner: b.owner, index: 0 }, planet: b.planet, areaIndex: 0 },
+        })),
       },
     } as unknown as WirePlayerView
   }
 
   it('resolves the ui planet id of the viewer OWN base', () => {
-    expect(basePlanetUiId(view([{ owner: 'p2', planet: 'braken' }, { owner: 'p1', planet: 'tarsonis' }]))).toBe(
-      'tarsonis',
-    )
+    expect(
+      basePlanetUiId(
+        view([
+          { owner: 'p2', planet: 'braken' },
+          { owner: 'p1', planet: 'tarsonis' },
+        ]),
+      ),
+    ).toBe('tarsonis')
   })
 
   it('is undefined when the viewer has no base yet', () => {
@@ -93,7 +101,9 @@ describe('areaAcceptsRosterUnit', () => {
 
   it('refuses (never ignores) an unresolvable ui route id', () => {
     const legal = [placeStartingForces([0, 1, 2], 10)]
-    expect(areaAcceptsRosterUnit(legal, index, new Map(), 0, 0, 'route-unknown-unknown')).toBe(false)
+    expect(areaAcceptsRosterUnit(legal, index, new Map(), 0, 0, 'route-unknown-unknown')).toBe(
+      false,
+    )
   })
 
   it('ignores non-PlaceStartingForces commands in the legal set', () => {

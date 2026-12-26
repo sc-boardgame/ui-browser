@@ -18,7 +18,13 @@ import { useConsoleStore } from '../../console/consoleStore'
 import { useBuildStore } from '../build/buildStore'
 import { ResourceModal } from './ResourceModal'
 
-const permanent = (id: string, type: 'crystal' | 'gas', value: number, workersPlaced: number, grantedBy?: string): ResourceCardState => ({
+const permanent = (
+  id: string,
+  type: 'crystal' | 'gas',
+  value: number,
+  workersPlaced: number,
+  grantedBy?: string,
+): ResourceCardState => ({
   id,
   planetId: planetId(''),
   areaIndex: 0,
@@ -53,7 +59,11 @@ function seed(available: number): void {
   const s = useGameStore.getState()
   useGameStore.setState({
     ready: true,
-    localPlayer: { ...s.localPlayer, resourceCards: CARDS.map((c) => ({ ...c })), workers: { available, unavailable: 0 } },
+    localPlayer: {
+      ...s.localPlayer,
+      resourceCards: CARDS.map((c) => ({ ...c })),
+      workers: { available, unavailable: 0 },
+    },
     catalog: { ...s.catalog, resourceHeaders: { crystal: '/h-crystal.png', gas: '/h-gas.png' } },
   })
 }
@@ -70,7 +80,9 @@ function layOut(): Map<string, { x: number; y: number }> {
   const at = new Map<string, { x: number; y: number }>()
   const pool = container.querySelector('.resource-modal__pool') as HTMLElement
   pool.getBoundingClientRect = () => new DOMRect(0, 0, 100, 40)
-  const anchors = [...container.querySelectorAll('.resource-modal__card-snap-anchor')] as HTMLElement[]
+  const anchors = [
+    ...container.querySelectorAll('.resource-modal__card-snap-anchor'),
+  ] as HTMLElement[]
   // Render order: default crystal, default gas, granted crystal, then the planet card.
   const ids = ['default-crystal', 'default-gas', 'granted-2', 'res-tarsonis-1']
   anchors.forEach((el, i) => {
@@ -82,19 +94,38 @@ function layOut(): Map<string, { x: number; y: number }> {
 }
 
 function dragPoolWorkerTo(point: { x: number; y: number }): void {
-  const source = container.querySelector('.resource-modal__pool .resource-modal__worker--source') as HTMLElement
+  const source = container.querySelector(
+    '.resource-modal__pool .resource-modal__worker--source',
+  ) as HTMLElement
   act(() => {
-    source.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 50, clientY: 20 }))
+    source.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 50, clientY: 20 }),
+    )
   })
   act(() => {
-    window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: point.x, clientY: point.y }))
+    window.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        pointerId: 1,
+        clientX: point.x,
+        clientY: point.y,
+      }),
+    )
   })
   act(() => {
-    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: point.x, clientY: point.y }))
+    window.dispatchEvent(
+      new PointerEvent('pointerup', {
+        bubbles: true,
+        pointerId: 1,
+        clientX: point.x,
+        clientY: point.y,
+      }),
+    )
   })
 }
 
-const workersOn = (id: string) => useGameStore.getState().localPlayer.resourceCards.find((c) => c.id === id)!.workersPlaced
+const workersOn = (id: string) =>
+  useGameStore.getState().localPlayer.resourceCards.find((c) => c.id === id)!.workersPlaced
 const alertText = () => container.querySelector('[role="alert"]')?.textContent ?? null
 
 beforeEach(() => {
@@ -142,7 +173,7 @@ describe('ResourceModal — illegal worker drops are refused', () => {
     expect(alertText()).toBe('No workers left in the pool.')
   })
 
-  it('in staging mode, refuses staging past a card\'s force-mine limit', () => {
+  it("in staging mode, refuses staging past a card's force-mine limit", () => {
     useConsoleStore.setState({ activeSeat: 'raynor', mapLive: true })
     useBuildStore.setState({ open: true })
     seed(9)
@@ -159,7 +190,9 @@ describe('ResourceModal — layout', () => {
   it('shows a granted field under the default headers with its own value', () => {
     seed(3)
     mount()
-    const rows = [...container.querySelectorAll('.resource-modal__grid > .resource-modal__header-row')]
+    const rows = [
+      ...container.querySelectorAll('.resource-modal__grid > .resource-modal__header-row'),
+    ]
     expect(rows).toHaveLength(2)
     const granted = rows[1]!.querySelector('.resource-modal__header--granted') as HTMLElement
     expect(granted.title).toBe('Orbital Platform')
@@ -202,7 +235,8 @@ describe('ResourceModal — round resource tokens (RES-BW-105)', () => {
     useConsoleStore.setState({ activeSeat: 'raynor', mapLive: true })
     useBuildStore.setState({ open: true })
   }
-  const cell = (type: 'crystal' | 'gas') => container.querySelector(`.resource-modal__tokens--${type}`) as HTMLElement | null
+  const cell = (type: 'crystal' | 'gas') =>
+    container.querySelector(`.resource-modal__tokens--${type}`) as HTMLElement | null
   const click = (el: Element) => act(() => (el as HTMLElement).click())
 
   it('renders no token row for a player without tokens', () => {
@@ -226,7 +260,9 @@ describe('ResourceModal — round resource tokens (RES-BW-105)', () => {
     useConsoleStore.setState({ activeSeat: 'raynor', mapLive: true }) // live, build overlay closed
     seedTokens(2, 1)
     mount()
-    const stack = cell('crystal')!.querySelector('.resource-modal__token-stack') as HTMLButtonElement
+    const stack = cell('crystal')!.querySelector(
+      '.resource-modal__token-stack',
+    ) as HTMLButtonElement
     expect(stack.disabled).toBe(true)
     click(stack)
     expect(useBuildStagingStore.getState().staged).toEqual({})
@@ -255,7 +291,8 @@ describe('ResourceModal — round resource tokens (RES-BW-105)', () => {
     seedTokens(1, 1)
     mount()
     click(cell('gas')!.querySelector('.resource-modal__token-stack')!)
-    const poolCount = () => container.querySelector('.resource-modal__pool .resource-modal__worker-count')!.textContent
+    const poolCount = () =>
+      container.querySelector('.resource-modal__pool .resource-modal__worker-count')!.textContent
     expect(poolCount()).toBe('3')
     act(() => useBuildStagingStore.getState().place('default-crystal', 1, 3))
     expect(poolCount()).toBe('2')

@@ -40,7 +40,9 @@ describe('shouldRefetchLegal: the seat dimension (the reported defect)', () => {
 
   it('refetches for the first seat resolved (nothing cached yet)', () => {
     expect(shouldRefetchLegal(NEVER_FETCHED, { activeSeat: 'player1', lastSeq: 0 })).toBe(true)
-    expect(shouldRefetchLegal(NEVER_FETCHED, { activeSeat: 'player1', lastSeq: undefined })).toBe(true)
+    expect(shouldRefetchLegal(NEVER_FETCHED, { activeSeat: 'player1', lastSeq: undefined })).toBe(
+      true,
+    )
   })
 
   it('does not refetch with no active seat — there is nobody to fetch as', () => {
@@ -54,19 +56,28 @@ describe('shouldRefetchLegal: the seat dimension (the reported defect)', () => {
 describe('shouldRefetchLegal: the seq dimension (unchanged coalescing)', () => {
   it('refetches once lastSeq advances past legalSeq for the same seat', () => {
     expect(
-      shouldRefetchLegal({ legalSeq: 5, legalSeat: 'raynor' }, { activeSeat: 'raynor', lastSeq: 9 }),
+      shouldRefetchLegal(
+        { legalSeq: 5, legalSeat: 'raynor' },
+        { activeSeat: 'raynor', lastSeq: 9 },
+      ),
     ).toBe(true)
   })
 
   it('does not refetch while the same seat is already caught up', () => {
     expect(
-      shouldRefetchLegal({ legalSeq: 9, legalSeat: 'raynor' }, { activeSeat: 'raynor', lastSeq: 9 }),
+      shouldRefetchLegal(
+        { legalSeq: 9, legalSeat: 'raynor' },
+        { activeSeat: 'raynor', lastSeq: 9 },
+      ),
     ).toBe(false)
   })
 
   it('does not refetch for a same-seat lastSeq that has not advanced (one refetch per burst)', () => {
     expect(
-      shouldRefetchLegal({ legalSeq: 9, legalSeat: 'raynor' }, { activeSeat: 'raynor', lastSeq: 4 }),
+      shouldRefetchLegal(
+        { legalSeq: 9, legalSeat: 'raynor' },
+        { activeSeat: 'raynor', lastSeq: 4 },
+      ),
     ).toBe(false)
     expect(
       shouldRefetchLegal(
@@ -88,9 +99,9 @@ describe('legalCacheBelongsToAnotherSeat', () => {
   })
 
   it('is true for a never-fetched cache under a resolved seat (nothing usable is held)', () => {
-    expect(legalCacheBelongsToAnotherSeat(NEVER_FETCHED, { activeSeat: 'player1', lastSeq: 1 })).toBe(
-      true,
-    )
+    expect(
+      legalCacheBelongsToAnotherSeat(NEVER_FETCHED, { activeSeat: 'player1', lastSeq: 1 }),
+    ).toBe(true)
   })
 
   it('is false while the cache names exactly the active seat', () => {

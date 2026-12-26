@@ -20,11 +20,20 @@ const cpt = (planet: string, areaIndex: number): Command =>
   ({ '@type': 'PlaceConquestPointToken', player: 'p1', planet, areaIndex }) as unknown as Command
 const TACTICAL = { faction: 'MENGSK', stage: 'II', index: 1 }
 const other = { '@type': 'PassBuildStep', player: 'p1' } as unknown as Command
-const key = (id: { faction: string; stage: string; index: number }) => `${id.faction}/${id.stage}/${id.index}`
-const CARDS: Record<string, { printedName: string; effects: { kind: string; [k: string]: unknown }[] }> = {
-  [key(TACTICAL)]: { printedName: 'Tactical Mastery', effects: [{ kind: 'PlacesConquestPointTokensAtResolution', tokens: 2 }] },
+const key = (id: { faction: string; stage: string; index: number }) =>
+  `${id.faction}/${id.stage}/${id.index}`
+const CARDS: Record<
+  string,
+  { printedName: string; effects: { kind: string; [k: string]: unknown }[] }
+> = {
+  [key(TACTICAL)]: {
+    printedName: 'Tactical Mastery',
+    effects: [{ kind: 'PlacesConquestPointTokensAtResolution', tokens: 2 }],
+  },
 }
-const catalog = { leadershipCard: (id: { faction: string; stage: string; index: number }) => CARDS[key(id)] }
+const catalog = {
+  leadershipCard: (id: { faction: string; stage: string; index: number }) => CARDS[key(id)],
+}
 
 function wire(chosen: object[], placedByMe = 0, placedByOther = 0): WirePlayerView {
   const token = (owner: string, index: number) => ({
@@ -47,10 +56,12 @@ function wire(chosen: object[], placedByMe = 0, placedByOther = 0): WirePlayerVi
 describe('matchPlaceConquestPointToken — an area → the legal token placement into it', () => {
   const legal = [cpt('tarsonis', 0), cpt('vyctor_v', 1), other]
   it('matches exactly that planet and area, in UI id space', () => {
-    expect(matchPlaceConquestPointToken(legal, { toUiPlanetId: 'vyctorv', toAreaIndex: 1 }).candidates).toEqual([
-      cpt('vyctor_v', 1),
-    ])
-    expect(matchPlaceConquestPointToken(legal, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 }).candidates).toEqual([])
+    expect(
+      matchPlaceConquestPointToken(legal, { toUiPlanetId: 'vyctorv', toAreaIndex: 1 }).candidates,
+    ).toEqual([cpt('vyctor_v', 1)])
+    expect(
+      matchPlaceConquestPointToken(legal, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 }).candidates,
+    ).toEqual([])
   })
 })
 
@@ -61,21 +72,33 @@ describe('conquestPointTokenOffer — the debt, derived exactly as the engine de
   })
 
   it("owes the card's printed 2 before any is placed", () => {
-    expect(conquestPointTokenOffer([cpt('tarsonis', 0), cpt('tarsonis', 1), cpt('bhekar_ro', 0)], wire([TACTICAL]), catalog)).toEqual({
+    expect(
+      conquestPointTokenOffer(
+        [cpt('tarsonis', 0), cpt('tarsonis', 1), cpt('bhekar_ro', 0)],
+        wire([TACTICAL]),
+        catalog,
+      ),
+    ).toEqual({
       owed: 2,
       areaCount: 3,
     })
   })
 
-  it("subtracts only MY placed tokens, and caps by the areas still offered", () => {
+  it('subtracts only MY placed tokens, and caps by the areas still offered', () => {
     const legal = [cpt('tarsonis', 2), cpt('bhekar_ro', 0)]
     expect(conquestPointTokenOffer(legal, wire([TACTICAL], 1, 1), catalog)?.owed).toBe(1)
     expect(conquestPointTokenOffer([cpt('tarsonis', 2)], wire([TACTICAL]), catalog)?.owed).toBe(1)
   })
 
   it('shows no count rather than a guess when the card is not readable', () => {
-    expect(conquestPointTokenOffer([cpt('tarsonis', 0)], wire([]), catalog)).toEqual({ owed: null, areaCount: 1 })
-    expect(conquestPointTokenOffer([cpt('tarsonis', 0)], wire([TACTICAL]), null)).toEqual({ owed: null, areaCount: 1 })
+    expect(conquestPointTokenOffer([cpt('tarsonis', 0)], wire([]), catalog)).toEqual({
+      owed: null,
+      areaCount: 1,
+    })
+    expect(conquestPointTokenOffer([cpt('tarsonis', 0)], wire([TACTICAL]), null)).toEqual({
+      owed: null,
+      areaCount: 1,
+    })
   })
 })
 

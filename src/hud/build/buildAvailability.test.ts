@@ -34,8 +34,18 @@ const tracks: BuildingTrack[] = [
     buildingName: 'Starport',
     units: [
       { unitDefId: unitDefId('wraith'), name: 'Wraith', cost: { crystal: 1, gas: 1 }, level: 1 },
-      { unitDefId: unitDefId('sciencevessel'), name: 'Science Vessel', cost: { crystal: 1, gas: 1 }, level: 2 },
-      { unitDefId: unitDefId('battlecruiser'), name: 'Battlecruiser', cost: { crystal: 1, gas: 1 }, level: 3 },
+      {
+        unitDefId: unitDefId('sciencevessel'),
+        name: 'Science Vessel',
+        cost: { crystal: 1, gas: 1 },
+        level: 2,
+      },
+      {
+        unitDefId: unitDefId('battlecruiser'),
+        name: 'Battlecruiser',
+        cost: { crystal: 1, gas: 1 },
+        level: 3,
+      },
     ],
   },
 ]
@@ -71,7 +81,10 @@ describe('availableBuildTracks', () => {
 
   it('a mid-level build (level 2) unlocks levels 1 and 2 only, on a track capped at 2', () => {
     const result = availableBuildTracks(tracks, { SECOND: 2 })
-    expect(result.find((t) => t.track === 'SECOND')!.units.map((u) => u.name)).toEqual(['Queen', 'Defiler'])
+    expect(result.find((t) => t.track === 'SECOND')!.units.map((u) => u.name)).toEqual([
+      'Queen',
+      'Defiler',
+    ])
   })
 
   it('every track keeps its own track id and buildingName regardless of built level', () => {
@@ -99,10 +112,8 @@ describe('availableBuildTracks', () => {
   })
 })
 
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-// Iteration 6, Stream J3 (doc `.../iteration6/12-inventory-overlay.md` §3, milestone M20) — the
-// Inventory Units page's roster CLASSIFICATION, alongside (never replacing) the filter above.
-// ─────────────────────────────────────────────────────────────────────────────────────────────
+// the Inventory Units page's roster CLASSIFICATION, alongside (never replacing) the filter
+// above.
 
 /** The two REAL units with no unlocking building at all (`BLG-BG-070`/`080`) — the ids the engine's
  *  own `ConstructionQuery.unitTypeUnlocked` falls through to a technology check for, and the ids
@@ -119,15 +130,30 @@ const zergTracks: BuildingTrack[] = [
     track: 'FIRST',
     buildingName: 'Spawning Pool',
     units: [
-      { unitDefId: unitDefId('zerg_zergling'), name: 'Zergling', cost: { crystal: 1, gas: 0 }, level: 1 },
-      { unitDefId: unitDefId('zerg_hydralisk'), name: 'Hydralisk', cost: { crystal: 1, gas: 1 }, level: 2 },
+      {
+        unitDefId: unitDefId('zerg_zergling'),
+        name: 'Zergling',
+        cost: { crystal: 1, gas: 0 },
+        level: 1,
+      },
+      {
+        unitDefId: unitDefId('zerg_hydralisk'),
+        name: 'Hydralisk',
+        cost: { crystal: 1, gas: 1 },
+        level: 2,
+      },
     ],
   },
   {
     track: 'THIRD',
     buildingName: 'Spire',
     units: [
-      { unitDefId: unitDefId('zerg_mutalisk'), name: 'Mutalisk', cost: { crystal: 1, gas: 1 }, level: 1 },
+      {
+        unitDefId: unitDefId('zerg_mutalisk'),
+        name: 'Mutalisk',
+        cost: { crystal: 1, gas: 1 },
+        level: 1,
+      },
     ],
   },
 ]
@@ -229,11 +255,11 @@ describe('buildUnitRoster — the locked hint is PRINTED CATALOG INFO, never a l
 })
 
 /**
- * Doc 12 §3.3's documented correctness trap, and the reason `LocalPlayerState.technologyUnlockedUnits`
- * exists at all. Zerg Guardian and Protoss Archon appear in NO `BuildingDef.unlocksUnit` — the
- * engine's own `ConstructionQuery.unitTypeUnlocked` falls through to `technologyUnlockFor` over
- * `Player.playAreaTechnologies` for exactly these two. A rule that compares only building levels
- * gets them wrong, plausibly, in every Zerg and Protoss game. Both are tested BY NAME.
+ * Doc 12 §3.3's documented correctness trap, and the reason
+ * `LocalPlayerState.technologyUnlockedUnits` exists at all. Zerg Guardian and Protoss Archon
+ * appear in NO `BuildingDef.unlocksUnit` — the engine's own `ConstructionQuery.unitTypeUnlocked`
+ * falls through to `technologyUnlockFor` over `Player.playAreaTechnologies` for exactly these
+ * two.
  */
 describe('buildUnitRoster — path 2 of the unlock rule: the technology unlock (doc 12 §3.3)', () => {
   it('surfaces Zerg GUARDIAN, unlocked, even though no track in the roster contains it', () => {
@@ -241,9 +267,7 @@ describe('buildUnitRoster — path 2 of the unlock rule: the technology unlock (
     const group = roster.find((g) => g.key === TECHNOLOGY_UNLOCK_GROUP)!
 
     expect(group.heading).toBe('Technology')
-    expect(group.units).toEqual([
-      { unitDefId: GUARDIAN, name: 'Guardian', unlocked: true },
-    ])
+    expect(group.units).toEqual([{ unitDefId: GUARDIAN, name: 'Guardian', unlocked: true }])
   })
 
   it('surfaces Protoss ARCHON the same way, and both together when both technologies are in play', () => {
@@ -270,8 +294,14 @@ describe('buildUnitRoster — path 2 of the unlock rule: the technology unlock (
   })
 
   it('adds no technology group when the player owns no unit-unlocking technology', () => {
-    expect(buildUnitRoster(zergTracks, {}, [], unitNames).map((g) => g.key)).toEqual(['FIRST', 'THIRD'])
-    expect(buildUnitRoster(zergTracks, {}, undefined, unitNames).map((g) => g.key)).toEqual(['FIRST', 'THIRD'])
+    expect(buildUnitRoster(zergTracks, {}, [], unitNames).map((g) => g.key)).toEqual([
+      'FIRST',
+      'THIRD',
+    ])
+    expect(buildUnitRoster(zergTracks, {}, undefined, unitNames).map((g) => g.key)).toEqual([
+      'FIRST',
+      'THIRD',
+    ])
   })
 
   /** The OTHER half of "both paths": a technology unlock also has to win over a building level the
@@ -292,7 +322,11 @@ describe('buildUnitRoster — path 2 of the unlock rule: the technology unlock (
 
   it('labels a technology-unlocked unit the catalog names no printed name for by its raw wire id', () => {
     const roster = buildUnitRoster(zergTracks, {}, [GUARDIAN])
-    expect(roster.at(-1)!.units[0]).toEqual({ unitDefId: GUARDIAN, name: 'zerg_guardian', unlocked: true })
+    expect(roster.at(-1)!.units[0]).toEqual({
+      unitDefId: GUARDIAN,
+      name: 'zerg_guardian',
+      unlocked: true,
+    })
   })
 
   it('carries NO cost for a technology-unlocked unit rather than inventing a 0/0 one', () => {
@@ -320,10 +354,8 @@ describe('inventoryUnitDraggability — locked withholds the drag; `legal` never
   it('takes exactly one argument key: there is nothing about `legal` it could consult', () => {
     expect(inventoryUnitDraggability.length).toBe(1)
     const roster = buildUnitRoster(tracks, { FIRST: 2 })
-    expect(roster[0]!.units.map((u) => inventoryUnitDraggability({ unlocked: u.unlocked }).draggable)).toEqual([
-      true,
-      true,
-      false,
-    ])
+    expect(
+      roster[0]!.units.map((u) => inventoryUnitDraggability({ unlocked: u.unlocked }).draggable),
+    ).toEqual([true, true, false])
   })
 })

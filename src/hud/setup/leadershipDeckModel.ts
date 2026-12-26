@@ -1,15 +1,10 @@
 /**
  * leadershipDeckModel — a faction's printed Leadership cards, as the Setup picker renders them.
- * Pure: `(catalog, faction, stage) -> LeadershipCardModel[] | undefined`. No React, no I/O, and no
- * `sc-console/core` import (`hud/**` may never reach that package — hookup guide §4.1): everything
- * needed is already on the UI `Catalog` shape `projectCatalog.ts` publishes
- * (`Catalog.leadershipCards`, `Catalog.units`).
+ * Pure: `(catalog, faction, stage) -> LeadershipCardModel[] | undefined`.
  *
  * Two consumers, one model: the faction detail's Stage I PREVIEW (any faction, before anyone has
- * chosen — `LEAD-BW-090` allows looking at any deck outside a choice step) and the Stage I CHOICE
- * itself (`leadershipChoiceModel.ts` layers the per-card state on top of this). Both render the
- * REAL card face through the shared `<Card>` (`cardId`); the printed facts resolved here feed the
- * caption under it and the choice-state logic, never a second drawing of the card.
+ * chosen — `LEAD-BW-090` allows looking at any deck outside a choice step) and the Stage I
+ * CHOICE itself (`leadershipChoiceModel.ts` layers the per-card state on top of this).
  */
 import type { CardId, Catalog, Faction, LeadershipCardInfo, Stage } from '../../engine/types'
 import { leadershipCardKey } from '../../engine/types'

@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { SNAP_PAD_PX, cardDropZoneAt, registerCardDropZone, resetCardDropZones, useCardDropHoverStore } from './cardDropZones'
+import {
+  SNAP_PAD_PX,
+  cardDropZoneAt,
+  registerCardDropZone,
+  resetCardDropZones,
+  useCardDropHoverStore,
+} from './cardDropZones'
 
 const rect = (left: number, top: number, width: number, height: number) =>
   ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect

@@ -1,22 +1,11 @@
 /**
- * Per-unit-type model registry — the full per-race roster of `.obj` models (35 units, copied
- * by `scripts/prep-assets.mjs`'s `UNIT_MODEL_FILES` into `public/assets/models/units/<id>.obj`,
- * one file per key below), so each `UnitGroup` can render ITS OWN unit's model instead of just
- * its race's one representative model.
+ * Per-unit-type model registry — the full per-race roster of `.obj` models, so each `UnitGroup`
+ * can render ITS OWN unit's model instead of just its race's one representative model.
  *
  * `UNIT_MODEL_DEFS` is the single source of truth for "which def ids exist and what race each
  * belongs to" — `prep-assets.mjs` and this file's own test (`unitModels.test.ts`) both derive
  * from / are checked against it, so the registry and the copied files can never silently drift
  * apart (the test asserts every key here has a real, non-empty `.obj` on disk).
- *
- * `unitModelUrl` never throws: an absent or unrecognized `unitDefId` (e.g. live mode, which
- * does not send one yet — see `UnitGroup.unitDefId`'s doc comment in `engine/types.ts`) falls
- * back to `UNIT_MODEL_BY_RACE[race]` (the race's representative model: marine/zealot/zergling),
- * exactly the behavior this codebase already had before per-unit-type models existed.
- *
- * Kept in the `scene/` layer (not `state/` or `engine/`) — it is pure presentation (mapping a
- * unit type to a render asset url) and must NOT import from `sc-console` or any live/projection
- * module.
  */
 import type { Race } from '../../../engine/types'
 import { UNIT_MODEL_BY_RACE } from '../../../state/factions'
@@ -48,13 +37,7 @@ export const UNIT_MODEL_DEFS: Record<string, Race> = {
   darkarchon: 'protoss',
   // ⚠ Reported from real use: *"archons are always rendered as [another unit] on the map."* They
   // were — `archon` was simply missing from this table, so `unitModelUrl` below fell through to
-  // `UNIT_MODEL_BY_RACE[race]` and every Archon drew its owner's race-representative model. It is
-  // the ONLY unit in the engine's catalog (`rulesEngine/docs/data/units.csv`) that this table did
-  // not cover; `unitModels.test.ts` now asserts that coverage as a set, so the next unit the engine
-  // adds fails a test instead of quietly drawing the wrong model.
-  //
-  // The `.obj` on disk is a DARK ARCHON — see `scripts/prep-assets.mjs`'s note beside the copy for
-  // why (no Archon model exists in `../assets`) and why it is the Zeratul variant specifically.
+  // `UNIT_MODEL_BY_RACE[race]` and every Archon drew its owner's race-representative model.
   archon: 'protoss',
   reaver: 'protoss',
   scout: 'protoss',
@@ -93,9 +76,7 @@ export function unitModelUrl(unitDefId: string | undefined, race: Race): string 
 /**
  * Per-unit-type size multiplier, applied ON TOP OF `unitModelTransform`'s uniform
  * `UNIT_MODEL_HEIGHT` normalization (`useUnitModel.ts`) so units render at their correct
- * RELATIVE size (a battlecruiser dwarfs a marine) instead of all sharing one height. Keyed by
- * the same lowercase def id as `UNIT_MODEL_DEFS`; any id absent here (including every def id
- * not listed) is unscaled (`1.0`) — see `unitModelScale`.
+ * RELATIVE size (a battlecruiser dwarfs a marine) instead of all sharing one height.
  */
 export const UNIT_MODEL_SCALE: Record<string, number> = {
   defiler: 1 / 3,
@@ -128,10 +109,7 @@ export function unitModelScale(unitDefId: string | undefined): number {
 
 /**
  * `unitDefId` -> its on-board FOOTPRINT radius (world units), for `tokens/unitLayout.ts`'s
- * `relaxUnitLayout` (`LayoutUnit.radius`). `UNIT_FOOTPRINT_BASE_RADIUS` (the scale-1 footprint)
- * scaled by this unit's own `unitModelScale` — a battlecruiser (scale 2) gets twice the radius
- * of a marine (scale 1), so the relaxation pass pushes bigger units correspondingly further
- * apart from their neighbors. Never throws (delegates to `unitModelScale`, which never throws).
+ * `relaxUnitLayout` (`LayoutUnit.radius`).
  */
 export function unitFootprintRadius(unitDefId: string | undefined): number {
   return UNIT_FOOTPRINT_BASE_RADIUS * unitModelScale(unitDefId)

@@ -1,16 +1,7 @@
 /**
  * Pure two-finger pinch/twist math (three-independent, no DOM, unit-tested) — the map gesture
- * layer's recognizer core (Iteration 13, **M4**; doc
- * `.../iteration13/02-platform-foundations.md` §5.1). Deliberately mirrors `orbit.ts`'s
- * discipline: plain functions over point/pair values, nothing here knows about pointer events,
- * React, or the camera controller. `useTouchGestures.ts` is the DOM-facing caller.
- *
- * `pinchScaleToWheelDelta` is the piece doc 02 §5.1 calls out as "the piece most likely to be
- * wrong, and the reason it is extracted and pinned": it converts a pinch's MULTIPLICATIVE
- * finger-separation ratio into the ADDITIVE `deltaY` `cameraController.zoomAt` (via
- * `panZoom.ts`'s `zoomedDistance`) expects, calibrated directly against `ZOOM_WHEEL_SENSITIVITY`
- * so a pinch and a wheel notch of equal magnitude change the camera's dolly distance by the same
- * ratio. See that function's own doc comment for the derivation.
+ * layer's recognizer core. Deliberately mirrors `orbit.ts`'s discipline: plain functions over
+ * point/pair values, nothing here knows about pointer events, React, or the camera controller.
  */
 import { ZOOM_WHEEL_SENSITIVITY } from '../sceneConstants'
 
@@ -32,10 +23,6 @@ function distance(a: Point, b: Point): number {
  * Multiplicative change in finger separation, `prev` → `next`. `> 1` means the fingers spread
  * apart (the "zoom in" pinch direction); `< 1` means they pinched together; `1` means the
  * separation did not change.
- *
- * Returns `1` (not `NaN`/`Infinity`) when `prev`'s two points coincide — a degenerate pair with
- * zero separation carries no scale information to compare against, so this is a no-op rather than
- * a division by zero.
  */
 export function pinchScale(prev: TouchPair, next: TouchPair): number {
   const prevDist = distance(prev[0], prev[1])
@@ -67,26 +54,9 @@ export function pinchCentroid(points: TouchPair): Point {
 
 /**
  * Convert a pinch's multiplicative `scale` (this event's `pinchScale`) into the additive wheel
- * `deltaY` that `cameraController.zoomAt` / `panZoom.ts`'s `zoomedDistance` expect — calibrated so
- * a pinch and a wheel notch of EQUAL MAGNITUDE change the camera's dolly distance by the SAME
+ * `deltaY` that `cameraController.zoomAt` / `panZoom.ts`'s `zoomedDistance` expect — calibrated
+ * so a pinch and a wheel notch of EQUAL MAGNITUDE change the camera's dolly distance by the SAME
  * ratio.
- *
- * Derivation. `zoomedDistance` turns a wheel `deltaY` into a multiplicative distance ratio:
- *
- *     ratio = exp(deltaY * ZOOM_WHEEL_SENSITIVITY)
- *
- * (`deltaY < 0` — wheel up — shrinks the distance, i.e. zooms in.) A pinch of `scale` (fingers
- * spreading apart, `scale > 1`) should zoom IN by that same factor — i.e. it should produce
- * `ratio = 1 / scale` (spreading the fingers apart shrinks the camera distance; the SEPARATION
- * grows while the DISTANCE shrinks, hence the reciprocal). Solving
- * `exp(deltaY * ZOOM_WHEEL_SENSITIVITY) = 1 / scale` for `deltaY`:
- *
- *     deltaY = -ln(scale) / ZOOM_WHEEL_SENSITIVITY
- *
- * `scale === 1` (no pinch motion) maps to `deltaY === 0` exactly — no camera change, as it
- * should be. This is deliberately calibrated against `ZOOM_WHEEL_SENSITIVITY` itself, not a
- * second, independently-tuned pinch-sensitivity constant, so retuning the wheel's feel retunes
- * the pinch's feel identically — the two gestures can never drift apart from each other.
  */
 export function pinchScaleToWheelDelta(scale: number): number {
   if (!(scale > 0)) return 0 // guards 0/negative/NaN — no separation to convert

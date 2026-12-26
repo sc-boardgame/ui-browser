@@ -1,30 +1,7 @@
 /**
- * Load `DepletedToken.obj` and normalize it to a single, shared, ready-to-render `BufferGeometry`
- * for the depletion marker (`DepletionMarker.tsx`): centered on X/Z and scaled to
- * `DEPLETION_MARKER_SIZE`, sitting at y = 0 — a uniform scale + translate ONLY. This is
- * `useBaseMarkerModel.ts` with two strings changed (the model url's caller and the target size) —
- * see that file's own header for the full "packed front/back asset" story this repeats verbatim.
- *
- * [Iteration 12, R-C, doc 03 §3.4] `DepletedToken.obj`'s real `depletemarkers.jpg` art is a
- * FRONT/BACK packed asset exactly like `square.obj`/`base.jpg`: TWO plus-shaped tokens on one
- * 1024×1024 image (red upper-left, yellow lower-right), and the `.obj`'s authored `vt` range (u ∈
- * [0.014, 0.984], v ∈ [0.016, 0.991]) spans the WHOLE image — i.e. the UVs are authored to map
- * each of the model's two faces onto its own cross.
- *
- * An earlier version of `useBaseMarkerModel.ts` (this hook's own template) discarded ITS asset's
- * authored UVs (extracting only the top face and reassigning a full-image (0,0)-(1,1) UV) —
- * correct for that asset, but WRONG here: on a packed two-face image it would squish BOTH stacked
- * halves onto the one visible face. So, like the fixed `useBaseMarkerModel.ts`, this hook does NOT
- * extract a face or reassign `uv` at all: it keeps `DepletedToken.obj`'s own
- * `position`/`normal`/`uv` verbatim, only centering + scaling the geometry (a matrix transform,
- * which never touches `uv`). The model's two real geometric faces then naturally carry the two
- * real sides — no `DoubleSide` material trick needed (`DepletionMarker.tsx` uses `FrontSide`, and
- * which face ends up "up" for which state is `depletionMarkerGeometry.ts`'s
- * `depletionMarkerRotationX` — see that function's header, H5, for the still-open verification).
- *
- * SIZING math (`zAxisMarkerTransform`) is reused verbatim from `zAxisMarkerGeometry.ts`, same as
- * `useBaseMarkerModel.ts` — generic `(bounds, targetSize) -> {scale, offset}`, not tied to any
- * particular UV handling.
+ * Load `DepletedToken.obj` and normalize it to a single, shared, ready-to-render
+ * `BufferGeometry` for the depletion marker (`DepletionMarker.tsx`): centered on X/Z and scaled
+ * to `DEPLETION_MARKER_SIZE`, sitting at y = 0 — a uniform scale + translate ONLY.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
@@ -55,7 +32,10 @@ function normalizeGeometry(source: THREE.BufferGeometry, targetSize: number): TH
   if (!bbox) return geo
 
   const { scale, offset } = zAxisMarkerTransform(
-    { min: { x: bbox.min.x, y: bbox.min.y, z: bbox.min.z }, max: { x: bbox.max.x, y: bbox.max.y, z: bbox.max.z } },
+    {
+      min: { x: bbox.min.x, y: bbox.min.y, z: bbox.min.z },
+      max: { x: bbox.max.x, y: bbox.max.y, z: bbox.max.z },
+    },
     targetSize,
   )
   const m = new THREE.Matrix4().compose(
@@ -78,7 +58,9 @@ function getNormalizedGeometry(url: string, obj: THREE.Object3D): THREE.BufferGe
   const cached = geometryCache.get(url)
   if (cached) return cached
   const geo = firstMeshGeometry(obj)
-  const normalized = geo ? normalizeGeometry(geo, DEPLETION_MARKER_SIZE) : new THREE.BufferGeometry()
+  const normalized = geo
+    ? normalizeGeometry(geo, DEPLETION_MARKER_SIZE)
+    : new THREE.BufferGeometry()
   geometryCache.set(url, normalized)
   return normalized
 }

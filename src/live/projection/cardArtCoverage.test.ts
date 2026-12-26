@@ -1,23 +1,10 @@
 /**
  * **Every combat and technology card in a real catalog resolves to art.** The one check that
- * covers the whole surface at once, and the one that was missing while 54 cards silently rendered
- * a placeholder face.
+ * covers the whole surface at once, and the one that was missing while 54 cards silently
+ * rendered a placeholder face.
  *
- * The other art tests are per-manifest and pairwise: they cross-check a hand-authored table
- * against the files on disk, in both directions. That catches a rename upstream, but it cannot
- * catch the failure that actually happened — the CATALOG gaining cards no table had ever heard of.
- * When Brood War landed (schemaVersion 65) it added combat ordinals 19/20 per race and a pile of
- * new technologies, and every one of them projected to `art: undefined`. Nothing failed, because
- * nothing was asking this question.
- *
- * So this asks it against a real export rather than a hand-built sample:
- * `__fixtures__/realCatalogCards.json` is a genuine schema-65 catalog trimmed to the three fields
- * art resolution reads (`kind`, `printedName`, `availability`, and the `outcome` values a
- * technology copy prints) plus `factionCardPool`. Regenerate it from a running server with
- * `curl -H "Authorization: Bearer <token>" localhost:7070/api/catalog` when the catalog changes.
- *
- * A failure here means one of two things, and the message says which: a card the manifests do not
- * know (add it), or a manifest entry whose printed name no longer matches the catalog's.
+ * That catches a rename upstream, but it cannot catch the failure that actually happened — the
+ * CATALOG gaining cards no table had ever heard of.
  */
 import { describe, expect, it } from 'vitest'
 import { CatalogIndex } from 'sc-console/core'
@@ -65,13 +52,16 @@ describe('card art coverage against a real schema-65 catalog', () => {
   it('every combat and technology card has art', () => {
     const missing = rows
       .filter(({ card }) => !projected.cards[cardId(card.id)]?.art)
-      .map(({ faction, card }) => `${faction} ${card.kind} "${card.printedName}" (${card.availability}, id ${card.id})`)
+      .map(
+        ({ faction, card }) =>
+          `${faction} ${card.kind} "${card.printedName}" (${card.availability}, id ${card.id})`,
+      )
 
     expect(
       missing,
-      `${missing.length} card(s) resolve to no art. Either the manifests do not know these `
-        + 'designs (add them to cardArtManifest.ts / technologyArtManifest.ts), or an entry\'s '
-        + 'printedName no longer matches the catalog.',
+      `${missing.length} card(s) resolve to no art. Either the manifests do not know these ` +
+        "designs (add them to cardArtManifest.ts / technologyArtManifest.ts), or an entry's " +
+        'printedName no longer matches the catalog.',
     ).toEqual([])
   })
 

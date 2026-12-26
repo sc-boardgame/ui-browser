@@ -3,18 +3,12 @@
  * CommandsArea.discard.test.tsx — the Commands-bar half of the Regrouping Step 9 discard hookup:
  * `DiscardHandCardsRow`, the *"Discard X/Y selected cards"* button.
  *
- * Its own file rather than more cases in `CommandsArea.test.tsx`, on `EventCardOptionsRow.*`'s
- * precedent in this same folder: a gesture-owned row is a sibling surface with its own source, its
- * own store and its own tests, and that file is scoped to the Strategy-family rows.
- *
- * Everything about WHICH cards compose into a command is pinned as PURE logic in
- * `../handDiscard.test.ts`. This file covers the three things only the DOM can answer:
- *
- *  1. the row exists exactly when the server is offering a discard — and, critically, is NOT one of
- *     `commandsAreaEntries`' plain candidate buttons (`DiscardCombatCards` stays excluded);
- *  2. its label and its enablement track the selection;
- *  3. pressing it submits the composed command ONCE, and — the point of the whole hookup —
- *     the CARDS THE PLAYER PICKED, not the server's canonical set.
+ * This file covers the three things only the DOM can answer:
+ * 1. the row exists exactly when the server is offering a discard — and, critically, is NOT one
+ *   of `commandsAreaEntries`' plain candidate buttons (`DiscardCombatCards` stays excluded);
+ * 2. its label and its enablement track the selection;
+ * 3. pressing it submits the composed command ONCE, and — the point of the whole hookup — the
+ *   CARDS THE PLAYER PICKED, not the server's canonical set.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -70,7 +64,13 @@ let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useLiveToastStore.setState({ toasts: [] })
   useHandDiscardStore.setState({ selected: new Set() })
@@ -162,7 +162,7 @@ describe('DiscardHandCardsRow — the X/Y count and enablement', () => {
     expect(discardButton()!.disabled).toBe(false)
   })
 
-  it('disables again past Y — over-discarding is not this button\'s job', () => {
+  it("disables again past Y — over-discarding is not this button's job", () => {
     render()
     pick(12, 13, 14)
     expect(discardButton()!.textContent).toBe('Discard 3 of 2')
@@ -171,7 +171,7 @@ describe('DiscardHandCardsRow — the X/Y count and enablement', () => {
 })
 
 describe('DiscardHandCardsRow — submitting', () => {
-  it('submits the PLAYER\'S cards, once, not the server\'s canonical set', async () => {
+  it("submits the PLAYER'S cards, once, not the server's canonical set", async () => {
     const { session, submit } = recordingSession({ ok: true } as SubmitResult)
     setLiveSession(session)
     // The engine offers the two lowest ids; the player picks two entirely different cards.
@@ -184,7 +184,11 @@ describe('DiscardHandCardsRow — submitting', () => {
     })
 
     expect(submit).toHaveBeenCalledTimes(1)
-    const sent = submit.mock.calls[0]![0] as unknown as { '@type': string; player: string; cards: number[] }
+    const sent = submit.mock.calls[0]![0] as unknown as {
+      '@type': string
+      player: string
+      cards: number[]
+    }
     expect(sent['@type']).toBe('DiscardCombatCards')
     expect(sent.player).toBe('p1')
     expect(sent.cards).toEqual([13, 14])
@@ -210,7 +214,10 @@ describe('DiscardHandCardsRow — submitting', () => {
    * mean re-picking from scratch to retry.
    */
   it('keeps the picks intact on a rejection, and reports it', async () => {
-    const { session } = recordingSession({ ok: false, rejection: { '@type': 'CardNotInHand' } } as unknown as SubmitResult)
+    const { session } = recordingSession({
+      ok: false,
+      rejection: { '@type': 'CardNotInHand' },
+    } as unknown as SubmitResult)
     setLiveSession(session)
     seedStep9([discardOffer([10, 11])])
     render()

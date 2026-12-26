@@ -1,17 +1,11 @@
 /**
  * Per-LEADER transport-token art (`RouteMarkerToken`'s real coin model, replacing the old
  * neutral hex-prism placeholder). Every base-game leader prints its own faction-colored
- * transport marker (source: `../assets/main/<race>/<leader>/marker/special/transport.jpg`,
- * verified 672x280 for all six leaders — two ROUND token faces side by side, the same layout
- * family as the pre-existing `hero`/`conquest` special markers, NOT `hexagon.obj`'s stacked
- * double-hex-cap layout used by `orderMarkerAssets.ts` — see `useTransportModel.ts`'s header
- * comment for how `coin8.obj`'s authored UVs map onto that side-by-side layout).
+ * transport marker.
  *
- * Mirrors `src/state/cardBackArt.ts` / `orderMarkerAssets.ts`'s shape: a per-leader source-dir
- * table `scripts/prep-assets.mjs` copies from, plus a pure `(leaderSlug) -> public url`
- * resolver the renderer calls. Leader-slug resolution itself is NOT duplicated here — callers
- * derive it from `PlayerSummary.heroArt` (or `RouteMarkerState.heroArt`) via
- * `leaderSlugFromHeroArt` (`src/state/factions.ts`), the one place that mapping lives.
+ * Leader-slug resolution itself is NOT duplicated here — callers derive it from
+ * `PlayerSummary.heroArt` (or `RouteMarkerState.heroArt`) via `leaderSlugFromHeroArt`
+ * (`src/state/factions.ts`), the one place that mapping lives.
  */
 import type { LeaderSlug } from '../../../state/factions.ts'
 

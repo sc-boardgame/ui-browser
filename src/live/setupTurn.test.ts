@@ -1,19 +1,4 @@
-/**
- * setupTurn.test.ts — the Setup staging area's "can I act right now?" predicate.
- *
- * The four things that can go wrong here, in the order they'd hurt:
- *
- *  1. **the veil appears when the player CAN act** — worst case: the staging area greys out at the
- *     exact moment he has to drag something out of it. The base sub-decision is the sharp edge
- *     (`PlacePlanet` is not legal while you owe a base, but `PlaceBase` is), and it gets its own
- *     named test;
- *  2. **the veil appears on unknown state** — `legal` not yet fetched would otherwise flash it
- *     across every step transition;
- *  3. **the veil never appears**, i.e. the predicate reads some unrelated command as actionable;
- *  4. **a rule creeps in** — the predicate must stay a presence check over `@type` and never
- *     inspect a command's fields, which the "field-free" test pins by handing it commands whose
- *     payloads are nonsense.
- */
+/** setupTurn.test.ts — the Setup staging area's "can I act right now?" predicate. */
 import { describe, expect, it } from 'vitest'
 import type { Command } from 'sc-console/core'
 import {
@@ -51,25 +36,30 @@ describe('the veil shows exactly when nothing this step is about is legal', () =
     expect(setupAwaitingOtherPlayer('PLACE_STARTING_FORCES', [cmd('PlaceBase')])).toBe(true)
   })
 
-  it('lifts the moment this step\'s own command is offered', () => {
+  it("lifts the moment this step's own command is offered", () => {
     expect(setupAwaitingOtherPlayer('PLACE_PLANETS_ROUND_1', [cmd('PlacePlanet')])).toBe(false)
     expect(setupAwaitingOtherPlayer('PLACE_PLANETS_ROUND_2', [cmd('PlacePlanet')])).toBe(false)
     expect(setupAwaitingOtherPlayer('PLACE_Z_AXIS_ROUTES', [cmd('PlaceZAxisRoute')])).toBe(false)
-    expect(setupAwaitingOtherPlayer('PLACE_STARTING_FORCES', [cmd('PlaceStartingForces')])).toBe(false)
+    expect(setupAwaitingOtherPlayer('PLACE_STARTING_FORCES', [cmd('PlaceStartingForces')])).toBe(
+      false,
+    )
   })
 
-  it('lifts even when the step\'s command is buried among unrelated ones', () => {
-    const legal = [cmd('ChooseFaction'), cmd('UseDoubleTime'), cmd('PlacePlanet'), cmd('PassMobilizeStep')]
+  it("lifts even when the step's command is buried among unrelated ones", () => {
+    const legal = [
+      cmd('ChooseFaction'),
+      cmd('UseDoubleTime'),
+      cmd('PlacePlanet'),
+      cmd('PassMobilizeStep'),
+    ]
     expect(setupAwaitingOtherPlayer('PLACE_PLANETS_ROUND_1', legal)).toBe(false)
   })
 })
 
 /**
  * The single most likely way this feature ships wrong. `LegalCommandGenerator.legalPlacePlanets`
- * gates on `currentPlanetPlacer`, and a player who has just placed a planet and now owes the base
- * decision is NOT the current placer any more — so no `PlacePlanet` is legal for him. If the table
- * listed only `PlacePlanet`, the staging area would grey out at exactly the moment he has to drag
- * his own base token out of it.
+ * gates on `currentPlanetPlacer`, and a player who has just placed a planet and now owes the
+ * base decision is NOT the current placer any more — so no `PlacePlanet` is legal for him.
  */
 describe('the base sub-decision does NOT count as waiting', () => {
   it('lifts while I owe the base decision, though no PlacePlanet is legal for me', () => {
@@ -142,22 +132,18 @@ describe('the table itself', () => {
 })
 
 describe('the copy', () => {
-  // Names no player: this module cannot know whose turn it is (see its header), and a name here
-  // would be exactly the client-side guess it exists to avoid.
+  // Names no player: this module cannot know whose turn it is, and a name here would be exactly
+  // the client-side guess it exists to avoid.
   it('says "another player", never a specific one', () => {
     expect(WAITING_FOR_OTHER_PLAYER).toBe('Waiting for another player')
   })
 })
 
-// ── The one case where "waiting for other player" was a lie ───────────────────────────────────
-//
-// Two Brood War Stage I Leadership cards place an installation token after their holder's starting
-// units land. While that decision stands the engine offers `PlaceStartingForces` to NOBODY (its own
-// `currentStartingForcesPlacer` returns empty) and `PlaceInstallation` to exactly the seat that owes
-// it. This used to be answered by naming the command over the veil and pointing at the console.
-// [sc-boardgame/ui-browser#100] The command now has a board surface of its own — the installation
-// staging tile, which `SetupStaging` steps aside for — so its console-only row is gone and the
-// notice no longer fires for it. The mechanism (and the table's own invariants) stay.
+// ── The one case where "waiting for other player" was a lie ──
+// Two Brood War Stage I Leadership cards place an installation token after their holder's
+// starting units land. While that decision stands the engine offers `PlaceStartingForces` to
+// NOBODY (its own `currentStartingForcesPlacer` returns empty) and `PlaceInstallation` to
+// exactly the seat that owes it.
 
 const PLACE_INSTALLATION = cmd('PlaceInstallation', { planet: 'tarsonis', areaIndex: 0 })
 

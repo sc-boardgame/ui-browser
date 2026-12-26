@@ -1,4 +1,11 @@
-import { BASE_RULESET_BATTLE, BASE_RULESET_BUILD, BASE_RULESET_EXECUTION, BASE_RULESET_MOBILIZE, BASE_RULESET_PLANNING, BASE_RULESET_REGROUPING } from '../../engine/__fixtures__/baseRuleset.js'
+import {
+  BASE_RULESET_BATTLE,
+  BASE_RULESET_BUILD,
+  BASE_RULESET_EXECUTION,
+  BASE_RULESET_MOBILIZE,
+  BASE_RULESET_PLANNING,
+  BASE_RULESET_REGROUPING,
+} from '../../engine/__fixtures__/baseRuleset.js'
 import { describe, it, expect } from 'vitest'
 import type { PlayerView } from 'sc-console/core'
 import { projectView } from './projectView'
@@ -59,7 +66,11 @@ describe('projectView — planets / orders / units / base', () => {
     expect(p.areaCount).toBe(3)
     expect(p.areas.map((a) => a.capacity)).toEqual([3, 2, 4])
     expect(p.areas.every((a) => a.unitCategory === 'all')).toBe(true)
-    expect(p.areas.map((a) => a.id)).toEqual(['tarsonis-area-0', 'tarsonis-area-1', 'tarsonis-area-2'])
+    expect(p.areas.map((a) => a.id)).toEqual([
+      'tarsonis-area-0',
+      'tarsonis-area-1',
+      'tarsonis-area-2',
+    ])
   })
 
   it('projects order slots bottom→top, kind "unknown" while still face-down (never inferred)', () => {
@@ -77,7 +88,12 @@ describe('projectView — planets / orders / units / base', () => {
     // (owner + top-of-stack, PLAN-BG-060). kerrigan's bottom token stays face-down.
     view.orderStacks = [{ key: 'tarsonis', value: [{ owner: 'kerrigan' }, { owner: 'raynor' }] }]
     view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 }, ...BASE_RULESET_EXECUTION },
+      {
+        '@kind': 'ExecutionFrame',
+        current: 'raynor',
+        revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 },
+        ...BASE_RULESET_EXECUTION,
+      },
     ]
     const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
     expect(p.orderSlots).toEqual([
@@ -86,22 +102,22 @@ describe('projectView — planets / orders / units / base', () => {
     ])
   })
 
-  // [Audit follow-up] A revealed STAR order projects as `'unknown'`, and that is the honest answer
-  // rather than a gap. Mengsk's Brood War Star order (`SPO-BW-035`) has NO fixed effect until its
-  // owner picks one at execution time: `ExecuteOrder.starEffectiveType` is MANDATORY for a Star
-  // order (`rulesEngine` Decision D13 — omitting it is `Rejection.StarOrderTypeChoiceRequired`).
-  // So a revealed Star token genuinely is not yet a build, a mobilize or a research order, and
-  // `'unknown'` — the value a face-down token already projects as, which every consumer downstream
-  // renders — is the only value that does not invent an effect the engine has not chosen.
+  // A revealed STAR order projects as `'unknown'`, and that is the honest answer rather than a
+  // gap.
   //
   // Pinned because it was the ONE place two independent absorptions of the same catalog catch-up
-  // disagreed (the other mapped STAR to `'build'`, "the slot it will resolve as most often"), and
-  // neither side had a test. A wrong value here is a wrong marker on the board.
+  // disagreed (the other mapped STAR to `'build'`, "the slot it will resolve as most often"),
+  // and neither side had a test.
   it('projects a revealed STAR order as unknown — it has no effect until execution (D13)', () => {
     const view = sampleWireView()
     view.orderStacks = [{ key: 'tarsonis', value: [{ owner: 'kerrigan' }, { owner: 'raynor' }] }]
     view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'STAR', special: true, index: 0 }, ...BASE_RULESET_EXECUTION },
+      {
+        '@kind': 'ExecutionFrame',
+        current: 'raynor',
+        revealed: { owner: 'raynor', type: 'STAR', special: true, index: 0 },
+        ...BASE_RULESET_EXECUTION,
+      },
     ]
     const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
     expect(p.orderSlots[1]).toEqual({ id: 'order-tarsonis-1', ownerId: 'raynor', kind: 'unknown' })
@@ -111,7 +127,12 @@ describe('projectView — planets / orders / units / base', () => {
     const view = sampleWireView()
     // kerrigan's order is at owner-filtered index 0 → tarsonis slot 1.
     view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'kerrigan', revealed: { owner: 'kerrigan', type: 'MOBILIZE', special: false, index: 0 }, ...BASE_RULESET_EXECUTION },
+      {
+        '@kind': 'ExecutionFrame',
+        current: 'kerrigan',
+        revealed: { owner: 'kerrigan', type: 'MOBILIZE', special: false, index: 0 },
+        ...BASE_RULESET_EXECUTION,
+      },
       {
         '@kind': 'MobilizeFrame',
         order: { owner: 'kerrigan', type: 'MOBILIZE', special: false, index: 0 },
@@ -134,7 +155,12 @@ describe('projectView — planets / orders / units / base', () => {
     // carries that planet directly, so no OrderId→planet guess is needed at all.
     view.orderStacks = [{ key: 'tarsonis', value: [{ owner: 'raynor' }] }]
     view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 }, ...BASE_RULESET_EXECUTION },
+      {
+        '@kind': 'ExecutionFrame',
+        current: 'raynor',
+        revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 },
+        ...BASE_RULESET_EXECUTION,
+      },
       {
         '@kind': 'BuildFrame',
         step: 'UNITS',
@@ -154,9 +180,9 @@ describe('projectView — planets / orders / units / base', () => {
 
   it('surfaces a revealed order type from a ResearchFrame sub-frame via the frame planet (raynor, research)', () => {
     // REGRESSION: `ResearchFrame` was missing from `revealedSlotKinds`, so an executing Research
-    // order fell through to the ambiguous `ExecutionFrame.revealed` guess and stayed face-down all
-    // the way to `OrderReturned` — the one order type the view could never resolve on its own,
-    // even though the engine pushes an equally unambiguous frame for it
+    // order fell through to the ambiguous `ExecutionFrame.revealed` guess and stayed face-down
+    // all the way to `OrderReturned` — the one order type the view could never resolve on its
+    // own, even though the engine pushes an equally unambiguous frame for it
     // (`engine/reduce/applier/ResearchApplier.java`).
     const view = sampleWireView()
     // raynor tops TWO planets, so the ExecutionFrame guess below is deliberately ambiguous: only
@@ -166,7 +192,12 @@ describe('projectView — planets / orders / units / base', () => {
       { key: 'bhekar_ro', value: [{ owner: 'raynor' }] },
     ]
     view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 }, ...BASE_RULESET_EXECUTION },
+      {
+        '@kind': 'ExecutionFrame',
+        current: 'raynor',
+        revealed: { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 },
+        ...BASE_RULESET_EXECUTION,
+      },
       {
         '@kind': 'ResearchFrame',
         order: { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 },
@@ -200,7 +231,12 @@ describe('projectView — planets / orders / units / base', () => {
       { key: 'bhekar_ro', value: [{ owner: 'raynor' }] },
     ]
     view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 }, ...BASE_RULESET_EXECUTION },
+      {
+        '@kind': 'ExecutionFrame',
+        current: 'raynor',
+        revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 },
+        ...BASE_RULESET_EXECUTION,
+      },
     ]
     const { view: projected } = run(view)
     const tarsonis = projected.planets.find((pl) => pl.id === 'tarsonis')!
@@ -210,9 +246,7 @@ describe('projectView — planets / orders / units / base', () => {
   })
 
   // The bug the rejected `orderLocations` field tried to fix: OrderId.index is minted per
-  // (owner, type, special), so raynor's BUILD#0 and MOBILIZE#0 collide on index. During EXECUTION
-  // the sub-frame carries the planet directly, so the collision simply doesn't arise — a MOBILIZE
-  // executing on bhekar_ro renders there, never (as the old flatten did) on tarsonis.
+  // (owner, type, special), so raynor's BUILD#0 and MOBILIZE#0 collide on index.
   it('resolves an executing order to its own planet via the sub-frame, immune to the index-0 collision', () => {
     const view = sampleWireView()
     view.orderStacks = [
@@ -220,7 +254,12 @@ describe('projectView — planets / orders / units / base', () => {
       { key: 'bhekar_ro', value: [{ owner: 'raynor' }] },
     ]
     view.state.flow.stack = [
-      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 }, ...BASE_RULESET_EXECUTION },
+      {
+        '@kind': 'ExecutionFrame',
+        current: 'raynor',
+        revealed: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 },
+        ...BASE_RULESET_EXECUTION,
+      },
       {
         '@kind': 'MobilizeFrame',
         order: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 },
@@ -232,8 +271,12 @@ describe('projectView — planets / orders / units / base', () => {
     const { view: projected } = run(view)
     const tarsonis = projected.planets.find((pl) => pl.id === 'tarsonis')!
     const bhekarRo = projected.planets.find((pl) => pl.id === 'bhekarro')!
-    expect(bhekarRo.orderSlots).toEqual([{ id: 'order-bhekarro-0', ownerId: 'raynor', kind: 'mobilize' }])
-    expect(tarsonis.orderSlots).toEqual([{ id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'unknown' }])
+    expect(bhekarRo.orderSlots).toEqual([
+      { id: 'order-bhekarro-0', ownerId: 'raynor', kind: 'mobilize' },
+    ])
+    expect(tarsonis.orderSlots).toEqual([
+      { id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'unknown' },
+    ])
   })
 
   it('groups units by (areaIndex, controller, TYPE) with stable ids, counts, and unitDefId', () => {
@@ -241,23 +284,56 @@ describe('projectView — planets / orders / units / base', () => {
     // raynor's area-0 marines and firebat share (areaIndex, controller) but split into distinct
     // groups by type, each carrying its own unitDefId (no more race-default fallback).
     expect(p.unitGroups).toEqual([
-      { id: 'ug-tarsonis-a0-raynor-firebat', ownerId: 'raynor', count: 1, areaIndex: 0, unitDefId: 'firebat' },
-      { id: 'ug-tarsonis-a0-raynor-marine', ownerId: 'raynor', count: 2, areaIndex: 0, unitDefId: 'marine' },
-      { id: 'ug-tarsonis-a1-kerrigan-zergling', ownerId: 'kerrigan', count: 1, areaIndex: 1, unitDefId: 'zergling' },
+      {
+        id: 'ug-tarsonis-a0-raynor-firebat',
+        ownerId: 'raynor',
+        count: 1,
+        areaIndex: 0,
+        unitDefId: 'firebat',
+      },
+      {
+        id: 'ug-tarsonis-a0-raynor-marine',
+        ownerId: 'raynor',
+        count: 2,
+        areaIndex: 0,
+        unitDefId: 'marine',
+      },
+      {
+        id: 'ug-tarsonis-a1-kerrigan-zergling',
+        ownerId: 'kerrigan',
+        count: 1,
+        areaIndex: 1,
+        unitDefId: 'zergling',
+      },
     ])
   })
 
   it('[ui-browser#101] splits a hero (heroFrom set) into its own `-hero` group flagged `hero`, never merged with plain units of its type', () => {
     const view = sampleWireView()
     const marine = view.state.units.find(
-      (u) => u.value.id.owner === 'raynor' && u.value.id.type === 'terran_marine' && u.value.id.index === 5,
+      (u) =>
+        u.value.id.owner === 'raynor' &&
+        u.value.id.type === 'terran_marine' &&
+        u.value.id.index === 5,
     )!
     marine.value = { ...marine.value, heroFrom: 'some_hero_card' as never }
     const { view: projected, index } = run(view)
     const p = projected.planets.find((pl) => pl.id === 'tarsonis')!
     expect(p.unitGroups).toEqual([
-      { id: 'ug-tarsonis-a0-raynor-firebat', ownerId: 'raynor', count: 1, areaIndex: 0, unitDefId: 'firebat' },
-      { id: 'ug-tarsonis-a0-raynor-marine', ownerId: 'raynor', count: 1, areaIndex: 0, unitDefId: 'marine' },
+      {
+        id: 'ug-tarsonis-a0-raynor-firebat',
+        ownerId: 'raynor',
+        count: 1,
+        areaIndex: 0,
+        unitDefId: 'firebat',
+      },
+      {
+        id: 'ug-tarsonis-a0-raynor-marine',
+        ownerId: 'raynor',
+        count: 1,
+        areaIndex: 0,
+        unitDefId: 'marine',
+      },
       {
         id: 'ug-tarsonis-a0-raynor-marine-hero',
         ownerId: 'raynor',
@@ -266,7 +342,13 @@ describe('projectView — planets / orders / units / base', () => {
         unitDefId: 'marine',
         hero: true,
       },
-      { id: 'ug-tarsonis-a1-kerrigan-zergling', ownerId: 'kerrigan', count: 1, areaIndex: 1, unitDefId: 'zergling' },
+      {
+        id: 'ug-tarsonis-a1-kerrigan-zergling',
+        ownerId: 'kerrigan',
+        count: 1,
+        areaIndex: 1,
+        unitDefId: 'zergling',
+      },
     ])
     expect(index.unitsByGroup.get('ug-tarsonis-a0-raynor-marine-hero')).toEqual([
       { owner: 'raynor', type: 'terran_marine', index: 5 },
@@ -276,7 +358,10 @@ describe('projectView — planets / orders / units / base', () => {
   it('splits a mind-controlled unit (mindControlledBy set) into its own group carrying the controller', () => {
     const view = sampleWireView()
     const marine = view.state.units.find(
-      (u) => u.value.id.owner === 'raynor' && u.value.id.type === 'terran_marine' && u.value.id.index === 5,
+      (u) =>
+        u.value.id.owner === 'raynor' &&
+        u.value.id.type === 'terran_marine' &&
+        u.value.id.index === 5,
     )!
     marine.value = { ...marine.value, mindControlledBy: 'kerrigan' as never }
     const { view: projected, index } = run(view)
@@ -304,15 +389,19 @@ describe('projectView — planets / orders / units / base', () => {
   /**
    * [sc-boardgame/ui-browser#32] The reported bug: `PlanetState.base` was a single optional base
    * filled by `state.bases.find(...)`, so on a planet where two players each hold one — one base
-   * per AREA — only the first the wire happened to list ever reached the map. The reporter's own
-   * words: *"the base of player 2 (terran) on antiga prime on a2 is not visible - maybe because we
-   * already have a base on a1 of the zerg player?"* — exactly right.
+   * per AREA — only the first the wire happened to list ever reached the map.
    */
   it('projects EVERY base on a contested planet, not just the first (#32)', () => {
     const wire = sampleWireView()
     wire.state.bases = [
-      { key: { owner: 'raynor', index: 0 }, value: { id: { owner: 'raynor', index: 0 }, planet: 'tarsonis', areaIndex: 1 } },
-      { key: { owner: 'kerrigan', index: 1 }, value: { id: { owner: 'kerrigan', index: 1 }, planet: 'tarsonis', areaIndex: 2 } },
+      {
+        key: { owner: 'raynor', index: 0 },
+        value: { id: { owner: 'raynor', index: 0 }, planet: 'tarsonis', areaIndex: 1 },
+      },
+      {
+        key: { owner: 'kerrigan', index: 1 },
+        value: { id: { owner: 'kerrigan', index: 1 }, planet: 'tarsonis', areaIndex: 2 },
+      },
     ] as unknown as typeof wire.state.bases
     const { view } = run(wire)
     const p = view.planets.find((pl) => pl.id === 'tarsonis')!
@@ -340,11 +429,19 @@ describe('projectView — board installations (#100)', () => {
     wire.state.installations = [
       {
         key: { owner: 'kerrigan', type: 'cerebrate_token', index: 0 },
-        value: { id: { owner: 'kerrigan', type: 'cerebrate_token', index: 0 }, planet: 'tarsonis', areaIndex: 2 },
+        value: {
+          id: { owner: 'kerrigan', type: 'cerebrate_token', index: 0 },
+          planet: 'tarsonis',
+          areaIndex: 2,
+        },
       },
       {
         key: { owner: 'kerrigan', type: 'infested_command_center', index: 1 },
-        value: { id: { owner: 'kerrigan', type: 'infested_command_center', index: 1 }, planet: 'vyctor_v', areaIndex: 0 },
+        value: {
+          id: { owner: 'kerrigan', type: 'infested_command_center', index: 1 },
+          planet: 'vyctor_v',
+          areaIndex: 0,
+        },
       },
     ] as unknown as typeof wire.state.installations
     return run(wire).view
@@ -353,7 +450,12 @@ describe('projectView — board installations (#100)', () => {
   it('puts each installation on its own planet, in its own area, with owner and type', () => {
     const view = withInstallations()
     expect(view.planets.find((p) => p.id === 'tarsonis')!.installations).toEqual([
-      { id: 'inst-tarsonis-a2-cerebrate_token-kerrigan-0', ownerId: 'kerrigan', type: 'cerebrate_token', areaIndex: 2 },
+      {
+        id: 'inst-tarsonis-a2-cerebrate_token-kerrigan-0',
+        ownerId: 'kerrigan',
+        type: 'cerebrate_token',
+        areaIndex: 2,
+      },
     ])
     expect(view.planets.find((p) => p.id === 'vyctorv')!.installations).toEqual([
       {
@@ -377,22 +479,14 @@ describe('projectView — board installations (#100)', () => {
   })
 })
 
-// doc 13 §1 / rulesEngine `aaee8ec` ("Gap-fix plan Step 0: give UnitId a real, permanent owner",
-// 2026-07-27 13:48): the engine's `UnitId` now carries `owner`, and `Unit` drops `controller`.
 // `server/.engine-ref` still pins an ancestor of that commit, so today's wire — and the
 // `sc-console` types this file compiles against — still use the OLD shape (asserted throughout
-// this file's other tests, which must keep passing unmodified as the regression proof). This
-// block proves `projectView`'s transitional `unitOwner` helper (projectView.ts) also reads the
-// NEW shape correctly, so unit ownership survives the day the server re-pins past `aaee8ec` even
-// though the `ui-console` mirror PR (github.com/sc-boardgame/ui-console/pull/4) hasn't merged yet.
+// this file's other tests, which must keep passing unmodified as the regression proof).
 describe('projectView — unit ownership reads both UnitId shapes (doc 13 §1 transition)', () => {
-  /** Reshapes `sampleWireView()`'s units BACK from the NEW shape (`UnitId { owner, type, index }`,
-   *  no `Unit.controller`) to the OLD one (`Unit.controller`, bare `UnitId { type, index }`).
-   *
-   *  The direction of this helper flipped when the `ui-console` mirror PR merged and the fixture
-   *  itself moved to the new shape (it has to — the mirrored `UnitId` now REQUIRES `owner`, and no
-   *  `Unit.controller` exists to set). `unitOwner`'s dual-shape read is still worth pinning both
-   *  ways round, because a server pinned to an older engine still sends the old payload. */
+  /**
+   * Reshapes `sampleWireView`'s units BACK from the NEW shape (`UnitId { owner, type, index }`,
+   * no `Unit.controller`) to the OLD one (`Unit.controller`, bare `UnitId { type, index }`).
+   */
   function oldUnitIdShapeView(): PlayerView {
     const view = sampleWireView()
     view.state.units = view.state.units.map((entry) => {
@@ -418,9 +512,27 @@ describe('projectView — unit ownership reads both UnitId shapes (doc 13 §1 tr
     const { view } = run(oldUnitIdShapeView())
     const p = view.planets.find((pl) => pl.id === 'tarsonis')!
     expect(p.unitGroups).toEqual([
-      { id: 'ug-tarsonis-a0-raynor-firebat', ownerId: 'raynor', count: 1, areaIndex: 0, unitDefId: 'firebat' },
-      { id: 'ug-tarsonis-a0-raynor-marine', ownerId: 'raynor', count: 2, areaIndex: 0, unitDefId: 'marine' },
-      { id: 'ug-tarsonis-a1-kerrigan-zergling', ownerId: 'kerrigan', count: 1, areaIndex: 1, unitDefId: 'zergling' },
+      {
+        id: 'ug-tarsonis-a0-raynor-firebat',
+        ownerId: 'raynor',
+        count: 1,
+        areaIndex: 0,
+        unitDefId: 'firebat',
+      },
+      {
+        id: 'ug-tarsonis-a0-raynor-marine',
+        ownerId: 'raynor',
+        count: 2,
+        areaIndex: 0,
+        unitDefId: 'marine',
+      },
+      {
+        id: 'ug-tarsonis-a1-kerrigan-zergling',
+        ownerId: 'kerrigan',
+        count: 1,
+        areaIndex: 1,
+        unitDefId: 'zergling',
+      },
     ])
   })
 
@@ -430,9 +542,27 @@ describe('projectView — unit ownership reads both UnitId shapes (doc 13 §1 tr
     // Identical result to the OLD-shape test above: same owners, same group ids/counts/defIds —
     // proving `unitOwner` makes the wire-shape switch invisible to the projection's output.
     expect(p.unitGroups).toEqual([
-      { id: 'ug-tarsonis-a0-raynor-firebat', ownerId: 'raynor', count: 1, areaIndex: 0, unitDefId: 'firebat' },
-      { id: 'ug-tarsonis-a0-raynor-marine', ownerId: 'raynor', count: 2, areaIndex: 0, unitDefId: 'marine' },
-      { id: 'ug-tarsonis-a1-kerrigan-zergling', ownerId: 'kerrigan', count: 1, areaIndex: 1, unitDefId: 'zergling' },
+      {
+        id: 'ug-tarsonis-a0-raynor-firebat',
+        ownerId: 'raynor',
+        count: 1,
+        areaIndex: 0,
+        unitDefId: 'firebat',
+      },
+      {
+        id: 'ug-tarsonis-a0-raynor-marine',
+        ownerId: 'raynor',
+        count: 2,
+        areaIndex: 0,
+        unitDefId: 'marine',
+      },
+      {
+        id: 'ug-tarsonis-a1-kerrigan-zergling',
+        ownerId: 'kerrigan',
+        count: 1,
+        areaIndex: 1,
+        unitDefId: 'zergling',
+      },
     ])
   })
 })
@@ -475,15 +605,13 @@ describe('projectView — route markers from transports', () => {
     ])
   })
 
-  // [Iter. 6, doc 08 §3] The reverse lookup `matchDestroyTransport` needs to turn a clicked route
-  // marker back into the wire `TransportId` `DestroyTransport.transport` names.
+  // The reverse lookup `matchDestroyTransport` needs to turn a clicked route marker back into
+  // the wire `TransportId` `DestroyTransport.transport` names.
   it('records the wire TransportId a ui route-marker id was projected from', () => {
     const { index } = run()
     expect(index.transportIdByUiMarker.get('tr-raynor-0')).toEqual({ owner: 'raynor', index: 0 })
   })
 
-  // #29 follow-up: a z-axis transport stands on the major end but is drawn on both ends; the twin
-  // is the same wire transport, so it disappears with it.
   it('draws a z-axis transport on BOTH ends, the twin naming the same transport', () => {
     const wire = sampleWireView()
     wire.state.routes.push({
@@ -495,23 +623,34 @@ describe('projectView — route markers from transports', () => {
         minorEnd: { planet: 'vyctor_v', side: 'WEST' },
       },
     })
-    wire.state.transports = [{ key: { owner: 'raynor', index: 0 }, value: { id: { owner: 'raynor', index: 0 }, route: 2 } }]
+    wire.state.transports = [
+      {
+        key: { owner: 'raynor', index: 0 },
+        value: { id: { owner: 'raynor', index: 0 }, route: 2 },
+      },
+    ]
     const { view, index } = projectView(wire, catalog)
     expect(view.routeMarkers).toEqual([
       { id: 'tr-raynor-0', routeId: 'zaxis-tarsonis-U', heroArt: '/assets/heroes/jimraynor.png' },
-      { id: 'tr-raynor-0-minor', routeId: 'zaxis-vyctorv-L', heroArt: '/assets/heroes/jimraynor.png' },
+      {
+        id: 'tr-raynor-0-minor',
+        routeId: 'zaxis-vyctorv-L',
+        heroArt: '/assets/heroes/jimraynor.png',
+      },
     ])
-    expect(index.transportIdByUiMarker.get('tr-raynor-0-minor')).toEqual({ owner: 'raynor', index: 0 })
+    expect(index.transportIdByUiMarker.get('tr-raynor-0-minor')).toEqual({
+      owner: 'raynor',
+      index: 0,
+    })
 
     wire.state.transports = []
     expect(projectView(wire, catalog).view.routeMarkers).toEqual([])
   })
 })
 
-// [Iter. 6, doc 08 §3] The reverse lookup `matchDestroyBase` needs to turn a clicked base marker
-// back into the wire `BaseId` `DestroyBase.base` names — populated in the SAME per-planet loop
-// that projects `PlanetState.bases` (see "projects the base owner + areaIndex" above).
-// [sc-boardgame/ui-browser#32] Keyed per BASE now, not per planet.
+// The reverse lookup `matchDestroyBase` needs to turn a clicked base marker back into the wire
+// `BaseId` `DestroyBase.base` names — populated in the SAME per-planet loop that projects
+// `PlanetState.bases`. [sc-boardgame/ui-browser#32] Keyed per BASE now, not per planet.
 describe('projectView — ProjectionIndex.baseIdByUiBase', () => {
   it('records the wire BaseId of the base on a planet that has one', () => {
     const { index } = run()
@@ -527,8 +666,14 @@ describe('projectView — ProjectionIndex.baseIdByUiBase', () => {
   it('keys TWO bases on one planet separately, so a click resolves the one clicked (#32)', () => {
     const wire = sampleWireView()
     wire.state.bases = [
-      { key: { owner: 'raynor', index: 0 }, value: { id: { owner: 'raynor', index: 0 }, planet: 'tarsonis', areaIndex: 1 } },
-      { key: { owner: 'kerrigan', index: 1 }, value: { id: { owner: 'kerrigan', index: 1 }, planet: 'tarsonis', areaIndex: 2 } },
+      {
+        key: { owner: 'raynor', index: 0 },
+        value: { id: { owner: 'raynor', index: 0 }, planet: 'tarsonis', areaIndex: 1 },
+      },
+      {
+        key: { owner: 'kerrigan', index: 1 },
+        value: { id: { owner: 'kerrigan', index: 1 }, planet: 'tarsonis', areaIndex: 2 },
+      },
     ] as unknown as typeof wire.state.bases
     const { index } = run(wire)
     expect(index.baseIdByUiBase.get('base-tarsonis-a1')).toEqual({ owner: 'raynor', index: 0 })
@@ -556,7 +701,10 @@ describe('projectView — local player (bottom bar)', () => {
     const view = sampleWireView()
     const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
     raynor.combatCardDrawPile = [] // already empty in the fixture, but assert it explicitly here
-    view.combatCardDrawPileSizes = [{ key: 'raynor', value: 7 }, { key: 'kerrigan', value: 3 }]
+    view.combatCardDrawPileSizes = [
+      { key: 'raynor', value: 7 },
+      { key: 'kerrigan', value: 3 },
+    ]
     const { view: projected } = run(view)
     expect(projected.localPlayer.drawCount).toBe(7)
   })
@@ -605,10 +753,9 @@ describe('projectView — local player (bottom bar)', () => {
     ])
   })
 
-  // Live-defect fix: the build modal used to render every track as though fully built (see
-  // `src/hud/build/buildAvailability.ts`'s header). The fixture's raynor carries
-  // `buildingLevels: [entry('FIRST', 1)]` (only the free starting building, per `ChooseFaction`)
-  // — this pins that the projection surfaces that REAL, partial state verbatim, not a guess.
+  // The fixture's raynor carries `buildingLevels: [entry('FIRST', 1)]` (only the free starting
+  // building, per `ChooseFaction`) — this pins that the projection surfaces that REAL, partial
+  // state verbatim, not a guess.
   it("projects the local player's real per-track building levels from the wire (never redacted for your own player)", () => {
     expect(local().buildingLevels).toEqual({ FIRST: 1 })
   })
@@ -624,18 +771,17 @@ describe('projectView — local player (bottom bar)', () => {
   it('reflects a purchased SECOND-track level alongside the starting FIRST level', () => {
     const view = sampleWireView()
     const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
-    raynor.buildingLevels = [{ key: 'FIRST', value: 1 }, { key: 'SECOND', value: 1 }]
+    raynor.buildingLevels = [
+      { key: 'FIRST', value: 1 },
+      { key: 'SECOND', value: 1 },
+    ]
     const { view: projected } = run(view)
     expect(projected.localPlayer.buildingLevels).toEqual({ FIRST: 1, SECOND: 1 })
   })
 
-  // [Iteration 12, M6, R-B, H8] BEHAVIOUR CHANGE to this shipped surface, made deliberately in
-  // this commit: `InCommonPlayArea` (id 20) used to be merged into `eventCardsInPlay` alongside
-  // the viewer's own `InPlayArea` card (id 5) — see the pre-i12 assertion this replaces,
-  // `toEqual([EVENT_CARD_ID_OFFSET + 5, EVENT_CARD_ID_OFFSET + 20])`. It is now split into the new
-  // `eventCardsInCommonPlay` sibling field (below), so each card renders in exactly one place —
-  // leaving it in both would draw every common card twice (the bottom-bar strip AND the new
-  // top-left `CommonPlayArea` corner).
+  // It is now split into the new `eventCardsInCommonPlay` sibling field, so each card renders in
+  // exactly one place — leaving it in both would draw every common card twice (the bottom-bar
+  // strip AND the new top-left `CommonPlayArea` corner).
   it('projects event cards in play (InPlayArea me ONLY — InCommonPlayArea moved to eventCardsInCommonPlay) under namespaced ids', () => {
     expect(local().eventCardsInPlay).toEqual([EVENT_CARD_ID_OFFSET + 5])
   })
@@ -644,7 +790,7 @@ describe('projectView — local player (bottom bar)', () => {
     expect(local().eventCardsInCommonPlay).toEqual([EVENT_CARD_ID_OFFSET + 20])
   })
 
-  it('the common play area is IDENTICAL from every viewer\'s perspective — it is ownerless/public, no redaction question', () => {
+  it("the common play area is IDENTICAL from every viewer's perspective — it is ownerless/public, no redaction question", () => {
     const raynorView = sampleWireView()
     const kerriganView = sampleWireView()
     kerriganView.player = 'kerrigan'
@@ -654,10 +800,9 @@ describe('projectView — local player (bottom bar)', () => {
     expect(kerriganResult).toEqual([EVENT_CARD_ID_OFFSET + 20])
   })
 
-  // ── Iteration 6, Stream H3 (doc `.../iteration6/10-technology-purchase.md` §9.2 item 2): the
+  // ── the ──
   // wire `Player.playAreaTechnologies` mapped straight through, right beside `eventCardsInPlay`
-  // above — a one-field addition, no new traversal, no dedup (unlike `technologyUnlockedUnits`
-  // below, which asks a DIFFERENT question over the same wire field).
+  // above — a one-field addition, no new traversal, no dedup.
 
   it('defaults to an empty array when the player owns no play-area technologies', () => {
     expect(local().playAreaTechnologies).toEqual([])
@@ -671,14 +816,11 @@ describe('projectView — local player (bottom bar)', () => {
     expect(projected.localPlayer.playAreaTechnologies).toEqual([31, 40, 41, 40])
   })
 
-  // ── Iteration 6, Stream J6 (doc `.../iteration6/12-inventory-overlay.md` §7, doc
-  // `.../iteration6/13-upstream-and-mirror-work.md` §2): `Player.technologyDeck`, mapped straight
-  // through exactly like `playAreaTechnologies` above — the SAME shape, one field over. The
-  // fixture's own `raynor.technologyDeck` is `[]` (today's real, wire-redacted value; see
-  // `sampleWireView.ts`'s own comment), so the base `local()` read below pins the redacted-today
+  // The fixture's own `raynor.technologyDeck` is `[]` (today's real, wire-redacted value; see
+  // `sampleWireView.ts`'s own comment), so the base `local` read below pins the redacted-today
   // case for free; the second test proves the projection carries real ids through unchanged once
-  // the wire stops redacting it — `hud/build/technologyInventory.ts` is the one place that treats
-  // an empty result as the documented degraded state, not this projection.
+  // the wire stops redacting it — `hud/build/technologyInventory.ts` is the one place that
+  // treats an empty result as the documented degraded state, not this projection.
 
   it('defaults to an empty array when technologyDeck is redacted (today`s real wire value)', () => {
     expect(local().technologyDeck).toEqual([])
@@ -692,7 +834,7 @@ describe('projectView — local player (bottom bar)', () => {
     expect(projected.localPlayer.technologyDeck).toEqual([31, 42, 77, 42])
   })
 
-  // ── Iteration 6, Stream U2 (doc 13 §4): the real per-type module counts `moduleSlots` above
+  // ── the real per-type module counts `moduleSlots` above ──
   // collapses to a boolean. A NEW sibling field — proven against the SAME fixture data
   // (`moduleCounts: [entry('SUPPLY', 1), entry('AIR_SUPPORT', 2)]`) the `moduleSlots` test above
   // reads, so both fields are pinned to be consistent with one another.
@@ -723,12 +865,11 @@ describe('projectView — local player (bottom bar)', () => {
     })
   })
 
-  // ── Iteration 6, Stream U2 (doc 13 §4 / doc 12 §3.3): Zerg Guardian and Protoss Archon have NO
+  // ── Zerg Guardian and Protoss Archon have NO ──
   // unlocking building — `technologyUnlockedUnits` is the projection of the engine's second,
-  // technology-sourced unlock check (`ConstructionQuery.technologyUnlockFor`) over the player's own
-  // `playAreaTechnologies`, proven against the two real designs the fixture carries (ids 40/41 —
-  // see sampleWireView.ts). A lock rule that only ever compares building levels would mark both
-  // permanently locked — this field is what lets a later milestone avoid that trap.
+  // technology-sourced unlock check (`ConstructionQuery.technologyUnlockFor`) over the player's
+  // own `playAreaTechnologies`, proven against the two real designs the fixture carries (ids
+  // 40/41 — see sampleWireView.ts).
 
   it('defaults to an empty array when the player owns no play-area technologies', () => {
     expect(local().technologyUnlockedUnits).toEqual([])
@@ -755,7 +896,10 @@ describe('projectView — local player (bottom bar)', () => {
     const raynor = view.state.players.find((e) => e.key === 'raynor')!.value
     raynor.playAreaTechnologies = [40, 41, 40] // duplicate 40 proves dedup
     const { view: projected } = run(view)
-    expect([...projected.localPlayer.technologyUnlockedUnits!].sort()).toEqual(['protoss_archon', 'zerg_guardian'])
+    expect([...projected.localPlayer.technologyUnlockedUnits!].sort()).toEqual([
+      'protoss_archon',
+      'zerg_guardian',
+    ])
   })
 
   it('does NOT unlock anything for a PermanentPlayAreaEffect technology with no unit unlock (Bunker, id 31)', () => {
@@ -767,13 +911,10 @@ describe('projectView — local player (bottom bar)', () => {
   })
 })
 
-// [Iteration 11, doc `.../iteration11/01-architecture.md` §3.4, doc 05 §2.4] The redaction
-// fixture: one card at EVERY EventCardLocation variant (`sc-console/core`'s `view.ts:322-332` —
-// DrawnUnread, Revealed, DrawnForImmediateExecution, InPlayArea and InCommonPlayArea/Discarded,
-// the last two of which carry no `player` field at all), seeded for both seats where the variant
-// has one. This is the fixture `eventCardsInHand`/`pendingEventCardResolution` exist to pin: a
-// naive `location.player === wire.player` filter WITHOUT the `'@kind'` check would also match the
-// viewer's own `DrawnUnread` card, since `DrawnUnread` carries the identical `player` field.
+// The redaction fixture: one card at EVERY EventCardLocation variant (`sc-console/core`'s
+// `view.ts:322-332` — DrawnUnread, Revealed, DrawnForImmediateExecution, InPlayArea and
+// InCommonPlayArea/Discarded, the last two of which carry no `player` field at all), seeded for
+// both seats where the variant has one.
 describe('projectView — eventCardsInHand / pendingEventCardResolution (six-location redaction, iteration 11)', () => {
   // raynor = the viewer (`wire.player`), kerrigan = the opponent.
   const RAYNOR_DRAWN_UNREAD = 100
@@ -790,21 +931,57 @@ describe('projectView — eventCardsInHand / pendingEventCardResolution (six-loc
   function sixLocationView() {
     const view = sampleWireView()
     view.state.eventCards = [
-      { key: RAYNOR_DRAWN_UNREAD, value: { id: RAYNOR_DRAWN_UNREAD, location: { '@kind': 'DrawnUnread', player: 'raynor' } } },
-      { key: KERRIGAN_DRAWN_UNREAD, value: { id: KERRIGAN_DRAWN_UNREAD, location: { '@kind': 'DrawnUnread', player: 'kerrigan' } } },
-      { key: RAYNOR_REVEALED, value: { id: RAYNOR_REVEALED, location: { '@kind': 'Revealed', player: 'raynor' } } },
-      { key: KERRIGAN_REVEALED, value: { id: KERRIGAN_REVEALED, location: { '@kind': 'Revealed', player: 'kerrigan' } } },
-      { key: RAYNOR_PENDING, value: { id: RAYNOR_PENDING, location: { '@kind': 'DrawnForImmediateExecution', player: 'raynor' } } },
-      { key: KERRIGAN_PENDING, value: { id: KERRIGAN_PENDING, location: { '@kind': 'DrawnForImmediateExecution', player: 'kerrigan' } } },
-      { key: RAYNOR_IN_PLAY, value: { id: RAYNOR_IN_PLAY, location: { '@kind': 'InPlayArea', player: 'raynor' } } },
-      { key: KERRIGAN_IN_PLAY, value: { id: KERRIGAN_IN_PLAY, location: { '@kind': 'InPlayArea', player: 'kerrigan' } } },
-      { key: COMMON_IN_PLAY, value: { id: COMMON_IN_PLAY, location: { '@kind': 'InCommonPlayArea' } } },
+      {
+        key: RAYNOR_DRAWN_UNREAD,
+        value: { id: RAYNOR_DRAWN_UNREAD, location: { '@kind': 'DrawnUnread', player: 'raynor' } },
+      },
+      {
+        key: KERRIGAN_DRAWN_UNREAD,
+        value: {
+          id: KERRIGAN_DRAWN_UNREAD,
+          location: { '@kind': 'DrawnUnread', player: 'kerrigan' },
+        },
+      },
+      {
+        key: RAYNOR_REVEALED,
+        value: { id: RAYNOR_REVEALED, location: { '@kind': 'Revealed', player: 'raynor' } },
+      },
+      {
+        key: KERRIGAN_REVEALED,
+        value: { id: KERRIGAN_REVEALED, location: { '@kind': 'Revealed', player: 'kerrigan' } },
+      },
+      {
+        key: RAYNOR_PENDING,
+        value: {
+          id: RAYNOR_PENDING,
+          location: { '@kind': 'DrawnForImmediateExecution', player: 'raynor' },
+        },
+      },
+      {
+        key: KERRIGAN_PENDING,
+        value: {
+          id: KERRIGAN_PENDING,
+          location: { '@kind': 'DrawnForImmediateExecution', player: 'kerrigan' },
+        },
+      },
+      {
+        key: RAYNOR_IN_PLAY,
+        value: { id: RAYNOR_IN_PLAY, location: { '@kind': 'InPlayArea', player: 'raynor' } },
+      },
+      {
+        key: KERRIGAN_IN_PLAY,
+        value: { id: KERRIGAN_IN_PLAY, location: { '@kind': 'InPlayArea', player: 'kerrigan' } },
+      },
+      {
+        key: COMMON_IN_PLAY,
+        value: { id: COMMON_IN_PLAY, location: { '@kind': 'InCommonPlayArea' } },
+      },
       { key: DISCARDED, value: { id: DISCARDED, location: { '@kind': 'Discarded' } } },
     ]
     return view
   }
 
-  it('eventCardsInHand contains EXACTLY the viewer\'s own Revealed id — not the opponent\'s, not any other location', () => {
+  it("eventCardsInHand contains EXACTLY the viewer's own Revealed id — not the opponent's, not any other location", () => {
     const { view } = run(sixLocationView())
     expect(view.localPlayer.eventCardsInHand).toEqual([uiEventCardId(RAYNOR_REVEALED)])
   })
@@ -842,18 +1019,13 @@ describe('projectView — eventCardsInHand / pendingEventCardResolution (six-loc
     expect(view.localPlayer.pendingEventCardResolution).toBeUndefined()
   })
 
-  it('eventCardsInPlay contains EXACTLY the viewer\'s own InPlayArea id — not the opponent\'s, and (iteration 12, M6, H8) no longer InCommonPlayArea', () => {
+  it("eventCardsInPlay contains EXACTLY the viewer's own InPlayArea id — not the opponent's, and (iteration 12, M6, H8) no longer InCommonPlayArea", () => {
     const { view } = run(sixLocationView())
     expect(view.localPlayer.eventCardsInPlay).toEqual([uiEventCardId(RAYNOR_IN_PLAY)])
     expect(view.localPlayer.eventCardsInPlay).not.toContain(uiEventCardId(KERRIGAN_IN_PLAY))
     expect(view.localPlayer.eventCardsInPlay).not.toContain(uiEventCardId(COMMON_IN_PLAY))
   })
 
-  // [Iteration 12, M6, R-B, H8 — the mandatory "M6 exclusivity" assertion from
-  // doc `.../iteration12/05-testing.md` §2] A common-area card appears in
-  // `eventCardsInCommonPlay` and NOT in `eventCardsInPlay` — the exact split this milestone's
-  // projection change makes, run against the SAME six-location fixture iteration 11's M1 used for
-  // the analogous `eventCardsInHand` redaction proof.
   it('eventCardsInCommonPlay contains EXACTLY the InCommonPlayArea id, and it is excluded from eventCardsInPlay', () => {
     const { view } = run(sixLocationView())
     expect(view.localPlayer.eventCardsInCommonPlay).toEqual([uiEventCardId(COMMON_IN_PLAY)])
@@ -879,12 +1051,8 @@ describe('projectView — eventCardsInHand / pendingEventCardResolution (six-loc
   })
 })
 
-// [Iteration 7, Stream 0, doc 01 §4 Gap 1] Decision D2: a seat is only added to `state.players`
-// once it chooses a faction (`SetupDecider.decideChooseFaction`'s `players().size() + 1 ==
-// turnOrder().size()` check), so on the literal first frame of every game — CHOOSE_FACTIONS,
-// before the viewer has picked — `wire.player` has NO `state.players` entry at all.
-// `projectLocalPlayer`'s `me = playersById.get(wire.player)` is `undefined` in exactly this case;
-// every downstream `me.`/`me?.` read must degrade to an honest empty, never throw.
+// `projectLocalPlayer`'s `me = playersById.get(wire.player)` is `undefined` in exactly this
+// case; every downstream `me.`/`me?.` read must degrade to an honest empty, never throw.
 describe('projectView — Gap 1: viewer absent from state.players (D2)', () => {
   it('does not throw, and projects an honest-empty localPlayer, when the viewer has not chosen a faction yet', () => {
     const view = sampleWireView()
@@ -918,18 +1086,22 @@ describe('projectView — Gap 1: viewer absent from state.players (D2)', () => {
   it('the players loop (D2, already-tolerant) keeps rendering both turnOrder seats with defaults', () => {
     const view = sampleWireView()
     view.state.players = []
-    // `flow.turnOrder` still names both seats (D2: turn order exists independent of `players`).
     expect(view.state.flow.turnOrder).toEqual(['raynor', 'kerrigan'])
     const { view: projected } = projectView(view, catalog)
     expect(projected.players.map((p) => p.id)).toEqual(['raynor', 'kerrigan'])
-    expect(projected.players[0]).toMatchObject({ race: 'terran', conquestPoints: 0, heroArt: '', isActive: true })
+    expect(projected.players[0]).toMatchObject({
+      race: 'terran',
+      conquestPoints: 0,
+      heroArt: '',
+      isActive: true,
+    })
     expect(projected.players[1]).toMatchObject({ race: 'terran', conquestPoints: 0, heroArt: '' })
   })
 })
 
-// [Iteration 7, Stream 0, doc 01 §4 Gap 2] `LocalPlayerState.planetsInHand` — projected in the
-// SAME `state.planets` loop that already skips every held-in-hand planet for the map (no new
-// traversal). The fixture's `abaddon` is held in RAYNOR's hand (sampleWireView.ts).
+// `LocalPlayerState.planetsInHand` — projected in the SAME `state.planets` loop that already
+// skips every held-in-hand planet for the map (no new traversal). The fixture's `abaddon` is
+// held in RAYNOR's hand (sampleWireView.ts).
 describe('projectView — Gap 2: LocalPlayerState.planetsInHand', () => {
   it('projects my own drawn-and-unplaced planet, resolved via the manifest, and still excludes it from the map', () => {
     const { view } = run()
@@ -939,7 +1111,7 @@ describe('projectView — Gap 2: LocalPlayerState.planetsInHand', () => {
     expect(view.planets.map((p) => p.id)).not.toContain('abaddon')
   })
 
-  it('excludes a planet held in an OPPONENT\'s hand', () => {
+  it("excludes a planet held in an OPPONENT's hand", () => {
     const view = sampleWireView()
     view.state.planets.push({
       key: 'braken',
@@ -963,7 +1135,9 @@ describe('projectView — Gap 2: LocalPlayerState.planetsInHand', () => {
       value: { id: 'zzz_unknown_hand_planet', inPlayerHand: 'raynor', depletion: [] },
     })
     const { view: projected } = run(view)
-    expect(projected.localPlayer.planetsInHand!.some((p) => p.engineId === 'zzz_unknown_hand_planet')).toBe(false)
+    expect(
+      projected.localPlayer.planetsInHand!.some((p) => p.engineId === 'zzz_unknown_hand_planet'),
+    ).toBe(false)
   })
 
   it('preserves engine order', () => {
@@ -973,13 +1147,16 @@ describe('projectView — Gap 2: LocalPlayerState.planetsInHand', () => {
       value: { id: 'braken', inPlayerHand: 'raynor', depletion: [] },
     })
     const { view: projected } = run(view)
-    expect(projected.localPlayer.planetsInHand!.map((p) => p.engineId)).toEqual(['abaddon', 'braken'])
+    expect(projected.localPlayer.planetsInHand!.map((p) => p.engineId)).toEqual([
+      'abaddon',
+      'braken',
+    ])
   })
 })
 
-// Iteration 6, Stream J4 (doc 12 §5.2 / doc 13 §1). The fixture's raynor owns 2 marines + 1
-// firebat on tarsonis (sampleWireView.ts's `units`), a worker pool of 4 available + 2 unavailable,
-// one base, and one transport — see that fixture's own comments.
+// The fixture's raynor owns 2 marines + 1 firebat on tarsonis (sampleWireView.ts's `units`), a
+// worker pool of 4 available + 2 unavailable, one base, and one transport — see that fixture's
+// own comments.
 describe('projectView — localPlayer in-play counts (doc 12 §5.2)', () => {
   it('counts state.units by (owner, RAW wire UnitDefId) — not the stripped model-registry id', () => {
     const { view } = run()
@@ -1003,11 +1180,6 @@ describe('projectView — localPlayer in-play counts (doc 12 §5.2)', () => {
   })
 })
 
-// doc 13 §1's transition, mirrored for `unitCounts` (the same reshape this file's own
-// `newUnitIdShapeView` helper above performs for `unitGroups`, duplicated here rather than shared
-// so this block stays self-contained and the pre-existing block above stays untouched): proves the
-// per-type in-play count is identical under BOTH wire shapes, because it is counted through the
-// SAME `unitOwner` helper the per-planet unit-group loop already uses.
 describe('projectView — unitCounts reads both UnitId shapes (doc 13 §1 transition)', () => {
   /** The OLD-shape reshape, same direction-flip as its sibling above (see that helper's own doc
    *  comment): the fixture is NEW-shape now, so this maps back to the legacy payload. */
@@ -1050,9 +1222,6 @@ describe('projectView — resource cards', () => {
 
   it('maps MINERAL→crystal / GAS→gas, capacity→value, depletion→depleted, workers from working', () => {
     const byId = new Map(cards().map((c) => [c.id, c]))
-    // res-tarsonis-1 (areaIndex 0): tarsonis has no REAL resourceArtManifest entry at area 0
-    // (the real base-game Tarsonis only has resources at areas 1/2 — CatalogFixtures.
-    // resourceCards()) — falls back to the crystal blank (Bug C, live-testing fix).
     expect(byId.get('res-tarsonis-1')).toMatchObject({
       type: 'crystal',
       value: 2,
@@ -1062,14 +1231,18 @@ describe('projectView — resource cards', () => {
       planetId: 'tarsonis',
       areaIndex: 0,
     })
-    expect(byId.get('res-tarsonis-2')).toMatchObject({ type: 'gas', value: 3, depleted: true, workersPlaced: 0 })
+    expect(byId.get('res-tarsonis-2')).toMatchObject({
+      type: 'gas',
+      value: 3,
+      depleted: true,
+      workersPlaced: 0,
+    })
   })
 
   it('resolves real per-(planet, area) art honoring the depleted flag (Bug B/C manifest)', () => {
     const byId = new Map(cards().map((c) => [c.id, c]))
     // res-tarsonis-2 (areaIndex 1, depleted:true) -> the _depleted variant, never the normal one.
     expect(byId.get('res-tarsonis-2')!.art).toBe('/assets/resources/cards/tarsonis-2-depleted.jpg')
-    // res-tarsonis-3 (areaIndex 2, not depleted) -> the real card, no longer the blank fallback.
     expect(byId.get('res-tarsonis-3')!.art).toBe('/assets/resources/cards/tarsonis-1.jpg')
   })
 
@@ -1081,8 +1254,18 @@ describe('projectView — resource cards', () => {
 
   it('adds the two synthetic default header cards with permanent-resource workers', () => {
     const byId = new Map(cards().map((c) => [c.id, c]))
-    expect(byId.get('default-crystal')).toMatchObject({ isDefault: true, type: 'crystal', workersPlaced: 3, value: 4 })
-    expect(byId.get('default-gas')).toMatchObject({ isDefault: true, type: 'gas', workersPlaced: 1, value: 2 })
+    expect(byId.get('default-crystal')).toMatchObject({
+      isDefault: true,
+      type: 'crystal',
+      workersPlaced: 3,
+      value: 4,
+    })
+    expect(byId.get('default-gas')).toMatchObject({
+      isDefault: true,
+      type: 'gas',
+      workersPlaced: 1,
+      value: 2,
+    })
   })
 })
 
@@ -1117,11 +1300,8 @@ describe('projectView — resource card depletionState (sc-boardgame/ui-browser#
   })
 })
 
-// [Iteration 12, R-C, doc 03 §3] `PlanetArea.depletion` — the GLOBAL BOARD FACT sibling of the
-// owner-scoped `ResourceCardState.depletionState` above. The "redaction test" doc 05 §2's M0 row
-// calls for: proving this reads straight off the wire `Planet.depletion[index]` for an area the
-// VIEWER holds no resource card on at all — the whole point of this field existing separately from
-// the resourceCards loop's own (owner-filtered) read of the same wire array.
+// `PlanetArea.depletion` — the GLOBAL BOARD FACT sibling of the owner-scoped
+// `ResourceCardState.depletionState` above.
 describe('projectView — PlanetArea.depletion (Iteration 12, R-C)', () => {
   const areasOf = (id: string) => run().view.planets.find((p) => p.id === id)!.areas
 
@@ -1130,7 +1310,7 @@ describe('projectView — PlanetArea.depletion (Iteration 12, R-C)', () => {
     expect(areasOf('tarsonis').map((a) => a.depletion)).toEqual(['NONE', 'FULLY_DEPLETED', 'NONE'])
   })
 
-  it('is visible for an area the viewer holds NO resource card on at all — the actual redaction-shaped proof (sc-boardgame/ui-browser fixture: bhekar_ro area 0 is owner:null, never raynor\'s)', () => {
+  it("is visible for an area the viewer holds NO resource card on at all — the actual redaction-shaped proof (sc-boardgame/ui-browser fixture: bhekar_ro area 0 is owner:null, never raynor's)", () => {
     const view = sampleWireView()
     const bhekarRo = view.state.planets.find((p) => p.key === 'bhekar_ro')!.value
     bhekarRo.depletion = ['FULLY_DEPLETED', 'NONE', 'NONE']
@@ -1215,8 +1395,12 @@ describe('projectView — z-axis route markers', () => {
     const vyctorv = projected.planets.find((p) => p.id === 'vyctorv')!
     const bhekarro = projected.planets.find((p) => p.id === 'bhekarro')!
     // ...and says which end is which, so the major end can render as the larger piece (#29).
-    expect(tarsonis.zAxisRouteMarkers).toEqual([{ direction: 'U', colorName: 'yellow', end: 'major' }])
-    expect(vyctorv.zAxisRouteMarkers).toEqual([{ direction: 'L', colorName: 'yellow', end: 'minor' }])
+    expect(tarsonis.zAxisRouteMarkers).toEqual([
+      { direction: 'U', colorName: 'yellow', end: 'major' },
+    ])
+    expect(vyctorv.zAxisRouteMarkers).toEqual([
+      { direction: 'L', colorName: 'yellow', end: 'minor' },
+    ])
     // A placed planet with no z-axis route of its own still gets an (empty) array, never
     // undefined — mirrors the deprecated zAxisStubs' own "always populated, honestly" contract.
     expect(bhekarro.zAxisRouteMarkers).toEqual([])
@@ -1233,12 +1417,17 @@ describe('projectView — phase mapping & degradation', () => {
   })
 
   it('does not throw when a ResearchFrame (M10.2, new in this iteration) sits on the stack', () => {
-    // ResearchFrame isn't a case `frameToPhase`/`activePlayerOf` special-case (it's not this
-    // stream's job to project a Research sub-screen — doc 09/README §5) — this just pins that the
-    // wire-shape addition degrades gracefully (defensive default) rather than throwing.
+    // ResearchFrame isn't a case `frameToPhase`/`activePlayerOf` special-case — this just pins
+    // that the wire-shape addition degrades gracefully (defensive default) rather than throwing.
     const view = sampleWireView()
     view.state.flow.stack = [
-      { '@kind': 'ResearchFrame', order: { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 }, planet: 'tarsonis', step: 'COMBAT_CARDS', purchasedCombatDeckCards: [] },
+      {
+        '@kind': 'ResearchFrame',
+        order: { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 },
+        planet: 'tarsonis',
+        step: 'COMBAT_CARDS',
+        purchasedCombatDeckCards: [],
+      },
     ]
     expect(() => projectView(view, catalog)).not.toThrow()
     const result = projectView(view, catalog)
@@ -1247,7 +1436,10 @@ describe('projectView — phase mapping & degradation', () => {
 
   it('does not throw and records a diagnostic for an unknown placed planet', () => {
     const view = sampleWireView()
-    view.state.planets.push({ key: 'zzz_unknown', value: { id: 'zzz_unknown', inPlayerHand: null, depletion: [] } })
+    view.state.planets.push({
+      key: 'zzz_unknown',
+      value: { id: 'zzz_unknown', inPlayerHand: null, depletion: [] },
+    })
     const result = projectView(view, catalog)
     // Unknown planet is skipped from the map, but the derivation still succeeds.
     expect(result.view.planets.map((p) => p.id)).not.toContain('zzz_unknown')
@@ -1362,7 +1554,12 @@ function frameOf(kind: string): PlayerView['state']['flow']['stack'][number] {
         winners: ['raynor'],
       }
     default:
-      return { '@kind': 'ExecutionFrame', current: 'raynor', revealed: null, ...BASE_RULESET_EXECUTION }
+      return {
+        '@kind': 'ExecutionFrame',
+        current: 'raynor',
+        revealed: null,
+        ...BASE_RULESET_EXECUTION,
+      }
   }
 }
 
@@ -1383,11 +1580,17 @@ describe('projectView — conquest-point and guard tokens', () => {
       token('raynor', 0, 'tarsonis', 1),
       token('raynor', 1, 'vyctor_v', 2),
     ] as unknown as typeof wire.state.conquestPointTokens
-    wire.state.guardTokens = [token('kerrigan', 0, 'tarsonis', 1)] as unknown as typeof wire.state.guardTokens
+    wire.state.guardTokens = [
+      token('kerrigan', 0, 'tarsonis', 1),
+    ] as unknown as typeof wire.state.guardTokens
     const { view } = run(wire)
     const tarsonis = view.planets.find((p) => p.id === 'tarsonis')!
-    expect(tarsonis.conquestPointTokens).toEqual([{ id: 'cpt-tarsonis-a1-raynor-0', ownerId: 'raynor', areaIndex: 1 }])
-    expect(tarsonis.guardTokens).toEqual([{ id: 'guard-tarsonis-a1-kerrigan-0', ownerId: 'kerrigan', areaIndex: 1 }])
+    expect(tarsonis.conquestPointTokens).toEqual([
+      { id: 'cpt-tarsonis-a1-raynor-0', ownerId: 'raynor', areaIndex: 1 },
+    ])
+    expect(tarsonis.guardTokens).toEqual([
+      { id: 'guard-tarsonis-a1-kerrigan-0', ownerId: 'kerrigan', areaIndex: 1 },
+    ])
     expect(view.planets.find((p) => p.id === 'vyctorv')!.conquestPointTokens).toEqual([
       { id: 'cpt-vyctorv-a2-raynor-1', ownerId: 'raynor', areaIndex: 2 },
     ])

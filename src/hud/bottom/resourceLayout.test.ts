@@ -199,20 +199,43 @@ describe('worstDepletionOfType', () => {
   it('reduces several same-type cards to the single worst state present', () => {
     const cards = [
       card({ id: 'a', planetId: planetId('tarsonis'), type: 'crystal', depletionState: 'NONE' }),
-      card({ id: 'b', planetId: planetId('tarsonis'), type: 'crystal', depletionState: 'PARTIALLY_DEPLETED' }),
-      card({ id: 'c', planetId: planetId('vyctorv'), type: 'crystal', depletionState: 'FULLY_DEPLETED' }),
+      card({
+        id: 'b',
+        planetId: planetId('tarsonis'),
+        type: 'crystal',
+        depletionState: 'PARTIALLY_DEPLETED',
+      }),
+      card({
+        id: 'c',
+        planetId: planetId('vyctorv'),
+        type: 'crystal',
+        depletionState: 'FULLY_DEPLETED',
+      }),
     ]
     expect(worstDepletionOfType(cards, 'crystal')).toBe('FULLY_DEPLETED')
   })
 
   it('ignores cards of the other type', () => {
-    const cards = [card({ id: 'a', planetId: planetId('tarsonis'), type: 'gas', depletionState: 'FULLY_DEPLETED' })]
+    const cards = [
+      card({
+        id: 'a',
+        planetId: planetId('tarsonis'),
+        type: 'gas',
+        depletionState: 'FULLY_DEPLETED',
+      }),
+    ]
     expect(worstDepletionOfType(cards, 'crystal')).toBe('NONE')
   })
 
   it('ignores isDefault (permanent-resource header) cards regardless of their own depletionState', () => {
     const cards = [
-      card({ id: 'default-crystal', planetId: planetId(''), type: 'crystal', isDefault: true, depletionState: 'FULLY_DEPLETED' }),
+      card({
+        id: 'default-crystal',
+        planetId: planetId(''),
+        type: 'crystal',
+        isDefault: true,
+        depletionState: 'FULLY_DEPLETED',
+      }),
     ]
     expect(worstDepletionOfType(cards, 'crystal')).toBe('NONE')
   })

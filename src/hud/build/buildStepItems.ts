@@ -1,20 +1,10 @@
 /**
  * Which staged items belong to which overlay page, and how the Build order's three steps are
- * labelled — the shared vocabulary behind three maintainer asks that all needed the same mapping:
+ * labelled — the shared vocabulary behind three maintainer asks that all needed the same
+ * mapping.
  *
- *  - *"the staging area should no longer automatically be cleared eg. when advancing the build
- *    step"* — so the staging can now hold items from a step that has already ended. The
- *    Requested readout and the Auto worker allocation still count EVERY staged item, not only
- *    {@link itemsForPage} (ui-browser#135).
- *  - *"During a build command, show the build step we're in somewhere clearly visible at the
- *    top"* — {@link buildStepProgress}, rendered by `BuildStepIndicator.tsx`.
- *  - *"When attempting to click next … while still having things in the staging area belonging to
- *    the current build step, show a warning"* — `BuildingModal.tsx`'s Next-step button asks
- *    whenever {@link itemsForPage} is non-empty for the current page.
- *
- * The mapping is the printed sequence itself (`BLD-BG-020`): step 1 builds workers, transports and
- * units; step 2 buys one building and/or one module; step 3 builds one base. A Research order's
- * `TECHNOLOGY` step buys a technology. Pure, no store access.
+ * The mapping is the printed sequence itself (`BLD-BG-020`): step 1 builds workers, transports
+ * and units; step 2 buys one building and/or one module; step 3 builds one base.
  */
 import type { OverlayPage } from '../../live/buildStepFlow'
 import type { PlacedItem, PlacedItemKind } from './buildComposition'

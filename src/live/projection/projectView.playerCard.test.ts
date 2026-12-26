@@ -1,31 +1,16 @@
-import { BASE_RULESET_EXECUTION, BASE_RULESET_PLANNING } from '../../engine/__fixtures__/baseRuleset.js'
+import {
+  BASE_RULESET_EXECUTION,
+  BASE_RULESET_PLANNING,
+} from '../../engine/__fixtures__/baseRuleset.js'
 import { describe, it, expect } from 'vitest'
 import { projectView } from './projectView'
 import { sampleWireView, sampleCatalog } from './__fixtures__/sampleWireView'
 import type { PlayerView as WirePlayerView } from 'sc-console/core'
 
 /**
- * [Iteration 16] The seven per-player fields `hud/left/PlayerCard.tsx` reads —
- * `ordersRemaining` / `workersAvailable` / `resources` / `combatCardsInHand` / `eventCardsDrawn` /
- * `moduleCounts` / `buildingLevels` — projected for EVERY player, not just the viewer.
- *
- * Its own test file rather than an edit to `projectView.test.ts`, per this repo's convention that a
- * milestone owns its new test files (and the precedent set right beside it by
- * `projectView.opponentEventCardsInPlay.test.ts`, the last milestone to widen `PlayerSummary`).
- *
- * The load-bearing risks, and why each has a test below rather than a comment:
- *
- *  1. **`handSizes` and `drawnEventCardCounts` OMIT THE VIEWER on purpose** (engine
- *     `PlayerView.java:269`/`:296` — "already visible in full"). Read naively, the local player's
- *     own card reports 0 combat cards and undercounts his event cards, on every view, forever, while
- *     every opponent's card looks right — the kind of defect that survives a screenshot review.
- *  2. **`PlanningFrame.pending` is a SCHEDULE, not a roster.** It carries one entry per remaining
- *     placement, with repeats (`RegroupingDecider.resolveStep10` builds it from
- *     `RoundQuery.fullPlacementSchedule`; `PlanningApplier.java:37` pops index 0 per placement). A
- *     `.includes()` or a `pending.length` would both be wrong, in different directions.
- *  3. **`PlayerResourceStat.available` is capacity MINUS workers already standing on it**, per CARD,
- *     floored per card, and it includes the permanent resources every player owns (`RES-BG-060`) —
- *     which are exactly the ones that can never contribute to `depletionExtra`.
+ * The seven per-player fields `hud/left/PlayerCard.tsx` reads — `ordersRemaining` /
+ * `workersAvailable` / `resources` / `combatCardsInHand` / `eventCardsDrawn` / `moduleCounts` /
+ * `buildingLevels` — projected for EVERY player, not just the viewer.
  */
 const catalog = sampleCatalog()
 const run = (view: WirePlayerView = sampleWireView()) => projectView(view, catalog)
@@ -39,14 +24,18 @@ describe('projectView — PlayerCard fields, resources (iteration 16)', () => {
   //   tarsonis/2  MINERAL cap 1, 0 workers  -> 1 available; depletion NONE            -> +2
   //   bhekar_ro/1 MINERAL cap 2, 0 workers  -> 2 available; depletion NONE            -> +2
   //   bhekar_ro/0 owner null                -> not his at all
-  // plus the two permanent resources every player owns: MINERAL cap 4 (3 of his workers on it) -> 1,
-  // GAS cap 2 (1 worker) -> 1. Permanents never force mine.
   it("the viewer's minerals: 4 available (0+1+2 from cards, +1 from the permanent), 6 more force-minable", () => {
-    expect(playerOf(undefined, 'raynor').resources?.crystal).toEqual({ available: 4, depletionExtra: 6 })
+    expect(playerOf(undefined, 'raynor').resources?.crystal).toEqual({
+      available: 4,
+      depletionExtra: 6,
+    })
   })
 
   it("the viewer's gas: 4 available (3 from the depleted card's untouched capacity, +1 permanent), 0 force-minable — its only gas card is FULLY_DEPLETED", () => {
-    expect(playerOf(undefined, 'raynor').resources?.gas).toEqual({ available: 4, depletionExtra: 0 })
+    expect(playerOf(undefined, 'raynor').resources?.gas).toEqual({
+      available: 4,
+      depletionExtra: 0,
+    })
   })
 
   it('an OPPONENT gets real numbers too — kerrigan owns no area cards, so exactly her two permanents (4 mineral / 2 gas) and nothing force-minable', () => {
@@ -91,7 +80,7 @@ describe('projectView — PlayerCard fields, orders remaining (iteration 16)', (
         pending,
         pendingPreemptiveActionChoices: [],
         pendingUnexpectedActionChoices: [],
-      ...BASE_RULESET_PLANNING,
+        ...BASE_RULESET_PLANNING,
       },
     ]
     return view
@@ -139,14 +128,13 @@ describe('projectView — PlayerCard fields, card counts (iteration 16)', () => 
     view.state.eventCards = [
       { key: 40, value: { id: 40, location: { '@kind': 'DrawnUnread', player: 'raynor' } } },
       { key: 41, value: { id: 41, location: { '@kind': 'Revealed', player: 'raynor' } } },
-      { key: 42, value: { id: 42, location: { '@kind': 'DrawnForImmediateExecution', player: 'raynor' } } },
-      // Neither of these is a card raynor is holding — one is played out, one is gone.
+      {
+        key: 42,
+        value: { id: 42, location: { '@kind': 'DrawnForImmediateExecution', player: 'raynor' } },
+      },
       { key: 43, value: { id: 43, location: { '@kind': 'InPlayArea', player: 'raynor' } } },
       { key: 44, value: { id: 44, location: { '@kind': 'Discarded' } } },
     ]
-    // The engine's sidecar would carry only the `DrawnUnread` one for him (1); the projection adds
-    // his two visible ones back, so his card says 3 — the same three cards an opponent's card would
-    // have reported for him.
     view.drawnEventCardCounts = [{ key: 'raynor', value: 1 }]
     expect(playerOf(view, 'raynor').eventCardsDrawn).toBe(3)
   })
@@ -162,7 +150,7 @@ describe('projectView — PlayerCard fields, workers / modules / buildings (iter
     expect(playerOf(undefined, 'kerrigan').workersAvailable).toBe(5)
   })
 
-  it("moduleCounts carries every module type, with a real per-type count — including one bought TWICE", () => {
+  it('moduleCounts carries every module type, with a real per-type count — including one bought TWICE', () => {
     expect(playerOf(undefined, 'raynor').moduleCounts).toEqual({
       SUPPLY: 1,
       RESEARCH_AND_DEVELOPMENT: 0,
@@ -184,13 +172,13 @@ describe('projectView — PlayerCard fields, workers / modules / buildings (iter
     })
   })
 
-  it('buildingLevels is the per-track map, with an unbuilt track ABSENT rather than 0 (BuildingLevels\' own contract)', () => {
+  it("buildingLevels is the per-track map, with an unbuilt track ABSENT rather than 0 (BuildingLevels' own contract)", () => {
     expect(playerOf(undefined, 'raynor').buildingLevels).toEqual({ FIRST: 1 })
     expect(playerOf(undefined, 'kerrigan').buildingLevels).toEqual({})
   })
 })
 
-describe('projectView — the local player\'s round resource tokens (RES-BW-105)', () => {
+describe("projectView — the local player's round resource tokens (RES-BW-105)", () => {
   it('maps Player.resourceTokens onto localPlayer.resourceTokens, MINERAL as crystal', () => {
     const view = sampleWireView()
     const raynor = view.state.players.find((e) => e.key === 'raynor')!.value

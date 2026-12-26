@@ -1,10 +1,9 @@
 /**
- * combatCardPreviewLayout.test — milestone G.5 (doc 10 §2.4). Pins the pure rect maths: total at
- * every tested viewport including a degenerate `0×0`, the two sides never cross the screen midline
- * (so they can never overlap each other), and neither ever overlaps the staging band's own vertical
+ * combatCardPreviewLayout.test — milestone G.5. Pins the pure rect maths: total at every tested
+ * viewport including a degenerate `0×0`, the two sides never cross the screen midline (so they
+ * can never overlap each other), and neither ever overlaps the staging band's own vertical
  * extent — derived LIVE from `combatPreviewBandBottomPx`, never a hardcoded literal, so a future
- * retune of `COMBAT_HEADER_H`/`COMBAT_STAGING_H` (A.4's file, frozen this wave per H7 but not
- * forever) can't silently desync this claim.
+ * retune of `COMBAT_HEADER_H`/`COMBAT_STAGING_H` can't silently desync this claim.
  */
 import { describe, expect, it } from 'vitest'
 import { combatCardPreviewRect, combatPreviewBandBottomPx } from './combatCardPreviewLayout'
@@ -78,11 +77,9 @@ describe('combatCardPreviewRect — left/right, per README D3`s fixed screen han
 
   it('the two sides never cross the screen midline on any viewport wide enough for the readable-width floor to fit (>= 448px)', () => {
     // Below ~448px wide, `PREVIEW_MIN_WIDTH_PX`'s readable-width floor (same floor
-    // `cardEnlargeAnchor.ts`'s `stagingBelowEnlargedRect` uses, with the same tradeoff) can force
-    // both sides wider than half the screen — a real, accepted degradation on a viewport far
-    // narrower than this desktop feature targets, not a claim this function makes. `320x240` is
-    // deliberately excluded from this one assertion for exactly that reason (see its own coverage
-    // in the "hugs the edge" tests above, which it still passes).
+    // `cardEnlargeAnchor.ts`'s `stagingBelowEnlargedRect` uses, with the same tradeoff) can
+    // force both sides wider than half the screen — a real, accepted degradation on a viewport
+    // far narrower than this desktop feature targets, not a claim this function makes.
     for (const [w, h] of VIEWPORTS) {
       if (w < 448) continue
       const opponent = combatCardPreviewRect('opponent', w, h)
@@ -94,15 +91,25 @@ describe('combatCardPreviewRect — left/right, per README D3`s fixed screen han
 
 describe('combatCardPreviewRect — beside the battle, or over it where there is no room', () => {
   it('sits below the unit panels on desktop', () => {
-    for (const [w, h] of [[1280, 720], [1920, 1080], [3840, 2160]] as const) {
+    for (const [w, h] of [
+      [1280, 720],
+      [1920, 1080],
+      [3840, 2160],
+    ] as const) {
       for (const side of ['viewer', 'opponent'] as const) {
-        expect(combatCardPreviewRect(side, w, h).top, `${side} ${w}x${h}`).toBeGreaterThan(combatPreviewBandBottomPx(h))
+        expect(combatCardPreviewRect(side, w, h).top, `${side} ${w}x${h}`).toBeGreaterThan(
+          combatPreviewBandBottomPx(h),
+        )
       }
     }
   })
 
   it('stays readable and fully on screen on a phone, over the panels', () => {
-    for (const [w, h] of [[667, 375], [844, 390], [932, 430]] as const) {
+    for (const [w, h] of [
+      [667, 375],
+      [844, 390],
+      [932, 430],
+    ] as const) {
       for (const side of ['viewer', 'opponent'] as const) {
         const rect = combatCardPreviewRect(side, w, h)
         expect(rect.width, `${side} ${w}x${h}`).toBeGreaterThanOrEqual(200)

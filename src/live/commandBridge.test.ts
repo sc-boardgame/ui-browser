@@ -1,6 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { withPayment } from 'sc-console/core'
-import type { Command, EventCardResolution, RedactedOrder, MapEntry, PlaceStartingForces, PlayerView as WirePlayerView, Rejection, ResourceCardId, SubmitResult, Upgrade, UnitId } from 'sc-console/core'
+import type {
+  Command,
+  EventCardResolution,
+  RedactedOrder,
+  MapEntry,
+  PlaceStartingForces,
+  PlayerView as WirePlayerView,
+  Rejection,
+  ResourceCardId,
+  SubmitResult,
+  Upgrade,
+  UnitId,
+} from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import { resetSubmitGuard } from './submitGuard'
@@ -54,9 +66,7 @@ import {
   withResolutionPayment,
   type SubmitSessionLike,
 } from './commandBridge'
-// [Iteration 7, Stream B, doc 04 §3 — milestone B.7] Own import line, own `describe` blocks at the
-// bottom of this file, added ADDITIVELY per this file's append-only rule while Stream C appends
-// its own tests concurrently. Nothing above this line is touched.
+// Nothing above this line is touched.
 import { matchPlaceZAxisRouteMajor, matchPlaceZAxisRouteMinor } from './commandBridge'
 import { EMPTY_PAYMENT, paymentOf } from 'sc-console/core'
 
@@ -82,7 +92,12 @@ function makeIndex(over: Partial<ProjectionIndex> = {}): ProjectionIndex {
   }
 }
 
-const order = (owner: string, index: number) => ({ owner, type: 'BUILD' as const, special: false, index })
+const order = (owner: string, index: number) => ({
+  owner,
+  type: 'BUILD' as const,
+  special: false,
+  index,
+})
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
@@ -94,53 +109,99 @@ describe('matchUnitDrop', () => {
       cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
       cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('ghost', 9), destAreaIndex: 1 }), // not in group
     ]
-    const m = matchUnitDrop(legal, index, { groupId: 'ug-tarsonis-a0-p1', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    const m = matchUnitDrop(legal, index, {
+      groupId: 'ug-tarsonis-a0-p1',
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+    })
     expect(m.candidates).toHaveLength(1)
     expect(m.needsConfirm).toBe(false)
   })
 
   it('is empty when the destination area does not match', () => {
-    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
-    const m = matchUnitDrop(legal, index, { groupId: 'ug-tarsonis-a0-p1', toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
+    const legal = [
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+    ]
+    const m = matchUnitDrop(legal, index, {
+      groupId: 'ug-tarsonis-a0-p1',
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 0,
+    })
     expect(m.candidates).toHaveLength(0)
   })
 
   it('does NOT match a MoveUnit when dropping on a DIFFERENT planet', () => {
-    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 0 })]
-    const m = matchUnitDrop(legal, index, { groupId: 'ug-tarsonis-a0-p1', toUiPlanetId: 'braken', toAreaIndex: 0 })
+    const legal = [
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 0 }),
+    ]
+    const m = matchUnitDrop(legal, index, {
+      groupId: 'ug-tarsonis-a0-p1',
+      toUiPlanetId: 'braken',
+      toAreaIndex: 0,
+    })
     expect(m.candidates).toHaveLength(0)
   })
 
   it('offers one TransportUnit per legal route reaching the drop planet (chooser case)', () => {
     const legal = [
-      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 0), route: 10, destAreaIndex: 0 }),
+      cmd({
+        '@type': 'TransportUnit',
+        player: 'p1',
+        unit: u('marine', 0),
+        route: 10,
+        destAreaIndex: 0,
+      }),
       // a second route to braken for the same unit/area → a second candidate
-      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 1), route: 10, destAreaIndex: 0 }),
+      cmd({
+        '@type': 'TransportUnit',
+        player: 'p1',
+        unit: u('marine', 1),
+        route: 10,
+        destAreaIndex: 0,
+      }),
       // a route that does NOT reach braken (goes to halcyon) → filtered out
-      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 0), route: 11, destAreaIndex: 0 }),
+      cmd({
+        '@type': 'TransportUnit',
+        player: 'p1',
+        unit: u('marine', 0),
+        route: 11,
+        destAreaIndex: 0,
+      }),
     ]
-    const m = matchUnitDrop(legal, index, { groupId: 'ug-tarsonis-a0-p1', toUiPlanetId: 'braken', toAreaIndex: 0 })
+    const m = matchUnitDrop(legal, index, {
+      groupId: 'ug-tarsonis-a0-p1',
+      toUiPlanetId: 'braken',
+      toAreaIndex: 0,
+    })
     expect(m.candidates).toHaveLength(2)
     expect(m.candidates.every((c) => c['@type'] === 'TransportUnit')).toBe(true)
   })
 
-  // sc-boardgame/ui-browser#36. A z-axis route's `uiRouteByRouteId` entry is the MAJOR end's snap
-  // id alone (`zaxis-<majorPlanet>-<d>`), so reading endpoints off it made the MINOR end
-  // unreachable: in the reported game Vyctor V is the minor end of BOTH its z-axis routes, so
-  // every drop there was filtered out and the gesture reported "no legal move for this unit" over
-  // a `TransportUnit` the server WAS offering. `layout.zAxisRoutes` carries both ends.
+  // sc-boardgame/ui-browser#36. `layout.zAxisRoutes` carries both ends.
   const zAxisIndex = makeIndex({
     uiRouteByRouteId: new Map<number, string>([[3, 'zaxis-tarsonis-D']]),
     layout: {
       zAxisRoutes: [
-        { id: 3, ends: [{ uiPlanetId: 'tarsonis', direction: 'D' }, { uiPlanetId: 'vyctorv', direction: 'R' }] },
+        {
+          id: 3,
+          ends: [
+            { uiPlanetId: 'tarsonis', direction: 'D' },
+            { uiPlanetId: 'vyctorv', direction: 'R' },
+          ],
+        },
       ],
     } as ProjectionIndex['layout'],
   })
 
   it('matches a TransportUnit onto the MINOR end of a z-axis route (#36)', () => {
     const legal = [
-      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 0), route: 3, destAreaIndex: 1 }),
+      cmd({
+        '@type': 'TransportUnit',
+        player: 'p1',
+        unit: u('marine', 0),
+        route: 3,
+        destAreaIndex: 1,
+      }),
     ]
     const m = matchUnitDrop(legal, zAxisIndex, {
       groupId: 'ug-tarsonis-a0-p1',
@@ -152,7 +213,13 @@ describe('matchUnitDrop', () => {
 
   it('still rejects a z-axis TransportUnit onto a planet that is neither of its ends (#36)', () => {
     const legal = [
-      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 0), route: 3, destAreaIndex: 1 }),
+      cmd({
+        '@type': 'TransportUnit',
+        player: 'p1',
+        unit: u('marine', 0),
+        route: 3,
+        destAreaIndex: 1,
+      }),
     ]
     const m = matchUnitDrop(legal, zAxisIndex, {
       groupId: 'ug-tarsonis-a0-p1',
@@ -163,12 +230,16 @@ describe('matchUnitDrop', () => {
   })
 
   it('is empty for an unknown group id', () => {
-    const m = matchUnitDrop([], index, { groupId: 'ug-nope-a0-p1', toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
+    const m = matchUnitDrop([], index, {
+      groupId: 'ug-nope-a0-p1',
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 0,
+    })
     expect(m.candidates).toHaveLength(0)
   })
 
-  // [Iter. 6, A1] memberIndex narrows the candidate set to the ONE dragged unit.
-  it('with a valid memberIndex, selects exactly the ONE dragged unit\'s MoveUnit — no chooser', () => {
+  // memberIndex narrows the candidate set to the ONE dragged unit.
+  it("with a valid memberIndex, selects exactly the ONE dragged unit's MoveUnit — no chooser", () => {
     const legal = [
       cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
       cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 1), destAreaIndex: 1 }),
@@ -185,8 +256,8 @@ describe('matchUnitDrop', () => {
     expect((m.candidates[0] as { unit: UnitId }).unit).toEqual(u('marine', 1))
   })
 
-  // Load-bearing (doc 02 §7 / doc 05 §2): a stale/out-of-range memberIndex must degrade to the
-  // pre-Iteration-6 whole-group chooser behaviour, never to a map where nothing can be dragged.
+  // Load-bearing: a stale/out-of-range memberIndex must degrade to the pre-Iteration-6
+  // whole-group chooser behaviour, never to a map where nothing can be dragged.
   it('with an OUT-OF-RANGE memberIndex, falls back to the whole group (the pre-Iteration-6 chooser)', () => {
     const legal = [
       cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
@@ -201,18 +272,34 @@ describe('matchUnitDrop', () => {
     expect(m.candidates).toHaveLength(2)
   })
 
-  // Pins doc 02 §2.4 case 1: a per-unit drag must still surface a genuine multi-route ambiguity
-  // for THAT unit — memberIndex narrows WHICH unit, not how many routes it might take.
   it('with memberIndex, still returns >1 candidate for a genuine multi-route transport (the legitimate chooser)', () => {
     const legal = [
-      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 0), route: 10, destAreaIndex: 0 }),
-      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 1), route: 10, destAreaIndex: 0 }), // other member, filtered out
+      cmd({
+        '@type': 'TransportUnit',
+        player: 'p1',
+        unit: u('marine', 0),
+        route: 10,
+        destAreaIndex: 0,
+      }),
+      cmd({
+        '@type': 'TransportUnit',
+        player: 'p1',
+        unit: u('marine', 1),
+        route: 10,
+        destAreaIndex: 0,
+      }), // other member, filtered out
     ]
     // Give unit marine-0 a SECOND route to braken, distinct from route 10, so memberIndex: 0
     // still has two legal routes for the SAME dragged unit.
     const legalWithSecondRoute = [
       ...legal,
-      cmd({ '@type': 'TransportUnit', player: 'p1', unit: u('marine', 0), route: 12, destAreaIndex: 0 }),
+      cmd({
+        '@type': 'TransportUnit',
+        player: 'p1',
+        unit: u('marine', 0),
+        route: 12,
+        destAreaIndex: 0,
+      }),
     ]
     const indexWithSecondRoute = makeIndex({
       uiRouteByRouteId: new Map<number, string>([
@@ -228,11 +315,17 @@ describe('matchUnitDrop', () => {
       memberIndex: 0,
     })
     expect(m.candidates).toHaveLength(2)
-    expect(m.candidates.every((c) => (c as { unit: UnitId }).unit.type === 'marine' && (c as { unit: UnitId }).unit.index === 0)).toBe(true)
+    expect(
+      m.candidates.every(
+        (c) =>
+          (c as { unit: UnitId }).unit.type === 'marine' &&
+          (c as { unit: UnitId }).unit.index === 0,
+      ),
+    ).toBe(true)
   })
 })
 
-// ── Retreat (Iteration 6, Stream B — docs .../iteration6/03-retreat-drag.md §2, doc 05 §2) ────
+// ── Retreat ──
 
 describe('matchRetreatDrop', () => {
   const index = makeIndex()
@@ -284,7 +377,7 @@ describe('matchRetreatDrop', () => {
   })
 
   // Pins §2.2: the dragged unit decides WHETHER the gesture means a retreat, never which units go.
-  it('yields no candidate when the dragged unit is absent from every candidate\'s units list', () => {
+  it("yields no candidate when the dragged unit is absent from every candidate's units list", () => {
     const legal = [retreat([u('marine', 1), u('marine', 2)], null, 1)]
     // marine 0 is not offered as retreat-eligible by the server — e.g. an opponent's token, or a
     // unit not in the battle.
@@ -308,13 +401,11 @@ describe('matchRetreatDrop', () => {
     expect(m.needsConfirm).toBe(true)
   })
 
-  // ── the load-bearing one (doc 03 §2.3, named in doc 05 §2) ──────────────────────────────────
-  //
+  // ── the load-bearing one ──
   // The engine enumerates `combinations(ownUnits, requiredCount) × destinations`
   // (`LegalCommandGenerator.java:1612-1663`). This reproduces the doc's exact worked example: 5
   // units owing a 2-unit retreat over 3 destinations = C(5,2) × 3 = 30 legal `Retreat`s, all the
-  // same `@type`, differing only in `units` and the destination. It never fires in a small
-  // fixture, which is precisely why it is written by hand here.
+  // same `@type`, differing only in `units` and the destination.
   describe('the candidate collapse', () => {
     const units = [0, 1, 2, 3, 4].map((i) => u('marine', i))
     /** All C(5,2) = 10 two-unit subsets, in a stable order. */
@@ -323,9 +414,11 @@ describe('matchRetreatDrop', () => {
       for (let b = a + 1; b < units.length; b++) pairs.push([units[a]!, units[b]!])
     }
 
-    /** Three DISTINCT destinations for the same drop, deliberately mixing a same-planet retreat
-     *  with two genuinely NUMERIC routes — doc 05 §6 predicts the subtle bug here is a `route`
-     *  compared/keyed as an object rather than a scalar, so a string stand-in would not catch it. */
+    /**
+     * Three DISTINCT destinations for the same drop, deliberately mixing a same-planet retreat
+     * with two genuinely NUMERIC routes — doc 05 §6 predicts the subtle bug here is a `route`
+     * compared/keyed as an object rather than a scalar, so a string stand-in would not catch it.
+     */
     const destinations: { route: number | null; destAreaIndex: number }[] = [
       { route: null, destAreaIndex: 1 }, // same-planet, area 1
       { route: 10, destAreaIndex: 1 }, // across route-tarsonis-braken into area 1
@@ -366,7 +459,10 @@ describe('matchRetreatDrop', () => {
         toAreaIndex: 1,
       })
       // The first same-planet candidate built above is the first PAIR, [marine 0, marine 1].
-      expect((m.candidates[0] as { units: UnitId[] }).units).toEqual([u('marine', 0), u('marine', 1)])
+      expect((m.candidates[0] as { units: UnitId[] }).units).toEqual([
+        u('marine', 0),
+        u('marine', 1),
+      ])
     })
 
     it('collapses per (route, destArea) — two areas on the same route stay two rows', () => {
@@ -409,11 +505,13 @@ describe('matchRetreatDrop', () => {
   })
 })
 
-// ── Stream C: UseRecall / LiftBase (Iteration 6, doc `.../iteration6/04-other-movers.md`) ────
+// ── Stream C: UseRecall / LiftBase ──
 
 describe('matchRecallDrop', () => {
   function wireViewWithMobilizeFrame(planet: string | undefined): WirePlayerView {
-    const stack = planet ? [{ '@kind': 'MobilizeFrame', order: order('p1', 0), planet, recallUsed: false }] : []
+    const stack = planet
+      ? [{ '@kind': 'MobilizeFrame', order: order('p1', 0), planet, recallUsed: false }]
+      : []
     return { state: { flow: { stack } } } as unknown as WirePlayerView
   }
 
@@ -423,7 +521,11 @@ describe('matchRecallDrop', () => {
   it('matches a UseRecall for the dragged unit + area on the active MobilizeFrame planet', () => {
     const wire = wireViewWithMobilizeFrame('tarsonis')
     const legal = [recall(u('marine', 0), 1), recall(u('ghost', 0), 1)]
-    const m = matchRecallDrop(legal, wire, { draggedUnit: u('marine', 0), toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    const m = matchRecallDrop(legal, wire, {
+      draggedUnit: u('marine', 0),
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+    })
     expect(m.candidates).toHaveLength(1)
     expect(m.candidates[0]).toBe(legal[0]) // same object identity — no reconstruction
   })
@@ -431,38 +533,53 @@ describe('matchRecallDrop', () => {
   it('is empty when dropped on a planet other than the active MobilizeFrame planet (§2 false-positive guard)', () => {
     const wire = wireViewWithMobilizeFrame('tarsonis')
     const legal = [recall(u('marine', 0), 0)]
-    const m = matchRecallDrop(legal, wire, { draggedUnit: u('marine', 0), toUiPlanetId: 'braken', toAreaIndex: 0 })
+    const m = matchRecallDrop(legal, wire, {
+      draggedUnit: u('marine', 0),
+      toUiPlanetId: 'braken',
+      toAreaIndex: 0,
+    })
     expect(m.candidates).toHaveLength(0)
   })
 
   it('is empty when there is no open MobilizeFrame', () => {
     const wire = wireViewWithMobilizeFrame(undefined)
     const legal = [recall(u('marine', 0), 0)]
-    const m = matchRecallDrop(legal, wire, { draggedUnit: u('marine', 0), toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
+    const m = matchRecallDrop(legal, wire, {
+      draggedUnit: u('marine', 0),
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 0,
+    })
     expect(m.candidates).toHaveLength(0)
   })
 
   it('is empty when the drag names no unit', () => {
     const wire = wireViewWithMobilizeFrame('tarsonis')
     const legal = [recall(u('marine', 0), 1)]
-    const m = matchRecallDrop(legal, wire, { draggedUnit: undefined, toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    const m = matchRecallDrop(legal, wire, {
+      draggedUnit: undefined,
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+    })
     expect(m.candidates).toHaveLength(0)
   })
 
   it('is empty when the area does not match', () => {
     const wire = wireViewWithMobilizeFrame('tarsonis')
     const legal = [recall(u('marine', 0), 0)]
-    const m = matchRecallDrop(legal, wire, { draggedUnit: u('marine', 0), toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    const m = matchRecallDrop(legal, wire, {
+      draggedUnit: u('marine', 0),
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+    })
     expect(m.candidates).toHaveLength(0)
   })
 
-  // doc 04 §2 / doc 05 §2's named risk: `UseRecall`'s fields are byte-identical to `MoveUnit`'s,
-  // which tempts a same-planet-as-source gate like `matchUnitDrop`'s. `matchRecallDrop`'s own
-  // signature carries NO source-planet field at all — unlike `matchUnitDrop`, which derives one
-  // from the dragged group via `sourceUiPlanetOf` — so a unit whose GROUP sits on one planet still
-  // matches a Recall legally offered for a drop on a completely different planet: exactly the
-  // "recall from across the galaxy" case a same-planet gate would silently have excluded.
-  it('matches a unit recalled onto a planet DIFFERENT from its own group\'s planet — the case matchUnitDrop would drop (§2.1)', () => {
+  // `matchRecallDrop`'s own signature carries NO source-planet field at all — unlike
+  // `matchUnitDrop`, which derives one from the dragged group via `sourceUiPlanetOf` — so a unit
+  // whose GROUP sits on one planet still matches a Recall legally offered for a drop on a
+  // completely different planet: exactly the "recall from across the galaxy" case a same-planet
+  // gate would silently have excluded.
+  it("matches a unit recalled onto a planet DIFFERENT from its own group's planet — the case matchUnitDrop would drop (§2.1)", () => {
     const index = makeIndex() // 'ug-tarsonis-a0-p1' → [marine 0, marine 1], i.e. the group is on tarsonis
     const wire = wireViewWithMobilizeFrame('braken') // the active MobilizeFrame's planet — NOT tarsonis
     const legal = [recall(u('marine', 0), 2)]
@@ -498,12 +615,20 @@ describe('matchRecallDrop', () => {
 
 describe('matchLiftBase', () => {
   function wireViewWithMobilizeFrame(planet: string | undefined): WirePlayerView {
-    const stack = planet ? [{ '@kind': 'MobilizeFrame', order: order('p1', 0), planet, recallUsed: false }] : []
+    const stack = planet
+      ? [{ '@kind': 'MobilizeFrame', order: order('p1', 0), planet, recallUsed: false }]
+      : []
     return { state: { flow: { stack } } } as unknown as WirePlayerView
   }
 
   const liftBase = (destAreaIndex: number) =>
-    cmd({ '@type': 'LiftBase', player: 'p1', order: order('p1', 0), base: { owner: 'p1', index: 0 }, destAreaIndex })
+    cmd({
+      '@type': 'LiftBase',
+      player: 'p1',
+      order: order('p1', 0),
+      base: { owner: 'p1', index: 0 },
+      destAreaIndex,
+    })
 
   it('matches the legal LiftBase for the area on the active MobilizeFrame planet', () => {
     const wire = wireViewWithMobilizeFrame('tarsonis')
@@ -592,9 +717,7 @@ describe('matchPlaceOrder', () => {
   })
 })
 
-// p1 owns the TOP token on braken + pridewater; on tarsonis p1 is BLOCKED (p2 sits on top). Kept
-// for `viewerOwnsTopOrder`, which is still used by `orderStackActionable`'s post-reveal follow-up
-// branch (see that function's own doc comment) — just no longer by `matchRevealOrder` itself.
+// p1 owns the TOP token on braken + pridewater; on tarsonis p1 is BLOCKED (p2 sits on top).
 const revealStacks: MapEntry<string, RedactedOrder[]>[] = [
   { key: 'braken', value: [{ owner: 'p1' }] },
   { key: 'tarsonis', value: [{ owner: 'p1' }, { owner: 'p2' }] },
@@ -615,14 +738,17 @@ describe('viewerOwnsTopOrder', () => {
 
   it('is false for an unknown or empty stack', () => {
     expect(viewerOwnsTopOrder(wireView, 'halcyon')).toBe(false)
-    const empty = { player: 'p1', orderStacks: [{ key: 'braken', value: [] }] } as unknown as WirePlayerView
+    const empty = {
+      player: 'p1',
+      orderStacks: [{ key: 'braken', value: [] }],
+    } as unknown as WirePlayerView
     expect(viewerOwnsTopOrder(empty, 'braken')).toBe(false)
   })
 })
 
-// Engine commit bf6039b (doc .../iteration5/07 §B2): `RevealOrder` now names only the (public)
-// `planet` — no `order`/`OrderId` field at all — so a fixture candidate carries `planet` and
-// nothing that could identify the face-down order's type.
+// Engine commit bf6039b: `RevealOrder` now names only the (public) `planet` — no
+// `order`/`OrderId` field at all — so a fixture candidate carries `planet` and nothing that
+// could identify the face-down order's type.
 const reveal = (owner: string, planet: string): Command =>
   ({ '@type': 'RevealOrder', player: owner, planet }) as unknown as Command
 
@@ -660,9 +786,7 @@ describe('matchRevealOrder', () => {
     expect(m.candidates[0]).toBe(legal[0])
   })
 
-  // PLAN-BG-060: a face-down order's TYPE stays hidden until it flips. `RevealOrder` no longer has
-  // an `order`/`OrderId` field to leak it through in the first place — pin that shape so a later
-  // reader doesn't "helpfully" add a type/order field back onto the command or its fixture.
+  // PLAN-BG-060: a face-down order's TYPE stays hidden until it flips.
   it('never carries the order’s type — RevealOrder only ever names player + planet', () => {
     const m = matchRevealOrder(legal, { uiPlanetId: 'braken' })
     expect(m.candidates).toHaveLength(1)
@@ -742,9 +866,9 @@ describe('matchPlaceBase / matchDeclineBase', () => {
   })
 })
 
-// [Iter. 6, Stream F, doc 08 §2/§6] The three `matchDestroy*` matchers: a plain `idKey` equality
-// filter over `legal`, never an ownership comparison — see the "no ownerId ===" review check
-// this block pins alongside the functional cases.
+// The three `matchDestroy*` matchers: a plain `idKey` equality filter over `legal`, never an
+// ownership comparison — see the "no ownerId ===" review check this block pins alongside the
+// functional cases.
 describe('matchDestroyUnit / matchDestroyBase / matchDestroyTransport', () => {
   it('matchDestroyUnit selects the legal DestroyUnit naming exactly this unit, needsConfirm false', () => {
     const legal = [
@@ -752,7 +876,9 @@ describe('matchDestroyUnit / matchDestroyBase / matchDestroyTransport', () => {
       cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 1) }),
     ]
     const m = matchDestroyUnit(legal, u('marine', 0))
-    expect(m.candidates).toEqual([cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 0) })])
+    expect(m.candidates).toEqual([
+      cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 0) }),
+    ])
     expect(m.needsConfirm).toBe(false)
   })
 
@@ -776,7 +902,9 @@ describe('matchDestroyUnit / matchDestroyBase / matchDestroyTransport', () => {
       cmd({ '@type': 'DestroyTransport', player: 'kerrigan', transport: otherTransport }),
     ]
     const m = matchDestroyTransport(legal, transport)
-    expect(m.candidates).toEqual([cmd({ '@type': 'DestroyTransport', player: 'raynor', transport })])
+    expect(m.candidates).toEqual([
+      cmd({ '@type': 'DestroyTransport', player: 'raynor', transport }),
+    ])
     expect(m.needsConfirm).toBe(false)
   })
 
@@ -787,20 +915,15 @@ describe('matchDestroyUnit / matchDestroyBase / matchDestroyTransport', () => {
     expect(matchDestroyTransport([], { owner: 'raynor', index: 0 }).candidates).toHaveLength(0)
   })
 
-  // doc 08 §6's negative case: "Nothing offers a destroy during a battle
-  // (CannotDestroyDuringBattle)." The matcher never evaluates the rule itself — it comes for free
-  // from `legal` simply not containing the command while a BattleFrame is open. Simulated here by
-  // a `legal` set that (as the real engine would produce mid-battle) omits the player's own
-  // DestroyUnit even though the SAME unit is named by an unrelated legal command — proving the
-  // matcher doesn't fall back to any other signal (e.g. mere unit existence) to manufacture one.
+  // The matcher never evaluates the rule itself — it comes for free from `legal` simply not
+  // containing the command while a BattleFrame is open.
   it('offers nothing for a unit mid-battle — legal simply omits its DestroyUnit (CannotDestroyDuringBattle)', () => {
-    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    const legal = [
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+    ]
     expect(matchDestroyUnit(legal, u('marine', 0)).candidates).toHaveLength(0)
   })
 
-  // doc 08 §2: a presence check, never an ownership comparison — an opponent's unit with no
-  // matching legal command offers nothing, exactly like the battle case; there is no separate
-  // "is it mine" branch to test because none exists in the implementation.
   it('offers nothing for an entity legal simply never names (no ownership check anywhere)', () => {
     const legal = [cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 0) })]
     expect(matchDestroyUnit(legal, u('ghost', 9)).candidates).toHaveLength(0)
@@ -810,7 +933,18 @@ describe('matchDestroyUnit / matchDestroyBase / matchDestroyTransport', () => {
 describe('matchBuildUnitDrop', () => {
   function wireViewWithBuildFrame(planet: string | undefined): WirePlayerView {
     const stack = planet
-      ? [{ '@kind': 'BuildFrame', step: 'UNITS', order: order('p1', 0), planet, unitsBuilt: 0, baseBuilt: false, buildingPurchased: false, modulePurchased: false }]
+      ? [
+          {
+            '@kind': 'BuildFrame',
+            step: 'UNITS',
+            order: order('p1', 0),
+            planet,
+            unitsBuilt: 0,
+            baseBuilt: false,
+            buildingPurchased: false,
+            modulePurchased: false,
+          },
+        ]
       : []
     return { state: { flow: { stack } } } as unknown as WirePlayerView
   }
@@ -818,40 +952,90 @@ describe('matchBuildUnitDrop', () => {
   it('matches a BuildUnit for the unit type + area on the active BuildFrame planet', () => {
     const wire = wireViewWithBuildFrame('tarsonis')
     const legal = [
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT }),
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'ghost', areaIndex: 1, payment: EMPTY_PAYMENT }),
+      cmd({
+        '@type': 'BuildUnit',
+        player: 'p1',
+        unit: 'marine',
+        areaIndex: 1,
+        payment: EMPTY_PAYMENT,
+      }),
+      cmd({
+        '@type': 'BuildUnit',
+        player: 'p1',
+        unit: 'ghost',
+        areaIndex: 1,
+        payment: EMPTY_PAYMENT,
+      }),
     ]
-    const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    const m = matchBuildUnitDrop(legal, wire, {
+      unitDefId: 'marine',
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+    })
     expect(m.candidates).toHaveLength(1)
     expect(m.needsConfirm).toBe(true)
   })
 
   it('is empty when dropped on a planet other than the active BuildFrame planet (false-positive guard)', () => {
     const wire = wireViewWithBuildFrame('tarsonis')
-    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT })]
-    const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'braken', toAreaIndex: 0 })
+    const legal = [
+      cmd({
+        '@type': 'BuildUnit',
+        player: 'p1',
+        unit: 'marine',
+        areaIndex: 0,
+        payment: EMPTY_PAYMENT,
+      }),
+    ]
+    const m = matchBuildUnitDrop(legal, wire, {
+      unitDefId: 'marine',
+      toUiPlanetId: 'braken',
+      toAreaIndex: 0,
+    })
     expect(m.candidates).toHaveLength(0)
   })
 
   it('is empty when there is no open BuildFrame', () => {
     const wire = wireViewWithBuildFrame(undefined)
-    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT })]
-    const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
+    const legal = [
+      cmd({
+        '@type': 'BuildUnit',
+        player: 'p1',
+        unit: 'marine',
+        areaIndex: 0,
+        payment: EMPTY_PAYMENT,
+      }),
+    ]
+    const m = matchBuildUnitDrop(legal, wire, {
+      unitDefId: 'marine',
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 0,
+    })
     expect(m.candidates).toHaveLength(0)
   })
 
   it('is empty when the area does not match', () => {
     const wire = wireViewWithBuildFrame('tarsonis')
-    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT })]
-    const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    const legal = [
+      cmd({
+        '@type': 'BuildUnit',
+        player: 'p1',
+        unit: 'marine',
+        areaIndex: 0,
+        payment: EMPTY_PAYMENT,
+      }),
+    ]
+    const m = matchBuildUnitDrop(legal, wire, {
+      unitDefId: 'marine',
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+    })
     expect(m.candidates).toHaveLength(0)
   })
 
-  // M10.1: `BuildUnit` gained a server-prefilled `destroys: UnitId[]` field (empty for an
-  // ordinary unit, a canonical tech-required-unit destroy set for e.g. Archon/Guardian). The
-  // matcher filters structurally on `unit`/`areaIndex` and must return the server-offered
+  // The matcher filters structurally on `unit`/`areaIndex` and must return the server-offered
   // candidate object VERBATIM — never reconstruct it and drop the field.
-  it('carries a tech-required unit BuildUnit candidate\'s destroys set through unmodified', () => {
+  it("carries a tech-required unit BuildUnit candidate's destroys set through unmodified", () => {
     const wire = wireViewWithBuildFrame('tarsonis')
     const offered = cmd({
       '@type': 'BuildUnit',
@@ -862,7 +1046,11 @@ describe('matchBuildUnitDrop', () => {
       destroys: [u('high-templar', 0), u('high-templar', 1)],
     })
     const legal = [offered]
-    const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'archon', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    const m = matchBuildUnitDrop(legal, wire, {
+      unitDefId: 'archon',
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+    })
     expect(m.candidates).toHaveLength(1)
     expect(m.candidates[0]).toBe(offered) // same object identity — no reconstruction
     expect((m.candidates[0] as unknown as { destroys: unknown }).destroys).toEqual([
@@ -871,20 +1059,31 @@ describe('matchBuildUnitDrop', () => {
     ])
   })
 
-  it('leaves an ordinary unit\'s empty destroys set intact', () => {
+  it("leaves an ordinary unit's empty destroys set intact", () => {
     const wire = wireViewWithBuildFrame('tarsonis')
-    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT, destroys: [] })
+    const offered = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 0,
+      payment: EMPTY_PAYMENT,
+      destroys: [],
+    })
     const legal = [offered]
-    const m = matchBuildUnitDrop(legal, wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 0 })
+    const m = matchBuildUnitDrop(legal, wire, {
+      unitDefId: 'marine',
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 0,
+    })
     expect(m.candidates).toEqual([offered])
     expect((m.candidates[0] as unknown as { destroys: unknown[] }).destroys).toEqual([])
   })
 
-  // sc-boardgame/ui-browser#9 verification: this matcher is purely structural (unit/area/planet) —
-  // it must never read `payment`/`useSpecialDiscount` at all, so a genuinely EMPTY payment (the
-  // SPO-BG-060 fully-discounted case) matches exactly the same as any other candidate, and BOTH a
-  // discounted and non-discounted candidate for the same unit+area are returned together (never
-  // silently deduped or filtered by payment shape).
+  // sc-boardgame/ui-browser#9 verification: this matcher is purely structural (unit/area/planet)
+  // — it must never read `payment`/`useSpecialDiscount` at all, so a genuinely EMPTY payment
+  // (the SPO-BG-060 fully-discounted case) matches exactly the same as any other candidate, and
+  // BOTH a discounted and non-discounted candidate for the same unit+area are returned together
+  // (never silently deduped or filtered by payment shape).
   it('matches a candidate with an EMPTY payment and useSpecialDiscount:true identically to an ordinary one (issue #9)', () => {
     const wire = wireViewWithBuildFrame('tarsonis')
     const discounted = cmd({
@@ -896,16 +1095,40 @@ describe('matchBuildUnitDrop', () => {
       destroys: [],
       useSpecialDiscount: true,
     })
-    const m = matchBuildUnitDrop([discounted], wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    const m = matchBuildUnitDrop([discounted], wire, {
+      unitDefId: 'marine',
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+    })
     expect(m.candidates).toEqual([discounted])
     expect(m.needsConfirm).toBe(true)
   })
 
   it('returns BOTH a discounted and non-discounted candidate for the same unit+area together (never deduped)', () => {
     const wire = wireViewWithBuildFrame('tarsonis')
-    const plain = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: false })
-    const discounted = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: true })
-    const m = matchBuildUnitDrop([plain, discounted], wire, { unitDefId: 'marine', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
+    const plain = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 1,
+      payment: EMPTY_PAYMENT,
+      destroys: [],
+      useSpecialDiscount: false,
+    })
+    const discounted = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 1,
+      payment: EMPTY_PAYMENT,
+      destroys: [],
+      useSpecialDiscount: true,
+    })
+    const m = matchBuildUnitDrop([plain, discounted], wire, {
+      unitDefId: 'marine',
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 1,
+    })
     expect(m.candidates).toEqual([plain, discounted])
   })
 })
@@ -913,9 +1136,27 @@ describe('matchBuildUnitDrop', () => {
 describe('buildableUnitDefIds', () => {
   it('collects unit types with at least one legal BuildUnit', () => {
     const legal = [
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT }),
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT }),
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'ghost', areaIndex: 0, payment: EMPTY_PAYMENT }),
+      cmd({
+        '@type': 'BuildUnit',
+        player: 'p1',
+        unit: 'marine',
+        areaIndex: 0,
+        payment: EMPTY_PAYMENT,
+      }),
+      cmd({
+        '@type': 'BuildUnit',
+        player: 'p1',
+        unit: 'marine',
+        areaIndex: 1,
+        payment: EMPTY_PAYMENT,
+      }),
+      cmd({
+        '@type': 'BuildUnit',
+        player: 'p1',
+        unit: 'ghost',
+        areaIndex: 0,
+        payment: EMPTY_PAYMENT,
+      }),
       cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
     ]
     expect(buildableUnitDefIds(legal)).toEqual(new Set(['marine', 'ghost']))
@@ -931,7 +1172,14 @@ describe('buildableUnitDefIds', () => {
   // discount item must present as buildable, never inert.
   it('a candidate with an EMPTY payment (fully discounted) still marks the unit buildable (issue #9)', () => {
     const legal = [
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: true }),
+      cmd({
+        '@type': 'BuildUnit',
+        player: 'p1',
+        unit: 'marine',
+        areaIndex: 1,
+        payment: EMPTY_PAYMENT,
+        useSpecialDiscount: true,
+      }),
     ]
     expect(buildableUnitDefIds(legal)).toEqual(new Set(['marine']))
   })
@@ -949,17 +1197,25 @@ describe('commandTypeNeedsConfirm', () => {
 describe('submitDirect', () => {
   const command = cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })
   const rejection = { '@kind': 'NotYourTurn', rule: 'R-TURN-1' } as unknown as Rejection
-  const fake = (behavior: () => Promise<SubmitResult>): SubmitSessionLike => ({ submit: () => behavior() })
+  const fake = (behavior: () => Promise<SubmitResult>): SubmitSessionLike => ({
+    submit: () => behavior(),
+  })
 
   beforeEach(resetSubmitGuard)
 
   it('classifies an accepted submit as ok', async () => {
-    const out = await submitDirect(fake(async () => ({ ok: true, events: [] })), command)
+    const out = await submitDirect(
+      fake(async () => ({ ok: true, events: [] })),
+      command,
+    )
     expect(out.kind).toBe('ok')
   })
 
   it('classifies a rejection, carrying the rejection through', async () => {
-    const out = await submitDirect(fake(async () => ({ ok: false, rejection })), command)
+    const out = await submitDirect(
+      fake(async () => ({ ok: false, rejection })),
+      command,
+    )
     expect(out.kind).toBe('rejected')
     if (out.kind !== 'rejected') throw new Error('expected rejected')
     expect(out.rejection['@kind']).toBe('NotYourTurn')
@@ -978,15 +1234,18 @@ describe('submitDirect', () => {
   })
 })
 
-// ── Iteration 4, item 5 (doc .../iteration4/04 §5.2) ─────────────────────────────────────────
-//
+// ── item 5 ──
 // The "select, never construct" proof for the ONE gesture that edits an offered command outside
-// the console's payment editor. `submitBuildPlacement` substitutes exactly one field, using core's
-// own pure `withPayment` — so the command that reaches the wire must differ from the candidate the
-// server offered in `payment` AND NOTHING ELSE.
+// the console's payment editor. `submitBuildPlacement` substitutes exactly one field, using
+// core's own pure `withPayment` — so the command that reaches the wire must differ from the
+// candidate the server offered in `payment` AND NOTHING ELSE.
 
 describe('withPayment substitution keeps the SELECTED command (no construction)', () => {
-  const AREA_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
+  const AREA_CARD: ResourceCardId = {
+    '@kind': 'AreaResourceCardId',
+    planet: 'tarsonis',
+    areaIndex: 0,
+  }
 
   function buildFrameView(planet: string): WirePlayerView {
     const frame = {
@@ -1033,9 +1292,13 @@ describe('withPayment substitution keeps the SELECTED command (no construction)'
     expect(edited.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 2 }]))
   })
 
-  it('carries every server-prefilled field through verbatim (e.g. a tech unit\'s destroys set)', () => {
+  it("carries every server-prefilled field through verbatim (e.g. a tech unit's destroys set)", () => {
     const offered = offeredBuildUnit()
-    const edited = withPayment(offered, EMPTY_PAYMENT) as unknown as { destroys: unknown; unit: string; areaIndex: number }
+    const edited = withPayment(offered, EMPTY_PAYMENT) as unknown as {
+      destroys: unknown
+      unit: string
+      areaIndex: number
+    }
     // Same reference, not a copy: nothing about the destroy set is re-derived client-side.
     expect(edited.destroys).toBe((offered as unknown as { destroys: unknown }).destroys)
     expect(edited.unit).toBe('archon')
@@ -1050,17 +1313,23 @@ describe('withPayment substitution keeps the SELECTED command (no construction)'
   })
 })
 
-// ── Iteration 4 follow-up (doc 04 §8): BuildWorkers / BuildTransport ────────────────────────────
-//
+// ── BuildWorkers / BuildTransport ──
 // Neither matcher takes a location gesture — `matchBuildWorkers` needs only the legal set (a
 // parked worker's release rule is a DOM-rect check, not a scene resolve, so there is no
-// (uiPlanetId, areaIndex) to filter on); `matchBuildTransport` takes the wire `RouteId` the caller
-// already resolved (`live/buildDrop.ts`'s `resolveTransportPlacementTarget` + `routeIdByUiRoute`).
+// (uiPlanetId, areaIndex) to filter on); `matchBuildTransport` takes the wire `RouteId` the
+// caller already resolved (`live/buildDrop.ts`'s `resolveTransportPlacementTarget` +
+// `routeIdByUiRoute`).
 
 describe('matchBuildWorkers', () => {
   it('matches the legal BuildWorkers for the open order', () => {
     const legal = [
-      cmd({ '@type': 'BuildWorkers', player: 'p1', order: order('p1', 0), count: 1, payment: EMPTY_PAYMENT }),
+      cmd({
+        '@type': 'BuildWorkers',
+        player: 'p1',
+        order: order('p1', 0),
+        count: 1,
+        payment: EMPTY_PAYMENT,
+      }),
       cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
     ]
     const m = matchBuildWorkers(legal)
@@ -1070,7 +1339,9 @@ describe('matchBuildWorkers', () => {
   })
 
   it('is empty when no legal BuildWorkers exists', () => {
-    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    const legal = [
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+    ]
     expect(matchBuildWorkers(legal).candidates).toEqual([])
   })
 
@@ -1081,34 +1352,70 @@ describe('matchBuildWorkers', () => {
 
 describe('matchBuildTransport', () => {
   it('matches the legal BuildTransport for the given route only', () => {
-    const onRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 10, payment: EMPTY_PAYMENT })
-    const otherRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 11, payment: EMPTY_PAYMENT })
+    const onRoute = cmd({
+      '@type': 'BuildTransport',
+      player: 'p1',
+      order: order('p1', 0),
+      route: 10,
+      payment: EMPTY_PAYMENT,
+    })
+    const otherRoute = cmd({
+      '@type': 'BuildTransport',
+      player: 'p1',
+      order: order('p1', 0),
+      route: 11,
+      payment: EMPTY_PAYMENT,
+    })
     const m = matchBuildTransport([onRoute, otherRoute], { route: 10 })
     expect(m.candidates).toEqual([onRoute])
     expect(m.needsConfirm).toBe(true)
   })
 
   it('is empty when no BuildTransport targets that route', () => {
-    const otherRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 11, payment: EMPTY_PAYMENT })
+    const otherRoute = cmd({
+      '@type': 'BuildTransport',
+      player: 'p1',
+      order: order('p1', 0),
+      route: 11,
+      payment: EMPTY_PAYMENT,
+    })
     expect(matchBuildTransport([otherRoute], { route: 10 }).candidates).toEqual([])
   })
 
   it('ignores other command types entirely', () => {
-    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT })]
+    const legal = [
+      cmd({
+        '@type': 'BuildUnit',
+        player: 'p1',
+        unit: 'marine',
+        areaIndex: 0,
+        payment: EMPTY_PAYMENT,
+      }),
+    ]
     expect(matchBuildTransport(legal, { route: 10 }).candidates).toEqual([])
   })
 })
 
 describe('buildableWorkersNow', () => {
   it('true when at least one legal BuildWorkers exists', () => {
-    const legal = [cmd({ '@type': 'BuildWorkers', player: 'p1', order: order('p1', 0), count: 1, payment: EMPTY_PAYMENT })]
+    const legal = [
+      cmd({
+        '@type': 'BuildWorkers',
+        player: 'p1',
+        order: order('p1', 0),
+        count: 1,
+        payment: EMPTY_PAYMENT,
+      }),
+    ]
     expect(buildableWorkersNow(legal)).toBe(true)
   })
 
   it('false when none exists', () => {
-    expect(buildableWorkersNow([cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })])).toBe(
-      false,
-    )
+    expect(
+      buildableWorkersNow([
+        cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+      ]),
+    ).toBe(false)
     expect(buildableWorkersNow([])).toBe(false)
   })
 })
@@ -1116,8 +1423,20 @@ describe('buildableWorkersNow', () => {
 describe('buildableTransportRoutesNow', () => {
   it('collects every route with a legal BuildTransport', () => {
     const legal = [
-      cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 10, payment: EMPTY_PAYMENT }),
-      cmd({ '@type': 'BuildTransport', player: 'p1', order: order('p1', 0), route: 11, payment: EMPTY_PAYMENT }),
+      cmd({
+        '@type': 'BuildTransport',
+        player: 'p1',
+        order: order('p1', 0),
+        route: 10,
+        payment: EMPTY_PAYMENT,
+      }),
+      cmd({
+        '@type': 'BuildTransport',
+        player: 'p1',
+        order: order('p1', 0),
+        route: 11,
+        payment: EMPTY_PAYMENT,
+      }),
       cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
     ]
     expect(buildableTransportRoutesNow(legal)).toEqual(new Set([10, 11]))
@@ -1128,15 +1447,16 @@ describe('buildableTransportRoutesNow', () => {
   })
 })
 
-// Iteration 5, doc 09 §2 — the Build overlay's Next-step button. Presence-only, like every other
-// matcher in this file: no field of `PassBuildStep` is inspected beyond `@type`, so a fixture
-// candidate is returned VERBATIM (asserted via `toBe`, not `toEqual`) — proving the matcher never
-// reconstructs the command (doc 09 §7's whole point: a field the server adds/removes later, e.g.
-// M10.4's `useSpecialDiscount`, can never desync a matcher that only ever selects).
+// Presence-only, like every other matcher in this file: no field of `PassBuildStep` is inspected
+// beyond `@type`, so a fixture candidate is returned VERBATIM (asserted via `toBe`, not
+// `toEqual`) — proving the matcher never reconstructs the command.
 describe('matchPassBuildStep', () => {
   it('matches the legal PassBuildStep for the open order', () => {
     const offered = cmd({ '@type': 'PassBuildStep', player: 'p1', order: order('p1', 0) })
-    const legal = [offered, cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    const legal = [
+      offered,
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+    ]
     const m = matchPassBuildStep(legal)
     expect(m.candidates).toHaveLength(1)
     expect(m.candidates[0]).toBe(offered) // same object identity — no reconstruction
@@ -1144,7 +1464,9 @@ describe('matchPassBuildStep', () => {
   })
 
   it('is empty when no legal PassBuildStep exists (not your turn / no open BuildFrame)', () => {
-    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    const legal = [
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+    ]
     expect(matchPassBuildStep(legal).candidates).toEqual([])
   })
 
@@ -1153,18 +1475,24 @@ describe('matchPassBuildStep', () => {
   })
 })
 
-// ── Regrouping: Industrial Strategy payment (Iteration 6, Stream I-a, doc
-//    `.../iteration6/11-strategy-payment.md` §2/§4/§6) ───────────────────────────────────────
-//
+// ── Regrouping: Industrial Strategy payment ──
 // Both matchers are presence-only, exactly like `matchPassBuildStep`/`matchBuildWorkers` above —
-// no gesture shape, no selection logic. `matchUseIndustrialStrategy`'s single candidate is asserted
-// via `toBe` (same object identity), pinning that it SELECTS the server's offer rather than
-// reconstructing it.
+// no gesture shape, no selection logic. `matchUseIndustrialStrategy`'s single candidate is
+// asserted via `toBe` (same object identity), pinning that it SELECTS the server's offer rather
+// than reconstructing it.
 
 describe('matchUseIndustrialStrategy', () => {
   it('matches the legal UseIndustrialStrategy for the owed choice', () => {
-    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: EMPTY_PAYMENT })
-    const legal = [offered, cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    const offered = cmd({
+      '@type': 'UseIndustrialStrategy',
+      player: 'p1',
+      card: 5,
+      payment: EMPTY_PAYMENT,
+    })
+    const legal = [
+      offered,
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+    ]
     const m = matchUseIndustrialStrategy(legal)
     expect(m.candidates).toHaveLength(1)
     expect(m.candidates[0]).toBe(offered) // same object identity — no reconstruction
@@ -1172,7 +1500,9 @@ describe('matchUseIndustrialStrategy', () => {
   })
 
   it('is empty when no legal UseIndustrialStrategy exists (no Strategy choice owed)', () => {
-    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    const legal = [
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+    ]
     expect(matchUseIndustrialStrategy(legal).candidates).toEqual([])
   })
 
@@ -1184,7 +1514,10 @@ describe('matchUseIndustrialStrategy', () => {
 describe('matchDeclineStrategyChoice', () => {
   it('matches the legal DeclineStrategyChoice for the owed choice', () => {
     const offered = cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 5 })
-    const legal = [offered, cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: EMPTY_PAYMENT })]
+    const legal = [
+      offered,
+      cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: EMPTY_PAYMENT }),
+    ]
     const m = matchDeclineStrategyChoice(legal)
     expect(m.candidates).toHaveLength(1)
     expect(m.candidates[0]).toBe(offered)
@@ -1192,7 +1525,9 @@ describe('matchDeclineStrategyChoice', () => {
   })
 
   it('is empty when no legal DeclineStrategyChoice exists', () => {
-    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    const legal = [
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+    ]
     expect(matchDeclineStrategyChoice(legal).candidates).toEqual([])
   })
 
@@ -1201,7 +1536,7 @@ describe('matchDeclineStrategyChoice', () => {
   })
 })
 
-// ── Buildings/Modules page: PurchaseBuildingOrModule (Iteration 5, Stream 8 part C, doc 09 §3/§5/§6) ──
+// ── Buildings/Modules page: PurchaseBuildingOrModule ──
 
 const purchaseBuilding = (buildingDefId: string) =>
   cmd({
@@ -1227,7 +1562,10 @@ describe('matchPurchaseBuildingOrModule', () => {
   it('matches the legal PurchaseBuildingOrModule for a specific BuildingDefId', () => {
     const offered = purchaseBuilding('terran_barracks_2')
     const legal = [offered, purchaseBuilding('terran_factory_1')]
-    const m = matchPurchaseBuildingOrModule(legal, { kind: 'building', buildingDefId: 'terran_barracks_2' })
+    const m = matchPurchaseBuildingOrModule(legal, {
+      kind: 'building',
+      buildingDefId: 'terran_barracks_2',
+    })
     expect(m.candidates).toHaveLength(1)
     expect(m.candidates[0]).toBe(offered) // same object identity — no reconstruction
     // `PurchaseBuildingOrModule` carries a payment `editable` aspect (same shape as `BuildUnit`) —
@@ -1239,7 +1577,10 @@ describe('matchPurchaseBuildingOrModule', () => {
     // Only level 2 is offered (one level above current); the matcher never re-derives that rule —
     // it's simply not IN `legal`, so a level-3 gesture structurally finds nothing.
     const legal = [purchaseBuilding('terran_barracks_2')]
-    const m = matchPurchaseBuildingOrModule(legal, { kind: 'building', buildingDefId: 'terran_barracks_3' })
+    const m = matchPurchaseBuildingOrModule(legal, {
+      kind: 'building',
+      buildingDefId: 'terran_barracks_3',
+    })
     expect(m.candidates).toEqual([])
   })
 
@@ -1256,30 +1597,37 @@ describe('matchPurchaseBuildingOrModule', () => {
 
   it('is empty for a module race that never appears — e.g. Zerg SUPPLY (MOD-BG-020, no ModuleDefId offered at all)', () => {
     const legal = [purchaseModule('TERRAN', 'SUPPLY'), purchaseModule('PROTOSS', 'SUPPLY')]
-    const m = matchPurchaseBuildingOrModule(legal, { kind: 'module', moduleDefId: { race: 'ZERG', type: 'SUPPLY' } })
+    const m = matchPurchaseBuildingOrModule(legal, {
+      kind: 'module',
+      moduleDefId: { race: 'ZERG', type: 'SUPPLY' },
+    })
     expect(m.candidates).toEqual([])
   })
 
   it('a Module upgrade never matches a building gesture and vice versa (the @kind discriminates)', () => {
     const legal = [purchaseBuilding('terran_barracks_2'), purchaseModule('TERRAN', 'SUPPLY')]
     expect(
-      matchPurchaseBuildingOrModule(legal, { kind: 'module', moduleDefId: { race: 'TERRAN', type: 'SUPPLY' } })
-        .candidates,
+      matchPurchaseBuildingOrModule(legal, {
+        kind: 'module',
+        moduleDefId: { race: 'TERRAN', type: 'SUPPLY' },
+      }).candidates,
     ).toHaveLength(1)
     expect(
-      matchPurchaseBuildingOrModule(legal, { kind: 'building', buildingDefId: 'terran_barracks_2' }).candidates,
+      matchPurchaseBuildingOrModule(legal, { kind: 'building', buildingDefId: 'terran_barracks_2' })
+        .candidates,
     ).toHaveLength(1)
   })
 
   it('is empty on an empty legal set', () => {
     expect(
-      matchPurchaseBuildingOrModule([], { kind: 'building', buildingDefId: 'terran_barracks_2' }).candidates,
+      matchPurchaseBuildingOrModule([], { kind: 'building', buildingDefId: 'terran_barracks_2' })
+        .candidates,
     ).toEqual([])
   })
 })
 
 describe('purchasableBuildingsFromLegal / purchasableModulesFromLegal (doc 09 §3.1 — sourced from legal, never the catalog)', () => {
-  it('lists distinct BuildingDefIds currently offered, de-duplicated, preserving legal\'s order', () => {
+  it("lists distinct BuildingDefIds currently offered, de-duplicated, preserving legal's order", () => {
     const legal = [
       purchaseBuilding('terran_barracks_2'),
       purchaseBuilding('terran_barracks_2'), // defensive dup — never expected, still de-duplicated
@@ -1309,7 +1657,7 @@ describe('purchasableBuildingsFromLegal / purchasableModulesFromLegal (doc 09 §
     ])
   })
 
-  it('a full module space (MOD-BG-010) or Zerg\'s absent Supply (MOD-BG-020) offer no matching PurchaseBuildingOrModule — renders as ABSENT, not filtered client-side', () => {
+  it("a full module space (MOD-BG-010) or Zerg's absent Supply (MOD-BG-020) offer no matching PurchaseBuildingOrModule — renders as ABSENT, not filtered client-side", () => {
     const legal = [purchaseBuilding('terran_barracks_2')] // no module offers at all this order
     expect(purchasableModulesFromLegal(legal)).toEqual([])
   })
@@ -1320,18 +1668,36 @@ describe('purchasableBuildingsFromLegal / purchasableModulesFromLegal (doc 09 §
   })
 })
 
-// ── Base page: BuildBase (Iteration 5, Stream 8 part C, doc 09 §4) ───────────────────────────
+// ── Base page: BuildBase ──
 
 describe('matchBuildBase', () => {
   function wireViewWithBuildFrame(planet: string | undefined): WirePlayerView {
     const stack = planet
-      ? [{ '@kind': 'BuildFrame', step: 'BASE', order: order('p1', 0), planet, unitsBuilt: 0, baseBuilt: false, buildingPurchased: false, modulePurchased: false }]
+      ? [
+          {
+            '@kind': 'BuildFrame',
+            step: 'BASE',
+            order: order('p1', 0),
+            planet,
+            unitsBuilt: 0,
+            baseBuilt: false,
+            buildingPurchased: false,
+            modulePurchased: false,
+          },
+        ]
       : []
     return { state: { flow: { stack } } } as unknown as WirePlayerView
   }
 
   const buildBase = (areaIndex: number) =>
-    cmd({ '@type': 'BuildBase', player: 'p1', order: order('p1', 0), areaIndex, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
+    cmd({
+      '@type': 'BuildBase',
+      player: 'p1',
+      order: order('p1', 0),
+      areaIndex,
+      payment: EMPTY_PAYMENT,
+      useSpecialDiscount: false,
+    })
 
   it('matches a BuildBase for the area on the active BuildFrame planet', () => {
     const wire = wireViewWithBuildFrame('tarsonis')
@@ -1378,24 +1744,38 @@ describe('matchBuildBase', () => {
     })
     const m = matchBuildBase([offered], wire, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
     expect(m.candidates[0]).toBe(offered)
-    expect((m.candidates[0] as unknown as { useSpecialDiscount: boolean }).useSpecialDiscount).toBe(true)
+    expect((m.candidates[0] as unknown as { useSpecialDiscount: boolean }).useSpecialDiscount).toBe(
+      true,
+    )
   })
 })
 
-// ── Technology page (Iteration 6, Stream H2 — doc `.../iteration6/10-technology-purchase.md`
-//    §3.1/§6/§7) ────────────────────────────────────────────────────────────────────────────────
+// ── Technology page ──
 
 const researchOrder = { owner: 'p1', type: 'RESEARCH' as const, special: false, index: 0 }
 
 const purchaseTech = (techName: string, workers: unknown[] = []): Command =>
-  cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: researchOrder, techName, payment: paymentOf(workers as never) })
+  cmd({
+    '@type': 'PurchaseTechnology',
+    player: 'p1',
+    order: researchOrder,
+    techName,
+    payment: paymentOf(workers as never),
+  })
 
 describe('purchasableTechnologiesFromLegal (doc 10 §3.1)', () => {
   it('enumerates ONLY the legal PurchaseTechnology commands, in legal order', () => {
     const legal = [
       cmd({ '@type': 'PassResearchStep', player: 'p1', order: researchOrder }),
       purchaseTech('Stim Packs'),
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT, destroys: [] }),
+      cmd({
+        '@type': 'BuildUnit',
+        player: 'p1',
+        unit: 'marine',
+        areaIndex: 0,
+        payment: EMPTY_PAYMENT,
+        destroys: [],
+      }),
       purchaseTech('Siege Mode'),
     ]
     expect(purchasableTechnologiesFromLegal(legal)).toEqual(['Stim Packs', 'Siege Mode'])
@@ -1421,7 +1801,9 @@ describe('purchasableTechnologiesFromLegal (doc 10 §3.1)', () => {
 
 describe('matchPurchaseTechnology (doc 10 §6)', () => {
   it('selects the offered command for exactly that techName, by identity — never reconstructed', () => {
-    const wanted = purchaseTech('Stim Packs', [{ key: { '@kind': 'PermanentResourceId', index: 0 }, value: 1 }])
+    const wanted = purchaseTech('Stim Packs', [
+      { key: { '@kind': 'PermanentResourceId', index: 0 }, value: 1 },
+    ])
     const other = purchaseTech('Siege Mode')
     const m = matchPurchaseTechnology([other, wanted], { technologyId: 'Stim Packs' })
     expect(m.candidates).toHaveLength(1)
@@ -1434,15 +1816,24 @@ describe('matchPurchaseTechnology (doc 10 §6)', () => {
   })
 
   it('never matches a different command type that happens to carry a techName-shaped field', () => {
-    const decoy = cmd({ '@type': 'ChooseSpecialResearchCapability', player: 'p1', order: researchOrder, techName: 'Stim Packs' })
-    expect(matchPurchaseTechnology([decoy], { technologyId: 'Stim Packs' }).candidates).toHaveLength(0)
+    const decoy = cmd({
+      '@type': 'ChooseSpecialResearchCapability',
+      player: 'p1',
+      order: researchOrder,
+      techName: 'Stim Packs',
+    })
+    expect(
+      matchPurchaseTechnology([decoy], { technologyId: 'Stim Packs' }).candidates,
+    ).toHaveLength(0)
   })
 
   // `PurchaseTechnology` declares `editable: ['payment']`, so this is honestly true — and the
   // submit path deliberately does NOT act on it (see `submitPurchaseTechnologyPlacement`'s header:
   // the resource modal IS this gesture's payment editor).
   it('reports needsConfirm === true (it has a payment aspect)', () => {
-    expect(matchPurchaseTechnology([purchaseTech('Ghost')], { technologyId: 'Ghost' }).needsConfirm).toBe(true)
+    expect(
+      matchPurchaseTechnology([purchaseTech('Ghost')], { technologyId: 'Ghost' }).needsConfirm,
+    ).toBe(true)
   })
 })
 
@@ -1455,8 +1846,8 @@ describe('matchPassResearchStep (doc 10 §7)', () => {
     expect(m.needsConfirm).toBe(false) // no editable aspect — a plain direct submit
   })
 
-  // The two pass commands are NOT interchangeable: the Next-step button picks its matcher by page
-  // (doc 10 §7), and each matcher must ignore the other's command entirely.
+  // The two pass commands are NOT interchangeable: the Next-step button picks its matcher by
+  // page, and each matcher must ignore the other's command entirely.
   it('never matches a PassBuildStep, and matchPassBuildStep never matches a PassResearchStep', () => {
     const passBuild = cmd({ '@type': 'PassBuildStep', player: 'p1', order: order('p1', 0) })
     const passResearch = cmd({ '@type': 'PassResearchStep', player: 'p1', order: researchOrder })
@@ -1472,9 +1863,13 @@ describe('matchPassResearchStep (doc 10 §7)', () => {
   })
 })
 
-// ── Iteration 6, Stream I-b: the CARD-FUNDED technology purchase (doc 11 §5) ────────────────────
+// ── Stream I-b: the CARD-FUNDED technology purchase ──
 
-const AC = (areaIndex: number): ResourceCardId => ({ '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex })
+const AC = (areaIndex: number): ResourceCardId => ({
+  '@kind': 'AreaResourceCardId',
+  planet: 'tarsonis',
+  areaIndex,
+})
 
 /** One `PlayEventCard` offering to fund `techName`. `addOneToHand` defaults to `false` — the branch
  *  a drag-out-of-Staging gesture names (see the matcher's own section header). */
@@ -1493,7 +1888,15 @@ const playCard = (
     cards: [card],
     resolutions: [
       ...extraResolutions,
-      { key: card, value: { '@kind': 'PurchaseTechnologyChoice', techName, payment: paymentOf(workers as never), addOneToHand } },
+      {
+        key: card,
+        value: {
+          '@kind': 'PurchaseTechnologyChoice',
+          techName,
+          payment: paymentOf(workers as never),
+          addOneToHand,
+        },
+      },
     ],
   })
 
@@ -1540,46 +1943,55 @@ describe('matchCardFundedTechnologyPurchase (doc 11 §5)', () => {
     expect(m.candidates[0]).toBe(offered) // same object identity
   })
 
-  /**
-   * The resolver's stated invariant: matchers stay DISJOINT by command `@type`. The card-funded
-   * purchase selects `PlayEventCard`; M13's plain purchase selects `PurchaseTechnology`. Neither
-   * can ever see the other's command, which is what keeps M13's page byte-identical.
-   */
+  /** The resolver's stated invariant: matchers stay DISJOINT by command `@type`. */
   it('is disjoint from matchPurchaseTechnology by command @type — in both directions', () => {
     const plain = purchaseTech('Stim Packs')
     const funded = playCard(7, 'Stim Packs')
-    expect(matchCardFundedTechnologyPurchase([plain], { technologyId: 'Stim Packs' }).candidates).toHaveLength(0)
-    expect(matchPurchaseTechnology([funded], { technologyId: 'Stim Packs' }).candidates).toHaveLength(0)
+    expect(
+      matchCardFundedTechnologyPurchase([plain], { technologyId: 'Stim Packs' }).candidates,
+    ).toHaveLength(0)
+    expect(
+      matchPurchaseTechnology([funded], { technologyId: 'Stim Packs' }).candidates,
+    ).toHaveLength(0)
     // …and in a mixed set each finds only its own.
-    expect(matchCardFundedTechnologyPurchase([plain, funded], { technologyId: 'Stim Packs' }).candidates).toEqual([funded])
-    expect(matchPurchaseTechnology([plain, funded], { technologyId: 'Stim Packs' }).candidates).toEqual([plain])
+    expect(
+      matchCardFundedTechnologyPurchase([plain, funded], { technologyId: 'Stim Packs' }).candidates,
+    ).toEqual([funded])
+    expect(
+      matchPurchaseTechnology([plain, funded], { technologyId: 'Stim Packs' }).candidates,
+    ).toEqual([plain])
   })
 
   it('does not match the addOneToHand: true branch', () => {
     expect(
-      matchCardFundedTechnologyPurchase([playCard(7, 'Ghost', [], true)], { technologyId: 'Ghost' }).candidates,
+      matchCardFundedTechnologyPurchase([playCard(7, 'Ghost', [], true)], { technologyId: 'Ghost' })
+        .candidates,
     ).toHaveLength(0)
   })
 
   it('reports needsConfirm === true (PlayEventCard has an eventCardResolution aspect)', () => {
-    // Honestly true — and the submit path deliberately does NOT act on it. Routing here through
-    // `openConfirmFor` would hand the gesture to the console `ResolutionEditor` this milestone
-    // exists to stop being the only surface (README §5, decision 5).
+    // Honestly true — and the submit path deliberately does NOT act on it.
     expect(
-      matchCardFundedTechnologyPurchase([playCard(7, 'Ghost')], { technologyId: 'Ghost' }).needsConfirm,
+      matchCardFundedTechnologyPurchase([playCard(7, 'Ghost')], { technologyId: 'Ghost' })
+        .needsConfirm,
     ).toBe(true)
   })
 
   it('returns BOTH batches when two distinct PlayEventCards could fund the same technology', () => {
     const a = playCard(7, 'Ghost')
     const b = playCard(9, 'Ghost')
-    expect(matchCardFundedTechnologyPurchase([a, b], { technologyId: 'Ghost' }).candidates).toEqual([a, b])
+    expect(matchCardFundedTechnologyPurchase([a, b], { technologyId: 'Ghost' }).candidates).toEqual(
+      [a, b],
+    )
   })
 })
 
 describe('cardFundedTechnologyChoiceIn (doc 11 §5)', () => {
   it('returns the card id the resolution is filed under, and the choice itself', () => {
-    const found = cardFundedTechnologyChoiceIn(playCard(42, 'Ghost', [{ key: AC(0), value: 1 }]), 'Ghost')
+    const found = cardFundedTechnologyChoiceIn(
+      playCard(42, 'Ghost', [{ key: AC(0), value: 1 }]),
+      'Ghost',
+    )
     expect(found?.card).toBe(42)
     expect(found?.choice.techName).toBe('Ghost')
     expect(found?.choice.payment).toEqual(paymentOf([{ key: AC(0), value: 1 }]))
@@ -1624,7 +2036,15 @@ describe('withResolutionPayment (doc 11 §5) — substitution, never constructio
 
   it('substitutes exactly one entry even when two entries name the same technology', () => {
     const offered = playCard(7, 'Ghost', [], false, [
-      { key: 7, value: { '@kind': 'PurchaseTechnologyChoice', techName: 'Ghost', payment: EMPTY_PAYMENT, addOneToHand: false } },
+      {
+        key: 7,
+        value: {
+          '@kind': 'PurchaseTechnologyChoice',
+          techName: 'Ghost',
+          payment: EMPTY_PAYMENT,
+          addOneToHand: false,
+        },
+      },
     ]) as unknown as Parameters<typeof withResolutionPayment>[0]
 
     const edited = withResolutionPayment(offered, 7, 'Ghost', paymentOf([{ key: AC(1), value: 5 }]))
@@ -1635,19 +2055,19 @@ describe('withResolutionPayment (doc 11 §5) — substitution, never constructio
 
   it('leaves a command carrying no such entry untouched rather than throwing', () => {
     const offered = playCard(7, 'Ghost') as unknown as Parameters<typeof withResolutionPayment>[0]
-    expect(withResolutionPayment(offered, 99, 'Ghost', paymentOf([{ key: AC(0), value: 1 }]))).toEqual(offered)
-    expect(withResolutionPayment(offered, 7, 'Siege Mode', paymentOf([{ key: AC(0), value: 1 }]))).toEqual(offered)
+    expect(
+      withResolutionPayment(offered, 99, 'Ghost', paymentOf([{ key: AC(0), value: 1 }])),
+    ).toEqual(offered)
+    expect(
+      withResolutionPayment(offered, 7, 'Siege Mode', paymentOf([{ key: AC(0), value: 1 }])),
+    ).toEqual(offered)
   })
 })
 
-// ── Iteration 11, M6b: the CARD-FUNDED building/module purchase (doc `.../iteration11/
-//    03-resolution-kinds/09-purchaseBuildingOrModule.md`) ──────────────────────────────────────
-//
+// ── the CARD-FUNDED building/module purchase ──
 // `cardFundedTechnologiesFromLegal`/`matchCardFundedTechnologyPurchase`/`cardFundedTechnologyChoiceIn`'s
 // exact test shape, one command over — Base Construction / Brilliant Engineering fund a
-// `PurchaseBuildingOrModuleChoice` instead of a `PurchaseTechnologyChoice`. APPEND-ONLY from here:
-// nothing above this line (including the `withResolutionPayment` block M6a's own generalization
-// commit landed unmodified) is touched.
+// `PurchaseBuildingOrModuleChoice` instead of a `PurchaseTechnologyChoice`.
 
 const BUILDING_UPGRADE = { '@kind': 'Building', id: 'terran_barracks_2' } as const
 const MODULE_UPGRADE = { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } } as const
@@ -1658,7 +2078,16 @@ const playCardUpgrade = (card: number, upgrade: unknown, workers: unknown[] = []
     '@type': 'PlayEventCard',
     player: 'p1',
     cards: [card],
-    resolutions: [{ key: card, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment: paymentOf(workers as never) } }],
+    resolutions: [
+      {
+        key: card,
+        value: {
+          '@kind': 'PurchaseBuildingOrModuleChoice',
+          upgrade,
+          payment: paymentOf(workers as never),
+        },
+      },
+    ],
   })
 
 const purchaseUpgrade = (upgrade: unknown, workers: unknown[] = []): Command =>
@@ -1673,15 +2102,26 @@ const purchaseUpgrade = (upgrade: unknown, workers: unknown[] = []): Command =>
 
 describe('upgradeEquals', () => {
   it('two Building upgrades are equal iff their id matches', () => {
-    expect(upgradeEquals(BUILDING_UPGRADE, { '@kind': 'Building', id: 'terran_barracks_2' })).toBe(true)
-    expect(upgradeEquals(BUILDING_UPGRADE, { '@kind': 'Building', id: 'terran_shipyard' })).toBe(false)
+    expect(upgradeEquals(BUILDING_UPGRADE, { '@kind': 'Building', id: 'terran_barracks_2' })).toBe(
+      true,
+    )
+    expect(upgradeEquals(BUILDING_UPGRADE, { '@kind': 'Building', id: 'terran_shipyard' })).toBe(
+      false,
+    )
   })
 
   it('two Module upgrades are equal iff their composite {race, type} matches', () => {
-    expect(upgradeEquals(MODULE_UPGRADE, { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } })).toBe(true)
-    expect(upgradeEquals(MODULE_UPGRADE, { '@kind': 'Module', id: { race: 'PROTOSS', type: 'SUPPLY' } })).toBe(false)
     expect(
-      upgradeEquals(MODULE_UPGRADE, { '@kind': 'Module', id: { race: 'TERRAN', type: 'AIR_SUPPORT' } }),
+      upgradeEquals(MODULE_UPGRADE, { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } }),
+    ).toBe(true)
+    expect(
+      upgradeEquals(MODULE_UPGRADE, { '@kind': 'Module', id: { race: 'PROTOSS', type: 'SUPPLY' } }),
+    ).toBe(false)
+    expect(
+      upgradeEquals(MODULE_UPGRADE, {
+        '@kind': 'Module',
+        id: { race: 'TERRAN', type: 'AIR_SUPPORT' },
+      }),
     ).toBe(false)
   })
 
@@ -1718,9 +2158,12 @@ describe('cardFundedBuildingOrModulesFromLegal (Iteration 11, M6b)', () => {
 describe('matchCardFundedBuildingOrModulePurchase (Iteration 11, M6b)', () => {
   it('selects the offered PlayEventCard for that upgrade, never constructs one', () => {
     const offered = playCardUpgrade(7, BUILDING_UPGRADE)
-    const m = matchCardFundedBuildingOrModulePurchase([offered, playCardUpgrade(7, MODULE_UPGRADE)], {
-      upgrade: BUILDING_UPGRADE,
-    })
+    const m = matchCardFundedBuildingOrModulePurchase(
+      [offered, playCardUpgrade(7, MODULE_UPGRADE)],
+      {
+        upgrade: BUILDING_UPGRADE,
+      },
+    )
     expect(m.candidates).toHaveLength(1)
     expect(m.candidates[0]).toBe(offered) // same object identity
   })
@@ -1737,16 +2180,21 @@ describe('matchCardFundedBuildingOrModulePurchase (Iteration 11, M6b)', () => {
       matchCardFundedBuildingOrModulePurchase([plain], { upgrade: BUILDING_UPGRADE }).candidates,
     ).toHaveLength(0)
     expect(
-      matchPurchaseBuildingOrModule([funded], { kind: 'building', buildingDefId: 'terran_barracks_2' })
-        .candidates,
+      matchPurchaseBuildingOrModule([funded], {
+        kind: 'building',
+        buildingDefId: 'terran_barracks_2',
+      }).candidates,
     ).toHaveLength(0)
     // …and in a mixed set each finds only its own.
     expect(
-      matchCardFundedBuildingOrModulePurchase([plain, funded], { upgrade: BUILDING_UPGRADE }).candidates,
+      matchCardFundedBuildingOrModulePurchase([plain, funded], { upgrade: BUILDING_UPGRADE })
+        .candidates,
     ).toEqual([funded])
     expect(
-      matchPurchaseBuildingOrModule([plain, funded], { kind: 'building', buildingDefId: 'terran_barracks_2' })
-        .candidates,
+      matchPurchaseBuildingOrModule([plain, funded], {
+        kind: 'building',
+        buildingDefId: 'terran_barracks_2',
+      }).candidates,
     ).toEqual([plain])
   })
 
@@ -1789,8 +2237,12 @@ describe('cardFundedBuildingOrModuleChoiceIn (Iteration 11, M6b)', () => {
   })
 
   it('is undefined for a non-PlayEventCard and an upgrade this command does not name', () => {
-    expect(cardFundedBuildingOrModuleChoiceIn(purchaseUpgrade(BUILDING_UPGRADE), BUILDING_UPGRADE)).toBeUndefined()
-    expect(cardFundedBuildingOrModuleChoiceIn(playCardUpgrade(1, BUILDING_UPGRADE), MODULE_UPGRADE)).toBeUndefined()
+    expect(
+      cardFundedBuildingOrModuleChoiceIn(purchaseUpgrade(BUILDING_UPGRADE), BUILDING_UPGRADE),
+    ).toBeUndefined()
+    expect(
+      cardFundedBuildingOrModuleChoiceIn(playCardUpgrade(1, BUILDING_UPGRADE), MODULE_UPGRADE),
+    ).toBeUndefined()
   })
 })
 
@@ -1807,11 +2259,23 @@ describe('withResolutionPayment — the building/module locator (Iteration 11, M
       cards: [7],
       resolutions: [
         { key: 7, value: { '@kind': 'GainConquestPointChoice' } },
-        { key: 7, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: BUILDING_UPGRADE, payment: EMPTY_PAYMENT } },
+        {
+          key: 7,
+          value: {
+            '@kind': 'PurchaseBuildingOrModuleChoice',
+            upgrade: BUILDING_UPGRADE,
+            payment: EMPTY_PAYMENT,
+          },
+        },
       ],
     }) as unknown as Parameters<typeof withResolutionPayment>[0]
 
-    const edited = withResolutionPayment(offered, 7, upgradeLocator(BUILDING_UPGRADE), paymentOf([{ key: AC(3), value: 2 }]))
+    const edited = withResolutionPayment(
+      offered,
+      7,
+      upgradeLocator(BUILDING_UPGRADE),
+      paymentOf([{ key: AC(3), value: 2 }]),
+    )
 
     expect(edited.resolutions[0]).toBe(offered.resolutions[0]) // untouched, still first
     expect(edited.resolutions[1]!.value).toEqual({
@@ -1822,24 +2286,38 @@ describe('withResolutionPayment — the building/module locator (Iteration 11, M
   })
 
   it('a Module locator does not match a Building entry for a different upgrade, and vice versa', () => {
-    const offered = playCardUpgrade(7, BUILDING_UPGRADE, []) as unknown as Parameters<typeof withResolutionPayment>[0]
-    const edited = withResolutionPayment(offered, 7, upgradeLocator(MODULE_UPGRADE), paymentOf([{ key: AC(0), value: 1 }]))
+    const offered = playCardUpgrade(7, BUILDING_UPGRADE, []) as unknown as Parameters<
+      typeof withResolutionPayment
+    >[0]
+    const edited = withResolutionPayment(
+      offered,
+      7,
+      upgradeLocator(MODULE_UPGRADE),
+      paymentOf([{ key: AC(0), value: 1 }]),
+    )
     expect(edited).toEqual(offered) // no entry matched — untouched, never thrown
   })
 })
 
-// ── Iteration 7, Stream A: matchChooseFaction (doc 02 §6, §8) ───────────────────────────────
+// ── matchChooseFaction ──
 describe('matchChooseFaction', () => {
   const legal = [
     cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' }),
     cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'MENGSK' }),
-    cmd({ '@type': 'PlaceOrder', player: 'p1', planet: 'tarsonis', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 } }),
+    cmd({
+      '@type': 'PlaceOrder',
+      player: 'p1',
+      planet: 'tarsonis',
+      order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+    }),
   ]
 
   it('selects only the legal ChooseFaction naming the clicked faction', () => {
     const m = matchChooseFaction(legal, { faction: 'RAYNOR' })
     expect(m.candidates).toHaveLength(1)
-    expect(m.candidates[0]).toEqual(cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' }))
+    expect(m.candidates[0]).toEqual(
+      cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' }),
+    )
     expect(m.needsConfirm).toBe(false)
   })
 
@@ -1854,11 +2332,10 @@ describe('matchChooseFaction', () => {
   })
 })
 
-// [Iteration 7, Stream B, doc 03 §4/§7 — milestone B.3] `matchPlacePlanet` +
-// `placePlanetAttachmentSides`. The second block is the one that matters: it is the ONLY reader in
-// `src/**` of `Attachment`'s existing-planet side, and the component has already been renamed once
-// on the wire (`existingSide` -> `existingPlanetPrintedSide`, engine `b7d2bc8`) in a way the
-// wire-manifest drift alarm cannot see. One case per spelling, both resolving.
+// `matchPlacePlanet` + `placePlanetAttachmentSides`. The second block is the one that matters:
+// it is the ONLY reader in `src/` of `Attachment`'s existing-planet side, and the component has
+// already been renamed once on the wire (`existingSide` -> `existingPlanetPrintedSide`, engine
+// `b7d2bc8`) in a way the wire-manifest drift alarm cannot see.
 describe('matchPlacePlanet', () => {
   const index = makeIndex()
   const attach = (existing: string, existingSide: string, newSide: string) => ({
@@ -1869,45 +2346,81 @@ describe('matchPlacePlanet', () => {
 
   it('filters the legal set by the dragged planet id, keeping every offered placement', () => {
     const legal = [
-      cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment: attach('tarsonis', 'NORTH', 'SOUTH') }),
-      cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment: attach('tarsonis', 'EAST', 'WEST') }),
-      cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'halcyon', attachment: attach('tarsonis', 'NORTH', 'SOUTH') }),
+      cmd({
+        '@type': 'PlacePlanet',
+        player: 'p1',
+        planet: 'braken',
+        attachment: attach('tarsonis', 'NORTH', 'SOUTH'),
+      }),
+      cmd({
+        '@type': 'PlacePlanet',
+        player: 'p1',
+        planet: 'braken',
+        attachment: attach('tarsonis', 'EAST', 'WEST'),
+      }),
+      cmd({
+        '@type': 'PlacePlanet',
+        player: 'p1',
+        planet: 'halcyon',
+        attachment: attach('tarsonis', 'NORTH', 'SOUTH'),
+      }),
     ]
     const m = matchPlacePlanet(legal, index, { uiPlanetId: 'braken' })
     expect(m.candidates).toHaveLength(2)
-    expect(m.candidates.every((c) => (c as unknown as { planet: string }).planet === 'braken')).toBe(true)
+    expect(
+      m.candidates.every((c) => (c as unknown as { planet: string }).planet === 'braken'),
+    ).toBe(true)
     // `PlacePlanet` carries no `editable` aspect ⇒ it never routes through the confirm mailbox.
     expect(m.needsConfirm).toBe(false)
   })
 
   it('returns the single attachment:null candidate on an empty map', () => {
-    const legal = [cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment: null })]
+    const legal = [
+      cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment: null }),
+    ]
     const m = matchPlacePlanet(legal, index, { uiPlanetId: 'braken' })
     expect(m.candidates).toHaveLength(1)
     expect((m.candidates[0] as unknown as { attachment: unknown }).attachment).toBeNull()
   })
 
   it('is inert for an unknown ui planet id and for a legal set with no PlacePlanet', () => {
-    const legal = [cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment: null })]
-    expect(matchPlacePlanet(legal, index, { uiPlanetId: 'not-a-planet' }).candidates).toHaveLength(0)
-    expect(matchPlacePlanet([cmd({ '@type': 'DeclineBasePlacement', player: 'p1' })], index, {
-      uiPlanetId: 'braken',
-    }).candidates).toHaveLength(0)
+    const legal = [
+      cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment: null }),
+    ]
+    expect(matchPlacePlanet(legal, index, { uiPlanetId: 'not-a-planet' }).candidates).toHaveLength(
+      0,
+    )
+    expect(
+      matchPlacePlanet([cmd({ '@type': 'DeclineBasePlacement', player: 'p1' })], index, {
+        uiPlanetId: 'braken',
+      }).candidates,
+    ).toHaveLength(0)
   })
 })
 
 describe('placePlanetAttachmentSides — both wire spellings of the existing-planet side', () => {
   const place = (attachment: unknown) =>
-    cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'braken', attachment }) as unknown as Parameters<
-      typeof placePlanetAttachmentSides
-    >[0]
+    cmd({
+      '@type': 'PlacePlanet',
+      player: 'p1',
+      planet: 'braken',
+      attachment,
+    }) as unknown as Parameters<typeof placePlanetAttachmentSides>[0]
 
   it('resolves the CURRENT spelling (engine >= b7d2bc8): existingPlanetPrintedSide', () => {
     expect(
       placePlanetAttachmentSides(
-        place({ existingPlanet: 'vyctor_v', existingPlanetPrintedSide: 'EAST', newPlanetPrintedSide: 'WEST' }),
+        place({
+          existingPlanet: 'vyctor_v',
+          existingPlanetPrintedSide: 'EAST',
+          newPlanetPrintedSide: 'WEST',
+        }),
       ),
-    ).toEqual({ existingEnginePlanetId: 'vyctor_v', existingPrintedSide: 'EAST', newPrintedSide: 'WEST' })
+    ).toEqual({
+      existingEnginePlanetId: 'vyctor_v',
+      existingPrintedSide: 'EAST',
+      newPrintedSide: 'WEST',
+    })
   })
 
   it('resolves the LEGACY spelling (engine <= bf6039b): existingSide', () => {
@@ -1915,7 +2428,11 @@ describe('placePlanetAttachmentSides — both wire spellings of the existing-pla
       placePlanetAttachmentSides(
         place({ existingPlanet: 'vyctor_v', existingSide: 'EAST', newPlanetPrintedSide: 'WEST' }),
       ),
-    ).toEqual({ existingEnginePlanetId: 'vyctor_v', existingPrintedSide: 'EAST', newPrintedSide: 'WEST' })
+    ).toEqual({
+      existingEnginePlanetId: 'vyctor_v',
+      existingPrintedSide: 'EAST',
+      newPrintedSide: 'WEST',
+    })
   })
 
   it('prefers the current spelling when a server somehow sends both', () => {
@@ -1935,12 +2452,14 @@ describe('placePlanetAttachmentSides — both wire spellings of the existing-pla
     expect(placePlanetAttachmentSides(place(null))).toBeNull()
     // A hypothetical third rename: report absence, never a side invented from the other component.
     expect(
-      placePlanetAttachmentSides(place({ existingPlanet: 'vyctor_v', newPlanetPrintedSide: 'WEST' })),
+      placePlanetAttachmentSides(
+        place({ existingPlanet: 'vyctor_v', newPlanetPrintedSide: 'WEST' }),
+      ),
     ).toBeNull()
   })
 })
 
-// ── matchStartingForces (Iteration 7, Stream C, doc 05 §4/§7) ────────────────────────────────
+// ── matchStartingForces ──
 
 describe('matchStartingForces', () => {
   const psf = (unitAreaIndexes: number[], transportRoute: number) =>
@@ -1985,8 +2504,7 @@ describe('matchStartingForces', () => {
   })
 })
 
-// ── Setup: PlaceZAxisRoute (Iteration 7, Stream B, doc 04 §3 — milestone B.7) ─────────────────
-// Own describe blocks, own `pzr` helper — appended per this file's own header note above.
+// ── Setup: PlaceZAxisRoute ──
 
 const pzr = (majorPlanet: string, majorSide: string, minorPlanet: string, minorSide: string) =>
   cmd({
@@ -2018,15 +2536,17 @@ describe('matchPlaceZAxisRouteMajor', () => {
 
   it('an unknown ui planet id yields zero candidates rather than throwing', () => {
     const legal = [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')]
-    const m = matchPlaceZAxisRouteMajor(legal, index, { uiPlanetId: 'not-a-planet', direction: 'D' })
+    const m = matchPlaceZAxisRouteMajor(legal, index, {
+      uiPlanetId: 'not-a-planet',
+      direction: 'D',
+    })
     expect(m.candidates).toHaveLength(0)
   })
 
-  // ── the #36-shaped asymmetry trap, one field over (see this section's own header note) ──────
+  // ── the #36-shaped asymmetry trap, one field over (see this section's own header note) ──
   it('a planet that is ONLY ever a MINOR end in the legal set never matches as a major endpoint', () => {
     // vyctorv appears exclusively as a minorEnd below — a legal set that genuinely omits any
-    // candidate naming it as a majorEnd (doc 04 §6's instruction: assert against the DATA, not a
-    // client-side same-planet/role check).
+    // candidate naming it as a majorEnd.
     const legal = [
       pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
       pzr('braken', 'NORTH', 'vyctor_v', 'EAST'),
@@ -2071,8 +2591,7 @@ describe('matchPlaceZAxisRouteMinor', () => {
     expect(m.candidates).toHaveLength(0)
   })
 
-  // ── GAL-BG-110: a minor end on the major end's own planet, asserted against data that omits it,
-  // never against a client-side same-planet check (doc 04 §6's explicit instruction). ───────────
+  // ── GAL-BG-110: a minor end on the major end's own planet, asserted against data that omits it, never against a client-side same-planet check. ──
   it("a minor end on the major end's own planet never appears, because the server never offers one", () => {
     const legal = [
       pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
@@ -2101,10 +2620,7 @@ describe('matchPlaceZAxisRouteMinor', () => {
     expect(m.candidates).toHaveLength(0)
   })
 
-  it('resolving a >1-candidate result is the CALLER\'s cue to open the chooser (not this matcher\'s job)', () => {
-    // Two structurally-identical duplicate candidates (shouldn't happen server-side, since
-    // (majorEnd, minorEnd) is the command's whole identity — doc 04 §3) still both surface here;
-    // this matcher does not itself decide 1-vs-many, it only filters.
+  it("resolving a >1-candidate result is the CALLER's cue to open the chooser (not this matcher's job)", () => {
     const legal = [
       pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
       pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'),
@@ -2117,9 +2633,8 @@ describe('matchPlaceZAxisRouteMinor', () => {
   })
 })
 
-// ── Battle: the eleven turn-1/2/3/4/5/6 commands (Iteration 9, milestone A.2, doc 01 §B) ─────
-// Own import line, own describe blocks — appended per this file's append-only rule while other
-// streams append theirs. Nothing above this line is touched.
+// ── Battle: the eleven turn-1/2/3/4/5/6 commands ──
+// Nothing above this line is touched.
 import { combatUnitId } from './projection/projectBattle'
 import {
   matchAssignSupport,
@@ -2152,7 +2667,13 @@ describe('matchPairSkirmish', () => {
   const index = makeIndex({ battle: battleIndexOf([attackerUnit, defenderUnit, otherDefender]) })
 
   const pair = (attacker: UnitId, defender: UnitId) =>
-    cmd({ '@type': 'PairSkirmish', player: 'raynor', order: anyOrder, attackerUnit: attacker, defenderUnit: defender })
+    cmd({
+      '@type': 'PairSkirmish',
+      player: 'raynor',
+      order: anyOrder,
+      attackerUnit: attacker,
+      defenderUnit: defender,
+    })
 
   it('selects the legal PairSkirmish naming exactly these two units — referential identity, never constructed', () => {
     const legal = [pair(attackerUnit, otherDefender), pair(attackerUnit, defenderUnit)]
@@ -2169,7 +2690,10 @@ describe('matchPairSkirmish', () => {
 
   it('an unresolvable attacker id (unknown to the index) yields zero candidates, never a throw', () => {
     const legal = [pair(attackerUnit, defenderUnit)]
-    const m = matchPairSkirmish(legal, index, { attackerUnit: 'bu-nobody|ghost|9', defenderUnit: combatUnitId(defenderUnit) })
+    const m = matchPairSkirmish(legal, index, {
+      attackerUnit: 'bu-nobody|ghost|9',
+      defenderUnit: combatUnitId(defenderUnit),
+    })
     expect(m.candidates).toHaveLength(0)
   })
 
@@ -2218,11 +2742,20 @@ describe('matchAssignSupport', () => {
   const index = makeIndex({ battle: battleIndexOf([supportingUnit, otherUnit]) })
 
   const assign = (unit: UnitId, skirmishIndex: number) =>
-    cmd({ '@type': 'AssignSupport', player: 'raynor', order: anyOrder, supportingUnit: unit, skirmishIndex })
+    cmd({
+      '@type': 'AssignSupport',
+      player: 'raynor',
+      order: anyOrder,
+      supportingUnit: unit,
+      skirmishIndex,
+    })
 
   it('selects the legal AssignSupport naming this unit and row — referential identity', () => {
     const legal = [assign(supportingUnit, 0), assign(supportingUnit, 1), assign(otherUnit, 1)]
-    const m = matchAssignSupport(legal, index, { supportingUnit: combatUnitId(supportingUnit), skirmishIndex: 1 })
+    const m = matchAssignSupport(legal, index, {
+      supportingUnit: combatUnitId(supportingUnit),
+      skirmishIndex: 1,
+    })
     expect(m.candidates).toHaveLength(1)
     expect(m.candidates[0]).toBe(legal[1])
     expect(m.needsConfirm).toBe(false)
@@ -2230,13 +2763,19 @@ describe('matchAssignSupport', () => {
 
   it('an unresolvable unit id yields zero candidates', () => {
     const legal = [assign(supportingUnit, 0)]
-    const m = matchAssignSupport(legal, index, { supportingUnit: 'bu-nobody|ghost|9', skirmishIndex: 0 })
+    const m = matchAssignSupport(legal, index, {
+      supportingUnit: 'bu-nobody|ghost|9',
+      skirmishIndex: 0,
+    })
     expect(m.candidates).toHaveLength(0)
   })
 
   it('no battle projected degrades to zero candidates rather than throwing', () => {
     const legal = [assign(supportingUnit, 0)]
-    const m = matchAssignSupport(legal, makeIndex(), { supportingUnit: combatUnitId(supportingUnit), skirmishIndex: 0 })
+    const m = matchAssignSupport(legal, makeIndex(), {
+      supportingUnit: combatUnitId(supportingUnit),
+      skirmishIndex: 0,
+    })
     expect(m.candidates).toHaveLength(0)
   })
 })
@@ -2268,7 +2807,13 @@ describe('matchPlaceCombatCard', () => {
   const standard = (skirmishIndex: number, card: number) =>
     cmd({ '@type': 'PlaceStandardCard', player: 'raynor', order: anyOrder, skirmishIndex, card })
   const reinforcement = (skirmishIndex: number, card: number) =>
-    cmd({ '@type': 'PlaceReinforcementCard', player: 'raynor', order: anyOrder, skirmishIndex, card })
+    cmd({
+      '@type': 'PlaceReinforcementCard',
+      player: 'raynor',
+      order: anyOrder,
+      skirmishIndex,
+      card,
+    })
 
   it('slot STANDARD selects the legal PlaceStandardCard — referential identity', () => {
     const legal = [standard(0, 101), reinforcement(0, 101)] // same (skirmishIndex, card) both ways
@@ -2287,12 +2832,11 @@ describe('matchPlaceCombatCard', () => {
 
   it('a differing card id ⇒ empty, for either slot', () => {
     const legal = [standard(0, 101)]
-    expect(matchPlaceCombatCard(legal, { skirmishIndex: 0, card: 999, slot: 'STANDARD' }).candidates).toHaveLength(0)
+    expect(
+      matchPlaceCombatCard(legal, { skirmishIndex: 0, card: 999, slot: 'STANDARD' }).candidates,
+    ).toHaveLength(0)
   })
 
-  // doc 01 §B.5 / this file's own header fact 1: legal in TWO contexts (BattleDecider.java:
-  // 2661-2697 — ordinary PLACE_COMBAT_CARDS, or a step-7 Cancel-replacement), and this matcher is
-  // deliberately NOT keyed on step, so it selects correctly in either without knowing which.
   it('matches regardless of which BattleDecider context legal is offering the command from (no step gate)', () => {
     const legal = [standard(2, 55)]
     const m = matchPlaceCombatCard(legal, { skirmishIndex: 2, card: 55, slot: 'STANDARD' })
@@ -2314,7 +2858,9 @@ describe('matchUnplaceCombatCard', () => {
 
   it('a differing skirmishIndex ⇒ empty', () => {
     const legal = [unplace(0, 'STANDARD')]
-    expect(matchUnplaceCombatCard(legal, { skirmishIndex: 1, slot: 'STANDARD' }).candidates).toHaveLength(0)
+    expect(
+      matchUnplaceCombatCard(legal, { skirmishIndex: 1, slot: 'STANDARD' }).candidates,
+    ).toHaveLength(0)
   })
 })
 
@@ -2374,9 +2920,6 @@ describe('matchResolveSkirmish', () => {
     expect(m.needsConfirm).toBe(false)
   })
 
-  // doc 01 §C.5 / this file's own header fact 2: BattleDecider.java:1188-1190 refuses
-  // ResolveSkirmish outright while frame.resolvingSkirmish().isPresent() (SkirmishResolutionPending)
-  // — simulated here the only way a pure matcher CAN observe it: `legal` simply omits the command.
   // No `pending`-aware branch exists in matchResolveSkirmish; this plain presence filter already
   // degrades correctly on its own.
   it('while a resolution is pending, legal simply omits ResolveSkirmish for that row ⇒ zero candidates', () => {
@@ -2406,18 +2949,14 @@ describe('commandTypeNeedsConfirm — the eleven in-scope battle types (doc 01 �
   it.each(IN_SCOPE_BATTLE_TYPES.map((t) => [t] as const))(
     '%s carries no editable aspect in the REAL production COMMAND_SPECS today',
     (type) => {
-      // Reads `sc-console/core`'s actual `COMMAND_SPECS` (via `commandTypeNeedsConfirm`, imported
-      // at the top of this file) — not a hand-built fixture. If `catalogOfCommands.ts` ever grows
-      // an `editable` aspect for one of these eleven types, THIS assertion flips from false to true
-      // and fails — the tripwire doc 02's A.2 acceptance row asks for, so the confirm mailbox does
-      // not silently stay closed for a battle command that starts needing it.
+      // Reads `sc-console/core`'s actual `COMMAND_SPECS` (via `commandTypeNeedsConfirm`,
+      // imported at the top of this file) — not a hand-built fixture.
       expect(commandTypeNeedsConfirm(type)).toBe(false)
     },
   )
 })
 
-// ── Battle: step 2's Pass, and the stall allowlist (Iteration 10, milestones S.2/S.4) ─────────
-// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+// ── Battle: step 2's Pass, and the stall allowlist ──
 
 import { ALL_COMMAND_TYPES } from 'sc-console/core'
 import type { CommandType } from 'sc-console/core'
@@ -2433,7 +2972,10 @@ describe('matchPassStartOfBattleAbilities (S.4) — step 2, the command without 
   const pass = cmd({ '@type': 'PassStartOfBattleAbilities', player: 'raynor', order: anyOrder })
 
   it('selects the legal PassStartOfBattleAbilities — referential identity, never a construction', () => {
-    const legal = [cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex: 0 }), pass]
+    const legal = [
+      cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex: 0 }),
+      pass,
+    ]
     const m = matchPassStartOfBattleAbilities(legal)
     expect(m.candidates).toHaveLength(1)
     // `toBe`, not `toEqual`: a constructed lookalike would pass a deep-equality check.
@@ -2458,12 +3000,11 @@ describe('matchPassStartOfBattleAbilities (S.4) — step 2, the command without 
 })
 
 describe('the battle-command allowlists (S.2) — the drift alarm', () => {
-  /** `commandsArea.ts`'s own set of `BattleFrame` exclusions — 35 battle command types (the
-   *  original 25, plus the 10 the engine's Brood War expansion adds), derived from that file
-   *  rather than re-listed here, so the two tables cannot silently disagree. That file already has
-   *  its own alarm against `ALL_COMMAND_TYPES`, which makes this a two-link chain a new upstream
-   *  battle command cannot slip through — and this is exactly the link that caught the Brood War
-   *  ten. */
+  /**
+   * `commandsArea.ts`'s own set of `BattleFrame` exclusions — 35 battle command types (the
+   * original 25, plus the 10 the engine's Brood War expansion adds), derived from that file
+   * rather than re-listed here, so the two tables cannot silently disagree.
+   */
   const BATTLE_TYPES = new Set(
     Object.entries(EXCLUDED_COMMAND_TYPES)
       .filter(([, reason]) => reason.startsWith('BattleFrame'))
@@ -2492,20 +3033,15 @@ describe('the battle-command allowlists (S.2) — the drift alarm', () => {
 
   it('every entry in both tables is a REAL command type in ALL_COMMAND_TYPES', () => {
     const all = new Set<string>(ALL_COMMAND_TYPES as readonly CommandType[])
-    for (const type of [...VIEWPORT_DRIVEN_BATTLE_COMMANDS, ...Object.keys(PANEL_BATTLE_COMMANDS)]) {
+    for (const type of [
+      ...VIEWPORT_DRIVEN_BATTLE_COMMANDS,
+      ...Object.keys(PANEL_BATTLE_COMMANDS),
+    ]) {
       expect(all.has(type), `${type} is not a real command type`).toBe(true)
     }
   })
 
   it('Retreat is VIEWPORT-DRIVEN as of R.1, and nothing is delegated to the map any more', () => {
-    // ⚠ CORRECTION (Iteration 10, R.1). This test used to assert the opposite — that `Retreat` was
-    // the ONE `where: 'map'` row — on the grounds that a retreat's destination is chosen spatially
-    // and the viewport occludes the map. The occlusion is unchanged; what changed is that the
-    // viewport now asks the destination question itself, from `legal`, via
-    // `matchRetreatDestinations` + the shipped `CommandChooser` + the shipped `RetreatPicker`
-    // (`hud/combat/CombatRetreatPrompt.tsx`). The stall banner and that prompt render on the SAME
-    // surface under the SAME condition, so a `where: 'map'` row would have told the player to leave
-    // for a surface he no longer needs, right beside a working button.
     expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('Retreat')).toBe(true)
     expect(Object.prototype.hasOwnProperty.call(PANEL_BATTLE_COMMANDS, 'Retreat')).toBe(false)
     const mapDelegated = Object.entries(PANEL_BATTLE_COMMANDS)
@@ -2531,8 +3067,18 @@ describe('the battle-command allowlists (S.2) — the drift alarm', () => {
 })
 
 describe('undrivenBattleCommands (S.2) — a set difference over server output, never a rule', () => {
-  const splash = cmd({ '@type': 'ChooseSplashCasualty', player: 'raynor', order: anyOrder, target: {} })
-  const resolve = cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex: 0 })
+  const splash = cmd({
+    '@type': 'ChooseSplashCasualty',
+    player: 'raynor',
+    order: anyOrder,
+    target: {},
+  })
+  const resolve = cmd({
+    '@type': 'ResolveSkirmish',
+    player: 'raynor',
+    order: anyOrder,
+    skirmishIndex: 0,
+  })
   const pass = cmd({ '@type': 'PassStartOfBattleAbilities', player: 'raynor', order: anyOrder })
 
   it('a legal ChooseSplashCasualty the viewport cannot issue is reported, by name and in words', () => {
@@ -2555,9 +3101,9 @@ describe('undrivenBattleCommands (S.2) — a set difference over server output, 
     expect(undrivenBattleCommands(legal)).toEqual([])
   })
 
-  // ⚠ H17: the whole point. Step 8 has `frame.pending === null` throughout
-  // (`autoTransitionSplash` returns `List.of()` and waits, BattleDecider.java:528-539), so a
-  // pending-keyed banner would read "nothing pending". This function never sees `pending` at all.
+  // Step 8 has `frame.pending === null` throughout (`autoTransitionSplash` returns `List.of` and
+  // waits, BattleDecider.java:528-539), so a pending-keyed banner would read "nothing pending".
+  // This function never sees `pending` at all.
   it('reads ONLY legal: an empty legal is [] regardless of step, pending or awaiting', () => {
     expect(undrivenBattleCommands([])).toEqual([])
     // There is no second parameter to pass a step/pending/awaiting through — asserted structurally.
@@ -2565,37 +3111,49 @@ describe('undrivenBattleCommands (S.2) — a set difference over server output, 
   })
 
   it('de-duplicates by type and preserves legal’s own order', () => {
-    // ⚠ CORRECTION (this task). This fixture used to be two `WithdrawCloakedUnit`s — that command
-    // moved to `VIEWPORT_DRIVEN_BATTLE_COMMANDS` this task (see the allowlist describe block below),
-    // so it is no longer an `undrivenBattleCommands` row at all and would silently make this test
-    // vacuous for its own `splash` half. `PlaceCombatCardFromDeck` is still genuinely console-only
-    // (Step 6's from-deck placement) and exercises the identical de-dup path.
-    const fromDeck1 = cmd({ '@type': 'PlaceCombatCardFromDeck', player: 'raynor', order: anyOrder, skirmishIndex: 0 })
-    const fromDeck2 = cmd({ '@type': 'PlaceCombatCardFromDeck', player: 'raynor', order: anyOrder, skirmishIndex: 1 })
+    // `PlaceCombatCardFromDeck` is still genuinely console-only (Step 6's from-deck placement)
+    // and exercises the identical de-dup path.
+    const fromDeck1 = cmd({
+      '@type': 'PlaceCombatCardFromDeck',
+      player: 'raynor',
+      order: anyOrder,
+      skirmishIndex: 0,
+    })
+    const fromDeck2 = cmd({
+      '@type': 'PlaceCombatCardFromDeck',
+      player: 'raynor',
+      order: anyOrder,
+      skirmishIndex: 1,
+    })
     const rows = undrivenBattleCommands([fromDeck1, splash, fromDeck2])
     expect(rows.map((r) => r.type)).toEqual(['PlaceCombatCardFromDeck', 'ChooseSplashCasualty'])
   })
 
-  // The RUNTIME half of the drift alarm (the compile-time half is the describe block above). A
-  // command type no table in this repo has ever seen degrades toward SAYING SO, never toward
-  // silence — the opposite of the blank-bar failure this whole milestone exists to remove.
+  // The RUNTIME half of the drift alarm.
   it('an entirely unknown command type is reported by its bare name, not silently swallowed', () => {
-    const rows = undrivenBattleCommands([cmd({ '@type': 'ChooseWhateverComesNext', player: 'raynor' })])
-    expect(rows).toEqual([{ type: 'ChooseWhateverComesNext', label: 'ChooseWhateverComesNext', where: 'panel' }])
+    const rows = undrivenBattleCommands([
+      cmd({ '@type': 'ChooseWhateverComesNext', player: 'raynor' }),
+    ])
+    expect(rows).toEqual([
+      { type: 'ChooseWhateverComesNext', label: 'ChooseWhateverComesNext', where: 'panel' },
+    ])
   })
 
   it('a known-but-non-battle type is NOT treated as unknown (arm 3 vs arm 4)', () => {
     // `UseDoubleTime` lives in COMMANDS_AREA_TIERS, not in EXCLUDED_COMMAND_TYPES — both tables are
     // consulted, so the Tier-2 half cannot leak into the banner either.
     expect(Object.prototype.hasOwnProperty.call(COMMANDS_AREA_TIERS, 'UseDoubleTime')).toBe(true)
-    expect(undrivenBattleCommands([cmd({ '@type': 'UseDoubleTime', player: 'raynor', order: anyOrder })])).toEqual([])
+    expect(
+      undrivenBattleCommands([
+        cmd({ '@type': 'UseDoubleTime', player: 'raynor', order: anyOrder }),
+      ]),
+    ).toEqual([])
   })
 })
 
-// ── Battle: the step-7/8 UNIT choosers (Iteration 10, milestones C.2/C.1/C.3) ──────────────────
-// Own import line, own describe blocks — appended per this file's append-only rule. Nothing above
-// this line is touched. Fixtures are local, per this file's own "no cross-file test dependency"
-// convention.
+// ── Battle: the step-7/8 UNIT choosers ──
+// Nothing above this line is touched. Fixtures are local, per this file's own "no cross-file
+// test dependency" convention.
 import {
   COMBAT_CHOICE_COMMAND_TYPES,
   combatChoiceCandidateIds,
@@ -2616,7 +3174,13 @@ const CHOICE_UNITS = [FRONT_ATT, FRONT_DEF, SUP_DEF_A, SUP_DEF_B, STAGED]
 const choiceIndex = makeIndex({ battle: battleIndexOf(CHOICE_UNITS) })
 
 const target = (skirmishIndex: number, unit: UnitId) =>
-  cmd({ '@type': 'ChooseSkirmishTarget', player: 'mengsk', order: anyOrder, skirmishIndex, target: unit })
+  cmd({
+    '@type': 'ChooseSkirmishTarget',
+    player: 'mengsk',
+    order: anyOrder,
+    skirmishIndex,
+    target: unit,
+  })
 const endOfDestroy = (skirmishIndex: number, unit: UnitId) =>
   cmd({
     '@type': 'ChooseEndOfDestroyUnitsCasualty',
@@ -2658,11 +3222,10 @@ describe('combatChoiceCandidateIds / matchCombatChoice (C.2) — one derivation,
     expect(m.candidates[0]).toBe(legal[0])
   })
 
-  // ⚠⚠ The owner-vs-actor trap (doc 01 §A.3's box, `PendingBattleDecision.java:45-47`).
-  // `awaitingEndOfDestroyChoice` holds the ABILITY OWNER's side; the player who must choose is that
-  // side's OPPONENT — and `LegalCommandGenerator.legalChooseEndOfDestroyUnitsCasualties:1337-1374`
-  // performs that flip itself before enumerating, then refuses every other seat. So the actor is
-  // never derived here; it is read off which seat's `legal` carries the command.
+  // ⚠⚠ The owner-vs-actor trap. `awaitingEndOfDestroyChoice` holds the ABILITY OWNER's side; the
+  // player who must choose is that side's OPPONENT — and
+  // `LegalCommandGenerator.legalChooseEndOfDestroyUnitsCasualties:1337-1374` performs that flip
+  // itself before enumerating, then refuses every other seat.
   it('never derives an actor: there is structurally no pending/side/step parameter to derive one from', () => {
     // Arity is the assertion. Both functions take exactly (legal, index) — a third parameter is
     // where an `awaitingEndOfDestroyChoice` read would have to enter, and there isn't one.
@@ -2688,9 +3251,9 @@ describe('combatChoiceCandidateIds / matchCombatChoice (C.2) — one derivation,
       combatUnitId(STAGED),
       combatUnitId(SUP_DEF_A),
     ])
-    expect(matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(STAGED) }).candidates[0]).toBe(
-      legal[0],
-    )
+    expect(
+      matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(STAGED) }).candidates[0],
+    ).toBe(legal[0])
   })
 
   // ⚠⚠ The four facets are CONCURRENT, not alternatives (`PendingBattleDecision.java:14-22`).
@@ -2700,12 +3263,12 @@ describe('combatChoiceCandidateIds / matchCombatChoice (C.2) — one derivation,
     expect(ids.has(combatUnitId(SUP_DEF_A))).toBe(true)
     expect(ids.has(combatUnitId(FRONT_DEF))).toBe(true)
     // Each resolves to ITS OWN command, not to the other's and not to a merged one.
-    expect(matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(SUP_DEF_A) }).candidates[0]).toBe(
-      legal[0],
-    )
-    expect(matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(FRONT_DEF) }).candidates[0]).toBe(
-      legal[1],
-    )
+    expect(
+      matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(SUP_DEF_A) }).candidates[0],
+    ).toBe(legal[0])
+    expect(
+      matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(FRONT_DEF) }).candidates[0],
+    ).toBe(legal[1])
   })
 
   it('one unit named by two concurrent facets yields TWO candidates — the caller opens the chooser', () => {
@@ -2725,7 +3288,8 @@ describe('combatChoiceCandidateIds / matchCombatChoice (C.2) — one derivation,
     const ids = combatChoiceCandidateIds(legal, choiceIndex)
     for (const unit of CHOICE_UNITS) {
       const uiId = combatUnitId(unit)
-      const submittable = matchCombatChoice(legal, choiceIndex, { unit: uiId }).candidates.length > 0
+      const submittable =
+        matchCombatChoice(legal, choiceIndex, { unit: uiId }).candidates.length > 0
       expect(ids.has(uiId), uiId).toBe(submittable)
     }
   })
@@ -2733,15 +3297,29 @@ describe('combatChoiceCandidateIds / matchCombatChoice (C.2) — one derivation,
   it('reads ONLY legal and the id index — a non-choice command is never a candidate', () => {
     const legal = [
       cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex: 2 }),
-      cmd({ '@type': 'WithdrawCloakedUnit', player: 'mengsk', order: anyOrder, skirmishIndex: 2, destAreaIndex: 1 }),
-      cmd({ '@type': 'MoveUnit', player: 'mengsk', order: anyOrder, unit: FRONT_DEF, destAreaIndex: 1 }),
+      cmd({
+        '@type': 'WithdrawCloakedUnit',
+        player: 'mengsk',
+        order: anyOrder,
+        skirmishIndex: 2,
+        destAreaIndex: 1,
+      }),
+      cmd({
+        '@type': 'MoveUnit',
+        player: 'mengsk',
+        order: anyOrder,
+        unit: FRONT_DEF,
+        destAreaIndex: 1,
+      }),
     ]
     expect([...combatChoiceCandidateIds(legal, choiceIndex)]).toEqual([])
   })
 
   it('an empty legal yields no active choice at all', () => {
     expect([...combatChoiceCandidateIds([], choiceIndex)]).toEqual([])
-    expect(matchCombatChoice([], choiceIndex, { unit: combatUnitId(SUP_DEF_A) }).candidates).toHaveLength(0)
+    expect(
+      matchCombatChoice([], choiceIndex, { unit: combatUnitId(SUP_DEF_A) }).candidates,
+    ).toHaveLength(0)
   })
 
   it('a target unknown to the index degrades to ZERO candidates, never a throw (A.2s convention)', () => {
@@ -2749,14 +3327,18 @@ describe('combatChoiceCandidateIds / matchCombatChoice (C.2) — one derivation,
     const legal = [target(2, ghost), target(2, SUP_DEF_A)]
     // The ghost is silently dropped; the resolvable one still works.
     expect([...combatChoiceCandidateIds(legal, choiceIndex)]).toEqual([combatUnitId(SUP_DEF_A)])
-    expect(matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(ghost) }).candidates).toHaveLength(0)
+    expect(
+      matchCombatChoice(legal, choiceIndex, { unit: combatUnitId(ghost) }).candidates,
+    ).toHaveLength(0)
   })
 
   it('no battle projected at all (index.battle undefined) degrades to zero, never a throw', () => {
     const noBattle = makeIndex()
     const legal = [target(2, SUP_DEF_A)]
     expect([...combatChoiceCandidateIds(legal, noBattle)]).toEqual([])
-    expect(matchCombatChoice(legal, noBattle, { unit: combatUnitId(SUP_DEF_A) }).candidates).toHaveLength(0)
+    expect(
+      matchCombatChoice(legal, noBattle, { unit: combatUnitId(SUP_DEF_A) }).candidates,
+    ).toHaveLength(0)
   })
 
   it('the returned candidate arrays are the callers own — mutating one cannot corrupt the next read', () => {
@@ -2789,28 +3371,27 @@ describe('the chooser types vs. the allowlists (C.2) — the two tables agree ab
   })
 
   it('ChooseSplashCasualty stays in the banner even though the chooser drives it — deliberately', () => {
-    // It is battle-scoped and its candidates can be units in NO skirmish (see the STAGED case
-    // above), which the in-scene overlay cannot reach until C.5 makes the staging tiles pickable.
-    // Removing the banner row now would leave such a choice with no affordance AND no explanation —
-    // the exact silent stall this iteration exists to remove.
+    // Removing the banner row now would leave such a choice with no affordance AND no
+    // explanation — the exact silent stall this iteration exists to remove.
     expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('ChooseSplashCasualty')).toBe(false)
-    expect(undrivenBattleCommands([splash(STAGED)]).map((r) => r.type)).toEqual(['ChooseSplashCasualty'])
+    expect(undrivenBattleCommands([splash(STAGED)]).map((r) => r.type)).toEqual([
+      'ChooseSplashCasualty',
+    ])
   })
 
   it('the cloak pair is NOT a unit chooser and is not in the chooser type list (H16s corollary)', () => {
-    // The unit is named by the SERVER; the player picks a destination area. Folding it in here
-    // would still offer the wrong gesture entirely — H16 holds regardless of which allowlist the
-    // pair sits in.
+    // The unit is named by the SERVER; the player picks a destination area.
     expect(COMBAT_CHOICE_COMMAND_TYPES).not.toContain('WithdrawCloakedUnit')
     expect(COMBAT_CHOICE_COMMAND_TYPES).not.toContain('DeclineCloakWithdrawal')
-    // ⚠ CORRECTION (this task). This used to assert the pair was CONSOLE_ONLY — the maintainer's
-    // dead-end report on `awaitingCloakWithdrawal` and the `Retreat` map-pick precedent together
-    // mean it now has its own map-pick surface instead, so it moved to VIEWPORT_DRIVEN. It is still
-    // not a unit chooser (the two assertions above are unaffected either way).
+    // It is still not a unit chooser.
     expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('WithdrawCloakedUnit')).toBe(true)
     expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has('DeclineCloakWithdrawal')).toBe(true)
-    expect(Object.prototype.hasOwnProperty.call(PANEL_BATTLE_COMMANDS, 'WithdrawCloakedUnit')).toBe(false)
-    expect(Object.prototype.hasOwnProperty.call(PANEL_BATTLE_COMMANDS, 'DeclineCloakWithdrawal')).toBe(false)
+    expect(Object.prototype.hasOwnProperty.call(PANEL_BATTLE_COMMANDS, 'WithdrawCloakedUnit')).toBe(
+      false,
+    )
+    expect(
+      Object.prototype.hasOwnProperty.call(PANEL_BATTLE_COMMANDS, 'DeclineCloakWithdrawal'),
+    ).toBe(false)
   })
 
   it('a legal WithdrawCloakedUnit/DeclineCloakWithdrawal therefore never lights the stall banner', () => {
@@ -2841,10 +3422,7 @@ describe('the chooser types vs. the allowlists (C.2) — the two tables agree ab
   })
 })
 
-// ── Combat step 9: the retreat's destinations (Iteration 10, milestone R.1) ────────────────────
-// Own import line, own `describe` block at the bottom of this file, added ADDITIVELY per this
-// file's append-only rule. Nothing above this line is touched except the two `where: 'map'`
-// assertions the table move invalidated, which carry their own CORRECTION.
+// ── Combat step 9: the retreat's destinations ──
 import { matchRetreatDestinations } from './commandBridge'
 
 describe('matchRetreatDestinations (R.1) — one row per destination, selected from `legal`', () => {
@@ -2901,7 +3479,12 @@ describe('matchRetreatDestinations (R.1) — one row per destination, selected f
     // "No retreat is owed" needs no second predicate: `legalRetreats` returns `List.of()` outright
     // to any player who is not the side `frame.pendingRetreat()` names (`:1547-1551`), so absence
     // from `legal` IS the server's answer. Nothing here reads a step, a side, or a `pending`.
-    const other = cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex: 0 })
+    const other = cmd({
+      '@type': 'ResolveSkirmish',
+      player: 'raynor',
+      order: anyOrder,
+      skirmishIndex: 0,
+    })
     expect(matchRetreatDestinations([]).candidates).toEqual([])
     expect(matchRetreatDestinations([other]).candidates).toEqual([])
   })
@@ -2909,31 +3492,33 @@ describe('matchRetreatDestinations (R.1) — one row per destination, selected f
   it('never needs the confirm mailbox — a Retreat row is always a direct hand-off, never `openConfirmFor`', () => {
     // `Retreat` DOES declare `editable: ['unitList']`, so `commandTypeNeedsConfirm` is true and
     // `GestureMatch.needsConfirm` honestly reports it. That is exactly why `submitAndReport`
-    // intercepts `Retreat` BEFORE its `commandTypeNeedsConfirm` branch and opens the in-HUD picker
-    // instead (the console redirect README §5 decision 5 forbids). This test pins the tripwire: if
-    // that interception is ever removed, a retreat silently starts opening the console panel.
+    // intercepts `Retreat` BEFORE its `commandTypeNeedsConfirm` branch and opens the in-HUD
+    // picker instead.
     expect(commandTypeNeedsConfirm('Retreat')).toBe(true)
     expect(matchRetreatDestinations([retreat([m0], null, 1)]).needsConfirm).toBe(true)
   })
 })
 
-// ── Combat step 9: is a destination's retreat UNAMBIGUOUS? ── REMOVED (retreat task) ──────────
-// `retreatDestinationCandidates` and its whole block are deleted with the in-combat retreat
-// destination pick they served (*"Retreating should only be happening via the map (drag and
-// drop)"*). `matchRetreatDrop` (the surviving map drag) and `matchRetreatDestinations` (still the
-// "does this seat owe a retreat" gate) keep their own blocks above, untouched.
+// ── Combat step 9: is a destination's retreat UNAMBIGUOUS? ── REMOVED (retreat task) ──
+// `matchRetreatDrop` (the surviving map drag) and `matchRetreatDestinations` (still the "does
+// this seat owe a retreat" gate) keep their own blocks above, untouched.
 
-
-// ── Combat step 7: the cloak withdrawal's destination + decline (this task) ────────────────────
+// ── Combat step 7: the cloak withdrawal's destination + decline ──
 import {
   matchCloakWithdrawalDestinations,
   matchCloakWithdrawalDecline,
   cloakWithdrawalDestinationCandidates,
 } from './commandBridge'
 
-describe("matchCloakWithdrawalDestinations / matchCloakWithdrawalDecline (this task) — selected from `legal`, never constructed", () => {
+describe('matchCloakWithdrawalDestinations / matchCloakWithdrawalDecline (this task) — selected from `legal`, never constructed', () => {
   const withdraw = (destAreaIndex: number, player = 'raynor'): Command =>
-    cmd({ '@type': 'WithdrawCloakedUnit', player, order: anyOrder, skirmishIndex: 3, destAreaIndex })
+    cmd({
+      '@type': 'WithdrawCloakedUnit',
+      player,
+      order: anyOrder,
+      skirmishIndex: 3,
+      destAreaIndex,
+    })
   const decline = (player = 'raynor'): Command =>
     cmd({ '@type': 'DeclineCloakWithdrawal', player, order: anyOrder, skirmishIndex: 3 })
 
@@ -2957,7 +3542,12 @@ describe("matchCloakWithdrawalDestinations / matchCloakWithdrawalDecline (this t
   it('both are `[]` when `legal` offers neither — the whole of "nothing is owed right now"', () => {
     expect(matchCloakWithdrawalDestinations([]).candidates).toEqual([])
     expect(matchCloakWithdrawalDecline([]).candidates).toEqual([])
-    const other = cmd({ '@type': 'ResolveSkirmish', player: 'raynor', order: anyOrder, skirmishIndex: 0 })
+    const other = cmd({
+      '@type': 'ResolveSkirmish',
+      player: 'raynor',
+      order: anyOrder,
+      skirmishIndex: 0,
+    })
     expect(matchCloakWithdrawalDestinations([other]).candidates).toEqual([])
     expect(matchCloakWithdrawalDecline([other]).candidates).toEqual([])
   })
@@ -2973,7 +3563,13 @@ describe("matchCloakWithdrawalDestinations / matchCloakWithdrawalDecline (this t
 
 describe('cloakWithdrawalDestinationCandidates (this task) — the same predicate drives the highlight and the click', () => {
   const withdraw = (destAreaIndex: number): Command =>
-    cmd({ '@type': 'WithdrawCloakedUnit', player: 'raynor', order: anyOrder, skirmishIndex: 3, destAreaIndex })
+    cmd({
+      '@type': 'WithdrawCloakedUnit',
+      player: 'raynor',
+      order: anyOrder,
+      skirmishIndex: 3,
+      destAreaIndex,
+    })
 
   it('exactly the legal command landing on this area, by identity', () => {
     const w1 = withdraw(1)
@@ -2988,7 +3584,12 @@ describe('cloakWithdrawalDestinationCandidates (this task) — the same predicat
   })
 
   it('`[]` when nothing in `legal` is a `WithdrawCloakedUnit` at all', () => {
-    const other = cmd({ '@type': 'DeclineCloakWithdrawal', player: 'raynor', order: anyOrder, skirmishIndex: 3 })
+    const other = cmd({
+      '@type': 'DeclineCloakWithdrawal',
+      player: 'raynor',
+      order: anyOrder,
+      skirmishIndex: 3,
+    })
     expect(cloakWithdrawalDestinationCandidates([other], 1)).toEqual([])
   })
 
@@ -3003,11 +3604,8 @@ describe('cloakWithdrawalDestinationCandidates (this task) — the same predicat
   })
 })
 
-// ── Iteration 11, M7: the Event card unit gift (doc `.../iteration11/03-resolution-kinds/ ────────
-//    01-gainUnits.md`) ─────────────────────────────────────────────────────────────────────────
-// Own import line, own `describe` blocks at the BOTTOM of this file, added ADDITIVELY per this
-// file's append-only rule while sibling milestones append their own tests concurrently. Nothing
-// above this line is touched.
+// ── the Event card unit gift ──
+// Nothing above this line is touched.
 import { grantedUnitOptionIndexesFromLegal, matchGainUnitsChoice } from './commandBridge'
 import { uiEventCardId } from './projection/projectCatalog'
 
@@ -3073,10 +3671,19 @@ describe('matchGainUnitsChoice (iteration 11 M7, doc 03-resolution-kinds/01-gain
 
   it('a wrong planet, option or card selects nothing either', () => {
     const legal = [giftCard(20, 0, 'tarsonis', 2)]
-    const base = { cardId: SCOUTING_PARTY, optionIndex: 0, toUiPlanetId: 'tarsonis', toAreaIndex: 2 }
-    expect(matchGainUnitsChoice(legal, { ...base, toUiPlanetId: 'braken' }).candidates).toHaveLength(0)
+    const base = {
+      cardId: SCOUTING_PARTY,
+      optionIndex: 0,
+      toUiPlanetId: 'tarsonis',
+      toAreaIndex: 2,
+    }
+    expect(
+      matchGainUnitsChoice(legal, { ...base, toUiPlanetId: 'braken' }).candidates,
+    ).toHaveLength(0)
     expect(matchGainUnitsChoice(legal, { ...base, optionIndex: 1 }).candidates).toHaveLength(0)
-    expect(matchGainUnitsChoice(legal, { ...base, cardId: uiEventCardId(21) }).candidates).toHaveLength(0)
+    expect(
+      matchGainUnitsChoice(legal, { ...base, cardId: uiEventCardId(21) }).candidates,
+    ).toHaveLength(0)
   })
 
   it('offers every batch that carries the same resolution (>1 defers to the chooser)', () => {
@@ -3122,10 +3729,10 @@ describe('matchGainUnitsChoice (iteration 11 M7, doc 03-resolution-kinds/01-gain
     expect(m.needsConfirm).toBe(true)
   })
 
-  // ── 05-testing.md §2.6's second pair: matchGainUnitsChoice vs matchBuildUnitDrop ──────────────
+  // ── 05-testing.md §2.6's second pair: matchGainUnitsChoice vs matchBuildUnitDrop ──
   // Both gestures put a unit in a planet area, through the SAME `AreaMarkers` drop targets; only
-  // the command `@type` separates them. Asserted in BOTH directions, with both commands present in
-  // one legal set.
+  // the command `@type` separates them. Asserted in BOTH directions, with both commands present
+  // in one legal set.
   describe('disjointness from matchBuildUnitDrop, in both directions', () => {
     const wireView = {
       state: {
@@ -3193,7 +3800,9 @@ describe('grantedUnitOptionIndexesFromLegal (iteration 11 M7)', () => {
   })
 
   it('is empty for a card the server is not offering a gift for — no tile exists', () => {
-    expect(grantedUnitOptionIndexesFromLegal([giftCard(20, 0, 'tarsonis', 0)], uiEventCardId(21))).toEqual([])
+    expect(
+      grantedUnitOptionIndexesFromLegal([giftCard(20, 0, 'tarsonis', 0)], uiEventCardId(21)),
+    ).toEqual([])
   })
 
   it('is empty for a plain BuildUnit — the two commands never bleed into each other', () => {
@@ -3217,8 +3826,14 @@ describe('grantedUnitOptionIndexesFromLegal (iteration 11 M7)', () => {
       player: 'p1',
       cards: [20, 21],
       resolutions: [
-        { key: 20, value: { '@kind': 'GainUnitsChoice', optionIndex: 1, planet: 'tarsonis', areaIndex: 0 } },
-        { key: 21, value: { '@kind': 'GainUnitsChoice', optionIndex: 2, planet: 'tarsonis', areaIndex: 0 } },
+        {
+          key: 20,
+          value: { '@kind': 'GainUnitsChoice', optionIndex: 1, planet: 'tarsonis', areaIndex: 0 },
+        },
+        {
+          key: 21,
+          value: { '@kind': 'GainUnitsChoice', optionIndex: 2, planet: 'tarsonis', areaIndex: 0 },
+        },
       ],
     })
     expect(grantedUnitOptionIndexesFromLegal([batch], SCOUTING_PARTY)).toEqual([1])
@@ -3226,8 +3841,7 @@ describe('grantedUnitOptionIndexesFromLegal (iteration 11 M7)', () => {
   })
 })
 
-// ── Regrouping Step 8: the event-card matchers (Iteration 11, M3/M4) ─────────────────────────
-// APPEND-ONLY section, own import block below — nothing above this line is touched.
+// ── Regrouping Step 8: the event-card matchers ──
 import {
   matchDeclineEventCards,
   matchPlayEventCard,
@@ -3259,8 +3873,6 @@ describe('matchPlayEventCard / matchDeclineEventCards / matchResolveDrawnEventCa
   })
 
   it('reports `needsConfirm` honestly — PlayEventCard carries an editable aspect', () => {
-    // The caller (`liveGestures.submitEventCardOption`) deliberately does NOT route it through
-    // `openConfirmFor` regardless — see that function's own doc comment and doc 01 §4.4.
     expect(commandTypeNeedsConfirm('PlayEventCard')).toBe(true)
     expect(matchPlayEventCard([playOne], { cardId: 7 }).needsConfirm).toBe(true)
   })
@@ -3279,8 +3891,8 @@ describe('matchPlayEventCard / matchDeclineEventCards / matchResolveDrawnEventCa
     expect(matchResolveDrawnEventCard([drawn], { cardId: 11 }).candidates).toEqual([])
   })
 
-  // 05-testing.md §2.6's third pair. Post-`cf028d6` the SAME card can be offered under BOTH
-  // `@type`s at once, and those are two different offers that must not merge.
+  // Post-`cf028d6` the SAME card can be offered under BOTH `@type`s at once, and those are two
+  // different offers that must not merge.
   it('DISJOINTNESS, both directions: one legal set offering the same card under both @types', () => {
     const legal = [playOne, drawn]
     const asPlay = matchPlayEventCard(legal, { cardId: 7 })
@@ -3298,9 +3910,7 @@ describe('matchPlayEventCard / matchDeclineEventCards / matchResolveDrawnEventCa
   })
 })
 
-// ── Iteration 12, M7 — Surprise Assault: RelocateUnitsChoice (doc
-//    `.../iteration12/04-milestones.md` §2 Wave 3, `07-implementation-seams.md` §§1-3) ────────────
-// APPEND-ONLY section, own import line — nothing above this line is touched.
+// ── Surprise Assault: RelocateUnitsChoice ──
 
 import { matchRelocateUnitsDrop } from './commandBridge'
 
@@ -3320,13 +3930,17 @@ describe('matchRelocateUnitsDrop (Iteration 12, M7 — Surprise Assault)', () =>
           '@type': 'PlayEventCard',
           player: 'p1',
           cards: [card],
-          resolutions: [{ key: card, value: { '@kind': 'RelocateUnitsChoice', units, planet, areaIndex } }],
+          resolutions: [
+            { key: card, value: { '@kind': 'RelocateUnitsChoice', units, planet, areaIndex } },
+          ],
         })
       : cmd({
           '@type': 'ResolveDrawnEventCard',
           player: 'p1',
           card,
-          resolutions: [{ key: card, value: { '@kind': 'RelocateUnitsChoice', units, planet, areaIndex } }],
+          resolutions: [
+            { key: card, value: { '@kind': 'RelocateUnitsChoice', units, planet, areaIndex } },
+          ],
         })
 
   const gesture = (over: Partial<Parameters<typeof matchRelocateUnitsDrop>[2]> = {}) => ({
@@ -3351,15 +3965,24 @@ describe('matchRelocateUnitsDrop (Iteration 12, M7 — Surprise Assault)', () =>
       cards: number[]
       resolutions: MapEntry<number, EventCardResolution>[]
     }
-    // Composed-submit identity rule (07-implementation-seams.md §3 step 5): every field but
-    // `resolutions` is `toBe`-identical to the carrier — the SAME shape `withRetreatUnits`/
-    // `withResolutionPayment` are tested with.
+    // Composed-submit identity rule: every field but `resolutions` is `toBe`-identical to the
+    // carrier — the SAME shape `withRetreatUnits`/ `withResolutionPayment` are tested with.
     expect(submitted['@type']).toBe('PlayEventCard')
     expect(submitted.player).toBe((offered as unknown as { player: string }).player)
     expect(submitted.cards).toBe((offered as unknown as { cards: number[] }).cards) // same array reference
-    expect(submitted.resolutions).not.toBe((offered as unknown as { resolutions: unknown }).resolutions)
+    expect(submitted.resolutions).not.toBe(
+      (offered as unknown as { resolutions: unknown }).resolutions,
+    )
     expect(submitted.resolutions).toEqual([
-      { key: 7, value: { '@kind': 'RelocateUnitsChoice', units: [u('marine', 0), u('marine', 1)], planet: 'tarsonis', areaIndex: 1 } },
+      {
+        key: 7,
+        value: {
+          '@kind': 'RelocateUnitsChoice',
+          units: [u('marine', 0), u('marine', 1)],
+          planet: 'tarsonis',
+          areaIndex: 1,
+        },
+      },
     ])
   })
 
@@ -3367,8 +3990,9 @@ describe('matchRelocateUnitsDrop (Iteration 12, M7 — Surprise Assault)', () =>
     const offered = relocate(7, [u('marine', 0), u('marine', 1)], 'tarsonis', 1)
     const m = matchRelocateUnitsDrop([offered], index, gesture({ memberIndex: 1 }))
     expect(m.candidates).toHaveLength(1)
-    const value = (m.candidates[0] as unknown as { resolutions: MapEntry<number, EventCardResolution>[] })
-      .resolutions[0]!.value as { units: UnitId[] }
+    const value = (
+      m.candidates[0] as unknown as { resolutions: MapEntry<number, EventCardResolution>[] }
+    ).resolutions[0]!.value as { units: UnitId[] }
     expect(value.units).toEqual([u('marine', 1)])
   })
 
@@ -3376,17 +4000,23 @@ describe('matchRelocateUnitsDrop (Iteration 12, M7 — Surprise Assault)', () =>
     const offered = relocate(7, [u('marine', 0)], 'tarsonis', 1, 'ResolveDrawnEventCard')
     const m = matchRelocateUnitsDrop([offered], index, gesture())
     expect(m.candidates).toHaveLength(1)
-    expect((m.candidates[0] as unknown as { '@type': string })['@type']).toBe('ResolveDrawnEventCard')
+    expect((m.candidates[0] as unknown as { '@type': string })['@type']).toBe(
+      'ResolveDrawnEventCard',
+    )
   })
 
   it('does not match when the destination area differs', () => {
     const offered = relocate(7, [u('marine', 0)], 'tarsonis', 2)
-    expect(matchRelocateUnitsDrop([offered], index, gesture({ toAreaIndex: 1 })).candidates).toHaveLength(0)
+    expect(
+      matchRelocateUnitsDrop([offered], index, gesture({ toAreaIndex: 1 })).candidates,
+    ).toHaveLength(0)
   })
 
   it('does not match when the destination planet differs', () => {
     const offered = relocate(7, [u('marine', 0)], 'braken', 1)
-    expect(matchRelocateUnitsDrop([offered], index, gesture({ toUiPlanetId: 'tarsonis' })).candidates).toHaveLength(0)
+    expect(
+      matchRelocateUnitsDrop([offered], index, gesture({ toUiPlanetId: 'tarsonis' })).candidates,
+    ).toHaveLength(0)
   })
 
   it('does not match when NEITHER dragged unit is named by the offered candidate', () => {
@@ -3407,12 +4037,13 @@ describe('matchRelocateUnitsDrop (Iteration 12, M7 — Surprise Assault)', () =>
     expect(matchRelocateUnitsDrop([offered], index, gesture()).needsConfirm).toBe(true)
   })
 
-  // The single most important test in this milestone (04-milestones.md §2.6's M7 "done when" row):
-  // seeding a `RelocateUnitsChoice` into `legal` must leave the three OTHER `UNIT_DROP_MATCHERS`
-  // entries' candidates byte-for-byte unchanged — the iteration-11 M3×M7 defect class, where two
-  // individually-correct surfaces each read the same `legal` fact and neither knew about the other.
   it('DISJOINTNESS: seeding a RelocateUnitsChoice into `legal` leaves the three existing UNIT_DROP_MATCHERS entries unchanged', () => {
-    const moveCmd = cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })
+    const moveCmd = cmd({
+      '@type': 'MoveUnit',
+      player: 'p1',
+      unit: u('marine', 0),
+      destAreaIndex: 1,
+    })
     const retreatCmd = cmd({
       '@type': 'Retreat',
       player: 'p1',
@@ -3429,35 +4060,63 @@ describe('matchRelocateUnitsDrop (Iteration 12, M7 — Surprise Assault)', () =>
       destAreaIndex: 1,
     })
     const relocateCmd = relocate(7, [u('marine', 0)], 'tarsonis', 1)
-    const wire = { state: { flow: { stack: [{ '@kind': 'MobilizeFrame', order: order('p1', 0), planet: 'tarsonis', recallUsed: false }] } } } as unknown as WirePlayerView
+    const wire = {
+      state: {
+        flow: {
+          stack: [
+            {
+              '@kind': 'MobilizeFrame',
+              order: order('p1', 0),
+              planet: 'tarsonis',
+              recallUsed: false,
+            },
+          ],
+        },
+      },
+    } as unknown as WirePlayerView
 
     const withoutRelocate = [moveCmd, retreatCmd, recallCmd]
     const withRelocate = [...withoutRelocate, relocateCmd]
     const g = gesture()
 
-    expect(matchUnitDrop(withRelocate, index, g).candidates).toEqual(matchUnitDrop(withoutRelocate, index, g).candidates)
+    expect(matchUnitDrop(withRelocate, index, g).candidates).toEqual(
+      matchUnitDrop(withoutRelocate, index, g).candidates,
+    )
     expect(
-      matchRetreatDrop(withRelocate, index, { draggedUnit: u('marine', 0), sourceUiPlanetId: 'tarsonis', ...g }).candidates,
+      matchRetreatDrop(withRelocate, index, {
+        draggedUnit: u('marine', 0),
+        sourceUiPlanetId: 'tarsonis',
+        ...g,
+      }).candidates,
     ).toEqual(
-      matchRetreatDrop(withoutRelocate, index, { draggedUnit: u('marine', 0), sourceUiPlanetId: 'tarsonis', ...g }).candidates,
+      matchRetreatDrop(withoutRelocate, index, {
+        draggedUnit: u('marine', 0),
+        sourceUiPlanetId: 'tarsonis',
+        ...g,
+      }).candidates,
     )
     expect(
       matchRecallDrop(withRelocate, wire, { draggedUnit: u('marine', 0), ...g }).candidates,
-    ).toEqual(matchRecallDrop(withoutRelocate, wire, { draggedUnit: u('marine', 0), ...g }).candidates)
+    ).toEqual(
+      matchRecallDrop(withoutRelocate, wire, { draggedUnit: u('marine', 0), ...g }).candidates,
+    )
 
     // …and, in the other direction, `matchRelocateUnitsDrop` itself never surfaces a
     // MoveUnit/Retreat/UseRecall — disjoint by `@type` in both directions.
     const relocateMatches = matchRelocateUnitsDrop(withRelocate, index, g).candidates
     expect(relocateMatches).toHaveLength(1)
-    expect(relocateMatches.every((c) => c['@type'] === 'PlayEventCard' || c['@type'] === 'ResolveDrawnEventCard')).toBe(true)
+    expect(
+      relocateMatches.every(
+        (c) => c['@type'] === 'PlayEventCard' || c['@type'] === 'ResolveDrawnEventCard',
+      ),
+    ).toBe(true)
   })
 })
 
-// ── Combat step 2: the card-bearing start-of-battle abilities ─────────────────────────────────
-// Own import line, own `describe` block at the bottom of this file, added ADDITIVELY per this
-// file's append-only rule. Nothing above this line is touched: the union-equality drift alarm and
-// the disjointness alarm both still pass unedited, because the four types MOVED between the two
-// tables rather than being added to or removed from their union.
+// ── Combat step 2: the card-bearing start-of-battle abilities ──
+// Nothing above this line is touched: the union-equality drift alarm and the disjointness alarm
+// both still pass unedited, because the four types MOVED between the two tables rather than
+// being added to or removed from their union.
 import { matchStartOfBattleAbilities } from './commandBridge'
 
 describe('step 2’s four card-bearing abilities are viewport-driven, not console-only', () => {
@@ -3469,33 +4128,63 @@ describe('step 2’s four card-bearing abilities are viewport-driven, not consol
   ] as const
 
   it.each(FOUR)('%s is in VIEWPORT_DRIVEN_BATTLE_COMMANDS and not in CONSOLE_ONLY', (type) => {
-    // ⚠ CORRECTION. All four used to be CONSOLE_ONLY, on the grounds that they *"carry a
-    // payment/card choice the console's editor owns"*. The CARD choice is now this viewport's own
-    // (`hud/combat/CombatStartOfBattleAbilities.tsx`, one tile per legal command); the payment
-    // choice deliberately is not, and the one consequence of that is recorded in
-    // `live/startOfBattleAbilities.ts`'s header.
+    // The CARD choice is now this viewport's own (`hud/combat/CombatStartOfBattleAbilities.tsx`,
+    // one tile per legal command); the payment choice deliberately is not, and the one
+    // consequence of that is recorded in `live/startOfBattleAbilities.ts`'s header.
     expect(VIEWPORT_DRIVEN_BATTLE_COMMANDS.has(type)).toBe(true)
     expect(Object.prototype.hasOwnProperty.call(PANEL_BATTLE_COMMANDS, type)).toBe(false)
   })
 
   it('a legal start-of-battle ability therefore never lights the stall banner', () => {
-    // The end-to-end consequence, asserted through the function `CombatCommands.tsx` actually calls
-    // — so a future re-classification cannot pass the row-level assertions above while still
-    // printing "use the console panel" beside a working tile. This is the defect that was on
-    // screen: at step 2 the banner was ALSO suppressed by the arm-2 filter (Pass always makes
-    // `combatHasDrivableAction()` true there), so the player saw neither a tile nor a pointer.
+    // The end-to-end consequence, asserted through the function `CombatCommands.tsx` actually
+    // calls — so a future re-classification cannot pass the row-level assertions above while
+    // still printing "use the console panel" beside a working tile.
     const legal = [
-      cmd({ '@type': 'UseStartOfBattleAbility', player: 'raynor', order: anyOrder, ability: 7, payment: EMPTY_PAYMENT }),
-      cmd({ '@type': 'UseConsume', player: 'raynor', order: anyOrder, ability: 9, unitToDestroy: null }),
-      cmd({ '@type': 'UseEventCardStartOfBattleAbility', player: 'raynor', order: anyOrder, card: 12 }),
-      cmd({ '@type': 'UseRetreatEventCard', player: 'raynor', order: anyOrder, card: 3, destAreaIndex: 1 }),
+      cmd({
+        '@type': 'UseStartOfBattleAbility',
+        player: 'raynor',
+        order: anyOrder,
+        ability: 7,
+        payment: EMPTY_PAYMENT,
+      }),
+      cmd({
+        '@type': 'UseConsume',
+        player: 'raynor',
+        order: anyOrder,
+        ability: 9,
+        unitToDestroy: null,
+      }),
+      cmd({
+        '@type': 'UseEventCardStartOfBattleAbility',
+        player: 'raynor',
+        order: anyOrder,
+        card: 12,
+      }),
+      cmd({
+        '@type': 'UseRetreatEventCard',
+        player: 'raynor',
+        order: anyOrder,
+        card: 3,
+        destAreaIndex: 1,
+      }),
     ]
     expect(undrivenBattleCommands(legal)).toEqual([])
   })
 
   it('matchStartOfBattleAbilities selects the server’s own commands, verbatim and in order', () => {
-    const a = cmd({ '@type': 'UseStartOfBattleAbility', player: 'raynor', order: anyOrder, ability: 7, payment: EMPTY_PAYMENT })
-    const b = cmd({ '@type': 'UseEventCardStartOfBattleAbility', player: 'raynor', order: anyOrder, card: 12 })
+    const a = cmd({
+      '@type': 'UseStartOfBattleAbility',
+      player: 'raynor',
+      order: anyOrder,
+      ability: 7,
+      payment: EMPTY_PAYMENT,
+    })
+    const b = cmd({
+      '@type': 'UseEventCardStartOfBattleAbility',
+      player: 'raynor',
+      order: anyOrder,
+      card: 12,
+    })
     const pass = cmd({ '@type': 'PassStartOfBattleAbilities', player: 'raynor', order: anyOrder })
     const { candidates } = matchStartOfBattleAbilities([pass, a, b], {})
     // `toBe` per element: these are the exact objects out of `legal`, never rebuilt.
@@ -3511,14 +4200,24 @@ describe('step 2’s four card-bearing abilities are viewport-driven, not consol
   })
 
   it('needsConfirm is honestly true for the payment-bearing type — the caller ignores it on purpose', () => {
-    // `COMMAND_SPECS.UseStartOfBattleAbility.editable === ['payment']`, so the shared `match()`
-    // reports `needsConfirm`. `liveGestures.submitCombatStartOfBattleAbility` deliberately does NOT
-    // route through the console confirm flow — same documented reason `matchPurchaseTechnology`'s
-    // caller gives. Pinned so the honesty of the flag and the deliberateness of ignoring it stay
-    // two separate, visible facts.
-    const a = cmd({ '@type': 'UseStartOfBattleAbility', player: 'raynor', order: anyOrder, ability: 7, payment: EMPTY_PAYMENT })
+    // `COMMAND_SPECS.UseStartOfBattleAbility.editable === ['payment']`, so the shared `match`
+    // reports `needsConfirm`. `liveGestures.submitCombatStartOfBattleAbility` deliberately does
+    // NOT route through the console confirm flow — same documented reason
+    // `matchPurchaseTechnology`'s caller gives.
+    const a = cmd({
+      '@type': 'UseStartOfBattleAbility',
+      player: 'raynor',
+      order: anyOrder,
+      ability: 7,
+      payment: EMPTY_PAYMENT,
+    })
     expect(matchStartOfBattleAbilities([a], {}).needsConfirm).toBe(true)
-    const b = cmd({ '@type': 'UseEventCardStartOfBattleAbility', player: 'raynor', order: anyOrder, card: 12 })
+    const b = cmd({
+      '@type': 'UseEventCardStartOfBattleAbility',
+      player: 'raynor',
+      order: anyOrder,
+      card: 12,
+    })
     expect(matchStartOfBattleAbilities([b], {}).needsConfirm).toBe(false)
   })
 })
@@ -3537,7 +4236,11 @@ describe('matchChooseLeadershipCard', () => {
     card: { faction: 'RAYNOR', stage: 'I', index: 2 },
     resolution: null,
   })
-  const legal = [covert, raiders, cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' })]
+  const legal = [
+    covert,
+    raiders,
+    cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' }),
+  ]
 
   it('selects only the legal ChooseLeadershipCard naming the exact {faction, stage, index}', () => {
     const m = matchChooseLeadershipCard(legal, { faction: 'RAYNOR', stage: 'I', index: 2 })
@@ -3547,14 +4250,24 @@ describe('matchChooseLeadershipCard', () => {
   })
 
   it('is empty for a card the server did not offer — another index, stage or faction, or nothing legal', () => {
-    expect(matchChooseLeadershipCard(legal, { faction: 'RAYNOR', stage: 'I', index: 1 }).candidates).toHaveLength(0)
-    expect(matchChooseLeadershipCard(legal, { faction: 'RAYNOR', stage: 'II', index: 0 }).candidates).toHaveLength(0)
-    expect(matchChooseLeadershipCard(legal, { faction: 'MENGSK', stage: 'I', index: 0 }).candidates).toHaveLength(0)
-    expect(matchChooseLeadershipCard([], { faction: 'RAYNOR', stage: 'I', index: 0 }).candidates).toHaveLength(0)
+    expect(
+      matchChooseLeadershipCard(legal, { faction: 'RAYNOR', stage: 'I', index: 1 }).candidates,
+    ).toHaveLength(0)
+    expect(
+      matchChooseLeadershipCard(legal, { faction: 'RAYNOR', stage: 'II', index: 0 }).candidates,
+    ).toHaveLength(0)
+    expect(
+      matchChooseLeadershipCard(legal, { faction: 'MENGSK', stage: 'I', index: 0 }).candidates,
+    ).toHaveLength(0)
+    expect(
+      matchChooseLeadershipCard([], { faction: 'RAYNOR', stage: 'I', index: 0 }).candidates,
+    ).toHaveLength(0)
   })
 
   it('never constructs a command — the candidate is the legal entry itself, verbatim', () => {
-    expect(matchChooseLeadershipCard(legal, { faction: 'RAYNOR', stage: 'I', index: 0 }).candidates[0]).toBe(covert)
+    expect(
+      matchChooseLeadershipCard(legal, { faction: 'RAYNOR', stage: 'I', index: 0 }).candidates[0],
+    ).toBe(covert)
   })
 })
 
@@ -3570,7 +4283,9 @@ describe('matchPsiDisruptorPlanetClick', () => {
     ]
     const m = matchPsiDisruptorPlanetClick(legal, index, { uiPlanetId: 'antigaprime' })
     expect(m.candidates).toEqual([legal[0]])
-    expect(matchPsiDisruptorPlanetClick(legal, index, { uiPlanetId: 'braken' }).candidates).toEqual([])
+    expect(matchPsiDisruptorPlanetClick(legal, index, { uiPlanetId: 'braken' }).candidates).toEqual(
+      [],
+    )
   })
 })
 
@@ -3591,7 +4306,9 @@ describe('matchPsiDisruptorRetreatDrop', () => {
     // Route 10 is `route-tarsonis-braken`; route 11 is `route-tarsonis-halcyon` (see makeIndex).
     const legal = [retreat(10, 1), retreat(10, 2), retreat(11, 1)]
     expect(matchPsiDisruptorRetreatDrop(legal, index, gesture()).candidates).toEqual([legal[0]])
-    expect(matchPsiDisruptorRetreatDrop(legal, index, gesture({ toAreaIndex: 2 })).candidates).toEqual([legal[1]])
+    expect(
+      matchPsiDisruptorRetreatDrop(legal, index, gesture({ toAreaIndex: 2 })).candidates,
+    ).toEqual([legal[1]])
   })
 
   it('ignores a drop back onto the source planet and a unit that is not retreating', () => {
@@ -3600,7 +4317,8 @@ describe('matchPsiDisruptorRetreatDrop', () => {
       matchPsiDisruptorRetreatDrop(legal, index, gesture({ toUiPlanetId: 'tarsonis' })).candidates,
     ).toEqual([])
     expect(
-      matchPsiDisruptorRetreatDrop(legal, index, gesture({ draggedUnit: u('marine', 5) })).candidates,
+      matchPsiDisruptorRetreatDrop(legal, index, gesture({ draggedUnit: u('marine', 5) }))
+        .candidates,
     ).toEqual([])
   })
 

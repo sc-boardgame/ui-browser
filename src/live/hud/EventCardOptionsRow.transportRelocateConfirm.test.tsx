@@ -1,23 +1,5 @@
 // @vitest-environment jsdom
-/**
- * `<EventCardOptionsRow>` — the relocate branch's own Confirm row (iteration 12, M10b;
- * `04-milestones.md` §2.6 M10's "done when" — *"…, then Confirm"*).
- *
- * ── The gap this file closes ──────────────────────────────────────────────────────────────────
- * M10 shipped the whole drag-to-compose gesture (`liveGestures.ts`'s `commitRelocateTransportDrop`)
- * and its own `confirmEventCardTransportRelocate`, fully unit-tested in
- * `liveGestures.eventCardTransportRelocate.test.ts` — but NOTHING called that function from a real
- * button (verified: `grep -rn "confirmEventCardTransportRelocate" src/ | grep -v '\.test\.'`
- * returned only the definition and comments, before this milestone). `EventCardOptionsRow.tsx`'s
- * new `ConfirmTransportRelocateRow` is that button; this file drives it END TO END — a real
- * `<EventCardTray>` + `<CommandsArea>` mount, a real Emergency Rerouting candidate, a real branch
- * press, real drops via the exported gesture, and a real Confirm press — on
- * `EventCardOptionsRow.branch.test.tsx`'s (M8) own fixtures and mounting precedent.
- *
- * Every press dispatches a real `pointerdown` before `click` (hazard H1) — `.click()` alone would
- * pass even if the tray's click-away had already unmounted the row underneath it, which is the
- * exact iteration-11 defect class this whole iteration exists to stop reintroducing.
- */
+/** `<EventCardOptionsRow>` — the relocate branch's own Confirm row. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -57,7 +39,9 @@ const DEF = {
   cardText: '',
   abilities: [],
   strategy: false,
-  effects: [{ kind: 'RelocatesOrGrantsTransports', maxTransportsToRelocate: 2, transportRouteCount: 1 }],
+  effects: [
+    { kind: 'RelocatesOrGrantsTransports', maxTransportsToRelocate: 2, transportRouteCount: 1 },
+  ],
 } as unknown as EventCardDefJson
 
 const TRANSPORT_1 = { owner: 'p1', index: 0 }
@@ -97,7 +81,14 @@ function regroupingWireView(): WirePlayerView {
     player: 'p1',
     state: {
       flow: {
-        stack: [{ '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] }],
+        stack: [
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
+        ],
       },
       players: [],
       routes: [],
@@ -165,7 +156,7 @@ function mount() {
   })
 }
 
-/** A real press: `pointerdown` (what the tray's click-away listens for) and then `click` (H1). */
+/** A real press: `pointerdown` (what the tray's click-away listens for) and then `click`. */
 function press(el: HTMLElement) {
   act(() => {
     el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
@@ -188,7 +179,13 @@ function chooseMoveBranch(): void {
 }
 
 beforeEach(() => {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   useEventCardComposeStore.getState().clear()
@@ -262,8 +259,6 @@ describe('choosing "move", dragging a transport, then pressing Confirm submits (
     const confirm = rowNamed(`${LABEL_CONFIRM_COMPOSE} 1 of 2`)!
     expect(confirm.disabled).toBe(false)
 
-    // The exact H1 dispatch: `pointerdown` first (what the tray's click-away listens for), then
-    // `click` — never `.click()` alone.
     press(confirm)
 
     expect(submit).toHaveBeenCalledTimes(1)
@@ -271,7 +266,10 @@ describe('choosing "move", dragging a transport, then pressing Confirm submits (
       '@type': string
       cards: number[]
       player: string
-      resolutions: { key: number; value: { '@kind': string; moves: { key: unknown; value: number }[] } }[]
+      resolutions: {
+        key: number
+        value: { '@kind': string; moves: { key: unknown; value: number }[] }
+      }[]
     }
     expect(submitted['@type']).toBe((carrier as unknown as { '@type': string })['@type'])
     expect(submitted.cards).toBe((carrier as unknown as { cards: number[] }).cards)
@@ -316,6 +314,8 @@ describe('choosing "move", dragging a transport, then pressing Confirm submits (
     const submitted = submit.mock.calls[0]![0] as Command & {
       resolutions: { key: number; value: { moves: unknown[] } }[]
     }
-    expect(submitted.resolutions.find((r) => r.key === EMERGENCY_REROUTING)!.value.moves).toHaveLength(2)
+    expect(
+      submitted.resolutions.find((r) => r.key === EMERGENCY_REROUTING)!.value.moves,
+    ).toHaveLength(2)
   })
 })

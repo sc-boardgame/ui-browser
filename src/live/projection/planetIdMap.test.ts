@@ -4,24 +4,11 @@ import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import type { Direction } from '../../engine/types'
 import { STUB_REACH, worldModelUrl } from '../../scene/constants'
 import { areaSnappoints } from '../../scene/map/areas'
-import {
-  engineToUiPlanetId,
-  uiToEnginePlanetId,
-  PLANET_ID_MAPPING,
-} from './planetIdMap'
+import { engineToUiPlanetId, uiToEnginePlanetId, PLANET_ID_MAPPING } from './planetIdMap'
 
 // The engine's planet defs: the printed connector `Side` set and `areaCount` for each
 // `PlanetDefId`. This table is the engine-side source of truth; asserting the manifest agrees
-// with it (through the Side↔Direction map below) pins that convention permanently.
-//
-// The 12 base-game entries were transcribed by hand from
-// rulesEngine/src/main/java/engine/catalog/CatalogFixtures.java `planets()` (lines ~270–295).
-// The 6 Brood War entries (catalog schemaVersion 65) were read out of a real catalog export —
-// `cd ../rulesEngine && ./gradlew catalogExport` — rather than transcribed, and five of them
-// agree with what their marker filename already encoded (`avernusstation-ULR-3.jpg` and friends).
-// Moria is the exception in KIND, not in correctness: `moria-special-5.jpg` encodes no geometry,
-// so its row here is the engine's word alone — which is precisely why it is worth pinning. See
-// `moria carries everything its fifth area needs` below.
+// with it pins that convention permanently.
 interface EnginePlanet {
   engineId: string
   uiId: string
@@ -71,7 +58,12 @@ const ENGINE_PLANETS: EnginePlanet[] = [
     areaCount: 4,
     connectorSides: ['NORTH', 'EAST', 'SOUTH', 'WEST'],
   },
-  { engineId: 'vyctor_v', uiId: 'vyctorv', areaCount: 2, connectorSides: ['EAST', 'SOUTH', 'WEST'] },
+  {
+    engineId: 'vyctor_v',
+    uiId: 'vyctorv',
+    areaCount: 2,
+    connectorSides: ['EAST', 'SOUTH', 'WEST'],
+  },
   // ── Brood War (catalog schemaVersion 65) ──────────────────────────────────────────────────
   {
     engineId: 'avernus_station',
@@ -79,7 +71,12 @@ const ENGINE_PLANETS: EnginePlanet[] = [
     areaCount: 3,
     connectorSides: ['NORTH', 'EAST', 'WEST'],
   },
-  { engineId: 'erebus_station', uiId: 'erebusstation', areaCount: 2, connectorSides: ['EAST', 'WEST'] },
+  {
+    engineId: 'erebus_station',
+    uiId: 'erebusstation',
+    areaCount: 2,
+    connectorSides: ['EAST', 'WEST'],
+  },
   {
     engineId: 'gehenna_station',
     uiId: 'gehennastation',
@@ -106,8 +103,8 @@ const ENGINE_PLANETS: EnginePlanet[] = [
   },
 ]
 
-// The convention this whole projection pins forever (docs 01 §1.2). Duplicated here as a bare
-// literal — the production code must MATCH this, so the test must not import it from production.
+// The convention this whole projection pins forever. Duplicated here as a bare literal — the
+// production code must MATCH this, so the test must not import it from production.
 const SIDE_TO_DIR: Record<Side, Direction> = {
   NORTH: 'U',
   EAST: 'R',
@@ -153,11 +150,9 @@ describe('planetIdMap', () => {
     expect(engineToUiPlanetId('')).toBeUndefined()
   })
 
-  // This replaces the old `moria is not mapped` pin. That test existed to stop the id being added
-  // WITHOUT the three things the tile needs; now that all three exist, the same danger is inverted
-  // — the id is mapped, so what must be pinned is that those three are still wired. Drop any one
-  // of them and Moria silently renders as an ordinary 4-area ULRD planet, losing the moon, which
-  // is exactly the regression the original pin was written to prevent.
+  // This replaces the old `moria is not mapped` pin. That test existed to stop the id being
+  // added WITHOUT the three things the tile needs; now that all three exist, the same danger is
+  // inverted — the id is mapped, so what must be pinned is that those three are still wired.
   describe('moria carries everything its fifth area needs', () => {
     const entry = PLANET_MANIFEST_BY_ID.get('moria')
 

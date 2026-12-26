@@ -71,7 +71,10 @@ describe('connectionConfig round-trip', () => {
     const store = memoryStore()
     const conn: ConsoleConnection = {
       baseUrl: 'http://localhost:7070',
-      seats: [{ player: 'player1', token: SECRET }, { player: 'player2', token: 'tok2' }],
+      seats: [
+        { player: 'player1', token: SECRET },
+        { player: 'player2', token: 'tok2' },
+      ],
       activeSeat: 'player2',
       hotseat: true,
       open: true,
@@ -140,7 +143,12 @@ describe('connectionConfig missing-key / garbage tolerance', () => {
 
   it('drops wrong-typed activeSeat/hotseat/open/mapLive instead of throwing', () => {
     const store = memoryStore({
-      [CONSOLE_CONNECTION_KEY]: JSON.stringify({ activeSeat: 42, hotseat: 'yes', open: 'no', mapLive: 'yes' }),
+      [CONSOLE_CONNECTION_KEY]: JSON.stringify({
+        activeSeat: 42,
+        hotseat: 'yes',
+        open: 'no',
+        mapLive: 'yes',
+      }),
     })
     const conn = loadConnection(store)
     expect(conn.activeSeat).toBeUndefined()
@@ -213,7 +221,11 @@ describe('connectionConfig event-tail persistence (reload-survival fix)', () => 
       [CONSOLE_EVENT_TAIL_KEY]: JSON.stringify({
         baseUrl: 'http://localhost:7070',
         lastSeq: 1,
-        eventTail: [{ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 }, 'garbage', { seq: 'nope' }],
+        eventTail: [
+          { seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 },
+          'garbage',
+          { seq: 'nope' },
+        ],
       }),
     })
     expect(loadEventTail('http://localhost:7070', store)).toEqual({
@@ -231,7 +243,7 @@ describe('connectionConfig event-tail persistence (reload-survival fix)', () => 
     expect(store.map.has(CONSOLE_EVENT_TAIL_KEY)).toBe(false)
   })
 
-  it('saveEventTail overwrites a previous baseUrl\'s tail outright (one slot, not one-per-connection)', () => {
+  it("saveEventTail overwrites a previous baseUrl's tail outright (one slot, not one-per-connection)", () => {
     const store = memoryStore()
     saveEventTail(tail, store)
     const other: PersistedEventTail = { baseUrl: 'http://elsewhere', lastSeq: 9, eventTail: [] }
@@ -260,7 +272,10 @@ describe('connectionConfig no token leakage', () => {
     saveConnection(conn, store)
     loadConnection(store)
     clearConnection(store)
-    const logged = spies.flatMap((s) => s.mock.calls.flat()).map(String).join('\n')
+    const logged = spies
+      .flatMap((s) => s.mock.calls.flat())
+      .map(String)
+      .join('\n')
     expect(logged).not.toContain(SECRET)
     expect(logged).not.toContain(ADMIN)
   })
@@ -286,7 +301,13 @@ describe('connectionConfig no token leakage', () => {
   })
 
   it('redactConnection passes activeSeat/hotseat/open/mapLive through verbatim (not secrets)', () => {
-    const red = redactConnection({ ...conn, activeSeat: 'player1', hotseat: true, open: false, mapLive: false })
+    const red = redactConnection({
+      ...conn,
+      activeSeat: 'player1',
+      hotseat: true,
+      open: false,
+      mapLive: false,
+    })
     expect(red.activeSeat).toBe('player1')
     expect(red.hotseat).toBe(true)
     expect(red.open).toBe(false)

@@ -1,18 +1,20 @@
 // @vitest-environment jsdom
 /**
- * <OpponentPlayAreaPicker> — the render-layer half of R-A (iteration 12, M5, doc
- * `.../iteration12/03-new-surfaces.md` §1; `05-testing.md` §2 M5 row). `useOpponentEventCardTargets
- * .test.tsx` already proves the hook's own shape and gating; this file proves the DOM the component
- * builds from it: a heading per player, a card per entry, and the dimmed/`aria-disabled` treatment
- * for a card that is not currently a legal target. The real pointerdown+click GESTURE (hazard H1)
- * has its own dedicated file, `OpponentPlayAreaPicker.execute.test.tsx` — 05-testing.md's own rule
- * that a gesture is tested as a gesture, not folded into a render-shape file like this one.
+ * <OpponentPlayAreaPicker> — the render-layer half of R-A.
+ * `useOpponentEventCardTargets.test.tsx` already proves the hook's own shape and gating; this
+ * file proves the DOM the component builds from it: a heading per player, a card per entry, and
+ * the dimmed/`aria-disabled` treatment for a card that is not currently a legal target.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Command, EventCardDefJson, EventCardResolution, PlayerView as WirePlayerView } from 'sc-console/core'
+import type {
+  Command,
+  EventCardDefJson,
+  EventCardResolution,
+  PlayerView as WirePlayerView,
+} from 'sc-console/core'
 import { cardId, playerId } from '../../engine/types'
 import type { CardId, PlayerSummary } from '../../engine/types'
 import { useConsoleStore } from '../../console/consoleStore'
@@ -39,7 +41,9 @@ const KERRIGAN_OTHER = 40
 const ZERATUL_CARD = 41
 
 function catalogWithCards(ids: number[]) {
-  const cards = Object.fromEntries(ids.map((n) => [cardId(uiEventCardId(n)), { id: cardId(uiEventCardId(n)), name: `Card ${n}` }]))
+  const cards = Object.fromEntries(
+    ids.map((n) => [cardId(uiEventCardId(n)), { id: cardId(uiEventCardId(n)), name: `Card ${n}` }]),
+  )
   return {
     units: {},
     cards,
@@ -58,7 +62,14 @@ function regroupingWireView(): WirePlayerView {
     player: 'raynor',
     state: {
       flow: {
-        stack: [{ '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] }],
+        stack: [
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
+        ],
       },
       players: [],
       routes: [],
@@ -67,7 +78,8 @@ function regroupingWireView(): WirePlayerView {
   } as unknown as WirePlayerView
 }
 
-const opponentsCard = (card: number): EventCardResolution => res({ '@kind': 'ChooseOpponentsEventCardChoice', card })
+const opponentsCard = (card: number): EventCardResolution =>
+  res({ '@kind': 'ChooseOpponentsEventCardChoice', card })
 
 function play(resolution: EventCardResolution): Command {
   return cmd({
@@ -98,13 +110,23 @@ let root: Root | null = null
 beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
-  useConsoleStore.setState({ activeSeat: 'raynor', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'raynor',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   useGameStore.setState({
     catalog: catalogWithCards([SABOTEUR, KERRIGAN_TARGETABLE, KERRIGAN_OTHER, ZERATUL_CARD]),
     localPlayerId: playerId('raynor'),
-    players: [playerRow('raynor', []), playerRow('kerrigan', [KERRIGAN_TARGETABLE, KERRIGAN_OTHER]), playerRow('zeratul', [ZERATUL_CARD])],
+    players: [
+      playerRow('raynor', []),
+      playerRow('kerrigan', [KERRIGAN_TARGETABLE, KERRIGAN_OTHER]),
+      playerRow('zeratul', [ZERATUL_CARD]),
+    ],
   })
   setLiveSession({
     submit: async () => ({ ok: true, events: [] }),
@@ -152,7 +174,11 @@ function picker(): Element | null {
 }
 
 function cardEl(id: number): Element | null {
-  return container.querySelector(`[aria-label="Card ${id}"]`)?.closest('.opponent-play-area-picker__card') ?? null
+  return (
+    container
+      .querySelector(`[aria-label="Card ${id}"]`)
+      ?.closest('.opponent-play-area-picker__card') ?? null
+  )
 }
 
 describe('<OpponentPlayAreaPicker> — the empty gate', () => {
@@ -182,7 +208,9 @@ describe('<OpponentPlayAreaPicker> — grouped by player name (R-A)', () => {
   it("shows every opponent who has an in-play card, each under a heading with that player's name", () => {
     selectSaboteur([play(opponentsCard(KERRIGAN_TARGETABLE))])
     mount()
-    const headings = [...picker()!.querySelectorAll('.opponent-play-area-picker__name')].map((h) => h.textContent)
+    const headings = [...picker()!.querySelectorAll('.opponent-play-area-picker__name')].map(
+      (h) => h.textContent,
+    )
     expect(headings).toEqual(['kerrigan', 'zeratul'])
   })
 
@@ -190,15 +218,21 @@ describe('<OpponentPlayAreaPicker> — grouped by player name (R-A)', () => {
     // raynor (the viewer) is seeded with an empty eventCardsInPlay above; re-seed with one to prove
     // the exclusion is by identity, not by "the local player happens to have nothing."
     useGameStore.setState((s) => ({
-      players: s.players.map((p) => (p.id === playerId('raynor') ? { ...p, eventCardsInPlay: [KERRIGAN_OTHER] as unknown as CardId[] } : p)),
+      players: s.players.map((p) =>
+        p.id === playerId('raynor')
+          ? { ...p, eventCardsInPlay: [KERRIGAN_OTHER] as unknown as CardId[] }
+          : p,
+      ),
     }))
     selectSaboteur([play(opponentsCard(KERRIGAN_TARGETABLE))])
     mount()
-    const headings = [...picker()!.querySelectorAll('.opponent-play-area-picker__name')].map((h) => h.textContent)
+    const headings = [...picker()!.querySelectorAll('.opponent-play-area-picker__name')].map(
+      (h) => h.textContent,
+    )
     expect(headings).not.toContain('raynor')
   })
 
-  it('every one of the shown player\'s cards renders, not just the legal targets', () => {
+  it("every one of the shown player's cards renders, not just the legal targets", () => {
     selectSaboteur([play(opponentsCard(KERRIGAN_TARGETABLE))])
     mount()
     expect(cardEl(KERRIGAN_TARGETABLE)).not.toBeNull()

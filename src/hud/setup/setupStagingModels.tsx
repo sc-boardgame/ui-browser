@@ -1,46 +1,6 @@
 /**
  * The REAL asset behind every Setup staging tile — one kind→mesh dispatcher, mirroring
  * `hud/build/buildModels.tsx`'s `ModelView` for the Setup-phase kinds.
- *
- * ## Why this file exists
- *
- * Reported live: *"z-axis, bases and units do not show the actual (3d) assets in the staging
- * area"* / *"dragging only shows labels, not the real assets"*. What shipped rendered a flat
- * `<img>` for a planet and a `<span>` of text for the other four kinds, while every one of those
- * assets already had a working renderer in this repo. Nothing here is new art or a new loader:
- * every branch below delegates to the component the BOARD (or the build staging area) already
- * uses for that exact piece.
- *
- *  - `planet`    → `<PlanetModel>` — the `World*.obj` variant its printed connectors select, with
- *                  the same `Catalog.planetsMeta.faceArt` texture, extracted from `scene/map/
- *                  Planet.tsx` so the tile and the placed planet are provably one component.
- *  - `base`      → `<ModelView kind="base">` — `square.obj` + the per-leader `baseMarkerArt`, with
- *                  the staging-camera orientation fix (`packedMarkerYRotation`) the build staging
- *                  area already carries.
- *  - `unit`      → `<ModelView kind="unit">` — resolves `item.unitDefId` through `unitModelFor`
- *                  (the one place a wire unit id is stripped to a model-registry id), i.e. the
- *                  same per-unit `.obj`, painted in the faction colour, that lands on the board.
- *  - `transport` → `<ModelView kind="transport">` — `<RouteMarkerToken>`, the same textured coin
- *                  the map's route snappoints render.
- *  - `zaxis`     → `<ZAxisMarkers>` — the same half-disc marker `scene/map/SetupPlacementLayer.tsx`
- *                  already reuses for the half-placed end, and that `<Planet>` renders for a real
- *                  route.
- *
- * `ModelView` is imported from `hud/build/**` deliberately and narrowly: it is the repo's ONE
- * kind→mesh dispatcher (its own header says so, and `scene/map/BuildPlacementLayer.tsx` already
- * points at it as the canonical lookup), and it stays there because it depends on four build asset
- * modules with their own colocated tests. Nothing about the build CART — `buildStore`,
- * `buildComposition`, costs, legality — is reachable from here; this is an asset lookup and
- * nothing else.
- *
- * ## Positioning
- *
- * Every branch renders its piece at (or around) the tile canvas's world ORIGIN, because
- * `setupTileFraming.ts`'s cameras all look at the origin. Two pieces are authored with a built-in
- * offset relative to their planet — the z-axis marker sits out at the stub reach, and it rides at
- * `TOKEN_Y` above the disc — so this file cancels exactly those offsets with a wrapping `<group>`
- * rather than editing the shared token (which is `<Planet>`'s renderer and must keep its
- * planet-local geometry).
  */
 import { Suspense } from 'react'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
@@ -76,7 +36,13 @@ const ZAXIS_TILE_COLOR = Z_AXIS_COLORS[0]
  * these components load `.obj`/texture assets and a suspending model must never blank the tile
  * (or, in a `<Canvas>` with no boundary of its own, throw).
  */
-export function SetupPieceModel({ item, visuals }: { item: StagingItem; visuals: SetupPieceVisuals }) {
+export function SetupPieceModel({
+  item,
+  visuals,
+}: {
+  item: StagingItem
+  visuals: SetupPieceVisuals
+}) {
   const { race, color, leaderSlug } = visuals
 
   if (item.kind === 'planet') {
@@ -103,7 +69,13 @@ export function SetupPieceModel({ item, visuals }: { item: StagingItem; visuals:
 
   if (item.kind === 'unit') {
     return (
-      <ModelView kind="unit" unitDefId={item.unitDefId} race={race} color={color} leaderSlug={leaderSlug} />
+      <ModelView
+        kind="unit"
+        unitDefId={item.unitDefId}
+        race={race}
+        color={color}
+        leaderSlug={leaderSlug}
+      />
     )
   }
 
@@ -111,12 +83,14 @@ export function SetupPieceModel({ item, visuals }: { item: StagingItem; visuals:
     return <ModelView kind="transport" race={race} color={color} leaderSlug={leaderSlug} />
   }
 
-  // `zaxis` — the marker token, un-offset from the stub it is authored to sit on (see this file's
-  // header) so the tile's camera frames it centred.
+  // `zaxis` — the marker token, un-offset from the stub it is authored to sit on so the tile's
+  // camera frames it centred.
   return (
     <Suspense fallback={null}>
       <group position={[0, -TOKEN_Y, ZAXIS_TILE_REACH]}>
-        <ZAxisMarkers markers={[{ direction: ZAXIS_TILE_DIRECTION, colorName: ZAXIS_TILE_COLOR }]} />
+        <ZAxisMarkers
+          markers={[{ direction: ZAXIS_TILE_DIRECTION, colorName: ZAXIS_TILE_COLOR }]}
+        />
       </group>
     </Suspense>
   )

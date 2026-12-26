@@ -23,7 +23,11 @@ const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 const BUILD_ORDER = { owner: 'p1', type: 'BUILD' as const, special: false, index: 0 }
 const RESEARCH_ORDER = { owner: 'p1', type: 'RESEARCH' as const, special: false, index: 0 }
 
-const MINERAL_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
+const MINERAL_CARD: ResourceCardId = {
+  '@kind': 'AreaResourceCardId',
+  planet: 'tarsonis',
+  areaIndex: 0,
+}
 const GAS_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 1 }
 
 function index(): ProjectionIndex {
@@ -43,7 +47,15 @@ function index(): ProjectionIndex {
 }
 
 function resourceCard(id: string, type: 'crystal' | 'gas'): ResourceCardState {
-  return { id, planetId: planetId('tarsonis'), areaIndex: 0, type, value: 0, art: '', workersPlaced: 0 }
+  return {
+    id,
+    planetId: planetId('tarsonis'),
+    areaIndex: 0,
+    type,
+    value: 0,
+    art: '',
+    workersPlaced: 0,
+  }
 }
 
 function buildView(step = 'UPGRADES'): WirePlayerView {
@@ -89,17 +101,30 @@ function frameView(frame: Record<string, unknown>): WirePlayerView {
 
 /** Mirrors `buildStepFlow.test.ts`'s `industrialStrategyLegal` fixture exactly. */
 const industrialStrategyLegal = (): Command[] =>
-  [{ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment:NO_PAYMENT }] as unknown as Command[]
+  [
+    { '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: NO_PAYMENT },
+  ] as unknown as Command[]
 
-const purchaseTech = (techName: string, payment: { key: ResourceCardId; value: number }[]): Command =>
+const purchaseTech = (
+  techName: string,
+  payment: { key: ResourceCardId; value: number }[],
+): Command =>
   cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: RESEARCH_ORDER, techName, payment })
 
-const fundedTech = (techName: string, payment: { key: ResourceCardId; value: number }[] = []): Command =>
+const fundedTech = (
+  techName: string,
+  payment: { key: ResourceCardId; value: number }[] = [],
+): Command =>
   cmd({
     '@type': 'PlayEventCard',
     player: 'p1',
     cards: [7],
-    resolutions: [{ key: 7, value: { '@kind': 'PurchaseTechnologyChoice', techName, payment, addOneToHand: false } }],
+    resolutions: [
+      {
+        key: 7,
+        value: { '@kind': 'PurchaseTechnologyChoice', techName, payment, addOneToHand: false },
+      },
+    ],
   })
 
 const TRACKS: BuildingTrack[] = []
@@ -117,7 +142,13 @@ function render(): void {
     root = createRoot(container)
     root.render(
       <PopLayerProvider>
-        <BuildingModal race="terran" color="#fff" leaderSlug="jimraynor" tracks={TRACKS} raceCosts={RACE_COSTS} />
+        <BuildingModal
+          race="terran"
+          color="#fff"
+          leaderSlug="jimraynor"
+          tracks={TRACKS}
+          raceCosts={RACE_COSTS}
+        />
       </PopLayerProvider>,
     )
   })
@@ -146,7 +177,10 @@ beforeEach(() => {
     },
     localPlayer: {
       ...s.localPlayer,
-      resourceCards: [resourceCard('res-tarsonis-1', 'crystal'), resourceCard('res-tarsonis-2', 'gas')],
+      resourceCards: [
+        resourceCard('res-tarsonis-1', 'crystal'),
+        resourceCard('res-tarsonis-2', 'gas'),
+      ],
     },
   }))
   container = document.createElement('div')
@@ -183,7 +217,9 @@ describe('BuildingModal — the panel title says what the panel is', () => {
 
   it('"Inventory" on its Technology page too', () => {
     render()
-    act(() => (container.querySelector('[role="tab"][aria-label="Technology"]') as HTMLElement).click())
+    act(() =>
+      (container.querySelector('[role="tab"][aria-label="Technology"]') as HTMLElement).click(),
+    )
 
     expect(title().textContent).toBe('Inventory')
   })
@@ -196,7 +232,9 @@ describe('BuildingModal — the panel title says what the panel is', () => {
   })
 
   it('"Research" during a Research order', () => {
-    seed(researchView('TECHNOLOGY'), [purchaseTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }])])
+    seed(researchView('TECHNOLOGY'), [
+      purchaseTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }]),
+    ])
     render()
 
     expect(title().textContent).toBe('Research')

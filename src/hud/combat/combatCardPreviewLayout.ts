@@ -37,7 +37,11 @@ export function combatCardPreviewRect(
   const availableHeight = Math.max(0, viewportHeight - fieldTop - PREVIEW_MARGIN_PX)
   const availableWidth = Math.max(0, viewportWidth / 2 - 2 * PREVIEW_MARGIN_PX)
   const widthFromHeight = availableHeight / CARD_ASPECT
-  const width = clamp(Math.min(widthFromHeight, availableWidth), PREVIEW_MIN_WIDTH_PX, PREVIEW_MAX_WIDTH_PX)
+  const width = clamp(
+    Math.min(widthFromHeight, availableWidth),
+    PREVIEW_MIN_WIDTH_PX,
+    PREVIEW_MAX_WIDTH_PX,
+  )
   const height = width * CARD_ASPECT
   const top = Math.max(0, Math.min(fieldTop, viewportHeight - PREVIEW_MARGIN_PX - height))
   const left =

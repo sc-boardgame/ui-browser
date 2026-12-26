@@ -15,9 +15,13 @@ const PUBLIC = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..'
 
 describe('installationMarkerArt — installation type -> public token art [#100]', () => {
   it('maps the three single-printing tokens to their own file', () => {
-    expect(installationMarkerArt(CEREBRATE_TOKEN)).toBe('/assets/markers/installations/cerebrate.jpg')
+    expect(installationMarkerArt(CEREBRATE_TOKEN)).toBe(
+      '/assets/markers/installations/cerebrate.jpg',
+    )
     expect(installationMarkerArt(OVERMIND_TOKEN)).toBe('/assets/markers/installations/overmind.jpg')
-    expect(installationMarkerArt(WARP_GATE_TOKEN)).toBe('/assets/markers/installations/warpgate.jpg')
+    expect(installationMarkerArt(WARP_GATE_TOKEN)).toBe(
+      '/assets/markers/installations/warpgate.jpg',
+    )
   })
 
   it("picks the Infested Command Center's printing by the owner's leader", () => {

@@ -37,12 +37,17 @@ describe('classifyStaging — sc-console/core classifyPayment bridge (sc-boardga
   })
 
   it('DOUBLE_FORCE_MINE_FULL_DEPLETE: two over capacity on an undepleted card', () => {
-    expect(classifyStaging(card({ value: 3, workersPlaced: 0 }), 5)).toBe('DOUBLE_FORCE_MINE_FULL_DEPLETE')
+    expect(classifyStaging(card({ value: 3, workersPlaced: 0 }), 5)).toBe(
+      'DOUBLE_FORCE_MINE_FULL_DEPLETE',
+    )
   })
 
   it('DOUBLE_FORCE_MINE_FULL_DEPLETE: one over on an already PARTIALLY_DEPLETED card (the 2nd force mine)', () => {
     expect(
-      classifyStaging(card({ value: 3, workersPlaced: 3, depletionState: 'PARTIALLY_DEPLETED' }), 1),
+      classifyStaging(
+        card({ value: 3, workersPlaced: 3, depletionState: 'PARTIALLY_DEPLETED' }),
+        1,
+      ),
     ).toBe('DOUBLE_FORCE_MINE_FULL_DEPLETE')
   })
 
@@ -52,32 +57,41 @@ describe('classifyStaging — sc-console/core classifyPayment bridge (sc-boardga
 
   it('ILLEGAL: more than one over on an already PARTIALLY_DEPLETED card', () => {
     expect(
-      classifyStaging(card({ value: 3, workersPlaced: 3, depletionState: 'PARTIALLY_DEPLETED' }), 2),
+      classifyStaging(
+        card({ value: 3, workersPlaced: 3, depletionState: 'PARTIALLY_DEPLETED' }),
+        2,
+      ),
     ).toBe('ILLEGAL')
   })
 
   it('ILLEGAL: a card already FULLY_DEPLETED can never be mined further, regardless of total', () => {
-    expect(classifyStaging(card({ value: 3, workersPlaced: 0, depletionState: 'FULLY_DEPLETED' }), 1)).toBe(
-      'ILLEGAL',
-    )
+    expect(
+      classifyStaging(card({ value: 3, workersPlaced: 0, depletionState: 'FULLY_DEPLETED' }), 1),
+    ).toBe('ILLEGAL')
   })
 
   it('ILLEGAL: a permanent resource (isDefault) over capacity — RES-BG-060, never force-minable', () => {
     expect(
-      classifyStaging(card({ id: 'default-crystal', isDefault: true, value: 4, workersPlaced: 4 }), 1),
+      classifyStaging(
+        card({ id: 'default-crystal', isDefault: true, value: 4, workersPlaced: 4 }),
+        1,
+      ),
     ).toBe('ILLEGAL')
   })
 
   it('NORMAL: a permanent resource within capacity', () => {
     expect(
-      classifyStaging(card({ id: 'default-crystal', isDefault: true, value: 4, workersPlaced: 3 }), 1),
+      classifyStaging(
+        card({ id: 'default-crystal', isDefault: true, value: 4, workersPlaced: 3 }),
+        1,
+      ),
     ).toBe('NORMAL')
   })
 
   it('treats an undefined depletionState as NONE (no wire depletion cell read for this card)', () => {
-    expect(classifyStaging(card({ value: 3, workersPlaced: 0, depletionState: undefined }), 4)).toBe(
-      'SINGLE_FORCE_MINE',
-    )
+    expect(
+      classifyStaging(card({ value: 3, workersPlaced: 0, depletionState: undefined }), 4),
+    ).toBe('SINGLE_FORCE_MINE')
   })
 
   it('a `value` of 0 (unresolved catalog def) is treated as zero capacity, never as "unknown" — matches ResourceCardState.value defaulting to 0 rather than undefined (projectView.ts)', () => {

@@ -30,13 +30,27 @@ import { usePlacementStore } from '../../state/placementStore'
 import { useDefendPlanetStore } from '../../live/defendPlanetStore'
 import { PopLayerProvider } from '../common/PopLayer'
 import { OwedTokenStaging } from './OwedTokenStaging'
-import { DEFEND_MOVE_UNITS_HINT, DEFEND_ORDER_HINT, conquestPointTokenStagingHint } from './owedTokenStagingCopy'
+import {
+  DEFEND_MOVE_UNITS_HINT,
+  DEFEND_ORDER_HINT,
+  conquestPointTokenStagingHint,
+} from './owedTokenStagingCopy'
 import { useGameStore } from '../../state/gameStore'
 
 const TACTICAL = { faction: 'MENGSK', stage: 'II', index: 1 }
 const cpt = (areaIndex: number): Command =>
-  ({ '@type': 'PlaceConquestPointToken', player: 'p1', planet: 'tarsonis', areaIndex }) as unknown as Command
-const placeInstallation = { '@type': 'PlaceInstallation', player: 'p1', planet: 'tarsonis', areaIndex: 0 } as unknown as Command
+  ({
+    '@type': 'PlaceConquestPointToken',
+    player: 'p1',
+    planet: 'tarsonis',
+    areaIndex,
+  }) as unknown as Command
+const placeInstallation = {
+  '@type': 'PlaceInstallation',
+  player: 'p1',
+  planet: 'tarsonis',
+  areaIndex: 0,
+} as unknown as Command
 
 function idx(): ProjectionIndex {
   return {
@@ -59,7 +73,15 @@ function view(chosen: object[]): WirePlayerView {
       conquestPointTokens: [],
       ruleset: { broodWar: true },
       players: [{ key: 'p1', value: { faction: 'MENGSK', chosenLeadershipCards: chosen } }],
-      flow: { stack: [{ '@kind': 'RegroupingFrame', step: 'CHOOSE_LEADERSHIP_CARDS', pendingInstallationDecision: null }] },
+      flow: {
+        stack: [
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'CHOOSE_LEADERSHIP_CARDS',
+            pendingInstallationDecision: null,
+          },
+        ],
+      },
     },
   } as unknown as WirePlayerView
 }
@@ -98,7 +120,15 @@ const panels = () => document.querySelectorAll('.owed-token-staging')
 const tile = () => document.querySelector('.owed-token-staging__tile') as HTMLElement | null
 const press = (el: HTMLElement) =>
   act(() => {
-    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 10, clientY: 20, pointerId: 1 }))
+    el.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        button: 0,
+        clientX: 10,
+        clientY: 20,
+        pointerId: 1,
+      }),
+    )
   })
 
 beforeEach(() => {
@@ -143,7 +173,9 @@ describe('<OwedTokenStaging> — Tactical Mastery conquest-point tokens', () => 
     mount()
     expect(panels()).toHaveLength(1)
     expect(document.querySelectorAll('.owed-token-staging__tile')).toHaveLength(2)
-    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(conquestPointTokenStagingHint(2))
+    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(
+      conquestPointTokenStagingHint(2),
+    )
     expect(document.querySelector('.owed-token-staging__decline')).toBeNull()
     expect(document.querySelector('.hud-modal__close')).toBeNull()
   })
@@ -163,13 +195,28 @@ describe('<OwedTokenStaging> — Tactical Mastery conquest-point tokens', () => 
 })
 
 describe('<OwedTokenStaging> — the Defend order (BW6)', () => {
-  const useDefend = { '@type': 'UseDefendOrder', player: 'p1', planet: 'tarsonis', areaIndex: 1 } as unknown as Command
+  const useDefend = {
+    '@type': 'UseDefendOrder',
+    player: 'p1',
+    planet: 'tarsonis',
+    areaIndex: 1,
+  } as unknown as Command
   const pass = { '@type': 'PassDefendMoveUnits', player: 'p1' } as unknown as Command
-  const move = { '@type': 'MoveUnitForDefend', player: 'p1', unit: { owner: 'p1', index: 3 } } as unknown as Command
+  const move = {
+    '@type': 'MoveUnitForDefend',
+    player: 'p1',
+    unit: { owner: 'p1', index: 3 },
+  } as unknown as Command
   const defending = (): WirePlayerView => {
     const v = view([])
     ;(v.state.flow as { stack: object[] }).stack = [
-      { '@kind': 'DefendFrame', player: 'p1', planet: 'tarsonis', areaIndex: 1, movedThisOrder: [] },
+      {
+        '@kind': 'DefendFrame',
+        player: 'p1',
+        planet: 'tarsonis',
+        areaIndex: 1,
+        movedThisOrder: [],
+      },
       { '@kind': 'PlanningFrame' },
     ]
     return v
@@ -182,7 +229,10 @@ describe('<OwedTokenStaging> — the Defend order (BW6)', () => {
   })
 
   it("once picked: the leader's Defend token, a 'defendOrder' drag carrying its art, and Cancel", () => {
-    useGameStore.setState({ localPlayerId: 'p1' as never, players: [{ id: 'p1', heroArt: '/assets/heroes/aldaris.png' } as never] })
+    useGameStore.setState({
+      localPlayerId: 'p1' as never,
+      players: [{ id: 'p1', heroArt: '/assets/heroes/aldaris.png' } as never],
+    })
     session.catalog = { ...session.catalog, planetName: () => 'Tarsonis' } as typeof session.catalog
     goLive(view([]), [useDefend])
     useDefendPlanetStore.getState().choose('tarsonis')
@@ -214,7 +264,9 @@ describe('<OwedTokenStaging> — the Defend order (BW6)', () => {
     goLive(defending(), [move, pass])
     mount()
     expect(document.querySelector('[aria-label="Defend order — staging"]')).not.toBeNull()
-    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(DEFEND_MOVE_UNITS_HINT)
+    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(
+      DEFEND_MOVE_UNITS_HINT,
+    )
     press(tile()!)
     expect(usePlacementStore.getState().drag).toBeNull()
     expect(session.submit).not.toHaveBeenCalled()

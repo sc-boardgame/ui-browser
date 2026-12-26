@@ -1,12 +1,8 @@
 /**
  * Pure screen->world helpers for the map's y=0 ground plane.
  *
- * These are deliberately three-independent (plain numbers) so the pan/zoom/drop math
- * is unit-testable without a live Canvas or camera. The R3F glue (turning a live camera
- * + pointer into a ray) lives in the camera controller, which calls into these.
- *
- * This is the reusable screen -> NDC -> ground helper the cross-boundary DOM->Canvas
- * drop (doc 04 §5.4) will reuse — keep it free of any mesh's onPointerMove.
+ * These are deliberately three-independent (plain numbers) so the pan/zoom/drop math is
+ * unit-testable without a live Canvas or camera.
  */
 
 export interface Vec2 {

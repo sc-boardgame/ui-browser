@@ -1,4 +1,9 @@
-import { BASE_RULESET_BATTLE, BASE_RULESET_PLANNING, BASE_RULESET_REGROUPING, BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
+import {
+  BASE_RULESET_BATTLE,
+  BASE_RULESET_PLANNING,
+  BASE_RULESET_REGROUPING,
+  BASE_RULESET_STATE,
+} from '../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
 import type { Frame, PlayerView } from 'sc-console/core'
 import { defaultScreen } from './screenSelection'
@@ -51,7 +56,7 @@ const battleFrame: Frame = {
   mustPlayCardsFirstFaceUp: null,
   pendingAdaptiveDraw: null,
   ...BASE_RULESET_BATTLE,
-      ...BASE_RULESET_BATTLE,
+  ...BASE_RULESET_BATTLE,
 }
 
 const setupFrame: Frame = {
@@ -68,7 +73,7 @@ const planningFrame: Frame = {
   pending: [],
   pendingPreemptiveActionChoices: [],
   pendingUnexpectedActionChoices: [],
-      ...BASE_RULESET_PLANNING,
+  ...BASE_RULESET_PLANNING,
 }
 
 const researchFrame: Frame = {
@@ -119,7 +124,7 @@ describe('defaultScreen', () => {
     expect(defaultScreen(makeView([battleFrame, setupFrame]))).toBe('battle')
   })
 
-  // Iteration 5 (doc 05 §4): the two new screens.
+  // the two new screens.
   it('returns research when the top frame is a ResearchFrame', () => {
     expect(defaultScreen(makeView([researchFrame, planningFrame]))).toBe('research')
   })
@@ -129,7 +134,9 @@ describe('defaultScreen', () => {
   })
 
   it('returns eventcards when a RegroupingFrame still has a pending Strategy-card roster, even at a different step', () => {
-    expect(defaultScreen(makeView([regroupingFrame('GAIN_CONQUEST_POINTS', ['player2'])]))).toBe('eventcards')
+    expect(defaultScreen(makeView([regroupingFrame('GAIN_CONQUEST_POINTS', ['player2'])]))).toBe(
+      'eventcards',
+    )
   })
 
   it('returns board for a RegroupingFrame at a step with no pending roster (e.g. discard/resource steps)', () => {

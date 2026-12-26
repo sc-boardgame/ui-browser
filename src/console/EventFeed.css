@@ -1,7 +1,5 @@
-/* Live event-narration feed (doc 03 §3.5) — scrolls inside its own container (both axes; long
-   narration lines wrap instead of forcing page-level horizontal scroll). Since the "revised
-   information architecture" follow-up, this is the sole content of the panel's "Log" tab (not a
-   stacked sibling of ScreenView) — `flex: 1 1 auto` fills the whole tab pane. */
+/* Live event-narration feed — scrolls inside its own container (both axes; long narration lines
+   wrap instead of forcing page-level horizontal scroll). */
 
 .console-events {
   flex: 1 1 auto;
@@ -26,8 +24,6 @@
   overflow-y: auto;
   overflow-x: hidden;
   padding: 0 var(--space-2) var(--space-2);
-  /* Iteration 13, M3 (doc 02 §3, hazard H2): named explicitly in M3's own done-when #2 ("the
-     console's screen/log views") — this is the log view. */
   touch-action: pan-y;
 }
 

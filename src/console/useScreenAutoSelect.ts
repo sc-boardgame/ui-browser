@@ -2,10 +2,6 @@
  * useScreenAutoSelect — split out of ScreenView.tsx into its own file so that file only exports
  * components (oxlint `react/only-export-components`, Fast Refresh) — same reasoning as
  * `hud/common/popLayerContext.ts` being split from `PopLayer.tsx`.
- *
- * Tracks whether the user has manually picked a screen tab yet. While they haven't, every view
- * refresh re-applies the context-aware `defaultScreen` (doc 03 §3.3). Once `markManual()` fires
- * (a `ScreenTabs` click), auto-selection stops for the rest of the panel's lifetime.
  */
 import { useEffect, useRef } from 'react'
 import { useConsoleStore } from './consoleStore'

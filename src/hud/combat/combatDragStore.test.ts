@@ -1,8 +1,8 @@
 /**
  * combatDragStore.test — doc 07 §3's D.1 acceptance line, verbatim: listener teardown is
  * `CombatDragContext.test.tsx`'s job (the store has no listeners of its own), but
- * "`hoveredSlotId`'s setter is a no-op when unchanged (asserted by referential equality)" belongs
- * here, against the store directly.
+ * "`hoveredSlotId`'s setter is a no-op when unchanged (asserted by referential equality)"
+ * belongs here, against the store directly.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCombatDragStore } from './combatDragStore'

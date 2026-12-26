@@ -12,17 +12,20 @@ import {
 describe('the Staging camera', () => {
   it('sits at the declared elevation and distance from its ground target', () => {
     const [x, y, z] = STAGING_CAMERA_POSITION
-    expect(Math.hypot(x - STAGING_CAMERA_TARGET[0], y - STAGING_CAMERA_TARGET[1], z - STAGING_CAMERA_TARGET[2])).toBeCloseTo(
-      STAGING_CAMERA_DISTANCE,
-      6,
-    )
-    const elevation = (Math.atan2(y - STAGING_CAMERA_TARGET[1], z - STAGING_CAMERA_TARGET[2]) * 180) / Math.PI
+    expect(
+      Math.hypot(
+        x - STAGING_CAMERA_TARGET[0],
+        y - STAGING_CAMERA_TARGET[1],
+        z - STAGING_CAMERA_TARGET[2],
+      ),
+    ).toBeCloseTo(STAGING_CAMERA_DISTANCE, 6)
+    const elevation =
+      (Math.atan2(y - STAGING_CAMERA_TARGET[1], z - STAGING_CAMERA_TARGET[2]) * 180) / Math.PI
     expect(elevation).toBeCloseTo(STAGING_CAMERA_ELEVATION_DEG, 6)
   })
 
   it('looks DOWN at the ground from a much steeper angle than the shipped ~35°', () => {
     expect(STAGING_CAMERA_ELEVATION_DEG).toBeGreaterThan(60)
-    // Short of straight down — see the constant's own doc comment for why that matters.
     expect(STAGING_CAMERA_ELEVATION_DEG).toBeLessThan(90)
     expect(STAGING_CAMERA_POSITION[1]).toBeGreaterThan(0)
   })
@@ -97,9 +100,13 @@ describe('stagingGroundPoint — the exact inverse of the camera projection', ()
   })
 
   it('is monotonic: dropping further right/further down moves the piece right/further from the camera', () => {
-    expect(stagingGroundPoint(0.8, 0.5, ASPECT)[0]).toBeGreaterThan(stagingGroundPoint(0.2, 0.5, ASPECT)[0])
+    expect(stagingGroundPoint(0.8, 0.5, ASPECT)[0]).toBeGreaterThan(
+      stagingGroundPoint(0.2, 0.5, ASPECT)[0],
+    )
     // Screen-DOWN is nearer the camera, which sits at +Z looking toward the origin.
-    expect(stagingGroundPoint(0.5, 0.9, ASPECT)[2]).toBeGreaterThan(stagingGroundPoint(0.5, 0.1, ASPECT)[2])
+    expect(stagingGroundPoint(0.5, 0.9, ASPECT)[2]).toBeGreaterThan(
+      stagingGroundPoint(0.5, 0.1, ASPECT)[2],
+    )
   })
 
   it('degrades to the camera target rather than a non-finite point for a nonsense aspect', () => {
@@ -124,7 +131,15 @@ describe('stagingModelScale', () => {
   })
 
   it('covers every PlacedItemKind explicitly — no kind falls through to the default', () => {
-    for (const kind of ['worker', 'transport', 'unit', 'building', 'module', 'base', 'technology']) {
+    for (const kind of [
+      'worker',
+      'transport',
+      'unit',
+      'building',
+      'module',
+      'base',
+      'technology',
+    ]) {
       expect(STAGING_MODEL_SCALE[kind], `${kind} has no explicit scale`).toBeGreaterThan(0)
     }
   })

@@ -1,18 +1,7 @@
 // @vitest-environment jsdom
 /**
- * useCardSelection (iteration 14, M8) — the shared click-away contract that replaces `CardHand`'s
- * old per-component `document` listener (hazard H4, docs .../iteration14/05-prominent-display-and-
- * touch.md §3, .../02-architecture.md §4). Three things pinned here, matching that spec verbatim:
- *
- *  1. A `pointerdown` OUTSIDE every registered container and outside `.hud-card-enlarged` clears
- *     the selection.
- *  2. A `pointerdown` INSIDE any registered container does NOT clear it — tested with TWO
- *     simultaneously-mounted consumers (standing in for the hand and an in-play strip), so a click
- *     inside strip B must not be treated as "outside" strip A's own container.
- *  3. A `pointerdown` inside the portaled `.hud-card-enlarged` overlay does NOT clear it either.
- *
- * Plus the structural claim hazard H4 exists for: however many consumers are mounted, there is
- * exactly ONE `document`-level `pointerdown` listener, not one per consumer.
+ * useCardSelection — the shared click-away contract that replaces `CardHand`'s old per-component
+ * `document` listener.
  */
 import { act, useRef } from 'react'
 import type { ReactElement } from 'react'
@@ -56,8 +45,10 @@ function Cluster({ testId, cardIds }: { testId: string; cardIds: CardId[] }) {
           {isSelected(id) ? 'selected' : 'idle'}
         </button>
       ))}
-      {/* [Live report, iteration 14 — the combat hand's hold-during-placement] The third writer.
-          A mid-press dismissal that no `pointerdown` can express, because the finger never lifted. */}
+      {/*
+       * The third writer. A mid-press dismissal that no `pointerdown` can express, because the
+       * finger never lifted.
+       */}
       <button data-testid={`${testId}-clear`} onClick={() => clear()}>
         clear
       </button>

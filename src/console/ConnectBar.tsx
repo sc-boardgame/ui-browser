@@ -1,22 +1,9 @@
 /**
  * ConnectBar — the browser analog of the terminal's startup connection resolution + `seat`/
- * `hotseat` commands (doc 03 §3.4): a base-URL field, an add-seat token input, a seat dropdown,
- * a hotseat toggle, a connection indicator, a resync button, and a transient notices area — all
- * driven by Stream B's `useConsole().actions` + `consoleStore`. Contains no transport/game logic
- * of its own; every control is a thin call into an already-implemented action.
- *
- * The seat-token input accepts three shapes of paste (`seatInputParse.ts` classifies): a bare seat
- * token (its original contract), the manager's full join link, or a bare fragment copied without
- * the link's own `https://<host>/join` prefix — a link/fragment commits its OWN decoded base URL
- * and adds the seat in one action (`connectSubmit.ts`'s `planSeatLinkSubmit`), which is the whole
- * point for the "already-open window, add a second seat from the manager's owner-only reveal link"
- * flow: that box used to require the URL field to already be committed correctly first, and a
- * revealed link was never a bare token to begin with.
- *
- * The "Map: live" toggle (hookup Phase 3, doc 02 §2.2) is the manual opt-out over
- * `consoleStore.mapLive` — unlike the other controls here, it has NO session dependency (it's a
- * pure store + persistence action, same shape as `toggleOpen`), so it reads/writes
- * `consoleStore` directly rather than going through `useConsole().actions`.
+ * `hotseat` commands: a base-URL field, an add-seat token input, a seat dropdown, a hotseat
+ * toggle, a connection indicator, a resync button, and a transient notices area — all driven by
+ * Stream B's `useConsole.actions` + `consoleStore`. Contains no transport/game logic of its own;
+ * every control is a thin call into an already-implemented action.
  */
 import { useState } from 'react'
 import { useConsole } from './useConsole'
@@ -67,10 +54,8 @@ export function ConnectBar() {
 
     if (parsed.kind === 'link') {
       // A link carries its OWN base URL — decoded, validated, and (unlike the URL field) already
-      // normalized — so it governs the seat request directly; the URL field is updated to match so
-      // it isn't left showing a stale value. `planSeatLinkSubmit` compares against the CURRENTLY
-      // committed baseUrl (not this render's `urlDraft` snapshot) so a same-tick race can't
-      // double-commit — same discipline as `commitUrl` above.
+      // normalized — so it governs the seat request directly; the URL field is updated to match
+      // so it isn't left showing a stale value.
       const plan = planSeatLinkSubmit(useConsoleStore.getState().baseUrl, parsed.handoff)
       setUrlDraft(parsed.handoff.baseUrl)
       if (plan.connectTo !== undefined) actions.connect(plan.connectTo)
@@ -156,7 +141,10 @@ export function ConnectBar() {
           />
           hotseat
         </label>
-        <label className="console-connect__maplive" title="Map renders the real game once a seat is active; turn off to keep it on mock fixtures.">
+        <label
+          className="console-connect__maplive"
+          title="Map renders the real game once a seat is active; turn off to keep it on mock fixtures."
+        >
           <input type="checkbox" checked={mapLive} onChange={(e) => setMapLive(e.target.checked)} />
           map: live
         </label>

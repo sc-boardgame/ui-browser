@@ -1,9 +1,8 @@
 /**
- * Pins the retreat picker's ONE load-bearing property (doc 03 §6, the "second surface, not second
- * implementation" row): the command the picker confirms is the server-offered candidate with its
- * `units` substituted by core's own `withRetreatUnits`, never a hand-assembled field list. If this
- * ever regressed into `{ '@type': 'Retreat', order, units, ... }` built locally, the opaque
- * `OrderId` (doc 01 §4.1 — unconstructable by the client) would be the first thing to go wrong.
+ * Pins the retreat picker's ONE load-bearing property: the command the picker confirms is the
+ * server-offered candidate with its `units` substituted by core's own `withRetreatUnits`, never
+ * a hand-assembled field list. If this ever regressed into `{ '@type': 'Retreat', order,
+ * units,... }` built locally, the opaque `OrderId` would be the first thing to go wrong.
  */
 import { describe, expect, it } from 'vitest'
 import { idKey, withRetreatUnits } from 'sc-console/core'
@@ -40,8 +39,11 @@ const CHOICES: UnitChoice[] = [
 ]
 
 describe('initialRetreatSelection', () => {
-  it('starts from exactly what `retreatUnitChoices` preselected (the server\'s canonical list)', () => {
-    expect([...initialRetreatSelection(CHOICES)]).toEqual([idKey(u('marine', 0)), idKey(u('marine', 1))])
+  it("starts from exactly what `retreatUnitChoices` preselected (the server's canonical list)", () => {
+    expect([...initialRetreatSelection(CHOICES)]).toEqual([
+      idKey(u('marine', 0)),
+      idKey(u('marine', 1)),
+    ])
   })
 
   it('is empty when nothing is preselected', () => {
@@ -50,7 +52,7 @@ describe('initialRetreatSelection', () => {
 })
 
 describe('retreatForSelection', () => {
-  it('produces EXACTLY what core\'s withRetreatUnits produces — never a hand-built command', () => {
+  it("produces EXACTLY what core's withRetreatUnits produces — never a hand-built command", () => {
     const selected = new Set([idKey(u('marine', 1)), idKey(u('ghost', 4))])
     const got = retreatForSelection(offered, CHOICES, selected)
     expect(got).toEqual(withRetreatUnits(offered, [u('marine', 1), u('ghost', 4)]))
@@ -80,8 +82,8 @@ describe('retreatForSelection', () => {
   })
 
   it('an empty selection still yields a well-formed Retreat with an empty units list', () => {
-    // No client-side count validation anywhere (doc 03: `requiredCount` is the engine's to
-    // enforce) — an under-selection reaches the server and is answered by a rejection.
+    // No client-side count validation anywhere — an under-selection reaches the server and is
+    // answered by a rejection.
     expect(retreatForSelection(offered, CHOICES, new Set()).units).toEqual([])
   })
 })

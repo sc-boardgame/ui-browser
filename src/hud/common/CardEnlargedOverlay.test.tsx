@@ -1,13 +1,5 @@
 // @vitest-environment jsdom
-/**
- * CardEnlargedOverlay.test — the additive `rect?` prop (Iteration 8 wave 2, milestone G.5, doc 10
- * §2.4). This component is SHARED with `Card.tsx` and `StagingModal.tsx`, neither of which passes
- * `rect` and neither of whose own tests are touched by this milestone — see `Card.test.tsx` /
- * `StagingModal.technologyHover.test.tsx`, run unmodified by the same `npx vitest run src/hud` bar
- * this file runs under. This file's only job is to pin the NEW prop's contract in isolation:
- * default `undefined` is byte-identical to `anchor`/`previewRect`'s pre-existing behaviour, and an
- * explicit `rect` wins outright, consulting neither.
- */
+/** CardEnlargedOverlay.test — the additive `rect?` prop. */
 import { act } from 'react'
 import type { ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -27,7 +19,10 @@ beforeEach(() => {
   useGameStore.setState((s) => ({
     catalog: {
       ...s.catalog,
-      cards: { ...s.catalog.cards, [TEST_CARD_ID]: { id: TEST_CARD_ID, name: 'Test Card', art: '/x.jpg' } },
+      cards: {
+        ...s.catalog.cards,
+        [TEST_CARD_ID]: { id: TEST_CARD_ID, name: 'Test Card', art: '/x.jpg' },
+      },
     },
   }))
   container = document.createElement('div')
@@ -58,7 +53,10 @@ describe('CardEnlargedOverlay — rect (default undefined)', () => {
 
   it('with no rect, `previewRect` still drives the `preview` anchor exactly as before', () => {
     const style = renderStyle(
-      <CardEnlargedOverlay id={TEST_CARD_ID} previewRect={{ left: 10, top: 20, width: 64, height: 96 }} />,
+      <CardEnlargedOverlay
+        id={TEST_CARD_ID}
+        previewRect={{ left: 10, top: 20, width: 64, height: 96 }}
+      />,
     )
     expect(style).not.toBeNull()
     // Positioned somewhere on screen, derived from the preview rect — not the fixed rect path.
@@ -74,18 +72,18 @@ describe('CardEnlargedOverlay — rect (default undefined)', () => {
 })
 
 /**
- * The `'prompt'` anchor (iteration 14, M8) — done-when #2 of that milestone, asserted at the
- * component level rather than only against the pure `promptEnlargedRect` function (which has no
- * per-card parameter at all, and so can't by itself prove the INTEGRATION doesn't quietly smuggle
- * card-specific data back in through `previewRect`). Seven distinct `previewRect`s stand in for
- * seven cards fanned out across a hand — exactly what `<Card>` would pass, captured from each
- * card's own `getBoundingClientRect()` — and the assertion is that every one of them, once routed
- * through `anchor="prompt"`, produces the IDENTICAL on-screen rect. This is the fix for *"clicking
- * the card opens it in a prominent display… currently it is slightly relative to the cards
- * position in the hand."*
+ * The `'prompt'` anchor — done-when #2 of that milestone, asserted at the component level rather
+ * than only against the pure `promptEnlargedRect` function (which has no per-card parameter at
+ * all, and so can't by itself prove the INTEGRATION doesn't quietly smuggle card-specific data
+ * back in through `previewRect`).
  */
 describe('CardEnlargedOverlay — prompt anchor: identical rect regardless of previewRect', () => {
-  const SEVEN_HAND_PREVIEW_RECTS: Array<{ left: number; top: number; width: number; height: number }> = [
+  const SEVEN_HAND_PREVIEW_RECTS: Array<{
+    left: number
+    top: number
+    width: number
+    height: number
+  }> = [
     { left: 20, top: 600, width: 84, height: 130 },
     { left: 90, top: 605, width: 84, height: 130 },
     { left: 160, top: 610, width: 84, height: 130 },
@@ -116,12 +114,10 @@ describe('CardEnlargedOverlay — prompt anchor: identical rect regardless of pr
   }
 
   // A dedicated render+cleanup helper, rather than the file's shared `renderStyle`/`container`/
-  // `root`: these tests render several times WITHIN one `it()` (once per stand-in hand card), and
-  // the shared helper reassigns its module-level `root` without unmounting the previous one — fine
-  // for the rest of this file (one render per test) but not safe to call repeatedly in a loop. Each
-  // call here gets its own container and is fully unmounted before returning, so the 7 renders
-  // below are independent of one another and the only thing that can make them agree is the
-  // production code, not test scaffolding.
+  // `root`: these tests render several times WITHIN one `it` (once per stand-in hand card), and
+  // the shared helper reassigns its module-level `root` without unmounting the previous one —
+  // fine for the rest of this file (one render per test) but not safe to call repeatedly in a
+  // loop.
   function renderOnce(el: ReactElement): RenderedRect | null {
     const localContainer = document.createElement('div')
     document.body.appendChild(localContainer)
@@ -149,7 +145,9 @@ describe('CardEnlargedOverlay — prompt anchor: identical rect regardless of pr
 
   it('produces the SAME rect for all 7 preview rects, at a fixed viewport', () => {
     const results = SEVEN_HAND_PREVIEW_RECTS.map((previewRect) =>
-      renderOnce(<CardEnlargedOverlay id={TEST_CARD_ID} anchor="prompt" previewRect={previewRect} />),
+      renderOnce(
+        <CardEnlargedOverlay id={TEST_CARD_ID} anchor="prompt" previewRect={previewRect} />,
+      ),
     )
     for (const r of results) {
       expect(r).not.toBeNull()
@@ -165,8 +163,12 @@ describe('CardEnlargedOverlay — prompt anchor: identical rect regardless of pr
 
   it('differs from the `preview` anchor`s own rect for the same previewRect — proves `prompt` is not just `preview` in disguise', () => {
     const previewRect = SEVEN_HAND_PREVIEW_RECTS[0]
-    const promptResult = renderOnce(<CardEnlargedOverlay id={TEST_CARD_ID} anchor="prompt" previewRect={previewRect} />)
-    const previewResult = renderOnce(<CardEnlargedOverlay id={TEST_CARD_ID} anchor="preview" previewRect={previewRect} />)
+    const promptResult = renderOnce(
+      <CardEnlargedOverlay id={TEST_CARD_ID} anchor="prompt" previewRect={previewRect} />,
+    )
+    const previewResult = renderOnce(
+      <CardEnlargedOverlay id={TEST_CARD_ID} anchor="preview" previewRect={previewRect} />,
+    )
     expect(promptResult).not.toBeNull()
     expect(previewResult).not.toBeNull()
     expect(promptResult!.left).not.toBe(previewResult!.left)
@@ -174,7 +176,11 @@ describe('CardEnlargedOverlay — prompt anchor: identical rect regardless of pr
 
   it('carries the `.hud-card-enlarged--prompt` modifier class, driving Card.css`s top-bar clearance', () => {
     const result = renderOnce(
-      <CardEnlargedOverlay id={TEST_CARD_ID} anchor="prompt" previewRect={SEVEN_HAND_PREVIEW_RECTS[0]} />,
+      <CardEnlargedOverlay
+        id={TEST_CARD_ID}
+        anchor="prompt"
+        previewRect={SEVEN_HAND_PREVIEW_RECTS[0]}
+      />,
     )
     expect(result).not.toBeNull()
     expect(result!.hasPromptClass).toBe(true)
@@ -214,7 +220,9 @@ describe('CardEnlargedOverlay — rect provided WINS over anchor/previewRect', (
   })
 
   it('ignores the stagingBelow anchor`s own geometry when rect is provided', () => {
-    const style = renderStyle(<CardEnlargedOverlay id={TEST_CARD_ID} anchor="stagingBelow" rect={RECT} />)
+    const style = renderStyle(
+      <CardEnlargedOverlay id={TEST_CARD_ID} anchor="stagingBelow" rect={RECT} />,
+    )
     expect(style).not.toBeNull()
     expect(style!.left).toBe('111px')
     expect(style!.top).toBe('222px')

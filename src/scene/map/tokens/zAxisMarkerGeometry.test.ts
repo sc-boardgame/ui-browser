@@ -21,7 +21,10 @@ const approx = (a: number, b: number) => Math.abs(a - b) < 1e-9
 
 describe('zAxisMarkerTransform', () => {
   it('scales the widest X/Z span to exactly targetSize', () => {
-    const bounds = { min: { x: -0.335544, y: -0.024772, z: -0.335544 }, max: { x: 0.335544, y: 0.024772, z: 0.335544 } }
+    const bounds = {
+      min: { x: -0.335544, y: -0.024772, z: -0.335544 },
+      max: { x: 0.335544, y: 0.024772, z: 0.335544 },
+    }
     const { scale } = zAxisMarkerTransform(bounds, 2.0)
     const scaledWidth = (bounds.max.x - bounds.min.x) * scale
     expect(approx(scaledWidth, 2.0)).toBe(true)
@@ -66,11 +69,9 @@ const DIRECTION_AXIS: Record<Direction, { x: number; z: number }> = {
   R: { x: 1, z: 0 },
 }
 
-// [Screenshot fix, final] The product owner confirmed against the running app (with the half-disc
-// rendered) that the arrow must point ONTO the planet — INWARD, toward the planet center along the
-// stub — so the marker reads as "connected to and pointing at its planet".
-// `Z_AXIS_MARKER_YAW_ADJUSTMENT` is `0`, so `zAxisMarkerRotationY` is just the base derivation and
-// every expected value below is the plain inward-pointing value.
+// The product owner confirmed against the running app (with the half-disc rendered) that the
+// arrow must point ONTO the planet — INWARD, toward the planet center along the stub — so the
+// marker reads as "connected to and pointing at its planet".
 describe('zAxisMarkerRotationY', () => {
   it('is 0 for the D connector (baseline arrow U already points inward onto a D-connector planet)', () => {
     expect(zAxisMarkerRotationY('D')).toBe(0)
@@ -85,45 +86,46 @@ describe('zAxisMarkerRotationY', () => {
     expect(approx(zAxisMarkerRotationY('R'), -3 * (Math.PI / 2))).toBe(true)
   })
 
-  it('property: rotating the baseline arrow (U-axis) by the derived yaw always lands on ' +
-    '-DIRECTION_AXIS[direction] — the arrow points ONTO the planet, inward along every stub', () => {
-    const directions: Direction[] = ['U', 'D', 'L', 'R']
-    for (const d of directions) {
-      const phi = zAxisMarkerRotationY(d)
-      const rotated = rotateY(DIRECTION_AXIS.U, phi)
-      // Inward = toward the planet center = the negative of the connector's outward axis.
-      const expected = { x: -DIRECTION_AXIS[d].x, z: -DIRECTION_AXIS[d].z }
-      expect(approx(rotated.x, expected.x)).toBe(true)
-      expect(approx(rotated.z, expected.z)).toBe(true)
-    }
-  })
+  it(
+    'property: rotating the baseline arrow (U-axis) by the derived yaw always lands on ' +
+      '-DIRECTION_AXIS[direction] — the arrow points ONTO the planet, inward along every stub',
+    () => {
+      const directions: Direction[] = ['U', 'D', 'L', 'R']
+      for (const d of directions) {
+        const phi = zAxisMarkerRotationY(d)
+        const rotated = rotateY(DIRECTION_AXIS.U, phi)
+        // Inward = toward the planet center = the negative of the connector's outward axis.
+        const expected = { x: -DIRECTION_AXIS[d].x, z: -DIRECTION_AXIS[d].z }
+        expect(approx(rotated.x, expected.x)).toBe(true)
+        expect(approx(rotated.z, expected.z)).toBe(true)
+      }
+    },
+  )
 })
 
-// [Iteration 7 defect fix — "the first z-axis end does not show up until the second is placed"]
 // Root cause: `ZAxisMarkers.tsx`'s material combines `transparent` with a hard `alphaTest`
 // cutoff, and three.js multiplies `material.opacity` into a fragment's alpha BEFORE that cutoff
-// runs (`diffuseColor.a = opacity * textureAlpha`, then discarded if `< alphaTest`). The old
-// threshold (0.5) was tuned only against a real, placed marker's opacity of 1 — the Setup z-axis
-// gesture's half-placed preview (`SetupPlacementLayer.tsx`'s `ZAxisHalfPlacedMarker`) renders at
-// a REDUCED opacity (0.45), which sat below that threshold, so EVERY fragment of the preview was
-// discarded: it wasn't faint, it was rendering nothing at all. Only the real marker (opacity 1,
-// once the second end submitted and the route became a genuine wire route) ever became visible —
-// exactly the reported symptom. This test would have failed against the old 0.5 threshold and
-// pins the fix so the two constants can never silently drift back out of relation.
+// runs (`diffuseColor.a = opacity * textureAlpha`, then discarded if `< alphaTest`).
 describe('ZAXIS_MARKER_ALPHA_TEST vs. ZAXIS_HALF_PLACED_OPACITY', () => {
-  it('the alphaTest threshold stays strictly below the half-placed preview opacity, so its ' +
-    'marker is not discarded fragment-by-fragment', () => {
-    expect(ZAXIS_MARKER_ALPHA_TEST).toBeLessThan(ZAXIS_HALF_PLACED_OPACITY)
-  })
+  it(
+    'the alphaTest threshold stays strictly below the half-placed preview opacity, so its ' +
+      'marker is not discarded fragment-by-fragment',
+    () => {
+      expect(ZAXIS_MARKER_ALPHA_TEST).toBeLessThan(ZAXIS_HALF_PLACED_OPACITY)
+    },
+  )
 
-  it('the alphaTest threshold stays strictly below a real, fully-opaque marker\'s opacity (1) too', () => {
+  it("the alphaTest threshold stays strictly below a real, fully-opaque marker's opacity (1) too", () => {
     expect(ZAXIS_MARKER_ALPHA_TEST).toBeLessThan(1)
   })
 
-  it('the alphaTest threshold stays strictly above 0, so the luma-keyed background (alpha ' +
-    'exactly 0) is still discarded regardless of which opacity a caller uses', () => {
-    expect(ZAXIS_MARKER_ALPHA_TEST).toBeGreaterThan(0)
-  })
+  it(
+    'the alphaTest threshold stays strictly above 0, so the luma-keyed background (alpha ' +
+      'exactly 0) is still discarded regardless of which opacity a caller uses',
+    () => {
+      expect(ZAXIS_MARKER_ALPHA_TEST).toBeGreaterThan(0)
+    },
+  )
 })
 
 // ── placement along the stub (#29, #34) ──────────────────────────────────────────────────────
@@ -131,15 +133,18 @@ describe('ZAXIS_MARKER_ALPHA_TEST vs. ZAXIS_HALF_PLACED_OPACITY', () => {
 describe('zAxisMarkerPlacement', () => {
   // The half-disc fills the planet-facing half of its tile: flat edge at `reach - depth`, dome
   // apex at `reach`, where depth is half the tile times `depthScale`.
-  const flatEdge = (p: { reach: number; depthScale: number }) => p.reach - (Z_AXIS_MARKER_SIZE / 2) * p.depthScale
+  const flatEdge = (p: { reach: number; depthScale: number }) =>
+    p.reach - (Z_AXIS_MARKER_SIZE / 2) * p.depthScale
 
   it('keeps an unobstructed marker where it always rendered: full depth, apex at stub reach + offset', () => {
-    expect(zAxisMarkerPlacement()).toEqual({ reach: STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET, depthScale: 1 })
+    expect(zAxisMarkerPlacement()).toEqual({
+      reach: STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET,
+      depthScale: 1,
+    })
   })
 
   it('squashes a marker that points at a neighbouring planet, keeping it on the connector (#34)', () => {
     const neighbourDiscEdge = GRID_SPACING - PLANET_DISC_RADIUS
-    // Unsquashed, the dome lands inside the neighbour's disc — the reported overlap.
     expect(zAxisMarkerPlacement().reach).toBeGreaterThan(neighbourDiscEdge)
     const p = zAxisMarkerPlacement(true)
     expect(p.reach).toBeLessThanOrEqual(neighbourDiscEdge - Z_AXIS_MARKER_NEIGHBOUR_CLEARANCE)

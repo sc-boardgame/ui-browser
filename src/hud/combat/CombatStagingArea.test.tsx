@@ -1,38 +1,5 @@
 // @vitest-environment jsdom
-/**
- * CombatStagingArea.test.tsx — milestone B.6 (doc 07 §3), the H4 reuse gate applied to band 2.
- * Extended by **X.1** (Iteration 8 wave 2, doc 10 §3.1): closes test-audit.md §4.1's MISSING
- * dragged-unit-double-render defect, and replaces the old hardcoded "only the viewer panel is a
- * drag source" tests with phase-aware gating through `canDragUnit` (F.1), per README D3's amendment
- * — "only the acting side is controllable", not "only the right side".
- *
- * ## The two `@react-three/fiber` mocks, and why they differ from every other combat test
- *
- * Every other combat test (`CombatViewport.test.tsx`, `SetupStaging.test.tsx`,
- * `BuildingModal.units.test.tsx`) stubs `<Canvas>` as `() => null` — its children never mount, so
- * those files can only prove a tile's OUTER DOM (`.hud-staging-tile`, its label, its modifier
- * class), never what `model` prop actually reached the canvas. That is not enough here: doc 08 §6
- * makes "a placeholder, a text label, or a hand-rolled equivalent where [a real 3D renderer] was
- * specified" a FAILED milestone "however green the tests are" — the whole point of this file is to
- * catch exactly that regression, so it needs the model to actually render.
- *
- * So `<Canvas>` here is mocked as a transparent pass-through (renders its `children`, nothing else)
- * rather than `() => null`. `PieceLights` (plain R3F intrinsics — `<ambientLight>`/
- * `<directionalLight>`, no hooks) mounts for real under that, exactly as `CardMarker.test.tsx`
- * mounts real R3F intrinsics directly with plain `react-dom` — no WebGL context is needed because
- * nothing here uses one.
- *
- * The real `<UnitModel>` cannot mount this way, though: `useUnitModel` calls R3F's `useLoader`
- * (mocked to `() => null` — the standing convention, since jsdom can't load an `.obj`), and
- * `useUnitModel`'s own body then calls `obj.updateMatrixWorld(...)` on that `null`, which throws.
- * So `scene/map/tokens/UnitModel` is mocked at the module boundary to a tiny stub that renders a
- * `data-*`-tagged `<div>` from its OWN props — the same "mock the child, assert the props it
- * received" technique `StagingModal.technologyHover.test.tsx` uses for `StagingCanvas`. This proves
- * the exact thing H4 cares about: `CombatStagingArea`'s production code constructs a real
- * `<UnitModel modelUrl=... color=... scale=... />` element (imported from the SAME module the map's
- * own tokens use) and hands it to `StagingTile` as `model` — not a `<span>` with the unit's name in
- * it, which is what iteration 7 shipped in the sibling surface this file is guarding against.
- */
+/** CombatStagingArea.test.tsx — milestone B.6, the H4 reuse gate applied to band 2. */
 import { BASE_RULESET_SKIRMISH_RESOLUTION } from '../../engine/__fixtures__/baseRuleset.js'
 import type { ReactNode } from 'react'
 import { act } from 'react'
@@ -86,9 +53,27 @@ import type { ProjectionIndex } from '../../live/projection/projectView'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
 import type { Command, UnitId } from 'sc-console/core'
 
-const V1: CombatUnit = { id: 'v-marine-1', owner: 'p-viewer', unitDefId: 'marine', race: 'terran', assist: false }
-const V2: CombatUnit = { id: 'v-firebat-1', owner: 'p-viewer', unitDefId: 'firebat', race: 'terran', assist: false }
-const O1: CombatUnit = { id: 'o-zealot-1', owner: 'p-opponent', unitDefId: 'zealot', race: 'protoss', assist: false }
+const V1: CombatUnit = {
+  id: 'v-marine-1',
+  owner: 'p-viewer',
+  unitDefId: 'marine',
+  race: 'terran',
+  assist: false,
+}
+const V2: CombatUnit = {
+  id: 'v-firebat-1',
+  owner: 'p-viewer',
+  unitDefId: 'firebat',
+  race: 'terran',
+  assist: false,
+}
+const O1: CombatUnit = {
+  id: 'o-zealot-1',
+  owner: 'p-opponent',
+  unitDefId: 'zealot',
+  race: 'protoss',
+  assist: false,
+}
 
 function battle(overrides: Partial<CombatState> = {}): CombatState {
   return {
@@ -98,8 +83,8 @@ function battle(overrides: Partial<CombatState> = {}): CombatState {
     defender: 'p-viewer',
     viewer: 'p-viewer',
     units: { [V1.id]: V1, [V2.id]: V2, [O1.id]: O1 },
-    // Mirrors EXAMPLE_BATTLE's own shape (doc 06 §3.1's CORRECTION): the viewer has leftovers, the
-    // opponent's staging is empty — the required empty-panel case.
+    // Mirrors EXAMPLE_BATTLE's own shape: the viewer has leftovers, the opponent's staging is
+    // empty — the required empty-panel case.
     staging: { viewer: [V1.id, V2.id], opponent: [] },
     ...overrides,
   }
@@ -121,7 +106,10 @@ function player(id: string, colorIndex: number): PlayerSummary {
 let container: HTMLDivElement
 let root: Root | null = null
 
-function mount(side: 'viewer' | 'opponent', startDrag: (...args: unknown[]) => void = () => {}): void {
+function mount(
+  side: 'viewer' | 'opponent',
+  startDrag: (...args: unknown[]) => void = () => {},
+): void {
   act(() => {
     root = createRoot(container)
     root.render(
@@ -155,9 +143,8 @@ afterEach(() => {
 
 describe('CombatStagingArea — mount safety', () => {
   it('mounts both sides without throwing when the battle is empty — and renders nothing for either', () => {
-    // [Staging-disappears task] Was `expect(panel).not.toBeNull()`. An empty `CombatState` stages
-    // nothing on either side, which is now exactly the condition the panel refuses to render under.
-    // Mount SAFETY is still the thing under test — a `null` return is a render, not a throw.
+    // Was `expect(panel).not.toBeNull`. An empty `CombatState` stages nothing on either side,
+    // which is now exactly the condition the panel refuses to render under.
     expect(() => mount('opponent')).not.toThrow()
     expect(document.querySelector('.hud-combat-staging--opponent')).toBeNull()
   })
@@ -171,16 +158,15 @@ describe('CombatStagingArea — the tiles are real StagingTiles carrying a real 
     expect(tiles.length).toBe(2)
     // Structural: StagingTile's own label element, carrying the resolved display name, not the raw
     // unitDefId and not a placeholder.
-    const labels = [...document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile__label')]
+    const labels = [
+      ...document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile__label'),
+    ]
     expect(labels.map((l) => l.textContent)).toEqual(['Marine', 'Firebat'])
   })
 
   it('hands StagingTile a real <UnitModel>, resolved via unitModelFor — not a label standing in for it', () => {
     useCombatStore.setState(battle())
     mount('viewer')
-    // The mocked UnitModel actually mounted (inside the pass-through <Canvas>), proving the
-    // production component's `model` prop is a real <UnitModel> element and not e.g. a <span> of
-    // text — the exact regression class doc 08 §6 names.
     expect(capturedModels.length).toBe(2)
     expect(capturedModels.every((m) => m.modelUrl.length > 0)).toBe(true)
     // marine/firebat resolve to DIFFERENT model urls — proves the real per-unit unitDefId reached
@@ -189,21 +175,16 @@ describe('CombatStagingArea — the tiles are real StagingTiles carrying a real 
   })
 
   it('colours a unit by its owner`s FACTION, not by its seat index', () => {
-    // > **CORRECTION** (maintainer: *"the units are always blue and red and not in the colors of the
-    // > factions"*). This asserted `playerColor(colorIndex)` — and `colorIndex` is `projectView`'s
-    // > TURN-ORDER POSITION, so in any two-player game the units were `PLAYER_COLORS[0]` and `[1]`
-    // > (red and blue) regardless of who was playing. The map never had this problem because it
-    // > resolves through `factionColorFromHeroArt`; the same unit was one colour on the board and
-    // > another in combat.
-    // >
-    // > Seeded with a REAL leader slug, so the expected value comes from the faction table rather
-    // > than a literal: `colorIndex` is deliberately set to something that would give a different
-    // > answer, and the assertion still passes.
+    // This asserted `playerColor(colorIndex)` — and `colorIndex` is `projectView`'s TURN-ORDER
+    // POSITION, so in any two-player game the units were `PLAYER_COLORS[0]` and `[1]` (red and
+    // blue) regardless of who was playing.
     const tassadar = { ...player('p-viewer', 4), heroArt: '/assets/heroes/tassadar.png' }
     useGameStore.setState({ players: [tassadar] })
     useCombatStore.setState(battle())
     mount('viewer')
-    expect(capturedModels.every((m) => m.color === factionColorFromHeroArt(tassadar.heroArt))).toBe(true)
+    expect(capturedModels.every((m) => m.color === factionColorFromHeroArt(tassadar.heroArt))).toBe(
+      true,
+    )
     expect(capturedModels.every((m) => m.color !== playerColor(4))).toBe(true)
   })
 
@@ -217,11 +198,9 @@ describe('CombatStagingArea — the tiles are real StagingTiles carrying a real 
 })
 
 /**
- * Reported from real use: *"in combat ui, when splash damage is resolved, the unit does not flip on
- * its side (destroyed)."* Splash kills from the whole contested area, so its casualty is very often
- * a unit no skirmish row names — one that was standing in a staging panel. `projectBattle.ts` now
- * produces a wreck for it (its own suite proves that); THIS panel is the only place that wreck is
- * ever drawn, so the flip has to happen here too or the fix stops one component short of visible.
+ * Reported from real use: *"in combat ui, when splash damage is resolved, the unit does not flip
+ * on its side (destroyed)."* Splash kills from the whole contested area, so its casualty is very
+ * often a unit no skirmish row names — one that was standing in a staging panel.
  */
 describe('CombatStagingArea — a unit destroyed by splash lies on its side, in the panel it died in', () => {
   const V_WRECK: CombatUnit = { ...V2, id: 'v-firebat-wreck', destroyed: true }
@@ -235,16 +214,16 @@ describe('CombatStagingArea — a unit destroyed by splash lies on its side, in 
    *  jsdom, so the rotation is readable as an attribute, exactly as `CombatUnitSlots.test.tsx`
    *  reads its own. */
   const tiltsX = (): number[] =>
-    [...document.querySelectorAll('.hud-combat-staging--viewer group')].map(
-      (g) => Number.parseFloat((g.getAttribute('rotation') ?? '').split(',')[0] ?? 'NaN'),
+    [...document.querySelectorAll('.hud-combat-staging--viewer group')].map((g) =>
+      Number.parseFloat((g.getAttribute('rotation') ?? '').split(',')[0] ?? 'NaN'),
     )
 
   it('the wreck renders AT ALL — it is still a tile, with its own model', () => {
-    // The half that is easy to miss: `projectBattle`'s `stagingFor` used to filter wrecks out, so
-    // before the fix there was nothing here to tilt.
     useCombatStore.setState(wreckBattle())
     mount('viewer')
-    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(2)
+    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(
+      2,
+    )
     expect(capturedModels.length).toBe(2)
   })
 
@@ -257,34 +236,31 @@ describe('CombatStagingArea — a unit destroyed by splash lies on its side, in 
   })
 
   it('a wreck is never a drag source, even when the phase gate would otherwise allow it', () => {
-    // `stagingFor` used to guarantee this by dropping wrecks entirely; it now falls to the
-    // affordance. Mock mode is used deliberately — it is the branch where `canDragUnit` can say yes
-    // on shape alone, so `&& unit.destroyed !== true` is doing the work rather than the server's
-    // `legal` set doing it invisibly.
-    useCombatStore.setState({ ...wreckBattle(), step: 'ASSIGN_SUPPORT' as CombatBattleStep, awaiting: 'DEFENDER' as CombatBattleSide })
+    // Mock mode is used deliberately — it is the branch where `canDragUnit` can say yes on shape
+    // alone, so `&& unit.destroyed !== true` is doing the work rather than the server's `legal`
+    // set doing it invisibly.
+    useCombatStore.setState({
+      ...wreckBattle(),
+      step: 'ASSIGN_SUPPORT' as CombatBattleStep,
+      awaiting: 'DEFENDER' as CombatBattleSide,
+    })
     const startDrag = vi.fn()
     mount('viewer', startDrag)
     const tiles = [...document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile')]
     const wreckTile = tiles[1]!
     expect(wreckTile.className).not.toContain('hud-combat-staging__tile--draggable')
     act(() => {
-      wreckTile.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1 }))
+      wreckTile.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1 }),
+      )
     })
     expect(startDrag).not.toHaveBeenCalled()
   })
 })
 
 /**
- * ⭐⭐ [Staging-disappears task] The maintainer: *"the staging areas should disappear when all units
- * are placed (skirmishes are built and confirmed)."*
- *
- * This block REPLACES the old `describe('… empty state: the caption alone, the panel keeps its DOM
- * shape')`, whose two tests pinned the opposite contract (iteration 8's "the panel keeps its height
- * when empty" plus the visual-alignment pass's `No units staged` hint). Both are superseded — see
- * `CombatStagingArea.tsx`'s own header CORRECTION for why an empty `state.staging[side]` IS the ask's
- * condition rather than a proxy for it: `state/combatModel.ts`'s `supportAssignmentComplete` is a
- * verbatim port of `BattleQuery.supportAssignmentComplete:206-208`, and its whole body reduces to
- * `s.staging[screenSide].length === 0`.
+ * ⭐⭐ The maintainer: *"the staging areas should disappear when all units are placed (skirmishes
+ * are built and confirmed)."*
  */
 describe('CombatStagingArea — the panel disappears once its side has placed everything', () => {
   it('a side with nothing staged renders NO panel at all — not a caption, not a hint, not an empty container', () => {
@@ -302,16 +278,12 @@ describe('CombatStagingArea — the panel disappears once its side has placed ev
     expect(panel.className).toBe('hud-combat-staging hud-combat-staging--opponent')
     expect(panel.querySelector('.hud-combat-staging__caption')!.textContent).toBe('Their units')
     expect(panel.querySelectorAll('.hud-staging-tile').length).toBe(1)
-    // Unchanged from the old block: no inline height is ever set from content — the panel's height
-    // comes from the containing band (`--combat-staging-h`), never from this component.
     expect((panel as HTMLElement).style.height).toBe('')
   })
 
-  // It is PER SIDE, not per band. ASSIGN_SUPPORT runs attacker-then-defender (doc 09 §1.3), so this
-  // exact half-finished state is reached in every real battle: the side that has confirmed is empty
-  // and gone, the side still to act keeps its panel. Two `it`s rather than one with two `mount()`
-  // calls — this file's `mount()` owns the single shared `root`, so mounting twice would orphan the
-  // first tree and break the shared `afterEach` unmount.
+  // It is PER SIDE, not per band. ASSIGN_SUPPORT runs attacker-then-defender, so this exact
+  // half-finished state is reached in every real battle: the side that has confirmed is empty
+  // and gone, the side still to act keeps its panel.
   it('it is PER SIDE, not per band — the side still holding units keeps its panel', () => {
     useCombatStore.setState(battle({ staging: { viewer: [V1.id], opponent: [] } }))
     mount('viewer')
@@ -328,7 +300,13 @@ describe('CombatStagingArea — the panel disappears once its side has placed ev
     useCombatStore.setState(battle({ staging: { viewer: [V1.id], opponent: [] } }))
     useCombatDragStore.setState({
       dragging: true,
-      payload: { kind: 'combatUnit', unitId: V1.id, from: { kind: 'staging' }, unitDefId: V1.unitDefId, color: '#fff' },
+      payload: {
+        kind: 'combatUnit',
+        unitId: V1.id,
+        from: { kind: 'staging' },
+        unitDefId: V1.unitDefId,
+        color: '#fff',
+      },
       hoveredSlotId: null,
     })
     mount('viewer')
@@ -338,11 +316,10 @@ describe('CombatStagingArea — the panel disappears once its side has placed ev
   })
 
   it('⭐ a splash wreck keeps its panel alive — the one thing that is ONLY ever drawn here', () => {
-    // `projectBattle.ts`'s `stagingFor` deliberately stopped filtering wrecks out, because a unit
-    // killed by splash while unassigned never entered a slot and this panel is the only place it is
-    // ever drawn. It is a member of `staging[side]` like any other unit, so `units.length` is
-    // non-zero and the panel survives into RESOLVE_SPLASH_DAMAGE to show it. The two maintainer
-    // requirements ("hide a finished panel" / "show the wreck") are answered by the same count.
+    // `projectBattle.ts`'s `stagingFor` deliberately stopped filtering wrecks out, because a
+    // unit killed by splash while unassigned never entered a slot and this panel is the only
+    // place it is ever drawn. It is a member of `staging[side]` like any other unit, so
+    // `units.length` is non-zero and the panel survives into RESOLVE_SPLASH_DAMAGE to show it.
     const wreck: CombatUnit = { ...V1, destroyed: true }
     useCombatStore.setState(
       battle({
@@ -353,7 +330,9 @@ describe('CombatStagingArea — the panel disappears once its side has placed ev
     )
     mount('viewer')
     expect(document.querySelector('.hud-combat-staging--viewer')).not.toBeNull()
-    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(1)
+    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(
+      1,
+    )
   })
 })
 
@@ -368,7 +347,9 @@ describe('CombatStagingArea — overflow: many units render into ONE scrolling r
     }
     useCombatStore.setState(battle({ units: many, staging: { viewer: ids, opponent: [] } }))
     mount('viewer')
-    const containers = document.querySelectorAll('.hud-combat-staging--viewer .hud-combat-staging__tiles')
+    const containers = document.querySelectorAll(
+      '.hud-combat-staging--viewer .hud-combat-staging__tiles',
+    )
     expect(containers.length).toBe(1)
     expect(containers[0].querySelectorAll('.hud-staging-tile').length).toBe(12)
     // Exactly one panel — a wide side never spawns a second row/panel to fit its contents.
@@ -377,10 +358,9 @@ describe('CombatStagingArea — overflow: many units render into ONE scrolling r
 })
 
 /**
- * [Wave 2, X.1] Phase-aware gating (doc 09 §3.3's table via F.1's `canDragUnit`), replacing the old
- * hardcoded `side === 'viewer'` rule. `phaseBattle` seeds BOTH panels with exactly one staged unit
- * each (`battle()`'s default leaves the opponent panel empty, which can't exercise "opponent tile
- * starts a drag").
+ * [Wave 2, X.1] Phase-aware gating, replacing the old hardcoded `side === 'viewer'` rule.
+ * `phaseBattle` seeds BOTH panels with exactly one staged unit each (`battle`'s default leaves
+ * the opponent panel empty, which can't exercise "opponent tile starts a drag").
  */
 function phaseBattle(step: CombatBattleStep, awaiting: CombatBattleSide | null): CombatState {
   return battle({
@@ -396,16 +376,21 @@ describe('CombatStagingArea — drag-source gating is phase-aware (README D3 ame
     awaiting: CombatBattleSide | null
     expected: { viewer: boolean; opponent: boolean }
   }[] = [
-    // The attacker acts first (`EXAMPLE_BATTLE`'s viewer is the DEFENDER) — turn 1 is the previously
-    // -untested direction: BOTH panels drag (the attacker arranges both sides' front lines,
-    // doc 09 §1.3), including the LEFT (opponent) panel, which part one never made a drag source.
-    { step: 'ESTABLISH_SKIRMISHES', awaiting: 'DEFENDER', expected: { viewer: true, opponent: true } },
+    {
+      step: 'ESTABLISH_SKIRMISHES',
+      awaiting: 'DEFENDER',
+      expected: { viewer: true, opponent: true },
+    },
     // ASSIGN_SUPPORT restricts to the acting side's OWN unit (BattleDecider.java:729, no
     // attacker-proposes/defender-rearranges mechanic).
     { step: 'ASSIGN_SUPPORT', awaiting: 'ATTACKER', expected: { viewer: false, opponent: true } },
     { step: 'ASSIGN_SUPPORT', awaiting: 'DEFENDER', expected: { viewer: true, opponent: false } },
     // Neither step is about units at all — no staging drag source on either side.
-    { step: 'PLACE_COMBAT_CARDS', awaiting: 'ATTACKER', expected: { viewer: false, opponent: false } },
+    {
+      step: 'PLACE_COMBAT_CARDS',
+      awaiting: 'ATTACKER',
+      expected: { viewer: false, opponent: false },
+    },
     { step: 'RESOLVE_SKIRMISHES', awaiting: null, expected: { viewer: false, opponent: false } },
   ]
 
@@ -423,7 +408,9 @@ describe('CombatStagingArea — drag-source gating is phase-aware (README D3 ame
     useCombatStore.setState(phaseBattle(step, awaiting))
     const startDrag = vi.fn()
     mount(side, startDrag)
-    const tile = document.querySelector(`.hud-combat-staging--${side} .hud-staging-tile`) as HTMLElement
+    const tile = document.querySelector(
+      `.hud-combat-staging--${side} .hud-staging-tile`,
+    ) as HTMLElement
     expect(tile).not.toBeNull()
     act(() => {
       tile.dispatchEvent(
@@ -441,7 +428,9 @@ describe('CombatStagingArea — drag-source gating is phase-aware (README D3 ame
     useCombatStore.setState(phaseBattle('ESTABLISH_SKIRMISHES', 'DEFENDER'))
     const startDrag = vi.fn()
     mount('opponent', startDrag)
-    const tile = document.querySelector('.hud-combat-staging--opponent .hud-staging-tile') as HTMLElement
+    const tile = document.querySelector(
+      '.hud-combat-staging--opponent .hud-staging-tile',
+    ) as HTMLElement
     act(() => {
       tile.dispatchEvent(
         new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 12, clientY: 34 }),
@@ -460,7 +449,9 @@ describe('CombatStagingArea — drag-source gating is phase-aware (README D3 ame
 
     const attackerStartDrag = vi.fn()
     mount('opponent', attackerStartDrag)
-    const opponentTile = document.querySelector('.hud-combat-staging--opponent .hud-staging-tile') as HTMLElement
+    const opponentTile = document.querySelector(
+      '.hud-combat-staging--opponent .hud-staging-tile',
+    ) as HTMLElement
     act(() => {
       opponentTile.dispatchEvent(
         new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 2 }),
@@ -472,16 +463,17 @@ describe('CombatStagingArea — drag-source gating is phase-aware (README D3 ame
 
     const viewerStartDrag = vi.fn()
     mount('viewer', viewerStartDrag)
-    const viewerTile = document.querySelector('.hud-combat-staging--viewer .hud-staging-tile') as HTMLElement
+    const viewerTile = document.querySelector(
+      '.hud-combat-staging--viewer .hud-staging-tile',
+    ) as HTMLElement
     act(() => {
       viewerTile.dispatchEvent(
         new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 2 }),
       )
     })
     expect(viewerStartDrag).not.toHaveBeenCalled()
-    // Not dimmed — the standing rule (this file's own header/CSS comment): a non-acting panel is
-    // live information, not a greyed-out affordance. Applies to whichever side is non-acting now,
-    // not just the left one (README D3, amended).
+    // Not dimmed — the standing rule: a non-acting panel is live information, not a greyed-out
+    // affordance. Applies to whichever side is non-acting now, not just the left one.
     expect(viewerTile.getAttribute('aria-disabled')).toBeNull()
     expect(viewerTile.className).not.toMatch(/disabled/i)
     const viewerPanel = document.querySelector('.hud-combat-staging--viewer') as HTMLElement
@@ -491,14 +483,15 @@ describe('CombatStagingArea — drag-source gating is phase-aware (README D3 ame
 
 /**
  * A spectator fixture, built self-consistently rather than by overriding `viewer` on top of a
- * participant-oriented one: for a spectator, `viewerBattleSide` is null and `sideOfUnit`'s fallback
- * puts the ATTACKER (owner `'p-opponent'`) on the right (`'viewer'` screen key) and the DEFENDER
- * (owner `'p-viewer'`) on the left (`'opponent'` screen key) — the OPPOSITE assignment from
- * `phaseBattle`'s participant fixture, where the defender-viewer sits on the right. `staging` is
- * populated to match that flip so `selectStaging`/`canDragUnit` agree on which owner is in which
- * panel, exactly as a real `projectBattle` would produce for a spectator.
+ * participant-oriented one: for a spectator, `viewerBattleSide` is null and `sideOfUnit`'s
+ * fallback puts the ATTACKER (owner `'p-opponent'`) on the right (`'viewer'` screen key) and the
+ * DEFENDER (owner `'p-viewer'`) on the left (`'opponent'` screen key) — the OPPOSITE assignment
+ * from `phaseBattle`'s participant fixture, where the defender-viewer sits on the right.
  */
-function spectatorPhaseBattle(step: CombatBattleStep, awaiting: CombatBattleSide | null): CombatState {
+function spectatorPhaseBattle(
+  step: CombatBattleStep,
+  awaiting: CombatBattleSide | null,
+): CombatState {
   return battle({
     step,
     awaiting,
@@ -511,12 +504,14 @@ describe('CombatStagingArea — interaction gating: a spectator gets no drag sou
   // ESTABLISH_SKIRMISHES is the case that proves BOTH panels drag for a real participant (the
   // attacker arranges both sides' front lines, see the phase-aware gating suite above) — here the
   // viewer is a spectator instead, so `canAct` (via `canDragUnit`) must refuse on both, not just one.
-  it('neither the opponent (left, holds the defender\'s unit) nor viewer (right, holds the attacker\'s unit) panel starts a drag', () => {
+  it("neither the opponent (left, holds the defender's unit) nor viewer (right, holds the attacker's unit) panel starts a drag", () => {
     useCombatStore.setState(spectatorPhaseBattle('ESTABLISH_SKIRMISHES', 'DEFENDER'))
 
     const opponentStartDrag = vi.fn()
     mount('opponent', opponentStartDrag)
-    const opponentTile = document.querySelector('.hud-combat-staging--opponent .hud-staging-tile') as HTMLElement
+    const opponentTile = document.querySelector(
+      '.hud-combat-staging--opponent .hud-staging-tile',
+    ) as HTMLElement
     expect(opponentTile).not.toBeNull()
     act(() => {
       opponentTile.dispatchEvent(
@@ -529,7 +524,9 @@ describe('CombatStagingArea — interaction gating: a spectator gets no drag sou
 
     const viewerStartDrag = vi.fn()
     mount('viewer', viewerStartDrag)
-    const viewerTile = document.querySelector('.hud-combat-staging--viewer .hud-staging-tile') as HTMLElement
+    const viewerTile = document.querySelector(
+      '.hud-combat-staging--viewer .hud-staging-tile',
+    ) as HTMLElement
     expect(viewerTile).not.toBeNull()
     act(() => {
       viewerTile.dispatchEvent(
@@ -542,7 +539,9 @@ describe('CombatStagingArea — interaction gating: a spectator gets no drag sou
   it('both panels still render their real content — inert, not dimmed: no disabled/dimmed class, tiles present', () => {
     useCombatStore.setState(spectatorPhaseBattle('ESTABLISH_SKIRMISHES', 'DEFENDER'))
     mount('viewer')
-    const tile = document.querySelector('.hud-combat-staging--viewer .hud-staging-tile') as HTMLElement
+    const tile = document.querySelector(
+      '.hud-combat-staging--viewer .hud-staging-tile',
+    ) as HTMLElement
     expect(tile).not.toBeNull()
     expect(tile.className).not.toMatch(/disabled/i)
     expect(tile.className).not.toMatch(/draggable/) // the opt-in draggable modifier never applies
@@ -555,7 +554,9 @@ describe('CombatStagingArea — interaction gating: a spectator gets no drag sou
     useCombatStore.setState(s)
     const startDrag = vi.fn()
     mount('viewer', startDrag)
-    const tile = document.querySelector('.hud-combat-staging--viewer .hud-staging-tile') as HTMLElement
+    const tile = document.querySelector(
+      '.hud-combat-staging--viewer .hud-staging-tile',
+    ) as HTMLElement
     act(() => {
       tile.dispatchEvent(
         new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 1, clientY: 2 }),
@@ -582,7 +583,10 @@ describe('CombatStagingArea — the unit being dragged', () => {
     mount('viewer')
     const tiles = [...document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile')]
     expect(tiles.map((t) => t.textContent)).toEqual(['Marine', 'Firebat'])
-    expect(tiles.map((t) => t.classList.contains('hud-combat-staging__tile--dragged'))).toEqual([true, false])
+    expect(tiles.map((t) => t.classList.contains('hud-combat-staging__tile--dragged'))).toEqual([
+      true,
+      false,
+    ])
   })
 
   it('is back to normal once the drag store goes back to not-dragging', () => {
@@ -600,10 +604,12 @@ describe('CombatStagingArea — the unit being dragged', () => {
     })
     mount('viewer')
     // dragging: false — a stale payload alone must not hide anything.
-    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(2)
+    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(
+      2,
+    )
   })
 
-  it('a drag naming a unit in the OTHER side\'s panel does not remove anything from this one', () => {
+  it("a drag naming a unit in the OTHER side's panel does not remove anything from this one", () => {
     useCombatStore.setState(battle({ staging: { viewer: [V1.id, V2.id], opponent: [O1.id] } }))
     useCombatDragStore.setState({
       dragging: true,
@@ -617,12 +623,13 @@ describe('CombatStagingArea — the unit being dragged', () => {
       hoveredSlotId: null,
     })
     mount('viewer')
-    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(2)
+    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(
+      2,
+    )
   })
 })
 
-// ── Iteration 9, milestone B.4 — the live gate is useCombatUnitDraggable, not canDragUnit (doc 02
-// §4.1) — APPEND-ONLY section, own fixtures, nothing above this line touched. ────────────────────
+// ── the live gate is useCombatUnitDraggable, not canDragUnit ──
 
 const B4_SEAT = 'p1'
 /** The wire `UnitId` `V1.id` ('v-marine-1') resolves to once `index.battle` carries the mapping
@@ -676,7 +683,9 @@ describe('CombatStagingArea — B.4, the live drag source is useCombatUnitDragga
     seedB4Live([]) // no PairSkirmish/UnpairSkirmish at all — combatAcceptsUnitDrag must refuse
     const startDrag = vi.fn()
     mount('viewer', startDrag)
-    const tile = document.querySelector('.hud-combat-staging--viewer .hud-staging-tile') as HTMLElement
+    const tile = document.querySelector(
+      '.hud-combat-staging--viewer .hud-staging-tile',
+    ) as HTMLElement
     expect(tile).not.toBeNull()
     act(() => {
       tile.dispatchEvent(
@@ -693,7 +702,9 @@ describe('CombatStagingArea — B.4, the live drag source is useCombatUnitDragga
     seedB4Live([B4_PAIR_SKIRMISH_LEGAL])
     const startDrag = vi.fn()
     mount('viewer', startDrag)
-    const tile = document.querySelector('.hud-combat-staging--viewer .hud-staging-tile') as HTMLElement
+    const tile = document.querySelector(
+      '.hud-combat-staging--viewer .hud-staging-tile',
+    ) as HTMLElement
     act(() => {
       tile.dispatchEvent(
         new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 5, clientY: 6 }),
@@ -713,7 +724,9 @@ describe('CombatStagingArea — B.4, the live drag source is useCombatUnitDragga
     seedB4Live([])
     const startDrag = vi.fn()
     mount('viewer', startDrag)
-    const tile = document.querySelector('.hud-combat-staging--viewer .hud-staging-tile') as HTMLElement
+    const tile = document.querySelector(
+      '.hud-combat-staging--viewer .hud-staging-tile',
+    ) as HTMLElement
     expect(tile).not.toBeNull()
     act(() => {
       tile.dispatchEvent(
@@ -724,8 +737,7 @@ describe('CombatStagingArea — B.4, the live drag source is useCombatUnitDragga
   })
 })
 
-// ── Iteration 8, live-defect pass — a drafted unit disappears from its origin panel too (this
-// file's own header section) — APPEND-ONLY, own fixtures, nothing above this line touched. ────────
+// ── a drafted unit disappears from its origin panel too ──
 
 import { useCombatPairDraftStore } from './combatPairDraftStore'
 
@@ -748,42 +760,39 @@ describe('CombatStagingArea — a unit drafted into the pair draft disappears fr
     useCombatStore.setState(battle())
     useCombatPairDraftStore.getState().place(0, V1.id, 'DEFENDER')
     mount('viewer')
-    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(1)
+    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(
+      1,
+    )
     act(() => {
       useCombatPairDraftStore.getState().clear()
     })
-    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(2)
+    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(
+      2,
+    )
   })
 
-  it('a draft naming a unit in the OTHER side\'s panel does not remove anything from this one', () => {
+  it("a draft naming a unit in the OTHER side's panel does not remove anything from this one", () => {
     useCombatStore.setState(battle({ staging: { viewer: [V1.id, V2.id], opponent: [O1.id] } }))
     useCombatPairDraftStore.getState().place(0, O1.id, 'ATTACKER')
     mount('viewer')
-    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(2)
+    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(
+      2,
+    )
   })
 
   it('an empty draft removes nothing — every staged unit still renders', () => {
     useCombatStore.setState(battle())
     mount('viewer')
-    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(2)
+    expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(
+      2,
+    )
   })
 })
 
-// ── [hot-seat defect pass] The hot seat, driven end to end through this surface ────────────────
-//
-// APPEND-ONLY, own fixtures, nothing above this line touched.
-//
-// The maintainer's report was about **hot seating**: control switching "sometimes when it's not
-// supposed to and sometimes not when it's supposed to". The suites above prove the gate table
-// against six hand-authored `CombatState` literals — but a literal encodes the answer its author
-// expected. This block instead **drives** the store (`confirmPhase()`, the mock hot seat's only
-// flow control) through the whole six-turn sequence of doc 09 §1.3 and asks the rendered panels,
-// once per turn, "who may actually pick a unit up right now". That is the question the player asks,
-// and it is the one that was wrong.
-//
-// The fixture is `battle()`'s own (viewer === DEFENDER, attacker on the LEFT), which is what makes
-// four of the six turns belong to the non-viewer seat — the only arrangement in which "control
-// moves, handedness never does" is genuinely under test.
+// ── [hot-seat defect pass] The hot seat, driven end to end through this surface ──
+// The suites above prove the gate table against six hand-authored `CombatState` literals — but a
+// literal encodes the answer its author expected. That is the question the player asks, and it
+// is the one that was wrong.
 
 import { actingBattleSide } from '../../state/combatModel'
 
@@ -815,8 +824,6 @@ describe('CombatStagingArea — the mock hot seat hands the panels over at exact
     useCombatStore.setState(
       battle({
         step: 'ESTABLISH_SKIRMISHES',
-        // The engine's own stale leftover from step 2 (doc 09 §1.2), shipped deliberately: turn 1
-        // and turn 6 are live negative controls inside this drive, not just in the model's tests.
         awaiting: 'DEFENDER',
         staging: { viewer: [V1.id], opponent: [O1.id] },
       }),
@@ -831,16 +838,46 @@ describe('CombatStagingArea — the mock hot seat hands the panels over at exact
   }[] = [
     // Turn 1: the attacker arranges BOTH front lines (BattleDecider.java:611/:702), so both panels
     // are live even though only one seat is acting.
-    { label: 'turn 1 — attacker pairs both front lines', step: 'ESTABLISH_SKIRMISHES', awaiting: 'DEFENDER', expected: { viewer: true, opponent: true } },
+    {
+      label: 'turn 1 — attacker pairs both front lines',
+      step: 'ESTABLISH_SKIRMISHES',
+      awaiting: 'DEFENDER',
+      expected: { viewer: true, opponent: true },
+    },
     // Turn 2: same seat, new step — the left panel keeps control and the right one must NOT gain it.
-    { label: 'turn 2 — attacker assigns his own supporters', step: 'ASSIGN_SUPPORT', awaiting: 'ATTACKER', expected: { viewer: false, opponent: true } },
+    {
+      label: 'turn 2 — attacker assigns his own supporters',
+      step: 'ASSIGN_SUPPORT',
+      awaiting: 'ATTACKER',
+      expected: { viewer: false, opponent: true },
+    },
     // Turn 3: the one handover this surface can observe. BattleDecider.java:729 — a side may only
     // ever assign its OWN units, so the panels swap outright rather than both opening.
-    { label: 'turn 3 — defender assigns his own supporters', step: 'ASSIGN_SUPPORT', awaiting: 'DEFENDER', expected: { viewer: true, opponent: false } },
+    {
+      label: 'turn 3 — defender assigns his own supporters',
+      step: 'ASSIGN_SUPPORT',
+      awaiting: 'DEFENDER',
+      expected: { viewer: true, opponent: false },
+    },
     // Turns 4-6 are not about units at all: no staging drag source on either side, whoever acts.
-    { label: 'turn 4 — attacker places cards', step: 'PLACE_COMBAT_CARDS', awaiting: 'ATTACKER', expected: { viewer: false, opponent: false } },
-    { label: 'turn 5 — defender places cards', step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER', expected: { viewer: false, opponent: false } },
-    { label: 'turn 6 — attacker resolves rows', step: 'RESOLVE_SKIRMISHES', awaiting: 'DEFENDER', expected: { viewer: false, opponent: false } },
+    {
+      label: 'turn 4 — attacker places cards',
+      step: 'PLACE_COMBAT_CARDS',
+      awaiting: 'ATTACKER',
+      expected: { viewer: false, opponent: false },
+    },
+    {
+      label: 'turn 5 — defender places cards',
+      step: 'PLACE_COMBAT_CARDS',
+      awaiting: 'DEFENDER',
+      expected: { viewer: false, opponent: false },
+    },
+    {
+      label: 'turn 6 — attacker resolves rows',
+      step: 'RESOLVE_SKIRMISHES',
+      awaiting: 'DEFENDER',
+      expected: { viewer: false, opponent: false },
+    },
   ]
 
   it('reaches all six turns in order by confirmPhase() alone — the mock hot seat has no other flow control', () => {
@@ -903,7 +940,9 @@ describe('CombatStagingArea — the mock hot seat hands the panels over at exact
       for (const side of ['viewer', 'opponent'] as const) {
         mount(side)
         const panel = document.querySelector(`.hud-combat-staging--${side}`) as HTMLElement
-        const tile = document.querySelector(`.hud-combat-staging--${side} .hud-staging-tile`) as HTMLElement
+        const tile = document.querySelector(
+          `.hud-combat-staging--${side} .hud-staging-tile`,
+        ) as HTMLElement
         expect(tile, `${turn.label}/${side}: the tile must still render`).not.toBeNull()
         expect(panel.className).not.toMatch(/disabled/i)
         expect(tile.className).not.toMatch(/disabled/i)
@@ -918,17 +957,24 @@ describe('CombatStagingArea — the mock hot seat hands the panels over at exact
   })
 
   it('the dragged unit is still dimmed mid-drag, on whichever panel is acting', () => {
-    // The X.1 contract, re-checked against DRIVEN state at the turn where the LEFT panel is the
-    // acting one — the case a viewer-only fixture cannot reach.
     openDrivenBattle()
     act(() => useCombatStore.getState().confirmPhase()) // turn 2: the opponent (attacker) panel acts
     useCombatDragStore.setState({
       dragging: true,
-      payload: { kind: 'combatUnit', unitId: O1.id, from: { kind: 'staging' }, unitDefId: O1.unitDefId, color: '#fff' },
+      payload: {
+        kind: 'combatUnit',
+        unitId: O1.id,
+        from: { kind: 'staging' },
+        unitDefId: O1.unitDefId,
+        color: '#fff',
+      },
       hoveredSlotId: null,
     })
     mount('opponent')
-    expect(document.querySelectorAll('.hud-combat-staging--opponent .hud-combat-staging__tile--dragged').length).toBe(1)
+    expect(
+      document.querySelectorAll('.hud-combat-staging--opponent .hud-combat-staging__tile--dragged')
+        .length,
+    ).toBe(1)
   })
 
   it('a spectator gets no panel at any of the six driven turns', () => {
@@ -942,11 +988,9 @@ describe('CombatStagingArea — the mock hot seat hands the panels over at exact
 })
 
 describe('CombatStagingArea — the steps outside the six-turn sequence never open a panel', () => {
-  // The other half of the fix (`combatModel.ts`'s nine-step table): `actingBattleSide` now names a
-  // real side at START_OF_BATTLE_ABILITIES and RESOLVE_RETREATS, where it used to answer `null`.
-  // That is correct for the status line and the Pass/Retreat affordances — and it must NOT leak a
-  // unit-drag affordance into steps that are not about units. `canDragUnit`'s own `default:` arm is
-  // what holds that line; this is the surface-level proof that it does.
+  // That is correct for the status line and the Pass/Retreat affordances — and it must NOT leak
+  // a unit-drag affordance into steps that are not about units. `canDragUnit`'s own `default:`
+  // arm is what holds that line; this is the surface-level proof that it does.
   it.each([
     ['PLACE_ORDER_TOKEN', null],
     ['START_OF_BATTLE_ABILITIES', 'ATTACKER'],
@@ -962,7 +1006,9 @@ describe('CombatStagingArea — the steps outside the six-turn sequence never op
       )
       expect(draggablePanels()).toEqual({ viewer: false, opponent: false })
       mount('viewer')
-      expect(document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length).toBe(1)
+      expect(
+        document.querySelectorAll('.hud-combat-staging--viewer .hud-staging-tile').length,
+      ).toBe(1)
     },
   )
 
@@ -982,7 +1028,7 @@ describe('CombatStagingArea — the steps outside the six-turn sequence never op
           awaitingTargetChoice: ['DEFENDER'],
           awaitingCloakWithdrawal: {},
           awaitingEndOfDestroyChoice: null,
-    ...BASE_RULESET_SKIRMISH_RESOLUTION,
+          ...BASE_RULESET_SKIRMISH_RESOLUTION,
         },
       }),
     )

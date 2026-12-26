@@ -1,25 +1,4 @@
-/**
- * startOfBattleAbilities.test.ts — the pure core of the combat viewport's step-2 card surface
- * (`docs/agents/tasks/start-of-battle-abilities/PLAN.md` §3, item 1).
- *
- * What this file proves:
- *  - all four card-bearing step-2 command types produce a tile, and each maps to the RIGHT UI
- *    `CardId` — including the `uiEventCardId` namespacing that applies to the two Event-card
- *    commands and must NOT apply to the two Technology ones (getting this wrong renders a
- *    confidently wrong card face, which is why it is asserted per type);
- *  - nothing else in `legal` produces a tile — `PassStartOfBattleAbilities` included, since it
- *    names no card and keeps its own button;
- *  - keys are structural, stable across a reseed that re-offers the same thing, and distinct
- *    between two options of the same card;
- *  - indistinguishable duplicates collapse (the `UseStartOfBattleAbility` payment pair), and the
- *    FIRST — the engine's canonical worker payment — is what survives;
- *  - a caption appears only for a card that ended up with several tiles;
- *  - `legal`'s own order is preserved, and an empty/irrelevant `legal` gives `[]`.
- *
- * `labelCommand` is the REAL one from `sc-console/core` — the labels asserted below are the
- * console's own strings, not this test's inventions, so a wording change upstream fails here rather
- * than shipping a caption nobody wrote.
- */
+/** startOfBattleAbilities.test.ts — the pure core of the combat viewport's step-2 card surface. */
 import { describe, expect, it } from 'vitest'
 import type { Command, LabelCtx } from 'sc-console/core'
 import {
@@ -180,8 +159,7 @@ describe('indistinguishable duplicates collapse — the payment pair', () => {
    * `LegalCommandGenerator.paymentOptions` offers the canonical worker payment FIRST and the
    * token-assisted one second (`:3732-3737`), and `labelCommand` renders both as the identical
    * `use start-of-battle ability <name>`. Two tiles a player could not tell apart is a worse
-   * surface than one; the first — the canonical payment — is what this keeps. The recorded cost
-   * (paying with resource tokens stays a console action) is in the module header.
+   * surface than one; the first — the canonical payment — is what this keeps.
    */
   it('keeps one tile, and it is the FIRST candidate’s command', () => {
     const workerPayment = useAbility(7, [{ key: 101, value: 1 }])

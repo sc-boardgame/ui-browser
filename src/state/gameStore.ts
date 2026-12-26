@@ -1,12 +1,10 @@
 /**
- * gameStore — the PlayerView-shaped snapshot the whole app renders from.
- * Treat as SERVER-OWNED (see docs .../02-tech-architecture.md §3): seeded once by
- * `seed()` at bootstrap (EngineProvider calls engineClient.getView()/getCatalog()),
- * and — for the prototype only — optimistically mutated by `moveUnitGroup` / (iteration 3)
- * `moveRouteMarker` on drag, each with a `// TODO: reconcile with server events` marker.
- * Do not scatter game state
- * into component `useState`; add narrow selectors instead (e.g.
- * `useGameStore(s => s.players)`) so consumers only re-render on relevant changes.
+ * gameStore — the PlayerView-shaped snapshot the whole app renders from. Treat as SERVER-OWNED:
+ * seeded once by `seed` at bootstrap (EngineProvider calls engineClient.getView/getCatalog), and
+ * — for the prototype only — optimistically mutated by `moveUnitGroup` / `moveRouteMarker` on
+ * drag, each with a `// TODO: reconcile with server events` marker. Do not scatter game state
+ * into component `useState`; add narrow selectors instead (e.g. `useGameStore(s => s.players)`)
+ * so consumers only re-render on relevant changes.
  */
 import { create } from 'zustand'
 import type {
@@ -77,21 +75,13 @@ export interface GameStoreState {
   connections: [PlanetId, PlanetId][]
   localPlayer: LocalPlayerState
   catalog: Catalog
-  /** [Iteration 3, A5/B3] Placeholder route markers — see engine/types.ts's
-   *  `RouteMarkerState` header comment for the shared A5/B3 data-path rationale. Defaults
-   *  to `[]` when the view doesn't seed any (optional field). */
+  /** Defaults to `[]` when the view doesn't seed any (optional field). */
   routeMarkers: RouteMarkerState[]
   /**
    * [Free-drop] Client-side-only optimistic "last drop point" per unit group, keyed by
-   * `UnitGroup.id`. Set by `moveUnitGroup` when its caller (`AreaMarkers.tsx`'s mock drop
-   * path) supplies one — the planet-LOCAL {x,z} point (same frame as `AreaSnap.local`) the
-   * player actually released the token at, NOT just the area's centroid. `UnitGroupTokens`
-   * uses it (converted to an offset from the group's current area centroid) as that group's
-   * layout SEED/anchor, biasing `relaxUnitLayout` to keep it near the drop point while any
-   * units it now overlaps yield. Never reconciled with a server — a group with no entry here
-   * (never freely dropped, or a server re-seed) falls back to the ordinary size-aware
-   * auto-seed. TODO: reconcile with server events — this is a prototype-only client concept,
-   * same discipline as `moveUnitGroup`/`moveRouteMarker` themselves.
+   * `UnitGroup.id`. Set by `moveUnitGroup` when its caller (`AreaMarkers.tsx`'s mock drop path)
+   * supplies one — the planet-LOCAL {x,z} point (same frame as `AreaSnap.local`) the player
+   * actually released the token at, NOT just the area's centroid.
    */
   unitFreePositions: Record<string, { x: number; z: number }>
   /** True once EngineProvider has seeded the store from engineClient. */
@@ -101,14 +91,10 @@ export interface GameStoreState {
   /** Called once at bootstrap by EngineProvider with the mock/real view + catalog. */
   seed: (view: PlayerView, catalog: Catalog) => void
   /**
-   * Optimistic local move of a unit-group token from one planet AREA to another, called by
-   * the Scene agent's per-area drag-drop on a valid drop. Moves the group to `toPlanetId`
-   * AND sets its `areaIndex = toAreaIndex`. Handles the same-planet area→area move
-   * (`fromPlanetId === toPlanetId`, only `areaIndex` changes) in place — the group is never
-   * dropped/lost. Mutates `planets`, and — when `dropLocal` is supplied — `unitFreePositions`
-   * (see that field's own doc comment).
-   * TODO: reconcile with server events — this is a prototype-only optimistic update;
-   * a real client would instead dispatch a command and apply the resulting event(s).
+   * Optimistic local move of a unit-group token from one planet AREA to another, called by the
+   * Scene agent's per-area drag-drop on a valid drop. Moves the group to `toPlanetId` AND sets
+   * its `areaIndex = toAreaIndex`. Handles the same-planet area→area move (`fromPlanetId ===
+   * toPlanetId`, only `areaIndex` changes) in place — the group is never dropped/lost.
    */
   moveUnitGroup: (
     unitGroupId: string,
@@ -121,22 +107,16 @@ export interface GameStoreState {
     dropLocal?: { x: number; z: number },
   ) => void
   /**
-   * [Iteration 3, A5/B3] Optimistic local move of a placeholder route marker onto a
-   * different route snappoint (`toRouteId`, == that route's own DropTargetId), called by a
-   * route drop target's `onDrop`. Same prototype-only pattern as `moveUnitGroup`.
-   * TODO: reconcile with server events.
+   * Optimistic local move of a placeholder route marker onto a different route snappoint
+   * (`toRouteId`, == that route's own DropTargetId), called by a route drop target's `onDrop`.
+   * Same prototype-only pattern as `moveUnitGroup`.
    */
   moveRouteMarker: (markerId: string, toRouteId: string) => void
   /**
-   * Optimistic local move of `delta` workers between the worker pool and a resource card,
-   * called by the resource modal's worker DnD (03 §4.4). `delta > 0` places workers from
-   * the pool ONTO the card (available -> unavailable, workersPlaced +delta, summary.workers
-   * +delta); `delta < 0` returns them to the pool (the reverse). The move is clamped so no
-   * number goes negative — placing is capped by `workers.available`, returning is capped by
-   * this card's `workersPlaced` (and never drives `workers.unavailable` below 0). This is a
-   * display convenience for the prototype, NOT a rulebook.
-   * TODO: reconcile with server events — a real client dispatches a command and applies the
-   * resulting event(s) instead of mutating the snapshot here.
+   * Optimistic local move of `delta` workers between the worker pool and a resource card, called
+   * by the resource modal's worker DnD. `delta > 0` places workers from the pool ONTO the card
+   * (available -> unavailable, workersPlaced +delta, summary.workers +delta); `delta < 0`
+   * returns them to the pool (the reverse).
    */
   placeWorkerOnResource: (resourceId: string, delta: number) => void
 }
@@ -168,8 +148,6 @@ export const useGameStore = create<GameStoreState>((set) => ({
       connections: view.connections,
       localPlayer: view.localPlayer,
       routeMarkers: view.routeMarkers ?? [],
-      // A fresh server-seeded view invalidates any client-only free-drop positions from
-      // before — group ids from a new/reloaded view have no relationship to the old ones.
       unitFreePositions: {},
       catalog,
       ready: true,

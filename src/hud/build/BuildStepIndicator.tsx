@@ -3,15 +3,8 @@
  * command, show the build step we're in somewhere clearly visible at the top"*).
  *
  * The three printed steps (`BLD-BG-020`) as a row of chips joined by small chevrons (left to
- * right is the order the steps run in), the current one lit in the faction accent and the finished
- * ones dimmed. No "Build 1/3" caption: the lit chip says it (maintainer). It renders in two places: the top of the Staging panel
- * (`StagingModal.tsx`), which is what the player looks at while composing, and the top bar
- * (`hud/top/TopBar.tsx`), so the order is still visible after the overlay is dismissed with its ×.
- *
- * Driven purely by the derived page (`useOverlayPage()`, `live/buildStepFlow.ts`), the same source
- * the overlay itself pages from, so it can never disagree with the Next-step button. Renders
- * nothing outside the three Build steps — no order, a Research order, the Strategy payment, and
- * all of mock mode (where the derived page is always `null`).
+ * right is the order the steps run in), the current one lit in the faction accent and the
+ * finished ones dimmed.
  */
 import { Fragment } from 'react'
 import type { OverlayPage } from '../../live/buildStepFlow'

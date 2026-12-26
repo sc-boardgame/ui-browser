@@ -1,29 +1,9 @@
 /**
- * Reusable DOM pointer-drag hook (Iteration 3, 03 §4.3) — the DOM sibling of the scene's
- * `useDragToken`. On `pointerdown` on a token it begins a drag; it tracks the LIVE pointer
- * position in the DOM directly (writing `floatRef.current.style.transform` in the
- * pointermove handler) so the continuous drag position NEVER goes through React state — the
- * repo's "continuous values in refs, not per-frame setState" rule (see summarization.md /
- * scene `useDragToken`). Only two DISCRETE, low-frequency signals are React state: whether a
- * drag is active, and which snap target is currently under the pointer (updated solely when
- * it CHANGES, for highlight — like `DragLayer` highlighting the scene drop target). On
- * `pointerup` it resolves the nearest snap target within `radius` and calls `onDrop` with it
- * (or null for a miss / snap-back).
- *
- * Generic: it knows nothing about workers/resources — the caller supplies the registry, the
- * radius, and the drop handler. `useSnapTarget` is the matching registration helper.
- *
- * ## [Iteration 13, M2] Pointer sessions — `beginPointerSession`
- *
- * The `window` `pointermove`/`pointerup` pair below is now a {@link beginPointerSession} (doc
- * `.../iteration13/02-platform-foundations.md` §4). Only the BOOKKEEPING changed: the drop
- * resolution, the registry query, the radius and `onDrop`'s contract are untouched.
- *
- * **The one thing to not get wrong here (hazard H3).** `onCancel` does NOT call `onDrop(null)`.
- * `null` means *miss* to this hook's callers, and `ResourceModal`'s worker drag reads a miss as
- * "return the worker to the pool" — so collapsing cancel into miss would silently un-stage a
- * worker every time iOS decided the gesture was a scroll. A cancel un-lifts the token and stops,
- * leaving whatever the drag started from exactly as it was.
+ * Reusable DOM pointer-drag hook — the DOM sibling of the scene's `useDragToken`. On
+ * `pointerdown` on a token it begins a drag; it tracks the LIVE pointer position in the DOM
+ * directly (writing `floatRef.current.style.transform` in the pointermove handler) so the
+ * continuous drag position NEVER goes through React state — the repo's "continuous values in
+ * refs, not per-frame setState" rule.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
@@ -100,9 +80,7 @@ export function useDomDrag({
         setActive(null)
         onDropRef.current(hit)
       }
-      // [Iteration 13, M2 — hazard H3] The abort path. Un-lifts the token and drops the highlight,
-      // and that is ALL: no `registry.resolve`, and deliberately NO `onDropRef.current(null)` — see
-      // this file's header for why a cancel must not be spelled as a miss.
+      // The abort path.
       const onCancel = () => {
         setDragging(false)
         setActive(null)
@@ -116,20 +94,9 @@ export function useDomDrag({
 }
 
 /**
- * Registers a DOM element as a snap target for the lifetime of the component. Returns a ref
- * to attach to the target element; the registry reads its live `getBoundingClientRect` at
- * resolve time (so it stays correct as the layout moves). Generic — pair with `useDomDrag`.
- *
- * `disabled` (hookup Phase 3, M4, doc 04 §4.3 — the ResourceModal's live-mode read-only policy):
- * when true, skips registration entirely (no target is ever resolvable, so no drop can land here)
- * without the caller needing to conditionally call the hook itself (which rules-of-hooks forbids).
- * Defaults to `false`, so every existing call site is unaffected.
- *
- * `visibleBand` (optional): the vertical screen band the target can currently be seen in, e.g. a
- * scroll area minus a sticky header pinned over its top. A target whose centre lies outside the
- * band reports no rect, so a drop aimed at whatever covers it (the sticky header's own target)
- * can't resolve to the hidden target underneath. A band with no height (no layout yet, as in
- * jsdom) clips nothing.
+ * Registers a DOM element as a snap target for the lifetime of the component. Returns a ref to
+ * attach to the target element; the registry reads its live `getBoundingClientRect` at resolve
+ * time (so it stays correct as the layout moves).
  */
 export interface VisibleBand {
   top: number

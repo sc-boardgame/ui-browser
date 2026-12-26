@@ -1,10 +1,7 @@
 /**
- * Resolve a player-owned token's visuals from that player's FACTION, not their seat. Faction
- * identity is derived from `PlayerSummary.heroArt` (see `state/factions.ts` for why heroArt,
- * not `colorIndex`/`leader`, is the right identity key in both mock and live mode) — two
- * players on the same faction now render the same color, and a faction's color no longer
- * shifts with seating order. Centralizes the ownerId -> color (and, via `makeOwnerVisuals`,
- * ownerId -> unit model url + race) lookup used by planet tokens and the drag layer.
+ * Resolve a player-owned token's visuals from that player's FACTION, not their seat. Centralizes
+ * the ownerId -> color (and, via `makeOwnerVisuals`, ownerId -> unit model url + race) lookup
+ * used by planet tokens and the drag layer.
  */
 import type { PlayerSummary, Race } from '../../engine/types'
 import {

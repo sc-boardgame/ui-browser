@@ -1,60 +1,9 @@
 /**
- * The two-finger map gesture layer (Iteration 13, **M4**; doc
- * `.../iteration13/02-platform-foundations.md` §5.1). Translates a pinch/twist/two-finger-tap on
- * the map canvas onto the EXISTING camera calls the mouse gestures already make:
- *
- *   pinch (change in finger separation)  -> `ctrl.zoomAt`   — the SAME call the wheel makes
- *   twist (change in the fingers' angle) -> `ctrl.rotateBy` — the SAME call right-drag makes
- *   two-finger double-tap                -> `ctrl.resetView` — the SAME call double-right-click makes
+ * The two-finger map gesture layer.
  *
  * `cameraController.ts` is NOT modified by this file or anything it calls — its fixed-angle
  * contract (tilt/FOV are not user-controlled) is exactly preserved; only its existing public
  * methods are called.
- *
- * The one-finger case is out of scope HERE by design: a single touch is already the existing
- * `GroundPlane` pan path (`usePanZoom.ts`'s R3F `onPointerDown`), unchanged and not reimplemented.
- * This file only starts a gesture once a SECOND touch pointer joins.
- *
- * ## Composes with M2's `beginPointerSession`, does not bypass it
- *
- * Each of the two fingers in a pair gets its OWN session (`../dnd/pointerSession.ts`): capture,
- * `pointerId` filtering, and `pointercancel`/`lostpointercapture` handling for free. Either
- * finger's session ending disposes the pair as a unit — both disposers are idempotent per M2's
- * contract, so calling an already-disposed one from inside the other's handler is a documented
- * no-op, not a re-entrancy bug (`pointerSession.ts`'s own header).
- *
- * ## Hazard H4 — a drag owns the pointer
- *
- * Doc 04 §5 / doc 02 §5.1's "hard constraint 1": a second finger landing while `uiStore.drag` or
- * `placementStore.drag` is set must start NO camera gesture (a token drag or a parking->map
- * placement drag owns the pointer(s)). Read FRESH from the stores at the moment the second finger
- * would start a pair — not cached — the same discipline `usePanZoom.ts`'s own wheel handler
- * already uses for `handleSetupPlacementWheel`, so this can never get stuck suppressed or
- * un-suppressed relative to the live drag state.
- *
- * ## Composing with the EXISTING one-finger pan — found while implementing, not in the doc's table
- *
- * `02-platform-foundations.md` §5.1's table says a 1-finger drag is "the existing GroundPlane pan
- * path — unchanged, not reimplemented" and stops there. In practice a second finger landing does
- * NOT stop the first finger's pan session: `usePanZoom.ts`'s pan `onPointerDown` has no concept of
- * "another pointer is already panning" and starts an independent `beginPointerSession` for every
- * left-button-shaped press, touch or mouse alike. Without a guard, a genuine pinch would drive
- * BOTH this file's `zoomAt`/`rotateBy` AND the first finger's stale `panGrab` from the SAME finger
- * movement at once — visible camera jitter on every real two-finger gesture. `isTwoFingerTouchActive`
- * below is the fix: a module-scoped flag (this hook mounts exactly once — `MapViewport.tsx`'s own
- * header comment calls it "the ONE and only <Canvas>", so one flag for the whole app is correct,
- * not a shortcut), true for the pair's lifetime and read by `usePanZoom.ts`'s pan `move` handler,
- * which bails while it is true — see that file's own comment at the read site. The first finger's
- * `grab` ref may still get overwritten by the second finger's own `onPointerDown` (both call
- * `ctrl.groundHitFromClient` unconditionally); that is harmless BECAUSE the move-time gate is what
- * actually stops any camera application, not the grab value itself.
- *
- * One accepted trade-off from that same fix: ending a pair disposes BOTH fingers' sessions, even
- * if one finger is still physically down. A later third finger CAN pair with that still-down one
- * only if it generates a fresh `pointerdown` of its own; the still-down finger's continued motion
- * between "the pair ended" and "a new finger arrives" is untracked. This trades a small loss of
- * fluidity (the user must fully release to start a fresh gesture in that corner case) for
- * correctness (no stale-baseline camera jump) — see `finishFinger` below.
  */
 import { useEffect } from 'react'
 import { useThree } from '@react-three/fiber'
@@ -71,10 +20,14 @@ import {
   type TouchPair,
 } from '../lib/pinch'
 import { beginPointerSession } from '../dnd/pointerSession'
-import { ROTATE_DRAG_SENSITIVITY, CLICK_TRAVEL_THRESHOLD_PX, DOUBLE_RIGHT_CLICK_MS } from '../sceneConstants'
+import {
+  ROTATE_DRAG_SENSITIVITY,
+  CLICK_TRAVEL_THRESHOLD_PX,
+  DOUBLE_RIGHT_CLICK_MS,
+} from '../sceneConstants'
 
-// Module-scoped — see this file's header ("Composing with the EXISTING one-finger pan"). Starts
-// false; only ever set true while `useTouchGestures()` is mounted AND an actual pair is active.
+// Starts false; only ever set true while `useTouchGestures` is mounted AND an actual pair is
+// active.
 let twoFingerActive = false
 
 /** Whether a two-finger touch gesture (pinch/twist/tap) is currently in progress on the map
@@ -86,8 +39,6 @@ export function isTwoFingerTouchActive(): boolean {
 
 // Real fingers never hold PERFECTLY still — applying every sub-pixel jitter as a camera move
 // would read as visible micro-drift on what the user experiences as a static two-finger press.
-// Scoped to this file (not `sceneConstants.ts`, which this milestone does not own) since nothing
-// else needs to share these.
 const PINCH_SCALE_NOISE_FLOOR = 0.002 // ~0.2% separation change
 const PINCH_ANGLE_NOISE_FLOOR = 0.001 // radians
 
@@ -99,8 +50,8 @@ export function useTouchGestures(): void {
     const el = gl.domElement
 
     // iOS Safari fires these independently of Pointer Events for a two-finger gesture and will
-    // page-zoom the whole viewport on top of the map's own zoom (doc 02 §5.1) — the viewport
-    // meta's `user-scalable=no` (M1) does not stop it on iOS; only this does.
+    // page-zoom the whole viewport on top of the map's own zoom — the viewport meta's
+    // `user-scalable=no` does not stop it on iOS; only this does.
     const onGestureEvent = (e: Event) => e.preventDefault()
     el.addEventListener('gesturestart', onGestureEvent)
     el.addEventListener('gesturechange', onGestureEvent)
@@ -141,7 +92,9 @@ export function useTouchGestures(): void {
       if (prev) {
         travel.set(
           ev.pointerId,
-          (travel.get(ev.pointerId) ?? 0) + Math.abs(ev.clientX - prev.x) + Math.abs(ev.clientY - prev.y),
+          (travel.get(ev.pointerId) ?? 0) +
+            Math.abs(ev.clientX - prev.x) +
+            Math.abs(ev.clientY - prev.y),
         )
       }
       touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY })
@@ -173,9 +126,9 @@ export function useTouchGestures(): void {
       const ids = pairIds
       if (ids) {
         // Two-finger-TAP detection: BOTH fingers stayed under the click-travel threshold for
-        // their entire press, and this is a COMMITTING release — a cancel must not become half of
-        // a double-tap reset, the same rule `usePanZoom.ts`'s right-drag cancel already follows
-        // for the mouse double-right-click (its own header comment).
+        // their entire press, and this is a COMMITTING release — a cancel must not become half
+        // of a double-tap reset, the same rule `usePanZoom.ts`'s right-drag cancel already
+        // follows for the mouse double-right-click.
         const bothUnderThreshold =
           !cancelled &&
           (travel.get(ids[0]) ?? 0) < CLICK_TRAVEL_THRESHOLD_PX &&
@@ -206,7 +159,6 @@ export function useTouchGestures(): void {
 
       if (pairIds || touches.size < 2) return // already mid-gesture, or this is only the 1st finger
 
-      // Hazard H4 — read fresh, not cached (see this file's header).
       if (useUiStore.getState().drag || usePlacementStore.getState().drag) return
 
       const ids = [...touches.keys()]
@@ -236,9 +188,7 @@ export function useTouchGestures(): void {
     // Cleans up bookkeeping for a touch pointer that lifts WITHOUT ever joining a pair (e.g. a
     // 3rd+ finger, or the lone 1st finger before a 2nd ever arrives) — those never get a
     // `beginPointerSession` from this file, so nothing else would ever clear their `touches`/
-    // `travel` entries. A pair's own two fingers are already cleared by `finishFinger`; skip them
-    // here so cancelled-vs-committed bookkeeping and the double-tap timer stay `finishFinger`'s
-    // job alone.
+    // `travel` entries.
     const onAnyTouchEnd = (ev: PointerEvent): void => {
       if (ev.pointerType !== 'touch') return
       if (pairIds && (ev.pointerId === pairIds[0] || ev.pointerId === pairIds[1])) return

@@ -1,98 +1,21 @@
-/**
- * combatStore — the combat viewport's client-local, WIRE-SHAPED state (Iteration 8 part one,
- * doc 06 §1; README D1; extended in wave 2 by **F.2**, doc 09 §3.4 / doc 10 F.2).
- *
- * ## Wave 2 — the phase actions (F.2)
- *
- * F.2 owns this file (+ `combatStore.test.ts` beside it) and adds the six actions that advance the
- * phased flow doc 09 §3 designs: `pairSkirmish`/`unpairSkirmish` (the front-line half of item 1,
- * doc 09 §3.2's atomic-`PairSkirmish`-split-in-two), `placeCombatCard`/`unplaceCombatCard` (step 6),
- * `confirmPhase` (doc 09 §3.4's four-command table, folded into one action keyed on `step` +
- * `awaiting`), and `resolveSkirmish` (doc 09 §3.5's resolve gesture, and nothing behind it). See each
- * action's own doc comment for its citation and the `report` this milestone filed for the full
- * transition table.
- *
- * `EMPTY_COMBAT_STATE.step` is now `'ESTABLISH_SKIRMISHES'` (doc 10's F.2 row) — a battle starts
- * with nothing placed, matching item 1's *"no units or combat cards should be placed by default"*.
- *
- * ## Why wire-shaped
- *
- * This is the decision that determines whether iteration 8 part two is a **projection swap** or a
- * **rewrite**. Shaped like the wire, part two is:
- *
- * ```ts
- * // live/projection/projectBattle.ts — NOT written this iteration
- * useCombatStore.getState().openCombat(projectBattle(frame, view, viewer))
- * ```
- *
- * …and nothing in `src/hud/combat/**` changes. Shaped like the SCREEN (`leftUnits`, `rightUnits`,
- * `rows[].leftCard`), every renderer has to be re-plumbed. `CombatState` mirrors the wire's
- * `BattleFrame`/`Skirmish` field-for-field with exactly three deliberate deviations — `open`
- * (client-local), `viewer` (not on `BattleFrame`; `PlayerView.player` has it), and `units`/
- * `staging`/`hands`/`modules` (prototype fixtures, not yet on any frame). See
- * `hud/combat/combatTypes.ts` for the full field-by-field mirror and its comments — this file adds
- * no state shape of its own, only behaviour.
- *
- * ## Why `state/` and not `hud/combat/`
- *
- * The repo's established store-in-`state`/component-in-`hud` split (`confirmStore.ts`'s header
- * states it): a store in `state/` can be opened from anywhere without an import edge into
- * `hud/**`. The debug trigger (doc 06 §4) and, later, `live/**`'s frame observer both need exactly
- * that — `live/**` may not import `hud/**` (`live/importBoundary.test.ts` rule 2).
- *
- * `hud/combat/combatDragStore.ts` is the deliberate contrast: transient gesture state with exactly
- * one consumer subtree, so it stays in `hud/combat/`.
- *
- * ## D4 — nothing here enforces a rule
- *
- * `assignSupport` permits everything: a third supporter into a row works, an unknown unit id is
- * accepted. There is no server to ask in the prototype, so the client asks nothing. The only
- * invariant this file itself maintains is bookkeeping, not rules: a unit moves from wherever it
- * currently sits (staging or a support row) to wherever it is told to go, in one update.
- *
- * ## The H3 contract — read this before writing a consumer (doc 08 §5.1)
- *
- * Iteration 7 shipped a zustand selector that returned a fresh array per `getSnapshot`, which
- * produced a blank page on every load — the entire unit suite could not see it because nothing in
- * that suite ever called the selector twice against an unchanged store and compared references.
- *
- * `selectStaging(state, side)` resolves `state.staging[side]` (an id array) to `CombatUnit[]`,
- * memoized in a `WeakMap` keyed on that id array's OWN identity. `staging[side]` is only ever
- * replaced — never mutated in place — by `assignSupport`/`unassignSupport`/`openCombat`, so:
- *
- *   - Two calls against an unchanged store return the exact same `CombatUnit[]` reference.
- *   - A call after a real change (the id array was replaced) recomputes exactly once and caches
- *     the new result under the new array's identity.
- *
- * **The contract for every consumer (B.6/C.3/D.2 and beyond): call `selectStaging(state, side)`
- * from inside a zustand selector callback**, e.g. `useCombatStore((s) => selectStaging(s, 'viewer'))`.
- * Never write the inline `s.staging[side].map((id) => s.units[id])` shape yourself — that
- * reallocates on every `getSnapshot` and is the exact defect this contract exists to prevent.
- * `selectHand` needs no such memoization: `hands.viewer` is already a `CardId[]` stored directly
- * (no id-to-object resolution happens), so returning it verbatim is already allocation-free and
- * already referentially stable — `selectHand` is a plain field read, on purpose, not a coincidence.
- *
- * > **CORRECTION (this task — maintainer requirement).** `[Wave 2, K.2]` used to add
- * > `selectOpponentHand`, `hands.opponent`'s counterpart (DEVIATION 5, `combatTypes.ts` — the
- * > hot-seat-only card ids the opponent's drag source needed). Both are DELETED: the maintainer
- * > ruled out the hot-seat opponent-drag scenario entirely ("the current player is always on the
- * > right"), which was `hands.opponent`'s only reason to exist. See `state/combatTypes.ts`'s `hands`
- * > field for the full argument; this was already on iteration 9's X.1 delete list for an unrelated
- * > reason (a real server never sends the opponent's hand), so this task only moves that one item's
- * > timing up.
- */
+/** combatStore — the combat viewport's client-local, WIRE-SHAPED state. */
 import { create } from 'zustand'
 import type { CardId } from '../engine/types'
 import { COMBAT_STEP6_FIRST_PLACER } from '../hud/combat/combatTypes'
-import type { CombatBattleSide, CombatSide, CombatState, CombatUnit } from '../hud/combat/combatTypes'
+import type {
+  CombatBattleSide,
+  CombatSide,
+  CombatState,
+  CombatUnit,
+} from '../hud/combat/combatTypes'
 import { actingBattleSide, sideOfUnit } from './combatModel'
 
-/** Shared empty arrays/objects for `EMPTY_COMBAT_STATE`, hoisted to module scope so the closed
- *  store's snapshot is referentially stable forever — the H3 discipline, applied from line one. */
+/**
+ * Shared empty arrays/objects for `EMPTY_COMBAT_STATE`, hoisted to module scope so the closed
+ * store's snapshot is referentially stable forever — the H3 discipline, applied from line one.
+ */
 const NO_IDS: string[] = []
-/** [Wave 2, W2.0 skeleton] `resolvedRows`' hoisted empty — the same H3 discipline as its siblings.
- *  **F.2 owns this file**; W2.0 lands only this one field, because `CombatState.resolvedRows` is
- *  required and the green bar must pass on the skeleton alone (doc 10 §1's CORRECTION). */
+/** `resolvedRows`' hoisted empty — the same H3 discipline as its siblings. */
 const NO_ROWS: number[] = []
 const NO_SKIRMISHES: CombatState['skirmishes'] = []
 const NO_CARDS: CardId[] = []
@@ -101,12 +24,14 @@ const NO_MODULES: CombatState['modules'] = { viewer: [], opponent: [] }
 const NO_STAGING: CombatState['staging'] = { viewer: NO_IDS, opponent: NO_IDS }
 const NO_HANDS: CombatState['hands'] = { viewer: NO_CARDS, opponentCount: 0 }
 
-/** The closed, empty battle the store starts in. `open: false`, so `<CombatViewport/>` — which is
- *  mounted unconditionally (doc 02 §5) — renders `null` until the debug menu seeds a fixture. */
+/**
+ * The closed, empty battle the store starts in. `open: false`, so `<CombatViewport/>` — which is
+ * mounted unconditionally — renders `null` until the debug menu seeds a fixture.
+ */
 export const EMPTY_COMBAT_STATE: CombatState = {
   open: false,
-  // [Wave 2, F.2] Was 'ASSIGN_SUPPORT'. A battle now opens with nothing placed (doc 09 §3.2,
-  // doc 10's F.2 row): `ESTABLISH_SKIRMISHES` is the first of the four steps the viewport builds.
+  // A battle now opens with nothing placed: `ESTABLISH_SKIRMISHES` is the first of the four
+  // steps the viewport builds.
   step: 'ESTABLISH_SKIRMISHES',
   awaiting: null,
   planetId: '',
@@ -122,45 +47,20 @@ export const EMPTY_COMBAT_STATE: CombatState = {
   resolvedRows: NO_ROWS,
 }
 
-/**
- * The store's actions.
- *
- * > **CORRECTION (wave 2, F.2).** Part one's header said *"deliberately few … there is no
- * > `pairSkirmish`, no `placeCard`, no `resolve`. Those are part two."* Doc 09 §3 brings the phased
- * > flow into THIS prototype (still with no server behind it — README D6 is unchanged), so those
- * > three now exist here, alongside `unpairSkirmish`, `unplaceCombatCard` and `confirmPhase`. What
- * > was true and remains true: every action is named after the **engine command** it will eventually
- * > submit (`Command.PairSkirmish`/`UnpairSkirmish`/`AssignSupport`/`UnassignSupport`/
- * > `PlaceStandardCard`+`PlaceReinforcementCard` (folded into one `placeCombatCard`, see its own
- * > comment)/`ConfirmArrangement`+`ConfirmSupport`+`ConfirmCardPlacement` (folded into
- * > `confirmPhase`)/`ResolveSkirmish`, doc 01 §3), not after the gesture — so the hookup diff reads
- * > as "this action now also submits". And D4 still holds: none of these validate anything beyond
- * > "where does this id currently sit" — see `confirmPhase`'s own comment for the explicit argument
- * > that permitting an incomplete confirm is the D4-consistent choice.
- */
+/** The store's actions. */
 export interface CombatActions {
-  /**
-   * Seed + show. Named `openCombat` rather than doc 06 §1.1's `open` because `CombatState` already
-   * carries an `open: boolean` and a flat zustand store cannot hold both — doc 06 §4's own TopBar
-   * snippet already calls it `openCombat(EXAMPLE_BATTLE)`.
-   *
-   * Replaces the ENTIRE state (every `CombatState` field, `open` forced `true` regardless of what
-   * the fixture set) in one `set` — a full reseed, not a merge. A caller that wants "just show the
-   * board as it was" should call `useCombatStore.setState({ open: true })` directly rather than
-   * `openCombat` again, since `openCombat` is a reseed by contract; see this file's own report for
-   * the tension with the live-verification script's reopen step, which is E.2's call to resolve at
-   * the debug-menu callsite, not this action's.
-   */
+  /** Seed + show. */
   openCombat: (state: CombatState) => void
-  /** `open = false`. **Nothing else is cleared** — reopening the debug battle should show it as
-   *  the player left it, which is also the cheapest way to eyeball that a drag really mutated the
-   *  store (doc 06 §1.1). */
+  /**
+   * `open = false`. **Nothing else is cleared** — reopening the debug battle should show it as
+   * the player left it, which is also the cheapest way to eyeball that a drag really mutated the
+   * store.
+   */
   close: () => void
   /**
    * Append `unitId` to `skirmishes[row].supportingUnits`, removing it from `staging` **or** from
-   * its previous row — **one update, never two** (doc 04 §6). Dropping onto the row a unit is
-   * already in is a **no-op**: the state must come back referentially unchanged, not
-   * remove-then-re-add.
+   * its previous row — **one update, never two**. Dropping onto the row a unit is already in is
+   * a **no-op**: the state must come back referentially unchanged, not remove-then-re-add.
    */
   assignSupport: (unitId: string, row: number) => void
   /** Back to `staging[side of owner]`. Same one-update rule. A unit that is not currently a
@@ -168,23 +68,12 @@ export interface CombatActions {
   unassignSupport: (unitId: string) => void
 
   // ===============================================================================================
-  // Wave 2 (doc 09 §3 / doc 10 F.2) — the phase actions
+  // Wave 2 — the phase actions
   // ===============================================================================================
 
   /**
-   * `ESTABLISH_SKIRMISHES` (turn 1, doc 09 §1.3): pairs `unitId` into `skirmishes[row]`'s front line
-   * on **its own owner's** side — `attackerUnit` when `unit.owner === attacker`, `defenderUnit`
-   * otherwise. This is the client-side half of the engine's atomic `Command.PairSkirmish(order,
-   * attackerUnit, defenderUnit)` (`Command.java:600`): the gesture is necessarily one unit at a
-   * time, so a row is briefly half-paired, which is exactly what `CombatSkirmish.attackerUnit`/
-   * `.defenderUnit`'s wave-2 widening to `string | null` represents (doc 09 §3.2).
-   *
-   * Moves `unitId` from wherever it currently sits — its owner's staging panel, or another row's
-   * front line on the same field — to `row`, in **one** update (this file's standing one-update
-   * rule). If `row`'s own-side slot already holds a **different** unit, that unit is displaced back
-   * to **its own owner's** staging panel, in the same update — never a separate remove-then-add.
-   * Dropping a unit onto the row/side it already occupies is a no-op: the state comes back
-   * referentially unchanged (`toBe`).
+   * `ESTABLISH_SKIRMISHES`: pairs `unitId` into `skirmishes[row]`'s front line on **its own
+   * owner's** side — `attackerUnit` when `unit.owner === attacker`, `defenderUnit` otherwise.
    */
   pairSkirmish: (unitId: string, row: number) => void
   /**
@@ -194,85 +83,36 @@ export interface CombatActions {
    */
   unpairSkirmish: (unitId: string) => void
   /**
-   * `PLACE_COMBAT_CARDS` (turns 4-5, doc 09 §1.3): places `cardId` into `skirmishes[row]`'s `slot`
-   * on the **currently acting** side's own card placement — `attackerCards` or `defenderCards`,
-   * resolved via `actingBattleSide(state)` (F.1). Folds the engine's `Command.PlaceStandardCard`
-   * and `PlaceReinforcementCard` into one action parameterised by `slot`, since both are the same
-   * bookkeeping move with a different target field.
-   *
-   * This action does not itself check `step` or which side is acting beyond reading
-   * `actingBattleSide` to pick the target field — same trust model `assignSupport` already has
-   * (doc 09 §3.3/§4.2: the phase decides which gesture is *offered*, via `combatDrop.ts`'s
-   * `candidateSlotsFor`; this store never re-derives that legality).
-   *
-   * Removes `cardId` from wherever it currently sits first — the acting side's own hand
-   * (`hands.viewer`, the only hand this store still carries — see the CORRECTION on this file's
-   * header and on `combatTypes.ts`'s `hands` field for why `hands.opponent` is gone), or another
-   * slot it was already placed in (a placed card is re-draggable, `CombatCardDragPayload.from`'s
-   * `{ kind: 'slot' }` arm) — in the SAME update, the same bidirectional-move discipline
-   * `assignSupport` already has for units. A card that lands on a slot already holding a
-   * **different** card simply replaces it: D4 enforces nothing, and unlike a displaced front-line
-   * unit there is no wire-shaped place to put THAT overwritten card back (there is no `from`
-   * information for the card being overwritten, on either side, by design). Dropping the same card
-   * onto the slot it already occupies is a no-op (`toBe`).
-   *
-   * ⚠ Only the viewer's own hand can ever supply a card in practice now: `CombatHands.tsx` deleted
-   * its opponent-hand drag source entirely (maintainer requirement — "the current player is always
-   * on the right"), so nothing in the UI can drive this action for the opponent's battle side any
-   * more. The action itself stays generic (it targets whichever `actingBattleSide` names, same as
-   * before) rather than special-casing "viewer only" — see `unplaceCombatCard`'s own comment for
-   * what that means for a card placed on the non-viewer side by some other caller (e.g. a test).
+   * `PLACE_COMBAT_CARDS`: places `cardId` into `skirmishes[row]`'s `slot` on the **currently
+   * acting** side's own card placement — `attackerCards` or `defenderCards`, resolved via
+   * `actingBattleSide(state)` (F.1).
    */
   placeCombatCard: (cardId: CardId, row: number, slot: 'standard' | 'reinforcement') => void
   /**
    * The inverse of `placeCombatCard`. Clears `skirmishes[row]`'s `slot` on the acting side's own
-   * placement, in one update. An empty slot is a no-op (`toBe`).
-   *
-   * Returns the card to `hands.viewer` when the acting battle side is the viewer's own. When it
-   * isn't (the opponent's battle side — unreachable through the UI now, see `placeCombatCard`'s own
-   * comment, but the action itself does not assume that), the slot is still cleared but there is no
-   * opponent hand array to return the id to any more — the same degrade-rather-than-throw shape this
-   * action has always had for an unpopulated/missing hand.
+   * placement, in one update.
    */
   unplaceCombatCard: (row: number, slot: 'standard' | 'reinforcement') => void
   /**
    * Doc 09 §3.4's four-command table (`ConfirmArrangement` / `ConfirmSupport` ×2 /
    * `ConfirmCardPlacement` ×2), folded into one action keyed on `step` (+ `awaiting` where the
-   * engine itself reads it, per `actingBattleSide`'s own citations). See this file's own report /
-   * the implementation below for the transition table with its `BattleDecider.java` line per row.
-   *
-   * **Permits confirming an incomplete phase** — the D4-as-amended choice, deliberately: blocking on
-   * "you haven't placed everything" would be this client re-implementing a check the real
-   * `decideConfirmArrangement`/`decideConfirmSupport`/`decideConfirmCardPlacement` already own
-   * server-side. `arrangementComplete`/`supportAssignmentComplete`/`cardPlacementComplete`
-   * (`state/combatModel.ts`, F.1) exist precisely so the UI *can* decline to OFFER the gesture
-   * (disable the Confirm button with a reason, doc 10 J.1) without this store adjudicating
-   * anything — the same split `assignSupport`'s existing "permits a third supporter" test already
-   * establishes. `confirmPhase` never validates; it only transitions.
-   *
-   * A no-op (referentially unchanged, `toBe`) from `RESOLVE_SKIRMISHES` and from any step outside
-   * the four this viewport builds — there is no Confirm command there.
+   * engine itself reads it, per `actingBattleSide`'s own citations). See this file's own report
+   * / the implementation below for the transition table with its `BattleDecider.java` line per
+   * row.
    */
   confirmPhase: () => void
   /**
-   * `RESOLVE_SKIRMISHES` (turn 6, doc 09 §3.5): marks `row` resolved and nothing more — appends
-   * `row` to `resolvedRows` (DEVIATION 4, prototype-only) and flips `faceUp` to `true` on **both**
-   * of that row's card placements, so the row renders in the visibly-spent state doc 09 §3.5
-   * describes. Does **not** change `step`; does **not** compare, decide a winner, destroy a unit,
-   * or submit anything — doc 09 §3.5's hard scope boundary.
-   *
-   * Idempotent: resolving an already-resolved row is a referentially-unchanged no-op (`toBe`). An
-   * out-of-range `row` is also a no-op.
+   * `RESOLVE_SKIRMISHES`: marks `row` resolved and nothing more — appends `row` to
+   * `resolvedRows` (DEVIATION 4, prototype-only) and flips `faceUp` to `true` on **both** of
+   * that row's card placements, so the row renders in the visibly-spent state doc 09 §3.5
+   * describes.
    */
   resolveSkirmish: (row: number) => void
 }
 
 export type CombatStore = CombatState & CombatActions
 
-/** `staging[side]` id array identity -> its resolved `CombatUnit[]`. See this file's header (the
- *  H3 contract) for why keying on the id array's OWN identity — not `(state, side)` — is what makes
- *  this safe: the id array is only ever replaced, never mutated, so its identity alone tells us
- *  whether the resolved units could have changed. */
+/** `staging[side]` id array identity -> its resolved `CombatUnit[]`. */
 const stagingResolutionCache = new WeakMap<string[], CombatUnit[]>()
 
 export const useCombatStore = create<CombatStore>((set) => ({
@@ -337,9 +177,7 @@ export const useCombatStore = create<CombatStore>((set) => ({
     }),
 
   // =============================================================================================
-  // Wave 2 (doc 09 §3 / doc 10 F.2) — the phase actions. See each action's doc comment above
-  // (the `CombatActions` interface) for the full argument; comments here are the citations only.
-  // =============================================================================================
+  // Wave 2 — the phase actions.
 
   pairSkirmish: (unitId, row) =>
     set((state) => {
@@ -447,9 +285,8 @@ export const useCombatStore = create<CombatStore>((set) => ({
         return { ...sk, [cardsField]: placement }
       })
 
-      // The only hand this store carries any more is `hands.viewer` (see this file's header
-      // CORRECTION) — if the card isn't there, it came from another slot (already handled above via
-      // `fromRow`/`fromSlot`), so `nextHands` is left untouched.
+      // The only hand this store carries any more is `hands.viewer` — if the card isn't there,
+      // it came from another slot, so `nextHands` is left untouched.
       let nextHands = state.hands
       if (state.hands.viewer.includes(cardId)) {
         nextHands = { ...state.hands, viewer: state.hands.viewer.filter((id) => id !== cardId) }
@@ -511,8 +348,6 @@ export const useCombatStore = create<CombatStore>((set) => ({
             return { awaiting: other }
           }
           // ConfirmCardPlacement, second placer — closes the step. BattleDecider.java:1157-1158.
-          // The engine emits no BattleSideAwaited here, so `awaiting` is left STALE on purpose —
-          // the faithful mirror (doc 09 §1.2/§3.4). Do not "tidy" it to `null`.
           return { step: 'RESOLVE_SKIRMISHES' }
         }
 
@@ -545,13 +380,8 @@ export const useCombatStore = create<CombatStore>((set) => ({
  * The viewer's or opponent's staging-area contents, resolved to units.
  *
  * A **selector**, not a raw field read, because in part two `staging` stops being stored and
- * becomes derived ("every unit of mine in the contested area that is neither a front-line unit nor
- * an assigned supporter" — `BattleQuery.unassignedSupportCandidates`'s exact definition). Writing
- * it as a selector now means part two changes this body and not its callers.
- *
- * ⚠ **Must not allocate per call, and doesn't.** See this file's header for the full H3 contract:
- * memoized on `state.staging[side]`'s own array identity, so two calls against an unchanged store
- * return the exact same array reference.
+ * becomes derived ("every unit of mine in the contested area that is neither a front-line unit
+ * nor an assigned supporter" — `BattleQuery.unassignedSupportCandidates`'s exact definition).
  */
 export function selectStaging(s: CombatState, side: CombatSide): CombatUnit[] {
   const ids = s.staging[side]
@@ -562,10 +392,12 @@ export function selectStaging(s: CombatState, side: CombatSide): CombatUnit[] {
   return resolved
 }
 
-/** The viewer's hand card ids. Same selector-not-field-read reasoning as `selectStaging` (doc 06
- *  §1: *"Same for `hands`"*) — but no memoization is needed: `hands.viewer` is already a
- *  `CardId[]`, stored directly with no per-id resolution, so a verbatim field read is already
- *  allocation-free and already referentially stable across calls against an unchanged store. */
+/**
+ * The viewer's hand card ids. Same selector-not-field-read reasoning as `selectStaging` — but no
+ * memoization is needed: `hands.viewer` is already a `CardId[]`, stored directly with no per-id
+ * resolution, so a verbatim field read is already allocation-free and already referentially
+ * stable across calls against an unchanged store.
+ */
 export function selectHand(s: CombatState): CardId[] {
   return s.hands.viewer
 }

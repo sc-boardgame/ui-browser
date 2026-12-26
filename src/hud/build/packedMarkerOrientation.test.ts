@@ -1,12 +1,8 @@
 /**
- * [fix(hud): module/base 3D marker reverted to unrotated — the Math.PI "fix" was itself wrong]
- * `packedMarkerYRotation` is the whole fix — see `packedMarkerOrientation.ts`'s header for the full
- * story: a prior "fix" rotated module/base 180° (`Math.PI`) based on a live verification that
- * turned out to be wrong. Re-verified live, leader/race-crossed (Terran, Zerg) against the same
- * base's already-correct 2D `-front.png` reference: `0` matches, `Math.PI` does not. Extracted as a
- * pure function (not inlined on `PackedMarker`'s JSX) specifically so this decision is pinned by a
- * test — the same "pull it out so a silent revert shows up in review" discipline
- * `buildAvailability.test.ts` already established for `inventoryUnitDraggability`.
+ * `packedMarkerYRotation` is the whole fix — see `packedMarkerOrientation.ts`'s header for the
+ * full story: a prior "fix" rotated module/base 180° (`Math.PI`) based on a live verification
+ * that turned out to be wrong. Re-verified live, leader/race-crossed (Terran, Zerg) against the
+ * same base's already-correct 2D `-front.png` reference: `0` matches, `Math.PI` does not.
  */
 import { describe, expect, it } from 'vitest'
 import { packedMarkerYRotation } from './packedMarkerOrientation'

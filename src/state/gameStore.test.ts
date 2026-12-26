@@ -93,9 +93,21 @@ beforeEach(() => {
       resourceHeaders: { crystal: '', gas: '' },
       buildTracks: { terran: [], protoss: [], zerg: [] },
       raceBuildCosts: {
-        terran: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
-        protoss: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
-        zerg: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
+        terran: {
+          worker: { crystal: 0, gas: 0 },
+          transport: { crystal: 0, gas: 0 },
+          base: { crystal: 0, gas: 0 },
+        },
+        protoss: {
+          worker: { crystal: 0, gas: 0 },
+          transport: { crystal: 0, gas: 0 },
+          base: { crystal: 0, gas: 0 },
+        },
+        zerg: {
+          worker: { crystal: 0, gas: 0 },
+          transport: { crystal: 0, gas: 0 },
+          base: { crystal: 0, gas: 0 },
+        },
       },
       buildings: {},
       modules: {},
@@ -179,7 +191,10 @@ describe('moveUnitGroup', () => {
     // must keep the areas they were in.
     const seeded = useGameStore.getState().planets.map((p) =>
       p.id === PLANET_A
-        ? { ...p, unitGroups: [...p.unitGroups, { id: 'ug3', ownerId: OWNER_A, count: 4, areaIndex: 2 }] }
+        ? {
+            ...p,
+            unitGroups: [...p.unitGroups, { id: 'ug3', ownerId: OWNER_A, count: 4, areaIndex: 2 }],
+          }
         : p,
     )
     useGameStore.setState({ planets: seeded })
@@ -304,11 +319,8 @@ describe('placeWorkerOnResource', () => {
     expect(useGameStore.getState().localPlayer).toBe(drained) // unchanged reference
   })
 
-  // Iteration 3.1, item 6B follow-up: the default crystal/gas header cards are ordinary
-  // ResourceCardState entries (isDefault: true, see types.ts) precisely so this reducer needs
-  // NO special-casing for them — it looks a card up by id in resourceCards regardless of
-  // isDefault. Confirms that placing/returning a worker on 'default-crystal' works exactly
-  // like a per-planet card.
+  // Confirms that placing/returning a worker on 'default-crystal' works exactly like a
+  // per-planet card.
   it('places and returns a worker on a default (isDefault) header card, same as a planet card', () => {
     const DEFAULT_CRYSTAL = 'default-crystal'
     useGameStore.setState((state) => ({

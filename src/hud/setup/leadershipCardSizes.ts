@@ -24,9 +24,7 @@ export function leadershipChoiceCardWidthPx(vw: number, vh: number): number {
     (vh * (phone ? CHOICE_HEIGHT_FRACTION_PHONE : CHOICE_HEIGHT_FRACTION_DESKTOP)) / CARD_ASPECT
   const fromWidth = phone ? (vw - 48) / 6 : (vw - 128) / 3
   const min = phone ? CHOICE_MIN_WIDTH_PHONE : CHOICE_MIN_WIDTH_DESKTOP
-  return Math.round(
-    Math.min(CHOICE_MAX_WIDTH, Math.max(min, Math.min(fromHeight, fromWidth))),
-  )
+  return Math.round(Math.min(CHOICE_MAX_WIDTH, Math.max(min, Math.min(fromHeight, fromWidth))))
 }
 
 /** The faction detail's Stage I preview row: a reference-strip size (three visible at once beside

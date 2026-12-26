@@ -1,14 +1,5 @@
 // @vitest-environment jsdom
-/**
- * Render test for the shared Inventory-tile annotations (Iteration 6, Stream J4, doc
- * `.../iteration6/12-inventory-overlay.md` §5). The pairing logic is pinned as PURE logic in
- * `inPlayCount.test.ts` — this file only checks what actually reaches the DOM: `<InPlayCount>`
- * renders nothing (not a `0/0`, not an empty wrapper element) when handed `undefined`, and both
- * components' text content is exactly what doc 12 §5 specifies.
- *
- * Uses `react-dom/client` + `react`'s own `act` directly (no testing-library — not a repo
- * dependency), the same harness `hud/common/ConfirmModal.test.tsx` established.
- */
+/** Render test for the shared Inventory-tile annotations. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'

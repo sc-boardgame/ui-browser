@@ -1,17 +1,4 @@
-/**
- * SetupRotateButtons — bottom-left, clear of the LeftRail and the BottomBar (doc
- * `.../iteration13/02-platform-foundations.md` §5.3's geometry row).
- *
- * `.hud-overlay` (index.css) sets `pointer-events: none` on the whole overlay root; this
- * re-enables it on itself — the same convention every other HUD panel in this tree uses (see
- * HudOverlay.tsx's header, and `CommonPlayArea.css`'s identical `left` term, whose own comment
- * names this component as the later reuse of the same "anchor past the rail" technique).
- *
- * Deliberately its OWN fixed element, not nested inside `SetupStaging.css`'s `.setup-staging*`
- * tree — see `SetupRotateButtons.tsx`'s header for why that placement is load-bearing (hazard
- * H14): nothing here may ever be a descendant of a container this repo fades or sets
- * `pointer-events: none` on mid-drag.
- */
+/* SetupRotateButtons — bottom-left, clear of the LeftRail and the BottomBar. */
 .setup-rotate-buttons {
   position: fixed;
   left: calc(var(--hud-gap) + var(--rail-w) + var(--inplay-toggle-w) + var(--space-2));
@@ -35,9 +22,8 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  /* Constraint 2 (doc 02 §5.3) — the press must not become a scroll/zoom gesture on the button
-     itself; this is on TOP of the button's own `preventDefault()`, which covers the case a
-     browser still tries. */
+  /* Constraint 2 — the press must not become a scroll/zoom gesture on the button itself; this is
+     on TOP of the button's own `preventDefault`, which covers the case a browser still tries. */
   touch-action: none;
   -webkit-touch-callout: none;
   user-select: none;
@@ -48,24 +34,11 @@
   opacity: 0.4;
 }
 
-/* ── Touch targets (maintainer, live device): *"on mobile, during planet placement, make the planet
-   rotate buttons (for during drag) a bit bigger."* ───────────────────────────────────────────────
-
+/* ── Touch targets: *"on mobile, during planet placement, make the planet rotate buttons (for during drag) a bit bigger."* ──
    The base rule above sizes the button at `36px * var(--ui-scale)`, and `--ui-scale` floors at
-   `0.5` — so on a 393x852 phone these resolve to **18x18 px**, well under half the ~48px minimum a
-   fingertip needs, on the one control the feature exists to be pressed *while a second finger is
-   already dragging*. That is the worst possible surface to under-size.
-
-   ⚠️ The touch size deliberately does NOT multiply by `--ui-scale`. Everything else in this app
-   scales because it is a PROPORTION of a layout; a touch target is a physical constraint — the
-   finger is the same size on every screen — so scaling it down is the bug, not the fix. This is the
-   same argument `--ui-font-scale` (index.css) already makes for text: some values have a floor that
-   is about the human, not the viewport.
-
-   Gated on `(pointer: coarse) and (hover: none)` — `platform/mobilePwa.ts`'s
-   `TOUCH_PRIMARY_MEDIA_QUERY`, the app's one established touch-primary probe, and a capability
-   gate rather than a device branch. A touchscreen laptop reports `hover: hover` and keeps the
-   desktop size, which is correct: it has a mouse. Desktop resolves byte-identically to before. */
+   `0.5` — so on a 393x852 phone these resolve to **18x18 px**, well under half the ~48px minimum
+   a fingertip needs, on the one control the feature exists to be pressed *while a second finger
+   is already dragging*. That is the worst possible surface to under-size. */
 @media (pointer: coarse) and (hover: none) {
   .setup-rotate-buttons {
     gap: var(--space-2);

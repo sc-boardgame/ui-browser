@@ -1,28 +1,11 @@
 // @vitest-environment jsdom
-//
-// [Iteration 13, M2] `pointerSession.ts`'s own suite — doc `.../iteration13/05-testing.md` §3.3's
-// first table, one `it` per row, plus the `pointerId`-isolation rows the M14 ruling added.
-//
 // The shape is `CombatDragContext.test.tsx`'s ("removes all three listeners on pointercancel,
 // without a ground/candidate query"): spy on `addEventListener`/`removeEventListener`, count
-// registrations by type, and assert the *absence* of the commit path rather than only the presence
-// of the abort path.
+// registrations by type, and assert the *absence* of the commit path rather than only the
+// presence of the abort path.
 //
-// jsdom implements no pointer capture at all (`Element.prototype.setPointerCapture` is `undefined`
-// in jsdom 30), so the default here is the capture-FAILED fallback — window listeners, i.e. exactly
-// the pre-M2 binding every one of the eight drag systems used. That is deliberate and it is why
-// every pre-existing drag test in this repo keeps passing unmodified. The capture-SUCCEEDED path is
-// reached by stubbing the two methods onto the element, below.
-//
-// [Staging-drag regression fix] `lostpointercapture` is bound ONLY by a session that captured, and
-// only on the element it captured — see `pointerSession.ts`'s "Only a capturing session listens for
-// `lostpointercapture`". So the rows below that used to dispatch it at `window` against a
-// capture-less session now assert the opposite (it is not bound, and a stray one does not cancel),
-// and its cancel routing is pinned where it actually lives, in the `capture` block at the bottom.
-// The behaviour those rows used to pin is the defect: `lostpointercapture` bubbles, so a
-// window-bound session heard every OTHER element's release — including the one `dispose()` fires
-// itself, which is how the Build overlay's staging drag ended up cancelling itself mid-hand-over
-// (`hud/build/stagingDragHandover.test.tsx`).
+// That is deliberate and it is why every pre-existing drag test in this repo keeps passing
+// unmodified.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { ADOPT_FIRST_POINTER_ID, beginPointerSession, pointerIdOf } from './pointerSession'
 import type { PointerSessionHandlers } from './pointerSession'
@@ -177,7 +160,11 @@ describe('beginPointerSession — the disposer', () => {
     const onCancel = vi.fn(() => {
       disposeInside?.()
     })
-    disposeInside = beginPointerSession(target, POINTER, { onMove: vi.fn(), onUp: vi.fn(), onCancel })
+    disposeInside = beginPointerSession(target, POINTER, {
+      onMove: vi.fn(),
+      onUp: vi.fn(),
+      onCancel,
+    })
     window.dispatchEvent(ev('pointercancel'))
     expect(onCancel).toHaveBeenCalledTimes(1)
     // Exactly one teardown happened, not two — the handler ran with the listeners already gone.
@@ -189,7 +176,11 @@ describe('beginPointerSession — the disposer', () => {
     const onUp = vi.fn(() => {
       disposeInside?.()
     })
-    disposeInside = beginPointerSession(target, POINTER, { onMove: vi.fn(), onUp, onCancel: vi.fn() })
+    disposeInside = beginPointerSession(target, POINTER, {
+      onMove: vi.fn(),
+      onUp,
+      onCancel: vi.fn(),
+    })
     window.dispatchEvent(ev('pointerup'))
     expect(onUp).toHaveBeenCalledTimes(1)
     expect(callsFor(removeSpy, 'pointerup')).toBe(1)
@@ -241,7 +232,9 @@ describe('beginPointerSession — pointerId isolation (H13, the M14 enabler)', (
     target.appendChild(child)
     const h = handlers()
     begin(target, POINTER, h)
-    child.dispatchEvent(new PointerEvent('lostpointercapture', { pointerId: POINTER, bubbles: true }))
+    child.dispatchEvent(
+      new PointerEvent('lostpointercapture', { pointerId: POINTER, bubbles: true }),
+    )
     expect(h.onCancel).not.toHaveBeenCalled()
     // ...and the session is still live afterwards.
     target.dispatchEvent(ev('pointermove'))
@@ -276,13 +269,10 @@ describe('beginPointerSession — ADOPT_FIRST_POINTER_ID', () => {
   })
 })
 
-// [live device defect — the Inventory's prominent preview] `capture: false` exists for a session
-// that only WATCHES a press over an element which needs to keep its own pointer events. Capture
-// retargets them, and the spec's boundary events make that visible immediately: the watched element
-// gets a `pointerleave` the moment capture is taken and never sees the `pointerup`. Measured on the
-// real thing before this option existed — the technology card's trace was `pointerenter →
-// pointerdown → pointerleave`, so `<Card>`'s enlarge timer was cancelled and its preview could
-// never open while the finger was down.
+// `capture: false` exists for a session that only WATCHES a press over an element which needs to
+// keep its own pointer events. Capture retargets them, and the spec's boundary events make that
+// visible immediately: the watched element gets a `pointerleave` the moment capture is taken and
+// never sees the `pointerup`.
 describe('beginPointerSession — capture: false', () => {
   it('takes no capture even with a real pointerId', () => {
     const setPointerCapture = vi.fn()

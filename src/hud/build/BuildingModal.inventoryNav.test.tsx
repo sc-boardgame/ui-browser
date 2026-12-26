@@ -19,7 +19,12 @@ import { useLiveStore } from '../../live/liveStore'
 import { setLiveSession } from '../../live/sessionRegistry'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
 import type { ProjectionIndex } from '../../live/projection/projectView'
-import type { BuildingCatalogEntry, BuildingTrack, ModuleCatalogEntry, RaceBuildCosts } from '../../engine/types'
+import type {
+  BuildingCatalogEntry,
+  BuildingTrack,
+  ModuleCatalogEntry,
+  RaceBuildCosts,
+} from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { PopLayerProvider } from '../common/PopLayer'
 import { BuildDragProvider } from './BuildDragContext'
@@ -31,7 +36,13 @@ const BUILD_ORDER = { owner: 'p1', type: 'BUILD' as const, special: false, index
 const TRACKS: BuildingTrack[] = [{ track: 'FIRST', buildingName: 'Barracks', units: [] }]
 
 const BUILDINGS: Record<string, BuildingCatalogEntry> = {
-  barracks1: { id: 'barracks1', race: 'terran', printedName: 'Barracks', level: 1, cost: { crystal: 0, gas: 0 } },
+  barracks1: {
+    id: 'barracks1',
+    race: 'terran',
+    printedName: 'Barracks',
+    level: 1,
+    cost: { crystal: 0, gas: 0 },
+  },
 }
 
 const MODULES: Record<string, ModuleCatalogEntry> = {
@@ -84,7 +95,13 @@ function render(): void {
     root.render(
       <PopLayerProvider>
         <BuildDragProvider>
-          <BuildingModal race="terran" color="#fff" leaderSlug="jimraynor" tracks={TRACKS} raceCosts={RACE_COSTS} />
+          <BuildingModal
+            race="terran"
+            color="#fff"
+            leaderSlug="jimraynor"
+            tracks={TRACKS}
+            raceCosts={RACE_COSTS}
+          />
         </BuildDragProvider>
       </PopLayerProvider>,
     )
@@ -115,10 +132,20 @@ afterEach(() => {
 })
 
 const tabs = () => [...container.querySelectorAll('[role="tab"]')] as HTMLButtonElement[]
-const navLabel = () => tabs().find((t) => t.getAttribute('aria-selected') === 'true')?.getAttribute('aria-label')
-const openPage = (label: string) => act(() => tabs().find((t) => t.getAttribute('aria-label') === label)!.click())
-const subtitles = () => [...container.querySelectorAll('.build-modal__subtitle')].map((el) => el.textContent)
-const nextStepButton = () => container.querySelector('.build-modal__next-step-button') as HTMLButtonElement | null
+const navLabel = () =>
+  tabs()
+    .find((t) => t.getAttribute('aria-selected') === 'true')
+    ?.getAttribute('aria-label')
+const openPage = (label: string) =>
+  act(() =>
+    tabs()
+      .find((t) => t.getAttribute('aria-label') === label)!
+      .click(),
+  )
+const subtitles = () =>
+  [...container.querySelectorAll('.build-modal__subtitle')].map((el) => el.textContent)
+const nextStepButton = () =>
+  container.querySelector('.build-modal__next-step-button') as HTMLButtonElement | null
 
 describe('BuildingModal — the Inventory navigator seeds from the derived page (doc 12 §1.2)', () => {
   it('a real Build order at UNITS seeds the local page to Units', () => {
@@ -255,7 +282,11 @@ describe('BuildingModal — the page tabs', () => {
   it('lists every page at once and marks the open one', () => {
     render()
     expect(container.querySelectorAll('[role="tablist"]')).toHaveLength(1)
-    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Units', 'Buildings and modules', 'Technology'])
+    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual([
+      'Units',
+      'Buildings and modules',
+      'Technology',
+    ])
     expect(tabs().map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
   })
 

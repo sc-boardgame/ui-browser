@@ -1,18 +1,5 @@
 // @vitest-environment jsdom
-/**
- * uiScale.test — Iteration 13, M1. Covers doc 05 §3.1's exact assertion list for `computeUiScale`,
- * plus the two things that assertion list is a stand-in for on the DOM side:
- *
- *  - the pinned duplicate in `index.html`'s synchronous inline `<head>` script (doc 03 §2.2's "the
- *    plan's one deliberate constant duplication") — read the actual file text and evaluate it, per
- *    the task's instruction, rather than trusting a second hand-transcription of the formula;
- *  - the `dvh`-vs-`vh` discipline hazard H6 names (doc 02 §1.2) — a grep test over the exact files
- *    M1 owns a line of, plus the tokens that must stay `vh`.
- *
- * `<UiScale/>`'s debounce (doc 03 §2.2, hazard H7 — "done when" #5: at most one `:root` write per
- * ~100ms during a continuous resize) is pinned here too, against a real jsdom-mounted instance and
- * fake timers, since jsdom can dispatch `resize` even though it implements no real layout.
- */
+/** uiScale.test. */
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -84,7 +71,7 @@ describe('index.html — the inline <head> script is pinned against computeUiSca
   })
 
   it('the viewport meta sets viewport-fit=cover, maximum-scale=1.0 and user-scalable=no (doc 02 §1.1)', () => {
-    const meta = html.slice(html.indexOf('<meta name="viewport"'), html.indexOf('/>', html.indexOf('<meta name="viewport"')))
+    const meta = html.match(/<meta\s+name="viewport"[^>]*>/)?.[0] ?? ''
     expect(meta).toContain('width=device-width')
     expect(meta).toContain('initial-scale=1.0')
     expect(meta).toContain('maximum-scale=1.0')
@@ -160,16 +147,9 @@ describe('vh/dvh discipline — hazard H6, doc 02 §1.2', () => {
   })
 
   it('ConsolePanel.css measures no viewport height at all any more — and certainly no bare 100vh', () => {
-    // > **CORRECTION (console button moved to the menu).** This used to assert `100dvh` was
-    // > PRESENT here, which was true of the screen-edge `.console-toggle` — the only rule in the
-    // > file that measured the viewport, to centre itself in the gutter between the two bars. That
-    // > tab is gone (`ConsolePanel.css`'s header says why), and with it the last viewport
-    // > measurement in this file: the panel's own height is `--console-panel-h`, an index.css
-    // > token, pinned by the rows above.
-    // >
-    // > The half that was actually load-bearing is kept and is now the whole test: **no bare
-    // > `100vh`**. A `dvh` requirement on a file that legitimately measures nothing would be a
-    // > test asserting the presence of a workaround rather than the absence of a defect.
+    // The half that was actually load-bearing is kept and is now the whole test: **no bare
+    // `100vh`**. A `dvh` requirement on a file that legitimately measures nothing would be a
+    // test asserting the presence of a workaround rather than the absence of a defect.
     const css = readFileSync(resolve(REPO_ROOT, 'src/console/ConsolePanel.css'), 'utf8')
     expect(css).not.toMatch(/\b100vh\b/)
     expect(css).not.toMatch(/\b100dvh\b/)
@@ -190,14 +170,15 @@ describe('--hud-safe-* propagation — hazard H10, doc 02 §1.3', () => {
   // `--hud-safe-top` cleared the bar height but not the notch/home-indicator inset, on every one
   // of their downstream consumers (BUILDING_PLACEMENT, RESOURCE_BUILD_PLACEMENT,
   // INVENTORY_PLACEMENT, --modal-h, CommandsArea, SetupStaging, EventCardStaging, EventCardTray,
-  // CommonPlayArea) at once — invisible to every other test, since jsdom resolves `env()` to its
-  // `0px` fallback either way. Pinned exactly, not just "contains dvh"-style, because the ORDER of
-  // terms is part of the doc's own specified expression.
+  // CommonPlayArea) at once — invisible to every other test, since jsdom resolves `env` to its
+  // `0px` fallback either way.
   const css = readFileSync(resolve(REPO_ROOT, 'src/index.css'), 'utf8')
 
   it('--hud-safe-bottom is the hand or the player’s own card, whichever is higher, + the bottom safe-area inset + the breathing gap', () => {
     const decl = css.match(/--hud-safe-bottom:\s*calc\([^;]+\);/)?.[0] ?? ''
-    expect(decl).toBe('--hud-safe-bottom: calc(max(var(--bottom-h), var(--player-card-h) + var(--hud-gap)) + var(--safe-bottom) + 8px);')
+    expect(decl.replace(/\s+/g, ' ').replace(/\( | (?=\))/g, (m) => m.trim())).toBe(
+      '--hud-safe-bottom: calc(max(var(--bottom-h), var(--player-card-h) + var(--hud-gap)) + var(--safe-bottom) + 8px);',
+    )
   })
 
   it('--hud-safe-top is bar height + the top safe-area inset + the breathing gap', () => {
@@ -205,12 +186,13 @@ describe('--hud-safe-* propagation — hazard H10, doc 02 §1.3', () => {
     expect(decl).toBe('--hud-safe-top: calc(var(--topbar-h) + var(--safe-top) + 8px);')
   })
 
-  // The wider net doc 02 §1.3 asks for (04-milestones.md §5, H10): scoping the earlier check to
-  // `#app-root` alone missed this. Any FUTURE `--hud-safe-*` token declared in `:root` that omits
-  // its axis's `--safe-*` inset term fails here, whether or not anyone remembers to add a
-  // dedicated pin for it by name.
+  // Any FUTURE `--hud-safe-*` token declared in `:root` that omits its axis's `--safe-*` inset
+  // term fails here, whether or not anyone remembers to add a dedicated pin for it by name.
   it('every --hud-safe-* token declared in :root carries a --safe-* inset term', () => {
-    const rootBlock = css.slice(css.indexOf(':root {'), css.indexOf('\n}\n', css.indexOf(':root {')))
+    const rootBlock = css.slice(
+      css.indexOf(':root {'),
+      css.indexOf('\n}\n', css.indexOf(':root {')),
+    )
     const hudSafeDecls = rootBlock.match(/--hud-safe-[\w-]+:\s*calc\([^;]+\);/g) ?? []
     expect(hudSafeDecls.length).toBeGreaterThanOrEqual(2) // at least --hud-safe-top/--hud-safe-bottom
     for (const decl of hudSafeDecls) {
@@ -221,9 +203,6 @@ describe('--hud-safe-* propagation — hazard H10, doc 02 §1.3', () => {
   })
 })
 
-// Needed because this suite mutates the DOM (dispatches `resize`) AFTER the initial mount and
-// expects the resulting effect-driven timer work to be flushed inside `act()`'s scope — same fix,
-// same citation, as `live/liveReact.test.tsx`'s own header comment.
 declare global {
   // eslint-disable-next-line no-var
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -257,7 +236,8 @@ describe('<UiScale/> — writes :root at most once per ~100ms during a continuou
   })
 
   function writesOfUiScale(): number {
-    return setPropertySpy.mock.calls.filter(([name]: [string, string]) => name === '--ui-scale').length
+    return setPropertySpy.mock.calls.filter(([name]: [string, string]) => name === '--ui-scale')
+      .length
   }
 
   it('writes once immediately on mount (the leading call)', () => {
@@ -276,14 +256,18 @@ describe('<UiScale/> — writes :root at most once per ~100ms during a continuou
   it('a burst of resize events inside the debounce window produces exactly ONE more write total, not one per event', () => {
     settleMountTimer()
     for (let i = 0; i < 20; i++) {
-      Object.defineProperty(window, 'innerWidth', { value: 1280 - i, writable: true, configurable: true })
+      Object.defineProperty(window, 'innerWidth', {
+        value: 1280 - i,
+        writable: true,
+        configurable: true,
+      })
       act(() => {
         window.dispatchEvent(new Event('resize'))
       })
     }
     // The burst's FIRST event applies immediately (the leading call); the remaining 19, all
     // inside the debounce window, must NOT each write — that would be the layout-thrash hazard
-    // (H7) this debounce exists to prevent.
+    // this debounce exists to prevent.
     expect(writesOfUiScale()).toBe(1)
 
     act(() => {

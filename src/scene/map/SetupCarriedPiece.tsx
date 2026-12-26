@@ -1,59 +1,6 @@
 /**
- * The piece currently being dragged out of the Setup staging area, drawn as its REAL model on the
- * board, following the pointer's ground position (Iteration 7, Setup staging rework).
- *
- * ## Why this is here and not a DOM chip
- *
- * Reported live: *"dragging only shows labels, not the real assets"*. What shipped was a floating
- * DOM chip containing the piece's NAME (and a stylesheet whose own comment admitted it was copied
- * from `BuildOverlay.css`'s `.build-drag-ghost`). This repo already had the answer for a drag
- * heading to the map — `hud/build/BuildDragContext.tsx`'s `'toMap'` branch renders NO DOM ghost at
- * all, because `scene/map/BuildPlacementLayer.tsx` renders the actual `<UnitModel>` at the
- * ground-projected pointer every frame. This component is that layer for the Setup gesture, for
- * every one of its five kinds. The chip is gone, not restyled.
- *
- * It replaces `SetupPlacementLayer`'s `CarriedPlanet` (a faint disc + connector ticks at opacity
- * 0.2, i.e. a hand-drawn stand-in for a model this repo already ships) and generalises it: same
- * "position written every frame from the module ref, never from state" shape (hookup guide §1.8),
- * same "hidden until the first ground sample lands, so it never flashes at the world origin"
- * rule — now showing the actual planet, base token, unit model, transport coin or z-axis marker.
- *
- * ## Where each kind's model comes from
- *
- * All five from the components the BOARD itself renders — no new art path, no second loader:
- *  - planet    → `<PlanetModel>` (the `World*.obj` variant + the same `planetsMeta.faceArt`
- *                texture `<Planet>` wears), translucent so the placement ghosts under it stay
- *                readable — the one thing the old faint disc did get right. Drawn at the SELECTED
- *                candidate's own orientation — see the note below.
- *
- * ## The carried planet's orientation is SELECTED, never computed
- *
- * The mousewheel-rotate feature (iteration 7 follow-up) turns a wheel notch into a step to the next
- * candidate sharing the hovered ghost's grid cell — a SELECTION among the server's offered
- * `PlacePlanet`s, never a client-side angle (`live/setupPlacementCycle.ts`'s header). `hoveredIndex`
- * IS that selection, so the carried planet reads its rotation from exactly the same place the
- * highlighted ghost does: `candidates[hoveredIndex].rotationY`, the value
- * `setupPlacementGhosts` derived from that candidate's own `quarterTurns`. The piece under the
- * cursor and the ghost it will snap into therefore cannot disagree about which way it faces, which
- * is the whole point of the wheel. With NO candidate selected (pointer off every ghost, or the
- * empty-map board-wide case) there is nothing offered to read and the planet is drawn at its
- * PRINTED orientation — no rotation applied at all, rather than a guessed one.
- *  - base      → `<BaseMarker>` with no `planetId`/`baseUiId`, which is exactly how `DragLayer`
- *                already renders a floating copy of a base: inert, no drag handler of its own.
- *  - unit      → `<UnitModel>` via `unitModelFor`, the same resolution `BuildPlacementLayer` uses
- *                for the in-flight build placement (`useStartingForcesRoster` supplies the dragged
- *                roster row's `unitDefId`).
- *  - transport → `<RouteMarkerToken>`, the map's own textured coin.
- *  - z-axis    → `<ZAxisMarkers>`, the same half-disc marker `SetupPlacementLayer` already renders
- *                for the half-placed end (and `<Planet>` for a real route), un-offset from the
- *                stub it is authored to sit on so it centres on the cursor.
- *
- * ## What it deliberately does NOT do
- *
- * Nothing here decides, highlights, resolves or submits anything: the ghosts/endpoint rings, the
- * nearest-target search, the drop targets and every submit stay exactly where they were
- * (`SetupPlacementLayer`, `AreaMarkers`/`RouteMarkers`, `live/liveGestures.ts`). This is a
- * rendering-only layer reading two stores and one module ref.
+ * The piece currently being dragged out of the Setup staging area, drawn as its REAL model on
+ * the board, following the pointer's ground position (Setup staging rework).
  */
 import { Suspense, useMemo, useRef } from 'react'
 import type { Group } from 'three'
@@ -138,12 +85,16 @@ export function SetupCarriedPiece() {
           <CarriedPlanet
             uiPlanetId={placementDrag.id}
             planetsMeta={planetsMeta}
-            // The SELECTED candidate's own rotation — never an angle computed here. `?? 0` is "no
-            // candidate selected ⇒ no rotation", not a default guess (see this file's header).
-            rotationY={(hoveredIndex !== null ? candidates[hoveredIndex]?.rotationY : undefined) ?? 0}
+            // The SELECTED candidate's own rotation — never an angle computed here. 0` is "no
+            // candidate selected ⇒ no rotation", not a default guess.
+            rotationY={
+              (hoveredIndex !== null ? candidates[hoveredIndex]?.rotationY : undefined) ?? 0
+            }
           />
         )}
-        {placementDrag?.kind === 'setupBase' && <BaseMarker leaderSlug={leaderSlug} position={{ x: 0, z: 0 }} />}
+        {placementDrag?.kind === 'setupBase' && (
+          <BaseMarker leaderSlug={leaderSlug} position={{ x: 0, z: 0 }} />
+        )}
         {placementDrag?.kind === 'setupZAxis' && (
           <group position={[0, -TOKEN_Y, ZAXIS_CARRY_REACH]}>
             <ZAxisMarkers markers={[{ direction: 'U', colorName: ZAXIS_CARRY_COLOR }]} />
@@ -151,7 +102,11 @@ export function SetupCarriedPiece() {
         )}
         {forcesDrag?.kind === 'transport' && <RouteMarkerToken leaderSlug={leaderSlug} />}
         {forcesDrag?.kind === 'unit' && (
-          <CarriedUnit rosterIndex={forcesDrag.rosterIndex} race={visuals.race} color={visuals.color} />
+          <CarriedUnit
+            rosterIndex={forcesDrag.rosterIndex}
+            race={visuals.race}
+            color={visuals.color}
+          />
         )}
       </Suspense>
     </group>
@@ -191,14 +146,18 @@ function CarriedPlanet({
 /**
  * The carried starting-forces unit — which roster row is in flight is the only thing the drag
  * carries, so the row itself is resolved here rather than in the parent: this component mounts
- * only while a unit drag is actually running, and `useStartingForcesRoster()` re-derives its rows
- * on every call (the map layer above renders for every map interaction, this one does not).
- *
- * `unitDefId` is the WIRE id (`StartingForcesRosterRow`), so it goes through `unitModelFor` — the
- * one place a race prefix is stripped for a model lookup, and the exact bug `BuildPlacementLayer`'s
- * own header records for passing one straight through.
+ * only while a unit drag is actually running, and `useStartingForcesRoster` re-derives its rows
+ * on every call.
  */
-function CarriedUnit({ rosterIndex, race, color }: { rosterIndex: number; race: Race; color: string }) {
+function CarriedUnit({
+  rosterIndex,
+  race,
+  color,
+}: {
+  rosterIndex: number
+  race: Race
+  color: string
+}) {
   const roster = useStartingForcesRoster()
   const unitDefId = roster.find((r) => r.rosterIndex === rosterIndex)?.unitDefId
   const { url, scale } = unitModelFor(unitDefId, race)

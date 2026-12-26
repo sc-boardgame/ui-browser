@@ -1,17 +1,5 @@
 // @vitest-environment jsdom
-/**
- * <EventCardTray> — the M2 tray shell (iteration 11, doc `.../iteration11/04-milestones.md` §2
- * M2). The R5/R6 lifetime decision is pinned as PURE logic in `../../live/hud/eventCardTrayVisibility.test.ts`;
- * this file only checks that the component wires that logic (and `eventCardPlayStore`) to the DOM
- * correctly, plus the mount-safety regression class this repo has shipped before
- * (`hud/setup/SetupStaging.test.tsx`'s own header: a `?? []`-style selector minting a fresh array
- * every `getSnapshot` while a field is absent causes "Maximum update depth exceeded" the moment a
- * component reading it is mounted unconditionally — which `<EventCardTray>` now is, by
- * `HudOverlay.tsx`).
- *
- * Uses `react-dom/client` + `react`'s own `act` directly (no testing-library — not a repo
- * dependency), mirroring `RetreatPicker.test.tsx`/`CommandsArea.test.tsx`/`SetupStaging.test.tsx`.
- */
+/** <EventCardTray> — the M2 tray shell. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -32,17 +20,27 @@ const CARD_IDS = [501, 502, 503, 504].map(cardId)
 function catalogWithEventCards() {
   return {
     units: {},
-    cards: Object.fromEntries(
-      CARD_IDS.map((id) => [id, { id, name: `Event Card ${id}` }]),
-    ),
+    cards: Object.fromEntries(CARD_IDS.map((id) => [id, { id, name: `Event Card ${id}` }])),
     cardBackArt: '',
     planetsMeta: {},
     resourceHeaders: { crystal: '', gas: '' },
     buildTracks: { terran: [], protoss: [], zerg: [] },
     raceBuildCosts: {
-      terran: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
-      protoss: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
-      zerg: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
+      terran: {
+        worker: { crystal: 0, gas: 0 },
+        transport: { crystal: 0, gas: 0 },
+        base: { crystal: 0, gas: 0 },
+      },
+      protoss: {
+        worker: { crystal: 0, gas: 0 },
+        transport: { crystal: 0, gas: 0 },
+        base: { crystal: 0, gas: 0 },
+      },
+      zerg: {
+        worker: { crystal: 0, gas: 0 },
+        transport: { crystal: 0, gas: 0 },
+        base: { crystal: 0, gas: 0 },
+      },
     },
     buildings: {},
     modules: {},
@@ -54,7 +52,14 @@ function regroupingWireView(): WirePlayerView {
     player: 'p1',
     state: {
       flow: {
-        stack: [{ '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] }],
+        stack: [
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
+        ],
       },
       players: [],
       routes: [],
@@ -67,7 +72,14 @@ function otherStepWireView(): WirePlayerView {
     player: 'p1',
     state: {
       flow: {
-        stack: [{ '@kind': 'RegroupingFrame', step: 'RETRIEVE_WORKERS', owesDiscard: [], pendingStrategyChoices: [] }],
+        stack: [
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'RETRIEVE_WORKERS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
+        ],
       },
       players: [],
       routes: [],
@@ -206,15 +218,11 @@ describe('<EventCardTray> — R3: click selects and enlarges; click again desele
   })
 
   it('clicking away does NOT deselect — only Cancel does (maintainer ruling)', () => {
-    // > **CORRECTION.** This asserted that a `pointerdown` on the body deselects, which is the
-    // > behaviour the maintainer reported as a defect: *"clicking anywhere outside of the button
-    // > area reverts it ... Only 'Cancel' in the button area should actually cancel it."* A tray
-    // > selection drives a targeting session whose targets are ON THE BOARD, so the click-away
-    // > cancelled the session on the very press that was meant to use it.
-    // >
-    // > Clicking the SAME card again still deselects (the row above this one), and Cancel still
-    // > clears through the same store write — so there are two deliberate ways out and no
-    // > accidental one.
+    // A tray selection drives a targeting session whose targets are ON THE BOARD, so the
+    // click-away cancelled the session on the very press that was meant to use it.
+    //
+    // Clicking the SAME card again still deselects, and Cancel still clears through the same
+    // store write — so there are two deliberate ways out and no accidental one.
     mount()
     act(() => {
       cardEls()[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -227,7 +235,7 @@ describe('<EventCardTray> — R3: click selects and enlarges; click again desele
   })
 })
 
-describe('<EventCardTray> — the tray\'s selection is independent of uiStore.selectedCardId (its own named test)', () => {
+describe("<EventCardTray> — the tray's selection is independent of uiStore.selectedCardId (its own named test)", () => {
   beforeEach(() => {
     goLive()
     useLiveStore.getState().setProjection(regroupingWireView(), {} as never)
@@ -291,8 +299,7 @@ describe('<EventCardTray> — hiding the cards', () => {
   })
 })
 
-// ── [Iteration 11, M4] The pending drawn card (Accelerated Progress, rulesEngine cf028d6) ─────
-// APPEND-ONLY section — nothing above this line is touched.
+// ── [, M4] The pending drawn card (Accelerated Progress, rulesEngine cf028d6) ──
 
 const DRAWN = cardId(599)
 

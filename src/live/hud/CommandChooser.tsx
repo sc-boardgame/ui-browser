@@ -67,7 +67,15 @@ const ORDERS: { type: PlaceOrder['type']; name: string; token?: OrderTokenKind }
   { type: 'STAR', name: 'Star' },
 ]
 
-function OrderToken({ name, token, heroArt }: { name: string; token?: OrderTokenKind; heroArt?: string }) {
+function OrderToken({
+  name,
+  token,
+  heroArt,
+}: {
+  name: string
+  token?: OrderTokenKind
+  heroArt?: string
+}) {
   return (
     <>
       {token ? (
@@ -77,7 +85,10 @@ function OrderToken({ name, token, heroArt }: { name: string; token?: OrderToken
         />
       ) : (
         <svg className="order-menu__token" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2L12 16.9 6.4 20l1.3-6.2L3 9.5l6.3-.7z" fill="currentColor" />
+          <path
+            d="M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2L12 16.9 6.4 20l1.3-6.2L3 9.5l6.3-.7z"
+            fill="currentColor"
+          />
         </svg>
       )}
       <span className="order-menu__name">{name}</span>
@@ -90,7 +101,8 @@ function OrderToken({ name, token, heroArt }: { name: string; token?: OrderToken
 function OrderMenu({ orders, request }: { orders: PlaceOrder[]; request: ChooserRequest }) {
   const close = useChooserStore((s) => s.close)
   const heroArt = useGameStore((s) => s.players.find((p) => p.id === s.localPlayerId)?.heroArt)
-  const offered = (type: string, special: boolean) => orders.find((o) => o.type === type && o.special === special)
+  const offered = (type: string, special: boolean) =>
+    orders.find((o) => o.type === type && o.special === special)
   const defend = request.extraRows?.find((r) => r.order === 'defend')
   return (
     <div className="order-menu">
@@ -170,7 +182,8 @@ export function CommandChooser() {
     if (!request || !el) return
     const place = () => {
       const { width, height } = el.getBoundingClientRect()
-      const fit = (want: number, size: number, room: number) => Math.max(EDGE, Math.min(want, room - size - EDGE))
+      const fit = (want: number, size: number, room: number) =>
+        Math.max(EDGE, Math.min(want, room - size - EDGE))
       setAt({
         left: fit(request.screenX + 12, width, window.innerWidth),
         top: fit(request.screenY + 12, height, window.innerHeight),
@@ -212,7 +225,11 @@ export function CommandChooser() {
       ) : (
         <div className="live-chooser__list">
           {request.candidates.map((cmd, i) => (
-            <ChooserRow key={`cmd-${i}`} className="live-chooser__row" onActivate={() => submitChosen(cmd)}>
+            <ChooserRow
+              key={`cmd-${i}`}
+              className="live-chooser__row"
+              onActivate={() => submitChosen(cmd)}
+            >
               {ROW_LABEL[cmd['@type']] ?? namePlayers(tidyConsoleLine(labelCommand(cmd, labelCtx)))}
             </ChooserRow>
           ))}

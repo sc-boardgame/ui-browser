@@ -1,54 +1,6 @@
 /**
- * tapActivation — the guard that stops ONE tap from both opening a popover and picking a row in it.
- *
- * ## The defect this exists for
- *
- * Reported from a real Android handset: *"when clicking on a planet to place a command, the command
- * selection dropdown immediately pops up and the same touch input for clicking a planet immediately
- * also selects a command from the dropdown."* iOS was unaffected.
- *
- * The map opens the chooser from a POINTERUP (`scene/map/Planet.tsx`'s click-vs-pan discrimination
- * needs the release before it can tell a tap from a drag), and `chooserStore` anchors the popover
- * at the release coordinates — so `CommandChooser`'s first row lands directly under the finger that
- * just lifted. A tap then continues past `pointerup` with the compatibility mouse events
- * (`mousedown`, `mouseup`, `click`), and the two engines pick that `click`'s target differently:
- *
- *  - **Blink (Android Chrome)** recognises the tap gesture *after* `pointerup` has been delivered,
- *    and runs a FRESH hit test at the tap point to choose the compatibility events' target. The
- *    pointerup handler has already mutated the DOM by then, so the hit test finds the row that was
- *    not there when the finger went down, and clicks it.
- *  - **WebKit (iOS)** derives the click from the element the touch STARTED on, which is still the
- *    canvas. The popover is never clicked — hence "this only happens on Android".
- *
- * Nothing about this is specific to planets: any surface this app opens under the pointer, from a
- * pointerup, is exposed to it. The guard is written as a reusable hook rather than a patch inside
- * `CommandChooser` for exactly that reason.
- *
- * ## The rule, and why it is not a timer
- *
- * The usual industry answer is a "ghost click" time window (ignore clicks for ~300–500 ms after the
- * gesture). That is rejected here: it is a guess about human speed that swallows a genuinely fast
- * tap, and it goes wrong in the other direction on a slow frame. This guard uses the structural
- * difference instead, which needs no clock and cannot be raced:
- *
- *     a real activation of a row is preceded by that row's OWN `pointerdown`; a compatibility
- *     click synthesised for a tap that landed elsewhere is not.
- *
- * Compatibility mouse events never generate pointer events (Pointer Events §"Compatibility mapping
- * with mouse events" — the mapping is one-directional, or it would be circular), so the ghost click
- * arrives with `mousedown`/`mouseup` and no `pointerdown` at all. A real tap on the row, however
- * fast, always fires `pointerdown` on it first.
- *
- * Two escapes keep the rule from over-blocking, both load-bearing:
- *
- *  - **`detail === 0` always activates.** Keyboard activation of a `<button>` (Enter/Space) and any
- *    programmatic `.click()` dispatch a `click` with a zero click-count and no pointer events
- *    whatsoever. Without this the guard would make the chooser keyboard-inoperable — an
- *    accessibility regression traded for a touch fix, which is not a trade worth making.
- *  - **No Pointer Events support ⇒ no guard.** In an engine that only ever fires mouse events there
- *    is no `pointerdown` to wait for, so arming could never happen and every click would be
- *    rejected. Never pretend a capability, and never gate behaviour on one that is absent — the
- *    same rule `platform/mobilePwa.ts` and `platform/orientationLock.ts` already follow.
+ * tapActivation — the guard that stops ONE tap from both opening a popover and picking a row in
+ * it.
  */
 import { useCallback, useRef } from 'react'
 

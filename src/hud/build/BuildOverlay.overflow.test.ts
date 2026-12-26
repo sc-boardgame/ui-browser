@@ -1,32 +1,9 @@
 /**
- * [Iteration 13, M8 — docs .../iteration13/04-milestones.md §2 "M8" done-when 7, doc 03 §3]
- * *"The panel row is horizontally scrollable at 393px wide. You own the `touch-action: pan-x` on
- * any scroll container you create."*
+ * *"The panel row is horizontally scrollable at 393px wide.
  *
- * M8 kept the three build panels as three independent `position: fixed` boxes rather than folding
- * them into one flex row (doc 06 Q4 explicitly allows this, and `buildLayout.ts`'s header records
- * why it was necessary here). `buildLayout.test.ts` proves the consequence: with the shrink-to-fit
- * arithmetic in place the ROW itself never exceeds the viewport at any width ≥ 260px, so a
- * row-level horizontal scrollbar would have nothing to scroll.
- *
- * What genuinely overflows on a portrait phone is one level down — the Inventory's tile grids.
- * At `--ui-scale: 0.5` the Inventory panel's content box is ≈86px wide, which holds the 78px unit
- * track but not the 150px buildings track or the 100px technology-card track. Doc 03 §3's own
- * table names this row exactly (*"Inventory tile grid | grid of ~300px-min ModelTiles |
- * `overflow: auto` inside the panel + a scaled tile min-width"*), and doc 03's policy is
- * unambiguous about what must happen there: **scroll on the axis that overflows, never clip**.
- *
- * This file pins that, the same way `BuildOverlay.tileOverflow.test.ts` pins the no-overlap chain
- * and for the same reason: `BuildOverlay.css` is not processed by vitest's `environment: 'node'`,
- * and jsdom performs no layout, so the only way to assert a CSS mechanism in this repo is to read
- * the shipped stylesheet text. See that file's header for the full argument.
- *
- * The `touch-action` assertions are the load-bearing half. `src/index.css` sets
- * `#app-root { touch-action: none }` (hazard H2), which suppresses the browser's own panning for
- * every descendant that does not opt back in — so a scroll container with no `touch-action` is a
- * container that scrolls with a mouse and is dead under a finger. That failure is invisible to
- * jsdom (hazard H12) and invisible to a desktop screenshot, which is precisely why it is pinned
- * here rather than left to M12's device pass.
+ * `buildLayout.test.ts` proves the consequence: with the shrink-to-fit arithmetic in place the
+ * ROW itself never exceeds the viewport at any width ≥ 260px, so a row-level horizontal
+ * scrollbar would have nothing to scroll.
  */
 import { describe, expect, it } from 'vitest'
 import { cssRule, readCss } from '../common/cssTestkit'
@@ -37,55 +14,55 @@ const ruleBody = (selector: string) => cssRule(css, selector)
 
 /** Every scroll container M8 gave a horizontal axis to, and therefore owns the `touch-action` of. */
 /**
- * > **CORRECTION (maintainer: "instead of having each individual section — Buildings, Modules,
- * > Base — scrollable, only make the entire Build page scrollable").** This list held the two
- * > containers M8 created, `.build-modal__unit-grid` and `.build-modal__roster`. Neither scrolls
- * > any more: the Buildings/Modules/Base page stacked three of them in a panel ~86px wide, each
- * > showing a sliver of its own list while the page itself could not move.
- * >
- * > **The M8 guarantee this file exists for is unchanged — it MOVED.** Doc 03 §3's policy is
- * > "scroll on the axis that overflows, never clip", and the axis that overflows is still both,
- * > and it is still never clipped. What changed is which element answers for it, so the list is one
- * > entry and the rows below read exactly as they did. The sections' own non-scrolling is asserted
- * > separately, because "the page region scrolls" and "nothing inside it does" can fail
- * > independently and only the pair is the fix.
- * >
- * > **Second correction, same task:** the entry was briefly `.build-modal` — the whole panel — which
- * > scrolled the titles, the page arrows and the Next-step button away with the content
- * > (*"the headlines should remain fixed. Same for the 'Next step' and the page cycle arrows"*).
- * > Chrome stays put by living OUTSIDE the scroller, so the scroller is the element that wraps the
- * > pages and nothing else.
+ * Neither scrolls any more: the Buildings/Modules/Base page stacked three of them in a panel
+ * ~86px wide, each showing a sliver of its own list while the page itself could not move.
+ *
+ * Doc 03 §3's policy is "scroll on the axis that overflows, never clip", and the axis that
+ * overflows is still both, and it is still never clipped.
  */
 const M8_SCROLL_CONTAINERS = ['.build-modal__page-scroll']
 
 /** The sections that must NOT own a scroll of their own any more. */
-const NON_SCROLLING_SECTIONS = ['.build-modal__unit-grid', '.build-modal__roster', '.build-modal__units']
+const NON_SCROLLING_SECTIONS = [
+  '.build-modal__unit-grid',
+  '.build-modal__roster',
+  '.build-modal__units',
+]
 
 describe('BuildOverlay.css — the Inventory scrolls horizontally instead of clipping (M8 done-when 7)', () => {
-  it.each(M8_SCROLL_CONTAINERS)('%s scrolls on BOTH axes rather than clipping either', (selector) => {
-    const body = ruleBody(selector)
-    expect(body).toMatch(/overflow-x:\s*auto/)
-    expect(body).toMatch(/overflow-y:\s*auto/)
-    // Never `hidden`: doc 03 §3's policy is "scroll on the axis that overflows, never clip".
-    expect(body).not.toMatch(/overflow(-[xy])?:\s*hidden/)
-  })
+  it.each(M8_SCROLL_CONTAINERS)(
+    '%s scrolls on BOTH axes rather than clipping either',
+    (selector) => {
+      const body = ruleBody(selector)
+      expect(body).toMatch(/overflow-x:\s*auto/)
+      expect(body).toMatch(/overflow-y:\s*auto/)
+      expect(body).not.toMatch(/overflow(-[xy])?:\s*hidden/)
+    },
+  )
 
-  it.each(NON_SCROLLING_SECTIONS)('%s does NOT scroll on its own — it grows and the panel scrolls', (selector) => {
-    const body = ruleBody(selector)
-    expect(body, `${selector} still owns a scroll`).not.toMatch(/overflow(-[xy])?:\s*(auto|scroll)/)
-    // …and it must not stretch to the panel's height either, or it would be a sliver again with
-    // nothing to hand upward. `flex: 0 0 auto` is what makes it size to its content.
-    expect(body, `${selector} still competes for the panel's height`).toMatch(/flex:\s*0 0 auto/)
-  })
+  it.each(NON_SCROLLING_SECTIONS)(
+    '%s does NOT scroll on its own — it grows and the panel scrolls',
+    (selector) => {
+      const body = ruleBody(selector)
+      expect(body, `${selector} still owns a scroll`).not.toMatch(
+        /overflow(-[xy])?:\s*(auto|scroll)/,
+      )
+      // …and it must not stretch to the panel's height either, or it would be a sliver again with
+      // nothing to hand upward. `flex: 0 0 auto` is what makes it size to its content.
+      expect(body, `${selector} still competes for the panel's height`).toMatch(/flex:\s*0 0 auto/)
+    },
+  )
 
   it.each(M8_SCROLL_CONTAINERS)('%s declares a touch-action that permits both pans', (selector) => {
     const body = ruleBody(selector)
     const m = /touch-action:\s*([a-z- ]+);/.exec(body)
-    expect(m, `${selector} has no touch-action — #app-root's own \`none\` would kill the swipe`).not.toBeNull()
+    expect(
+      m,
+      `${selector} has no touch-action — #app-root's own \`none\` would kill the swipe`,
+    ).not.toBeNull()
     const value = m![1].trim()
     expect(value).toContain('pan-x')
     expect(value).toContain('pan-y')
-    // `none` here would be the H2 bug restated inside the panel.
     expect(value).not.toBe('none')
   })
 
@@ -93,13 +70,9 @@ describe('BuildOverlay.css — the Inventory scrolls horizontally instead of cli
     expect(ruleBody('.build-model-tile')).toMatch(/touch-action:\s*none/)
   })
 
-  // [live device defect — "in the inventory on the technology page, scrolling is very difficult:
-  // if the swipe starts on a card, drag and drop is automatically activated"] The technology page's
-  // tile, and ONLY it, relaxes the rule above so a finger can scroll that page; its drag waits for
-  // a hold and then a move instead (`useHoldToDragPress`, wired in `TechnologyTile` alone). Scoped
-  // to `--card` by maintainer instruction rather than generalised to every Inventory tile — the
-  // full argument, and the three facts that have to move together, are in `touchAction.test.ts`'s
-  // own exception block.
+  // The technology page's tile, and ONLY it, relaxes the rule above so a finger can scroll that
+  // page; its drag waits for a hold and then a move instead (`useHoldToDragPress`, wired in
+  // `TechnologyTile` alone).
   it('…except the technology card, which relaxes it so that page can be scrolled by finger', () => {
     expect(ruleBody('.build-model-tile.build-model-tile--card')).toMatch(/touch-action:\s*auto/)
   })

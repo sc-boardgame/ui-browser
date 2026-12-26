@@ -1,25 +1,10 @@
 /**
  * FactionPicker — the picker: one full-screen surface that carries a game from "which faction am
- * I?" (`CHOOSE_FACTIONS`, `SET-BG-020`) through, under Brood War, every Leadership-card choice
- * (`LEAD-BW-020`) — Stage I at Setup (`SET-BW-075`) and Stage II/III at Regrouping's own
- * `CHOOSE_LEADERSHIP_CARDS` step (`REGR-BW-107`), rounds later. Mounted UNCONDITIONALLY by
- * `HudOverlay` (the `BuildOverlay` discipline: a component that must OBSERVE a step transition
- * cannot be mounted behind that step); renders `null` unless `useFactionPickerActive()` is true
- * (live mode AND a `SetupFrame` at or before the Stage I choice, or an open roster on whichever
- * frame carries one, or a legal offer — see that hook). Re-enables `pointer-events: auto` on
- * ITSELF (hookup guide §1.1), never on `.hud-overlay`. Not dismissible — no close affordance, by
- * design: it disappears on its own the moment the step advances past what it owns.
- *
- * **The name is historical.** It is the faction picker AND the Leadership picker; `pickerMode`
- * decides which of the two surfaces is on screen, and an open roster is what says "leadership" —
- * so the surface reaches the player during Regrouping just as it does during Setup.
- *
- * This component only COMPOSES: it reads the stores through narrow selectors and live hooks,
- * reconstructs the ui `PlayerView` shape `factionCardModels` wants, picks the surface with
- * `factionPickerFlow.ts`'s `pickerMode`, and hands each surface the two gestures that reach the
- * wire (`handleFactionCardClick`, `handleLeadershipCardCommit` — `live/liveGestures.ts`). Every
- * decision lives in the pure modules beside it: `factionPickerModel.ts`, `factionPickerFlow.ts`,
- * `leadershipDeckModel.ts`, `leadershipChoiceModel.ts`.
+ * I?" Mounted UNCONDITIONALLY by `HudOverlay` (the `BuildOverlay` discipline: a component that
+ * must OBSERVE a step transition cannot be mounted behind that step); renders `null` unless
+ * `useFactionPickerActive` is true (live mode AND a `SetupFrame` at or before the Stage I
+ * choice, or an open roster on whichever frame carries one, or a legal offer — see that hook).
+ * Re-enables `pointer-events: auto` on ITSELF, never on `.hud-overlay`.
  */
 import { useMemo } from 'react'
 import { useGameStore } from '../../state/gameStore'
@@ -64,10 +49,8 @@ export function FactionPicker() {
   const choosable = useChoosableFactions()
 
   // `factionCardModels` takes the whole ui `PlayerView` shape but reads only `players` —
-  // reassembled here from gameStore's own narrow selectors (hookup guide §1.2's "read via narrow
-  // selectors" rule) rather than widening the model function's signature for one field.
-  // `localPlayerId` falls back to an empty `PlayerId` before the first live seed lands;
-  // `factionCardModels` never reads it, so this placeholder never reaches a rendered fact.
+  // reassembled here from gameStore's own narrow selectors rather than widening the model
+  // function's signature for one field.
   const view: PlayerView = useMemo(
     () => ({
       phase,
@@ -110,8 +93,6 @@ export function FactionPicker() {
             catalog={catalog}
             broodWar={broodWar}
             localPlayerId={me}
-            // Decision D1: "is it my turn at all" is answered by ANY legal ChooseFaction existing —
-            // the same presence-only signal `choosable` itself is built from.
             myTurn={choosable.size > 0}
             onChoose={handleFactionCardClick}
           />

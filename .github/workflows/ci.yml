@@ -141,6 +141,9 @@ jobs:
       - name: Lint
         run: npm --prefix ui-browser run lint
 
+      - name: Formatting
+        run: npm --prefix ui-browser run format:check
+
       - name: Test
         run: |
           set -euo pipefail

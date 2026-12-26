@@ -1,20 +1,5 @@
 // @vitest-environment jsdom
-/**
- * CombatSkirmishClickTargets.test.tsx — milestone **F.5** (Iteration 8 wave 2, doc 09 §3.5, doc 10
- * §2.1's F.5 row).
- *
- * No `@react-three/fiber` hook of its own (no `useFrame`/`useThree`), so — like
- * `CombatCardSlots.test.tsx`/`CombatSlotHighlights.test.tsx`/`CombatUnitSlots.test.tsx` — this mounts
- * through plain `react-dom` with no `<Canvas>` at all: unrecognized lowercase JSX tags become
- * ordinary DOM elements, array-valued props serialize as comma-joined attributes, and `onClick`
- * attaches as an ordinary DOM listener reachable via `dispatchEvent` (`CombatCardSlots.test.tsx`'s
- * established idiom for exactly this handler).
- *
- * Per the milestone brief: no partial mock of `combatSceneLayout` — every table here is the REAL
- * `combatSlots()` (imported unmocked), so a target's position/footprint is asserted against the
- * actual slot table, never a hand-typed literal. The store is the REAL `useCombatStore` too (not a
- * spy) — every resolve assertion drives the real `resolveSkirmish` action.
- */
+/** CombatSkirmishClickTargets.test.tsx — milestone **F.5**. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -30,10 +15,9 @@ import type {
   CombatSlotTable,
   CombatState,
 } from './combatTypes'
-// [Iteration 9, B.8] Own import block, own fixtures, own describe blocks below — APPEND-ONLY, per
-// this file's own established idiom (the F.5 sections above are untouched). No cross-file test
-// dependency: fixtures are reproduced locally rather than imported from `liveGestures.test.ts` or
-// `CombatDragContext.test.tsx`, mirroring both files' own "no cross-file test dependency" rule.
+// No cross-file test dependency: fixtures are reproduced locally rather than imported from
+// `liveGestures.test.ts` or `CombatDragContext.test.tsx`, mirroring both files' own "no
+// cross-file test dependency" rule.
 import { useConsoleStore } from '../../console/consoleStore'
 import { useLiveStore } from '../../live/liveStore'
 import { setLiveSession } from '../../live/sessionRegistry'
@@ -66,9 +50,8 @@ function state(overrides: Partial<CombatState> = {}): CombatState {
     open: true,
     attacker: ATTACKER,
     defender: DEFENDER,
-    // Matches EXAMPLE_BATTLE's convention (F.3): the viewer is the DEFENDER, so the ATTACKER — who
-    // acts alone in RESOLVE_SKIRMISHES — sits on screen LEFT ('opponent'). This is the harder of the
-    // two arrangements to get right (README D3) and the one worth exercising by default.
+    // This is the harder of the two arrangements to get right and the one worth exercising by
+    // default.
     viewer: DEFENDER,
     step: 'RESOLVE_SKIRMISHES',
     skirmishes: [skirmish(), skirmish(), skirmish()],
@@ -180,17 +163,10 @@ describe('gate: renders ONLY during RESOLVE_SKIRMISHES, and only for the acting 
   })
 
   it('renders nothing for a spectator viewer, even though actingSide itself still resolves (interaction-gating pass)', () => {
-    // `actingSide` never returns null for a real attacker/defender pair — `viewerBattleSide` degrades
-    // to ATTACKER-on-the-right for a spectator (doc 06 §2), so `actingSide(s)` here is `'viewer'`
-    // (RESOLVE_SKIRMISHES's `actingBattleSide` is unconditionally ATTACKER, and the spectator rule
-    // puts that ATTACKER on the screen-right/`'viewer'` key). That is NOT the same question as
-    // "may this spectator click a target": `canAct` now
-    // refuses a spectator outright (`isSpectator`, `state/combatModel.ts`) before its old
-    // hot-seat/viewer shortcut is even consulted — this file's own `showTargets` gate
-    // (`canAct(combat, acting)`) was ALREADY the one call site that needed no change here; fixing
-    // `canAct` once fixed this component for free. Before that fix this test only asserted
-    // "does not throw" (a real gap: a spectator could click-resolve a row) — this is the corrected
-    // assertion.
+    // `actingSide` never returns null for a real attacker/defender pair — `viewerBattleSide`
+    // degrades to ATTACKER-on-the-right for a spectator, so `actingSide(s)` here is `'viewer'`
+    // (RESOLVE_SKIRMISHES's `actingBattleSide` is unconditionally ATTACKER, and the spectator
+    // rule puts that ATTACKER on the screen-right/`'viewer'` key).
     const s = state({ viewer: 'p-nobody', attacker: ATTACKER, defender: DEFENDER })
     act(() => useCombatStore.setState(s))
     mount(tableFor(s))
@@ -281,7 +257,7 @@ describe('clicking resolves — the real store, the real action, nothing more', 
     act(() => first.el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
 
     const after = useCombatStore.getState()
-    expect(after.step).toBe('RESOLVE_SKIRMISHES') // unchanged — no auto-advance, doc 09 §3.5
+    expect(after.step).toBe('RESOLVE_SKIRMISHES')
     expect(after.units.a0).toBeDefined() // no destruction
     expect(after.units.d0).toBeDefined()
     expect(after.skirmishes[0].attackerUnit).toBe('a0') // no winner computed / unit removed
@@ -310,9 +286,6 @@ describe('clicking resolves — the real store, the real action, nothing more', 
     })
     expect(useCombatStore.getState().resolvedRows).toEqual([0])
 
-    // The exact action the click handler invokes: calling it again directly on an already-resolved
-    // row is a referentially-unchanged no-op (F.2's own contract, re-verified through this
-    // component's own dependency on it).
     const before = useCombatStore.getState()
     useCombatStore.getState().resolveSkirmish(0)
     expect(useCombatStore.getState()).toBe(before)
@@ -357,7 +330,7 @@ describe('clicking resolves — the real store, the real action, nothing more', 
   })
 })
 
-describe('whose-turn is correct despite STALE `awaiting` — the milestone\'s live negative control', () => {
+describe("whose-turn is correct despite STALE `awaiting` — the milestone's live negative control", () => {
   it('the attacker can still act with `awaiting` deliberately set to the WRONG side', () => {
     // Doc 09 §1.2: `awaiting` is stale throughout RESOLVE_SKIRMISHES — it names whichever side
     // placed cards second in step 6, never the attacker. A naive `state.awaiting === viewerSide`
@@ -398,13 +371,11 @@ describe('the hot-seat seam, flipped (doc 09 §4.3 item 1 — pre-tested here)',
       return { ...actual, COMBAT_HOTSEAT: false }
     })
 
-    const { useCombatStore: freshStore, EMPTY_COMBAT_STATE: freshEmpty } = await import(
-      '../../state/combatStore'
-    )
+    const { useCombatStore: freshStore, EMPTY_COMBAT_STATE: freshEmpty } =
+      await import('../../state/combatStore')
     const { combatSlots: freshCombatSlots } = await import('./combatSceneLayout')
-    const { CombatSkirmishClickTargets: FreshComponent } = await import(
-      './CombatSkirmishClickTargets'
-    )
+    const { CombatSkirmishClickTargets: FreshComponent } =
+      await import('./CombatSkirmishClickTargets')
 
     const s: CombatState = {
       ...freshEmpty,
@@ -417,7 +388,10 @@ describe('the hot-seat seam, flipped (doc 09 §4.3 item 1 — pre-tested here)',
     }
     act(() => freshStore.setState(s))
 
-    const freshTable = freshCombatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
+    const freshTable = freshCombatSlots(
+      { rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } },
+      ROOMY,
+    )
     act(() => {
       root = createRoot(container)
       root.render(<FreshComponent table={freshTable} />)
@@ -433,13 +407,11 @@ describe('the hot-seat seam, flipped (doc 09 §4.3 item 1 — pre-tested here)',
       return { ...actual, COMBAT_HOTSEAT: false }
     })
 
-    const { useCombatStore: freshStore, EMPTY_COMBAT_STATE: freshEmpty } = await import(
-      '../../state/combatStore'
-    )
+    const { useCombatStore: freshStore, EMPTY_COMBAT_STATE: freshEmpty } =
+      await import('../../state/combatStore')
     const { combatSlots: freshCombatSlots } = await import('./combatSceneLayout')
-    const { CombatSkirmishClickTargets: FreshComponent } = await import(
-      './CombatSkirmishClickTargets'
-    )
+    const { CombatSkirmishClickTargets: FreshComponent } =
+      await import('./CombatSkirmishClickTargets')
 
     const s: CombatState = {
       ...freshEmpty,
@@ -452,7 +424,10 @@ describe('the hot-seat seam, flipped (doc 09 §4.3 item 1 — pre-tested here)',
     }
     act(() => freshStore.setState(s))
 
-    const freshTable = freshCombatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
+    const freshTable = freshCombatSlots(
+      { rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } },
+      ROOMY,
+    )
     act(() => {
       root = createRoot(container)
       root.render(<FreshComponent table={freshTable} />)
@@ -462,20 +437,16 @@ describe('the hot-seat seam, flipped (doc 09 §4.3 item 1 — pre-tested here)',
   })
 })
 
-// =================================================================================================
-// Iteration 9, milestone B.8 (doc 01 §C.5, doc 02 §4.1) — live mode.
-//
-// APPEND-ONLY section, per this file's own established idiom above — nothing above this line is
-// touched. Every fixture below is reproduced locally rather than imported from `liveGestures.test.ts`
-// or `CombatDragContext.test.tsx` (both files' own "no cross-file test dependency" rule).
-// `matchResolveSkirmish` (`commandBridge.ts`) is a plain `(@type, skirmishIndex)` filter over `legal`
-// with no `player`/`index`/`wireView` dependency, so seeding `useLiveStore.legal` directly — with no
-// `setProjection`, no `ProjectionIndex` — is enough to drive both `combatAcceptsResolveSkirmish` and
-// `submitCombatResolveSkirmish` for real.
-// =================================================================================================
+// Every fixture below is reproduced locally rather than imported from `liveGestures.test.ts` or
+// `CombatDragContext.test.tsx` (both files' own "no cross-file test dependency" rule).
 
 function resolveCmd(skirmishIndex: number): Command {
-  return { '@type': 'ResolveSkirmish', player: ATTACKER, order: 'o1', skirmishIndex } as unknown as Command
+  return {
+    '@type': 'ResolveSkirmish',
+    player: ATTACKER,
+    order: 'o1',
+    skirmishIndex,
+  } as unknown as Command
 }
 
 /** A session that records every submit and answers ok — this file's own local copy of
@@ -485,8 +456,11 @@ function recordingSession() {
   return { session: { submit } as never, submit }
 }
 
-/** All eight `combatStore` mutating actions, spied WITHOUT wrapping — B.8's own acceptance line
- *  ("calls no store action"), the identical shape `CombatDragContext.test.tsx`'s B.2 section uses. */
+/**
+ * All eight `combatStore` mutating actions, spied WITHOUT wrapping — B.8's own acceptance line
+ * ("calls no store action"), the identical shape `CombatDragContext.test.tsx`'s B.2 section
+ * uses.
+ */
 function spyOnAllEightCombatStoreActions(): ReturnType<typeof vi.spyOn>[] {
   const s = useCombatStore.getState()
   return (
@@ -523,9 +497,6 @@ describe('B.8 — live mode: which rows are clickable comes from `legal`, never 
   })
 
   it('a row still offered by the server renders a target even though the LOCAL projection already marks it resolved', () => {
-    // The point of this test: a naive port of F.5's own gate would read `combat.resolvedRows` and
-    // hide row 1 here. The server disagrees (still offers `ResolveSkirmish` for it), and the server
-    // must win — doc 01 §C.5's whole instruction for this milestone.
     const s = state({ resolvedRows: [1] })
     act(() => useCombatStore.setState(s))
     seedLive([resolveCmd(0), resolveCmd(1)])
@@ -541,16 +512,19 @@ describe('B.8 — live mode: which rows are clickable comes from `legal`, never 
     expect(meshes()).toHaveLength(1)
   })
 
-  it('a pending resolution decision blocks EVERY row at once, not just the one being resolved — ' +
-    're-verified directly against LegalCommandGenerator.legalResolveSkirmishes (:1470-1486, returns ' +
-    'List.of() the instant resolvingSkirmish().isPresent()) and BattleDecider.decideResolveSkirmish ' +
-    '(:1188-1190, SkirmishResolutionPending) before writing this gate', () => {
-    const s = state()
-    act(() => useCombatStore.setState(s))
-    seedLive([]) // the server's own answer while a decision is pending: no ResolveSkirmish at all
-    mount(tableFor(s))
-    expect(meshes()).toHaveLength(0)
-  })
+  it(
+    'a pending resolution decision blocks EVERY row at once, not just the one being resolved — ' +
+      're-verified directly against LegalCommandGenerator.legalResolveSkirmishes (:1470-1486, returns ' +
+      'List.of() the instant resolvingSkirmish().isPresent()) and BattleDecider.decideResolveSkirmish ' +
+      '(:1188-1190, SkirmishResolutionPending) before writing this gate',
+    () => {
+      const s = state()
+      act(() => useCombatStore.setState(s))
+      seedLive([]) // the server's own answer while a decision is pending: no ResolveSkirmish at all
+      mount(tableFor(s))
+      expect(meshes()).toHaveLength(0)
+    },
+  )
 
   it('a spectator still sees no targets live — canAct/isSpectator gates first, unaffected by the live branch', () => {
     const s = state({ viewer: 'p-nobody', attacker: ATTACKER, defender: DEFENDER })

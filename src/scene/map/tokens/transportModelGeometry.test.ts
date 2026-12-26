@@ -24,7 +24,7 @@ describe('transportModelTransform', () => {
     expect(worldMinY).toBeCloseTo(0)
   })
 
-  it('normalizes an off-center coin-like footprint correctly (matches coin8.obj\'s real shape)', () => {
+  it("normalizes an off-center coin-like footprint correctly (matches coin8.obj's real shape)", () => {
     // Approximates coin8.obj: a unit-radius disc (x,z in [-1,1]) thin along y, not centered
     // at the world origin.
     const bounds: Bounds = { min: { x: 9, y: -0.06, z: -51 }, max: { x: 11, y: 0.04, z: -49 } }

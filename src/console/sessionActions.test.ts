@@ -98,7 +98,12 @@ function makeFakes(
   state.session = new GameSession({
     baseUrl: 'http://fake',
     client: makeClient(null),
-    streamFactory: () => ({ start: () => {}, stop: () => {}, state: 'live' as const, lastSeq: undefined }),
+    streamFactory: () => ({
+      start: () => {},
+      stop: () => {},
+      state: 'live' as const,
+      lastSeq: undefined,
+    }),
   })
   return state
 }
@@ -147,7 +152,9 @@ describe('sessionActions.addSeat', () => {
     const f = makeFakes({ t1: 'player1', t2: 'player2' })
     const store = memoryStore()
     await addSeat(f.session, 't1', store)
-    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    useConsoleStore
+      .getState()
+      .appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
 
     await addSeat(f.session, 't2', store)
 
@@ -164,19 +171,22 @@ describe('sessionActions.addSeat', () => {
     expect(useConsoleStore.getState().notices.at(-1)).toMatch(/auth error/)
   })
 
-  it('reports "unreachable" — NOT "rejected" — when the server could not be reached at all, and '
-    + 'still surfaces a notice (never a silent failure)', async () => {
-    // The distinction is what stops restoreConnection from erasing a freshly-handed-off seat on a
-    // CORS failure or a pod restart. See sessionActions.restoreConnection below.
-    const f = makeFakes({ t1: 'player1' }, undefined, 't1')
-    await expect(addSeat(f.session, 't1')).resolves.toBe('unreachable')
-    // Every SeatOutcome branch pushes a notice via the same noticeForError/pushNotice call, so a
-    // rejected OR unreachable add-seat is always visible in the console's notices strip, never a
-    // silent no-op — this pins that for 'unreachable' specifically (the 'rejected' case is pinned
-    // by the "maps an unresolvable token..." test just above).
-    expect(useConsoleStore.getState().notices).toHaveLength(1)
-    expect(useConsoleStore.getState().notices.at(-1)).toBeTruthy()
-  })
+  it(
+    'reports "unreachable" — NOT "rejected" — when the server could not be reached at all, and ' +
+      'still surfaces a notice (never a silent failure)',
+    async () => {
+      // The distinction is what stops restoreConnection from erasing a freshly-handed-off seat on a
+      // CORS failure or a pod restart. See sessionActions.restoreConnection below.
+      const f = makeFakes({ t1: 'player1' }, undefined, 't1')
+      await expect(addSeat(f.session, 't1')).resolves.toBe('unreachable')
+      // Every SeatOutcome branch pushes a notice via the same noticeForError/pushNotice call, so a
+      // rejected OR unreachable add-seat is always visible in the console's notices strip, never a
+      // silent no-op — this pins that for 'unreachable' specifically (the 'rejected' case is pinned
+      // by the "maps an unresolvable token..." test just above).
+      expect(useConsoleStore.getState().notices).toHaveLength(1)
+      expect(useConsoleStore.getState().notices.at(-1)).toBeTruthy()
+    },
+  )
 })
 
 describe('sessionActions.switchSeat', () => {
@@ -184,7 +194,9 @@ describe('sessionActions.switchSeat', () => {
     const f = makeFakes({ t1: 'player1', t2: 'player2' })
     await addSeat(f.session, 't1')
     await addSeat(f.session, 't2')
-    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    useConsoleStore
+      .getState()
+      .appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
 
     await switchSeat(f.session, 'player2')
 
@@ -202,13 +214,9 @@ describe('sessionActions.switchSeat', () => {
 })
 
 // Bug #2 (Log tab incomplete across seat switches): the OLD design reloaded the feed from the
-// newly-active seat's own per-seat `session.eventLog()` on every switch — correct for "don't go
+// newly-active seat's own per-seat `session.eventLog` on every switch — correct for "don't go
 // blank" but wrong for completeness, since a seat's per-seat log is gappy (its stream is stopped
-// while another seat is active). The CORRECT semantics: `eventTail` is a single, monotonic,
-// seq-deduped accumulation of every event delivered on ANY seat's stream for this connection; a
-// seat switch must not clear or reload it. This block replaces the old
-// "restores per-seat history on switch back" test (which asserted the now-wrong reload behavior)
-// with the accumulate-across-switches behavior the console actually needs.
+// while another seat is active).
 describe('sessionActions.switchSeat — accumulating feed across seat switches (bug #2)', () => {
   /** A session whose fake stream lets the test push events into whichever seat is active, so a
    *  per-seat `EventLog` actually accumulates (the static stub in makeFakes never delivers any). */
@@ -249,7 +257,7 @@ describe('sessionActions.switchSeat — accumulating feed across seat switches (
     return { session, streamOpts: () => cap.opts }
   }
 
-  it('keeps events from a previous seat in the feed after switching away, then appends the new seat\'s own events (no gaps)', async () => {
+  it("keeps events from a previous seat in the feed after switching away, then appends the new seat's own events (no gaps)", async () => {
     const { session, streamOpts } = makeCapturing({ t1: 'player1', t2: 'player2' })
     wireSession(session) // eventTail is populated via the onEvent wiring, same as the real app
     await addSeat(session, 't1') // player1 active; its stream captured
@@ -302,7 +310,9 @@ describe('sessionActions.resync', () => {
   it('re-bootstraps, forces a fresh view, but leaves the accumulating feed untouched (bug #2)', async () => {
     const f = makeFakes({ t1: 'player1' })
     await addSeat(f.session, 't1')
-    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    useConsoleStore
+      .getState()
+      .appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
 
     await resync(f.session)
 
@@ -316,60 +326,72 @@ describe('sessionActions.resync', () => {
 // seat/hotseat — restoreConnection is what replays a saved ConsoleConnection back onto it (called
 // once from ConsoleProvider on mount).
 describe('sessionActions.restoreConnection', () => {
-  it('re-adds every saved seat, restores the saved activeSeat (even if it differs from the '
-    + 'auto-activated first seat), restores hotseat, and syncs open into the store', async () => {
-    const f = makeFakes({ t1: 'player1', t2: 'player2' })
-    const store = memoryStore()
-    const conn: ConsoleConnection = {
-      baseUrl: 'http://fake',
-      seats: [{ token: 't1', player: 'player1' }, { token: 't2', player: 'player2' }],
-      activeSeat: 'player2', // NOT the first-added seat — must trigger an explicit switch
-      hotseat: true,
-      open: true,
-    }
+  it(
+    're-adds every saved seat, restores the saved activeSeat (even if it differs from the ' +
+      'auto-activated first seat), restores hotseat, and syncs open into the store',
+    async () => {
+      const f = makeFakes({ t1: 'player1', t2: 'player2' })
+      const store = memoryStore()
+      const conn: ConsoleConnection = {
+        baseUrl: 'http://fake',
+        seats: [
+          { token: 't1', player: 'player1' },
+          { token: 't2', player: 'player2' },
+        ],
+        activeSeat: 'player2', // NOT the first-added seat — must trigger an explicit switch
+        hotseat: true,
+        open: true,
+      }
 
-    await restoreConnection(f.session, conn, store)
+      await restoreConnection(f.session, conn, store)
 
-    const s = useConsoleStore.getState()
-    expect(s.seats).toEqual(['player1', 'player2']) // both seats added
-    expect(f.session.activeSeat).toBe('player2') // saved active seat restored on the session
-    expect(s.activeSeat).toBe('player2') // ...and mirrored to the store
-    expect(f.session.hotseatEnabled).toBe(true)
-    expect(s.hotseat).toBe(true)
-    expect(s.open).toBe(true) // open synced into the store
+      const s = useConsoleStore.getState()
+      expect(s.seats).toEqual(['player1', 'player2']) // both seats added
+      expect(f.session.activeSeat).toBe('player2') // saved active seat restored on the session
+      expect(s.activeSeat).toBe('player2') // ...and mirrored to the store
+      expect(f.session.hotseatEnabled).toBe(true)
+      expect(s.hotseat).toBe(true)
+      expect(s.open).toBe(true) // open synced into the store
 
-    const raw = store.getItem('sc-console:connection')
-    const parsed = JSON.parse(raw!)
-    expect(parsed.seats).toEqual([
-      { token: 't1', player: 'player1' },
-      { token: 't2', player: 'player2' },
-    ])
-    expect(parsed.activeSeat).toBe('player2')
-    expect(parsed.hotseat).toBe(true)
-  })
+      const raw = store.getItem('sc-console:connection')
+      const parsed = JSON.parse(raw!)
+      expect(parsed.seats).toEqual([
+        { token: 't1', player: 'player1' },
+        { token: 't2', player: 'player2' },
+      ])
+      expect(parsed.activeSeat).toBe('player2')
+      expect(parsed.hotseat).toBe(true)
+    },
+  )
 
-  it('drops a seat token that no longer resolves, surfaces a notice, and still restores the '
-    + 'other seat instead of throwing or aborting', async () => {
-    // t2 fails to resolve (server restarted / token rotated) regardless of the tokenToPlayer map.
-    const f = makeFakes({ t1: 'player1', t2: 'player2' }, 't2')
-    const store = memoryStore()
-    const conn: ConsoleConnection = {
-      baseUrl: 'http://fake',
-      seats: [{ token: 't1', player: 'player1' }, { token: 't2', player: 'player2' }],
-      activeSeat: 'player2', // also no longer resolvable — must be ignored, not crash the restore
-    }
+  it(
+    'drops a seat token that no longer resolves, surfaces a notice, and still restores the ' +
+      'other seat instead of throwing or aborting',
+    async () => {
+      // t2 fails to resolve (server restarted / token rotated) regardless of the tokenToPlayer map.
+      const f = makeFakes({ t1: 'player1', t2: 'player2' }, 't2')
+      const store = memoryStore()
+      const conn: ConsoleConnection = {
+        baseUrl: 'http://fake',
+        seats: [
+          { token: 't1', player: 'player1' },
+          { token: 't2', player: 'player2' },
+        ],
+        activeSeat: 'player2',
+      }
 
-    await expect(restoreConnection(f.session, conn, store)).resolves.toBe('connected')
+      await expect(restoreConnection(f.session, conn, store)).resolves.toBe('connected')
 
-    const s = useConsoleStore.getState()
-    expect(s.seats).toEqual(['player1']) // only the surviving seat
-    expect(s.activeSeat).toBe('player1') // falls back — player2 never became a real seat
-    expect(s.notices.some((n) => /auth error/.test(n))).toBe(true) // notice surfaced
+      const s = useConsoleStore.getState()
+      expect(s.seats).toEqual(['player1']) // only the surviving seat
+      expect(s.activeSeat).toBe('player1') // falls back — player2 never became a real seat
+      expect(s.notices.some((n) => /auth error/.test(n))).toBe(true) // notice surfaced
 
-    const raw = store.getItem('sc-console:connection')
-    const parsed = JSON.parse(raw!)
-    expect(parsed.seats).toEqual([{ token: 't1', player: 'player1' }]) // dropped from storage
-  })
+      const raw = store.getItem('sc-console:connection')
+      const parsed = JSON.parse(raw!)
+      expect(parsed.seats).toEqual([{ token: 't1', player: 'player1' }]) // dropped from storage
+    },
+  )
 
   it('KEEPS a seat whose server was merely unreachable — the token is the only way back', async () => {
     // The manager's /join handoff writes a seat and the page reloads straight into it, so the
@@ -390,14 +412,19 @@ describe('sessionActions.restoreConnection', () => {
     expect(JSON.parse(store.getItem('sc-console:connection')!).seats).toEqual([
       { token: 't1', player: 'player1' },
     ])
-    expect(useConsoleStore.getState().notices.some((n) => /cross-origin|not reachable/i.test(n))).toBe(true)
+    expect(
+      useConsoleStore.getState().notices.some((n) => /cross-origin|not reachable/i.test(n)),
+    ).toBe(true)
   })
 
   it('KEEPS a seat when the server answers 5xx, and reports it as unreachable', async () => {
     const f = makeFakes({ t1: 'player1' })
     f.session.addSeat = () => Promise.reject(new HttpStatusError(503, 'starting'))
     const store = memoryStore()
-    const conn: ConsoleConnection = { baseUrl: 'http://fake', seats: [{ token: 't1', player: 'player1' }] }
+    const conn: ConsoleConnection = {
+      baseUrl: 'http://fake',
+      seats: [{ token: 't1', player: 'player1' }],
+    }
     store.setItem('sc-console:connection', JSON.stringify(conn))
 
     await expect(restoreConnection(f.session, conn, store)).resolves.toBe('unreachable')

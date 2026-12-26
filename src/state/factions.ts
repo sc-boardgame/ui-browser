@@ -1,24 +1,9 @@
 /**
- * Single source of truth for FACTION identity — colors, race, and unit model urls keyed by
- * the six base-game leaders. We are moving player token/UI colors from SEAT-based
- * (`PlayerSummary.colorIndex`) to FACTION-based: two players controlling the same faction
- * (e.g. two Raynors in a larger game) should render the same color, and colors should stay
- * fixed to a faction rather than shifting with seating order.
- *
- * Faction identity is the LEADER SLUG derived from `PlayerSummary.heroArt` (e.g.
- * `/assets/heroes/arcturusmengsk.png` -> `arcturusmengsk`) — the same approach already used by
- * `scene/map/tokens/orderMarkerAssets.ts` (`orderMarkerLeaderSlug`), for the same reason: it is
- * the ONE field that reliably identifies "which of the six leaders" in BOTH mock and live mode.
- * `PlayerSummary.leader` is NOT usable for this — it's a human-readable display string in mock
- * mode (`'Arcturus Mengsk'`) and the raw wire `PlayerId` in live mode (e.g. `'raynor'`), neither
- * of which is a stable, consistently-formatted key across both modes. `heroArt` already uses the
- * exact `<leaderSlug>.png` naming convention in both (see `HERO_ART_BY_FACTION` in
- * `src/live/projection/projectView.ts` and the mock fixtures' `heroArt` values), so its basename
- * is a free, always-in-sync leader identifier.
- *
- * The six faction colors below are EXACTLY the six `PLAYER_COLORS` entries in `./palette.ts`
- * (referenced directly, not copied by hand) so the two palettes can never drift apart —
- * `factions.test.ts` asserts this with a set-equality check.
+ * Single source of truth for FACTION identity — colors, race, and unit model urls keyed by the
+ * six base-game leaders. We are moving player token/UI colors from SEAT-based
+ * (`PlayerSummary.colorIndex`) to FACTION-based: two players controlling the same faction (e.g.
+ * two Raynors in a larger game) should render the same color, and colors should stay fixed to a
+ * faction rather than shifting with seating order.
  */
 import type { Race } from '../engine/types'
 // Explicit `.ts` extension (allowed via `allowImportingTsExtensions` in tsconfig) — needed so this
@@ -57,18 +42,7 @@ export const FACTION_BY_SLUG: Record<LeaderSlug, Faction> = {
   tassadar: 'TASSADAR',
 }
 
-/**
- * [Iteration 7, Stream 0, doc 01 §4 Gap 4] The inverse of `FACTION_BY_SLUG` above — `Faction` ->
- * leader slug. This is the table `projectView.ts`'s `HERO_ART_BY_FACTION` used to build inline
- * (a `Faction` -> full URL map, the slug baked into each string) and `scripts/prep-assets.mjs`'s
- * new `PORTRAIT_FILES` both now read, so a faction's asset-directory slug is named in exactly ONE
- * place — portrait and hero art can never disagree about which leader a faction resolves to.
- *
- * Hand-typed (not `Object.fromEntries`-derived from `FACTION_BY_SLUG`) to match this file's own
- * established style for a small, fixed, six-entry table (see `FACTION_COLOR_BY_FACTION` below);
- * `factions.test.ts`'s own "no drift" check is what actually guarantees the two tables agree,
- * the same pattern that file already uses for `FACTION_COLOR_BY_FACTION`/`FACTION_COLOR_BY_SLUG`.
- */
+/** The inverse of `FACTION_BY_SLUG` above — `Faction` -> leader slug. */
 export const SLUG_BY_FACTION: Record<Faction, LeaderSlug> = {
   RAYNOR: 'jimraynor',
   MENGSK: 'arcturusmengsk',
@@ -147,29 +121,6 @@ export function factionColorFromHeroArt(heroArt: string | undefined): string {
 /**
  * A unit/card owner's colour **by FACTION**, with a race fallback — the combat viewport's colour
  * source, and the map's rule stated once so the two agree.
- *
- * ## Why this exists
- *
- * Reported from live play: *"Combat ui: the units are always blue and red and not in the colors of
- * the factions."* They were, and the two words are the whole diagnosis — red and blue are
- * `PLAYER_COLORS[0]` and `[1]`, i.e. the first two SEATS.
- *
- * The combat surfaces resolved colour through `palette.ts`'s `ownerColor(colorIndexById, …)`, which
- * keys on `PlayerSummary.colorIndex` — and `projectView` sets that to the player's **turn-order
- * position** (`colorIndex: i`), explicitly "stable across seats". So in any two-player game the
- * units were red and blue no matter who was playing whom. The MAP never had this problem because it
- * goes through `factionColorFromHeroArt` instead (`scene/map/ownerColor.ts`'s `makeOwnerVisuals`),
- * so the same unit was one colour on the board and another in combat.
- *
- * ## The fallback is deliberately NOT the faction default
- *
- * An owner absent from `players` cannot be attributed, and `factionColorFromHeroArt(undefined)`
- * answers with `DEFAULT_LEADER_SLUG`'s colour — which would paint every unattributable owner the
- * SAME colour, including both sides of a battle. `raceColor(race)` keeps them distinguishable and
- * is the degrade `ownerColor` already used, so nothing about the unknown-owner case changes.
- *
- * Curried over the player list so a caller resolves the map once per render rather than per unit,
- * matching `scene/map/ownerColor.ts`'s own `makeColorOf` shape.
  */
 export function makeFactionColorOf(
   players: readonly { id: string; heroArt?: string }[],
@@ -220,14 +171,18 @@ const DEFAULT_FACTION_COLOR = factionColorFromHeroArt(undefined)
 export function factionColorFromFaction(faction: string | null | undefined): string {
   if (!faction) return DEFAULT_FACTION_COLOR
   const key = faction.trim().toUpperCase()
-  return FACTION_NAME_SET.has(key) ? FACTION_COLOR_BY_FACTION[key as Faction] : DEFAULT_FACTION_COLOR
+  return FACTION_NAME_SET.has(key)
+    ? FACTION_COLOR_BY_FACTION[key as Faction]
+    : DEFAULT_FACTION_COLOR
 }
 
 /** Like `factionColorFromFaction` but returns `undefined` for an unrecognized/empty id instead
  *  of the Mengsk-red default — for callers (e.g. the console per-seat accent) that must NOT force
  *  a color when the id isn't a real faction (generic seat ids like `'player1'`), so a CSS
  *  `var(--console-accent, var(--faction-accent))` fallback can inherit the local faction color. */
-export function factionColorFromFactionOrUndefined(faction: string | null | undefined): string | undefined {
+export function factionColorFromFactionOrUndefined(
+  faction: string | null | undefined,
+): string | undefined {
   if (!faction) return undefined
   const key = faction.trim().toUpperCase()
   return FACTION_NAME_SET.has(key) ? FACTION_COLOR_BY_FACTION[key as Faction] : undefined

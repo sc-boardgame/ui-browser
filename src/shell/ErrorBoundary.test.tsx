@@ -35,7 +35,9 @@ describe('ErrorBoundary', () => {
         </>,
       ),
     )
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('The map could not be loaded')
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      'The map could not be loaded',
+    )
     expect(container.textContent).toContain('HUD')
   })
 

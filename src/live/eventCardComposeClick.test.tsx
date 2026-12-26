@@ -1,28 +1,16 @@
 // @vitest-environment jsdom
-/**
- * eventCardComposeClick.test.tsx — the M4b join, end to end (iteration 12, defect fix).
- *
- * M2 shipped `handleEventCardAreaClick` calling `submitEventCardOption` on the FIRST matching
- * click. M4 then gave Refinery Sabotage/Materials Shortage a non-null `compose`, and the two
- * contradicted: a composing card's board click either submitted a premature partial answer or (once
- * this fix's `activeEventCardTargets().compose` check was added) had to accumulate instead. This
- * file is the one test that exercises the REAL path end to end — a real `<AreaMarkers>` mesh
- * receiving a real `pointerdown`+`click` (hazard H1, no `.click()`-only gesture anywhere here).
- * `EventCardOptionsRow.compose.test.tsx` (M4's own test) already covers the Confirm row in
- * isolation by writing `picked` directly via `eventCardComposeStore.toggle` — explicitly standing in
- * for the map's own click handler, "owned by M2/out of this milestone's scope" by its own header.
- * This file is that missing half: the map click handler THIS milestone (M4b) rewrote, wired to the
- * same Confirm row, both mounted for real.
- *
- * Everything below reuses `AreaMarkers.eventCardTargeting.test.tsx`'s (M2) own scene-mounting
- * technique and `EventCardOptionsRow.compose.test.tsx`'s (M4) own hud-mounting technique — no new
- * mounting idiom is invented here.
- */
+/** eventCardComposeClick.test.tsx — the M4b join, end to end. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Command, EventCardDefJson, EventCardResolution, PlayerView as WirePlayerView, SubmitResult } from 'sc-console/core'
+import type {
+  Command,
+  EventCardDefJson,
+  EventCardResolution,
+  PlayerView as WirePlayerView,
+  SubmitResult,
+} from 'sc-console/core'
 import { planetId, cardId, type PlanetId } from '../engine/types'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
@@ -53,8 +41,10 @@ const SABOTAGE_DEF = {
   effects: [{ kind: 'DepleteAreas', maxAreas: 2, optional: true }],
 } as unknown as EventCardDefJson
 
-/** Refinery Bombardement — `DepleteAreas(maxAreas: 1, optional: false)`, the SHIPPED single-click
- *  target `compose: null` never touches — this milestone's anti-regression control. */
+/**
+ * Refinery Bombardement — `DepleteAreas(maxAreas: 1, optional: false)`, the SHIPPED single-click
+ * target `compose: null` never touches — this milestone's anti-regression control.
+ */
 const BOMBARDEMENT = 9
 const UI_BOMBARDEMENT = cardId(uiEventCardId(BOMBARDEMENT))
 const BOMBARDEMENT_DEF = {
@@ -63,9 +53,11 @@ const BOMBARDEMENT_DEF = {
   effects: [{ kind: 'DepleteAreas', maxAreas: 1, optional: false }],
 } as unknown as EventCardDefJson
 
-/** `torus` is one of `planetIdMap.ts`'s seven identity-spelled planets — engine and ui ids match,
- *  chosen (like the M2 test's `antiga_prime`) so the fixture proves nothing by accident, but here
- *  it's chosen for legibility since the translation itself is already M1/M2's own pinned property. */
+/**
+ * `torus` is one of `planetIdMap.ts`'s seven identity-spelled planets — engine and ui ids match,
+ * chosen so the fixture proves nothing by accident, but here it's chosen for legibility since
+ * the translation itself is already M1/M2's own pinned property.
+ */
 const ENGINE_PLANET = 'torus'
 const UI_PLANET: PlanetId = planetId('torus')
 
@@ -79,7 +71,12 @@ const AREA1 = { planet: ENGINE_PLANET, areaIndex: 1 }
 const AREA2 = { planet: ENGINE_PLANET, areaIndex: 2 }
 
 function playSabotage(resolution: EventCardResolution): Command {
-  return cmd({ '@type': 'PlayEventCard', player: 'p1', cards: [SABOTAGE], resolutions: [{ key: SABOTAGE, value: resolution }] })
+  return cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [SABOTAGE],
+    resolutions: [{ key: SABOTAGE, value: resolution }],
+  })
 }
 
 function playBombardement(resolution: EventCardResolution): Command {
@@ -96,7 +93,14 @@ function regroupingWireView(): WirePlayerView {
     player: 'p1',
     state: {
       flow: {
-        stack: [{ '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] }],
+        stack: [
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
+        ],
       },
       players: [],
       routes: [],
@@ -125,7 +129,10 @@ function index(): ProjectionIndex {
 function catalog() {
   return {
     units: {},
-    cards: { [UI_SABOTAGE]: { id: UI_SABOTAGE, name: 'Refinery Sabotage' }, [UI_BOMBARDEMENT]: { id: UI_BOMBARDEMENT, name: 'Refinery Bombardement' } },
+    cards: {
+      [UI_SABOTAGE]: { id: UI_SABOTAGE, name: 'Refinery Sabotage' },
+      [UI_BOMBARDEMENT]: { id: UI_BOMBARDEMENT, name: 'Refinery Bombardement' },
+    },
     cardBackArt: '',
     planetsMeta: {},
     resourceHeaders: { crystal: '', gas: '' },
@@ -143,11 +150,20 @@ let submit: ReturnType<typeof vi.fn>
 /** Live at Regrouping Step 8, `card` selected, `legal` seeded — the map AND the hud row both
  *  mounted, so a click on one and a press on the other share the SAME live state. */
 function goLive(card: number, def: EventCardDefJson, legal: Command[]): void {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().setProjection(regroupingWireView(), index())
   useLiveStore.getState().setLegal(legal, 1, 'p1')
   const ui = cardId(uiEventCardId(card))
-  useGameStore.setState((s) => ({ localPlayer: { ...s.localPlayer, eventCardsInHand: [ui] }, catalog: catalog() }))
+  useGameStore.setState((s) => ({
+    localPlayer: { ...s.localPlayer, eventCardsInHand: [ui] },
+    catalog: catalog(),
+  }))
   useEventCardPlayStore.setState({ selectedCardId: ui, trayHidden: false })
   submit = vi.fn(async (_c: unknown) => ({ ok: true, events: [] }) as unknown as SubmitResult)
   setLiveSession({
@@ -201,7 +217,7 @@ function meshForArea(areaIndex: number): Element {
   return found
 }
 
-/** A real press: `pointerdown` THEN `click` — hazard H1's own rule, never `.click()` alone. */
+/** A real press: `pointerdown` THEN `click` — hazard H1's own rule, never `.click` alone. */
 function press(el: Element): void {
   act(() => {
     el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
@@ -218,7 +234,13 @@ function confirmRow(): HTMLButtonElement | undefined {
 }
 
 function reset(): void {
-  useConsoleStore.setState({ activeSeat: null, mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: null,
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   useEventCardComposeStore.getState().clear()
@@ -279,14 +301,15 @@ describe('Refinery Sabotage (composing): the real map click accumulates, never s
       cards: unknown
       resolutions: { key: number; value: EventCardResolution }[]
     }
-    // The carrier `composePlanFor` built `confirm` over is `targetPlan`'s first target's command —
-    // here, `area0` (`07-implementation-seams.md` §3 step 5: any offered element for this card is
-    // equally valid since every field but `resolutions` is identical across them unbatched).
+    // The carrier `composePlanFor` built `confirm` over is `targetPlan`'s first target's command
+    // — here, `area0`.
     const carrier = area0 as unknown as { '@type': string; player: string; cards: unknown }
     expect(sent['@type']).toBe(carrier['@type'])
     expect(sent.player).toBe(carrier.player)
     expect(sent.cards).toBe(carrier.cards)
-    const value = sent.resolutions.find((e) => e.key === SABOTAGE)!.value as unknown as { areas: unknown[] }
+    const value = sent.resolutions.find((e) => e.key === SABOTAGE)!.value as unknown as {
+      areas: unknown[]
+    }
     // `toBe`, not `toEqual`: the SAME `AreaResourceCardId` objects the offered candidates already
     // carried (§2.1 — matched, never constructed), not a pair invented from the picked scalars.
     expect(value.areas[0]).toBe(AREA0)

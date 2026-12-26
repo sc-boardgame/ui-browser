@@ -1,18 +1,8 @@
 /**
  * assetBudgets.test.ts — the shipped-pixel budgets, checked against the REAL committed art.
- *
- * Two kinds of row, and the second is the one that matters:
- *
- *  1. The table's own arithmetic — family classification, longest-prefix wins, variant naming.
- *  2. **Every raster in `public/assets` is measured**, and each is asserted to be either within its
- *     budget already or to have one that is genuinely smaller. That is what turns "no visible
- *     quality loss" from a claim into a property: a budget is only ever allowed to be at least the
- *     device pixels its surface can show, and this file reads the actual files rather than a list
- *     someone maintained by hand.
- *
- * What no test here can do is look at a picture. The guarantee is arithmetic — the derived image
- * still supplies at least one source pixel per physical screen pixel at the surface's own maximum
- * size — not a perceptual judgement.
+ * 1. The table's own arithmetic — family classification, longest-prefix wins, variant naming.
+ * 2. **Every raster in `public/assets` is measured**, and each is asserted to be either within
+ *   its budget already or to have one that is genuinely smaller.
  */
 import { beforeAll, describe, expect, it } from 'vitest'
 import { readdirSync, statSync } from 'node:fs'
@@ -43,13 +33,6 @@ function walk(dir: string, out: string[] = []): string[] {
 /**
  * Measured with `sharp` — the same library `scripts/prep-derivatives.mjs` measures with, so this
  * file cannot disagree with the script about what a file's size is.
- *
- * A hand-rolled header parser was the first cut and it found the reason not to write one:
- * `portraits/jimraynor.jpg` is **a WebP file with a `.jpg` extension**. Browsers sniff by content
- * so it has always rendered, and sharp reads it correctly; a JPEG-only parser reported it as
- * unreadable. Recorded here rather than fixed — renaming it would touch every reference — and the
- * derived copy is re-encoded as a real JPEG on its way through the resize, since the encoder is
- * chosen by extension.
  */
 type Size = { width: number; height: number }
 const sizes = new Map<string, Size>()

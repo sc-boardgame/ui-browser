@@ -1,23 +1,15 @@
 // @vitest-environment jsdom
 /**
- * Component-level render test for `<CommandsArea>` (Iteration 6, M11, doc 07 §4(b); NARROWED by
- * the iteration6 integration fix — the two-surfaces defect, `commandsArea.ts`'s header
- * CORRECTION). Everything about WHICH commands appear and in which tier is pinned as PURE logic in
- * `../commandsArea.test.ts` and the submit-path bypass is pinned in `../liveGestures.test.ts`'s
- * `submitStrategyChoice` describe block — this file only checks that the bar's one remaining
- * Strategy-family row wires those pieces to the DOM correctly, plus the negative case the
- * integration fix exists to guarantee:
- *
- *  - `UseSpecializedStrategy` opens a small in-bar menu (never a popover, never the console) whose
- *    checkboxes come from the viewer's own discard/draw pile; Confirm submits the edited command
- *    EXACTLY ONCE; Cancel sends nothing at all.
- *  - `UseIndustrialStrategy`/`DeclineStrategyChoice` render NO row in this bar at all, even when
- *    legal — they moved to the overlay's Strategy page (doc 11 §2–§4). This is the DOM-level pin
- *    of the defect fix: before it, this same fixture rendered a plain `UseIndustrialStrategy` row
- *    that submitted its canonical payment verbatim, duplicating the overlay's own Pay button.
- *
- * Uses `react-dom/client` + `react`'s own `act` directly against a real `jsdom` DOM, mirroring
- * `hud/common/ConfirmModal.test.tsx` (no testing-library — not a repo dependency).
+ * Component-level render test for `<CommandsArea>`. Everything about WHICH commands appear and
+ * in which tier is pinned as PURE logic in `../commandsArea.test.ts` and the submit-path bypass
+ * is pinned in `../liveGestures.test.ts`'s `submitStrategyChoice` describe block — this file
+ * only checks that the bar's one remaining Strategy-family row wires those pieces to the DOM
+ * correctly, plus the negative case the integration fix exists to guarantee:
+ * - `UseSpecializedStrategy` opens a small in-bar menu (never a popover, never the console)
+ *   whose checkboxes come from the viewer's own discard/draw pile; Confirm submits the edited
+ *   command EXACTLY ONCE; Cancel sends nothing at all.
+ * - `UseIndustrialStrategy`/`DeclineStrategyChoice` render NO row in this bar at all, even when
+ *   legal — they moved to the overlay's Strategy page.
  */
 import { workersOnly } from 'sc-console/core'
 import { act } from 'react'
@@ -70,7 +62,13 @@ let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useLiveToastStore.setState({ toasts: [] })
   setLiveSession(null)
@@ -99,12 +97,7 @@ describe('<CommandsArea> — the Strategy-family rows (M11, doc 07 §4(b))', () 
     expect(container.querySelector('.live-commands')).toBeNull()
   })
 
-  // [integration fix, this file's header CORRECTION] Deliberately changed from the M11 version of
-  // this test, which asserted `UseIndustrialStrategy` rendered a plain row here and submitted its
-  // canonical payment verbatim through `submitStrategyChoice`. It no longer does: the bar renders
-  // NOTHING for it now (the overlay's Strategy page — `hud/build/BuildingModal.tsx`'s
-  // `StrategyPage` — is its one surface), which is the DOM-level half of the two-surfaces defect
-  // fix. `DeclineStrategyChoice` is pinned alongside it for the same reason (the overlay's own
+  // `DeclineStrategyChoice` is pinned alongside it for the same reason (the overlay's own
   // Decline button is now its one surface too).
   it('UseIndustrialStrategy/DeclineStrategyChoice: NO row renders in the bar, even when legal (integration fix — moved to the overlay Strategy page)', () => {
     const industrial = cmd({
@@ -125,14 +118,21 @@ describe('<CommandsArea> — the Strategy-family rows (M11, doc 07 §4(b))', () 
   })
 
   it('UseSpecializedStrategy: collapsed by default — clicking opens the in-bar menu, never the console', () => {
-    const offered = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [101] })
+    const offered = cmd({
+      '@type': 'UseSpecializedStrategy',
+      player: 'p1',
+      card: 'ec-2',
+      cards: [101],
+    })
     useLiveStore.getState().setProjection(regroupingWireView(), {} as never)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     render()
 
     expect(container.querySelector('.live-commands__strategy-menu')).toBeNull()
-    const row = container.querySelector<HTMLButtonElement>('.live-commands__row:not(.live-commands__map-toggle)')
+    const row = container.querySelector<HTMLButtonElement>(
+      '.live-commands__row:not(.live-commands__map-toggle)',
+    )
     expect(row).not.toBeNull()
 
     act(() => {
@@ -148,7 +148,12 @@ describe('<CommandsArea> — the Strategy-family rows (M11, doc 07 §4(b))', () 
   })
 
   it('UseSpecializedStrategy: Confirm submits the edited card set EXACTLY ONCE, still never touching the console', async () => {
-    const offered = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [101] })
+    const offered = cmd({
+      '@type': 'UseSpecializedStrategy',
+      player: 'p1',
+      card: 'ec-2',
+      cards: [101],
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(regroupingWireView(), {} as never)
@@ -156,17 +161,23 @@ describe('<CommandsArea> — the Strategy-family rows (M11, doc 07 §4(b))', () 
 
     render()
     act(() => {
-      container.querySelector<HTMLButtonElement>('.live-commands__row:not(.live-commands__map-toggle)')?.click()
+      container
+        .querySelector<HTMLButtonElement>('.live-commands__row:not(.live-commands__map-toggle)')
+        ?.click()
     })
 
     // Toggle the second checkbox (card 102, currently unselected) on, alongside the canonical 101.
-    const boxes = Array.from(container.querySelectorAll<HTMLInputElement>('.live-commands__strategy-menu-check input'))
+    const boxes = Array.from(
+      container.querySelectorAll<HTMLInputElement>('.live-commands__strategy-menu-check input'),
+    )
     expect(boxes.length).toBe(3)
     act(() => {
       boxes[1]?.click() // card 102
     })
 
-    const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('.live-commands__strategy-menu-actions button'))
+    const buttons = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('.live-commands__strategy-menu-actions button'),
+    )
     const confirmBtn = buttons.find((b) => b.textContent === 'Confirm')
     expect(confirmBtn).toBeDefined()
 
@@ -185,7 +196,12 @@ describe('<CommandsArea> — the Strategy-family rows (M11, doc 07 §4(b))', () 
   })
 
   it('UseSpecializedStrategy: Cancel closes the menu and sends nothing at all', () => {
-    const offered = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [101] })
+    const offered = cmd({
+      '@type': 'UseSpecializedStrategy',
+      player: 'p1',
+      card: 'ec-2',
+      cards: [101],
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(regroupingWireView(), {} as never)
@@ -193,11 +209,15 @@ describe('<CommandsArea> — the Strategy-family rows (M11, doc 07 §4(b))', () 
 
     render()
     act(() => {
-      container.querySelector<HTMLButtonElement>('.live-commands__row:not(.live-commands__map-toggle)')?.click()
+      container
+        .querySelector<HTMLButtonElement>('.live-commands__row:not(.live-commands__map-toggle)')
+        ?.click()
     })
     expect(container.querySelector('.live-commands__strategy-menu')).not.toBeNull()
 
-    const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('.live-commands__strategy-menu-actions button'))
+    const buttons = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('.live-commands__strategy-menu-actions button'),
+    )
     const cancelBtn = buttons.find((b) => b.textContent === 'Cancel')
     act(() => {
       cancelBtn?.click()
@@ -209,15 +229,11 @@ describe('<CommandsArea> — the Strategy-family rows (M11, doc 07 §4(b))', () 
   })
 })
 
-// ── Iteration 7, Stream C: the gesture-owned starting-forces Confirm row (doc 05 §5, risk R6) ──
-//
-// Added by the iteration-7 integration audit. Stream C added `StartingForcesConfirmRow` to this
-// component but left this file — the very test that pins iteration 6's two-surfaces defect fix —
-// untouched, so the R6 property had no DOM-level pin for the one command iteration 7 adds a
-// bespoke row for. These cases are that pin. What they assert that the pure/gesture tests cannot:
-// that `PlaceStartingForces` reaches the bar through EXACTLY ONE surface — the gesture-owned row —
-// and never additionally as a plain `commandsAreaEntries` candidate button, even though it is
-// sitting right there in `legal` the whole time.
+// ── the gesture-owned starting-forces Confirm row ──
+// Added by the iteration-7 integration audit. These cases are that pin. What they assert that
+// the pure/gesture tests cannot: that `PlaceStartingForces` reaches the bar through EXACTLY ONE
+// surface — the gesture-owned row — and never additionally as a plain `commandsAreaEntries`
+// candidate button, even though it is sitting right there in `legal` the whole time.
 
 import { useStartingForcesStore } from '../../state/startingForcesStore'
 
@@ -228,7 +244,12 @@ function startingForcesWireView(step = 'PLACE_STARTING_FORCES'): WirePlayerView 
     state: {
       flow: {
         stack: [
-          { '@kind': 'SetupFrame', step, pendingBaseDecision: null, pendingZAxisRoutePlacement: [] },
+          {
+            '@kind': 'SetupFrame',
+            step,
+            pendingBaseDecision: null,
+            pendingZAxisRoutePlacement: [],
+          },
         ],
       },
       players: [{ key: 'p1', value: { hand: [], discardPile: [], combatCardDrawPile: [] } }],
@@ -242,15 +263,15 @@ const startingForces = (unitAreaIndexes: number[], transportRoute: number) =>
 
 /** Every `.live-commands__row` currently in the bar, as trimmed text. */
 function rowTexts(): string[] {
-  return [...container.querySelectorAll('.live-commands__row')].map((b) => (b.textContent ?? '').trim())
+  return [...container.querySelectorAll('.live-commands__row')].map((b) =>
+    (b.textContent ?? '').trim(),
+  )
 }
 
 describe('<CommandsArea> — the starting-forces Confirm row (Iteration 7, doc 05 §5)', () => {
   const offered = startingForces([1, 2], 5)
 
   beforeEach(() => {
-    // Own reset — this store did not exist when the shared `beforeEach` above was written, and
-    // that block is a neighbour's (this file's append-only discipline).
     useStartingForcesStore.getState().clear()
   })
 
@@ -270,7 +291,9 @@ describe('<CommandsArea> — the starting-forces Confirm row (Iteration 7, doc 0
     // clothes.
     expect(rowTexts()).toHaveLength(1)
     expect(rowTexts()[0]).toBe('Confirm')
-    expect(container.querySelector('.live-commands__title')?.textContent).toBe('Place your starting forces')
+    expect(container.querySelector('.live-commands__title')?.textContent).toBe(
+      'Place your starting forces',
+    )
   })
 
   it('shows the N-of-M progress count and stays DISABLED until everything is assigned', () => {
@@ -299,7 +322,10 @@ describe('<CommandsArea> — the starting-forces Confirm row (Iteration 7, doc 0
   })
 
   it('clicking Confirm submits the OFFERED candidate verbatim, exactly once, bypassing the console mailbox', async () => {
-    const { session, submit } = recordingSession({ ok: true, events: [] } as unknown as SubmitResult)
+    const { session, submit } = recordingSession({
+      ok: true,
+      events: [],
+    } as unknown as SubmitResult)
     setLiveSession(session)
     useLiveStore.getState().setProjection(startingForcesWireView(), {} as never)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
@@ -317,13 +343,13 @@ describe('<CommandsArea> — the starting-forces Confirm row (Iteration 7, doc 0
 
     expect(submit).toHaveBeenCalledTimes(1)
     expect(submit.mock.calls[0]![0]).toBe(offered) // the legal entry's own identity, not the draft
-    // `PlaceStartingForces` declares `editable: ['areaList']`, so a `submitAndReport` route would
-    // have parked it in the console's editor mailbox instead — the second surface doc 05 §5 forbids.
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 
   it('renders no row at all outside PLACE_STARTING_FORCES, even with a legal candidate', () => {
-    useLiveStore.getState().setProjection(startingForcesWireView('PLACE_PLANETS_ROUND_1'), {} as never)
+    useLiveStore
+      .getState()
+      .setProjection(startingForcesWireView('PLACE_PLANETS_ROUND_1'), {} as never)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
     useStartingForcesStore.getState().seed(offered as never)
     render()
@@ -353,9 +379,16 @@ describe('<CommandsArea> — the decision panel', () => {
 
     render()
 
-    const titles = [...container.querySelectorAll('.live-commands__decision-title')].map((n) => n.textContent)
-    expect(titles).toEqual(['Khala Devotee: rotate an order stack', 'Search your combat deck for a card'])
-    const buttons = container.querySelectorAll<HTMLButtonElement>('.live-commands__decision .live-commands__row')
+    const titles = [...container.querySelectorAll('.live-commands__decision-title')].map(
+      (n) => n.textContent,
+    )
+    expect(titles).toEqual([
+      'Khala Devotee: rotate an order stack',
+      'Search your combat deck for a card',
+    ])
+    const buttons = container.querySelectorAll<HTMLButtonElement>(
+      '.live-commands__decision .live-commands__row',
+    )
     expect(buttons).toHaveLength(3)
     expect(container.textContent).not.toContain('console')
 

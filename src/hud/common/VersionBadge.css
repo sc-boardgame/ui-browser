@@ -1,7 +1,6 @@
-/* [Iteration 16 follow-up] No longer `position: fixed` in the top-left corner — this readout moved
-   into the top-bar menu's popover (see `VersionBadge.tsx`'s header for why). It is an ordinary flow
-   child there, so it only needs its own type treatment and a rule that separates it from the menu
-   items above it. */
+/* No longer `position: fixed` in the top-left corner — this readout moved into the top-bar
+   menu's popover. It is an ordinary flow child there, so it only needs its own type treatment
+   and a rule that separates it from the menu items above it. */
 .hud-version-badge {
   font-family: var(--console-font);
   font-size: var(--fs-12);

@@ -1,42 +1,29 @@
 /**
- * consoleStore — the zustand slice the ui-browser console panel renders from (hookup Phase 2,
- * Stream B — see docs/agents/tasks/hookup1-plan/hookup1-phase2/02-console-session-and-state.md
- * §2.2). Holds ONLY what React must render for the panel: connection/seat projection off the
- * `GameSession`, the current (re-fetched-on-demand) view, a capped event-narration tail, and
- * panel chrome. The authoritative game state stays server-side — no client-side event folding
- * (design ch. 4, FR-3.3).
+ * consoleStore — the zustand slice the ui-browser console panel renders from. Holds ONLY what
+ * React must render for the panel: connection/seat projection off the `GameSession`, the current
+ * (re-fetched-on-demand) view, a capped event-narration tail, and panel chrome.
  *
  * `ConsoleProvider` (./ConsoleProvider.tsx) is the only place that pushes into the
  * connection/seat/view/event fields, via `sessionWiring.ts`'s callback wiring and
- * `sessionActions.ts`'s seat/hotseat/resync wrappers; `screen`/`open` are set by the UI (Stream
- * C/D) directly. Narrow-selector convention: `useConsoleStore(s => s.connectionState)`, never
- * destructure the whole store.
- *
- * Import ALL wire-shaped types from `sc-console/core` — never re-declare a wire type (design
- * ch. 8: no second wire mirror). `ScreenKey` below is NOT a wire type — it is a `ui-browser`-local
- * UI concept (which panel screen is showing), owned here.
- *
- * THIS SHAPE IS FROZEN for Streams C and D (the Stream B contract). Stream D's menu/editor UI
- * slice is added ONLY at the marked extension point below, as additional fields/setters — nothing
- * above that comment may be reshaped.
+ * `sessionActions.ts`'s seat/hotseat/resync wrappers; `screen`/`open` are set by the UI
+ * directly.
  */
 import { create } from 'zustand'
 import type { Command, GameSession, LoggedEvent, PlayerView, StreamState } from 'sc-console/core'
-import { clearEventTail, loadConnection, loadEventTail, saveConnection, saveEventTail } from './connectionConfig'
+import {
+  clearEventTail,
+  loadConnection,
+  loadEventTail,
+  saveConnection,
+  saveEventTail,
+} from './connectionConfig'
 import { reconcileFeedGame } from './feedGameIdentity'
 
-/** Which panel screen is currently showing (Stream C renders each via the matching `core`
- *  `build*` function). 'status' needs no view — it renders from the connection/notices/status
- *  fields directly; every other screen is view-backed (re-rendered from `view` on refresh).
- *  `'research'`/`'eventcards'` (iteration 5, doc 04 §4.4/§4.5's Option A — separate screens, NOT
- *  folded into `'player'`) dispatch to `core`'s new `buildResearch`/`buildEventCards`.
- *
- *  `'legalcmd'` (console-tabs task): shows the currently-legal commands for the active seat, via
- *  `core`'s `buildLegalCommands(legal, view, catalog)`. Unlike every screen above, its input isn't
- *  reachable from `view` alone — `legal` lives in `useLiveStore` (the map-bridge's coalesced
- *  legal-command cache), so `ScreenView` threads it through as an extra argument to
- *  `buildScreenLines` rather than this store growing a `legal` field of its own (this store stays
- *  the frozen Stream B shape; `legal` already has a documented home in `liveStore.ts`). */
+/**
+ * Which panel screen is currently showing. 'status' needs no view — it renders from the
+ * connection/notices/status fields directly; every other screen is view-backed (re-rendered from
+ * `view` on refresh).
+ */
 export type ScreenKey =
   | 'status'
   | 'board'
@@ -52,19 +39,10 @@ export type ScreenKey =
 /** Ring-buffer caps — keep the store from growing unbounded across a long game. */
 /**
  * ⚠ This cap counts entries, and the tail holds **one entry per (event, seat)** — not one per
- * event. Every held seat streams the same events, each redacted for its own viewer (see
- * `appendEvent`), so a two-seat hotseat consumes it twice as fast as a single-seat session, and
- * `EventFeed` — which filters to the active seat — shows each player only `cap / seats` of history.
+ * event.
  *
- * Raised 200 → 1000 alongside the sc-console fix that made the per-seat backfill real
- * (`GameSession.bootstrap` resuming from each seat's own `log.lastSeq`). Before it, a seat only ever
- * received events from the stretches during which it was active, so the tail held roughly one copy
- * per event and 200 meant 200. Now that each seat genuinely receives everything, 200 would have
- * meant ~100 events of visible history per player in a two-seat game — turning the gappy log that
- * fix removed into a *truncated* one, which reads as the same bug.
- *
- * 1000 matches `sc-console`'s own `EventLog` default capacity, so the browser tail and the session's
- * per-seat logs run out at the same depth instead of one silently clipping the other.
+ * Before it, a seat only ever received events from the stretches during which it was active, so
+ * the tail held roughly one copy per event and 200 meant 200.
  */
 export const EVENT_TAIL_CAP = 1000
 export const NOTICE_CAP = 20
@@ -74,7 +52,7 @@ export type ConnectGate = 'connecting' | 'unreachable' | 'refused'
 
 export interface ConsoleStore {
   // ---- panel chrome ----
-  /** Is the floating panel visible? Stream C's vertical toggle button flips this. */
+  /** Is the floating panel visible? */
   open: boolean
   /** Flips `open` and persists it to `connectionConfig` (best-effort; a no-op with no ambient
    *  `localStorage`, e.g. under test) so a reload restores the panel to how it was left. */
@@ -95,9 +73,9 @@ export interface ConsoleStore {
   hotseat: boolean
   lastSeq: number | undefined
   /**
-   * The persisted "Map: live/mock" opt-out (hookup Phase 3, doc 02 §2.2) — default `true`. Live
-   * mode itself is `src/live/liveMode.ts`'s `isLiveMode({activeSeat, mapLive})`; this field is
-   * just the manual-override half of that policy. Same persistence pattern as `toggleOpen`.
+   * The persisted "Map: live/mock" opt-out — default `true`. Live mode itself is
+   * `src/live/liveMode.ts`'s `isLiveMode({activeSeat, mapLive})`; this field is just the
+   * manual-override half of that policy.
    */
   mapLive: boolean
   /** The server's current-turn player, from `onTurnChange` (a hotseat auto-switch fires this
@@ -109,28 +87,17 @@ export interface ConsoleStore {
   // ---- the current view (re-fetched on staleness) + the accumulated event tail ----
   view: PlayerView | undefined
   viewSeq: number | undefined
-  /** A single, monotonic, seq-deduped tail accumulated from EVERY seat's stream over the life of
-   *  this connection (bug #2 — the console holds all seats, so the Log tab shows one gap-free
-   *  history) — capped at `EVENT_TAIL_CAP`. Cleared ONLY by `connect()` (`resetSeatProjection`); a
-   *  seat switch/resync/hotseat auto-switch must NOT clear or reload it (see `resetView`).
-   *
-   *  Reload-survival: write-through persisted to `connectionConfig` on every `appendEvent`
-   *  (best-effort, same no-op-with-no-ambient-`localStorage` pattern as `open`/`mapLive`) and
-   *  rehydrated once at store-creation time (below) for whatever `baseUrl` `connectionConfig`
-   *  currently names — so a page RELOAD against the same server restores the feed, while a
-   *  genuine `connect()` to a different (or the same) base URL still starts empty, same as
-   *  before this fix. */
+  /**
+   * A single, monotonic, seq-deduped tail accumulated from EVERY seat's stream over the life of
+   * this connection (bug #2 — the console holds all seats, so the Log tab shows one gap-free
+   * history) — capped at `EVENT_TAIL_CAP`. Cleared ONLY by `connect` (`resetSeatProjection`); a
+   * seat switch/resync/hotseat auto-switch must NOT clear or reload it (see `resetView`).
+   */
   eventTail: FeedEvent[]
   /**
    * Which GAME `eventTail` belongs to (`GET /api/meta`'s `gameId`), or `undefined` when the feed
-   * has never been attributed. Set by `syncGameId`, which the provider calls once per constructed
-   * session BEFORE any seat stream starts.
-   *
-   * One server serves many games over its life, all at the same `baseUrl`, and each game's journal
-   * restarts at seq 1 — so without this the rehydrated tail of a PREVIOUS game both showed stale
-   * narration and wedged `appendEvent`'s monotonic guard shut against every event of the new one.
-   * See `feedGameIdentity.ts`. Deliberately keyed on the game, not the seat: a hotseat/seat switch
-   * stays inside one game and must keep the accumulating feed (bug #2).
+   * has never been attributed. Set by `syncGameId`, which the provider calls once per
+   * constructed session BEFORE any seat stream starts.
    */
   gameId: string | undefined
 
@@ -139,19 +106,14 @@ export interface ConsoleStore {
   screenArg: string | undefined
 
   // ============================================================================================
-  // EXTENSION POINT (Stream D): the legal-command drill-down path, pending-command state, and the
-  // payment / card-set / retreat / starting-forces editor state all belong here as ADDITIONAL
-  // fields + setters. Nothing ABOVE this comment may be reshaped to make room for it — Stream B's
-  // shape above is frozen.
-  // ============================================================================================
+  // EXTENSION POINT: the legal-command drill-down path, pending-command state, and the payment /
+  // card-set / retreat / starting-forces editor state all belong here as ADDITIONAL fields +
+  // setters.
 
   /**
-   * hookup Phase 3, M4 (doc 04 §4.1): the confirm/editor handoff MAILBOX. A fully-formed `Command`
-   * a map gesture picked (via `src/live/confirmHandoff.ts`'s `openConfirmFor`) or the chooser
-   * popover's "open in console" row, awaiting `DoMenu`'s existing `ConfirmSend`/editor flow. This
-   * is deliberately NOT menu navigation state — `DoMenu`'s `menuReducer` stays component-local per
-   * Stream D's original decision; this is a one-shot imperative channel `DoMenu` consumes and
-   * clears (on send-success or back/cancel), not a second source of truth for "what's showing".
+   * hookup Phase 3, M4: the confirm/editor handoff MAILBOX. A fully-formed `Command` a map
+   * gesture picked (via `src/live/confirmHandoff.ts`'s `openConfirmFor`) or the chooser
+   * popover's "open in console" row, awaiting `DoMenu`'s existing `ConfirmSend`/editor flow.
    */
   pendingConfirm: Command | null
   /** Set the mailbox (a picked command) or clear it (`null`, on send/back). */
@@ -162,31 +124,12 @@ export interface ConsoleStore {
   setConnectionState: (state: StreamState) => void
   /**
    * Appends one event to the tail (capped) and advances `lastSeq` to it — the ONLY place
-   * `lastSeq` moves on an event (seat ops separately sync it via `syncSeatMeta`). Seq-deduped and
-   * monotonic: an event whose `seq` is <= the newest seq already in the tail is ignored (a safety
-   * net for a resync/re-bootstrap re-delivering a seq the tail already has — events otherwise
-   * arrive strictly increasing). This is what makes `eventTail` safe to accumulate across seat
-   * switches (bug #2): every active seat's stream feeds the SAME tail, so a duplicate delivered by
-   * a fresh per-seat bootstrap is dropped instead of appended twice. Also write-through persists
-   * the (post-cap) tail to `connectionConfig` under the CURRENT `baseUrl` (best-effort — see
-   * `eventTail`'s own doc comment above), so the same dedup/monotonic guard still holds after a
-   * reload rehydrates `lastSeq` from storage.
+   * `lastSeq` moves on an event (seat ops separately sync it via `syncSeatMeta`).
    */
   appendEvent: (e: FeedEvent) => void
   /**
-   * Reconcile the feed against the game the server says it is actually serving (`session.meta()`'s
+   * Reconcile the feed against the game the server says it is actually serving (`session.meta`'s
    * `gameId`) — `feedGameIdentity.ts`'s `reconcileFeedGame` is the rule, this is the effect.
-   *
-   * A DIFFERENT game (or a tail from before this field existed, which cannot be proven to be this
-   * game's) wipes `eventTail`, `lastSeq`, the persisted blob, and the state derived from them that
-   * would otherwise be misleading: `view`/`viewSeq` (the previous game's board) and
-   * `pendingConfirm` (a command built against a game that no longer exists — sending it would be
-   * rejected at best). The SAME game is a no-op, which is what makes this safe to call on every
-   * session construction and every first `addSeat`.
-   *
-   * This is NOT a seat-change hook: a hotseat switch or `switchSeat` leaves `gameId` alone and so
-   * resolves to `'keep'`, preserving the cross-seat accumulation the feed is documented to have
-   * (bug #2). Only a new GAME clears it.
    */
   syncGameId: (gameId: string) => void
   setView: (view: PlayerView, seq: number) => void
@@ -197,19 +140,14 @@ export interface ConsoleStore {
   syncSeatMeta: (session: GameSession) => void
   /**
    * Clears ONLY `view`/`viewSeq` — called on seat switch / resync / first `addSeat` (per-seat
-   * redaction means a seat switch invalidates the previously-shown view). Deliberately does NOT
-   * touch `eventTail`: the event feed is a single, monotonic, seq-deduped accumulation across
-   * every seat's stream for the whole connection (bug #2) — it must survive a seat switch, not be
-   * cleared or reloaded from the new seat's own (gappy) per-seat history.
+   * redaction means a seat switch invalidates the previously-shown view).
    */
   resetView: () => void
-  /** Clears `view`/`viewSeq`/`eventTail`/`lastSeq`/`gameId` — called ONLY by `connect()` (a new
-   *  base URL / fresh session starts a fresh feed). NOT used for seat switch/resync/hotseat — see
-   *  `resetView`. Also clears the persisted tail (`connectionConfig`'s `clearEventTail`,
-   *  best-effort) so a reload after this point — or a future reconnect back to the SAME base URL —
-   *  doesn't resurrect the old feed. `lastSeq`/`gameId` go with it: a `lastSeq` left over from the
-   *  previous connection is the same wedge `syncGameId` exists to prevent, and an unreset `gameId`
-   *  would make the next `syncGameId` answer `'keep'` for a feed that no longer exists. */
+  /**
+   * Clears `view`/`viewSeq`/`eventTail`/`lastSeq`/`gameId` — called ONLY by `connect` (a new
+   * base URL / fresh session starts a fresh feed). NOT used for seat switch/resync/hotseat — see
+   * `resetView`.
+   */
   resetSeatProjection: () => void
   setScreen: (screen: ScreenKey, arg?: string) => void
 }
@@ -217,30 +155,6 @@ export interface ConsoleStore {
 /**
  * One entry in the console's event feed: `sc-console`'s own `LoggedEvent`, plus **which seat's
  * stream delivered it**.
- *
- * ## Why the seat has to be stored, and cannot be read at render time
- *
- * Events are redacted SERVER-SIDE, per viewer, and `formatEvent` phrases them by viewer too —
- * `who()` says "you" when `viewer === player`, `poss()` says "your" vs "their"
- * (`ui-console/src/core/format/event.ts`). The feed, meanwhile, is deliberately ONE tail across
- * every seat's stream (see `eventTail`'s own comment — that cross-seat accumulation is bug #2's
- * fix and is not being undone here).
- *
- * Put together, formatting the whole tail with the CURRENTLY active seat — which is what shipped —
- * mis-attributes every line: an event recorded while seat A was streaming reads as "you …" once
- * seat B becomes active, and **the same historical line re-words itself on every seat switch**.
- * Reported from live play with two seats in one browser.
- *
- * The delivering seat is knowable and was simply being dropped: `SessionCallbacks.onEvent` is
- * `(seq, event, seat)` and `sessionWiring.ts` took only the first two arguments. It is captured
- * now, and each line is formatted with its OWN viewer.
- *
- * ## Optional, deliberately
- *
- * A tail rehydrated from `localStorage` that was persisted before this field existed has no seat,
- * and there is no way to recover one. Those entries format with `viewer: null`, which makes
- * `formatEvent` name every player explicitly and say "you" about nobody — the honest degrade. The
- * alternative (assume the active seat) is exactly the mis-attribution this fixes.
  */
 export interface FeedEvent extends LoggedEvent {
   /** The seat whose stream delivered this event — the viewer its redaction and phrasing belong to.
@@ -277,14 +191,8 @@ if (typeof window !== 'undefined') {
 }
 
 export const useConsoleStore = create<ConsoleStore>((set) => {
-  // Reload-survival rehydration (best-effort; see `eventTail`'s own doc comment above): read
-  // whatever tail `connectionConfig` has persisted for the base URL it CURRENTLY names. This runs
-  // once, at store-creation time — the same moment `ConsoleProvider` separately reads
-  // `loadConnection()` to build its initial `GameSession` and calls `setBaseUrl` with that SAME
-  // value, so the two reads agree on "the current connection" without this module needing to
-  // observe `setBaseUrl` itself. `loadEventTail` already returns `null` (not a stale tail) when
-  // the persisted `baseUrl` doesn't match, so a fresh/never-connected browser and a browser
-  // pointed at a different server both correctly start empty here.
+  // Reload-survival rehydration: read whatever tail `connectionConfig` has persisted for the
+  // base URL it CURRENTLY names.
   const persistedTail = loadEventTail(loadConnection().baseUrl)
 
   return {
@@ -330,23 +238,9 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
       set((s) => {
         // ⚠ DEDUP IS PER SEAT, not across the whole tail — and that is load-bearing now that the
         // feed is FILTERED to the active seat (`EventFeed`). Every seat streams the same events,
-        // each redacted for its own viewer; a tail-wide "seq <= newest" guard kept whichever copy
-        // arrived first and dropped the other, so the losing seat's view of that event did not
-        // exist at all. Filtering that tail would then show each seat a log with holes in it,
-        // decided by network timing — which is worse than the mixing it replaced.
-        //
-        // ⚠ "Every seat streams the same events" is a GUARANTEE THIS FILE DOES NOT MAKE — it is
-        // `sc-console`'s, in `GameSession.bootstrap`, which resumes each seat's stream from that
-        // seat's OWN `log.lastSeq` so activating a seat backfills whatever it missed, re-redacted
-        // for it by the server. It was NOT true when this per-seat dedup first landed: only the
-        // active seat had a stream, so each event reached the tail exactly once under whoever
-        // happened to be active, and the filter showed each player a log full of holes — the
-        // maintainer's *"the event log is partly redacted"*. Both halves are needed; neither is
-        // sufficient. If a future change makes the session stream only the active seat again, this
-        // dedup silently stops mattering and the holes come straight back.
-        //
-        // Per seat, each stream is still strictly monotonic and still deduped against a resync or
-        // re-bootstrap re-delivering a seq it already sent, which is what this guard was for.
+        // each redacted for its own viewer; a tail-wide "seq <= newest" guard kept whichever
+        // copy arrived first and dropped the other, so the losing seat's view of that event did
+        // not exist at all.
         const newestForSeat = s.eventTail.reduce<number | undefined>(
           (acc, x) => (x.seat === e.seat ? (acc === undefined || x.seq > acc ? x.seq : acc) : acc),
           undefined,
@@ -356,15 +250,10 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
         if (eventTail.length > EVENT_TAIL_CAP) {
           eventTail.splice(0, eventTail.length - EVENT_TAIL_CAP)
         }
-        // Write-through, best-effort (see `eventTail`'s doc comment above): keyed on the CURRENT
-        // `baseUrl` so a later reload restores exactly this feed, and `lastSeq` is persisted
-        // alongside so a reload's dedup guard picks up right where this one left off even though
-        // the cap may have already dropped the event that seq belonged to.
-        // `gameId` rides along so a later page load can tell whether this tail belongs to the game
-        // the server is then serving (see `syncGameId` / `feedGameIdentity.ts`).
-        // `lastSeq` stays the newest seq seen on ANY seat — it is a staleness signal for `DoMenu`,
-        // not a dedup cursor any more, and must not go backwards when the second seat's copy of an
-        // older seq lands after a newer one from the first.
+        // Write-through, best-effort: keyed on the CURRENT `baseUrl` so a later reload restores
+        // exactly this feed, and `lastSeq` is persisted alongside so a reload's dedup guard
+        // picks up right where this one left off even though the cap may have already dropped
+        // the event that seq belonged to.
         const lastSeq = s.lastSeq !== undefined && s.lastSeq > e.seq ? s.lastSeq : e.seq
         scheduleTailSave()
         return { eventTail, lastSeq }
@@ -372,7 +261,9 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
 
     syncGameId: (gameId) =>
       set((s) => {
-        switch (reconcileFeedGame({ gameId: s.gameId, hasEvents: s.eventTail.length > 0 }, gameId)) {
+        switch (
+          reconcileFeedGame({ gameId: s.gameId, hasEvents: s.eventTail.length > 0 }, gameId)
+        ) {
           case 'keep':
             return {}
           case 'adopt':

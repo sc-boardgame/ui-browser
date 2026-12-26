@@ -1,28 +1,12 @@
 /**
- * <UiScale/> — keeps `:root`'s `--ui-scale`/`--ui-font-scale` (and `state/uiScale.ts`'s store) in
- * sync with the LIVE viewport (Iteration 13, M1, docs/agents/tasks/iteration13/03-scaling-and-fit.md
- * §2.2).
+ * <UiScale/> — keeps `:root`'s `--ui-scale`/`--ui-font-scale` (and `state/uiScale.ts`'s store)
+ * in sync with the LIVE viewport.
  *
- * Mounted in `App.tsx` beside `<FactionTheme/>` — same "one render-nothing effect owns one `:root`
- * custom property" shape as `useFactionTheme.ts`, which this deliberately mirrors (see that file's
- * header).
+ * Mounted in `App.tsx` beside `<FactionTheme/>` — same "one render-nothing effect owns one
+ * `:root` custom property" shape as `useFactionTheme.ts`, which this deliberately mirrors.
  *
- * `index.html`'s synchronous inline `<head>` script sets the FIRST value, before this component
- * ever mounts — a React effect runs after first commit, so without that script a phone would paint
- * the desktop layout for one frame and then reflow (see that script's own comment). This component
- * owns every write AFTER that: window `resize`, `orientationchange`, and (where available)
- * `visualViewport`'s own `resize` — the last one is what picks up an iOS address-bar slide, which
- * does not always fire a plain window `resize`.
- *
- * ⚠️ Debounced (hazard H7, doc 03 §2.2): an iOS address-bar slide or a drag-resize on desktop fires
- * many events in a burst. Writing `:root` on every one is layout thrash, and — because
- * `combatLayout.ts`'s band heights and the Build overlay's drop band both derive from these tokens
- * — it would re-derive dependent geometry mid-drag, the same class of bug `dvh`-for-heights would
- * cause (see `index.css`'s `#app-root` comment). The debounce below is leading-plus-trailing: the
- * FIRST event in a burst applies immediately (so a single resize is not laggy), then at most one
- * more write follows ~100ms after the burst goes quiet (so the final state is never dropped) — the
- * net effect is at most one write per ~100ms during a continuous resize, which is this milestone's
- * "done when" #5.
+ * ⚠️ Debounced: an iOS address-bar slide or a drag-resize on desktop fires many events in a
+ * burst.
  */
 import { useEffect } from 'react'
 import { computeUiScale, useUiScaleStore } from '../state/uiScale'

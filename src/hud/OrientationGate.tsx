@@ -1,24 +1,12 @@
 /**
- * <OrientationGate/> — the DOM/React half of "force landscape on mobile" (maintainer: *"can we force
- * lock the ui-browser to landscape for mobile devices?"*). Every decision it makes is
- * `src/platform/orientationLock.ts`'s; read that module's header first — in particular for WHY this
- * cannot be a real lock on an iPhone, and why the gate and the lock are complementary rather than
- * redundant.
- *
- * Two jobs, in order of preference:
- *
- *  1. **Ask for the real lock** whenever it becomes possible — i.e. whenever the document enters
- *     fullscreen on a touch-primary device that implements `screen.orientation.lock`. Listened for
- *     rather than done once on mount, because fullscreen arrives asynchronously and by user gesture
- *     (`<FullscreenGesture/>`, first tap). The promise's rejection is swallowed exactly the way that
- *     component swallows its own: a refusal here is a normal outcome on several platforms, not an
- *     error worth surfacing.
- *  2. **Show a rotate-me gate** while a touch device is held in portrait. This is the only half that
- *     works on iOS, and it is also what covers the window on Android before the first tap has made
- *     fullscreen (and therefore the lock) possible.
- *
- * Mounted in `App.tsx` beside `<UiScale/>`/`<FullscreenGesture/>` — but unlike those two this one
- * does render something, so it is mounted where its overlay can cover the app.
+ * <OrientationGate/> — the DOM/React half of "force landscape on mobile" (maintainer: *"can we
+ * force lock the ui-browser to landscape for mobile devices?"*). Every decision it makes is
+ * `src/platform/orientationLock.ts`'s; read that module's header first — in particular for WHY
+ * this cannot be a real lock on an iPhone, and why the gate and the lock are complementary
+ * rather than redundant.
+ * 1. **Ask for the real lock** whenever it becomes possible — i.e. whenever the document enters
+ *   fullscreen on a touch-primary device that implements `screen.orientation.lock`.
+ * 2. **Show a rotate-me gate** while a touch device is held in portrait.
  */
 import { useEffect, useState } from 'react'
 import {
@@ -66,8 +54,7 @@ export function OrientationGate() {
 
     const attempt = () => {
       const orientation = window.screen?.orientation as
-        | (ScreenOrientation & { lock?: (o: string) => Promise<void> })
-        | undefined
+        (ScreenOrientation & { lock?: (o: string) => Promise<void> }) | undefined
       const decision = shouldLockLandscape({
         touchPrimary,
         hasOrientationLockApi: typeof orientation?.lock === 'function',

@@ -29,8 +29,6 @@ import {
 } from './cardArtManifest'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-// src/live/projection -> ui-browser (or worktree) root is three levels up, then the repo-root
-// `assets/` tree is a sibling of that (mirrors scripts/prep-assets.mjs's own ASSETS_SRC).
 const UI_BROWSER_ROOT = resolve(__dirname, '..', '..', '..')
 const ASSETS_SRC = resolve(UI_BROWSER_ROOT, '..', 'assets', 'main')
 /** The replaced-base printings live OUTSIDE `main/` — see COMBAT_CARD_BASE_SOURCE_DIR. */
@@ -44,9 +42,9 @@ const ALL_ORDINALS = [
 const HAS_ASSETS_SRC = existsSync(ASSETS_SRC)
 if (!HAS_ASSETS_SRC) {
   console.warn(
-    `::warning::art-source repo (${ASSETS_SRC}) not checked out — skipping the on-disk source-dir `
-    + 'cross-check in src/live/projection/cardArtManifest.test.ts (manifest-shape and public-path '
-    + 'checks still run)',
+    `::warning::art-source repo (${ASSETS_SRC}) not checked out — skipping the on-disk source-dir ` +
+      'cross-check in src/live/projection/cardArtManifest.test.ts (manifest-shape and public-path ' +
+      'checks still run)',
   )
 }
 
@@ -62,8 +60,12 @@ describe('isCombatCardLeader', () => {
 
 describe('combatCardArt', () => {
   it('resolves a real ordinal to its art path', () => {
-    expect(combatCardArt('jimraynor', 'Terran Combat 1')).toBe('/assets/cards/combat/jimraynor/1.jpg')
-    expect(combatCardArt('theovermind', 'Zerg Combat 18')).toBe('/assets/cards/combat/theovermind/18.jpg')
+    expect(combatCardArt('jimraynor', 'Terran Combat 1')).toBe(
+      '/assets/cards/combat/jimraynor/1.jpg',
+    )
+    expect(combatCardArt('theovermind', 'Zerg Combat 18')).toBe(
+      '/assets/cards/combat/theovermind/18.jpg',
+    )
   })
 
   it('degrades to undefined for a non-combat printed name (Technology/Event cards)', () => {
@@ -72,8 +74,8 @@ describe('combatCardArt', () => {
   })
 
   it('resolves the Brood War-only ordinals 19 and 20', () => {
-    // These used to be "out of range" — the range was the base game's 18. Brood War's deck is
-    // 20 (`SET-BW-006`) and the catalog carries both as BROOD_WAR_ONLY, so they must resolve.
+    // Brood War's deck is 20 (`SET-BW-006`) and the catalog carries both as BROOD_WAR_ONLY, so
+    // they must resolve.
     expect(combatCardArt('jimraynor', 'Terran Combat 19', 'BROOD_WAR_ONLY')).toBe(
       '/assets/cards/combat/jimraynor/19.jpg',
     )
@@ -85,36 +87,44 @@ describe('combatCardArt', () => {
   })
 })
 
-describe.skipIf(!HAS_ASSETS_SRC)('COMBAT_CARD_ART_MANIFEST matches the on-disk source directory (requires ../assets)', () => {
-  for (const leader of COMBAT_CARD_LEADERS) {
-    const dir = resolve(ASSETS_SRC, ...COMBAT_CARD_SOURCE_DIR[leader].split('/'), 'cards', 'combat')
-    // Lazily computed (and memoized) rather than at describe-body scope: `describe.skipIf` still
-    // calls this callback during collection to register its skipped children, so a `readdirSync`
-    // here would throw even when assets are absent. Deferring it into the `it()` body means it
-    // only ever runs when the suite is actually going to execute.
-    let onDiskFilesCache: Set<string> | undefined
-    const onDiskFiles = () => (onDiskFilesCache ??= new Set(readdirSync(dir)))
+describe.skipIf(!HAS_ASSETS_SRC)(
+  'COMBAT_CARD_ART_MANIFEST matches the on-disk source directory (requires ../assets)',
+  () => {
+    for (const leader of COMBAT_CARD_LEADERS) {
+      const dir = resolve(
+        ASSETS_SRC,
+        ...COMBAT_CARD_SOURCE_DIR[leader].split('/'),
+        'cards',
+        'combat',
+      )
+      // Lazily computed (and memoized) rather than at describe-body scope: `describe.skipIf` still
+      // calls this callback during collection to register its skipped children, so a `readdirSync`
+      // here would throw even when assets are absent. Deferring it into the `it()` body means it
+      // only ever runs when the suite is actually going to execute.
+      let onDiskFilesCache: Set<string> | undefined
+      const onDiskFiles = () => (onDiskFilesCache ??= new Set(readdirSync(dir)))
 
-    it(`${leader}: source dir has every mapped ordinal on disk, including 19/20`, () => {
-      for (const n of ALL_ORDINALS) {
-        const file = combatCardSourceFile(leader, n)
-        expect(onDiskFiles().has(file), `${leader}: missing source file ${file}`).toBe(true)
-      }
-    })
+      it(`${leader}: source dir has every mapped ordinal on disk, including 19/20`, () => {
+        for (const n of ALL_ORDINALS) {
+          const file = combatCardSourceFile(leader, n)
+          expect(onDiskFiles().has(file), `${leader}: missing source file ${file}`).toBe(true)
+        }
+      })
 
-    it(`${leader}: manifest has exactly ${ALL_ORDINALS.length} entries (18 + Brood War's 19/20)`, () => {
-      expect(COMBAT_CARD_ART_MANIFEST[leader].size).toBe(ALL_ORDINALS.length)
-    })
+      it(`${leader}: manifest has exactly ${ALL_ORDINALS.length} entries (18 + Brood War's 19/20)`, () => {
+        expect(COMBAT_CARD_ART_MANIFEST[leader].size).toBe(ALL_ORDINALS.length)
+      })
 
-    it(`${leader}: every manifest entry's printedName/path follows the ordinal convention`, () => {
-      for (const n of ALL_ORDINALS) {
-        expect(COMBAT_CARD_ART_MANIFEST[leader].get(combatCardPrintedName(leader, n))).toBe(
-          combatCardArtPath(leader, n),
-        )
-      }
-    })
-  }
-})
+      it(`${leader}: every manifest entry's printedName/path follows the ordinal convention`, () => {
+        for (const n of ALL_ORDINALS) {
+          expect(COMBAT_CARD_ART_MANIFEST[leader].get(combatCardPrintedName(leader, n))).toBe(
+            combatCardArtPath(leader, n),
+          )
+        }
+      })
+    }
+  },
+)
 
 describe('COMBAT_CARD_ART_MANIFEST paths exist under public/assets (run npm run prep-assets)', () => {
   for (const leader of COMBAT_CARD_LEADERS) {
@@ -128,11 +138,7 @@ describe('COMBAT_CARD_ART_MANIFEST paths exist under public/assets (run npm run 
   }
 })
 
-/**
- * The Brood War reprint split. These are the checks that would have caught the reported gap — a
- * base game showing Brood War faces — so they assert the two halves of the mapping against each
- * other rather than restating the table.
- */
+/** The Brood War reprint split. */
 describe('base (pre-Brood-War) printings', () => {
   it('resolves a reprinted ordinal to a DIFFERENT file per availability', () => {
     // The whole point: one printed name, two faces. If these ever collapse to one path the bug is
@@ -173,7 +179,9 @@ describe('base (pre-Brood-War) printings', () => {
 
         for (const n of baseReplacedOrdinals(leader)) {
           const file = resolve(dir, combatCardBaseSourceFile(n))
-          expect(existsSync(file), `${leader} base ordinal ${n} missing on disk: ${file}`).toBe(true)
+          expect(existsSync(file), `${leader} base ordinal ${n} missing on disk: ${file}`).toBe(
+            true,
+          )
         }
 
         // ...and the other direction, which is what makes this a cross-check rather than a
@@ -197,21 +205,17 @@ describe('base (pre-Brood-War) printings', () => {
           PUBLIC_ASSETS,
           combatCardArtPath(leader, n, 'base').replace('/assets/', ''),
         )
-        expect(existsSync(publicPath), `not copied: ${publicPath} (run npm run prep-assets)`).toBe(true)
+        expect(existsSync(publicPath), `not copied: ${publicPath} (run npm run prep-assets)`).toBe(
+          true,
+        )
       }
     }
   })
 })
 
 /**
- * No-drift guard for the leader-to-colour mapping, mirroring `factions.test.ts`'s own pattern for
- * `FACTION_COLOR_BY_FACTION`/`FACTION_COLOR_BY_SLUG`.
- *
- * `COMBAT_CARD_BASE_SOURCE_DIR` has to spell the on-disk folder names ("Protoss Orange") as
- * strings, so it cannot be derived from `FACTION_COLOR_BY_SLUG` — but that table is where a
- * leader's colour is actually recorded, and the two must never disagree. Deriving the expected
- * folder here from `RACE_BY_SLUG` + the palette index is what turns "I checked once" into
- * something that stays true.
+ * No-drift guard for the leader-to-colour mapping, mirroring `factions.test.ts`'s own pattern
+ * for `FACTION_COLOR_BY_FACTION`/`FACTION_COLOR_BY_SLUG`.
  */
 describe('COMBAT_CARD_BASE_SOURCE_DIR agrees with FACTION_COLOR_BY_SLUG', () => {
   // Index-aligned with PLAYER_COLORS, whose own entries name these in trailing comments.

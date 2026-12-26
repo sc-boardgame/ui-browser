@@ -1,25 +1,11 @@
 // @vitest-environment jsdom
 /**
- * RouteMarkers.eventCardTransportRelocate.test.tsx — the M10 map wiring (iteration 12; doc
- * `.../iteration12/04-milestones.md` §2 Wave 4, `07-implementation-seams.md` §5 pattern). The
- * "move" sibling of `RouteMarkers.eventCardTransportGain.test.tsx` (M9's DRAG-a-TILE-onto-a-route
- * gesture), one gesture over: this drags an EXISTING transport marker, already on the board,
- * route→route.
+ * RouteMarkers.eventCardTransportRelocate.test.tsx — the M10 map wiring. The "move" sibling of
+ * `RouteMarkers.eventCardTransportGain.test.tsx`, one gesture over: this drags an EXISTING
+ * transport marker, already on the board, route→route.
  *
- * `RouteMarkerToken` itself (the coin model) is mocked — it loads a real `.obj` via
- * `@react-three/fiber`'s `useLoader`, which throws outside a real `<Canvas>`/Suspense tree (this
- * repo's own tests never mount it with a real `useLoader` for exactly that reason; every other
- * `RouteMarkers.*.test.tsx` file sidesteps it by keeping `gameStore.routeMarkers` EMPTY). This is
- * the first test file that needs an actual marker on screen, so it mocks the presentational-only
- * child (byte-for-byte the same technique `Planet.depletion.test.tsx` already uses for its own
- * heavy token children) and leaves `RouteMarkers.tsx`'s own logic — the thing under test — real.
- *
- * Every marker-press gesture below dispatches a REAL `pointerdown` (05-testing.md §1's rule, H1's
- * own "no `.click()`-only gesture") on the WRAPPING `<group>` `RouteMarkers.tsx` itself renders —
- * never on the mocked child. Route-side acceptance (`accepts`/`onDrop`) is read off the REAL
- * registered `RouteDropTarget`, mirroring `RouteMarkers.eventCardTransportGain.test.tsx`'s own
- * "read the registry directly" idiom (that file's header: "there is no DOM event to fake for a
- * registry entry itself").
+ * Every marker-press gesture below dispatches a REAL `pointerdown` on the WRAPPING `<group>`
+ * `RouteMarkers.tsx` itself renders — never on the mocked child.
  */
 vi.mock('./tokens/RouteMarkerToken', () => ({
   RouteMarkerToken: () => <group data-route-marker-token="" />,
@@ -54,7 +40,9 @@ const EMERGENCY_REROUTING = 30
 const DEF: EventCardDefJson = {
   id: EMERGENCY_REROUTING,
   printedName: 'Emergency Rerouting',
-  effects: [{ kind: 'RelocatesOrGrantsTransports', maxTransportsToRelocate: 2, transportRouteCount: 1 }],
+  effects: [
+    { kind: 'RelocatesOrGrantsTransports', maxTransportsToRelocate: 2, transportRouteCount: 1 },
+  ],
 } as unknown as EventCardDefJson
 
 const PLANET_A = planetId('planetA')
@@ -62,11 +50,40 @@ const PLANET_B = planetId('planetB')
 const PLANET_C = planetId('planetC')
 
 function planetsFixture(): PlanetState[] {
-  const areas = (prefix: string) => [{ id: `${prefix}-area-0`, index: 0, capacity: 2, unitCategory: 'all' as const }]
+  const areas = (prefix: string) => [
+    { id: `${prefix}-area-0`, index: 0, capacity: 2, unitCategory: 'all' as const },
+  ]
   return [
-    { id: PLANET_A, pos: { x: 0, z: 0 }, directions: ['R', 'D'], orderSlots: [], unitGroups: [], bases: [], areaCount: 2, areas: areas('a') },
-    { id: PLANET_B, pos: { x: 1, z: 0 }, directions: ['L'], orderSlots: [], unitGroups: [], bases: [], areaCount: 2, areas: areas('b') },
-    { id: PLANET_C, pos: { x: 0, z: 1 }, directions: ['U'], orderSlots: [], unitGroups: [], bases: [], areaCount: 2, areas: areas('c') },
+    {
+      id: PLANET_A,
+      pos: { x: 0, z: 0 },
+      directions: ['R', 'D'],
+      orderSlots: [],
+      unitGroups: [],
+      bases: [],
+      areaCount: 2,
+      areas: areas('a'),
+    },
+    {
+      id: PLANET_B,
+      pos: { x: 1, z: 0 },
+      directions: ['L'],
+      orderSlots: [],
+      unitGroups: [],
+      bases: [],
+      areaCount: 2,
+      areas: areas('b'),
+    },
+    {
+      id: PLANET_C,
+      pos: { x: 0, z: 1 },
+      directions: ['U'],
+      orderSlots: [],
+      unitGroups: [],
+      bases: [],
+      areaCount: 2,
+      areas: areas('c'),
+    },
   ]
 }
 
@@ -87,11 +104,6 @@ const UI_ROUTE_AC = `route-${PLANET_A}-${PLANET_C}`
 
 const WIRE_ROUTE_AB = 4
 const WIRE_ROUTE_AC = 9
-// route B-C (wire 11) is deliberately left OUT of `legal`/the index entirely — no marker starts
-// there and no candidate ever names it as a destination — mirroring
-// `RouteMarkers.eventCardTransportGain.test.tsx`'s own "offer two of three, withhold the middle
-// one" shape, kept here purely as the uninvolved third route a couple of tests below check STAYS
-// dark / still falls through to the pre-M10 behaviour.
 
 const TRANSPORT_1 = { owner: 'p1', index: 0 }
 const TRANSPORT_2 = { owner: 'p1', index: 1 }
@@ -108,7 +120,12 @@ function regroupingWireView(): WirePlayerView {
     state: {
       flow: {
         stack: [
-          { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] },
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
         ],
       },
       players: [],
@@ -140,9 +157,11 @@ function index(): ProjectionIndex {
   }
 }
 
-/** A `PlayEventCard` for Emergency Rerouting, carrying one `RelocateTransportsChoice` naming BOTH
- *  moves at once — `RelocateTransportsChoice`'s own shape is one candidate per whole combination,
- *  unlike `GainTransportsChoice`'s one-route-per-candidate shape M9's own fixture reads. */
+/**
+ * A `PlayEventCard` for Emergency Rerouting, carrying one `RelocateTransportsChoice` naming BOTH
+ * moves at once — `RelocateTransportsChoice`'s own shape is one candidate per whole combination,
+ * unlike `GainTransportsChoice`'s one-route-per-candidate shape M9's own fixture reads.
+ */
 function relocateBoth(): Command {
   return cmd({
     '@type': 'PlayEventCard',
@@ -180,15 +199,32 @@ function routeMarkersFixture() {
 /** Live at Regrouping Step 8, Emergency Rerouting selected, the "move" branch already chosen, and
  *  both transports on the board (see `routeMarkersFixture`'s own comment for where). */
 function goLive(legal: Command[], { withBranchChosen = true } = {}): void {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
-  useGameStore.setState({ planets: planetsFixture(), connections: CONNECTIONS, routeMarkers: routeMarkersFixture() })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
+  useGameStore.setState({
+    planets: planetsFixture(),
+    connections: CONNECTIONS,
+    routeMarkers: routeMarkersFixture(),
+  })
   useLiveStore.getState().setProjection(regroupingWireView(), index())
   useLiveStore.getState().setLegal(legal, 1, 'p1')
   useGameStore.setState((s) => ({
-    localPlayer: { ...s.localPlayer, eventCardsInHand: [cardId(uiEventCardId(EMERGENCY_REROUTING))] },
+    localPlayer: {
+      ...s.localPlayer,
+      eventCardsInHand: [cardId(uiEventCardId(EMERGENCY_REROUTING))],
+    },
   }))
-  useEventCardPlayStore.setState({ selectedCardId: cardId(uiEventCardId(EMERGENCY_REROUTING)), trayHidden: false })
-  if (withBranchChosen) useEventCardComposeStore.getState().setBranch('transportMoves', RELOCATE_MODEL)
+  useEventCardPlayStore.setState({
+    selectedCardId: cardId(uiEventCardId(EMERGENCY_REROUTING)),
+    trayHidden: false,
+  })
+  if (withBranchChosen)
+    useEventCardComposeStore.getState().setBranch('transportMoves', RELOCATE_MODEL)
   setLiveSession({
     submit: async () => ({ ok: true, events: [] }),
     catalog: {
@@ -239,7 +275,9 @@ function elementsAtPosition(tag: string, world: { x: number; z: number }): Eleme
 }
 
 function ringMeshForRoute(uiRouteId: string): Element {
-  const found = elementsAtPosition('mesh', worldOf(uiRouteId)).find((el) => el.querySelector('ringgeometry') !== null)
+  const found = elementsAtPosition('mesh', worldOf(uiRouteId)).find(
+    (el) => el.querySelector('ringgeometry') !== null,
+  )
   if (!found) throw new Error(`no ring mesh for ${uiRouteId}`)
   return found
 }
@@ -266,10 +304,18 @@ function dropTargetFor(uiRouteId: string) {
 }
 
 function reset(): void {
-  useConsoleStore.setState({ activeSeat: null, mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: null,
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useGameStore.setState({ planets: [], connections: [], routeMarkers: [] })
-  useGameStore.setState({ localPlayer: { eventCardsInHand: [], pendingEventCardResolution: undefined } as never })
+  useGameStore.setState({
+    localPlayer: { eventCardsInHand: [], pendingEventCardResolution: undefined } as never,
+  })
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   useEventCardComposeStore.getState().clear()
   useUiStore.getState().setDrag(null)
@@ -288,7 +334,7 @@ afterEach(() => {
   reset()
 })
 
-describe('routeMarkerDraggable via a REAL pointerdown on the marker\'s own wrapping <group>', () => {
+describe("routeMarkerDraggable via a REAL pointerdown on the marker's own wrapping <group>", () => {
   it('an eligible marker starts a drag: `uiStore.drag` is set with its OWN id and kind', () => {
     goLive([relocateBoth()])
     mount()
@@ -351,12 +397,17 @@ describe('the ring highlight tracks the ACTUAL in-flight drag, one specific tran
     expect(ringColor(ringMeshForRoute(UI_ROUTE_AC))).toBe(SNAP_ANCHOR_COLOR)
   })
 
-  it('while dragging transport 1: ONLY its own destination (A-B) lights up, not transport 2\'s (A-C)', () => {
+  it("while dragging transport 1: ONLY its own destination (A-B) lights up, not transport 2's (A-C)", () => {
     goLive([relocateBoth()])
     mount()
 
     act(() => {
-      useUiStore.getState().setDrag({ entityId: UI_MARKER_1, kind: 'routeMarker', fromPlanet: null, fromRoute: UI_ROUTE_AC })
+      useUiStore.getState().setDrag({
+        entityId: UI_MARKER_1,
+        kind: 'routeMarker',
+        fromPlanet: null,
+        fromRoute: UI_ROUTE_AC,
+      })
     })
 
     expect(ringColor(ringMeshForRoute(UI_ROUTE_AB))).toBe(DROP_HIGHLIGHT_COLOR)
@@ -368,22 +419,34 @@ describe('the ring highlight tracks the ACTUAL in-flight drag, one specific tran
     mount()
 
     act(() => {
-      useUiStore.getState().setDrag({ entityId: UI_MARKER_2, kind: 'routeMarker', fromPlanet: null, fromRoute: UI_ROUTE_AB })
+      useUiStore.getState().setDrag({
+        entityId: UI_MARKER_2,
+        kind: 'routeMarker',
+        fromPlanet: null,
+        fromRoute: UI_ROUTE_AB,
+      })
     })
 
     expect(ringColor(ringMeshForRoute(UI_ROUTE_AC))).toBe(DROP_HIGHLIGHT_COLOR)
     expect(ringColor(ringMeshForRoute(UI_ROUTE_AB))).toBe(SNAP_ANCHOR_COLOR)
   })
 
-  it('the highlight IS the SAME presence check the drop target\'s own `accepts` uses (05-testing.md §2)', () => {
+  it("the highlight IS the SAME presence check the drop target's own `accepts` uses (05-testing.md §2)", () => {
     goLive([relocateBoth()])
     mount()
     act(() => {
-      useUiStore.getState().setDrag({ entityId: UI_MARKER_1, kind: 'routeMarker', fromPlanet: null, fromRoute: UI_ROUTE_AC })
+      useUiStore.getState().setDrag({
+        entityId: UI_MARKER_1,
+        kind: 'routeMarker',
+        fromPlanet: null,
+        fromRoute: UI_ROUTE_AC,
+      })
     })
 
     const allIds = [UI_ROUTE_AB, UI_ROUTE_AC]
-    const highlighted = allIds.filter((id) => ringColor(ringMeshForRoute(id)) === DROP_HIGHLIGHT_COLOR)
+    const highlighted = allIds.filter(
+      (id) => ringColor(ringMeshForRoute(id)) === DROP_HIGHLIGHT_COLOR,
+    )
     const accepted = allIds.filter((id) => liveAcceptsRelocateTransportDrop(UI_MARKER_1, id))
     expect(highlighted).toEqual(accepted)
     expect(highlighted).toEqual([UI_ROUTE_AB])
@@ -393,7 +456,12 @@ describe('the ring highlight tracks the ACTUAL in-flight drag, one specific tran
     goLive([relocateBoth()])
     mount()
     act(() => {
-      useUiStore.getState().setDrag({ entityId: UI_MARKER_1, kind: 'routeMarker', fromPlanet: null, fromRoute: UI_ROUTE_AC })
+      useUiStore.getState().setDrag({
+        entityId: UI_MARKER_1,
+        kind: 'routeMarker',
+        fromPlanet: null,
+        fromRoute: UI_ROUTE_AC,
+      })
     })
     expect(ringColor(ringMeshForRoute(UI_ROUTE_AB))).toBe(DROP_HIGHLIGHT_COLOR)
 
@@ -406,7 +474,7 @@ describe('the ring highlight tracks the ACTUAL in-flight drag, one specific tran
 })
 
 describe('the registered `RouteDropTarget` accepts and commits a `routeMarker` drop, per M10 gating', () => {
-  it('accepts transport 1 onto ITS OWN destination, refuses it onto transport 2\'s', () => {
+  it("accepts transport 1 onto ITS OWN destination, refuses it onto transport 2's", () => {
     goLive([relocateBoth()])
     mount()
 
@@ -445,16 +513,12 @@ describe('the registered `RouteDropTarget` accepts and commits a `routeMarker` d
     act(() => dropTargetFor(UI_ROUTE_AC).onDrop({ kind: 'routeMarker', id: UI_MARKER_1 }))
 
     expect(useEventCardComposeStore.getState().picked).toHaveLength(0)
-    // And the pre-M10 optimistic `moveRouteMarker` fallback must NOT have fired either — the
-    // marker stays registered at its original route, never silently relocated client-side.
-    expect(useGameStore.getState().routeMarkers.find((m) => m.id === UI_MARKER_1)?.routeId).toBe(UI_ROUTE_AC)
+    expect(useGameStore.getState().routeMarkers.find((m) => m.id === UI_MARKER_1)?.routeId).toBe(
+      UI_ROUTE_AC,
+    )
   })
 
   it('BEFORE the "move" branch is chosen: a `routeMarker` payload still falls through to the pre-M10 unconditional accept', () => {
-    // H12-shaped: with no M10 session active, `relocateTransportSessionActive()` is false, so
-    // `accepts` falls all the way through to `return p.kind === 'routeMarker'` — byte-identical to
-    // every milestone before this one, exactly as `RouteMarkers.eventCardTransportGain.test.tsx`'s
-    // own "disjoint by kind" case pins for the M9 gain session.
     goLive([relocateBoth()], { withBranchChosen: false })
     mount()
 
@@ -467,15 +531,21 @@ describe('the registered `RouteDropTarget` accepts and commits a `routeMarker` d
 
     act(() => dropTargetFor(UI_ROUTE_AB).onDrop({ kind: 'routeMarker', id: UI_MARKER_1 }))
 
-    expect(useGameStore.getState().routeMarkers.find((m) => m.id === UI_MARKER_1)?.routeId).toBe(UI_ROUTE_AC)
+    expect(useGameStore.getState().routeMarkers.find((m) => m.id === UI_MARKER_1)?.routeId).toBe(
+      UI_ROUTE_AC,
+    )
   })
 
   it('a `setupTransport`/`grantedTransport` payload is unaffected — disjoint by kind (H12)', () => {
     goLive([relocateBoth()])
     mount()
 
-    expect(dropTargetFor(UI_ROUTE_AB).accepts({ kind: 'setupTransport', id: 'transport' })).toBe(false)
-    expect(dropTargetFor(UI_ROUTE_AB).accepts({ kind: 'grantedTransport', id: 'transport' })).toBe(false)
+    expect(dropTargetFor(UI_ROUTE_AB).accepts({ kind: 'setupTransport', id: 'transport' })).toBe(
+      false,
+    )
+    expect(dropTargetFor(UI_ROUTE_AB).accepts({ kind: 'grantedTransport', id: 'transport' })).toBe(
+      false,
+    )
   })
 })
 
@@ -485,7 +555,12 @@ describe('mock mode: byte-identical — zero event-card affordance anywhere', ()
     useConsoleStore.setState({ activeSeat: null })
     mount()
     act(() => {
-      useUiStore.getState().setDrag({ entityId: UI_MARKER_1, kind: 'routeMarker', fromPlanet: null, fromRoute: UI_ROUTE_AC })
+      useUiStore.getState().setDrag({
+        entityId: UI_MARKER_1,
+        kind: 'routeMarker',
+        fromPlanet: null,
+        fromRoute: UI_ROUTE_AC,
+      })
     })
 
     expect(ringColor(ringMeshForRoute(UI_ROUTE_AB))).toBe(SNAP_ANCHOR_COLOR)

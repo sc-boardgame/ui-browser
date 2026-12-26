@@ -1,9 +1,7 @@
 /**
- * Pure route-snappoint geometry (three-independent, unit-tested). A route snappoint sits on
- * each real connection at the midpoint of the two planets' centers — exactly where their
- * stubs meet, since GRID_SPACING = 2·STUB_REACH. See docs/agents/tasks/iteration2/02 §3.
- *
- * Endpoints not present in `planets` (an id this layout does not hold) yield no snap.
+ * Pure route-snappoint geometry (three-independent, unit-tested). A route snappoint sits on each
+ * real connection at the midpoint of the two planets' centers — exactly where their stubs meet,
+ * since GRID_SPACING = 2·STUB_REACH.
  */
 import type { Direction } from '../../engine/types'
 import { DIRECTION_AXIS, STUB_REACH, gridToWorld } from '../constants'
@@ -16,11 +14,9 @@ export interface RouteSnap {
 }
 
 /**
- * [Iteration 3, A5] Pure lookup: the world position of the route snappoint currently
- * identified by `routeId` (== that snap's own `RouteSnap.id`, e.g. `route-<a>-<b>`), or
- * `null` if no current snappoint has that id (e.g. a placeholder's route dropped out of
- * the connection graph). Used to place a draggable route-marker token (RouteMarkerToken)
- * at its current route — see RouteMarkers.tsx / gameStore's `routeMarkers`.
+ * Pure lookup: the world position of the route snappoint currently identified by `routeId` (==
+ * that snap's own `RouteSnap.id`, e.g. `route-<a>-<b>`), or `null` if no current snappoint has
+ * that id (e.g. a placeholder's route dropped out of the connection graph).
  */
 export function routeMarkerWorldPosition(
   routeId: string,
@@ -57,19 +53,8 @@ function rotateY(p: { x: number; z: number }, phi: number): { x: number; z: numb
 }
 
 /**
- * Pure z-axis connector snappoint geometry — one snap per planet's `zAxisRouteMarkers` entry,
- * at the world position of that connector's stub tip (the same STUB_REACH a normal route
- * snappoint sits at the midpoint of, per the module header). A z-axis route attaches to a
- * single planet's connector, so — unlike `routeSnappoints`, which averages two planets'
- * centers — this is one planet's center plus its stub offset in the given `direction`,
- * rotated by that planet's own `rotationY` (planet-local direction -> world axis; see
- * scene/constants.ts's DIRECTION_AXIS convention and AreaMarkers.tsx's identical rotateY use
- * for a drop-target world anchor).
- *
- * `id` follows the established `zAxisSnapId` convention (`zaxis-<planetId>-<direction>`, see
- * live/projection/galaxyLayout.ts) so a live-mode transport's `routeId` (already built via that
- * same convention) resolves directly via `routeMarkerWorldPosition` once these snaps are merged
- * into the snap set RouteMarkers.tsx uses.
+ * Pure z-axis connector snappoint geometry — one snap per planet's `zAxisRouteMarkers` entry, at
+ * the world position of that connector's stub tip.
  */
 export function zAxisSnappoints(
   planets: {

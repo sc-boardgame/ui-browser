@@ -2,32 +2,11 @@
 /**
  * CombatBackdrop's own test.
  *
- * > **CORRECTION (Iteration 8, single-plane-backdrop task).** B.4's two-mesh model (ground quad +
- * > backdrop wall) and G.3's static full-bleed width are GONE — the maintainer's ask is one plane
- * > carrying the 2D image. The assertions that went with them are not deleted, they are REPLACED,
- * > one for one, by assertions about the invariants that took over their jobs:
- * >
- * > | old assertion | replaced by |
- * > |---|---|
- * > | "renders exactly two meshes (ground, wall)" | **"renders exactly ONE mesh"** — the same structural claim, inverted, so a re-introduced second mesh fails |
- * > | "the wall sits at `rowZ(0, n) - BACKDROP_SETBACK`", every row count | **"the plane sits behind every slot in the table, and behind the whole visible ground plane"**, every row count — the wall's setback existed to keep it behind the far row; that *purpose* is now asserted directly, for every slot rather than for one mesh |
- * > | "the wall shares the ground's width" | dropped with the second mesh; nothing to keep consistent |
- * > | "ground width is independent of `rowCount`/`halfExtentX`" | **width now DEPENDS on both, deliberately** (`distance` grows with row count; the pan-travel term grows with `halfExtentX`) — replaced by the coverage sweep below, which is what those independence tests were proxying for |
- * > | "ground covers the visible width at aspect 0.5…3.0, both pan extremes" (static bound) | **the same sweep, against the LIVE aspect** the component now reads, plus a matching half-HEIGHT claim the old flat-colour ground never needed |
- * > | — (new) | the plane faces the camera exactly; the cover crop never stretches the picture; the plane stays inside the canvas `far` |
- *
- * `@react-three/fiber` is mocked so `useThree(selector)` resolves against a fake `size` the test
- * drives — `CombatDragGhost.test.tsx`'s established shape in this same directory, and the reason a
- * plain-`react-dom` mount still works for a component that now reads the canvas size. Everything
- * else is unchanged: plain `react-dom` renders each unrecognized lowercase tag as a generic DOM
- * element and serializes array-valued props as comma-joined attributes, which is enough to assert
- * every geometric claim below.
- *
- * **Nothing here is a literal.** Every expected position, size and depth is recomputed in the test
- * from `combatSceneLayout.ts`'s own exported camera functions — and the depth/coverage checks are
- * deliberately computed from the RENDERED position (recovering the plane's depth as
- * `|centre - combatCameraPosition(...)|`) rather than by calling `combatBackdropPlane` again, so
- * they cross-check the component against the camera module rather than against themselves.
+ * Every expected position, size and depth is recomputed in the test from
+ * `combatSceneLayout.ts`'s own exported camera functions — and the depth/coverage checks are
+ * deliberately computed from the RENDERED position (recovering the plane's depth as `|centre -
+ * combatCameraPosition(...)|`) rather than by calling `combatBackdropPlane` again, so they
+ * cross-check the component against the camera module rather than against themselves.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -205,7 +184,11 @@ describe('CombatBackdrop — the textureUrl seam (README D5, unchanged by the re
 
   it('unmounting after a non-null textureUrl render does not throw (dispose path)', () => {
     render(
-      <CombatBackdrop textureUrl="/some/backdrop.png" table={tableWithRowCount(2)} distance={9.6} />,
+      <CombatBackdrop
+        textureUrl="/some/backdrop.png"
+        table={tableWithRowCount(2)}
+        distance={9.6}
+      />,
     )
     expect(() => act(() => root.unmount())).not.toThrow()
   })
@@ -297,7 +280,7 @@ describe('CombatBackdrop — the loaded texture (one image, one plane, one Textu
   )
 
   it(
-    'at every viewport aspect at or below the art\'s own 2.01:1, the FULL image height is shown ' +
+    "at every viewport aspect at or below the art's own 2.01:1, the FULL image height is shown " +
       '(repeat.y === 1) — so the painted ground line sits at a fixed fraction of canvas height ' +
       'and never moves under a resize. This is the code half of the horizon claim.',
     () => {
@@ -316,7 +299,9 @@ describe('CombatBackdrop — the loaded texture (one image, one plane, one Textu
         document.body.appendChild(scratch)
         const scratchRoot = createRoot(scratch)
         act(() =>
-          scratchRoot.render(<CombatBackdrop textureUrl="/x.png" table={table} distance={distance} />),
+          scratchRoot.render(
+            <CombatBackdrop textureUrl="/x.png" table={table} distance={distance} />,
+          ),
         )
         expect(tex.repeat.y).toBeCloseTo(1)
         expect(tex.repeat.x).toBeLessThanOrEqual(1)
@@ -355,7 +340,7 @@ describe('backdropCoverCrop — CSS `background-size: cover`, as a UV transform'
     [2.0, 3.0],
     [1.0, 1.78],
   ])(
-    'imageAspect=%f planeAspect=%f: the sampled slice has the PLANE\'s aspect, so nothing stretches',
+    "imageAspect=%f planeAspect=%f: the sampled slice has the PLANE's aspect, so nothing stretches",
     (imageAspect, planeAspect) => {
       const { repeat } = backdropCoverCrop(imageAspect, planeAspect)
       expect((repeat[0] / repeat[1]) * imageAspect).toBeCloseTo(planeAspect, 10)
@@ -383,7 +368,7 @@ describe('backdropCoverCrop — CSS `background-size: cover`, as a UV transform'
 
 describe('CombatBackdrop — the plane faces the camera exactly', () => {
   it.each([0, 1, 3, 5, MAX_RENDERED_ROWS])(
-    'rowCount=%i: the quad\'s normal is antiparallel to the camera forward vector',
+    "rowCount=%i: the quad's normal is antiparallel to the camera forward vector",
     (rowCount) => {
       const table = tableWithRowCount(rowCount)
       const distance = combatCameraDistance(table.rowCount)
@@ -396,7 +381,7 @@ describe('CombatBackdrop — the plane faces the camera exactly', () => {
     },
   )
 
-  it('the plane centre lies ON the camera\'s view axis (so the image is centred on screen)', () => {
+  it("the plane centre lies ON the camera's view axis (so the image is centred on screen)", () => {
     for (const rowCount of [1, 3, MAX_RENDERED_ROWS]) {
       const table = tableWithRowCount(rowCount)
       const distance = combatCameraDistance(table.rowCount)
@@ -426,7 +411,7 @@ describe(
 
     it.each(rowCounts)(
       'rowCount=%i: EVERY slot in the table — its centre, its footprint corners, and a standing ' +
-        'unit\'s full height — is nearer the camera than the plane',
+        "unit's full height — is nearer the camera than the plane",
       (rowCount) => {
         const table = tableWithRowCount(rowCount)
         const distance = combatCameraDistance(table.rowCount)
@@ -493,18 +478,18 @@ describe(
 
 describe('CombatBackdrop — coverage: the plane fills the frame at every aspect, distance and pan', () => {
   const viewports: [number, number][] = [
-    [500, 1000], // 0.5  — narrowest the old static bound was swept over
+    [500, 1000],
     [600, 800], // 0.75
     [768, 768], // 1.0
     [1024, 768], // 1.33
     [1600, 900], // 1.78
     [2560, 1080], // 2.37 — past 21:9
-    [3000, 1000], // 3.0  — the old BACKDROP_MAX_ASPECT, now a live case rather than a bound
+    [3000, 1000],
   ]
   const rowCounts = Array.from({ length: MAX_RENDERED_ROWS + 1 }, (_, i) => i)
 
   it.each(rowCounts)(
-    'rowCount=%i: half-width >= the visible half-width at the plane\'s own depth PLUS the full pan ' +
+    "rowCount=%i: half-width >= the visible half-width at the plane's own depth PLUS the full pan " +
       'travel, and half-height >= the visible half-height, at every tested aspect',
     (rowCount) => {
       const table = tableWithRowCount(rowCount)
@@ -539,7 +524,10 @@ describe('CombatBackdrop — coverage: the plane fills the frame at every aspect
     () => {
       fakeSize = { width: 500, height: 1000 }
       const aspect = 0.5
-      const wide = combatSlots({ rowCount: 2, supportCounts: { viewer: [6, 0], opponent: [] } }, ROOMY)
+      const wide = combatSlots(
+        { rowCount: 2, supportCounts: { viewer: [6, 0], opponent: [] } },
+        ROOMY,
+      )
       const distance = combatCameraDistance(wide.rowCount)
       const panLimit = combatPanLimit(wide.halfExtentX, aspect, distance)
       expect(panLimit).toBeGreaterThan(0)
@@ -566,14 +554,17 @@ describe('CombatBackdrop — coverage: the plane fills the frame at every aspect
     expect(wide.height).toBeCloseTo(narrow.height)
   })
 
-  it('the plane\'s farthest CORNER stays inside the canvas `far` clip plane, worst case', () => {
+  it("the plane's farthest CORNER stays inside the canvas `far` clip plane, worst case", () => {
     // Worst case: the deepest camera (COMBAT_CAMERA_DISTANCE_MAX, reached at high row counts) and
     // the widest aspect swept above. A plane past `far` is clipped away entirely.
     fakeSize = { width: 3000, height: 1000 }
-    const table = combatSlots({
-      rowCount: MAX_RENDERED_ROWS,
-      supportCounts: { viewer: [6, 6, 6, 6, 6, 6, 6, 6], opponent: [] },
-    }, ROOMY)
+    const table = combatSlots(
+      {
+        rowCount: MAX_RENDERED_ROWS,
+        supportCounts: { viewer: [6, 6, 6, 6, 6, 6, 6, 6], opponent: [] },
+      },
+      ROOMY,
+    )
     const distance = combatCameraDistance(table.rowCount)
     expect(distance).toBe(COMBAT_CAMERA_DISTANCE_MAX)
     const { position, width, height } = rendered(table, distance)
@@ -591,14 +582,17 @@ describe('combatBackdropPlane — TOTAL for every degenerate input (doc 03 §3.4
     ['distance negative', -5],
     ['distance NaN', NaN],
     ['distance Infinity', Infinity],
-  ])('%s: still a finite plane (the camera\'s own safeDistance is inherited)', (_label, distance) => {
-    const plane = combatBackdropPlane(distance, 1.78, 2)
-    expect(plane.position.every(Number.isFinite)).toBe(true)
-    expect(Number.isFinite(plane.rotationX)).toBe(true)
-    expect(plane.width).toBeGreaterThan(0)
-    expect(plane.height).toBeGreaterThan(0)
-    expect(plane.depth).toBeGreaterThan(0)
-  })
+  ])(
+    "%s: still a finite plane (the camera's own safeDistance is inherited)",
+    (_label, distance) => {
+      const plane = combatBackdropPlane(distance, 1.78, 2)
+      expect(plane.position.every(Number.isFinite)).toBe(true)
+      expect(Number.isFinite(plane.rotationX)).toBe(true)
+      expect(plane.width).toBeGreaterThan(0)
+      expect(plane.height).toBeGreaterThan(0)
+      expect(plane.depth).toBeGreaterThan(0)
+    },
+  )
 
   it.each([
     ['aspect 0', 0],
@@ -625,7 +619,7 @@ describe('combatBackdropPlane — TOTAL for every degenerate input (doc 03 §3.4
     expect(h).toBeGreaterThan(0)
   })
 
-  it('a `useThree` mock with no `size` (the repo\'s common shallow stub) does not throw', () => {
+  it("a `useThree` mock with no `size` (the repo's common shallow stub) does not throw", () => {
     // `size` is read defensively; a bare `{}` degrades to a square frame rather than crashing.
     fakeSize = undefined as unknown as FakeSize
     expect(() =>

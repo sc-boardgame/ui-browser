@@ -22,9 +22,9 @@ const PUBLIC_ASSETS = resolve(UI_BROWSER_ROOT, 'public', 'assets')
 const HAS_ASSETS_SRC = existsSync(EVENT_DIR)
 if (!HAS_ASSETS_SRC) {
   console.warn(
-    `::warning::art-source repo (${EVENT_DIR}) not checked out — skipping the on-disk source-dir `
-    + 'cross-check in src/live/projection/eventCardArtManifest.test.ts (manifest-shape and '
-    + 'public-path checks still run)',
+    `::warning::art-source repo (${EVENT_DIR}) not checked out — skipping the on-disk source-dir ` +
+      'cross-check in src/live/projection/eventCardArtManifest.test.ts (manifest-shape and ' +
+      'public-path checks still run)',
   )
 }
 
@@ -72,7 +72,9 @@ describe('eventCardArt', () => {
       '/assets/cards/event/refinery-bombardement-1.jpg',
     )
     // filename "Suprise Assault x2.jpg" (source typo) vs. rulesEngine's correct spelling.
-    expect(eventCardArt('Surprise Assault', 'III')).toBe('/assets/cards/event/surprise-assault-3.jpg')
+    expect(eventCardArt('Surprise Assault', 'III')).toBe(
+      '/assets/cards/event/surprise-assault-3.jpg',
+    )
   })
 
   it('degrades to undefined for a Brood War card, an unrecognized name, or a wrong stage', () => {
@@ -110,36 +112,39 @@ describe('EVENT_CARD_ART_ENTRIES', () => {
   })
 })
 
-describe.skipIf(!HAS_ASSETS_SRC)('EVENT_CARD_ART_ENTRIES source files exist on disk (requires ../assets)', () => {
-  // Lazily computed (and memoized) rather than at describe-body scope: `describe.skipIf` still
-  // calls this callback during collection to register its skipped children, so a `readdirSync`
-  // here would throw even when assets are absent. Deferring it into `it()` bodies means it only
-  // ever runs when the suite is actually going to execute.
-  let filesByStageDirCache: Map<string, Set<string>> | undefined
-  function filesByStageDir(): Map<string, Set<string>> {
-    if (!filesByStageDirCache) {
-      filesByStageDirCache = new Map(
-        Object.values(EVENT_CARD_STAGE_DIR).map((stageDir) => [
-          stageDir,
-          new Set(readdirSync(resolve(EVENT_DIR, stageDir))),
-        ]),
-      )
+describe.skipIf(!HAS_ASSETS_SRC)(
+  'EVENT_CARD_ART_ENTRIES source files exist on disk (requires ../assets)',
+  () => {
+    // Lazily computed (and memoized) rather than at describe-body scope: `describe.skipIf` still
+    // calls this callback during collection to register its skipped children, so a `readdirSync`
+    // here would throw even when assets are absent. Deferring it into `it()` bodies means it only
+    // ever runs when the suite is actually going to execute.
+    let filesByStageDirCache: Map<string, Set<string>> | undefined
+    function filesByStageDir(): Map<string, Set<string>> {
+      if (!filesByStageDirCache) {
+        filesByStageDirCache = new Map(
+          Object.values(EVENT_CARD_STAGE_DIR).map((stageDir) => [
+            stageDir,
+            new Set(readdirSync(resolve(EVENT_DIR, stageDir))),
+          ]),
+        )
+      }
+      return filesByStageDirCache
     }
-    return filesByStageDirCache
-  }
 
-  it('finds files on disk in every stage dir (sanity — catches a bad path silently returning empty)', () => {
-    for (const files of filesByStageDir().values()) expect(files.size).toBeGreaterThan(0)
-  })
-
-  for (const entry of EVENT_CARD_ART_ENTRIES) {
-    const stageDir = EVENT_CARD_STAGE_DIR[entry.stage]
-    it(`${entry.printedName} @ stage ${entry.stage}: "${entry.sourceFile}" exists in ${stageDir}/`, () => {
-      const files = filesByStageDir().get(stageDir)
-      expect(files?.has(entry.sourceFile), `missing ${stageDir}/${entry.sourceFile}`).toBe(true)
+    it('finds files on disk in every stage dir (sanity — catches a bad path silently returning empty)', () => {
+      for (const files of filesByStageDir().values()) expect(files.size).toBeGreaterThan(0)
     })
-  }
-})
+
+    for (const entry of EVENT_CARD_ART_ENTRIES) {
+      const stageDir = EVENT_CARD_STAGE_DIR[entry.stage]
+      it(`${entry.printedName} @ stage ${entry.stage}: "${entry.sourceFile}" exists in ${stageDir}/`, () => {
+        const files = filesByStageDir().get(stageDir)
+        expect(files?.has(entry.sourceFile), `missing ${stageDir}/${entry.sourceFile}`).toBe(true)
+      })
+    }
+  },
+)
 
 describe('EVENT_CARD_ART_ENTRIES public paths exist (run npm run prep-assets)', () => {
   for (const entry of EVENT_CARD_ART_ENTRIES) {

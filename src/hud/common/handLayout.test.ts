@@ -24,18 +24,14 @@ describe('handMaxFanWidthPx (the rest fan span budget)', () => {
   })
 
   it('[Iteration 14 re-tune] is ~26% of viewport width, not the old ~8vw budget', () => {
-    // docs .../iteration14/04-cards-piles-hand.md §4.1: raised from 0.08 to 0.26 alongside the
-    // wider cards and lower overlap — §2.3's "right cluster ≈ 54%" falls out of this.
     expect(HAND_MAX_WIDTH_VW_FRACTION).toBeCloseTo(0.26)
   })
 })
 
 describe('DEFAULT_HAND_CONFIG — the live-feedback re-tune, pinned', () => {
-  // [Live feedback] *"Card hand is just a little bit too large (make the individual cards a bit
-  // smaller and bring them closer together)"*. Two of the three knobs that answered it live here
-  // (the third is `HAND_OVERFLOW.rest`, `bottomOverflow.ts`). Pinned because nothing else in this
-  // file asserts them directly — every case below is structural and would keep passing at any
-  // plausible value, which is exactly why a re-tune needs one literal pin of its own.
+  // *"Card hand is just a little bit too large (make the individual cards a bit smaller and
+  // bring them closer together)"*. Two of the three knobs that answered it live here (the third
+  // is `HAND_OVERFLOW.rest`, `bottomOverflow.ts`).
   it('cardWidth is 101 — and still documents what handCardWidthPx resolves to at 1280x720, scale 1', () => {
     expect(DEFAULT_HAND_CONFIG.cardWidth).toBe(101)
     // The whole contract of this field: it is documentation of the real, viewport-derived width
@@ -44,7 +40,7 @@ describe('DEFAULT_HAND_CONFIG — the live-feedback re-tune, pinned', () => {
     expect(handCardWidthPx(1280, 720, 1)).toBeCloseTo(DEFAULT_HAND_CONFIG.cardWidth, 0)
   })
 
-  it('restOverlap is 0.60 (was 0.55) — a tighter fan, still far from iteration 13\'s 0.85 sliver', () => {
+  it("restOverlap is 0.60 (was 0.55) — a tighter fan, still far from iteration 13's 0.85 sliver", () => {
     expect(DEFAULT_HAND_CONFIG.restOverlap).toBeCloseTo(0.6, 6)
     // The regression guard that matters: the strip of each card the fan leaves exposed. At 0.85
     // it was 12.6px of an 84px card — unreadable, which is what iteration 14 exists to undo.
@@ -68,10 +64,6 @@ describe('handRestStep — heavy overlap, budget-capped', () => {
   })
 
   it('[Iteration 14 re-tune] produces a MODERATE overlap now, not the old heavy sliver — the rest step approaches the overlap-derived ceiling for hands small enough that the budget does not bind', () => {
-    // Was: "the rest step is much smaller than the card width" (restOverlap 0.85, step <
-    // cardWidth * 0.3). Iteration 14 drops restOverlap to 0.55 specifically so the resting
-    // fan is a readable card face, not a sliver (docs .../iteration14/04-cards-piles-hand.md
-    // §1) — so the step is now noticeably CLOSER to the card width for small hands.
     const overlapStep = DEFAULT_HAND_CONFIG.cardWidth * (1 - DEFAULT_HAND_CONFIG.restOverlap)
     for (const count of [2, 3, 7]) {
       const step = handRestStep(count, DEFAULT_HAND_CONFIG)
@@ -127,11 +119,7 @@ describe('handHoverStep — a little more spread, still overlapping', () => {
   })
 
   it('[Iteration 14 re-tune] is a wider extension over rest than before, but still not the old full-reveal spread', () => {
-    // Was: "hover < cardWidth * 0.5" (hoverOverlap 0.68). Iteration 14 drops hoverOverlap to
-    // 0.38 — deliberately closer to the MTG-Arena reference's ~0.19 overlap, backed off so the
-    // fan stays right-of-centre (docs .../iteration14/04-cards-piles-hand.md §4.1) — so the
-    // hover step is now noticeably WIDER relative to the card width than it used to be. It
-    // must still be less than a full, non-overlapping card width, and still less than a whole
+    // It must still be less than a full, non-overlapping card width, and still less than a whole
     // card's width away from rest.
     const count = 7
     const rest = handRestStep(count, DEFAULT_HAND_CONFIG)
@@ -263,16 +251,15 @@ describe('handContainerWidth (D2 — fixed to the rest footprint, never hover)',
   })
 
   it('is strictly smaller than what the same fan-span formula would give if fed the hover step', () => {
-    // This is the regression the fix targets: the old inline calc in CardHand.tsx fed
-    // whichever step was active (rest or hover) into the container width, growing the
-    // hand's flex slot on hover and reflowing its BottomBar siblings. Demonstrate the
-    // fixed helper no longer tracks that larger, hover-derived width.
     const count = 7
     const cfg = DEFAULT_HAND_CONFIG
     const hoverStep = handHoverStep(count, cfg)
     const hoverDerivedFanSpan =
       Math.abs(computeHandLayout(count, count - 1, cfg, hoverStep).translateX) * 2
-    const hoverDerivedWidth = Math.max(cfg.cardWidth, Math.round(hoverDerivedFanSpan + cfg.cardWidth))
+    const hoverDerivedWidth = Math.max(
+      cfg.cardWidth,
+      Math.round(hoverDerivedFanSpan + cfg.cardWidth),
+    )
     expect(handContainerWidth(count, cfg)).toBeLessThan(hoverDerivedWidth)
   })
 
@@ -282,7 +269,9 @@ describe('handContainerWidth (D2 — fixed to the rest footprint, never hover)',
   })
 
   it('is deterministic — same inputs, same output', () => {
-    expect(handContainerWidth(9, DEFAULT_HAND_CONFIG)).toBe(handContainerWidth(9, DEFAULT_HAND_CONFIG))
+    expect(handContainerWidth(9, DEFAULT_HAND_CONFIG)).toBe(
+      handContainerWidth(9, DEFAULT_HAND_CONFIG),
+    )
   })
 })
 
@@ -360,13 +349,9 @@ describe('handHoverOvershootPx (Iteration 14 — replaces the static --hand-shif
   })
 })
 
-// ─────────────────────────────────────────────────────────────────────────────────────────────
 // The hover expansion is ONE-SIDED — [live feedback] *"the hand combat cards on the normal ui
-// should be closer to the draw pile on the right (when hovering the card hand should expand to the
-// left)"*. `handHoverShiftPx` is the direction; `handHoverRightReservePx` is what is left owed on
-// the right, and it is the number `CardHand` puts in `margin-right` and `centreClusterInsets`
-// counts into the right cluster.
-// ─────────────────────────────────────────────────────────────────────────────────────────────
+// should be closer to the draw pile on the right (when hovering the card hand should expand to
+// the left)"*.
 
 describe('handHoverShiftPx — the hovered fan moves LEFT, it does not spread both ways', () => {
   const CFG = DEFAULT_HAND_CONFIG
@@ -465,11 +450,9 @@ describe('handHoverRightReservePx — the clearance from DrawDiscardPiles, after
   })
 })
 
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-// `handCardIndexAtOffsetX` — the inverse of `computeHandLayout`, and the swipe-to-scrub gesture's
-// entire geometry ([live feedback] *"swipe my thumb left and right on the card hand to immediately
-// swap between the card that is shown prominently"*).
-// ─────────────────────────────────────────────────────────────────────────────────────────────
+// `handCardIndexAtOffsetX` — the inverse of `computeHandLayout`, and the swipe-to-scrub
+// gesture's entire geometry ([live feedback] *"swipe my thumb left and right on the card hand to
+// immediately swap between the card that is shown prominently"*).
 
 describe('handCardIndexAtOffsetX (which card is under a point in the fan)', () => {
   const CFG = DEFAULT_HAND_CONFIG

@@ -91,7 +91,10 @@ export function PaymentEditor({ command, view, catalog, onConfirm, onCancel }: E
         </button>
       </div>
       <div className="dm-extras">
-        <button className="dm-btn dm-primary" onClick={() => onConfirm(withPayment(cmd, toWire(state)))}>
+        <button
+          className="dm-btn dm-primary"
+          onClick={() => onConfirm(withPayment(cmd, toWire(state)))}
+        >
           Confirm
         </button>
         <button className="dm-btn" onClick={onCancel}>

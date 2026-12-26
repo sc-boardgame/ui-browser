@@ -88,8 +88,7 @@ describe('uiStore — resource modal open/ownership (docs .../iteration4/01 §2)
   })
 })
 
-// ── [Iteration 11, M5] the build-overlay open request — a live/hud→hud state/-bridge ──────────
-// APPEND-ONLY section — nothing above this line is touched.
+// ── [, M5] the build-overlay open request — a live/hud→hud state/-bridge ──
 
 describe('uiStore — buildOverlayOpenRequest (iteration 11, M5, .../iteration11/03-resolution-kinds/10-purchaseTechnology.md)', () => {
   it('starts at zero', () => {

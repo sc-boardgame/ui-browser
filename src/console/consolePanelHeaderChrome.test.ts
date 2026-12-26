@@ -1,41 +1,7 @@
 /**
  * consolePanelHeaderChrome.test.ts — live device defect follow-up #2 (maintainer ruling, after
- * follow-up #1 landed in 398579f): *"the 'header' of the console is just too big."* At 852x393 the
- * panel resolves to ~275px tall (`modalWidths.test.ts`'s `PANEL_FIT` table). `.console-panel__header`,
- * `.console-panel__statusline`, and `.console-tabbar` are all `flex: 0 0 auto` in `ConsolePanel.css`
- * — they never shrink — so their combined built height comes straight out of `.console-tabpanes`'
- * share (the one `flex: 1 1 auto; min-height: 0` item) before the tab pane sees anything.
- *
- * ⚠️ HONESTY, same class as `dnd/touchAction.test.ts` and `hud/common/modalWidths.test.ts`'s own
- * notes: jsdom resolves no `calc()`/`min()`/`max()` and performs no real layout — a `getComputedStyle`
- * read here would report nothing useful, and even a real desktop-Chrome render would not stand in for
- * the reporting device (a real iPhone), whose native form-control chrome (in `ConnectBar.css`'s
- * `.console-connect`, tightened by follow-up #3 below) is known to render taller than the same CSS
- * does on desktop. This file has two honest instruments, not a "prove the fix works" one:
- *
- *  1. CSS-TEXT assertions (grep-shaped, the `dnd/touchAction.test.ts` idiom) pin the concrete
- *     dimension edits themselves, so a later change cannot silently regress them.
- *  2. A pure-arithmetic model of ONLY the chrome pieces each follow-up touched — mirroring
- *     `modalWidths.test.ts`'s "one JS function per CSS formula" idiom, with the same assumptions
- *     spelled out (line-height "normal" ~1.2 for the monospace stack where unset; standard
- *     content-box UA sizing where a follow-up hasn't normalized it yet; the pre-fix numbers were
- *     reported alongside each fix, not re-derived here) — proving only that the AFTER model is
- *     smaller than the BEFORE one it replaces, and that it no longer depends on `--ui-scale` at all
- *     (every dimension these follow-ups touched is now flat px, matching `--console-tabbar-h`'s and
- *     the width floor's own established "console chrome is fixed-px, not scaled" convention — see
- *     index.css's `--console-panel-w` comment). It does NOT prove the real device now shows more of
- *     the log/actions content — only a phone can prove that (hazard H12, same as every other
- *     geometry test in this codebase, and the same instrument limit noted in `ConnectBar.css`'s own
- *     follow-up #3 comments: a headless browser could not be installed here either — the proxy
- *     blocks the Chromium download — so box-model arithmetic is the best instrument available, not
- *     a stand-in for a measured pixel).
- *
- * `.console-connect` (ConnectBar's 3-row persistent chrome — URL/token row, hint row, seat/hotseat/
- * indicator row) was flagged as the single largest remaining chrome contributor when follow-up #2
- * landed (~80-89px depending on viewport, by this same arithmetic — more than the three items pinned
- * above, combined) and was explicitly out of scope for that pass. Follow-up #3 below is that fix:
- * normalizing its native control heights (the iOS-inflation risk follow-up #2 flagged unfixed) plus
- * tightening its own padding/gap/hint line-height.
+ * follow-up #1 landed in 398579f): *"the 'header' of the console is just too big."* At 852x393
+ * the panel resolves to ~275px tall (`modalWidths.test.ts`'s `PANEL_FIT` table).
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -60,10 +26,6 @@ function stripComments(text: string): string {
 
 function ruleBody(fileText: string, selector: string): string {
   const body = stripComments(fileText)
-  // Escapes every regex metacharacter the selectors used in this file can contain — plain class
-  // selectors ('.console-panel') only ever hit the `.`/`#` case, but follow-up #3's attribute
-  // selector (`input[type='checkbox']`) needs brackets/quotes escaped too, or they're read as
-  // regex syntax instead of literal CSS.
   const escaped = selector.replace(/[.#[\]'"()*+?^$|\\]/g, '\\$&')
   const match = body.match(new RegExp(`${escaped}(?![\\w-])[^{]*\\{([^}]*)\\}`))
   expect(match, `selector "${selector}" not found in the CSS file`).toBeTruthy()
@@ -82,9 +44,7 @@ describe('live device defect follow-up #2 — header/statusline/tabbar dimension
   })
 
   it('.console-panel__close: 18px under a MOUSE, down from 20px — font-size (the glyph) stays 16px', () => {
-    // The dimension is now `var(--console-close-size, 18px)`: 18px is the FALLBACK, and nothing
-    // sets the variable outside the `pointer: coarse` block, so a mouse still resolves exactly the
-    // number this follow-up tuned. The touch branch has its own block at the end of this file.
+    // The touch branch has its own block at the end of this file.
     const body = ruleBody(css(), '.console-panel__close')
     expect(body).toMatch(/width:\s*var\(--console-close-size,\s*18px\)\s*;/)
     expect(body).toMatch(/height:\s*var\(--console-close-size,\s*18px\)\s*;/)
@@ -111,12 +71,14 @@ describe('live device defect follow-up #2 — header/statusline/tabbar dimension
   })
 })
 
-// ── Pure-arithmetic model — see this file's header for what it does and does not prove ───────────
+// ── Pure-arithmetic model — see this file's header for what it does and does not prove ──
 
-/** BEFORE this follow-up: header padding `var(--space-1)` (scaled) + a 20px+2px-border close
- *  button; statusline padding 2px (already flat) + font-size*1.2 "normal" line-height; tab button
- *  padding 3px vertical + font-size*1.2 line-height + 2px border, tabbar's own `var(--space-1)`
- *  padding, floored at the old `--console-tabbar-h: 26px`. */
+/**
+ * BEFORE this follow-up: header padding `var(--space-1)` (scaled) + a 20px+2px-border close
+ * button; statusline padding 2px (already flat) + font-size*1.2 "normal" line-height; tab button
+ * padding 3px vertical + font-size*1.2 line-height + 2px border, tabbar's own `var(--space-1)`
+ * padding, floored at the old `--console-tabbar-h: 26px`.
+ */
 function headerTrioBefore(scale: number): number {
   const space1 = 4 * scale
   const header = space1 * 2 + (20 + 2)
@@ -126,8 +88,11 @@ function headerTrioBefore(scale: number): number {
   return header + statusline + tabbar
 }
 
-/** AFTER: every dimension this follow-up touched is flat px — no `--ui-scale` term survives, unlike
- *  the BEFORE model above (which does still take `scale`, for comparison at the same viewport). */
+/**
+ * AFTER: every dimension this follow-up touched is flat px — no `--ui-scale` term survives,
+ * unlike the BEFORE model above (which does still take `scale`, for comparison at the same
+ * viewport).
+ */
 function headerTrioAfter(): number {
   const header = 2 * 2 + (18 + 2)
   const statusline = 1 * 2 + 12 * 1
@@ -160,13 +125,7 @@ describe('header-trio arithmetic model (pure — see file header for assumptions
   })
 })
 
-// ── Follow-up #3 (this task): .console-connect (ConnectBar) ───────────────────────────────────────
-//
-// [live device defect follow-up #3, maintainer ruling] Same defect, same device report: ConnectBar
-// was flagged but explicitly left untouched at the end of follow-up #2 above. This section pins its
-// own CSS-text edits and extends the arithmetic model to it — see the file header for what the
-// arithmetic instrument does and does not prove (no headless browser could be installed here either;
-// this is box-model arithmetic, not a measured pixel).
+// ── Follow-up #3: .console-connect (ConnectBar) ──
 
 describe('live device defect follow-up #3 — .console-connect (ConnectBar) dimensions were tightened', () => {
   it('.console-connect: gap 2px, vertical padding flattened to 2px (horizontal stays --space-2)', () => {
@@ -183,7 +142,7 @@ describe('live device defect follow-up #3 — .console-connect (ConnectBar) dime
     expect(body).toMatch(/font-size:\s*11px\s*;/)
   })
 
-  it("checkboxes are sized to their native ~13px footprint, not the 20px text-control height", () => {
+  it('checkboxes are sized to their native ~13px footprint, not the 20px text-control height', () => {
     const body = ruleBody(connectCss(), ".console-connect__row input[type='checkbox']")
     expect(body).toMatch(/width:\s*13px\s*;/)
     expect(body).toMatch(/height:\s*13px\s*;/)
@@ -203,13 +162,15 @@ describe('live device defect follow-up #3 — .console-connect (ConnectBar) dime
   })
 })
 
-/** BEFORE this follow-up: outer padding `var(--space-2)` on all sides (scaled) + a flat 4px gap
- *  (x2, between the 3 rows); row1/row2 dominated by the generic input/select/button rule's 2px
- *  padding + 1px border + the font stack's default "normal" ~1.2 line-height at 11px (unset, same
- *  assumption as `headerTrioBefore` above); the hint wraps to 2 lines at every panel width this app
- *  supports (89 chars at ~0.6em/char for a monospace 10px stack is ~534px of min-content run, past
- *  even the 480px flat desktop cap on `--console-panel-w` — index.css) at its old line-height 1.3;
- *  plus the bar's own 1px border-bottom. */
+/**
+ * BEFORE this follow-up: outer padding `var(--space-2)` on all sides (scaled) + a flat 4px gap
+ * (x2, between the 3 rows); row1/row2 dominated by the generic input/select/button rule's 2px
+ * padding + 1px border + the font stack's default "normal" ~1.2 line-height at 11px; the hint
+ * wraps to 2 lines at every panel width this app supports (89 chars at ~0.6em/char for a
+ * monospace 10px stack is ~534px of min-content run, past even the 480px flat desktop cap on
+ * `--console-panel-w` — index.css) at its old line-height 1.3; plus the bar's own 1px
+ * border-bottom.
+ */
 function connectBarBefore(scale: number): number {
   const space2 = 8 * scale
   const padding = 2 * space2
@@ -220,9 +181,12 @@ function connectBarBefore(scale: number): number {
   return padding + gap + row + hint + row + border
 }
 
-/** AFTER: every dimension this follow-up touched is flat px, same "no --ui-scale term survives"
- *  shape as `headerTrioAfter` above. The row height is now the explicit, normalized 20px rather than
- *  font-metric-derived — see ConnectBar.css's comment for why that is the fix, not a coincidence. */
+/**
+ * AFTER: every dimension this follow-up touched is flat px, same "no --ui-scale term survives"
+ * shape as `headerTrioAfter` above. The row height is now the explicit, normalized 20px rather
+ * than font-metric-derived — see ConnectBar.css's comment for why that is the fix, not a
+ * coincidence.
+ */
 function connectBarAfter(): number {
   const padding = 2 * 2
   const gap = 2 * 2
@@ -273,20 +237,9 @@ describe('.console-connect arithmetic model (pure — see file header for assump
   })
 })
 
-// ── the touch target — a SEPARATE defect from the one this file was created for ─────────────────
-//
-// [live device defect] *"on mobile the x button in the top right of the console is sometimes not
-// clickable / takes many tries for it to actually close. Maybe some overlay issue with the menu?"*
-//
-// Measured at 852x393 in headless Chromium with the panel open: the button resolves to an 18x18 box
-// at (830, 2) — 2px from the viewport's top edge, 4px from its right — and `elementFromPoint`
-// returns the button across that whole box and nothing else across any of it. So it is not an
-// overlay, and it cannot be the menu: `TopBar.css` hides the menu button outright while this panel
-// is open (index.css's `--menu-reserve-w` note states that contract; `hud/common/
-// menuCornerReserve.test.ts` pins it), and both toast layers are `pointer-events: none`.
-//
-// It is the size. These rows pin the fix and, more importantly, pin that it did NOT come at the
-// desktop chrome's expense — the whole point of follow-up #2 above, which this must not undo.
+// ── the touch target — a SEPARATE defect from the one this file was created for ──
+// *"on mobile the x button in the top right of the console is sometimes not clickable / takes
+// many tries for it to actually close.
 describe('the close button is a real touch target under a finger, and unchanged under a mouse', () => {
   /** The `@media (pointer: coarse)` block's own text. */
   function coarseBlock(): string {
@@ -318,14 +271,14 @@ describe('the close button is a real touch target under a finger, and unchanged 
     const block = coarseBlock()
     const size = Number(block.match(/--console-close-size:\s*(\d+)px/)?.[1] ?? 0)
     const inset = block.match(/inset:\s*0\s+-(\d+)px\s*;/)
-    expect(inset, 'the ::after hit-area expander is gone, or is no longer horizontal-only').toBeTruthy()
+    expect(
+      inset,
+      'the ::after hit-area expander is gone, or is no longer horizontal-only',
+    ).toBeTruthy()
     expect(size + 2 * Number(inset![1])).toBeGreaterThanOrEqual(44)
   })
 
   it('nothing outside that block resizes the button — the desktop header keeps its tuned height', () => {
-    // The regression this guards is silent: a bare `width: 32px` on `.console-panel__close` would
-    // pass every row above while putting 14px back into the header on every desktop, undoing the
-    // maintainer ruling this whole file exists for.
     const base = ruleBody(css(), '.console-panel__close')
     expect(base).not.toMatch(/width:\s*\d+px\s*;/)
     expect(base).not.toMatch(/height:\s*\d+px\s*;/)

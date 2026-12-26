@@ -1,47 +1,15 @@
-/*
- * CombatDragContext.css — the floating DOM drag ghost `<CombatDragProvider>` renders when the
- * pointer is over one of band 2's two OPAQUE staging panels (`.hud-combat-staging`,
- * `CombatStagingArea.css`).
- *
- * ## Why this file exists at all — the defect this fixes
- *
- * `CombatDragGhost.tsx`'s in-flight model lives INSIDE the `<Canvas>` (z-index 0). Band 2's two
- * staging panels are opaque DOM (`.hud-combat-staging`, `background: var(--combat-panel-bg)`)
- * painted in `.hud-combat__chrome` (z-index 1) — *above* the canvas. The moment the pointer carries
- * the 3D ghost's screen position up under one of those panels, the panel paints over it and the
- * dragged unit/card vanishes outright, even though the drag is still live and dropping there (to
- * un-place a unit back into staging) is a legal release. `CombatDragContext.tsx`'s header records
- * the mechanism; this file is only the DOM ghost's paint, sized/positioned imperatively from there
- * (`style.transform`, never a CSS transition/animation that would fight the per-move write).
- *
- * `CombatViewport.css` is NOT touched — that file is pinned to another milestone (H7's frozen band
- * geometry) and none of this needs it: the ghost is a `position: fixed` sibling of `.hud-combat`'s
- * other children, so it only needs a z-index higher than `.hud-combat__chrome`'s local `1`, not a
- * new global `--z-*` token (it never needs to escape the combat modal's own stacking context, which
- * `.hud-combat-modal`'s `z-index: var(--z-pop-raised)`, in `CombatViewport.css`, already establishes).
- *
- * `visibility: hidden` by default (not `display: none`): `CombatDragContext.tsx` toggles it via
- * `el.style.visibility` on every `pointermove`/`startDrag`, and `visibility` (unlike `display`) never
- * forces a layout reflow on that per-move write. The node itself mounts/unmounts through ordinary
- * React state (`dragging`/`payload`, both discrete — once per gesture), so this default only matters
- * for the one frame between mount and the first imperative position/visibility write.
- */
+/* CombatDragContext.css — the floating DOM drag ghost `<CombatDragProvider>` renders when the
+   pointer is over one of band 2's two OPAQUE staging panels (`.hud-combat-staging`,
+   `CombatStagingArea.css`). */
 
 .hud-combat-drag-ghost {
   position: fixed;
   top: 0;
   left: 0;
-  /* Above `.hud-combat__chrome` (z-index 1, `CombatViewport.css`) and the canvas (z-index 0) within
-     the combat modal's own stacking context — see this file's header for why no global token is
-     needed. */
   z-index: 2;
   visibility: hidden;
   pointer-events: none;
   user-select: none;
-  /* Fully opaque — doc 08 §5.3's `transparent` + hard `alphaTest` trap is a THREE-material hazard and
-     has no DOM analogue, but the RULE it stands for still applies here: the in-flight ghost is the
-     dragged thing's real representation mid-drag, not a translucent preview, so it stays as solid as
-     the tile/card it replaced. */
 }
 
 /* A unit ghost — a plain coloured disc, the same `payload.color` (the owner's `playerColor()`) the
@@ -51,7 +19,9 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35) inset, 0 1px 4px rgba(0, 0, 0, 0.5);
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.35) inset,
+    0 1px 4px rgba(0, 0, 0, 0.5);
 }
 
 /* A card ghost — a small landscape rectangle (matching `CardMarker`'s own portrait-vs-landscape
@@ -64,5 +34,7 @@
   border-radius: var(--radius-sm, 2px);
   background-size: cover;
   background-position: center;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35) inset, 0 1px 4px rgba(0, 0, 0, 0.5);
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.35) inset,
+    0 1px 4px rgba(0, 0, 0, 0.5);
 }

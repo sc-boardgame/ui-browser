@@ -65,9 +65,9 @@ describe('liveStore: setLegal', () => {
     expect(s.legalSeq).toBe(5)
   })
 
-  // REGRESSION (live defect, after Iteration 5): `legal-commands` is per-seat redacted, so the
-  // cache MUST record which seat it answered for — a seq alone cannot tell a hotseat switch from
-  // "nothing changed", which is exactly how the map ended up serving the other seat's empty set.
+  // REGRESSION (live defect, after): `legal-commands` is per-seat redacted, so the cache MUST
+  // record which seat it answered for — a seq alone cannot tell a hotseat switch from "nothing
+  // changed", which is exactly how the map ended up serving the other seat's empty set.
   it('records WHICH SEAT the set was fetched for', () => {
     useLiveStore.getState().setLegal([samplePassCommand()], 5, 'kerrigan')
     expect(useLiveStore.getState().legalSeat).toBe('kerrigan')

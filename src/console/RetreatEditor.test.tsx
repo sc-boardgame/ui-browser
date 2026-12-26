@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The `unitList` editor also serves Warp Gate, Covert Operations and Conclave Fleet moves. It used
- * to list only units in an open battle's area, so outside a battle it showed "no eligible units to
- * retreat" for all three. It now offers the units the engine's canonical candidate carries.
+ * The `unitList` editor also serves Warp Gate, Covert Operations and Conclave Fleet moves. It
+ * now offers the units the engine's canonical candidate carries.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'

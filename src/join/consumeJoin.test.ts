@@ -27,7 +27,8 @@ function memoryStore(seed?: Record<string, string>): KeyValueStore & { map: Map<
 
 function env(over: Partial<JoinEnvironment> = {}) {
   const replaced: string[] = []
-  const store = over.store === null ? null : ((over.store as ReturnType<typeof memoryStore>) ?? memoryStore())
+  const store =
+    over.store === null ? null : ((over.store as ReturnType<typeof memoryStore>) ?? memoryStore())
   const e: JoinEnvironment = {
     path: '/join',
     fragment: FRAGMENT,
@@ -63,7 +64,12 @@ describe('consumeJoin — the happy path', () => {
     const { e, store } = env()
     const outcome = consumeJoin(e)
 
-    expect(outcome).toEqual({ kind: 'joined', player: 'player1', players: ['player1'], baseUrl: BASE })
+    expect(outcome).toEqual({
+      kind: 'joined',
+      player: 'player1',
+      players: ['player1'],
+      baseUrl: BASE,
+    })
     expect(stored(store!)).toEqual({
       baseUrl: BASE,
       seats: [{ player: 'player1', token: TOKEN }],
@@ -85,8 +91,14 @@ describe('consumeJoin — the happy path', () => {
 
   it('clears the persisted event tail when the join points at a DIFFERENT game', () => {
     const store = memoryStore({
-      [CONSOLE_CONNECTION_KEY]: JSON.stringify({ baseUrl: 'https://game-old.apps.example.com', seats: [] }),
-      [CONSOLE_EVENT_TAIL_KEY]: JSON.stringify({ baseUrl: 'https://game-old.apps.example.com', eventTail: [] }),
+      [CONSOLE_CONNECTION_KEY]: JSON.stringify({
+        baseUrl: 'https://game-old.apps.example.com',
+        seats: [],
+      }),
+      [CONSOLE_EVENT_TAIL_KEY]: JSON.stringify({
+        baseUrl: 'https://game-old.apps.example.com',
+        eventTail: [],
+      }),
     })
     consumeJoin(env({ store }).e)
     expect(store.map.has(CONSOLE_EVENT_TAIL_KEY)).toBe(false)
@@ -173,7 +185,12 @@ describe('consumeJoin — degraded storage', () => {
     // Private mode / storage disabled: the seat cannot survive a reload, but the player should
     // still land in the game for THIS page load rather than on an error screen.
     const { e, replaced } = env({ store: null })
-    expect(consumeJoin(e)).toEqual({ kind: 'joined', player: 'player1', players: ['player1'], baseUrl: BASE })
+    expect(consumeJoin(e)).toEqual({
+      kind: 'joined',
+      player: 'player1',
+      players: ['player1'],
+      baseUrl: BASE,
+    })
     expect(replaced).toEqual(['/'])
   })
 

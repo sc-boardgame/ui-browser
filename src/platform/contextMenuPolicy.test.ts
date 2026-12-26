@@ -1,18 +1,13 @@
 // @vitest-environment jsdom
 /**
- * contextMenuPolicy.test.ts — the long-press/right-click menu policy, exercised against a real DOM
- * tree rather than by inspection.
+ * contextMenuPolicy.test.ts — the long-press/right-click menu policy, exercised against a real
+ * DOM tree rather than by inspection.
  *
- * jsdom cannot long-press and has no Blink, so what these tests prove is the POLICY: for a given
- * target, does the app cancel the menu? That is the whole of the module — the component that owns
- * the listener (`hud/ContextMenuSuppressor.tsx`) is a three-line `addEventListener`, pinned
- * separately in `ContextMenuSuppressor.test.tsx`, and the reason a CSS property cannot do this job
- * on Android is stated in the module header rather than asserted (it is a fact about Blink, not
- * about this code).
- *
- * The rows below are exactly the two carve-outs the module documents, asserted positively — the
- * same discipline `hud/common/dnd/touchAction.test.ts` applies to the `user-select` carve-out it
- * guards, and for the same reason: "nothing is set" is not evidence that an exception is safe.
+ * That is the whole of the module — the component that owns the listener
+ * (`hud/ContextMenuSuppressor.tsx`) is a three-line `addEventListener`, pinned separately in
+ * `ContextMenuSuppressor.test.tsx`, and the reason a CSS property cannot do this job on Android
+ * is stated in the module header rather than asserted (it is a fact about Blink, not about this
+ * code).
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { suppressesContextMenu } from './contextMenuPolicy'

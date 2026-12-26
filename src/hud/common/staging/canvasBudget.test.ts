@@ -1,18 +1,5 @@
 // @vitest-environment jsdom
-/**
- * canvasBudget — the M11 gate (`useCanvasMountGate`/`hasNoIntersectionObserver`). Two things this
- * file must prove, matching the module's own two contracts:
- *
- *  1. The degrade rule: with no `IntersectionObserver` in the runtime (jsdom's own ordinary state —
- *     verified by `hasNoIntersectionObserver`), the gate reports `mounted: true` immediately and
- *     stays there. This is the failure mode the plan names explicitly: "degrade to 'always
- *     mounted', never to 'never mounted'".
- *  2. The observed path, with a small fake `IntersectionObserver`: starts `mounted: false`, flips
- *     to `true` the moment the (fake) observer reports the element intersecting, and back to
- *     `false` when it reports the element leaving — the bidirectional behaviour that is what
- *     actually caps the live count as a long list scrolls (see the module header for why a
- *     one-way "mount once, never unmount" gate would not bound anything).
- */
+/** canvasBudget — the M11 gate (`useCanvasMountGate`/`hasNoIntersectionObserver`). */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -55,12 +42,18 @@ class FakeIntersectionObserver {
 let container: HTMLDivElement
 let root: Root
 
-/** Renders `useCanvasMountGate` inside a real component (hooks need one) and reports the latest
- *  `mounted` value + the gated ref's element via `onState`, called synchronously every render —
- *  the same "expose a hook's value through a callback prop" shape this repo's other hook tests
- *  (`useOpponentEventCardTargets.test.tsx`) already use, since there is no `renderHook` utility
- *  installed here. */
-function GateProbe({ onState }: { onState: (mounted: boolean, el: HTMLDivElement | null) => void }) {
+/**
+ * Renders `useCanvasMountGate` inside a real component (hooks need one) and reports the latest
+ * `mounted` value + the gated ref's element via `onState`, called synchronously every render —
+ * the same "expose a hook's value through a callback prop" shape this repo's other hook tests
+ * (`useOpponentEventCardTargets.test.tsx`) already use, since there is no `renderHook` utility
+ * installed here.
+ */
+function GateProbe({
+  onState,
+}: {
+  onState: (mounted: boolean, el: HTMLDivElement | null) => void
+}) {
   const { ref, mounted } = useCanvasMountGate<HTMLDivElement>()
   onState(mounted, ref.current)
   return createElement('div', { ref })

@@ -30,12 +30,18 @@ describe('alphaForLuminance', () => {
 })
 
 describe('applyLumaAlphaKey', () => {
-  it('rewrites alpha in place from each texel\'s own luminance, leaving RGB untouched', () => {
+  it("rewrites alpha in place from each texel's own luminance, leaving RGB untouched", () => {
     // pixel 0: near-black background -> keyed transparent. pixel 1: bright yellow disc pixel ->
     // stays opaque. Alpha channel starts at an arbitrary non-zero value to prove it gets rewritten.
     const rgba = new Uint8ClampedArray([
-      2, 2, 2, 77, // background
-      255, 220, 0, 77, // disc (yellow-ish)
+      2,
+      2,
+      2,
+      77, // background
+      255,
+      220,
+      0,
+      77, // disc (yellow-ish)
     ])
     applyLumaAlphaKey(rgba, 0.06)
     expect([...rgba]).toEqual([2, 2, 2, 0, 255, 220, 0, 255])

@@ -111,8 +111,9 @@ function mount(): void {
 
 const tiles = () => [...document.querySelectorAll('.event-card-staging__tile')] as HTMLElement[]
 const declineButton = () =>
-  [...document.querySelectorAll('button')].find((b) => /bring it back/.test(b.textContent ?? '')) as
-    HTMLButtonElement | undefined
+  [...document.querySelectorAll('button')].find((b) =>
+    /bring it back/.test(b.textContent ?? ''),
+  ) as HTMLButtonElement | undefined
 
 beforeEach(() => {
   container = document.createElement('div')

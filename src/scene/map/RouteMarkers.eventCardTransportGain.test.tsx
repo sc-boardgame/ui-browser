@@ -1,21 +1,5 @@
 // @vitest-environment jsdom
-/**
- * RouteMarkers.eventCardTransportGain.test.tsx — the M9 map wiring (iteration 12; doc
- * `.../iteration12/04-milestones.md` §2 Wave 4, `07-implementation-seams.md` §5). The DRAG sibling
- * of `RouteMarkers.eventCardTargeting.test.tsx` (M3's CLICK-based route targeting), one gesture
- * over: this proves `RouteMarkers.tsx`'s live-mode snappoint actually wires
- * `liveAcceptsEventCardTransportDrop` to the ring highlight AND registers a `RouteDropTarget` that
- * accepts a `'grantedTransport'` payload and commits it on drop — mirroring
- * `hud/build/placementDrag.test.ts`'s own "read the registered `accepts`/`onDrop` directly" idiom
- * for the `'grantedUnit'` sibling one command over (there is no DOM event to fake for a registry
- * entry itself; the real POINTER gesture — the staging tile's own press — is covered in
- * `EventCardStaging.test.tsx`).
- *
- * ⚠ Hazard H12: none of this reuses or widens `liveAcceptsSetupTransportDrop`/
- * `commitSetupTransportDrop` — a dedicated describe block below proves the Setup gesture's own
- * accept function is UNCHANGED by seeding a legal `PlaceStartingForces` draft alongside an
- * unrelated `gainTransports` session and checking neither leaks into the other.
- */
+/** RouteMarkers.eventCardTransportGain.test.tsx — the M9 map wiring. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -46,7 +30,9 @@ const EMERGENCY_REROUTING = 30
 const DEF: EventCardDefJson = {
   id: EMERGENCY_REROUTING,
   printedName: 'Emergency Rerouting',
-  effects: [{ kind: 'RelocatesOrGrantsTransports', maxTransportsToRelocate: 2, transportRouteCount: 1 }],
+  effects: [
+    { kind: 'RelocatesOrGrantsTransports', maxTransportsToRelocate: 2, transportRouteCount: 1 },
+  ],
 } as unknown as EventCardDefJson
 
 const PLANET_A = planetId('planetA')
@@ -54,11 +40,40 @@ const PLANET_B = planetId('planetB')
 const PLANET_C = planetId('planetC')
 
 function planetsFixture(): PlanetState[] {
-  const areas = (prefix: string) => [{ id: `${prefix}-area-0`, index: 0, capacity: 2, unitCategory: 'all' as const }]
+  const areas = (prefix: string) => [
+    { id: `${prefix}-area-0`, index: 0, capacity: 2, unitCategory: 'all' as const },
+  ]
   return [
-    { id: PLANET_A, pos: { x: 0, z: 0 }, directions: ['R', 'D'], orderSlots: [], unitGroups: [], bases: [], areaCount: 2, areas: areas('a') },
-    { id: PLANET_B, pos: { x: 1, z: 0 }, directions: ['L'], orderSlots: [], unitGroups: [], bases: [], areaCount: 2, areas: areas('b') },
-    { id: PLANET_C, pos: { x: 0, z: 1 }, directions: ['U'], orderSlots: [], unitGroups: [], bases: [], areaCount: 2, areas: areas('c') },
+    {
+      id: PLANET_A,
+      pos: { x: 0, z: 0 },
+      directions: ['R', 'D'],
+      orderSlots: [],
+      unitGroups: [],
+      bases: [],
+      areaCount: 2,
+      areas: areas('a'),
+    },
+    {
+      id: PLANET_B,
+      pos: { x: 1, z: 0 },
+      directions: ['L'],
+      orderSlots: [],
+      unitGroups: [],
+      bases: [],
+      areaCount: 2,
+      areas: areas('b'),
+    },
+    {
+      id: PLANET_C,
+      pos: { x: 0, z: 1 },
+      directions: ['U'],
+      orderSlots: [],
+      unitGroups: [],
+      bases: [],
+      areaCount: 2,
+      areas: areas('c'),
+    },
   ]
 }
 
@@ -87,7 +102,12 @@ function regroupingWireView(): WirePlayerView {
     state: {
       flow: {
         stack: [
-          { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] },
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
         ],
       },
       players: [],
@@ -121,7 +141,9 @@ function gainTransport(route: number): Command {
     '@type': 'PlayEventCard',
     player: 'p1',
     cards: [EMERGENCY_REROUTING],
-    resolutions: [{ key: EMERGENCY_REROUTING, value: { '@kind': 'GainTransportsChoice', routes: [route] } }],
+    resolutions: [
+      { key: EMERGENCY_REROUTING, value: { '@kind': 'GainTransportsChoice', routes: [route] } },
+    ],
   })
 }
 
@@ -130,10 +152,20 @@ const OFFERED_AC = gainTransport(WIRE_ROUTE_AC)
 
 const UI_CARD = cardId(uiEventCardId(EMERGENCY_REROUTING))
 
-const GAIN_MODEL = { kind: 'gainTransports', count: 1, routes: { items: [], total: 0, noun: 'routes' } } as never
+const GAIN_MODEL = {
+  kind: 'gainTransports',
+  count: 1,
+  routes: { items: [], total: 0, noun: 'routes' },
+} as never
 
 function goLive(legal: Command[], { withBranchChosen = true } = {}): void {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useGameStore.setState({ planets: planetsFixture(), connections: CONNECTIONS, routeMarkers: [] })
   useLiveStore.getState().setProjection(regroupingWireView(), index())
   useLiveStore.getState().setLegal(legal, 1, 'p1')
@@ -211,10 +243,18 @@ function dropTargetFor(uiRouteId: string) {
 const PAYLOAD = { kind: 'grantedTransport' as const, id: 'transport' }
 
 function reset(): void {
-  useConsoleStore.setState({ activeSeat: null, mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: null,
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useGameStore.setState({ planets: [], connections: [], routeMarkers: [] })
-  useGameStore.setState({ localPlayer: { eventCardsInHand: [], pendingEventCardResolution: undefined } as never })
+  useGameStore.setState({
+    localPlayer: { eventCardsInHand: [], pendingEventCardResolution: undefined } as never,
+  })
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   useEventCardComposeStore.getState().clear()
   setLiveSession(null)
@@ -247,7 +287,9 @@ describe('the one-function property: the ring highlight IS the drop-acceptance s
     mount()
     const allIds = [UI_ROUTE_AB, UI_ROUTE_BC, UI_ROUTE_AC]
 
-    const highlighted = allIds.filter((id) => ringColor(ringMeshForRoute(id)) === DROP_HIGHLIGHT_COLOR).sort()
+    const highlighted = allIds
+      .filter((id) => ringColor(ringMeshForRoute(id)) === DROP_HIGHLIGHT_COLOR)
+      .sort()
     const accepted = allIds.filter((id) => liveAcceptsEventCardTransportDrop(id)).sort()
 
     expect(highlighted).toEqual(accepted)
@@ -333,8 +375,6 @@ describe('the registered `RouteDropTarget` accepts and commits a `grantedTranspo
   it('a `routeMarker` payload (the prototype move) is unaffected — disjoint by kind', () => {
     goLive([OFFERED_AB])
     mount()
-    // The pre-existing fallback still accepts a 'routeMarker' payload regardless of the event-card
-    // session — this milestone added a NEW branch, it did not touch the old one.
     expect(dropTargetFor(UI_ROUTE_BC).accepts({ kind: 'routeMarker', id: 'm1' })).toBe(true)
   })
 })
@@ -350,12 +390,13 @@ describe('mock mode: byte-identical — zero event-card affordance anywhere', ()
 
 // ── H12, restated for the map wiring: the Setup transport gesture's OWN accept path is untouched ──
 
-describe('H12 — the Setup transport drop target is untouched by this milestone\'s branch', () => {
+describe("H12 — the Setup transport drop target is untouched by this milestone's branch", () => {
   it('a `setupTransport` payload is refused when there is no Setup draft, exactly as before — never routed through the gain session', () => {
     goLive([OFFERED_AB]) // a `gainTransports` session IS active here
     mount()
-    // `liveAcceptsSetupTransportDrop`'s own `useStartingForcesStore.getState().draft` gate — this
-    // milestone reads it, never edits it. No draft ⇒ refused, regardless of the event-card session.
-    expect(dropTargetFor(UI_ROUTE_AB).accepts({ kind: 'setupTransport', id: 'transport' })).toBe(false)
+    // No draft ⇒ refused, regardless of the event-card session.
+    expect(dropTargetFor(UI_ROUTE_AB).accepts({ kind: 'setupTransport', id: 'transport' })).toBe(
+      false,
+    )
   })
 })

@@ -1,6 +1,5 @@
-// Unit tests for the ConnectBar commit/persistence fix (connectSubmit.ts) — the pure decision the
-// "add seat" button executes. Verifies that a typed OR cleared/blank base URL reliably applies to
-// the add-seat that follows, so a stale persisted baseUrl can't silently win (the reported footgun).
+// Unit tests for the ConnectBar commit/persistence fix (connectSubmit.ts) — the pure decision
+// the "add seat" button executes.
 
 import { describe, expect, it } from 'vitest'
 import { planSeatLinkSubmit, planSeatSubmit } from './connectSubmit'
@@ -26,8 +25,6 @@ describe('planSeatSubmit', () => {
   })
 
   it('re-commits a CLEARED/blank field so it overrides a stale persisted absolute baseUrl', () => {
-    // User previously connected to an absolute URL (committed), now cleared the field to opt back
-    // into the same-origin proxy — the blank value must win for the seat they add.
     const plan = planSeatSubmit('', 'http://localhost:7070', 'tok')
     expect(plan.submit).toBe(true)
     expect(plan.connectTo).toBe('')

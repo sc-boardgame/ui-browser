@@ -63,11 +63,14 @@ describe('runSubmit', () => {
     expect(out.lines[0]).toContain('cannot reach server')
   })
 
-  // M10.1: two new rejection kinds (BuildingLevelSkipped, InvalidTechRequiredUnitDestroyCost)
-  // flow through `formatRejection` for free — no bespoke handling needed here, just confirming
-  // they render rather than falling through to an "unknown rejection" path.
   it.each([
-    { '@kind': 'BuildingLevelSkipped', rule: 'R-BLD-1', track: 'Supply', currentLevel: 1, attemptedLevel: 3 },
+    {
+      '@kind': 'BuildingLevelSkipped',
+      rule: 'R-BLD-1',
+      track: 'Supply',
+      currentLevel: 1,
+      attemptedLevel: 3,
+    },
     {
       '@kind': 'InvalidTechRequiredUnitDestroyCost',
       rule: 'R-BLD-2',

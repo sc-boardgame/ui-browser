@@ -1,15 +1,4 @@
-/**
- * Pure decision seam for how a `<Card>` should render its face (hookup Phase 3, doc 01 §1.6).
- *
- * A `CardDef` may have no `art` (the live projection leaves it undefined until a hand-verified
- * per-faction card-art manifest lands — see `projectCatalog`). When there is no art, the card
- * renders a data-driven `[PLACEHOLDER]` face (printed name + printed attack/defense values)
- * instead of a broken/guessed `<img>`. The mock catalog always sets `art`, so mock mode renders
- * the real image and is visually unchanged.
- *
- * Kept pure (no React, no store, no `sc-console/core`) so the placeholder-vs-art decision is
- * unit-tested directly and `<Card>` stays a thin renderer over it.
- */
+/** Pure decision seam for how a `<Card>` should render its face. */
 import type { CardDef } from '../../engine/types'
 
 export interface CardFaceArt {

@@ -16,7 +16,10 @@ let root: Root
 
 const context = {
   session: { activeSeat: null },
-  actions: { retryConnect, leaveConnectGate: () => useConsoleStore.setState({ connectGate: null }) },
+  actions: {
+    retryConnect,
+    leaveConnectGate: () => useConsoleStore.setState({ connectGate: null }),
+  },
 } as unknown as ConsoleContextValue
 
 async function render(): Promise<void> {

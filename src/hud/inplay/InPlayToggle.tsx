@@ -1,14 +1,10 @@
 /**
  * The tab that expands an in-play panel. `direction` is where the panel opens, and it also picks
  * the tab's shape:
- *
- *  - `'right'` — a slim pull-tab hanging off the right edge of a player card: a small card-stack
- *    glyph, the count in a pill, and a chevron that turns to point back when open.
- *  - `'down'` — the common play area's drawer handle, hanging from the top edge of the screen: a
- *    wider strip with the glyph, an "In play" label, the count, and a chevron.
- *
- * Callers render it only when there is something behind it (maintainer: *"only show the expand
- * button when there is actually something in the expand area"*), so it never shows a zero.
+ * - `'right'` — a slim pull-tab hanging off the right edge of a player card: a small card-stack
+ *   glyph, the count in a pill, and a chevron that turns to point back when open.
+ * - `'down'` — the common play area's drawer handle, hanging from the top edge of the screen: a
+ *   wider strip with the glyph, an "In play" label, the count, and a chevron.
  */
 import type { CSSProperties } from 'react'
 

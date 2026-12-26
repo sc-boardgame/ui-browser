@@ -1,13 +1,10 @@
 /**
- * exampleBattle.test — the fixture is SELF-CONSISTENT (doc 06 §5, doc 07 §3 E.1; rebuilt for wave 2's
- * item 1 by F.3): `skirmishes.length === skirmishCount(...)`; every unit appears exactly once across
- * staging + front line + supporters (CBT-BG-070); every CardId resolves in the mock catalog; viewer
- * units land at positive x (asserted through `sideOfUnit`/the slot table, not by eyeballing); and
- * (new this wave) nothing is placed at open, and the fixture's own stale `awaiting` does not fool
- * `actingBattleSide`/`actingSide` (doc 09 §1.2 — see the "stale awaiting" describe block below).
- *
- * A fixture that violates one of these produces a layout that looks *almost* right and wastes a
- * review cycle — these assertions are what makes that impossible instead of merely unlikely.
+ * exampleBattle.test — the fixture is SELF-CONSISTENT: `skirmishes.length ===
+ * skirmishCount(...)`; every unit appears exactly once across staging + front line + supporters
+ * (CBT-BG-070); every CardId resolves in the mock catalog; viewer units land at positive x
+ * (asserted through `sideOfUnit`/the slot table, not by eyeballing); and (new this wave) nothing
+ * is placed at open, and the fixture's own stale `awaiting` does not fool
+ * `actingBattleSide`/`actingSide`.
  */
 import { describe, expect, it } from 'vitest'
 import type { CardId } from '../../../engine/types'
@@ -34,11 +31,7 @@ import { EXAMPLE_BATTLE, EXAMPLE_BATTLE_ATTACKER_VIEW, EXAMPLE_BATTLE_WIDE } fro
 /** An aspect wide enough that nothing has to move closer together. */
 const ROOMY = 8
 
-// ---------------------------------------------------------------------------------------------
-// A.3 availability probe — combatSceneLayout.ts's functions may still be `throw new Error('not
-// implemented: A.3')` depending on scheduling (doc 08 §4 warns E.1 may start before A.3 lands).
 // Computed once, at module load, so every guarded test below can decide without re-probing.
-// ---------------------------------------------------------------------------------------------
 let a3Available = true
 try {
   combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
@@ -62,8 +55,8 @@ function unitsByOwner(state: CombatState, owner: string): CombatUnit[] {
 function allReferencedUnitIds(state: CombatState): string[] {
   const ids: string[] = [...state.staging.viewer, ...state.staging.opponent]
   for (const sk of state.skirmishes) {
-    // `attackerUnit`/`defenderUnit` are `string | null` (doc 09 §3.2) — an unpaired row references
-    // no unit on that side, and at open EVERY row is unpaired.
+    // `attackerUnit`/`defenderUnit` are `string | null` — an unpaired row references no unit on
+    // that side, and at open EVERY row is unpaired.
     if (sk.attackerUnit !== null) ids.push(sk.attackerUnit)
     if (sk.defenderUnit !== null) ids.push(sk.defenderUnit)
     ids.push(...sk.supportingUnits)
@@ -92,19 +85,18 @@ function panLimitFor(state: CombatState): number {
 
 /**
  * The supporter count (on one side, in a battle where every row has that many) at which
- * `combatPanLimit` first turns positive, for a battle of `rowCount` rows at `aspect`. Same
- * technique `combatHalfExtent.test.ts`'s D.4 suite uses, so this file's "the wide fixture is wide
- * enough to pan" assertion is a relationship derived from the live geometry constants, never a
- * hardcoded supporter count — a geometry retune (A.3 has already done one) changes the number this
- * returns, not this function's correctness.
+ * `combatPanLimit` first turns positive, for a battle of `rowCount` rows at `aspect`.
  */
 function findPanCrossover(rowCount: number, aspect: number): number {
   const distance = combatCameraDistance(rowCount)
   for (let m = 0; m <= 60; m++) {
-    const table = combatSlots({
-      rowCount,
-      supportCounts: { viewer: Array(rowCount).fill(m), opponent: Array(rowCount).fill(0) },
-    }, ROOMY)
+    const table = combatSlots(
+      {
+        rowCount,
+        supportCounts: { viewer: Array(rowCount).fill(m), opponent: Array(rowCount).fill(0) },
+      },
+      ROOMY,
+    )
     if (combatPanLimit(table.halfExtentX, aspect, distance) > 0) return m
   }
   throw new Error(
@@ -122,20 +114,13 @@ function maxSupportersInAnyRow(state: CombatState, side: CombatSide): number {
 }
 
 /**
- * Wave 2 (item 1, doc 09 §0): nothing may be placed in either fixture at open, so `combatPanLimit`
- * is `0` for BOTH at rest — see `exampleBattle.ts`'s own wave-2 CORRECTION for the full argument.
- * "Wide" is now a claim about the ROSTER, not the resting state: this builds a test-local variant
- * that pairs the first `rowCount` staged units of each side into the front line and stacks every
- * remaining viewer unit as a row-0 supporter — exactly the shape the pre-wave-2 `EXAMPLE_BATTLE_WIDE`
- * shipped pre-placed, reconstructed here instead of shipped at rest.
- *
- * Built directly as a plain `CombatState`, not driven through `combatStore`'s actions: F.2 (which
- * owns `pairSkirmish`/`confirmPhase`/the store's other new phase actions) had not landed as of this
- * milestone, and even once it has, routing a pure-geometry probe through six confirm-gated turns of
- * store actions would make a one-property assertion depend on five other milestones' code for no
- * benefit — `combatPanLimit` only reads `supportersBySide`, which only reads `supportingUnits` and
- * `owner`, never `attackerUnit`/`defenderUnit`, so pairing the front line here is cosmetic
- * completeness, not something the geometry chain actually needs.
+ * Built directly as a plain `CombatState`, not driven through `combatStore`'s actions: F.2
+ * (which owns `pairSkirmish`/`confirmPhase`/the store's other new phase actions) had not landed
+ * as of this milestone, and even once it has, routing a pure-geometry probe through six
+ * confirm-gated turns of store actions would make a one-property assertion depend on five other
+ * milestones' code for no benefit — `combatPanLimit` only reads `supportersBySide`, which only
+ * reads `supportingUnits` and `owner`, never `attackerUnit`/`defenderUnit`, so pairing the front
+ * line here is cosmetic completeness, not something the geometry chain actually needs.
  */
 function arrangedForWidthTest(state: CombatState): CombatState {
   const rowCount = state.skirmishes.length
@@ -156,26 +141,9 @@ function arrangedForWidthTest(state: CombatState): CombatState {
 }
 
 /**
- * CORRECTION (this task, following `combatSceneLayout.ts`'s THIRD/FOURTH-PASS support-slot-footprint
- * fix). `arrangedForWidthTest` above deliberately STACKS every leftover unit into row 0 — the right
- * shape for stress-testing "how wide can a row get", which is what `EXAMPLE_BATTLE_WIDE`'s own test
- * needs. Reusing that same worst-case-stacking construction on `EXAMPLE_BATTLE`'s much smaller roster
- * to argue "and see, a ROUTINE battle never needs to pan" quietly asserted a stronger claim than that:
- * "even the worst-case concentration of a small battle's leftovers never needs to pan." Once
- * `SUPPORT_PITCH`/`UNIT_SLOT_HALF` carry their real, measured value (they were unmeasured placeholders
- * before — see `combatSceneLayout.ts`'s THIRD PASS), that stronger claim is no longer true: 2 units
- * stacked into one row is now exactly at the live pan crossover for a 3-row battle at 16:9 (solved
- * exactly against the frozen camera in `combatSceneLayout.ts`'s FOURTH PASS — not a rounding accident,
- * and not fixable by picking a different `SUPPORT_PITCH` margin without shrinking the anti-overlap gap
- * to ~2 screen px, i.e. reintroducing the clip this whole fix exists to remove; see that file's own
- * comment for the pixel-level arithmetic).
- *
- * What DOES still hold, and is what a player actually experiences: `arrangementComplete`
- * (`state/combatModel.ts`, ported from `BattleQuery.arrangementComplete`) fixes `skirmishes.length`,
- * not how a player distributes their own leftover units across it — nothing forces them into one row.
- * This variant spreads them round-robin, one per row, instead: the shape a player choosing "support
- * assignment" naturally produces when nothing steers them toward stacking, and the shape
- * `unassignedSupportCandidates` (`BattleQuery.java`) offers with no row preference of its own.
+ * `arrangedForWidthTest` above deliberately STACKS every leftover unit into row 0 — the right
+ * shape for stress-testing "how wide can a row get", which is what `EXAMPLE_BATTLE_WIDE`'s own
+ * test needs.
  */
 function arrangedNaturallyForWidthTest(state: CombatState): CombatState {
   const rowCount = state.skirmishes.length
@@ -251,7 +219,7 @@ describe.each<[string, CombatState]>([
     }
   })
 
-  it('item 1: every declared unit sits in its owner\'s staging area', () => {
+  it("item 1: every declared unit sits in its owner's staging area", () => {
     for (const id of Object.keys(state.units)) {
       const unit = state.units[id]
       const expectedSide: CombatSide = unit.owner === state.viewer ? 'viewer' : 'opponent'
@@ -259,12 +227,12 @@ describe.each<[string, CombatState]>([
     }
   })
 
-  it('step is ESTABLISH_SKIRMISHES, resolvedRows is empty (doc 09 §3, the flow\'s start)', () => {
+  it("step is ESTABLISH_SKIRMISHES, resolvedRows is empty (doc 09 §3, the flow's start)", () => {
     expect(state.step).toBe('ESTABLISH_SKIRMISHES')
     expect(state.resolvedRows).toEqual([])
   })
 
-  it('no CardId appears anywhere in skirmishes; the viewer\'s hand is non-empty (something to drag once step 6 opens)', () => {
+  it("no CardId appears anywhere in skirmishes; the viewer's hand is non-empty (something to drag once step 6 opens)", () => {
     for (const sk of state.skirmishes) {
       for (const placement of [sk.attackerCards, sk.defenderCards]) {
         expect(placement.standard).toBeNull()
@@ -284,11 +252,14 @@ describe.each<[string, CombatState]>([
     }
     expect(ids.length).toBeGreaterThan(0)
     for (const id of ids) {
-      expect(mockCatalog.cards[id], `CardId ${id} should resolve in mockCatalog.cards`).toBeDefined()
+      expect(
+        mockCatalog.cards[id],
+        `CardId ${id} should resolve in mockCatalog.cards`,
+      ).toBeDefined()
     }
   })
 
-  it('the viewer is the DEFENDER, and every viewer-owned unit lands on the viewer side via sideOfUnit (README D3\'s real test — the screen never changes handedness)', () => {
+  it("the viewer is the DEFENDER, and every viewer-owned unit lands on the viewer side via sideOfUnit (README D3's real test — the screen never changes handedness)", () => {
     expect(state.viewer).toBe(state.defender)
     expect(state.viewer).not.toBe(state.attacker)
     for (const id of allReferencedUnitIds(state)) {
@@ -298,22 +269,28 @@ describe.each<[string, CombatState]>([
     }
   })
 
-  a3It('viewer front-line slots land at positive world x, opponent front-line slots at negative x [A.3]', () => {
-    const table = combatSlots(layoutInputFor(arrangedForWidthTest(state)), ROOMY)
-    const frontlineSlots = table.slots.filter((s) => s.kind === 'frontline')
-    expect(frontlineSlots.length).toBeGreaterThan(0)
-    for (const slot of frontlineSlots) {
-      if (slot.side === 'viewer') {
-        expect(slot.position[0]).toBeGreaterThan(0)
-      } else {
-        expect(slot.position[0]).toBeLessThan(0)
+  a3It(
+    'viewer front-line slots land at positive world x, opponent front-line slots at negative x [A.3]',
+    () => {
+      const table = combatSlots(layoutInputFor(arrangedForWidthTest(state)), ROOMY)
+      const frontlineSlots = table.slots.filter((s) => s.kind === 'frontline')
+      expect(frontlineSlots.length).toBeGreaterThan(0)
+      for (const slot of frontlineSlots) {
+        if (slot.side === 'viewer') {
+          expect(slot.position[0]).toBeGreaterThan(0)
+        } else {
+          expect(slot.position[0]).toBeLessThan(0)
+        }
       }
-    }
-  })
+    },
+  )
 
-  a3It('at open, before anything is placed, combatPanLimit is 0 — the board opens unpanned [A.3]', () => {
-    expect(panLimitFor(state)).toBe(0)
-  })
+  a3It(
+    'at open, before anything is placed, combatPanLimit is 0 — the board opens unpanned [A.3]',
+    () => {
+      expect(panLimitFor(state)).toBe(0)
+    },
+  )
 })
 
 describe('EXAMPLE_BATTLE specifics', () => {
@@ -329,12 +306,6 @@ describe('EXAMPLE_BATTLE specifics', () => {
     expect(EXAMPLE_BATTLE.staging.opponent.length).toBe(3)
   })
 
-  // CORRECTION (this task — maintainer requirement): `hands.opponent` (DEVIATION 5, wave 2's K.2)
-  // is deleted — the hot seat it served no longer exists ("the current player is always on the
-  // right"). This test used to also assert `hands.opponent` carried 4 real, catalog-resolving ids
-  // for the hot seat to drag; it now only pins the count, which `CombatHands` has always rendered
-  // from exclusively — see `CombatHands.test.tsx`'s own honesty-rule test for the render-side
-  // guarantee.
   it('opponent hand renders as a count only (4) — no real CardIds behind it any more', () => {
     expect(EXAMPLE_BATTLE.hands.opponentCount).toBe(4)
     expect((EXAMPLE_BATTLE.hands as { opponent?: unknown }).opponent).toBeUndefined()
@@ -356,7 +327,7 @@ describe('EXAMPLE_BATTLE specifics', () => {
     }
   })
 
-  describe('the fixture\'s own stale `awaiting` does not fool actingBattleSide/actingSide (doc 09 §1.2 — the negative control this fixture exists to ship)', () => {
+  describe("the fixture's own stale `awaiting` does not fool actingBattleSide/actingSide (doc 09 §1.2 — the negative control this fixture exists to ship)", () => {
     it('awaiting is the deliberately stale DEFENDER, not the correct ATTACKER', () => {
       expect(EXAMPLE_BATTLE.awaiting).toBe('DEFENDER')
     })
@@ -372,9 +343,12 @@ describe('EXAMPLE_BATTLE specifics', () => {
     })
   })
 
-  a3It('combatPanLimit === 0 at open — the whole battlefield fits, so the pan rail does not render [A.3]', () => {
-    expect(panLimitFor(EXAMPLE_BATTLE)).toBe(0)
-  })
+  a3It(
+    'combatPanLimit === 0 at open — the whole battlefield fits, so the pan rail does not render [A.3]',
+    () => {
+      expect(panLimitFor(EXAMPLE_BATTLE)).toBe(0)
+    },
+  )
 })
 
 describe('EXAMPLE_BATTLE_WIDE specifics', () => {
@@ -382,7 +356,9 @@ describe('EXAMPLE_BATTLE_WIDE specifics', () => {
     expect(EXAMPLE_BATTLE_WIDE.staging.viewer.length).toBe(11)
     expect(EXAMPLE_BATTLE.staging.viewer.length).toBe(5)
     // 3 front-line-eligible + 8 leftover (arrangedForWidthTest stacks the leftover as supporters).
-    expect(EXAMPLE_BATTLE_WIDE.staging.viewer.length - EXAMPLE_BATTLE_WIDE.skirmishes.length).toBe(8)
+    expect(EXAMPLE_BATTLE_WIDE.staging.viewer.length - EXAMPLE_BATTLE_WIDE.skirmishes.length).toBe(
+      8,
+    )
     expect(EXAMPLE_BATTLE_WIDE.skirmishes.every((sk) => sk.supportingUnits.length === 0)).toBe(true)
   })
 
@@ -404,12 +380,9 @@ describe('EXAMPLE_BATTLE_WIDE specifics', () => {
   )
 
   a3It(
-    // CORRECTION (this task): this test used to claim `combatPanLimit` stays 0 here. It no longer
-    // does, and that is the honest result of `combatSceneLayout.ts`'s support-slot footprint fix, not
-    // a test that needs to catch up with new behaviour — see `arrangedNaturallyForWidthTest`'s own
-    // header comment for the full argument. What's asserted now: the worst-case STACKED arrangement
-    // sits (not "was pushed past", sits) exactly at the live crossover, and needs only a SMALL,
-    // bounded pan — not the unbounded blowout `EXAMPLE_BATTLE_WIDE`'s own sibling test exercises.
+    // What's asserted now: the worst-case STACKED arrangement sits (not "was pushed past", sits)
+    // exactly at the live crossover, and needs only a SMALL, bounded pan — not the unbounded
+    // blowout `EXAMPLE_BATTLE_WIDE`'s own sibling test exercises.
     "EXAMPLE_BATTLE's narrower roster, worst-case STACKED into one row, now sits exactly at the live crossover and needs a small, bounded pan — not zero, and not unbounded [A.3]",
     () => {
       const arranged = arrangedForWidthTest(EXAMPLE_BATTLE)
@@ -438,13 +411,9 @@ describe('EXAMPLE_BATTLE_WIDE specifics', () => {
   )
 })
 
-// ---------------------------------------------------------------------------------------------
-// EXAMPLE_BATTLE_ATTACKER_VIEW (this task) — derived from EXAMPLE_BATTLE with the viewer moved to
-// the attacker's seat, to unblock mock-mode step 6 (see exampleBattle.ts's own CORRECTION for the
-// full diagnosis). NOT folded into the describe.each above: that block's "the viewer is the
-// DEFENDER" test (README D3) is specific to EXAMPLE_BATTLE/EXAMPLE_BATTLE_WIDE and would fail here
-// on purpose — this fixture's whole point is the opposite assignment.
-// ---------------------------------------------------------------------------------------------
+// NOT folded into the describe.each above: that block's "the viewer is the DEFENDER" test is
+// specific to EXAMPLE_BATTLE/EXAMPLE_BATTLE_WIDE and would fail here on purpose — this fixture's
+// whole point is the opposite assignment.
 describe('EXAMPLE_BATTLE_ATTACKER_VIEW — derived from EXAMPLE_BATTLE, viewer moved to the attacker seat (this task)', () => {
   it('battle-axis fields (attacker/defender/units/skirmishes/step/awaiting/planetId/areaIndex) are untouched from EXAMPLE_BATTLE', () => {
     expect(EXAMPLE_BATTLE_ATTACKER_VIEW.attacker).toBe(EXAMPLE_BATTLE.attacker)
@@ -461,16 +430,17 @@ describe('EXAMPLE_BATTLE_ATTACKER_VIEW — derived from EXAMPLE_BATTLE, viewer m
   it('the viewer is the ATTACKER, not the defender — the whole point of this fixture, and EXAMPLE_BATTLE itself is unaffected', () => {
     expect(EXAMPLE_BATTLE_ATTACKER_VIEW.viewer).toBe(EXAMPLE_BATTLE_ATTACKER_VIEW.attacker)
     expect(EXAMPLE_BATTLE_ATTACKER_VIEW.viewer).not.toBe(EXAMPLE_BATTLE_ATTACKER_VIEW.defender)
-    expect(EXAMPLE_BATTLE.viewer).toBe(EXAMPLE_BATTLE.defender) // untouched (D3)
+    expect(EXAMPLE_BATTLE.viewer).toBe(EXAMPLE_BATTLE.defender)
   })
 
   it('every referenced unit resolves, with an owner that is attacker or defender (guards sideOfUnit/supportersBySide from throwing)', () => {
     for (const id of allReferencedUnitIds(EXAMPLE_BATTLE_ATTACKER_VIEW)) {
       const unit = EXAMPLE_BATTLE_ATTACKER_VIEW.units[id]
       expect(unit, `unit "${id}" must exist in units`).toBeDefined()
-      expect([EXAMPLE_BATTLE_ATTACKER_VIEW.attacker, EXAMPLE_BATTLE_ATTACKER_VIEW.defender]).toContain(
-        unit.owner,
-      )
+      expect([
+        EXAMPLE_BATTLE_ATTACKER_VIEW.attacker,
+        EXAMPLE_BATTLE_ATTACKER_VIEW.defender,
+      ]).toContain(unit.owner)
       // Never throws:
       expect(() => sideOfUnit(EXAMPLE_BATTLE_ATTACKER_VIEW, id)).not.toThrow()
     }
@@ -512,22 +482,37 @@ describe('EXAMPLE_BATTLE_ATTACKER_VIEW — derived from EXAMPLE_BATTLE, viewer m
   })
 
   it("hands.viewer (the attacker's hand) carries real CardIds that resolve in the mock catalog, counted from EXAMPLE_BATTLE.hands.opponentCount", () => {
-    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.hands.viewer.length).toBe(EXAMPLE_BATTLE.hands.opponentCount)
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.hands.viewer.length).toBe(
+      EXAMPLE_BATTLE.hands.opponentCount,
+    )
     expect(EXAMPLE_BATTLE_ATTACKER_VIEW.hands.viewer.length).toBeGreaterThan(0)
     for (const id of EXAMPLE_BATTLE_ATTACKER_VIEW.hands.viewer) {
-      expect(mockCatalog.cards[id], `CardId ${id} should resolve in mockCatalog.cards`).toBeDefined()
+      expect(
+        mockCatalog.cards[id],
+        `CardId ${id} should resolve in mockCatalog.cards`,
+      ).toBeDefined()
     }
   })
 
   it("hands.opponentCount (the defender's hand, now hidden) is counted from EXAMPLE_BATTLE.hands.viewer's length, with no real ids leaked", () => {
-    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.hands.opponentCount).toBe(EXAMPLE_BATTLE.hands.viewer.length)
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.hands.opponentCount).toBe(
+      EXAMPLE_BATTLE.hands.viewer.length,
+    )
     expect((EXAMPLE_BATTLE_ATTACKER_VIEW.hands as { opponent?: unknown }).opponent).toBeUndefined()
   })
 
   it('skirmishes.length still matches skirmishCount(...) — the battle-axis unit counts are unchanged from EXAMPLE_BATTLE', () => {
-    const attackerUnits = unitsByOwner(EXAMPLE_BATTLE_ATTACKER_VIEW, EXAMPLE_BATTLE_ATTACKER_VIEW.attacker)
-    const defenderUnits = unitsByOwner(EXAMPLE_BATTLE_ATTACKER_VIEW, EXAMPLE_BATTLE_ATTACKER_VIEW.defender)
-    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.skirmishes.length).toBe(skirmishCount(attackerUnits, defenderUnits))
+    const attackerUnits = unitsByOwner(
+      EXAMPLE_BATTLE_ATTACKER_VIEW,
+      EXAMPLE_BATTLE_ATTACKER_VIEW.attacker,
+    )
+    const defenderUnits = unitsByOwner(
+      EXAMPLE_BATTLE_ATTACKER_VIEW,
+      EXAMPLE_BATTLE_ATTACKER_VIEW.defender,
+    )
+    expect(EXAMPLE_BATTLE_ATTACKER_VIEW.skirmishes.length).toBe(
+      skirmishCount(attackerUnits, defenderUnits),
+    )
   })
 
   it('nothing is placed — same as EXAMPLE_BATTLE, since skirmishes/step/resolvedRows carried over unchanged', () => {
@@ -551,7 +536,7 @@ describe('EXAMPLE_BATTLE_ATTACKER_VIEW — derived from EXAMPLE_BATTLE, viewer m
       expect(combatCardPlacementSide(state)).not.toBe('viewer')
     })
 
-    it("EXAMPLE_BATTLE_ATTACKER_VIEW is genuinely driveable at step 6 — the acting side is the viewer, whose hand has real cards to drag", () => {
+    it('EXAMPLE_BATTLE_ATTACKER_VIEW is genuinely driveable at step 6 — the acting side is the viewer, whose hand has real cards to drag', () => {
       const state = atStep6(EXAMPLE_BATTLE_ATTACKER_VIEW)
       expect(actingBattleSide(state)).toBe(COMBAT_STEP6_FIRST_PLACER)
       expect(actingSide(state)).toBe('viewer')
@@ -562,8 +547,6 @@ describe('EXAMPLE_BATTLE_ATTACKER_VIEW — derived from EXAMPLE_BATTLE, viewer m
 })
 
 if (!a3Available) {
-  // Not a test — a loud, greppable note in the run output about why the A.3-guarded tests above
-  // were skipped, per this milestone's instructions ("say so clearly in your report").
   // eslint-disable-next-line no-console
   console.warn(
     '[exampleBattle.test.ts] combatSceneLayout.ts functions still throw "not implemented: A.3" — ' +

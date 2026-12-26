@@ -1,18 +1,8 @@
 /**
  * Load a unit `.obj` model (marine / zealot / zergling — see `state/factions.ts`'s
- * `UNIT_MODEL_BY_RACE`) and normalize it to a single, shared, ready-to-render
- * `BufferGeometry`: base at y=0, centered on X/Z, scaled to `UNIT_MODEL_HEIGHT` tall.
- * Mirrors `useWorldModel.ts`'s load-once/cache-by-url pattern.
- *
- * The source OBJs may contain multiple mesh children (rare for these simple single-material
- * models, but handled generically) — they're merged into one geometry via
- * `BufferGeometryUtils.mergeGeometries`, keeping only `position`/`normal` (no `uv`: these
- * unit tokens are painted with a solid faction-color material, not textured) so mismatched
- * per-child attributes (e.g. missing/partial uv) can't make the merge throw.
- *
- * The FINAL normalized geometry is cached in a module-level `Map<url, BufferGeometry>` so
- * the parse + merge + normalize work happens once per url and is shared by every token that
- * renders that race's model (on-planet tokens and the floating drag copy alike).
+ * `UNIT_MODEL_BY_RACE`) and normalize it to a single, shared, ready-to-render `BufferGeometry`:
+ * base at y=0, centered on X/Z, scaled to `UNIT_MODEL_HEIGHT` tall. Mirrors `useWorldModel.ts`'s
+ * load-once/cache-by-url pattern.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
@@ -60,7 +50,10 @@ function normalizeGeometry(geo: THREE.BufferGeometry, targetHeight: number): THR
   if (!bbox) return geo
 
   const { scale, offset } = unitModelTransform(
-    { min: { x: bbox.min.x, y: bbox.min.y, z: bbox.min.z }, max: { x: bbox.max.x, y: bbox.max.y, z: bbox.max.z } },
+    {
+      min: { x: bbox.min.x, y: bbox.min.y, z: bbox.min.z },
+      max: { x: bbox.max.x, y: bbox.max.y, z: bbox.max.z },
+    },
     targetHeight,
   )
 

@@ -42,7 +42,7 @@ describe('wrapAzimuth', () => {
 describe('rotateOffsetDir', () => {
   const base = { x: 0, y: 9, z: 5.2 } // shape of the real CAMERA_OFFSET-derived base dir
 
-  it('azimuth 0 returns the base direction unchanged (today\'s view)', () => {
+  it("azimuth 0 returns the base direction unchanged (today's view)", () => {
     expect(rotateOffsetDir(base, 0)).toEqual({ x: 0, y: 9, z: 5.2 })
   })
 

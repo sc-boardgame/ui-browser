@@ -1,25 +1,10 @@
 /**
- * combatCardPlacementLog.test.ts — this task (maintainer clarification: *"the player IS able to see
- * if the opposite player has placed cards or not — they just cannot see the card's face"*).
+ * combatCardPlacementLog.test.ts — this task (maintainer clarification: *"the player IS able to
+ * see if the opposite player has placed cards or not — they just cannot see the card's face"*).
  *
  * Sibling of `skirmishRevealLog.test.ts`, structured the same way: (1) the parser, total and
  * validating; (2) the window/fold, battle-scoped and fail-closed; (3) ⚠⚠ THE GUARD, pinning that
  * this module is a read-only display path with exactly one consumer.
- *
- * ## VERIFIED WIRE SHAPE (every payload below is built from these, not from a guess)
- *
- * - `engine/view/RedactedEvent.java:643-670` —
- *   `StandardCardPlaced(PlayerId player, BattleSide side, int skirmishIndex, Optional<CardId> card, boolean faceUp)`,
- *   `ReinforcementCardPlaced` (same shape),
- *   `CombatCardUnplaced(PlayerId player, BattleSide side, int skirmishIndex, CombatCardSlot slot, Optional<CardId> card)`,
- *   `CombatCardPlacedFromDeck(PlayerId player, BattleSide side, int skirmishIndex, Optional<CardId> standardCard, int combatCardDrawPileSize, PSet<CardId> discardPile)`.
- * - `engine/view/EventRedactor.java:215-229` — `player`/`side`/`skirmishIndex`/`slot` never redacted;
- *   only the card id is conditionally emptied.
- * - `server/.../codec/OutboundJson.java:28-42` — a record → one key per component; a sealed-union
- *   variant additionally tagged `"@kind"`; an `Optional` → its value or JSON `null`, never an
- *   omitted key.
- *
- * Test idiom: vitest with `globals: false`, no jsdom needed here (nothing in this file renders).
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -41,7 +26,13 @@ function logged(event: Record<string, unknown>, seq = nextSeq++): LoggedEvent {
 
 function battleOpened(seq?: number): LoggedEvent {
   return logged(
-    { '@kind': 'OrderTokenPlacedInBattle', planet: 'braken', areaIndex: 0, attacker: 'p1', defender: 'p2' },
+    {
+      '@kind': 'OrderTokenPlacedInBattle',
+      planet: 'braken',
+      areaIndex: 0,
+      attacker: 'p1',
+      defender: 'p2',
+    },
     seq,
   )
 }
@@ -60,7 +51,10 @@ function standardPlaced(
   faceUp = false,
   seq?: number,
 ): LoggedEvent {
-  return logged({ '@kind': 'StandardCardPlaced', player: 'p1', side, skirmishIndex, card, faceUp }, seq)
+  return logged(
+    { '@kind': 'StandardCardPlaced', player: 'p1', side, skirmishIndex, card, faceUp },
+    seq,
+  )
 }
 
 function reinforcementPlaced(
@@ -76,7 +70,11 @@ function reinforcementPlaced(
   )
 }
 
-function placedFromDeck(skirmishIndex: number, side: string = 'ATTACKER', seq?: number): LoggedEvent {
+function placedFromDeck(
+  skirmishIndex: number,
+  side: string = 'ATTACKER',
+  seq?: number,
+): LoggedEvent {
   return logged(
     {
       '@kind': 'CombatCardPlacedFromDeck',
@@ -98,7 +96,10 @@ function unplaced(
   card: number | null = null,
   seq?: number,
 ): LoggedEvent {
-  return logged({ '@kind': 'CombatCardUnplaced', player: 'p1', side, skirmishIndex, slot, card }, seq)
+  return logged(
+    { '@kind': 'CombatCardUnplaced', player: 'p1', side, skirmishIndex, slot, card },
+    seq,
+  )
 }
 
 // ── 1. the parser ────────────────────────────────────────────────────────────
@@ -116,7 +117,13 @@ describe('parsePlacementDelta — a total, validating parse of the four placemen
 
   it('ReinforcementCardPlaced -> REINFORCEMENT occupied=true', () => {
     const delta = parsePlacementDelta(reinforcementPlaced(0, 'ATTACKER', null, false, 5))
-    expect(delta).toEqual({ seq: 5, row: 0, side: 'ATTACKER', slot: 'REINFORCEMENT', occupied: true })
+    expect(delta).toEqual({
+      seq: 5,
+      row: 0,
+      side: 'ATTACKER',
+      slot: 'REINFORCEMENT',
+      occupied: true,
+    })
   })
 
   it('CombatCardPlacedFromDeck -> STANDARD occupied=true (BTL-BG-080: a deck-play IS the mandatory standard)', () => {
@@ -146,22 +153,95 @@ describe('parsePlacementDelta — a total, validating parse of the four placemen
       battleOpened(),
       battleConcluded(),
       logged({ '@kind': 'SkirmishCardsRevealed', skirmishIndex: 0, attacker: {}, defender: {} }),
-      logged({ '@kind': 'SkirmishResolved', skirmishIndex: 0, returnedToTechnologyDeck: [], triggeredSplash: [] }),
+      logged({
+        '@kind': 'SkirmishResolved',
+        skirmishIndex: 0,
+        returnedToTechnologyDeck: [],
+        triggeredSplash: [],
+      }),
     ]) {
       expect(parsePlacementDelta(other)).toBeNull()
     }
   })
 
   it.each([
-    ['no @kind at all', { player: 'p1', side: 'ATTACKER', skirmishIndex: 0, card: null, faceUp: false }],
-    ['skirmishIndex missing', { '@kind': 'StandardCardPlaced', player: 'p1', side: 'ATTACKER', card: null, faceUp: false }],
-    ['skirmishIndex a string', { '@kind': 'StandardCardPlaced', player: 'p1', side: 'ATTACKER', skirmishIndex: '0', card: null, faceUp: false }],
-    ['skirmishIndex negative', { '@kind': 'StandardCardPlaced', player: 'p1', side: 'ATTACKER', skirmishIndex: -1, card: null, faceUp: false }],
-    ['skirmishIndex fractional', { '@kind': 'StandardCardPlaced', player: 'p1', side: 'ATTACKER', skirmishIndex: 1.5, card: null, faceUp: false }],
-    ['side missing', { '@kind': 'StandardCardPlaced', player: 'p1', skirmishIndex: 0, card: null, faceUp: false }],
-    ['side an unknown string', { '@kind': 'StandardCardPlaced', player: 'p1', side: 'LEFT', skirmishIndex: 0, card: null, faceUp: false }],
-    ['CombatCardUnplaced with slot missing', { '@kind': 'CombatCardUnplaced', player: 'p1', side: 'ATTACKER', skirmishIndex: 0, card: null }],
-    ['CombatCardUnplaced with an unknown slot', { '@kind': 'CombatCardUnplaced', player: 'p1', side: 'ATTACKER', skirmishIndex: 0, slot: 'BOTH', card: null }],
+    [
+      'no @kind at all',
+      { player: 'p1', side: 'ATTACKER', skirmishIndex: 0, card: null, faceUp: false },
+    ],
+    [
+      'skirmishIndex missing',
+      { '@kind': 'StandardCardPlaced', player: 'p1', side: 'ATTACKER', card: null, faceUp: false },
+    ],
+    [
+      'skirmishIndex a string',
+      {
+        '@kind': 'StandardCardPlaced',
+        player: 'p1',
+        side: 'ATTACKER',
+        skirmishIndex: '0',
+        card: null,
+        faceUp: false,
+      },
+    ],
+    [
+      'skirmishIndex negative',
+      {
+        '@kind': 'StandardCardPlaced',
+        player: 'p1',
+        side: 'ATTACKER',
+        skirmishIndex: -1,
+        card: null,
+        faceUp: false,
+      },
+    ],
+    [
+      'skirmishIndex fractional',
+      {
+        '@kind': 'StandardCardPlaced',
+        player: 'p1',
+        side: 'ATTACKER',
+        skirmishIndex: 1.5,
+        card: null,
+        faceUp: false,
+      },
+    ],
+    [
+      'side missing',
+      { '@kind': 'StandardCardPlaced', player: 'p1', skirmishIndex: 0, card: null, faceUp: false },
+    ],
+    [
+      'side an unknown string',
+      {
+        '@kind': 'StandardCardPlaced',
+        player: 'p1',
+        side: 'LEFT',
+        skirmishIndex: 0,
+        card: null,
+        faceUp: false,
+      },
+    ],
+    [
+      'CombatCardUnplaced with slot missing',
+      {
+        '@kind': 'CombatCardUnplaced',
+        player: 'p1',
+        side: 'ATTACKER',
+        skirmishIndex: 0,
+        card: null,
+      },
+    ],
+    [
+      'CombatCardUnplaced with an unknown slot',
+      {
+        '@kind': 'CombatCardUnplaced',
+        player: 'p1',
+        side: 'ATTACKER',
+        skirmishIndex: 0,
+        slot: 'BOTH',
+        card: null,
+      },
+    ],
   ])('rejects cleanly when %s, and never throws', (_label, event) => {
     expect(() => parsePlacementDelta(logged(event))).not.toThrow()
     expect(parsePlacementDelta(logged(event))).toBeNull()
@@ -172,7 +252,18 @@ describe('parsePlacementDelta — a total, validating parse of the four placemen
       { seq: 1, receivedAt: 0 },
       { seq: 1, event: null, receivedAt: 0 },
       { seq: 1, event: 'StandardCardPlaced', receivedAt: 0 },
-      { seq: 'one', event: { '@kind': 'StandardCardPlaced', player: 'p1', side: 'ATTACKER', skirmishIndex: 0, card: null, faceUp: false }, receivedAt: 0 },
+      {
+        seq: 'one',
+        event: {
+          '@kind': 'StandardCardPlaced',
+          player: 'p1',
+          side: 'ATTACKER',
+          skirmishIndex: 0,
+          card: null,
+          faceUp: false,
+        },
+        receivedAt: 0,
+      },
     ]) {
       expect(() => parsePlacementDelta(bad as unknown as LoggedEvent)).not.toThrow()
       expect(parsePlacementDelta(bad as unknown as LoggedEvent)).toBeNull()
@@ -184,12 +275,18 @@ describe('parsePlacementDelta — a total, validating parse of the four placemen
 
 describe('currentBattleCardPlacements — battle-scoped, place/unplace/replace, and it FAILS CLOSED', () => {
   it('a placement with a REDACTED (null) card id still marks the slot occupied', () => {
-    const placements = currentBattleCardPlacements([battleOpened(10), standardPlaced(0, 'ATTACKER', null, false, 11)])
+    const placements = currentBattleCardPlacements([
+      battleOpened(10),
+      standardPlaced(0, 'ATTACKER', null, false, 11),
+    ])
     expect(isCardPlaced(placements, 0, 'ATTACKER', 'STANDARD')).toBe(true)
   })
 
   it('an untouched slot defaults to unoccupied — "no news" means "not placed"', () => {
-    const placements = currentBattleCardPlacements([battleOpened(10), standardPlaced(0, 'ATTACKER', null, false, 11)])
+    const placements = currentBattleCardPlacements([
+      battleOpened(10),
+      standardPlaced(0, 'ATTACKER', null, false, 11),
+    ])
     expect(isCardPlaced(placements, 0, 'ATTACKER', 'REINFORCEMENT')).toBe(false)
     expect(isCardPlaced(placements, 0, 'DEFENDER', 'STANDARD')).toBe(false)
     expect(isCardPlaced(placements, 1, 'ATTACKER', 'STANDARD')).toBe(false)
@@ -260,7 +357,17 @@ describe('currentBattleCardPlacements — battle-scoped, place/unplace/replace, 
     const placements = currentBattleCardPlacements([
       battleOpened(10),
       standardPlaced(0, 'ATTACKER', null, false, 11),
-      logged({ '@kind': 'StandardCardPlaced', player: 'p1', side: 'SIDEWAYS', skirmishIndex: 1, card: null, faceUp: false }, 12),
+      logged(
+        {
+          '@kind': 'StandardCardPlaced',
+          player: 'p1',
+          side: 'SIDEWAYS',
+          skirmishIndex: 1,
+          card: null,
+          faceUp: false,
+        },
+        12,
+      ),
       reinforcementPlaced(2, 'DEFENDER', null, false, 13),
     ])
     expect(isCardPlaced(placements, 0, 'ATTACKER', 'STANDARD')).toBe(true)
@@ -272,13 +379,16 @@ describe('currentBattleCardPlacements — battle-scoped, place/unplace/replace, 
     const placements = currentBattleCardPlacements([
       battleOpened(10),
       logged({ '@kind': 'BattleStepAdvanced', step: 'PLACE_COMBAT_CARDS' }, 11),
-      logged({ '@kind': 'SkirmishCardsRevealed', skirmishIndex: 0, attacker: {}, defender: {} }, 12),
+      logged(
+        { '@kind': 'SkirmishCardsRevealed', skirmishIndex: 0, attacker: {}, defender: {} },
+        12,
+      ),
       logged({ '@kind': 'UnitDestroyed', unit: 'u1' }, 13),
     ])
     expect(placements.size).toBe(0)
   })
 
-  it('does not mutate the caller\'s array (the seq sort works on a copy)', () => {
+  it("does not mutate the caller's array (the seq sort works on a copy)", () => {
     const events = [standardPlaced(0, 'ATTACKER', null, false, 11), battleOpened(10)]
     const before = events.map((e) => e.seq)
     currentBattleCardPlacements(events)
@@ -298,9 +408,12 @@ const SRC_ROOT = resolve(LIVE_ROOT, '..')
 const MODULE_PATH = join(LIVE_ROOT, 'combatCardPlacementLog.ts')
 /** The ONE legitimate consumer: the renderer, and only to feed `combatCardFace()`'s `placed`. */
 /** What draws the battle: the board, its numbers and the cards on the battlefield. */
-const CONSUMERS = ['CombatCardSlots.tsx', 'combatBoardModel.ts', 'useCombatBoard.ts', 'useCombatFocus.ts'].map(
-  (file) => join(SRC_ROOT, 'hud', 'combat', file),
-)
+const CONSUMERS = [
+  'CombatCardSlots.tsx',
+  'combatBoardModel.ts',
+  'useCombatBoard.ts',
+  'useCombatFocus.ts',
+].map((file) => join(SRC_ROOT, 'hud', 'combat', file))
 
 function collectSources(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -333,7 +446,8 @@ describe('⚠⚠ THE GUARD — the placement log is a READ-ONLY DISPLAY path, ne
     const importers = sources.filter((file) => {
       if (file === MODULE_PATH) return false
       return importSpecifiers(readFileSync(file, 'utf8')).some(
-        (spec) => spec.startsWith('.') && resolve(dirname(file), spec) === MODULE_PATH.replace(/\.ts$/, ''),
+        (spec) =>
+          spec.startsWith('.') && resolve(dirname(file), spec) === MODULE_PATH.replace(/\.ts$/, ''),
       )
     })
     expect(
@@ -343,12 +457,10 @@ describe('⚠⚠ THE GUARD — the placement log is a READ-ONLY DISPLAY path, ne
   })
 
   it('⭐ specifically: no store, projection, gate, gesture or command builder imports it', () => {
-    // Checked by resolved IMPORT SPECIFIER, not a raw substring scan: `combatCardFace.ts`'s own docs
-    // legitimately NAME this module in prose (see its header CORRECTION), which a bare
-    // `text.includes('combatCardPlacementLog')` would misfire on despite there being no import at
-    // all. The actually-enforceable claim is "no forbidden file's `import … from` resolves to this
-    // module's path" — exactly what the "imported by exactly one" test above already computes, reused
-    // here per candidate file instead of scanning every source.
+    // Checked by resolved IMPORT SPECIFIER, not a raw substring scan: `combatCardFace.ts`'s own
+    // docs legitimately NAME this module in prose, which a bare
+    // `text.includes('combatCardPlacementLog')` would misfire on despite there being no import
+    // at all.
     const forbidden = [
       'state/combatStore.ts',
       'state/gameStore.ts',
@@ -371,7 +483,8 @@ describe('⚠⚠ THE GUARD — the placement log is a READ-ONLY DISPLAY path, ne
         continue // file moved/renamed under another agent — the exact-set test above still holds
       }
       const resolvesToModule = importSpecifiers(text).some(
-        (spec) => spec.startsWith('.') && resolve(dirname(full), spec) === MODULE_PATH.replace(/\.ts$/, ''),
+        (spec) =>
+          spec.startsWith('.') && resolve(dirname(full), spec) === MODULE_PATH.replace(/\.ts$/, ''),
       )
       expect(resolvesToModule, `${rel} must not import the placement log`).toBe(false)
     }
@@ -379,7 +492,13 @@ describe('⚠⚠ THE GUARD — the placement log is a READ-ONLY DISPLAY path, ne
 
   it('⭐ the module itself can reach no writer — its import list is a fixed allowlist', () => {
     const specs = importSpecifiers(readFileSync(MODULE_PATH, 'utf8')).sort()
-    expect(specs).toEqual(['../console/consoleStore', '../state/combatTypes', './liveMode', 'react', 'sc-console/core'])
+    expect(specs).toEqual([
+      '../console/consoleStore',
+      '../state/combatTypes',
+      './liveMode',
+      'react',
+      'sc-console/core',
+    ])
   })
 
   it('⭐ the module writes to nothing — no setState, no getState, no store mutation at all', () => {

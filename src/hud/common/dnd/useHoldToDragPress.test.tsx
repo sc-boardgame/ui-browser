@@ -1,15 +1,12 @@
 // @vitest-environment jsdom
 /**
- * `useHoldToDragPress` — the swipe-scrolls / hold-drags gate, for the live device report
- * *"in the inventory on the technology page, scrolling is very difficult: if the swipe starts on a
+ * `useHoldToDragPress` — the swipe-scrolls / hold-drags gate, for the live device report *"in
+ * the inventory on the technology page, scrolling is very difficult: if the swipe starts on a
  * card, drag and drop is automatically activated which prevents scrolling"*.
  *
- * ⚠ **What this file can and cannot prove.** jsdom implements no `touch-action`, no scrolling and
- * no compositor, so nothing here can show that a swipe actually scrolls the Inventory — that half
- * is `touchAction.test.ts`'s CSS assertion plus the browser measurement recorded in
- * `docs/design/ui-design/10-known-limitations.md`. What IS provable here, and is the half a CSS
- * assertion cannot reach, is the decision table: WHEN `begin` fires and when it must not. That is
- * the half that would otherwise only be checked by hand on a phone nobody has.
+ * What IS provable here, and is the half a CSS assertion cannot reach, is the decision table:
+ * WHEN `begin` fires and when it must not. That is the half that would otherwise only be checked
+ * by hand on a phone nobody has.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -69,13 +66,10 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  // ⚠ Close any session this test left OPEN before tearing the tree down. A test that arms without
-  // ever moving (and there are several — that is the preview case) leaves a live `window` listener,
-  // and `window` outlives an individual test: the next test's `pointermove` would then be answered
-  // by BOTH sessions and `begin` would count twice. `pointerSession.test.ts` documents the identical
-  // hazard for the same reason — it is not hypothetical, it produced a two-instead-of-one failure
-  // here first. A `pointercancel` is the honest way to close one: it is the abort path, so it can
-  // never fabricate a `begin`.
+  // ⚠ Close any session this test left OPEN before tearing the tree down. A test that arms
+  // without ever moving (and there are several — that is the preview case) leaves a live
+  // `window` listener, and `window` outlives an individual test: the next test's `pointermove`
+  // would then be answered by BOTH sessions and `begin` would count twice.
   act(() => window.dispatchEvent(windowPointer('pointercancel', 0, 0)))
   // The unmount test tears its own tree down; a second unmount would throw.
   try {
@@ -86,11 +80,10 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-// [live device report] "on technology card page it just takes a tiny bit too long for hold to
-// enable drag and drop (instead of scroll)". The hold went 500ms -> 300ms, which also INVERTED its
-// order against `<Card>`'s own preview timer. `HOLD_TO_DRAG_MS`'s doc comment carries the argument;
-// these two rows are the part of it a future retune can actually break.
-describe('the hold, against <Card>\'s prominent-preview timer', () => {
+// "on technology card page it just takes a tiny bit too long for hold to enable drag and drop
+// (instead of scroll)". The hold went 500ms -> 300ms, which also INVERTED its order against
+// `<Card>`'s own preview timer.
+describe("the hold, against <Card>'s prominent-preview timer", () => {
   it('is never EQUAL to LONG_PRESS_MS — equal timers started in the same event race', () => {
     expect(HOLD_TO_DRAG_MS).not.toBe(LONG_PRESS_MS)
   })
@@ -164,8 +157,6 @@ describe('the holding phase — before the hold elapses', () => {
   })
 
   it("another finger's events do not abandon this one's hold", () => {
-    // The `pointerId` filter `beginPointerSession` provides — a second finger touching anything
-    // used to end every drag in the app (M2's D3b).
     act(() => fire(press('touch')))
     act(() => {
       window.dispatchEvent(windowPointer('pointermove', 400, 400, 99))
@@ -177,11 +168,10 @@ describe('the holding phase — before the hold elapses', () => {
   })
 })
 
-// [second live device report] "drag and drop should only begin after moving the finger away from
-// the card it was holding on — otherwise it conflicts with the 'hold for prominent preview'."
-// `<Card>`'s preview opens on its own, shorter `LONG_PRESS_MS` hold; when the hold WAS the drag,
-// that preview was destroyed ~100ms later by the caller's own `setEnlargedCardId(null)`. These are
-// the assertions that keep the two gestures apart.
+// "drag and drop should only begin after moving the finger away from the card it was holding on
+// — otherwise it conflicts with the 'hold for prominent preview'." `<Card>`'s preview opens on
+// its own, shorter `LONG_PRESS_MS` hold; when the hold WAS the drag, that preview was destroyed
+// ~100ms later by the caller's own `setEnlargedCardId(null)`.
 describe('the armed phase — the hold has elapsed, the finger has not moved', () => {
   it('arming alone does NOT begin the drag — a stationary hold stays a preview', () => {
     pressAndArm()
@@ -252,7 +242,9 @@ describe('the scroll suppressor', () => {
     act(() => {
       window.dispatchEvent(after)
     })
-    expect(after.defaultPrevented, 'the browser can still scroll out from under the drag').toBe(true)
+    expect(after.defaultPrevented, 'the browser can still scroll out from under the drag').toBe(
+      true,
+    )
   })
 
   it('is retired when the finger lifts — it must not outlive the gesture', () => {
@@ -269,22 +261,12 @@ describe('the scroll suppressor', () => {
   })
 })
 
-// [live device defect — "the press & hold for prominent preview works inconsistently ... it seems
-// to only update the prominent view after letting go (and then it stays until I click somewhere
-// else)", plus "it only happens after pressing and holding some cards after one another"]
+// The watch session must NOT take pointer capture.
 //
-// The watch session must NOT take pointer capture. Capture retargets every subsequent pointer event
-// for that pointer to the captured element, and the spec fires boundary events to match — so the
-// technology card under the finger got an immediate `pointerleave` (cancelling `<Card>`'s enlarge
-// timer, so the preview never opened while the finger was down) and never got its own `pointerup`
-// (leaving its press bookkeeping half-open, which is the "after several cards" part).
-//
-// ⚠ jsdom implements no pointer capture AT ALL, so `beginPointerSession`'s capture attempt silently
-// no-ops here and a behavioural test would pass either way — the same blind spot that let the
-// iteration-13 M2 staging regression ship. This models the missing platform method instead, the
-// idiom `hud/build/stagingDragHandover.test.tsx` established, and asserts the call is never made.
+// This models the missing platform method instead, the idiom
+// `hud/build/stagingDragHandover.test.tsx` established, and asserts the call is never made.
 describe('the watch session never takes pointer capture', () => {
-  it('does not call setPointerCapture — that would steal the card\'s own pointer events', () => {
+  it("does not call setPointerCapture — that would steal the card's own pointer events", () => {
     const setPointerCapture = vi.fn()
     const releasePointerCapture = vi.fn()
     const body = document.body as unknown as Record<string, unknown>
@@ -295,7 +277,10 @@ describe('the watch session never takes pointer capture', () => {
       act(() => vi.advanceTimersByTime(HOLD_TO_DRAG_MS))
       act(() => window.dispatchEvent(windowPointer('pointermove', 300, 300)))
       expect(began, 'control: the gesture really did run').toHaveLength(1)
-      expect(setPointerCapture, 'captured the pointer — the card stops receiving its own events').not.toHaveBeenCalled()
+      expect(
+        setPointerCapture,
+        'captured the pointer — the card stops receiving its own events',
+      ).not.toHaveBeenCalled()
     } finally {
       delete body.setPointerCapture
       delete body.releasePointerCapture

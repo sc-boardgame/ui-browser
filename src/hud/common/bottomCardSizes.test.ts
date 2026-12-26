@@ -1,20 +1,12 @@
 /**
- * Ported from `docs/agents/tasks/iteration14/verify-geometry.mjs`'s output — run with
- * `node docs/agents/tasks/iteration14/verify-geometry.mjs` — not re-derived by hand
- * (hazard H9: 852×393 resolves to `--ui-scale` 0.546, not the naive 0.5 floor, and a
- * hand-computed draft of this table contained four errors for exactly that reason).
+ * Ported from `docs/agents/tasks/iteration14/verify-geometry.mjs`'s output — run with `node
+ * docs/agents/tasks/iteration14/verify-geometry.mjs` — not re-derived by hand.
  *
- * `computeUiScale`/`bottomBarHeightPx` are IMPORTED, not re-implemented, so the scale
- * and `--bottom-h` this file checks against can never silently drift from the real ones
- * (docs `.../iteration14/07-testing.md` §2).
+ * `computeUiScale`/`bottomBarHeightPx` are IMPORTED, not re-implemented, so the scale and
+ * `--bottom-h` this file checks against can never silently drift from the real ones.
  *
- * [Live feedback re-tune — *"Card hand is just a little bit too large (make the individual
- * cards a bit smaller and bring them closer together)"* + *"make the overflow of the hand
- * outside of the screen a bit more"*] Every HAND row below moved; the pile and in-play rows
- * did not (the feedback names the hand only). Two of this file's knobs are behind those
- * rows — `handCardWidthPx`'s 10% trim (`bottomCardSizes.ts`) and `HAND_OVERFLOW.rest`
- * 0.55 → 0.48 (`bottomOverflow.ts`) — and both tables were re-run through
- * `verify-geometry.mjs`, not adjusted by hand.
+ * Every HAND row below moved; the pile and in-play rows did not (the feedback names the hand
+ * only).
  */
 import { describe, expect, it } from 'vitest'
 import { handCardWidthPx, inPlayCardWidthPx, pileCardWidthPx } from './bottomCardSizes'
@@ -23,8 +15,7 @@ import { CARD_ASPECT } from './cardGeometry'
 import { computeUiScale } from '../../state/uiScale'
 import { bottomBarHeightPx } from '../build/buildLayout'
 
-/** The four reference viewports (docs `.../iteration14/07-testing.md` §2), unchanged from
- *  Iteration 13. */
+/** The four reference viewports, unchanged from. */
 const VIEWPORTS = [
   { name: '1280x720', w: 1280, h: 720 },
   { name: '1920x1080', w: 1920, h: 1080 },
@@ -34,8 +25,8 @@ const VIEWPORTS = [
 
 /**
  * docs `.../iteration14/04-cards-piles-hand.md` §2.2's table, ported verbatim from
- * `verify-geometry.mjs`'s printed output (rounded to 1 decimal there, so this file
- * asserts against that same precision via `toBeCloseTo(expected, 1)`).
+ * `verify-geometry.mjs`'s printed output (rounded to 1 decimal there, so this file asserts
+ * against that same precision via `toBeCloseTo(expected, 1)`).
  */
 const EXPECTED = {
   '1280x720': {
@@ -160,8 +151,7 @@ describe('resting/clusterHover visible heights, the fit-invariant table (07-test
     })
 
     it(`${name} — hand visible at clusterHover (0.8) matches the table and is ALLOWED to exceed --bottom-h`, () => {
-      // Deliberate — clusterHover is transient and pointer-driven; nothing is sized from it
-      // (docs .../iteration14/04-cards-piles-hand.md §2.2's note under the table).
+      // Deliberate — clusterHover is transient and pointer-driven; nothing is sized from it.
       const visible = visiblePx(handHeight, HAND_OVERFLOW, 'clusterHover')
       withinOnePixel(visible, expected.handClusterHoverVisible)
     })
@@ -178,7 +168,7 @@ describe('resting/clusterHover visible heights, the fit-invariant table (07-test
   }
 })
 
-describe('the hand floor (80) is BELOW the piles\' floor (84) — 04 §2.1, deliberate', () => {
+describe("the hand floor (80) is BELOW the piles' floor (84) — 04 §2.1, deliberate", () => {
   it('at 393x852 both hit their floors, and the inversion is visible in the resolved widths', () => {
     const scale = computeUiScale(393, 852)
     expect(handCardWidthPx(393, 852, scale)).toBeCloseTo(80 * scale, 1)

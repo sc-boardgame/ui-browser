@@ -4,12 +4,6 @@
  * (`BoardTokenMarkers.tsx`), plus the mind-control coin drawn under a controlled figure
  * (`UnitModel.tsx`). Three-independent, like `depletionMarkerGeometry.ts`, so it is directly
  * unit-testable.
- *
- * An area's centroid already holds its base or installation, and the depletion marker sits to its
- * right (`DEPLETION_MARKER_OFFSET`, +x). These two take the other free sides of the same centroid —
- * the conquest-point token to the LEFT, guard tokens BELOW (+z, toward the camera) — so all four can
- * share one area without covering each other. Several guard tokens in one area (one per defending
- * player) fan out to the right from there.
  */
 import { PLANET_DISC_RADIUS } from '../../constants'
 import { TRANSPORT_COIN_DIAMETER } from '../../sceneConstants'
@@ -33,11 +27,10 @@ export const GUARD_TOKEN_OFFSET = { x: 0, z: PLANET_DISC_RADIUS * 0.17 }
 export const GUARD_TOKEN_STEP = GUARD_TOKEN_SIZE * 1.1
 
 /**
- * The mind-control marker is drawn UNDER a controlled figure (`UnitModel`'s `mindControlArt`), on the
- * shared coin model, sized like the hero token (`heroTokenGeometry.ts`) so its printed rim shows
- * around the figure's own base — and a little larger when the figure is ALSO a hero, so the two
- * stacked tokens both stay readable. `coin8.obj` is 0.051 times as thick as it is wide (measured off
- * its vertices: y −0.0596..0.0426 against x −1..1), which is how far the figure is lifted.
+ * The mind-control marker is drawn UNDER a controlled figure (`UnitModel`'s `mindControlArt`),
+ * on the shared coin model, sized like the hero token (`heroTokenGeometry.ts`) so its printed
+ * rim shows around the figure's own base — and a little larger when the figure is ALSO a hero,
+ * so the two stacked tokens both stay readable.
  */
 export const COIN_THICKNESS_RATIO = 0.051
 export const MIND_CONTROL_UNDER_HERO_MARGIN = 1.25
@@ -48,7 +41,10 @@ export function mindControlCoin(radius: number): { scale: number; lift: number }
   return { scale: diameter / TRANSPORT_COIN_DIAMETER, lift: diameter * COIN_THICKNESS_RATIO }
 }
 
-export function conquestPointTokenPosition(local: { x: number; z: number }, tokenY: number): [number, number, number] {
+export function conquestPointTokenPosition(
+  local: { x: number; z: number },
+  tokenY: number,
+): [number, number, number] {
   return [local.x + CONQUEST_POINT_TOKEN_OFFSET.x, tokenY, local.z + CONQUEST_POINT_TOKEN_OFFSET.z]
 }
 
@@ -58,5 +54,9 @@ export function guardTokenPosition(
   tokenY: number,
   nth: number,
 ): [number, number, number] {
-  return [local.x + GUARD_TOKEN_OFFSET.x + nth * GUARD_TOKEN_STEP, tokenY, local.z + GUARD_TOKEN_OFFSET.z]
+  return [
+    local.x + GUARD_TOKEN_OFFSET.x + nth * GUARD_TOKEN_STEP,
+    tokenY,
+    local.z + GUARD_TOKEN_OFFSET.z,
+  ]
 }

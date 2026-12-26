@@ -45,23 +45,33 @@ describe('unitModelFor', () => {
   })
 
   it('a bare id still resolves unchanged (mock-mode guarantee: no recognized race prefix, no-op)', () => {
-    expect(unitModelFor('marine', 'terran')).toEqual({ url: '/assets/models/units/marine.obj', scale: 1 })
-    expect(unitModelFor('zergling', 'zerg')).toEqual({ url: '/assets/models/units/zergling.obj', scale: 0.5 })
+    expect(unitModelFor('marine', 'terran')).toEqual({
+      url: '/assets/models/units/marine.obj',
+      scale: 1,
+    })
+    expect(unitModelFor('zergling', 'zerg')).toEqual({
+      url: '/assets/models/units/zergling.obj',
+      scale: 0.5,
+    })
   })
 
   it('an undefined unitDefId falls back to the race representative, exactly like unitModelUrl/unitModelScale', () => {
     expect(unitModelFor(undefined, 'terran')).toEqual({ url: UNIT_MODEL_BY_RACE.terran, scale: 1 })
-    expect(unitModelFor(undefined, 'protoss')).toEqual({ url: UNIT_MODEL_BY_RACE.protoss, scale: 1 })
+    expect(unitModelFor(undefined, 'protoss')).toEqual({
+      url: UNIT_MODEL_BY_RACE.protoss,
+      scale: 1,
+    })
   })
 
   it('never throws for an unrecognized id, falling back to the race default', () => {
-    expect(unitModelFor('not-a-real-unit', 'zerg')).toEqual({ url: UNIT_MODEL_BY_RACE.zerg, scale: 1 })
+    expect(unitModelFor('not-a-real-unit', 'zerg')).toEqual({
+      url: UNIT_MODEL_BY_RACE.zerg,
+      scale: 1,
+    })
   })
 })
 
-// ── Iteration 11, M7: the Event card unit gift's model list (doc ─────────────────────────────────
-//    `.../iteration11/03-resolution-kinds/01-gainUnits.md`) ────────────────────────────────────────
-// Appended block; nothing above is touched.
+// ── the Event card unit gift's model list ──
 import { grantedUnitModelIds } from './unitModelFor'
 
 describe('grantedUnitModelIds (iteration 11 M7)', () => {
@@ -85,8 +95,8 @@ describe('grantedUnitModelIds (iteration 11 M7)', () => {
 
   it('DROPS an id with no shipped model rather than falling back to the race representative', () => {
     // This is the whole point of the function, and the one place this gesture must not reuse
-    // `unitModelUrl`'s fallback: drawing a race-representative silhouette would state a unit type
-    // the card never printed (`06-open-questions.md` Q2 — never guess a unit type).
+    // `unitModelUrl`'s fallback: drawing a race-representative silhouette would state a unit
+    // type the card never printed.
     expect(grantedUnitModelIds([{ unitDefId: 'terran_not_a_real_unit', count: 3 }])).toEqual([])
     expect(
       grantedUnitModelIds([

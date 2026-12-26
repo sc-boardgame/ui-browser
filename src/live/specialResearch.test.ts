@@ -4,14 +4,31 @@ import { specialResearchChoice, specialResearchConfirmCommand } from './specialR
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 const order = { owner: 'p1', type: 'RESEARCH', index: 0 }
-const draw = cmd({ '@type': 'ChooseSpecialResearchCapability', player: 'p1', order, choice: 'DRAW_EVENT_CARD', card: null })
+const draw = cmd({
+  '@type': 'ChooseSpecialResearchCapability',
+  player: 'p1',
+  order,
+  choice: 'DRAW_EVENT_CARD',
+  card: null,
+})
 const take = (card: number) =>
-  cmd({ '@type': 'ChooseSpecialResearchCapability', player: 'p1', order, choice: 'TECH_CARD_TO_HAND', card })
+  cmd({
+    '@type': 'ChooseSpecialResearchCapability',
+    player: 'p1',
+    order,
+    choice: 'TECH_CARD_TO_HAND',
+    card,
+  })
 
 // sc-boardgame/ui-browser#90
 describe('specialResearchChoice', () => {
   it('collects the purchased cards and the draw-an-event-card decline', () => {
-    const choice = specialResearchChoice([draw, take(295), take(296), cmd({ '@type': 'PassResearchStep' })])
+    const choice = specialResearchChoice([
+      draw,
+      take(295),
+      take(296),
+      cmd({ '@type': 'PassResearchStep' }),
+    ])
     expect(choice?.cards.map((c) => c.card)).toEqual([295, 296])
     expect(choice?.drawEventCard).toBe(draw)
   })

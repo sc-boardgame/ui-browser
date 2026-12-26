@@ -1,41 +1,10 @@
 // @vitest-environment jsdom
 /**
- * BattleAreaMarker.test.tsx — milestone MK.5's acceptance line, extended by **MK.6**
- * (`docs/agents/tasks/iteration9/03-battle-marker.md`, the MK.5/MK.6 rows of the acceptance table).
+ * BattleAreaMarker.test.tsx — milestone MK.5's acceptance line, extended by **MK.6**.
  *
- * Mounted through plain `react-dom` with no `<Canvas>`/no real R3F reconciler — the repo's standing
- * idiom for scene components with no `@testing-library` (`CombatSkirmishClickTargets.test.tsx`,
- * `BattleMarkerToken.test.tsx`). `@react-three/fiber` is mocked down to just `useFrame` (a no-op
- * capture, `BattleMarkerToken.test.tsx`'s own shape) because `BattleMarkerToken` calls it and there
- * is no real R3F context running in this environment to satisfy the real hook. Nothing else in this
- * file's import chain touches `@react-three/fiber` (checked: `live/liveReact.ts`'s own import list
- * has no `@react-three/fiber` specifier), so this is a full — not partial — mock of that module.
- *
- * `../../live/liveGestures` IS partially replaced, but via the `importOriginal` spread pattern
- * (`CombatSkirmishClickTargets.test.tsx`'s own `vi.doMock('./combatTypes', importOriginal...)`
- * shape) rather than a bare object literal — every export `live/liveReact.ts` actually needs
- * (`orderStackActionable`, `liveAcceptsBuildDrop`, `liveAcceptsUnitDrop`, ...) stays real; only
- * `handleSetupAreaClick` is swapped for a spy, so this cannot silently zero out an unrelated
- * transitive import the way a bare-literal mock did earlier this session.
- *
- * ── the H-N1 regression guard, and an honest note on what this CAN and CANNOT prove here ──────
- * The real hazard (doc 03 §7/H-N1) is a `@react-three/fiber` RAYCAST detail: the marker
- * (`BATTLE_MARKER_Y`) and the area ring (`AreaMarkers.tsx`'s `TOKEN_Y`) are SIBLINGS under the same
- * `<Planet>` group, both potentially hit by one ray, and R3F dispatches an event to every hit unless
- * one calls `stopPropagation()`. That multi-hit dispatch is real-R3F machinery this environment does
- * not run (no Canvas, no raycaster) — a plain DOM `dispatchEvent` on the marker's own element cannot
- * "leak" to a SIBLING element's listener via native bubbling regardless of what this component does
- * (bubbling only reaches ANCESTORS), so a naive click-and-check-the-sibling-fired test would pass
- * whether or not `stopPropagation()` is actually called, proving nothing. Two tests below cover the
- * real risk instead: (1) `handleSetupAreaClick` is spied and asserted never called — the literal
- * MK.5 acceptance wording; (2) the dispatched native events' OWN `stopPropagation` method is spied
- * and asserted CALLED — this is the part that actually fails if a future edit drops the
- * `e.stopPropagation()` calls from `BattleAreaMarker.tsx`, which is the regression H-N1 exists to
- * catch. **MK.6 extends both checks to the live branch**, which MK.5 left uncovered because the
- * live branch had no click handler at all at that time (§8's honesty gate, now closed — see
- * `BattleAreaMarker.tsx`'s own header, "H-N2 → MK.6"). Same caveat applies there too: these tests
- * prove `stopPropagation()` is CALLED and that no sibling handler fires via the DOM/spy path
- * available in this harness; they still cannot exercise R3F's actual multi-hit raycast dispatch.
+ * `@react-three/fiber` is mocked down to just `useFrame` (a no-op capture,
+ * `BattleMarkerToken.test.tsx`'s own shape) because `BattleMarkerToken` calls it and there is no
+ * real R3F context running in this environment to satisfy the real hook.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -77,7 +46,10 @@ const areas = areaSnappoints(4, PLANET_DISC_RADIUS)
  *  branch reads `wireView`, never `combatStore` — §3's "two different stores for two different
  *  modes" split). */
 function wireViewWithFrame(...stack: (Record<string, unknown> | undefined)[]): WirePlayerView {
-  return { player: 'p1', state: { flow: { stack: stack.filter(Boolean) } } } as unknown as WirePlayerView
+  return {
+    player: 'p1',
+    state: { flow: { stack: stack.filter(Boolean) } },
+  } as unknown as WirePlayerView
 }
 
 function battleFrame(planet: string, areaIndex: number) {
@@ -167,10 +139,7 @@ describe('exactly one marker renders — not zero, not more than one', () => {
     expect([x, z]).toEqual([areas[2]!.local.x, areas[2]!.local.z])
     expect(y).toBeGreaterThan(0)
 
-    // Exactly one spinning icon's worth of geometry. [iteration8 redesign: two crossed swords
-    // (blade/tip/guard/grip/pommel each = 5 parts) + one shared glow halo + one hit-proxy sphere
-    // (iteration8's second maintainer pass, the forgiving click target) = 12 meshes; see
-    // `battleMarkerGeometry.ts`'s header for the shape. This count is MK.4's surface, not MK.5's —
+    // Exactly one spinning icon's worth of geometry. This count is MK.4's surface, not MK.5's —
     // it only needs to prove "exactly one marker's worth", not pin MK.4's own part count, but a
     // literal is still the simplest falsifiable check available here.
     expect(container.querySelectorAll('mesh')).toHaveLength(12)
@@ -226,7 +195,7 @@ describe('mock mode: the marker IS clickable — H-N1 regression guard', () => {
     expect(stopSpy).toHaveBeenCalled()
   })
 
-  it('onPointerDown ALSO calls e.stopPropagation() unconditionally — blocks Planet.tsx\'s own ancestor click-to-focus gesture', () => {
+  it("onPointerDown ALSO calls e.stopPropagation() unconditionally — blocks Planet.tsx's own ancestor click-to-focus gesture", () => {
     useCombatStore.setState({ planetId: PLANET_A, areaIndex: 1, open: false })
     mount(PLANET_A)
 
@@ -247,7 +216,7 @@ describe('the hit proxy widens the clickable footprint beyond the sword meshes t
     return container.querySelector('spheregeometry')!.closest('mesh')!
   }
 
-  it('a click dispatched on the proxy sphere (not a sword mesh) still reaches BattleAreaMarker\'s onClick and opens the viewport', () => {
+  it("a click dispatched on the proxy sphere (not a sword mesh) still reaches BattleAreaMarker's onClick and opens the viewport", () => {
     useCombatStore.setState({ planetId: PLANET_A, areaIndex: 1, open: false })
     mount(PLANET_A)
 
@@ -270,11 +239,9 @@ describe('the hit proxy widens the clickable footprint beyond the sword meshes t
 })
 
 describe('live mode: the marker reopens the viewport — MK.6', () => {
-  // `useBattleAreaMarker`'s live branch reads `battlePresence(wireView)`, never `combatStore` (§3)
-  // — so activating the marker in live mode requires a real wire view with a top-of-stack
-  // `BattleFrame`, not a `combatStore.setState`. This is the "drive the live path the way
-  // `useBattleAreaMarker`'s live branch actually reads state" instruction: `wireView`/`wireView`
-  // (`useLiveStore`) is what makes the marker ACTIVE, never `combatStore` in this block.
+  // `useBattleAreaMarker`'s live branch reads `battlePresence(wireView)`, never `combatStore` —
+  // so activating the marker in live mode requires a real wire view with a top-of-stack
+  // `BattleFrame`, not a `combatStore.setState`.
   function activateLiveBattle(): void {
     useLiveStore.setState({ wireView: wireViewWithFrame(battleFrame('tarsonis', 1)) })
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
@@ -381,9 +348,6 @@ describe('hover: only the emissive intensity, never gates the marker itself', ()
     const restIntensity = Number(
       container.querySelector('meshstandardmaterial')!.getAttribute('emissiveintensity'),
     )
-    // [iteration8 redesign] MK.4's rest intensity is a deliberate nonzero baseline glow now (the
-    // maintainer's "blue glowing" ask), not `0` — the invariant this test actually cares about is
-    // "hover lifts it", so assert that relationship rather than MK.4's own literal floor value.
     expect(restIntensity).toBeLessThan(hoveredIntensity)
   })
 })

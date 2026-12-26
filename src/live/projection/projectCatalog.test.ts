@@ -100,21 +100,11 @@ describe('projectCatalog', () => {
   })
 
   /**
-   * Iteration 6, Stream H3/H4 (doc `.../iteration6/10-technology-purchase.md` §8.0) wired
-   * `technologyCardArtById` in, merged into the SAME `art` field `combatCardArtById` (Bug B, above)
-   * populates. That legitimately changes this test's outcome: id 31 ('Bunker') is a real base-game
-   * technology, and `jimraynor` (RAYNOR's own leader) is the terran source leader
-   * `technologyArtManifest.ts` verified 'Bunker' against, so it now resolves real technology art.
-   *
-   * **What must NOT change, and is re-pinned here rather than merely asserted away**: the ORIGINAL
-   * bug this test guarded (a technology card silently inheriting a COMBAT card's art because both
-   * ride the same `factionCardPool` entry) is a property of `combatCardArtById`/`combatCardArt`
-   * specifically, not of "does this card have art at all". That guarantee is independently pinned by
-   * `cardArtManifest.test.ts`'s own `combatCardArt('jimraynor', 'Bunker')` → `undefined` case
-   * ("degrades to undefined for a non-combat printed name (Technology/Event cards)") — a test this
-   * change does not touch, proven not to depend on `technologyCardArtById` existing at all (it calls
-   * the combat manifest directly). This test re-asserts that same fact inline, plus proves the art
-   * that DOES resolve is the technology path, never the combat one.
+   * Stream H3/H4 wired `technologyCardArtById` in, merged into the SAME `art` field
+   * `combatCardArtById` populates. That legitimately changes this test's outcome: id 31
+   * ('Bunker') is a real base-game technology, and `jimraynor` (RAYNOR's own leader) is the
+   * terran source leader `technologyArtManifest.ts` verified 'Bunker' against, so it now
+   * resolves real technology art.
    */
   it('resolves a Technology card via the technology-art manifest, never the combat-card manifest, even though it shares a factionCardPool entry with a combat card', () => {
     const c = projectCatalog(catalog, false)
@@ -124,9 +114,7 @@ describe('projectCatalog', () => {
     expect(combatCardArt('jimraynor', 'Bunker')).toBeUndefined()
     // The NEW, deliberate resolution: id 31 = 'Bunker', a TechnologyCard riding in RAYNOR's
     // factionCardPool right behind combat card 30 — now resolves via the SEPARATE technology-art
-    // manifest (doc 10 §8.0). Post-iteration-6 the path is LEADER-keyed and copy-numbered rather
-    // than race-keyed (`.../terran/bunker.jpg`): the two leaders of a race have genuinely different
-    // scans, and a design has several printed copies — see `technologyArtManifest.ts`'s header.
+    // manifest.
     expect(c.cards[cardId(31)].art).toBe('/assets/cards/technology/jimraynor/bunker-1.jpg')
     expect(c.cards[cardId(31)].art).not.toMatch(/\/cards\/combat\//)
   })
@@ -135,8 +123,7 @@ describe('projectCatalog', () => {
    * The negative case doc 10 §8.2 requires: a technology whose printed name is NOT one of the 36
    * hand-verified base-game designs must still degrade to `art: undefined` — never a guessed,
    * possibly-broken path — even though it rides in a real `factionCardPool` entry the resolver
-   * walks. Pins the SAME "never guess" contract `combatCardArtById` already has, now for the
-   * technology sibling.
+   * walks.
    */
   it('leaves art undefined for a Technology card whose printed name has no manifest entry, even when it rides a real factionCardPool entry', () => {
     const raw: CatalogJson = {
@@ -179,24 +166,18 @@ describe('projectCatalog', () => {
   })
 
   /**
-   * Post-iteration-6 (the reported "some technology cards share the same name … they still may have
-   * different values and different card assets … in our technology card overview they already
-   * appear independently, however they share the same asset"): a faction's pile carries two or
-   * three separate `CardId` COPIES of most designs, and each value-bearing copy prints its own
-   * combat values. `technologyCardArtById` groups a faction's technology cards by printed name and
-   * hands them to `assignTechnologyArtVariants` with those values, so each copy resolves to the
-   * on-disk scan that prints ITS numbers — not one arbitrary sibling's, as the old
-   * one-file-per-design table forced.
-   *
-   * `Yamato Gun` is the clean case: jimraynor ships `Yamato Gun 9-9.jpg` and `Yamato Gun 10-9.jpg`,
-   * and the catalog carries copies at major 9/9 and 10/9. Note the catalog order here is
-   * DELIBERATELY the reverse of the manifest's file order, so a naive positional assignment would
-   * pass the "two different paths" half of this test while getting both cards wrong.
+   * Post-iteration-6 (the reported "some technology cards share the same name … they still may
+   * have different values and different card assets … in our technology card overview they
+   * already appear independently, however they share the same asset"): a faction's pile carries
+   * two or three separate `CardId` COPIES of most designs, and each value-bearing copy prints
+   * its own combat values.
    */
   it('gives each same-named Technology COPY its own art, matched to that copy`s printed values', () => {
-    /** One printed copy of `Yamato Gun`, carrying its own major values — the real shipped shape
-     *  (`TechnologyOutcome.JoinsCombatDeckAsStandard`: a card that joins the Combat deck IS a
-     *  Combat card, so it prints that card's face directly). */
+    /**
+     * One printed copy of `Yamato Gun`, carrying its own major values — the real shipped shape
+     * (`TechnologyOutcome.JoinsCombatDeckAsStandard`: a card that joins the Combat deck IS a
+     * Combat card, so it prints that card's face directly).
+     */
     const yamatoCopy = (
       id: number,
       majorAttack: number,
@@ -263,13 +244,9 @@ describe('projectCatalog', () => {
   })
 })
 
-// --- buildTracks / raceBuildCosts ---
-// `sampleCatalog()` above (from sampleWireView.ts) deliberately carries no buildings/workers/
-// transports/bases — it's shared with other projection tests unrelated to the build modal. This
-// section builds its own compact-but-real `CatalogIndex`, transcribed from the same golden
-// values `docs/plans` cites (rulesEngine's `catalog.golden.json`), covering all three races' full
-// three-track rosters so `projectBuildTracks`/`projectRaceBuildCosts` (the live data the build
-// modal will render) are exercised end to end, not just spot-checked.
+// buildTracks / raceBuildCosts --- `sampleCatalog` above (from sampleWireView.ts) deliberately
+// carries no buildings/workers/ transports/bases — it's shared with other projection tests
+// unrelated to the build modal.
 
 /** `[wire unit id, printed name, mineral, gas]` — one building-track unit. Wire ids deliberately
  *  mix the underscored (`terran_siege_tank`) and already-squashed conventions `wireUnitTypeToDefId`
@@ -361,8 +338,10 @@ const BUILD_TRACK_TABLE: Record<'TERRAN' | 'PROTOSS' | 'ZERG', readonly TrackSpe
   ],
 }
 
-/** worker/transport cost {1,0} for every race; base cost is terran/protoss {2,0}, zerg {1,0}
- *  — per the golden reference table this milestone's brief cites. */
+/**
+ * worker/transport cost {1,0} for every race; base cost is terran/protoss {2,0}, zerg {1,0} —
+ * per the golden reference table this milestone's brief cites.
+ */
 const RACE_FLAT_COSTS: Record<'TERRAN' | 'PROTOSS' | 'ZERG', { base: [number, number] }> = {
   TERRAN: { base: [2, 0] },
   PROTOSS: { base: [2, 0] },
@@ -554,7 +533,7 @@ describe('projectCatalog buildTracks / raceBuildCosts', () => {
     }
   })
 
-  // ── Iteration 5, Stream 8 part C (doc 09 §3.1/§5): the Buildings-page display map ────────────
+  // ── Stream 8 part C: the Buildings-page display map ──
 
   it('projects a flat buildings map keyed by BuildingDefId, carrying printedName/level/cost', () => {
     // buildTracksCatalog() below mints ids `${race}_${track}_${index+1}` — the FIRST track's
@@ -577,7 +556,7 @@ describe('projectCatalog buildTracks / raceBuildCosts', () => {
   })
 })
 
-// ── Iteration 5, Stream 8 part C (doc 09 §3.1/§5): the Modules-page display map ─────────────────
+// ── Stream 8 part C: the Modules-page display map ──
 
 function moduleCatalog(): CatalogIndex {
   const modules: CatalogJson['modules'] = [
@@ -646,10 +625,9 @@ describe('projectCatalog modules', () => {
   })
 })
 
-// ── Iteration 6, Stream U2 (doc 13 §4): componentCount / moduleSpaceLimit projections ──────────
-// Every one of these is a NEW field the wire catalog already carries and the projection used to
-// drop entirely. Each is added as a SIBLING map/field (`unitComponentCounts`,
-// `moduleComponentCounts`, `moduleSpaceLimit`, `raceBuildComponentCounts`) rather than folded into
+// ── componentCount / moduleSpaceLimit projections ──
+// Each is added as a SIBLING map/field (`unitComponentCounts`, `moduleComponentCounts`,
+// `moduleSpaceLimit`, `raceBuildComponentCounts`) rather than folded into
 // `units`/`modules`/`raceBuildCosts` themselves, so every exact-shape `toEqual` pinned against
 // those maps above stays untouched — see the last test in this block for a direct check of that.
 
@@ -789,7 +767,10 @@ function componentCountsCatalog(): CatalogIndex {
 }
 
 /** A Faction Sheet carrying only the module-space cap the suite above reads. */
-function capSheet(id: Faction, moduleSpaceLimit: number): NonNullable<CatalogJson['factionSheets']>[number] {
+function capSheet(
+  id: Faction,
+  moduleSpaceLimit: number,
+): NonNullable<CatalogJson['factionSheets']>[number] {
   return {
     id,
     normalOrderTokenCounts: [],
@@ -836,7 +817,10 @@ describe('projectCatalog componentCount / moduleSpaceLimit projections (Iteratio
     // could change it for one faction of a race and not the other. This projection is still keyed
     // by race, so a disagreement has no correct single answer — and inventing one would put a wrong
     // `<inPlay>/<total>` denominator on a player card, which reads as fact.
-    const raw = { ...componentCountsCatalog().raw, factionSheets: [capSheet('RAYNOR', 5), capSheet('MENGSK', 6)] }
+    const raw = {
+      ...componentCountsCatalog().raw,
+      factionSheets: [capSheet('RAYNOR', 5), capSheet('MENGSK', 6)],
+    }
     expect(projectCatalog(new CatalogIndex(raw), false).moduleSpaceLimit?.terran).toBeUndefined()
   })
 
@@ -873,12 +857,9 @@ describe('uiRaceToWireRace / wireRaceToUiRace', () => {
   })
 })
 
-// ── Iteration 6, Stream H2 (doc `.../iteration6/10-technology-purchase.md` §5.1) ────────────────
-//
-// The id-space bridge, and the two pins the doc asks for by name. A `PurchaseTechnology` gives the
-// client ONLY a `techName` (space 1); `<Card>` needs a `CardId` (space 2); the art manifest resolves
-// by printed name (space 3). The Iteration-4 postmortem's bug — one consumer keyed on a stripped id
-// while everyone else used the raw one — survived a fully green suite, so these are deliberate.
+// The id-space bridge, and the two pins the doc asks for by name. A `PurchaseTechnology` gives
+// the client ONLY a `techName` (space 1); `<Card>` needs a `CardId` (space 2); the art manifest
+// resolves by printed name (space 3).
 
 function technologyCatalog(cards: CatalogJson['cards']): CatalogIndex {
   const raw: CatalogJson = {
@@ -933,10 +914,10 @@ describe('projectCatalog technologyCardIds (doc 10 §5.1)', () => {
 
   it('names only TECHNOLOGY cards — a Standard/Reinforcement card never enters this map', () => {
     const c = projectCatalog(catalog, false)
-    // [merge M13←U2] Still EXHAUSTIVE, deliberately: U2 added two more `TechnologyCard`s to the
-    // shared `sampleCatalog` fixture (unit-unlocking ones, for `technologyUnlockedUnits`) after
-    // this stream branched. The list grows with the fixture's technology cards and with nothing
-    // else — which is exactly what this test is pinning.
+    // Still EXHAUSTIVE, deliberately: U2 added two more `TechnologyCard`s to the shared
+    // `sampleCatalog` fixture (unit-unlocking ones, for `technologyUnlockedUnits`) after this
+    // stream branched. The list grows with the fixture's technology cards and with nothing else
+    // — which is exactly what this test is pinning.
     expect(Object.keys(c.technologyCardIds ?? {})).toEqual([
       'Bunker',
       'Khaydarin Amulet',
@@ -973,13 +954,8 @@ describe('projectCatalog technologyCardIds (doc 10 §5.1)', () => {
 
   /**
    * Doc 10 §5's ambiguity, from the id side: the shipped catalog carries several cards for one
-   * printed name at DIFFERENT costs. The map picks the LOWEST id — mirroring the engine's own choice
-   * of representative copy — so the face shown is the design the engine would price.
-   *
-   * **This map is display-only.** Nothing reads a cost through it; that is exactly why two designs
-   * disagreeing on price is harmless here (the cost comes from the offered command's own payment,
-   * `live/technologyCost.ts`). If a future change starts pricing through this map, this comment and
-   * `technologyCost`'s own tests are the two places that say why it must not.
+   * printed name at DIFFERENT costs. The map picks the LOWEST id — mirroring the engine's own
+   * choice of representative copy — so the face shown is the design the engine would price.
    */
   it('picks the LOWEST CardId when one techName has several copies at different costs', () => {
     const projected = projectCatalog(
@@ -999,13 +975,9 @@ describe('projectCatalog technologyCardIds (doc 10 §5.1)', () => {
 
 describe('projectCatalog — play-area technology CardIds (doc 10 §9.2 item 3)', () => {
   /**
-   * `LocalPlayerState.playAreaTechnologies` (a NEW field, Stream H3) carries `CardId`s straight
-   * off the wire — `<TechnologiesInPlay>` feeds them directly into `<Card id={…}>`, reading through
-   * the SAME `Catalog.cards` map every other card kind already shares. Unlike event cards
-   * (`uiEventCardId`/`EVENT_CARD_ID_OFFSET`), a technology `CardId` needs no namespacing: it
-   * arrives in the same `catalog.raw.cards` list as combat cards, with its own native id, so this
-   * pins that a play-area technology's id (a) resolves to a real `CardDef` and (b) can never
-   * collide with the namespaced event range.
+   * `LocalPlayerState.playAreaTechnologies` carries `CardId`s straight off the wire —
+   * `<TechnologiesInPlay>` feeds them directly into `<Card id={…}>`, reading through the SAME
+   * `Catalog.cards` map every other card kind already shares.
    */
   it('a technology CardId resolves to exactly one CardDef, with no collision against combat/event ids', () => {
     const c = projectCatalog(catalog, false)
@@ -1017,10 +989,6 @@ describe('projectCatalog — play-area technology CardIds (doc 10 §9.2 item 3)'
     expect(31).toBeLessThan(EVENT_CARD_ID_OFFSET) // distinct namespace from any event-card id
   })
 })
-
-// ── Iteration 6, Stream J6 (doc `.../iteration6/12-inventory-overlay.md` §7.2, doc
-// `.../iteration6/13-upstream-and-mirror-work.md` §2) — CardId-exact technology pricing, and the
-// per-faction technology roster the Inventory's "Available" area reads.
 
 describe('projectCatalog — CardDef.cost, keyed by CardId not name (doc 13 §2)', () => {
   it('projects a technology card`s printed cost onto CardDef.cost', () => {
@@ -1073,15 +1041,9 @@ describe('projectCatalog — factionTechnologyCardIds (doc 12 §7.3)', () => {
   })
 })
 
-// [Iteration 7, Stream 0, doc 01 §4 Gap 3 / §3.5] `Catalog.startingForces` — for ALL SIX factions,
-// read from `CatalogIndex.startingUnits`/`startingWorkers`/`startingTransports` (real wire data,
-// not a gap needing an upstream request; see doc 01 §3.5's research). Consumer: the faction picker
-// (doc 02) only — `live/**` reads `CatalogIndex` directly instead (doc 06 §1, M0.3).
-//
-// Catalog schemaVersion 65 (Brood War) moved all three of those tables onto the per-faction
-// `factionSheets`, so the fixtures below build sheets instead of three parallel `IdValue` arrays.
-// `CatalogIndex`'s accessors kept their names and signatures, which is why nothing under test
-// changed shape.
+// `Catalog.startingForces` — for ALL SIX factions, read from
+// `CatalogIndex.startingUnits`/`startingWorkers`/`startingTransports`. Consumer: the faction
+// picker only — `live/` reads `CatalogIndex` directly instead.
 describe('projectCatalog — startingForces (doc 01 §4 Gap 3 / §3.5)', () => {
   /** `sampleCatalog()`'s raw catalog, indexed a SECOND time with real `startingUnits`/
    *  `startingWorkers`/`startingTransports` tables — `CatalogIndex` reads these at CONSTRUCTION
@@ -1163,8 +1125,7 @@ describe('projectCatalog — startingForces (doc 01 §4 Gap 3 / §3.5)', () => {
   })
 })
 
-// ── [Iteration 11, M3] `wireEventCardId` — the inverse of `uiEventCardId` ─────────────────────
-// APPEND-ONLY section with its own import; nothing above this line is touched.
+// ── [, M3] `wireEventCardId` — the inverse of `uiEventCardId` ──
 import { wireEventCardId } from './projectCatalog'
 
 describe('wireEventCardId (iteration 11, M3) — the ui CardId → engine EventCardId inverse', () => {
@@ -1182,11 +1143,8 @@ describe('wireEventCardId (iteration 11, M3) — the ui CardId → engine EventC
 })
 
 /**
- * End-to-end for the Brood War reprint split (reported: *"ui-browser uses ONLY combat card assets
- * from broodwar"*). The resolvers are unit-tested in `cardArtManifest.test.ts` /
- * `technologyArtManifest.test.ts`; what this pins is that `projectCatalog` actually FORWARDS each
- * card's `availability`, which is the one wire that, if cut, silently restores the defect — both
- * cards would still resolve, just to the same face.
+ * End-to-end for the Brood War reprint split (reported: *"ui-browser uses ONLY combat card
+ * assets from broodwar"*).
  */
 describe('projectCatalog — base vs Brood War card art', () => {
   // Two cards sharing one printed name, as a schema-65 catalog really carries them: the catalog's
@@ -1217,11 +1175,9 @@ describe('projectCatalog — base vs Brood War card art', () => {
   })
 })
 
-// [Iteration 17] The live defect this closes: Terran units appeared duplicated in the Inventory.
-// Two independent causes, both from the schema-65 catch-up, so both are pinned here against a
-// fixture shaped like the real catalog rather than a minimal one. (Ported from the branch that
-// first fixed it; the availability half is rewritten against the real `projectCatalog(catalog,
-// broodWar)` signature, since `CatalogIndex` has no ruleset of its own to ask.)
+// The live defect this closes: Terran units appeared duplicated in the Inventory. Two
+// independent causes, both from the schema-65 catch-up, so both are pinned here against a
+// fixture shaped like the real catalog rather than a minimal one.
 describe('projectCatalog buildTracks — Brood War duplication (catalog schemaVersion 65)', () => {
   /**
    * Terran FIRST as the real catalog actually carries it: the base-game levels AND the Brood War
@@ -1288,9 +1244,7 @@ describe('projectCatalog buildTracks — Brood War duplication (catalog schemaVe
   it('a BASE-ruleset game lists each unit ONCE, from the base buildings only', () => {
     // Cause 1 — the availability filter. The catalog carries BOTH rulesets' buildings; without
     // the filter the base and Brood War buildings at the same level are both projected, and
-    // Marine appeared three times, Firebat three times, Medic and Ghost twice. Medic is the
-    // load-bearing assertion: it is a `BROOD_WAR_ONLY` unit reachable ONLY through the Brood War
-    // barracks, so its presence in a base game is not a duplicate but a unit that does not exist.
+    // Marine appeared three times, Firebat three times, Medic and Ghost twice.
     const track = first(terranFirstTrackCatalog(), false)
     expect(track.units.map((u) => u.unitDefId)).toEqual([
       'terran_marine',
@@ -1302,10 +1256,7 @@ describe('projectCatalog buildTracks — Brood War duplication (catalog schemaVe
 
   it('a BROOD WAR game lists each unit once too, at its LOWEST unlocking level', () => {
     // Cause 2 — the cumulative unlock lists. Even after the availability filter a unit
-    // legitimately appears at several levels of one track. `availableBuildTracks` gates on
-    // `unit.level <= builtLevel`, so keeping the HIGHER level would leave a unit locked after the
-    // player has genuinely unlocked it: lowest-level is the only correct answer, not merely the
-    // deduplicating one. Note the base-only levels are gone in exchange.
+    // legitimately appears at several levels of one track.
     const track = first(terranFirstTrackCatalog(), true)
     expect(track.units.map((u) => u.unitDefId)).toEqual([
       'terran_marine',
@@ -1327,13 +1278,7 @@ describe('projectCatalog buildTracks — Brood War duplication (catalog schemaVe
     }
   })
 
-  /**
-   * Issue #65 — the same availability filter, on the OTHER map. `Catalog.buildings` used to keep
-   * every printing, which is harmless for a read by id but not for `buildingsModulesRoster.ts`'s
-   * search by `(race, printedName, level)`: that triple matched both printings and took the first,
-   * so a Brood War game's Buildings page offered `terran_barracks_2` and nothing the player dragged
-   * out of it ever matched a legal `PurchaseBuildingOrModule`.
-   */
+  /** Issue #65 — the same availability filter, on the OTHER map. */
   it("the buildings map carries ONE printing per level — this ruleset's", () => {
     const catalog = terranFirstTrackCatalog()
 
@@ -1368,9 +1313,9 @@ describe('projectCatalog buildTracks — Brood War duplication (catalog schemaVe
       ...raw,
       buildings: raw.buildings.map(({ availability: _availability, ...rest }) => rest),
     } as unknown as CatalogJson
-    expect(Object.keys(projectCatalog(new CatalogIndex(noAvailability), false).buildings)).toHaveLength(
-      raw.buildings.length,
-    )
+    expect(
+      Object.keys(projectCatalog(new CatalogIndex(noAvailability), false).buildings),
+    ).toHaveLength(raw.buildings.length)
   })
 
   it('keeps every building when the catalog predates schemaVersion 65 and carries no availability', () => {
@@ -1387,8 +1332,8 @@ describe('projectCatalog buildTracks — Brood War duplication (catalog schemaVe
   })
 })
 
-// [Audit follow-up] `projectModuleSpaceLimit` omits a race whose two factions disagree rather
-// than silently picking one — the behaviour exists but nothing pinned it.
+// `projectModuleSpaceLimit` omits a race whose two factions disagree rather than silently
+// picking one — the behaviour exists but nothing pinned it.
 describe('projectCatalog moduleSpaceLimit — a race whose two factions disagree', () => {
   it('omits the race rather than silently picking one side', () => {
     const raw = buildTracksCatalog().raw
@@ -1609,17 +1554,11 @@ describe('projectCatalog — leadershipCards (SET-BW-075 / LEAD-BW-*)', () => {
   })
 })
 
-// ── The Brood War unit overlay reaches the projected maps ─────────────────────────────────────
-//
+// ── The Brood War unit overlay reaches the projected maps ──
 // `catalog.raw.units` is the BASE printing. A Brood War game reprints some units outright
 // (`broodWarUnitOverlays` — the real catalog's two entries change the Archon's cost and support
-// value and give the Scourge Sacrifice), and `CatalogIndex` applies that overlay when it was built
-// for a Brood War game. Reading `raw.units` therefore serves base-game data in a Brood War game.
-//
-// Neither shipped overlay changes `printedName`, `assist` or `componentCount`, so today the two
-// sources agree on everything these maps publish — which is precisely why this is pinned: the
-// agreement is a coincidence of the current data, not a property of the projection, and a future
-// overlay touching either field would otherwise be dropped silently.
+// value and give the Scourge Sacrifice), and `CatalogIndex` applies that overlay when it was
+// built for a Brood War game.
 
 function overlayCatalog(): CatalogJson {
   const archon = (over: Partial<CatalogJson['units'][number]>): CatalogJson['units'][number] =>

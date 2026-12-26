@@ -1,13 +1,6 @@
 /**
- * sc-boardgame/ui-browser#136 — "when building workers they don't disappear from the staging area".
- *
- * Reported from a Brood War game where the player held three mineral resource tokens. The server
- * then offers each build twice (a worker-paid and a token-paid representative), the release could
- * not pick one, and the chooser opened. The release put the cart item back at once and the row the
- * player then picked was submitted verbatim: accepted, the worker was built, yet its staging piece
- * and the staged workers stayed put. These tests pin the release's outcome to the PICK: an accepted
- * pick keeps the item gone and consumes the staged payment it actually sent; a rejected or dismissed
- * one puts the item back with the staging untouched.
+ * sc-boardgame/ui-browser#136 — "when building workers they don't disappear from the staging
+ * area".
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -120,8 +113,6 @@ const REJECTED = {
 
 const ORDER = { owner: 'p1', type: 'BUILD', special: false, index: 0 }
 
-// The two representatives the server offered in the reported game: same build, one paid by a
-// worker on the permanent resource, one by a mineral token.
 const WORKER_PAID = cmd({
   '@type': 'BuildWorkers',
   player: 'p1',
@@ -192,10 +183,9 @@ describe('releasePlacementDrag — a worker build whose candidates differ only i
   })
 })
 
-// ── the chooser fallback itself, on its realistic trigger ───────────────────────────────────────
-//
-// A tech-required unit can be offered with alternative `destroys` sets (doc 13 §5.4), which no
-// payment rule resolves: the player has to pick one. The release now settles on that pick.
+// ── the chooser fallback itself, on its realistic trigger ──
+// A tech-required unit can be offered with alternative `destroys` sets, which no payment rule
+// resolves: the player has to pick one. The release now settles on that pick.
 
 const parkedMarine: PlacedItem = {
   id: 'placed-m1',

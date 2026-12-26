@@ -1,28 +1,9 @@
-// Regression coverage for the two defects reported from real play against a locally-run server:
+// Regression coverage for the two defects reported from real play against a locally-run server.
 //
-//   B1 — "the console log does not longer get any events."
-//   B2 — "it is also not cleared when a new game is started."
-//
-// Both come from ONE mechanism. `consoleStore` write-through persists the event feed to
-// `localStorage` and rehydrates it at store-creation time, guarded by `baseUrl` alone. But one
-// server serves MANY games over its life at that one base URL — every `POST /admin/bootstrap` (or
-// restart) provisions a fresh `gameId` whose event journal starts again at **seq 1** (verified
-// against a real server: two bootstraps, two ids, both journals starting at seq 1). So the second
-// game's first page load rehydrated the FIRST game's tail (B2), and `appendEvent`'s monotonic seq
-// guard — correct in itself, and load-bearing for the cross-seat accumulation of bug #2 — then
-// compared every incoming `seq 1, 2, 3…` against the previous game's `lastSeq` and dropped the lot
-// (B1). The feed was wedged shut for the entire life of the new game.
-//
-// These tests drive the REAL flow: a fake `localStorage` pre-loaded exactly as a previous game
-// would have left it, a fresh (re-imported, i.e. "reloaded") store, a real `GameSession` over a
-// fake client/streamFactory (the ui-console/src/core/session/session.test.ts pattern), and the
-// real `sessionActions.addSeat` / `wireSession` wiring in between. Nothing here reaches the
-// network, and nothing here reaches into the store to fake the outcome.
-//
-// The seat-switch cases are the other half of the contract, and they are why the identity key is
-// the GAME and never the seat: the feed is documented to accumulate across every seat's stream for
-// the life of a connection (bug #2), so a hotseat switch or an explicit `switchSeat` must leave it
-// completely alone.
+// So the second game's first page load rehydrated the FIRST game's tail (B2), and
+// `appendEvent`'s monotonic seq guard — correct in itself, and load-bearing for the cross-seat
+// accumulation of bug #2 — then compared every incoming `seq 1, 2, 3…` against the previous
+// game's `lastSeq` and dropped the lot (B1).
 
 import { BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -203,16 +184,11 @@ describe('B1/B2: a second game on the same server', () => {
     await sessionActions.addSeat(f.session, 't1')
     await settle()
 
-    // B2: the previous game's narration is gone.
     const afterJoin = consoleStore.useConsoleStore.getState()
     expect(afterJoin.eventTail).toEqual([])
     expect(afterJoin.gameId).toBe(NEW_GAME)
-    // `lastSeq` is re-derived from the NEW session (`syncSeatMeta` reads `session.lastSeq`), never
-    // left at the previous game's 417 — that stale high-water mark is exactly what used to swallow
-    // every incoming event.
     expect(afterJoin.lastSeq ?? 0).toBeLessThan(416)
 
-    // B1: the new game's events — whose seqs restart at 1, far below the old game's 417 — land.
     f.emit(1, 'FirstPlayerDetermined')
     f.emit(2, 'SetupStepAdvanced')
     f.emit(3, 'FactionChosen')
@@ -261,8 +237,6 @@ describe('B1/B2: a second game on the same server', () => {
     expect(stored.gameId).toBe(NEW_GAME)
     expect(stored.eventTail.map((e) => e.seq)).toEqual([1])
 
-    // A plain page reload against the SAME game keeps the feed (the reload-survival feature this
-    // fix must not regress).
     const again = await reload()
     expect(again.consoleStore.useConsoleStore.getState().eventTail.map((e) => e.seq)).toEqual([1])
     expect(again.consoleStore.useConsoleStore.getState().gameId).toBe(NEW_GAME)

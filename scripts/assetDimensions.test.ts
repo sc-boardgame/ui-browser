@@ -1,10 +1,8 @@
 /**
- * Asserts the assets copied by prep-assets.mjs into public/assets/ actually match their
- * expected pixel dimensions/aspect ratio (see docs/agents/tasks/iteration2/01 §4.6).
- * New iteration-2 assets vary wildly (hero logos 382²..1126² px, the two resource
- * headers even differ in height: 592x208 vs 592x223) — guessing a layout number from
- * an assumed dimension leads to stretched art, so this test is the guardrail: run
- * `npm run prep-assets` first, then this catches a bad re-export before it ships.
+ * Asserts the assets copied by prep-assets.mjs into public/assets/ actually match their expected
+ * pixel dimensions/aspect ratio. New iteration-2 assets vary wildly — guessing a layout number
+ * from an assumed dimension leads to stretched art, so this test is the guardrail: run `npm run
+ * prep-assets` first, then this catches a bad re-export before it ships.
  */
 import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -17,24 +15,28 @@ const PUBLIC_ASSETS = resolve(__dirname, '..', 'public', 'assets')
 
 async function metadataOf(relPath: string) {
   const fsPath = resolve(PUBLIC_ASSETS, relPath)
-  expect(existsSync(fsPath), `expected public/assets/${relPath} to exist (run npm run prep-assets)`)
-    .toBe(true)
+  expect(
+    existsSync(fsPath),
+    `expected public/assets/${relPath} to exist (run npm run prep-assets)`,
+  ).toBe(true)
   return sharp(fsPath).metadata()
 }
 
-/** Existence-only check — for the couple of asset families this file doesn't otherwise pin a
- *  dimension for (the base marker, the shared resource-cost strip). NOT because the source is a
- *  placeholder: every `assets/main/` source this suite touches is a real, decodable JPG/PNG (see
- *  `metadataOf`'s callers below, including the building-modal marker family, which used to be
- *  existence-only here on a stale "ASCII-text placeholder" assumption — corrected once the real
- *  art was actually verified on disk, iteration 4 Stream A). */
+/**
+ * Existence-only check — for the couple of asset families this file doesn't otherwise pin a
+ * dimension for (the base marker, the shared resource-cost strip). NOT because the source is a
+ * placeholder: every `assets/main/` source this suite touches is a real, decodable JPG/PNG.
+ */
 function existsOnly(relPath: string) {
   const fsPath = resolve(PUBLIC_ASSETS, relPath)
-  expect(existsSync(fsPath), `expected public/assets/${relPath} to exist (run npm run prep-assets)`).toBe(true)
+  expect(
+    existsSync(fsPath),
+    `expected public/assets/${relPath} to exist (run npm run prep-assets)`,
+  ).toBe(true)
 }
 
-// height/width — cards are portrait (taller than wide), so this ratio is ~1.55 for a
-// card and ~1.0 for a near-square hero badge (see docs .../01 §4.6).
+// height/width — cards are portrait (taller than wide), so this ratio is ~1.55 for a card and
+// ~1.0 for a near-square hero badge.
 function aspect(width: number, height: number): number {
   return height / width
 }
@@ -169,14 +171,16 @@ describe('event cards — card aspect ≈1.55, RGB', () => {
   }
 })
 
-// Building-modal task: base/worker/building/resource-cost markers. The RAW per-leader marker
-// scans (base/worker/building jpgs) are real, full-quality progressive JPEGs (1024x1024 for
-// worker/building, verified per-leader) — the base marker + resource-cost strip stay
-// existence-only since nothing in this file asserts their dimensions elsewhere either, but the
-// worker/building files below now get real width/height assertions like every other family in
-// this test.
+// Building-modal task: base/worker/building/resource-cost markers.
 describe('building-modal markers — existence only', () => {
-  const LEADERS = ['arcturusmengsk', 'jimraynor', 'aldaris', 'tassadar', 'queenofblades', 'theovermind']
+  const LEADERS = [
+    'arcturusmengsk',
+    'jimraynor',
+    'aldaris',
+    'tassadar',
+    'queenofblades',
+    'theovermind',
+  ]
 
   for (const leader of LEADERS) {
     it(`markers/bases/${leader}.jpg exists`, () => {
@@ -190,7 +194,14 @@ describe('building-modal markers — existence only', () => {
 })
 
 describe('building-modal RAW marker scans — real dimensions (iteration 4, Stream A)', () => {
-  const LEADERS = ['arcturusmengsk', 'jimraynor', 'aldaris', 'tassadar', 'queenofblades', 'theovermind']
+  const LEADERS = [
+    'arcturusmengsk',
+    'jimraynor',
+    'aldaris',
+    'tassadar',
+    'queenofblades',
+    'theovermind',
+  ]
 
   for (const leader of LEADERS) {
     it(`markers/workers/${leader}.jpg is 1024x1024, no alpha (a real progressive scan, not a placeholder)`, async () => {
@@ -225,7 +236,7 @@ describe('building-modal RAW marker scans — real dimensions (iteration 4, Stre
   // has found (see scripts/buildArtCrop.mjs's header) — same printed card as jimraynor's 1024
   // copy above, but scanned at 4267x4267. Asserted explicitly (not folded into the table above)
   // so a future re-export that "fixes" this back down to 1024 doesn't silently pass unnoticed.
-  it("markers/buildings/arcturusmengsk/barracks2.jpg is the 4267x4267 resolution outlier, no alpha", async () => {
+  it('markers/buildings/arcturusmengsk/barracks2.jpg is the 4267x4267 resolution outlier, no alpha', async () => {
     const meta = await metadataOf('markers/buildings/arcturusmengsk/barracks2.jpg')
     expect(meta.width).toBe(4267)
     expect(meta.height).toBe(4267)
@@ -233,14 +244,17 @@ describe('building-modal RAW marker scans — real dimensions (iteration 4, Stre
   })
 })
 
-// Processed marker icons (iteration 4, Stream A, doc 02 §4) — the offline-processed,
-// front-face-only / background-keyed PNGs `scripts/prep-assets.mjs` derives from the raw scans
-// above via `scripts/buildArtCrop.mjs`. Real dimension/alpha/aspect assertions, not existence-only
-// — the `aspect > 1.4` check on the building fronts is what makes item 3 (doubled trapezoid)
-// regression-proof: a wrong band, a not-actually-cropped 1024x1024 scan, or a missing alpha key
-// would all fail here even though every path-resolver test in buildAssets.test.ts still passes.
+// Processed marker icons — the offline-processed, front-face-only / background-keyed PNGs
+// `scripts/prep-assets.mjs` derives from the raw scans above via `scripts/buildArtCrop.mjs`.
 describe('processed marker icons — real dimensions/alpha/aspect (doc 02 §4)', () => {
-  const LEADERS = ['arcturusmengsk', 'jimraynor', 'aldaris', 'tassadar', 'queenofblades', 'theovermind']
+  const LEADERS = [
+    'arcturusmengsk',
+    'jimraynor',
+    'aldaris',
+    'tassadar',
+    'queenofblades',
+    'theovermind',
+  ]
 
   describe('worker icons — alpha-keyed, both dims in (64, 256]', () => {
     for (const leader of LEADERS) {
@@ -291,10 +305,40 @@ describe('processed marker icons — real dimensions/alpha/aspect (doc 02 §4)',
         'starport2.jpg',
         'starport3.jpg',
       ],
-      aldaris: ['gate2.jpg', 'gate3.jpg', 'robo1.jpg', 'robo2.jpg', 'stargate1.jpg', 'stargate2.jpg', 'stargate3.jpg'],
-      tassadar: ['gate2.jpg', 'gate3.jpg', 'robo1.jpg', 'robo2.jpg', 'stargate1.jpg', 'stargate2.jpg', 'stargate3.jpg'],
-      queenofblades: ['queensnest1.jpg', 'queensnest2.jpg', 'spawningpool2.jpg', 'spawningpool3.jpg', 'spire1.jpg', 'spire2.jpg'],
-      theovermind: ['queensnest1.jpg', 'queensnest2.jpg', 'spawningpool2.jpg', 'spawningpool3.jpg', 'spire1.jpg', 'spire2.jpg'],
+      aldaris: [
+        'gate2.jpg',
+        'gate3.jpg',
+        'robo1.jpg',
+        'robo2.jpg',
+        'stargate1.jpg',
+        'stargate2.jpg',
+        'stargate3.jpg',
+      ],
+      tassadar: [
+        'gate2.jpg',
+        'gate3.jpg',
+        'robo1.jpg',
+        'robo2.jpg',
+        'stargate1.jpg',
+        'stargate2.jpg',
+        'stargate3.jpg',
+      ],
+      queenofblades: [
+        'queensnest1.jpg',
+        'queensnest2.jpg',
+        'spawningpool2.jpg',
+        'spawningpool3.jpg',
+        'spire1.jpg',
+        'spire2.jpg',
+      ],
+      theovermind: [
+        'queensnest1.jpg',
+        'queensnest2.jpg',
+        'spawningpool2.jpg',
+        'spawningpool3.jpg',
+        'spire1.jpg',
+        'spire2.jpg',
+      ],
     }
 
     for (const [leader, files] of Object.entries(RACE_BUILDING_FILES)) {

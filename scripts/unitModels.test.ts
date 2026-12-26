@@ -20,7 +20,10 @@ describe('unit models — real .obj geometry files', () => {
 
     it(`${relPath} exists`, () => {
       const fsPath = resolve(PUBLIC_ASSETS, relPath)
-      expect(existsSync(fsPath), `expected public/assets/${relPath} to exist (run npm run prep-assets)`).toBe(true)
+      expect(
+        existsSync(fsPath),
+        `expected public/assets/${relPath} to exist (run npm run prep-assets)`,
+      ).toBe(true)
     })
 
     it(`${relPath} contains vertex lines (^v )`, () => {

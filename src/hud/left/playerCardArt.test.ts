@@ -17,27 +17,20 @@ import {
   playerCardIconJobs,
   workerIconArtFromHeroArt,
 } from './playerCardArt'
-import { ORDER_MARKER_BACK_SOURCE_KIND, ORDER_MARKER_LEADERS, orderMarkerArt } from '../../scene/map/tokens/orderMarkerAssets'
+import {
+  ORDER_MARKER_BACK_SOURCE_KIND,
+  ORDER_MARKER_LEADERS,
+  orderMarkerArt,
+} from '../../scene/map/tokens/orderMarkerAssets'
 import { RESOURCE_COST_MARKERS_ART, factionWorkerIconArt } from '../build/buildAssets'
 import { DEFAULT_LEADER_SLUG, LEADER_SLUGS } from '../../state/factions'
 
 /**
- * [Iteration 16] `playerCardArt.ts` — the card's icon paths and the measured crops
- * `scripts/prep-assets.mjs` derives them from.
- *
- * Three classes of assertion, each guarding a different way this can go wrong:
- *
- *  1. **Every icon the card can ask for exists on disk, and is ALPHA-KEYED.** These used to be CSS
- *     crops of the raw scans, which put a black rectangle behind every token on a translucent panel
- *     (maintainer: *"the conquest point, order, mineral and gas assets have black backgrounds —
- *     remove those"*). The keying is the fix, so "the file exists" is not enough — the test reads
- *     the PNG header and asserts a real alpha channel.
- *  2. **Lockstep with `prep-assets.mjs`.** A resolver pointing at a path that script does not
- *     produce fails silently at runtime as a broken image, so the script's own text is checked for
- *     the job list this module exports.
- *  3. **The crops stay inside their sources, and name the art they claim to crop.** A rect is a
- *     measurement of a specific file; if that file is replaced by one of a different size, or the
- *     order-marker code moves to another packed face, this is what notices.
+ * `playerCardArt.ts` — the card's icon paths and the measured crops `scripts/prep-assets.mjs`
+ * derives them from.
+ * 1. **Every icon the card can ask for exists on disk, and is ALPHA-KEYED.**
+ * 2. **Lockstep with `prep-assets.mjs`.**
+ * 3. **The crops stay inside their sources, and name the art they claim to crop.**
  */
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const PUBLIC_ASSETS = resolve(REPO_ROOT, 'public/assets')
@@ -53,7 +46,9 @@ const publicPath = (p: string) => resolve(PUBLIC_ASSETS, p.replace(/^\/assets\//
  *  library for one byte — the PNG signature and IHDR layout are fixed by the format. */
 function hasAlphaChannel(file: string): boolean {
   const buf = readFileSync(file)
-  const isPng = buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  const isPng = buf
+    .subarray(0, 8)
+    .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
   if (!isPng) return false
   return buf[25] === 4 || buf[25] === 6
 }
@@ -61,7 +56,9 @@ function hasAlphaChannel(file: string): boolean {
 describe('every icon the card draws exists and carries transparency', () => {
   const ICONS = [
     ['conquest point', CONQUEST_POINT_ART],
-    ...LEADER_SLUGS.map((l) => [`worker (${l})`, workerIconArtFromHeroArt(`/assets/heroes/${l}.png`)] as const),
+    ...LEADER_SLUGS.map(
+      (l) => [`worker (${l})`, workerIconArtFromHeroArt(`/assets/heroes/${l}.png`)] as const,
+    ),
     ['crystal disc', RESOURCE_ICON_ART.crystal],
     ['gas disc', RESOURCE_ICON_ART.gas],
     ...ORDER_MARKER_LEADERS.map((l) => [`order token (${l})`, orderTokenBackArt(l)] as const),
@@ -71,7 +68,7 @@ describe('every icon the card draws exists and carries transparency', () => {
     expect(existsSync(publicPath(art))).toBe(true)
   })
 
-  // The whole point of the offline processing pass. An opaque icon here IS the reported defect.
+  // The whole point of the offline processing pass.
   it.each(ICONS)('%s is a PNG with an alpha channel — no black background', (_label, art) => {
     expect(hasAlphaChannel(publicPath(art))).toBe(true)
   })
@@ -85,7 +82,7 @@ describe('every icon the card draws exists and carries transparency', () => {
 describe('prep-assets lockstep', () => {
   const prep = readFileSync(resolve(REPO_ROOT, 'scripts/prep-assets.mjs'), 'utf8')
 
-  it('the script drives its icon loop from this module\'s own job list', () => {
+  it("the script drives its icon loop from this module's own job list", () => {
     expect(prep).toContain('playerCardIconJobs')
     expect(prep).toContain('processPlayerCardIcon')
   })
@@ -100,7 +97,9 @@ describe('prep-assets lockstep', () => {
     expect(jobs.length).toBe(3 + ORDER_MARKER_LEADERS.length)
     for (const job of jobs) {
       expect(existsSync(publicPath(job.sourceArt)), `${job.sourceArt} (source) missing`).toBe(true)
-      expect(existsSync(publicPath(job.publicPath)), `${job.publicPath} (output) missing`).toBe(true)
+      expect(existsSync(publicPath(job.publicPath)), `${job.publicPath} (output) missing`).toBe(
+        true,
+      )
     }
   })
 
@@ -145,7 +144,9 @@ describe('crop rects — every rect is a real sub-rectangle of a real file', () 
 
 describe('the order token — same file and same face the 3D markers use', () => {
   it.each(ORDER_MARKER_LEADERS)("%s's crop reads that leader's OWN order-marker file", (leader) => {
-    expect(orderTokenBackCrop(leader).sourceArt).toBe(orderMarkerArt(leader, ORDER_MARKER_BACK_SOURCE_KIND))
+    expect(orderTokenBackCrop(leader).sourceArt).toBe(
+      orderMarkerArt(leader, ORDER_MARKER_BACK_SOURCE_KIND),
+    )
   })
 
   it('six leaders, six distinct icons — a leader-coloured back, never one shared red one (the regression orderMarkerAssets.ts documents)', () => {
@@ -155,11 +156,15 @@ describe('the order token — same file and same face the 3D markers use', () =>
 
   it('an absent or unrecognized heroArt degrades to the default leader rather than throwing', () => {
     expect(orderTokenBackArtFromHeroArt(undefined)).toBe(orderTokenBackArt('arcturusmengsk'))
-    expect(orderTokenBackArtFromHeroArt('/assets/heroes/nobody.png')).toBe(orderTokenBackArt('arcturusmengsk'))
+    expect(orderTokenBackArtFromHeroArt('/assets/heroes/nobody.png')).toBe(
+      orderTokenBackArt('arcturusmengsk'),
+    )
   })
 
   it('a real heroArt resolves to that leader', () => {
-    expect(orderTokenBackArtFromHeroArt('/assets/heroes/queenofblades.png')).toBe(orderTokenBackArt('queenofblades'))
+    expect(orderTokenBackArtFromHeroArt('/assets/heroes/queenofblades.png')).toBe(
+      orderTokenBackArt('queenofblades'),
+    )
   })
 
   it("crops the BOTTOM half of the packed scan — the generic leader-coloured back, never the top half's order-type ICON (PLAN-BG-030: an order's type is secret)", () => {
@@ -167,9 +172,11 @@ describe('the order token — same file and same face the 3D markers use', () =>
   })
 })
 
-describe('the worker icon follows the player\'s own leader', () => {
+describe("the worker icon follows the player's own leader", () => {
   it.each(LEADER_SLUGS)('%s gets its own processed worker icon', (leader) => {
-    expect(workerIconArtFromHeroArt(`/assets/heroes/${leader}.png`)).toBe(factionWorkerIconArt(leader))
+    expect(workerIconArtFromHeroArt(`/assets/heroes/${leader}.png`)).toBe(
+      factionWorkerIconArt(leader),
+    )
   })
 
   it('an absent heroArt degrades to the default leader rather than throwing', () => {

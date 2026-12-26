@@ -12,7 +12,7 @@ describe('framingDistance — doc 03 §7 / M6 done-when #2', () => {
     expect(framingDistance(15, 4)).toBe(15)
   })
 
-  it('scales the base distance up at a portrait aspect, matching doc 03 §7\'s worked example', () => {
+  it("scales the base distance up at a portrait aspect, matching doc 03 §7's worked example", () => {
     // 393x852 canvas, aspect ~0.46 -> 15 * (16/9)/0.46 ~= 58 (doc: "~58").
     const d = framingDistance(15, 393 / 852)
     expect(d).toBeGreaterThan(57)

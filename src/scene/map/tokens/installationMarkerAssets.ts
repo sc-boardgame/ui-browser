@@ -1,30 +1,17 @@
 /**
- * Board-installation token art (Brood War, engine BW4 / `INST-BW-040`) — the square token a placed
- * `GameState.installations` entry is drawn as (`InstallationMarker.tsx`), and the staging tile the
- * owing player drags it from (`hud/installation/InstallationStaging.tsx`).
+ * Board-installation token art (Brood War, engine BW4 / `INST-BW-040`) — the square token a
+ * placed `GameState.installations` entry is drawn as (`InstallationMarker.tsx`), and the staging
+ * tile the owing player drags it from (`hud/installation/InstallationStaging.tsx`).
  * [sc-boardgame/ui-browser#100]
  *
- * Same shape as `baseMarkerAssets.ts` (itself modelled on `transportArt.ts`): a source table
- * `scripts/prep-assets.mjs` copies from, plus a pure `(type, ownerLeader) -> public url` resolver
- * the renderer calls. Keyed by the WIRE `InstallationDefId` (`InstallationId.type`, the catalog key
- * — `overmind_token`, `warp_gate_token`, `cerebrate_token`, `infested_command_center`; rulesEngine
- * `CatalogFixtures.installations()`), so a marker picks its art from `type` directly, as
- * `docs/agents/tasks/iteration17/03-new-surfaces.md` §3 planned.
- *
- * **Every file is the SAME packed layout as `base.jpg`** (verified by eye on all five scans): a
- * 1024×1024 image holding the token's two faces stacked vertically, each framed by the colour bars
- * of a box unwrap. `square.obj`'s authored UV already maps its top and bottom faces onto exactly
- * those two halves (`useBaseMarkerModel.ts`'s header), so the RAW scan is the right texture — no
- * crop, no processed front-only copy, exactly like the map's base marker.
- *
- * Who prints which token:
- *  - *The Overmind* (Stage I) and *Cerebrate Doggath* (Stage II) are the Overmind's own cards, so
- *    their tokens exist only in `main/zerg/theovermind/marker/special/`.
- *  - *Warp Gate* is Tassadar's card — `main/protoss/tassadar/marker/special/warpgate.jpg`.
- *  - The Infested Command Center is printed by BOTH Zerg leaders, and the two scans genuinely differ
- *    (`cmp` — the Queen of Blades' copy is framed in her purple). It is chosen by the OWNER's leader;
- *    any owner that is not the Queen of Blades gets the Overmind's copy, since the token is a Zerg
- *    component and those are the only two printings.
+ * `square.obj`'s authored UV already maps its top and bottom faces onto exactly those two
+ * halves, so the RAW scan is the right texture — no crop, no processed front-only copy, exactly
+ * like the map's base marker.
+ * - *The Overmind* (Stage I) and *Cerebrate Doggath* (Stage II) are the Overmind's own cards, so
+ *   their tokens exist only in `main/zerg/theovermind/marker/special/`.
+ * - *Warp Gate* is Tassadar's card — `main/protoss/tassadar/marker/special/warpgate.jpg`.
+ * - The Infested Command Center is printed by BOTH Zerg leaders, and the two scans genuinely
+ *   differ (`cmp` — the Queen of Blades' copy is framed in her purple).
  */
 import type { LeaderSlug } from '../../../state/factions.ts'
 
@@ -57,8 +44,10 @@ const SINGLE_PRINTING: Readonly<Record<string, InstallationArtJob>> = {
   },
 }
 
-/** The Infested Command Center's two printings, one per Zerg leader (see this file's header). */
-const INFESTED_COMMAND_CENTER_BY_LEADER: Readonly<Record<'theovermind' | 'queenofblades', InstallationArtJob>> = {
+/** The Infested Command Center's two printings, one per Zerg leader. */
+const INFESTED_COMMAND_CENTER_BY_LEADER: Readonly<
+  Record<'theovermind' | 'queenofblades', InstallationArtJob>
+> = {
   theovermind: {
     src: 'main/zerg/theovermind/marker/special/infestedcommandcenter.jpg',
     url: '/assets/markers/installations/infestedcommandcenter-theovermind.jpg',
@@ -77,7 +66,9 @@ const INFESTED_COMMAND_CENTER_BY_LEADER: Readonly<Record<'theovermind' | 'queeno
  */
 export function installationMarkerArt(type: string, ownerLeader?: LeaderSlug): string | null {
   if (type === INFESTED_COMMAND_CENTER) {
-    return INFESTED_COMMAND_CENTER_BY_LEADER[ownerLeader === 'queenofblades' ? 'queenofblades' : 'theovermind'].url
+    return INFESTED_COMMAND_CENTER_BY_LEADER[
+      ownerLeader === 'queenofblades' ? 'queenofblades' : 'theovermind'
+    ].url
   }
   return SINGLE_PRINTING[type]?.url ?? null
 }

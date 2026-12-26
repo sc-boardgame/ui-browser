@@ -1,15 +1,6 @@
 /**
  * cardDropZones — the in-play panel's DOM drop zones for a build-cart unit released onto a
  * Leadership card (`BuildUnitOntoLeadershipCard`, Covert Operations / Conclave Fleet).
- *
- * The build cart's unit drag is a ground raycast on release (`hud/build/placementDrag.ts`), which
- * knows nothing about DOM panels. Each card that can hold units registers its element here while
- * it is mounted, and the release asks `cardDropZoneAt` first: a release over a registered card is
- * a build onto that card, anything else falls through to the map exactly as before.
- *
- * Hit-testing is a plain rect test, padded by `SNAP_PAD_PX` so a release just beside a small card
- * still lands on it — the card is small on a phone, and a near miss that silently builds nothing is
- * the worse failure.
  */
 import { create } from 'zustand'
 
@@ -29,7 +20,11 @@ export function registerCardDropZone(cardKey: string, getRect: RectSource): () =
 
 /** The card under `(x, y)` (padded), restricted to `accepting` when given — nearest centre wins
  *  when padded rects overlap. `null` for a miss. */
-export function cardDropZoneAt(x: number, y: number, accepting?: ReadonlySet<string>): string | null {
+export function cardDropZoneAt(
+  x: number,
+  y: number,
+  accepting?: ReadonlySet<string>,
+): string | null {
   let best: string | null = null
   let bestSq = Infinity
   for (const [key, getRect] of zones) {

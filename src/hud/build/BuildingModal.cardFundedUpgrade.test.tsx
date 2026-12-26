@@ -1,22 +1,9 @@
 // @vitest-environment jsdom
 /**
- * Render test for the overlay's CARD-FUNDED buildings/modules page (Iteration 11, M6b — doc
- * `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`). Sibling of
+ * Render test for the overlay's CARD-FUNDED buildings/modules page. Sibling of
  * `BuildingModal.cardFundedTechnology.test.tsx`, one command over: the matcher, price rule and
  * submit are pinned as pure logic in `commandBridge.test.ts`, `cardFundedPurchase.test.ts` and
- * `liveGestures.test.ts`. This file pins only what those cannot:
- *
- *  - the page shows exactly when `legal` offers a card-funded upgrade purchase, and never otherwise;
- *  - **it never displaces a derived `OverlayPage`** — a real Build order still wins, even with a
- *    card-funded offer present at the same time (the exact acceptance line M6b's own brief asks for);
- *  - its prices are each offer's OWN resolution payment, with no discount affordance and no
- *    arithmetic subtracting from anything — Brilliant Engineering's free grant reads `0◆ 0▲`;
- *  - it renders no Next-step button;
- *  - **the pre-existing Buildings/Modules Inventory page (`BuildingsModulesPage`) is unchanged.**
- *
- * Same `react-dom/client` + `act` harness `BuildingModal.cardFundedTechnology.test.tsx` uses (no
- * testing-library, no `@react-three/fiber` mock needed — this page renders `<ImageTile>`, a flat
- * `<img>`, never a `<ModelTile>`'s R3F `<Canvas>`).
+ * `liveGestures.test.ts`.
  */
 import { workersOnly } from 'sc-console/core'
 import { act } from 'react'
@@ -29,7 +16,12 @@ import { useLiveStore } from '../../live/liveStore'
 import { setLiveSession } from '../../live/sessionRegistry'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
 import type { ProjectionIndex } from '../../live/projection/projectView'
-import type { BuildingCatalogEntry, BuildingTrack, RaceBuildCosts, ResourceCardState } from '../../engine/types'
+import type {
+  BuildingCatalogEntry,
+  BuildingTrack,
+  RaceBuildCosts,
+  ResourceCardState,
+} from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { PopLayerProvider } from '../common/PopLayer'
 import { BuildDragProvider } from './BuildDragContext'
@@ -40,7 +32,11 @@ const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
 const BUILD_ORDER = { owner: 'p1', type: 'BUILD' as const, special: false, index: 0 }
 
-const MINERAL_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
+const MINERAL_CARD: ResourceCardId = {
+  '@kind': 'AreaResourceCardId',
+  planet: 'tarsonis',
+  areaIndex: 0,
+}
 const GAS_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 1 }
 
 const BUILDING_UPGRADE = { '@kind': 'Building', id: 'terran_barracks_2' }
@@ -63,7 +59,15 @@ function index(): ProjectionIndex {
 }
 
 function resourceCard(id: string, type: 'crystal' | 'gas'): ResourceCardState {
-  return { id, planetId: 'tarsonis' as never, areaIndex: 0, type, value: 0, art: '', workersPlaced: 0 }
+  return {
+    id,
+    planetId: 'tarsonis' as never,
+    areaIndex: 0,
+    type,
+    value: 0,
+    art: '',
+    workersPlaced: 0,
+  }
 }
 
 /** The Regrouping Event-card step: `overlayPageForFrame` derives NO page from it — the same reason
@@ -104,10 +108,22 @@ const fundedUpgrade = (
     '@type': 'PlayEventCard',
     player: 'p1',
     cards: [card],
-    resolutions: [{ key: card, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment: workersOnly(workers) } }],
+    resolutions: [
+      {
+        key: card,
+        value: {
+          '@kind': 'PurchaseBuildingOrModuleChoice',
+          upgrade,
+          payment: workersOnly(workers),
+        },
+      },
+    ],
   })
 
-const purchaseUpgrade = (upgrade: unknown, workers: { key: ResourceCardId; value: number }[] = []): Command =>
+const purchaseUpgrade = (
+  upgrade: unknown,
+  workers: { key: ResourceCardId; value: number }[] = [],
+): Command =>
   cmd({
     '@type': 'PurchaseBuildingOrModule',
     player: 'p1',
@@ -125,7 +141,13 @@ const RACE_COSTS: RaceBuildCosts = {
 }
 
 const BUILDINGS: Record<string, BuildingCatalogEntry> = {
-  terran_barracks_2: { id: 'terran_barracks_2', race: 'terran', printedName: 'Barracks', level: 2, cost: { crystal: 3, gas: 0 } },
+  terran_barracks_2: {
+    id: 'terran_barracks_2',
+    race: 'terran',
+    printedName: 'Barracks',
+    level: 2,
+    cost: { crystal: 3, gas: 0 },
+  },
 }
 
 let container: HTMLDivElement
@@ -137,7 +159,13 @@ function render(): void {
     root.render(
       <PopLayerProvider>
         <BuildDragProvider>
-          <BuildingModal race="terran" color="#fff" leaderSlug="jimraynor" tracks={TRACKS} raceCosts={RACE_COSTS} />
+          <BuildingModal
+            race="terran"
+            color="#fff"
+            leaderSlug="jimraynor"
+            tracks={TRACKS}
+            raceCosts={RACE_COSTS}
+          />
         </BuildDragProvider>
       </PopLayerProvider>,
     )
@@ -153,7 +181,10 @@ beforeEach(() => {
     catalog: { ...s.catalog, buildings: BUILDINGS },
     localPlayer: {
       ...s.localPlayer,
-      resourceCards: [resourceCard('res-tarsonis-1', 'crystal'), resourceCard('res-tarsonis-2', 'gas')],
+      resourceCards: [
+        resourceCard('res-tarsonis-1', 'crystal'),
+        resourceCard('res-tarsonis-2', 'gas'),
+      ],
     },
   }))
   container = document.createElement('div')
@@ -172,7 +203,8 @@ function seed(view: WirePlayerView, legal: Command[]): void {
   useLiveStore.getState().setLegal(legal, 1, 'p1')
 }
 
-const labels = () => [...container.querySelectorAll('.build-model-tile__label')].map((el) => el.textContent)
+const labels = () =>
+  [...container.querySelectorAll('.build-model-tile__label')].map((el) => el.textContent)
 /** `.inventory-readout__cost-item--crystal`/`--gas` text content, in that order, per tile. */
 const prices = () =>
   [...container.querySelectorAll('.build-purchase-tile')].map((tile) => {
@@ -199,9 +231,7 @@ describe('BuildingModal — the card-funded buildings/modules page (Iteration 11
   })
 
   it('prices each tile from its own resolution payment, and shows no discount affordance', () => {
-    seed(eventCardView(), [
-      fundedUpgrade(7, BUILDING_UPGRADE, [{ key: MINERAL_CARD, value: 2 }]),
-    ])
+    seed(eventCardView(), [fundedUpgrade(7, BUILDING_UPGRADE, [{ key: MINERAL_CARD, value: 2 }])])
     render()
 
     expect(prices()).toEqual(['crystal 2'])
@@ -240,9 +270,10 @@ describe('BuildingModal — the card-funded buildings/modules page (Iteration 11
 
 describe('BuildingModal — a real Build order still wins over a card-funded upgrade offer (Iteration 11, M6b)', () => {
   /**
-   * The acceptance line M6b's own brief names explicitly: the card-funded page renders only where
-   * `overlayPageForFrame` produced NO page. Seeded here with BOTH offers live at once — a
-   * situation the engine never produces, precisely so the precedence is pinned rather than assumed.
+   * The acceptance line M6b's own brief names explicitly: the card-funded page renders only
+   * where `overlayPageForFrame` produced NO page. Seeded here with BOTH offers live at once — a
+   * situation the engine never produces, precisely so the precedence is pinned rather than
+   * assumed.
    */
   it('a Build order at UPGRADES still renders BuildingsModulesPage even with a card-funded offer present', () => {
     seed(buildView(), [
@@ -252,9 +283,8 @@ describe('BuildingModal — a real Build order still wins over a card-funded upg
     render()
 
     expect(container.querySelector('.build-modal__title')!.textContent).toBe('Inventory')
-    // The Inventory's own page-2 roster (catalog-sourced, doc 12 §4) is showing — proof this is
-    // NOT the card-funded page (which would show `Barracks`/`Supply Module` from `legal` alone,
-    // titled "Event card").
+    // The Inventory's own page-2 roster is showing — proof this is NOT the card-funded page
+    // (which would show `Barracks`/`Supply Module` from `legal` alone, titled "Event card").
   })
 
   it('does not appear for a plain purchase alone (the two pages are never confused)', () => {

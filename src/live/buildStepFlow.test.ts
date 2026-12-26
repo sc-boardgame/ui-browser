@@ -8,19 +8,27 @@ import {
   buildSpecialOrderInfo,
   handleBuildStepChange,
 } from './buildStepFlow'
-// Iteration 6, Stream H1 (doc `.../iteration6/10-technology-purchase.md` §2) — the widened page
-// derivation. Imported separately, additively, so the line above (which every pre-existing case in
-// this file depends on) stays byte-for-byte untouched.
+// the widened page derivation. Imported separately, additively, so the line above (which every
+// pre-existing case in this file depends on) stays byte-for-byte untouched.
 import { overlayPageForFrame } from './buildStepFlow'
 
-/** A legal `UseIndustrialStrategy`, exactly the shape `matchUseIndustrialStrategy`
- *  (`commandBridge.ts`) selects on — mirrors that module's own test fixtures. Used only by the
- *  RegroupingFrame -> STRATEGY tests below (integration fix, this module's header CORRECTION): the
- *  page's gate now needs `legal` to contain this, on top of roster membership. */
+/**
+ * A legal `UseIndustrialStrategy`, exactly the shape `matchUseIndustrialStrategy`
+ * (`commandBridge.ts`) selects on — mirrors that module's own test fixtures. Used only by the
+ * RegroupingFrame -> STRATEGY tests below: the page's gate now needs `legal` to contain this, on
+ * top of roster membership.
+ */
 const industrialStrategyLegal = (player = 'p1'): Command[] =>
-  [{ '@type': 'UseIndustrialStrategy', player, card: 5, payment:NO_PAYMENT }] as unknown as Command[]
+  [
+    { '@type': 'UseIndustrialStrategy', player, card: 5, payment: NO_PAYMENT },
+  ] as unknown as Command[]
 
-const order = (owner: string, index: number) => ({ owner, type: 'BUILD' as const, special: false, index })
+const order = (owner: string, index: number) => ({
+  owner,
+  type: 'BUILD' as const,
+  special: false,
+  index,
+})
 
 /** Mirrors `commandBridge.test.ts`'s `wireViewWithBuildFrame` — a minimal wire view carrying only
  *  what `topFrame`/`buildPageForStep` read. `viewer` defaults to `'p1'`, matching `buildFrame`'s
@@ -67,7 +75,12 @@ describe('buildPageForStep', () => {
   })
 
   it('returns null when the top frame is open but is not a BuildFrame', () => {
-    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }
+    const exec = {
+      '@kind': 'ExecutionFrame',
+      current: 'p1',
+      revealed: null,
+      ...BASE_RULESET_EXECUTION,
+    }
     expect(buildPageForStep(wireViewWithFrame(exec))).toBeNull()
   })
 
@@ -84,13 +97,19 @@ describe('buildPageForStep', () => {
     // opened inside an outer frame is still returned, since it sits at index 0.
     const view = {
       player: 'p1',
-      state: { flow: { stack: [buildFrame('BASE'), { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }] } },
+      state: {
+        flow: {
+          stack: [
+            buildFrame('BASE'),
+            { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION },
+          ],
+        },
+      },
     } as unknown as WirePlayerView
     expect(buildPageForStep(view)).toBe('BASE')
   })
 
-  // ── the order.owner guard (Iteration 5, Stream 8 part C — see this module's header) ──────────
-  //
+  // ── the order.owner guard ──
   // `flow.stack` is GLOBAL: the frame at its head may belong to a DIFFERENT player's own order.
   // These pin the fix for the concern Part B flagged and left open — an idle bystander's overlay
   // must never derive a page from someone ELSE's active BuildFrame.
@@ -102,22 +121,25 @@ describe('buildPageForStep', () => {
     expect(buildPageForStep(wireViewWithFrame(othersFrame, 'p2'))).toBeNull()
   })
 
-  it('still returns the step for the viewer\'s OWN BuildFrame (unaffected by the guard)', () => {
+  it("still returns the step for the viewer's OWN BuildFrame (unaffected by the guard)", () => {
     const mine = buildFrame('BASE')
     expect(buildPageForStep(wireViewWithFrame(mine, 'p1'))).toBe('BASE')
   })
 
-  it('the guard checks the INNERMOST frame\'s own owner, not any outer frame', () => {
-    // A BuildFrame nested under an ExecutionFrame for a DIFFERENT current player: the BuildFrame's
-    // OWN order.owner is what matters (still 'p1' here), not ExecutionFrame.current ('p2') — the
-    // two need not agree in general (e.g. an opponent's turn could theoretically be mid-resolution
-    // around your own still-open sub-frame in some future frame shape), so the guard must read the
-    // BuildFrame's own field, never infer ownership from a sibling frame.
+  it("the guard checks the INNERMOST frame's own owner, not any outer frame", () => {
+    // A BuildFrame nested under an ExecutionFrame for a DIFFERENT current player: the
+    // BuildFrame's OWN order.owner is what matters (still 'p1' here), not ExecutionFrame.current
+    // ('p2') — the two need not agree in general (e.g. an opponent's turn could theoretically be
+    // mid-resolution around your own still-open sub-frame in some future frame shape), so the
+    // guard must read the BuildFrame's own field, never infer ownership from a sibling frame.
     const view = {
       player: 'p1',
       state: {
         flow: {
-          stack: [buildFrame('UNITS'), { '@kind': 'ExecutionFrame', current: 'p2', revealed: null, ...BASE_RULESET_EXECUTION }],
+          stack: [
+            buildFrame('UNITS'),
+            { '@kind': 'ExecutionFrame', current: 'p2', revealed: null, ...BASE_RULESET_EXECUTION },
+          ],
         },
       },
     } as unknown as WirePlayerView
@@ -135,7 +157,12 @@ describe('buildSpecialOrderInfo', () => {
   })
 
   it('returns null when the top frame is open but is not a BuildFrame', () => {
-    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }
+    const exec = {
+      '@kind': 'ExecutionFrame',
+      current: 'p1',
+      revealed: null,
+      ...BASE_RULESET_EXECUTION,
+    }
     expect(buildSpecialOrderInfo(wireViewWithFrame(exec))).toBeNull()
   })
 
@@ -146,7 +173,10 @@ describe('buildSpecialOrderInfo', () => {
 
   it('an ORDINARY (non-special) order reports special:false regardless of step/discount fields', () => {
     const frame = buildFrame('UPGRADES', { order: order('p1', 0), specialDiscountUsed: false })
-    expect(buildSpecialOrderInfo(wireViewWithFrame(frame))).toEqual({ special: false, discountUsed: false })
+    expect(buildSpecialOrderInfo(wireViewWithFrame(frame))).toEqual({
+      special: false,
+      discountUsed: false,
+    })
   })
 
   it('a SPECIAL order with the discount still unused reports both facts', () => {
@@ -154,7 +184,10 @@ describe('buildSpecialOrderInfo', () => {
       order: { owner: 'p1', type: 'BUILD' as const, special: true, index: 0 },
       specialDiscountUsed: false,
     })
-    expect(buildSpecialOrderInfo(wireViewWithFrame(frame))).toEqual({ special: true, discountUsed: false })
+    expect(buildSpecialOrderInfo(wireViewWithFrame(frame))).toEqual({
+      special: true,
+      discountUsed: false,
+    })
   })
 
   it('a SPECIAL order whose discount was already claimed reports discountUsed:true', () => {
@@ -162,7 +195,10 @@ describe('buildSpecialOrderInfo', () => {
       order: { owner: 'p1', type: 'BUILD' as const, special: true, index: 0 },
       specialDiscountUsed: true,
     })
-    expect(buildSpecialOrderInfo(wireViewWithFrame(frame))).toEqual({ special: true, discountUsed: true })
+    expect(buildSpecialOrderInfo(wireViewWithFrame(frame))).toEqual({
+      special: true,
+      discountUsed: true,
+    })
   })
 })
 
@@ -196,7 +232,7 @@ describe('handleBuildStepChange', () => {
     expect(a.clearPending).not.toHaveBeenCalled()
   })
 
-  it('does NOT fire on two consecutive no-frame observations (never had a page, still don\'t)', () => {
+  it("does NOT fire on two consecutive no-frame observations (never had a page, still don't)", () => {
     const a = actions()
     expect(handleBuildStepChange(null, null, a)).toBe(false)
     expect(a.clearPending).not.toHaveBeenCalled()
@@ -205,15 +241,13 @@ describe('handleBuildStepChange', () => {
   // The whole point of §2.1: the trigger is a pure function of (prev, next) — it has NO notion of
   // "the button was clicked." A step change that arrived from somewhere else entirely (the
   // console, another of the player's own seats moving the same order) fires identically.
-  it('fires identically for a step change that did not originate from this session\'s own button', () => {
+  it("fires identically for a step change that did not originate from this session's own button", () => {
     const a = actions()
     const fired = handleBuildStepChange('UPGRADES', 'BASE', a)
     expect(fired).toBe(true)
     expect(a.clearPending).toHaveBeenCalledTimes(1)
   })
 
-  // The maintainer's "the staging area should no longer automatically be cleared" — the action
-  // set no longer even HAS a cart or staged-worker clear to call.
   it('has no cart or staged-worker clear to call at all', () => {
     const a = actions()
     handleBuildStepChange('UNITS', 'UPGRADES', a)
@@ -221,23 +255,11 @@ describe('handleBuildStepChange', () => {
   })
 })
 
-// ── The owner guard against REAL wire values (live-defect triage, after Iteration 5) ───────────
+// ── The owner guard against REAL wire values (live-defect triage, after) ──
+// These pin the answer with data captured VERBATIM from a running server (schemaVersion 31,
+// engine bf6039b) rather than from this file's abstract `'p1'`/`'p2'`.
 //
-// The guard `top.order.owner === view.player` was a prime suspect for the reported "the building
-// modal shows no buildings and no modules": if `OrderId.owner` and `PlayerView.player` were not
-// the same id-space, or if the seat were not what the guard assumes, the page would blank out
-// silently. These pin the answer with data captured VERBATIM from a running server
-// (schemaVersion 31, engine bf6039b) rather than from this file's abstract `'p1'`/`'p2'`:
-//
-//   GET /api/view  (seat "player2")  → "player": "player2"
-//   …its flow.stack head             → {"@kind":"MobilizeFrame",
-//                                        "order":{"owner":"player2","type":"MOBILIZE",
-//                                                 "special":false,"index":1}, …}
-//   GET /api/view  (seat "player1")  → the SAME stack, verbatim  ← `flow.stack` is GLOBAL
-//
-// So: one id-space (the leader string is both the seat name and `OrderId.owner`), and the stack
-// really is shared, which is what makes the guard necessary rather than merely defensive. The
-// modal blanking had a different cause entirely (the seat-blind legal-command cache — see
+// The modal blanking had a different cause entirely (the seat-blind legal-command cache — see
 // `live/legalCache.ts`); these tests exist so that conclusion cannot silently rot.
 describe('buildPageForStep: the owner guard against real server ids', () => {
   /** A `BuildFrame` in the exact wire shape the server emits, owned by `owner`. */
@@ -279,18 +301,18 @@ describe('buildPageForStep: the owner guard against real server ids', () => {
 
   it('walks all three real steps for the owning seat', () => {
     for (const step of ['UNITS', 'UPGRADES', 'BASE'] as const) {
-      expect(buildPageForStep(wireViewWithFrame(serverBuildFrame('player1', step), 'player1'))).toBe(step)
+      expect(
+        buildPageForStep(wireViewWithFrame(serverBuildFrame('player1', step), 'player1')),
+      ).toBe(step)
     }
   })
 })
 
-// ── buildOverlayLifecycleAction (Iteration 6, Stream D1, docs .../iteration6/06 §1.2) ───────────
-//
+// ── buildOverlayLifecycleAction ──
 // The pure extraction of "when does the Build overlay auto-open/auto-close", pinned separately
 // from `handleBuildStepChange` (which decides when to CLEAR, a related but different question —
 // e.g. it fires `true` on every UNITS<->UPGRADES<->BASE hop, none of which should open or close
-// the overlay at all). `changed` is passed in exactly as `handleBuildStepChange` would report it,
-// so these tests model the real call-site shape without needing the component.
+// the overlay at all).
 describe('buildOverlayLifecycleAction', () => {
   it("opens on a real null -> 'UNITS' transition (doc 06 §1.2, the D1 mirror image)", () => {
     expect(buildOverlayLifecycleAction(null, 'UNITS', true)).toBe('open')
@@ -302,10 +324,8 @@ describe('buildOverlayLifecycleAction', () => {
   })
 
   it('does NOT open on steady state — the same non-null page observed again, unchanged', () => {
-    // Mirrors dismissing the overlay's own `×` while the Build order stays open: `page` hasn't
-    // moved, so `changed` is false before this function is ever called. This is the regression an
-    // auto-open most invites (doc 06 §1.2) — getting it wrong makes the overlay impossible to
-    // dismiss.
+    // This is the regression an auto-open most invites — getting it wrong makes the overlay
+    // impossible to dismiss.
     expect(buildOverlayLifecycleAction('UNITS', 'UNITS', false)).toBe('none')
   })
 
@@ -331,36 +351,24 @@ describe('buildOverlayLifecycleAction', () => {
     expect(buildOverlayLifecycleAction('UNITS', null, false)).toBe('none')
   })
 
-  // Mock mode (doc 06 §3): `useBuildPage()` returns `null` unconditionally there (gated at the
-  // hook's own entry via `useIsLiveMode()`), so BOTH `prevPageRef`'s seed and every subsequent
-  // observed `page` are `null` — prev and next never differ, so `handleBuildStepChange` always
-  // reports `changed: false` and this function is only ever asked about the null/null/false case,
-  // which the "steady state — no page" test above already pins to 'none'. Restated here under its
-  // own name so "mock mode never auto-opens" is a named, findable test rather than an inference.
+  // Mock mode: `useBuildPage` returns `null` unconditionally there (gated at the hook's own
+  // entry via `useIsLiveMode`), so BOTH `prevPageRef`'s seed and every subsequent observed
+  // `page` are `null` — prev and next never differ, so `handleBuildStepChange` always reports
+  // `changed: false` and this function is only ever asked about the null/null/false case, which
+  // the "steady state — no page" test above already pins to 'none'.
   it('mock mode never auto-opens: page is permanently null, so this is always the null/null/false case', () => {
     expect(buildOverlayLifecycleAction(null, null, false)).toBe('none')
   })
 
-  // doc 06 §1.3: `prevPageRef` is seeded with the FIRST observed page (not `null`), specifically so
-  // mounting onto an ALREADY-open Build step — e.g. a browser reload mid-order — never reads as a
-  // transition. That is a documented, deliberate trade-off (no auto-open on reload; the Build
-  // button still works), pinned here so a future reader can't "fix" the seeding into `null` and
-  // reintroduce the doc 06 §1.2 spring-back bug (the ref would then see null -> 'UNITS' on mount
-  // and reopen an overlay the player may have just closed).
   it('does not auto-open when mounting onto an already-open step (prevPageRef seeded with the first observed page)', () => {
     expect(buildOverlayLifecycleAction('UNITS', 'UNITS', false)).toBe('none')
     expect(buildOverlayLifecycleAction('BASE', 'BASE', false)).toBe('none')
   })
 })
 
-// ── overlayPageForFrame (Iteration 6, Stream H1 — doc `.../iteration6/10-technology-purchase.md`
-//    §2) ─────────────────────────────────────────────────────────────────────────────────────────
-//
-// `BuildPage` widens to `OverlayPage`: the overlay's page cursor now ALSO derives from a Research
-// order's own `ResearchFrame.step`, not only a Build order's `BuildFrame.step`. These cases are
-// purely ADDITIVE — every `it` above this line is untouched, per doc 05 §1's "own reviewable commit
-// with the existing cases untouched." `overlayPageForFrame` is the new, non-deprecated entry point;
-// `buildPageForStep` (exercised exclusively above) is kept only as its byte-identical alias.
+// ── overlayPageForFrame ──
+// `BuildPage` widens to `OverlayPage`: the overlay's page cursor now ALSO derives from a
+// Research order's own `ResearchFrame.step`, not only a Build order's `BuildFrame.step`.
 
 /** A `ResearchFrame` fixture, mirroring `buildFrame`'s shape one level up. `viewer` defaults to
  *  `'p1'`, matching `order('p1', 0)` — the "my own frame" default every pre-existing `BuildFrame`
@@ -377,14 +385,19 @@ function researchFrame(step: string, over: Record<string, unknown> = {}) {
 }
 
 describe('overlayPageForFrame', () => {
-  // Regression proof (doc 10 §2.2's demand, and the mandatory test-bar row): every pre-existing
-  // BuildFrame case above must still resolve identically through the new, widened function.
+  // Regression proof: every pre-existing BuildFrame case above must still resolve identically
+  // through the new, widened function.
   it('every existing BuildFrame case still returns its old value through the widened function', () => {
     expect(overlayPageForFrame(wireViewWithFrame(buildFrame('UNITS')))).toBe('UNITS')
     expect(overlayPageForFrame(wireViewWithFrame(buildFrame('UPGRADES')))).toBe('UPGRADES')
     expect(overlayPageForFrame(wireViewWithFrame(buildFrame('BASE')))).toBe('BASE')
     expect(overlayPageForFrame(wireViewWithFrame(undefined))).toBeNull()
-    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }
+    const exec = {
+      '@kind': 'ExecutionFrame',
+      current: 'p1',
+      revealed: null,
+      ...BASE_RULESET_EXECUTION,
+    }
     expect(overlayPageForFrame(wireViewWithFrame(exec))).toBeNull()
     const skipped = buildFrame('UPGRADES', { baseBuilt: false, buildingPurchased: false })
     expect(overlayPageForFrame(wireViewWithFrame(skipped))).toBe('UPGRADES')
@@ -409,8 +422,10 @@ describe('overlayPageForFrame', () => {
     expect(overlayPageForFrame(wireViewWithFrame(othersResearch, 'p2'))).toBeNull()
   })
 
-  it('still returns TECHNOLOGY for the viewer\'s OWN ResearchFrame (unaffected by the owner guard)', () => {
-    expect(overlayPageForFrame(wireViewWithFrame(researchFrame('TECHNOLOGY'), 'p1'))).toBe('TECHNOLOGY')
+  it("still returns TECHNOLOGY for the viewer's OWN ResearchFrame (unaffected by the owner guard)", () => {
+    expect(overlayPageForFrame(wireViewWithFrame(researchFrame('TECHNOLOGY'), 'p1'))).toBe(
+      'TECHNOLOGY',
+    )
   })
 
   it('reads the innermost (head) ResearchFrame when nested under something else, same as BuildFrame', () => {
@@ -418,7 +433,10 @@ describe('overlayPageForFrame', () => {
       player: 'p1',
       state: {
         flow: {
-          stack: [researchFrame('TECHNOLOGY'), { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }],
+          stack: [
+            researchFrame('TECHNOLOGY'),
+            { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION },
+          ],
         },
       },
     } as unknown as WirePlayerView
@@ -426,21 +444,23 @@ describe('overlayPageForFrame', () => {
   })
 
   it('is not confused by a non-BuildFrame, non-ResearchFrame top frame', () => {
-    const mobilize = { '@kind': 'MobilizeFrame', order: order('p1', 0), planet: 'tarsonis', recallUsed: false }
+    const mobilize = {
+      '@kind': 'MobilizeFrame',
+      order: order('p1', 0),
+      planet: 'tarsonis',
+      recallUsed: false,
+    }
     expect(overlayPageForFrame(wireViewWithFrame(mobilize))).toBeNull()
   })
 })
 
-// ── overlayPageForFrame: RegroupingFrame -> 'STRATEGY' (Iteration 6, Stream I-a — doc
-//    `.../iteration6/11-strategy-payment.md` §4; TIGHTENED by the iteration6 integration fix,
-//    this module's header CORRECTION) ───────────────────────────────────────────────────────────
-//
-// A THIRD frame kind, with a guard shaped differently from the other two: `RegroupingFrame` has no
-// `order` field at all, so the check is roster MEMBERSHIP (`pendingStrategyChoices.includes
+// ── overlayPageForFrame: RegroupingFrame -> 'STRATEGY' ──
+// A THIRD frame kind, with a guard shaped differently from the other two: `RegroupingFrame` has
+// no `order` field at all, so the check is roster MEMBERSHIP (`pendingStrategyChoices.includes
 // (view.player)`), never `top.order.owner === view.player` — PLUS, since that discovery (the
-// integration fix), a presence-check over `legal` for `UseIndustrialStrategy` specifically, because
-// the roster is shared by all three Strategy-choice commands and does NOT by itself mean the
-// Industrial one is offered (this module's header CORRECTION explains why in full).
+// integration fix), a presence-check over `legal` for `UseIndustrialStrategy` specifically,
+// because the roster is shared by all three Strategy-choice commands and does NOT by itself mean
+// the Industrial one is offered.
 
 /** A `RegroupingFrame` fixture. `pendingStrategyChoices` defaults to naming the default viewer
  *  ('p1'), mirroring every other frame fixture's "my own frame" default in this file. */
@@ -455,22 +475,13 @@ function regroupingFrame(step: string, over: Record<string, unknown> = {}) {
 }
 
 describe('overlayPageForFrame: RegroupingFrame -> STRATEGY (Iteration 6, Stream I-a)', () => {
-  // [integration fix] Deliberately changed from the M11/pre-integration version of this test,
-  // which called `overlayPageForFrame(view)` with NO `legal` argument and still expected
-  // `'STRATEGY'` — roster membership alone used to be sufficient. It no longer is: the second
-  // argument is now required to actually observe `'STRATEGY'`, proven by the paired test right
-  // below it (same roster, no `legal` ⇒ `null`).
   it('returns STRATEGY at DESTROY_BASES_AND_TRANSPORTS when the roster names the viewer AND UseIndustrialStrategy is legal', () => {
     const view = wireViewWithFrame(regroupingFrame('DESTROY_BASES_AND_TRANSPORTS'))
     expect(overlayPageForFrame(view, industrialStrategyLegal())).toBe('STRATEGY')
   })
 
-  // [integration fix, this module's header CORRECTION — the two-surfaces defect's root cause] The
-  // roster names the viewer, but `legal` carries no `UseIndustrialStrategy` — the reachable case of
-  // a player whose only pending Strategy card is Specialized (or Progressive). Before the fix this
-  // returned `'STRATEGY'` and the page auto-opened with nothing on it
-  // (`useIndustrialStrategyPayment()` resolving to `null`, `StrategyPage`'s own "no Strategy choice
-  // owed right now" branch) while the player's REAL pending choice sat in the Commands-area bar.
+  // The roster names the viewer, but `legal` carries no `UseIndustrialStrategy` — the reachable
+  // case of a player whose only pending Strategy card is Specialized (or Progressive).
   it('returns null when the roster names the viewer but NO UseIndustrialStrategy is legal (Specialized/Progressive-only case — the empty-auto-open defect)', () => {
     const view = wireViewWithFrame(regroupingFrame('DESTROY_BASES_AND_TRANSPORTS'))
     expect(overlayPageForFrame(view, [])).toBeNull()
@@ -478,8 +489,12 @@ describe('overlayPageForFrame: RegroupingFrame -> STRATEGY (Iteration 6, Stream 
   })
 
   it('returns null when the roster does NOT name the viewer (the reachable bystander case), even with UseIndustrialStrategy legal', () => {
-    const frame = regroupingFrame('DESTROY_BASES_AND_TRANSPORTS', { pendingStrategyChoices: ['p2'] })
-    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p1'), industrialStrategyLegal('p1'))).toBeNull()
+    const frame = regroupingFrame('DESTROY_BASES_AND_TRANSPORTS', {
+      pendingStrategyChoices: ['p2'],
+    })
+    expect(
+      overlayPageForFrame(wireViewWithFrame(frame, 'p1'), industrialStrategyLegal('p1')),
+    ).toBeNull()
   })
 
   it('returns null when the roster is empty (nobody owes a Strategy choice this phase)', () => {
@@ -500,24 +515,38 @@ describe('overlayPageForFrame: RegroupingFrame -> STRATEGY (Iteration 6, Stream 
       'PASS_FIRST_PLAYER_TOKEN',
     ]
     for (const step of otherSteps) {
-      expect(overlayPageForFrame(wireViewWithFrame(regroupingFrame(step)), industrialStrategyLegal())).toBeNull()
+      expect(
+        overlayPageForFrame(wireViewWithFrame(regroupingFrame(step)), industrialStrategyLegal()),
+      ).toBeNull()
     }
   })
 
   it('a RegroupingFrame naming several players opens the page for each of them, independently, when each has UseIndustrialStrategy legal', () => {
-    const frame = regroupingFrame('DESTROY_BASES_AND_TRANSPORTS', { pendingStrategyChoices: ['p1', 'p2'] })
-    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p1'), industrialStrategyLegal('p1'))).toBe('STRATEGY')
-    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p2'), industrialStrategyLegal('p2'))).toBe('STRATEGY')
-    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p3'), industrialStrategyLegal('p3'))).toBeNull()
+    const frame = regroupingFrame('DESTROY_BASES_AND_TRANSPORTS', {
+      pendingStrategyChoices: ['p1', 'p2'],
+    })
+    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p1'), industrialStrategyLegal('p1'))).toBe(
+      'STRATEGY',
+    )
+    expect(overlayPageForFrame(wireViewWithFrame(frame, 'p2'), industrialStrategyLegal('p2'))).toBe(
+      'STRATEGY',
+    )
+    expect(
+      overlayPageForFrame(wireViewWithFrame(frame, 'p3'), industrialStrategyLegal('p3')),
+    ).toBeNull()
   })
 
   it('the deprecated alias agrees with the widened function on every RegroupingFrame case above', () => {
     const named = regroupingFrame('DESTROY_BASES_AND_TRANSPORTS')
-    const unnamed = regroupingFrame('DESTROY_BASES_AND_TRANSPORTS', { pendingStrategyChoices: ['p2'] })
+    const unnamed = regroupingFrame('DESTROY_BASES_AND_TRANSPORTS', {
+      pendingStrategyChoices: ['p2'],
+    })
     const wrongStep = regroupingFrame('GAIN_CONQUEST_POINTS')
     for (const frame of [named, unnamed, wrongStep]) {
       const view = wireViewWithFrame(frame)
-      expect(buildPageForStep(view, industrialStrategyLegal())).toBe(overlayPageForFrame(view, industrialStrategyLegal()))
+      expect(buildPageForStep(view, industrialStrategyLegal())).toBe(
+        overlayPageForFrame(view, industrialStrategyLegal()),
+      )
     }
   })
 })

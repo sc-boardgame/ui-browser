@@ -21,8 +21,11 @@ function stubLocation(origin: string | undefined): () => void {
 afterEach(() => {
   // Safety net: tests that stub location restore it themselves, but ensure a clean slate.
   const g = globalThis as { location?: unknown }
-  if (g.location && typeof (g.location as { origin?: unknown }).origin === 'string' &&
-      String((g.location as { origin: string }).origin).startsWith('http://stub')) {
+  if (
+    g.location &&
+    typeof (g.location as { origin?: unknown }).origin === 'string' &&
+    String((g.location as { origin: string }).origin).startsWith('http://stub')
+  ) {
     delete g.location
   }
 })

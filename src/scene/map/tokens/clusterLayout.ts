@@ -1,19 +1,4 @@
-/**
- * Pure 2-D "pip" cluster layout (three-independent, unit-tested) — iteration 3, A4.2.
- * Replaces the old 1-D `rowOffsets` row for multiple unit-group tokens sharing one area:
- * a straight horizontal row overflowed the wedge, so tokens are now clustered like the
- * dots on a die around the area's centroid.
- *
- * Local (x, z) offsets for `n` tokens clustered around an area centroid, spaced by `step`.
- * Patterns mirror die pips:
- *   1 → center; 2 → side-by-side; 3 → triangle (one above two);
- *   4 → 2×2 square; 5 → 4 corners + center; 6 → 2×3; 7+ → grid, row-major, centered.
- * +x = right, +z = toward camera ("down" on the face).
- *
- * Every pattern (including the n≥7 fallback) is centered exactly on (0,0) — the mean of
- * the returned offsets is (0,0) for any n — so the cluster is always symmetric about the
- * area centroid regardless of how many tokens share it.
- */
+/** Pure 2-D "pip" cluster layout (three-independent, unit-tested) — iteration 3, A4.2. */
 export interface ClusterOffset {
   x: number
   z: number

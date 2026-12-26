@@ -1,62 +1,8 @@
-/**
- * combatHalfExtent.test.ts — Iteration 8 part one, milestone **D.4** (doc 04 §8; doc 07 §3's D.4
- * row: *"This is the cross-module test; it is not optional."*)
- *
- * Every other milestone tested its own slice. This one drives the real chain across all four and
- * checks the modules agree with each other:
- *
- * ```
- * state/combatStore.ts        assignSupport(unitId, row) / unassignSupport(unitId)      (A.2)
- *        │  mutates CombatState.staging / .skirmishes
- *        ▼
- * state/combatModel.ts        supportersBySide(state, row)                              (A.1)
- *        │  splits the flat supportingUnits list by owner, per row
- *        ▼
- * hud/combat/combatSceneLayout.ts   combatSlots(layoutInput)                             (A.3)
- *        │  -> CombatSlotTable.halfExtentX / cardColumnX / the card slots themselves
- *        ▼
- * hud/combat/combatSceneLayout.ts   combatPanLimit(halfExtentX, aspect, distance)        (A.3)
- * ```
- *
- * `hud/combat/fixtures/exampleBattle.ts` (E.1) is not driven directly — its own `exampleBattle.test.ts`
- * already asserts `combatPanLimit > 0`/`=== 0` for its two fixtures — but this file's `makeBattle()`
- * produces the same *shape* of `CombatState` E.1 does (asymmetric supporter counts, a unit sitting in
- * staging waiting to be dragged), so the chain exercised here is the one E.1's fixtures actually run
- * through in the live app.
- *
- * ## Only relationships, never literals
- *
- * The geometry constants in `combatSceneLayout.ts` are being retuned concurrently (a camera-fit pass
- * on a different file). Every assertion below is either a real function call (never a copied literal)
- * or a relationship — "moved", "grew", "unchanged", "crossed from 0 to positive" — so a retune of
- * `ROW_PITCH`/`SUPPORT_PITCH`/`CARD_PITCH`/the camera constants cannot break this file. In particular,
- * the doc 03 §5.1 fact that "0–2 supporters pan not at all, 3+ do" is never hardcoded as the number 3
- * — `findPanCrossover()` below derives whatever that threshold currently is from the real functions.
- *
- * ## Negative controls (the point of the exercise)
- *
- * 1. **Per-row `cardColumnX` instead of battle-wide.** Mirrors A.3's own negative control
- *    (`combatSceneLayout.test.ts`), but applied to a `CombatSlotTable` produced by a REAL
- *    `assignSupport()` call rather than a hand-built `CombatLayoutInput` — i.e. it proves the whole
- *    chain, not just `combatSlots` in isolation, would disagree if the "battle-wide" rule were
- *    accidentally reimplemented per-row somewhere downstream. Disagrees on exactly 4 of 12 card slots
- *    (the two untouched rows' 2 card kinds each) — structurally guaranteed by which rows are/aren't
- *    the max, regardless of the constants' current values.
- * 2. **`halfExtentX` that omits the card columns.** Shows the omission always understates the
- *    battlefield (cards are always the outermost thing, per A.3's own "outermost thing IS a card"
- *    test) and, in at least one case in range, would leave the pan rail wrongly hidden — the exact
- *    defect class doc 04 §8's key fact warns about ("halfExtentX ... includes the card columns and is
- *    the pan bound's input").
- */
+/** combatHalfExtent.test.ts part one, milestone **D.4** */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { combatLayoutInput, supportersBySide } from '../../state/combatModel'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
-import {
-  CARD_PITCH,
-  combatCameraDistance,
-  combatPanLimit,
-  combatSlots,
-} from './combatSceneLayout'
+import { CARD_PITCH, combatCameraDistance, combatPanLimit, combatSlots } from './combatSceneLayout'
 import type {
   CombatSide,
   CombatSkirmish,
@@ -69,8 +15,8 @@ import type {
 /** An aspect wide enough that nothing has to move closer together. */
 const ROOMY = 8
 const cardColumnX = (supporters: number) =>
-  combatSlots({ rowCount: 1, supportCounts: { viewer: [supporters], opponent: [0] } }, ROOMY).cardColumn
-    .viewer
+  combatSlots({ rowCount: 1, supportCounts: { viewer: [supporters], opponent: [0] } }, ROOMY)
+    .cardColumn.viewer
 
 // -------------------------------------------------------------------------------------------
 // Helpers
@@ -89,10 +35,10 @@ function cards() {
 }
 
 /**
- * Builds a real `CombatState`: `viewerCounts[row]`/`opponentCounts[row]` pre-placed supporters per
- * row (both arrays must be the same length, one entry per skirmish), plus `extraStagingViewerIds`
- * left in the viewer's staging area, ready for `assignSupport`. The viewer is the DEFENDER, matching
- * `exampleBattle.ts`'s own deliberate choice (README D3).
+ * Builds a real `CombatState`: `viewerCounts[row]`/`opponentCounts[row]` pre-placed supporters
+ * per row (both arrays must be the same length, one entry per skirmish), plus
+ * `extraStagingViewerIds` left in the viewer's staging area, ready for `assignSupport`. The
+ * viewer is the DEFENDER, matching `exampleBattle.ts`'s own deliberate choice.
  */
 function makeBattle(
   viewerCounts: number[],
@@ -147,10 +93,12 @@ function makeBattle(
   }
 }
 
-/** Chain link 1 -> 2 -> 3: `combatModel.combatLayoutInput` (the real, shared derivation —
- *  consolidated post-playtest from what used to be three independent local copies in
- *  `CombatViewport.tsx`/`CombatDragGhost.tsx`/`CombatDragContext.tsx` plus a fourth mirror that used
- *  to live right here) read straight off the live store, then fed to `combatSlots`. */
+/**
+ * Chain link 1 -> 2 -> 3: `combatModel.combatLayoutInput` (the real, shared derivation —
+ * consolidated post-playtest from what used to be three independent local copies in
+ * `CombatViewport.tsx`/`CombatDragGhost.tsx`/`CombatDragContext.tsx` plus a fourth mirror that
+ * used to live right here) read straight off the live store, then fed to `combatSlots`.
+ */
 function tableFromStore(): CombatSlotTable {
   return combatSlots(combatLayoutInput(useCombatStore.getState()), ROOMY)
 }
@@ -164,18 +112,21 @@ function cardAt(slots: CombatSlot[], side: CombatSide, row: number, kind: Combat
   return found
 }
 
-/** Scans supporter counts from 0 up until `combatPanLimit` first turns positive, for a battle whose
- *  every row has `m` supporters on the viewer side (so the scan measures the same quantity
- *  `combatSlots` would see from any one row being the max). Derives doc 03 §5.1's crossover from the
- *  real, currently-live constants rather than hardcoding the number the doc's prose states for
- *  today's tuning — the concurrent camera-fit retune must not be able to break this. */
+/**
+ * Scans supporter counts from 0 up until `combatPanLimit` first turns positive, for a battle
+ * whose every row has `m` supporters on the viewer side (so the scan measures the same quantity
+ * `combatSlots` would see from any one row being the max).
+ */
 function findPanCrossover(rowCount: number, aspect: number): number {
   const distance = combatCameraDistance(rowCount)
   for (let m = 0; m <= 40; m++) {
-    const t = combatSlots({
-      rowCount,
-      supportCounts: { viewer: Array(rowCount).fill(m), opponent: Array(rowCount).fill(0) },
-    }, ROOMY)
+    const t = combatSlots(
+      {
+        rowCount,
+        supportCounts: { viewer: Array(rowCount).fill(m), opponent: Array(rowCount).fill(0) },
+      },
+      ROOMY,
+    )
     if (combatPanLimit(t.halfExtentX, aspect, distance) > 0) return m
   }
   throw new Error(
@@ -270,7 +221,8 @@ describe('D.4 acceptance: assigning a third supporter to the widest row (doc 04 
     for (const s of cardSlots) {
       const perRowCount = layoutInput.supportCounts[s.side][s.row]
       // The WRONG rule: per-row supporter count instead of the battle-wide max for that side.
-      const wrong = s.kind === 'standardCard' ? cardColumnX(perRowCount) : cardColumnX(perRowCount) + CARD_PITCH
+      const wrong =
+        s.kind === 'standardCard' ? cardColumnX(perRowCount) : cardColumnX(perRowCount) + CARD_PITCH
       if (Math.abs(Math.abs(s.position[0]) - wrong) > 1e-9) disagreed++
       else agreedOn.push(s)
     }
@@ -351,7 +303,7 @@ describe('non-identity: which row counts as "the widest" changes as supporters a
 // -------------------------------------------------------------------------------------------
 
 describe('asymmetric sides: the opponent is untouched by a viewer-only assignSupport', () => {
-  it('opponent card slot positions are bit-for-bit unchanged while the viewer\'s move', () => {
+  it("opponent card slot positions are bit-for-bit unchanged while the viewer's move", () => {
     // Opponent has its OWN asymmetric shape (row 2 is its widest, at 2) that never changes.
     const before = makeBattle([2, 0, 0], [1, 0, 2], ['v-extra'])
     useCombatStore.getState().openCombat(before)
@@ -382,11 +334,7 @@ describe('asymmetric sides: the opponent is untouched by a viewer-only assignSup
 describe('monotonic direction: more supporters -> halfExtentX/combatPanLimit non-decreasing, and reversible', () => {
   it('assignSupport five times grows both values monotonically; unassignSupport in reverse restores them exactly', () => {
     const extras = ['x0', 'x1', 'x2', 'x3', 'x4']
-    const before = makeBattle(
-      Array(ROW_COUNT).fill(0),
-      Array(ROW_COUNT).fill(0),
-      extras,
-    )
+    const before = makeBattle(Array(ROW_COUNT).fill(0), Array(ROW_COUNT).fill(0), extras)
     useCombatStore.getState().openCombat(before)
     const distance = combatCameraDistance(ROW_COUNT)
 
@@ -430,9 +378,7 @@ describe('monotonic direction: more supporters -> halfExtentX/combatPanLimit non
   })
 })
 
-// -------------------------------------------------------------------------------------------
-// The pan crossover — derived, never hardcoded (doc 04 §8's explicit instruction)
-// -------------------------------------------------------------------------------------------
+// The pan crossover — derived, never hardcoded
 
 describe('combatPanLimit crosses from 0 to positive at a threshold DERIVED from the live geometry', () => {
   it('crossing the derived threshold on the widest row flips the pan rail from hidden to visible', () => {
@@ -464,10 +410,13 @@ describe('NEGATIVE CONTROL: halfExtentX computed from units alone, omitting the 
     let foundHiddenRailCase = false
 
     for (let m = 0; m <= 12; m++) {
-      const t = combatSlots({
-        rowCount: ROW_COUNT,
-        supportCounts: { viewer: Array(ROW_COUNT).fill(m), opponent: Array(ROW_COUNT).fill(0) },
-      }, ROOMY)
+      const t = combatSlots(
+        {
+          rowCount: ROW_COUNT,
+          supportCounts: { viewer: Array(ROW_COUNT).fill(m), opponent: Array(ROW_COUNT).fill(0) },
+        },
+        ROOMY,
+      )
       const unitOnlyHalfExtent = Math.max(
         ...t.slots
           .filter((s) => s.kind === 'frontline' || s.kind === 'support')

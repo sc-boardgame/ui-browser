@@ -1,27 +1,14 @@
 // @vitest-environment jsdom
-/**
- * `<BuildOverlay>` — the M5 technology handoff's OPEN half (iteration 11, M5; doc
- * `.../iteration11/03-resolution-kinds/10-purchaseTechnology.md`).
- *
- * `EventCardOptionsRow.test.tsx` pins that clicking the `overlayTechnology` handoff button bumps
- * `uiStore.buildOverlayOpenRequest`; `BuildingModal.cardFundedTechnology.test.tsx` (§13.19,
- * UNTOUCHED by this milestone) pins that the Technology page renders once the overlay is open and
- * `legal` offers a card-funded purchase. Neither file proves the two halves are actually wired
- * together — that a bump of the request field really does flip `buildStore.open` — which is what
- * this file pins, in mock mode (no live session needed: `useOverlayPage`/
- * `useCardFundedTechnologiesOnOffer` both degrade to `null`/`[]` there regardless, so this is a
- * pure test of the request→open bridge, not of the page it lands on).
- */
+/** `<BuildOverlay>` — the M5 technology handoff's OPEN half. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The same stub `hud/setup/SetupStaging.test.tsx` and `hud/build/BuildingModal.units.test.tsx`
-// carry, for the same reason: once open, this overlay's Inventory tiles each frame a real 3D asset
-// in a mini `<Canvas>`, and `@react-three/fiber`'s `<Canvas>` needs a `ResizeObserver` + WebGL
-// context jsdom does not have — it throws on mount. Nothing this file asserts on lives inside the
-// canvas (`open`, and the plain `.build-modal` DOM), so stubbing it to render nothing is inert here.
+// carry, for the same reason: once open, this overlay's Inventory tiles each frame a real 3D
+// asset in a mini `<Canvas>`, and `@react-three/fiber`'s `<Canvas>` needs a `ResizeObserver` +
+// WebGL context jsdom does not have — it throws on mount.
 vi.mock('@react-three/fiber', () => ({
   Canvas: () => null,
   useFrame: () => {},

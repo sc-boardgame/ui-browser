@@ -14,10 +14,10 @@ function makeTarget(over: Partial<DropTarget> & { id: string }): DropTarget {
   }
 }
 
-// [Iteration 7, Stream 0, doc 03 §2] `resolveSceneDropTarget` is `buildDrop.ts`'s
-// `findBuildDropTarget`'s `requireAccepts: true` branch, extracted and generalized over its
-// payload. These cases pin the search itself; `buildDrop.test.ts`'s `handleBuildUnitDrop` suite
-// (unmodified) is the proof the extraction didn't change `handleBuildUnitDrop`'s own behaviour.
+// `resolveSceneDropTarget` is `buildDrop.ts`'s `findBuildDropTarget`'s `requireAccepts: true`
+// branch, extracted and generalized over its payload. These cases pin the search itself;
+// `buildDrop.test.ts`'s `handleBuildUnitDrop` suite (unmodified) is the proof the extraction
+// didn't change `handleBuildUnitDrop`'s own behaviour.
 describe('resolveSceneDropTarget', () => {
   beforeEach(() => {
     useUiStore.setState({ dropTargets: {} })
@@ -72,18 +72,25 @@ describe('resolveSceneDropTarget', () => {
   it('never resolves a target whose accepts() rejects the payload, even if nearest', () => {
     setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
     useUiStore.getState().registerDropTarget(
-      makeTarget({ id: 'tarsonis#area0', worldAnchor: { x: 0.1, y: 0, z: 0 }, accepts: () => false }),
+      makeTarget({
+        id: 'tarsonis#area0',
+        worldAnchor: { x: 0.1, y: 0, z: 0 },
+        accepts: () => false,
+      }),
     )
-    useUiStore.getState().registerDropTarget(
-      makeTarget({ id: 'tarsonis#area1', worldAnchor: { x: 0.5, y: 0, z: 0 } }),
-    )
+    useUiStore
+      .getState()
+      .registerDropTarget(makeTarget({ id: 'tarsonis#area1', worldAnchor: { x: 0.5, y: 0, z: 0 } }))
     expect(resolveSceneDropTarget(payload, 10, 20)?.target.id).toBe('tarsonis#area1')
   })
 
   it('returns null when every target is out of range', () => {
     setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
     useUiStore.getState().registerDropTarget(
-      makeTarget({ id: 'tarsonis#area0', worldAnchor: { x: SCENE_DROP_RADIUS * 10, y: 0, z: 0 } }),
+      makeTarget({
+        id: 'tarsonis#area0',
+        worldAnchor: { x: SCENE_DROP_RADIUS * 10, y: 0, z: 0 },
+      }),
     )
     expect(resolveSceneDropTarget(payload, 10, 20)).toBeNull()
   })
@@ -94,15 +101,13 @@ describe('resolveSceneDropTarget', () => {
   })
 
   it('passes the CALLER-supplied payload through to accepts(), not a hard-coded buildUnit one', () => {
-    // The whole point of the extraction (doc 03 §2): `findBuildDropTarget` used to build its OWN
-    // `{kind: 'buildUnit', id: unitDefId}` payload internally; this function takes whatever
-    // payload the caller's own drag carries — proven here with a DIFFERENT existing `DragKind`
-    // ('routeMarker'), not the one every other case in this file happens to use.
     setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
     const accepts = vi.fn((p: { kind: string; id: string }) => p.kind === 'routeMarker')
-    useUiStore.getState().registerDropTarget(
-      makeTarget({ id: 'route-tarsonis-braken', worldAnchor: { x: 0, y: 0, z: 0 }, accepts }),
-    )
+    useUiStore
+      .getState()
+      .registerDropTarget(
+        makeTarget({ id: 'route-tarsonis-braken', worldAnchor: { x: 0, y: 0, z: 0 }, accepts }),
+      )
     const routePayload = { kind: 'routeMarker' as const, id: 'tr-raynor-0' }
     expect(resolveSceneDropTarget(routePayload, 10, 20)?.target.id).toBe('route-tarsonis-braken')
     expect(accepts).toHaveBeenCalledWith(routePayload)
@@ -111,7 +116,11 @@ describe('resolveSceneDropTarget', () => {
   it('resolves a non-area (route/z-axis) target too, leaving uiPlanetId/areaIndex undefined', () => {
     setLiveCameraController({ groundHitFromClient: () => ({ x: 0, z: 0 }) })
     useUiStore.getState().registerDropTarget(
-      makeTarget({ id: 'route-tarsonis-braken', routeId: 'route-tarsonis-braken', worldAnchor: { x: 0, y: 0, z: 0 } }),
+      makeTarget({
+        id: 'route-tarsonis-braken',
+        routeId: 'route-tarsonis-braken',
+        worldAnchor: { x: 0, y: 0, z: 0 },
+      }),
     )
     const hit = resolveSceneDropTarget(payload, 10, 20)
     expect(hit?.target.id).toBe('route-tarsonis-braken')

@@ -1,21 +1,10 @@
 /**
- * liveStore — the zustand slice for what the map-command BRIDGE (Stream C) needs that `gameStore`
- * must not carry (`gameStore` stays exactly `PlayerView`-shaped — hookup Phase 3, doc 02 §2.5).
- * Holds the last projected WIRE view (frame stack, raw ids — for reading server state the UI
- * shape doesn't expose), the `ProjectionIndex` (group→`UnitId[]`, route maps, planet ids — Stream
- * A's lookup tables), and a coalesced legal-command cache (so map affordances get legality
- * without a per-gesture fetch, the same staleness discipline `DoMenu` already uses for its own
- * separate cache — unifying the two is a cheap later cleanup, deliberately not done here).
- *
- * THIS SHAPE IS FROZEN for Stream C in the same spirit `consoleStore`'s shape is frozen for
- * Streams C/D: additive fields only, nothing reshaped. Narrow-selector convention applies here
- * too — `useLiveStore(s => s.legal)`, never destructure the whole store.
- *
- * Populated by `SessionEngineClient.getView()` (`setProjection`, on every fetch) and
- * `src/live/liveWiring.ts` (`setProjection` on every re-seed, `setLegal`/`invalidateLegal` on every
- * legal-cache decision — the rule itself is the pure `src/live/legalCache.ts`). `clear()` is for
- * live-mode exit / a fresh `connect()` — nothing calls it yet (Stream C wires that up once the
- * bridge exists to consume/discard this state).
+ * liveStore — the zustand slice for what the map-command BRIDGE needs that `gameStore` must not
+ * carry. Holds the last projected WIRE view (frame stack, raw ids — for reading server state the
+ * UI shape doesn't expose), the `ProjectionIndex`, and a coalesced legal-command cache (so map
+ * affordances get legality without a per-gesture fetch, the same staleness discipline `DoMenu`
+ * already uses for its own separate cache — unifying the two is a cheap later cleanup,
+ * deliberately not done here).
  */
 import { create } from 'zustand'
 import type { Command, PlayerView as WirePlayerView } from 'sc-console/core'
@@ -25,8 +14,10 @@ export interface LiveStore {
   /** The last projected wire `PlayerView` (raw ids, full frame stack) — null until the first
    *  projection lands. */
   wireView: WirePlayerView | null
-  /** The lookup tables Stream A's projection derives alongside the UI view — null until the
-   *  first projection lands. */
+  /**
+   * The lookup tables Stream A's projection derives alongside the UI view — null until the first
+   * projection lands.
+   */
   index: ProjectionIndex | null
   /** The active seat's current legal commands (core wire type) — null until first fetched. */
   legal: Command[] | null
@@ -35,9 +26,7 @@ export interface LiveStore {
   /**
    * The seat `legal` was fetched AS — `null` when nothing usable is cached. `legal-commands` is
    * per-seat redacted, so a sequence number alone can never say whether the cached set is still
-   * the right answer: a hotseat switch replaces the answer without moving a seq. See
-   * `src/live/legalCache.ts` for the live defect this closes (map affordances silently frozen on
-   * the previous seat's set while the console panel showed the truth).
+   * the right answer: a hotseat switch replaces the answer without moving a seq.
    */
   legalSeat: string | null
 

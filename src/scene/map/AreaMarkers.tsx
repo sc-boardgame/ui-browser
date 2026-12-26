@@ -1,19 +1,20 @@
 /**
- * Per-area marker anchors + per-area drop targets for one planet (02 §2.3). A planet is
- * subdivided into `areaCount` areas (the dividers are baked into the JPG art — we don't
- * draw them); this renders a subtle anchor ring at each area's centroid and registers ONE
- * drop target per area (replacing the old single 'planet' target). Units live in exactly
- * one area (see UnitGroupTokens) — there is no general on-planet anchor anymore.
+ * Per-area marker anchors + per-area drop targets for one planet. Units live in exactly one area
+ * (see UnitGroupTokens) — there is no general on-planet anchor anymore.
  *
- * Child of <Planet>: positions are planet-local, so the parent group's world position +
- * rotationY carry them. The registered drop-target `worldAnchor`, however, must be in WORLD
- * space, so it applies the same rotationY + world offset here.
+ * The registered drop-target `worldAnchor`, however, must be in WORLD space, so it applies the
+ * same rotationY + world offset here.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { PlanetId } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
-import { TOKEN_Y, AREA_ANCHOR_RADIUS, DROP_HIGHLIGHT_COLOR, SNAP_ANCHOR_COLOR } from '../sceneConstants'
+import {
+  TOKEN_Y,
+  AREA_ANCHOR_RADIUS,
+  DROP_HIGHLIGHT_COLOR,
+  SNAP_ANCHOR_COLOR,
+} from '../sceneConstants'
 import { useRegisterDropTarget } from '../dnd/registry'
 import type { DropTarget, DragPayload } from '../dnd/types'
 import type { AreaSnap } from './areas'
@@ -80,39 +81,26 @@ function AreaDropTarget({
   // `accepts`/`onDrop` below stay live-aware at call time (no re-registration needed on a live
   // toggle).
   const live = useIsLiveMode()
-  // M4 (doc 03 §3.5 / doc 04 §4.1): highlights only while a live BuildUnit DOM->scene drag is in
-  // progress AND this area is a legal destination for the dragged unit type — independent of the
-  // scene-native `useUiStore.drag`/`highlightId` machinery (a DOM drag never touches that store).
   const buildHighlight = useBuildDropHighlight(planetId, area.index)
-  // [Iter. 6, A3] The unit-drag sibling: highlights every area the CURRENTLY DRAGGED unit
-  // (`drag.memberIndex`) may legally enter, the moment it is picked up — not just the one area
-  // under the cursor. `buildHighlight` and `unitHighlight` can never both be true at once (a DOM
-  // build drag and a scene unit drag are mutually exclusive gestures), so sharing
-  // DROP_HIGHLIGHT_COLOR between them below is safe.
+  // The unit-drag sibling: highlights every area the CURRENTLY DRAGGED unit (`drag.memberIndex`)
+  // may legally enter, the moment it is picked up — not just the one area under the cursor.
   const unitHighlight = useUnitDropHighlight(planetId, area.index)
-  // [Iteration 7, Stream B, doc 03 §6 step 3] The third sibling: every area that currently has a
-  // legal `PlaceBase` lights up the moment the Setup staging area's base token is picked up. Like
-  // the two above it is legal-driven only, and like them it can never be true at the same time as
-  // either (a Setup staging drag, a DOM build drag and a scene unit drag are mutually exclusive
-  // gestures), so all three keep sharing `DROP_HIGHLIGHT_COLOR`.
+  // The third sibling: every area that currently has a legal `PlaceBase` lights up the moment
+  // the Setup staging area's base token is picked up.
   const setupBaseHighlight = useSetupBaseDropHighlight(planetId, area.index)
-  // [Iteration 7, Stream C, doc 05 §4] The Setup starting-forces unit-drag sibling — highlights
-  // while a DOM drag out of `SetupStaging.tsx` is over a legal area for the dragged roster index.
-  // Mutually exclusive with the other three (a Setup DOM drag, a build-tile DOM drag, and a scene
-  // unit drag can never be in progress at the same time), so sharing DROP_HIGHLIGHT_COLOR is safe.
+  // The Setup starting-forces unit-drag sibling — highlights while a DOM drag out of
+  // `SetupStaging.tsx` is over a legal area for the dragged roster index. Mutually exclusive
+  // with the other three (a Setup DOM drag, a build-tile DOM drag, and a scene unit drag can
+  // never be in progress at the same time), so sharing DROP_HIGHLIGHT_COLOR is safe.
   const setupUnitHighlight = useSetupUnitDropHighlight(planetId, area.index)
-  // [Iteration 11, M7, doc `.../iteration11/03-resolution-kinds/01-gainUnits.md`] The fifth
-  // sibling: every area the engine is currently offering as a destination for the Event-card unit
-  // gift being dragged out of `hud/event/EventCardStaging.tsx`. Mutually exclusive with the other
-  // four (an event-card staging drag, a Setup DOM drag, a build-tile DOM drag and a scene unit drag
-  // can never run at once), so it keeps sharing DROP_HIGHLIGHT_COLOR for the same reason they do.
+  // The fifth sibling: every area the engine is currently offering as a destination for the
+  // Event-card unit gift being dragged out of `hud/event/EventCardStaging.tsx`.
   const grantedUnitHighlight = useGrantedUnitDropHighlight(planetId, area.index)
   const heldUnitsHighlight = useHeldUnitsDropHighlight(planetId, area.index)
-  // [sc-boardgame/ui-browser#100] Every area the engine offers for the installation token the viewer
-  // owes (`PlaceInstallation`). Lit for as long as the placement is owed, not only mid-drag, so the
-  // player sees the legal areas before grabbing the staging tile — and can tap one instead.
-  // Exclusive with the others (an owed installation blocks every other action of its seat), so it
-  // shares DROP_HIGHLIGHT_COLOR like they do.
+  // [sc-boardgame/ui-browser#100] Every area the engine offers for the installation token the
+  // viewer owes (`PlaceInstallation`). Lit for as long as the placement is owed, not only
+  // mid-drag, so the player sees the legal areas before grabbing the staging tile — and can tap
+  // one instead.
   const installationHighlight = useInstallationDropHighlight(planetId, area.index)
   const heroHighlight = useHeroDropHighlight(planetId, area.index)
   // Its sibling, same rule: every area the engine offers for an owed Tactical Mastery
@@ -124,14 +112,10 @@ function AreaDropTarget({
   // open (units are dragged there; its guard token goes there by itself).
   const defendOrderHighlight = useDefendOrderDropHighlight(planetId, area.index)
   const defendedAreaHighlight = useDefendedAreaHighlight(planetId, area.index)
-  // [Iteration 12, M2, doc `.../iteration12/02-architecture.md` §2.1] The sixth sibling: this area
-  // is a live target of the currently-selected event card (Refinery Bombardement, Rich Vein).
-  // Legal-driven only, through the SAME presence check `onAreaClick` below re-reads to decide
-  // whether to accept a click (hookup guide §5.2's one-function property) — no capacity, ownership
-  // or limit rule is restated here. Mutually exclusive with the other five (an event-card area
-  // target is only ever live during Regrouping's PLAY_EVENT_CARDS step, never alongside a build
-  // drag, a unit drag or a Setup drag), so it keeps sharing DROP_HIGHLIGHT_COLOR for the same reason
-  // they do.
+  // The sixth sibling: this area is a live target of the currently-selected event card (Refinery
+  // Bombardement, Rich Vein). Legal-driven only, through the SAME presence check `onAreaClick`
+  // below re-reads to decide whether to accept a click — no capacity, ownership or limit rule is
+  // restated here.
   const eventCardHighlight = useEventCardAreaTargetHighlight(planetId, area.index)
   const highlight =
     buildHighlight ||
@@ -152,41 +136,23 @@ function AreaDropTarget({
       id: `${planetId}#area${area.index}`,
       kind: 'planet',
       worldAnchor: new THREE.Vector3(anchor.x, TOKEN_Y, anchor.z),
-      // [Iteration 4, item 5] Descriptive destination fields — `live/buildDrop.ts`'s placement
-      // resolver reports (planet, area) from these rather than parsing `id` above.
+      // Descriptive destination fields — `live/buildDrop.ts`'s placement resolver reports
+      // (planet, area) from these rather than parsing `id` above.
       planetId,
       areaIndex: area.index,
-      // Live mode: only areas the bridge has a legal Move/Transport/Recall (or, for a 'base' scene
-      // drag, a legal LiftBase — Iteration 6, Stream C, doc 04 §3) accept (highlight); mock: any
-      // unitGroup, byte-identical to before. Read synchronously from the cached legal set — never
-      // a fetch in the hot path.
-      //
-      // [Iteration 14, M2 — docs/agents/tasks/iteration14/06-milestones.md M2 done-when #3] The
-      // `if (p.kind === 'buildUnit') ...` branch that used to open this chain is deleted: its only
-      // producer was `live/buildDrop.ts`'s `handleBuildUnitDrop`, which had exactly one caller
-      // (`BuildableUnits.tsx`'s tile drag), and both are gone. Nothing else ever constructs a
-      // `{ kind: 'buildUnit' }` payload (verified by grep across `src/**`), so this branch was
-      // provably unreachable dead code, not merely unused — `stagingDragHandover.test.tsx` was
-      // checked first and does not reach `AreaMarkers` at all (it asserts against
-      // `placementStore`/`buildDragStore` state only, never renders this component), which is what
-      // sent the search to a repo-wide grep in the first place. The `'buildUnit'` `DragKind`
-      // itself stays (`scene/dnd/types.ts`, `state/uiStore.ts`) — only its two dead consumers here
-      // are removed.
+      // Read synchronously from the cached legal set — never a fetch in the hot path.
       accepts: (p: DragPayload) => {
         if (p.kind === 'base') return liveAcceptsLiftBaseDrop(planetId, area.index)
-        // [Iteration 7, Stream B, doc 03 §6.1] The Setup base token, dragged out of the staging
-        // area onto an area of the planet its pending decision names. Additive: the pre-existing
-        // area CLICK path (`onAreaClick` below) is untouched and still submits the same command.
+        // The Setup base token, dragged out of the staging area onto an area of the planet its
+        // pending decision names. Additive: the pre-existing area CLICK path is untouched and
+        // still submits the same command.
         if (p.kind === 'setupBase') return liveAcceptsSetupBaseDrop(planetId, area.index)
-        // [Iteration 7, Stream C, doc 05 §4] A starting-forces roster unit — `p.id` is the roster
-        // index as a plain string (`SetupStaging.tsx`'s own chip-building comment explains why).
-        if (p.kind === 'setupUnit') return liveAcceptsSetupUnitDrop(Number(p.id), planetId, area.index)
-        // [Iteration 11, M7, doc `.../iteration11/03-resolution-kinds/01-gainUnits.md`] An Event
-        // card's unit gift. `p.id` is the opaque `"<uiCardId>:<optionIndex>"` token
-        // `liveGestures.grantedUnitDropId` mints (the same "encode it into `id`" convention
-        // `'setupUnit'` uses above). The answer is a `legal` presence check and nothing else — no
-        // capacity, ownership or per-card limit is applied on this side of the wire; every area the
-        // engine did not offer simply refuses through this ordinary path.
+        // A starting-forces roster unit — `p.id` is the roster index as a plain string
+        // (`SetupStaging.tsx`'s own chip-building comment explains why).
+        if (p.kind === 'setupUnit')
+          return liveAcceptsSetupUnitDrop(Number(p.id), planetId, area.index)
+        // An Event card's unit gift. `p.id` is the opaque `"<uiCardId>:<optionIndex>"` token
+        // `liveGestures.grantedUnitDropId` mints.
         if (p.kind === 'grantedUnit') return liveAcceptsGrantedUnitDrop(p.id, planetId, area.index)
         // A Leadership card's held stack (in-play panel); `id` is the card's `leadershipCardKey`.
         if (p.kind === 'heldUnits') return liveAcceptsHeldUnitsDrop(p.id, planetId, area.index)
@@ -194,16 +160,17 @@ function AreaDropTarget({
         if (p.kind === 'installation') return liveAcceptsInstallationDrop(planetId, area.index)
         // The pending hero (hero staging tile) — `PlaceHero`/`RespawnHero` into this area.
         if (p.kind === 'hero') return liveAcceptsHeroDrop(planetId, area.index)
-        if (p.kind === 'conquestPointToken') return liveAcceptsConquestPointTokenDrop(planetId, area.index)
+        if (p.kind === 'conquestPointToken')
+          return liveAcceptsConquestPointTokenDrop(planetId, area.index)
         // The Defend token (`UseDefendOrder`).
         if (p.kind === 'defendOrder') return liveAcceptsDefendOrderDrop(planetId, area.index)
         return liveAcceptsUnitDrop(p, planetId, area.index)
       },
       onDrop: (p: DragPayload) => {
         if (p.kind === 'setupUnit') {
-          // [Iteration 7, Stream C, doc 05 §1] Local composition only — NO command is submitted on
-          // this drop (`startingForcesStore.assign`); the one submit is the Commands-bar Confirm
-          // row (`liveGestures.submitStartingForces`). `liveModeActive()` here is belt-and-braces —
+          // Local composition only — NO command is submitted on this drop
+          // (`startingForcesStore.assign`); the one submit is the Commands-bar Confirm row
+          // (`liveGestures.submitStartingForces`). `liveModeActive` here is belt-and-braces —
           // this payload kind is only ever produced by a live-only DOM drag.
           if (liveModeActive()) commitSetupUnitDrop(Number(p.id), planetId, area.index)
           return
@@ -222,10 +189,10 @@ function AreaDropTarget({
           return
         }
         if (p.kind === 'grantedUnit') {
-          // [Iteration 11, M7] ONE `PlayEventCard` for the whole branch — a unit gift lands in one
-          // area atomically, so this drop IS the answer (no composition, no Confirm row). Same
-          // belt-and-braces `liveModeActive()` gate as its four siblings above: the event-card
-          // staging area renders only in live mode, so this payload can never reach a mock board.
+          // ONE `PlayEventCard` for the whole branch — a unit gift lands in one area atomically,
+          // so this drop IS the answer (no composition, no Confirm row). Same belt-and-braces
+          // `liveModeActive` gate as its four siblings above: the event-card staging area
+          // renders only in live mode, so this payload can never reach a mock board.
           if (liveModeActive()) submitGrantedUnitDrop(p.id, planetId, area.index)
           return
         }
@@ -251,18 +218,12 @@ function AreaDropTarget({
         }
         if (liveModeActive()) {
           // Live: submit MoveUnit/TransportUnit (or open the chooser for multi-route). No
-          // optimistic mutation — the ~1-RTT re-seed moves the token (doc 03 §3.3).
+          // optimistic mutation — the ~1-RTT re-seed moves the token.
           submitUnitDrop(p, planetId, area.index)
           return
         }
-        // Mock (prototype): optimistic local move into THIS area of this planet.
-        // [Free-drop] When the release carried a real ground position, convert it from
-        // world space into THIS planet's local frame — `areas.ts`'s `worldToPlanetLocal`, the
-        // exact inverse of the `planetLocalToWorld` transform `target.worldAnchor` applies
-        // above (Iteration 4 extracted it there so `PendingUnitTokens` shares one copy) — and
-        // pass it through as the group's new drop-point anchor; a drag with no ground position
-        // (shouldn't normally happen) falls back to the old re-center-on-area behavior.
-        // TODO: reconcile with server events.
+        // Mock (prototype): optimistic local move into THIS area of this planet. TODO: reconcile
+        // with server events.
         if (p.from) {
           const dropLocal = p.groundPos
             ? worldToPlanetLocal(p.groundPos, { x: world.x, z: world.z }, rotationY)
@@ -274,16 +235,10 @@ function AreaDropTarget({
   }, [planetId, area.index, area.local, world.x, world.z, rotationY, moveUnitGroup])
   useRegisterDropTarget(target)
 
-  // [Iteration 12, M2] H4/H-N1: pointerdown must ALSO stop propagation whenever this area is a
-  // live event-card target, or `Planet.tsx`'s ancestor pointerdown/pointerup click-to-focus gesture
-  // can still arm off the same press even though `onAreaClick` below would then correctly swallow
-  // the click itself. Gated on `eventCardHighlight` — the SAME per-render snapshot of the one
-  // presence check driving the ring color above — rather than unconditional, so the pre-existing
-  // Setup click-to-focus interplay on this mesh is untouched whenever no event-card target is
-  // active. Copied from `RetreatDestinationMarkers.tsx`'s own H-N1 section — that file is now
-  // DELETED (the retreat's in-combat destination pick was removed; retreating is map drag-and-drop
-  // only), but the identical section survives verbatim in `CloakWithdrawalDestinationMarkers.tsx`,
-  // which was itself built by copying it. Read it there.
+  // Gated on `eventCardHighlight` — the SAME per-render snapshot of the one presence check
+  // driving the ring color above — rather than unconditional, so the pre-existing Setup
+  // click-to-focus interplay on this mesh is untouched whenever no event-card target is active.
+  // Read it there.
   const onAreaPointerDown = (e: ThreeEvent<PointerEvent>) => {
     // [#100] Same reason for a lit installation area: the tap below is the placement, so the planet's
     // own press-to-click gesture must not also arm off it.
@@ -295,11 +250,8 @@ function AreaDropTarget({
   // Live-mode Setup: clicking an area anchor submits the matching PlaceBase (chooser offers
   // Decline where legal). Attached only in live mode, so mock is untouched.
   //
-  // [Iteration 12, M2] H4/H-N1: an event-card area target is checked FIRST and, on a match, stops
-  // propagation before Setup's own `handleSetupAreaClick` gets a look — mirroring that function's
-  // own boolean "did I consume this click" convention (`liveGestures.ts`) so a click this branch
-  // declines falls through unchanged. `handleEventCardAreaClick` reads `legal` synchronously at
-  // call time (hazard H7), never off `eventCardHighlight`'s stale render-time snapshot.
+  // `handleEventCardAreaClick` reads `legal` synchronously at call time, never off
+  // `eventCardHighlight`'s stale render-time snapshot.
   const onAreaClick = (e: ThreeEvent<PointerEvent>) => {
     if (handleEventCardAreaClick(planetId, area.index)) {
       e.stopPropagation()
@@ -321,7 +273,12 @@ function AreaDropTarget({
       e.stopPropagation()
       return
     }
-    if (handleSetupAreaClick(planetId, area.index, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })) {
+    if (
+      handleSetupAreaClick(planetId, area.index, {
+        x: e.nativeEvent.clientX,
+        y: e.nativeEvent.clientY,
+      })
+    ) {
       e.stopPropagation()
     }
   }

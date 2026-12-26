@@ -1,18 +1,10 @@
 /**
- * ConfirmSend — the leaf confirmation + submit screen (hookup Phase 2, Stream D — 04 §4.2), the
- * React re-expression of the terminal's `confirmAndSend`. Shows `labelCommand` + the exact
- * `toWireJson` (via `wireForDisplay`, a masking hook currently a no-op identity function — engine
- * commit bf6039b removed the one wire value it used to mask, `RevealOrder`'s face-down `order` id;
- * see `sc-console`'s `serialize.ts` for the full history), offers
- * Send / Edit (only when the spec declares editable aspects) / Back, and drives the pure submit
- * classification (`runSubmit`):
- *  - accepted   → ✓ and return to the menu (events narrate via the EventFeed — never re-printed here)
- *  - rejected + editable → the 3-line rejection sticks above the confirm screen; the user edits & retries
- *  - rejected + non-editable → return to the menu with the rejection as a one-shot sticky notice
- *  - ApiVersionError → a blocking fatal banner; any other transport throw → a one-shot notice
- *
- * A collapsed-leaf (`autoEdit`) opens its editor FIRST as the selection step; backing out of that
- * initial editor backs out of the whole leaf.
+ * ConfirmSend — the leaf confirmation + submit screen, the React re-expression of the terminal's
+ * `confirmAndSend`.
+ * - rejected + editable → the 3-line rejection sticks above the confirm screen; the user edits &
+ *   retries
+ * - rejected + non-editable → return to the menu with the rejection as a one-shot sticky notice
+ * - ApiVersionError → a blocking fatal banner; any other transport throw → a one-shot notice
  */
 import { useState } from 'react'
 import { labelCommand, toWireJson, wireForDisplay } from 'sc-console/core'
@@ -33,10 +25,11 @@ interface ConfirmSendProps {
   /** True for a collapsed-count leaf: open the editor before any confirm screen. */
   autoEdit: boolean
   view: PlayerView | undefined
-  /** The full legal-commands list `DoMenu` already fetched to build the menu tree — threaded down
-   *  for `ResolutionEditor`'s exclusive use (see `editorTypes.ts`'s `EditorProps.candidates`
-   *  header comment for why). `undefined` on the mailbox-sourced confirm path, which never carries
-   *  a `PlayEventCard` this iteration (doc 05 §5: no map affordance plays an Event card). */
+  /**
+   * The full legal-commands list `DoMenu` already fetched to build the menu tree — threaded down
+   * for `ResolutionEditor`'s exclusive use. `undefined` on the mailbox-sourced confirm path,
+   * which never carries a `PlayEventCard` this iteration.
+   */
   candidates?: Command[]
   /** Return to the menu after a successful send. */
   onSent: () => void
@@ -63,7 +56,14 @@ function editorFor(aspect: EditableAspect, props: EditorProps) {
   }
 }
 
-export function ConfirmSend({ command, autoEdit, view, candidates, onSent, onBack }: ConfirmSendProps) {
+export function ConfirmSend({
+  command,
+  autoEdit,
+  view,
+  candidates,
+  onSent,
+  onBack,
+}: ConfirmSendProps) {
   const { session } = useConsole()
   const catalog = session.catalog
   const editable = editableAspects(command)
@@ -81,9 +81,6 @@ export function ConfirmSend({ command, autoEdit, view, candidates, onSent, onBac
   const labelCtx: LabelCtx = {
     catalog,
     routes: view?.state.routes.map((r) => r.value),
-    // Without this, a unit's label on the confirm screen loses its `a<N>` area suffix — see
-    // `DoMenu.tsx`'s `fetchAndBuild` for the sibling fix and
-    // docs/agents/tasks/iteration5/label-verification.md.
     view,
   }
   const fmtCtx: FmtCtx = { viewer: session.activeSeat, catalog }

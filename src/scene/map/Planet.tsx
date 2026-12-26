@@ -1,30 +1,12 @@
 /**
- * One planet: the World*.obj variant (selected by `directions`) with the planet marker
- * textured onto its top face, plus attachment tokens. The planet's NAME is baked into the
- * JPG art (iteration 2), so there is no client-drawn label — `name` is kept only for the
- * three-object name / cursor affordance. Handles planet-click -> order placement (§3.5); the old
- * click-to-focus-camera behavior was removed — it overlapped with click-to-place-order. Camera
- * focus infrastructure (`uiStore.focusTarget`/`CameraRig`) stays in place for other triggers.
- *
- * Iteration 2 (02): the face is subdivided into `areaCount` areas (dividers baked into the
- * art); we render a marker anchor per area and register ONE drop target PER AREA (replacing
- * the old single 'planet' target). Order markers pile on the lower-left hexagon. The old
- * ConquestChip is gone.
- *
- * [Live-testing bug fix] The old z-axis half-disc marker render path (`<ZAxisMarker>`, driven by
- * the deprecated `PlanetState.zAxisStubs`) is REMOVED entirely — it rendered on every printed
- * connector with no route yet, which during live Setup planet placement meant a marker on every
- * still-open connector (semantically wrong: a dangling "not yet connected" stub is not the same
- * thing as a real z-axis route). `zAxisStubs` stays in the type (deprecated) but nothing reads it
- * here anymore. See docs/design/ui-design/10-known-limitations.md.
+ * One planet: the World*.obj variant (selected by `directions`) with the planet marker textured
+ * onto its top face, plus attachment tokens. The planet's NAME is baked into the JPG art, so
+ * there is no client-drawn label — `name` is kept only for the three-object name / cursor
+ * affordance.
  *
  * A REAL z-axis route marker render path replaces it: `<ZAxisMarkers>`, driven by the newer
  * `PlanetState.zAxisRouteMarkers` (one entry per genuine z-axis route connector this planet
  * carries, populated only for actual `ZAxisRoute`s — never for a merely-dangling stub).
- *
- * Black-background handling: the model's top-face UVs sample the disc art on the disc and
- * push the image's black corners onto the stub tips / outside the disc (doc 04 §6.1 option
- * 1 — verified against the models). The block sides/stubs get a neutral dark material.
  */
 import { useMemo, useRef, useState } from 'react'
 import { useCursor } from '@react-three/drei'
@@ -79,10 +61,8 @@ export function Planet({
     [allPlanets, planet.id, planet.zAxisRouteMarkers],
   )
   const ownerVisuals = useMemo(() => makeOwnerVisuals(players), [players])
-  // Base marker owner -> leader resolution, per base (see BaseMarker.tsx / baseMarkerOwner.ts
-  // headers). Each base's AREA placement is resolved below, once `areas` exists, from its own
-  // `areaIndex`. [sc-boardgame/ui-browser#32] A planet holds one base per AREA, so this is a list:
-  // rendering only the first is exactly the reported bug.
+  // Base marker owner -> leader resolution, per base. Each base's AREA placement is resolved
+  // below, once `areas` exists, from its own `areaIndex`.
   const baseLeaderSlugs = useMemo(
     () => planet.bases.map((b) => resolveBaseMarkerLeaderSlug(players, b.ownerId)),
     [players, planet.bases],
@@ -98,9 +78,6 @@ export function Planet({
     [planet.areaCount],
   )
 
-  // --- click vs. drag-pan discrimination for planet click-to-place-order ---
-  // Still needed to tell a click (order placement) from a pan/drag; camera-focus-on-click was
-  // removed (it overlapped with click-to-place-order — see liveGestures.ts `handlePlanetClick`).
   const downAt = useRef<{ x: number; y: number } | null>(null)
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return
@@ -130,26 +107,25 @@ export function Planet({
       }}
       onPointerOut={() => setHovered(false)}
     >
-      {/* The planet's own body — model variant + top-face texture + neutral sides. Extracted to
-          `tokens/PlanetModel.tsx` (Iteration 7) so the Setup staging area's planet tile and its
-          carried piece render the SAME object the board does, instead of a flat `<img>`. Model
-          derived from directions (doc 04 §6.1); PlanetMeta.modelOverride is not used by the
-          fixtures — add it in that component later if a specific model is ever pinned. */}
+      {/*
+       * The planet's own body — model variant + top-face texture + neutral sides. Model derived
+       * from directions; PlanetMeta.modelOverride is not used by the fixtures — add it in that
+       * component later if a specific model is ever pinned.
+       */}
       <PlanetModel directions={planet.directions} faceArt={faceArt} modelUrl={planet.modelUrl} />
 
       {/* per-area anchors + per-area drop targets */}
       <AreaMarkers planetId={planet.id} areas={areas} world={world} rotationY={rotationY} />
 
-      {/* the spinning battle marker, one per area with a battle on it (iteration9 doc 03, MK.5) */}
+      {/* the spinning battle marker, one per area with a battle on it */}
       <BattleAreaMarker planetId={planet.id} areas={areas} />
 
-      {/* [Retreat task] `<RetreatDestinationMarkers>` stood here — click-to-retreat highlights,
-          armed by the combat viewport's own "Choose where to retreat" button. Both are deleted:
-          *"Retreating should only be happening via the map (drag and drop)."* A click on a
-          highlighted area was a second way to answer a retreat beside the drag, and it is the drag
-          that stays. The unit-drag path onto an area (`AreaMarkers` below/above + `liveGestures`'
-          `matchRetreatDrop` entry in the unit-drop matcher list) is untouched and is now the only
-          way to retreat. */}
+      {/*
+       * `<RetreatDestinationMarkers>` stood here — click-to-retreat highlights, armed by the
+       * combat viewport's own "Choose where to retreat" button. A click on a highlighted area
+       * was a second way to answer a retreat beside the drag, and it is the drag that stays.
+       * The unit-drag path onto an area is untouched and is now the only way to retreat.
+       */}
 
       {/* the Step-7 cloak-withdrawal destinations — a DIFFERENT decision with its own independent
           pick flag (see CloakWithdrawalDestinationMarkers.tsx's header for why it never was the
@@ -157,29 +133,32 @@ export function Planet({
           Renders zero nodes in every other frame, the same guarantee `<BattleAreaMarker>` makes. */}
       <CloakWithdrawalDestinationMarkers planetId={planet.id} areas={areas} />
 
-      {/* real z-axis route markers (see this file's header) */}
+      {/* real z-axis route markers */}
       {zAxisMarkers.length > 0 && <ZAxisMarkers markers={zAxisMarkers} />}
 
-      {/* base markers — one per base, each snapped to its OWN area centroid, like a unit token
-          (see BaseMarker.tsx / baseMarkerGeometry.ts). `areaIndex ?? 0` covers mock fixtures with
-          no real area yet; `Math.min(..., areas.length - 1)` defensively clamps a stale/
-          out-of-range index rather than indexing past the current layout's area count.
-          [sc-boardgame/ui-browser#32] Every base renders — this used to draw at most one, so a
-          second player's base on the same planet was simply invisible. */}
+      {/*
+       * base markers — one per base, each snapped to its OWN area centroid, like a unit token
+       * (see BaseMarker.tsx / baseMarkerGeometry.ts). `areaIndex ??
+       */}
       {planet.bases.map((base, i) => {
         const leaderSlug = baseLeaderSlugs[i]
         if (!leaderSlug) return null
         return (
-          // [Iter. 6, Stream F, doc 08 §4.2] Live-mode-only click → the destroy chooser (a plain
-          // click, no drag involved — unlike the unit-token gesture). `e.stopPropagation()` so it
-          // never also reaches the planet-click `PlaceOrder` handler or the camera pan. The click
-          // names THIS base (#32), not just its planet, so the chooser offers the one clicked.
+          // Live-mode-only click → the destroy chooser (a plain click, no drag involved — unlike
+          // the unit-token gesture). `e.stopPropagation` so it never also reaches the
+          // planet-click `PlaceOrder` handler or the camera pan. The click names THIS base
+          // (#32), not just its planet, so the chooser offers the one clicked.
           <group
             key={base.id}
             onClick={
               live
                 ? (e: ThreeEvent<PointerEvent>) => {
-                    if (handleBaseClick(base.id, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })) {
+                    if (
+                      handleBaseClick(base.id, {
+                        x: e.nativeEvent.clientX,
+                        y: e.nativeEvent.clientY,
+                      })
+                    ) {
                       e.stopPropagation()
                     }
                   }
@@ -221,10 +200,10 @@ export function Planet({
         areas={areas}
       />
 
-      {/* depletion markers — one per AREA whose `PlanetArea.depletion` is present and not 'NONE',
-          placed BESIDE that area's base (R-C, doc 03 §3; see `depletionMarkerGeometry.ts`'s own
-          header for the offset). An all-'NONE'/all-absent planet renders zero extra nodes here —
-          the same byte-identical-when-inert guarantee `<BattleAreaMarker>` above documents. */}
+      {/*
+       * depletion markers — one per AREA whose `PlanetArea.depletion` is present and not
+       * 'NONE', placed BESIDE that area's base.
+       */}
       {areas.map((a) => {
         const state = planet.areas[a.index]?.depletion
         return state && state !== 'NONE' ? (
@@ -248,10 +227,12 @@ export function Planet({
           ownerVisuals={ownerVisuals}
         />
       )}
-      {/* [Iteration 4, item 5] Provisionally-placed units: a BuildUnit has been submitted for
-          each and its outcome isn't known yet. Rendered here (not in a top-level layer) so the
-          world→planet-local conversion is free — this group already carries the same `world` +
-          `rotationY` the pending entry's raw world ground hit must be inverted against. */}
+      {/*
+       * Provisionally-placed units: a BuildUnit has been submitted for each and its outcome
+       * isn't known yet. Rendered here (not in a top-level layer) so the world→planet-local
+       * conversion is free — this group already carries the same `world` + `rotationY` the
+       * pending entry's raw world ground hit must be inverted against.
+       */}
       <PendingUnitTokens
         planetId={planet.id}
         world={world}

@@ -8,11 +8,15 @@ const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
 describe('claimsSpecialDiscount', () => {
   it('true only when useSpecialDiscount is exactly true', () => {
-    expect(claimsSpecialDiscount(cmd({ '@type': 'BuildUnit', useSpecialDiscount: true }))).toBe(true)
+    expect(claimsSpecialDiscount(cmd({ '@type': 'BuildUnit', useSpecialDiscount: true }))).toBe(
+      true,
+    )
   })
 
   it('false when useSpecialDiscount is false', () => {
-    expect(claimsSpecialDiscount(cmd({ '@type': 'BuildUnit', useSpecialDiscount: false }))).toBe(false)
+    expect(claimsSpecialDiscount(cmd({ '@type': 'BuildUnit', useSpecialDiscount: false }))).toBe(
+      false,
+    )
   })
 
   it('false when the command has no useSpecialDiscount field at all (e.g. MoveUnit)', () => {
@@ -49,16 +53,12 @@ describe('discountHintLine (sc-boardgame/ui-browser#9)', () => {
   })
 })
 
-// ── PaymentEditor's empty-payment round trip (sc-boardgame/ui-browser#9) ─────────────────────
-//
+// ── PaymentEditor's empty-payment round trip (sc-boardgame/ui-browser#9) ──
 // `PaymentEditor.tsx` seeds its edit state from `createPaymentState(cmd.payment ?? [], options)`
-// and its Confirm button always calls `onConfirm(withPayment(cmd, toWire(state)))` — UNCONDITIONALLY,
-// no length/emptiness check anywhere (verified by reading the component: the Confirm button is
-// disabled by nothing). This exercises the exact PURE core functions the component calls (never a
-// DOM render — this repo has no jsdom/@testing-library dependency) to pin that a genuinely EMPTY
-// canonical payment (the discounted zero-mineral case) round-trips back to an EMPTY wire array,
-// never to a re-suggested nonzero one and never to something that reads as "incomplete."
-describe('PaymentEditor\'s empty-payment round trip (issue #9) — the exact core functions the component calls', () => {
+// and its Confirm button always calls `onConfirm(withPayment(cmd, toWire(state)))` —
+// UNCONDITIONALLY, no length/emptiness check anywhere (verified by reading the component: the
+// Confirm button is disabled by nothing).
+describe("PaymentEditor's empty-payment round trip (issue #9) — the exact core functions the component calls", () => {
   const oneMineralOption: PaymentOption = {
     id: { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 },
     key: 'res-tarsonis-1',
@@ -73,8 +73,12 @@ describe('PaymentEditor\'s empty-payment round trip (issue #9) — the exact cor
     expect(toWire(state)).toEqual(EMPTY_PAYMENT)
   })
 
-  it('the SAME empty round trip holds for a command that explicitly claims the discount (issue #9\'s own shape)', () => {
-    const discounted = cmd({ '@type': 'BuildUnit', useSpecialDiscount: true, payment: EMPTY_PAYMENT })
+  it("the SAME empty round trip holds for a command that explicitly claims the discount (issue #9's own shape)", () => {
+    const discounted = cmd({
+      '@type': 'BuildUnit',
+      useSpecialDiscount: true,
+      payment: EMPTY_PAYMENT,
+    })
     expect(claimsSpecialDiscount(discounted)).toBe(true)
     const state = createPaymentState(
       (discounted as unknown as { payment: typeof EMPTY_PAYMENT }).payment,

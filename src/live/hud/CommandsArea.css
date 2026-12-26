@@ -96,7 +96,14 @@
   border-color: transparent;
   color: var(--on-act);
   border-radius: 0;
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  clip-path: polygon(
+    0 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% 100%,
+    10px 100%,
+    0 calc(100% - 10px)
+  );
 }
 
 .live-commands__row:disabled {
@@ -184,7 +191,10 @@
     right: calc(var(--safe-right) + var(--hud-gap));
     transform: none;
     align-items: flex-end;
-    max-width: calc(100vw - var(--event-card-left) - var(--event-card-w) - var(--safe-right) - var(--hud-gap) - 12px);
+    max-width: calc(
+      100vw - var(--event-card-left) - var(--event-card-w) - var(--safe-right) - var(--hud-gap) -
+        12px
+    );
   }
 
   body:has(.hud-card-enlarged--event-tray) .live-commands__tier {

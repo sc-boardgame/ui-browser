@@ -1,21 +1,11 @@
 /**
- * consumeJoin — the one-shot effect behind the `/join` entry (contracts.md §3.1).
+ * consumeJoin — the one-shot effect behind the `/join` entry.
  *
- * Everything the browser actually touches is a parameter: the path, the fragment, the key/value
- * store and the URL rewriter. That is what lets the whole flow — including "the fragment is gone
- * afterwards" — be asserted in the repo's DOM-free Node test environment, the same way
- * `connectSubmit`/`connectionDiagnosis` are. `bootstrap.ts` is the only place that binds these to
- * the real `location`/`localStorage`/`history`.
- *
- * Three properties this function exists to guarantee:
- *
- * 1. **The fragment is stripped no matter what happens.** The `replaceUrl` call is in a `finally`:
- *    a parse failure, a full `localStorage`, a thrown coercion — none of them may leave a bearer
- *    token sitting in the address bar, in the back-stack, or in whatever the player pastes into a
- *    bug report. This is the single most important line in the module.
- * 2. **Nothing here logs the token.** The success log goes through `redactConnection`; the failure
- *    messages are built from `JoinRejection`, never from the fragment's values.
- * 3. **It runs BEFORE React (and before `consoleStore`) reads storage.** See `bootstrap.ts`.
+ * `bootstrap.ts` is the only place that binds these to the real
+ * `location`/`localStorage`/`history`.
+ * 1. **The fragment is stripped no matter what happens.**
+ * 2. **Nothing here logs the token.**
+ * 3. **It runs BEFORE React (and before `consoleStore`) reads storage.**
  */
 import {
   clearEventTail,
@@ -98,7 +88,11 @@ export function consumeJoin(env: JoinEnvironment): JoinOutcome {
   try {
     const parsed = parseJoinFragmentSet(env.fragment)
     if (!parsed.ok) {
-      return { kind: 'failed', reason: parsed.reason, message: messageFor(parsed.reason, parsed.detail) }
+      return {
+        kind: 'failed',
+        reason: parsed.reason,
+        message: messageFor(parsed.reason, parsed.detail),
+      }
     }
 
     const before = loadConnection(env.store)
@@ -118,7 +112,6 @@ export function consumeJoin(env: JoinEnvironment): JoinOutcome {
       baseUrl: parsed.handoff.baseUrl,
     }
   } finally {
-    // See the header comment: the token leaves the URL even if everything above went wrong.
     env.replaceUrl(landingUrl(env.path))
   }
 }

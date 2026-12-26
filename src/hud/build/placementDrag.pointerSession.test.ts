@@ -29,7 +29,11 @@ import { useGameStore } from '../../state/gameStore'
 import { planetId, unitDefId } from '../../engine/types'
 import type { BuildingTrack, ResourceCardState } from '../../engine/types'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
-import { getPlacementGround, setPlacementGround, usePlacementStore } from '../../state/placementStore'
+import {
+  getPlacementGround,
+  setPlacementGround,
+  usePlacementStore,
+} from '../../state/placementStore'
 import { useUiStore } from '../../state/uiStore'
 import type { DropTarget } from '../../state/uiStore'
 import { useBuildStore } from './buildStore'
@@ -44,7 +48,9 @@ const MARINE_TRACKS: BuildingTrack[] = [
   {
     track: 'FIRST',
     buildingName: 'Barracks',
-    units: [{ unitDefId: unitDefId('marine'), name: 'Marine', cost: { crystal: 2, gas: 0 }, level: 1 }],
+    units: [
+      { unitDefId: unitDefId('marine'), name: 'Marine', cost: { crystal: 2, gas: 0 }, level: 1 },
+    ],
   },
 ]
 
@@ -108,9 +114,19 @@ function armAGenuineRelease(): ReturnType<typeof fakeSession> {
   useUiStore.setState({ dropTargets: {} })
   useUiStore.getState().registerDropTarget(areaTarget())
   useLiveStore.getState().setProjection(buildFrameView(), index())
-  useLiveStore
-    .getState()
-    .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment:NO_PAYMENT })], 1, 'p1')
+  useLiveStore.getState().setLegal(
+    [
+      cmd({
+        '@type': 'BuildUnit',
+        player: 'p1',
+        unit: 'marine',
+        areaIndex: 1,
+        payment: NO_PAYMENT,
+      }),
+    ],
+    1,
+    'p1',
+  )
   useGameStore.setState((s) => ({
     catalog: { ...s.catalog, buildTracks: { ...s.catalog.buildTracks, terran: MARINE_TRACKS } },
     localPlayer: { ...s.localPlayer, resourceCards: CRYSTAL_CARDS },
@@ -184,7 +200,7 @@ describe('cancelPlacementDrag — the shared preamble, and NOTHING else', () => 
     expect(usePlacementStore.getState().pending).toEqual([])
   })
 
-  it('is safe with no drag in flight, mirroring releasePlacementDrag\'s own contract', () => {
+  it("is safe with no drag in flight, mirroring releasePlacementDrag's own contract", () => {
     usePlacementStore.setState({ drag: null, pending: [] })
     expect(() => cancelPlacementDrag()).not.toThrow()
     expect(usePlacementStore.getState().drag).toBeNull()

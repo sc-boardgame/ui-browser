@@ -1,18 +1,12 @@
 /**
  * leadershipChoiceModel — the WHOLE logic of the Stage I Leadership-card choice surface
  * (`SET-BW-075`, `LEAD-BW-020`): `(deck, choosableKeys, roster) -> LeadershipChoiceCardModel[]`.
- * Pure, so `LeadershipSelect.tsx` stays presentation (hookup guide §4.4 — a pure module beats a
- * DOM test). Layers a per-card STATE over `leadershipDeckModel.ts`'s printed facts; the two inputs
- * that decide it arrive already narrowed by `live/**` — `choosableKeys` from
- * `useChoosableLeadershipCards()` (the legal set, keyed), `roster` from `useLeadershipChoice()`.
- *
- * Keeps three facts apart, the same way `factionPickerModel.ts` does for factions:
- *  - **offered** — the server lists a legal `ChooseLeadershipCard` for this card (`choosableKeys`);
- *  - **composed** — a card the server never offers bare because its commit needs a mandatory
- *    resolution (`extraChoice: 'mandatory'`, Storage Facilities). While another of my cards IS
- *    offered (so the roster awaits me and the legal cache is current) it is choosable too, and its
- *    editor (`LeadershipResolutionEditor.tsx`, beside Commit) composes that resolution;
- *  - **committed** — my own committed card, visible to me alone until the whole roster reveals.
+ * Pure, so `LeadershipSelect.tsx` stays presentation.
+ * - **offered** — the server lists a legal `ChooseLeadershipCard` for this card
+ *   (`choosableKeys`);
+ * - **composed** — a card the server never offers bare because its commit needs a mandatory
+ *   resolution (`extraChoice: 'mandatory'`, Storage Facilities).
+ * - **committed** — my own committed card, visible to me alone until the whole roster reveals.
  */
 import type { LeadershipChoiceInfo } from '../../live/setupLeadership'
 import type { LeadershipResolutionDraft } from '../../live/leadershipResolution'
@@ -40,7 +34,8 @@ export interface LeadershipChoiceCardModel extends LeadershipCardModel {
 /** The hints, spelled once so the component and its tests read the SAME strings (the
  *  `setupTurn.ts` `WAITING_FOR_OTHER_PLAYER` convention). */
 export const HINT_TOKEN_SPLIT = 'Split its resource tokens between minerals and gas, then confirm.'
-export const HINT_OPTIONAL_POWERS = 'Its powers are optional. Set them above, or confirm without them.'
+export const HINT_OPTIONAL_POWERS =
+  'Its powers are optional. Set them above, or confirm without them.'
 export const HINT_CHOOSE_TARGET = 'Choose its target above, then confirm.'
 export const HINT_NOT_OFFERED = 'Not offered by the server right now.'
 

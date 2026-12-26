@@ -1,25 +1,4 @@
-/**
- * combatStore.test.ts — Iteration 8 part one, milestone A.2 (doc 07 §3's A.2 row + doc 08 §5.1's
- * H3 mandate); extended in wave 2 by **F.2** (doc 09 §3.4 / doc 10 F.2).
- *
- * What this file proves, each pinned to a specific acceptance line:
- *  - `selectStaging`/`selectHand` return the exact same array reference across two calls against an
- *    unchanged store (H3 — the crash-class defect this milestone is most likely to ship), including
- *    after the wave-2 phase actions run.
- *  - `assignSupport` moving a unit already in another row is ONE store update, not two, asserted
- *    by counting subscriber notifications.
- *  - `assignSupport` re-dropping onto the row a unit is already in is a no-op: ZERO notifications
- *    and the state comes back referentially unchanged.
- *  - `close()` preserves every field but `open`, including the wave-2 phase fields.
- *  - `assignSupport`/`unassignSupport` round-trip, and a unit appears exactly once across
- *    staging + skirmishes at every step (CBT-BG-070's invariant).
- *  - **Wave 2:** `pairSkirmish`/`unpairSkirmish` (front-line placement, one update, displaced-unit
- *    bookkeeping); `placeCombatCard`/`unplaceCombatCard` (card placement, same one-update
- *    discipline); `resolveSkirmish` (idempotent, one row at a time); and the centerpiece —
- *    `confirmPhase()` driven through the full six-turn sequence of doc 09 §1.3's table, asserting
- *    `step`/`awaiting`/`actingBattleSide`/`actingSide` at every stage, including the deliberately
- *    stale `awaiting` doc 09 §1.2 documents.
- */
+/** combatStore.test.ts part one, milestone A.2; extended in wave 2 by **F.2**. */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CardId } from '../engine/types'
 import { COMBAT_STEP6_FIRST_PLACER } from '../hud/combat/combatTypes'
@@ -57,14 +36,8 @@ function emptyCards() {
 
 /**
  * [Wave 2, F.2] A self-consistent battle at the true start of the phased flow —
- * `ESTABLISH_SKIRMISHES`, nothing placed at all (doc 09 §3.2's *"no units or combat cards placed
- * by default"*): every unit sits in staging, both skirmish rows are fully empty (`attackerUnit`/
- * `defenderUnit` both `null`).
- *
- * Viewer is the DEFENDER, the same deliberate D3 stress case `makeBattle()`/`EXAMPLE_BATTLE` use —
- * so the attacker (who acts in 4 of the 6 turns, doc 09 §1.3) is the 'opponent' screen side, and
- * `awaiting` starts at the engine's own stale leftover value, `'DEFENDER'` (doc 09 §1.2), exactly as
- * `EXAMPLE_BATTLE` ships it: a live negative control for any code that reads `awaiting` naively.
+ * `ESTABLISH_SKIRMISHES`, nothing placed at all: every unit sits in staging, both skirmish rows
+ * are fully empty (`attackerUnit`/ `defenderUnit` both `null`).
  */
 function phaseBattle(): CombatState {
   const ATTACKER = 'p1'
@@ -127,7 +100,7 @@ function makeBattle(): CombatState {
     areaIndex: 0,
     attacker: ATTACKER,
     defender: DEFENDER,
-    // Viewer is the defender, matching the real fixture's deliberate choice (README D3).
+    // Viewer is the defender, matching the real fixture's deliberate choice.
     viewer: DEFENDER,
     skirmishes: [
       skirmish('a-front-0', 'd-front-0', ['a-support-0']),
@@ -145,7 +118,7 @@ function makeBattle(): CombatState {
     staging: { viewer: ['d-staging-0', 'd-staging-1'], opponent: [] },
     hands: { viewer: [1 as CardId, 2 as CardId], opponentCount: 3 },
     modules: { viewer: [], opponent: [] },
-    resolvedRows: [], // [Wave 2, W2.0 skeleton] required field; F.2 owns this file
+    resolvedRows: [],
   }
 }
 
@@ -153,9 +126,8 @@ function makeBattle(): CombatState {
  *  or a supportingUnits list — CBT-BG-070's invariant, re-checked after every mutation below. */
 function participationCounts(state: CombatState): Record<string, number> {
   const counts: Record<string, number> = {}
-  // [Wave 2, W2.0 skeleton] `null` is now a legal front-line value (an unpaired row, doc 09 §3.2);
-  // an unpaired slot participates zero times, which is what this invariant already means. F.2 owns
-  // this file and its real phase coverage.
+  // `null` is now a legal front-line value; an unpaired slot participates zero times, which is
+  // what this invariant already means.
   const bump = (id: string | null) => {
     if (id === null) return
     counts[id] = (counts[id] ?? 0) + 1
@@ -217,8 +189,6 @@ describe('openCombat / close', () => {
     const afterClose = useCombatStore.getState()
 
     expect(afterClose.open).toBe(false)
-    // Everything else is byte-identical, not just deep-equal — close() must not even touch these
-    // fields, let alone recompute them.
     expect(afterClose.skirmishes).toBe(beforeClose.skirmishes)
     expect(afterClose.staging).toBe(beforeClose.staging)
     expect(afterClose.units).toBe(beforeClose.units)
@@ -391,7 +361,7 @@ describe('assignSupport / unassignSupport — round trip and the participation i
 })
 
 // ===================================================================================================
-// Wave 2 (doc 09 §3 / doc 10 F.2) — the phase actions
+// Wave 2 — the phase actions
 // ===================================================================================================
 
 describe('pairSkirmish / unpairSkirmish — front-line placement (ESTABLISH_SKIRMISHES)', () => {
@@ -641,9 +611,8 @@ describe('confirmPhase — the full six-turn sequence, driven end to end (doc 09
   it('drives ESTABLISH_SKIRMISHES -> ASSIGN_SUPPORT -> PLACE_COMBAT_CARDS -> RESOLVE_SKIRMISHES, asserting step/awaiting/actingBattleSide/actingSide at every stage', () => {
     useCombatStore.getState().openCombat(phaseBattle())
 
-    // --- Turn 1: ESTABLISH_SKIRMISHES, attacker pairs BOTH sides' front lines. `awaiting` starts
-    // stale at 'DEFENDER' (the engine's own leftover, doc 09 §1.2) -- actingBattleSide must ignore
-    // it and say ATTACKER anyway.
+    // Turn 1: ESTABLISH_SKIRMISHES, attacker pairs BOTH sides' front lines. `awaiting` starts
+    // stale at 'DEFENDER' -- actingBattleSide must ignore it and say ATTACKER anyway.
     let state = useCombatStore.getState()
     expect(state.step).toBe('ESTABLISH_SKIRMISHES')
     expect(state.awaiting).toBe('DEFENDER') // the stale negative control
@@ -672,8 +641,7 @@ describe('confirmPhase — the full six-turn sequence, driven end to end (doc 09
     expect(actingBattleSide(state)).toBe('DEFENDER')
     expect(actingSide(state)).toBe('viewer')
 
-    // --- Turn 3: ASSIGN_SUPPORT, defender assigns his OWN leftover unit (from scratch, not a
-    // "rearrange" — doc 09 §1.3's engine-vs-ask disagreement).
+    // Turn 3: ASSIGN_SUPPORT, defender assigns his OWN leftover unit.
     useCombatStore.getState().assignSupport('d-supp-0', 0)
     useCombatStore.getState().confirmPhase() // ConfirmSupport, defender half, closes the step — :802-805
     state = useCombatStore.getState()
@@ -699,8 +667,8 @@ describe('confirmPhase — the full six-turn sequence, driven end to end (doc 09
     useCombatStore.getState().confirmPhase() // ConfirmCardPlacement, second placer — :1157-1158
     state = useCombatStore.getState()
     expect(state.step).toBe('RESOLVE_SKIRMISHES')
-    // The faithful mirror (doc 09 §1.2/§3.4): the engine emits no BattleSideAwaited on this
-    // transition, so `awaiting` is left exactly as turn 5 set it -- STALE, not tidied to null.
+    // The faithful mirror: the engine emits no BattleSideAwaited on this transition, so
+    // `awaiting` is left exactly as turn 5 set it -- STALE, not tidied to null.
     expect(state.awaiting).toBe('DEFENDER')
     expect(actingBattleSide(state)).toBe('ATTACKER') // NOT 'DEFENDER' -- the stale-awaiting trap
     expect(actingSide(state)).toBe('opponent')
@@ -710,7 +678,7 @@ describe('confirmPhase — the full six-turn sequence, driven end to end (doc 09
     useCombatStore.getState().resolveSkirmish(0)
     state = useCombatStore.getState()
     expect([...state.resolvedRows].sort()).toEqual([0, 1])
-    expect(state.step).toBe('RESOLVE_SKIRMISHES') // resolving never auto-advances (doc 09 §3.5)
+    expect(state.step).toBe('RESOLVE_SKIRMISHES') // resolving never auto-advances
 
     // confirmPhase() here is a no-op -- there is no Confirm command at this step ("out of turn").
     const before = useCombatStore.getState()
@@ -737,7 +705,7 @@ describe('confirmPhase — never moves backwards', () => {
     useCombatStore.getState().openCombat(phaseBattle())
     let lastIndex = stepIndex(useCombatStore.getState().step)
 
-    // 5 real transitions (doc 09 §3.4's table) + 1 no-op call from RESOLVE_SKIRMISHES.
+    // 5 real transitions + 1 no-op call from RESOLVE_SKIRMISHES.
     for (let i = 0; i < 6; i++) {
       useCombatStore.getState().confirmPhase()
       const nextIndex = stepIndex(useCombatStore.getState().step)
@@ -761,7 +729,9 @@ describe('confirmPhase — permits confirming an incomplete phase (D4 as amended
   })
 
   it('ConfirmSupport transitions even with units left in staging', () => {
-    useCombatStore.getState().openCombat({ ...phaseBattle(), step: 'ASSIGN_SUPPORT', awaiting: 'ATTACKER' })
+    useCombatStore
+      .getState()
+      .openCombat({ ...phaseBattle(), step: 'ASSIGN_SUPPORT', awaiting: 'ATTACKER' })
     // a-supp-0 is still in staging.opponent -- supportAssignmentComplete would be false.
     expect(useCombatStore.getState().staging.opponent).toContain('a-supp-0')
 
@@ -788,7 +758,9 @@ describe('H3 — selectStaging referential identity survives the wave-2 phase ac
     useCombatStore.getState().confirmPhase()
     const afterFirstConfirm = useCombatStore.getState()
     // staging is untouched by confirmPhase -- same array, same resolved reference.
-    expect(selectStaging(afterFirstConfirm, 'viewer')).toBe(selectStaging(afterSecondPair, 'viewer'))
+    expect(selectStaging(afterFirstConfirm, 'viewer')).toBe(
+      selectStaging(afterSecondPair, 'viewer'),
+    )
 
     // --- placeCombatCard: move to PLACE_COMBAT_CARDS and place a card ---
     useCombatStore.getState().confirmPhase() // ASSIGN_SUPPORT attacker half

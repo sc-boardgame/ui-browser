@@ -1,42 +1,20 @@
 // @vitest-environment jsdom
 /**
  * The hook-level gate tests for `liveReact.ts` — written by the Iteration-6 test audit, because
- * this module had **no colocated test file at all** while Iteration 6 added nine new hooks to it.
- *
- * ## Why this file exists, and what it is NOT duplicating
- *
- * Every hook in `liveReact.ts` is deliberately thin: a `useIsLiveMode()` gate plus one or two
- * narrow store selectors wrapped around a pure function that is already tested beside its own
- * module (`commandsArea.test.ts`, `technologyCost.test.ts`, `buildStepFlow.test.ts`,
- * `liveGestures.test.ts`, …). This file therefore does **not** re-test any of that logic. It tests
- * the ONE thing living only in the hook — **the mode gate** — which is
- * `docs/agents/tasks/iteration6/README.md` §4's first scope boundary:
- *
- * > *"Mock mode stays byte-identical. Every new behaviour is gated at the gesture entry point
- * > (`liveModeActive()` / `useIsLiveMode()`), never inside `gameStore`."*
- *
- * A gate that has silently stopped gating is exactly the class of defect the README calls out and
- * the class this repo's own history keeps producing: it does not crash, it does not fail a pure
- * test, it just makes mock mode start behaving like live mode — highlighted areas, an overlay page,
- * a populated Commands bar, all against a `legal` list that mock has no business reading. Nothing
- * else in the suite would notice.
- *
- * **Every gate test below is paired with its live-mode counterpart over the SAME store state**, so
- * that "returns the inert value in mock" can never pass vacuously (i.e. because the fixture was
- * empty anyway). The only difference between the two assertions in each pair is `mapLive`.
- *
- * `liveGestures.test.ts`'s `liveAcceptsUnitDrop` block carries a note saying the hook wrapper is
- * "untestable here, this repo has no hook-rendering harness". That was true when M3 landed; it is
- * no longer true — `ConfirmModal.test.tsx`, `CommandsArea.test.tsx` and the `BuildingModal.*`
- * suites all render React against real `jsdom`. This file uses the same `react-dom/client` + `act`
- * approach (no testing-library — not a repo dependency) with a null-rendering probe component.
+ * this module had **no colocated test file at all** while added nine new hooks to it.
  */
 import { BASE_RULESET_BATTLE, BASE_RULESET_EXECUTION } from '../engine/__fixtures__/baseRuleset.js'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Command, PaymentWire, PlayerView as WirePlayerView, ResourceCardId, UnitId } from 'sc-console/core'
+import type {
+  Command,
+  PaymentWire,
+  PlayerView as WirePlayerView,
+  ResourceCardId,
+  UnitId,
+} from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
 import { useUiStore } from '../state/uiStore'
@@ -60,8 +38,6 @@ import {
   useTechnologyCosts,
   useUnitDropHighlight,
 } from './liveReact'
-// [Closing pass — iteration7 audit-flagged test gap] Own import block for the starting-forces
-// lifecycle/confirm hook tests (doc 05 §3/§5). Additive only — nothing above this line is touched.
 import { useStartingForcesConfirm, useStartingForcesLifecycle } from './liveReact'
 import { useStartingForcesStore } from '../state/startingForcesStore'
 import { paymentOf } from 'sc-console/core'
@@ -71,12 +47,10 @@ const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index }
 
 // ── the probe harness ────────────────────────────────────────────────────────────────────────
 
-// [Closing pass] Needed only by the `useStartingForcesLifecycle` describe block below, which is
-// the first test in this file to mutate a store AFTER an initial mount and expect the resulting
-// effect to have run synchronously by the time `act()` returns (every other test in this file
-// only ever mounts fresh). Without this, React can't tell the zustand-subscription-triggered
-// re-render was meant to be flushed inside `act()`'s scope and defers it past the callback,
-// per https://react.dev/warnings/react-dom-test-utils — the documented fix for a custom harness.
+// Needed only by the `useStartingForcesLifecycle` describe block below, which is the first test
+// in this file to mutate a store AFTER an initial mount and expect the resulting effect to have
+// run synchronously by the time `act` returns (every other test in this file only ever mounts
+// fresh).
 declare global {
   // eslint-disable-next-line no-var
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -105,7 +79,9 @@ function renderHook<T>(hook: () => T): { readonly current: T } {
 /** Group `ug-tarsonis-a0-p1` holds two marines — the A1 per-member drag fixture. */
 function twoMarineIndex(): ProjectionIndex {
   return {
-    unitsByGroup: new Map<string, UnitId[]>([['ug-tarsonis-a0-p1', [u('marine', 0), u('marine', 1)]]]),
+    unitsByGroup: new Map<string, UnitId[]>([
+      ['ug-tarsonis-a0-p1', [u('marine', 0), u('marine', 1)]],
+    ]),
     uiRouteByRouteId: new Map(),
     routeIdByUiRoute: new Map(),
     planetIdMap: PLANET_ID_MAPPING,
@@ -165,15 +141,9 @@ afterEach(() => {
   useLiveStore.getState().clear()
 })
 
-// ── useUnitDropHighlight (Iter. 6, A3 — doc 02 §7's named test row) ──────────────────────────
-//
-// doc 02 §7's test bar asks for exactly this row, in this file, by name:
-//   "`useUnitDropHighlight` false in mock, false with no drag, true only for accepting areas"
-// The per-member legal-destination SET and the `movedThisOrder` behaviour are already pinned in
-// `liveGestures.test.ts` against `liveAcceptsUnitDrop`; what is pinned HERE is the wrapper's own
-// three short-circuits, which that function cannot see.
+// ── useUnitDropHighlight ──
 
-describe('useUnitDropHighlight — doc 02 §7\'s named test row', () => {
+describe("useUnitDropHighlight — doc 02 §7's named test row", () => {
   /** marine 0 may move into area 1 and nowhere else; marine 1 is offered nothing at all. */
   const MOVE_MARINE_0_TO_AREA_1 = [
     cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
@@ -191,9 +161,9 @@ describe('useUnitDropHighlight — doc 02 §7\'s named test row', () => {
     expect(renderHook(() => useUnitDropHighlight('tarsonis', 2)).current).toBe(false)
   })
 
-  // The README §4 invariant, at the hook boundary. Identical store state to the `true` case above;
-  // ONLY `mapLive` differs. If the gate is ever removed this flips to `true` and mock mode starts
-  // ring-highlighting areas off a live `legal` list — a plausible-looking screen, not a crash.
+  // Identical store state to the `true` case above; ONLY `mapLive` differs. If the gate is ever
+  // removed this flips to `true` and mock mode starts ring-highlighting areas off a live `legal`
+  // list — a plausible-looking screen, not a crash.
   it('false in MOCK mode on the exact state that highlights in live mode (README §4: mock stays byte-identical)', () => {
     seedLive(MOVE_MARINE_0_TO_AREA_1, NO_FRAME_WIRE, twoMarineIndex())
     beginUnitDrag(0)
@@ -315,11 +285,27 @@ describe('useCommandsAreaEntries — the bar is empty outside live mode (doc 07 
 })
 
 describe('useTechnologiesOnOffer / useTechnologyCosts — the Technology page is live-only (doc 10 §10)', () => {
-  const MINERAL_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
-  const GAS_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 1 }
+  const MINERAL_CARD: ResourceCardId = {
+    '@kind': 'AreaResourceCardId',
+    planet: 'tarsonis',
+    areaIndex: 0,
+  }
+  const GAS_CARD: ResourceCardId = {
+    '@kind': 'AreaResourceCardId',
+    planet: 'tarsonis',
+    areaIndex: 1,
+  }
 
   function resourceCard(id: string, type: 'crystal' | 'gas'): ResourceCardState {
-    return { id, planetId: planetId('tarsonis'), areaIndex: 0, type, value: 0, art: '', workersPlaced: 0 }
+    return {
+      id,
+      planetId: planetId('tarsonis'),
+      areaIndex: 0,
+      type,
+      value: 0,
+      art: '',
+      workersPlaced: 0,
+    }
   }
 
   /** The `technologyCost.test.ts` fixture shape: the index joins ui card ids to wire ids so an
@@ -350,7 +336,10 @@ describe('useTechnologiesOnOffer / useTechnologyCosts — the Technology page is
     useGameStore.setState((s) => ({
       localPlayer: {
         ...s.localPlayer,
-        resourceCards: [resourceCard('res-tarsonis-1', 'crystal'), resourceCard('res-tarsonis-2', 'gas')],
+        resourceCards: [
+          resourceCard('res-tarsonis-1', 'crystal'),
+          resourceCard('res-tarsonis-2', 'gas'),
+        ],
       },
     }))
   })
@@ -365,7 +354,9 @@ describe('useTechnologiesOnOffer / useTechnologyCosts — the Technology page is
 
   it('useTechnologyCosts flattens the same offer to the cost map the Staging modal prices from', () => {
     seedLive([PURCHASE_STIM_PACKS], NO_FRAME_WIRE, payableIndex())
-    expect(renderHook(() => useTechnologyCosts()).current).toEqual({ 'Stim Packs': { crystal: 2, gas: 1 } })
+    expect(renderHook(() => useTechnologyCosts()).current).toEqual({
+      'Stim Packs': { crystal: 2, gas: 1 },
+    })
   })
 
   it('both are empty in mock mode on the identical legal set + index + cards', () => {
@@ -384,7 +375,7 @@ describe('useTechnologiesOnOffer / useTechnologyCosts — the Technology page is
   })
 })
 
-// ── Iteration 7, Stream A: the faction picker (doc 02 §7/§8) ────────────────────────────────
+// ── the faction picker ──
 
 /** A real-shaped `SetupFrame` wire view at `CHOOSE_FACTIONS` — the one frame the picker mounts
  *  for. `pendingBaseDecision`/`pendingZAxisRoutePlacement` are irrelevant to this step but kept
@@ -400,8 +391,8 @@ function chooseFactionsView(): WirePlayerView {
             step: 'CHOOSE_FACTIONS',
             pendingBaseDecision: null,
             pendingZAxisRoutePlacement: [],
-      pendingLeadershipChoice: null,
-      pendingInstallationDecision: null,
+            pendingLeadershipChoice: null,
+            pendingInstallationDecision: null,
           },
         ],
       },
@@ -422,8 +413,8 @@ function placePlanetsView(): WirePlayerView {
             step: 'PLACE_PLANETS_ROUND_1',
             pendingBaseDecision: null,
             pendingZAxisRoutePlacement: [],
-      pendingLeadershipChoice: null,
-      pendingInstallationDecision: null,
+            pendingLeadershipChoice: null,
+            pendingInstallationDecision: null,
           },
         ],
       },
@@ -464,7 +455,7 @@ describe('useChoosableFactions — presence-check per faction, doc 02 §4/§6', 
     expect([...set].sort()).toEqual(['MENGSK', 'RAYNOR'])
   })
 
-  it('is empty when nothing is legal (not this seat\'s turn)', () => {
+  it("is empty when nothing is legal (not this seat's turn)", () => {
     seedLive([], chooseFactionsView(), twoMarineIndex())
     expect(renderHook(() => useChoosableFactions()).current.size).toBe(0)
   })
@@ -491,8 +482,8 @@ function determineFirstPlayerView(): WirePlayerView {
             step: 'DETERMINE_FIRST_PLAYER',
             pendingBaseDecision: null,
             pendingZAxisRoutePlacement: [],
-      pendingLeadershipChoice: null,
-      pendingInstallationDecision: null,
+            pendingLeadershipChoice: null,
+            pendingInstallationDecision: null,
           },
         ],
       },
@@ -504,20 +495,14 @@ describe('useFactionPickerActive — the frame lags the offer on a new game (dec
   const CHOOSE_RAYNOR = cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' })
 
   it('is TRUE at DETERMINE_FIRST_PLAYER when a ChooseFaction is already legal', () => {
-    // The shipped defect: gating on `step === 'CHOOSE_FACTIONS'` alone meant the six cards never
-    // appeared on a brand-new game, so the first move of the whole iteration was unreachable.
     seedLive([CHOOSE_RAYNOR], determineFirstPlayerView(), twoMarineIndex())
     expect(renderHook(() => useFactionPickerActive()).current).toBe(true)
   })
 
-  // [Live-feedback widening] Was FALSE — the residual the FIRST fix (the branch tested just above)
-  // left behind: every seat OTHER than the first-to-act one saw nothing at all while the frame
-  // still read DETERMINE_FIRST_PLAYER, because neither the step check (not yet CHOOSE_FACTIONS)
-  // nor the choosable check (nothing legal for THIS seat) fired. Now TRUE: `useFactionPickerActive`
-  // widens the step check to "at or before CHOOSE_FACTIONS in step order", so every Setup step that
-  // cannot yet have reached the real choice also activates the picker — display-only, decision D1
-  // untouched (`FactionPicker.test.tsx`'s DOM-level test on the same scenario asserts nothing is
-  // clickable here).
+  // Was FALSE — the residual the FIRST fix left behind: every seat OTHER than the first-to-act
+  // one saw nothing at all while the frame still read DETERMINE_FIRST_PLAYER, because neither
+  // the step check (not yet CHOOSE_FACTIONS) nor the choosable check (nothing legal for THIS
+  // seat) fired.
   it('is TRUE at DETERMINE_FIRST_PLAYER even with nothing on offer (display-only; D1 still gates clicks)', () => {
     seedLive([], determineFirstPlayerView(), twoMarineIndex())
     expect(renderHook(() => useFactionPickerActive()).current).toBe(true)
@@ -548,14 +533,12 @@ describe('useFactionPickerActive — the frame lags the offer on a new game (dec
   })
 })
 
-// ── useStartingForcesLifecycle / useStartingForcesConfirm (Iteration 7, Stream C, doc 05 §3/§5) ─
-//
-// [Closing pass — iteration7 integration audit] The audit found these two hooks shipped with zero
-// tests. The auditor exercised them in throwaway scratch tests and found the base-planet gate,
+// ── useStartingForcesLifecycle / useStartingForcesConfirm ──
+// The auditor exercised them in throwaway scratch tests and found the base-planet gate,
 // partial-consistency narrowing, exclude-self and mock-refusal behaviour correct (now pinned in
-// `liveGestures.test.ts`'s own new describe blocks, the wrapper functions these hooks sit beside);
-// this covers the two behaviours that live only in `liveReact.ts` itself: the step-change/
-// phase-exit clear effect, and Confirm's visibility/enablement projection.
+// `liveGestures.test.ts`'s own new describe blocks, the wrapper functions these hooks sit
+// beside); this covers the two behaviours that live only in `liveReact.ts` itself: the
+// step-change/ phase-exit clear effect, and Confirm's visibility/enablement projection.
 
 /** A real-shaped `SetupFrame` at an arbitrary step — the generic sibling of this file's own
  *  `chooseFactionsView`/`placePlanetsView`/`determineFirstPlayerView` helpers above. */
@@ -565,7 +548,12 @@ function setupFrameView(step: string): WirePlayerView {
     state: {
       flow: {
         stack: [
-          { '@kind': 'SetupFrame', step, pendingBaseDecision: null, pendingZAxisRoutePlacement: [] },
+          {
+            '@kind': 'SetupFrame',
+            step,
+            pendingBaseDecision: null,
+            pendingZAxisRoutePlacement: [],
+          },
         ],
       },
     },
@@ -607,9 +595,6 @@ describe('useStartingForcesLifecycle — clear-on-step-change, phase-exit, and s
   })
 
   it('the FIRST observed step never clears a store that was already populated (the "unset" sentinel)', () => {
-    // A draft seeded before this component ever mounted (e.g. by a sibling instance, or — in the
-    // real app — carried across a fast remount) must not be wiped just because THIS hook instance
-    // is seeing its first render.
     const first = psf([0, 1, 2], 10)
     useStartingForcesStore.getState().seed(first as never)
     seedLive([first], setupFrameView('PLACE_STARTING_FORCES'), twoMarineIndex())
@@ -730,8 +715,7 @@ describe('useStartingForcesConfirm — visibility, counts, and candidate enablem
   })
 })
 
-// ── useBattleAreaMarker (iteration9 doc 03 §3/§6, milestone MK.3) ───────────────────────────
-// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+// ── useBattleAreaMarker ──
 
 import { useBattleAreaMarker } from './liveReact'
 import { useCombatStore, EMPTY_COMBAT_STATE } from '../state/combatStore'
@@ -756,7 +740,7 @@ function battleFrameWire(planet: string, areaIndex: number): WirePlayerView {
     battleWideBonus: [],
     mustPlayCardsFirstFaceUp: null,
     pendingAdaptiveDraw: null,
-      ...BASE_RULESET_BATTLE,
+    ...BASE_RULESET_BATTLE,
   }
   return { player: 'p1', state: { flow: { stack: [frame] } } } as unknown as WirePlayerView
 }
@@ -782,13 +766,11 @@ describe('useBattleAreaMarker — mock branch (doc 03 §3, MK.3)', () => {
     expect(renderHook(() => useBattleAreaMarker('antigaprime', 0)).current).toBe(false)
   })
 
-  it('false for EMPTY_COMBAT_STATE\'s untouched sentinel (planetId: \'\')', () => {
+  it("false for EMPTY_COMBAT_STATE's untouched sentinel (planetId: '')", () => {
     expect(EMPTY_COMBAT_STATE.planetId).toBe('')
     expect(renderHook(() => useBattleAreaMarker('tarsonis', 0)).current).toBe(false)
   })
 
-  // doc 03 §3/§9: close() only clears `open`, so a minimized battle still marks its area —
-  // exercised here as "planetId/areaIndex alone are the whole signal, `open` is never read".
   it('stays true with open: false (the "minimized, still there" state close() leaves behind)', () => {
     useCombatStore.setState({ planetId: 'tarsonis', areaIndex: 0, open: false })
     expect(renderHook(() => useBattleAreaMarker('tarsonis', 0)).current).toBe(true)
@@ -811,9 +793,7 @@ describe('useBattleAreaMarker — live branch (doc 03 §1/§3, MK.3)', () => {
     expect(renderHook(() => useBattleAreaMarker('tarsonis', 0)).current).toBe(false)
   })
 
-  // The asymmetric non-identity case doc 03's MK.3 acceptance line calls out explicitly: a matcher
-  // that only compared the planet would pass this as true. The real battle sits on area 2; area 0
-  // of the SAME planet must read false.
+  // The real battle sits on area 2; area 0 of the SAME planet must read false.
   it('false when the battle is at a DIFFERENT area index on the SAME planet', () => {
     seedLive([], battleFrameWire('antiga_prime', 2), twoMarineIndex())
     expect(renderHook(() => useBattleAreaMarker('antigaprime', 0)).current).toBe(false)
@@ -837,13 +817,9 @@ describe('useBattleAreaMarker — live branch (doc 03 §1/§3, MK.3)', () => {
   })
 })
 
-// H3, pinned as an observable behavior rather than inferred from the source: two PRIMITIVE
-// selectors only trigger a re-render when their OWN field changes. A selector that instead
-// bundled `{ planetId, areaIndex }` into one object would allocate a fresh reference on every
-// `getSnapshot`, which — via `useSyncExternalStore`'s Object.is comparison — re-renders on EVERY
-// store change, including one that touches neither field. This is the observable symptom the
-// blank-page defect (doc 03 §Hazards H3) produced: uncontrolled re-render churn from an
-// object-allocating selector, not merely "the wrong return type."
+// A selector that instead bundled `{ planetId, areaIndex }` into one object would allocate a
+// fresh reference on every `getSnapshot`, which — via `useSyncExternalStore`'s Object.is
+// comparison — re-renders on EVERY store change, including one that touches neither field.
 describe('useBattleAreaMarker — H3: primitive selectors do not re-render on an unrelated field change', () => {
   it('an update to combatStore.step (neither planetId nor areaIndex) triggers no re-render', () => {
     useCombatStore.setState(EMPTY_COMBAT_STATE)
@@ -874,8 +850,7 @@ describe('useBattleAreaMarker — H3: primitive selectors do not re-render on an
   })
 })
 
-// ── useCombatLifecycle / useCombatUnitDraggable (iteration9 doc 02 §E, milestone A.4) ─────────
-// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+// ── useCombatLifecycle / useCombatUnitDraggable ──
 
 import { vi } from 'vitest'
 import { useCombatLifecycle, useCombatReseedEpoch, useCombatUnitDraggable } from './liveReact'
@@ -897,7 +872,9 @@ const mapEntry = <K, V>(key: K, value: V) => ({ key, value })
  * the frame, which is what "the battle concluded" looks like on the wire (`applyBattleConcluded`
  * pops it off stack position 0).
  */
-function combatWire(opts: { battle?: boolean; planet?: string; areaIndex?: number } = {}): WirePlayerView {
+function combatWire(
+  opts: { battle?: boolean; planet?: string; areaIndex?: number } = {},
+): WirePlayerView {
   const { battle = true, planet = 'tarsonis', areaIndex = 0 } = opts
   const frame = {
     '@kind': 'BattleFrame',
@@ -915,9 +892,14 @@ function combatWire(opts: { battle?: boolean; planet?: string; areaIndex?: numbe
     battleWideBonus: [],
     mustPlayCardsFirstFaceUp: null,
     pendingAdaptiveDraw: null,
-      ...BASE_RULESET_BATTLE,
+    ...BASE_RULESET_BATTLE,
   }
-  const execution = { '@kind': 'ExecutionFrame', current: LC_ATTACKER, revealed: null, ...BASE_RULESET_EXECUTION }
+  const execution = {
+    '@kind': 'ExecutionFrame',
+    current: LC_ATTACKER,
+    revealed: null,
+    ...BASE_RULESET_EXECUTION,
+  }
   return {
     player: LC_ATTACKER,
     state: {
@@ -944,7 +926,10 @@ const REAL_CLOSE = useCombatStore.getState().close
 /** Replaces `openCombat`/`close` with spies that still run the REAL implementations, so every
  *  assertion below is about behaviour and the store genuinely moves. `openCombat` is a partial
  *  `set` (`combatStore.ts:274`), so the spies survive their own calls. */
-function spyCombatStore(): { openCombat: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn> } {
+function spyCombatStore(): {
+  openCombat: ReturnType<typeof vi.fn>
+  close: ReturnType<typeof vi.fn>
+} {
   const openCombat = vi.fn((s: CombatState) => REAL_OPEN_COMBAT(s))
   const close = vi.fn(() => REAL_CLOSE())
   useCombatStore.setState({ openCombat, close })
@@ -978,7 +963,7 @@ describe('useCombatLifecycle — opens, reseeds without closing, closes, and is 
     expect(state.open).toBe(true)
     expect(state.attacker).toBe(LC_ATTACKER)
     expect(state.defender).toBe(LC_DEFENDER)
-    // The projection really ran: the engine planet id was MAPPED, not copied (doc 01 §A.3).
+    // The projection really ran: the engine planet id was MAPPED, not copied.
     expect(state.planetId).toBe('tarsonis')
   })
 
@@ -1014,13 +999,10 @@ describe('useCombatLifecycle — opens, reseeds without closing, closes, and is 
   })
 
   it('LATCHES (does not close) when the frame LEAVES the top of the stack — the terminal-latch fix', () => {
-    // This test used to pin the defect itself ("closes … the battle concluded"). The engine can
-    // fold RESOLVE_SKIRMISHES -> RESOLVE_SPLASH_DAMAGE -> RESOLVE_RETREATS -> concludeBattle inside
-    // ONE command response (`Decider.runAutoTransitions`, `Decider.java:116-130`), so the very next
-    // reseed a player sees after resolving their LAST skirmish can already carry no `BattleFrame` at
-    // all. Closing here (the old behaviour) made the viewport vanish on that exact click, showing
-    // the player nothing. It must LATCH instead: stay open, keep the last real content, and flip the
-    // hook's own `concluded` return value so the caller can show an honest "this is the end" cue.
+    // The engine can fold RESOLVE_SKIRMISHES -> RESOLVE_SPLASH_DAMAGE -> RESOLVE_RETREATS ->
+    // concludeBattle inside ONE command response (`Decider.runAutoTransitions`,
+    // `Decider.java:116-130`), so the very next reseed a player sees after resolving their LAST
+    // skirmish can already carry no `BattleFrame` at all.
     const { close, openCombat } = spyCombatStore()
     seedCombatLive(combatWire())
     const box = renderHook(() => useCombatLifecycle())
@@ -1069,7 +1051,9 @@ describe('useCombatLifecycle — opens, reseeds without closing, closes, and is 
 
     // A further reseed that still carries no battle must not reopen it.
     act(() => {
-      useLiveStore.getState().setProjection(combatWire({ battle: false, areaIndex: 3 }), twoMarineIndex())
+      useLiveStore
+        .getState()
+        .setProjection(combatWire({ battle: false, areaIndex: 3 }), twoMarineIndex())
     })
     expect(useCombatStore.getState().open).toBe(false)
   })
@@ -1095,7 +1079,7 @@ describe('useCombatLifecycle — opens, reseeds without closing, closes, and is 
 
     expect(useCombatStore.getState().open).toBe(true)
     expect(useCombatStore.getState().areaIndex).toBe(5)
-    expect(box.current).toBe(false) // the latch cleared — this is a fresh battle, not the old one
+    expect(box.current).toBe(false)
     expect(openCombat).toHaveBeenCalledTimes(2) // the first battle's open + this one's
   })
 
@@ -1184,8 +1168,18 @@ describe('useCombatUnitDraggable — one hook, two regimes (doc 01 §C.3)', () =
           attackerUnit: null,
           defenderUnit: null,
           supportingUnits: [],
-          attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
-          defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+          attackerCards: {
+            standard: null,
+            reinforcement: null,
+            standardFromDeck: false,
+            faceUp: false,
+          },
+          defenderCards: {
+            standard: null,
+            reinforcement: null,
+            standardFromDeck: false,
+            faceUp: false,
+          },
         },
       ],
       viewer: LC_ATTACKER,
@@ -1232,13 +1226,19 @@ describe('useCombatUnitDraggable — one hook, two regimes (doc 01 §C.3)', () =
       ...twoMarineIndex(),
       battle: { unitIdByCombatUnitId: new Map([[LC_ATT_ID, LC_ATT_UNIT as never]]) },
     })
-    useLiveStore
-      .getState()
-      .setLegal(
-        [cmd({ '@type': 'PairSkirmish', player: LC_ATTACKER, order: 'o', attackerUnit: LC_ATT_UNIT, defenderUnit: LC_DEF_UNIT })],
-        1,
-        LC_ATTACKER,
-      )
+    useLiveStore.getState().setLegal(
+      [
+        cmd({
+          '@type': 'PairSkirmish',
+          player: LC_ATTACKER,
+          order: 'o',
+          attackerUnit: LC_ATT_UNIT,
+          defenderUnit: LC_DEF_UNIT,
+        }),
+      ],
+      1,
+      LC_ATTACKER,
+    )
     expect(renderHook(() => useCombatUnitDraggable(LC_ATT_ID)).current).toBe(true)
   })
 })
@@ -1247,12 +1247,14 @@ describe('useCombatUnitDraggable — one hook, two regimes (doc 01 §C.3)', () =
 //
 // A real-shaped Brood War `SetupFrame` at the step, carrying the open roster the server puts on the
 // wire (`live/setupLeadership.ts`'s header on the type gap). Viewer `p1` has chosen RAYNOR.
-function leadershipStepView(over: {
-  awaiting?: string[]
-  committed?: { key: string; value: { faction: string; stage: string; index: number } }[]
-  step?: string
-  roster?: boolean
-} = {}): WirePlayerView {
+function leadershipStepView(
+  over: {
+    awaiting?: string[]
+    committed?: { key: string; value: { faction: string; stage: string; index: number } }[]
+    step?: string
+    roster?: boolean
+  } = {},
+): WirePlayerView {
   const pending =
     over.roster === false
       ? null
@@ -1310,7 +1312,11 @@ describe('useFactionPickerActive — stays up through the Brood War Stage I choi
   it('is TRUE on an open roster even if the step mirror lagged, and on a bare ChooseLeadershipCard offer', () => {
     seedLive([], leadershipStepView({ step: 'ASSEMBLE_EVENT_DECK' }), twoMarineIndex())
     expect(renderHook(() => useFactionPickerActive()).current).toBe(true)
-    seedLive([CHOOSE_COVERT], leadershipStepView({ step: 'DRAW_PLANETS', roster: false }), twoMarineIndex())
+    seedLive(
+      [CHOOSE_COVERT],
+      leadershipStepView({ step: 'DRAW_PLANETS', roster: false }),
+      twoMarineIndex(),
+    )
     expect(renderHook(() => useFactionPickerActive()).current).toBe(true)
   })
 
@@ -1340,7 +1346,10 @@ describe('useLeadershipChoice / useBroodWarRuleset / useLocalFaction', () => {
   it('summarizes the open roster for hud/**', () => {
     seedLive(
       [],
-      leadershipStepView({ awaiting: ['p2'], committed: [{ key: 'p1', value: { faction: 'RAYNOR', stage: 'I', index: 2 } }] }),
+      leadershipStepView({
+        awaiting: ['p2'],
+        committed: [{ key: 'p1', value: { faction: 'RAYNOR', stage: 'I', index: 2 } }],
+      }),
       twoMarineIndex(),
     )
     const info = renderHook(() => useLeadershipChoice()).current!
@@ -1376,22 +1385,12 @@ describe('useLeadershipChoice / useBroodWarRuleset / useLocalFaction', () => {
   })
 })
 
-// ── useStartingForcesRoster — GAL-BW-145, the roster a player is actually placing ─────────────
-//
-// [live device report] *"I wasn't able to place all of my starting units as green Zerg on my
-// starting planet (for some reason it showed me 5 units but I was only able to place 3)"*.
+// ── useStartingForcesRoster — GAL-BW-145, the roster a player is actually placing ──
+// *"I wasn't able to place all of my starting units as green Zerg on my starting planet (for
+// some reason it showed me 5 units but I was only able to place 3)"*.
 //
 // The staging area's tile list is this hook, mapped one-for-one (`setupStagingModel.ts`'s
-// `PLACE_STARTING_FORCES` row — never sorted, never collapsed, one tile per `rosterIndex`). Under
-// Brood War the roster lives on the player's chosen Stage I Leadership card (`LEAD-BW-060`), not
-// on his Faction Sheet, and `sc-console/core`'s `startingForcesRows` used to read the sheet either
-// way. Because `PlaceStartingForces.unitAreaIndexes` is index-aligned to the roster and SIZED by
-// it, a listing longer than the real roster is not a cosmetic slip: its surplus rows match no legal
-// candidate (`setupForces.ts`'s `areaAcceptsRosterUnit` compares `c.unitAreaIndexes[rosterIndex]`),
-// so they highlight no area and cannot be dropped anywhere. The rule itself is pinned in
-// `sc-console`'s own `setEditors.test.ts`; what is pinned HERE is the wiring — that this hook,
-// which the staging list is built from, really carries it, and really reads the live session's
-// catalog to do so.
+// `PLACE_STARTING_FORCES` row — never sorted, never collapsed, one tile per `rosterIndex`).
 import { setLiveSession } from './sessionRegistry'
 import { useStartingForcesRoster } from './liveReact'
 import { CatalogIndex } from 'sc-console/core'
@@ -1449,7 +1448,13 @@ function overmindCatalog(): CatalogIndex {
     specialVictoryObjectives: [],
     factionSheets: [
       sheet({
-        startingUnits: ['zerg_zergling', 'zerg_zergling', 'zerg_zergling', 'zerg_zergling', 'zerg_hydralisk'],
+        startingUnits: [
+          'zerg_zergling',
+          'zerg_zergling',
+          'zerg_zergling',
+          'zerg_zergling',
+          'zerg_hydralisk',
+        ],
       }),
     ],
     // Structurally empty under Brood War — the roster moved onto the card.
@@ -1458,7 +1463,13 @@ function overmindCatalog(): CatalogIndex {
     installations: [],
     leadershipCards: [
       card(1, 'Endless Hunger', ['zerg_zergling', 'zerg_hydralisk', 'zerg_hydralisk']),
-      card(2, 'The Swarm', ['zerg_zergling', 'zerg_zergling', 'zerg_zergling', 'zerg_zergling', 'zerg_hydralisk']),
+      card(2, 'The Swarm', [
+        'zerg_zergling',
+        'zerg_zergling',
+        'zerg_zergling',
+        'zerg_zergling',
+        'zerg_hydralisk',
+      ]),
     ],
     guardTokenComponentLimit: 12,
   } as unknown as CatalogJson)
@@ -1499,14 +1510,22 @@ describe('useStartingForcesRoster — the staging list is the roster the ruleset
   })
 
   it('Brood War: the chosen Stage I card, not the sheet — the reported "5 shown, 3 placeable"', () => {
-    seedLive([], overmindView(true, [{ faction: 'OVERMIND', stage: 'I', index: 1 }]), twoMarineIndex())
+    seedLive(
+      [],
+      overmindView(true, [{ faction: 'OVERMIND', stage: 'I', index: 1 }]),
+      twoMarineIndex(),
+    )
     const rows = renderHook(() => useStartingForcesRoster()).current
     expect(rows.map((r) => r.label)).toEqual(['Zergling', 'Hydralisk', 'Hydralisk'])
     expect(rows.map((r) => r.rosterIndex)).toEqual([0, 1, 2])
   })
 
   it('Brood War: a different Stage I card gives a different roster — the card is really read', () => {
-    seedLive([], overmindView(true, [{ faction: 'OVERMIND', stage: 'I', index: 2 }]), twoMarineIndex())
+    seedLive(
+      [],
+      overmindView(true, [{ faction: 'OVERMIND', stage: 'I', index: 2 }]),
+      twoMarineIndex(),
+    )
     expect(renderHook(() => useStartingForcesRoster()).current).toHaveLength(5)
   })
 

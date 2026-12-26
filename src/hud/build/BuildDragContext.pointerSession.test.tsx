@@ -2,21 +2,8 @@
 /**
  * `BuildDragProvider` × M2 — doc `.../iteration13/02-platform-foundations.md` §4.3's
  * `BuildDragContext` / `placementDrag` row:
- *
- * > clear `placementStore.drag`, restore panel opacity, leave the staged piece where it was.
- *
- * The provider runs TWO gestures off one set of listeners (`payload.target`), and they abort
- * differently, so both are pinned:
- *
- *  - `'toMap'` — the parked-piece → board drag. Its cancel must reach `cancelPlacementDrag` and
- *    **not** `releasePlacementDrag`, which is the one that dispatches on `drag.kind` and submits a
- *    real command. (What `cancelPlacementDrag` itself does, and does not do, is pinned directly in
- *    `placementDrag.pointerSession.test.ts` — including the control that proves the same world,
- *    released instead of cancelled, really would submit.)
- *  - `'toStaging'` — the inventory-tile → parking drag. Its cancel must add no cart item.
- *
- * `./placementDrag` is spied on so the routing itself is the assertion; the module's own behaviour
- * is tested next door.
+ * - `'toMap'` — the parked-piece → board drag.
+ * - `'toStaging'` — the inventory-tile → parking drag.
  */
 import { act, useContext } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -34,7 +21,9 @@ vi.mock('./placementDrag', async (importOriginal) => {
   return { ...actual, ...placement }
 })
 
-const getStagingDropRect = vi.hoisted(() => vi.fn(() => ({ left: 0, top: 0, width: 200, height: 200 })))
+const getStagingDropRect = vi.hoisted(() =>
+  vi.fn(() => ({ left: 0, top: 0, width: 200, height: 200 })),
+)
 vi.mock('./stagingDropTarget', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, getStagingDropRect }
@@ -126,14 +115,9 @@ describe("BuildDragProvider — the 'toMap' gesture's cancel", () => {
     expect(placement.releasePlacementDrag).not.toHaveBeenCalled()
   })
 
-  // [Staging-drag regression fix] THE row this defect was hiding behind. The provider's gesture
-  // starts from an API call, so its session opens with `ADOPT_FIRST_POINTER_ID` and never captures
-  // — and `lostpointercapture` bubbles, so on `window` it heard every OTHER element's release.
-  // `useStagingItemPress` hands this very gesture over by disposing its own press session, which
-  // releases the capture it took on `document.body`; the browser delivers that
-  // `lostpointercapture` right after `startDrag` has bound, it bubbled to `window`, and the staging
-  // drag cancelled itself on its first move. See `stagingDragHandover.test.tsx`, which drives the
-  // whole hand-over under a real capture model — this row pins the unit-level rule it rests on.
+  // THE row this defect was hiding behind. The provider's gesture starts from an API call, so
+  // its session opens with `ADOPT_FIRST_POINTER_ID` and never captures — and
+  // `lostpointercapture` bubbles, so on `window` it heard every OTHER element's release.
   it('a stray lostpointercapture does NOT abort it — this session captured nothing', () => {
     mount()
     start(TO_MAP)

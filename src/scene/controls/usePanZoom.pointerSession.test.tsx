@@ -1,23 +1,11 @@
 // @vitest-environment jsdom
 /**
- * `usePanZoom` × M2 — doc `.../iteration13/05-testing.md` §3.3's per-system row:
+ * `usePanZoom` × M2 — doc `.../iteration13/05-testing.md` §3.3's per-system row.
  *
- * > `usePanZoom` | on `pointercancel`: `grab` cleared, camera position unchanged from its last
- * > move.
- *
- * Two halves, and the second is the one an over-eager implementation gets wrong. A cancelled pan is
- * **not undone** (doc 02 §4.3): every `panGrab` along the way was a real, committed camera move, so
- * rewinding to the press position would be a visible jump, not a repair. The cancel's whole job is
- * to drop `grab.current` and stop.
- *
- * `grab.current` is a module-private ref with no accessor, so "cleared" is asserted the only way it
- * is observable from outside: a `pointermove` after the cancel must produce no further `panGrab`
- * call (the move handler early-returns on a null grab), and no `pointerup` handler is left behind
- * to clear it later.
- *
- * `@react-three/fiber` is mocked to hand back a real `<canvas>` as `gl.domElement`, so this file's
- * two gestures — the R3F-prop left-drag pan and the canvas-listener right-drag rotate — are both
- * driven by genuine DOM events rather than by calling the handlers directly.
+ * `grab.current` is a module-private ref with no accessor, so "cleared" is asserted the only way
+ * it is observable from outside: a `pointermove` after the cancel must produce no further
+ * `panGrab` call (the move handler early-returns on a null grab), and no `pointerup` handler is
+ * left behind to clear it later.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -56,7 +44,13 @@ const resetView = vi.fn()
 const zoomAt = vi.fn()
 const groundHitFromClient = vi.fn(() => GROUND)
 
-const ctrl = { panGrab, rotateBy, resetView, zoomAt, groundHitFromClient } as unknown as CameraController
+const ctrl = {
+  panGrab,
+  rotateBy,
+  resetView,
+  zoomAt,
+  groundHitFromClient,
+} as unknown as CameraController
 
 function Harness() {
   const handlers = usePanZoom()
@@ -78,7 +72,12 @@ function mount(): void {
 /** The GroundPlane's R3F `onPointerDown` — a left press on empty map, which is what starts a pan. */
 function pressGround(pointerId = DRAG_POINTER): void {
   act(() => {
-    onPointerDown?.({ button: 0, clientX: 100, clientY: 100, pointerId } as ThreeEvent<PointerEvent>)
+    onPointerDown?.({
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+      pointerId,
+    } as ThreeEvent<PointerEvent>)
   })
 }
 
@@ -86,7 +85,13 @@ function pressGround(pointerId = DRAG_POINTER): void {
 function pressCanvasRight(pointerId = DRAG_POINTER): void {
   act(() => {
     canvas.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, button: 2, pointerId, clientX: 100, clientY: 100 }),
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        button: 2,
+        pointerId,
+        clientX: 100,
+        clientY: 100,
+      }),
     )
   })
 }
@@ -97,11 +102,12 @@ function fire(type: string, pointerId = DRAG_POINTER, clientX = 150, clientY = 1
   })
 }
 
-/** Runs `body` with jsdom taught the two pointer-capture methods it does not implement, so
- *  `beginPointerSession` reaches its capture-SUCCEEDED branch — the only branch that binds
- *  `lostpointercapture` (it bubbles, so it means something only to the session actually holding
- *  the capture; see `scene/dnd/pointerSession.ts`'s header). Restored afterwards, so every other
- *  row keeps running on the window fallback. */
+/**
+ * Runs `body` with jsdom taught the two pointer-capture methods it does not implement, so
+ * `beginPointerSession` reaches its capture-SUCCEEDED branch — the only branch that binds
+ * `lostpointercapture`. Restored afterwards, so every other row keeps running on the window
+ * fallback.
+ */
 function withPointerCapture(body: () => void): void {
   Object.assign(Element.prototype, { setPointerCapture() {}, releasePointerCapture() {} })
   try {
@@ -126,10 +132,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  // Close any session a test deliberately left OPEN (the `pointerId`-isolation cases end with the
-  // pan still live, which is their whole assertion). `window` outlives an individual test and this
-  // hook has no unmount teardown of its own — pre-M2 it leaked the raw listeners the same way — so
-  // without this a leftover session would answer the next test's dispatches too.
+  // Close any session a test deliberately left OPEN (the `pointerId`-isolation cases end with
+  // the pan still live, which is their whole assertion).
   window.dispatchEvent(new PointerEvent('pointerup', { pointerId: DRAG_POINTER }))
   window.dispatchEvent(new PointerEvent('pointerup', { pointerId: OTHER_POINTER }))
   if (root) {
@@ -150,7 +154,7 @@ describe('usePanZoom — the left-drag pan on pointercancel', () => {
     fire('pointercancel')
     fire('pointermove', DRAG_POINTER, 400, 400)
 
-    expect(panGrab).toHaveBeenCalledTimes(1) // no second pan — the grab is gone
+    expect(panGrab).toHaveBeenCalledTimes(1)
   })
 
   it('does NOT rewind the camera — a cancelled pan is not undone', () => {
@@ -177,13 +181,29 @@ describe('usePanZoom — the left-drag pan on pointercancel', () => {
       mount()
       pressGround()
       act(() => {
-        canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: DRAG_POINTER, clientX: 150, clientY: 150 }))
+        canvas.dispatchEvent(
+          new PointerEvent('pointermove', {
+            bubbles: true,
+            pointerId: DRAG_POINTER,
+            clientX: 150,
+            clientY: 150,
+          }),
+        )
       })
       act(() => {
-        canvas.dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerId: DRAG_POINTER }))
+        canvas.dispatchEvent(
+          new PointerEvent('lostpointercapture', { bubbles: true, pointerId: DRAG_POINTER }),
+        )
       })
       act(() => {
-        canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: DRAG_POINTER, clientX: 400, clientY: 400 }))
+        canvas.dispatchEvent(
+          new PointerEvent('pointermove', {
+            bubbles: true,
+            pointerId: DRAG_POINTER,
+            clientX: 400,
+            clientY: 400,
+          }),
+        )
       })
 
       expect(panGrab).toHaveBeenCalledTimes(1)

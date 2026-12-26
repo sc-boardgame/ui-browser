@@ -12,11 +12,8 @@ import {
   restorePlacedItem,
 } from './buildComposition'
 import type { DropRect, PlacedItem, PlacementModalRect } from './buildComposition'
-// The three `ModalPlacement` objects are deliberately NOT imported any more: this section used to
-// resolve their CSS strings with `Number.parseFloat`, which returns `NaN` for every `calc()`/
-// `min()`/`max()`/`auto` they have carried since Iteration 6 — see the long comment on the rects
-// below. It reads the pure resolvers instead, which are the same numbers pinned against those
-// strings in `buildLayout.test.ts`.
+// It reads the pure resolvers instead, which are the same numbers pinned against those strings
+// in `buildLayout.test.ts`.
 import { bottomBarHeightPx, buildPanelEdgesPx, stagingRectPx } from './buildLayout'
 import { computeUiScale } from '../../state/uiScale'
 import { useBuildStore } from './buildStore'
@@ -98,14 +95,16 @@ describe('placedItemsToBuildItems', () => {
   })
 
   it('degrades a unit with a missing unitDefId to the empty-string id (no throw)', () => {
-    expect(placedItemsToBuildItems([item({ kind: 'unit' })])).toEqual([{ kind: 'unit', unitDefId: '' }])
+    expect(placedItemsToBuildItems([item({ kind: 'unit' })])).toEqual([
+      { kind: 'unit', unitDefId: '' },
+    ])
   })
 
   it('maps an empty cart to an empty BuildItem list', () => {
     expect(placedItemsToBuildItems([])).toEqual([])
   })
 
-  // ── Iteration 5, Stream 8 part C (doc 09 §5) ─────────────────────────────────────────────────
+  // ── Stream 8 part C ──
 
   it('projects building/module/base, preserving the composite moduleDefId (never stringified)', () => {
     const items: PlacedItem[] = [
@@ -133,7 +132,7 @@ describe('placedItemsToBuildItems', () => {
   })
 })
 
-// ── §6 drop semantics: isSubmitRelease (doc 09 §6) ─────────────────────────────────────────────
+// ── §6 drop semantics: isSubmitRelease ──
 
 describe('isSubmitRelease', () => {
   const stagingRect: DropRect = { left: 0, top: 0, width: 100, height: 100 }
@@ -162,7 +161,7 @@ describe('isSubmitRelease', () => {
     expect(isSubmitRelease(null, [], 500, 500)).toBe(false)
   })
 
-  it('the staging rect boundary itself still counts as inside (matches dropPositionInRect\'s inclusive edges)', () => {
+  it("the staging rect boundary itself still counts as inside (matches dropPositionInRect's inclusive edges)", () => {
     expect(isSubmitRelease(stagingRect, [], 100, 100)).toBe(false)
   })
 
@@ -193,11 +192,17 @@ describe('dropPositionInRect', () => {
   })
 })
 
-// ── Iteration 4, item 5 (doc .../iteration4/04 §5.3) ─────────────────────────────────────────
+// ── item 5 ──
 
 describe('restorePlacedItem (the parking→map rollback)', () => {
   it('re-inserts the captured record with its ORIGINAL id and position', () => {
-    const captured = item({ id: 'placed-7', kind: 'unit', unitDefId: 'siegetank', x: 0.13, y: 0.87 })
+    const captured = item({
+      id: 'placed-7',
+      kind: 'unit',
+      unitDefId: 'siegetank',
+      x: 0.13,
+      y: 0.87,
+    })
     const afterRemove = removePlacedItem([item({ id: 'a' }), captured], 'placed-7')
     expect(afterRemove.map((i) => i.id)).toEqual(['a'])
 
@@ -238,43 +243,17 @@ describe('buildStore.restoreItem', () => {
   })
 })
 
-
-// ── §6 drop semantics, corrected: the REAL screen geometry (live defect after Iteration 5) ─────
-//
-// Doc 09 §6's "not over any other `.hud-modal`" was applied to every mounted panel — including the
-// three that fade to `opacity: 0.18` + `pointer-events: none` for the duration of the drag so the
-// player can see and aim at the board through them (`hud-modal--placement-drag`, doc 04 §4.2).
-// The rects below are the SHIPPED placements from `buildLayout.ts`, resolved at a 1600×900
-// viewport: between them they leave only a narrow centre-bottom band, so a well-aimed drop onto a
-// planet anywhere else was discarded silently — no toast, no message, nothing.
+// ── §6 drop semantics, corrected: the REAL screen geometry (live defect after) ──
+// Doc 09 §6's "not over any other `.hud-modal`" was applied to every mounted panel — including
+// the three that fade to `opacity: 0.18` + `pointer-events: none` for the duration of the drag
+// so the player can see and aim at the board through them.
 
 const VW = 1600 / 100
 const VH = 900 / 100
 
 /**
- * ⚠️ **REPAIRED, in the Build-overlay live-device fix pass, and the repair is the interesting part.**
- *
- * This block used to resolve the three placements with
- * `Number.parseFloat(placement.width) * VW` — a helper that is only correct while every field is
- * spelled as a bare `Nvw`/`Nvh`. Iteration 6 and then Iteration 13's M8 rewrote those fields as
- * `calc(...)`, `min(...)`, `max(...)` and `auto`, and `parseFloat` answers **`NaN`** for every one
- * of them. So `RESOURCES_RECT` has been `{left: 16, top: 22.5, width: NaN, height: NaN}` and
- * `STAGING_RECT` `{left: NaN, width: NaN}` ever since — and the suite went on passing, because
- * `dropPositionInRect`'s range checks (`x < 0 || x > 1`) are all FALSE for `NaN`, so a `NaN` rect
- * silently reports "the pointer is inside me" for every coordinate on earth.
- *
- * Two of the four assertions below were therefore vacuous, and one of them was asserting something
- * *false*: `20vw` of 1600px is 320px, but the Resources panel has ended at **274px** since
- * Iteration 6 replaced its `27vw` width with a content-derived 258px. The "sanity check" that the
- * planet is inside the panel passed on `NaN` arithmetic alone.
- *
- * The rects are now built from `buildLayout.ts`'s own pure resolvers — `buildPanelEdgesPx` and
- * `stagingRectPx`, the same functions `buildLayout.test.ts` pins against the shipped CSS strings
- * with a real expression evaluator. That removes the parser (there is nothing left to mis-parse),
- * and it means these rects follow any future placement change automatically instead of decaying
- * into `NaN` the next time one is re-spelled. The sample points are moved to coordinates that are
- * genuinely inside the panels they name; the test INTENT — "a release over a FADED panel submits,
- * over an OPAQUE one does not" — is unchanged, and is what the assertions still say.
+ * ⚠️ **REPAIRED, in the Build-overlay live-device fix pass, and the repair is the interesting
+ * part.**
  */
 const SCALE = computeUiScale(1600, 900)
 const EDGES = buildPanelEdgesPx(1600, SCALE)
@@ -305,14 +284,14 @@ const STAGING_RECT: DropRect = {
 }
 
 describe('the rects this section hit-tests against are real, finite geometry', () => {
-  // The guard that would have caught the `NaN` decay the moment M8 landed. Cheap, and it is the
-  // whole reason the four assertions below can be trusted at all.
+  // Cheap, and it is the whole reason the four assertions below can be trusted at all.
   it.each([
     ['Resources', RESOURCES_RECT],
     ['Inventory', BUILDING_RECT],
     ['Staging', STAGING_RECT],
   ])('%s resolves to a finite, positive rect at 1600×900', (_name, rect) => {
-    for (const v of [rect.left, rect.top, rect.width, rect.height]) expect(Number.isFinite(v)).toBe(true)
+    for (const v of [rect.left, rect.top, rect.width, rect.height])
+      expect(Number.isFinite(v)).toBe(true)
     expect(rect.width).toBeGreaterThan(0)
     expect(rect.height).toBeGreaterThan(0)
   })
@@ -338,12 +317,11 @@ function opaque(rect: DropRect): PlacementModalRect {
 
 describe('blockingModalRects (the real-geometry regression)', () => {
   // The sample point was `20vw` = 320px, which has been OUTSIDE the Resources panel (16→274px)
-  // since Iteration 6 narrowed it from `27vw` to its content width; the old `NaN` rect hid that.
-  // 10vw = 160px is genuinely inside it, and is the same claim the test always meant to make.
+  // since narrowed it from `27vw` to its content width; the old `NaN` rect hid that. 10vw =
+  // 160px is genuinely inside it, and is the same claim the test always meant to make.
   it('a release over the faded Resources panel — a planet at 10vw/60vh — SUBMITS', () => {
     const x = 10 * VW
     const y = 60 * VH
-    // Sanity: that point really is inside the shipped Resources placement.
     expect(dropPositionInRect(RESOURCES_RECT, x, y)).not.toBeNull()
 
     const modals = [faded(RESOURCES_RECT), faded(BUILDING_RECT)]
@@ -359,7 +337,7 @@ describe('blockingModalRects (the real-geometry regression)', () => {
     expect(isSubmitRelease(STAGING_RECT, blockingModalRects(modals), x, y)).toBe(true)
   })
 
-  it('an OPAQUE modal still swallows the release — doc 09 §6\'s intent is intact', () => {
+  it("an OPAQUE modal still swallows the release — doc 09 §6's intent is intact", () => {
     const x = 10 * VW
     const y = 60 * VH
     const modals = [opaque(RESOURCES_RECT), faded(BUILDING_RECT)]
@@ -374,18 +352,34 @@ describe('blockingModalRects (the real-geometry regression)', () => {
   })
 
   it('keeps every non-faded rect and drops every faded one, order preserved', () => {
-    const a: PlacementModalRect = { left: 0, top: 0, width: 10, height: 10, fadedForPlacementDrag: false }
-    const b: PlacementModalRect = { left: 20, top: 0, width: 10, height: 10, fadedForPlacementDrag: true }
-    const c: PlacementModalRect = { left: 40, top: 0, width: 10, height: 10, fadedForPlacementDrag: false }
+    const a: PlacementModalRect = {
+      left: 0,
+      top: 0,
+      width: 10,
+      height: 10,
+      fadedForPlacementDrag: false,
+    }
+    const b: PlacementModalRect = {
+      left: 20,
+      top: 0,
+      width: 10,
+      height: 10,
+      fadedForPlacementDrag: true,
+    }
+    const c: PlacementModalRect = {
+      left: 40,
+      top: 0,
+      width: 10,
+      height: 10,
+      fadedForPlacementDrag: false,
+    }
     expect(blockingModalRects([a, b, c])).toEqual([a, c])
   })
 })
 
-// ── Iteration 6, Stream H2 (doc `.../iteration6/10-technology-purchase.md` §3.3/§4) ────────────
-//
-// The Technology cart slot is SINGLE — a successful `PurchaseTechnology` closes the Research order
-// ("a single, all-or-nothing action"; `ResearchFrame` has no counter and no limit field), so
-// staging a second technology replaces the first BY CONSTRUCTION rather than by a rule check.
+// The Technology cart slot is SINGLE — a successful `PurchaseTechnology` closes the Research
+// order ("a single, all-or-nothing action"; `ResearchFrame` has no counter and no limit field),
+// so staging a second technology replaces the first BY CONSTRUCTION rather than by a rule check.
 
 describe('addPlacedItemRespectingSingleSlot (doc 10 §3.3)', () => {
   const tech = (id: string, technologyId: string): PlacedItem =>
@@ -407,7 +401,10 @@ describe('addPlacedItemRespectingSingleSlot (doc 10 §3.3)', () => {
   it('leaves every OTHER kind in place when a technology replaces a technology', () => {
     const worker = item({ id: 'w1', kind: 'worker' })
     const unit = item({ id: 'u1', kind: 'unit', unitDefId: 'marine' })
-    const after = addPlacedItemRespectingSingleSlot([worker, tech('t1', 'Burrow'), unit], tech('t2', 'Ghost'))
+    const after = addPlacedItemRespectingSingleSlot(
+      [worker, tech('t1', 'Burrow'), unit],
+      tech('t2', 'Ghost'),
+    )
     expect(after.map((i) => i.id)).toEqual(['w1', 'u1', 't2'])
   })
 
@@ -428,9 +425,9 @@ describe('addPlacedItemRespectingSingleSlot (doc 10 §3.3)', () => {
 
 describe('placedItemsToBuildItems — kind: technology', () => {
   it('carries technologyId through verbatim (never re-derived from anything else)', () => {
-    expect(placedItemsToBuildItems([item({ kind: 'technology', technologyId: 'Stim Packs' })])).toEqual([
-      { kind: 'technology', technologyId: 'Stim Packs' },
-    ])
+    expect(
+      placedItemsToBuildItems([item({ kind: 'technology', technologyId: 'Stim Packs' })]),
+    ).toEqual([{ kind: 'technology', technologyId: 'Stim Packs' }])
   })
 
   it('degrades a technology with no id to the empty-string id (a zero cost, never a throw)', () => {
@@ -443,8 +440,12 @@ describe('placedItemsToBuildItems — kind: technology', () => {
 describe('buildStore.addItem — the single-slot rule reaches the reactive cart', () => {
   it('a second parked technology replaces the first in the store', () => {
     useBuildStore.getState().clearItems()
-    useBuildStore.getState().addItem('technology', undefined, 0.1, 0.1, undefined, undefined, 'Stim Packs')
-    useBuildStore.getState().addItem('technology', undefined, 0.9, 0.9, undefined, undefined, 'Siege Mode')
+    useBuildStore
+      .getState()
+      .addItem('technology', undefined, 0.1, 0.1, undefined, undefined, 'Stim Packs')
+    useBuildStore
+      .getState()
+      .addItem('technology', undefined, 0.9, 0.9, undefined, undefined, 'Siege Mode')
     const items = useBuildStore.getState().items
     expect(items).toHaveLength(1)
     expect(items[0]!.technologyId).toBe('Siege Mode')

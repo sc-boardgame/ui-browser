@@ -23,7 +23,8 @@ export function specialResearchChoice(legal: readonly Command[]): SpecialResearc
   let drawEventCard: ChooseSpecialResearchCapability | null = null
   for (const cmd of legal) {
     if (cmd['@type'] !== 'ChooseSpecialResearchCapability') continue
-    if (cmd.choice === 'TECH_CARD_TO_HAND' && cmd.card != null) cards.push({ card: cmd.card, command: cmd })
+    if (cmd.choice === 'TECH_CARD_TO_HAND' && cmd.card != null)
+      cards.push({ card: cmd.card, command: cmd })
     else if (cmd.choice === 'DRAW_EVENT_CARD') drawEventCard = cmd
   }
   return cards.length > 0 ? { cards, drawEventCard } : null

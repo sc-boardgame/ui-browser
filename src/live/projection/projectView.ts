@@ -1,17 +1,10 @@
 /**
  * Project the wire `PlayerView` (`sc-console/core`, a per-seat redacted snapshot) into the exact
- * hand-authored UI `PlayerView` shape `gameStore.seed()` takes — hookup Phase 3, Stream A,
- * doc 01 §1.3–1.5 — plus a `ProjectionIndex` of wire↔ui lookup tables the command bridge
- * (Stream C) needs.
- *
- * Pure and total: `(wireView, catalog) -> {view, index}`. No React, no I/O, no store access.
- * Every lookup degrades (skip/fallback) rather than throwing, mirroring `CatalogIndex` and the
- * galaxy-layout derivation. Same input ⇒ same output (stable ids + deterministic ordering) so
- * React keys and in-flight drags stay coherent across re-seeds.
+ * hand-authored UI `PlayerView` shape `gameStore.seed` takes — hookup Phase 3, Stream A, doc 01
+ * §1.3–1.5 — plus a `ProjectionIndex` of wire↔ui lookup tables the command bridge needs.
  *
  * The galaxy geometry (positions/rotations/z-axis stubs) is NOT in the wire view — it is derived
- * from the routes by `deriveGalaxyLayout` (M0). This module consumes that placement and fills the
- * remaining entity/player/local-player fields.
+ * from the routes by `deriveGalaxyLayout`.
  */
 import { FACTION_RACE, topFrame, unitArea } from 'sc-console/core'
 import type {
@@ -80,36 +73,29 @@ export interface ProjectionIndex {
   planetIdMap: PlanetIdMapping
   /** per-planet derived placement, for anyone needing world math beyond `PlanetState`. */
   layout: GalaxyLayout
-  /** [Iteration 4, doc 03 §7] ui resource-card id (`res-<uiPlanet>-<n>`, `default-crystal`,
-   *  `default-gas`) → the wire id it was projected from — an `AreaResourceCardId` for a planet
-   *  card, a `PermanentResourceId` for a default header. The reverse lookup a composed
-   *  `BuildUnit` payment needs (`src/live/buildPayment.ts`'s `stagedToPaymentWire`). Populated in
-   *  the same two loops that already build `resourceCards` — no new traversal. */
+  /**
+   * ui resource-card id (`res-<uiPlanet>-<n>`, `default-crystal`, `default-gas`) → the wire id
+   * it was projected from — an `AreaResourceCardId` for a planet card, a `PermanentResourceId`
+   * for a default header. The reverse lookup a composed `BuildUnit` payment needs
+   * (`src/live/buildPayment.ts`'s `stagedToPaymentWire`).
+   */
   resourceCardIdByUiId: ReadonlyMap<string, ResourceCardId>
-  /** [Iter. 6, doc 08 §3] ui planet id → the wire `BaseId` of the base on it, when there is one.
-   *  Populated in the SAME per-planet loop that projects `PlanetState.bases` — no new traversal.
-   *  The reverse lookup `matchDestroyBase` needs to turn a clicked base marker into the wire id
-   *  `DestroyBase.base` names (`commandBridge.ts`). Keyed per BASE (`baseUiId.ts`'s `uiBaseId`),
-   *  not per planet: a planet holds one base per area, so a planet-keyed map could only ever
-   *  address one of them — sc-boardgame/ui-browser#32. */
+  /**
+   * ui planet id → the wire `BaseId` of the base on it, when there is one. Populated in the SAME
+   * per-planet loop that projects `PlanetState.bases` — no new traversal.
+   */
   baseIdByUiBase: ReadonlyMap<string, BaseId>
-  /** [Iter. 6, doc 08 §3] ui route-marker id (`tr-<owner>-<index>`, plus `…-minor` for a z-axis
-   *  transport's twin on the route's minor end) → the wire `TransportId` it
-   *  was projected from. Mirrors `resourceCardIdByUiId` (Iteration 4): the ui id ENCODES the
-   *  parts but is not delimiter-safe (a `PlayerId` may contain a `-`), so it is never parsed back
-   *  — same reasoning as `commandBridge.ts`'s `sourceUiPlanetOf`. Populated in the SAME
-   *  `state.transports` loop that already builds `routeMarkers` — no new traversal. */
+  /**
+   * ui route-marker id (`tr-<owner>-<index>`, plus `…-minor` for a z-axis transport's twin on
+   * the route's minor end) → the wire `TransportId` it was projected from. Populated in the SAME
+   * `state.transports` loop that already builds `routeMarkers` — no new traversal.
+   */
   transportIdByUiMarker: ReadonlyMap<string, TransportId>
-  /** [Iter. 9, doc 01 §A.9] The combat viewport's reverse lookup — `CombatUnit.id` → the wire
-   *  `UnitId` every battle command names — present **only while a `BattleFrame` is the top frame**
-   *  (`undefined` otherwise), which is exactly when the viewport is open. Additive and optional, per
-   *  `liveStore.ts`'s "frozen shape, additive only" discipline for the bridge-facing store: no
-   *  existing consumer or index assertion changes.
-   *
-   *  Built by `projectBattle.ts`'s `projectBattleIndex` — the SAME derivation `projectBattle` uses
-   *  for the state it hands `openCombat`, shared rather than re-rolled so the two id spaces cannot
-   *  drift. It needs no catalog, which is why it can be called from here (this function holds the
-   *  *wire* `CatalogIndex`, not the projected ui `Catalog` that `projectBattle` takes). */
+  /**
+   * The combat viewport's reverse lookup — `CombatUnit.id` → the wire `UnitId` every battle
+   * command names — present **only while a `BattleFrame` is the top frame** (`undefined`
+   * otherwise), which is exactly when the viewport is open.
+   */
   battle?: BattleProjectionIndex
 }
 
@@ -120,13 +106,9 @@ export interface ProjectionResult {
 
 /**
  * Faction → hero/leader logo asset. All six base-game leaders are covered (files under
- * `public/assets/heroes/`, copied by scripts/prep-assets.mjs). An empty string would fall back to
- * `FactionBadge`'s initials — kept only as a defensive default; every listed faction resolves.
- *
- * [Iteration 7, Stream 0, doc 01 §4 Gap 4] Built from `state/factions.ts`'s `SLUG_BY_FACTION` —
- * the ONE shared faction→slug table — rather than a second hand-typed `Faction -> URL` map, so
- * this hero-art path and `scripts/prep-assets.mjs`'s `PORTRAIT_FILES` (same slug, different
- * public subfolder) can never disagree about which leader a faction resolves to.
+ * `public/assets/heroes/`, copied by scripts/prep-assets.mjs). An empty string would fall back
+ * to `FactionBadge`'s initials — kept only as a defensive default; every listed faction
+ * resolves.
  */
 const HERO_ART_BY_FACTION: Record<Faction, string> = Object.fromEntries(
   (Object.entries(SLUG_BY_FACTION) as [Faction, LeaderSlug][]).map(([faction, slug]) => [
@@ -159,8 +141,8 @@ const RESOURCE_HEADER_ART: Record<UiResourceType, string> = {
 }
 
 /**
- * THE single place the engine word `MINERAL` becomes the UI word `crystal` (doc 01 §1.5). Every
- * resource-type projection routes through here.
+ * THE single place the engine word `MINERAL` becomes the UI word `crystal`. Every resource-type
+ * projection routes through here.
  */
 function wireResourceTypeToUi(t: WireResourceType): UiResourceType {
   return t === 'MINERAL' ? 'crystal' : 'gas'
@@ -168,21 +150,7 @@ function wireResourceTypeToUi(t: WireResourceType): UiResourceType {
 
 /**
  * TRANSITIONAL — reads a wire `Unit`'s owning player, tolerating BOTH `UnitId` shapes while the
- * `ui-console` mirror catches up to the engine (doc 13 §1; rulesEngine `aaee8ec`, "Gap-fix plan
- * Step 0: give UnitId a real, permanent owner", 2026-07-27 13:48).
- *
- * - OLD wire shape (today — `server/.engine-ref` still pins `3298dac`, an ancestor of `aaee8ec`):
- *   `Unit.controller: PlayerId`; `UnitId` carries no owner. This is also the shape the
- *   `sc-console` TS types this file compiles against still declare, since the mirror PR
- *   (github.com/sc-boardgame/ui-console/pull/4) hasn't merged — hence the widening casts below
- *   rather than a plain `unit.id.owner` read.
- * - NEW wire shape (the moment `server/.engine-ref` re-pins past `aaee8ec`): `Unit.controller` is
- *   gone; `UnitId.owner: PlayerId` is the permanent, mint-time owner (`UnitId.java:15`).
- *
- * DELETE this helper — and read `unit.id.owner` directly at its one call site in the unit-group
- * loop below — once BOTH: (1) ui-console PR #4 is merged (so the imported `Unit`/`UnitId` types
- * carry the new shape) AND (2) the server has re-pinned past `aaee8ec` (so the wire actually sends
- * it). Until both are true, either shape may arrive and must be read correctly.
+ * `ui-console` mirror catches up to the engine.
  */
 function unitOwner(unit: Unit): string {
   const modern = (unit.id as UnitId & { owner?: string }).owner
@@ -190,7 +158,7 @@ function unitOwner(unit: Unit): string {
   return modern ?? legacy ?? ''
 }
 
-/** Map the wire flow's bottom-most phase-bearing frame to the UI `Phase` (doc 01 §1.4). */
+/** Map the wire flow's bottom-most phase-bearing frame to the UI `Phase`. */
 function phaseOf(view: WirePlayerView): UiPhase {
   const stack = view.state.flow.stack
   for (const frame of stack) {
@@ -221,15 +189,7 @@ function frameToPhase(frame: Frame): UiPhase | undefined {
   }
 }
 
-/**
- * Wire `OrderType` → the UI `OrderSlot.kind` a revealed order of that type projects as.
- *
- * ⚠ `STAR` maps to `'unknown'`, and that is the honest answer rather than a gap: Mengsk's Brood
- * War Star order has NO fixed effect until its owner picks one at execution time
- * (`ExecuteOrder.starEffectiveType`), so a revealed Star token genuinely is not a build, a mobilize
- * or a research order yet. `'unknown'` is the value a face-down token already projects as, and
- * every consumer downstream already renders it.
- */
+/** Wire `OrderType` → the UI `OrderSlot.kind` a revealed order of that type projects as. */
 const ORDER_TYPE_TO_KIND: Record<WireOrderType, RevealedKind> = {
   BUILD: 'build',
   MOBILIZE: 'mobilize',
@@ -255,33 +215,15 @@ function uniqueTopTokenPlanet(wire: WirePlayerView, owner: string): string | und
 }
 
 /**
- * `(engine planet id, top-slot index) → revealed UI kind`, for every order the flow stack currently
- * names as revealed. Revealing is a public act (Execution phase, `EXEC-BG-*`) — every viewer sees a
- * revealed order's type — so this is gathered from the full (non-redacted) frame stack. The token's
- * slot is always the TOP of its planet's stack (`EXEC-BG-020`: only a top-of-stack order is
- * revealed/executed).
- *
- * Locating the token WITHOUT rulesEngine PR #4's rejected `orderLocations` field (which would have
- * leaked a face-down order's type↔planet binding, `PLAN-BG-060`):
- *  - `BuildFrame` / `MobilizeFrame` / `ResearchFrame` each carry their `planet` directly — the
- *    executing order's slot is the top of that planet's stack, always correct, no `OrderId`→planet
- *    guess. (`ResearchFrame` was missing here until the defect-#4 regression pass; the engine does
- *    push one — `engine/reduce/applier/ResearchApplier.java` on `Event.ResearchStarted`, shape
- *    `Frame.ResearchFrame(OrderId order, PlanetId planet, ResearchStep step, …)` — so a Research
- *    order's execution is exactly as unambiguous as a Build's, and leaving it out was what made a
- *    revealed Research order fall through to the guess below and stay face-down all the way to
- *    `OrderReturned`.)
- *  - `ExecutionFrame.revealed` (an order revealed but not yet executing — the pre-Execute window)
- *    carries no planet. Its planet is public (it's face-up), but the redacted view doesn't expose
- *    which planet and we must not fabricate the binding. It's the acting player's top-of-stack
- *    token, so we resolve it only when that player owns a UNIQUE top token, else leave it
- *    face-down until execution. During execution a sub-frame already covers the same order, so
- *    this branch is skipped entirely then.
- *
- * When the guess above stays ambiguous — the ordinary case, since a player usually has several
- * order stacks topped by their own token — the slot is left `'unknown'` HERE and the missing
- * planet is supplied downstream by the redacted event log, gated on this same
- * `ExecutionFrame.revealed`: see `orderRevealSignal.ts` and `OrderSlots.tsx`.
+ * `(engine planet id, top-slot index) → revealed UI kind`, for every order the flow stack
+ * currently names as revealed. Revealing is a public act (Execution phase, `EXEC-BG-*`) — every
+ * viewer sees a revealed order's type — so this is gathered from the full (non-redacted) frame
+ * stack.
+ * - `BuildFrame` / `MobilizeFrame` / `ResearchFrame` each carry their `planet` directly — the
+ *   executing order's slot is the top of that planet's stack, always correct, no
+ *   `OrderId`→planet guess.
+ * - `ExecutionFrame.revealed` (an order revealed but not yet executing — the pre-Execute window)
+ *   carries no planet.
  */
 function revealedSlotKinds(wire: WirePlayerView): Map<string, Map<number, RevealedKind>> {
   const byPlanet = new Map<string, Map<number, RevealedKind>>()
@@ -316,7 +258,7 @@ function revealedSlotKinds(wire: WirePlayerView): Map<string, Map<number, Reveal
   return byPlanet
 }
 
-/** Whoever the TOP frame names as acting right now (doc 01 §1.4), or null if nobody. */
+/** Whoever the TOP frame names as acting right now, or null if nobody. */
 function activePlayerOf(view: WirePlayerView): string | null {
   const frame = topFrame(view)
   if (!frame) return null
@@ -342,20 +284,11 @@ function activePlayerOf(view: WirePlayerView): string | null {
 }
 
 /**
- * [Iteration 16, player cards] `PlayerId` → how many orders that player still has to place in the
- * CURRENTLY OPEN Planning Phase (`PlayerSummary.ordersRemaining`).
+ * `PlayerId` → how many orders that player still has to place in the CURRENTLY OPEN Planning
+ * Phase (`PlayerSummary.ordersRemaining`).
  *
- * `Frame.PlanningFrame.pending` is not a roster of players — it is the round's whole remaining
- * PLACEMENT SCHEDULE, one entry per placement, with repeats: `RegroupingDecider.resolveStep10`
- * builds it as `RoundQuery.fullPlacementSchedule(seatingOrder, catalog.ordersPerRound())` and
- * `PlanningApplier` pops index 0 on every `PlaceOrder` (`rulesEngine` `PlanningApplier.java:37`).
- * So a player's remaining-order count is simply how many times his id still appears — NOT
- * `pending.length`, and NOT a `has` check.
- *
- * Returns an EMPTY map when no `PlanningFrame` is open at all, which every caller reads as 0 for
- * everybody. The frame is looked up over the whole `flow.stack` (not just `topFrame`) for the same
- * reason `phaseOf` above scans it: a sub-frame can sit on top of the phase frame. In practice
- * nothing nests above a `PlanningFrame` today, but scanning costs nothing and can't be wrong.
+ * In practice nothing nests above a `PlanningFrame` today, but scanning costs nothing and can't
+ * be wrong.
  */
 function planningOrdersRemaining(wire: WirePlayerView): ReadonlyMap<string, number> {
   const counts = new Map<string, number>()
@@ -367,12 +300,12 @@ function planningOrdersRemaining(wire: WirePlayerView): ReadonlyMap<string, numb
   return counts
 }
 
-/** How many more resources one REAL (per-area) resource card could still yield through force
- *  mining, from its area's depletion cell: 2 while undepleted, 1 once partially depleted, 0 once
- *  fully depleted (`RES-BG-070`/`090`/`100` — two force mines take a card from full to removed from
- *  the game). An absent/unknown cell is read as undepleted, matching the wire default
- *  (`Depletion.NONE`) rather than guessing a card worse than it is. Permanent resources never reach
- *  this function: they can never be force mined (`RES-BG-060`). */
+/**
+ * How many more resources one REAL (per-area) resource card could still yield through force
+ * mining, from its area's depletion cell: 2 while undepleted, 1 once partially depleted, 0 once
+ * fully depleted (`RES-BG-070`/`090`/`100` — two force mines take a card from full to removed
+ * from the game).
+ */
 function forceMineHeadroom(cell: string | undefined): number {
   if (cell === 'FULLY_DEPLETED') return 0
   if (cell === 'PARTIALLY_DEPLETED') return 1
@@ -380,26 +313,10 @@ function forceMineHeadroom(cell: string | undefined): number {
 }
 
 /**
- * [Iteration 16, player cards] Per-player `{crystal, gas}` `PlayerResourceStat`s, for EVERY player
- * in the game — one pass over `state.resourceCards` plus one pass over each player's own
- * `workerPool.working`, accumulated into a map the `players` loop then reads with a plain lookup
- * (the same "build the reverse lookup once, read it many times" discipline
- * `eventCardsInPlayByPlayer` follows).
- *
- * Every input is PUBLIC for every viewer — `ResourceCard.owner`, `Player.workerPool`,
- * `Planet.depletion` and the catalog's printed capacities are none of them redacted (see
- * `PlayerSummary`'s own doc block for the full argument) — so this is safe to compute for
- * opponents, not just `wire.player`.
- *
- * This is a client-side AGGREGATE, and so is the pre-existing `resourceSummary` a few hundred lines
- * below; both deviate from `engine/types.ts`'s "the UI never computes totals" rule for the same
- * stated reason: the wire view ships no server-side summary, and the projection is the ONE seam
- * where a server-shaped aggregate may be stood in for. Marked, visible, and tested — never done in
- * a component.
- *
- * Permanent resources (`RES-BG-060`) are folded into `available` exactly like the two synthetic
- * default-header cards are folded into `resourceSummary`, and contribute 0 to `depletionExtra`.
- * So are the player's round resource tokens (`RES-BW-105`), one resource each.
+ * Per-player `{crystal, gas}` `PlayerResourceStat`s, for EVERY player in the game — one pass
+ * over `state.resourceCards` plus one pass over each player's own `workerPool.working`,
+ * accumulated into a map the `players` loop then reads with a plain lookup (the same "build the
+ * reverse lookup once, read it many times" discipline `eventCardsInPlayByPlayer` follows).
  */
 function projectPlayerResources(
   wire: WirePlayerView,
@@ -507,23 +424,22 @@ export function projectView(
 
   // ── planets, orders, units, bases ────────────────────────────────────────────
   const unitsByGroup = new Map<string, UnitId[]>()
-  // [Iter. 6, doc 08 §3] Populated below in the SAME per-planet loop that projects the bases —
-  // see `ProjectionIndex.baseIdByUiBase`'s own doc comment.
+  // Populated below in the SAME per-planet loop that projects the bases — see
+  // `ProjectionIndex.baseIdByUiBase`'s own doc comment.
   const baseIdByUiBase = new Map<string, BaseId>()
   const planets: PlanetState[] = []
-  // [Iteration 7, Stream 0, doc 01 §4 Gap 2] `wire.player`'s own drawn-and-unplaced planets,
-  // collected in the SAME loop below that already skips every held-in-hand planet for the map —
-  // no second traversal (the `resourceCardIdByUiId` precedent). See `LocalPlayerState
-  // .planetsInHand`'s own doc comment (`engine/types.ts`) for the full story.
+  // `wire.player`'s own drawn-and-unplaced planets, collected in the SAME loop below that
+  // already skips every held-in-hand planet for the map — no second traversal (the
+  // `resourceCardIdByUiId` precedent). See `LocalPlayerState.planetsInHand`'s own doc comment
+  // (`engine/types.ts`) for the full story.
   const planetsInHand: PlanetInHand[] = []
 
   for (const entry of state.planets) {
     const planet = entry.value
     if (planet.inPlayerHand != null) {
       // A held-in-hand planet is never a MAP planet (no layout position exists for it yet) — but
-      // if it's MINE, the Setup staging area (doc 03) needs to render it, so it's recorded above
-      // before the `continue`. An opponent's held planet is simply not mine — skip with no
-      // further work, same as before this field existed.
+      // if it's MINE, the Setup staging area needs to render it, so it's recorded above before
+      // the `continue`.
       if (planet.inPlayerHand === wire.player) {
         const heldEngineId = planet.id
         const heldUiId = engineToUiPlanetId(heldEngineId)
@@ -552,11 +468,11 @@ export function projectView(
     if (!manifest) continue
 
     const catalogPlanet = catalog.planet(engineId)
-    // [Iteration 12, R-C] `depletion` straight off the SAME `planetsById` map the resourceCards
-    // loop (`projectLocalPlayer`) already reads for the OWNER-SCOPED `depletionState` — this read
-    // is unscoped, a global board fact for every viewer, never guessed to `'NONE'` when the wire
-    // array has no cell for this index (`?.[index]`, not `?? []` + index, so a short/absent array
-    // yields `undefined`, not a false `'NONE'`).
+    // `depletion` straight off the SAME `planetsById` map the resourceCards loop
+    // (`projectLocalPlayer`) already reads for the OWNER-SCOPED `depletionState` — this read is
+    // unscoped, a global board fact for every viewer, never guessed to `'NONE'` when the wire
+    // array has no cell for this index (`?.[index]`, not `?? []` + index, so a short/absent
+    // array yields `undefined`, not a false `'NONE'`).
     const areas: PlanetArea[] = Array.from({ length: manifest.areaCount }, (_, index) => ({
       id: `${uiId}-area-${index}`,
       index,
@@ -564,18 +480,13 @@ export function projectView(
       // Catalog schemaVersion 65 gave areas a real `restriction` (`UNIT-BW-015`), so the engine
       // DOES have a per-area category restriction now — but only Brood War planets ever carry a
       // non-`ANY` one, and the scene has no ground/flying-only affordance yet. Projected as
-      // `'all'` until it does. See docs/agents/tasks/iteration17/03-new-surfaces.md §8.
+      // `'all'` until it does.
       unitCategory: 'all',
       depletion: planetsById.get(engineId)?.depletion?.[index],
     }))
 
     // Orders: redacted, bottom→top. A still-FACE-DOWN order's type is hidden from EVERYONE
-    // including its owner — 'unknown', never inferred (doc 01 §1.3). A REVEALED order is
-    // different: revealing is a PUBLIC act (Execution phase), so once the flow stack names an
-    // order as revealed (`revealedSlotKinds` — `ExecutionFrame.revealed` /
-    // `BuildFrame`/`MobilizeFrame.order`), its real type surfaces to every viewer here. This is
-    // what lets `OrderSlots.tsx`'s reveal-flip animation ever fire — it triggers on a slot's
-    // `kind` transitioning from `'unknown'` to a revealed kind across a re-seed.
+    // including its owner — 'unknown', never inferred.
     const orders = orderStacksByPlanet.get(engineId) ?? []
     const revealedSlots = revealedByPlanet.get(engineId)
     const orderSlots = orders.map((o, i) => ({
@@ -584,17 +495,10 @@ export function projectView(
       kind: revealedSlots?.get(i) ?? ('unknown' as const),
     }))
 
-    // Unit groups: group this planet's units by (areaIndex, owner, unit TYPE) so each
-    // distinct unit type in an area/owner becomes its own group carrying the right
-    // `unitDefId` -- otherwise every group would collapse onto the scene's race-fallback model
-    // (see this file's header + `wireUnitTypeToDefId`'s doc comment). Members recorded in
-    // ProjectionIndex.unitsByGroup in stable order (unit type then index). Owner comes from
-    // `unitOwner` (above), not a bare `unit.controller`/`unit.id.owner` read, because the wire
-    // shape is mid-transition — see that helper's doc comment.
-    // A hero (`heroFrom` set) gets a group of its own — it must never merge with ordinary units of
-    // its figure's type, or it could not be drawn on its hero token (ui-browser#101).
-    // Likewise a mind-controlled unit (`mindControlledBy` set, Brood War `KEY-BW-260`): its group
-    // carries the controller, so the marker beside it is drawn on exactly those units.
+    // Unit groups: group this planet's units by (areaIndex, owner, unit TYPE) so each distinct
+    // unit type in an area/owner becomes its own group carrying the right `unitDefId` --
+    // otherwise every group would collapse onto the scene's race-fallback model. Members
+    // recorded in ProjectionIndex.unitsByGroup in stable order (unit type then index).
     const groups = new Map<
       string,
       {
@@ -608,10 +512,8 @@ export function projectView(
     >()
     for (const ue of state.units) {
       const unit = ue.value
-      // Brood War (Decision D11): a unit held off-board on a Leadership card has no planet or
-      // area, so it belongs to no group here. The scene has no off-board holding area yet — see
-      // the iteration-17 deferred list — and inventing a position for it would be worse than
-      // leaving it out.
+      // The scene has no off-board holding area yet — see the iteration-17 deferred list — and
+      // inventing a position for it would be worse than leaving it out.
       const area = unitArea(unit)
       if (area?.planet !== engineId) continue
       const owner = unitOwner(unit)
@@ -659,19 +561,9 @@ export function projectView(
         }
       })
 
-    // [sc-boardgame/ui-browser#32] EVERY base on this planet, not `.find(...)`'s first one. A
-    // planet holds one base per AREA, so two players contesting one planet each have their own —
-    // the reported case had player1 on Antiga Prime area 1 and player2 on area 2, and only the
-    // first of the two ever reached the map. `areaIndex` comes straight off the wire `BaseEntity`
-    // (sc-console core/model/view.ts: `{ id, planet, areaIndex }`) — real per-area placement, not
-    // derived/guessed here.
-    //
-    // The reverse lookup ([Iter. 6, doc 08 §3], re-keyed for #32) is populated in the SAME pass —
-    // no new traversal. Keyed per BASE now rather than per planet, which is what lets a click on
-    // one of two bases resolve the one actually clicked. First writer wins for a (planet, area)
-    // pair: the engine places at most one base per area, so a collision would be a wire
-    // contradiction, and silently preferring the later entry would make WHICH base a click
-    // destroys depend on list order.
+    // [sc-boardgame/ui-browser#32] EVERY base on this planet, not `.find(...)`'s first one.
+    // `areaIndex` comes straight off the wire `BaseEntity` (sc-console core/model/view.ts: `{
+    // id, planet, areaIndex }`) — real per-area placement, not derived/guessed here.
     const bases = state.bases
       .filter((b) => b.value.planet === engineId)
       .map((b) => {
@@ -731,26 +623,23 @@ export function projectView(
       areas,
       // Undefined for all but Moria — its ULRD connectors cannot select the moon model.
       modelUrl: manifest.modelUrl,
-      // [Live-testing bug fix] zAxisStubs is deliberately projected empty: the z-axis half-disc
-      // render path (`<ZAxisMarker>`) was removed entirely (it rendered on every printed
-      // connector with no route yet, which during live Setup is every still-open connector —
-      // semantically wrong). `deriveGalaxyLayout` still computes the real stub set internally
-      // (kept for diagnostics / a future real z-axis design), but nothing downstream should
-      // render from it, so the field that would drive rendering is honestly emptied here rather
-      // than plumbing a value nothing consumes. See docs/design/ui-design/10-known-limitations.md.
+      // `deriveGalaxyLayout` still computes the real stub set internally (kept for diagnostics /
+      // a future real z-axis design), but nothing downstream should render from it, so the field
+      // that would drive rendering is honestly emptied here rather than plumbing a value nothing
+      // consumes.
       zAxisStubs: [],
       // Real z-axis route markers (distinct from the deprecated zAxisStubs above) — one entry
       // per z-axis connector this planet actually carries, each with the color shared by both
       // ends of its route (zAxisColors.ts).
       zAxisRouteMarkers: zAxisMarkersByUiPlanet.get(uiId) ?? [],
-      // conquestMarker: deliberately absent (deprecated field, doc 01 §1.3).
+      // conquestMarker: deliberately absent.
     })
   }
 
-  // ── route markers from transports (NOT draggable in live mode — Stream C gates that) ─────
+  // ── route markers from transports ──
   const routeMarkers: RouteMarkerState[] = []
-  // [Iter. 6, doc 08 §3] ui route-marker id → the wire `TransportId` it was projected from,
-  // populated in this SAME loop — see `ProjectionIndex.transportIdByUiMarker`'s own doc comment.
+  // ui route-marker id → the wire `TransportId` it was projected from, populated in this SAME
+  // loop — see `ProjectionIndex.transportIdByUiMarker`'s own doc comment.
   const transportIdByUiMarker = new Map<string, TransportId>()
   const minorEndSnapByRouteId = new Map<number, string>()
   for (const route of layout.zAxisRoutes) {
@@ -770,9 +659,8 @@ export function projectView(
     const uiMarkerId = `tr-${t.id.owner}-${t.id.index}`
     routeMarkers.push({ id: uiMarkerId, routeId: uiRoute, heroArt })
     transportIdByUiMarker.set(uiMarkerId, t.id)
-    // A transport on a z-axis route stands on its major end (`MOB-BG-110`), but is ALSO drawn on
-    // the minor end, so it reads from both planets (the maintainer's call on #29). The twin is the
-    // same wire transport, so it vanishes with it and a drag of either names the same transport.
+    // The twin is the same wire transport, so it vanishes with it and a drag of either names the
+    // same transport.
     const minor = minorEndSnapByRouteId.get(t.route)
     if (minor) {
       const twinId = `${uiMarkerId}-minor`
@@ -781,22 +669,9 @@ export function projectView(
     }
   }
 
-  // ── in-play event cards, PER PLAYER (Iteration 12, M5, R-A, doc
-  // `.../iteration12/03-new-surfaces.md` §1.2) — one pass over `state.eventCards`, accumulated into
-  // a `Map<PlayerId, CardId[]>` BEFORE the `players` loop below, so that loop does a plain lookup
-  // rather than a second traversal per player — the same "populate the reverse lookup in the same
-  // push" discipline `resourceCardIdByUiId` follows, one level up (built once, read many).
-  //
-  // An ALLOWLIST, deliberately, and it is the WHOLE safety argument (`PlayerSummary
-  // .eventCardsInPlay`'s own doc comment): `loc['@kind'] === 'InPlayArea'`, nothing else.
-  // `InPlayArea` is PUBLIC — `PlayerView.withoutHiddenEventCards` never hides it, for any viewer —
-  // so, unlike `projectLocalPlayer`'s OWN `eventCardsInPlay` a few hundred lines below (which
-  // filters to `wire.player` alone, for the bottom-bar strip), this one is safe to populate for
-  // EVERY seat. It is NOT safe to relax the `@kind` check by one character: `Revealed(p)`/
-  // `DrawnForImmediateExecution(p)` are hidden from non-owners and `DrawnUnread(p)` is hidden from
-  // EVERYONE including its owner, and all three carry the identical `player` field `InPlayArea`
-  // does — the six-location redaction fixture in `projectView.test.ts` is built to catch exactly
-  // that one-character mistake.
+  // ── in-play event cards, PER PLAYER ──
+  // An ALLOWLIST, deliberately, and it is the WHOLE safety argument: `loc['@kind'] ===
+  // 'InPlayArea'`, nothing else.
   const eventCardsInPlayByPlayer = new Map<string, CardId[]>()
   for (const entry of state.eventCards) {
     const c = entry.value
@@ -809,25 +684,15 @@ export function projectView(
 
   // ── players, ordered by turn order ───────────────────────────────────────────
   const activeId = activePlayerOf(wire)
-  // [Iteration 16, player cards] The four per-player lookups the redesigned card needs, all built
-  // ONCE here rather than per player inside the map below — see each helper's own doc comment (and
-  // `PlayerSummary`'s) for why every one of these is public for every seat.
+  // The four per-player lookups the redesigned card needs, all built ONCE here rather than per
+  // player inside the map below — see each helper's own doc comment (and `PlayerSummary`'s) for
+  // why every one of these is public for every seat.
   const ordersRemainingByPlayer = planningOrdersRemaining(wire)
   const inPlayByPlayer = projectPlayersInPlay(wire)
   const resourcesByPlayer = projectPlayerResources(wire, catalog, playersById, planetsById)
   // ⚠ BOTH count sidecars below deliberately OMIT THE VIEWER, because the engine reasons "he can
-  // already see this himself" — and both would therefore report 0 for the viewer's OWN card if read
-  // naively. Verified against the engine source, not assumed:
-  //   `PlayerView.handSizes` (`rulesEngine` `engine/view/PlayerView.java:269`) — *"Hand sizes for
-  //   all players except `viewer` (whose hand is already visible in full)"*: an explicit
-  //   `if (!player.id().equals(viewer))`. The viewer's own `Player.hand` is un-redacted, so its
-  //   `.length` is the answer for him and only for him (a non-owner's `hand` is `[]`, which is why
-  //   the fallback below can be unconditional and still never fabricate an opponent's count).
-  //   `PlayerView.drawnEventCardCounts` (same file, :296) counts `DrawnUnread` for EVERYONE but
-  //   skips the viewer's own `Revealed`/`DrawnForImmediateExecution` — exactly the two locations
-  //   `projectLocalPlayer` surfaces to him as real cards (`eventCardsInHand`,
-  //   `pendingEventCardResolution`). Adding those back is what makes the viewer's card mean the
-  //   same thing an opponent's does; without it, holding two revealed event cards reads as "0".
+  // already see this himself" — and both would therefore report 0 for the viewer's OWN card if
+  // read naively.
   const handSizes = new Map((wire.handSizes ?? []).map((e) => [e.key, e.value]))
   const drawnEventCardCounts = new Map(
     (wire.drawnEventCardCounts ?? []).map((e) => [e.key, e.value]),
@@ -855,14 +720,14 @@ export function projectView(
       name: playerNameFrom(names, pid),
       leader: faction ? LEADER_NAME_BY_FACTION[faction] : '',
       race: faction ? (FACTION_RACE[faction].toLowerCase() as UiRace) : 'terran',
-      colorIndex: i, // turn-order position, stable across seats (doc 01 §1.4)
+      colorIndex: i, // turn-order position, stable across seats
       conquestPoints: p?.conquestPoints ?? 0,
       isActive: pid === activeId,
       heroArt: faction ? (HERO_ART_BY_FACTION[faction] ?? '') : '',
       eventCardsInPlay: eventCardsInPlayByPlayer.get(pid) ?? [],
-      // [Iteration 16, player cards] Absent from the map ⇒ a real 0 here, not `undefined`: this
-      // producer always populates the field (that is the contract `PlayerSummary` states), and 0 IS
-      // the truthful value for "no PlanningFrame open" / "nothing placed on this type" / "no cards".
+      // Absent from the map ⇒ a real 0 here, not `undefined`: this producer always populates the
+      // field (that is the contract `PlayerSummary` states), and 0 IS the truthful value for "no
+      // PlanningFrame open" / "nothing placed on this type" / "no cards".
       ordersRemaining: ordersRemainingByPlayer.get(pid) ?? 0,
       workersAvailable: p?.workerPool.available ?? 0,
       workersUnavailable: p?.workerPool.unavailable ?? 0,
@@ -894,9 +759,9 @@ export function projectView(
     playersById,
     planetsById,
   )
-  // [Iteration 7, Stream 0, doc 01 §4 Gap 2] `planetsInHand` was collected in the planets loop
-  // ABOVE (which has `wire.player` directly), not inside `projectLocalPlayer` — merged in here
-  // rather than threading it through that helper's own parameter list for one field.
+  // `planetsInHand` was collected in the planets loop ABOVE (which has `wire.player` directly),
+  // not inside `projectLocalPlayer` — merged in here rather than threading it through that
+  // helper's own parameter list for one field.
   const localPlayer: LocalPlayerState = { ...localPlayerBase, planetsInHand }
 
   const view: UiPlayerView = {
@@ -921,8 +786,8 @@ export function projectView(
     resourceCardIdByUiId,
     baseIdByUiBase,
     transportIdByUiMarker,
-    // [Iter. 9, doc 01 §A.9] `null` — no battle on top — becomes an absent field rather than an
-    // empty map, so "is there a battle" is one `?` at every read site instead of a size check.
+    // `null` — no battle on top — becomes an absent field rather than an empty map, so "is there
+    // a battle" is one `?` at every read site instead of a size check.
     battle: projectBattleIndex(wire) ?? undefined,
   }
 
@@ -945,14 +810,10 @@ export function leadershipChoiceDue(wire: WirePlayerView): Stage | null {
   return (me.chosenLeadershipCards ?? []).some((card) => card.stage === stage) ? null : stage
 }
 
-/** `wire.player`'s two synthetic default-header ui ids → the `PermanentResourceId` they were
- *  projected from — Iteration 4, doc 03 §7's reverse lookup, default-header half. Constructed
- *  from the catalog's `permanentResources` list directly (not from `workerPool.working`, which
- *  may have NO entry at all for a type nobody has staged/worked yet) so the mapping exists
- *  unconditionally, the same way the default header ui cards themselves always render. Assumes
- *  (verified against the fixture + `permanentCapacity`'s own comment) at most one permanent
- *  resource entry per type — the first match wins, mirroring `permanentCapacity`'s own summation
- *  order. */
+/**
+ * `wire.player`'s two synthetic default-header ui ids → the `PermanentResourceId` they were
+ * projected from, doc 03 §7's reverse lookup, default-header half.
+ */
 function permanentResourceIdFor(
   catalog: CatalogIndex,
   type: UiResourceType,
@@ -967,9 +828,10 @@ function permanentResourceIdFor(
   return undefined
 }
 
-/** Project the bottom-bar local-player state (doc 01 §1.5) for `wire.player`, plus (Iteration 4,
- *  doc 03 §7) the `resourceCardIdByUiId` reverse lookup built alongside the SAME `resourceCards`
- *  push loops — no separate traversal. */
+/**
+ * Project the bottom-bar local-player state for `wire.player`, plus the `resourceCardIdByUiId`
+ * reverse lookup built alongside the SAME `resourceCards` push loops — no separate traversal.
+ */
 function projectLocalPlayer(
   wire: WirePlayerView,
   catalog: CatalogIndex,
@@ -981,11 +843,8 @@ function projectLocalPlayer(
   const state = wire.state
 
   // Combat-card draw pile size: NOT `me.combatCardDrawPile.length` — the engine order-blinds and
-  // empties `Player.combatCardDrawPile` in every view, even for the pile's own owner (a face-down
-  // pile's contents stay hidden). The real remaining count lives on the sibling opaque-count field
-  // `PlayerView.combatCardDrawPileSizes`, keyed by player id, the same "count, not identity" shape
-  // `handSizes` already uses (see `sc-console` `PlayerView`, mirroring engine
-  // `engine/view/PlayerView.java`'s `combatCardDrawPileSizes`).
+  // empties `Player.combatCardDrawPile` in every view, even for the pile's own owner (a
+  // face-down pile's contents stay hidden).
   const combatCardDrawPileSizes = new Map(
     (wire.combatCardDrawPileSizes ?? []).map((e) => [e.key, e.value]),
   )
@@ -1030,13 +889,7 @@ function projectLocalPlayer(
       planetId: planetId(uiPlanet),
       areaIndex: areaId.areaIndex,
       type,
-      value: def?.capacity ?? 0, // `value` = the card's resource capacity (doc 01 §1.5)
-      // Bug C (live-testing fix): the hand-verified per-(planet, area) manifest, honoring the
-      // depleted flag (a depleted card's OWN `_depleted` art variant, never the normal one) —
-      // falls back to the type blank for any (planet, area) outside the 38 verified real cards
-      // (was 26 — the twelve Brood War cards were added 2026-08-23, which is what stopped Moria &
-      // co. rendering generic blanks; a future planet the manifest hasn't covered yet still lands
-      // here, and Erebus Station never will: it has no resource areas at all).
+      value: def?.capacity ?? 0, // `value` = the card's resource capacity
       art: resourceCardArt(uiPlanet, areaId.areaIndex, isDepleted) ?? RESOURCE_BLANK_ART[type],
       depleted: isDepleted,
       // (sc-boardgame/ui-browser#9) The fine-grained sibling of `depleted` above — same `cell`
@@ -1046,16 +899,15 @@ function projectLocalPlayer(
       depletionState: cell,
       workersPlaced: areaWorkers.get(`${areaId.planet}|${areaId.areaIndex}`) ?? 0,
     })
-    // [Iteration 4, doc 03 §7] `rc.id` IS the wire `AreaResourceCardId` this card came from —
-    // the reverse lookup, populated in the SAME push, zero new traversal.
+    // `rc.id` IS the wire `AreaResourceCardId` this card came from — the reverse lookup,
+    // populated in the SAME push, zero new traversal.
     resourceCardIdByUiId.set(`res-${uiPlanet}-${n}`, rc.id)
   }
 
   // ── the two synthetic default-crystal/default-gas header cards (ResourceModal contract) ──
   // Backed by an ordinary ResourceCardState so `gameStore.placeWorkerOnResource` works on them
   // unchanged: `isDefault: true`, `planetId('')` sentinel, workers from the PERMANENT resource
-  // entries of workerPool.working. `value` (cosmetic — the modal renders the header art, not
-  // this) is the total permanent-resource capacity of the type.
+  // entries of workerPool.working. `value` is the total permanent-resource capacity of the type.
   resourceCards.push(
     {
       id: 'default-crystal',
@@ -1078,11 +930,10 @@ function projectLocalPlayer(
       isDefault: true,
     },
   )
-  // [Iteration 4, doc 03 §7] The default headers' reverse lookup — populated in this SAME push,
-  // from the catalog directly (see `permanentResourceIdFor`'s header comment for why not from
-  // `workerPool.working`). Skipped (not set) if the catalog carries no matching permanent
-  // resource at all — `stagedToPaymentWire` drops entries with no index match rather than
-  // emitting a broken payment.
+  // The default headers' reverse lookup — populated in this SAME push, from the catalog
+  // directly. Skipped (not set) if the catalog carries no matching permanent resource at all —
+  // `stagedToPaymentWire` drops entries with no index match rather than emitting a broken
+  // payment.
   const crystalPermId = permanentResourceIdFor(catalog, 'crystal', wire.player)
   if (crystalPermId) resourceCardIdByUiId.set('default-crystal', crystalPermId)
   const gasPermId = permanentResourceIdFor(catalog, 'gas', wire.player)
@@ -1090,9 +941,9 @@ function projectLocalPlayer(
 
   // ── Leadership-granted permanent resource fields (Endless Hunger, Orbital Platform) ──
   // One card per granted resource, drawn with the number-free default field art (the field's own
-  // value is lettered over it by the resource overview) under its column. Permanent
-  // like the headers (`isDefault`: never force mined, never grouped into a planet row), and paid
-  // with its own `PermanentResourceId` index so the engine charges the right field.
+  // value is lettered over it by the resource overview) under its column. Permanent like the
+  // headers (`isDefault`: never force mined, never grouped into a planet row), and paid with its
+  // own `PermanentResourceId` index so the engine charges the right field.
   for (const def of permanents) {
     if (def.grantedBy === undefined) continue
     const id = `granted-${def.index}`
@@ -1114,40 +965,27 @@ function projectLocalPlayer(
     })
   }
 
-  // ── resourceSummary: COMPUTED here (doc 01 §1.5). This deliberately deviates from the
+  // ── resourceSummary: COMPUTED here. This deliberately deviates from the ──
   // "the UI never computes aggregates" rule (engine/types.ts ResourceSummary): the wire view has
   // no server-side summary yet, so the projection is the single client-side stand-in for it. The
-  // spirit holds — the render tree still gets a server-shaped aggregate from ONE seam. Sums the
-  // final resourceCards (real + default) per type. Marked, visible, and tested.
+  // spirit holds — the render tree still gets a server-shaped aggregate from ONE seam.
   const resourceSummary = { crystal: { value: 0, workers: 0 }, gas: { value: 0, workers: 0 } }
   for (const c of resourceCards) {
     resourceSummary[c.type].value += c.value
     resourceSummary[c.type].workers += c.workersPlaced
   }
 
-  // ── building levels: the player's own REAL per-track level, straight off the wire
-  // `Player.buildingLevels` (never redacted for your own player — api-reference.md §7/§8.3). A
-  // track absent here means level 0 (not built yet); this is the one authority
-  // `availableBuildTracks` (`src/hud/build/buildAvailability.ts`) filters `Catalog.buildTracks`
-  // against — fixes a live defect where the build modal showed every unit on every track as
-  // though it were built to its max level, because this per-player data was never projected.
+  // ── building levels: the player's own REAL per-track level, straight off the wire ──
+  // `Player.buildingLevels`.
   const buildingLevels: BuildingLevels = {}
   for (const entry of me?.buildingLevels ?? []) {
     buildingLevels[entry.key] = entry.value
   }
 
-  // ── technology-unlocked units (Iteration 6, Stream U2, doc 13 §4 / doc 12 §3.3): Zerg Guardian
+  // ── technology-unlocked units: Zerg Guardian ──
   // and Protoss Archon have NO unlocking building at all (`BLG-BG-070`/`080`) — the engine's own
   // `ConstructionQuery.unitTypeUnlocked` falls through to a second, independent check
-  // (`technologyUnlockFor`) over the player's OWN `playAreaTechnologies` (already public — never
-  // redacted, api-reference.md §7/§8.3) for exactly these two. Mirrors that same scan client-side:
-  // for each technology card the player owns, `catalog.technologyOutcome` resolves its `outcome`;
-  // when it is a `'PermanentPlayAreaEffect'` carrying a present `unlock` (a `TechRequiredUnitUnlock`
-  // — `null` means "no tech-required unlock", not every `PermanentPlayAreaEffect` has one), that
-  // unlock's `.unit` is a wire unit id this player may build regardless of building level. A plain
-  // deduplicated SET of unlocked unit ids — never a boolean/comparison; the actual `unlocked`
-  // verdict (this OR the building-level check) stays `availableBuildTracks`
-  // (`src/hud/build/buildAvailability.ts`)'s job, not the projection's (doc 12 §3.3).
+  // (`technologyUnlockFor`) over the player's OWN `playAreaTechnologies` for exactly these two.
   const technologyUnlockedUnitsSet = new Set<string>()
   for (const techCardId of me?.playAreaTechnologies ?? []) {
     const outcome = catalog.technologyOutcome(techCardId)
@@ -1157,81 +995,58 @@ function projectLocalPlayer(
   }
   const technologyUnlockedUnits = Array.from(technologyUnlockedUnitsSet, unitDefId)
 
-  // ── module slots: one filled/empty indicator per module track (doc 01 §1.5). `moduleSlots`
+  // ── module slots: one filled/empty indicator per module track. `moduleSlots` ──
   // itself stays a boolean UI placeholder grid on purpose (it predates any per-type max and no
   // consumer needs more than filled/empty from it yet — see `ModuleSlots.tsx`'s own
-  // `[PLACEHOLDER]` marker). The comment that used to justify the boolean collapse here —
-  // "the wire view / catalog carry no true per-track slot capacity" — is FALSE as of Iteration 6
-  // Stream U2 (doc 13 §4): `Player.moduleCounts` carries the real per-type count, and
-  // `ModuleDef.componentCount`/`Catalog.moduleSpaceLimit` now project the true maximums (see
-  // `projectCatalog.ts`'s `projectModuleComponentCounts`/`projectModuleSpaceLimit`). The real count
-  // is projected below, as `moduleCounts` — a NEW sibling field, not folded into `moduleSlots`, so
-  // `moduleSlots`'s own pinned exact-shape test stays byte-identical.
+  // `[PLACEHOLDER]` marker).
   const moduleCountByType = new Map((me?.moduleCounts ?? []).map((e) => [e.key, e.value]))
   const moduleSlots = MODULE_TYPES.map((t) => ({
     id: `module-${t.toLowerCase()}`,
     filled: (moduleCountByType.get(t) ?? 0) > 0,
   }))
-  // ── moduleCounts: the REAL per-type counts `moduleSlots` above collapses away, off the wire
-  // `Player.moduleCounts` verbatim (doc 13 §4). Keyed by the bare module-type string — the SAME key
-  // `ModuleCatalogEntry.type`/`moduleCatalogKey` use. Doc 12 §5.2's `<inPlay>` annotation sums this
-  // (Σ moduleCounts) in the projection layer of a LATER milestone, beside `resourceSummary` — never
-  // here, and never in a component.
+  // ── moduleCounts: the REAL per-type counts `moduleSlots` above collapses away, off the wire ──
+  // `Player.moduleCounts` verbatim. Keyed by the bare module-type string — the SAME key
+  // `ModuleCatalogEntry.type`/`moduleCatalogKey` use.
   const moduleCounts: Record<string, number> = {}
   for (const t of MODULE_TYPES) moduleCounts[t] = moduleCountByType.get(t) ?? 0
 
-  // ── buildable units: my race's units, in catalog order (true buildability is Stream C's
-  // legality overlay, not projection data — doc 01 §1.5).
+  // ── buildable units: my race's units, in catalog order ──
   const myRace = me ? FACTION_RACE[me.faction] : undefined
   const buildableUnits = (catalog.raw.units ?? [])
     .filter((u) => u.race === myRace)
     .map((u) => unitDefId(u.id))
 
-  // ── event cards in play: location InPlayArea(me) ONLY, namespaced ids. (Own Revealed cards
+  // ── event cards in play: location InPlayArea(me) ONLY, namespaced ids. (Own Revealed cards ──
   // surface through `eventCardsInHand` below, iteration 11 — not this strip.)
   //
   // An ALLOWLIST, deliberately, so a new `EventCardLocation` is excluded until someone decides
-  // otherwise rather than leaking in. `DrawnForImmediateExecution` (rulesEngine cf028d6 —
-  // Accelerated Progress's drawn-but-not-yet-resolved card) is the first such addition and stays
-  // out on purpose: it is not IN PLAY, it is mid-resolution, and the only thing that can be done
-  // with it is `pendingEventCardResolution`/`ResolveDrawnEventCard` below — the same reason
-  // `Revealed` is out.
-  //
-  // [Iteration 12, M6, R-B, H8] `InCommonPlayArea` used to be allowed in here too (merged
-  // alongside the viewer's own `InPlayArea` cards, nothing to tell them apart). REMOVED, on
-  // purpose, in the SAME commit that adds `eventCardsInCommonPlay` below — leaving it in both
-  // would draw every common card twice (the bottom-bar strip AND the new top-left corner). See
-  // `LocalPlayerState.eventCardsInPlay`'s own doc comment.
+  // otherwise rather than leaking in.
   const eventCardsInPlay = state.eventCards
     .map((e) => e.value)
     .filter((c) => c.location['@kind'] === 'InPlayArea' && c.location.player === wire.player)
     .map((c) => cardId(uiEventCardId(c.id)))
 
-  // ── event cards in the common play area: location InCommonPlayArea, namespaced ids.
-  // [Iteration 12, M6, R-B] `InCommonPlayArea` is ownerless and PUBLIC to every viewer — no
-  // `loc.player` check exists for this `@kind` and none is needed, unlike `eventCardsInPlay`
-  // above. Split out of that field's allowlist in this same commit (H8) so each card renders in
-  // exactly one place: `hud/event/CommonPlayArea.tsx`, top-left, display only.
+  // ── event cards in the common play area: location InCommonPlayArea, namespaced ids. ──
+  // `InCommonPlayArea` is ownerless and PUBLIC to every viewer — no `loc.player` check exists
+  // for this `@kind` and none is needed, unlike `eventCardsInPlay` above. Split out of that
+  // field's allowlist in this same commit so each card renders in exactly one place:
+  // `hud/event/CommonPlayArea.tsx`, top-left, display only.
   const eventCardsInCommonPlay = state.eventCards
     .map((e) => e.value)
     .filter((c) => c.location['@kind'] === 'InCommonPlayArea')
     .map((c) => cardId(uiEventCardId(c.id)))
 
-  // ── event cards in hand: location Revealed(me) only, namespaced ids. [Iteration 11]
-  //
-  // DISPLAY ONLY (`LocalPlayerState.eventCardsInHand`'s own doc comment): this says what art is
-  // on the tray, never whether a card may be played — `liveStore.legal` decides that. Keyed on
-  // `location.player === wire.player` the SAME way `eventCardsInPlay` above is, but note the kind
-  // check is load-bearing: without it, `DrawnUnread(me)` (never named for anyone, not even its own
-  // owner — engine-redacted) would leak in, since it too carries `player === wire.player`.
+  // ── event cards in hand: location Revealed(me) only, namespaced ids. [Iteration 11] ──
+  // DISPLAY ONLY: this says what art is on the tray, never whether a card may be played —
+  // `liveStore.legal` decides that.
   const eventCardsInHand = state.eventCards
     .map((e) => e.value)
     .filter((c) => c.location['@kind'] === 'Revealed' && c.location.player === wire.player)
     .map((c) => cardId(uiEventCardId(c.id)))
 
-  // ── pending event card resolution: the single card at DrawnForImmediateExecution(me), if any.
-  // [Iteration 11] Same DISPLAY ONLY contract as `eventCardsInHand` above — its presence is not
-  // the legality signal, a legal `ResolveDrawnEventCard` is (M4).
+  // ── pending event card resolution: the single card at DrawnForImmediateExecution(me), if any. ──
+  // Same DISPLAY ONLY contract as `eventCardsInHand` above — its presence is not the legality
+  // signal, a legal `ResolveDrawnEventCard` is.
   const pendingEventCardResolutionCard = state.eventCards
     .map((e) => e.value)
     .find(
@@ -1242,32 +1057,26 @@ function projectLocalPlayer(
     ? cardId(uiEventCardId(pendingEventCardResolutionCard.id))
     : undefined
 
-  // ── play-area technologies (Iteration 6, Stream H3, doc 10 §9): the wire `Player.
+  // ── play-area technologies: the wire `Player. ──
   // playAreaTechnologies` mapped straight through — verbatim order, no dedup, no filtering. This
   // projection NEVER reads `catalog.technologyOutcome` to decide whether an id belongs here; the
   // sibling `technologyUnlockedUnitsSet` derivation above also reads `playAreaTechnologies`, but
-  // for a different question entirely (which UNITS are buildable), not placement. Card ids here
-  // share the ordinary `catalog.cards` id space (§9.2 item 3) — no offset, unlike the separate
-  // event-card namespace `uiEventCardId` exists for.
+  // for a different question entirely (which UNITS are buildable), not placement.
   const playAreaTechnologies = (me?.playAreaTechnologies ?? []).map((c) => cardId(c))
 
-  // ── technologyDeck (Iteration 6, Stream J6, doc 13 §2): the player's OWN real technology deck,
-  // mapped straight through — verbatim order, no dedup, same shape as `playAreaTechnologies` above.
-  // Today's wire still redacts `Player.technologyDeck` to `[]` for every viewer including its own
-  // owner (`server/.engine-ref` predates the merged un-redaction PR — see `LocalPlayerState.
-  // technologyDeck`'s own doc comment for the exact commits), so this is `[]` on every real
-  // connection right now; `hud/build/technologyInventory.ts` is the one place that degrades for it.
+  // ── technologyDeck: the player's OWN real technology deck ──
+  // mapped straight through — verbatim order, no dedup, same shape as `playAreaTechnologies`
+  // above. Today's wire still redacts `Player.technologyDeck` to `[]` for every viewer including
+  // its own owner, so this is `[]` on every real connection right now;
+  // `hud/build/technologyInventory.ts` is the one place that degrades for it.
   const technologyDeck = (me?.technologyDeck ?? []).map((c) => cardId(c))
 
-  // ── unitCounts (Iteration 6, Stream J4, doc 12 §5.2 / doc 13 §1): per-unit-type IN-PLAY counts
-  // — how many of each unit type this player currently has on the board, counted directly off the
-  // full `state.units` list (not the per-planet grouping above, which only needs a per-planet
-  // subset) and keyed by the RAW wire `UnitDefId` (`unit.id.type`, e.g. 'terran_marine') — the
-  // SAME id space `Catalog.unitComponentCounts` uses, NOT the stripped model-registry id the
-  // `unitGroups` loop above computes via `wireUnitTypeToDefId` for a completely different purpose
-  // (selecting a 3D model). Ownership goes through `unitOwner` (this file's transitional dual-shape
-  // helper, doc 13 §1) — the SAME helper the unit-group loop above already uses — so counting
-  // survives the `UnitId.owner` mirror-fix re-pin with no second owner comparison anywhere.
+  // ── unitCounts: per-unit-type IN-PLAY counts ──
+  // how many of each unit type this player currently has on the board, counted directly off the
+  // full `state.units` list and keyed by the RAW wire `UnitDefId` (`unit.id.type`, e.g.
+  // 'terran_marine') — the SAME id space `Catalog.unitComponentCounts` uses, NOT the stripped
+  // model-registry id the `unitGroups` loop above computes via `wireUnitTypeToDefId` for a
+  // completely different purpose (selecting a 3D model).
   const unitCounts: Record<UnitDefId, number> = {}
   for (const ue of state.units) {
     const unit = ue.value
@@ -1276,14 +1085,8 @@ function projectLocalPlayer(
     unitCounts[id] = (unitCounts[id] ?? 0) + 1
   }
 
-  // ── raceBuildCounts (doc 12 §5.2's third table row): worker/transport/base IN-PLAY counts, the
-  // counterpart to `Catalog.raceBuildComponentCounts`'s maximums (doc 13 §4). `worker` is the FULL
-  // pool (available + unavailable + every worker placed on a resource in `working` — the same total
-  // the engine's `ComponentLimitQuery.workersInPlay` checks `WorkerComponentLimitExceeded` against;
-  // leaving `working` out under-counted mid-Build, after paying, as if more workers could be built);
-  // `transport`/`base` are counted by real wire ownership. Neither `TransportId` nor `BaseId` has
-  // the `UnitId` mirror gap (doc 13 §1) — both ALREADY carry a real `owner` on today's wire — so
-  // no `unitOwner`-style transitional helper is needed for either.
+  // ── raceBuildCounts: worker/transport/base IN-PLAY counts, the ──
+  // counterpart to `Catalog.raceBuildComponentCounts`'s maximums.
   const raceBuildCounts = {
     worker:
       (me?.workerPool.available ?? 0) +
@@ -1312,12 +1115,8 @@ function projectLocalPlayer(
     // discardCount: the discard pile IS public/face-up (unlike the draw pile above), so its wire
     // `discardPile` array is the real, un-redacted contents for every viewer — `.length` is correct.
     discardCount: me?.discardPile.length ?? 0,
-    // discardTopId: the discard is PUBLIC/face-up (a combat discard is not secret, unlike a
-    // hand or draw pile), so the product wants a real card shown, not an empty-slot placeholder.
-    // The wire discard is an unordered set (no semantically-ordered "top card"), so this is a
-    // representative face-up card for display purposes only — deterministically the LAST element
-    // of `me.discardPile` — not a claim about which card was discarded most recently. `undefined`
-    // only when the discard is genuinely empty, so a truly empty pile still shows the empty slot.
+    // discardTopId: the discard is PUBLIC/face-up (a combat discard is not secret, unlike a hand
+    // or draw pile), so the product wants a real card shown, not an empty-slot placeholder.
     discardTopId: me?.discardPile.length
       ? cardId(me.discardPile[me.discardPile.length - 1])
       : undefined,
@@ -1347,12 +1146,9 @@ interface OwnedPermanentResource {
 }
 
 /**
- * Every permanent resource `player` owns: the catalog's base pair (`CORE-BG-150`, indices 0 and 1)
- * followed by whatever their own chosen Leadership cards grant (Endless Hunger, Orbital Platform),
- * numbered on from there. Mirrors the engine's `LeadershipChoiceQuery.grantedPermanentResources`,
- * which walks `chosenLeadershipCards` and reads only each card's FIRST effect, so the indices this
- * returns are the ones `ResourcePaymentQuery` accepts in a payment. No grants for a base-game player
- * or for a card the catalog doesn't know.
+ * Every permanent resource `player` owns: the catalog's base pair (`CORE-BG-150`, indices 0 and
+ * 1) followed by whatever their own chosen Leadership cards grant (Endless Hunger, Orbital
+ * Platform), numbered on from there.
  */
 function permanentResourcesOf(
   catalog: CatalogIndex,

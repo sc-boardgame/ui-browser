@@ -1,15 +1,11 @@
 // @vitest-environment jsdom
 /**
- * <SetupRotateButtons> — Iteration 13, M14 (doc `.../iteration13/02-platform-foundations.md`
- * §5.3, closing Q2). This file pins the render-layer *done when* items that don't need the whole
- * `SetupStaging` drag machinery: the mount/gate rules (#4), the geometry tokens (#5), the
+ * <SetupRotateButtons>. This file pins the render-layer *done when* items that don't need the
+ * whole `SetupStaging` drag machinery: the mount/gate rules (#4), the geometry tokens (#5), the
  * `onPointerDown`/stopPropagation/preventDefault contract (#6), and the left/right direction
  * agreement with the wheel (#3). The multi-touch load-bearing assertion (#7/#8) — a real
  * `SetupStaging` drag surviving a foreign pointer's press on one of these buttons — lives in
  * `SetupRotateButtons.pointerIsolation.test.tsx`, alongside `<SetupStaging>` for real.
- *
- * Uses `react-dom/client` + `react`'s own `act` directly (no testing-library), mirroring
- * `CommonPlayArea.test.tsx` / `EventCardTray.test.tsx`.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -169,7 +165,9 @@ describe('<SetupRotateButtons> — direction agreement with the wheel (done when
     mount()
     const candidates = [ghost('a', 0), ghost('b', 1), ghost('c', 2)]
     act(() => {
-      useSetupPlacementStore.getState().beginDrag({ kind: 'setupPlanet', id: 'halcyon' }, candidates, false)
+      useSetupPlacementStore
+        .getState()
+        .beginDrag({ kind: 'setupPlanet', id: 'halcyon' }, candidates, false)
       useSetupPlacementStore.getState().setHoveredIndex(0)
     })
 
@@ -184,7 +182,9 @@ describe('<SetupRotateButtons> — direction agreement with the wheel (done when
     mount()
     const candidates = [ghost('a', 0), ghost('b', 1), ghost('c', 2)]
     act(() => {
-      useSetupPlacementStore.getState().beginDrag({ kind: 'setupPlanet', id: 'halcyon' }, candidates, false)
+      useSetupPlacementStore
+        .getState()
+        .beginDrag({ kind: 'setupPlanet', id: 'halcyon' }, candidates, false)
       useSetupPlacementStore.getState().setHoveredIndex(0)
     })
 
@@ -201,7 +201,9 @@ describe('<SetupRotateButtons> — onPointerDown contract (done when #6)', () =>
     mount()
     const candidates = [ghost('a', 0), ghost('b', 1)]
     act(() => {
-      useSetupPlacementStore.getState().beginDrag({ kind: 'setupPlanet', id: 'halcyon' }, candidates, false)
+      useSetupPlacementStore
+        .getState()
+        .beginDrag({ kind: 'setupPlanet', id: 'halcyon' }, candidates, false)
       useSetupPlacementStore.getState().setHoveredIndex(0)
     })
 
@@ -241,9 +243,6 @@ describe('<SetupRotateButtons> — onPointerDown contract (done when #6)', () =>
   })
 })
 
-// A pure token assertion — jsdom resolves neither `var(--rail-w)` nor `calc()`, so this reads the
-// shipped CSS text, exactly like `CommonPlayArea.railOffset.test.ts` (whose own comment forecasts
-// this component as the later reuse of the same technique).
 describe('SetupRotateButtons.css — clears the LeftRail and the BottomBar (done when #5)', () => {
   const __dirname = dirname(fileURLToPath(import.meta.url))
   const css = readFileSync(resolve(__dirname, 'SetupRotateButtons.css'), 'utf8')
@@ -259,7 +258,9 @@ describe('SetupRotateButtons.css — clears the LeftRail and the BottomBar (done
 
   it('.setup-rotate-buttons anchors left past the rail and bottom past the bar', () => {
     const body = ruleBody('.setup-rotate-buttons')
-    expect(body).toMatch(/left:\s*calc\(var\(--hud-gap\) \+ var\(--rail-w\) \+ var\(--inplay-toggle-w\)/)
+    expect(body).toMatch(
+      /left:\s*calc\(var\(--hud-gap\) \+ var\(--rail-w\) \+ var\(--inplay-toggle-w\)/,
+    )
     expect(body).toMatch(/bottom:\s*var\(--hud-safe-bottom\)/)
     expect(body).toMatch(/z-index:\s*var\(--z-hud-pop\)/)
     expect(body).toMatch(/position:\s*fixed/)
@@ -270,13 +271,12 @@ describe('SetupRotateButtons.css — clears the LeftRail and the BottomBar (done
     expect(body).toMatch(/touch-action:\s*none/)
   })
 
-  // ── touch targets (maintainer, live device): *"on mobile, during planet placement, make the
-  //    planet rotate buttons (for during drag) a bit bigger."* ──────────────────────────────────
-  //
-  // The base rule sizes the button at `36px * var(--ui-scale)`, and `--ui-scale` floors at `0.5`:
-  // **18x18 px on a phone**, on the one control that exists to be pressed while a second finger is
-  // already dragging. jsdom resolves no media query and no `calc()`, so these are CSS-text
-  // assertions — the same instrument, and the same caveat, as `touchAction.test.ts`'s own tables.
+  // ── touch targets: *"on mobile, during planet placement, make the planet rotate buttons (for during drag) a bit bigger."* ──
+  // The base rule sizes the button at `36px * var(--ui-scale)`, and `--ui-scale` floors at
+  // `0.5`: **18x18 px on a phone**, on the one control that exists to be pressed while a second
+  // finger is already dragging. jsdom resolves no media query and no `calc`, so these are
+  // CSS-text assertions — the same instrument, and the same caveat, as `touchAction.test.ts`'s
+  // own tables.
 
   /** The body of a rule nested inside the touch-primary media block. */
   function touchRuleBody(selector: string): string {
@@ -311,7 +311,7 @@ describe('SetupRotateButtons.css — clears the LeftRail and the BottomBar (done
     expect(body).not.toMatch(/--ui-scale/)
   })
 
-  it('is gated on the app\'s established touch-primary probe, not a device branch', () => {
+  it("is gated on the app's established touch-primary probe, not a device branch", () => {
     // `(pointer: coarse) and (hover: none)` is `platform/mobilePwa.ts`'s TOUCH_PRIMARY_MEDIA_QUERY.
     // A touchscreen laptop reports `hover: hover` and correctly keeps the desktop size.
     expect(css).toMatch(/@media \(pointer: coarse\) and \(hover: none\)/)

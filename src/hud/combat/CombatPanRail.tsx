@@ -1,35 +1,11 @@
 /**
- * CombatPanRail — the DOM rail that drives the x-axis pan (doc 03 §5.2).
+ * CombatPanRail — the DOM rail that drives the x-axis pan.
  *
- * Milestone **B.3**. Owns this file and `CombatPanRail.css`. Lives in the chrome (band 3's bottom
- * gutter, `.hud-combat__pan-gutter`, `pointer-events: auto` — `CombatChrome.tsx`, B.1), but is
- * documented with the scene, because what it writes is `combatPan.ts`'s camera ref.
- *
- * Draggable left/right (the thumb only — the track itself is not a click-to-jump target, matching
- * the doc's "draggable left/right" and not inventing a second gesture), plus `←`/`→` arrow keys
- * while this component is mounted. "While the viewport has focus" (doc 03 §5.2) is interpreted the
- * same way `SetupStaging.tsx`'s own Escape-cancel listener already is: a component that exists only
- * while the relevant modal is open may listen on `window` for its whole mount lifetime without
- * checking `document.activeElement` — there is exactly one full-screen, click-away-proof modal open
- * at a time, so "mounted" and "has focus" coincide in practice.
- *
- * **Renders nothing when `limit <= 0`** — i.e. whenever the whole battlefield already fits, which
- * is the common case. The affordance appears only when it does something, the same rule
- * `live/hud/CommandsArea.tsx` follows (*"vanishing entirely when nothing is legal"*). Doc 06 §3.2's
- * `EXAMPLE_BATTLE_WIDE` fixture exists precisely so this is reachable in review without
- * hand-editing a fixture: `combatPanLimit > 0` for it and `=== 0` for the default
- * (`CombatViewport.test.tsx` already relies on the self-gate: with `combatPanLimit` mocked to `0`
- * it asserts the pan gutter's only children are none).
- *
- * ## No React state for the continuous drag/key position
- *
- * The thumb's on-screen position is written directly to the DOM (`thumbRef.current.style.left`),
- * never through `useState` — the same "imperative `style.transform` write, no per-pointermove
- * setState" discipline `hud/common/dnd/useDomDrag.ts`'s `moveFloatTo` uses, and for the identical
- * reason `combatPan.ts`'s own header gives: `panX` itself must never enter React state, and a rail
- * that re-rendered on every pixel of drag would defeat that even if the CAMERA stayed imperative.
- * `combatPan.ts` holds the actual pan arithmetic (`panXAfterDrag`/`panXAfterKey`); this component
- * only wires DOM events to it and mirrors the result onto the thumb.
+ * "While the viewport has focus" is interpreted the same way `SetupStaging.tsx`'s own
+ * Escape-cancel listener already is: a component that exists only while the relevant modal is
+ * open may listen on `window` for its whole mount lifetime without checking
+ * `document.activeElement` — there is exactly one full-screen, click-away-proof modal open at a
+ * time, so "mounted" and "has focus" coincide in practice.
  */
 import { useEffect, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
@@ -43,9 +19,10 @@ import {
 import './CombatPanRail.css'
 
 export interface CombatPanRailProps {
-  /** `combatPanLimit(halfExtentX, aspect, distance)`, world units. `0` (or non-positive) → render
-   *  `null`. May change mid-battle (doc 03 §5.1's D.4 interaction — a supporter assigned to or
-   *  unassigned from the widest row moves `cardColumnX` and grows/shrinks this). */
+  /**
+   * `combatPanLimit(halfExtentX, aspect, distance)`, world units. `0` (or non-positive) → render
+   * `null`.
+   */
   limit: number
 }
 

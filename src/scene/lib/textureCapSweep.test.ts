@@ -4,14 +4,7 @@
  * A grep test, in the "hand-maintained allowlist plus a drift alarm" idiom
  * `hud/common/dnd/touchAction.test.ts` and `live/commandsArea.ts` already use, and for the same
  * reason: the failure it guards against is SILENT and only shows up on hardware this repo has no
- * access to. A new `new THREE.TextureLoader()` written the obvious way works perfectly on every
- * desktop it is developed on, and uploads a 2048² or 4267² scan — 17 MB or 73 MB of GPU memory —
- * on a phone that has already spent its budget. That is the exact mechanism behind the Android
- * report `scene/lib/cappedTexture.ts`'s header quotes.
- *
- * The rule this pins is therefore not "textures are small" (no test can see a GPU) but *"every
- * texture in this app is loaded through the one function that caps it"* — which is checkable, and
- * is what actually keeps the property true as files are added.
+ * access to.
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'

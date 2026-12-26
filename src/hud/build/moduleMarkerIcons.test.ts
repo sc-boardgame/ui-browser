@@ -9,8 +9,8 @@ const ASSETS_MAIN = resolve(__dirname, '..', '..', '..', '..', 'assets', 'main')
 const HAS_ASSETS_MAIN = existsSync(ASSETS_MAIN)
 if (!HAS_ASSETS_MAIN) {
   console.warn(
-    `::warning::art-source repo (${ASSETS_MAIN}) not checked out — skipping the on-disk cross-check `
-    + 'in src/hud/build/moduleMarkerIcons.test.ts (resolver-table checks still run)',
+    `::warning::art-source repo (${ASSETS_MAIN}) not checked out — skipping the on-disk cross-check ` +
+      'in src/hud/build/moduleMarkerIcons.test.ts (resolver-table checks still run)',
   )
 }
 
@@ -51,56 +51,63 @@ describe('moduleMarkerFile', () => {
  *  non-empty `moduleMarkerFile` result must be a real file under one leader's `marker/modules/`
  *  per race, AND Zerg's absence of `supplymodule.jpg` is independently confirmed on disk (so the
  *  '' result above is pinned against reality, not just asserted in isolation). */
-describe.skipIf(!HAS_ASSETS_MAIN)('moduleMarkerFile — on-disk cross-check (requires ../assets)', () => {
-  const RACE_LEADER_DIR = {
-    terran: 'terran/jimraynor',
-    protoss: 'protoss/aldaris',
-    zerg: 'zerg/theovermind',
-  } as const
-  // Lazily computed (and memoized) rather than at describe-body scope: `describe.skipIf` still
-  // calls this callback during collection to register its skipped children, so a `readdirSync`
-  // here would throw even when assets are absent. Deferring it into `it()` bodies means it only
-  // ever runs when the suite is actually going to execute.
-  let onDiskByRaceCache: Record<'terran' | 'protoss' | 'zerg', Set<string>> | undefined
-  function onDiskByRace(): Record<'terran' | 'protoss' | 'zerg', Set<string>> {
-    if (!onDiskByRaceCache) {
-      onDiskByRaceCache = Object.fromEntries(
-        (Object.entries(RACE_LEADER_DIR) as ['terran' | 'protoss' | 'zerg', string][]).map(([race, dir]) => [
-          race,
-          new Set(readdirSync(resolve(ASSETS_MAIN, dir, 'marker', 'modules'))),
-        ]),
-      ) as Record<'terran' | 'protoss' | 'zerg', Set<string>>
+describe.skipIf(!HAS_ASSETS_MAIN)(
+  'moduleMarkerFile — on-disk cross-check (requires ../assets)',
+  () => {
+    const RACE_LEADER_DIR = {
+      terran: 'terran/jimraynor',
+      protoss: 'protoss/aldaris',
+      zerg: 'zerg/theovermind',
+    } as const
+    // Lazily computed (and memoized) rather than at describe-body scope: `describe.skipIf` still
+    // calls this callback during collection to register its skipped children, so a `readdirSync`
+    // here would throw even when assets are absent. Deferring it into `it()` bodies means it only
+    // ever runs when the suite is actually going to execute.
+    let onDiskByRaceCache: Record<'terran' | 'protoss' | 'zerg', Set<string>> | undefined
+    function onDiskByRace(): Record<'terran' | 'protoss' | 'zerg', Set<string>> {
+      if (!onDiskByRaceCache) {
+        onDiskByRaceCache = Object.fromEntries(
+          (Object.entries(RACE_LEADER_DIR) as ['terran' | 'protoss' | 'zerg', string][]).map(
+            ([race, dir]) => [
+              race,
+              new Set(readdirSync(resolve(ASSETS_MAIN, dir, 'marker', 'modules'))),
+            ],
+          ),
+        ) as Record<'terran' | 'protoss' | 'zerg', Set<string>>
+      }
+      return onDiskByRaceCache
     }
-    return onDiskByRaceCache
-  }
 
-  it('finds files on disk (sanity — catches a bad path silently returning empty)', () => {
-    for (const files of Object.values(onDiskByRace())) expect(files.size).toBeGreaterThan(0)
-  })
+    it('finds files on disk (sanity — catches a bad path silently returning empty)', () => {
+      for (const files of Object.values(onDiskByRace())) expect(files.size).toBeGreaterThan(0)
+    })
 
-  const RACES = ['terran', 'protoss', 'zerg'] as const
-  const MODULE_TYPES = ['SUPPLY', 'AIR_SUPPORT', 'RESEARCH_AND_DEVELOPMENT'] as const
+    const RACES = ['terran', 'protoss', 'zerg'] as const
+    const MODULE_TYPES = ['SUPPLY', 'AIR_SUPPORT', 'RESEARCH_AND_DEVELOPMENT'] as const
 
-  for (const race of RACES) {
-    for (const moduleType of MODULE_TYPES) {
-      const file = moduleMarkerFile(race, moduleType)
-      if (!file) continue
-      it(`${race} ${moduleType}: "${file}" exists on disk`, () => {
-        expect(onDiskByRace()[race].has(file), `missing ${race}/.../marker/modules/${file}`).toBe(true)
-      })
+    for (const race of RACES) {
+      for (const moduleType of MODULE_TYPES) {
+        const file = moduleMarkerFile(race, moduleType)
+        if (!file) continue
+        it(`${race} ${moduleType}: "${file}" exists on disk`, () => {
+          expect(onDiskByRace()[race].has(file), `missing ${race}/.../marker/modules/${file}`).toBe(
+            true,
+          )
+        })
+      }
     }
-  }
 
-  it("confirms Zerg's marker/modules/ directory genuinely has no supplymodule.jpg (both leaders)", () => {
-    expect(onDiskByRace().zerg.has('supplymodule.jpg')).toBe(false)
-    const otherZergLeaderFiles = new Set(
-      readdirSync(resolve(ASSETS_MAIN, 'zerg', 'queenofblades', 'marker', 'modules')),
-    )
-    expect(otherZergLeaderFiles.has('supplymodule.jpg')).toBe(false)
-  })
+    it("confirms Zerg's marker/modules/ directory genuinely has no supplymodule.jpg (both leaders)", () => {
+      expect(onDiskByRace().zerg.has('supplymodule.jpg')).toBe(false)
+      const otherZergLeaderFiles = new Set(
+        readdirSync(resolve(ASSETS_MAIN, 'zerg', 'queenofblades', 'marker', 'modules')),
+      )
+      expect(otherZergLeaderFiles.has('supplymodule.jpg')).toBe(false)
+    })
 
-  it('Terran and Protoss both DO have supplymodule.jpg (the absence is Zerg-specific, not universal)', () => {
-    expect(onDiskByRace().terran.has('supplymodule.jpg')).toBe(true)
-    expect(onDiskByRace().protoss.has('supplymodule.jpg')).toBe(true)
-  })
-})
+    it('Terran and Protoss both DO have supplymodule.jpg (the absence is Zerg-specific, not universal)', () => {
+      expect(onDiskByRace().terran.has('supplymodule.jpg')).toBe(true)
+      expect(onDiskByRace().protoss.has('supplymodule.jpg')).toBe(true)
+    })
+  },
+)

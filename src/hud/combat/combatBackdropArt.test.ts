@@ -1,20 +1,10 @@
 /**
- * combatBackdropArt.test.ts — cross-checks `COMBAT_BACKDROP_TABLE`/`COMBAT_BACKDROP_FILES` against
- * the REAL on-disk source tree (`../assets/main/shared/combatbg/`), mirroring
+ * combatBackdropArt.test.ts — cross-checks `COMBAT_BACKDROP_TABLE`/`COMBAT_BACKDROP_FILES`
+ * against the REAL on-disk source tree (`../assets/main/shared/combatbg/`), mirroring
  * `planetManifest.test.ts`'s / `resourceArtManifest.test.ts`'s established precedent (same
- * `describe.skipIf(!HAS_ASSETS_SRC)` shape, so the suite degrades gracefully — not silently green —
- * when the art-source repo isn't checked out beside `ui-browser/`, e.g. in a worktree missing the
- * sibling `assets/` symlink).
- *
- * Acceptance this file proves (README/task acceptance list):
- *  - Every one of the 18 planets x its area indices resolves to a file that ACTUALLY EXISTS on
- *    disk — asserted against `readdirSync`, never a hardcoded expected-file list, so a typo (like
- *    the maintainer's own `desert:redish_minerals` one, already fixed in the table) or a genuinely
- *    missing asset fails here.
- *  - An unknown planet, and an area index beyond a planet's own row (including negative), both
- *    degrade to `null`.
- *  - The table is keyed on UI planet ids — spot-checked against the ids
- *    `src/engine/fixtures/playerView.ts` actually uses.
+ * `describe.skipIf(!HAS_ASSETS_SRC)` shape, so the suite degrades gracefully — not silently
+ * green — when the art-source repo isn't checked out beside `ui-browser/`, e.g. in a worktree
+ * missing the sibling `assets/` symlink).
  */
 import { existsSync, readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -33,12 +23,17 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 // sibling of that (mirrors scripts/prep-assets.mjs's own ASSETS_SRC computation, and
 // planetManifest.test.ts's/resourceArtManifest.test.ts's identical layout comment).
 const UI_BROWSER_ROOT = resolve(__dirname, '..', '..', '..')
-const COMBATBG_DIR = resolve(UI_BROWSER_ROOT, '..', 'assets', ...COMBAT_BACKDROP_SOURCE_DIR.split('/'))
+const COMBATBG_DIR = resolve(
+  UI_BROWSER_ROOT,
+  '..',
+  'assets',
+  ...COMBAT_BACKDROP_SOURCE_DIR.split('/'),
+)
 const HAS_ASSETS_SRC = existsSync(COMBATBG_DIR)
 if (!HAS_ASSETS_SRC) {
   console.warn(
-    `::warning::art-source repo (${COMBATBG_DIR}) not checked out — skipping the on-disk `
-    + 'cross-check in src/hud/combat/combatBackdropArt.test.ts (pure-lookup checks still run)',
+    `::warning::art-source repo (${COMBATBG_DIR}) not checked out — skipping the on-disk ` +
+      'cross-check in src/hud/combat/combatBackdropArt.test.ts (pure-lookup checks still run)',
   )
 }
 
@@ -54,7 +49,7 @@ describe('combatBackdropArt / combatBackdropSourceFile — degrade to null, neve
     expect(combatBackdropArt('abaddon', 99)).toBeNull()
   })
 
-  it('a negative area index returns null (not the array\'s last entry via negative indexing)', () => {
+  it("a negative area index returns null (not the array's last entry via negative indexing)", () => {
     expect(combatBackdropSourceFile('abaddon', -1)).toBeNull()
     expect(combatBackdropArt('tarsonis', -1)).toBeNull()
   })
@@ -71,14 +66,20 @@ describe('combatBackdropArt — resolves a real mapping to the expected public p
   })
 
   it('a planet that legitimately repeats the same file across two areas resolves both to that file', () => {
-    expect(combatBackdropArt('bhekarro', 0)).toBe('/assets/combat/backdrops/desert_blueish_minerals.png')
-    expect(combatBackdropArt('bhekarro', 2)).toBe('/assets/combat/backdrops/desert_blueish_minerals.png')
+    expect(combatBackdropArt('bhekarro', 0)).toBe(
+      '/assets/combat/backdrops/desert_blueish_minerals.png',
+    )
+    expect(combatBackdropArt('bhekarro', 2)).toBe(
+      '/assets/combat/backdrops/desert_blueish_minerals.png',
+    )
     // ...but a1 (in between) is a genuinely different file — not a repeat-everything bug.
     expect(combatBackdropArt('bhekarro', 1)).toBe('/assets/combat/backdrops/desert_blueish_gas.png')
   })
 
-  it('the corrected chausara a2 entry resolves to the underscore filename, not the maintainer\'s colon typo', () => {
-    expect(combatBackdropArt('chausara', 2)).toBe('/assets/combat/backdrops/desert_redish_minerals.png')
+  it("the corrected chausara a2 entry resolves to the underscore filename, not the maintainer's colon typo", () => {
+    expect(combatBackdropArt('chausara', 2)).toBe(
+      '/assets/combat/backdrops/desert_redish_minerals.png',
+    )
   })
 })
 
@@ -140,9 +141,10 @@ describe.skipIf(!HAS_ASSETS_SRC)(
         files.forEach((base, areaIndex) => {
           const file = combatBackdropSourceFile(planetId, areaIndex)
           expect(file, `${planetId} a${areaIndex}`).toBe(`${base}.png`)
-          expect(onDisk.has(file!), `${planetId} a${areaIndex} -> missing on-disk file "${file}"`).toBe(
-            true,
-          )
+          expect(
+            onDisk.has(file!),
+            `${planetId} a${areaIndex} -> missing on-disk file "${file}"`,
+          ).toBe(true)
         })
       }
     })
@@ -151,7 +153,9 @@ describe.skipIf(!HAS_ASSETS_SRC)(
       // Every file this module says to copy really exists...
       const onDisk = new Set(onDiskFiles())
       for (const file of COMBAT_BACKDROP_FILES) {
-        expect(onDisk.has(file), `COMBAT_BACKDROP_FILES references missing file "${file}"`).toBe(true)
+        expect(onDisk.has(file), `COMBAT_BACKDROP_FILES references missing file "${file}"`).toBe(
+          true,
+        )
       }
       // ...and the on-disk directory has no untracked-by-the-table extra/leftover file either, so a
       // future asset drop that isn't wired into any planet's row is caught here, not silently

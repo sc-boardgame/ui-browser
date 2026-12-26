@@ -1,29 +1,21 @@
 // @vitest-environment jsdom
 /**
- * `<EventCardOptionsRow>` — the R4a/R4b buttons (iteration 11, M3; 05-testing.md §3 M3).
- *
- * Driven THROUGH `<CommandsArea>` rather than in isolation, deliberately: the milestone's claim is
- * "the selected card's options appear in the button area", and that claim spans the store, the
- * `useEventCardPlayOptions` hook, the pure classifier and the bar's own visibility rule. Mounting
- * the leaf alone would test none of the seams that can actually break.
- *
- * Everything about WHICH plan a design produces is pinned as pure logic in
- * `../eventCardPlay.test.ts`; the submit bypass is pinned in `../liveGestures.test.ts`. This file
- * pins the wiring, plus the two negatives the iteration exists to keep true:
- *
- *  - **no Decline affordance here, ever** — even with `DeclineEventCards` sitting in `legal` and
- *    a card selected. A second Decline surface is a defect this repo has shipped twice
- *    (`12-live-map.md:736-753`; `14-setup-phase.md:434-446`); README D2.
- *  - **an unsupported card never sends the player to the console** — a plain reason line plus the
- *    server's offered answers as ordinary buttons, each submitting its `legal` element directly.
- *
- * Uses `react-dom/client` + `react`'s own `act` directly, mirroring `CommandsArea.test.tsx`.
+ * `<EventCardOptionsRow>` — the R4a/R4b buttons.
+ * - **no Decline affordance here, ever** — even with `DeclineEventCards` sitting in `legal` and
+ *   a card selected.
+ * - **an unsupported card never sends the player to the console** — a plain reason line plus the
+ *   server's offered answers as ordinary buttons, each submitting its `legal` element directly.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Command, EventCardDefJson, PlayerView as WirePlayerView, SubmitResult } from 'sc-console/core'
+import type {
+  Command,
+  EventCardDefJson,
+  PlayerView as WirePlayerView,
+  SubmitResult,
+} from 'sc-console/core'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
@@ -40,9 +32,9 @@ import {
   REASON_NEEDS_EDITOR,
   REASON_NON_EXHAUSTIVE_CANDIDATES,
 } from '../eventCardPlay'
-// [Iteration 12, M2] Read-only import, used ONLY to temporarily un-wire 'area' for the one test
-// below that predates the targeting layer and still exercises Refinery Bombardement as a plain
-// bucket-B button list — see that test's own comment.
+// Read-only import, used ONLY to temporarily un-wire 'area' for the one test below that predates
+// the targeting layer and still exercises Refinery Bombardement as a plain bucket-B button list
+// — see that test's own comment.
 import { WIRED_TARGET_KINDS } from '../eventCardTargets'
 import { useEventCardPlayStore } from './eventCardPlayStore'
 import { useLiveToastStore } from './liveToasts'
@@ -54,9 +46,9 @@ const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 const STALLING_TACTIC = 30 // bucket A — no resolution at all
 const REFINERY_BOMBARDEMENT = 31 // bucket B — `DepleteAreas(1, false)`, the §2.1 regression card
 const REFINERY_SABOTAGE = 32 // bucket C — `DepleteAreas(2, true)`, non-exhaustive candidates
-const TECHNOLOGICAL_ADVANCE = 33 // [Iteration 11, M5] bucket C — `GrantsTechnology(false)`, the handoff
-const SCOUTING_PARTY = 35 // [Defect fix, over M3×M7] bucket C — `GainUnits`, the staging handoff
-const BASE_CONSTRUCTION = 36 // [Iteration 11, M6b] bucket C — `GrantsBuildingOrModule(false)`, the handoff
+const TECHNOLOGICAL_ADVANCE = 33 // bucket C — `GrantsTechnology(false)`, the handoff
+const SCOUTING_PARTY = 35 // bucket C — `GainUnits`, the staging handoff
+const BASE_CONSTRUCTION = 36 // bucket C — `GrantsBuildingOrModule(false)`, the handoff
 
 const UI: Record<number, CardId> = {
   [STALLING_TACTIC]: cardId(uiEventCardId(STALLING_TACTIC)),
@@ -67,7 +59,11 @@ const UI: Record<number, CardId> = {
   [BASE_CONSTRUCTION]: cardId(uiEventCardId(BASE_CONSTRUCTION)),
 }
 
-function def(id: number, printedName: string, effects: EventCardDefJson['effects']): EventCardDefJson {
+function def(
+  id: number,
+  printedName: string,
+  effects: EventCardDefJson['effects'],
+): EventCardDefJson {
   return {
     id,
     printedName,
@@ -94,14 +90,18 @@ const DEFS: Record<number, EventCardDefJson> = {
   [TECHNOLOGICAL_ADVANCE]: def(TECHNOLOGICAL_ADVANCE, 'Technological Advance', [
     { kind: 'GrantsTechnology', free: false },
   ]),
-  [SCOUTING_PARTY]: def(SCOUTING_PARTY, 'Scouting Party', [{ kind: 'GainUnits', options: [{}, {}, {}] }]),
+  [SCOUTING_PARTY]: def(SCOUTING_PARTY, 'Scouting Party', [
+    { kind: 'GainUnits', options: [{}, {}, {}] },
+  ]),
   [BASE_CONSTRUCTION]: def(BASE_CONSTRUCTION, 'Base Construction', [
     { kind: 'GrantsBuildingOrModule', free: false },
   ]),
 }
 
 /** A session recording submits and carrying just enough `CatalogIndex` for `liveLabelCtx()`. */
-function recordingSession(result: SubmitResult = { ok: true, events: [] } as unknown as SubmitResult) {
+function recordingSession(
+  result: SubmitResult = { ok: true, events: [] } as unknown as SubmitResult,
+) {
   const submit = vi.fn(async (_cmd: Command | Record<string, unknown>) => result)
   const catalog = {
     eventCardDef: (id: number) => DEFS[id],
@@ -119,7 +119,12 @@ function regroupingWireView(): WirePlayerView {
     state: {
       flow: {
         stack: [
-          { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] },
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
         ],
       },
       players: [],
@@ -134,7 +139,10 @@ function play(cards: number[], areas: { planet: string; areaIndex: number }[][] 
     '@type': 'PlayEventCard',
     player: 'p1',
     cards,
-    resolutions: areas.map((a) => ({ key: cards[0]!, value: { '@kind': 'DepleteAreasChoice', areas: a } })),
+    resolutions: areas.map((a) => ({
+      key: cards[0]!,
+      value: { '@kind': 'DepleteAreasChoice', areas: a },
+    })),
   })
 }
 
@@ -146,7 +154,13 @@ let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useLiveToastStore.setState({ toasts: [] })
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
@@ -175,7 +189,9 @@ function render() {
 /** The card's own buttons, without "Back" and "Look at the map". */
 function rows(): HTMLButtonElement[] {
   return [
-    ...container.querySelectorAll<HTMLButtonElement>('.live-commands__row:not(.live-commands__map-toggle)'),
+    ...container.querySelectorAll<HTMLButtonElement>(
+      '.live-commands__row:not(.live-commands__map-toggle)',
+    ),
   ].filter((b) => b.textContent !== LABEL_CANCEL_TARGETING)
 }
 
@@ -197,8 +213,6 @@ describe('<EventCardOptionsRow> via <CommandsArea> — R4a: one confirmation but
     setLiveSession(session)
     seed([STALLING_TACTIC], [play([STALLING_TACTIC])], null)
     render()
-    // `PlayEventCard` is excluded from `COMMANDS_AREA_TIERS`, so with nothing selected the bar has
-    // nothing to show and disappears entirely — the empty case doc 05 §4 step 12 calls out.
     expect(rows()).toHaveLength(0)
   })
 
@@ -225,21 +239,18 @@ describe('<EventCardOptionsRow> via <CommandsArea> — R4a: one confirmation but
 
 describe('<EventCardOptionsRow> via <CommandsArea> — R4b: all the options as buttons', () => {
   it('Refinery Bombardement: N buttons for N legal candidates, each submitting its own command', () => {
-    // [Iteration 12, M2] This file predates the targeting layer (iteration 11) and pins the
-    // GENERIC bucket-B "N candidates ⇒ N buttons" wiring through the real component tree, using
-    // Refinery Bombardement as its example card. M2 (this milestone) permanently wires 'area', so
-    // this exact card's REAL production behaviour is now a board target with the row hidden — that
-    // is pinned separately by `EventCardOptionsRow.targeting.test.tsx` / `eventCardTargeting.test
-    // .tsx`. Temporarily un-wiring 'area' here isolates the still-relevant generic-wiring property
-    // this test was written for, the same restore-what-was-there device `eventCardPlay.test.ts`'s
-    // WIRED_TARGET_KINDS gate tests use.
+    // This file predates the targeting layer and pins the GENERIC bucket-B "N candidates ⇒ N
+    // buttons" wiring through the real component tree, using Refinery Bombardement as its
+    // example card.
     const kinds = WIRED_TARGET_KINDS as Set<string>
     const had = kinds.has('area')
     kinds.delete('area')
     try {
       const { session, submit } = recordingSession()
       setLiveSession(session)
-      const offers = [0, 1, 2, 3].map((i) => play([REFINERY_BOMBARDEMENT], [[{ planet: 'char', areaIndex: i }]]))
+      const offers = [0, 1, 2, 3].map((i) =>
+        play([REFINERY_BOMBARDEMENT], [[{ planet: 'char', areaIndex: i }]]),
+      )
       seed([REFINERY_BOMBARDEMENT], offers, REFINERY_BOMBARDEMENT)
 
       render()
@@ -324,12 +335,14 @@ describe('<EventCardOptionsRow> — the negative that must stay true (README D2)
   })
 })
 
-// ── [Iteration 11, M4] The pending drawn card classifies against ResolveDrawnEventCard ────────
-// APPEND-ONLY section — nothing above this line is touched.
+// ── [, M4] The pending drawn card classifies against ResolveDrawnEventCard ──
 
 function setPending(card: number | null) {
   useGameStore.setState((s) => ({
-    localPlayer: { ...s.localPlayer, pendingEventCardResolution: card === null ? undefined : UI[card]! },
+    localPlayer: {
+      ...s.localPlayer,
+      pendingEventCardResolution: card === null ? undefined : UI[card]!,
+    },
   }))
 }
 
@@ -339,7 +352,12 @@ describe('<EventCardOptionsRow> via <CommandsArea> — M4: the ResolveDrawnEvent
   it('a selected pending card is classified against ResolveDrawnEventCard, not PlayEventCard', () => {
     const { session, submit } = recordingSession()
     setLiveSession(session)
-    const drawn = cmd({ '@type': 'ResolveDrawnEventCard', player: 'p1', card: STALLING_TACTIC, resolutions: [] })
+    const drawn = cmd({
+      '@type': 'ResolveDrawnEventCard',
+      player: 'p1',
+      card: STALLING_TACTIC,
+      resolutions: [],
+    })
     seed([], [drawn], null)
     setPending(STALLING_TACTIC)
     useEventCardPlayStore.setState({ selectedCardId: UI[STALLING_TACTIC]! })
@@ -357,7 +375,12 @@ describe('<EventCardOptionsRow> via <CommandsArea> — M4: the ResolveDrawnEvent
     const { session, submit } = recordingSession()
     setLiveSession(session)
     const asPlay = play([STALLING_TACTIC])
-    const asDrawn = cmd({ '@type': 'ResolveDrawnEventCard', player: 'p1', card: STALLING_TACTIC, resolutions: [] })
+    const asDrawn = cmd({
+      '@type': 'ResolveDrawnEventCard',
+      player: 'p1',
+      card: STALLING_TACTIC,
+      resolutions: [],
+    })
     seed([], [asPlay, asDrawn], null)
     setPending(STALLING_TACTIC)
     useEventCardPlayStore.setState({ selectedCardId: UI[STALLING_TACTIC]! })
@@ -387,22 +410,18 @@ describe('<EventCardOptionsRow> via <CommandsArea> — M4: the ResolveDrawnEvent
   })
 })
 
-// ── [Iteration 11, M5 — CORRECTED Iteration 12, M12] the technology handoff ────────────────────
-// APPEND-ONLY section — nothing above this line is touched. These three cases pin the OLD
-// contract (a button the player had to press); M12 replaces it — see the rewritten cases below,
-// which pin the NEW contract. The old cases are gone, not skipped: keeping a green test for a
-// removed affordance would be worse than deleting it (`04-milestones.md` §2.6 M12's own brief).
+// ── [ — CORRECTED, M12] the technology handoff ──
 
 describe('<EventCardOptionsRow> via <CommandsArea> — M12: the technology handoff opens itself', () => {
-  it('a handoff card shows NO button — only the plan\'s own hint line', () => {
+  it("a handoff card shows NO button — only the plan's own hint line", () => {
     const { session } = recordingSession()
     setLiveSession(session)
     seed([TECHNOLOGICAL_ADVANCE], [play([TECHNOLOGICAL_ADVANCE])], TECHNOLOGICAL_ADVANCE)
 
     render()
 
-    // OLD contract (pre-M12): `rows()` had length 1, the "Buy a technology…" button.
-    // NEW contract: no button at all — the same shape `grantedUnitStaging` already used.
+    // OLD contract: `rows` had length 1, the "Buy a technology…" button. NEW contract: no button
+    // at all — the same shape `grantedUnitStaging` already used.
     expect(rows()).toHaveLength(0)
     expect(hint()?.textContent).toBe(HINT_OVERLAY_TECHNOLOGY)
   })
@@ -417,8 +436,7 @@ describe('<EventCardOptionsRow> via <CommandsArea> — M12: the technology hando
     expect(useUiStore.getState().buildOverlayOpenRequest).toBe(0)
     render()
     expect(useUiStore.getState().buildOverlayOpenRequest).toBe(1)
-    // Still not a submit and still not the console — only the trigger changed (`01-architecture.md`
-    // §4.4 — this is not `openConfirmFor`).
+    // Still not a submit and still not the console — only the trigger changed.
     expect(submit).not.toHaveBeenCalled()
     expect(useConsoleStore.getState().open).toBe(false)
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
@@ -461,15 +479,7 @@ describe('<EventCardOptionsRow> via <CommandsArea> — M12: the technology hando
   })
 })
 
-// ── [Defect fix, over M3×M7] the granted-unit staging handoff ──────────────────────────────────
-// APPEND-ONLY section — nothing above this line is touched.
-//
-// M3's classifier used to send Scouting Party (and its four siblings) to `{kind:'unsupported',
-// reason: REASON_NEEDS_EDITOR}` — "use the console for now" — and M7's `EventCardStaging.tsx`
-// opens the staging tiles for the very same card off the very same `legal` fact, independently.
-// Selecting the card used to show BOTH at once: a coherent story requires exactly one of them, and
-// this fix makes the classifier hand off instead of degrading, so the row renders the staging
-// hint and NOT the old "use the console for now" line.
+// ── the granted-unit staging handoff ──
 
 describe('<EventCardOptionsRow> via <CommandsArea> — the granted-unit staging handoff', () => {
   it('shows the staging hint line, never the old "use the console" reason, and no button', () => {
@@ -490,19 +500,17 @@ describe('<EventCardOptionsRow> via <CommandsArea> — the granted-unit staging 
   })
 })
 
-// ── [Iteration 11, M6b — CORRECTED Iteration 12, M12] the buildings/modules handoff ────────────
-// APPEND-ONLY section — nothing above this line is touched. Same rewrite as the technology
-// handoff's own section above, for its exact sibling target.
+// ── [ — CORRECTED, M12] the buildings/modules handoff ──
 
 describe('<EventCardOptionsRow> via <CommandsArea> — M12: the buildings/modules handoff opens itself', () => {
-  it('a handoff card shows NO button — only the plan\'s own hint line', () => {
+  it("a handoff card shows NO button — only the plan's own hint line", () => {
     const { session } = recordingSession()
     setLiveSession(session)
     seed([BASE_CONSTRUCTION], [play([BASE_CONSTRUCTION])], BASE_CONSTRUCTION)
 
     render()
 
-    // OLD contract (pre-M12): `rows()` had length 1, the "Buy a building or module…" button.
+    // OLD contract: `rows` had length 1, the "Buy a building or module…" button.
     expect(rows()).toHaveLength(0)
     expect(hint()?.textContent).toBe(HINT_OVERLAY_UPGRADES)
   })
@@ -522,11 +530,7 @@ describe('<EventCardOptionsRow> via <CommandsArea> — M12: the buildings/module
   })
 })
 
-// ── [Iteration 12, M12] the auto-open effect's own edge cases ──────────────────────────────────
-// APPEND-ONLY section — nothing above this line is touched. The two describe blocks just above
-// pin ONE selection each; this section pins the properties the milestone's own brief calls out by
-// name: no open/close loop on cancel, switching between the two purchase targets still reopens,
-// and ordinary (non-event-card) purchases are completely unaffected by any of this.
+// ── [, M12] the auto-open effect's own edge cases ──
 
 describe('<EventCardOptionsRow> — M12 hazards: no open/close loop, and ordinary purchases untouched', () => {
   it('switching from one purchase handoff to a DIFFERENT one reopens, even though the target kind is the same', () => {
@@ -580,9 +584,6 @@ describe('<EventCardOptionsRow> — M12 hazards: no open/close loop, and ordinar
   })
 
   it('ordinary purchases are unaffected: with no event card selected, nothing bumps the request and the bar does not mount', () => {
-    // The regression this milestone's brief calls for by name: a player who never touches the
-    // event-card tray (an ordinary manual "Build" purchase) must see NO change at all. `visible`
-    // being false means `EventCardOptionsRow` — and this milestone's whole effect — never mounts.
     const { session, submit } = recordingSession()
     setLiveSession(session)
     seed([TECHNOLOGICAL_ADVANCE], [play([TECHNOLOGICAL_ADVANCE])], null) // nothing selected
@@ -593,11 +594,6 @@ describe('<EventCardOptionsRow> — M12 hazards: no open/close loop, and ordinar
     expect(useUiStore.getState().buildOverlayOpenRequest).toBe(0)
     expect(submit).not.toHaveBeenCalled()
 
-    // ...and the manual bridge (`hud/bottom/BuildableUnits.tsx`'s own "Build" button) still uses
-    // the exact same `requestBuildOverlayOpen()` action this milestone's effect calls — proven end
-    // to end, with the real receiver, in `BuildOverlay.eventCardHandoff.test.tsx` and, for the
-    // full trigger→open→cancel→no-reopen loop with BOTH real components mounted together, in
-    // `BuildOverlay.eventCardPurchaseHandoffAutoOpen.test.tsx` (Iteration 12, M12).
     act(() => {
       useUiStore.getState().requestBuildOverlayOpen()
     })

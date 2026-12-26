@@ -50,7 +50,17 @@ describe('nearestSnap', () => {
 
 describe('SnapRegistry', () => {
   const rect = (x: number, y: number, w = 20, h = 20): DOMRect =>
-    ({ left: x, top: y, width: w, height: h, right: x + w, bottom: y + h, x, y, toJSON: () => ({}) }) as DOMRect
+    ({
+      left: x,
+      top: y,
+      width: w,
+      height: h,
+      right: x + w,
+      bottom: y + h,
+      x,
+      y,
+      toJSON: () => ({}),
+    }) as DOMRect
 
   it('resolves the nearest registered target from live rects (center = rect middle)', () => {
     const reg = new SnapRegistry()

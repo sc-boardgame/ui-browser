@@ -1,57 +1,16 @@
 /**
- * Resource detail + worker drag-and-drop (Iteration 3, 03 §4.2/§4.4) — the content rendered
- * inside the reusable `<Modal>` (Modal.tsx knows nothing about this). It shows:
- *  - the resource cards IN DETAIL (large/readable), grouped/stacked with the SAME pure
- *    helpers the compact panel retired (`groupResources` / `stackOffset` from
- *    resourceLayout.ts), now living here;
- *  - a worker-pool region: a single draggable worker token + the `workers.available` count;
- *  - each card as a drop target with a snappoint (the DOM DnD from common/dnd/*).
+ * Resource detail + worker drag-and-drop — the content rendered inside the reusable `<Modal>`
+ * (Modal.tsx knows nothing about this). It shows:
+ * - the resource cards IN DETAIL (large/readable), grouped/stacked with the SAME pure helpers
+ *   the compact panel retired (`groupResources` / `stackOffset` from resourceLayout.ts), now
+ *   living here;
+ * - a worker-pool region: a single draggable worker token + the `workers.available` count;
+ * - each card as a drop target with a snappoint (the DOM DnD from common/dnd/*).
+ * - `'staging'` — live AND the build overlay is open.
+ * - `'readonly'` — live, no build overlay: no drag source, no snap registration.
  *
- * Iteration 4 (doc .../iteration4/03 §4) gives the modal a THIRD mode, computed by the pure
- * `resourceModalMode(isLive, buildOpen)`:
- *  - `'mock'`    — the Iteration-3 behaviour below, BYTE-IDENTICAL: dropping a pool worker on a
- *    card calls `gameStore.placeWorkerOnResource(cardId, +1)`; dragging a card's worker back onto
- *    the pool calls it with `-1`. NOTHING here computes a total — it moves whole worker tokens and
- *    lets the (mock) store adjust the already server-provided numbers.
- *  - `'staging'` — live AND the build overlay is open. The SAME drag gesture instead mutates
- *    `buildStagingStore` (never `gameStore` — hookup guide §3.4's no-optimism rule for live mode).
- *    Every card/header renders TWO visually distinct worker badges: **fixed**
- *    (`card.workersPlaced`, projected from `workerPool.working` — never draggable, same as
- *    `'readonly'`) and **staged** (`buildStagingStore.staged[card.id]` — draggable back to the
- *    pool). The pool's own count shows `workers.available − Σ staged` (a display subtraction, not
- *    a rule — the server still validates the real payment).
- *  - `'readonly'` — live, no build overlay: no drag source, no snap registration (pre-Iteration-4
- *    live behaviour, unchanged).
- *
- * Iteration 3.1 fix pass (item 6):
- *  - 6A: the worker icon is rendered at `--worker-icon-size-detail` (ResourceModal.css),
- *    doubled from its previous size.
- *  - 6B: the blue/green VALUE number is no longer shown on a per-planet card in this modal
- *    (the compact panel keeps its own value — see ResourceSummaryPanel.tsx, unchanged). The
- *    orange worker-count overlay stays. Above each column, the default resource "header"
- *    that's always true for every player (`catalog.resourceHeaders.crystal` / `.gas` — the
- *    SAME `resource-{crystal,gas}-default-processed.png` assets already copied by
- *    prep-assets.mjs and measured by assetDimensions.test.ts for Iteration 2's retired
- *    ResourceCards strip, just newly wired up here) is rendered once per column.
- *  - 6C: each card's DnD snappoint is registered on a small anchor pinned to the card's
- *    TOP-LEFT corner (`resource-modal__card-snap-anchor`), not the card's full bounding
- *    rect. Stacked cards cascade downward with a HIGHER z-index on top (see `stackOffset` /
- *    `DetailColumn` below): a covered card's exposed pixels are exactly its own top strip
- *    (height = that column's `stripHeightPx`), which always contains its own top-left
- *    corner — so this anchor is always inside the visible, reachable area, for every card
- *    in a stack, not just the topmost one (whose old full-rect CENTER could land underneath
- *    the next card and be undroppable).
- *
- * Iteration 3.1 fix pass, item 6B follow-up (worker-drop headers): the two default headers
- * are now ALSO snap targets, given the SAME drop capability as a per-planet card — dropping a
- * pool worker on a header calls `placeWorkerOnResource('default-crystal'|'default-gas', +1)`
- * (the pool's drop handler already resolves ANY non-pool target id, so no change was needed
- * there). Each header is backed by a synthetic `ResourceCardState` entry in the fixture
- * (`isDefault: true` — see types.ts) purely so `placeWorkerOnResource` (which looks a card up
- * by id in `resourceCards`) works on it completely unchanged. `CardSnapOverlay` below factors
- * the snap-anchor + worker-badge markup out of `DetailCard` so `HeaderCard` can reuse
- * the identical DnD/badge logic instead of duplicating it. Default cards are filtered OUT of
- * the per-planet grid (`groupResources` input) so they render exactly once, as a header only.
+ * Default cards are filtered OUT of the per-planet grid (`groupResources` input) so they render
+ * exactly once, as a header only.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -67,8 +26,6 @@ import { RESOURCE_LABEL } from '../common/resourceLabels'
 import { ResourceValueNumber } from './ResourceValueNumber'
 import type { ResourceCardState } from '../../engine/types'
 import { useIsLiveMode } from '../../live/liveReact'
-// [Iteration 13, M8] Own import line, added ADDITIVELY — see `useDetailCardSize` below for why
-// this file (whose placement M8 scales) has to scale its own detail columns to match.
 import { scaledPx, useUiScale } from '../../state/uiScale'
 import { classifyStaging } from '../../live/paymentClassification'
 import {
@@ -103,9 +60,10 @@ function useLocalWorkerIcon(): string {
 
 /** Id of the worker-pool snap target (workers dragged here are returned to the pool). */
 const POOL_TARGET_ID = 'worker-pool'
-/** Ids of the two synthetic `isDefault` resource cards backing the always-present crystal/gas
- *  headers (see the file header comment + types.ts's `isDefault` doc comment). Must match the
- *  ids seeded in `playerView.ts`'s `resourceCards`. */
+/**
+ * Ids of the two synthetic `isDefault` resource cards backing the always-present crystal/gas
+ * headers. Must match the ids seeded in `playerView.ts`'s `resourceCards`.
+ */
 const DEFAULT_CRYSTAL_CARD_ID = 'default-crystal'
 const DEFAULT_GAS_CARD_ID = 'default-gas'
 /** The screen band the cards can be seen in: the scroll area below the sticky header (title, pool,
@@ -115,77 +73,35 @@ const CardBandContext = createContext<(() => VisibleBand | null) | undefined>(un
 
 /** Snap radius (px) — generous, since detail cards are large. */
 const SNAP_RADIUS_PX = 90
-/**
- * Detail cards are large/readable (this is the "in detail" view), unlike the compact panel.
- * [Iteration 6, Stream J2] `DETAIL_CARD_WIDTH_PX` itself lives in `resourceLayout.ts` — see that
- * constant's own doc comment. [Iteration 13, M8] The module-level `DETAIL_CARD_HEIGHT_PX` that
- * used to sit here folded into this hook: the height is `Math.round(width * CARD_ASPECT)` and the
- * width is now scale-dependent, so a module constant could only ever have been the desktop one.
- *
- * [Iteration 13, M8 — docs .../iteration13/03-scaling-and-fit.md §2.5, §5] The detail column's
- * rendered size at the live `--ui-scale`. This is M8's ONE change to this file, and it is the
- * PLACEMENT CONSUMPTION half of the milestone rather than a restyle: `buildLayout.ts`'s
- * `RESOURCE_BUILD_PLACEMENT` derives the Resources panel's outer width from exactly two of these
- * columns (`RESOURCES_CARDS_PX = 2 * DETAIL_CARD_WIDTH_PX`) plus gaps, padding and borders, and
- * M8 scales that width so the panel fits on a phone. If the columns themselves did not scale with
- * it, a 130px panel would be asked to hold 232px of content — the panel would fit and its contents
- * would not, which is the same defect one level down.
- *
- * `scaledPx` (which ROUNDS) is right here, unlike in `buildLayout.ts`'s own `space2Px`: this is a
- * plain px NUMBER written into a `style` attribute, exactly the case doc 03 §2.5 names, not a
- * mirror of a CSS length. The ≤1px difference against the panel's own unrounded
- * `calc(232px * var(--ui-scale))` is absorbed by `.hud-modal`'s padding.
- *
- * At `--ui-scale: 1` (every viewport ≥1280×720 — hazard H8) `scaledPx(116, 1) === 116`, so every
- * desktop render is byte-identical to what shipped.
- */
+/** Detail cards are large/readable (this is the "in detail" view), unlike the compact panel. */
 function useDetailCardSize(): { widthPx: number; heightPx: number } {
   const scale = useUiScale()
   const widthPx = scaledPx(DETAIL_CARD_WIDTH_PX, scale)
   return { widthPx, heightPx: Math.round(widthPx * CARD_ASPECT) }
 }
 
-/** A worker token that can be dragged onto a snap target. Renders a resting token plus a
- *  floating clone (position:fixed, moved imperatively by the hook) while dragging. Generic
- *  over its drop behavior — the parent supplies `onDrop`.
- *
- * Bugfix (iteration 4 follow-up, "dragging FROM a card back to the pool has a huge offset"): the
- * floating clone is `position: fixed`, which is normally relative to the viewport — but CSS gives
- * ANY ancestor with a non-`none` `transform` a new containing block for `position: fixed`
- * descendants. A card's worker badge (`.resource-modal__card-workers`) carries exactly such a
- * transform (`translateY(-50%)`, to vertically center it on the snap anchor); the pool region does
- * not. So a card-sourced floating clone was rendered relative to that badge's own box instead of
- * the viewport, while a pool-sourced one (no transformed ancestor) tracked the cursor correctly —
- * the asymmetry the maintainer reported. `createPortal`ing the floating clone straight to
- * `document.body` (which has no transformed ancestor of its own) makes its containing block the
- * true viewport regardless of where the resting token lives, fixing the root cause for every
- * caller instead of nudging one call site. */
+/**
+ * A worker token that can be dragged onto a snap target. Renders a resting token plus a floating
+ * clone (position:fixed, moved imperatively by the hook) while dragging.
+ */
 function DraggableWorker(props: {
   registry: SnapRegistry
   count: number
   label: string
   onDrop: (targetId: string | null) => void
   onActiveTargetChange: (targetId: string | null) => void
-  /** hookup Phase 3, M4, doc 04 §4.3: true whenever this token must not be a drag source
-   *  (live `'readonly'` mode, or a `'staging'`-mode FIXED badge). Default false (mock, untouched). */
+  /**
+   * hookup Phase 3, M4, doc 04 §4.3: true whenever this token must not be a drag source (live
+   * `'readonly'` mode, or a `'staging'`-mode FIXED badge). Default false (mock, untouched).
+   */
   disabled?: boolean
-  /** Iteration 4 follow-up ("infinite workers" defect): true only for the worker-POOL source when
-   *  it has been drained to 0 (`workers.available` minus whatever is already staged) — purely a
-   *  visual cue (dim + default cursor, same idiom as `BuildOverlay.css`'s
-   *  `.staging-modal__clear:disabled`) so the new `stageWorker` pool clamp (buildStaging.ts) is
-   *  something the player can SEE coming, instead of a drag that silently snaps back.
-   *
-   *  Deliberately NEVER folded into `disabled` (2nd follow-up — the maintainer's "always allow,
-   *  but show it's illegal" decision): an exhausted pool must stay a real drag source, not become
-   *  inert, exactly like the parking→map placement gesture stays draggable with no active
-   *  `BuildFrame`. `stageWorker`'s own clamp already refuses the RESULT on drop; this prop only
-   *  dims the SOURCE so the player sees that coming — it must never also block the gesture, or a
-   *  transient/legitimate 0-available reading would silently brick staging the same way the
-   *  reported defect did.
-   *
-   *  Also deliberately a separate flag from `disabled`: a `'staging'`-mode FIXED badge is also
-   *  `disabled` for an unrelated, non-legality reason (it is gamestate-committed, not draggable at
-   *  all, in any mode) and must not read as "out of workers" too. Default false. */
+  /**
+   * ("infinite workers" defect): true only for the worker-POOL source when it has been drained
+   * to 0 (`workers.available` minus whatever is already staged) — purely a visual cue (dim +
+   * default cursor, same idiom as `BuildOverlay.css`'s `.staging-modal__clear:disabled`) so the
+   * new `stageWorker` pool clamp (buildStaging.ts) is something the player can SEE coming,
+   * instead of a drag that silently snaps back.
+   */
   exhausted?: boolean
 }) {
   const {
@@ -224,7 +140,12 @@ function DraggableWorker(props: {
       {dragging &&
         createPortal(
           <div ref={floatRef} className="resource-modal__worker resource-modal__worker--floating">
-            <img className="resource-modal__worker-icon" src={workerIcon} alt="" draggable={false} />
+            <img
+              className="resource-modal__worker-icon"
+              src={workerIcon}
+              alt=""
+              draggable={false}
+            />
           </div>,
           document.body,
         )}
@@ -232,38 +153,13 @@ function DraggableWorker(props: {
   )
 }
 
-/** The snap-target anchor + worker-count badge(s) shared by every drop target in this modal —
- *  both a per-planet `DetailCard` and a default-header `HeaderCard`. Registers the anchor at the
- *  caller's TOP-LEFT corner (item 6C) sized `anchorWidthPx` x `anchorHeightPx` (the parent must be
- *  `position: relative` and this rendered as its first absolutely positioned child), and — when
- *  workers sit on the card — one or two draggable worker clusters vertically centered on that
- *  same anchor. Factored out so headers get IDENTICAL DnD/badge behavior to a planet card, not a
- *  reimplementation of it.
+/**
+ * The snap-target anchor + worker-count badge(s) shared by every drop target in this modal —
+ * both a per-planet `DetailCard` and a default-header `HeaderCard`.
  *
- * Iteration 4 (doc 03 §4.1): in `'staging'` mode this renders TWO visually distinct badges — the
- * FIXED count (`workersPlaced`, never draggable — "workers that are already fixed on resource
- * cards by gamestate need to stay fixed there") and the STAGED count
- * (`buildStagingStore.staged[cardId]`, draggable back to the pool, its own accent class
- * `resource-modal__card-workers--staged`). The snap-target anchor itself stays ENABLED in
- * `'staging'` (dropping a new pool worker here must still work) — only `'readonly'` disables the
- * anchor outright.
- *
- * Bugfix ("worker snapping on the resource cards is now wrong", reported from live use of the
- * build overlay's staging mode): `resource-modal__card-workers--staged` used to sit at `left: 46%`
- * (ResourceModal.css) — further right than the FIXED badge, to keep the two from overlapping each
- * other. But every resource card's printed value digit is baked into the art at the TOP-RIGHT
- * corner, inside the same top strip a covered card exposes; a badge that wide (one worker cluster
- * is ~65% of a 116px detail card's width at the doubled `--worker-icon-size-detail`) starting 46%
- * in lands right on top of it — the reported defect. It is now horizontally CENTERED instead (see
- * ResourceModal.css's comment on the class for the full reasoning and the accepted trade-off
- * against the FIXED badge) — `top` is untouched, so it stays vertically centered on the same
- * anchor as the FIXED badge and reachable/visible on a covered card exactly as item 6C intends.
- *
- * (sc-boardgame/ui-browser#9) Takes the WHOLE `card`, not scattered `cardId`/`cardType`/
- * `cardValue`/`workersPlaced` fields, so it also has what `classifyStaging` needs (`card.value` =
- * capacity, `card.workersPlaced`, `card.depletionState`, `card.isDefault`) without a longer prop
- * list — `HeaderCard` only ever renders this when its own `card` is defined, so the prop stays
- * non-optional here. */
+ * The snap-target anchor itself stays ENABLED in `'staging'` (dropping a new pool worker here
+ * must still work) — only `'readonly'` disables the anchor outright.
+ */
 function CardSnapOverlay(props: {
   card: ResourceCardState
   mode: ResourceModalMode
@@ -294,9 +190,6 @@ function CardSnapOverlay(props: {
 
   return (
     <>
-      {/* Item 6C: the snap target is this small top-left anchor, not the whole card/header —
-          see the file header comment for why that's what keeps every stacked card (and, now,
-          every header) reachable. */}
       <div
         ref={snapRef}
         className="resource-modal__card-snap-anchor"
@@ -315,7 +208,7 @@ function CardSnapOverlay(props: {
             label={`${workersPlaced} worker(s) fixed on ${RESOURCE_LABEL[cardType]} (value ${cardValue})`}
             onActiveTargetChange={onActiveTargetChange}
             // FIXED badge is only ever draggable in mock mode — in 'staging' and 'readonly' a
-            // gamestate-fixed worker "needs to stay fixed there" (doc 03 §4.1).
+            // gamestate-fixed worker "needs to stay fixed there".
             disabled={mode !== 'mock'}
             onDrop={(targetId) => {
               if (mode === 'mock' && targetId === POOL_TARGET_ID) placeWorkerOnResource(cardId, -1)
@@ -339,15 +232,11 @@ function CardSnapOverlay(props: {
           />
         </div>
       )}
-      {/* (sc-boardgame/ui-browser#9) An honest, explicit depletion indicator — until this fix,
-          depletion was communicated ONLY implicitly by which jpg `resourceArtManifest.ts` picked
-          (the baked-in "PARTIALLY DEPLETED RESOURCE" banner). Shown in EVERY mode (a depleted card
-          is depleted regardless of whether a build is being staged); the force-mine consequence
-          line below it is 'staging'-mode only, since only staging can DO anything to the card.
-          Additive: a non-depleted card with a NORMAL/no outcome renders neither line, exactly as
-          before this fix. Bottom-anchored, not top — the printed value digit is baked into the
-          card art at the top-right corner (see ResourceModal.css's `.resource-modal__card-workers`
-          comment) and the item 6C snap anchor + worker badges already occupy the vertical center. */}
+      {/*
+       * Shown in EVERY mode (a depleted card is depleted regardless of whether a build is being
+       * staged); the force-mine consequence line below it is 'staging'-mode only, since only
+       * staging can DO anything to the card.
+       */}
       {(depletionLabel(card.depletionState) !== undefined || forceMineHint !== undefined) && (
         <div className="resource-modal__card-status">
           {depletionLabel(card.depletionState) !== undefined && (
@@ -362,7 +251,9 @@ function CardSnapOverlay(props: {
           {forceMineHint !== undefined && (
             <span
               className={`resource-modal__force-mine-hint${
-                isSevereForceMineOutcome(forceMineOutcome) ? ' resource-modal__force-mine-hint--severe' : ''
+                isSevereForceMineOutcome(forceMineOutcome)
+                  ? ' resource-modal__force-mine-hint--severe'
+                  : ''
               }`}
             >
               {forceMineHint}
@@ -387,7 +278,8 @@ function DetailCard(props: {
   mode: ResourceModalMode
   onActiveTargetChange: (targetId: string | null) => void
 }) {
-  const { card, registry, offsetTop, zIndex, active, stripHeightPx, mode, onActiveTargetChange } = props
+  const { card, registry, offsetTop, zIndex, active, stripHeightPx, mode, onActiveTargetChange } =
+    props
   const { widthPx, heightPx } = useDetailCardSize()
 
   return (
@@ -420,12 +312,11 @@ function DetailCard(props: {
   )
 }
 
-/** One default crystal/gas HEADER, given the same worker-drop capability as a per-planet
- *  `DetailCard` (item 6B follow-up, see the file header comment) via the shared
- *  `CardSnapOverlay`. Unlike a `DetailCard`, a header is never stacked, so its anchor covers
- *  the header's FULL rendered size, not just a top strip. `card` is the backing `isDefault`
- *  resource-card entry (may be undefined if the fixture ever drifts — see `ResourceModal`;
- *  the header art still renders, just without a drop target, rather than crashing). */
+/**
+ * One default crystal/gas HEADER, given the same worker-drop capability as a per-planet
+ * `DetailCard` via the shared `CardSnapOverlay`. Unlike a `DetailCard`, a header is never
+ * stacked, so its anchor covers the header's FULL rendered size, not just a top strip.
+ */
 function HeaderCard(props: {
   card: ResourceCardState | undefined
   src: string
@@ -480,18 +371,8 @@ function HeaderCard(props: {
 }
 
 /**
- * The pool's staging controls, a row along the bottom of the Worker Pool box (staging mode only —
- * nothing is staged in any other mode):
- *
- *  - **Auto** (maintainer: *"a toggle button at the top somewhere that auto-allocates workers to
- *    resource fields depending on what units / buildings / cards are dragged into the staging
- *    area"*) — a real on/off switch. It only flips `buildStagingStore.autoAllocate`; the allocation
- *    itself runs in `StagingModal.tsx`, which owns the Requested cost (`autoAllocateWorkers` in
- *    `hud/build/buildResources.ts` has the rule).
- *  - **Return workers** (maintainer: *"a oneshot button 'return workers' that returns all non-fixed
- *    (planned) workers to the pool"*) — empties the staged map; workers already fixed on a card by
- *    an earlier build are not staging and stay put. It also switches Auto off, or Auto would put
- *    them straight back the next time the staging changes.
+ * The pool's staging controls, a row along the bottom of the Worker Pool box (staging mode only
+ * — nothing is staged in any other mode).
  */
 function PoolControls() {
   const auto = useBuildStagingStore((s) => s.autoAllocate)
@@ -529,22 +410,16 @@ function PoolControls() {
 }
 
 /**
- * The round resource tokens (Brood War, `RES-BW-105`), one cell per type, sitting between the Worker
- * Pool and the default fields, each over its own type's column (maintainer: *"a stack of tokens with
- * a number indicating how many there are. Clicking that stack displays one resource token slightly
- * greyed out on the right of the stack with an orange number indicating how many are used in this
- * payment step"*).
- *
- *  - The STACK shows the tokens still free (held minus marked). Clicking it marks one more for the
- *    payment (`buildStagingStore.placeToken`, clamped at what is held) — in `'staging'` mode (and the
- *    offline `'mock'` demo); `'readonly'` (live, no payment step open) only shows the count.
- *  - The greyed MARKED token, right of the stack, shows how many are marked, in orange. Clicking it
- *    gives one back to the stack.
- *  - A payment spends marked tokens first (`stagedToPaymentWire`), and an accepted one removes exactly
- *    the tokens it used — the same `spent`/`consume` path as workers — so the next re-seed's smaller
- *    `resourceTokens` count and the cleared mark arrive together.
- *
- * Renders nothing when the player holds no tokens of either type (every base-game player).
+ * The round resource tokens (Brood War, `RES-BW-105`), one cell per type, sitting between the
+ * Worker Pool and the default fields, each over its own type's column (maintainer: *"a stack of
+ * tokens with a number indicating how many there are. Clicking that stack displays one resource
+ * token slightly greyed out on the right of the stack with an orange number indicating how many
+ * are used in this payment step"*).
+ * - The STACK shows the tokens still free (held minus marked).
+ * - The greyed MARKED token, right of the stack, shows how many are marked, in orange.
+ * - A payment spends marked tokens first (`stagedToPaymentWire`), and an accepted one removes
+ *   exactly the tokens it used — the same `spent`/`consume` path as workers — so the next
+ *   re-seed's smaller `resourceTokens` count and the cleared mark arrive together.
  */
 /** Each disc of a token stack sits this far right of / above the one under it. */
 const STACK_STEP_X_PX = 2
@@ -572,7 +447,11 @@ function ResourceTokenRow(props: { mode: ResourceModalMode; widthPx: number }) {
         const layers = Math.min(Math.max(free, 1), 3)
         const label = RESOURCE_LABEL[type].toLowerCase()
         return (
-          <div key={type} className={`resource-modal__tokens resource-modal__tokens--${type}`} style={{ width: widthPx }}>
+          <div
+            key={type}
+            className={`resource-modal__tokens resource-modal__tokens--${type}`}
+            style={{ width: widthPx }}
+          >
             <button
               type="button"
               className="resource-modal__token-stack"
@@ -612,7 +491,12 @@ function ResourceTokenRow(props: { mode: ResourceModalMode; widthPx: number }) {
                 aria-label={`${used} ${label} resource token(s) used in this payment — click to put one back`}
                 onClick={() => placeToken(type, -1, total)}
               >
-                <img className="resource-modal__token-disc" src={RESOURCE_ICON_ART[type]} alt="" draggable={false} />
+                <img
+                  className="resource-modal__token-disc"
+                  src={RESOURCE_ICON_ART[type]}
+                  alt=""
+                  draggable={false}
+                />
                 <span className="resource-modal__token-used">{used}</span>
               </button>
             )}
@@ -631,9 +515,9 @@ export function ResourceModal() {
   const stagePlace = useBuildStagingStore((s) => s.place)
   const staged = useBuildStagingStore((s) => s.staged)
 
-  // Iteration 4 (doc 03 §4): the modal's mode is now 3-way, not a boolean. Mock mode
-  // (`live === false`) is entirely untouched — `resourceModalMode` returns `'mock'` regardless of
-  // `buildOpen`, so every existing mock-mode test keeps passing unmodified.
+  // the modal's mode is now 3-way, not a boolean. Mock mode (`live === false`) is entirely
+  // untouched — `resourceModalMode` returns `'mock'` regardless of `buildOpen`, so every
+  // existing mock-mode test keeps passing unmodified.
   const live = useIsLiveMode()
   const buildOpen = useBuildStore((s) => s.open)
   const mode = resourceModalMode(live, buildOpen)
@@ -643,9 +527,7 @@ export function ResourceModal() {
   const registry = useMemo(() => new SnapRegistry(), [])
   const [activeTarget, setActiveTarget] = useState<string | null>(null)
 
-  // Item 6B follow-up: the two default header cards are looked up by id, not rendered via
-  // `groupResources`/the per-planet grid — see the `rows` filter below and the file header
-  // comment. `find` (not a Map) is fine at this size (2 cards among a handful).
+  // `find` (not a Map) is fine at this size (2 cards among a handful).
   const crystalHeaderCard = resourceCards.find((c) => c.id === DEFAULT_CRYSTAL_CARD_ID)
   const gasHeaderCard = resourceCards.find((c) => c.id === DEFAULT_GAS_CARD_ID)
   // Default cards are excluded from the per-planet grid — they render ONLY as the two
@@ -656,28 +538,16 @@ export function ResourceModal() {
   const grantedRows = grantedFieldRows(resourceCards)
   const poolRef = useSnapTarget(registry, POOL_TARGET_ID, dndDisabled)
 
-  // Iteration 4 (doc 03 §4.1): the pool's own count is `workers.available − Σ staged` — a
-  // DISPLAY subtraction, only relevant in 'staging' mode (staged is always empty otherwise). It is
-  // NOT where the pool limit is enforced (that's `stageWorker`, buildStaging.ts, working from the
-  // raw `workers.available` — see its module header for the iteration-4 reversal); `poolCount`
-  // here only needs to agree with that reducer's own arithmetic so the badge and the enforced
-  // limit read as one number to the player.
+  // the pool's own count is `workers.available − Σ staged` — a DISPLAY subtraction, only
+  // relevant in 'staging' mode (staged is always empty otherwise). It is NOT where the pool
+  // limit is enforced; `poolCount` here only needs to agree with that reducer's own arithmetic
+  // so the badge and the enforced limit read as one number to the player.
   const stagedTotal = stagedWorkerTotal(staged)
   const poolCount = mode === 'staging' ? workers.available - stagedTotal : workers.available
-  // Iteration 4 follow-up ("infinite workers" defect): once the pool is drained the drag source
-  // should READ as unavailable rather than silently no-op on drop (see DraggableWorker's
-  // `exhausted` doc comment). Meaningless in 'readonly' (no drag source exists there at all,
-  // `dndDisabled` already covers it), so gated to the two modes where dragging is otherwise live.
-  //
-  // VISUAL ONLY — deliberately NOT folded into `disabled` below (2nd follow-up, the maintainer's
-  // "always allow, but show it's illegal" decision, which also governs the parking→map placement
-  // gesture another agent implements): staging must stay draggable regardless of whether this
-  // particular drag would currently be refused, exactly like a legality check never gates a
-  // gesture start elsewhere in this codebase (hookup guide §3.1 — no client-side rulebook, and a
-  // quantity limit read from already-known client state is the same kind of thing). The actual
-  // refusal is `stageWorker`'s job (buildStaging.ts's pool clamp, on the DROP) — this flag only
-  // dims the source so the player sees the limit coming, same as before, just no longer also
-  // preventing the gesture from starting.
+  // ("infinite workers" defect): once the pool is drained the drag source should READ as
+  // unavailable rather than silently no-op on drop. Meaningless in 'readonly' (no drag source
+  // exists there at all, `dndDisabled` already covers it), so gated to the two modes where
+  // dragging is otherwise live.
   const poolExhausted = mode !== 'readonly' && poolCount <= 0
 
   // An illegal drop is refused up front with a short message instead of being staged and later
@@ -693,7 +563,11 @@ export function ResourceModal() {
     if (!card) return
     // `workersPlaced` already counts mock-placed workers; staging adds this card's staged ones.
     const paying = mode === 'staging' ? (staged[targetId] ?? 0) + 1 : 1
-    const refusal = workerDropRefusal(poolCount, classifyStaging(card, paying), card.isDefault === true)
+    const refusal = workerDropRefusal(
+      poolCount,
+      classifyStaging(card, paying),
+      card.isDefault === true,
+    )
     if (refusal !== undefined) {
       setDropError(refusal)
       return
@@ -711,10 +585,13 @@ export function ResourceModal() {
     // `.resource-modal` → `.hud-modal__content`, the element that scrolls.
     const scroller = head?.parentElement?.parentElement
     if (!head || !scroller) return null
-    return { top: head.getBoundingClientRect().bottom, bottom: scroller.getBoundingClientRect().bottom }
+    return {
+      top: head.getBoundingClientRect().bottom,
+      bottom: scroller.getBoundingClientRect().bottom,
+    }
   }, [])
-  // [Iteration 13, M8] The two always-present crystal/gas HEADERS render at the same scaled
-  // column width the stacked detail cards below them do — see `useDetailCardSize`.
+  // The two always-present crystal/gas HEADERS render at the same scaled column width the
+  // stacked detail cards below them do — see `useDetailCardSize`.
   const { widthPx: detailCardWidthPx } = useDetailCardSize()
 
   return (
@@ -748,8 +625,12 @@ export function ResourceModal() {
           {mode === 'staging' && <PoolControls />}
         </div>
 
-        {mode === 'readonly' && <p className="resource-modal__live-hint">{RESOURCE_MODAL_LIVE_HINT}</p>}
-        {mode === 'staging' && <p className="resource-modal__live-hint">{RESOURCE_MODAL_STAGING_HINT}</p>}
+        {mode === 'readonly' && (
+          <p className="resource-modal__live-hint">{RESOURCE_MODAL_LIVE_HINT}</p>
+        )}
+        {mode === 'staging' && (
+          <p className="resource-modal__live-hint">{RESOURCE_MODAL_STAGING_HINT}</p>
+        )}
         {dropError !== null && (
           <p className="resource-modal__drop-error" role="alert">
             {dropError}
@@ -761,10 +642,10 @@ export function ResourceModal() {
         <div className="resource-modal__grid">
           <ResourceTokenRow mode={mode} widthPx={detailCardWidthPx} />
 
-          {/* Item 6B: the default crystal/gas headers — the resource everyone always has,
-              shown once above each column, ABOVE every planet row. Item 6B follow-up: each is
-              also a worker-drop snap target, backed by its own `isDefault` resource-card entry
-              (see the file header comment + HeaderCard/CardSnapOverlay above). */}
+          {/*
+           * Item 6B: the default crystal/gas headers — the resource everyone always has, shown
+           * once above each column, ABOVE every planet row.
+           */}
           <div className="resource-modal__header-row">
             <HeaderCard
               card={crystalHeaderCard}
@@ -794,7 +675,8 @@ export function ResourceModal() {
             <div className="resource-modal__header-row" key={`granted-${i}`}>
               {(['crystal', 'gas'] as const).map((type) => {
                 const card = row[type]
-                if (!card) return <div key={type} style={{ width: detailCardWidthPx, flexShrink: 0 }} />
+                if (!card)
+                  return <div key={type} style={{ width: detailCardWidthPx, flexShrink: 0 }} />
                 return (
                   <HeaderCard
                     key={type}
@@ -842,7 +724,10 @@ function grantedFieldRows(
   const granted = cards.filter((c) => c.grantedBy !== undefined)
   const crystal = granted.filter((c) => c.type === 'crystal')
   const gas = granted.filter((c) => c.type === 'gas')
-  return Array.from({ length: Math.max(crystal.length, gas.length) }, (_, i) => ({ crystal: crystal[i], gas: gas[i] }))
+  return Array.from({ length: Math.max(crystal.length, gas.length) }, (_, i) => ({
+    crystal: crystal[i],
+    gas: gas[i],
+  }))
 }
 
 /** A same-planet same-type stack of detail cards (reuses `stackOffset`, at the detail width).

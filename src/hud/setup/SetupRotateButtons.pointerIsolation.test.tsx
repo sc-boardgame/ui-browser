@@ -1,34 +1,5 @@
 // @vitest-environment jsdom
-/**
- * <SetupRotateButtons> × <SetupStaging> — the load-bearing M14 assertion (doc
- * `.../iteration13/02-platform-foundations.md` §5.3, `04-milestones.md` §2 M14 *done when* #7/#8;
- * hazard H13). Everything else about this milestone is render-layer plumbing pinned in
- * `SetupRotateButtons.test.tsx` and the shared-walk unit tests in
- * `liveGestures.cycleSetupPlacement.test.ts`; THIS file is the one that proves the feature works
- * rather than merely renders.
- *
- * Mounts the two components exactly as `HudOverlay.tsx` does — SIBLINGS, not one inside the other
- * — and drives the WHOLE real pipeline: the real `SetupStaging` pointer-session drag (M2), the real
- * `trackSetupPlacementPointer` nearest-target search, the real `cycleSetupPlacement` walk, and a
- * real release/submit. Nothing here is mocked except `@react-three/fiber` (the same jsdom-has-no-
- * WebGL stub every staging test uses) and the outbound `session.submit` call.
- *
- * The scenario, step by step:
- *  1. Pointer A presses the halcyon planet tile — a real `'setupPlanet'` drag begins.
- *  2. The scene's ghost targets are registered (mirroring `SetupPlacementLayer.tsx`) and pointer A
- *     moves onto a grid cell with THREE tied candidates (mirrors `placePlanetOn('NORTH', X)`'s
- *     wheel-rotate test fixture) — `hoveredIndex` resolves to candidate 0.
- *  3. Pointer B — a DIFFERENT `pointerId` — presses the right rotate button. `cycleSetupPlacement`
- *     steps `hoveredIndex` to candidate 1. Pointer B then releases.
- *  4. **The assertion that proves H13 is fixed**: the drag is still live. A `pointermove` from
- *     pointer A (the ORIGINAL dragging finger) still drives `trackSetupPlacementPointer`, and
- *     pointer B's own `pointerup` did NOT end it — done when #7.
- *  5. Pointer A releases at the SAME tied world cell. `resolveSceneDropTarget`'s tie-break would,
- *     on its own, resolve to whichever ghost registered first (candidate 0) — but the submit must
- *     carry candidate 1's command, the one the button selected, because
- *     `trackSetupPlacementPointer`'s same-grid-cell guard held across the whole button interaction
- *     (no intervening pointermove crossed into a different cell) — done when #8.
- */
+/** <SetupRotateButtons> × <SetupStaging> — the load-bearing M14 assertion. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -92,7 +63,12 @@ function setupView(step: string): WirePlayerView {
       players: [{ key: 'p1', value: { faction: 'RAYNOR' } }],
       flow: {
         stack: [
-          { '@kind': 'SetupFrame', step, pendingBaseDecision: null, pendingZAxisRoutePlacement: [] },
+          {
+            '@kind': 'SetupFrame',
+            step,
+            pendingBaseDecision: null,
+            pendingZAxisRoutePlacement: [],
+          },
         ],
       },
     },
@@ -107,7 +83,11 @@ const placePlanetOn = (existingSide: string, newSide: string) =>
     '@type': 'PlacePlanet',
     player: 'p1',
     planet: 'halcyon',
-    attachment: { existingPlanet: 'braken', existingPlanetPrintedSide: existingSide, newPlanetPrintedSide: newSide },
+    attachment: {
+      existingPlanet: 'braken',
+      existingPlanetPrintedSide: existingSide,
+      newPlanetPrintedSide: newSide,
+    },
   })
 
 /** A camera whose ground hit is the client position, 1:1 — lets a test name a world point
@@ -129,7 +109,8 @@ function registerGhostTargets(uiPlanetId: string): void {
       accepts: (p) => p.kind === 'setupPlanet' && p.id === uiPlanetId,
       onDrop: () => {
         const store = useSetupPlacementStore.getState()
-        const selected = store.hoveredIndex !== null ? store.candidates[store.hoveredIndex] : undefined
+        const selected =
+          store.hoveredIndex !== null ? store.candidates[store.hoveredIndex] : undefined
         submitSetupPlanetGhost(selected?.key ?? ghost.key)
       },
     })
@@ -192,9 +173,14 @@ beforeEach(() => {
   useGameStore.setState((s) => ({
     localPlayer: {
       ...s.localPlayer,
-      planetsInHand: [{ engineId: 'halcyon', uiId: 'halcyon', areaCount: 3, directions: ['U', 'D'] }],
+      planetsInHand: [
+        { engineId: 'halcyon', uiId: 'halcyon', areaCount: 3, directions: ['U', 'D'] },
+      ],
     },
-    catalog: { ...s.catalog, planetsMeta: { halcyon: { name: 'Halcyon', faceArt: 'halcyon.png' } } },
+    catalog: {
+      ...s.catalog,
+      planetsMeta: { halcyon: { name: 'Halcyon', faceArt: 'halcyon.png' } },
+    },
   }))
 })
 
@@ -220,14 +206,21 @@ describe('SetupRotateButtons × SetupStaging — pointer B rotates while pointer
     setLiveSession(session)
     setLiveCameraController(identityCamera())
     useLiveStore.getState().setProjection(setupView('PLACE_PLANETS_ROUND_1'), idx())
-    const offered = [placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('NORTH', 'EAST'), placePlanetOn('NORTH', 'WEST')]
+    const offered = [
+      placePlanetOn('NORTH', 'SOUTH'),
+      placePlanetOn('NORTH', 'EAST'),
+      placePlanetOn('NORTH', 'WEST'),
+    ]
     useLiveStore.getState().setLegal(offered, 1, 'p1')
 
     mount()
 
     // Step 1 — pointer A presses the planet tile: a real 'setupPlanet' drag begins.
     pressTile('.setup-staging__tile--planet', DRAG_POINTER, 0, 0)
-    expect(useSetupPlacementStore.getState().dragging).toEqual({ kind: 'setupPlanet', id: 'halcyon' })
+    expect(useSetupPlacementStore.getState().dragging).toEqual({
+      kind: 'setupPlanet',
+      id: 'halcyon',
+    })
     const [g0, g1, g2] = useSetupPlacementStore.getState().candidates
     expect(g0!.grid).toEqual(g1!.grid) // the tied-cell fixture, same shape as the wheel's own test
     expect(g0!.grid).toEqual(g2!.grid)
@@ -241,7 +234,12 @@ describe('SetupRotateButtons × SetupStaging — pointer B rotates while pointer
     // Step 3 — pointer B presses the right rotate button (a DIFFERENT pointerId) and releases.
     act(() => {
       rightBtn()!.dispatchEvent(
-        new PointerEvent('pointerdown', { bubbles: true, pointerId: OTHER_POINTER, clientX: 999, clientY: 999 }),
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          pointerId: OTHER_POINTER,
+          clientX: 999,
+          clientY: 999,
+        }),
       )
     })
     expect(useSetupPlacementStore.getState().hoveredIndex).toBe(1) // cycled
@@ -249,8 +247,16 @@ describe('SetupRotateButtons × SetupStaging — pointer B rotates while pointer
 
     // Step 4 (done when #7) — the drag is STILL LIVE: pointer A's own pointermove still drives it,
     // and pointer B's pointerup did not end it.
-    expect(useSetupPlacementStore.getState().dragging).toEqual({ kind: 'setupPlanet', id: 'halcyon' })
-    firePointer('pointermove', DRAG_POINTER, g0!.grid.x * GRID_SPACING + 0.1, g0!.grid.z * GRID_SPACING + 0.1)
+    expect(useSetupPlacementStore.getState().dragging).toEqual({
+      kind: 'setupPlanet',
+      id: 'halcyon',
+    })
+    firePointer(
+      'pointermove',
+      DRAG_POINTER,
+      g0!.grid.x * GRID_SPACING + 0.1,
+      g0!.grid.z * GRID_SPACING + 0.1,
+    )
     expect(useSetupPlacementStore.getState().hoveredIndex).toBe(1) // same-cell guard: still the button's pick
     expect(submit).not.toHaveBeenCalled()
 

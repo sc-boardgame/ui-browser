@@ -1,37 +1,33 @@
 /**
- * tokenBudget.test — Iteration 13, M6, docs/agents/tasks/iteration13/04-milestones.md §2 "M6"
- * done-when #1: "At each of the four reference viewports the resolved chrome cost matches 03
- * §2.4's table — a pure test over the token arithmetic, not a screenshot."
- *
- * This mirrors `src/index.css`'s three sizing tokens' `clamp()` arithmetic (`--rail-w`,
- * `--bottom-h`, `--topbar-h`) exactly as authored there, using the SAME `computeUiScale` M1's
- * `state/uiScale.ts` exports (not a re-derivation) for the scale factor. Per doc 03 §2.6, every
- * number asserted below is ported verbatim from `docs/agents/tasks/iteration13/
- * verify-geometry.mjs`'s section 1 output ("after" row), not hand-computed — that script exists
- * because a hand-computed draft of this exact table contained four errors.
+ * tokenBudget.test, docs/agents/tasks/iteration13/04-milestones.md §2 "M6" done-when #1: "At
+ * each of the four reference viewports the resolved chrome cost matches 03 §2.4's table — a pure
+ * test over the token arithmetic, not a screenshot."
  */
 import { describe, it, expect } from 'vitest'
 import { computeUiScale } from './uiScale'
 
 const clamp = (min: number, v: number, max: number) => Math.min(Math.max(v, min), max)
 
-/** Mirrors `src/index.css`'s `--rail-w`/`--bottom-h`/`--topbar-h` `clamp()` expressions
- *  (doc 03 §2.4): every FIXED px term multiplied by `--ui-scale`, every `vw`/`vh` proportional
- *  term left untouched. */
+/**
+ * Mirrors `src/index.css`'s `--rail-w`/`--bottom-h`/`--topbar-h` `clamp` expressions: every
+ * FIXED px term multiplied by `--ui-scale`, every `vw`/`vh` proportional term left untouched.
+ */
 function resolvedTokens(w: number, h: number) {
   const s = computeUiScale(w, h)
   return {
     scale: s,
     topbar: clamp(40 * s, h * 0.06, 56 * s),
     bottom: clamp(120 * s, h * 0.165, 200 * s),
-    // [Iteration 16] Widened for the redesigned player card — see `--rail-w`'s own note in
-    // `src/index.css` and the arithmetic in `hud/left/playerCardLayout.test.ts`.
+    // Widened for the redesigned player card — see `--rail-w`'s own note in `src/index.css` and
+    // the arithmetic in `hud/left/playerCardLayout.test.ts`.
     rail: clamp(190 * s, w * 0.16, 280 * s),
   }
 }
 
-/** The four reference viewports doc 04 §2 "M6" done-when #1 names, each pinned against
- *  `verify-geometry.mjs`'s printed "after" row for 03 §2.4's table. */
+/**
+ * The four reference viewports doc 04 §2 "M6" done-when #1 names, each pinned against
+ * `verify-geometry.mjs`'s printed "after" row for 03 §2.4's table.
+ */
 const REFERENCE_VIEWPORTS: Array<{
   label: string
   w: number
@@ -43,7 +39,17 @@ const REFERENCE_VIEWPORTS: Array<{
   mapW: number
   mapH: number
 }> = [
-  { label: 'phone portrait', w: 393, h: 852, scale: 0.5, topbar: 28, bottom: 100, rail: 95, mapW: 298, mapH: 724 },
+  {
+    label: 'phone portrait',
+    w: 393,
+    h: 852,
+    scale: 0.5,
+    topbar: 28,
+    bottom: 100,
+    rail: 95,
+    mapW: 298,
+    mapH: 724,
+  },
   {
     label: 'phone landscape',
     w: 852,
@@ -108,7 +114,7 @@ describe('resolved chrome cost — doc 03 §2.4 (M6 done-when #1)', () => {
   }
 })
 
-describe('393×852 --bottom-h binds the scaled MAX, not the scaled min (03 §2.4\'s called-out result)', () => {
+describe("393×852 --bottom-h binds the scaled MAX, not the scaled min (03 §2.4's called-out result)", () => {
   it('16.5vh of 852px (140.6) exceeds 200px * 0.5 (100) — the max term wins', () => {
     const s = computeUiScale(393, 852)
     expect(852 * 0.165).toBeGreaterThan(200 * s)
@@ -121,7 +127,7 @@ describe('desktop ≥1280×720 is byte-identical to the pre-M1 tokens (hazard H8
     const t = resolvedTokens(1280, 720)
     expect(t.scale).toBe(1)
     expect(t.topbar).toBeCloseTo(43.2, 5) // clamp(40, 43.2, 56)
-    expect(t.bottom).toBe(120) // clamp(120, 118.8, 200) -> min term wins, same as pre-M1
+    expect(t.bottom).toBe(120)
     expect(t.rail).toBeCloseTo(204.8, 5) // clamp(190, 204.8, 280)
   })
 

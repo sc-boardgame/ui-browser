@@ -1,12 +1,11 @@
 /**
  * handDiscardStore.test.ts — the discard picks' own store.
  *
- * Small on purpose: this store holds a `Set` and knows nothing else (every server fact lives in the
- * pure `../handDiscard.ts`, which has its own tests). What IS worth pinning is the one non-obvious
- * property its implementation buys — `clear()` on an already-empty selection keeps the SAME `Set`
- * identity — because that is a rendering property, not a bookkeeping one: `CardHand.tsx` calls
- * `clearHandDiscardPicks()` on every inactive frame, and a fresh `Set` each time would re-render the
- * whole seven-card fan on every re-seed for nothing.
+ * What IS worth pinning is the one non-obvious property its implementation buys — `clear` on an
+ * already-empty selection keeps the SAME `Set` identity — because that is a rendering property,
+ * not a bookkeeping one: `CardHand.tsx` calls `clearHandDiscardPicks` on every inactive frame,
+ * and a fresh `Set` each time would re-render the whole seven-card fan on every re-seed for
+ * nothing.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { cardId } from '../../engine/types'
@@ -49,7 +48,7 @@ describe('useHandDiscardStore', () => {
     expect(useHandDiscardStore.getState().selected.size).toBe(0)
   })
 
-  // The property `CardHand.tsx`'s unconditional per-frame clear depends on — see this file's header.
+  // The property `CardHand.tsx`'s unconditional per-frame clear depends on.
   it('clear on an already-empty selection is a true no-op, keeping the same Set identity', () => {
     const before = useHandDiscardStore.getState().selected
     useHandDiscardStore.getState().clear()

@@ -1,29 +1,5 @@
 // @vitest-environment jsdom
-/**
- * CombatSlotHighlights.test.tsx — milestone D.3 (doc 04 §5, doc 07 §3's acceptance list), extended by
- * **K.3** (wave 2, doc 10 §2.10) for the card-drag half.
- *
- * No `@react-three/fiber` hook of its own (no `useFrame`/`useThree`), so — like
- * `CombatCardSlots.test.tsx`/`CombatUnitSlots.test.tsx` — this mounts through plain `react-dom`
- * with no `<Canvas>` at all: unrecognized lowercase JSX tags become ordinary DOM elements, and
- * array-valued props serialize as comma-joined attributes.
- *
- * `scene/map/tokens/UnitModel` is mocked at the module boundary (the `CombatUnitSlots.test.tsx`
- * technique, copied verbatim) so the ghost preview's real props are directly assertable.
- *
- * Per the milestone brief: no partial `vi.mock` of `combatSceneLayout` or `combatDrop` — every
- * table/candidate list here comes from the REAL `combatSlots`/`candidateSlotsFor`, never a
- * hand-typed literal, so a rendered highlight's position is asserted against the real geometry.
- *
- * **Milestone B.3 (iteration 9, doc 01 §C.3)** adds one more mock, of `../../live/liveGestures`,
- * via the `importOriginal` spread pattern (`BattleAreaMarker.test.tsx`'s technique): every export
- * stays real EXCEPT `combatAcceptsUnitDrop`, wrapped `vi.fn(actual.combatAcceptsUnitDrop)` — a SPY
- * that still *delegates to the real implementation*, never a faked return value, so it changes no
- * computed output and is not the "partial mock" the paragraph above forbids. It exists to let a
- * test observe WHICH function object the `candidates` `useMemo` actually passed as `gate` — see
- * `CombatSlotHighlights.tsx`'s own header, "The highlight invariant", and
- * `CombatDragGhost.test.tsx`'s identical mock for the sibling file's half of the same proof.
- */
+/** CombatSlotHighlights.test.tsx — milestone D.3, extended by **K.3** for the card-drag half. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -50,7 +26,6 @@ vi.mock('../../scene/map/tokens/UnitModel', () => ({
   },
 }))
 
-// [Iteration 9, B.3] See this file's header for why this is a delegating SPY, not a partial mock.
 vi.mock('../../live/liveGestures', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../live/liveGestures')>()
   return { ...actual, combatAcceptsUnitDrop: vi.fn(actual.combatAcceptsUnitDrop) }
@@ -119,9 +94,11 @@ const V_SUPPORT = unit('v-support', VIEWER, 'siegetank', 'terran')
 
 const EMPTY_CARDS = { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false }
 
-/** One row, one pre-placed viewer supporter (the unit in flight), on the viewer's own
- *  `ASSIGN_SUPPORT` turn (`awaiting: 'DEFENDER'` -> viewer, `defender === viewer` below) — mirroring
- *  `candidateSlotsFor`'s own "existing supporters read off the table" rule (doc 04 §4). */
+/**
+ * One row, one pre-placed viewer supporter (the unit in flight), on the viewer's own
+ * `ASSIGN_SUPPORT` turn — mirroring `candidateSlotsFor`'s own "existing supporters read off the
+ * table" rule.
+ */
 function battleWithOneRow(): CombatState {
   return state({
     step: 'ASSIGN_SUPPORT',
@@ -161,7 +138,10 @@ function battleForCardPlacement(): CombatState {
 }
 
 function tableFor(s: CombatState): CombatSlotTable {
-  return combatSlots({ rowCount: s.skirmishes.length, supportCounts: { viewer: [1], opponent: [0] } }, ROOMY)
+  return combatSlots(
+    { rowCount: s.skirmishes.length, supportCounts: { viewer: [1], opponent: [0] } },
+    ROOMY,
+  )
 }
 
 const PAYLOAD: CombatDragPayload = {
@@ -215,7 +195,12 @@ describe('CombatSlotHighlights — nothing renders when no drag is running', () 
   it('dragging: false renders nothing, even with a stale payload left over', () => {
     const s = battleWithOneRow()
     useCombatStore.setState(s)
-    useCombatDragStore.setState({ dragging: false, payload: PAYLOAD, picked: null, hoveredSlotId: null })
+    useCombatDragStore.setState({
+      dragging: false,
+      payload: PAYLOAD,
+      picked: null,
+      hoveredSlotId: null,
+    })
     mount(tableFor(s))
     expect(container.querySelectorAll('linesegments').length).toBe(0)
     expect(container.querySelectorAll('mesh').length).toBe(0)
@@ -227,7 +212,12 @@ describe('CombatSlotHighlights — a unit picked with a tap', () => {
   it('shows the same candidates as a drag', () => {
     const s = battleWithOneRow()
     useCombatStore.setState(s)
-    useCombatDragStore.setState({ dragging: false, payload: null, picked: PAYLOAD, hoveredSlotId: null })
+    useCombatDragStore.setState({
+      dragging: false,
+      payload: null,
+      picked: PAYLOAD,
+      hoveredSlotId: null,
+    })
     mount(tableFor(s))
     expect(container.querySelectorAll('linesegments').length).toBe(1)
     act(() => useCombatDragStore.getState().clearPick())
@@ -245,7 +235,7 @@ describe('CombatSlotHighlights — candidate outlines appear on PICKUP, not on h
 
     // Outlines present...
     const outlines = container.querySelectorAll('linesegments')
-    expect(outlines.length).toBe(table.rowCount) // one candidate per row (doc 04 §4)
+    expect(outlines.length).toBe(table.rowCount) // one candidate per row
 
     // ...at exactly the real candidateSlotsFor positions, never a literal.
     const expected = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))
@@ -266,7 +256,10 @@ describe('CombatSlotHighlights — candidate outlines appear on PICKUP, not on h
     const s = battleWithOneRow()
     useCombatStore.setState(s)
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
-    const wideTable = combatSlots({ rowCount: 1, supportCounts: { viewer: [3], opponent: [0] } }, ROOMY)
+    const wideTable = combatSlots(
+      { rowCount: 1, supportCounts: { viewer: [3], opponent: [0] } },
+      ROOMY,
+    )
     mount(wideTable)
 
     const expected = candidateSlotsFor(PAYLOAD, wideTable, s, (u, s2) => canDropUnitOn(s, u, s2))
@@ -279,7 +272,7 @@ describe('CombatSlotHighlights — candidate outlines appear on PICKUP, not on h
     }
   })
 
-  it('a CARD drag during PLACE_COMBAT_CARDS outlines exactly the acting side\'s standard+reinforcement slots', () => {
+  it("a CARD drag during PLACE_COMBAT_CARDS outlines exactly the acting side's standard+reinforcement slots", () => {
     const s = battleForCardPlacement()
     useCombatStore.setState(s)
     useCombatDragStore.setState({ dragging: true, payload: CARD_PAYLOAD, hoveredSlotId: null })
@@ -290,9 +283,9 @@ describe('CombatSlotHighlights — candidate outlines appear on PICKUP, not on h
     // Sanity: PLACE_COMBAT_CARDS actually offers candidates (the acting side's card slots, both
     // kinds, every row) — a violating implementation that forgot to widen the gate would render 0.
     expect(expected.length).toBeGreaterThan(0)
-    expect(expected.every((slot) => slot.kind === 'standardCard' || slot.kind === 'reinforcementCard')).toBe(
-      true,
-    )
+    expect(
+      expected.every((slot) => slot.kind === 'standardCard' || slot.kind === 'reinforcementCard'),
+    ).toBe(true)
     expect(expected.every((slot) => slot.side === 'viewer')).toBe(true) // awaiting: 'DEFENDER' -> viewer acts
 
     const outlines = container.querySelectorAll('linesegments')
@@ -305,7 +298,7 @@ describe('CombatSlotHighlights — candidate outlines appear on PICKUP, not on h
     }
   })
 
-  it('a UNIT drag outlines nothing during PLACE_COMBAT_CARDS (F.4\'s gate table, consumed not re-derived)', () => {
+  it("a UNIT drag outlines nothing during PLACE_COMBAT_CARDS (F.4's gate table, consumed not re-derived)", () => {
     const s = battleForCardPlacement()
     useCombatStore.setState(s)
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
@@ -316,7 +309,7 @@ describe('CombatSlotHighlights — candidate outlines appear on PICKUP, not on h
 })
 
 describe('CombatSlotHighlights — hover ring + ghost preview, at the slot-table position (doc 04 §5)', () => {
-  it('renders a ring and a translucent UnitModel preview at the HOVERED slot\'s own table position, not a literal', () => {
+  it("renders a ring and a translucent UnitModel preview at the HOVERED slot's own table position, not a literal", () => {
     const s = battleWithOneRow()
     useCombatStore.setState(s)
     const table = tableFor(s)
@@ -332,7 +325,7 @@ describe('CombatSlotHighlights — hover ring + ghost preview, at the slot-table
     expect(ringPos[0]).toBeCloseTo(hovered.position[0], 6)
     expect(ringPos[2]).toBeCloseTo(hovered.position[2], 6)
 
-    // Preview present, reusing the real UnitModel (H4), at that SAME position — asserted against
+    // Preview present, reusing the real UnitModel, at that SAME position — asserted against
     // combatSlots/candidateSlotsFor, never a hand-typed coordinate.
     expect(capturedModels.length).toBe(1)
     const preview = capturedModels[0]
@@ -347,7 +340,11 @@ describe('CombatSlotHighlights — hover ring + ghost preview, at the slot-table
     const s = battleWithOneRow()
     useCombatStore.setState(s)
     const table = tableFor(s)
-    useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: 'not-a-real-slot' })
+    useCombatDragStore.setState({
+      dragging: true,
+      payload: PAYLOAD,
+      hoveredSlotId: 'not-a-real-slot',
+    })
     mount(table)
     expect(container.querySelectorAll('mesh').length).toBe(0)
     expect(capturedModels.length).toBe(0)
@@ -358,7 +355,11 @@ describe('CombatSlotHighlights — hover ring + ghost preview, at the slot-table
     useCombatStore.setState(s)
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     const hovered = candidateSlotsFor(CARD_PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
-    useCombatDragStore.setState({ dragging: true, payload: CARD_PAYLOAD, hoveredSlotId: hovered.id })
+    useCombatDragStore.setState({
+      dragging: true,
+      payload: CARD_PAYLOAD,
+      hoveredSlotId: hovered.id,
+    })
     mount(table)
 
     // Ring present, at the hovered card slot's own position.
@@ -390,11 +391,11 @@ describe('CombatSlotHighlights — materials (doc 08 §5.3)', () => {
     const table = tableFor(s)
     const hovered = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: hovered.id })
-    // react-dom serializes unknown object-valued props onto the element as a best-effort attribute;
-    // reading `.geometry`/`.material` DOM properties back is unreliable across environments, so this
-    // asserts the one thing that matters structurally: mounting never throws (a `transparent` +
-    // `alphaTest` shader recompile issue would not surface here, but this file's source — read
-    // directly — never constructs a material with `alphaTest` at all).
+    // react-dom serializes unknown object-valued props onto the element as a best-effort
+    // attribute; reading `.geometry`/`.material` DOM properties back is unreliable across
+    // environments, so this asserts the one thing that matters structurally: mounting never
+    // throws (a `transparent` + `alphaTest` shader recompile issue would not surface here, but
+    // this file's source — read directly — never constructs a material with `alphaTest` at all).
     expect(() => mount(table)).not.toThrow()
   })
 })
@@ -437,8 +438,7 @@ describe('CombatSlotHighlights — degenerate inputs (doc 03 §3.4), applied to 
   })
 })
 
-// ── Iteration 9, milestone B.3 — the live gate, and the highlight invariant (doc 01 §C.3, hookup
-// guide §5.2) — APPEND-ONLY section, own fixtures, nothing above this line touched. ─────────────
+// ── the live gate, and the highlight invariant ──
 
 const B3_SEAT = 'p1'
 /** The wire `UnitId` `combatWireUnit('v-support')` resolves to once `index.battle` carries the

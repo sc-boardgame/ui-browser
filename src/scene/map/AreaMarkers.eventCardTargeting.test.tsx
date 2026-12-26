@@ -1,27 +1,13 @@
 // @vitest-environment jsdom
 /**
- * AreaMarkers.eventCardTargeting.test.tsx — the M2 map wiring (iteration 12; doc
- * `.../iteration12/02-architecture.md` §2.1, `07-implementation-seams.md` §2.1, `04-milestones.md`
- * §2.6's M2 row).
+ * AreaMarkers.eventCardTargeting.test.tsx — the M2 map wiring.
  *
- * `eventCardTargeting.test.tsx` (M1) already proves the one-function property at the pure-logic
- * layer: `eventCardAcceptsAreaClick` IS the presence check `eventCardCommandForAreaClick` wraps, so
- * a highlight hook and a click handler calling either can never disagree. This file proves the
- * OTHER half — that `AreaMarkers.tsx`'s live-mode mesh actually wires those two functions to the
- * ring color and to a real pointer gesture, without swallowing Setup's own click-to-focus interplay
- * (hazard H4/H-N1) and without disturbing the tray's selection on a miss.
+ * `eventCardTargeting.test.tsx` already proves the one-function property at the pure-logic
+ * layer: `eventCardAcceptsAreaClick` IS the presence check `eventCardCommandForAreaClick` wraps,
+ * so a highlight hook and a click handler calling either can never disagree.
  *
- * Mounted through plain `react-dom`, no `<Canvas>`/no real R3F reconciler — this repo's standing
- * idiom for scene components (`RetreatDestinationMarkers.test.tsx`, `BattleAreaMarker.test.tsx`).
- * `<mesh>`/`<meshBasicMaterial>` come out as lowercase custom elements with array/string props
- * serialized onto attributes (`position`, `color`), which is what the queries below key on. Every
- * press dispatches a REAL `pointerdown` before the `click` (05-testing.md §1's rule) — no
- * `.click()`-only gesture anywhere in this file.
- *
- * `../../live/liveGestures` is partially replaced via the `importOriginal` spread pattern — every
- * export stays real (the REAL `handleEventCardAreaClick` must pick the REAL command out of the REAL
- * `legal`); only `handleSetupAreaClick` becomes a spy, so a click the event-card branch consumes can
- * be PROVEN never to reach it (mirroring `RetreatDestinationMarkers.test.tsx`'s own device).
+ * Every press dispatches a REAL `pointerdown` before the `click` — no `.click`-only gesture
+ * anywhere in this file.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -33,7 +19,12 @@ vi.mock('../../live/liveGestures', async (importOriginal) => {
   return { ...actual, handleSetupAreaClick: vi.fn(() => false) }
 })
 
-import type { Command, EventCardDefJson, EventCardResolution, PlayerView as WirePlayerView } from 'sc-console/core'
+import type {
+  Command,
+  EventCardDefJson,
+  EventCardResolution,
+  PlayerView as WirePlayerView,
+} from 'sc-console/core'
 import { planetId, cardId, type PlanetId } from '../../engine/types'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useGameStore } from '../../state/gameStore'
@@ -74,7 +65,12 @@ function regroupingWireView(): WirePlayerView {
     state: {
       flow: {
         stack: [
-          { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] },
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
         ],
       },
       players: [],
@@ -106,7 +102,10 @@ function play(areaIndex: number): Command {
     resolutions: [
       {
         key: BOMBARDEMENT,
-        value: res({ '@kind': 'DepleteAreasChoice', areas: [{ planet: ENGINE_PLANET, areaIndex }] }),
+        value: res({
+          '@kind': 'DepleteAreasChoice',
+          areas: [{ planet: ENGINE_PLANET, areaIndex }],
+        }),
       },
     ],
   })
@@ -115,13 +114,22 @@ function play(areaIndex: number): Command {
 /** Live at Regrouping Step 8, Refinery Bombardement in hand and selected, `legal` offering exactly
  *  areas 0 and 2 (area 1 is deliberately NOT offered — the non-target case). */
 function goLive(legal: Command[]): void {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().setProjection(regroupingWireView(), index())
   useLiveStore.getState().setLegal(legal, 1, 'p1')
   useGameStore.setState((s) => ({
     localPlayer: { ...s.localPlayer, eventCardsInHand: [cardId(uiEventCardId(BOMBARDEMENT))] },
   }))
-  useEventCardPlayStore.setState({ selectedCardId: cardId(uiEventCardId(BOMBARDEMENT)), trayHidden: false })
+  useEventCardPlayStore.setState({
+    selectedCardId: cardId(uiEventCardId(BOMBARDEMENT)),
+    trayHidden: false,
+  })
   setLiveSession({
     submit: async () => ({ ok: true, events: [] }),
     catalog: {
@@ -143,7 +151,9 @@ let root: Root | null = null
 function mount(): void {
   act(() => {
     root = createRoot(container)
-    root.render(<AreaMarkers planetId={UI_PLANET} areas={areas} world={{ x: 0, z: 0 }} rotationY={0} />)
+    root.render(
+      <AreaMarkers planetId={UI_PLANET} areas={areas} world={{ x: 0, z: 0 }} rotationY={0} />,
+    )
   })
 }
 
@@ -177,7 +187,13 @@ function ringColor(el: Element): string | null {
 }
 
 function reset(): void {
-  useConsoleStore.setState({ activeSeat: null, mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: null,
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   setLiveSession(null)
@@ -270,9 +286,11 @@ describe('a click on a NON-target area submits nothing and does not clear the se
     })
 
     expect(submit).not.toHaveBeenCalled()
-    // The second half that matters (05-testing.md's own emphasis): a miss must not clear the
-    // tray's selection out from under the player.
-    expect(useEventCardPlayStore.getState().selectedCardId).toBe(cardId(uiEventCardId(BOMBARDEMENT)))
+    // The second half that matters: a miss must not clear the tray's selection out from under
+    // the player.
+    expect(useEventCardPlayStore.getState().selectedCardId).toBe(
+      cardId(uiEventCardId(BOMBARDEMENT)),
+    )
   })
 })
 

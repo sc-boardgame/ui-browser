@@ -1,14 +1,5 @@
 // @vitest-environment jsdom
-/**
- * CombatCardPreview.test — milestone G.5 (doc 09 / doc 10 §2.4, item 4).
- *
- * Proves the piece the ask's *"we want to be able to prominently display 2 cards, one on either
- * side at the same time"* actually needs at the DOM level: both sides render independently and
- * simultaneously, each renders through the REAL `CardEnlargedOverlay` -> `cardFace` path (H4 — no
- * hand-rolled `<img>`), and a side with nothing selected renders nothing at all (not an empty
- * portal). Uses the same plain `react-dom` `createRoot`/`act` mounting `cardEnlargeStacking.test.tsx`
- * already established for `<Card>`'s own enlarge portal — no `@testing-library`.
- */
+/** CombatCardPreview.test — milestone G.5. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -32,8 +23,16 @@ beforeEach(() => {
       ...s.catalog,
       cards: {
         ...s.catalog.cards,
-        [CARD_VIEWER]: { id: CARD_VIEWER, name: 'Viewer Card', art: '/assets/cards/combat/101.jpg' },
-        [CARD_OPPONENT]: { id: CARD_OPPONENT, name: 'Opponent Card', art: '/assets/cards/combat/102.jpg' },
+        [CARD_VIEWER]: {
+          id: CARD_VIEWER,
+          name: 'Viewer Card',
+          art: '/assets/cards/combat/101.jpg',
+        },
+        [CARD_OPPONENT]: {
+          id: CARD_OPPONENT,
+          name: 'Opponent Card',
+          art: '/assets/cards/combat/102.jpg',
+        },
         [CARD_NO_ART]: { id: CARD_NO_ART, name: 'No-Art Card', attack: 3, defense: 2 },
       },
     },
@@ -77,7 +76,9 @@ describe('CombatCardPreview — one side at a time', () => {
     render()
     const overlays = document.querySelectorAll('.hud-card-enlarged')
     expect(overlays.length).toBe(1)
-    expect(overlays[0].querySelector('img')?.getAttribute('src')).toBe('/assets/cards/combat/101.jpg')
+    expect(overlays[0].querySelector('img')?.getAttribute('src')).toBe(
+      '/assets/cards/combat/101.jpg',
+    )
   })
 
   it('renders exactly one overlay when only the opponent side is locked', () => {
@@ -85,7 +86,9 @@ describe('CombatCardPreview — one side at a time', () => {
     render()
     const overlays = document.querySelectorAll('.hud-card-enlarged')
     expect(overlays.length).toBe(1)
-    expect(overlays[0].querySelector('img')?.getAttribute('src')).toBe('/assets/cards/combat/102.jpg')
+    expect(overlays[0].querySelector('img')?.getAttribute('src')).toBe(
+      '/assets/cards/combat/102.jpg',
+    )
   })
 })
 
@@ -156,9 +159,9 @@ describe('CombatCardPreview — clicking the prominent view closes it (#66)', ()
     useCombatCardPreviewStore.getState().toggleLocked('opponent', CARD_OPPONENT)
     render()
 
-    const viewerOverlay = Array.from(document.querySelectorAll<HTMLElement>('.hud-card-enlarged')).find(
-      (el) => el.querySelector('img')?.getAttribute('src') === '/assets/cards/combat/101.jpg',
-    )!
+    const viewerOverlay = Array.from(
+      document.querySelectorAll<HTMLElement>('.hud-card-enlarged'),
+    ).find((el) => el.querySelector('img')?.getAttribute('src') === '/assets/cards/combat/101.jpg')!
     act(() => {
       viewerOverlay.click()
     })

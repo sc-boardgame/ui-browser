@@ -25,12 +25,16 @@ function PlayerChip({ side }: { side: CombatSide }) {
       className={`combat-header__player combat-header__player--${side}`}
       style={{ '--side-color': factionColorFromHeroArt(player?.heroArt) } as CSSProperties}
     >
-      {player?.heroArt && <img className="combat-header__badge" src={player.heroArt} alt="" draggable={false} />}
+      {player?.heroArt && (
+        <img className="combat-header__badge" src={player.heroArt} alt="" draggable={false} />
+      )}
       <div className="combat-header__ident">
         <div className="combat-header__name" title={name}>
           {name}
         </div>
-        <div className="combat-header__role">{you ? `You, ${role}` : attacking ? 'Attacking' : 'Defending'}</div>
+        <div className="combat-header__role">
+          {you ? `You, ${role}` : attacking ? 'Attacking' : 'Defending'}
+        </div>
       </div>
       <CombatModuleIcons side={side} />
       {side === 'opponent' && (

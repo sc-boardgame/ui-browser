@@ -98,8 +98,6 @@ describe('orderMarkerRotationZ — regression fix #3: the empirically-verified (
   })
 
   it("leaves 'unknown' (face-down) unrotated so hexagon.obj shows the generic back cap", () => {
-    // Screenshot evidence: a rotated face-down order rendered the ICON (the reported bug) — so
-    // 'unknown' needs the UNROTATED (0) pose to show the back instead.
     expect(orderMarkerRotationZ('unknown')).toBe(0)
   })
 
@@ -120,7 +118,6 @@ describe('orderMarkerFaceDownSpinY — leader-aware face-down orientation fix (u
   })
 
   it('corrects the Overmind (the reported asymmetric zerg-face back) with an in-plane 180° spin', () => {
-    // The reported "green markers are the wrong way around" case (screenshot-verified).
     expect(ORDER_MARKER_FACEDOWN_INVERTED_BACK_LEADERS.has('theovermind')).toBe(true)
     expect(orderMarkerFaceDownSpinY('theovermind')).toBe(Math.PI)
   })
@@ -151,8 +148,6 @@ describe('orderMarkerPose — single source of truth for static render + flip en
   })
 
   it("keeps the revealed pose's Z consistent with orderMarkerRotationZ (flip endpoints match the legacy rest angle)", () => {
-    // The flip animates between orderMarkerPose(_, 'unknown') and orderMarkerPose(_, revealed);
-    // the revealed endpoint's Z must stay the screenshot-verified Math.PI (regression fix #3).
     expect(orderMarkerPose('arcturusmengsk', 'build')[2]).toBe(orderMarkerRotationZ('build'))
     expect(orderMarkerPose('theovermind', 'research')[2]).toBe(orderMarkerRotationZ('research'))
   })

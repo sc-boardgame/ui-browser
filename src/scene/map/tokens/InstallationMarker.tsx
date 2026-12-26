@@ -1,22 +1,8 @@
 /**
- * A Brood War board INSTALLATION token (engine BW4 — the Overmind, Warp Gate, Cerebrate and Infested
- * Command Center) — a `<Planet>` child, one per `PlanetState.installations` entry, and the in-flight
- * ghost `BuildPlacementLayer` draws while the owing player drags one out of
+ * A Brood War board INSTALLATION token (engine BW4 — the Overmind, Warp Gate, Cerebrate and
+ * Infested Command Center) — a `<Planet>` child, one per `PlanetState.installations` entry, and
+ * the in-flight ghost `BuildPlacementLayer` draws while the owing player drags one out of
  * `hud/installation/InstallationStaging.tsx`. [sc-boardgame/ui-browser#100]
- *
- * **`BaseMarker.tsx` with a different texture and no drag handler.** The physical token is the same
- * square cardboard piece as a base, and its scan is the same packed two-face layout as `base.jpg`
- * (`installationMarkerAssets.ts`'s header), so the geometry is `square.obj` through the SAME
- * `useBaseMarkerModel` (authored UV trusted verbatim), and the material is `BaseMarker`'s own
- * opaque `FrontSide` material with the same owner-colour fallback until the art has loaded — read
- * that file's header for why each of those choices is load-bearing rather than incidental. It sits
- * on its area's centroid exactly like a base: an area can hold a base or an installation but never
- * both (`INST-BW-010`), so the two never share a spot.
- *
- * **Inert.** No `onPointerDown`/`onClick`: nothing in the rules moves or targets an installation
- * by touching it on the board (Collateral Damage's "destroy an installation" choice is the combat
- * viewport's prompt, not a map click), and a mesh with no handlers never intercepts the area ring
- * under it — so tapping the area still reaches `AreaMarkers`.
  */
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'

@@ -1,23 +1,5 @@
 // @vitest-environment jsdom
-/**
- * `StagingModal.longPressHover.test.tsx` — Iteration 13, M5 (docs
- * `.../iteration13/02-platform-foundations.md` §5.2, `.../iteration13/04-milestones.md` §2 M5,
- * hazard H5).
- *
- * `StagingModal.tsx`'s own header comment (next to `rawHoveredItemIdRef`/`pointerTypeRef`) explains
- * WHY this call site needs its own bespoke wiring rather than a plain `useLongPressHover` spread:
- * `StagingCanvas.tsx`'s `ParkedItem` — a file this milestone does not own — calls `onHoverItem(id)`
- * directly from its own `onPointerOver`/`onPointerOut`, with no `pointerType`/travel data threaded
- * through. This file pins the workaround that lives entirely on the `StagingModal` side of that
- * boundary: a capture-phase listener on `.staging-modal__drop` tracks the ACTIVE pointer's type
- * ahead of `StagingCanvas`'s own `onHoverItem` call, and `handleHoverItem` uses it to decide whether
- * to apply an id to `hoveredItemId` immediately (mouse) or leave it for the long-press gate.
- *
- * Mirrors `StagingModal.technologyHover.test.tsx`'s own mocking shape (`@react-three/fiber` and
- * `StagingCanvas` stubbed away — jsdom has no WebGL) but ALSO dispatches real native `PointerEvent`s
- * at `.staging-modal__drop`, since THIS suite is exactly about the pointer-type/travel bookkeeping
- * that file's `hover(id)` helper bypasses entirely.
- */
+/** `StagingModal.longPressHover.test.tsx`. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -70,7 +52,11 @@ function seedCatalog(): void {
       ...s.catalog,
       cards: {
         ...s.catalog.cards,
-        61: { id: cardId(61), name: 'Burrow', art: '/assets/cards/technology/queenofblades/burrow-1.jpg' },
+        61: {
+          id: cardId(61),
+          name: 'Burrow',
+          art: '/assets/cards/technology/queenofblades/burrow-1.jpg',
+        },
       },
       technologyCardIds: { ...s.catalog.technologyCardIds, Burrow: cardId(21) },
       factionTechnologyCardIds: { ...s.catalog.factionTechnologyCardIds, KERRIGAN: [cardId(61)] },
@@ -103,7 +89,10 @@ function render(): void {
 const popup = () => document.querySelector('.hud-card-enlarged') as HTMLElement | null
 const dropEl = () => document.querySelector('.staging-modal__drop') as HTMLElement
 
-function dispatch(type: string, init: Partial<PointerEventInit> & { pointerType?: string } = {}): void {
+function dispatch(
+  type: string,
+  init: Partial<PointerEventInit> & { pointerType?: string } = {},
+): void {
   act(() => {
     dropEl().dispatchEvent(
       new PointerEvent(type, {
@@ -188,7 +177,11 @@ describe('StagingModal — long-press as hover for a touch/pen pointer over a pa
     dispatch('pointerover', { pointerType: 'touch' })
     hover(TECHNOLOGY_ITEM.id)
     dispatch('pointerdown', { pointerType: 'touch', clientX: 0, clientY: 0 })
-    dispatch('pointermove', { pointerType: 'touch', clientX: CLICK_TRAVEL_THRESHOLD_PX + 10, clientY: 0 })
+    dispatch('pointermove', {
+      pointerType: 'touch',
+      clientX: CLICK_TRAVEL_THRESHOLD_PX + 10,
+      clientY: 0,
+    })
     advance(LONG_PRESS_MS * 5)
     expect(popup()).toBeNull()
   })

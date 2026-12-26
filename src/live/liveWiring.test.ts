@@ -32,9 +32,14 @@ function makeSession(legalCmds: Command[] = []): {
   let legalCalls = 0
   const rawCatalog = sampleCatalog().raw
   const client = {
-    getStatus: () => Promise.resolve({ round: 1, phase: 'EXECUTION' as const, currentPlayer: 'raynor' }),
+    getStatus: () =>
+      Promise.resolve({ round: 1, phase: 'EXECUTION' as const, currentPlayer: 'raynor' }),
     getMeta: () =>
-      Promise.resolve({ gameId: 'g', players: ['raynor'], ruleset: { broodWar: false, variants: [] } }),
+      Promise.resolve({
+        gameId: 'g',
+        players: ['raynor'],
+        ruleset: { broodWar: false, variants: [] },
+      }),
     getCatalog: () => Promise.resolve(rawCatalog),
     getView: () => Promise.resolve({ seq: 1, view: sampleWireView() }),
     getLegalCommands: () => {
@@ -47,7 +52,12 @@ function makeSession(legalCmds: Command[] = []): {
   const session = new GameSession({
     baseUrl: 'http://fake',
     client,
-    streamFactory: () => ({ start: () => {}, stop: () => {}, state: 'live' as const, lastSeq: undefined }),
+    streamFactory: () => ({
+      start: () => {},
+      stop: () => {},
+      state: 'live' as const,
+      lastSeq: undefined,
+    }),
   })
   return { session, legalCommandsCallCount: () => legalCalls }
 }
@@ -179,7 +189,12 @@ describe('wireLive: initial pickup', () => {
 
   it('does nothing at wiring time when mapLive is off', async () => {
     const { session } = makeSession()
-    useConsoleStore.setState({ activeSeat: 'raynor', mapLive: false, view: wireView(2), viewSeq: 1 })
+    useConsoleStore.setState({
+      activeSeat: 'raynor',
+      mapLive: false,
+      view: wireView(2),
+      viewSeq: 1,
+    })
 
     const unsubscribe = wireLive(session)
     await flushMicrotasks()
@@ -224,33 +239,40 @@ describe('wireLive: ongoing re-seed loop', () => {
     unsubscribe()
   })
 
-  it('rejects a REGRESSED viewSeq instead of clobbering gameStore with stale data (regression test: '
-    + '"a newly placed planet doesn\'t show up until another placement" — GameSession.view() has no '
-    + 'in-flight de-dup, so a slower, older-viewSeq response can land in consoleStore AFTER a newer '
-    + 'one and silently overwrite it; gameStore must stay monotonic in viewSeq regardless)', async () => {
-    const { session } = makeSession()
-    useConsoleStore.setState({ activeSeat: 'raynor', mapLive: true, view: wireView(2), viewSeq: 1 })
-    const unsubscribe = wireLive(session)
-    await flushMicrotasks()
-    expect(seedSpy).toHaveBeenCalledTimes(1)
+  it(
+    'rejects a REGRESSED viewSeq instead of clobbering gameStore with stale data (regression test: ' +
+      '"a newly placed planet doesn\'t show up until another placement" — GameSession.view() has no ' +
+      'in-flight de-dup, so a slower, older-viewSeq response can land in consoleStore AFTER a newer ' +
+      'one and silently overwrite it; gameStore must stay monotonic in viewSeq regardless)',
+    async () => {
+      const { session } = makeSession()
+      useConsoleStore.setState({
+        activeSeat: 'raynor',
+        mapLive: true,
+        view: wireView(2),
+        viewSeq: 1,
+      })
+      const unsubscribe = wireLive(session)
+      await flushMicrotasks()
+      expect(seedSpy).toHaveBeenCalledTimes(1)
 
-    // A genuine advance: the fresh, correct view lands (e.g. right after placing a planet).
-    useConsoleStore.setState({ view: wireView(10), viewSeq: 5 })
-    await flushMicrotasks()
-    expect(seedSpy).toHaveBeenCalledTimes(2)
-    expect(useGameStore.getState().round).toBe(10)
+      // A genuine advance: the fresh, correct view lands (e.g. right after placing a planet).
+      useConsoleStore.setState({ view: wireView(10), viewSeq: 5 })
+      await flushMicrotasks()
+      expect(seedSpy).toHaveBeenCalledTimes(2)
+      expect(useGameStore.getState().round).toBe(10)
 
-    // The race: a slower, STALE response (an older viewSeq, from a refresh that was already
-    // in flight before the one above even started) finally resolves and lands in consoleStore
-    // afterward — a reachable ordering, not a contrived one (see liveWiring.ts's header comment).
-    useConsoleStore.setState({ view: wireView(2), viewSeq: 3 })
-    await flushMicrotasks()
+      // The race: a slower, STALE response finally resolves and lands in consoleStore afterward —
+      // a reachable ordering, not a contrived one.
+      useConsoleStore.setState({ view: wireView(2), viewSeq: 3 })
+      await flushMicrotasks()
 
-    // Must NOT reseed gameStore with the stale data — it should still reflect the fresher view.
-    expect(seedSpy).toHaveBeenCalledTimes(2)
-    expect(useGameStore.getState().round).toBe(10)
-    unsubscribe()
-  })
+      // Must NOT reseed gameStore with the stale data — it should still reflect the fresher view.
+      expect(seedSpy).toHaveBeenCalledTimes(2)
+      expect(useGameStore.getState().round).toBe(10)
+      unsubscribe()
+    },
+  )
 
   it('seeds when live mode itself turns on, even though viewSeq does not change (no double-seed per burst)', async () => {
     const { session } = makeSession()
@@ -394,22 +416,8 @@ describe('wireLive: legal-command cache (coalesced with the view refresh)', () =
 })
 
 /**
- * REGRESSION (live defect, reported after Iteration 5 — "now completely unable to click planets to
- * place orders … via the console it works"). The legal-command cache used to be keyed on the event
- * sequence ALONE. In a hotseat game the failing frame is:
- *
- *   seq N   the acting seat submits          → lastSeq N → refetch AS THAT SEAT → [] (turn passed)
- *                                            → legalSeq = N
- *   ~25ms   GameSession's debounced turn check hotseat-switches the ACTIVE SEAT — no new event
- *           sessionWiring.onTurnChange → syncSeatMeta + resetView + a fresh view fetch
- *           evaluate() → `lastSeq (N) > legalSeq (N)` is FALSE ⇒ nothing refetches, EVER
- *
- * …leaving `liveStore.legal` holding the OTHER seat's empty set, so every map affordance that
- * reads it (planet click → PlaceOrder, order-stack click → RevealOrder, unit/worker drops,
- * PassBuildStep, the Buildings/Modules pages) went inert while `DoMenu` — which keeps its own
- * fetch and re-opens on a seat change — kept showing the truth.
- *
- * Each test below fails on the pre-fix wiring and passes on the fixed one.
+ * REGRESSION (live defect, reported after — "now completely unable to click planets to place
+ * orders … via the console it works").
  */
 describe('wireLive: the legal cache follows the ACTIVE SEAT (reported live defect)', () => {
   /** Mirrors exactly what `sessionWiring.ts`'s `onTurnChange` does on a hotseat auto-switch:
@@ -583,7 +591,13 @@ describe('wireLive: bursts and failures', () => {
   })
 
   const goLive = (lastSeq: number) =>
-    useConsoleStore.setState({ activeSeat: 'raynor', mapLive: true, view: wireView(2), viewSeq: 1, lastSeq })
+    useConsoleStore.setState({
+      activeSeat: 'raynor',
+      mapLive: true,
+      view: wireView(2),
+      viewSeq: 1,
+      lastSeq,
+    })
 
   it('a burst of 200 events costs at most two legal-command requests and ends up current', async () => {
     const { session, legalCommandsCallCount } = makeSession([samplePassCommand()])

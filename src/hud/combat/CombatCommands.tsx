@@ -67,7 +67,12 @@ function Button({
   )
 }
 
-function Bar({ title, sub, act = false, children }: Task & { act?: boolean; children?: ReactNode }) {
+function Bar({
+  title,
+  sub,
+  act = false,
+  children,
+}: Task & { act?: boolean; children?: ReactNode }) {
   return (
     <div className={`combat-commands__bar${act ? ' combat-commands__bar--act' : ''}`} role="status">
       <div className="combat-commands__text">
@@ -117,10 +122,15 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
   const spectating = isSpectator(state)
   const decisions = live && !spectating ? combatDecisions() : []
   // Playing the deck's top card is a button on each skirmish's plate (CombatBoard).
-  const choices = decisions.filter((d) => !d.options.every((o) => o.command['@type'] === 'PlaceCombatCardFromDeck'))
+  const choices = decisions.filter(
+    (d) => !d.options.every((o) => o.command['@type'] === 'PlaceCombatCardFromDeck'),
+  )
 
   const canPass =
-    live && state.step === 'START_OF_BATTLE_ABILITIES' && !spectating && combatBattlePassCandidate() !== null
+    live &&
+    state.step === 'START_OF_BATTLE_ABILITIES' &&
+    !spectating &&
+    combatBattlePassCandidate() !== null
   const ability = combatStartOfBattleAbilities().find((o) => o.key === selectedKey)
   const needsArea = ability?.retreat != null && retreatDest === null
 
@@ -141,7 +151,9 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
       const fits =
         !live ||
         state.skirmishes.some(
-          (_, row) => combatAcceptsCard(row, cardId, 'standard') || combatAcceptsCard(row, cardId, 'reinforcement'),
+          (_, row) =>
+            combatAcceptsCard(row, cardId, 'standard') ||
+            combatAcceptsCard(row, cardId, 'reinforcement'),
         )
       if (!fits) {
         return {
@@ -169,7 +181,11 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
     )
   } else if (ability) {
     bar = (
-      <Bar act title="Use this ability?" sub={needsArea ? 'Pick an area to retreat to first.' : undefined}>
+      <Bar
+        act
+        title="Use this ability?"
+        sub={needsArea ? 'Pick an area to retreat to first.' : undefined}
+      >
         <Button onClick={clearSelection}>Cancel</Button>
         <Button primary disabled={needsArea} onClick={submitCombatStartOfBattleAbility}>
           Use it
@@ -199,7 +215,10 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
       </Bar>
     )
   } else if (choices.length > 0 || combatCardPlacementSide(state) === 'viewer') {
-    bar = choices.length > 0 ? null : <Bar act title="Place a new combat card" sub="Pick a card, then its skirmish." />
+    bar =
+      choices.length > 0 ? null : (
+        <Bar act title="Place a new combat card" sub="Pick a card, then its skirmish." />
+      )
   } else {
     bar = <Bar {...battleWait(state, actor === 'you' ? null : actor)} />
   }
@@ -210,7 +229,12 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
       {choices.length > 0 && (
         <div className="combat-commands__choices">
           {choices.map((d) => (
-            <div key={d.title} className="combat-commands__choice" role="group" aria-label={d.title}>
+            <div
+              key={d.title}
+              className="combat-commands__choice"
+              role="group"
+              aria-label={d.title}
+            >
               <div className="combat-commands__title">{d.title}</div>
               {d.options.map((o) => (
                 <Button

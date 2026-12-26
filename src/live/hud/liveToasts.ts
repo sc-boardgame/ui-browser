@@ -1,15 +1,12 @@
 /**
- * liveToasts — the pure formatting + queue logic behind the map's transient toast layer
- * (`LiveToasts.tsx`, hookup Phase 3, Stream D §4.2). Map-initiated `submitDirect` outcomes need a
- * surface that doesn't require the console panel to be open:
- *  - a rejection → `core`'s `formatRejection` 3-line block (headline / bespoke explanation / rule),
- *  - a transport error → the one-line message the bridge already mapped,
- *  - nothing on success (the board moving IS the feedback — matching the console's own
- *    "events narrate, never re-print" discipline).
- *
- * The component is thin: it renders `toasts` and owns the auto-dismiss timers; ALL formatting and
- * queue mutation lives here so it is unit-tested without a DOM. Appending each toast to
- * `consoleStore.notices` is done by the caller (`liveGestures.ts`), keeping this queue pure.
+ * liveToasts — the pure formatting + queue logic behind the map's transient toast layer.
+ * Map-initiated `submitDirect` outcomes need a surface that doesn't require the console panel to
+ * be open:
+ * - a rejection → `core`'s `formatRejection` 3-line block (headline / bespoke explanation /
+ *   rule),
+ * - a transport error → the one-line message the bridge already mapped,
+ * - nothing on success (the board moving IS the feedback — matching the console's own "events
+ *   narrate, never re-print" discipline).
  */
 import { create } from 'zustand'
 import { formatRejection } from 'sc-console/core'

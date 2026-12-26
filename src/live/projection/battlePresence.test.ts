@@ -9,7 +9,10 @@ import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
  *  return, per `view.ts:386-388`), so passing multiple frames lets a test put a `BattleFrame`
  *  below the top on purpose. */
 function wireViewWithFrame(...stack: (Record<string, unknown> | undefined)[]): WirePlayerView {
-  return { player: 'p1', state: { flow: { stack: stack.filter(Boolean) } } } as unknown as WirePlayerView
+  return {
+    player: 'p1',
+    state: { flow: { stack: stack.filter(Boolean) } },
+  } as unknown as WirePlayerView
 }
 
 function battleFrame(planet: string, areaIndex: number) {
@@ -38,7 +41,12 @@ describe('battlePresence', () => {
   })
 
   it('returns null when the top frame is open but is not a BattleFrame', () => {
-    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }
+    const exec = {
+      '@kind': 'ExecutionFrame',
+      current: 'p1',
+      revealed: null,
+      ...BASE_RULESET_EXECUTION,
+    }
     expect(battlePresence(wireViewWithFrame(exec))).toBeNull()
   })
 
@@ -55,23 +63,28 @@ describe('battlePresence', () => {
     // The trap a raw `top.planet` copy falls into: it would return the engine spelling
     // ('antiga_prime') verbatim, which is a STRING — `toEqual` above would already have failed —
     // but to make the failure mode explicit: assert the mapped id is a real key any consumer
-    // (Planet.tsx/AreaMarkers, keyed on PLANET_MANIFEST) can actually look up. A raw copy would
-    // resolve to `undefined` here, not to some other planet's data — that's the "silently fails to
-    // match anything" failure doc 01 §A.3 warns about.
+    // (Planet.tsx/AreaMarkers, keyed on PLANET_MANIFEST) can actually look up.
     expect(PLANET_MANIFEST_BY_ID.get(result!.uiPlanetId)).not.toBeUndefined()
     expect(PLANET_MANIFEST_BY_ID.get('antiga_prime')).toBeUndefined()
   })
 
   it('returns null for a BattleFrame that exists but is NOT on top of the stack', () => {
-    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }
+    const exec = {
+      '@kind': 'ExecutionFrame',
+      current: 'p1',
+      revealed: null,
+      ...BASE_RULESET_EXECUTION,
+    }
     const battle = battleFrame('helios', 1)
     // stack[0] is the ExecutionFrame; the BattleFrame sits underneath it — topFrame must read
-    // stack[0], never scan for a BattleFrame the way findFrame would (doc 01 §A.1).
+    // stack[0], never scan for a BattleFrame the way findFrame would.
     expect(battlePresence(wireViewWithFrame(exec, battle))).toBeNull()
   })
 
   it('returns null, without throwing, for an unmapped engine planet id', () => {
-    expect(() => battlePresence(wireViewWithFrame(battleFrame('unknown_planet_xyz', 0)))).not.toThrow()
+    expect(() =>
+      battlePresence(wireViewWithFrame(battleFrame('unknown_planet_xyz', 0))),
+    ).not.toThrow()
     expect(battlePresence(wireViewWithFrame(battleFrame('unknown_planet_xyz', 0)))).toBeNull()
   })
 })

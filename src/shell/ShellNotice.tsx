@@ -11,7 +11,13 @@ export interface ShellNoticeProps {
   area?: 'app' | 'map'
 }
 
-export function ShellNotice({ title, children, actions = [], role = 'alert', area = 'app' }: ShellNoticeProps) {
+export function ShellNotice({
+  title,
+  children,
+  actions = [],
+  role = 'alert',
+  area = 'app',
+}: ShellNoticeProps) {
   return (
     <div className={area === 'map' ? 'shell-notice shell-notice--map' : 'shell-notice'}>
       <div className="shell-notice__card" role={role}>
@@ -23,7 +29,9 @@ export function ShellNotice({ title, children, actions = [], role = 'alert', are
               key={a.label}
               type="button"
               className={
-                a.secondary ? 'shell-notice__button shell-notice__button--secondary' : 'shell-notice__button'
+                a.secondary
+                  ? 'shell-notice__button shell-notice__button--secondary'
+                  : 'shell-notice__button'
               }
               onClick={a.onClick}
             >

@@ -1,13 +1,15 @@
 /**
- * What the hero staging tile shows (`hud/hero/HeroStaging.tsx`): which hero the server is waiting
- * for the viewer to put on the board right now, its figure, and whether it may be declined.
+ * What the hero staging tile shows (`hud/hero/HeroStaging.tsx`): which hero the server is
+ * waiting for the viewer to put on the board right now, its figure, and whether it may be
+ * declined.
  *
  * Two engine windows, both read as a presence check over `legal` (never a frame-field or phase
  * test, the same discipline `grantedUnits.ts` follows):
- *  - **place** — a revealed Stage II hero card (`HERO-BW-020`, `RegroupingFrame.pendingHeroPlacements`):
- *    the engine offers `PlaceHero`s, each naming the card.
- *  - **respawn** — Torrasque's end-of-Regrouping respawn (`HERO-BW-030`): `RespawnHero`s, which name
- *    no card (a player holds exactly one Stage II card), plus `DeclineHeroRespawn`.
+ * - **place** — a revealed Stage II hero card (`HERO-BW-020`,
+ *   `RegroupingFrame.pendingHeroPlacements`): the engine offers `PlaceHero`s, each naming the
+ *   card.
+ * - **respawn** — Torrasque's end-of-Regrouping respawn (`HERO-BW-030`): `RespawnHero`s, which
+ *   name no card (a player holds exactly one Stage II card), plus `DeclineHeroRespawn`.
  *
  * The figure comes from the card's own `GrantsHero.figure` in the served catalog — never guessed
  * from a faction. When the card cannot be resolved the offer still renders, label-only.

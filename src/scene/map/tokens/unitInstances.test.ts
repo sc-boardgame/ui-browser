@@ -52,10 +52,10 @@ describe('expandUnitInstances', () => {
     expect(expandUnitInstances([])).toEqual([])
   })
 
-  // [Iter. 6, A1] indexInGroup is the per-group position (`indexInGroup:
+  // indexInGroup is the per-group position (`indexInGroup:
   // ProjectionIndex.unitsByGroup.get(groupId)`'s index), NOT the flat list position — it must
   // restart at 0 for every group, contiguous within that group.
-  it("indexInGroup restarts at 0 for each group and is contiguous within a group", () => {
+  it('indexInGroup restarts at 0 for each group and is contiguous within a group', () => {
     const g1 = group({ id: 'g1', count: 2 })
     const g2 = group({ id: 'g2', count: 3, ownerId: playerId('p2') })
     const out = expandUnitInstances([g1, g2])

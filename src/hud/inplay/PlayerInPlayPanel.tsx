@@ -1,29 +1,6 @@
 /**
  * The per-player in-play panel: everything one player has face up in their play area, opened
  * sideways from the small arrow tab beside their player card (`PlayerInPlayToggle`).
- *
- * ## Sections
- *
- * Event cards (`PlayerSummary.eventCardsInPlay`), Technology (`playAreaTechnologies`) and, in a
- * Brood War game, Leadership (`leadershipCardsInPlay`). An empty section is left out rather than
- * drawn as an empty box — the panel is meant to stay compact — and a player with nothing in play
- * gets one honest line instead.
- *
- * ## Units on Leadership cards
- *
- * A Leadership card that holds units (Covert Operations, Conclave Fleet) draws them on its face
- * (`HeldUnitsTile`), and the viewer's own cards are drop zones for a unit dragged out of the build
- * staging (`cardDropZones.ts`). While such a drag is in flight the cards that would take the unit
- * are outlined, and the one under the pointer lights up — the snap target the release will use.
- *
- * ## Placement
- *
- * The panel is not a child of the card: the opponent rail is a scroll container and would clip
- * anything opening sideways out of it. `PlayerInPlayPanelHost` (mounted once, in `HudOverlay`)
- * renders the one open panel `position: fixed`, measured against the seat its toggle registered
- * (`registerInPlayAnchor`), and re-measures on scroll and resize while open. It opens beside the
- * card, top-aligned for a card in the upper half of the screen and bottom-aligned otherwise (the
- * viewer's own card sits in the bottom-left corner), and scrolls sideways if it runs out of room.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
@@ -38,7 +15,11 @@ import { ModelView } from '../build/buildModels'
 import { factionColorFromHeroArt, leaderSlugFromHeroArt, RACE_BY_SLUG } from '../../state/factions'
 import { useViewportSize } from '../common/useViewportSize'
 import { beginPointerSession } from '../common/dnd/pointerSession'
-import { cancelPlacementDrag, releasePlacementDrag, trackPlacementGround } from '../build/placementDrag'
+import {
+  cancelPlacementDrag,
+  releasePlacementDrag,
+  trackPlacementGround,
+} from '../build/placementDrag'
 import { InPlayCard } from './InPlayCard'
 import { InPlayToggle } from './InPlayToggle'
 import { inPlayPanelCardWidthPx } from './inPlaySizes'
@@ -139,10 +120,22 @@ function heldLabel(held: CardHeldUnits, unitName: (id: string) => string): strin
 
 /** The units on one Leadership card, drawn over the card's lower half. Draggable onto the map when
  *  they belong to the viewer and the server offers a move for them right now. */
-function HeldUnitsTile({ held, owner, isOwn }: { held: CardHeldUnits; owner: PlayerSummary; isOwn: boolean }) {
+function HeldUnitsTile({
+  held,
+  owner,
+  isOwn,
+}: {
+  held: CardHeldUnits
+  owner: PlayerSummary
+  isOwn: boolean
+}) {
   const units = useGameStore((s) => s.catalog.units)
   const slug = leaderSlugFromHeroArt(owner.heroArt)
-  const visuals = { race: RACE_BY_SLUG[slug], color: factionColorFromHeroArt(owner.heroArt), leaderSlug: slug }
+  const visuals = {
+    race: RACE_BY_SLUG[slug],
+    color: factionColorFromHeroArt(owner.heroArt),
+    leaderSlug: slug,
+  }
   useLiveLegalSeq()
   const live = useIsLiveMode()
   const label = heldLabel(held, (id) => units[id as keyof typeof units]?.name ?? id)
@@ -176,7 +169,9 @@ function HeldUnitsTile({ held, owner, isOwn }: { held: CardHeldUnits; owner: Pla
       canvasClassName="inplay-held__canvas"
       labelClassName="inplay-held__label"
       label={`${total}`}
-      ariaLabel={movable ? `${label} on this card — drag onto an area on the map` : `${label} on this card`}
+      ariaLabel={
+        movable ? `${label} on this card — drag onto an area on the map` : `${label} on this card`
+      }
       payload={held}
       onPress={onPress}
       model={
@@ -211,13 +206,21 @@ function LeadershipInPlayCard({
   isOwn: boolean
 }) {
   const ref = useRef<HTMLDivElement | null>(null)
-  const accepting = useCardDropHoverStore((s) => cardKey !== undefined && s.acceptingCardKeys.has(cardKey))
-  const hovered = useCardDropHoverStore((s) => cardKey !== undefined && s.hoveredCardKey === cardKey)
+  const accepting = useCardDropHoverStore(
+    (s) => cardKey !== undefined && s.acceptingCardKeys.has(cardKey),
+  )
+  const hovered = useCardDropHoverStore(
+    (s) => cardKey !== undefined && s.hoveredCardKey === cardKey,
+  )
   useEffect(() => {
     if (!isOwn || cardKey === undefined) return
     return registerCardDropZone(cardKey, () => ref.current?.getBoundingClientRect() ?? null)
   }, [isOwn, cardKey])
-  const classes = ['inplay-leadership', accepting && 'inplay-leadership--drop-ok', hovered && 'inplay-leadership--drop-hover']
+  const classes = [
+    'inplay-leadership',
+    accepting && 'inplay-leadership--drop-ok',
+    hovered && 'inplay-leadership--drop-hover',
+  ]
     .filter(Boolean)
     .join(' ')
   return (
@@ -323,8 +326,18 @@ function placementFor(anchor: DOMRect, vw: number, vh: number): PanelPlacement {
   const maxWidth = Math.max(0, vw - left - EDGE)
   const lowerHalf = anchor.top + anchor.height / 2 > vh / 2
   return lowerHalf
-    ? { left, bottom: Math.round(vh - anchor.bottom), maxWidth, maxHeight: Math.max(0, anchor.bottom - EDGE) }
-    : { left, top: Math.round(anchor.top), maxWidth, maxHeight: Math.max(0, vh - anchor.top - EDGE) }
+    ? {
+        left,
+        bottom: Math.round(vh - anchor.bottom),
+        maxWidth,
+        maxHeight: Math.max(0, anchor.bottom - EDGE),
+      }
+    : {
+        left,
+        top: Math.round(anchor.top),
+        maxWidth,
+        maxHeight: Math.max(0, vh - anchor.top - EDGE),
+      }
 }
 
 /** Mounted once (`HudOverlay`): renders the open player's panel beside that player's seat. */
@@ -335,8 +348,6 @@ export function PlayerInPlayPanelHost() {
   const player = openPlayerId === null ? undefined : players.find((p) => p.id === openPlayerId)
   const [placement, setPlacement] = useState<PanelPlacement | null>(null)
 
-  // A player who left the view (a fresh seed without them), or whose last card left play, closes
-  // their panel — its tab is gone, so nothing would be left to close it with.
   const empty = player !== undefined && inPlayCount(player) === 0
   useEffect(() => {
     if (openPlayerId !== null && (!player || empty)) closePlayer()
@@ -370,7 +381,8 @@ export function PlayerInPlayPanelHost() {
     window.addEventListener('scroll', measure, true)
     window.addEventListener('resize', measure)
     const el = getInPlayAnchor(openPlayerId)
-    const observer = typeof ResizeObserver === 'undefined' || !el ? null : new ResizeObserver(measure)
+    const observer =
+      typeof ResizeObserver === 'undefined' || !el ? null : new ResizeObserver(measure)
     if (el) observer?.observe(el)
     return () => {
       window.removeEventListener('scroll', measure, true)
@@ -389,7 +401,11 @@ export function PlayerInPlayPanelHost() {
     maxHeight: placement.maxHeight,
   }
   return (
-    <div className="inplay-panel inplay-panel--player" style={style} aria-label={`${player.name}'s cards in play`}>
+    <div
+      className="inplay-panel inplay-panel--player"
+      style={style}
+      aria-label={`${player.name}'s cards in play`}
+    >
       <PlayerInPlayContents player={player} />
     </div>
   )

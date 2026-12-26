@@ -3,18 +3,10 @@
  * <InstallationStaging> — the staging tile for an owed Brood War installation token
  * [sc-boardgame/ui-browser#100].
  *
- * The decisions are pure and pinned in `live/installationPlacement.test.ts` (what is owed, which
- * area matches, what a drop/tap submits). What only a render shows:
- *
- *  1. **Mount safety + the gate.** `HudOverlay` mounts this unconditionally, so it must render
- *     nothing (and not throw) in mock mode, before any projection, and whenever `legal` offers no
- *     `PlaceInstallation` — and exactly one tile, named by the catalog, when it does.
- *  2. **Setup hand-over.** At Setup the same owed token must replace `SetupStaging`'s panel, not
- *     stack on top of it.
- *  3. **The press** writes an `'installation'` `PlacementDrag` carrying the token's type.
- *
- * `react-dom/client` + `act` directly, no testing-library — the repo's own convention
- * (`EventCardStaging.test.tsx`).
+ * What only a render shows:
+ * 1. **Mount safety + the gate.**
+ * 2. **Setup hand-over.**
+ * 3. **The press** writes an `'installation'` `PlacementDrag` carrying the token's type.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -44,7 +36,12 @@ import { InstallationStaging } from './InstallationStaging'
 import { INSTALLATION_STAGING_HINT } from './installationStagingCopy'
 
 const place = (areaIndex: number): Command =>
-  ({ '@type': 'PlaceInstallation', player: 'p1', planet: 'tarsonis', areaIndex }) as unknown as Command
+  ({
+    '@type': 'PlaceInstallation',
+    player: 'p1',
+    planet: 'tarsonis',
+    areaIndex,
+  }) as unknown as Command
 
 function idx(): ProjectionIndex {
   return {
@@ -90,7 +87,10 @@ const session = {
     // Read by `SetupStaging`'s starting-forces roster in the hand-over test; empty is enough.
     startingUnits: () => [],
     installation: (id: string) =>
-      ({ cerebrate_token: { printedName: 'Cerebrate' }, overmind_token: { printedName: 'Overmind' } })[id],
+      ({
+        cerebrate_token: { printedName: 'Cerebrate' },
+        overmind_token: { printedName: 'Overmind' },
+      })[id],
   },
 }
 
@@ -156,7 +156,9 @@ describe('<InstallationStaging> — the gate', () => {
     mount()
     expect(tiles()).toHaveLength(1)
     expect(document.querySelector('.owed-token-staging__tile-label')!.textContent).toBe('Cerebrate')
-    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(INSTALLATION_STAGING_HINT)
+    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(
+      INSTALLATION_STAGING_HINT,
+    )
     expect(INSTALLATION_STAGING_HINT).toMatch(/drag it onto .*area/i)
   })
 
@@ -189,7 +191,13 @@ describe('<InstallationStaging> — the press', () => {
     const tile = tiles()[0]!
     act(() => {
       tile.dispatchEvent(
-        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 10, clientY: 20, pointerId: 1 }),
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          button: 0,
+          clientX: 10,
+          clientY: 20,
+          pointerId: 1,
+        }),
       )
     })
     expect(usePlacementStore.getState().drag).toMatchObject({

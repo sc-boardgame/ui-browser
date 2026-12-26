@@ -1,38 +1,4 @@
-/**
- * "These buttons never overlap" — as an assertion about PIXELS, on a table of real viewports.
- *
- * Maintainer: *"The menu button and the 'cross' button (to close eg. inventory or console)
- * sometimes overlap (different scenarios, depending on device, mobile desktop etc). Make this more
- * resilient so these buttons never overlap."*
- *
- * ## Why the geometry is re-modelled here instead of measured
- *
- * `vitest`'s config has `css: false`, so a stylesheet is never applied in jsdom, and jsdom performs
- * no layout regardless — `getBoundingClientRect()` is all zeros for every element, on every
- * viewport. Overlap is simply not observable by rendering. `TopBar.reachability.test.ts` makes the
- * same argument for the stacking half of this problem and reads the shipped CSS; this file does the
- * positional half the same way, one step further: it resolves the token arithmetic to numbers.
- *
- * ## The drift guard, which is the point of §1
- *
- * A hand-written model of a stylesheet is worth nothing once the stylesheet moves on — it would
- * keep passing while the app broke, which is worse than no test. So §1 pins every expression this
- * file's model mirrors against the shipped CSS text, exactly the way `state/uiScale.test.ts` pins
- * `--hud-safe-top`'s declaration. Change a token and §1 fails first, naming the line to update
- * here; the numbers in §3 are then trustworthy because they are known to still be the app's.
- *
- * ## What §3 actually proves
- *
- * For each viewport it builds two rects from the same tokens the browser would — the menu button's,
- * and the Inventory panel's `×` — and asserts they are disjoint. It also asserts the UNFIXED
- * geometry (the `×` without `--hud-modal-close-shift`) DID overlap on those same viewports, so the
- * table cannot quietly degrade into a tautology if the shift is later removed or zeroed: the "was
- * broken" row and the "is fixed" row would then contradict each other.
- *
- * `--safe-*` is `0px` throughout: `env(safe-area-inset-*)` is a device value with no CSS-side
- * definition to read, and every term it appears in adds it to BOTH the menu button and the panel,
- * so it cancels out of the comparison. That is asserted in §1 rather than assumed.
- */
+/** "These buttons never overlap" — as an assertion about PIXELS, on a table of real viewports. */
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -57,9 +23,7 @@ const stripComments = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '')
 /** Collapses whitespace so a declaration can be matched regardless of how prettier wrapped it. */
 const flat = (t: string) => stripComments(t).replace(/\s+/g, ' ')
 
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-// §1 — the model below mirrors these declarations. If one changes, this section fails first.
-// ─────────────────────────────────────────────────────────────────────────────────────────────
+// §1 — the model below mirrors these declarations.
 
 describe('the shipped tokens the geometry model mirrors', () => {
   const root = flat(css('index.css'))

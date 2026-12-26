@@ -1,13 +1,4 @@
 // Guard: `src/main.tsx` must evaluate `./join/bootstrap` BEFORE `./App`.
-//
-// This is not style. `bootstrap` writes the manager's `/join` handoff into
-// `sc-console:connection`, and both `consoleStore` (at module scope) and `ConsoleProvider` (during
-// its first render) read that key to decide which game this page load is pointed at. ES module
-// evaluation is depth-first in import-declaration order, so an import block sorted "nicely" — or
-// an editor's organize-imports — would silently hand the joining player a session built against
-// the previous game's origin, with no error anywhere. That regression is invisible in every test
-// that does not run a real browser against two different games in sequence, so it gets a cheap
-// grep-shaped guard here instead (the same discipline as importBoundary.test.ts).
 
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -18,7 +9,9 @@ const SRC = dirname(dirname(fileURLToPath(import.meta.url)))
 
 describe('main.tsx entry order', () => {
   const text = readFileSync(join(SRC, 'main.tsx'), 'utf8')
-  const importsInOrder = [...text.matchAll(/^import\s.*?from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]!)
+  const importsInOrder = [...text.matchAll(/^import\s.*?from\s+['"]([^'"]+)['"]/gm)].map(
+    (m) => m[1]!,
+  )
 
   it('imports the join bootstrap', () => {
     expect(importsInOrder).toContain('./join/bootstrap')

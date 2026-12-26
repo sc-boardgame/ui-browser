@@ -1,30 +1,8 @@
 // @vitest-environment jsdom
 /**
  * SetupStaging — the component test the iteration-7 integration audit added, for the one file in
- * this iteration that survived TWO hard merges (`feat/it7-streamC` then `feat/it7-zaxis`) and now
- * dispatches five drag payload kinds from one `onPointerDown`/`onUp` pair.
- *
- * ## Why a DOM test here, when doc 06 §3 prefers a pure module + test
- *
- * Doc 06 §3 is right that the *decisions* belong in `setupStagingModel.ts` (and they do — see
- * `setupStagingModel.test.ts`). Two things about this component are nonetheless only observable by
- * rendering it, and one of them shipped as a crash:
- *
- * 1. **The mock-mode infinite render loop (the regression this file exists for).**
- *    `LocalPlayerState.planetsInHand` is OPTIONAL (Stream 0 left it optional so ~14 pre-existing
- *    hand-built `LocalPlayerState` literals stayed unedited); Stream B then wrote
- *    `useGameStore((s) => s.localPlayer.planetsInHand ?? [])`, which mints a FRESH array on every
- *    `getSnapshot` while the field is absent — which it is in the initial `gameStore` state, i.e.
- *    on every page load in mock mode AND in live mode before the first projection lands. zustand v5
- *    hands that straight to `useSyncExternalStore`, whose unstable-snapshot guard re-renders
- *    forever ("Maximum update depth exceeded"). `HudOverlay` mounts this component
- *    UNCONDITIONALLY, so the whole React tree went white. Each stream's choice was locally
- *    reasonable; only the integration crashed. Nothing but a render can see it — which is why the
- *    first test below simply MOUNTS the component in mock mode and asserts it neither throws nor
- *    re-renders unboundedly.
- * 2. **The five-kind drag dispatch.** An earlier merge of this file already produced a bare `else`
- *    that fired the planet path for a unit/transport payload. The `pointerdown` cases below prove
- *    each kind reaches its OWN begin-path and only its own, at drag START (where that bug lived).
+ * this iteration that survived TWO hard merges (`feat/it7-streamC` then `feat/it7-zaxis`) and
+ * now dispatches five drag payload kinds from one `onPointerDown`/`onUp` pair.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -32,13 +10,7 @@ import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The one mock in this file, and why it is needed — the SAME stub, for the same reason, that
-// `hud/build/BuildingModal.units.test.tsx` has always carried. Every staging tile now frames its
-// piece's REAL 3D asset in a mini `<Canvas>` (`hud/common/staging/StagingTile.tsx`, shared with the
-// build Inventory's own tiles), and `@react-three/fiber`'s `<Canvas>` needs a `ResizeObserver` +
-// WebGL context jsdom does not have — it throws on mount. Stubbing at the module boundary renders
-// an inert box whose children never mount; every element asserted on below (`.setup-staging__tile*`
-// and its modifiers) is the tile's own plain DOM, entirely outside the canvas, and nothing about
-// the drag path is mocked — the real pointer listeners still drive the dispatch assertions.
+// `hud/build/BuildingModal.units.test.tsx` has always carried.
 vi.mock('@react-three/fiber', () => ({
   Canvas: () => null,
   useFrame: () => {},
@@ -118,7 +90,9 @@ function pressTile(selector: string): void {
   const el = document.querySelector(selector) as HTMLElement | null
   expect(el, `no tile matched ${selector}`).not.toBeNull()
   act(() => {
-    el!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }))
+    el!.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }),
+    )
   })
 }
 
@@ -157,9 +131,8 @@ afterEach(() => {
 
 describe('SetupStaging — mount safety (the mock-mode / pre-projection render loop)', () => {
   it('mounts and renders nothing in mock mode, without an unstable store snapshot', () => {
-    // The exact shipped crash: `gameStore` still holds its initial state (no `planetsInHand`
-    // field at all) and this component is mounted unconditionally. Before the fix this threw
-    // "Maximum update depth exceeded" here rather than rendering `null`.
+    // Before the fix this threw "Maximum update depth exceeded" here rather than rendering
+    // `null`.
     useConsoleStore.setState({ mapLive: false })
     useLiveStore.getState().setProjection(setupView('PLACE_PLANETS_ROUND_1', 'p1'), idx())
     useLiveStore.getState().setLegal([], 1, 'p1')

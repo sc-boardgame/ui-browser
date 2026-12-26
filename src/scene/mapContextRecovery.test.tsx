@@ -2,17 +2,9 @@
 /**
  * mapContextRecovery.test.tsx — the map canvas never stays dead.
  *
- * jsdom has no WebGL, so no test anywhere can make a context be lost. What it CAN do is dispatch
- * the events a browser dispatches — `webglcontextlost` and `webglcontextrestored` are ordinary DOM
- * events on the canvas element — and that is exactly what the hook listens to. So these tests drive
- * the real hook with the real event names on a real element, and assert the policy's three
- * outcomes: the budget is told, a browser restore is honoured cheaply, and a restore that never
- * comes is answered with a remount.
- *
- * The decision itself (`shouldRemountMapCanvas`) is pure and tested first, without React at all.
- *
- * Uses `react-dom/client` + React's own `act` directly, mirroring `live/hud/CommandsArea.test.tsx`
- * (no testing-library — not a repo dependency).
+ * So these tests drive the real hook with the real event names on a real element, and assert the
+ * policy's three outcomes: the budget is told, a browser restore is honoured cheaply, and a
+ * restore that never comes is answered with a remount.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -146,10 +138,8 @@ describe("the browser's own restore is honoured — no remount, no re-upload", (
 
 describe('a restore that never comes is answered with a remount', () => {
   it('bumps the canvas key once the grace period elapses', () => {
-    // The reported symptom: with an overlay holding a dozen tile contexts, there is no room for the
-    // map's context to come back, so the board stays blank until something else frees one. The
-    // remount takes a fresh context instead of waiting — and a fresh context is the LAST one the
-    // browser would evict, not the first.
+    // The remount takes a fresh context instead of waiting — and a fresh context is the LAST one
+    // the browser would evict, not the first.
     const keyBefore = latest.canvasKey
     loseContext()
     expect(latest.canvasKey).toBe(keyBefore)
@@ -169,8 +159,6 @@ describe('a restore that never comes is answered with a remount', () => {
   })
 
   it('each loss still tightens the tile budget, even past the remount cap', () => {
-    // The two halves are independent on purpose: once remounting can no longer help, backing the
-    // tile budget off is the only lever left, and it is the one that actually frees a context.
     for (let i = 0; i < MAX_MAP_REMOUNTS + 2; i++) {
       loseContext()
       act(() => vi.advanceTimersByTime(MAP_CONTEXT_RESTORE_GRACE_MS))

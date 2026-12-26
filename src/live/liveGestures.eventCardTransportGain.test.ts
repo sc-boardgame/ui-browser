@@ -1,20 +1,8 @@
 /**
- * liveGestures — M9's own section (Iteration 12, "Gain a transport onto a route", doc
- * `.../iteration12/04-milestones.md` §2 Wave 4, `07-implementation-seams.md` §5).
- *
- * ⚠ Hazard H12, pinned directly: this is NOT `liveAcceptsSetupTransportDrop`/
- * `commitSetupTransportDrop` reused or widened. `liveGestures.test.ts` (this file's OWN pre-existing
- * sibling) already covers those two, UNTOUCHED by this milestone — see the dedicated describe block
- * at the bottom of this file, which re-runs a couple of them against the real exports to state that
- * fact executably rather than only in a report.
- *
- * Two designs are covered, mirroring `eventCardPlay.test.ts`'s own real catalog fixtures
- * (`RelocatesOrGrantsTransports{maxTransportsToRelocate:2, transportRouteCount:1}` for Emergency
- * Rerouting, `GainUnitsOrTransports{unitOptions:[...], transportRouteCount:2}` for Invasion
- * Preparation):
- *  - Emergency Rerouting's "gain" branch (count 1) — submits ON DROP, no Confirm.
- *  - Invasion Preparation (count 2, no branch step at all — `handoffFor` claims it) — composes via
- *    `eventCardComposeStore.toggle`, then `confirmEventCardTransportGain` submits.
+ * liveGestures — M9's own section.
+ * - Emergency Rerouting's "gain" branch (count 1) — submits ON DROP, no Confirm.
+ * - Invasion Preparation (count 2, no branch step at all — `handoffFor` claims it) — composes
+ *   via `eventCardComposeStore.toggle`, then `confirmEventCardTransportGain` submits.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Command, EventCardDefJson, PlayerView as WirePlayerView } from 'sc-console/core'
@@ -43,7 +31,9 @@ const EMERGENCY_REROUTING = 30
 const EMERGENCY_REROUTING_DEF: EventCardDefJson = {
   id: EMERGENCY_REROUTING,
   printedName: 'Emergency Rerouting',
-  effects: [{ kind: 'RelocatesOrGrantsTransports', maxTransportsToRelocate: 2, transportRouteCount: 1 }],
+  effects: [
+    { kind: 'RelocatesOrGrantsTransports', maxTransportsToRelocate: 2, transportRouteCount: 1 },
+  ],
 } as unknown as EventCardDefJson
 
 // Invasion Preparation — "gain 3 units OR 2 free transports" (`transportRouteCount: 2` — the
@@ -89,7 +79,12 @@ function regroupingWireView(): WirePlayerView {
     state: {
       flow: {
         stack: [
-          { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] },
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
         ],
       },
       players: [],
@@ -125,9 +120,17 @@ function recordingSession(catalog: ReturnType<typeof catalogFor>) {
 }
 
 function reset(): void {
-  useConsoleStore.setState({ activeSeat: null, mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: null,
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
-  useGameStore.setState({ localPlayer: { eventCardsInHand: [], pendingEventCardResolution: undefined } as never })
+  useGameStore.setState({
+    localPlayer: { eventCardsInHand: [], pendingEventCardResolution: undefined } as never,
+  })
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   useEventCardComposeStore.getState().clear()
   setLiveSession(null)
@@ -144,7 +147,9 @@ describe('Emergency Rerouting — the "gain" branch (count 1, branch-gated)', ()
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
     useLiveStore.getState().setProjection(regroupingWireView(), index())
     useLiveStore.getState().setLegal(legal, 1, 'p1')
-    useGameStore.setState((s) => ({ localPlayer: { ...s.localPlayer, eventCardsInHand: [UI_CARD] } }))
+    useGameStore.setState((s) => ({
+      localPlayer: { ...s.localPlayer, eventCardsInHand: [UI_CARD] },
+    }))
     useEventCardPlayStore.setState({ selectedCardId: UI_CARD, trayHidden: false })
   }
 
@@ -163,7 +168,11 @@ describe('Emergency Rerouting — the "gain" branch (count 1, branch-gated)', ()
     const { session } = recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING))
     setLiveSession(session)
     goLiveNoBranchYet([gainTransport(EMERGENCY_REROUTING, WIRE_ROUTE_R1)])
-    useEventCardComposeStore.getState().setBranch('route', { kind: 'gainTransports', count: 1, routes: { items: [], total: 0, noun: 'routes' } } as never)
+    useEventCardComposeStore.getState().setBranch('route', {
+      kind: 'gainTransports',
+      count: 1,
+      routes: { items: [], total: 0, noun: 'routes' },
+    } as never)
 
     expect(liveAcceptsEventCardTransportDrop(UI_ROUTE_R1)).toBe(true)
     expect(liveAcceptsEventCardTransportDrop(UI_ROUTE_R3)).toBe(false) // not in `legal`
@@ -173,23 +182,29 @@ describe('Emergency Rerouting — the "gain" branch (count 1, branch-gated)', ()
     expect(info?.offer.count).toBe(1)
     expect(info?.offer.label).toBe('Gain 1 free transport')
     expect(info?.pickedCount).toBe(0)
-    expect(info?.canConfirm).toBe(false) // count===1 never shows a Confirm — see this file's header
+    expect(info?.canConfirm).toBe(false) // count===1 never shows a Confirm
   })
 
   it('a drop on the offered route submits immediately — the exact `legal` carrier, `toBe` identity', () => {
     const carrier = gainTransport(EMERGENCY_REROUTING, WIRE_ROUTE_R1)
-    const { session, submit } = recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING))
+    const { session, submit } = recordingSession(
+      catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING),
+    )
     setLiveSession(session)
     goLiveNoBranchYet([carrier])
-    useEventCardComposeStore
-      .getState()
-      .setBranch('route', { kind: 'gainTransports', count: 1, routes: { items: [], total: 0, noun: 'routes' } } as never)
+    useEventCardComposeStore.getState().setBranch('route', {
+      kind: 'gainTransports',
+      count: 1,
+      routes: { items: [], total: 0, noun: 'routes' },
+    } as never)
 
     submitEventCardTransportDrop(UI_ROUTE_R1)
     // fire-and-forget, exactly like `handleEventCardRouteClick` — flush the microtask queue.
     return Promise.resolve().then(() => {
       expect(submit).toHaveBeenCalledTimes(1)
-      const submitted = submit.mock.calls[0]![0] as Command & { resolutions: { key: number; value: unknown }[] }
+      const submitted = submit.mock.calls[0]![0] as Command & {
+        resolutions: { key: number; value: unknown }[]
+      }
       // Every field but `resolutions` is `toBe`-identical to the carrier (07 §3 step 5) — here that
       // is trivially the WHOLE command, because `withResolution` substitutes the SAME resolution
       // value back in for a single-route gain (matched, not reconstructed).
@@ -201,12 +216,16 @@ describe('Emergency Rerouting — the "gain" branch (count 1, branch-gated)', ()
   })
 
   it('a drop on a route `legal` does not offer submits nothing', async () => {
-    const { session, submit } = recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING))
+    const { session, submit } = recordingSession(
+      catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING),
+    )
     setLiveSession(session)
     goLiveNoBranchYet([gainTransport(EMERGENCY_REROUTING, WIRE_ROUTE_R1)])
-    useEventCardComposeStore
-      .getState()
-      .setBranch('route', { kind: 'gainTransports', count: 1, routes: { items: [], total: 0, noun: 'routes' } } as never)
+    useEventCardComposeStore.getState().setBranch('route', {
+      kind: 'gainTransports',
+      count: 1,
+      routes: { items: [], total: 0, noun: 'routes' },
+    } as never)
 
     submitEventCardTransportDrop(UI_ROUTE_R3)
     await Promise.resolve()
@@ -217,9 +236,12 @@ describe('Emergency Rerouting — the "gain" branch (count 1, branch-gated)', ()
     const { session } = recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING))
     setLiveSession(session)
     goLiveNoBranchYet([gainTransport(EMERGENCY_REROUTING, WIRE_ROUTE_R1)])
-    useEventCardComposeStore
-      .getState()
-      .setBranch('transportMoves', { kind: 'relocateTransports', max: 2, transports: { items: [], total: 0, noun: 't' }, routes: { items: [], total: 0, noun: 'r' } } as never)
+    useEventCardComposeStore.getState().setBranch('transportMoves', {
+      kind: 'relocateTransports',
+      max: 2,
+      transports: { items: [], total: 0, noun: 't' },
+      routes: { items: [], total: 0, noun: 'r' },
+    } as never)
 
     expect(liveAcceptsEventCardTransportDrop(UI_ROUTE_R1)).toBe(false)
     expect(eventCardTransportGainInfo()).toBeNull()
@@ -235,14 +257,19 @@ describe('Invasion Preparation — no branch step (handoff), count 2: composes t
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
     useLiveStore.getState().setProjection(regroupingWireView(), index())
     useLiveStore.getState().setLegal(legal, 1, 'p1')
-    useGameStore.setState((s) => ({ localPlayer: { ...s.localPlayer, eventCardsInHand: [UI_CARD] } }))
+    useGameStore.setState((s) => ({
+      localPlayer: { ...s.localPlayer, eventCardsInHand: [UI_CARD] },
+    }))
     useEventCardPlayStore.setState({ selectedCardId: UI_CARD, trayHidden: false })
   }
 
   it('the tile info is derived fresh (no branch chosen) and reports count 2', () => {
     const { session } = recordingSession(catalogFor(INVASION_PREP_DEF, INVASION_PREP))
     setLiveSession(session)
-    goLive([gainTransport(INVASION_PREP, WIRE_ROUTE_R1), gainTransport(INVASION_PREP, WIRE_ROUTE_R2)])
+    goLive([
+      gainTransport(INVASION_PREP, WIRE_ROUTE_R1),
+      gainTransport(INVASION_PREP, WIRE_ROUTE_R2),
+    ])
     expect(useEventCardComposeStore.getState().branch).toBeNull() // never enters a branch step
 
     const info = eventCardTransportGainInfo()
@@ -254,7 +281,10 @@ describe('Invasion Preparation — no branch step (handoff), count 2: composes t
   it('the FIRST drop composes only — no submit, `picked` grows by one', async () => {
     const { session, submit } = recordingSession(catalogFor(INVASION_PREP_DEF, INVASION_PREP))
     setLiveSession(session)
-    goLive([gainTransport(INVASION_PREP, WIRE_ROUTE_R1), gainTransport(INVASION_PREP, WIRE_ROUTE_R2)])
+    goLive([
+      gainTransport(INVASION_PREP, WIRE_ROUTE_R1),
+      gainTransport(INVASION_PREP, WIRE_ROUTE_R2),
+    ])
 
     submitEventCardTransportDrop(UI_ROUTE_R1)
     await Promise.resolve()
@@ -267,7 +297,10 @@ describe('Invasion Preparation — no branch step (handoff), count 2: composes t
 
   it('a repeat drop on an ALREADY-picked route is refused — no silent un-pick via toggle', async () => {
     setLiveSession(recordingSession(catalogFor(INVASION_PREP_DEF, INVASION_PREP)).session)
-    goLive([gainTransport(INVASION_PREP, WIRE_ROUTE_R1), gainTransport(INVASION_PREP, WIRE_ROUTE_R2)])
+    goLive([
+      gainTransport(INVASION_PREP, WIRE_ROUTE_R1),
+      gainTransport(INVASION_PREP, WIRE_ROUTE_R2),
+    ])
 
     submitEventCardTransportDrop(UI_ROUTE_R1)
     expect(useEventCardComposeStore.getState().picked).toHaveLength(1)
@@ -307,7 +340,10 @@ describe('Invasion Preparation — no branch step (handoff), count 2: composes t
   it('pressing Confirm before both routes are picked submits nothing', async () => {
     const { session, submit } = recordingSession(catalogFor(INVASION_PREP_DEF, INVASION_PREP))
     setLiveSession(session)
-    goLive([gainTransport(INVASION_PREP, WIRE_ROUTE_R1), gainTransport(INVASION_PREP, WIRE_ROUTE_R2)])
+    goLive([
+      gainTransport(INVASION_PREP, WIRE_ROUTE_R1),
+      gainTransport(INVASION_PREP, WIRE_ROUTE_R2),
+    ])
 
     submitEventCardTransportDrop(UI_ROUTE_R1)
     confirmEventCardTransportGain()
@@ -317,12 +353,10 @@ describe('Invasion Preparation — no branch step (handoff), count 2: composes t
   })
 })
 
-// ── H12, restated executably: the Setup transport gesture is untouched ─────────────────────────
-// `liveGestures.test.ts` (this file's sibling) already covers `liveAcceptsSetupTransportDrop`/
-// `commitSetupTransportDrop` in full and this milestone did not edit either — the whole-suite run
-// (248 files, unmodified) is the real proof. This block only states the one property THIS file's
-// own fixtures could otherwise silently violate: a `gainTransports` session must never leak into,
-// or be confused with, the Setup gesture's own gate.
+// ── H12, restated executably: the Setup transport gesture is untouched ──
+// This block only states the one property THIS file's own fixtures could otherwise silently
+// violate: a `gainTransports` session must never leak into, or be confused with, the Setup
+// gesture's own gate.
 describe("H12 — this milestone's session never answers for the Setup transport gesture", () => {
   it("`eventCardTransportGainInfo` is null with no card selected at all, mirroring Setup's own gates", () => {
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })

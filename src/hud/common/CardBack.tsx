@@ -1,12 +1,6 @@
 /**
  * [ASSET] a card back with an optional count badge — used for the draw pile and the
- * collapsed-hand slivers (docs .../05-component-specs.md §2.6, §2.7, §4).
- *
- * Defaults to the shared `catalog.cardBackArt` (`genericcardbg`, set B) — unchanged for the
- * collapsed-hand slivers and any other caller that doesn't pass `artOverride`. `DrawDiscardPiles`
- * passes `artOverride` to show the LOCAL player's own per-leader back instead (see
- * `src/state/cardBackArt.ts`), without every other `<CardBack>` caller needing to know that
- * per-leader resolution exists.
+ * collapsed-hand slivers.
  */
 import { useGameStore } from '../../state/gameStore'
 import { cardImageSizing } from './cardSrcSet'

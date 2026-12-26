@@ -2,15 +2,9 @@
 /**
  * `EventNotices` — the subscription half of the top-right notifier.
  *
- * The queue's own rules are `eventNotices.test.ts`'s. What is pinned here is the ONE thing that can
- * silently ruin the feature: **which tail entries become notices**. `consoleStore.eventTail` is not
- * a stream — it is accumulating, capped, and rehydrated from localStorage on load — so a naive
- * subscription announces a burst of last session's events on every page open. The watermark is the
- * fix and these rows are its proof.
- *
- * `formatEvent` is mocked to the identity of the event's `@kind`, so the assertions are about WHICH
- * events were announced rather than about `sc-console`'s phrasing (which has its own tests, and
- * which this component deliberately does not re-derive).
+ * `formatEvent` is mocked to the identity of the event's `@kind`, so the assertions are about
+ * WHICH events were announced rather than about `sc-console`'s phrasing (which has its own
+ * tests, and which this component deliberately does not re-derive).
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -113,8 +107,6 @@ describe('EventNotices — only events that arrive AFTER mounting are announced'
   })
 
   it('announces a whole burst, newest at the TOP', () => {
-    // The maintainer's ordering rule, end to end through the component rather than only in the
-    // store: three events landing in one frame must read newest-first on screen.
     setTail(tail([1, 'Old']))
     mount()
     setTail(tail([1, 'Old'], [2, 'A'], [3, 'B'], [4, 'C']))
@@ -159,11 +151,10 @@ describe('EventNotices — the queue drains from the BOTTOM, one every 2 seconds
   })
 
   it('a BURST drains one at a time from the bottom, not all at once', () => {
-    // > **The maintainer's adaptation, and the reason the first design was wrong.** Per-notice
-    // > timers started at push time meant a burst started N timers together and all N vanished
-    // > together two seconds later — a flash, unreadable. The ask: *"only the message at the bottom
-    // > disappears after 2 seconds -> then the next message at the bottom after 2 seconds and so
-    // > on."*
+    // Per-notice timers started at push time meant a burst started N timers together and all N
+    // vanished together two seconds later — a flash, unreadable. The ask: *"only the message at
+    // the bottom disappears after 2 seconds -> then the next message at the bottom after 2
+    // seconds and so on."*
     vi.useFakeTimers()
     try {
       setTail(tail([1, 'Old']))
@@ -248,9 +239,7 @@ describe('EventNotices — the queue drains from the BOTTOM, one every 2 seconds
 
 describe('EventNotices — a feed reset', () => {
   it('clears the queue and re-baselines, so the next game`s events still announce', () => {
-    // `connect()` to another game wipes the tail and its seqs restart from 1. Without the
-    // length-drop check, every event of the new game would be silently swallowed as "not newer
-    // than" the old game's highest seq — the feature would appear to simply stop working.
+    // `connect` to another game wipes the tail and its seqs restart from 1.
     setTail(tail([1, 'A']))
     mount()
     setTail(tail([1, 'A'], [2, 'B']))

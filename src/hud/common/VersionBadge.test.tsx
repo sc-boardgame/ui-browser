@@ -1,16 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Render test for `<VersionBadge>`. `__UI_VERSION__` is replaced with a literal by
- * `vite.config.ts`'s `define` for BOTH the app build and this test file (Vitest shares that same
- * config, per `vite.config.ts`'s own top-of-file comment) — so the value visible here is exactly
- * the value `resolveUiVersion` produced for this run, letting the test assert against it directly
- * instead of re-deriving or mocking it. The interesting branching logic (the fallback chain
- * itself) is covered separately in `scripts/uiVersion.test.ts`; this file only checks that the
- * component actually renders the injected constant into the DOM.
- *
- * Uses `react-dom/client` + `react`'s own `act` directly (no testing-library — not a repo
- * dependency), per `vite.config.ts`'s test-config comment and `ConfirmModal.test.tsx`'s
- * precedent.
+ * Render test for `<VersionBadge>`. The interesting branching logic (the fallback chain itself)
+ * is covered separately in `scripts/uiVersion.test.ts`; this file only checks that the component
+ * actually renders the injected constant into the DOM.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -54,9 +46,9 @@ describe('<VersionBadge>', () => {
   })
 })
 
-// [Iteration 16 follow-up] Maintainer: "move the version number indicator into the menu (bottom of
-// the menu)". The badge's own markup is unchanged; what moved is where it is mounted, and that is
-// only observable across files — hence a source assertion rather than a render one.
+// Maintainer: "move the version number indicator into the menu (bottom of the menu)". The
+// badge's own markup is unchanged; what moved is where it is mounted, and that is only
+// observable across files — hence a source assertion rather than a render one.
 describe('where the badge is mounted', () => {
   const src = (rel: string) =>
     readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), rel), 'utf8')

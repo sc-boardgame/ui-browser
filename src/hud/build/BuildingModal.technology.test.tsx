@@ -1,27 +1,29 @@
 // @vitest-environment jsdom
 /**
- * Render test for the overlay's Technology page (Iteration 6, Stream H2 — doc
- * `.../iteration6/10-technology-purchase.md` §3/§5/§7). The derivation, the cost rule, the cart and
- * the submit are all pinned as PURE logic elsewhere (`buildStepFlow.test.ts`,
+ * Render test for the overlay's Technology page. The derivation, the cost rule, the cart and the
+ * submit are all pinned as PURE logic elsewhere (`buildStepFlow.test.ts`,
  * `technologyCost.test.ts`, `commandBridge.test.ts`, `buildComposition.test.ts`,
- * `liveGestures.test.ts`, `placementDrag.test.ts`). This file pins only what those cannot: what the
- * component actually puts on screen, and which command its one button sends.
+ * `liveGestures.test.ts`, `placementDrag.test.ts`). This file pins only what those cannot: what
+ * the component actually puts on screen, and which command its one button sends.
  *
  * Four acceptance lines live here, each of which would otherwise be a review check:
- *  - technology tiles come from `legal` only;
- *  - a technology with no verified art renders `<Card>`'s placeholder face, never a broken `<img>`;
- *  - **no discount affordance anywhere on this page** (doc 10 §5.0);
- *  - the Next-step button submits `PassResearchStep` here and `PassBuildStep` on a Build page.
- *
- * Uses `react-dom/client` + `react`'s own `act` against real `jsdom` — the harness
- * `hud/common/ConfirmModal.test.tsx` established (no testing-library; not a repo dependency).
+ * - technology tiles come from `legal` only;
+ * - a technology with no verified art renders `<Card>`'s placeholder face, never a broken
+ *   `<img>`;
+ * - **no discount affordance anywhere on this page**;
+ * - the Next-step button submits `PassResearchStep` here and `PassBuildStep` on a Build page.
  */
 import { workersOnly } from 'sc-console/core'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Command, PlayerView as WirePlayerView, ResourceCardId, SubmitResult } from 'sc-console/core'
+import type {
+  Command,
+  PlayerView as WirePlayerView,
+  ResourceCardId,
+  SubmitResult,
+} from 'sc-console/core'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useLiveStore } from '../../live/liveStore'
 import { setLiveSession } from '../../live/sessionRegistry'
@@ -39,7 +41,11 @@ const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 const RESEARCH_ORDER = { owner: 'p1', type: 'RESEARCH' as const, special: false, index: 0 }
 const BUILD_ORDER = { owner: 'p1', type: 'BUILD' as const, special: false, index: 0 }
 
-const MINERAL_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
+const MINERAL_CARD: ResourceCardId = {
+  '@kind': 'AreaResourceCardId',
+  planet: 'tarsonis',
+  areaIndex: 0,
+}
 const GAS_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 1 }
 
 function index(): ProjectionIndex {
@@ -53,15 +59,23 @@ function index(): ProjectionIndex {
       ['res-tarsonis-1', MINERAL_CARD],
       ['res-tarsonis-2', GAS_CARD],
     ]),
-    // [merge M13←M10/M11] `ProjectionIndex` grew these two tables for the destroy handlers after
-    // this stream branched; empty here — nothing in this file reads them.
+    // `ProjectionIndex` grew these two tables for the destroy handlers after this stream
+    // branched; empty here — nothing in this file reads them.
     baseIdByUiBase: new Map(),
     transportIdByUiMarker: new Map(),
   }
 }
 
 function resourceCard(id: string, type: 'crystal' | 'gas'): ResourceCardState {
-  return { id, planetId: planetId('tarsonis'), areaIndex: 0, type, value: 0, art: '', workersPlaced: 0 }
+  return {
+    id,
+    planetId: planetId('tarsonis'),
+    areaIndex: 0,
+    type,
+    value: 0,
+    art: '',
+    workersPlaced: 0,
+  }
 }
 
 /** A wire view whose top frame is the VIEWER'S OWN Research order at the given step. */
@@ -91,7 +105,10 @@ function buildView(step: string): WirePlayerView {
   return { player: 'p1', state: { flow: { stack: [frame] } } } as unknown as WirePlayerView
 }
 
-const purchaseTech = (techName: string, workers: { key: ResourceCardId; value: number }[]): Command =>
+const purchaseTech = (
+  techName: string,
+  workers: { key: ResourceCardId; value: number }[],
+): Command =>
   cmd({
     '@type': 'PurchaseTechnology',
     player: 'p1',
@@ -124,7 +141,13 @@ function render(): void {
     root = createRoot(container)
     root.render(
       <PopLayerProvider>
-        <BuildingModal race="terran" color="#fff" leaderSlug="jimraynor" tracks={TRACKS} raceCosts={RACE_COSTS} />
+        <BuildingModal
+          race="terran"
+          color="#fff"
+          leaderSlug="jimraynor"
+          tracks={TRACKS}
+          raceCosts={RACE_COSTS}
+        />
       </PopLayerProvider>,
     )
   })
@@ -148,7 +171,10 @@ beforeEach(() => {
     },
     localPlayer: {
       ...s.localPlayer,
-      resourceCards: [resourceCard('res-tarsonis-1', 'crystal'), resourceCard('res-tarsonis-2', 'gas')],
+      resourceCards: [
+        resourceCard('res-tarsonis-1', 'crystal'),
+        resourceCard('res-tarsonis-2', 'gas'),
+      ],
     },
   }))
   container = document.createElement('div')
@@ -177,7 +203,9 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
     render()
 
     expect(container.querySelector('.build-modal__title')!.textContent).toBe('Research')
-    const labels = [...container.querySelectorAll('.build-model-tile__label')].map((el) => el.textContent)
+    const labels = [...container.querySelectorAll('.build-model-tile__label')].map(
+      (el) => el.textContent,
+    )
     expect(labels).toEqual(['Stim Packs', 'Cloaking Field'])
   })
 
@@ -190,7 +218,9 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
     seedResearch([purchaseTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }])])
     render()
 
-    const labels = [...container.querySelectorAll('.build-model-tile__label')].map((el) => el.textContent)
+    const labels = [...container.querySelectorAll('.build-model-tile__label')].map(
+      (el) => el.textContent,
+    )
     expect(labels).toEqual(['Stim Packs'])
     expect(container.textContent).not.toContain('Cloaking Field')
   })
@@ -200,7 +230,9 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
     render()
 
     expect(container.querySelectorAll('.build-model-tile')).toHaveLength(0)
-    expect(container.querySelector('.build-modal__empty')!.textContent).toContain('There is no technology you can buy')
+    expect(container.querySelector('.build-modal__empty')!.textContent).toContain(
+      'There is no technology you can buy',
+    )
   })
 
   it('prices each tile from its OWN offered payment (doc 10 §5)', () => {
@@ -210,13 +242,11 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
     ])
     render()
 
-    // > **CORRECTION** — see `BuildingModal.cardFundedTechnology.test.tsx`'s `prices()` helper for
-    // > the full note. This page's cost readout moved from the glyph-only
-    // > `.build-purchase-tile__cost` to the shared icon-based `<CostReadout>` every other Inventory
-    // > tile uses (maintainer: unify the two Technology surfaces with the manual Inventory). The
-    // > EXPECTED VALUES are unchanged — the two icon items are reformatted into the same string —
-    // > so this row still asserts exactly the pricing claim it always did.
-    const costs = [...container.querySelectorAll('.build-purchase-tile .inventory-readout__cost')].map((el) =>
+    // The EXPECTED VALUES are unchanged — the two icon items are reformatted into the same
+    // string — so this row still asserts exactly the pricing claim it always did.
+    const costs = [
+      ...container.querySelectorAll('.build-purchase-tile .inventory-readout__cost'),
+    ].map((el) =>
       [...el.querySelectorAll('[title]')].map((item) => item.getAttribute('title')).join(', '),
     )
     expect(costs).toEqual(['Minerals 1', 'Gas 2'])
@@ -243,16 +273,13 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
     seedResearch([purchaseTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }])])
     render()
 
-    expect(container.querySelector('.build-technology-tile__no-card')!.textContent).toBe('Stim Packs')
-    // > **CORRECTION (the Technology-cost unification).** This read `container.querySelectorAll
-    // > ('img')` — the WHOLE page — which was equivalent to "the tile has no img" only while the
-    // > page contained no other image at all. The shared `<CostReadout>` this page now uses renders
-    // > two resource ICONS, so the whole-page count is 2 and always will be.
-    // >
-    // > Scoped to the tile, which is what the row is about: a technology the catalog names no card
-    // > for must fall back to a NAMED BOX, never a guessed `<img>` (doc 10 §8.2). Asserting it of
-    // > the tile is strictly closer to that claim than asserting it of the page ever was — the old
-    // > form would also have failed for a decorative image somewhere else entirely.
+    expect(container.querySelector('.build-technology-tile__no-card')!.textContent).toBe(
+      'Stim Packs',
+    )
+    // This read `container.querySelectorAll ('img')` — the WHOLE page — which was equivalent to
+    // "the tile has no img" only while the page contained no other image at all. The shared
+    // `<CostReadout>` this page now uses renders two resource ICONS, so the whole-page count is
+    // 2 and always will be.
     expect(container.querySelector('.build-model-tile')!.querySelectorAll('img')).toHaveLength(0)
   })
 
@@ -263,10 +290,7 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
    * (which also catches the special-order banner leaking in), plus the banner's own class.
    */
   it('renders NO discount affordance anywhere on the page', () => {
-    seedResearch([
-      purchaseTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }]),
-      PASS_RESEARCH,
-    ])
+    seedResearch([purchaseTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }]), PASS_RESEARCH])
     render()
 
     expect(container.textContent!.toLowerCase()).not.toContain('discount')
@@ -277,7 +301,9 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
     seedResearch([purchaseTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }])])
     render()
 
-    const subtitles = [...container.querySelectorAll('.build-modal__subtitle')].map((el) => el.textContent)
+    const subtitles = [...container.querySelectorAll('.build-modal__subtitle')].map(
+      (el) => el.textContent,
+    )
     expect(subtitles).toEqual(['Technology'])
   })
 
@@ -290,10 +316,11 @@ describe('BuildingModal — the Technology page (doc 10 §3)', () => {
     expect(container.textContent).not.toContain('Stim Packs')
   })
 
-  // §2.2's first invariant — the one doc 05 calls "the single easiest thing to get wrong".
   it('does not render the Technology page for ANOTHER player`s Research order', () => {
     useLiveStore.getState().setProjection(researchView('TECHNOLOGY', 'p1', 'p2'), index())
-    useLiveStore.getState().setLegal([purchaseTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }])], 1, 'p1')
+    useLiveStore
+      .getState()
+      .setLegal([purchaseTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }])], 1, 'p1')
     render()
 
     expect(container.querySelector('.build-modal__title')!.textContent).toBe('Inventory')
@@ -371,13 +398,17 @@ describe('BuildingModal — the Next-step button chooses its command by page (do
     seedResearch([purchaseTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }])])
     render()
 
-    expect((container.querySelector('.build-modal__next-step-button') as HTMLButtonElement).disabled).toBe(true)
+    expect(
+      (container.querySelector('.build-modal__next-step-button') as HTMLButtonElement).disabled,
+    ).toBe(true)
   })
 
   it('a legal PassBuildStep does NOT enable the Technology page`s button (the two are not interchangeable)', () => {
     seedResearch([PASS_BUILD])
     render()
 
-    expect((container.querySelector('.build-modal__next-step-button') as HTMLButtonElement).disabled).toBe(true)
+    expect(
+      (container.querySelector('.build-modal__next-step-button') as HTMLButtonElement).disabled,
+    ).toBe(true)
   })
 })

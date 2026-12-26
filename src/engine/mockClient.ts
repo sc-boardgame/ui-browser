@@ -17,9 +17,8 @@ export class MockEngineClient implements EngineClient {
   }
 
   subscribeEvents(_cb: (event: Event) => void): () => void {
-    // Stubbed seam (see 01-integration-context.md §2): no events are produced this
-    // iteration. A real transport would open an EventSource against GET /api/events
-    // and call `cb` per message. Return a no-op unsubscribe.
+    // Stubbed seam: no events are produced this iteration. A real transport would open an
+    // EventSource against GET /api/events and call `cb` per message.
     return () => {}
   }
 
@@ -28,9 +27,9 @@ export class MockEngineClient implements EngineClient {
   }
 
   async sendCommand(cmd: Command): Promise<void> {
-    // TODO: real transport — POST /api/commands, then re-query legal commands for
-    // whoever acts next (see 01-integration-context.md §1.3). No-op for the prototype;
-    // local optimistic UI updates go through gameStore directly instead.
+    // TODO: real transport — POST /api/commands, then re-query legal commands for whoever acts
+    // next. No-op for the prototype; local optimistic UI updates go through gameStore directly
+    // instead.
     console.log('[MockEngineClient] sendCommand (no-op):', cmd)
   }
 }

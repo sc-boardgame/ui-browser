@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { LEADER_SLUGS } from '../../../state/factions.ts'
-import { BASE_MARKER_SOURCE_DIR, baseMarkerArt, baseMarkerArtSourceFile } from './baseMarkerAssets.ts'
+import {
+  BASE_MARKER_SOURCE_DIR,
+  baseMarkerArt,
+  baseMarkerArtSourceFile,
+} from './baseMarkerAssets.ts'
 
 describe('baseMarkerArt — leaderSlug -> public asset path', () => {
   it('maps every leader to its own /assets/markers/bases/<leader>.jpg', () => {

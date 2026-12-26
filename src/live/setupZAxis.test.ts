@@ -52,7 +52,7 @@ describe('zAxisMajorEndpoints', () => {
     expect(zAxisMajorEndpoints(legal, PLANET_ID_MAPPING)).toEqual([])
   })
 
-  // ── the #36-shaped asymmetry trap, one field over (see this module's own header) ────────────
+  // ── the #36-shaped asymmetry trap, one field over (see this module's own header) ──
   it('a planet that appears ONLY as a MINOR end never surfaces as a major endpoint', () => {
     const legal = [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')]
     const majors = zAxisMajorEndpoints(legal, PLANET_ID_MAPPING)
@@ -88,8 +88,7 @@ describe('zAxisMinorEndpointsFor', () => {
     ])
   })
 
-  // ── GAL-BG-110, and doc 04 §6's explicit instruction: assert against a legal set that
-  // genuinely omits the same-planet pairing, never against a client-side same-planet check. ────
+  // ── GAL-BG-110, and doc 04 §6's explicit instruction: assert against a legal set that genuinely omits the same-planet pairing, never against a client-side same-planet check. ──
   it("a minor end on the major end's OWN planet never appears, because the server never offers one", () => {
     // A legal set that (as `legalPlaceZAxisRoutes` always would, GAL-BG-110) contains no candidate
     // pairing tarsonis with itself — the absence itself is the assertion, not a filter this

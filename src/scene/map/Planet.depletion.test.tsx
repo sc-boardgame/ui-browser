@@ -1,29 +1,12 @@
 // @vitest-environment jsdom
 /**
- * Planet.depletion.test.tsx — [Iteration 12, R-C, doc 03 §3 / doc 05 §2 M0's "Planet render test"
- * row] proves `Planet.tsx`'s per-area depletion-marker composition: one `<DepletionMarker>` per
- * area whose `PlanetArea.depletion` is present and not `'NONE'`, positioned at THAT area's own
+ * Planet.depletion.test.tsx — [, R-C, doc 03 §3 / doc 05 §2 M0's "Planet render test" row]
+ * proves `Planet.tsx`'s per-area depletion-marker composition: one `<DepletionMarker>` per area
+ * whose `PlanetArea.depletion` is present and not `'NONE'`, positioned at THAT area's own
  * centroid regardless of whether a base sits there — and, the negative control that matters most
  * per this repo's own plan-doc-was-wrong history (see the milestone brief), an all-`'NONE'`/
  * all-absent planet renders ZERO of them, the "ordinary board stays byte-identical" guarantee
  * `<BattleAreaMarker>`/`<RetreatDestinationMarkers>` already make for their own surfaces.
- *
- * Mounted through plain `react-dom`, no `<Canvas>`/no real R3F reconciler — the repo's standing
- * idiom for scene components with no `@testing-library` (`BattleAreaMarker.test.tsx`,
- * `BattleMarkerToken.test.tsx`). `Planet.tsx` composes a LOT of other children
- * (`PlanetModel`/`AreaMarkers`/`BattleAreaMarker`/`OrderMarkerStack`/`UnitGroupTokens`/
- * `PendingUnitTokens`/`DebugUnitTokens`/`BaseMarker`/`RetreatDestinationMarkers`/
- * `CloakWithdrawalDestinationMarkers`), several of which suspend on an OBJ load
- * (`useLoader`/`useWorldModel`/`useBaseMarkerModel`) with no `<Suspense>` boundary in this
- * harness — so ALL of them are replaced with trivial stand-ins here; this file's only subject is
- * the depletion-marker composition Planet.tsx itself owns (the `areas.map(...)` block added by
- * this milestone), not any of those other surfaces (each already has, or will have, its own test).
- * `./tokens/DepletionMarker` is mocked too, for the identical reason (`useDepletionMarkerModel`
- * also suspends on an OBJ load) — the stub renders a plain `<group>` carrying the `state`/
- * `position` it was called with as DOM attributes, so this test can assert Planet.tsx called it
- * the right number of times, for the right areas, with the right props, without needing the real
- * geometry/texture pipeline to run (that pipeline has its own tests:
- * `depletionMarkerGeometry.test.ts`).
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -35,7 +18,9 @@ vi.mock('./tokens/PlanetModel', () => ({ PlanetModel: () => null }))
 vi.mock('./AreaMarkers', () => ({ AreaMarkers: () => null }))
 vi.mock('./BattleAreaMarker', () => ({ BattleAreaMarker: () => null }))
 vi.mock('./RetreatDestinationMarkers', () => ({ RetreatDestinationMarkers: () => null }))
-vi.mock('./CloakWithdrawalDestinationMarkers', () => ({ CloakWithdrawalDestinationMarkers: () => null }))
+vi.mock('./CloakWithdrawalDestinationMarkers', () => ({
+  CloakWithdrawalDestinationMarkers: () => null,
+}))
 vi.mock('./tokens/ZAxisMarkers', () => ({ ZAxisMarkers: () => null }))
 vi.mock('./tokens/OrderSlots', () => ({ OrderMarkerStack: () => null }))
 vi.mock('./tokens/UnitGroupTokens', () => ({ UnitGroupTokens: () => null }))
@@ -120,16 +105,18 @@ describe('Planet — depletion markers: zero for an all-NONE / all-absent planet
     expect(markers()).toHaveLength(0)
   })
 
-  it('renders zero markers for a 2-area planet with no depletion data at all — the ordinary board stays byte-identical (the one <group> present is Planet.tsx\'s own outer wrapper, unrelated to this milestone)', () => {
+  it("renders zero markers for a 2-area planet with no depletion data at all — the ordinary board stays byte-identical (the one <group> present is Planet.tsx's own outer wrapper, unrelated to this milestone)", () => {
     mount(planet([area(0), area(1)]))
     expect(markers()).toHaveLength(0)
   })
 })
 
 describe('Planet — one marker per non-NONE area', () => {
-  it('renders exactly one marker for a single PARTIALLY_DEPLETED area among several NONE ones, at that area\'s own centroid', () => {
+  it("renders exactly one marker for a single PARTIALLY_DEPLETED area among several NONE ones, at that area's own centroid", () => {
     const areas4 = areaSnappoints(4, PLANET_DISC_RADIUS)
-    mount(planet([area(0, 'NONE'), area(1, 'PARTIALLY_DEPLETED'), area(2, 'NONE'), area(3, 'NONE')]))
+    mount(
+      planet([area(0, 'NONE'), area(1, 'PARTIALLY_DEPLETED'), area(2, 'NONE'), area(3, 'NONE')]),
+    )
 
     const found = markers()
     expect(found).toHaveLength(1)

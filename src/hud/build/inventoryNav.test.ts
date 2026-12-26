@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  inventorySeedForOverlayPage,
-  reconcileInventoryPage,
-} from './inventoryNav'
+import { inventorySeedForOverlayPage, reconcileInventoryPage } from './inventoryNav'
 import type { InventoryPage } from './inventoryNav'
 import type { OverlayPage } from '../../live/buildStepFlow'
 
@@ -34,7 +31,9 @@ describe('inventorySeedForOverlayPage — which derived page seeds which local p
 
 describe('reconcileInventoryPage — the derived-page-wins / local-deviation policy (doc 12 §1.2)', () => {
   it('no transition (prev === next) leaves the current local page untouched, even a manually-browsed one', () => {
-    expect(reconcileInventoryPage('UPGRADES', 'UPGRADES', 'TECHNOLOGY_INVENTORY')).toBe('TECHNOLOGY_INVENTORY')
+    expect(reconcileInventoryPage('UPGRADES', 'UPGRADES', 'TECHNOLOGY_INVENTORY')).toBe(
+      'TECHNOLOGY_INVENTORY',
+    )
   })
 
   it('the null-to-null "never had an order, still don\'t" case is a no-op too', () => {
@@ -53,7 +52,7 @@ describe('reconcileInventoryPage — the derived-page-wins / local-deviation pol
     expect(reconcileInventoryPage('UPGRADES', 'BASE', 'TECHNOLOGY_INVENTORY')).toBe('UPGRADES')
   })
 
-  it('reseeding is re-armed on EACH real transition, not just the first — the property that distinguishes this from useScreenAutoSelect\'s permanent manual lock', () => {
+  it("reseeding is re-armed on EACH real transition, not just the first — the property that distinguishes this from useScreenAutoSelect's permanent manual lock", () => {
     // Player browses away after the first seed…
     let local: InventoryPage = reconcileInventoryPage(null, 'UNITS', 'UNITS')
     local = 'TECHNOLOGY_INVENTORY' // simulates an arrow click
@@ -77,6 +76,8 @@ describe('reconcileInventoryPage — the derived-page-wins / local-deviation pol
 
   it('a transition between two non-seeding pages (STRATEGY -> TECHNOLOGY) is still a real change but still preserves the local page', () => {
     const page: OverlayPage = 'TECHNOLOGY'
-    expect(reconcileInventoryPage('STRATEGY', page, 'TECHNOLOGY_INVENTORY')).toBe('TECHNOLOGY_INVENTORY')
+    expect(reconcileInventoryPage('STRATEGY', page, 'TECHNOLOGY_INVENTORY')).toBe(
+      'TECHNOLOGY_INVENTORY',
+    )
   })
 })

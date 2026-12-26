@@ -65,7 +65,9 @@ describe('DOM order — Draw/Discard label is the FIRST child of its pile (done-
       expect(first?.className).toBe('hud-draw-discard__label')
       expect(first?.tagName).toBe('SPAN')
     }
-    const labels = Array.from(container.querySelectorAll('.hud-draw-discard__label')).map((n) => n.textContent)
+    const labels = Array.from(container.querySelectorAll('.hud-draw-discard__label')).map(
+      (n) => n.textContent,
+    )
     expect(labels).toEqual(['Draw 9', 'Discard 3'])
   })
 })
@@ -105,25 +107,12 @@ describe.each([
   })
 })
 
-// ═══════════════════════════════════════════════════════════════════════════════════════════════
-// REGRESSION — "draw and discard piles are invisible" (live bug report on the finished iteration)
-// ═══════════════════════════════════════════════════════════════════════════════════════════════
-//
-// The block above pins two NUMBERS (frame height, translateY) and both were, and still are,
-// correct — which is exactly why it did not catch this. What was wrong was where those numbers were
-// applied FROM: `.hud-draw-discard__shift` sat in normal flow, so its top edge was the frame's top
-// edge. The frame is bottom-anchored to the screen's bottom edge and is only `visiblePx` (h/3)
-// tall, so a top-anchored card was ALREADY showing exactly its top third with no transform at all;
-// `translateY(hiddenPx)` (2h/3) then applied the same overflow a second time and pushed the card's
-// top h/3 BELOW the bottom of the screen. Zero pixels of either pile on screen, at every viewport.
-//
-// So this block asserts the thing the numbers could not: RESOLVE the pile's box against the
-// viewport's bottom edge and require that a non-zero, correct band of it is actually on screen.
-// The shipped stylesheets are injected into jsdom and read back through `getComputedStyle`, so the
-// anchoring half of the model comes from the real cascade rather than from a copy of it here.
+// REGRESSION — "draw and discard piles are invisible"
 
-/** Injects the two shipped stylesheets that decide where a pile lands on screen. Tagged so the
- *  shared `afterEach` can remove them. */
+/**
+ * Injects the two shipped stylesheets that decide where a pile lands on screen. Tagged so the
+ * shared `afterEach` can remove them.
+ */
 function injectHudCss(): void {
   const srcRoot = resolve(HERE, '../..')
   const style = document.createElement('style')
@@ -256,7 +245,9 @@ describe('the discard pile', () => {
         </PopLayerProvider>,
       ),
     )
-    expect(container.querySelector('.hud-draw-discard__empty')!.getAttribute('aria-label')).toBe('Discard pile, empty')
+    expect(container.querySelector('.hud-draw-discard__empty')!.getAttribute('aria-label')).toBe(
+      'Discard pile, empty',
+    )
     expect(container.querySelectorAll('.hud-draw-discard__label')[1]!.textContent).toBe('Discard 0')
   })
 })

@@ -1,23 +1,9 @@
 /**
- * Cross-checks `technologyArtManifest.ts`'s hand-authored table against the actual on-disk source
- * tree (`../assets/main/<race>/<leader>/cards/technology/`) and the copied public tree
+ * Cross-checks `technologyArtManifest.ts`'s hand-authored table against the actual on-disk
+ * source tree (`../assets/main/<race>/<leader>/cards/technology/`) and the copied public tree
  * (`public/assets/cards/technology/<leader>/`), mirroring `cardArtManifest.test.ts`'s and
  * `eventCardArtManifest.test.ts`'s precedent: a future rename/removal upstream is caught here
  * rather than silently producing a stale manifest `projectCatalog.ts` would trust.
- *
- * Reworked post-iteration-6 alongside the manifest itself (art is now per FACTION and per printed
- * COPY — see that file's header for both corrections). The on-disk check is correspondingly
- * stronger: as well as "every listed file exists", it now asserts **exhaustiveness in the other
- * direction** — every file in each of the six real directories is either claimed by an entry or
- * listed in `TECHNOLOGY_EXCLUDED_SOURCE_FILES`, so a newly-added scan upstream can't be silently
- * ignored the way `arcturusmengsk`'s whole directory was.
- *
- * The on-disk SOURCE cross-check self-skips when `../assets` isn't checked out (commit
- * `5faa30f`'s established convention — CI's verify job has no asset tree, and a test that fails
- * there is worse than no test). The PUBLIC-path check does NOT self-skip: `public/assets/` is
- * tracked in git in this repo (deliberately — see `scripts/prep-assets.mjs`'s header), so once
- * `npm run prep-assets` has been run and its output committed, those files are always present,
- * checkout or no checkout.
  */
 import { existsSync, readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -39,8 +25,6 @@ import {
 } from './technologyArtManifest'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-// src/live/projection -> ui-browser (or worktree) root is three levels up, then the repo-root
-// `assets/` tree is a sibling of that (mirrors scripts/prep-assets.mjs's own ASSETS_SRC).
 const UI_BROWSER_ROOT = resolve(__dirname, '..', '..', '..')
 const ASSETS_SRC = resolve(UI_BROWSER_ROOT, '..', 'assets', 'main')
 /** The replaced-base printings live OUTSIDE `main/` — see `technologyBaseSourceDir`. */
@@ -49,9 +33,9 @@ const PUBLIC_ASSETS = resolve(UI_BROWSER_ROOT, 'public', 'assets')
 const HAS_ASSETS_SRC = existsSync(ASSETS_SRC)
 if (!HAS_ASSETS_SRC) {
   console.warn(
-    `::warning::art-source repo (${ASSETS_SRC}) not checked out — skipping the on-disk source-dir `
-    + 'cross-check in src/live/projection/technologyArtManifest.test.ts (manifest-shape and '
-    + 'public-path checks still run)',
+    `::warning::art-source repo (${ASSETS_SRC}) not checked out — skipping the on-disk source-dir ` +
+      'cross-check in src/live/projection/technologyArtManifest.test.ts (manifest-shape and ' +
+      'public-path checks still run)',
   )
 }
 
@@ -67,33 +51,45 @@ describe('technologyArtSlug', () => {
 
 describe('technologyArtPath — leader-keyed and copy-numbered', () => {
   it('keys on the FACTION, not the race — the two leaders of a race never share a file', () => {
-    expect(technologyArtPath('aldaris', 'Recall', 0)).toBe('/assets/cards/technology/aldaris/recall-1.jpg')
-    expect(technologyArtPath('tassadar', 'Recall', 0)).toBe('/assets/cards/technology/tassadar/recall-1.jpg')
+    expect(technologyArtPath('aldaris', 'Recall', 0)).toBe(
+      '/assets/cards/technology/aldaris/recall-1.jpg',
+    )
+    expect(technologyArtPath('tassadar', 'Recall', 0)).toBe(
+      '/assets/cards/technology/tassadar/recall-1.jpg',
+    )
   })
 
   it('numbers every copy from 1, including a single-copy design', () => {
     expect(technologyArtPath('jimraynor', 'Yamato Gun', 1)).toBe(
       '/assets/cards/technology/jimraynor/yamato-gun-2.jpg',
     )
-    expect(technologyArtPath('jimraynor', 'Nuke', 0)).toBe('/assets/cards/technology/jimraynor/nuke-1.jpg')
+    expect(technologyArtPath('jimraynor', 'Nuke', 0)).toBe(
+      '/assets/cards/technology/jimraynor/nuke-1.jpg',
+    )
   })
 })
 
 describe('technologyArt', () => {
   it('resolves a real base-game technology to its own faction-scoped, copy-numbered path', () => {
     expect(technologyArt('aldaris', 'Recall')).toBe('/assets/cards/technology/aldaris/recall-1.jpg')
-    expect(technologyArt('theovermind', 'Burrow', 1)).toBe('/assets/cards/technology/theovermind/burrow-2.jpg')
+    expect(technologyArt('theovermind', 'Burrow', 1)).toBe(
+      '/assets/cards/technology/theovermind/burrow-2.jpg',
+    )
   })
 
-  it('resolves arcturusmengsk from its OWN directory, not jimraynor\'s (correction 1)', () => {
+  it("resolves arcturusmengsk from its OWN directory, not jimraynor's (correction 1)", () => {
     expect(technologyArt('arcturusmengsk', 'Bunker')).toBe(
       '/assets/cards/technology/arcturusmengsk/bunker-1.jpg',
     )
-    expect(technologyArt('jimraynor', 'Bunker')).toBe('/assets/cards/technology/jimraynor/bunker-1.jpg')
+    expect(technologyArt('jimraynor', 'Bunker')).toBe(
+      '/assets/cards/technology/jimraynor/bunker-1.jpg',
+    )
   })
 
   it('the SAME printed name resolves to DIFFERENT paths across races (the two Cloaking Fields)', () => {
-    expect(technologyArt('aldaris', 'Cloaking Field')).not.toBe(technologyArt('jimraynor', 'Cloaking Field'))
+    expect(technologyArt('aldaris', 'Cloaking Field')).not.toBe(
+      technologyArt('jimraynor', 'Cloaking Field'),
+    )
   })
 
   it('degrades to undefined for a name that faction does not print', () => {
@@ -105,7 +101,7 @@ describe('technologyArt', () => {
     expect(technologyArt('jimraynor', 'Aggressive Strategy')).toBeUndefined()
   })
 
-  it('degrades to undefined for a copy index past that design\'s last scanned copy', () => {
+  it("degrades to undefined for a copy index past that design's last scanned copy", () => {
     expect(technologyArt('jimraynor', 'Nuke', 1)).toBeUndefined()
     expect(technologyArt('jimraynor', 'Nuke', -1)).toBeUndefined()
   })
@@ -114,11 +110,17 @@ describe('technologyArt', () => {
 describe('technologyArtPrintedValues', () => {
   it('reads the printed attack-health pair a filename carries', () => {
     expect(technologyArtPrintedValues('Yamato Gun 10-9.jpg')).toEqual({ attack: 10, health: 9 })
-    expect(technologyArtPrintedValues('increasedcarriercapacity9-8.jpg')).toEqual({ attack: 9, health: 8 })
+    expect(technologyArtPrintedValues('increasedcarriercapacity9-8.jpg')).toEqual({
+      attack: 9,
+      health: 8,
+    })
   })
 
   it('tolerates a trailing copy number after the pair (the upstream duplicate-name convention)', () => {
-    expect(technologyArtPrintedValues('Improved Flyer Attack 9-8 2.jpg')).toEqual({ attack: 9, health: 8 })
+    expect(technologyArtPrintedValues('Improved Flyer Attack 9-8 2.jpg')).toEqual({
+      attack: 9,
+      health: 8,
+    })
   })
 
   it('is undefined for a filename with no value pair — a plain copy number is not one', () => {
@@ -197,17 +199,14 @@ describe('assignTechnologyArtVariants — one file per printed copy (correction 
 })
 
 describe('TECHNOLOGY_ART_ENTRIES', () => {
-  it('covers all six factions, with that race\'s printed design count each', () => {
+  it("covers all six factions, with that race's printed design count each", () => {
     const byLeader = new Map<CombatCardLeader, number>()
-    for (const e of TECHNOLOGY_ART_ENTRIES) byLeader.set(e.leader, (byLeader.get(e.leader) ?? 0) + 1)
+    for (const e of TECHNOLOGY_ART_ENTRIES)
+      byLeader.set(e.leader, (byLeader.get(e.leader) ?? 0) + 1)
     // Protoss and Zerg gained one row each: Brood War RENAMED one of their designs, so the base
     // printing and the expansion's replacement are two entries rather than one design with two
-    // variants (`Summon Archon` / `Summon Archon and Dark Archon`, `Guardian Aspect` /
-    // `Guardian And Devourer Aspect`). Terran's two reprints kept their names and so stayed one
-    // row apiece, carrying `baseSourceFiles`.
-    // Now covers BOTH rulesets' designs, not just the base game's. Terran +5 Brood War-only,
-    // Protoss +6, Zerg +5 (+1 more for queenofblades, whose `Psionic Storm and Cloaking` the
-    // catalog gives to KERRIGAN alone).
+    // variants (`Summon Archon` / `Summon Archon and Dark Archon`, `Guardian Aspect` / `Guardian
+    // And Devourer Aspect`).
     expect(Object.fromEntries(byLeader)).toEqual({
       arcturusmengsk: 17,
       jimraynor: 17,
@@ -233,10 +232,14 @@ describe('TECHNOLOGY_ART_ENTRIES', () => {
       // base-game one — so the claim is "at least one file across both printings", not "at least
       // one `sourceFiles`". An entry with neither would be a row that can never resolve art.
       const all = [...e.sourceFiles, ...(e.baseSourceFiles ?? [])]
-      expect(all.length, `${e.leader}/${e.printedName} lists no source file at all`).toBeGreaterThan(0)
-      expect(new Set(e.sourceFiles).size, `${e.leader}/${e.printedName} repeats a source file`).toBe(
-        e.sourceFiles.length,
-      )
+      expect(
+        all.length,
+        `${e.leader}/${e.printedName} lists no source file at all`,
+      ).toBeGreaterThan(0)
+      expect(
+        new Set(e.sourceFiles).size,
+        `${e.leader}/${e.printedName} repeats a source file`,
+      ).toBe(e.sourceFiles.length)
       expect(
         new Set(e.baseSourceFiles ?? []).size,
         `${e.leader}/${e.printedName} repeats a base source file`,
@@ -275,14 +278,16 @@ describe('TECHNOLOGY_ART_ENTRIES', () => {
     for (const e of TECHNOLOGY_ART_ENTRIES) {
       expect(technologySourceFiles(e.leader, e.printedName)).toEqual(e.sourceFiles)
       e.sourceFiles.forEach((_, i) => {
-        expect(technologyArt(e.leader, e.printedName, i)).toBe(technologyArtPath(e.leader, e.printedName, i))
+        expect(technologyArt(e.leader, e.printedName, i)).toBe(
+          technologyArtPath(e.leader, e.printedName, i),
+        )
       })
     }
   })
 })
 
 describe('technologySourceDir', () => {
-  it('points at each leader\'s OWN directory', () => {
+  it("points at each leader's OWN directory", () => {
     expect(technologySourceDir('arcturusmengsk')).toBe('terran/arcturusmengsk/cards/technology')
     expect(technologySourceDir('tassadar')).toBe('protoss/tassadar/cards/technology')
     for (const leader of COMBAT_CARD_LEADERS) {
@@ -338,7 +343,10 @@ describe.skipIf(!HAS_ASSETS_SRC)(
     it('every explicitly-excluded file really is on disk (a stale exclusion is also drift)', () => {
       for (const leader of COMBAT_CARD_LEADERS) {
         for (const f of TECHNOLOGY_EXCLUDED_SOURCE_FILES[leader]) {
-          expect(onDiskFiles(leader).has(f), `stale exclusion ${technologySourceDir(leader)}/${f}`).toBe(true)
+          expect(
+            onDiskFiles(leader).has(f),
+            `stale exclusion ${technologySourceDir(leader)}/${f}`,
+          ).toBe(true)
         }
       }
     })
@@ -349,10 +357,14 @@ describe('TECHNOLOGY_ART_ENTRIES paths exist under public/assets (run npm run pr
   for (const entry of TECHNOLOGY_ART_ENTRIES) {
     it(`${entry.leader}/${entry.printedName}: every copied file exists`, () => {
       entry.sourceFiles.forEach((_, i) => {
-        const relPath = technologyArtPath(entry.leader, entry.printedName, i).replace(/^\/assets\//, '')
-        expect(existsSync(resolve(PUBLIC_ASSETS, relPath)), `expected public/assets/${relPath} to exist`).toBe(
-          true,
+        const relPath = technologyArtPath(entry.leader, entry.printedName, i).replace(
+          /^\/assets\//,
+          '',
         )
+        expect(
+          existsSync(resolve(PUBLIC_ASSETS, relPath)),
+          `expected public/assets/${relPath} to exist`,
+        ).toBe(true)
       })
     })
   }
@@ -407,9 +419,7 @@ describe('base (pre-Brood-War) printings', () => {
   })
 
   it('gives a BASE_ONLY copy of a never-reprinted design no art, not the Brood War one', () => {
-    // `Yamato Gun` was never reprinted, so it has no baseSourceFiles. A BASE_ONLY copy of it
-    // cannot exist in a real catalog, but if one appeared it must degrade rather than silently
-    // borrow the expansion's face - that borrowing is precisely the reported defect.
+    // `Yamato Gun` was never reprinted, so it has no baseSourceFiles.
     expect(
       assignTechnologyArtVariants('arcturusmengsk', 'Yamato Gun', [
         { major: { attack: 9, health: 9 }, availability: 'BASE_ONLY' },
@@ -452,10 +462,15 @@ describe('base (pre-Brood-War) printings', () => {
     for (const leader of COMBAT_CARD_LEADERS) {
       const dir = resolve(ASSETS_ROOT, technologyBaseSourceDir(leader))
       const claimed = new Set(
-        TECHNOLOGY_ART_ENTRIES.filter((e) => e.leader === leader).flatMap((e) => e.baseSourceFiles ?? []),
+        TECHNOLOGY_ART_ENTRIES.filter((e) => e.leader === leader).flatMap(
+          (e) => e.baseSourceFiles ?? [],
+        ),
       )
       const onDisk = readdirSync(dir).filter((f) => !/^\d+\.jpg$/i.test(f))
-      expect(onDisk.filter((f) => !claimed.has(f)).sort(), `unclaimed in ${leader} base dir`).toEqual([])
+      expect(
+        onDisk.filter((f) => !claimed.has(f)).sort(),
+        `unclaimed in ${leader} base dir`,
+      ).toEqual([])
     }
   })
 
@@ -465,9 +480,14 @@ describe('base (pre-Brood-War) printings', () => {
       files.forEach((_, copyIndex) => {
         const publicPath = resolve(
           PUBLIC_ASSETS,
-          technologyArtPath(entry.leader, entry.printedName, copyIndex, 'base').replace('/assets/', ''),
+          technologyArtPath(entry.leader, entry.printedName, copyIndex, 'base').replace(
+            '/assets/',
+            '',
+          ),
         )
-        expect(existsSync(publicPath), `not copied: ${publicPath} (run npm run prep-assets)`).toBe(true)
+        expect(existsSync(publicPath), `not copied: ${publicPath} (run npm run prep-assets)`).toBe(
+          true,
+        )
       })
     }
   })

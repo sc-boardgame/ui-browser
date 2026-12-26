@@ -4,12 +4,6 @@
  * and — since the size-aware layout pass, see `unitLayout.ts` — `relaxUnitLayout`/
  * `unitFootprintRadius`) so a debug unit is visually indistinguishable from a real one on the
  * map, including getting the same size-aware spacing from its neighbors.
- *
- * Deliberately independent of `gameStore`/`UnitGroup`: debug units are never real `UnitGroup`s,
- * never go through `expandUnitInstances`/drag-and-drop, and are NOT draggable here (no
- * `onPointerDown` wired) — they are a pure, non-interactive visual overlay. Mounted alongside
- * `<UnitGroupTokens>` in `Planet.tsx`. No free-drop/pinning here either (Part 2 of the
- * size-aware-layout feature) — debug units are placed once via the Debug tab, not dragged.
  */
 import type { PlanetId } from '../../../engine/types'
 import { useDebugStore } from '../../../state/debugStore'
@@ -43,9 +37,6 @@ export function DebugUnitTokens({ planetId, areas }: { planetId: PlanetId; areas
     <group>
       {areas.map((area, ai) => {
         const bucket = buckets[ai]
-        // Seed from the old uniform pip cluster (deterministic, stable), then relax so
-        // bigger-scale units (unitFootprintRadius) get pushed further apart from their
-        // neighbors, clamped to the area's circular bounds (see unitLayout.ts's header).
         const seeds = clusterOffsets(bucket.length, UNIT_MODEL_SPACING)
         const layoutUnits: LayoutUnit[] = bucket.map((u, i) => ({
           id: u.id,

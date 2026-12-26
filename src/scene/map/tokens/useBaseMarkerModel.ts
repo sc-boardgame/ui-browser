@@ -2,25 +2,6 @@
  * Load `square.obj` and normalize it to a single, shared, ready-to-render `BufferGeometry` for
  * the base marker (`BaseMarker.tsx`): centered on X/Z and scaled to `BASE_MARKER_SIZE`, sitting
  * at y = 0 — a uniform scale + translate ONLY.
- *
- * [Fix: wrong UV mapping] `square.obj`'s real `base.jpg` art is a FRONT/BACK packed asset: one
- * square base-token face (the "landed" view) stacked on top of a second face (a "flipped" view
- * with a "2" badge) in the same image, each with its own margins — exactly the same packed-atlas
- * shape `hexagon.obj`/`orderMarkerAssets.ts` already handles for order markers (see
- * `OrderSlots.tsx`'s header). `square.obj` — like `hexagon.obj` — HAS authored `vt` UV coordinates
- * that already map its top (+Y) face to one packed half and its bottom (−Y) face to the other.
- * An earlier version of this hook discarded those authored UVs (extracting only the top face and
- * reassigning a full-image (0,0)-(1,1) UV, mirroring `useZAxisMarkerModel.ts`'s OWN full-bleed
- * z-axis jpgs) — correct for that asset, but wrong here: on a packed two-face image it squished
- * BOTH stacked halves onto the one visible face. The fix is to trust the authored UVs instead
- * (this file no longer extracts a single face or reassigns `uv` at all): keep `square.obj`'s own
- * `position`/`normal`/`uv` verbatim, only centering + scaling the geometry (a matrix transform,
- * which never touches `uv`). The slab's own top/bottom faces then naturally render as the token's
- * two real sides — no `DoubleSide` material trick needed (`BaseMarker.tsx` uses `FrontSide`).
- *
- * SIZING math (`zAxisMarkerTransform`) is still reused verbatim from `zAxisMarkerGeometry.ts` —
- * that function is generic (`(bounds, targetSize) -> {scale, offset}`), not tied to any
- * particular UV handling.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
@@ -51,7 +32,10 @@ function normalizeGeometry(source: THREE.BufferGeometry, targetSize: number): TH
   if (!bbox) return geo
 
   const { scale, offset } = zAxisMarkerTransform(
-    { min: { x: bbox.min.x, y: bbox.min.y, z: bbox.min.z }, max: { x: bbox.max.x, y: bbox.max.y, z: bbox.max.z } },
+    {
+      min: { x: bbox.min.x, y: bbox.min.y, z: bbox.min.z },
+      max: { x: bbox.max.x, y: bbox.max.y, z: bbox.max.z },
+    },
     targetSize,
   )
   const m = new THREE.Matrix4().compose(

@@ -9,7 +9,11 @@ vi.mock('./sessionActions', () => ({ restoreConnection: vi.fn() }))
 vi.mock('./sessionWiring', () => ({ syncGameIdentity: vi.fn(async () => {}) }))
 
 const session = {} as GameSession
-const conn: ConsoleConnection = { baseUrl: '', seats: [{ token: 't', player: 'p1' }], hotseat: false }
+const conn: ConsoleConnection = {
+  baseUrl: '',
+  seats: [{ token: 't', player: 'p1' }],
+  hotseat: false,
+}
 
 function outcomes(...list: RestoreOutcome[]): void {
   const mock = vi.mocked(restoreConnection).mockReset()

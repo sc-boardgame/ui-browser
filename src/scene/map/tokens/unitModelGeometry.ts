@@ -1,18 +1,11 @@
 /**
- * Pure math for normalizing a loaded unit `.obj` model to a consistent on-board size and
- * pose, regardless of the scale/origin it was authored at. Three-independent (no `three`
- * import) so it's directly unit-testable — the caller (`useUnitModel`) bakes the returned
- * transform into the model's geometry.
- *
- * Convention: given the model's local-space bounding box and a desired world-space height,
- * compute a uniform `scale` and a post-scale `offset` such that applying
- *   `worldPoint = localPoint * scale + offset`
- * to every vertex yields a model that:
- *   - is exactly `targetHeight` tall along Y (`scale = targetHeight / (max.y - min.y)`),
- *   - is centered on X and Z (the scaled bbox center maps to x=0, z=0), and
- *   - sits on the ground plane (the scaled bbox's min.y maps to y=0).
- * `offset` is applied AFTER scaling — i.e. it is in the already-scaled coordinate space,
- * not the original model space.
+ * Pure math for normalizing a loaded unit `.obj` model to a consistent on-board size and pose,
+ * regardless of the scale/origin it was authored at. Three-independent (no `three` import) so
+ * it's directly unit-testable — the caller (`useUnitModel`) bakes the returned transform into
+ * the model's geometry.
+ * - is exactly `targetHeight` tall along Y (`scale = targetHeight / (max.y - min.y)`),
+ * - is centered on X and Z (the scaled bbox center maps to x=0, z=0), and
+ * - sits on the ground plane (the scaled bbox's min.y maps to y=0).
  */
 export interface Bounds {
   min: { x: number; y: number; z: number }

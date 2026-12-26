@@ -1,24 +1,12 @@
 /**
- * CommonPlayArea — the ownerless common play area (R-B, doc
- * `.../iteration12/03-new-surfaces.md` §2), as a collapsible menu in the top-left of the map.
+ * CommonPlayArea — the ownerless common play area, as a collapsible menu in the top-left of the
+ * map.
  *
- * It used to lay every common card out permanently in that corner, which on a phone took a large
- * bite out of the board (maintainer: *"especially on mobile, they take too much space. Convert this
- * to an expandable menu / area. Between the Phase-Header and the enemy player cards add an
- * arrow-like expand button"*). Now it is only a drawer handle hanging from the top edge of the
- * screen (with a card count); pressing it drops the cards down beneath it, pressing it again folds
- * them away. Each card reads through
- * the app's prominent display — hover on a desktop, touch and hold on a phone (`InPlayCard`).
+ * Now it is only a drawer handle hanging from the top edge of the screen (with a card count);
+ * pressing it drops the cards down beneath it, pressing it again folds them away.
  *
  * **DISPLAY ONLY**, as before: it reads `LocalPlayerState.eventCardsInCommonPlay` (what art to
- * draw, never a legality claim) and nothing here is a click target for a card. The End Draws Near
- * targets a common card through the opponents'-play-area picker, which shows targets — two
- * clickable surfaces for one choice would be the H8 defect again.
- *
- * **Empty gate**: renders `null` when the common play area is empty — an always-present tab over
- * nothing would say "there is a common play area and it is empty" every round of every game.
- *
- * **Mount**: `HudOverlay.tsx`, unconditionally, self-gating to `null`.
+ * draw, never a legality claim) and nothing here is a click target for a card.
  */
 import type { CardId } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'

@@ -12,10 +12,17 @@ function catalogWith(cards: Record<number, CardDef>): Catalog {
 }
 
 const BUNKER: CardDef = { id: cardId(31), name: 'Bunker', cost: { crystal: 1, gas: 0 } }
-// The two-design trap doc 13 §2 is entirely about: the SAME printed name, two different CardIds,
-// two different costs. Whichever one this player's OWN deck holds is the one that must price.
-const CLOAKING_CHEAP: CardDef = { id: cardId(42), name: 'Cloaking Field', cost: { crystal: 0, gas: 1 } }
-const CLOAKING_EXPENSIVE: CardDef = { id: cardId(77), name: 'Cloaking Field', cost: { crystal: 0, gas: 2 } }
+// Whichever one this player's OWN deck holds is the one that must price.
+const CLOAKING_CHEAP: CardDef = {
+  id: cardId(42),
+  name: 'Cloaking Field',
+  cost: { crystal: 0, gas: 1 },
+}
+const CLOAKING_EXPENSIVE: CardDef = {
+  id: cardId(77),
+  name: 'Cloaking Field',
+  cost: { crystal: 0, gas: 2 },
+}
 const AMULET: CardDef = { id: cardId(40), name: 'Khaydarin Amulet', cost: { crystal: 2, gas: 2 } }
 
 describe('technologyCatalogCost — pricing by CardId, never by name', () => {
@@ -36,16 +43,14 @@ describe('technologyCatalogCost — pricing by CardId, never by name', () => {
   })
 })
 
-/**
- * `buildTechnologyInventoryRoster` — ONE roster, the technology deck only (maintainer request,
- * post-iteration-6: *"Remove the separation of 'In Deck' and 'Available' — we only want to display
- * all technology cards that are currently in the technology deck."*). `playAreaTechnologies` is no
- * longer read at all, and there is no `owned` flag or draggability predicate left to test: every
- * entry is a still-in-the-pile copy. See the module header for why `technologyDeck` alone is both
- * the right and the complete source.
- */
+/** `buildTechnologyInventoryRoster` — ONE roster, the technology deck only. */
 describe('buildTechnologyInventoryRoster — the deck, and only the deck', () => {
-  const catalog = catalogWith({ [31]: BUNKER, [42]: CLOAKING_CHEAP, [77]: CLOAKING_EXPENSIVE, [40]: AMULET })
+  const catalog = catalogWith({
+    [31]: BUNKER,
+    [42]: CLOAKING_CHEAP,
+    [77]: CLOAKING_EXPENSIVE,
+    [40]: AMULET,
+  })
 
   it('lists exactly the technologyDeck, in deck order, priced by each copy`s own CardId', () => {
     const roster = buildTechnologyInventoryRoster(catalog, [cardId(31), cardId(77)])

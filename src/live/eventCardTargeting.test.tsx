@@ -1,29 +1,15 @@
 // @vitest-environment jsdom
-/**
- * eventCardTargeting — colocated test (iteration 12, M1; 05-testing.md §2 M1/§3).
- *
- * Three properties, in order of how silently they fail:
- *
- *  1. **the highlight set IS the acceptance set** — compared to each other, never each against a
- *     fixture. This is `docs/ui-element-hookup-guide.md` §5.2's rule (*"one function, so the
- *     highlight can never promise a destination the drop then refuses"*) and everything else about
- *     targeting is cosmetic if these can disagree;
- *  2. **the synchronous read layer and the React hook answer the same question** — they are two
- *     derivations by necessity (a `<mesh>` pointer handler cannot call a hook), so that they agree
- *     is a property to assert, exactly as `liveMode.test.ts` asserts `isLiveMode` against
- *     `sessionWiring`'s re-expression of it;
- *  3. **`toBe`, not `toEqual`, on every command** — the assertion that distinguishes "selected from
- *     `legal`" from "constructed and coincidentally right" (hookup guide §3.1).
- *
- * `WIRED_TARGET_KINDS` is empty in M1, so the wiring-dependent cases flip the real set for their
- * duration and put it back — the same device `eventCardPlay.test.ts`'s gate test uses, and for the
- * same reason: it proves the production code reads that exact object.
- */
+/** eventCardTargeting — colocated test. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Command, EventCardDefJson, EventCardResolution, PlayerView as WirePlayerView } from 'sc-console/core'
+import type {
+  Command,
+  EventCardDefJson,
+  EventCardResolution,
+  PlayerView as WirePlayerView,
+} from 'sc-console/core'
 import { cardId } from '../engine/types'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
@@ -91,7 +77,10 @@ function projectionIndex() {
     },
     uiRouteByRouteId: UI_ROUTE_BY_ROUTE_ID,
     // Both ends of z-axis route 9 resolve to it; only the major end is named back (galaxyLayout.ts).
-    routeIdByUiRoute: new Map([...[...UI_ROUTE_BY_ROUTE_ID].map(([id, ui]) => [ui, id] as const), ['zaxis-torus-down', 9]]),
+    routeIdByUiRoute: new Map([
+      ...[...UI_ROUTE_BY_ROUTE_ID].map(([id, ui]) => [ui, id] as const),
+      ['zaxis-torus-down', 9],
+    ]),
   } as never
 }
 
@@ -101,7 +90,12 @@ function regroupingWireView(): WirePlayerView {
     state: {
       flow: {
         stack: [
-          { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] },
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
         ],
       },
       players: [],
@@ -113,7 +107,12 @@ function regroupingWireView(): WirePlayerView {
 
 /** A `PlayEventCard` for `card`, carrying exactly one resolution. */
 function play(card: number, resolution: EventCardResolution): Command {
-  return cmd({ '@type': 'PlayEventCard', player: 'p1', cards: [card], resolutions: [{ key: card, value: resolution }] })
+  return cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [card],
+    resolutions: [{ key: card, value: resolution }],
+  })
 }
 
 const depleteArea = (planet: string, areaIndex: number) =>
@@ -134,7 +133,13 @@ function seed(card: number, legal: Command[]): void {
 const wired = WIRED_TARGET_KINDS as Set<'area' | 'route' | 'inPlayCard'>
 
 beforeEach(() => {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   setLiveSession({
@@ -180,15 +185,14 @@ describe('activeEventCardTargets — when the board is NOT the input surface', (
     seed(BOMBARDEMENT, [play(BOMBARDEMENT, depleteArea('engine-char', 0))])
     useLiveStore
       .getState()
-      .setProjection({ player: 'p1', state: { flow: { stack: [] }, players: [], routes: [] } } as never, projectionIndex())
+      .setProjection(
+        { player: 'p1', state: { flow: { stack: [] }, players: [], routes: [] } } as never,
+        projectionIndex(),
+      )
     expect(activeEventCardTargets()).toBeNull()
   })
 
   it('is null while WIRED_TARGET_KINDS is empty — M1 arms nothing at all', () => {
-    // [Iteration 12, M7] `'unitsToArea'` now ships wired permanently (this milestone's own
-    // commit), same as `'area'`/`'route'` before it — so, like the gate tests below, it is
-    // temporarily cleared for the duration of this one check and restored afterward (the same
-    // save/restore device `eventCardPlay.test.ts`'s own M1 test uses).
     const kinds = WIRED_TARGET_KINDS as Set<string>
     const saved = [...kinds]
     for (const k of saved) kinds.delete(k)
@@ -208,7 +212,6 @@ describe('activeEventCardTargets — when the board is NOT the input surface', (
     wired.add('area')
     seed(BOMBARDEMENT, [play(BOMBARDEMENT, depleteArea('engine-char', 0))])
     expect(eventCardAcceptsAreaClick('char', 0)).toBe(true)
-    // A re-seed that no longer offers the card: same selection, same phase, no offer.
     useLiveStore.getState().setLegal([], 2, 'p1')
     expect(activeEventCardTargets()).toBeNull()
     expect(eventCardAcceptsAreaClick('char', 0)).toBe(false)
@@ -230,7 +233,9 @@ describe('the one-function property: highlight ≡ acceptance (05-testing.md §3
     // The set the highlight would light up, taken from the ONE source both read.
     const active = activeEventCardTargets()!
     const highlighted = new Set(
-      active.targets.map((t) => (t.target.kind === 'area' ? `${ENGINE_TO_UI[t.target.planet]}#${t.target.areaIndex}` : '')),
+      active.targets.map((t) =>
+        t.target.kind === 'area' ? `${ENGINE_TO_UI[t.target.planet]}#${t.target.areaIndex}` : '',
+      ),
     )
     expect(highlighted).toEqual(new Set(['char#0', 'char#1', 'torus#0']))
 
@@ -252,7 +257,9 @@ describe('the one-function property: highlight ≡ acceptance (05-testing.md §3
 
     const active = activeEventCardTargets()!
     const highlighted = new Set(
-      active.targets.map((t) => (t.target.kind === 'route' ? UI_ROUTE_BY_ROUTE_ID.get(t.target.route)! : '')),
+      active.targets.map((t) =>
+        t.target.kind === 'route' ? UI_ROUTE_BY_ROUTE_ID.get(t.target.route)! : '',
+      ),
     )
     const accepted = new Set<string>()
     for (const uiRoute of ['route-char-torus', 'zaxis-char-up', 'route-nowhere']) {
@@ -288,7 +295,7 @@ describe('a click names an offered command, carried by reference', () => {
     expect(eventCardCommandForRouteClick('route-nowhere')).toBeNull()
   })
 
-  it('IN-PLAY CARD — the ui `CardId` is converted once, through the projection\'s own inverse', () => {
+  it("IN-PLAY CARD — the ui `CardId` is converted once, through the projection's own inverse", () => {
     wired.add('inPlayCard')
     const offered = play(SABOTEUR, opponentsCard(21))
     seed(SABOTEUR, [offered])
@@ -315,7 +322,7 @@ describe('a click names an offered command, carried by reference', () => {
     expect(eventCardAcceptsAreaClick('char', 0)).toBe(false)
   })
 
-  it('a target kind on offer is invisible to the OTHER kinds\' predicates', () => {
+  it("a target kind on offer is invisible to the OTHER kinds' predicates", () => {
     wired.add('area')
     wired.add('route')
     seed(MAELSTROM, [play(MAELSTROM, chooseRoute(4))])
@@ -352,7 +359,12 @@ describe('selectedEventCardPlan agrees with `useEventCardPlayOptions` (the hook 
     container?.remove()
   })
 
-  const CASES: { name: string; wire: ('area' | 'route')[]; card: number; legal: () => Command[] }[] = [
+  const CASES: {
+    name: string
+    wire: ('area' | 'route')[]
+    card: number
+    legal: () => Command[]
+  }[] = [
     {
       name: 'a bucket-B card with the kind UNWIRED (the M1 state)',
       wire: [],
@@ -363,7 +375,10 @@ describe('selectedEventCardPlan agrees with `useEventCardPlayOptions` (the hook 
       name: 'a bucket-B card with the kind WIRED',
       wire: ['area'],
       card: BOMBARDEMENT,
-      legal: () => [play(BOMBARDEMENT, depleteArea('engine-char', 0)), play(BOMBARDEMENT, depleteArea('engine-torus', 1))],
+      legal: () => [
+        play(BOMBARDEMENT, depleteArea('engine-char', 0)),
+        play(BOMBARDEMENT, depleteArea('engine-torus', 1)),
+      ],
     },
     {
       name: 'Stellar Maelstrom, routes wired',

@@ -2,23 +2,17 @@
 /**
  * CardHand.discard.test.tsx — the hand's half of the Regrouping Step 9 discard hookup.
  *
- * Its own file rather than more cases in `CardHand.test.tsx`, on this folder's existing precedent
- * (`CardHand.touch.test.tsx` is M9's own file for the same reason): this behaviour needs a whole
- * live-mode fixture — `consoleStore` in live mode, `liveStore` carrying an offer and a wire view —
- * that every pre-existing case in that file must NOT have, and keeping the two apart is what keeps
- * "the mock path is untouched" checkable at a glance.
- *
- * The pure resolver has its own tests (`live/handDiscard.test.ts`), and it owns everything
- * server-shaped: where Y comes from, what composes into a command, how stale picks degrade. What
- * genuinely cannot be pulled into a pure function — and is therefore what this file covers, per the
- * hookup guide §4.4's "a component test is acceptable when the logic can't be extracted" — is the
- * REBINDING of a gesture that already meant something else:
- *
- *  1. in mock mode, and in live mode with no discard owed, a click still opens the prominent
- *     display and nothing is marked — the regression guarantee (§3.4);
- *  2. while a discard IS owed, a click marks instead, and does not open the display;
- *  3. the mark is the same set the pure resolver reports (the §5.2 property, at the DOM);
- *  4. the picks are a THIRD, independent selection cursor — `uiStore.selectedCardId` is untouched.
+ * Its own file rather than more cases in `CardHand.test.tsx`, on this folder's existing
+ * precedent: this behaviour needs a whole live-mode fixture — `consoleStore` in live mode,
+ * `liveStore` carrying an offer and a wire view — that every pre-existing case in that file must
+ * NOT have, and keeping the two apart is what keeps "the mock path is untouched" checkable at a
+ * glance.
+ * 1. in mock mode, and in live mode with no discard owed, a click still opens the prominent
+ *   display and nothing is marked — the regression guarantee;
+ * 2. while a discard IS owed, a click marks instead, and does not open the display;
+ * 3. the mark is the same set the pure resolver reports;
+ * 4. the picks are a THIRD, independent selection cursor — `uiStore.selectedCardId` is
+ *   untouched.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -36,7 +30,12 @@ import { useLiveStore } from '../../live/liveStore'
 import { useHandDiscardStore } from '../../live/hud/handDiscardStore'
 import { PopLayerProvider } from '../common/PopLayer'
 import { handCardWidthPx } from '../common/bottomCardSizes'
-import { DEFAULT_HAND_CONFIG, handHoverShiftPx, handHoverStep, handMaxFanWidthPx } from '../common/handLayout'
+import {
+  DEFAULT_HAND_CONFIG,
+  handHoverShiftPx,
+  handHoverStep,
+  handMaxFanWidthPx,
+} from '../common/handLayout'
 import { CardHand } from './CardHand'
 
 /** The fixture hand, `[0..6]` — the same seven cards every other CardHand test is written against. */
@@ -66,7 +65,10 @@ function stubHoverCapable(capable = true): void {
 
 /** A `PlayerView` carrying only what `cardSetChoices` reads — this seat's own hand. */
 function wireView(hand: number[] = HAND): WirePlayerView {
-  return { player: 'p1', state: { players: [{ key: 'p1', value: { hand } }] } } as unknown as WirePlayerView
+  return {
+    player: 'p1',
+    state: { players: [{ key: 'p1', value: { hand } }] },
+  } as unknown as WirePlayerView
 }
 
 /** The server's canonical Step 9 offer: `cards.length` is what the player owes. */
@@ -130,9 +132,7 @@ function pickedIndexes(): number[] {
     .filter((i) => i >= 0)
 }
 
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-// 1 — the regression guarantee (hookup guide §3.4): nothing changes until a discard is owed
-// ─────────────────────────────────────────────────────────────────────────────────────────────
+// 1 — the regression guarantee: nothing changes until a discard is owed
 
 describe('the pre-existing click behaviour is untouched wherever no discard is owed', () => {
   it('mock mode: a click still opens the prominent display and marks nothing', () => {
@@ -194,7 +194,9 @@ describe('while the server is asking this seat to discard', () => {
     clickCard(0)
     clickCard(5)
     const marked = new Set(pickedIndexes().map((i) => HAND[i]!))
-    expect(marked).toEqual(new Set([...useHandDiscardStore.getState().selected].map((id) => id as unknown as number)))
+    expect(marked).toEqual(
+      new Set([...useHandDiscardStore.getState().selected].map((id) => id as unknown as number)),
+    )
   })
 
   it('reflects each pick in aria-pressed, so the state is not colour-only', () => {
@@ -209,7 +211,7 @@ describe('while the server is asking this seat to discard', () => {
    * for the pile must not disturb `uiStore.selectedCardId` (the enlarge cursor), and vice versa —
    * one shared bit would make "look at this card" and "throw this card away" clobber each other.
    */
-  it('does not touch uiStore.selectedCardId, the hand\'s unrelated enlarge cursor', () => {
+  it("does not touch uiStore.selectedCardId, the hand's unrelated enlarge cursor", () => {
     render()
     clickCard(1)
     clickCard(2)
@@ -237,7 +239,6 @@ describe('the step closing drops the picks', () => {
     clickCard(2)
     expect(useHandDiscardStore.getState().selected.size).toBe(1)
 
-    // The re-seed that resolves the discard: the offer is simply no longer in `legal`.
     act(() => {
       useLiveStore.setState({ legal: [], legalSeq: 2 })
     })
@@ -261,16 +262,10 @@ describe('the step closing drops the picks', () => {
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * [Live feedback] *"The discard combat card 'click to select' overlaps with the click to enlarge on
- * mobile. On mobile lock the card hand to always 'enlarged' while the discard phase is active."*
+ * *"The discard combat card 'click to select' overlaps with the click to enlarge on mobile.
  *
- * On touch the hand's own gestures are a tap (lift the cluster) and a hold (open the prominent
- * display). Making a tap ALSO pick a card gave the tap a third meaning: picking a card toggled the
- * fan back down under the player's own finger, so the cards moved as they were aimed at.
- *
- * Locking the fan open removes the conflict instead of arbitrating it. Asserted through the rendered
- * geometry — the lifted tier's `translateY` — rather than through internal state, because "the hand
- * is open" is a claim about what is on screen.
+ * Asserted through the rendered geometry — the lifted tier's `translateY` — rather than through
+ * internal state, because "the hand is open" is a claim about what is on screen.
  */
 describe('on touch, the hand stays lifted for the whole discard step', () => {
   /** Every card's `translateY`, parsed out of the one pinned transform string. */
@@ -332,14 +327,9 @@ describe('on touch, the hand stays lifted for the whole discard step', () => {
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * *"When discarding combat cards, on mobile, when swiping the thumb left and right on the card hand
- * and then releasing, not the card where the thumb left is selected, but the card where it first
- * started."*
- *
- * Implicit touch pointer capture pins `pointerup` and `click` to the card the press started on, so
- * the release card is found from geometry. jsdom has no layout, so the hand's rect is stubbed and
- * the finger is placed with the same fan maths the component renders with (the touch hand is
- * locked lifted during a discard, hence the hover step and shift).
+ * *"When discarding combat cards, on mobile, when swiping the thumb left and right on the card
+ * hand and then releasing, not the card where the thumb left is selected, but the card where it
+ * first started."*
  */
 describe('on touch, a slide-and-release picks the card under the release point', () => {
   const VW = 1280
@@ -349,20 +339,37 @@ describe('on touch, a slide-and-release picks the card under the release point',
   const COUNT = HAND.length
 
   function cfg() {
-    return { ...DEFAULT_HAND_CONFIG, cardWidth: handCardWidthPx(VW, VH, 1), maxFanWidthPx: handMaxFanWidthPx(VW) }
+    return {
+      ...DEFAULT_HAND_CONFIG,
+      cardWidth: handCardWidthPx(VW, VH, 1),
+      maxFanWidthPx: handMaxFanWidthPx(VW),
+    }
   }
 
   /** A clientX squarely on card `index`'s visible strip of the lifted fan. */
   function xOnCard(index: number): number {
     const c = cfg()
     const step = handHoverStep(COUNT, c)
-    return CENTRE_X + handHoverShiftPx(COUNT, c) + (index - (COUNT - 1) / 2) * step - c.cardWidth / 2 + step / 2
+    return (
+      CENTRE_X +
+      handHoverShiftPx(COUNT, c) +
+      (index - (COUNT - 1) / 2) * step -
+      c.cardWidth / 2 +
+      step / 2
+    )
   }
 
   function pointer(el: Element, name: string, x: number): void {
     act(() => {
       el.dispatchEvent(
-        new PointerEvent(name, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', clientX: x, clientY: RECT.top }),
+        new PointerEvent(name, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: x,
+          clientY: RECT.top,
+        }),
       )
     })
   }
@@ -375,7 +382,14 @@ describe('on touch, a slide-and-release picks the card under the release point',
     render()
     const hand = container.querySelector('.hud-hand') as HTMLElement
     hand.getBoundingClientRect = () =>
-      ({ ...RECT, right: RECT.left + RECT.width, bottom: RECT.top + RECT.height, x: RECT.left, y: RECT.top, toJSON: () => ({}) }) as DOMRect
+      ({
+        ...RECT,
+        right: RECT.left + RECT.width,
+        bottom: RECT.top + RECT.height,
+        x: RECT.left,
+        y: RECT.top,
+        toJSON: () => ({}),
+      }) as DOMRect
   })
 
   /** One touch gesture as the browser delivers it: every event lands on the START card. */

@@ -1,56 +1,10 @@
 /**
- * LeadershipCard — one Brood War Leadership card on the Setup picker: the REAL scanned card face,
- * rendered through the shared `<Card>` (hookup guide §1.5 — "reuse the `<Card>` model, don't build
- * a second one"), so it gets the app's one preview → hover/long-press enlarge path and on-demand
- * image loading for free. Under the face, a one-line caption (the printed name, and on the choice
- * surface the printed starting roster) plus the choice state — so a row of small cards is scannable
- * without enlarging each one; the card itself is where the rules text is read.
- *
- * PURE PRESENTATION: every fact arrives via `model` (`leadershipDeckModel.ts`) and, on the choice
- * surface, `state`/`hint` (`leadershipChoiceModel.ts`); nothing is decided here. Renders a
- * `role="radio"` wrapper when `onSelect` is given (the choice), a plain block otherwise (the
- * faction detail's read-only preview). The wrapper is not itself focusable — `<Card>`'s own
- * focusable preview is the tab stop, and Enter/Space on it bubbles up to select here.
- *
- * Two ways to read a card, by surface. The PREVIEW keeps `<Card>`'s ordinary hover enlarge (nothing
- * else to click there). A SELECTABLE card turns it off — the enlarged overlay portals over the
- * preview and would swallow the very click meant to select it (the `EventCardTray`/`CardHand`
- * precedent: a clickable card never hover-enlarges). There the first click selects a card and the
- * next one opens it; a card that can't be chosen opens at once, and so does holding any card. The
- * owner keeps `reading`, so exactly one card is open at a time and a click anywhere closes it.
- *
- * ## The preview surface's touch gesture: hold to open, tap anywhere to close
- *
- * A touchscreen has no hover, so `<Card>`'s built-in `useLongPressHover` substitutes a press for it
- * — and, being a *hover* substitute, it retracts on `pointerup`, which is a hold you must keep
- * holding. Reported live: *"you have to hold for the leadership card to stay in the prominent
- * preview — instead it should stay after hold and release but clicking anywhere again should close
- * it"*. That is not a hover at all; it is the app's PROMINENT DISPLAY, and this file drives it
- * exactly the way the hand and the in-play strips already do (`docs/.../05-card-display-model.md`
- * §4.2) rather than inventing a fourth mechanism: a `SELECT_PRESS_MS` press writes the one global
- * `uiStore.selectedCardId` slot through `useCardSelection`, `<Card forceEnlarged>` keeps the portal
- * open past the release, and the shared document-level `pointerdown` listener closes it. The one
- * thing that differs from those three surfaces is deliberate — this one registers NO container
- * (`useCardSelection(null)`), so a tap on a preview card dismisses too, which is what "clicking
- * anywhere" asks for. A mouse never reaches any of this: `useLongPressHover` is a no-op for
- * `pointerType === 'mouse'`, so desktop hover-enlarge is untouched.
- *
- * `<Card>`'s own hover-substitute press still runs underneath on the preview surface (that is what
- * `enlargeOnHover` buys the mouse, and it cannot be gated per pointer type from out here). It opens
- * the identical portal on the identical card, so the two agree while the finger is down, and it is
- * simply subsumed once the finger lifts: it retracts `enlargedCardId`, `forceEnlarged` holds the
- * overlay open, and the display stays until the next pointerdown.
- *
- * `enlargeAnchor="prompt"` for the same live report's other half — *"the hold for prominent preview
- * of a leadership card is not in a fixed place for ALL leadership cards"*. The default `'preview'`
- * anchor centres the enlarged box horizontally on the preview it grew from, so card 1 and card 3 of
- * a row land in different places; `'prompt'` is a fixed rect derived from the viewport alone
- * (`cardEnlargeAnchor.ts`'s `promptEnlargedRect`), which is the same anchor and the same reasoning
- * every other prominent display in the app already uses.
- *
- * Accent: `--lead-card-accent`, set inline from the owning faction's colour — its own name rather
- * than `--faction-accent` (the LOCAL player's colour, `hud/useFactionTheme.ts`) for the same
- * shadowing reason the roster tile's `--faction-tile-accent` has its own.
+ * LeadershipCard — one Brood War Leadership card on the Setup picker: the REAL scanned card
+ * face, rendered through the shared `<Card>`, so it gets the app's one preview →
+ * hover/long-press enlarge path and on-demand image loading for free. Under the face, a one-line
+ * caption (the printed name, and on the choice surface the printed starting roster) plus the
+ * choice state — so a row of small cards is scannable without enlarging each one; the card
+ * itself is where the rules text is read.
  */
 import { useRef } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'

@@ -1,20 +1,10 @@
 /**
  * resolutionSteps — the pure "which cards in this `PlayEventCard`/`ResolveDrawnEventCard` need a
- * resolution editor, and
- * what model(s) does each need" computation that `ResolutionEditor.tsx` drives (iteration 5, doc 05
- * §3). Factored out of the `.tsx` file per this repo's stated convention (pure module + colocated
- * test over a DOM test — see `screenBuilders.ts`/`menuNav.ts`/`contextBanner.ts`), and because it's
- * the one place this stream's "no client-side rulebook" and "never silently truncate" rules are
- * actually exercised — worth testing without a DOM.
- *
- * Mirrors `ui-console/src/tui/editors.ts`'s `runResolutionEditor` loop exactly — one card at a
- * time, skipping any card whose effect needs no resolution — with one deliberate difference: the
- * TUI re-fetches `ctx.session.legalCommands()` itself; this module is handed the list `DoMenu`
- * already fetched to build the menu tree (see `editorTypes.ts`'s header comment for why — the
- * `ui-console` sibling is a read-only checkout for this stream, so doc 05 §4.1's literal
- * recommendation of a `MenuNode.collapsedCommands` extension isn't ours to make; threading the
- * already-fetched list through `EditorProps.candidates` gets the same "no second fetch, no
- * `legalSeq` race" property doc 05 asks for).
+ * resolution editor, and what model(s) does each need" computation that `ResolutionEditor.tsx`
+ * drives. Factored out of the `.tsx` file per this repo's stated convention (pure module +
+ * colocated test over a DOM test — see `screenBuilders.ts`/`menuNav.ts`/`contextBanner.ts`), and
+ * because it's the one place this stream's "no client-side rulebook" and "never silently
+ * truncate" rules are actually exercised — worth testing without a DOM.
  */
 import {
   nextResolutionStep,
@@ -40,9 +30,8 @@ export interface ResolutionStep {
    *  command's own cards. */
   executedBy?: EventCardId
   /**
-   * 1 element for every design but the two printed-OR ones (Invasion Preparation, Emergency
-   * Rerouting — doc 03 §6's deviation from a single `resolutionModelFor`): the frontend picks the
-   * branch before the shape it needs.
+   * 1 element for every design but the two printed-OR ones: the frontend picks the branch before
+   * the shape it needs.
    */
   models: ResolutionModel[]
   /** This card's own offered candidates among `candidates` — the seed for `seedSelection`. */
@@ -50,28 +39,18 @@ export interface ResolutionStep {
 }
 
 /**
- * Either command that carries a nested `EventCardResolution` map. `PlayEventCard` names a BATCH of
- * `cards`; `ResolveDrawnEventCard` (rulesEngine cf028d6 — Accelerated Progress's draw is no longer
- * resolved atomically inside the play that triggered it) names the single `card` the engine already
- * drew and parked at `EventCardLocation.DrawnForImmediateExecution`. Both declare the same
- * `editable: ['eventCardResolution']` aspect in `catalogOfCommands.ts`, so both open THIS editor.
+ * Either command that carries a nested `EventCardResolution` map. Both declare the same
+ * `editable: ['eventCardResolution']` aspect in `catalogOfCommands.ts`, so both open THIS
+ * editor.
  */
 export type ResolvableEventCommand = PlayEventCard | ResolveDrawnEventCard
 
 /**
- * The ordered subset of the command's own cards that actually need a resolution editor — skipping
- * any card whose effect needs none. This only matters for a multi-card play (e.g. Versatile
- * Strategy raising the execution limit past one): a single-card `PlayEventCard` whose card needs no
- * resolution never collapses into an editor-opening leaf in the first place (`grouping.ts`'s
- * `buildMenuTree` contributes exactly one plain command for it), so in practice this returns
- * exactly the cards that DO need one — but a two-card play can mix one card that does with one that
- * doesn't, and this is where that gets sorted out, one card at a time, same as the TUI.
+ * The ordered subset of the command's own cards that actually need a resolution editor —
+ * skipping any card whose effect needs none.
  *
  * Which cards those are comes from the core's own `resolvedCardsOf`, never from reading `.cards`
- * here, so `ResolveDrawnEventCard`'s single-`card` shape needs no branch of its own. The `@type` is
- * passed to `candidateResolutionsFor` too: after cf028d6 the same Event card can be offered under
- * BOTH types at once (played from hand, or finishing a draw), and those are different offers that
- * must not merge.
+ * here, so `ResolveDrawnEventCard`'s single-`card` shape needs no branch of its own.
  */
 export function buildResolutionSteps(
   cmd: ResolvableEventCommand,
@@ -94,10 +73,7 @@ export function buildResolutionSteps(
 
 /**
  * The next card `ResolutionEditor` must ask about, given the cards already answered (`done`) and
- * their answers on `cmd` — or `undefined` when the walk is complete. Wraps core's
- * `nextResolutionStep`, which also follows an answered card into the card it executes (The End
- * Draws Near → Surprise Assault, Informant → the stolen card), seeded from the offers that go with
- * that answer.
+ * their answers on `cmd` — or `undefined` when the walk is complete.
  */
 export function nextEditorStep(
   cmd: ResolvableEventCommand,
@@ -125,14 +101,7 @@ export function finishResolutions<T extends ResolvableEventCommand>(
 
 /**
  * A unit gift's printed branch list, narrowed to the branches the server actually offered (issue
- * #38). `core`'s `gainUnits` model lists EVERY printed branch straight off the card definition —
- * Flagship's Battlecruiser, Guardian + Scourge and Carrier alike — but the branches are one per race
- * (`REGR_BG_140`) and the engine only ever offers the acting player's own, so picking any other one
- * was a guaranteed `WrongRaceUpgrade` refusal. Every other list this editor shows is already
- * candidate-derived; this makes the option list follow the same rule.
- *
- * When no `GainUnitsChoice` was offered at all the model is returned unchanged, so the
- * "enter manually" deviation path still has the printed labels to show.
+ * #38).
  */
 function onlyOfferedUnitOptions(
   model: ResolutionModel,

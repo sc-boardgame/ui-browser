@@ -47,10 +47,21 @@ const PASS: Command = { '@type': 'PassDefendMoveUnits', player: 'p1' } as unknow
 const other: Command = { '@type': 'PassBuildStep', player: 'p1' } as unknown as Command
 
 /** A view whose top frame is `top` (a DefendFrame on Tarsonis area 1 by default). */
-function wire(top: object | null = { '@kind': 'DefendFrame', player: 'p1', planet: 'tarsonis', areaIndex: 1, movedThisOrder: [unit(4)] }): WirePlayerView {
+function wire(
+  top: object | null = {
+    '@kind': 'DefendFrame',
+    player: 'p1',
+    planet: 'tarsonis',
+    areaIndex: 1,
+    movedThisOrder: [unit(4)],
+  },
+): WirePlayerView {
   return {
     player: 'p1',
-    state: { players: [], flow: { stack: top ? [top, { '@kind': 'PlanningFrame' }] : [{ '@kind': 'PlanningFrame' }] } },
+    state: {
+      players: [],
+      flow: { stack: top ? [top, { '@kind': 'PlanningFrame' }] : [{ '@kind': 'PlanningFrame' }] },
+    },
   } as unknown as WirePlayerView
 }
 
@@ -67,16 +78,27 @@ const index = {
   ]),
   planetIdMap: {
     uiIds: ['tarsonis', 'vyctorv', 'bhekarro'],
-    toEngine: (ui: string) => ({ tarsonis: 'tarsonis', vyctorv: 'vyctor_v', bhekarro: 'bhekar_ro' })[ui],
+    toEngine: (ui: string) =>
+      ({ tarsonis: 'tarsonis', vyctorv: 'vyctor_v', bhekarro: 'bhekar_ro' })[ui],
   },
 } as unknown as ProjectionIndex
 
 describe('the Defend token — UseDefendOrder', () => {
-  const legal = [useDefend('tarsonis', 0), useDefend('tarsonis', 2), useDefend('vyctor_v', 1), placeOrder('tarsonis'), other]
+  const legal = [
+    useDefend('tarsonis', 0),
+    useDefend('tarsonis', 2),
+    useDefend('vyctor_v', 1),
+    placeOrder('tarsonis'),
+    other,
+  ]
 
   it('a drop matches exactly the offered order for that planet and area, in UI id space', () => {
-    expect(matchUseDefendOrder(legal, { toUiPlanetId: 'vyctorv', toAreaIndex: 1 }).candidates).toEqual([useDefend('vyctor_v', 1)])
-    expect(matchUseDefendOrder(legal, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 }).candidates).toEqual([])
+    expect(
+      matchUseDefendOrder(legal, { toUiPlanetId: 'vyctorv', toAreaIndex: 1 }).candidates,
+    ).toEqual([useDefend('vyctor_v', 1)])
+    expect(
+      matchUseDefendOrder(legal, { toUiPlanetId: 'tarsonis', toAreaIndex: 1 }).candidates,
+    ).toEqual([])
   })
 
   it("a planet click offers that planet's Defend orders, one per area", () => {
@@ -88,43 +110,69 @@ describe('the Defend token — UseDefendOrder', () => {
 })
 
 describe('unit drops while a Defend order is open — MoveUnitForDefend / TransportUnitForDefend', () => {
-  const legal = [moveForDefend(1), moveForDefend(2), transportForDefend(3, 7), transportForDefend(3, 8), PASS]
+  const legal = [
+    moveForDefend(1),
+    moveForDefend(2),
+    transportForDefend(3, 7),
+    transportForDefend(3, 8),
+    PASS,
+  ]
 
   it('only a drop on the defended area matches', () => {
     expect(
-      matchDefendUnitDrop(legal, index, wire(), { groupId: 'ug-tarsonis-a0-p1', toUiPlanetId: 'tarsonis', toAreaIndex: 0, memberIndex: 0 })
-        .candidates,
+      matchDefendUnitDrop(legal, index, wire(), {
+        groupId: 'ug-tarsonis-a0-p1',
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 0,
+        memberIndex: 0,
+      }).candidates,
     ).toEqual([])
     expect(
-      matchDefendUnitDrop(legal, index, wire(), { groupId: 'ug-tarsonis-a0-p1', toUiPlanetId: 'tarsonis', toAreaIndex: 1, memberIndex: 1 })
-        .candidates,
+      matchDefendUnitDrop(legal, index, wire(), {
+        groupId: 'ug-tarsonis-a0-p1',
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 1,
+        memberIndex: 1,
+      }).candidates,
     ).toEqual([moveForDefend(2)])
   })
 
   it('a unit from another planet transports only across a route that reaches the defended planet', () => {
     expect(
-      matchDefendUnitDrop(legal, index, wire(), { groupId: 'ug-vyctorv-a0-p1', toUiPlanetId: 'tarsonis', toAreaIndex: 1, memberIndex: 0 })
-        .candidates,
+      matchDefendUnitDrop(legal, index, wire(), {
+        groupId: 'ug-vyctorv-a0-p1',
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 1,
+        memberIndex: 0,
+      }).candidates,
     ).toEqual([transportForDefend(3, 7)])
   })
 
   it('matches nothing without an open DefendFrame', () => {
     expect(
-      matchDefendUnitDrop(legal, index, wire(null), { groupId: 'ug-tarsonis-a0-p1', toUiPlanetId: 'tarsonis', toAreaIndex: 1 })
-        .candidates,
+      matchDefendUnitDrop(legal, index, wire(null), {
+        groupId: 'ug-tarsonis-a0-p1',
+        toUiPlanetId: 'tarsonis',
+        toAreaIndex: 1,
+      }).candidates,
     ).toEqual([])
   })
 })
 
 describe('the guard token — PassDefendMoveUnits', () => {
-  it('its area is the open Defend order\'s own', () => {
+  it("its area is the open Defend order's own", () => {
     expect(isOpenDefendArea(wire(), { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })).toBe(true)
     expect(isOpenDefendArea(wire(), { toUiPlanetId: 'tarsonis', toAreaIndex: 0 })).toBe(false)
     expect(isOpenDefendArea(wire(null), { toUiPlanetId: 'tarsonis', toAreaIndex: 1 })).toBe(false)
   })
 
   it('defendInProgress reads the frame, gated on PassDefendMoveUnits being offered to me', () => {
-    expect(defendInProgress([PASS, moveForDefend(1)], wire())).toEqual({ planet: 'tarsonis', areaIndex: 1, moved: 1, canMoveMore: true })
+    expect(defendInProgress([PASS, moveForDefend(1)], wire())).toEqual({
+      planet: 'tarsonis',
+      areaIndex: 1,
+      moved: 1,
+      canMoveMore: true,
+    })
     expect(defendInProgress([PASS], wire())?.canMoveMore).toBe(false)
     // An opponent's Defend order: the frame is open, but nothing is offered to me.
     expect(defendInProgress([], wire())).toBeNull()
@@ -134,7 +182,10 @@ describe('the guard token — PassDefendMoveUnits', () => {
 
 describe('the live gestures', () => {
   const submit = vi.fn()
-  const session = { submit, catalog: { planetName: (id: string) => (id === 'tarsonis' ? 'Tarsonis' : id) } }
+  const session = {
+    submit,
+    catalog: { planetName: (id: string) => (id === 'tarsonis' ? 'Tarsonis' : id) },
+  }
 
   beforeEach(() => {
     submit.mockReset()
@@ -148,7 +199,13 @@ describe('the live gestures', () => {
 
   it("Planning: a planet click's chooser adds one Defend order row, which picks the planet", () => {
     useLiveStore.getState().setProjection(wire(null), index)
-    useLiveStore.getState().setLegal([placeOrder('tarsonis'), useDefend('tarsonis', 2), useDefend('vyctor_v', 0)], 1, 'p1')
+    useLiveStore
+      .getState()
+      .setLegal(
+        [placeOrder('tarsonis'), useDefend('tarsonis', 2), useDefend('vyctor_v', 0)],
+        1,
+        'p1',
+      )
     handlePlanetClick('tarsonis')
     const request = useChooserStore.getState().request!
     expect(request.candidates).toEqual([placeOrder('tarsonis')])
@@ -163,7 +220,9 @@ describe('the live gestures', () => {
     useLiveStore.getState().setProjection(wire(null), index)
     useLiveStore.getState().setLegal([useDefend('vyctor_v', 0)], 1, 'p1')
     handlePlanetClick('vyctorv')
-    expect(useChooserStore.getState().request?.extraRows?.map((r) => r.label)).toEqual(['place a Defend order on vyctor_v'])
+    expect(useChooserStore.getState().request?.extraRows?.map((r) => r.label)).toEqual([
+      'place a Defend order on vyctor_v',
+    ])
     useChooserStore.getState().close()
     handlePlanetClick('bhekarro')
     expect(useChooserStore.getState().request).toBeNull()
@@ -171,7 +230,13 @@ describe('the live gestures', () => {
 
   it("the Defend token takes only the picked planet's offered areas, by drop or tap", async () => {
     useLiveStore.getState().setProjection(wire(null), index)
-    useLiveStore.getState().setLegal([useDefend('tarsonis', 2), useDefend('vyctor_v', 0), placeOrder('tarsonis')], 1, 'p1')
+    useLiveStore
+      .getState()
+      .setLegal(
+        [useDefend('tarsonis', 2), useDefend('vyctor_v', 0), placeOrder('tarsonis')],
+        1,
+        'p1',
+      )
     expect(liveAcceptsDefendOrderDrop('tarsonis', 2)).toBe(false)
     useDefendPlanetStore.getState().choose('tarsonis')
     expect(liveAcceptsDefendOrderDrop('tarsonis', 1)).toBe(false)
@@ -194,7 +259,13 @@ describe('the live gestures', () => {
   it('Defend order open: units drop into the defended area, the guard token closes it', async () => {
     useLiveStore.getState().setProjection(wire(), index)
     useLiveStore.getState().setLegal([moveForDefend(1), PASS], 1, 'p1')
-    expect(liveDefendInProgress()).toEqual({ planet: 'tarsonis', areaIndex: 1, moved: 1, canMoveMore: true, planetName: 'Tarsonis' })
+    expect(liveDefendInProgress()).toEqual({
+      planet: 'tarsonis',
+      areaIndex: 1,
+      moved: 1,
+      canMoveMore: true,
+      planetName: 'Tarsonis',
+    })
     const payload = { kind: 'unitGroup' as const, id: 'ug-tarsonis-a0-p1', memberIndex: 0 }
     expect(liveAcceptsUnitDrop(payload as never, 'tarsonis', 0)).toBe(false)
     expect(liveAcceptsUnitDrop(payload as never, 'tarsonis', 1)).toBe(true)

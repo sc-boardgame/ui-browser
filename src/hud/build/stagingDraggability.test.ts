@@ -25,7 +25,7 @@ describe('stagingUnitDraggability (the "always allow, but show it\'s illegal" re
     })
   })
 
-  // ── Iteration 4 follow-up (doc 04 §8, now built): worker/transport share the SAME rule ────────
+  // ── worker/transport share the SAME rule ──
   it('worker/transport items are draggable in live mode too, on the same "always allow" rule', () => {
     for (const kind of ['worker', 'transport'] as const) {
       expect(stagingUnitDraggability({ live: true, kind, buildableNow: true })).toEqual({

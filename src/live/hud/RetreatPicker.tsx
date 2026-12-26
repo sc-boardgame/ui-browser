@@ -1,35 +1,12 @@
 /**
- * RetreatPicker — the in-HUD "which units retreat?" panel (Iteration 6, Stream B, docs
- * .../iteration6/03-retreat-drag.md §1.1). Mounted by `LiveHud` beside `CommandChooser`, opened by
- * `liveGestures.submitAndReport` whenever a gesture resolves to a `Retreat`, and closed by
- * Confirm / Cancel / Escape.
+ * RetreatPicker — the in-HUD "which units retreat?" panel. Mounted by `LiveHud` beside
+ * `CommandChooser`, opened by `liveGestures.submitAndReport` whenever a gesture resolves to a
+ * `Retreat`, and closed by Confirm / Cancel / Escape.
  *
- * A checkbox list plus a tally — a React driver over `sc-console/core`'s PURE `retreatUnitChoices`
- * / `withRetreatUnits`, the exact two functions the console's own `RetreatEditor` drives. See
- * `retreatPickerStore.ts`'s header for why this exists (README §5, decision 5: no console
- * redirects) and why it is a second SURFACE rather than a second implementation of the rules.
- *
- * Deviations from `hud/common/Modal.tsx`, both forced and both already precedented by
- * `CommandChooser` in this same folder: `live/**` may not import `hud/**`
- * (`live/importBoundary.test.ts` rule 2), so this renders its own centred panel and its own
- * Escape handling rather than reusing `Modal`/`ConfirmModal`. It is pop-layer-free and sits inside
- * `live-hud-root`, above the HUD.
- *
- * THE OVERFLOW CAUTION (doc 03 §5) is a static line, always shown, never a computed number. The
- * engine does NOT reject an over-capacity retreat destination — it accepts it and silently
- * destroys the excess, in the client-supplied `units` order (`Command.java:783-786`,
- * `BattleDecider.java:2427-2436`). Computing how many would die was considered and REJECTED: what
- * counts against a destination's limit is not a static number (`MOB-BG-090`'s `+2` enemy-area
- * allowance is order-scoped and derived from board state, doc 01 §4.4), so any client count would
- * be a rulebook re-implementation — and a wrong one would be worse than silence, because it would
- * be a confident wrong number. The honest fix is a server-provided field; it is recorded as an
- * upstream ask in `docs/design/ui-design/10-known-limitations.md`. The list's ORDER is therefore
- * surfaced as a priority, which it genuinely is.
- *
- * No selection-count validation anywhere here: `Retreat` requires exactly `requiredCount` units
- * and the engine enforces it (`Rejection` on submit, surfaced by the usual toast). Re-deriving
- * that count client-side would be a client-side rulebook (hookup guide §3.1), so Confirm is always
- * enabled and an under/over-selection is answered by the server.
+ * THE OVERFLOW CAUTION is a static line, always shown, never a computed number. The engine does
+ * NOT reject an over-capacity retreat destination — it accepts it and silently destroys the
+ * excess, in the client-supplied `units` order (`Command.java:783-786`,
+ * `BattleDecider.java:2427-2436`).
  */
 import { useEffect, useMemo, useState } from 'react'
 import { idKey, retreatUnitChoices } from 'sc-console/core'
@@ -113,7 +90,9 @@ export function RetreatPicker() {
           })}
         </div>
       )}
-      <p className="live-retreat__tally">{selected.size} {selected.size === 1 ? 'unit' : 'units'} will retreat</p>
+      <p className="live-retreat__tally">
+        {selected.size} {selected.size === 1 ? 'unit' : 'units'} will retreat
+      </p>
       <p className="live-retreat__caution">
         If the destination is too small, the units at the top of the list go first and the rest are
         destroyed.
@@ -122,7 +101,11 @@ export function RetreatPicker() {
         <button type="button" className="live-commands__row" onClick={close}>
           Cancel
         </button>
-        <button type="button" className="live-commands__row live-commands__row--primary" onClick={confirm}>
+        <button
+          type="button"
+          className="live-commands__row live-commands__row--primary"
+          onClick={confirm}
+        >
           Confirm
         </button>
       </div>

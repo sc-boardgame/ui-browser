@@ -5,13 +5,17 @@ import { ShellNotice } from './ShellNotice'
 /** Shown while a saved seat has no live game yet, so the sample board never passes for the real one. */
 export function ConnectingScreen({ gate }: { gate: ConnectGate }) {
   const { actions } = useConsole()
-  const sample = { label: 'Open the sample board', onClick: actions.leaveConnectGate, secondary: true }
+  const sample = {
+    label: 'Open the sample board',
+    onClick: actions.leaveConnectGate,
+    secondary: true,
+  }
 
   if (gate === 'refused') {
     return (
       <ShellNotice title="This seat is no longer valid" actions={[sample]}>
-        The server did not accept your saved seat. Open the game again from the game list to get a new
-        link.
+        The server did not accept your saved seat. Open the game again from the game list to get a
+        new link.
       </ShellNotice>
     )
   }

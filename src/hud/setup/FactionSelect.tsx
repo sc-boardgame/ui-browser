@@ -1,15 +1,9 @@
 /**
- * FactionSelect — the picker's FACTION surface (`CHOOSE_FACTIONS`, `SET-BG-020`): a status header,
- * the six-faction roster, and the detail pane for whichever faction the roster points at. Owns the
- * one piece of state a pure module can't — which faction is pointed at (`pointed`), resolved to a
- * shown faction by `factionPickerFlow.ts`'s `defaultFocusedFaction` so the pane is never empty —
- * and the double-tap guard around the commit. Everything it renders is decided elsewhere:
- * `models` by `factionPickerModel.ts`, the copy by `factionPickerFlow.ts`.
- *
- * `onChoose(faction)` is the commit; the caller (`FactionPicker.tsx`) hands it to
- * `live/liveGestures.ts`'s `handleFactionCardClick`, which submits the legal `ChooseFaction`
- * verbatim. It returns whether it had a candidate — `false` means nothing was sent, so the guard
- * is released at once instead of waiting on a re-seed that will never come.
+ * FactionSelect — the picker's FACTION surface (`CHOOSE_FACTIONS`, `SET-BG-020`): a status
+ * header, the six-faction roster, and the detail pane for whichever faction the roster points
+ * at. Owns the one piece of state a pure module can't — which faction is pointed at (`pointed`),
+ * resolved to a shown faction by `factionPickerFlow.ts`'s `defaultFocusedFaction` so the pane is
+ * never empty — and the double-tap guard around the commit.
  */
 import { useEffect, useState } from 'react'
 import type { Catalog, Faction } from '../../engine/types'

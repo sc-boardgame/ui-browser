@@ -37,8 +37,6 @@ describe('deriveTopFaceUvTransform', () => {
   })
 
   it('two distinct models with different (u0, v0, scale) each recover their OWN transform, not a blended one', () => {
-    // Real fitted values for two shipped variants (see file header derivation) — LR's v0
-    // and ULD's u0/scale all differ meaningfully from one another.
     const lr = deriveTopFaceUvTransform(samplePoints(0.49959, 0.52469, 0.1998))
     const uld = deriveTopFaceUvTransform(samplePoints(0.5404, 0.50415, 0.19115))
     expect(lr.u0).not.toBeCloseTo(uld.u0, 2)
@@ -64,8 +62,6 @@ describe('deriveTopFaceUvTransform', () => {
   })
 
   it('is unaffected by a uniform z-offset in only one axis (per-axis fit, no cross term)', () => {
-    // Points where x and z are correlated should still recover the right transform, since
-    // real models have no rotation/shear term (verified against every shipped World*.obj).
     const points: TopFaceUvPoint[] = []
     for (let x = -2; x <= 2; x += 0.5) {
       const z = x // perfectly correlated x/z, the adversarial case for a naive per-axis fit

@@ -3,8 +3,7 @@ import { uiBaseId } from './baseUiId'
 
 describe('uiBaseId', () => {
   it('is unique per AREA on the same planet — the whole point (#32)', () => {
-    // The reported case: two players each holding a base on Antiga Prime, areas 1 and 2. A
-    // planet-keyed id could not tell them apart, which is why only one ever rendered.
+    // A planet-keyed id could not tell them apart, which is why only one ever rendered.
     expect(uiBaseId('antigaprime', 1)).not.toBe(uiBaseId('antigaprime', 2))
   })
 

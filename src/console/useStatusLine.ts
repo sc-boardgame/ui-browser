@@ -1,11 +1,9 @@
 /**
  * useStatusLine — the always-visible status-line header (round/phase/turn/seat/connection),
- * split out of ScreenView.tsx so BOTH the panel's persistent chrome (ConsolePanel.tsx, compact
- * header — doc 03 follow-up "revised information architecture") and the Overview tab's fuller
- * per-screen header (ScreenView.tsx) can use the same live-updating line. Independent of
- * `store.view` by design (doc 03 §3.3): re-fetches `session.status()` whenever connection/seat/
- * turn/event signals change. Best-effort: a failed fetch (e.g. no seat yet) shows a dim
- * placeholder instead of crashing the panel.
+ * split out of ScreenView.tsx so BOTH the panel's persistent chrome and the Overview tab's
+ * fuller per-screen header (ScreenView.tsx) can use the same live-updating line. Independent of
+ * `store.view` by design: re-fetches `session.status` whenever connection/seat/ turn/event
+ * signals change.
  */
 import { useEffect, useState } from 'react'
 import { formatStatusLine } from 'sc-console/core'

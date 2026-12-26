@@ -1,64 +1,13 @@
 /**
- * [Iteration 16] One player's overview card — the surface the maintainer designed in
- * `docs/agents/tasks/iteration16/playercard-design.png`, and the replacement for BOTH of the two
- * per-player surfaces that existed before it:
+ * - `hud/left/PlayerOverviewCard.tsx` (deleted): the left rail's opponent card, which could only
+ *   ever show a hero badge, a name and a conquest number, because those were the only per-player
+ *   facts `PlayerSummary` carried.
+ * - `hud/bottom/FactionPanel.tsx` (deleted): the bottom-left badge + leader name for the LOCAL
+ *   player.
  *
- *   - `hud/left/PlayerOverviewCard.tsx` (deleted): the left rail's opponent card, which could only
- *     ever show a hero badge, a name and a conquest number, because those were the only per-player
- *     facts `PlayerSummary` carried. Everything else it drew — the four-swatch "unit strip" — was
- *     explicitly static decoration tied to no real data.
- *   - `hud/bottom/FactionPanel.tsx` (deleted): the bottom-left badge + leader name for the LOCAL
- *     player. Per the maintainer's follow-up ("for the local player, do the same thing in the
- *     bottom left corner, replace the currently existing hud faction panel"), the local player now
- *     gets this same card, in that same screen column, rendered by `<PlayerCard variant="local">`.
- *
- * One component serves both because the card's contents are identical for every seat: every number
- * on it is a PUBLIC wire fact (see `PlayerSummary`'s own doc block for the per-field redaction
- * argument), so an opponent's card is not a reduced version of your own — it is the same card.
- *
- * ## Layout
- *
- * The card is laid out in the design's own pixel space (`DESIGN_WIDTH_PX`, the reference PNG's
- * width) and scaled to whatever width it is given via CSS container queries: `PlayerCard.css` sets
- * `container-type: inline-size` on the root and expresses every internal dimension as a multiple of
- * `--pcu` ("one design pixel"), itself defined in `cqw`. That is a deliberate departure from this
- * codebase's usual `calc(Npx * var(--ui-scale))` idiom, and it is the reason the card can sit in a
- * `--rail-w`-wide rail AND in the bottom-left corner AND survive a maintainer changing `--rail-w`,
- * without a second set of numbers: `--ui-scale` already scales `--rail-w`, and the card scales to
- * the rail. See `PlayerCard.css`'s header for the full argument and the one hazard it carries
- * (small type does not get the `--ui-font-scale` floor doc 03 §2.3 gives the rest of the HUD).
- *
- * ## What is drawn where (the maintainer's spec, in order)
- *
- *   top-left     faction/hero icon            `PlayerSummary.heroArt`
- *   top-middle   conquest-point token + count `conquestPoints` over `CONQUEST_POINT_ART`
- *   top-right    orders left this round       `ordersRemaining` over the leader's own face-down
- *                                             order-token cap — PLANNING PHASE ONLY
- *   below icon   player name                  `name`
- *   chips row    workers / minerals / gas /   `workersAvailable`, `resources.crystal`,
- *                combat cards / event cards   `resources.gas`, `combatCardsInHand`,
- *                                             `eventCardsDrawn`
- *   modules row  one field per module space   `playerCardModel.ts`'s `moduleFields`
- *   right column buildings built              `playerCardModel.ts`'s `builtBuildings`, each tile
- *                                             hover-titled `"<name> (stage <level>)"`
- *
- * The minerals and gas chips each carry a small top-right corner badge — `depletionExtra`, "how
- * many more of this resource could theoretically be reached by force mining" (`RES-BG-070`). It is
- * rendered only when non-zero: a `+0` badge is noise, and an absent one is not a claim.
- *
- * ## Honest absence
- *
- * Every new `PlayerSummary` field is optional (older hand-built literals, and any view that predates
- * them). A field that is `undefined` renders as `—`, never as a fabricated `0` — the distinction
- * this codebase draws everywhere between "the view didn't carry it" and "it really is zero". The
- * orders badge is stricter still: it renders only during the Planning Phase, because
- * `ordersRemaining` has no meaning outside one.
- *
- * ## Not a control surface
- *
- * Nothing here is clickable and nothing here is a legality signal — it is a readout. Hover titles
- * are `title`/`aria-label` only. Camera focus on an opponent is still a planet click (the Scene
- * agent's code), exactly as it was for the card this replaces.
+ * One component serves both because the card's contents are identical for every seat: every
+ * number on it is a PUBLIC wire fact, so an opponent's card is not a reduced version of your own
+ * — it is the same card.
  */
 import { useGameStore } from '../../state/gameStore'
 import { factionColorFromHeroArt } from '../../state/factions'
@@ -79,18 +28,13 @@ import { usePlayerCardStore } from '../../state/playerCardStore'
 import { buildingRows, moduleFields, moduleSpaceLimitFor } from './playerCardModel'
 import './PlayerCard.css'
 
-/** The reference design's own width in px (`docs/agents/tasks/iteration16/playercard-design.png`).
- *  Not a rendered size — the card renders at whatever width its container gives it. This constant
- *  exists so the `--pcu` "one design pixel" unit in `PlayerCard.css` has a stated origin, and so a
- *  future redesign at a different reference width changes ONE number in each file rather than every
- *  dimension in the stylesheet. Kept in lockstep with `PlayerCard.css`'s own `--pcu` by
- *  `PlayerCard.test.ts`. */
+/**
+ * The reference design's own width in px. Not a rendered size — the card renders at whatever
+ * width its container gives it.
+ */
 export const DESIGN_WIDTH_PX = 490
 
-/** The local card's `title`/hover sentence, since the card IS the Inventory trigger now. Carries the
- *  same three page names the deleted `InventoryButton`'s own label did — that wording was pinned
- *  byte-identical through two milestones, so it is preserved here rather than reinvented, with only
- *  the "press again to close" half added because the affordance is now a toggle. */
+/** The local card's `title`/hover sentence, since the card IS the Inventory trigger now. */
 /** An opponent card's own `title`/hover sentence. Same "press again to close" shape as the local
  *  card's, because it is the same gesture with the same toggle semantics — only the surface it opens
  *  differs. */
@@ -101,14 +45,7 @@ export const INVENTORY_TOGGLE_LABEL =
 
 export interface PlayerCardProps {
   player: PlayerSummary
-  /** Where this card is being rendered. The CONTENTS are identical for all three — only placement
-   *  and, on a phone, how much of it fits:
-   *   - `'rail'` (default) — an opponent's card in the left rail.
-   *   - `'local'` — the viewer's own card in the bottom-left corner, where `FactionPanel` used to
-   *     sit. Also the Inventory toggle (see `toggleInventory` below).
-   *   - `'large'` — the enlarged view, centred over everything (`PlayerCardOverlay.tsx`). The one
-   *     variant that keeps its buildings and modules on a phone, where the other two drop them for
-   *     want of room; that is a `PlayerCard.css` rule, not a branch here. */
+  /** Where this card is being rendered. */
   variant?: 'rail' | 'local' | 'large'
 }
 
@@ -214,29 +151,17 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
   // left" badge on every card all game — so the badge is gated on the phase instead.
   const showOrders = phase === 'PLANNING'
 
-  // [Iteration 16 follow-up] The viewer's OWN card is the Inventory trigger — the maintainer's ask:
-  // *"remove the inventory button — instead pressing the own player card should open the inventory.
-  // Make it so the inventory closes when pressing the player card again."* So this is a TOGGLE, not
-  // an open, and it exists only on the local variant: an opponent's card opens nothing (there is no
-  // "their inventory" surface, and `BuildOverlay` is unavoidably the viewer's own).
-  //
-  // The card stays a `<div>` with `role="button"` rather than becoming a `<button>`: it contains
-  // ~20 nested elements including images, and a real button would inherit form-control text and
-  // background resets that every one of them would then have to undo. `tabIndex` + an Enter/Space
-  // handler give it the same keyboard contract a button has.
+  // So this is a TOGGLE, not an open, and it exists only on the local variant: an opponent's
+  // card opens nothing (there is no "their inventory" surface, and `BuildOverlay` is unavoidably
+  // the viewer's own).
   const overlayOpen = useBuildStore((s) => s.open)
   const openOverlay = useBuildStore((s) => s.openOverlay)
   const closeOverlay = useBuildStore((s) => s.closeOverlay)
 
-  // [Iteration 16 follow-up] An OPPONENT's card opens the large view (maintainer: *"when clicking a
-  // player card it should appear bigger"*). The viewer's OWN card keeps opening the Inventory — an
-  // earlier, explicit instruction — and one gesture cannot do both. The two asks partition cleanly
-  // by whose card it is: an opponent has no inventory to open, and the viewer's own numbers are the
-  // ones already on screen at the largest size the rail gives anything.
-  //
-  // The large view is never itself pressable: it IS the enlarged card, so a press has nothing left
-  // to enlarge, and `PlayerCardOverlay` gives dismissal its own backdrop rather than making the
-  // card's whole surface a close button (which would make it unreadable on touch).
+  // The viewer's OWN card keeps opening the Inventory — an earlier, explicit instruction — and
+  // one gesture cannot do both. The two asks partition cleanly by whose card it is: an opponent
+  // has no inventory to open, and the viewer's own numbers are the ones already on screen at the
+  // largest size the rail gives anything.
   const isLarge = variant === 'large'
   const enlargedId = usePlayerCardStore((s) => s.enlargedPlayerId)
   const toggleLargeCard = usePlayerCardStore((s) => s.toggleLargeCard)
@@ -257,20 +182,8 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
       }
     : undefined
 
-  // [Iteration 16 follow-up] WHERE the conquest and order markers render, not whether. On a desktop
-  // card they sit in the top strip beside the hero, as designed. On a PHONE they move down into the
-  // body, onto the same flex line as the player's name — maintainer: *"move the conquest point and
-  // order markers a bit into the card itself (down, next to the player name — be aware, if the
-  // player name gets larger, the markers must move further to the right)"*, to buy back card height
-  // alongside a smaller hero.
-  //
-  // This is the one thing in this component that a media query in CSS could not have done: the two
-  // slots are different flex containers, and no `order`/`display`/`position` value moves a node
-  // between them. Faking it with absolute positioning would give up precisely the behaviour asked
-  // for — the markers following the name's width. See `usePhoneViewport`'s own header for why that
-  // makes this a deliberate, narrow exception to "CSS decides, not React".
-  //
-  // The large view always uses the desktop placement: it has the width for it, and its whole purpose
+  // WHERE the conquest and order markers render, not whether. On a desktop card they sit in the
+  // top strip beside the hero, as designed.
 
   const total =
     player.workersAvailable === undefined || player.workersUnavailable === undefined

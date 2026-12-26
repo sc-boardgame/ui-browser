@@ -1,37 +1,9 @@
 /**
- * setupPlacementGhosts — turn the server's offered `PlacePlanet` candidates into the set of places
- * a dragged planet may be dropped (Iteration 7, Stream B, docs .../iteration7/03 §4, milestone B.4).
+ * setupPlacementGhosts — turn the server's offered `PlacePlanet` candidates into the set of
+ * places a dragged planet may be dropped.
  *
- * PURE and deterministic: same inputs ⇒ same outputs. No React, no store access, no I/O. Unknown
- * planets and unresolvable attachments are recorded as diagnostics and DROPPED, never defaulted —
- * the same policy `deriveGalaxyLayout` applies to an unknown route endpoint.
- *
- * ── The one thing this module must get right ────────────────────────────────────────────────
- * The geometry here decides *which offered candidate a drop meant*, **never whether a placement is
- * legal**. Every candidate it consumes was enumerated by the engine's own `legalPlacePlanets`
- * (doc 01 §3 — the full `existing planet x 4 existing sides x 4 new sides` cross product, filtered
- * through the real `decide`), and the submit is that candidate VERBATIM. That is what keeps the
- * "no client-side rules" boundary intact even though the UI is doing arithmetic.
- *
- * ── Why `placeNeighbour`, and why the frames matter (risk R1) ────────────────────────────────
- * The position/rotation come from `galaxyLayout.placeNeighbour` — **the very function
- * `deriveGalaxyLayout` calls** to seat a planet across a route. Feeding it the same inputs the
- * next re-seed will feed it means the ghost is not a prediction: it is the same computation, and
- * `setupPlacementGhosts.test.ts`'s round-trip property asserts exactly that.
- *
- * Both of `placeNeighbour`'s side arguments are in the **PRINTED (tile-local) frame**, and both of
- * `Attachment`'s side components are already printed (`existingPlanetPrintedSide` /
- * `newPlanetPrintedSide` — and the legacy `existingSide` names the same component, see
- * `commandBridge.placePlanetAttachmentSides`). They are passed straight through.
- *
- * > **Doc 03 §4 is wrong on this point and the round-trip test is what proves it.** It instructs
- * > the caller to pass "the compass direction of `existingPlanetPrintedSide` (i.e.
- * > `rotateDirection(printedDir, existingPlacement.quarterTurns)`)". `placeNeighbour`'s FIRST line
- * > already does that rotation itself; pre-rotating applies `quarterTurns` twice and puts the ghost
- * > on the wrong side of the existing planet for every non-zero rotation — a plausible-looking,
- * > board-shaped, wholly incorrect highlight. That is precisely the "subtly-rotated ghost" of risk
- * > R1. `setupPlacementGhosts.test.ts` pins the correct frame with a property test AND with an
- * > explicit negative control that reproduces the doc's arithmetic and shows it disagreeing.
+ * Unknown planets and unresolvable attachments are recorded as diagnostics and DROPPED, never
+ * defaulted — the same policy `deriveGalaxyLayout` applies to an unknown route endpoint.
  */
 import type { Command } from 'sc-console/core'
 import type { PlacementGhost } from '../state/setupPlacementStore'
@@ -47,8 +19,8 @@ export interface SetupPlacementGhosts {
   /**
    * Index of the single `attachment: null` candidate (the empty map), or `null` when there is
    * none. Kept separate from `ghosts` because it has NO geometry: the engine centres the first
-   * planet, so there is nothing to draw and nothing for the client to choose — a drop anywhere on
-   * the board submits it (doc 03 §4's empty-map case).
+   * planet, so there is nothing to draw and nothing for the client to choose — a drop anywhere
+   * on the board submits it.
    */
   emptyMapCommandIndex: number | null
   /** Non-fatal problems (a candidate dropped for an unknown planet / unreadable attachment).
@@ -61,16 +33,11 @@ const EMPTY: SetupPlacementGhosts = { ghosts: [], emptyMapCommandIndex: null, di
 /**
  * Derive the drop destinations for one dragged planet.
  *
- * `candidates` is the output of `matchPlacePlanet(...).candidates` — already filtered to the one
- * planet being dragged — and every returned `commandIndex` indexes back into THAT SAME array. The
- * caller must therefore keep the array it passed in (captured once at drag start) and submit
+ * The caller must therefore keep the array it passed in (captured once at drag start) and submit
  * `candidates[commandIndex]` unchanged.
  *
- * Two candidates can legitimately produce the same `{grid, quarterTurns}` — two different placed
- * planets can offer the same free cell from opposite sides. Both ghosts are emitted (each stands
- * for a genuinely different server-offered command); they render on top of one another and the
- * nearest-target search picks one. Harmless: both place the same planet in the same cell at the
- * same rotation, which is the only thing the player can see.
+ * Harmless: both place the same planet in the same cell at the same rotation, which is the only
+ * thing the player can see.
  */
 export function deriveSetupPlacementGhosts(
   candidates: readonly Command[],
@@ -120,8 +87,7 @@ export function deriveSetupPlacementGhosts(
       continue
     }
 
-    // BOTH printed (tile-local). `placeNeighbour` rotates the first into the world frame itself —
-    // see this module's header before adding a `rotateDirection` here.
+    // BOTH printed (tile-local).
     const existingPrintedDir = SIDE_TO_DIR[sides.existingPrintedSide]
     const newPrintedDir = SIDE_TO_DIR[sides.newPrintedSide]
 

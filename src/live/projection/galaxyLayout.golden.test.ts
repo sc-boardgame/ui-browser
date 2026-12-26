@@ -7,9 +7,9 @@ import { deriveGalaxyLayout, rotateDirection, oppositeDirection } from './galaxy
 import { engineToUiPlanetId } from './planetIdMap'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 
-// The spike's permanent exit criterion (docs 01 §1.2 / §1.7): a full real-Setup galaxy lays out
-// collision-free and fully placed, every route mutually adjacent + facing, stubs == dangling
-// connectors. See __fixtures__/galaxySetup.json's `_provenance` for how it was recorded.
+// The spike's permanent exit criterion: a full real-Setup galaxy lays out collision-free and
+// fully placed, every route mutually adjacent + facing, stubs == dangling connectors. See
+// __fixtures__/galaxySetup.json's `_provenance` for how it was recorded.
 interface GoldenFixture {
   placedPlanetIds: string[]
   routes: NavigationRoute[]
@@ -100,7 +100,9 @@ describe('galaxyLayout golden — real recorded 12-planet Setup', () => {
       const expectedSnap = `zaxis-${majorUi}-${SIDE_TO_DIR[r.majorEnd.side]}`
       expect(layout.uiRouteByRouteId.get(r.id)).toBe(expectedSnap)
       expect(layout.routeIdByUiRoute.get(expectedSnap)).toBe(r.id)
-      expect(layout.routeIdByUiRoute.get(`zaxis-${minorUi}-${SIDE_TO_DIR[r.minorEnd.side]}`)).toBe(r.id)
+      expect(layout.routeIdByUiRoute.get(`zaxis-${minorUi}-${SIDE_TO_DIR[r.minorEnd.side]}`)).toBe(
+        r.id,
+      )
     }
   })
 

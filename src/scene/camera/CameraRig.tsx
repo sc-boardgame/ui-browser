@@ -1,15 +1,8 @@
 /**
  * Fixed-TILT perspective camera (no OrbitControls). The tilt (`CAMERA_TILT_DEG`) and dolly
  * distance behavior never change; azimuth (compass direction) IS user-controllable via the
- * controller's `rotateBy`/`resetView` (right-drag, `usePanZoom`, doc 08) — see
- * `cameraController.ts`'s header for the full contract. The controller
- * (createCameraController) owns the look-at target, dolly distance, and azimuth in refs;
- * this component just wires the live camera into the controller and drives it once per
- * frame in useFrame — no setState per frame (doc 02 §2).
- *
- * A pending planet-click focus (uiStore.focusTarget) is handed to the controller here
- * and eased on the ground plane; we clear it from the store once consumed so a repeat
- * click on the same planet re-triggers.
+ * controller's `rotateBy`/`resetView` — see `cameraController.ts`'s header for the full
+ * contract.
  */
 import { useEffect } from 'react'
 import type * as THREE from 'three'

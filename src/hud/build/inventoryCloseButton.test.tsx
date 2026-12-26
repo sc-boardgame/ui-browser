@@ -5,19 +5,9 @@
  * Maintainer: *"remove the cross close buttons on the resource menu and the staging area - there
  * should be only one close button for the entire inventory (all 3 panels)"*.
  *
- * The three panels are three separate `<Modal>` portals from two different mount points — Inventory
- * and Staging from `BuildOverlay.tsx`, Resources from `hud/bottom/ResourceModalHost.tsx` — tiled
- * into one surface by `buildLayout.ts`. Nothing in either file's own tests could see the total,
- * which is precisely the number the ask is about, so this file renders both mount points together
- * (the way `hud/bottom/BottomHud.tsx` mounts them) and counts what the player would actually see.
- *
  * It counts `.hud-modal__close` across the whole POP LAYER rather than per panel, deliberately:
- * every `<Modal>` portals into that one node, so a fourth panel added later with a `×` of its own
- * shows up here without this file being told about it.
- *
- * `@react-three/fiber` is stubbed the way every sibling render test in this directory stubs it —
- * the panels host 3D model tiles and jsdom has no WebGL context. Nothing asserted here is inside a
- * canvas.
+ * every `<Modal>` portals into that one node, so a fourth panel added later with a `×` of its
+ * own shows up here without this file being told about it.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -98,8 +88,7 @@ describe('the build inventory — three panels, one ×', () => {
   })
 
   it('the surviving × belongs to the Inventory panel', () => {
-    // Not merely "one of them kept it": the ask names the inventory, and the Inventory panel is the
-    // one the overlay is titled for. `.build-modal` is `BuildingModal`'s own root.
+    // `.build-modal` is `BuildingModal`'s own root.
     render()
     act(() => {
       useBuildStore.getState().openOverlay()

@@ -1,31 +1,6 @@
 /**
  * screenTabsWheel — turns a vertical mouse wheel into horizontal panning for the Overview
  * sub-tab strip (`.console-tabs`, ScreenView.css).
- *
- * ── Why this exists ─────────────────────────────────────────────────────────────────────────
- * The strip is `flex-wrap: nowrap` + `overflow-x: auto` (a maintainer ruling: the tabs must sit
- * next to each other and scroll, not collapse onto a second row). That change was made for, and
- * verified on, a phone — where `touch-action: pan-x` makes it scroll by finger. On desktop the
- * same strip had no way to scroll at all:
- *
- *   - measured, not assumed: the ten labels need **597px** of content width, and the desktop
- *     panel caps at 480px (`--console-panel-w`, index.css) — so 117px hangs off the right edge;
- *   - `scrollbar-width: none` and the `::-webkit-scrollbar { display: none }` rule hide the one
- *     affordance a mouse user has (they were added because a horizontal scrollbar is taller than
- *     the ~20px strip it would sit in);
- *   - a wheel's `deltaY` does not scroll a horizontally-overflowing box, so spinning the wheel
- *     over the strip does nothing.
- *
- * The reported symptom — "overflowing to the right and not scrollable" — is exactly that
- * combination. `ScreenView.css` now also shows a slim scrollbar on fine-pointer devices so the
- * overflow is *visible*; this module makes the wheel actually move it.
- *
- * ── Why a pure function ─────────────────────────────────────────────────────────────────────
- * Scroll geometry is layout, and jsdom has no layout engine — `scrollWidth`/`clientWidth` are
- * always 0 there, so a rendered test could never exercise the interesting branches. Keeping the
- * arithmetic here, over a plain readonly geometry record, makes every branch (no overflow, both
- * edges, a horizontal-dominant trackpad swipe) testable without a browser. `ScreenTabs` supplies
- * the real element's numbers.
  */
 
 /** The scroll geometry this needs from the strip — the three numbers, nothing else. */
@@ -49,10 +24,7 @@ export interface WheelPan {
 /**
  * Maps one wheel event onto the strip's horizontal scroll position.
  *
- * A **horizontal-dominant** wheel (`|deltaX| > |deltaY|` — a trackpad two-finger swipe, or a
- * tilt wheel) is left entirely alone: the browser already scrolls an `overflow-x` box natively
- * for those, and translating them here would double the movement. Only the vertical axis, which
- * the browser would otherwise waste on this box, is borrowed.
+ * Only the vertical axis, which the browser would otherwise waste on this box, is borrowed.
  */
 export function wheelToHorizontalScroll(
   { scrollLeft, scrollWidth, clientWidth }: TabStripGeometry,

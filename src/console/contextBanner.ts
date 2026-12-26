@@ -13,16 +13,8 @@ function planetName(catalog: CatalogIndex | undefined, id: string): string {
 
 /**
  * `BattleFrame`'s own banner, split out because M9 gave it real sub-state to surface: `pending`
- * (the one `PendingBattleDecision` a battle can be paused on — Step 7's four concurrent facets, or
- * Step 9's retreat) and `triggeredSplash` (Step 8's accumulated splash-casualty queue). Mirrors
- * `ui-console`'s own `tui/doMenu.ts` banner for the same frame — presentation only, no rule logic.
- *
- * Iteration 5 (doc 05 §4): `mustPlayCardsFirstFaceUp` (M11.1, an Event card constraining a side to
- * reveal combat cards face-up) and `pendingAdaptiveDraw` (M11.2, Adaptive Strategy's two-candidate
- * draw awaiting `ChooseAdaptiveStrategyCard`) are appended as extra facets alongside whatever the
- * step/pending banner above already says — both are independent of `pending`/`step`, so they're
- * additive rather than another branch of the same switch. Both default to `null` in every existing
- * fixture, so this is purely additive: none of the pre-iteration-5 `battleBanner` tests change.
+ * (the one `PendingBattleDecision` a battle can be paused on — Step 7's four concurrent facets,
+ * or Step 9's retreat) and `triggeredSplash` (Step 8's accumulated splash-casualty queue).
  */
 export function battleBanner(frame: BattleFrame, catalog: CatalogIndex | undefined): string {
   const base = `Battle on ${planetName(catalog, frame.planet)} area ${frame.areaIndex} — step ${frame.step}${frame.awaiting ? ` (${frame.awaiting} to act)` : ''}`
@@ -30,7 +22,8 @@ export function battleBanner(frame: BattleFrame, catalog: CatalogIndex | undefin
   if (!frame.pending) {
     if (frame.step === 'RESOLVE_SPLASH_DAMAGE' && frame.triggeredSplash.length > 0)
       body = `${base} — ${frame.triggeredSplash.length} splash casualty/casualties owed`
-    else if (frame.step === 'START_OF_BATTLE_ABILITIES') body = `${base} — use a start-of-battle ability or pass`
+    else if (frame.step === 'START_OF_BATTLE_ABILITIES')
+      body = `${base} — use a start-of-battle ability or pass`
     else body = base
   } else if (frame.pending['@kind'] === 'Retreat') {
     body = `${base} — ${frame.pending.side} owes a retreat of ${frame.pending.requiredCount} unit(s)`
@@ -42,11 +35,15 @@ export function battleBanner(frame: BattleFrame, catalog: CatalogIndex | undefin
     if (p.awaitingCancelReplacement.length > 0)
       facets.push(`Cancel replacement from ${p.awaitingCancelReplacement.join(', ')}`)
     if (p.awaitingCloakWithdrawal.length > 0)
-      facets.push(`cloak withdrawal decision from ${p.awaitingCloakWithdrawal.map((e) => e.key).join(', ')}`)
+      facets.push(
+        `cloak withdrawal decision from ${p.awaitingCloakWithdrawal.map((e) => e.key).join(', ')}`,
+      )
     // Engine `315ff9c` (the Step 7 pipeline refactor) collapsed the one-field-per-keyword pauses
     // into a single `AbilityPause` slot; `labelAbilityPause` names the keyword that parked us.
     if (p.awaitingAbilityChoice != null)
-      facets.push(`${labelAbilityPause(p.awaitingAbilityChoice.kind)} from ${p.awaitingAbilityChoice.side}`)
+      facets.push(
+        `${labelAbilityPause(p.awaitingAbilityChoice.kind)} from ${p.awaitingAbilityChoice.side}`,
+      )
     if (p.awaitingRechargeChoice != null)
       facets.push(`Recharge decision from ${p.awaitingRechargeChoice}`)
     body =
@@ -77,34 +74,31 @@ export function contextBanner(view: PlayerView, catalog: CatalogIndex | undefine
         return `Setup — z-axis route placement (${frame.pendingZAxisRoutePlacement.join(', ')} to act)`
       return `Setup — step ${frame.step}`
     case 'PlanningFrame': {
-      // M11.6 (iteration 5, doc 05 §4): the Preemptive/Unexpected Action rosters are pending
-      // DECISIONS from specific players, worth naming the same way `awaiting`/`pending` name one
-      // on a BattleFrame — additive, the plain "place an order" banner is unchanged when both are
-      // empty (the pre-iteration-5 case).
       const extras: string[] = []
       if (frame.pendingPreemptiveActionChoices.length > 0)
-        extras.push(`Preemptive Action choice owed from ${frame.pendingPreemptiveActionChoices.join(', ')}`)
+        extras.push(
+          `Preemptive Action choice owed from ${frame.pendingPreemptiveActionChoices.join(', ')}`,
+        )
       if (frame.pendingUnexpectedActionChoices.length > 0)
-        extras.push(`Unexpected Action choice owed from ${frame.pendingUnexpectedActionChoices.join(', ')}`)
+        extras.push(
+          `Unexpected Action choice owed from ${frame.pendingUnexpectedActionChoices.join(', ')}`,
+        )
       // BW10.13 (Khala Devotee): the last end-of-Planning pause, after every placement — mirrors
       // ui-console 8b26927's `tui/doMenu.ts` banner. `?.` because an older server's frame doesn't
       // carry the field.
       if (frame.pendingOrderStackRotationChoices?.length > 0)
-        extras.push(`order-stack rotation owed from ${frame.pendingOrderStackRotationChoices.join(', ')} (Khala Devotee)`)
-      return extras.length > 0 ? `Planning — place an order — ${extras.join('; ')}` : 'Planning — place an order'
+        extras.push(
+          `order-stack rotation owed from ${frame.pendingOrderStackRotationChoices.join(', ')} (Khala Devotee)`,
+        )
+      return extras.length > 0
+        ? `Planning — place an order — ${extras.join('; ')}`
+        : 'Planning — place an order'
     }
     case 'ExecutionFrame':
       return frame.revealed
         ? `Order revealed: ${labelOrder(frame.revealed)} — execute it or take an event card`
         : 'Your execution turn — reveal an order first'
     case 'BuildFrame': {
-      // sc-boardgame/ui-browser#9: name a SPECIAL Build order and whether its one-resource
-      // `SPO-BG-060` discount is still available — additive only (an ordinary, non-special order's
-      // banner is byte-identical to before this fix): `frame.order.special` and
-      // `frame.specialDiscountUsed` are both already on the wire `BuildFrame` (M10.4), just never
-      // surfaced here.
-      // BW10.11 (Make Do With Little): the once-per-order free worker/transport, noted only once
-      // spent — additive, so every pre-BW10.11 banner is byte-identical.
       const free = frame.freeBuildUsed ? ' · free build used' : ''
       const base = `Build order on ${planetName(catalog, frame.planet)} — step ${frame.step} (built ${frame.unitsBuilt})${free} · pass advances`
       if (!frame.order.special) return base
@@ -124,9 +118,6 @@ export function contextBanner(view: PlayerView, catalog: CatalogIndex | undefine
     case 'BattleFrame':
       return battleBanner(frame, catalog)
     case 'RegroupingFrame': {
-      // M11.2/M11.6 (iteration 5, doc 05 §4): `pendingStrategyChoices`/`owesDiscard` are seating-
-      // order rosters of players a decision is still owed from — named the same way the Planning
-      // rosters above are.
       const base = `Regrouping — step ${frame.step}`
       const extras: string[] = []
       if (frame.pendingStrategyChoices.length > 0)
@@ -137,7 +128,9 @@ export function contextBanner(view: PlayerView, catalog: CatalogIndex | undefine
       // to a second Leadership roster — mirrors ui-console 8b26927's `tui/doMenu.ts` banner. `?.`
       // because an older server's frame doesn't carry these fields.
       if (frame.pendingLeadershipCardResolutions?.length > 0)
-        extras.push(`Leadership card resolution owed from ${frame.pendingLeadershipCardResolutions.join(', ')}`)
+        extras.push(
+          `Leadership card resolution owed from ${frame.pendingLeadershipCardResolutions.join(', ')}`,
+        )
       if (frame.pendingFreeUnitPlacement)
         extras.push(
           `${frame.pendingFreeUnitPlacement.remaining} free unit(s) owed from ${frame.pendingFreeUnitPlacement.player}`,

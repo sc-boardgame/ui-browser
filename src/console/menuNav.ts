@@ -1,18 +1,11 @@
 /**
- * menuNav — the PURE navigation state machine for the console command drill-down (hookup Phase 2,
- * Stream D — see docs/agents/tasks/hookup1-plan/hookup1-phase2/04-command-menu-and-editors.md
- * §4.1). This is the React re-expression of the terminal's `doMenu.ts` stack, extracted as a pure
- * reducer so it can be unit-tested without a DOM (the ui-browser convention: pure module + test
- * over a component test).
+ * menuNav — the PURE navigation state machine for the console command drill-down. This is the
+ * React re-expression of the terminal's `doMenu.ts` stack, extracted as a pure reducer so it can
+ * be unit-tested without a DOM (the ui-browser convention: pure module + test over a component
+ * test).
  *
- * The reducer knows nothing about the session, the catalog, or how a tree is built — the component
- * builds `buildMenuTree(commands, labelCtx)` (impure: needs the live catalog/routes) and hands the
- * resulting `MenuNode[]` root in via `open`/`rebuild`. Navigation state (`levels`/`path`) is held
- * here and MUST stay component-local — it is never added to `consoleStore` (Stream B's frozen shape).
- *
- * `MenuNode.children()` is a LAZY thunk; this reducer only ever calls it on an explicit `push`
- * (entering a group) or while re-walking a preserved path on `rebuild` — never a pre-walk of the
- * whole tree (huge legal spaces must not materialize unvisited branches).
+ * Navigation state (`levels`/`path`) is held here and MUST stay component-local — it is never
+ * added to `consoleStore`.
  */
 import { COMMAND_SPECS } from 'sc-console/core'
 import type { Command, EditableAspect, MenuNode } from 'sc-console/core'
@@ -113,15 +106,7 @@ export function menuReducer(state: MenuState, action: MenuAction): MenuState {
   }
 }
 
-/**
- * Whether a live active-seat change must force an OPEN menu to rebuild for the new seat. The menu's
- * legal-command set is per-seat-redacted, but `DoMenu` otherwise only re-fetches when
- * `consoleStore.lastSeq` advances — and a seat switch does NOT change `lastSeq` (both seats sit at
- * the same global seq), so without this the Actions tab keeps showing the PREVIOUS seat's commands.
- * Returns true only when a menu is actually open (any screen past the idle open-button) and the seat
- * genuinely changed to a real seat; on the idle button nothing is shown yet, so the next open fetches
- * fresh. Applies to both a manual `switchSeat` and a hotseat auto-switch (both change `activeSeat`).
- */
+/** Whether a live active-seat change must force an OPEN menu to rebuild for the new seat. */
 export function seatChangeForcesMenuRebuild(
   previousSeat: string | null,
   nextSeat: string | null,

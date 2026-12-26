@@ -1,2 +1,9 @@
 dist
 node_modules
+public
+public-derived
+docs
+deploy
+.github
+.gitea
+*.md

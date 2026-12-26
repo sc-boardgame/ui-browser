@@ -1,26 +1,9 @@
-/**
- * Hand-authored compact wire `PlayerView` + `CatalogIndex` fixture for the projection tests
- * (hookup Phase 3, Stream A, doc 01 §1.7). Exercises every §1.3–1.6 rule on real base-game
- * planet ids so the projected shapes can be asserted field-by-field:
- *
- *  - viewer = 'raynor' (RAYNOR/terran); opponent 'kerrigan' (KERRIGAN/zerg) with a REDACTED
- *    (emptied) hand/deck per api-reference §7 — never populate a non-owner's hidden lists.
- *  - three placed planets (tarsonis / bhekar_ro / vyctor_v) forming a clean route chain (zero
- *    layout diagnostics) plus one held-in-hand planet (abaddon) that must be EXCLUDED.
- *  - units grouped by (area, controller, TYPE); a two-member same-type group proves stable
- *    ordering, and a second type (firebat) sharing raynor's area 0 on tarsonis proves distinct
- *    unit types split into separate groups (each carrying its own `unitDefId`).
- *  - orders (both kinds hidden → 'unknown'), a base, a transport on a route.
- *  - resource cards: MINERAL→crystal, GAS→gas, a missing-art card (blank fallback), a
- *    snake_case→squashed planet id (bhekar_ro→bhekarro), a not-owned-by-me card (excluded).
- *  - worker assignments: an area-tied card + two PERMANENT (default-header) entries.
- *  - event cards: InPlayArea(me) included in `eventCardsInPlay`; InCommonPlayArea included, but
- *    in the SEPARATE `eventCardsInCommonPlay` field (iteration 12, M6, R-B — split out of
- *    `eventCardsInPlay` so a common card renders in exactly one place, H8); Discarded /
- *    other-player InPlayArea excluded from both; an event id (5) that COLLIDES with a combat
- *    CardId (5) — proves the namespacing offset.
- */
-import { BASE_RULESET_EXECUTION, BASE_RULESET_PLAYER, BASE_RULESET_STATE } from '../../../engine/__fixtures__/baseRuleset.js'
+/** Hand-authored compact wire `PlayerView` + `CatalogIndex` fixture for the projection tests. */
+import {
+  BASE_RULESET_EXECUTION,
+  BASE_RULESET_PLAYER,
+  BASE_RULESET_STATE,
+} from '../../../engine/__fixtures__/baseRuleset.js'
 import { CatalogIndex } from 'sc-console/core'
 import type {
   CatalogJson,
@@ -103,8 +86,18 @@ export function sampleWireView(): PlayerView {
 
   // Clean chain: tarsonis --D/U-- bhekar_ro --D/R-- vyctor_v (derives with zero diagnostics).
   const routes: NavigationRoute[] = [
-    { '@kind': 'NormalRoute', id: 0, a: { planet: 'tarsonis', side: 'SOUTH' }, b: { planet: 'bhekar_ro', side: 'NORTH' } },
-    { '@kind': 'NormalRoute', id: 1, a: { planet: 'bhekar_ro', side: 'SOUTH' }, b: { planet: 'vyctor_v', side: 'EAST' } },
+    {
+      '@kind': 'NormalRoute',
+      id: 0,
+      a: { planet: 'tarsonis', side: 'SOUTH' },
+      b: { planet: 'bhekar_ro', side: 'NORTH' },
+    },
+    {
+      '@kind': 'NormalRoute',
+      id: 1,
+      a: { planet: 'bhekar_ro', side: 'SOUTH' },
+      b: { planet: 'vyctor_v', side: 'EAST' },
+    },
   ]
 
   const units: Unit[] = [
@@ -116,8 +109,15 @@ export function sampleWireView(): PlayerView {
     unitAt({ owner: 'kerrigan', type: 'zerg_zergling', index: 1 }, 'tarsonis', 1),
   ]
 
-  const bases = [entry({ owner: 'raynor', index: 0 }, { id: { owner: 'raynor', index: 0 }, planet: 'tarsonis', areaIndex: 0 })]
-  const transports = [entry({ owner: 'raynor', index: 0 }, { id: { owner: 'raynor', index: 0 }, route: 0 })]
+  const bases = [
+    entry(
+      { owner: 'raynor', index: 0 },
+      { id: { owner: 'raynor', index: 0 }, planet: 'tarsonis', areaIndex: 0 },
+    ),
+  ]
+  const transports = [
+    entry({ owner: 'raynor', index: 0 }, { id: { owner: 'raynor', index: 0 }, route: 0 }),
+  ]
 
   const resourceCards: ResourceCard[] = [
     { id: { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }, owner: 'raynor' }, // crystal, art present, 2 workers
@@ -132,7 +132,9 @@ export function sampleWireView(): PlayerView {
       round: 2,
       firstPlayer: 'raynor',
       turnOrder: ['raynor', 'kerrigan'],
-      stack: [{ '@kind': 'ExecutionFrame', current: 'raynor', revealed: null, ...BASE_RULESET_EXECUTION }],
+      stack: [
+        { '@kind': 'ExecutionFrame', current: 'raynor', revealed: null, ...BASE_RULESET_EXECUTION },
+      ],
     },
     rng: null,
     ruleset: { broodWar: false, variants: [] },
@@ -201,11 +203,8 @@ export function sampleCatalog(): CatalogIndex {
         abilities: [],
         availability: 'BOTH',
       },
-      // A real combat-card printed name (RAYNOR/jimraynor's own ordinal-1 design) — proves
-      // projectCatalog resolves `art` via the factionCardPool -> leader -> cardArtManifest chain
-      // (Bug B, live-testing fix). Deliberately a DIFFERENT id (30) than the "Assault"/"Backup"
-      // stand-ins above, which keep their placeholder-art (id-only, non-matching printed name)
-      // coverage untouched.
+      // Deliberately a DIFFERENT id (30) than the "Assault"/"Backup" stand-ins above, which keep
+      // their placeholder-art (id-only, non-matching printed name) coverage untouched.
       {
         kind: 'Standard',
         id: 30,
@@ -231,12 +230,10 @@ export function sampleCatalog(): CatalogIndex {
         cardText: '',
         availability: 'BOTH',
       },
-      // Iteration 6, Stream U2 (doc 13 §4 / doc 12 §3.3): two REAL tech-required-unit-unlock
-      // designs. Zerg Guardian and Protoss Archon have NO unlocking BUILDING at all
-      // (`BLG-BG-070`/`080`) — a technology's `PermanentPlayAreaEffect.unlock` is the ONLY way
-      // either is ever buildable, mirroring `ConstructionQuery.technologyUnlockFor`. `id 31`
-      // ('Bunker', above) is a `PermanentPlayAreaEffect` tech WITHOUT a unit unlock — the negative
-      // case proving not every `PermanentPlayAreaEffect` grants a build permission.
+      // two REAL tech-required-unit-unlock designs. Zerg Guardian and Protoss Archon have NO
+      // unlocking BUILDING at all (`BLG-BG-070`/`080`) — a technology's
+      // `PermanentPlayAreaEffect.unlock` is the ONLY way either is ever buildable, mirroring
+      // `ConstructionQuery.technologyUnlockFor`.
       {
         kind: 'TechnologyCard',
         id: 40,
@@ -263,7 +260,12 @@ export function sampleCatalog(): CatalogIndex {
         cost: { mineral: 2, gas: 2 },
         outcome: {
           kind: 'PermanentPlayAreaEffect',
-          unlock: { unit: 'zerg_guardian', cost: { mineral: 0, gas: 0 }, destroys: 'zerg_mutalisk', destroyCount: 1 },
+          unlock: {
+            unit: 'zerg_guardian',
+            cost: { mineral: 0, gas: 0 },
+            destroys: 'zerg_mutalisk',
+            destroyCount: 1,
+          },
         },
         cardText: '',
         availability: 'BOTH',
@@ -296,9 +298,29 @@ export function sampleCatalog(): CatalogIndex {
       { type: 'GAS', capacity: 2 }, // index 1 → gas
     ],
     eventCards: [
-      // 'Aggressive Strategy' is one of the 8 Strategy designs (M11.2) → strategy: true.
-      { id: 5, printedName: 'Aggressive Strategy', kind: 'NORMAL', stage: 'I', keepInPlayArea: true, cardText: '', abilities: [], strategy: true, effects: [] },
-      { id: 20, printedName: 'Air Support', kind: 'NORMAL', stage: 'II', keepInPlayArea: false, cardText: '', abilities: [], strategy: false, effects: [] },
+      // 'Aggressive Strategy' is one of the 8 Strategy designs → strategy: true.
+      {
+        id: 5,
+        printedName: 'Aggressive Strategy',
+        kind: 'NORMAL',
+        stage: 'I',
+        keepInPlayArea: true,
+        cardText: '',
+        abilities: [],
+        strategy: true,
+        effects: [],
+      },
+      {
+        id: 20,
+        printedName: 'Air Support',
+        kind: 'NORMAL',
+        stage: 'II',
+        keepInPlayArea: false,
+        cardText: '',
+        abilities: [],
+        strategy: false,
+        effects: [],
+      },
     ],
     ordersPerRound: 0,
     // RAYNOR's pool: the real combat card (id 30) then a technology card (id 31) — mirrors
@@ -321,7 +343,12 @@ export function sampleCatalog(): CatalogIndex {
   return new CatalogIndex(raw)
 }
 
-function unit(id: string, race: 'TERRAN' | 'ZERG' | 'PROTOSS', printedName: string, assist: boolean = false): CatalogJson['units'][number] {
+function unit(
+  id: string,
+  race: 'TERRAN' | 'ZERG' | 'PROTOSS',
+  printedName: string,
+  assist: boolean = false,
+): CatalogJson['units'][number] {
   return {
     id,
     race,
@@ -360,7 +387,10 @@ function planet(
 }
 
 /** One Faction Sheet row — the shape that replaced the per-faction/per-race top-level tables. */
-function factionSheet(id: 'RAYNOR' | 'MENGSK', moduleSpaceLimit: number): CatalogJson['factionSheets'][number] {
+function factionSheet(
+  id: 'RAYNOR' | 'MENGSK',
+  moduleSpaceLimit: number,
+): CatalogJson['factionSheets'][number] {
   return {
     id,
     normalOrderTokenCounts: [],

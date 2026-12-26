@@ -38,41 +38,26 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  /* --- ui scale (Iteration 13, M1, docs/agents/tasks/iteration13/03-scaling-and-fit.md §2) ---
-     One global scale factor that makes every panel proportionally smaller on a small viewport,
-     never a different layout (the iteration's "one rule"). `1` is the STATIC default so a
-     non-app context that pulls in this stylesheet (or the very first paint, before any script
-     runs) is the desktop layout — same discipline as `--faction-accent`'s default just below.
-     The REAL value is set twice, in order: (1) a synchronous inline script in index.html's
-     <head>, before first paint and before any module loads (2) `src/hud/UiScale.tsx`'s
-     render-nothing effect, on every subsequent resize/orientation change. `src/state/uiScale.ts`
-     is the pure source of truth (`computeUiScale`); index.html's script is a deliberate,
-     pinned duplicate of it (see that file's comment + `state/uiScale.test.ts`). NEVER read by
-     desktop at >=1280x720 for anything but `1` — see hazard H8, docs/agents/tasks/iteration13/
-     04-milestones.md §5. */
+  /* ui scale --- One global scale factor that makes every panel proportionally smaller on a
+     small viewport, never a different layout. `1` is the STATIC default so a non-app context
+     that pulls in this stylesheet (or the very first paint, before any script runs) is the
+     desktop layout — same discipline as `--faction-accent`'s default just below. */
   --ui-scale: 1;
   /* Geometry may halve; an 11px label may not become 5.5px. Text that IS scaled multiplies by
-     THIS token, never `--ui-scale` directly (doc 03 §2.3). Most text in this app is already at
-     its floor and is left unscaled entirely — this token exists so the decision is expressible
-     where it is needed, not because every rule needs it. */
+     THIS token, never `--ui-scale` directly. Most text in this app is already at its floor and
+     is left unscaled entirely — this token exists so the decision is expressible where it is
+     needed, not because every rule needs it. */
   --ui-font-scale: max(0.85, var(--ui-scale));
 
-  /* --- safe-area insets (Iteration 13, M1, docs/.../02-platform-foundations.md §1.3) --- `0px`
-     on any device without a notch/home-indicator (desktop included — byte-identical there),
-     real values on a notched phone once index.html's `viewport-fit=cover` is present. Consumed
-     ADDITIVELY by the edge-anchored surfaces so nothing is redesigned, only pushed clear of the
-     hardware cutout. */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
 
-  /* --- layout (see docs/agents/tasks/implementation-init/03-layout-system.md §1) ---
-     Iteration 13, M1: every FIXED px term is scaled by `--ui-scale`; the proportional (`vw`/`vh`)
-     terms are left untouched — that split is the whole retune (doc 03 §2.4). At `--ui-scale: 1`
-     (desktop, >=1280x720) every `calc(Npx * 1)` resolves to exactly `Npx`, so nothing on desktop
-     moves by a pixel (hazard H8). `--bottom-h`/`--topbar-h` keep their `vh` term as `vh`, NOT
-     `dvh` — see the `#app-root` comment below for why (hazard H6). */
+  /* layout --: every FIXED px term is scaled by `--ui-scale`; the proportional (`vw`/`vh`) terms
+     are left untouched — that split is the whole retune. At `--ui-scale: 1` (desktop,
+     >=1280x720) every `calc(Npx * 1)` resolves to exactly `Npx`, so nothing on desktop moves by
+     a pixel. */
   /* The opponents' cards on the left. A phone uses --rail-w-phone below. */
   --rail-w: clamp(224px, 17vw, 264px);
   /* A player card's height. Fixed, not a share of its width: the type inside has a readable floor,
@@ -82,18 +67,10 @@
   /* The rail on a phone (applied by the media block at the bottom of this file). Wide enough for a
      name and five stats at 12px, narrow enough to leave the map more than two thirds. */
   --rail-w-phone: clamp(156px, 23vw, 196px);
-  /* Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §2.2): this token's
-     DECLARATION is unchanged — same clamp, same value, at every viewport — but what it documents
-     is not. It used to be the height of an opaque bar. There is no bar any more: nothing draws a
-     background at this height, and no HUD element is clipped to it — the floating card clusters
-     deliberately overflow past the bottom edge. `--bottom-h` is now a reserve: the height of the
-     screen band at the bottom that the floating HUD occupies, i.e. the answer to "how far up from
-     the bottom edge is the map effectively covered". Five subsystems still ask exactly that
-     question and are untouched by this rename — `scene/camera/cameraController.ts`'s
-     `insetAdjustedTarget`, `--hud-safe-bottom` below, `hud/build/buildLayout.ts`'s
-     `bottomBarHeightPx`, `live/hud/CommandsArea.css`, `hud/setup/SetupRotateButtons.css` — only
-     `hud/PlayBoundary.css`'s frame (the one consumer that really was asking "where does the chrome
-     stop?") moves to clear just `--safe-bottom` + `--hud-gap` instead. */
+  /* this token's DECLARATION is unchanged — same clamp, same value, at every viewport — but what
+     it documents is not. There is no bar any more: nothing draws a background at this height,
+     and no HUD element is clipped to it — the floating card clusters deliberately overflow past
+     the bottom edge. */
   --bottom-h: clamp(calc(120px * var(--ui-scale)), 16.5vh, calc(200px * var(--ui-scale)));
   --topbar-h: clamp(48px, 7.6vh, 68px);
   --hud-gap: calc(8px * var(--ui-scale));
@@ -104,146 +81,45 @@
   /* The rows of cards laid over the map end above the action bar. */
   --card-strip-bottom: calc(var(--hud-safe-bottom) + 76px);
   --card-strip-max-w: 84vw;
-  --event-card-w: calc(min(100dvh - var(--hud-safe-top) - var(--card-strip-bottom), 600px) * 1354 / 2089);
+  --event-card-w: calc(
+    min(100dvh - var(--hud-safe-top) - var(--card-strip-bottom), 600px) * 1354 / 2089
+  );
   --z-canvas: 0;
   --z-hud: 10;
   --z-hud-pop: 40; /* expanded hand, tooltips — also the base for every panel portaled into
     the shared z-hud-pop layer (hud/common/PopLayer.tsx): the Inventory (BuildingModal),
     Staging (StagingModal), and Resources (ResourceModal) panels all sit at this level. */
-  /* [ui-browser: "hovering a card highlights it behind the inventory"] The pop layer is ONE
-     stacking context (PopLayer.css's `.hud-pop-layer`), so every portal that lands inside it —
-     panels AND transient overlays alike — is ranked by these tokens, not by mount/DOM order
-     (fragile: whichever portal happens to commit last would otherwise win). Two tiers ABOVE the
-     panel baseline, both scoped to descendants of `.hud-pop-layer`:
-       --z-pop-raised   : transient, non-blocking overlays that must float OVER the panels —
-                           `<Card>`'s hover/focus/forceEnlarged portal (Card.css
-                           `.hud-card-enlarged`) and the build drag-ghost (BuildOverlay.css
-                           `.build-drag-ghost`). A card highlight is not interaction-blocking, so
-                           it only needs to clear the static panels, not everything above them.
-       --z-pop-blocking : interaction-blocking dialogs that must float over BOTH the panels and
-                           the raised tier — `<ConfirmModal>` (ConfirmModal.css
-                           `.hud-modal--confirm`), since a destructive confirmation must never be
-                           obscured by a merely-hovered card.
-     Both stay comfortably under the live-only overlay layer (LiveHud.css `.live-hud-root`,
-     z-index 60 — the chooser popover + toasts), which sits OUTSIDE the pop layer entirely and
-     must dominate everything above, blocking or not. */
+  /* The pop layer is ONE stacking context (PopLayer.css's `.hud-pop-layer`), so every portal
+     that lands inside it — panels AND transient overlays alike — is ranked by these tokens, not
+     by mount/DOM order (fragile: whichever portal happens to commit last would otherwise win). */
   --z-pop-raised: calc(var(--z-hud-pop) + 5);
   --z-pop-blocking: calc(var(--z-hud-pop) + 10);
 
-  /* ── the escape hatch, above everything ─────────────────────────────────────────────────────
+  /* ── the escape hatch, above everything ──
      Maintainer: *"make sure that the menu (and therefore the console) can always be opened - in
      faction selection as well as in combat ui."*
-
-     The top-bar menu is the ONLY way to the console since its screen-edge tab was removed, so
-     "always" is a literal requirement rather than a preference, and it is not satisfiable by
-     picking a tier per surface. That approach has now failed twice: the old tab needed one bump
-     to clear `FactionPicker` (35) and a second to clear the combat viewport (`--z-pop-raised`),
-     and when the button moved into the menu it was given `--z-pop-raised + 1` (46) — which clears
-     both of those and is STILL covered, because `LiveHud.css`'s `.live-hud-root` is `inset: 0` at
-     60 and sits above it. Chasing the next number is how this recurs a fourth time.
-
-     So the menu gets its own named tier at the top of the HUD, defined FROM the layer it has to
-     clear rather than as a literal: one above the live overlay layer, which is itself the highest
-     thing in the app.
-
-     ⚠ THE TRADE-OFF, stated because it is real: this also puts the menu above `<ConfirmModal>`
-     (`--z-pop-blocking`), so a destructive confirmation no longer covers the hamburger. That is
-     accepted deliberately — the button opens a menu, it does not dismiss the dialog or act on the
-     game, and `ConfirmModal` disables click-away outright so the question stays until answered.
-     The alternative is a menu that is unreachable on some screen, which is the defect being fixed.
-     Note the pre-existing hierarchy already ranks `.live-hud-root` (60) above
-     `--z-pop-blocking` (50), so "the confirm dialog is not the topmost thing" was already true
-     before this token existed. */
+     
+     That is accepted deliberately — the button opens a menu, it does not dismiss the dialog or
+     act on the game, and `ConfirmModal` disables click-away outright so the question stays until
+     answered. */
   --z-menu: 61;
 
-  /* --- bar-aware modal bottom edge (Iteration 6, Stream D, docs .../iteration6/06 §2.2) --- the
-     one shared var every modal that must clear the bottom bar anchors its `bottom` inset to,
-     rather than each guessing its own height: bar height + a small breathing gap, so a future
-     change to `--bottom-h` propagates to every consumer automatically. Consumed by
-     `hud/build/buildLayout.ts`'s `BUILDING_PLACEMENT`/`RESOURCE_BUILD_PLACEMENT`/
-     `INVENTORY_PLACEMENT` (as an explicit `bottom` placement field), by this file's own
-     `--modal-h` below (the STANDALONE resource modal, which has no `placement` override at all),
-     and by `live/hud/CommandsArea.css`. Deliberately NOT applied to `STAGING_PLACEMENT` — Stream D
-     leaves the Parking/Staging modal's height and drag band untouched; Stream J (doc 12 §2.2)
-     re-tiles it deliberately, later.
+  /* bar-aware modal bottom edge --- the one shared var every modal that must clear the bottom
+     bar anchors its `bottom` inset to, rather than each guessing its own height: bar height + a
+     small breathing gap, so a future change to `--bottom-h` propagates to every consumer
+     automatically. */
+  --hud-safe-bottom: calc(
+    max(var(--bottom-h), var(--player-card-h) + var(--hud-gap)) + var(--safe-bottom) + 8px
+  );
 
-     Iteration 13, M1 (docs/agents/tasks/iteration13/02-platform-foundations.md §1.3, hazard H10):
-     `+ var(--safe-bottom)` is part of the SAME propagation contract as `--bottom-h` above — this
-     is the ONE line every bar-clearing surface anchors to, specifically so a future safe-area
-     change (like this one) reaches all four consumers named above for free, instead of each
-     needing its own fix. Without this term every one of them cleared the bar but sat under a
-     notched iPhone's home-indicator inset. This does NOT double-count against `TopBar`/
-     `LeftRail`/`PlayBoundary` (`hud/top/TopBar.css`, `hud/left/LeftRail.css`,
-     `hud/PlayBoundary.css`, M6) — none of those three reads `--hud-safe-bottom`/`--hud-safe-top`
-     at all; they add `--safe-top`/`--safe-bottom` directly to `--topbar-h`/`--rail-w`/`--bottom-h`
-     themselves, independently of this token. */
-  --hud-safe-bottom: calc(max(var(--bottom-h), var(--player-card-h) + var(--hud-gap)) + var(--safe-bottom) + 8px);
-
-  /* --- bar-aware modal TOP edge (Iteration 7, Stream B, doc 03 §8) --- the top-edge counterpart
-     of `--hud-safe-bottom` above, same shape: `TopBar`'s own height token + a small breathing gap,
-     so a future change to `--topbar-h` propagates automatically. Doc 03 §8 asks whether the Setup
-     staging area collides with `TopBar` and points at "iteration 6 doc 06's measurements" to
-     reuse — on inspection, doc 06 (Stream D) only fixed the BOTTOM-bar collision (introducing
-     `--hud-safe-bottom`, above) and `buildLayout.ts`'s `STAGING_PLACEMENT` (the build overlay's
-     own centre-top modal) was LEFT at a flat `top: 2.5vh`, which does NOT clear `--topbar-h`
-     (`clamp(40px, 6vh, 56px)` — at common viewport heights `2.5vh` sits inside that band, directly
-     under the centred phase-strip pill). There is no pre-existing top-bar-safe var to reuse
-     verbatim; the reusable THING is the *technique* (anchor to the bar's own height token, not a
-     literal), applied here fresh. Consumed by `hud/setup/SetupStaging.tsx`,
-     `hud/event/EventCardStaging.tsx`, `hud/event/EventCardTray.css` and
-     `hud/event/CommonPlayArea.css` — see each one's own header for the citation/drift note.
-
-     Iteration 13, M1 (doc 02 §1.3, hazard H10): `+ var(--safe-top)` joins the same propagation
-     contract `--hud-safe-bottom` describes above — one line, all four consumers named above get
-     the notch clearance for free. No double-count against `TopBar`/`LeftRail` (M6): neither reads
-     `--hud-safe-top`; both add `--safe-top` directly to their own `--topbar-h`/`--rail-w` geometry
-     instead. */
+  /* bar-aware modal TOP edge --- the top-edge counterpart of `--hud-safe-bottom` above, same
+     shape: `TopBar`'s own height token + a small breathing gap, so a future change to
+     `--topbar-h` propagates automatically. */
   --hud-safe-top: calc(var(--topbar-h) + var(--safe-top) + 8px);
 
-  /* ── the menu button's reserved corner ──────────────────────────────────────────────────────
+  /* ── the menu button's reserved corner ──
      Maintainer: *"The menu button and the 'cross' button (to close eg. inventory or console)
-     sometimes overlap (different scenarios, depending on device, mobile desktop etc). Make this
-     more resilient so these buttons never overlap."*
-
-     ## Why it was "sometimes"
-
-     The hamburger (`hud/top/TopBar.css`'s `.hud-topbar__menu`) is `position: fixed` in the
-     VIEWPORT's top-right at `--z-menu` (61, the top of the app — see that token above). A panel's
-     `×` (`hud/common/Modal.css`'s `.hud-modal__close`) is `position: absolute` in its own PANEL's
-     top-right at `--z-hud-pop` (40). Nothing related the two, so whether they collided fell out of
-     arithmetic neither side could see: the Inventory panel sits at `top: 2.5vh` while the menu
-     rides `--topbar-h`, which is `clamp(…, 6vh, …)` — two different fractions of the viewport that
-     cross over at some sizes and not others. (Worked through: at 1280×720 the `×` lands at
-     x≈1231–1255 / y≈24–48 and the menu at x≈1230–1264 / y≈15–45 — an overlap; the phone override
-     `--build-inventory-top: var(--safe-top)` in `hud/build/BuildOverlay.css` puts them in the same
-     corner outright.) Because the button paints 21 tiers higher, the overlap is always the menu
-     covering the `×`, i.e. the panel's only exit.
-
-     ## The fix: publish the corner, don't re-derive it
-
-     The four tokens below are the menu button's OWN geometry, hoisted out of `TopBar.css` so it is
-     stated once. `TopBar.css` now consumes them rather than declaring literals, so the button and
-     everything that must avoid it can never disagree — the same "derive it FROM the thing you have
-     to clear" shape `--z-menu` above uses for stacking, applied to pixels.
-
-     `--menu-reserve-w` / `--menu-reserve-bottom` are the consumer-facing pair: the width of the
-     screen-right band and the depth of the screen-top band that together bound the button, each
-     already carrying one `--hud-gap` of breathing room, so a consumer clears the button by
-     comparing against these and nothing else. `hud/common/Modal.css` is the consumer, and it is
-     deliberately the only one: putting the rule in the shared `<Modal>` chrome covers every panel
-     that has a `×`, including ones written later, instead of each having to remember.
-
-     The console panel is the one `×` that is NOT a `<Modal>` (`.console-panel__close` is an in-flow
-     item in its own header), and it needs no rule: it opens BELOW the top bar on a desktop, and on a
-     phone — where it goes full-bleed and would reach the corner — `TopBar.css` already hides the
-     menu button outright while it is open. Both halves of that are pinned as arithmetic in
-     `hud/common/menuCornerReserve.test.ts` rather than asserted here, so a future change to either
-     side fails a test instead of quietly invalidating this paragraph.
-
-     ⚠ `--menu-inset` is declared HERE rather than as a bare fallback inside `TopBar.css`'s `right`
-     expression, because `--menu-reserve-w` has to see the phone override too — a custom property
-     set on `.hud-topbar__menu` is invisible to a `:root` token. The phone value lives with the
-     other phone overrides at the bottom of this file. */
+     sometimes overlap (different scenarios, depending on device, mobile desktop etc). */
   --menu-btn-w: 44px;
   --menu-btn-h: 44px;
   --menu-inset: var(--space-2);
@@ -254,187 +130,87 @@
   --menu-reserve-w: calc(var(--menu-btn-right) + var(--menu-btn-w) + var(--hud-gap));
   --menu-reserve-bottom: calc(var(--menu-btn-top) + var(--menu-btn-h) + var(--hud-gap));
 
-  /* --- playfield card sizes (Iteration 2, docs .../iteration2/03-cards-and-hand.md §1)
-     --- documentation/consistency mirror of src/hud/common/cardSizes.ts, which is the
-     runtime source of truth (Card/CardBack's `width` prop is a plain px number, not a
-     CSS length, so these vars aren't read at runtime — keep both in sync by hand).
-     Resource cards (Stream D) are exempt; the hand has its own sizing
-     (handLayout.ts's DEFAULT_HAND_CONFIG.cardWidth). */
+  /* playfield card sizes --- documentation/consistency mirror of src/hud/common/cardSizes.ts,
+     which is the runtime source of truth (Card/CardBack's `width` prop is a plain px number, not
+     a CSS length, so these vars aren't read at runtime — keep both in sync by hand). */
   --card-w-inplay: 72px;
   --card-w-draw-discard: 68px;
 
-  /* --- hand sizing --- DELETED, Iteration 14 M6 (docs .../iteration14/06-milestones.md M6
-     done-when 3, hazard H1). `--hand-card-w` and `--hand-max-fan-w` were "documentation mirrors"
+  /* hand sizing --- DELETED. `--hand-card-w` and `--hand-max-fan-w` were "documentation mirrors"
      of `handLayout.ts`; `--hand-shift-left: 28px` was a static nudge that kept the hovered fan
      off `DrawDiscardPiles`, tuned against an 84px card and a 0.68 hover overlap and wrong at
-     every value this iteration sets. All three are gone rather than retuned: the hand's card
-     width (`bottomCardSizes.ts`'s `handCardWidthPx`), its fan budget (`handLayout.ts`'s
-     `HAND_MAX_WIDTH_VW_FRACTION`) and its clearance from the piles (`handHoverOvershootPx`,
-     applied inline as `.hud-hand`'s `margin-right`) are TS functions of the live viewport, and a
-     CSS custom property duplicating any of them is exactly the mirror hazard H1 names. */
+     every value this iteration sets. */
 
-  /* --- chrome / visual tokens (see .../03-layout-system.md §5) --- */
+  /* chrome / visual tokens --- */
   --chrome-bg: var(--ground-raised);
   --chrome-bg-alt: var(--plate);
   --panel-accent: var(--act);
-  /* --- faction theming (Stream B3, docs .../hookup1/.../faction-theme) --- the LOCAL
-     player's faction color, applied to the frame + active-state chrome so the HUD "fits
-     the faction of the player". Set at runtime on `:root` by `hud/useFactionTheme.ts`;
-     this default (== the old fixed cyan) is only what's visible before that effect first
-     runs, or in any non-app context that pulls in this stylesheet without mounting it. */
+  /* faction theming --- the LOCAL player's faction color, applied to the frame + active-state
+     chrome so the HUD "fits the faction of the player". */
   --faction-accent: var(--panel-accent);
   --radius-sm: 2px;
   --radius-md: 4px;
-  /* Iteration 13, M1: fixed px, scaled like `--rail-w`/`--bottom-h` above. ⚠️ `--space-2` is
-     ALSO mirrored as a bare literal in `hud/build/buildLayout.ts` (`SPACE_2_PX`) — that mirror
-     must read the LIVE scale, not the literal, or the TS band maths silently disagrees with the
-     browser once this resolves to anything but 8px. Hazard H1, owned by M8 —
-     docs/agents/tasks/iteration13/04-milestones.md §5. */
+  /* fixed px, scaled like `--rail-w`/`--bottom-h` above. ⚠️ `--space-2` is ALSO mirrored as a
+     bare literal in `hud/build/buildLayout.ts` (`SPACE_2_PX`) — that mirror must read the LIVE
+     scale, not the literal, or the TS band maths silently disagrees with the browser once this
+     resolves to anything but 8px. */
   --space-1: calc(4px * var(--ui-scale));
   --space-2: calc(8px * var(--ui-scale));
 
-  /* --- reusable modal (Iteration 3, docs .../iteration3/03 §4.1) --- default placement is
-     the resource one: ~25vw wide, anchored far-left / far-top (the `--modal-*` values Modal.css
-     reads; a caller can override per-instance via the `placement` prop). `--modal-h` used to be
-     a flat `80vh`, which cleared the bottom bar with no margin at common viewport heights and
-     overlapped it outright on a short window; it is now bar-aware (Iteration 6, Stream D, docs
-     .../iteration6/06 §2.2/assumption 3) — this is a deliberate behaviour change for every
-     `Modal` with no `placement` override (today, only the standalone resource modal). */
+  /* reusable modal --- default placement is the resource one: ~25vw wide, anchored far-left /
+     far-top (the `--modal-*` values Modal.css reads; a caller can override per-instance via the
+     `placement` prop). */
   --modal-inset: 16px;
-  /* Iteration 13, M10 (docs/agents/tasks/iteration13/03-scaling-and-fit.md §6.1): was a flat
-     `25vw`, no floor at all — 98px at a 393px-wide phone. There is no separate desktop cap here
-     (unlike `--console-panel-w` below, `25vw` was never fixed-capped), so the corrected shape
-     drops that term: `min(92vw, max(<content minimum>, <proportional>))`. The content minimum
-     scales with `--ui-scale` like every other fixed-px geometry token in this file (doc 03 §2.4)
-     so it still shrinks on a small viewport instead of pinning the modal at its full desktop
-     floor. At `--ui-scale: 1` (>=1280x720, hazard H8) `25vw` alone already exceeds the 258px
-     floor, so this resolves BYTE-IDENTICAL to the old `25vw` at every desktop viewport — 480px
-     @1920, 320px @1280. Pinned by `modalWidths.test.ts`. */
+  /* was a flat `25vw`, no floor at all — 98px at a 393px-wide phone. There is no separate
+     desktop cap here, so the corrected shape drops that term: `min(92vw, max(<content minimum>,
+     <proportional>))`.
+     @1920, 320px @1280. */
   --modal-w: min(92vw, max(calc(258px * var(--ui-scale)), 25vw));
-  /* Iteration 13, M10 (doc 02 §1.2's fill-vs-proportion rule, hazard H6): this is a FILL to the
-     true bottom edge (viewport height minus a fixed inset minus the bar-clearance token), not a
-     proportion of the viewport, so it takes `dvh` — exactly the argument `--console-panel-h`
-     above already makes for its own `88dvh` cap. Contrast `--bottom-h`/`--topbar-h` (top of this
-     file), which stay `vh`: those are proportions that double as the drag-hit-test's own
-     projection input, and re-deriving them on every address-bar slide would reproject a drag
-     mid-gesture. A modal's height has no such consumer. */
+  /* this is a FILL to the true bottom edge (viewport height minus a fixed inset minus the
+     bar-clearance token), not a proportion of the viewport, so it takes `dvh` — exactly the
+     argument `--console-panel-h` above already makes for its own `88dvh` cap. */
   --modal-h: calc(100dvh - var(--modal-inset) - var(--hud-safe-bottom));
 
-  /* --- resource accent colors (Iteration 3, 03 §3) --- the crystal (blue) / gas (green)
-     value numbers and the worker (orange) counts, matching resource-overview.png. Numbers
-     reference these instead of inline literals. */
+  /* resource accent colors --- the crystal (blue) / gas (green) value numbers and the worker
+     (orange) counts, matching resource-overview.png. Numbers reference these instead of inline
+     literals. */
   --resource-crystal-accent: #35c7e6;
   --resource-gas-accent: #3fbf5a;
   --worker-count-accent: #f0902a;
 
-  /* --- depletion indicators (sc-boardgame/ui-browser#9) --- an explicit, honest signal of a
-     resource card's raw depletion state, shown in the compact summary panel and the resource
-     detail modal — previously communicated ONLY implicitly by which card-art variant got picked.
-     Amber = partially depleted (a single force mine; the card survives). Red = fully depleted
+  /* Amber = partially depleted (a single force mine; the card survives). Red = fully depleted
      (the second force mine; the card is destroyed) or an outright illegal staged assignment. */
   --depletion-partial-accent: #f0a83a;
   --depletion-full-accent: #e6453a;
 
-  /* --- confirm modal (Iteration 6, docs .../iteration6/09-confirm-modal.md §4) --- the red/
-     dotted border of the reusable destructive-confirmation modal ("red, dotted border,
-     immediately grasping attention" per the brief). Doc 08's (future) entity-hover affordance for
-     a destroyable unit/base/transport is meant to share this SAME red so the two read as one
-     action — see doc 09 §4. */
+  /* confirm modal --- the red/ dotted border of the reusable destructive-confirmation modal
+     ("red, dotted border, immediately grasping attention" per the brief). */
   --confirm-danger: #e6453a;
 
-  /* --- worker icon size (Iteration 3.1 fix pass, items 2/6A) --- the worker-symbol icon
-     read too small everywhere it rendered; both call sites double their previous size here
-     instead of an inline/scattered literal. The compact panel (ResourceSummary.css) and the
-     modal's larger detail tokens (ResourceModal.css) keep their own scale (26px -> 52px,
-     30px -> 60px) since the two contexts render at different overall sizes. */
-  /* [live device defect follow-up, maintainer ruling] Both scale with `--ui-scale` like every other
-     fixed-px geometry token in this file (doc 03 §2.4/§2.5's rule, never actually applied to this
-     pair — see docs/agents/tasks/iteration13/03-scaling-and-fit.md §2.5's own table, which lists
-     this exact row with "scale in CSS, not TS" and was never implemented). At `--ui-scale: 1`
-     (>=1280x720, hazard H8) `calc(52px * 1)`/`calc(60px * 1)` resolve to exactly `52px`/`60px`, so
-     desktop is byte-identical. Below that, the icon shrinks with the bar that holds it instead of
-     staying a fixed 52-60px inside a bar as short as 65.5px (852x393, the worst case) — see
-     `ResourceSummary.css`'s own `.resource-summary__worker-icon` comment for why this was always
-     "allowed to overflow" its (smaller, TS-sized) field at scale 1 and is not meant to any more. */
+  /* worker icon size (.1 fix pass, items 2/6A) --- the worker-symbol icon read too small
+     everywhere it rendered; both call sites double their previous size here instead of an
+     inline/scattered literal. */
+  /* Both scale with `--ui-scale` like every other fixed-px geometry token in this file. */
   --worker-icon-size: calc(52px * var(--ui-scale));
-  /* 30px since the per-leader worker icons: those are trimmed to the token itself, whereas the
-     old shared `markers/special/worker.png` drew its token at under half of a 60px box (a
-     6000x9000 canvas with the art in its middle). 30px keeps the token the size it was. */
+  /* 30px keeps the token the size it was. */
   --worker-icon-size-detail: calc(30px * var(--ui-scale));
 
-  /* Iteration 14, item 3. The bottom HUD's worker row reads at a glance beside two resource
-     cards; it is not the modal's drag target (`--worker-icon-size-detail`, 60px) and it is no
-     longer the badge overlaid on a resource card (`--worker-icon-size`, 52px — still used by
-     `.resource-summary__worker-icon`, unchanged). "Relatively small" is the ask, and 22px is
-     what makes the panel's total height fit `--bottom-h` at 852x393, the tightest viewport —
-     see docs/agents/tasks/iteration14/03-resource-overview.md §5. */
   --worker-icon-size-summary: calc(22px * var(--ui-scale));
 
-  /* --- console panel (hookup Phase 2, Stream C, docs .../hookup1-phase2/03 §3.2) --- the
-     floating top-right "visualization of ui-console" panel: "relatively small" per the prompt,
-     so comfortably narrower/shorter than the reusable Modal's 80vh x 25vw default. Width/height
-     are their own vars (not the --modal-* ones) since this panel's placement/sizing rules are
-     bespoke (persistent, doesn't share Modal's dismissal semantics — see ConsolePanel.tsx). */
-  /* Iteration 13, M10 (docs/agents/tasks/iteration13/03-scaling-and-fit.md §6.1): `min(fixed,
-     proportional)` is a DESKTOP cap only — on a 393px phone the proportional term (34vw = 134px)
-     is the smaller one, so the "cap" silently becomes a floor-less shrink (133px, unusable). The
-     desktop cap (480px) is preserved exactly, so at `--ui-scale: 1` (>=1280x720, hazard H8) this
-     resolves byte-identical to the old value at every desktop viewport, 480px @1920 and 435.2px
-     @1280 — while the content floor gives the phone a real minimum and the trailing `92vw` keeps
-     the whole thing from ever exceeding the viewport. Pinned by `modalWidths.test.ts`.
-
-     ⚠️ [live device defect follow-up, maintainer ruling] This floor is BARE px, DELIBERATELY, and
-     is the one fixed-px geometry term in this file that must NOT be multiplied by `--ui-scale` —
-     unlike `--modal-w`'s floor 50 lines above (`calc(258px * var(--ui-scale))`) and unlike
-     `--console-panel-h`'s floor just below, both of which do scale. Doc 03 §2.4's rule ("every
-     FIXED px term is scaled") assumes the surface's CONTENTS scale with it; the resource modal's
-     do (card widths via `scaledPx`, `--space-*`), the console panel's DO NOT — every font in
-     `console/**` is a fixed 10/11/12px. (The close button and `--console-tabbar-h` were 20px/26px
-     when this paragraph was written; live device defect follow-up #2 — "the header is too big" —
-     tightened both to 18px and a 22px shadow scoped to `.console-panel`, see ConsolePanel.css. The
-     argument above is about the WIDTH floor and is unaffected either way.)
-     Scaling this floor was tried and reverted: at `--ui-scale: 0.5` it gives a 160px panel on a
-     393px phone, and the tab bar alone needs ~208px of min-content (Log 43.6 + Actions 72.4 +
-     Overview 79.6 + gaps/padding), so shrinking the FRAME only clips the CHROME harder. The real
-     fix for a phone-sized panel is that its clipping chrome scrolls — `.console-connect` and
-     `.console-tabbar` now do (see ConnectBar.css/ConsolePanel.css) — not that the frame shrinks
-     below its content minimum. The trailing `92vw` is what protects a narrow device: at 320px
-     wide it binds at 294.4px, floor or no floor, so there is no horizontal overflow there and
-     never was. Pinned, with that reasoning, by `modalWidths.test.ts`. */
+  /* console panel --- the floating top-right "visualization of ui-console" panel: "relatively
+     small" per the prompt, so comfortably narrower/shorter than the reusable Modal's 80vh x 25vw
+     default. */
+  /* `min(fixed, proportional)` caps the panel on desktop; the 320px floor keeps it usable on a phone.
+     The floor is BARE px, DELIBERATELY: the panel's fonts are fixed px, so scaling the floor with
+     `--ui-scale` would only clip its header and tabs. */
   --console-panel-w: min(480px, max(320px, 34vw), 92vw);
-  /* Same inversion, same fix, on the vertical axis — `88dvh` (not `88vh`) for the reason `#app-root`
-     already documents (doc 02 §1.2, hazard H6): a MAX bound on a floating panel's height isn't a
-     mid-drag reprojection surface, so `dvh` here is safe (unlike `--bottom-h`/`--topbar-h`, which
-     stay `vh`).
-
-     [live device defect: "the console is not scrollable and not fully displayed (overflow outside
-     of the screen) on mobile"] TWO things were wrong on this axis, and unlike the width above,
-     both let the panel leave the screen.
-
-     1. The `280px` floor was bare px. Here that floor is a MINIMUM HEIGHT, not a content-width
-        minimum — nothing about the console's fixed-px chrome requires 280px of *height* — so it
-        scales, like `--modal-w`'s floor and unlike `--console-panel-w`'s above. At 740x360
-        (Android landscape) the unscaled floor won the `max()` (280 > 70vh = 252) and put the
-        panel's bottom edge at 305.6px against a bottom bar whose top edge is at 300px: 5.6px of
-        the panel underneath the bar, unreachable, since `#app-root` is `overflow: hidden` by
-        design. Scaled, the floor is 140px there and `70vh` wins the `max()` at 252px.
+  /* Same inversion, same fix, on the vertical axis — `88dvh` (not `88vh`) for the reason
+     `#app-root` already documents: a MAX bound on a floating panel's height isn't a mid-drag
+     reprojection surface, so `dvh` here is safe (unlike `--bottom-h`/`--topbar-h`, which stay
+     `vh`).
+     1. The `280px` floor was bare px.
      2. The remaining three terms are all PROPORTIONS of the viewport — `70vh` is a proportion of
-        the LARGE viewport at that — so none of them knew the bottom bar existed. With a browser
-        address bar showing (`dvh` ~ 0.86 x `vh` on Chrome Android) the panel still crossed the
-        bar: by 13.6px at 360x740 and 28px at 740x360, in PORTRAIT as well as landscape. That is
-        what a real phone shows and a `dvh == vh` calculation never does. The fourth term is the
-        fix, and it is the same shape `--modal-h` below already uses: a FILL from the panel's own
-        top edge (`--topbar-h + --safe-top + --hud-gap`, exactly what `.console-panel` declares as
-        its `top`) down to the bar-clearance line every bar-aware surface in this file anchors to
-        (`--hud-safe-bottom`, which carries `--safe-bottom` for free). It takes `dvh`, not `vh`,
-        for the reason `#app-root` documents — a fill to the true edge is precisely the `dvh` case.
-        With it, the panel's bottom edge clears the bar by >=8px BY CONSTRUCTION at every viewport,
-        address bar or not, rather than by arithmetic that has to be re-checked per device.
-
-     Desktop is untouched (hazard H8): `calc(280px * 1)` IS `280px`, and the new term resolves to
-     540.8px @1280x720 and 829.8px @1920x1080 — both far above the 504/620 the other terms already
-     select, so it cannot bind there. `modalWidths.test.ts` asserts that non-binding directly, not
-     just the resulting numbers, and pins both panel edges at six viewports in both `dvh` models. */
+       the LARGE viewport at that — so none of them knew the bottom bar existed. */
   --console-panel-h: min(
     620px,
     max(calc(280px * var(--ui-scale)), 70vh),
@@ -443,9 +219,8 @@
   );
   --console-font: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 
-  /* --- console panel tab bar (hookup Phase 2, Stream C follow-up: "revised information
-     architecture" — top-level Log/Actions/Overview tabs replacing the flat screen-list chrome).
-     Own var rather than a magic number, per the same convention as the sizes above. */
+  /* console panel tab bar. Own var rather than a magic number, per the same convention as the
+     sizes above. */
   --console-tabbar-h: 26px;
 }
 
@@ -471,8 +246,8 @@ body {
 
 html,
 body {
-  /* Iteration 13, M1 (doc 02 §1.4): kills Android pull-to-refresh and iOS rubber-band scroll —
-     the app is a fixed full-screen surface with no page scroll to protect. */
+  /* kills Android pull-to-refresh and iOS rubber-band scroll — the app is a fixed full-screen
+     surface with no page scroll to protect. */
   overscroll-behavior: none;
   /* Stops iOS auto-inflating text size on rotation to landscape. */
   -webkit-text-size-adjust: 100%;
@@ -480,71 +255,22 @@ body {
 
 #app-root {
   width: 100vw;
-  /* Iteration 13, M1 (doc 02 §1.2): `100vh` first as a fallback for browsers with no `dvh`
-     support, then `100dvh` — the DYNAMIC viewport height, which tracks the address bar instead
-     of assuming it is hidden. Without this a mobile browser's address bar leaves the page taller
-     than the visible area while it's shown, and `overflow: hidden` below stops the user
-     scrolling to reveal the fixed-position bars anchored to the true bottom edge. This is a FILL
-     to the true edge, not a proportion, which is exactly the case `dvh` is for — contrast
-     `--bottom-h`/`--topbar-h` above, which stay `vh` because they are proportions, not fills
-     (hazard H6: `dvh` there would re-derive dependent geometry mid-drag every time the address
-     bar slides). */
+  /* `100vh` first as a fallback for browsers with no `dvh` support, then `100dvh` — the DYNAMIC
+     viewport height, which tracks the address bar instead of assuming it is hidden. */
   height: 100vh;
   height: 100dvh;
   position: relative;
   overflow: hidden;
-  /* Iteration 13, M1 (doc 02 §1.4/§3): the app owns every gesture at the root — pan, pinch,
-     twist, drag all route through Pointer Events, never the browser's own scroll/zoom.
-
-     ⚠️ CORRECTION (maintainer ruling, after the merged build was tested on a phone). Doc 02 §3
-     and hazard H2 stated that this declaration "kills scrolling in every descendant unless each
-     scroll container re-declares its own". **That is false, and no scroll container in this app
-     was ever broken by it.** Per CSS Touch Action / Pointer Events, "a direct manipulation
-     interaction for panning is supported if it conforms to the `touch-action` property of each
-     element between the hit tested element and **its nearest inclusive ancestor that is a scroll
-     container**" — the intersection STOPS at the scroller, so a real scroll container
-     (`overflow: auto`/`scroll`) re-enables panning underneath this `none` on its own. Both engines
-     implement exactly that: Blink re-enables the pan bits at any element that scrolls overflow
-     (`style_adjuster.cc`, `AdjustTouchActionForElement`: "Since panning is implemented by the
-     scroller it is re-enabled for scrolling elements"), and WebKit resets the used value at any
-     element with scrollable overflow (`StyleAdjuster.cpp`, `computeUsedTouchAction`, which quotes
-     the same spec sentence). ZOOMING is the case that really does intersect all the way to the
-     document element — which is what this declaration is genuinely for: it is the only thing
-     suppressing pinch- and double-tap-zoom over the HUD's DOM chrome, since iOS Safari ignores
-     `user-scalable=no` (index.html). Do not remove it.
-
-     What a scroll container must therefore actually do — the rule that replaces the wrong one —
-     is declare a `touch-action` that permits ONLY axes its own `overflow` really scrolls: Blink
-     re-enables `pan-x`/`pan-y` per axis, so `pan-x` on a Y-only scroller intersects to nothing and
-     IS dead. `src/hud/common/dnd/touchAction.test.ts` pins that axis agreement for all eighteen
-     containers; declaring fewer axes than you scroll (LeftRail's `pan-y`) is deliberate policy and
-     stays allowed. */
+  /* the app owns every gesture at the root — pan, pinch, twist, drag all route through Pointer
+     Events, never the browser's own scroll/zoom. */
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
   /* No iOS long-press callout (copy/save-image menu) over the map or a card. */
   -webkit-touch-callout: none;
-  /* ─────────────────────────────────────────────────────────────────────────────────────────
-     ⚠️ CORRECTION — hazard H11's rule is OVERTURNED here, on the maintainer's explicit
-     instruction: *"Actually can we disable the long press copy paste EVERYWHERE on the page
-     except in the console?"*
-
-     Iteration 13's M3 kept `user-select: none` OFF this element deliberately and scoped it to
-     drag sources one at a time, on the reasoning that a global rule would delete the console
-     panel's log/bug-report copy workflow — the one place in this app where selecting text is the
-     point. That reasoning was right and the conclusion is now different, because the instruction
-     names the exception: the rule goes global and `.console-panel` opts back IN
-     (`console/ConsolePanel.css`), which is a carve-out M3 never considered.
-
-     ⚠ THE CALLOUT WAS ALREADY OFF — the line directly above has suppressed it since M1 — and the
-     reported symptom is the OTHER half. *"This blue 'marking' field and copy paste options"* is
-     iOS's long-press TEXT SELECTION, which `-webkit-touch-callout` does not govern at all; only
-     `user-select` does. Worth stating because the two are easy to conflate, and because
-     "the callout property is already set" would otherwise read as "this is already fixed".
-
-     Inherited, so one declaration covers every descendant — the map, the HUD chrome, every card,
-     and the portalled pop layer (`hud/common/PopLayer.tsx` renders inside this element, so the
-     enlarged-card overlay inherits it too rather than needing its own rule).
-     ───────────────────────────────────────────────────────────────────────────────────────── */
+  /* *"This blue 'marking' field and copy paste options"* is iOS's long-press TEXT SELECTION,
+     which `-webkit-touch-callout` does not govern at all; only `user-select` does. Worth stating
+     because the two are easy to conflate, and because "the callout property is already set"
+     would otherwise read as "this is already fixed". */
   -webkit-user-select: none;
   user-select: none;
   overscroll-behavior: none;
@@ -552,21 +278,10 @@ body {
 
 /* Images are never dragged as images. Two different built-ins are turned off by the one pair of
    declarations, and both fight gestures this app implements itself:
-
-     - Blink/Android: a long press on an `<img>` starts the platform drag-and-drop of the image.
-       That is a SEPARATE built-in from the long-press menu (which is the `contextmenu` event,
-       cancelled by `hud/ContextMenuSuppressor.tsx`) — suppressing the menu alone still leaves the
-       image draggable out from under a card the app wanted to drag itself.
-     - Every desktop engine: the native HTML5 image drag, which starts a ghost image on `mousedown`
-       + move and silently steals the pointer stream from `hud/common/dnd/useDomDrag.ts`'s own
-       pointer session mid-drag.
-
-   `-webkit-user-drag` is the WebKit/Blink property that actually does the work (neither
-   ships an unprefixed one). Scoped to `#app-root` for the same reason
-   `user-select` above is: the console panel's own images are inside it and have nothing to drag,
-   while anything mounted beside the app stays an ordinary web page. `CombatModulesStrip.tsx` also
-   sets `draggable={false}` on its own `<img>`, which is the DOM-attribute spelling of the same ban
-   and is left in place — belt and braces on the one surface that was fixed individually. */
+   - Blink/Android: a long press on an `<img>` starts the platform drag-and-drop of the image.
+   - Every desktop engine: the native HTML5 image drag, which starts a ghost image on `mousedown`
+     + move and silently steals the pointer stream from `hud/common/dnd/useDomDrag.ts`'s own
+     pointer session mid-drag. */
 #app-root img {
   -webkit-user-drag: none;
 }
@@ -582,23 +297,13 @@ canvas {
   z-index: var(--z-canvas);
 }
 
-/* Iteration 13, M3 (doc 02 §3's policy table): the map canvas owns pan/pinch/twist — the browser
-   must never claim the gesture as a page scroll/zoom first.
-
-   [corrected alongside `#app-root`'s block above] This rule used to say `#app-root`'s own `none`
-   "already covers this by ancestor intersection" — which was the OPPOSITE of what that block then
-   claimed about scroll containers, from the same premise. Neither statement was right. The canvas
-   is not a scroll container, so it inherits the root's `none` for panning AND for zooming, and
-   this declaration is a belt-and-braces restatement rather than the thing doing the work; it stays
-   because the policy table names the selector and M3's done-when #1 requires it to *resolve*
-   `none`, and because the canvas must keep owning the gesture if the root declaration is ever
-   scoped down. */
+/* the map canvas owns pan/pinch/twist — the browser must never claim the gesture as a page
+   scroll/zoom first. */
 .map-viewport canvas {
   touch-action: none;
 }
 
-/* The DOM overlay container (Areas 1, 2, 4) — click-through except its panels
-   (see HudOverlay.tsx + docs .../02-tech-architecture.md §1, .../03-layout-system.md §2). */
+/* The DOM overlay container (Areas 1, 2, 4) — click-through except its panels. */
 .hud-overlay {
   position: fixed;
   inset: 0;
@@ -618,15 +323,9 @@ canvas {
     --card-strip-max-w: var(--staging-max-w);
     --event-card-w: calc((100dvh - var(--hud-safe-top) - var(--safe-bottom) - 8px) * 1354 / 2089);
     --event-card-left: calc(var(--map-left) + 48px);
-    /* [maintainer, live device — iPhone 15 Pro] *"Menu icon is also not on the very far right but
-       has the same margin."* The composition inset drops to `0`, leaving `--safe-right` (which is
-       what keeps the button out of a landscape iPhone's display cutout) as the only offset.
-
-       MOVED here from `hud/top/TopBar.css`, where it was set on `.hud-topbar__menu` itself. It has
-       to be a `:root` value now: `--menu-reserve-w` is a `:root` token, and a custom property set
-       on a descendant is invisible to the token that has to account for it — the button would move
-       on a phone while everything avoiding it kept clearing the desktop position. Behaviour on the
-       button is unchanged; it inherits this exactly as it read its own override before. */
+    /* *"Menu icon is also not on the very far right but has the same margin."* The composition
+       inset drops to `0`, leaving `--safe-right` (which is what keeps the button out of a
+       landscape iPhone's display cutout) as the only offset. */
     --menu-inset: 0px;
     --player-card-h: 56px;
     --topbar-h: 40px;

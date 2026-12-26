@@ -1,6 +1,4 @@
-/**
- * [PLACEHOLDER] module/resource slot outline (docs .../05-component-specs.md §2.3, §4).
- */
+/** [PLACEHOLDER] module/resource slot outline. */
 import './SlotBox.css'
 
 export interface SlotBoxProps {

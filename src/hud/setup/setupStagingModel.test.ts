@@ -12,9 +12,21 @@ function catalogWithPlanets(entries: Record<string, { name: string; faceArt: str
     resourceHeaders: { crystal: '', gas: '' },
     buildTracks: { terran: [], protoss: [], zerg: [] },
     raceBuildCosts: {
-      terran: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
-      protoss: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
-      zerg: { worker: { crystal: 0, gas: 0 }, transport: { crystal: 0, gas: 0 }, base: { crystal: 0, gas: 0 } },
+      terran: {
+        worker: { crystal: 0, gas: 0 },
+        transport: { crystal: 0, gas: 0 },
+        base: { crystal: 0, gas: 0 },
+      },
+      protoss: {
+        worker: { crystal: 0, gas: 0 },
+        transport: { crystal: 0, gas: 0 },
+        base: { crystal: 0, gas: 0 },
+      },
+      zerg: {
+        worker: { crystal: 0, gas: 0 },
+        transport: { crystal: 0, gas: 0 },
+        base: { crystal: 0, gas: 0 },
+      },
     },
     buildings: {},
     modules: {},
@@ -53,15 +65,33 @@ describe('setupStagingItems — decision D5 step table', () => {
   it('PLACE_PLANETS_ROUND_1: my unplaced drawn planets, in the given (engine) order, no base', () => {
     const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_1'), [tarsonis, bhekarro], catalog, [])
     expect(items).toEqual([
-      { kind: 'planet', engineId: 'engine-tarsonis', uiId: 'tarsonis', label: 'Tarsonis', art: '/assets/planets/tarsonis.jpg' },
-      { kind: 'planet', engineId: 'engine-bhekarro', uiId: 'bhekarro', label: 'Bhekar Ro', art: '/assets/planets/bhekarro.jpg' },
+      {
+        kind: 'planet',
+        engineId: 'engine-tarsonis',
+        uiId: 'tarsonis',
+        label: 'Tarsonis',
+        art: '/assets/planets/tarsonis.jpg',
+      },
+      {
+        kind: 'planet',
+        engineId: 'engine-bhekarro',
+        uiId: 'bhekarro',
+        label: 'Bhekar Ro',
+        art: '/assets/planets/bhekarro.jpg',
+      },
     ])
   })
 
   it('PLACE_PLANETS_ROUND_1: appends the base token while a base decision is pending for me', () => {
     const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_1', true), [tarsonis], catalog, [])
     expect(items).toEqual([
-      { kind: 'planet', engineId: 'engine-tarsonis', uiId: 'tarsonis', label: 'Tarsonis', art: '/assets/planets/tarsonis.jpg' },
+      {
+        kind: 'planet',
+        engineId: 'engine-tarsonis',
+        uiId: 'tarsonis',
+        label: 'Tarsonis',
+        art: '/assets/planets/tarsonis.jpg',
+      },
       { kind: 'base' },
     ])
   })
@@ -69,7 +99,13 @@ describe('setupStagingItems — decision D5 step table', () => {
   it('PLACE_PLANETS_ROUND_2: same row as round 1 — planets + base when pending', () => {
     const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_2', true), [bhekarro], catalog, [])
     expect(items).toEqual([
-      { kind: 'planet', engineId: 'engine-bhekarro', uiId: 'bhekarro', label: 'Bhekar Ro', art: '/assets/planets/bhekarro.jpg' },
+      {
+        kind: 'planet',
+        engineId: 'engine-bhekarro',
+        uiId: 'bhekarro',
+        label: 'Bhekar Ro',
+        art: '/assets/planets/bhekarro.jpg',
+      },
       { kind: 'base' },
     ])
   })
@@ -79,9 +115,9 @@ describe('setupStagingItems — decision D5 step table', () => {
   })
 
   it('PLACE_Z_AXIS_ROUTES: one item, both ends, while a PlaceZAxisRoute is legal for me', () => {
-    expect(setupStagingItems(ctx('PLACE_Z_AXIS_ROUTES', false, true), [tarsonis], catalog, [])).toEqual([
-      { kind: 'zaxis' },
-    ])
+    expect(
+      setupStagingItems(ctx('PLACE_Z_AXIS_ROUTES', false, true), [tarsonis], catalog, []),
+    ).toEqual([{ kind: 'zaxis' }])
   })
 
   it('PLACE_STARTING_FORCES: no roster ⇒ just the one transport item (Stream C, doc 05 §2, milestone C.1)', () => {
@@ -122,7 +158,13 @@ describe('setupStagingItems — unknown planet ui id', () => {
     }
     const items = setupStagingItems(ctx('PLACE_PLANETS_ROUND_1'), [tarsonis, unknown], catalog, [])
     expect(items).toEqual([
-      { kind: 'planet', engineId: 'engine-tarsonis', uiId: 'tarsonis', label: 'Tarsonis', art: '/assets/planets/tarsonis.jpg' },
+      {
+        kind: 'planet',
+        engineId: 'engine-tarsonis',
+        uiId: 'tarsonis',
+        label: 'Tarsonis',
+        art: '/assets/planets/tarsonis.jpg',
+      },
     ])
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]?.[0]).toContain('not-a-real-planet')

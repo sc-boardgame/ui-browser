@@ -115,10 +115,7 @@ describe('computeEnlargedPosition', () => {
 
   describe('viewport-height-scaled liftPx (Iteration 3.1 D2 -- top-anchor fix)', () => {
     // Card.tsx's real caller passes `window.innerHeight * ENLARGED_TOP_ANCHOR_FRACTION`
-    // (fraction 1, i.e. the full viewport height) as `liftPx`. These tests exercise that
-    // exact magnitude directly against the pure function, proving it reliably pins the
-    // enlarged card to the top margin -- the fix for defect 5 (D1's smaller, card-height-
-    // relative lift was visibly ineffective; see cards.png).
+    // (fraction 1, i.e. the full viewport height) as `liftPx`.
     const fullViewportLift = viewport.height
 
     it('pins a bottom-of-screen preview (e.g. the hand/event cards) to the top margin', () => {

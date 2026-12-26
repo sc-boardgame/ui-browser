@@ -2,10 +2,6 @@
  * setupPlacementStore — targeted coverage for the doc 04 (z-axis) additions:
  * `zAxisMajorEnd`/`zAxisEndpoints`/`beginZAxisDrag`/`setZAxisMajorEnd`, plus `endDrag`'s updated
  * contract (clears `zAxisEndpoints`, leaves `zAxisMajorEnd` alone).
- *
- * The planet/base half of this store (`beginDrag`/`setHoveredIndex`/`setProvisional`) is exercised
- * indirectly by `setupPlacementGhosts.test.ts`/`liveGestures.test.ts` and has no dedicated suite of
- * its own; this file adds one rather than mixing z-axis assertions into an unrelated module.
  */
 import { describe, expect, it } from 'vitest'
 import { useSetupPlacementStore } from './setupPlacementStore'
@@ -45,7 +41,9 @@ describe('setupPlacementStore — zAxisMajorEnd / zAxisEndpoints (doc 04)', () =
     reset()
     useSetupPlacementStore.setState({ hoveredIndex: 2, boardWideDrop: true })
     useSetupPlacementStore.getState().setZAxisMajorEnd(major)
-    useSetupPlacementStore.getState().beginZAxisDrag({ kind: 'setupZAxis', id: 'zaxis' }, [minorA, minorB])
+    useSetupPlacementStore
+      .getState()
+      .beginZAxisDrag({ kind: 'setupZAxis', id: 'zaxis' }, [minorA, minorB])
 
     const s = useSetupPlacementStore.getState()
     expect(s.dragging).toEqual({ kind: 'setupZAxis', id: 'zaxis' })
@@ -54,7 +52,7 @@ describe('setupPlacementStore — zAxisMajorEnd / zAxisEndpoints (doc 04)', () =
     expect(s.boardWideDrop).toBe(false)
     expect(s.hoveredIndex).toBeNull()
     // The major end survives a NEW drag starting — it is what the new drag's endpoint list was
-    // even derived FROM (doc 04 §2: it persists across the two separate drags).
+    // even derived FROM.
     expect(s.zAxisMajorEnd).toEqual(major)
   })
 
@@ -78,13 +76,15 @@ describe('setupPlacementStore — zAxisMajorEnd / zAxisEndpoints (doc 04)', () =
     useSetupPlacementStore.getState().setZAxisMajorEnd(major)
 
     // Second drag: minor endpoints of the chosen major.
-    useSetupPlacementStore.getState().beginZAxisDrag({ kind: 'setupZAxis', id: 'zaxis' }, [minorA, minorB])
+    useSetupPlacementStore
+      .getState()
+      .beginZAxisDrag({ kind: 'setupZAxis', id: 'zaxis' }, [minorA, minorB])
     expect(useSetupPlacementStore.getState().zAxisEndpoints).toEqual([minorA, minorB])
 
-    // Cancel mid-second-drag (Escape / re-clicking the tile, doc 04 §2 step 5): the major end
-    // clears, and the NEXT drag (simulated here by the caller re-deriving from `legal` with no
-    // major end and calling beginZAxisDrag again) is fed the major-endpoint list once more — the
-    // store itself places no obstacle in the way of that re-derivation.
+    // Cancel mid-second-drag: the major end clears, and the NEXT drag (simulated here by the
+    // caller re-deriving from `legal` with no major end and calling beginZAxisDrag again) is fed
+    // the major-endpoint list once more — the store itself places no obstacle in the way of that
+    // re-derivation.
     useSetupPlacementStore.getState().setZAxisMajorEnd(null)
     useSetupPlacementStore.getState().endDrag()
     expect(useSetupPlacementStore.getState().zAxisMajorEnd).toBeNull()

@@ -32,7 +32,7 @@ function makeView(player: string): PlayerView {
             technologyDeck: [],
             playAreaTechnologies: [],
             eliminated: false,
-      ...BASE_RULESET_PLAYER,
+            ...BASE_RULESET_PLAYER,
           },
         },
       ],
@@ -73,7 +73,13 @@ describe('buildRawPayload', () => {
 
     const payload = buildRawPayload('legalcmd', view, legal)
 
-    expect(payload).toBe(JSON.stringify(legal.map((c) => toWireJson(c)), null, 2))
+    expect(payload).toBe(
+      JSON.stringify(
+        legal.map((c) => toWireJson(c)),
+        null,
+        2,
+      ),
+    )
     // The defect: this must NOT be (or contain) a stringified view.
     expect(payload).not.toBe(JSON.stringify(view, null, 2))
     expect(payload).not.toContain('"drawnEventCardCounts"')

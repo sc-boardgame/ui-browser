@@ -1,26 +1,13 @@
 /**
  * connectionDiagnosis — turns a raw connect/add-seat failure into a PRECISE, ACTIONABLE notice.
  *
- * Core's `ServerUnreachableError` message is the near-useless "cannot reach <url> — is the server
- * running?". This module replaces it with a diagnosis that depends on what the user configured:
- *   - an absolute, cross-origin baseUrl → the request never reached the server, or reached it and
- *     was blocked by CORS (the browser gives JavaScript no way to tell those apart);
- *   - a blank (or same-origin) baseUrl whose relative `/api` still fails → the origin serving the
- *     page has no `/api` proxy (a stale dev server started before the proxy was added, `vite
- *     preview` without `preview.proxy`, or a local dev setup missing its reverse proxy).
- *
- * **The cross-origin message used to say "leave the base URL blank to use the same-origin proxy".
- * It no longer does, and must not go back to saying it.** Cross-origin is the primary
- * architecture now (connectionConfig.ts's `baseUrl`, deploy/README.md): one shared `ui-browser`
- * talks to a per-game Route, and the game server implements CORS (contracts.md §2.3). Blanking
- * the base URL on the deployed SPA points the console at an origin that serves no `/api` at all —
- * so the old advice would turn "this game's allow-list is wrong" into "the console is completely
- * broken", which is a strictly worse place to debug from. The most common real cause on a
- * cluster-hosted game is now an `SCBG_CORS_ALLOWED_ORIGINS` that does not list THIS page's origin,
- * so the message names the page origin the game has to allow.
- *
- * Pure and unit-tested. Uses `URL`/`location` where available and stays robust when `location` is
- * absent (Node tests), so `ConnectBar`/`sessionActions` just render its output.
+ * Core's `ServerUnreachableError` message is the near-useless "cannot reach <url> — is the
+ * server running?".
+ * - an absolute, cross-origin baseUrl → the request never reached the server, or reached it and
+ *   was blocked by CORS (the browser gives JavaScript no way to tell those apart);
+ * - a blank (or same-origin) baseUrl whose relative `/api` still fails → the origin serving the
+ *   page has no `/api` proxy (a stale dev server started before the proxy was added, `vite
+ *   preview` without `preview.proxy`, or a local dev setup missing its reverse proxy).
  */
 import { ServerUnreachableError } from 'sc-console/core'
 
@@ -32,7 +19,10 @@ import { ServerUnreachableError } from 'sc-console/core'
 export function isConnectionError(err: unknown): boolean {
   if (err instanceof ServerUnreachableError) return true
   if (err instanceof TypeError && /fetch/i.test(err.message)) return true
-  if (err instanceof Error && /failed to fetch|fetch failed|networkerror|load failed/i.test(err.message)) {
+  if (
+    err instanceof Error &&
+    /failed to fetch|fetch failed|networkerror|load failed/i.test(err.message)
+  ) {
     return true
   }
   return false

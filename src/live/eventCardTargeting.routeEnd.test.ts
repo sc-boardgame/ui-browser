@@ -1,28 +1,19 @@
 /**
- * eventCardTargeting.routeEnd — Navigation Error's synchronous read layer (iteration 12, M11; doc
- * `.../iteration12/04-milestones.md` §2 Wave 5/§2.6, `07-implementation-seams.md` §2).
+ * eventCardTargeting.routeEnd — Navigation Error's synchronous read layer.
+ * 1. **a z-axis route has TWO snappoints but only ONE entry in `uiRouteByRouteId`.**
+ * 2. **the second pick must be narrowed by the FIRST**, and candidate-driven.
  *
- * Two things fail silently if they are not pinned here, and both are id-shaped:
- *
- *  1. **a z-axis route has TWO snappoints but only ONE entry in `uiRouteByRouteId`.**
- *     `galaxyLayout.ts` says so on the field itself (*"…which only ever carry the majorEnd snap
- *     id"*), so the MINOR end's snap id cannot come from that map. `uiSnapIdForRouteEnd` gets it
- *     from `index.layout.zAxisRoutes` instead, through `galaxyLayout.ts`'s OWN `zAxisSnapId`
- *     builder, and decides which end is major by comparing against `uiRouteByRouteId` rather than
- *     by array position (that array DROPS an end whose planet is unplaced, so position is not
- *     stable — the last case below is exactly that).
- *  2. **the second pick must be narrowed by the FIRST**, and candidate-driven. The narrowing is the
- *     whole reason this interaction needs no new "now pick the minor end" vocabulary: after one
- *     click the board lights up only the ends that are actually pairable, which for this design
- *     means "any end of a different route" — a fact this repo reads out of the offered candidates
- *     rather than re-deriving.
- *
- * The ui ids here are deliberately NOT the identity of the wire ids, and the major end of route 2
- * deliberately sits on a DIFFERENT planet from the major end of route 1 — a fixture where the two
- * id spaces coincide cannot catch a missing translation.
+ * The ui ids here are deliberately NOT the identity of the wire ids, and the major end of route
+ * 2 deliberately sits on a DIFFERENT planet from the major end of route 1 — a fixture where the
+ * two id spaces coincide cannot catch a missing translation.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Command, EventCardDefJson, EventCardResolution, PlayerView as WirePlayerView } from 'sc-console/core'
+import type {
+  Command,
+  EventCardDefJson,
+  EventCardResolution,
+  PlayerView as WirePlayerView,
+} from 'sc-console/core'
 import { cardId } from '../engine/types'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
@@ -69,8 +60,20 @@ function layout(): ProjectionIndex['layout'] {
     routeIdByUiRoute: new Map(),
     uiRouteByRouteId: new Map(),
     zAxisRoutes: [
-      { id: R1, ends: [{ uiPlanetId: 'char', direction: 'U' }, { uiPlanetId: 'torus', direction: 'D' }] },
-      { id: R2, ends: [{ uiPlanetId: 'vyctorv', direction: 'L' }, { uiPlanetId: 'char', direction: 'R' }] },
+      {
+        id: R1,
+        ends: [
+          { uiPlanetId: 'char', direction: 'U' },
+          { uiPlanetId: 'torus', direction: 'D' },
+        ],
+      },
+      {
+        id: R2,
+        ends: [
+          { uiPlanetId: 'vyctorv', direction: 'L' },
+          { uiPlanetId: 'char', direction: 'R' },
+        ],
+      },
     ],
     diagnostics: [],
   } as unknown as ProjectionIndex['layout']
@@ -107,7 +110,12 @@ function regroupingWireView(): WirePlayerView {
     state: {
       flow: {
         stack: [
-          { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] },
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
         ],
       },
       players: [],
@@ -118,7 +126,12 @@ function regroupingWireView(): WirePlayerView {
   } as unknown as WirePlayerView
 }
 
-function swap(routeA: number, routeAMajorEnd: boolean, routeB: number, routeBMajorEnd: boolean): EventCardResolution {
+function swap(
+  routeA: number,
+  routeAMajorEnd: boolean,
+  routeB: number,
+  routeBMajorEnd: boolean,
+): EventCardResolution {
   return {
     '@kind': 'SwapZAxisRouteEndpointsChoice',
     routeA,
@@ -150,7 +163,11 @@ const LEGAL: Command[] = [
 ].map(play)
 
 const ALL_SNAPS = [SNAP_R1_MAJOR, SNAP_R1_MINOR, SNAP_R2_MAJOR, SNAP_R2_MINOR]
-const end = (route: number, majorEnd: boolean): EventCardTarget => ({ kind: 'routeEnd', route, majorEnd })
+const end = (route: number, majorEnd: boolean): EventCardTarget => ({
+  kind: 'routeEnd',
+  route,
+  majorEnd,
+})
 
 function seed(legal: readonly Command[] = LEGAL, index: ProjectionIndex = projectionIndex()): void {
   useLiveStore.getState().setProjection(regroupingWireView(), index)
@@ -164,13 +181,21 @@ function seed(legal: readonly Command[] = LEGAL, index: ProjectionIndex = projec
 function snapsOf(targets: readonly EventCardTarget[]): string[] {
   const index = useLiveStore.getState().index!
   return targets
-    .map((t) => (t.kind === 'routeEnd' ? uiSnapIdForRouteEnd(index, t.route, t.majorEnd) : undefined))
+    .map((t) =>
+      t.kind === 'routeEnd' ? uiSnapIdForRouteEnd(index, t.route, t.majorEnd) : undefined,
+    )
     .filter((s): s is string => s !== undefined)
     .sort()
 }
 
 beforeEach(() => {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   useEventCardComposeStore.getState().clear()
@@ -211,8 +236,20 @@ describe('uiSnapIdForRouteEnd — the major end comes from `uiRouteByRouteId`, t
       layout: {
         ...layout(),
         zAxisRoutes: [
-          { id: R1, ends: [{ uiPlanetId: 'torus', direction: 'D' }, { uiPlanetId: 'char', direction: 'U' }] },
-          { id: R2, ends: [{ uiPlanetId: 'char', direction: 'R' }, { uiPlanetId: 'vyctorv', direction: 'L' }] },
+          {
+            id: R1,
+            ends: [
+              { uiPlanetId: 'torus', direction: 'D' },
+              { uiPlanetId: 'char', direction: 'U' },
+            ],
+          },
+          {
+            id: R2,
+            ends: [
+              { uiPlanetId: 'char', direction: 'R' },
+              { uiPlanetId: 'vyctorv', direction: 'L' },
+            ],
+          },
         ],
       } as unknown as ProjectionIndex['layout'],
     })
@@ -273,7 +310,9 @@ describe('eventCardRouteEndTargets — the ordered-looking pick, in its three re
     seed()
     useEventCardComposeStore.getState().toggle(end(R1, true))
     useEventCardComposeStore.getState().toggle(end(R2, false))
-    expect(snapsOf(eventCardRouteEndTargets()).sort()).toEqual([SNAP_R1_MAJOR, SNAP_R2_MINOR].sort())
+    expect(snapsOf(eventCardRouteEndTargets()).sort()).toEqual(
+      [SNAP_R1_MAJOR, SNAP_R2_MINOR].sort(),
+    )
     expect(eventCardAcceptsRouteEndClick(SNAP_R2_MAJOR)).toBe(false)
     expect(eventCardAcceptsRouteEndClick(SNAP_R1_MINOR)).toBe(false)
   })
@@ -297,14 +336,15 @@ describe('eventCardRouteEndTargets — the ordered-looking pick, in its three re
   })
 })
 
-// ── the §5.2 one-function property, and H7 ────────────────────────────────────────────────────
+// ── the §5.2 one-function property, and H7 ──
 
 describe('the highlight set IS the acceptance set (hookup guide §5.2), at every step', () => {
   it('compared to each other, before and after the first pick', () => {
     seed()
     const probes = [...ALL_SNAPS, 'zaxis-char-D', 'route-char-torus']
 
-    const highlighted = () => probes.filter((s) => snapsOf(eventCardRouteEndTargets()).includes(s)).sort()
+    const highlighted = () =>
+      probes.filter((s) => snapsOf(eventCardRouteEndTargets()).includes(s)).sort()
     const accepted = () => probes.filter((s) => eventCardAcceptsRouteEndClick(s)).sort()
 
     expect(highlighted()).toEqual(accepted())
@@ -331,9 +371,13 @@ describe('the highlight set IS the acceptance set (hookup guide §5.2), at every
     // Only ONE candidate offered: the pool is that candidate's two ends and nothing else, even
     // though the layout still knows about all four.
     seed([play(swap(R1, false, R2, true))])
-    expect(snapsOf(eventCardRouteEndTargets()).sort()).toEqual([SNAP_R1_MINOR, SNAP_R2_MAJOR].sort())
+    expect(snapsOf(eventCardRouteEndTargets()).sort()).toEqual(
+      [SNAP_R1_MINOR, SNAP_R2_MAJOR].sort(),
+    )
     useEventCardComposeStore.getState().toggle(end(R1, false))
-    expect(snapsOf(eventCardRouteEndTargets()).sort()).toEqual([SNAP_R1_MINOR, SNAP_R2_MAJOR].sort())
+    expect(snapsOf(eventCardRouteEndTargets()).sort()).toEqual(
+      [SNAP_R1_MINOR, SNAP_R2_MAJOR].sort(),
+    )
   })
 })
 

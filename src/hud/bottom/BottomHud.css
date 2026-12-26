@@ -1,7 +1,6 @@
-/* Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §1.1). Renamed from
-   `.hud-bottom-bar`/`BottomBar.css`. The container itself carries NO visual identity any more —
-   no background, no border, no height — it exists only to host the three floating clusters and to
-   keep the map beneath it clickable in the gaps between them. */
+/* Renamed from `.hud-bottom-bar`/`BottomBar.css`. The container itself carries NO visual
+   identity any more — no background, no border, no height — it exists only to host the three
+   floating clusters and to keep the map beneath it clickable in the gaps between them. */
 .hud-bottom-hud {
   position: fixed;
   left: 0;
@@ -12,33 +11,11 @@
   /* ⚠ INVERTED from `.hud-bottom-bar`, which was `pointer-events: auto` on the whole row: this
      container must not eat map drags/clicks in the gaps between clusters. Each cluster
      re-enables `auto` on itself below — the same pattern `.hud-overlay` already uses for
-     TopBar/LeftRail/this file (HudOverlay.tsx's own header comment). */
+     TopBar/LeftRail/this file. */
   pointer-events: none;
 }
 
-/* Shared cluster shape. Each cluster is `position: absolute` inside the (height-0) container
-   above, anchored to the bottom safe-area line — `bottom: var(--safe-bottom)` replaces the old
-   bar's `padding-bottom: var(--safe-bottom)`, same net effect (content stays clear of a notched
-   device's home indicator) via the mechanism `position: absolute` children actually need.
-
-   ⚠ [live device defect — "the area above the inventory / resource overview does not accept touch
-   input for moving the map; above the card hand it's the same thing"] A cluster is a LAYOUT box,
-   not a hit area, and it is `pointer-events: none` for exactly the same reason `.hud-bottom-hud`
-   above is. The centre cluster is the one that made this visible: `centreClusterInsets` sets BOTH
-   its `left` and its `right` (see the comment on `--centre` below — it has to, so
-   `.hud-event-cards`' horizontal scroll has a bounded viewport), so its box spans the whole gap
-   between the outer two clusters — measured at 393x852 it is 393px wide and 53px tall while its
-   two children together occupy 16px of that. The other ~377px was a full-width transparent band
-   sitting directly above the left cluster and the right cluster, swallowing every map drag that
-   started in it. `align-items: center`/`flex-end` and `gap` leave smaller versions of the same
-   dead space in the outer two clusters.
-
-   The children opt back in one line below rather than each declaring it for itself: three of the
-   five already did (`.hud-hand`, `.resource-summary`, `.hud-faction-panel`), two did not, and a
-   rule per child is a rule per FUTURE child too — the failure mode being an element that renders
-   correctly and cannot be touched, which reads as a layout bug and is not one. This is the same
-   container/child inversion `.hud-overlay` (index.css) and `.hud-bottom-hud` above already use;
-   what is new is only that a cluster is now a container in that sense too, not a leaf. */
+/* Shared cluster shape. */
 .hud-bottom-hud__cluster {
   position: absolute;
   bottom: var(--safe-bottom);
@@ -48,47 +25,27 @@
   gap: var(--hud-gap);
 }
 
-/* The clusters' actual content — the only part of a cluster's box that is a hit area. A direct
-   child, not a descendant (`> *`): a child that wants a transparent region of ITS OWN to be
-   click-through still decides that for itself, exactly as `.hud-hand`'s header comment already
-   reasons about its resting footprint. */
+/* The clusters' actual content — the only part of a cluster's box that is a hit area. */
 .hud-bottom-hud__cluster > * {
   pointer-events: auto;
 }
 
 /* Left cluster: the Inventory button + the resource overview. Anchored past the LeftRail, same
-   left edge `.hud-play-boundary` already uses (`hud/PlayBoundary.css`), so the two never collide.
-
-   [Live feedback, iteration 14 follow-up] Two things changed here since the plan's original
-   "resource overview FIRST" (doc §1.3, open question Q1's default):
-     - `FactionPanel` no longer renders in this cluster at all — it moved OUT of the map viewport
-       entirely, to its own fixed position in the LeftRail's own column (`FactionPanel.css`'s own
-       header; `BottomHud.tsx`'s own header, item 1). This cluster now has exactly TWO children.
-     - The remaining two are DOM-ordered `<InventoryButton />` then `<ResourceSummaryPanel />` —
-       inverted from Q1's "resource overview first", on request ("swap places of inventory button
-       and resource overview" — `BottomHud.tsx`'s own header, item 3). */
+   left edge `.hud-play-boundary` already uses (`hud/PlayBoundary.css`), so the two never
+   collide. */
 .hud-bottom-hud__cluster--left {
   left: calc(var(--rail-w) + var(--hud-gap));
 }
 
-/* Right cluster: `CardHand` + `DrawDiscardPiles`, bottom-aligned (unchanged from the old bar's
-   `align-items: flex-end` — the hand and the piles sit on the literal bottom edge, not centered
-   against the taller left cluster). */
 .hud-bottom-hud__cluster--right {
   right: var(--hud-gap);
   align-items: flex-end;
 }
 
-/* [Iteration 14, M6] The `.hud-bottom-hud__cluster--right .hud-hand { margin-right:
-   var(--hand-shift-left) }` rule that used to close this file is DELETED, together with the token
-   itself (`index.css`), per M6 done-when 3 / 04 §4.3. Its job — keeping the hovered fan's widest
-   spread clear of `DrawDiscardPiles` — is now done by `CardHand.tsx`, which applies
-   `handHoverRightReservePx(handSize, cfg)` as `.hud-hand`'s own inline `margin-right`
-   ([live feedback] *"closer to the draw pile on the right (when hovering the card hand should
-   expand to the left)"*: was `handHoverOvershootPx`, the full per-side overshoot of a symmetric
-   spread; the hovered fan is now shifted left instead, so what is reserved here is 0-1px of
-   rounding slack and the gap to the piles is just this cluster's `--hud-gap`). That number is
-   derived from the live card width and hover overlap instead of being a static 28px tuned against
-   an 84px card, and it lives in TS because the sizes it depends on do (hazard H1: no CSS mirror).
-   The right cluster therefore has no hand-specific rule at all any more — it is just the shared
-   cluster shape above. */
+/* Its job — keeping the hovered fan's widest spread clear of `DrawDiscardPiles` — is now done by
+   `CardHand.tsx`, which applies `handHoverRightReservePx(handSize, cfg)` as `.hud-hand`'s own
+   inline `margin-right` ([live feedback] *"closer to the draw pile on the right (when hovering
+   the card hand should expand to the left)"*: was `handHoverOvershootPx`, the full per-side
+   overshoot of a symmetric spread; the hovered fan is now shifted left instead, so what is
+   reserved here is 0-1px of rounding slack and the gap to the piles is just this cluster's
+   `--hud-gap`). */

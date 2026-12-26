@@ -1,18 +1,10 @@
 /**
  * sessionActions — the seat/hotseat/resync action wrappers over an already-constructed
- * `GameSession` (doc 02 §2.4). Thin adapters: everything here is already implemented on the
- * session; this module only (a) maps its typed transport errors
- * (ui-console/src/core/transport/errors.ts) to a `consoleStore` notice instead of letting them
- * crash the caller, and (b) applies the "reset the view on redaction change" policy from §2.3
- * (force a fresh view whenever the active seat's redaction changes: the first `addSeat`, any
- * `switchSeat`, and `resync`). The event feed is deliberately NOT reset by any of these — see
- * `resetViewForSeatChange` below (bug #2).
- *
- * `connect(baseUrl)` is NOT here — reconstructing the `GameSession` itself needs the mutable
- * instance `ConsoleProvider` owns (a `useRef`), so that one action lives in ConsoleProvider.tsx.
- * These four are plain functions (not store thunks) so they're unit-testable directly against a
- * fake session (ui-console/src/core/session/session.test.ts's fake-client/streamFactory pattern)
- * with no React rendering.
+ * `GameSession`. Thin adapters: everything here is already implemented on the session; this
+ * module only (a) maps its typed transport errors (ui-console/src/core/transport/errors.ts) to a
+ * `consoleStore` notice instead of letting them crash the caller, and (b) applies the "reset the
+ * view on redaction change" policy from §2.3 (force a fresh view whenever the active seat's
+ * redaction changes: the first `addSeat`, any `switchSeat`, and `resync`).
  */
 import {
   ApiVersionError,
@@ -52,19 +44,16 @@ function noticeForError(err: unknown, fallback: string): string {
 
 /**
  * Reset the per-seat VIEW for a seat change (redaction differs per seat, so the previously-shown
- * view is invalid under the new seat) — `refreshViewFresh` (below) then re-fetches it. Deliberately
- * does NOT touch the event feed: `eventTail` is a single, monotonic, seq-deduped accumulation
- * across every seat's stream for the whole connection (bug #2 — "Log tab incomplete across seat
- * switches"), so it must survive a seat switch/resync rather than being cleared or reloaded from
- * the new seat's own (gappy) per-seat history. Used by every seat-change path (first `addSeat`,
- * `switchSeat`, `resync`).
+ * view is invalid under the new seat) — `refreshViewFresh` then re-fetches it.
  */
 function resetViewForSeatChange(): void {
   useConsoleStore.getState().resetView()
 }
 
-/** Force a fresh view for the (new) active seat — the per-seat-redaction reset from doc 02 §2.3.
- *  Best-effort: a failure here still surfaces as a notice. */
+/**
+ * Force a fresh view for the (new) active seat — the per-seat-redaction reset from doc 02 §2.3.
+ * Best-effort: a failure here still surfaces as a notice.
+ */
 async function refreshViewFresh(session: GameSession): Promise<void> {
   try {
     const { seq, view } = await session.view({ fresh: true })
@@ -77,9 +66,7 @@ async function refreshViewFresh(session: GameSession): Promise<void> {
 /**
  * How an `addSeat` attempt ended. The distinction exists for `restoreConnection`, which must
  * decide whether to DROP a persisted token: a server that said "401" has answered the question,
- * a server the browser could not reach has not. Before this existed, a CORS misconfiguration or a
- * pod restart during page load erased the seat a player had just been handed by the manager, and
- * the only symptom was an empty console.
+ * a server the browser could not reach has not.
  */
 export type SeatOutcome =
   /** The server resolved the token to a player. */
@@ -92,11 +79,8 @@ export type SeatOutcome =
 
 /**
  * Register a seat token. On success: persists it (with the resolved player name) to
- * `connectionConfig` (§01.5), syncs seat meta, and — ONLY if this was the first seat (the session
- * auto-bootstrapped and activated it) — resets the view and forces a fresh one. Adding a
- * second/third seat while another stays active does not touch the current view/feed.
- *
- * Never throws: a failure becomes a store notice and a `SeatOutcome` the caller may ignore.
+ * `connectionConfig`, syncs seat meta, and — ONLY if this was the first seat (the session
+ * auto-bootstrapped and activated it) — resets the view and forces a fresh one.
  */
 export async function addSeat(
   session: GameSession,
@@ -105,11 +89,10 @@ export async function addSeat(
 ): Promise<SeatOutcome> {
   const wasFirstSeat = session.activeSeat === null
   try {
-    // The first seat is what BOOTSTRAPS the event stream (GameSession.addSeat auto-activates it),
-    // so this is the last moment at which the feed can still be reconciled against the game the
-    // server is actually serving before `appendEvent`'s monotonic guard starts judging incoming
-    // seqs against a possibly-previous game's `lastSeq`. Awaited, and a no-op when the feed already
-    // belongs to this game — see `syncGameIdentity`.
+    // The first seat is what BOOTSTRAPS the event stream (GameSession.addSeat auto-activates
+    // it), so this is the last moment at which the feed can still be reconciled against the game
+    // the server is actually serving before `appendEvent`'s monotonic guard starts judging
+    // incoming seqs against a possibly-previous game's `lastSeq`.
     if (wasFirstSeat) await syncGameIdentity(session)
     const player = await session.addSeat(token)
     const conn = loadConnection(store)
@@ -160,11 +143,8 @@ export function setHotseat(session: GameSession, on: boolean, store?: KeyValueSt
 
 /**
  * Cheap, fire-and-forget connectivity probe fired right after `connect(baseUrl)` rebuilds the
- * session — so the user learns the REAL problem (cross-origin-no-CORS vs same-origin-proxy-missing)
- * the moment they set a base URL, WITHOUT needing a valid seat token. Hits the public
- * `GET /api/status` (no auth); only a network/unreachable failure surfaces a notice — an HTTP
- * status error (e.g. no game bootstrapped) proves the server was reached, so it's swallowed.
- * Non-blocking for the happy path: nothing awaits it and a reachable server produces no notice.
+ * session — so the user learns the REAL problem (cross-origin-no-CORS vs
+ * same-origin-proxy-missing) the moment they set a base URL, WITHOUT needing a valid seat token.
  */
 export async function preflightConnection(session: GameSession, baseUrl: string): Promise<void> {
   try {
@@ -193,32 +173,11 @@ export type RestoreOutcome = 'none' | 'connected' | 'unreachable' | 'refused'
 
 /**
  * Replay a persisted `ConsoleConnection` onto a FRESHLY-CONSTRUCTED `GameSession` — the restore
- * half of the reload-survival fix (the save half already exists: `addSeat`/`switchSeat`/
- * `setHotseat` above, plus `connect()`/`toggleOpen` elsewhere). Called once from `ConsoleProvider`
- * on mount with the same `conn` its session was built from.
- *
- * Order matters: every saved seat token is re-added first (via the existing `addSeat` action, so
- * each one re-resolves to a player, syncs the store, and re-persists itself exactly as it did the
- * first time it was added) — this is what re-establishes `session`'s seat registry after a reload
- * started from nothing. Only THEN is the saved `activeSeat` restored, since `GameSession.addSeat`
- * auto-activates whichever seat is added first, which may not be the seat that was actually active
- * when the page was closed; a `switchSeat` corrects that if needed. `hotseat` is restored last
- * (idempotent, no transport call). `open`/`mapLive` have no session dependency and are restored
- * immediately (mirroring each other — hookup Phase 3 doc 02 §2.2's "Map: live/mock" toggle).
- *
- * Resilience: a seat token the server REFUSES (401/403 — rotated, or a game that was rebuilt)
- * rejects inside `addSeat`, which already turns that into a notice instead of throwing; this
- * function drops it from the persisted seat list so a dead token doesn't keep silently failing on
- * every future reload. The loop is sequential and never aborts early: one bad token does not stop
- * the remaining seats from being restored.
+ * half of the reload-survival fix. Called once from `ConsoleProvider` on mount with the same
+ * `conn` its session was built from.
  *
  * **A seat is dropped only when the SERVER refused it, never when the server could not be
- * reached** (`SeatOutcome` makes the two distinguishable). The difference is the whole ballgame
- * for a player arriving from the manager's `/join` handoff: their seat has just been written to
- * storage and has never been used, so a game pod that is still rolling, a momentary network
- * failure, or a wrong CORS allow-list on the game would otherwise ERASE the credential they were
- * handed — turning a transient, self-healing condition into "go back to the game browser and
- * claim again", with an empty console and no explanation in between.
+ * reached** (`SeatOutcome` makes the two distinguishable).
  */
 export async function restoreConnection(
   session: GameSession,

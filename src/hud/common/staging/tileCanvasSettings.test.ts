@@ -1,13 +1,6 @@
 /**
- * tileCanvasSettings.test.ts — the mini-tile renderer settings, and that the component really uses
- * them.
- *
- * jsdom has no WebGL, so nothing here can observe a framebuffer, a DPR or a power preference taking
- * effect. What it can do is pin the two things that would silently undo the optimization: the
- * VALUES, and the fact that `StagingTile` passes them to its `<Canvas>` at all rather than carrying
- * a second set of literals that drifted. A source-text assertion is the honest instrument for the
- * second half — the same reasoning `hud/common/dnd/touchAction.test.ts` states for its own CSS-text
- * assertions.
+ * tileCanvasSettings.test.ts — the mini-tile renderer settings, and that the component really
+ * uses them.
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'

@@ -2,14 +2,10 @@
 /**
  * useTileContextSlot.test.tsx — the React wiring between a tile and the context budget.
  *
- * `state/webglContextBudget.test.ts` owns the POLICY (who gets a slot). This file owns what only a
- * mounted component can be wrong about: that a tile asks only while it wants one, that it gives the
- * slot back on unmount as well as on scrolling out, and that the count therefore cannot drift
- * upwards over a session — which is the failure that would silently re-create the very defect the
- * budget exists to prevent.
- *
- * Uses `react-dom/client` + React's own `act`, mirroring `live/hud/CommandsArea.test.tsx` (no
- * testing-library — not a repo dependency).
+ * This file owns what only a mounted component can be wrong about: that a tile asks only while
+ * it wants one, that it gives the slot back on unmount as well as on scrolling out, and that the
+ * count therefore cannot drift upwards over a session — which is the failure that would silently
+ * re-create the very defect the budget exists to prevent.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'

@@ -1,6 +1,6 @@
 /**
- * combatPan.test — the colocated test doc 07 §4/§5 asks for: clamping, key steps, drag deltas, and
- * the degenerate `panLimit === 0` case, all as pure-function assertions (no DOM, no canvas).
+ * combatPan.test — the colocated test doc 07 §4/§5 asks for: clamping, key steps, drag deltas,
+ * and the degenerate `panLimit === 0` case, all as pure-function assertions (no DOM, no canvas).
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
@@ -38,7 +38,7 @@ describe('setCombatPanLimit / getCombatPanLimit', () => {
     setCombatPanLimit(5)
     setCombatPanX(4)
     expect(getCombatPanX()).toBe(4)
-    setCombatPanLimit(2) // the widest row lost a supporter mid-battle (doc 03 §5.1, D.4)
+    setCombatPanLimit(2) // the widest row lost a supporter mid-battle
     expect(getCombatPanX()).toBe(2)
   })
 

@@ -1,28 +1,16 @@
 // @vitest-environment jsdom
-/**
- * `<EventCardOptionsRow>` — the `branch` plan, driven end to end for a REAL split-effect design
- * (iteration 12, M8; `04-milestones.md` §2.6's M8 row, `07-implementation-seams.md` §3/§4).
- *
- * ── Why this file exists beside `EventCardOptionsRow.targeting.test.tsx` ─────────────────────────
- * That file (M1) proves the `branch` RENDERER — a real `pointerdown`+`click` sets `branch` and
- * `model` together and submits nothing — but does it against a hand-BUILT `EventCardPlayPlan`,
- * because M1 shipped the shape before anything ever produced one. **M8's own job is the
- * DERIVATION** — deciding WHEN a card becomes `{kind:'branch'}` — and that half is untested until a
- * REAL classifier output reaches this component. So this file mounts `<EventCardTray>` +
- * `<CommandsArea>` exactly as that one does, but drives them off Emergency Rerouting's actual
- * catalog effect (`RelocatesOrGrantsTransports`) and a REAL `RelocateTransportsChoice` candidate,
- * and lets `useEventCardPlayOptions()` → `eventCardPlayPlan()` decide for itself. If the derivation
- * ever regresses to `unsupported` or `handoff`, this file fails for that reason alone.
- *
- * Every press below dispatches a real `pointerdown` before `click` (hazard H1) — `.click()` alone
- * would pass even if the tray's click-away had already unmounted the row underneath it, which is
- * the exact iteration-11 defect class this whole iteration exists to stop reintroducing.
- */
+/** `<EventCardOptionsRow>` — the `branch` plan, driven end to end for a REAL split-effect design. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Command, EventCardDefJson, EventCardResolution, PlayerView as WirePlayerView, SubmitResult } from 'sc-console/core'
+import type {
+  Command,
+  EventCardDefJson,
+  EventCardResolution,
+  PlayerView as WirePlayerView,
+  SubmitResult,
+} from 'sc-console/core'
 import { toResolution } from 'sc-console/core'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useGameStore } from '../../state/gameStore'
@@ -40,10 +28,10 @@ import { EventCardTray } from '../../hud/event/EventCardTray'
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 const res = (o: Record<string, unknown>): EventCardResolution => o as unknown as EventCardResolution
 
-/** Emergency Rerouting — `RelocatesOrGrantsTransports`: the one shipped design whose effect gives
- *  `resolutionModelsFor` TWO models (07-implementation-seams.md §3 step 1), and therefore R-D's one
- *  actual branch step today (Invasion Preparation's `GainUnitsOrTransports` is claimed first by the
- *  granted-unit staging `handoff` — see `eventCardPlay.ts`'s `branchPlanFor` header). */
+/**
+ * Emergency Rerouting — `RelocatesOrGrantsTransports`: the one shipped design whose effect gives
+ * `resolutionModelsFor` TWO models, and therefore R-D's one actual branch step today.
+ */
 const EMERGENCY_REROUTING = 5
 const UI = cardId(uiEventCardId(EMERGENCY_REROUTING))
 
@@ -56,7 +44,9 @@ const DEF = {
   cardText: '',
   abilities: [],
   strategy: false,
-  effects: [{ kind: 'RelocatesOrGrantsTransports', maxTransportsToRelocate: 2, transportRouteCount: 1 }],
+  effects: [
+    { kind: 'RelocatesOrGrantsTransports', maxTransportsToRelocate: 2, transportRouteCount: 1 },
+  ],
 } as unknown as EventCardDefJson
 
 function regroupingWireView(): WirePlayerView {
@@ -64,7 +54,14 @@ function regroupingWireView(): WirePlayerView {
     player: 'p1',
     state: {
       flow: {
-        stack: [{ '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] }],
+        stack: [
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
+        ],
       },
       players: [],
       routes: [],
@@ -89,7 +86,10 @@ function catalog() {
 /** A real `RelocateTransportsChoice` — `moves: {key: TransportId, value: RouteId}[]`, the ONLY
  *  wire `@kind` `resolutionModelsFor`'s `relocateTransports` half reads. */
 const relocateOneTransport = (): EventCardResolution =>
-  res({ '@kind': 'RelocateTransportsChoice', moves: [{ key: { owner: 'p1', index: 0 }, value: 4 }] })
+  res({
+    '@kind': 'RelocateTransportsChoice',
+    moves: [{ key: { owner: 'p1', index: 0 }, value: 4 }],
+  })
 
 function play(resolution: EventCardResolution): Command {
   return cmd({
@@ -126,7 +126,7 @@ function mount() {
   })
 }
 
-/** A real press: `pointerdown` (what the tray's click-away listens for) and then `click` (H1). */
+/** A real press: `pointerdown` (what the tray's click-away listens for) and then `click`. */
 function press(el: HTMLElement) {
   act(() => {
     el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
@@ -145,7 +145,13 @@ function rowNamed(text: string): HTMLButtonElement | undefined {
 }
 
 beforeEach(() => {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   useEventCardComposeStore.getState().clear()
@@ -179,10 +185,10 @@ describe('Emergency Rerouting — a REAL split-effect card — becomes a `branch
     seedSelected()
     mount()
 
-    // `Move up to 2 transports` / `Gain 1 free transport` — `branchLabel`'s own table
-    // (07-implementation-seams.md §4) over this design's printed bounds
-    // (`maxTransportsToRelocate: 2`, `transportRouteCount: 1`). Nothing here writes that text: it
-    // is the SAME string `eventCardBranchLabels.test.ts` pins for those exact model fields.
+    // `Move up to 2 transports` / `Gain 1 free transport` — `branchLabel`'s own table over this
+    // design's printed bounds (`maxTransportsToRelocate: 2`, `transportRouteCount: 1`). Nothing
+    // here writes that text: it is the SAME string `eventCardBranchLabels.test.ts` pins for
+    // those exact model fields.
     expect(rowNamed('Move up to 2 transports')).toBeDefined()
     expect(rowNamed('Gain 1 free transport')).toBeDefined()
     expect(rowNamed(LABEL_CANCEL_TARGETING)).toBeDefined()
@@ -196,7 +202,7 @@ describe('Emergency Rerouting — a REAL split-effect card — becomes a `branch
     const button = rowNamed('Move up to 2 transports')!
     press(button)
 
-    // The row survives its own pointerdown — the exact defect class (H1) that made iteration 11's
+    // The row survives its own pointerdown — the exact defect class that made iteration 11's
     // feature inert would have unmounted it before `click` ever landed.
     expect(container.contains(button)).toBe(true)
     expect(useEventCardComposeStore.getState().branch).toBe('transportMoves')
@@ -222,12 +228,14 @@ describe('Emergency Rerouting — a REAL split-effect card — becomes a `branch
     press(rowNamed('Move up to 2 transports')!)
     const relocateModel = useEventCardComposeStore.getState().model!
     // The RIGHT selection kind composes cleanly...
-    expect(() => toResolution(relocateModel, { kind: 'relocateTransports', moves: [] } as never)).not.toThrow()
+    expect(() =>
+      toResolution(relocateModel, { kind: 'relocateTransports', moves: [] } as never),
+    ).not.toThrow()
     // ...but the model from the OTHER branch throws at runtime on the same selection — exactly the
     // failure `eventCardComposeStore.setBranch`'s one-call pairing exists to make unreachable.
-    expect(() => toResolution(relocateModel, { kind: 'gainTransports', routes: [] } as never)).toThrow(
-      /does not match model/,
-    )
+    expect(() =>
+      toResolution(relocateModel, { kind: 'gainTransports', routes: [] } as never),
+    ).toThrow(/does not match model/)
   })
 
   it('Cancel clears the selection and the composition, and submits nothing', () => {

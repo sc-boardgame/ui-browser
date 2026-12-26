@@ -1,11 +1,4 @@
-/**
- * `stagingTileCamera` — the two framings every staging TILE renders through.
- *
- * The first test is the extraction's own proof for the build flow: `MODEL_TILE_CAMERA` must stay
- * byte-identical to the literals `hud/build/ModelTile.tsx` shipped inline, so moving that tile onto
- * the shared component cannot have moved its camera. The rest pin `flatPieceCamera`'s derivation
- * (it frames the width it is asked for, at the elevation it is asked for) rather than a screenshot.
- */
+/** `stagingTileCamera` — the two framings every staging TILE renders through. */
 import { describe, expect, it } from 'vitest'
 import { FLAT_PIECE_ELEVATION_DEG, MODEL_TILE_CAMERA, flatPieceCamera } from './stagingTileCamera'
 

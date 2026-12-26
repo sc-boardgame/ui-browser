@@ -1,32 +1,4 @@
-/**
- * Tests for the combat scene's geometry (Iteration 8 part one, doc 03; doc 08 §5.2's mandate).
- *
- * ## Why this file is shaped the way it is (hazard H5)
- *
- * Iteration 7's plan doc specified a ghost pre-rotation that double-applied a rotation. A negative
- * control measured **192 of 256** cases disagreeing with reality — and *the 64 that agreed were
- * exactly the identity case*, so a fixture that only ever exercised one rotation would have passed
- * while shipping the bug. Doc 03's geometry was in the same position: written against a rough PNG,
- * never rendered. So this suite is built on four rules:
- *
- * 1. **The forward projection below is written INDEPENDENTLY of the module.** It uses the basis by
- *    inspection — azimuth is 0, so `forward = (0, -sin e, -cos e)`, `right = (1, 0, 0)`,
- *    `up = (0, cos e, -sin e)` — where `combatGroundPoint` builds the same basis with the cross
- *    products it ported from `stagingGroundPoint`. The round trip therefore cross-checks two
- *    derivations against each other; it is not the inverse of an inverse, which would pass
- *    tautologically.
- * 2. **Negative controls with counted disagreements.** Four of them (`rowZ` uncentred, `cardColumnX`
- *    per-row, an aspect-blind forward projection, a pan-blind inverse). Each asserts an exact
- *    disagreement count AND identifies the cases that still agree — every time, they are exactly
- *    the degenerate/identity ones, which is the H5 signature.
- * 3. **Non-identity everywhere.** `rowCount` ∈ {0, 1, 2, 3, 5, 8, 12}, supporters ∈ {0, 1, 4} per
- *    side and asymmetric between them, aspect ∈ {0.6, 1.0, 2.4}, `panX` ≠ 0, two distances.
- * 4. **Relationships, not literals.** Doc 07 §8 R1 promises a retune of the seven constants against
- *    a real screenshot after B.5. Almost every assertion here is an ordering, a difference, a
- *    symmetry or a fit — so the retune changes `combatSceneLayout.ts` and nothing here. The three
- *    places a literal is unavoidable (the band-3 window, and the two exact counts that depend on
- *    the fixture's shape) are named constants at the top of their block.
- */
+/** Tests for the combat scene's geometry. */
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -74,8 +46,8 @@ import type { CombatLayoutInput, CombatSide, CombatSlot } from './combatTypes'
 /** An aspect wide enough that nothing has to move closer together. */
 const ROOMY = 8
 const cardColumnX = (supporters: number) =>
-  combatSlots({ rowCount: 1, supportCounts: { viewer: [supporters], opponent: [0] } }, ROOMY).cardColumn
-    .viewer
+  combatSlots({ rowCount: 1, supportCounts: { viewer: [supporters], opponent: [0] } }, ROOMY)
+    .cardColumn.viewer
 
 // ---------------------------------------------------------------------------------------------
 // The INDEPENDENT forward projection — see rule 1 in this file's header
@@ -209,7 +181,9 @@ describe('the camera (doc 03 §2)', () => {
 
   it('is TOTAL: non-finite pan/distance degrade instead of producing NaN', () => {
     for (const bad of [NaN, Infinity, -Infinity]) {
-      expect(combatCameraPosition(bad, COMBAT_CAMERA_DISTANCE_BASE).every(Number.isFinite)).toBe(true)
+      expect(combatCameraPosition(bad, COMBAT_CAMERA_DISTANCE_BASE).every(Number.isFinite)).toBe(
+        true,
+      )
       expect(combatCameraPosition(0, bad).every(Number.isFinite)).toBe(true)
       expect(combatCameraTarget(bad).every(Number.isFinite)).toBe(true)
     }
@@ -333,9 +307,8 @@ describe('combatGroundPoint — THE round trip (doc 03 §4)', () => {
 })
 
 describe('NEGATIVE CONTROL: an aspect-blind forward projection (the exact stagingLayout defect)', () => {
-  // `stagingLayout.ts`'s header records the shipped defect this models: a mapping that ignored the
-  // canvas aspect produced "a systematic offset that grew toward the edges". If the suite above
-  // could not tell the two apart, it would not have caught that defect either.
+  // If the suite above could not tell the two apart, it would not have caught that defect
+  // either.
   const EXPECTED_DISAGREEMENTS = 240
 
   function aspectBlindNdcX(
@@ -359,8 +332,8 @@ describe('NEGATIVE CONTROL: an aspect-blind forward projection (the exact stagin
       else agreedOn.push(c)
     }
     expect(disagreed).toBe(EXPECTED_DISAGREEMENTS)
-    // ...and, exactly as in Iteration 7, every case that still AGREES is a degenerate one:
-    // a square canvas (aspect 1 — the identity) or a point dead-centre horizontally.
+    // and, exactly as in, every case that still AGREES is a degenerate one: a square canvas
+    // (aspect 1 — the identity) or a point dead-centre horizontally.
     expect(agreedOn).toHaveLength(CASES.length - EXPECTED_DISAGREEMENTS)
     for (const c of agreedOn) expect(c.aspect === 1 || c.x === 0.5).toBe(true)
   })
@@ -407,8 +380,7 @@ describe('rowZ (doc 03 §3.2)', () => {
   })
 
   it('NEGATIVE CONTROL: dropping the (rowCount - 1) / 2 centring disagrees on 18 of 19 cases', () => {
-    // Doc 08 §5.2 names this exact wrong formula. The ONE case it still gets right is
-    // rowCount === 1 — the identity case, precisely the H5 signature from Iteration 7.
+    // Doc 08 §5.2 names this exact wrong formula.
     let disagreed = 0
     let total = 0
     const agreedOn: Array<{ row: number; rowCount: number }> = []
@@ -492,7 +464,10 @@ describe('combatSlots (doc 03 §3)', () => {
   it('puts the viewer at +X and the opponent at -X, always (README D3)', () => {
     expect(sideSign('viewer')).toBe(1)
     expect(sideSign('opponent')).toBe(-1)
-    for (const t of [combatSlots(layout(1, [4], [0]), ROOMY), combatSlots(layout(5, [0, 1, 2, 3, 4], [2, 2, 2, 2, 2]), ROOMY)]) {
+    for (const t of [
+      combatSlots(layout(1, [4], [0]), ROOMY),
+      combatSlots(layout(5, [0, 1, 2, 3, 4], [2, 2, 2, 2, 2]), ROOMY),
+    ]) {
       for (const s of t.slots) {
         if (s.side === 'viewer') expect(s.position[0]).toBeGreaterThan(0)
         else expect(s.position[0]).toBeLessThan(0)
@@ -526,7 +501,9 @@ describe('combatSlots (doc 03 §3)', () => {
     const t = combatSlots(layout(3, [0, 2, 4], [1, 1, 1]), ROOMY)
     for (const side of ['viewer', 'opponent'] as const) {
       for (let row = 0; row < 3; row++) {
-        const std = t.slots.find((s) => s.row === row && s.side === side && s.kind === 'standardCard')
+        const std = t.slots.find(
+          (s) => s.row === row && s.side === side && s.kind === 'standardCard',
+        )
         const rei = t.slots.find(
           (s) => s.row === row && s.side === side && s.kind === 'reinforcementCard',
         )
@@ -565,9 +542,7 @@ describe('combatSlots (doc 03 §3)', () => {
     const EXPECTED_DISAGREEMENTS = 4
     const input = layout(3, [0, 2, 4], [1, 1, 1])
     const t = combatSlots(input, ROOMY)
-    const cards = t.slots.filter(
-      (s) => s.kind === 'standardCard' || s.kind === 'reinforcementCard',
-    )
+    const cards = t.slots.filter((s) => s.kind === 'standardCard' || s.kind === 'reinforcementCard')
     expect(cards).toHaveLength(12)
 
     let disagreed = 0
@@ -583,16 +558,11 @@ describe('combatSlots (doc 03 §3)', () => {
     expect(agreedOn.every((s) => s.side === 'opponent' || s.row === 2)).toBe(true)
   })
 
-  it('a card slot\'s footprint is LANDSCAPE — wider across X than deep across Z — matching the rotated render (post-G.2 live-review fix)', () => {
-    // The maintainer found this live: "the card slots for friendly combat cards are still vertical."
-    // A placed card is rotated ±90° in-plane (item 3, doc 10 §2.3), so its WORLD footprint must be
-    // landscape too, or the drop hit test / highlight ring / click target all disagree with what's
-    // actually drawn. `CARD_ASPECT` > 1 (a portrait card is taller than wide), so a card slot's own
-    // `half[0]` (X) must exceed `half[1]` (Z).
-    //
-    // > **UPDATED (THIRD PASS).** A unit slot is ALSO anisotropic now, wider across X than deep
-    // > across Z — for a different reason than a card's (`COMBAT_UNIT_FACING`'s render rotation, not
-    // > an in-plane spin), but the same shape.
+  it("a card slot's footprint is LANDSCAPE — wider across X than deep across Z — matching the rotated render (post-G.2 live-review fix)", () => {
+    // A placed card is rotated ±90° in-plane, so its WORLD footprint must be landscape too, or
+    // the drop hit test / highlight ring / click target all disagree with what's actually drawn.
+    // `CARD_ASPECT` > 1 (a portrait card is taller than wide), so a card slot's own `half[0]`
+    // (X) must exceed `half[1]` (Z).
     const t = combatSlots(layout(1, [0], [0]), ROOMY)
     for (const s of t.slots) {
       if (s.kind === 'standardCard' || s.kind === 'reinforcementCard') {
@@ -620,7 +590,9 @@ describe('combatSlots (doc 03 §3)', () => {
       expect(t.halfExtentX).toBeCloseTo(outermost, 10)
       // ...and the outermost thing IS a card, never a unit — which is what makes the ground plane
       // and the pan bound derivable from one number.
-      const widest = t.slots.filter((s) => Math.abs(Math.abs(s.position[0]) + s.half[0] - outermost) < 1e-9)
+      const widest = t.slots.filter(
+        (s) => Math.abs(Math.abs(s.position[0]) + s.half[0] - outermost) < 1e-9,
+      )
       expect(widest.every((s) => s.kind === 'reinforcementCard')).toBe(true)
     }
   })
@@ -654,7 +626,7 @@ describe('combatSlots — the three degenerate inputs (doc 03 §3.4)', () => {
     expect(t).toMatchObject({ slots: [], rowCount: 0, halfExtentX: MIN_HALF_EXTENT })
     expect(t.distance).toBe(combatCameraDistance(0))
     expect(Number.isFinite(t.halfExtentX)).toBe(true)
-    // Reachable (doc 01 §4's empty-side case), so it must also produce a sane camera and pan.
+    // Reachable, so it must also produce a sane camera and pan.
     expect(Number.isFinite(combatCameraDistance(t.rowCount))).toBe(true)
     expect(combatPanLimit(t.halfExtentX, 16 / 9, combatCameraDistance(0))).toBe(0)
   })
@@ -699,7 +671,7 @@ describe('combatSlots — the three degenerate inputs (doc 03 §3.4)', () => {
     const card = Math.abs(of(t.slots, 'viewer', 'standardCard')[0].position[0])
     const front = Math.abs(of(t.slots, 'viewer', 'frontline')[0].position[0])
     expect(card - front).toBeGreaterThanOrEqual(SUPPORT_PITCH)
-    // ...and both card slots still exist, because an EMPTY card slot renders an outline (doc 03 §6.3)
+    // and both card slots still exist, because an EMPTY card slot renders an outline
     expect(of(t.slots, 'viewer', 'standardCard')).toHaveLength(2)
     expect(of(t.slots, 'viewer', 'reinforcementCard')).toHaveLength(2)
   })
@@ -718,7 +690,9 @@ describe('combatSlots — the three degenerate inputs (doc 03 §3.4)', () => {
       expect(t.rowCount).toBeGreaterThanOrEqual(0)
       for (const s of t.slots) expect(s.position.every(Number.isFinite)).toBe(true)
     }
-    expect(combatSlots(layout(2, [-4, 1.7], [NaN, 2]), ROOMY).slots.filter((s) => s.kind === 'support')).toHaveLength(3)
+    expect(
+      combatSlots(layout(2, [-4, 1.7], [NaN, 2]), ROOMY).slots.filter((s) => s.kind === 'support'),
+    ).toHaveLength(3)
   })
 })
 
@@ -727,8 +701,18 @@ describe('combatSlots — the three degenerate inputs (doc 03 §3.4)', () => {
 describe('geometry invariants that must survive the post-B.5 retune (doc 07 §8 R1)', () => {
   it('every tuning constant is positive and finite', () => {
     for (const v of [
-      ROW_PITCH, FRONTLINE_X, SUPPORT_PITCH, CARD_GAP, CARD_PITCH, CARD_W, UNIT_SLOT_HALF,
-      UNIT_SLOT_HALF_Z, BACKDROP_SETBACK, COMBAT_PAN_MARGIN, COMBAT_UNIT_SCALE, MIN_HALF_EXTENT,
+      ROW_PITCH,
+      FRONTLINE_X,
+      SUPPORT_PITCH,
+      CARD_GAP,
+      CARD_PITCH,
+      CARD_W,
+      UNIT_SLOT_HALF,
+      UNIT_SLOT_HALF_Z,
+      BACKDROP_SETBACK,
+      COMBAT_PAN_MARGIN,
+      COMBAT_UNIT_SCALE,
+      MIN_HALF_EXTENT,
       COMBAT_SNAP_RADIUS,
     ]) {
       expect(Number.isFinite(v)).toBe(true)
@@ -737,24 +721,14 @@ describe('geometry invariants that must survive the post-B.5 retune (doc 07 §8 
   })
 
   it('a card lying flat does not bleed into the neighbouring row', () => {
-    // This is what forced CARD_W and ROW_PITCH to move together; doc 03's 0.45 / 0.95 left 0.03.
-    //
-    // > **NOTE (post-G.2 live-review fix, item 3's rotation).** This bound is now CONSERVATIVE, not
-    // > tight: since a placed card lies landscape, its real Z depth is `CARD_W` (0.6), not
-    // > `CARD_W * CARD_ASPECT` (0.926) — row clearance actually IMPROVED once the card was rotated.
-    // > The stricter (portrait) bound is kept here rather than loosened, because this axis is the
-    // > vertical/depth fit H7 freezes this wave — `ROW_PITCH` does not move as a side effect of the
-    // > X/Z footprint fix, and this assertion still holds (0.926 < 1.05), just with more headroom
-    // > than it states.
+    // This bound is now CONSERVATIVE, not tight: since a placed card lies landscape, its real Z
+    // depth is `CARD_W` (0.6), not `CARD_W * CARD_ASPECT` (0.926) — row clearance actually
+    // IMPROVED once the card was rotated.
     expect(CARD_W * CARD_ASPECT).toBeLessThan(ROW_PITCH)
   })
 
   it('the two card columns do not overlap each other', () => {
-    // > **CORRECTED (post-G.2 live-review fix).** A placed card's real X-width is
-    // > `CARD_W * CARD_ASPECT` (landscape, item 3's rotation) — `CARD_W` alone was the pre-rotation
-    // > width and no longer bounds what actually sits between two adjacent card columns. Checked, not
-    // > grown: 0.96 - 0.9256 = 0.0344, thin but positive (see `CARD_PITCH`'s own comment for the full
-    // > arithmetic and why it was kept rather than widened).
+    // Checked, not grown: 0.96 - 0.9256 = 0.0344, thin but positive.
     expect(CARD_W * CARD_ASPECT).toBeLessThan(CARD_PITCH)
   })
 
@@ -765,11 +739,6 @@ describe('geometry invariants that must survive the post-B.5 retune (doc 07 §8 
   })
 
   it('a unit footprint is anisotropic, and its Z half stays under its X half (THIRD PASS)', () => {
-    // Not a style choice: `COMBAT_UNIT_FACING`'s render rotation makes X and Z measure two different
-    // things about a model (see `UNIT_SLOT_HALF_Z`'s own comment), and the measured worst case on
-    // each axis genuinely differs (ultralisk 0.496 on X, battlecruiser 0.340 on Z) — this is not
-    // required to hold for every future model, but recording it catches an accidental swap of the
-    // two constants, which would silently reintroduce this task's own defect.
     expect(UNIT_SLOT_HALF_Z).toBeLessThan(UNIT_SLOT_HALF)
     // ...and two adjacent ROWS (Z axis) never overlap either, with more margin than X ever had.
     expect(2 * UNIT_SLOT_HALF_Z).toBeLessThan(ROW_PITCH)
@@ -789,21 +758,7 @@ describe('geometry invariants that must survive the post-B.5 retune (doc 07 §8 
 
 /**
  * THIRD PASS — the live-defect fix (a Siege Tank support clipping a Marine front-liner,
- * `/tmp/verify10-shots/58-row0-crop.png`). This file's header explains the method: every `.obj`
- * under `public/assets/models/units/` is parsed directly for its raw bounding box (no renderer, no
- * `three` import — the same technique `unitModels.test.ts` and `CombatUnitSlots.tsx`'s
- * `COMBAT_UNIT_FACING` derivation already use), scaled the same way `useUnitModel.ts` scales it
- * (uniform, to `UNIT_MODEL_HEIGHT`, times `UNIT_MODEL_SCALE`), and then the render's own ±90°
- * `COMBAT_UNIT_FACING` rotation is applied — which SWAPS a model's local X/Z extents into world Z/X.
- * `scv`/`probe`/`drone` (workers) are excluded: they have no `UnitId` in the rules engine
- * (`WorkerPool.java` is a bare integer count) and can never occupy a combat slot, and their `.obj`
- * files are 64-vertex flat placeholder discs that would corrupt the measurement rather than just
- * being conservative.
- *
- * This is INDEPENDENT of `combatSceneLayout.ts`'s own constants — it re-derives the worst case from
- * the asset files themselves, so a future model addition or a `UNIT_MODEL_SCALE` bump that produces a
- * bigger real footprint fails THIS suite and names the two constants to retune, rather than silently
- * reintroducing the clip a screenshot would eventually catch again.
+ * `/tmp/verify10-shots/58-row0-crop.png`).
  */
 describe('THIRD PASS: the measured unit footprint (live-defect fix)', () => {
   const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -826,12 +781,18 @@ describe('THIRD PASS: the measured unit footprint (live-defect fix)', () => {
       const id = file.replace(/\.obj$/, '')
       if (WORKERS.has(id)) continue // never a combat occupant — see this block's header
       const text = readFileSync(resolve(UNITS_DIR, file), 'utf8')
-      let minX = Infinity, minY = Infinity, minZ = Infinity
-      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
+      let minX = Infinity,
+        minY = Infinity,
+        minZ = Infinity
+      let maxX = -Infinity,
+        maxY = -Infinity,
+        maxZ = -Infinity
       for (const line of text.split('\n')) {
         if (!line.startsWith('v ')) continue
         const [, xs, ys, zs] = line.trim().split(/\s+/)
-        const x = Number(xs), y = Number(ys), z = Number(zs)
+        const x = Number(xs),
+          y = Number(ys),
+          z = Number(zs)
         if (x < minX) minX = x
         if (y < minY) minY = y
         if (z < minZ) minZ = z
@@ -865,8 +826,6 @@ describe('THIRD PASS: the measured unit footprint (live-defect fix)', () => {
   it('UNIT_SLOT_HALF (X) covers the real worst case, measured off the assets, not typed in', () => {
     const worstX = Math.max(...MEASURED.map((m) => m.worldXHalf))
     const worstId = MEASURED.find((m) => m.worldXHalf === worstX)?.id
-    // The regression this catches: a bigger model landing in `unitModels.ts` (or a bigger
-    // `UNIT_MODEL_SCALE` entry) that `UNIT_SLOT_HALF` no longer covers.
     expect(UNIT_SLOT_HALF).toBeGreaterThan(worstX)
     expect(worstId).toBe('ultralisk')
     expect(worstX).toBeCloseTo(0.496, 2)
@@ -880,20 +839,15 @@ describe('THIRD PASS: the measured unit footprint (live-defect fix)', () => {
     expect(worstZ).toBeCloseTo(0.34, 2)
   })
 
-  it('no two occupied slots\' footprints overlap — realistic worst case: the biggest measured model in EVERY slot, at MAX_RENDERED_ROWS', () => {
-    // "Realistic worst case" per the task: largest model in every slot, maximum row count. The slot
-    // TABLE doesn't know unit identity (`combatSlots`'s own header), so it already assigns every
-    // unit slot the same conservative `[UNIT_SLOT_HALF, UNIT_SLOT_HALF_Z]` footprint — this test
-    // proves THAT footprint, sized off the real measurement above, produces zero overlaps even when
-    // every single slot is imagined to hold the biggest model that exists (ultralisk on X,
-    // battlecruiser on Z; `UNIT_SLOT_HALF`/`_Z` already bound both simultaneously since the table
-    // uses one pair of constants for every slot).
-    //
-    // 5 supporters a side, asymmetric, at the hard cap — the widest, deepest legal battle.
+  it("no two occupied slots' footprints overlap — realistic worst case: the biggest measured model in EVERY slot, at MAX_RENDERED_ROWS", () => {
+    // "Realistic worst case" per the task: largest model in every slot, maximum row count.
     const rowCount = MAX_RENDERED_ROWS
     const viewerCounts = Array.from({ length: rowCount }, (_, i) => (i % 5) + 1) // 1..5, varying
     const opponentCounts = Array.from({ length: rowCount }, (_, i) => 5 - (i % 5)) // 5..1, varying
-    const t = combatSlots({ rowCount, supportCounts: { viewer: viewerCounts, opponent: opponentCounts } }, ROOMY)
+    const t = combatSlots(
+      { rowCount, supportCounts: { viewer: viewerCounts, opponent: opponentCounts } },
+      ROOMY,
+    )
     const unitSlots = t.slots.filter((s) => s.kind === 'frontline' || s.kind === 'support')
     expect(unitSlots.length).toBeGreaterThan(20) // sanity: the fixture actually exercises many slots
 
@@ -912,7 +866,7 @@ describe('THIRD PASS: the measured unit footprint (live-defect fix)', () => {
     expect(overlaps).toEqual([])
   })
 
-  it('no two occupied slots\' footprints overlap — every row FULLY loaded on both sides (the densest legal shape)', () => {
+  it("no two occupied slots' footprints overlap — every row FULLY loaded on both sides (the densest legal shape)", () => {
     // A second worst case, orthogonal to the first: not the widest single row, but every row at once
     // carrying a large, equal supporter count on both sides (the front lines of every row are also
     // then at their closest to the dividing line simultaneously).
@@ -935,18 +889,9 @@ describe('THIRD PASS: the measured unit footprint (live-defect fix)', () => {
   })
 
   /**
-   * FOURTH PASS (coordinator review). The X-axis half of the "widening must not push units outside
-   * the visible frame" requirement — the Z half was already covered by `UNIT_SLOT_HALF_Z` staying
-   * under the card's own Z reach (asserted above and in the camera-fit block below). This is X:
-   * `SUPPORT_PITCH`/`UNIT_SLOT_HALF` more than doubled, and nothing upstream proved a widened UNIT
-   * (as opposed to a widened CARD) can't end up the thing sticking out past the frame at full pan.
-   *
-   * The argument: a CARD is always further out on X than any unit, by construction, at every
-   * supporter count — `sideHalfExtentX`'s trailing card term exceeds the outermost unit's own reach
-   * by a fixed, `m`-independent amount (both the card term and the unit term grow by exactly one
-   * `SUPPORT_PITCH` per extra supporter). `halfExtentX` — and so `combatPanLimit`'s "a full pan
-   * brings the outermost card inside the frame" guarantee, already proved above — is therefore always
-   * set by a card. These tests make that a direct assertion on the UNIT position, not an inference.
+   * FOURTH PASS (coordinator review). The X-axis half of the "widening must not push units
+   * outside the visible frame" requirement — the Z half was already covered by
+   * `UNIT_SLOT_HALF_Z` staying under the card's own Z reach.
    */
   it('a card is always further out on X than the outermost unit, by a fixed margin, at every supporter count', () => {
     // The algebraic claim from this file's header (FOURTH PASS): the gap is CONSTANT in m.
@@ -967,10 +912,13 @@ describe('THIRD PASS: the measured unit footprint (live-defect fix)', () => {
     // this test checks).
     const rowCount = MAX_RENDERED_ROWS
     const m = 7
-    const t = combatSlots({
-      rowCount,
-      supportCounts: { viewer: Array(rowCount).fill(m), opponent: Array(rowCount).fill(0) },
-    }, ROOMY)
+    const t = combatSlots(
+      {
+        rowCount,
+        supportCounts: { viewer: Array(rowCount).fill(m), opponent: Array(rowCount).fill(0) },
+      },
+      ROOMY,
+    )
     const distance = combatCameraDistance(rowCount)
     for (const aspect of [0.6, 1.0, 16 / 9, 2.4]) {
       const limit = combatPanLimit(t.halfExtentX, aspect, distance)
@@ -1001,17 +949,8 @@ describe('the framing fits the battlefield window (doc 02 §2, doc 03 §2.2/§6.
   /**
    * ⚠ These four numbers are **measured off the live smoke run**, not read out of doc 02 §2.
    *
-   * Doc 02 §2's band table (band 3 = 320…770 of 1026) is the rough mock's proportions. The shipped
-   * CSS produces something else, and not even a constant: band 4's top sits at 0.651 / 0.681 /
-   * 0.703 of canvas height on 800 / 900 / 1000 px-tall viewports, because band 5 (hands) exceeds
-   * its `15vh` flex-basis and band 3 is the `flex: 1` remainder that absorbs it. The *tightest*
-   * measured window is what the geometry must fit, so that is what is encoded here.
-   *
-   * `TOP` is the bottom edge of the opaque staging PANELS (244/900 px), not the band boundary —
-   * the panels are the actual occluder and they stop ~8 px short of it.
-   *
-   * If band 3's real geometry changes, this test fails and doc 03 §2.2's instruction applies:
-   * retune `COMBAT_AIM_Z` (and, if the window's HEIGHT changed, the distance) and nothing else.
+   * The *tightest* measured window is what the geometry must fit, so that is what is encoded
+   * here.
    */
   const BAND3_TOP_Y = 0.271
   const BAND4_TOP_Y = 0.651
@@ -1026,12 +965,6 @@ describe('the framing fits the battlefield window (doc 02 §2, doc 03 §2.2/§6.
    *  back off further; the suite will say so. */
   const MIN_CLEARANCE = 0.02
 
-  // `aspect` defaults to the 16:9 this whole block was originally solved against — every call site
-  // below that omits it is therefore byte-identical to before M9. M9 threads a real `aspect`
-  // parameter through instead of hardcoding it, so the SAME fit can be evaluated at a portrait
-  // aspect too (see the "M9" block at the end of this describe) — `projectToNdc`'s `ndcY` has no
-  // `aspect` term at all (only `ndcX` does), so this parameter is expected to be provable as a
-  // no-op on every assertion below, not just passed through for form's sake.
   const screenYof = (z: number, distance: number, height = 0, aspect = 16 / 9): number =>
     (1 - projectToNdc([0, height, z], aspect, 0, distance).ndcY) / 2
 
@@ -1059,11 +992,7 @@ describe('the framing fits the battlefield window (doc 02 §2, doc 03 §2.2/§6.
   it('a card reaches further toward the camera than a unit does — so the CARD binds below', () => {
     // The smoke run's hypothesis was that a unit model overhangs further down-screen than a flat
     // card. It does not, and this is why: the near-row clipping was a window error, not a
-    // unit-extent error. (Upward is the opposite — see the unit-clearance test below.)
-    //
-    // The Z axis is `UNIT_SLOT_HALF_Z`, not `UNIT_SLOT_HALF` (X) — see the THIRD PASS: a unit's
-    // reach TOWARD THE CAMERA is governed by its measured world-Z half-extent, and the two now
-    // differ on purpose (`COMBAT_UNIT_FACING`'s render rotation).
+    // unit-extent error.
     expect(cardHalfDepth).toBeGreaterThan(UNIT_SLOT_HALF_Z)
   })
 
@@ -1075,8 +1004,6 @@ describe('the framing fits the battlefield window (doc 02 §2, doc 03 §2.2/§6.
   })
 
   it('every battle from 1 to COMBAT_DESIGN_ROWS + 2 rows fits, cards AND standing units', () => {
-    // The regression this locks down: at the shipped 7.2 / -0.25 the near row's unit feet projected
-    // to 0.708 against a floor of 0.623, and the live smoke run cut them off at the ankles.
     for (let n = 1; n <= COMBAT_DESIGN_ROWS + 2; n++) {
       const d = combatCameraDistance(n)
       expect(topmostY(n, d)).toBeGreaterThan(BAND3_TOP_Y + MIN_CLEARANCE)
@@ -1086,7 +1013,6 @@ describe('the framing fits the battlefield window (doc 02 §2, doc 03 §2.2/§6.
   })
 
   it('the near row’s unit models clear the modules band with room to spare, at every row count', () => {
-    // The defect the smoke run actually reported, asserted directly on the thing that was clipped.
     // `UNIT_SLOT_HALF_Z` (not `UNIT_SLOT_HALF`, the X-axis constant) is how far a unit's own
     // footprint reaches toward the camera — the THIRD PASS split the two on purpose.
     for (let n = 1; n <= COMBAT_DESIGN_ROWS + 2; n++) {
@@ -1115,29 +1041,21 @@ describe('the framing fits the battlefield window (doc 02 §2, doc 03 §2.2/§6.
     }
   })
 
-  // -------------------------------------------------------------------------------------------
-  // Iteration 13, M9 (doc 04 §2's done-when #3): "at a portrait aspect (~0.46), no unit model
-  // clips at the feet — the exact defect iteration 8's one live smoke run found, at a different
-  // aspect... verify the ARITHMETIC is sane at portrait aspects; the visual confirmation belongs
-  // to M12 and is not [M9's] to claim."
-  //
-  // `combatSceneLayout.ts`'s "aspect handling" (M9's slice of file ownership) turns out to consist
-  // of exactly one thing: `visibleHalfWidth`'s `aspect` parameter, which only ever multiplies the
-  // X-axis (`combatGroundPoint`'s `ndcX` term). The vertical fit this whole describe block proves —
-  // the one the iteration-8 smoke run's feet-clip defect was actually about — has NO `aspect` term
-  // anywhere in its derivation (`projectToNdc`'s `ndcY` line, and `combatGroundPoint`'s matching
-  // `up`-axis term in the module itself, neither multiply by `aspect`). So the fit proven above at
-  // 16:9 is not merely "probably fine" at portrait — it is the SAME NUMBER, which is what the tests
-  // below assert directly rather than re-deriving the fit from scratch at a second aspect.
-  // -------------------------------------------------------------------------------------------
+  // `combatSceneLayout.ts`'s "aspect handling" turns out to consist of exactly one thing:
+  // `visibleHalfWidth`'s `aspect` parameter, which only ever multiplies the X-axis
+  // (`combatGroundPoint`'s `ndcX` term).
 
-  /** doc 03's own worked portrait example (393×852), the aspect the M9 done-when line names
-   *  "~0.46" for. */
+  /**
+   * doc 03's own worked portrait example (393×852), the aspect the M9 done-when line names
+   * "~0.46" for.
+   */
   const PORTRAIT_ASPECT = 393 / 852
 
-  /** The other M9 reference viewport, landscape phone (852×393) — checked too, since nothing in
-   *  the argument above is specific to portrait; a genuinely aspect-blind Y axis must hold at ANY
-   *  aspect, not just the one the done-when line happens to name. */
+  /**
+   * The other M9 reference viewport, landscape phone (852×393) — checked too, since nothing in
+   * the argument above is specific to portrait; a genuinely aspect-blind Y axis must hold at ANY
+   * aspect, not just the one the done-when line happens to name.
+   */
   const LANDSCAPE_PHONE_ASPECT = 852 / 393
 
   it('M9: topmostY/bottommostY at the portrait aspect are the IDENTICAL number to 16:9 — aspect enters the X axis only, never Y', () => {
@@ -1149,11 +1067,11 @@ describe('the framing fits the battlefield window (doc 02 §2, doc 03 §2.2/§6.
   })
 
   it('M9: every battle from 1 to COMBAT_DESIGN_ROWS + 2 rows still fits, cards AND standing units, AT the portrait aspect', () => {
-    // The same assertion as "every battle ... fits, cards AND standing units" above, now run
+    // The same assertion as "every battle... fits, cards AND standing units" above, now run
     // against `PORTRAIT_ASPECT` explicitly — not merely inferred from the identity proven in the
-    // previous test, so a future change that broke ONLY the portrait path (impossible today, since
-    // there is no portrait-specific code path, but not asserted as impossible by the identity test
-    // alone) would still be caught here.
+    // previous test, so a future change that broke ONLY the portrait path (impossible today,
+    // since there is no portrait-specific code path, but not asserted as impossible by the
+    // identity test alone) would still be caught here.
     for (let n = 1; n <= COMBAT_DESIGN_ROWS + 2; n++) {
       const d = combatCameraDistance(n)
       expect(topmostY(n, d, PORTRAIT_ASPECT)).toBeGreaterThan(BAND3_TOP_Y + MIN_CLEARANCE)
@@ -1218,13 +1136,12 @@ describe('visibleHalfWidth + combatPanLimit (doc 03 §5.1)', () => {
   })
 
   it('is 0 for a battle narrower than the viewport and > 0 for a wide one', () => {
-    // Stated as a RELATIONSHIP, not as a supporter count. The crossover moved from 3 supporters to
-    // 6 when the smoke-run retune backed the camera off from 7.2 to 9.6 (a further camera sees more
-    // ground), and a test that hard-coded "4 supporters pans" would have been asserting the old
-    // camera rather than the rule. Find the crossover, then assert it behaves like one.
+    // Stated as a RELATIONSHIP, not as a supporter count. Find the crossover, then assert it
+    // behaves like one.
     const aspect = 16 / 9
     const d = combatCameraDistance(3)
-    const halfFor = (m: number): number => combatSlots(layout(3, [m, m, m], [0, 0, 0]), ROOMY).halfExtentX
+    const halfFor = (m: number): number =>
+      combatSlots(layout(3, [m, m, m], [0, 0, 0]), ROOMY).halfExtentX
     const limits = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((m) => combatPanLimit(halfFor(m), aspect, d))
     const firstPanning = limits.findIndex((l) => l > 0)
     expect(firstPanning).toBeGreaterThan(0) // a small battle NEVER pans...
@@ -1354,7 +1271,9 @@ describe('nearestSlot (doc 04 §4) — mirrors snapRegistry.ts’s nearestSnap c
       for (const s of t.slots) {
         const [sx, sy] = ndcToCanvas(projectToNdc(s.position, aspect, panX, d))
         const world = combatGroundPoint(sx, sy, aspect, panX, d)
-        expect(nearestSlot({ x: world[0], z: world[2] }, t.slots, COMBAT_SNAP_RADIUS)?.id).toBe(s.id)
+        expect(nearestSlot({ x: world[0], z: world[2] }, t.slots, COMBAT_SNAP_RADIUS)?.id).toBe(
+          s.id,
+        )
       }
     }
   })

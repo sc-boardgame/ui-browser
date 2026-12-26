@@ -63,7 +63,13 @@ function render(): void {
     root.render(
       <PopLayerProvider>
         <BuildDragProvider>
-          <BuildingModal race="terran" color="#fff" leaderSlug="jimraynor" tracks={TRACKS} raceCosts={RACE_COSTS} />
+          <BuildingModal
+            race="terran"
+            color="#fff"
+            leaderSlug="jimraynor"
+            tracks={TRACKS}
+            raceCosts={RACE_COSTS}
+          />
         </BuildDragProvider>
       </PopLayerProvider>,
     )
@@ -71,10 +77,19 @@ function render(): void {
 }
 
 const tabs = () => [...container.querySelectorAll('[role="tab"]')] as HTMLButtonElement[]
-const navLabel = () => tabs().find((t) => t.getAttribute('aria-selected') === 'true')?.getAttribute('aria-label')
-const openPage = (label: string) => act(() => tabs().find((t) => t.getAttribute('aria-label') === label)!.click())
+const navLabel = () =>
+  tabs()
+    .find((t) => t.getAttribute('aria-selected') === 'true')
+    ?.getAttribute('aria-label')
+const openPage = (label: string) =>
+  act(() =>
+    tabs()
+      .find((t) => t.getAttribute('aria-label') === label)!
+      .click(),
+  )
 const openTechnologyInventory = () => openPage('Technology')
-const subtitles = () => [...container.querySelectorAll('.build-modal__subtitle')].map((el) => el.textContent)
+const subtitles = () =>
+  [...container.querySelectorAll('.build-modal__subtitle')].map((el) => el.textContent)
 
 beforeEach(() => {
   useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
@@ -124,9 +139,7 @@ describe('BuildingModal — the Inventory navigator reaches the Technology page 
   })
 })
 
-/** Seeds the projected catalog/localPlayer for the roster tests below. `playAreaTechnologies` is
- *  still seeded — not because the page reads it (it no longer does), but so the tests can PROVE
- *  it doesn't leak in. */
+/** Seeds the projected catalog/localPlayer for the roster tests below. */
 function seedRoster(opts: { technologyDeck?: number[]; playAreaTechnologies?: number[] }): void {
   useGameStore.setState((s) => ({
     catalog: {
@@ -134,8 +147,6 @@ function seedRoster(opts: { technologyDeck?: number[]; playAreaTechnologies?: nu
       cards: {
         ...s.catalog.cards,
         [31]: { id: cardId(31), name: 'Bunker', cost: { crystal: 1, gas: 0 } },
-        // Two SAME-NAMED designs at different costs — the doc 13 §2 trap this page exists to
-        // resolve correctly, by pricing whichever CardId is actually in this player's OWN deck.
         [42]: { id: cardId(42), name: 'Cloaking Field', cost: { crystal: 0, gas: 1 } },
         [77]: { id: cardId(77), name: 'Cloaking Field', cost: { crystal: 0, gas: 2 } },
         [40]: { id: cardId(40), name: 'Khaydarin Amulet', cost: { crystal: 2, gas: 2 } },
@@ -153,8 +164,8 @@ const tiles = () => [...container.querySelectorAll('.build-model-tile--card')] a
 const grids = () => container.querySelectorAll('.build-modal__unit-grid--cards')
 
 /**
- * The page's whole roster is `technologyDeck`, in one grid (see this file's own header). Every
- * tile is an unlocked drag source; `playAreaTechnologies` never appears.
+ * The page's whole roster is `technologyDeck`, in one grid. Every tile is an unlocked drag
+ * source; `playAreaTechnologies` never appears.
  */
 describe('BuildingModal — Technology inventory roster (one grid, the deck only)', () => {
   it('lists exactly the technologyDeck, in one grid, and never a play-area technology', () => {
@@ -163,10 +174,10 @@ describe('BuildingModal — Technology inventory roster (one grid, the deck only
     openTechnologyInventory()
 
     expect(grids()).toHaveLength(1)
-    const labels = [...grids()[0]!.querySelectorAll('.build-model-tile__label')].map((el) => el.textContent)
+    const labels = [...grids()[0]!.querySelectorAll('.build-model-tile__label')].map(
+      (el) => el.textContent,
+    )
     expect(labels).toEqual(['Bunker', 'Cloaking Field'])
-    // The already-bought Khaydarin Amulet is in `playAreaTechnologies`, which this page no longer
-    // reads at all — it belongs to the play-area strip now, not the Inventory.
     expect(container.textContent).not.toContain('Khaydarin Amulet')
   })
 
@@ -230,7 +241,9 @@ describe('BuildingModal — Technology inventory degraded path (doc 13 §2, the 
     openTechnologyInventory()
 
     expect(container.textContent).not.toContain("can't be shown right now")
-    const labels = [...grids()[0]!.querySelectorAll('.build-model-tile__label')].map((el) => el.textContent)
+    const labels = [...grids()[0]!.querySelectorAll('.build-model-tile__label')].map(
+      (el) => el.textContent,
+    )
     expect(labels).toEqual(['Bunker'])
   })
 })
@@ -267,7 +280,12 @@ describe('BuildingModal — Next Step acts on the engine`s step, never on the In
   it('stays visible while browsing the Technology inventory page mid an active Build order', () => {
     useLiveStore.getState().setProjection(buildView(), index())
     useLiveStore.getState().setLegal(
-      [{ '@type': 'PassBuildStep', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 } }] as never,
+      [
+        {
+          '@type': 'PassBuildStep',
+          order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+        },
+      ] as never,
       1,
       'p1',
     )

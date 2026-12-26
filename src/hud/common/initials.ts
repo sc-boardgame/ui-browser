@@ -1,11 +1,4 @@
-/**
- * Pure logic: derive a 2-letter placeholder-badge initial pair from a leader/name
- * string (see docs .../05-component-specs.md §1.2 — "AM"/"AL"/"QB" examples).
- *
- * Rule: drop short connective stop-words ("of", "the") when picking the two source
- * words, then take the first letter of the first word + first letter of the last
- * word. A single significant word contributes its own first two letters instead.
- */
+/** Pure logic: derive a 2-letter placeholder-badge initial pair from a leader/name string. */
 
 const STOP_WORDS = new Set(['of', 'the'])
 

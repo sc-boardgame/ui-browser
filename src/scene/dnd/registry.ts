@@ -1,7 +1,7 @@
 /**
  * Register a Scene-side DropTarget (with a THREE.Vector3 anchor) into the frozen
  * three-independent registry in uiStore. Adapting here keeps the store free of a three
- * dependency while the scene works in Vector3s (doc 04 §5.3).
+ * dependency while the scene works in Vector3s.
  */
 import { useEffect } from 'react'
 import { useUiStore } from '../../state/uiStore'
@@ -19,8 +19,8 @@ export function useRegisterDropTarget(target: DropTarget): void {
       id: target.id,
       kind: target.kind,
       worldAnchor: { x: target.worldAnchor.x, y: target.worldAnchor.y, z: target.worldAnchor.z },
-      // [Iteration 4, item 5 + follow-up] Carried straight through — the three optional
-      // descriptive fields need no adaptation (all already three-independent primitives).
+      // Carried straight through — the three optional descriptive fields need no adaptation (all
+      // already three-independent primitives).
       planetId: target.planetId,
       areaIndex: target.areaIndex,
       routeId: target.routeId,

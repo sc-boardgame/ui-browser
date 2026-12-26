@@ -1,16 +1,7 @@
 /**
- * Pure tests for `cardFundedPurchase.ts` — Iteration 6, Stream I-b (doc
- * `.../iteration6/11-strategy-payment.md` §5).
- *
- * Two rules are pinned here, and they are the whole point of the milestone:
- *
- *  1. **The price is the offered resolution's own payment, summed — and nothing else.** Whatever
- *     discount is in force is already expressed in that payment by the server
- *     (`LegalCommandGenerator.canonicalDiscountedPayment`). No test below expects a number this
- *     module computed; every expected value is a sum of bytes the fixture handed it.
- *  2. **No arithmetic anywhere subtracts a resource from a printed cost.** `free: true` — the case
- *     that most invites a special branch — arrives as an EMPTY payment and must resolve to
- *     `{0, 0}` with no flag read and no branch.
+ * Pure tests for `cardFundedPurchase.ts`, Stream I-b.
+ * 1. **The price is the offered resolution's own payment, summed — and nothing else.**
+ * 2. **No arithmetic anywhere subtracts a resource from a printed cost.**
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { paymentOf } from 'sc-console/core'
@@ -38,16 +29,31 @@ import {
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
-const MINERAL_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
+const MINERAL_CARD: ResourceCardId = {
+  '@kind': 'AreaResourceCardId',
+  planet: 'tarsonis',
+  areaIndex: 0,
+}
 const GAS_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 1 }
 /** Deliberately absent from the index/cards below — the "cannot be typed" case. */
 const UNKNOWN_CARD: ResourceCardId = { '@kind': 'PermanentResourceId', owner: 'p1', index: 9 }
 
 function card(id: string, type: 'crystal' | 'gas'): ResourceCardState {
-  return { id, planetId: planetId('tarsonis'), areaIndex: 0, type, value: 0, art: '', workersPlaced: 0 }
+  return {
+    id,
+    planetId: planetId('tarsonis'),
+    areaIndex: 0,
+    type,
+    value: 0,
+    art: '',
+    workersPlaced: 0,
+  }
 }
 
-const CARDS: ResourceCardState[] = [card('res-tarsonis-1', 'crystal'), card('res-tarsonis-2', 'gas')]
+const CARDS: ResourceCardState[] = [
+  card('res-tarsonis-1', 'crystal'),
+  card('res-tarsonis-2', 'gas'),
+]
 
 function index(): ProjectionIndex {
   return {
@@ -67,12 +73,27 @@ function index(): ProjectionIndex {
 
 // The helpers take the WORKER half and compose the payment themselves — every case here is
 // about worker assignments, and spelling `paymentOf([...])` at ~30 call sites would bury that.
-const playCard = (card: number, techName: string, payment: WorkerAssignmentsWire, addOneToHand = false): Command =>
+const playCard = (
+  card: number,
+  techName: string,
+  payment: WorkerAssignmentsWire,
+  addOneToHand = false,
+): Command =>
   cmd({
     '@type': 'PlayEventCard',
     player: 'p1',
     cards: [card],
-    resolutions: [{ key: card, value: { '@kind': 'PurchaseTechnologyChoice', techName, payment: paymentOf(payment), addOneToHand } }],
+    resolutions: [
+      {
+        key: card,
+        value: {
+          '@kind': 'PurchaseTechnologyChoice',
+          techName,
+          payment: paymentOf(payment),
+          addOneToHand,
+        },
+      },
+    ],
   })
 
 const offers = (legal: Command[]) => cardFundedTechnologyOffersFromLegal(legal, CARDS, index())
@@ -120,9 +141,9 @@ describe('cardFundedTechnologyOffersFromLegal', () => {
 
   /**
    * The discount is the server's and is ALREADY in the offered payment: when the player cannot
-   * afford full price the engine pre-fills a payment one resource short. The resolver reports that
-   * payment's sum verbatim — it never adds the missing resource back, and it never subtracts one
-   * either. This test is the negative space of the whole milestone: no arithmetic beyond addition.
+   * afford full price the engine pre-fills a payment one resource short. The resolver reports
+   * that payment's sum verbatim — it never adds the missing resource back, and it never
+   * subtracts one either.
    */
   it('reports an already-discounted offered payment verbatim — never "corrects" it either way', () => {
     // A design printed at 2 mineral + 1 gas, offered one mineral short.
@@ -188,16 +209,11 @@ describe('asPlayEventCard', () => {
   })
 })
 
-// ── the fork (Iteration 6 test audit) ────────────────────────────────────────────────────────
-//
+// ── the fork ──
 // `cardFundedTechnologyOnOffer` is the single boolean that decides WHICH of the two technology
 // commands a Staging release submits (`hud/build/placementDrag.ts`'s `technologyFunding`), and
-// `offeredCardFundedTechnologyPrice`/`offeredTechnologyCost` decide what price is stamped onto the
-// drag beside it. `placementDrag.test.ts` covers both release paths thoroughly — but it injects a
-// `PlacementDrag` whose `funding` and `cost` are already set, so nothing anywhere exercised the
-// code that CHOOSES them. That is the highest-risk shape of untested logic in this iteration: a
-// wrong answer renders a perfectly plausible price chip and submits a perfectly legal command —
-// just the other one, at the other price.
+// `offeredCardFundedTechnologyPrice`/`offeredTechnologyCost` decide what price is stamped onto
+// the drag beside it.
 describe('the funding fork — currentCardFundedTechnologyOffers / cardFundedTechnologyOnOffer / offeredCardFundedTechnologyPrice', () => {
   /** The Research order's own purchase of the same technology, at a DIFFERENT price, so a test
    *  that reads the wrong one cannot accidentally agree with the right one. */
@@ -212,9 +228,7 @@ describe('the funding fork — currentCardFundedTechnologyOffers / cardFundedTec
     ] satisfies WorkerAssignmentsWire),
   })
   /** The Event-card funding of the same technology — one resource cheaper, as the server offers it. */
-  const CARD_FUNDED = playCard(7, 'Stim Packs', [
-    { key: MINERAL_CARD, value: 2 },
-  ])
+  const CARD_FUNDED = playCard(7, 'Stim Packs', [{ key: MINERAL_CARD, value: 2 }])
 
   function seed(legal: Command[]): void {
     useLiveStore.getState().setProjection({ player: 'p1' } as never, index())
@@ -226,7 +240,7 @@ describe('the funding fork — currentCardFundedTechnologyOffers / cardFundedTec
     useLiveStore.getState().clear()
   })
 
-  it('is false when ONLY the Research-order purchase is legal — M13\'s path, byte-identical', () => {
+  it("is false when ONLY the Research-order purchase is legal — M13's path, byte-identical", () => {
     seed([ORDER_PURCHASE])
     expect(currentCardFundedTechnologyOffers()).toEqual([])
     expect(cardFundedTechnologyOnOffer('Stim Packs')).toBe(false)
@@ -268,11 +282,8 @@ describe('the funding fork — currentCardFundedTechnologyOffers / cardFundedTec
   })
 })
 
-// ── Iteration 11, M6b: the CARD-FUNDED building/module sibling (doc `.../iteration11/
-//    03-resolution-kinds/09-purchaseBuildingOrModule.md`) ──────────────────────────────────────
-//
+// ── the CARD-FUNDED building/module sibling ──
 // The exact test shape above, one command over — Base Construction / Brilliant Engineering.
-// APPEND-ONLY from here.
 
 const BUILDING_UPGRADE: Upgrade = { '@kind': 'Building', id: 'terran_barracks_2' }
 const MODULE_UPGRADE: Upgrade = { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } }
@@ -282,10 +293,16 @@ const playCardUpgrade = (card: number, upgrade: Upgrade, payment: WorkerAssignme
     '@type': 'PlayEventCard',
     player: 'p1',
     cards: [card],
-    resolutions: [{ key: card, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment: paymentOf(payment) } }],
+    resolutions: [
+      {
+        key: card,
+        value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment: paymentOf(payment) },
+      },
+    ],
   })
 
-const upgradeOffers = (legal: Command[]) => cardFundedBuildingOrModuleOffersFromLegal(legal, CARDS, index())
+const upgradeOffers = (legal: Command[]) =>
+  cardFundedBuildingOrModuleOffersFromLegal(legal, CARDS, index())
 
 describe('cardFundedBuildingOrModuleOffersFromLegal', () => {
   it('prices each offer from ITS OWN resolution payment, in legal order', () => {

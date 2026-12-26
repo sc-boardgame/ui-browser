@@ -5,12 +5,18 @@ import { setupFrameInfo } from './setupFrameFlow'
 
 /** Mirrors `buildStepFlow.test.ts`'s `wireViewWithFrame` — a minimal wire view carrying only what
  *  `topFrame`/`setupFrameInfo` read. */
-function wireViewWithFrame(frame: Record<string, unknown> | undefined, viewer = 'p1'): WirePlayerView {
+function wireViewWithFrame(
+  frame: Record<string, unknown> | undefined,
+  viewer = 'p1',
+): WirePlayerView {
   const stack = frame ? [frame] : []
   return { player: viewer, state: { flow: { stack } } } as unknown as WirePlayerView
 }
 
-function setupFrame(step: string, pendingBaseDecision: { player: string; planet: string } | null = null) {
+function setupFrame(
+  step: string,
+  pendingBaseDecision: { player: string; planet: string } | null = null,
+) {
   return {
     '@kind': 'SetupFrame',
     step,
@@ -48,7 +54,12 @@ describe('setupFrameInfo', () => {
   })
 
   it('returns null when the top frame is open but is not a SetupFrame', () => {
-    const exec = { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION }
+    const exec = {
+      '@kind': 'ExecutionFrame',
+      current: 'p1',
+      revealed: null,
+      ...BASE_RULESET_EXECUTION,
+    }
     expect(setupFrameInfo(wireViewWithFrame(exec))).toBeNull()
   })
 

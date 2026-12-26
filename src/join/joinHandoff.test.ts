@@ -4,7 +4,12 @@
 // token replaced by an equally-shaped random one), so a manager-side format change fails here.
 
 import { describe, expect, it } from 'vitest'
-import { mergeJoinHandoff, mergeJoinHandoffSet, parseJoinFragment, parseJoinFragmentSet } from './joinHandoff'
+import {
+  mergeJoinHandoff,
+  mergeJoinHandoffSet,
+  parseJoinFragment,
+  parseJoinFragmentSet,
+} from './joinHandoff'
 import type { ConsoleConnection } from '../console/connectionConfig'
 
 const BASE = 'https://game-af6f0fee.apps.example.com'
@@ -200,8 +205,9 @@ describe('parseJoinFragmentSet — several seats in one link', () => {
    * someone's browser.
    */
   it('parses a verbatim live TWO-seat playUrl fragment', () => {
-    const live = '#b=aHR0cHM6Ly9nYW1lLWRmZDViNDkyLmFwcHMuZXhhbXBsZS5jb20'
-      + `&t=${TOKEN}&p=player1&t=${TOKEN_2}&p=player3`
+    const live =
+      '#b=aHR0cHM6Ly9nYW1lLWRmZDViNDkyLmFwcHMuZXhhbXBsZS5jb20' +
+      `&t=${TOKEN}&p=player1&t=${TOKEN_2}&p=player3`
 
     expect(okSet(live)).toEqual({
       baseUrl: 'https://game-dfd5b492.apps.example.com',
@@ -213,7 +219,10 @@ describe('parseJoinFragmentSet — several seats in one link', () => {
   })
 
   it('reads a one-seat link as a one-seat set — the old format is the new format', () => {
-    expect(okSet(REAL_FRAGMENT)).toEqual({ baseUrl: BASE, seats: [{ player: 'player1', token: TOKEN }] })
+    expect(okSet(REAL_FRAGMENT)).toEqual({
+      baseUrl: BASE,
+      seats: [{ player: 'player1', token: TOKEN }],
+    })
   })
 
   it('rejects the whole handoff when the counts disagree, rather than mispairing', () => {
@@ -287,7 +296,9 @@ describe('mergeJoinHandoffSet — the hotseat merge', () => {
     expect(joined.namesUrl).toBe(namesUrl)
     // The same game through an older link keeps it; another game does not.
     expect(mergeJoinHandoffSet(joined, set).namesUrl).toBe(namesUrl)
-    expect(mergeJoinHandoffSet({ ...joined, baseUrl: 'https://other.example.com' }, set).namesUrl).toBeUndefined()
+    expect(
+      mergeJoinHandoffSet({ ...joined, baseUrl: 'https://other.example.com' }, set).namesUrl,
+    ).toBeUndefined()
   })
 })
 

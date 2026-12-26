@@ -3,22 +3,6 @@
  * always have the hero token of the race underneath (on map and in battle)"*). On the physical
  * board a Brood War hero is an ordinary unit figure placed on its faction's hero token, which is
  * the only thing that tells it apart from a plain unit of the same type.
- *
- * Rendered by `UnitModel` itself (its `heroTokenArt` prop), so every surface that draws a unit
- * through `UnitModel` — the map, the combat slots, the combat staging panels, both drag ghosts —
- * gets the token from the one place, and the token always moves, scales, tilts and fades with its
- * figure.
- *
- * Geometry, in `UnitModel`'s own scaled frame (base at `y = 0`): a thin dark cylinder (the token's
- * edge) with the art on a `circleGeometry` laid on top, sized from the figure's own base
- * (`heroTokenGeometry.ts`) so the token's rim always shows around it. The art is a circle-cropped RGBA scan, so a
- * plain circle with standard UVs shows it upright for this repo's top-down cameras (world -Z is
- * screen-up); a cylinder's own cap UVs would transpose it. `UnitModel` lifts the figure by
- * `HERO_TOKEN_THICKNESS` so it stands ON the token rather than through it.
- *
- * Texture: `useLoader` (suspends, like `useUnitModel` already does inside the same `<Suspense>`),
- * globally cached per url, capped with `capTextureSize` to the `marker` budget — the source scans
- * are up to 1126² and a token is never bigger on screen than a route marker.
  */
 import { useMemo } from 'react'
 import { useLoader } from '@react-three/fiber'

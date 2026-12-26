@@ -1,33 +1,13 @@
-/**
- * `projectBattle` — Iteration 9, milestone **A.1**.
- *
- * ## Why this fixture looks the way it does (H5)
- *
- * The repo has twice shipped derivations whose fixtures only ever exercised the **identity case**;
- * iteration 7's negative control measured 192 of 256 cases disagreeing, and the 64 that agreed were
- * exactly the identity. So nothing here is symmetric or identity-spelled by default:
- *
- *  - the planet is `bhekar_ro`, whose **ui spelling differs** (`bhekarro`);
- *  - `areaIndex` is 1, not 0;
- *  - the **viewer is the DEFENDER**, so `viewer`/`opponent` is not `attacker`/`defender`;
- *  - every `PlayerId` **contains a dash**, so an id-parsing bug in the `bu-…|…|…` encoding shows up;
- *  - the two sides have **different unit types, different races and asymmetric supporter counts**;
- *  - one attacker unit is a type the catalog does not carry at all;
- *  - the wire's `skirmishes` array is **shorter than `skirmishCount`**, the live turn-1 shape;
- *  - one row names a **destroyed** front-line unit and a **destroyed** supporter;
- *  - a third player's unit stands in the contested area, and two more units stand one area / one
- *    planet away.
- *
- * Every case is additionally re-run with the viewer as ATTACKER and as a SPECTATOR.
- *
- * ## The four negative controls
- *
- * `describe('negative controls')` at the bottom pins, per defect, the exact number of cases in an
- * 81-cell matrix (9 steps × 3 seats × 3 wire-row-counts) on which the plausible-but-wrong
- * projection disagrees with this one — including the case that matters most, that the raw-`planetId`
- * copy disagrees on **all 81** for `bhekar_ro` and on **none** for `tarsonis`.
- */
-import { BASE_RULESET_BATTLE, BASE_RULESET_EXECUTION, BASE_RULESET_PLAYER, BASE_RULESET_SKIRMISH, BASE_RULESET_SKIRMISH_RESOLUTION, BASE_RULESET_STATE, forcedDestroyPause } from '../../engine/__fixtures__/baseRuleset.js'
+/** `projectBattle`, milestone **A.1**. */
+import {
+  BASE_RULESET_BATTLE,
+  BASE_RULESET_EXECUTION,
+  BASE_RULESET_PLAYER,
+  BASE_RULESET_SKIRMISH,
+  BASE_RULESET_SKIRMISH_RESOLUTION,
+  BASE_RULESET_STATE,
+  forcedDestroyPause,
+} from '../../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
 import type {
   AdaptiveStrategyDraw,
@@ -57,7 +37,12 @@ import {
   viewerBattleSide,
 } from '../../state/combatModel'
 import { projectCatalog } from './projectCatalog'
-import { projectBattle, projectBattleIndex, combatUnitId, withConcludedTombstones } from './projectBattle'
+import {
+  projectBattle,
+  projectBattleIndex,
+  combatUnitId,
+  withConcludedTombstones,
+} from './projectBattle'
 import type { BattleUnitCarryOver, ProjectedCombatState } from './projectBattle'
 import { sampleCatalog } from './__fixtures__/sampleWireView'
 
@@ -91,22 +76,23 @@ const M1 = uid(DEFENDER, 'terran_marine', 1)
 const M2 = uid(DEFENDER, 'terran_marine', 2)
 const M3 = uid(DEFENDER, 'terran_marine', 3)
 const M4 = uid(DEFENDER, 'terran_marine', 4)
-/** Ids the frame names but `state.units` does NOT carry — units resolution has destroyed.
+/**
+ * Ids the frame names but `state.units` does NOT carry — units resolution has destroyed.
  *
- *  > **CORRECTION (A.1) to `combatTypes.ts`'s `CombatSkirmish.attackerUnit` note.** It says the wire
- *  > has `attackerUnit: UnitId`, *"always present"*, and that a projected frame therefore never
- *  > produces the widened `null`. Measured against `../ui-console`'s real `Skirmish`: the field is
- *  > indeed non-nullable on the wire (a `null` here does not even type-check, which is why this
- *  > fixture cannot express one) — **and that is exactly why the projection produces `null` anyway**.
- *  > `BattleApplier.applySkirmishResolved` rebuilds a resolved row with its unit ids untouched and
- *  > only the two `CardPlacement`s emptied, so a step-7 frame keeps naming units that have left
- *  > `state.units`. The widening stays, for a reason nobody anticipated. */
+ * It says the wire has `attackerUnit: UnitId`, *"always present"*, and that a projected frame
+ * therefore never produces the widened `null`.
+ */
 const GHOST_FRONT = uid(ATTACKER, 'zerg_zergling', 99)
 const GHOST_SUPPORT = uid(DEFENDER, 'terran_marine', 98)
 
 const BATTLE_UNITS: UnitId[] = [Z1, Z2, Z3, H4, QUEEN, M1, M2, M3, M4]
 
-function player(id: string, faction: Faction, hand: number[], modules: MapEntry<string, number>[]): Player {
+function player(
+  id: string,
+  faction: Faction,
+  hand: number[],
+  modules: MapEntry<string, number>[],
+): Player {
   return {
     id,
     faction,
@@ -120,7 +106,7 @@ function player(id: string, faction: Faction, hand: number[], modules: MapEntry<
     technologyDeck: [],
     playAreaTechnologies: [],
     eliminated: false,
-      ...BASE_RULESET_PLAYER,
+    ...BASE_RULESET_PLAYER,
   }
 }
 
@@ -136,18 +122,12 @@ function skirmish(over: Partial<Skirmish> = {}): Skirmish {
     attackerCards: placement(null),
     defenderCards: placement(null),
     splashTriggeredBy: [],
-        ...BASE_RULESET_SKIRMISH,
+    ...BASE_RULESET_SKIRMISH,
     ...over,
   }
 }
 
-/**
- * The four canonical rows. Row 0 is fully populated with **asymmetric** supporter counts (two
- * opponent-side supporters, one viewer-side) and no cards; row 1 names a **destroyed** front-line
- * unit plus a **destroyed** supporter and has both standards placed; rows 2/3 are already-resolved
- * rows whose front lines were destroyed outright — the shape a real step-7 frame carries, and the
- * only shape the wire's non-nullable `Skirmish.attackerUnit` even allows for an empty row.
- */
+/** The four canonical rows. */
 function rows(): Skirmish[] {
   return [
     skirmish({ attackerUnit: Z1, defenderUnit: M1, supportingUnits: [Z2, Z3, M2] }),
@@ -158,8 +138,14 @@ function rows(): Skirmish[] {
       attackerCards: placement(7),
       defenderCards: placement(9),
     }),
-    skirmish({ attackerUnit: uid(ATTACKER, 'zerg_zergling', 96), defenderUnit: uid(DEFENDER, 'terran_marine', 95) }),
-    skirmish({ attackerUnit: uid(ATTACKER, 'zerg_zergling', 94), defenderUnit: uid(DEFENDER, 'terran_marine', 93) }),
+    skirmish({
+      attackerUnit: uid(ATTACKER, 'zerg_zergling', 96),
+      defenderUnit: uid(DEFENDER, 'terran_marine', 95),
+    }),
+    skirmish({
+      attackerUnit: uid(ATTACKER, 'zerg_zergling', 94),
+      defenderUnit: uid(DEFENDER, 'terran_marine', 93),
+    }),
   ]
 }
 
@@ -226,17 +212,22 @@ function battleView(opts: BattleOpts = {}): PlayerView {
     pendingAdaptiveDraw,
     ...BASE_RULESET_BATTLE,
   }
-  const execution = { '@kind': 'ExecutionFrame' as const, current: ATTACKER, revealed: null, ...BASE_RULESET_EXECUTION }
+  const execution = {
+    '@kind': 'ExecutionFrame' as const,
+    current: ATTACKER,
+    revealed: null,
+    ...BASE_RULESET_EXECUTION,
+  }
   const stack = noBattle ? [execution] : battleNotOnTop ? [execution, frame] : [frame]
 
   const units: Unit[] = [
     // ⚠ `withoutUnits` is applied HERE, to the standing army only, and `extraUnits` is appended
     // AFTER it. That ordering is the whole point of the pair: "destroyed" and "retreated" differ
-    // only in whether the same `UnitId` reappears somewhere else on the board, so the retreat case
-    // is written as `withoutUnits: [X]` PLUS `extraUnits: [{id: X, …another area}]`. Filtering the
-    // concatenation instead would delete the re-added entry too and silently turn every retreat
-    // test into a destruction test that passes for the wrong reason.
-    ...BATTLE_UNITS.map((id) => unitAt(id, planet, areaIndex)).filter((u) => !gone.has(combatUnitId(u.id))),
+    // only in whether the same `UnitId` reappears somewhere else on the board, so the retreat
+    // case is written as `withoutUnits: [X]` PLUS `extraUnits: [{id: X, …another area}]`.
+    ...BATTLE_UNITS.map((id) => unitAt(id, planet, areaIndex)).filter(
+      (u) => !gone.has(combatUnitId(u.id)),
+    ),
     // Noise the contested-area filter must exclude: same planet one area away, another planet
     // entirely, and a third player standing right in the contested area.
     unitAt(uid(DEFENDER, 'terran_marine', 50), planet, areaIndex + 1),
@@ -255,8 +246,17 @@ function battleView(opts: BattleOpts = {}): PlayerView {
       rng: null,
       ruleset: { broodWar: false, variants: [] },
       players: [
-        entry(ATTACKER, player(ATTACKER, 'KERRIGAN', hands[ATTACKER]!, [entry('SUPPLY', 2), entry('AIR_SUPPORT', 1)])),
-        entry(DEFENDER, player(DEFENDER, 'RAYNOR', hands[DEFENDER]!, [entry('RESEARCH_AND_DEVELOPMENT', 1)])),
+        entry(
+          ATTACKER,
+          player(ATTACKER, 'KERRIGAN', hands[ATTACKER]!, [
+            entry('SUPPLY', 2),
+            entry('AIR_SUPPORT', 1),
+          ]),
+        ),
+        entry(
+          DEFENDER,
+          player(DEFENDER, 'RAYNOR', hands[DEFENDER]!, [entry('RESEARCH_AND_DEVELOPMENT', 1)]),
+        ),
         entry(THIRD, player(THIRD, 'TASSADAR', hands[THIRD]!, [])),
       ],
       planets: [],
@@ -274,7 +274,9 @@ function battleView(opts: BattleOpts = {}): PlayerView {
     orderStacks: [],
     drawnEventCardCounts: [],
     // `PlayerView.handSizes` omits the viewer's OWN entry — mirrored faithfully.
-    handSizes: [entry(ATTACKER, 5), entry(DEFENDER, 4), entry(THIRD, 9)].filter((e) => e.key !== viewer),
+    handSizes: [entry(ATTACKER, 5), entry(DEFENDER, 4), entry(THIRD, 9)].filter(
+      (e) => e.key !== viewer,
+    ),
     combatCardDrawPileSizes: [],
     technologyDeckSizes: [],
     eventDeckSize: 0,
@@ -340,13 +342,13 @@ describe('projectBattle — the direct copies', () => {
 
   it('mustPlayCardsFirstFaceUp is projected verbatim (unaffected by the pending-shape change)', () => {
     expect(stateOf().mustPlayCardsFirstFaceUp).toBeNull()
-    expect(stateOf({ mustPlayCardsFirstFaceUp: 'DEFENDER' }).mustPlayCardsFirstFaceUp).toBe('DEFENDER')
+    expect(stateOf({ mustPlayCardsFirstFaceUp: 'DEFENDER' }).mustPlayCardsFirstFaceUp).toBe(
+      'DEFENDER',
+    )
   })
 })
 
-// -------------------------------------------------------------------------------------------------
-// `pending` — the real shape (iteration 10, S.1), not `pendingDecision`'s boolean collapse
-// -------------------------------------------------------------------------------------------------
+// `pending` — the real shape, not `pendingDecision`'s boolean collapse
 
 describe('projectBattle — pending is null when nothing is pending', () => {
   it('is null, never false or undefined', () => {
@@ -357,10 +359,8 @@ describe('projectBattle — pending is null when nothing is pending', () => {
 describe('projectBattle — a SkirmishResolution pending', () => {
   it('projects ALL FOUR FACETS at once, populated simultaneously (H5 — one facet proves nothing)', () => {
     // `PendingBattleDecision.java:14-22`, verbatim: the four Step-7 concerns are NOT mutually
-    // exclusive alternatives — one `decide` call can open a cloak-withdrawal pause for one side and
-    // a target choice for the other, on the SAME skirmishIndex, simultaneously. A fixture that only
-    // ever sets one facet cannot distinguish a correct "four independent fields" projection from a
-    // wrong "one facet wins" one — so this fixture sets all four, non-trivially, at once.
+    // exclusive alternatives — one `decide` call can open a cloak-withdrawal pause for one side
+    // and a target choice for the other, on the SAME skirmishIndex, simultaneously.
     const pending: PendingBattleDecision = {
       '@kind': 'SkirmishResolution',
       skirmishIndex: 2,
@@ -377,9 +377,6 @@ describe('projectBattle — a SkirmishResolution pending', () => {
       awaitingCancelReplacement: ['ATTACKER'],
       awaitingTargetChoice: ['DEFENDER'],
       awaitingCloakWithdrawal: { ATTACKER: id(Z2), DEFENDER: id(M2) },
-      // The projection keeps the DERIVED `awaitingEndOfDestroyChoice` (engine `315ff9c` folded it
-      // into the tagged `AbilityPause` slot, and `FORCED_DESTROY` is exactly what it used to mean)
-      // alongside the raw pause, so every existing reader keeps its precise old meaning.
       awaitingEndOfDestroyChoice: 'ATTACKER',
       awaitingAbilityChoice: forcedDestroyPause('ATTACKER'),
       awaitingRechargeChoice: null,
@@ -407,9 +404,8 @@ describe('projectBattle — a SkirmishResolution pending', () => {
   })
 
   it('does NOT flip awaitingEndOfDestroyChoice to the actor — it stays the ABILITY OWNER verbatim', () => {
-    // The trap the plan names explicitly: this field holds the side whose ability triggered, not
-    // the side that must act (that is the opponent). A projection that "helpfully" flips it would
-    // silently encode a rule this layer must not know.
+    // A projection that "helpfully" flips it would silently encode a rule this layer must not
+    // know.
     const pending: PendingBattleDecision = {
       '@kind': 'SkirmishResolution',
       skirmishIndex: 0,
@@ -417,7 +413,7 @@ describe('projectBattle — a SkirmishResolution pending', () => {
       awaitingTargetChoice: [],
       awaitingCloakWithdrawal: [],
       awaitingAbilityChoice: forcedDestroyPause('DEFENDER'),
-        awaitingRechargeChoice: null,
+      awaitingRechargeChoice: null,
     }
     const s = stateOf({ pending })
     expect(s.pending).toMatchObject({ awaitingEndOfDestroyChoice: 'DEFENDER' })
@@ -454,8 +450,16 @@ describe('projectBattle — a SkirmishResolution pending', () => {
 
 describe('projectBattle — a Retreat pending', () => {
   it('projects side and requiredCount verbatim', () => {
-    const pending: PendingBattleDecision = { '@kind': 'Retreat', side: 'ATTACKER', requiredCount: 2 }
-    expect(stateOf({ pending }).pending).toEqual({ '@kind': 'Retreat', side: 'ATTACKER', requiredCount: 2 })
+    const pending: PendingBattleDecision = {
+      '@kind': 'Retreat',
+      side: 'ATTACKER',
+      requiredCount: 2,
+    }
+    expect(stateOf({ pending }).pending).toEqual({
+      '@kind': 'Retreat',
+      side: 'ATTACKER',
+      requiredCount: 2,
+    })
   })
 })
 
@@ -466,8 +470,8 @@ describe('projectBattle — a Retreat pending', () => {
 describe('projectBattle — triggeredSplash, the step-8 stall signal', () => {
   it('projects the queue in WIRE ORDER, verbatim, with pending null throughout', () => {
     // `frame.pending` stays `null` at RESOLVE_SPLASH_DAMAGE even while a splash casualty is owed
-    // (doc 01 §A.2 row 3) — `triggeredSplash` is the ONLY signal. This fixture proves both halves:
-    // pending really is null here, and the queue really does carry the entries, in order.
+    // — `triggeredSplash` is the ONLY signal. This fixture proves both halves: pending really is
+    // null here, and the queue really does carry the entries, in order.
     const triggeredSplash: TriggeredSplash[] = [
       { '@kind': 'CardTriggered', side: 'ATTACKER', card: 7 },
       { '@kind': 'ExtraCasualty', side: 'DEFENDER' },
@@ -559,8 +563,6 @@ describe('projectBattle — units are filtered to the contested area', () => {
     // alive — no live unit is ever marked destroyed.
     const live = Object.values(s.units).filter((u) => !u.destroyed)
     expect(live.map((u) => u.id).sort()).toEqual(BATTLE_UNITS.map(id).sort())
-    // The two the frame still names but the board no longer carries are tombstones — see the crash
-    // -class describe block below for the whole contract.
     const wrecks = Object.values(s.units).filter((u) => u.destroyed)
     expect(wrecks.map((u) => u.id).sort()).toEqual([id(GHOST_FRONT), id(GHOST_SUPPORT)].sort())
   })
@@ -593,7 +595,7 @@ describe('projectBattle — units are filtered to the contested area', () => {
   })
 
   it('degrades assist to false for a unit type the catalog does not carry', () => {
-    expect(catalog.units[('zerg_hydralisk' as unknown) as never]).toBeUndefined()
+    expect(catalog.units['zerg_hydralisk' as unknown as never]).toBeUndefined()
     expect(stateOf().units[id(H4)]).toMatchObject({ unitDefId: 'zerg_hydralisk', assist: false })
   })
 
@@ -607,7 +609,9 @@ describe('projectBattle — units are filtered to the contested area', () => {
 
   it('is stable across reseeds — same input, same ids and same order', () => {
     expect(Object.keys(stateOf().units)).toEqual(Object.keys(stateOf().units))
-    expect(project()!.index.unitIdByCombatUnitId).toEqual(projectBattleIndex(battleView())!.unitIdByCombatUnitId)
+    expect(project()!.index.unitIdByCombatUnitId).toEqual(
+      projectBattleIndex(battleView())!.unitIdByCombatUnitId,
+    )
   })
 })
 
@@ -651,8 +655,18 @@ describe('projectBattle — skirmishes are padded to skirmishCount', () => {
       attackerUnit: null,
       defenderUnit: null,
       supportingUnits: [],
-      attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
-      defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+      attackerCards: {
+        standard: null,
+        reinforcement: null,
+        standardFromDeck: false,
+        faceUp: false,
+      },
+      defenderCards: {
+        standard: null,
+        reinforcement: null,
+        standardFromDeck: false,
+        faceUp: false,
+      },
       splashTriggeredBy: [],
     })
     expect(s.skirmishes[0]!.attackerCards).not.toBe(s.skirmishes[1]!.attackerCards)
@@ -677,7 +691,11 @@ describe('projectBattle — skirmishes are padded to skirmishCount', () => {
 describe('projectBattle — cards', () => {
   it('copies the four CardPlacement fields, faceUp included', () => {
     const custom = rows()
-    custom[0]!.attackerCards = placement(7, { reinforcement: 8, standardFromDeck: true, faceUp: true })
+    custom[0]!.attackerCards = placement(7, {
+      reinforcement: 8,
+      standardFromDeck: true,
+      faceUp: true,
+    })
     const s = stateOf({ skirmishes: custom.slice(0, 2) })
     expect(s.skirmishes[0]!.attackerCards).toEqual({
       standard: 7,
@@ -712,12 +730,8 @@ describe('projectBattle — a destroyed unit the frame still names (the blank-pa
   })
 
   it('does not throw, and KEEPS the destroyed front-line unit as a resolvable tombstone', () => {
-    // > **CORRECTION (this task — maintainer requirement).** This test used to read
-    // > `expect(s.skirmishes[1]!.attackerUnit).toBeNull() // destroyed → null, never a tombstone id`.
-    // > The maintainer has asked for the destroyed unit's own model, lying on its side — so the row
-    // > must go on naming it and `units` must resolve it. A.1's rejection of a tombstone is
-    // > overturned on the record; see `projectBattle.ts`'s header CORRECTION. **The invariant that
-    // > mattered is unchanged and is asserted harder below: no emitted id is unresolvable.**
+    // **The invariant that mattered is unchanged and is asserted harder below: no emitted id is
+    // unresolvable.**
     const s = stateOf({ wireRows: 2 })
     expect(s.skirmishes[1]!.attackerUnit).toBe(id(GHOST_FRONT))
     expect(s.units[id(GHOST_FRONT)]).toBeDefined() // …and it resolves, which is the whole point
@@ -771,28 +785,21 @@ describe('projectBattle — a destroyed unit the frame still names (the blank-pa
 
   it('a named unit whose owner is neither participant is dropped, never tombstoned', () => {
     // `sideOfUnit` throws on exactly this owner case, so a tombstone here would REOPEN the crash
-    // class rather than close it. Degrade to the old behaviour instead.
-    // Index 5, deliberately NOT the third player's unit 52 that already stands in the contested
-    // area — this one is absent from the board entirely, so only the owner check can save it.
+    // class rather than close it. Index 5, deliberately NOT the third player's unit 52 that
+    // already stands in the contested area — this one is absent from the board entirely, so only
+    // the owner check can save it.
     const THIRD_UNIT = uid(THIRD, 'protoss_zealot', 5)
     const custom = rows()
     custom[0]!.attackerUnit = THIRD_UNIT
     const s = stateOf({ skirmishes: custom.slice(0, 2) })
     expect(s.units[id(THIRD_UNIT)]).toBeUndefined()
-    expect(s.skirmishes[0]!.attackerUnit).toBeNull() // the A.1 degrade, still exactly as it was
+    expect(s.skirmishes[0]!.attackerUnit).toBeNull()
     expect(() => combatLayoutInput(asCombatState(s))).not.toThrow()
   })
 
   it('a tombstone the frame NAMES is never staged, and no tombstone is ever nameable by a command', () => {
-    // > **CORRECTION (splash fix).** This row used to claim *"never staged"* of every tombstone,
-    // > and proved it with `for (…of s.staging[side]) expect(…destroyed).toBeFalsy()`. That is no
-    // > longer true and must not be re-asserted: a unit killed by splash while standing UNASSIGNED
-    // > is a wreck whose only home is a staging panel, and `projectBattle.ts`'s `stagingFor` no
-    // > longer filters wrecks out — see the splash block below, and that function's own comment for
-    // > where the "never a drag source" half went (to the affordance, `CombatStagingArea`).
-    // >
-    // > What this row is actually about is preserved exactly: a tombstone the frame NAMES sits in
-    // > the slot it died in, never in a panel, because `assigned` holds its id.
+    // What this row is actually about is preserved exactly: a tombstone the frame NAMES sits in
+    // the slot it died in, never in a panel, because `assigned` holds its id.
     const s = stateOf({ wireRows: 2 })
     for (const side of ['viewer', 'opponent'] as const) {
       expect(s.staging[side]).not.toContain(id(GHOST_FRONT))
@@ -804,7 +811,9 @@ describe('projectBattle — a destroyed unit the frame still names (the blank-pa
     const index = project({ wireRows: 2 })!.index
     expect(index.unitIdByCombatUnitId.has(id(GHOST_FRONT))).toBe(false)
     expect(index.unitIdByCombatUnitId.has(id(GHOST_SUPPORT))).toBe(false)
-    expect(index.unitIdByCombatUnitId).toEqual(projectBattleIndex(battleView({ wireRows: 2 }))!.unitIdByCombatUnitId)
+    expect(index.unitIdByCombatUnitId).toEqual(
+      projectBattleIndex(battleView({ wireRows: 2 }))!.unitIdByCombatUnitId,
+    )
   })
 
   it('emits NO id anywhere that state.units cannot resolve', () => {
@@ -828,16 +837,17 @@ describe('projectBattle — a destroyed unit the frame still names (the blank-pa
     expect(() => s.skirmishes.forEach((_, row) => supportersBySide(s, row))).not.toThrow()
     // Row 1's viewer-side count is 1, not 0: GHOST_SUPPORT (a DEFENDER unit, so viewer-side here)
     // is a tombstone now and takes the support slot it died in, which is where its wreck is drawn.
-    expect(combatLayoutInput(s).supportCounts).toEqual({ viewer: [1, 1, 0, 0], opponent: [2, 1, 0, 0] })
+    expect(combatLayoutInput(s).supportCounts).toEqual({
+      viewer: [1, 1, 0, 0],
+      opponent: [2, 1, 0, 0],
+    })
   })
 
   it('NEGATIVE CONTROL: an id state.units cannot resolve DOES still throw', () => {
-    // > **CORRECTION (this task).** This control used to re-inject `GHOST_SUPPORT` — which the
-    // > projection now legitimately resolves, as a tombstone, so it would no longer throw. The
-    // > control's MEANING is unchanged and is what is preserved here: an id `state.units` cannot
-    // > resolve blanks the viewport, so a genuinely unaccountable id is used instead. Both halves of
-    // > the pair still hold — this is the crash class's live tripwire and it must never go green by
-    // > accident.
+    // The control's MEANING is unchanged and is what is preserved here: an id `state.units`
+    // cannot resolve blanks the viewport, so a genuinely unaccountable id is used instead. Both
+    // halves of the pair still hold — this is the crash class's live tripwire and it must never
+    // go green by accident.
     const s = asCombatState(stateOf({ wireRows: 2 }))
     const NOWHERE = id(uid(DEFENDER, 'terran_marine', 91)) // named by no frame, on no board
     expect(s.units[NOWHERE]).toBeUndefined()
@@ -858,17 +868,10 @@ describe('projectBattle — a destroyed unit the frame still names (the blank-pa
 // -------------------------------------------------------------------------------------------------
 
 /**
- * Reported from real use: *"in combat ui, when splash damage is resolved, the unit does not flip on
- * its side (destroyed)."*
+ * Reported from real use: *"in combat ui, when splash damage is resolved, the unit does not flip
+ * on its side (destroyed)."*
  *
- * `H4` is the attacker's one unassigned unit in this fixture at `wireRows: 2` (the staging block
- * below asserts exactly that, independently), which makes it a legal
- * `BattleQuery.splashCasualtyCandidates` pick and a unit **no skirmish row mentions**. Destroying it
- * is `withoutUnits: [H4]` — the whole wire shape of a destruction. The block above cannot see it:
- * that loop only ever walks `frame.skirmishes`.
- *
- * Each test states its own carry-over explicitly rather than sharing one, so what the projection is
- * being told is visible at the assertion.
+ * The block above cannot see it: that loop only ever walks `frame.skirmishes`.
  */
 describe('projectBattle — a unit destroyed by splash, named by no skirmish row', () => {
   /** The previous frame's projection, as `liveReact.ts` hands it back. */
@@ -876,7 +879,10 @@ describe('projectBattle — a unit destroyed by splash, named by no skirmish row
     const p = project(opts)!
     return { battleKey: p.battleKey, units: p.state.units }
   }
-  const withCarryOver = (opts: BattleOpts, carry: BattleUnitCarryOver | null): ProjectedCombatState => {
+  const withCarryOver = (
+    opts: BattleOpts,
+    carry: BattleUnitCarryOver | null,
+  ): ProjectedCombatState => {
     const p = projectBattle(battleView(opts), catalog, carry)
     if (!p) throw new Error('expected a battle projection')
     return p.state
@@ -892,9 +898,6 @@ describe('projectBattle — a unit destroyed by splash, named by no skirmish row
   })
 
   it('REGRESSION — with no carry-over the wreck does not exist at all (the shipped defect)', () => {
-    // The exact behaviour that was reported. Kept as a test, not deleted, because it is what the
-    // frame ALONE can support: a client that has never seen this battle before genuinely cannot
-    // know H4 was ever there, and must not invent it.
     const s = withCarryOver({ wireRows: 2, withoutUnits: [H4] }, null)
     expect(s.units[id(H4)]).toBeUndefined()
     expect(s.staging.opponent).not.toContain(id(H4))
@@ -919,8 +922,6 @@ describe('projectBattle — a unit destroyed by splash, named by no skirmish row
   })
 
   it('it stays in the staging panel it died in, so the wreck is actually rendered somewhere', () => {
-    // The half of this fix that is easy to miss: a tombstone nothing renders is not a fix. H4 was
-    // never in a slot, so staging is its ONLY home — `stagingFor`'s `!destroyed` filter had to go.
     const before = carryOverFrom({ wireRows: 2 })
     const s = withCarryOver({ wireRows: 2, withoutUnits: [H4] }, before)
     expect(s.staging.opponent).toContain(id(H4))
@@ -967,23 +968,24 @@ describe('projectBattle — a unit destroyed by splash, named by no skirmish row
       before,
     )
     expect(s.units[id(H4)]).toBeUndefined()
-    for (const side of ['viewer', 'opponent'] as const) expect(s.staging[side]).not.toContain(id(H4))
+    for (const side of ['viewer', 'opponent'] as const)
+      expect(s.staging[side]).not.toContain(id(H4))
   })
 
   it("a DIFFERENT battle's carry-over is refused — the same area, a later round", () => {
     // `combatStore` latches its last state rather than clearing it, so "the units I saw last time"
     // is not on its own a statement about this battle. Two orders, one planet+area.
     const before = carryOverFrom({ wireRows: 2 })
-    const s = withCarryOver({ wireRows: 2, withoutUnits: [H4] }, { ...before, battleKey: 'other-order|bhekar_ro|1' })
+    const s = withCarryOver(
+      { wireRows: 2, withoutUnits: [H4] },
+      { ...before, battleKey: 'other-order|bhekar_ro|1' },
+    )
     expect(s.units[id(H4)]).toBeUndefined()
   })
 
   it('battleKey names the ORDER, not just the planet and area', () => {
     // If it did not, the refusal above would be unreachable: a second battle on the same ground
     // would inherit the first one's dead.
-    // `OrderId` is a RECORD, so this also pins that it is spelled out rather than interpolated —
-    // `${frame.order}` is `[object Object]` for every order in the game, which would collapse the
-    // key to planet+area and make the refusal above unreachable.
     const key = project({ wireRows: 2 })!.battleKey
     expect(key).toContain('bhekar_ro')
     expect(key).toContain('MOBILIZE')
@@ -998,7 +1000,9 @@ describe('projectBattle — a unit destroyed by splash, named by no skirmish row
     expect(p.state.units[id(H4)]).toMatchObject({ destroyed: true })
     expect(p.index.unitIdByCombatUnitId.has(id(H4))).toBe(false)
     // …and the index still matches the other entry point's, which is what stops the two drifting.
-    expect(p.index.unitIdByCombatUnitId).toEqual(projectBattleIndex(battleView(opts))!.unitIdByCombatUnitId)
+    expect(p.index.unitIdByCombatUnitId).toEqual(
+      projectBattleIndex(battleView(opts))!.unitIdByCombatUnitId,
+    )
   })
 
   it('the viewport still renders — every emitted id resolves, wreck included', () => {
@@ -1012,18 +1016,8 @@ describe('projectBattle — a unit destroyed by splash, named by no skirmish row
 })
 
 /**
- * Maintainer, from live play: *"on the last skirmish that's resolved, no destroyed unit flips on the
- * side."*
- *
- * Structural rather than a missed case, which is why it needed its own entry point: `projectBattle`
- * only ever runs on a FRAME, and when the final skirmish resolves the destruction and the battle's
- * conclusion land in the same reduce — so the frame carrying the post-destruction board never
- * exists. `useCombatLifecycle` latches the store at its last reseed (deliberately, so the final
- * position stays on screen) and that reseed was taken while the casualties were still standing.
- *
- * `withConcludedTombstones` is the same rule applied once more at that moment, against the board
- * alone: what is missing at a conclusion is the frame, and the frame contributes nothing to
- * "seen here before AND absent from the board now".
+ * Maintainer, from live play: *"on the last skirmish that's resolved, no destroyed unit flips on
+ * the side."*
  */
 describe('withConcludedTombstones — the battle`s last casualties, after the frame is gone', () => {
   /** The battle's units as the store holds them, taken from a real projection. */
@@ -1076,7 +1070,10 @@ describe('withConcludedTombstones — the battle`s last casualties, after the fr
 
   it('every emitted id still resolves, so the latched viewport still renders', () => {
     const s = stateOf({ wireRows: 4, step: 'RESOLVE_SKIRMISHES' })
-    const settled = withConcludedTombstones(s.units, battleView({ wireRows: 4, withoutUnits: [H4] }))
+    const settled = withConcludedTombstones(
+      s.units,
+      battleView({ wireRows: 4, withoutUnits: [H4] }),
+    )
     expect(() => combatLayoutInput(asCombatState({ ...s, units: settled }))).not.toThrow()
   })
 
@@ -1095,7 +1092,6 @@ describe('withConcludedTombstones — the battle`s last casualties, after the fr
 describe('projectBattle — staging, and the side axis for all three seats', () => {
   it('excludes every front-line and supporting unit — a set difference, not a rule', () => {
     const s = stateOf({ wireRows: 2 })
-    // Assigned: Z1/M1 + Z2,Z3,M2 (row 0), M3 + QUEEN (row 1). Left over: H4 and M4.
     expect(s.staging.viewer).toEqual([id(M4)]) // viewer is the DEFENDER here
     expect(s.staging.opponent).toEqual([id(H4)])
   })
@@ -1116,19 +1112,22 @@ describe('projectBattle — staging, and the side axis for all three seats', () 
     ['viewer as DEFENDER', DEFENDER, 'DEFENDER'],
     ['viewer as ATTACKER', ATTACKER, 'ATTACKER'],
     ['spectator', THIRD, null],
-  ] as const)('%s: the projection agrees with combatModel’s own axis bridge', (_label, viewer, expected) => {
-    const s = asCombatState(stateOf({ viewer, wireRows: 2 }))
-    expect(viewerBattleSide(s)).toBe(expected)
-    // The one thing that must hold: whichever player `playerIdForSide` puts on a screen side is the
-    // owner of every unit the projection staged there, and `sideOfUnit` agrees with both.
-    for (const side of ['viewer', 'opponent'] as const) {
-      const owner = playerIdForSide(s, side)
-      for (const unitId of s.staging[side]) {
-        expect(s.units[unitId]!.owner).toBe(owner)
-        expect(sideOfUnit(s, unitId)).toBe(side)
+  ] as const)(
+    '%s: the projection agrees with combatModel’s own axis bridge',
+    (_label, viewer, expected) => {
+      const s = asCombatState(stateOf({ viewer, wireRows: 2 }))
+      expect(viewerBattleSide(s)).toBe(expected)
+      // The one thing that must hold: whichever player `playerIdForSide` puts on a screen side is the
+      // owner of every unit the projection staged there, and `sideOfUnit` agrees with both.
+      for (const side of ['viewer', 'opponent'] as const) {
+        const owner = playerIdForSide(s, side)
+        for (const unitId of s.staging[side]) {
+          expect(s.units[unitId]!.owner).toBe(owner)
+          expect(sideOfUnit(s, unitId)).toBe(side)
+        }
       }
-    }
-  })
+    },
+  )
 
   it('a spectator sees the ATTACKER on the right, and nothing throws', () => {
     const s = stateOf({ viewer: THIRD, wireRows: 2 })
@@ -1144,9 +1143,6 @@ describe('projectBattle — hands and modules', () => {
     const s = stateOf()
     expect(s.hands.viewer).toEqual([11, 22, 33])
     expect(s.hands.opponentCount).toBe(5) // ATTACKER's handSizes entry
-    // `hands.opponent` no longer exists on `CombatState` at all (deleted this task, ahead of
-    // iteration 9's X.1 — see `state/combatTypes.ts`'s own CORRECTION), so there is nothing left to
-    // assert here beyond the type system already guaranteeing it.
   })
 
   it('reads the count for the OPPONENT even though handSizes omits the viewer’s own entry', () => {
@@ -1185,7 +1181,8 @@ describe('projectBattle — hands and modules', () => {
 // -------------------------------------------------------------------------------------------------
 
 describe('projectBattle — resolvedRows is derived, and step-gated', () => {
-  const resolved = (opts: BattleOpts) => stateOf({ step: 'RESOLVE_SKIRMISHES', wireRows: 4, ...opts }).resolvedRows
+  const resolved = (opts: BattleOpts) =>
+    stateOf({ step: 'RESOLVE_SKIRMISHES', wireRows: 4, ...opts }).resolvedRows
 
   it('a row with both standards empty is resolved; one with a standard placed is not', () => {
     // Row 1 is the only one still holding cards.
@@ -1203,9 +1200,8 @@ describe('projectBattle — resolvedRows is derived, and step-gated', () => {
   })
 
   it('⚠ is EMPTY before the resolution steps, however empty the card slots look', () => {
-    // The correction to doc 01 §A.5: cards are placed in PLACE_COMBAT_CARDS, so before step 7 every
-    // row has two empty standards. An ungated port would report the whole board resolved at the
-    // exact step the player is meant to be arranging it.
+    // An ungated port would report the whole board resolved at the exact step the player is
+    // meant to be arranging it.
     for (const step of ['ESTABLISH_SKIRMISHES', 'ASSIGN_SUPPORT', 'PLACE_COMBAT_CARDS'] as const) {
       expect(stateOf({ step, wireRows: 4 }).resolvedRows).toEqual([])
     }
@@ -1244,7 +1240,7 @@ describe('projectBattle — resolvedRows is derived, and step-gated', () => {
 })
 
 // =================================================================================================
-// Negative controls (H5)
+// Negative controls
 // =================================================================================================
 
 const ALL_STEPS: BattleStep[] = [
@@ -1297,7 +1293,6 @@ describe('projectBattle — negative controls (H5: a plausible-but-wrong project
   it('planetId: a raw copy disagrees on ALL 81 cells — and on NONE of them for an identity-spelled planet', () => {
     const raw = (frame: BattleFrame) => frame.planet
     expect(disagreements(matrix('bhekar_ro'), (s) => s.planetId, raw)).toBe(81)
-    // The whole point of H5: a suite whose only fixture is `tarsonis` proves exactly nothing here.
     expect(disagreements(matrix('tarsonis'), (s) => s.planetId, raw)).toBe(0)
   })
 
@@ -1309,19 +1304,17 @@ describe('projectBattle — negative controls (H5: a plausible-but-wrong project
   })
 
   it('destroyed ids: A.1’s DROPPING projection disagrees on 54 of 81 — every cell carrying the destroyed rows', () => {
-    // > **CORRECTION (this task).** This cell used to measure the opposite defect: it named the
-    // > *unfiltered* projection the plausible-but-wrong one, because A.1 dropped destroyed ids. The
-    // > maintainer requirement inverts which of the two is correct — a destroyed unit is KEPT now,
-    // > as a tombstone — so the naive arm below is A.1's own dropping behaviour. **The count is
-    // > unchanged at 54, on the same cells, for the same reason**: 2 of the 3 wire-row counts carry
-    // > the destroyed rows. What is measured is still purely "did the destroyed unit ids survive".
+    // **The count is unchanged at 54, on the same cells, for the same reason**: 2 of the 3
+    // wire-row counts carry the destroyed rows. What is measured is still purely "did the
+    // destroyed unit ids survive".
     //
     // Compared over the rows the WIRE carried, so the padding defect above cannot leak into this
     // count.
     const wireRowCount = (opts: BattleOpts) => opts.wireRows ?? 2
     const emitted = (s: ProjectedCombatState, opts: BattleOpts) =>
-      s.skirmishes.slice(0, wireRowCount(opts)).map((row) => [row.attackerUnit, ...row.supportingUnits])
-    // A.1's rule, verbatim: an id `wire.state.units` does not carry becomes `null` / is dropped.
+      s.skirmishes
+        .slice(0, wireRowCount(opts))
+        .map((row) => [row.attackerUnit, ...row.supportingUnits])
     const dropping = (frame: BattleFrame, view: PlayerView) => {
       const onBoard = new Set(view.state.units.map((e) => id(e.value.id)))
       return frame.skirmishes.map((sk) => [
@@ -1374,12 +1367,12 @@ describe('projectBattle — negative controls (H5: a plausible-but-wrong project
     expect(24).toBe(6 * 2 * 2)
   })
 })
-/**
- * A unit standing in an area. Engine BW3.1 (Decision D11) turned `Unit`'s flat `planet`/`areaIndex`
- * into the sealed `UnitLocation`, because Covert Operations and Conclave Fleet hold built units
- * off-board on the card itself; `InArea` is the only location a base-ruleset unit can have.
- */
+/** A unit standing in an area. */
 function unitAt(id: Unit['id'], planet: string, areaIndex: number): Unit {
-  return { id, location: { '@kind': 'InArea', planet, areaIndex }, mindControlledBy: null, heroFrom: null }
+  return {
+    id,
+    location: { '@kind': 'InArea', planet, areaIndex },
+    mindControlledBy: null,
+    heroFrom: null,
+  }
 }
-

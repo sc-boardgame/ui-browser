@@ -39,20 +39,22 @@ function normal(id: number, aP: string, aS: Side, bP: string, bS: Side): Navigat
   return { '@kind': 'NormalRoute', id, a: { planet: aP, side: aS }, b: { planet: bP, side: bS } }
 }
 function zaxis(id: number, mP: string, mS: Side, nP: string, nS: Side): NavigationRoute {
-  return { '@kind': 'ZAxisRoute', id, majorEnd: { planet: mP, side: mS }, minorEnd: { planet: nP, side: nS } }
+  return {
+    '@kind': 'ZAxisRoute',
+    id,
+    majorEnd: { planet: mP, side: mS },
+    minorEnd: { planet: nP, side: nS },
+  }
 }
 
 const approx = (a: number, b: number) => Math.abs(a - b) < 1e-9
 
 /**
- * The load-bearing property (docs 01 §1.7): for every NormalRoute, the two endpoints are
- * grid-adjacent and their WORLD-frame connected sides face each other. Also asserts every
- * connection's ui planets exist in the layout. Returns nothing; throws via expect on failure.
+ * The load-bearing property: for every NormalRoute, the two endpoints are grid-adjacent and
+ * their WORLD-frame connected sides face each other. Also asserts every connection's ui planets
+ * exist in the layout.
  */
-function assertAdjacencyAndFacing(
-  layout: GalaxyLayout,
-  routes: readonly NavigationRoute[],
-): void {
+function assertAdjacencyAndFacing(layout: GalaxyLayout, routes: readonly NavigationRoute[]): void {
   for (const r of routes) {
     if (r['@kind'] !== 'NormalRoute') continue
     const aUi = engineToUiPlanetId(r.a.planet)
@@ -145,12 +147,11 @@ describe('galaxyLayout — placement', () => {
   })
 
   it('L-shaped 3-planet growth with a non-zero rotation', () => {
-    // dylariv (all sides) at origin.
-    //  route0: dylariv EAST —R— braken NORTH → braken at (+1,0). braken's printed NORTH(U) must
-    //          rotate to face WEST(L, back toward dylariv): turnsBetween(U→L)=3 → 3 quarter-turns.
-    //  route1: dylariv SOUTH —D— halcyon NORTH → halcyon at (0,+1). halcyon's NORTH(U) already
-    //          faces UP toward dylariv (opposite of D): 0 quarter-turns.
-    // The two neighbours occupy different cells (an L), and braken is genuinely rotated.
+    // dylariv (all sides) at origin. route0: dylariv EAST —R— braken NORTH → braken at (+1,0).
+    // braken's printed NORTH(U) must rotate to face WEST(L, back toward dylariv):
+    // turnsBetween(U→L)=3 → 3 quarter-turns. route1: dylariv SOUTH —D— halcyon NORTH → halcyon
+    // at (0,+1). halcyon's NORTH(U) already faces UP toward dylariv (opposite of D): 0
+    // quarter-turns.
     const routes = [
       normal(0, 'dylar_iv', 'EAST', 'braken', 'NORTH'),
       normal(1, 'dylar_iv', 'SOUTH', 'halcyon', 'NORTH'),

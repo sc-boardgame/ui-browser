@@ -1,12 +1,11 @@
 /**
  * cardSrcSet.test.ts — the `srcset`/`sizes` pair, and the rule that nothing else picks.
  *
- * Pure string arithmetic, so it is testable exactly. What it cannot test is the browser's choice —
- * `srcset` resolution is the user agent's, and jsdom implements none of it. So the rows below pin
- * the two things this app is actually responsible for: that the candidate list names files
- * `scripts/prep-derivatives.mjs` really generates (shared table, so they cannot drift), and that a
- * non-card image gets NO attributes rather than a guessed set pointing at variants that were never
- * written.
+ * What it cannot test is the browser's choice — `srcset` resolution is the user agent's, and
+ * jsdom implements none of it. So the rows below pin the two things this app is actually
+ * responsible for: that the candidate list names files `scripts/prep-derivatives.mjs` really
+ * generates (shared table, so they cannot drift), and that a non-card image gets NO attributes
+ * rather than a guessed set pointing at variants that were never written.
  */
 import { describe, expect, it } from 'vitest'
 import { cardImageSizing, sizesFor, srcSetFor } from './cardSrcSet'

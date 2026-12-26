@@ -13,11 +13,8 @@
   object-fit: cover;
 }
 
-/* [Iteration 14, M5] Top-anchored, not bottom (04 §3.3) — `DrawDiscardPiles` is `.hud-cardback`'s
-   only `count`-passing consumer (`CombatHands.tsx`'s `<CardBack>`s never pass `count`; grep
-   confirmed on this worktree), so this base rule is edited directly rather than via a modifier
-   class. Once the draw pile overflows ~2/3 off the bottom edge, a bottom-anchored badge would
-   render off screen; top keeps it inside the visible third. */
+/* Once the draw pile overflows ~2/3 off the bottom edge, a bottom-anchored badge would render
+   off screen; top keeps it inside the visible third. */
 .hud-cardback__count {
   position: absolute;
   right: 3px;

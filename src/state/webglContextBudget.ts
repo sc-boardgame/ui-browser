@@ -1,67 +1,6 @@
 /**
- * webglContextBudget — how many mini-tile WebGL contexts may be alive at once, and who gets them.
- *
- * ## The defect this exists for
- *
- * Reported from a real Android handset, two symptoms of one cause: *"when opening the inventory on
- * android, the planets and units and markers disappear on the map"*, and *"when holding on a
- * technology card in the inventory and starting drag, the map background / the entire map asset
- * just disappears."*
- *
- * A browser allows only a bounded number of simultaneously live WebGL contexts per page (Chromium's
- * own constant; the plan this repo worked to assumed "~8", and a phone's GPU memory makes the
- * effective ceiling lower still than the hard one). **When the ceiling is reached, the browser does
- * not refuse the new context — it kills the OLDEST one.** The oldest context in this app is always
- * the map (`scene/MapViewport.tsx`, mounted at boot and never unmounted), and every mini-tile
- * mounts a `<Canvas>` of its own: the build Inventory's Units page renders one per unit in the full
- * race roster (9 for Terran), the combat staging area one per staged unit in both panels at once
- * (14 in the app's own wide fixture). Opening either surface therefore spends the budget and the
- * map is what pays.
- *
- * `canvasBudget.ts`'s `useCanvasMountGate` — the pre-existing half — only unmounts tiles that are
- * *off screen*. That bounds a long scrolling list but bounds nothing at all when a dozen tiles are
- * genuinely visible together, which is exactly the Inventory case. This module adds the missing
- * half: an absolute cap, with admission control.
- *
- * ## Admission, not "render fewer tiles"
- *
- * A tile refused a slot still renders: its box, label, frame and drag handler are untouched — only
- * the `<Canvas>` inside it is withheld, the same thing the visibility gate already withholds and
- * for the same reason ("a tile whose canvas is not yet mounted is still a working drag source").
- * The cost of the cap is a tile that shows no 3D model, never a tile that is missing or dead.
- *
- * Slots are granted first-come and evicted OLDEST-FIRST when the budget shrinks, mirroring the
- * browser's own policy: a tile the player scrolled past gives way to one they just scrolled to. An
- * evicted tile goes back on the waiting list, so it regains its canvas as soon as another tile
- * releases one.
- *
- * ## Two capability signals, no device branch
- *
- * The repo's standing rule is that nothing keys off "is this a phone" — every mechanism is
- * capability-gated (`env()`, `pointerType`, `@media (hover: …)`, a finger count). The budget keeps
- * that rule with two probes and no user-agent string anywhere:
- *
- *  1. **`navigator.deviceMemory`**, when the engine reports it — a coarse RAM figure in GiB. A
- *     device reporting 4 GiB or less starts with the smaller budget. This is a capability probe in
- *     the same sense `navigator.standalone` is one in `platform/mobilePwa.ts`: read for what it
- *     says about the machine, absent on engines that never implemented it (every WebKit browser),
- *     where the generous default applies and clause 2 does the work instead.
- *  2. **An observed context loss** — the device's own answer, and the authoritative one.
- *     `noteContextLost()` backs the budget off below the level that just failed and evicts down to
- *     it. Nothing has to be guessed about the ceiling because the device announces it; the cost of
- *     learning is one recoverable loss, which `scene/mapContextRecovery.ts` recovers from.
- *
- * Deliberately **not persisted** across page loads. A learned budget in `localStorage` would spare
- * the one loss per session, at the price of a stored number that can go stale against a different
- * device on the same origin, a private-mode write that throws, and a value no user can see or
- * clear. The map recovers from that one loss on its own; a stale cap that silently blanks tiles
- * forever is the worse failure. Stated here so its absence reads as a decision.
- *
- * ## Where the pieces live
- *
- * In `state/` rather than beside `StagingTile` because it has two kinds of caller from opposite
- * halves of the tree: the tiles (`hud/common/staging/`) ask for slots, and the map (`scene/`)
- * reports the loss that lowers the budget. `state/` is the one place both already depend on.
+ * webglContextBudget — how many mini-tile WebGL contexts may be alive at once, and who gets
+ * them.
  */
 import { create } from 'zustand'
 
@@ -90,11 +29,8 @@ interface NavigatorWithDeviceMemory {
 }
 
 /**
- * The starting budget for a reported `deviceMemory` (GiB), or `undefined` where the engine does not
- * implement the property. PURE — the probe itself is `readDeviceMemory()` below.
- *
- * A reported `0` or a negative number is not treated as "a device with no memory": it is a value no
- * real device reports, so it is read as no signal at all and takes the default.
+ * The starting budget for a reported `deviceMemory` (GiB), or `undefined` where the engine does
+ * not implement the property. PURE — the probe itself is `readDeviceMemory` below.
  */
 export function initialTileContextBudget(deviceMemoryGib: number | undefined): number {
   if (deviceMemoryGib === undefined || !(deviceMemoryGib > 0)) return DEFAULT_TILE_CONTEXT_BUDGET
@@ -127,8 +63,7 @@ export interface TileContextBudgetState {
   granted: readonly string[]
   /** Ids that asked and were refused (or were evicted), in ask order. */
   waiting: readonly string[]
-  /** How many context losses this session has reported. Read by tests and by the map's recovery
-   *  policy's own reporting; not used to make a decision here. */
+  /** How many context losses this session has reported. */
   losses: number
 }
 

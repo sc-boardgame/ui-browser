@@ -15,7 +15,12 @@ const tracks: BuildingTrack[] = [
   { track: 'THIRD', buildingName: 'Starport', units: [] },
 ]
 
-const building = (id: string, printedName: string, level: number, crystal: number): BuildingCatalogEntry => ({
+const building = (
+  id: string,
+  printedName: string,
+  level: number,
+  crystal: number,
+): BuildingCatalogEntry => ({
   id,
   race: 'terran',
   printedName,
@@ -36,9 +41,20 @@ const buildings: Record<string, BuildingCatalogEntry> = {
 
 describe('buildBuildingRoster (doc 12 §4, milestone M22)', () => {
   it('one tile per track, showing the NEXT purchasable level and its cost', () => {
-    const roster = buildBuildingRoster(buildings, tracks, { FIRST: 1, SECOND: 0, THIRD: 2 }, 'terran')
+    const roster = buildBuildingRoster(
+      buildings,
+      tracks,
+      { FIRST: 1, SECOND: 0, THIRD: 2 },
+      'terran',
+    )
     expect(roster).toEqual([
-      { printedName: 'Barracks', buildingDefId: 'barracks2', level: 2, cost: { crystal: 2, gas: 0 }, maxed: false },
+      {
+        printedName: 'Barracks',
+        buildingDefId: 'barracks2',
+        level: 2,
+        cost: { crystal: 2, gas: 0 },
+        maxed: false,
+      },
       {
         printedName: "Queen's Nest",
         buildingDefId: 'queensnest1',
@@ -46,7 +62,13 @@ describe('buildBuildingRoster (doc 12 §4, milestone M22)', () => {
         cost: { crystal: 1, gas: 0 },
         maxed: false,
       },
-      { printedName: 'Starport', buildingDefId: 'starport3', level: 3, cost: { crystal: 3, gas: 0 }, maxed: false },
+      {
+        printedName: 'Starport',
+        buildingDefId: 'starport3',
+        level: 3,
+        cost: { crystal: 3, gas: 0 },
+        maxed: false,
+      },
     ])
   })
 
@@ -112,7 +134,11 @@ describe('inventoryBuildingDraggability (doc 12 §1.1.1/§4)', () => {
   })
 })
 
-const module_ = (race: 'terran' | 'protoss' | 'zerg', type: string, crystal: number): ModuleCatalogEntry => ({
+const module_ = (
+  race: 'terran' | 'protoss' | 'zerg',
+  type: string,
+  crystal: number,
+): ModuleCatalogEntry => ({
   race,
   type,
   cost: { crystal, gas: 0 },
@@ -168,15 +194,10 @@ describe('buildModuleRoster (doc 12 §4/§9)', () => {
 })
 
 /**
- * Issue #65 — *"Cannot build a starport via ui right now — no legal command offers it — works via
- * console though."* This module identifies a track's next level by `(race, printedName, level)`,
- * and the unfiltered catalog holds TWO entries for that triple under Brood War: the `BASE_ONLY`
- * printing and the `BROOD_WAR_ONLY` one that replaces it (`SET-BW-007`). The roster took whichever
- * came first — the base one — so the tile carried a `buildingDefId` the server never offers.
- *
- * The filter is `projectCatalog.ts`'s (`availableUnder`, pinned in its own test); what is pinned
- * HERE is the consequence: given a map with one printing per level, the roster names the id that
- * ruleset's legal `PurchaseBuildingOrModule` actually carries — and given one with two, it cannot.
+ * Issue #65 — *"Cannot build a starport via ui right now — no legal command offers it — works
+ * via console though."* This module identifies a track's next level by `(race, printedName,
+ * level)`, and the unfiltered catalog holds TWO entries for that triple under Brood War: the
+ * `BASE_ONLY` printing and the `BROOD_WAR_ONLY` one that replaces it (`SET-BW-007`).
  */
 describe('buildBuildingRoster — one printing per level is a precondition, not a nicety (#65)', () => {
   const broodWarStarports: Record<string, BuildingCatalogEntry> = {

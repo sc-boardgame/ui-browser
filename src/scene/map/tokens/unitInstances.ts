@@ -18,10 +18,12 @@ export interface UnitInstance {
   hero?: boolean
   /** Copied from `UnitGroup.mindControlledBy` — draws the controller's mind-control marker. */
   mindControlledBy?: UnitGroup['mindControlledBy']
-  /** [Iter. 6, A1] 0-based position of this unit WITHIN ITS OWN GROUP — the index into
-   *  `ProjectionIndex.unitsByGroup.get(groupId)`, which `projectView.ts` emits in the same
-   *  deterministic (type, index) order this function preserves. Not the index in the returned
-   *  flat list: that interleaves groups. */
+  /**
+   * 0-based position of this unit WITHIN ITS OWN GROUP — the index into
+   * `ProjectionIndex.unitsByGroup.get(groupId)`, which `projectView.ts` emits in the same
+   * deterministic (type, index) order this function preserves. Not the index in the returned
+   * flat list: that interleaves groups.
+   */
   indexInGroup: number
 }
 

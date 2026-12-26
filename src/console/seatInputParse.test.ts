@@ -93,7 +93,7 @@ describe('parseSeatInput — invalid link', () => {
     expect(parsed.kind).toBe('invalidLink')
   })
 
-  it('rejects a javascript: scheme smuggled as the link\'s base URL — never a bare token fallback', () => {
+  it("rejects a javascript: scheme smuggled as the link's base URL — never a bare token fallback", () => {
     const jsB64 = btoa('javascript:alert(1)').replace(/\+/g, '-').replace(/\//g, '_')
     const parsed = parseSeatInput(`${ORIGIN}/join#b=${jsB64}&t=${TOKEN}&p=player1`)
     expect(parsed.kind).toBe('invalidLink')

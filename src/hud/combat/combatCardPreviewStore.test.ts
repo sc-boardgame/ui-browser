@@ -1,9 +1,4 @@
-/**
- * combatCardPreviewStore.test — milestone G.5 (doc 10 §2.4). Proves the lock/unlock state machine
- * the ask specifies verbatim, the per-side independence that is its one genuinely novel requirement,
- * and the no-op-when-unchanged discipline `combatDragStore.test.ts` already established for
- * `setHoveredSlotId` (referential identity via `toBe`, zero-subscriber-calls via `vi.fn()`).
- */
+/** combatCardPreviewStore.test — milestone G.5. */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCombatCardPreviewStore, selectPreview } from './combatCardPreviewStore'
 import { cardId } from '../../engine/types'

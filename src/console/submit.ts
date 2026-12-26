@@ -1,16 +1,7 @@
 /**
- * submit — the PURE submit-result classification the confirm screen drives (hookup Phase 2,
- * Stream D — see 04-command-menu-and-editors.md §4.2). Extracted from the component so the
- * accepted / rejected / editable-loop / transport-error / fatal-version branches are unit-tested
- * without a DOM (a fake `{ submit }` is all the test needs).
- *
- * The rules (mirroring the terminal's `confirmAndSend`):
- *  - `{ok:true}`                       → `sent`   (events already narrate via the EventFeed — this
- *                                                   path NEVER re-prints them).
- *  - `{ok:false}` + editable command   → `reject-editable` (loop back to the editor/confirm).
- *  - `{ok:false}` + non-editable       → `reject-sticky`   (return to menu, rejection sticky above).
- *  - a thrown `ApiVersionError`         → `fatal`  (blocking banner — the one unrecoverable case).
- *  - any other thrown transport error   → `error`  (surface as a one-shot notice, return to menu).
+ * submit — the PURE submit-result classification the confirm screen drives. Extracted from the
+ * component so the accepted / rejected / editable-loop / transport-error / fatal-version
+ * branches are unit-tested without a DOM (a fake `{ submit }` is all the test needs).
  */
 import { ApiVersionError, formatRejection } from 'sc-console/core'
 import type { Command, FmtCtx, SubmitResult } from 'sc-console/core'

@@ -1,24 +1,5 @@
 // @vitest-environment jsdom
-/**
- * `useDomDrag` × M2 — doc `.../iteration13/05-testing.md` §3.3's per-system row:
- *
- * > `useDomDrag` | on `pointercancel`: `onDrop` **uncalled** (not called with `null`).
- *
- * **This is hazard H3, and it is the correctness claim M2 lives or dies on.** `onDrop(null)` is
- * this hook's spelling of a *miss*, and `ResourceModal`'s worker drag reads a miss as "return the
- * worker to the pool". So an implementation that collapsed `onCancel` into "`onUp` with a null
- * target" would un-stage a worker every time iOS decided the gesture was a scroll — silently, with
- * every existing test still green. Hence the assertion below is on the ABSENCE of the call, not on
- * its argument: `expect(onDrop).not.toHaveBeenCalled()` is a strictly stronger claim than
- * `expect(onDrop).not.toHaveBeenCalledWith(null)`.
- *
- * Plus the `pointerId`-isolation rows from the same section, which is the M14 enabler (H13).
- *
- * The hook is exercised through a real mounted component (this repo has no React Testing Library —
- * `createRoot` + `act`, the same harness `SetupStaging.test.tsx` and `CombatDragContext.test.tsx`
- * use). jsdom implements no pointer capture, so the session falls back to `window` listeners, which
- * is exactly the pre-M2 binding — that is why every pre-existing drag test still passes.
- */
+/** `useDomDrag` × M2 — doc `.../iteration13/05-testing.md` §3.3's per-system row. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -46,7 +27,11 @@ function Harness() {
   return (
     <div>
       <div data-testid="source" className="source" onPointerDown={startDrag} />
-      <div data-testid="state" data-dragging={String(dragging)} data-active={String(activeTargetId)} />
+      <div
+        data-testid="state"
+        data-dragging={String(dragging)}
+        data-active={String(activeTargetId)}
+      />
       {dragging && <div ref={floatRef} data-testid="float" />}
     </div>
   )
@@ -71,10 +56,12 @@ function activeTarget(): string {
   return document.querySelector('[data-testid="state"]')?.getAttribute('data-active') ?? 'null'
 }
 
-/** Runs `body` with jsdom taught the two pointer-capture methods it does not implement, so
- *  `beginPointerSession` reaches its capture-SUCCEEDED branch — the only branch that binds
- *  `lostpointercapture`. Restored afterwards, so every other row keeps running on the window
- *  fallback (the pre-M2 binding) exactly as before. */
+/**
+ * Runs `body` with jsdom taught the two pointer-capture methods it does not implement, so
+ * `beginPointerSession` reaches its capture-SUCCEEDED branch — the only branch that binds
+ * `lostpointercapture`. Restored afterwards, so every other row keeps running on the window
+ * fallback exactly as before.
+ */
 function withPointerCapture(body: () => void): void {
   Object.assign(Element.prototype, { setPointerCapture() {}, releasePointerCapture() {} })
   try {
@@ -148,9 +135,8 @@ describe('useDomDrag — a cancel is not a miss (hazard H3)', () => {
 
   it('losing the CAPTURED element is treated as a cancel, not as a release', () => {
     // `lostpointercapture` bubbles, so it only means anything to the session that actually holds
-    // the capture — which is why `beginPointerSession` binds it on the captured element alone (see
-    // `pointerSession.ts`'s header, and `hud/build/stagingDragHandover.test.tsx` for the drag it
-    // used to cancel by accident). jsdom has no pointer capture, so it is stubbed for this row.
+    // the capture — which is why `beginPointerSession` binds it on the captured element alone.
+    // jsdom has no pointer capture, so it is stubbed for this row.
     withPointerCapture(() => {
       mount()
       press() // captures the source element

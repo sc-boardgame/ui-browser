@@ -1,7 +1,11 @@
 import { BASE_RULESET_EXECUTION } from '../../engine/__fixtures__/baseRuleset.js'
 import { describe, it, expect } from 'vitest'
 import type { LoggedEvent, PlayerView as WirePlayerView } from 'sc-console/core'
-import { effectiveOrderKind, liveOrderRevealSignals, pendingRevealFromView } from './orderRevealSignal'
+import {
+  effectiveOrderKind,
+  liveOrderRevealSignals,
+  pendingRevealFromView,
+} from './orderRevealSignal'
 import type { OrderRevealSignal, PendingOrderReveal } from './orderRevealSignal'
 
 function logged(seq: number, event: { '@kind': string; [k: string]: unknown }): LoggedEvent {
@@ -15,7 +19,12 @@ const placed = (seq: number, owner: string, planet: string): LoggedEvent =>
 const returned = (seq: number, owner: string, planet: string): LoggedEvent =>
   logged(seq, { '@kind': 'OrderReturned', owner, planet })
 const newRound = (seq: number): LoggedEvent =>
-  logged(seq, { '@kind': 'PlanningPhaseBegan', firstPlayer: 'raynor', pending: [], pendingPreemptiveActionChoices: [] })
+  logged(seq, {
+    '@kind': 'PlanningPhaseBegan',
+    firstPlayer: 'raynor',
+    pending: [],
+    pendingPreemptiveActionChoices: [],
+  })
 
 /** A wire view whose flow stack is exactly `stack` — everything else `projectView` reads is
  *  irrelevant to the two functions under test here. */
@@ -25,14 +34,26 @@ function viewWithStack(stack: unknown[]): WirePlayerView {
 
 /** The Planning Phase: a `PlanningFrame`, no `ExecutionFrame` anywhere. */
 const planningView = viewWithStack([
-  { '@kind': 'PlanningFrame', pending: ['raynor'], pendingPreemptiveActionChoices: [], pendingUnexpectedActionChoices: [] },
+  {
+    '@kind': 'PlanningFrame',
+    pending: ['raynor'],
+    pendingPreemptiveActionChoices: [],
+    pendingUnexpectedActionChoices: [],
+  },
 ])
 /** Execution, nobody has revealed yet. */
-const executionIdleView = viewWithStack([{ '@kind': 'ExecutionFrame', current: 'raynor', revealed: null, ...BASE_RULESET_EXECUTION }])
+const executionIdleView = viewWithStack([
+  { '@kind': 'ExecutionFrame', current: 'raynor', revealed: null, ...BASE_RULESET_EXECUTION },
+])
 /** Execution, `owner` has revealed an order of `type` (planet unknowable from the view). */
 const revealOpenView = (owner: string, type: string): WirePlayerView =>
   viewWithStack([
-    { '@kind': 'ExecutionFrame', current: owner, revealed: { owner, type, special: false, index: 0 }, ...BASE_RULESET_EXECUTION },
+    {
+      '@kind': 'ExecutionFrame',
+      current: owner,
+      revealed: { owner, type, special: false, index: 0 },
+      ...BASE_RULESET_EXECUTION,
+    },
   ])
 
 describe('liveOrderRevealSignals', () => {
@@ -57,15 +78,26 @@ describe('liveOrderRevealSignals', () => {
 
   it('ignores every unrelated event kind in the log', () => {
     expect(
-      liveOrderRevealSignals([logged(2, { '@kind': 'ExecutionTurnAdvanced', next: 'kerrigan' })]).size,
+      liveOrderRevealSignals([logged(2, { '@kind': 'ExecutionTurnAdvanced', next: 'kerrigan' })])
+        .size,
     ).toBe(0)
   })
 
   it('degrades (skips), never throws, on a malformed or partially-redacted OrderRevealed entry', () => {
     const events = [
       logged(1, { '@kind': 'OrderRevealed', owner: 'raynor', type: 'BUILD' }), // no planet
-      logged(2, { '@kind': 'OrderRevealed', owner: 'raynor', type: 'BUILD', planet: 'zzz_unknown' }),
-      logged(3, { '@kind': 'OrderRevealed', owner: 'raynor', type: 'WHATEVER', planet: 'tarsonis' }),
+      logged(2, {
+        '@kind': 'OrderRevealed',
+        owner: 'raynor',
+        type: 'BUILD',
+        planet: 'zzz_unknown',
+      }),
+      logged(3, {
+        '@kind': 'OrderRevealed',
+        owner: 'raynor',
+        type: 'WHATEVER',
+        planet: 'tarsonis',
+      }),
       logged(4, { '@kind': 'OrderRevealed' }), // everything missing
     ]
     expect(() => liveOrderRevealSignals(events)).not.toThrow()
@@ -84,7 +116,7 @@ describe('liveOrderRevealSignals', () => {
       revealed(10, 'raynor', 'BUILD', 'abaddon'),
       returned(11, 'raynor', 'abaddon'),
       newRound(12),
-      placed(13, 'raynor', 'abaddon'), // the reported scenario: a fresh face-down order
+      placed(13, 'raynor', 'abaddon'),
     ])
     expect(result.get('abaddon')).toBeUndefined()
   })
@@ -188,8 +220,18 @@ describe('pendingRevealFromView', () => {
     // `ExecutionFrame.revealed` is only cleared on OrderReturned, so the pending reveal must
     // survive the reveal→execute handover — otherwise the rendered kind blinks and re-flips.
     const executing = viewWithStack([
-      { '@kind': 'BuildFrame', step: 'UNITS', order: { owner: 'raynor', type: 'BUILD', special: false, index: 0 }, planet: 'tarsonis' },
-      { '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 }, ...BASE_RULESET_EXECUTION },
+      {
+        '@kind': 'BuildFrame',
+        step: 'UNITS',
+        order: { owner: 'raynor', type: 'BUILD', special: false, index: 0 },
+        planet: 'tarsonis',
+      },
+      {
+        '@kind': 'ExecutionFrame',
+        current: 'raynor',
+        revealed: { owner: 'raynor', type: 'BUILD', special: false, index: 0 },
+        ...BASE_RULESET_EXECUTION,
+      },
     ])
     expect(pendingRevealFromView(executing)).toEqual({ ownerId: 'raynor', kind: 'build' })
   })
@@ -197,7 +239,18 @@ describe('pendingRevealFromView', () => {
   it('degrades to null on a missing/garbled view rather than throwing', () => {
     expect(pendingRevealFromView(undefined)).toBeNull()
     expect(pendingRevealFromView({} as unknown as WirePlayerView)).toBeNull()
-    expect(pendingRevealFromView(viewWithStack([{ '@kind': 'ExecutionFrame', current: 'raynor', revealed: { owner: 'raynor', type: 'NONSENSE', special: false, index: 0 }, ...BASE_RULESET_EXECUTION }]))).toBeNull()
+    expect(
+      pendingRevealFromView(
+        viewWithStack([
+          {
+            '@kind': 'ExecutionFrame',
+            current: 'raynor',
+            revealed: { owner: 'raynor', type: 'NONSENSE', special: false, index: 0 },
+            ...BASE_RULESET_EXECUTION,
+          },
+        ]),
+      ),
+    ).toBeNull()
   })
 })
 
@@ -218,8 +271,7 @@ describe('effectiveOrderKind', () => {
   })
 
   it('REGRESSION: an event signal ALONE never asserts revealed-ness (no pending reveal in the view)', () => {
-    // This is the reported bug in one line: a stale/leftover signal with nothing in the view
-    // backing it must render face-down. `pendingReveal === null` is the Planning Phase.
+    // `pendingReveal === null` is the Planning Phase.
     expect(effectiveOrderKind('unknown', 'raynor', null, buildSignal)).toBe('unknown')
   })
 
@@ -246,16 +298,14 @@ describe('effectiveOrderKind', () => {
  * The reported defect, replayed as the sequence of (event tail, wire view) snapshots the UI
  * actually sees. Each step asserts what `OrderSlots.tsx` would render for the TOP slot of
  * `abaddon`, whose top token is raynor's.
- *
- * Round 1 leaves a revealed BUILD order on abaddon behind in the tail; round 2 places a RESEARCH
- * order there. Under the previous implementation step 3 rendered `'build'` (the reported "placed
- * an order in planning and it was immediately revealed, as a build order even though it was a
- * research order"), which also consumed the `'unknown'`→known transition so that step 5 (reveal)
- * produced no flip and step 6 (execute) did — the second reported symptom.
  */
 describe('the reported defect, end to end', () => {
   const OWNER = 'raynor'
-  const render = (tail: LoggedEvent[], view: WirePlayerView, viewKind: 'unknown' | 'build' | 'research'): string =>
+  const render = (
+    tail: LoggedEvent[],
+    view: WirePlayerView,
+    viewKind: 'unknown' | 'build' | 'research',
+  ): string =>
     effectiveOrderKind(
       viewKind,
       OWNER,
@@ -278,7 +328,12 @@ describe('the reported defect, end to end', () => {
   })
 
   it('2. Execution begins, nobody has revealed: still face-down', () => {
-    const tail = [...round1, newRound(6), placed(7, OWNER, 'abaddon'), logged(8, { '@kind': 'ExecutionPhaseBegan', firstPlayer: OWNER })]
+    const tail = [
+      ...round1,
+      newRound(6),
+      placed(7, OWNER, 'abaddon'),
+      logged(8, { '@kind': 'ExecutionPhaseBegan', firstPlayer: OWNER }),
+    ]
     expect(render(tail, executionIdleView, 'unknown')).toBe('unknown')
   })
 
@@ -305,8 +360,19 @@ describe('the reported defect, end to end', () => {
     // Execute pushes a ResearchFrame, so `revealedSlotKinds` now resolves the kind itself —
     // the SAME value the reveal window was already showing, from a different source.
     const executingView = viewWithStack([
-      { '@kind': 'ResearchFrame', order: { owner: OWNER, type: 'RESEARCH', special: false, index: 0 }, planet: 'abaddon', step: 'COMBAT_CARDS', purchasedCombatDeckCards: [] },
-      { '@kind': 'ExecutionFrame', current: OWNER, revealed: { owner: OWNER, type: 'RESEARCH', special: false, index: 0 }, ...BASE_RULESET_EXECUTION },
+      {
+        '@kind': 'ResearchFrame',
+        order: { owner: OWNER, type: 'RESEARCH', special: false, index: 0 },
+        planet: 'abaddon',
+        step: 'COMBAT_CARDS',
+        purchasedCombatDeckCards: [],
+      },
+      {
+        '@kind': 'ExecutionFrame',
+        current: OWNER,
+        revealed: { owner: OWNER, type: 'RESEARCH', special: false, index: 0 },
+        ...BASE_RULESET_EXECUTION,
+      },
     ])
     expect(render(tail, executingView, 'research')).toBe('research')
     // …and it is equally stable if `gameStore`'s re-seed lags and `viewKind` is still 'unknown'.

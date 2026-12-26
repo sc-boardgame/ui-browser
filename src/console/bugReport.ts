@@ -2,20 +2,10 @@
  * bugReport — the Bugreport tab's HTTP layer + pure form logic (console-tabs task, Contract 2).
  *
  * The server owns the GitHub call and holds the PAT (a Personal Access Token) needed to file the
- * issue — this file (and everything downstream of it: `BugReportPanel.tsx`) must NEVER read, send,
- * or store any such token. It only ever sends what a bug report legitimately needs: the reporter's
- * freetext, harmless client context the server can't infer on its own, and the (already
- * seat-redacted) event-feed lines the reporter actually saw. `security.test.ts` and this module's
- * own `bugReport.test.ts` both assert no secret-shaped field/header is ever constructed or sent.
- *
- * Deliberately NOT layered onto `sc-console`'s `ServerClient`: the bug-report endpoints are not
- * part of that package's wire contract (no `sc-console/core` type exists for them, and shouldn't —
- * they're a `ui-browser`<->server-only concern). Instead this is a small standalone fetch wrapper
- * using the same `fetchImpl` injection convention `ServerClient`
- * (`ui-console/src/core/transport/http.ts`) uses for its own tests: production code takes the
- * ambient global `fetch`, tests inject a recording fake — no real network, no `sc-console`
- * involved, matching this repo's pure-logic testing convention (no jsdom/testing-library
- * dependency — see package.json).
+ * issue — this file (and everything downstream of it: `BugReportPanel.tsx`) must NEVER read,
+ * send, or store any such token. It only ever sends what a bug report legitimately needs: the
+ * reporter's freetext, harmless client context the server can't infer on its own, and the
+ * (already seat-redacted) event-feed lines the reporter actually saw.
  */
 import { formatEvent } from 'sc-console/core'
 import type { FmtCtx, LoggedEvent } from 'sc-console/core'
@@ -52,7 +42,10 @@ export async function fetchBugReportConfig(
   try {
     res = await fetchImpl(`${withoutTrailingSlashes(baseUrl)}${CONFIG_PATH}`)
   } catch (err) {
-    return { status: 'unknown', error: err instanceof Error ? err.message : 'could not reach the server' }
+    return {
+      status: 'unknown',
+      error: err instanceof Error ? err.message : 'could not reach the server',
+    }
   }
   if (!res.ok) return { status: 'unknown', error: `server returned ${res.status}` }
   let body: unknown
@@ -94,11 +87,12 @@ export function buildBugReportBody(
   return { text, client, eventLog }
 }
 
-/** Renders `consoleStore.eventTail` into the same lines `<EventFeed/>` shows the user (seq +
- *  `formatEvent`) — "the event log lines the user actually saw", per the task, because
- *  `formatEvent` is already seat-redaction-aware (same `fmtCtx = {viewer, catalog}` `EventFeed.tsx`
- *  builds). Exported so it's directly testable against a fixed `eventTail`/`fmtCtx` without
- *  rendering anything. */
+/**
+ * Renders `consoleStore.eventTail` into the same lines `<EventFeed/>` shows the user (seq +
+ * `formatEvent`) — "the event log lines the user actually saw", per the task, because
+ * `formatEvent` is already seat-redaction-aware (same `fmtCtx = {viewer, catalog}`
+ * `EventFeed.tsx` builds).
+ */
 export function buildEventLogLines(eventTail: readonly LoggedEvent[], fmtCtx: FmtCtx): string[] {
   return eventTail.map(({ seq, event }) => `${padSeq(seq)} ${formatEvent(event, fmtCtx)}`)
 }
@@ -163,7 +157,10 @@ export interface BugReportFormResult {
   unconfigured?: boolean
 }
 
-export function applySubmitResult(text: string, result: BugReportSubmitResult): BugReportFormResult {
+export function applySubmitResult(
+  text: string,
+  result: BugReportSubmitResult,
+): BugReportFormResult {
   if (result.ok) {
     return { text: '', phase: 'success', successUrl: result.url, successNumber: result.number }
   }

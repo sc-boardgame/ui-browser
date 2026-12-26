@@ -1,14 +1,4 @@
-/**
- * Sizing for the hero token a hero figure stands on (`HeroTokenBase.tsx`, ui-browser#101).
- *
- * Every unit `.obj` carries its own round figure base, and those bases differ per model (a
- * dragoon's is far wider than a marine's), so one fixed token size would vanish under some figures
- * and swamp others. The token is sized from the figure's OWN base instead: the widest horizontal
- * reach of the geometry's bottom slice, times a margin that leaves the token's printed rim (and
- * most of its emblem) showing around the base, as on the physical board.
- *
- * Pure (positions in, number out) so it runs in tests without three's loaders.
- */
+/** Sizing for the hero token a hero figure stands on (`HeroTokenBase.tsx`, ui-browser#101). */
 import { UNIT_FOOTPRINT_BASE_RADIUS } from '../../sceneConstants'
 
 /** Bottom fraction of the figure's height treated as its base. */

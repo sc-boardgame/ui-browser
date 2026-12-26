@@ -1,14 +1,4 @@
-/**
- * previewEnlargeSize.test.ts — the `'preview'` enlarge anchor's size.
- *
- * [Live feedback] *"On desktop, the shown event cards can be a bit larger (when selecting an event
- * card)."* The change was 0.24 → 0.30 on the fraction and 340 → 420 on the cap, and the whole
- * argument for it is arithmetic about specific viewports, so it is asserted rather than narrated.
- *
- * Two properties matter more than any single number: the desktop actually got bigger (raising only
- * the cap would NOT have done that — at 1280 the fraction was already under the old cap), and the
- * phone did not move at all (the readability floor binds there, not the fraction).
- */
+/** previewEnlargeSize.test.ts — the `'preview'` enlarge anchor's size. */
 import { describe, expect, it } from 'vitest'
 import {
   MAX_WIDTH,
@@ -37,11 +27,7 @@ describe('the desktop card got bigger — the point of the change', () => {
     expect(now).toBe(MAX_WIDTH)
   })
 
-  /**
-   * The trap this change had to avoid. At 1280 the OLD fraction resolved to 307px, already under
-   * the old 340px cap — so lifting the cap alone would have changed nothing on the very viewport
-   * the report was about, and only displays wider than ~1417px would have moved.
-   */
+  /** The trap this change had to avoid. */
   it('would NOT have moved at 1280 from a cap raise alone — the fraction is what binds there', () => {
     expect(1280 * OLD_FRACTION).toBeLessThan(OLD_MAX_WIDTH)
     expect(WIDTH_FRACTION).toBeGreaterThan(OLD_FRACTION)

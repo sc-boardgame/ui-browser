@@ -1,19 +1,7 @@
 /**
  * Load a World*.obj variant and split it into two shared geometries:
- *   - `topGeo`: the top-facing surface (disc + route-stub tops) — textured with the
- *     planet marker. The model's UVs map the disc art onto the disc face and let the
- *     image's black corners fall on the stub tips / outside the disc, so the DISC never
- *     shows black (doc 04 §6.1 option 1 — geometry/UV crop; verified against the models).
- *   - `restGeo`: the block sides / bottom — a neutral dark material.
- *
- * The parsed OBJ (via useLoader) is cached by url by R3F; the SPLIT result is memoized in
- * a module cache so every planet using the same variant shares one pair of geometries
- * (doc 02 §7 — don't re-parse or re-split per planet).
- *
- * Also derives `uvTransform` — this variant's own top-face UV↔local-space mapping (see
- * `topFaceUvTransform.ts`'s header for why this must be per-variant, not a single shared
- * constant). Computed once per split (same cache), from the SAME top-face position/uv data
- * `topGeo` already carries.
+ * - `topGeo`: the top-facing surface (disc + route-stub tops) — textured with the planet marker.
+ * - `restGeo`: the block sides / bottom — a neutral dark material.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'

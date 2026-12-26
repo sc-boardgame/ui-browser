@@ -87,7 +87,8 @@ function render(): void {
 }
 
 const toggle = () => document.querySelector('.resource-modal__switch') as HTMLButtonElement | null
-const returnButton = () => document.querySelector('.resource-modal__return') as HTMLButtonElement | null
+const returnButton = () =>
+  document.querySelector('.resource-modal__return') as HTMLButtonElement | null
 const staged = () => useBuildStagingStore.getState().staged
 
 beforeEach(() => {
@@ -167,7 +168,6 @@ describe('the Auto worker-allocation toggle', () => {
     act(() => returnButton()!.click())
     expect(staged()).toEqual({})
     expect(toggle()!.getAttribute('aria-checked')).toBe('false')
-    // Auto stays off: a change to the staging no longer re-places them.
     act(() => useBuildStore.setState({ items: [worker('w1')] }))
     expect(staged()).toEqual({})
   })

@@ -1,18 +1,8 @@
-// Browser connection config for the Phase-2 console panel — the localStorage-backed dev
-// stand-in for ui-console's Node flags/env/`sc-console.json` (doc 01 §1.5). Typed load/save of
-// `{ baseUrl, seats, adminToken?, activeSeat?, hotseat?, open?, mapLive? }` under one key — this
-// is the FULL persisted shape that survives a reload; `restoreConnection` (sessionActions.ts) is what
-// replays it back onto a freshly-built `GameSession`/store on mount. The connect/seat UI over this
-// lives in Stream C; this module is only the pure load/save/redact helpers (unit-tested).
-//
-// Tokens are secrets: nothing here logs them, and `redactConnection` produces a safe-to-log
-// shape. Use it — it is what the `/join` handoff (src/join/) logs through, and the only sanctioned
-// way to put a connection anywhere a human can read it.
-//
-// Token issuance is no longer an open dependency: the manager mints seat tokens, keeps them in a
-// Kubernetes Secret, and hands one to a player through the `/join` URL fragment (contracts.md §3,
-// src/join/joinHandoff.ts). Manual paste-a-token into the connect bar remains for a locally-run
-// server. localStorage is still where a token lands either way.
+// Browser connection config for the Phase-2 console panel — the localStorage-backed dev stand-in
+// for ui-console's Node flags/env/`sc-console.json`. Typed load/save of `{ baseUrl, seats,
+// adminToken?, activeSeat?, hotseat?, open?, mapLive? }` under one key — this is the FULL
+// persisted shape that survives a reload; `restoreConnection` (sessionActions.ts) is what
+// replays it back onto a freshly-built `GameSession`/store on mount.
 
 import type { LoggedEvent } from 'sc-console/core'
 
@@ -33,31 +23,10 @@ export interface ConsoleSeat {
 
 export interface ConsoleConnection {
   /**
-   * The game server's API origin. **Cross-origin is now the PRIMARY architecture**, not an escape
-   * hatch.
-   *
-   * This used to carry a `TODO(phase-prod)` saying the opposite — that same-origin-via-a-proxy
-   * was permanent and that pointing the browser at a different API origin was a documented
-   * fallback needing upstream server work. Both halves of that have been overtaken, so the note
-   * is resolved rather than left to mislead the next reader:
-   *
-   *   - **The topology changed.** One shared `ui-browser` deployment serves every game, and each
-   *     game gets its own Route (`game-<shortId>.apps.<cluster-domain>`) created per-game by the
-   *     manager. A reverse proxy in front of `ui-browser` cannot same-origin an API whose host is
-   *     not known until a game is provisioned — so the SPA calls the game's own origin, and
-   *     `deploy/nginx/default.conf` is a plain static file server with no `/api` upstream.
-   *   - **The upstream work landed.** The server implements CORS (contracts.md §2.3): preflight
-   *     on `/api/*`, the request `Origin` echoed only when it is in `SCBG_CORS_ALLOWED_ORIGINS`,
-   *     `Authorization` + `Last-Event-ID` allowed, `Last-Event-ID` exposed, and `/admin/*`
-   *     deliberately excluded. The manager passes each game its allow-list at provision time.
-   *
-   * `''` still means same-origin and is still what a hand-run `npm run dev` uses (Vite's proxy —
-   * see vite.config.ts): a local server on `localhost:7070` and a local SPA on `localhost:5173`
-   * are two origins, and the dev proxy is the cheapest way to skip CORS setup on a scratch
-   * server. It is a DEV CONVENIENCE now, not the destination.
-   *
-   * Set from three places: the connect bar (manual), the `/join` handoff (`src/join/`, the normal
-   * path for a manager-launched game), and whatever was persisted last.
+   * The game server's API origin. **Cross-origin is now the PRIMARY architecture**, not an
+   * escape hatch.
+   * - **The topology changed.**
+   * - **The upstream work landed.**
    */
   baseUrl: string
   seats: ConsoleSeat[]
@@ -72,10 +41,10 @@ export interface ConsoleConnection {
   /** Whether the floating panel was open, restored verbatim on mount. Not a secret. */
   open?: boolean
   /**
-   * The "Map: live/mock" toggle (hookup Phase 3, doc 02 §2.2), restored verbatim on mount. Not a
-   * secret. Tolerant/optional here, same as `hotseat`/`open`: `consoleStore`'s own initial state
-   * supplies the actual default (`true`) — this field being absent from storage means "never
-   * explicitly toggled", not "false".
+   * The "Map: live/mock" toggle, restored verbatim on mount. Not a secret. Tolerant/optional
+   * here, same as `hotseat`/`open`: `consoleStore`'s own initial state supplies the actual
+   * default (`true`) — this field being absent from storage means "never explicitly toggled",
+   * not "false".
    */
   mapLive?: boolean
 }
@@ -118,7 +87,9 @@ function coerce(raw: unknown): ConsoleConnection {
     base.seats = obj.seats
       .filter(
         (s): s is Record<string, unknown> =>
-          typeof s === 'object' && s !== null && typeof (s as { token?: unknown }).token === 'string',
+          typeof s === 'object' &&
+          s !== null &&
+          typeof (s as { token?: unknown }).token === 'string',
       )
       .map((s) => {
         const seat: ConsoleSeat = { token: s.token as string }
@@ -185,7 +156,9 @@ export function redactConnection(conn: ConsoleConnection): {
 } {
   const out: ReturnType<typeof redactConnection> = {
     baseUrl: conn.baseUrl,
-    seats: conn.seats.map((s) => (s.player ? { player: s.player, token: mask(s.token) } : { token: mask(s.token) })),
+    seats: conn.seats.map((s) =>
+      s.player ? { player: s.player, token: mask(s.token) } : { token: mask(s.token) },
+    ),
   }
   if (conn.adminToken !== undefined) out.adminToken = mask(conn.adminToken)
   // Not secrets — passed through verbatim so a redacted dump stays a complete, safe-to-log
@@ -204,30 +177,22 @@ function mask(secret: string): string {
   return `***${tail}`
 }
 
-// ---------------------------------------------------------------------------------------------
-// Event feed tail persistence (reload-survival fix for the console's Log tab). A SEPARATE
-// localStorage key from `CONSOLE_CONNECTION_KEY`: the tail can grow to `EVENT_TAIL_CAP` (1000)
-// full redacted events, so keeping it out of the small, frequently-rewritten connection blob
-// (rewritten on every `toggleOpen`/`setMapLive`) avoids needless serialize/parse churn of a much
-// bigger payload on unrelated chrome toggles.
+// Event feed tail persistence (reload-survival fix for the console's Log tab).
 //
-// Deliberately ONE slot, not one-per-baseUrl: `consoleStore` holds exactly one live connection at
-// a time (same as `ConsoleConnection.baseUrl` itself), so there is only ever one tail worth
-// keeping warm. `loadEventTail` still keys on `baseUrl` (stored alongside the tail) so a stale
-// blob from a PREVIOUS connection is recognized and ignored rather than misread as the current
-// one's history — the actual "don't bleed across connections" guarantee — while `connect()`
-// additionally calls `clearEventTail` up front so a later reconnect to that same old baseUrl
-// doesn't resurrect it either (see `consoleStore.resetSeatProjection`).
-// ---------------------------------------------------------------------------------------------
+// Deliberately ONE slot, not one-per-baseUrl: `consoleStore` holds exactly one live connection
+// at a time (same as `ConsoleConnection.baseUrl` itself), so there is only ever one tail worth
+// keeping warm.
 
 /** The localStorage key the event feed tail is persisted under. */
 export const CONSOLE_EVENT_TAIL_KEY = 'sc-console:eventTail'
 
-/** The persisted shape of the event feed tail: which connection it belongs to (the bleed guard),
- *  which GAME it belongs to (the second half of that guard — see `gameId`), the newest seq seen
- *  (mirrors `consoleStore`'s `lastSeq`, so the dedup/monotonic invariant in `appendEvent` survives
- *  a reload even though the tail itself is capped and may have dropped the event that seq belonged
- *  to), and the capped tail itself. */
+/**
+ * The persisted shape of the event feed tail: which connection it belongs to (the bleed guard),
+ * which GAME it belongs to (the second half of that guard — see `gameId`), the newest seq seen
+ * (mirrors `consoleStore`'s `lastSeq`, so the dedup/monotonic invariant in `appendEvent`
+ * survives a reload even though the tail itself is capped and may have dropped the event that
+ * seq belonged to), and the capped tail itself.
+ */
 export interface PersistedEventTail {
   baseUrl: string
   /**
@@ -236,15 +201,7 @@ export interface PersistedEventTail {
    *
    * `baseUrl` alone was never a sufficient guard: **one server serves many games over its life**
    * (every `POST /admin/bootstrap` or restart provisions a fresh one), and each game's event
-   * journal starts again at seq 1. Rehydrating a previous game's tail therefore both showed stale
-   * narration AND — because `appendEvent`'s monotonic guard then compared the new game's seq 1
-   * against the old game's seq 417 — silently dropped every event of the new game. See
-   * `feedGameIdentity.ts` for the reconciliation rule and the full defect write-up.
-   *
-   * `loadEventTail` deliberately does NOT filter on this field: `gameId` is only knowable
-   * asynchronously (a round-trip to the server), while rehydration happens synchronously at
-   * store-creation time. The value is carried here so `consoleStore.syncGameId` can settle the
-   * question the moment `session.meta()` answers, before any seat stream starts.
+   * journal starts again at seq 1.
    */
   gameId?: string
   lastSeq: number | undefined

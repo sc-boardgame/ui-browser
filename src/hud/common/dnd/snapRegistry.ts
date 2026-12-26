@@ -1,13 +1,10 @@
 /**
- * Reusable DOM drag-and-drop snap-target registry (Iteration 3, 03 §4.3). The DOM sibling
- * of `src/scene/dnd/*` (which is THREE/world-space and can't be reused for DOM): it mirrors
- * that system's SHAPE — register snap targets by id, then resolve the nearest one within a
- * radius on drop. The pure, unit-tested core is `nearestSnap`; the `SnapRegistry` class is a
- * thin live-rect wrapper around it (targets report a `getBoundingClientRect`, so centers are
- * always current — no stale coordinates while the layout moves).
+ * Reusable DOM drag-and-drop snap-target registry. The DOM sibling of `src/scene/dnd/*` (which
+ * is THREE/world-space and can't be reused for DOM): it mirrors that system's SHAPE — register
+ * snap targets by id, then resolve the nearest one within a radius on drop.
  *
- * Kept generic (ids + screen-space centers only, no resource/worker knowledge) so a future
- * DOM drag (e.g. a hand card onto a play-area DOM target) can reuse it unchanged.
+ * Kept generic (ids + screen-space centers only, no resource/worker knowledge) so a future DOM
+ * drag (e.g. a hand card onto a play-area DOM target) can reuse it unchanged.
  */
 
 export interface ScreenPoint {
@@ -22,10 +19,9 @@ export interface SnapTarget {
 
 /**
  * Pure nearest-center-within-radius hit test. Returns the id of the target whose center is
- * closest to `point` and within `radius`, or `null` when none is in range. Ties (exactly
- * equal distances) are broken DETERMINISTICALLY in favor of the earlier target in `targets`
- * (the strict `<` keeps the first-seen winner), so the result never depends on iteration
- * quirks. Mirrors `scene/dnd/hitTest.ts`'s `nearestValidTarget` for the DOM.
+ * closest to `point` and within `radius`, or `null` when none is in range. Ties (exactly equal
+ * distances) are broken DETERMINISTICALLY in favor of the earlier target in `targets` (the
+ * strict `<` keeps the first-seen winner), so the result never depends on iteration quirks.
  */
 export function nearestSnap(
   point: ScreenPoint,

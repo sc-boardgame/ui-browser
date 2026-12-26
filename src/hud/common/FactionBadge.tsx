@@ -1,14 +1,6 @@
 /**
- * Circular faction/leader emblem (docs .../05-component-specs.md §1.2, §2.1, §4;
- * Iteration 2 docs .../iteration2/04-resources-and-faction-ui.md §3). Reused by the
- * Left rail's PlayerOverviewCard and the bottom bar's FactionPanel.
- *
- * Iteration 2: when `imageSrc` is supplied, renders the real hero/leader PNG (fixed
- * square, `object-fit: contain` so the near-square-but-not-identical hero art — 382²
- * to 1126² px, see 01 §4.6 — never stretches) inside the same colored ring/border used
- * for player identity. When `imageSrc` is absent, falls back to the original
- * [PLACEHOLDER] color-fill + initials rendering unchanged, so any other caller keeps
- * working. `initials` is always kept as the `alt`/fallback text.
+ * Circular faction/leader emblem. Reused by the Left rail's PlayerOverviewCard and the bottom
+ * bar's FactionPanel.
  */
 import './FactionBadge.css'
 
@@ -22,7 +14,13 @@ export interface FactionBadgeProps {
   imageSrc?: string
 }
 
-export function FactionBadge({ initials, color, size = 40, className, imageSrc }: FactionBadgeProps) {
+export function FactionBadge({
+  initials,
+  color,
+  size = 40,
+  className,
+  imageSrc,
+}: FactionBadgeProps) {
   return (
     <div
       className={`hud-faction-badge${imageSrc ? ' hud-faction-badge--image' : ''}${className ? ` ${className}` : ''}`}

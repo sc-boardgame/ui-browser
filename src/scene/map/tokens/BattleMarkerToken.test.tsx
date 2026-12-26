@@ -1,29 +1,11 @@
 // @vitest-environment jsdom
 /**
- * BattleMarkerToken.test.tsx — milestone MK.4's acceptance line (`docs/agents/tasks/iteration9/
- * 03-battle-marker.md`, the MK.4 row of the acceptance table), extended for the iteration8
- * redesign (orientation fix + richer primitives + glow — see `battleMarkerGeometry.ts`'s header
- * and `BattleMarkerToken.tsx`'s header for the full rationale).
+ * BattleMarkerToken.test.tsx — milestone MK.4's acceptance line, extended for the iteration8
+ * redesign.
  *
  * `@react-three/fiber` is mocked the `CombatDragGhost.test.tsx`/`CombatCameraRig.test.tsx` way:
  * `useFrame` CAPTURES the callback so the test can invoke it on demand, rather than the repo's
- * usual no-op `useFrame: () => {}` mock (which can't prove anything about what the callback DOES).
- * The component registers exactly ONE `useFrame` call (both the spin and the halo pulse are
- * mutated from that single callback — see that file's header for why a second call would break
- * this exact mock, which only ever captures the LAST-registered callback).
- *
- * This suite renders `<BattleMarkerToken>` directly with plain `react-dom` (no `@react-three/
- * fiber` reconciler, no WebGL, no `@testing-library` — the repo's standing test idiom). Under that
- * setup, `<group ref={groupRef}>`/`<meshStandardMaterial ref={haloMatRef}>` attach React's ref to
- * a plain DOM element (there is no real `THREE.Group`/`THREE.MeshStandardMaterial` in this
- * environment — only real R3F, which isn't running here, creates one). That DOM element IS,
- * byte-for-byte, `groupRef.current`/`haloMatRef.current` inside the component: same object, same
- * identity. So to prove the `useFrame` callback mutates those refs' properties DIRECTLY (never via
- * React state), each test primes a plain value onto that exact DOM node's own property before
- * invoking the captured callback, then reads it back after. This is the closest faithful proxy
- * available in this test environment for "the real THREE object's property advanced by direct
- * mutation": the object primed and the object mutated are the identical reference, so nothing
- * about the assertion is re-implementing the production math.
+ * usual no-op `useFrame: => {}` mock (which can't prove anything about what the callback DOES).
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -78,11 +60,12 @@ function unmount(): void {
   }
 }
 
-/** Attaches a fresh `{ y: 0 }` onto the rendered OUTER group's own DOM node (the exact object
- *  `groupRef.current` refers to inside the component — see this file's header). `querySelector`
- *  returns the FIRST matching element in document order, which is the outermost `<group>` (the one
- *  carrying `ref={groupRef}`) since it is an ancestor of every other `<group>`/`<mesh>` the icon
- *  renders. */
+/**
+ * Attaches a fresh `{ y: 0 }` onto the rendered OUTER group's own DOM node. `querySelector`
+ * returns the FIRST matching element in document order, which is the outermost `<group>` (the
+ * one carrying `ref={groupRef}`) since it is an ancestor of every other `<group>`/`<mesh>` the
+ * icon renders.
+ */
 function primedGroupRotation(): { y: number } {
   const groupEl = container.querySelector('group')!
   const rotation = { y: 0 }
@@ -217,7 +200,7 @@ describe('BattleMarkerToken — the assembly tilt: wraps only the swords, never 
     expect(groups[0]!.contains(haloMesh)).toBe(true)
   })
 
-  it('the tilt wrapper is rendered as a single-axis Euler, [SWORD_ASSEMBLY_TILT_RAD, 0, 0] — read from SOURCE (see the meshBasicMaterial recipe test below for why: this DOM harness cannot faithfully observe array-valued props), never mixed with the outer spin (Y) or the per-sword splay (Z) into one multi-axis Euler (the CardMarker.tsx H8 trap this component\'s own header calls out)', () => {
+  it("the tilt wrapper is rendered as a single-axis Euler, [SWORD_ASSEMBLY_TILT_RAD, 0, 0] — read from SOURCE (see the meshBasicMaterial recipe test below for why: this DOM harness cannot faithfully observe array-valued props), never mixed with the outer spin (Y) or the per-sword splay (Z) into one multi-axis Euler (the CardMarker.tsx H8 trap this component's own header calls out)", () => {
     const source = readFileSync(resolve(__dirname, 'BattleMarkerToken.tsx'), 'utf8')
     const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
     expect(code).toMatch(/<group rotation=\{\[SWORD_ASSEMBLY_TILT_RAD,\s*0,\s*0\]\}>/)
@@ -255,7 +238,9 @@ describe('BattleMarkerToken — hovered changes ONLY emissiveIntensity, never th
       BATTLE_MARKER_BLADE_HOVER_EMISSIVE_INTENSITY,
       10,
     )
-    expect(BATTLE_MARKER_BLADE_HOVER_EMISSIVE_INTENSITY).toBeGreaterThan(BATTLE_MARKER_BLADE_REST_EMISSIVE_INTENSITY)
+    expect(BATTLE_MARKER_BLADE_HOVER_EMISSIVE_INTENSITY).toBeGreaterThan(
+      BATTLE_MARKER_BLADE_REST_EMISSIVE_INTENSITY,
+    )
     expect(hoveredBladeMat.getAttribute('emissive')).toBe(restColor)
   })
 
@@ -298,8 +283,12 @@ describe('BattleMarkerToken — the halo pulses, ref-driven from the SAME useFra
     capturedFrameCallback!(undefined, delta)
 
     const expectedPulse = 0.5 + 0.5 * Math.sin(delta * BATTLE_MARKER_HALO_PULSE_SPEED_RAD_PER_SEC)
-    const expected = BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY + BATTLE_MARKER_HALO_PULSE_AMPLITUDE * expectedPulse
-    expect((haloMat as unknown as { emissiveIntensity: number }).emissiveIntensity).toBeCloseTo(expected, 10)
+    const expected =
+      BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY + BATTLE_MARKER_HALO_PULSE_AMPLITUDE * expectedPulse
+    expect((haloMat as unknown as { emissiveIntensity: number }).emissiveIntensity).toBeCloseTo(
+      expected,
+      10,
+    )
   })
 
   it('accumulates elapsed time across repeated invocations (never reads the useFrame state arg, which is undefined here)', () => {
@@ -315,8 +304,12 @@ describe('BattleMarkerToken — the halo pulses, ref-driven from the SAME useFra
     const elapsed = deltas.reduce((a, b) => a + b, 0)
 
     const expectedPulse = 0.5 + 0.5 * Math.sin(elapsed * BATTLE_MARKER_HALO_PULSE_SPEED_RAD_PER_SEC)
-    const expected = BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY + BATTLE_MARKER_HALO_PULSE_AMPLITUDE * expectedPulse
-    expect((haloMat as unknown as { emissiveIntensity: number }).emissiveIntensity).toBeCloseTo(expected, 10)
+    const expected =
+      BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY + BATTLE_MARKER_HALO_PULSE_AMPLITUDE * expectedPulse
+    expect((haloMat as unknown as { emissiveIntensity: number }).emissiveIntensity).toBeCloseTo(
+      expected,
+      10,
+    )
   })
 
   it('hovered adds a boost to the pulse floor, without changing the spin (read inside useFrame, never a setState call)', () => {
@@ -333,7 +326,10 @@ describe('BattleMarkerToken — the halo pulses, ref-driven from the SAME useFra
       BATTLE_MARKER_HALO_PULSE_BASE_INTENSITY +
       BATTLE_MARKER_HALO_HOVER_BOOST +
       BATTLE_MARKER_HALO_PULSE_AMPLITUDE * expectedPulse
-    expect((haloMat as unknown as { emissiveIntensity: number }).emissiveIntensity).toBeCloseTo(expected, 10)
+    expect((haloMat as unknown as { emissiveIntensity: number }).emissiveIntensity).toBeCloseTo(
+      expected,
+      10,
+    )
   })
 })
 
@@ -372,7 +368,7 @@ describe('BattleMarkerToken — the hit proxy: a forgiving, non-rotating, invisi
     expect(Number(mat.getAttribute('opacity'))).toBe(0)
   })
 
-  it('the material recipe\'s boolean props (transparent, no alphaTest, depthWrite false) — read from SOURCE, not the DOM: react-dom silently drops unrecognized boolean attributes on custom elements regardless of true/false (verified directly — `transparent`/`depthWrite={false}` never reach `getAttribute` here, only `opacity={0}`, a number, does), so this is the only fully faithful way to assert the §5.3-safe recipe `CombatSkirmishClickTargets.tsx` already uses', () => {
+  it("the material recipe's boolean props (transparent, no alphaTest, depthWrite false) — read from SOURCE, not the DOM: react-dom silently drops unrecognized boolean attributes on custom elements regardless of true/false (verified directly — `transparent`/`depthWrite={false}` never reach `getAttribute` here, only `opacity={0}`, a number, does), so this is the only fully faithful way to assert the §5.3-safe recipe `CombatSkirmishClickTargets.tsx` already uses", () => {
     const source = readFileSync(resolve(__dirname, 'BattleMarkerToken.tsx'), 'utf8')
     const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
     const materialMatch = code.match(/<meshBasicMaterial\b[^>]*\/>/)
@@ -382,7 +378,7 @@ describe('BattleMarkerToken — the hit proxy: a forgiving, non-rotating, invisi
     expect(materialTag).toMatch(/opacity=\{0\}/)
     expect(materialTag).toMatch(/depthWrite=\{false\}/)
     expect(materialTag).not.toMatch(/alphaTest/)
-    // Whole-file guard: no alphaTest anywhere, on any material (doc 08 §5.3 hazard).
+    // Whole-file guard: no alphaTest anywhere, on any material.
     expect(code).not.toMatch(/alphaTest/)
   })
 

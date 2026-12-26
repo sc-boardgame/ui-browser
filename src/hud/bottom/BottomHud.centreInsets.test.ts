@@ -1,69 +1,7 @@
-/**
- * BottomHud.centreInsets.test.ts — Iteration 14, M1b (closes docs/agents/tasks/iteration14/
- * 08-open-questions.md Q2: "How the centre cluster learns its bounds"), extended by M1c
- * (02-architecture.md §5, the phone compaction block — `centreClusterInsets.ts`'s own header has
- * the full story of hazard H6, the inline-style-vs-CSS-rule trap M1c closes).
- *
- * Pure test over `BottomHud.tsx`'s `rightClusterContentWidthPx` /
- * `centreClusterInsets` — no DOM, no store, no jsdom. `rightClusterContentWidthPx` calls the REAL
- * `bottomCardSizes.ts`/`handLayout.ts` functions (imported, not copied), so its numbers are exact
- * to the pixel, not a ported approximation. `rightClusterContentWidthPx` is untouched by M1c — the
- * phone compaction is entirely a left-cluster/centre-cluster-position story.
- *
- * Expected numbers here are the OUTPUT of those real functions at each of the four reference
- * viewports (04-cards-piles-hand.md §2.3, 7-card reference hand), not hand-typed. They land within
- * ~1px of §2.3's own table because that table's `verify-geometry.mjs` keeps full float precision
- * throughout, while `handContainerWidth`/`handHoverOvershootPx` round to the pixel internally
- * (the real, on-screen behaviour) — see each function's own header comment. Hazard H9: 852×393 is
- * `--ui-scale` 0.546, not 0.5.
- *
- * The LEFT side has no pure size-table module to call (`InventoryButton.tsx` exports none, and is
- * out of this milestone's file scope) — its literal terms are PORTED from `verify-geometry.mjs`'s
- * own left-cluster breakdown. It matches 04 §2.3 exactly at all four reference viewports now that
- * M1c's compaction block exists (`InventoryButton.css` actually hides the label those phone rows
- * assume) — before M1c, the phone LEFT figures pinned here were the uncompacted 177/193, and this
- * file's own comment said so.
- *
- * [Live feedback, iteration 14 follow-up] The LEFT numbers below changed again, for two combined
- * reasons — see `centreClusterInsets.ts`'s own header for the full arithmetic:
- *   1. `FactionPanel` no longer renders in the left cluster at all (it moved to its own fixed
- *      position, out of the map viewport — `FactionPanel.css`'s own header). Its badge/gap/name
- *      contribution (134 design-px) and one of the cluster's two gaps are simply gone.
- *   2. The Inventory button got bigger (`InventoryButton.css`'s own header) — its ported footprint
- *      moves from 92 to 104 (labeled, desktop).
- *   3. `FactionPanel.css`'s own phone-compaction rule (hiding the leader's name) was REMOVED in
- *      this same follow-up — it no longer shares this cluster's width budget, so it no longer
- *      needs to compact for it (see that file's own header for the full reasoning). Only the
- *      Inventory button's label still compacts on phone.
- * DESKTOP: 352 -> 222 (108 resource-term unchanged, - 134 faction, + 12 button growth (92->104),
- * - 8 one fewer gap) = 352 - 134 + 12 - 8 = 222.
- *
- * [Live feedback, iteration 14 follow-up #2 — mobile, *"the inventory button is very small, does
- * not have text and is barely visible"*] The PHONE numbers changed again, in the OTHER direction —
- * bigger, not smaller. `InventoryButton.css`'s phone branch no longer shrinks the button to a
- * padding-only, label-less box (the old `42 * scale` term); it now gives it a literal, unscaled
- * ~44px touch-target floor plus a small icon glyph, replacing the hidden label (that stylesheet's
- * own header has the width-budget arithmetic for why the label still does not fit, and why 44px is
- * safely inside the remaining budget at both phone reference viewports). PHONE: 81.0 -> 104.0
- * (393×852) and ≈88.24 -> ≈109.32 (852×393).
- *
- * [Live feedback, *"the hand combat cards on the normal ui should be closer to the draw pile on the
- * right (when hovering the card hand should expand to the left)"*] The RIGHT numbers changed, at
- * every viewport, for the first time since M1b. `rightClusterContentWidthPx`'s second term was
- * `handHoverOvershootPx` — the per-side overshoot of a symmetric hover spread, held as the hand's
- * permanent `margin-right`. The hovered fan now shifts LEFT by that overshoot instead of spreading
- * both ways, so the term is `handHoverRightReservePx` (0-1px of rounding slack) and the whole
- * overshoot comes off this cluster's width: 634 -> 569 (1280×720), 943 -> 843 (1920×1080),
- * 254 -> 229 (393×852), 346 -> 311 (852×393). The centre cluster gets that width
- * back — and the hovered fan reaches twice as far over it, which is unmanaged by design (04 §4.3;
- * `centreClusterInsets.ts`'s own header states the trade).
- */
+/** BottomHud.centreInsets.test.ts, extended by M1c. */
 import { describe, expect, it } from 'vitest'
 import { computeUiScale } from '../../state/uiScale'
-import {
-  centreClusterInsets,
-  rightClusterContentWidthPx,
-} from './centreClusterInsets'
+import { centreClusterInsets, rightClusterContentWidthPx } from './centreClusterInsets'
 
 const HAND_COUNT = 7 // fixtures/playerView.ts:373 — 04's reference hand
 
@@ -79,9 +17,11 @@ const PHONE_VIEWPORTS = [
 
 const VIEWPORTS = [...DESKTOP_VIEWPORTS, ...PHONE_VIEWPORTS] as const
 
-/** Ported from 04 §2.3's table / this folder's `verify-geometry.mjs`. The desktop LEFT numbers are
- *  exact at `--ui-scale: 1`; the phone LEFT numbers are the COMPACTED figures (M1c) — §2.3's own
- *  phone rows, marked `[phone: compaction + raised full-width row]`. */
+/**
+ * Ported from 04 §2.3's table / this folder's `verify-geometry.mjs`. The desktop LEFT numbers
+ * are exact at `--ui-scale: 1`; the phone LEFT numbers are the COMPACTED figures — §2.3's own
+ * phone rows, marked `[phone: compaction + raised full-width row]`.
+ */
 const EXPECTED = {
   '1280x720': { left: 222, right: 569 },
   '1920x1080': { left: 222, right: 843 },
@@ -89,11 +29,7 @@ const EXPECTED = {
   '852x393': { left: 109.316667, right: 311 },
 } as const
 
-// [Iteration 16 follow-up] The two `leftClusterContentWidthPx` describe blocks that used to sit
-// here are deleted with the function. The bottom HUD has no left cluster any more — both of its
-// members were removed by the same round of maintainer asks — so there is no content width for the
-// centre cluster to clear on that side, only `--rail-w` (the local player card's column), which is
-// a CSS token this file never modelled in TypeScript. See `centreClusterInsets.ts`'s own note.
+// See `centreClusterInsets.ts`'s own note.
 
 describe('rightClusterContentWidthPx — calls the real bottomCardSizes.ts/handLayout.ts functions', () => {
   for (const { name, w, h } of VIEWPORTS) {
@@ -112,9 +48,7 @@ describe('centreClusterInsets — desktop: the calc() strings Q2 asks for', () =
       const scale = computeUiScale(w, h)
       const { left, right, bottom } = centreClusterInsets(w, h, scale, HAND_COUNT)
 
-      // [Iteration 16 follow-up] No left-cluster width term any more — that cluster is gone, so the
-      // centre one starts right after the local player card's `--rail-w` column. See
-      // `centreClusterInsets.ts`'s own note.
+      // See `centreClusterInsets.ts`'s own note.
       expect(left).toBe('calc(var(--rail-w) + var(--hud-gap))')
       // The right term is derived from real (rounding) functions — allow ±1px either side of the
       // pinned expectation rather than a brittle exact string match.
@@ -123,7 +57,6 @@ describe('centreClusterInsets — desktop: the calc() strings Q2 asks for', () =
       const rightPx = Number(rightMatch?.[1])
       expect(rightPx).toBeGreaterThanOrEqual(EXPECTED[name].right - 1)
       expect(rightPx).toBeLessThanOrEqual(EXPECTED[name].right + 1)
-      // Hazard H8: nothing about this milestone's phone branch leaks into the desktop result.
       expect(bottom).toBeUndefined()
     })
   }
@@ -143,15 +76,9 @@ describe('centreClusterInsets — desktop: the calc() strings Q2 asks for', () =
 })
 
 describe('centreClusterInsets — phone: the RESOLVED/APPLIED position (M1c, hazard H6 / the inline-style override trap)', () => {
-  // This is the exact object `BottomHud.tsx` spreads onto the centre cluster's inline `style` —
-  // i.e. what actually reaches the DOM/browser — not the CSS text 02-architecture.md §5 shows.
-  //
-  // The bug this guards against: pasting §5's block as a `.hud-bottom-hud__cluster--centre` rule
-  // under `PHONE_MEDIA_QUERY` in `BottomHud.css` compiles clean and reads correctly in review, but
-  // M1b already made this cluster's `left`/`right` inline styles, and an inline style always beats
-  // a stylesheet rule. If `centreClusterInsets` had NOT been given a phone branch (i.e. if the fix
-  // had been CSS-only), it would still return the desktop `calc(var(--rail-w) + ...)` string here,
-  // and this test would fail — which is the point: it fails exactly when the override bug is
+  // If `centreClusterInsets` had NOT been given a phone branch (i.e. if the fix had been
+  // CSS-only), it would still return the desktop `calc(var(--rail-w) +...)` string here, and
+  // this test would fail — which is the point: it fails exactly when the override bug is
   // present, not merely when the CSS text is missing the block.
   for (const { name, w, h } of PHONE_VIEWPORTS) {
     it(`${name} resolves to left: '0', right: '0', bottom raised by --bottom-h — never the desktop calc() string`, () => {
@@ -172,7 +99,7 @@ describe('desktop identity (hazard H8) — 1280x720 and 1920x1080 have --ui-scal
     expect(computeUiScale(1920, 1080)).toBe(1)
   })
 
-  it('centreClusterInsets carries no `bottom` override at either desktop reference viewport, so BottomHud.css\'s shared `bottom: var(--safe-bottom)` rule applies unopposed — M1c changes nothing at desktop size', () => {
+  it("centreClusterInsets carries no `bottom` override at either desktop reference viewport, so BottomHud.css's shared `bottom: var(--safe-bottom)` rule applies unopposed — M1c changes nothing at desktop size", () => {
     expect(centreClusterInsets(1280, 720, 1, HAND_COUNT).bottom).toBeUndefined()
     expect(centreClusterInsets(1920, 1080, 1, HAND_COUNT).bottom).toBeUndefined()
   })

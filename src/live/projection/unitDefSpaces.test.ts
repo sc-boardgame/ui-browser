@@ -2,21 +2,10 @@
  * Regression test for a live-verified bug: `projectCatalog` used to emit a unit's id in TWO
  * DIFFERENT spaces depending which part of the `Catalog` you asked —
  *
- *   - `Catalog.units` (keyed by `unitDefId(u.id)`, the RAW wire id straight off
- *     `catalog.raw.units`, e.g. `'terran_marine'`) — the SAME construction
- *     `projectView.ts`'s `localPlayer.buildableUnits` uses (`(catalog.raw.units ?? [])
- *     .filter(...).map((u) => unitDefId(u.id))`), and the space the wire `BuildUnit.unit` /
- *     `legal-commands` actually carry.
- *   - `BuildingTrack.units[].unitDefId` (previously `unitDefId(wireUnitTypeToDefId(unit.id))`,
- *     the STRIPPED model-registry id, e.g. `'marine'`).
- *
- * Silently disagreeing id spaces is exactly what made the parking-space -> map placement
- * gesture dead: a `PlacedItem` copied from a `BuildingTrack` unit carried the stripped id, but
+ * Silently disagreeing id spaces is exactly what made the parking-space -> map placement gesture
+ * dead: a `PlacedItem` copied from a `BuildingTrack` unit carried the stripped id, but
  * `useBuildableNow`/`matchBuildUnitDrop` compare against the wire's raw id, so the legality gate
- * and the drop-target match never fired. The fix threads the RAW wire id through the whole
- * cart/placement path and strips ONLY at the point of 3D-model lookup (`buildModels.tsx`'s
- * `ModelView`, via `wireUnitTypeToDefId`) — this test pins the two spaces to be identical for the
- * same underlying unit, so a future change can't quietly re-diverge them.
+ * and the drop-target match never fired.
  */
 import { describe, it, expect } from 'vitest'
 import { CatalogIndex } from 'sc-console/core'
@@ -93,7 +82,12 @@ describe('unit-def id space consistency (live projection)', () => {
     // BuildingTrack.units[].unitDefId — must be the SAME string, not the stripped model id.
     const barracks = projected.buildTracks.terran.find((t) => t.track === 'FIRST')
     expect(barracks?.units).toEqual([
-      { unitDefId: unitDefId('terran_marine'), name: 'Marine', cost: { crystal: 0, gas: 0 }, level: 1 },
+      {
+        unitDefId: unitDefId('terran_marine'),
+        name: 'Marine',
+        cost: { crystal: 0, gas: 0 },
+        level: 1,
+      },
     ])
 
     // The actual contract: whatever id names this unit in Catalog.units (and hence in

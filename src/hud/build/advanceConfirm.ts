@@ -6,10 +6,7 @@ import { BUILD_STEP_LABEL, buildStepProgress, itemsForPage } from './buildStepIt
 /**
  * The Next-step button's guard (maintainer: *"When attempting to click next to go to the next
  * build step while still having things in the staging area belonging to the current build step,
- * show a warning that explicitly needs to be confirmed to advance the build step"*). Resolves
- * `true` straight away when nothing staged belongs to `page`; otherwise asks through the shared
- * `<ConfirmModal>` and resolves the player's answer. Items from an earlier step never ask — they
- * can no longer be built anyway, and they stay in the staging either way (`buildStepItems.ts`).
+ * show a warning that explicitly needs to be confirmed to advance the build step"*).
  */
 export async function confirmAdvanceWithStagedItems(page: OverlayPage | null): Promise<boolean> {
   if (page === null) return true

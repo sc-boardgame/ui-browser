@@ -17,14 +17,22 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const UI_BROWSER_ROOT = resolve(__dirname, '..', '..', '..')
-const RESOURCES_DIR = resolve(UI_BROWSER_ROOT, '..', 'assets', 'main', 'shared', 'cards', 'Resources')
+const RESOURCES_DIR = resolve(
+  UI_BROWSER_ROOT,
+  '..',
+  'assets',
+  'main',
+  'shared',
+  'cards',
+  'Resources',
+)
 const PUBLIC_ASSETS = resolve(UI_BROWSER_ROOT, 'public', 'assets')
 const HAS_ASSETS_SRC = existsSync(RESOURCES_DIR)
 if (!HAS_ASSETS_SRC) {
   console.warn(
-    `::warning::art-source repo (${RESOURCES_DIR}) not checked out — skipping the on-disk `
-    + 'source-file cross-check in src/live/projection/resourceArtManifest.test.ts (manifest-shape '
-    + 'and public-path checks still run)',
+    `::warning::art-source repo (${RESOURCES_DIR}) not checked out — skipping the on-disk ` +
+      'source-file cross-check in src/live/projection/resourceArtManifest.test.ts (manifest-shape ' +
+      'and public-path checks still run)',
   )
 }
 
@@ -38,7 +46,9 @@ describe('resourceArtSlug', () => {
 
 describe('resourceArtPath', () => {
   it('appends -depleted before the extension when depleted', () => {
-    expect(resourceArtPath('Antiga Prime 1', false)).toBe('/assets/resources/cards/antiga-prime-1.jpg')
+    expect(resourceArtPath('Antiga Prime 1', false)).toBe(
+      '/assets/resources/cards/antiga-prime-1.jpg',
+    )
     expect(resourceArtPath('Antiga Prime 1', true)).toBe(
       '/assets/resources/cards/antiga-prime-1-depleted.jpg',
     )
@@ -48,7 +58,9 @@ describe('resourceArtPath', () => {
 describe('resourceCardArt', () => {
   it('resolves a verified (planet, area) pair, honoring depleted', () => {
     expect(resourceCardArt('bhekarro', 1, false)).toBe('/assets/resources/cards/bhekar-ro-3.jpg')
-    expect(resourceCardArt('bhekarro', 1, true)).toBe('/assets/resources/cards/bhekar-ro-3-depleted.jpg')
+    expect(resourceCardArt('bhekarro', 1, true)).toBe(
+      '/assets/resources/cards/bhekar-ro-3-depleted.jpg',
+    )
   })
 
   it('degrades to undefined for an unmapped (planet, area) pair', () => {
@@ -70,24 +82,19 @@ describe('RESOURCE_ART_ENTRIES', () => {
     }
   })
 
-  /* ⚠ THIS TEST USED TO ASSERT THE OPPOSITE for five of these ids.
-     It read "excludes the known manifest-only station planets and excluded specials" and required
-     `avernusstation`, `gehennastation`, `hydrax`, `paladinobelt` and `moria` to be ABSENT — a
-     faithful pin of the gap the manifest's header described, back when it was one. The maintainer
-     reported the consequence (*"the resource cards for the new planets are not properly hooked
-     up"* / *"it does not show the correct assets for moria in resource overview"*): with no entry,
-     `resourceCardArt` returns `undefined` and `projectView.ts` falls back to a generic blank card.
-     Closing the gap necessarily inverts the assertion, so the row is rewritten rather than
-     deleted — the ids that must still stay out are pinned right beside the ones that must now be
-     in, which is the property a bare deletion would have lost. */
+  /*
+   * ⚠ THIS TEST USED TO ASSERT THE OPPOSITE for five of these ids. It read "excludes the known
+   * manifest-only station planets and excluded specials" and required `avernusstation`,
+   * `gehennastation`, `hydrax`, `paladinobelt` and `moria` to be ABSENT — a faithful pin of the
+   * gap the manifest's header described, back when it was one.
+   */
   it('records every Brood War planet that HAS resource areas, at the engine`s own area indices', () => {
     const byPlanet = new Map<string, number[]>()
     for (const e of RESOURCE_ART_ENTRIES) {
       byPlanet.set(e.uiPlanetId, [...(byPlanet.get(e.uiPlanetId) ?? []), e.areaIndex].sort())
     }
-    // Straight from `GalaxyFixtures.resourceCards()` (rulesEngine) — the authoritative
-    // `(planetId, areaIndex)` rows for the Brood War tiles. An area the engine gives a resource
-    // card but this manifest does not name is exactly the reported defect, one planet later.
+    // Straight from `GalaxyFixtures.resourceCards` (rulesEngine) — the authoritative `(planetId,
+    // areaIndex)` rows for the Brood War tiles.
     expect(byPlanet.get('avernusstation')).toEqual([0, 2])
     expect(byPlanet.get('gehennastation')).toEqual([1, 2])
     expect(byPlanet.get('hydrax')).toEqual([0, 2])
@@ -110,7 +117,9 @@ describe('RESOURCE_ART_ENTRIES', () => {
     // Every BW assignment is FORCED (within each planet the cards differ in type or capacity), so
     // unlike Dylar IV/Torus there is no benign tie here and a duplicate would be a real mistake.
     const bw = RESOURCE_ART_ENTRIES.filter((e) =>
-      ['avernusstation', 'gehennastation', 'hydrax', 'moria', 'paladinobelt'].includes(e.uiPlanetId),
+      ['avernusstation', 'gehennastation', 'hydrax', 'moria', 'paladinobelt'].includes(
+        e.uiPlanetId,
+      ),
     )
     const files = bw.map((e) => e.sourceBaseName)
     expect(new Set(files).size).toBe(files.length)
@@ -129,33 +138,37 @@ describe('RESOURCE_ART_ENTRIES', () => {
   })
 })
 
-describe.skipIf(!HAS_ASSETS_SRC)('RESOURCE_ART_ENTRIES source files exist on disk (requires ../assets)', () => {
-  // Lazily computed (and memoized) rather than at describe-body scope: `describe.skipIf` still
-  // calls this callback during collection to register its skipped children, so a `readdirSync`
-  // here would throw even when assets are absent. Deferring it into `it()` bodies means it only
-  // ever runs when the suite is actually going to execute.
-  let onDiskFilesCache: Set<string> | undefined
-  function onDiskFiles(): Set<string> {
-    if (!onDiskFilesCache) onDiskFilesCache = new Set(readdirSync(RESOURCES_DIR))
-    return onDiskFilesCache
-  }
+describe.skipIf(!HAS_ASSETS_SRC)(
+  'RESOURCE_ART_ENTRIES source files exist on disk (requires ../assets)',
+  () => {
+    // Lazily computed (and memoized) rather than at describe-body scope: `describe.skipIf` still
+    // calls this callback during collection to register its skipped children, so a `readdirSync`
+    // here would throw even when assets are absent. Deferring it into `it()` bodies means it only
+    // ever runs when the suite is actually going to execute.
+    let onDiskFilesCache: Set<string> | undefined
+    function onDiskFiles(): Set<string> {
+      if (!onDiskFilesCache) onDiskFilesCache = new Set(readdirSync(RESOURCES_DIR))
+      return onDiskFilesCache
+    }
 
-  it('finds files on disk (sanity — catches a bad path silently returning empty)', () => {
-    expect(onDiskFiles().size).toBeGreaterThan(0)
-  })
-
-  for (const entry of RESOURCE_ART_ENTRIES) {
-    it(`${entry.uiPlanetId} area${entry.areaIndex}: "${entry.sourceBaseName}.jpg" (+ _depleted) exist`, () => {
-      expect(onDiskFiles().has(`${entry.sourceBaseName}.jpg`), `missing ${entry.sourceBaseName}.jpg`).toBe(
-        true,
-      )
-      expect(
-        onDiskFiles().has(`${entry.sourceBaseName}_depleted.jpg`),
-        `missing ${entry.sourceBaseName}_depleted.jpg`,
-      ).toBe(true)
+    it('finds files on disk (sanity — catches a bad path silently returning empty)', () => {
+      expect(onDiskFiles().size).toBeGreaterThan(0)
     })
-  }
-})
+
+    for (const entry of RESOURCE_ART_ENTRIES) {
+      it(`${entry.uiPlanetId} area${entry.areaIndex}: "${entry.sourceBaseName}.jpg" (+ _depleted) exist`, () => {
+        expect(
+          onDiskFiles().has(`${entry.sourceBaseName}.jpg`),
+          `missing ${entry.sourceBaseName}.jpg`,
+        ).toBe(true)
+        expect(
+          onDiskFiles().has(`${entry.sourceBaseName}_depleted.jpg`),
+          `missing ${entry.sourceBaseName}_depleted.jpg`,
+        ).toBe(true)
+      })
+    }
+  },
+)
 
 describe('RESOURCE_ART_ENTRIES public paths exist (run npm run prep-assets)', () => {
   for (const entry of RESOURCE_ART_ENTRIES) {

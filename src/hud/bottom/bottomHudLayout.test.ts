@@ -1,28 +1,6 @@
 /**
- * bottomHudLayout.test.ts — Iteration 14, M1 (docs/agents/tasks/iteration14/02-architecture.md §1,
- * `06-milestones.md` M1 done-when), renamed from `BottomBar.test.ts` by **M10**
- * (`06-milestones.md` M10, `07-testing.md` §3.2) now that M3/M5/M6/M7 have landed and the fuller
- * container/geometry picture the plan described is real. The BODY of this file was already kept
- * current in place across M1/M2/M6 (M1's owned-file list named it `BottomBar.test.ts`, not renamed,
- * deliberately: `07-testing.md` §3.2 reserves the `bottomHudLayout.test.ts` name for M10) — this
- * rename is the only change M10 makes to it; every assertion below already matched §3.2's ask (no
- * `height`, no `background`, no `border-top`, `pointer-events: none`, three clusters in DOM order
- * left/centre/right, each cluster `pointer-events: auto`) before this commit.
- *
- * The old `.hud-bottom-bar` this file used to pin (a `display: flex` row, `--bottom-h` tall, a
- * dark gradient background, a top border, `overflow-x: auto`) no longer exists — item 1 deletes
- * the chrome and the map now runs to the bottom of the screen. `BottomBar.tsx`/`BottomBar.css`
- * were renamed to `BottomHud.tsx`/`BottomHud.css`.
- *
- * The replacement FIT invariant (§3.1 — "every cluster's resting visible height fits inside
- * `--bottom-h`") lives in the sibling file, `bottomHudScaling.test.ts` (also M10), not here: this
- * file is about the container's own chrome and structure, that one is about what's inside it.
- *
- * `vite.config.ts` never processes `.css` imports for the test build (this repo's own
- * `readFileSync` + regex idiom, used throughout `hud/**` — see e.g. `CombatViewport.test.tsx`'s
- * "pointer-events source of truth" block, `hoverMediaQuery.test.ts`, `touchAction.test.ts`), so
- * every assertion below reads the shipped CSS/TSX text directly rather than relying on a
- * `getComputedStyle` jsdom cannot produce.
+ * bottomHudLayout.test.ts, renamed from `BottomBar.test.ts` by **M10** now that M3/M5/M6/M7 have
+ * landed and the fuller container/geometry picture the plan described is real.
  */
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -62,14 +40,8 @@ describe('BottomHud.css — the container is chrome-free and pointer-events-inve
     expect(rule).toMatch(/pointer-events:\s*none;/)
   })
 
-  // [live device defect — "the area above the inventory / resource overview does not accept touch
-  // input for moving the map; above the card hand it's the same thing"] This used to assert the
-  // opposite ("every cluster re-enables pointer-events: auto on ITSELF"), and that assertion was
-  // exactly what shipped the bug: the centre cluster's box spans the whole gap between the outer
-  // two (`centreClusterInsets` sets both its `left` and its `right` so `.hud-event-cards` has a
-  // bounded scroll viewport), so `auto` on the cluster made a full-width transparent band above the
-  // left and right clusters a hit area. Measured at 393x852 before the fix: a 393x53 band whose
-  // children occupied 16px of it. A cluster is a LAYOUT box; only its CONTENT is a hit area.
+  // Measured at 393x852 before the fix: a 393x53 band whose children occupied 16px of it. A
+  // cluster is a LAYOUT box; only its CONTENT is a hit area.
   it('a cluster is pointer-events: none — its box is layout, not a hit area', () => {
     const rule = ruleBody(css, '.hud-bottom-hud__cluster')
     expect(rule).toMatch(/pointer-events:\s*none;/)
@@ -96,8 +68,8 @@ describe('pointer-events source of truth — the click-through chain in the gaps
   // click-through in a browser depends on THREE things all lining up — the container being
   // `pointer-events: none` (so an empty gap passes the click straight through to whatever is
   // beneath it, `.map-viewport` per `index.css`), each cluster re-enabling `auto` on itself (so
-  // its own controls stay clickable), and nothing sitting between the container and the canvas in
-  // paint order that would itself intercept the click. jsdom implements no real hit-testing
+  // its own controls stay clickable), and nothing sitting between the container and the canvas
+  // in paint order that would itself intercept the click. jsdom implements no real hit-testing
   // (no layout engine at all), so the only honest instrument is the CSS text itself — verified
   // above — plus this cross-file z-order/paint-order check.
   it('the map canvas is the thing behind .hud-bottom-hud in paint order — z-canvas (0) < z-hud (10)', () => {
@@ -109,7 +81,7 @@ describe('pointer-events source of truth — the click-through chain in the gaps
     expect(hudOverlayRule).toMatch(/z-index:\s*var\(--z-hud\)/)
   })
 
-  it('.hud-bottom-hud carries no z-index of its own — it inherits .hud-overlay\'s stacking context, it does not open a new one competing with the canvas', () => {
+  it(".hud-bottom-hud carries no z-index of its own — it inherits .hud-overlay's stacking context, it does not open a new one competing with the canvas", () => {
     const css = readOwned('BottomHud.css')
     expect(stripComments(css)).not.toMatch(/z-index/)
   })
@@ -120,30 +92,25 @@ describe('pointer-events source of truth — the click-through chain in the gaps
     // else renders straight into the (pointer-events: none) container that could itself capture a
     // click without opting back into pointer-events: auto.
     const rootMatch = tsx.match(/<div className="hud-bottom-hud">([\s\S]*)<\/div>\s*\)\s*\}/)
-    expect(rootMatch, 'could not find the .hud-bottom-hud root element in BottomHud.tsx').toBeTruthy()
+    expect(
+      rootMatch,
+      'could not find the .hud-bottom-hud root element in BottomHud.tsx',
+    ).toBeTruthy()
     const body = rootMatch?.[1] ?? ''
     const topLevelDivs = body.match(/<div className="hud-bottom-hud__cluster[^"]*"/g) ?? []
-    // One: the centre cluster is gone (its cards moved to the in-play panels), the right remains.
     expect(topLevelDivs.length).toBe(1)
   })
 })
 
 describe('BottomHud.tsx — cluster order and membership (M1 does not touch any child component)', () => {
-  // [Iteration 16] Comment-stripped, which every assertion in this block silently needed all along:
+  // Comment-stripped, which every assertion in this block silently needed all along:
   // `BottomHud.tsx`'s own header names both the components and the cluster class in prose, so a
-  // raw-text `indexOf` here was reading the DOCUMENTATION's ordering, not the JSX's. That is not
-  // hypothetical — the previous `<FactionPanel` assertion below kept passing for exactly that
-  // reason after the component was deleted. Same `stripComments` this file already uses for CSS.
+  // raw-text `indexOf` here was reading the DOCUMENTATION's ordering, not the JSX's. Same
+  // `stripComments` this file already uses for CSS.
   const tsx = stripComments(readFileSync(resolve(BOTTOM_DIR, 'BottomHud.tsx'), 'utf8'))
 
-  // [Iteration 16 follow-up] TWO clusters now, not three. The LEFT one is gone entirely: both of
-  // its members were removed by the same round of maintainer asks (the resource overview, "the new
-  // player cards replace it"; the Inventory button, "pressing the own player card should open the
-  // inventory"), and an empty positioned box would still sit over the map and still feed the centre
-  // cluster's inset arithmetic. Centre-before-right is the half of the ordering that carries the
-  // z-order meaning (02 §6: right paints over centre), and it is unchanged.
-  // The centre cluster is gone too: the viewer's event and technology cards in play moved into the
-  // in-play panel beside their player card (`hud/inplay/PlayerInPlayPanel.tsx`).
+  // TWO clusters now, not three. Centre-before-right is the half of the ordering that carries
+  // the z-order meaning, and it is unchanged.
   it('only the right cluster survives — the centre cluster is gone', () => {
     expect(tsx).not.toContain('hud-bottom-hud__cluster--centre')
     expect(tsx).toContain('hud-bottom-hud__cluster--right')
@@ -153,18 +120,9 @@ describe('BottomHud.tsx — cluster order and membership (M1 does not touch any 
     expect(tsx).not.toContain('hud-bottom-hud__cluster--left')
   })
 
-  // [Live feedback, iteration 14 follow-up] This used to assert "resource overview FIRST, ahead
-  // of the faction panel" (Q1's default). That is no longer expressible as written: `FactionPanel`
-  // no longer renders inside the left cluster at all — it is a bare child of `.hud-bottom-hud`,
-  // rendered BEFORE the left cluster div (see `BottomHud.tsx`'s own header, item 1). The left
-  // cluster's own order also inverted on request ("swap places of inventory button and resource
-  // overview" — item 3): it is now the Inventory button first, the resource overview second.
-  // [Iteration 16] `<FactionPanel />` is replaced by `<LocalPlayerCard />` (the local player's own
-  // copy of `hud/left/PlayerCard.tsx`); it keeps the exact structural position this test was
-  // written for. Matched on the JSX ELEMENT (`<LocalPlayerCard`, followed by `/` or whitespace)
-  // rather than on the bare name, because `BottomHud.tsx`'s own header comment names both
-  // components in prose — the previous form of this assertion was satisfied by that comment alone,
-  // which is how it kept passing after the component it named had already been deleted.
+  // The left cluster's own order also inverted on request ("swap places of inventory button and
+  // resource overview" — item 3): it is now the Inventory button first, the resource overview
+  // second.
   it('LocalPlayerCard renders as a bare child of .hud-bottom-hud, not inside a cluster', () => {
     const localCardIdx = tsx.search(/<LocalPlayerCard\s*\//)
     expect(localCardIdx).toBeGreaterThan(-1)
@@ -176,19 +134,12 @@ describe('BottomHud.tsx — cluster order and membership (M1 does not touch any 
     expect(tsx).not.toMatch(/<FactionPanel\s*\//)
   })
 
-
-  // [Iteration 14, M2] `BuildableUnits`/`ModuleSlots` are deleted outright (item 2 of the ask —
-  // docs/agents/tasks/iteration14/01-current-state.md §3); `BuildableUnits`' surviving Inventory
-  // button lives on as `InventoryButton`. Seven components render here now (was eight), plus the
-  // resource modal `ResourceSummaryPanel` renders — eight total, not nine.
+  // Seven components render here now (was eight), plus the resource modal `ResourceSummaryPanel`
+  // renders — eight total, not nine.
   it('every component this container is responsible for mounting is present', () => {
     for (const name of [
-      // [Iteration 16] was `FactionPanel` — same slot.
+      // was `FactionPanel` — same slot.
       'LocalPlayerCard',
-      // [Iteration 16 follow-up] `InventoryButton` and `ResourceSummaryPanel` are deleted; what
-      // survives of each is a modal host rendered here directly — `BuildOverlay` (the Inventory
-      // itself, now opened by pressing the local player card) and `ResourceModalHost` (the
-      // worker-placement surface every Build/Research order is paid through).
       'BuildOverlay',
       'ResourceModalHost',
       'CardHand',
@@ -196,13 +147,21 @@ describe('BottomHud.tsx — cluster order and membership (M1 does not touch any 
     ]) {
       expect(tsx, `<${name}> is missing from BottomHud.tsx`).toMatch(new RegExp(`<${name}\\b`))
     }
-    for (const name of ['BuildableUnits', 'ModuleSlots', 'EventCardsInPlay', 'TechnologiesInPlay']) {
-      expect(tsx, `<${name}> should be deleted (Iteration 14, M2)`).not.toMatch(new RegExp(`<${name}\\b`))
+    for (const name of [
+      'BuildableUnits',
+      'ModuleSlots',
+      'EventCardsInPlay',
+      'TechnologiesInPlay',
+    ]) {
+      expect(tsx, `<${name}> should be deleted (Iteration 14, M2)`).not.toMatch(
+        new RegExp(`<${name}\\b`),
+      )
     }
   })
 
   it('the right cluster holds exactly CardHand + DrawDiscardPiles', () => {
-    const rightBlock = tsx.match(/hud-bottom-hud__cluster--right">([\s\S]*?)<\/div>\s*<\/div>\s*\)\s*\}/)?.[1] ?? ''
+    const rightBlock =
+      tsx.match(/hud-bottom-hud__cluster--right">([\s\S]*?)<\/div>\s*<\/div>\s*\)\s*\}/)?.[1] ?? ''
     expect(rightBlock).toMatch(/<CardHand/)
     expect(rightBlock).toMatch(/<DrawDiscardPiles/)
   })
@@ -242,16 +201,8 @@ describe('HudOverlay.tsx — the rename is wired through (M1 owns exactly one im
   })
 })
 
-// [Iteration 16 follow-up] The `left-cluster child order` describe block that used to close this
-// file is deleted with the cluster itself — see the note on the cluster-order test above.
-
-// This block used to assert the OPPOSITE — "`--hand-shift-left` still exists and still works" —
-// which was M1 done-when #5, and which said so in its own title: *"M6 deletes it, not this
-// milestone"*. M6 has now landed, so the expectation legitimately inverts: the token and its one
-// consumer are gone (M6 done-when 3, docs .../iteration14/04-cards-piles-hand.md §4.3), replaced
-// by `CardHand.tsx`'s inline `margin-right` from `handHoverOvershootPx`. Kept as a drift alarm
-// pointing the other way rather than deleted, so a re-introduced static nudge fails here (hazard
-// H1: the hand's sizes live in TS and are not mirrored into CSS).
+// Kept as a drift alarm pointing the other way rather than deleted, so a re-introduced static
+// nudge fails here.
 describe('--hand-shift-left — deleted, with its consumer (M6 done-when 3)', () => {
   it('index.css no longer declares --hand-shift-left, --hand-card-w or --hand-max-fan-w', () => {
     const indexCss = stripComments(readFileSync(resolve(BOTTOM_DIR, '../../index.css'), 'utf8'))

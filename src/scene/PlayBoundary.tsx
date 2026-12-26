@@ -1,9 +1,8 @@
 /**
- * OPTIONAL in-scene play-boundary frame (doc 04 §6.6). The mockup's green frame is
- * SCREEN-FIXED, so the HUD/Integration agent owns the canonical (overlay) version; this
- * world-anchored variant is gated behind SHOW_IN_SCENE_PLAY_BOUNDARY (default off) and
- * exposed so the frame can track the board if wanted. Bounds come from the same
- * computeMapBounds the Integration agent can reuse.
+ * OPTIONAL in-scene play-boundary frame. The mockup's green frame is SCREEN-FIXED, so the
+ * HUD/Integration agent owns the canonical (overlay) version; this world-anchored variant is
+ * gated behind SHOW_IN_SCENE_PLAY_BOUNDARY (default off) and exposed so the frame can track the
+ * board if wanted.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'

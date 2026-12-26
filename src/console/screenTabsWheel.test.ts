@@ -5,8 +5,7 @@ import { wheelToHorizontalScroll } from './screenTabsWheel'
  * The real numbers behind the reported defect, measured in a headless browser against the same
  * CSS the strip uses (11px `--console-font`, 2px gap, 2px/6px tab padding, 4px/8px strip
  * padding) with the ten `SCREENS` labels: the content is 597px wide and the desktop panel caps
- * at 480px (`--console-panel-w`). Using those exact figures keeps this test tied to the bug it
- * was written for rather than to invented ones.
+ * at 480px (`--console-panel-w`).
  */
 const OVERFLOWING = { scrollLeft: 0, scrollWidth: 597, clientWidth: 480 }
 const MAX_SCROLL = OVERFLOWING.scrollWidth - OVERFLOWING.clientWidth // 117
@@ -35,12 +34,13 @@ describe('wheelToHorizontalScroll', () => {
     ).toEqual({ scrollLeft: 0, preventDefault: true })
   })
 
-  // The three "don't swallow the gesture" cases. Each one matters: a handler that always calls
-  // preventDefault() would trap the wheel over a strip that cannot move, which is a worse bug
-  // than the one being fixed — the user could no longer scroll the panel underneath it.
+  // The three "don't swallow the gesture" cases.
   it('does not claim the event at the right end', () => {
     expect(
-      wheelToHorizontalScroll({ ...OVERFLOWING, scrollLeft: MAX_SCROLL }, { deltaX: 0, deltaY: 40 }),
+      wheelToHorizontalScroll(
+        { ...OVERFLOWING, scrollLeft: MAX_SCROLL },
+        { deltaX: 0, deltaY: 40 },
+      ),
     ).toEqual({ scrollLeft: MAX_SCROLL, preventDefault: false })
   })
 
@@ -53,10 +53,17 @@ describe('wheelToHorizontalScroll', () => {
 
   it('does nothing when the strip does not overflow (a wide viewport, or pre-layout)', () => {
     // jsdom and a not-yet-laid-out element both report zeroes — must be a no-op, not a NaN.
-    expect(wheelToHorizontalScroll({ scrollLeft: 0, scrollWidth: 0, clientWidth: 0 }, { deltaX: 0, deltaY: 40 }))
-      .toEqual({ scrollLeft: 0, preventDefault: false })
     expect(
-      wheelToHorizontalScroll({ scrollLeft: 0, scrollWidth: 400, clientWidth: 480 }, { deltaX: 0, deltaY: 40 }),
+      wheelToHorizontalScroll(
+        { scrollLeft: 0, scrollWidth: 0, clientWidth: 0 },
+        { deltaX: 0, deltaY: 40 },
+      ),
+    ).toEqual({ scrollLeft: 0, preventDefault: false })
+    expect(
+      wheelToHorizontalScroll(
+        { scrollLeft: 0, scrollWidth: 400, clientWidth: 480 },
+        { deltaX: 0, deltaY: 40 },
+      ),
     ).toEqual({ scrollLeft: 0, preventDefault: false })
   })
 

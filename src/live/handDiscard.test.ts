@@ -1,21 +1,4 @@
-/**
- * handDiscard.test.ts — the colocated tests for the Regrouping Step 9 discard resolver.
- *
- * Structured around the four things that can actually go wrong here, in the order the hookup guide
- * ranks them:
- *
- *  1. **the legality rule (§3.1)** — Y must come from the server's offer and nothing else. The
- *     negative control is the one that matters: a hand deliberately sized so that a client-side
- *     `hand.length - handLimit` would produce a DIFFERENT number than the offer does, asserting we
- *     report the offer's.
- *  2. **selection, not construction** — the submitted command must be the offered `legal` element
- *     with only its editable `cards` replaced, which is checked field by field (and by asserting
- *     the offer object itself was not mutated).
- *  3. **the shared-state property (§5.2)** — `selected` (what the hand marks) and `selectedCount`
- *     (what the button counts) are the same set, by construction; asserted directly, because
- *     sharing a function is not the same as testing the property.
- *  4. **honest degradation** — stale picks, empty offers, absent view.
- */
+/** handDiscard.test.ts — the colocated tests for the Regrouping Step 9 discard resolver. */
 import { describe, expect, it } from 'vitest'
 import type { Command, DiscardCombatCards, PlayerView as WirePlayerView } from 'sc-console/core'
 import { handDiscardLabel, handDiscardOffer, handDiscardState } from './handDiscard'
@@ -42,7 +25,13 @@ const NONE = new Set<number>()
 describe('handDiscardOffer — the presence check that IS the legality question', () => {
   it('finds the one offered DiscardCombatCards', () => {
     const only = offer([10, 11])
-    expect(handDiscardOffer([cmd({ '@type': 'PassMobilizeStep' }), only, cmd({ '@type': 'UseDoubleTime' })])).toBe(only)
+    expect(
+      handDiscardOffer([
+        cmd({ '@type': 'PassMobilizeStep' }),
+        only,
+        cmd({ '@type': 'UseDoubleTime' }),
+      ]),
+    ).toBe(only)
   })
 
   it('answers undefined when the server is not offering one', () => {
@@ -78,21 +67,23 @@ describe('handDiscardState — active/inactive', () => {
 })
 
 describe('requiredCount comes from the server, never from a client-side rule (hookup guide §3.1)', () => {
-  it('reads Y off the offer\'s own cards.length', () => {
+  it("reads Y off the offer's own cards.length", () => {
     const view = wireViewWithHand([10, 11, 12, 13, 14, 15, 16])
     expect(handDiscardState([offer([10])], view, NONE).requiredCount).toBe(1)
     expect(handDiscardState([offer([10, 11, 12])], view, NONE).requiredCount).toBe(3)
   })
 
   /**
-   * The negative control, and the point of this whole describe block. A 7-card hand with a 5-card
-   * hand limit owes 2 — but the hand limit is `EventCardTurnQuery.combatCardHandLimit`, a per-race,
-   * event-card-modifiable server rule this client cannot see and must never guess. Here the server
-   * offers THREE (a plausible real case: an event card lowered the limit), and any client-side
-   * `hand.length - 5` would say two. We must say three.
+   * The negative control, and the point of this whole describe block. A 7-card hand with a
+   * 5-card hand limit owes 2 — but the hand limit is `EventCardTurnQuery.combatCardHandLimit`, a
+   * per-race, event-card-modifiable server rule this client cannot see and must never guess.
    */
   it('follows the offer even when it disagrees with any hand-size arithmetic the client could do', () => {
-    const s = handDiscardState([offer([10, 11, 12])], wireViewWithHand([10, 11, 12, 13, 14, 15, 16]), NONE)
+    const s = handDiscardState(
+      [offer([10, 11, 12])],
+      wireViewWithHand([10, 11, 12, 13, 14, 15, 16]),
+      NONE,
+    )
     expect(s.hand).toHaveLength(7)
     expect(s.requiredCount).toBe(3)
     expect(s.requiredCount).not.toBe(s.hand.length - 5)
@@ -106,8 +97,8 @@ describe('the composed command is SELECTED and narrowed, never constructed', () 
     const legal = [offer([10, 11])]
     expect(handDiscardState(legal, view, new Set([13])).command).toBeNull()
     expect(handDiscardState(legal, view, new Set([13, 12])).command).not.toBeNull()
-    // Over-shooting is refused too — the step means "discard TO the limit", and over-discarding is
-    // irreversible. See the module header for why this is equality and not `>=`.
+    // Over-shooting is refused too — the step means "discard TO the limit", and over-discarding
+    // is irreversible.
     expect(handDiscardState(legal, view, new Set([13, 12, 11])).command).toBeNull()
   })
 
@@ -161,7 +152,14 @@ describe('stale picks degrade honestly rather than blocking the button', () => {
 describe('the hand marking and the button count can never disagree', () => {
   it('selectedCount is exactly selected.length, for every selection shape', () => {
     const view = wireViewWithHand([10, 11, 12, 13])
-    const selections = [NONE, new Set([10]), new Set([10, 13]), new Set([99]), new Set([10, 99]), new Set([10, 11, 12, 13])]
+    const selections = [
+      NONE,
+      new Set([10]),
+      new Set([10, 13]),
+      new Set([99]),
+      new Set([10, 99]),
+      new Set([10, 11, 12, 13]),
+    ]
     for (const selected of selections) {
       const s = handDiscardState([offer([10, 11])], view, selected)
       expect(s.selectedCount).toBe(s.selected.length)

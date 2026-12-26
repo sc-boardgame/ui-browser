@@ -2,31 +2,12 @@
 /**
  * CombatRetreatNotice.test.tsx — replaces `CombatRetreatPrompt.test.tsx`, which tested a surface
  * that no longer exists.
- *
- * The maintainer: *"When retreating units there still is the option IN the combat ui to select where
- * to retreat to — remove that! Retreating should only be happening via the map (drag and drop)."*
- * The old file's whole subject was that option — R.1's `[Choose where to retreat]` chooser, then
- * R.2's map-pick rewiring of the same button, and the pick bar's Cancel/Escape. All deleted.
- *
- * What this file pins instead:
- *
- *  - **The removal itself, as a property of the rendered DOM** — the notice contains nothing
- *    focusable, nothing clickable, and no destination. A test asserting "the button is gone" would
- *    pass forever once the class name changed; asserting *"there is no interactive element at all"*
- *    is what actually holds the requirement.
- *  - **The gate is `legal`, never `canAct` and never `pending.side`.** `legalRetreats`
- *    (`LegalCommandGenerator.java:1547-1551`) returns `List.of()` outright to any player who is not
- *    the side `frame.pendingRetreat()` names, so the PRESENCE of a `Retreat` in this seat's `legal`
- *    is the server's own answer to "do I owe one". Two tests seed `pending` naming the *other* side
- *    and still expect the notice, which is what fails if someone "corrects" the gate into a
- *    side comparison.
- *  - **`pending` is read for the COUNT and nothing else** — the sentence drops the number rather
- *    than guessing one when `pending` is absent, and the notice renders either way.
- *  - **Mock mode and spectators get nothing.**
- *
- * The viewport-level consequences of the same predicate — that the viewport hides while a retreat is
- * owed, that `combatStore.open` stays `true` throughout (the terminal latch), and that the notice is
- * mounted outside the hidden subtree — belong to `CombatViewport.test.tsx` and are asserted there.
+ * - **The removal itself, as a property of the rendered DOM** — the notice contains nothing
+ *   focusable, nothing clickable, and no destination.
+ * - **The gate is `legal`, never `canAct` and never `pending.side`.**
+ * - **`pending` is read for the COUNT and nothing else** — the sentence drops the number rather
+ *   than guessing one when `pending` is absent, and the notice renders either way.
+ * - **Mock mode and spectators get nothing.**
  */
 import { act } from 'react'
 import type { ReactElement } from 'react'
@@ -148,7 +129,9 @@ describe('⭐ the combat UI offers NO way to choose a retreat destination', () =
     expect(el).not.toBeNull()
     expect(el!.getAttribute('role')).toBe('status')
     // The requirement, held structurally rather than by class name: nothing here can be actuated.
-    expect(el!.querySelectorAll('button, a, input, select, textarea, [role="button"]')).toHaveLength(0)
+    expect(
+      el!.querySelectorAll('button, a, input, select, textarea, [role="button"]'),
+    ).toHaveLength(0)
     expect(el!.querySelectorAll('[tabindex]')).toHaveLength(0)
   })
 
@@ -194,7 +177,14 @@ describe('the gate is `legal` — never `canAct`, never `pending.side`', () => {
   })
 
   it('renders nothing when `legal` carries no Retreat, whatever else is on offer', () => {
-    goLive([wireCmd({ '@type': 'ResolveSkirmish', player: 'p-defender', order: anyOrder, skirmishIndex: 0 })])
+    goLive([
+      wireCmd({
+        '@type': 'ResolveSkirmish',
+        player: 'p-defender',
+        order: anyOrder,
+        skirmishIndex: 0,
+      }),
+    ])
     useCombatStore.setState(battle())
     mount(<CombatRetreatNotice />)
     expect(notice()).toBeNull()
@@ -235,7 +225,6 @@ describe('`pending` is read for the COUNT and nothing else', () => {
   })
 
   it('⭐ drops the number rather than guessing one when `pending` is absent — and still renders', () => {
-    // The count is a rules quantity; doc 01 §E.1 forbids re-deriving it client-side.
     goLive([retreat(2)])
     useCombatStore.setState(battle())
     mount(<CombatRetreatNotice />)

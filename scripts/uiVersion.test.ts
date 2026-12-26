@@ -1,9 +1,8 @@
 /**
  * Fallback-chain tests for `uiVersion.ts` — the only real branching logic in the UI-version
- * feature (see that file's header for the three-tier chain and why the git lookup is injected
- * rather than called directly). `resolveUiVersion` is pure and takes its `gitDescribe` dependency
- * as a plain function, so every branch below is exercised deterministically with no real process
- * spawn and no dependency on this checkout's own tag/dirty state.
+ * feature. `resolveUiVersion` is pure and takes its `gitDescribe` dependency as a plain
+ * function, so every branch below is exercised deterministically with no real process spawn and
+ * no dependency on this checkout's own tag/dirty state.
  */
 import { describe, expect, it } from 'vitest'
 import { gitDescribeVersion, resolveUiVersion } from './uiVersion.ts'

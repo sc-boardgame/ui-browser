@@ -2,13 +2,10 @@
 /**
  * ContextMenuSuppressor.test.tsx — the listener half of the long-press/right-click policy.
  *
- * `platform/contextMenuPolicy.test.ts` owns the DECISION (which targets are suppressed). This file
- * owns the three things only a mounted component can be wrong about: that a `contextmenu` reaching
- * the document is actually cancelled, that the carve-outs survive the trip through a real event
- * dispatch, and that the listener is added once and removed on unmount.
- *
- * Uses `react-dom/client` + React's own `act` directly, mirroring `live/hud/CommandsArea.test.tsx`
- * (no testing-library — not a repo dependency).
+ * This file owns the three things only a mounted component can be wrong about: that a
+ * `contextmenu` reaching the document is actually cancelled, that the carve-outs survive the
+ * trip through a real event dispatch, and that the listener is added once and removed on
+ * unmount.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -81,7 +78,6 @@ describe('<ContextMenuSuppressor/> installs exactly one listener and cleans it u
     act(() => root.unmount())
     expect(remove.mock.calls.filter(([type]) => type === 'contextmenu')).toHaveLength(1)
 
-    // The suppressor is gone: the same event now runs to completion.
     expect(contextMenuOn('#card')).toBe(false)
 
     // afterEach unmounts again — harmless, but give it a live root to unmount.

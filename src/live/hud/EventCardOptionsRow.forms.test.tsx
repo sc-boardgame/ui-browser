@@ -176,7 +176,6 @@ describe('Surprise Assault in the Commands bar', () => {
     click(chip('Marine #1'))
     expect(chip('Zealot #1').disabled).toBe(true) // another area
     click(chip('Marine #2'))
-    // Only the destination offered for {M1, M2} is listed.
     expect(chips().map((c) => c.textContent)).toContain('torus area 1')
     expect(chips().map((c) => c.textContent)).not.toContain('char area 0')
     click(chip('torus area 1'))

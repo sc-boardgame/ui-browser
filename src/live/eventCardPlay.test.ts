@@ -1,16 +1,7 @@
 /**
- * eventCardPlay — the classifier's colocated test (iteration 11, M3/M4; 05-testing.md §3).
+ * eventCardPlay — the classifier's colocated test.
  *
- * The taxonomy from `02-card-taxonomy.md` §§4–6 is transcribed here ONCE, from
- * `rulesEngine/src/main/java/engine/catalog/EventCardFixtures.java` (`STAGE_I_EVENT_CARDS:85-129`,
- * `STAGE_II:132-186`, `STAGE_III:189-223`), as the table `TAXONOMY` below — all 38 designs with
- * their real printed copy counts and their real `EventCardEffect` kinds. Every case in this file
- * is driven off that one table, so a design cannot be tested under one bucket and shipped under
- * another, and the arithmetic check (`copies` sums to exactly 70) fires if a row is mistyped.
- *
- * What this file does NOT test: `sc-console/core`'s own helpers. `needsResolutionEditor`,
- * `describeResolution` and `candidateResolutionsFor` are tested upstream; this file tests that
- * this repo CALLS them and how it uses the result (05-testing.md §5).
+ * What this file does NOT test: `sc-console/core`'s own helpers.
  */
 import { describe, expect, it } from 'vitest'
 import { needsResolution, needsResolutionEditor } from 'sc-console/core'
@@ -29,7 +20,7 @@ import {
   eventCardPlayPlan,
 } from './eventCardPlay'
 
-// ── the taxonomy table (02-card-taxonomy.md §§4–6, recounted from EventCardFixtures.java) ─────
+// ── the taxonomy table ──
 
 type Bucket = 'A' | 'B' | 'C'
 
@@ -76,7 +67,9 @@ const TAXONOMY: TaxonomyRow[] = [
     name: 'Emergency Rerouting',
     stage: 'I',
     copies: 2,
-    effects: [{ kind: 'RelocatesOrGrantsTransports', maxTransportsToRelocate: 2, transportRouteCount: 1 }],
+    effects: [
+      { kind: 'RelocatesOrGrantsTransports', maxTransportsToRelocate: 2, transportRouteCount: 1 },
+    ],
     bucket: 'C',
   },
   { name: 'Flawless Defense Plan', stage: 'I', copies: 2, effects: NONE, bucket: 'A' },
@@ -348,10 +341,17 @@ function resolveDrawn(card: number, resolutions: EventCardResolution[] = []): Co
 }
 
 function depleteArea(planet: string, areaIndex: number): EventCardResolution {
-  return { '@kind': 'DepleteAreasChoice', areas: [{ planet, areaIndex }] } as unknown as EventCardResolution
+  return {
+    '@kind': 'DepleteAreasChoice',
+    areas: [{ planet, areaIndex }],
+  } as unknown as EventCardResolution
 }
 
-function planFor(row: TaxonomyRow, legal: readonly Command[], type: 'PlayEventCard' | 'ResolveDrawnEventCard' = 'PlayEventCard') {
+function planFor(
+  row: TaxonomyRow,
+  legal: readonly Command[],
+  type: 'PlayEventCard' | 'ResolveDrawnEventCard' = 'PlayEventCard',
+) {
   return eventCardPlayPlan({ legal, card: CARD, type, def: defOf(row), labelCtx: CTX })
 }
 
@@ -381,7 +381,6 @@ describe('the taxonomy table itself (02-card-taxonomy.md §3, recounted from Eve
       TAXONOMY.filter((r) => r.bucket === b).reduce((n, r) => n + r.copies, 0)
     expect([designs('A'), designs('B'), designs('C')]).toEqual([18, 6, 14])
     expect([copies('A'), copies('B'), copies('C')]).toEqual([31, 13, 26])
-    // A + B is what M3 makes playable from the board: 24 of 38 designs, 44 of 70 physical cards.
     expect(designs('A') + designs('B')).toBe(24)
     expect(copies('A') + copies('B')).toBe(44)
   })
@@ -401,13 +400,17 @@ describe('bucket A (R4a) — no resolution at all: one confirmation button', () 
   for (const r of TAXONOMY.filter((x) => x.bucket === 'A')) {
     it(`${r.name} (stage ${r.stage}) shows exactly ONE button, submitting the legal element itself`, () => {
       const offered = play([CARD])
-      const legal = [play([99]), offered, { '@type': 'DeclineEventCards', player: 'p1' } as unknown as Command]
+      const legal = [
+        play([99]),
+        offered,
+        { '@type': 'DeclineEventCards', player: 'p1' } as unknown as Command,
+      ]
       const plan = planFor(r, legal)
       expect(plan.kind).toBe('confirm')
       const commands = commandsInPlan(plan)
       expect(commands).toHaveLength(1)
-      // `toBe`, not `toEqual` — the one assertion that distinguishes "selected from `legal`" from
-      // "constructed and coincidentally right" (hookup guide §3.1).
+      // `toBe`, not `toEqual` — the one assertion that distinguishes "selected from `legal`"
+      // from "constructed and coincidentally right".
       expect(commands[0]).toBe(offered)
     })
   }
@@ -426,15 +429,10 @@ describe('bucket A (R4a) — no resolution at all: one confirmation button', () 
 // ── bucket B — R4b, and §2.1's named regression ─────────────────────────────────────────────
 
 /**
- * [Iteration 12, M2] `WIRED_TARGET_KINDS` now ships with `'area'` permanently in it (M2's own
- * commit), so the bucket-classification regressions below — which are about `needsResolution` vs.
- * `needsResolutionEditor` DISAGREEING, not about which final surface (button vs. board) the bucket
- * then renders through — would otherwise start seeing `target` plans instead of the `pick` plans
- * they were written to pin. Temporarily un-wiring `'area'` for the duration of one of these tests
- * isolates the classification fact from the (now real, M2-shipped) surface choice built on top of
- * it; M2's OWN board behaviour for these exact cards has its dedicated coverage in
- * `eventCardTargeting.test.tsx`, `EventCardOptionsRow.targeting.test.tsx` and this milestone's own
- * new tests. Same restore-what-was-there device the WIRED_TARGET_KINDS gate tests below use.
+ * `WIRED_TARGET_KINDS` now ships with `'area'` permanently in it, so the bucket-classification
+ * regressions below — which are about `needsResolution` vs. `needsResolutionEditor` DISAGREEING,
+ * not about which final surface (button vs. board) the bucket then renders through — would
+ * otherwise start seeing `target` plans instead of the `pick` plans they were written to pin.
  */
 function withAreaUnwired<T>(fn: () => T): T {
   const kinds = WIRED_TARGET_KINDS as Set<string>
@@ -447,15 +445,6 @@ function withAreaUnwired<T>(fn: () => T): T {
   }
 }
 
-/**
- * [Iteration 12, M3] `'route'`'s own sibling of `withAreaUnwired` just above, same reason: this
- * generic bucket-B loop uses `chooseRoute`-shaped fixtures as its stand-in shape for EVERY
- * TAXONOMY row regardless of that row's real effect, so once M3 wires `'route'` permanently the
- * loop would start seeing `target` plans instead of the `pick` plans it exists to pin. M3's OWN
- * board behaviour for Stellar Maelstrom has its dedicated coverage in
- * `RouteMarkers.eventCardTargeting.test.tsx`, `EventCardTray.targeting.test.tsx` and this
- * milestone's own gate tests below.
- */
 function withRouteUnwired<T>(fn: () => T): T {
   const kinds = WIRED_TARGET_KINDS as Set<string>
   const had = kinds.has('route')
@@ -471,10 +460,7 @@ describe('bucket B (R4b) — every candidate is already a complete answer: N but
   for (const r of TAXONOMY.filter((x) => x.bucket === 'B')) {
     it(`${r.name} (stage ${r.stage}) shows one button per offered candidate, each the legal element`, () => {
       // `chooseRoute`-shaped, not `depleteArea`-shaped: this is a GENERIC "N candidates ⇒ N
-      // buttons" check applied uniformly to every bucket-B row regardless of its real effect. Both
-      // `'area'` (M2) and `'route'` (M3) are now permanently wired, so BOTH are unwired for this
-      // loop's duration — see `withAreaUnwired`'s own header above for why `'area'`-shaped fixtures
-      // needed to move out of this generic loop first.
+      // buttons" check applied uniformly to every bucket-B row regardless of its real effect.
       withRouteUnwired(() => {
         const legal = pickLegal([chooseRoute(4), chooseRoute(9), chooseRoute(11)])
         const plan = planFor(r, legal)
@@ -488,9 +474,6 @@ describe('bucket B (R4b) — every candidate is already a complete answer: N but
 
   it('§2.1 REGRESSION — Refinery Bombardement: N candidates ⇒ N buttons and NO editor handoff', () => {
     withAreaUnwired(() => {
-      // The shipped defect (`resolutionEditor.ts:511-541`): its `DepleteAreas(1, false)` needs a
-      // resolution, so a bucket held 8 commands, so the collapse fired and offered an editor — but
-      // its eight enumerated commands ARE the eight answers.
       const candidates = Array.from({ length: 8 }, (_, i) => depleteArea('char', i))
       const legal = pickLegal(candidates)
       const plan = planFor(row('Refinery Bombardement'), legal)
@@ -515,13 +498,18 @@ describe('bucket B (R4b) — every candidate is already a complete answer: N but
     expect(byBroadPredicate).not.toBe(byNarrowPredicate)
     // ...and the module follows the narrow one.
     withAreaUnwired(() => {
-      expect(planFor(row('Refinery Bombardement'), pickLegal([depleteArea('char', 0)])).kind).toBe('pick')
+      expect(planFor(row('Refinery Bombardement'), pickLegal([depleteArea('char', 0)])).kind).toBe(
+        'pick',
+      )
     })
   })
 
   it("Rich Vein's optional 'no area' candidate is an ordinary button, not a special case", () => {
     withAreaUnwired(() => {
-      const declineCandidate = { '@kind': 'UndepleteAreaChoice', area: null } as unknown as EventCardResolution
+      const declineCandidate = {
+        '@kind': 'UndepleteAreaChoice',
+        area: null,
+      } as unknown as EventCardResolution
       const areaCandidate = {
         '@kind': 'UndepleteAreaChoice',
         area: { planet: 'char', areaIndex: 1 },
@@ -553,14 +541,10 @@ describe('bucket B (R4b) — every candidate is already a complete answer: N but
 // ── bucket C — honest degradation ───────────────────────────────────────────────────────────
 
 describe('bucket C (R4c/R4d) — a form: no buttons are invented', () => {
-  // [Iteration 11, M5] Technological Advance/Breakthrough are still bucket C by
-  // `needsResolutionEditor`'s own answer (the arithmetic check above still holds), but M5 gives
-  // them a `handoff` plan instead of `unsupported` — see the dedicated "M5 — the technology
-  // handoff" describe block below for their own assertions.
-  // [Defect fix, over M3×M7] Scouting Party/Air Support/Invasion Preparation/Reinforcements/
-  // Flagship are likewise still bucket C (`GainUnits`/`GainUnitsOrTransports` needs an editor by
-  // `needsResolutionEditor`'s own answer), but now get a `handoff` to the staging area instead of
-  // "use the console for now" — see the "the granted-unit staging handoff" describe block below.
+  // Scouting Party/Air Support/Invasion Preparation/Reinforcements/ Flagship are likewise still
+  // bucket C (`GainUnits`/`GainUnitsOrTransports` needs an editor by `needsResolutionEditor`'s
+  // own answer), but now get a `handoff` to the staging area instead of "use the console for
+  // now" — see the "the granted-unit staging handoff" describe block below.
   const HANDOFF_COVERED = new Set([
     'Technological Advance',
     'Technological Breakthrough',
@@ -569,26 +553,23 @@ describe('bucket C (R4c/R4d) — a form: no buttons are invented', () => {
     'Invasion Preparation',
     'Reinforcements',
     'Flagship',
-    // [Iteration 11, M6b] Base Construction / Brilliant Engineering — see the dedicated
-    // "the buildings/modules handoff" describe block below for their own assertions.
+    // Base Construction / Brilliant Engineering — see the dedicated "the buildings/modules
+    // handoff" describe block below for their own assertions.
     'Base Construction',
     'Brilliant Engineering',
   ])
-  // [Iteration 12, M8] Emergency Rerouting's `RelocatesOrGrantsTransports` is the one design whose
-  // effect gives `resolutionModelsFor` TWO models — see the "M8 — the branch step" describe block
-  // below for its own assertions. `depleteArea('char', 0)`, this loop's one fixed candidate, does
-  // not even carry the right wire `@kind` for either of its two models, and that is fine: the
-  // branch decision is `models.length > 1`, read off the DEF's effect alone
-  // (`resolutionModelsFor`'s own switch), never off which candidates happened to be offered.
+  // `depleteArea('char', 0)`, this loop's one fixed candidate, does not even carry the right
+  // wire `@kind` for either of its two models, and that is fine: the branch decision is
+  // `models.length > 1`, read off the DEF's effect alone (`resolutionModelsFor`'s own switch),
+  // never off which candidates happened to be offered.
   const BRANCH_COVERED = new Set(['Emergency Rerouting'])
-  // [Iteration 12, M4] Refinery Sabotage / Materials Shortage — `DepleteAreas(maxAreas > 1 or
-  // optional)` — used to degrade honestly with `REASON_NON_EXHAUSTIVE_CANDIDATES` (below, until this
-  // milestone). Now that `'area'` is wired (M2) and the compose derivation exists (M4), they instead
-  // become a composable `{kind:'target'}` — see the dedicated "Iteration 12, M4" describe block at
-  // the bottom of this file for the full story.
   const COMPOSE_COVERED = new Set(['Refinery Sabotage', 'Materials Shortage'])
   for (const r of TAXONOMY.filter(
-    (x) => x.bucket === 'C' && !HANDOFF_COVERED.has(x.name) && !BRANCH_COVERED.has(x.name) && !COMPOSE_COVERED.has(x.name),
+    (x) =>
+      x.bucket === 'C' &&
+      !HANDOFF_COVERED.has(x.name) &&
+      !BRANCH_COVERED.has(x.name) &&
+      !COMPOSE_COVERED.has(x.name),
   )) {
     it(`${r.name} (stage ${r.stage}) degrades honestly, listing only the offered command verbatim`, () => {
       // A candidate of the wrong wire `@kind` for this design: no composer accepts it, so the
@@ -623,8 +604,7 @@ describe('bucket C (R4c/R4d) — a form: no buttons are invented', () => {
   })
 })
 
-// ── M5 — the technology handoff ─────────────────────────────────────────────────────────────
-// (doc `.../iteration11/03-resolution-kinds/10-purchaseTechnology.md`; 05-testing.md §3 M5)
+// ── M5 — the technology handoff ──
 
 describe('M5 — the technology handoff (Technological Advance / Technological Breakthrough)', () => {
   for (const name of ['Technological Advance', 'Technological Breakthrough']) {
@@ -645,7 +625,13 @@ describe('M5 — the technology handoff (Technological Advance / Technological B
     const legal = [play([CARD])]
     const advanceDef: EventCardDefJson = defOf(row('Technological Advance')) // free: false
     const breakthroughDef: EventCardDefJson = defOf(row('Technological Breakthrough')) // free: true
-    const advancePlan = eventCardPlayPlan({ legal, card: CARD, type: 'PlayEventCard', def: advanceDef, labelCtx: CTX })
+    const advancePlan = eventCardPlayPlan({
+      legal,
+      card: CARD,
+      type: 'PlayEventCard',
+      def: advanceDef,
+      labelCtx: CTX,
+    })
     const breakthroughPlan = eventCardPlayPlan({
       legal,
       card: CARD,
@@ -654,7 +640,11 @@ describe('M5 — the technology handoff (Technological Advance / Technological B
       labelCtx: CTX,
     })
     expect(advancePlan).toEqual(breakthroughPlan)
-    expect(advancePlan).toEqual({ kind: 'handoff', target: 'overlayTechnology', hint: HINT_OVERLAY_TECHNOLOGY })
+    expect(advancePlan).toEqual({
+      kind: 'handoff',
+      target: 'overlayTechnology',
+      hint: HINT_OVERLAY_TECHNOLOGY,
+    })
   })
 
   it('an unoffered technology card still says so plainly — the handoff never overrides REASON_NOT_OFFERED', () => {
@@ -663,21 +653,30 @@ describe('M5 — the technology handoff (Technological Advance / Technological B
   })
 
   it('classifies identically under ResolveDrawnEventCard — the same handoff, one @type over', () => {
-    const plan = planFor(row('Technological Advance'), [resolveDrawn(CARD)], 'ResolveDrawnEventCard')
-    expect(plan).toEqual({ kind: 'handoff', target: 'overlayTechnology', hint: HINT_OVERLAY_TECHNOLOGY })
+    const plan = planFor(
+      row('Technological Advance'),
+      [resolveDrawn(CARD)],
+      'ResolveDrawnEventCard',
+    )
+    expect(plan).toEqual({
+      kind: 'handoff',
+      target: 'overlayTechnology',
+      hint: HINT_OVERLAY_TECHNOLOGY,
+    })
   })
 })
 
-// ── the granted-unit staging handoff (defect fix, over M3×M7) ──────────────────────────────────
-// M7 shipped `hud/event/EventCardStaging.tsx`, which opens itself off the very same `legal` fact
-// this classifier reads (a `GainUnitsChoice` offered for the selected card) — but M7 never added
-// the row to `handoffFor` that this classifier needed, so these five designs kept saying "this
-// card's options aren't playable from the board yet — use the console for now" while the staging
-// tiles it opened sat on screen. Two surfaces disagreeing about the same card — see
-// `HandoffTarget`'s header. Mirrors "M5 — the technology handoff" above, one target over.
+// ── the granted-unit staging handoff ──
+// Two surfaces disagreeing about the same card.
 
 describe('the granted-unit staging handoff (Scouting Party / Air Support / Invasion Preparation / Reinforcements / Flagship)', () => {
-  const NAMES = ['Scouting Party', 'Air Support', 'Invasion Preparation', 'Reinforcements', 'Flagship']
+  const NAMES = [
+    'Scouting Party',
+    'Air Support',
+    'Invasion Preparation',
+    'Reinforcements',
+    'Flagship',
+  ]
 
   for (const name of NAMES) {
     it(`${name} hands off to the staging area instead of degrading`, () => {
@@ -700,7 +699,11 @@ describe('the granted-unit staging handoff (Scouting Party / Air Support / Invas
 
   it('classifies identically under ResolveDrawnEventCard — the same handoff, one @type over', () => {
     const plan = planFor(row('Flagship'), [resolveDrawn(CARD)], 'ResolveDrawnEventCard')
-    expect(plan).toEqual({ kind: 'handoff', target: 'grantedUnitStaging', hint: HINT_GRANTED_UNIT_STAGING })
+    expect(plan).toEqual({
+      kind: 'handoff',
+      target: 'grantedUnitStaging',
+      hint: HINT_GRANTED_UNIT_STAGING,
+    })
   })
 
   it('GainUnits and GainUnitsOrTransports hand off identically — the kind is read, not the shape', () => {
@@ -716,9 +719,7 @@ describe('the granted-unit staging handoff (Scouting Party / Air Support / Invas
   })
 })
 
-// ── M6b — the buildings/modules handoff ─────────────────────────────────────────────────────
-// (doc `.../iteration11/03-resolution-kinds/09-purchaseBuildingOrModule.md`; mirrors "M5 — the
-// technology handoff" above, one command over)
+// ── M6b — the buildings/modules handoff ──
 
 describe('M6b — the buildings/modules handoff (Base Construction / Brilliant Engineering)', () => {
   for (const name of ['Base Construction', 'Brilliant Engineering']) {
@@ -768,7 +769,11 @@ describe('M6b — the buildings/modules handoff (Base Construction / Brilliant E
 
   it('classifies identically under ResolveDrawnEventCard — the same handoff, one @type over', () => {
     const plan = planFor(row('Base Construction'), [resolveDrawn(CARD)], 'ResolveDrawnEventCard')
-    expect(plan).toEqual({ kind: 'handoff', target: 'overlayUpgrades', hint: HINT_OVERLAY_UPGRADES })
+    expect(plan).toEqual({
+      kind: 'handoff',
+      target: 'overlayUpgrades',
+      hint: HINT_OVERLAY_UPGRADES,
+    })
   })
 })
 
@@ -817,7 +822,11 @@ describe('§2.2 every command reachable from a plan is `toBe` an element of the 
       for (const type of ['PlayEventCard', 'ResolveDrawnEventCard'] as const) {
         const offered =
           type === 'PlayEventCard'
-            ? [play([CARD]), play([CARD], [depleteArea('char', 0)]), play([CARD], [depleteArea('char', 1)])]
+            ? [
+                play([CARD]),
+                play([CARD], [depleteArea('char', 0)]),
+                play([CARD], [depleteArea('char', 1)]),
+              ]
             : [resolveDrawn(CARD), resolveDrawn(CARD, [depleteArea('char', 0)])]
         const legal = [play([99], [depleteArea('torus', 0)]), ...offered]
         const plan = planFor(r, legal, type)
@@ -866,13 +875,17 @@ describe('§2.3 the tray and the options row cannot disagree', () => {
   })
 })
 
-// ── M4 — ResolveDrawnEventCard, the same classifier one @type over ──────────────────────────
+// ── M4 — ResolveDrawnEventCard, the same classifier one @type over ──
 
 describe('M4 — ResolveDrawnEventCard', () => {
   it('classifies identically to its PlayEventCard sibling despite `groupBy: [card]` being SINGULAR', () => {
     for (const r of TAXONOMY) {
       const asPlay = planFor(r, [play([CARD], [depleteArea('char', 0)])], 'PlayEventCard')
-      const asDrawn = planFor(r, [resolveDrawn(CARD, [depleteArea('char', 0)])], 'ResolveDrawnEventCard')
+      const asDrawn = planFor(
+        r,
+        [resolveDrawn(CARD, [depleteArea('char', 0)])],
+        'ResolveDrawnEventCard',
+      )
       expect(asDrawn.kind, r.name).toBe(asPlay.kind)
     }
   })
@@ -919,13 +932,7 @@ describe('M4 — ResolveDrawnEventCard', () => {
   })
 })
 
-// ── [Iteration 12, M1] The targeting layer ───────────────────────────────────────────────────
-// APPEND-ONLY section, with its OWN import block and its OWN fixtures — the same convention
-// `liveReact.ts` uses for a milestone's additions. **Nothing above this line is edited by this
-// milestone, and that is M1's acceptance criterion** (04-milestones.md §2.6): the extraction of
-// `offeredCandidates` out of `pickOptions` and the two new plan shapes are faithful exactly to the
-// extent that every pre-existing case above still passes verbatim. This repo's own
-// proof-of-faithful-extraction idiom, used by iteration 11's M6a for the same reason.
+// ── [, M1] The targeting layer ──
 
 import { afterEach } from 'vitest'
 import {
@@ -940,7 +947,10 @@ const chooseRoute = (route: number): EventCardResolution =>
 const undepleteNothing = (): EventCardResolution =>
   ({ '@kind': 'UndepleteAreaChoice', area: null }) as unknown as EventCardResolution
 const undepleteArea = (planet: string, areaIndex: number): EventCardResolution =>
-  ({ '@kind': 'UndepleteAreaChoice', area: { planet, areaIndex } }) as unknown as EventCardResolution
+  ({
+    '@kind': 'UndepleteAreaChoice',
+    area: { planet, areaIndex },
+  }) as unknown as EventCardResolution
 const opponentsCard = (card: number): EventCardResolution =>
   ({ '@kind': 'ChooseOpponentsEventCardChoice', card }) as unknown as EventCardResolution
 const conquestPoint = (): EventCardResolution =>
@@ -948,21 +958,16 @@ const conquestPoint = (): EventCardResolution =>
 const executeAnother = (card: number): EventCardResolution =>
   ({ '@kind': 'ExecuteAnotherEventCardChoice', card }) as unknown as EventCardResolution
 const purchaseTechnology = (): EventCardResolution =>
-  ({ '@kind': 'PurchaseTechnologyChoice', techName: 'x', payment: {}, addOneToHand: false }) as unknown as EventCardResolution
+  ({
+    '@kind': 'PurchaseTechnologyChoice',
+    techName: 'x',
+    payment: {},
+    addOneToHand: false,
+  }) as unknown as EventCardResolution
 
 describe('M1 — the app is unchanged, because WIRED_TARGET_KINDS is empty', () => {
   it('no design produces a `target` plan while WIRED_TARGET_KINDS is cleared, and only Emergency Rerouting branches', () => {
-    // [Iteration 12, M8] `target` stays gated on `WIRED_TARGET_KINDS`. `branch` is NOT gated on
-    // that set at all (R-D's branch step is a bucket-C classification, decided by
-    // `resolutionModelsFor`'s model COUNT, never by which board kinds have shipped their
-    // gestures yet), so Emergency Rerouting legitimately becomes `{kind:'branch'}` below
-    // regardless — see the dedicated "M8 — the branch step" describe block for its own
-    // assertions. Every other design is still unaffected.
-    //
-    // [Iteration 12, M2] This pins the fully-UNWIRED baseline M1 shipped — the same fact the gate
-    // test right below proves in the other direction. `'area'` now ships wired by default (this
-    // milestone's own commit), so it is temporarily cleared, along with anything else a later
-    // milestone has added, for the duration of this one check, and restored afterward.
+    // `target` stays gated on `WIRED_TARGET_KINDS`. Every other design is still unaffected.
     const kinds = WIRED_TARGET_KINDS as Set<string>
     const saved = [...kinds]
     for (const k of saved) kinds.delete(k)
@@ -991,13 +996,10 @@ describe('M1 — the app is unchanged, because WIRED_TARGET_KINDS is empty', () 
     }
   })
 
-  // [Iteration 12, M3] REMOVED: "Stellar Maelstrom — the reported card — still shows one button
-  // per offered route" pinned the PRE-M3 baseline (`'route'` not yet wired), which M3's own commit
-  // makes permanently false — Stellar Maelstrom is now a ROUTE target, by design (it is the card
-  // the maintainer actually reported). The fully-cleared case is still covered generically by the
-  // loop just above (which includes Stellar Maelstrom via `TAXONOMY`); the real, wired behaviour
-  // has its own dedicated test below ("Stellar Maelstrom becomes a ROUTE target") and its board
-  // wiring is proven in `RouteMarkers.eventCardTargeting.test.tsx`.
+  // The fully-cleared case is still covered generically by the loop just above (which includes
+  // Stellar Maelstrom via `TAXONOMY`); the real, wired behaviour has its own dedicated test
+  // below ("Stellar Maelstrom becomes a ROUTE target") and its board wiring is proven in
+  // `RouteMarkers.eventCardTargeting.test.tsx`.
 })
 
 describe('M1 — the WIRED_TARGET_KINDS gate, in BOTH directions (05-testing.md §2 M1)', () => {
@@ -1012,10 +1014,12 @@ describe('M1 — the WIRED_TARGET_KINDS gate, in BOTH directions (05-testing.md 
   })
 
   it("Refinery Bombardement is `pick` with 'area' OUT, and `target` with 'area' IN", () => {
-    // [Iteration 12, M2] 'area' now ships wired by default (this milestone); delete it first so
-    // this still proves BOTH directions, exactly as it did against M1's then-empty baseline.
     wired.delete('area')
-    const legal = pickLegal([depleteArea('char', 0), depleteArea('char', 1), depleteArea('torus', 0)])
+    const legal = pickLegal([
+      depleteArea('char', 0),
+      depleteArea('char', 1),
+      depleteArea('torus', 0),
+    ])
 
     expect(planFor(row('Refinery Bombardement'), legal).kind).toBe('pick')
 
@@ -1068,15 +1072,17 @@ describe('M1 — the WIRED_TARGET_KINDS gate, in BOTH directions (05-testing.md 
   })
 
   it('Rich Vein keeps its abstention in the BUTTON area while its areas move to the board', () => {
-    // The honest remainder (`02-architecture.md` §5): "don't un-deplete anything" is a real offered
-    // option with no board referent, so it stays a button — labelled, as always, by the
-    // candidate's OWN `describeResolution` rather than by a string written here.
+    // The honest remainder: "don't un-deplete anything" is a real offered option with no board
+    // referent, so it stays a button — labelled, as always, by the candidate's OWN
+    // `describeResolution` rather than by a string written here.
     wired.add('area')
     const legal = pickLegal([undepleteNothing(), undepleteArea('char', 2)])
     const plan = planFor(row('Rich Vein'), legal)
     expect(plan.kind).toBe('target')
     if (plan.kind !== 'target') return
-    expect(plan.targets.map((t) => t.target)).toEqual([{ kind: 'area', planet: 'char', areaIndex: 2 }])
+    expect(plan.targets.map((t) => t.target)).toEqual([
+      { kind: 'area', planet: 'char', areaIndex: 2 },
+    ])
     expect(plan.targets[0]!.command).toBe(legal[1])
     expect(plan.abstentions).toHaveLength(1)
     expect(plan.abstentions[0]!.label).toBe('undeplete nothing')
@@ -1084,8 +1090,7 @@ describe('M1 — the WIRED_TARGET_KINDS gate, in BOTH directions (05-testing.md 
   })
 
   it('an all-abstentions plan stays a `pick` — there is nothing on the board to point at', () => {
-    // Reason (3) in `targetPlan`'s header: zero board target kinds. `pick` is kept as the fail-open
-    // shape precisely for this, even though no shipped design produces it after this iteration.
+    // Reason (3) in `targetPlan`'s header: zero board target kinds.
     wired.add('area')
     const legal = pickLegal([undepleteNothing()])
     const plan = planFor(row('Rich Vein'), legal)
@@ -1118,8 +1123,7 @@ describe('M1 — the WIRED_TARGET_KINDS gate, in BOTH directions (05-testing.md 
   })
 
   it('hazard H2 — a `target` plan never lists a board referent in its button area', () => {
-    // A kind is either board-wired OR button-listed, never both. Iteration 11's one real defect was
-    // two surfaces rendering off the same `legal` fact; this is that rule as an assertion.
+    // A kind is either board-wired OR button-listed, never both.
     wired.add('area')
     wired.add('route')
     for (const legal of [
@@ -1160,11 +1164,7 @@ describe('M1 — the WIRED_TARGET_KINDS gate, in BOTH directions (05-testing.md 
     }
   })
 
-  it('[Iteration 12, M4] bucket C composes real bounds off the ResolutionModel — not M1\'s `compose: null` stub', () => {
-    // A form card routed through the target path with `compose: null` would let ONE click submit a
-    // partial answer for a design whose candidate list is deliberately non-exhaustive — the reason
-    // M1 left bucket C alone. M4 derives real `{min, max, model, confirm}` bounds instead (H6): see
-    // the dedicated "Iteration 12, M4" describe block at the bottom of this file for the full story.
+  it("[Iteration 12, M4] bucket C composes real bounds off the ResolutionModel — not M1's `compose: null` stub", () => {
     wired.add('area')
     for (const name of ['Refinery Sabotage', 'Materials Shortage']) {
       const plan = planFor(row(name), pickLegal([depleteArea('char', 0)]))
@@ -1187,14 +1187,12 @@ describe('M1 — the WIRED_TARGET_KINDS gate, in BOTH directions (05-testing.md 
   })
 
   /**
-   * [Defect fix, live play] *"when clicking an event card to execute it … either a staging area
-   * opens, or the inventory opens … however the event card stays enlarged in the center of the
-   * screen, blocking me from doing the action."*
+   * *"when clicking an event card to execute it … either a staging area opens, or the inventory
+   * opens … however the event card stays enlarged in the center of the screen, blocking me from
+   * doing the action."*
    *
-   * `eventCardPlanUsesAnotherSurface` is the strict superset of `wantsTheBoard` that decides whether
-   * the tray still draws the selected card ENLARGED. The `handoff` row is the whole point of it
-   * existing — that is the "inventory opens" case, which `wantsTheBoard` deliberately excludes
-   * (adding it there would hide the tray row and strand the player, see the predicate's own header).
+   * The `handoff` row is the whole point of it existing — that is the "inventory opens" case,
+   * which `wantsTheBoard` deliberately excludes.
    */
   it('`eventCardPlanUsesAnotherSurface` covers handoff too, and is a superset of wantsTheBoard', () => {
     wired.add('route')
@@ -1233,17 +1231,16 @@ describe('M1 — the WIRED_TARGET_KINDS gate, in BOTH directions (05-testing.md 
   })
 })
 
-// ── Iteration 12, M8 — the branch derivation (`04-milestones.md` §2.6's M8 row) ───────────────
-// APPEND-ONLY section, own import block, own fixtures — M1's own convention, restated: the pure
-// classifier tests above and the gesture-level proof in
-// `hud/EventCardOptionsRow.branch.test.tsx` are two halves of the SAME acceptance criterion, and
-// neither edits a line above this comment.
+// ── the branch derivation ──
 
 import { toResolution } from 'sc-console/core'
 import { branchLabel } from './eventCardBranchLabels'
 
 const relocateTransports = (owner: string, index: number, route: number): EventCardResolution =>
-  ({ '@kind': 'RelocateTransportsChoice', moves: [{ key: { owner, index }, value: route }] }) as unknown as EventCardResolution
+  ({
+    '@kind': 'RelocateTransportsChoice',
+    moves: [{ key: { owner, index }, value: route }],
+  }) as unknown as EventCardResolution
 
 describe('M8 — the branch step (R-D): "more than one model" IS the branch decision', () => {
   it('Emergency Rerouting — the split-effect design — becomes `{kind:"branch"}` with exactly two rows', () => {
@@ -1268,10 +1265,10 @@ describe('M8 — the branch step (R-D): "more than one model" IS the branch deci
     for (const option of plan.options) {
       expect(option.label).toBe(branchLabel(option.model, CTX))
     }
-    // The two concrete strings `07-implementation-seams.md` §4's table prints for these fields —
-    // pinned here too so a change to either table (this one or `eventCardBranchLabels.ts`'s) is
-    // caught by BOTH tests, not just one.
-    expect(plan.options.map((o) => o.label)).toEqual(['Move up to 2 transports', 'Gain 1 free transport'])
+    expect(plan.options.map((o) => o.label)).toEqual([
+      'Move up to 2 transports',
+      'Gain 1 free transport',
+    ])
   })
 
   it('pressing a branch row submits NOTHING — `commandsInPlan` is empty for a `branch` plan', () => {
@@ -1287,37 +1284,46 @@ describe('M8 — the branch step (R-D): "more than one model" IS the branch deci
     expect(plan.kind).toBe('branch')
     if (plan.kind !== 'branch') return
     const [relocate, gain] = plan.options
-    expect(() => toResolution(relocate!.model, { kind: 'relocateTransports', moves: [] } as never)).not.toThrow()
-    expect(() => toResolution(gain!.model, { kind: 'gainTransports', routes: [] } as never)).not.toThrow()
-    // Picking the WRONG one of the two — trivially easy on a two-element array — throws at RUNTIME,
-    // not at compile time (`07-implementation-seams.md` §3 step 4).
-    expect(() => toResolution(relocate!.model, { kind: 'gainTransports', routes: [] } as never)).toThrow()
-    expect(() => toResolution(gain!.model, { kind: 'relocateTransports', moves: [] } as never)).toThrow()
+    expect(() =>
+      toResolution(relocate!.model, { kind: 'relocateTransports', moves: [] } as never),
+    ).not.toThrow()
+    expect(() =>
+      toResolution(gain!.model, { kind: 'gainTransports', routes: [] } as never),
+    ).not.toThrow()
+    // Picking the WRONG one of the two — trivially easy on a two-element array — throws at
+    // RUNTIME, not at compile time.
+    expect(() =>
+      toResolution(relocate!.model, { kind: 'gainTransports', routes: [] } as never),
+    ).toThrow()
+    expect(() =>
+      toResolution(gain!.model, { kind: 'relocateTransports', moves: [] } as never),
+    ).toThrow()
   })
 
   it('Invasion Preparation keeps its shipped `handoff` — `handoffFor` wins before a branch is ever considered', () => {
     // `GainUnitsOrTransports` ALSO gives `resolutionModelsFor` two models, but the granted-unit
-    // staging area already opens off this same `legal` fact (the defect-fix handoff, iteration 11
-    // over M3×M7). A branch here would be hazard H2 — two surfaces for one fact — so `branchPlanFor`
-    // must never even run for it. M9 generalises the staging tile builder instead of adding a
-    // second surface here.
+    // staging area already opens off this same `legal` fact.
     const legal = [play([CARD])]
     const plan = planFor(row('Invasion Preparation'), legal)
-    expect(plan).toEqual({ kind: 'handoff', target: 'grantedUnitStaging', hint: HINT_GRANTED_UNIT_STAGING })
+    expect(plan).toEqual({
+      kind: 'handoff',
+      target: 'grantedUnitStaging',
+      hint: HINT_GRANTED_UNIT_STAGING,
+    })
   })
 
   it('every other bucket-C design is untouched — one model, so `models.length > 1` never fires', () => {
-    for (const r of TAXONOMY.filter((x) => x.bucket === 'C' && x.name !== 'Emergency Rerouting' && x.name !== 'Invasion Preparation')) {
+    for (const r of TAXONOMY.filter(
+      (x) =>
+        x.bucket === 'C' && x.name !== 'Emergency Rerouting' && x.name !== 'Invasion Preparation',
+    )) {
       const plan = planFor(r, [play([CARD], [depleteArea('char', 0)])])
       expect(plan.kind, r.name).not.toBe('branch')
     }
   })
 })
 
-// ── Iteration 12, M4 — the multi-area composer (`04-milestones.md` §2.6's M4 row) ──────────────
-// APPEND-ONLY section, own import block, own fixtures — M1/M8's own convention, restated: nothing
-// above this comment is touched. `EventCardOptionsRow.compose.test.tsx` is this section's gesture
-// half, the same split M8's branch step uses (`EventCardOptionsRow.branch.test.tsx`).
+// ── the multi-area composer ──
 
 import { beforeEach } from 'vitest'
 import { withResolution } from 'sc-console/core'
@@ -1328,15 +1334,23 @@ const AREA1 = { planet: 'char', areaIndex: 1 }
 const AREA2 = { planet: 'char', areaIndex: 2 }
 
 /** A `DepleteAreasChoice` naming exactly `areas`, by reference — never re-built downstream. */
-function depleteAreasCandidate(areas: { planet: string; areaIndex: number }[]): EventCardResolution {
+function depleteAreasCandidate(
+  areas: { planet: string; areaIndex: number }[],
+): EventCardResolution {
   return { '@kind': 'DepleteAreasChoice', areas } as unknown as EventCardResolution
 }
 
-const areaTarget = (planet: string, areaIndex: number): EventCardTarget => ({ kind: 'area', planet, areaIndex })
+const areaTarget = (planet: string, areaIndex: number): EventCardTarget => ({
+  kind: 'area',
+  planet,
+  areaIndex,
+})
 
-/** Refinery Sabotage's shipped shape: `DepleteAreas(maxAreas: 2, optional: true)`, offered as the
- *  non-exhaustive sample `resolutionEditor.ts` documents — three singles, one 2-combo, the empty
- *  set — never the full 79-subset answer space. */
+/**
+ * Refinery Sabotage's shipped shape: `DepleteAreas(maxAreas: 2, optional: true)`, offered as the
+ * non-exhaustive sample `resolutionEditor.ts` documents — three singles, one 2-combo, the empty
+ * set — never the full 79-subset answer space.
+ */
 function sabotageLegal(): Command[] {
   return pickLegal([
     depleteAreasCandidate([AREA0]),
@@ -1348,15 +1362,13 @@ function sabotageLegal(): Command[] {
 }
 
 function resolutionsOf(cmd: Command): { key: number; value: EventCardResolution }[] {
-  return (cmd as unknown as { resolutions: { key: number; value: EventCardResolution }[] }).resolutions
+  return (cmd as unknown as { resolutions: { key: number; value: EventCardResolution }[] })
+    .resolutions
 }
 
 describe('Iteration 12, M4 — the multi-area composer', () => {
-  // Defensive, not decorative: `WIRED_TARGET_KINDS` is a real module-level `Set` and the "M1 —
-  // WIRED_TARGET_KINDS gate" describe above this one deletes `'area'` in its own `afterEach` without
-  // an `afterAll` to restore it, so by the time a LATER describe runs, `'area'` can already be
-  // missing even though M2 shipped it wired by default. Every test below states its own
-  // precondition rather than trusting file-order side effects from an unrelated describe block.
+  // Every test below states its own precondition rather than trusting file-order side effects
+  // from an unrelated describe block.
   beforeEach(() => {
     ;(WIRED_TARGET_KINDS as Set<string>).add('area')
   })
@@ -1394,8 +1406,6 @@ describe('Iteration 12, M4 — the multi-area composer', () => {
   })
 
   it('min is 1 when the model is NOT optional — a synthetic DepleteAreas(2, false) form', () => {
-    // No shipped design prints this exact shape (both real DepleteAreas forms are optional), so this
-    // is a synthetic def rather than a `TAXONOMY` row — still real `sc-console/core` behaviour.
     const def = {
       id: CARD,
       printedName: 'Synthetic Sabotage',
@@ -1407,8 +1417,14 @@ describe('Iteration 12, M4 — the multi-area composer', () => {
       strategy: false,
       effects: [{ kind: 'DepleteAreas', maxAreas: 2, optional: false }],
     } as unknown as EventCardDefJson
-    expect(needsResolutionEditor(def)).toBe(true) // still a form, exactly like the shipped ones
-    const plan = eventCardPlayPlan({ legal: sabotageLegal(), card: CARD, type: 'PlayEventCard', def, labelCtx: CTX })
+    expect(needsResolutionEditor(def)).toBe(true)
+    const plan = eventCardPlayPlan({
+      legal: sabotageLegal(),
+      card: CARD,
+      type: 'PlayEventCard',
+      def,
+      labelCtx: CTX,
+    })
     expect(plan.kind).toBe('target')
     if (plan.kind !== 'target') return
     expect(plan.compose!.min).toBe(1)
@@ -1426,11 +1442,10 @@ describe('Iteration 12, M4 — the multi-area composer', () => {
     // carrier (`legal[0]`) is the one `composePlanFor` picked. Not asserted blindly — `withResolution`
     // over that SAME carrier is what an independent computation would also produce.
     const carrier = legal[0]!
-    const expected = withResolution(
-      carrier as never,
-      CARD,
-      { '@kind': 'DepleteAreasChoice', areas: [AREA0, AREA1] } as unknown as EventCardResolution,
-    )
+    const expected = withResolution(carrier as never, CARD, {
+      '@kind': 'DepleteAreasChoice',
+      areas: [AREA0, AREA1],
+    } as unknown as EventCardResolution)
     expect(sent).toEqual(expected)
     for (const key of Object.keys(carrier as unknown as Record<string, unknown>)) {
       if (key === 'resolutions') continue
@@ -1480,14 +1495,11 @@ describe('Iteration 12, M4 — the multi-area composer', () => {
   })
 
   it('degrades honestly rather than throwing when `resolutionModelsFor` itself throws', () => {
-    // Found the hard way, mounting `EventCardOptionsRow.test.tsx`'s pre-existing Refinery Sabotage
-    // fixture: `resolutionModelsFor`'s `DepleteAreas` case labels each area through
-    // `resourceAreaLabel`, which reads `ctx.view.state.planets` once `ctx.view` is non-`undefined` —
-    // NOT optional-chained past `.state`, unlike the classifier's OWN `CTX` fixture (no `view` at
-    // all) used everywhere else in this file. A caller that supplies a real but partially-seeded
-    // `view` (a live component mid-mount, or simply an incomplete test fixture) must not crash the
-    // board; this classifier's own contract is "never throws" (this file's header, and
-    // `eventCardPlayPlan`'s own doc comment).
+    // Found the hard way, mounting `EventCardOptionsRow.test.tsx`'s pre-existing Refinery
+    // Sabotage fixture: `resolutionModelsFor`'s `DepleteAreas` case labels each area through
+    // `resourceAreaLabel`, which reads `ctx.view.state.planets` once `ctx.view` is
+    // non-`undefined` — NOT optional-chained past `.state`, unlike the classifier's OWN `CTX`
+    // fixture (no `view` at all) used everywhere else in this file.
     const partialView = { player: 'p1', state: {} } as unknown as LabelCtx['view']
     const ctxWithPartialView: LabelCtx = { ...CTX, view: partialView }
     const plan = eventCardPlayPlan({
@@ -1505,9 +1517,6 @@ describe('Iteration 12, M4 — the multi-area composer', () => {
   })
 
   it('with `area` unwired, Refinery Sabotage / Materials Shortage keep the honest non-exhaustive reason', () => {
-    // The same fail-safe `targetPlan`'s bucket-B path uses (M2's own `withAreaUnwired` device):
-    // composing is a SURFACE choice layered on top of the classification, not the classification
-    // itself, so un-wiring `'area'` must fall all the way back to M1-era behaviour, byte for byte.
     withAreaUnwired(() => {
       for (const name of ['Refinery Sabotage', 'Materials Shortage']) {
         const plan = planFor(row(name), sabotageLegal())
@@ -1515,7 +1524,10 @@ describe('Iteration 12, M4 — the multi-area composer', () => {
         if (plan.kind !== 'unsupported') continue
         expect(plan.reason, name).toBe(REASON_NON_EXHAUSTIVE_CANDIDATES)
         // The offered sample is listed as buttons, each the `legal` element itself.
-        expect(plan.options.map((o) => o.command), name).toHaveLength(5)
+        expect(
+          plan.options.map((o) => o.command),
+          name,
+        ).toHaveLength(5)
       }
     })
   })

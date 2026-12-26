@@ -1,65 +1,8 @@
 // @vitest-environment jsdom
 /**
- * CombatCardSlots.test.tsx — milestone C.2 (doc 05 §3), extended by **G.2** (doc 10 §2.3/§2.6, the
- * trigger half of §2.4; H8), and by the Iteration 8 defect fixes ("attacker combat cards are
- * already placed for some reason" / "all cards need to be rotated 180 degrees").
- *
- * `combatCardFace.test.ts` (beside this file) already proves the pure four-argument
- * `(side, cardId, faceUp, redactable)` decision for every reachable combination, including BOTH
- * honesty-rule regimes in isolation. This file proves the END-TO-END wiring on top of that: real
- * slot-table positions (not literals), the honesty rule's premise surviving through the full
- * renderer under the regime every OTHER describe block in this file runs in (mock mode, the
- * default — `useIsLiveMode() === false` ⇒ `redactable === false`, so an unplaced opponent slot is a
- * genuine empty outline — the defect fix; see the file-bottom **B.6** describe blocks for the
- * `redactable === true` / `resolvedRows` regimes this milestone added), real art/back resolution
- * through `gameStore.catalog`/`state/cardBackArt.ts` for placed-but-hidden cards (still governed by
- * `faceUp`, regime-independent), reuse of the real `<CardMarker>` (H4), the two sides' OPPOSITE
- * in-plane rotation via an outer wrapper (item 3, H8 — now `+sideSign(side) * π/2`, corrected by the
- * 180°-rotation defect fix), the ground-clipping fix (item 6), and the preview-store hover/click
- * trigger (item 4's trigger half).
- *
- * > **CORRECTION (Iteration 9, milestone B.6).** `redactable` is no longer derived from
- * > `COMBAT_HOTSEAT` — see `CombatCardSlots.tsx`'s own header CORRECTION. Every describe block above
- * > this one still runs through the same `redactable === false` regime it always has (this file's
- * > `beforeEach` now explicitly seeds `useConsoleStore` to the mock-mode default,
- * > `{ activeSeat: null, mapLive: true }`), so none of them needed to change.
- *
- * ## The DOM shape changed under G.2 — read this before touching a `groups()` count
- *
- * A filled card slot used to render ONE top-level `<group>` (`CardMarker`'s own). It now renders an
- * OUTER wrapper `<group>` (`slot.position` + `CARD_PLANE_LIFT`, `rotation=[0, cardSpin(side), 0]`,
- * the hover/click handlers) containing `<CardMarker>`'s own INNER `<group>` (`rotation=[-Math.PI/2,
- * 0, 0]`, no position). `groups()` below is redefined to select only TOP-LEVEL `<group>` elements
- * (direct children of `container`) so every count assertion below still means "one entry per
- * rendered card slot," exactly as before; `innerGroupOf()` reaches one level deeper for the
- * `CardMarker`-specific assertions (H8's regression guard).
- *
- * ## ⚠ CORRECTION (post-G.2 live-review fix) — `EmptyCardOutline` now shares that SAME shape
- *
- * The maintainer found G.2's gap live: an empty slot's `<lineSegments>` used to sit directly at the
- * top level with no wrapper and no rotation at all — "still vertical." It is now wrapped in the
- * IDENTICAL outer `<group position rotation=[0, cardSpin(side), 0]>` a filled slot uses, so `groups()`
- * below now returns BOTH kinds — one top-level `<group>` per rendered card slot, filled or empty,
- * always. `isFilledCard()`/`isEmptyOutline()` tell them apart (a filled wrapper's only child is
- * `CardMarker`'s own inner `<group>` containing a `<mesh>`; an empty wrapper's only child is a bare
- * `<lineSegments>`) — every test below that used to count `groups()` and `lineSegs()` separately as
- * "filled" vs "empty" now filters `groups()` by one of these two instead; `lineSegs()` (an
- * ANY-DEPTH `querySelectorAll`) still finds the same 4 elements it always did, just one level deeper,
- * but no longer carries a usable `position` attribute of its own — that moved to the wrapper, exactly
- * as `CardMarker`'s inner group already worked for a filled slot, so every position read on an EMPTY
- * slot below now reads the wrapper `<group>`'s `position`, not the `<lineSegments>`'s.
- *
- * Uses the SAME plain-`react-dom` mounting trick `CombatBackdrop.test.tsx`/`CardMarker.test.tsx`
- * already established: neither `CombatCardSlots` nor anything it renders (`CardMarker`, the local
- * `EmptyCardOutline`) calls a `@react-three/fiber` hook, so a real `<Canvas>` is unnecessary — plain
- * `react-dom` renders each unrecognized lowercase tag as a generic DOM element, serializes
- * array-valued props (`position`, `rotation`) as comma-joined attributes, and attaches
- * `onPointerOver`/`onPointerOut`/`onClick` as ordinary DOM listeners reachable via `dispatchEvent`
- * (`CombatUnitSlots.test.tsx`'s `onPointerDown` tests already establish this pattern for `<group>`).
- *
- * Fixtures here are hand-authored, NOT imported from `fixtures/exampleBattle.ts` (F.3's file, under
- * active edit elsewhere in this iteration, and deliberately starting with nothing placed) — per this
- * milestone's brief, no test hardcodes an id from that fixture or assumes any card pre-placed there.
+ * CombatCardSlots.test.tsx — milestone C.2, extended by **G.2**, and by the defect fixes
+ * ("attacker combat cards are already placed for some reason" / "all cards need to be rotated
+ * 180 degrees").
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -71,19 +14,18 @@ import type { CardDef, PlayerSummary } from '../../engine/types'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
-// [Iteration 9, B.6] Drives `useIsLiveMode()` — the source `redactable` now re-sources from (this
-// file's header CORRECTION).
+// Drives `useIsLiveMode` — the source `redactable` now re-sources from.
 import { useConsoleStore } from '../../console/consoleStore'
 import { useCombatCardPreviewStore } from './combatCardPreviewStore'
 import { combatSlots, sideSign } from './combatSceneLayout'
 import { CARD_LOCAL_HALF, CARD_PLANE_LIFT, cardSpin } from './combatCardGeometry'
 import { CombatCardSlots } from './CombatCardSlots'
-// [This task] The drag source — mounted under a real `CombatDragContext.Provider` so `startDrag`
-// can be spied on, the same pattern `CombatUnitSlots.test.tsx` already established for its own
+// The drag source — mounted under a real `CombatDragContext.Provider` so `startDrag` can be
+// spied on, the same pattern `CombatUnitSlots.test.tsx` already established for its own
 // `onPointerDown` tests.
 import { CombatDragContext } from './combatDragApi'
-// [This task] Live mode's draggability half reads `useLiveStore((s) => s.legal)` directly
-// (`CombatCardSlots.tsx`'s header CORRECTION) — seeded/reset here exactly like `useConsoleStore`.
+// Live mode's draggability half reads `useLiveStore((s) => s.legal)` directly — seeded/reset
+// here exactly like `useConsoleStore`.
 import { useLiveStore } from '../../live/liveStore'
 import type {
   CombatCardPlacement,
@@ -120,7 +62,13 @@ function player(id: string, heroArt: string, colorIndex: number): PlayerSummary 
 }
 
 function placement(overrides: Partial<CombatCardPlacement> = {}): CombatCardPlacement {
-  return { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false, ...overrides }
+  return {
+    standard: null,
+    reinforcement: null,
+    standardFromDeck: false,
+    faceUp: false,
+    ...overrides,
+  }
 }
 
 function battle(skirmishes: CombatSkirmish[], overrides: Partial<CombatState> = {}): CombatState {
@@ -129,7 +77,7 @@ function battle(skirmishes: CombatSkirmish[], overrides: Partial<CombatState> = 
     open: true,
     attacker: 'p-attacker',
     defender: 'p-defender',
-    viewer: 'p-defender', // viewer is the DEFENDER by default — README D3's own stress choice
+    viewer: 'p-defender',
     skirmishes,
     ...overrides,
   }
@@ -138,9 +86,11 @@ function battle(skirmishes: CombatSkirmish[], overrides: Partial<CombatState> = 
 let container: HTMLDivElement
 let root: Root | null = null
 
-/** [This task] `startDrag` defaults to a no-op, exactly like `useCombatDrag()`'s own outside-a-
- *  provider default (`combatDragApi.ts`) — passing a `vi.fn()` lets a test observe whether a drag
- *  source actually fired it. */
+/**
+ * `startDrag` defaults to a no-op, exactly like `useCombatDrag`'s own outside-a- provider
+ * default (`combatDragApi.ts`) — passing a `vi.fn` lets a test observe whether a drag source
+ * actually fired it.
+ */
 function mount(table: CombatSlotTable, startDrag: (...args: unknown[]) => void = () => {}): void {
   act(() => {
     root = createRoot(container)
@@ -152,10 +102,9 @@ function mount(table: CombatSlotTable, startDrag: (...args: unknown[]) => void =
   })
 }
 
-// TOP-LEVEL `<group>`s only — one per rendered card slot, filled OR empty (post-G.2 live-review fix:
-// the two now share the identical outer wrapper shape). `CardMarker`'s own inner `<group>` (filled
-// slots) / the bare `<lineSegments>` (empty slots) are nested one level inside and are never returned
-// here; use `innerGroupOf()`/`isFilledCard()`/`isEmptyOutline()` to reach past this level.
+// `CardMarker`'s own inner `<group>` (filled slots) / the bare `<lineSegments>` (empty slots)
+// are nested one level inside and are never returned here; use
+// `innerGroupOf`/`isFilledCard`/`isEmptyOutline` to reach past this level.
 const groups = () =>
   Array.from(container.children).filter((el) => el.tagName.toLowerCase() === 'group')
 const lineSegs = () => Array.from(container.querySelectorAll('linesegments'))
@@ -192,19 +141,19 @@ beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
   useCombatStore.setState(EMPTY_COMBAT_STATE)
-  // [Iteration 9, B.6] Mock mode by default (`activeSeat: null`) — every pre-existing test in this
-  // file runs through the `redactable === false` regime unchanged, exactly as it always has.
-  // [Iteration 10] `eventTail: []` joins it: the reveal overlay reads the tail, so it must be reset
-  // between tests or one block's reveals would bleed into the next. Empty is the state every
-  // pre-existing test in this file has always implicitly run under.
+  // Mock mode by default (`activeSeat: null`) — every pre-existing test in this file runs
+  // through the `redactable === false` regime unchanged, exactly as it always has.
+  //
+  // `eventTail: []` joins it: the reveal overlay reads the tail, so it must be reset between
+  // tests or one block's reveals would bleed into the next.
   useConsoleStore.setState({ activeSeat: null, mapLive: true, eventTail: [] })
-  // [This task] `legal` starts null (never fetched) — the live-mode draggability tests seed it
-  // explicitly; every pre-existing test in this file runs in mock mode, where it is never read.
+  // `legal` starts null (never fetched) — the live-mode draggability tests seed it explicitly;
+  // every pre-existing test in this file runs in mock mode, where it is never read.
   useLiveStore.getState().clear()
-  // [This task] Reset globally, not just in the "trigger half" describe block's own local
-  // `beforeEach` — the new drag-source tests below also drive `toggleLocked`, and without a
-  // file-wide reset a lock left set by one test can leak into a LATER describe block's own
-  // click-locks assertion (`toggleLocked`'s own semantics: clicking an already-locked id clears it).
+  // Reset globally, not just in the "trigger half" describe block's own local `beforeEach` — the
+  // new drag-source tests below also drive `toggleLocked`, and without a file-wide reset a lock
+  // left set by one test can leak into a LATER describe block's own click-locks assertion
+  // (`toggleLocked`'s own semantics: clicking an already-locked id clears it).
   useCombatCardPreviewStore.setState({
     hovered: { viewer: null, opponent: null },
     locked: { viewer: null, opponent: null },
@@ -248,7 +197,6 @@ describe('CombatCardSlots — only card slots render (frontline/support ignored)
     }
     useCombatStore.setState(battle([sk]))
     mount(table)
-    // Every card slot (empty or filled) is one top-level wrapper `<group>` now (post-G.2 fix).
     expect(groups().length).toBe(4) // 2 sides * (standard + reinforcement)
   })
 
@@ -261,18 +209,24 @@ describe('CombatCardSlots — only card slots render (frontline/support ignored)
   })
 
   it('does not throw when skirmishes is shorter than the table rowCount (defensive)', () => {
-    const table = combatSlots({ rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } }, ROOMY)
+    const table = combatSlots(
+      { rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } },
+      ROOMY,
+    )
     useCombatStore.setState(battle([])) // zero skirmishes, but a 2-row table
     expect(() => mount(table)).not.toThrow()
   })
 })
 
 describe('CombatCardSlots — the full 3-state table, both sides, positioned from the real slot table', () => {
-  const table = combatSlots({ rowCount: 3, supportCounts: { viewer: [0, 0, 0], opponent: [0, 0, 0] } }, ROOMY)
+  const table = combatSlots(
+    { rowCount: 3, supportCounts: { viewer: [0, 0, 0], opponent: [0, 0, 0] } },
+    ROOMY,
+  )
   const skirmishes: CombatSkirmish[] = [
     {
-      // Row 0: opponent both null/not-faceUp -> 'empty' twice (Iteration 8 defect fix: this
-      // CombatState is the prototype's complete, client-local state — COMBAT_HOTSEAT === true, so
+      // Row 0: opponent both null/not-faceUp -> 'empty' twice ( defect fix: this CombatState is
+      // the prototype's complete, client-local state — COMBAT_HOTSEAT === true, so
       // CombatCardSlots derives redactable=false, and a null id is unambiguous on EITHER side).
       // Viewer: standard faceUp, reinforcement empty.
       attackerUnit: 'o-u0',
@@ -305,13 +259,16 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
   beforeEach(() => {
     useCombatStore.setState(battle(skirmishes))
     useGameStore.setState({
-      players: [player('p-attacker', '/assets/heroes/aldaris.png', 1), player('p-defender', '/assets/heroes/arcturusmengsk.png', 0)],
+      players: [
+        player('p-attacker', '/assets/heroes/aldaris.png', 1),
+        player('p-defender', '/assets/heroes/arcturusmengsk.png', 0),
+      ],
     })
   })
 
   it('renders 5 face-up-or-back cards and 7 empty outlines — matching the fixture exactly, and every card slot is exactly one top-level wrapper group', () => {
     mount(table)
-    expect(groups().length).toBe(12) // post-G.2 fix: filled AND empty are top-level wrapper groups now
+    expect(groups().length).toBe(12)
     expect(groups().filter(isFilledCard)).toHaveLength(5)
     expect(groups().filter(isEmptyOutline)).toHaveLength(7)
     expect(lineSegs().length).toBe(7) // still findable, just one level deeper than before
@@ -328,15 +285,13 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
       slotFor(table, 2, 'opponent', 'reinforcementCard'),
       slotFor(table, 2, 'viewer', 'reinforcementCard'),
     ]
-    // Positions now live on the outline's OUTER wrapper `<group>` (post-G.2 fix) — the
-    // `<lineSegments>` itself no longer carries one, mirroring how a filled slot's `<CardMarker>`
-    // inner group never carried one either.
     const renderedPositions = groups()
       .filter(isEmptyOutline)
       .map((el) => floats(el.getAttribute('position')))
     for (const slot of expectedEmpty) {
       const match = renderedPositions.find(
-        ([x, , z]) => Math.abs(x - slot.position[0]) < 1e-6 && Math.abs(z - slot.position[2]) < 1e-6,
+        ([x, , z]) =>
+          Math.abs(x - slot.position[0]) < 1e-6 && Math.abs(z - slot.position[2]) < 1e-6,
       )
       expect(match, `no outline found at slot ${slot.id}'s position`).toBeDefined()
     }
@@ -368,7 +323,10 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
 
   it('a wider table (more supporters) moves the SAME logical card slot outward — proving positions track the table, not a fixed literal', () => {
     const narrow = table
-    const wide = combatSlots({ rowCount: 3, supportCounts: { viewer: [0, 3, 0], opponent: [0, 0, 0] } }, ROOMY)
+    const wide = combatSlots(
+      { rowCount: 3, supportCounts: { viewer: [0, 3, 0], opponent: [0, 0, 0] } },
+      ROOMY,
+    )
     const narrowSlot = slotFor(narrow, 0, 'viewer', 'standardCard')
     const wideSlot = slotFor(wide, 0, 'viewer', 'standardCard')
     expect(wideSlot.position[0]).toBeGreaterThan(narrowSlot.position[0])
@@ -383,8 +341,6 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
 
   it('the two sides carry OPPOSITE in-plane rotations, derived from sideSign (doc 10 §2.3, item 3, H8)', () => {
     mount(table)
-    // Row 0 viewer standard (face-up) and row 1 opponent standard (revealed face-up) — one of each
-    // side, both rendering through the outer H8 wrapper.
     const viewerSlot = slotFor(table, 0, 'viewer', 'standardCard')
     const opponentSlot = slotFor(table, 1, 'opponent', 'standardCard')
     const byXZ = (x0: number, z0: number) =>
@@ -400,19 +356,13 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
     const viewerRotation = floats(viewerGroup!.getAttribute('rotation'))
     const opponentRotation = floats(opponentGroup!.getAttribute('rotation'))
 
-    // Pinned concrete values (this file's header CORRECTION explains the sign — flipped once more,
-    // deliberately, by the "all cards need to be rotated 180 degrees" defect fix; the maintainer's
-    // live observation of the rendered (upside-down) result is what settled it, not a geometry-only
-    // derivation).
+    // Pinned concrete values.
     expect(cardSpin('viewer')).toBeCloseTo(Math.PI / 2)
     expect(cardSpin('opponent')).toBeCloseTo(-Math.PI / 2)
     // Derived from sideSign, so a handedness flip anywhere else flips this too.
     expect(cardSpin('viewer')).toBeCloseTo(sideSign('viewer') * (Math.PI / 2))
     expect(cardSpin('opponent')).toBeCloseTo(sideSign('opponent') * (Math.PI / 2))
 
-    // The rendered wrapper's rotation is [0, cardSpin(side), 0] — and rotation[0] is 0, the H8
-    // regression guard: a naive `rotationY` pass-through would leave CardMarker's OWN
-    // `[-Math.PI/2, θ, 0]` on this same top-level group, mirroring instead of spinning.
     expect(viewerRotation[0]).toBe(0)
     expect(viewerRotation[1]).toBeCloseTo(cardSpin('viewer'))
     expect(viewerRotation[2]).toBe(0)
@@ -420,7 +370,6 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
     expect(opponentRotation[1]).toBeCloseTo(cardSpin('opponent'))
     expect(opponentRotation[2]).toBe(0)
 
-    // Opposite, not equal — this is the item-3 behaviour change from C.2's "same rotation" pose.
     expect(viewerRotation[1]).not.toBeCloseTo(opponentRotation[1])
     expect(viewerRotation[1]).toBeCloseTo(-opponentRotation[1])
 
@@ -493,23 +442,26 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
 
     const cardGroup = groups().find((el) => {
       const [x, , z] = floats(el.getAttribute('position'))
-      return Math.abs(x - viewerSlot.position[0]) < 1e-6 && Math.abs(z - viewerSlot.position[2]) < 1e-6
+      return (
+        Math.abs(x - viewerSlot.position[0]) < 1e-6 && Math.abs(z - viewerSlot.position[2]) < 1e-6
+      )
     })
     expect(cardGroup).toBeDefined()
     const [, cardY] = floats(cardGroup!.getAttribute('position'))
     expect(cardY).toBeGreaterThan(0)
     expect(cardY).toBeCloseTo(CARD_PLANE_LIFT)
 
-    // Same slot, empty this time (a different row's viewer reinforcement is null in this fixture) —
-    // confirms the outline uses the SAME lift constant, so it can never drift from the filled card.
-    // The position now lives on the outline's own OUTER wrapper `<group>` (post-G.2 fix), not on the
-    // `<lineSegments>` it contains — the same place the filled card's position lives.
+    // Same slot, empty this time (a different row's viewer reinforcement is null in this
+    // fixture) — confirms the outline uses the SAME lift constant, so it can never drift from
+    // the filled card.
     const emptySlot = slotFor(table, 0, 'viewer', 'reinforcementCard')
     const outline = groups()
       .filter(isEmptyOutline)
       .find((el) => {
         const [x, , z] = floats(el.getAttribute('position'))
-        return Math.abs(x - emptySlot.position[0]) < 1e-6 && Math.abs(z - emptySlot.position[2]) < 1e-6
+        return (
+          Math.abs(x - emptySlot.position[0]) < 1e-6 && Math.abs(z - emptySlot.position[2]) < 1e-6
+        )
       })
     expect(outline).toBeDefined()
     const [, outlineY] = floats(outline!.getAttribute('position'))
@@ -570,7 +522,9 @@ describe('CombatCardSlots — item 4 trigger half: hover/click drive combatCardP
     mount(table)
 
     const opponentBack = wrapperAt('opponent', 'standardCard')
-    expect(() => opponentBack.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))).not.toThrow()
+    expect(() =>
+      opponentBack.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })),
+    ).not.toThrow()
     expect(useCombatCardPreviewStore.getState().hovered.opponent).toBeNull()
     expect(useCombatCardPreviewStore.getState().locked.opponent).toBeNull()
   })
@@ -594,8 +548,6 @@ describe('CombatCardSlots — item 4 trigger half: hover/click drive combatCardP
     expect(useCombatCardPreviewStore.getState().locked.viewer).toBe(CARD_V0)
     expect(useCombatCardPreviewStore.getState().locked.opponent).toBe(CARD_O1)
 
-    // Clicking the same viewer card again clears just that side (toggle semantics, G.5's own
-    // contract) — the opponent's lock is untouched.
     viewerCard.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(useCombatCardPreviewStore.getState().locked.viewer).toBeNull()
     expect(useCombatCardPreviewStore.getState().locked.opponent).toBe(CARD_O1)
@@ -603,7 +555,10 @@ describe('CombatCardSlots — item 4 trigger half: hover/click drive combatCardP
 })
 
 describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', () => {
-  const table = combatSlots({ rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } }, ROOMY)
+  const table = combatSlots(
+    { rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } },
+    ROOMY,
+  )
 
   /** `own`'s placed, own, non-deck standard card at row 0 — the one fixture every sub-test below
    *  starts from, varied by `overrides`. */
@@ -617,7 +572,11 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
     }
   }
 
-  function wrapperFor(side: 'viewer' | 'opponent', row: number, kind: 'standardCard' | 'reinforcementCard'): Element {
+  function wrapperFor(
+    side: 'viewer' | 'opponent',
+    row: number,
+    kind: 'standardCard' | 'reinforcementCard',
+  ): Element {
     const slot = slotFor(table, row, side, kind)
     const found = groups().find((el) => {
       const [x, , z] = floats(el.getAttribute('position'))
@@ -627,7 +586,7 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
     return found
   }
 
-  it('mock mode: PLACE_COMBAT_CARDS, awaiting the viewer\'s own battle side — the viewer\'s own placed card is draggable, and pointerdown starts a slot-origin drag with the exact card/row/slot', () => {
+  it("mock mode: PLACE_COMBAT_CARDS, awaiting the viewer's own battle side — the viewer's own placed card is draggable, and pointerdown starts a slot-origin drag with the exact card/row/slot", () => {
     useCombatStore.setState(
       battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }), // viewer === defender by default
     )
@@ -635,7 +594,9 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
     mount(table, startDrag)
 
     act(() => {
-      wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      wrapperFor('viewer', 0, 'standardCard').dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true }),
+      )
     })
     expect(startDrag).toHaveBeenCalledTimes(1)
     const [payload] = startDrag.mock.calls[0] as [unknown]
@@ -646,7 +607,7 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
     })
   })
 
-  it('mock mode: the SAME card is not draggable once it is NOT the viewer\'s turn (canAct false)', () => {
+  it("mock mode: the SAME card is not draggable once it is NOT the viewer's turn (canAct false)", () => {
     useCombatStore.setState(
       battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'ATTACKER' }), // viewer is defender: not awaiting
     )
@@ -654,7 +615,9 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
     mount(table, startDrag)
 
     act(() => {
-      wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      wrapperFor('viewer', 0, 'standardCard').dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true }),
+      )
     })
     expect(startDrag).not.toHaveBeenCalled()
   })
@@ -666,18 +629,14 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
     const startDrag = vi.fn()
     mount(table, startDrag)
 
-    // Sanity: the card still RENDERS — a slot is drawn here, this test is about draggability only.
-    //
-    // [Card-flip task] The old wording was "still RENDERS face-up (combatCardFace doesn't gate on
-    // step at all)", which was never actually being asserted (a card BACK is a filled card too, so
-    // `isFilledCard` could not tell the two apart) and is no longer true: at RESOLVE_SKIRMISHES the
-    // viewer's placement window is closed, so their own committed card is now deliberately face-DOWN
-    // until the row reveals. That flip is pinned by texture, from both directions, in this file's
-    // `concealOwn` block below; here it stays out of the way of the draggability question.
+    // Sanity: the card still RENDERS — a slot is drawn here, this test is about draggability
+    // only.
     expect(groups().filter(isFilledCard).length).toBeGreaterThan(0)
 
     act(() => {
-      wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      wrapperFor('viewer', 0, 'standardCard').dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true }),
+      )
     })
     expect(startDrag).not.toHaveBeenCalled()
   })
@@ -693,12 +652,14 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
     mount(table, startDrag)
 
     act(() => {
-      wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      wrapperFor('viewer', 0, 'standardCard').dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true }),
+      )
     })
     expect(startDrag).not.toHaveBeenCalled()
   })
 
-  it('the OPPONENT\'s own placed, face-up card (visible under COMBAT_HOTSEAT/mock) is never draggable — only the viewer\'s own cards', () => {
+  it("the OPPONENT's own placed, face-up card (visible under COMBAT_HOTSEAT/mock) is never draggable — only the viewer's own cards", () => {
     const sk: CombatSkirmish = {
       attackerUnit: 'o-u0',
       defenderUnit: 'v-u0',
@@ -711,27 +672,39 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
     mount(table, startDrag)
 
     act(() => {
-      wrapperFor('opponent', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      wrapperFor('opponent', 0, 'standardCard').dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true }),
+      )
     })
     expect(startDrag).not.toHaveBeenCalled()
   })
 
-  it('a spectator can drag nothing, even their own screen-right side\'s visible card', () => {
+  it("a spectator can drag nothing, even their own screen-right side's visible card", () => {
     useCombatStore.setState(
-      battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER', viewer: 'p-spectator' }),
+      battle([ownPlacedSkirmish()], {
+        step: 'PLACE_COMBAT_CARDS',
+        awaiting: 'DEFENDER',
+        viewer: 'p-spectator',
+      }),
     )
     const startDrag = vi.fn()
     mount(table, startDrag)
 
     act(() => {
-      wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      wrapperFor('viewer', 0, 'standardCard').dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true }),
+      )
     })
     expect(startDrag).not.toHaveBeenCalled()
   })
 
-  it('a RESOLVED row\'s slot renders no card at all (no reveal seeded) — nothing there to press', () => {
+  it("a RESOLVED row's slot renders no card at all (no reveal seeded) — nothing there to press", () => {
     useCombatStore.setState(
-      battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER', resolvedRows: [0] }),
+      battle([ownPlacedSkirmish()], {
+        step: 'PLACE_COMBAT_CARDS',
+        awaiting: 'DEFENDER',
+        resolvedRows: [0],
+      }),
     )
     const startDrag = vi.fn()
     mount(table, startDrag)
@@ -739,13 +712,15 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
     expect(startDrag).not.toHaveBeenCalled()
   })
 
-  describe('live mode: draggability is gated on `legal`\'s own UnplaceCombatCard, never a step check', () => {
+  describe("live mode: draggability is gated on `legal`'s own UnplaceCombatCard, never a step check", () => {
     beforeEach(() => {
       useConsoleStore.setState({ activeSeat: 'p-defender', mapLive: true, eventTail: [] })
     })
 
     it('legal offers UnplaceCombatCard for exactly this row/slot — draggable, and the drag carries the right payload', () => {
-      useCombatStore.setState(battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+      useCombatStore.setState(
+        battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }),
+      )
       useLiveStore.setState({
         legal: [{ '@type': 'UnplaceCombatCard', skirmishIndex: 0, slot: 'STANDARD' } as never],
       })
@@ -753,7 +728,9 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
       mount(table, startDrag)
 
       act(() => {
-        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(
+          new PointerEvent('pointerdown', { bubbles: true }),
+        )
       })
       expect(startDrag).toHaveBeenCalledTimes(1)
       const [payload] = startDrag.mock.calls[0] as [unknown]
@@ -765,7 +742,9 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
     })
 
     it('legal is non-empty but names a DIFFERENT row/slot — not draggable', () => {
-      useCombatStore.setState(battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+      useCombatStore.setState(
+        battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }),
+      )
       useLiveStore.setState({
         legal: [{ '@type': 'UnplaceCombatCard', skirmishIndex: 1, slot: 'STANDARD' } as never],
       })
@@ -773,31 +752,41 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
       mount(table, startDrag)
 
       act(() => {
-        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(
+          new PointerEvent('pointerdown', { bubbles: true }),
+        )
       })
       expect(startDrag).not.toHaveBeenCalled()
     })
 
     it('legal is null (never fetched) — not draggable, no throw', () => {
-      useCombatStore.setState(battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+      useCombatStore.setState(
+        battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }),
+      )
       useLiveStore.setState({ legal: null })
       const startDrag = vi.fn()
       expect(() => mount(table, startDrag)).not.toThrow()
 
       act(() => {
-        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(
+          new PointerEvent('pointerdown', { bubbles: true }),
+        )
       })
       expect(startDrag).not.toHaveBeenCalled()
     })
 
     it('legal is EMPTY (fetched, nothing legal) — not draggable', () => {
-      useCombatStore.setState(battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+      useCombatStore.setState(
+        battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }),
+      )
       useLiveStore.setState({ legal: [] })
       const startDrag = vi.fn()
       mount(table, startDrag)
 
       act(() => {
-        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(
+          new PointerEvent('pointerdown', { bubbles: true }),
+        )
       })
       expect(startDrag).not.toHaveBeenCalled()
     })
@@ -805,7 +794,9 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
 
   describe('the drag press and the preview click coexist without interfering', () => {
     it('a pointerdown (drag start) does not lock the preview — the two are independent DOM event types', () => {
-      useCombatStore.setState(battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+      useCombatStore.setState(
+        battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }),
+      )
       useCombatCardPreviewStore.setState({
         hovered: { viewer: null, opponent: null },
         locked: { viewer: null, opponent: null },
@@ -814,14 +805,18 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
       mount(table, startDrag)
 
       act(() => {
-        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(
+          new PointerEvent('pointerdown', { bubbles: true }),
+        )
       })
       expect(startDrag).toHaveBeenCalledTimes(1)
       expect(useCombatCardPreviewStore.getState().locked.viewer).toBeNull()
     })
 
     it('a plain click (no pointerdown) still locks the preview, and never starts a drag', () => {
-      useCombatStore.setState(battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+      useCombatStore.setState(
+        battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }),
+      )
       useCombatCardPreviewStore.setState({
         hovered: { viewer: null, opponent: null },
         locked: { viewer: null, opponent: null },
@@ -830,7 +825,9 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
       mount(table, startDrag)
 
       act(() => {
-        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(
+          new MouseEvent('click', { bubbles: true }),
+        )
       })
       expect(useCombatCardPreviewStore.getState().locked.viewer).toBe(CARD_V0)
       expect(startDrag).not.toHaveBeenCalled()
@@ -839,11 +836,9 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
 })
 
 describe("CombatCardSlots — ⭐ THE HONESTY RULE's premise, end to end (doc 05 §3, doc 01 §5; Iteration 8 defect fix)", () => {
-  // `CombatCardSlots` derives `redactable = !COMBAT_HOTSEAT` (combatCardFace.ts's header
-  // CORRECTION), and `COMBAT_HOTSEAT` is `true` in this prototype — so every fixture below runs
-  // through the NON-redactable regime, exactly as the running app does. The `redactable = true`
-  // regime (a real, wire-sourced frame) is exercised directly against the pure `combatCardFace()`
-  // in `combatCardFace.test.ts`, which is where part two's contract is pinned.
+  // `CombatCardSlots` derives `redactable = !COMBAT_HOTSEAT`, and `COMBAT_HOTSEAT` is `true` in
+  // this prototype — so every fixture below runs through the NON-redactable regime, exactly as
+  // the running app does.
 
   function opponentUnplacedFixture(faceUp: boolean): CombatSkirmish {
     return {
@@ -866,9 +861,12 @@ describe("CombatCardSlots — ⭐ THE HONESTY RULE's premise, end to end (doc 05
   }
 
   it.each([false, true])(
-    "an opponent slot with standard===null renders an EMPTY OUTLINE, not a card back — the defect fix itself (faceUp=%s)",
+    'an opponent slot with standard===null renders an EMPTY OUTLINE, not a card back — the defect fix itself (faceUp=%s)',
     (faceUp) => {
-      const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
+      const table = combatSlots(
+        { rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } },
+        ROOMY,
+      )
       useCombatStore.setState(battle([opponentUnplacedFixture(faceUp)]))
       useGameStore.setState({ players: [player('p-attacker', '/assets/heroes/aldaris.png', 1)] })
       mount(table)
@@ -914,7 +912,7 @@ describe("CombatCardSlots — ⭐ THE HONESTY RULE's premise, end to end (doc 05
     expect(filledXs).toContain(opponentReinforcement.position[0])
   })
 
-  it('the two opponent backs load the OPPONENT\'s own leader art (state/cardBackArt.ts), not the shared generic fallback', () => {
+  it("the two opponent backs load the OPPONENT's own leader art (state/cardBackArt.ts), not the shared generic fallback", () => {
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
     useCombatStore.setState(battle([opponentHiddenFixture()]))
     useGameStore.setState({ players: [player('p-attacker', '/assets/heroes/aldaris.png', 1)] })
@@ -965,26 +963,10 @@ describe("CombatCardSlots — ⭐ THE HONESTY RULE's premise, end to end (doc 05
 })
 
 describe('CombatCardSlots — ⭐⭐ spectator, end to end (maintainer requirement: non-participants see only backs)', () => {
-  // A spectator is a viewer who is neither attacker nor defender. `viewerBattleSide` returns `null`
-  // for them, and `sideOfUnit`/`playerIdForSide` default them to seeing the ATTACKER on the right
-  // (README D3's spectator rule) — so the screen's 'viewer' (right) slots here show the ATTACKER's
-  // placements, and are NOT the spectator's own. `combatCardFace.test.ts`'s own spectator block
-  // already proves the pure `own=false` decision for BOTH `redactable` regimes exhaustively; this
-  // block proves the WIRING through the real component — that `<CombatCardSlots>` actually computes
-  // `own = false` on the right side for a spectator (`viewerBattleSide(state) !== null` is the
-  // gate), not merely that the pure function is correct in isolation.
-  //
-  // `CombatCardSlots` derives `redactable = !COMBAT_HOTSEAT`, and `COMBAT_HOTSEAT` is still `true`
-  // in the running prototype (X.1, not this task, flips it in part two) — so every test below runs
-  // through the SAME non-redactable regime the existing honesty-rule describe block above already
-  // established for participants. The null-id case is therefore identical for `own=true` and
-  // `own=false` in this regime (both read 'empty', see `combatCardFace.ts`'s header) and cannot
-  // demonstrate the fix on its own; the RESOLVED-id, faceUp=false case can, and does: the pre-fix
-  // code's `side === 'viewer'` branch rendered a resolved id as `'faceUp'` UNCONDITIONALLY,
-  // regardless of `faceUp` — a real leak, reachable today, that would have shown a spectator the
-  // attacker's un-forced-face-up card art on the right side. The fix's `own = false` branch is
-  // regime-aware and correctly renders `'back'` there instead, exactly like a participant's opponent
-  // side already does.
+  // A spectator is a viewer who is neither attacker nor defender. `viewerBattleSide` returns
+  // `null` for them, and `sideOfUnit`/`playerIdForSide` default them to seeing the ATTACKER on
+  // the right — so the screen's 'viewer' (right) slots here show the ATTACKER's placements, and
+  // are NOT the spectator's own.
 
   function spectatorBattle(skirmishes: CombatSkirmish[]): CombatState {
     return {
@@ -1008,7 +990,10 @@ describe('CombatCardSlots — ⭐⭐ spectator, end to end (maintainer requireme
     }
     useCombatStore.setState(spectatorBattle([sk]))
     useGameStore.setState({
-      players: [player('p-attacker', '/assets/heroes/aldaris.png', 1), player('p-defender', '/assets/heroes/arcturusmengsk.png', 0)],
+      players: [
+        player('p-attacker', '/assets/heroes/aldaris.png', 1),
+        player('p-defender', '/assets/heroes/arcturusmengsk.png', 0),
+      ],
     })
     const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
     mount(table)
@@ -1038,7 +1023,10 @@ describe('CombatCardSlots — ⭐⭐ spectator, end to end (maintainer requireme
     }
     useCombatStore.setState(spectatorBattle([sk]))
     useGameStore.setState({
-      players: [player('p-attacker', '/assets/heroes/aldaris.png', 1), player('p-defender', '/assets/heroes/arcturusmengsk.png', 0)],
+      players: [
+        player('p-attacker', '/assets/heroes/aldaris.png', 1),
+        player('p-defender', '/assets/heroes/arcturusmengsk.png', 0),
+      ],
     })
     const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
     mount(table)
@@ -1099,7 +1087,9 @@ describe('CombatCardSlots — face-up art resolution (doc 05 §3)', () => {
       defenderCards: placement({ standard: CARD_V0, faceUp: true }),
     }
     useCombatStore.setState(battle([sk]))
-    useGameStore.setState({ players: [player('p-defender', '/assets/heroes/arcturusmengsk.png', 0)] })
+    useGameStore.setState({
+      players: [player('p-defender', '/assets/heroes/arcturusmengsk.png', 0)],
+    })
     const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
 
     mount(table)
@@ -1132,16 +1122,7 @@ describe('CombatCardSlots — face-up art resolution (doc 05 §3)', () => {
 })
 
 describe('CombatCardSlots — an empty outline and a filled card are PROVABLY COINCIDENT (post-G.2 live-review fix)', () => {
-  // Regression coverage for TWO defects, found in two different ways:
-  //  - C.2's live smoke run: a placed card ignored `slot.half`/`CARD_W` entirely, sizing itself from
-  //    `CardMarker`'s own private `CARD_MARKER_WIDTH`, while `EmptyCardOutline` sized itself correctly
-  //    — an empty and a filled slot in the same column rendered at different SIZES. Fixed by G.2
-  //    (`width` prop), and this block used to test only that.
-  //  - The maintainer, looking at the running app, post-G.2: "the card slots for friendly combat
-  //    cards are still vertical" — G.2 rotated the filled card but never rotated `EmptyCardOutline`,
-  //    so the two now had the same SIZE but different ORIENTATION. This block is strengthened to
-  //    prove position, rotation AND size all agree — not size alone, which is exactly the gap that
-  //    let the second defect ship past the first fix's own test.
+  // Regression coverage for TWO defects, found in two different ways.
 
   it('an empty outline and a filled card at the SAME slot render the SAME position, rotation and width', () => {
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
@@ -1179,7 +1160,9 @@ describe('CombatCardSlots — an empty outline and a filled card are PROVABLY CO
       defenderCards: placement({ standard: CARD_V0, faceUp: true }),
     }
     useCombatStore.setState(battle([filledSk]))
-    useGameStore.setState({ players: [player('p-defender', '/assets/heroes/arcturusmengsk.png', 0)] })
+    useGameStore.setState({
+      players: [player('p-defender', '/assets/heroes/arcturusmengsk.png', 0)],
+    })
     mount(table)
     const filledGroup = findGroupAt(slot.position)
     expect(filledGroup, 'no wrapper found at the filled slot').toBeDefined()
@@ -1191,8 +1174,7 @@ describe('CombatCardSlots — an empty outline and a filled card are PROVABLY CO
     expect(filledPosition[0]).toBeCloseTo(emptyPosition[0])
     expect(filledPosition[1]).toBeCloseTo(emptyPosition[1])
     expect(filledPosition[2]).toBeCloseTo(emptyPosition[2])
-    // SAME orientation — both derive `cardSpin(slot.side)`, never re-derived independently. This is
-    // exactly the assertion G.2's own "same size" test never made, which is the gap that shipped.
+    // SAME orientation — both derive `cardSpin(slot.side)`, never re-derived independently.
     expect(filledRotation[1]).toBeCloseTo(emptyRotation[1])
     expect(filledRotation[1]).toBeCloseTo(cardSpin('viewer'))
 
@@ -1217,17 +1199,16 @@ describe('CombatCardSlots — an empty outline and a filled card are PROVABLY CO
     }
     useCombatStore.setState(battle([sk]))
     useGameStore.setState({
-      players: [player('p-attacker', '/assets/heroes/aldaris.png', 1), player('p-defender', '/assets/heroes/arcturusmengsk.png', 0)],
+      players: [
+        player('p-attacker', '/assets/heroes/aldaris.png', 1),
+        player('p-defender', '/assets/heroes/arcturusmengsk.png', 0),
+      ],
     })
     mount(table)
 
     const planeWidths = Array.from(container.querySelectorAll('planegeometry')).map(
       (el) => floats(el.getAttribute('args'))[0],
     )
-    // All four card slots (opponent standard/reinforcement, viewer standard/reinforcement) share the
-    // same `CARD_LOCAL_HALF`-derived footprint width regardless of side or face state — `slot.half[0]`
-    // is NOT this value any more (it is the POST-rotation world extent, which differs by side... no,
-    // by axis — see `combatSceneLayout.ts`'s CORRECTION on `cardHalf`).
     expect(planeWidths.length).toBe(4)
     const expectedWidth = CARD_LOCAL_HALF[0] * 2
     for (const w of planeWidths) {
@@ -1235,7 +1216,7 @@ describe('CombatCardSlots — an empty outline and a filled card are PROVABLY CO
     }
   })
 
-  it('the rendered filled-card width, doubled onto the OTHER axis, equals the slot table\'s own post-rotation footprint (cross-check against combatSceneLayout.ts)', () => {
+  it("the rendered filled-card width, doubled onto the OTHER axis, equals the slot table's own post-rotation footprint (cross-check against combatSceneLayout.ts)", () => {
     // `CARD_LOCAL_HALF` (combatCardGeometry.ts) and `cardHalf` (combatSceneLayout.ts, private) are
     // independently declared in two frozen-vs-owned files; this proves they cannot drift apart: the
     // LOCAL half-extents, swapped, must equal the real slot table's WORLD half-extents exactly.
@@ -1259,7 +1240,10 @@ describe('CombatCardSlots — ⭐ B.6: redactable is sourced from useIsLiveMode(
     defenderCards: placement(), // viewer (own): both null
   }
 
-  function wrapperAt(side: 'viewer' | 'opponent', kind: 'standardCard' | 'reinforcementCard'): Element {
+  function wrapperAt(
+    side: 'viewer' | 'opponent',
+    kind: 'standardCard' | 'reinforcementCard',
+  ): Element {
     const slot = slotFor(table, 0, side, kind)
     const found = groups().find((el) => {
       const [x, , z] = floats(el.getAttribute('position'))
@@ -1286,9 +1270,9 @@ describe('CombatCardSlots — ⭐ B.6: redactable is sourced from useIsLiveMode(
     expect(isFilledCard(wrapper)).toBe(false)
   })
 
-  // [This task] `standardCardPlacedEvent`/`tail`/`seedLiveTail` are declared further down this file
-  // (hoisted `function` declarations, callable here) — see `standardCardPlacedEvent`'s own doc
-  // comment for the wire evidence this fixture is built from.
+  // `standardCardPlacedEvent`/`tail`/`seedLiveTail` are declared further down this file (hoisted
+  // `function` declarations, callable here) — see `standardCardPlacedEvent`'s own doc comment
+  // for the wire evidence this fixture is built from.
 
   it("⭐ live mode, NOTHING placed yet (empty event log): the opponent null standard renders an EMPTY outline — the maintainer's reported defect ('the left player's cards appear always placed'), fixed", () => {
     useConsoleStore.setState({ activeSeat: 'p-defender', mapLive: true, eventTail: [] })
@@ -1341,16 +1325,10 @@ describe('CombatCardSlots — ⭐ B.6: redactable is sourced from useIsLiveMode(
 })
 
 describe("CombatCardSlots — ⭐⭐⭐ [this task] the maintainer's report, reproduced and fixed: the answer no longer depends on `step` at all", () => {
-  // The maintainer: *"For some reason, the cards of the left player appear always placed."* The
-  // fixture bug that made this ALWAYS true was `redactable === true` unconditionally rendering
-  // 'back' for every null opponent slot, at every step, from the moment the battle opened
-  // (`EMPTY_COMBAT_STATE.step === 'ESTABLISH_SKIRMISHES'`, `combatStore.ts:110`) — long before
-  // `PLACE_COMBAT_CARDS` even runs. An earlier hypothesis this task considered (and discarded) was
-  // that the fix should be STEP-aware — "no back before PLACE_COMBAT_CARDS." The maintainer
-  // corrected that premise too: placement visibility has nothing to do with which step the battle is
-  // in, only with whether the event log has recorded a placement. These tests prove the fix is
-  // correctly step-INDEPENDENT: the same (nothing-placed ⇒ empty, something-placed ⇒ back) answer
-  // holds at every step the viewport builds, including `PLACE_COMBAT_CARDS` itself.
+  // The fixture bug that made this ALWAYS true was `redactable === true` unconditionally
+  // rendering 'back' for every null opponent slot, at every step, from the moment the battle
+  // opened (`EMPTY_COMBAT_STATE.step === 'ESTABLISH_SKIRMISHES'`, `combatStore.ts:110`) — long
+  // before `PLACE_COMBAT_CARDS` even runs.
   const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
   const sk: CombatSkirmish = {
     attackerUnit: 'o-u0',
@@ -1369,7 +1347,10 @@ describe("CombatCardSlots — ⭐⭐⭐ [this task] the maintainer's report, rep
     })
   })
 
-  function wrapperAt(side: 'viewer' | 'opponent', kind: 'standardCard' | 'reinforcementCard'): Element {
+  function wrapperAt(
+    side: 'viewer' | 'opponent',
+    kind: 'standardCard' | 'reinforcementCard',
+  ): Element {
     const slot = slotFor(table, 0, side, kind)
     const found = groups().find((el) => {
       const [x, , z] = floats(el.getAttribute('position'))
@@ -1399,7 +1380,12 @@ describe("CombatCardSlots — ⭐⭐⭐ [this task] the maintainer's report, rep
     },
   )
 
-  it.each(['ESTABLISH_SKIRMISHES', 'ASSIGN_SUPPORT', 'PLACE_COMBAT_CARDS', 'RESOLVE_SKIRMISHES'] as const)(
+  it.each([
+    'ESTABLISH_SKIRMISHES',
+    'ASSIGN_SUPPORT',
+    'PLACE_COMBAT_CARDS',
+    'RESOLVE_SKIRMISHES',
+  ] as const)(
     'live mode, the log CONFIRMS a placement, step=%s: the opponent slot still renders a BACK — the honesty rule holds at every step too',
     (step) => {
       useCombatStore.setState(battle([sk], { step }))
@@ -1413,7 +1399,10 @@ describe("CombatCardSlots — ⭐⭐⭐ [this task] the maintainer's report, rep
 })
 
 describe('CombatCardSlots — ⭐ B.6: a row in resolvedRows renders no card slot of either kind, on either side (doc 02 §4.7)', () => {
-  const table = combatSlots({ rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } }, ROOMY)
+  const table = combatSlots(
+    { rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } },
+    ROOMY,
+  )
   const skirmishes: CombatSkirmish[] = [
     {
       // Row 0: fully placed and face-up on both sides — resolving it must still hide everything.
@@ -1439,7 +1428,7 @@ describe('CombatCardSlots — ⭐ B.6: a row in resolvedRows renders no card slo
     )
   }
 
-  it('row 0 resolved: renders zero slots at any of row 0\'s four positions, and the normal 4 for row 1', () => {
+  it("row 0 resolved: renders zero slots at any of row 0's four positions, and the normal 4 for row 1", () => {
     useCombatStore.setState(battle(skirmishes, { resolvedRows: [0] }))
     useGameStore.setState({
       players: [
@@ -1457,7 +1446,8 @@ describe('CombatCardSlots — ⭐ B.6: a row in resolvedRows renders no card slo
     const renderedPositions = groups().map((el) => floats(el.getAttribute('position')))
     for (const slot of row0Positions()) {
       const match = renderedPositions.find(
-        ([x, , z]) => Math.abs(x - slot.position[0]) < 1e-6 && Math.abs(z - slot.position[2]) < 1e-6,
+        ([x, , z]) =>
+          Math.abs(x - slot.position[0]) < 1e-6 && Math.abs(z - slot.position[2]) < 1e-6,
       )
       expect(
         match,
@@ -1477,7 +1467,8 @@ describe('CombatCardSlots — ⭐ B.6: a row in resolvedRows renders no card slo
     const renderedPositions = groups().map((el) => floats(el.getAttribute('position')))
     for (const slot of row0Positions()) {
       const match = renderedPositions.find(
-        ([x, , z]) => Math.abs(x - slot.position[0]) < 1e-6 && Math.abs(z - slot.position[2]) < 1e-6,
+        ([x, , z]) =>
+          Math.abs(x - slot.position[0]) < 1e-6 && Math.abs(z - slot.position[2]) < 1e-6,
       )
       expect(match, `row 0 slot ${slot.id} should render nothing even in live mode`).toBeUndefined()
     }
@@ -1495,26 +1486,12 @@ describe('CombatCardSlots — ⭐ B.6: a row in resolvedRows renders no card slo
   })
 })
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Iteration 10 — ⭐⭐ RESOLVED SKIRMISH CARDS STAY VISIBLE AND REVEALED
-//
-// Maintainer: *"When skirmishes are resolved, the cards just disappear — this is wrong, they should
-// stay and be revealed for all players."*
+// ⭐⭐ RESOLVED SKIRMISH CARDS STAY VISIBLE AND REVEALED
 //
 // This is NOT a UI bug, and these tests are shaped by why: `BattleApplier.applySkirmishResolved`
-// (`rulesEngine/.../BattleApplier.java:221-238`, esp. `:233`) installs `CardPlacement.empty()` on
+// (`rulesEngine/.../BattleApplier.java:221-238`, esp. `:233`) installs `CardPlacement.empty` on
 // BOTH sides, so the ids genuinely leave the game state and no `PlayerView` ever carries them
-// again. They survive only on the event stream, UNREDACTED for every viewer
-// (`EventRedactor.java:239-241`/`:267-273`). So every fixture below models a resolved row the way
-// the engine really leaves it — **cleared placements** — and supplies the ids through
-// `consoleStore.eventTail`, never through `CombatState`. A fixture that pre-filled the placements
-// would prove nothing, because that state cannot exist.
-//
-// `skirmishRevealLog.test.ts` proves the parser and the battle window in isolation (including that
-// the log feeds NOTHING but this renderer). This block proves the WIRING: that a resolved row
-// actually renders those cards, that a spectator gets them too, that an unresolved row is untouched,
-// and that a malformed payload renders nothing rather than a wrong card.
-// ─────────────────────────────────────────────────────────────────────────────
+// again.
 
 /** `RedactedEvent.SkirmishCardsRevealed.SideResult` as `OutboundJson` emits it — six keys, bare
  *  scalar `CardId`s, `reinforcement: null` for an empty `Optional` (a present key, never omitted). */
@@ -1547,19 +1524,28 @@ function revealedEvent(skirmishIndex: number, attacker: unknown, defender: unkno
   return { '@kind': 'SkirmishCardsRevealed', skirmishIndex, attacker, defender }
 }
 
-/** [This task] `StandardCardPlaced`/`ReinforcementCardPlaced`, exactly as `OutboundJson` emits them
- *  for a non-owning, non-faceUp viewer: `player`/`side`/`skirmishIndex`/`faceUp` all public, `card`
- *  blanked to `null` — see `combatCardFace.ts`'s header CORRECTION and `combatCardPlacementLog.ts`'s
- *  own header for the wire evidence this fixture is built from. */
 function standardCardPlacedEvent(skirmishIndex: number, side: 'ATTACKER' | 'DEFENDER') {
-  return { '@kind': 'StandardCardPlaced', player: 'p-x', side, skirmishIndex, card: null, faceUp: false }
+  return {
+    '@kind': 'StandardCardPlaced',
+    player: 'p-x',
+    side,
+    skirmishIndex,
+    card: null,
+    faceUp: false,
+  }
 }
 function reinforcementCardPlacedEvent(skirmishIndex: number, side: 'ATTACKER' | 'DEFENDER') {
-  return { '@kind': 'ReinforcementCardPlaced', player: 'p-x', side, skirmishIndex, card: null, faceUp: false }
+  return {
+    '@kind': 'ReinforcementCardPlaced',
+    player: 'p-x',
+    side,
+    skirmishIndex,
+    card: null,
+    faceUp: false,
+  }
 }
 
-/** Live mode + a seeded event tail. `activeSeat` non-null and `mapLive` make `isLiveMode()` true —
- *  the same two fields B.6's own describe block above flips. */
+/** Live mode + a seeded event tail. */
 function seedLiveTail(activeSeat: string, events: ReturnType<typeof tail>) {
   useConsoleStore.setState({
     activeSeat,
@@ -1580,7 +1566,7 @@ function resolvedSkirmish(attackerUnit: string, defenderUnit: string): CombatSki
   }
 }
 
-describe('CombatCardSlots — ⭐⭐ Iteration 10: a RESOLVED row shows both sides\' cards, revealed, from the event stream', () => {
+describe("CombatCardSlots — ⭐⭐ Iteration 10: a RESOLVED row shows both sides' cards, revealed, from the event stream", () => {
   const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
 
   beforeEach(() => {
@@ -1592,7 +1578,7 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: a RESOLVED row shows both sid
     })
   })
 
-  it('renders a card at all four of a resolved row\'s slots when both sides revealed a standard AND a reinforcement', () => {
+  it("renders a card at all four of a resolved row's slots when both sides revealed a standard AND a reinforcement", () => {
     // `battle()`'s default: viewer === DEFENDER, so the screen's right ('viewer') side is the
     // engine's defender and the left ('opponent') side is the attacker.
     useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [0] }))
@@ -1604,33 +1590,34 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: a RESOLVED row shows both sid
 
     mount(table)
 
-    // Four filled cards — where B.6 alone would have rendered zero.
     expect(groups()).toHaveLength(4)
     expect(groups().filter(isFilledCard)).toHaveLength(4)
     expect(groups().filter(isEmptyOutline)).toHaveLength(0)
 
     // Every one of them carries the REAL card art (revealed), never a card back.
     for (const id of [CARD_O1, CARD_O1R, CARD_V0, CARD_V2]) {
-      expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(id, 'x').art), `card ${id} art`).toBe(true)
+      expect(
+        loadSpy.mock.calls.some((c) => c[0] === cardDef(id, 'x').art),
+        `card ${id} art`,
+      ).toBe(true)
     }
     for (const heroArt of ['/assets/heroes/aldaris.png', '/assets/heroes/arcturusmengsk.png']) {
       expect(loadSpy.mock.calls.some((c) => c[0] === cardBackArtFromHeroArt(heroArt))).toBe(false)
     }
   })
 
-  it('puts each side\'s revealed cards on the right SCREEN side — the engine axis is bridged, not assumed', () => {
+  it("puts each side's revealed cards on the right SCREEN side — the engine axis is bridged, not assumed", () => {
     useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [0] }))
-    seedLiveTail(
-      'p-defender',
-      tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))),
-    )
+    seedLiveTail('p-defender', tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))))
     const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
 
     mount(table)
 
     const viewerStandard = slotFor(table, 0, 'viewer', 'standardCard')
     const opponentStandard = slotFor(table, 0, 'opponent', 'standardCard')
-    const filledXs = groups().filter(isFilledCard).map((el) => floats(el.getAttribute('position'))[0])
+    const filledXs = groups()
+      .filter(isFilledCard)
+      .map((el) => floats(el.getAttribute('position'))[0])
     expect(filledXs).toContain(viewerStandard.position[0])
     expect(filledXs).toContain(opponentStandard.position[0])
     // viewer === defender, so the DEFENDER's revealed standard (CARD_V0) is the one on the right.
@@ -1638,7 +1625,7 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: a RESOLVED row shows both sid
     expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_O1, 'x').art)).toBe(true)
   })
 
-  it('flips with the orientation: viewer === ATTACKER puts the ATTACKER\'s revealed cards on the right', () => {
+  it("flips with the orientation: viewer === ATTACKER puts the ATTACKER's revealed cards on the right", () => {
     useCombatStore.setState(
       battle([resolvedSkirmish('o-u0', 'v-u0')], { viewer: 'p-attacker', resolvedRows: [0] }),
     )
@@ -1674,55 +1661,69 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: a RESOLVED row shows both sid
     expect(xs).not.toContain(viewerReinforcement.position[0])
   })
 
-  it('⭐⭐ [this task] a REVEALED card DOES drive hover/click preview — reversed per the maintainer: ' +
-    '"resolved skirmish cards should still be hoverable/clickable"', () => {
-    useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [0] }))
-    seedLiveTail('p-defender', tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))))
-    mount(table)
+  it(
+    '⭐⭐ [this task] a REVEALED card DOES drive hover/click preview — reversed per the maintainer: ' +
+      '"resolved skirmish cards should still be hoverable/clickable"',
+    () => {
+      useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [0] }))
+      seedLiveTail('p-defender', tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))))
+      mount(table)
 
-    const viewerStandard = slotFor(table, 0, 'viewer', 'standardCard')
-    const viewerWrapper = groups().find((el) => {
-      const [x, , z] = floats(el.getAttribute('position'))
-      return Math.abs(x - viewerStandard.position[0]) < 1e-6 && Math.abs(z - viewerStandard.position[2]) < 1e-6
-    })
-    if (!viewerWrapper) throw new Error('test fixture bug: no wrapper at the revealed viewer standard slot')
+      const viewerStandard = slotFor(table, 0, 'viewer', 'standardCard')
+      const viewerWrapper = groups().find((el) => {
+        const [x, , z] = floats(el.getAttribute('position'))
+        return (
+          Math.abs(x - viewerStandard.position[0]) < 1e-6 &&
+          Math.abs(z - viewerStandard.position[2]) < 1e-6
+        )
+      })
+      if (!viewerWrapper)
+        throw new Error('test fixture bug: no wrapper at the revealed viewer standard slot')
 
-    act(() => {
-      viewerWrapper.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
-    })
-    // viewer === defender in this fixture, so the revealed defender standard (CARD_V0) is on screen right.
-    expect(useCombatCardPreviewStore.getState().hovered.viewer).toBe(CARD_V0)
+      act(() => {
+        viewerWrapper.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
+      })
+      // viewer === defender in this fixture, so the revealed defender standard (CARD_V0) is on screen right.
+      expect(useCombatCardPreviewStore.getState().hovered.viewer).toBe(CARD_V0)
 
-    act(() => {
-      viewerWrapper.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }))
-    })
-    expect(useCombatCardPreviewStore.getState().hovered.viewer).toBeNull()
+      act(() => {
+        viewerWrapper.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }))
+      })
+      expect(useCombatCardPreviewStore.getState().hovered.viewer).toBeNull()
 
-    act(() => {
-      viewerWrapper.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    })
-    expect(useCombatCardPreviewStore.getState().locked.viewer).toBe(CARD_V0)
-  })
+      act(() => {
+        viewerWrapper.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      })
+      expect(useCombatCardPreviewStore.getState().locked.viewer).toBe(CARD_V0)
+    },
+  )
 
-  it('⭐⭐ [this task] a REVEALED card is still NEVER draggable — no onPointerDown fires startDrag, ' +
-    'even for the viewer\'s own resolved-row card', () => {
-    useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [0] }))
-    seedLiveTail('p-defender', tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))))
-    const startDrag = vi.fn()
-    mount(table, startDrag)
+  it(
+    '⭐⭐ [this task] a REVEALED card is still NEVER draggable — no onPointerDown fires startDrag, ' +
+      "even for the viewer's own resolved-row card",
+    () => {
+      useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [0] }))
+      seedLiveTail('p-defender', tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))))
+      const startDrag = vi.fn()
+      mount(table, startDrag)
 
-    const viewerStandard = slotFor(table, 0, 'viewer', 'standardCard')
-    const viewerWrapper = groups().find((el) => {
-      const [x, , z] = floats(el.getAttribute('position'))
-      return Math.abs(x - viewerStandard.position[0]) < 1e-6 && Math.abs(z - viewerStandard.position[2]) < 1e-6
-    })
-    if (!viewerWrapper) throw new Error('test fixture bug: no wrapper at the revealed viewer standard slot')
+      const viewerStandard = slotFor(table, 0, 'viewer', 'standardCard')
+      const viewerWrapper = groups().find((el) => {
+        const [x, , z] = floats(el.getAttribute('position'))
+        return (
+          Math.abs(x - viewerStandard.position[0]) < 1e-6 &&
+          Math.abs(z - viewerStandard.position[2]) < 1e-6
+        )
+      })
+      if (!viewerWrapper)
+        throw new Error('test fixture bug: no wrapper at the revealed viewer standard slot')
 
-    act(() => {
-      viewerWrapper.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
-    })
-    expect(startDrag).not.toHaveBeenCalled()
-  })
+      act(() => {
+        viewerWrapper.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      })
+      expect(startDrag).not.toHaveBeenCalled()
+    },
+  )
 })
 
 describe('CombatCardSlots — ⭐⭐ Iteration 10: a SPECTATOR sees the revealed cards too ("for all players")', () => {
@@ -1755,10 +1756,7 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: a SPECTATOR sees the revealed
   })
 
   it('⭐ a spectator sees BOTH sides\' revealed card art — the events are unredacted, and the maintainer said "all players"', () => {
-    seedLiveTail(
-      'p-spectator',
-      tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))),
-    )
+    seedLiveTail('p-spectator', tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))))
     useCombatStore.setState(spectatorState([]))
     const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
 
@@ -1783,10 +1781,10 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: a SPECTATOR sees the revealed
     expect(groups().filter(isFilledCard)).toHaveLength(2)
   })
 
-  it('a spectator\'s UNREVEALED-but-PLACED row is unchanged — still a back on both sides, never the art', () => {
-    // [This task] The log must confirm a placement for 'back' to be honest — seeded on all four
-    // slots (both sides' standard AND reinforcement) so the pre-existing "4 backs" shape still holds
-    // for a genuinely fully-placed-but-unrevealed row.
+  it("a spectator's UNREVEALED-but-PLACED row is unchanged — still a back on both sides, never the art", () => {
+    // The log must confirm a placement for 'back' to be honest — seeded on all four slots (both
+    // sides' standard AND reinforcement) so the pre-existing "4 backs" shape still holds for a
+    // genuinely fully-placed-but-unrevealed row.
     seedLiveTail(
       'p-spectator',
       tail(
@@ -1804,13 +1802,15 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: a SPECTATOR sees the revealed
     // The honesty rule, narrowed but intact: `own === false` on both sides + redactable + placed ⇒
     // 'back' everywhere.
     expect(groups().filter(isFilledCard)).toHaveLength(4)
-    expect(loadSpy.mock.calls.some((c) => c[0] === cardBackArtFromHeroArt('/assets/heroes/aldaris.png'))).toBe(true)
+    expect(
+      loadSpy.mock.calls.some((c) => c[0] === cardBackArtFromHeroArt('/assets/heroes/aldaris.png')),
+    ).toBe(true)
     for (const id of [CARD_O1, CARD_V0]) {
       expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(id, 'x').art)).toBe(false)
     }
   })
 
-  it('⭐⭐ [this task] a spectator\'s UNPLACED row (nothing on the event log either) renders EMPTY on both sides, not a back — the placed-aware fix applies symmetrically for a spectator', () => {
+  it("⭐⭐ [this task] a spectator's UNPLACED row (nothing on the event log either) renders EMPTY on both sides, not a back — the placed-aware fix applies symmetrically for a spectator", () => {
     seedLiveTail('p-spectator', tail()) // battle open, nothing placed, nothing revealed
     useCombatStore.setState(spectatorState([]))
 
@@ -1822,7 +1822,10 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: a SPECTATOR sees the revealed
 })
 
 describe('CombatCardSlots — ⭐⭐ Iteration 10: an UNRESOLVED row is UNCHANGED (the honesty rule survives intact)', () => {
-  const table = combatSlots({ rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } }, ROOMY)
+  const table = combatSlots(
+    { rowCount: 2, supportCounts: { viewer: [0, 0], opponent: [0, 0] } },
+    ROOMY,
+  )
 
   beforeEach(() => {
     useGameStore.setState({
@@ -1864,11 +1867,12 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: an UNRESOLVED row is UNCHANGE
       })
     }
 
-    // Row 1, viewer (own) side: null id, own ⇒ 'empty', exactly as before this milestone.
     for (const kind of ['standardCard', 'reinforcementCard'] as const) {
       const wrapper = row1Wrapper('viewer', kind)
       expect(wrapper, `row 1 viewer ${kind} must still render`).toBeDefined()
-      expect(isEmptyOutline(wrapper!), `row 1 viewer ${kind} must still be an empty outline`).toBe(true)
+      expect(isEmptyOutline(wrapper!), `row 1 viewer ${kind} must still be an empty outline`).toBe(
+        true,
+      )
     }
 
     // Row 1, opponent side: null id, not own, redactable, AND the log confirms a placement ⇒ 'back'.
@@ -1885,10 +1889,10 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: an UNRESOLVED row is UNCHANGE
   })
 
   it('⭐ a row that is merely REDACTED, with NOTHING placed either, is not treated as revealed — an empty tail changes nothing, and renders EMPTY on both sides', () => {
-    // [This task] Updated from the pre-correction expectation ("2 empty + 2 back"): this fixture's
-    // `resolvedSkirmish()` cards are all null and the tail records no placement anywhere, so there is
-    // genuinely nothing on either side — the honest render is 'empty' on both, not a back invented
-    // from redactability alone.
+    // Updated from the pre-correction expectation ("2 empty + 2 back"): this fixture's
+    // `resolvedSkirmish` cards are all null and the tail records no placement anywhere, so there
+    // is genuinely nothing on either side — the honest render is 'empty' on both, not a back
+    // invented from redactability alone.
     useCombatStore.setState(battle([resolvedSkirmish('o-u0', 'v-u0')], { resolvedRows: [] }))
     seedLiveTail('p-defender', tail()) // battle open, no reveal, no placement
     mount(table)
@@ -1934,24 +1938,17 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: failing safe (malformed paylo
   })
 
   it('⭐ a MALFORMED reveal payload renders nothing rather than a wrong card', () => {
-    // `finalAttack` as a string means this is not the record we think it is, so `standard` is not
-    // trusted either — the parser rejects the whole side. Rendering `CARD_O1` off a half-understood
-    // payload is precisely the silently-wrong-value failure mode this milestone had to avoid.
+    // `finalAttack` as a string means this is not the record we think it is, so `standard` is
+    // not trusted either — the parser rejects the whole side.
     seedLiveTail(
       'p-defender',
-      tail(
-        revealedEvent(
-          0,
-          { ...revealSide(CARD_O1), finalAttack: 'lots' },
-          revealSide(CARD_V0),
-        ),
-      ),
+      tail(revealedEvent(0, { ...revealSide(CARD_O1), finalAttack: 'lots' }, revealSide(CARD_V0))),
     )
     const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
 
     mount(table)
 
-    expect(groups()).toHaveLength(0) // resolved row, reveal rejected ⇒ B.6's behaviour, unchanged
+    expect(groups()).toHaveLength(0)
     expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_O1, 'x').art)).toBe(false)
     expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_V0, 'x').art)).toBe(false)
   })
@@ -1997,7 +1994,9 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: failing safe (malformed paylo
     useConsoleStore.setState({
       activeSeat: null, // ⇒ isLiveMode() false
       mapLive: true,
-      eventTail: tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))) as unknown as never,
+      eventTail: tail(
+        revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0)),
+      ) as unknown as never,
     })
     const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
 
@@ -2013,7 +2012,11 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: failing safe (malformed paylo
       mapLive: true,
       // No `OrderTokenPlacedInBattle` — the tail rolled past it.
       eventTail: [
-        { seq: 10, event: revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0)), receivedAt: 0 },
+        {
+          seq: 10,
+          event: revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0)),
+          receivedAt: 0,
+        },
       ] as unknown as never,
     })
     mount(table)
@@ -2027,7 +2030,9 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: failing safe (malformed paylo
 
     act(() => {
       useConsoleStore.setState({
-        eventTail: tail(revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0))) as unknown as never,
+        eventTail: tail(
+          revealedEvent(0, revealSide(CARD_O1), revealSide(CARD_V0)),
+        ) as unknown as never,
       })
     })
     expect(groups().filter(isFilledCard)).toHaveLength(2)
@@ -2035,23 +2040,18 @@ describe('CombatCardSlots — ⭐⭐ Iteration 10: failing safe (malformed paylo
 })
 
 /**
- * ⭐⭐ [Card-flip task] The maintainer: *"after confirming card placement, the own cards should flip
- * on the backside (show backside of cards only) until the skirmish is resolved."*
- *
- * `combatCardFace.test.ts` pins the pure decision over all 64 input combinations; this block pins the
- * WIRING — that `CombatCardSlots` actually sources `concealOwn` from
- * `combatDrop.ts`'s `combatCardPlacementSide(state) !== 'viewer'` and paints the right texture for
- * it. Asserted by TEXTURE (`cardBackArtFromHeroArt` vs. the card's own art), never by counting
- * `isFilledCard` — a card back is a filled card too, so a count cannot tell a flip from a no-op. That
- * is exactly the gap that let this file's older "still RENDERS face-up" sanity line go on passing
- * after the behaviour under it changed.
+ * ⭐⭐ The maintainer: *"after confirming card placement, the own cards should flip on the
+ * backside (show backside of cards only) until the skirmish is resolved."*
  */
 describe("CombatCardSlots — [card-flip task] the viewer's own committed cards flip to backs until the row reveals", () => {
   const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
   const VIEWER_HERO = '/assets/heroes/arcturusmengsk.png'
 
-  /** The viewer's (defender's) own standard card at row 0, NOT forced face-up — the ordinary case
-   *  the ask is about. `faceUp` is deliberately `false` here, unlike the drag block's own fixture. */
+  /**
+   * The viewer's (defender's) own standard card at row 0, NOT forced face-up — the ordinary case
+   * the ask is about. `faceUp` is deliberately `false` here, unlike the drag block's own
+   * fixture.
+   */
   function ownHiddenSkirmish(overrides: Partial<CombatCardPlacement> = {}): CombatSkirmish {
     return {
       attackerUnit: 'o-u0',
@@ -2064,7 +2064,10 @@ describe("CombatCardSlots — [card-flip task] the viewer's own committed cards 
 
   function seedPlayers(): void {
     useGameStore.setState({
-      players: [player('p-defender', VIEWER_HERO, 0), player('p-attacker', '/assets/heroes/aldaris.png', 1)],
+      players: [
+        player('p-defender', VIEWER_HERO, 0),
+        player('p-attacker', '/assets/heroes/aldaris.png', 1),
+      ],
     })
   }
 
@@ -2093,7 +2096,7 @@ describe("CombatCardSlots — [card-flip task] the viewer's own committed cards 
     expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_V0, 'x').art)).toBe(false)
   })
 
-  it('the back is the VIEWER\'S OWN leader art, not the opponent\'s — an own back must still read as theirs', () => {
+  it("the back is the VIEWER'S OWN leader art, not the opponent's — an own back must still read as theirs", () => {
     useCombatStore.setState(
       battle([ownHiddenSkirmish()], { step: 'RESOLVE_SKIRMISHES', awaiting: 'ATTACKER' }),
     )
@@ -2108,12 +2111,18 @@ describe("CombatCardSlots — [card-flip task] the viewer's own committed cards 
   })
 
   it('⭐ stays a back through every step after placement — this is the "until the skirmish is resolved" half', () => {
-    for (const step of ['RESOLVE_SKIRMISHES', 'RESOLVE_SPLASH_DAMAGE', 'RESOLVE_RETREATS'] as const) {
+    for (const step of [
+      'RESOLVE_SKIRMISHES',
+      'RESOLVE_SPLASH_DAMAGE',
+      'RESOLVE_RETREATS',
+    ] as const) {
       useCombatStore.setState(battle([ownHiddenSkirmish()], { step, awaiting: 'ATTACKER' }))
       seedPlayers()
       const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
       mount(table)
-      expect(loadSpy.mock.calls.some((c) => c[0] === cardBackArtFromHeroArt(VIEWER_HERO))).toBe(true)
+      expect(loadSpy.mock.calls.some((c) => c[0] === cardBackArtFromHeroArt(VIEWER_HERO))).toBe(
+        true,
+      )
       expect(loadSpy.mock.calls.some((c) => c[0] === cardDef(CARD_V0, 'x').art)).toBe(false)
       loadSpy.mockRestore()
       act(() => {
@@ -2125,7 +2134,10 @@ describe("CombatCardSlots — [card-flip task] the viewer's own committed cards 
 
   it('⭐ a card the ENGINE forced face-up at placement is exempt — public information is never concealed from its owner', () => {
     useCombatStore.setState(
-      battle([ownHiddenSkirmish({ faceUp: true })], { step: 'RESOLVE_SKIRMISHES', awaiting: 'ATTACKER' }),
+      battle([ownHiddenSkirmish({ faceUp: true })], {
+        step: 'RESOLVE_SKIRMISHES',
+        awaiting: 'ATTACKER',
+      }),
     )
     seedPlayers()
     const loadSpy = vi.spyOn(THREE.TextureLoader.prototype, 'load')
@@ -2137,7 +2149,10 @@ describe("CombatCardSlots — [card-flip task] the viewer's own committed cards 
 
   it('⭐ an unplaced own slot is still an EMPTY OUTLINE, never a back — the flip cannot invent a card', () => {
     useCombatStore.setState(
-      battle([ownHiddenSkirmish({ standard: null })], { step: 'RESOLVE_SKIRMISHES', awaiting: 'ATTACKER' }),
+      battle([ownHiddenSkirmish({ standard: null })], {
+        step: 'RESOLVE_SKIRMISHES',
+        awaiting: 'ATTACKER',
+      }),
     )
     seedPlayers()
     mount(table)
@@ -2169,7 +2184,7 @@ describe("CombatCardSlots — [card-flip task] the viewer's own committed cards 
     expect(startDrag).not.toHaveBeenCalled()
   })
 
-  it('⭐ the OPPONENT\'S side is untouched by this task — a resolved opponent id in a non-redactable frame still follows the pre-existing faceUp rule', () => {
+  it("⭐ the OPPONENT'S side is untouched by this task — a resolved opponent id in a non-redactable frame still follows the pre-existing faceUp rule", () => {
     const sk: CombatSkirmish = {
       attackerUnit: 'o-u0',
       defenderUnit: 'v-u0',

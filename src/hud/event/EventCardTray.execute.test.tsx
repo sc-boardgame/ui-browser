@@ -1,28 +1,15 @@
 // @vitest-environment jsdom
-/**
- * The event-card GESTURE regression suite (defect fix found in live play, on top of iteration 11).
- *
- * ── Why this file exists beside `EventCardOptionsRow.test.tsx`, which already covers the row ─────
- * That file drives every button with `HTMLElement.click()`, which dispatches a `click` and nothing
- * else. The shipped defect lived entirely in the events it does NOT dispatch: the tray's click-away
- * listener fires on `pointerdown`, clears the selection, and unmounts the options row — so by the
- * time the browser would deliver `click`, the button is no longer in the document and the handler
- * never runs. Result in the real app: **pressing "Play &lt;card&gt;" did nothing at all**, with a
- * fully green suite.
- *
- * So the property under test here is a GESTURE, not a handler, and every test below dispatches a
- * real `pointerdown` before the click. That is the whole point of the file; a future edit that
- * "simplifies" these to `.click()` re-opens the defect and silences its own alarm.
- *
- * Mounts `<EventCardTray>` and `<CommandsArea>` TOGETHER, deliberately — neither component is wrong
- * on its own, and no test of either in isolation can see this. Uses `react-dom/client` + `react`'s
- * `act` directly, mirroring `EventCardTray.test.tsx`/`EventCardOptionsRow.test.tsx`.
- */
+/** The event-card GESTURE regression suite. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Command, EventCardDefJson, PlayerView as WirePlayerView, SubmitResult } from 'sc-console/core'
+import type {
+  Command,
+  EventCardDefJson,
+  PlayerView as WirePlayerView,
+  SubmitResult,
+} from 'sc-console/core'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useGameStore } from '../../state/gameStore'
 import { cardId } from '../../engine/types'
@@ -58,7 +45,12 @@ function regroupingWireView(): WirePlayerView {
     state: {
       flow: {
         stack: [
-          { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] },
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
         ],
       },
       players: [],
@@ -87,7 +79,13 @@ let root: Root
 let submit: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   useGameStore.setState({ catalog: catalogWithEventCard() })
@@ -115,7 +113,12 @@ afterEach(() => {
 
 /** Live at Regrouping Step 8, one card in hand, one `PlayEventCard` offered, the card selected. */
 function seedSelected(): Command {
-  const offered = cmd({ '@type': 'PlayEventCard', player: 'p1', cards: [STALLING_TACTIC], resolutions: [] })
+  const offered = cmd({
+    '@type': 'PlayEventCard',
+    player: 'p1',
+    cards: [STALLING_TACTIC],
+    resolutions: [],
+  })
   useLiveStore.getState().setProjection(regroupingWireView(), {} as never)
   useLiveStore.getState().setLegal([offered], 1, 'p1')
   useGameStore.setState((s) => ({ localPlayer: { ...s.localPlayer, eventCardsInHand: [UI_ID] } }))
@@ -178,21 +181,9 @@ describe('executing an event card is a real pointer gesture, not just a click ha
   })
 
   it('a pointerdown outside every event-card surface does NOT clear the selection any more', () => {
-    // > **CORRECTION — the click-away is now REMOVED, not narrowed** (maintainer, live play:
-    // > *"clicking anywhere outside of the button area reverts it and I have to click the event
-    // > card again — this should not be. Only 'Cancel' in the button area should actually cancel
-    // > it."*).
-    // >
-    // > This row asserted the opposite, and its own comment — *"the click-away is narrowed, not
-    // > removed: pressing the bare map/background still deselects"* — names exactly the behaviour
-    // > that turned out to be the defect. **The bare map IS the target surface**: a card whose plan
-    // > is "point at something on the board" requires pressing the map, and pressing it cancelled
-    // > the selection doing the pointing. Narrowing could never have fixed that, because the map
-    // > cannot be enrolled as an event-card *selection* surface — it is the thing being selected.
-    // >
-    // > Cancel is the one way out, and `EventCardOptionsRow`'s header already required it to
-    // > exist for an unrelated reason (the tray auto-hides once a card is selected, so there is no
-    // > other route back to the card row). See the row below.
+    // This row asserted the opposite, and its own comment — *"the click-away is narrowed, not
+    // removed: pressing the bare map/background still deselects"* — names exactly the behaviour
+    // that turned out to be the defect.
     seedSelected()
     mount()
 
@@ -215,9 +206,15 @@ describe('executing an event card is a real pointer gesture, not just a click ha
     const outside = document.createElement('div')
     document.body.appendChild(outside)
     act(() => {
-      outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 400, clientY: 300 }))
-      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 420, clientY: 320 }))
-      outside.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 420, clientY: 320 }))
+      outside.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, clientX: 400, clientY: 300 }),
+      )
+      window.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, clientX: 420, clientY: 320 }),
+      )
+      outside.dispatchEvent(
+        new PointerEvent('pointerup', { bubbles: true, clientX: 420, clientY: 320 }),
+      )
       outside.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
     expect(useEventCardPlayStore.getState().selectedCardId).not.toBeNull()

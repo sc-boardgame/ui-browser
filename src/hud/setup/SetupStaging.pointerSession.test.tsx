@@ -1,30 +1,7 @@
 // @vitest-environment jsdom
 /**
- * `SetupStaging` × M2 — the `pointerId`-isolation rows of doc
- * `.../iteration13/05-testing.md` §3.3, on the one system where they are not merely robustness.
- *
- * **This is hazard H13 and M14's precondition, stated as a test.** The maintainer's ruling for the
- * Setup planet rotate buttons is *"one finger drags, one finger presses rotation button"*, and doc
- * `02-platform-foundations.md` §5.3 names the exact line that made it impossible:
- *
- * ```ts
- * window.addEventListener('pointerup', onUp)      // ← no pointerId filter
- * ```
- *
- * A second finger's `pointerup` — anywhere, including on a rotate button — was indistinguishable
- * from the dragging finger's release, so it ended the planet drag. `M14 §7`'s end-to-end assertion
- * ("pointer B presses the button, the drag stays live") is unreachable until the drag survives a
- * foreign `pointerup`, which is what this file pins from M2's side.
- *
- * Plus the cancel semantics from doc 02 §4.3's `SetupStaging` row — *"clear the local drag; submit
- * nothing"* — for the placement and z-axis branches. (The `setupUnit`/`setupTransport` branch has
- * the sharpest version of the same trap — a genuine MISS there means `unassignSetupUnit` (doc 05 §1
- * step 5, "back to the staging area"), so a cancel must NOT un-assign a unit the player had already
- * placed — but reaching its tile needs a whole starting-forces roster fixture; the code path is one
- * `if` in the same `onCancel`, read alongside the two pinned here.)
- *
- * `live/liveGestures` is spied on rather than replaced, so the component's own dispatch is the
- * thing under test and the live layer's behaviour is neither exercised nor asserted.
+ * `SetupStaging` × M2 — the `pointerId`-isolation rows of doc `.../iteration13/05-testing.md`
+ * §3.3, on the one system where they are not merely robustness.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -40,11 +17,9 @@ vi.mock('@react-three/fiber', () => ({
   useLoader: () => null,
 }))
 
-// Spies over the real module (`importOriginal` + override), not a replacement for it: `liveReact.ts`
-// imports a dozen other functions from `liveGestures` and would break under a bare factory mock.
-// Only the calls this component's dispatch makes are stubbed, so each is directly observable while
-// everything else — `liveModeActive` included, which the seat/mapLive setup below makes true —
-// stays real.
+// Spies over the real module (`importOriginal` + override), not a replacement for it:
+// `liveReact.ts` imports a dozen other functions from `liveGestures` and would break under a
+// bare factory mock.
 const gestures = vi.hoisted(() => ({
   beginSetupBaseDrag: vi.fn(),
   beginSetupPlanetDrag: vi.fn(),
@@ -147,7 +122,13 @@ function pressTile(selector: string, pointerId = DRAG_POINTER): void {
   expect(el, `no tile matched ${selector}`).not.toBeNull()
   act(() => {
     el!.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId, clientX: 10, clientY: 10 }),
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        button: 0,
+        pointerId,
+        clientX: 10,
+        clientY: 10,
+      }),
     )
   })
 }
@@ -158,11 +139,12 @@ function fire(type: string, pointerId = DRAG_POINTER, clientX = 60, clientY = 60
   })
 }
 
-/** Runs `body` with jsdom taught the two pointer-capture methods it does not implement, so
- *  `beginPointerSession` reaches its capture-SUCCEEDED branch — the only branch that binds
- *  `lostpointercapture` (it bubbles, so it means something only to the session actually holding
- *  the capture; see `scene/dnd/pointerSession.ts`'s header). Restored afterwards, so every other
- *  row keeps running on the window fallback. */
+/**
+ * Runs `body` with jsdom taught the two pointer-capture methods it does not implement, so
+ * `beginPointerSession` reaches its capture-SUCCEEDED branch — the only branch that binds
+ * `lostpointercapture`. Restored afterwards, so every other row keeps running on the window
+ * fallback.
+ */
 function withPointerCapture(body: () => void): void {
   Object.assign(Element.prototype, { setPointerCapture() {}, releasePointerCapture() {} })
   try {
@@ -173,8 +155,10 @@ function withPointerCapture(body: () => void): void {
   }
 }
 
-/** The planet-placement step with a base decision pending for me — the state M14's rotate buttons
- *  are mounted for, and the one this file's headline assertion is about. */
+/**
+ * The planet-placement step with a base decision pending for me — the state M14's rotate buttons
+ * are mounted for, and the one this file's headline assertion is about.
+ */
 function seedPlanetStep(): void {
   useLiveStore.getState().setProjection(setupView('PLACE_PLANETS_ROUND_1', 'p1'), idx())
   useLiveStore.getState().setLegal([], 1, 'p1')
@@ -274,7 +258,9 @@ describe('SetupStaging — pointercancel clears the local drag and submits nothi
       act(() => {
         document
           .querySelector('.setup-staging__tile--base')!
-          .dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerId: DRAG_POINTER }))
+          .dispatchEvent(
+            new PointerEvent('lostpointercapture', { bubbles: true, pointerId: DRAG_POINTER }),
+          )
       })
 
       expect(gestures.cancelSetupPlacementDrag).toHaveBeenCalledTimes(1)

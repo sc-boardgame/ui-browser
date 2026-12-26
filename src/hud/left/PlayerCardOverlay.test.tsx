@@ -1,17 +1,12 @@
 // @vitest-environment jsdom
 /**
- * [Iteration 16 follow-up] `<PlayerCardOverlay/>` — the player card's large view.
+ * `<PlayerCardOverlay/>` — the player card's large view.
  *
  * What only a render can answer, and what this file is therefore for:
- *
- *  1. **Every way out works.** Maintainer: *"clicking anywhere again in the large player card view
- *     should close it again."* That includes a click on the CARD, which an earlier version of this
- *     component deliberately excluded — so the click-on-the-card case is the load-bearing assertion
- *     here, not an incidental one.
- *  2. **It reads live data, not a snapshot.** The store holds a `PlayerId`; the summary is re-read
- *     from `gameStore` at render, so a card left open across a view refresh shows current numbers.
- *  3. **A stale id closes rather than rendering an empty frame** — the same "absent is absent" rule
- *     the card itself follows for its own fields.
+ * 1. **Every way out works.**
+ * 2. **It reads live data, not a snapshot.**
+ * 3. **A stale id closes rather than rendering an empty frame** — the same "absent is absent"
+ *   rule the card itself follows for its own fields.
  */
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -71,7 +66,9 @@ describe('PlayerCardOverlay — opening and what it shows', () => {
 
     const bumped = {
       ...mockPlayerView,
-      players: mockPlayerView.players.map((p) => (p.id === KERRIGAN ? { ...p, conquestPoints: 9 } : p)),
+      players: mockPlayerView.players.map((p) =>
+        p.id === KERRIGAN ? { ...p, conquestPoints: 9 } : p,
+      ),
     }
     act(() => useGameStore.getState().seed(bumped, mockCatalog))
     expect(container.querySelector('.player-card__conquest-value')?.textContent).toBe('9')
@@ -91,10 +88,9 @@ describe('PlayerCardOverlay — every way out', () => {
   })
 
   // ⚠️ THE LOAD-BEARING ONE. An earlier version routed dismissal through the backdrop alone and
-  // deliberately let clicks on the card through, on the theory that a card-wide close target would
-  // swallow touch scrolling. This card does not scroll — it is sized to fit the viewport on both
-  // axes — so that reasoning was withdrawn. Maintainer: "clicking anywhere again in the large player
-  // card view should close it again."
+  // deliberately let clicks on the card through, on the theory that a card-wide close target
+  // would swallow touch scrolling. This card does not scroll — it is sized to fit the viewport
+  // on both axes — so that reasoning was withdrawn.
   it('a click ON THE CARD closes it', () => {
     const card = container.querySelector('.player-card--large') as HTMLElement
     act(() => card.click())
@@ -138,21 +134,12 @@ describe('PlayerCardOverlay — every way out', () => {
   })
 })
 
-// ── pointer-events source of truth ────────────────────────────────────────────────────────────
+// ── pointer-events source of truth ──
+// ⚠️ EVERY `.click` TEST ABOVE PASSED WHILE THIS OVERLAY WAS COMPLETELY DEAD TO THE MOUSE.
 //
-// ⚠️ EVERY `.click()` TEST ABOVE PASSED WHILE THIS OVERLAY WAS COMPLETELY DEAD TO THE MOUSE.
-//
-// `.hud-overlay` — the ancestor of every HUD surface — is `pointer-events: none` (`src/index.css`),
-// so clicks fall through to the map in the gaps between panels. Every interactive descendant has to
-// re-enable `auto` on itself. This overlay did not, so neither the click-anywhere dismissal nor its
-// own Close button was hit-testable, on any platform; Escape was the only way out. Reported twice
-// ("on desktop I still cannot click anywhere to close", then "on mobile too").
-//
-// jsdom implements no hit-testing whatsoever — `element.click()` dispatches straight at the node,
-// ignoring `pointer-events` entirely — so a render test CANNOT observe this class of bug, and the
-// ones above cheerfully asserted a dismissal that never happened in a browser. The CSS text is the
-// only honest instrument available, which is exactly the reasoning `BottomHud`'s own
-// "pointer-events source of truth" block records for the same trap.
+// This overlay did not, so neither the click-anywhere dismissal nor its own Close button was
+// hit-testable, on any platform; Escape was the only way out. Reported twice ("on desktop I
+// still cannot click anywhere to close", then "on mobile too").
 describe('pointer-events — the chain a click actually has to survive', () => {
   const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), 'PlayerCardOverlay.css')
   const css = readFileSync(cssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -186,7 +173,9 @@ describe('pointer-events — the chain a click actually has to survive', () => {
       const text = readFileSync(resolve(HERE, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
       const escaped = selector.replace(/[.-]/g, '\\$&')
       const rule = text.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
-      expect(rule, `${selector} (${file}) never re-enables pointer-events`).toMatch(/pointer-events:\s*auto/)
+      expect(rule, `${selector} (${file}) never re-enables pointer-events`).toMatch(
+        /pointer-events:\s*auto/,
+      )
     }
   })
 

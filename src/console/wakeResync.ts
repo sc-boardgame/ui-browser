@@ -1,51 +1,12 @@
 /**
  * wakeResync — **when the tab comes back, assume the stream did not.**
  *
- * [live device defects] Two reports, one cause:
+ * Error says no legal command but it IS a legal command (sc-boardgame/ui-browser#62 — the same
+ * purchase then went through from the console)
  *
- * > sometimes on mobile, when an order is revealed, the flip animation just doesn't play and the
- * > order isn't "visually" revealed. This also blocks from clicking the order again to execute it
- * > … a refresh of the site fixes the issue
- *
- * > Can't purchase gateway level 2 via ui right now. Error says no legal command but it IS a legal
- * > command (sc-boardgame/ui-browser#62 — the same purchase then went through from the console)
- *
- * Both are the SSE feed having died silently. Nothing in this client polls: `sessionWiring.ts`
- * refreshes the view when an event arrives, and `live/liveWiring.ts` refetches `legalCommands()`
- * only once `consoleStore.lastSeq` advances (`live/legalCache.ts`). So a stream that stops
- * delivering freezes everything at once — the board, the order-reveal join
- * (`live/projection/orderRevealSignal.ts` needs the `OrderRevealed` event for the planet), and the
- * legal set the Inventory resolves its drags against. The console panel kept working throughout
- * because `DoMenu` fetches `legalCommands()` itself on every open, which is exactly the asymmetry
- * #62 and its follow-up describe.
- *
- * The transport now defends itself twice over: the server writes a keepalive comment every 15s an
- * idle connection has nothing to send, and `sc-console`'s `EventStream` treats 60s of silence as
- * death and reconnects. This module is the third piece, and it exists because that watchdog is a
- * *timeout*: it cannot know the tab was asleep. A phone that has been in a pocket for ten minutes
- * would otherwise show a frozen board for up to a full window after the player looks at it again.
- * The browser already knows the moment that happens, so react to it instead of waiting.
- *
- * ## What counts as waking up
- *
- *  - **`visibilitychange` → visible**, having been hidden for at least
- *    {@link WAKE_RESYNC_MIN_HIDDEN_MS}. The threshold is the whole reason this is a policy and not
- *    two lines inline: on a phone `visibilitychange` also fires for a glance at the notification
- *    shade or a passing call banner, and re-bootstrapping the session on every one of those would
- *    be its own kind of churn. A blink is not a sleep.
- *  - **`online`**, unconditionally. It fires only on a real transition from offline, so there is no
- *    blink case to filter, and the connection that spanned the outage is dead by definition.
- *  - **`pageshow` with `persisted`**, unconditionally — a restore from the back/forward cache. The
- *    document is resumed wholesale, sockets and all, and `visibilitychange` does not necessarily
- *    fire with it. iOS Safari uses that cache aggressively.
- *
- * ## What it does NOT do
- *
- * It never reads or writes a store, and it never decides anything is stale. `GameSession.resync()`
- * re-fetches the view and restarts the stream from this seat's own log, so the server backfills
- * whatever was missed and the ordinary `onEvent` path updates everything downstream exactly as it
- * would have live. A resync that turns out to have been unnecessary costs one request and delivers
- * no events — which is what makes the "when in doubt, resync" policy above affordable.
+ * Nothing in this client polls: `sessionWiring.ts` refreshes the view when an event arrives, and
+ * `live/liveWiring.ts` refetches `legalCommands` only once `consoleStore.lastSeq` advances
+ * (`live/legalCache.ts`).
  */
 
 /**

@@ -14,9 +14,14 @@ function makeSession(): GameSession {
   let seq = 0
   const rawCatalog = sampleCatalog().raw
   const client = {
-    getStatus: () => Promise.resolve({ round: 2, phase: 'EXECUTION' as const, currentPlayer: 'raynor' }),
+    getStatus: () =>
+      Promise.resolve({ round: 2, phase: 'EXECUTION' as const, currentPlayer: 'raynor' }),
     getMeta: () =>
-      Promise.resolve({ gameId: 'g', players: ['raynor', 'kerrigan'], ruleset: { broodWar: false, variants: [] } }),
+      Promise.resolve({
+        gameId: 'g',
+        players: ['raynor', 'kerrigan'],
+        ruleset: { broodWar: false, variants: [] },
+      }),
     getCatalog: () => Promise.resolve(rawCatalog),
     getView: () => Promise.resolve({ seq: ++seq, view: sampleWireView() }),
     getLegalCommands: () => Promise.resolve([]),
@@ -26,7 +31,12 @@ function makeSession(): GameSession {
   return new GameSession({
     baseUrl: 'http://fake',
     client,
-    streamFactory: () => ({ start: () => {}, stop: () => {}, state: 'live' as const, lastSeq: undefined }),
+    streamFactory: () => ({
+      start: () => {},
+      stop: () => {},
+      state: 'live' as const,
+      lastSeq: undefined,
+    }),
   })
 }
 

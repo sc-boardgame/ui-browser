@@ -1,7 +1,6 @@
 /**
- * DEBUG-ONLY route lines (doc 04 §6.3). Real routes come from the World*.obj stubs; this
- * just draws a thin line per logical connection to verify neighbor stubs actually meet on
- * the grid while tuning. Gated behind DEBUG_CONNECTIONS (default off).
+ * DEBUG-ONLY route lines. Real routes come from the World*.obj stubs; this just draws a thin
+ * line per logical connection to verify neighbor stubs actually meet on the grid while tuning.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'

@@ -1,28 +1,4 @@
-/**
- * eventCardPlay.swapZAxis — **Navigation Error**'s compose derivation (iteration 12, M11; doc
- * `.../iteration12/04-milestones.md` §2 Wave 5/§2.6, `07-implementation-seams.md` §1/§3).
- *
- * The milestone's whole design question is settled here, executably: **is the two-end pick an
- * ORDERED pair, or an unordered one the server disambiguates?**
- *
- * It is UNORDERED, and the evidence is in `rulesEngine`, read rather than assumed:
- *  - `LegalCommandGenerator.swapZAxisRouteEndpointsChoices` enumerates every ORDERED pair of
- *    distinct z-axis routes (`for i … for j … if (i == j) continue`) crossed with all four
- *    major/minor combinations — so the server offers both `(r1, r2)` and `(r2, r1)` itself;
- *  - `EventCardDecider.resolveSwapsZAxisRouteEndpoints` refuses `routeA.equals(routeB)` and is
- *    otherwise symmetric in the two slots (as are both of its `GAL_BG_110` post-swap guards);
- *  - `RegroupingApplier.applyNavigationRouteEndpointsSwapped` applies the result as two
- *    INDEPENDENT `routes.plus(...)` writes.
- * The `LEGAL` fixture below is that generator's own shape, verbatim, which is what lets the
- * "either click order submits the SAME resolution" case be a real property rather than a
- * restatement of `matchSwapZAxisSelection`'s code.
- *
- * What IS load-bearing is each end's own `majorEnd` flag — *which* physical end of a route is being
- * swapped — and that the two ends name DIFFERENT routes. Both are pinned below, and neither is
- * re-derived by this repo: an unoffered pair simply matches no candidate.
- *
- * Pure: no stores, no React, no DOM — `eventCardPlayPlan` takes `legal` as an argument.
- */
+/** eventCardPlay.swapZAxis — **Navigation Error**'s compose derivation. */
 import { describe, expect, it } from 'vitest'
 import type { Command, EventCardDefJson, EventCardResolution, LabelCtx } from 'sc-console/core'
 import { toResolution } from 'sc-console/core'
@@ -56,7 +32,12 @@ const CTX: LabelCtx = {
 const R1 = 1
 const R2 = 2
 
-function swap(routeA: number, routeAMajorEnd: boolean, routeB: number, routeBMajorEnd: boolean): EventCardResolution {
+function swap(
+  routeA: number,
+  routeAMajorEnd: boolean,
+  routeB: number,
+  routeBMajorEnd: boolean,
+): EventCardResolution {
   return {
     '@kind': 'SwapZAxisRouteEndpointsChoice',
     routeA,
@@ -95,9 +76,16 @@ const CANDIDATES: EventCardResolution[] = [
 ]
 const LEGAL: Command[] = CANDIDATES.map(play)
 
-const end = (route: number, majorEnd: boolean): EventCardTarget => ({ kind: 'routeEnd', route, majorEnd })
+const end = (route: number, majorEnd: boolean): EventCardTarget => ({
+  kind: 'routeEnd',
+  route,
+  majorEnd,
+})
 
-function planFor(legal: readonly Command[] = LEGAL, type: 'PlayEventCard' | 'ResolveDrawnEventCard' = 'PlayEventCard') {
+function planFor(
+  legal: readonly Command[] = LEGAL,
+  type: 'PlayEventCard' | 'ResolveDrawnEventCard' = 'PlayEventCard',
+) {
   return eventCardPlayPlan({ legal, card: CARD, type, def: DEF, labelCtx: CTX })
 }
 
@@ -114,7 +102,7 @@ describe('Navigation Error is a `target` plan on the ROUTE ENDS, with a two-pick
     const plan = targetPlan()
     expect(plan.targetKind).toBe('routeEnd')
     // No abstention: every `SwapZAxisRouteEndpointsChoice` names two real board things, so the
-    // button area keeps only the hint line and Cancel (hazard H2 — one `legal` fact, one surface).
+    // button area keeps only the hint line and Cancel.
     expect(plan.abstentions).toHaveLength(0)
   })
 
@@ -134,9 +122,8 @@ describe('Navigation Error is a `target` plan on the ROUTE ENDS, with a two-pick
   it('carries the `swapZAxis` model BY REFERENCE, so the Confirm never re-derives it (H10)', () => {
     const plan = targetPlan()
     expect(plan.compose!.model.kind).toBe('swapZAxis')
-    // The H10 failure mode in one line: this exact model against a selection of a DIFFERENT kind
-    // throws. `compose.confirm` can never do that, because it only ever builds a `swapZAxis`
-    // selection — see the "refuses" cases below, which return `null` rather than throwing.
+    // `compose.confirm` can never do that, because it only ever builds a `swapZAxis` selection —
+    // see the "refuses" cases below, which return `null` rather than throwing.
     expect(() =>
       toResolution(plan.compose!.model, { kind: 'chooseRoute', route: R1 } as never),
     ).toThrow(/does not match model/)
@@ -158,7 +145,13 @@ describe('Navigation Error is a `target` plan on the ROUTE ENDS, with a two-pick
   it('classifies identically as a `ResolveDrawnEventCard`', () => {
     const drawn = eventCardPlayPlan({
       legal: CANDIDATES.map(
-        (c) => ({ '@type': 'ResolveDrawnEventCard', player: 'p1', card: CARD, resolutions: [{ key: CARD, value: c }] }) as unknown as Command,
+        (c) =>
+          ({
+            '@type': 'ResolveDrawnEventCard',
+            player: 'p1',
+            card: CARD,
+            resolutions: [{ key: CARD, value: c }],
+          }) as unknown as Command,
       ),
       card: CARD,
       type: 'ResolveDrawnEventCard',
@@ -179,7 +172,9 @@ describe('the two-end pick is an UNORDERED pair (the M11 design question, settle
     const backward = plan.compose!.confirm([end(R2, false), end(R1, true)])
     expect(forward).not.toBeNull()
     expect(backward).not.toBeNull()
-    const resOf = (c: Command) => (c as unknown as { resolutions: { key: number; value: EventCardResolution }[] }).resolutions[0]!.value
+    const resOf = (c: Command) =>
+      (c as unknown as { resolutions: { key: number; value: EventCardResolution }[] })
+        .resolutions[0]!.value
     // Not merely "both work": the SAME wire resolution, field for field. The click order is not
     // part of the answer, so it cannot leak into the command.
     expect(resOf(forward!)).toEqual(resOf(backward!))
@@ -187,11 +182,12 @@ describe('the two-end pick is an UNORDERED pair (the M11 design question, settle
 
   it('the four wire fields come from the MATCHED CANDIDATE’s own slot order, never from the click order', () => {
     const plan = targetPlan()
-    // Clicked minor-of-2 first, then major-of-1. The matching candidate `swap(R1, true, R2, false)`
-    // is offered with route 1 in slot A, and that is what goes on the wire — "matched, never
-    // constructed" (`07-implementation-seams.md` §2.1).
+    // Clicked minor-of-2 first, then major-of-1. The matching candidate `swap(R1, true, R2,
+    // false)` is offered with route 1 in slot A, and that is what goes on the wire — "matched,
+    // never constructed".
     const command = plan.compose!.confirm([end(R2, false), end(R1, true)])!
-    const resolution = (command as unknown as { resolutions: { value: EventCardResolution }[] }).resolutions[0]!.value
+    const resolution = (command as unknown as { resolutions: { value: EventCardResolution }[] })
+      .resolutions[0]!.value
     expect(resolution).toEqual({
       '@kind': 'SwapZAxisRouteEndpointsChoice',
       routeA: R1,
@@ -205,8 +201,11 @@ describe('the two-end pick is an UNORDERED pair (the M11 design question, settle
     const plan = targetPlan()
     const resOf = (picked: EventCardTarget[]) =>
       JSON.stringify(
-        (plan.compose!.confirm(picked) as unknown as { resolutions: { value: EventCardResolution }[] }).resolutions[0]!
-          .value,
+        (
+          plan.compose!.confirm(picked) as unknown as {
+            resolutions: { value: EventCardResolution }[]
+          }
+        ).resolutions[0]!.value,
       )
     const answers = new Set([
       resOf([end(R1, true), end(R2, true)]),
@@ -257,12 +256,15 @@ describe('the composed submit: every field but `resolutions` is `toBe`-identical
     const carrier = plan.targets[0]!.command as unknown as Record<string, unknown>
     expect(LEGAL).toContain(plan.targets[0]!.command)
 
-    const submitted = plan.compose!.confirm([end(R1, false), end(R2, true)])! as unknown as Record<string, unknown>
+    const submitted = plan.compose!.confirm([end(R1, false), end(R2, true)])! as unknown as Record<
+      string,
+      unknown
+    >
     expect(Object.keys(submitted).sort()).toEqual(Object.keys(carrier).sort())
     for (const key of Object.keys(carrier)) {
       if (key === 'resolutions') continue
       // `toBe`, not `toEqual` — the assertion that distinguishes "taken from `legal`" from
-      // "constructed and coincidentally right" (hookup guide §3.1).
+      // "constructed and coincidentally right".
       expect(submitted[key], key).toBe(carrier[key])
     }
     expect(submitted.resolutions).not.toBe(carrier.resolutions)
@@ -271,7 +273,9 @@ describe('the composed submit: every field but `resolutions` is `toBe`-identical
   it('the substituted resolution is the offered candidate’s own field values', () => {
     const plan = targetPlan()
     const submitted = plan.compose!.confirm([end(R1, false), end(R2, true)])!
-    const entries = (submitted as unknown as { resolutions: { key: number; value: EventCardResolution }[] }).resolutions
+    const entries = (
+      submitted as unknown as { resolutions: { key: number; value: EventCardResolution }[] }
+    ).resolutions
     expect(entries).toHaveLength(1)
     expect(entries[0]!.key).toBe(CARD)
     expect(entries[0]!.value).toEqual(swap(R1, false, R2, true))
@@ -282,8 +286,6 @@ describe('the composed submit: every field but `resolutions` is `toBe`-identical
 
 describe('the `WIRED_TARGET_KINDS` gate, in both directions', () => {
   it('removing `routeEnd` puts the card straight back on its pre-iteration-12 console path', () => {
-    // The save/restore device every earlier milestone's gate test uses — it proves the production
-    // code reads THIS object, and it restores it so no later test in this run sees a hole.
     const kinds = WIRED_TARGET_KINDS as Set<string>
     expect(kinds.has('routeEnd')).toBe(true)
     kinds.delete('routeEnd')
@@ -304,7 +306,10 @@ describe('degrading honestly rather than composing something incoherent', () => 
     // and nothing upstream forces the two to agree. A board collecting AREA clicks for a Confirm
     // that can only ever refuse them would be worse than the honest console line.
     const mismatched = [
-      play({ '@kind': 'DepleteAreasChoice', areas: [{ planet: 'char', areaIndex: 0 }] } as unknown as EventCardResolution),
+      play({
+        '@kind': 'DepleteAreasChoice',
+        areas: [{ planet: 'char', areaIndex: 0 }],
+      } as unknown as EventCardResolution),
     ]
     expect(planFor(mismatched).kind).toBe('unsupported')
   })

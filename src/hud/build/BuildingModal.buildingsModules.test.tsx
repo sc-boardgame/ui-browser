@@ -1,24 +1,10 @@
 // @vitest-environment jsdom
 /**
- * Render test for the Inventory's page 2 — Buildings and Modules (Iteration 6, Stream J5,
- * milestone M22 — doc `.../iteration6/12-inventory-overlay.md` §4). The roster derivation itself is
- * pinned as PURE logic in `buildingsModulesRoster.test.ts`; this file pins only what that cannot —
- * what the component actually puts on screen, and which tiles are drag sources.
+ * Render test for the Inventory's page 2 — Buildings and Modules. The roster derivation itself
+ * is pinned as PURE logic in `buildingsModulesRoster.test.ts`; this file pins only what that
+ * cannot — what the component actually puts on screen, and which tiles are drag sources.
  *
- * Acceptance lines pinned here, each of which would otherwise be a review check:
- *  - the roster comes from the CATALOG, not `legal` — every building track and every module type
- *    renders with an EMPTY `legal` set (doc 12 §1.1's reversal, seen from this page too);
- *  - a maxed building shows "Highest level" (via the shared `.build-model-tile__hint` slot) instead of
- *    a cost, and is NOT a drag source — the page-2 equivalent of page 1's structural lock;
- *  - an unmaxed building IS a drag source with an empty `legal` (doc 12 §1.1.1);
- *  - a module's `<inPlay>/<total>` renders nothing when the catalog carries no maximum, and a real
- *    pair when it does — INCLUDING when `inPlay === total` (the tile stays draggable at its cap,
- *    doc 12 §5.2's hard rule: a readout is never a legality check).
- *
- * Uses `react-dom/client` + `react`'s own `act` against real `jsdom`, the same harness
- * `BuildingModal.units.test.tsx` established for this file's sibling page. No `@react-three/fiber`
- * mock needed here — `BuildingsModulesPage` renders `<ImageTile>` (flat `<img>`), never `<ModelTile>`
- * (a real R3F `<Canvas>`), so nothing on this page needs a WebGL context.
+ * Acceptance lines pinned here, each of which would otherwise be a review check.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -30,7 +16,12 @@ import { useLiveStore } from '../../live/liveStore'
 import { setLiveSession } from '../../live/sessionRegistry'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
 import type { ProjectionIndex } from '../../live/projection/projectView'
-import type { BuildingCatalogEntry, BuildingTrack, ModuleCatalogEntry, RaceBuildCosts } from '../../engine/types'
+import type {
+  BuildingCatalogEntry,
+  BuildingTrack,
+  ModuleCatalogEntry,
+  RaceBuildCosts,
+} from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { PopLayerProvider } from '../common/PopLayer'
 import { BuildDragProvider } from './BuildDragContext'
@@ -53,7 +44,12 @@ const RACE_COSTS: RaceBuildCosts = {
   base: { crystal: 2, gas: 0 },
 }
 
-const building = (id: string, printedName: string, level: number, crystal: number): BuildingCatalogEntry => ({
+const building = (
+  id: string,
+  printedName: string,
+  level: number,
+  crystal: number,
+): BuildingCatalogEntry => ({
   id,
   race: 'terran',
   printedName,
@@ -118,7 +114,13 @@ function render(): void {
     root.render(
       <PopLayerProvider>
         <BuildDragProvider>
-          <BuildingModal race="terran" color="#fff" leaderSlug="jimraynor" tracks={TRACKS} raceCosts={RACE_COSTS} />
+          <BuildingModal
+            race="terran"
+            color="#fff"
+            leaderSlug="jimraynor"
+            tracks={TRACKS}
+            raceCosts={RACE_COSTS}
+          />
         </BuildDragProvider>
       </PopLayerProvider>,
     )
@@ -204,7 +206,7 @@ describe('Inventory page 2 — Buildings/Modules come from the catalog, never `l
 })
 
 describe('Inventory page 2 — Buildings: next level, or "Highest level" (doc 12 §4)', () => {
-  it('shows the NEXT level\'s cost for an unmaxed building', () => {
+  it("shows the NEXT level's cost for an unmaxed building", () => {
     seed({ buildingLevels: { FIRST: 1 } })
     render()
 
@@ -224,7 +226,7 @@ describe('Inventory page 2 — Buildings: next level, or "Highest level" (doc 12
     expect(barracks.parentElement!.querySelector('.inventory-readout__cost')).toBeNull()
   })
 
-  it("the max level is whatever the catalog carries — Factory maxes at 2, not a hard-coded 3", () => {
+  it('the max level is whatever the catalog carries — Factory maxes at 2, not a hard-coded 3', () => {
     seed({ buildingLevels: { SECOND: 2 } })
     render()
 
@@ -264,13 +266,19 @@ describe('Inventory page 2 — the module cap readout, and why it never gates th
   it('renders no `<inPlay>/<total>` when the catalog carries no maximum for that module', () => {
     seed({})
     render()
-    expect(tileFor(modulesGrid(), 'Supply Module').parentElement!.querySelector('.inventory-readout__inplay')).toBeNull()
+    expect(
+      tileFor(modulesGrid(), 'Supply Module').parentElement!.querySelector(
+        '.inventory-readout__inplay',
+      ),
+    ).toBeNull()
   })
 
   it('renders the real pair when both the catalog max and the in-play count are known', () => {
     seed({ moduleComponentCounts: { 'terran:SUPPLY': 3 }, moduleCounts: { SUPPLY: 1 } })
     render()
-    const readout = tileFor(modulesGrid(), 'Supply Module').parentElement!.querySelector('.inventory-readout__inplay')!
+    const readout = tileFor(modulesGrid(), 'Supply Module').parentElement!.querySelector(
+      '.inventory-readout__inplay',
+    )!
     expect(readout.textContent).toBe('1/3')
   })
 
@@ -295,30 +303,42 @@ describe('Inventory page 2 — mock mode (doc 12 §8)', () => {
   })
 })
 
-/** [fix(hud): make building tiles larger] Buildings get their own, wider grid + taller-canvas
- *  tile — Modules keep the shared sizing. See `BuildOverlay.tileOverflow.test.ts` for the CSS side
- *  of this (the actual pixel values); this only pins that the RIGHT elements get the RIGHT classes. */
+/**
+ * Buildings get their own, wider grid + taller-canvas tile — Modules keep the shared sizing. See
+ * `BuildOverlay.tileOverflow.test.ts` for the CSS side of this (the actual pixel values); this
+ * only pins that the RIGHT elements get the RIGHT classes.
+ */
 describe('Inventory page 2 — building tiles are marked for the larger size, modules are not (fix(hud))', () => {
   it('the buildings grid carries the --buildings size modifier; the modules grid does not', () => {
     seed({ buildingLevels: { FIRST: 1 } })
     render()
-    expect(buildingsGrid().querySelector('.build-modal__unit-grid')!.classList.contains('build-modal__unit-grid--buildings')).toBe(true)
-    expect(modulesGrid().querySelector('.build-modal__unit-grid')!.classList.contains('build-modal__unit-grid--buildings')).toBe(false)
+    expect(
+      buildingsGrid()
+        .querySelector('.build-modal__unit-grid')!
+        .classList.contains('build-modal__unit-grid--buildings'),
+    ).toBe(true)
+    expect(
+      modulesGrid()
+        .querySelector('.build-modal__unit-grid')!
+        .classList.contains('build-modal__unit-grid--buildings'),
+    ).toBe(false)
   })
 
   it('a building tile carries the --building size modifier; a module tile does not', () => {
     seed({ buildingLevels: { FIRST: 1 } })
     render()
-    expect(tileFor(buildingsGrid(), 'Barracks').classList.contains('build-model-tile--building')).toBe(true)
-    expect(tileFor(modulesGrid(), 'Supply Module').classList.contains('build-model-tile--building')).toBe(false)
+    expect(
+      tileFor(buildingsGrid(), 'Barracks').classList.contains('build-model-tile--building'),
+    ).toBe(true)
+    expect(
+      tileFor(modulesGrid(), 'Supply Module').classList.contains('build-model-tile--building'),
+    ).toBe(false)
   })
 })
 
 /**
- * [fix(hud): module names sometimes long ... overlapping tiles, same issue as with units] A long
- * printed module name ("Research & Development Module") is the concrete case the maintainer's
- * report named. This pins that it renders as ONE roster entry with the full, un-truncated name in
- * the DOM (truncation is CSS-only — `text-overflow: ellipsis`, pinned at the CSS level by
+ * This pins that it renders as ONE roster entry with the full, un-truncated name in the DOM
+ * (truncation is CSS-only — `text-overflow: ellipsis`, pinned at the CSS level by
  * `BuildOverlay.tileOverflow.test.ts` — never a JS string cut, which would lose information a
  * hover/hint can't recover).
  */
@@ -327,18 +347,28 @@ describe('Inventory page 2 — a long module name renders as one tile among its 
     seed({
       modules: {
         ...MODULES,
-        'terran:RESEARCH_AND_DEVELOPMENT': { race: 'terran', type: 'RESEARCH_AND_DEVELOPMENT', cost: { crystal: 2, gas: 2 } },
+        'terran:RESEARCH_AND_DEVELOPMENT': {
+          race: 'terran',
+          type: 'RESEARCH_AND_DEVELOPMENT',
+          cost: { crystal: 2, gas: 2 },
+        },
       },
     })
     render()
-    expect(labelsIn(modulesGrid())).toEqual(['Supply Module', 'Air Support Module', 'Research & Development Module'])
+    expect(labelsIn(modulesGrid())).toEqual([
+      'Supply Module',
+      'Air Support Module',
+      'Research & Development Module',
+    ])
   })
 })
 
-/** [fix(hud): "requires X" text is hover-only] Page 2's maxed-building hint reuses the SAME
- *  `.build-model-tile__hint` slot page 1's locked units print through (`PurchaseTile`'s own doc
- *  comment) — so it inherited the same hover-only CSS treatment for free. Pinned here too, on this
- *  page's own "Highest level" case, rather than assumed from page 1's coverage alone. */
+/**
+ * Page 2's maxed-building hint reuses the SAME `.build-model-tile__hint` slot page 1's locked
+ * units print through — so it inherited the same hover-only CSS treatment for free. Pinned here
+ * too, on this page's own "Highest level" case, rather than assumed from page 1's coverage
+ * alone.
+ */
 describe('Inventory page 2 — a maxed building\'s "Highest level" hint is hover-only too (fix(hud))', () => {
   it('marks the maxed-building hint span aria-hidden, with the same text always on title/aria-label', () => {
     seed({ buildingLevels: { FIRST: 3 } }) // Barracks tops out at level 3 in this file's own BUILDINGS fixture

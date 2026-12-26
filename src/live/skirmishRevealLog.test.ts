@@ -1,34 +1,8 @@
 /**
- * skirmishRevealLog.test.ts — Iteration 10, the resolved-skirmish reveal read path.
- *
- * Three jobs, in three parts:
- *
- *  1. **The parser is total and validating.** Every payload below is built from the wire shape
- *     verified in `rulesEngine`/`server` at file:line (see `VERIFIED WIRE SHAPE` below), and every
- *     malformation is asserted to yield `null` rather than a defaulted, plausible-looking wrong
- *     number. This is the coverage that does not exist anywhere else: `RedactedEvent` is
- *     `{'@kind': string; [field: string]: unknown}` (`../ui-console/src/core/model/events.ts:5-8`)
- *     and `wireManifest.test.ts` diffs event NAMES only, never fields — the same hole that let
- *     `CardPlacement.faceUp` be wrong for a whole iteration.
- *  2. **The window is battle-scoped and fails closed.** Reveals from a previous battle never leak
- *     into a new one; a tail whose boundary has been evicted yields nothing rather than a guess.
- *  3. **⚠⚠ THE GUARD — the log is a read-only DISPLAY path.** A source-level scan of `src/**`
- *     pinning that this module is imported by the renderer and by nothing else, and that it can
- *     reach no store, projection, gate or gesture. See that describe block's own header.
- *
- * ## VERIFIED WIRE SHAPE (every payload below is built from these, not from a guess)
- *
- * - `engine/view/RedactedEvent.java:696-707` — `SkirmishCardsRevealed(int skirmishIndex, SideResult
- *   attacker, SideResult defender)`, `SideResult(CardId standard, Optional<CardId> reinforcement,
- *   boolean reinforcementEligible, boolean majorUsed, int finalAttack, int finalHealth)`.
- * - `engine/view/EventRedactor.java:239-241` + `:267-273` — every component copied verbatim for
- *   EVERY viewer (`toRedactedSideResult` never consults `viewer`); the `OrderId` is dropped.
- * - `server/.../codec/OutboundJson.java:28-42` — a record → one key per component in declaration
- *   order; a **sealed-union variant** additionally tagged `"@kind"` (so the event is tagged and the
- *   nested, non-sealed `SideResult` is NOT); a single-scalar non-variant id → **the bare scalar**
- *   (`CardId(47)` → `47`); an `Optional` → its value or **JSON `null`, never an omitted key**.
- *
- * Test idiom: vitest with `globals: false`, no jsdom needed here (nothing in this file renders).
+ * skirmishRevealLog.test.ts, the resolved-skirmish reveal read path.
+ * 1. **The parser is total and validating.**
+ * 2. **The window is battle-scoped and fails closed.**
+ * 3. **⚠⚠ THE GUARD — the log is a read-only DISPLAY path.**
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -97,7 +71,12 @@ function battleConcluded(seq?: number): LoggedEvent {
 
 function skirmishResolved(skirmishIndex: number, seq?: number): LoggedEvent {
   return logged(
-    { '@kind': 'SkirmishResolved', skirmishIndex, returnedToTechnologyDeck: [], triggeredSplash: [] },
+    {
+      '@kind': 'SkirmishResolved',
+      skirmishIndex,
+      returnedToTechnologyDeck: [],
+      triggeredSplash: [],
+    },
     seq,
   )
 }
@@ -108,7 +87,12 @@ describe('parseRevealedSide — a total, validating parse of the wire SideResult
   it('parses the real six-component payload, ids unwrapped to bare scalars', () => {
     expect(
       parseRevealedSide(
-        sideResult({ standard: 47, reinforcement: 12, reinforcementEligible: true, majorUsed: true }),
+        sideResult({
+          standard: 47,
+          reinforcement: 12,
+          reinforcementEligible: true,
+          majorUsed: true,
+        }),
       ),
     ).toEqual({
       standard: cardId(47),
@@ -169,9 +153,12 @@ describe('parseRevealedSide — a total, validating parse of the wire SideResult
     ['finalAttack NaN', { finalAttack: Number.NaN }],
     ['finalHealth a string', { finalHealth: '4' }],
     ['finalHealth missing', { finalHealth: undefined }],
-  ])('rejects cleanly when %s — a wrong NUMBER is the failure mode this parser exists to prevent', (_label, override) => {
-    expect(parseRevealedSide(sideResult(override))).toBeNull()
-  })
+  ])(
+    'rejects cleanly when %s — a wrong NUMBER is the failure mode this parser exists to prevent',
+    (_label, override) => {
+      expect(parseRevealedSide(sideResult(override))).toBeNull()
+    },
+  )
 
   it('is ALL-OR-NOTHING: a bad `finalAttack` rejects the whole side, it does not salvage `standard`', () => {
     // The point: if one component is not the type the record declares, this is not the record we
@@ -220,12 +207,21 @@ describe('parseSkirmishCardsRevealed — total over any LoggedEvent', () => {
 
   it.each([
     ['no @kind at all', { skirmishIndex: 0, attacker: sideResult(), defender: sideResult() }],
-    ['skirmishIndex missing', { '@kind': 'SkirmishCardsRevealed', attacker: sideResult(), defender: sideResult() }],
+    [
+      'skirmishIndex missing',
+      { '@kind': 'SkirmishCardsRevealed', attacker: sideResult(), defender: sideResult() },
+    ],
     ['skirmishIndex a string', revealEvent('2' as unknown as number)],
     ['skirmishIndex negative', revealEvent(-1)],
     ['skirmishIndex fractional', revealEvent(1.5)],
-    ['attacker missing', { '@kind': 'SkirmishCardsRevealed', skirmishIndex: 0, defender: sideResult() }],
-    ['defender missing', { '@kind': 'SkirmishCardsRevealed', skirmishIndex: 0, attacker: sideResult() }],
+    [
+      'attacker missing',
+      { '@kind': 'SkirmishCardsRevealed', skirmishIndex: 0, defender: sideResult() },
+    ],
+    [
+      'defender missing',
+      { '@kind': 'SkirmishCardsRevealed', skirmishIndex: 0, attacker: sideResult() },
+    ],
     ['attacker malformed', revealEvent(0, sideResult({ standard: null }))],
     ['defender malformed', revealEvent(0, sideResult(), sideResult({ majorUsed: 'yes' }))],
     ['attacker a scalar', revealEvent(0, 47 as unknown as Record<string, unknown>)],
@@ -274,14 +270,13 @@ describe('currentBattleSkirmishReveals — battle-scoped, and it FAILS CLOSED', 
     ])
     expect([...reveals.keys()]).toEqual([0])
     expect(reveals.get(0)?.attacker.standard).toBe(cardId(5)) // the NEW battle's card
-    expect(reveals.get(1)).toBeUndefined() // the old battle's row 1 is gone entirely
+    expect(reveals.get(1)).toBeUndefined()
   })
 
   it('⭐ a battle that has CONCLUDED keeps its reveals — the terminal latch still has a viewport to fill', () => {
-    // The plan's windowing rule says "up to the matching BattleConcluded". That bound is wrong for
-    // this milestone and is deliberately NOT implemented — see `skirmishRevealLog.ts`'s header
-    // CORRECTION. The latch keeps `<CombatViewport>` mounted past the conclude; blanking every card
-    // at exactly that moment defeats the whole point of latching it.
+    // The plan's windowing rule says "up to the matching BattleConcluded". The latch keeps
+    // `<CombatViewport>` mounted past the conclude; blanking every card at exactly that moment
+    // defeats the whole point of latching it.
     const reveals = currentBattleSkirmishReveals([
       battleOpened(10),
       logged(revealEvent(0), 11),
@@ -328,7 +323,16 @@ describe('currentBattleSkirmishReveals — battle-scoped, and it FAILS CLOSED', 
     const reveals = currentBattleSkirmishReveals([
       battleOpened(10),
       logged(revealEvent(0, sideResult({ standard: 47 })), 11),
-      logged({ '@kind': 'CombatCardCanceled', skirmishIndex: 0, side: 'ATTACKER', slot: 'STANDARD', card: 47 }, 12),
+      logged(
+        {
+          '@kind': 'CombatCardCanceled',
+          skirmishIndex: 0,
+          side: 'ATTACKER',
+          slot: 'STANDARD',
+          card: 47,
+        },
+        12,
+      ),
       logged(revealEvent(0, sideResult({ standard: 88 })), 13),
     ])
     expect(reveals.get(0)?.attacker.standard).toBe(cardId(88))
@@ -349,13 +353,23 @@ describe('currentBattleSkirmishReveals — battle-scoped, and it FAILS CLOSED', 
     const reveals = currentBattleSkirmishReveals([
       battleOpened(10),
       logged({ '@kind': 'BattleStepAdvanced', step: 'RESOLVE_SKIRMISHES' }, 11),
-      logged({ '@kind': 'StandardCardPlaced', player: 'p1', side: 'ATTACKER', skirmishIndex: 0, card: null, faceUp: false }, 12),
+      logged(
+        {
+          '@kind': 'StandardCardPlaced',
+          player: 'p1',
+          side: 'ATTACKER',
+          skirmishIndex: 0,
+          card: null,
+          faceUp: false,
+        },
+        12,
+      ),
       logged({ '@kind': 'UnitDestroyed', unit: 'u1' }, 13),
     ])
     expect(reveals.size).toBe(0)
   })
 
-  it('does not mutate the caller\'s array (the seq sort works on a copy)', () => {
+  it("does not mutate the caller's array (the seq sort works on a copy)", () => {
     const events = [logged(revealEvent(0), 11), battleOpened(10)]
     const before = events.map((e) => e.seq)
     currentBattleSkirmishReveals(events)
@@ -367,22 +381,17 @@ describe('currentBattleSkirmishReveals — battle-scoped, and it FAILS CLOSED', 
 
 /**
  * The hookup guide §2.4 forbids a second writer of game state, and `live/liveWiring.ts` inherits
- * *"no client-side event folding"* wholesale. The plan states the enforceable line:
+ * *"no client-side event folding"* wholesale.
  *
- * > **Nothing from the log may be an input to a gesture, a gate, a projection, or any store write
- * > but its own — specifically, never write a revealed `CardId` back into `CombatState` to "make
- * > the board show it."**
- *
- * A comment cannot enforce that; a scan can. These tests read `src/**` at test time, the same
- * source-level-invariant idiom `importBoundary.test.ts` already uses in this directory.
+ * A comment cannot enforce that; a scan can.
  */
 const LIVE_ROOT = dirname(fileURLToPath(import.meta.url))
 const SRC_ROOT = resolve(LIVE_ROOT, '..')
 const MODULE_PATH = join(LIVE_ROOT, 'skirmishRevealLog.ts')
 /** The ONE legitimate consumer: the renderer, and only to pick a texture. */
 /** What draws the battle: the board, its numbers and the cards on the battlefield. */
-const CONSUMERS = ['CombatCardSlots.tsx', 'combatBoardModel.ts', 'useCombatBoard.ts'].map(
-  (file) => join(SRC_ROOT, 'hud', 'combat', file),
+const CONSUMERS = ['CombatCardSlots.tsx', 'combatBoardModel.ts', 'useCombatBoard.ts'].map((file) =>
+  join(SRC_ROOT, 'hud', 'combat', file),
 )
 
 function collectSources(dir: string, out: string[] = []): string[] {
@@ -416,12 +425,13 @@ describe('⚠⚠ THE GUARD — the battle log is a READ-ONLY DISPLAY path, never
     const importers = sources.filter((file) => {
       if (file === MODULE_PATH) return false
       return importSpecifiers(readFileSync(file, 'utf8')).some(
-        (spec) => spec.startsWith('.') && resolve(dirname(file), spec) === MODULE_PATH.replace(/\.ts$/, ''),
+        (spec) =>
+          spec.startsWith('.') && resolve(dirname(file), spec) === MODULE_PATH.replace(/\.ts$/, ''),
       )
     })
     expect(
       importers.map((f) => relative(SRC_ROOT, f)).sort(),
-      'the event log may feed the renderer and NOTHING else — see this block\'s header before adding a consumer',
+      "the event log may feed the renderer and NOTHING else — see this block's header before adding a consumer",
     ).toEqual(CONSUMERS.map((f) => relative(SRC_ROOT, f)).sort())
   })
 
@@ -473,7 +483,9 @@ describe('⚠⚠ THE GUARD — the battle log is a READ-ONLY DISPLAY path, never
     for (const forbidden of ['setState', 'getState', '.set(', 'useCombatStore', 'useLiveStore']) {
       // `.set(` would catch the local `Map.set` too, so exclude that one deliberately below.
       if (forbidden === '.set(') continue
-      expect(code.includes(forbidden), `skirmishRevealLog.ts must not call ${forbidden}`).toBe(false)
+      expect(code.includes(forbidden), `skirmishRevealLog.ts must not call ${forbidden}`).toBe(
+        false,
+      )
     }
     // The only `.set(` in the module is on a local `Map` built and returned by a pure function.
     const setCalls = [...code.matchAll(/(\w+)\.set\(/g)].map((m) => m[1])

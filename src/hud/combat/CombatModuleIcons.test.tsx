@@ -51,7 +51,7 @@ function battle(overrides: Partial<CombatState> = {}): CombatState {
     open: true,
     attacker: 'p-opp',
     defender: 'p-viewer',
-    viewer: 'p-viewer', // viewer is the DEFENDER (README D3's own stress case)
+    viewer: 'p-viewer', // viewer is the DEFENDER
     ...overrides,
   }
 }

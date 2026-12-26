@@ -340,7 +340,14 @@
   padding: 0 16px;
   background: var(--act);
   border: 0;
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  clip-path: polygon(
+    0 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% 100%,
+    10px 100%,
+    0 calc(100% - 10px)
+  );
   color: var(--on-act);
   font: 600 var(--fs-15) / 1.1 var(--font-display);
   cursor: pointer;
@@ -401,7 +408,11 @@
 
 /* Too narrow for the title and three steps: the current step says enough. */
 @container (width < 330px) {
-  .staging-modal__header :is(.build-step-indicator__step:not(.build-step-indicator__step--current), .build-step-indicator__arrow) {
+  .staging-modal__header
+    :is(
+      .build-step-indicator__step:not(.build-step-indicator__step--current),
+      .build-step-indicator__arrow
+    ) {
     display: none;
   }
 }

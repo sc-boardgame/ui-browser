@@ -14,8 +14,8 @@ export const PLATE_ROOM_PX = 236
 export const MAX_ROWS_AT_ONCE = 4
 
 /**
- * Whether the battle shows one skirmish at a time and the others as a list: always on a phone, and
- * wherever they would no longer fit side by side at a size worth looking at.
+ * Whether the battle shows one skirmish at a time and the others as a list: always on a phone,
+ * and wherever they would no longer fit side by side at a size worth looking at.
  */
 export function combatShowsOneSkirmish(
   viewportWidthPx: number,

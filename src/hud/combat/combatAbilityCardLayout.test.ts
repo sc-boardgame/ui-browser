@@ -1,12 +1,10 @@
 /**
- * combatAbilityCardLayout.test.ts — the ability tile's sizing formula
- * (`docs/agents/tasks/start-of-battle-abilities/PLAN.md` §3, item 2).
+ * combatAbilityCardLayout.test.ts — the ability tile's sizing formula.
  *
- * The reference table in that module's header, reproduced as assertions so a retune has to update
- * both or fail — the `bottomCardSizes.test.ts` discipline. The two properties that make the formula
- * correct rather than merely plausible get their own tests: the `vh` term must bind on a
- * wide-but-short viewport (a phone in landscape, which the `vw` term alone would give a card taller
- * than the screen), and the floor/cap must actually clamp.
+ * The two properties that make the formula correct rather than merely plausible get their own
+ * tests: the `vh` term must bind on a wide-but-short viewport (a phone in landscape, which the
+ * `vw` term alone would give a card taller than the screen), and the floor/cap must actually
+ * clamp.
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -39,11 +37,11 @@ describe('the three terms each do their job', () => {
     const vh = 393
     expect(0.34 * vw).toBeGreaterThan(startOfBattleCardWidthPx(vw, vh))
     expect(startOfBattleCardWidthPx(vw, vh)).toBeCloseTo(0.28 * vh, 5)
-    // More strictly than "less than the screen": it fits the strip this surface actually
-    // gets. Landscape phone = 393px tall, minus the header band (`clamp(44px, 7vh, 64px)` = 44 at
-    // this height) and its toggle allowance (34px), minus the hands band (15vh = 58.95) and the
-    // button area's allowance (74px) — the numbers `CombatStartOfBattleAbilities.css`'s phone block
-    // uses. If a retune breaks this, the tile is taller than the space it is rendered into.
+    // More strictly than "less than the screen": it fits the strip this surface actually gets.
+    // Landscape phone = 393px tall, minus the header band (`clamp(44px, 7vh, 64px)` = 44 at this
+    // height) and its toggle allowance (34px), minus the hands band (15vh = 58.95) and the
+    // button area's allowance (74px) — the numbers `CombatStartOfBattleAbilities.css`'s phone
+    // block uses.
     const strip = vh - (44 + 34) - (0.15 * vh + 74)
     expect(startOfBattleCardWidthPx(vw, vh) * CARD_ASPECT).toBeLessThan(strip)
   })

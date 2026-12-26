@@ -1,29 +1,9 @@
-/* Screen renderer + tab selector (doc 03 §3.3). Monospace terminal look; the body scrolls
-   INSIDE its own container on both axes so wide board rows never blow out the panel width or
-   cause page-level horizontal scroll (doc 03 acceptance). Since the "revised information
-   architecture" follow-up, `ScreenTabs` + `.console-screen` together are the sole content of the
-   panel's "Overview" tab (not the panel's primary chrome) — `.console-screen`'s `flex: 1 1 auto`
-   fills whatever's left in that tab pane below the `ScreenTabs` row. */
+/* Screen renderer + tab selector. Monospace terminal look; the body scrolls INSIDE its own
+   container on both axes so wide board rows never blow out the panel width or cause page-level
+   horizontal scroll. */
 
-/* [maintainer request] *"In console Overview Tab, make the different submenus ("status", "board",
-   "planet", …) appear next to each other (scrollable) instead of collapsing to a new line."*
-
-   `flex-wrap: wrap` was the old behaviour and it is what "collapsing to a new line" describes: on a
-   phone the seven screen tabs need ~300px of min-content and the panel gives them far less, so they
-   stacked into three or four rows and ate the screen area they exist to navigate. `nowrap` +
-   `overflow-x: auto` is the repo's standing answer to exactly this (doc 03's overflow policy:
-   *"scroll on the axis that overflows, never clip, never wrap into a different layout"*) — the same
-   shape `.console-tabbar` and `.console-connect` already took for their own chrome.
-
-   Three declarations make it actually work rather than merely not-wrap:
-     * `touch-action: pan-x` — REQUIRED, not defensive. `index.css` sets `#app-root { touch-action:
-       none }` (M1/M3, hazard H2), which suppresses the browser's own panning in every descendant
-       that does not opt back in, so without this the row is unscrollable BY FINGER on the one
-       device it was added for.
-     * `flex-shrink: 0` on the tabs — a nowrap flex row shrinks its items by default, so the labels
-       would compress to ellipses instead of overflowing, and nothing would ever scroll.
-     * `scrollbar-width: none` + the WebKit pseudo-element — a horizontal scrollbar inside a ~20px
-       tab strip is taller than the tabs. The row still scrolls by finger, wheel and keyboard. */
+/* *"In console Overview Tab, make the different submenus ("status", "board", "planet", …) appear
+   next to each other (scrollable) instead of collapsing to a new line."* */
 .console-tabs {
   flex: 0 0 auto;
   display: flex;
@@ -41,29 +21,10 @@
   display: none;
 }
 
-/* [desktop defect: *"the different subtabs in the overview tab are overflowing to the right and
-   are not scrollable"*]
-
-   Everything above was written for, and verified on, a PHONE, where `touch-action: pan-x` makes
+/* Everything above was written for, and verified on, a PHONE, where `touch-action: pan-x` makes
    the strip scroll by finger. A mouse has neither that finger nor a horizontal wheel axis, and
    the two scrollbar-hiding rules above removed the only affordance left — so on desktop the far
-   tabs were genuinely unreachable. Measured in a headless browser against these exact rules, not
-   estimated: the ten `SCREENS` labels need 597px of content width, the desktop panel caps at
-   480px (`--console-panel-w`, index.css), so **117px — about two tabs — sat permanently out of
-   reach**.
-
-   The fix is `screenTabsWheel.ts`, which borrows the vertical wheel so the wheel actually pans
-   the strip. It is deliberately NOT accompanied by a "just show a scrollbar on desktop" rule:
-   `scrollbar-width: thin` was measured to take the strip from 27px to 37px, and the panel's own
-   chrome rows are all `flex: 0 0 auto` (ConsolePanel.css) — 10px more of non-shrinking header is
-   exactly the reflow the `display: none` above exists to avoid. A `::-webkit-scrollbar` height
-   alone costs no layout, but whether it paints at all depends on the platform's overlay-scrollbar
-   behaviour, which could not be confirmed headlessly — so it is left out rather than shipped on
-   an unverified assumption.
-
-   The strip visibly cuts a tab in half at the right edge, which is itself the "there is more"
-   signal; the wheel is what makes it reachable. If a stronger cue is ever wanted, scrolling the
-   ACTIVE tab into view on change is the zero-layout-cost option to reach for. */
+   tabs were genuinely unreachable. */
 
 .console-tabs__tab {
   flex: 0 0 auto;
@@ -78,7 +39,7 @@
   cursor: pointer;
 }
 
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+/* Touch has no hover — wrapped so a tap never leaves this state stuck. */
 @media (hover: hover) {
   .console-tabs__tab:hover {
     color: #d6e2e0;
@@ -135,7 +96,6 @@
   color: var(--console-accent, var(--faction-accent));
   white-space: pre;
   overflow-x: auto;
-  /* Iteration 13, M3 (doc 02 §3, hazard H2). */
   touch-action: pan-x;
 }
 
@@ -144,10 +104,9 @@
   min-height: 0;
   overflow: auto;
   padding: 0 var(--space-2) var(--space-2);
-  /* Iteration 13, M3 (doc 02 §3, hazard H2): named explicitly in M3's own done-when #2 ("the
-     console's screen/log views"). This is the one true both-axes case in the sweep — this file's
-     own header says the body "scrolls INSIDE its own container on both axes so wide board rows
-     never blow out the panel width" — so `auto`, not a single `pan-*`, is the correct value. */
+  /* This is the one true both-axes case in the sweep — this file's own header says the body
+     "scrolls INSIDE its own container on both axes so wide board rows never blow out the panel
+     width" — so `auto`, not a single `pan-*`, is the correct value. */
   touch-action: auto;
 }
 

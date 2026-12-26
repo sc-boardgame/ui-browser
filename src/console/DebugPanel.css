@@ -68,7 +68,7 @@
   padding: 3px 8px;
   cursor: pointer;
 }
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+/* Touch has no hover — wrapped so a tap never leaves this state stuck. */
 @media (hover: hover) {
   .debug-panel__btn:hover {
     border-color: var(--faction-accent, #3ad0b0);
@@ -114,7 +114,7 @@
   line-height: 1;
   padding: 0 2px;
 }
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+/* Touch has no hover — wrapped so a tap never leaves this state stuck. */
 @media (hover: hover) {
   .debug-panel__remove:hover {
     color: #f0a5a5;

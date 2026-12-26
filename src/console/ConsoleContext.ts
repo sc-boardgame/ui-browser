@@ -1,10 +1,12 @@
 import { createContext } from 'react'
 import type { GameSession } from 'sc-console/core'
 
-/** The provider-owned actions layered over the single `GameSession` instance (doc 02 §2.4) — thin
- *  wrappers that map typed transport errors to store notices instead of throwing/crashing. See
- *  `sessionActions.ts` for `addSeat`/`switchSeat`/`setHotseat`/`resync`'s implementations;
- *  `connect` lives in `ConsoleProvider.tsx` (it owns the mutable session ref). */
+/**
+ * The provider-owned actions layered over the single `GameSession` instance — thin wrappers that
+ * map typed transport errors to store notices instead of throwing/crashing. See
+ * `sessionActions.ts` for `addSeat`/`switchSeat`/`setHotseat`/`resync`'s implementations;
+ * `connect` lives in `ConsoleProvider.tsx` (it owns the mutable session ref).
+ */
 export interface ConsoleActions {
   /** Reconstruct the session against a new base URL; clears seats/view/feed. */
   connect: (baseUrl: string) => void

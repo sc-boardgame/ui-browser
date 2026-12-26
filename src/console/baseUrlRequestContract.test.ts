@@ -1,12 +1,8 @@
 // baseUrl → request-URL contract (integration, no browser).
 //
-// This pins the exact invariant the whole same-origin transport design rests on (doc 01 §1.3): a
-// BLANK baseUrl must produce RELATIVE `/api/...` request URLs (so the dev/prod proxy same-origins
-// them), and an absolute baseUrl must prefix every request with that origin. It constructs the REAL
-// `GameSession` from `sc-console/core` with a CAPTURING `fetchImpl` (a fake that records the URL it
-// was called with and returns a canned `Response`) — no network, no browser — and asserts the URL
-// the transport actually hits. A regression where blank stopped being relative (e.g. defaulting to
-// an absolute origin) would fail here, exactly the class of bug the user hit.
+// This pins the exact invariant the whole same-origin transport design rests on: a BLANK baseUrl
+// must produce RELATIVE `/api/...` request URLs (so the dev/prod proxy same-origins them), and
+// an absolute baseUrl must prefix every request with that origin.
 
 import { BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
@@ -50,7 +46,8 @@ function makeView(player: string): PlayerView {
 /** A `fetch` stand-in that records every request URL and answers `/api/view` with a canned view. */
 function capturingFetch(calls: string[]): typeof fetch {
   return (async (input: RequestInfo | URL) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : String(input)
+    const url =
+      typeof input === 'string' ? input : input instanceof URL ? input.href : String(input)
     calls.push(url)
     const body = JSON.stringify({ apiVersion: API_VERSION, seq: 1, view: makeView('p1') })
     return new Response(body, { status: 200, headers: { 'content-type': 'application/json' } })

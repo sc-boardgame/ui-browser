@@ -22,9 +22,7 @@ describe('isLiveMode', () => {
 
 // `sessionWiring.ts` cannot import `isLiveMode` (the import boundary is `live -> console`, never
 // the reverse), so its widened view-refresh gate re-expresses the exact same predicate directly
-// against consoleStore's fields as `liveMapWantsView`. This test is the guard against the two
-// definitions drifting apart — it's fine for a TEST file (unlike a source file) to reach across
-// the boundary in both directions, since it isn't a runtime coupling.
+// against consoleStore's fields as `liveMapWantsView`.
 describe('isLiveMode agrees with sessionWiring.liveMapWantsView', () => {
   const cases: { activeSeat: string | null; mapLive: boolean }[] = [
     { activeSeat: null, mapLive: true },

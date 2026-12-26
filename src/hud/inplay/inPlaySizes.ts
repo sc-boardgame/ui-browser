@@ -10,5 +10,7 @@ export const PANEL_CARD_MIN_W = 40
 export const PANEL_CARD_MAX_W = 96
 
 export function inPlayPanelCardWidthPx(vw: number, vh: number): number {
-  return Math.round(Math.min(PANEL_CARD_MAX_W, Math.max(PANEL_CARD_MIN_W, Math.min(0.05 * vw, 0.09 * vh))))
+  return Math.round(
+    Math.min(PANEL_CARD_MAX_W, Math.max(PANEL_CARD_MIN_W, Math.min(0.05 * vw, 0.09 * vh))),
+  )
 }

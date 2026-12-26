@@ -1,7 +1,4 @@
-/**
- * Pure logic: the Left rail shows every player EXCEPT the local player (see docs
- * .../05-component-specs.md §1.1, .../07-milestones-and-acceptance.md Phase 5).
- */
+/** Pure logic: the Left rail shows every player EXCEPT the local player. */
 import type { PlayerId, PlayerSummary } from '../../engine/types'
 
 export function selectOpponents(

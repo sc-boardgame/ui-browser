@@ -10,7 +10,11 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { DIRECTION_AXIS, worldModelUrl } from '../../scene/constants'
-import { ORDER_MARKER_KINDS, ORDER_MARKER_LEADERS, orderMarkerArt } from '../../scene/map/tokens/orderMarkerAssets'
+import {
+  ORDER_MARKER_KINDS,
+  ORDER_MARKER_LEADERS,
+  orderMarkerArt,
+} from '../../scene/map/tokens/orderMarkerAssets'
 import { zAxisColorArt } from '../../scene/map/tokens/zAxisMarkerAssets'
 import { LEADER_SLUGS, cardBackArtPath } from '../../state/cardBackArt'
 import { planetId } from '../types'
@@ -132,15 +136,18 @@ describe('zAxisRouteMarkers (real z-axis routes, distinct from the deprecated zA
     }
   })
 
-  it("every zAxisRouteMarkers colorName resolves to a shipped z-axis marker jpg", () => {
+  it('every zAxisRouteMarkers colorName resolves to a shipped z-axis marker jpg', () => {
     for (const planet of mockPlayerView.planets) {
       for (const marker of planet.zAxisRouteMarkers ?? []) {
-        expectAssetShipped(zAxisColorArt(marker.colorName), `${planet.id} zAxisRouteMarkers (${marker.colorName})`)
+        expectAssetShipped(
+          zAxisColorArt(marker.colorName),
+          `${planet.id} zAxisRouteMarkers (${marker.colorName})`,
+        )
       }
     }
   })
 
-  it("square.obj (the z-axis marker model) is shipped", () => {
+  it('square.obj (the z-axis marker model) is shipped', () => {
     expectAssetShipped('/assets/models/square.obj', 'z-axis marker model')
   })
 
@@ -169,8 +176,6 @@ describe('catalog asset URLs are all actually shipped under public/assets/', () 
 
   it('every card def art exists', () => {
     for (const card of Object.values(mockCatalog.cards)) {
-      // `CardDef.art` is optional (hookup Phase 3 — live cards render a placeholder face), but
-      // the MOCK catalog always sets it; assert the shipped path for every card that has one.
       if (card.art) expectAssetShipped(card.art, `card ${card.id} (${card.name})`)
     }
   })
@@ -181,9 +186,9 @@ describe('catalog asset URLs are all actually shipped under public/assets/', () 
     }
   })
 
-  // [Live-testing bug fix] Every base-game leader's order-marker set was copied per-leader
-  // (scripts/prep-assets.mjs), not just Arcturus Mengsk's — guard against a leader/kind gap
-  // silently falling back to a missing texture (see orderMarkerAssets.ts).
+  // Every base-game leader's order-marker set was copied per-leader (scripts/prep-assets.mjs),
+  // not just Arcturus Mengsk's — guard against a leader/kind gap silently falling back to a
+  // missing texture (see orderMarkerAssets.ts).
   it('every leader has a shipped order-marker asset for every kind (incl. the face-down stand-in)', () => {
     for (const leader of ORDER_MARKER_LEADERS) {
       for (const kind of ORDER_MARKER_KINDS) {
@@ -223,10 +228,10 @@ describe('CardId references resolve in the catalog', () => {
     }
   })
 
-  // Iteration 6, Stream H3 (doc `.../iteration6/10-technology-purchase.md` §9.3): the frozen-
-  // contract lockstep rule — a `playAreaTechnologies` entry with no matching `mockCatalog.cards`
-  // entry would render `TechnologiesInPlay.tsx`'s region with a card `<Card>` can't resolve,
-  // silently doing nothing rather than proving the region actually renders in mock mode.
+  // the frozen- contract lockstep rule — a `playAreaTechnologies` entry with no matching
+  // `mockCatalog.cards` entry would render `TechnologiesInPlay.tsx`'s region with a card
+  // `<Card>` can't resolve, silently doing nothing rather than proving the region actually
+  // renders in mock mode.
   it('every play-area-technology id resolves', () => {
     for (const id of mockPlayerView.localPlayer.playAreaTechnologies) {
       expect(mockCatalog.cards[id], `play-area technology ${id} has no catalog entry`).toBeDefined()
@@ -234,11 +239,10 @@ describe('CardId references resolve in the catalog', () => {
   })
 
   it('discardTopId, if present, resolves in the catalog', () => {
-    // LocalPlayerState.discardTopId is optional (Phase 7 addition) — the engine may
-    // legitimately expose only a `discardCount` and no top-card id, in which case
-    // `<DrawDiscardPiles>` falls back to a neutral empty/count-only placeholder slot (the
-    // discard is public/face-up, so there's no face-down card back to show instead). When
-    // discardTopId IS present it must resolve, same as hand/event-card ids.
+    // LocalPlayerState.discardTopId is optional (Phase 7 addition) — the engine may legitimately
+    // expose only a `discardCount` and no top-card id, in which case `<DrawDiscardPiles>` falls
+    // back to a neutral empty/count-only placeholder slot (the discard is public/face-up, so
+    // there's no face-down card back to show instead).
     const { discardTopId } = mockPlayerView.localPlayer
     if (discardTopId === undefined) return
     expect(
@@ -288,13 +292,9 @@ describe('unit group / order slot owners are real players', () => {
 describe('routeMarkers <-> connections consistency (iteration 3, A5/B3)', () => {
   // Valid route ids a marker may sit on: a real connection's midpoint (A5) OR a flagged
   // z-axis stub's snappoint (B3, `zaxis-<planetId>-<direction>`, see scene/map/zAxis.ts).
-  const connectionRouteIds = new Set(
-    mockPlayerView.connections.map(([a, b]) => `route-${a}-${b}`),
-  )
+  const connectionRouteIds = new Set(mockPlayerView.connections.map(([a, b]) => `route-${a}-${b}`))
   const zAxisRouteIds = new Set(
-    mockPlayerView.planets.flatMap((p) =>
-      (p.zAxisStubs ?? []).map((d) => `zaxis-${p.id}-${d}`),
-    ),
+    mockPlayerView.planets.flatMap((p) => (p.zAxisStubs ?? []).map((d) => `zaxis-${p.id}-${d}`)),
   )
 
   it('every seeded route marker sits on a real connection route or a z-axis stub snap', () => {

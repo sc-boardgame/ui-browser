@@ -1,29 +1,10 @@
 /**
- * Size-aware, collision-relaxed unit layout (three-independent, unit-tested). Replaces raw
- * `clusterOffsets` positioning for unit-model instances sharing an area: `clusterOffsets` alone
- * assumed every token was the same footprint, which reads fine for uniformly-scaled chips but
- * crowds the board now that `unitModelScale` (see `unitModels.ts`) makes some units (e.g. a
- * battlecruiser) visibly bigger than others (e.g. a vulture) — a fixed spacing sized for the
- * small units overlaps the big ones, and one sized for the big ones wastes space for the small
- * ones.
+ * Size-aware, collision-relaxed unit layout (three-independent, unit-tested).
  *
  * `relaxUnitLayout` fixes this with an iterative circle-separation pass: seed every unit at an
  * initial (deterministic) position, then repeatedly push apart any pair whose footprint circles
  * overlap, along their center-to-center axis, splitting the overlap evenly; after every push,
- * clamp back inside the area's bounds so units never drift out of their wedge. Iterate until no
- * pair overlaps or a max-iteration cap is hit (always terminates — never an infinite loop).
- *
- * [Bounds model — circle vs. sector] An area is really a pie-slice wedge of the planet disc, and
- * an exact bounds check would clip to that sector. This module deliberately approximates the
- * area as a CIRCLE centered on the area centroid instead (`AreaBounds`): it is far simpler to
- * clamp against (`clampToBounds` is a single vector-rescale, no angle/wedge-edge math) and, for
- * the game's actual 2/3/4-area layouts with a bounds radius tuned to stay inside the narrowest
- * wedge (see `UNIT_AREA_BOUNDS_RADIUS` in `sceneConstants.ts`), keeps units comfortably inside
- * their real sector in practice. An exact pie-slice clamp is a nice-to-have future refinement
- * (tracked, not required) — the circular approximation is the documented, deliberate choice here.
- *
- * Pure / deterministic: no `Math.random()`. All coordinates are plain `{x,z}` numbers (no
- * `three` import), matching the style of `clusterLayout.ts` / `unitModelGeometry.ts`.
+ * clamp back inside the area's bounds so units never drift out of their wedge.
  */
 
 export interface Point {
@@ -31,17 +12,14 @@ export interface Point {
   z: number
 }
 
-/** A unit's layout input: a stable `id` (used only as the returned Map's key — order in the
- *  input array is what breaks ties/determines iteration order, not the id's contents), a seed
- *  position, and its footprint `radius` (bigger radius = more room demanded around it).
+/**
+ * A unit's layout input: a stable `id`, a seed position, and its footprint `radius` (bigger
+ * radius = more room demanded around it).
  *
- *  `pinned` (default `false`): when a pinned unit overlaps a non-pinned one, only the
- *  non-pinned unit moves — by the FULL missing distance, not half — while the pinned unit's
- *  position never changes. Used by the free-drop feature (see `UnitGroupTokens.tsx`) to bias
- *  resolution toward keeping a just-dropped unit at (or very near) the point the player
- *  actually dropped it, and let any other units it now overlaps yield instead. Two pinned
- *  units that overlap each other are left exactly as seeded (neither can move to resolve it —
- *  by construction there is normally at most one pinned unit in a given `relaxUnitLayout` call). */
+ * `pinned` (default `false`): when a pinned unit overlaps a non-pinned one, only the non-pinned
+ * unit moves — by the FULL missing distance, not half — while the pinned unit's position never
+ * changes.
+ */
 export interface LayoutUnit {
   id: string
   pos: Point
@@ -49,8 +27,10 @@ export interface LayoutUnit {
   pinned?: boolean
 }
 
-/** Circular approximation of an area's placeable region — see this module's header comment for
- *  why a circle (not an exact pie-slice sector) was chosen. */
+/**
+ * Circular approximation of an area's placeable region — see this module's header comment for
+ * why a circle (not an exact pie-slice sector) was chosen.
+ */
 export interface AreaBounds {
   center: Point
   radius: number
@@ -99,14 +79,7 @@ function coincidentPushDirection(i: number, j: number): Point {
  * Relax `units` into non-overlapping positions within `bounds`, seeded from each unit's own
  * `pos`. For every pair whose footprint circles overlap (`distance < r_i + r_j + margin`),
  * pushes both apart along their center-to-center axis by half the missing distance each, then
- * re-clamps both into `bounds`. Repeats until a full pass finds no overlapping pair, or
- * `maxIterations` is reached (whichever first) — always terminates.
- *
- * Deterministic: given the same `units` (same order, same values) and `bounds`/`opts`, always
- * returns the same result — there is no randomness anywhere in this function.
- *
- * Returns a `Map` from unit `id` to its relaxed `{x,z}` position (every input unit is present,
- * exactly once).
+ * re-clamps both into `bounds`.
  */
 export function relaxUnitLayout(
   units: LayoutUnit[],
@@ -154,9 +127,15 @@ export function relaxUnitLayout(
         const overlap = minDist - effectiveDist
         if (aPinned) {
           // only b moves, away from a, by the FULL missing distance
-          positions.set(b.id, clampToBounds({ x: pb.x + ux * overlap, z: pb.z + uz * overlap }, bounds))
+          positions.set(
+            b.id,
+            clampToBounds({ x: pb.x + ux * overlap, z: pb.z + uz * overlap }, bounds),
+          )
         } else if (bPinned) {
-          positions.set(a.id, clampToBounds({ x: pa.x - ux * overlap, z: pa.z - uz * overlap }, bounds))
+          positions.set(
+            a.id,
+            clampToBounds({ x: pa.x - ux * overlap, z: pa.z - uz * overlap }, bounds),
+          )
         } else {
           const push = overlap / 2
           positions.set(a.id, clampToBounds({ x: pa.x - ux * push, z: pa.z - uz * push }, bounds))

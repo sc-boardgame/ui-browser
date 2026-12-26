@@ -1,10 +1,9 @@
 /**
- * Pure logic: a small concurrency-capped task queue, used by useCardImage.ts to bound
- * how many full-quality card images decode at once (docs .../06-assets-and-data.md
- * §1.2 — "Cap concurrent fetches/decodes"). Framework-agnostic (no DOM/Image
- * dependency) so it is unit-testable in the default node vitest environment; the
- * DOM-touching part (constructing `new Image()`) lives in useCardImage.ts and just
- * calls `schedule()` with a task that resolves once the image has loaded.
+ * Pure logic: a small concurrency-capped task queue, used by useCardImage.ts to bound how many
+ * full-quality card images decode at once. Framework-agnostic (no DOM/Image dependency) so it is
+ * unit-testable in the default node vitest environment; the DOM-touching part (constructing `new
+ * Image`) lives in useCardImage.ts and just calls `schedule` with a task that resolves once the
+ * image has loaded.
  */
 export interface ConcurrencyQueue {
   /** Runs `task` once fewer than `limit` tasks are active; resolves/rejects with it. */

@@ -2,21 +2,6 @@
 /**
  * `EventCardStaging` × M2 — the cancel and `pointerId` rows of doc
  * `.../iteration13/05-testing.md` §3.3, for the two presses this surface owns.
- *
- * Both are gift gestures with no cart entry behind them, which is exactly why their cancel had to
- * be got right rather than waved through:
- *
- *  - **the granted-unit tile** starts a real `'grantedUnit'` `PlacementDrag`, and its release
- *    submits a `PlayEventCard` + `GainUnitsChoice`. A cancel must run `cancelPlacementDrag` (the
- *    release's preamble, no dispatch) and never `releasePlacementDrag`.
- *  - **the transport tile** binds no `pointermove` at all — before M2 it bound a single bare
- *    `window` `pointerup` listener, so an interrupted press left that listener attached *forever*
- *    and the next release anywhere on screen resolved the transport gift. That is the sharpest
- *    version of the D2 defect in the whole app, and the third test below is it.
- *
- * The offers are stubbed at the `liveReact`/`liveGestures` boundary rather than rebuilt from a
- * catalog fixture (`EventCardStaging.test.tsx` does the full-fixture version, and its assertions
- * are about the offers; these are about the listeners).
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -118,7 +103,13 @@ function transportTile(): HTMLElement {
 function press(el: HTMLElement, pointerId = DRAG_POINTER): void {
   act(() => {
     el.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId, clientX: 40, clientY: 50 }),
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        button: 0,
+        pointerId,
+        clientX: 40,
+        clientY: 50,
+      }),
     )
   })
 }
@@ -129,11 +120,12 @@ function fire(type: string, pointerId = DRAG_POINTER, clientX = 60, clientY = 70
   })
 }
 
-/** Runs `body` with jsdom taught the two pointer-capture methods it does not implement, so
- *  `beginPointerSession` reaches its capture-SUCCEEDED branch — the only branch that binds
- *  `lostpointercapture` (it bubbles, so it means something only to the session actually holding
- *  the capture; see `scene/dnd/pointerSession.ts`'s header). Restored afterwards, so every other
- *  row keeps running on the window fallback. */
+/**
+ * Runs `body` with jsdom taught the two pointer-capture methods it does not implement, so
+ * `beginPointerSession` reaches its capture-SUCCEEDED branch — the only branch that binds
+ * `lostpointercapture`. Restored afterwards, so every other row keeps running on the window
+ * fallback.
+ */
 function withPointerCapture(body: () => void): void {
   Object.assign(Element.prototype, { setPointerCapture() {}, releasePointerCapture() {} })
   try {
@@ -187,7 +179,9 @@ describe('EventCardStaging — the granted-unit drag on pointercancel', () => {
       press(tile)
 
       act(() => {
-        tile.dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerId: DRAG_POINTER }))
+        tile.dispatchEvent(
+          new PointerEvent('lostpointercapture', { bubbles: true, pointerId: DRAG_POINTER }),
+        )
       })
 
       expect(placement.cancelPlacementDrag).toHaveBeenCalledTimes(1)
@@ -238,8 +232,6 @@ describe('EventCardStaging — the transport tile, the D2 defect at its sharpest
     press(transportTile())
 
     fire('pointercancel')
-    // Before M2 the bare `window` pointerup listener survived the cancel, so THIS release — a
-    // release the player made for some entirely unrelated reason — resolved the transport gift.
     fire('pointerup', DRAG_POINTER, 400, 400)
 
     expect(resolveSceneDropTarget).not.toHaveBeenCalled()
@@ -254,7 +246,7 @@ describe('EventCardStaging — the transport tile, the D2 defect at its sharpest
     expect(resolveSceneDropTarget).not.toHaveBeenCalled()
   })
 
-  it('CONTROL — the pressing pointer\'s own release still resolves it', () => {
+  it("CONTROL — the pressing pointer's own release still resolves it", () => {
     mount()
     press(transportTile())
 

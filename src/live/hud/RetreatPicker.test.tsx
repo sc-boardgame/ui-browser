@@ -1,20 +1,22 @@
 // @vitest-environment jsdom
 /**
- * Render test for `<RetreatPicker>` (Iteration 6, Stream B, doc 03 §1.1/§5). The selection→command
- * logic is pinned as PURE logic in `retreatPickerStore.test.ts`; this file only checks that the
- * component wires that logic to the DOM: nothing rendered when idle, one row per
- * `retreatUnitChoices` entry when pending, the always-shown overflow caution (doc 03 §5's chosen
- * option 1), and that Confirm submits through the session with the SELECTED units while Cancel
- * submits nothing.
- *
- * Uses `react-dom/client` + `react`'s own `act` directly (no testing-library — not a repo
- * dependency), mirroring `hud/common/ConfirmModal.test.tsx`.
+ * Render test for `<RetreatPicker>`. The selection→command logic is pinned as PURE logic in
+ * `retreatPickerStore.test.ts`; this file only checks that the component wires that logic to the
+ * DOM: nothing rendered when idle, one row per `retreatUnitChoices` entry when pending, the
+ * always-shown overflow caution, and that Confirm submits through the session with the SELECTED
+ * units while Cancel submits nothing.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Command, PlayerView as WirePlayerView, Retreat, SubmitResult, UnitId } from 'sc-console/core'
+import type {
+  Command,
+  PlayerView as WirePlayerView,
+  Retreat,
+  SubmitResult,
+  UnitId,
+} from 'sc-console/core'
 import { RetreatPicker } from './RetreatPicker'
 import { useRetreatPickerStore } from './retreatPickerStore'
 import { useLiveStore } from '../liveStore'
@@ -46,12 +48,47 @@ function battleView(): WirePlayerView {
         stack: [{ '@kind': 'BattleFrame', order: ORDER, planet: 'tarsonis', areaIndex: 0 }],
       },
       units: [
-        { key: 1, value: { id: u('marine', 0), controller: 'p1', location: { '@kind': 'InArea', planet: 'tarsonis', areaIndex: 0 } } },
-        { key: 2, value: { id: u('marine', 1), controller: 'p1', location: { '@kind': 'InArea', planet: 'tarsonis', areaIndex: 0 } } },
-        { key: 3, value: { id: u('ghost', 7), controller: 'p1', location: { '@kind': 'InArea', planet: 'tarsonis', areaIndex: 0 } } },
+        {
+          key: 1,
+          value: {
+            id: u('marine', 0),
+            controller: 'p1',
+            location: { '@kind': 'InArea', planet: 'tarsonis', areaIndex: 0 },
+          },
+        },
+        {
+          key: 2,
+          value: {
+            id: u('marine', 1),
+            controller: 'p1',
+            location: { '@kind': 'InArea', planet: 'tarsonis', areaIndex: 0 },
+          },
+        },
+        {
+          key: 3,
+          value: {
+            id: u('ghost', 7),
+            controller: 'p1',
+            location: { '@kind': 'InArea', planet: 'tarsonis', areaIndex: 0 },
+          },
+        },
         // Not the viewer's, and elsewhere — neither may appear as a choice.
-        { key: 4, value: { id: u('zealot', 1, 'p2'), controller: 'p2', location: { '@kind': 'InArea', planet: 'tarsonis', areaIndex: 0 } } },
-        { key: 5, value: { id: u('marine', 9), controller: 'p1', location: { '@kind': 'InArea', planet: 'braken', areaIndex: 0 } } },
+        {
+          key: 4,
+          value: {
+            id: u('zealot', 1, 'p2'),
+            controller: 'p2',
+            location: { '@kind': 'InArea', planet: 'tarsonis', areaIndex: 0 },
+          },
+        },
+        {
+          key: 5,
+          value: {
+            id: u('marine', 9),
+            controller: 'p1',
+            location: { '@kind': 'InArea', planet: 'braken', areaIndex: 0 },
+          },
+        },
       ],
     },
   } as unknown as WirePlayerView
@@ -97,7 +134,7 @@ describe('<RetreatPicker>', () => {
     expect(container.querySelector('.live-retreat')).toBeNull()
   })
 
-  it('lists one row per eligible unit, preselected from the command\'s own units list', () => {
+  it("lists one row per eligible unit, preselected from the command's own units list", () => {
     act(() => {
       useLiveStore.getState().setProjection(battleView(), {} as never)
       useRetreatPickerStore.getState().open(offered)
@@ -129,7 +166,9 @@ describe('<RetreatPicker>', () => {
     })
     // Tick the second unit (marine 1) as well.
     act(() => rows()[1]!.click())
-    expect(container.querySelector('.live-retreat__tally')!.textContent).toBe('2 units will retreat')
+    expect(container.querySelector('.live-retreat__tally')!.textContent).toBe(
+      '2 units will retreat',
+    )
 
     await act(async () => {
       button('Confirm').click()

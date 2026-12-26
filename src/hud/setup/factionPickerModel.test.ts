@@ -22,8 +22,10 @@ function chosenPlayer(id: string, faction: Faction): PlayerSummary {
   }
 }
 
-/** A `PlayerSummary` for a seat that has NOT chosen a faction yet — `heroArt: ''`, exactly what
- *  `projectView.ts`'s players loop projects for such a seat (decision D2). */
+/**
+ * A `PlayerSummary` for a seat that has NOT chosen a faction yet — `heroArt: ''`, exactly what
+ * `projectView.ts`'s players loop projects for such a seat (decision D2).
+ */
 function unchosenPlayer(id: string): PlayerSummary {
   return {
     id: id as PlayerSummary['id'],
@@ -75,7 +77,11 @@ describe('factionCardModels: fixed race-grouped order', () => {
   })
 
   it('does not reorder when factions become taken (order is presentation-fixed, not availability-sorted)', () => {
-    const before = factionCardModels(mockCatalog, viewWithPlayers([]), new Set(['RAYNOR', 'ALDARIS']))
+    const before = factionCardModels(
+      mockCatalog,
+      viewWithPlayers([]),
+      new Set(['RAYNOR', 'ALDARIS']),
+    )
     const after = factionCardModels(
       mockCatalog,
       viewWithPlayers([chosenPlayer('p1', 'RAYNOR')]),
@@ -99,13 +105,19 @@ describe('factionCardModels: takenBy, from view.players (decision D2)', () => {
     )
     const kerrigan = models.find((m) => m.faction === 'KERRIGAN')!
     expect(kerrigan.takenBy).toBe('p-kerrigan')
-    expect(models.filter((m) => m.faction !== 'KERRIGAN').every((m) => m.takenBy === undefined)).toBe(true)
+    expect(
+      models.filter((m) => m.faction !== 'KERRIGAN').every((m) => m.takenBy === undefined),
+    ).toBe(true)
   })
 
   it('a not-yet-chosen seat (heroArt "") is never read as having taken the default faction', () => {
     // `factionFromHeroArt('')` would otherwise degrade to MENGSK (the default leader slug) — this
     // is exactly the trap `takenByFor` must not fall into.
-    const models = factionCardModels(mockCatalog, viewWithPlayers([unchosenPlayer('p1')]), new Set())
+    const models = factionCardModels(
+      mockCatalog,
+      viewWithPlayers([unchosenPlayer('p1')]),
+      new Set(),
+    )
     expect(models.find((m) => m.faction === 'MENGSK')!.takenBy).toBeUndefined()
   })
 })
@@ -134,7 +146,9 @@ describe('factionCardModels: the takenBy => !choosable invariant', () => {
 describe('portraitUrlForFaction', () => {
   it('resolves the real slug path for every known faction', () => {
     for (const faction of FACTION_CARD_ORDER) {
-      expect(portraitUrlForFaction(faction)).toBe(`/assets/portraits/${SLUG_BY_FACTION[faction]}.jpg`)
+      expect(portraitUrlForFaction(faction)).toBe(
+        `/assets/portraits/${SLUG_BY_FACTION[faction]}.jpg`,
+      )
     }
   })
 
@@ -174,7 +188,10 @@ describe('factionCardModels: starting-force data (Gap 3)', () => {
   it('falls back to the raw unitDefId when the catalog has no name for it (still real data)', () => {
     const catalog: Catalog = {
       ...mockCatalog,
-      startingForces: { ...STARTING_FORCES, MENGSK: { units: ['mystery_unit'], workers: 8, transports: 1 } },
+      startingForces: {
+        ...STARTING_FORCES,
+        MENGSK: { units: ['mystery_unit'], workers: 8, transports: 1 },
+      },
     }
     const models = factionCardModels(catalog, viewWithPlayers([]), new Set())
     expect(models.find((m) => m.faction === 'MENGSK')!.startingUnits).toEqual([
@@ -196,7 +213,14 @@ describe('factionCardModels: copy, race, and accent', () => {
 
   it("race is each faction's real race (two Terran, two Zerg, two Protoss)", () => {
     const models = factionCardModels(mockCatalog, viewWithPlayers([]), new Set())
-    expect(models.map((m) => m.race)).toEqual(['terran', 'terran', 'zerg', 'zerg', 'protoss', 'protoss'])
+    expect(models.map((m) => m.race)).toEqual([
+      'terran',
+      'terran',
+      'zerg',
+      'zerg',
+      'protoss',
+      'protoss',
+    ])
   })
 
   it('accent reuses FACTION_COLOR_BY_FACTION (the seat/token colour table) — no second palette', () => {

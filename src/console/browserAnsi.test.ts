@@ -40,7 +40,9 @@ describe('colorForPlayer', () => {
   })
 
   it('differs for at least some distinct players (not a constant fallback)', () => {
-    const colors = new Set(['raynor', 'mengsk', 'kerrigan', 'overmind', 'aldaris', 'tassadar'].map(colorForPlayer))
+    const colors = new Set(
+      ['raynor', 'mengsk', 'kerrigan', 'overmind', 'aldaris', 'tassadar'].map(colorForPlayer),
+    )
     expect(colors.size).toBeGreaterThan(1)
   })
 })

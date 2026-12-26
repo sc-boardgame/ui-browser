@@ -1,21 +1,10 @@
 /**
  * The Setup staging panel's size — one maintainer report with TWO different causes, which is why
  * this file asserts two unrelated things:
- *
- *  1. *"the staging area appears wider than it has to be"* — **on every device**, so not a scaling
- *     problem at all. The panel's `width` was a flat `min(760px, 82vw)`: a fixed frame regardless
- *     of how many tiles it held, so a step offering three planets drew three ~84px tiles inside a
- *     760px box, centred over the map the player is about to drag onto.
- *  2. *"on mobile device the setup phase staging area appears too big"* — the tile geometry, which
- *     was bare px and had never been swept for `--ui-scale`.
- *
- * Diagnosing (1) as a phone problem and "fixing" it with scaling would have left the desktop waste
- * untouched; diagnosing (2) as the same problem would have left the phone tiles at desktop size.
- * Hence two blocks, and hence this note.
- *
- * CSS-text and constant assertions rather than a render test, for the reason this repo's other
- * geometry suites give: vitest runs with `css: false` and jsdom performs no layout, so a computed
- * width is not observable here.
+ * 1. *"the staging area appears wider than it has to be"* — **on every device**, so not a
+ *   scaling problem at all.
+ * 2. *"on mobile device the setup phase staging area appears too big"* — the tile geometry,
+ *   which was bare px and had never been swept for `--ui-scale`.
  */
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -44,9 +33,11 @@ describe('the panel is only as wide as its tiles', () => {
 
 describe('the tiles scale with the UI', () => {
   const declarations = (prop: string): string[] =>
-    [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(new RegExp(`(?<![-(])\\b${prop}:\\s*([^;]+);`, 'g'))].map(
-      (m) => m[1]!.trim(),
-    )
+    [
+      ...css
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .matchAll(new RegExp(`(?<![-(])\\b${prop}:\\s*([^;]+);`, 'g')),
+    ].map((m) => m[1]!.trim())
 
   it('no text is smaller than the shared 12px size', () => {
     const sizes = declarations('font-size')
@@ -75,17 +66,11 @@ describe('the tiles scale with the UI', () => {
 })
 
 /**
- * The PIECE-TILE SIZE block — *"On both mobile and desktop, the setup staging area and the planets
- * & z-axis & base tiles inside of it are too small - make them larger. For starting unit placement
- * everything is fine."*
+ * The PIECE-TILE SIZE block — *"On both mobile and desktop, the setup staging area and the
+ * planets & z-axis & base tiles inside of it are too small - make them larger.
  *
- * A third block in this file rather than a fourth file, because this is the same question the two
- * above ask (how big is this panel, and does it fit) — just answered per tile KIND. The two halves
- * of the report are two assertions here: the named kinds grew, and the roster kinds did not.
- *
- * Numbers are PARSED out of the stylesheet rather than restated, so a future re-tune moves one
- * value and these keep checking the relationships that actually matter (the art fits its tile; the
- * row fits the panel) instead of failing as stale literals.
+ * A third block in this file rather than a fourth file, because this is the same question the
+ * two above ask (how big is this panel, and does it fit) — just answered per tile KIND.
  */
 describe('planet / base / z-axis tiles are larger — and the roster tiles are untouched', () => {
   const body = (selector: string): string => {
@@ -97,7 +82,9 @@ describe('planet / base / z-axis tiles are larger — and the roster tiles are u
 
   /** The authored (scale-1) px of `prop` in the rule that starts at `selector`. */
   const px = (selector: string, prop: string): number => {
-    const m = body(selector).match(new RegExp(`${prop}:\\s*calc\\((\\d+)px \\* var\\(--ui-scale\\)\\)`))
+    const m = body(selector).match(
+      new RegExp(`${prop}:\\s*calc\\((\\d+)px \\* var\\(--ui-scale\\)\\)`),
+    )
     expect(m, `no scaled ${prop} in ${selector}`).not.toBeNull()
     return Number(m![1])
   }
@@ -121,7 +108,9 @@ describe('planet / base / z-axis tiles are larger — and the roster tiles are u
   it('covers all three named kinds, and ONLY those — unit/transport keep the shared size', () => {
     for (const kind of ['planet', 'base', 'zaxis']) {
       expect(body('.setup-staging__tile.setup-staging__tile--planet,')).toContain(`--${kind}`)
-      expect(body('.setup-staging__tile--planet .setup-staging__tile-canvas,')).toContain(`--${kind}`)
+      expect(body('.setup-staging__tile--planet .setup-staging__tile-canvas,')).toContain(
+        `--${kind}`,
+      )
     }
     // *"For starting unit placement everything is fine"* — the half of the report that asks for no
     // change at all, which is only checkable as an absence.
@@ -130,12 +119,14 @@ describe('planet / base / z-axis tiles are larger — and the roster tiles are u
     }
   })
 
-  it('keeps the square art inside the tile\'s content box', () => {
+  it("keeps the square art inside the tile's content box", () => {
     // `padding: var(--space-1)` on each side, and `--space-1` is 4px at scale 1 (src/index.css).
     const SPACE_1 = 4
     expect(PIECE_CANVAS).toBeLessThanOrEqual(PIECE_TILE - 2 * SPACE_1)
     // Square, or the flat pieces' top-down framing stretches.
-    expect(px('.setup-staging__tile--planet .setup-staging__tile-canvas,', 'height')).toBe(PIECE_CANVAS)
+    expect(px('.setup-staging__tile--planet .setup-staging__tile-canvas,', 'height')).toBe(
+      PIECE_CANVAS,
+    )
   })
 
   it('keeps the [PLACEHOLDER] planet square with its real siblings', () => {
@@ -145,14 +136,14 @@ describe('planet / base / z-axis tiles are larger — and the roster tiles are u
 
   /**
    * The headroom argument the size was chosen from, made executable. `SetupDecider.drawPlanets`
-   * deals each player exactly two planets, and `pendingBaseDecisionForMe` may add the base token,
-   * so these kinds peak at three tiles at once. If a future re-tune pushes past the panel's cap,
-   * this fails rather than silently introducing a wrapped row on the maintainer's desktop.
+   * deals each player exactly two planets, and `pendingBaseDecisionForMe` may add the base
+   * token, so these kinds peak at three tiles at once.
    */
   describe('three tiles — the real maximum — still fit the panel, on both devices', () => {
     const PEAK_TILES = 3
     const GAP = 8 // `--space-2`, src/index.css
-    const rowWidth = (scale: number) => PEAK_TILES * PIECE_TILE * scale + (PEAK_TILES - 1) * GAP * scale
+    const rowWidth = (scale: number) =>
+      PEAK_TILES * PIECE_TILE * scale + (PEAK_TILES - 1) * GAP * scale
 
     it('fits the 760px desktop cap', () => {
       expect(rowWidth(1)).toBeLessThanOrEqual(760)

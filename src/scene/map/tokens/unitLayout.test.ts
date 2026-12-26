@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { clampToBounds, relaxUnitLayout, type AreaBounds, type LayoutUnit, type Point } from './unitLayout'
+import {
+  clampToBounds,
+  relaxUnitLayout,
+  type AreaBounds,
+  type LayoutUnit,
+  type Point,
+} from './unitLayout'
 
 const BOUNDS: AreaBounds = { center: { x: 0, z: 0 }, radius: 3 }
 

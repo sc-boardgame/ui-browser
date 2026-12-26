@@ -1,12 +1,4 @@
-/**
- * LiveHud — the live-mode DOM overlay host (hookup Phase 3, Streams C/D). Mounted once by
- * `HudOverlay` and active ONLY in live mode, so mock mode mounts nothing new (no listeners, no
- * overlays — byte-identical). Hosts the shared `CommandChooser` popover, the `RetreatPicker`
- * (Iteration 6, Stream B — the in-HUD retreat unit selection that replaces a console redirect,
- * README §5 decision 5), the `LiveToasts` layer, and (Iteration 6, Stream E) the bottom-centre
- * `CommandsArea` strip, and installs the window pointer tracker that anchors a chooser opened from
- * a gesture (a unit-group drop) that carries no coordinates of its own (`liveGestures.notePointer`).
- */
+/** LiveHud — the live-mode DOM overlay host (hookup Phase 3, Streams C/D). */
 import { useEffect } from 'react'
 import { useIsLiveMode } from '../liveReact'
 import { notePointer } from '../liveGestures'

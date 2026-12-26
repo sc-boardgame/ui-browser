@@ -1,15 +1,6 @@
 /**
- * Area 1 — Left rail (docs .../05-component-specs.md §1.1, .../03-layout-system.md §1).
- * Pinned to the left edge, `--rail-w` wide, spanning from below the top bar to above
- * the bottom bar. Renders one <PlayerCard> per opponent (excludes the local player —
- * whose own copy of the same card is rendered by `hud/bottom/BottomHud.tsx` in the
- * bottom-left corner of the SAME screen column; camera focus for opponents remains out
- * of scope, see planet click in the Scene agent's code instead).
- *
- * [Iteration 16] `<PlayerOverviewCard>` (name + hero badge + conquest number + a static
- * decorative swatch strip) is replaced by `<PlayerCard>`, the maintainer's designed card —
- * see that component's header for what it shows and why the same component serves both
- * this rail and the bottom-left corner.
+ * Area 1 — Left rail. Pinned to the left edge, `--rail-w` wide, spanning from below the top bar
+ * to above the bottom bar.
  */
 import { useBuildStore } from '../build/buildStore'
 import { useGameStore } from '../../state/gameStore'
@@ -26,7 +17,11 @@ export function LeftRail() {
 
   return (
     // The Build screen's Resources panel lies over the rail; hiding it keeps card edges from showing.
-    <div className="hud-left-rail" aria-label="Opponents" style={buildOpen ? { visibility: 'hidden' } : undefined}>
+    <div
+      className="hud-left-rail"
+      aria-label="Opponents"
+      style={buildOpen ? { visibility: 'hidden' } : undefined}
+    >
       {opponents.map((player) => (
         <PlayerSeat key={player.id} player={player}>
           <PlayerCard player={player} />

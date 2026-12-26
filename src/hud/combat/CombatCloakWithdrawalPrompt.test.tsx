@@ -1,32 +1,5 @@
 // @vitest-environment jsdom
-/**
- * CombatCloakWithdrawalPrompt.test.tsx — this task, the Step-7 cloak-withdrawal handoff.
- *
- * What this file proves, and how (mirrors `CombatRetreatPrompt.test.tsx`'s own acceptance list,
- * adapted to a decision with no WHICH-UNITS step and no route dimension):
- *
- *  - **The prompt appears exactly when `legal` offers this seat a `WithdrawCloakedUnit` and/or a
- *    `DeclineCloakWithdrawal`, and not otherwise** — not in mock mode, not with an empty `legal`.
- *  - **A withdrawal can be reached and submitted from inside the open viewport, driven end to end
- *    through real DOM**: the prompt's button, then a click on the real
- *    `scene/map/CloakWithdrawalDestinationMarkers` decal it arms. Nothing is called directly that a
- *    player could not click.
- *  - **Decline is a plain button with no destination at all** — one click, one submit.
- *  - **The command that reaches the wire is SELECTED from `legal`** — `toBe`, referential identity.
- *  - **The correct side is prompted, proved against inversion.** `awaitingCloakWithdrawal` is
- *    proved, by reading `rulesEngine` directly (`commandBridge.ts`'s own section header has the
- *    citations), to name the ACTOR — unlike its sibling facet `awaitingEndOfDestroyChoice`, which
- *    names the ability OWNER while the actor is the opponent. Two tests below fix BOTH sides of that
- *    key against the same `legal`/viewer fixture — one where `pending.awaitingCloakWithdrawal` names
- *    the viewer's own side, one where it names the other — and assert the prompt renders in EITHER
- *    case, because gating never reads `pending` at all. Together they fail if a future edit
- *    "corrects" this into either a direct compare against the unflipped key OR a defensive flip
- *    copied from the sibling facet: either bug would make exactly one of the two tests hide the
- *    prompt from the seat `legal` is actually offering it to.
- *  - **A spectator gets no affordance at all** — not a disabled one, and no lit-up board either.
- *  - **The gate is `legal`, never a derived side or `canAct`.**
- *  - **The store is read-only in live mode.**
- */
+/** CombatCloakWithdrawalPrompt.test.tsx — this task, the Step-7 cloak-withdrawal handoff. */
 import { act } from 'react'
 import type { ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -40,8 +13,8 @@ import { useConsoleStore } from '../../console/consoleStore'
 import { useLiveStore } from '../../live/liveStore'
 import { setLiveSession } from '../../live/sessionRegistry'
 import { useLiveToastStore } from '../../live/hud/liveToasts'
-// [This task] The board half of the flow, mounted for real so the destination click below is a
-// click a player could actually make — the same "no <Canvas>, R3F intrinsics as lowercase custom
+// The board half of the flow, mounted for real so the destination click below is a click a
+// player could actually make — the same "no <Canvas>, R3F intrinsics as lowercase custom
 // elements" idiom `CombatRetreatPrompt.test.tsx` already uses.
 import { CloakWithdrawalDestinationMarkers } from '../../scene/map/CloakWithdrawalDestinationMarkers'
 import { areaSnappoints } from '../../scene/map/areas'
@@ -55,7 +28,10 @@ import {
   beginCloakWithdrawalPick,
   submitCloakWithdrawalDecline,
 } from '../../live/liveGestures'
-import { CombatCloakWithdrawalPrompt, CombatCloakWithdrawalPickBar } from './CombatCloakWithdrawalPrompt'
+import {
+  CombatCloakWithdrawalPrompt,
+  CombatCloakWithdrawalPickBar,
+} from './CombatCloakWithdrawalPrompt'
 import type { CombatState } from './combatTypes'
 
 const wireCmd = (o: Record<string, unknown>): Command => o as unknown as Command
@@ -94,7 +70,9 @@ function battleWire(awaitingSide: 'ATTACKER' | 'DEFENDER'): WirePlayerView {
       skirmishIndex: 2,
       awaitingCancelReplacement: [],
       awaitingTargetChoice: [],
-      awaitingCloakWithdrawal: { [awaitingSide]: { owner: 'p-defender', type: 'ghost_unit', index: 0 } },
+      awaitingCloakWithdrawal: {
+        [awaitingSide]: { owner: 'p-defender', type: 'ghost_unit', index: 0 },
+      },
       awaitingEndOfDestroyChoice: null,
     },
     battleWideDetector: [],
@@ -265,7 +243,14 @@ describe('the prompt appears exactly when `legal` offers this facet, and not oth
   })
 
   it('renders nothing when `legal` offers neither command', () => {
-    goLive([wireCmd({ '@type': 'ResolveSkirmish', player: 'p-defender', order: anyOrder, skirmishIndex: 0 })])
+    goLive([
+      wireCmd({
+        '@type': 'ResolveSkirmish',
+        player: 'p-defender',
+        order: anyOrder,
+        skirmishIndex: 0,
+      }),
+    ])
     useCombatStore.setState(battle())
     mount(<CombatCloakWithdrawalPrompt />)
     expect(container.innerHTML).toBe('')

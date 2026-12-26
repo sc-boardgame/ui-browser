@@ -1,3108 +1,2791 @@
 {
- "schemaVersion": 65,
- "cards": [
-  {
-   "id": 1,
-   "kind": "Standard",
-   "printedName": "Assault",
-   "availability": "BOTH"
-  },
-  {
-   "id": 10,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 8",
-   "availability": "BOTH"
-  },
-  {
-   "id": 100,
-   "kind": "Reinforcement",
-   "printedName": "Terran Combat 18",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 101,
-   "kind": "TechnologyCard",
-   "printedName": "Bunker",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 102,
-   "kind": "TechnologyCard",
-   "printedName": "Bunker",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 103,
-   "kind": "TechnologyCard",
-   "printedName": "Cloaking Field",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 104,
-   "kind": "TechnologyCard",
-   "printedName": "Cloaking Field",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 105,
-   "kind": "TechnologyCard",
-   "printedName": "EMP Shockwave",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 106,
-   "kind": "TechnologyCard",
-   "printedName": "EMP Shockwave",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 107,
-   "kind": "TechnologyCard",
-   "printedName": "Irradiate",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 108,
-   "kind": "TechnologyCard",
-   "printedName": "Irradiate",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 109,
-   "kind": "TechnologyCard",
-   "printedName": "Lockdown",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 11,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 9",
-   "availability": "BOTH"
-  },
-  {
-   "id": 110,
-   "kind": "TechnologyCard",
-   "printedName": "Lockdown",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 111,
-   "kind": "TechnologyCard",
-   "printedName": "Nuke",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 0,
-    "majorHealth": 6
-   }
-  },
-  {
-   "id": 112,
-   "kind": "TechnologyCard",
-   "printedName": "Siege Mode",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 8,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 113,
-   "kind": "TechnologyCard",
-   "printedName": "Siege Mode",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 114,
-   "kind": "TechnologyCard",
-   "printedName": "Spider Mines",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 7,
-    "majorHealth": 7
-   }
-  },
-  {
-   "id": 115,
-   "kind": "TechnologyCard",
-   "printedName": "Spider Mines",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 8,
-    "majorHealth": 7
-   }
-  },
-  {
-   "id": 116,
-   "kind": "TechnologyCard",
-   "printedName": "Stim Packs",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 7,
-    "majorHealth": 3
-   }
-  },
-  {
-   "id": 117,
-   "kind": "TechnologyCard",
-   "printedName": "Stim Packs",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 7,
-    "majorHealth": 4
-   }
-  },
-  {
-   "id": 118,
-   "kind": "TechnologyCard",
-   "printedName": "Yamato Gun",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 9
-   }
-  },
-  {
-   "id": 119,
-   "kind": "TechnologyCard",
-   "printedName": "Yamato Gun",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 10,
-    "majorHealth": 9
-   }
-  },
-  {
-   "id": 12,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 10",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 120,
-   "kind": "TechnologyCard",
-   "printedName": "Defense Matrix",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 121,
-   "kind": "TechnologyCard",
-   "printedName": "Scanner Sweep",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 122,
-   "kind": "Standard",
-   "printedName": "Terran Combat 1",
-   "availability": "BOTH"
-  },
-  {
-   "id": 123,
-   "kind": "Standard",
-   "printedName": "Terran Combat 2",
-   "availability": "BOTH"
-  },
-  {
-   "id": 124,
-   "kind": "Standard",
-   "printedName": "Terran Combat 3",
-   "availability": "BOTH"
-  },
-  {
-   "id": 125,
-   "kind": "Standard",
-   "printedName": "Terran Combat 4",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 126,
-   "kind": "Standard",
-   "printedName": "Terran Combat 5",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 127,
-   "kind": "Standard",
-   "printedName": "Terran Combat 6",
-   "availability": "BOTH"
-  },
-  {
-   "id": 128,
-   "kind": "Standard",
-   "printedName": "Terran Combat 7",
-   "availability": "BOTH"
-  },
-  {
-   "id": 129,
-   "kind": "Standard",
-   "printedName": "Terran Combat 8",
-   "availability": "BOTH"
-  },
-  {
-   "id": 13,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 11",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 130,
-   "kind": "Standard",
-   "printedName": "Terran Combat 9",
-   "availability": "BOTH"
-  },
-  {
-   "id": 131,
-   "kind": "Standard",
-   "printedName": "Terran Combat 10",
-   "availability": "BOTH"
-  },
-  {
-   "id": 132,
-   "kind": "Standard",
-   "printedName": "Terran Combat 11",
-   "availability": "BOTH"
-  },
-  {
-   "id": 133,
-   "kind": "Standard",
-   "printedName": "Terran Combat 12",
-   "availability": "BOTH"
-  },
-  {
-   "id": 134,
-   "kind": "Standard",
-   "printedName": "Terran Combat 13",
-   "availability": "BOTH"
-  },
-  {
-   "id": 135,
-   "kind": "Standard",
-   "printedName": "Terran Combat 14",
-   "availability": "BOTH"
-  },
-  {
-   "id": 136,
-   "kind": "Standard",
-   "printedName": "Terran Combat 15",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 137,
-   "kind": "Standard",
-   "printedName": "Terran Combat 16",
-   "availability": "BOTH"
-  },
-  {
-   "id": 138,
-   "kind": "Reinforcement",
-   "printedName": "Terran Combat 17",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 139,
-   "kind": "Reinforcement",
-   "printedName": "Terran Combat 18",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 14,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 12",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 140,
-   "kind": "TechnologyCard",
-   "printedName": "Bunker",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 141,
-   "kind": "TechnologyCard",
-   "printedName": "Bunker",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 142,
-   "kind": "TechnologyCard",
-   "printedName": "Cloaking Field",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 143,
-   "kind": "TechnologyCard",
-   "printedName": "Cloaking Field",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 144,
-   "kind": "TechnologyCard",
-   "printedName": "EMP Shockwave",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 145,
-   "kind": "TechnologyCard",
-   "printedName": "EMP Shockwave",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 146,
-   "kind": "TechnologyCard",
-   "printedName": "Irradiate",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 147,
-   "kind": "TechnologyCard",
-   "printedName": "Irradiate",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 148,
-   "kind": "TechnologyCard",
-   "printedName": "Lockdown",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 149,
-   "kind": "TechnologyCard",
-   "printedName": "Lockdown",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 15,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 13",
-   "availability": "BOTH"
-  },
-  {
-   "id": 150,
-   "kind": "TechnologyCard",
-   "printedName": "Nuke",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 0,
-    "majorHealth": 6
-   }
-  },
-  {
-   "id": 151,
-   "kind": "TechnologyCard",
-   "printedName": "Siege Mode",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 8,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 152,
-   "kind": "TechnologyCard",
-   "printedName": "Siege Mode",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 153,
-   "kind": "TechnologyCard",
-   "printedName": "Spider Mines",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 7,
-    "majorHealth": 7
-   }
-  },
-  {
-   "id": 154,
-   "kind": "TechnologyCard",
-   "printedName": "Spider Mines",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 8,
-    "majorHealth": 7
-   }
-  },
-  {
-   "id": 155,
-   "kind": "TechnologyCard",
-   "printedName": "Stim Packs",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 7,
-    "majorHealth": 3
-   }
-  },
-  {
-   "id": 156,
-   "kind": "TechnologyCard",
-   "printedName": "Stim Packs",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 7,
-    "majorHealth": 4
-   }
-  },
-  {
-   "id": 157,
-   "kind": "TechnologyCard",
-   "printedName": "Yamato Gun",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 9
-   }
-  },
-  {
-   "id": 158,
-   "kind": "TechnologyCard",
-   "printedName": "Yamato Gun",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 10,
-    "majorHealth": 9
-   }
-  },
-  {
-   "id": 159,
-   "kind": "TechnologyCard",
-   "printedName": "Defense Matrix",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 16,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 14",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 160,
-   "kind": "TechnologyCard",
-   "printedName": "Scanner Sweep",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 161,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 1",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 162,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 2",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 163,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 3",
-   "availability": "BOTH"
-  },
-  {
-   "id": 164,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 4",
-   "availability": "BOTH"
-  },
-  {
-   "id": 165,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 5",
-   "availability": "BOTH"
-  },
-  {
-   "id": 166,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 6",
-   "availability": "BOTH"
-  },
-  {
-   "id": 167,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 7",
-   "availability": "BOTH"
-  },
-  {
-   "id": 168,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 8",
-   "availability": "BOTH"
-  },
-  {
-   "id": 169,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 9",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 17,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 15",
-   "availability": "BOTH"
-  },
-  {
-   "id": 170,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 10",
-   "availability": "BOTH"
-  },
-  {
-   "id": 171,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 11",
-   "availability": "BOTH"
-  },
-  {
-   "id": 172,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 12",
-   "availability": "BOTH"
-  },
-  {
-   "id": 173,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 13",
-   "availability": "BOTH"
-  },
-  {
-   "id": 174,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 14",
-   "availability": "BOTH"
-  },
-  {
-   "id": 175,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 15",
-   "availability": "BOTH"
-  },
-  {
-   "id": 176,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 16",
-   "availability": "BOTH"
-  },
-  {
-   "id": 177,
-   "kind": "Reinforcement",
-   "printedName": "Protoss Combat 17",
-   "availability": "BOTH"
-  },
-  {
-   "id": 178,
-   "kind": "Reinforcement",
-   "printedName": "Protoss Combat 18",
-   "availability": "BOTH"
-  },
-  {
-   "id": 179,
-   "kind": "TechnologyCard",
-   "printedName": "Cloaking Field",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 18,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 16",
-   "availability": "BOTH"
-  },
-  {
-   "id": 180,
-   "kind": "TechnologyCard",
-   "printedName": "Hallucination",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 181,
-   "kind": "TechnologyCard",
-   "printedName": "Hallucination",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 182,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Carrier Capacity",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 183,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Carrier Capacity",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 9
-   }
-  },
-  {
-   "id": 184,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Carrier Capacity",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 10,
-    "majorHealth": 9
-   }
-  },
-  {
-   "id": 185,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Reaver Capacity",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 7
-   }
-  },
-  {
-   "id": 186,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Reaver Capacity",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 187,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Reaver Capacity",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 10,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 188,
-   "kind": "TechnologyCard",
-   "printedName": "Observers",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 189,
-   "kind": "TechnologyCard",
-   "printedName": "Psionic Storm",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 19,
-   "kind": "Reinforcement",
-   "printedName": "Zerg Combat 17",
-   "availability": "BOTH"
-  },
-  {
-   "id": 190,
-   "kind": "TechnologyCard",
-   "printedName": "Psionic Storm",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 191,
-   "kind": "TechnologyCard",
-   "printedName": "Recall",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 192,
-   "kind": "TechnologyCard",
-   "printedName": "Shield Battery",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 193,
-   "kind": "TechnologyCard",
-   "printedName": "Shield Battery",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 194,
-   "kind": "TechnologyCard",
-   "printedName": "Singularity Charge",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 195,
-   "kind": "TechnologyCard",
-   "printedName": "Singularity Charge",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 196,
-   "kind": "TechnologyCard",
-   "printedName": "Stasis Field",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 197,
-   "kind": "TechnologyCard",
-   "printedName": "Stasis Field",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 198,
-   "kind": "TechnologyCard",
-   "printedName": "Summon Archon",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 199,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 1",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 2,
-   "kind": "TechnologyCard",
-   "printedName": "Battlecruiser",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 1,
-    "majorHealth": 1
-   }
-  },
-  {
-   "id": 20,
-   "kind": "Reinforcement",
-   "printedName": "Zerg Combat 18",
-   "availability": "BOTH"
-  },
-  {
-   "id": 200,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 2",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 201,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 3",
-   "availability": "BOTH"
-  },
-  {
-   "id": 202,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 4",
-   "availability": "BOTH"
-  },
-  {
-   "id": 203,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 5",
-   "availability": "BOTH"
-  },
-  {
-   "id": 204,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 6",
-   "availability": "BOTH"
-  },
-  {
-   "id": 205,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 7",
-   "availability": "BOTH"
-  },
-  {
-   "id": 206,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 8",
-   "availability": "BOTH"
-  },
-  {
-   "id": 207,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 9",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 208,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 10",
-   "availability": "BOTH"
-  },
-  {
-   "id": 209,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 11",
-   "availability": "BOTH"
-  },
-  {
-   "id": 21,
-   "kind": "TechnologyCard",
-   "printedName": "Burrow",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 0,
-    "majorHealth": 5
-   }
-  },
-  {
-   "id": 210,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 12",
-   "availability": "BOTH"
-  },
-  {
-   "id": 211,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 13",
-   "availability": "BOTH"
-  },
-  {
-   "id": 212,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 14",
-   "availability": "BOTH"
-  },
-  {
-   "id": 213,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 15",
-   "availability": "BOTH"
-  },
-  {
-   "id": 214,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 16",
-   "availability": "BOTH"
-  },
-  {
-   "id": 215,
-   "kind": "Reinforcement",
-   "printedName": "Protoss Combat 17",
-   "availability": "BOTH"
-  },
-  {
-   "id": 216,
-   "kind": "Reinforcement",
-   "printedName": "Protoss Combat 18",
-   "availability": "BOTH"
-  },
-  {
-   "id": 217,
-   "kind": "TechnologyCard",
-   "printedName": "Cloaking Field",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 218,
-   "kind": "TechnologyCard",
-   "printedName": "Hallucination",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 219,
-   "kind": "TechnologyCard",
-   "printedName": "Hallucination",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 22,
-   "kind": "TechnologyCard",
-   "printedName": "Burrow",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 0,
-    "majorHealth": 6
-   }
-  },
-  {
-   "id": 220,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Carrier Capacity",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 221,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Carrier Capacity",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 9
-   }
-  },
-  {
-   "id": 222,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Carrier Capacity",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 10,
-    "majorHealth": 9
-   }
-  },
-  {
-   "id": 223,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Reaver Capacity",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 7
-   }
-  },
-  {
-   "id": 224,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Reaver Capacity",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 225,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Reaver Capacity",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 10,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 226,
-   "kind": "TechnologyCard",
-   "printedName": "Observers",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 227,
-   "kind": "TechnologyCard",
-   "printedName": "Psionic Storm",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 228,
-   "kind": "TechnologyCard",
-   "printedName": "Psionic Storm",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 229,
-   "kind": "TechnologyCard",
-   "printedName": "Recall",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 23,
-   "kind": "TechnologyCard",
-   "printedName": "Chitinous Plating",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 8,
-    "majorHealth": 10
-   }
-  },
-  {
-   "id": 230,
-   "kind": "TechnologyCard",
-   "printedName": "Shield Battery",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 231,
-   "kind": "TechnologyCard",
-   "printedName": "Shield Battery",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 232,
-   "kind": "TechnologyCard",
-   "printedName": "Singularity Charge",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 233,
-   "kind": "TechnologyCard",
-   "printedName": "Singularity Charge",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 234,
-   "kind": "TechnologyCard",
-   "printedName": "Stasis Field",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 235,
-   "kind": "TechnologyCard",
-   "printedName": "Stasis Field",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 236,
-   "kind": "TechnologyCard",
-   "printedName": "Summon Archon",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 237,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 6",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 238,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 10",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 239,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 11",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 24,
-   "kind": "TechnologyCard",
-   "printedName": "Chitinous Plating",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 9
-   }
-  },
-  {
-   "id": 240,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 12",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 241,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 14",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 242,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 19",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 243,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 20",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 244,
-   "kind": "TechnologyCard",
-   "printedName": "Dark Swarm",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 245,
-   "kind": "TechnologyCard",
-   "printedName": "Dark Swarm",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 246,
-   "kind": "TechnologyCard",
-   "printedName": "Gamete Meiosis",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 247,
-   "kind": "TechnologyCard",
-   "printedName": "Improved Flyer attack",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 248,
-   "kind": "TechnologyCard",
-   "printedName": "Improved Flyer attack",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 249,
-   "kind": "TechnologyCard",
-   "printedName": "Guardian And Devourer Aspect",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 25,
-   "kind": "TechnologyCard",
-   "printedName": "Consume",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 250,
-   "kind": "TechnologyCard",
-   "printedName": "Infest Command Center",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 251,
-   "kind": "TechnologyCard",
-   "printedName": "Lurker Aspect",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 252,
-   "kind": "TechnologyCard",
-   "printedName": "Metabolic Boost",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 253,
-   "kind": "TechnologyCard",
-   "printedName": "Pneumatic Carapace",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 254,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 6",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 255,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 10",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 256,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 11",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 257,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 12",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 258,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 14",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 259,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 19",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 26,
-   "kind": "TechnologyCard",
-   "printedName": "Dark Swarm",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 260,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 20",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 261,
-   "kind": "TechnologyCard",
-   "printedName": "Dark Swarm",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 262,
-   "kind": "TechnologyCard",
-   "printedName": "Dark Swarm",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 263,
-   "kind": "TechnologyCard",
-   "printedName": "Gamete Meiosis",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 264,
-   "kind": "TechnologyCard",
-   "printedName": "Improved Flyer attack",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 265,
-   "kind": "TechnologyCard",
-   "printedName": "Improved Flyer attack",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 266,
-   "kind": "TechnologyCard",
-   "printedName": "Guardian And Devourer Aspect",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 267,
-   "kind": "TechnologyCard",
-   "printedName": "Infest Command Center",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 268,
-   "kind": "TechnologyCard",
-   "printedName": "Lurker Aspect",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 269,
-   "kind": "TechnologyCard",
-   "printedName": "Metabolic Boost",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 27,
-   "kind": "TechnologyCard",
-   "printedName": "Dark Swarm",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 270,
-   "kind": "TechnologyCard",
-   "printedName": "Pneumatic Carapace",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 271,
-   "kind": "TechnologyCard",
-   "printedName": "Psionic Storm and Cloaking",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 272,
-   "kind": "TechnologyCard",
-   "printedName": "Psionic Storm and Cloaking",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 273,
-   "kind": "Standard",
-   "printedName": "Terran Combat 4",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 274,
-   "kind": "Standard",
-   "printedName": "Terran Combat 5",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 275,
-   "kind": "Standard",
-   "printedName": "Terran Combat 15",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 276,
-   "kind": "Reinforcement",
-   "printedName": "Terran Combat 17",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 277,
-   "kind": "Reinforcement",
-   "printedName": "Terran Combat 18",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 278,
-   "kind": "Standard",
-   "printedName": "Terran Combat 19",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 279,
-   "kind": "Standard",
-   "printedName": "Terran Combat 20",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 28,
-   "kind": "TechnologyCard",
-   "printedName": "Ensnare",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 280,
-   "kind": "TechnologyCard",
-   "printedName": "Lockdown",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 281,
-   "kind": "TechnologyCard",
-   "printedName": "Lockdown",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 282,
-   "kind": "TechnologyCard",
-   "printedName": "Siege Mode",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 8,
-    "majorHealth": 9
-   }
-  },
-  {
-   "id": 283,
-   "kind": "TechnologyCard",
-   "printedName": "Siege Mode",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 284,
-   "kind": "TechnologyCard",
-   "printedName": "Heal",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 285,
-   "kind": "TechnologyCard",
-   "printedName": "Heal",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 286,
-   "kind": "TechnologyCard",
-   "printedName": "Optic Flare",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 287,
-   "kind": "TechnologyCard",
-   "printedName": "Improved Reactors",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 288,
-   "kind": "TechnologyCard",
-   "printedName": "Charon Boosters",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 289,
-   "kind": "TechnologyCard",
-   "printedName": "Restoration",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 29,
-   "kind": "TechnologyCard",
-   "printedName": "Ensnare",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 290,
-   "kind": "Standard",
-   "printedName": "Terran Combat 4",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 291,
-   "kind": "Standard",
-   "printedName": "Terran Combat 5",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 292,
-   "kind": "Standard",
-   "printedName": "Terran Combat 15",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 293,
-   "kind": "Reinforcement",
-   "printedName": "Terran Combat 17",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 294,
-   "kind": "Reinforcement",
-   "printedName": "Terran Combat 18",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 295,
-   "kind": "Standard",
-   "printedName": "Terran Combat 19",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 296,
-   "kind": "Standard",
-   "printedName": "Terran Combat 20",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 297,
-   "kind": "TechnologyCard",
-   "printedName": "Lockdown",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 298,
-   "kind": "TechnologyCard",
-   "printedName": "Lockdown",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 299,
-   "kind": "TechnologyCard",
-   "printedName": "Siege Mode",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 8,
-    "majorHealth": 9
-   }
-  },
-  {
-   "id": 3,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 1",
-   "availability": "BOTH"
-  },
-  {
-   "id": 30,
-   "kind": "TechnologyCard",
-   "printedName": "Guardian Aspect",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 300,
-   "kind": "TechnologyCard",
-   "printedName": "Siege Mode",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 301,
-   "kind": "TechnologyCard",
-   "printedName": "Heal",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 302,
-   "kind": "TechnologyCard",
-   "printedName": "Heal",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 303,
-   "kind": "TechnologyCard",
-   "printedName": "Optic Flare",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 304,
-   "kind": "TechnologyCard",
-   "printedName": "Improved Reactors",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 305,
-   "kind": "TechnologyCard",
-   "printedName": "Charon Boosters",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 306,
-   "kind": "TechnologyCard",
-   "printedName": "Restoration",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 307,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 1",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 308,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 2",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 309,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 9",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 31,
-   "kind": "TechnologyCard",
-   "printedName": "Improved Carapace",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 310,
-   "kind": "Reinforcement",
-   "printedName": "Protoss Combat 19",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 311,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 20",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 312,
-   "kind": "TechnologyCard",
-   "printedName": "Disruptive Web",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 313,
-   "kind": "TechnologyCard",
-   "printedName": "Disruptive Web",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 314,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Reaver Capacity",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 7
-   }
-  },
-  {
-   "id": 315,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Reaver Capacity",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 316,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Reaver Capacity",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 10,
-    "majorHealth": 9
-   }
-  },
-  {
-   "id": 317,
-   "kind": "TechnologyCard",
-   "printedName": "Mind Control",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 318,
-   "kind": "TechnologyCard",
-   "printedName": "Feedback",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 319,
-   "kind": "TechnologyCard",
-   "printedName": "Feedback",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 32,
-   "kind": "TechnologyCard",
-   "printedName": "Improved Carapace",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 320,
-   "kind": "TechnologyCard",
-   "printedName": "Khaydarin Core",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 321,
-   "kind": "TechnologyCard",
-   "printedName": "Leg Enhancements",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 322,
-   "kind": "TechnologyCard",
-   "printedName": "Maelstrom",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 323,
-   "kind": "TechnologyCard",
-   "printedName": "Summon Archon and Dark Archon",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 324,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 1",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 325,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 2",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 326,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 9",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 327,
-   "kind": "Reinforcement",
-   "printedName": "Protoss Combat 19",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 328,
-   "kind": "Standard",
-   "printedName": "Protoss Combat 20",
-   "availability": "BROOD_WAR_ONLY"
-  },
-  {
-   "id": 329,
-   "kind": "TechnologyCard",
-   "printedName": "Disruptive Web",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 33,
-   "kind": "TechnologyCard",
-   "printedName": "Improved Flyer Attack",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 330,
-   "kind": "TechnologyCard",
-   "printedName": "Disruptive Web",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 331,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Reaver Capacity",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 7
-   }
-  },
-  {
-   "id": 332,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Reaver Capacity",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 333,
-   "kind": "TechnologyCard",
-   "printedName": "Increased Reaver Capacity",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 10,
-    "majorHealth": 9
-   }
-  },
-  {
-   "id": 334,
-   "kind": "TechnologyCard",
-   "printedName": "Mind Control",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 335,
-   "kind": "TechnologyCard",
-   "printedName": "Feedback",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 336,
-   "kind": "TechnologyCard",
-   "printedName": "Feedback",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 337,
-   "kind": "TechnologyCard",
-   "printedName": "Khaydarin Core",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 338,
-   "kind": "TechnologyCard",
-   "printedName": "Leg Enhancements",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 339,
-   "kind": "TechnologyCard",
-   "printedName": "Maelstrom",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 34,
-   "kind": "TechnologyCard",
-   "printedName": "Improved Flyer Attack",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 10,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 340,
-   "kind": "TechnologyCard",
-   "printedName": "Summon Archon and Dark Archon",
-   "availability": "BROOD_WAR_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 35,
-   "kind": "TechnologyCard",
-   "printedName": "Metabolic Boost",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 36,
-   "kind": "TechnologyCard",
-   "printedName": "Parasite",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 37,
-   "kind": "TechnologyCard",
-   "printedName": "Plague",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 38,
-   "kind": "TechnologyCard",
-   "printedName": "Plague",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 39,
-   "kind": "TechnologyCard",
-   "printedName": "Spawn Broodling",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 4,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 2",
-   "availability": "BOTH"
-  },
-  {
-   "id": 40,
-   "kind": "TechnologyCard",
-   "printedName": "Spawn Broodling",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 41,
-   "kind": "TechnologyCard",
-   "printedName": "Sunken Colony",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 42,
-   "kind": "TechnologyCard",
-   "printedName": "Sunken Colony",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 43,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 1",
-   "availability": "BOTH"
-  },
-  {
-   "id": 44,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 2",
-   "availability": "BOTH"
-  },
-  {
-   "id": 45,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 3",
-   "availability": "BOTH"
-  },
-  {
-   "id": 46,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 4",
-   "availability": "BOTH"
-  },
-  {
-   "id": 47,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 5",
-   "availability": "BOTH"
-  },
-  {
-   "id": 48,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 6",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 49,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 7",
-   "availability": "BOTH"
-  },
-  {
-   "id": 5,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 3",
-   "availability": "BOTH"
-  },
-  {
-   "id": 50,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 8",
-   "availability": "BOTH"
-  },
-  {
-   "id": 51,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 9",
-   "availability": "BOTH"
-  },
-  {
-   "id": 52,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 10",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 53,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 11",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 54,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 12",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 55,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 13",
-   "availability": "BOTH"
-  },
-  {
-   "id": 56,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 14",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 57,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 15",
-   "availability": "BOTH"
-  },
-  {
-   "id": 58,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 16",
-   "availability": "BOTH"
-  },
-  {
-   "id": 59,
-   "kind": "Reinforcement",
-   "printedName": "Zerg Combat 17",
-   "availability": "BOTH"
-  },
-  {
-   "id": 6,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 4",
-   "availability": "BOTH"
-  },
-  {
-   "id": 60,
-   "kind": "Reinforcement",
-   "printedName": "Zerg Combat 18",
-   "availability": "BOTH"
-  },
-  {
-   "id": 61,
-   "kind": "TechnologyCard",
-   "printedName": "Burrow",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 0,
-    "majorHealth": 5
-   }
-  },
-  {
-   "id": 62,
-   "kind": "TechnologyCard",
-   "printedName": "Burrow",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 0,
-    "majorHealth": 6
-   }
-  },
-  {
-   "id": 63,
-   "kind": "TechnologyCard",
-   "printedName": "Chitinous Plating",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 8,
-    "majorHealth": 10
-   }
-  },
-  {
-   "id": 64,
-   "kind": "TechnologyCard",
-   "printedName": "Chitinous Plating",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 9
-   }
-  },
-  {
-   "id": 65,
-   "kind": "TechnologyCard",
-   "printedName": "Consume",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 66,
-   "kind": "TechnologyCard",
-   "printedName": "Dark Swarm",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 67,
-   "kind": "TechnologyCard",
-   "printedName": "Dark Swarm",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 68,
-   "kind": "TechnologyCard",
-   "printedName": "Ensnare",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 69,
-   "kind": "TechnologyCard",
-   "printedName": "Ensnare",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 7,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 5",
-   "availability": "BOTH"
-  },
-  {
-   "id": 70,
-   "kind": "TechnologyCard",
-   "printedName": "Guardian Aspect",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 71,
-   "kind": "TechnologyCard",
-   "printedName": "Improved Carapace",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 72,
-   "kind": "TechnologyCard",
-   "printedName": "Improved Carapace",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 73,
-   "kind": "TechnologyCard",
-   "printedName": "Improved Flyer Attack",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 9,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 74,
-   "kind": "TechnologyCard",
-   "printedName": "Improved Flyer Attack",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsStandard",
-    "majorAttack": 10,
-    "majorHealth": 8
-   }
-  },
-  {
-   "id": 75,
-   "kind": "TechnologyCard",
-   "printedName": "Metabolic Boost",
-   "availability": "BASE_ONLY",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 76,
-   "kind": "TechnologyCard",
-   "printedName": "Parasite",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "PermanentPlayAreaEffect"
-   }
-  },
-  {
-   "id": 77,
-   "kind": "TechnologyCard",
-   "printedName": "Plague",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 78,
-   "kind": "TechnologyCard",
-   "printedName": "Plague",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 79,
-   "kind": "TechnologyCard",
-   "printedName": "Spawn Broodling",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 8,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 6",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 80,
-   "kind": "TechnologyCard",
-   "printedName": "Spawn Broodling",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 81,
-   "kind": "TechnologyCard",
-   "printedName": "Sunken Colony",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 82,
-   "kind": "TechnologyCard",
-   "printedName": "Sunken Colony",
-   "availability": "BOTH",
-   "outcome": {
-    "kind": "JoinsCombatDeckAsReinforcement"
-   }
-  },
-  {
-   "id": 83,
-   "kind": "Standard",
-   "printedName": "Terran Combat 1",
-   "availability": "BOTH"
-  },
-  {
-   "id": 84,
-   "kind": "Standard",
-   "printedName": "Terran Combat 2",
-   "availability": "BOTH"
-  },
-  {
-   "id": 85,
-   "kind": "Standard",
-   "printedName": "Terran Combat 3",
-   "availability": "BOTH"
-  },
-  {
-   "id": 86,
-   "kind": "Standard",
-   "printedName": "Terran Combat 4",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 87,
-   "kind": "Standard",
-   "printedName": "Terran Combat 5",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 88,
-   "kind": "Standard",
-   "printedName": "Terran Combat 6",
-   "availability": "BOTH"
-  },
-  {
-   "id": 89,
-   "kind": "Standard",
-   "printedName": "Terran Combat 7",
-   "availability": "BOTH"
-  },
-  {
-   "id": 9,
-   "kind": "Standard",
-   "printedName": "Zerg Combat 7",
-   "availability": "BOTH"
-  },
-  {
-   "id": 90,
-   "kind": "Standard",
-   "printedName": "Terran Combat 8",
-   "availability": "BOTH"
-  },
-  {
-   "id": 91,
-   "kind": "Standard",
-   "printedName": "Terran Combat 9",
-   "availability": "BOTH"
-  },
-  {
-   "id": 92,
-   "kind": "Standard",
-   "printedName": "Terran Combat 10",
-   "availability": "BOTH"
-  },
-  {
-   "id": 93,
-   "kind": "Standard",
-   "printedName": "Terran Combat 11",
-   "availability": "BOTH"
-  },
-  {
-   "id": 94,
-   "kind": "Standard",
-   "printedName": "Terran Combat 12",
-   "availability": "BOTH"
-  },
-  {
-   "id": 95,
-   "kind": "Standard",
-   "printedName": "Terran Combat 13",
-   "availability": "BOTH"
-  },
-  {
-   "id": 96,
-   "kind": "Standard",
-   "printedName": "Terran Combat 14",
-   "availability": "BOTH"
-  },
-  {
-   "id": 97,
-   "kind": "Standard",
-   "printedName": "Terran Combat 15",
-   "availability": "BASE_ONLY"
-  },
-  {
-   "id": 98,
-   "kind": "Standard",
-   "printedName": "Terran Combat 16",
-   "availability": "BOTH"
-  },
-  {
-   "id": 99,
-   "kind": "Reinforcement",
-   "printedName": "Terran Combat 17",
-   "availability": "BASE_ONLY"
-  }
- ],
- "factionCardPool": [
-  {
-   "id": "ALDARIS",
-   "value": [
-    199,
-    200,
-    201,
-    202,
-    203,
-    204,
-    205,
-    206,
-    207,
-    208,
-    209,
-    210,
-    211,
-    212,
-    213,
-    214,
-    215,
-    216,
-    217,
-    218,
-    219,
-    220,
-    221,
-    222,
-    223,
-    224,
-    225,
-    226,
-    227,
-    228,
-    229,
-    230,
-    231,
-    232,
-    233,
-    234,
-    235,
-    236,
-    324,
-    325,
-    326,
-    327,
-    328,
-    329,
-    330,
-    331,
-    332,
-    333,
-    334,
-    335,
-    336,
-    337,
-    338,
-    339,
-    340
-   ]
-  },
-  {
-   "id": "KERRIGAN",
-   "value": [
-    43,
-    44,
-    45,
-    46,
-    47,
-    48,
-    49,
-    50,
-    51,
-    52,
-    53,
-    54,
-    55,
-    56,
-    57,
-    58,
-    59,
-    60,
-    61,
-    62,
-    63,
-    64,
-    65,
-    66,
-    67,
-    68,
-    69,
-    70,
-    71,
-    72,
-    73,
-    74,
-    75,
-    76,
-    77,
-    78,
-    79,
-    80,
-    81,
-    82,
-    254,
-    255,
-    256,
-    257,
-    258,
-    259,
-    260,
-    261,
-    262,
-    263,
-    264,
-    265,
-    266,
-    267,
-    268,
-    269,
-    270,
-    271,
-    272
-   ]
-  },
-  {
-   "id": "MENGSK",
-   "value": [
-    122,
-    123,
-    124,
-    125,
-    126,
-    127,
-    128,
-    129,
-    130,
-    131,
-    132,
-    133,
-    134,
-    135,
-    136,
-    137,
-    138,
-    139,
-    140,
-    141,
-    142,
-    143,
-    144,
-    145,
-    146,
-    147,
-    148,
-    149,
-    150,
-    151,
-    152,
-    153,
-    154,
-    155,
-    156,
-    157,
-    158,
-    159,
-    160,
-    290,
-    291,
-    292,
-    293,
-    294,
-    295,
-    296,
-    297,
-    298,
-    299,
-    300,
-    301,
-    302,
-    303,
-    304,
-    305,
-    306
-   ]
-  },
-  {
-   "id": "OVERMIND",
-   "value": [
-    3,
-    4,
-    5,
-    6,
-    7,
-    8,
-    9,
-    10,
-    11,
-    12,
-    13,
-    14,
-    15,
-    16,
-    17,
-    18,
-    19,
-    20,
-    21,
-    22,
-    23,
-    24,
-    25,
-    26,
-    27,
-    28,
-    29,
-    30,
-    31,
-    32,
-    33,
-    34,
-    35,
-    36,
-    37,
-    38,
-    39,
-    40,
-    41,
-    42,
-    237,
-    238,
-    239,
-    240,
-    241,
-    242,
-    243,
-    244,
-    245,
-    246,
-    247,
-    248,
-    249,
-    250,
-    251,
-    252,
-    253
-   ]
-  },
-  {
-   "id": "RAYNOR",
-   "value": [
-    83,
-    84,
-    85,
-    86,
-    87,
-    88,
-    89,
-    90,
-    91,
-    92,
-    93,
-    94,
-    95,
-    96,
-    97,
-    98,
-    99,
-    100,
-    101,
-    102,
-    103,
-    104,
-    105,
-    106,
-    107,
-    108,
-    109,
-    110,
-    111,
-    112,
-    113,
-    114,
-    115,
-    116,
-    117,
-    118,
-    119,
-    120,
-    121,
-    273,
-    274,
-    275,
-    276,
-    277,
-    278,
-    279,
-    280,
-    281,
-    282,
-    283,
-    284,
-    285,
-    286,
-    287,
-    288,
-    289
-   ]
-  },
-  {
-   "id": "TASSADAR",
-   "value": [
-    161,
-    162,
-    163,
-    164,
-    165,
-    166,
-    167,
-    168,
-    169,
-    170,
-    171,
-    172,
-    173,
-    174,
-    175,
-    176,
-    177,
-    178,
-    179,
-    180,
-    181,
-    182,
-    183,
-    184,
-    185,
-    186,
-    187,
-    188,
-    189,
-    190,
-    191,
-    192,
-    193,
-    194,
-    195,
-    196,
-    197,
-    198,
-    307,
-    308,
-    309,
-    310,
-    311,
-    312,
-    313,
-    314,
-    315,
-    316,
-    317,
-    318,
-    319,
-    320,
-    321,
-    322,
-    323
-   ]
-  }
- ]
+  "schemaVersion": 65,
+  "cards": [
+    {
+      "id": 1,
+      "kind": "Standard",
+      "printedName": "Assault",
+      "availability": "BOTH"
+    },
+    {
+      "id": 10,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 8",
+      "availability": "BOTH"
+    },
+    {
+      "id": 100,
+      "kind": "Reinforcement",
+      "printedName": "Terran Combat 18",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 101,
+      "kind": "TechnologyCard",
+      "printedName": "Bunker",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 102,
+      "kind": "TechnologyCard",
+      "printedName": "Bunker",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 103,
+      "kind": "TechnologyCard",
+      "printedName": "Cloaking Field",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 104,
+      "kind": "TechnologyCard",
+      "printedName": "Cloaking Field",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 105,
+      "kind": "TechnologyCard",
+      "printedName": "EMP Shockwave",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 106,
+      "kind": "TechnologyCard",
+      "printedName": "EMP Shockwave",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 107,
+      "kind": "TechnologyCard",
+      "printedName": "Irradiate",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 108,
+      "kind": "TechnologyCard",
+      "printedName": "Irradiate",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 109,
+      "kind": "TechnologyCard",
+      "printedName": "Lockdown",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 11,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 9",
+      "availability": "BOTH"
+    },
+    {
+      "id": 110,
+      "kind": "TechnologyCard",
+      "printedName": "Lockdown",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 111,
+      "kind": "TechnologyCard",
+      "printedName": "Nuke",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 0,
+        "majorHealth": 6
+      }
+    },
+    {
+      "id": 112,
+      "kind": "TechnologyCard",
+      "printedName": "Siege Mode",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 8,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 113,
+      "kind": "TechnologyCard",
+      "printedName": "Siege Mode",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 114,
+      "kind": "TechnologyCard",
+      "printedName": "Spider Mines",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 7,
+        "majorHealth": 7
+      }
+    },
+    {
+      "id": 115,
+      "kind": "TechnologyCard",
+      "printedName": "Spider Mines",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 8,
+        "majorHealth": 7
+      }
+    },
+    {
+      "id": 116,
+      "kind": "TechnologyCard",
+      "printedName": "Stim Packs",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 7,
+        "majorHealth": 3
+      }
+    },
+    {
+      "id": 117,
+      "kind": "TechnologyCard",
+      "printedName": "Stim Packs",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 7,
+        "majorHealth": 4
+      }
+    },
+    {
+      "id": 118,
+      "kind": "TechnologyCard",
+      "printedName": "Yamato Gun",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 9
+      }
+    },
+    {
+      "id": 119,
+      "kind": "TechnologyCard",
+      "printedName": "Yamato Gun",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 10,
+        "majorHealth": 9
+      }
+    },
+    {
+      "id": 12,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 10",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 120,
+      "kind": "TechnologyCard",
+      "printedName": "Defense Matrix",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 121,
+      "kind": "TechnologyCard",
+      "printedName": "Scanner Sweep",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 122,
+      "kind": "Standard",
+      "printedName": "Terran Combat 1",
+      "availability": "BOTH"
+    },
+    {
+      "id": 123,
+      "kind": "Standard",
+      "printedName": "Terran Combat 2",
+      "availability": "BOTH"
+    },
+    {
+      "id": 124,
+      "kind": "Standard",
+      "printedName": "Terran Combat 3",
+      "availability": "BOTH"
+    },
+    {
+      "id": 125,
+      "kind": "Standard",
+      "printedName": "Terran Combat 4",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 126,
+      "kind": "Standard",
+      "printedName": "Terran Combat 5",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 127,
+      "kind": "Standard",
+      "printedName": "Terran Combat 6",
+      "availability": "BOTH"
+    },
+    {
+      "id": 128,
+      "kind": "Standard",
+      "printedName": "Terran Combat 7",
+      "availability": "BOTH"
+    },
+    {
+      "id": 129,
+      "kind": "Standard",
+      "printedName": "Terran Combat 8",
+      "availability": "BOTH"
+    },
+    {
+      "id": 13,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 11",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 130,
+      "kind": "Standard",
+      "printedName": "Terran Combat 9",
+      "availability": "BOTH"
+    },
+    {
+      "id": 131,
+      "kind": "Standard",
+      "printedName": "Terran Combat 10",
+      "availability": "BOTH"
+    },
+    {
+      "id": 132,
+      "kind": "Standard",
+      "printedName": "Terran Combat 11",
+      "availability": "BOTH"
+    },
+    {
+      "id": 133,
+      "kind": "Standard",
+      "printedName": "Terran Combat 12",
+      "availability": "BOTH"
+    },
+    {
+      "id": 134,
+      "kind": "Standard",
+      "printedName": "Terran Combat 13",
+      "availability": "BOTH"
+    },
+    {
+      "id": 135,
+      "kind": "Standard",
+      "printedName": "Terran Combat 14",
+      "availability": "BOTH"
+    },
+    {
+      "id": 136,
+      "kind": "Standard",
+      "printedName": "Terran Combat 15",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 137,
+      "kind": "Standard",
+      "printedName": "Terran Combat 16",
+      "availability": "BOTH"
+    },
+    {
+      "id": 138,
+      "kind": "Reinforcement",
+      "printedName": "Terran Combat 17",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 139,
+      "kind": "Reinforcement",
+      "printedName": "Terran Combat 18",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 14,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 12",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 140,
+      "kind": "TechnologyCard",
+      "printedName": "Bunker",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 141,
+      "kind": "TechnologyCard",
+      "printedName": "Bunker",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 142,
+      "kind": "TechnologyCard",
+      "printedName": "Cloaking Field",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 143,
+      "kind": "TechnologyCard",
+      "printedName": "Cloaking Field",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 144,
+      "kind": "TechnologyCard",
+      "printedName": "EMP Shockwave",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 145,
+      "kind": "TechnologyCard",
+      "printedName": "EMP Shockwave",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 146,
+      "kind": "TechnologyCard",
+      "printedName": "Irradiate",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 147,
+      "kind": "TechnologyCard",
+      "printedName": "Irradiate",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 148,
+      "kind": "TechnologyCard",
+      "printedName": "Lockdown",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 149,
+      "kind": "TechnologyCard",
+      "printedName": "Lockdown",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 15,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 13",
+      "availability": "BOTH"
+    },
+    {
+      "id": 150,
+      "kind": "TechnologyCard",
+      "printedName": "Nuke",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 0,
+        "majorHealth": 6
+      }
+    },
+    {
+      "id": 151,
+      "kind": "TechnologyCard",
+      "printedName": "Siege Mode",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 8,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 152,
+      "kind": "TechnologyCard",
+      "printedName": "Siege Mode",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 153,
+      "kind": "TechnologyCard",
+      "printedName": "Spider Mines",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 7,
+        "majorHealth": 7
+      }
+    },
+    {
+      "id": 154,
+      "kind": "TechnologyCard",
+      "printedName": "Spider Mines",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 8,
+        "majorHealth": 7
+      }
+    },
+    {
+      "id": 155,
+      "kind": "TechnologyCard",
+      "printedName": "Stim Packs",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 7,
+        "majorHealth": 3
+      }
+    },
+    {
+      "id": 156,
+      "kind": "TechnologyCard",
+      "printedName": "Stim Packs",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 7,
+        "majorHealth": 4
+      }
+    },
+    {
+      "id": 157,
+      "kind": "TechnologyCard",
+      "printedName": "Yamato Gun",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 9
+      }
+    },
+    {
+      "id": 158,
+      "kind": "TechnologyCard",
+      "printedName": "Yamato Gun",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 10,
+        "majorHealth": 9
+      }
+    },
+    {
+      "id": 159,
+      "kind": "TechnologyCard",
+      "printedName": "Defense Matrix",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 16,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 14",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 160,
+      "kind": "TechnologyCard",
+      "printedName": "Scanner Sweep",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 161,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 1",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 162,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 2",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 163,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 3",
+      "availability": "BOTH"
+    },
+    {
+      "id": 164,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 4",
+      "availability": "BOTH"
+    },
+    {
+      "id": 165,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 5",
+      "availability": "BOTH"
+    },
+    {
+      "id": 166,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 6",
+      "availability": "BOTH"
+    },
+    {
+      "id": 167,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 7",
+      "availability": "BOTH"
+    },
+    {
+      "id": 168,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 8",
+      "availability": "BOTH"
+    },
+    {
+      "id": 169,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 9",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 17,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 15",
+      "availability": "BOTH"
+    },
+    {
+      "id": 170,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 10",
+      "availability": "BOTH"
+    },
+    {
+      "id": 171,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 11",
+      "availability": "BOTH"
+    },
+    {
+      "id": 172,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 12",
+      "availability": "BOTH"
+    },
+    {
+      "id": 173,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 13",
+      "availability": "BOTH"
+    },
+    {
+      "id": 174,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 14",
+      "availability": "BOTH"
+    },
+    {
+      "id": 175,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 15",
+      "availability": "BOTH"
+    },
+    {
+      "id": 176,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 16",
+      "availability": "BOTH"
+    },
+    {
+      "id": 177,
+      "kind": "Reinforcement",
+      "printedName": "Protoss Combat 17",
+      "availability": "BOTH"
+    },
+    {
+      "id": 178,
+      "kind": "Reinforcement",
+      "printedName": "Protoss Combat 18",
+      "availability": "BOTH"
+    },
+    {
+      "id": 179,
+      "kind": "TechnologyCard",
+      "printedName": "Cloaking Field",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 18,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 16",
+      "availability": "BOTH"
+    },
+    {
+      "id": 180,
+      "kind": "TechnologyCard",
+      "printedName": "Hallucination",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 181,
+      "kind": "TechnologyCard",
+      "printedName": "Hallucination",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 182,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Carrier Capacity",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 183,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Carrier Capacity",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 9
+      }
+    },
+    {
+      "id": 184,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Carrier Capacity",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 10,
+        "majorHealth": 9
+      }
+    },
+    {
+      "id": 185,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Reaver Capacity",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 7
+      }
+    },
+    {
+      "id": 186,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Reaver Capacity",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 187,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Reaver Capacity",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 10,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 188,
+      "kind": "TechnologyCard",
+      "printedName": "Observers",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 189,
+      "kind": "TechnologyCard",
+      "printedName": "Psionic Storm",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 19,
+      "kind": "Reinforcement",
+      "printedName": "Zerg Combat 17",
+      "availability": "BOTH"
+    },
+    {
+      "id": 190,
+      "kind": "TechnologyCard",
+      "printedName": "Psionic Storm",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 191,
+      "kind": "TechnologyCard",
+      "printedName": "Recall",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 192,
+      "kind": "TechnologyCard",
+      "printedName": "Shield Battery",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 193,
+      "kind": "TechnologyCard",
+      "printedName": "Shield Battery",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 194,
+      "kind": "TechnologyCard",
+      "printedName": "Singularity Charge",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 195,
+      "kind": "TechnologyCard",
+      "printedName": "Singularity Charge",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 196,
+      "kind": "TechnologyCard",
+      "printedName": "Stasis Field",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 197,
+      "kind": "TechnologyCard",
+      "printedName": "Stasis Field",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 198,
+      "kind": "TechnologyCard",
+      "printedName": "Summon Archon",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 199,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 1",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 2,
+      "kind": "TechnologyCard",
+      "printedName": "Battlecruiser",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 1,
+        "majorHealth": 1
+      }
+    },
+    {
+      "id": 20,
+      "kind": "Reinforcement",
+      "printedName": "Zerg Combat 18",
+      "availability": "BOTH"
+    },
+    {
+      "id": 200,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 2",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 201,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 3",
+      "availability": "BOTH"
+    },
+    {
+      "id": 202,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 4",
+      "availability": "BOTH"
+    },
+    {
+      "id": 203,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 5",
+      "availability": "BOTH"
+    },
+    {
+      "id": 204,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 6",
+      "availability": "BOTH"
+    },
+    {
+      "id": 205,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 7",
+      "availability": "BOTH"
+    },
+    {
+      "id": 206,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 8",
+      "availability": "BOTH"
+    },
+    {
+      "id": 207,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 9",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 208,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 10",
+      "availability": "BOTH"
+    },
+    {
+      "id": 209,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 11",
+      "availability": "BOTH"
+    },
+    {
+      "id": 21,
+      "kind": "TechnologyCard",
+      "printedName": "Burrow",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 0,
+        "majorHealth": 5
+      }
+    },
+    {
+      "id": 210,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 12",
+      "availability": "BOTH"
+    },
+    {
+      "id": 211,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 13",
+      "availability": "BOTH"
+    },
+    {
+      "id": 212,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 14",
+      "availability": "BOTH"
+    },
+    {
+      "id": 213,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 15",
+      "availability": "BOTH"
+    },
+    {
+      "id": 214,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 16",
+      "availability": "BOTH"
+    },
+    {
+      "id": 215,
+      "kind": "Reinforcement",
+      "printedName": "Protoss Combat 17",
+      "availability": "BOTH"
+    },
+    {
+      "id": 216,
+      "kind": "Reinforcement",
+      "printedName": "Protoss Combat 18",
+      "availability": "BOTH"
+    },
+    {
+      "id": 217,
+      "kind": "TechnologyCard",
+      "printedName": "Cloaking Field",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 218,
+      "kind": "TechnologyCard",
+      "printedName": "Hallucination",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 219,
+      "kind": "TechnologyCard",
+      "printedName": "Hallucination",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 22,
+      "kind": "TechnologyCard",
+      "printedName": "Burrow",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 0,
+        "majorHealth": 6
+      }
+    },
+    {
+      "id": 220,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Carrier Capacity",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 221,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Carrier Capacity",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 9
+      }
+    },
+    {
+      "id": 222,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Carrier Capacity",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 10,
+        "majorHealth": 9
+      }
+    },
+    {
+      "id": 223,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Reaver Capacity",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 7
+      }
+    },
+    {
+      "id": 224,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Reaver Capacity",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 225,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Reaver Capacity",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 10,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 226,
+      "kind": "TechnologyCard",
+      "printedName": "Observers",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 227,
+      "kind": "TechnologyCard",
+      "printedName": "Psionic Storm",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 228,
+      "kind": "TechnologyCard",
+      "printedName": "Psionic Storm",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 229,
+      "kind": "TechnologyCard",
+      "printedName": "Recall",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 23,
+      "kind": "TechnologyCard",
+      "printedName": "Chitinous Plating",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 8,
+        "majorHealth": 10
+      }
+    },
+    {
+      "id": 230,
+      "kind": "TechnologyCard",
+      "printedName": "Shield Battery",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 231,
+      "kind": "TechnologyCard",
+      "printedName": "Shield Battery",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 232,
+      "kind": "TechnologyCard",
+      "printedName": "Singularity Charge",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 233,
+      "kind": "TechnologyCard",
+      "printedName": "Singularity Charge",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 234,
+      "kind": "TechnologyCard",
+      "printedName": "Stasis Field",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 235,
+      "kind": "TechnologyCard",
+      "printedName": "Stasis Field",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 236,
+      "kind": "TechnologyCard",
+      "printedName": "Summon Archon",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 237,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 6",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 238,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 10",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 239,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 11",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 24,
+      "kind": "TechnologyCard",
+      "printedName": "Chitinous Plating",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 9
+      }
+    },
+    {
+      "id": 240,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 12",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 241,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 14",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 242,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 19",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 243,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 20",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 244,
+      "kind": "TechnologyCard",
+      "printedName": "Dark Swarm",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 245,
+      "kind": "TechnologyCard",
+      "printedName": "Dark Swarm",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 246,
+      "kind": "TechnologyCard",
+      "printedName": "Gamete Meiosis",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 247,
+      "kind": "TechnologyCard",
+      "printedName": "Improved Flyer attack",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 248,
+      "kind": "TechnologyCard",
+      "printedName": "Improved Flyer attack",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 249,
+      "kind": "TechnologyCard",
+      "printedName": "Guardian And Devourer Aspect",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 25,
+      "kind": "TechnologyCard",
+      "printedName": "Consume",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 250,
+      "kind": "TechnologyCard",
+      "printedName": "Infest Command Center",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 251,
+      "kind": "TechnologyCard",
+      "printedName": "Lurker Aspect",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 252,
+      "kind": "TechnologyCard",
+      "printedName": "Metabolic Boost",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 253,
+      "kind": "TechnologyCard",
+      "printedName": "Pneumatic Carapace",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 254,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 6",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 255,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 10",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 256,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 11",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 257,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 12",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 258,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 14",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 259,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 19",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 26,
+      "kind": "TechnologyCard",
+      "printedName": "Dark Swarm",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 260,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 20",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 261,
+      "kind": "TechnologyCard",
+      "printedName": "Dark Swarm",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 262,
+      "kind": "TechnologyCard",
+      "printedName": "Dark Swarm",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 263,
+      "kind": "TechnologyCard",
+      "printedName": "Gamete Meiosis",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 264,
+      "kind": "TechnologyCard",
+      "printedName": "Improved Flyer attack",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 265,
+      "kind": "TechnologyCard",
+      "printedName": "Improved Flyer attack",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 266,
+      "kind": "TechnologyCard",
+      "printedName": "Guardian And Devourer Aspect",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 267,
+      "kind": "TechnologyCard",
+      "printedName": "Infest Command Center",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 268,
+      "kind": "TechnologyCard",
+      "printedName": "Lurker Aspect",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 269,
+      "kind": "TechnologyCard",
+      "printedName": "Metabolic Boost",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 27,
+      "kind": "TechnologyCard",
+      "printedName": "Dark Swarm",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 270,
+      "kind": "TechnologyCard",
+      "printedName": "Pneumatic Carapace",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 271,
+      "kind": "TechnologyCard",
+      "printedName": "Psionic Storm and Cloaking",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 272,
+      "kind": "TechnologyCard",
+      "printedName": "Psionic Storm and Cloaking",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 273,
+      "kind": "Standard",
+      "printedName": "Terran Combat 4",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 274,
+      "kind": "Standard",
+      "printedName": "Terran Combat 5",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 275,
+      "kind": "Standard",
+      "printedName": "Terran Combat 15",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 276,
+      "kind": "Reinforcement",
+      "printedName": "Terran Combat 17",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 277,
+      "kind": "Reinforcement",
+      "printedName": "Terran Combat 18",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 278,
+      "kind": "Standard",
+      "printedName": "Terran Combat 19",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 279,
+      "kind": "Standard",
+      "printedName": "Terran Combat 20",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 28,
+      "kind": "TechnologyCard",
+      "printedName": "Ensnare",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 280,
+      "kind": "TechnologyCard",
+      "printedName": "Lockdown",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 281,
+      "kind": "TechnologyCard",
+      "printedName": "Lockdown",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 282,
+      "kind": "TechnologyCard",
+      "printedName": "Siege Mode",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 8,
+        "majorHealth": 9
+      }
+    },
+    {
+      "id": 283,
+      "kind": "TechnologyCard",
+      "printedName": "Siege Mode",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 284,
+      "kind": "TechnologyCard",
+      "printedName": "Heal",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 285,
+      "kind": "TechnologyCard",
+      "printedName": "Heal",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 286,
+      "kind": "TechnologyCard",
+      "printedName": "Optic Flare",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 287,
+      "kind": "TechnologyCard",
+      "printedName": "Improved Reactors",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 288,
+      "kind": "TechnologyCard",
+      "printedName": "Charon Boosters",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 289,
+      "kind": "TechnologyCard",
+      "printedName": "Restoration",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 29,
+      "kind": "TechnologyCard",
+      "printedName": "Ensnare",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 290,
+      "kind": "Standard",
+      "printedName": "Terran Combat 4",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 291,
+      "kind": "Standard",
+      "printedName": "Terran Combat 5",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 292,
+      "kind": "Standard",
+      "printedName": "Terran Combat 15",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 293,
+      "kind": "Reinforcement",
+      "printedName": "Terran Combat 17",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 294,
+      "kind": "Reinforcement",
+      "printedName": "Terran Combat 18",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 295,
+      "kind": "Standard",
+      "printedName": "Terran Combat 19",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 296,
+      "kind": "Standard",
+      "printedName": "Terran Combat 20",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 297,
+      "kind": "TechnologyCard",
+      "printedName": "Lockdown",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 298,
+      "kind": "TechnologyCard",
+      "printedName": "Lockdown",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 299,
+      "kind": "TechnologyCard",
+      "printedName": "Siege Mode",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 8,
+        "majorHealth": 9
+      }
+    },
+    {
+      "id": 3,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 1",
+      "availability": "BOTH"
+    },
+    {
+      "id": 30,
+      "kind": "TechnologyCard",
+      "printedName": "Guardian Aspect",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 300,
+      "kind": "TechnologyCard",
+      "printedName": "Siege Mode",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 301,
+      "kind": "TechnologyCard",
+      "printedName": "Heal",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 302,
+      "kind": "TechnologyCard",
+      "printedName": "Heal",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 303,
+      "kind": "TechnologyCard",
+      "printedName": "Optic Flare",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 304,
+      "kind": "TechnologyCard",
+      "printedName": "Improved Reactors",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 305,
+      "kind": "TechnologyCard",
+      "printedName": "Charon Boosters",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 306,
+      "kind": "TechnologyCard",
+      "printedName": "Restoration",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 307,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 1",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 308,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 2",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 309,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 9",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 31,
+      "kind": "TechnologyCard",
+      "printedName": "Improved Carapace",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 310,
+      "kind": "Reinforcement",
+      "printedName": "Protoss Combat 19",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 311,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 20",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 312,
+      "kind": "TechnologyCard",
+      "printedName": "Disruptive Web",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 313,
+      "kind": "TechnologyCard",
+      "printedName": "Disruptive Web",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 314,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Reaver Capacity",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 7
+      }
+    },
+    {
+      "id": 315,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Reaver Capacity",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 316,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Reaver Capacity",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 10,
+        "majorHealth": 9
+      }
+    },
+    {
+      "id": 317,
+      "kind": "TechnologyCard",
+      "printedName": "Mind Control",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 318,
+      "kind": "TechnologyCard",
+      "printedName": "Feedback",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 319,
+      "kind": "TechnologyCard",
+      "printedName": "Feedback",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 32,
+      "kind": "TechnologyCard",
+      "printedName": "Improved Carapace",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 320,
+      "kind": "TechnologyCard",
+      "printedName": "Khaydarin Core",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 321,
+      "kind": "TechnologyCard",
+      "printedName": "Leg Enhancements",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 322,
+      "kind": "TechnologyCard",
+      "printedName": "Maelstrom",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 323,
+      "kind": "TechnologyCard",
+      "printedName": "Summon Archon and Dark Archon",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 324,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 1",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 325,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 2",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 326,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 9",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 327,
+      "kind": "Reinforcement",
+      "printedName": "Protoss Combat 19",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 328,
+      "kind": "Standard",
+      "printedName": "Protoss Combat 20",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 329,
+      "kind": "TechnologyCard",
+      "printedName": "Disruptive Web",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 33,
+      "kind": "TechnologyCard",
+      "printedName": "Improved Flyer Attack",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 330,
+      "kind": "TechnologyCard",
+      "printedName": "Disruptive Web",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 331,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Reaver Capacity",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 7
+      }
+    },
+    {
+      "id": 332,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Reaver Capacity",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 333,
+      "kind": "TechnologyCard",
+      "printedName": "Increased Reaver Capacity",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 10,
+        "majorHealth": 9
+      }
+    },
+    {
+      "id": 334,
+      "kind": "TechnologyCard",
+      "printedName": "Mind Control",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 335,
+      "kind": "TechnologyCard",
+      "printedName": "Feedback",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 336,
+      "kind": "TechnologyCard",
+      "printedName": "Feedback",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 337,
+      "kind": "TechnologyCard",
+      "printedName": "Khaydarin Core",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 338,
+      "kind": "TechnologyCard",
+      "printedName": "Leg Enhancements",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 339,
+      "kind": "TechnologyCard",
+      "printedName": "Maelstrom",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 34,
+      "kind": "TechnologyCard",
+      "printedName": "Improved Flyer Attack",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 10,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 340,
+      "kind": "TechnologyCard",
+      "printedName": "Summon Archon and Dark Archon",
+      "availability": "BROOD_WAR_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 35,
+      "kind": "TechnologyCard",
+      "printedName": "Metabolic Boost",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 36,
+      "kind": "TechnologyCard",
+      "printedName": "Parasite",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 37,
+      "kind": "TechnologyCard",
+      "printedName": "Plague",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 38,
+      "kind": "TechnologyCard",
+      "printedName": "Plague",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 39,
+      "kind": "TechnologyCard",
+      "printedName": "Spawn Broodling",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 4,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 2",
+      "availability": "BOTH"
+    },
+    {
+      "id": 40,
+      "kind": "TechnologyCard",
+      "printedName": "Spawn Broodling",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 41,
+      "kind": "TechnologyCard",
+      "printedName": "Sunken Colony",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 42,
+      "kind": "TechnologyCard",
+      "printedName": "Sunken Colony",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 43,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 1",
+      "availability": "BOTH"
+    },
+    {
+      "id": 44,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 2",
+      "availability": "BOTH"
+    },
+    {
+      "id": 45,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 3",
+      "availability": "BOTH"
+    },
+    {
+      "id": 46,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 4",
+      "availability": "BOTH"
+    },
+    {
+      "id": 47,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 5",
+      "availability": "BOTH"
+    },
+    {
+      "id": 48,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 6",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 49,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 7",
+      "availability": "BOTH"
+    },
+    {
+      "id": 5,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 3",
+      "availability": "BOTH"
+    },
+    {
+      "id": 50,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 8",
+      "availability": "BOTH"
+    },
+    {
+      "id": 51,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 9",
+      "availability": "BOTH"
+    },
+    {
+      "id": 52,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 10",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 53,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 11",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 54,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 12",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 55,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 13",
+      "availability": "BOTH"
+    },
+    {
+      "id": 56,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 14",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 57,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 15",
+      "availability": "BOTH"
+    },
+    {
+      "id": 58,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 16",
+      "availability": "BOTH"
+    },
+    {
+      "id": 59,
+      "kind": "Reinforcement",
+      "printedName": "Zerg Combat 17",
+      "availability": "BOTH"
+    },
+    {
+      "id": 6,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 4",
+      "availability": "BOTH"
+    },
+    {
+      "id": 60,
+      "kind": "Reinforcement",
+      "printedName": "Zerg Combat 18",
+      "availability": "BOTH"
+    },
+    {
+      "id": 61,
+      "kind": "TechnologyCard",
+      "printedName": "Burrow",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 0,
+        "majorHealth": 5
+      }
+    },
+    {
+      "id": 62,
+      "kind": "TechnologyCard",
+      "printedName": "Burrow",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 0,
+        "majorHealth": 6
+      }
+    },
+    {
+      "id": 63,
+      "kind": "TechnologyCard",
+      "printedName": "Chitinous Plating",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 8,
+        "majorHealth": 10
+      }
+    },
+    {
+      "id": 64,
+      "kind": "TechnologyCard",
+      "printedName": "Chitinous Plating",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 9
+      }
+    },
+    {
+      "id": 65,
+      "kind": "TechnologyCard",
+      "printedName": "Consume",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 66,
+      "kind": "TechnologyCard",
+      "printedName": "Dark Swarm",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 67,
+      "kind": "TechnologyCard",
+      "printedName": "Dark Swarm",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 68,
+      "kind": "TechnologyCard",
+      "printedName": "Ensnare",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 69,
+      "kind": "TechnologyCard",
+      "printedName": "Ensnare",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 7,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 5",
+      "availability": "BOTH"
+    },
+    {
+      "id": 70,
+      "kind": "TechnologyCard",
+      "printedName": "Guardian Aspect",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 71,
+      "kind": "TechnologyCard",
+      "printedName": "Improved Carapace",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 72,
+      "kind": "TechnologyCard",
+      "printedName": "Improved Carapace",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 73,
+      "kind": "TechnologyCard",
+      "printedName": "Improved Flyer Attack",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 9,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 74,
+      "kind": "TechnologyCard",
+      "printedName": "Improved Flyer Attack",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsStandard",
+        "majorAttack": 10,
+        "majorHealth": 8
+      }
+    },
+    {
+      "id": 75,
+      "kind": "TechnologyCard",
+      "printedName": "Metabolic Boost",
+      "availability": "BASE_ONLY",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 76,
+      "kind": "TechnologyCard",
+      "printedName": "Parasite",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect"
+      }
+    },
+    {
+      "id": 77,
+      "kind": "TechnologyCard",
+      "printedName": "Plague",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 78,
+      "kind": "TechnologyCard",
+      "printedName": "Plague",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 79,
+      "kind": "TechnologyCard",
+      "printedName": "Spawn Broodling",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 8,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 6",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 80,
+      "kind": "TechnologyCard",
+      "printedName": "Spawn Broodling",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 81,
+      "kind": "TechnologyCard",
+      "printedName": "Sunken Colony",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 82,
+      "kind": "TechnologyCard",
+      "printedName": "Sunken Colony",
+      "availability": "BOTH",
+      "outcome": {
+        "kind": "JoinsCombatDeckAsReinforcement"
+      }
+    },
+    {
+      "id": 83,
+      "kind": "Standard",
+      "printedName": "Terran Combat 1",
+      "availability": "BOTH"
+    },
+    {
+      "id": 84,
+      "kind": "Standard",
+      "printedName": "Terran Combat 2",
+      "availability": "BOTH"
+    },
+    {
+      "id": 85,
+      "kind": "Standard",
+      "printedName": "Terran Combat 3",
+      "availability": "BOTH"
+    },
+    {
+      "id": 86,
+      "kind": "Standard",
+      "printedName": "Terran Combat 4",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 87,
+      "kind": "Standard",
+      "printedName": "Terran Combat 5",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 88,
+      "kind": "Standard",
+      "printedName": "Terran Combat 6",
+      "availability": "BOTH"
+    },
+    {
+      "id": 89,
+      "kind": "Standard",
+      "printedName": "Terran Combat 7",
+      "availability": "BOTH"
+    },
+    {
+      "id": 9,
+      "kind": "Standard",
+      "printedName": "Zerg Combat 7",
+      "availability": "BOTH"
+    },
+    {
+      "id": 90,
+      "kind": "Standard",
+      "printedName": "Terran Combat 8",
+      "availability": "BOTH"
+    },
+    {
+      "id": 91,
+      "kind": "Standard",
+      "printedName": "Terran Combat 9",
+      "availability": "BOTH"
+    },
+    {
+      "id": 92,
+      "kind": "Standard",
+      "printedName": "Terran Combat 10",
+      "availability": "BOTH"
+    },
+    {
+      "id": 93,
+      "kind": "Standard",
+      "printedName": "Terran Combat 11",
+      "availability": "BOTH"
+    },
+    {
+      "id": 94,
+      "kind": "Standard",
+      "printedName": "Terran Combat 12",
+      "availability": "BOTH"
+    },
+    {
+      "id": 95,
+      "kind": "Standard",
+      "printedName": "Terran Combat 13",
+      "availability": "BOTH"
+    },
+    {
+      "id": 96,
+      "kind": "Standard",
+      "printedName": "Terran Combat 14",
+      "availability": "BOTH"
+    },
+    {
+      "id": 97,
+      "kind": "Standard",
+      "printedName": "Terran Combat 15",
+      "availability": "BASE_ONLY"
+    },
+    {
+      "id": 98,
+      "kind": "Standard",
+      "printedName": "Terran Combat 16",
+      "availability": "BOTH"
+    },
+    {
+      "id": 99,
+      "kind": "Reinforcement",
+      "printedName": "Terran Combat 17",
+      "availability": "BASE_ONLY"
+    }
+  ],
+  "factionCardPool": [
+    {
+      "id": "ALDARIS",
+      "value": [
+        199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216,
+        217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234,
+        235, 236, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339,
+        340
+      ]
+    },
+    {
+      "id": "KERRIGAN",
+      "value": [
+        43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65,
+        66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 254, 255, 256, 257, 258,
+        259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272
+      ]
+    },
+    {
+      "id": "MENGSK",
+      "value": [
+        122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139,
+        140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157,
+        158, 159, 160, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304,
+        305, 306
+      ]
+    },
+    {
+      "id": "OVERMIND",
+      "value": [
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 237, 238, 239, 240, 241, 242,
+        243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253
+      ]
+    },
+    {
+      "id": "RAYNOR",
+      "value": [
+        83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104,
+        105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 273,
+        274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289
+      ]
+    },
+    {
+      "id": "TASSADAR",
+      "value": [
+        161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178,
+        179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196,
+        197, 198, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322,
+        323
+      ]
+    }
+  ]
 }

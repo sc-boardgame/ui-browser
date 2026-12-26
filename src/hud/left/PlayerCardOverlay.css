@@ -1,24 +1,13 @@
-/* [Iteration 16 follow-up] `hud/left/PlayerCardOverlay.tsx` — the player card's large view. See that
-   component's header for what opens it and why the mobile "with buildings and modules" half of the
-   ask falls out of the variant rather than needing its own logic. */
+/* `hud/left/PlayerCardOverlay.tsx` — the player card's large view. */
 
 .player-card-overlay {
   position: fixed;
   inset: 0;
   /* ⚠️ LOAD-BEARING. `.hud-overlay` — every HUD surface's ancestor — is `pointer-events: none`
-     (`src/index.css`), so that clicks land on the map in the gaps between panels. Every interactive
-     descendant must re-enable `auto` ON ITSELF; this one did not, and the consequence was that
-     NOTHING in this overlay was hit-testable: neither the click-anywhere dismissal nor the Close
-     button worked, on desktop or on mobile, and Escape was the only way out.
-     It shipped because jsdom does no hit-testing at all — `element.click()` dispatches straight at
-     the node regardless of `pointer-events`, so `PlayerCardOverlay.test.tsx`'s render tests passed
-     while the real thing was dead. The honest instrument is a CSS-text assertion, which that file
-     now also carries; same reasoning `BottomHud`'s own "pointer-events source of truth" block
-     records. */
+     (`src/index.css`), so that clicks land on the map in the gaps between panels. */
   pointer-events: auto;
-  /* The whole overlay dismisses on click, the card included — see the component's header for why the
-     earlier "protect the card from clicks" reasoning was withdrawn. The cursor says so everywhere,
-     rather than only over the backdrop, so the affordance matches the behaviour. */
+  /* The cursor says so everywhere, rather than only over the backdrop, so the affordance matches
+     the behaviour. */
   cursor: pointer;
   /* Above the HUD and the map, below the console panel's own tier — this is a readout, not a
      blocking flow, so it has no business outranking a surface a player might need while it is up. */
@@ -41,11 +30,10 @@
   cursor: pointer;
 }
 
-/* The card's own width at this size. `min()` against both axes because the card's height is a fixed
-   ratio of its width (`--player-card-h`'s model): capping on `vh` too is what stops a landscape
-   phone — the only orientation a handheld runs in — from producing a card taller than the screen.
-   The `560px` ceiling is a readability cap, not a fit one: past it the art stops gaining detail and
-   the card just becomes a poster. */
+/* The card's own width at this size. `min` against both axes because the card's height is a
+   fixed ratio of its width (`--player-card-h`'s model): capping on `vh` too is what stops a
+   landscape phone — the only orientation a handheld runs in — from producing a card taller than
+   the screen. */
 .player-card-overlay__card {
   position: relative;
   width: 25em;

@@ -1,19 +1,11 @@
 /**
- * `runtimeConfig.ts` — the operator-set values the image reads at page load instead of baking in.
+ * `runtimeConfig.ts` — the operator-set values the image reads at page load instead of baking
+ * in.
+ * 1. **It reads the operator's value.**
+ * 2. **It refuses input it cannot vouch for.**
  *
- * Two things are being pinned, and the second is the one that matters:
- *
- *  1. **It reads the operator's value.** Otherwise the whole indirection — a `public/config.js` in
- *     the image, a ConfigMap mounted over it, a helm value above that — buys nothing.
- *  2. **It refuses input it cannot vouch for.** The global is written by a file OUTSIDE the bundle,
- *     rendered from a values file, and the value it carries is handed to `window.open`. A
- *     `javascript:` URL there is script execution, so "falls back to the default" has to hold for
- *     every shape that is not plainly an absolute http(s) URL — not just for the empty case.
- *
- * Plus the three-way agreement that keeps the duplicated default honest: the TypeScript constant,
- * the `public/config.js` the browser actually reads, and the helm chart's `values.yaml` all name
- * the same URL. None can be derived from the others at runtime (that is the point — each is what
- * some other layer falls back to), so the only thing keeping them together is this assertion.
+ * None can be derived from the others at runtime (that is the point — each is what some other
+ * layer falls back to), so the only thing keeping them together is this assertion.
  */
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'

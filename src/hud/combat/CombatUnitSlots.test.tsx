@@ -1,31 +1,7 @@
 // @vitest-environment jsdom
 /**
- * CombatUnitSlots.test.tsx — milestone **G.1** (Iteration 8 wave 2, doc 10 §2.1/§2.2/§2.11), the H4
- * reuse gate applied to the battlefield itself, extended for item 2 (facing), item 3 (phase-gated
- * drag) and item 10 (hover names).
- *
- * No `@react-three/fiber` mock is needed here (unlike `CombatStagingArea.test.tsx`, which mounts a
- * REAL `<Canvas>` through `StagingTile`): `CombatUnitSlots` renders plain R3F intrinsics (`<group>`)
- * directly with no R3F hook of its own, so plain `react-dom` renders them as ordinary (unrecognized)
- * DOM elements — exactly the precedent `CombatBackdrop.test.tsx` (B.4) already established for
- * `<mesh>`/`<planeGeometry>`. `scene/map/tokens/UnitModel` is mocked at the module boundary to a
- * `<div>` that echoes its own props (`CombatStagingArea.test.tsx`'s technique, copied verbatim) —
- * proving the production code constructs a REAL `<UnitModel modelUrl=... color=... scale=...
- * name=.../>`, resolved per-unit through `unitModelFor`, not a placeholder standing in for it.
- *
- * ## Wave 2 — position AND rotation moved to the wrapping `<group>`
- *
- * Item 2 (doc 10 §2.2) moves `position` off `UnitModel` onto an outer `<group position=... rotation=
- * ...>` wrapper, present for EVERY placed unit now (draggable or not — see `CombatUnitSlots.tsx`'s
- * own CORRECTION). React DOM stringifies an array-valued prop on an unrecognized host tag into a
- * comma-joined attribute (`CombatBackdrop.test.tsx`'s own established idiom — `floats()` below is
- * copied from it), so `group.getAttribute('position')`/`'rotation'` is how this file reads them; the
- * mocked `UnitModel` stub no longer carries a position prop at all.
- *
- * ⚠ Per the milestone brief: no partial `vi.mock` of `combatSceneLayout` — every table here is the
- * REAL `combatSlots()` (imported unmocked), so a rendered unit's position is asserted against the
- * actual slot table, never a hand-typed literal, and `sideSign`/`COMBAT_UNIT_SCALE` are the real
- * exports too.
+ * CombatUnitSlots.test.tsx — milestone **G.1**, the H4 reuse gate applied to the battlefield
+ * itself, extended for item 2 (facing), item 3 (phase-gated drag) and item 10 (hover names).
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -133,7 +109,7 @@ function state(overrides: Partial<CombatState> = {}): CombatState {
     open: true,
     attacker: ATTACKER,
     defender: DEFENDER,
-    viewer: DEFENDER, // viewer is the DEFENDER — README D3's real test, matching EXAMPLE_BATTLE
+    viewer: DEFENDER,
     ...overrides,
   }
 }
@@ -199,8 +175,10 @@ function mount(table: CombatSlotTable, startDrag: (...args: unknown[]) => void =
   })
 }
 
-/** Every rendered `<group>`, correlated with its nested (mocked) `UnitModel` stub — the outer group
- *  carries position/rotation (item 2), the inner stub carries modelUrl/color/name (H4/item 10). */
+/**
+ * Every rendered `<group>`, correlated with its nested (mocked) `UnitModel` stub — the outer
+ * group carries position/rotation (item 2), the inner stub carries modelUrl/color/name.
+ */
 function groups() {
   return [...container.querySelectorAll('group')].map((g) => {
     const stub = g.querySelector('.test-unit-model-stub') as HTMLElement
@@ -219,7 +197,9 @@ function groups() {
 
 function dispatchPointerDownOnAll() {
   for (const g of container.querySelectorAll('group')) {
-    g.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 41, clientY: 59 }))
+    g.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 41, clientY: 59 }),
+    )
   }
 }
 
@@ -247,8 +227,7 @@ afterEach(() => {
 })
 
 /**
- * The canonical fixture: 2 rows, different races per side (terran viewer / protoss opponent —
- * `unitModelFor`'s race-keyed resolution, doc 06 §3.1), one viewer supporter AND one opponent
+ * The canonical fixture: 2 rows, different races per side, one viewer supporter AND one opponent
  * supporter pre-placed in row 1 (so both the phase-gating logic and the colour degrade path are
  * exercised from one battle).
  */
@@ -282,7 +261,7 @@ function canonicalBattle(overrides: Partial<CombatState> = {}): CombatState {
   })
 }
 
-describe('CombatUnitSlots — every position comes from the slot table (doc 07 §3\'s core acceptance)', () => {
+describe("CombatUnitSlots — every position comes from the slot table (doc 07 §3's core acceptance)", () => {
   it('places every front-line and support unit at its OWN combatSlots() entry, not a literal', () => {
     const s = canonicalBattle()
     const table = tableFor(s)
@@ -293,12 +272,30 @@ describe('CombatUnitSlots — every position comes from the slot table (doc 07 �
     expect(rendered.length).toBe(6)
 
     const expectedByUrl = new Map<string, [number, number, number]>()
-    expectedByUrl.set(unitModelFor('zealot', 'protoss').url, slotFor(table, 0, 'opponent', 'frontline'))
-    expectedByUrl.set(unitModelFor('marine', 'terran').url, slotFor(table, 0, 'viewer', 'frontline'))
-    expectedByUrl.set(unitModelFor('dragoon', 'protoss').url, slotFor(table, 1, 'opponent', 'frontline'))
-    expectedByUrl.set(unitModelFor('firebat', 'terran').url, slotFor(table, 1, 'viewer', 'frontline'))
-    expectedByUrl.set(unitModelFor('siegetank', 'terran').url, slotFor(table, 1, 'viewer', 'support', 0))
-    expectedByUrl.set(unitModelFor('ghost', 'protoss').url, slotFor(table, 1, 'opponent', 'support', 0))
+    expectedByUrl.set(
+      unitModelFor('zealot', 'protoss').url,
+      slotFor(table, 0, 'opponent', 'frontline'),
+    )
+    expectedByUrl.set(
+      unitModelFor('marine', 'terran').url,
+      slotFor(table, 0, 'viewer', 'frontline'),
+    )
+    expectedByUrl.set(
+      unitModelFor('dragoon', 'protoss').url,
+      slotFor(table, 1, 'opponent', 'frontline'),
+    )
+    expectedByUrl.set(
+      unitModelFor('firebat', 'terran').url,
+      slotFor(table, 1, 'viewer', 'frontline'),
+    )
+    expectedByUrl.set(
+      unitModelFor('siegetank', 'terran').url,
+      slotFor(table, 1, 'viewer', 'support', 0),
+    )
+    expectedByUrl.set(
+      unitModelFor('ghost', 'protoss').url,
+      slotFor(table, 1, 'opponent', 'support', 0),
+    )
 
     for (const g of rendered) {
       const expected = expectedByUrl.get(g.modelUrl)
@@ -318,7 +315,7 @@ describe('CombatUnitSlots — every position comes from the slot table (doc 07 �
     expect(terranUrl).not.toBe(protossUrl)
   })
 
-  it('COMBAT_UNIT_SCALE is applied on top of unitModelFor\'s own per-type scale', () => {
+  it("COMBAT_UNIT_SCALE is applied on top of unitModelFor's own per-type scale", () => {
     const s = canonicalBattle()
     useCombatStore.setState(s)
     mount(tableFor(s))
@@ -336,8 +333,6 @@ describe('CombatUnitSlots — every position comes from the slot table (doc 07 �
 
 describe('CombatUnitSlots — item 2: units face each other (doc 10 §2.2)', () => {
   it('COMBAT_UNIT_FACING pins the measured +Z forward axis from the .obj models, not a doc-assumed value', () => {
-    // The .obj models' majority forward axis is +Z (confirmed by measurement in CombatUnitSlots.tsx's
-    // header), so the shipped constant must be -Math.PI / 2 to map (0,0,1) to the viewer's -X direction.
     // An earlier plan doc wrongly assumed -Z and said +Math.PI / 2; that value is superseded.
     // This anchor pins the real measurement so a future reader doesn't "correct" it back.
     expect(COMBAT_UNIT_FACING).toBeCloseTo(-Math.PI / 2)
@@ -346,7 +341,9 @@ describe('CombatUnitSlots — item 2: units face each other (doc 10 §2.2)', () 
   it('a viewer unit and an opponent unit carry rotations that differ by exactly π, both derived from sideSign/COMBAT_UNIT_FACING', () => {
     const s = state({
       units: { [V_FRONT_0.id]: V_FRONT_0, [O_FRONT_0.id]: O_FRONT_0 },
-      skirmishes: [skirmish({ attackerUnit: O_FRONT_0.id, defenderUnit: V_FRONT_0.id, supportingUnits: [] })],
+      skirmishes: [
+        skirmish({ attackerUnit: O_FRONT_0.id, defenderUnit: V_FRONT_0.id, supportingUnits: [] }),
+      ],
     })
     useCombatStore.setState(s)
     mount(tableFor(s))
@@ -354,14 +351,16 @@ describe('CombatUnitSlots — item 2: units face each other (doc 10 §2.2)', () 
     const rendered = groups()
     expect(rendered.length).toBe(2)
     const viewerGroup = rendered.find((g) => g.modelUrl === unitModelFor('marine', 'terran').url)!
-    const opponentGroup = rendered.find((g) => g.modelUrl === unitModelFor('zealot', 'protoss').url)!
+    const opponentGroup = rendered.find(
+      (g) => g.modelUrl === unitModelFor('zealot', 'protoss').url,
+    )!
 
     expect(viewerGroup.rotationY).toBeCloseTo(sideSign('viewer') * COMBAT_UNIT_FACING)
     expect(opponentGroup.rotationY).toBeCloseTo(sideSign('opponent') * COMBAT_UNIT_FACING)
     expect(Math.abs(opponentGroup.rotationY - viewerGroup.rotationY)).toBeCloseTo(Math.PI)
   })
 
-  it('every unit of a side — front line AND support — carries that side\'s rotation, asserted against the exported constant', () => {
+  it("every unit of a side — front line AND support — carries that side's rotation, asserted against the exported constant", () => {
     const s = canonicalBattle()
     useCombatStore.setState(s)
     mount(tableFor(s))
@@ -393,16 +392,16 @@ describe('CombatUnitSlots — item 2: units face each other (doc 10 §2.2)', () 
 
 describe('CombatUnitSlots — colour: the owner`s FACTION, degrading to raceColor(unit.race)', () => {
   it('resolves a seeded owner through gameStore.players -> its FACTION colour', () => {
-    // > **CORRECTION** — see `CombatStagingArea.test.tsx`'s own note. `colorIndex` is turn-order
-    // > position, so this asserted red-or-blue-by-seat: exactly the reported defect. The
-    // > `colorIndex` below is left at a value that would give a DIFFERENT answer, so the row fails
-    // > if the seat path ever comes back.
+    // The `colorIndex` below is left at a value that would give a DIFFERENT answer, so the row
+    // fails if the seat path ever comes back.
     const aldaris = { ...player(DEFENDER, 3), heroArt: '/assets/heroes/aldaris.png' }
     useGameStore.setState({ players: [aldaris] })
     const s = canonicalBattle()
     useCombatStore.setState(s)
     mount(tableFor(s))
-    const viewerModel = capturedModels.find((m) => m.modelUrl === unitModelFor('marine', 'terran').url)
+    const viewerModel = capturedModels.find(
+      (m) => m.modelUrl === unitModelFor('marine', 'terran').url,
+    )
     expect(viewerModel?.color).toBe(factionColorFromHeroArt(aldaris.heroArt))
     expect(viewerModel?.color).not.toBe(playerColor(3))
   })
@@ -411,7 +410,9 @@ describe('CombatUnitSlots — colour: the owner`s FACTION, degrading to raceColo
     const s = canonicalBattle() // ATTACKER ('p-opponent') is never seeded in gameStore here
     useCombatStore.setState(s)
     expect(() => mount(tableFor(s))).not.toThrow()
-    const opponentModel = capturedModels.find((m) => m.modelUrl === unitModelFor('zealot', 'protoss').url)
+    const opponentModel = capturedModels.find(
+      (m) => m.modelUrl === unitModelFor('zealot', 'protoss').url,
+    )
     expect(opponentModel?.color).toBe(raceColor('protoss'))
   })
 })
@@ -427,7 +428,9 @@ describe('CombatUnitSlots — degenerate inputs (doc 03 §3.4), applied to the r
   it('a row with zero supporters renders the two front-line units and no support entries', () => {
     const s = state({
       units: { [V_FRONT_0.id]: V_FRONT_0, [O_FRONT_0.id]: O_FRONT_0 },
-      skirmishes: [skirmish({ attackerUnit: O_FRONT_0.id, defenderUnit: V_FRONT_0.id, supportingUnits: [] })],
+      skirmishes: [
+        skirmish({ attackerUnit: O_FRONT_0.id, defenderUnit: V_FRONT_0.id, supportingUnits: [] }),
+      ],
     })
     useCombatStore.setState(s)
     mount(tableFor(s))
@@ -447,13 +450,13 @@ describe('CombatUnitSlots — degenerate inputs (doc 03 §3.4), applied to the r
     }
     const s = state({ units, skirmishes })
     const table = tableFor(s)
-    expect(table.rowCount).toBe(MAX_RENDERED_ROWS) // A.3's cap — sanity on the fixture itself
+    expect(table.rowCount).toBe(MAX_RENDERED_ROWS)
     useCombatStore.setState(s)
     mount(table)
     expect(capturedModels.length).toBe(MAX_RENDERED_ROWS * 2)
   })
 
-  it('item 1: a row with a NULL attackerUnit renders only the defender\'s front-line unit — no throw, no blank scene', () => {
+  it("item 1: a row with a NULL attackerUnit renders only the defender's front-line unit — no throw, no blank scene", () => {
     const s = state({
       units: { [V_FRONT_0.id]: V_FRONT_0, [O_FRONT_1.id]: O_FRONT_1, [V_FRONT_1.id]: V_FRONT_1 },
       skirmishes: [
@@ -465,7 +468,9 @@ describe('CombatUnitSlots — degenerate inputs (doc 03 §3.4), applied to the r
     expect(() => mount(tableFor(s))).not.toThrow()
     // Row 0's attacker slot is empty; row 0's defender AND all of row 1 still render.
     expect(capturedModels.length).toBe(3)
-    expect(capturedModels.some((m) => m.modelUrl === unitModelFor('marine', 'terran').url)).toBe(true)
+    expect(capturedModels.some((m) => m.modelUrl === unitModelFor('marine', 'terran').url)).toBe(
+      true,
+    )
   })
 
   it('item 1: BOTH front-line slots null in one row still renders the other row fully', () => {
@@ -499,7 +504,9 @@ describe('CombatUnitSlots — the dragged unit disappears from the scene for the
     })
     mount(tableFor(s))
     expect(capturedModels.length).toBe(5)
-    expect(capturedModels.some((m) => m.modelUrl === unitModelFor('siegetank', 'terran').url)).toBe(false)
+    expect(capturedModels.some((m) => m.modelUrl === unitModelFor('siegetank', 'terran').url)).toBe(
+      false,
+    )
   })
 
   it('reappears once the drag store goes back to not-dragging', () => {
@@ -533,19 +540,22 @@ describe('CombatUnitSlots — item 3: phase-gated drag sources, via canDragUnit 
     expectedDraggable: string[]
   }[] = [
     {
-      label: 'ESTABLISH_SKIRMISHES, awaiting the deliberately-stale DEFENDER (doc 09 §1.2) — both sides\' front lines drag, neither supporter does',
+      label:
+        "ESTABLISH_SKIRMISHES, awaiting the deliberately-stale DEFENDER (doc 09 §1.2) — both sides' front lines drag, neither supporter does",
       step: 'ESTABLISH_SKIRMISHES',
       awaiting: 'DEFENDER',
       expectedDraggable: [O_FRONT_0.id, V_FRONT_0.id, O_FRONT_1.id, V_FRONT_1.id],
     },
     {
-      label: 'ASSIGN_SUPPORT, awaiting ATTACKER (opponent screen side acts) — only the opponent\'s own supporter drags',
+      label:
+        "ASSIGN_SUPPORT, awaiting ATTACKER (opponent screen side acts) — only the opponent's own supporter drags",
       step: 'ASSIGN_SUPPORT',
       awaiting: 'ATTACKER',
       expectedDraggable: [O_SUPPORT.id],
     },
     {
-      label: 'ASSIGN_SUPPORT, awaiting DEFENDER (viewer screen side acts) — only the viewer\'s own supporter drags',
+      label:
+        "ASSIGN_SUPPORT, awaiting DEFENDER (viewer screen side acts) — only the viewer's own supporter drags",
       step: 'ASSIGN_SUPPORT',
       awaiting: 'DEFENDER',
       expectedDraggable: [V_SUPPORT.id],
@@ -583,8 +593,14 @@ describe('CombatUnitSlots — item 3: phase-gated drag sources, via canDragUnit 
     const startDrag = vi.fn()
     mount(tableFor(s), startDrag)
     dispatchPointerDownOnAll()
-    const frontLineCall = startDrag.mock.calls.find((c) => (c[0] as { unitId: string }).unitId === V_FRONT_0.id)!
-    expect(frontLineCall[0]).toMatchObject({ kind: 'combatUnit', unitId: V_FRONT_0.id, from: { kind: 'staging' } })
+    const frontLineCall = startDrag.mock.calls.find(
+      (c) => (c[0] as { unitId: string }).unitId === V_FRONT_0.id,
+    )!
+    expect(frontLineCall[0]).toMatchObject({
+      kind: 'combatUnit',
+      unitId: V_FRONT_0.id,
+      from: { kind: 'staging' },
+    })
   })
 
   it('a support drag payload uses from: { kind: "support", row } — unchanged from part one', () => {
@@ -616,8 +632,12 @@ describe('CombatUnitSlots — item 3: phase-gated drag sources, via canDragUnit 
 })
 
 describe('CombatUnitSlots — interaction gating: a spectator gets no drag source on any placed unit', () => {
-  it('ESTABLISH_SKIRMISHES: normally BOTH front lines drag (see item 3\'s suite) — for a spectator, none do', () => {
-    const s = canonicalBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: 'DEFENDER', viewer: 'p-spectator' })
+  it("ESTABLISH_SKIRMISHES: normally BOTH front lines drag (see item 3's suite) — for a spectator, none do", () => {
+    const s = canonicalBattle({
+      step: 'ESTABLISH_SKIRMISHES',
+      awaiting: 'DEFENDER',
+      viewer: 'p-spectator',
+    })
     useCombatStore.setState(s)
     const startDrag = vi.fn()
     mount(tableFor(s), startDrag)
@@ -626,8 +646,12 @@ describe('CombatUnitSlots — interaction gating: a spectator gets no drag sourc
     expect(startDrag).not.toHaveBeenCalled()
   })
 
-  it('ASSIGN_SUPPORT: a spectator gets no drag source even on what would be the acting side\'s own supporter', () => {
-    const s = canonicalBattle({ step: 'ASSIGN_SUPPORT', awaiting: 'ATTACKER', viewer: 'p-spectator' })
+  it("ASSIGN_SUPPORT: a spectator gets no drag source even on what would be the acting side's own supporter", () => {
+    const s = canonicalBattle({
+      step: 'ASSIGN_SUPPORT',
+      awaiting: 'ATTACKER',
+      viewer: 'p-spectator',
+    })
     useCombatStore.setState(s)
     const startDrag = vi.fn()
     mount(tableFor(s), startDrag)
@@ -636,13 +660,10 @@ describe('CombatUnitSlots — interaction gating: a spectator gets no drag sourc
   })
 
   it('every unit still renders (same models, same colours) for a spectator — rendering is untouched, only interaction is gated', () => {
-    // NOT a position-for-position match against the participant case: `sideOfUnit`'s own spectator
-    // rule (doc 06 §2) puts the ATTACKER on the right regardless of who the real viewer is, and this
-    // fixture's participant viewer is the DEFENDER — so the whole board legitimately mirrors
-    // left/right between the two cases. That mirroring is `sideOfUnit`'s existing, already-tested
-    // behaviour (`combatModel.test.ts`'s own spectator cases), not something this pass changes; what
-    // this test pins is narrower: the same set of models/colours still renders, at SOME valid
-    // slot-table position, never blank and never thrown.
+    // NOT a position-for-position match against the participant case: `sideOfUnit`'s own
+    // spectator rule puts the ATTACKER on the right regardless of who the real viewer is, and
+    // this fixture's participant viewer is the DEFENDER — so the whole board legitimately
+    // mirrors left/right between the two cases.
     const participant = canonicalBattle()
     const spectator = canonicalBattle({ viewer: 'p-spectator' })
     useCombatStore.setState(participant)
@@ -674,13 +695,22 @@ describe('CombatUnitSlots — interaction gating: a spectator gets no drag sourc
 })
 
 describe('CombatUnitSlots — item 10: hovering a unit shows its name (doc 10 §2.11)', () => {
-  function buildTracksWith(entries: { unitDefId: string; name: string; race: Race }[]): Record<Race, BuildingTrack[]> {
+  function buildTracksWith(
+    entries: { unitDefId: string; name: string; race: Race }[],
+  ): Record<Race, BuildingTrack[]> {
     const byRace: Record<Race, BuildingTrack[]> = { terran: [], protoss: [], zerg: [] }
     for (const e of entries) {
       byRace[e.race].push({
         track: 'FIRST',
         buildingName: `${e.race} building`,
-        units: [{ unitDefId: e.unitDefId as UnitDefId, name: e.name, cost: { crystal: 0, gas: 0 }, level: 1 }],
+        units: [
+          {
+            unitDefId: e.unitDefId as UnitDefId,
+            name: e.name,
+            cost: { crystal: 0, gas: 0 },
+            level: 1,
+          },
+        ],
       })
     }
     return byRace
@@ -694,7 +724,9 @@ describe('CombatUnitSlots — item 10: hovering a unit shows its name (doc 10 §
     useGameStore.setState((s) => ({ catalog: { ...s.catalog, buildTracks } }))
     const s = state({
       units: { [V_FRONT_0.id]: V_FRONT_0, [O_FRONT_0.id]: O_FRONT_0 },
-      skirmishes: [skirmish({ attackerUnit: O_FRONT_0.id, defenderUnit: V_FRONT_0.id, supportingUnits: [] })],
+      skirmishes: [
+        skirmish({ attackerUnit: O_FRONT_0.id, defenderUnit: V_FRONT_0.id, supportingUnits: [] }),
+      ],
     })
     useCombatStore.setState(s)
     mount(tableFor(s))
@@ -705,8 +737,12 @@ describe('CombatUnitSlots — item 10: hovering a unit shows its name (doc 10 §
     expect(expectedViewerName).toBe('Marine')
     expect(expectedOpponentName).toBe('Zealot')
 
-    const viewerModel = capturedModels.find((m) => m.modelUrl === unitModelFor('marine', 'terran').url)
-    const opponentModel = capturedModels.find((m) => m.modelUrl === unitModelFor('zealot', 'protoss').url)
+    const viewerModel = capturedModels.find(
+      (m) => m.modelUrl === unitModelFor('marine', 'terran').url,
+    )
+    const opponentModel = capturedModels.find(
+      (m) => m.modelUrl === unitModelFor('zealot', 'protoss').url,
+    )
     expect(viewerModel?.name).toBe(expectedViewerName)
     expect(opponentModel?.name).toBe(expectedOpponentName)
     // Never the raw id, never a race-generic fallback (unitDisplayName's own no-generic-fallback rule).
@@ -729,17 +765,21 @@ describe('CombatUnitSlots — item 10: hovering a unit shows its name (doc 10 §
   it('an opponent unit receives its name too (never gated on canAct/canDragUnit)', () => {
     const s = state({
       units: { [O_FRONT_0.id]: O_FRONT_0, [V_FRONT_0.id]: V_FRONT_0 },
-      skirmishes: [skirmish({ attackerUnit: O_FRONT_0.id, defenderUnit: V_FRONT_0.id, supportingUnits: [] })],
+      skirmishes: [
+        skirmish({ attackerUnit: O_FRONT_0.id, defenderUnit: V_FRONT_0.id, supportingUnits: [] }),
+      ],
     })
     useCombatStore.setState(s)
     mount(tableFor(s))
-    const opponentModel = capturedModels.find((m) => m.modelUrl === unitModelFor('zealot', 'protoss').url)
+    const opponentModel = capturedModels.find(
+      (m) => m.modelUrl === unitModelFor('zealot', 'protoss').url,
+    )
     expect(opponentModel?.name).toBeTruthy()
   })
 })
 
-describe('CombatUnitSlots — H4 reuse gate, made mechanical (doc 10 §2.11\'s explicit grep guard)', () => {
-  it('the source contains no Html, no Text, and no second hover store — the hover affordance is UnitModel\'s own', () => {
+describe("CombatUnitSlots — H4 reuse gate, made mechanical (doc 10 §2.11's explicit grep guard)", () => {
+  it("the source contains no Html, no Text, and no second hover store — the hover affordance is UnitModel's own", () => {
     const src = readFileSync(resolve(__dirname, 'CombatUnitSlots.tsx'), 'utf8')
     expect(src).not.toMatch(/\bHtml\b/)
     expect(src).not.toMatch(/<Text\b/)
@@ -749,8 +789,7 @@ describe('CombatUnitSlots — H4 reuse gate, made mechanical (doc 10 §2.11\'s e
   })
 })
 
-// ── Iteration 9, milestone B.4 — the live gate is useCombatUnitDraggable, not canDragUnit (doc 02
-// §4.1) — APPEND-ONLY section, own fixtures, nothing above this line touched. ────────────────────
+// ── the live gate is useCombatUnitDraggable, not canDragUnit ──
 
 describe('CombatUnitSlots — B.4, the live drag source is useCombatUnitDraggable (doc 01 §C.3)', () => {
   const B4_SEAT = 'p1'
@@ -823,7 +862,11 @@ describe('CombatUnitSlots — B.4, the live drag source is useCombatUnitDraggabl
     // The spectator invariant is enforced server-side in live mode (Rejection.NotABattleParticipant
     // leaves `legal` empty for every one of the spectator's own units) — this proves the component
     // adds no compensating client-side override: an empty `legal` alone is enough.
-    const s = canonicalBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: 'DEFENDER', viewer: 'p-spectator' })
+    const s = canonicalBattle({
+      step: 'ESTABLISH_SKIRMISHES',
+      awaiting: 'DEFENDER',
+      viewer: 'p-spectator',
+    })
     useCombatStore.setState(s)
     seedB4Live([])
     const startDrag = vi.fn()
@@ -833,9 +876,7 @@ describe('CombatUnitSlots — B.4, the live drag source is useCombatUnitDraggabl
   })
 })
 
-// ── Iteration 8, live-defect pass — provisional units render from the pair draft (this file's own
-// header section; `combatPairDraftStore.ts`'s own CORRECTION for the full defect writeup) —
-// APPEND-ONLY, own fixtures, nothing above this line touched. ─────────────────────────────────────
+// ── provisional units render from the pair draft ──
 
 describe('CombatUnitSlots — provisional units render from the pair draft', () => {
   it('renders a drafted half at its target row, translucent, through the SAME UnitModel/PlacedUnitGroup path (H4) — never a placeholder', () => {
@@ -866,66 +907,82 @@ describe('CombatUnitSlots — provisional units render from the pair draft', () 
     for (const m of capturedModels) expect(m.opacity).toBe(1)
   })
 
-  it('a drafted half whose CONFIRMED counterpart is already non-null is never rendered a second time — ' +
-    'the reseed-race guard (this file\'s header)', () => {
-    const s = state({
-      units: { [O_FRONT_0.id]: O_FRONT_0 },
-      skirmishes: [skirmish({ attackerUnit: O_FRONT_0.id, defenderUnit: null, supportingUnits: [] })],
-    })
-    useCombatStore.setState(s)
-    const table = tableFor(s)
-    // A stale draft entry for the SAME unit/row/side the store already confirms — exactly the one
-    // frame `CombatDragContext.tsx`'s reseed-clear effect has not yet run in.
-    useCombatPairDraftStore.getState().place(0, O_FRONT_0.id, 'ATTACKER')
-    mount(table)
+  it(
+    'a drafted half whose CONFIRMED counterpart is already non-null is never rendered a second time — ' +
+      "the reseed-race guard (this file's header)",
+    () => {
+      const s = state({
+        units: { [O_FRONT_0.id]: O_FRONT_0 },
+        skirmishes: [
+          skirmish({ attackerUnit: O_FRONT_0.id, defenderUnit: null, supportingUnits: [] }),
+        ],
+      })
+      useCombatStore.setState(s)
+      const table = tableFor(s)
+      // A stale draft entry for the SAME unit/row/side the store already confirms — exactly the one
+      // frame `CombatDragContext.tsx`'s reseed-clear effect has not yet run in.
+      useCombatPairDraftStore.getState().place(0, O_FRONT_0.id, 'ATTACKER')
+      mount(table)
 
-    expect(capturedModels.length).toBe(1) // the CONFIRMED render only, never a second/translucent one
-    expect(capturedModels[0].opacity).toBe(1)
-  })
+      expect(capturedModels.length).toBe(1) // the CONFIRMED render only, never a second/translucent one
+      expect(capturedModels[0].opacity).toBe(1)
+    },
+  )
 
-  it('a drafted unit currently mid-drag (dragging out) is not rendered at all — same "ghost is the ' +
-    'source of truth" rule a placed unit already has', () => {
-    const s = state({
-      units: { [V_FRONT_0.id]: V_FRONT_0 },
-      skirmishes: [skirmish({ attackerUnit: null, defenderUnit: null, supportingUnits: [] })],
-    })
-    useCombatStore.setState(s)
-    useCombatPairDraftStore.getState().place(0, V_FRONT_0.id, 'DEFENDER')
-    useCombatDragStore.setState({
-      dragging: true,
-      payload: {
-        kind: 'combatUnit',
-        unitId: V_FRONT_0.id,
-        from: { kind: 'staging' },
-        unitDefId: V_FRONT_0.unitDefId,
-        color: '#ffffff',
-      },
-      hoveredSlotId: null,
-    })
-    mount(tableFor(s))
-    expect(capturedModels.length).toBe(0)
-  })
+  it(
+    'a drafted unit currently mid-drag (dragging out) is not rendered at all — same "ghost is the ' +
+      'source of truth" rule a placed unit already has',
+    () => {
+      const s = state({
+        units: { [V_FRONT_0.id]: V_FRONT_0 },
+        skirmishes: [skirmish({ attackerUnit: null, defenderUnit: null, supportingUnits: [] })],
+      })
+      useCombatStore.setState(s)
+      useCombatPairDraftStore.getState().place(0, V_FRONT_0.id, 'DEFENDER')
+      useCombatDragStore.setState({
+        dragging: true,
+        payload: {
+          kind: 'combatUnit',
+          unitId: V_FRONT_0.id,
+          from: { kind: 'staging' },
+          unitDefId: V_FRONT_0.unitDefId,
+          color: '#ffffff',
+        },
+        hoveredSlotId: null,
+      })
+      mount(tableFor(s))
+      expect(capturedModels.length).toBe(0)
+    },
+  )
 
-  it('a confirmed pairing and an independently-drafted unit in a DIFFERENT row coexist, both rendered, ' +
-    'no collision', () => {
-    const V_NEW = unit('v-new', DEFENDER, 'vulture', 'terran')
-    const base = canonicalBattle()
-    const s: CombatState = {
-      ...base,
-      units: { ...base.units, [V_NEW.id]: V_NEW },
-      skirmishes: [...base.skirmishes, skirmish({ attackerUnit: null, defenderUnit: null, supportingUnits: [] })],
-    }
-    useCombatStore.setState(s)
-    const table = tableFor(s)
-    useCombatPairDraftStore.getState().place(2, V_NEW.id, 'DEFENDER')
-    mount(table)
+  it(
+    'a confirmed pairing and an independently-drafted unit in a DIFFERENT row coexist, both rendered, ' +
+      'no collision',
+    () => {
+      const V_NEW = unit('v-new', DEFENDER, 'vulture', 'terran')
+      const base = canonicalBattle()
+      const s: CombatState = {
+        ...base,
+        units: { ...base.units, [V_NEW.id]: V_NEW },
+        skirmishes: [
+          ...base.skirmishes,
+          skirmish({ attackerUnit: null, defenderUnit: null, supportingUnits: [] }),
+        ],
+      }
+      useCombatStore.setState(s)
+      const table = tableFor(s)
+      useCombatPairDraftStore.getState().place(2, V_NEW.id, 'DEFENDER')
+      mount(table)
 
-    expect(capturedModels.length).toBe(7) // 6 confirmed (canonicalBattle) + 1 provisional
-    const provisional = capturedModels.find((m) => m.modelUrl === unitModelFor('vulture', 'terran').url)
-    expect(provisional?.opacity).toBe(0.55)
-    const rendered = groups().find((g) => g.modelUrl === unitModelFor('vulture', 'terran').url)!
-    expect(rendered.position).toEqual(slotFor(table, 2, 'viewer', 'frontline'))
-  })
+      expect(capturedModels.length).toBe(7) // 6 confirmed (canonicalBattle) + 1 provisional
+      const provisional = capturedModels.find(
+        (m) => m.modelUrl === unitModelFor('vulture', 'terran').url,
+      )
+      expect(provisional?.opacity).toBe(0.55)
+      const rendered = groups().find((g) => g.modelUrl === unitModelFor('vulture', 'terran').url)!
+      expect(rendered.position).toEqual(slotFor(table, 2, 'viewer', 'frontline'))
+    },
+  )
 
   it('an empty draft renders nothing extra — confirmed units alone, unchanged from before this pass', () => {
     const s = canonicalBattle()
@@ -935,13 +992,9 @@ describe('CombatUnitSlots — provisional units render from the pair draft', () 
   })
 
   describe('a drafted unit is still a live drag source, via the SAME useCombatUnitDraggable gate a placed unit uses', () => {
-    // Live mode only: mock mode's own gate (`canDragUnit`) never learns about the LOCAL draft at all
-    // — it is `state/combatModel.ts`'s pure port of the server rulebook, and the draft is a
-    // `hud/combat/`-only concept (`combatPairDraftStore.ts`'s own header: "nothing in `live/**`
-    // reads or writes this store", and nothing in `state/**` does either). In practice the draft is
-    // ONLY ever populated by `CombatDragContext.tsx`'s live release branch, so this scenario is
-    // exclusively a live-mode one — the B.4 describe block above is this test's own precedent for
-    // the wiring.
+    // Live mode only: mock mode's own gate (`canDragUnit`) never learns about the LOCAL draft at
+    // all — it is `state/combatModel.ts`'s pure port of the server rulebook, and the draft is a
+    // `hud/combat/`-only concept.
     const PD_SEAT = 'p1'
     const PD_WIRE_UNIT: UnitId = { owner: PD_SEAT, type: 'terran_marine', index: 0 }
     const pdCmd = (o: Record<string, unknown>): Command => o as unknown as Command
@@ -989,22 +1042,18 @@ describe('CombatUnitSlots — provisional units render from the pair draft', () 
       mount(tableFor(s), startDrag)
       dispatchPointerDownOnAll()
       expect(startDrag).toHaveBeenCalledTimes(1)
-      expect(startDrag.mock.calls[0]![0]).toMatchObject({ kind: 'combatUnit', unitId: V_FRONT_0.id })
+      expect(startDrag.mock.calls[0]![0]).toMatchObject({
+        kind: 'combatUnit',
+        unitId: V_FRONT_0.id,
+      })
     })
   })
 })
 
-// -------------------------------------------------------------------------------------------------
-// Destroyed units lie on their side (this task — maintainer requirement)
-// -------------------------------------------------------------------------------------------------
-
 /**
- * *"When a skirmish is resolved (and a unit should be destroyed), we want to flip the destroyed unit
- * on the side (flip it downwards towards the camera by 90 degrees so it lays on its side)."*
- *
- * The fixture deliberately uses a **destroyed clone of a live unit type** so every acceptance below
- * can be asserted against the live unit's own resolved model/colour rather than a literal — a wreck
- * that rendered a different model, or a placeholder, would fail here rather than look plausible.
+ * *"When a skirmish is resolved (and a unit should be destroyed), we want to flip the destroyed
+ * unit on the side (flip it downwards towards the camera by 90 degrees so it lays on its
+ * side)."*
  */
 const V_WRECK = { ...unit('v-wreck', DEFENDER, 'marine', 'terran'), destroyed: true }
 const O_WRECK = { ...unit('o-wreck', ATTACKER, 'zealot', 'protoss'), destroyed: true }
@@ -1028,9 +1077,7 @@ function wreckBattle(overrides: Partial<CombatState> = {}): CombatState {
 }
 
 describe('CombatUnitSlots — COMBAT_UNIT_DESTROYED_TILT is DERIVED from the camera, not guessed', () => {
-  // The full argument lives in the constant's own doc comment. These anchors pin each step of it so
-  // a future reader cannot "correct" the sign back the way doc 10 §2.2's worked example had
-  // COMBAT_UNIT_FACING backwards — the exact mistake this repo has already made once on this axis.
+  // The full argument lives in the constant's own doc comment.
 
   it('the camera really is on the +Z side of the battlefield, at every pan position', () => {
     // This is the whole basis of the sign. Asserted against the REAL layout functions, so a future
@@ -1050,7 +1097,9 @@ describe('CombatUnitSlots — COMBAT_UNIT_DESTROYED_TILT is DERIVED from the cam
     const up = new THREE.Vector3(0, 1, 0) // an upright model's own up axis
     const fallen = up
       .clone()
-      .applyEuler(new THREE.Euler(COMBAT_UNIT_DESTROYED_TILT, sideSign('viewer') * COMBAT_UNIT_FACING, 0))
+      .applyEuler(
+        new THREE.Euler(COMBAT_UNIT_DESTROYED_TILT, sideSign('viewer') * COMBAT_UNIT_FACING, 0),
+      )
     expect(fallen.x).toBeCloseTo(0)
     expect(fallen.y).toBeCloseTo(0) // flat on the ground plane — lying down, not leaning
     expect(fallen.z).toBeCloseTo(1) // …with its top toward the camera
@@ -1062,10 +1111,9 @@ describe('CombatUnitSlots — COMBAT_UNIT_DESTROYED_TILT is DERIVED from the cam
   })
 
   it('the fall is INDEPENDENT of facing — which is why the models’ forward-axis disagreement cannot affect it', () => {
-    // `wraith`/`sciencevessel` are authored -Z-forward where the majority is +Z, so they render
-    // backwards (a documented follow-up, NOT fixed here). The Y rotation's fixed axis IS the up
-    // axis, so RY cannot move it — every unit tips its top toward the camera through the same 90°
-    // whichever way it faces. Swept over both real side rotations plus deliberately off-axis ones.
+    // The Y rotation's fixed axis IS the up axis, so RY cannot move it — every unit tips its top
+    // toward the camera through the same 90° whichever way it faces. Swept over both real side
+    // rotations plus deliberately off-axis ones.
     const facings = [
       sideSign('viewer') * COMBAT_UNIT_FACING,
       sideSign('opponent') * COMBAT_UNIT_FACING,
@@ -1133,8 +1181,8 @@ describe('CombatUnitSlots — a destroyed unit renders, lying down, and is inert
   })
 
   it('is NOT draggable, in the very step where its live twin IS — no onPointerDown at all', () => {
-    // ⚠ Not a vacuous assertion: `ESTABLISH_SKIRMISHES` makes placed front-line units on BOTH sides
-    // draggable (doc 09 §3.3), so the live row-0 pair below really does drag. Only the wrecks are
+    // ⚠ Not a vacuous assertion: `ESTABLISH_SKIRMISHES` makes placed front-line units on BOTH
+    // sides draggable, so the live row-0 pair below really does drag. Only the wrecks are
     // refused, and they are refused by `unit.destroyed`, ahead of `useCombatUnitDraggable`.
     const s = wreckBattle({ step: 'ESTABLISH_SKIRMISHES', awaiting: 'DEFENDER' })
     useCombatStore.setState(s)

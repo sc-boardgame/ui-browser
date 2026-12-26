@@ -1,42 +1,9 @@
 // @vitest-environment jsdom
 /**
- * `CardHand.scrub.test.tsx` — the hand's two live-feedback touch changes, driven through the REAL
- * `<CardHand>` with real `PointerEvent`s.
- *
- * > on mobile device the "hold" on a combat card is way too long. […] Additionally, once held […]
- * > on one card, I want to be able to swipe my thumb left and right on the card hand to immediately
- * > swap between the card that is shown prominently.
- * >
- * > — and the correction that landed on top of it: *"Actually make the hold duration the same as on
- * > the event cards (inventory view)."*
- *
- * Two things, one gesture:
- *
- *  1. **The hold duration.** `SELECT_PRESS_MS` is now an ALIAS of `LONG_PRESS_MS` (400ms — what
- *     `<Card>`'s own long-press-to-enlarge has always used, i.e. what every card in the Inventory /
- *     common play area / combat hands answers to), not the 700 it shipped as. Pinned as an
- *     EQUALITY below, not as a literal: the point of the change is that the two can never drift,
- *     and a test asserting `=== 400` would pass just as happily if someone re-inlined a copy.
- *  2. **The scrub.** Keep the finger down after the hold and slide: the prominent display swaps to
- *     whichever card the finger is over, in a box that does not move.
- *
- * ## What this file goes out of its way to prove
- *
- * - The prominent box is **stationary**. `enlargeAnchor="prompt"` means one fixed rect for every
- *   card (`promptEnlargedRect`), so a scrub changes the card INSIDE the frame. The full
- *   `{left, top, width, height}` is snapshotted before the scrub and re-asserted after every step.
- * - **No second document listener** (hazard H4). The scrub rides the card's own `onPointerMove` —
- *   touch's implicit pointer capture delivers every move of the gesture to the element the
- *   `pointerdown` landed on — and writes through `useCardSelection`'s `select`.
- * - **Mouse is untouched**: a held mouse button still opens nothing, and therefore scrubs nothing;
- *   a mouse click still selects.
- *
- * Nothing here stubs a viewport width, a user agent or `ontouchstart` — every gate under test is a
- * `pointerType` gate (hazard H6). The one thing that IS stubbed is `getBoundingClientRect` on the
- * hand container, because jsdom has no layout at all and the scrub's arithmetic needs a real fan
- * centre to measure from; the expected indices are then derived from the same pure
- * `handCardIndexAtOffsetX` the component uses, which carries its own direct unit tests in
- * `handLayout.test.ts`.
+ * `CardHand.scrub.test.tsx` — the hand's two live-feedback touch changes, driven through the
+ * REAL `<CardHand>` with real `PointerEvent`s.
+ * 1. **The hold duration.**
+ * 2. **The scrub.**
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -197,11 +164,7 @@ function liftPx(state: 'rest' | 'clusterHover'): number {
  *
  * (`handCardIndexAtOffsetX`'s own unit tests prove the mapping; this only has to place the finger.)
  */
-function xOnCard(
-  index: number,
-  step = handRestStep(COUNT, handConfig()),
-  shiftX = 0,
-): number {
+function xOnCard(index: number, step = handRestStep(COUNT, handConfig()), shiftX = 0): number {
   const cfg = handConfig()
   const centreOffset = (index - (COUNT - 1) / 2) * step
   // `shiftX` is the hovered fan's leftward offset ([live feedback] *"when hovering the card hand
@@ -226,9 +189,7 @@ describe('the hold duration is the same one every other card in the app uses', (
     // The live ask: *"make the hold duration the same as on the event cards (inventory view)"*.
     // That surface is `<Card enlargeOnHover>` at `useLongPressHover`'s DEFAULT `pressMs`, i.e.
     // `LONG_PRESS_MS` — the Inventory's `TechnologyTile`, `CommonPlayArea`, `CombatHands` and
-    // `CombatCardSlots` all sit on it. Asserted as an identity rather than as `=== 400`: a literal
-    // would still pass if the alias were replaced by a copy of the number, which is the exact
-    // regression this pin exists to catch.
+    // `CombatCardSlots` all sit on it.
     expect(SELECT_PRESS_MS).toBe(LONG_PRESS_MS)
   })
 
@@ -247,7 +208,7 @@ describe('the hold duration is the same one every other card in the app uses', (
 
     dispatchPointer(handCards()[3]!, 'pointerup', { x: xOnCard(3) })
     clickOn(handCards()[3]!)
-    // The short press was a TAP: it lifts the hand and selects nothing (H5, 05 §4.3).
+    // The short press was a TAP: it lifts the hand and selects nothing.
     expect(selected()).toBeNull()
     expect(liftYs()).toEqual(Array(COUNT).fill(liftPx('clusterHover')))
   })
@@ -358,8 +319,8 @@ describe('swipe-to-scrub — sliding after the hold swaps which card is prominen
     dispatchPointer(handCards()[3]!, 'pointermove', { x: xOnCard(0) })
     expect(selected()).toBeNull()
 
-    // …and the travel past `CLICK_TRAVEL_THRESHOLD_PX` cancelled the timer (H5), so waiting the
-    // rest of the hold out opens nothing either: a swipe is not a hold that happens to be moving.
+    // …and the travel past `CLICK_TRAVEL_THRESHOLD_PX` cancelled the timer, so waiting the rest
+    // of the hold out opens nothing either: a swipe is not a hold that happens to be moving.
     advance(SELECT_PRESS_MS)
     expect(selected()).toBeNull()
   })
@@ -385,11 +346,8 @@ describe('swipe-to-scrub — sliding after the hold swaps which card is prominen
     expect(liftYs()).toEqual(Array(COUNT).fill(liftPx('clusterHover')))
 
     const hoverStep = handHoverStep(COUNT, handConfig())
-    // …and it also SHIFTS LEFT by the per-side overshoot ([live feedback] *"when hovering the card
-    // hand should expand to the left"*). Both terms have to be fed in, or the finger is placed
-    // against a fan that is not on screen — which is exactly the bug this case now catches: with
-    // only the step corrected, a mid-fan x lands a whole card off (the shift is 66px against a
-    // 62.5px hover step at 1280×720).
+    // …and it also SHIFTS LEFT by the per-side overshoot ([live feedback] *"when hovering the
+    // card hand should expand to the left"*).
     const shiftX = handHoverShiftPx(COUNT, handConfig())
     expect(shiftX).toBeLessThan(0)
 

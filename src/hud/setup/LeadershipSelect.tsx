@@ -3,25 +3,9 @@
  * the stage currently being chosen — the real scanned faces, as large as the screen allows,
  * through `LeadershipCard`/`<Card>` — a seat roster showing who has committed (an opponent's
  * committed card face-DOWN, their faction's own back for that stage, since the server redacts
- * everyone else's choice until the reveal; my own face-up), and the Commit button. Owns only the
- * pointed-at card and the double-tap guard; every card's STATE and hint is
- * `leadershipChoiceModel.ts`'s, the copy `factionPickerFlow.ts`'s, the sizes
- * `leadershipCardSizes.ts`'s. During this step a player may look at his OWN deck only
- * (`LEAD-BW-090`), which is why this surface shows one faction and offers no way to browse the
- * others — the browsing happens on the faction surface before the step.
+ * everyone else's choice until the reveal; my own face-up), and the Commit button.
  *
- * **The stage is `roster.stage`, never a constant.** The same surface serves all three choices: the
- * Stage I one at Setup (`SET-BW-075`) and the Stage II/III ones at Regrouping's
- * `CHOOSE_LEADERSHIP_CARDS` step (`REGR-BW-107`). The engine states which is open on the roster it
- * publishes (`live/setupLeadership.ts`), so the deck, the card backs and every line of copy here
- * read that one field — a hard-coded `'I'` showed the Stage I cards during a Stage II choice, with
- * a Commit button that could never match a legal command.
- *
- * `onCommit(card, draft)` → `live/liveGestures.ts`'s `handleLeadershipCardCommit`; `false` means
- * nothing was sent and the guard drops. `draft` is the selected card's resolution, composed in its
- * editor (`LeadershipResolutionEditor.tsx`, shown beside Commit — see `composerFor`): Storage
- * Facilities' mandatory token split, Emperor Arcturus I's optional powers, the Zerg Stage III cards' offered target (`TargetEditor` —
- * Teeming Spawn's build planet among them); `undefined` for every other card.
+ * **The stage is `roster.stage`, never a constant.**
  */
 import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -36,7 +20,11 @@ import { Card } from '../common/Card'
 import { CardBack } from '../common/CardBack'
 import { useViewportSize } from '../common/useViewportSize'
 import type { FactionCardModel } from './factionPickerModel'
-import { LEADERSHIP_SECRET_NOTE, leadershipSelectTitle, leadershipWaitingLine } from './factionPickerFlow'
+import {
+  LEADERSHIP_SECRET_NOTE,
+  leadershipSelectTitle,
+  leadershipWaitingLine,
+} from './factionPickerFlow'
 import { leadershipDeck } from './leadershipDeckModel'
 import {
   EMPTY_ARCTURUS,
@@ -63,8 +51,10 @@ export interface LeadershipSelectProps {
   /** Every faction's roster card model — mine (for the deck and accent) and the others' (for
    *  which faction's card back an opponent's committed, face-down card shows). */
   factions: readonly FactionCardModel[]
-  /** The viewer's own faction — `null` only in a state the engine never produces (a roster open
-   *  before this seat chose a faction); rendered honestly as waiting. */
+  /**
+   * The viewer's own faction — `null` only in a state the engine never produces (a roster open
+   * before this seat chose a faction); rendered honestly as waiting.
+   */
   localFaction: Faction | null
   catalog: Catalog
   roster: LeadershipChoiceInfo
@@ -123,7 +113,6 @@ export function LeadershipSelect({
   const selected = cards.find((c) => c.key === pointed && c.state === 'choosable') ?? null
   const myCommitted = cards.find((c) => c.state === 'committed') ?? null
   const targets = selected ? offeredChoices.get(selected.key) : undefined
-  // A target no longer offered (the legal set moved on) is no pick at all.
   const pickedTarget = target !== null && targets?.some((t) => t.key === target) ? target : null
   const draft = selected
     ? commitDraftFor(selected, tokenMineral, arcturus, targets !== undefined, pickedTarget)
@@ -214,7 +203,11 @@ export function LeadershipSelect({
 
   return (
     <div className="leadership-select">
-      <PickerHeader eyebrow={eyebrow} title={leadershipSelectTitle(stage)} detail={LEADERSHIP_SECRET_NOTE} />
+      <PickerHeader
+        eyebrow={eyebrow}
+        title={leadershipSelectTitle(stage)}
+        detail={LEADERSHIP_SECRET_NOTE}
+      />
       <ul className="leadership-select__seats" aria-label="Players">
         {roster.roster.map((seat) => (
           <li
@@ -223,7 +216,9 @@ export function LeadershipSelect({
           >
             <span className="leadership-select__seat-card">{seatCard(seat)}</span>
             <span className="leadership-select__seat-text">
-              <span className="leadership-select__seat-name">{playerNameFrom(names, seat.player)}</span>
+              <span className="leadership-select__seat-name">
+                {playerNameFrom(names, seat.player)}
+              </span>
               <span className="leadership-select__seat-state">
                 {seat.committed ? 'Has chosen' : 'Choosing'}
               </span>

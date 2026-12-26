@@ -1,20 +1,5 @@
 // @vitest-environment jsdom
-/**
- * <TopBar> — the top strip shell, plus the menu popover.
- *
- * > **CORRECTION (maintainer request: "Move the console button to the menu. In the menu remove the
- * > entire debug section").** This file used to be mostly about the Iteration 8 combat-viewport
- * > debug menu — three fixture items, the "not implemented" note, and both directions of the
- * > reseed-vs-preserve resolution. That whole section is gone from the UI, so those blocks are
- * > deleted rather than adapted: there is no honest way to keep testing the structure of something
- * > that was removed on purpose. The pre-existing phase-strip and menu-toggle baselines below are
- * > untouched, and the new blocks pin the three items that replaced it — including that the debug
- * > section really is gone, which is the half a "does the new menu work" test would miss.
- *
- * Uses `react-dom/client` + `react`'s own `act` directly against a real jsdom DOM, matching this
- * repo's idiom (no `@testing-library`, see e.g. `hud/common/ConfirmModal.test.tsx`,
- * `hud/combat/CombatViewport.test.tsx`).
- */
+/** <TopBar> — the top strip shell, plus the menu popover. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -89,11 +74,8 @@ describe('<TopBar> — menu popover toggle (pre-existing behaviour)', () => {
  * menu"*.
  *
  * `pointerdown` is dispatched as a plain `MouseEvent` of that type: jsdom has no `PointerEvent`
- * constructor, and the handler reads only `event.target`, so the two are indistinguishable to it.
- * Note that `openMenu()` above uses `.click()`, which does NOT synthesise a preceding
- * `pointerdown` in jsdom — that is why every pre-existing toggle test in this file is unaffected
- * by the listener this block covers, and why the button case below has to dispatch both halves by
- * hand to be a faithful reproduction.
+ * constructor, and the handler reads only `event.target`, so the two are indistinguishable to
+ * it.
  */
 describe('<TopBar> — the menu closes on a press outside it', () => {
   function pressOn(target: EventTarget): void {
@@ -135,11 +117,12 @@ describe('<TopBar> — the menu closes on a press outside it', () => {
     expect(popoverOpen()).toBe(true)
   })
 
-  /* ⚠ THE REGRESSION THIS GUARDS, spelled out because the obvious implementation has it.
-     If the hamburger counted as "outside", a press on it would close the menu on `pointerdown`
-     and the button's own `onClick` would then re-open it on release — the menu could never be
-     closed by the button that opens it. The ref is on the WRAPPER (`.hud-topbar__menu`), which
-     contains the button, so this sequence closes exactly once. */
+  /*
+   * ⚠ THE REGRESSION THIS GUARDS, spelled out because the obvious implementation has it. If the
+   * hamburger counted as "outside", a press on it would close the menu on `pointerdown` and the
+   * button's own `onClick` would then re-open it on release — the menu could never be closed by
+   * the button that opens it.
+   */
   it('a full press-then-click on the hamburger CLOSES the menu, and does not re-open it', () => {
     openMenu()
     expect(popoverOpen()).toBe(true)
@@ -186,12 +169,9 @@ describe('<TopBar> — the menu closes on a press outside it', () => {
 })
 
 /**
- * The menu's three items (maintainer request). What used to be here — a `Debug` heading, three
- * "Open combat view …" fixture items, a "not implemented" note, and the reseed-vs-preserve blocks
- * that pinned `openCombat`-vs-`{open:true}` for them — is **deleted, not skipped**: the instruction
- * was *"In the menu remove the entire debug section"*, so a test asserting that section's structure
- * has nothing left to describe. The behaviour those blocks protected still exists and is still
- * pinned, in `combatStore`'s own suite; what went away is this menu's entry point to it.
+ * The menu's three items (maintainer request). The behaviour those blocks protected still exists
+ * and is still pinned, in `combatStore`'s own suite; what went away is this menu's entry point
+ * to it.
  */
 describe('<TopBar> — the menu items', () => {
   it('is a role="menu" popover containing exactly three role="menuitem" buttons, in order', () => {
@@ -222,14 +202,12 @@ describe('<TopBar> — the menu items', () => {
 })
 
 /**
- * Maintainer: *"On mobile the console stretches over the entire width of the screen - the menu icon
- * should NOT be visible here."*
+ * Maintainer: *"On mobile the console stretches over the entire width of the screen - the menu
+ * icon should NOT be visible here."*
  *
  * The rule is a PAIR — console open (React state) AND phone-sized viewport (a media query) — and
  * only the first half is observable in jsdom, which applies no stylesheet (`css: false`) and
- * evaluates no media query. So these rows pin the modifier class, and `TopBar.reachability.test.ts`
- * reads the stylesheet for the rule that consumes it. Stated rather than left looking like a test
- * of the visual outcome, which it is not and cannot be here.
+ * evaluates no media query.
  */
 describe('<TopBar> — the menu hides behind a full-screen console', () => {
   it('carries no modifier while the console is closed', () => {
@@ -269,8 +247,7 @@ describe('<TopBar> — the menu hides behind a full-screen console', () => {
 
 describe('<TopBar> — "Open Manager"', () => {
   it('opens the configured manager in a NEW TAB, with noopener', () => {
-    // The maintainer's ruling: a new tab, not a redirect — a player looking something up must not
-    // lose a live game. `noopener` is the security half (reverse tabnabbing); see TopBar.tsx.
+    // `noopener` is the security half (reverse tabnabbing); see TopBar.tsx.
     const calls: unknown[][] = []
     const original = window.open
     window.open = ((...args: unknown[]) => {
@@ -388,9 +365,7 @@ describe('<TopBar> event deck stage badge (ui-browser#139)', () => {
 
   it('says the Stage III Leadership card comes at the next Regrouping while it is owed', () => {
     act(() => useGameStore.setState({ eventDeckStage: 'III', leadershipChoiceDue: 'III' }))
-    expect(badge()?.textContent).toBe(
-      'Stage III · Leadership card at next Regrouping',
-    )
+    expect(badge()?.textContent).toBe('Stage III · Leadership card at next Regrouping')
     expect(badge()?.classList.contains('hud-topbar__stage--due')).toBe(true)
   })
 

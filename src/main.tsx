@@ -1,11 +1,4 @@
 // ORDER IS LOAD-BEARING: `./join/bootstrap` must be evaluated before `./App`.
-//
-// It consumes the manager's `/join` handoff (contracts.md §3) into `sc-console:connection` at
-// module-evaluation time, and BOTH `ConsoleProvider` (during its first render) and `consoleStore`
-// (at module scope) read that key to decide which game this page load is pointed at. ES module
-// evaluation is depth-first in import-declaration order, so moving this import below `./App` would
-// hand the joining player a session built against the PREVIOUS game's origin. `entryOrder.test.ts`
-// fails if the imports are reordered.
 import { joinOutcome } from './join/bootstrap'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'

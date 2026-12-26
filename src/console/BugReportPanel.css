@@ -77,7 +77,7 @@
   padding: 3px 8px;
   cursor: pointer;
 }
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+/* Touch has no hover — wrapped so a tap never leaves this state stuck. */
 @media (hover: hover) {
   .bugreport-panel__actions button:hover:not(:disabled) {
     border-color: var(--faction-accent, #3ad0b0);

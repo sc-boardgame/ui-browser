@@ -1,12 +1,8 @@
 // @vitest-environment jsdom
 /**
- * `useLongPressHover.test.tsx` — Iteration 13, M5 (docs
- * `.../iteration13/02-platform-foundations.md` §5.2, `.../iteration13/04-milestones.md` §2 M5,
- * hazard H5).
+ * `useLongPressHover.test.tsx`.
  *
- * Pins the hook's own contract directly, via a tiny harness component (mirrors
- * `hud/common/dnd/useDomDrag.pointerSession.test.tsx`'s own render-a-harness shape) plus fake
- * timers. `CLICK_TRAVEL_THRESHOLD_PX` is imported from the SAME `scene/sceneConstants.ts` the hook
+ * `CLICK_TRAVEL_THRESHOLD_PX` is imported from the SAME `scene/sceneConstants.ts` the hook
  * itself reads from, rather than a literal `5` — so this file cannot drift from the hook if that
  * constant is ever retuned.
  */
@@ -101,7 +97,9 @@ describe('useLongPressHover — H5: travel past CLICK_TRAVEL_THRESHOLD_PX cancel
 
   it('a move exactly AT the threshold does not cancel — only travel strictly beyond it does', () => {
     act(() => handlers.onPointerDown(pointerEvent({ clientX: 0, clientY: 0 })))
-    act(() => handlers.onPointerMove(pointerEvent({ clientX: CLICK_TRAVEL_THRESHOLD_PX, clientY: 0 })))
+    act(() =>
+      handlers.onPointerMove(pointerEvent({ clientX: CLICK_TRAVEL_THRESHOLD_PX, clientY: 0 })),
+    )
     act(() => vi.advanceTimersByTime(LONG_PRESS_MS))
     expect(onHoverStart).toHaveBeenCalledTimes(1)
   })
@@ -201,7 +199,9 @@ describe('useLongPressHover — one pointer owns the press', () => {
   it("a second pointer's move does not cancel the first pointer's timer", () => {
     act(() => handlers.onPointerDown(pointerEvent({ pointerId: 1, clientX: 0 })))
     act(() =>
-      handlers.onPointerMove(pointerEvent({ pointerId: 2, clientX: CLICK_TRAVEL_THRESHOLD_PX + 100 })),
+      handlers.onPointerMove(
+        pointerEvent({ pointerId: 2, clientX: CLICK_TRAVEL_THRESHOLD_PX + 100 }),
+      ),
     )
     act(() => vi.advanceTimersByTime(LONG_PRESS_MS))
     expect(onHoverStart).toHaveBeenCalledTimes(1)

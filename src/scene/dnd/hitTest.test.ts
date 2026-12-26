@@ -32,8 +32,8 @@ describe('nearestValidTarget', () => {
   })
 })
 
-// [Iter. 6, A2] `nearestTarget` — same distance search as `nearestValidTarget`, but
-// accepts-blind and with no origin-skip, so a release nothing would accept can still be named.
+// `nearestTarget` — same distance search as `nearestValidTarget`, but accepts-blind and with no
+// origin-skip, so a release nothing would accept can still be named.
 describe('nearestTarget', () => {
   it('returns a target that nearestValidTarget rejects (accepts() false)', () => {
     const t = [target('a', 0, 0, () => false)]

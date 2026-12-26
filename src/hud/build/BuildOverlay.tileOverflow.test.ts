@@ -11,13 +11,18 @@ describe('Inventory tiles never overlap', () => {
     expect(cssRule(css, '.build-model-tile')).toMatch(/min-width:\s*0/)
   })
 
-  it.each(['.build-modal__unit-grid', '.build-modal__flat'])('%s keeps a gap between tiles', (selector) => {
-    expect(cssRule(css, selector)).toMatch(/gap:\s*var\(--space-2\)/)
-  })
+  it.each(['.build-modal__unit-grid', '.build-modal__flat'])(
+    '%s keeps a gap between tiles',
+    (selector) => {
+      expect(cssRule(css, selector)).toMatch(/gap:\s*var\(--space-2\)/)
+    },
+  )
 
   it('building tiles are larger than unit tiles', () => {
     const min = (selector: string) => Number(/calc\((\d+)px/.exec(cssRule(css, selector))![1])
-    expect(min('.build-modal__unit-grid--buildings')).toBeGreaterThan(min('.build-modal__unit-grid'))
+    expect(min('.build-modal__unit-grid--buildings')).toBeGreaterThan(
+      min('.build-modal__unit-grid'),
+    )
     expect(min('.build-model-tile--building .build-model-tile__canvas')).toBeGreaterThan(
       min('.build-model-tile__canvas'),
     )

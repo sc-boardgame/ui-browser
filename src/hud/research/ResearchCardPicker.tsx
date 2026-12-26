@@ -3,10 +3,9 @@
  * SPECIAL_CAPABILITY choice (sc-boardgame/ui-browser#90): *"instead of using the buttonarea the
  * cards should be shown and be clickable (with confirm / decline)"*.
  *
- * Laid out like `OpponentPlayAreaPicker` (a centred row of `<Card>`s at the event-tray width), but
- * a click only PICKS a card; the Commands bar's Confirm takes it to hand and its Decline draws an
- * Event card instead (`CommandsArea.tsx`, `live/specialResearch.ts`). Renders `null` unless `legal`
- * offers a card to take. Mounted unconditionally in `HudOverlay.tsx`.
+ * Laid out like `OpponentPlayAreaPicker` (a centred row of `<Card>`s at the event-tray width),
+ * but a click only PICKS a card; the Commands bar's Confirm takes it to hand and its Decline
+ * draws an Event card instead (`CommandsArea.tsx`, `live/specialResearch.ts`).
  */
 import { useEffect } from 'react'
 import { Card } from '../common/Card'

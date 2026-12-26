@@ -2,12 +2,6 @@
 /**
  * `wakeResync` — the wake signals that force a session resync, and the one they deliberately
  * ignore.
- *
- * The defect these exist for is a silently dead SSE feed (see the module header): nothing in this
- * client polls, so a stream that stops delivering freezes the board, the order-reveal join and the
- * legal set together, until a manual page reload. `sc-console`'s idle watchdog catches that on a
- * timeout; this catches it on the event the browser already tells us about, which is the one that
- * matters to a player picking their phone back up.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WAKE_RESYNC_MIN_HIDDEN_MS, installWakeResync, shouldResyncAfterHidden } from './wakeResync'

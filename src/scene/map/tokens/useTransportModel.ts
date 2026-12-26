@@ -1,21 +1,7 @@
 /**
  * Load the transport coin `.obj` model (`coin8.obj`) and normalize it to a single, shared,
- * ready-to-render `BufferGeometry`: base at y=0, centered on X/Z, scaled so its widest X/Z
- * span is exactly `TRANSPORT_COIN_DIAMETER`. Mirrors `useUnitModel.ts`'s load-once/cache-by-url
- * pattern, but — UNLIKE `useUnitModel.ts` (which strips `uv` since unit tokens are painted with
- * a solid faction-color material) — this KEEPS the model's `uv` attribute: the coin is
- * textured with the owner's per-leader `transport.jpg` (see `RouteMarkerToken.tsx`), so its
- * authored UVs (mapping the model's two flat caps onto `transport.jpg`'s two side-by-side round
- * faces — see `transportArt.ts`'s header) must survive normalization untouched. Only
- * `position`/`normal` are transformed by the baked scale+offset matrix; `uv` is left exactly as
- * parsed.
- *
- * `coin8.obj` has a single mesh ("Circle"), so no multi-mesh merge is needed (unlike
- * `useUnitModel.ts`'s generic `mergeObjectGeometry`) — just take that one mesh's geometry.
- *
- * The FINAL normalized geometry is cached in a module-level `Map<url, BufferGeometry>` so the
- * parse + normalize work happens once per url and is shared by every token that renders a
- * transport coin (on-route tokens and the floating drag copy alike).
+ * ready-to-render `BufferGeometry`: base at y=0, centered on X/Z, scaled so its widest X/Z span
+ * is exactly `TRANSPORT_COIN_DIAMETER`.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
@@ -38,7 +24,10 @@ function firstMeshGeometry(obj: THREE.Object3D): THREE.BufferGeometry | null {
   return found
 }
 
-function normalizeGeometry(geo: THREE.BufferGeometry, targetDiameter: number): THREE.BufferGeometry {
+function normalizeGeometry(
+  geo: THREE.BufferGeometry,
+  targetDiameter: number,
+): THREE.BufferGeometry {
   // Non-indexed clone so the transform below never mutates the loader's own cached geometry —
   // same defensive copy `useUnitModel.ts`/`useWorldModel.ts` take before baking a transform in.
   const out = geo.index ? geo.toNonIndexed() : geo.clone()
@@ -47,7 +36,10 @@ function normalizeGeometry(geo: THREE.BufferGeometry, targetDiameter: number): T
   if (!bbox) return out
 
   const { scale, offset } = transportModelTransform(
-    { min: { x: bbox.min.x, y: bbox.min.y, z: bbox.min.z }, max: { x: bbox.max.x, y: bbox.max.y, z: bbox.max.z } },
+    {
+      min: { x: bbox.min.x, y: bbox.min.y, z: bbox.min.z },
+      max: { x: bbox.max.x, y: bbox.max.y, z: bbox.max.z },
+    },
     targetDiameter,
   )
 

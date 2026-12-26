@@ -102,7 +102,10 @@ describe('industrialStrategyCost', () => {
     const catalog = fakeCatalog({
       5: industrialStrategyDef({
         effects: [
-          { kind: 'OffersConquestPointForResourceCostAtRegroupingOpen', cost: { mineral: 1, gas: 1 } },
+          {
+            kind: 'OffersConquestPointForResourceCostAtRegroupingOpen',
+            cost: { mineral: 1, gas: 1 },
+          },
         ],
       }),
     })

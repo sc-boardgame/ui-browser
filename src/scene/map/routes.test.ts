@@ -77,7 +77,12 @@ describe('routeMarkerWorldPosition (iteration 3, A5)', () => {
 describe('zAxisSnappoints', () => {
   it('rotationY=0: snap sits at the planet center plus the raw stub offset in that direction', () => {
     const planets = [
-      { id: 'vyctorv', pos: { x: 1, z: 0 }, rotationY: 0, zAxisRouteMarkers: [{ direction: 'D' as const }] },
+      {
+        id: 'vyctorv',
+        pos: { x: 1, z: 0 },
+        rotationY: 0,
+        zAxisRouteMarkers: [{ direction: 'D' as const }],
+      },
     ]
     const snaps = zAxisSnappoints(planets)
     expect(snaps).toHaveLength(1)
@@ -91,7 +96,12 @@ describe('zAxisSnappoints', () => {
 
   it('rotationY=π: the stub offset is rotated, proving rotationY is applied', () => {
     const planets = [
-      { id: 'tarsonis', pos: { x: 2, z: 0 }, rotationY: Math.PI, zAxisRouteMarkers: [{ direction: 'U' as const }] },
+      {
+        id: 'tarsonis',
+        pos: { x: 2, z: 0 },
+        rotationY: Math.PI,
+        zAxisRouteMarkers: [{ direction: 'U' as const }],
+      },
     ]
     const snaps = zAxisSnappoints(planets)
     expect(snaps).toHaveLength(1)

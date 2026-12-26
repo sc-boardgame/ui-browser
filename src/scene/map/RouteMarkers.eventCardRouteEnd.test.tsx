@@ -1,27 +1,13 @@
 // @vitest-environment jsdom
 /**
- * RouteMarkers.eventCardRouteEnd — **Navigation Error** on the board (iteration 12, M11; doc
- * `.../iteration12/04-milestones.md` §2 Wave 5 / §2.6's M11 row: *"pick one z-axis end, then
- * another, Confirm"*).
+ * RouteMarkers.eventCardRouteEnd — **Navigation Error** on the board.
  *
- * The FIFTH highlight/accept branch on this file's snappoints, and the first one that lives on the
- * Z-AXIS snaps rather than the normal route midpoints. A z-axis route renders TWO snappoints
- * (`zaxis-<planet>-<direction>`, one per end), which is exactly what lets a "swap two route ends"
- * resolution be pointed at directly — there is no separate major/minor mode to enter, because the
- * ends are already separate things on screen.
+ * A z-axis route renders TWO snappoints (`zaxis-<planet>-<direction>`, one per end), which is
+ * exactly what lets a "swap two route ends" resolution be pointed at directly — there is no
+ * separate major/minor mode to enter, because the ends are already separate things on screen.
  *
- * Two mounts, deliberately (see `mount`/`mountMap` below for the full reason): the acceptance
- * criterion is asserted against the WHOLE surface — `<RouteMarkers>` for the picks plus
- * `<CommandsArea>`/`<EventCardTray>` for the shipped `ConfirmComposeRow` that submits them, so
- * "click an end, click another, Confirm submits" runs end to end through real DOM events — while
- * the highlight/acceptance/propagation cases mount the map alone, exactly as
- * `RouteMarkers.eventCardTargeting.test.tsx` (M3) does. Every press dispatches a REAL
- * `pointerdown` before its `click` (05-testing.md §1, hazard H1) — there is no `.click()`-only
+ * Every press dispatches a REAL `pointerdown` before its `click` — there is no `.click`-only
  * gesture anywhere in this file.
- *
- * `ringMeshForSnap`/`hitMeshForSnap` mirror `RouteMarkers.eventCardTargeting.test.tsx`'s own
- * helpers: the two co-located meshes are told apart by their child geometry tag, never by DOM
- * order.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -74,10 +60,8 @@ const DEF = {
 const R1 = 1
 const R2 = 2
 
-// Three planets, no normal connections — every snappoint in this fixture is a z-axis END, which is
-// what this milestone targets. `char` deliberately carries one MAJOR end (route 1) and one MINOR
-// end (route 2): a fixture where one planet means one route cannot catch an end mixed up with its
-// partner.
+// `char` deliberately carries one MAJOR end (route 1) and one MINOR end (route 2): a fixture
+// where one planet means one route cannot catch an end mixed up with its partner.
 const CHAR = planetId('char')
 const TORUS = planetId('torus')
 const VYCTORV = planetId('vyctorv')
@@ -155,15 +139,32 @@ function index(): ProjectionIndex {
     unitsByGroup: new Map(),
     uiRouteByRouteId: UI_ROUTE_BY_ROUTE_ID,
     routeIdByUiRoute: new Map([...UI_ROUTE_BY_ROUTE_ID].map(([id, ui]) => [ui, id])),
-    planetIdMap: { toUi: (id: string) => id, toEngine: (id: string) => id, engineIds: [], uiIds: [] },
+    planetIdMap: {
+      toUi: (id: string) => id,
+      toEngine: (id: string) => id,
+      engineIds: [],
+      uiIds: [],
+    },
     layout: {
       planets: new Map(),
       connections: [],
       routeIdByUiRoute: new Map(),
       uiRouteByRouteId: new Map(),
       zAxisRoutes: [
-        { id: R1, ends: [{ uiPlanetId: CHAR as string, direction: 'U' }, { uiPlanetId: TORUS as string, direction: 'D' }] },
-        { id: R2, ends: [{ uiPlanetId: VYCTORV as string, direction: 'L' }, { uiPlanetId: CHAR as string, direction: 'R' }] },
+        {
+          id: R1,
+          ends: [
+            { uiPlanetId: CHAR as string, direction: 'U' },
+            { uiPlanetId: TORUS as string, direction: 'D' },
+          ],
+        },
+        {
+          id: R2,
+          ends: [
+            { uiPlanetId: VYCTORV as string, direction: 'L' },
+            { uiPlanetId: CHAR as string, direction: 'R' },
+          ],
+        },
       ],
       diagnostics: [],
     },
@@ -178,7 +179,14 @@ function regroupingWireView(): WirePlayerView {
     player: 'p1',
     state: {
       flow: {
-        stack: [{ '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] }],
+        stack: [
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
+        ],
       },
       players: [],
       routes: [],
@@ -232,8 +240,19 @@ let root: Root | null = null
 let submit: ReturnType<typeof vi.fn>
 
 function goLive(legal: readonly Command[] = LEGAL): void {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
-  useGameStore.setState({ planets: planetsFixture(), connections: CONNECTIONS, routeMarkers: [], catalog: catalog() })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
+  useGameStore.setState({
+    planets: planetsFixture(),
+    connections: CONNECTIONS,
+    routeMarkers: [],
+    catalog: catalog(),
+  })
   useLiveStore.getState().setProjection(regroupingWireView(), index())
   useLiveStore.getState().setLegal([...legal], 1, 'p1')
   useGameStore.setState((s) => ({ localPlayer: { ...s.localPlayer, eventCardsInHand: [UI] } }))
@@ -241,8 +260,9 @@ function goLive(legal: readonly Command[] = LEGAL): void {
 }
 
 /**
- * The FULL surface — map + tray + Commands bar — for the end-to-end "pick, pick, Confirm" cases and
- * for the lifetime/H1 ones, which need `EventCardTray`'s own effects and `ConfirmComposeRow`.
+ * The FULL surface — map + tray + Commands bar — for the end-to-end "pick, pick, Confirm" cases
+ * and for the lifetime/H1 ones, which need `EventCardTray`'s own effects and
+ * `ConfirmComposeRow`.
  */
 function mount(): void {
   act(() => {
@@ -258,15 +278,11 @@ function mount(): void {
 }
 
 /**
- * The MAP alone — `RouteMarkers.eventCardTargeting.test.tsx`'s own shape (M3), used for every
+ * The MAP alone — `RouteMarkers.eventCardTargeting.test.tsx`'s own shape, used for every
  * highlight/acceptance/propagation case below.
  *
- * Why it matters here and not for a press on a TARGET end: a target press stops propagation on
- * `pointerdown`, so `EventCardTray`'s shipped click-away never sees it. A press on a NON-target
- * one deliberately does not (hazard H4's third case — no other gesture on that snap may be
- * disturbed), so with the tray co-mounted the tray's own click-away fires and clears the selection.
- * That is the app's pre-existing behaviour for any non-surface `pointerdown`, shared with M2/M3/M4
- * and untouched by this milestone; mounting the map alone keeps these cases about the MAP.
+ * A press on a NON-target one deliberately does not, so with the tray co-mounted the tray's own
+ * click-away fires and clears the selection.
  */
 function mountMap(): void {
   act(() => {
@@ -347,7 +363,13 @@ function confirmRow(): HTMLButtonElement | undefined {
 }
 
 function reset(): void {
-  useConsoleStore.setState({ activeSeat: null, mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: null,
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useGameStore.setState({ planets: [], connections: [], routeMarkers: [] })
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
@@ -449,7 +471,9 @@ describe('pick one z-axis end, then another, then Confirm (04-milestones.md §2.
       pressRow(confirmRow()!)
       await Promise.resolve()
     })
-    const sent = submit.mock.calls[0]![0] as unknown as { resolutions: { value: EventCardResolution }[] }
+    const sent = submit.mock.calls[0]![0] as unknown as {
+      resolutions: { value: EventCardResolution }[]
+    }
     expect(sent.resolutions[0]!.value).toEqual({
       '@kind': 'SwapZAxisRouteEndpointsChoice',
       routeA: R1,
@@ -499,7 +523,9 @@ describe('the ring highlight IS the click-acceptance set, at every step of the p
     pressSnap(SNAP_R1_MINOR)
     // Refused, not silently accepted and not silently swapped: the first pick survives intact,
     // nothing is submitted, and the highlight is unchanged.
-    expect(useEventCardComposeStore.getState().picked).toEqual([{ kind: 'routeEnd', route: R1, majorEnd: true }])
+    expect(useEventCardComposeStore.getState().picked).toEqual([
+      { kind: 'routeEnd', route: R1, majorEnd: true },
+    ])
     expect(submit).not.toHaveBeenCalled()
     expect(highlighted()).toEqual([SNAP_R1_MAJOR, SNAP_R2_MAJOR, SNAP_R2_MINOR].sort())
     // …and the map itself never clears the tray's selection out from under the player.
@@ -587,8 +613,8 @@ describe('hazard H1 — the Confirm row survives its own `pointerdown`', () => {
     pressSnap(SNAP_R1_MAJOR)
     pressSnap(SNAP_R2_MINOR)
     const button = confirmRow()!
-    // Verified rather than assumed (M10b's own finding): rows inside `CommandsArea`'s
-    // `.live-commands` bar INHERIT `data-event-card-surface` through `closest()`.
+    // Verified rather than assumed: rows inside `CommandsArea`'s `.live-commands` bar INHERIT
+    // `data-event-card-surface` through `closest`.
     expect(isEventCardSelectionSurface(button)).toBe(true)
 
     act(() => {

@@ -1,28 +1,15 @@
 // @vitest-environment jsdom
-/**
- * `<BuildOverlay>` + `<CommandsArea>` together — the FULL M12 loop (Iteration 12, M12; doc
- * `.../iteration12/01-event-card-action-matrix.md` §4.5, `04-milestones.md` §2.6 M12).
- *
- * `EventCardOptionsRow.test.tsx` (`src/live/hud/`) pins the TRIGGER half in isolation — selecting a
- * purchase-handoff card bumps `uiStore.buildOverlayOpenRequest`, and an unrelated re-render does
- * not bump it again. `BuildOverlay.eventCardHandoff.test.tsx` pins the RECEIVER half in isolation —
- * a bump of that same field flips `buildStore.open`, and closing it does not spring back open on
- * an unrelated re-render. Neither file proves the two halves chained together actually behave —
- * that selecting the card in a REAL tray/bar tree opens the REAL overlay, and that closing the
- * REAL overlay while the card stays selected does not reopen it — which is exactly the "open/close
- * loop" hazard this milestone's own brief names as the most likely way this change goes wrong. This
- * file mounts both real components in one tree and drives that loop end to end.
- *
- * Mock mode is enough for this: `useOverlayPage()`/`useCardFundedTechnologiesOnOffer()` both
- * degrade to `null`/`[]` regardless of session state (as `BuildOverlay.eventCardHandoff.test.tsx`'s
- * own header notes), so this is a pure test of the trigger→open→close→no-reopen chain, not of
- * which Build overlay PAGE it lands on.
- */
+/** `<BuildOverlay>` + `<CommandsArea>` together — the FULL M12 loop. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Command, EventCardDefJson, PlayerView as WirePlayerView, SubmitResult } from 'sc-console/core'
+import type {
+  Command,
+  EventCardDefJson,
+  PlayerView as WirePlayerView,
+  SubmitResult,
+} from 'sc-console/core'
 
 // Same stub as `BuildOverlay.eventCardHandoff.test.tsx`, for the same reason: once open, this
 // overlay's Inventory tiles each frame a real 3D asset in a mini `<Canvas>`, and jsdom has no
@@ -59,7 +46,11 @@ const UI: Record<number, CardId> = {
   [BASE_CONSTRUCTION]: cardId(uiEventCardId(BASE_CONSTRUCTION)),
 }
 
-function def(id: number, printedName: string, effects: EventCardDefJson['effects']): EventCardDefJson {
+function def(
+  id: number,
+  printedName: string,
+  effects: EventCardDefJson['effects'],
+): EventCardDefJson {
   return {
     id,
     printedName,
@@ -82,7 +73,9 @@ const DEFS: Record<number, EventCardDefJson> = {
   ]),
 }
 
-function recordingSession(result: SubmitResult = { ok: true, events: [] } as unknown as SubmitResult) {
+function recordingSession(
+  result: SubmitResult = { ok: true, events: [] } as unknown as SubmitResult,
+) {
   const submit = vi.fn(async (_cmd: Command | Record<string, unknown>) => result)
   const catalog = {
     eventCardDef: (id: number) => DEFS[id],
@@ -100,7 +93,12 @@ function regroupingWireView(): WirePlayerView {
     state: {
       flow: {
         stack: [
-          { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] },
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
         ],
       },
       players: [],
@@ -119,10 +117,7 @@ function setHand(cards: CardId[]) {
 }
 
 // A REAL `<BuildOverlay>` mounts `<BuildingModal>`, which reads `liveStore.index` (unlike
-// `EventCardOptionsRow.test.tsx`'s sibling `seed()`, which never mounts that far). Only
-// `resourceCardIdByUiId` is exercised by anything this file's cards reach
-// (`resourceTypeByWireCardKey` in `technologyCost.ts`/`cardFundedPurchase.ts`), so an otherwise-
-// empty index is enough — never `{}`, which is truthy but has no map to iterate.
+// `EventCardOptionsRow.test.tsx`'s sibling `seed`, which never mounts that far).
 const MINIMAL_INDEX = { resourceCardIdByUiId: new Map() } as unknown as never
 
 /** Live at Step 8, with `cards` in hand, `legal` offered, and `selected` picked in the tray. */
@@ -137,7 +132,13 @@ let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useLiveToastStore.setState({ toasts: [] })
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
@@ -181,7 +182,9 @@ describe('<BuildOverlay> + <CommandsArea> — the purchase handoff opens itself 
     expect(useBuildStore.getState().open).toBe(true)
     expect(container.querySelector('.build-modal')).not.toBeNull()
     // The bar offers only the way back.
-    expect([...container.querySelectorAll('.live-commands__row')].map((r) => r.textContent)).toEqual(['Back'])
+    expect(
+      [...container.querySelectorAll('.live-commands__row')].map((r) => r.textContent),
+    ).toEqual(['Back'])
   })
 
   it('cancelling the overlay does not immediately reopen it — the hazard this milestone names by name', () => {
@@ -248,7 +251,9 @@ describe('<BuildOverlay> + <CommandsArea> — the purchase handoff opens itself 
     render()
 
     expect(useBuildStore.getState().open).toBe(true)
-    expect([...container.querySelectorAll('.live-commands__row')].map((r) => r.textContent)).toEqual(['Back'])
+    expect(
+      [...container.querySelectorAll('.live-commands__row')].map((r) => r.textContent),
+    ).toEqual(['Back'])
   })
 
   it('ordinary purchases are unaffected: the manual open path (no event card selected) still works, untouched', () => {
@@ -256,9 +261,6 @@ describe('<BuildOverlay> + <CommandsArea> — the purchase handoff opens itself 
     useUiStore.setState({ buildOverlayOpenRequest: 0 })
 
     render()
-    // Nothing selected, no live session: the event-card machinery never fires, and the overlay
-    // stays closed until the player (or, here, the manual "Build" button's own action) asks for it
-    // — proving this milestone added a NEW trigger without touching the existing one.
     expect(useBuildStore.getState().open).toBe(false)
 
     act(() => {

@@ -1,8 +1,7 @@
 /**
- * Pure map-bounds math (three-independent, unit-tested). Bounds are computed from the
- * planet world positions plus a margin; the look-at target is clamped into them so the
- * user can't pan the board off screen. The Integration agent can reuse `computeMapBounds`
- * to place the play-boundary frame (doc 04 §6.6).
+ * Pure map-bounds math (three-independent, unit-tested). Bounds are computed from the planet
+ * world positions plus a margin; the look-at target is clamped into them so the user can't pan
+ * the board off screen.
  */
 import type { Ground } from './ground'
 

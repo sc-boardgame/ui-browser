@@ -1,24 +1,5 @@
 // @vitest-environment jsdom
-/**
- * `<EventCardOptionsRow>` — the `target` and `branch` rows, driven as GESTURES (iteration 12, M1;
- * 05-testing.md §1 and §3's assertion 3).
- *
- * ── Why this file exists beside `EventCardOptionsRow.test.tsx` ────────────────────────────────
- * That file drives every button with `HTMLElement.click()`, which dispatches a `click` and nothing
- * else. The defect this whole iteration starts from lived entirely in the event that call does NOT
- * dispatch: the tray's click-away fires on `pointerdown`, clears the selection, unmounts the row,
- * and the `click` then lands on nothing — a fully green suite and a completely dead button. So
- * every press below dispatches a real `pointerdown` first and asserts on **both** the effect **and**
- * the survival of the element (hazard H1). A future "simplification" of these back to `.click()`
- * re-opens the defect and silences its own alarm.
- *
- * Mounts `<EventCardTray>` and `<CommandsArea>` TOGETHER, deliberately — neither component is wrong
- * on its own and no test of either in isolation can see this. `EventCardTray.execute.test.tsx` is
- * the template, one plan shape over.
- *
- * `WIRED_TARGET_KINDS` is empty in M1, so each case flips the real set for its duration and puts it
- * back; the last block asserts that with the set empty none of these rows renders at all.
- */
+/** `<EventCardOptionsRow>` — the `target` and `branch` rows, driven as GESTURES. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -72,7 +53,14 @@ function regroupingWireView(): WirePlayerView {
     player: 'p1',
     state: {
       flow: {
-        stack: [{ '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] }],
+        stack: [
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
+        ],
       },
       players: [],
       routes: [],
@@ -155,7 +143,13 @@ function rowNamed(text: string): HTMLButtonElement | undefined {
 }
 
 beforeEach(() => {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   useEventCardComposeStore.getState().clear()
@@ -177,12 +171,7 @@ beforeEach(() => {
 
 afterEach(() => {
   wired.delete('area')
-  // [Iteration 12, M3] 'route' is now ALSO permanently in `WIRED_TARGET_KINDS` (this milestone's
-  // own commit) — restored the same way 'area' already was for M2, so the final "WIRED_TARGET_KINDS
-  // empty" assertion below still finds it empty regardless of which cases in this file ran first.
   wired.delete('route')
-  // [Iteration 12, M5] 'inPlayCard' is now ALSO permanently in `WIRED_TARGET_KINDS` — same restore,
-  // same reason, one milestone over.
   wired.delete('inPlayCard')
   act(() => root.unmount())
   container.remove()
@@ -203,8 +192,8 @@ describe('a `target` plan renders the honest remainder, and NOT a list of board 
     expect(container.textContent).toContain(HINT_TARGET_BY_KIND.area)
     expect(rowNamed('Undeplete nothing')).toBeDefined()
     expect(rowNamed(LABEL_CANCEL_TARGETING)).toBeDefined()
-    // Hazard H2: the areas are on the MAP. A button for one here would be a second surface for the
-    // same `legal` fact — iteration 11's one real defect, exactly.
+    // A button for one here would be a second surface for the same `legal` fact — iteration 11's
+    // one real defect, exactly.
     expect(rows().some((b) => /char/.test(b.textContent ?? ''))).toBe(false)
   })
 
@@ -291,8 +280,8 @@ describe('a `branch` row records the branch AND its model, and submits nothing',
     press(rowNamed('Gain 1 free transport')!)
 
     expect(useEventCardComposeStore.getState().branch).toBe('route')
-    // `toBe`: the model the bounds were read off, carried by reference all the way to the eventual
-    // `toResolution` call. Re-deriving it there is hazard H10 and it throws at RUNTIME.
+    // `toBe`: the model the bounds were read off, carried by reference all the way to the
+    // eventual `toResolution` call.
     expect(useEventCardComposeStore.getState().model).toBe(MODEL)
     expect(submit).not.toHaveBeenCalled()
   })
@@ -303,14 +292,10 @@ describe('a `branch` row records the branch AND its model, and submits nothing',
   })
 })
 
-// ── M1's acceptance criterion, rendered ───────────────────────────────────────────────────────
+// ── M1's acceptance criterion, rendered ──
 
 describe('with WIRED_TARGET_KINDS empty, none of the above renders at all', () => {
   it('Rich Vein still shows its two ordinary candidate buttons and no hint', () => {
-    // [Iteration 12, M7] `'unitsToArea'` now ships wired permanently (this milestone's own
-    // commit), same as `'area'`/`'route'` before it — so it is temporarily cleared, along with
-    // anything else a later milestone has added, for the duration of this one check, and restored
-    // afterward (the same save/restore device `eventCardPlay.test.ts`'s own M1 test uses).
     const kinds = WIRED_TARGET_KINDS as Set<string>
     const saved = [...kinds]
     for (const k of saved) kinds.delete(k)

@@ -252,12 +252,10 @@ describe('buildResolutionSteps', () => {
   })
 })
 
-// ── ResolveDrawnEventCard (rulesEngine cf028d6) ───────────────────────────────
-// Accelerated Progress no longer resolves its own draw inside the `PlayEventCard` that triggered
-// it: the engine parks the drawn card at `EventCardLocation.DrawnForImmediateExecution` and only
-// `ResolveDrawnEventCard` can finish it. It declares the SAME `editable: ['eventCardResolution']`
-// aspect, so `ConfirmSend.tsx`'s aspect-keyed `editorFor` switch routes it to this same editor —
-// which means these functions must read its single-`card` shape, not just `PlayEventCard.cards`.
+// ── ResolveDrawnEventCard (rulesEngine cf028d6) ──
+// It declares the SAME `editable: ['eventCardResolution']` aspect, so `ConfirmSend.tsx`'s
+// aspect-keyed `editorFor` switch routes it to this same editor — which means these functions
+// must read its single-`card` shape, not just `PlayEventCard.cards`.
 describe('buildResolutionSteps — ResolveDrawnEventCard', () => {
   it('builds one step from the single `card`, with its offered candidates', () => {
     const catalog = makeCatalog([eventCardDef(1, [{ kind: 'DestroysTransportsOnChosenRoute' }])])
@@ -311,12 +309,10 @@ describe('buildResolutionSteps — ResolveDrawnEventCard', () => {
   })
 })
 
-// ── redaction ─────────────────────────────────────────────────────────────────
+// ── redaction ──
 // `ResolutionEditor.tsx` renders `labelEventCardForViewer(step.card, view, catalog)` for its
-// "resolving <card> (N of M)" step header — the ONE place this stream labels an event card by its
-// own logic rather than passing through an already-labeled `OptionList` item from `core`. This
-// pins the exact contract that call depends on: a `DrawnUnread` card is hidden from EVERY viewer,
-// including its own owner, never rendered by name.
+// "resolving <card> (N of M)" step header — the ONE place this stream labels an event card by
+// its own logic rather than passing through an already-labeled `OptionList` item from `core`.
 describe('event-card redaction (labelEventCardForViewer, the exact call ResolutionEditor.tsx makes)', () => {
   const catalog = makeCatalog([eventCardDef(99, [], 'Surprise Assault')])
 

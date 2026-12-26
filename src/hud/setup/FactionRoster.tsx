@@ -1,14 +1,9 @@
 /**
  * FactionRoster — the six-faction list on the Setup picker's left (a top strip on a phone), one
- * tile per faction in `FACTION_CARD_ORDER`'s FIXED race-grouped order (a tile must never move under
- * the pointer when another player takes one). A `radiogroup` of `radio` buttons: pointing at a tile
- * only changes which faction the detail pane shows — it never submits anything; the commit is the
- * detail pane's own button. PURE PRESENTATION: every fact arrives via `models` and the two
- * callbacks; "taken", "choosable" and the accent are all `factionPickerModel.ts`'s calls.
- *
- * Race grouping is structural here (three labelled `<section>`s), not a `:nth-child` hairline —
- * the groups are real headings a screen reader announces, and on a phone the label collapses to a
- * divider while the order stays.
+ * tile per faction in `FACTION_CARD_ORDER`'s FIXED race-grouped order (a tile must never move
+ * under the pointer when another player takes one). A `radiogroup` of `radio` buttons: pointing
+ * at a tile only changes which faction the detail pane shows — it never submits anything; the
+ * commit is the detail pane's own button.
  */
 import type { CSSProperties, KeyboardEvent } from 'react'
 import type { Faction, Race } from '../../engine/types'

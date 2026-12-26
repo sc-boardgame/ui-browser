@@ -38,41 +38,40 @@ describe('COMMANDS_AREA_TIERS / EXCLUDED_COMMAND_TYPES — the drift alarm (doc 
 
   it('contains no stale/typo entry outside ALL_COMMAND_TYPES in either table', () => {
     for (const type of Object.keys(COMMANDS_AREA_TIERS)) {
-      expect(ALL_TYPES_SET.has(type as CommandType), `${type} in COMMANDS_AREA_TIERS is not a real command type`).toBe(true)
+      expect(
+        ALL_TYPES_SET.has(type as CommandType),
+        `${type} in COMMANDS_AREA_TIERS is not a real command type`,
+      ).toBe(true)
     }
     for (const type of Object.keys(EXCLUDED_COMMAND_TYPES)) {
-      expect(ALL_TYPES_SET.has(type as CommandType), `${type} in EXCLUDED_COMMAND_TYPES is not a real command type`).toBe(true)
+      expect(
+        ALL_TYPES_SET.has(type as CommandType),
+        `${type} in EXCLUDED_COMMAND_TYPES is not a real command type`,
+      ).toBe(true)
     }
   })
 
-  // [M11, narrowed by the iteration6 integration fix — two-surfaces defect, commandsArea.ts's
-  // header CORRECTION] The Strategy family bend (doc 07 §4(b), README §5 decision 4) means the "no
-  // editable aspect" rule is no longer exceptionless — but it now has EXACTLY ONE named exception,
-  // not two: `UseIndustrialStrategy` moved back out to `EXCLUDED_COMMAND_TYPES` (its editable
-  // aspect is a PAYMENT, which belongs on the overlay's Strategy page, doc 11 §2–§4 — see
-  // commandsArea.ts's header for the full account of the two-Decline-buttons/two-submit-paths
-  // defect this fixes). Asserting the exception set by name (not just "some entries may be
-  // editable") keeps this a drift alarm rather than a rule that quietly stopped meaning anything.
+  // Asserting the exception set by name (not just "some entries may be editable") keeps this a
+  // drift alarm rather than a rule that quietly stopped meaning anything.
   const STRATEGY_BEND_EXCEPTIONS = new Set<CommandType>(['UseSpecializedStrategy'])
 
-  it('no COMMANDS_AREA_TIERS entry carries an editable aspect, EXCEPT the one named Strategy-bend exception (doc 07 §1\'s rule, M11, narrowed by the integration fix)', () => {
+  it("no COMMANDS_AREA_TIERS entry carries an editable aspect, EXCEPT the one named Strategy-bend exception (doc 07 §1's rule, M11, narrowed by the integration fix)", () => {
     for (const type of Object.keys(COMMANDS_AREA_TIERS)) {
       const needsConfirm = commandTypeNeedsConfirm(type as CommandType)
       if (STRATEGY_BEND_EXCEPTIONS.has(type as CommandType)) {
-        expect(needsConfirm, `${type} was expected to carry an editable aspect (it's the M11 bend) — spec drifted?`).toBe(true)
+        expect(
+          needsConfirm,
+          `${type} was expected to carry an editable aspect (it's the M11 bend) — spec drifted?`,
+        ).toBe(true)
       } else {
         expect(needsConfirm, `${type} has an editable aspect but is in the bar`).toBe(false)
       }
     }
   })
 
-  // [integration fix, commandsArea.ts's header CORRECTION] Deliberately changed from the M11
-  // version of this test, which asserted BOTH `UseIndustrialStrategy` and `UseSpecializedStrategy`
-  // were classified `'prompted'`. `UseIndustrialStrategy` moved to `EXCLUDED_COMMAND_TYPES` — its
-  // payment belongs on the overlay's Strategy page (doc 11 §2–§4), and offering it as a bar button
-  // too was a second, independent submit path for the same command plus a duplicate Decline button
-  // (see this file's own "each Strategy command exactly one surface" describe block below for the
-  // full pin).
+  // `UseIndustrialStrategy` moved to `EXCLUDED_COMMAND_TYPES` — its payment belongs on the
+  // overlay's Strategy page, and offering it as a bar button too was a second, independent
+  // submit path for the same command plus a duplicate Decline button.
   it('UseSpecializedStrategy is classified prompted — the Strategy-family bend (M11, doc 07 §4(b)); UseIndustrialStrategy/DeclineStrategyChoice are NOT (integration fix)', () => {
     expect(COMMANDS_AREA_TIERS.UseSpecializedStrategy).toBe('prompted')
     expect(Object.hasOwn(COMMANDS_AREA_TIERS, 'UseIndustrialStrategy')).toBe(false)
@@ -86,11 +85,9 @@ describe('COMMANDS_AREA_TIERS / EXCLUDED_COMMAND_TYPES — the drift alarm (doc 
     expect(Object.hasOwn(EXCLUDED_COMMAND_TYPES, 'DiscardCombatCards')).toBe(true)
   })
 
-  // [Hand-discard hookup] The same pin the overlay's two commands get below: the reason string must
-  // name the SURFACE that owns the command now, so it cannot quietly go stale the way
-  // `PlayEventCard`'s did before Iteration 11 M3 rewrote it. `DiscardCombatCards` is still excluded
-  // — but no longer because the console is its only home; it has a gesture-owned row here, composed
-  // by clicking cards in the hand.
+  // The same pin the overlay's two commands get below: the reason string must name the SURFACE
+  // that owns the command now, so it cannot quietly go stale the way `PlayEventCard`'s did
+  // before rewrote it.
   it("DiscardCombatCards' reason names its gesture-owned row, not merely its editable aspect", () => {
     expect(EXCLUDED_COMMAND_TYPES.DiscardCombatCards).toMatch(/DiscardHandCardsRow/)
     expect(EXCLUDED_COMMAND_TYPES.DiscardCombatCards).toMatch(/hand/)
@@ -121,8 +118,12 @@ describe('promptedCommandTypes — the seat-aware read (doc 07 §3.3)', () => {
       pendingBaseDecision: { player: 'p2', planet: 'tarsonis' },
       pendingZAxisRoutePlacement: [],
     }
-    expect(promptedCommandTypes(wireViewWithFrame(frame), 'p1').has('DeclineBasePlacement')).toBe(false)
-    expect(promptedCommandTypes(wireViewWithFrame(frame), 'p2').has('DeclineBasePlacement')).toBe(true)
+    expect(promptedCommandTypes(wireViewWithFrame(frame), 'p1').has('DeclineBasePlacement')).toBe(
+      false,
+    )
+    expect(promptedCommandTypes(wireViewWithFrame(frame), 'p2').has('DeclineBasePlacement')).toBe(
+      true,
+    )
   })
 
   it('SetupFrame: ∅ when there is no pending base decision at all', () => {
@@ -135,9 +136,6 @@ describe('promptedCommandTypes — the seat-aware read (doc 07 §3.3)', () => {
     expect(promptedCommandTypes(wireViewWithFrame(frame), 'p1').size).toBe(0)
   })
 
-  // The test doc 07 §8 calls out by name: "returns ∅ when the roster names another player, non-∅
-  // when it names me" — PlanningFrame's two independent rosters are the clearest case, since a
-  // single frame kind here prompts two DIFFERENT command types off two DIFFERENT fields.
   it('PlanningFrame: DeclinePreemptiveAction/DeclineUnexpectedAction follow their OWN roster, independently', () => {
     const frame = {
       '@kind': 'PlanningFrame',
@@ -156,7 +154,13 @@ describe('promptedCommandTypes — the seat-aware read (doc 07 §3.3)', () => {
 
   it('ResearchFrame: PassResearchStep/DrawResearchCombatCards at COMBAT_CARDS, owner-gated', () => {
     const order = { owner: 'p1', type: 'RESEARCH', special: false, index: 0 }
-    const frame = { '@kind': 'ResearchFrame', order, planet: 'tarsonis', step: 'COMBAT_CARDS', purchasedCombatDeckCards: [] }
+    const frame = {
+      '@kind': 'ResearchFrame',
+      order,
+      planet: 'tarsonis',
+      step: 'COMBAT_CARDS',
+      purchasedCombatDeckCards: [],
+    }
     const mine = promptedCommandTypes(wireViewWithFrame(frame), 'p1')
     expect(mine.has('PassResearchStep')).toBe(true)
     expect(mine.has('DrawResearchCombatCards')).toBe(true)
@@ -167,14 +171,20 @@ describe('promptedCommandTypes — the seat-aware read (doc 07 §3.3)', () => {
 
   it('ResearchFrame: ChooseSpecialResearchCapability at SPECIAL_CAPABILITY, and PassResearchStep is withheld (no pass at this step, doc 07 §4)', () => {
     const order = { owner: 'p1', type: 'RESEARCH', special: true, index: 0 }
-    const frame = { '@kind': 'ResearchFrame', order, planet: 'tarsonis', step: 'SPECIAL_CAPABILITY', purchasedCombatDeckCards: [] }
+    const frame = {
+      '@kind': 'ResearchFrame',
+      order,
+      planet: 'tarsonis',
+      step: 'SPECIAL_CAPABILITY',
+      purchasedCombatDeckCards: [],
+    }
     const mine = promptedCommandTypes(wireViewWithFrame(frame), 'p1')
     expect(mine.has('ChooseSpecialResearchCapability')).toBe(true)
     expect(mine.has('PassResearchStep')).toBe(false)
     expect(mine.has('DrawResearchCombatCards')).toBe(false)
   })
 
-  it('MobilizeFrame: PassMobilizeStep is owner-gated — the frame\'s own existence is the prompt (doc 07 §3.1)', () => {
+  it("MobilizeFrame: PassMobilizeStep is owner-gated — the frame's own existence is the prompt (doc 07 §3.1)", () => {
     const order = { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 }
     const frame = { '@kind': 'MobilizeFrame', order, planet: 'tarsonis', recallUsed: false }
     expect(promptedCommandTypes(wireViewWithFrame(frame), 'p1').has('PassMobilizeStep')).toBe(true)
@@ -182,17 +192,20 @@ describe('promptedCommandTypes — the seat-aware read (doc 07 §3.3)', () => {
   })
 
   it('RegroupingFrame: DeclineEventCards keys on step alone (no roster field exists for it)', () => {
-    const frame = { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] }
+    const frame = {
+      '@kind': 'RegroupingFrame',
+      step: 'PLAY_EVENT_CARDS',
+      owesDiscard: [],
+      pendingStrategyChoices: [],
+    }
     expect(promptedCommandTypes(wireViewWithFrame(frame), 'p1').has('DeclineEventCards')).toBe(true)
     const otherStep = { ...frame, step: 'RETRIEVE_WORKERS' }
-    expect(promptedCommandTypes(wireViewWithFrame(otherStep), 'p1').has('DeclineEventCards')).toBe(false)
+    expect(promptedCommandTypes(wireViewWithFrame(otherStep), 'p1').has('DeclineEventCards')).toBe(
+      false,
+    )
   })
 
-  // [integration fix, commandsArea.ts's header CORRECTION] Deliberately changed from the M11
-  // version of this test, which also asserted `DeclineStrategyChoice` was prompted off this same
-  // roster. `DeclineStrategyChoice` no longer is — it duplicated the overlay Strategy page's own
-  // Decline button (doc 11 §3); that page is now its one surface. `UseProgressiveStrategy` needs
-  // no editable aspect and keeps its bar button unchanged.
+  // `UseProgressiveStrategy` needs no editable aspect and keeps its bar button unchanged.
   it('RegroupingFrame: UseProgressiveStrategy is prompted off pendingStrategyChoices; DeclineStrategyChoice is NOT (integration fix)', () => {
     const frame = {
       '@kind': 'RegroupingFrame',
@@ -203,16 +216,14 @@ describe('promptedCommandTypes — the seat-aware read (doc 07 §3.3)', () => {
     const mine = promptedCommandTypes(wireViewWithFrame(frame), 'p1')
     expect(mine.has('UseProgressiveStrategy')).toBe(true)
     expect(mine.has('DeclineStrategyChoice')).toBe(false)
-    expect(promptedCommandTypes(wireViewWithFrame(frame), 'p2').has('UseProgressiveStrategy')).toBe(false)
+    expect(promptedCommandTypes(wireViewWithFrame(frame), 'p2').has('UseProgressiveStrategy')).toBe(
+      false,
+    )
   })
 
-  // [M11, doc 07 §4(b), narrowed by the integration fix] UseSpecializedStrategy shares the SAME
-  // roster as UseProgressiveStrategy — pendingStrategyChoices names the player who owes SOME
-  // Strategy decision, not a per-command field. UseIndustrialStrategy no longer shares this
-  // treatment (see this file's own "each Strategy command exactly one surface" describe block
-  // below): it moved to the overlay's Strategy page, whose OWN gate additionally checks presence
-  // in `legal` (`buildStepFlow.overlayPageForFrame`) because this roster alone can't tell the
-  // Industrial sub-case apart from Specialized/Progressive.
+  // UseSpecializedStrategy shares the SAME roster as UseProgressiveStrategy —
+  // pendingStrategyChoices names the player who owes SOME Strategy decision, not a per-command
+  // field.
   it('RegroupingFrame: UseSpecializedStrategy is prompted off the pendingStrategyChoices roster; UseIndustrialStrategy is NOT (integration fix)', () => {
     const frame = {
       '@kind': 'RegroupingFrame',
@@ -243,12 +254,32 @@ describe('promptedCommandTypes — the seat-aware read (doc 07 §3.3)', () => {
     expect(mine.has('UseProgressiveStrategy')).toBe(false)
   })
 
-  it('never classifies UseRecall under any frame kind (doc 07 §3.4\'s drift trap)', () => {
+  it("never classifies UseRecall under any frame kind (doc 07 §3.4's drift trap)", () => {
     const frames = [
-      { '@kind': 'SetupFrame', step: 'PLACE_PLANETS_ROUND_1', pendingBaseDecision: { player: 'p1', planet: 'x' }, pendingZAxisRoutePlacement: [] },
-      { '@kind': 'PlanningFrame', pending: [], pendingPreemptiveActionChoices: ['p1'], pendingUnexpectedActionChoices: ['p1'] },
-      { '@kind': 'MobilizeFrame', order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 }, planet: 'x', recallUsed: false },
-      { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: ['p1'] },
+      {
+        '@kind': 'SetupFrame',
+        step: 'PLACE_PLANETS_ROUND_1',
+        pendingBaseDecision: { player: 'p1', planet: 'x' },
+        pendingZAxisRoutePlacement: [],
+      },
+      {
+        '@kind': 'PlanningFrame',
+        pending: [],
+        pendingPreemptiveActionChoices: ['p1'],
+        pendingUnexpectedActionChoices: ['p1'],
+      },
+      {
+        '@kind': 'MobilizeFrame',
+        order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 },
+        planet: 'x',
+        recallUsed: false,
+      },
+      {
+        '@kind': 'RegroupingFrame',
+        step: 'PLAY_EVENT_CARDS',
+        owesDiscard: [],
+        pendingStrategyChoices: ['p1'],
+      },
     ]
     for (const frame of frames) {
       expect(promptedCommandTypes(wireViewWithFrame(frame), 'p1').has('UseRecall')).toBe(false)
@@ -258,8 +289,34 @@ describe('promptedCommandTypes — the seat-aware read (doc 07 §3.3)', () => {
   it('BattleFrame/ExecutionFrame/BuildFrame/GameOverFrame never prompt anything (excluded outright)', () => {
     const kinds = [
       { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, ...BASE_RULESET_EXECUTION },
-      { '@kind': 'BuildFrame', step: 'UNITS', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, planet: 'x', unitsBuilt: 0, baseBuilt: false, buildingPurchased: false, modulePurchased: false, specialDiscountUsed: false },
-      { '@kind': 'BattleFrame', step: 'START_OF_BATTLE_ABILITIES', awaiting: null, order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 }, planet: 'x', areaIndex: 0, attacker: 'p1', defender: 'p2', skirmishes: [], pending: null, battleWideDetector: [], triggeredSplash: [], battleWideBonus: [], mustPlayCardsFirstFaceUp: null, pendingAdaptiveDraw: null },
+      {
+        '@kind': 'BuildFrame',
+        step: 'UNITS',
+        order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+        planet: 'x',
+        unitsBuilt: 0,
+        baseBuilt: false,
+        buildingPurchased: false,
+        modulePurchased: false,
+        specialDiscountUsed: false,
+      },
+      {
+        '@kind': 'BattleFrame',
+        step: 'START_OF_BATTLE_ABILITIES',
+        awaiting: null,
+        order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 },
+        planet: 'x',
+        areaIndex: 0,
+        attacker: 'p1',
+        defender: 'p2',
+        skirmishes: [],
+        pending: null,
+        battleWideDetector: [],
+        triggeredSplash: [],
+        battleWideBonus: [],
+        mustPlayCardsFirstFaceUp: null,
+        pendingAdaptiveDraw: null,
+      },
       { '@kind': 'GameOverFrame', kind: 'MILITARY', winners: ['p1'] },
     ]
     for (const frame of kinds) {
@@ -302,31 +359,34 @@ describe('commandsAreaEntries — filtering `legal` (doc 07 §5/§7)', () => {
     })
   })
 
-  // [integration fix, commandsArea.ts's header CORRECTION] Deliberately changed from the M11
-  // version of this test, which used two `DeclineStrategyChoice` candidates as the "one button per
-  // candidate" example. `DeclineStrategyChoice` is excluded from the bar now (its own Decline
-  // button lives on the overlay's Strategy page, doc 11 §3), so it can no longer demonstrate this
-  // property; `ChooseSpecialResearchCapability`'s two-candidate closed enum (doc 07 §4's own "no
-  // pass" note) still can and is still Tier-1 'prompted', unaffected by this fix.
   it('two ChooseSpecialResearchCapability candidates (different choices) yield two entries, not one', () => {
     const order = { owner: 'p1' }
-    const a = cmd({ '@type': 'ChooseSpecialResearchCapability', player: 'p1', order, choice: 'DRAW_EVENT_CARD' })
-    const b = cmd({ '@type': 'ChooseSpecialResearchCapability', player: 'p1', order, choice: 'TECH_CARD_TO_HAND' })
+    const a = cmd({
+      '@type': 'ChooseSpecialResearchCapability',
+      player: 'p1',
+      order,
+      choice: 'DRAW_EVENT_CARD',
+    })
+    const b = cmd({
+      '@type': 'ChooseSpecialResearchCapability',
+      player: 'p1',
+      order,
+      choice: 'TECH_CARD_TO_HAND',
+    })
     const prompted = new Set<CommandType>(['ChooseSpecialResearchCapability'])
     expect(commandsAreaEntries([a, b], prompted)).toEqual({ prompted: [a, b], common: [] })
   })
 
-  // [Iteration 11, doc `.../iteration11/04-milestones.md` §2 M1, doc 01 §2.3/D2] R7 —
-  // `DeclineEventCards` — is a VERIFICATION-ONLY task for this iteration: it is already
+  // R7 — `DeclineEventCards` — is a VERIFICATION-ONLY task for this iteration: it is already
   // `'prompted'` (`COMMANDS_AREA_TIERS.DeclineEventCards`, `:107`) and already prompted whenever
-  // the top frame is `RegroupingFrame`/`PLAY_EVENT_CARDS` (`promptedCommandTypes`, `:307-311`,
-  // pinned above). This test closes the loop end-to-end: given a `legal` set containing the
-  // command AND the seat-derived `promptedTypes` for that exact frame, `commandsAreaEntries`
-  // actually surfaces it in `prompted` — the same array element, by reference (`toBe`), never a
-  // reconstructed lookalike. No production code changes for this — see the tray/options-row
-  // milestones (M2/M3) for why a SECOND Decline surface must never be added alongside this one.
-  it('DeclineEventCards is prompted at RegroupingFrame/PLAY_EVENT_CARDS and appears in commandsAreaEntries\' output (R7 verification, M1)', () => {
-    const frame = { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] }
+  // the top frame is `RegroupingFrame`/`PLAY_EVENT_CARDS`.
+  it("DeclineEventCards is prompted at RegroupingFrame/PLAY_EVENT_CARDS and appears in commandsAreaEntries' output (R7 verification, M1)", () => {
+    const frame = {
+      '@kind': 'RegroupingFrame',
+      step: 'PLAY_EVENT_CARDS',
+      owesDiscard: [],
+      pendingStrategyChoices: [],
+    }
     const prompted = promptedCommandTypes(wireViewWithFrame(frame), 'p1')
     expect(prompted.has('DeclineEventCards')).toBe(true)
 
@@ -338,11 +398,9 @@ describe('commandsAreaEntries — filtering `legal` (doc 07 §5/§7)', () => {
     expect(entries.common).toEqual([])
   })
 
-  // [integration fix] DeclineStrategyChoice is now excluded from COMMANDS_AREA_TIERS entirely
-  // (commandsArea.ts's header CORRECTION) — a stray/forced-true prompted flag naming it must still
-  // never surface it, the same table-membership-gates-everything property §1's own drift alarm
-  // relies on (mirrors the "editable-aspect command never returned, even forced prompted" case
-  // above).
+  // DeclineStrategyChoice is now excluded from COMMANDS_AREA_TIERS entirely — a
+  // stray/forced-true prompted flag naming it must still never surface it, the same
+  // table-membership-gates-everything property §1's own drift alarm relies on.
   it('DeclineStrategyChoice is never returned even when promptedTypes forces it (integration fix — moved to the overlay Strategy page)', () => {
     const legal = [cmd({ '@type': 'DeclineStrategyChoice', player: 'p1', card: 'ec-1' })]
     expect(commandsAreaEntries(legal, new Set<CommandType>(['DeclineStrategyChoice']))).toEqual({
@@ -352,45 +410,54 @@ describe('commandsAreaEntries — filtering `legal` (doc 07 §5/§7)', () => {
   })
 
   it('a Tier-2 (common) type is kept unconditionally whenever legal — not gated by promptedTypes', () => {
-    const legal = [cmd({ '@type': 'UseDoubleTime', player: 'p1', order: { owner: 'p1' }, card: 'ec-9' })]
+    const legal = [
+      cmd({ '@type': 'UseDoubleTime', player: 'p1', order: { owner: 'p1' }, card: 'ec-9' }),
+    ]
     expect(commandsAreaEntries(legal, new Set())).toEqual({ prompted: [], common: legal })
   })
 
-  // [M11, narrowed by the integration fix — commandsArea.ts's header CORRECTION] Deliberately
-  // changed from the version of this test that also asserted `UseIndustrialStrategy` was kept when
-  // forced-prompted. It is excluded now (`Object.hasOwn(COMMANDS_AREA_TIERS, 'UseIndustrialStrategy')
-  // === false`, pinned above), so even naming it in `promptedTypes` can never surface it —
-  // `UseSpecializedStrategy` alone derives its entry from `legal` exactly like every other Tier-1
-  // type.
+  // Deliberately changed from the version of this test that also asserted
+  // `UseIndustrialStrategy` was kept when forced-prompted.
   it('UseSpecializedStrategy is only kept when promptedTypes names it; UseIndustrialStrategy never is, even forced (integration fix)', () => {
-    const industrial = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment:NO_PAYMENT })
-    const specialized = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [1, 2] })
+    const industrial = cmd({
+      '@type': 'UseIndustrialStrategy',
+      player: 'p1',
+      card: 'ec-1',
+      payment: NO_PAYMENT,
+    })
+    const specialized = cmd({
+      '@type': 'UseSpecializedStrategy',
+      player: 'p1',
+      card: 'ec-2',
+      cards: [1, 2],
+    })
     const legal = [industrial, specialized]
 
     expect(commandsAreaEntries(legal, new Set())).toEqual({ prompted: [], common: [] })
     expect(
-      commandsAreaEntries(legal, new Set<CommandType>(['UseIndustrialStrategy', 'UseSpecializedStrategy'])),
+      commandsAreaEntries(
+        legal,
+        new Set<CommandType>(['UseIndustrialStrategy', 'UseSpecializedStrategy']),
+      ),
     ).toEqual({ prompted: [specialized], common: [] })
   })
 
   it('a destroy command is NEVER promoted to the prompted tier, even when 30 are legal (doc 07 §4)', () => {
-    const legal = Array.from({ length: 30 }, (_, i) => cmd({ '@type': 'DestroyUnit', player: 'p1', unit: `u${i}` }))
+    const legal = Array.from({ length: 30 }, (_, i) =>
+      cmd({ '@type': 'DestroyUnit', player: 'p1', unit: `u${i}` }),
+    )
     const maximal = new Set<CommandType>(ALL_COMMAND_TYPES) // as generous as promptedTypes can be
     expect(commandsAreaEntries(legal, maximal)).toEqual({ prompted: [], common: [] })
   })
 })
 
-// ── Each Strategy command has exactly ONE surface (iteration6 integration fix) ─────────────────
-//
-// The defect this fix closes: `UseIndustrialStrategy` and `DeclineStrategyChoice` used to be
-// offered BOTH by this bar (`COMMANDS_AREA_TIERS`) AND by the overlay's Strategy page
-// (`hud/build/BuildingModal.tsx`'s `StrategyPage`, doc 11 §2–§4) at the same time — two Decline
-// buttons on screen, two independent submit paths for the payment command. This describe block
-// pins the bar's half of the fix directly: of the four Strategy-choice command types, exactly two
-// belong here (`UseProgressiveStrategy`, `UseSpecializedStrategy` — no `editable` payment, or an
-// `editable` cardSet an in-bar menu can compose) and exactly two do not
-// (`UseIndustrialStrategy`, `DeclineStrategyChoice` — the overlay's Strategy page is their one
-// surface, verified from that page's side by `buildStepFlow.test.ts`'s own presence-check tests).
+// ── Each Strategy command has exactly ONE surface ──
+// This describe block pins the bar's half of the fix directly: of the four Strategy-choice
+// command types, exactly two belong here (`UseProgressiveStrategy`, `UseSpecializedStrategy` —
+// no `editable` payment, or an `editable` cardSet an in-bar menu can compose) and exactly two do
+// not (`UseIndustrialStrategy`, `DeclineStrategyChoice` — the overlay's Strategy page is their
+// one surface, verified from that page's side by `buildStepFlow.test.ts`'s own presence-check
+// tests).
 describe('each Strategy-choice command type has exactly one surface (iteration6 integration fix)', () => {
   const STRATEGY_FAMILY: CommandType[] = [
     'UseIndustrialStrategy',
@@ -432,7 +499,7 @@ describe('each Strategy-choice command type has exactly one surface (iteration6 
   })
 })
 
-describe('commandsAreaVisibility — doc 07 §5\'s render-nothing rule', () => {
+describe("commandsAreaVisibility — doc 07 §5's render-nothing rule", () => {
   it('both tiers empty ⇒ invisible, and the toggle is absent', () => {
     expect(commandsAreaVisibility({ prompted: [], common: [] })).toEqual({
       visible: false,
@@ -459,7 +526,10 @@ describe('commandsAreaVisibility — doc 07 §5\'s render-nothing rule', () => {
   it('both non-empty ⇒ visible, toggle available', () => {
     const prompted = [cmd({ '@type': 'DeclineEventCards', player: 'p1' })]
     const common = [cmd({ '@type': 'UseDoubleTime', player: 'p1' })]
-    expect(commandsAreaVisibility({ prompted, common })).toEqual({ visible: true, tier2Available: true })
+    expect(commandsAreaVisibility({ prompted, common })).toEqual({
+      visible: true,
+      tier2Available: true,
+    })
   })
 })
 
@@ -493,7 +563,13 @@ describe('BOARD_GESTURE_HINTS — decisions answered on the map', () => {
   })
 
   it('shows the Psi-Disruptor lines only while legal offers them', () => {
-    const retreat = cmd({ '@type': 'RetreatFromPsiDisruptor', player: 'p1', units: [], route: 1, destAreaIndex: 0 })
+    const retreat = cmd({
+      '@type': 'RetreatFromPsiDisruptor',
+      player: 'p1',
+      units: [],
+      route: 1,
+      destAreaIndex: 0,
+    })
     expect(boardGestureHints([retreat])).toEqual([BOARD_GESTURE_HINTS.RetreatFromPsiDisruptor])
     expect(boardGestureHints([])).toEqual([])
   })

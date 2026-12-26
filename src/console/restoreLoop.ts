@@ -40,7 +40,9 @@ export function startRestoreLoop(session: GameSession, initial: ConsoleConnectio
         useConsoleStore.setState({ connectGate: outcome === 'refused' ? 'refused' : null })
         return
       }
-      useConsoleStore.setState((s) => (s.connectGate === null ? {} : { connectGate: 'unreachable' }))
+      useConsoleStore.setState((s) =>
+        s.connectGate === null ? {} : { connectGate: 'unreachable' },
+      )
       await wait(RESTORE_BACKOFF_MS[Math.min(attempt, RESTORE_BACKOFF_MS.length - 1)]!)
       conn = { ...loadConnection(), open: undefined, mapLive: undefined }
     }

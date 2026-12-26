@@ -94,8 +94,8 @@
   /* The other player's hand is only a number here, so the action bar gets that corner. */
   .hud-combat__hands {
     min-height: calc(var(--safe-bottom) + 74px);
-    padding: 6px calc(var(--safe-right) + 20px + var(--combat-hand-w)) calc(var(--safe-bottom) + 6px)
-      calc(var(--safe-left) + var(--hud-gap));
+    padding: 6px calc(var(--safe-right) + 20px + var(--combat-hand-w))
+      calc(var(--safe-bottom) + 6px) calc(var(--safe-left) + var(--hud-gap));
   }
 }
 

@@ -132,8 +132,7 @@ describe('4 areas — quadrants, clockwise from top-left (doc .../iteration5/07 
   })
 })
 
-// ── Iteration 4, item 5 (doc .../iteration4/04 §5.3) ─────────────────────────────────────────
-//
+// ── item 5 ──
 // `worldToPlanetLocal` was extracted from AreaMarkers.tsx's inline mock free-drop branch so that
 // BOTH callers (AreaMarkers, and the new PendingUnitTokens) share one implementation. The whole
 // contract is "exact inverse of the transform <Planet> applies to its children", so that is what
@@ -152,21 +151,35 @@ describe('planetLocalToWorld / worldToPlanetLocal are exact inverses (all four r
     { x: 2.4, z: -1.9 },
   ]
 
-  it.each(ROTATIONS.map((r) => [r] as const))('local → world → local round-trips at rotationY=%f', (rotationY) => {
-    for (const local of samples) {
-      const back = worldToPlanetLocal(planetLocalToWorld(local, world, rotationY), world, rotationY)
-      expect(back.x).toBeCloseTo(local.x, 9)
-      expect(back.z).toBeCloseTo(local.z, 9)
-    }
-  })
+  it.each(ROTATIONS.map((r) => [r] as const))(
+    'local → world → local round-trips at rotationY=%f',
+    (rotationY) => {
+      for (const local of samples) {
+        const back = worldToPlanetLocal(
+          planetLocalToWorld(local, world, rotationY),
+          world,
+          rotationY,
+        )
+        expect(back.x).toBeCloseTo(local.x, 9)
+        expect(back.z).toBeCloseTo(local.z, 9)
+      }
+    },
+  )
 
-  it.each(ROTATIONS.map((r) => [r] as const))('world → local → world round-trips at rotationY=%f', (rotationY) => {
-    for (const ground of samples) {
-      const back = planetLocalToWorld(worldToPlanetLocal(ground, world, rotationY), world, rotationY)
-      expect(back.x).toBeCloseTo(ground.x, 9)
-      expect(back.z).toBeCloseTo(ground.z, 9)
-    }
-  })
+  it.each(ROTATIONS.map((r) => [r] as const))(
+    'world → local → world round-trips at rotationY=%f',
+    (rotationY) => {
+      for (const ground of samples) {
+        const back = planetLocalToWorld(
+          worldToPlanetLocal(ground, world, rotationY),
+          world,
+          rotationY,
+        )
+        expect(back.x).toBeCloseTo(ground.x, 9)
+        expect(back.z).toBeCloseTo(ground.z, 9)
+      }
+    },
+  )
 
   it('at rotationY=0 it is a pure translation (the fast path returns the point unrotated)', () => {
     expect(worldToPlanetLocal({ x: 10, z: 10 }, { x: 4, z: 6 }, 0)).toEqual({ x: 6, z: 4 })
@@ -176,7 +189,10 @@ describe('planetLocalToWorld / worldToPlanetLocal are exact inverses (all four r
   it('preserves distance from the planet centre under every rotation (it is a rigid motion)', () => {
     for (const rotationY of ROTATIONS) {
       const local = worldToPlanetLocal({ x: 9.25, z: -1.5 }, world, rotationY)
-      expect(Math.hypot(local.x, local.z)).toBeCloseTo(Math.hypot(9.25 - world.x, -1.5 - world.z), 9)
+      expect(Math.hypot(local.x, local.z)).toBeCloseTo(
+        Math.hypot(9.25 - world.x, -1.5 - world.z),
+        9,
+      )
     }
   })
 

@@ -1,16 +1,10 @@
 /**
- * tapActivation.test.ts — the rule that stops one tap from both opening a popover and picking a row
- * in it, exercised as arithmetic.
+ * tapActivation.test.ts — the rule that stops one tap from both opening a popover and picking a
+ * row in it, exercised as arithmetic.
  *
- * The rule is a pure function over three facts, so this file is the complete truth table for it —
- * eight rows, no DOM, no clock. `CommandChooser.tapActivation.test.tsx` then replays the real
- * Android event sequence against the real component, which is the half that can catch a wiring
- * mistake this file cannot see (a handler attached to the wrong element, arming shared between
- * rows).
- *
- * Read `tapActivation.ts`'s header first: it explains why the third fact is "did this element see
- * its own pointerdown" and not "how long ago did the popover open", and why the two escapes are
- * not conveniences.
+ * `CommandChooser.tapActivation.test.tsx` then replays the real Android event sequence against
+ * the real component, which is the half that can catch a wiring mistake this file cannot see (a
+ * handler attached to the wrong element, arming shared between rows).
  */
 import { describe, expect, it } from 'vitest'
 import { activationIsTrusted } from './tapActivation'

@@ -1,32 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The per-seat viewer fix — reported from live play with two seats in one browser: *"could it be
- * that there is mixing happening ... that event log entries of one player appear in the event log
+ * that there is mixing happening... that event log entries of one player appear in the event log
  * of another player?"*
- *
- * ## What the tail is now, and why bug #2 is not being re-opened
- *
- * The tail is still ONE accumulation across every seat's stream, and `resetView()` still does not
- * clear it on a seat switch — that is bug #2's fix and it stands. What changed is that entries now
- * carry the seat that received them, and the FEED filters to the active one.
- *
- * That is not the same thing as the gappy per-seat history bug #2 was about. There, a seat switch
- * reloaded that seat's own short server-side history. Here the tail accumulates continuously from
- * every seat's stream for the whole connection, and dedup is PER SEAT (`appendEvent`) — so both
- * seats' copies of an event are kept and each seat's filtered view is complete. Dedup across seats
- * would have made these views gappy in a new way, decided by which stream won the race.
- *
- * What was wrong is the VIEWER used to phrase those lines. `formatEvent` says "you" when
- * `viewer === player` and "your" vs "their" otherwise, and `EventFeed` built ONE `fmtCtx` from
- * `session.activeSeat` for the whole tail — so a line recorded while seat A was streaming was
- * re-phrased as seat B's the moment B became active, and **the same historical line re-worded itself
- * on every switch**.
- *
- * The delivering seat was available all along and discarded: `SessionCallbacks.onEvent` is
- * `(seq, event, seat)` and `sessionWiring.ts` destructured only the first two.
- *
- * `formatEvent` is mocked to expose exactly the thing under test — the viewer each line was
- * formatted with — because that, not `sc-console`'s phrasing, is what regressed.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -84,13 +60,10 @@ afterEach(() => {
 
 describe('EventFeed — only the ACTIVE seat`s entries are shown', () => {
   it('hides the other seat`s lines entirely', () => {
-    // > **CORRECTION, and it is the point of this whole file now.** The first attempt at the
-    // > report ("event log entries of one player appear in the event log of another player") fixed
-    // > the MIS-ATTRIBUTION — every line had been phrased for whoever was active, so history
-    // > re-worded itself on each seat switch — and then LABELLED each line with its seat. The
-    // > maintainer rejected that: *"you prefixed the event log message with the player it belongs
-    // > to — what I want: Only the event log entries that belong to the currently selected seat
-    // > should be shown!!"* Labelling makes mixing legible; it does not remove it.
+    // The first attempt at the report ("event log entries of one player appear in the event log
+    // of another player") fixed the MIS-ATTRIBUTION — every line had been phrased for whoever
+    // was active, so history re-worded itself on each seat switch — and then LABELLED each line
+    // with its seat. Labelling makes mixing legible; it does not remove it.
     useConsoleStore.setState({
       activeSeat: 'p1',
       eventTail: [entry(1, 'Mine', 'p1'), entry(2, 'Theirs', 'p2'), entry(3, 'AlsoMine', 'p1')],

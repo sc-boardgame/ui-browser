@@ -1,24 +1,13 @@
 /**
  * Pure math for normalizing the loaded transport coin model (`coin8.obj`) to a consistent
- * on-board size and pose, mirroring `unitModelGeometry.ts`'s `unitModelTransform` but scaling
- * to a target FOOTPRINT DIAMETER (the coin's own x/z span) rather than a target Y height — the
- * coin is already authored flat (thin along Y, a disc in the X/Z plane), so there is no
- * "height" to normalize to; what varies is how wide the disc is.
- *
- * Three-independent (no `three` import) so it's directly unit-testable, same as
- * `unitModelGeometry.ts` — the caller (`useTransportModel`) bakes the returned transform into
- * the model's geometry.
- *
- * Convention: given the model's local-space bounding box and a desired world-space diameter,
- * compute a uniform `scale` and a post-scale `offset` such that applying
- *   `worldPoint = localPoint * scale + offset`
- * to every vertex yields a model that:
- *   - has its widest X/Z span scaled to exactly `targetDiameter`
- *     (`scale = targetDiameter / max(rawWidth, rawDepth)`),
- *   - is centered on X and Z (the scaled bbox center maps to x=0, z=0), and
- *   - sits on the ground plane (the scaled bbox's min.y maps to y=0).
- * `offset` is applied AFTER scaling — i.e. it is in the already-scaled coordinate space, not
- * the original model space.
+ * on-board size and pose, mirroring `unitModelGeometry.ts`'s `unitModelTransform` but scaling to
+ * a target FOOTPRINT DIAMETER (the coin's own x/z span) rather than a target Y height — the coin
+ * is already authored flat (thin along Y, a disc in the X/Z plane), so there is no "height" to
+ * normalize to; what varies is how wide the disc is.
+ * - has its widest X/Z span scaled to exactly `targetDiameter` (`scale = targetDiameter /
+ *   max(rawWidth, rawDepth)`),
+ * - is centered on X and Z (the scaled bbox center maps to x=0, z=0), and
+ * - sits on the ground plane (the scaled bbox's min.y maps to y=0).
  */
 import type { Bounds, ModelTransform } from './unitModelGeometry'
 

@@ -7,7 +7,12 @@ function track(buildingName: string, units: { unitDefId: string; name: string }[
   return {
     track: 'FIRST',
     buildingName,
-    units: units.map((u) => ({ ...u, unitDefId: unitDefId(u.unitDefId), cost: { crystal: 0, gas: 0 }, level: 1 })),
+    units: units.map((u) => ({
+      ...u,
+      unitDefId: unitDefId(u.unitDefId),
+      cost: { crystal: 0, gas: 0 },
+      level: 1,
+    })),
   }
 }
 
@@ -38,7 +43,10 @@ describe('buildUnitNameMap', () => {
 
 describe('unitDisplayName', () => {
   const nameMap = buildUnitNameMap(buildTracks)
-  const catalogUnits = { marine: { name: 'Marine (catalog)' }, onlyincatalog: { name: 'Only In Catalog' } }
+  const catalogUnits = {
+    marine: { name: 'Marine (catalog)' },
+    onlyincatalog: { name: 'Only In Catalog' },
+  }
 
   it('resolves a protoss unit from buildTracks (not a race label)', () => {
     expect(unitDisplayName('dragoon', nameMap, catalogUnits)).toBe('Dragoon')

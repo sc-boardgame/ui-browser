@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { pinchScale, pinchAngleDelta, pinchCentroid, pinchScaleToWheelDelta, type TouchPair } from './pinch'
+import {
+  pinchScale,
+  pinchAngleDelta,
+  pinchCentroid,
+  pinchScaleToWheelDelta,
+  type TouchPair,
+} from './pinch'
 import { ZOOM_WHEEL_SENSITIVITY } from '../sceneConstants'
 import { zoomedDistance } from './panZoom'
 
@@ -98,17 +104,27 @@ describe('pinchAngleDelta', () => {
 
 describe('pinchCentroid', () => {
   it('is the midpoint of the two touch points', () => {
-    expect(pinchCentroid([{ x: 0, y: 0 }, { x: 100, y: 50 }])).toEqual({ x: 50, y: 25 })
+    expect(
+      pinchCentroid([
+        { x: 0, y: 0 },
+        { x: 100, y: 50 },
+      ]),
+    ).toEqual({ x: 50, y: 25 })
   })
 
   it('equals either point when the pair is degenerate', () => {
-    expect(pinchCentroid([{ x: 7, y: -3 }, { x: 7, y: -3 }])).toEqual({ x: 7, y: -3 })
+    expect(
+      pinchCentroid([
+        { x: 7, y: -3 },
+        { x: 7, y: -3 },
+      ]),
+    ).toEqual({ x: 7, y: -3 })
   })
 })
 
-// The done-when item this whole file exists to pin (doc 04 §2, M4 item 2): "pinchScaleToWheelDelta
-// is calibrated so a pinch and a wheel notch of equal magnitude produce equal camera distance
-// change — asserted directly against ZOOM_WHEEL_SENSITIVITY."
+// The done-when item this whole file exists to pin: "pinchScaleToWheelDelta is calibrated so a
+// pinch and a wheel notch of equal magnitude produce equal camera distance change — asserted
+// directly against ZOOM_WHEEL_SENSITIVITY."
 describe('pinchScaleToWheelDelta — calibrated against ZOOM_WHEEL_SENSITIVITY', () => {
   it('maps scale=1 (no pinch motion) to deltaY=0 exactly — no camera change', () => {
     expect(pinchScaleToWheelDelta(1)).toBe(0)

@@ -1,17 +1,10 @@
 /**
- * `live/grantedUnits.ts` — the DISPLAY half of an Event card's unit gift (Iteration 11, M7, doc
- * `.../iteration11/03-resolution-kinds/01-gainUnits.md`).
- *
- * What these tests are actually pinning is `06-open-questions.md` **Q2**: the label and the unit
- * ids both come from data the engine published, and neither is ever reconstructed from the other or
- * guessed from the opaque `optionIndex`.
+ * `live/grantedUnits.ts` — the DISPLAY half of an Event card's unit gift.
  *
  * Local fixtures on purpose, mirroring `src/console/resolutionSteps.test.ts`'s own convention (a
- * minimal-but-structurally-complete catalog built the same way `sc-console`'s `resolutionEditor
- * .test.ts` builds its own — never imported, which would cross `importBoundary.test.ts`'s
- * "never import a core test file" rule). The `GainUnits` effect shape below is copied from the
- * engine's own exported catalog (`rulesEngine/src/test/java/engine/catalog/catalog.golden.json`,
- * Scouting Party, id 20), not invented.
+ * minimal-but-structurally-complete catalog built the same way `sc-console`'s
+ * `resolutionEditor.test.ts` builds its own — never imported, which would cross
+ * `importBoundary.test.ts`'s "never import a core test file" rule).
  */
 import { describe, expect, it } from 'vitest'
 import { CatalogIndex } from 'sc-console/core'
@@ -19,7 +12,11 @@ import type { CatalogJson, EventCardDefJson, EventCardEffectJson } from 'sc-cons
 import { uiEventCardId } from './projection/projectCatalog'
 import { grantedUnitOffers } from './grantedUnits'
 
-function eventCardDef(id: number, effects: EventCardEffectJson[], printedName = 'Test Card'): EventCardDefJson {
+function eventCardDef(
+  id: number,
+  effects: EventCardEffectJson[],
+  printedName = 'Test Card',
+): EventCardDefJson {
   return {
     id,
     printedName,
@@ -70,7 +67,14 @@ const SCOUTING_PARTY: EventCardEffectJson = {
 /** A two-unit branch — Reinforcements' own shape, and the reason `units` is a LIST. */
 const REINFORCEMENTS: EventCardEffectJson = {
   kind: 'GainUnits' as EventCardEffectJson['kind'],
-  options: [{ units: [{ unit: 'terran_marine', count: 1 }, { unit: 'terran_siege_tank', count: 1 }] }],
+  options: [
+    {
+      units: [
+        { unit: 'terran_marine', count: 1 },
+        { unit: 'terran_siege_tank', count: 1 },
+      ],
+    },
+  ],
 }
 
 /** Invasion Preparation's shape: the unit branch hangs off `unitOptions`, not `options`, and the
@@ -81,10 +85,8 @@ const INVASION_PREPARATION: EventCardEffectJson = {
   transportRouteCount: 2,
 }
 
-// [M3↔M7 merge] The `wireEventCardIdOf` block that used to sit here is gone: M3 landed the same
-// inverse as `projectCatalog.wireEventCardId`, beside its own forward mapping, and `projectCatalog
-// .test.ts` already pins its round trip. `grantedUnitOffers` now calls that one; the degrade for a
-// non-event-card ui `CardId` is still asserted below, where it is this module's own behaviour.
+// `grantedUnitOffers` now calls that one; the degrade for a non-event-card ui `CardId` is still
+// asserted below, where it is this module's own behaviour.
 
 describe('grantedUnitOffers (iteration 11 M7 — Q2: a real label and real unit ids, never a guess)', () => {
   const catalog = makeCatalog([eventCardDef(20, [SCOUTING_PARTY], 'Scouting Party')])
@@ -143,7 +145,9 @@ describe('grantedUnitOffers (iteration 11 M7 — Q2: a real label and real unit 
 
   it('with a card the catalog does not know: the same honest positional fallback', () => {
     const offers = grantedUnitOffers(uiEventCardId(999), [0], catalog, undefined)
-    expect(offers).toEqual([{ cardId: uiEventCardId(999), optionIndex: 0, label: 'Option 1', units: [] }])
+    expect(offers).toEqual([
+      { cardId: uiEventCardId(999), optionIndex: 0, label: 'Option 1', units: [] },
+    ])
   })
 
   it('for a ui CardId outside the event-card namespace: still an offer, still no invented content', () => {

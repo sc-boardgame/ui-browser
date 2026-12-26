@@ -1,27 +1,11 @@
 /**
- * DoMenu — the "do ▸ open command menu" affordance and the legal-command drill-down (hookup
- * Phase 2, Stream D — 04 §4.1), the React re-expression of the terminal's `doMenu.ts`. It is
- * SELF-CONTAINED: it reads `useConsole()` + narrow `useConsoleStore` selectors + its own local
- * state and needs no props, so the orchestrator can drop `<DoMenu/>` straight into the slot Stream
- * C leaves in ConsolePanel.tsx.
+ * DoMenu — the "do ▸ open command menu" affordance and the legal-command drill-down, the React
+ * re-expression of the terminal's `doMenu.ts`.
  *
- * On open it fetches `session.legalCommands()` (empty ⇒ a "Nothing to do — waiting for …" line),
- * builds the lazy `buildMenuTree`, derives a presentation-only context banner from the view's top
- * frame, and renders the current level as a clickable list. Navigation (`menuReducer`) is UI-local
- * — never added to consoleStore. Groups push (calling `children()` lazily); plain leaves go to the
- * confirm screen; a collapsed-count leaf opens its editor first. Whenever `consoleStore.lastSeq`
- * advances past the seq the tree was built at (another seat acted), the menu re-fetches + rebuilds,
- * preserving the path where the same nodes still exist (else resetting toward the root with a notice).
- *
- * hookup Phase 3, M4 (doc 04 §4.1): ALSO consumes `consoleStore.pendingConfirm` — the map's
- * confirm/editor handoff mailbox. When it's set, this renders `ConfirmSend` for that command via
- * the SAME `screen.kind === 'confirm'` state a menu-selected leaf uses — not a fork of it. A
- * `source` tag on that screen variant only decides where a RESOLVED confirm returns to: back into
- * the navigated menu for a `'menu'`-sourced leaf, or to the idle button for a `'mailbox'`-sourced
- * one (clearing the mailbox either way — on send success AND on back/cancel/rejection). A
- * payment-bearing mailbox command (e.g. `BuildUnit`) opens `PaymentEditor` on Edit exactly like a
- * plain (non-collapsed) menu leaf would — `autoEdit: false`, since the server already supplied a
- * canonical payment (this isn't a collapsed combinatorial count to pre-select from).
+ * On open it fetches `session.legalCommands` (empty ⇒ a "Nothing to do — waiting for …" line),
+ * builds the lazy `buildMenuTree`, derives a presentation-only context banner from the view's
+ * top frame, and renders the current level as a clickable list. Navigation (`menuReducer`) is
+ * UI-local — never added to consoleStore.
  */
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { buildMenuTree } from 'sc-console/core'
@@ -46,20 +30,30 @@ const NAV_HINT = '(menu navigation is local — nothing reaches the game until y
 type Screen =
   | { kind: 'button' }
   | { kind: 'loading' }
-  /** `seq` (B4a, doc .../iteration5/07): the seq this "Nothing to do" screen was produced at —
-   *  `shouldAutoRefresh` compares it against `consoleStore.lastSeq` so the staleness effect can
-   *  react on THIS screen too (re-opening from the root when the game moves on) without
-   *  re-firing on every subsequent event once it's already caught up. */
+  /**
+   * `seq`: the seq this "Nothing to do" screen was produced at — `shouldAutoRefresh` compares it
+   * against `consoleStore.lastSeq` so the staleness effect can react on THIS screen too
+   * (re-opening from the root when the game moves on) without re-firing on every subsequent
+   * event once it's already caught up.
+   */
   | { kind: 'empty'; message: string; seq: number | undefined }
   | { kind: 'menu' }
-  /** `source` (M4, doc 04 §4.1): 'menu' for a node picked from this component's own drill-down
-   *  (resolves back to 'menu'); 'mailbox' for a command handed in via `consoleStore.pendingConfirm`
-   *  (resolves back to the idle 'button' screen, clearing the mailbox). */
+  /**
+   * `source`: 'menu' for a node picked from this component's own drill-down (resolves back to
+   * 'menu'); 'mailbox' for a command handed in via `consoleStore.pendingConfirm` (resolves back
+   * to the idle 'button' screen, clearing the mailbox).
+   */
   | { kind: 'confirm'; command: Command; autoEdit: boolean; source: 'menu' | 'mailbox' }
 
 type BuildResult =
   | { empty: string; seq: number | undefined }
-  | { root: MenuNode[]; view: PlayerView; banner: string; seq: number | undefined; legal: Command[] }
+  | {
+      root: MenuNode[]
+      view: PlayerView
+      banner: string
+      seq: number | undefined
+      legal: Command[]
+    }
 
 export function DoMenu() {
   const { session } = useConsole()
@@ -73,9 +67,6 @@ export function DoMenu() {
   const [menuView, setMenuView] = useState<PlayerView | undefined>(undefined)
   const [banner, setBanner] = useState('')
   const [notice, setNotice] = useState<string[]>([])
-  // iteration 5 (doc 05 §4.1): the raw `legal-commands` list this menu was built from, threaded
-  // through to `ConfirmSend`/`ResolutionEditor` as `EditorProps.candidates` — see that module's
-  // header comment for why this (not a `MenuNode.collapsedCommands` extension) is the plumbing.
   const [legalCommands, setLegalCommands] = useState<Command[]>([])
   const prevSeatRef = useRef(activeSeat)
 
@@ -92,10 +83,6 @@ export function DoMenu() {
     const root = buildMenuTree(legal, {
       catalog: session.catalog,
       routes: view.state.routes.map((r) => r.value),
-      // Without this, a unit offered as a Mobilize/skirmish/etc. choice loses its `a<N>` area
-      // suffix (`unitLabel` in sc-console's labels.ts reads the unit's CURRENT area off
-      // `ctx.view.state.units` — never `destAreaIndex`, which is where it's going) — see
-      // docs/agents/tasks/iteration5/label-verification.md.
       view,
     })
     return { root, view, banner: contextBanner(view, session.catalog), seq: session.lastSeq, legal }
@@ -120,10 +107,7 @@ export function DoMenu() {
     }
   }
 
-  /** Reset-to-root rebuild (the `[refresh]` control, and — B4b, doc .../iteration5/07 — the
-   *  after-send path for a menu-sourced command). Returns whether it succeeded, so a caller that
-   *  needs a guaranteed-fresh tree (unlike the manual `[refresh]` button, which is content to
-   *  leave the old one in place on a transient failure) can fall back to `openMenu()`. */
+  /** Reset-to-root rebuild. */
   async function refreshMenu(): Promise<boolean> {
     try {
       const r = await fetchAndBuild()
@@ -164,11 +148,9 @@ export function DoMenu() {
     }
   }
 
-  // Event-driven auto-refresh (B4a, doc .../iteration5/07): react whenever the stream has
-  // advanced past the screen we're showing. 'menu' rebuilds in place (preserving the drilled-down
-  // path); 'empty' — the "Nothing to do" screen, which used to ignore every event — re-opens from
-  // the root instead (there's no path to preserve). Every other screen ('button'/'loading'/
-  // 'confirm') is excluded on purpose; see `shouldAutoRefresh`'s own header for why.
+  // Event-driven auto-refresh: react whenever the stream has advanced past the screen we're
+  // showing. Every other screen ('button'/'loading'/ 'confirm') is excluded on purpose; see
+  // `shouldAutoRefresh`'s own header for why.
   const builtAtSeq = screen.kind === 'empty' ? screen.seq : menuState.builtAtSeq
   useEffect(() => {
     if (!shouldAutoRefresh(screen.kind, lastSeq, builtAtSeq)) return
@@ -193,14 +175,8 @@ export function DoMenu() {
     // eslint-disable-next-line
   }, [activeSeat])
 
-  // hookup Phase 3, M4 (doc 04 §4.1): the confirm/editor handoff mailbox. When a map gesture (or
-  // the chooser's "open in console") sets `pendingConfirm`, jump straight to the confirm screen
-  // for it — pre-empting whatever this component was otherwise showing (an in-progress manual
-  // drill-down included; the mailbox is a one-shot imperative channel that always wins, per doc
-  // 04 §4.1 — an accepted, documented simplification for this milestone). Best-effort fetch a
-  // fresh view for the editor/cost hints (`PaymentEditor`'s worker-availability + tally); a
-  // failure just leaves `menuView` as whatever it was (possibly `undefined`), which `ConfirmSend`/
-  // `PaymentEditor` already degrade gracefully for.
+  // When a map gesture (or the chooser's "open in console") sets `pendingConfirm`, jump straight
+  // to the confirm screen for it — pre-empting whatever this component was otherwise showing.
   useEffect(() => {
     if (!pendingConfirm) return
     setNotice([])
@@ -226,7 +202,12 @@ export function DoMenu() {
       return
     }
     setNotice([])
-    setScreen({ kind: 'confirm', command: node.command, autoEdit: leafOpensEditor(node), source: 'menu' })
+    setScreen({
+      kind: 'confirm',
+      command: node.command,
+      autoEdit: leafOpensEditor(node),
+      source: 'menu',
+    })
   }
 
   function backOrClose() {
@@ -277,15 +258,10 @@ export function DoMenu() {
 
   if (screen.kind === 'confirm') {
     const { source } = screen
-    // M4: a mailbox-sourced confirm clears the mailbox and returns to the idle 'button' screen
-    // (there may be no navigated menu tree behind it at all) rather than 'menu' — cleared on EVERY
-    // resolution path (send success, Back, and a rejection routed to `onBack` by `ConfirmSend`;
-    // NOT on a `reject-editable` retry loop, which `ConfirmSend` keeps internal to itself and never
-    // calls `onBack` for — see its own header comment). The 'button' screen renders no notice
-    // slot, so a mailbox-sourced sticky (only reachable via a genuine transport error — a
-    // rejection on an editable command like `BuildUnit` always loops as `reject-editable` instead)
-    // goes to `consoleStore.notices` (the Log tab) instead of `setNotice`, so it's never silently
-    // dropped. A menu-sourced confirm is completely unchanged from before M4.
+    // The 'button' screen renders no notice slot, so a mailbox-sourced sticky (only reachable
+    // via a genuine transport error — a rejection on an editable command like `BuildUnit` always
+    // loops as `reject-editable` instead) goes to `consoleStore.notices` (the Log tab) instead
+    // of `setNotice`, so it's never silently dropped.
     return (
       <ConfirmSend
         command={screen.command}
@@ -298,13 +274,10 @@ export function DoMenu() {
             setScreen({ kind: 'button' })
             return
           }
-          // B4b (doc .../iteration5/07): after YOUR OWN accepted command, reset to the root —
-          // not `setScreen({kind:'menu'})`, which left the tree on whatever sub-level you'd
-          // drilled into (the subsequent `lastSeq` staleness effect then only path-preserving
+          // B4b: after YOUR OWN accepted command, reset to the root — not
+          // `setScreen({kind:'menu'})`, which left the tree on whatever sub-level you'd drilled
+          // into (the subsequent `lastSeq` staleness effect then only path-preserving
           // `rebuild`s, which is correct for SOMEONE ELSE's action but wrong for your own).
-          // `refreshMenu` is the same reset-to-root `{type:'open'}` path the `[refresh]` button
-          // uses; on its failure (which swallows errors and would otherwise leave the
-          // definitely-stale old tree in place) fall back to `openMenu()` instead.
           void (async () => {
             const ok = await refreshMenu()
             if (!ok) await openMenu()
@@ -334,7 +307,8 @@ export function DoMenu() {
       {notice.length > 0 && <div className="dm-notice">{notice.join('\n')}</div>}
       {menuState.pathTruncated && (
         <div className="dm-notice">
-          (some options changed while you were navigating — returned to the nearest still-valid level)
+          (some options changed while you were navigating — returned to the nearest still-valid
+          level)
         </div>
       )}
       <ul className="dm-list">

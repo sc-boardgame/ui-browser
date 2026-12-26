@@ -1,18 +1,16 @@
 /**
- * Pure grouping/stacking layout helper for the resource-card panel (Iteration 2, docs
- * .../iteration2/04-resources-and-faction-ui.md §2). `groupResources` partitions the
- * local player's resource cards into one row per planet, each row holding a crystal
- * column (left, under `catalog.resourceHeaders.crystal`) and a gas column (right,
- * under `...gas`) per §2.1-2.2. `stackOffset` computes the vertical offset for
- * same-planet same-type multiples, which overlap so only the top resource-field strip
- * of a covered card shows (§2.2/§2.4).
- *
- * Row order is first-appearance order of `planetId` in the input `cards` array —
- * deterministic given a fixed fixture ordering, and the fixture already lists cards
- * planet-by-planet (bhekarro, vyctorv, tarsonis; see 01 §5.2), so this naturally
- * matches the acceptance-list order without needing a second planet-ordering source.
+ * Pure grouping/stacking layout helper for the resource-card panel. `groupResources` partitions
+ * the local player's resource cards into one row per planet, each row holding a crystal column
+ * (left, under `catalog.resourceHeaders.crystal`) and a gas column (right, under `...gas`) per
+ * §2.1-2.2. `stackOffset` computes the vertical offset for same-planet same-type multiples,
+ * which overlap so only the top resource-field strip of a covered card shows.
  */
-import type { PlanetId, ResourceCardState, ResourceDepletionState, ResourceType } from '../../engine/types'
+import type {
+  PlanetId,
+  ResourceCardState,
+  ResourceDepletionState,
+  ResourceType,
+} from '../../engine/types'
 
 export interface ResourceColumn {
   type: ResourceType
@@ -63,52 +61,41 @@ export function stackOffset(index: number, stripHeightPx: number): number {
   return index * stripHeightPx
 }
 
-/** On-screen display width of a resource card (px). Resource cards are explicitly
- *  small (docs §1) and exempt from Iteration 2's playfield card-width bump — see
- *  src/hud/common/cardSizes.ts's header comment. */
+/** On-screen display width of a resource card (px). */
 export const RESOURCE_CARD_WIDTH_PX = 56
 
-/** Detail-view card width (px) — the size `ResourceModal`'s `DetailCard`/`HeaderCard`/
- *  `DetailColumn` actually render at (docs .../iteration3/03 §4.2). Distinct from
- *  `RESOURCE_CARD_WIDTH_PX` above, which is the COMPACT summary panel's (much smaller) card
- *  width; the detail modal is "in detail" and deliberately larger.
- *
- *  [Iteration 6, Stream J2, doc .../iteration6/12-inventory-overlay.md §2.1] Moved here from
- *  `ResourceModal.tsx` (where it used to be a private, unexported constant) so it has exactly
- *  ONE source of truth: `ResourceModal.tsx` still renders at this width, and
- *  `hud/build/buildLayout.ts`'s `RESOURCE_BUILD_PLACEMENT` now derives the Resources modal's own
- *  outer WIDTH from it too (two of these columns side by side, doc 12 §2.1's "set the width from
- *  the two columns plus gaps rather than a guessed vw") — a duplicated literal here would let the
- *  two silently drift apart. */
+/**
+ * Detail-view card width (px) — the size `ResourceModal`'s `DetailCard`/`HeaderCard`/
+ * `DetailColumn` actually render at. Distinct from `RESOURCE_CARD_WIDTH_PX` above, which is the
+ * COMPACT summary panel's (much smaller) card width; the detail modal is "in detail" and
+ * deliberately larger.
+ */
 export const DETAIL_CARD_WIDTH_PX = 116
 
-/** Measured header pixel dimensions (docs .../iteration2/01 §4.6,
- *  scripts/assetDimensions.test.ts) — the two types differ (crystal 592x208, gas
- *  592x223), so the resource-field strip height must be derived per type from the
- *  actual asset, never a single hard-coded literal. */
+/**
+ * Measured header pixel dimensions — the two types differ (crystal 592x208, gas 592x223), so the
+ * resource-field strip height must be derived per type from the actual asset, never a single
+ * hard-coded literal.
+ */
 const HEADER_PX: Record<ResourceType, { width: number; height: number }> = {
   crystal: { width: 592, height: 208 },
   gas: { width: 592, height: 223 },
 }
 
-/** Resource-field strip height (px) at RESOURCE_CARD_WIDTH_PX, per type — derived from
- *  the measured header aspect: stripHeightPx = renderedCardWidth / headerAspect =
- *  renderedCardWidth * (headerHeight / headerWidth). Centralized here (rather than a
- *  scattered pixel literal) so a covered same-type card shows only its resource-field
- *  strip (docs §2.4), and so the standalone default headers render at the strip's own
- *  native aspect when displayed at the same card width. */
+/**
+ * Resource-field strip height (px) at RESOURCE_CARD_WIDTH_PX, per type — derived from the
+ * measured header aspect: stripHeightPx = renderedCardWidth / headerAspect = renderedCardWidth
+ * *.
+ */
 export const STRIP_HEIGHT_PX: Record<ResourceType, number> = {
   crystal: RESOURCE_CARD_WIDTH_PX * (HEADER_PX.crystal.height / HEADER_PX.crystal.width),
   gas: RESOURCE_CARD_WIDTH_PX * (HEADER_PX.gas.height / HEADER_PX.gas.width),
 }
 
-// ---------------------------------------------------------------------------
-// Compact summary-panel field geometry (Iteration 3, 03 §3). Pure helpers used by
-// ResourceSummaryPanel — every number/overlay position is DERIVED from a MEASURED asset
-// aspect (asserted in scripts/assetDimensions.test.ts), never an inline pixel literal, the
-// same way STRIP_HEIGHT_PX is above. `groupResources`/`stackOffset` above are now used only
-// inside the resource MODAL's detail view (ResourceModal), not the compact panel.
-// ---------------------------------------------------------------------------
+// Compact summary-panel field geometry. Pure helpers used by ResourceSummaryPanel — every
+// number/overlay position is DERIVED from a MEASURED asset aspect (asserted in
+// scripts/assetDimensions.test.ts), never an inline pixel literal, the same way STRIP_HEIGHT_PX
+// is above.
 
 /** Measured blank crystal/gas card dimensions (resources/{crystal,gas}-blank.png). Same
  *  widths, DIFFERENT heights (208 vs 223) — the per-type field aspect must be derived. */
@@ -132,28 +119,27 @@ export const RESOURCE_FIELD_ANCHORS = {
   value: 0.78, // right: the resource value number
 }
 
-// ---------------------------------------------------------------------------
-// Depletion indicators (sc-boardgame/ui-browser#9) — until this fix, depletion was communicated
-// ONLY implicitly, by which jpg `resourceArtManifest.ts` picked (the `_depleted` variant, baked-in
-// banner). Shared by both the compact summary panel (one badge per type, reduced from however
-// many cards of that type exist) and the resource detail modal (one badge per card, exact state).
-// ---------------------------------------------------------------------------
+// Shared by both the compact summary panel (one badge per type, reduced from however many cards
+// of that type exist) and the resource detail modal (one badge per card, exact state).
 
-/** Severity ranking used to reduce several same-type cards down to the single worst state the
- *  compact panel has room to show — `'NONE' < 'PARTIALLY_DEPLETED' < 'FULLY_DEPLETED'`. */
+/**
+ * Severity ranking used to reduce several same-type cards down to the single worst state the
+ * compact panel has room to show — `'NONE' < 'PARTIALLY_DEPLETED' < 'FULLY_DEPLETED'`.
+ */
 const DEPLETION_SEVERITY: Record<ResourceDepletionState, number> = {
   NONE: 0,
   PARTIALLY_DEPLETED: 1,
   FULLY_DEPLETED: 2,
 }
 
-/** The worst depletion state among the local player's own (non-`isDefault`, i.e. real per-planet)
- *  cards of `type` — `'NONE'` when there are none or none are depleted. A permanent resource
- *  (`isDefault: true`) never depletes (RES-BG-060) so it's excluded regardless of `type`, matching
- *  `classifyStaging`'s own "isDefault stands in for permanent" convention
- *  (`live/paymentClassification.ts`). Used by `ResourceSummaryPanel`, which aggregates by type and
- *  has no room to show every card's own state individually. */
-export function worstDepletionOfType(cards: readonly ResourceCardState[], type: ResourceType): ResourceDepletionState {
+/**
+ * The worst depletion state among the local player's own (non-`isDefault`, i.e. real per-planet)
+ * cards of `type` — `'NONE'` when there are none or none are depleted.
+ */
+export function worstDepletionOfType(
+  cards: readonly ResourceCardState[],
+  type: ResourceType,
+): ResourceDepletionState {
   let worst: ResourceDepletionState = 'NONE'
   for (const c of cards) {
     if (c.isDefault || c.type !== type) continue

@@ -1,39 +1,12 @@
 // @vitest-environment jsdom
 /**
- * CombatDragGhost.test.tsx — milestone D.3 (doc 04 §2/§4, doc 07 §3's acceptance list), extended by
- * **K.3** (wave 2, doc 10 §2.10) for the card-drag half and by **B.3** (iteration 9, doc 01 §C.3)
- * for the live gate.
+ * CombatDragGhost.test.tsx — milestone D.3, extended by **K.3** for the card-drag half and by
+ * **B.3** for the live gate.
  *
- * `@react-three/fiber` is mocked the way `CombatCameraRig.test.tsx` established: `useFrame` CAPTURES
- * the callback so the test can invoke it on demand, and `useThree` resolves a selector against a
- * fixed fake `{ size, gl }` — not the no-op `useFrame: () => {}` mock other tests use, which can't
- * prove anything about what the callback DOES.
- *
- * `scene/map/tokens/UnitModel` is mocked at the module boundary (the `CombatUnitSlots.test.tsx`
- * technique) so the real per-unit `modelUrl`/`color`/`scale` resolution is directly assertable.
- * `hud/common/CardMarker` is deliberately NOT mocked — the card-ghost tests mount the REAL component
- * (`CombatCardSlots.test.tsx`'s own established pattern) and inspect the resulting `<group>`/`<mesh>`/
- * `<planeGeometry>` DOM structure directly, which is what lets the H8 regression (a re-derived
- * rotation, or `rotationY` passed straight through) actually fail a test rather than passing by luck.
- *
- * Per the milestone brief: no partial `vi.mock` of `combatSceneLayout`/`combatDrop`/`combatPan`/
- * `combatModel`/`combatCardGeometry` — every table, candidate list, ground point and rotation below
- * comes from the REAL modules, so a frame's resulting `hoveredSlotId` (or a rendered rotation) is
- * checked against what those real functions actually compute, never a hand-typed literal.
- *
- * **B.3 adds one more mock, of `../../live/liveGestures`, via the `importOriginal` spread pattern**
- * (`BattleAreaMarker.test.tsx`'s own technique) — every export stays real EXCEPT
- * `combatAcceptsUnitDrop`, which is wrapped `vi.fn(actual.combatAcceptsUnitDrop)`: a SPY that still
- * *delegates to the real implementation*, never a faked return value. This is not the "partial
- * mock" the paragraph above forbids (which is about faking geometry/legality so a test can't prove
- * wiring) — it changes no computed output at all, it only lets a test observe WHICH function
- * object the per-frame hit test actually invoked as `gate`. Because `vi.mock` replaces the module
- * for every importer in this test run, the component's own `import { combatAcceptsUnitDrop } from
- * '../../live/liveGestures'` resolves to this exact same spy, so `vi.mocked(combatAcceptsUnitDrop)`
- * below is a direct window onto what the component's `useFrame` closure passed to
- * `candidateSlotsFor` — the referential-identity half of the highlight invariant (this file's own
- * header, "The highlight invariant") that a purely behavioral test cannot distinguish from two
- * separately-implemented, coincidentally-agreeing gates.
+ * `@react-three/fiber` is mocked the way `CombatCameraRig.test.tsx` established: `useFrame`
+ * CAPTURES the callback so the test can invoke it on demand, and `useThree` resolves a selector
+ * against a fixed fake `{ size, gl }` — not the no-op `useFrame: => {}` mock other tests use,
+ * which can't prove anything about what the callback DOES.
  */
 import { useState } from 'react'
 import { act } from 'react'
@@ -48,7 +21,9 @@ interface FakeSize {
   height: number
 }
 interface FakeGl {
-  domElement: { getBoundingClientRect: () => { left: number; top: number; width: number; height: number } }
+  domElement: {
+    getBoundingClientRect: () => { left: number; top: number; width: number; height: number }
+  }
 }
 let capturedFrameCallback: (() => void) | null = null
 let fakeSize: FakeSize = { width: 800, height: 450 }
@@ -77,7 +52,6 @@ vi.mock('../../scene/map/tokens/UnitModel', () => ({
   },
 }))
 
-// [Iteration 9, B.3] See this file's header for why this is a delegating SPY, not a partial mock.
 vi.mock('../../live/liveGestures', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../live/liveGestures')>()
   return { ...actual, combatAcceptsUnitDrop: vi.fn(actual.combatAcceptsUnitDrop) }
@@ -219,7 +193,9 @@ beforeEach(() => {
   capturedFrameCallback = null
   capturedModels = []
   fakeSize = { width: 800, height: 450 }
-  fakeGl = { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 450 }) } }
+  fakeGl = {
+    domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 450 }) },
+  }
   useCombatStore.setState(EMPTY_COMBAT_STATE)
   useCombatDragStore.setState({ dragging: false, payload: null, hoveredSlotId: null })
   setCombatPanLimit(0)
@@ -257,7 +233,7 @@ describe('CombatDragGhost — nothing renders when no drag is running', () => {
 })
 
 describe('CombatDragGhost — the dragged unit is represented at all times during a drag (H4 reuse)', () => {
-  it('renders the real UnitModel, resolved through unitModelFor from the STORE unit\'s own race, with the payload\'s own colour', () => {
+  it("renders the real UnitModel, resolved through unitModelFor from the STORE unit's own race, with the payload's own colour", () => {
     useCombatStore.setState(battleWithOneRow())
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
     mount()
@@ -271,9 +247,9 @@ describe('CombatDragGhost — the dragged unit is represented at all times durin
   it('never throws even if the dragged unit id has gone dangling (defensive race fallback)', () => {
     // The battle itself stays internally consistent (V_SUPPORT is still a real row supporter, so
     // `supportersBySide` — called by this component's own layout derivation — never throws); the
-    // PAYLOAD instead references a unit id absent from `units` entirely, which is the actual shape
-    // of "dangling id" this component defends against: `combat.units[payload.unitId]` resolving to
-    // `undefined` for the RACE lookup.
+    // PAYLOAD instead references a unit id absent from `units` entirely, which is the actual
+    // shape of "dangling id" this component defends against: `combat.units[payload.unitId]`
+    // resolving to `undefined` for the RACE lookup.
     useCombatStore.setState(battleWithOneRow())
     const danglingPayload: CombatDragPayload = {
       kind: 'combatUnit',
@@ -299,7 +275,6 @@ describe('CombatDragGhost — the dragged CARD is represented at all times durin
     // No UNIT model at all for a card drag.
     expect(capturedModels.length).toBe(0)
 
-    // Two nested <group>s: this file's own H8 wrapper (outer), CardMarker's own (inner).
     const groups = Array.from(container.querySelectorAll('group'))
     expect(groups.length).toBe(2)
     const [, inner] = groups
@@ -308,14 +283,14 @@ describe('CombatDragGhost — the dragged CARD is represented at all times durin
     expect(container.querySelector('planegeometry')).not.toBeNull()
     expect(floats(container.querySelector('planegeometry')!.getAttribute('args'))[0]).toBe(CARD_W)
 
-    // `CardMarker` itself receives NEITHER `position` NOR `rotationY` from this file — its own inner
-    // group has no `position` attribute at all and its `rotation` is the fixed `[-Math.PI/2, 0, 0]`
-    // (H8's own regression guard, mirrored from `CombatCardSlots.test.tsx`).
+    // `CardMarker` itself receives NEITHER `position` NOR `rotationY` from this file — its own
+    // inner group has no `position` attribute at all and its `rotation` is the fixed
+    // `[-Math.PI/2, 0, 0]`.
     expect(inner.getAttribute('position')).toBeNull()
     expect(floats(inner.getAttribute('rotation'))).toEqual([-Math.PI / 2, 0, 0])
   })
 
-  it('the outer wrapper\'s in-plane rotation is EXACTLY cardSpin(acting side) — reused, not re-derived (H8)', () => {
+  it("the outer wrapper's in-plane rotation is EXACTLY cardSpin(acting side) — reused, not re-derived (H8)", () => {
     const s = battleForCardPlacement()
     useCombatStore.setState(s)
     useCombatDragStore.setState({ dragging: true, payload: CARD_PAYLOAD, hoveredSlotId: null })
@@ -341,7 +316,7 @@ describe('CombatDragGhost — the dragged CARD is represented at all times durin
   })
 })
 
-describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)', () => {
+describe("CombatDragGhost — the per-frame hit test (doc 04 §4, D.1's header)", () => {
   it('a pointer at screen-CENTRE grounds to exactly (panX, 0, COMBAT_AIM_Z) — set panX onto a real candidate and the frame reports it hovered', () => {
     const s = battleWithOneRow()
     useCombatStore.setState(s)
@@ -377,7 +352,11 @@ describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)
   })
 
   it('normalizes the pointer against the CANVAS RECT, not raw window coordinates (a non-zero rect offset)', () => {
-    fakeGl = { domElement: { getBoundingClientRect: () => ({ left: 100, top: 50, width: 800, height: 450 }) } }
+    fakeGl = {
+      domElement: {
+        getBoundingClientRect: () => ({ left: 100, top: 50, width: 800, height: 450 }),
+      },
+    }
     const s = battleWithOneRow()
     useCombatStore.setState(s)
     useCombatDragStore.setState({ dragging: true, payload: PAYLOAD, hoveredSlotId: null })
@@ -416,7 +395,7 @@ describe('CombatDragGhost — the per-frame hit test (doc 04 §4, D.1\'s header)
     expect(useCombatDragStore.getState().hoveredSlotId).toBe(expected?.id ?? null)
   })
 
-  it('a CARD drag hit-tests against PLACE_COMBAT_CARDS candidates (the acting side\'s card slots), same mechanism', () => {
+  it("a CARD drag hit-tests against PLACE_COMBAT_CARDS candidates (the acting side's card slots), same mechanism", () => {
     const s = battleForCardPlacement()
     useCombatStore.setState(s)
     useCombatDragStore.setState({ dragging: true, payload: CARD_PAYLOAD, hoveredSlotId: null })
@@ -465,7 +444,13 @@ describe('CombatDragGhost — no setState in useFrame (hookup guide §1.8)', () 
     // Sweep panX so hoveredSlotId flips real-id -> null -> real-id -> null across frames — the exact
     // case that would re-render if `setHoveredSlotId` weren't a no-op-when-unchanged guard AND if
     // this component read `hoveredSlotId` back (it doesn't; it only writes it).
-    for (const panX of [candidate.position[0], 0, candidate.position[0], candidate.position[0], 0]) {
+    for (const panX of [
+      candidate.position[0],
+      0,
+      candidate.position[0],
+      candidate.position[0],
+      0,
+    ]) {
       setCombatPanX(panX)
       setCombatPointer(400, 225)
       act(() => capturedFrameCallback!())
@@ -475,8 +460,7 @@ describe('CombatDragGhost — no setState in useFrame (hookup guide §1.8)', () 
   })
 })
 
-// ── Iteration 9, milestone B.3 — the live gate, and the highlight invariant (doc 01 §C.3, hookup
-// guide §5.2) — APPEND-ONLY section, own fixtures, nothing above this line touched. ─────────────
+// ── the live gate, and the highlight invariant ──
 
 const B3_SEAT = 'p1'
 /** The wire `UnitId` `combatWireUnit('v-support')` resolves to once `index.battle` carries the
@@ -536,7 +520,9 @@ describe('CombatDragGhost — B.3, the live gate is combatAcceptsUnitDrop (doc 0
     // Sanity: MOCK mode's own gate finds a real candidate here (the existing suite already proves
     // this exact geometry works under `canDropUnitOn`) — so a null result below can only be the
     // live gate refusing it, never "there was nothing there anyway".
-    const mockCandidate = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
+    const mockCandidate = candidateSlotsFor(PAYLOAD, table, s, (u, s2) =>
+      canDropUnitOn(s, u, s2),
+    )[0]
     expect(mockCandidate).toBeDefined()
 
     setCombatPanLimit(10)
@@ -557,7 +543,9 @@ describe('CombatDragGhost — B.3, the live gate is combatAcceptsUnitDrop (doc 0
     mount()
 
     const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [1], opponent: [0] } }, ROOMY)
-    const mockCandidate = candidateSlotsFor(PAYLOAD, table, s, (u, s2) => canDropUnitOn(s, u, s2))[0]
+    const mockCandidate = candidateSlotsFor(PAYLOAD, table, s, (u, s2) =>
+      canDropUnitOn(s, u, s2),
+    )[0]
 
     setCombatPanLimit(10)
     setCombatPanX(mockCandidate.position[0])

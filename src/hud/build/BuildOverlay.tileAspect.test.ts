@@ -1,5 +1,7 @@
-/** Inventory tiles once looked "stretched vertically and thin horizontally" on phones: the columns
- *  shrank with the UI scale and the art did not. Columns now also have a readable minimum width. */
+/**
+ * Inventory tiles once looked "stretched vertically and thin horizontally" on phones: the
+ * columns shrank with the UI scale and the art did not.
+ */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { computeUiScale, scaledPx } from '../../state/uiScale'
@@ -17,7 +19,9 @@ const VIEWPORTS = [
 ] as const
 
 function track(selector: string) {
-  const m = /minmax\(max\((\d+)px, calc\((\d+)px \* var\(--ui-scale\)\)\), 1fr\)/.exec(cssRule(css, selector))
+  const m = /minmax\(max\((\d+)px, calc\((\d+)px \* var\(--ui-scale\)\)\), 1fr\)/.exec(
+    cssRule(css, selector),
+  )
   if (!m) throw new Error(`${selector}: no scaled track with a minimum`)
   return (scale: number) => Math.max(Number(m[1]), Number(m[2]) * scale)
 }
@@ -31,7 +35,11 @@ function artHeight(selector: string) {
 describe('Inventory tiles keep a wide shape at every size', () => {
   it.each([
     ['unit', '.build-modal__unit-grid', '.build-model-tile__canvas'],
-    ['building', '.build-modal__unit-grid--buildings', '.build-model-tile--building .build-model-tile__canvas'],
+    [
+      'building',
+      '.build-modal__unit-grid--buildings',
+      '.build-model-tile--building .build-model-tile__canvas',
+    ],
   ])('%s art is wider than tall', (_name, grid, art) => {
     for (const [w, h] of VIEWPORTS) {
       const scale = computeUiScale(w, h)

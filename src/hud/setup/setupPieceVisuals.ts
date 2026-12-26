@@ -4,14 +4,6 @@
  * resolves it for the build modals (`players.find(localPlayerId)` → `leaderSlugFromHeroArt` →
  * `RACE_BY_SLUG`/`factionColorFromHeroArt`), rather than a second derivation that could disagree
  * with the build surface about which leader the local player is.
- *
- * Its own module (not `setupStagingModels.tsx`) so that file exports components only — the
- * Fast-Refresh convention `hud/build/buildModels.tsx`'s header records and `.oxlintrc.json`'s
- * `react/only-export-components` enforces.
- *
- * Every field has a defined fallback (`leaderSlugFromHeroArt`'s own default slug) — a viewer with
- * no resolved hero art still gets a real leader's assets rather than a blank tile, which is the
- * same degrade the build overlay has always had.
  */
 import type { Race } from '../../engine/types'
 import { factionColorFromHeroArt, leaderSlugFromHeroArt, RACE_BY_SLUG } from '../../state/factions'

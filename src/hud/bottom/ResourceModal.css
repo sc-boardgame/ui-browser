@@ -17,12 +17,10 @@
   color: var(--text);
 }
 
-/* --- sticky head: title, worker pool, hints, drop error ---
-   Pinned to the top of the modal's scroll area (`.hud-modal__content`, which has no padding of
-   its own, so `top: 0` is flush) while the resource cards scroll beneath it: on a phone with many
-   cards the pool would otherwise scroll away from the lower cards it has to be dragged onto.
-   Opaque, and above the stacked cards' own z-indexes. Cards hidden under it are not drop targets
-   (ResourceModal.tsx's `CardBandContext`). */
+/* sticky head: title, worker pool, hints, drop error --- Pinned to the top of the modal's scroll
+   area (`.hud-modal__content`, which has no padding of its own, so `top: 0` is flush) while the
+   resource cards scroll beneath it: on a phone with many cards the pool would otherwise scroll
+   away from the lower cards it has to be dragged onto. */
 .resource-modal__head {
   position: sticky;
   top: 0;
@@ -254,10 +252,8 @@
   gap: var(--space-2);
 }
 
-/* Item 6B follow-up: positioning parent for a header's `CardSnapOverlay` (snap anchor +
-   worker badge), mirroring `.resource-modal__column`'s role for a per-planet `DetailCard`
-   stack. Same active-outline treatment as `.resource-modal__card--active` below, applied to
-   the whole header box since a header (unlike a stacked card) is never partially covered. */
+/* Same active-outline treatment as `.resource-modal__card--active` below, applied to the whole
+   header box since a header (unlike a stacked card) is never partially covered. */
 .resource-modal__header {
   position: relative;
   flex-shrink: 0;
@@ -322,11 +318,10 @@
   user-select: none;
 }
 
-/* Item 6C: the snap target — pinned to the card's TOP-LEFT corner, sized to exactly the
-   column's strip height (the same height `stackOffset` cascades by), so it always sits
-   inside the one region of a stacked card that stays exposed above whatever card is
-   layered on top of it (see the .tsx file header comment for the geometry). Invisible;
-   only exists to give the DnD registry a live, reachable rect to measure. */
+/* Item 6C: the snap target — pinned to the card's TOP-LEFT corner, sized to exactly the column's
+   strip height (the same height `stackOffset` cascades by), so it always sits inside the one
+   region of a stacked card that stays exposed above whatever card is layered on top of it.
+   Invisible; only exists to give the DnD registry a live, reachable rect to measure. */
 .resource-modal__card-snap-anchor {
   position: absolute;
   top: 0;
@@ -337,11 +332,7 @@
 /* FAR-LEFT (not centered, not right) is deliberate: every resource card's own printed value
    digit is baked into the art itself at the TOP-RIGHT corner (see the card jpgs in
    public/assets/resources/ — checked directly against bhekarro-1.jpg / tarsonis-1.jpg), inside
-   the same top strip a covered/stacked card exposes (`stripHeightPx`, see the .tsx file header
-   comment's item 6C). At `--worker-icon-size-detail` (item 6A) on a 116px-wide detail
-   card, one worker cluster (icon + count) is already ~65% of the card's own width, so anchoring
-   it at the LEFT edge is what keeps its right edge clear of that printed digit — anywhere
-   further right runs into it (see the `--staged` bugfix comment below, which did exactly that). */
+   the same top strip a covered/stacked card exposes. */
 .resource-modal__card-workers {
   position: absolute;
   left: 6%;
@@ -349,20 +340,8 @@
   transform: translateY(-50%);
 }
 
-/* Bugfix ("worker snapping on the resource cards is now wrong", reported from live use of the
-   build overlay's staging mode): this used to sit at `left: 46%` — further right than the FIXED
-   badge above, reasoned only as "so both can render at once without overlapping" — but a badge
-   this wide (see the comment above) starting that far right lands squarely on the card's own
-   printed value digit at the top-right corner. That IS the reported defect: a freshly-staged
-   worker visually snaps onto the printed number instead of landing clear of it.
-   Horizontally CENTERED instead (`left: 50%`, plus a `translateX(-50%)` added alongside the base
-   class's `translateY(-50%)`): centering moves the bulk of the badge away from that corner. The
-   trade-off is more overlap with the FIXED badge on a card that has both fixed AND staged
-   workers at once (the old `left: 46%` already overlapped FIXED across roughly the same range —
-   this is a pre-existing rough edge, not one introduced here) — accepted because covering the
-   game's own printed value is the reported, worse defect. `top` is untouched, so this stays
-   vertically centered on the SAME anchor as the FIXED badge and is still exposed on a
-   covered/stacked card exactly as item 6C intends — only the horizontal axis changed. */
+/* Horizontally CENTERED instead (`left: 50%`, plus a `translateX(-50%)` added alongside the base
+   class's `translateY(-50%)`): centering moves the bulk of the badge away from that corner. */
 .resource-modal__card-workers--staged {
   left: 50%;
   transform: translate(-50%, -50%);
@@ -385,12 +364,9 @@
 .resource-modal__worker--source {
   cursor: grab;
   touch-action: none; /* let the pointer-drag own the gesture */
-  /* Iteration 13, M3 (doc 02 §3, hazard H11): was missing — `touch-action: none` alone stops the
-     BROWSER claiming the gesture as a scroll, but iOS can still start a text selection under the
-     finger mid-drag unless `user-select` is also disabled here. `ResourceModal.css` is not
-     `ResourceModal.tsx` — the file this iteration's M8 is mid-editing — so this property-only edit
-     is in scope for M3 (`04-milestones.md` §2 M3's box: "owns... user-select... in every
-     stylesheet"). */
+  /* was missing — `touch-action: none` alone stops the BROWSER claiming the gesture as a scroll,
+     but iOS can still start a text selection under the finger mid-drag unless `user-select` is
+     also disabled here. */
   user-select: none;
   -webkit-user-select: none;
 }
@@ -399,16 +375,10 @@
   cursor: grabbing;
 }
 
-/* Iteration 4 follow-up ("infinite workers" defect) — the pool source once it is drained to 0
-   (`ResourceModal`'s `poolExhausted`). Dim only (same idiom as BuildOverlay.css's
-   `.staging-modal__clear:disabled`, minus the cursor change) so an out-of-workers pool reads as
-   unavailable up front, instead of a drag that would silently snap back.
-
-   2nd follow-up — "always allow, but show it's illegal": this token stays a REAL drag source even
-   exhausted (see DraggableWorker's `exhausted` prop doc comment), so it deliberately does NOT
-   override the grab/grabbing cursor above — a `cursor: default` here would misleadingly read as
-   "you cannot pick this up," which is no longer true. Dimmed opacity alone carries the "this may
-   not do anything" signal without implying the gesture itself is blocked. */
+/* ("infinite workers" defect) — the pool source once it is drained to 0 (`ResourceModal`'s
+   `poolExhausted`). Dim only (same idiom as BuildOverlay.css's `.staging-modal__clear:disabled`,
+   minus the cursor change) so an out-of-workers pool reads as unavailable up front, instead of a
+   drag that would silently snap back. */
 .resource-modal__worker--exhausted {
   opacity: 0.4;
 }
@@ -430,12 +400,10 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
 
-/* --- depletion / force-mine status (sc-boardgame/ui-browser#9) ---
-   Bottom-anchored (not top, where the card art bakes in its own printed value digit at the
-   top-right corner — see `.resource-modal__card-workers`'s comment above — and not vertically
-   centered, where the item 6C snap anchor + worker badges already sit). Two short lines at most:
-   the persistent depletion state (any mode, whenever the card actually is depleted) and, only in
-   'staging' mode, what committing the currently staged count would additionally DO to the card. */
+/* depletion / force-mine status (sc-boardgame/ui-browser#9) --- Bottom-anchored. Two short lines
+   at most: the persistent depletion state (any mode, whenever the card actually is depleted)
+   and, only in 'staging' mode, what committing the currently staged count would additionally DO
+   to the card. */
 .resource-modal__card-status {
   position: absolute;
   left: 0;

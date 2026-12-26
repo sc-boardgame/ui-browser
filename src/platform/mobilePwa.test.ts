@@ -1,8 +1,6 @@
 /**
  * mobilePwa.test.ts — pins every branch of `mobilePwa.ts`'s decision functions directly, with no
- * jsdom `window`/`matchMedia` involved at all (see that file's header for why: jsdom cannot
- * evaluate media queries, so every gate takes plain booleans and every test here just supplies
- * them).
+ * jsdom `window`/`matchMedia` involved at all.
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -37,7 +35,6 @@ describe('isStandaloneDisplay', () => {
     expect(isStandaloneDisplay(true, true)).toBe(true)
   })
 })
-
 
 describe('shouldRequestFullscreen', () => {
   it('fires on a qualifying, completed mobile gesture', () => {
@@ -84,20 +81,8 @@ describe('shouldRequestFullscreen', () => {
   })
 })
 
-
-
 /**
  * ⚠ THE INSTALL / ADD-TO-HOME-SCREEN SUITES WERE HERE AND ARE DELETED, not skipped — maintainer:
  * *"remove again the option to save the website as app locally (both ios and android) / for ios
  * remove the info message to save it to the homescreen."*
- *
- * They covered `isIosSafari`, `shouldShowIosInstallHint`, `shouldShowAndroidInstallButton`,
- * `shouldCaptureInstallPrompt` and the dismissed-flag storage — every one of which is gone from
- * `mobilePwa.ts`. A test for a deleted function has nothing to protect, and keeping them skipped
- * would advertise a feature that no longer exists.
- *
- * The FULLSCREEN suites above are untouched, deliberately: that was a separate ruling and a
- * separate feature, and the removal did not name it. (A first pass cut them too — `isIosSafari`'s
- * block sat ABOVE `shouldRequestFullscreen`'s, so "delete from the first install-related block
- * onward" took the wrong half. Caught by the suite count dropping from 34 to 4.)
  */

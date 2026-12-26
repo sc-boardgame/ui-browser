@@ -1,8 +1,7 @@
 /**
- * Pure tests for `technologyCost.ts` — doc `.../iteration6/10-technology-purchase.md` §5's central,
- * counter-intuitive rule: a technology's cost comes from the OFFERED command's own payment, never
- * from a `techName → cost` lookup. The `Cloaking Field` case below is the shipped-data proof that
- * the distinction is a correctness one, not a stylistic one.
+ * Pure tests for `technologyCost.ts` — doc `.../iteration6/10-technology-purchase.md` §5's
+ * central, counter-intuitive rule: a technology's cost comes from the OFFERED command's own
+ * payment, never from a `techName → cost` lookup.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { EMPTY_PAYMENT, paymentOf } from 'sc-console/core'
@@ -24,16 +23,31 @@ import {
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
-const MINERAL_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
+const MINERAL_CARD: ResourceCardId = {
+  '@kind': 'AreaResourceCardId',
+  planet: 'tarsonis',
+  areaIndex: 0,
+}
 const GAS_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 1 }
 /** Deliberately NOT in the index/cards below — the "cannot be typed" case. */
 const UNKNOWN_CARD: ResourceCardId = { '@kind': 'PermanentResourceId', owner: 'p1', index: 9 }
 
 function card(id: string, type: 'crystal' | 'gas'): ResourceCardState {
-  return { id, planetId: planetId('tarsonis'), areaIndex: 0, type, value: 0, art: '', workersPlaced: 0 }
+  return {
+    id,
+    planetId: planetId('tarsonis'),
+    areaIndex: 0,
+    type,
+    value: 0,
+    art: '',
+    workersPlaced: 0,
+  }
 }
 
-const CARDS: ResourceCardState[] = [card('res-tarsonis-1', 'crystal'), card('res-tarsonis-2', 'gas')]
+const CARDS: ResourceCardState[] = [
+  card('res-tarsonis-1', 'crystal'),
+  card('res-tarsonis-2', 'gas'),
+]
 
 function index(): ProjectionIndex {
   return {
@@ -46,8 +60,8 @@ function index(): ProjectionIndex {
       ['res-tarsonis-1', MINERAL_CARD],
       ['res-tarsonis-2', GAS_CARD],
     ]),
-    // [merge M13←M10/M11] `ProjectionIndex` grew these two tables for the destroy handlers after
-    // this stream branched; empty here — nothing in this file reads them.
+    // `ProjectionIndex` grew these two tables for the destroy handlers after this stream
+    // branched; empty here — nothing in this file reads them.
     baseIdByUiBase: new Map(),
     transportIdByUiMarker: new Map(),
   }
@@ -56,7 +70,13 @@ function index(): ProjectionIndex {
 const typeByKey = () => resourceTypeByWireCardKey(CARDS, index())
 
 const purchase = (techName: string, payment: WorkerAssignmentsWire): Command =>
-  cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: { owner: 'p1', type: 'RESEARCH', special: false, index: 0 }, techName, payment })
+  cmd({
+    '@type': 'PurchaseTechnology',
+    player: 'p1',
+    order: { owner: 'p1', type: 'RESEARCH', special: false, index: 0 },
+    techName,
+    payment,
+  })
 
 describe('resourceTypeByWireCardKey', () => {
   it('joins the projected cards to their wire ids so a payment entry can be typed', () => {
@@ -109,7 +129,14 @@ describe('technologyOffersFromLegal', () => {
     const legal = [
       cmd({ '@type': 'PassResearchStep', player: 'p1' }),
       purchase('Stim Packs', [{ key: MINERAL_CARD, value: 1 }]),
-      cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment: EMPTY_PAYMENT, destroys: [] }),
+      cmd({
+        '@type': 'BuildUnit',
+        player: 'p1',
+        unit: 'marine',
+        areaIndex: 0,
+        payment: EMPTY_PAYMENT,
+        destroys: [],
+      }),
       purchase('Siege Mode', [{ key: GAS_CARD, value: 2 }]),
       purchase('Stim Packs', [{ key: MINERAL_CARD, value: 1 }]), // duplicate name
     ]
@@ -124,9 +151,7 @@ describe('technologyOffersFromLegal', () => {
   /**
    * Doc 10 §5's shipped-data case, and the whole reason a name→cost lookup is WRONG rather than
    * merely indirect: two distinct `Cloaking Field` designs exist at different prices, and the
-   * engine prices from the lowest-`CardId` copy in the player's own (redacted) deck. Whichever
-   * design THIS player holds, the offer they are handed carries that design's price — so reading
-   * the offer is exact for both, while any lookup keyed on the name can only ever be right for one.
+   * engine prices from the lowest-`CardId` copy in the player's own (redacted) deck.
    */
   it('prices two same-named technologies from their OWN offered payments (the Cloaking Field case)', () => {
     const cheapSeat = technologyOffersFromLegal(
@@ -146,7 +171,11 @@ describe('technologyOffersFromLegal', () => {
   })
 
   it('reports an untypeable offer as cost: undefined, leaving the tile to render no price', () => {
-    const offers = technologyOffersFromLegal([purchase('Ghost', [{ key: UNKNOWN_CARD, value: 1 }])], CARDS, index())
+    const offers = technologyOffersFromLegal(
+      [purchase('Ghost', [{ key: UNKNOWN_CARD, value: 1 }])],
+      CARDS,
+      index(),
+    )
     expect(offers).toEqual([{ techName: 'Ghost', cost: undefined }])
   })
 })
@@ -161,13 +190,11 @@ describe('technologyCostMap', () => {
   })
 })
 
-// ── the impure store reads (Iteration 6 test audit) ───────────────────────────────────────────
-//
-// `currentTechnologyOffers`/`offeredTechnologyCost` are what `hud/build/placementDrag.ts` actually
-// calls at drag-START to stamp a price onto the `PlacementDrag`. `releasePlacementDrag` is already
-// tested against a drag whose `cost` was handed in; nothing tested where that number comes FROM.
-// The failure mode is the dangerous kind: a technology that silently prices as free (`{0,0}`) still
-// renders a perfectly plausible chip and still submits — the player simply pays the wrong thing.
+// ── the impure store reads ──
+// `currentTechnologyOffers`/`offeredTechnologyCost` are what `hud/build/placementDrag.ts`
+// actually calls at drag-START to stamp a price onto the `PlacementDrag`. `releasePlacementDrag`
+// is already tested against a drag whose `cost` was handed in; nothing tested where that number
+// comes FROM.
 
 describe('currentTechnologyOffers / offeredTechnologyCost — the drag-start store reads', () => {
   const STIM_PACKS = purchase('Stim Packs', [
@@ -187,7 +214,9 @@ describe('currentTechnologyOffers / offeredTechnologyCost — the drag-start sto
 
   it('reads the offer straight off the live legal set', () => {
     seed([STIM_PACKS])
-    expect(currentTechnologyOffers()).toEqual([{ techName: 'Stim Packs', cost: { crystal: 2, gas: 1 } }])
+    expect(currentTechnologyOffers()).toEqual([
+      { techName: 'Stim Packs', cost: { crystal: 2, gas: 1 } },
+    ])
     expect(offeredTechnologyCost('Stim Packs')).toEqual({ crystal: 2, gas: 1 })
   })
 
@@ -217,12 +246,9 @@ describe('currentTechnologyOffers / offeredTechnologyCost — the drag-start sto
   })
 })
 
-// ── The BW2 payment wire break ────────────────────────────────────────────────────────────────
-//
-// `PaymentWire` was a bare `MapEntry<ResourceCardId, number>[]` until the engine's BW2 milestone
-// replaced every payment-carrying command's `Map<ResourceCardId,Integer>` with an
-// `engine.command.Payment(workers, tokens)` record. `sc-console`'s wire model had not absorbed it,
-// so this module was iterating an object as an array. Two consequences, both pinned here.
+// ── The BW2 payment wire break ──
+// `sc-console`'s wire model had not absorbed it, so this module was iterating an object as an
+// array. Two consequences, both pinned here.
 describe('costFromOfferedPayment across the BW2 payment shape', () => {
   it('reads the WORKER half of a {workers, tokens} payment', () => {
     const payment = paymentOf([
@@ -234,20 +260,15 @@ describe('costFromOfferedPayment across the BW2 payment shape', () => {
 
   /**
    * ⚠ The token half COUNTS. A resource token (`RES-BW-105`) shaves one resource of its own type
-   * off the cost before the workers cover the remainder, so a token-assisted offer pays exactly as
-   * much as the worker-only one — it just pays part of it with tokens. Summing only the workers
-   * would price it LOWER, which is a wrong number presented as fact: precisely what this module's
-   * "never a partial sum" rule exists to prevent.
+   * off the cost before the workers cover the remainder, so a token-assisted offer pays exactly
+   * as much as the worker-only one — it just pays part of it with tokens.
    */
   it('counts resource tokens, so a token-assisted offer prices the same as a worker-only one', () => {
     const workerOnly = paymentOf([
       { key: MINERAL_CARD, value: 2 },
       { key: GAS_CARD, value: 1 },
     ])
-    const tokenAssisted = paymentOf(
-      [{ key: MINERAL_CARD, value: 2 }],
-      [{ key: 'GAS', value: 1 }],
-    )
+    const tokenAssisted = paymentOf([{ key: MINERAL_CARD, value: 2 }], [{ key: 'GAS', value: 1 }])
     expect(costFromOfferedPayment(tokenAssisted, typeByKey())).toEqual(
       costFromOfferedPayment(workerOnly, typeByKey()),
     )
@@ -255,9 +276,11 @@ describe('costFromOfferedPayment across the BW2 payment shape', () => {
   })
 
   it('maps a MINERAL token to `crystal` — the same wire→UI bridge the worker half gets', () => {
-    // This module owns the one `{mineral,gas}` → `{crystal,gas}` conversion point (see its header).
-    // A token names its type on the wire in the ENGINE's vocabulary, so it needs the bridge too.
-    expect(costFromOfferedPayment(paymentOf([], [{ key: 'MINERAL', value: 3 }]), typeByKey())).toEqual({
+    // This module owns the one `{mineral,gas}` → `{crystal,gas}` conversion point. A token names
+    // its type on the wire in the ENGINE's vocabulary, so it needs the bridge too.
+    expect(
+      costFromOfferedPayment(paymentOf([], [{ key: 'MINERAL', value: 3 }]), typeByKey()),
+    ).toEqual({
       crystal: 3,
       gas: 0,
     })
@@ -285,9 +308,8 @@ describe('costFromOfferedPayment across the BW2 payment shape', () => {
   /**
    * The transitional tolerance, exercised end-to-end from this side: the `server` repo has not
    * absorbed BW2 (its `CommandCodecRoundTripTest` still builds commands from a bare
-   * `Map<ResourceCardId,Integer>` and so does not compile against the current engine), so a server
-   * built before that lands still emits the old array. Reading it as `undefined → []` would price
-   * every technology at ZERO, which is worse than pricing none.
+   * `Map<ResourceCardId,Integer>` and so does not compile against the current engine), so a
+   * server built before that lands still emits the old array.
    */
   it('a pre-BW2 bare array still prices, rather than silently reading as free', () => {
     const legacy = [

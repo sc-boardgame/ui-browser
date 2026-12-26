@@ -1,11 +1,4 @@
-/**
- * `eventNotices.ts` — the queue behind the top-right event notifier.
- *
- * Pure store mechanics, so this file can assert the maintainer's two structural rules directly,
- * with no DOM and no timers: *"the new message appear at the top and existing messages will be moved
- * down"*, and the 2-second lifetime. The ordering rule lives in the STORE rather than in a
- * `flex-direction`, which is what makes it assertable here at all — see the module header.
- */
+/** `eventNotices.ts` — the queue behind the top-right event notifier. */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { MAX_NOTICES, NOTICE_DISMISS_MS, useEventNoticeStore } from './eventNotices'
 

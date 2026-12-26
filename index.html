@@ -12,7 +12,10 @@
          the page a tab icon and deliberately stop short of making it installable. -->
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
     <title>ui-browser</title>
 
     <!-- ⚠ NO WEB APP MANIFEST, AND NO apple-mobile-web-app-* TAGS — removed on the maintainer's
@@ -41,14 +44,14 @@
       // here, before any module is evaluated, and it is one expression.
       // src/state/uiScale.test.ts pins this exact expression against `computeUiScale` by reading
       // this file's text and evaluating it, so the two can never silently drift apart.
-      (function () {
+      ;(function () {
         var scale = Math.min(
           1,
           Math.max(0.5, Math.min(window.innerWidth / 1280, window.innerHeight / 720)),
-        );
-        document.documentElement.style.setProperty('--ui-scale', String(scale));
-        document.documentElement.style.setProperty('--ui-font-scale', String(Math.max(0.85, scale)));
-      })();
+        )
+        document.documentElement.style.setProperty('--ui-scale', String(scale))
+        document.documentElement.style.setProperty('--ui-font-scale', String(Math.max(0.85, scale)))
+      })()
     </script>
   </head>
   <body>

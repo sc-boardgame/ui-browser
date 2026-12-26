@@ -5,17 +5,10 @@
  * see `src/live/liveWiring.ts`), and anything placed there would be wiped the next time a live
  * view re-seed happens. Debug units must survive that re-seed, so they live here instead, in a
  * store nothing else ever seeds/reads:
- *   - no `seed()`-style bulk-replace action (only additive/targeted actions below),
- *   - never touched by `src/live/**` or any command/projection code,
- *   - never read by any rules-engine command builder — purely a scene-overlay render source
- *     (`DebugUnitTokens`, rendered alongside `UnitGroupTokens` in `Planet.tsx`).
- *
- * This keeps the feature honestly "UI-only": nothing here can ever be mistaken for real game
- * state, and nothing here is ever transmitted anywhere.
- *
- * `id` generation deliberately avoids `Math.random()`/`crypto.randomUUID()` (a plain
- * incrementing counter, mirroring the deterministic-id style already used elsewhere in this
- * codebase, e.g. `fixtures/*`'s stable string ids) so placements are reproducible/testable.
+ * - no `seed`-style bulk-replace action,
+ * - never touched by `src/live/` or any command/projection code,
+ * - never read by any rules-engine command builder — purely a scene-overlay render source
+ *   (`DebugUnitTokens`, rendered alongside `UnitGroupTokens` in `Planet.tsx`).
  */
 import { create } from 'zustand'
 import type { Race } from '../engine/types'
@@ -54,8 +47,7 @@ export const useDebugStore = create<DebugStoreState>((set) => ({
     return id
   },
 
-  removeDebugUnit: (id) =>
-    set((state) => ({ units: state.units.filter((u) => u.id !== id) })),
+  removeDebugUnit: (id) => set((state) => ({ units: state.units.filter((u) => u.id !== id) })),
 
   clearDebugUnits: () => set({ units: [] }),
 }))

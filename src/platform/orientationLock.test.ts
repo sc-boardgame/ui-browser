@@ -10,16 +10,11 @@ import {
 } from './orientationLock'
 
 /**
- * [Iteration 16 follow-up] `orientationLock.ts` — the two pure decisions behind "force landscape on
- * mobile devices".
+ * `orientationLock.ts` — the two pure decisions behind "force landscape on mobile devices".
  *
  * The reason this is a test file and not just a component: BOTH decisions are about platform
  * capabilities that jsdom cannot model (media queries, the Screen Orientation API), and the
- * consequences of getting them wrong are invisible in development. Locking on desktop would tell a
- * touchscreen laptop to rotate; calling `lock()` outside fullscreen is a guaranteed rejection;
- * gating the rotate-me cover on "no lock API" would leave Android phones uncovered for the whole
- * window before the first tap makes fullscreen possible. Each of those is a `false`/`true` in the
- * tables below.
+ * consequences of getting them wrong are invisible in development.
  */
 const BASE_LOCK = {
   touchPrimary: true,
@@ -91,7 +86,9 @@ describe('the constants are shared, not retyped', () => {
       resolve(dirname(fileURLToPath(import.meta.url)), 'mobilePwa.ts'),
       'utf8',
     )
-    expect(mobilePwa).toContain(`export const TOUCH_PRIMARY_MEDIA_QUERY = '${TOUCH_PRIMARY_MEDIA_QUERY}'`)
+    expect(mobilePwa).toContain(
+      `export const TOUCH_PRIMARY_MEDIA_QUERY = '${TOUCH_PRIMARY_MEDIA_QUERY}'`,
+    )
   })
 
   it('the orientation named is the one the gate asks for', () => {

@@ -3,12 +3,7 @@
 // Every field here exists on the wire under BOTH rulesets — the server's codec never omits a
 // field, so a `PlayerView` from a base game carries them all as empties. Nothing in a base game
 // ever populates them, though, which makes spelling them out in each fixture four to nine lines
-// of noise that only says "still base game". Spread these instead; a fixture that genuinely
-// exercises a Brood War field overrides it after the spread.
-//
-// Deliberately untyped against `sc-console/core`: these are spread into object literals that are
-// already checked against the real types at their use sites, so re-declaring the types here would
-// only add a second thing to keep in sync.
+// of noise that only says "still base game".
 
 /** `Player`'s five Brood War fields (`armedLeadershipCards`: BW11's later-phase Stage III cards). */
 export const BASE_RULESET_PLAYER = {
@@ -23,7 +18,12 @@ export const BASE_RULESET_PLAYER = {
  * `GameState`'s Brood War maps: board installations (BW4), guard tokens (BW6), Tactical Mastery's
  * conquest-point tokens (BW10.12) and Return To Aiur's transport immunity (BW11).
  */
-export const BASE_RULESET_STATE = { installations: [], guardTokens: [], conquestPointTokens: [], transportImmunity: [] }
+export const BASE_RULESET_STATE = {
+  installations: [],
+  guardTokens: [],
+  conquestPointTokens: [],
+  transportImmunity: [],
+}
 
 /** `Frame.ExecutionFrame`'s four Brood War fields, including the D12 reaction roster. */
 export const BASE_RULESET_EXECUTION = {

@@ -53,7 +53,10 @@ export function CombatChrome({ panLimit, concluded }: CombatChromeProps) {
           <CombatBoard concluded={concluded} />
         </div>
       </div>
-      <div className="hud-combat__hands" style={{ '--combat-hand-w': handReserve } as CSSProperties}>
+      <div
+        className="hud-combat__hands"
+        style={{ '--combat-hand-w': handReserve } as CSSProperties}
+      >
         <CombatCommands concluded={concluded} />
         <CombatHands />
       </div>

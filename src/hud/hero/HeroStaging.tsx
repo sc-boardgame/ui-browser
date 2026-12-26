@@ -3,18 +3,10 @@
  * the viewer to put a hero on the board (a revealed Stage II hero card, `PlaceHero`,
  * `HERO-BW-020`), or offers Torrasque's end-of-Regrouping respawn (`RespawnHero` /
  * `DeclineHeroRespawn`, `HERO-BW-030`), this panel shows the hero's figure standing on its hero
- * token. The player drags it onto a highlighted area of the map; Torrasque's respawn also gets a
- * Decline button.
- *
- * Built exactly like `hud/event/EventCardStaging.tsx`'s unit-gift tile:
- *  - **Open is emergent.** Mounted unconditionally by `HudOverlay.tsx`, it renders `null` unless
- *    `legal` offers a hero placement or the respawn decline (`live/heroPlacement.ts`).
- *  - **One drag, one drop, one submit.** The press writes a `'hero'` `PlacementDrag`; the shared
- *    `releasePlacementDrag` resolves the release against `AreaMarkers`' drop targets, whose
- *    `onDrop` submits the one legal command for that area (or opens the chooser when the engine
- *    offers a choice of own unit to destroy to free the figure, `HERO-BW-050`).
- *  - **Nothing to roll back.** The tile is a `legal`-derived read: a miss or a rejection leaves it
- *    in place because `legal` still offers it.
+ * token.
+ * - **Open is emergent.**
+ * - **One drag, one drop, one submit.**
+ * - **Nothing to roll back.**
  */
 import { useCallback } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
@@ -74,7 +66,10 @@ export function HeroStaging() {
 
   if (!offer || trayOpen) return null
 
-  const title = offer.mode === 'respawn' ? `${offer.name} returns` : `Place ${offer.name.replace(/^The /, 'the ')}`
+  const title =
+    offer.mode === 'respawn'
+      ? `${offer.name} returns`
+      : `Place ${offer.name.replace(/^The /, 'the ')}`
 
   return (
     <Modal

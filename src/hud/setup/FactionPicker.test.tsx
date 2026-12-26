@@ -1,22 +1,10 @@
 // @vitest-environment jsdom
 /**
- * FactionPicker — the render-level test for the unconditionally-mounted Setup picker (`HudOverlay`
- * mounts this and `SetupStaging` the same way, for the same "must observe the step transition"
- * reason).
+ * FactionPicker — the render-level test for the unconditionally-mounted Setup picker
+ * (`HudOverlay` mounts this and `SetupStaging` the same way, for the same "must observe the step
+ * transition" reason).
  *
- * Every DECISION lives in the pure modules beside the component and is tested there
- * (`factionPickerModel`, `factionPickerFlow`, `leadershipDeckModel`, `leadershipChoiceModel`).
- * This file only pins the class of fact a pure test structurally cannot see:
- *
- *  - the component MOUNTS without an unstable-snapshot render loop, in mock mode and in live mode
- *    before any projection has landed (the two paths every page load takes);
- *  - the mock-mode gate actually gates (`useFactionPickerActive`) — nothing renders in mock;
- *  - no `<img>` is ever pointed at a guessed path (hookup guide §1.4);
- *  - the two surfaces mount on the right frames, with the right things clickable;
- *  - [live device report] the Stage I preview row's TOUCH contract — the hold that opens a
- *    prominent display and survives the release, the tap that closes it, the fixed rect every card
- *    opens into, and the DOM ancestry the row's `touch-action` delegation depends on. See the last
- *    describe block; `LeadershipCard.tsx`'s header carries the argument.
+ * This file only pins the class of fact a pure test structurally cannot see.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -294,7 +282,9 @@ describe('<FactionPicker> — the faction surface', () => {
 
     expect(document.querySelectorAll('.faction-tile')).toHaveLength(6)
     expect(document.querySelectorAll('.faction-tile--choosable')).toHaveLength(1)
-    expect(document.querySelector('.faction-picker__detail')?.textContent).toMatch(/^Your turn to pick/)
+    expect(document.querySelector('.faction-picker__detail')?.textContent).toMatch(
+      /^Your turn to pick/,
+    )
   })
 
   it('the detail pane defaults to the choosable faction and the bar asks to confirm it', () => {
@@ -572,22 +562,11 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
 })
 
 /**
- * [live device report] *"the area where the Leadership cards are placed for preview is not
- * scrollable … Additionally, on mobile the hold for prominent preview of a leadership card 1. is
- * not in a fixed place for ALL leadership cards 2. you have to hold for the leadership card to stay
- * in the prominent preview — instead it should stay after hold and release but clicking anywhere
- * again should close it"*.
- *
- * Three separate contracts, driven here through the REAL `<FactionPicker>` with real
- * `PointerEvent`s (the `CombatHands.touch.test.tsx` shape) rather than against the hooks in
- * isolation, because every one of them is a composition fact: which surface binds the hold, which
- * `enlargeAnchor` the shared `<Card>` gets, and how the row nests inside the pane.
- *
- * ⚠ The scroll half of the report is a `touch-action` fact, and jsdom implements `touch-action` not
- * at all — `hud/common/dnd/touchAction.test.ts` asserts the CSS text (`.faction-detail__deck`
- * permits `pan-y` and delegates it to `.faction-detail`). What that file structurally cannot see is
- * DOM ancestry: whether the pane it names really encloses the row. That is the one thing pinned
- * here, and the two together are the whole claim.
+ * *"the area where the Leadership cards are placed for preview is not scrollable … Additionally,
+ * on mobile the hold for prominent preview of a leadership card 1. is not in a fixed place for
+ * ALL leadership cards 2. you have to hold for the leadership card to stay in the prominent
+ * preview — instead it should stay after hold and release but clicking anywhere again should
+ * close it"*.
  */
 describe('<FactionPicker> — the Stage I preview row on a touchscreen', () => {
   const previewCards = () => [
@@ -706,12 +685,7 @@ describe('<FactionPicker> — the Stage I preview row on a touchscreen', () => {
   })
 })
 
-/**
- * Issues #67/#68 — the Stage II/III choice. The roster moves to the `RegroupingFrame`
- * (`REGR-BW-107`) and there is no `SetupStep` left to read, so before this the picker mounted on
- * the legal-offer fallback alone and showed the FACTION surface with every faction already taken:
- * a game that could not be advanced from the browser at all.
- */
+/** Issues #67/#68 — the Stage II/III choice. */
 describe('<FactionPicker> \u2014 the Stage II/III choice at Regrouping (REGR-BW-107)', () => {
   beforeEach(() => {
     useGameStore.getState().seed(NOBODY_SEATED, CATALOG_WITH_LEADERSHIP)

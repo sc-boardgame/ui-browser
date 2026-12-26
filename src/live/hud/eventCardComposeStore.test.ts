@@ -1,17 +1,4 @@
-/**
- * eventCardComposeStore — colocated test (iteration 12, M1), on `retreatPickerStore.test.ts`'s
- * shape.
- *
- * Two things are tested here and the second is the important one:
- *
- *  1. the store's own mechanics — toggle semantics, the branch/model pairing, the clear-down;
- *  2. **hazard H10, executably.** `toResolution(model, selection)` throws at RUNTIME on a kind
- *     mismatch and there is no type error to warn you, because both arguments are wide unions. The
- *     block at the bottom crosses all 12 model kinds with all 12 selection kinds and asserts the
- *     diagonal succeeds and every off-diagonal cell throws — 144 cells, which is the only honest
- *     way to state "carry the model you used for the bounds all the way through to the submit."
- *     This is the seam every later composer (M4, M8, M9, M10) will walk through.
- */
+/** eventCardComposeStore — colocated test, on `retreatPickerStore.test.ts`'s shape. */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { toResolution } from 'sc-console/core'
 import type { ResolutionModel, ResolutionSelection } from 'sc-console/core'
@@ -19,7 +6,8 @@ import { useEventCardComposeStore } from './eventCardComposeStore'
 import type { EventCardTarget } from '../eventCardTargets'
 
 const model = (o: Record<string, unknown>): ResolutionModel => o as unknown as ResolutionModel
-const selection = (o: Record<string, unknown>): ResolutionSelection => o as unknown as ResolutionSelection
+const selection = (o: Record<string, unknown>): ResolutionSelection =>
+  o as unknown as ResolutionSelection
 
 const EMPTY_LIST = { items: [], total: 0, noun: 'things' }
 const AREA_ID = { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }
@@ -82,14 +70,17 @@ describe('eventCardComposeStore', () => {
     const store = useEventCardComposeStore.getState()
     store.toggle({ kind: 'routeEnd', route: 3, majorEnd: true })
     store.toggle({ kind: 'routeEnd', route: 8, majorEnd: false })
-    expect(useEventCardComposeStore.getState().picked.map((t) => (t.kind === 'routeEnd' ? t.route : -1))).toEqual([
-      3, 8,
-    ])
+    expect(
+      useEventCardComposeStore.getState().picked.map((t) => (t.kind === 'routeEnd' ? t.route : -1)),
+    ).toEqual([3, 8])
   })
 
   it('clear empties all three fields at once', () => {
     const store = useEventCardComposeStore.getState()
-    store.setBranch('area', model({ kind: 'depleteAreas', max: 2, optional: true, areas: EMPTY_LIST }))
+    store.setBranch(
+      'area',
+      model({ kind: 'depleteAreas', max: 2, optional: true, areas: EMPTY_LIST }),
+    )
     store.toggle({ kind: 'area', planet: 'char', areaIndex: 0 })
     store.clear()
     const s = useEventCardComposeStore.getState()
@@ -97,8 +88,7 @@ describe('eventCardComposeStore', () => {
   })
 })
 
-// ── hazard H10: `toResolution` throws at RUNTIME on a model/selection kind mismatch ───────────
-// (`07-implementation-seams.md` §3 step 4, `04-milestones.md` §5 H10.)
+// ── hazard H10: `toResolution` throws at RUNTIME on a model/selection kind mismatch ──
 
 /** All 12 model kinds and the ONE selection kind each of them demands. The 13th `ResolutionModel`
  *  member, `{kind:'none'}`, has no `ResolutionSelection` counterpart at all and is therefore not a
@@ -126,8 +116,16 @@ const PAIRS: { kind: string; model: ResolutionModel; selection: ResolutionSelect
   },
   {
     kind: 'relocateTransports',
-    model: model({ kind: 'relocateTransports', max: 2, transports: EMPTY_LIST, routes: EMPTY_LIST }),
-    selection: selection({ kind: 'relocateTransports', moves: [{ transport: { owner: 'p1', index: 0 }, route: 7 }] }),
+    model: model({
+      kind: 'relocateTransports',
+      max: 2,
+      transports: EMPTY_LIST,
+      routes: EMPTY_LIST,
+    }),
+    selection: selection({
+      kind: 'relocateTransports',
+      moves: [{ transport: { owner: 'p1', index: 0 }, route: 7 }],
+    }),
   },
   {
     kind: 'chooseRoute',
@@ -157,7 +155,12 @@ const PAIRS: { kind: string; model: ResolutionModel; selection: ResolutionSelect
   },
   {
     kind: 'purchaseBuildingOrModule',
-    model: model({ kind: 'purchaseBuildingOrModule', free: false, discount: {}, upgrades: EMPTY_LIST }),
+    model: model({
+      kind: 'purchaseBuildingOrModule',
+      free: false,
+      discount: {},
+      upgrades: EMPTY_LIST,
+    }),
     selection: selection({ kind: 'purchaseBuildingOrModule', upgrade: {}, payment: {} }),
   },
   {
@@ -169,7 +172,12 @@ const PAIRS: { kind: string; model: ResolutionModel; selection: ResolutionSelect
       addOneToHandAllowed: false,
       techs: EMPTY_LIST,
     }),
-    selection: selection({ kind: 'purchaseTechnology', techName: 'x', payment: {}, addOneToHand: false }),
+    selection: selection({
+      kind: 'purchaseTechnology',
+      techName: 'x',
+      payment: {},
+      addOneToHand: false,
+    }),
   },
   {
     kind: 'chooseOpponentsEventCard',
@@ -178,7 +186,12 @@ const PAIRS: { kind: string; model: ResolutionModel; selection: ResolutionSelect
   },
   {
     kind: 'endDrawsNear',
-    model: model({ kind: 'endDrawsNear', conquestPoints: 1, executable: EMPTY_LIST, needingResolution: [] }),
+    model: model({
+      kind: 'endDrawsNear',
+      conquestPoints: 1,
+      executable: EMPTY_LIST,
+      needingResolution: [],
+    }),
     selection: selection({ kind: 'endDrawsNear', executeCard: null }),
   },
 ]
@@ -201,7 +214,9 @@ describe('H10 — the model carried in this store is the one `toResolution` must
       for (const s of PAIRS) {
         if (m.kind === s.kind) continue
         mismatches += 1
-        expect(() => toResolution(m.model, s.selection), `${m.kind} × ${s.kind}`).toThrow(/does not match model/)
+        expect(() => toResolution(m.model, s.selection), `${m.kind} × ${s.kind}`).toThrow(
+          /does not match model/,
+        )
       }
     }
     expect(mismatches).toBe(12 * 11)
@@ -231,7 +246,9 @@ describe('H10 — the model carried in this store is the one `toResolution` must
     expect(() => toResolution(models[0]!, gainSelection)).toThrow(/does not match model/)
     // …and the fix, which is the whole reason `branch` and `model` are set in one call.
     useEventCardComposeStore.getState().setBranch('route', models[1]!)
-    expect(() => toResolution(useEventCardComposeStore.getState().model!, gainSelection)).not.toThrow()
+    expect(() =>
+      toResolution(useEventCardComposeStore.getState().model!, gainSelection),
+    ).not.toThrow()
   })
 
   it('`{kind:"none"}` is a `ResolutionModel` with NO selection counterpart — never a composable branch', () => {

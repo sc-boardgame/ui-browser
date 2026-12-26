@@ -1,28 +1,18 @@
 /**
- * The galaxy-layout derivation (Stream A's spike — docs 01 §1.2).
+ * The galaxy-layout derivation.
  *
- * The wire `PlayerView` carries NO geometry: no planet grid positions, no rotations. The engine
- * derives orientation itself (a BFS over the placement routes) and never stores it. This module
- * mirrors that derivation on the client, purely from the routes, so the existing `src/scene/**`
- * render tree can position and rotate the real galaxy exactly as it does the mock fixtures.
+ * The engine derives orientation itself (a BFS over the placement routes) and never stores it.
  *
  * Pure and deterministic: same input ⇒ same output; unknown planets and inconsistent forced
- * routes are recorded as diagnostics, never thrown. No React, no I/O, no store access, and — per
- * the `src/live/**` import boundary — no import of anything under `src/scene/`. The grid deltas
- * below are hand-kept CONSISTENT with `src/scene/constants.ts` `DIRECTION_AXIS` (asserted by
- * `galaxyLayout.test.ts`), and the `rotationY` sign is proven against `AreaMarkers.tsx`'s
- * `rotateY` convention in that same test — not guessed.
+ * routes are recorded as diagnostics, never thrown.
  */
 import type { NavigationRoute, RouteId, Side } from 'sc-console/core'
 import type { Direction } from '../../engine/types'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import { engineToUiPlanetId } from './planetIdMap'
 
-// ── conventions (docs 01 §1.2) ────────────────────────────────────────────────
+// ── conventions ──
 // Engine printed `Side` → ui `Direction`. Pinned forever by planetIdMap.test.ts.
-// [Iteration 7, Stream B, doc 03 §4] Exported (was module-private) so the Setup planet-placement
-// ghost derivation (`live/setupPlacementGhosts.ts`) reads the SAME table this module derives the
-// real layout from, rather than transcribing a second copy of it.
 export const SIDE_TO_DIR: Record<Side, Direction> = {
   NORTH: 'U',
   EAST: 'R',
@@ -104,10 +94,7 @@ export interface GalaxyLayout {
   planets: ReadonlyMap<string, PlanetPlacement>
   /** One `[uiPlanetIdA, uiPlanetIdB]` per NormalRoute, in wire endpoint (a, b) order. */
   connections: [string, string][]
-  /** ui route/snap id → wire `RouteId` (normal: `route-<a>-<b>`; z-axis: `zaxis-<planet>-<d>`).
-   *  A z-axis route has TWO entries here, one per end's snap id, because a player can drop or
-   *  click on either end and both must resolve to the route (sc-boardgame/ui-browser#28: a
-   *  transport dropped on the minor end used to fail with "unknown route"). */
+  /** ui route/snap id → wire `RouteId` (normal: `route-<a>-<b>`; z-axis: `zaxis-<planet>-<d>`). */
   routeIdByUiRoute: ReadonlyMap<string, number>
   /** wire `RouteId` → ONE ui route/snap id. Not a full inverse of `routeIdByUiRoute`: for a
    *  z-axis route it is the MAJOR end's snap id, the one stub a transport is drawn on
@@ -134,9 +121,7 @@ export function zAxisSnapId(uiPlanetId: string, d: Direction): string {
 }
 
 // ── internal working state ────────────────────────────────────────────────────
-/** One planet's grid cell + rotation, mid-derivation. [Iteration 7, Stream B] Exported alongside
- *  {@link placeNeighbour} so a caller outside this module can name that function's argument and
- *  result types without restating them. */
+/** One planet's grid cell + rotation, mid-derivation. */
 export interface Placed {
   x: number
   z: number
@@ -150,10 +135,7 @@ type ZAxisRoute = Extract<NavigationRoute, { '@kind': 'ZAxisRoute' }>
  * Derive the galaxy layout from the wire routes and the set of placed engine planet ids.
  *
  * NormalRoutes are processed in ascending `RouteId` order — creation order replays placement
- * order (the anchoring route first, then any forced `GAL-BG-060` extras). The first route
- * anchors its first endpoint at grid (0,0), rotation 0; every later placement steps from an
- * already-positioned neighbour's WORLD-frame side and rotates the new planet so its printed
- * connector faces back.
+ * order (the anchoring route first, then any forced `GAL-BG-060` extras).
  */
 export function deriveGalaxyLayout(
   routes: readonly NavigationRoute[],
@@ -241,8 +223,8 @@ export function deriveGalaxyLayout(
         `z-axis route ${route.id}: unknown major planet '${route.majorEnd.planet}' — skipped`,
       )
     } else {
-      // A z-axis route does NOT consume a printed stub (docs 01 §1.2: a stub may carry a z-axis
-      // route and still renders as a stub), so it is deliberately not fed to `noteUsed`.
+      // A z-axis route does NOT consume a printed stub, so it is deliberately not fed to
+      // `noteUsed`.
       const snapId = zAxisSnapId(majorUi, SIDE_TO_DIR[route.majorEnd.side])
       routeIdByUiRoute.set(snapId, route.id)
       uiRouteByRouteId.set(route.id, snapId)
@@ -258,8 +240,10 @@ export function deriveGalaxyLayout(
     }
 
     const ends: ZAxisRouteEnd[] = []
-    if (majorUi) ends.push({ uiPlanetId: majorUi, direction: SIDE_TO_DIR[route.majorEnd.side], end: 'major' })
-    if (minorUi) ends.push({ uiPlanetId: minorUi, direction: SIDE_TO_DIR[route.minorEnd.side], end: 'minor' })
+    if (majorUi)
+      ends.push({ uiPlanetId: majorUi, direction: SIDE_TO_DIR[route.majorEnd.side], end: 'major' })
+    if (minorUi)
+      ends.push({ uiPlanetId: minorUi, direction: SIDE_TO_DIR[route.minorEnd.side], end: 'minor' })
     if (ends.length > 0) zAxisRoutesOut.push({ id: route.id, ends })
   }
 
@@ -319,21 +303,12 @@ export function deriveGalaxyLayout(
 /**
  * Step from `base` along its printed `baseSide`, seating the neighbour so its printed
  * `neighbourSide` faces back toward `base`.
- *
- * BOTH side arguments are in the PRINTED (tile-local) frame — the same frame `NavigationRoute`'s
- * `RouteEndpoint.side` and `Command.PlacePlanet.Attachment`'s two side components use. The
- * rotation into the world/compass frame happens on the FIRST line below
- * (`rotateDirection(baseSide, base.quarterTurns)`); pre-rotating `baseSide` at a call site would
- * apply `base.quarterTurns` twice and silently place the neighbour on the wrong side of the
- * existing planet. (Doc 03 §4 of iteration 7 literally instructs a caller to pre-rotate — it is
- * wrong, and `setupPlacementGhosts.test.ts`'s round-trip property is the test that says so.)
- *
- * Pure. [Iteration 7, Stream B, doc 03 §4] Exported (was module-private) so the Setup ghost
- * preview positions a not-yet-placed planet with THE VERY FUNCTION the next re-seed's
- * `deriveGalaxyLayout` will position it with — the ghost is the same computation on the same
- * inputs, never a second implementation that could drift.
  */
-export function placeNeighbour(base: Placed, baseSide: Direction, neighbourSide: Direction): Placed {
+export function placeNeighbour(
+  base: Placed,
+  baseSide: Direction,
+  neighbourSide: Direction,
+): Placed {
   const worldSideBase = rotateDirection(baseSide, base.quarterTurns)
   const delta = DIR_DELTA[worldSideBase]
   const quarterTurns = turnsBetween(neighbourSide, oppositeDirection(worldSideBase))
@@ -365,7 +340,9 @@ function checkConsistency(
 }
 
 /** A deterministic generator of free provisional cells on a row past the positioned cluster. */
-function nextProvisionalCell(positioned: ReadonlyMap<string, Placed>): { next(): { x: number; z: number } } {
+function nextProvisionalCell(positioned: ReadonlyMap<string, Placed>): {
+  next(): { x: number; z: number }
+} {
   const occupied = new Set<string>()
   let maxRow = Number.NEGATIVE_INFINITY
   for (const p of positioned.values()) {

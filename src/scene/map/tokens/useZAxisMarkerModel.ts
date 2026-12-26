@@ -4,27 +4,6 @@
  * same threshold convention as `useWorldModel.ts`'s own top-face split), REMAPPED with a full
  * unit-quad UV (0,0)–(1,1) instead of `square.obj`'s own authored (partial, box-atlas) UVs, then
  * centered on X/Z, scaled to `Z_AXIS_MARKER_SIZE`, sitting at y = 0.
- *
- * [Screenshot fix] `square.obj`'s NATIVE UVs only crop a small sub-region of the z-axis jpg (see
- * `zAxisMarkerGeometry.ts`'s header for that original derivation) — good for avoiding a manual
- * alpha key, but it lost the marker's actual rounded half-disc SILHOUETTE (the crop's edges cut
- * straight through the disc's black margin, so the tile rendered as a solid colored SQUARE, not a
- * half-circle). The fix maps the FULL 1024² image onto the top face instead (so the whole
- * half-disc, including its rounded left/right extents, lands on the tile), and keys the jpg's
- * solid-black background to transparent by LUMINANCE (`useZAxisMarkerTexture.ts` +
- * `lumaAlphaKey.ts`) — the geometry/UV side (this file) no longer needs `square.obj`'s BOTTOM
- * face or a 180°-X flip at all, since the TOP face's outward normal is already +Y (camera-
- * facing) and we supply our own UVs regardless of which authored crop either face had.
- *
- * UV convention (chosen once, consistently): `u` increases with local `x` (no mirror — keeps the
- * jpg's z-level NUMBER un-mirrored), `v` increases with local `z`. Combined with three.js's
- * default `Texture.flipY = true` (v = 0 → the image's bottom row as normally viewed — see
- * `orderMarkerAssets.ts`'s header for the same fact re-derived against `hexagon.obj`), local
- * z = −(half-width) lands at v = 0 (the image's very bottom row — the disc's flat edge/arrow
- * tip) and local z = +(half-width) lands at v = 1 (the image's top row — solid black, keyed
- * transparent). So the tile's own baseline (no extra yaw) arrow-pointing direction is local −Z,
- * the SAME `Direction` `'U'` axis vector `zAxisMarkerGeometry.ts`'s `zAxisMarkerRotationY` already
- * assumes — this UV remap does NOT change that file's yaw math or its `BASELINE_ARROW_DIRECTION`.
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
@@ -49,10 +28,11 @@ function firstMeshGeometry(obj: THREE.Object3D): THREE.BufferGeometry | null {
   return found
 }
 
-/** Extract only the triangles of the upward-facing (top) box face into a fresh, non-indexed
- *  geometry — position only (the original `uv` is discarded; see this file's header for why),
- *  computed from the actual triangle winding (robust even if vertex normals are missing), exactly
- *  like `useWorldModel.ts`'s own face split. */
+/**
+ * Extract only the triangles of the upward-facing (top) box face into a fresh, non-indexed
+ * geometry — position only, computed from the actual triangle winding (robust even if vertex
+ * normals are missing), exactly like `useWorldModel.ts`'s own face split.
+ */
 function extractTopFace(geo: THREE.BufferGeometry): THREE.BufferGeometry {
   const src = geo.index ? geo.toNonIndexed() : geo
   const pos = src.getAttribute('position')
@@ -84,10 +64,11 @@ function extractTopFace(geo: THREE.BufferGeometry): THREE.BufferGeometry {
   return out
 }
 
-/** Assign a fresh full-unit-quad UV to every vertex of `geo`, planar-projected from its own
- *  local X/Z extents — `u` from `x` (no mirror), `v` from `z` (see this file's header for the
- *  flipY-consistent convention this yields). Mutates `geo` in place (adds/overwrites its `uv`
- *  attribute) and returns it, for chaining. */
+/**
+ * Assign a fresh full-unit-quad UV to every vertex of `geo`, planar-projected from its own local
+ * X/Z extents — `u` from `x` (no mirror), `v` from `z`. Mutates `geo` in place (adds/overwrites
+ * its `uv` attribute) and returns it, for chaining.
+ */
 function assignFullImageUv(geo: THREE.BufferGeometry): THREE.BufferGeometry {
   geo.computeBoundingBox()
   const bbox = geo.boundingBox
@@ -122,7 +103,10 @@ function normalizeGeometry(geo: THREE.BufferGeometry, targetSize: number): THREE
   if (!bbox) return top
 
   const { scale, offset } = zAxisMarkerTransform(
-    { min: { x: bbox.min.x, y: bbox.min.y, z: bbox.min.z }, max: { x: bbox.max.x, y: bbox.max.y, z: bbox.max.z } },
+    {
+      min: { x: bbox.min.x, y: bbox.min.y, z: bbox.min.z },
+      max: { x: bbox.max.x, y: bbox.max.y, z: bbox.max.z },
+    },
     targetSize,
   )
   const m = new THREE.Matrix4().compose(

@@ -1,31 +1,12 @@
 /**
  * Hand-verified Brood War Leadership-card art manifest — the same hand-authored-table-plus-
- * on-disk-cross-check-test shape as `eventCardArtManifest.ts`/`cardArtManifest.ts`
- * (colocated test: `leadershipCardArtManifest.test.ts`).
+ * on-disk-cross-check-test shape as `eventCardArtManifest.ts`/`cardArtManifest.ts` (colocated
+ * test: `leadershipCardArtManifest.test.ts`).
+ * - `lead<stageDigit>-<n>.jpg` — the faces, `n` counting the stage's cards from 1 (three at
+ *   Stage I, two at Stage II and III: 7 per leader, 42 in all, one per printed card);
+ * - `lead<stageDigit>bg.jpg` — that stage's card back (the faction's back art with a stage pip).
  *
- * Source: `../assets/main/<race>/<leader>/cards/lead/` — one directory per leader, the same
- * `<race>/<leader>` layout `cards/combat/`, `cards/technology/` and `cards/genericcardbg.jpg` use:
- *   - `lead<stageDigit>-<n>.jpg` — the faces, `n` counting the stage's cards from 1 (three at
- *     Stage I, two at Stage II and III: 7 per leader, 42 in all, one per printed card);
- *   - `lead<stageDigit>bg.jpg` — that stage's card back (the faction's back art with a stage pip).
- * Two leaders (arcturusmengsk, tassadar) were scanned into `main/` first; the other four were
- * copied there from `!New/Cards processed/<Race Colour>/` (assets repo commit `4ab2800`) so every
- * deck is reachable from `main/` alone. Every source is an INDIVIDUAL one-card scan — never a cut
- * out of a leader's many-cards `cards/cardscombined.jpg` sheet (maintainer's rule for these cards).
- *
- * ⚠ THE FILE NUMBER IS NOT THE ENGINE INDEX. `sourceFile` is spelled out per card because the
- * two original `main/` decks were numbered in a different order from `rulesEngine`'s
- * `LeadershipCardFixtures` (the catalog's printed order, i.e. the wire `LeadershipCardId.index`):
- * Mengsk's `lead1-1.jpg` is The Sons Of Korhal (index 2), Tassadar's `lead3-1.jpg` is Ultimate
- * Sacrifice (index 1), and so on — while the four copied decks happen to line up (`n` = index+1).
- * VERIFIED BY HAND, every one of the 42 faces viewed: `printedName` records what each scan reads,
- * so the cross-check is by content, never by trusting a number. One wording difference, same
- * physical card: rulesEngine's `"Glimpse Of The Future"` (Kerrigan I/1) is printed `GLIMPSE THE
- * FUTURE` on the scan — the reason art is resolved by `(faction, stage, index)` and never by name.
- *
- * Public path scheme: `/assets/cards/leadership/<leaderSlug>/<stageDir>-<index>.jpg` for a face
- * (ENGINE index, 0-based — the id the wire carries), `/assets/cards/leadership/<leaderSlug>/
- * back-<stageDir>.jpg` for a back.
+ * ⚠ THE FILE NUMBER IS NOT THE ENGINE INDEX.
  */
 import type { Faction, Stage } from '../../engine/types'
 import type { LeaderSlug } from '../../state/factions'
@@ -52,8 +33,10 @@ export interface LeadershipCardArtEntry {
   index: number
   /** The scan, under `LEADERSHIP_CARD_SOURCE_DIR[leader]`. */
   sourceFile: string
-  /** What the scanned card reads (title case), for the by-content cross-check — NOT used to
-   *  resolve art (see the header). */
+  /**
+   * What the scanned card reads (title case), for the by-content cross-check — NOT used to
+   * resolve art.
+   */
   printedName: string
 }
 
@@ -382,10 +365,12 @@ export function leadershipCardBackPath(faction: Faction, stage: Stage): string {
   return `/assets/cards/leadership/${SLUG_BY_FACTION[faction]}/back-${LEADERSHIP_STAGE_DIR[stage]}.jpg`
 }
 
-/** A face's public art url, or `undefined` for a card the manifest does not list — the honest
- *  absence `<Card>` renders as its data-driven placeholder face (hookup guide §1.4), never a
- *  guessed path. Every one of the 42 printed cards is listed, so today this is only ever
- *  `undefined` for an id outside the printed set. */
+/**
+ * A face's public art url, or `undefined` for a card the manifest does not list — the honest
+ * absence `<Card>` renders as its data-driven placeholder face, never a guessed path. Every one
+ * of the 42 printed cards is listed, so today this is only ever `undefined` for an id outside
+ * the printed set.
+ */
 export function leadershipCardArt(
   faction: Faction,
   stage: Stage,

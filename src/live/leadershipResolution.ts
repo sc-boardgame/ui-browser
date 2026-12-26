@@ -1,23 +1,6 @@
 /**
  * leadershipResolution — composing the extra choices two Brood War Leadership cards ask for, so
- * they are made on the board rather than typed into the console:
- *
- *  - **Storage Facilities** (`GrantsResourceTokensAtGameStartAndEachRegroupingPhase`): committing
- *    it REQUIRES a `GrantsResourceTokensChoice` whose counts sum to the card's `atGameStart`
- *    (`LeadershipDecider.validStorageFacilitiesGameStartResolution`, rulesEngine). The server never
- *    offers it bare, so this is the one place a `ChooseLeadershipCard` is assembled rather than
- *    selected — exactly the fields the console's own composer asks for, nothing more.
- *  - **Storage Facilities, each Regrouping** (`ChooseRegroupingResourceTokens`, `RES-BW-105`):
- *    `legal` offers two canonical candidates, all mineral or all gas, at the full cap. The cap is
- *    read off those candidates, and the split re-uses the offered command with its `tokens` swapped.
- *  - **Emperor Arcturus I** (`SelectsOwnStartingPlanetsAndMayReassignFirstPlayer`): both powers are
- *    optional, so the bare legal candidate is the starting point and the resolution is layered on
- *    it (two distinct reachable planets and/or a seated new first player — api-reference §8.2).
- *  - **Teeming Spawn, Subtle Influence, The Swarm Flies** (the Zerg Stage III cards): `legal` offers
- *    one candidate per target (a planet each, or the Swarm Flies' "destroy none" / "destroy one
- *    per route" pair). The player picks one of those offered candidates on the card
- *    (`offeredResolutionChoices`); nothing is ever chosen for them — sending the first candidate
- *    unasked once built Teeming Spawn's order on whichever planet sorted first (ui-browser #121).
+ * they are made on the board rather than typed into the console.
  *
  * Pure: imports `sc-console/core` types only.
  */
@@ -70,12 +53,11 @@ export function arcturusPlanetsValid(planets: readonly string[] | null): boolean
 
 /**
  * The `ChooseLeadershipCard` to submit for `card`, or `null` when nothing can be sent:
- *  - no draft — the offered bare candidate; never a targeted candidate picked for the player;
- *  - `'offered'` — the offered candidate the player picked on the card;
- *  - `'arcturus'` — that bare candidate with the composed resolution (bare again if both powers
- *    are declined);
- *  - `'tokens'` — a command built for a card the server never offers bare. Still gated on `legal`
- *    offering me SOME `ChooseLeadershipCard`, so it is only ever sent while the roster awaits me.
+ * - no draft — the offered bare candidate; never a targeted candidate picked for the player;
+ * - `'offered'` — the offered candidate the player picked on the card;
+ * - `'arcturus'` — that bare candidate with the composed resolution (bare again if both powers
+ *   are declined);
+ * - `'tokens'` — a command built for a card the server never offers bare.
  */
 /** The one stable spelling of an offered candidate's resolution — `'none'` for the bare one. */
 export function offeredResolutionKey(c: ChooseLeadershipCard): string {

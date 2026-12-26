@@ -29,12 +29,7 @@ export interface FactionDetailProps {
   previewCardWidth: number
 }
 
-export function FactionDetail({
-  model,
-  catalog,
-  broodWar,
-  previewCardWidth,
-}: FactionDetailProps) {
+export function FactionDetail({ model, catalog, broodWar, previewCardWidth }: FactionDetailProps) {
   const deck = broodWar ? leadershipDeck(catalog, model.faction, 'I') : undefined
   const [abilityName, abilityText] = splitAbility(model.ability)
 
@@ -111,7 +106,6 @@ export function FactionDetail({
           </>
         )}
       </div>
-
     </section>
   )
 }

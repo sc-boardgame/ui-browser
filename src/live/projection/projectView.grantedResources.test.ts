@@ -47,23 +47,45 @@ function viewWithGrant(): PlayerView {
   const view = sampleWireView()
   const raynor = view.state.players.find((p) => p.key === 'raynor')!.value
   raynor.chosenLeadershipCards = [ENDLESS_HUNGER] as unknown as typeof raynor.chosenLeadershipCards
-  raynor.workerPool.working.push({ key: { '@kind': 'PermanentResourceId', owner: 'raynor', index: 3 }, value: 1 })
+  raynor.workerPool.working.push({
+    key: { '@kind': 'PermanentResourceId', owner: 'raynor', index: 3 },
+    value: 1,
+  })
   return view
 }
 
 describe('projectView — Leadership-granted permanent resource fields', () => {
   it('adds one field per granted resource, after the default headers', () => {
-    const cards = projectView(viewWithGrant(), catalogWithEndlessHunger()).view.localPlayer.resourceCards
+    const cards = projectView(viewWithGrant(), catalogWithEndlessHunger()).view.localPlayer
+      .resourceCards
     const granted = cards.filter((c) => c.grantedBy !== undefined)
     expect(granted).toEqual([
-      expect.objectContaining({ id: 'granted-2', type: 'crystal', value: 1, workersPlaced: 0, isDefault: true, grantedBy: 'Endless Hunger', art: '/assets/resources/crystal-blank.png' }),
-      expect.objectContaining({ id: 'granted-3', type: 'gas', value: 1, workersPlaced: 1, isDefault: true, grantedBy: 'Endless Hunger', art: '/assets/resources/gas-blank.png' }),
+      expect.objectContaining({
+        id: 'granted-2',
+        type: 'crystal',
+        value: 1,
+        workersPlaced: 0,
+        isDefault: true,
+        grantedBy: 'Endless Hunger',
+        art: '/assets/resources/crystal-blank.png',
+      }),
+      expect.objectContaining({
+        id: 'granted-3',
+        type: 'gas',
+        value: 1,
+        workersPlaced: 1,
+        isDefault: true,
+        grantedBy: 'Endless Hunger',
+        art: '/assets/resources/gas-blank.png',
+      }),
     ])
   })
 
   it('keeps workers on a granted field off the default headers', () => {
     const byId = new Map(
-      projectView(viewWithGrant(), catalogWithEndlessHunger()).view.localPlayer.resourceCards.map((c) => [c.id, c]),
+      projectView(viewWithGrant(), catalogWithEndlessHunger()).view.localPlayer.resourceCards.map(
+        (c) => [c.id, c],
+      ),
     )
     expect(byId.get('default-crystal')?.workersPlaced).toBe(3)
     expect(byId.get('default-gas')?.workersPlaced).toBe(1)
@@ -71,20 +93,33 @@ describe('projectView — Leadership-granted permanent resource fields', () => {
 
   it('pays a granted field with its own PermanentResourceId index', () => {
     const { index } = projectView(viewWithGrant(), catalogWithEndlessHunger())
-    expect(index.resourceCardIdByUiId.get('granted-2')).toEqual({ '@kind': 'PermanentResourceId', owner: 'raynor', index: 2 })
-    expect(index.resourceCardIdByUiId.get('granted-3')).toEqual({ '@kind': 'PermanentResourceId', owner: 'raynor', index: 3 })
+    expect(index.resourceCardIdByUiId.get('granted-2')).toEqual({
+      '@kind': 'PermanentResourceId',
+      owner: 'raynor',
+      index: 2,
+    })
+    expect(index.resourceCardIdByUiId.get('granted-3')).toEqual({
+      '@kind': 'PermanentResourceId',
+      owner: 'raynor',
+      index: 3,
+    })
   })
 
   it('counts granted fields in the player card readout', () => {
-    const base = projectView(sampleWireView(), sampleCatalog()).view.players.find((p) => p.id === 'raynor')!
-    const granted = projectView(viewWithGrant(), catalogWithEndlessHunger()).view.players.find((p) => p.id === 'raynor')!
+    const base = projectView(sampleWireView(), sampleCatalog()).view.players.find(
+      (p) => p.id === 'raynor',
+    )!
+    const granted = projectView(viewWithGrant(), catalogWithEndlessHunger()).view.players.find(
+      (p) => p.id === 'raynor',
+    )!
     // +1 free crystal; the granted gas field (capacity 1) already has its one worker.
     expect(granted.resources?.crystal.available).toBe(base.resources!.crystal.available + 1)
     expect(granted.resources?.gas.available).toBe(base.resources!.gas.available)
   })
 
   it('adds nothing without a granting card', () => {
-    const cards = projectView(sampleWireView(), catalogWithEndlessHunger()).view.localPlayer.resourceCards
+    const cards = projectView(sampleWireView(), catalogWithEndlessHunger()).view.localPlayer
+      .resourceCards
     expect(cards.some((c) => c.grantedBy !== undefined)).toBe(false)
   })
 })

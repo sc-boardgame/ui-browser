@@ -1,22 +1,12 @@
 // @vitest-environment jsdom
 /**
- * CombatSkirmishRows.test — proves the COMPOSITION (doc 03 §7, doc 08 §3): exactly the five
- * documented children are rendered, each handed the SAME `table` instance (no copy), so C.2/D.3/F.5
- * can trust the prop their own stub already declares without re-deriving it by reading this file.
- * Mirrors `CombatScene.test.tsx`'s (B.3) own technique verbatim.
+ * CombatSkirmishRows.test — proves the COMPOSITION: exactly the five documented children are
+ * rendered, each handed the SAME `table` instance (no copy), so C.2/D.3/F.5 can trust the prop
+ * their own stub already declares without re-deriving it by reading this file.
  *
- * Every composed child is mocked to a prop-recording stub instead of its real body, so this test is
- * independent of C.2/D.3/F.5's own landing state or content — it only proves what B.5/W2.0 are
- * responsible for: the composition, not the children's implementations.
- *
- * [Wave 2, W2.0] `CombatSkirmishClickTargets` (F.5) was added as the fourth child — see
- * `CombatSkirmishRows.tsx`'s own header.
- *
- * [Iteration 10, C.1] `CombatChoiceOverlay` was added as the fifth — same discipline, same one-line
- * mount, and the same reason it is asserted here rather than trusted: this file is the only place
- * that can prove the child is mounted at all and handed the real table instance. See
- * `CombatSkirmishRows.tsx`'s own CORRECTION for why the mount is here and not in `CombatScene.tsx`
- * as doc 02 §F.2's C.6 row says.
+ * `CombatChoiceOverlay` was added as the fifth — same discipline, same one-line mount, and the
+ * same reason it is asserted here rather than trusted: this file is the only place that can
+ * prove the child is mounted at all and handed the real table instance.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -53,9 +43,9 @@ vi.mock('./CombatSkirmishClickTargets', () => ({
   },
 }))
 
-// [Iteration 10, C.1] The fifth child — the step-7/8 unit choosers. Mocked to a prop-recording stub
-// like the other four, so this stays a test of the COMPOSITION and never of the overlay's own body
-// (which has its own colocated test).
+// The fifth child — the step-7/8 unit choosers. Mocked to a prop-recording stub like the other
+// four, so this stays a test of the COMPOSITION and never of the overlay's own body (which has
+// its own colocated test).
 vi.mock('./CombatChoiceOverlay', () => ({
   CombatChoiceOverlay: (props: unknown) => {
     calls.CombatChoiceOverlay = props

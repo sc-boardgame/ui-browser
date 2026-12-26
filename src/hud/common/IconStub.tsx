@@ -1,7 +1,6 @@
 /**
- * [PLACEHOLDER] generic labeled placeholder box for any not-yet-arted icon (docs
- * .../05-component-specs.md §4). Shows the label's first letter with a tooltip/aria
- * label carrying the full name.
+ * [PLACEHOLDER] generic labeled placeholder box for any not-yet-arted icon. Shows the label's
+ * first letter with a tooltip/aria label carrying the full name.
  */
 import './IconStub.css'
 

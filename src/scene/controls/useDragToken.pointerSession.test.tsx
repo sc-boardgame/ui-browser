@@ -1,22 +1,13 @@
 // @vitest-environment jsdom
 /**
  * `useDragToken` × M2 — doc `.../iteration13/05-testing.md` §3.3's per-system row, and
- * [`04-milestones.md`](../../../docs/agents/tasks/iteration13/04-milestones.md) §2 M2's *done when*
- * item 2, verbatim:
  *
- * > `onCancel` for `useDragToken` submits nothing, toasts nothing, and opens no chooser. Pinned by
- * > a test that dispatches `pointercancel` mid-drag and asserts
- * > `submitAndReport`/`reportUnitDropMiss`/`handleUnitEntityClick` were all uncalled.
+ * The first `describe` below pins the cleanup; the second pins the three things the cleanup must
+ * NOT do on the way.
  *
- * This is the highest-severity defect in the iteration stated as one file. Before M2 there was no
- * cancel path at all: a browser-claimed gesture left the `window` listeners attached AND
- * `uiStore.drag` set forever, and a set `uiStore.drag` makes `usePanZoom` bail on every subsequent
- * press — so the map stopped responding to touch until reload. The first `describe` below pins the
- * cleanup; the second pins the three things the cleanup must NOT do on the way.
- *
- * `live/liveGestures` is mocked at the module boundary — `useDragToken` imports exactly two of its
- * functions, and mocking the module is what lets `submitAndReport` be asserted on at all (nothing
- * in this file's graph can reach it otherwise, which is itself part of the claim).
+ * `live/liveGestures` is mocked at the module boundary — `useDragToken` imports exactly two of
+ * its functions, and mocking the module is what lets `submitAndReport` be asserted on at all
+ * (nothing in this file's graph can reach it otherwise, which is itself part of the claim).
  */
 import { act, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -155,13 +146,8 @@ describe('useDragToken — pointercancel leaves NO state behind (the wedge this 
     expect(state('ground')).toBe('null')
   })
 
-  // [Staging-drag regression fix] This drag begins from a STORE WRITE, not a pointer event, so it
-  // opens with `ADOPT_FIRST_POINTER_ID` and never captures anything (`pointerSession.ts`'s header —
-  // there is no id to capture with). A session that holds no capture cannot lose one, and
-  // `lostpointercapture` BUBBLES, so anything it heard on `window` belonged to some other element:
-  // in the Build overlay that was another drag system's own `dispose()` releasing its capture, and
-  // acting on it cancelled a perfectly live drag. Hence the inversion — a stray one is ignored, and
-  // `pointercancel` (the row above) remains this session's abort path.
+  // This drag begins from a STORE WRITE, not a pointer event, so it opens with
+  // `ADOPT_FIRST_POINTER_ID` and never captures anything.
   it('a stray lostpointercapture from elsewhere does NOT cancel it — this session captured nothing', () => {
     mount()
     beginUnitDrag()

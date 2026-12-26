@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { consumeStaged, stagedTokens, stagedWorkerTotal, stageToken, stageWorker } from './buildStaging'
+import {
+  consumeStaged,
+  stagedTokens,
+  stagedWorkerTotal,
+  stageToken,
+  stageWorker,
+} from './buildStaging'
 
 describe('stageWorker — Iteration 4, doc 03 §3', () => {
   it('adds a first worker to an empty map', () => {
@@ -7,11 +13,15 @@ describe('stageWorker — Iteration 4, doc 03 §3', () => {
   })
 
   it('increments an existing count', () => {
-    expect(stageWorker({ 'res-tarsonis-1': 2 }, 'res-tarsonis-1', 1, 5)).toEqual({ 'res-tarsonis-1': 3 })
+    expect(stageWorker({ 'res-tarsonis-1': 2 }, 'res-tarsonis-1', 1, 5)).toEqual({
+      'res-tarsonis-1': 3,
+    })
   })
 
   it('decrements an existing count', () => {
-    expect(stageWorker({ 'res-tarsonis-1': 2 }, 'res-tarsonis-1', -1, 5)).toEqual({ 'res-tarsonis-1': 1 })
+    expect(stageWorker({ 'res-tarsonis-1': 2 }, 'res-tarsonis-1', -1, 5)).toEqual({
+      'res-tarsonis-1': 1,
+    })
   })
 
   it('clamps at 0 and removes the key entirely rather than keeping a 0 entry', () => {
@@ -167,12 +177,17 @@ describe('resource tokens in the staging map (RES-BW-105)', () => {
   it('tokens are not workers: the pool clamp and the worker total ignore them', () => {
     const staged = { 'token:gas': 3, 'res-tarsonis-1': 1 }
     expect(stagedWorkerTotal(staged)).toBe(1)
-    expect(stageWorker(staged, 'res-tarsonis-1', 1, 2)).toEqual({ 'token:gas': 3, 'res-tarsonis-1': 2 })
+    expect(stageWorker(staged, 'res-tarsonis-1', 1, 2)).toEqual({
+      'token:gas': 3,
+      'res-tarsonis-1': 2,
+    })
     expect(stagedTokens(staged)).toEqual({ crystal: 0, gas: 3 })
   })
 
   it('consumeStaged removes spent tokens like spent workers', () => {
-    expect(consumeStaged({ 'token:crystal': 2, 'res-tarsonis-1': 1 }, { 'token:crystal': 1 })).toEqual({
+    expect(
+      consumeStaged({ 'token:crystal': 2, 'res-tarsonis-1': 1 }, { 'token:crystal': 1 }),
+    ).toEqual({
       'token:crystal': 1,
       'res-tarsonis-1': 1,
     })

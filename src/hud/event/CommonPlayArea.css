@@ -1,10 +1,5 @@
-/**
- * CommonPlayArea — the collapsible common-play-area menu: a drawer handle hanging from the very top
- * edge of the screen (maintainer: *"a bit more stretched, clamped to the top of the screen"*), right
- * of the opponent rail and its tabs, i.e. between the phase strip and the enemy player cards. The
- * cards drop down beneath it. `.hud-overlay` (index.css) is `pointer-events: none`
- * on its whole root, so this re-enables it on itself, like every other HUD panel.
- */
+/* The cards drop down beneath it. `.hud-overlay` (index.css) is `pointer-events: none` on its
+   whole root, so this re-enables it on itself, like every other HUD panel. */
 .common-play-area {
   position: fixed;
   top: var(--safe-top);

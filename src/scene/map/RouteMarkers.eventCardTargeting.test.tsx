@@ -1,37 +1,24 @@
 // @vitest-environment jsdom
 /**
- * RouteMarkers.eventCardTargeting.test.tsx — the M3 map wiring (iteration 12; doc
- * `.../iteration12/02-architecture.md` §2.1, `07-implementation-seams.md` §2, `04-milestones.md`
- * §2.6's M3 row). **This is the card the maintainer actually reported**, verbatim: *"there is an
- * event card that destroys all transports on a route — I don't want to select the route in the
- * buttonarea, I want to click the route on the map!! When clicking that event card I want the
- * event cards to be hidden and then have a free view on the map where I can click the transport
- * route."* (Stellar Maelstrom, `DestroysTransportsOnChosenRoute`.)
+ * RouteMarkers.eventCardTargeting.test.tsx — the M3 map wiring.
  *
- * `eventCardTargeting.test.tsx` (M1) already proves the one-function property at the pure-logic
- * layer: `eventCardAcceptsRouteClick` IS the presence check `eventCardCommandForRouteClick` wraps,
- * so a highlight hook and a click handler calling either can never disagree. This file proves the
- * OTHER half — that `RouteMarkers.tsx`'s live-mode snappoint actually wires those two functions to
- * the ring color and to a real pointer gesture — mirroring `AreaMarkers.eventCardTargeting.test.tsx`
- * (M2) closely, one board feature over.
+ * `eventCardTargeting.test.tsx` already proves the one-function property at the pure-logic
+ * layer: `eventCardAcceptsRouteClick` IS the presence check `eventCardCommandForRouteClick`
+ * wraps, so a highlight hook and a click handler calling either can never disagree.
  *
- * Mounted through plain `react-dom`, no `<Canvas>`/no real R3F reconciler — this repo's standing
- * idiom for scene components. `<mesh>`/`<meshBasicMaterial>`/`<ringGeometry>`/`<circleGeometry>`
- * come out as lowercase custom elements with array/string props serialized onto attributes
- * (`position`, `color`, `args`), which is what the queries below key on. Every press dispatches a
- * REAL `pointerdown` before the `click` (05-testing.md §1's rule) — no `.click()`-only gesture
- * anywhere in this file.
- *
- * Each route snappoint now renders TWO co-located meshes (`RouteSnapRing`'s own doc comment): the
- * pre-existing thin visible ring, and a new bigger invisible `circleGeometry` hit target
- * (`ROUTE_PICK_RADIUS`) carrying the live-mode pointer handlers. `ringMeshForRoute`/
- * `hitMeshForRoute` below tell the two apart by their child geometry tag, never by DOM order.
+ * `ringMeshForRoute`/ `hitMeshForRoute` below tell the two apart by their child geometry tag,
+ * never by DOM order.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Command, EventCardDefJson, EventCardResolution, PlayerView as WirePlayerView } from 'sc-console/core'
+import type {
+  Command,
+  EventCardDefJson,
+  EventCardResolution,
+  PlayerView as WirePlayerView,
+} from 'sc-console/core'
 import { planetId, cardId, type PlanetId, type PlanetState } from '../../engine/types'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useGameStore } from '../../state/gameStore'
@@ -50,8 +37,10 @@ import { RouteMarkers } from './RouteMarkers'
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 const res = (o: Record<string, unknown>): EventCardResolution => o as unknown as EventCardResolution
 
-/** Stellar Maelstrom — `DestroysTransportsOnChosenRoute`, the M3 acceptance criterion's own
- *  example and the card the maintainer actually reported. */
+/**
+ * Stellar Maelstrom — `DestroysTransportsOnChosenRoute`, the M3 acceptance criterion's own
+ * example and the card the maintainer actually reported.
+ */
 const MAELSTROM = 14
 const DEF: EventCardDefJson = {
   id: MAELSTROM,
@@ -71,9 +60,36 @@ function planetsFixture(): PlanetState[] {
     { id: `${prefix}-area-1`, index: 1, capacity: 2, unitCategory: 'all' as const },
   ]
   return [
-    { id: PLANET_A, pos: { x: 0, z: 0 }, directions: ['R', 'D'], orderSlots: [], unitGroups: [], bases: [], areaCount: 2, areas: areas('a') },
-    { id: PLANET_B, pos: { x: 1, z: 0 }, directions: ['L'], orderSlots: [], unitGroups: [], bases: [], areaCount: 2, areas: areas('b') },
-    { id: PLANET_C, pos: { x: 0, z: 1 }, directions: ['U'], orderSlots: [], unitGroups: [], bases: [], areaCount: 2, areas: areas('c') },
+    {
+      id: PLANET_A,
+      pos: { x: 0, z: 0 },
+      directions: ['R', 'D'],
+      orderSlots: [],
+      unitGroups: [],
+      bases: [],
+      areaCount: 2,
+      areas: areas('a'),
+    },
+    {
+      id: PLANET_B,
+      pos: { x: 1, z: 0 },
+      directions: ['L'],
+      orderSlots: [],
+      unitGroups: [],
+      bases: [],
+      areaCount: 2,
+      areas: areas('b'),
+    },
+    {
+      id: PLANET_C,
+      pos: { x: 0, z: 1 },
+      directions: ['U'],
+      orderSlots: [],
+      unitGroups: [],
+      bases: [],
+      areaCount: 2,
+      areas: areas('c'),
+    },
   ]
 }
 
@@ -108,7 +124,12 @@ function regroupingWireView(): WirePlayerView {
     state: {
       flow: {
         stack: [
-          { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] },
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
         ],
       },
       players: [],
@@ -150,14 +171,23 @@ function play(route: number): Command {
 /** Live at Regrouping Step 8, Stellar Maelstrom in hand and selected, `legal` offering exactly
  *  routes A-B and A-C (route B-C is deliberately NOT offered — the non-target case). */
 function goLive(legal: Command[]): void {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useGameStore.setState({ planets: planetsFixture(), connections: CONNECTIONS, routeMarkers: [] })
   useLiveStore.getState().setProjection(regroupingWireView(), index())
   useLiveStore.getState().setLegal(legal, 1, 'p1')
   useGameStore.setState((s) => ({
     localPlayer: { ...s.localPlayer, eventCardsInHand: [cardId(uiEventCardId(MAELSTROM))] },
   }))
-  useEventCardPlayStore.setState({ selectedCardId: cardId(uiEventCardId(MAELSTROM)), trayHidden: false })
+  useEventCardPlayStore.setState({
+    selectedCardId: cardId(uiEventCardId(MAELSTROM)),
+    trayHidden: false,
+  })
   setLiveSession({
     submit: async () => ({ ok: true, events: [] }),
     catalog: {
@@ -231,7 +261,13 @@ function ringColor(el: Element): string | null {
 }
 
 function reset(): void {
-  useConsoleStore.setState({ activeSeat: null, mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: null,
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useGameStore.setState({ planets: [], connections: [], routeMarkers: [] })
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
@@ -268,7 +304,9 @@ describe('the one-function property: the ring highlight IS the click-acceptance 
     mount()
     const allIds = [UI_ROUTE_AB, UI_ROUTE_BC, UI_ROUTE_AC]
 
-    const highlighted = allIds.filter((id) => ringColor(ringMeshForRoute(id)) === DROP_HIGHLIGHT_COLOR).sort()
+    const highlighted = allIds
+      .filter((id) => ringColor(ringMeshForRoute(id)) === DROP_HIGHLIGHT_COLOR)
+      .sort()
     const accepted = allIds.filter((id) => eventCardAcceptsRouteClick(id)).sort()
 
     expect(highlighted).toEqual(accepted)
@@ -339,8 +377,8 @@ describe('a click on a NON-target route submits nothing and does not clear the s
     })
 
     expect(submit).not.toHaveBeenCalled()
-    // The second half that matters (05-testing.md's own emphasis): a miss must not clear the
-    // tray's selection out from under the player.
+    // The second half that matters: a miss must not clear the tray's selection out from under
+    // the player.
     expect(useEventCardPlayStore.getState().selectedCardId).toBe(cardId(uiEventCardId(MAELSTROM)))
   })
 })

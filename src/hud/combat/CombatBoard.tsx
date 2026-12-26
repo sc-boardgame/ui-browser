@@ -263,7 +263,9 @@ export function CombatBoard({ concluded = false }: { concluded?: boolean }) {
                       ))}
                   <div
                     className={`combat-board__detail${focused === null ? '' : ' combat-board__detail--capped'}`}
-                  >{halfBody(half, r)}</div>
+                  >
+                    {halfBody(half, r)}
+                  </div>
                   {showStats && <Stats half={half} />}
                 </div>
               ))}

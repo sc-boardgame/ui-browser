@@ -1,18 +1,11 @@
 // @vitest-environment jsdom
 /**
- * Render tests for the parked-technology hover popup (maintainer request: *"I also want to see the
- * technology card pop up when hovering over it in the staging area. When dragging it it needs to
- * disappear though"*).
+ * Render tests for the parked-technology hover popup (maintainer request: *"I also want to see
+ * the technology card pop up when hovering over it in the staging area. When dragging it it
+ * needs to disappear though"*).
  *
- * `StagingModal` owns the popup rather than `StagingCanvas` because a parked card is an R3F mesh —
- * there is no DOM card to hover and no portal to render from inside that reconciler. The canvas
- * reports the hovered item id up through its existing `onHoverItem` callback (already there for the
- * per-item cost chip) and this modal decides what to show.
- *
- * `@react-three/fiber` is stubbed exactly as `BuildingModal.units.test.tsx` stubs it — the 3D
- * content is not what's under test, and jsdom has no WebGL. That means `onHoverItem` is never fired
- * by a real pointer event here; the tests drive the same state the canvas would, through
- * `buildStore`/`placementStore`, which is the seam the popup actually reads.
+ * `StagingModal` owns the popup rather than `StagingCanvas` because a parked card is an R3F mesh
+ * — there is no DOM card to hover and no portal to render from inside that reconciler.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -61,8 +54,16 @@ function seedCatalog(): void {
       ...s.catalog,
       cards: {
         ...s.catalog.cards,
-        21: { id: cardId(21), name: 'Burrow', art: '/assets/cards/technology/theovermind/burrow-1.jpg' },
-        61: { id: cardId(61), name: 'Burrow', art: '/assets/cards/technology/queenofblades/burrow-1.jpg' },
+        21: {
+          id: cardId(21),
+          name: 'Burrow',
+          art: '/assets/cards/technology/theovermind/burrow-1.jpg',
+        },
+        61: {
+          id: cardId(61),
+          name: 'Burrow',
+          art: '/assets/cards/technology/queenofblades/burrow-1.jpg',
+        },
       },
       technologyCardIds: { ...s.catalog.technologyCardIds, Burrow: cardId(21) },
       factionTechnologyCardIds: {
@@ -82,7 +83,13 @@ const TECHNOLOGY_ITEM: PlacedItem = {
   y: 0.5,
 }
 
-const UNIT_ITEM: PlacedItem = { id: 'placed-2', kind: 'unit', unitDefId: 'zerg_zergling', x: 0.2, y: 0.2 }
+const UNIT_ITEM: PlacedItem = {
+  id: 'placed-2',
+  kind: 'unit',
+  unitDefId: 'zerg_zergling',
+  x: 0.2,
+  y: 0.2,
+}
 
 let container: HTMLDivElement
 let root: Root
@@ -170,8 +177,7 @@ describe('StagingModal — the parked-technology hover popup', () => {
    * The maintainer's own caveat, and a real hazard rather than a nicety: `StagingCanvas`'s
    * `ParkedItem` returns `null` while its placement drag is in flight, so the hovered mesh
    * UNMOUNTS mid-gesture and may never emit the `onPointerOut` that would otherwise clear the
-   * hover. These cases pin the `placementStore` gate that closes that hole — deliberately WITHOUT
-   * clearing the hover id first, which is exactly the state the missing pointer-out leaves behind.
+   * hover.
    */
   it('disappears the moment a placement drag starts, even with the hover id still set', () => {
     render()

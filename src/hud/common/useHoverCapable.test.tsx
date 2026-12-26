@@ -1,20 +1,11 @@
 // @vitest-environment jsdom
 /**
- * `useHoverCapable.test.tsx` — Iteration 14, M9 (docs
- * `.../iteration14/05-prominent-display-and-touch.md` §4.4, `06-milestones.md` M9 done-when #4,
- * hazard H6).
- *
- * Four claims, in the order they matter:
- *
- *  1. **Absent `matchMedia` ⇒ `true`.** This is done-when #4 in full: jsdom implements no
- *     media-feature matching, so every existing component test runs with the capability gate OPEN
- *     and none of them changes behaviour just because this hook now exists.
- *  2. It reports `matches` when `matchMedia` IS there, in both directions.
- *  3. It subscribes to the `MediaQueryList`'s `change` event and re-renders on it — a laptop docked
- *     to a mouse changes its answer at runtime — and unsubscribes on unmount.
- *  4. It asks for `(hover: hover)` and nothing else. Not a width, not a device (H6): the exported
- *     `HOVER_CAPABLE_MEDIA_QUERY` is asserted to be exactly that string, and the query the hook
- *     actually passes to `matchMedia` is captured and compared to it.
+ * `useHoverCapable.test.tsx`.
+ * 1. **Absent `matchMedia` ⇒ `true`.**
+ * 2. It reports `matches` when `matchMedia` IS there, in both directions.
+ * 3. It subscribes to the `MediaQueryList`'s `change` event and re-renders on it — a laptop
+ *   docked to a mouse changes its answer at runtime — and unsubscribes on unmount.
+ * 4. It asks for `(hover: hover)` and nothing else.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'

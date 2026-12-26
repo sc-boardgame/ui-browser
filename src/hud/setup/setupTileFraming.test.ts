@@ -1,12 +1,6 @@
 /**
  * `setupTileFraming` — every Setup staging kind is framed, and framed at the size of the REAL
  * piece it shows.
- *
- * These are the assertions the shipped staging area could not have made at all: it rendered four of
- * its five kinds as text (`<span>Base</span>`, `Z-Axis Route`, the unit's label, `Transport`), so
- * there was no camera, no model and nothing to frame. The tests below pin the two properties that
- * keep the replacement honest — total kind coverage, and sizes derived from the map's own
- * constants rather than tuned per screenshot.
  */
 import { describe, expect, it } from 'vitest'
 import { STUB_REACH } from '../../scene/constants'
@@ -37,7 +31,8 @@ describe('setupTileCamera', () => {
   })
 
   it('looks down more steeply at a flat piece than at an upright unit', () => {
-    const elevation = (c: { position: [number, number, number] }) => Math.atan2(c.position[1], c.position[2])
+    const elevation = (c: { position: [number, number, number] }) =>
+      Math.atan2(c.position[1], c.position[2])
     for (const kind of ['planet', 'base', 'transport', 'zaxis'] as const) {
       expect(elevation(setupTileCamera(kind)), kind).toBeGreaterThan(elevation(MODEL_TILE_CAMERA))
     }
@@ -46,7 +41,10 @@ describe('setupTileCamera', () => {
   it('frames each flat piece at its own real scene size, in the map`s own constants', () => {
     expect(framedWidth(setupTileCamera('planet'))).toBeCloseTo(SETUP_TILE_FRAME_WIDTH.planet, 6)
     expect(framedWidth(setupTileCamera('base'))).toBeCloseTo(SETUP_TILE_FRAME_WIDTH.base, 6)
-    expect(framedWidth(setupTileCamera('transport'))).toBeCloseTo(SETUP_TILE_FRAME_WIDTH.transport, 6)
+    expect(framedWidth(setupTileCamera('transport'))).toBeCloseTo(
+      SETUP_TILE_FRAME_WIDTH.transport,
+      6,
+    )
     expect(framedWidth(setupTileCamera('zaxis'))).toBeCloseTo(SETUP_TILE_FRAME_WIDTH.zaxis, 6)
   })
 

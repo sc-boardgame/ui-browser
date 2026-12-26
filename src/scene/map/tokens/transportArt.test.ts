@@ -4,11 +4,15 @@ import { TRANSPORT_ART_SOURCE_DIR, transportArt, transportArtSourceFile } from '
 
 describe('transportArt — leaderSlug -> public asset path', () => {
   it('maps every leader to its own /assets/markers/special/transport/<leader>.jpg', () => {
-    expect(transportArt('arcturusmengsk')).toBe('/assets/markers/special/transport/arcturusmengsk.jpg')
+    expect(transportArt('arcturusmengsk')).toBe(
+      '/assets/markers/special/transport/arcturusmengsk.jpg',
+    )
     expect(transportArt('jimraynor')).toBe('/assets/markers/special/transport/jimraynor.jpg')
     expect(transportArt('aldaris')).toBe('/assets/markers/special/transport/aldaris.jpg')
     expect(transportArt('tassadar')).toBe('/assets/markers/special/transport/tassadar.jpg')
-    expect(transportArt('queenofblades')).toBe('/assets/markers/special/transport/queenofblades.jpg')
+    expect(transportArt('queenofblades')).toBe(
+      '/assets/markers/special/transport/queenofblades.jpg',
+    )
     expect(transportArt('theovermind')).toBe('/assets/markers/special/transport/theovermind.jpg')
   })
 

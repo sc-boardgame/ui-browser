@@ -13,8 +13,8 @@
   user-select: none;
 }
 
-/* Iteration 2 (docs .../iteration2/04 §3): real hero art fills the same fixed square
-   the placeholder used, tinted ring kept via the border above. */
+/* real hero art fills the same fixed square the placeholder used, tinted ring kept via the
+   border above. */
 .hud-faction-badge--image {
   background: var(--chrome-bg-alt);
 }

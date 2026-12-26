@@ -1,25 +1,27 @@
 // @vitest-environment jsdom
 /**
- * useOpponentEventCardTargets — colocated test for the M5 hook in `liveReact.ts` (iteration 12,
- * R-A, doc `.../iteration12/03-new-surfaces.md` §1; `07-implementation-seams.md` §6).
+ * useOpponentEventCardTargets — colocated test for the M5 hook in `liveReact.ts`.
  *
- * `eventCardTargeting.test.tsx` (M1) already proves the one-function property this hook is built
- * on: `eventCardAcceptsInPlayCard` IS the presence check `eventCardCommandForInPlayCard` wraps, so
- * an `enabled` bit here and a submit through `OpponentPlayAreaPicker.tsx` can never disagree. This
- * file proves the hook's OWN two responsibilities instead:
- *
- *  1. gating on `targetKind === 'inPlayCard'`, never on "does anyone have a card in play" — an
- *     opponent's `InPlayArea` cards sit on the table for the rest of the game, unrelated to
- *     whatever the tray currently has selected (see the hook's own header, hazard H2);
- *  2. the shape `OpponentPlayAreaPicker.tsx` renders: grouped by player, the local player excluded,
- *     an empty-handed opponent dropped entirely, and a non-legal card still present but
- *     `enabled: false` (R-A: "show all of the opponents in play area event cards").
+ * `eventCardTargeting.test.tsx` already proves the one-function property this hook is built on:
+ * `eventCardAcceptsInPlayCard` IS the presence check `eventCardCommandForInPlayCard` wraps, so
+ * an `enabled` bit here and a submit through `OpponentPlayAreaPicker.tsx` can never disagree.
+ * 1. gating on `targetKind === 'inPlayCard'`, never on "does anyone have a card in play" — an
+ *   opponent's `InPlayArea` cards sit on the table for the rest of the game, unrelated to
+ *   whatever the tray currently has selected;
+ * 2. the shape `OpponentPlayAreaPicker.tsx` renders: grouped by player, the local player
+ *   excluded, an empty-handed opponent dropped entirely, and a non-legal card still present but
+ *   `enabled: false` (R-A: "show all of the opponents in play area event cards").
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Command, EventCardDefJson, EventCardResolution, PlayerView as WirePlayerView } from 'sc-console/core'
+import type {
+  Command,
+  EventCardDefJson,
+  EventCardResolution,
+  PlayerView as WirePlayerView,
+} from 'sc-console/core'
 import { cardId, playerId } from '../engine/types'
 import type { PlayerSummary } from '../engine/types'
 import { useConsoleStore } from '../console/consoleStore'
@@ -47,7 +49,14 @@ function regroupingWireView(): WirePlayerView {
     player: 'raynor',
     state: {
       flow: {
-        stack: [{ '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] }],
+        stack: [
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
+        ],
       },
       players: [],
       routes: [],
@@ -61,7 +70,8 @@ const KERRIGAN_TARGETABLE = 21
 /** In kerrigan's play area, but NOT among `legal`'s candidates — must render, dimmed. */
 const KERRIGAN_OTHER = 40
 
-const opponentsCard = (card: number): EventCardResolution => res({ '@kind': 'ChooseOpponentsEventCardChoice', card })
+const opponentsCard = (card: number): EventCardResolution =>
+  res({ '@kind': 'ChooseOpponentsEventCardChoice', card })
 
 function play(resolution: EventCardResolution): Command {
   return cmd({
@@ -117,7 +127,13 @@ function renderHook<T>(hook: () => T): { readonly current: T } {
 beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
-  useConsoleStore.setState({ activeSeat: 'raynor', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'raynor',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   useGameStore.setState({

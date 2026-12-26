@@ -35,10 +35,7 @@ function setupView(
 /** The same view re-topped with a Regrouping frame — where the Stage II/III choices live
  *  (`REGR-BW-107`). Only the fields this module reads are spelled out; the rest of
  *  `RegroupingFrame` is irrelevant to it. */
-function regroupingView(
-  step: string,
-  pending: PendingLeadershipChoice | null,
-): WirePlayerView {
+function regroupingView(step: string, pending: PendingLeadershipChoice | null): WirePlayerView {
   const view = sampleWireView()
   const frame = {
     '@kind': 'RegroupingFrame',
@@ -91,7 +88,9 @@ describe('pendingLeadershipChoice — the Stage II/III roster on the RegroupingF
 
   it('carries the stage through verbatim — the roster is the only thing that says which choice is open', () => {
     for (const stage of ['I', 'II', 'III'] as const) {
-      const info = leadershipChoiceInfo(regroupingView(CHOOSE_LEADERSHIP_CARDS, { ...OPEN, stage }))!
+      const info = leadershipChoiceInfo(
+        regroupingView(CHOOSE_LEADERSHIP_CARDS, { ...OPEN, stage }),
+      )!
       expect(info.stage).toBe(stage)
     }
   })

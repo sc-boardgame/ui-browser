@@ -1,49 +1,10 @@
 // @vitest-environment jsdom
 /**
- * CardHand.test.tsx — Iteration 14, **M6** (docs .../iteration14/04-cards-piles-hand.md §4,
- * 06-milestones.md M6's done-when).
+ * CardHand.test.tsx.
  *
- * Renders the REAL `<CardHand>` through `react-dom/client` + `act` (this repo's own
- * no-testing-library idiom — see `DrawDiscardPiles.test.tsx`, `CombatHands.test.tsx`), seeded with
- * the shared `mockPlayerView`/`mockCatalog` fixtures: a 7-card hand (`fixtures/playerView.ts`),
- * which is the reference hand every number in 04 is quoted at.
- *
- * Every expectation below is computed from the same pure modules the component uses
- * (`bottomCardSizes.ts`, `bottomOverflow.ts`, `handLayout.ts`, `computeUiScale`) rather than
- * hand-derived — hazard H9, and the reason `verify-geometry.mjs` exists. The four reference
- * viewports are 1280×720, 1920×1080, 393×852 and 852×393; the last resolves to `--ui-scale`
- * **0.546**, not 0.5, which is why the scale comes from `computeUiScale` and never from a literal.
- *
- * Mapped to M6's done-when list:
- *  1. three discrete states → three distinct `translateY`s, and `'cardHover'` is unreachable
- *     unless the hover-capability gate says so;
- *  2. the hovered fan never reaches `DrawDiscardPiles`, at all four viewports;
- *  3. the three deleted `--hand-*` tokens (also pinned from the CSS side in `BottomBar.test.ts`);
- *  4. ONE `transform` string per card, pinned term order `translate(…) rotate(…)`;
- *  5. clicking a card still writes `uiStore.selectedCardId` and opens the prominent display.
- *
- * Desktop only — the tap/press-and-hold path is M9's (`CardHand.touch.test.tsx`, 07 §4).
- *
- * ## Two live-feedback changes this file also covers
- *
- * > the hand combat cards on the normal ui should be closer to the draw pile on the right (when
- * > hovering the card hand should expand to the left)
- *
- * Done-when 2's invariant is unchanged in SUBSTANCE — the hovered fan must never overlap
- * `DrawDiscardPiles` — but its expression is: the fan no longer spreads symmetrically and the hand
- * no longer reserves the per-side overshoot as a permanent right margin. It now reads *"the hovered
- * fan's right edge never passes the resting footprint's right edge plus `margin-right`"*, with the
- * margin pinned to `handHoverRightReservePx` (0-1px) by exact equality, exactly as it used to be
- * pinned to `handHoverOvershootPx`.
- *
- * > On the desktop (not on mobile), when hovering over a specific combat card, the card needs to
- * > move up HIGHER (1/2 of a card higher!). The then created space below the card should still
- * > count towards it for the hover mechanism.
- *
- * The `'cardHover'` tier's `translateY` is now NEGATIVE (`-cardLiftPx`), and the vacated strip is
- * re-claimed as hit area by `.hud-hand__card--lifted::after`, sized from the same `cardLiftPx`.
- * Both are asserted below, including the property that makes the second one safe: the card plus
- * its band occupy exactly the box the un-lifted card would.
+ * The four reference viewports are 1280×720, 1920×1080, 393×852 and 852×393; the last resolves
+ * to `--ui-scale` **0.546**, not 0.5, which is why the scale comes from `computeUiScale` and
+ * never from a literal.
  */
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -88,16 +49,6 @@ const HAND_SIZE = mockPlayerView.localPlayer.hand.length
  * Every px literal that is NOT inside a `calc(…)` — the same definition of "bare" that
  * `bottomHudScaling.test.ts`'s own `barePxLiterals`/`stripCalc` pair uses, restated here rather
  * than exported across two test files.
- *
- * The distinction is the whole point of both alarms: a literal inside `calc(Npx * var(--ui-scale))`
- * is a SCALED dimension, which is what every dimension under `hud/bottom/` is required to be after
- * the live-device defect that iteration 14 M5 fixed; a bare one is an unscaled mirror of a number
- * that lives in TS, which is hazard H1. This assertion has always meant the latter — it just used
- * to be able to spell it as a plain regex, because at the time this stylesheet contained no `calc()`
- * at all. `.hud-hand__card--discard-picked`'s scaled ring is the first one, so the spelling caught
- * up; the strictness did not change.
- *
- * One level of nesting is enough for this file (`calc(2px * var(--ui-scale))`).
  */
 function barePxLiterals(css: string): string[] {
   return css.replace(/calc\((?:[^()]|\([^()]*\))*\)/g, '').match(/[0-9.]+px/g) ?? []
@@ -191,16 +142,12 @@ function cardEls(): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>('.hud-hand__card'))
 }
 
-/** React derives `onPointerEnter`/`onPointerLeave` from the BUBBLING `pointerover`/`pointerout`
- *  pair (the same way it derives `onMouseEnter` from `mouseover`) — see
- *  `StagingModal.longPressHover.test.tsx`'s own note. A real pointer never delivers a bare
- *  `pointerenter` to a delegated React handler either.
- *
- *  ⚠ Two entry points, not one, because React's enter/leave plugin **ignores `pointerover`
- *  entirely when `relatedTarget` is inside a React tree** — a move WITHIN the tree is computed
- *  from the `pointerout` of the element being left, whose `relatedTarget` is the element being
- *  entered. Dispatching `pointerover` on the new element instead is silently a no-op, which is
- *  exactly the shape of test that passes for the wrong reason. */
+/**
+ * React derives `onPointerEnter`/`onPointerLeave` from the BUBBLING `pointerover`/`pointerout`
+ * pair (the same way it derives `onMouseEnter` from `mouseover`) — see
+ * `StagingModal.longPressHover.test.tsx`'s own note. A real pointer never delivers a bare
+ * `pointerenter` to a delegated React handler either.
+ */
 
 /** The pointer arrives from outside the app entirely. */
 function pointerEnterFromOutside(target: Element): void {
@@ -262,11 +209,9 @@ describe('three discrete overflow states render three distinct translateYs (done
     expect(rest).toBeGreaterThan(cluster)
     expect(cluster).toBeGreaterThan(card)
     // ⚠ AMENDED, not broken. The ask's *"fully visible (no overflow)"* — `translateY(0)`, flush
-    // with the bottom edge — was superseded by later feedback from the same user: *"when hovering
-    // over a specific combat card, the card needs to move up HIGHER (1/2 of a card higher!)"*. The
-    // card is still fully visible (`hiddenPx` is still 0); it now floats a quarter card ABOVE the
-    // line (halved again from the shipped half card by a follow-up live feedback, *"goes up a bit
-    // too much. Half that distance it goes up!"*), which is what makes this term negative.
+    // with the bottom edge — was superseded by later feedback from the same user: *"when
+    // hovering over a specific combat card, the card needs to move up HIGHER (1/2 of a card
+    // higher!)"*.
     expect(hiddenPx(cardHeight, HAND_OVERFLOW, 'cardHover')).toBe(0)
     expect(card).toBe(-cardLiftPx(cardHeight, HAND_OVERFLOW, 'cardHover'))
     expect(card).toBe(-39) // 156px card at 1280x720, a quarter of it
@@ -328,7 +273,7 @@ describe('three discrete overflow states render three distinct translateYs (done
       overflowTranslateYPx(cardHeight, HAND_OVERFLOW, 'cardHover'),
     )
     // …and no card gets the taller lift, or the hit-area band that goes with it — the *"on the
-    // desktop (not on mobile)"* half of the live ask, gated on capability, never on width (H6).
+    // desktop (not on mobile)"* half of the live ask, gated on capability, never on width.
     expect(container.querySelectorAll('.hud-hand__card--lifted')).toHaveLength(0)
     expect(cardEls().map((el) => el.style.getPropertyValue('--hand-card-lift'))).toEqual(
       Array(HAND_SIZE).fill(''),
@@ -336,15 +281,8 @@ describe('three discrete overflow states render three distinct translateYs (done
   })
 })
 
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-// [Live feedback] *"On the desktop (not on mobile), when hovering over a specific combat card, the
-// card needs to move up HIGHER (1/2 of a card higher!). The then created space below the card
-// should still count towards it for the hover mechanism."*
-//
-// [Live feedback follow-up] *"the individual card that's hovered over goes up a bit too much. Half
-// that distance it goes up!"* — the lift itself (`HAND_OVERFLOW.cardHoverLift`) went 0.5 -> 0.25,
-// so the card now floats a QUARTER card above the line, not half.
-// ─────────────────────────────────────────────────────────────────────────────────────────────
+// *"On the desktop (not on mobile), when hovering over a specific combat card, the card needs to
+// move up HIGHER (1/2 of a card higher!).
 
 describe.each(VIEWPORTS)('the per-card hover lifts a quarter card higher at $name', ({ w, h }) => {
   it('the hovered card`s translateY is exactly a quarter card ABOVE the bottom edge, not flush with it', () => {
@@ -401,7 +339,7 @@ describe('the space the lift vacates still counts as the card`s own hover area',
 
     // Attached to the card, not to a sibling element or to `.hud-hand`: hit-testing a
     // pseudo-element resolves to its ORIGINATING element, so the browser never fires the
-    // `pointerout` that would drop the hover in the first place. No JS, no extra listener (H4).
+    // `pointerout` that would drop the hover in the first place. No JS, no extra listener.
     expect(css).toMatch(/\.hud-hand__card--lifted::after\s*\{/)
     const rule = css.slice(css.indexOf('.hud-hand__card--lifted::after'))
     const body = rule.slice(rule.indexOf('{'), rule.indexOf('}'))
@@ -415,8 +353,7 @@ describe('the space the lift vacates still counts as the card`s own hover area',
     // Invisible: it must not paint anything over the map or over the cards it overlaps.
     expect(body).not.toMatch(/background/)
     expect(body).not.toMatch(/border/)
-    // Hazard H1: the SIZE is `CardHand.tsx`'s (`cardLiftPx`), handed in as a custom property. The
-    // stylesheet must not mirror it with a literal of its own — the drift-alarm row in
+    // The stylesheet must not mirror it with a literal of its own — the drift-alarm row in
     // `bottomHudScaling.test.ts` still counts exactly one bare px literal in this file.
     expect(barePxLiterals(css)).toEqual(['6px'])
   })
@@ -436,10 +373,6 @@ describe('the space the lift vacates still counts as the card`s own hover area',
     pointerEnterFromOutside(handEl())
     expect(container.querySelectorAll('.hud-hand__card--lifted')).toHaveLength(0)
 
-    // 3. On card hover, the union `card ∪ band` has its bottom edge exactly where the un-lifted
-    //    card's bottom edge would be: `translateY + cardHeight + band === 0 + cardHeight`. So the
-    //    hand claims no pixel it did not already claim before this change — the extra hit area is
-    //    entirely ABOVE, in the pixels the card is now visibly drawn on.
     pointerMove(handEl(), cardEls()[3]!)
     const y = translateYOf(cardEls()[3]!)
     const bandPx = Number.parseFloat(cardEls()[3]!.style.getPropertyValue('--hand-card-lift'))
@@ -448,7 +381,6 @@ describe('the space the lift vacates still counts as the card`s own hover area',
     )
     expect(bandPx).toBe(lift)
 
-    // 4. …and it is gone again the moment the pointer leaves the card.
     pointerMove(cardEls()[3]!, handEl())
     expect(container.querySelectorAll('.hud-hand__card--lifted')).toHaveLength(0)
     pointerMove(handEl(), null)
@@ -511,7 +443,8 @@ describe('one transform string per card, term order translate → rotate (done-w
     setViewport(1280, 720)
     render()
 
-    const SHAPE = /^translate\(calc\(-50% \+ (-?[0-9.]+)px\), (-?[0-9.]+)px\) rotate\((-?[0-9.]+)deg\)$/
+    const SHAPE =
+      /^translate\(calc\(-50% \+ (-?[0-9.]+)px\), (-?[0-9.]+)px\) rotate\((-?[0-9.]+)deg\)$/
 
     for (const el of cardEls()) {
       const t = el.style.transform
@@ -525,7 +458,7 @@ describe('one transform string per card, term order translate → rotate (done-w
     }
   })
 
-  it('the transform terms are exactly the pure modules\' outputs, at rest and on cluster hover', () => {
+  it("the transform terms are exactly the pure modules' outputs, at rest and on cluster hover", () => {
     setViewport(1280, 720)
     render()
 
@@ -541,7 +474,11 @@ describe('one transform string per card, term order translate → rotate (done-w
       })
 
     expect(cardEls().map((el) => el.style.transform)).toEqual(
-      expected(handRestStep(HAND_SIZE, cfg), overflowTranslateYPx(cardHeight, HAND_OVERFLOW, 'rest'), 0),
+      expected(
+        handRestStep(HAND_SIZE, cfg),
+        overflowTranslateYPx(cardHeight, HAND_OVERFLOW, 'rest'),
+        0,
+      ),
     )
 
     pointerEnterFromOutside(handEl())
@@ -594,8 +531,8 @@ describe.each(VIEWPORTS)(
       // cluster left for no reason — and a short one would let the fan touch the piles.
       expect(appliedMarginRight).toBe(reserve)
       expect(reserve).toBeLessThanOrEqual(1)
-      // [Live feedback, *"should be closer to the draw pile on the right"*] The number this
-      // replaces, and by how much the hand moved toward the piles at this viewport.
+      // The number this replaces, and by how much the hand moved toward the piles at this
+      // viewport.
       expect(handHoverOvershootPx(HAND_SIZE, cfg) - reserve).toBeGreaterThan(20)
     })
 
@@ -620,7 +557,7 @@ describe.each(VIEWPORTS)(
       expect(overshoot).toBeGreaterThan(0)
     })
 
-    it('the hand\'s own box is its RESTING footprint — hover changes neither width nor height', () => {
+    it("the hand's own box is its RESTING footprint — hover changes neither width nor height", () => {
       setViewport(w, h)
       render()
 
@@ -655,12 +592,12 @@ describe('--hand-shift-left and the two size mirrors are gone from the hand itse
     expect(css).not.toMatch(/var\(--hand-shift-left\)/)
     expect(css).not.toMatch(/var\(--hand-card-w\)/)
     expect(css).not.toMatch(/var\(--hand-max-fan-w\)/)
-    // Hazard H1: the sizes live in TS. The only BARE px literal left in this stylesheet is the
-    // selected card's decorative drop-shadow blur (pinned separately by bottomHudScaling.test.ts).
+    // The only BARE px literal left in this stylesheet is the selected card's decorative
+    // drop-shadow blur (pinned separately by bottomHudScaling.test.ts).
     expect(barePxLiterals(css)).toEqual(['6px'])
   })
 
-  it('the hand\'s width/height/margin all come from the pure modules at runtime, not from CSS', () => {
+  it("the hand's width/height/margin all come from the pure modules at runtime, not from CSS", () => {
     setViewport(1280, 720)
     render()
     const style = handEl().style
@@ -702,13 +639,11 @@ describe('clicking a card still opens the prominent display via uiStore.selected
       act(() => cardEls()[index]!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
       const overlay = document.querySelector<HTMLElement>('.hud-card-enlarged')
       expect(overlay, `no prominent display for card ${index}`).not.toBeNull()
-      // `enlargeAnchor="prompt"` — the position must not depend on which card was clicked, which
-      // is the ask's actual complaint ("currently it is slightly relative to the cards position
-      // in the hand"). M8 owns the rect itself (`promptEnlargedRect`); this pins that the hand
-      // asks for it.
       expect(overlay!.className).toContain('hud-card-enlarged--prompt')
       rects.push(
-        [overlay!.style.left, overlay!.style.top, overlay!.style.width, overlay!.style.height].join('|'),
+        [overlay!.style.left, overlay!.style.top, overlay!.style.width, overlay!.style.height].join(
+          '|',
+        ),
       )
     }
     expect(new Set(rects).size).toBe(1)

@@ -1,13 +1,8 @@
 /**
  * A resource field's value drawn the way the printed cards draw theirs: a wide, squared-off
- * numeral in the resource's colour (blue for minerals, green for gas), a thick white outline and a
- * darker inner edge along its top-left. Used where the field art has no number printed on it — the
- * Leadership-granted permanent fields, which sit on the number-free default field art.
- *
- * Drawn as SVG strokes rather than text, so it looks the same on every device whatever fonts are
- * installed: each digit is one centre-line path (on a 14×15 cell, as wide as the printed ones), stroked three times — white
- * outline, dark inner edge, then the colour body shifted slightly down-right so the dark edge shows
- * along the top-left.
+ * numeral in the resource's colour (blue for minerals, green for gas), a thick white outline and
+ * a darker inner edge along its top-left. Used where the field art has no number printed on it —
+ * the Leadership-granted permanent fields, which sit on the number-free default field art.
  */
 import type { ResourceType } from '../../engine/types'
 
@@ -32,7 +27,12 @@ const COLOURS: Record<ResourceType, { body: string; edge: string }> = {
 const CELL_W = 14
 const CELL_H = 15
 
-export function ResourceValueNumber(props: { value: number; type: ResourceType; heightPx: number; className?: string }) {
+export function ResourceValueNumber(props: {
+  value: number
+  type: ResourceType
+  heightPx: number
+  className?: string
+}) {
   const { value, type, heightPx, className } = props
   const digits = String(Math.max(0, Math.trunc(value))).split('')
   const { body, edge } = COLOURS[type]
@@ -49,7 +49,13 @@ export function ResourceValueNumber(props: { value: number; type: ResourceType; 
         const path = DIGIT_PATHS[d]
         if (!path) return null
         return (
-          <g key={i} transform={`translate(${i * CELL_W} 0)`} fill="none" strokeLinejoin="round" strokeLinecap="round">
+          <g
+            key={i}
+            transform={`translate(${i * CELL_W} 0)`}
+            fill="none"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          >
             <path d={path} stroke="#fff" strokeWidth={3.4} />
             <path d={path} stroke={edge} strokeWidth={2.15} />
             <path d={path} stroke={body} strokeWidth={1.65} transform="translate(0.25 0.25)" />

@@ -1,16 +1,17 @@
 // The "provider-wiring test" doc 02 §Deliverables asks for: a real GameSession constructed
 // against a FAKE ServerClientLike + FAKE streamFactory (the exact
-// ui-console/src/core/session/session.test.ts pattern), asserting that onEvent/onConnectionState/
-// onTurnChange/onNotice — once wired by `wireSession` — land in `consoleStore`. No network (the
-// fake client never touches fetch/http), and no reliance on real elapsed time: the one path that
-// depends on the session's internal debounce (onTurnChange, via its private 25ms
-// scheduleTurnCheck) is driven with vitest's FAKE timers, advanced virtually rather than waited on
-// for real (ui-console's own session.test.ts uses a real `sleep(80)` for the equivalent case —
-// deliberately not reused here, per doc 02's "no timers" instruction for this test).
+// ui-console/src/core/session/session.test.ts pattern), asserting that
+// onEvent/onConnectionState/ onTurnChange/onNotice — once wired by `wireSession` — land in
+// `consoleStore`.
 
 import { BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GameSession, type GameStatus, type PlayerView, type StreamFactoryOptions } from 'sc-console/core'
+import {
+  GameSession,
+  type GameStatus,
+  type PlayerView,
+  type StreamFactoryOptions,
+} from 'sc-console/core'
 import { useConsoleStore } from './consoleStore'
 import { liveMapWantsView, wireSession } from './sessionWiring'
 
@@ -49,30 +50,7 @@ interface Fakes {
   status: GameStatus
 }
 
-/**
- * Every `GameSession` built by `makeFakes` in the current test, closed by the `afterEach` below.
- *
- * Root-cause note (flaky-test fix): `GameSession.scheduleTurnCheck` (ui-console's session.ts)
- * debounces via a REAL `Promise.resolve().then(async () => { await new Promise(r =>
- * setTimeout(r, 25)); ... this.callbacks.onTurnChange?.(...) })` — it is scheduled on every
- * `onEvent`, independent of whether the calling test uses `vi.useFakeTimers()`. Several `it()`s
- * here (the `onEvent` and "widened gate" describes) drive `onEvent` under REAL timers and only
- * wait out a single macrotask (`flushMicrotasks`, 0ms) before asserting — nowhere near the 25ms
- * the debounce needs. Vitest does NOT sandbox real timers per test within one file: that 25ms
- * timer keeps ticking in the background and fires 25ms of real wall-clock time later, DURING
- * whichever test happens to be running by then, invoking `wireSession`'s callbacks against the
- * one module-level `useConsoleStore` shared by every test in this file — stomping its
- * `currentPlayer`/`activeSeat`/`viewSeq` with a stale session's data. This only reproduces under
- * full-suite CPU contention (irregular scheduling makes the 25ms window land mid-test more often)
- * — never in isolation, where this file's own tests run back-to-back fast enough that the timer
- * fires in the gap between tests rather than during one.
- *
- * The fix is resource hygiene, not a timing workaround: close every session after its test.
- * `GameSession.close()` sets a `closed` flag that `scheduleTurnCheck`'s deferred continuation
- * checks BEFORE touching `getStatus()`/the callbacks — so even a timer that is already in flight
- * when `afterEach` runs becomes a no-op once it resumes, instead of reaching into the next test's
- * store.
- */
+/** Every `GameSession` built by `makeFakes` in the current test, closed by the `afterEach` below. */
 const sessionsToClose: GameSession[] = []
 
 afterEach(async () => {
@@ -190,11 +168,9 @@ describe('wireSession: onEvent', () => {
     expect(useConsoleStore.getState().viewSeq).toBeUndefined()
   })
 
-  // Bug #3: the Actions menu (DoMenu.tsx) rebuilds only when `consoleStore.lastSeq` advances past
-  // the seq its tree was built at. Before this fix, `onEvent` appended to `eventTail` but never
-  // touched `lastSeq` (only `syncSeatMeta` did, on seat ops) — so the menu never noticed the
-  // player's own just-committed command's resulting events.
-  it('advances store.lastSeq to the delivered event\'s seq (bug #3)', async () => {
+  // Bug #3: the Actions menu (DoMenu.tsx) rebuilds only when `consoleStore.lastSeq` advances
+  // past the seq its tree was built at.
+  it("advances store.lastSeq to the delivered event's seq (bug #3)", async () => {
     const f = makeFakes({ t1: 'player1' })
     await f.session.addSeat('t1')
     wireSession(f.session)
@@ -210,7 +186,9 @@ describe('wireSession: a replaced session', () => {
     const old = makeFakes({ t1: 'player1' })
     await old.session.addSeat('t1')
     let answer = (_: Awaited<ReturnType<GameSession['view']>>): void => {}
-    vi.spyOn(old.session, 'view').mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    vi.spyOn(old.session, 'view').mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    )
     wireSession(old.session)
     old.streamOpts.onEvent(1, { '@kind': 'OrderPlaced' })
     await flushMicrotasks()
@@ -237,10 +215,7 @@ describe('wireSession: onConnectionState', () => {
 
 describe('wireSession: onNotice', () => {
   /**
-   * Asserts that a notice REACHES the store, not what it says. The wording belongs to `sc-console`
-   * (`GameSession.handleBootstrapRequired`) and is covered by that repo's own tests; this used to
-   * match `/resync/` and broke the moment the console made the message more specific — a
-   * cross-repo coupling this file has no reason to carry. What `wireSession` is actually
+   * Asserts that a notice REACHES the store, not what it says. What `wireSession` is actually
    * responsible for is the wiring: session notice in, `consoleStore.notices` out.
    */
   it('lands a bootstrap-required notice in the store', async () => {
@@ -259,7 +234,7 @@ describe('wireSession: onNotice', () => {
 describe('wireSession: onTurnChange', () => {
   beforeEach(() => vi.useFakeTimers())
 
-  it('lands a turn change (via the session\'s internal debounce, driven by fake timers) and syncs seat meta', async () => {
+  it("lands a turn change (via the session's internal debounce, driven by fake timers) and syncs seat meta", async () => {
     const f = makeFakes({ t1: 'player1', t2: 'player2' })
     await f.session.addSeat('t1')
     await f.session.addSeat('t2') // player1 stays active
@@ -273,11 +248,7 @@ describe('wireSession: onTurnChange', () => {
   })
 })
 
-// Hookup Phase 3 doc 02 §2.4: the coalesced view-refetch must ALSO run when the live map wants a
-// current view, even with the panel closed/on the status screen — else the map goes stale the
-// moment the panel is closed. `liveMapWantsView` is the exported predicate the gate is built on
-// (see sessionWiring.ts's header comment for why it's not just `isLiveMode` imported from
-// `src/live/liveMode.ts`).
+// `liveMapWantsView` is the exported predicate the gate is built on.
 describe('wireSession: widened gate — live map wants a view (doc 02 §2.4)', () => {
   it('liveMapWantsView is mapLive && activeSeat !== null', () => {
     expect(liveMapWantsView({ mapLive: true, activeSeat: 'player1' })).toBe(true)
@@ -288,7 +259,12 @@ describe('wireSession: widened gate — live map wants a view (doc 02 §2.4)', (
   it('refetches the view on a panel-closed, status-screen store when the live map wants it', async () => {
     const f = makeFakes({ t1: 'player1' })
     await f.session.addSeat('t1')
-    useConsoleStore.setState({ open: false, screen: 'status', mapLive: true, activeSeat: 'player1' })
+    useConsoleStore.setState({
+      open: false,
+      screen: 'status',
+      mapLive: true,
+      activeSeat: 'player1',
+    })
     wireSession(f.session)
 
     f.streamOpts.onEvent(100, { '@kind': 'OrderPlaced' })
@@ -299,7 +275,12 @@ describe('wireSession: widened gate — live map wants a view (doc 02 §2.4)', (
   it('still does not refetch on a panel-closed, status-screen store when mapLive is off', async () => {
     const f = makeFakes({ t1: 'player1' })
     await f.session.addSeat('t1')
-    useConsoleStore.setState({ open: false, screen: 'status', mapLive: false, activeSeat: 'player1' })
+    useConsoleStore.setState({
+      open: false,
+      screen: 'status',
+      mapLive: false,
+      activeSeat: 'player1',
+    })
     wireSession(f.session)
 
     f.streamOpts.onEvent(100, { '@kind': 'OrderPlaced' })
@@ -322,12 +303,9 @@ describe('wireSession: widened gate — live map wants a view (doc 02 §2.4)', (
 describe('wireSession: hotseat auto-switch', () => {
   beforeEach(() => vi.useFakeTimers())
 
-  // Bug 3 (hotseat did nothing): when a turn change makes it a held seat's turn and hotseat is on,
-  // the session auto-switches the active seat under the hood; the store must mirror the new
-  // active seat. Bug 2 (Log tab incomplete across seat switches) means the feed must NOT be reset
-  // or reloaded on this auto-switch — it is a single accumulating log across every seat's stream,
-  // so events delivered before the switch stay in it and the switched-to seat's own subsequent
-  // events simply append.
+  // Bug 3 (hotseat did nothing): when a turn change makes it a held seat's turn and hotseat is
+  // on, the session auto-switches the active seat under the hood; the store must mirror the new
+  // active seat.
   it('flips the store active seat and leaves the accumulating feed untouched on a hotseat turn change', async () => {
     const f = makeFakes({ t1: 'player1', t2: 'player2' })
     await f.session.addSeat('t1') // player1 active
@@ -364,7 +342,10 @@ describe('wireSession: hotseat auto-switch', () => {
     await f.session.addSeat('t1')
     await f.session.addSeat('t2') // player1 stays active, hotseat off
     wireSession(f.session)
-    useConsoleStore.setState({ activeSeat: 'player1', eventTail: [{ seq: 7, event: { '@kind': 'Y' }, receivedAt: 0 }] })
+    useConsoleStore.setState({
+      activeSeat: 'player1',
+      eventTail: [{ seq: 7, event: { '@kind': 'Y' }, receivedAt: 0 }],
+    })
 
     f.status = { round: 1, phase: 'PLANNING', currentPlayer: 'player2' }
     f.streamOpts.onEvent(8, { '@kind': 'OrderPlaced' })

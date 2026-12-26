@@ -1,15 +1,8 @@
 /**
  * `SetupPieceModel` — every Setup staging kind resolves to a REAL asset renderer.
  *
- * This is the regression guard for the exact defect the live report named: *"z-axis, bases and
- * units do not show the actual (3d) assets in the staging area"*. Four of the five kinds used to
- * render a `<span>` of text and the fifth a flat `<img>`, while a working renderer for each already
- * shipped in this repo. The assertions below are deliberately about WHICH COMPONENT each kind
- * resolves to — a future edit that replaces one with a label, a swatch or an `<img>` fails here.
- *
- * The component is INVOKED as a plain function rather than rendered: its return value is an R3F
- * element tree (meshes, not DOM), so there is nothing for jsdom to mount and no WebGL context to
- * need. It calls no hooks, which is what makes that legal.
+ * The assertions below are deliberately about WHICH COMPONENT each kind resolves to — a future
+ * edit that replaces one with a label, a swatch or an `<img>` fails here.
  */
 import { describe, expect, it } from 'vitest'
 import type { ReactElement } from 'react'
@@ -55,14 +48,22 @@ describe('SetupPieceModel — the real asset for every staged kind', () => {
   })
 
   it('renders a roster unit as its own model, resolved from the unitDefId it already carried', () => {
-    const item: StagingItem = { kind: 'unit', rosterIndex: 0, unitDefId: 'terran_marine', label: 'Marine' }
+    const item: StagingItem = {
+      kind: 'unit',
+      rosterIndex: 0,
+      unitDefId: 'terran_marine',
+      label: 'Marine',
+    }
     const tree = SetupPieceModel({ item, visuals: VISUALS }) as ReactElement<{ unitDefId?: string }>
     expect(assetsIn(tree)).toContain(ModelView)
     expect(tree.props.unitDefId).toBe('terran_marine')
   })
 
   it('renders the transport as the map`s own route-marker coin (never <span>Transport</span>)', () => {
-    const tree = SetupPieceModel({ item: { kind: 'transport' }, visuals: VISUALS }) as ReactElement<{
+    const tree = SetupPieceModel({
+      item: { kind: 'transport' },
+      visuals: VISUALS,
+    }) as ReactElement<{
       kind?: string
     }>
     expect(assetsIn(tree)).toContain(ModelView)

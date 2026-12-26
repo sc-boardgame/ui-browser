@@ -1,15 +1,15 @@
 /**
  * One card in an in-play panel: the shared `<Card>` thumbnail, read through the app's PROMINENT
  * DISPLAY rather than enlarged in place.
+ * - Mouse: hovering opens `<Card>`'s own enlarge, anchored to the fixed `'inPlay'` rect (right
+ *   edge, on every screen size) so every card in every panel opens in the same place.
+ * - Touch / pen: a `SELECT_PRESS_MS` hold selects the card into the one global
+ *   `uiStore.selectedCardId` slot (`useCardSelection`), and `forceEnlarged` keeps it open after
+ *   the finger lifts until the next tap anywhere — the Leadership-card preview's exact gesture
+ *   (`hud/setup/LeadershipCard.tsx`), reused rather than reinvented.
  *
- *  - Mouse: hovering opens `<Card>`'s own enlarge, anchored to the fixed `'inPlay'` rect (right edge, on
- *    every screen size) so every card in every panel opens in the same place.
- *  - Touch / pen: a `SELECT_PRESS_MS` hold selects the card into the one global
- *    `uiStore.selectedCardId` slot (`useCardSelection`), and `forceEnlarged` keeps it open after
- *    the finger lifts until the next tap anywhere — the Leadership-card preview's exact gesture
- *    (`hud/setup/LeadershipCard.tsx`), reused rather than reinvented.
- *
- * `useLongPressHover` is a no-op for `pointerType === 'mouse'`, so the hold never fights the hover.
+ * `useLongPressHover` is a no-op for `pointerType === 'mouse'`, so the hold never fights the
+ * hover.
  */
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import type { CardId } from '../../engine/types'

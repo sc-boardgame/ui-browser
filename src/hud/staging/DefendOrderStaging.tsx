@@ -1,18 +1,12 @@
 /**
- * DefendOrderStaging — the Brood War Defend order's staging tile (BW6, `DEF-BW-010`…`040`), in the
- * owed-token family's one panel shape (`OwedTokenPanel`). Two states, each self-gated on `legal`:
- *
- *  1. **The Defend token** — once a planet click's chooser picked "Defend order" for a planet
- *     (`liveGestures.handlePlanetClick`, `live/defendPlanetStore`) and while the server still
- *     offers it there. The tile is the viewer's leader's printed Defend token; that planet's
- *     offered areas are lit, and dragging the token onto one (or tapping it) submits that area's
- *     `UseDefendOrder`. Cancel goes back to choosing an order.
- *  2. **Moving units in** — while the viewer's Defend order is open (`DefendFrame`, from the
- *     Planning path or Fortified Position's). The defended area stays lit; units dragged into it are
- *     the order's `MoveUnitForDefend`/`TransportUnitForDefend`. The guard token always goes on the
- *     defended area, so it is shown, not dragged: "Done" submits `PassDefendMoveUnits`, which places
- *     it and ends the order, and once no unit can move in that happens by itself
- *     (`liveGestures.autoFinishDefendOrder`).
+ * DefendOrderStaging — the Brood War Defend order's staging tile (BW6, `DEF-BW-010`…`040`), in
+ * the owed-token family's one panel shape (`OwedTokenPanel`). Two states, each self-gated on
+ * `legal`:
+ * 1. **The Defend token** — once a planet click's chooser picked "Defend order" for a planet
+ *   (`liveGestures.handlePlanetClick`, `live/defendPlanetStore`) and while the server still
+ *   offers it there.
+ * 2. **Moving units in** — while the viewer's Defend order is open (`DefendFrame`, from the
+ *   Planning path or Fortified Position's).
  */
 import { useCallback, useEffect } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
@@ -27,7 +21,11 @@ import {
   submitPassDefendMoveUnits,
 } from '../../live/liveGestures'
 import { defendOrderArt } from '../../scene/map/tokens/boardTokenAssets'
-import { DEFEND_ORDER_COIN_DIAMETER, DEFEND_ORDER_COIN_SCALE, GUARD_TOKEN_SIZE } from '../../scene/map/tokens/boardTokenGeometry'
+import {
+  DEFEND_ORDER_COIN_DIAMETER,
+  DEFEND_ORDER_COIN_SCALE,
+  GUARD_TOKEN_SIZE,
+} from '../../scene/map/tokens/boardTokenGeometry'
 import { GuardTokenMarker } from '../../scene/map/tokens/GuardTokenMarker'
 import { OwedTokenPanel } from './OwedTokenPanel'
 import { beginOwedTokenDrag } from './owedTokenDrag'
@@ -53,7 +51,8 @@ function DefendCoinTile() {
   const { leaderSlug } = useSetupPieceVisuals()
   const artUrl = defendOrderArt(leaderSlug)
   const onPress = useCallback(
-    (e: ReactPointerEvent<HTMLDivElement>) => beginOwedTokenDrag({ kind: 'defendOrder', label: DEFEND_LABEL, artUrl }, e),
+    (e: ReactPointerEvent<HTMLDivElement>) =>
+      beginOwedTokenDrag({ kind: 'defendOrder', label: DEFEND_LABEL, artUrl }, e),
     [artUrl],
   )
   if (planet === null) return null

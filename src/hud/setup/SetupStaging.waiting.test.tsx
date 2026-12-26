@@ -2,22 +2,7 @@
 /**
  * SetupStaging.waiting.test.tsx — the *"Waiting for other player..."* veil.
  *
- * Its own file rather than more cases in `SetupStaging.test.tsx`, on this folder's existing
- * precedent (`SetupStaging.pointerSession.test.tsx`, `SetupStaging.fit.test.ts` are each their own
- * concern): that file is the five-kind drag-dispatch and mount-safety suite, and none of its
- * fixtures are about turn ownership.
- *
- * The DECISION is pure and lives in `live/setupTurn.test.ts` (13 cases, including the base
- * sub-decision edge and both fail-open directions). What only a render can answer, and therefore
- * what this file covers:
- *
- *  1. the veil's presence tracks the legal set, and the tiles are still THERE underneath it
- *     (greyed, not unmounted — five WebGL contexts must not be torn down on a turn hand-over);
- *  2. the panel does not restructure: the tile row keeps its own element and its own children, so
- *     the `fit-content` panel cannot resize around the sentence;
- *  3. the CSS actually greys and disables — asserted against the stylesheet text, since jsdom
- *     applies neither `filter` nor `pointer-events` (the same technique `CardHand.test.tsx` uses to
- *     pin rules it cannot execute).
+ * What only a render can answer, and therefore what this file covers.
  */
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -139,7 +124,7 @@ describe('the veil tracks whether this seat can act', () => {
     expect(panel()!.className).toContain('setup-staging--waiting')
   })
 
-  it('is absent when this step\'s own command is offered', () => {
+  it("is absent when this step's own command is offered", () => {
     seedStartingForces([cmd({ '@type': 'PlaceStartingForces', player: 'p1' })])
     mount()
     expect(veil()).toBeNull()
@@ -159,7 +144,9 @@ describe('the veil tracks whether this seat can act', () => {
     mount()
     expect(veil()).not.toBeNull()
     act(() => {
-      useLiveStore.getState().setLegal([cmd({ '@type': 'PlaceStartingForces', player: 'p1' })], 2, 'p1')
+      useLiveStore
+        .getState()
+        .setLegal([cmd({ '@type': 'PlaceStartingForces', player: 'p1' })], 2, 'p1')
     })
     expect(veil()).toBeNull()
   })
@@ -204,7 +191,9 @@ describe('the veil overlays — it never replaces or restructures', () => {
   it('hides the inert tile row from assistive tech, and announces the veil politely', () => {
     seedStartingForces([])
     mount()
-    expect(document.querySelector('.setup-staging__tiles')!.getAttribute('aria-hidden')).toBe('true')
+    expect(document.querySelector('.setup-staging__tiles')!.getAttribute('aria-hidden')).toBe(
+      'true',
+    )
     expect(veil()!.getAttribute('role')).toBe('status')
     expect(veil()!.getAttribute('aria-live')).toBe('polite')
   })
@@ -229,16 +218,16 @@ describe('the CSS actually greys out and disables', () => {
   })
 
   it('makes the tile row inert, which is the whole disabling mechanism (no handler is gated)', () => {
-    expect(CSS).toMatch(/\.setup-staging--waiting\s+\.setup-staging__tiles\s*\{[^}]*pointer-events:\s*none/)
+    expect(CSS).toMatch(
+      /\.setup-staging--waiting\s+\.setup-staging__tiles\s*\{[^}]*pointer-events:\s*none/,
+    )
   })
 
   /**
-   * ⚠ REVERSED from what this file first asserted, on the maintainer's own follow-up: *"the cursive
-   * over the staging area looks stupid, make it normal and modern looking."* The original ask asked
-   * for cursive literally and this test pinned it; seeing it rendered changed the requirement, so
-   * the pin is now the opposite one. It is kept (rather than deleted) because "the message uses the
-   * app's own font stack" is a real property worth defending — a future edit reaching for a
-   * decorative face should fail here, not ship.
+   * ⚠ REVERSED from what this file first asserted, on the maintainer's own follow-up: *"the
+   * cursive over the staging area looks stupid, make it normal and modern looking."* The
+   * original ask asked for cursive literally and this test pinned it; seeing it rendered changed
+   * the requirement, so the pin is now the opposite one.
    */
   it('sets the message larger than the panel’s other text', () => {
     const rule = CSS.match(/\.setup-staging__waiting-text\s*\{[^}]*\}/)?.[0] ?? ''
@@ -252,13 +241,11 @@ describe('the CSS actually greys out and disables', () => {
   })
 })
 
-// [Brood War — the installation token] When the only thing on offer to this seat was a command the
-// staging area could not issue (`PlaceInstallation`, The Overmind / Warp Gate's token), the veil
-// used to name it and point at the console. [sc-boardgame/ui-browser#100] The token now has its own
-// staging tile (`hud/installation/InstallationStaging.tsx`) at this panel's spot, so this panel
-// steps aside entirely while the placement is owed — and comes straight back for every other seat,
-// whose honest answer is still "waiting".
-describe('the owed installation token takes this panel\'s place (#100)', () => {
+// [sc-boardgame/ui-browser#100] The token now has its own staging tile
+// (`hud/installation/InstallationStaging.tsx`) at this panel's spot, so this panel steps aside
+// entirely while the placement is owed — and comes straight back for every other seat, whose
+// honest answer is still "waiting".
+describe("the owed installation token takes this panel's place (#100)", () => {
   it('renders nothing while PlaceInstallation is offered to me', () => {
     seedStartingForces([
       cmd({ '@type': 'PlaceInstallation', player: 'p1', planet: 'tarsonis', areaIndex: 0 }),

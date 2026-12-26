@@ -298,7 +298,8 @@
     height: 1.6em;
   }
 
-  .player-card:not(.player-card--large) :is(.player-card__conquest-value, .player-card__orders-value) {
+  .player-card:not(.player-card--large)
+    :is(.player-card__conquest-value, .player-card__orders-value) {
     font-size: 1.5em;
   }
 

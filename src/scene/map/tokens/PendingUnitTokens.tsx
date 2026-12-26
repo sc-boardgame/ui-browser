@@ -1,27 +1,10 @@
 /**
  * Provisionally-placed units: one model per `placementStore.pending` entry on THIS planet, drawn
- * visibly unfinished — reduced opacity plus a slow emissive pulse — so it never reads as confirmed
- * board state (Iteration 4, item 5 — doc .../iteration4/04 §6).
- *
- * Mounted inside `<Planet>` (right after `<UnitGroupTokens>`), which is what makes the coordinate
- * conversion free: a `PendingUnit` stores the RAW WORLD ground hit the player released at, and
- * this component already holds that planet's `world` offset and `rotationY`, so it converts with
- * `areas.ts`'s `worldToPlanetLocal` — the exact inverse of the transform `AreaMarkers` applies to
- * build its drop anchors, shared by both callers. Keeping the conversion here (rather than storing
- * a planet-local point) keeps `live/**` and `hud/**` out of scene-space math entirely; `live/**`
- * may not import `scene/**` at all.
- *
- * LIFECYCLE HONESTY, worth stating where it is visible: an entry is removed the moment its
- * `BuildUnit` submit RESOLVES, not when the re-seeded view is observed to contain the new unit.
- * This repo does no client-side event folding (hookup guide §2.4) — the ~1-RTT re-seed lands
- * immediately after and renders the real unit from `gameStore` — so there may be a one-frame gap
- * where neither the provisional nor the real model is on the board. That is the honest,
- * architecture-consistent behaviour, not a bug to paper over with a matcher that guesses which new
- * `UnitGroup` corresponds to our command.
+ * visibly unfinished — reduced opacity plus a slow emissive pulse — so it never reads as
+ * confirmed board state.
  *
  * Per-frame work is imperative (material mutation in `useFrame`), never `setState` — the repo's
- * hard rule. The materials mutated here are per-instance (`<meshStandardMaterial>` inside
- * `UnitModel`'s own mesh), so nothing shared is touched.
+ * hard rule.
  */
 import { useRef } from 'react'
 import type { Group, Mesh, MeshStandardMaterial } from 'three'
@@ -81,11 +64,10 @@ function PendingUnitToken({
     prepared.current = true
   })
 
-  // `entry.unitDefId` is the same WIRE-CONTRACT id the build cart carried (`PendingUnit.unitDefId`
-  // — see its doc comment), NOT the bare model-registry id. `unitModelFor` strips it at this
-  // point of lookup — the identical bug/fix as `BuildPlacementLayer.tsx`'s in-flight drag ghost,
-  // one step later in the same parking→map gesture. Route any future model-lookup site through
-  // `unitModelFor` rather than open-coding the strip again.
+  // `entry.unitDefId` is the same WIRE-CONTRACT id the build cart carried, NOT the bare
+  // model-registry id. `unitModelFor` strips it at this point of lookup — the identical bug/fix
+  // as `BuildPlacementLayer.tsx`'s in-flight drag ghost, one step later in the same parking→map
+  // gesture.
   const { url, scale } = unitModelFor(entry.unitDefId, visuals.race)
   return (
     <UnitModel

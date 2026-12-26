@@ -73,9 +73,15 @@ describe('RACE_BUILDING_MARKER_FILES / buildingMarkerFilesForLeader', () => {
   })
 
   it('same-race leaders resolve to the identical file list', () => {
-    expect(buildingMarkerFilesForLeader('arcturusmengsk')).toEqual(buildingMarkerFilesForLeader('jimraynor'))
-    expect(buildingMarkerFilesForLeader('aldaris')).toEqual(buildingMarkerFilesForLeader('tassadar'))
-    expect(buildingMarkerFilesForLeader('queenofblades')).toEqual(buildingMarkerFilesForLeader('theovermind'))
+    expect(buildingMarkerFilesForLeader('arcturusmengsk')).toEqual(
+      buildingMarkerFilesForLeader('jimraynor'),
+    )
+    expect(buildingMarkerFilesForLeader('aldaris')).toEqual(
+      buildingMarkerFilesForLeader('tassadar'),
+    )
+    expect(buildingMarkerFilesForLeader('queenofblades')).toEqual(
+      buildingMarkerFilesForLeader('theovermind'),
+    )
   })
 })
 
@@ -95,7 +101,9 @@ describe('buildingMarkerArt — (leaderSlug, fileName) -> public asset path', ()
   })
 
   it('falls back to the default leader for undefined (never throws)', () => {
-    expect(buildingMarkerArt(undefined, 'gate2.jpg')).toBe('/assets/markers/buildings/arcturusmengsk/gate2.jpg')
+    expect(buildingMarkerArt(undefined, 'gate2.jpg')).toBe(
+      '/assets/markers/buildings/arcturusmengsk/gate2.jpg',
+    )
   })
 })
 
@@ -119,7 +127,9 @@ describe('factionWorkerIconArt — leaderSlug -> processed worker-icon public as
   })
 
   it('falls back to the default leader for an unrecognized slug (never throws)', () => {
-    expect(factionWorkerIconArt('not-a-real-leader')).toBe('/assets/markers/workers/arcturusmengsk-icon.png')
+    expect(factionWorkerIconArt('not-a-real-leader')).toBe(
+      '/assets/markers/workers/arcturusmengsk-icon.png',
+    )
   })
 
   it('falls back to the default leader for undefined (never throws)', () => {
@@ -141,11 +151,15 @@ describe('transportIconArt — leaderSlug -> processed transport-icon public ass
   })
 
   it('falls back to the default leader for an unrecognized slug (never throws)', () => {
-    expect(transportIconArt('not-a-real-leader')).toBe('/assets/markers/special/transport/arcturusmengsk-icon.png')
+    expect(transportIconArt('not-a-real-leader')).toBe(
+      '/assets/markers/special/transport/arcturusmengsk-icon.png',
+    )
   })
 
   it('falls back to the default leader for undefined (never throws)', () => {
-    expect(transportIconArt(undefined)).toBe('/assets/markers/special/transport/arcturusmengsk-icon.png')
+    expect(transportIconArt(undefined)).toBe(
+      '/assets/markers/special/transport/arcturusmengsk-icon.png',
+    )
   })
 })
 
@@ -154,13 +168,17 @@ describe('buildingMarkerFrontArt — (leaderSlug, fileName) -> processed front-f
     for (const leader of LEADER_SLUGS) {
       for (const file of buildingMarkerFilesForLeader(leader)) {
         const stem = file.replace(/\.jpg$/, '')
-        expect(buildingMarkerFrontArt(leader, file)).toBe(`/assets/markers/buildings/${leader}/${stem}-front.png`)
+        expect(buildingMarkerFrontArt(leader, file)).toBe(
+          `/assets/markers/buildings/${leader}/${stem}-front.png`,
+        )
       }
     }
   })
 
   it("matches the doc's worked example: buildingMarkerFrontArt('aldaris', 'gate3.jpg')", () => {
-    expect(buildingMarkerFrontArt('aldaris', 'gate3.jpg')).toBe('/assets/markers/buildings/aldaris/gate3-front.png')
+    expect(buildingMarkerFrontArt('aldaris', 'gate3.jpg')).toBe(
+      '/assets/markers/buildings/aldaris/gate3-front.png',
+    )
   })
 
   it('falls back to the default leader for an unrecognized slug (never throws)', () => {
@@ -186,10 +204,14 @@ describe('buildingMarkerFrontArt — (leaderSlug, fileName) -> processed front-f
 
 describe('resource-cost markers — shared, no per-leader/per-race variant', () => {
   it('RESOURCE_COST_MARKERS_ART points at the shared public path', () => {
-    expect(RESOURCE_COST_MARKERS_ART).toBe('/assets/markers/planetary/resources/resourcemarkers.jpg')
+    expect(RESOURCE_COST_MARKERS_ART).toBe(
+      '/assets/markers/planetary/resources/resourcemarkers.jpg',
+    )
   })
 
   it('RESOURCE_COST_MARKERS_SOURCE_FILE points at the shared source path', () => {
-    expect(RESOURCE_COST_MARKERS_SOURCE_FILE).toBe('main/shared/marker/planetary/resources/resourcemarkers.jpg')
+    expect(RESOURCE_COST_MARKERS_SOURCE_FILE).toBe(
+      'main/shared/marker/planetary/resources/resourcemarkers.jpg',
+    )
   })
 })

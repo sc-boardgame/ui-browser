@@ -1,13 +1,11 @@
 /**
- * CardSetEditor — React driver over the `cardSet` aspect (04 §4.3), shared by two commands with
- * different source lists (doc 05 §2):
- *  - `DiscardCombatCards` — the viewer's HAND, via `cardSetChoices` / `withCards`.
- *  - `UseSpecializedStrategy` (iteration 5, doc 03 §2.2) — the viewer's own discard pile + own
- *    combat-card draw pile (never the hand), via `recoverableCardChoices`; each row's core-supplied
- *    label already carries its source suffix ("· discard" / "· draw pile"), rendered verbatim —
- *    this component doesn't invent a second source label.
- * Both builders return the same `CardChoice[]` shape, so only the builder call and the write-back
- * differ; the checkbox list / tally / Confirm-Cancel footer below are shared, unchanged code.
+ * CardSetEditor — React driver over the `cardSet` aspect, shared by two commands with different
+ * source lists:
+ * - `DiscardCombatCards` — the viewer's HAND, via `cardSetChoices` / `withCards`.
+ * - `UseSpecializedStrategy` — the viewer's own discard pile + own combat-card draw pile (never
+ *   the hand), via `recoverableCardChoices`; each row's core-supplied label already carries its
+ *   source suffix ("· discard" / "· draw pile"), rendered verbatim — this component doesn't
+ *   invent a second source label.
  */
 import { useState } from 'react'
 import { cardSetChoices, recoverableCardChoices, withCards } from 'sc-console/core'
@@ -41,12 +39,18 @@ export function CardSetEditor({ command, view, catalog, onConfirm, onCancel }: E
     <div className="dm-editor">
       {choices.length === 0 ? (
         <div className="dm-hint">
-          {recovering ? '(no recoverable cards in discard/draw pile)' : '(no cards in hand to discard)'}
+          {recovering
+            ? '(no recoverable cards in discard/draw pile)'
+            : '(no cards in hand to discard)'}
         </div>
       ) : (
         choices.map((c) => (
           <label className="dm-check" key={c.value}>
-            <input type="checkbox" checked={selected.has(c.value)} onChange={() => toggle(c.value)} />
+            <input
+              type="checkbox"
+              checked={selected.has(c.value)}
+              onChange={() => toggle(c.value)}
+            />
             <span>{c.label}</span>
           </label>
         ))
@@ -55,7 +59,10 @@ export function CardSetEditor({ command, view, catalog, onConfirm, onCancel }: E
         {verb} {selected.size} card(s)
       </div>
       <div className="dm-extras">
-        <button className="dm-btn dm-primary" onClick={() => onConfirm(withCards(cmd, [...selected]))}>
+        <button
+          className="dm-btn dm-primary"
+          onClick={() => onConfirm(withCards(cmd, [...selected]))}
+        >
           Confirm
         </button>
         <button className="dm-btn" onClick={onCancel}>

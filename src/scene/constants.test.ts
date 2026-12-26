@@ -28,8 +28,8 @@ describe('gridToWorld', () => {
 })
 
 describe('worldModelUrl', () => {
-  // Every combo that actually has a World*.obj file under assets/main/shared/models/
-  // (see constants.ts header comment) must resolve to that exact filename.
+  // Every combo that actually has a World*.obj file under assets/main/shared/models/ must
+  // resolve to that exact filename.
   const cases: [Direction[], string][] = [
     [['L', 'R'], '/assets/models/WorldLR.obj'],
     [['U', 'D'], '/assets/models/WorldUD.obj'],

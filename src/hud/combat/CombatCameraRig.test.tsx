@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
 /**
- * CombatCameraRig.test — doc 07 §3 B.3's acceptance line, verbatim: "No `setState` in `useFrame`"
- * and "Camera position matches `combatCameraPosition` exactly for a given pan/distance."
+ * CombatCameraRig.test — doc 07 §3 B.3's acceptance line, verbatim: "No `setState` in
+ * `useFrame`" and "Camera position matches `combatCameraPosition` exactly for a given
+ * pan/distance."
  *
- * `@react-three/fiber` is mocked directly (not the repo's usual `useFrame: () => {}` no-op — that
- * mock can't prove anything about what the callback DOES, only that mounting doesn't crash). This
- * file's mock instead CAPTURES the frame callback so the test can invoke it on demand and inspect
- * the camera it wrote to, and `useThree` resolves a selector against a real `THREE.PerspectiveCamera`
- * so `camera.position`/`camera.lookAt` are the genuine THREE methods, not stubs.
+ * `@react-three/fiber` is mocked directly (not the repo's usual `useFrame: => {}` no-op — that
+ * mock can't prove anything about what the callback DOES, only that mounting doesn't crash).
  */
 import { useState } from 'react'
 import { act } from 'react'

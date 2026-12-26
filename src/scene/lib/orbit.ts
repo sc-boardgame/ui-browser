@@ -1,14 +1,8 @@
 /**
- * Pure camera-orbit math (three-independent, unit-tested) — the azimuth half of the
- * right-drag rotation gesture (docs .../iteration5/08-camera-rotation.md). Tilt (encoded
- * in the frozen `CAMERA_OFFSET` base direction) is never touched by anything here: only
- * the X/Z mix of the eye-offset direction changes: azimuth (compass direction) becomes
- * user-controllable while the polar angle (tilt) and dolly distance do not.
- *
- * `rotateY` below is the SAME convention `scene/map/areas.ts`'s local `rotateY` already
- * uses for planet-local <-> world transforms (matches three.js's own Y-axis rotation
- * matrix, and `<group rotation={[0, phi, 0]}>`'s convention) — kept in sync manually since
- * that one is private to `areas.ts` and this one needs to be exported for the controller.
+ * Pure camera-orbit math (three-independent, unit-tested) — the azimuth half of the right-drag
+ * rotation gesture. Tilt (encoded in the frozen `CAMERA_OFFSET` base direction) is never touched
+ * by anything here: only the X/Z mix of the eye-offset direction changes: azimuth (compass
+ * direction) becomes user-controllable while the polar angle (tilt) and dolly distance do not.
  */
 
 export interface XZ {
@@ -38,14 +32,8 @@ export function wrapAzimuth(radians: number): number {
 }
 
 /**
- * Rotate the frozen base eye-offset direction (`{ x: 0, y: CAMERA_OFFSET.y, z:
- * CAMERA_OFFSET.z }`, normalized — encodes `CAMERA_TILT_DEG`) about world Y by `azimuth`.
- *
- * The Y component is passed through untouched BY CONSTRUCTION (a Y-axis rotation cannot
- * move a point off that axis) — this is the actual code-level statement of "tilt never
- * changes", not just a comment; `orbit.test.ts` asserts it directly.
- *
- * `azimuth = 0` returns `base` unchanged (today's fixed view, looking from +Z).
+ * Rotate the frozen base eye-offset direction (`{ x: 0, y: CAMERA_OFFSET.y, z: CAMERA_OFFSET.z
+ * }`, normalized — encodes `CAMERA_TILT_DEG`) about world Y by `azimuth`.
  */
 export function rotateOffsetDir(
   base: { x: number; y: number; z: number },
@@ -55,14 +43,7 @@ export function rotateOffsetDir(
   return { x: r.x, y: base.y, z: r.z }
 }
 
-/**
- * Pointer horizontal travel (client px, one pointermove step) -> azimuth delta (radians).
- *
- * Sign convention (either is defensible; this is the one picked — see doc 08 §3.2):
- * dragging RIGHT (positive `dxPixels`) increases azimuth, orbiting the eye the same way
- * `rotateOffsetDir` carries `+Z` toward `+X` as azimuth grows — i.e. the same "grab it and
- * turn it" feel as `panGrab`'s left-button drag, just rotational instead of translational.
- */
+/** Pointer horizontal travel (client px, one pointermove step) -> azimuth delta (radians). */
 export function azimuthDelta(dxPixels: number, sensitivity: number): number {
   return dxPixels * sensitivity
 }

@@ -1,14 +1,9 @@
 /**
- * EventCardFormRows — the button-area composers for the two Event-card designs whose answer names
- * several independent things and has no board composer: Surprise Assault (units + destination) and
- * Inspiring Leadership (Stage II card + placement areas + destroy target). Rendered by
- * `EventCardOptionsRow` for a `{kind:'form'}` plan, inside `.live-commands`, so it inherits
- * `data-event-card-surface` like every other row there.
- *
- * Local React state only holds the partial selection; every submit goes through the plan's own
- * `confirm`, which matches the selection against the offered candidates and hands back a `legal`
- * element by reference (`eventCardPlay.ts`'s "button-area forms" section). The parent keys this
- * component by the selected card, so switching cards starts a fresh selection.
+ * EventCardFormRows — the button-area composers for the two Event-card designs whose answer
+ * names several independent things and has no board composer: Surprise Assault (units +
+ * destination) and Inspiring Leadership (Stage II card + placement areas + destroy target).
+ * Rendered by `EventCardOptionsRow` for a `{kind:'form'}` plan, inside `.live-commands`, so it
+ * inherits `data-event-card-surface` like every other row there.
  */
 import { useState } from 'react'
 import { idKey } from 'sc-console/core'

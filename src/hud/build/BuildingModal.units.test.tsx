@@ -1,29 +1,10 @@
 // @vitest-environment jsdom
 /**
- * Render test for the Inventory's page 1 — Units (Iteration 6, Stream J3, milestone M20 — doc
- * `.../iteration6/12-inventory-overlay.md` §3). The roster classification and the two-path unlock
- * rule are pinned as PURE logic in `buildAvailability.test.ts`; this file pins only what that
- * cannot — what the component actually puts on screen, and which tiles are drag sources.
+ * Render test for the Inventory's page 1 — Units. The roster classification and the two-path
+ * unlock rule are pinned as PURE logic in `buildAvailability.test.ts`; this file pins only what
+ * that cannot — what the component actually puts on screen, and which tiles are drag sources.
  *
- * Five acceptance lines live here, each of which would otherwise be a review check:
- *  - the track tabs are GONE and all three tracks render at once (§3.2's reversal);
- *  - a locked unit is still on the page, greyed, with its printed "Requires Barracks 2" hint (§3.3);
- *  - a locked tile is NOT a drag source, and an unlocked one IS — **with `legal` empty** (§1.1.1);
- *  - the roster hides nothing when `legal` is empty (§1.1);
- *  - Zerg **Guardian** renders unlocked from `technologyUnlockedUnits` alone, and vanishes without
- *    it — doc 12 §3.3's correctness trap, seen from the component (§3.3).
- *
- * Uses `react-dom/client` + `react`'s own `act` against real `jsdom` — the harness
- * `hud/common/ConfirmModal.test.tsx` established and `BuildingModal.technology.test.tsx` follows.
- *
- * **The one mock in this file, and why it is needed.** `<ModelTile>` frames each unit in a real
- * R3F `<Canvas>`, which needs a WebGL context jsdom does not have — which is exactly why the two
- * pre-existing `BuildingModal` render tests pass an EMPTY `tracks` array and never exercise this
- * page. `@react-three/fiber` is stubbed at the module boundary so `<Canvas>` renders an inert box
- * and its children are never mounted; every DOM element this file asserts on (`build-model-tile`,
- * its label, its hint, its locked modifier) is `ModelTile`'s own plain DOM, entirely outside the
- * canvas. Nothing about the drag path is mocked — `BuildDragProvider` and its real pointer
- * listeners drive the draggability assertions below.
+ * Five acceptance lines live here, each of which would otherwise be a review check.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -44,7 +25,13 @@ import { setLiveSession } from '../../live/sessionRegistry'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
 import type { ProjectionIndex } from '../../live/projection/projectView'
 import { unitDefId } from '../../engine/types'
-import type { BuildingTrack, Race, RaceBuildComponentCounts, RaceBuildCosts, UnitDefId } from '../../engine/types'
+import type {
+  BuildingTrack,
+  Race,
+  RaceBuildComponentCounts,
+  RaceBuildCosts,
+  UnitDefId,
+} from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { PopLayerProvider } from '../common/PopLayer'
 import { BuildDragProvider } from './BuildDragContext'
@@ -62,24 +49,54 @@ const TRACKS: BuildingTrack[] = [
     track: 'FIRST',
     buildingName: 'Barracks',
     units: [
-      { unitDefId: unitDefId('terran_marine'), name: 'Marine', cost: { crystal: 1, gas: 0 }, level: 1 },
-      { unitDefId: unitDefId('terran_firebat'), name: 'Firebat', cost: { crystal: 1, gas: 1 }, level: 2 },
-      { unitDefId: unitDefId('terran_ghost'), name: 'Ghost', cost: { crystal: 1, gas: 1 }, level: 3 },
+      {
+        unitDefId: unitDefId('terran_marine'),
+        name: 'Marine',
+        cost: { crystal: 1, gas: 0 },
+        level: 1,
+      },
+      {
+        unitDefId: unitDefId('terran_firebat'),
+        name: 'Firebat',
+        cost: { crystal: 1, gas: 1 },
+        level: 2,
+      },
+      {
+        unitDefId: unitDefId('terran_ghost'),
+        name: 'Ghost',
+        cost: { crystal: 1, gas: 1 },
+        level: 3,
+      },
     ],
   },
   {
     track: 'SECOND',
     buildingName: 'Factory',
     units: [
-      { unitDefId: unitDefId('terran_vulture'), name: 'Vulture', cost: { crystal: 1, gas: 0 }, level: 1 },
-      { unitDefId: unitDefId('terran_siege_tank'), name: 'Siege Tank', cost: { crystal: 2, gas: 1 }, level: 2 },
+      {
+        unitDefId: unitDefId('terran_vulture'),
+        name: 'Vulture',
+        cost: { crystal: 1, gas: 0 },
+        level: 1,
+      },
+      {
+        unitDefId: unitDefId('terran_siege_tank'),
+        name: 'Siege Tank',
+        cost: { crystal: 2, gas: 1 },
+        level: 2,
+      },
     ],
   },
   {
     track: 'THIRD',
     buildingName: 'Starport',
     units: [
-      { unitDefId: unitDefId('terran_wraith'), name: 'Wraith', cost: { crystal: 1, gas: 1 }, level: 1 },
+      {
+        unitDefId: unitDefId('terran_wraith'),
+        name: 'Wraith',
+        cost: { crystal: 1, gas: 1 },
+        level: 1,
+      },
     ],
   },
 ]
@@ -141,14 +158,11 @@ function render(): void {
   })
 }
 
-/** Seed the two per-player facts the page classifies the roster against, plus an EMPTY legal set —
- *  the default in every case below, which is what makes "nothing is hidden / unlocked tiles are
- *  still draggable" mean something.
- *
- *  [fix(hud): Worker/Transport were missing their `<inPlay>/<total>` and cost indicators]
- *  `raceBuildComponentCounts`/`raceBuildCounts`, both additive and optional — every pre-existing
- *  call site (which never passes either) seeds neither field, so `raceBuildInPlayTotal` still
- *  returns `undefined` for those cases exactly as before this fix. */
+/**
+ * Seed the two per-player facts the page classifies the roster against, plus an EMPTY legal set
+ * — the default in every case below, which is what makes "nothing is hidden / unlocked tiles are
+ * still draggable" mean something.
+ */
 function seed(opts: {
   buildingLevels?: Record<string, number>
   technologyUnlockedUnits?: UnitDefId[]
@@ -257,9 +271,7 @@ describe('Inventory page 1 — the locked state (doc 12 §3.3)', () => {
   it('prints the catalog hint under a locked tile, naming its own building and level', () => {
     seed({ buildingLevels: { FIRST: 2 } })
     render()
-    expect(tileFor('Ghost').querySelector('.build-model-tile__hint')!.textContent).toBe(
-      'Level 3',
-    )
+    expect(tileFor('Ghost').querySelector('.build-model-tile__hint')!.textContent).toBe('Level 3')
     expect(tileFor('Siege Tank').querySelector('.build-model-tile__hint')!.textContent).toBe(
       'Level 2',
     )
@@ -349,12 +361,6 @@ describe('Inventory page 1 — the full requirement is on the tile itself', () =
   })
 })
 
-/**
- * [fix(hud): Worker/Transport were missing their <inPlay>/<total> and cost indicators] `UnitsPage`'s
- * top two flat purchases now compose the SAME `.build-purchase-tile` (`<InPlayCount>` + tile +
- * `<CostReadout>`) every other Inventory tile already uses — closing the seam M21 (doc 12 §5)
- * deliberately left open on this page (`13-build-modal.md` §13.22).
- */
 describe('Inventory page 1 — Worker/Transport gain the shared <inPlay>/<total> + cost readout', () => {
   it('always shows a cost readout for Worker and Transport — RaceBuildCosts is never optional', () => {
     seed({ buildingLevels: {} })
@@ -380,10 +386,16 @@ describe('Inventory page 1 — Worker/Transport gain the shared <inPlay>/<total>
       protoss: { worker: 15, transport: 7, base: 6 },
       zerg: { worker: 15, transport: 7, base: 6 },
     }
-    seed({ buildingLevels: {}, raceBuildComponentCounts, raceBuildCounts: { worker: 9, transport: 2, base: 1 } })
+    seed({
+      buildingLevels: {},
+      raceBuildComponentCounts,
+      raceBuildCounts: { worker: 9, transport: 2, base: 1 },
+    })
     render()
     const flat = container.querySelector('.build-modal__flat')!
-    const inplay = [...flat.querySelectorAll('.inventory-readout__inplay')].map((el) => el.textContent)
+    const inplay = [...flat.querySelectorAll('.inventory-readout__inplay')].map(
+      (el) => el.textContent,
+    )
     expect(inplay).toEqual(['9/15', '2/7'])
   })
 })

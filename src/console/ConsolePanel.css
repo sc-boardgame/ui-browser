@@ -1,44 +1,20 @@
-/*
- * The persistent floating console panel (doc 03 §3.1/§3.2). `.hud-overlay` is
- * `pointer-events: none`; the panel opts back in with `pointer-events: auto` on its own painted
- * box only — it never covers the map with an invisible interactive region.
- *
- * ── `.console-toggle` is GONE ────────────────────────────────────────────────────────────────
- * The screen-edge vertical tab that used to open this panel was removed on the maintainer's
- * instruction (*"Move the console button to the menu"*); the opener is now the top-bar menu's
- * "Open Console" item (`hud/top/TopBar.tsx`). Deleted rather than left unused, because it carried
- * three separate hard-won corrections — the `--safe-right` inset so it cleared a landscape
- * iPhone's cutout, and TWO z-index escalations (above the faction picker, then above the combat
- * viewport) — each of which existed only to keep THAT tab reachable. None of them transfers: the
- * menu button lives inside `TopBar`, which has its own stacking and its own safe-area handling.
- * Keeping the rules would have left three obsolete workarounds looking like live constraints.
- * `git log` has them if the tab ever comes back.
- */
+/* The persistent floating console panel. `.hud-overlay` is `pointer-events: none`; the panel
+   opts back in with `pointer-events: auto` on its own painted box only — it never covers the map
+   with an invisible interactive region. */
 
 .console-panel {
   position: fixed;
-  /* [live device defect: "not fully displayed (overflow outside of the screen) on mobile";
-     maintainer ruling] Both anchored edges carry their safe-area inset now. Without `--safe-top`
-     the panel started at 32px on a notched phone while `TopBar` is `--topbar-h + --safe-top` = 87px
-     tall (TopBar.css, M6) — i.e. the panel's own header opened UNDERNEATH the top bar. Without
-     `--safe-right` its right edge sat inside the landscape cutout. `--console-panel-h`'s fourth
-     `min()` term (index.css) subtracts the SAME `--safe-top` this `top` adds, so the bottom edge
-     does not walk down the screen by the height of the notch — the two are one contract, change
-     them together. All `--safe-*` are `0px` on desktop: byte-identical (doc 02 §1.3). */
+  /* Both anchored edges carry their safe-area inset now. Without `--safe-top` the panel started
+     at 32px on a notched phone while `TopBar` is `--topbar-h + --safe-top` = 87px tall — i.e.
+     the panel's own header opened UNDERNEATH the top bar. */
   top: calc(var(--topbar-h) + var(--safe-top) + var(--hud-gap));
   right: calc(var(--hud-gap) + var(--safe-right));
   width: var(--console-panel-w);
   height: var(--console-panel-h);
-  /* One tier above the combat viewport's own `--z-pop-raised` (45, doc 02 §5). Not a preference:
+  /* One tier above the combat viewport's own `--z-pop-raised`. Not a preference:
      `<CombatViewport>` sits at that tier specifically to float over every ordinary `--z-hud-pop`
      (40) resident, which this panel was — so combat covered the console outright and it became
-     unreachable while a battle was open (iteration 8 live smoke, a CORRECTION to doc 02 §5, which
-     had named `<ConfirmModal>` and the toasts as the things that must clear combat but never
-     accounted for the panel that doc 07 §7 step 14 separately requires to stay visible). Still
-     below `--z-pop-blocking` (50), so a destructive `<ConfirmModal>` still dominates it, and below
-     the toast layer (60). Only the ordering relative to combat changed.
-     (The deleted `.console-toggle` shared this tier and used to be where the reasoning lived —
-     see this file's header for why it is gone.) */
+     unreachable while a battle was open. */
   z-index: calc(var(--z-pop-raised) + 1);
   pointer-events: auto;
   display: flex;
@@ -51,74 +27,27 @@
   border-radius: var(--radius-md);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
   color: #d6e2e0;
-  /* [live device defect follow-up #2, maintainer ruling: "the 'header' of the console is just too
-     big"] At 852x393 the panel resolves to ~275px tall (70vh binds — see index.css). `.console-panel
-     __header` + `.console-panel__statusline` + `.console-tabbar` are ALL `flex: 0 0 auto` — they
-     never shrink — so on a short viewport they claim their full built height before `.console-
-     tabpanes` (the one `flex: 1 1 auto; min-height: 0` item) sees anything; if their sum ever
-     exceeded the panel height the tab pane would be squeezed to 0 (a flex item can shrink to 0 but
-     never negative) — an empty scroll box that LOOKS unscrollable because there is nothing to see,
-     even though `overflow: auto` is correctly set the whole way down (see `.console-tabpane`,
-     `.console-events__scroll`, `.dm-root`'s containing tabpane below). `--console-tabbar-h` (index.css)
-     is a shared `:root` token this file does NOT own (only `--console-panel-*` names are owned here —
-     see the task's file-ownership split), so it is SHADOWED to a smaller value for descendants of
-     this panel only, rather than edited at its `:root` declaration. `--console-tabbar-h`'s min-height
-     doesn't move the needle alone — the tab bar's rendered height is content-driven (button padding +
-     line-height), not the floor — so the button/row paddings below were tightened too. Every value
-     touched here is a DIMENSION (padding, line-height, box size); no font-size in the header/
-     statusline/tabbar changes — doc 03 §2.3's floor stands. */
-  /* ── THE EXCEPTION to the app-wide selection block ──────────────────────────────────────────
-     Maintainer: *"disable the long press copy paste EVERYWHERE on the page except in the console."*
-
-     `#app-root` carries `user-select: none` + `-webkit-touch-callout: none` (index.css) and both
-     inherit into everything. This panel opts back in, and it is the ONLY place that does: its event
-     log and bug-report text is the one workflow in this app where selecting and copying is the
-     point — hazard H11, which is precisely why M3 refused to set the global rule at all until an
-     instruction named this exception.
-
+  /* At 852x393 the panel resolves to ~275px tall (70vh binds — see index.css). */
+  /* ── THE EXCEPTION to the app-wide selection block ──
+     Maintainer: *"disable the long press copy paste EVERYWHERE on the page except in the
+     console."*
+     
      `text`/`default`, never `auto`: under a `none` ancestor `auto` computes to `none` in WebKit
      (the value is inherited-through, not reset), so the obvious spelling would be a no-op on the
-     exact browser the report came from and would look correct everywhere else. Declared IN this
-     rule rather than as a second `.console-panel { … }` block so there is one place the panel's
-     selection behaviour is stated. */
+     exact browser the report came from and would look correct everywhere else. */
   -webkit-touch-callout: default;
   -webkit-user-select: text;
   user-select: text;
   --console-tabbar-h: 22px;
 }
 
-
-/* ─────────────────────────────────────────────────────────────────────────────────────────────
-   PHONE-SIZED VIEWPORTS: the console is FULL SCREEN — every edge, over both bars.
-
-   Maintainer, across three passes, each correcting the last:
-     1. *"opens too far in the middle — clamp it to the left side"* + *"open over the entire height
-        of the page."*
-     2. *"I actually meant right! ... revert that [the left clamp]."*
-     3. *"Console is still not using the full height and it still has a weird margin to the right.
-        It is not clamped directly to the end of the screen on the right. ... Console is only full
-        height in the map viewport — I want it to go over the map viewport to the top end of the
-        screen and the bottom end of the screen."* (iPhone 15 Pro.)
-
-   Pass 3 is the one that settles what "full" means, and it is stronger than passes 1-2 were read
-   as. Those were implemented against the PLAY AREA — `top` below the top bar, `bottom` at
-   `--hud-safe-bottom` (above the bottom bar), `right` at `--safe-right` — on the reasoning that
-   covering the bars would take away the resource readout and the menu. That reasoning is now
-   overruled by the person using it: on a phone the console is a full-screen view, and the bars are
-   what it is meant to replace while it is open. Hence `inset: 0` — all four edges, no exceptions.
-
-   ⚠ THE INSETS MOVE FROM THE BOX TO THE PADDING, and that is the whole trick of pass 3. Every
-   earlier attempt kept `--safe-right`/`--hud-safe-bottom` as part of the BOX geometry, so the
-   panel's own edge stopped short of the screen's — which is exactly the "weird margin" being
-   reported, and no amount of shrinking the value fixes it while it is still an offset. The box now
-   goes edge to edge and the safe-area insets become PADDING inside it, so the chrome still clears
-   the Dynamic Island and the home indicator while the panel's background, border and scroll area
-   genuinely reach the glass.
-
-   The border and the corner radius go with it: a full-bleed surface with rounded corners and a
-   1px outline reads as a card that failed to fit, not as a screen. The shadow goes too — there is
-   nothing behind it to cast onto.
-   ───────────────────────────────────────────────────────────────────────────────────────────── */
+/* PHONE-SIZED VIEWPORTS: the console is FULL SCREEN — every edge, over both bars.
+   1. *"opens too far in the middle — clamp it to the left side"* + *"open over the entire height
+     of the page."*
+   2. *"I actually meant right!... revert that [the left clamp]."*
+   3. *"Console is still not using the full height and it still has a weird margin to the right.
+   
+   ⚠ THE INSETS MOVE FROM THE BOX TO THE PADDING, and that is the whole trick of pass 3. */
 @media (max-width: 767.98px), (max-height: 479.98px) {
   .console-panel {
     inset: 0;
@@ -131,17 +60,16 @@
   }
 }
 
-
 .console-panel__header {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  /* [live device defect follow-up #2] Vertical padding flattened from `var(--space-1)` (4px at
-     desktop scale, only ~2.2px at 852x393 — i.e. it was already shrinking on mobile, just not
-     enough) to a flat 2px: this row's height is dominated by the 18px close button below, not by
-     padding, so there is little to gain from a scaled term here and a flat value keeps the desktop
-     and mobile row heights equal and predictable. Horizontal padding stays `--space-2` (unaffected). */
+  /* Vertical padding flattened from `var(--space-1)` (4px at desktop scale, only ~2.2px at
+     852x393 — i.e. it was already shrinking on mobile, just not enough) to a flat 2px: this
+     row's height is dominated by the 18px close button below, not by padding, so there is little
+     to gain from a scaled term here and a flat value keeps the desktop and mobile row heights
+     equal and predictable. */
   padding: 2px var(--space-2);
   background: var(--chrome-bg-alt);
   border-bottom: 1px solid color-mix(in srgb, var(--faction-accent) 25%, transparent);
@@ -154,9 +82,8 @@
 }
 
 .console-panel__close {
-  /* [live device defect follow-up #2] 20px -> 18px — a dimension, not the 16px glyph size, which is
-     unchanged (doc 03 §2.3 floor). Saves 2px off the header row, which this box's height dominates.
-     ⚠ This is the MOUSE size. A finger gets `--console-close-size` below instead. */
+  /* 20px -> 18px — a dimension, not the 16px glyph size, which is unchanged. Saves 2px off the
+     header row, which this box's height dominates. ⚠ This is the MOUSE size. */
   width: var(--console-close-size, 18px);
   height: var(--console-close-size, 18px);
   display: flex;
@@ -172,31 +99,10 @@
   cursor: pointer;
 }
 
-/* ⚠ [live device defect — "on mobile the x button in the top right of the console is sometimes not
-   clickable / takes many tries for it to actually close. Maybe some overlay issue with the menu?"]
-   It is not an overlay. Measured at 852x393 in headless Chromium with the panel open: the button
+/* It is not an overlay. Measured at 852x393 in headless Chromium with the panel open: the button
    resolves to an 18x18 box at (830, 2) — 2px from the top edge of the viewport and 4px from the
    right — and `document.elementFromPoint` returns the button itself across that whole box and
-   nothing else across any of it. The menu button cannot be the cause either: `TopBar.css` hides it
-   outright while this panel is open (index.css's `--menu-reserve-w` note states that contract, and
-   `hud/common/menuCornerReserve.test.ts` pins it), and both toast layers are `pointer-events: none`.
-
-   What is left is the size. 18px is ~4.6mm — roughly a fifth of the AREA of the 44px minimum every
-   platform guideline names — and it sits in the corner a thumb reaches worst, inside the top band
-   where iOS Safari's own auto-hidden chrome takes the first tap for itself. A target that small
-   fails intermittently rather than always, which is exactly how it was reported.
-
-   Gated on `pointer: coarse`, not on a viewport breakpoint: this is the capability the defect is
-   about, so a hybrid touchscreen laptop gets the bigger target and a mouse — at any window size —
-   keeps the compact chrome the header was deliberately tuned to (the follow-up #2 note above).
-
-   32px rather than 44: the panel goes full-bleed on a phone (the media query above), so this row's
-   height is the tab pane's to lose, and the button's own box is what sets it. The header grows by
-   14px, ~3.5% of a 393px-tall panel. The remaining reach comes free instead — `::after` widens the
-   HIT area to 44px without painting anything or moving the layout. It can only widen HORIZONTALLY:
-   above the button there are 2px before the viewport edge, and below it the Connect button sits at
-   y 25..45 directly underneath, so a vertical expansion would start eating a control rather than
-   empty chrome. Sideways there is nothing but empty header — the title ends ~750px to the left. */
+   nothing else across any of it. */
 @media (pointer: coarse) {
   .console-panel__close {
     --console-close-size: 32px;
@@ -212,7 +118,7 @@
   }
 }
 
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+/* Touch has no hover — wrapped so a tap never leaves this state stuck. */
 @media (hover: hover) {
   .console-panel__close:hover {
     background: rgba(255, 255, 255, 0.14);
@@ -220,51 +126,36 @@
 }
 
 /* Compact always-on status line (round/phase/turn/connection) — visible under ConnectBar on
-   every tab, independent of which one is active (doc 03 follow-up). */
+   every tab, independent of which one is active. */
 .console-panel__statusline {
   flex: 0 0 auto;
-  /* [live device defect follow-up #2] Padding 2px -> 1px and an explicit tight `line-height` (was
-     the font stack's default "normal", ~1.2-1.3 for a monospace fallback chain) — both dimensions,
-     font-size unchanged (doc 03 §2.3 floor). */
+  /* Padding 2px -> 1px and an explicit tight `line-height` (was the font stack's default
+     "normal", ~1.2-1.3 for a monospace fallback chain) — both dimensions, font-size unchanged. */
   padding: 1px var(--space-2);
   font-size: 12px;
   line-height: 1;
   color: var(--console-accent, var(--faction-accent));
   white-space: pre;
   overflow-x: auto;
-  /* Iteration 13, M3 (doc 02 §3, hazard H2): the one-line status can outrun the panel width. */
+  /* the one-line status can outrun the panel width. */
   touch-action: pan-x;
   border-bottom: 1px solid color-mix(in srgb, var(--faction-accent) 20%, transparent);
 }
 
-/* Top-level tab bar (Log / Actions / Overview) — the panel's primary navigation, replacing the
-   old flat ConnectBar->ScreenTabs->ScreenView->EventFeed stack. Sizing via its own :root var
-   rather than a magic number. */
+/* Sizing via its own:root var rather than a magic number. */
 .console-tabbar {
   flex: 0 0 auto;
   display: flex;
   gap: var(--space-1);
-  /* [live device defect follow-up #2] Vertical padding flattened to 2px — same reasoning as
-     `.console-panel__header` above: this row's rendered height is content-driven (the tab buttons'
-     own padding + line-height, below), so `--console-tabbar-h`'s `min-height` alone did not shrink
-     it; both had to move together. Horizontal padding stays `--space-2`. */
+  /* Vertical padding flattened to 2px — same reasoning as `.console-panel__header` above: this
+     row's rendered height is content-driven, so `--console-tabbar-h`'s `min-height` alone did
+     not shrink it; both had to move together. Horizontal padding stays `--space-2`. */
   padding: 2px var(--space-2);
   min-height: var(--console-tabbar-h);
   box-sizing: border-box;
-  /* [live device defect: "the console is not scrollable and not fully displayed"; maintainer
-     ruling] The three tabs need ~208px of min-content (Log 43.6 + Actions 72.4 + Overview 79.6 +
+  /* The three tabs need ~208px of min-content (Log 43.6 + Actions 72.4 + Overview 79.6 +
      gaps/padding, at the fixed 12px monospace this panel uses) and cannot shrink below it — a
-     button's automatic minimum size is its min-content size. On a phone-width panel the Overview
-     tab therefore ran past the panel's edge and was hard-clipped by `.console-panel`'s
-     `overflow: hidden`, with no scroll anywhere to reach it: a tab the user could see the edge of
-     and never press. `overflow-x: auto` is doc 03's own step-2 policy ("1. Make it smaller. 2. If
-     it still doesn't fit, make it scroll") and is preferred over `flex-wrap: wrap`, which would
-     change the bar's height and reflow the panel. `overflow-y: hidden` is declared explicitly
-     because per CSS Overflow §3 leaving it `visible` would compute it to `auto` and hang a second,
-     useless scrollbar off the axis — the same shape `.hud-bottom-bar` (M7) already uses.
-     `touch-action: pan-x` matches the ONE axis this actually scrolls, which is the rule that
-     matters under `#app-root`'s `touch-action: none` (see that block's corrected comment in
-     index.css); pinned by `hud/common/dnd/touchAction.test.ts`. */
+     button's automatic minimum size is its min-content size. */
   overflow-x: auto;
   overflow-y: hidden;
   touch-action: pan-x;
@@ -274,23 +165,20 @@
 .console-tabbar__tab {
   font-family: var(--console-font);
   font-size: 12px;
-  /* [live device defect follow-up #2] Tightened from the font stack's default "normal" so the
-     button's own content height stops driving `.console-tabbar` past its (now also lowered)
-     min-height — a dimension, not the font-size (unchanged, doc 03 §2.3 floor). */
   line-height: 1;
   font-weight: 600;
   color: #9db3af;
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  /* [live device defect follow-up #2] Vertical padding 3px -> 2px, paired with `line-height: 1`
-     above and `--console-tabbar-h`'s 22px shadow on `.console-panel`. Horizontal padding (the tap
-     target's width, and irrelevant to this defect) is unchanged. */
+  /* Vertical padding 3px -> 2px, paired with `line-height: 1` above and `--console-tabbar-h`'s
+     22px shadow on `.console-panel`. Horizontal padding (the tap target's width, and irrelevant
+     to this defect) is unchanged. */
   padding: 2px 10px;
   cursor: pointer;
 }
 
-/* [Iteration 13, M5] Touch has no hover — wrapped so a tap never leaves this state stuck. */
+/* Touch has no hover — wrapped so a tap never leaves this state stuck. */
 @media (hover: hover) {
   .console-tabbar__tab:hover {
     color: #d6e2e0;
@@ -306,7 +194,7 @@
 
 /* The tab content area — exactly one child is ever `--active` (display:flex); the rest are
    `display:none` but stay mounted (Log/Actions) so their internal state/scroll survives a tab
-   switch (doc 03 follow-up). */
+   switch. */
 .console-tabpanes {
   flex: 1 1 auto;
   min-height: 0;
@@ -323,10 +211,9 @@
   overflow: auto;
   padding: var(--space-2);
   box-sizing: border-box;
-  /* Iteration 13, M3 (doc 02 §3, hazard H2): hosts the Log/Actions tab content, whose own internal
-     scroll shapes vary (a vertical list, `.dm-wire`'s horizontal dump) — `auto`, not a fixed axis.
-     No effect on the Overview tab pane, which overrides `overflow: hidden` below (its own children
-     manage their own scroll, doc 03 follow-up). */
+  /* hosts the Log/Actions tab content, whose own internal scroll shapes vary (a vertical list,
+     `.dm-wire`'s horizontal dump) — `auto`, not a fixed axis. No effect on the Overview tab
+     pane, which overrides `overflow: hidden` below. */
   touch-action: auto;
 }
 

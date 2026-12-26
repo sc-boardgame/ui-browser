@@ -1,7 +1,7 @@
 /**
  * Renders one <Planet/> per planet in the game store, resolving name + face art from the
- * catalog's planetsMeta. Route stubs are part of each World*.obj, so there is no separate
- * route mesh (doc 04 §6.3).
+ * catalog's planetsMeta. Route stubs are part of each World*.obj, so there is no separate route
+ * mesh.
  */
 import { useGameStore } from '../../state/gameStore'
 import { Planet } from './Planet'

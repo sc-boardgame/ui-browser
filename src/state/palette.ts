@@ -1,7 +1,6 @@
 /**
- * Single source of truth for player colors (see docs .../06-assets-and-data.md §2, §4).
- * Fixed palette assigned by seat/colorIndex — reused everywhere a player color is
- * needed (badges, conquest chips, unit-group tokens, base markers).
+ * Single source of truth for player colors. Fixed palette assigned by seat/colorIndex — reused
+ * everywhere a player color is needed (badges, conquest chips, unit-group tokens, base markers).
  */
 import type { Race } from '../engine/types'
 
@@ -39,15 +38,8 @@ export function raceColor(race: Race): string {
 
 /**
  * Resolve an owned piece's color: `playerColor(colorIndex)` when `owner` resolves through
- * `colorIndexById`, degrading to `raceColor(race)` when it doesn't (an owner with no seeded
- * `PlayerSummary` — e.g. iteration 8's `EXAMPLE_BATTLE` opponent, doc 06 §3.1 only ever seeds the
- * local player). Never a hard-coded/guessed hex, never a throw.
- *
- * Consolidated from two verbatim copies (`CombatStagingArea.tsx`'s and `CombatUnitSlots.tsx`'s own
- * `unitColor`, each `owner -> gameStore.players -> colorIndex -> playerColor` with this exact
- * degrade) — build `colorIndexById` once per render via
- * `new Map(players.map(p => [p.id, p.colorIndex]))` and pass it in, so this stays a plain,
- * allocation-free lookup per call.
+ * `colorIndexById`, degrading to `raceColor(race)` when it doesn't. Never a hard-coded/guessed
+ * hex, never a throw.
  */
 export function ownerColor(
   colorIndexById: ReadonlyMap<string, number>,

@@ -1,24 +1,20 @@
 /**
- * DebugPanel — the Console panel's Debug tab (currently one tool: "Place units on an area").
- * A pure client-side visual debug helper: it NEVER sends a command, NEVER touches
- * `sc-console`/the live/command bridge, and NEVER writes into `gameStore` (server-owned, wiped
- * on every live view re-seed — see `src/live/liveWiring.ts`). Placed units live in
- * `debugStore` (`src/state/debugStore.ts`), a dedicated client-only store nothing else reads or
- * seeds, and are rendered as an additional scene overlay by `DebugUnitTokens`
- * (`src/scene/map/tokens/DebugUnitTokens.tsx`), mounted alongside the real `UnitGroupTokens` in
- * `Planet.tsx` so a debug unit renders with the exact same model/scale as a real one.
- *
- * Placement UX: dropdown-to-place (race -> unit -> faction/color -> planet -> area -> Place),
- * not click-to-place-on-the-map — fully deterministic, keyboard/test friendly, and needs no new
- * scene pointer-event wiring. See the module's own follow-up note in the task write-up for why
- * this was preferred over a "next click on an area" arming mode.
+ * DebugPanel — the Console panel's Debug tab (currently one tool: "Place units on an area"). A
+ * pure client-side visual debug helper: it NEVER sends a command, NEVER touches `sc-console`/the
+ * live/command bridge, and NEVER writes into `gameStore` (server-owned, wiped on every live view
+ * re-seed — see `src/live/liveWiring.ts`).
  */
 import { useMemo, useState } from 'react'
 import type { Race } from '../engine/types'
 import { useGameStore } from '../state/gameStore'
 import { useDebugStore } from '../state/debugStore'
 import { UNIT_MODEL_DEFS } from '../scene/map/tokens/unitModels'
-import { LEADER_SLUGS, FACTION_COLOR_BY_SLUG, RACE_BY_SLUG, type LeaderSlug } from '../state/factions'
+import {
+  LEADER_SLUGS,
+  FACTION_COLOR_BY_SLUG,
+  RACE_BY_SLUG,
+  type LeaderSlug,
+} from '../state/factions'
 import './DebugPanel.css'
 
 const RACES: Race[] = ['terran', 'protoss', 'zerg']
@@ -173,9 +169,7 @@ export function DebugPanel() {
       </div>
 
       <div className="debug-panel__section">
-        <div className="debug-panel__title">
-          Placed debug units ({units.length})
-        </div>
+        <div className="debug-panel__title">Placed debug units ({units.length})</div>
         {units.length === 0 ? (
           <div className="debug-panel__hint">(none placed yet)</div>
         ) : (

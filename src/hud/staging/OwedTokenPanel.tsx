@@ -1,18 +1,7 @@
 /**
  * OwedTokenPanel — the one staging panel shape for a board token the viewer OWES the board: a
  * Brood War installation token (`hud/installation/InstallationStaging.tsx`, #100) and Tactical
- * Mastery's special conquest-point tokens (`ConquestPointTokenStaging.tsx`). Extracted from
- * `InstallationStaging` when the second arrived, so both look and behave as one family: a `<Modal>` at the top centre with a title, one sentence,
- * one draggable tile per owed piece (`StagingTile` with the real 3D piece — Tactical Mastery's two
- * tokens are two tiles, since each goes to its own area), and
- * — only for a placement the rules make optional — a decline button (no current caller needs one;
- * it is the slot the next optional placement fills).
- *
- * Presentational: the caller decides whether it renders (a presence check over `legal`), what the
- * piece is, and what the press does (`owedTokenDrag.ts`'s `beginOwedTokenDrag`).
- *
- * No `×`: closing would strand a mandatory placement with no way back (the reason `SetupStaging`'s
- * close is inert too). An optional one carries its own explicit decline button instead.
+ * Mastery's special conquest-point tokens (`ConquestPointTokenStaging.tsx`).
  */
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Modal } from '../common/Modal'

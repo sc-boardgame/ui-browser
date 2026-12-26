@@ -13,10 +13,35 @@ import { fileURLToPath } from 'node:url'
 const CONSOLE_ROOT = dirname(fileURLToPath(import.meta.url))
 
 const NODE_BUILTINS = new Set([
-  'assert', 'buffer', 'child_process', 'cluster', 'crypto', 'dgram', 'dns', 'events',
-  'fs', 'http', 'http2', 'https', 'net', 'os', 'path', 'process', 'readline', 'repl',
-  'stream', 'string_decoder', 'timers', 'tls', 'tty', 'url', 'util', 'v8', 'vm',
-  'worker_threads', 'zlib',
+  'assert',
+  'buffer',
+  'child_process',
+  'cluster',
+  'crypto',
+  'dgram',
+  'dns',
+  'events',
+  'fs',
+  'http',
+  'http2',
+  'https',
+  'net',
+  'os',
+  'path',
+  'process',
+  'readline',
+  'repl',
+  'stream',
+  'string_decoder',
+  'timers',
+  'tls',
+  'tty',
+  'url',
+  'util',
+  'v8',
+  'vm',
+  'worker_threads',
+  'zlib',
 ])
 
 function collectSources(dir: string, out: string[] = []): string[] {
@@ -52,10 +77,17 @@ describe('console import boundary', () => {
         expect(spec.startsWith('node:'), `${rel} imports ${spec}`).toBe(false)
         expect(NODE_BUILTINS.has(spec), `${rel} imports node builtin ${spec}`).toBe(false)
         // Never reach into ui-console source, and never its Node-only terminal frontend.
-        expect(/ui-console\/src\//.test(spec), `${rel} reaches into ui-console source: ${spec}`).toBe(false)
-        expect(/(^|\/)tui(\/|$)/.test(spec), `${rel} imports the Node-only tui: ${spec}`).toBe(false)
+        expect(
+          /ui-console\/src\//.test(spec),
+          `${rel} reaches into ui-console source: ${spec}`,
+        ).toBe(false)
+        expect(/(^|\/)tui(\/|$)/.test(spec), `${rel} imports the Node-only tui: ${spec}`).toBe(
+          false,
+        )
         // Never import a core test file (they pull in node:/picocolors/@inquirer).
-        expect(/\.test(\.[jt]sx?)?$/.test(spec), `${rel} imports a test module: ${spec}`).toBe(false)
+        expect(/\.test(\.[jt]sx?)?$/.test(spec), `${rel} imports a test module: ${spec}`).toBe(
+          false,
+        )
       }
     },
   )

@@ -38,7 +38,13 @@ import {
   useStartingForcesConfirm,
 } from '../liveReact'
 import { useLiveStore } from '../liveStore'
-import { commandButtonText, inventoryPromptFor, mapPrompt, promptFor, type ActionPrompt } from './actionPrompt'
+import {
+  commandButtonText,
+  inventoryPromptFor,
+  mapPrompt,
+  promptFor,
+  type ActionPrompt,
+} from './actionPrompt'
 import { eventCardTrayToggleVisible } from './eventCardTrayVisibility'
 import { useChooserStore } from './chooserStore'
 import { EventCardMapToggle } from './EventCardMapToggle'
@@ -60,7 +66,9 @@ function Section({
   children,
 }: Partial<ActionPrompt> & { stacked?: boolean; className?: string; children?: ReactNode }) {
   return (
-    <div className={`live-commands__tier${stacked ? ' live-commands__tier--stacked' : ''} ${className}`}>
+    <div
+      className={`live-commands__tier${stacked ? ' live-commands__tier--stacked' : ''} ${className}`}
+    >
       {title && (
         <div className="live-commands__text">
           <div className="live-commands__title">{title}</div>
@@ -99,7 +107,9 @@ function CommandRow({ cmd }: { cmd: Command }) {
 function StrategyCardSetRow({ cmd }: { cmd: UseSpecializedStrategy }) {
   const labelCtx = liveLabelCtx()
   const [open, setOpen] = useState(false)
-  const choices = labelCtx.view ? recoverableCardChoices(labelCtx.view, cmd.cards, labelCtx.catalog) : []
+  const choices = labelCtx.view
+    ? recoverableCardChoices(labelCtx.view, cmd.cards, labelCtx.catalog)
+    : []
   const [selected, setSelected] = useState<Set<CardId>>(
     () => new Set(choices.filter((c) => c.checked).map((c) => c.value)),
   )
@@ -133,7 +143,11 @@ function StrategyCardSetRow({ cmd }: { cmd: UseSpecializedStrategy }) {
       ) : (
         choices.map((c) => (
           <label className="live-commands__strategy-menu-check" key={c.value}>
-            <input type="checkbox" checked={selected.has(c.value)} onChange={() => toggle(c.value)} />
+            <input
+              type="checkbox"
+              checked={selected.has(c.value)}
+              onChange={() => toggle(c.value)}
+            />
             <span>{c.label}</span>
           </label>
         ))
@@ -149,7 +163,8 @@ function StrategyCardSetRow({ cmd }: { cmd: UseSpecializedStrategy }) {
 }
 
 function CommandsAreaRow({ cmd }: { cmd: Command }) {
-  if (cmd['@type'] === 'UseSpecializedStrategy') return <StrategyCardSetRow cmd={cmd as UseSpecializedStrategy} />
+  if (cmd['@type'] === 'UseSpecializedStrategy')
+    return <StrategyCardSetRow cmd={cmd as UseSpecializedStrategy} />
   return <CommandRow cmd={cmd} />
 }
 
@@ -193,14 +208,18 @@ function DecisionPanel({ groups }: { groups: DecisionPanelGroup[] }) {
 }
 
 const isTouch = () =>
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(pointer: coarse)').matches
 
 export function CommandsArea() {
   const entries = useCommandsAreaEntries()
   const { common } = entries
   const inventoryOpen = useUiStore((s) => s.resourceModalOpen)
   // The Inventory has this button itself, beside what it skips.
-  const prompted = inventoryOpen ? entries.prompted.filter((c) => c['@type'] !== 'PassResearchStep') : entries.prompted
+  const prompted = inventoryOpen
+    ? entries.prompted.filter((c) => c['@type'] !== 'PassResearchStep')
+    : entries.prompted
   const { visible: tiersVisible, tier2Available } = commandsAreaVisibility({ prompted, common })
   const [expanded, setExpanded] = useState(false)
 
@@ -208,10 +227,13 @@ export function CommandsArea() {
   const eventCardOptions = useEventCardPlayOptions()
   const { phaseOpen: eventCardsOpen } = useEventCardHand()
   const selectedEventCard = useEventCardPlayStore((s) => s.selectedCardId)
-  const mapToggle = eventCardTrayToggleVisible(eventCardsOpen, selectedEventCard) ? <EventCardMapToggle /> : null
+  const mapToggle = eventCardTrayToggleVisible(eventCardsOpen, selectedEventCard) ? (
+    <EventCardMapToggle />
+  ) : null
   // A granted-unit drag has its own surface and its own finish button (hud/event/EventCardStaging).
   const grantedStagingOpen = useEventCardStagingOpen()
-  const eventCardPlan = eventCardOptions.visible && !grantedStagingOpen ? eventCardOptions.plan : null
+  const eventCardPlan =
+    eventCardOptions.visible && !grantedStagingOpen ? eventCardOptions.plan : null
   const handDiscard = useHandDiscardRow()
   const specialResearch = useSpecialResearchRow()
   const tokenCap = useRegroupingTokenCap()
@@ -263,9 +285,7 @@ export function CommandsArea() {
         <Section key={hint} className="live-commands__gesture-hint" title={hint} />
       ))}
 
-      {eventCardPlan && (
-        <EventCardOptionsRow plan={eventCardPlan} />
-      )}
+      {eventCardPlan && <EventCardOptionsRow plan={eventCardPlan} />}
 
       {inventoryPrompt && (
         <Section title={inventoryPrompt.title} sub={inventoryPrompt.sub}>
@@ -278,14 +298,16 @@ export function CommandsArea() {
         </Section>
       )}
 
-      {!inventoryPrompt && prompted.length > 0 && !(eventCardPlan && prompted.every((c) => c['@type'] === 'DeclineEventCards')) && (
-        <Section title={prompt?.title} sub={prompt?.sub} stacked={prompted.length > 2}>
-          {canSkipEventCards && mapToggle}
-          {prompted.map((cmd, i) => (
-            <CommandsAreaRow key={`prompted-${i}`} cmd={cmd} />
-          ))}
-        </Section>
-      )}
+      {!inventoryPrompt &&
+        prompted.length > 0 &&
+        !(eventCardPlan && prompted.every((c) => c['@type'] === 'DeclineEventCards')) && (
+          <Section title={prompt?.title} sub={prompt?.sub} stacked={prompted.length > 2}>
+            {canSkipEventCards && mapToggle}
+            {prompted.map((cmd, i) => (
+              <CommandsAreaRow key={`prompted-${i}`} cmd={cmd} />
+            ))}
+          </Section>
+        )}
 
       {decisionGroups.length > 0 && <DecisionPanel groups={decisionGroups} />}
 
@@ -294,7 +316,11 @@ export function CommandsArea() {
           title="Place your starting forces"
           sub={`${startingForces.placedCount} of ${startingForces.totalCount} units placed`}
         >
-          <Button primary disabled={startingForces.candidate === null} onClick={() => submitStartingForces()}>
+          <Button
+            primary
+            disabled={startingForces.candidate === null}
+            onClick={() => submitStartingForces()}
+          >
             Confirm
           </Button>
         </Section>
@@ -310,10 +336,17 @@ export function CommandsArea() {
 
       {specialResearch.visible && (
         <Section title="Take one card to your hand" sub="Or draw an event card instead.">
-          <Button disabled={!specialResearch.canDecline} onClick={() => declineSpecialResearchCard()}>
+          <Button
+            disabled={!specialResearch.canDecline}
+            onClick={() => declineSpecialResearchCard()}
+          >
             Draw an event card
           </Button>
-          <Button primary disabled={!specialResearch.canConfirm} onClick={() => confirmSpecialResearchCard()}>
+          <Button
+            primary
+            disabled={!specialResearch.canConfirm}
+            onClick={() => confirmSpecialResearchCard()}
+          >
             {tidyConsoleLine(specialResearch.confirmLabel)}
           </Button>
         </Section>

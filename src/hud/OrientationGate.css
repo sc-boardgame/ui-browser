@@ -1,13 +1,7 @@
-/* [Iteration 16 follow-up] `<OrientationGate/>` — the "rotate to landscape" cover. See
+/* `<OrientationGate/>` — the "rotate to landscape" cover. See
    `src/platform/orientationLock.ts`'s header for why this exists at all rather than a real
-   orientation lock (short version: Safari does not implement `screen.orientation.lock`, and this app
-   deliberately ships no web-app manifest to carry an `orientation` hint).
-
-   Covers EVERYTHING, deliberately — above `--z-hud` and above the console panel's own tier. A gate
-   that something can render on top of is not a gate; the point is that the app is unusable in
-   portrait and says so, rather than presenting a half-legible layout the player then reports as
-   broken. It is `position: fixed; inset: 0` with `pointer-events: auto`, so it also swallows the
-   taps it covers instead of letting them reach a map the player cannot see. */
+   orientation lock (short version: Safari does not implement `screen.orientation.lock`, and this
+   app deliberately ships no web-app manifest to carry an `orientation` hint). */
 .orientation-gate {
   position: fixed;
   inset: 0;
@@ -32,9 +26,7 @@
   padding: 0 24px;
 }
 
-/* A phone outline that rotates, drawn in CSS rather than shipped as an asset: it is two rounded
-   rectangles and an animation, and an image would be one more file to key, size and cache for a
-   surface most players will never see. `prefers-reduced-motion` stops the rotation below. */
+/* `prefers-reduced-motion` stops the rotation below. */
 .orientation-gate__icon {
   width: 44px;
   height: 72px;

@@ -1,4 +1,12 @@
-import { BASE_RULESET_BATTLE, BASE_RULESET_BUILD, BASE_RULESET_PLANNING, BASE_RULESET_REGROUPING, BASE_RULESET_SKIRMISH_RESOLUTION, BASE_RULESET_STATE, forcedDestroyPause } from '../engine/__fixtures__/baseRuleset.js'
+import {
+  BASE_RULESET_BATTLE,
+  BASE_RULESET_BUILD,
+  BASE_RULESET_PLANNING,
+  BASE_RULESET_REGROUPING,
+  BASE_RULESET_SKIRMISH_RESOLUTION,
+  BASE_RULESET_STATE,
+  forcedDestroyPause,
+} from '../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
 import type { BattleFrame, Frame, PlayerView } from 'sc-console/core'
 import { battleBanner, contextBanner } from './contextBanner'
@@ -51,13 +59,11 @@ const baseFrame: BattleFrame = {
   mustPlayCardsFirstFaceUp: null,
   pendingAdaptiveDraw: null,
   ...BASE_RULESET_BATTLE,
-      ...BASE_RULESET_BATTLE,
+  ...BASE_RULESET_BATTLE,
 }
 
-// Regression coverage for M9's reshaped `Frame.BattleFrame` — the five separate M8.5-M9.4
-// `Optional<...>` pending-cursor fields collapsed into one `pending: PendingBattleDecision | null`,
-// plus the new `battleWideDetector`/`triggeredSplash` accumulators. `battleBanner` mirrors
-// `ui-console`'s own `tui/doMenu.ts` battle banner over the same fields — presentation only.
+// `battleBanner` mirrors `ui-console`'s own `tui/doMenu.ts` battle banner over the same fields —
+// presentation only.
 describe('battleBanner', () => {
   it('renders the plain step/awaiting banner with no pending decision', () => {
     const frame: BattleFrame = { ...baseFrame, awaiting: 'ATTACKER' }
@@ -102,7 +108,9 @@ describe('battleBanner', () => {
         skirmishIndex: 1,
         awaitingCancelReplacement: ['ATTACKER'],
         awaitingTargetChoice: ['DEFENDER'],
-        awaitingCloakWithdrawal: [{ key: 'ATTACKER', value: { owner: 'player1', type: 'terran_ghost', index: 1 } }],
+        awaitingCloakWithdrawal: [
+          { key: 'ATTACKER', value: { owner: 'player1', type: 'terran_ghost', index: 1 } },
+        ],
         awaitingAbilityChoice: forcedDestroyPause('DEFENDER'),
         awaitingRechargeChoice: null,
       },
@@ -139,8 +147,8 @@ describe('contextBanner — BattleFrame dispatch', () => {
   })
 })
 
-// Iteration 5 (doc 05 §4): `battleBanner` gains two independent extra facets, additive to
-// whichever step/pending banner it already computed.
+// `battleBanner` gains two independent extra facets, additive to whichever step/pending banner
+// it already computed.
 describe('battleBanner — M11 additions (mustPlayCardsFirstFaceUp / pendingAdaptiveDraw)', () => {
   it('is unchanged when both are null (every pre-iteration-5 fixture)', () => {
     const frame: BattleFrame = { ...baseFrame, awaiting: 'ATTACKER' }
@@ -190,7 +198,9 @@ describe('contextBanner — iteration 5 additions', () => {
       step: 'TECHNOLOGY' as never,
       purchasedCombatDeckCards: [],
     }
-    expect(contextBanner(makeView([frame]), undefined)).toBe('Research order on char — step TECHNOLOGY')
+    expect(contextBanner(makeView([frame]), undefined)).toBe(
+      'Research order on char — step TECHNOLOGY',
+    )
   })
 
   it('renders the plain PlanningFrame banner with no pending rosters', () => {
@@ -358,7 +368,11 @@ describe('contextBanner — BW10.11–BW11 frames and rosters', () => {
       pendingStrategyChoices: [],
       ...BASE_RULESET_REGROUPING,
       pendingLeadershipCardResolutions: ['player1'],
-      pendingFreeUnitPlacement: { player: 'player2', card: { stage: 'III', faction: 'MENGSK', index: 0 } as never, remaining: 2 },
+      pendingFreeUnitPlacement: {
+        player: 'player2',
+        card: { stage: 'III', faction: 'MENGSK', index: 0 } as never,
+        remaining: 2,
+      },
       pendingPsiDisruptor: {
         '@kind': 'Retreating',
         player: 'player1',

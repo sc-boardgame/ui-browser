@@ -1,15 +1,9 @@
 /**
  * webglContextBudget.test.ts — the WebGL context cap, as arithmetic.
  *
- * Every function under test is pure: a state in, a state out, no DOM, no GPU, no clock. That is the
- * whole reason the policy was written this way — jsdom has no WebGL at all, so a test can never see
- * a context be created or lost, and the only honest instrument is to prove the BOOKKEEPING is right
- * and say so. `useTileContextSlot`'s own test covers the React wiring; `StagingTile`'s covers the
- * component actually consulting it.
- *
- * The scenarios are the real ones from the module header: the build Inventory's Terran Units page
- * (9 tiles at once), the combat staging area's wide fixture (14), and the Android device that
- * answers by killing the map's context.
+ * That is the whole reason the policy was written this way — jsdom has no WebGL at all, so a
+ * test can never see a context be created or lost, and the only honest instrument is to prove
+ * the BOOKKEEPING is right and say so.
  */
 import { describe, expect, it } from 'vitest'
 import {

@@ -1,45 +1,6 @@
 /**
- * prep-derivatives — build `public-derived/` from `public/`, so the app ships assets sized for the
- * surfaces that display them instead of at print resolution.
- *
- * Usage:  npm run prep-derivatives          (also runs automatically from `predev` / `prebuild`)
- *         npm run prep-derivatives -- --force   (ignore the freshness check, rebuild everything)
- *
- * ## What it does, and why it is a separate tree
- *
- * `public/assets` is 893 MB of print-resolution scans and is the pristine archive: it is what
- * `scripts/prep-assets.mjs` writes, what `scripts/assetDimensions.test.ts` measures, and what the
- * repo commits. **This script never modifies it.** It writes a parallel `public-derived/` tree —
- * gitignored — that Vite is pointed at instead (`vite.config.ts`'s `publicDir`), so both the dev
- * server and the production build serve the derived files under the same `/assets/...` URLs while
- * git history and the originals stay untouched.
- *
- * Per image, relative to `public/assets/`:
- *
- *  - **Resized to its family's budget** if it exceeds it (`src/assets/assetBudgets.ts`, which
- *    documents where every budget number comes from). Never upscaled.
- *  - **Card scans additionally get `@256w` / `@512w` variants** beside the primary, which
- *    `hud/common/cardSrcSet.ts` turns into a `srcset` for the browser to choose from.
- *  - Everything else — `.obj` models, `config.js`, favicons, anything not a raster — is copied
- *    through byte-for-byte.
- *
- * ## Why not just resize `public/` in place
- *
- * Three reasons, each sufficient. The committed art is a derived artifact of a separate ~4 GB
- * assets repo, but it is the only copy this repo has, and a lossy resize is not reversible. Several
- * modules carry crop rectangles measured in the SOURCE files' own pixel space
- * (`hud/left/playerCardArt.ts`'s `WORKER_ICON_CROP` against 6000 × 9000,
- * `hud/build/moduleBaseFrontCrop.ts`'s `sourceHeight`), and `prep-assets.mjs` reads them at their
- * committed size. And rewriting ~700 binaries would add the new blobs to a `.git` that is already
- * 908 MB while orphaning the old ones.
- *
- * ## Freshness
- *
- * A derived file is rebuilt when it is missing, older than its source, or older than this script or
- * the budget table (so changing a budget rebuilds everything that depends on it). `--force` skips
- * the check. Later runs are seconds; a cold run — CI and the Docker build, which always start from
- * a fresh checkout — does the whole tree, so the work is spread across `CONCURRENCY` sharp
- * pipelines rather than done one file at a time.
+ * prep-derivatives — build `public-derived/` from `public/`, so the app ships assets sized for
+ * the surfaces that display them instead of at print resolution.
  */
 import { readdir, stat, mkdir, copyFile, writeFile } from 'node:fs/promises'
 import { dirname, extname, join, relative, resolve } from 'node:path'
@@ -113,19 +74,8 @@ function exceedsBudget(width, height, budget, boundBy) {
 /**
  * Resize `srcPath` into `outPath` at `budget`, or COPY it when it already fits.
  *
- * ⚠️ The copy branch is not an optimisation, it is a correctness rule: **an asset that does not need
- * resizing must never be re-encoded.** The first cut re-encoded everything unconditionally and both
- * failure modes showed up immediately in the output —
- *
- *  - the combat backdrops are PNGs already at or under their budget, and a fresh
- *    `png({ compressionLevel: 9 })` pass made that family **larger** (38 MB -> 48 MB): sharp's
- *    encoder is not the one that produced them, and re-encoding lossless data can only add bytes;
- *  - the 1024² planet and marker JPEGs came out *smaller*, which is worse — that is a second
- *    generation of lossy compression applied to an image nothing asked to change, i.e. quality
- *    spent for a saving the budget never called for.
- *
- * So the only images this script re-encodes are the ones it is actually shrinking, where the resize
- * has already discarded the high-frequency detail a re-encode would have cost.
+ * ⚠️ The copy branch is not an optimisation, it is a correctness rule: **an asset that does not
+ * need resizing must never be re-encoded.**
  */
 async function deriveImage(srcPath, outPath, budget, boundBy) {
   const image = sharp(srcPath)

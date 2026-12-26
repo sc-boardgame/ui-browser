@@ -1,39 +1,5 @@
 // @vitest-environment jsdom
-/**
- * The staging area's drag hand-over, under a browser that really implements pointer capture.
- *
- * ## The regression this exists for
- *
- * Dragging anything out of the Build overlay's staging area stopped working after Iteration 13's
- * **M2** (pointer sessions). Nothing in the suite noticed, because **jsdom implements no pointer
- * capture at all** — `Element.prototype.setPointerCapture` is `undefined` in jsdom 30, so every M2
- * test in this repo exercises `beginPointerSession`'s capture-FAILED fallback and the defect lives
- * entirely in the capture-SUCCEEDED path.
- *
- * The gesture is handed between two sessions mid-drag (`placementDrag.ts`'s `useStagingItemPress`
- * header, and `BuildDragContext.tsx`'s):
- *
- *  1. `useStagingItemPress` opens a **press** session, capturing `document.body`;
- *  2. the first move past `DRAG_THRESHOLD_PX` disposes it — which **releases that capture** — and
- *     calls `BuildDragProvider.startDrag`;
- *  3. `startDrag` opens the **drag** session on `window` (`ADOPT_FIRST_POINTER_ID`, no capture).
- *
- * `lostpointercapture` bubbles, and the browser dispatches the release from step 2 immediately
- * before the *next* pointer event — i.e. after step 3 has bound. It reached `window`, the drag
- * session read it as its own cancel, and the piece snapped back on the very first move.
- *
- * So this file models the two pieces of the Pointer Events spec jsdom omits, and nothing else:
- *
- *  - `set`/`releasePointerCapture` keep a real capture map, and a release **queues** its
- *    `lostpointercapture` rather than firing it inline;
- *  - `firePointer` flushes that queue before dispatching, which is exactly the spec's "process
- *    pending pointer capture" step running before each pointer event is dispatched.
- *
- * Everything under test is the real thing: the real `useStagingItemPress`, the real
- * `BuildDragProvider`, the real `placementStore`. The assertions are about the drag still being
- * *live* — no submit is involved, so no live seat, no camera and no legal-command fixture is needed
- * (`releasePlacementDrag`'s own behaviour is `placementDrag.pointerSession.test.ts`'s job).
- */
+/** The staging area's drag hand-over, under a browser that really implements pointer capture. */
 import { act, useContext } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -151,7 +117,12 @@ function press(): void {
   const parked = container.querySelector('[data-testid="parked"]') as HTMLElement
   act(() => {
     parked.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, pointerId: POINTER, clientX: 10, clientY: 10 }),
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        pointerId: POINTER,
+        clientX: 10,
+        clientY: 10,
+      }),
     )
   })
 }
@@ -193,8 +164,7 @@ describe('staging drag hand-over — press session → BuildDragProvider, with r
     pressAndCrossThreshold()
 
     // The next move is where the browser delivers the queued `lostpointercapture` from the press
-    // session's own teardown. Before the fix it bubbled to `window`, the drag session took it for a
-    // cancel, and this move arrived at a drag that no longer existed.
+    // session's own teardown.
     firePointer('pointermove', 120, 120)
 
     expect(usePlacementStore.getState().drag).not.toBeNull()

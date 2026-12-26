@@ -1,23 +1,10 @@
 /**
  * combatBackdropPlane — where the ONE combat backdrop plane goes, and how the 2D image is fitted
- * onto it (Iteration 8, single-plane-backdrop task).
+ * onto it (single-plane-backdrop task).
  *
- * Pure, no React, no `three` — the same import budget `combatSceneLayout.ts` keeps, and for the same
- * reason: this is geometry, it should be testable in milliseconds with no canvas. `CombatBackdrop.tsx`
- * is the only caller; `CombatBackdrop.test.tsx` is where both functions below are tested (colocated
- * with the component whose acceptance they are part of, rather than in a second file that would have
- * to re-import the same camera fixtures).
- *
- * **It lives in its own module rather than in `CombatBackdrop.tsx` for a mechanical reason, not a
- * stylistic one**: `.oxlintrc.json` sets `react/only-export-components` with
- * `allowConstantExport: true`, i.e. a `.tsx` component file may export constants but not functions.
- * That rule is the codebase's existing statement of the convention every other pure helper here
- * already follows (`combatSceneLayout.ts`, `combatPan.ts`, `combatDrop.ts`, `combatCardGeometry.ts`,
- * `combatBackdropArt.ts`).
- *
- * See `CombatBackdrop.tsx`'s header for the *design* — what the backdrop images actually contain,
- * why the plane is camera-facing, and where the painted ground line ends up relative to units
- * standing at `y = 0`. This file is just the arithmetic that header describes.
+ * `CombatBackdrop.tsx` is the only caller; `CombatBackdrop.test.tsx` is where both functions
+ * below are tested (colocated with the component whose acceptance they are part of, rather than
+ * in a second file that would have to re-import the same camera fixtures).
  */
 import {
   combatCameraPosition,
@@ -27,11 +14,10 @@ import {
 } from './combatSceneLayout'
 
 /**
- * Fractional bleed past the exact frame extent, both axes. Pure insurance against float error and
- * device-pixel-ratio rounding leaving a one-pixel line of clear colour along an edge; 2% of a quad
- * that is already the cheapest thing in the scene (two triangles, unlit, one texture fetch). It does
- * NOT cost image: the cover crop is computed against the plane's real aspect, and a uniform 2% on
- * both axes leaves that aspect unchanged.
+ * Fractional bleed past the exact frame extent, both axes. Pure insurance against float error
+ * and device-pixel-ratio rounding leaving a one-pixel line of clear colour along an edge; 2% of
+ * a quad that is already the cheapest thing in the scene (two triangles, unlit, one texture
+ * fetch).
  */
 export const BACKDROP_OVERSCAN = 1.02
 
@@ -47,10 +33,7 @@ export const BACKDROP_DEPTH_CLEARANCE = 1.05
  * The depth budget the backdrop plane must fit inside, world units — **hand-mirrored from
  * `CombatScene.tsx`'s `<Canvas camera={{ far: 100 }}>`**, whose own comment names this constant.
  * The same one-number-in-two-places-with-a-comment-on-both-sides arrangement
- * `COMBAT_BATTLEFIELD_MIN_H_PX` already has with `CombatViewport.css`. Here there IS a test:
- * `CombatBackdrop.test.tsx` asserts the plane's farthest CORNER stays inside this at the worst
- * reachable row count and aspect. A plane past `far` is clipped away entirely — i.e. no background
- * at all, not a subtle defect.
+ * `COMBAT_BATTLEFIELD_MIN_H_PX` already has with `CombatViewport.css`.
  */
 export const BACKDROP_FAR_BUDGET = 100
 
@@ -73,22 +56,8 @@ export interface CombatBackdropPlane {
 
 /**
  * Where the one backdrop plane goes, for a camera at `distance` framing a battlefield of
- * `halfExtentX`, on a canvas of `aspect`. TOTAL — every degenerate input degrades to a finite plane.
- *
- * Every camera quantity is taken from `combatSceneLayout.ts`'s OWN `combatCameraPosition` /
- * `combatCameraTarget` / `visibleHalfWidth` rather than re-derived from the elevation and FOV
- * constants. That module's load-bearing principle is *"one module owns the camera constants and the
- * screen↔world mapping, so the two can never disagree"*, and re-deriving `sin`/`cos`/`tan` here
- * would be a second copy of the camera — the exact failure `stagingLayout.ts`'s header records.
- * Concretely:
- *
- *  - `sin e` and `cos e` are read straight off the normalized forward vector (`-forward.y`,
- *    `-forward.z`);
- *  - `tan(fov/2)` is `visibleHalfWidth(1, 1)` — that function is exactly
- *    `distance · tan(fov/2) · aspect`, so at distance 1 and aspect 1 it *is* the tangent;
- *  - the safe-distance guard (0 / negative / NaN → the design distance) is INHERITED from
- *    `combatCameraPosition` rather than re-implemented: `d` below is recovered as the length of
- *    `target − camera`, which is the distance the camera actually used.
+ * `halfExtentX`, on a canvas of `aspect`. TOTAL — every degenerate input degrades to a finite
+ * plane.
  */
 export function combatBackdropPlane(
   distance: number,
@@ -109,11 +78,9 @@ export function combatBackdropPlane(
   const cosE = -forward[2]
   const tanHalfFov = visibleHalfWidth(1, 1)
 
-  // The along-axis depth of the ground point at the TOP EDGE of frame — the farthest of the
-  // `y = 0` plane the camera can see at all. Solving `cameraY + t * rayY = 0` for the top-edge ray
-  // `forward + up * tan(fov/2)` gives `t = d * sin e / (sin e - cos e * tan(fov/2))`. Any point with
-  // `y >= 0` deeper than this projects ABOVE the top of frame (raising y only reduces along-axis
-  // depth), which is what makes a plane placed past it strictly behind everything visible.
+  // The along-axis depth of the ground point at the TOP EDGE of frame — the farthest of the `y =
+  // 0` plane the camera can see at all. Solving `cameraY + t * rayY = 0` for the top-edge ray
+  // `forward + up * tan(fov/2)` gives `t = d * sin e / (sin e - cos e * tan(fov/2))`.
   const denominator = sinE - cosE * tanHalfFov
   // Unreachable with the frozen constants (elevation 34° > fov/2 = 19°, so the top-edge ray still
   // descends and the denominator is ~0.274) — kept because every public function in this corner of
@@ -154,17 +121,9 @@ export interface BackdropCrop {
 }
 
 /**
- * CSS `background-size: cover`, expressed as a UV transform: the largest centred sub-rectangle of a
- * `imageAspect` image that has the plane's aspect, so the picture fills the quad **at its own aspect
- * ratio** and the excess is cropped rather than squashed.
- *
- * Done on the texture rather than on the geometry deliberately — the quad has to stay exactly
- * frame-shaped for the coverage proof to hold, so the fitting has to happen on the other side.
- *
- * Exactly one axis is ever cropped (`repeat` < 1 on that axis, 1 on the other), and the offset
- * centres the kept band. TOTAL: a non-finite or non-positive image aspect (a texture that loaded
- * without an `image` — which is what a bare `new THREE.Texture()` is) falls back to the plane's own
- * aspect, i.e. no crop at all, so a `NaN` can never reach a UV transform.
+ * CSS `background-size: cover`, expressed as a UV transform: the largest centred sub-rectangle
+ * of a `imageAspect` image that has the plane's aspect, so the picture fills the quad **at its
+ * own aspect ratio** and the excess is cropped rather than squashed.
  */
 export function backdropCoverCrop(imageAspect: number, planeAspect: number): BackdropCrop {
   const plane = Number.isFinite(planeAspect) && planeAspect > 0 ? planeAspect : 1

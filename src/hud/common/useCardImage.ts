@@ -1,15 +1,8 @@
 /**
- * On-demand card image loading (docs .../06-assets-and-data.md §1.2 /
- * .../05-component-specs.md §4.1): never eagerly load every card. A card's full-res
- * asset is only fetched once its preview element scrolls into view (IntersectionObserver
- * gate, generous rootMargin so it's ready just before it's visible) OR the caller
- * explicitly calls `prefetch()` (Card.tsx does this on `pointerenter`, so hover-enlarge
- * feels instant). Loads are funneled through a shared, module-level concurrency-capped
- * queue (loadQueue.ts) so many simultaneously-visible cards don't all decode at once.
- *
- * This hook is the DOM-touching half of the loading strategy; the pure scheduling
- * logic it delegates to (`createConcurrencyQueue`) is unit-tested directly in
- * loadQueue.test.ts without needing jsdom.
+ * On-demand card image loading: never eagerly load every card. A card's full-res asset is only
+ * fetched once its preview element scrolls into view (IntersectionObserver gate, generous
+ * rootMargin so it's ready just before it's visible) OR the caller explicitly calls `prefetch`
+ * (Card.tsx does this on `pointerenter`, so hover-enlarge feels instant).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createConcurrencyQueue } from './loadQueue'

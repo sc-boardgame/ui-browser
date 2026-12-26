@@ -1,115 +1,10 @@
 /**
- * Order-marker stack (02 §4 / FIX 2): N order markers pile up at ONE exact planet-local
- * point over the painted lower-left hexagon graphic. Unlike area/route anchors there is no
- * radial spread — every marker shares the same (x, z) and differs only in stack height (+Y),
- * so they read as a physical pile.
- *
- * FIX 2: each marker is the REAL order art on the real hexagon.obj (a thin hexagonal prism
- * lying flat in XZ — its top face reads flat from the camera). The order JPGs pack BOTH faces
- * of the token and hexagon.obj carries AUTHORED UVs mapping its top/bottom caps onto them, so
- * we just load the model + texture and trust the UVs.
+ * Order-marker stack: N order markers pile up at ONE exact planet-local point over the painted
+ * lower-left hexagon graphic. Unlike area/route anchors there is no radial spread — every marker
+ * shares the same (x, z) and differs only in stack height (+Y), so they read as a physical pile.
  *
  * The printed hexagon has a different position AND size on every tile, so the pile is placed and
  * scaled per planet (`orderSlotGeometry.ts`), never by one shared constant.
- *
- * [Live-testing bug fix] Every order marker used to show ARCTURUS MENGSK's art regardless of
- * the order's actual owner (only his leader folder had ever been copied by prep-assets.mjs).
- * Fixed: the texture set is now picked per SLOT by that slot's own owner's leader — resolved
- * via `orderMarkerLeaderSlug(owner.heroArt)` (`orderMarkerAssets.ts`; leaders of the same race
- * do NOT share art, verified with `cmp`, so this is keyed by leader, not race). A stack can
- * (rarely) hold orders from more than one owner, so we load every DISTINCT leader's texture set
- * referenced by the current `slots`, not just one fixed set.
- *
- * [Regression fix #1] That same pass ALSO re-keyed face-down (`kind: 'unknown'` — ALL orders in
- * live mode) to a per-leader `defend.jpg`, which broke every order marker's rendering:
- * `defend.jpg` is a DIFFERENT token's art (672x280, two round faces side by side), not a
- * hexagon.obj-shaped double-cap texture, so it slices into nonsense on this model's UVs.
- *
- * [Regression fix #2] The first fix for that fell back to the single shared
- * `arcturusmengsk/specialorder.jpg` for EVERY leader's face-down orders — which un-broke the
- * texture slicing but re-broke ownership: since ALL orders are face-down in live mode, every
- * marker on the map rendered Mengsk's red art again. Fixed by having face-down orders load that
- * SAME leader's own `build.jpg` (see `ORDER_MARKER_BACK_SOURCE_KIND` in `orderMarkerAssets.ts`)
- * — no new asset — and rotating that marker's mesh 180° about Z so hexagon.obj's OTHER cap (a
- * generic/leader-colored icon ALSO packed into every leader's own `build`/`mobilize`/`research`,
- * confirmed pixel-identical across a leader's own kinds via `magick compare`) faces the camera
- * instead of the type-icon cap. `hexagon.obj`'s 12 vertices are exactly mirror-symmetric under
- * x -> -x (the elongated hex's own line of symmetry, long axis X), so
- * `Rz(180°): (x,y,z) -> (-x,-y,z)` maps the vertex set onto itself: the footprint is unchanged, and the previously-hidden cap becomes the one facing the camera, with the other cap
- * now genuinely occluded behind the solid prism body (not just back-face-culled), so no view
- * angle exposes it. (`Rx(180°)` — flip Y and Z — was tried and rejected first: `CameraRig.tsx`'s
- * camera treats world Z as screen-vertical here, not depth, so that rendered the shown cap
- * upside-down; `Rz(180°)` mirrors X — left/right — instead, which is right-side up.)
- *
- * [Reveal flip animation — user request #3] Revealing an order (a slot transitioning from
- * `kind: 'unknown'` to a revealed kind) no longer instantly swaps texture+pose. Each marker is now
- * its own `<OrderMarker>` component that owns a mesh ref and detects the face-down→revealed
- * transition per slot (comparing the current `kind` to the previous render's via a ref). On that
- * transition it runs a ~0.4s physical FLIP: a `useFrame` loop slerps the mesh quaternion from the
- * face-down rest pose to the revealed rest pose (both from `orderMarkerPose`), and swaps the
- * texture at the ~90° edge-on midpoint so the back→icon change is hidden (classic card flip). The
- * interpolation lives entirely in refs written from `useFrame` — NEVER per-frame React setState
- * (repo rule; same idiom as `DragLayer.tsx`/`CameraRig.tsx`). Static (non-revealing) and
- * already-revealed markers render at their rest pose with no animation, exactly as before.
- *
- * [Live-testing bug fix, defect #4 — "reveal doesn't play the flip, execute does"] The `kind`
- * this flip keys off used to come ONLY from `projectView.ts`'s `revealedSlotKinds`, whose
- * pre-execute attribution (`ExecutionFrame.revealed`, a bare `OrderId` with no `planet` field) is
- * ambiguous whenever the revealing owner has more than one order stack topped by their own token
- * — the ordinary case, not an edge case. In that (common) case the view-derived `kind` stays
- * `'unknown'` straight through reveal and only resolves once `Command.ExecuteOrder` pushes an
- * unambiguous `BuildFrame`/`MobilizeFrame`/`ResearchFrame` — so the flip, keyed on `kind` leaving
- * `'unknown'`, visibly fired at EXECUTE, never at reveal.
- *
- * [Regression fix #4 — "I placed an order in the planning phase and it was immediately revealed,
- * as a build order even though it was a research order… on some planets"] The first fix for
- * defect #4 let a per-planet `RedactedEvent.OrderRevealed` signal, scanned out of the growing
- * event tail, ASSERT revealed-ness on its own whenever the view's `kind` was `'unknown'`. That
- * signal was never retired, so any planet with an earlier reveal kept it forever and the NEXT
- * face-down order placed there rendered instantly revealed wearing the PREVIOUS order's type —
- * and, because the kind then resolved at PLACEMENT, the `'unknown'`→known transition was spent
- * before the player ever clicked reveal, so the flip regressed to firing at execute again. One
- * bug, both reported symptoms. `OrderMarkerStack` below now computes `kind` via the re-polarized
- * `effectiveOrderKind` (`live/projection/orderRevealSignal.ts`): the VIEW decides whether anything
- * is revealed (`ExecutionFrame.revealed`, via `usePendingOrderReveal` — `null` outside the
- * Execution Phase, so nothing can render revealed during Planning), and the event log only
- * supplies WHICH PLANET that view-reported reveal landed on. Signals are additionally retired from
- * the tail by `OrderPlaced`/`OrderReturned`/a new round. See that module's header for the full
- * rule.
- *
- * `ExecuteOrder` deliberately gets no special handling here: it emits no `OrderRevealed` of its
- * own, so by the time it lands, `kind` has already resolved and stays exactly the same value —
- * no second flip, no other visual change. That is the deliberate choice for what execute does
- * INSTEAD of flipping: nothing — the order was already shown revealed the moment it truly was.
- *
- * [Face-down orientation fix — user request #2] The face-down rest pose is now leader-aware: see
- * `orderMarkerPose`/`orderMarkerFaceDownSpinY` in `orderMarkerAssets.ts`. Leaders with an
- * asymmetric back cap (e.g. the Overmind's zerg face) get an in-plane 180° spin that rights it;
- * Mengsk's symmetric swirl is unaffected. The flip's two endpoints read from the same
- * `orderMarkerPose`, so animation and orientation stay consistent by construction.
- *
- * [Regression fix #3, this pass] Fix #2 shipped the ROTATION BACKWARDS: it rotated face-down
- * orders and left revealed orders unrotated, on the assumption that hexagon.obj's default pose
- * shows the icon cap. That assumption was never actually verified and was wrong — a real
- * headless-Chromium screenshot of the running mock app (`npm run dev` + a temporary Playwright
- * driver against system Chromium) proved the OPPOSITE: Tarsonis's revealed `research` order
- * (unrotated) rendered Aldaris's GENERIC BACK glyph, and Vyctor V's face-down `unknown` order
- * (rotated) rendered Aldaris's BUILD ICON — exactly backwards, and exactly the reported symptom
- * ("tokens are now always revealed when placed" / "always shows the build icon", since
- * `ORDER_MARKER_BACK_SOURCE_KIND` is hardcoded to `'build'`, so a face-down order rendering the
- * icon cap always shows a build icon regardless of the order's true hidden type). Direct parsing
- * of `hexagon.obj` confirms WHY: the +Y cap (faces f3/f4, camera-facing when unrotated) has UV
- * `v` in the LOW half ([0.0047, 0.467]); three.js's default `Texture.flipY = true` (no override
- * anywhere in this codebase — grepped) makes low `v` sample the source JPG's BOTTOM raster rows,
- * which is where the generic-back art actually lives (confirmed separately by cropping the raw
- * JPGs) — not the top, where the icon lives. So the mapping is inverted from fix #2's assumption:
- * revealed kinds need the ROTATED pose to show their icon, and `'unknown'` needs the UNROTATED
- * pose to show the back. `orderMarkerRotationZ` (`orderMarkerAssets.ts`) now encodes this
- * screenshot-verified mapping directly, replacing the previous `FACE_UP_ROTATION`/
- * `FACE_DOWN_ROTATION`-by-`isOrderMarkerFaceDown` pair (whose NAMES baked in the wrong direction
- * and invited exactly this bug) with one function whose contract is the rotation angle itself,
- * not a "which way is up" label. The X-vs-Z axis choice and its left/right-mirror trade-off
- * (previous paragraph) are unaffected — only WHICH kind gets rotated changed.
  */
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
@@ -120,7 +15,11 @@ import type { ThreeEvent } from '@react-three/fiber'
 import type { Direction, OrderSlot, PlanetId } from '../../../engine/types'
 import { useGameStore } from '../../../state/gameStore'
 import { handleOrderStackClick } from '../../../live/liveGestures'
-import { useLiveOrderReveal, useOrderStackClickable, usePendingOrderReveal } from '../../../live/liveReact'
+import {
+  useLiveOrderReveal,
+  useOrderStackClickable,
+  usePendingOrderReveal,
+} from '../../../live/liveReact'
 import { effectiveOrderKind } from '../../../live/projection/orderRevealSignal'
 import { TOKEN_Y, ORDER_MARKER_STACK_DY } from '../../sceneConstants'
 import { worldModelUrl } from '../../constants'
@@ -188,23 +87,19 @@ export function OrderMarkerStack({
   modelUrl?: string
 }) {
   const geo = useHexagonGeometry()
-  // Live mode: the TOP token becomes clickable when a legal RevealOrder (or, post-reveal, an
-  // Execute/TakeEventCard follow-up) targets this planet. Mock mode: always false → unchanged.
+  // Mock mode: always false → unchanged.
   const clickable = useOrderStackClickable(planetId)
   const topIndex = slots.length - 1
   const players = useGameStore((s) => s.players)
-  // [Live-testing bug fix, defect #4 + its regression] The reveal JOIN (see
-  // `live/projection/orderRevealSignal.ts`'s header for the full mechanism). `pendingReveal` is
-  // the VIEW's own "an order is revealed and awaiting resolution right now" — the authority for
-  // WHETHER anything is revealed, and `null` outside the Execution Phase. `topSignal` is the
-  // redacted event log's "the reveal happened at THIS planet" — the one fact the view cannot
-  // carry, and never a claim of revealed-ness by itself. Only meaningful for the TOP slot
-  // (`RuleId EXEC_BG_020`: only a top-of-stack order reveals).
+  // The reveal JOIN. `pendingReveal` is the VIEW's own "an order is revealed and awaiting
+  // resolution right now" — the authority for WHETHER anything is revealed, and `null` outside
+  // the Execution Phase. `topSignal` is the redacted event log's "the reveal happened at THIS
+  // planet" — the one fact the view cannot carry, and never a claim of revealed-ness by itself.
   const pendingReveal = usePendingOrderReveal()
   const topSignal = useLiveOrderReveal(planetId)
 
-  // Each slot's owner -> leader slug (via heroArt, see header comment). A stack can (rarely)
-  // hold orders from more than one owner, so this is a per-owner map, not one fixed leader.
+  // Each slot's owner -> leader slug. A stack can (rarely) hold orders from more than one owner,
+  // so this is a per-owner map, not one fixed leader.
   const leaderByOwner = useMemo(() => {
     const map = new Map<string, OrderMarkerLeader>()
     for (const slot of slots) {
@@ -231,13 +126,13 @@ export function OrderMarkerStack({
   //
   // ⚠ These are the LARGEST textures on the always-alive map canvas: the order-marker scans are
   // 2048² each, i.e. ~16.8 MB apiece on the GPU, and a four-player game loads three per leader —
-  // ~200 MB before a single planet is drawn. `capTextureSize` (below, where the shared texture is
-  // configured anyway) brings each to ~4 MB. See `scene/lib/cappedTexture.ts` for why that number
-  // matters on a phone; it is idempotent, which is what makes it safe to apply to a `useLoader`-
-  // cached object every render.
+  // ~200 MB before a single planet is drawn.
   const textures = useLoader(THREE.TextureLoader, urls)
   const texByLeaderKind = useMemo(() => {
-    const map = new Map<OrderMarkerLeader, Record<(typeof ORDER_MARKER_KINDS)[number], THREE.Texture>>()
+    const map = new Map<
+      OrderMarkerLeader,
+      Record<(typeof ORDER_MARKER_KINDS)[number], THREE.Texture>
+    >()
     leaders.forEach((leader, li) => {
       const kindMap = {} as Record<(typeof ORDER_MARKER_KINDS)[number], THREE.Texture>
       ORDER_MARKER_KINDS.forEach((k, ki) => {
@@ -253,21 +148,19 @@ export function OrderMarkerStack({
   }, [leaders, textures])
 
   const { uvTransform } = useWorldModel(modelUrl ?? worldModelUrl(directions))
-  const placement = useMemo(() => orderSlotPlacement(planetId, uvTransform), [planetId, uvTransform])
+  const placement = useMemo(
+    () => orderSlotPlacement(planetId, uvTransform),
+    [planetId, uvTransform],
+  )
   return (
     <group position={[placement.x, 0, placement.z]}>
       {slots.map((slot, i) => {
         const isTopClickable = i === topIndex && clickable
         const leader = leaderByOwner.get(slot.ownerId) ?? DEFAULT_ORDER_MARKER_LEADER
         const viewKind = slot.kind ?? 'unknown'
-        // [Live-testing bug fix, defect #4 + its regression] Prefer the view's own kind once it
-        // has resolved; otherwise, for the top slot only, grant the reveal when the view's own
-        // pending reveal and this planet's live event signal AGREE with each other and with this
-        // slot's owner. The kind rendered is always the VIEW's — the event only pins the planet —
-        // so nothing can be shown revealed that the view doesn't independently call revealed
-        // (notably: nothing at all during Planning). That makes the reveal-FLIP animation (keyed
-        // off THIS value leaving 'unknown', in `OrderMarker` below) fire at the real reveal
-        // moment, and only then.
+        // Prefer the view's own kind once it has resolved; otherwise, for the top slot only,
+        // grant the reveal when the view's own pending reveal and this planet's live event
+        // signal AGREE with each other and with this slot's owner.
         const kind = effectiveOrderKind(
           viewKind,
           slot.ownerId,
@@ -289,7 +182,12 @@ export function OrderMarkerStack({
             onClick={
               isTopClickable
                 ? (e: ThreeEvent<PointerEvent>) => {
-                    if (handleOrderStackClick(planetId, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })) {
+                    if (
+                      handleOrderStackClick(planetId, {
+                        x: e.nativeEvent.clientX,
+                        y: e.nativeEvent.clientY,
+                      })
+                    ) {
                       e.stopPropagation()
                     }
                   }
@@ -303,15 +201,10 @@ export function OrderMarkerStack({
 }
 
 /**
- * One order marker on the hexagon prism, with the reveal FLIP animation (user request #3) and the
- * leader-aware face-down orientation (user request #2). The DISCRETE target — face-down vs revealed
- * — lives in the `kind` prop; the CONTINUOUS interpolation lives in refs advanced from `useFrame`,
- * never per-frame React state (repo rule; see file header).
- *
- * `revealedTex` is the texture to show at rest for the CURRENT kind (the icon for a revealed order,
- * or — when `kind === 'unknown'` — the generic back, since `orderMarkerArt(leader,'unknown')` is
- * that leader's own back). `backTex` is always the face-down back; during a flip it's shown until
- * the ~90° edge-on midpoint, after which the icon (`revealedTex`) is swapped in.
+ * One order marker on the hexagon prism, with the reveal FLIP animation (user request #3) and
+ * the leader-aware face-down orientation (user request #2). The DISCRETE target — face-down vs
+ * revealed — lives in the `kind` prop; the CONTINUOUS interpolation lives in refs advanced from
+ * `useFrame`, never per-frame React state.
  */
 function OrderMarker({
   geo,
@@ -339,16 +232,16 @@ function OrderMarker({
   const flipRef = useRef<FlipState>({ active: false, elapsed: 0, swapped: false })
   const prevKindRef = useRef<OrderMarkerKind>(kind)
 
-  // Two quaternions: `restQuat` is the correct rest pose for the CURRENT kind (face-down back pose
-  // when kind==='unknown', revealed icon pose otherwise) — used for the static render AND as the
-  // flip's END pose; `faceDownQuat` is the face-down pose, used as the flip's START pose. A flip
-  // only ever runs on an 'unknown'→revealed transition, so at flip time restQuat is the revealed
-  // pose. Recomputed only when leader/kind change — cheap and allocation-light.
+  // Two quaternions: `restQuat` is the correct rest pose for the CURRENT kind (face-down back
+  // pose when kind==='unknown', revealed icon pose otherwise) — used for the static render AND
+  // as the flip's END pose; `faceDownQuat` is the face-down pose, used as the flip's START pose.
   const { faceDownQuat, restQuat } = useMemo(() => {
     const eDown = orderMarkerPose(leader, 'unknown')
     const eRest = orderMarkerPose(leader, kind)
     return {
-      faceDownQuat: new THREE.Quaternion().setFromEuler(new THREE.Euler(eDown[0], eDown[1], eDown[2])),
+      faceDownQuat: new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(eDown[0], eDown[1], eDown[2]),
+      ),
       restQuat: new THREE.Quaternion().setFromEuler(new THREE.Euler(eRest[0], eRest[1], eRest[2])),
     }
   }, [leader, kind])
@@ -411,7 +304,9 @@ function OrderMarker({
       scale={scale}
       // Stop the pointer-down from arming the planet's focus-click (Planet.tsx reads pointerdown→up
       // travel), so revealing an order doesn't also refocus the camera.
-      onPointerDown={isTopClickable ? (e: ThreeEvent<PointerEvent>) => e.stopPropagation() : undefined}
+      onPointerDown={
+        isTopClickable ? (e: ThreeEvent<PointerEvent>) => e.stopPropagation() : undefined
+      }
       onClick={onClick}
     >
       {/* Real order art on the hexagon prism's authored UVs, keyed by the order's OWNER's leader.

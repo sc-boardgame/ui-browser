@@ -32,7 +32,12 @@ describe('availableFromStaging — doc 03 §5', () => {
   })
 
   it('sums per type across multiple staged cards, including the default headers', () => {
-    const staged = { 'res-tarsonis-1': 2, 'res-tarsonis-2': 1, 'default-crystal': 3, 'default-gas': 1 }
+    const staged = {
+      'res-tarsonis-1': 2,
+      'res-tarsonis-2': 1,
+      'default-crystal': 3,
+      'default-gas': 1,
+    }
     expect(availableFromStaging(staged, cards)).toEqual({ crystal: 5, gas: 2 })
   })
 
@@ -49,7 +54,7 @@ describe('availableFromStaging — doc 03 §5', () => {
   })
 })
 
-describe('autoAllocateWorkers — the resource overview\'s Auto toggle', () => {
+describe("autoAllocateWorkers — the resource overview's Auto toggle", () => {
   function res(
     id: string,
     type: 'crystal' | 'gas',
@@ -86,7 +91,7 @@ describe('autoAllocateWorkers — the resource overview\'s Auto toggle', () => {
     expect(availableFromStaging(staged, board)).toEqual({ crystal: 4, gas: 3 })
   })
 
-  it('never force mines: only the headroom left under each card\'s value is used', () => {
+  it("never force mines: only the headroom left under each card's value is used", () => {
     const cards = [
       res('default-crystal', 'crystal', 1, { isDefault: true, workersPlaced: 1 }),
       res('res-a-1', 'crystal', 2, { workersPlaced: 1 }),
@@ -95,7 +100,7 @@ describe('autoAllocateWorkers — the resource overview\'s Auto toggle', () => {
     expect(autoAllocateWorkers({ crystal: 5, gas: 0 }, cards, 8)).toEqual({ 'res-a-1': 1 })
   })
 
-  it('uses a partially depleted card\'s normal headroom', () => {
+  it("uses a partially depleted card's normal headroom", () => {
     const cards = [res('res-a-1', 'gas', 2, { depletionState: 'PARTIALLY_DEPLETED' })]
     expect(autoAllocateWorkers({ crystal: 0, gas: 2 }, cards, 8)).toEqual({ 'res-a-1': 2 })
   })

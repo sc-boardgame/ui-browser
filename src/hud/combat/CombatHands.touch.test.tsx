@@ -1,65 +1,24 @@
 // @vitest-environment jsdom
 /**
- * `CombatHands.touch.test.tsx` — ⭐ the combat-hand unification's TOUCH matrix, driven through the
- * REAL `<CombatHands>` with real `PointerEvent`s.
+ * `CombatHands.touch.test.tsx` — ⭐ the combat-hand unification's TOUCH matrix, driven through
+ * the REAL `<CombatHands>` with real `PointerEvent`s.
  *
- * The maintainer: *"Hook up the new combat card hand to the combat ui as well. They should use the
- * same hand system."* On a mouse that is mostly geometry, and `CombatHands.test.tsx` covers it.
- * On a finger it is four distinct gestures, none of which the combat hand had before this task —
- * its only hover feedback was a `@media (hover: hover)` CSS lift, i.e. nothing at all on a
- * touchscreen. Every one of them is the SAME implementation `hud/bottom/CardHand.tsx` uses
- * (`useClusterLift`, `useLongPressHover` at `SELECT_PRESS_MS`, `handCardIndexAtOffsetX`,
- * `useCardSelection.select`), so this file is deliberately shaped like `CardHand.scrub.test.tsx`:
- *
- *  1. **Tap the fan** → it lifts to the `clusterHover` tier; tap again → back to rest.
- *  2. **Hold a card** for `SELECT_PRESS_MS` → the prominent display opens on that card.
- *  3. **…then slide** → the scrub swaps which card is shown, in a box that does not move.
- *  4. **Drag past the travel threshold** → neither. A swipe is not a hold that happens to be moving.
- *
- * And the fifth case, which is this surface's own and has no counterpart in the bottom HUD: while a
- * card is a **combat drag source** the press is SHARED with the drag controller.
- *
- * > ⭐⭐ CORRECTION 1 (live mobile report): *"On mobile the 'hold' to open prominent preview does not
- * > work. Probably collides with the drag drop feature for placing cards. Make sure that they are
- * > compatible. For this make the prominent display disappear once we drag the card away from the
- * > hand. This only applies to the moment where we need to place cards."*
- * >
- * > Section 5 below used to assert the opposite of the report — that a hold during placement opens
- * > nothing — which is exactly the reported bug, written down as a passing test. It was rewritten
- * > into a sequential state machine in which `pointerdown` still started the drag and the first
- * > travel past `CLICK_TRAVEL_THRESHOLD_PX` closed the peek; the scrub stayed disarmed.
- *
- * > ⭐⭐ CORRECTION 2 (live mobile report, this round): *"The hold -> prominent view now works, but
- * > the „swiping" over the card hand for quickly switching the cards in the prominent view does not
- * > work (as it collides with the drag and drop). The drag and drop should only start after moving
- * > the thumb upwards away from the card hand."*
- * >
- * > Section 5's "the scrub is NOT armed during placement" block was, again, the reported bug written
- * > down as a passing test. It is gone, and with it the assertion that `startDrag` fires on
- * > `pointerdown` for a finger. What replaces both: the drag is DEFERRED until the thumb rises past
- * > `combatHandDragEscapePx` (`combatHandConfig.ts` — the discrimination rule, with the argument for
- * > its shape), sideways travel scrubs exactly as it does outside placement, and the drag that
- * > eventually starts carries **the card the scrub landed on**. Everything about the drag's END —
- * > the real controller, the real release, the card landing in `skirmishes[0].attackerCards` and
- * > leaving the hand — is still proven here against the shipping controller, because deferring the
- * > START is exactly the kind of change that could break it.
- *
- * Nothing here stubs a viewport width, a user agent or `ontouchstart`: every gate under test is a
- * `pointerType` gate (hazard H6). The one thing that IS stubbed is `getBoundingClientRect` on the
- * viewer cluster, because jsdom has no layout at all and the scrub's arithmetic needs a real fan
- * centre to measure from.
+ * Every one of them is the SAME implementation `hud/bottom/CardHand.tsx` uses (`useClusterLift`,
+ * `useLongPressHover` at `SELECT_PRESS_MS`, `handCardIndexAtOffsetX`,
+ * `useCardSelection.select`), so this file is deliberately shaped like
+ * `CardHand.scrub.test.tsx`:
+ * 1. **Tap the fan** → it lifts to the `clusterHover` tier; tap again → back to rest.
+ * 2. **Hold a card** for `SELECT_PRESS_MS` → the prominent display opens on that card.
+ * 3. **…then slide** → the scrub swaps which card is shown, in a box that does not move.
+ * 4. **Drag past the travel threshold** → neither.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Section 5's end-to-end half drives the REAL `<CombatDragProvider>`, so that "the drag still works"
-// is proven against the shipping controller rather than against a `vi.fn()`. Everything in
-// `combatDrop` stays REAL (`...actual`) — including `combatCardPlacementSide`, which is what this
-// whole file's placement gate reads — and only `resolveCombatRelease` is wrapped as a spy so ONE
-// test can force a specific HIT without solving the inverse camera projection for an exact on-screen
-// slot coordinate. That is the identical arrangement `CombatDragContext.test.tsx` documents and uses.
+// Section 5's end-to-end half drives the REAL `<CombatDragProvider>`, so that "the drag still
+// works" is proven against the shipping controller rather than against a `vi.fn`.
 vi.mock('./combatDrop', async () => {
   const actual = await vi.importActual<typeof import('./combatDrop')>('./combatDrop')
   return { ...actual, resolveCombatRelease: vi.fn(actual.resolveCombatRelease) }
@@ -198,8 +157,7 @@ function stubClusterRect(): void {
     }) as DOMRect
 }
 
-const clusterEl = () =>
-  container.querySelector('.hud-combat-hands__cluster--viewer') as HTMLElement
+const clusterEl = () => container.querySelector('.hud-combat-hands__cluster--viewer') as HTMLElement
 const handCards = () =>
   Array.from(
     container.querySelectorAll('.hud-combat-hands__cluster--viewer .hud-combat-hands__card'),
@@ -219,10 +177,12 @@ function liftYs(): number[] {
   return handCards().map((el) => Number(/,\s*(-?[\d.]+)px\)/.exec(el.style.transform)?.[1] ?? NaN))
 }
 
-/** Every card's current horizontal offset from the fan's own centre — [this task] the tap-lift's
- *  OTHER effect now: a tap sets the same `hovered` state the mouse-hover tests in
- *  `CombatHands.test.tsx` re-spread on, so "clicking on mobile" (the live ask's own words) must fan
- *  out too, not just lift. */
+/**
+ * Every card's current horizontal offset from the fan's own centre — the tap-lift's OTHER effect
+ * now: a tap sets the same `hovered` state the mouse-hover tests in `CombatHands.test.tsx`
+ * re-spread on, so "clicking on mobile" (the live ask's own words) must fan out too, not just
+ * lift.
+ */
 function liftXs(): number[] {
   return handCards().map((el) => Number(/\+ (-?[\d.]+)px\)/.exec(el.style.transform)?.[1] ?? NaN))
 }
@@ -304,7 +264,7 @@ describe('tap-to-lift — the touch substitute for hovering the fan', () => {
     dispatchPointer(handCards()[2]!, 'pointerup', { x: xOnCard(2) })
     clickOn(handCards()[2]!)
     expect(liftYs()).toEqual(Array(COUNT).fill(CLUSTER_Y))
-    // …and selects nothing: on touch only a HOLD opens a card (H5).
+    // …and selects nothing: on touch only a HOLD opens a card.
     expect(selected()).toBeNull()
   })
 
@@ -343,11 +303,7 @@ describe('tap-to-lift — the touch substitute for hovering the fan', () => {
     const expectedHoverStep = combatHandHoverStep(COUNT, VW, VH, cfg())
     const expectedRestStep = handRestStep(COUNT, cfg())
     expect(expectedHoverStep).toBeGreaterThan(expectedRestStep) // the cap isn't degenerate at this size
-    // ⭐⭐ [Live feedback, follow-up — *"It can get much closer to the middle so fan out to the left
-    // should be possible much more"*] The fan no longer grows symmetrically, so "the outermost card
-    // moved further from centre" (what this assertion used to say) is now the WRONG shape: the
-    // rightmost card is the OUTER, screen-edge one and it is deliberately PINNED. What must grow is
-    // the span, and all of that growth must go leftward/inward.
+    // What must grow is the span, and all of that growth must go leftward/inward.
     const restSpan = atRest[COUNT - 1]! - atRest[0]!
     const hoverSpan = hovered[COUNT - 1]! - hovered[0]!
     expect(hoverSpan).toBeGreaterThan(restSpan)
@@ -538,10 +494,11 @@ function placementBattle(): CombatState {
   })
 }
 
-/** ⭐⭐ [Live report, this round] The discrimination rule's own number, imported rather than
- *  hard-coded — the component derives it from the same `cardHeightPx` this file already computes,
- *  so retuning `COMBAT_HAND_OVERFLOW.rest` moves both together (hazard H9: never a pinned pixel
- *  that only agrees with the implementation today). */
+/**
+ * ⭐⭐ [Live report, this round] The discrimination rule's own number, imported rather than
+ * hard-coded — the component derives it from the same `cardHeightPx` this file already computes,
+ * so retuning `COMBAT_HAND_OVERFLOW.rest` moves both together.
+ */
 const ESCAPE_PX = combatHandDragEscapePx(CARD_H_PX)
 
 /** Straight up and clear of the hand — the one direction that means "drag" and cannot be confused
@@ -563,9 +520,8 @@ describe('hold-to-open DURING placement — still open, and now with the scrub b
   })
 
   it('⭐⭐ THE REPORTED BUG: holding, then swiping sideways, SWITCHES which card is prominent', () => {
-    // *"the „swiping" over the card hand for quickly switching the cards in the prominent view does
-    // not work (as it collides with the drag and drop)."* This is section 3's gesture, performed
-    // during placement — the exact case that used to dismiss the display instead of scrubbing it.
+    // *"the „swiping" over the card hand for quickly switching the cards in the prominent view
+    // does not work (as it collides with the drag and drop)."*
     const startDrag = vi.fn()
     useCombatStore.setState(placementBattle())
     render(startDrag)
@@ -696,7 +652,10 @@ describe('the discrimination rule — sideways is a scrub, upward is a drag', ()
     expect(ESCAPE_PX - 1).toBeGreaterThan(CLICK_TRAVEL_THRESHOLD_PX)
     expect(selected()).toBe(HAND[1])
 
-    dispatchPointer(handCards()[1]!, 'pointermove', { x: xOnCard(1), y: CLUSTER_RECT.top - ESCAPE_PX })
+    dispatchPointer(handCards()[1]!, 'pointermove', {
+      x: xOnCard(1),
+      y: CLUSTER_RECT.top - ESCAPE_PX,
+    })
     expect(startDrag).toHaveBeenCalledTimes(1)
     expect(selected()).toBeNull()
   })
@@ -911,10 +870,8 @@ describe('the drag itself still works end to end, deferred or not', () => {
 
   it('after a completed drop the hand is usable again — the press guard cannot strand itself', () => {
     // The one hazard the new "one pointer owns the press" rule introduces: the dropped card's
-    // element UNMOUNTS as part of the release, so if the press were only forgotten by that element's
-    // own handlers running afterwards, a stale entry would refuse every later press. (It is not:
-    // `pointerup` reaches the card's React handler before the controller's `window` listener applies
-    // the release.)
+    // element UNMOUNTS as part of the release, so if the press were only forgotten by that
+    // element's own handlers running afterwards, a stale entry would refuse every later press.
     useCombatStore.setState(placementBattle())
     renderWithRealDrag()
     dispatchPointer(handCards()[1]!, 'pointerdown', { x: xOnCard(1) })
@@ -1008,7 +965,7 @@ describe('mouse during placement is byte-identical to before', () => {
     })
     dispatchPointer(handCards()[0]!, 'pointerdown', { type: 'mouse', x: xOnCard(0) })
     dispatchPointer(handCards()[0]!, 'pointermove', { type: 'mouse', x: xOnCard(0), y: AWAY_Y })
-    // Neither the deferral nor the handover is reachable by a mouse (H6): nothing changed for it.
+    // Neither the deferral nor the handover is reachable by a mouse: nothing changed for it.
     expect(selected()).toBe(HAND[4])
   })
 
@@ -1020,10 +977,6 @@ describe('mouse during placement is byte-identical to before', () => {
     expect(startDrag).toHaveBeenCalledTimes(1)
   })
 })
-
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-// 6. Mouse is unchanged, and no listener was added (H4)
-// ─────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('mouse behaviour, and hazard H4', () => {
   it('a held mouse button opens nothing, and therefore scrubs nothing', () => {
@@ -1059,8 +1012,9 @@ describe('mouse behaviour, and hazard H4', () => {
     const addSpy = vi.spyOn(document, 'addEventListener')
     const removeSpy = vi.spyOn(document, 'removeEventListener')
     renderWithRealDrag()
-    // Exactly one `pointerdown` listener for the whole mounted tree — `useCardSelection`'s, retained
-    // once (H4). The mount itself is inside the spy's window, so this counts the install too.
+    // Exactly one `pointerdown` listener for the whole mounted tree — `useCardSelection`'s,
+    // retained once. The mount itself is inside the spy's window, so this counts the install
+    // too.
     expect(addSpy.mock.calls.filter(([type]) => type === 'pointerdown')).toHaveLength(1)
     const installed = addSpy.mock.calls.filter(([type]) => type === 'pointerdown').length
     holdOpen(0)

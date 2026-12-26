@@ -82,8 +82,16 @@ describe('buildBugReportBody', () => {
 describe('buildEventLogLines', () => {
   it('renders seq + formatEvent(event, fmtCtx) per line — the same shape <EventFeed/> renders', () => {
     const eventTail: LoggedEvent[] = [
-      { seq: 1, receivedAt: 0, event: { '@kind': 'TurnStarted', player: 'raynor' } as RedactedEvent },
-      { seq: 12, receivedAt: 0, event: { '@kind': 'TurnStarted', player: 'kerrigan' } as RedactedEvent },
+      {
+        seq: 1,
+        receivedAt: 0,
+        event: { '@kind': 'TurnStarted', player: 'raynor' } as RedactedEvent,
+      },
+      {
+        seq: 12,
+        receivedAt: 0,
+        event: { '@kind': 'TurnStarted', player: 'kerrigan' } as RedactedEvent,
+      },
     ]
     const fmtCtx: FmtCtx = { viewer: 'raynor' }
     const lines = buildEventLogLines(eventTail, fmtCtx)

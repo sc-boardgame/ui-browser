@@ -1,14 +1,4 @@
-/**
- * StagingTile — the STRUCTURE both staging surfaces need, and nothing else.
- *
- * Deliberately carries no colour, border, background, font-size or hover treatment: the build
- * flow's `.build-model-tile*` chrome (`hud/build/BuildOverlay.css`) and Setup's
- * `.setup-staging__tile*` chrome (`hud/setup/SetupStaging.css`) keep owning how their own tiles
- * LOOK, and each element here carries both its shared class and the caller's own. Every property
- * below is one the two surfaces already set identically — so the shared rule can never win a
- * cascade fight it wasn't meant to (in particular `.build-model-tile`'s `min-width: 0`, whose
- * whole chain `BuildOverlay.tileOverflow.test.ts` pins, is repeated here rather than replaced).
- */
+/* StagingTile — the STRUCTURE both staging surfaces need, and nothing else. */
 .hud-staging-tile {
   display: flex;
   flex-direction: column;

@@ -1,18 +1,10 @@
 /**
- * liveGestures — M10's own section (Iteration 12, "Relocate existing transports", doc
- * `.../iteration12/04-milestones.md` §2 Wave 4, `07-implementation-seams.md` §1/§2/§3). The
- * "move" sibling of `liveGestures.eventCardTransportGain.test.ts` (M9's "gain" branch), one branch
- * over: Emergency Rerouting's `RelocatesOrGrantsTransports` effect is the ONLY design with a
- * `relocateTransports` model, and — unlike `gainTransports` — it is ALWAYS reached through R-D's
- * branch step (never a non-branch `handoff`), so every test here seeds the "move" branch via
+ * liveGestures — M10's own section. The "move" sibling of
+ * `liveGestures.eventCardTransportGain.test.ts`, one branch over: Emergency Rerouting's
+ * `RelocatesOrGrantsTransports` effect is the ONLY design with a `relocateTransports` model, and
+ * — unlike `gainTransports` — it is ALWAYS reached through R-D's branch step (never a non-branch
+ * `handoff`), so every test here seeds the "move" branch via
  * `eventCardComposeStore.setBranch('transportMoves', model)` before exercising the session.
- *
- * ⚠ Hazard H10, pinned directly: `session.model` (the SAME reference `setBranch` stored) is what
- * `confirmEventCardTransportRelocate` calls `toResolution` with — never re-derived. ⚠ Hazard H12:
- * this is NOT `liveAcceptsSetupTransportDrop`/`commitSetupTransportDrop` reused or widened, and the
- * dedicated describe block at the bottom re-proves that against THIS milestone's own fixtures. A
- * DIFFERENT describe block proves the M9 "gain" session and this "move" session never leak into
- * each other, mirroring M9's OWN "a DIFFERENT branch active" negative test one section over.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Command, EventCardDefJson, PlayerView as WirePlayerView } from 'sc-console/core'
@@ -45,7 +37,9 @@ const EMERGENCY_REROUTING = 30
 const EMERGENCY_REROUTING_DEF: EventCardDefJson = {
   id: EMERGENCY_REROUTING,
   printedName: 'Emergency Rerouting',
-  effects: [{ kind: 'RelocatesOrGrantsTransports', maxTransportsToRelocate: 2, transportRouteCount: 1 }],
+  effects: [
+    { kind: 'RelocatesOrGrantsTransports', maxTransportsToRelocate: 2, transportRouteCount: 1 },
+  ],
 } as unknown as EventCardDefJson
 
 const TRANSPORT_1 = { owner: 'p1', index: 0 }
@@ -70,7 +64,11 @@ const RELOCATE_MODEL = {
   routes: { items: [], total: 0, noun: 'routes' },
 } as never
 
-const GAIN_MODEL = { kind: 'gainTransports', count: 1, routes: { items: [], total: 0, noun: 'routes' } } as never
+const GAIN_MODEL = {
+  kind: 'gainTransports',
+  count: 1,
+  routes: { items: [], total: 0, noun: 'routes' },
+} as never
 
 function index(): ProjectionIndex {
   return {
@@ -103,7 +101,12 @@ function regroupingWireView(): WirePlayerView {
     state: {
       flow: {
         stack: [
-          { '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] },
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
         ],
       },
       players: [],
@@ -113,9 +116,11 @@ function regroupingWireView(): WirePlayerView {
   } as unknown as WirePlayerView
 }
 
-/** One offered `PlayEventCard` carrying one `RelocateTransportsChoice` naming both moves at once —
- *  `RelocateTransportsChoice`'s own shape (`resolutionEditor.ts:219`): ONE candidate carries the
- *  WHOLE combination, unlike `GainTransportsChoice`'s one-route-per-candidate shape M9 reads. */
+/**
+ * One offered `PlayEventCard` carrying one `RelocateTransportsChoice` naming both moves at once
+ * — `RelocateTransportsChoice`'s own shape (`resolutionEditor.ts:219`): ONE candidate carries
+ * the WHOLE combination, unlike `GainTransportsChoice`'s one-route-per-candidate shape M9 reads.
+ */
 function relocateBoth(): Command {
   return cmd({
     '@type': 'PlayEventCard',
@@ -166,9 +171,17 @@ function chooseMoveBranch(): void {
 }
 
 function reset(): void {
-  useConsoleStore.setState({ activeSeat: null, mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: null,
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
-  useGameStore.setState({ localPlayer: { eventCardsInHand: [], pendingEventCardResolution: undefined } as never })
+  useGameStore.setState({
+    localPlayer: { eventCardsInHand: [], pendingEventCardResolution: undefined } as never,
+  })
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   useEventCardComposeStore.getState().clear()
   setLiveSession(null)
@@ -200,8 +213,6 @@ describe('after the "move" branch is chosen: drag-start and drop-accept gating',
     expect(routeMarkerDraggable(UI_MARKER_1)).toBe(true)
     expect(routeMarkerDraggable(UI_MARKER_2)).toBe(true)
     expect(routeMarkerDraggable(UI_MARKER_UNOFFERED)).toBe(false)
-    // The pre-M10 zero-arg call site (`liveGestures.test.ts`'s own pre-existing gate test) keeps
-    // answering `false` in live mode — no marker id to look up.
     expect(routeMarkerDraggable()).toBe(false)
   })
 
@@ -246,7 +257,9 @@ describe('after the "move" branch is chosen: drag-start and drop-accept gating',
 
 describe('commitRelocateTransportDrop: composes, never submits — "…then Confirm" for every drop', () => {
   it('the FIRST drop composes only — no submit, `picked` grows by one', async () => {
-    const { session, submit } = recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING))
+    const { session, submit } = recordingSession(
+      catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING),
+    )
     setLiveSession(session)
     goLiveNoBranchYet([relocateBoth()])
     chooseMoveBranch()
@@ -261,7 +274,9 @@ describe('commitRelocateTransportDrop: composes, never submits — "…then Conf
   })
 
   it('a repeat drop of the SAME transport is refused — no silent re-target via toggle', () => {
-    setLiveSession(recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING)).session)
+    setLiveSession(
+      recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING)).session,
+    )
     goLiveNoBranchYet([relocateBoth()])
     chooseMoveBranch()
 
@@ -274,7 +289,9 @@ describe('commitRelocateTransportDrop: composes, never submits — "…then Conf
   })
 
   it('once `model.max` picks are in, a third transport is refused', () => {
-    setLiveSession(recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING)).session)
+    setLiveSession(
+      recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING)).session,
+    )
     goLiveNoBranchYet([relocateBoth()])
     chooseMoveBranch()
 
@@ -286,7 +303,9 @@ describe('commitRelocateTransportDrop: composes, never submits — "…then Conf
   })
 
   it('a drop naming a non-offered pairing is a silent no-op', () => {
-    setLiveSession(recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING)).session)
+    setLiveSession(
+      recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING)).session,
+    )
     goLiveNoBranchYet([relocateBoth()])
     chooseMoveBranch()
 
@@ -298,7 +317,9 @@ describe('commitRelocateTransportDrop: composes, never submits — "…then Conf
 describe('confirmEventCardTransportRelocate: the composed submit (07 §3 step 5)', () => {
   it('after BOTH moves are picked, Confirm submits — every field but `resolutions` is `toBe`-identical to the carrier', async () => {
     const carrier = relocateBoth()
-    const { session, submit } = recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING))
+    const { session, submit } = recordingSession(
+      catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING),
+    )
     setLiveSession(session)
     goLiveNoBranchYet([carrier])
     chooseMoveBranch()
@@ -314,7 +335,10 @@ describe('confirmEventCardTransportRelocate: the composed submit (07 §3 step 5)
     const submitted = submit.mock.calls[0]![0] as Command & {
       cards: number[]
       player: string
-      resolutions: { key: number; value: { '@kind': string; moves: { key: unknown; value: number }[] } }[]
+      resolutions: {
+        key: number
+        value: { '@kind': string; moves: { key: unknown; value: number }[] }
+      }[]
     }
     expect(submitted['@type']).toBe(carrier['@type'])
     expect(submitted.cards).toBe((carrier as unknown as { cards: number[] }).cards)
@@ -329,7 +353,9 @@ describe('confirmEventCardTransportRelocate: the composed submit (07 §3 step 5)
 
   it('after only ONE of two picks, Confirm ALSO submits — `max` is an upper bound, not a fixed count', async () => {
     const carrier = relocateBoth()
-    const { session, submit } = recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING))
+    const { session, submit } = recordingSession(
+      catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING),
+    )
     setLiveSession(session)
     goLiveNoBranchYet([carrier])
     chooseMoveBranch()
@@ -342,11 +368,15 @@ describe('confirmEventCardTransportRelocate: the composed submit (07 §3 step 5)
     const submitted = submit.mock.calls[0]![0] as Command & {
       resolutions: { key: number; value: { moves: unknown[] } }[]
     }
-    expect(submitted.resolutions.find((r) => r.key === EMERGENCY_REROUTING)!.value.moves).toHaveLength(1)
+    expect(
+      submitted.resolutions.find((r) => r.key === EMERGENCY_REROUTING)!.value.moves,
+    ).toHaveLength(1)
   })
 
   it('pressing Confirm before ANY pick submits nothing (min is 1)', async () => {
-    const { session, submit } = recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING))
+    const { session, submit } = recordingSession(
+      catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING),
+    )
     setLiveSession(session)
     goLiveNoBranchYet([relocateBoth()])
     chooseMoveBranch()
@@ -358,7 +388,9 @@ describe('confirmEventCardTransportRelocate: the composed submit (07 §3 step 5)
   })
 
   it('Confirm with no active session at all is a silent no-op', async () => {
-    const { session, submit } = recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING))
+    const { session, submit } = recordingSession(
+      catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING),
+    )
     setLiveSession(session)
     goLiveNoBranchYet([relocateBoth()])
     // branch never chosen
@@ -370,11 +402,13 @@ describe('confirmEventCardTransportRelocate: the composed submit (07 §3 step 5)
   })
 })
 
-// ── H10, restated: the "gain" and "move" sessions never leak into each other ───────────────────
+// ── H10, restated: the "gain" and "move" sessions never leak into each other ──
 
 describe('a DIFFERENT branch active (M9\'s "gain") never activates this milestone\'s session', () => {
   it('routeMarkerDraggable/liveAcceptsRelocateTransportDrop/info all answer "nothing here"', () => {
-    setLiveSession(recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING)).session)
+    setLiveSession(
+      recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING)).session,
+    )
     goLiveNoBranchYet([relocateBoth()])
     useEventCardComposeStore.getState().setBranch('route', GAIN_MODEL)
 
@@ -382,16 +416,16 @@ describe('a DIFFERENT branch active (M9\'s "gain") never activates this mileston
     expect(routeMarkerDraggable(UI_MARKER_1)).toBe(false)
     expect(liveAcceptsRelocateTransportDrop(UI_MARKER_1, UI_ROUTE_R1)).toBe(false)
     expect(eventCardTransportRelocateInfo()).toBeNull()
-    // ...and M9's own session is what actually answers for this branch, proving the two are
-    // genuinely disjoint rather than both coincidentally `false`.
     expect(liveAcceptsEventCardTransportDrop(UI_ROUTE_R1)).toBe(false) // this fixture offers no GainTransportsChoice
   })
 })
 
-// ── H12, restated executably: the Setup transport gesture is untouched by this milestone ────────
+// ── H12, restated executably: the Setup transport gesture is untouched by this milestone ──
 describe('H12 — this milestone never answers for, or is answered by, the Setup transport gesture', () => {
   it('a `relocateTransports` session active does not arm `liveAcceptsSetupTransportDrop` (no Setup draft)', () => {
-    setLiveSession(recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING)).session)
+    setLiveSession(
+      recordingSession(catalogFor(EMERGENCY_REROUTING_DEF, EMERGENCY_REROUTING)).session,
+    )
     goLiveNoBranchYet([relocateBoth()])
     chooseMoveBranch()
 

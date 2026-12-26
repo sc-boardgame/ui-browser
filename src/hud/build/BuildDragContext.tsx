@@ -1,54 +1,14 @@
 /**
- * Free-placement drag controller for the build modals — the DOM-space, cross-portal analog of the
- * bottom bar's `useUnitBuildDrag`/`common/dnd/useDomDrag` idiom, adapted to ONE heterogeneous set
- * of sources dropping onto ONE free-placement target.
+ * Free-placement drag controller for the build modals — the DOM-space, cross-portal analog of
+ * the bottom bar's `useUnitBuildDrag`/`common/dnd/useDomDrag` idiom, adapted to ONE
+ * heterogeneous set of sources dropping onto ONE free-placement target.
  *
- * Why a shared controller (context) rather than a per-source hook like `useDomDrag`: the drag
- * sources are heterogeneous and live in DIFFERENT trees — the worker/transport tiles are plain DOM
- * in the building modal, but the unit models are R3F meshes INSIDE a `<Canvas>` (you can't render a
- * DOM ghost as a sibling of a mesh). So a single provider owns the one floating DOM ghost and the
- * one set of window listeners, and every source — DOM tile or R3F mesh `onPointerDown` — just calls
- * `startDrag(payload, clientX, clientY)`. The continuous pointer position is written imperatively to
- * the ghost's `style.transform` (never per-move React state), upholding the repo's
- * continuous-values-in-refs rule; only the discrete `dragging` boolean is React state.
+ * No server calls — this is the prototype cart only.
+ * - `'toStaging'` — the original building-modal → parking-space drag.
+ * - `'toMap'` — a parked unit dragged onto the board.
  *
- * On release the controller hit-tests the pointer against the parking drop area (registered in
- * `stagingDropTarget.ts`) via the pure `dropPositionInRect`; a hit calls `addItem` with the
- * normalized position, a miss snaps back (nothing placed). No server calls — this is the prototype
- * cart only.
- *
- * [Iteration 4, item 5 — doc .../iteration4/04 §4.3, "Decided"] The provider now runs TWO
- * gestures, discriminated by `BuildDragPayload.target`, rather than a fourth drag controller being
- * added beside it (that would contradict this file's whole reason for existing):
- *  - `'toStaging'` — the original building-modal → parking-space drag. Unchanged: DOM ghost,
- *    parking-rect hit-test, `addItem`.
- *  - `'toMap'` — a parked unit dragged onto the board. NO DOM ghost is rendered (the real 3D model
- *    in `scene/map/BuildPlacementLayer.tsx` is the ghost); every move refreshes the world ground
- *    position, and the release runs `placementDrag.ts`'s sequence (scene hit-test → composed
- *    `BuildUnit` → cart rollback on rejection).
- * Both branches stay in this one `onUp`, which is also where the "released outside anything →
- * snap back" rule already lived.
- *
- * The context/API itself lives in `buildDragApi.ts` (so this file exports only a component); this
- * file owns the provider + the ghost render + the window-listener lifecycle.
- *
- * ## [Iteration 13, M2] Pointer sessions — `beginPointerSession`
- *
- * The window `pointermove`/`pointerup` pair below is a `beginPointerSession` (doc
- * `.../iteration13/02-platform-foundations.md` §4), which adds `pointercancel` +
- * `lostpointercapture`. Only the BOOKKEEPING changed — both release branches, the parking-rect hit
- * test and `addItem`'s arguments are untouched.
- *
- * **What a cancel does (doc 02 §4.3).** It un-lifts the ghost and, for a `'toMap'` gesture, calls
- * `placementDrag.ts`'s `cancelPlacementDrag` — the shared preamble of `releasePlacementDrag`
- * (`endDrag` + clear the ground ref + drop the `AreaMarkers` highlight) **without** the
- * `drag.kind` dispatch that would submit something. Nothing is submitted, nothing is consumed, and
- * the staged piece stays exactly where it was. A `'toStaging'` cancel is simpler still: it just
- * drops the ghost, so no `addItem` runs and the tile was never anywhere but its inventory row.
- *
- * The gesture starts from an API call (`startDrag(payload, clientX, clientY)` — `buildDragApi.ts`'s
- * shape, which M2 does not change), not from a pointer event, so the session opens with
- * `ADOPT_FIRST_POINTER_ID` and latches onto the first event it sees.
+ * The context/API itself lives in `buildDragApi.ts` (so this file exports only a component);
+ * this file owns the provider + the ghost render + the window-listener lifecycle.
  */
 import { useCallback, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -129,16 +89,19 @@ export function BuildDragProvider({ children }: { children: ReactNode }) {
           // A press that never went anywhere is a tap, which adds the item. Any other release
           // outside the staging puts it back.
           // A technology card is the exception: tapping it opens it to read.
-          if (active.kind !== 'technology' && Math.hypot(ev.clientX - clientX, ev.clientY - clientY) <= TAP_TRAVEL_PX) addToStaging(active)
+          if (
+            active.kind !== 'technology' &&
+            Math.hypot(ev.clientX - clientX, ev.clientY - clientY) <= TAP_TRAVEL_PX
+          )
+            addToStaging(active)
           return
         }
         place(active, pos)
       }
-      // [Iteration 13, M2 — doc 02 §4.3, hazard H3] The abort path. Note what it shares with `onUp`
-      // (the ghost teardown, which is pure presentation) and what it does not: no
-      // `getStagingDropRect`, no `dropPositionInRect`, no `addItem`, and — for `'toMap'` —
-      // `cancelPlacementDrag` in place of `releasePlacementDrag`, which is the same preamble
-      // without the submit dispatch. See this file's header.
+      // The abort path. Note what it shares with `onUp` (the ghost teardown, which is pure
+      // presentation) and what it does not: no `getStagingDropRect`, no `dropPositionInRect`, no
+      // `addItem`, and — for `'toMap'` — `cancelPlacementDrag` in place of
+      // `releasePlacementDrag`, which is the same preamble without the submit dispatch.
       const onCancel = () => {
         setDragging(false)
         setGhost(null)

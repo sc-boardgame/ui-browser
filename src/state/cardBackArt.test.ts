@@ -61,7 +61,7 @@ describe('cardBackArtPath', () => {
 })
 
 describe('cardBackArtFromHeroArt', () => {
-  it.each(LEADER_SLUGS)('resolves /assets/heroes/%s.png to that leader\'s own back', (slug) => {
+  it.each(LEADER_SLUGS)("resolves /assets/heroes/%s.png to that leader's own back", (slug) => {
     expect(cardBackArtFromHeroArt(`/assets/heroes/${slug}.png`)).toBe(cardBackArtPath(slug))
   })
 
@@ -70,11 +70,18 @@ describe('cardBackArtFromHeroArt', () => {
   })
 
   it('falls back to the default leader for an unrecognized heroArt', () => {
-    expect(cardBackArtFromHeroArt('/assets/heroes/nobody.png')).toBe(cardBackArtPath(DEFAULT_LEADER_SLUG))
+    expect(cardBackArtFromHeroArt('/assets/heroes/nobody.png')).toBe(
+      cardBackArtPath(DEFAULT_LEADER_SLUG),
+    )
   })
 
   it('never returns undefined (always resolves to some real leader back)', () => {
-    for (const input of [undefined, '', '/assets/heroes/nobody.png', ...LEADER_SLUGS.map((s) => `/assets/heroes/${s}.png`)]) {
+    for (const input of [
+      undefined,
+      '',
+      '/assets/heroes/nobody.png',
+      ...LEADER_SLUGS.map((s) => `/assets/heroes/${s}.png`),
+    ]) {
       expect(typeof cardBackArtFromHeroArt(input)).toBe('string')
     }
   })

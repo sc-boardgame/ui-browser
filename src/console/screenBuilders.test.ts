@@ -1,4 +1,10 @@
-import { BASE_RULESET_BATTLE, BASE_RULESET_PLAYER, BASE_RULESET_SKIRMISH, BASE_RULESET_SKIRMISH_RESOLUTION, BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
+import {
+  BASE_RULESET_BATTLE,
+  BASE_RULESET_PLAYER,
+  BASE_RULESET_SKIRMISH,
+  BASE_RULESET_SKIRMISH_RESOLUTION,
+  BASE_RULESET_STATE,
+} from '../engine/__fixtures__/baseRuleset.js'
 import { describe, expect, it } from 'vitest'
 import {
   CatalogIndex,
@@ -56,7 +62,7 @@ function makeView(player: string): PlayerView {
             technologyDeck: [],
             playAreaTechnologies: [],
             eliminated: false,
-      ...BASE_RULESET_PLAYER,
+            ...BASE_RULESET_PLAYER,
           },
         },
       ],
@@ -82,13 +88,9 @@ function makeView(player: string): PlayerView {
 }
 
 /**
- * M9's reshaped `Frame.BattleFrame` (see `docs/plans/m9-combat-cards-keywords-plan.md`'s
- * "Standalone fixes"): the five separate M8.5-M9.4-vintage pending-cursor fields collapsed into
- * one `pending: PendingBattleDecision | null`, plus the new `battleWideDetector`/`triggeredSplash`
- * accumulators. This view carries one skirmish with a `SkirmishResolution` pending decision (a
- * `GVF-BG-040` target-choice owed by the defender) and one `triggeredSplash` entry (`KEY-BG-150`),
- * proving `buildBattle` — and this module's dispatch to it — renders the new shape without any
- * client-side rulebook.
+ * M9's reshaped `Frame.BattleFrame`: the five separate M8.5-M9.4-vintage pending-cursor fields
+ * collapsed into one `pending: PendingBattleDecision | null`, plus the new
+ * `battleWideDetector`/`triggeredSplash` accumulators.
  */
 function makeBattleView(): PlayerView {
   const base = makeView('player1')
@@ -106,8 +108,18 @@ function makeBattleView(): PlayerView {
         attackerUnit: { owner: 'player1', type: 'terran_marine', index: 1 },
         defenderUnit: { owner: 'player2', type: 'zerg_zergling', index: 1 },
         supportingUnits: [],
-        attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
-        defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+        attackerCards: {
+          standard: null,
+          reinforcement: null,
+          standardFromDeck: false,
+          faceUp: false,
+        },
+        defenderCards: {
+          standard: null,
+          reinforcement: null,
+          standardFromDeck: false,
+          faceUp: false,
+        },
         splashTriggeredBy: ['ATTACKER'],
         ...BASE_RULESET_SKIRMISH,
       },
@@ -126,7 +138,7 @@ function makeBattleView(): PlayerView {
     mustPlayCardsFirstFaceUp: null,
     pendingAdaptiveDraw: null,
     ...BASE_RULESET_BATTLE,
-      ...BASE_RULESET_BATTLE,
+    ...BASE_RULESET_BATTLE,
   }
   return {
     ...base,
@@ -184,7 +196,6 @@ describe('buildScreenLines', () => {
     )
   })
 
-  // Iteration 5 (doc 05 §4, doc 04 §4.4/§4.5's Option A — separate screens, not folded into 'player').
   it("dispatches 'research' to buildResearch", () => {
     const researchFrame: Frame = {
       '@kind': 'ResearchFrame',
@@ -214,13 +225,13 @@ describe('buildScreenLines', () => {
     expect(lines[0]).toContain('step RESOLVE_SKIRMISHES')
     expect(lines[0]).toContain('awaiting: DEFENDER')
     expect(lines[1]).toBe('attacker: player1 · defender: player2')
-    // battleWideDetector (new in M9.5).
+    // battleWideDetector.
     expect(lines).toContainEqual('battle-wide Detector granted to: ATTACKER')
     // The consolidated `pending: PendingBattleDecision` — a SkirmishResolution's target-choice facet.
     expect(lines).toContainEqual(
       'pending resolution: skirmish 0 awaits a target choice from DEFENDER',
     )
-    // triggeredSplash (new in M9.7) — no catalog, so the card falls back to `#<id>`.
+    // triggeredSplash — no catalog, so the card falls back to `#<id>`.
     expect(lines).toContainEqual('splash-damage casualties owed (in order): ATTACKER/#12')
   })
 

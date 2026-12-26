@@ -3,12 +3,8 @@ import { classifyUnitDragRelease, resolveUnitDropMiss } from './useDragToken'
 import { DRAG_THRESHOLD_PX } from '../dnd/clickVsDrag'
 import type { DropTarget as UiDropTarget, DropTargetId } from '../../state/uiStore'
 
-// [Iter. 6, A2 — docs .../iteration6/02-mobilize-drag.md §3.2/§3.2.1] `resolveUnitDropMiss` is
-// the pure core of `useDragToken`'s illegal-drop-miss branch: given the release point and the
-// live drop-target registry, decide what (if anything) to report. This repo has no React Testing
-// Library, so the drop-in-place regression — the one this change most invites, per doc 02 §3.2.1
-// — is pinned here directly rather than by mounting the hook (the test bar's own suggested
-// fallback, doc 02 §7).
+// `resolveUnitDropMiss` is the pure core of `useDragToken`'s illegal-drop-miss branch: given the
+// release point and the live drop-target registry, decide what (if anything) to report.
 
 function areaTarget(
   id: DropTargetId,
@@ -45,22 +41,26 @@ const registry = (...targets: UiDropTarget[]): Record<DropTargetId, UiDropTarget
 describe('resolveUnitDropMiss', () => {
   it('returns the aimed-at (planet, area) for a genuine miss', () => {
     const r = registry(areaTarget('braken#area0', 'braken', 0, 10, 0))
-    expect(resolveUnitDropMiss({ x: 9, z: 0 }, r, { planetId: 'tarsonis', areaIndex: 0 }, 2.5)).toEqual({
+    expect(
+      resolveUnitDropMiss({ x: 9, z: 0 }, r, { planetId: 'tarsonis', areaIndex: 0 }, 2.5),
+    ).toEqual({
       toPlanetId: 'braken',
       toAreaIndex: 0,
     })
   })
 
-  // The regression this change most invites (README/doc 02 §3.2.1): dropping a unit back on its
-  // own starting area must resolve to nothing — no toast, no command.
-  it('DROP-IN-PLACE: returns null when the nearest target IS the drag\'s own origin', () => {
+  it("DROP-IN-PLACE: returns null when the nearest target IS the drag's own origin", () => {
     const r = registry(areaTarget('tarsonis#area0', 'tarsonis', 0, 0, 0))
-    expect(resolveUnitDropMiss({ x: 0, z: 0 }, r, { planetId: 'tarsonis', areaIndex: 0 }, 2.5)).toBeNull()
+    expect(
+      resolveUnitDropMiss({ x: 0, z: 0 }, r, { planetId: 'tarsonis', areaIndex: 0 }, 2.5),
+    ).toBeNull()
   })
 
   it('still reports a miss on the SAME planet but a DIFFERENT area than the origin', () => {
     const r = registry(areaTarget('tarsonis#area1', 'tarsonis', 1, 0, 0))
-    expect(resolveUnitDropMiss({ x: 0, z: 0 }, r, { planetId: 'tarsonis', areaIndex: 0 }, 2.5)).toEqual({
+    expect(
+      resolveUnitDropMiss({ x: 0, z: 0 }, r, { planetId: 'tarsonis', areaIndex: 0 }, 2.5),
+    ).toEqual({
       toPlanetId: 'tarsonis',
       toAreaIndex: 1,
     })
@@ -68,7 +68,9 @@ describe('resolveUnitDropMiss', () => {
 
   it('still reports a miss on a DIFFERENT planet at the same area index as the origin', () => {
     const r = registry(areaTarget('braken#area0', 'braken', 0, 0, 0))
-    expect(resolveUnitDropMiss({ x: 0, z: 0 }, r, { planetId: 'tarsonis', areaIndex: 0 }, 2.5)).toEqual({
+    expect(
+      resolveUnitDropMiss({ x: 0, z: 0 }, r, { planetId: 'tarsonis', areaIndex: 0 }, 2.5),
+    ).toEqual({
       toPlanetId: 'braken',
       toAreaIndex: 0,
     })
@@ -76,32 +78,38 @@ describe('resolveUnitDropMiss', () => {
 
   it('returns null when nothing is within range', () => {
     const r = registry(areaTarget('braken#area0', 'braken', 0, 100, 100))
-    expect(resolveUnitDropMiss({ x: 0, z: 0 }, r, { planetId: 'tarsonis', areaIndex: 0 }, 2.5)).toBeNull()
+    expect(
+      resolveUnitDropMiss({ x: 0, z: 0 }, r, { planetId: 'tarsonis', areaIndex: 0 }, 2.5),
+    ).toBeNull()
   })
 
   it('returns null when the nearest miss is not a planet-area target (e.g. a route snap)', () => {
     const r = registry(routeTarget('route-tarsonis-braken', 0, 0))
-    expect(resolveUnitDropMiss({ x: 0, z: 0 }, r, { planetId: 'tarsonis', areaIndex: 0 }, 2.5)).toBeNull()
+    expect(
+      resolveUnitDropMiss({ x: 0, z: 0 }, r, { planetId: 'tarsonis', areaIndex: 0 }, 2.5),
+    ).toBeNull()
   })
 
   it('an empty registry resolves to null', () => {
-    expect(resolveUnitDropMiss({ x: 0, z: 0 }, {}, { planetId: 'tarsonis', areaIndex: 0 }, 2.5)).toBeNull()
+    expect(
+      resolveUnitDropMiss({ x: 0, z: 0 }, {}, { planetId: 'tarsonis', areaIndex: 0 }, 2.5),
+    ).toBeNull()
   })
 })
 
-// [Iter. 6, Stream F — docs .../iteration6/08-destroy-targeting.md §4.1] `classifyUnitDragRelease`
-// is the FIRST fork of the three-way pointer-up split (`useDragToken.ts`'s `up()`), consulted only
-// once a release has already failed to land on a valid drop target (a hit always commits, tested
-// nowhere here — this repo has no way to mount the hook, so the commit branch is proven by
-// `AreaMarkers`' own `onDrop` wiring instead). Together with `resolveUnitDropMiss` above, this pins
-// the acceptance line verbatim: "clicking a unit must never toast."
+// `classifyUnitDragRelease` is the FIRST fork of the three-way pointer-up split
+// (`useDragToken.ts`'s `up`), consulted only once a release has already failed to land on a
+// valid drop target (a hit always commits, tested nowhere here — this repo has no way to mount
+// the hook, so the commit branch is proven by `AreaMarkers`' own `onDrop` wiring instead).
 describe('classifyUnitDragRelease (doc 08 §4.1 — the click vs. drag-miss fork)', () => {
   it('CLICK: a release at the exact press point', () => {
     expect(classifyUnitDragRelease({ x: 100, y: 100 }, { x: 100, y: 100 })).toBe('click')
   })
 
   it('CLICK: a release within the threshold of the press point', () => {
-    expect(classifyUnitDragRelease({ x: 100, y: 100 }, { x: 100 + DRAG_THRESHOLD_PX, y: 100 })).toBe('click')
+    expect(
+      classifyUnitDragRelease({ x: 100, y: 100 }, { x: 100 + DRAG_THRESHOLD_PX, y: 100 }),
+    ).toBe('click')
   })
 
   it('CLICK: the threshold boundary itself counts as a click (isClickNotDrag is <=, not <)', () => {

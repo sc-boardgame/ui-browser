@@ -1,14 +1,16 @@
 /**
- * cameraController — Iteration 13, M6 (docs/agents/tasks/iteration13/03-scaling-and-fit.md §7).
- * Covers the aspect-aware framing added by M6: the lazy initial-distance re-frame and the
- * dolly-out clamp, both read against `ctrl.dom`'s live aspect via `framing.ts`. Everything else
- * about the controller (pan/zoom/azimuth math) is covered by `lib/panZoom.test.ts` and
- * `lib/orbit.test.ts`, which this file does not re-test.
+ * cameraController. Everything else about the controller (pan/zoom/azimuth math) is covered by
+ * `lib/panZoom.test.ts` and `lib/orbit.test.ts`, which this file does not re-test.
  */
 import { describe, it, expect } from 'vitest'
 import { createCameraController } from './cameraController'
 import { framingDistance, FRAMING_REF_ASPECT } from '../lib/framing'
-import { CAMERA_DEFAULT_FOCUS_DISTANCE, CAMERA_MAX_DISTANCE, CAMERA_TILT_DEG, CAMERA_FOV_DEG } from '../constants'
+import {
+  CAMERA_DEFAULT_FOCUS_DISTANCE,
+  CAMERA_MAX_DISTANCE,
+  CAMERA_TILT_DEG,
+  CAMERA_FOV_DEG,
+} from '../constants'
 import type { MapBounds } from '../lib/mapBounds'
 
 const BOUNDS: MapBounds = { minX: -100, maxX: 100, minZ: -100, maxZ: 100 }

@@ -8,12 +8,8 @@ const ROOMY = 8
 
 describe('combatCardGeometry', () => {
   describe('cardSpin(side)', () => {
-    // ⚠ ANCHOR TEST (Iteration 8, defect fix — "all cards need to be rotated 180 degrees"). These
-    // literals are pinned deliberately so an accidental future sign flip fails here first. The sign
-    // was flipped ONCE, intentionally, in this fix: the maintainer observed the rendered cards were
-    // upside down under the previous `-sideSign(side) * π/2` formula (see combatCardGeometry.ts's own
-    // header CORRECTION); it is now `+sideSign(side) * π/2`. Do not "fix" these literals back without
-    // a fresh live observation to justify it.
+    // ⚠ ANCHOR TEST (defect fix — "all cards need to be rotated 180 degrees"). These literals
+    // are pinned deliberately so an accidental future sign flip fails here first.
     it('returns +π/2 for the viewer side', () => {
       expect(cardSpin('viewer')).toBeCloseTo(Math.PI / 2)
     })
@@ -43,16 +39,19 @@ describe('combatCardGeometry', () => {
   })
 
   describe('CARD_LOCAL_HALF (post-G.2 live-review fix)', () => {
-    it('is the PORTRAIT [CARD_W / 2, CARD_W * CARD_ASPECT / 2] pair — CardMarker\'s own pre-rotation shape', () => {
+    it("is the PORTRAIT [CARD_W / 2, CARD_W * CARD_ASPECT / 2] pair — CardMarker's own pre-rotation shape", () => {
       expect(CARD_LOCAL_HALF[0]).toBeCloseTo(CARD_W / 2)
       expect(CARD_LOCAL_HALF[1]).toBeCloseTo((CARD_W * CARD_ASPECT) / 2)
     })
 
-    it('swapped, equals a real slot table\'s own `half` exactly — cannot independently drift from combatSceneLayout.ts\'s cardHalf', () => {
+    it("swapped, equals a real slot table's own `half` exactly — cannot independently drift from combatSceneLayout.ts's cardHalf", () => {
       // `combatSceneLayout.ts`'s `cardHalf` is private (not exported); this cross-checks the two
       // constants can never desync by reading the WORLD footprint back off a real `combatSlots()`
       // table, the same thing the drop hit test / highlight ring / click target all consume.
-      const table = combatSlots({ rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } }, ROOMY)
+      const table = combatSlots(
+        { rowCount: 1, supportCounts: { viewer: [0], opponent: [0] } },
+        ROOMY,
+      )
       const cardSlot = table.slots.find((s) => s.kind === 'standardCard')
       if (!cardSlot) throw new Error('test fixture bug: no standardCard slot')
       expect(cardSlot.half[0]).toBeCloseTo(CARD_LOCAL_HALF[1])

@@ -1,15 +1,63 @@
 import { raceColor } from './palette'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LEADER_SLUG, FACTION_BY_SLUG, FACTION_COLOR_BY_FACTION, FACTION_COLOR_BY_SLUG, LEADER_SLUGS, RACE_BY_SLUG, SLUG_BY_FACTION, UNIT_MODEL_BY_RACE, factionColorFromFaction, factionColorFromFactionOrUndefined, factionColorFromHeroArt, factionFromHeroArt, heroTokenArtFromHeroArt, leaderSlugFromHeroArt, makeFactionColorOf, makeHeroTokenArtOf, unitModelUrlFromHeroArt } from './factions'
+import {
+  DEFAULT_LEADER_SLUG,
+  FACTION_BY_SLUG,
+  FACTION_COLOR_BY_FACTION,
+  FACTION_COLOR_BY_SLUG,
+  LEADER_SLUGS,
+  RACE_BY_SLUG,
+  SLUG_BY_FACTION,
+  UNIT_MODEL_BY_RACE,
+  factionColorFromFaction,
+  factionColorFromFactionOrUndefined,
+  factionColorFromHeroArt,
+  factionFromHeroArt,
+  heroTokenArtFromHeroArt,
+  leaderSlugFromHeroArt,
+  makeFactionColorOf,
+  makeHeroTokenArtOf,
+  unitModelUrlFromHeroArt,
+} from './factions'
 import { PLAYER_COLORS } from './palette'
 
 const EXPECTED = {
-  jimraynor: { faction: 'RAYNOR', race: 'terran', color: '#3f78c9', model: '/assets/models/units/marine.obj' },
-  arcturusmengsk: { faction: 'MENGSK', race: 'terran', color: '#d64545', model: '/assets/models/units/marine.obj' },
-  queenofblades: { faction: 'KERRIGAN', race: 'zerg', color: '#8b5cc9', model: '/assets/models/units/zergling.obj' },
-  theovermind: { faction: 'OVERMIND', race: 'zerg', color: '#4caf6b', model: '/assets/models/units/zergling.obj' },
-  aldaris: { faction: 'ALDARIS', race: 'protoss', color: '#d98336', model: '/assets/models/units/zealot.obj' },
-  tassadar: { faction: 'TASSADAR', race: 'protoss', color: '#e0b53a', model: '/assets/models/units/zealot.obj' },
+  jimraynor: {
+    faction: 'RAYNOR',
+    race: 'terran',
+    color: '#3f78c9',
+    model: '/assets/models/units/marine.obj',
+  },
+  arcturusmengsk: {
+    faction: 'MENGSK',
+    race: 'terran',
+    color: '#d64545',
+    model: '/assets/models/units/marine.obj',
+  },
+  queenofblades: {
+    faction: 'KERRIGAN',
+    race: 'zerg',
+    color: '#8b5cc9',
+    model: '/assets/models/units/zergling.obj',
+  },
+  theovermind: {
+    faction: 'OVERMIND',
+    race: 'zerg',
+    color: '#4caf6b',
+    model: '/assets/models/units/zergling.obj',
+  },
+  aldaris: {
+    faction: 'ALDARIS',
+    race: 'protoss',
+    color: '#d98336',
+    model: '/assets/models/units/zealot.obj',
+  },
+  tassadar: {
+    faction: 'TASSADAR',
+    race: 'protoss',
+    color: '#e0b53a',
+    model: '/assets/models/units/zealot.obj',
+  },
 } as const
 
 describe('faction registry', () => {
@@ -40,10 +88,10 @@ describe('faction registry', () => {
     })
   })
 
-  // [Iteration 7, Stream 0, doc 01 §4 Gap 4] `SLUG_BY_FACTION` is hand-typed as the exact inverse
-  // of `FACTION_BY_SLUG` (rather than derived) — this is what actually guarantees the two never
-  // drift apart, the same role the sibling PLAYER_COLORS check plays for the color tables above.
-  it("SLUG_BY_FACTION is exactly the inverse of FACTION_BY_SLUG (no drift)", () => {
+  // `SLUG_BY_FACTION` is hand-typed as the exact inverse of `FACTION_BY_SLUG` (rather than
+  // derived) — this is what actually guarantees the two never drift apart, the same role the
+  // sibling PLAYER_COLORS check plays for the color tables above.
+  it('SLUG_BY_FACTION is exactly the inverse of FACTION_BY_SLUG (no drift)', () => {
     expect(Object.keys(SLUG_BY_FACTION).sort()).toEqual([...Object.values(FACTION_BY_SLUG)].sort())
     for (const slug of LEADER_SLUGS) {
       expect(SLUG_BY_FACTION[FACTION_BY_SLUG[slug]]).toBe(slug)
@@ -161,13 +209,9 @@ describe('factionColorFromFactionOrUndefined', () => {
 })
 
 /**
- * `makeFactionColorOf` — the combat viewport's colour source, added after the maintainer reported
- * *"Combat ui: the units are always blue and red and not in the colors of the factions."*
- *
- * They were: combat resolved colour from `PlayerSummary.colorIndex`, which `projectView` sets to
- * TURN-ORDER POSITION, so a two-player game got `PLAYER_COLORS[0]` and `[1]` — red and blue — no
- * matter who was playing. The map was already faction-based, so the same unit was one colour on the
- * board and another in combat.
+ * `makeFactionColorOf` — the combat viewport's colour source, added after the maintainer
+ * reported *"Combat ui: the units are always blue and red and not in the colors of the
+ * factions."*
  */
 describe('makeFactionColorOf', () => {
   const p = (id: string, heroArt?: string) => ({ id, heroArt })
@@ -218,10 +262,14 @@ describe('makeFactionColorOf', () => {
 })
 
 describe('heroTokenArtFromHeroArt / makeHeroTokenArtOf (ui-browser#101)', () => {
-  it('is the leader\'s own hero token, and degrades to the default leader\'s rather than nothing', () => {
-    expect(heroTokenArtFromHeroArt('/assets/heroes/tassadar.png')).toBe('/assets/heroes/tassadar.png')
+  it("is the leader's own hero token, and degrades to the default leader's rather than nothing", () => {
+    expect(heroTokenArtFromHeroArt('/assets/heroes/tassadar.png')).toBe(
+      '/assets/heroes/tassadar.png',
+    )
     expect(heroTokenArtFromHeroArt(undefined)).toBe(`/assets/heroes/${DEFAULT_LEADER_SLUG}.png`)
-    expect(heroTokenArtFromHeroArt('/assets/heroes/nobody.png')).toBe(`/assets/heroes/${DEFAULT_LEADER_SLUG}.png`)
+    expect(heroTokenArtFromHeroArt('/assets/heroes/nobody.png')).toBe(
+      `/assets/heroes/${DEFAULT_LEADER_SLUG}.png`,
+    )
   })
 
   it('resolves an owner id through the player list', () => {

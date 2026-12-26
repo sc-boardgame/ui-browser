@@ -1,21 +1,10 @@
 /**
- * Regression test for the invisible-transport-coin bug (root-caused via `OBJLoader.parse()`
+ * Regression test for the invisible-transport-coin bug (root-caused via `OBJLoader.parse`
  * against the real file): `../assets/main/shared/models/coin8.obj` carries a stray OBJ `l`
  * (line-element) primitive alongside its real `f` faces. three.js's `OBJLoader` reacts to that
  * by emitting the WHOLE object as a single `LineSegments` child with NO `Mesh` at all — so
  * `useTransportModel.ts`'s `firstMeshGeometry` (which only looks for `isMesh` children) silently
  * returned an empty geometry against the byte-copied original, and the coin rendered nothing.
- *
- * `scripts/prep-assets.mjs` now copies `coin8.obj` via `copyObjStrippingLineElements` (which
- * strips every `l` line before writing) instead of a byte copy. This test is the guarantee that
- * fix actually holds:
- *   1. an end-to-end assertion that the REAL asset `prep-assets` emits
- *      (`public/assets/models/coin8.obj`) parses, via the SAME `OBJLoader` the app uses, to an
- *      object containing a `Mesh` with a real (>0) vertex count — this is exactly what would
- *      have failed against the old byte-copied file (it parsed to a `Mesh`-less `LineSegments`
- *      object instead).
- *   2. a unit test of the pure `stripObjLineElements` helper itself against a small fixture,
- *      confirming it removes `l` lines only and leaves every other line untouched.
  */
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -28,7 +17,17 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { stripObjLineElements } from '../../../../scripts/prep-assets.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const PUBLIC_COIN_OBJ = resolve(__dirname, '..', '..', '..', '..', 'public', 'assets', 'models', 'coin8.obj')
+const PUBLIC_COIN_OBJ = resolve(
+  __dirname,
+  '..',
+  '..',
+  '..',
+  '..',
+  'public',
+  'assets',
+  'models',
+  'coin8.obj',
+)
 
 describe('public/assets/models/coin8.obj — parses to a real Mesh (invisible-coin regression)', () => {
   it('contains no OBJ line-element ("l ") primitives', () => {
@@ -56,9 +55,6 @@ describe('public/assets/models/coin8.obj — parses to a real Mesh (invisible-co
       }
     })
 
-    // This is exactly the assertion that failed against the old byte-copied file: OBJLoader
-    // parsed it as a Mesh-less LineSegments object (meshCount === 0) because of the stray `l`
-    // primitive — see this file's header comment.
     expect(meshCount).toBeGreaterThan(0)
     expect(positionCount).toBeGreaterThan(0)
   })

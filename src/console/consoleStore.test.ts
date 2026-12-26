@@ -2,7 +2,11 @@ import { BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameSession, type Command, type PlayerView } from 'sc-console/core'
 import { EVENT_TAIL_CAP, NOTICE_CAP, flushEventTail, useConsoleStore } from './consoleStore'
-import { CONSOLE_CONNECTION_KEY, CONSOLE_EVENT_TAIL_KEY, type KeyValueStore } from './connectionConfig'
+import {
+  CONSOLE_CONNECTION_KEY,
+  CONSOLE_EVENT_TAIL_KEY,
+  type KeyValueStore,
+} from './connectionConfig'
 
 function resetStore(): void {
   useConsoleStore.setState({
@@ -63,7 +67,11 @@ function makeFakeSession(): GameSession {
   const client = {
     getStatus: () => Promise.resolve({ round: 1, phase: 'SETUP' as const, currentPlayer: null }),
     getMeta: () =>
-      Promise.resolve({ gameId: 'g', players: ['player1'], ruleset: { broodWar: false, variants: [] } }),
+      Promise.resolve({
+        gameId: 'g',
+        players: ['player1'],
+        ruleset: { broodWar: false, variants: [] },
+      }),
     getCatalog: () => Promise.reject(new Error('not needed')),
     getView: () => Promise.resolve({ seq: ++seq, view: makeView('player1') }),
     getLegalCommands: () => Promise.resolve([]),
@@ -94,10 +102,7 @@ describe('consoleStore: panel chrome', () => {
   })
 
   // Reload-survival fix: toggleOpen persists `open` to connectionConfig (via its default
-  // `ambientStore()`, i.e. real `localStorage`) so a reload restores the panel to how it was left.
-  // Vitest's default 'node' environment has no DOM localStorage, so this test installs a minimal
-  // in-memory stand-in on `globalThis.localStorage` for its duration — `ambientStore()` picks up
-  // whatever satisfies the structural `KeyValueStore` interface there.
+  // `ambientStore`, i.e. real `localStorage`) so a reload restores the panel to how it was left.
   describe('toggleOpen persistence (via ambient localStorage)', () => {
     let memory: Map<string, string>
     let fakeLocalStorage: KeyValueStore
@@ -130,7 +135,10 @@ describe('consoleStore: panel chrome', () => {
     it('preserves previously-persisted seats/baseUrl alongside the new open value', () => {
       memory.set(
         CONSOLE_CONNECTION_KEY,
-        JSON.stringify({ baseUrl: 'http://localhost:7070', seats: [{ token: 't1', player: 'p1' }] }),
+        JSON.stringify({
+          baseUrl: 'http://localhost:7070',
+          seats: [{ token: 't1', player: 'p1' }],
+        }),
       )
       useConsoleStore.getState().toggleOpen()
       const stored = JSON.parse(memory.get(CONSOLE_CONNECTION_KEY)!)
@@ -187,7 +195,10 @@ describe('consoleStore: mapLive (hookup Phase 3 "Map: live/mock" toggle)', () =>
     it('preserves previously-persisted seats/baseUrl alongside the new mapLive value', () => {
       memory.set(
         CONSOLE_CONNECTION_KEY,
-        JSON.stringify({ baseUrl: 'http://localhost:7070', seats: [{ token: 't1', player: 'p1' }] }),
+        JSON.stringify({
+          baseUrl: 'http://localhost:7070',
+          seats: [{ token: 't1', player: 'p1' }],
+        }),
       )
       useConsoleStore.getState().setMapLive(false)
       const stored = JSON.parse(memory.get(CONSOLE_CONNECTION_KEY)!)
@@ -220,12 +231,7 @@ describe('consoleStore: eventTail cap', () => {
 
 // Reload-survival fix: `eventTail`/`lastSeq` are write-through persisted to `connectionConfig`
 // (keyed on the current `baseUrl`) so a page reload restores the feed instead of the panel
-// coming back empty. Same best-effort-with-ambient-`localStorage` pattern as `toggleOpen`/
-// `setMapLive` above, PLUS a genuine "simulate a reload" angle those two don't need: because
-// rehydration happens once at store-CREATION time (not from a setter), these tests re-evaluate
-// `./consoleStore` as a fresh module via `vi.resetModules()` + a dynamic `import()` to get a
-// brand-new store instance reading from the same fake `localStorage` — the closest a unit test
-// gets to an actual page reload without a browser.
+// coming back empty.
 describe('consoleStore: eventTail persistence (reload-survival fix)', () => {
   let memory: Map<string, string>
   let fakeLocalStorage: KeyValueStore
@@ -249,7 +255,6 @@ describe('consoleStore: eventTail persistence (reload-survival fix)', () => {
   it('restores the persisted tail on a fresh store instance for the SAME base URL (simulated reload)', async () => {
     // A real connect()/reload leaves connectionConfig naming this base URL...
     memory.set(CONSOLE_CONNECTION_KEY, JSON.stringify({ baseUrl: 'http://same', seats: [] }))
-    // ...and a previously write-through-persisted tail for that same base URL.
     memory.set(
       CONSOLE_EVENT_TAIL_KEY,
       JSON.stringify({
@@ -321,11 +326,15 @@ describe('consoleStore: eventTail persistence (reload-survival fix)', () => {
 
   it('resetSeatProjection (connect()) clears the persisted tail so a reload does not resurrect it', async () => {
     useConsoleStore.setState({ baseUrl: 'http://same' })
-    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    useConsoleStore
+      .getState()
+      .appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
     flushEventTail()
     expect(memory.has(CONSOLE_EVENT_TAIL_KEY)).toBe(true)
 
-    useConsoleStore.getState().appendEvent({ seq: 2, event: { '@kind': 'OrderPlaced' }, receivedAt: 2 })
+    useConsoleStore
+      .getState()
+      .appendEvent({ seq: 2, event: { '@kind': 'OrderPlaced' }, receivedAt: 2 })
     useConsoleStore.getState().resetSeatProjection()
     flushEventTail() // a save still pending from before the reset must not bring it back
     expect(memory.has(CONSOLE_EVENT_TAIL_KEY)).toBe(false)
@@ -340,7 +349,9 @@ describe('consoleStore: eventTail persistence (reload-survival fix)', () => {
   it('storage-absent is a safe no-op: appendEvent and resetSeatProjection do not throw', () => {
     ;(globalThis as { localStorage?: KeyValueStore }).localStorage = undefined
     expect(() =>
-      useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 }),
+      useConsoleStore
+        .getState()
+        .appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 }),
     ).not.toThrow()
     expect(useConsoleStore.getState().eventTail).toHaveLength(1) // in-memory still works
     expect(() => useConsoleStore.getState().resetSeatProjection()).not.toThrow()
@@ -348,7 +359,7 @@ describe('consoleStore: eventTail persistence (reload-survival fix)', () => {
 })
 
 describe('consoleStore: appendEvent — lastSeq advances + dedup (bug #3 / bug #2)', () => {
-  it('advances lastSeq to the newly-appended event\'s seq', () => {
+  it("advances lastSeq to the newly-appended event's seq", () => {
     const { appendEvent } = useConsoleStore.getState()
     expect(useConsoleStore.getState().lastSeq).toBeUndefined()
     appendEvent({ seq: 5, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
@@ -371,22 +382,9 @@ describe('consoleStore: appendEvent — lastSeq advances + dedup (bug #3 / bug #
   })
 })
 
-/**
- * ⚠ DEDUP IS PER SEAT, and this is what makes the seat-filtered feed complete rather than gappy.
- *
- * Maintainer: *"Only the event log entries that belong to the currently selected seat should be
- * shown."* `EventFeed` filters the tail by seat — so the tail has to CONTAIN each seat's copy of
- * every event. Both seats stream the same events, each redacted for its own viewer; the old
- * tail-wide `seq <= newest` guard kept whichever copy arrived first and dropped the other, so the
- * losing seat's view of that event did not exist at all. Filtering that tail would show each seat a
- * log with holes decided by network timing — worse than the mixing it replaced, and invisible in a
- * single-seat session.
- *
- * The guard's original purpose is unchanged, just scoped: per seat, each stream is still strictly
- * monotonic and still deduped against a resync re-delivering a seq it already sent.
- */
+/** ⚠ DEDUP IS PER SEAT, and this is what makes the seat-filtered feed complete rather than gappy. */
 describe('consoleStore: appendEvent — dedup is per SEAT (the seat-filtered feed)', () => {
-  it('keeps BOTH seats\' copies of the same seq', () => {
+  it("keeps BOTH seats' copies of the same seq", () => {
     const { appendEvent } = useConsoleStore.getState()
     appendEvent({ seq: 1, event: { '@kind': 'AsP1' }, receivedAt: 1, seat: 'p1' })
     appendEvent({ seq: 1, event: { '@kind': 'AsP2' }, receivedAt: 2, seat: 'p2' })
@@ -416,8 +414,6 @@ describe('consoleStore: appendEvent — dedup is per SEAT (the seat-filtered fee
     // lost each race.
     const { appendEvent } = useConsoleStore.getState()
     for (const seq of [1, 2, 3]) {
-      // p2 wins the race on seq 2, p1 on the others — the arbitrary ordering the old guard was
-      // sensitive to.
       const order = seq === 2 ? ['p2', 'p1'] : ['p1', 'p2']
       for (const seat of order) {
         appendEvent({ seq, event: { '@kind': `e${seq}` }, receivedAt: seq, seat })
@@ -432,7 +428,7 @@ describe('consoleStore: appendEvent — dedup is per SEAT (the seat-filtered fee
     }
   })
 
-  it('lastSeq never goes backwards when a second seat\'s older copy lands last', () => {
+  it("lastSeq never goes backwards when a second seat's older copy lands last", () => {
     // It is a staleness signal for `DoMenu`, not a dedup cursor any more.
     const { appendEvent } = useConsoleStore.getState()
     appendEvent({ seq: 7, event: { '@kind': 'Newer' }, receivedAt: 1, seat: 'p1' })
@@ -448,7 +444,9 @@ describe('consoleStore: appendEvent — dedup is per SEAT (the seat-filtered fee
 describe('consoleStore: syncGameId (new-game feed reset)', () => {
   it('clears the tail, lastSeq and the derived view when a DIFFERENT game is being served', () => {
     useConsoleStore.setState({ gameId: 'game-A' })
-    useConsoleStore.getState().appendEvent({ seq: 416, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    useConsoleStore
+      .getState()
+      .appendEvent({ seq: 416, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
     useConsoleStore.getState().setView(makeView('player1'), 417)
     useConsoleStore.getState().setPendingConfirm({ '@type': 'PlaceOrder' } as unknown as Command)
 
@@ -463,12 +461,16 @@ describe('consoleStore: syncGameId (new-game feed reset)', () => {
     expect(s.gameId).toBe('game-B')
   })
 
-  it('the cleared lastSeq lets the new game\'s seq 1 through the monotonic guard (defect B1)', () => {
+  it("the cleared lastSeq lets the new game's seq 1 through the monotonic guard (defect B1)", () => {
     useConsoleStore.setState({ gameId: 'game-A' })
-    useConsoleStore.getState().appendEvent({ seq: 417, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    useConsoleStore
+      .getState()
+      .appendEvent({ seq: 417, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
 
     useConsoleStore.getState().syncGameId('game-B')
-    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'FirstPlayerDetermined' }, receivedAt: 2 })
+    useConsoleStore
+      .getState()
+      .appendEvent({ seq: 1, event: { '@kind': 'FirstPlayerDetermined' }, receivedAt: 2 })
 
     expect(useConsoleStore.getState().eventTail.map((e) => e.seq)).toEqual([1])
     expect(useConsoleStore.getState().lastSeq).toBe(1)
@@ -476,7 +478,9 @@ describe('consoleStore: syncGameId (new-game feed reset)', () => {
 
   it('is a no-op for the SAME game — a seat switch/resync must never cost the feed (bug #2)', () => {
     useConsoleStore.setState({ gameId: 'game-A' })
-    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    useConsoleStore
+      .getState()
+      .appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
     const view = makeView('player1')
     useConsoleStore.getState().setView(view, 1)
 
@@ -496,7 +500,9 @@ describe('consoleStore: syncGameId (new-game feed reset)', () => {
 
   it('is idempotent: a second call for the same game changes nothing', () => {
     useConsoleStore.getState().syncGameId('game-A')
-    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    useConsoleStore
+      .getState()
+      .appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
     useConsoleStore.getState().syncGameId('game-A')
     expect(useConsoleStore.getState().eventTail.map((e) => e.seq)).toEqual([1])
   })
@@ -530,7 +536,9 @@ describe('consoleStore: view + seat-switch reset', () => {
 
   it('resetSeatProjection clears view/viewSeq/eventTail (used ONLY by connect() — a fresh session)', () => {
     useConsoleStore.getState().setView(makeView('player1'), 42)
-    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    useConsoleStore
+      .getState()
+      .appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
     expect(useConsoleStore.getState().eventTail).toHaveLength(1)
 
     useConsoleStore.getState().resetSeatProjection()
@@ -542,8 +550,12 @@ describe('consoleStore: view + seat-switch reset', () => {
 
   it('resetView clears ONLY view/viewSeq, leaving eventTail intact (bug #2 — seat-switch path)', () => {
     useConsoleStore.getState().setView(makeView('player1'), 42)
-    useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
-    useConsoleStore.getState().appendEvent({ seq: 2, event: { '@kind': 'OrderPlaced' }, receivedAt: 2 })
+    useConsoleStore
+      .getState()
+      .appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    useConsoleStore
+      .getState()
+      .appendEvent({ seq: 2, event: { '@kind': 'OrderPlaced' }, receivedAt: 2 })
 
     useConsoleStore.getState().resetView()
 

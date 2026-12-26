@@ -1,22 +1,10 @@
 /**
- * ScreenView — the monospace screen renderer + `ScreenTabs` selector (doc 03 §3.3). Together
- * these are the React re-expression of `ui-console/src/tui/screens.ts`'s `show*` functions +
- * `playLoop.ts`'s frame header: an always-on status-line header (fetched independently via
- * `session.status()`, NOT from `store.view` — `formatStatusLine` is "used standalone (`status`)
- * and as the header of most other screens", per `core/format/status.ts`) followed by the
- * selected screen's body, or a raw JSON dump when the `raw` toggle is on. The raw payload is
- * screen-dependent, not a blanket `JSON.stringify(view, null, 2)`: every screen dumps `view`
- * EXCEPT 'legalcmd', which dumps the legal commands' wire JSON (mirrors the terminal's
- * `showLegalCmd` — `if (isRaw) return raw(ctx, commands.map((c) => toWireJson(c)))` — since
- * `legalcmd`'s data source is `liveStore`'s `legal` array, not `view`; see `rawPayload.ts` for
- * the full mapping and rationale).
- *
- * The context-aware default screen (doc 03 §3.3) is applied here, not in the store: while the
- * user hasn't manually picked a tab (`ScreenTabs`' onClick flips a local ref via `markManual`),
- * every view refresh re-runs `defaultScreen(view)` and nudges `consoleStore.screen` to match.
- * This keeps `consoleStore` a passive projection (Stream B's frozen shape has a plain
- * `screen`/`setScreen`, no "auto vs. manual" concept) while still satisfying "the default screen
- * should be context-aware" — the auto/manual distinction is pure UI policy, owned here.
+ * ScreenView — the monospace screen renderer + `ScreenTabs` selector. Together these are the
+ * React re-expression of `ui-console/src/tui/screens.ts`'s `show*` functions + `playLoop.ts`'s
+ * frame header: an always-on status-line header (fetched independently via `session.status`, NOT
+ * from `store.view` — `formatStatusLine` is "used standalone (`status`) and as the header of
+ * most other screens", per `core/format/status.ts`) followed by the selected screen's body, or a
+ * raw JSON dump when the `raw` toggle is on.
  */
 import { useState } from 'react'
 import type React from 'react'
@@ -36,8 +24,8 @@ export function ScreenTabs({ onManualSelect }: { onManualSelect: () => void }) {
   const setScreen = useConsoleStore((s) => s.setScreen)
 
   // The strip overflows on desktop (measured: 597px of tabs in a 480px panel) and a wheel's
-  // deltaY does not scroll a horizontally-overflowing box, so it is borrowed here. The arithmetic
-  // — including when NOT to claim the event — lives in `screenTabsWheel.ts`; see its header.
+  // deltaY does not scroll a horizontally-overflowing box, so it is borrowed here. The
+  // arithmetic — including when NOT to claim the event — lives in `screenTabsWheel.ts`.
   const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     const strip = e.currentTarget
     const pan = wheelToHorizontalScroll(strip, e)

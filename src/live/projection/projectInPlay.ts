@@ -1,14 +1,10 @@
 /**
- * projectInPlay — each player's face-up play area, for the in-play panel beside every player card
- * (`hud/inplay/PlayerInPlayPanel.tsx`): permanent technologies, Leadership cards, and the units
- * held off-board on those Leadership cards.
+ * projectInPlay — each player's face-up play area, for the in-play panel beside every player
+ * card (`hud/inplay/PlayerInPlayPanel.tsx`): permanent technologies, Leadership cards, and the
+ * units held off-board on those Leadership cards.
  *
- * Every input here is PUBLIC for every viewer — `PlayerView` leaves `Player.playAreaTechnologies`,
- * `Player.leadershipCardsInPlayArea`, `Player.armedLeadershipCards` and every `Unit.location`
- * untouched — so this is safe to populate for every seat, exactly like `eventCardsInPlay`.
- *
- * DISPLAY ONLY: which card may receive a unit, or which held units may leave a card, is never read
- * from here. That answer is the legal set's (`live/commandBridge.ts`).
+ * DISPLAY ONLY: which card may receive a unit, or which held units may leave a card, is never
+ * read from here.
  */
 import type { PlayerView as WirePlayerView } from 'sc-console/core'
 import { cardId, leadershipCardKey, unitDefId } from '../../engine/types'
@@ -42,7 +38,10 @@ export function projectPlayersInPlay(wire: WirePlayerView): Map<string, PlayerIn
   const state = wire.state
 
   // Held units, grouped per (owner, card) and then per unit type, in one pass over the units.
-  const heldByOwner = new Map<string, Map<string, { id: WireLeadershipCardId; types: Map<string, number> }>>()
+  const heldByOwner = new Map<
+    string,
+    Map<string, { id: WireLeadershipCardId; types: Map<string, number> }>
+  >()
   for (const entry of state.units) {
     const loc = entry.value.location
     if (loc?.['@kind'] !== 'HeldOnLeadershipCard') continue
@@ -76,8 +75,8 @@ export function projectPlayersInPlay(wire: WirePlayerView): Map<string, PlayerIn
     for (const armed of p.armedLeadershipCards ?? []) addLeadership(armed.key)
 
     const cardHeldUnits: CardHeldUnits[] = []
-    for (const [key, held] of [...(heldByOwner.get(p.id) ?? new Map()).entries()].sort(([a], [b]) =>
-      a < b ? -1 : a > b ? 1 : 0,
+    for (const [key, held] of [...(heldByOwner.get(p.id) ?? new Map()).entries()].sort(
+      ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0),
     )) {
       // A card holding units is in play by construction; listed anyway so its units always have a
       // card to render on, even on a view that somehow omits it from the play area.

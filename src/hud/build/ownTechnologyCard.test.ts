@@ -5,10 +5,7 @@ import type { TechnologyCardIdSources } from './ownTechnologyCard'
 
 /**
  * The reported defect, as data: the catalog lays each faction's pool out in blocks, so for every
- * zerg design the OVERMIND's copy carries a lower `CardId` than KERRIGAN's. `Catalog.
- * technologyCardIds` keeps the lowest id per name globally, so a Queen of Blades player asking for
- * "Burrow" by name got the Overmind's card — and, since technology art became per-faction, the
- * Overmind's art with it.
+ * zerg design the OVERMIND's copy carries a lower `CardId` than KERRIGAN's.
  */
 const sources: TechnologyCardIdSources = {
   cards: {

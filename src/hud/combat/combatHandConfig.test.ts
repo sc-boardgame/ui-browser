@@ -1,28 +1,4 @@
-/**
- * combatHandConfig.test.ts — Iteration 13, M9 (doc 04 §2's done-when #2, "bands 2, 4 and 5 scroll
- * horizontally instead of clipping when a side has many units / modules / cards", applied to band 5).
- *
- * NEW test file — none existed for `combatHandConfig.ts` before this milestone.
- *
- * ## Why band 5 gets tests instead of a scroll container
- *
- * Investigated first (see the M9 task report for the full argument, and `CombatHands.css`'s own new
- * "Iteration 13, M9" comment). Two independent findings:
- *
- *  1. Band 5 does not literally clip, in the pre-existing design, when a side holds many cards.
- *     `combatHandMaxFanWidthPx` already bounds each cluster's pixel BUDGET, and
- *     `hud/common/handLayout.ts`'s `handRestStep`/`handContainerWidth` (untouched, not owned by
- *     M9) are built so a cluster's on-screen width can never exceed that budget regardless of card
- *     count — more cards compress the overlap, they never grow the box. There is therefore no
- *     overflow for a scroll container to catch.
- *  2. Even if there were, the DOM/inline-width machinery that would need to change to add one lives
- *     in `CombatHands.tsx`, which is NOT an M9-owned file (M9 owns `CombatHands.css` and
- *     `combatHandConfig.ts` only).
- *
- * This file proves finding 1 numerically, at the M9 reference viewports and a stress-test card
- * count well past anything the rules engine can actually deal a hand — rather than leave "it
- * probably doesn't overflow" as an unverified assumption.
- */
+/** combatHandConfig.test.ts. */
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -103,12 +79,6 @@ describe('M9: a hand cluster never exceeds its own budget, at any card count —
     for (const w of [393, 852]) {
       const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(w) }
       const widestBothSidesCombined = handContainerWidth(20, cfg) * 2
-      // Each cluster sits at its own edge (`justify-content: space-between`,
-      // `CombatHands.css`'s `.hud-combat-hands`), so the two never literally need to sum to less
-      // than the viewport in the way a single centred element would — but `combatHandMaxFanWidthPx`'s
-      // own centre-clear budget term already reserves room for `.hud-combat__commands` (centred,
-      // this task), so the SUM staying at or under the viewport width is a real, if conservative,
-      // no-overlap guarantee — not a coincidence of this particular count.
       expect(widestBothSidesCombined).toBeLessThanOrEqual(w + 1)
     }
   })
@@ -125,17 +95,7 @@ describe('M9: a hand cluster never exceeds its own budget, at any card count —
   })
 })
 
-/**
- * ⭐ [The combat-hand unification task] `COMBAT_HAND_HOVER_LIFT_PX`'s three tests were here.
- *
- * That constant is deleted: the per-card lift is no longer a flat 24px mirrored into a
- * `@media (hover: hover)` `:hover` rule that set `--combat-hand-hover-lift`, it is one of
- * `bottomOverflow.ts`'s three `COMBAT_HAND_OVERFLOW` tiers computed in React state and applied
- * inline. `bottomOverflow.test.ts` owns the tier numbers now, and `CombatHands.test.tsx` owns the
- * rendered geometry. What is left here is the negative: the stylesheet must NOT carry either half
- * of the old mechanism, because a leftover `:hover` rule would silently fight the inline transform
- * it can no longer influence.
- */
+/** ⭐ `COMBAT_HAND_HOVER_LIFT_PX`'s three tests were here. */
 describe('the deleted hover-lift mechanism leaves nothing behind in CombatHands.css', () => {
   const declarations = readFileSync(resolve(__dirname, 'CombatHands.css'), 'utf8').replace(
     /\/\*[\s\S]*?\*\//g,
@@ -178,20 +138,25 @@ describe('the action bar and the hands share the bottom edge', () => {
   })
 
   it('COMBAT_HAND_RESERVE_CSS is the width of one full hand with its margins', () => {
-    const [, fixed, share, half] = /^calc\((\d+)px \+ max\(0px, min\((\d+)vw, 50vw - (\d+)px\)\)\)$/.exec(COMBAT_HAND_RESERVE_CSS)!
+    const [, fixed, share, half] =
+      /^calc\((\d+)px \+ max\(0px, min\((\d+)vw, 50vw - (\d+)px\)\)\)$/.exec(
+        COMBAT_HAND_RESERVE_CSS,
+      )!
     for (const w of [667, 844, 1024, 1280, 1920]) {
-      const reserve = Number(fixed) + Math.max(0, Math.min((w * Number(share)) / 100, w / 2 - Number(half)))
+      const reserve =
+        Number(fixed) + Math.max(0, Math.min((w * Number(share)) / 100, w / 2 - Number(half)))
       const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(w) }
       const hand = COMBAT_HANDS_EDGE_PADDING_PX + handContainerWidth(20, cfg)
       expect(reserve, `${w}px`).toBeGreaterThanOrEqual(hand)
-      expect(w - 2 * reserve, `${w}px`).toBeGreaterThanOrEqual(COMBAT_COMMANDS_RESERVE_PX > w - 282 ? w - 306 : COMBAT_COMMANDS_RESERVE_PX - 1)
+      expect(w - 2 * reserve, `${w}px`).toBeGreaterThanOrEqual(
+        COMBAT_COMMANDS_RESERVE_PX > w - 282 ? w - 306 : COMBAT_COMMANDS_RESERVE_PX - 1,
+      )
     }
   })
 
   it("the hand's edge inset is exactly COMBAT_HANDS_EDGE_PADDING_PX on both sides — symmetric, no panel-shaped bulge", () => {
-    // ⭐ [This task] `combatHandsRightInsetPx()` is deleted outright, not merely re-pointed — see
-    // `combatHandConfig.ts`'s own CORRECTION on `COMBAT_HANDS_EDGE_PADDING_PX`. There is exactly one
-    // inset constant now, and `CombatHands.tsx` applies it as both `paddingLeft` and `paddingRight`.
+    // There is exactly one inset constant now, and `CombatHands.tsx` applies it as both
+    // `paddingLeft` and `paddingRight`.
     expect(COMBAT_HANDS_EDGE_PADDING_PX).toBe(24)
   })
 
@@ -215,32 +180,24 @@ describe('the action bar and the hands share the bottom edge', () => {
 })
 
 /**
- * [Live feedback, this task — *"the (own) card hand needs to be able to fan out more (cards overlap
- * too much)"*], read together with *"make the card hands in the combat ui smaller (more close to the
- * normal ui)"* (`COMBAT_HAND_CONFIG.cardWidth`, 120 -> 105, tested in the suite below this one).
+ * read together with *"make the card hands in the combat ui smaller (more close to the normal
+ * ui)"*.
  *
- * `handRestStep`/`handContainerWidth` (`handLayout.ts`, untouched by this task) already GUARANTEE
- * both the boundedness property AND the monotonicity property, by construction, for any
- * `restOverlap`: the rest step is `min(overlapStep, maxFanWidthPx / (count - 1))`, and the second
- * term strictly decreases as count grows, so the step — and the container width derived from it —
- * can only ever shrink or hold as count rises, never grow past `maxFanWidthPx + cardWidth`. The M9
- * suite above already proves that boundedness at this task's `restOverlap: 0.35`. What this suite
- * proves is the SPREAD itself: at `cardWidth: 120, restOverlap: 0.6` (the pre-change, "overlaps too
- * much" config), each card exposed only `120 * (1 - 0.6) = 48px` of its own face at rest (40%). At
- * `cardWidth: 105, restOverlap: 0.35` (this task), each card exposes `105 * (1 - 0.35) = 68.25px`
- * (65%) — a materially wider strip, on a SMALLER card. And because the smaller card also shrinks the
- * eventual `maxFanWidthPx + cardWidth` cap at every viewport (`combatHandMaxFanWidthPx` does not
- * depend on `cardWidth` in its two budget terms, but the `+ cardWidth` tail of the cap does), the
- * total footprint at high card counts is TIGHTER now (387px at 1280px), not looser, than before
- * (402px) — proving "spread further apart" and "still bounded, even more so" hold simultaneously.
+ * What this suite proves is the SPREAD itself: at `cardWidth: 120, restOverlap: 0.6` (the
+ * pre-change, "overlaps too much" config), each card exposed only `120 * (1 - 0.6) = 48px` of
+ * its own face at rest (40%).
  */
 describe('COMBAT_HAND_CONFIG.restOverlap — 0.6 -> 0.35, cardWidth 120 -> 105 (live feedback, this task)', () => {
   const REFERENCE_VIEWPORT_PX = 1280
-  const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(REFERENCE_VIEWPORT_PX) }
-  /** The pre-change shipped config this task moves away from — kept local (not exported/re-imported)
-   *  so this file can prove the NEW numbers are a real change from it, not just self-consistent with
-   *  themselves. Its own `maxFanWidthPx` is the SAME 281.6 (the vw-fraction budget does not depend on
-   *  `cardWidth`), which is what makes the two configs comparable at exactly this viewport. */
+  const cfg = {
+    ...COMBAT_HAND_CONFIG,
+    maxFanWidthPx: combatHandMaxFanWidthPx(REFERENCE_VIEWPORT_PX),
+  }
+  /**
+   * The pre-change shipped config this task moves away from — kept local (not
+   * exported/re-imported) so this file can prove the NEW numbers are a real change from it, not
+   * just self-consistent with themselves.
+   */
   const PRE_CHANGE_CFG = { ...cfg, cardWidth: 120, restOverlap: 0.6 }
 
   it('cardWidth is tightened to 105, much closer to the bottom-HUD hand’s own handCardWidthPx(1280, 720, 1) ≈ 100.8', () => {
@@ -273,17 +230,20 @@ describe('COMBAT_HAND_CONFIG.restOverlap — 0.6 -> 0.35, cardWidth 120 -> 105 (
     // 6+ is where the budget binds, so this is a flat plateau — see the cap test above.
     [6, 387],
     [10, 387],
-  ])('at %i cards (1280px viewport), the new config’s resting width is %ipx', (count, expectedNewWidth) => {
-    const newWidth = handContainerWidth(count, cfg)
-    expect(newWidth).toBeCloseTo(expectedNewWidth, 0)
-  })
+  ])(
+    'at %i cards (1280px viewport), the new config’s resting width is %ipx',
+    (count, expectedNewWidth) => {
+      const newWidth = handContainerWidth(count, cfg)
+      expect(newWidth).toBeCloseTo(expectedNewWidth, 0)
+    },
+  )
 
   it('DIRECTLY reproduces the user’s complaint on the pre-change config, and shows the new config fixes it: the exposed strip per card must be at least 60px — the old (120px, 0.6) config cannot reach it, the new (105px, 0.35) config does', () => {
     const TIGHT_EXPOSED_STRIP_PX = 60
     const oldStep = handRestStep(4, PRE_CHANGE_CFG)
     const newStep = handRestStep(4, cfg)
     expect(oldStep).toBeLessThan(TIGHT_EXPOSED_STRIP_PX) // fails on pre-change code (48px)
-    expect(newStep).toBeGreaterThanOrEqual(TIGHT_EXPOSED_STRIP_PX) // passes on this task's change (68.25px)
+    expect(newStep).toBeGreaterThanOrEqual(TIGHT_EXPOSED_STRIP_PX)
   })
 
   it('the exposed fraction of each card at rest (1 - restOverlap) rose from 40% to 65%', () => {
@@ -342,7 +302,9 @@ describe('combatHandHoverStep — the combat-specific cap on handHoverStep (this
     for (const w of [393, 852, 1024, 1280, 1920]) {
       const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(w) }
       for (const count of [2, 3, 5, 7, 10, 15, 20, 30]) {
-        expect(combatHandHoverStep(count, w, 900, cfg)).toBeGreaterThanOrEqual(handRestStep(count, cfg))
+        expect(combatHandHoverStep(count, w, 900, cfg)).toBeGreaterThanOrEqual(
+          handRestStep(count, cfg),
+        )
       }
     }
   })
@@ -351,7 +313,9 @@ describe('combatHandHoverStep — the combat-specific cap on handHoverStep (this
     for (const w of [393, 852, 1024, 1280, 1920]) {
       const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(w) }
       for (const count of [2, 3, 5, 7, 10, 15, 20, 30]) {
-        expect(combatHandHoverStep(count, w, 900, cfg)).toBeLessThanOrEqual(handHoverStep(count, cfg))
+        expect(combatHandHoverStep(count, w, 900, cfg)).toBeLessThanOrEqual(
+          handHoverStep(count, cfg),
+        )
       }
     }
   })
@@ -370,7 +334,7 @@ describe('combatHandHoverStep — the combat-specific cap on handHoverStep (this
     expect(step).toBeGreaterThanOrEqual(0)
   })
 
-  it("uses the PHONE reserve, not the desktop one, on a viewport that is phone-sized by HEIGHT alone (hazard H9, H6) — 852×393 gets MORE hover spread than the same width read as desktop", () => {
+  it('uses the PHONE reserve, not the desktop one, on a viewport that is phone-sized by HEIGHT alone (hazard H9, H6) — 852×393 gets MORE hover spread than the same width read as desktop', () => {
     const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(852) }
     const asPhone = combatHandHoverStep(5, 852, 393, cfg) // phone by the max-height clause
     const asDesktop = combatHandHoverStep(5, 852, 900, cfg) // same width, tall enough to not match
@@ -379,12 +343,8 @@ describe('combatHandHoverStep — the combat-specific cap on handHoverStep (this
 })
 
 /**
- * ⭐⭐ [Live feedback, follow-up round — *"still no fan out. It seems like the combat hand is blocked
- * in width. It can get much closer to the middle so fan out to the left should be possible much
- * more"*] The two functions that replace the deleted, symmetric `combatHoverMaxHalfSpanPx`.
- *
- * The unit-level half of the story; `CombatHands.test.tsx` owns the rendered geometry and the
- * screen-space edge bounds.
+ * ⭐⭐ [Live feedback, follow-up round — *"still no fan out. It seems like the combat hand is
+ * blocked in width.
  */
 describe('combatHandHoverMaxFanSpanPx / combatHandHoverShiftPx — the fan expands inward from a pinned outer edge', () => {
   it('the hover budget IS combatCentreClearBudget with the viewport’s own reserve — the reserve is the only obstacle left', () => {
@@ -392,7 +352,8 @@ describe('combatHandHoverMaxFanSpanPx / combatHandHoverShiftPx — the fan expan
     // second term is visible rather than coincidental: at any viewport where the vw fraction is not
     // the binding term of `combatHandMaxFanWidthPx`, the two budgets are the same number.
     for (const w of [900, 1024, 1280, 1600, 1920]) {
-      const centreClearDesktop = (w - COMBAT_COMMANDS_RESERVE_PX) / 2 - 24 - 12 - COMBAT_HAND_CONFIG.cardWidth
+      const centreClearDesktop =
+        (w - COMBAT_COMMANDS_RESERVE_PX) / 2 - 24 - 12 - COMBAT_HAND_CONFIG.cardWidth
       expect(combatHandHoverMaxFanSpanPx(w, 900)).toBeCloseTo(Math.max(centreClearDesktop, 0), 6)
     }
     for (const [w, h] of [
@@ -445,8 +406,7 @@ describe('combatHandHoverMaxFanSpanPx / combatHandHoverShiftPx — the fan expan
     ] as const) {
       const cfg = { ...COMBAT_HAND_CONFIG, maxFanWidthPx: combatHandMaxFanWidthPx(w) }
       for (const count of [2, 3, 5, 7, 10, 15, 20, 30]) {
-        const hoverWidth =
-          (count - 1) * combatHandHoverStep(count, w, h, cfg) + cfg.cardWidth
+        const hoverWidth = (count - 1) * combatHandHoverStep(count, w, h, cfg) + cfg.cardWidth
         const shift = combatHandHoverShiftPx(count, w, h, cfg)
         expect(hoverWidth / 2 + shift).toBeCloseTo(handContainerWidth(count, cfg) / 2, 6)
       }
@@ -460,12 +420,8 @@ describe('combatHandHoverMaxFanSpanPx / combatHandHoverShiftPx — the fan expan
   })
 
   /**
-   * The numbers, pinned. Rest vs. hover TOTAL fan width (outer edge to outer edge) at the reference
-   * viewports — the table this round's report quotes. The 1280×720 row is the direct answer to
-   * *"still no fan out"*: the previous, symmetric clamp produced 402px at 5 cards and 411px at 10,
-   * i.e. +24px in both cases regardless of how much room there was; the inward fan reaches 424px at
-   * both, which is the full centre-clear budget — the fan now stops at the commands reserve rather
-   * than at an artefact of its own shape.
+   * The numbers, pinned. Rest vs. hover TOTAL fan width (outer edge to outer edge) at the
+   * reference viewports — the table this round's report quotes.
    */
   it.each([
     // [w, h, count, restWidth, hoverWidth]
@@ -481,9 +437,8 @@ describe('combatHandHoverMaxFanSpanPx / combatHandHoverShiftPx — the fan expan
     [852, 393, 5, 210, 305],
     [852, 393, 10, 210, 305],
     [852, 393, 20, 210, 305],
-    // 393×852 portrait: fully collapsed, rest AND hover — pre-existing, see the "393px … collapses
-    // the budget to 0" case at the top of this file. Pinned here so the follow-up round's report
-    // can state it as a measured fact rather than an impression.
+    // 393×852 portrait: fully collapsed, rest AND hover — pre-existing, see the "393px …
+    // collapses the budget to 0" case at the top of this file.
     [393, 852, 2, 105, 105],
     [393, 852, 20, 105, 105],
   ] as const)(
@@ -505,13 +460,7 @@ describe('on phones the raised hand may spread over the bar', () => {
   })
 })
 
-/**
- * ⭐⭐ [Live report, the deferred drag] The discrimination rule's own number. `CombatHands.tsx`'s
- * behaviour around it is proven in `CombatHands.touch.test.tsx` with real `PointerEvent`s; what is
- * asserted here is the only thing that is a pure-geometry question — that it really is derived from
- * the hand's band rather than being a magic number, and that it sits on the correct side of the
- * repo's ONE click-vs-drag boundary.
- */
+/** ⭐⭐ [Live report, the deferred drag] The discrimination rule's own number. */
 describe('combatHandDragEscapePx — how far up a thumb must go before a press becomes a drag', () => {
   const CARD_H = Math.round(handCardHeight(COMBAT_HAND_CONFIG))
 

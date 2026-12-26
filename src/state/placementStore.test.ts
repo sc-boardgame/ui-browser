@@ -4,7 +4,7 @@ import {
   setPlacementGround,
   usePlacementStore,
   type PendingUnit,
-  // [Iteration 11, M7] Added for the appended `'grantedUnit'` block at the bottom of this file.
+  // Added for the appended `'grantedUnit'` block at the bottom of this file.
   type PlacementDrag,
 } from './placementStore'
 
@@ -57,9 +57,6 @@ describe('placementStore drag lifecycle', () => {
       label: 'Ghost',
       origin: { x: 1, y: 1 },
     })
-    // [Iteration 11, M7] Narrowed on `kind` first: `PlacementDrag` now has a member with no
-    // `placedItemId` at all (see the `'grantedUnit'` variant), so the bare field read no longer
-    // typechecks against the whole union.
     const drag = usePlacementStore.getState().drag
     expect(drag?.kind === 'unit' ? drag.placedItemId : null).toBe('b')
   })
@@ -165,9 +162,7 @@ describe('placement ground ref (deliberately OUTSIDE zustand)', () => {
   })
 })
 
-// ── Iteration 11, M7: the `'grantedUnit'` variant (doc `.../iteration11/03-resolution-kinds/ ─────
-//    01-gainUnits.md` §3) ───────────────────────────────────────────────────────────────────────
-// Appended block; nothing above is touched.
+// ── the `'grantedUnit'` variant ──
 
 describe("PlacementDrag 'grantedUnit' (iteration 11 M7)", () => {
   beforeEach(() => {
@@ -199,7 +194,7 @@ describe("PlacementDrag 'grantedUnit' (iteration 11 M7)", () => {
 
   it('accepts an EMPTY unitDefIds list — an unresolvable model is a real, honest state', () => {
     // No live catalog (or a unit this repo ships no model for) ⇒ no ghost rather than a guessed
-    // one. `06-open-questions.md` Q2: never guess a unit type from an option index.
+    // one.
     usePlacementStore.getState().startDrag({
       kind: 'grantedUnit',
       cardId: 1_000_020,
@@ -233,9 +228,7 @@ describe("PlacementDrag 'grantedUnit' (iteration 11 M7)", () => {
   })
 })
 
-// ── Iteration 11, M6b: `'building'`/`'module'` gain `funding` (doc `.../iteration11/
-//    03-resolution-kinds/09-purchaseBuildingOrModule.md`) ───────────────────────────────────────
-// Appended block; nothing above is touched.
+// ── `'building'`/`'module'` gain `funding` ──
 
 describe("PlacementDrag 'building'/'module' funding fork (iteration 11 M6b)", () => {
   beforeEach(() => {

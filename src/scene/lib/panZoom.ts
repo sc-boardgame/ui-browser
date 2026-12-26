@@ -28,14 +28,8 @@ export function zoomedDistance(
 }
 
 /**
- * Zoom-toward-cursor: after the dolly distance changes from `oldDistance` to
- * `newDistance`, move the look-at target so the world point under the cursor (`cursor`,
- * on y=0) stays put.
- *
- * Derivation: with a fixed camera orientation, a world point keeps the same screen
- * position iff (point - camera) is scaled by s = newDistance/oldDistance. Solving for
- * the new ground target that keeps `cursor` fixed gives:
- *     target' = cursor + (newDistance/oldDistance) * (target - cursor)
+ * Zoom-toward-cursor: after the dolly distance changes from `oldDistance` to `newDistance`, move
+ * the look-at target so the world point under the cursor (`cursor`, on y=0) stays put.
  */
 export function zoomTargetShift(
   target: Ground,

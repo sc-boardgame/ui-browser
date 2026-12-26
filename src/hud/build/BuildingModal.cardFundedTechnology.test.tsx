@@ -1,18 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Render test for the overlay's CARD-FUNDED technology page (Iteration 6, Stream I-b — doc
- * `.../iteration6/11-strategy-payment.md` §5). Sibling of `BuildingModal.technology.test.tsx`; the
- * matcher, price rule and submit are pinned as pure logic in `commandBridge.test.ts`,
- * `cardFundedPurchase.test.ts` and `liveGestures.test.ts`. This file pins only what those cannot:
- *
- *  - the page shows exactly when `legal` offers a card-funded purchase, and never otherwise;
- *  - **it never displaces a derived `OverlayPage`** — a real Build/Research order still wins;
- *  - its prices are each offer's OWN resolution payment, with no discount affordance and no
- *    arithmetic subtracting from anything;
- *  - it renders no Next-step button (there is no pass to submit during a Regrouping Event step);
- *  - **M13's plain Technology page is unchanged by all of it.**
- *
- * Same `react-dom/client` + `act` harness the sibling file uses (no testing-library).
+ * Render test for the overlay's CARD-FUNDED technology page. Sibling of
+ * `BuildingModal.technology.test.tsx`; the matcher, price rule and submit are pinned as pure
+ * logic in `commandBridge.test.ts`, `cardFundedPurchase.test.ts` and `liveGestures.test.ts`.
  */
 import { workersOnly } from 'sc-console/core'
 import { act } from 'react'
@@ -36,7 +26,11 @@ const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 
 const RESEARCH_ORDER = { owner: 'p1', type: 'RESEARCH' as const, special: false, index: 0 }
 
-const MINERAL_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
+const MINERAL_CARD: ResourceCardId = {
+  '@kind': 'AreaResourceCardId',
+  planet: 'tarsonis',
+  areaIndex: 0,
+}
 const GAS_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 1 }
 
 function index(): ProjectionIndex {
@@ -56,7 +50,15 @@ function index(): ProjectionIndex {
 }
 
 function resourceCard(id: string, type: 'crystal' | 'gas'): ResourceCardState {
-  return { id, planetId: planetId('tarsonis'), areaIndex: 0, type, value: 0, art: '', workersPlaced: 0 }
+  return {
+    id,
+    planetId: planetId('tarsonis'),
+    areaIndex: 0,
+    type,
+    value: 0,
+    art: '',
+    workersPlaced: 0,
+  }
 }
 
 /** The Regrouping Event-card step: `overlayPageForFrame` derives NO page from it (it is not the
@@ -93,11 +95,30 @@ const fundedTech = (
     '@type': 'PlayEventCard',
     player: 'p1',
     cards: [card],
-    resolutions: [{ key: card, value: { '@kind': 'PurchaseTechnologyChoice', techName, payment: workersOnly(workers), addOneToHand } }],
+    resolutions: [
+      {
+        key: card,
+        value: {
+          '@kind': 'PurchaseTechnologyChoice',
+          techName,
+          payment: workersOnly(workers),
+          addOneToHand,
+        },
+      },
+    ],
   })
 
-const purchaseTech = (techName: string, workers: { key: ResourceCardId; value: number }[]): Command =>
-  cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: RESEARCH_ORDER, techName, payment: workersOnly(workers) })
+const purchaseTech = (
+  techName: string,
+  workers: { key: ResourceCardId; value: number }[],
+): Command =>
+  cmd({
+    '@type': 'PurchaseTechnology',
+    player: 'p1',
+    order: RESEARCH_ORDER,
+    techName,
+    payment: workersOnly(workers),
+  })
 
 const TRACKS: BuildingTrack[] = []
 const RACE_COSTS: RaceBuildCosts = {
@@ -114,7 +135,13 @@ function render(): void {
     root = createRoot(container)
     root.render(
       <PopLayerProvider>
-        <BuildingModal race="terran" color="#fff" leaderSlug="jimraynor" tracks={TRACKS} raceCosts={RACE_COSTS} />
+        <BuildingModal
+          race="terran"
+          color="#fff"
+          leaderSlug="jimraynor"
+          tracks={TRACKS}
+          raceCosts={RACE_COSTS}
+        />
       </PopLayerProvider>,
     )
   })
@@ -137,7 +164,10 @@ beforeEach(() => {
     },
     localPlayer: {
       ...s.localPlayer,
-      resourceCards: [resourceCard('res-tarsonis-1', 'crystal'), resourceCard('res-tarsonis-2', 'gas')],
+      resourceCards: [
+        resourceCard('res-tarsonis-1', 'crystal'),
+        resourceCard('res-tarsonis-2', 'gas'),
+      ],
     },
   }))
   container = document.createElement('div')
@@ -156,24 +186,14 @@ function seed(view: WirePlayerView, legal: Command[]): void {
   useLiveStore.getState().setLegal(legal, 1, 'p1')
 }
 
-const labels = () => [...container.querySelectorAll('.build-model-tile__label')].map((el) => el.textContent)
+const labels = () =>
+  [...container.querySelectorAll('.build-model-tile__label')].map((el) => el.textContent)
 /**
- * > **CORRECTION (maintainer: *"the Research Technology Inventory UI ... still uses the old icons
- * > for technology card cost — we should unify this so it uses the same system / layout as when
- * > opening the inventory manually"*).** This helper read `.build-purchase-tile__cost` — the glyph
- * > readout (`1◆ 0▲` as literal text) that only these two Technology pages ever used. They now use
- * > the shared icon-based `<CostReadout>` like every other Inventory tile, so the DOM it reads
- * > changed.
- * >
- * > **Every expected value below is unchanged, deliberately.** The helper reformats the two icon
- * > items back into the same `1◆ 0▲` shape — the idiom
- * > `BuildingModal.cardFundedUpgrade.test.tsx` already uses for the same component — so what these
- * > tests assert about PRICING is provably identical before and after, and the diff contains no
- * > re-derived numbers that could quietly encode a new bug. What changed is the readout, and only
- * > the readout.
- * >
- * > These are the two suites Stream J4 named as the reason the unification could not happen then
- * > ("this milestone's own bar forbids editing a pre-existing test"). Editing them IS the task now.
+ * This helper read `.build-purchase-tile__cost` — the glyph readout (`1◆ 0▲` as literal text)
+ * that only these two Technology pages ever used. They now use the shared icon-based
+ * `<CostReadout>` like every other Inventory tile, so the DOM it reads changed.
+ *
+ * **Every expected value below is unchanged, deliberately.**
  */
 const prices = () =>
   [...container.querySelectorAll('.build-purchase-tile')].map((tile) => {
@@ -271,6 +291,8 @@ describe('BuildingModal — M13 plain Technology page is untouched by Stream I-b
     expect(labels()).toEqual(['Stim Packs'])
     expect(prices()).toEqual(['crystal 3'])
     // …and the Research page keeps its own terminal button.
-    expect(container.querySelector('.build-modal__next-step-button')!.textContent).toBe('Skip and finish')
+    expect(container.querySelector('.build-modal__next-step-button')!.textContent).toBe(
+      'Skip and finish',
+    )
   })
 })

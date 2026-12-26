@@ -1,25 +1,10 @@
 /**
- * CombatCameraRig — the imperative combat camera (doc 03 §2, §5.2).
+ * CombatCameraRig — the imperative combat camera.
  *
- * Milestone **B.3**. Owns this file.
- *
- * Reads `getCombatPanX()` in `useFrame` and writes `camera.position`/`camera.lookAt` imperatively —
- * the same shape `scene/camera/CameraRig.tsx` uses for the map (`ctrl.update()` inside its own
- * `useFrame`, no `setState` per frame). Position and target both come from `combatSceneLayout.ts`
- * (`combatCameraPosition`/`combatCameraTarget`) and are never hand-written here — that module owns
- * the camera constants AND the screen↔world mapping precisely so the two can never disagree.
- *
- * **No `setState` in `useFrame`.** `panX` is a continuous value written on every pointer move
- * (`combatPan.ts`), so per the repo's standing rule (hookup guide §1.8, `placementStore.ts`'s
- * header) this component never calls a React or zustand setter in its frame loop — only
- * `THREE.Object3D` mutation (`camera.position.set`, `camera.lookAt`), which triggers no React
- * render. `CombatCameraRig.test.tsx` proves this directly: it drives the captured frame callback
- * across several distinct `panX` values and asserts the wrapping component's own render count never
- * moves, while `camera.position` does.
- *
- * The camera is applied once synchronously on mount/whenever `distance` changes (a new battle's
- * fixed distance, doc 03 §2.3) in addition to every frame, so there is no one-frame pop at a stale
- * default position before the first `useFrame` tick runs.
+ * Position and target both come from `combatSceneLayout.ts`
+ * (`combatCameraPosition`/`combatCameraTarget`) and are never hand-written here — that module
+ * owns the camera constants AND the screen↔world mapping precisely so the two can never
+ * disagree.
  */
 import { useEffect } from 'react'
 import * as THREE from 'three'

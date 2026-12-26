@@ -1,13 +1,8 @@
 // @vitest-environment jsdom
 /**
- * CombatScene.test — proves the COMPOSITION (doc 03 §7, doc 08 §3): exactly the five documented
- * children are rendered, each with exactly the props doc 03 §6's sketch specifies, so B.4/B.5/D.3
- * can trust the props their own stub already declares without re-deriving them by reading this file.
- *
- * `@react-three/fiber`'s `Canvas` is mocked as a plain pass-through (not the repo's usual
- * `Canvas: () => null` — that would make every child below unreachable, which is exactly what this
- * file needs to disprove). Every composed child is mocked to a prop-recording stub instead of its
- * real body, so this test is independent of B.4/B.5/D.3's own landing state or content.
+ * CombatScene.test — proves the COMPOSITION: exactly the five documented children are rendered,
+ * each with exactly the props doc 03 §6's sketch specifies, so B.4/B.5/D.3 can trust the props
+ * their own stub already declares without re-deriving them by reading this file.
  */
 import type { ReactNode } from 'react'
 import { act } from 'react'
@@ -116,7 +111,7 @@ describe('CombatScene — composes exactly the five documented children (doc 03 
     expect(calls.PieceLights).toBe(true)
   })
 
-  it('renders CombatBackdrop with textureUrl=null (the store\'s default EMPTY_COMBAT_STATE planetId, unmapped) and the SAME table instance (no copy)', () => {
+  it("renders CombatBackdrop with textureUrl=null (the store's default EMPTY_COMBAT_STATE planetId, unmapped) and the SAME table instance (no copy)", () => {
     act(() => {
       root = createRoot(container)
       root.render(<CombatScene table={TABLE} distance={9.4} />)

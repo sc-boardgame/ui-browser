@@ -1,12 +1,11 @@
 /**
- * defendPlanetStore — the planet the viewer picked "Defend order" for in a planet click's chooser,
- * before he has chosen the area (`UseDefendOrder` names both, so nothing is submitted yet). While it
- * is set and the server still offers the Defend order there, the Defend token staging tile is up
- * and that planet's offered areas are lit; dropping the token on one submits its `UseDefendOrder`.
+ * defendPlanetStore — the planet the viewer picked "Defend order" for in a planet click's
+ * chooser, before he has chosen the area (`UseDefendOrder` names both, so nothing is submitted
+ * yet). While it is set and the server still offers the Defend order there, the Defend token
+ * staging tile is up and that planet's offered areas are lit; dropping the token on one submits
+ * its `UseDefendOrder`.
  *
- * UI-local only. Cleared on a successful drop, on the tile's Cancel, and as soon as the legal set
- * stops offering the Defend order on that planet (another order placed, the turn passed), so a
- * stale pick can never resurface on a later turn.
+ * UI-local only.
  */
 import { create } from 'zustand'
 import type { Command } from 'sc-console/core'

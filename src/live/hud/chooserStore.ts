@@ -1,14 +1,8 @@
 /**
- * chooserStore — the request state for the shared `CommandChooser` popover (hookup Phase 3,
- * Stream C, doc 03 §3.7). A map gesture that resolves to MORE THAN ONE legal command (or a
- * click that offers several, e.g. PlaceOrder types, or PlaceBase + Decline) sets a
- * `ChooserRequest` here; `CommandChooser` renders it as an anchored popover and clears it on
- * pick / outside-click / Escape.
- *
- * Screen-anchored: the request carries the clamped screen `(x, y)` of the triggering pointer
- * gesture (doc 03 §3.7 "a simple clamped x/y from the triggering event is fine"). Kept as its own
- * tiny zustand slice (not folded into `liveStore`, whose shape is frozen for the bridge) so the
- * pure open/close logic is trivially testable and the DOM overlay subscribes narrowly.
+ * chooserStore — the request state for the shared `CommandChooser` popover. A map gesture that
+ * resolves to MORE THAN ONE legal command (or a click that offers several, e.g. PlaceOrder
+ * types, or PlaceBase + Decline) sets a `ChooserRequest` here; `CommandChooser` renders it as an
+ * anchored popover and clears it on pick / outside-click / Escape.
  */
 import { create } from 'zustand'
 import type { Command } from 'sc-console/core'

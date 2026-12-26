@@ -1,14 +1,5 @@
 // @vitest-environment jsdom
-/**
- * `useTouchGestures` — Iteration 13, M4 (doc `.../iteration13/02-platform-foundations.md` §5.1).
- *
- * Mirrors `usePanZoom.pointerSession.test.tsx`'s harness exactly: `@react-three/fiber` is mocked
- * to hand back a real `<canvas>` as `gl.domElement`, and `CameraController` is a plain object of
- * spies — so this file's gestures are driven by genuine DOM `PointerEvent`s, not by calling
- * internal handlers directly. jsdom has no real pointer capture, so (like that file) events after
- * the initiating `pointerdown` are dispatched on `window`, the documented fallback target
- * (`pointerSession.ts`'s own header).
- */
+/** `useTouchGestures`. */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -271,7 +262,7 @@ describe('useTouchGestures — hazard H4: a drag owns the pointer', () => {
   })
 })
 
-describe('useTouchGestures — one finger alone is not this file\'s gesture', () => {
+describe("useTouchGestures — one finger alone is not this file's gesture", () => {
   it('a single touch never calls zoomAt/rotateBy/resetView', () => {
     mount()
     touchDown(1, 0, 0)

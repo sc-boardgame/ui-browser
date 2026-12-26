@@ -1,35 +1,8 @@
 /**
- * ResolutionEditor — the fifth command editor (iteration 5, doc 05 §3), driven entirely by
- * `sc-console/core`'s pure `resolutionModelsFor` / `toResolution` (wrapped here by the colocated
- * `resolutionSteps.ts`, kept out of this file so this stays a components-only module — the
- * react-refresh/only-export-components convention every editor here follows). It renders whichever
- * of the ~12 `ResolutionModel` kinds a card needs; it decides nothing — every option list comes from
- * the server's offered candidates via `core`, and every sub-form lets the user submit a value that
- * was never offered (doc 03 §7.1's "deviation allowed", the same contract `PaymentEditor` already
- * has). Registered in `ConfirmSend.tsx`'s `editorFor` switch under the `'eventCardResolution'` aspect.
- *
- * A `PlayEventCard` can name more than one card (Versatile Strategy raises the per-turn execution
- * limit above one); this is a small wizard, one step per card that actually needs a resolution
- * (`buildResolutionSteps` already filters out any card whose effect needs none — mirrors
- * `ui-console/src/tui/editors.ts`'s `runResolutionEditor` loop). Two designs (Invasion Preparation,
- * Emergency Rerouting) print an OR between two differently-shaped branches, so a step can offer more
- * than one `ResolutionModel` — the user picks the branch first.
- *
- * Grouping stays lazy: this component receives a pre-built, already-capped `ResolutionModel` (via
- * `resolutionModelsFor`, which applies `RESOLUTION_LIST_CAP`/`capNoticeLine` itself) and never maps
- * over a raw candidate list on its own — the cap notice this file renders is exactly the string
- * `core` computed, never re-derived.
- *
- * The two purchase kinds (`purchaseBuildingOrModule`, `purchaseTechnology`) nest a payment. This
- * file does NOT wrap the existing `PaymentEditor.tsx` component: that component is keyed to a
- * top-level `Command` (it reads `cmd.player`/`cmd['@type']` and hands `cmd as BuildCommand` to
- * `buildCostOf`, which for those two cases also expects fields — `order`, `useSpecialDiscount` —
- * that an `EventCardResolution`'s embedded purchase doesn't carry). Fabricating a fake `Command`
- * with placeholder values for fields nobody reads would be worse than the alternative: `Inline*`
- * below drives the exact same pure functions `PaymentEditor.tsx` wraps
- * (`buildPaymentOptions`/`createPaymentState`/`inc`/`dec`/`reset`/`clearAll`/`toWire`/`tallyLine`),
- * seeded from the resolution's own canonical payment, as a second step within the same sub-form —
- * no payment LOGIC is duplicated, only the (short) rendering.
+ * ResolutionEditor — the fifth command editor, driven entirely by `sc-console/core`'s pure
+ * `resolutionModelsFor` / `toResolution` (wrapped here by the colocated `resolutionSteps.ts`,
+ * kept out of this file so this stays a components-only module — the
+ * react-refresh/only-export-components convention every editor here follows).
  */
 import { useMemo, useState } from 'react'
 import {
@@ -68,9 +41,11 @@ import { applyResolutionStep, finishResolutions, nextEditorStep } from './resolu
 import type { ResolvableEventCommand } from './resolutionSteps'
 import type { EditorProps } from './editorTypes'
 
-/** A single-select `<select>` over a capped option list, always with a "— enter manually —"
- *  fallback — the one reusable shape every sub-form's "pick or deviate" control below is built
- *  from (doc 03 §7.1's deviation contract). `selected: null` means the manual fields are active. */
+/**
+ * A single-select `<select>` over a capped option list, always with a "— enter manually —"
+ * fallback — the one reusable shape every sub-form's "pick or deviate" control below is built
+ * from. `selected: null` means the manual fields are active.
+ */
 function PickList<T>({
   ariaLabel,
   items,
@@ -801,10 +776,7 @@ function RelocateUnitsForm({
 
 /**
  * The payment step both purchase kinds share, driven by the exact pure functions
- * `PaymentEditor.tsx` wraps (see this file's header comment for why it isn't a `<PaymentEditor>`
- * instance). `costCommand` is a minimal, type-cast stand-in for `buildCostOf`'s `BuildCommand`
- * parameter — it carries only the field that command-kind's `buildCostOf` case actually reads
- * (`upgrade` or `techName`), never constructed as if it were a real, sendable `Command`.
+ * `PaymentEditor.tsx` wraps.
  */
 function InlinePaymentStep({
   view,
@@ -995,12 +967,9 @@ function PurchaseTechnologyForm({
 // ── chooseOpponentsEventCard / endDrawsNear (event-card targets — redaction below) ─────────────
 
 /**
- * Both sub-forms below render only `.label` strings `core`'s `resolutionModelsFor` already computed
- * via `labelEventCardForViewer`/`ownedCardLabel` — this file never looks up an event card's name
- * independently. `labelEventCardForViewer` hides a `DrawnUnread` card (even from its own owner) and
- * `opponentsCards`/`endDrawsNearModel` only ever offer `InPlayArea` (public) or the viewer's own
- * `Revealed` cards as targets — see `resolutionSteps.test.ts`'s redaction test, which exercises this
- * exact function against a `DrawnUnread` fixture.
+ * Both sub-forms below render only `.label` strings `core`'s `resolutionModelsFor` already
+ * computed via `labelEventCardForViewer`/`ownedCardLabel` — this file never looks up an event
+ * card's name independently.
  */
 function ChooseOpponentsEventCardForm({
   model,

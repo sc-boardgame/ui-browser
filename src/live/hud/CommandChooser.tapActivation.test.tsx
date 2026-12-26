@@ -3,28 +3,9 @@
  * CommandChooser.tapActivation.test.tsx — the Android tap sequence, replayed against the real
  * component.
  *
- * `tapActivation.test.ts` next door is the rule's truth table. This file is the half that can catch
- * a WIRING mistake the truth table cannot see: a handler attached to the wrong element, arming
- * shared between rows, or a row that quietly went back to being a bare `<button onClick>`.
- *
- * ## What is being replayed, and what jsdom can and cannot show
- *
- * The defect, reported from a real Android handset: one tap on a planet both opened this popover
- * and picked its first entry. The cause is Blink's, not this app's — a tap's compatibility mouse
- * events are hit-tested AFTER `pointerup` handlers have run, so the row that `pointerup` had just
- * rendered under the finger became the `click` target. jsdom has no gesture recognition and
- * synthesises nothing, so these tests dispatch the sequence Blink would have produced, by hand:
- *
- *      pointerdown  →  pointerup   (both on the map, which is not this component)
- *      … the popover opens, anchored at the release point …
- *      mousedown → mouseup → click  (detail 1, on the popover's first row, NO pointerdown)
- *
- * That is a faithful reproduction of the INPUT, not proof about Blink: what it pins is that the
- * component's answer to that input is "ignore it". The device-level claim stays in the same
- * unverified column as the rest of `docs/design/ui-design/10-known-limitations.md`'s touch table.
- *
- * Uses `react-dom/client` + React's own `act` directly, mirroring `CommandsArea.test.tsx` (no
- * testing-library — not a repo dependency).
+ * This file is the half that can catch a WIRING mistake the truth table cannot see: a handler
+ * attached to the wrong element, arming shared between rows, or a row that quietly went back to
+ * being a bare `<button onClick>`.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'

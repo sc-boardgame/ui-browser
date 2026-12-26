@@ -1,21 +1,6 @@
 /**
- * Renders the active dragged token (floating above the board) and a highlight ring on the
- * nearest valid drop target (doc 04 §5). The floating token's position is updated in
- * useFrame from a ref (no setState per frame — doc 02 §2). When no drag is active it
- * renders nothing, so a committed/aborted drag makes the on-planet chip re-appear at its
- * (possibly new) anchor — the "snap" is just normal declarative re-render.
- *
- * [Iteration 3, A5] `drag.kind` now selects WHICH floating token to render: 'unitGroup'
- * looks up the group and renders a `UnitModel` (the real per-race model, [B2]); 'routeMarker'
- * looks up the placeholder route marker and renders a `RouteMarkerToken` look-alike instead —
- * see RouteMarkerToken.tsx's header comment for the full shared A5/B3 contract.
- *
- * [Iter. 6, Stream C, doc 04 §3.3] 'base' looks up the dragged base by its own ui id (`drag.entityId` — a base
- * has no id of its own, see `BaseMarker.tsx`'s header) and renders a look-alike `<BaseMarker>`
- * with no `planetId` prop (the floating copy is never itself draggable), wrapped in the plain
- * `<group ref={floatRef}>` `useFrame` above already updates — `BaseMarker` doesn't accept a ref or
- * an emissive prop the way `UnitModel`/`RouteMarkerToken` do, so this case doesn't route through
- * the `emissiveIntensity` highlight the other two cases share (a scope call, not an oversight).
+ * Renders the active dragged token and a highlight ring on the nearest valid drop target. The
+ * floating token's position is updated in useFrame from a ref.
  */
 import { useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
@@ -61,10 +46,7 @@ export function DragLayer() {
       if (!group) return null
       const visuals = ownerVisuals(group.ownerId)
       const modelUrl = unitModelUrl(group.unitDefId, visuals.race)
-      // [D1] Render a single representative model for the dragged group rather than
-      // clustering all `group.count` instances under the cursor — the on-planet view
-      // (UnitGroupTokens) is what shows every unit individually; the floating drag copy
-      // only needs to convey "this group" while it's in flight. No count label either way.
+      // No count label either way.
       floatingToken = (
         <UnitModel
           ref={floatRef}
@@ -74,7 +56,9 @@ export function DragLayer() {
           emissiveIntensity={emissiveIntensity}
           scale={unitModelScale(group.unitDefId)}
           heroTokenArt={group.hero ? visuals.heroTokenArt : undefined}
-          mindControlArt={group.mindControlledBy ? ownerVisuals(group.mindControlledBy).mindControlArt : undefined}
+          mindControlArt={
+            group.mindControlledBy ? ownerVisuals(group.mindControlledBy).mindControlArt : undefined
+          }
         />
       )
       break

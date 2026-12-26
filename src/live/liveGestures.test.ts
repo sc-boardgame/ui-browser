@@ -84,12 +84,9 @@ import { GRID_SPACING } from '../scene/constants'
 import { useChooserStore } from './hud/chooserStore'
 import { useRetreatPickerStore } from './hud/retreatPickerStore'
 import { useLiveToastStore } from './hud/liveToasts'
-// [Iteration 7, Stream C, doc 05 §7] Own import block for the starting-forces submit test.
 import { submitStartingForces } from './liveGestures'
 import { useStartingForcesStore } from '../state/startingForcesStore'
 import { EMPTY_PAYMENT, paymentOf } from 'sc-console/core'
-// [Closing pass — iteration7 audit-flagged test gap] Own import block for the unit/transport
-// DOM->scene drop wrapper tests (doc 05 §4). Additive only — nothing above this line is touched.
 import {
   commitSetupTransportDrop,
   commitSetupUnitDrop,
@@ -152,10 +149,10 @@ describe('liveGestures live-mode gate', () => {
   })
 })
 
-// [Iter. 6, A2 — docs .../iteration6/02-mobilize-drag.md §3.2(c)] `reportUnitDropMiss` — the ONE
-// new reporter function this stream adds. `useDragToken.ts`'s pure `resolveUnitDropMiss` already
-// pins the drop-in-place exception (never calling this function for that case); these tests pin
-// the reporter's own two responsibilities: gate on live mode, and say WHAT (never WHY).
+// `reportUnitDropMiss` — the ONE new reporter function this stream adds. `useDragToken.ts`'s
+// pure `resolveUnitDropMiss` already pins the drop-in-place exception (never calling this
+// function for that case); these tests pin the reporter's own two responsibilities: gate on live
+// mode, and say WHAT (never WHY).
 describe('reportUnitDropMiss (Iter. 6, A2)', () => {
   const payload = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1' }
 
@@ -183,20 +180,17 @@ describe('reportUnitDropMiss (Iter. 6, A2)', () => {
     const message = useLiveToastStore.getState().toasts[0]!.lines.join(' ')
     expect(message).toContain('braken')
     expect(message).toContain('area 3') // toAreaIndex 2 -> 1-based "area 3" for the player
-    // Never guesses a cause the server didn't give (hookup guide §3.1) — no turn/order/capacity
-    // language anywhere in the message.
+    // Never guesses a cause the server didn't give — no turn/order/capacity language anywhere in
+    // the message.
     expect(message.toLowerCase()).not.toMatch(/turn|order|full|capacity/)
   })
 })
 
-// [Iter. 6, Stream F — docs .../iteration6/08-destroy-targeting.md] `handleUnitEntityClick` /
-// `handleBaseClick` / `handleTransportClick`: resolve the clicked entity's wire id, match its
-// legal Destroy*, and open the SAME `useChooserStore`/`CommandChooser` popover other clicks use —
-// via `extraRows` (not `candidates`), because each row must await the confirm modal (doc 08 §4.4)
-// before submitting rather than firing `submitChosen` directly.
-// A minimal wire view sufficient for `liveLabelCtx()` (destroy rows are labeled via
-// `labelCommand`, which reads `ctx.routes` off `wireView.state.routes` — see the
-// `liveLabelCtx threads the live view through` block below for the full story).
+// `handleUnitEntityClick` / `handleBaseClick` / `handleTransportClick`: resolve the clicked
+// entity's wire id, match its legal Destroy*, and open the SAME
+// `useChooserStore`/`CommandChooser` popover other clicks use — via `extraRows` (not
+// `candidates`), because each row must await the confirm modal before submitting rather than
+// firing `submitChosen` directly.
 const WIRE_VIEW_STUB = { state: { routes: [] } } as unknown as WirePlayerView
 
 describe('handleUnitEntityClick / handleBaseClick / handleTransportClick — the destroy chooser', () => {
@@ -254,7 +248,9 @@ describe('handleUnitEntityClick / handleBaseClick / handleTransportClick — the
 
   it('handleBaseClick: resolves the base via baseIdByUiBase and opens one destroy row; returns true', () => {
     useConsoleStore.setState({ activeSeat: 'p1' })
-    const idx = index({ baseIdByUiBase: new Map([['base-tarsonis-a0', { owner: 'p1', index: 0 }]]) })
+    const idx = index({
+      baseIdByUiBase: new Map([['base-tarsonis-a0', { owner: 'p1', index: 0 }]]),
+    })
     useLiveStore.getState().setProjection(WIRE_VIEW_STUB, idx)
     useLiveStore.getState().setLegal([destroyBase], 1, 'p1')
     expect(handleBaseClick('base-tarsonis-a0')).toBe(true)
@@ -287,9 +283,9 @@ describe('handleUnitEntityClick / handleBaseClick / handleTransportClick — the
   })
 })
 
-// [Iter. 6, Stream F, doc 08 §4.4 / doc 09] The destroy chooser row's `onPick` awaits the confirm
-// modal before submitting. This is the load-bearing pair the acceptance checklist names verbatim:
-// "Picking Destroy opens the confirm modal; Deny sends nothing; Confirm sends exactly once."
+// The destroy chooser row's `onPick` awaits the confirm modal before submitting. This is the
+// load-bearing pair the acceptance checklist names verbatim: "Picking Destroy opens the confirm
+// modal; Deny sends nothing; Confirm sends exactly once."
 describe('destroy chooser row onPick — Deny sends nothing, Confirm sends exactly once', () => {
   const destroyUnit = cmd({ '@type': 'DestroyUnit', player: 'p1', unit: u('marine', 0) })
   const unitPayload = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1', memberIndex: 0 }
@@ -366,7 +362,9 @@ describe('liveAcceptsUnitDrop (hot path)', () => {
 
   it('live mode accepts only where the cached legal set has a candidate — no fetch', () => {
     useConsoleStore.setState({ activeSeat: 'p1' })
-    const legal = [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })]
+    const legal = [
+      cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 }),
+    ]
     useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
     useLiveStore.getState().setLegal(legal, 1, 'p1')
 
@@ -380,18 +378,14 @@ describe('liveAcceptsUnitDrop (hot path)', () => {
   })
 })
 
-// [Iter. 6, A3 — docs .../iteration6/02-mobilize-drag.md §4] `liveReact.useUnitDropHighlight` is a
-// thin hook wrapper (mode gate + `useUiStore.drag`/`useLiveLegalSeq` subscriptions — untestable
-// here, this repo has no hook-rendering harness, see `useDragToken.ts`'s `resolveUnitDropMiss`
-// doc comment for the established workaround) around exactly `liveAcceptsUnitDrop` above, called
-// with `{ kind: drag.kind, id: drag.entityId, memberIndex: drag.memberIndex }`. These tests pin
-// its actual decision surface — the legal-destination SET derivation per dragged member, and the
-// movedThisOrder/no-legal-destination case — directly through that already-hot-path-tested
-// function, which is exactly what the hook calls per area.
-describe('liveAcceptsUnitDrop drives useUnitDropHighlight\'s per-member legal-destination SET (Iter. 6, A3)', () => {
+// `liveReact.useUnitDropHighlight` is a thin hook wrapper around exactly `liveAcceptsUnitDrop`
+// above, called with `{ kind: drag.kind, id: drag.entityId, memberIndex: drag.memberIndex }`.
+describe("liveAcceptsUnitDrop drives useUnitDropHighlight's per-member legal-destination SET (Iter. 6, A3)", () => {
   function twoMemberIndex(): ProjectionIndex {
     return {
-      unitsByGroup: new Map<string, UnitId[]>([['ug-tarsonis-a0-p1', [u('marine', 0), u('marine', 1)]]]),
+      unitsByGroup: new Map<string, UnitId[]>([
+        ['ug-tarsonis-a0-p1', [u('marine', 0), u('marine', 1)]],
+      ]),
       uiRouteByRouteId: new Map(),
       routeIdByUiRoute: new Map(),
       planetIdMap: PLANET_ID_MAPPING,
@@ -427,18 +421,18 @@ describe('liveAcceptsUnitDrop drives useUnitDropHighlight\'s per-member legal-de
     expect(liveAcceptsUnitDrop(member1, 'tarsonis', 1)).toBe(false)
   })
 
-  // The doc 05 §4 step 4 acceptance, as a unit test: dragging the SAME marine a second time after
-  // it has already moved this order must highlight NOTHING. `movedThisOrder` itself is invisible
-  // client-side (doc 02 §4) — this is exactly why the presence-check over `legal` is the right
-  // affordance: once the server stops offering a MoveUnit for this member, every area answers
-  // false, with no rule ever evaluated locally.
+  // `movedThisOrder` itself is invisible client-side — this is exactly why the presence-check
+  // over `legal` is the right affordance: once the server stops offering a MoveUnit for this
+  // member, every area answers false, with no rule ever evaluated locally.
   it('movedThisOrder: once `legal` stops offering a MoveUnit for the dragged member, EVERY area stops highlighting for it', () => {
     useLiveStore.getState().setProjection({} as unknown as WirePlayerView, twoMemberIndex())
-    useLiveStore.getState().setLegal(
-      [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })],
-      1,
-      'p1',
-    )
+    useLiveStore
+      .getState()
+      .setLegal(
+        [cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })],
+        1,
+        'p1',
+      )
     const member0 = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1', memberIndex: 0 }
     expect(liveAcceptsUnitDrop(member0, 'tarsonis', 1)).toBe(true)
 
@@ -452,7 +446,9 @@ describe('liveAcceptsUnitDrop drives useUnitDropHighlight\'s per-member legal-de
   it('no drag / non-unitGroup kind: the hook itself short-circuits before reaching the bridge — pinned at the payload level', () => {
     // liveAcceptsUnitDrop's own kind guard (shared by the hook's `drag?.kind !== 'unitGroup'`
     // check) — a non-unitGroup payload never consults `legal`.
-    expect(liveAcceptsUnitDrop({ kind: 'routeMarker', id: 'route-tarsonis-braken' }, 'tarsonis', 1)).toBe(false)
+    expect(
+      liveAcceptsUnitDrop({ kind: 'routeMarker', id: 'route-tarsonis-braken' }, 'tarsonis', 1),
+    ).toBe(false)
   })
 })
 
@@ -484,7 +480,15 @@ describe('liveAcceptsBuildDrop / submitBuildDrop (M4, BuildUnit DOM->scene drop)
   })
 
   it('accepts only where the cached legal set has a matching BuildUnit for that planet+area', () => {
-    const legal = [cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })]
+    const legal = [
+      cmd({
+        '@type': 'BuildUnit',
+        player: 'p1',
+        unit: 'marine',
+        areaIndex: 1,
+        payment: EMPTY_PAYMENT,
+      }),
+    ]
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
     useLiveStore.getState().setLegal(legal, 1, 'p1')
 
@@ -497,10 +501,14 @@ describe('liveAcceptsBuildDrop / submitBuildDrop (M4, BuildUnit DOM->scene drop)
     expect(liveAcceptsBuildDrop('marine', 'tarsonis', 1)).toBe(false)
   })
 
-  // ⚠ CORRECTION (no console). This used to assert the console's confirm mailbox received the
-  // candidate; editable commands are now submitted directly with the server's canonical payment.
   it('submitBuildDrop submits the single candidate directly — never the console', async () => {
-    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: paymentOf([{ key: 'x' as unknown as ResourceCardId, value: 2 }]) })
+    const built = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 1,
+      payment: paymentOf([{ key: 'x' as unknown as ResourceCardId, value: 2 }]),
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), index())
@@ -542,13 +550,18 @@ function wireViewWithMobilizeFrame(planet: string): WirePlayerView {
   } as unknown as WirePlayerView
 }
 
-// ── Iteration 6, Stream C: LiftBase — a SEPARATE DragKind, not a UNIT_DROP_MATCHERS entry
-//    (doc 04 §3) ────────────────────────────────────────────────────────────────────────────
+// ── LiftBase — a SEPARATE DragKind, not a UNIT_DROP_MATCHERS entry ──
 
 describe('liveAcceptsLiftBaseDrop / submitLiftBaseDrop (Iter. 6, Stream C, doc 04 §3)', () => {
   const order = { owner: 'p1', type: 'MOBILIZE' as const, special: false, index: 0 }
   const liftBase = (destAreaIndex: number) =>
-    cmd({ '@type': 'LiftBase', player: 'p1', order, base: { owner: 'p1', index: 0 }, destAreaIndex })
+    cmd({
+      '@type': 'LiftBase',
+      player: 'p1',
+      order,
+      base: { owner: 'p1', index: 0 },
+      destAreaIndex,
+    })
 
   beforeEach(() => {
     useChooserStore.getState().close()
@@ -595,11 +608,17 @@ describe('liveAcceptsLiftBaseDrop / submitLiftBaseDrop (Iter. 6, Stream C, doc 0
   })
 })
 
-// ── Iteration 6, M4: the shared unit-drop resolver + the retreat hop (doc 03 §1.1/§3) ────────
+// ── the shared unit-drop resolver + the retreat hop ──
 
 describe('submitUnitDrop — the shared multi-matcher resolver (Iter. 6, M4)', () => {
   const order = { owner: 'p1', type: 'MOBILIZE' as const, special: false, index: 0 }
-  const move = cmd({ '@type': 'MoveUnit', player: 'p1', order, unit: u('marine', 0), destAreaIndex: 1 })
+  const move = cmd({
+    '@type': 'MoveUnit',
+    player: 'p1',
+    order,
+    unit: u('marine', 0),
+    destAreaIndex: 1,
+  })
   const retreat = cmd({
     '@type': 'Retreat',
     player: 'p1',
@@ -631,9 +650,6 @@ describe('submitUnitDrop — the shared multi-matcher resolver (Iter. 6, M4)', (
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 
-  // doc 04 §5's resolver test: Move and Recall consume different resources (Recall is once per
-  // order, `MobilizeFrame.recallUsed`) so both being legal for one drop is a real ambiguity, not a
-  // duplicate — the chooser is correct here, unlike the old N-row-per-group-member chooser M1 fixed.
   it('offers Move AND Recall as 2 candidates when both are legal for the same drop (doc 04 §2)', () => {
     const wireView = {
       state: {
@@ -643,7 +659,13 @@ describe('submitUnitDrop — the shared multi-matcher resolver (Iter. 6, M4)', (
       },
     } as unknown as WirePlayerView
     useLiveStore.getState().setProjection(wireView, index())
-    const recall = cmd({ '@type': 'UseRecall', player: 'p1', order, unit: u('marine', 0), destAreaIndex: 1 })
+    const recall = cmd({
+      '@type': 'UseRecall',
+      player: 'p1',
+      order,
+      unit: u('marine', 0),
+      destAreaIndex: 1,
+    })
     useLiveStore.getState().setLegal([move, recall], 1, 'p1')
 
     // `matchRecallDrop` (unlike `matchUnitDrop`'s whole-group fallback and `matchRetreatDrop`'s
@@ -665,7 +687,7 @@ describe('submitUnitDrop — the shared multi-matcher resolver (Iter. 6, M4)', (
     submitUnitDrop(unit, 'tarsonis', 1)
 
     expect(useRetreatPickerStore.getState().pending).toBe(retreat)
-    // Decision 5 (README §5): no console redirect. `openConfirmFor` would have set BOTH of these.
+    // Decision 5: no console redirect. `openConfirmFor` would have set BOTH of these.
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
     expect(useConsoleStore.getState().open).toBe(false)
     expect(useChooserStore.getState().request).toBeNull()
@@ -707,7 +729,7 @@ describe('submitUnitDrop — the shared multi-matcher resolver (Iter. 6, M4)', (
     expect(useChooserStore.getState().request).toBeNull()
   })
 
-  // `accepts` and the drop MUST agree — they call the same `unitDropCandidates` (doc 03 §3), so a
+  // `accepts` and the drop MUST agree — they call the same `unitDropCandidates`, so a
   // retreat-only destination has to highlight as well as act.
   it('liveAcceptsUnitDrop accepts a retreat-only destination (highlight agrees with the drop)', () => {
     useLiveStore.getState().setLegal([retreat], 1, 'p1')
@@ -735,12 +757,18 @@ describe('submitRetreatFromPicker (Iter. 6, M4)', () => {
   })
 
   beforeEach(() => {
-    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+    useConsoleStore.setState({
+      activeSeat: 'p1',
+      mapLive: true,
+      pendingConfirm: null,
+      open: false,
+      notices: [],
+    })
     useLiveToastStore.setState({ toasts: [] })
     setLiveSession(null)
   })
 
-  it('submits the picker\'s command DIRECTLY — it must not loop back into the picker', async () => {
+  it("submits the picker's command DIRECTLY — it must not loop back into the picker", async () => {
     const { session, submit } = recordingSession({ ok: true } as SubmitResult)
     setLiveSession(session)
 
@@ -768,8 +796,6 @@ describe('submitRetreatFromPicker (Iter. 6, M4)', () => {
   })
 })
 
-// ⚠ CORRECTION (no console). A chosen editable command used to be handed to the console's
-// confirm mailbox; it is now submitted directly, carrying the server's canonical payment.
 describe('submitChosen submits a needsConfirm command (e.g. a chosen BuildUnit) directly', () => {
   beforeEach(() => {
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
@@ -777,7 +803,13 @@ describe('submitChosen submits a needsConfirm command (e.g. a chosen BuildUnit) 
   })
 
   it('calls session.submit and never touches consoleStore.pendingConfirm', async () => {
-    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })
+    const built = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 1,
+      payment: EMPTY_PAYMENT,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     submitChosen(built)
@@ -788,26 +820,24 @@ describe('submitChosen submits a needsConfirm command (e.g. a chosen BuildUnit) 
   })
 })
 
-// ── Iteration 4, item 5 (doc .../iteration4/04 §5.2) ─────────────────────────────────────────
-//
-// `submitBuildPlacement` is the one gesture in this file that RETURNS its outcome: the caller owns
-// the parking cart and must put the dragged item back on a rejection. It is also the one
+// ── item 5 ──
+// `submitBuildPlacement` is the one gesture in this file that RETURNS its outcome: the caller
+// owns the parking cart and must put the dragged item back on a rejection. It is also the one
 // deliberate deviation from `openConfirmFor` for an editable command — the payment was already
 // composed on the map, so it goes straight out with core's own `withPayment` substitution.
-//
-// [Live-defect fix, `live/buildPayment.ts`'s header] `submitBuildPlacement` now takes a `cost`
-// (the unit's printed cost) and composes the payment to match it EXACTLY, rather than sending
-// every staged worker verbatim — that surplus is what the server was rejecting with
-// `IncorrectResourcePayment` in real play. Most tests below pass a ZERO cost (`{crystal:0,gas:0}`)
-// when they aren't exercising the composition itself, since a zero cost is trivially "sufficient"
-// regardless of what's staged and composes an empty wire either way — this keeps every
-// candidate-matching/error-path test focused on what it actually checks.
 
-const AREA_CARD: ResourceCardId = { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }
+const AREA_CARD: ResourceCardId = {
+  '@kind': 'AreaResourceCardId',
+  planet: 'tarsonis',
+  areaIndex: 0,
+}
 const ZERO_COST: ResourceCost = { crystal: 0, gas: 0 }
 
 function indexWithCard(): ProjectionIndex {
-  return { ...index(), resourceCardIdByUiId: new Map<string, ResourceCardId>([['res-tarsonis-1', AREA_CARD]]) }
+  return {
+    ...index(),
+    resourceCardIdByUiId: new Map<string, ResourceCardId>([['res-tarsonis-1', AREA_CARD]]),
+  }
 }
 
 /** A single crystal card at `res-tarsonis-1`, matching `indexWithCard()`'s wire mapping — seeded
@@ -856,7 +886,13 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([], 1, 'p1')
 
-    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 }, ZERO_COST)
+    const out = await submitBuildPlacement(
+      'marine',
+      'tarsonis',
+      1,
+      { 'res-tarsonis-1': 2 },
+      ZERO_COST,
+    )
 
     expect(out).toEqual({
       kind: 'error',
@@ -865,12 +901,7 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     expect(submit).not.toHaveBeenCalled()
   })
 
-  // [Iteration 4 follow-up bug fix] Unlike every OTHER early return in this function, this branch
-  // is now genuinely reachable in real play (a parked unit is always draggable, so
-  // `resolveBuildPlacementTarget` can resolve a target that turns out illegal at submit time — see
-  // `buildDrop.ts`). Before the fix, this branch returned its `SubmitOutcome` WITHOUT calling
-  // `reportOutcome`, so even a caller that DID reach it got zero feedback: no toast, no notice —
-  // the exact symptom reported live. This pins that the toast now actually fires.
+  // This pins that the toast now actually fires.
   it('REGRESSION: 0 candidates also PUSHES the toast + notice, not just the returned outcome', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
@@ -887,14 +918,29 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     expect(useConsoleStore.getState().notices.length).toBeGreaterThan(0)
   })
 
-  it('with no BuildFrame open there are no candidates at all — the frame gate is the matcher\'s', async () => {
+  it("with no BuildFrame open there are no candidates at all — the frame gate is the matcher's", async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     // A legal BuildUnit exists, but the top frame is not a BuildFrame on this planet.
-    useLiveStore.getState().setProjection({ state: { flow: { stack: [] } } } as unknown as WirePlayerView, indexWithCard())
     useLiveStore
       .getState()
-      .setLegal([cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })], 1, 'p1')
+      .setProjection(
+        { state: { flow: { stack: [] } } } as unknown as WirePlayerView,
+        indexWithCard(),
+      )
+    useLiveStore.getState().setLegal(
+      [
+        cmd({
+          '@type': 'BuildUnit',
+          player: 'p1',
+          unit: 'marine',
+          areaIndex: 1,
+          payment: EMPTY_PAYMENT,
+        }),
+      ],
+      1,
+      'p1',
+    )
 
     const out = await submitBuildPlacement('marine', 'tarsonis', 1, {}, ZERO_COST)
 
@@ -902,7 +948,7 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     expect(submit).not.toHaveBeenCalled()
   })
 
-  // ── the reported bug: staged EXCEEDS the printed cost ────────────────────────────────────────
+  // ── the reported bug: staged EXCEEDS the printed cost ──
   it('1 candidate, staged EXCEEDS cost → sends ONLY the cost, never the whole staged set', async () => {
     const offered = cmd({
       '@type': 'BuildUnit',
@@ -917,47 +963,84 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
-    // 5 staged, but the unit only costs 2 — this is exactly the live-reported defect.
-    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 5 }, {
-      crystal: 2,
-      gas: 0,
-    })
+    const out = await submitBuildPlacement(
+      'marine',
+      'tarsonis',
+      1,
+      { 'res-tarsonis-1': 5 },
+      {
+        crystal: 2,
+        gas: 0,
+      },
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...offered,
+      payment: paymentOf([{ key: AREA_CARD, value: 2 }]),
+    })
     // The deliberate deviation: this gesture does NOT open the console's payment editor.
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 
   it('1 candidate, staged EXACTLY equals cost → the whole staged amount is sent', async () => {
-    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [] })
+    const offered = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 1,
+      payment: EMPTY_PAYMENT,
+      destroys: [],
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
-    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 }, {
-      crystal: 2,
-      gas: 0,
-    })
+    const out = await submitBuildPlacement(
+      'marine',
+      'tarsonis',
+      1,
+      { 'res-tarsonis-1': 2 },
+      {
+        crystal: 2,
+        gas: 0,
+      },
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...offered,
+      payment: paymentOf([{ key: AREA_CARD, value: 2 }]),
+    })
   })
 
-  // ── staged insufficient for cost: reported, never a short payment ──────────────────────────
+  // ── staged insufficient for cost: reported, never a short payment ──
   it('staged INSUFFICIENT for cost → errors + toasts WITHOUT submitting (no fabricated short payment)', async () => {
-    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [] })
+    const offered = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 1,
+      payment: EMPTY_PAYMENT,
+      destroys: [],
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
-    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 1 }, {
-      crystal: 3,
-      gas: 0,
-    })
+    const out = await submitBuildPlacement(
+      'marine',
+      'tarsonis',
+      1,
+      { 'res-tarsonis-1': 1 },
+      {
+        crystal: 3,
+        gas: 0,
+      },
+    )
 
     expect(out.kind).toBe('error')
     expect(submit).not.toHaveBeenCalled()
@@ -966,17 +1049,32 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
   })
 
   it('a rejection is RETURNED to the caller and also toasted', async () => {
-    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })
-    const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'BLD-BG-010' } as unknown as Rejection
+    const offered = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 1,
+      payment: EMPTY_PAYMENT,
+    })
+    const rejection = {
+      '@kind': 'IncorrectResourcePayment',
+      rule: 'BLD-BG-010',
+    } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
-    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 1 }, {
-      crystal: 1,
-      gas: 0,
-    })
+    const out = await submitBuildPlacement(
+      'marine',
+      'tarsonis',
+      1,
+      { 'res-tarsonis-1': 1 },
+      {
+        crystal: 1,
+        gas: 0,
+      },
+    )
 
     expect(out.kind).toBe('rejected')
     expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
@@ -984,7 +1082,13 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
   })
 
   it('an unmapped/empty staging against a zero cost still submits — an empty payment is legitimate', async () => {
-    const offered = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })
+    const offered = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 1,
+      payment: EMPTY_PAYMENT,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
@@ -999,8 +1103,22 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
   // ui-browser#136: the outcome waits for the chooser, so a dismissed chooser is what tells the
   // caller to roll back (an accepted pick is covered in `placementDrag.chooserBuild.test.ts`).
   it('>1 candidate → the chooser opens, nothing is submitted, and a dismissal tells the caller to roll back', async () => {
-    const a = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'archon', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [] })
-    const b = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'archon', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [1] })
+    const a = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'archon',
+      areaIndex: 1,
+      payment: EMPTY_PAYMENT,
+      destroys: [],
+    })
+    const b = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'archon',
+      areaIndex: 1,
+      payment: EMPTY_PAYMENT,
+      destroys: [1],
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
@@ -1016,15 +1134,30 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     expect(submit).not.toHaveBeenCalled()
   })
 
-  // ── SPO-BG-060 discount-pair selection (sc-boardgame/ui-browser#9) ─────────────────────────
-  //
+  // ── SPO-BG-060 discount-pair selection (sc-boardgame/ui-browser#9) ──
   // Once a special Build order's discount is unused, `legal` can carry BOTH a full-price
   // (`useSpecialDiscount:false`) and a discounted (`:true`) `BuildUnit` for the SAME unit+area.
-  // These pin `selectConstructionPayment`'s rule end-to-end through this submit path: no chooser,
-  // the correct candidate submitted, the correct (matching) payment attached.
+  // These pin `selectConstructionPayment`'s rule end-to-end through this submit path: no
+  // chooser, the correct candidate submitted, the correct (matching) payment attached.
 
-  const plainMarine = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: false })
-  const discountedMarine = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: true })
+  const plainMarine = cmd({
+    '@type': 'BuildUnit',
+    player: 'p1',
+    unit: 'marine',
+    areaIndex: 1,
+    payment: EMPTY_PAYMENT,
+    destroys: [],
+    useSpecialDiscount: false,
+  })
+  const discountedMarine = cmd({
+    '@type': 'BuildUnit',
+    player: 'p1',
+    unit: 'marine',
+    areaIndex: 1,
+    payment: EMPTY_PAYMENT,
+    destroys: [],
+    useSpecialDiscount: true,
+  })
 
   it('both variants legal, staged pays the FULL cost → submits the NON-discounted candidate, no chooser', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
@@ -1032,11 +1165,20 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([plainMarine, discountedMarine], 1, 'p1')
 
-    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
+    const out = await submitBuildPlacement(
+      'marine',
+      'tarsonis',
+      1,
+      { 'res-tarsonis-1': 2 },
+      { crystal: 2, gas: 0 },
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...plainMarine, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...plainMarine,
+      payment: paymentOf([{ key: AREA_CARD, value: 2 }]),
+    })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
@@ -1047,11 +1189,20 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     useLiveStore.getState().setLegal([plainMarine, discountedMarine], 1, 'p1')
 
     // cost is 2 crystal, only 1 staged — one short, exactly what the discount covers.
-    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 1 }, { crystal: 2, gas: 0 })
+    const out = await submitBuildPlacement(
+      'marine',
+      'tarsonis',
+      1,
+      { 'res-tarsonis-1': 1 },
+      { crystal: 2, gas: 0 },
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedMarine, payment: paymentOf([{ key: AREA_CARD, value: 1 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...discountedMarine,
+      payment: paymentOf([{ key: AREA_CARD, value: 1 }]),
+    })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
@@ -1061,18 +1212,42 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([discountedMarine], 1, 'p1')
 
-    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
+    const out = await submitBuildPlacement(
+      'marine',
+      'tarsonis',
+      1,
+      { 'res-tarsonis-1': 2 },
+      { crystal: 2, gas: 0 },
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedMarine, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...discountedMarine,
+      payment: paymentOf([{ key: AREA_CARD, value: 2 }]),
+    })
   })
 
-  // issue #9's OWN reported scenario: a 1-mineral unit (Marine), staged ZERO, made free by the
-  // discount. The engine's discounted payment here is a genuinely EMPTY wire array — a valid
-  // payment, not a missing/falsy field a client-side heuristic might mistake for "not ready".
+  // The engine's discounted payment here is a genuinely EMPTY wire array — a valid payment, not
+  // a missing/falsy field a client-side heuristic might mistake for "not ready".
   it('issue #9 regression: cost is 1 mineral, staged is ZERO → submits the DISCOUNTED candidate with an EMPTY payment, not blocked', async () => {
-    const oneMineralPlain = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: false })
-    const oneMineralDiscounted = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: true })
+    const oneMineralPlain = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 1,
+      payment: EMPTY_PAYMENT,
+      destroys: [],
+      useSpecialDiscount: false,
+    })
+    const oneMineralDiscounted = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 1,
+      payment: EMPTY_PAYMENT,
+      destroys: [],
+      useSpecialDiscount: true,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
@@ -1087,14 +1262,10 @@ describe('submitBuildPlacement (M4, staging → map)', () => {
   })
 })
 
-// ── Iteration 4 follow-up (doc 04 §8): submitBuildWorkersPlacement / submitBuildTransportPlacement
-//
+// ── submitBuildWorkersPlacement / submitBuildTransportPlacement ──
 // Both gestures reuse `submitBuildPlacement`'s composition/rollback discipline exactly — a
 // composed-exact-cost payment, `insufficient` short-circuits with a toast and no submit, a
-// rejection is returned AND toasted. Neither routes through `openConfirmFor` (same deliberate
-// deviation `submitBuildPlacement`'s header documents), and neither resolves a location itself —
-// that's `hud/build/placementDrag.ts`'s job (a DOM-rect check for workers, a route resolve for
-// transports).
+// rejection is returned AND toasted.
 
 describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () => {
   beforeEach(() => {
@@ -1126,7 +1297,13 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
   })
 
   it('1 candidate, staged EXACTLY equals cost → submits the offered BuildWorkers verbatim (count untouched)', async () => {
-    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: EMPTY_PAYMENT })
+    const offered = cmd({
+      '@type': 'BuildWorkers',
+      player: 'p1',
+      order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+      count: 1,
+      payment: EMPTY_PAYMENT,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
@@ -1135,23 +1312,41 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...offered,
+      payment: paymentOf([{ key: AREA_CARD, value: 2 }]),
+    })
     expect(useConsoleStore.getState().pendingConfirm).toBeNull() // no console confirm/editor
   })
 
   it('staged EXCEEDS cost → sends only the cost, never the whole staged set', async () => {
-    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: EMPTY_PAYMENT })
+    const offered = cmd({
+      '@type': 'BuildWorkers',
+      player: 'p1',
+      order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+      count: 1,
+      payment: EMPTY_PAYMENT,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     await submitBuildWorkersPlacement({ 'res-tarsonis-1': 5 }, { crystal: 2, gas: 0 })
 
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...offered,
+      payment: paymentOf([{ key: AREA_CARD, value: 2 }]),
+    })
   })
 
   it('staged INSUFFICIENT for cost → errors + toasts WITHOUT submitting', async () => {
-    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: EMPTY_PAYMENT })
+    const offered = cmd({
+      '@type': 'BuildWorkers',
+      player: 'p1',
+      order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+      count: 1,
+      payment: EMPTY_PAYMENT,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
@@ -1164,7 +1359,13 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
   })
 
   it('a rejection is RETURNED to the caller and also toasted', async () => {
-    const offered = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, count: 1, payment: EMPTY_PAYMENT })
+    const offered = cmd({
+      '@type': 'BuildWorkers',
+      player: 'p1',
+      order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+      count: 1,
+      payment: EMPTY_PAYMENT,
+    })
     const rejection = { '@kind': 'InsufficientWorkers', rule: 'BLD-BG-020' } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
@@ -1177,8 +1378,22 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
   })
 
   // ── SPO-BG-060 discount-pair selection (sc-boardgame/ui-browser#9) ─────────────────────────
-  const plainWorkers = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, count: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
-  const discountedWorkers = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, count: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: true })
+  const plainWorkers = cmd({
+    '@type': 'BuildWorkers',
+    player: 'p1',
+    order: { owner: 'p1', type: 'BUILD', special: true, index: 0 },
+    count: 1,
+    payment: EMPTY_PAYMENT,
+    useSpecialDiscount: false,
+  })
+  const discountedWorkers = cmd({
+    '@type': 'BuildWorkers',
+    player: 'p1',
+    order: { owner: 'p1', type: 'BUILD', special: true, index: 0 },
+    count: 1,
+    payment: EMPTY_PAYMENT,
+    useSpecialDiscount: true,
+  })
 
   it('both variants legal, staged pays the FULL cost → submits the NON-discounted candidate, no chooser', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
@@ -1188,7 +1403,10 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
     const out = await submitBuildWorkersPlacement({ 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...plainWorkers, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...plainWorkers,
+      payment: paymentOf([{ key: AREA_CARD, value: 2 }]),
+    })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
@@ -1200,14 +1418,30 @@ describe('submitBuildWorkersPlacement (Iteration 4 follow-up, doc 04 §8)', () =
     const out = await submitBuildWorkersPlacement({ 'res-tarsonis-1': 1 }, { crystal: 2, gas: 0 })
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedWorkers, payment: paymentOf([{ key: AREA_CARD, value: 1 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...discountedWorkers,
+      payment: paymentOf([{ key: AREA_CARD, value: 1 }]),
+    })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
-  // issue #9's OWN reported scenario: a 1-mineral build, staged ZERO, made free by the discount.
   it('issue #9 regression: cost is 1 mineral, staged is ZERO → submits the DISCOUNTED candidate with an EMPTY payment, not blocked', async () => {
-    const oneMineralPlain = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, count: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
-    const oneMineralDiscounted = cmd({ '@type': 'BuildWorkers', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, count: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: true })
+    const oneMineralPlain = cmd({
+      '@type': 'BuildWorkers',
+      player: 'p1',
+      order: { owner: 'p1', type: 'BUILD', special: true, index: 0 },
+      count: 1,
+      payment: EMPTY_PAYMENT,
+      useSpecialDiscount: false,
+    })
+    const oneMineralDiscounted = cmd({
+      '@type': 'BuildWorkers',
+      player: 'p1',
+      order: { owner: 'p1', type: 'BUILD', special: true, index: 0 },
+      count: 1,
+      payment: EMPTY_PAYMENT,
+      useSpecialDiscount: true,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([oneMineralPlain, oneMineralDiscounted], 1, 'p1')
@@ -1255,8 +1489,14 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
 
   // sc-boardgame/ui-browser#28: "On a z-axis, I can only place the transport on one of the ends,
   // the other one gives an unknown route error."
-  it('a drop on a z-axis route\'s MINOR end submits the BuildTransport for that route', async () => {
-    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 3, payment: EMPTY_PAYMENT })
+  it("a drop on a z-axis route's MINOR end submits the BuildTransport for that route", async () => {
+    const offered = cmd({
+      '@type': 'BuildTransport',
+      player: 'p1',
+      order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+      route: 3,
+      payment: EMPTY_PAYMENT,
+    })
     useLiveStore.getState().setProjection({} as unknown as WirePlayerView, {
       ...indexWithCard(),
       routeIdByUiRoute: new Map([
@@ -1280,7 +1520,11 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
     setLiveSession(session)
     useLiveStore.getState().setLegal([], 1, 'p1')
 
-    const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 2 }, ZERO_COST)
+    const out = await submitBuildTransportPlacement(
+      'route-tarsonis-braken',
+      { 'res-tarsonis-1': 2 },
+      ZERO_COST,
+    )
 
     expect(out.kind).toBe('error')
     expect(submit).not.toHaveBeenCalled()
@@ -1288,7 +1532,13 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
   })
 
   it('a BuildTransport legal on a DIFFERENT route is not a candidate', async () => {
-    const otherRoute = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 11, payment: EMPTY_PAYMENT })
+    const otherRoute = cmd({
+      '@type': 'BuildTransport',
+      player: 'p1',
+      order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+      route: 11,
+      payment: EMPTY_PAYMENT,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([otherRoute], 1, 'p1')
@@ -1300,43 +1550,79 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
   })
 
   it('1 candidate, staged EXACTLY equals cost → submits the offered BuildTransport verbatim (route untouched)', async () => {
-    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: EMPTY_PAYMENT })
+    const offered = cmd({
+      '@type': 'BuildTransport',
+      player: 'p1',
+      order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+      route: 10,
+      payment: EMPTY_PAYMENT,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
-    const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 3 }, {
-      crystal: 3,
-      gas: 0,
-    })
+    const out = await submitBuildTransportPlacement(
+      'route-tarsonis-braken',
+      { 'res-tarsonis-1': 3 },
+      {
+        crystal: 3,
+        gas: 0,
+      },
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 3 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 3 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...offered,
+      payment: paymentOf([{ key: AREA_CARD, value: 3 }]),
+    })
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 
   it('staged EXCEEDS cost → sends only the cost', async () => {
-    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: EMPTY_PAYMENT })
+    const offered = cmd({
+      '@type': 'BuildTransport',
+      player: 'p1',
+      order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+      route: 10,
+      payment: EMPTY_PAYMENT,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
-    await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 9 }, { crystal: 3, gas: 0 })
+    await submitBuildTransportPlacement(
+      'route-tarsonis-braken',
+      { 'res-tarsonis-1': 9 },
+      { crystal: 3, gas: 0 },
+    )
 
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 3 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...offered,
+      payment: paymentOf([{ key: AREA_CARD, value: 3 }]),
+    })
   })
 
   it('staged INSUFFICIENT for cost → errors + toasts WITHOUT submitting', async () => {
-    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: EMPTY_PAYMENT })
+    const offered = cmd({
+      '@type': 'BuildTransport',
+      player: 'p1',
+      order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+      route: 10,
+      payment: EMPTY_PAYMENT,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
-    const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 1 }, {
-      crystal: 4,
-      gas: 0,
-    })
+    const out = await submitBuildTransportPlacement(
+      'route-tarsonis-braken',
+      { 'res-tarsonis-1': 1 },
+      {
+        crystal: 4,
+        gas: 0,
+      },
+    )
 
     expect(out.kind).toBe('error')
     expect(submit).not.toHaveBeenCalled()
@@ -1344,34 +1630,68 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
   })
 
   it('a rejection is RETURNED to the caller and also toasted', async () => {
-    const offered = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 }, route: 10, payment: EMPTY_PAYMENT })
-    const rejection = { '@kind': 'TransportAlreadyOnRoute', rule: 'BLD-BG-030' } as unknown as Rejection
+    const offered = cmd({
+      '@type': 'BuildTransport',
+      player: 'p1',
+      order: { owner: 'p1', type: 'BUILD', special: false, index: 0 },
+      route: 10,
+      payment: EMPTY_PAYMENT,
+    })
+    const rejection = {
+      '@kind': 'TransportAlreadyOnRoute',
+      rule: 'BLD-BG-030',
+    } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
-    const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 1 }, {
-      crystal: 1,
-      gas: 0,
-    })
+    const out = await submitBuildTransportPlacement(
+      'route-tarsonis-braken',
+      { 'res-tarsonis-1': 1 },
+      {
+        crystal: 1,
+        gas: 0,
+      },
+    )
 
     expect(out.kind).toBe('rejected')
     expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
   })
 
   // ── SPO-BG-060 discount-pair selection (sc-boardgame/ui-browser#9) ─────────────────────────
-  const plainTransport = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, route: 10, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
-  const discountedTransport = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, route: 10, payment: EMPTY_PAYMENT, useSpecialDiscount: true })
+  const plainTransport = cmd({
+    '@type': 'BuildTransport',
+    player: 'p1',
+    order: { owner: 'p1', type: 'BUILD', special: true, index: 0 },
+    route: 10,
+    payment: EMPTY_PAYMENT,
+    useSpecialDiscount: false,
+  })
+  const discountedTransport = cmd({
+    '@type': 'BuildTransport',
+    player: 'p1',
+    order: { owner: 'p1', type: 'BUILD', special: true, index: 0 },
+    route: 10,
+    payment: EMPTY_PAYMENT,
+    useSpecialDiscount: true,
+  })
 
   it('both variants legal, staged pays the FULL cost → submits the NON-discounted candidate, no chooser', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([plainTransport, discountedTransport], 1, 'p1')
 
-    const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 3 }, { crystal: 3, gas: 0 })
+    const out = await submitBuildTransportPlacement(
+      'route-tarsonis-braken',
+      { 'res-tarsonis-1': 3 },
+      { crystal: 3, gas: 0 },
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 3 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...plainTransport, payment: paymentOf([{ key: AREA_CARD, value: 3 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...plainTransport,
+      payment: paymentOf([{ key: AREA_CARD, value: 3 }]),
+    })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
@@ -1380,22 +1700,46 @@ describe('submitBuildTransportPlacement (Iteration 4 follow-up, doc 04 §8)', ()
     setLiveSession(session)
     useLiveStore.getState().setLegal([plainTransport, discountedTransport], 1, 'p1')
 
-    const out = await submitBuildTransportPlacement('route-tarsonis-braken', { 'res-tarsonis-1': 2 }, { crystal: 3, gas: 0 })
+    const out = await submitBuildTransportPlacement(
+      'route-tarsonis-braken',
+      { 'res-tarsonis-1': 2 },
+      { crystal: 3, gas: 0 },
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedTransport, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...discountedTransport,
+      payment: paymentOf([{ key: AREA_CARD, value: 2 }]),
+    })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
-  // issue #9's OWN reported scenario: a 1-mineral build, staged ZERO, made free by the discount.
   it('issue #9 regression: cost is 1 mineral, staged is ZERO → submits the DISCOUNTED candidate with an EMPTY payment, not blocked', async () => {
-    const oneMineralPlain = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, route: 10, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
-    const oneMineralDiscounted = cmd({ '@type': 'BuildTransport', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: true, index: 0 }, route: 10, payment: EMPTY_PAYMENT, useSpecialDiscount: true })
+    const oneMineralPlain = cmd({
+      '@type': 'BuildTransport',
+      player: 'p1',
+      order: { owner: 'p1', type: 'BUILD', special: true, index: 0 },
+      route: 10,
+      payment: EMPTY_PAYMENT,
+      useSpecialDiscount: false,
+    })
+    const oneMineralDiscounted = cmd({
+      '@type': 'BuildTransport',
+      player: 'p1',
+      order: { owner: 'p1', type: 'BUILD', special: true, index: 0 },
+      route: 10,
+      payment: EMPTY_PAYMENT,
+      useSpecialDiscount: true,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([oneMineralPlain, oneMineralDiscounted], 1, 'p1')
 
-    const out = await submitBuildTransportPlacement('route-tarsonis-braken', {}, { crystal: 1, gas: 0 })
+    const out = await submitBuildTransportPlacement(
+      'route-tarsonis-braken',
+      {},
+      { crystal: 1, gas: 0 },
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: {} })
     expect(submit).toHaveBeenCalledTimes(1)
@@ -1412,7 +1756,6 @@ function flushMicrotasks(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-// ── Iteration 5, doc 09 §2: the Build overlay's Next-step button ─────────────────────────────
 describe('submitPassBuildStep', () => {
   const order = { owner: 'p1', type: 'BUILD' as const, special: false, index: 0 }
 
@@ -1469,8 +1812,7 @@ describe('submitPassBuildStep', () => {
   })
 })
 
-// ── Iteration 5, Stream 8 part C (doc 09 §3/§5/§6/§7): Buildings/Modules & Base placement ──────
-//
+// ── Stream 8 part C: Buildings/Modules & Base placement ──
 // Both gestures reuse `submitBuildWorkersPlacement`'s composition/rollback discipline exactly
 // (composed-exact-cost payment, `insufficient` short-circuits, a rejection is returned AND
 // toasted) and neither routes through `openConfirmFor` — same deliberate deviation.
@@ -1535,7 +1877,10 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...offered,
+      payment: paymentOf([{ key: AREA_CARD, value: 2 }]),
+    })
     expect(useConsoleStore.getState().pendingConfirm).toBeNull() // the deliberate deviation
   })
 
@@ -1594,7 +1939,10 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
       payment: EMPTY_PAYMENT,
       useSpecialDiscount: false,
     })
-    const rejection = { '@kind': 'BuildingAlreadyPurchasedThisOrder', rule: 'BLD-BG-010' } as unknown as Rejection
+    const rejection = {
+      '@kind': 'BuildingAlreadyPurchasedThisOrder',
+      rule: 'BLD-BG-010',
+    } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
@@ -1639,7 +1987,10 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
     )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...plainPurchase, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...plainPurchase,
+      payment: paymentOf([{ key: AREA_CARD, value: 2 }]),
+    })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
@@ -1655,11 +2006,13 @@ describe('submitPurchaseBuildingOrModulePlacement (doc 09 §3/§5/§6/§7)', () 
     )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedPurchase, payment: paymentOf([{ key: AREA_CARD, value: 1 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...discountedPurchase,
+      payment: paymentOf([{ key: AREA_CARD, value: 1 }]),
+    })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
-  // issue #9's OWN reported scenario: a 1-mineral purchase, staged ZERO, made free by the discount.
   it('issue #9 regression: cost is 1 mineral, staged is ZERO → submits the DISCOUNTED candidate with an EMPTY payment, not blocked', async () => {
     const oneMineralPlain = cmd({
       '@type': 'PurchaseBuildingOrModule',
@@ -1738,10 +2091,18 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
-    const out = await submitBuildBasePlacement('tarsonis', 1, { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
+    const out = await submitBuildBasePlacement(
+      'tarsonis',
+      1,
+      { 'res-tarsonis-1': 2 },
+      { crystal: 2, gas: 0 },
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...offered,
+      payment: paymentOf([{ key: AREA_CARD, value: 2 }]),
+    })
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 
@@ -1754,21 +2115,43 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
       payment: EMPTY_PAYMENT,
       useSpecialDiscount: false,
     })
-    const rejection = { '@kind': 'NoFriendlyUnitInArea', rule: 'STP-BG-010' } as unknown as Rejection
+    const rejection = {
+      '@kind': 'NoFriendlyUnitInArea',
+      rule: 'STP-BG-010',
+    } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
-    const out = await submitBuildBasePlacement('tarsonis', 1, { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
+    const out = await submitBuildBasePlacement(
+      'tarsonis',
+      1,
+      { 'res-tarsonis-1': 2 },
+      { crystal: 2, gas: 0 },
+    )
 
     expect(out.kind).toBe('rejected')
     expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
   })
 
   // ── SPO-BG-060 discount-pair selection (sc-boardgame/ui-browser#9) ─────────────────────────
-  const plainBase = cmd({ '@type': 'BuildBase', player: 'p1', order: buildOrder, areaIndex: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
-  const discountedBase = cmd({ '@type': 'BuildBase', player: 'p1', order: buildOrder, areaIndex: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: true })
+  const plainBase = cmd({
+    '@type': 'BuildBase',
+    player: 'p1',
+    order: buildOrder,
+    areaIndex: 1,
+    payment: EMPTY_PAYMENT,
+    useSpecialDiscount: false,
+  })
+  const discountedBase = cmd({
+    '@type': 'BuildBase',
+    player: 'p1',
+    order: buildOrder,
+    areaIndex: 1,
+    payment: EMPTY_PAYMENT,
+    useSpecialDiscount: true,
+  })
 
   it('both variants legal, staged pays the FULL cost → submits the NON-discounted candidate, no chooser', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
@@ -1776,10 +2159,18 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([plainBase, discountedBase], 1, 'p1')
 
-    const out = await submitBuildBasePlacement('tarsonis', 1, { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
+    const out = await submitBuildBasePlacement(
+      'tarsonis',
+      1,
+      { 'res-tarsonis-1': 2 },
+      { crystal: 2, gas: 0 },
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...plainBase, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...plainBase,
+      payment: paymentOf([{ key: AREA_CARD, value: 2 }]),
+    })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
@@ -1789,17 +2180,38 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([plainBase, discountedBase], 1, 'p1')
 
-    const out = await submitBuildBasePlacement('tarsonis', 1, { 'res-tarsonis-1': 1 }, { crystal: 2, gas: 0 })
+    const out = await submitBuildBasePlacement(
+      'tarsonis',
+      1,
+      { 'res-tarsonis-1': 1 },
+      { crystal: 2, gas: 0 },
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
-    expect(submit.mock.calls[0]![0]).toEqual({ ...discountedBase, payment: paymentOf([{ key: AREA_CARD, value: 1 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...discountedBase,
+      payment: paymentOf([{ key: AREA_CARD, value: 1 }]),
+    })
     expect(useChooserStore.getState().request).toBeNull()
   })
 
-  // issue #9's OWN reported scenario: a 1-mineral base, staged ZERO, made free by the discount.
   it('issue #9 regression: cost is 1 mineral, staged is ZERO → submits the DISCOUNTED candidate with an EMPTY payment, not blocked', async () => {
-    const oneMineralPlain = cmd({ '@type': 'BuildBase', player: 'p1', order: buildOrder, areaIndex: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: false })
-    const oneMineralDiscounted = cmd({ '@type': 'BuildBase', player: 'p1', order: buildOrder, areaIndex: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: true })
+    const oneMineralPlain = cmd({
+      '@type': 'BuildBase',
+      player: 'p1',
+      order: buildOrder,
+      areaIndex: 1,
+      payment: EMPTY_PAYMENT,
+      useSpecialDiscount: false,
+    })
+    const oneMineralDiscounted = cmd({
+      '@type': 'BuildBase',
+      player: 'p1',
+      order: buildOrder,
+      areaIndex: 1,
+      payment: EMPTY_PAYMENT,
+      useSpecialDiscount: true,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
@@ -1814,7 +2226,7 @@ describe('submitBuildBasePlacement (doc 09 §4/§5/§7)', () => {
   })
 })
 
-// ── B2 (doc .../iteration5/07), engine commit bf6039b: a per-planet click submits THAT planet's ──
+// ── B2, engine commit bf6039b: a per-planet click submits THAT planet's ──
 // own RevealOrder directly — no more "every revealable order across every planet" chooser.
 describe('handleOrderStackClick — per-planet RevealOrder (B2, bf6039b)', () => {
   beforeEach(() => {
@@ -1935,22 +2347,8 @@ describe('handleOrderStackClick — per-planet RevealOrder (B2, bf6039b)', () =>
   })
 })
 
-// ── Defect #6 (reported from real play): "after an order has been revealed, clicking it again ──
+// ── Defect #6: "after an order has been revealed, clicking it again ──
 // should show a dropdown modal with execute or take event card options."
-//
-// The wire data below is VERBATIM from a running server (schemaVersion 31, engine bf6039b),
-// captured immediately after a `RevealOrder` was accepted:
-//
-//   flow.stack head : {"@kind":"ExecutionFrame","current":"player2",
-//                      "revealed":{"owner":"player2","type":"MOBILIZE","special":false,"index":1}}
-//   orderStacks     : [{"key":"bhekar_ro","value":[…,{"owner":"player2"}]}]   ← token still there
-//   legal-commands  : ExecuteOrder + TakeEventCardOption, both naming that same OrderId
-//
-// Two facts this pins, both of which the affordance depends on and neither of which is obvious:
-//  1. the revealed order's token is NOT popped from `orderStacks` by the reveal, so
-//     `viewerOwnsTopOrder` still anchors the follow-up to the planet the player just clicked;
-//  2. `RevealOrder` is gone from `legal` once used, so `orderStackActionable` falls through its
-//     `reveal` branch to `follow` rather than re-submitting a reveal the engine would refuse.
 describe('handleOrderStackClick — the post-reveal follow-up chooser (defect #6)', () => {
   beforeEach(() => {
     useConsoleStore.setState({ activeSeat: 'player2', mapLive: true, pendingConfirm: null })
@@ -1967,12 +2365,24 @@ describe('handleOrderStackClick — the post-reveal follow-up chooser (defect #6
       orderStacks: [
         {
           key: 'bhekar_ro',
-          value: [{ owner: 'player1' }, { owner: 'player2' }, { owner: 'player1' }, { owner: 'player2' }],
+          value: [
+            { owner: 'player1' },
+            { owner: 'player2' },
+            { owner: 'player1' },
+            { owner: 'player2' },
+          ],
         },
       ],
       state: {
         flow: {
-          stack: [{ '@kind': 'ExecutionFrame', current: 'player2', revealed: REVEALED_ORDER, ...BASE_RULESET_EXECUTION }],
+          stack: [
+            {
+              '@kind': 'ExecutionFrame',
+              current: 'player2',
+              revealed: REVEALED_ORDER,
+              ...BASE_RULESET_EXECUTION,
+            },
+          ],
         },
       },
     } as unknown as WirePlayerView
@@ -2060,10 +2470,14 @@ describe('handleOrderStackClick — the post-reveal follow-up chooser (defect #6
     const view = postRevealView() as unknown as {
       state: { flow: { stack: Record<string, unknown>[] } }
     }
-    // A MobilizeFrame now sits above the ExecutionFrame — the follow-up moment has passed.
     view.state.flow.stack = [
       { '@kind': 'MobilizeFrame', order: REVEALED_ORDER, planet: 'bhekar_ro', recallUsed: false },
-      { '@kind': 'ExecutionFrame', current: 'player2', revealed: REVEALED_ORDER, ...BASE_RULESET_EXECUTION },
+      {
+        '@kind': 'ExecutionFrame',
+        current: 'player2',
+        revealed: REVEALED_ORDER,
+        ...BASE_RULESET_EXECUTION,
+      },
     ]
     useLiveStore.getState().setProjection(view as unknown as WirePlayerView, index())
     useLiveStore.getState().setLegal([EXECUTE, TAKE_EVENT_CARD], 1, 'player2')
@@ -2072,8 +2486,6 @@ describe('handleOrderStackClick — the post-reveal follow-up chooser (defect #6
   })
 
   it('a still-legal RevealOrder for the SAME planet wins over the follow-up branch', () => {
-    // Ordering guard: the reveal branch is checked first on purpose (a planet with an un-revealed
-    // top token must still reveal, even while some other order is mid-follow-up).
     const revealHere = cmd({ '@type': 'RevealOrder', player: 'player2', planet: 'bhekar_ro' })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
@@ -2086,19 +2498,11 @@ describe('handleOrderStackClick — the post-reveal follow-up chooser (defect #6
   })
 })
 
-// ─────────────────────────────────────────────────────────────────────────────
 // liveLabelCtx — the chooser popover's LabelCtx must carry `view`
 //
-// Live defect (label-verification, iteration 5): the console-core fix (sc-console commit
-// `1f6c0ae`) makes `labelCommand` print a unit's CURRENT area — `Zergling #1 a1` — by reading
-// `ctx.view.state.units`, never the command's own `destAreaIndex` (that's where the unit is
-// GOING, not where it is). But `liveLabelCtx()` here built its `LabelCtx` from `catalog` +
-// `routes` only — `wireView` sat right there in `useLiveStore` and was never threaded through as
-// `view`, so the fix was silently inert for every `CommandChooser` popover row: the area suffix
-// the user asked for never actually rendered in the browser, no matter how correct sc-console's
-// own fix was. Verified end-to-end against a real server before this test was written — see
-// docs/agents/tasks/iteration5/label-verification.md.
-// ─────────────────────────────────────────────────────────────────────────────
+// Live defect: the console-core fix (sc-console commit `1f6c0ae`) makes `labelCommand` print a
+// unit's CURRENT area — `Zergling #1 a1` — by reading `ctx.view.state.units`, never the
+// command's own `destAreaIndex` (that's where the unit is GOING, not where it is).
 describe('liveLabelCtx threads the live view through — unit labels get their `a<N>` area suffix', () => {
   beforeEach(() => {
     useConsoleStore.setState({ activeSeat: 'player1', mapLive: true })
@@ -2116,7 +2520,6 @@ describe('liveLabelCtx threads the live view through — unit labels get their `
             value: {
               id: u('zerg_hydralisk', 1),
               controller: 'player1',
-              // engine BW3.1 (D11): position is the sealed `UnitLocation`, not two flat fields.
               location: { '@kind': 'InArea', planet: 'braken', areaIndex: 0 },
             },
           },
@@ -2151,7 +2554,12 @@ describe('liveLabelCtx threads the live view through — unit labels get their `
 
     // hydralisk #1 stands in area 0 right now; this MoveUnit is sending it to area 2. The label
     // must say `a0` (current), never `a2` (destination) and never omit the suffix entirely.
-    const move = cmd({ '@type': 'MoveUnit', player: 'player1', unit: u('zerg_hydralisk', 1), destAreaIndex: 2 })
+    const move = cmd({
+      '@type': 'MoveUnit',
+      player: 'player1',
+      unit: u('zerg_hydralisk', 1),
+      destAreaIndex: 2,
+    })
     const label = labelCommand(move, ctx)
     expect(label).toContain('a0')
     expect(label).not.toContain('a2')
@@ -2169,8 +2577,7 @@ describe('liveLabelCtx threads the live view through — unit labels get their `
   })
 })
 
-// ── Iteration 6, Stream E (doc 07 §7): the Commands area's shared submit path ─────────────────
-//
+// ── the Commands area's shared submit path ──
 // `CommandsArea.tsx`'s buttons call `submitAndReport` directly (now exported for exactly that
 // caller — every other caller lives inside this module already). These pin the "submit-exactly-
 // once, verbatim" contract the doc's interaction section requires, mirroring
@@ -2198,9 +2605,14 @@ describe('submitAndReport (exported for live/hud/CommandsArea.tsx, doc 07 §7)',
     expect(submit.mock.calls[0]![0]).toBe(offered) // same object identity — never reconstructed
   })
 
-  // ⚠ CORRECTION (no console). This used to route editable commands to the console's mailbox.
   it('an editable-aspect command (e.g. BuildUnit) is submitted directly, exactly once — never the console', async () => {
-    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })
+    const built = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 1,
+      payment: EMPTY_PAYMENT,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
 
@@ -2233,17 +2645,11 @@ describe('submitAndReport (exported for live/hud/CommandsArea.tsx, doc 07 §7)',
   })
 })
 
-// ── Iteration 6, M11 (doc 07 §4(b), README §5 decision 4), NARROWED by the iteration6
-//    integration fix (two-surfaces defect — see this function's own doc comment and
-//    commandsArea.ts's header CORRECTION): the Strategy-family bend's own submit path — exported
-//    for `live/hud/CommandsArea.tsx`'s `StrategyCardSetRow`. Unlike `submitAndReport`, this must
-//    NEVER touch `consoleStore.pendingConfirm`/`open`, even though `UseSpecializedStrategy` carries
-//    an `editable` aspect — that is the whole point of the bend (doc 07 §1, README §5 decision 5:
-//    no gesture in this iteration may open the console panel). `UseIndustrialStrategy` used to be
-//    accepted here too (M11); it moved to the overlay's Strategy page
-//    (`submitUseIndustrialStrategyPayment`, tested below) and this function now REJECTS it — see
-//    the dedicated test for that rejection, deliberately changed from the old "submits it verbatim"
-//    expectation.
+// ── NARROWED by the iteration6 ──
+// integration fix: the Strategy-family bend's own submit path — exported for
+// `live/hud/CommandsArea.tsx`'s `StrategyCardSetRow`. Unlike `submitAndReport`, this must NEVER
+// touch `consoleStore.pendingConfirm`/`open`, even though `UseSpecializedStrategy` carries an
+// `editable` aspect — that is the whole point of the bend.
 describe('submitStrategyChoice (M11, doc 07 §4(b), narrowed by the integration fix) — the Strategy-family console-bypass', () => {
   beforeEach(() => {
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
@@ -2253,7 +2659,12 @@ describe('submitStrategyChoice (M11, doc 07 §4(b), narrowed by the integration 
   })
 
   it('submits a narrowed UseSpecializedStrategy (post-menu withCards) verbatim, exactly once, WITHOUT touching the confirm mailbox', async () => {
-    const offered = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [1] })
+    const offered = cmd({
+      '@type': 'UseSpecializedStrategy',
+      player: 'p1',
+      card: 'ec-2',
+      cards: [1],
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
 
@@ -2265,8 +2676,13 @@ describe('submitStrategyChoice (M11, doc 07 §4(b), narrowed by the integration 
     expect(useConsoleStore.getState().open).toBe(false)
   })
 
-  it('a rejection surfaces through the usual LiveToasts path, same as submitAndReport\'s direct branch', async () => {
-    const offered = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [1] })
+  it("a rejection surfaces through the usual LiveToasts path, same as submitAndReport's direct branch", async () => {
+    const offered = cmd({
+      '@type': 'UseSpecializedStrategy',
+      player: 'p1',
+      card: 'ec-2',
+      cards: [1],
+    })
     const rejection = { '@kind': 'InvalidCardSet', rule: 'RGP-BG-020' } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
@@ -2279,43 +2695,47 @@ describe('submitStrategyChoice (M11, doc 07 §4(b), narrowed by the integration 
   })
 
   it('is a no-op (no throw, no submit) when there is no session at all', async () => {
-    const offered = cmd({ '@type': 'UseSpecializedStrategy', player: 'p1', card: 'ec-2', cards: [1] })
+    const offered = cmd({
+      '@type': 'UseSpecializedStrategy',
+      player: 'p1',
+      card: 'ec-2',
+      cards: [1],
+    })
     await expect(submitStrategyChoice(offered)).resolves.toBeUndefined()
   })
 
-  // [integration fix] Deliberately changed from the M11 version of this test, which named
-  // `UseIndustrialStrategy` as one of TWO accepted exceptions and asserted it submitted verbatim
-  // (see the first `it` above, before this edit). `UseIndustrialStrategy` now belongs to the
-  // overlay's Strategy page (`submitUseIndustrialStrategyPayment`) — offering it a second submit
-  // path here was exactly the two-independent-paths half of the defect this fix closes. This
-  // function must now REJECT it just like any other non-`UseSpecializedStrategy` type.
+  // This function must now REJECT it just like any other non-`UseSpecializedStrategy` type.
   it('throws for UseIndustrialStrategy — it moved to the overlay Strategy page (integration fix)', async () => {
-    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 'ec-1', payment: EMPTY_PAYMENT })
+    const offered = cmd({
+      '@type': 'UseIndustrialStrategy',
+      player: 'p1',
+      card: 'ec-1',
+      payment: EMPTY_PAYMENT,
+    })
     await expect(submitStrategyChoice(offered)).rejects.toThrow(/UseIndustrialStrategy/)
   })
 
-  // Deliberately narrow (doc 07 §4(b) bends the rule for the Strategy family ONLY, and now for
-  // UseSpecializedStrategy alone within that family): this must refuse any other command type, so
-  // a future caller can't casually reuse it to bypass the console confirm flow for an unrelated
-  // editable command — DiscardCombatCards above all, which README §5 decision 4 names explicitly
-  // as the one that stays out.
   it('throws for any command type outside the one named Strategy-bend exception', async () => {
     const discard = cmd({ '@type': 'DiscardCombatCards', player: 'p1', cards: [1] })
     await expect(submitStrategyChoice(discard)).rejects.toThrow(/DiscardCombatCards/)
 
-    const built = cmd({ '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 1, payment: EMPTY_PAYMENT })
+    const built = cmd({
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 1,
+      payment: EMPTY_PAYMENT,
+    })
     await expect(submitStrategyChoice(built)).rejects.toThrow(/BuildUnit/)
   })
 })
 
-// ── Iteration 6, Stream I-a (doc `.../iteration6/11-strategy-payment.md` §2–§4/§6): Industrial
-//    Strategy payment ──────────────────────────────────────────────────────────────────────────
-//
+// ── Stream I-a: Industrial Strategy payment ──
 // Same composition/rollback discipline as `submitBuildWorkersPlacement` (composed-EXACT-cost
 // payment, `insufficient` short-circuits with a toast and no submit, a rejection is returned AND
-// toasted) but with NO `selectConstructionPayment` discount-pair resolution — Industrial Strategy
-// never carries a `useSpecialDiscount` pair (doc 11 §2, point 2), and at most one candidate is
-// ever legal (point 1).
+// toasted) but with NO `selectConstructionPayment` discount-pair resolution — Industrial
+// Strategy never carries a `useSpecialDiscount` pair, and at most one candidate is ever legal
+// (point 1).
 
 describe('submitUseIndustrialStrategyPayment (Iteration 6, Stream I-a)', () => {
   beforeEach(() => {
@@ -2339,7 +2759,10 @@ describe('submitUseIndustrialStrategyPayment (Iteration 6, Stream I-a)', () => {
     setLiveSession(session)
     useLiveStore.getState().setLegal([], 1, 'p1')
 
-    const out = await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 2 }, { crystal: 1, gas: 1 })
+    const out = await submitUseIndustrialStrategyPayment(
+      { 'res-tarsonis-1': 2 },
+      { crystal: 1, gas: 1 },
+    )
 
     expect(out.kind).toBe('error')
     expect(submit).not.toHaveBeenCalled()
@@ -2347,39 +2770,66 @@ describe('submitUseIndustrialStrategyPayment (Iteration 6, Stream I-a)', () => {
   })
 
   it('1 candidate, staged EXACTLY equals cost -> submits the offered UseIndustrialStrategy with ONLY payment substituted', async () => {
-    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: EMPTY_PAYMENT })
+    const offered = cmd({
+      '@type': 'UseIndustrialStrategy',
+      player: 'p1',
+      card: 5,
+      payment: EMPTY_PAYMENT,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
-    const out = await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+    const out = await submitUseIndustrialStrategyPayment(
+      { 'res-tarsonis-1': 1 },
+      { crystal: 1, gas: 0 },
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 1 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...offered,
+      payment: paymentOf([{ key: AREA_CARD, value: 1 }]),
+    })
     // card + every other field is untouched — only `payment` was substituted.
     expect((submit.mock.calls[0]![0] as { card: number }).card).toBe(5)
     expect(useConsoleStore.getState().pendingConfirm).toBeNull() // no console confirm/editor, despite editable:['payment']
   })
 
   it('staged EXCEEDS cost -> sends only the printed cost, never the whole staged set (no discount, must match exactly)', async () => {
-    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: EMPTY_PAYMENT })
+    const offered = cmd({
+      '@type': 'UseIndustrialStrategy',
+      player: 'p1',
+      card: 5,
+      payment: EMPTY_PAYMENT,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
     await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 5 }, { crystal: 1, gas: 0 })
 
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 1 }]) })
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...offered,
+      payment: paymentOf([{ key: AREA_CARD, value: 1 }]),
+    })
   })
 
   it('staged INSUFFICIENT for cost -> errors + toasts WITHOUT submitting', async () => {
-    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: EMPTY_PAYMENT })
+    const offered = cmd({
+      '@type': 'UseIndustrialStrategy',
+      player: 'p1',
+      card: 5,
+      payment: EMPTY_PAYMENT,
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
-    const out = await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 0 }, { crystal: 1, gas: 0 })
+    const out = await submitUseIndustrialStrategyPayment(
+      { 'res-tarsonis-1': 0 },
+      { crystal: 1, gas: 0 },
+    )
 
     expect(out.kind).toBe('error')
     expect(submit).not.toHaveBeenCalled()
@@ -2387,13 +2837,24 @@ describe('submitUseIndustrialStrategyPayment (Iteration 6, Stream I-a)', () => {
   })
 
   it('a rejection is RETURNED to the caller and also toasted', async () => {
-    const offered = cmd({ '@type': 'UseIndustrialStrategy', player: 'p1', card: 5, payment: EMPTY_PAYMENT })
-    const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'SOME-RULE' } as unknown as Rejection
+    const offered = cmd({
+      '@type': 'UseIndustrialStrategy',
+      player: 'p1',
+      card: 5,
+      payment: EMPTY_PAYMENT,
+    })
+    const rejection = {
+      '@kind': 'IncorrectResourcePayment',
+      rule: 'SOME-RULE',
+    } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
-    const out = await submitUseIndustrialStrategyPayment({ 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+    const out = await submitUseIndustrialStrategyPayment(
+      { 'res-tarsonis-1': 1 },
+      { crystal: 1, gas: 0 },
+    )
 
     expect(out.kind).toBe('rejected')
     expect(useLiveToastStore.getState().toasts.length).toBeGreaterThan(0)
@@ -2452,18 +2913,27 @@ describe('submitDeclineStrategyChoice (Iteration 6, Stream I-a)', () => {
   })
 })
 
-
-// ── Iteration 6, Stream H2 (doc `.../iteration6/10-technology-purchase.md` §6/§7) ───────────────
-
 const researchOrder = { owner: 'p1', type: 'RESEARCH' as const, special: false, index: 0 }
 
 const offeredTech = (techName: string) =>
-  cmd({ '@type': 'PurchaseTechnology', player: 'p1', order: researchOrder, techName, payment: EMPTY_PAYMENT })
+  cmd({
+    '@type': 'PurchaseTechnology',
+    player: 'p1',
+    order: researchOrder,
+    techName,
+    payment: EMPTY_PAYMENT,
+  })
 
 describe('submitPurchaseTechnologyPlacement (doc 10 §6)', () => {
   beforeEach(() => {
     useChooserStore.getState().close()
-    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+    useConsoleStore.setState({
+      activeSeat: 'p1',
+      mapLive: true,
+      pendingConfirm: null,
+      open: false,
+      notices: [],
+    })
     useLiveStore.getState().clear()
     useLiveToastStore.setState({ toasts: [] })
     setLiveSession(null)
@@ -2498,13 +2968,20 @@ describe('submitPurchaseTechnologyPlacement (doc 10 §6)', () => {
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
-    const out = await submitPurchaseTechnologyPlacement('Stim Packs', { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
+    const out = await submitPurchaseTechnologyPlacement(
+      'Stim Packs',
+      { 'res-tarsonis-1': 2 },
+      { crystal: 2, gas: 0 },
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toEqual({ ...offered, payment: paymentOf([{ key: AREA_CARD, value: 2 }]) })
-    // The deliberate deviation (doc 10 §6): `PurchaseTechnology` HAS an editable payment aspect,
-    // yet this gesture never hands it to the console panel — the resource modal is its editor.
+    expect(submit.mock.calls[0]![0]).toEqual({
+      ...offered,
+      payment: paymentOf([{ key: AREA_CARD, value: 2 }]),
+    })
+    // The deliberate deviation: `PurchaseTechnology` HAS an editable payment aspect, yet this
+    // gesture never hands it to the console panel — the resource modal is its editor.
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 
@@ -2518,7 +2995,11 @@ describe('submitPurchaseTechnologyPlacement (doc 10 §6)', () => {
     setLiveSession(session)
     useLiveStore.getState().setLegal([offeredTech('Stim Packs')], 1, 'p1')
 
-    const out = await submitPurchaseTechnologyPlacement('Stim Packs', { 'res-tarsonis-1': 1 }, { crystal: 3, gas: 0 })
+    const out = await submitPurchaseTechnologyPlacement(
+      'Stim Packs',
+      { 'res-tarsonis-1': 1 },
+      { crystal: 3, gas: 0 },
+    )
 
     expect(out.kind).toBe('error')
     expect(submit).not.toHaveBeenCalled()
@@ -2527,7 +3008,10 @@ describe('submitPurchaseTechnologyPlacement (doc 10 §6)', () => {
   })
 
   it('a rejection is RETURNED to the caller (so the cart can roll the item back) and also toasted', async () => {
-    const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'RES-BG-020' } as unknown as Rejection
+    const rejection = {
+      '@kind': 'IncorrectResourcePayment',
+      rule: 'RES-BG-020',
+    } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
     useLiveStore.getState().setLegal([offeredTech('Stim Packs')], 1, 'p1')
@@ -2543,7 +3027,10 @@ describe('submitPurchaseTechnologyPlacement (doc 10 §6)', () => {
   it('>1 candidate for one name → the chooser, and nothing submitted', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
-    const otherOrder = cmd({ ...(offeredTech('Stim Packs') as object), order: { ...researchOrder, index: 1 } })
+    const otherOrder = cmd({
+      ...(offeredTech('Stim Packs') as object),
+      order: { ...researchOrder, index: 1 },
+    })
     useLiveStore.getState().setLegal([offeredTech('Stim Packs'), otherOrder], 1, 'p1')
 
     const out = await submitPurchaseTechnologyPlacement('Stim Packs', {}, ZERO_COST)
@@ -2624,22 +3111,38 @@ describe('submitPassResearchStep (doc 10 §7)', () => {
   })
 })
 
-// ── Iteration 6, Stream I-b: the CARD-FUNDED technology purchase (doc 11 §5) ────────────────────
+// ── Stream I-b: the CARD-FUNDED technology purchase ──
 
 /** One `PlayEventCard` offering to fund `techName`. `addOneToHand: false` — the branch a
  *  drag-out-of-Staging gesture names. */
-const fundedTech = (card: number, techName: string, payment: unknown[] = [], addOneToHand = false) =>
+const fundedTech = (
+  card: number,
+  techName: string,
+  payment: unknown[] = [],
+  addOneToHand = false,
+) =>
   cmd({
     '@type': 'PlayEventCard',
     player: 'p1',
     cards: [card],
-    resolutions: [{ key: card, value: { '@kind': 'PurchaseTechnologyChoice', techName, payment, addOneToHand } }],
+    resolutions: [
+      {
+        key: card,
+        value: { '@kind': 'PurchaseTechnologyChoice', techName, payment, addOneToHand },
+      },
+    ],
   })
 
 describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
   beforeEach(() => {
     useChooserStore.getState().close()
-    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+    useConsoleStore.setState({
+      activeSeat: 'p1',
+      mapLive: true,
+      pendingConfirm: null,
+      open: false,
+      notices: [],
+    })
     useLiveStore.getState().clear()
     useLiveToastStore.setState({ toasts: [] })
     setLiveSession(null)
@@ -2649,7 +3152,9 @@ describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
 
   it('errors without submitting when there is no session', async () => {
     useLiveStore.getState().setLegal([], 1, 'p1')
-    expect((await submitCardFundedTechnologyPurchase('Stim Packs', {}, ZERO_COST)).kind).toBe('error')
+    expect((await submitCardFundedTechnologyPurchase('Stim Packs', {}, ZERO_COST)).kind).toBe(
+      'error',
+    )
   })
 
   it('0 candidates → an honest toast, and NOTHING submitted', async () => {
@@ -2669,7 +3174,8 @@ describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
   /**
    * The submit shape, and the whole nesting difference from M13's: `PlayEventCard` has no
    * top-level `payment`, so the substitution reaches INSIDE the matched resolution entry. Every
-   * other field of the offered command — `cards`, `techName`, `addOneToHand` — survives verbatim.
+   * other field of the offered command — `cards`, `techName`, `addOneToHand` — survives
+   * verbatim.
    */
   it('submits the offered PlayEventCard with only the resolution payment substituted', async () => {
     const offered = fundedTech(7, 'Stim Packs', [{ key: AREA_CARD, value: 9 }])
@@ -2677,7 +3183,11 @@ describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
-    const out = await submitCardFundedTechnologyPurchase('Stim Packs', { 'res-tarsonis-1': 2 }, { crystal: 2, gas: 0 })
+    const out = await submitCardFundedTechnologyPurchase(
+      'Stim Packs',
+      { 'res-tarsonis-1': 2 },
+      { crystal: 2, gas: 0 },
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 2 } })
     expect(submit).toHaveBeenCalledTimes(1)
@@ -2699,37 +3209,41 @@ describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
     })
   })
 
-  /**
-   * README §5 decision 5, at its sharpest. `PlayEventCard` declares `editable:
-   * ['eventCardResolution']`, so the ordinary `submitAndReport` path would hand this to the
-   * console's `ResolutionEditor` — the very surface this milestone exists so the player no longer
-   * has to reach for.
-   */
+  /** README §5 decision 5, at its sharpest. */
   it('never routes through the console confirm/editor despite the editable resolution aspect', async () => {
     expect(commandTypeNeedsConfirm('PlayEventCard')).toBe(true)
     const { session } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     useLiveStore.getState().setLegal([fundedTech(7, 'Stim Packs')], 1, 'p1')
 
-    await submitCardFundedTechnologyPurchase('Stim Packs', { 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+    await submitCardFundedTechnologyPurchase(
+      'Stim Packs',
+      { 'res-tarsonis-1': 1 },
+      { crystal: 1, gas: 0 },
+    )
 
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 
   /**
-   * **The specific trap this milestone was warned about.** The offered payment may legitimately be
-   * one resource short of the printed cost (the discount is implicit and the server pre-fills it),
-   * so the price must be the one the CALLER captured at drag-start — never re-read off the offered
-   * command here. Proven by handing over a price that disagrees with the offered payment in both
-   * directions and watching the submitted payment follow the ARGUMENT every time.
+   * **The specific trap this milestone was warned about.** The offered payment may legitimately
+   * be one resource short of the printed cost (the discount is implicit and the server pre-fills
+   * it), so the price must be the one the CALLER captured at drag-start — never re-read off the
+   * offered command here.
    */
   it('pays the price passed IN, never a price re-read from the offered payment', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
     // The offer names 5 minerals; the caller captured 2. The submitted payment must be 2.
-    useLiveStore.getState().setLegal([fundedTech(7, 'Ghost', [{ key: AREA_CARD, value: 5 }])], 1, 'p1')
+    useLiveStore
+      .getState()
+      .setLegal([fundedTech(7, 'Ghost', [{ key: AREA_CARD, value: 5 }])], 1, 'p1')
 
-    await submitCardFundedTechnologyPurchase('Ghost', { 'res-tarsonis-1': 4 }, { crystal: 2, gas: 0 })
+    await submitCardFundedTechnologyPurchase(
+      'Ghost',
+      { 'res-tarsonis-1': 4 },
+      { crystal: 2, gas: 0 },
+    )
 
     const sent = submit.mock.calls[0]![0] as { resolutions: { value: { payment: unknown } }[] }
     expect(sent.resolutions[0]!.value.payment).toEqual(paymentOf([{ key: AREA_CARD, value: 2 }]))
@@ -2740,7 +3254,11 @@ describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
     setLiveSession(session)
     useLiveStore.getState().setLegal([fundedTech(7, 'Ghost', [])], 1, 'p1')
 
-    const out = await submitCardFundedTechnologyPurchase('Ghost', { 'res-tarsonis-1': 3 }, ZERO_COST)
+    const out = await submitCardFundedTechnologyPurchase(
+      'Ghost',
+      { 'res-tarsonis-1': 3 },
+      ZERO_COST,
+    )
 
     expect(out).toEqual({ kind: 'ok', spent: {} })
     const sent = submit.mock.calls[0]![0] as { resolutions: { value: { payment: unknown } }[] }
@@ -2752,7 +3270,11 @@ describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
     setLiveSession(session)
     useLiveStore.getState().setLegal([fundedTech(7, 'Ghost')], 1, 'p1')
 
-    const out = await submitCardFundedTechnologyPurchase('Ghost', { 'res-tarsonis-1': 1 }, { crystal: 3, gas: 0 })
+    const out = await submitCardFundedTechnologyPurchase(
+      'Ghost',
+      { 'res-tarsonis-1': 1 },
+      { crystal: 3, gas: 0 },
+    )
 
     expect(out.kind).toBe('error')
     expect(submit).not.toHaveBeenCalled()
@@ -2770,12 +3292,17 @@ describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
     setLiveSession(session)
     useLiveStore.getState().setLegal([fundedTech(7, 'Ghost')], 1, 'p1')
 
-    expect((await submitCardFundedTechnologyPurchase('Ghost', {}, { crystal: 1, gas: 0 })).kind).toBe('error')
+    expect(
+      (await submitCardFundedTechnologyPurchase('Ghost', {}, { crystal: 1, gas: 0 })).kind,
+    ).toBe('error')
     expect(submit).not.toHaveBeenCalled()
   })
 
   it('a rejection is RETURNED to the caller (so the cart can roll back) and also toasted', async () => {
-    const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'RES-BG-020' } as unknown as Rejection
+    const rejection = {
+      '@kind': 'IncorrectResourcePayment',
+      rule: 'RES-BG-020',
+    } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
     useLiveStore.getState().setLegal([fundedTech(7, 'Ghost')], 1, 'p1')
@@ -2808,10 +3335,18 @@ describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
     setLiveSession(session)
     useLiveStore.getState().setLegal([plain, funded], 1, 'p1')
 
-    await submitCardFundedTechnologyPurchase('Ghost', { 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+    await submitCardFundedTechnologyPurchase(
+      'Ghost',
+      { 'res-tarsonis-1': 1 },
+      { crystal: 1, gas: 0 },
+    )
     expect((submit.mock.calls[0]![0] as { '@type': string })['@type']).toBe('PlayEventCard')
 
-    await submitPurchaseTechnologyPlacement('Ghost', { 'res-tarsonis-1': 1 }, { crystal: 1, gas: 0 })
+    await submitPurchaseTechnologyPlacement(
+      'Ghost',
+      { 'res-tarsonis-1': 1 },
+      { crystal: 1, gas: 0 },
+    )
     expect((submit.mock.calls[1]![0] as { '@type': string })['@type']).toBe('PurchaseTechnology')
   })
 
@@ -2838,9 +3373,7 @@ describe('submitCardFundedTechnologyPurchase (doc 11 §5)', () => {
   })
 })
 
-// ── Iteration 11, M6b: the CARD-FUNDED building/module purchase (doc `.../iteration11/
-//    03-resolution-kinds/09-purchaseBuildingOrModule.md`) ──────────────────────────────────────
-//
+// ── the CARD-FUNDED building/module purchase ──
 // `submitCardFundedTechnologyPurchase`'s exact test shape, one command over: Base Construction /
 // Brilliant Engineering fund a `PurchaseBuildingOrModuleChoice` instead of a
 // `PurchaseTechnologyChoice`.
@@ -2851,7 +3384,9 @@ const fundedUpgrade = (card: number, upgrade: unknown, payment: unknown[] = []) 
     '@type': 'PlayEventCard',
     player: 'p1',
     cards: [card],
-    resolutions: [{ key: card, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment } }],
+    resolutions: [
+      { key: card, value: { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade, payment } },
+    ],
   })
 
 const BUILDING_UPGRADE = { '@kind': 'Building', id: 'terran_barracks_2' }
@@ -2860,7 +3395,13 @@ const MODULE_UPGRADE = { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY'
 describe('submitCardFundedBuildingOrModulePurchase (Iteration 11, M6b)', () => {
   beforeEach(() => {
     useChooserStore.getState().close()
-    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+    useConsoleStore.setState({
+      activeSeat: 'p1',
+      mapLive: true,
+      pendingConfirm: null,
+      open: false,
+      notices: [],
+    })
     useLiveStore.getState().clear()
     useLiveToastStore.setState({ toasts: [] })
     setLiveSession(null)
@@ -2881,7 +3422,9 @@ describe('submitCardFundedBuildingOrModulePurchase (Iteration 11, M6b)', () => {
   it('0 candidates → an honest toast, and NOTHING submitted', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
-    useLiveStore.getState().setLegal([fundedUpgrade(7, { '@kind': 'Building', id: 'terran_shipyard' })], 1, 'p1')
+    useLiveStore
+      .getState()
+      .setLegal([fundedUpgrade(7, { '@kind': 'Building', id: 'terran_shipyard' })], 1, 'p1')
 
     const out = await submitCardFundedBuildingOrModulePurchase(
       { kind: 'building', buildingDefId: 'terran_barracks_2' },
@@ -3010,7 +3553,10 @@ describe('submitCardFundedBuildingOrModulePurchase (Iteration 11, M6b)', () => {
   })
 
   it('a rejection is RETURNED to the caller (so the cart can roll back) and also toasted', async () => {
-    const rejection = { '@kind': 'IncorrectResourcePayment', rule: 'RES-BG-020' } as unknown as Rejection
+    const rejection = {
+      '@kind': 'IncorrectResourcePayment',
+      rule: 'RES-BG-020',
+    } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
     useLiveStore.getState().setLegal([fundedUpgrade(7, BUILDING_UPGRADE)], 1, 'p1')
@@ -3075,7 +3621,9 @@ describe('submitCardFundedBuildingOrModulePurchase (Iteration 11, M6b)', () => {
       { 'res-tarsonis-1': 1 },
       { crystal: 1, gas: 0 },
     )
-    expect((submit.mock.calls[1]![0] as { '@type': string })['@type']).toBe('PurchaseBuildingOrModule')
+    expect((submit.mock.calls[1]![0] as { '@type': string })['@type']).toBe(
+      'PurchaseBuildingOrModule',
+    )
   })
 
   it('a card-funded offer alone never makes the PLAIN purchase submittable', async () => {
@@ -3096,7 +3644,7 @@ describe('submitCardFundedBuildingOrModulePurchase (Iteration 11, M6b)', () => {
   })
 })
 
-// ── Iteration 7, Stream A: handleFactionCardClick (doc 02 §6) ───────────────────────────────
+// ── handleFactionCardClick ──
 describe('handleFactionCardClick', () => {
   const chooseRaynor = cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' })
 
@@ -3123,7 +3671,7 @@ describe('handleFactionCardClick', () => {
     expect(submit).toHaveBeenCalledWith(chooseRaynor)
   })
 
-  it('a faction with no legal ChooseFaction (taken, or not this seat\'s turn) returns false, submits nothing', () => {
+  it("a faction with no legal ChooseFaction (taken, or not this seat's turn) returns false, submits nothing", () => {
     useConsoleStore.setState({ activeSeat: 'p1' })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
@@ -3179,14 +3727,11 @@ describe('handleLeadershipCardCommit', () => {
   })
 })
 
-// ── Iteration 7, Stream B: the Setup staging → map placement gesture (doc 03 §4-§6, B.5/B.6) ──
-//
-// These cases pin the three properties doc 03 §7 names for this file: a drop on a ghost submits
-// THAT candidate verbatim; zero candidates sends nothing and reports an honest miss; and a
-// `'setupBase'` payload never reaches the planet path. They run the gesture end to end through the
-// REAL machinery — a real camera controller (`cameraRegistry`), real registered `uiStore` drop
-// targets, and the real `resolveSceneDropTarget` search — so a mistake in how the release finds
-// its target shows up here rather than only in a browser.
+// ── the Setup staging → map placement gesture ──
+// They run the gesture end to end through the REAL machinery — a real camera controller
+// (`cameraRegistry`), real registered `uiStore` drop targets, and the real
+// `resolveSceneDropTarget` search — so a mistake in how the release finds its target shows up
+// here rather than only in a browser.
 
 /** A camera whose ground hit is the client position, 1:1 — so a test can name a world point. */
 function identityCamera() {
@@ -3220,15 +3765,17 @@ const placePlanetOn = (existingSide: string, newSide: string) =>
     },
   })
 
-const firstPlanet = cmd({ '@type': 'PlacePlanet', player: 'p1', planet: 'halcyon', attachment: null })
+const firstPlanet = cmd({
+  '@type': 'PlacePlanet',
+  player: 'p1',
+  planet: 'halcyon',
+  attachment: null,
+})
 
-/** Register the ghost drop targets the way `SetupPlacementLayer` does, at the ghosts' own world
- *  cells, and return the ids so a test can clean up. `onDrop` mirrors the production ghost's own —
- *  submit whatever `hoveredIndex` currently names, falling back to this literal ghost — so a test
- *  exercising `handleSetupPlacementWheel` through a real release sees the same behaviour a browser
- *  would (see `SetupPlacementLayer.tsx`'s `SetupGhost` for why this indirection exists: several
- *  ghosts can share one `worldAnchor`, and the nearest-target search always resolves ties to the
- *  same one of them). */
+/**
+ * Register the ghost drop targets the way `SetupPlacementLayer` does, at the ghosts' own world
+ * cells, and return the ids so a test can clean up.
+ */
 function registerGhostTargets(uiPlanetId: string): string[] {
   const ids: string[] = []
   for (const ghost of useSetupPlacementStore.getState().candidates) {
@@ -3241,7 +3788,8 @@ function registerGhostTargets(uiPlanetId: string): string[] {
       accepts: (p) => p.kind === 'setupPlanet' && p.id === uiPlanetId,
       onDrop: () => {
         const store = useSetupPlacementStore.getState()
-        const selected = store.hoveredIndex !== null ? store.candidates[store.hoveredIndex] : undefined
+        const selected =
+          store.hoveredIndex !== null ? store.candidates[store.hoveredIndex] : undefined
         submitSetupPlanetGhost(selected?.key ?? ghost.key)
       },
     })
@@ -3266,7 +3814,9 @@ describe('Setup planet placement — begin/track/release (Iteration 7, doc 03 §
 
   it('lights up one ghost per offered candidate the moment the drag starts', () => {
     useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
-    useLiveStore.getState().setLegal([placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('EAST', 'WEST')], 1, 'p1')
+    useLiveStore
+      .getState()
+      .setLegal([placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('EAST', 'WEST')], 1, 'p1')
 
     beginSetupPlanetDrag('halcyon')
 
@@ -3305,7 +3855,12 @@ describe('Setup planet placement — begin/track/release (Iteration 7, doc 03 §
   it('holds the chosen ghost as a provisional planet only until the submit RESOLVES (decision D6)', async () => {
     let resolveSubmit: ((r: SubmitResult) => void) | undefined
     const session = {
-      submit: vi.fn(() => new Promise<SubmitResult>((res) => { resolveSubmit = res })),
+      submit: vi.fn(
+        () =>
+          new Promise<SubmitResult>((res) => {
+            resolveSubmit = res
+          }),
+      ),
     } as never
     setLiveSession(session)
     setLiveCameraController(identityCamera())
@@ -3387,7 +3942,9 @@ describe('Setup planet placement — begin/track/release (Iteration 7, doc 03 §
   it('hoveredIndex is resolved by the SAME search the drop uses', () => {
     setLiveCameraController(identityCamera())
     useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
-    useLiveStore.getState().setLegal([placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('EAST', 'WEST')], 1, 'p1')
+    useLiveStore
+      .getState()
+      .setLegal([placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('EAST', 'WEST')], 1, 'p1')
 
     beginSetupPlanetDrag('halcyon')
     registerGhostTargets('halcyon')
@@ -3496,14 +4053,11 @@ describe('Setup planet placement — begin/track/release (Iteration 7, doc 03 §
   })
 })
 
-// ── Mousewheel-rotate (Iteration 7 follow-up, requested after a live playtest) ─────────────────
-//
+// ── Mousewheel-rotate ──
 // `placePlanetOn('NORTH', X)` for two different `X`s attaches to braken from the SAME existing
-// side, so — per `placeNeighbour`'s own arithmetic (only the EXISTING side picks the grid cell; the
-// NEW side only picks `quarterTurns`) — both resolve to the SAME grid cell and are a genuine
-// same-attachment-point group. `placePlanetOn('EAST', ...)` attaches from a different existing
-// side and lands on a different cell, giving these tests one distinct-cell candidate to prove the
-// wheel and `trackSetupPlacementPointer` never bleed across cells.
+// side, so — per `placeNeighbour`'s own arithmetic (only the EXISTING side picks the grid cell;
+// the NEW side only picks `quarterTurns`) — both resolve to the SAME grid cell and are a genuine
+// same-attachment-point group.
 describe('Setup planet mousewheel-rotate (Iteration 7 follow-up)', () => {
   beforeEach(() => {
     useChooserStore.getState().close()
@@ -3519,7 +4073,7 @@ describe('Setup planet mousewheel-rotate (Iteration 7 follow-up)', () => {
     setLiveSession(null)
   })
 
-  it('cycles hoveredIndex among candidates sharing the hovered ghost\'s grid cell, and wraps', () => {
+  it("cycles hoveredIndex among candidates sharing the hovered ghost's grid cell, and wraps", () => {
     setLiveCameraController(identityCamera())
     useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
     const offered = [
@@ -3551,11 +4105,17 @@ describe('Setup planet mousewheel-rotate (Iteration 7 follow-up)', () => {
     // only two candidates, "the other one" is unavoidably the same regardless of direction.
     setLiveCameraController(identityCamera())
     useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
-    useLiveStore.getState().setLegal(
-      [placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('NORTH', 'EAST'), placePlanetOn('NORTH', 'WEST')],
-      1,
-      'p1',
-    )
+    useLiveStore
+      .getState()
+      .setLegal(
+        [
+          placePlanetOn('NORTH', 'SOUTH'),
+          placePlanetOn('NORTH', 'EAST'),
+          placePlanetOn('NORTH', 'WEST'),
+        ],
+        1,
+        'p1',
+      )
 
     beginSetupPlanetDrag('halcyon')
     registerGhostTargets('halcyon')
@@ -3645,11 +4205,9 @@ describe('Setup planet mousewheel-rotate (Iteration 7 follow-up)', () => {
   it('trackSetupPlacementPointer keeps a wheel-selected sibling across a small pointer move within the same cell', () => {
     setLiveCameraController(identityCamera())
     useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
-    useLiveStore.getState().setLegal(
-      [placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('NORTH', 'EAST')],
-      1,
-      'p1',
-    )
+    useLiveStore
+      .getState()
+      .setLegal([placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('NORTH', 'EAST')], 1, 'p1')
 
     beginSetupPlanetDrag('halcyon')
     registerGhostTargets('halcyon')
@@ -3663,21 +4221,24 @@ describe('Setup planet mousewheel-rotate (Iteration 7 follow-up)', () => {
     // A pointermove that still resolves to the SAME (tied) target must not snap the selection
     // back to index 0 — both registered ghosts sit at the identical world cell, so the search
     // returns the same one regardless of exact cursor position within the snap radius.
-    trackSetupPlacementPointer(
-      g0.grid.x * GRID_SPACING + 0.1,
-      g0.grid.z * GRID_SPACING + 0.1,
-    )
+    trackSetupPlacementPointer(g0.grid.x * GRID_SPACING + 0.1, g0.grid.z * GRID_SPACING + 0.1)
     expect(useSetupPlacementStore.getState().hoveredIndex).toBe(1)
   })
 
   it('trackSetupPlacementPointer DOES reset the selection when the pointer moves to a different cell', () => {
     setLiveCameraController(identityCamera())
     useLiveStore.getState().setProjection({} as WirePlayerView, setupIndexWithLayout())
-    useLiveStore.getState().setLegal(
-      [placePlanetOn('NORTH', 'SOUTH'), placePlanetOn('NORTH', 'EAST'), placePlanetOn('EAST', 'WEST')],
-      1,
-      'p1',
-    )
+    useLiveStore
+      .getState()
+      .setLegal(
+        [
+          placePlanetOn('NORTH', 'SOUTH'),
+          placePlanetOn('NORTH', 'EAST'),
+          placePlanetOn('EAST', 'WEST'),
+        ],
+        1,
+        'p1',
+      )
 
     beginSetupPlanetDrag('halcyon')
     registerGhostTargets('halcyon')
@@ -3785,7 +4346,7 @@ describe('Setup base drag (Iteration 7, doc 03 §6) — additive to the shipped 
   })
 })
 
-// ── submitStartingForces (Iteration 7, Stream C, doc 05 §5/§7) ───────────────────────────────
+// ── submitStartingForces ──
 
 describe('submitStartingForces — the gesture-owned starting-forces Confirm submit', () => {
   const psf = (unitAreaIndexes: number[], transportRoute: number) =>
@@ -3834,7 +4395,10 @@ describe('submitStartingForces — the gesture-owned starting-forces Confirm sub
 
   it('a rejection leaves startingForcesStore untouched (doc 05 §6 — the player keeps their work)', async () => {
     const offered = psf([0, 1, 2], 7)
-    const rejection = { '@kind': 'AreaUnitLimitExceeded', rule: 'GAL-BG-160' } as unknown as Rejection
+    const rejection = {
+      '@kind': 'AreaUnitLimitExceeded',
+      rule: 'GAL-BG-160',
+    } as unknown as Rejection
     const { session } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
@@ -3877,13 +4441,13 @@ describe('submitStartingForces — the gesture-owned starting-forces Confirm sub
   })
 })
 
-// ── Iteration 7, Stream B: the z-axis route — two placements, one command (doc 04, B.7) ────────
-//
-// Doc 04 §6's four required assertions, run end to end through the real machinery (a real camera,
-// real registered `uiStore` drop targets, the real `resolveSceneDropTarget` search) exactly like
-// the planet-drag suite above: a two-drop sequence submits exactly one command, verbatim; a single
-// drop submits nothing; the half-placed state clears on a setup-step change; and clearing
-// mid-gesture (Escape / re-clicking the tile) returns to the major-end highlight set.
+// ── the z-axis route — two placements, one command ──
+// Doc 04 §6's four required assertions, run end to end through the real machinery (a real
+// camera, real registered `uiStore` drop targets, the real `resolveSceneDropTarget` search)
+// exactly like the planet-drag suite above: a two-drop sequence submits exactly one command,
+// verbatim; a single drop submits nothing; the half-placed state clears on a setup-step change;
+// and clearing mid-gesture (Escape / re-clicking the tile) returns to the major-end highlight
+// set.
 
 /** `PlaceZAxisRoute`, in ENGINE ids (the wire's own frame) — see `setupZAxis.test.ts`'s identical
  *  helper for why tarsonis/braken/vyctor_v (-> vyctorv on the ui side). */
@@ -3938,11 +4502,13 @@ describe('Setup z-axis placement — begin/track/release (Iteration 7, doc 04)',
 
   it('lights up every distinct MAJOR endpoint the moment the drag starts', () => {
     useLiveStore.getState().setProjection({} as WirePlayerView, index())
-    useLiveStore.getState().setLegal(
-      [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'), pzr('tarsonis', 'SOUTH', 'braken', 'WEST')],
-      1,
-      'p1',
-    )
+    useLiveStore
+      .getState()
+      .setLegal(
+        [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'), pzr('tarsonis', 'SOUTH', 'braken', 'WEST')],
+        1,
+        'p1',
+      )
 
     beginSetupZAxisDrag()
 
@@ -3955,11 +4521,13 @@ describe('Setup z-axis placement — begin/track/release (Iteration 7, doc 04)',
   it('the FIRST drop records the major end locally, sends nothing, and clears the drag', async () => {
     const { submit } = recordingSession({ ok: true } as SubmitResult)
     useLiveStore.getState().setProjection({} as WirePlayerView, index())
-    useLiveStore.getState().setLegal(
-      [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'), pzr('tarsonis', 'SOUTH', 'braken', 'WEST')],
-      1,
-      'p1',
-    )
+    useLiveStore
+      .getState()
+      .setLegal(
+        [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'), pzr('tarsonis', 'SOUTH', 'braken', 'WEST')],
+        1,
+        'p1',
+      )
 
     beginSetupZAxisDrag()
     registerZAxisTargets()
@@ -3977,11 +4545,13 @@ describe('Setup z-axis placement — begin/track/release (Iteration 7, doc 04)',
 
   it('a fresh drag after the major end is chosen highlights MINOR endpoints, never the major one again', () => {
     useLiveStore.getState().setProjection({} as WirePlayerView, index())
-    useLiveStore.getState().setLegal(
-      [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'), pzr('tarsonis', 'SOUTH', 'braken', 'WEST')],
-      1,
-      'p1',
-    )
+    useLiveStore
+      .getState()
+      .setLegal(
+        [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'), pzr('tarsonis', 'SOUTH', 'braken', 'WEST')],
+        1,
+        'p1',
+      )
     beginSetupZAxisDrag()
     registerZAxisTargets()
     releaseSetupZAxisDrag(0, 0)
@@ -4014,7 +4584,6 @@ describe('Setup z-axis placement — begin/track/release (Iteration 7, doc 04)',
 
     expect(submit).toHaveBeenCalledTimes(1)
     expect(submit.mock.calls[0]![0]).toBe(offered) // VERBATIM
-    // Cleared once the submit RESOLVES (decision D6's lifecycle rule, mirrored).
     expect(useSetupPlacementStore.getState().zAxisMajorEnd).toBeNull()
   })
 
@@ -4034,8 +4603,8 @@ describe('Setup z-axis placement — begin/track/release (Iteration 7, doc 04)',
     const { session, submit } = recordingSession({ ok: true } as SubmitResult)
     setLiveSession(session)
     useLiveStore.getState().setProjection({} as WirePlayerView, index())
-    // Two structurally-identical candidates for the same (major, minor) pair — "shouldn't happen"
-    // server-side (doc 04 §3) but the client must not pick arbitrarily if it ever does.
+    // Two structurally-identical candidates for the same (major, minor) pair — "shouldn't
+    // happen" server-side but the client must not pick arbitrarily if it ever does.
     const dupA = pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')
     const dupB = pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST')
     useLiveStore.getState().setLegal([dupA, dupB], 1, 'p1')
@@ -4050,7 +4619,6 @@ describe('Setup z-axis placement — begin/track/release (Iteration 7, doc 04)',
 
     expect(submit).not.toHaveBeenCalled()
     expect(useChooserStore.getState().request?.candidates).toHaveLength(2)
-    // The half-placed state is retired the moment the chooser takes over.
     expect(useSetupPlacementStore.getState().zAxisMajorEnd).toBeNull()
   })
 
@@ -4082,11 +4650,13 @@ describe('Setup z-axis placement — begin/track/release (Iteration 7, doc 04)',
 
   it('hoveredIndex is resolved by the SAME search the drop uses', () => {
     useLiveStore.getState().setProjection({} as WirePlayerView, index())
-    useLiveStore.getState().setLegal(
-      [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'), pzr('braken', 'NORTH', 'halcyon', 'SOUTH')],
-      1,
-      'p1',
-    )
+    useLiveStore
+      .getState()
+      .setLegal(
+        [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'), pzr('braken', 'NORTH', 'halcyon', 'SOUTH')],
+        1,
+        'p1',
+      )
 
     beginSetupZAxisDrag()
     registerZAxisTargets()
@@ -4100,11 +4670,13 @@ describe('Setup z-axis placement — begin/track/release (Iteration 7, doc 04)',
 
   it('Escape / re-clicking the tile (cancelSetupZAxisChoice) clears the half-placed state and returns to the major-end highlight', () => {
     useLiveStore.getState().setProjection({} as WirePlayerView, index())
-    useLiveStore.getState().setLegal(
-      [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'), pzr('tarsonis', 'SOUTH', 'braken', 'WEST')],
-      1,
-      'p1',
-    )
+    useLiveStore
+      .getState()
+      .setLegal(
+        [pzr('tarsonis', 'SOUTH', 'vyctor_v', 'EAST'), pzr('tarsonis', 'SOUTH', 'braken', 'WEST')],
+        1,
+        'p1',
+      )
     beginSetupZAxisDrag()
     registerZAxisTargets()
     releaseSetupZAxisDrag(0, 0) // major chosen
@@ -4113,7 +4685,7 @@ describe('Setup z-axis placement — begin/track/release (Iteration 7, doc 04)',
     cancelSetupZAxisChoice()
     expect(useSetupPlacementStore.getState().zAxisMajorEnd).toBeNull()
 
-    // The NEXT drag highlights major endpoints again — "returns to step 2" (doc 04 §2 step 5).
+    // The NEXT drag highlights major endpoints again — "returns to step 2".
     beginSetupZAxisDrag()
     expect(useSetupPlacementStore.getState().zAxisEndpoints).toEqual([
       { uiPlanetId: 'tarsonis', direction: 'D' },
@@ -4197,17 +4769,11 @@ describe('Setup z-axis placement — begin/track/release (Iteration 7, doc 04)',
   })
 })
 
-// ── Setup starting-forces unit/transport DOM→scene drops (Iteration 7, Stream C, doc 05 §4) ────
-//
-// [Closing pass — iteration7 integration audit] The audit found this section (the wrapper
-// functions `hud/setup/SetupStaging.tsx`'s `onUp` calls directly) shipped with zero tests, even
-// though the pure matchers it delegates to (`areaAcceptsRosterUnit`/`routeAcceptsTransport`/
-// `basePlanetUiId`, `setupForces.test.ts`) and the store it mutates
-// (`state/startingForcesStore.test.ts`) are both already fully covered. What's untested is the
-// GLUE: the live-mode gate, the base-planet gate, `currentUnitPartial`'s exclude-self behaviour,
-// and that `commitSetup*Drop`/`unassignSetup*` call through to the store correctly. The auditor
-// exercised all of this in throwaway scratch tests and found it correct; this is that coverage,
-// written properly.
+// ── Setup starting-forces unit/transport DOM→scene drops ──
+// What's untested is the GLUE: the live-mode gate, the base-planet gate, `currentUnitPartial`'s
+// exclude-self behaviour, and that `commitSetup*Drop`/`unassignSetup*` call through to the store
+// correctly. The auditor exercised all of this in throwaway scratch tests and found it correct;
+// this is that coverage, written properly.
 
 describe('liveAcceptsSetupUnitDrop / commitSetupUnitDrop / unassignSetupUnit (doc 05 §4)', () => {
   const psf = (unitAreaIndexes: number[], transportRoute: number) =>
@@ -4229,7 +4795,7 @@ describe('liveAcceptsSetupUnitDrop / commitSetupUnitDrop / unassignSetupUnit (do
     useStartingForcesStore.getState().clear()
   })
 
-  it('base-planet gate: refuses a drop on a planet that is not the viewer\'s own base, even when the area/index would otherwise match', () => {
+  it("base-planet gate: refuses a drop on a planet that is not the viewer's own base, even when the area/index would otherwise match", () => {
     const legal = [psf([0, 1, 2], 10)]
     useLiveStore.getState().setProjection(wireViewWithOwnBase('tarsonis'), index())
     useLiveStore.getState().setLegal(legal, 1, 'p1')
@@ -4237,7 +4803,7 @@ describe('liveAcceptsSetupUnitDrop / commitSetupUnitDrop / unassignSetupUnit (do
 
     expect(liveAcceptsSetupUnitDrop(0, 'tarsonis', 0)).toBe(true)
     // Same roster index/area, but named on a DIFFERENT planet — `PlaceStartingForces` carries no
-    // planet at all, so nothing else would catch this (doc 05 §2's own note).
+    // planet at all, so nothing else would catch this.
     expect(liveAcceptsSetupUnitDrop(0, 'braken', 0)).toBe(false)
   })
 
@@ -4374,8 +4940,7 @@ describe('liveAcceptsSetupTransportDrop / commitSetupTransportDrop / unassignSet
     expect(useStartingForcesStore.getState().transportUiRoute).toBe('route-tarsonis-braken')
   })
 
-  // sc-boardgame/ui-browser#28: the minor end of a z-axis route used to resolve to no route at all.
-  it('a drop on a z-axis route\'s MINOR end is accepted, and the transport is shown on the MAJOR end', () => {
+  it("a drop on a z-axis route's MINOR end is accepted, and the transport is shown on the MAJOR end", () => {
     const legal = [psf([0, 1, 2], 12)]
     useLiveStore.getState().setProjection(
       {} as WirePlayerView,
@@ -4412,8 +4977,7 @@ describe('liveAcceptsSetupTransportDrop / commitSetupTransportDrop / unassignSet
   })
 })
 
-// ── Combat: the two gates + the eight submits (Iteration 9, milestone A.4, doc 01 §B/§C) ──────
-// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+// ── Combat: the two gates + the eight submits ──
 
 import {
   combatAcceptsResolveSkirmish,
@@ -4447,8 +5011,10 @@ const DEFENDER_ID = combatUnitId(DEFENDER_UNIT)
 const SUPPORTER_ID = combatUnitId(SUPPORTER_UNIT)
 const STRANGER_ID = combatUnitId(STRANGER_UNIT)
 
-/** The `ProjectionIndex` with the `battle` reverse lookup A.1 populates — the one bridge from an
- *  opaque `CombatUnit.id` back to the wire `UnitId` every battle command names (doc 01 §A.9). */
+/**
+ * The `ProjectionIndex` with the `battle` reverse lookup A.1 populates — the one bridge from an
+ * opaque `CombatUnit.id` back to the wire `UnitId` every battle command names.
+ */
 function battleIndex(): ProjectionIndex {
   return index({
     battle: {
@@ -4464,9 +5030,11 @@ function battleIndex(): ProjectionIndex {
 
 /** A wire view whose TOP frame is a `BattleFrame`. Row 0 is a real, paired skirmish; row 1 is a
  *  second real row with a different pair, so a row-keyed answer can never pass by accident. */
-function battleWire(rows: { attackerUnit: UnitId | null; defenderUnit: UnitId | null }[] = [
-  { attackerUnit: ATTACKER_UNIT, defenderUnit: DEFENDER_UNIT },
-]): WirePlayerView {
+function battleWire(
+  rows: { attackerUnit: UnitId | null; defenderUnit: UnitId | null }[] = [
+    { attackerUnit: ATTACKER_UNIT, defenderUnit: DEFENDER_UNIT },
+  ],
+): WirePlayerView {
   const frame = {
     '@kind': 'BattleFrame',
     step: 'ESTABLISH_SKIRMISHES',
@@ -4484,7 +5052,10 @@ function battleWire(rows: { attackerUnit: UnitId | null; defenderUnit: UnitId | 
     mustPlayCardsFirstFaceUp: null,
     pendingAdaptiveDraw: null,
   }
-  return { player: 'p1', state: { flow: { stack: [frame] }, routes: [] } } as unknown as WirePlayerView
+  return {
+    player: 'p1',
+    state: { flow: { stack: [frame] }, routes: [] },
+  } as unknown as WirePlayerView
 }
 
 const pairSkirmish = cmd({
@@ -4494,7 +5065,12 @@ const pairSkirmish = cmd({
   attackerUnit: ATTACKER_UNIT,
   defenderUnit: DEFENDER_UNIT,
 })
-const unpairSkirmish = cmd({ '@type': 'UnpairSkirmish', player: 'p1', order: 'o1', skirmishIndex: 0 })
+const unpairSkirmish = cmd({
+  '@type': 'UnpairSkirmish',
+  player: 'p1',
+  order: 'o1',
+  skirmishIndex: 0,
+})
 const assignSupport = cmd({
   '@type': 'AssignSupport',
   player: 'p1',
@@ -4523,7 +5099,12 @@ const unplaceCard = cmd({
   skirmishIndex: 1,
   slot: 'REINFORCEMENT',
 })
-const resolveSkirmish = cmd({ '@type': 'ResolveSkirmish', player: 'p1', order: 'o1', skirmishIndex: 1 })
+const resolveSkirmish = cmd({
+  '@type': 'ResolveSkirmish',
+  player: 'p1',
+  order: 'o1',
+  skirmishIndex: 1,
+})
 
 const ALL_BATTLE_LEGAL = [
   pairSkirmish,
@@ -4537,7 +5118,10 @@ const ALL_BATTLE_LEGAL = [
 ]
 
 /** Live mode + a battle projection + a legal set. */
-function seedBattle(legal: Command[] = ALL_BATTLE_LEGAL, wire: WirePlayerView = battleWire()): void {
+function seedBattle(
+  legal: Command[] = ALL_BATTLE_LEGAL,
+  wire: WirePlayerView = battleWire(),
+): void {
   useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, notices: [] })
   useLiveStore.getState().setProjection(wire, battleIndex())
   useLiveStore.getState().setLegal(legal, 1, 'p1')
@@ -4675,10 +5259,13 @@ describe("combatFrontLineRowOf — the SERVER's row index, never the padded view
   beforeEach(resetCombatGestureState)
 
   it('finds a unit on either half of any wire row', () => {
-    seedBattle(ALL_BATTLE_LEGAL, battleWire([
-      { attackerUnit: SUPPORTER_UNIT, defenderUnit: STRANGER_UNIT },
-      { attackerUnit: ATTACKER_UNIT, defenderUnit: DEFENDER_UNIT },
-    ]))
+    seedBattle(
+      ALL_BATTLE_LEGAL,
+      battleWire([
+        { attackerUnit: SUPPORTER_UNIT, defenderUnit: STRANGER_UNIT },
+        { attackerUnit: ATTACKER_UNIT, defenderUnit: DEFENDER_UNIT },
+      ]),
+    )
     expect(combatFrontLineRowOf(SUPPORTER_ID)).toBe(0)
     expect(combatFrontLineRowOf(STRANGER_ID)).toBe(0)
     expect(combatFrontLineRowOf(ATTACKER_ID)).toBe(1)
@@ -4709,48 +5296,50 @@ describe('the combat submits — SELECT from legal, submit verbatim, and NEVER t
     ['ResolveSkirmish', () => submitCombatResolveSkirmish(1), resolveSkirmish],
   ]
 
-  it.each(paths)('%s submits the exact object sitting in `legal` — selected, never constructed', async (
-    _name,
-    act,
-    expected,
-  ) => {
-    const { session, submit } = recordingSession({ ok: true, events: [] })
-    seedBattle()
-    setLiveSession(session)
-    act()
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(submit).toHaveBeenCalledTimes(1)
-    // `toBe`, not `toEqual`: a constructed lookalike would pass a deep-equality check.
-    expect(submit.mock.calls[0]![0]).toBe(expected)
-  })
+  it.each(paths)(
+    '%s submits the exact object sitting in `legal` — selected, never constructed',
+    async (_name, act, expected) => {
+      const { session, submit } = recordingSession({ ok: true, events: [] })
+      seedBattle()
+      setLiveSession(session)
+      act()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(submit).toHaveBeenCalledTimes(1)
+      // `toBe`, not `toEqual`: a constructed lookalike would pass a deep-equality check.
+      expect(submit.mock.calls[0]![0]).toBe(expected)
+    },
+  )
 
-  it.each(paths)('%s mutates NOTHING in combatStore — the reseed is the only writer (README E2)', async (
-    _name,
-    act,
-  ) => {
-    const { session } = recordingSession({ ok: true, events: [] })
-    seedBattle()
-    setLiveSession(session)
-    const before = useCombatStore.getState()
-    act()
-    await Promise.resolve()
-    await Promise.resolve()
-    // Referential identity: every `combatStore` action `set()`s a fresh state object, so an
-    // optimistic write of ANY kind would break this.
-    expect(useCombatStore.getState()).toBe(before)
-  })
+  it.each(paths)(
+    '%s mutates NOTHING in combatStore — the reseed is the only writer (README E2)',
+    async (_name, act) => {
+      const { session } = recordingSession({ ok: true, events: [] })
+      seedBattle()
+      setLiveSession(session)
+      const before = useCombatStore.getState()
+      act()
+      await Promise.resolve()
+      await Promise.resolve()
+      // Referential identity: every `combatStore` action `set()`s a fresh state object, so an
+      // optimistic write of ANY kind would break this.
+      expect(useCombatStore.getState()).toBe(before)
+    },
+  )
 
-  it.each(paths)('%s sends nothing at all in mock mode (the entry-point gate)', async (_name, act) => {
-    const { session, submit } = recordingSession({ ok: true, events: [] })
-    seedBattle()
-    useConsoleStore.setState({ mapLive: false })
-    setLiveSession(session)
-    act()
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(submit).not.toHaveBeenCalled()
-  })
+  it.each(paths)(
+    '%s sends nothing at all in mock mode (the entry-point gate)',
+    async (_name, act) => {
+      const { session, submit } = recordingSession({ ok: true, events: [] })
+      seedBattle()
+      useConsoleStore.setState({ mapLive: false })
+      setLiveSession(session)
+      act()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(submit).not.toHaveBeenCalled()
+    },
+  )
 })
 
 describe('the combat submits — zero candidates', () => {
@@ -4761,7 +5350,7 @@ describe('the combat submits — zero candidates', () => {
     submitCombatPairSkirmish(ATTACKER_ID, DEFENDER_ID)
     expect(useLiveToastStore.getState().toasts).toHaveLength(1)
     const message = useLiveToastStore.getState().toasts[0]!.lines.join(' ').toLowerCase()
-    // Says WHAT, never WHY — no rule is guessed at (hookup guide §3.1).
+    // Says WHAT, never WHY — no rule is guessed at.
     expect(message).toContain('pair')
     expect(message).not.toMatch(/turn|assist|already|front line/)
   })
@@ -4789,8 +5378,7 @@ describe('combatConfirmCandidate / combatAcceptsResolveSkirmish — presence che
   it('the Confirm candidate is the offered command itself, and null when absent from legal', () => {
     seedBattle()
     expect(combatConfirmCandidate('ESTABLISH_SKIRMISHES')).toBe(confirmArrangement)
-    // The very same, complete-looking battle with no ConfirmArrangement offered: still null. This
-    // is the whole of B.7's `disabled` contract — no completeness predicate anywhere.
+    // The very same, complete-looking battle with no ConfirmArrangement offered: still null.
     seedBattle(ALL_BATTLE_LEGAL.filter((c) => c !== confirmArrangement))
     expect(combatConfirmCandidate('ESTABLISH_SKIRMISHES')).toBeNull()
     // A step whose Confirm is a different command type never picks up a neighbour's.
@@ -4803,7 +5391,6 @@ describe('combatConfirmCandidate / combatAcceptsResolveSkirmish — presence che
     seedBattle()
     expect(combatAcceptsResolveSkirmish(1)).toBe(true)
     expect(combatAcceptsResolveSkirmish(0)).toBe(false)
-    // §C.5's stall: the server simply stops offering the command while a decision is pending.
     seedBattle(ALL_BATTLE_LEGAL.filter((c) => c !== resolveSkirmish))
     expect(combatAcceptsResolveSkirmish(1)).toBe(false)
   })
@@ -4834,17 +5421,17 @@ describe('the reseed epoch — doc 02 §E.2s clear()-on-every-reseed rule, reloc
   })
 })
 
-// ── Combat: step 2's Pass, and the stall report (Iteration 10, milestones S.3/S.4) ─────────────
-// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
+// ── Combat: step 2's Pass, and the stall report ──
 
-import {
-  combatBattlePassCandidate,
-  combatStalledOn,
-  submitCombatBattlePass,
-} from './liveGestures'
+import { combatBattlePassCandidate, combatStalledOn, submitCombatBattlePass } from './liveGestures'
 
 const passStartOfBattle = cmd({ '@type': 'PassStartOfBattleAbilities', player: 'p1', order: 'o1' })
-const chooseSplash = cmd({ '@type': 'ChooseSplashCasualty', player: 'p1', order: 'o1', target: DEFENDER_UNIT })
+const chooseSplash = cmd({
+  '@type': 'ChooseSplashCasualty',
+  player: 'p1',
+  order: 'o1',
+  target: DEFENDER_UNIT,
+})
 
 describe('combatBattlePassCandidate / submitCombatBattlePass — step 2 (S.4)', () => {
   beforeEach(resetCombatGestureState)
@@ -4862,7 +5449,6 @@ describe('combatBattlePassCandidate / submitCombatBattlePass — step 2 (S.4)', 
     await Promise.resolve()
     await Promise.resolve()
     expect(submit).toHaveBeenCalledTimes(1)
-    // `toBe`, not `toEqual` — the A.2/A.4 discipline.
     expect(submit.mock.calls[0]![0]).toBe(passStartOfBattle)
   })
 
@@ -4878,11 +5464,9 @@ describe('combatBattlePassCandidate / submitCombatBattlePass — step 2 (S.4)', 
   })
 
   // The sequencing the engine actually imposes: `battleInitEvents` (BattleDecider.java:99-112)
-  // awaits the ATTACKER; `closeStartOfBattleTurn` (:394-405) hands to the DEFENDER on the
-  // attacker's act and only then draws. `legalPassStartOfBattleAbilities`
-  // (LegalCommandGenerator.java:1011) offers the command only to the awaited seat, so the
-  // NOT-awaited seat's whole affordance is "no candidate" — no client-side turn logic anywhere.
-  it("the non-awaited seat simply has no candidate, and nothing is sent", async () => {
+  // awaits the ATTACKER; `closeStartOfBattleTurn` (394-405) hands to the DEFENDER on the
+  // attacker's act and only then draws.
+  it('the non-awaited seat simply has no candidate, and nothing is sent', async () => {
     const { session, submit } = recordingSession({ ok: true, events: [] })
     seedBattle(ALL_BATTLE_LEGAL) // no PassStartOfBattleAbilities offered to this seat
     setLiveSession(session)
@@ -4914,10 +5498,10 @@ describe('combatStalledOn — the stall report reads `legal`, never `pending` (S
     expect(combatStalledOn().map((r) => r.type)).toEqual(['ChooseSplashCasualty'])
   })
 
-  // ⚠ H17 — the defect this exists to prevent. `battleWire()`'s frame carries `pending: null` and
-  // a stale `awaiting`, exactly as a real step-8 frame does (`autoTransitionSplash` returns no
-  // events and waits, BattleDecider.java:528-539). A `pending`-keyed banner reads "nothing
-  // pending" here; this one still reports the stall, because it never looks at the frame at all.
+  // `battleWire`'s frame carries `pending: null` and a stale `awaiting`, exactly as a real
+  // step-8 frame does (`autoTransitionSplash` returns no events and waits,
+  // BattleDecider.java:528-539). A `pending`-keyed banner reads "nothing pending" here; this one
+  // still reports the stall, because it never looks at the frame at all.
   it('still reports it when the frame’s `pending` is null — the step-8 case', () => {
     const wire = battleWire()
     // Belt and braces: the fixture really does have a null `pending`.
@@ -4940,11 +5524,7 @@ describe('combatStalledOn — the stall report reads `legal`, never `pending` (S
   })
 })
 
-// ── Combat: the step-7/8 unit choosers (Iteration 10, milestones C.2/C.3) ──────────────────────
-// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
-// Reuses the module-level battle fixtures above (`battleIndex()`'s four units, `seedBattle`,
-// `recordingSession`, `resetCombatGestureState`) rather than restating them, exactly as the
-// S.3/S.4 section does.
+// ── Combat: the step-7/8 unit choosers ──
 
 import { combatChoiceCandidates, submitCombatChoice } from './liveGestures'
 
@@ -4989,15 +5569,13 @@ describe('combatChoiceCandidates — the chooser set comes from `legal`, never f
     expect([...combatChoiceCandidates()]).toEqual([SUPPORTER_ID])
   })
 
-  // ⚠⚠ H17 / doc 01 §A.2 row 3: `frame.pending` is null throughout the step-8 splash stall, so a
-  // pending-keyed chooser would offer nothing during the exact stall it exists to unblock.
   it('drives a step-8 splash stall, where `pending` is null and `awaiting` is stale', () => {
     const wire = splashStallWire()
     const frame = wire.state.flow.stack[0] as unknown as { pending: unknown; step: string }
     expect(frame.pending).toBeNull() // belt and braces: the fixture really is the silent-stall shape
     expect(frame.step).toBe('RESOLVE_SPLASH_DAMAGE')
     seedBattle([chooseSplashStranger], wire)
-    // A unit in no skirmish at all — the battle-scoped candidate set (doc 01 §B.3).
+    // A unit in no skirmish at all — the battle-scoped candidate set.
     expect([...combatChoiceCandidates()]).toEqual([STRANGER_ID])
   })
 
@@ -5089,14 +5667,12 @@ describe('submitCombatChoice — select from legal, submit verbatim, touch no st
     expect(submit).not.toHaveBeenCalled()
   })
 
-  // C.3's acceptance line: an over-stale pick is a REAL user-visible outcome here (the highlight is
-  // drawn from one `legal` snapshot and clicked against a later one), so it must be reported.
   it('an over-stale pick produces an HONEST TOAST, never a silent no-op', () => {
     seedBattle([]) // the decision resolved between render and click
     submitCombatChoice(SUPPORTER_ID)
     expect(useLiveToastStore.getState().toasts).toHaveLength(1)
     const message = useLiveToastStore.getState().toasts[0]!.lines.join(' ').toLowerCase()
-    // Says WHAT is true, never WHY — the cause is the server's to know (hookup guide §3.1).
+    // Says WHAT is true, never WHY — the cause is the server's to know.
     expect(message).toContain('no longer a legal choice')
     expect(message).not.toMatch(/turn|pending|destroyed|splash|already chosen/)
   })
@@ -5121,7 +5697,7 @@ describe('submitCombatChoice — select from legal, submit verbatim, touch no st
     setLiveSession(session)
     submitCombatChoice(SUPPORTER_ID)
     await Promise.resolve()
-    // Ambiguity is real and the click does not resolve it — ask, never guess (doc 01 §A.1).
+    // Ambiguity is real and the click does not resolve it — ask, never guess.
     expect(submit).not.toHaveBeenCalled()
     const request = useChooserStore.getState().request
     expect(request).not.toBeNull()
@@ -5132,14 +5708,9 @@ describe('submitCombatChoice — select from legal, submit verbatim, touch no st
   })
 })
 
-// ── Combat step 9: the retreat handoff (Iteration 10, milestone R.1) ───────────────────────────
-// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
-// Reuses the module-level battle fixtures above (`seedBattle`, `recordingSession`,
-// `resetCombatGestureState`), exactly as the S.3/S.4 and C.2/C.3 sections do.
+// ── Combat step 9: the retreat handoff ──
 
 import { combatRetreatDestinations } from './liveGestures'
-// `useRetreatPickerStore` is already imported at the top of this file (the Iteration 6 map-drag
-// tests use it); re-importing it here would redeclare the binding, so this section reads that one.
 
 const RETREAT_UNIT_A: UnitId = { owner: 'p1', type: 'marine', index: 0 }
 const RETREAT_UNIT_B: UnitId = { owner: 'p1', type: 'marine', index: 1 }
@@ -5187,8 +5758,6 @@ describe('combatRetreatDestinations — the destination offer comes from `legal`
   })
 
   it('reads no `pending`, no step and no side — the fixture frame carries `pending: null` throughout', () => {
-    // The H17 guard in its R.1 form: `battleWire()`'s frame has a null `pending` and a step that is
-    // not RESOLVE_RETREATS, and the offer still stands, because the ONLY input is `legal`.
     const wire = battleWire()
     expect((wire.state.flow.stack[0] as unknown as { pending: unknown }).pending).toBeNull()
     seedBattle(ALL_RETREATS, wire)
@@ -5196,26 +5765,11 @@ describe('combatRetreatDestinations — the destination offer comes from `legal`
   })
 })
 
+// ── Combat step 9: the destination pick ── REMOVED (retreat task) ──
+// What SURVIVES above, and is still asserted: `combatRetreatDestinations`.
 
-// ── Combat step 9: the destination pick ── REMOVED (retreat task) ─────────────────────────────
-// Two sections stood here — "the destination is picked ON THE MAP" and "the destination click
-// SUBMITS, when it can" — plus the R.1 `submitCombatRetreat` block above. All of their subjects are
-// deleted: *"When retreating units there still is the option IN the combat ui to select where to
-// retreat to — remove that! Retreating should only be happening via the map (drag and drop)."*
-//
-// What SURVIVES above, and is still asserted: `combatRetreatDestinations()`. It no longer OFFERS
-// anything — it answers *"does this seat owe a retreat right now"*, which is what
-// `CombatRetreatNotice`/`CombatViewport` gate on. Its own block above is unchanged, including the
-// H17 guard that it reads only `legal` and never `pending`/step/side.
-//
-// The map DRAG that now answers a retreat is tested where it always was — the Iteration 6
-// `matchRetreatDrop` blocks earlier in this file — and was never part of the pick flow.
-
-// ── Iteration 11, M7: the Event card unit gift (doc `.../iteration11/03-resolution-kinds/ ─────────
-//    01-gainUnits.md`) ──────────────────────────────────────────────────────────────────────────
-// Own import line, own `describe` blocks at the BOTTOM of this file, added ADDITIVELY per this
-// file's append-only rule while sibling milestones append their own tests concurrently. Nothing
-// above this line is touched.
+// ── the Event card unit gift ──
+// Nothing above this line is touched.
 import {
   grantedUnitDropId,
   liveAcceptsGrantedUnitDrop,
@@ -5233,7 +5787,9 @@ const giftCmd = (card: number, optionIndex: number, planet: string, areaIndex: n
     '@type': 'PlayEventCard',
     player: 'p1',
     cards: [card],
-    resolutions: [{ key: card, value: { '@kind': 'GainUnitsChoice', optionIndex, planet, areaIndex } }],
+    resolutions: [
+      { key: card, value: { '@kind': 'GainUnitsChoice', optionIndex, planet, areaIndex } },
+    ],
   })
 
 describe('grantedUnitDropId / parseGrantedUnitDropId (iteration 11 M7)', () => {
@@ -5266,21 +5822,23 @@ describe('liveAcceptsGrantedUnitDrop (iteration 11 M7)', () => {
     expect(liveAcceptsGrantedUnitDrop(id, 'tarsonis', 2)).toBe(false)
     expect(liveAcceptsGrantedUnitDrop(id, 'braken', 1)).toBe(false)
     // …and so does a different printed branch of the same card.
-    expect(liveAcceptsGrantedUnitDrop(grantedUnitDropId(SCOUTING_PARTY_UI, 1), 'tarsonis', 1)).toBe(false)
+    expect(liveAcceptsGrantedUnitDrop(grantedUnitDropId(SCOUTING_PARTY_UI, 1), 'tarsonis', 1)).toBe(
+      false,
+    )
   })
 
   it('is false with no cached legal set, and for a malformed payload id', () => {
-    expect(liveAcceptsGrantedUnitDrop(grantedUnitDropId(SCOUTING_PARTY_UI, 0), 'tarsonis', 1)).toBe(false)
+    expect(liveAcceptsGrantedUnitDrop(grantedUnitDropId(SCOUTING_PARTY_UI, 0), 'tarsonis', 1)).toBe(
+      false,
+    )
     useLiveStore.getState().setLegal([giftCmd(20, 0, 'tarsonis', 1)], 1, 'p1')
     expect(liveAcceptsGrantedUnitDrop('nonsense', 'tarsonis', 1)).toBe(false)
   })
 })
 
-// `submitGrantedUnitPlacement` submits the server's own command VERBATIM — there is no payment and
-// no field substitution at all, so "selection, not construction" is provable here by object
-// identity rather than by a shape comparison. It deliberately does NOT route through
-// `openConfirmFor` even though `PlayEventCard` carries an editable aspect: that would reopen the
-// console panel's ResolutionEditor, the exact redirect this iteration exists to remove.
+// `submitGrantedUnitPlacement` submits the server's own command VERBATIM — there is no payment
+// and no field substitution at all, so "selection, not construction" is provable here by object
+// identity rather than by a shape comparison.
 describe('submitGrantedUnitPlacement (iteration 11 M7)', () => {
   beforeEach(() => {
     useChooserStore.getState().close()
@@ -5341,7 +5899,10 @@ describe('submitGrantedUnitPlacement (iteration 11 M7)', () => {
   it('a REJECTED submit is returned and toasted — and nothing is rolled back, because nothing was taken', async () => {
     const offered = giftCmd(20, 0, 'tarsonis', 1)
     const rejection: Rejection = { code: 'ILLEGAL', message: 'nope' } as unknown as Rejection
-    const { session, submit } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    const { session, submit } = recordingSession({
+      ok: false,
+      rejection,
+    } as unknown as SubmitResult)
     setLiveSession(session)
     useLiveStore.getState().setLegal([offered], 1, 'p1')
 
@@ -5367,8 +5928,7 @@ describe('submitGrantedUnitPlacement (iteration 11 M7)', () => {
   })
 })
 
-// ── Regrouping Step 8: submitEventCardOption (Iteration 11, M3, doc 01 §4.4) ─────────────────
-// APPEND-ONLY section with its own import block — nothing above this line is touched.
+// ── Regrouping Step 8: submitEventCardOption ──
 import { submitEventCardOption } from './liveGestures'
 
 describe('submitEventCardOption (iteration 11 M3) — the event-card console bypass, deliberately narrow', () => {
@@ -5389,16 +5949,21 @@ describe('submitEventCardOption (iteration 11 M3) — the event-card console byp
     expect(submit).toHaveBeenCalledTimes(1)
     // The command the server offered, by identity — never a copy.
     expect(submit.mock.calls[0]![0]).toBe(offered)
-    // `openConfirmFor` would have set BOTH of these. `PlayEventCard` carries
-    // `editable: ['eventCardResolution']`, so `submitAndReport` WOULD have taken that branch —
-    // which is exactly why this function exists (doc 01 §4.4).
+    // `openConfirmFor` would have set BOTH of these. `PlayEventCard` carries `editable:
+    // ['eventCardResolution']`, so `submitAndReport` WOULD have taken that branch — which is
+    // exactly why this function exists.
     expect(commandTypeNeedsConfirm('PlayEventCard')).toBe(true)
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
     expect(useConsoleStore.getState().open).toBe(false)
   })
 
   it('submits an offered ResolveDrawnEventCard the same way (M4)', async () => {
-    const offered = cmd({ '@type': 'ResolveDrawnEventCard', player: 'p1', card: 7, resolutions: [] })
+    const offered = cmd({
+      '@type': 'ResolveDrawnEventCard',
+      player: 'p1',
+      card: 7,
+      resolutions: [],
+    })
     const { session, submit } = recordingSession({ ok: true, events: [] })
     setLiveSession(session)
 
@@ -5410,7 +5975,13 @@ describe('submitEventCardOption (iteration 11 M3) — the event-card console byp
   })
 
   it('THROWS on any command type outside the three in scope, so the bypass cannot be reused', async () => {
-    for (const type of ['BuildUnit', 'PurchaseTechnology', 'DiscardCombatCards', 'Retreat', 'MoveUnit']) {
+    for (const type of [
+      'BuildUnit',
+      'PurchaseTechnology',
+      'DiscardCombatCards',
+      'Retreat',
+      'MoveUnit',
+    ]) {
       const { session, submit } = recordingSession({ ok: true, events: [] })
       setLiveSession(session)
       await expect(submitEventCardOption(cmd({ '@type': type, player: 'p1' }))).rejects.toThrow(
@@ -5422,13 +5993,16 @@ describe('submitEventCardOption (iteration 11 M3) — the event-card console byp
 
   it('a rejection surfaces through the ordinary LiveToasts path — no client-side pre-empt anywhere', async () => {
     // `Rejection.RecursiveEventCardResolutionMustBeResolvedFirst` and its two siblings are the
-    // engine's to enforce (02-card-taxonomy.md §2); the UI never checks for them itself.
+    // engine's to enforce; the UI never checks for them itself.
     const offered = cmd({ '@type': 'PlayEventCard', player: 'p1', cards: [7], resolutions: [] })
     const rejection = {
       '@kind': 'RecursiveEventCardResolutionMustBeResolvedFirst',
       rule: 'REGR-BG-140',
     } as unknown as Rejection
-    const { session, submit } = recordingSession({ ok: false, rejection } as unknown as SubmitResult)
+    const { session, submit } = recordingSession({
+      ok: false,
+      rejection,
+    } as unknown as SubmitResult)
     setLiveSession(session)
 
     await submitEventCardOption(offered)
@@ -5445,14 +6019,9 @@ describe('submitEventCardOption (iteration 11 M3) — the event-card console byp
   })
 })
 
-// ── Iteration 12, M7 — Surprise Assault: RelocateUnitsChoice (doc
-//    `.../iteration12/04-milestones.md` §2 Wave 3, `07-implementation-seams.md` §§1-3) ────────────
-// APPEND-ONLY section — nothing above this line is touched. Unlike M2/M3's click-driven gestures
-// (their own dedicated `.eventCardTargeting.test.tsx` files, exercising a REAL `pointerdown`+
-// `click` per H1), this milestone adds no new DOM surface at all: the drag already reaches
-// `submitUnitDrop` through `AreaMarkers.tsx`'s existing, untouched `onDrop`, so there is no new
-// click/pointerdown surface for H1's rule to apply to. This exercises the matcher and the shared
-// resolver directly, the same level `submitGrantedUnitPlacement`'s own tests (iteration 11 M7) do.
+// ── Surprise Assault: RelocateUnitsChoice ──
+// This exercises the matcher and the shared resolver directly, the same level
+// `submitGrantedUnitPlacement`'s own tests do.
 
 describe('submitUnitDrop — RelocateUnitsChoice (Iteration 12, M7 — Surprise Assault)', () => {
   const twoMemberGroup = { kind: 'unitGroup', id: 'ug-tarsonis-a0-p1' }
@@ -5463,7 +6032,9 @@ describe('submitUnitDrop — RelocateUnitsChoice (Iteration 12, M7 — Surprise 
       '@type': 'PlayEventCard',
       player: 'p1',
       cards: [7],
-      resolutions: [{ key: 7, value: { '@kind': 'RelocateUnitsChoice', units, planet, areaIndex } }],
+      resolutions: [
+        { key: 7, value: { '@kind': 'RelocateUnitsChoice', units, planet, areaIndex } },
+      ],
     })
 
   beforeEach(() => {
@@ -5471,14 +6042,14 @@ describe('submitUnitDrop — RelocateUnitsChoice (Iteration 12, M7 — Surprise 
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
     useLiveStore.getState().clear()
     setLiveSession(null)
-    useLiveStore.getState().setProjection(
-      {} as unknown as WirePlayerView,
-      index({ unitsByGroup: new Map([['ug-tarsonis-a0-p1', [u('marine', 0), u('marine', 1)]]]) }),
-    )
+    useLiveStore
+      .getState()
+      .setProjection(
+        {} as unknown as WirePlayerView,
+        index({ unitsByGroup: new Map([['ug-tarsonis-a0-p1', [u('marine', 0), u('marine', 1)]]]) }),
+      )
   })
 
-  // ⚠ CORRECTION (no console). The composed command used to land in the console's Confirm
-  // mailbox; it is now submitted directly.
   it('drag ≤2 units onto the offered destination area — the composed command is submitted directly', async () => {
     // The server offered a relocation naming marine 0 only; the drag names the WHOLE two-unit
     // group sitting at that spot, and `matchRelocateUnitsDrop` rewrites `units` wholesale to it.
@@ -5524,12 +6095,11 @@ describe('submitUnitDrop — RelocateUnitsChoice (Iteration 12, M7 — Surprise 
   })
 })
 
-// ── sc-boardgame/ui-browser#134: no "pay with a worker or a resource token" menu ──────────────
-//
+// ── sc-boardgame/ui-browser#134: no "pay with a worker or a resource token" menu ──
 // With a resource token in hand the engine offers each purchase twice — paid by workers, and
-// token-assisted (`RES-BW-105`). That pair opened the chooser ("... (paying with 1 mineral token)"),
-// so the token marking in the resource overview did nothing. The staged payment decides instead:
-// a marked token pays, an unmarked one is never spent.
+// token-assisted (`RES-BW-105`). That pair opened the chooser ("... (paying with 1 mineral
+// token)"), so the token marking in the resource overview did nothing. The staged payment
+// decides instead: a marked token pays, an unmarked one is never spent.
 describe('payment pairs never open the chooser (#134)', () => {
   const ONE_MINERAL: ResourceCost = { crystal: 1, gas: 0 }
   const workerPaidMarine = cmd({
@@ -5556,7 +6126,13 @@ describe('payment pairs never open the chooser (#134)', () => {
 
   beforeEach(() => {
     useChooserStore.getState().close()
-    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+    useConsoleStore.setState({
+      activeSeat: 'p1',
+      mapLive: true,
+      pendingConfirm: null,
+      open: false,
+      notices: [],
+    })
     useLiveStore.getState().clear()
     useLiveToastStore.setState({ toasts: [] })
     setLiveSession(null)
@@ -5569,7 +6145,13 @@ describe('payment pairs never open the chooser (#134)', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([workerPaidMarine, tokenAssistedMarine], 1, 'p1')
 
-    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'token:crystal': 1 }, ONE_MINERAL)
+    const out = await submitBuildPlacement(
+      'marine',
+      'tarsonis',
+      1,
+      { 'token:crystal': 1 },
+      ONE_MINERAL,
+    )
 
     expect(useChooserStore.getState().request).toBeNull()
     expect(out).toEqual({ kind: 'ok', spent: { 'token:crystal': 1 } })
@@ -5585,7 +6167,13 @@ describe('payment pairs never open the chooser (#134)', () => {
     useLiveStore.getState().setProjection(wireViewWithBuildFrame('tarsonis'), indexWithCard())
     useLiveStore.getState().setLegal([workerPaidMarine, tokenAssistedMarine], 1, 'p1')
 
-    const out = await submitBuildPlacement('marine', 'tarsonis', 1, { 'res-tarsonis-1': 1 }, ONE_MINERAL)
+    const out = await submitBuildPlacement(
+      'marine',
+      'tarsonis',
+      1,
+      { 'res-tarsonis-1': 1 },
+      ONE_MINERAL,
+    )
 
     expect(useChooserStore.getState().request).toBeNull()
     expect(out).toEqual({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
@@ -5601,7 +6189,11 @@ describe('payment pairs never open the chooser (#134)', () => {
     useLiveStore.getState().setProjection({} as unknown as WirePlayerView, indexWithCard())
     useLiveStore.getState().setLegal([workerPaidTech, tokenAssistedTech], 1, 'p1')
 
-    const out = await submitPurchaseTechnologyPlacement('Stim Packs', { 'token:crystal': 1 }, ONE_MINERAL)
+    const out = await submitPurchaseTechnologyPlacement(
+      'Stim Packs',
+      { 'token:crystal': 1 },
+      ONE_MINERAL,
+    )
 
     expect(useChooserStore.getState().request).toBeNull()
     expect(out).toEqual({ kind: 'ok', spent: { 'token:crystal': 1 } })
@@ -5621,12 +6213,19 @@ describe('payment pairs never open the chooser (#134)', () => {
     const token = paymentOf([], [{ key: 'MINERAL', value: 1 }])
     useLiveStore
       .getState()
-      .setLegal([archon([0], workers), archon([0], token), archon([1], workers), archon([1], token)], 1, 'p1')
+      .setLegal(
+        [archon([0], workers), archon([0], token), archon([1], workers), archon([1], token)],
+        1,
+        'p1',
+      )
 
     void submitBuildPlacement('archon', 'tarsonis', 1, { 'token:crystal': 1 }, ONE_MINERAL)
 
     await vi.waitFor(() => expect(useChooserStore.getState().request).not.toBeNull())
-    const rows = useChooserStore.getState().request!.candidates as unknown as { destroys: number[]; payment: unknown }[]
+    const rows = useChooserStore.getState().request!.candidates as unknown as {
+      destroys: number[]
+      payment: unknown
+    }[]
     expect(rows.map((r) => r.destroys)).toEqual([[0], [1]])
     expect(rows.every((r) => JSON.stringify(r.payment) === JSON.stringify(token))).toBe(true)
     useChooserStore.getState().close()

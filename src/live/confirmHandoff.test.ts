@@ -12,7 +12,13 @@ beforeEach(resetConsoleStore)
 
 describe('openConfirmFor', () => {
   it('sets consoleStore.pendingConfirm to the given command', () => {
-    const cmd = { '@type': 'BuildUnit', player: 'p1', unit: 'marine', areaIndex: 0, payment:NO_PAYMENT } as unknown as Command
+    const cmd = {
+      '@type': 'BuildUnit',
+      player: 'p1',
+      unit: 'marine',
+      areaIndex: 0,
+      payment: NO_PAYMENT,
+    } as unknown as Command
     openConfirmFor(cmd)
     expect(useConsoleStore.getState().pendingConfirm).toBe(cmd)
   })

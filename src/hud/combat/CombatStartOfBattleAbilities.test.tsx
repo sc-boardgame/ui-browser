@@ -1,16 +1,9 @@
 // @vitest-environment jsdom
 /**
- * <CombatStartOfBattleAbilities> — the combat viewport's step-2 card surface
- * (`docs/agents/tasks/start-of-battle-abilities/PLAN.md` §3, item 4).
+ * <CombatStartOfBattleAbilities> — the combat viewport's step-2 card surface.
  *
- * The CLASSIFICATION is pinned as pure logic in `live/startOfBattleAbilities.test.ts` (which UI
- * `CardId` each command names, how tiles are keyed, when duplicates collapse, when a caption
- * appears). This file only proves the component wires that logic — and
- * `startOfBattleAbilityStore` — to the DOM correctly, plus the four self-gates and the two
- * lifetimes it owns.
- *
- * Uses `react-dom/client` + React's own `act` directly (no testing-library — not a repo
- * dependency), mirroring `CombatCommands.test.tsx`/`EventCardTray.test.tsx`.
+ * This file only proves the component wires that logic — and `startOfBattleAbilityStore` — to
+ * the DOM correctly, plus the four self-gates and the two lifetimes it owns.
  */
 import { act } from 'react'
 import type { ReactElement } from 'react'
@@ -370,7 +363,6 @@ describe('a selection that is no longer on offer is dropped', () => {
     act(() => tiles()[1]!.click())
     expect(useStartOfBattleAbilityStore.getState().selectedKey).not.toBeNull()
 
-    // The unit named by the selected offer is gone; the worker option remains.
     act(() => useLiveStore.getState().setLegal([CONSUME_WORKER], 2, 'p-defender'))
     expect(useStartOfBattleAbilityStore.getState().selectedKey).toBeNull()
     expect(tiles()).toHaveLength(1)
@@ -398,8 +390,10 @@ describe('a selection that is no longer on offer is dropped', () => {
   })
 })
 
-/** The shipped stylesheet's text — several assertions below read it, so it is loaded once here
- *  rather than re-read per test. */
+/**
+ * The shipped stylesheet's text — several assertions below read it, so it is loaded once here
+ * rather than re-read per test.
+ */
 async function stylesheet(): Promise<string> {
   const { readFileSync } = await import('node:fs')
   const { resolve } = await import('node:path')
@@ -408,11 +402,6 @@ async function stylesheet(): Promise<string> {
 
 /**
  * The DECLARATIONS of one rule, by exact selector.
- *
- * Comments are stripped first, and that is load-bearing rather than tidiness: this stylesheet
- * documents the defect it fixes by quoting the old declarations verbatim, so a naive text match
- * would be satisfied — or falsified — by prose about the bug rather than by the bug. Stripping also
- * makes the brace scan safe, since a comment may contain a `}`.
  *
  * The FIRST match wins, which is the base rule; the phone `@media` block's own copy of the same
  * selector is deliberately out of reach here (it overrides only insets, never alignment).
@@ -438,22 +427,9 @@ describe('placement — it floats, and it takes no band flow space (H7)', () => 
 /**
  * ## ⚠⚠ Overflow: every tile must be REACHABLE, and jsdom cannot answer that
  *
- * A maintainer question — *"if a user on the phone has 5 start-of-battle abilities, can they still
- * select from all?"* — and the honest first answer was **no**. The stack centred its content with
- * `justify-content: center` plus a `margin: auto 0` on the row, and centring OVERFLOWING content in
- * a scroll container spills it out of both ends while only the bottom end is reachable (`scrollTop`
- * cannot go negative). Measured in real Chromium: 5 offers on a 393×852 phone put the first row at
- * y = −38.7px at `scrollTop: 0` — permanently out of reach. 18 of 32 viewport/count combinations
- * lost content, desktop included (8 offers at 1280×720: −107px).
- *
- * **This test is a text check on purpose, and it is the weaker half of a pair.** jsdom implements no
- * layout — `scrollHeight`/`getBoundingClientRect` are all zeroes — so no test in this suite can
- * measure reachability. The real check is
- * `docs/agents/tasks/start-of-battle-abilities/verify-overflow.mjs`, which drives this same
- * stylesheet in real Chromium and prints the whole table; it follows the two shipped
- * `verify-geometry.mjs` scripts' by-hand convention. What THIS test buys is that the specific
- * mistake cannot come back silently: `justify-content: center` on this scroll container is now a
- * failing test rather than an invisible regression.
+ * The stack centred its content with `justify-content: center` plus a `margin: auto 0` on the
+ * row, and centring OVERFLOWING content in a scroll container spills it out of both ends while
+ * only the bottom end is reachable (`scrollTop` cannot go negative).
  */
 describe('overflow — a long offer list stays reachable', () => {
   it('never centres the scroll container the unsafe way', async () => {

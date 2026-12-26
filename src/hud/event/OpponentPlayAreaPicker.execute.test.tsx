@@ -1,23 +1,18 @@
 // @vitest-environment jsdom
 /**
- * <OpponentPlayAreaPicker> — the GESTURE regression test (hazard H1, doc
- * `.../iteration12/04-milestones.md` §5 H1; `05-testing.md` §1's rule stated for this exact class
- * of defect). Template: `src/hud/event/EventCardTray.execute.test.tsx`.
- *
- * The defect this pins against: `EventCardTray.tsx`'s click-away listener fires on `pointerdown`
- * and clears the tray selection for anything outside a marked `data-event-card-surface`. Without
- * that marker on THIS panel's root, a `pointerdown` on a card here would clear the selection and
- * unmount the picker before the following `click` could land — the exact "fully green suite,
- * completely dead button" shape iteration 11 shipped once already. So every press below dispatches
- * a REAL `pointerdown` before `click`, mounts `<OpponentPlayAreaPicker>` and `<EventCardTray>`
- * TOGETHER (the tray owns the click-away listener under test), and asserts BOTH halves separately:
- * the submit, and the panel's survival of its own `pointerdown`.
+ * <OpponentPlayAreaPicker> — the GESTURE regression test. Template:
+ * `src/hud/event/EventCardTray.execute.test.tsx`.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Command, EventCardDefJson, EventCardResolution, PlayerView as WirePlayerView } from 'sc-console/core'
+import type {
+  Command,
+  EventCardDefJson,
+  EventCardResolution,
+  PlayerView as WirePlayerView,
+} from 'sc-console/core'
 import { cardId, playerId } from '../../engine/types'
 import type { PlayerSummary } from '../../engine/types'
 import { useConsoleStore } from '../../console/consoleStore'
@@ -65,7 +60,14 @@ function regroupingWireView(): WirePlayerView {
     player: 'raynor',
     state: {
       flow: {
-        stack: [{ '@kind': 'RegroupingFrame', step: 'PLAY_EVENT_CARDS', owesDiscard: [], pendingStrategyChoices: [] }],
+        stack: [
+          {
+            '@kind': 'RegroupingFrame',
+            step: 'PLAY_EVENT_CARDS',
+            owesDiscard: [],
+            pendingStrategyChoices: [],
+          },
+        ],
       },
       players: [],
       routes: [],
@@ -74,7 +76,8 @@ function regroupingWireView(): WirePlayerView {
   } as unknown as WirePlayerView
 }
 
-const opponentsCard = (card: number): EventCardResolution => res({ '@kind': 'ChooseOpponentsEventCardChoice', card })
+const opponentsCard = (card: number): EventCardResolution =>
+  res({ '@kind': 'ChooseOpponentsEventCardChoice', card })
 
 function playSaboteur(resolution: EventCardResolution): Command {
   return cmd({
@@ -104,7 +107,13 @@ let root: Root
 let submit: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
-  useConsoleStore.setState({ activeSeat: 'raynor', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'raynor',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useEventCardPlayStore.setState({ selectedCardId: null, trayHidden: false })
   ;(WIRED_TARGET_KINDS as Set<string>).add('inPlayCard')
@@ -113,7 +122,9 @@ beforeEach(() => {
     localPlayerId: playerId('raynor'),
     players: [playerRow('raynor', []), playerRow('kerrigan', [KERRIGAN_TARGETABLE])],
   })
-  submit = vi.fn(async (_c: unknown) => ({ ok: true, events: [] }) as unknown as { ok: true; events: never[] })
+  submit = vi.fn(
+    async (_c: unknown) => ({ ok: true, events: [] }) as unknown as { ok: true; events: never[] },
+  )
   setLiveSession({
     submit,
     catalog: {
@@ -179,7 +190,7 @@ function cardEl(id: number): HTMLElement {
   return found as HTMLElement
 }
 
-describe('choosing an opponent\'s in-play card is a real pointer gesture, not just a click handler', () => {
+describe("choosing an opponent's in-play card is a real pointer gesture, not just a click handler", () => {
   it('a pointerdown+click on the target card SUBMITS the offered command', () => {
     const offered = seedSelected()
     mount()
@@ -208,17 +219,7 @@ describe('choosing an opponent\'s in-play card is a real pointer gesture, not ju
   })
 
   it('a pointerdown outside every event-card surface no longer clears the selection', () => {
-    // > **CORRECTION.** This row's own title called the click-away *"the narrowing, not a removal"*.
-    // > It is a removal now (maintainer: *"Only 'Cancel' in the button area should actually cancel
-    // > it"*) — `EventCardTray.tsx`'s effect is deleted, and this file mounts the tray precisely
-    // > because the tray owned the listener under test.
-    // >
-    // > **What this suite is really for is untouched and still passes**: a press on a card in THIS
-    // > panel must not unmount the panel between `pointerdown` and `click`, which is the
-    // > "fully green suite, completely dead button" shape iteration 11 shipped once. That property
-    // > is now guaranteed more simply than by an exclusion marker — there is no listener left to
-    // > exclude anything from — but the rows asserting it are unchanged, so the guarantee is still
-    // > proved rather than assumed.
+    // This row's own title called the click-away *"the narrowing, not a removal"*.
     seedSelected()
     mount()
 

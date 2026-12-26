@@ -1,21 +1,12 @@
 /**
- * Load a z-axis marker color jpg (`markers/planetary/z-axis/<color>.jpg`) and alpha-key its solid
- * black background to fully transparent, so the marker reads as a half-disc floating on the
- * board rather than a colored square (see `useZAxisMarkerModel.ts`'s header for the full "why").
+ * Load a z-axis marker color jpg (`markers/planetary/z-axis/<color>.jpg`) and alpha-key its
+ * solid black background to fully transparent, so the marker reads as a half-disc floating on
+ * the board rather than a colored square.
  *
- * The jpg has no alpha channel, so this is a load-time CPU transform: draw the decoded image into
- * an offscreen canvas, read its `ImageData`, rewrite the alpha channel from each texel's own
- * luminance (`lumaAlphaKey.ts`, pure/tested), write it back, and wrap the canvas in a
- * `THREE.CanvasTexture`. Module-cached by url — like `useZAxisMarkerModel.ts`'s geometry cache —
- * so the (one-time, per color) canvas pass is never repeated for two markers sharing a color, and
- * the resulting texture is a long-lived shared resource (never disposed, same convention the
- * geometry cache follows) rather than owned per-marker-instance.
- *
- * Manual `THREE.ImageLoader` + `useState`/`useEffect` (not `useLoader`/Suspense): the canvas pass
- * is itself synchronous once the image decodes, but doing it inside a promise chain keeps a
- * failed/slow load from ever throwing into render — mirrors this codebase's other manual
- * load+set effects (`Planet.tsx`, `RouteMarkerToken.tsx`), which also avoid Suspense for texture
- * loads.
+ * Module-cached by url — like `useZAxisMarkerModel.ts`'s geometry cache — so the (one-time, per
+ * color) canvas pass is never repeated for two markers sharing a color, and the resulting
+ * texture is a long-lived shared resource (never disposed, same convention the geometry cache
+ * follows) rather than owned per-marker-instance.
  */
 import { useEffect, useState } from 'react'
 import * as THREE from 'three'

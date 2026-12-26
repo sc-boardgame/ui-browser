@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The Commands-bar half of the special Research card pick (sc-boardgame/ui-browser#90): the
- * candidate buttons are replaced by one Confirm and one Decline, Confirm submits the PICKED card.
+ * candidate buttons are replaced by one Confirm and one Decline, Confirm submits the PICKED
+ * card.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -17,9 +18,21 @@ import { CommandsArea } from './CommandsArea'
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 const order = { owner: 'p1', type: 'RESEARCH', index: 0 }
-const draw = cmd({ '@type': 'ChooseSpecialResearchCapability', player: 'p1', order, choice: 'DRAW_EVENT_CARD', card: null })
+const draw = cmd({
+  '@type': 'ChooseSpecialResearchCapability',
+  player: 'p1',
+  order,
+  choice: 'DRAW_EVENT_CARD',
+  card: null,
+})
 const take = (card: number) =>
-  cmd({ '@type': 'ChooseSpecialResearchCapability', player: 'p1', order, choice: 'TECH_CARD_TO_HAND', card })
+  cmd({
+    '@type': 'ChooseSpecialResearchCapability',
+    player: 'p1',
+    order,
+    choice: 'TECH_CARD_TO_HAND',
+    card,
+  })
 
 function researchWireView(): WirePlayerView {
   return {
@@ -27,7 +40,13 @@ function researchWireView(): WirePlayerView {
     state: {
       flow: {
         stack: [
-          { '@kind': 'ResearchFrame', order, step: 'SPECIAL_CAPABILITY', special: true, purchasedCombatDeckCards: [295, 296] },
+          {
+            '@kind': 'ResearchFrame',
+            order,
+            step: 'SPECIAL_CAPABILITY',
+            special: true,
+            purchasedCombatDeckCards: [295, 296],
+          },
         ],
       },
       players: [{ key: 'p1', value: { hand: [], discardPile: [], combatCardDrawPile: [] } }],
@@ -40,7 +59,13 @@ let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
-  useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false, notices: [] })
+  useConsoleStore.setState({
+    activeSeat: 'p1',
+    mapLive: true,
+    pendingConfirm: null,
+    open: false,
+    notices: [],
+  })
   useLiveStore.getState().clear()
   useLiveToastStore.setState({ toasts: [] })
   useSpecialResearchPickStore.setState({ picked: null })
@@ -74,7 +99,10 @@ const click = async (b: HTMLButtonElement) => {
 describe('special Research card pick — Commands bar', () => {
   it('shows only Confirm (disabled until a pick) and Decline, never one button per card', () => {
     render([draw, take(295), take(296)])
-    expect(rows().map((b) => b.textContent)).toEqual(['Draw an event card', 'Pick a card to take to hand'])
+    expect(rows().map((b) => b.textContent)).toEqual([
+      'Draw an event card',
+      'Pick a card to take to hand',
+    ])
     expect(rows()[0]!.disabled).toBe(false)
     expect(rows()[1]!.disabled).toBe(true)
   })

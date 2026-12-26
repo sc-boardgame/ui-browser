@@ -3,23 +3,7 @@
  * CombatViewport — the component test doc 07 §5 asks for ("open/close/escape"), and this
  * milestone's guard against doc 08 §8's second named crash class: *"a component gated on a
  * condition that was never true → it never appeared at all"*, which Iteration 7's live smoke run
- * caught and no unit test could see. The first `describe` block below is that guard: it does not
- * just assert the CLOSED path renders nothing (trivial, and the old failure mode besides) — it also
- * mounts the component with the store OPEN and asserts real, structured DOM comes out.
- *
- * ## `combatSceneLayout.ts` (A.3) is used FOR REAL here, not mocked
- *
- * An earlier version of this file mocked `combatSlots`/`combatCameraDistance`/`combatPanLimit` with
- * three hand-picked stubs. That broke the moment B.4's `CombatBackdrop` (a real child of `CombatScene`
- * now that Wave 2 is fully landed) reached for a fourth export, `CARD_W`, from the same module: a
- * PARTIAL `vi.mock` replaces the whole module namespace, so any import the mock doesn't list becomes
- * `undefined` — which is a hard ESM load error, not a graceful `undefined`, and took the entire test
- * file down to 0 collected tests. A.3's module is real, fast (no THREE, no React) and pure, so there
- * is no reason to mock it at all: every assertion below either doesn't depend on the exact geometry
- * (the shell/band structure, the exit path) or is written against the fixture's actual, real
- * `combatPanLimit` result rather than an invented one. Re-proving the GEOMETRY itself is still
- * `combatSceneLayout.test.ts`'s job alone (doc 07 §5's split) — this file only proves the shell wires
- * whatever that module returns into the right places.
+ * caught and no unit test could see.
  */
 import { BASE_RULESET_EXECUTION } from '../../engine/__fixtures__/baseRuleset.js'
 import { act } from 'react'
@@ -33,9 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
 // See SetupStaging.test.tsx's own header for why: `@react-three/fiber`'s `<Canvas>` needs a
-// `ResizeObserver` + WebGL context jsdom does not have. `CombatScene` (B.3, real now) renders a real
-// `<Canvas>`; stubbing it to `null` means nothing inside it (the 3D battlefield content) mounts in
-// jsdom, which is correct — this file only exercises the DOM chrome, never the WebGL scene.
+// `ResizeObserver` + WebGL context jsdom does not have.
 vi.mock('@react-three/fiber', () => ({
   Canvas: () => null,
   useFrame: () => {},
@@ -49,8 +31,7 @@ import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import type { CombatState } from './combatTypes'
 import { cssRule, readCss } from '../common/cssTestkit'
 
-/** A minimal, real-shaped battle — one skirmish, one unit per side, nothing placed. Just enough to
- *  exercise the open path; the fixture proper is E.1's job. */
+/** A minimal, real-shaped battle — one skirmish, one unit per side, nothing placed. */
 function battleState(): CombatState {
   return {
     open: true,
@@ -65,8 +46,18 @@ function battleState(): CombatState {
         attackerUnit: 'u1',
         defenderUnit: 'u2',
         supportingUnits: [],
-        attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
-        defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+        attackerCards: {
+          standard: null,
+          reinforcement: null,
+          standardFromDeck: false,
+          faceUp: false,
+        },
+        defenderCards: {
+          standard: null,
+          reinforcement: null,
+          standardFromDeck: false,
+          faceUp: false,
+        },
       },
     ],
     viewer: 'p2',
@@ -131,11 +122,9 @@ describe('CombatViewport — closed path contributes zero DOM (the byte-identica
   it('renders nothing while combatStore.open is false', () => {
     expect(useCombatStore.getState().open).toBe(false)
     mount()
-    // Not just "no .hud-combat" — LITERALLY byte-identical to the same tree without
-    // `<CombatViewport>` at all. `HudOverlay` mounts it unconditionally as its last child inside
-    // `<PopLayerProvider>`; if this component contributes zero DOM when closed, its addition cannot
-    // have changed `HudOverlay`'s rendered output one byte, whatever else that tree contains
-    // (doc 07 §3, B.1's acceptance line).
+    // `HudOverlay` mounts it unconditionally as its last child inside `<PopLayerProvider>`; if
+    // this component contributes zero DOM when closed, its addition cannot have changed
+    // `HudOverlay`'s rendered output one byte, whatever else that tree contains.
     expect(container.innerHTML).toBe(baselineWithoutCombatViewport())
   })
 
@@ -187,13 +176,7 @@ describe('CombatViewport — the open path (doc 08 §8: a component gated on a c
     expect(panel!.style.right).toBe('0px')
     expect(panel!.style.bottom).toBe('0px')
     expect(panel!.style.width).toBe('100vw')
-    // Iteration 13, M1 pin update (docs/agents/tasks/iteration13/04-milestones.md §6's "change it
-    // in its own commit with the reason stated"): '100vh' -> '100dvh'. This panel is a FILL to
-    // the true bottom edge (a full-screen modal), not a proportion, so it takes `dvh` under
-    // 02-platform-foundations.md §1.2's rule ("dvh for anything that must reach the bottom edge,
-    // vh for anything that is a proportion"). The combat band heights are NOT part of this
-    // change and stay `vh` deliberately — making them dynamic would re-derive the battlefield
-    // projection mid-drag every time the address bar slides (hazard H6).
+    // pin update: '100vh' -> '100dvh'.
     expect(panel!.style.height).toBe('100dvh')
   })
 
@@ -205,20 +188,8 @@ describe('CombatViewport — the open path (doc 08 §8: a component gated on a c
 })
 
 /**
- * ⭐ [The combat-hand unification task] The shared `Modal` × is GONE from this viewport
- * (`showClose={false}`) — maintainer: *"there is an unnecessary close button in the top right
- * corner in the combat ui."*
- *
- * This describe block used to open with *"the × close button calls combatStore.close()"*. That test
- * is not weakened or deleted, it is REPOINTED, because the thing it actually guarded is "this
- * viewport has a working button that closes it", and it still does — `CombatHeader`'s "Back to map",
- * band 1, top LEFT, documented in its own header as *always present*, calling the identical
- * `useCombatStore.getState().close()`. Two further exits are asserted elsewhere in this file and are
- * unaffected: Escape (immediately below) and, once a battle latches,
- * `CombatCommands`' "Leave combat area" (the terminal-latch block, which now drives every one of its
- * dismissals through that button rather than through the ×). The × was a fourth control for the same
- * one action, and — per `CombatViewport.css`'s own deleted comment — one that had to be given an
- * explicit z-index just to be clickable at all, because the opaque header painted over it.
+ * ⭐ The shared `Modal` × is GONE from this viewport (`showClose={false}`) — maintainer: *"there
+ * is an unnecessary close button in the top right corner in the combat ui."*
  */
 describe('CombatViewport — exit path: Escape and the header button close; the battlefield does not', () => {
   it('renders no × at all — the removed control', () => {
@@ -268,35 +239,26 @@ describe('CombatViewport — exit path: Escape and the header button close; the 
 })
 
 /**
- * Pins the live-smoke fix: opening combat completely hid the dev/live console panel, because
- * `ConsolePanel.css` sat at the ordinary `--z-hud-pop` panel baseline (40) while `.hud-combat-modal`
- * sits at `--z-pop-raised` (45) — see the CORRECTION block in
- * `docs/agents/tasks/iteration8/02-viewport-shell-and-layout.md` §5 for the full account.
- *
  * As `cardEnlargeStacking.test.tsx` already established for this repo: `vite.config.ts`'s
  * `test.css: false` means an imported `.css` file is never actually applied in a jsdom render (a
- * `getComputedStyle` read returns browser defaults regardless of what the stylesheet says), so no
- * test here can render the tree and assert "the console panel paints above combat" via computed
- * style. What CAN be pinned, the same way that file does: the actual shipped CSS text, so a future
- * edit that quietly re-collapses the console panel back onto an ordinary tier — or moves combat
- * without moving the console panel to match — fails this suite instead of shipping silently.
+ * `getComputedStyle` read returns browser defaults regardless of what the stylesheet says), so
+ * no test here can render the tree and assert "the console panel paints above combat" via
+ * computed style.
  */
 describe('z-index tier source of truth — combat viewport vs. the console panel (live smoke defect)', () => {
   const combatCss = readFileSync(resolve(__dirname, 'CombatViewport.css'), 'utf8')
-  const consoleCss = readFileSync(resolve(__dirname, '..', '..', 'console', 'ConsolePanel.css'), 'utf8')
+  const consoleCss = readFileSync(
+    resolve(__dirname, '..', '..', 'console', 'ConsolePanel.css'),
+    'utf8',
+  )
 
   it('the combat viewport modal sits at --z-pop-raised, unchanged', () => {
-    expect(combatCss).toMatch(/\.hud-modal\.hud-combat-modal\s*{[^}]*z-index:\s*var\(--z-pop-raised\)/)
+    expect(combatCss).toMatch(
+      /\.hud-modal\.hud-combat-modal\s*{[^}]*z-index:\s*var\(--z-pop-raised\)/,
+    )
   })
 
   it('the console panel sits one tier ABOVE combat — the fix itself', () => {
-    // > **CORRECTION (console button moved to the menu).** This row used to require the same tier
-    // > on `.console-toggle` as well. That screen-edge tab is gone — its opener is now the top-bar
-    // > menu's "Open Console" item — so the pin is the panel alone. The live defect this guards is
-    // > unchanged and is entirely about the PANEL: combat covered it, and a console you cannot read
-    // > during a battle is the thing doc 07 §7 step 14 forbids. (The toggle needed the same tier
-    // > only so it could be *clicked* over combat; a menu item in `TopBar` has never been in
-    // > combat's way.)
     expect(consoleCss).toMatch(
       /\.console-panel\s*{[^}]*z-index:\s*calc\(var\(--z-pop-raised\)\s*\+\s*1\)/,
     )
@@ -304,17 +266,9 @@ describe('z-index tier source of truth — combat viewport vs. the console panel
   })
 
   it('the console panel stays BELOW --z-pop-blocking — a destructive ConfirmModal still dominates it', () => {
-    // Not a literal number comparison (both sides are `calc()` expressions over the same shared
+    // Not a literal number comparison (both sides are `calc` expressions over the same shared
     // `--z-hud-pop` root) — the relationship pinned here is that no ACTUAL `z-index` declaration
-    // reads `--z-pop-blocking`. Deliberately narrower than "the string doesn't appear anywhere in
-    // the file": this file's own comments legitimately name `--z-pop-blocking` in prose (to explain
-    // why the console stays under it) AND, pre-existing and unrelated, name FactionPicker's literal
-    // `z-index: 35` — a naive whole-file substring/`[^;]+` scan trips on both. Matching the CSS
-    // shape a real declaration actually takes (`z-index: var(...)` / `calc(...)`) is what a comment
-    // can't accidentally produce. So `<ConfirmModal>`'s own, already-pinned `--z-pop-blocking` tier
-    // (`cardEnlargeStacking.test.tsx`) still wins over the console exactly as before this fix, for
-    // exactly the reason doc 02 §5 gives: a destructive confirm must never be obscured by a
-    // merely-informational dev panel.
+    // reads `--z-pop-blocking`.
     expect(consoleCss).not.toMatch(/z-index:\s*(?:var|calc)\([^)]*--z-pop-blocking/)
   })
 })
@@ -330,7 +284,9 @@ describe('CombatViewport.css — the empty chrome never takes a click meant for 
       ['./CombatCommands.css', '.combat-commands'],
       ['./CombatHands.css', '.hud-combat-hands__cluster'],
     ]) {
-      expect(cssRule(readCss(file!, import.meta.url), selector!), selector).toMatch(/pointer-events:\s*auto/)
+      expect(cssRule(readCss(file!, import.meta.url), selector!), selector).toMatch(
+        /pointer-events:\s*auto/,
+      )
     }
   })
 
@@ -340,14 +296,10 @@ describe('CombatViewport.css — the empty chrome never takes a click meant for 
   })
 })
 
-// ── E.1: the viewport is MOUNTED so it can be OPENED (iteration9 doc 02 §E, milestone E.1) ────
-// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
-//
-// The acceptance line this block exists for: *"the hook runs while `open === false` — asserted by
-// opening the viewport from a frame with the store closed."* Everything above proves the closed
-// path contributes zero DOM; nothing above proves the closed path still OBSERVES. That distinction
-// is doc 08 §8's second crash class — a component gated on a condition that was never true — and
-// this repo has shipped it before.
+// ── E.1: the viewport is MOUNTED so it can be OPENED ──
+// The acceptance line this block exists for: *"the hook runs while `open === false` — asserted
+// by opening the viewport from a frame with the store closed."* Everything above proves the
+// closed path contributes zero DOM; nothing above proves the closed path still OBSERVES.
 
 import { useConsoleStore } from '../../console/consoleStore'
 import { useLiveStore } from '../../live/liveStore'
@@ -379,7 +331,12 @@ function e1Wire(battle = true): unknown {
     mustPlayCardsFirstFaceUp: null,
     pendingAdaptiveDraw: null,
   }
-  const execution = { '@kind': 'ExecutionFrame', current: E1_ATTACKER, revealed: null, ...BASE_RULESET_EXECUTION }
+  const execution = {
+    '@kind': 'ExecutionFrame',
+    current: E1_ATTACKER,
+    revealed: null,
+    ...BASE_RULESET_EXECUTION,
+  }
   const attUnit = { owner: E1_ATTACKER, type: 'terran_marine', index: 0 }
   const defUnit = { owner: E1_DEFENDER, type: 'zerg_zergling', index: 0 }
   return {
@@ -445,10 +402,6 @@ describe('CombatViewport mounts useCombatLifecycle — E.1', () => {
   })
 
   it('reseeds in place on a second frame, and LATCHES (stays open) when the battle concludes', () => {
-    // Pinned the OLD (defective) close-on-conclusion behaviour until this task. The terminal-latch
-    // fix: a battle leaving the wire no longer closes the viewport — see `useCombatLifecycle`'s own
-    // CORRECTION in `live/liveReact.ts` for the full citation of the engine cascade that made the
-    // old behaviour dangerous (the player's own final-resolve click could make the window vanish).
     seedLiveBattle()
     mount()
     expect(useCombatStore.getState().open).toBe(true)
@@ -479,21 +432,16 @@ describe('CombatViewport mounts useCombatLifecycle — E.1', () => {
   })
 
   it('with NO session connected at all, the closed path is byte-identical — the E.1 snapshot', () => {
-    // `HudOverlay` mounts this component unconditionally as its last child; a byte-identical
-    // closed subtree is what makes that mount free for every player who is not in a battle.
     expect(useLiveStore.getState().wireView).toBeNull()
     mount()
     expect(container.innerHTML).toBe(baselineWithoutCombatViewport())
   })
 })
 
-// ── The terminal latch (this task): a concluded battle stays open until dismissed ──────────────
-// APPEND-ONLY section — own describe block, nothing above this line touched (the one exception,
-// noted at its own callsite above, is updating the E.1 block's "closes when concludes" assertion —
-// that assertion pinned exactly the defect this task fixes, so leaving it in place would mean the
-// green bar was still asserting the bug). See `live/liveReact.ts`'s `useCombatLifecycle` for the
-// full citation of the engine cascade (`Decider.runAutoTransitions`, steps 7-9's auto-transitions)
-// that makes "close on the frame leaving the stack" a live crash class rather than a nicety.
+// ── The terminal latch: a concluded battle stays open until dismissed ──
+// See `live/liveReact.ts`'s `useCombatLifecycle` for the full citation of the engine cascade
+// (`Decider.runAutoTransitions`, steps 7-9's auto-transitions) that makes "close on the frame
+// leaving the stack" a live crash class rather than a nicety.
 
 describe('CombatViewport — the terminal latch: a concluded battle stays open (this task)', () => {
   beforeEach(() => {
@@ -536,11 +484,11 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
     })
     expect(useCombatStore.getState().open).toBe(true)
 
-    // ⭐ [The combat-hand unification task] Was the shared `Modal` ×, which this viewport no longer
-    // renders. Dismissal on the LATCHED path goes through the affordance that was designed for it —
-    // `CombatCommands`' "Leave combat area", calling the same `combatStore.close()` — so this test
-    // now proves the thing the × was standing in for: a concluded battle is still dismissible, by a
-    // control the player can actually see, and it must be, or the terminal latch would trap them.
+    // Dismissal on the LATCHED path goes through the affordance that was designed for it —
+    // `CombatCommands`' "Leave combat area", calling the same `combatStore.close` — so this test
+    // now proves the thing the × was standing in for: a concluded battle is still dismissible,
+    // by a control the player can actually see, and it must be, or the terminal latch would trap
+    // them.
     expect(document.querySelector('.hud-modal__close')).toBeNull()
     const closeBtn = document.querySelector<HTMLButtonElement>('.combat-commands__button--primary')
     expect(closeBtn).not.toBeNull()
@@ -575,7 +523,6 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
 
     expect(useCombatStore.getState().open).toBe(true)
     expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
-    // The PREVIOUS battle's concluded banner is gone — a fresh frame clears the latch.
     expect(document.body.textContent).not.toMatch(/The battle is over/)
   })
 
@@ -588,30 +535,11 @@ describe('CombatViewport — the terminal latch: a concluded battle stays open (
   })
 })
 
-// ── The retreat: the viewport steps aside for the MAP (retreat task) ──────────────────────────
-// APPEND-ONLY section — own import block, own describe blocks, nothing above this line touched.
-//
-// This REPLACES two older sections, "The retreat handoff (R.1)" and "The destination pick HIDES the
-// viewport (R.2)". Both were built around an affordance that no longer exists:
-//
-//   R.1  `[Choose where to retreat]` → a chooser of destination rows.
-//   R.2  the same button → armed a pick, lighting up clickable areas on the board.
-//
-// The maintainer: *"When retreating units there still is the option IN the combat ui to select where
-// to retreat to — remove that! Retreating should only be happening via the map (drag and drop)."*
-// So the button, the pick flag, `scene/map/RetreatDestinationMarkers.tsx` and the whole
-// `liveGestures` pick section are deleted, and with them every test that drove them.
-//
-// ⚠⚠ What survives from R.1 unchanged, and is the most important thing in this file: **the terminal
-// latch must survive a retreat.** `decideRetreat` ends in `concludeBattle` in the same call
-// (`BattleDecider.java:2430`), so answering a retreat is what makes the frame vanish; and
-// `useCombatLifecycle` latches only when a frame leaves the wire while `combatStore.open` was
-// already `true`. That is why the viewport HIDES and never CLOSES while a retreat is owed — doc 02
-// §F.4's option (a), "stop opening the viewport until the obligation clears", would be closed at
-// exactly the instant the frame vanished: no latch, no final position, and no battle marker left to
-// reopen from. The difference now is only WHAT drives the hide: the obligation itself, rather than a
-// button press. `open` is `true` on the way in, `true` throughout, and `true` when the retreat's own
-// response concludes the battle.
+// ── The retreat: the viewport steps aside for the MAP (retreat task) ──
+// `decideRetreat` ends in `concludeBattle` in the same call (`BattleDecider.java:2430`), so
+// answering a retreat is what makes the frame vanish; and `useCombatLifecycle` latches only when
+// a frame leaves the wire while `combatStore.open` was already `true`. The difference now is
+// only WHAT drives the hide: the obligation itself, rather than a button press.
 import { setLiveSession } from '../../live/sessionRegistry'
 import { useRetreatPickerStore } from '../../live/hud/retreatPickerStore'
 
@@ -619,7 +547,10 @@ import { useRetreatPickerStore } from '../../live/hud/retreatPickerStore'
  *  §4 — and `vite.config.ts`'s `test.css: false` means jsdom applies no stylesheet, so the class is
  *  what a DOM test can honestly assert. The CSS TEXT behind it is pinned separately below. */
 function viewportHidden(): boolean {
-  return document.querySelector('.hud-combat-modal')?.classList.contains('hud-combat-modal--picking') ?? false
+  return (
+    document.querySelector('.hud-combat-modal')?.classList.contains('hud-combat-modal--picking') ??
+    false
+  )
 }
 
 const R1_RETREAT = {
@@ -653,7 +584,6 @@ describe('CombatViewport — a retreat owed steps the viewport aside for the map
     })
     mount()
     expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
-    // The two surfaces that used to answer "where to": R.1's button and R.2's pick bar.
     expect(document.querySelector('.hud-combat-retreat__btn')).toBeNull()
     expect(document.querySelector('.hud-combat__retreat-pick')).toBeNull()
     // …and nothing else clickable snuck in to replace them. The notice is `role="status"` only.
@@ -706,7 +636,9 @@ describe('CombatViewport — a retreat owed steps the viewport aside for the map
     expect(document.querySelector('.hud-combat-modal')).not.toBeNull()
     expect(document.querySelector('.hud-combat__retreat-notice')).toBeNull()
     expect(viewportHidden()).toBe(false)
-    expect(document.querySelector('.hud-combat-modal')!.className).toBe('hud-modal hud-combat-modal')
+    expect(document.querySelector('.hud-combat-modal')!.className).toBe(
+      'hud-modal hud-combat-modal',
+    )
   })
 
   it('⭐ un-hides on its own when the offer goes — no flag to disarm, unlike the deleted pick', () => {
@@ -741,14 +673,13 @@ describe('CombatViewport — a retreat owed steps the viewport aside for the map
 /**
  * The CSS behind the hide, pinned as TEXT — same technique and same reason as the z-index and
  * pointer-events blocks above: `vite.config.ts`'s `test.css: false` means jsdom applies no
- * stylesheet, so a computed-style assertion could not catch a regression here. What these guard is
- * the difference between "the class is applied" (asserted in the DOM tests above) and "the class
- * does something", which is exactly where a silent regression would live.
+ * stylesheet, so a computed-style assertion could not catch a regression here.
  */
 describe('the hide mechanism, as shipped CSS (retreat task)', () => {
   const combatCss = readFileSync(resolve(__dirname, 'CombatViewport.css'), 'utf8')
   const noticeCss = readFileSync(resolve(__dirname, 'CombatRetreatNotice.css'), 'utf8')
-  const pickingRule = /\.hud-modal\.hud-combat-modal--picking\s*{([^}]*)}/.exec(combatCss)?.[1] ?? ''
+  const pickingRule =
+    /\.hud-modal\.hud-combat-modal--picking\s*{([^}]*)}/.exec(combatCss)?.[1] ?? ''
 
   it('the picking modal stops intercepting — pointer-events: none, so the map beneath is clickable', () => {
     expect(pickingRule).toMatch(/pointer-events:\s*none/)
@@ -757,14 +688,13 @@ describe('the hide mechanism, as shipped CSS (retreat task)', () => {
   it('the viewport body is `visibility: hidden`, NOT `display: none` and NOT merely `opacity: 0`', () => {
     // `visibility: hidden` is the load-bearing choice: it makes every descendant un-hit-testable
     // regardless of its own `pointer-events: auto` — which `.hud-combat__commands`,
-    // `.hud-combat-hands` and `.hud-combat-modules` all set. `opacity: 0` would leave every one of
-    // them still swallowing clicks meant for the board — including, now, the retreat DRAG itself;
-    // `display: none` would tear down layout (and, for the `<Canvas>`, risk a context loss) for no
-    // gain.
+    // `.hud-combat-hands` and `.hud-combat-modules` all set.
     expect(combatCss).toMatch(
       /\.hud-combat-modal--picking\s+\.hud-combat\s*{[^}]*visibility:\s*hidden/,
     )
-    expect(combatCss).not.toMatch(/\.hud-combat-modal--picking\s+\.hud-combat\s*{[^}]*display:\s*none/)
+    expect(combatCss).not.toMatch(
+      /\.hud-combat-modal--picking\s+\.hud-combat\s*{[^}]*display:\s*none/,
+    )
   })
 
   it('nothing in the picking rules touches `open`-equivalent chrome — the panel is neutralised, not removed', () => {

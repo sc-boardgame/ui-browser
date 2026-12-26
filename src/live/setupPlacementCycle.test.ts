@@ -1,11 +1,14 @@
 /**
  * setupPlacementCycle.test — pins the wheel-rotate feature's pure decision: grouping
- * `PlacementGhost`s by grid cell, and stepping within a group. See the module header for why
- * "rotate" means "select the next already-offered candidate", never a computed angle.
+ * `PlacementGhost`s by grid cell, and stepping within a group.
  */
 import { describe, expect, it } from 'vitest'
 import type { PlacementGhost } from '../state/setupPlacementStore'
-import { candidateGridKey, cycleCandidateIndex, groupPlacementCandidates } from './setupPlacementCycle'
+import {
+  candidateGridKey,
+  cycleCandidateIndex,
+  groupPlacementCandidates,
+} from './setupPlacementCycle'
 
 /** A minimal ghost — only `grid`/`quarterTurns` matter to this module; `key`/`commandIndex` are
  *  filled with something distinct per call so a mistaken index mix-up would fail loudly. */
