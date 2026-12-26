@@ -19,10 +19,9 @@ name: CI
 # ui-console and falls back to the revision pinned in `.console-ref` when there is none — which
 # is the common case. Renovate moves that pin forward with a PR whenever ui-console's `main` moves.
 #
-# ── Required GitHub configuration (Settings -> Secrets and variables -> Actions) ─────────────
-#   Secret    SIBLING_REPO_TOKEN   a token that can READ sc-boardgame/ui-console. The default
-#                                  GITHUB_TOKEN is scoped to THIS repository only and cannot read
-#                                  a second private repo, so the sibling checkout needs its own.
+# ── GitHub configuration (Settings -> Secrets and variables -> Actions) ─────────────
+#   Secret    SIBLING_REPO_TOKEN   optional; reads the sibling repo while it is private. Pull
+#                                  requests from forks do not get it and use the default token.
 #   Variable  UI_CONSOLE_REPO      optional; defaults to sc-boardgame/ui-console
 #   Variable  UI_CONSOLE_REF       optional; pins the sibling revision, skipping the branch match
 
@@ -77,31 +76,16 @@ jobs:
           # a branch build anyway.)
           fetch-depth: 1
 
-      - name: Check the sibling-repo token is configured
-        env:
-          SIBLING_REPO_TOKEN: ${{ secrets.SIBLING_REPO_TOKEN }}
-        run: |
-          set -euo pipefail
-          # Without this the checkout below fails as "Repository not found", which reads like the
-          # repo was deleted rather than like a missing secret. Say what is actually wrong.
-          [ -n "${SIBLING_REPO_TOKEN}" ] || {
-            echo "::error::SIBLING_REPO_TOKEN is not set. This repo cannot install without a" \
-                 "checkout of the private sc-boardgame/ui-console beside it, and the default" \
-                 "GITHUB_TOKEN cannot read another repository. Add a read-scoped token as the" \
-                 "SIBLING_REPO_TOKEN secret."
-            exit 1
-          }
-
       - name: Resolve the ui-console revision
         id: console
         env:
-          SIBLING_REPO_TOKEN: ${{ secrets.SIBLING_REPO_TOKEN }}
+          SIBLING_REPO_TOKEN: ${{ secrets.SIBLING_REPO_TOKEN || github.token }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           set -euo pipefail
           REPO="${{ vars.UI_CONSOLE_REPO || 'sc-boardgame/ui-console' }}"
           REF="${{ vars.UI_CONSOLE_REF }}"
           if [ -z "$REF" ]; then
-            BRANCH="${{ github.head_ref || github.ref_name }}"
             # `git ls-remote` rather than the API: one call, no extra permissions, and its exit
             # status IS the answer. Output is discarded so the credentialed URL never reaches the
             # log.
@@ -123,7 +107,7 @@ jobs:
         with:
           repository: ${{ steps.console.outputs.REPO }}
           ref: ${{ steps.console.outputs.REF }}
-          token: ${{ secrets.SIBLING_REPO_TOKEN }}
+          token: ${{ secrets.SIBLING_REPO_TOKEN || github.token }}
           path: ui-console
           fetch-depth: 1
 
