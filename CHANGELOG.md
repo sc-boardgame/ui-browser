@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.15.1](https://github.com/sc-boardgame/ui-browser/compare/v0.15.0...v0.15.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* clear the SonarQube findings ([#162](https://github.com/sc-boardgame/ui-browser/issues/162)) ([5cb232e](https://github.com/sc-boardgame/ui-browser/commit/5cb232ef665665974333f340d854e1377c895ddc))
+* count every staged item in Requested and Auto worker allocation ([#140](https://github.com/sc-boardgame/ui-browser/issues/140)) ([791744f](https://github.com/sc-boardgame/ui-browser/commit/791744f891a5a938fc2484f629e08ee9b8edfcc0)), closes [#135](https://github.com/sc-boardgame/ui-browser/issues/135)
+* **deps:** update ui-console pin to 700e586 (engine 10025ed) ([#147](https://github.com/sc-boardgame/ui-browser/issues/147)) ([5afbc5a](https://github.com/sc-boardgame/ui-browser/commit/5afbc5ab8d22f78d9c083cadde4dc3484e89401a))
+* let phones scroll and read every event card in the tray ([#146](https://github.com/sc-boardgame/ui-browser/issues/146)) ([37df751](https://github.com/sc-boardgame/ui-browser/commit/37df751a0530f5ed9e0161d20a8aff19f4b7425e)), closes [#137](https://github.com/sc-boardgame/ui-browser/issues/137)
+* pay with marked resource tokens only, no worker-or-token chooser ([#142](https://github.com/sc-boardgame/ui-browser/issues/142)) ([2676591](https://github.com/sc-boardgame/ui-browser/commit/2676591e6aaa6edc2c71e184df9e41e7dab58277)), closes [#134](https://github.com/sc-boardgame/ui-browser/issues/134)
+* remove a build picked from the chooser from the staging ([#144](https://github.com/sc-boardgame/ui-browser/issues/144)) ([5e5ab07](https://github.com/sc-boardgame/ui-browser/commit/5e5ab073699dcb38ac77655fe710fad8e6111888))
+* show the game stage and when its Leadership choice is due ([#143](https://github.com/sc-boardgame/ui-browser/issues/143)) ([52dcacd](https://github.com/sc-boardgame/ui-browser/commit/52dcacdf69a95341c691c1021e707599fd3ee7ce))
+* show the Leadership card's choice editor beside Commit so it is never clipped ([#141](https://github.com/sc-boardgame/ui-browser/issues/141)) ([0698395](https://github.com/sc-boardgame/ui-browser/commit/069839542214be1429e1887c997f64b88b6f4bc7)), closes [#133](https://github.com/sc-boardgame/ui-browser/issues/133)
+* survive failed models, dead servers and double submits ([#159](https://github.com/sc-boardgame/ui-browser/issues/159)) ([96995a1](https://github.com/sc-boardgame/ui-browser/commit/96995a18f3823accdb3039c5e8ac5b3cb929acd4))
+* update vulnerable packages and harden the console ([#160](https://github.com/sc-boardgame/ui-browser/issues/160)) ([cc71179](https://github.com/sc-boardgame/ui-browser/commit/cc711798460466880471364befcfe858ee95000c))
+
 ## [0.15.0](https://github.com/sc-boardgame/ui-browser/compare/v0.14.0...v0.15.0) (2026-10-04)
 
 
