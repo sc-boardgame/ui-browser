@@ -44,7 +44,7 @@
  * `ConsoleProvider`'s session-close/restore one-shots, there is no destructive or duplicated-
  * network-effect here that needs a one-shot ref guard.
  */
-import type { GameSession } from 'sc-console/core'
+import type { GameSession, PlayerView } from 'sc-console/core'
 import type { ConsoleStore } from '../console/consoleStore'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
@@ -54,6 +54,11 @@ import { isLiveMode } from './liveMode'
 import { legalCacheBelongsToAnotherSeat, shouldRefetchLegal } from './legalCache'
 import { projectCatalog } from './projection/projectCatalog'
 import { projectView } from './projection/projectView'
+import { useLiveToastStore } from './hud/liveToasts'
+
+/** A legal-commands request older than this no longer holds back a new one. */
+const LEGAL_TIMEOUT_MS = 5000
+const RETRY_MS = 3000
 
 /** Wires one `GameSession` into the live re-seed loop. Returns an unsubscribe function. */
 export function wireLive(session: GameSession): () => void {
@@ -62,44 +67,51 @@ export function wireLive(session: GameSession): () => void {
   // `live → console` import boundary (see sessionRegistry.ts).
   setLiveSession(session)
 
-  /** The one in-flight `legalCommands()` request, so the "refetch until the cache matches"
-   *  condition (which stays true for the whole round trip) can't fan out into one request per
-   *  intervening store update. Keyed by (seat, seq) so a genuinely NEWER trigger still wins. */
-  let legalInFlight: { seat: string; seq: number } | null = null
+  // Legal commands are fetched once per burst of events and one request at a time. A burst that
+  // continues while a request is out gets one more fetch after it, so answers cannot land out of
+  // order either.
+  let closed = false
+  let legalQueued = false
+  let legalRetryTimer: ReturnType<typeof setTimeout> | undefined
+  let legalInFlight: { seat: string; since: number } | null = null
 
   const refreshLegal = async (seat: string, seq: number): Promise<void> => {
-    legalInFlight = { seat, seq }
+    const request = { seat, since: Date.now() }
+    legalInFlight = request
     try {
       const legal = await session.legalCommands()
-      // The seat can move under a request in flight (a hotseat auto-switch is debounced ~25ms,
-      // comfortably inside one round trip). Recording THIS answer against the NEW seat would
-      // re-create the very defect this whole path exists to fix, so drop it — the seat change
-      // itself has already queued (or will queue) its own fetch.
-      if (session.activeSeat !== seat) return
+      // Dropped if the seat moved meanwhile, or if this request was given up on.
+      if (closed || session.activeSeat !== seat || legalInFlight !== request) return
       useLiveStore.getState().setLegal(legal, seq, seat)
     } catch {
-      // Best-effort: a transient failure surfaces via consoleStore's own connection-state/notice
-      // plumbing already (sessionWiring/sessionActions) — not re-reported here. The cache is left
-      // as it was, and the next store update re-evaluates the same (still-true) condition.
-    } finally {
-      if (legalInFlight?.seat === seat && legalInFlight.seq === seq) legalInFlight = null
+      // The connection state already reports the failure.
+      clearTimeout(legalRetryTimer)
+      legalRetryTimer = setTimeout(() => evaluateLegalCache(useConsoleStore.getState()), RETRY_MS)
     }
+    if (legalInFlight !== request) return
+    legalInFlight = null
+    const state = useConsoleStore.getState()
+    if (!closed && (state.activeSeat !== seat || (state.lastSeq ?? 0) > seq)) evaluateLegalCache(state)
   }
 
-  /** The legal-cache half of `evaluate` — see this module's header for why it runs unconditionally
-   *  (ahead of the re-projection's `viewSeq` gate) rather than as a tail of the re-seed. */
+  /** Runs ahead of the re-projection's `viewSeq` gate: a rejected view must not hold this back. */
   const evaluateLegalCache = (state: ConsoleStore): void => {
     const seat = state.activeSeat
-    // Only ever fetch as a seat the SESSION actually holds: `consoleStore.activeSeat` is a
-    // projection of `session.activeSeat` and normally agrees, but a test (or a torn-down session)
-    // can hold a seat name the session does not, and `legalCommands()` throws for that.
+    // The store can name a seat the session does not hold (torn-down session), and
+    // `legalCommands()` throws for that.
     if (seat === null || session.activeSeat !== seat) return
     const cache = useLiveStore.getState()
     if (!shouldRefetchLegal(cache, state)) return
     if (legalCacheBelongsToAnotherSeat(cache, state)) useLiveStore.getState().invalidateLegal()
-    const seq = state.lastSeq ?? 0
-    if (legalInFlight && legalInFlight.seat === seat && legalInFlight.seq === seq) return
-    void refreshLegal(seat, seq)
+    if (legalInFlight?.seat === seat && Date.now() - legalInFlight.since < LEGAL_TIMEOUT_MS) return
+    if (legalQueued) return
+    legalQueued = true
+    queueMicrotask(() => {
+      legalQueued = false
+      const { activeSeat, lastSeq } = useConsoleStore.getState()
+      if (closed || activeSeat === null || session.activeSeat !== activeSeat) return
+      void refreshLegal(activeSeat, lastSeq ?? 0)
+    })
   }
 
   // [Live-testing bug fix — "a newly placed planet doesn't show up until another placement"]
@@ -133,6 +145,35 @@ export function wireLive(session: GameSession): () => void {
   // would read that as "not an advance" and refuse to re-project — re-creating, on the view half,
   // the identical staleness the seat-aware legal cache exists to kill. So a seat change makes the
   // mark inapplicable and the new seat's view is applied on its merits.
+  let projectionRun = 0
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
+  let failureReported = false
+
+  /** Puts `wireView` on the board; on failure tells the player once and retries while it is current. */
+  const project = async (wireView: PlayerView): Promise<void> => {
+    const run = ++projectionRun
+    clearTimeout(retryTimer)
+    try {
+      const catalog = await session.loadCatalog()
+      if (closed || run !== projectionRun) return
+      const { view, index } = projectView(wireView, catalog)
+      useLiveStore.getState().setProjection(wireView, index)
+      // The catalog names no ruleset; the view does.
+      useGameStore.getState().seed(view, projectCatalog(catalog, wireView.state.ruleset.broodWar))
+      failureReported = false
+    } catch (err) {
+      if (closed || run !== projectionRun) return
+      console.error('Updating the board failed', err)
+      if (!failureReported) {
+        failureReported = true
+        const line = 'The board could not be updated. Trying again…'
+        useLiveToastStore.getState().push([line])
+        useConsoleStore.getState().pushNotice(line)
+      }
+      retryTimer = setTimeout(() => void project(wireView), RETRY_MS)
+    }
+  }
+
   let appliedView: { seat: string | null; viewSeq: number } | null = null
 
   const evaluate = (state: ConsoleStore, prev?: ConsoleStore): void => {
@@ -171,31 +212,17 @@ export function wireLive(session: GameSession): () => void {
       appliedView = { seat: state.activeSeat, viewSeq: state.viewSeq }
     }
 
-    void projectAndSeed(session, state.view)
+    void project(state.view)
   }
 
   const unsubscribe = useConsoleStore.subscribe(evaluate)
   evaluate(useConsoleStore.getState()) // catch a session that's already live at wiring time
   return () => {
+    closed = true
+    clearTimeout(retryTimer)
+    clearTimeout(legalRetryTimer)
     unsubscribe()
     // Only clear if we're still the current session (a new `connect()` may have re-wired first).
     if (getLiveSession() === session) setLiveSession(null)
   }
 }
-
-async function projectAndSeed(session: GameSession, wireView: ConsoleStore['view']): Promise<void> {
-  if (!wireView) return
-  try {
-    const catalog = await session.loadCatalog()
-    const { view, index } = projectView(wireView, catalog)
-    useLiveStore.getState().setProjection(wireView, index)
-    // The ruleset comes off the SAME wire view this function already has in hand — the catalog
-    // itself carries no ruleset, so `projectCatalog` cannot answer "which ruleset's build tracks"
-    // on its own (see its `broodWar` parameter).
-    useGameStore.getState().seed(view, projectCatalog(catalog, wireView.state.ruleset.broodWar))
-  } catch {
-    // Best-effort: a transient failure surfaces via consoleStore's own connection-state/notice
-    // plumbing already (sessionWiring/sessionActions) — not re-reported here.
-  }
-}
-

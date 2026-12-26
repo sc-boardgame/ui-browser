@@ -250,6 +250,7 @@ import {
 } from '../../live/liveGestures'
 import { useCombatReseedEpoch } from '../../live/liveReact'
 import { confirmedRowCount, useCombatPairDraftStore } from './combatPairDraftStore'
+import { ADOPT_FIRST_POINTER_ID, beginPointerSession } from '../common/dnd/pointerSession'
 import './CombatDragContext.css'
 
 export interface CombatDragProviderProps {
@@ -553,15 +554,8 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
         setDomGhostOccluded(domGhostRef.current, overStagingPanel(ev.clientX, ev.clientY))
       }
 
-      const teardown = () => {
-        window.removeEventListener('pointermove', onMove)
-        window.removeEventListener('pointerup', onUp)
-        window.removeEventListener('pointercancel', onCancel)
-        teardownRef.current = null
-      }
-
       const finish = (release: CombatRelease) => {
-        teardown()
+        teardownRef.current = null
         payloadRef.current = null
         endDrag()
         applyRelease(release)
@@ -580,10 +574,8 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
         finish(active ? resolveCombatRelease(active, null, useCombatStore.getState()) : { kind: 'none' })
       }
 
-      window.addEventListener('pointermove', onMove)
-      window.addEventListener('pointerup', onUp)
-      window.addEventListener('pointercancel', onCancel)
-      teardownRef.current = teardown
+      // Follows one pointer, so a second finger lifting cannot end this drag.
+      teardownRef.current = beginPointerSession(document.body, ADOPT_FIRST_POINTER_ID, { onMove, onUp, onCancel })
     },
     [begin, endDrag, applyRelease],
   )

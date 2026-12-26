@@ -12,6 +12,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { JoinFailed } from './join/JoinFailed'
+import { AppCrashed, ErrorBoundary } from './shell/ErrorBoundary'
 
 // A `/join` navigation that carried nothing usable gets an explanation, not the app: falling
 // through would show a fully-rendered mock game with no seat, which reads as "the game is broken"
@@ -23,4 +24,8 @@ const root =
     <App />
   )
 
-createRoot(document.getElementById('root')!).render(<StrictMode>{root}</StrictMode>)
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <ErrorBoundary fallback={<AppCrashed />}>{root}</ErrorBoundary>
+  </StrictMode>,
+)

@@ -95,6 +95,7 @@ import type { StagingTileCamera } from './stagingTileCamera'
 import { useCanvasMountGate } from './canvasBudget'
 import { useTileContextSlot } from './useTileContextSlot'
 import { TILE_GL_SETTINGS, TILE_MAX_DPR } from './tileCanvasSettings'
+import { ErrorBoundary } from '../../../shell/ErrorBoundary'
 import './StagingTile.css'
 
 
@@ -169,15 +170,17 @@ export function StagingTile<P>({
     >
       <div ref={canvasBoxRef} className={classes('hud-staging-tile__canvas', canvasClassName)}>
         {canvasMounted && (
-          <Canvas
-            dpr={[1, TILE_MAX_DPR]}
-            gl={TILE_GL_SETTINGS}
-            camera={{ position: camera.position, fov: camera.fov, near: 0.01, far: 100 }}
-            onCreated={({ camera: cam }) => cam.lookAt(...camera.target)}
-          >
-            <PieceLights />
-            {model}
-          </Canvas>
+          <ErrorBoundary fallback={null}>
+            <Canvas
+              dpr={[1, TILE_MAX_DPR]}
+              gl={TILE_GL_SETTINGS}
+              camera={{ position: camera.position, fov: camera.fov, near: 0.01, far: 100 }}
+              onCreated={({ camera: cam }) => cam.lookAt(...camera.target)}
+            >
+              <PieceLights />
+              {model}
+            </Canvas>
+          </ErrorBoundary>
         )}
       </div>
       <span className={classes('hud-staging-tile__label', labelClassName)}>{label}</span>

@@ -69,6 +69,9 @@ export type ScreenKey =
 export const EVENT_TAIL_CAP = 1000
 export const NOTICE_CAP = 20
 
+/** Why the board is held back for a saved seat: still connecting, retrying, or seat turned down. */
+export type ConnectGate = 'connecting' | 'unreachable' | 'refused'
+
 export interface ConsoleStore {
   // ---- panel chrome ----
   /** Is the floating panel visible? Stream C's vertical toggle button flips this. */
@@ -84,6 +87,8 @@ export interface ConsoleStore {
   /** Not itself a session getter (GameSession has no `.baseUrl`) — tracked here by
    *  `ConsoleProvider`/`connect()` alongside session (re)construction. */
   baseUrl: string
+  /** Non-null while a saved seat has no live game yet; `EngineProvider` then hides the board. */
+  connectGate: ConnectGate | null
   connectionState: StreamState
   seats: string[]
   activeSeat: string | null
@@ -243,6 +248,34 @@ export interface FeedEvent extends LoggedEvent {
   seat?: string
 }
 
+const TAIL_SAVE_DELAY_MS = 250
+let tailSaveTimer: ReturnType<typeof setTimeout> | undefined
+
+/** Persist the event tail once per burst: writing all of it on every event froze long replays. */
+function scheduleTailSave(): void {
+  tailSaveTimer ??= setTimeout(flushEventTail, TAIL_SAVE_DELAY_MS)
+}
+
+function cancelTailSave(): void {
+  clearTimeout(tailSaveTimer)
+  tailSaveTimer = undefined
+}
+
+/** Write a pending tail now; also runs when the page is hidden or closed. */
+export function flushEventTail(): void {
+  if (tailSaveTimer === undefined) return
+  cancelTailSave()
+  const { baseUrl, gameId, lastSeq, eventTail } = useConsoleStore.getState()
+  saveEventTail({ baseUrl, gameId, lastSeq, eventTail })
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushEventTail)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushEventTail()
+  })
+}
+
 export const useConsoleStore = create<ConsoleStore>((set) => {
   // Reload-survival rehydration (best-effort; see `eventTail`'s own doc comment above): read
   // whatever tail `connectionConfig` has persisted for the base URL it CURRENTLY names. This runs
@@ -257,6 +290,7 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
   return {
     open: false,
     baseUrl: '',
+    connectGate: null,
     connectionState: 'idle',
     seats: [],
     activeSeat: null,
@@ -332,7 +366,7 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
         // not a dedup cursor any more, and must not go backwards when the second seat's copy of an
         // older seq lands after a newer one from the first.
         const lastSeq = s.lastSeq !== undefined && s.lastSeq > e.seq ? s.lastSeq : e.seq
-        saveEventTail({ baseUrl: s.baseUrl, gameId: s.gameId, lastSeq, eventTail })
+        scheduleTailSave()
         return { eventTail, lastSeq }
       }),
 
@@ -344,6 +378,7 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
           case 'adopt':
             return { gameId }
           case 'clear':
+            cancelTailSave()
             clearEventTail() // best-effort; the stale blob must not outlive the game it came from.
             return {
               gameId,
@@ -379,6 +414,7 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
 
     resetSeatProjection: () =>
       set(() => {
+        cancelTailSave()
         clearEventTail() // best-effort; see `resetSeatProjection`'s own doc comment above.
         return {
           view: undefined,

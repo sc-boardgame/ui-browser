@@ -14,7 +14,8 @@ import { useConsole } from './useConsole'
 import { useConsoleStore } from './consoleStore'
 import { connectionLabel } from './connectionLabel'
 
-export function useStatusLine(): string {
+/** `enabled: false` (panel closed) sends no status requests. */
+export function useStatusLine(enabled = true): string {
   const { session } = useConsole()
   const connectionState = useConsoleStore((s) => s.connectionState)
   const activeSeat = useConsoleStore((s) => s.activeSeat)
@@ -25,6 +26,7 @@ export function useStatusLine(): string {
   const [line, setLine] = useState('⏵ (status unavailable)')
 
   useEffect(() => {
+    if (!enabled) return
     let cancelled = false
     session
       .status()
@@ -47,7 +49,7 @@ export function useStatusLine(): string {
     }
     // currentPlayer/eventCount aren't read directly above, but both signal "something happened
     // server-side that could change round/phase/turn" — re-fetch status on either.
-  }, [session, connectionState, activeSeat, hotseat, lastSeq, currentPlayer, eventCount])
+  }, [enabled, session, connectionState, activeSeat, hotseat, lastSeq, currentPlayer, eventCount])
 
   return line
 }

@@ -29,6 +29,7 @@ import { CameraControlProvider } from './camera/CameraControlProvider'
 import { Scene } from './Scene'
 import { useTouchGestures } from './controls/useTouchGestures'
 import { useGameStore } from '../state/gameStore'
+import { useCombatStore } from '../state/combatStore'
 import { useMapContextRecovery } from './mapContextRecovery'
 import type { Ground } from './lib/ground'
 
@@ -45,13 +46,15 @@ export function MapViewport() {
   )
 
   const { canvasKey, attach } = useMapContextRecovery()
+  const inBattle = useCombatStore((s) => s.open)
 
   return (
     <Canvas
       key={canvasKey}
       dpr={[1, 2]}
       className="map-viewport"
-      frameloop="always"
+      // The battle view covers the map completely, so stop drawing it meanwhile.
+      frameloop={inBattle ? 'never' : 'always'}
       onCreated={({ gl }) => attach(gl.domElement)}
     >
       <color attach="background" args={[SPACE_BACKGROUND]} />

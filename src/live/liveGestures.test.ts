@@ -16,6 +16,7 @@ import { planetId } from '../engine/types'
 import type { ResourceCardState, ResourceCost } from '../engine/types'
 import { useLiveStore } from './liveStore'
 import { setLiveSession } from './sessionRegistry'
+import { resetSubmitGuard } from './submitGuard'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import { commandTypeNeedsConfirm } from './commandBridge'
@@ -97,6 +98,8 @@ import {
   unassignSetupTransport,
   unassignSetupUnit,
 } from './liveGestures'
+
+beforeEach(resetSubmitGuard)
 
 const u = (type: string, index: number): UnitId => ({ owner: 'p1', type, index })
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command

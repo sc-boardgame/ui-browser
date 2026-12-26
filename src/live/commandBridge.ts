@@ -14,6 +14,7 @@
  * mapping — re-expressed here rather than imported, because those console modules live outside the
  * `live → console` import allowance, which only permits `consoleStore`/`connectionConfig`).
  */
+import { isRepeatSubmit, trackSubmit } from './submitGuard'
 import {
   ApiVersionError,
   AuthError,
@@ -1231,6 +1232,8 @@ export type SubmitOutcome =
   | { kind: 'ok'; spent?: Readonly<Record<string, number>> }
   | { kind: 'rejected'; rejection: Rejection }
   | { kind: 'error'; message: string }
+  /** The same command is already on its way; nothing was sent. */
+  | { kind: 'repeat' }
 
 /** What `submitDirect` needs of a session (structural, so tests fake it with no network). */
 export interface SubmitSessionLike {
@@ -1262,11 +1265,15 @@ function messageForTransportError(err: unknown): string {
  *  - a thrown transport err → `{kind:'error'}`    (surface via the notice mapping).
  */
 export async function submitDirect(session: SubmitSessionLike, cmd: Command): Promise<SubmitOutcome> {
+  if (isRepeatSubmit(cmd)) return { kind: 'repeat' }
+  const settle = trackSubmit(cmd)
   try {
     const result = await session.submit(cmd)
+    settle(result.ok)
     if (result.ok) return { kind: 'ok' }
     return { kind: 'rejected', rejection: result.rejection }
   } catch (err) {
+    settle(false)
     return { kind: 'error', message: messageForTransportError(err) }
   }
 }

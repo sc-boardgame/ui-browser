@@ -41,6 +41,7 @@ import { loadConnection, saveConnection, type ConsoleConnection } from './connec
 import { syncGameIdentity, wireSession } from './sessionWiring'
 import { installWakeResync } from './wakeResync'
 import * as actions from './sessionActions'
+import { startRestoreLoop, type RestoreLoop } from './restoreLoop'
 import { ConsoleContext, type ConsoleContextValue } from './ConsoleContext'
 
 export interface ConsoleProviderProps {
@@ -74,17 +75,23 @@ export function ConsoleProvider({ children, client, streamFactory }: ConsoleProv
     const conn = loadConnection()
     initialConnRef.current = conn
     useConsoleStore.getState().setBaseUrl(conn.baseUrl)
+    if (conn.seats.length > 0 && conn.mapLive !== false) {
+      useConsoleStore.setState({ connectGate: 'connecting' })
+    }
     sessionRef.current = buildSession(conn.baseUrl, conn.adminToken, client, streamFactory)
   }
 
   // See the header comment: defers the real close past a same-tick StrictMode remount.
   const pendingCloseRef = useRef(false)
+  const restoreLoopRef = useRef<RestoreLoop>(undefined)
   useEffect(() => {
     pendingCloseRef.current = false
     return () => {
       pendingCloseRef.current = true
       queueMicrotask(() => {
-        if (pendingCloseRef.current) sessionRef.current?.close()
+        if (!pendingCloseRef.current) return
+        restoreLoopRef.current?.stop()
+        sessionRef.current?.close()
       })
     }
   }, [])
@@ -105,6 +112,7 @@ export function ConsoleProvider({ children, client, streamFactory }: ConsoleProv
   useEffect(
     () =>
       installWakeResync(() => {
+        restoreLoopRef.current?.retryNow()
         try {
           void sessionRef.current?.resync().catch(() => {})
         } catch {
@@ -138,9 +146,7 @@ export function ConsoleProvider({ children, client, streamFactory }: ConsoleProv
     restoredRef.current = true
     const conn = initialConnRef.current
     if (!conn) return
-    void syncGameIdentity(sessionRef.current!).then(() =>
-      actions.restoreConnection(sessionRef.current!, conn),
-    )
+    restoreLoopRef.current = startRestoreLoop(sessionRef.current!, conn)
   }, [])
 
   const contextValue = useMemo<ConsoleContextValue>(
@@ -150,6 +156,7 @@ export function ConsoleProvider({ children, client, streamFactory }: ConsoleProv
       },
       actions: {
         connect: (baseUrl: string) => {
+          restoreLoopRef.current?.stop()
           sessionRef.current?.close()
           const conn = loadConnection()
           saveConnection({ ...conn, baseUrl })
@@ -159,6 +166,7 @@ export function ConsoleProvider({ children, client, streamFactory }: ConsoleProv
             activeSeat: null,
             currentPlayer: null,
             connectionState: 'idle',
+            connectGate: null,
           })
           useConsoleStore.getState().resetSeatProjection()
           sessionRef.current = buildSession(baseUrl, conn.adminToken, client, streamFactory)
@@ -180,6 +188,11 @@ export function ConsoleProvider({ children, client, streamFactory }: ConsoleProv
         switchSeat: (player: string) => actions.switchSeat(sessionRef.current!, player),
         setHotseat: (on: boolean) => actions.setHotseat(sessionRef.current!, on),
         resync: () => actions.resync(sessionRef.current!),
+        retryConnect: () => restoreLoopRef.current?.retryNow(),
+        leaveConnectGate: () => {
+          restoreLoopRef.current?.stop()
+          useConsoleStore.setState({ connectGate: null })
+        },
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- actions all read sessionRef.current

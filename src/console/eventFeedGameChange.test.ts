@@ -251,6 +251,7 @@ describe('B1/B2: a second game on the same server', () => {
     await sessionActions.addSeat(f.session, 't1')
     f.emit(1, 'FirstPlayerDetermined')
     await settle()
+    consoleStore.flushEventTail()
 
     const stored = JSON.parse(memory.get(CONSOLE_EVENT_TAIL_KEY)!) as {
       gameId?: string

@@ -1,0 +1,60 @@
+/* Full-screen notices that stand in for the app (connecting, crashed) or for the map alone. */
+.shell-notice {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2);
+  background: var(--chrome-bg);
+  color: #d6e2e0;
+}
+
+/* Behind the HUD, which keeps working. */
+.shell-notice--map {
+  z-index: 0;
+}
+
+.shell-notice__card {
+  max-width: 34rem;
+  padding: 24px 28px;
+  background: var(--chrome-bg-alt);
+  border: 1px solid color-mix(in srgb, var(--panel-accent) 30%, transparent);
+  border-radius: var(--radius-md);
+}
+
+.shell-notice__title {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--panel-accent);
+}
+
+.shell-notice__body {
+  margin: 0 0 20px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.shell-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.shell-notice__button {
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--chrome-bg);
+  background: var(--panel-accent);
+  border: 1px solid var(--panel-accent);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.shell-notice__button--secondary {
+  color: inherit;
+  background: transparent;
+}

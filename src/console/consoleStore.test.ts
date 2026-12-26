@@ -1,7 +1,7 @@
 import { BASE_RULESET_STATE } from '../engine/__fixtures__/baseRuleset.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameSession, type Command, type PlayerView } from 'sc-console/core'
-import { EVENT_TAIL_CAP, NOTICE_CAP, useConsoleStore } from './consoleStore'
+import { EVENT_TAIL_CAP, NOTICE_CAP, flushEventTail, useConsoleStore } from './consoleStore'
 import { CONSOLE_CONNECTION_KEY, CONSOLE_EVENT_TAIL_KEY, type KeyValueStore } from './connectionConfig'
 
 function resetStore(): void {
@@ -306,6 +306,8 @@ describe('consoleStore: eventTail persistence (reload-survival fix)', () => {
       appendEvent({ seq: i, event: { '@kind': 'OrderPlaced' }, receivedAt: i })
     }
 
+    expect(memory.has(CONSOLE_EVENT_TAIL_KEY)).toBe(false) // once per burst, not once per event
+    flushEventTail()
     const stored = JSON.parse(memory.get(CONSOLE_EVENT_TAIL_KEY)!) as {
       baseUrl: string
       lastSeq: number
@@ -320,9 +322,12 @@ describe('consoleStore: eventTail persistence (reload-survival fix)', () => {
   it('resetSeatProjection (connect()) clears the persisted tail so a reload does not resurrect it', async () => {
     useConsoleStore.setState({ baseUrl: 'http://same' })
     useConsoleStore.getState().appendEvent({ seq: 1, event: { '@kind': 'OrderPlaced' }, receivedAt: 1 })
+    flushEventTail()
     expect(memory.has(CONSOLE_EVENT_TAIL_KEY)).toBe(true)
 
+    useConsoleStore.getState().appendEvent({ seq: 2, event: { '@kind': 'OrderPlaced' }, receivedAt: 2 })
     useConsoleStore.getState().resetSeatProjection()
+    flushEventTail() // a save still pending from before the reset must not bring it back
     expect(memory.has(CONSOLE_EVENT_TAIL_KEY)).toBe(false)
 
     // Even a later reconnect back to the SAME base URL must not resurrect the cleared tail.

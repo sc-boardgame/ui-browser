@@ -351,9 +351,9 @@ function RouteDropTarget({ snap }: { snap: RouteSnap }) {
           commitRelocateTransportDrop(p.id, snap.id)
           return
         }
-        // Optimistic local move onto this route snappoint (prototype) — mock mode, or live mode
-        // with no M10 session active (the fallthrough `accepts` case just above's own sibling).
-        // TODO: reconcile with server events.
+        // Local move for the sample board only: in a live game the session can end mid-drag, and
+        // the server never agreed to this move.
+        if (liveModeActive()) return
         moveRouteMarker(p.id, snap.id)
       },
     }),

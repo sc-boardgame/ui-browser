@@ -260,6 +260,18 @@ describe('CombatDragProvider — listener teardown on every exit path (unchanged
     expect(useCombatDragStore.getState()).toBe(before)
   })
 
+  it('a second finger lifting does not end the drag', () => {
+    mount()
+    act(() => api!.startDrag(UNIT_STAGED, 10, 20))
+    const fire = (type: string, pointerId: number) =>
+      act(() => void window.dispatchEvent(new PointerEvent(type, { pointerId, clientX: 1, clientY: 1 })))
+    fire('pointermove', 7)
+    fire('pointerup', 8)
+    expect(useCombatDragStore.getState().dragging).toBe(true)
+    fire('pointerup', 7)
+    expect(useCombatDragStore.getState().dragging).toBe(false)
+  })
+
   it('removes all three listeners on pointercancel, without a ground/candidate query', () => {
     mount()
     act(() => api!.startDrag(UNIT_STAGED, 10, 20))

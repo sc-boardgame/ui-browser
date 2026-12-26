@@ -350,6 +350,25 @@ describe('BuildingModal — the Next-step button chooses its command by page (do
     expect(submit.mock.calls[0]![0]).toBe(PASS_BUILD)
   })
 
+  it('a double click passes ONE step, even when the server is quick to offer the next', async () => {
+    const { session, submit } = fakeSession({ ok: true, events: [] })
+    setLiveSession(session)
+    useLiveStore.getState().setProjection(buildView('UPGRADES'), index())
+    useLiveStore.getState().setLegal([PASS_BUILD], 1, 'p1')
+    render()
+    const button = container.querySelector('.build-modal__next-step-button') as HTMLButtonElement
+
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    })
+    act(() => useLiveStore.getState().setLegal([PASS_BUILD], 2, 'p1'))
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))
+    })
+
+    expect(submit).toHaveBeenCalledTimes(1)
+  })
+
   it('is DISABLED on the Technology page when no PassResearchStep is offered (presence-gated, not assumed)', () => {
     seedResearch([purchaseTech('Stim Packs', [{ key: MINERAL_CARD, value: 1 }])])
     render()

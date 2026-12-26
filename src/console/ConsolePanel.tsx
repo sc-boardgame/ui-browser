@@ -85,7 +85,7 @@ export function ConsolePanel() {
   const activeSeat = useConsoleStore((s) => s.activeSeat)
   const baseUrl = useConsoleStore((s) => s.baseUrl)
   const { markManual } = useScreenAutoSelect()
-  const statusLine = useStatusLine()
+  const statusLine = useStatusLine(open)
   const [activeTab, setActiveTab] = useState<PanelTab>('log')
   const pendingConfirm = useConsoleStore((s) => s.pendingConfirm)
   const overviewScreen = useConsoleStore((s) => s.screen)

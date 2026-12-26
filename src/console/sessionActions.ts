@@ -127,7 +127,9 @@ export async function addSeat(
     return 'added'
   } catch (err) {
     useConsoleStore.getState().pushNotice(noticeForError(err, 'failed to add seat'))
-    return isConnectionError(err) ? 'unreachable' : 'rejected'
+    // A 5xx is the server starting up or failing, not a verdict on the token.
+    const serverDown = err instanceof HttpStatusError && err.status >= 500
+    return serverDown || isConnectionError(err) ? 'unreachable' : 'rejected'
   }
 }
 
@@ -186,6 +188,9 @@ export async function resync(session: GameSession): Promise<void> {
   }
 }
 
+/** `refused` means the server turned down every saved seat, `none` that there was none to restore. */
+export type RestoreOutcome = 'none' | 'connected' | 'unreachable' | 'refused'
+
 /**
  * Replay a persisted `ConsoleConnection` onto a FRESHLY-CONSTRUCTED `GameSession` — the restore
  * half of the reload-survival fix (the save half already exists: `addSeat`/`switchSeat`/
@@ -219,11 +224,11 @@ export async function restoreConnection(
   session: GameSession,
   conn: ConsoleConnection,
   store?: KeyValueStore,
-): Promise<void> {
+): Promise<RestoreOutcome> {
   if (conn.open !== undefined) useConsoleStore.setState({ open: conn.open })
   if (conn.mapLive !== undefined) useConsoleStore.setState({ mapLive: conn.mapLive })
 
-  if (conn.seats.length === 0) return
+  if (conn.seats.length === 0) return 'none'
 
   const survivingSeats: ConsoleConnection['seats'] = []
   for (const seat of conn.seats) {
@@ -247,4 +252,7 @@ export async function restoreConnection(
   }
 
   if (conn.hotseat) setHotseat(session, true, store)
+
+  if (session.activeSeat !== null) return 'connected'
+  return survivingSeats.length > 0 ? 'unreachable' : 'refused'
 }

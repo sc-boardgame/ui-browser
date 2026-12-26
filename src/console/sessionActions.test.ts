@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   AuthError,
   GameSession,
+  HttpStatusError,
   ServerUnreachableError,
   type GameStatus,
   type PlayerView,
@@ -358,7 +359,7 @@ describe('sessionActions.restoreConnection', () => {
       activeSeat: 'player2', // also no longer resolvable — must be ignored, not crash the restore
     }
 
-    await expect(restoreConnection(f.session, conn, store)).resolves.toBeUndefined()
+    await expect(restoreConnection(f.session, conn, store)).resolves.toBe('connected')
 
     const s = useConsoleStore.getState()
     expect(s.seats).toEqual(['player1']) // only the surviving seat
@@ -390,6 +391,17 @@ describe('sessionActions.restoreConnection', () => {
       { token: 't1', player: 'player1' },
     ])
     expect(useConsoleStore.getState().notices.some((n) => /cross-origin|not reachable/i.test(n))).toBe(true)
+  })
+
+  it('KEEPS a seat when the server answers 5xx, and reports it as unreachable', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    f.session.addSeat = () => Promise.reject(new HttpStatusError(503, 'starting'))
+    const store = memoryStore()
+    const conn: ConsoleConnection = { baseUrl: 'http://fake', seats: [{ token: 't1', player: 'player1' }] }
+    store.setItem('sc-console:connection', JSON.stringify(conn))
+
+    await expect(restoreConnection(f.session, conn, store)).resolves.toBe('unreachable')
+    expect(JSON.parse(store.getItem('sc-console:connection')!).seats).toHaveLength(1)
   })
 
   it('is a no-op with no saved seats, but still restores the open flag into the store', async () => {

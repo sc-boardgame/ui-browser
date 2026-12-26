@@ -461,6 +461,15 @@ describe('the registered `RouteDropTarget` accepts and commits a `routeMarker` d
     expect(dropTargetFor(UI_ROUTE_BC).accepts({ kind: 'routeMarker', id: UI_MARKER_1 })).toBe(true)
   })
 
+  it('a drop after the session ended mid-drag moves nothing: the server never agreed to it', () => {
+    goLive([relocateBoth()], { withBranchChosen: false })
+    mount()
+
+    act(() => dropTargetFor(UI_ROUTE_AB).onDrop({ kind: 'routeMarker', id: UI_MARKER_1 }))
+
+    expect(useGameStore.getState().routeMarkers.find((m) => m.id === UI_MARKER_1)?.routeId).toBe(UI_ROUTE_AC)
+  })
+
   it('a `setupTransport`/`grantedTransport` payload is unaffected — disjoint by kind (H12)', () => {
     goLive([relocateBoth()])
     mount()

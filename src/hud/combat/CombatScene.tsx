@@ -62,6 +62,7 @@ import { COMBAT_CAMERA_FOV } from './combatSceneLayout'
 import { COMBAT_SKY } from './combatLayout'
 import { useCombatStore } from '../../state/combatStore'
 import type { CombatSlotTable } from './combatTypes'
+import { ErrorBoundary, SceneCrashed } from '../../shell/ErrorBoundary'
 
 export interface CombatSceneProps {
   /** The whole battlefield's geometry, derived ONCE per battle by `<CombatViewport>` and passed
@@ -85,16 +86,18 @@ export function CombatScene({ table, distance }: CombatSceneProps) {
   // test asserts the single backdrop plane's farthest corner stays inside it, at the worst
   // reachable row count and aspect). Change one, change both.
   return (
-    <Canvas dpr={[1, 2]} camera={{ fov: COMBAT_CAMERA_FOV, near: 0.01, far: 100 }}>
-      {/* Still the clear colour, and now purely a safety net: the single backdrop plane is sized to
-          the live frame, so nothing should ever see through to it. */}
-      <color attach="background" args={[COMBAT_SKY]} />
-      {/* Imperative camera only — no scene-registry side effect (README D2 above). */}
-      <CombatCameraRig distance={distance} />
-      <PieceLights />
-      <CombatBackdrop textureUrl={backdropTextureUrl} table={table} distance={distance} />
-      <CombatSkirmishRows table={table} />
-      <CombatDragGhost distance={distance} />
-    </Canvas>
+    <ErrorBoundary fallback={<SceneCrashed what="battle view" />}>
+      <Canvas dpr={[1, 2]} camera={{ fov: COMBAT_CAMERA_FOV, near: 0.01, far: 100 }}>
+        {/* Still the clear colour, and now purely a safety net: the single backdrop plane is sized to
+            the live frame, so nothing should ever see through to it. */}
+        <color attach="background" args={[COMBAT_SKY]} />
+        {/* Imperative camera only — no scene-registry side effect (README D2 above). */}
+        <CombatCameraRig distance={distance} />
+        <PieceLights />
+        <CombatBackdrop textureUrl={backdropTextureUrl} table={table} distance={distance} />
+        <CombatSkirmishRows table={table} />
+        <CombatDragGhost distance={distance} />
+      </Canvas>
+    </ErrorBoundary>
   )
 }

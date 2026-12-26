@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { withPayment } from 'sc-console/core'
 import type { Command, EventCardResolution, RedactedOrder, MapEntry, PlaceStartingForces, PlayerView as WirePlayerView, Rejection, ResourceCardId, SubmitResult, Upgrade, UnitId } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
 import { PLANET_ID_MAPPING } from './projection/planetIdMap'
+import { resetSubmitGuard } from './submitGuard'
 import {
   buildableTransportRoutesNow,
   buildableUnitDefIds,
@@ -949,6 +950,8 @@ describe('submitDirect', () => {
   const command = cmd({ '@type': 'MoveUnit', player: 'p1', unit: u('marine', 0), destAreaIndex: 1 })
   const rejection = { '@kind': 'NotYourTurn', rule: 'R-TURN-1' } as unknown as Rejection
   const fake = (behavior: () => Promise<SubmitResult>): SubmitSessionLike => ({ submit: () => behavior() })
+
+  beforeEach(resetSubmitGuard)
 
   it('classifies an accepted submit as ok', async () => {
     const out = await submitDirect(fake(async () => ({ ok: true, events: [] })), command)

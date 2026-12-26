@@ -7,6 +7,7 @@ import { UiScale } from './hud/UiScale'
 import { FullscreenGesture } from './hud/FullscreenGesture'
 import { OrientationGate } from './hud/OrientationGate'
 import { ContextMenuSuppressor } from './hud/ContextMenuSuppressor'
+import { ErrorBoundary, SceneCrashed } from './shell/ErrorBoundary'
 
 function App() {
   return (
@@ -44,7 +45,9 @@ function App() {
               `screen.orientation.lock` where it exists, and covers the app with a rotate-me gate
               where it does not (every iOS browser). See `platform/orientationLock.ts`. */}
           <OrientationGate />
-          <MapViewport />
+          <ErrorBoundary fallback={<SceneCrashed what="map" />}>
+            <MapViewport />
+          </ErrorBoundary>
           <HudOverlay />
         </EngineProvider>
       </ConsoleProvider>

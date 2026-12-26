@@ -16,6 +16,10 @@ export interface ConsoleActions {
   setHotseat: (on: boolean) => void
   /** Force a full re-bootstrap; resets view/feed. */
   resync: () => Promise<void>
+  /** Retry restoring the saved seat now instead of waiting for the next attempt. */
+  retryConnect: () => void
+  /** Stop restoring the saved seat and show the sample board. */
+  leaveConnectGate: () => void
 }
 
 export interface ConsoleContextValue {

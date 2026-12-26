@@ -4,7 +4,7 @@
 // sessionWiring's own coalesced refetch having already landed (that refetch is exercised in
 // sessionWiring.test.ts; this file only exercises what wireLive does once it has).
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameSession, type Command, type PlayerView } from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
 import { useGameStore } from '../state/gameStore'
@@ -12,6 +12,7 @@ import { useLiveStore } from './liveStore'
 import { wireLive } from './liveWiring'
 import { projectView } from './projection/projectView'
 import { sampleCatalog, sampleWireView } from './projection/__fixtures__/sampleWireView'
+import { useLiveToastStore } from './hud/liveToasts'
 import { useChooserStore } from './hud/chooserStore'
 import { handlePlanetClick } from './liveGestures'
 
@@ -551,6 +552,90 @@ describe('wireLive: the legal cache follows the ACTIVE SEAT (reported live defec
 
     expect(useLiveStore.getState().legal).not.toEqual([raynorOrder])
     expect(useLiveStore.getState().legalSeat).not.toBe('raynor')
+    unsubscribe()
+  })
+})
+
+describe('wireLive: bursts and failures', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  const goLive = (lastSeq: number) =>
+    useConsoleStore.setState({ activeSeat: 'raynor', mapLive: true, view: wireView(2), viewSeq: 1, lastSeq })
+
+  it('a burst of 200 events costs at most two legal-command requests and ends up current', async () => {
+    const { session, legalCommandsCallCount } = makeSession([samplePassCommand()])
+    await session.addSeat('t1')
+    goLive(1)
+    const unsubscribe = wireLive(session)
+    for (let seq = 2; seq <= 200; seq++) useConsoleStore.setState({ lastSeq: seq })
+    await flushMicrotasks()
+
+    expect(legalCommandsCallCount()).toBeLessThanOrEqual(2)
+    expect(useLiveStore.getState().legalSeq).toBe(200)
+    unsubscribe()
+  })
+
+  it('fetches once more for events that arrive while a request is out', async () => {
+    const { session } = makeSession()
+    await session.addSeat('t1')
+    const answers: ((cmds: Command[]) => void)[] = []
+    const fetchLegal = vi
+      .spyOn(session, 'legalCommands')
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    goLive(1)
+    const unsubscribe = wireLive(session)
+    await flushMicrotasks()
+    for (let seq = 2; seq <= 50; seq++) {
+      useConsoleStore.setState({ lastSeq: seq })
+      await Promise.resolve()
+    }
+    expect(fetchLegal).toHaveBeenCalledTimes(1)
+
+    answers[0]!([])
+    await flushMicrotasks()
+    expect(fetchLegal).toHaveBeenCalledTimes(2)
+    answers[1]!([samplePassCommand()])
+    await flushMicrotasks()
+    expect(useLiveStore.getState()).toMatchObject({ legalSeq: 50, legal: [samplePassCommand()] })
+    unsubscribe()
+  })
+
+  it('retries failed legal commands without waiting for another event', async () => {
+    const { session } = makeSession()
+    await session.addSeat('t1')
+    vi.useFakeTimers()
+    vi.spyOn(session, 'legalCommands')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue([samplePassCommand()])
+    goLive(1)
+    const unsubscribe = wireLive(session)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(useLiveStore.getState().legal).toHaveLength(1)
+    unsubscribe()
+  })
+
+  it('tells the player once when the board cannot be updated, and recovers by itself', async () => {
+    const { session } = makeSession()
+    const catalog = await session.loadCatalog()
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(session, 'loadCatalog')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(catalog)
+    useLiveToastStore.setState({ toasts: [] })
+    goLive(1)
+    const unsubscribe = wireLive(session)
+
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(seedSpy).not.toHaveBeenCalled()
+    expect(useConsoleStore.getState().notices).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(seedSpy).toHaveBeenCalledTimes(1)
     unsubscribe()
   })
 })

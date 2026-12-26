@@ -58,6 +58,7 @@ const SYSTEMS = [
   // exactly that reason. Its own `touchmove` scroll suppressor is deliberately NOT a pointer
   // session and is not one of the four types the second assertion forbids.
   'hud/common/dnd/useHoldToDragPress.ts',
+  'hud/combat/CombatDragContext.tsx',
 ] as const
 
 function source(rel: string): string {
@@ -145,7 +146,7 @@ describe('M2 sweep — the session itself is what binds the four events', () => 
 })
 
 describe('M2 sweep — the reference implementations are untouched', () => {
-  it.each([['hud/combat/CombatDragContext.tsx'], ['hud/combat/CombatPanRail.tsx']])(
+  it.each([['hud/combat/CombatPanRail.tsx']])(
     '%s still handles pointercancel its own way',
     (rel) => {
       const text = code(source(rel))

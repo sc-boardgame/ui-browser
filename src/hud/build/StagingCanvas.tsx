@@ -72,6 +72,7 @@ import {
   stagingModelScale,
 } from './stagingLayout'
 import type { PlacedItem } from './buildComposition'
+import { ErrorBoundary } from '../../shell/ErrorBoundary'
 
 /** Opacity for a draggable-but-not-currently-legal parked unit — matches
  *  `BuildableUnits.css`'s `.hud-buildable-units__tile--inert` value exactly (the repo's existing
@@ -260,31 +261,33 @@ export function StagingCanvas({
   onHoverItem?: (id: string | null) => void
 }) {
   return (
-    <Canvas
-      dpr={[1, 2]}
-      // [reported live: "too much of an angle — we want more of a top down view"] Camera geometry
-      // now comes from `stagingLayout.ts`, which is also what `stagingGroundPoint` inverts — the
-      // two can no longer disagree, which is what made every drop land off-target.
-      camera={{ position: [...STAGING_CAMERA_POSITION], fov: STAGING_CAMERA_FOV, near: 0.01, far: 100 }}
-      onCreated={({ camera }) => camera.lookAt(...STAGING_CAMERA_TARGET)}
-    >
-      <PieceLights />
-      {items.map((item) => (
-        <ParkedItem
-          key={item.id}
-          item={item}
-          race={race}
-          color={color}
-          leaderSlug={leaderSlug}
-          // A technology's own label is its printed design name (`techName`) — the only identity it
-          // has. Ordering keeps every pre-existing kind on exactly the label it already had
-          // (`unitDefId` is only ever set for `kind: 'unit'`).
-          label={item.unitDefId ?? item.technologyId ?? item.kind}
-          raceCosts={raceCosts}
-          startDrag={startDrag}
-          onHoverItem={onHoverItem}
-        />
-      ))}
-    </Canvas>
+    <ErrorBoundary fallback={<p role="alert">The staged pieces could not be drawn. Reload the page.</p>}>
+      <Canvas
+        dpr={[1, 2]}
+        // [reported live: "too much of an angle — we want more of a top down view"] Camera geometry
+        // now comes from `stagingLayout.ts`, which is also what `stagingGroundPoint` inverts — the
+        // two can no longer disagree, which is what made every drop land off-target.
+        camera={{ position: [...STAGING_CAMERA_POSITION], fov: STAGING_CAMERA_FOV, near: 0.01, far: 100 }}
+        onCreated={({ camera }) => camera.lookAt(...STAGING_CAMERA_TARGET)}
+      >
+        <PieceLights />
+        {items.map((item) => (
+          <ParkedItem
+            key={item.id}
+            item={item}
+            race={race}
+            color={color}
+            leaderSlug={leaderSlug}
+            // A technology's own label is its printed design name (`techName`) — the only identity it
+            // has. Ordering keeps every pre-existing kind on exactly the label it already had
+            // (`unitDefId` is only ever set for `kind: 'unit'`).
+            label={item.unitDefId ?? item.technologyId ?? item.kind}
+            raceCosts={raceCosts}
+            startDrag={startDrag}
+            onHoverItem={onHoverItem}
+          />
+        ))}
+      </Canvas>
+    </ErrorBoundary>
   )
 }

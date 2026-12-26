@@ -31,6 +31,7 @@ export interface LiveToast {
 export function toastLinesForOutcome(outcome: SubmitOutcome, fmtCtx: FmtCtx): string[] | null {
   switch (outcome.kind) {
     case 'ok':
+    case 'repeat':
       return null
     case 'rejected':
       return formatRejection(outcome.rejection, fmtCtx)

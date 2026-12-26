@@ -1194,7 +1194,8 @@ export function BuildingModal({
             type="button"
             className="build-modal__next-step-button"
             disabled={technologyPage ? !canPassResearch : !canPassBuild}
-            onClick={async () => {
+            onClick={async (e) => {
+              if (e.detail > 1) return // the second half of a double click would skip another step
               if (!(await confirmAdvanceWithStagedItems(page))) return
               if (technologyPage) submitPassResearchStep()
               else submitPassBuildStep()
