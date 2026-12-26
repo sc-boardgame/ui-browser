@@ -15,7 +15,7 @@ Reference hand: **7 cards** (`fixtures/playerView.ts:373`). Reference in-play: *
 
 ## 1. "Much larger" — what the reference image actually says
 
-[`rp38ieqh1gca1.png`](./rp38ieqh1gca1.png) is 1604×907. Measured off it: hand cards are ~105px wide
+The MTG-Arena screenshot (not in the repo) is 1604×907. Measured off it: hand cards are ~105px wide
 with ~85px between centres — **6.5% of viewport width, ~19% overlap**, and the hand spans ~54% of
 the screen.
 

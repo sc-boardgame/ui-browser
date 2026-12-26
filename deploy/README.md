@@ -302,7 +302,7 @@ Image tags: branch builds get `<short-sha>`; tag builds get `<tag>-<short-sha>` 
 
 | Kind | Name | Value |
 |---|---|---|
-| Variable | `GITEA_HOST` | `gitea.example.com` — the PUBLIC Gitea Route (`gitea/gitea-copjo`). Not `gitea.apps.example.com`, which only resolves inside the LAN and is unreachable from GitHub-hosted runners |
+| Variable | `GITEA_HOST` | `gitea.example.com` — the PUBLIC Gitea Route (`gitea/gitea`). Not `gitea.apps.example.com`, which only resolves inside the LAN and is unreachable from GitHub-hosted runners |
 | Secret | `GITEA_TOKEN` | Gitea token with `write:repository` on `gitea_admin/ui-browser` |
 
 **Gitea** (Settings → Actions → Secrets / Variables)

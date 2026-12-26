@@ -56,8 +56,7 @@ paraphrase.
 >    the cards aswell. The piles should not be fully in picture — the pile cards should "overflow"
 >    the screen on the bottom by ~2/3.
 >    **Hand:** This is a big refactor. The hand cards need to be bigger aswell. The goal is to
->    achieve a similar card hand as in magic the gathering arena (see
->    [`rp38ieqh1gca1.png`](./rp38ieqh1gca1.png)) though not quite as big. The card hand should still
+>    achieve a similar card hand as in magic the gathering arena though not quite as big. The card hand should still
 >    be placed further right on the screen next to the piles (not centered) so we leave enough space
 >    for play-area cards. By default, (similar to the piles) the card hand overflows out of the
 >    screen — so you don't see the entire cards. When hovering over the general area of the hand,
@@ -178,7 +177,7 @@ Every decision in this plan is resolved against these, rather than against prece
 | [`07-testing.md`](./07-testing.md) | The replacement fit invariant, which existing suites break and how, the device script. |
 | [`08-open-questions.md`](./08-open-questions.md) | Q1–Q7. None blocks; each states a default. |
 | [`verify-geometry.mjs`](./verify-geometry.mjs) | **Runnable.** Prints every layout number this plan asserts, at all four reference viewports. Port it into tests; do not re-derive. |
-| [`bottombar_current.png`](./bottombar_current.png) · [`rp38ieqh1gca1.png`](./rp38ieqh1gca1.png) | The bar as it stands today; the MTG-Arena reference the ask cites. |
+| [`bottombar_current.png`](./bottombar_current.png) | The bar as it stands today. |
 
 ---
 

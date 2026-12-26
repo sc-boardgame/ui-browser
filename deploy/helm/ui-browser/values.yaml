@@ -1,6 +1,6 @@
 # ─────────────────────────────────────────────────────────────────────────────────────────────
-# Defaults target the COPJO single-node OpenShift cluster (api.example.com): Harbor at
-# registry.example.com, apps on *.apps.example.com, `restricted-v2` SCC (arbitrary UID).
+# Defaults target a single-node OpenShift cluster with the
+# `restricted-v2` SCC (arbitrary UID).
 # Everything cluster-specific is a value, so the same chart renders on vanilla Kubernetes with
 # route.enabled=false / ingress.enabled=true.
 #

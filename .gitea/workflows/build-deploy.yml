@@ -51,6 +51,7 @@ defaults:
     shell: bash
 
 env:
+  # TODO: take the registry host from the runner instead of committing it.
   REGISTRY: registry.example.com
   IMAGE_REPO: registry.example.com/sc-boardgame
   IMAGE_NAME: ui-browser
