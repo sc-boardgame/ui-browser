@@ -377,6 +377,21 @@ describe('CombatHands — the prominent display is the shared FIXED one (enlarge
     expect(document.querySelector('.hud-card-enlarged')).toBeNull()
   })
 
+  it('Enter on a focused viewer card opens it, and Enter again closes it', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const card = document.querySelectorAll('.hud-combat-hands__cluster--viewer .hud-card')[1]!
+    const enter = () =>
+      act(() => {
+        card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+
+    enter()
+    expect(useUiStore.getState().selectedCardId).toBe(V2)
+    enter()
+    expect(useUiStore.getState().selectedCardId).toBeNull()
+  })
+
   it('opens in the same fixed rect for EVERY card in the fan — the position does not slide with the preview', () => {
     useCombatStore.setState(battle())
     mount()

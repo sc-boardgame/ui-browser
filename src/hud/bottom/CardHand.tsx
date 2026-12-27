@@ -9,6 +9,7 @@ import { useCardSelection } from '../common/useCardSelection'
 import { useClusterLift } from '../common/useClusterLift'
 import { useHoverCapable } from '../common/useHoverCapable'
 import { SELECT_PRESS_MS, useLongPressHover } from '../common/useLongPressHover'
+import { onEnter } from '../common/pressable'
 import { handCardWidthPx } from '../common/bottomCardSizes'
 import {
   HAND_OVERFLOW,
@@ -387,6 +388,9 @@ export function CardHand() {
                 // — selects.
                 if (lastPointerTypeRef.current === 'mouse') clickCard(id)
               }}
+              onKeyDown={onEnter(() => {
+                if (!toggleHandDiscardPick(id)) clickCard(id)
+              })}
             >
               <div className="hud-hand__deal">
                 <Card
