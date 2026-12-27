@@ -17,6 +17,7 @@ import { useUiStore } from '../../state/uiStore'
 import { CLICK_TRAVEL_THRESHOLD_PX } from '../../scene/sceneConstants'
 import { SELECT_PRESS_MS } from '../common/useLongPressHover'
 import { useLiveStore } from '../../live/liveStore'
+import { useActionSlotStore } from '../../live/hud/actionSlotStore'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
 import type { ProjectionIndex } from '../../live/projection/projectView'
 import { mockCatalog } from '../../engine/fixtures/catalog'
@@ -845,5 +846,84 @@ describe('<FactionPicker> reading a card on the choice screen', () => {
     expect(enlarged()).not.toBeNull()
     act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
     expect(enlarged()).toBeNull()
+  })
+})
+
+describe('<FactionPicker> \u2014 looking at the map before choosing a Leadership card', () => {
+  let strip: HTMLDivElement
+  const picker = () => document.querySelector<HTMLElement>('.faction-picker')!
+  const mapButton = () => document.querySelector<HTMLButtonElement>('.picker-bar__secondary')
+  const cardsButton = () => strip.querySelector('button')
+  const press = (el: HTMLElement | null) => act(() => el!.click())
+
+  beforeEach(() => {
+    strip = document.body.appendChild(document.createElement('div'))
+    useActionSlotStore.setState({ slot: strip })
+    useGameStore.getState().seed(NOBODY_SEATED, CATALOG_WITH_LEADERSHIP)
+  })
+
+  afterEach(() => {
+    act(() => useActionSlotStore.setState({ slot: null }))
+    strip.remove()
+  })
+
+  it('puts the cards aside, and brings them back with the same card picked', () => {
+    seed(regroupingLeadershipView('II'), [CHOOSE_HYPERION])
+    mount()
+    press(document.querySelector<HTMLElement>('.leadership-select__cards .lead-card'))
+
+    press(mapButton())
+    expect(picker().hidden).toBe(true)
+    expect(strip.textContent).toBe('Choose a Leadership cardCards')
+
+    press(cardsButton())
+    expect(picker().hidden).toBe(false)
+    expect(cardsButton()).toBeNull()
+    expect(barTitle()).toBe('Choose The Hyperion?')
+  })
+
+  it('also works while waiting for the others', () => {
+    seed(
+      regroupingLeadershipView(
+        'II',
+        ['p2'],
+        [{ key: 'p1', value: { faction: 'RAYNOR', stage: 'II', index: 0 } }],
+      ),
+      [],
+    )
+    mount()
+
+    press(mapButton())
+    expect(picker().hidden).toBe(true)
+    expect(strip.textContent).toBe('Waiting for 1 player.Cards')
+  })
+
+  it('starts the next choice at its cards', () => {
+    seed(regroupingLeadershipView('II'), [CHOOSE_HYPERION])
+    mount()
+    press(mapButton())
+
+    act(() => seed(setupView('SPLIT_DECKS', {}, true), []))
+    expect(cardsButton()).toBeNull()
+    act(() => seed(regroupingLeadershipView('III'), []))
+    expect(picker().hidden).toBe(false)
+  })
+
+  it('never hides the cards without a way back', () => {
+    seed(regroupingLeadershipView('II'), [CHOOSE_HYPERION])
+    mount()
+    press(mapButton())
+
+    act(() => useActionSlotStore.setState({ slot: null }))
+    expect(picker().hidden).toBe(false)
+  })
+
+  it('has no map to offer before the planets are drawn', () => {
+    useGameStore.getState().seed({ ...NOBODY_SEATED, planets: [] }, CATALOG_WITH_LEADERSHIP)
+    seed(leadershipView(), [CHOOSE_COVERT])
+    mount()
+
+    expect(document.querySelector('.faction-picker__action')).not.toBeNull()
+    expect(mapButton()).toBeNull()
   })
 })

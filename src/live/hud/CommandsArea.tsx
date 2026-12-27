@@ -89,7 +89,7 @@ function Section({
   )
 }
 
-function Button({
+export function Button({
   primary = false,
   className = '',
   ...rest
@@ -233,7 +233,7 @@ interface Ask extends ActionPrompt {
 }
 
 /** A request inside the phase strip, where it covers no part of the board. */
-function StripAsk({ ask, more }: { ask: Ask; more: ReactNode }) {
+export function StripAsk({ ask, more }: { ask: Ask; more?: ReactNode }) {
   const turn = useTurnLine()
   const title = ask.inTurnLine && turn?.mine ? turn.text : ask.title
   return (

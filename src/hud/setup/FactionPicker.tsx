@@ -6,7 +6,8 @@
  * choice, or an open roster on whichever frame carries one, or a legal offer — see that hook).
  * Re-enables `pointer-events: auto` on ITSELF, never on `.hud-overlay`.
  */
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useGameStore } from '../../state/gameStore'
 import type { PlayerView } from '../../engine/types'
 import { playerId } from '../../engine/types'
@@ -27,8 +28,11 @@ import {
   handleLeadershipCardCommit,
   handleScenarioEventCardCommit,
 } from '../../live/liveGestures'
+import { useActionSlotStore } from '../../live/hud/actionSlotStore'
+import { Button, StripAsk } from '../../live/hud/CommandsArea'
 import { factionCardModels } from './factionPickerModel'
-import { leadershipSelectTitle, pickerMode } from './factionPickerFlow'
+import { leadershipSelectTitle, leadershipWaitingLine, pickerMode } from './factionPickerFlow'
+import { seatsStillChoosing } from './leadershipChoiceModel'
 import { FactionSelect } from './FactionSelect'
 import { LeadershipSelect } from './LeadershipSelect'
 import { ScenarioEventCardSelect } from './ScenarioEventCardSelect'
@@ -55,6 +59,10 @@ export function FactionPicker() {
   const choosable = useChoosableFactions()
   const scenario = useGameStore((s) => s.scenario)
   const eventCards = useScenarioEventCardChoice()
+  const stripSlot = useActionSlotStore((s) => s.slot)
+  const [mapWanted, setMapWanted] = useState(false)
+  // The next choice starts at its cards again.
+  if (mapWanted && leadership === null) setMapWanted(false)
 
   // `factionCardModels` takes the whole ui `PlayerView` shape but reads only `players` —
   // reassembled here from gameStore's own narrow selectors rather than widening the model
@@ -96,10 +104,14 @@ export function FactionPicker() {
 
   const mode = pickerMode(setupFrame?.step ?? null, leadership !== null)
   const me = localPlayerId ?? ''
+  // The way back to the cards is in the phase strip, so without the strip the cards stay.
+  const onMap = mapWanted && stripSlot !== null
 
-  return (
+  const picker = (
     <div
       className={`faction-picker faction-picker--${mode}`}
+      // Hidden, not unmounted: the card picked so far is still picked on the way back.
+      hidden={onMap}
       role="dialog"
       aria-modal="true"
       aria-label={
@@ -129,9 +141,34 @@ export function FactionPicker() {
             arcturusOptions={arcturusOptions}
             offeredChoices={offeredChoices}
             onCommit={handleLeadershipCardCommit}
+            // No planets are drawn yet at the Stage I choice.
+            onShowMap={planets.length > 0 ? () => setMapWanted(true) : undefined}
           />
         )}
       </div>
     </div>
+  )
+
+  return (
+    <>
+      {picker}
+      {onMap &&
+        leadership !== null &&
+        createPortal(
+          <StripAsk
+            ask={{
+              title: leadership.awaitingMe
+                ? 'Choose a Leadership card'
+                : leadershipWaitingLine(seatsStillChoosing(leadership)),
+              buttons: (
+                <Button primary={leadership.awaitingMe} onClick={() => setMapWanted(false)}>
+                  Cards
+                </Button>
+              ),
+            }}
+          />,
+          stripSlot,
+        )}
+    </>
   )
 }
