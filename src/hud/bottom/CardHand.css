@@ -43,6 +43,16 @@
   height: var(--hand-card-lift, 0);
 }
 
+/* Beside a raised card: the space this card rises into, so the hand isn't left on the way over. */
+.hud-hand__card--beside-lifted::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: var(--hand-card-headroom, 0);
+}
+
 .hud-hand__card--selected {
   filter: drop-shadow(0 0 6px var(--panel-accent));
 }

@@ -5,6 +5,7 @@ import {
   computeHandLayout,
   handCardHeight,
   handCardIndexAtOffsetX,
+  handCardIndexAtPoint,
   handContainerWidth,
   handHoverOvershootPx,
   handHoverRightReservePx,
@@ -560,5 +561,31 @@ describe('handCardIndexAtOffsetX (which card is under a point in the fan)', () =
   it('is deterministic — same inputs, same output', () => {
     const step = handRestStep(7, CFG)
     expect(handCardIndexAtOffsetX(7, 33, CFG, step)).toBe(handCardIndexAtOffsetX(7, 33, CFG, step))
+  })
+})
+
+describe('handCardIndexAtPoint', () => {
+  const CFG = DEFAULT_HAND_CONFIG
+  it('gives each card the strip from its own left edge to that of the next card', () => {
+    const step = handHoverStep(7, CFG)
+    for (let i = 0; i < 7; i++) {
+      const { translateX, rotateDeg } = computeHandLayout(7, i, CFG, step)
+      const left = translateX - CFG.cardWidth / 2 / Math.cos((rotateDeg * Math.PI) / 180)
+      expect(handCardIndexAtPoint(7, left + 1, 0, CFG, step)).toBe(i)
+      expect(handCardIndexAtPoint(7, left - 1, 0, CFG, step)).toBe(Math.max(0, i - 1))
+    }
+  })
+
+  it('follows the tilt of the card', () => {
+    const step = handHoverStep(7, CFG)
+    // The last card leans right: its left edge is further right at the top than at the bottom.
+    const left = computeHandLayout(7, 6, CFG, step).translateX - CFG.cardWidth / 2
+    expect(handCardIndexAtPoint(7, left, -70, CFG, step)).toBe(5)
+    expect(handCardIndexAtPoint(7, left, 70, CFG, step)).toBe(6)
+  })
+
+  it('answers -1 for an empty hand and 0 for a single card', () => {
+    expect(handCardIndexAtPoint(0, 0, 0, CFG, 0)).toBe(-1)
+    expect(handCardIndexAtPoint(1, 500, 0, CFG, 0)).toBe(0)
   })
 })
