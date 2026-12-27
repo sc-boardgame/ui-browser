@@ -31,6 +31,7 @@ import {
 import type { OverflowState } from '../common/bottomOverflow'
 import { useUiStore } from '../../state/uiStore'
 import { PopLayerProvider } from '../common/PopLayer'
+import { useCombatDragStore } from './combatDragStore'
 import { CombatDragContext } from './combatDragApi'
 import {
   COMBAT_COMMANDS_PHONE_RESERVE_PX,
@@ -170,6 +171,24 @@ function pointerMoveBetween(from: Element, to: Element | null): void {
       }),
     )
   })
+  if (to?.matches('.hud-combat-hands__cluster--viewer .hud-combat-hands__card'))
+    moveOnto(to as HTMLElement)
+}
+
+/** Moves the mouse onto the part of a card that its right-hand neighbour leaves visible. jsdom has
+ *  no layout, so the hand's box is empty and its centre is 0. */
+function moveOnto(card: HTMLElement): void {
+  const width = parseFloat(card.querySelector<HTMLElement>('.hud-card')!.style.width)
+  const x = Number(/\+ (-?[\d.]+)px\)/.exec(card.style.transform)![1])
+  act(() => {
+    card.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        pointerType: 'mouse',
+        clientX: x - width / 2 + 15,
+      }),
+    )
+  })
 }
 
 function pointer(el: Element, name: string, init: PointerEventInit = {}): void {
@@ -182,6 +201,7 @@ beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
   useUiStore.getState().setSelectedCardId(null)
+  useCombatDragStore.setState({ picked: null })
   useCombatStore.setState(EMPTY_COMBAT_STATE)
   useGameStore.setState((s) => ({
     ...s,
@@ -377,6 +397,21 @@ describe('CombatHands — the prominent display is the shared FIXED one (enlarge
     expect(document.querySelector('.hud-card-enlarged')).toBeNull()
   })
 
+  it('Enter on a focused viewer card opens it, and Enter again closes it', () => {
+    useCombatStore.setState(battle())
+    mount()
+    const card = document.querySelectorAll('.hud-combat-hands__cluster--viewer .hud-card')[1]!
+    const enter = () =>
+      act(() => {
+        card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+
+    enter()
+    expect(useUiStore.getState().selectedCardId).toBe(V2)
+    enter()
+    expect(useUiStore.getState().selectedCardId).toBeNull()
+  })
+
   it('opens in the same fixed rect for EVERY card in the fan — the position does not slide with the preview', () => {
     useCombatStore.setState(battle())
     mount()
@@ -460,9 +495,8 @@ describe('CombatHands — three overflow tiers on the viewer fan (rest / cluster
     // would rise to full visibility underneath the two cards painted over it.
     expect(Number(cards[0]!.style.zIndex)).toBeGreaterThan(Number(cards[2]!.style.zIndex))
 
-    pointerMoveBetween(cards[0]!, cluster)
-    // Back to the CLUSTER tier, not to rest — the pointer is still inside the fan.
-    expect(liftYs('viewer')).toEqual([clusterY(), clusterY(), clusterY()])
+    pointerMoveBetween(cards[0]!, cards[1]!)
+    expect(liftYs('viewer')).toEqual([clusterY(), cardY(), clusterY()])
   })
 
   it('a TOUCH pointer never reaches the per-card tier — capability + pointerType, never a viewport width (H6)', () => {
@@ -601,7 +635,7 @@ describe('CombatHands — the hovered card lifts a quarter card height, and keep
     expect(document.querySelectorAll('.hud-combat-hands__card--lifted')).toHaveLength(1)
     expect(cards[1]!.style.getPropertyValue('--combat-hand-card-lift')).toBe('')
     // And back down.
-    pointerMoveBetween(cards[0]!, cluster)
+    pointerMoveBetween(cards[0]!, null)
     expect(document.querySelectorAll('.hud-combat-hands__card--lifted')).toHaveLength(0)
   })
 
@@ -1260,6 +1294,46 @@ describe('CombatHands — hand cards become drag sources (K.2, doc 09 §1.3 turn
     })
     expect(x).toBe(11)
     expect(y).toBe(22)
+  })
+
+  it('a mouse click on a card shows it large and picks it while cards can be placed', () => {
+    const startDrag = vi.fn()
+    useCombatStore.setState(battle({ step: 'PLACE_COMBAT_CARDS', awaiting: 'ATTACKER' }))
+    mount(startDrag)
+    const card = document.querySelector(
+      '.hud-combat-hands__cluster--viewer .hud-combat-hands__card',
+    )!
+    pointer(card, 'pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    expect(useUiStore.getState().selectedCardId).toBeNull()
+    pointer(card, 'pointerup', { pointerType: 'mouse', pointerId: 1 })
+    act(() => startDrag.mock.calls[0]![3]())
+    expect(useUiStore.getState().selectedCardId).toBe(V1)
+    expect(document.querySelector('.hud-card-enlarged')).not.toBeNull()
+    expect(useCombatDragStore.getState().picked).toMatchObject({ cardId: V1 })
+    // A picked card stands higher, and the gap under it still belongs to it.
+    pointerMoveBetween(document.body, card)
+    expect((card as HTMLElement).style.getPropertyValue('--combat-hand-card-lift')).toBe(
+      `${-liftYs('viewer')[0]!}px`,
+    )
+
+    // The view was closed with a click beside it: the next click opens it again, still picked.
+    act(() => useUiStore.getState().setSelectedCardId(null))
+    pointer(card, 'pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    pointer(card, 'pointerup', { pointerType: 'mouse', pointerId: 1 })
+    act(() => startDrag.mock.calls[1]![3]())
+    expect(useUiStore.getState().selectedCardId).toBe(V1)
+    expect(useCombatDragStore.getState().picked).toMatchObject({ cardId: V1 })
+
+    pointer(card, 'pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    pointer(card, 'pointerup', { pointerType: 'mouse', pointerId: 1 })
+    act(() => startDrag.mock.calls[2]![3]())
+    expect(useUiStore.getState().selectedCardId).toBeNull()
+    expect(useCombatDragStore.getState().picked).toBeNull()
+
+    // A finger holds the card to see it large.
+    startDrag.mockClear()
+    pointer(card, 'pointerdown', { pointerType: '', pointerId: 2 })
+    expect(startDrag.mock.calls[0]![3]).toBeUndefined()
   })
 
   it("the viewer's hand cards do NOT start a drag when `awaiting` names the opponent (canAct('viewer') false)", () => {

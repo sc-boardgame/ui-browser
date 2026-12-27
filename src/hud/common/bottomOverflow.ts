@@ -59,6 +59,14 @@ export function overflowTranslateYPx(
   return hiddenPx(cardHeightPx, spec, state) - cardLiftPx(cardHeightPx, spec, state)
 }
 
+/** PURE. How much higher the hovered card stands than its neighbours. */
+export function raisedAboveNeighboursPx(cardHeightPx: number, spec: OverflowSpec): number {
+  return (
+    overflowTranslateYPx(cardHeightPx, spec, 'clusterHover') -
+    overflowTranslateYPx(cardHeightPx, spec, 'cardHover')
+  )
+}
+
 /** Piles — "should not be fully in picture… the pile cards should 'overflow' the screen
  *  on the bottom by ~2/3." Static: a pile has no hover behaviour of its own (its
  *  `<Card>`/`<CardBack>` still enlarges, which is a separate mechanism). All three

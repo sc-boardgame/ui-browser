@@ -1,6 +1,6 @@
 /** Why a greyed-out tile can't be built yet: a padlock and the missing level, in full on hover. */
 export function LockHint({ hint }: { hint: string }) {
-  const level = /(\d+)$/.exec(hint)?.[1]
+  const level = /(?<!\d)\d+$/.exec(hint)?.[0]
   return (
     <span className="build-model-tile__hint" aria-hidden="true">
       {level && (

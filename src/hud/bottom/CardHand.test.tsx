@@ -24,6 +24,7 @@ import {
   cardLiftPx,
   hiddenPx,
   overflowTranslateYPx,
+  raisedAboveNeighboursPx,
   visiblePx,
 } from '../common/bottomOverflow'
 import { PopLayerProvider } from '../common/PopLayer'
@@ -169,6 +170,23 @@ function pointerMove(from: Element, to: Element | null): void {
       }),
     )
   })
+  if (to?.matches('.hud-hand__card')) moveOnto(to as HTMLElement)
+}
+
+/** Moves the mouse onto the part of a card that its right-hand neighbour leaves visible. jsdom has
+ *  no layout, so the hand's box is empty and its centre is 0. */
+function moveOnto(card: HTMLElement): void {
+  const width = parseFloat(card.querySelector<HTMLElement>('.hud-card')!.style.width)
+  const x = Number(/\+ (-?[\d.]+)px\)/.exec(card.style.transform)![1])
+  act(() => {
+    card.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        pointerType: 'mouse',
+        clientX: x - width / 2 + 15,
+      }),
+    )
+  })
 }
 
 /** The `Xpx` term of a `translate(calc(-50% + Xpx), Npx) rotate(Ddeg)` transform — the card's
@@ -229,11 +247,6 @@ describe('three discrete overflow states render three distinct translateYs (done
     expect(cardEls().map(translateYOf)).toEqual(
       Array.from({ length: HAND_SIZE }, (_, i) => (i === hovered ? card : cluster)),
     )
-
-    // Leaving the card drops it back to the cluster tier, NOT to rest — the pointer is still in
-    // the hand.
-    pointerMove(cardEls()[hovered]!, handEl())
-    expect(cardEls().map(translateYOf)).toEqual(Array(HAND_SIZE).fill(cluster))
 
     // Leaving the hand entirely returns every card to rest.
     pointerMove(handEl(), null)
@@ -302,6 +315,58 @@ describe.each(VIEWPORTS)('the per-card hover lifts a quarter card higher at $nam
     // The pre-change behaviour — and the thing the feedback supersedes — was `translateY(0)`.
     expect(translateYOf(cardEls()[3]!)).toBe(-lift)
     expect(translateYOf(cardEls()[3]!)).toBeLessThan(0)
+  })
+})
+
+describe('moving the mouse across the hand', () => {
+  const lifted = () => cardEls().findIndex((el) => el.className.includes('--lifted'))
+  const moveTo = (clientX: number) =>
+    act(() => {
+      const target = cardEls()[Math.max(lifted(), 0)]!
+      target.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX }),
+      )
+    })
+
+  it('raises every card in turn, in both directions, also with a fast mouse', () => {
+    setViewport(1280, 720)
+    render()
+    pointerEnterFromOutside(handEl())
+    const cfg = configFor(1280, 720)
+    const step = handHoverStep(HAND_SIZE, cfg)
+    const middles = cardEls().map((el) => translateXOf(el) - cfg.cardWidth / 2 + step / 2)
+    const all = Array.from({ length: HAND_SIZE }, (_, i) => i)
+
+    const seen = (xs: number[]) =>
+      xs.map((x) => {
+        moveTo(x)
+        return lifted()
+      })
+    expect(seen(middles)).toEqual(all)
+    expect(seen(middles.toReversed())).toEqual(all.toReversed())
+  })
+
+  it('a click opens the raised card, also while another one still lies under the mouse', () => {
+    setViewport(1280, 720)
+    render()
+    pointerEnterFromOutside(handEl())
+    pointerMove(handEl(), cardEls()[3]!)
+    act(() => cardEls()[2]!.click())
+    expect(useUiStore.getState().selectedCardId).toBe(mockPlayerView.localPlayer.hand[3])
+  })
+
+  it('keeps the space above the other cards, so the way to the next one stays inside the hand', () => {
+    setViewport(1280, 720)
+    render()
+    pointerEnterFromOutside(handEl())
+    pointerMove(handEl(), cardEls()[3]!)
+    const cardHeight = Math.round(handCardHeight(configFor(1280, 720)))
+    const headroom = `${raisedAboveNeighboursPx(cardHeight, HAND_OVERFLOW)}px`
+    expect(cardEls().map((el) => el.style.getPropertyValue('--hand-card-headroom'))).toEqual(
+      Array.from({ length: HAND_SIZE }, (_, i) => (i === 3 ? '' : headroom)),
+    )
+    pointerMove(cardEls()[3]!, null)
+    expect(container.querySelectorAll('.hud-hand__card--beside-lifted')).toHaveLength(0)
   })
 })
 
@@ -381,9 +446,7 @@ describe('the space the lift vacates still counts as the card`s own hover area',
     )
     expect(bandPx).toBe(lift)
 
-    pointerMove(cardEls()[3]!, handEl())
-    expect(container.querySelectorAll('.hud-hand__card--lifted')).toHaveLength(0)
-    pointerMove(handEl(), null)
+    pointerMove(cardEls()[3]!, null)
     expect(container.querySelectorAll('.hud-hand__card--lifted')).toHaveLength(0)
   })
 
@@ -627,6 +690,22 @@ describe('clicking a card still opens the prominent display via uiStore.selected
     expect(useUiStore.getState().selectedCardId).toBe(ids[5])
 
     act(() => cardEls()[5]!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(useUiStore.getState().selectedCardId).toBeNull()
+  })
+
+  it('Enter and Space on the focused card do the same as a click', () => {
+    setViewport(1280, 720)
+    render()
+    const press = (key: string) =>
+      act(() => {
+        cardEls()[2]!
+          .querySelector('.hud-card')!
+          .dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      })
+
+    press('Enter')
+    expect(useUiStore.getState().selectedCardId).toBe(mockPlayerView.localPlayer.hand[2])
+    press(' ')
     expect(useUiStore.getState().selectedCardId).toBeNull()
   })
 

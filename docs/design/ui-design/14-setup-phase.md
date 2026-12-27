@@ -274,6 +274,10 @@ seats still choosing; when the last seat commits the engine reveals and resolves
 (`LeadershipCardsRevealed`) and advances — to `DRAW_PLANETS` at Stage I, to `GAIN_CONQUEST_POINTS`
 at Stage II/III — and the picker is gone.
 
+Once planets are on the board (Stage II/III), the bar also has a *Map* button. It hides the picker without
+unmounting it, so a picked card stays picked, and puts a *Cards* button into the phase strip
+(`actionSlotStore`) as the way back. The next choice starts at its cards.
+
 #### 14.2.5 What is choosable, and the two cards that need more than a click
 
 `leadershipChoiceModel.ts`'s `leadershipChoiceCards(deck, choosableKeys, roster)` gives every card

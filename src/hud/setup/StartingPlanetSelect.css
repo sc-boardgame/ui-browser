@@ -70,8 +70,7 @@
   color: var(--text-muted);
 }
 
-.planet-select__seat,
-.planet-select__back {
+.planet-select__seat {
   flex: 0 0 auto;
   min-height: var(--tap);
   padding: 0 14px;
@@ -88,32 +87,15 @@
   border-color: var(--act);
 }
 
-.planet-select__actions {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 12px;
-}
-
-.planet-select__back {
-  min-height: 44px;
-}
-
-.planet-select__back:disabled {
-  color: var(--text-muted);
-  cursor: default;
-}
-
 @media (hover: hover) {
   .planet-select__planet:hover,
-  .planet-select__seat:hover,
-  .planet-select__back:not(:disabled):hover {
+  .planet-select__seat:hover {
     border-color: var(--act);
   }
 }
 
 .planet-select__planet:focus-visible,
-.planet-select__seat:focus-visible,
-.planet-select__back:focus-visible {
+.planet-select__seat:focus-visible {
   outline: 2px solid var(--act);
   outline-offset: -2px;
 }
