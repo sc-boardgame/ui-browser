@@ -30,10 +30,6 @@
   cursor: default;
 }
 
-.event-select__card .hud-card {
-  border-radius: calc(6px * var(--ui-scale));
-}
-
 .event-select__card[aria-pressed='true'] .hud-card {
   box-shadow: 0 0 0 3px var(--act);
 }

@@ -17,11 +17,7 @@
 .lead-card__art {
   flex: 0 0 auto;
   width: var(--lead-card-w);
-  border-radius: calc(6px * var(--ui-scale));
-}
-
-.lead-card__art .hud-card {
-  border-radius: calc(6px * var(--ui-scale));
+  border-radius: var(--radius-card);
 }
 
 .lead-card__caption {

@@ -280,8 +280,7 @@ describe('CombatDragGhost — the dragged CARD is represented at all times durin
     const [, inner] = groups
 
     expect(container.querySelector('mesh')).not.toBeNull()
-    expect(container.querySelector('planegeometry')).not.toBeNull()
-    expect(floats(container.querySelector('planegeometry')!.getAttribute('args'))[0]).toBe(CARD_W)
+    expect(floats(container.querySelector('mesh')!.getAttribute('scale'))[0]).toBe(CARD_W)
 
     // `CardMarker` itself receives NEITHER `position` NOR `rotationY` from this file — its own
     // inner group has no `position` attribute at all and its `rotation` is the fixed

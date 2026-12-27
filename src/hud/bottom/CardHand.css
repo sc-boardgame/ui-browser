@@ -53,6 +53,7 @@
    two states can be true at once (hold a card to look at it while it is already picked), so they
    must be distinguishable AND must compose without either rule clobbering the other. */
 .hud-hand__card--discard-picked {
+  border-radius: var(--radius-card);
   box-shadow:
     0 0 0 calc(2px * var(--ui-scale)) #e2a33c,
     0 0 calc(10px * var(--ui-scale)) calc(2px * var(--ui-scale)) rgba(226, 163, 60, 0.5);

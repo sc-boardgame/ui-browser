@@ -13,6 +13,7 @@ import {
   isCardAsset,
   variantFileName,
 } from '../src/assets/assetBudgets.ts'
+import { paintScanBackground } from '../src/assets/cardScanEdges.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..')
@@ -42,6 +43,7 @@ async function inParallel(items, worker) {
 const RECIPE_FILES = [
   resolve(HERE, 'prep-derivatives.mjs'),
   resolve(ROOT, 'src/assets/assetBudgets.ts'),
+  resolve(ROOT, 'src/assets/cardScanEdges.ts'),
 ]
 
 async function mtime(path) {
@@ -71,23 +73,33 @@ function exceedsBudget(width, height, budget, boundBy) {
   return boundBy === 'width' ? width > budget : Math.max(width, height) > budget
 }
 
+/** A card scan with the scanner's white background removed, or `null` when it has none. */
+async function withoutScanBackground(srcPath) {
+  const { data, info } = await sharp(srcPath).raw().toBuffer({ resolveWithObject: true })
+  const { width, height, channels } = info
+  if (paintScanBackground(data, width, height, channels) === 0) return null
+  return sharp(data, { raw: { width, height, channels } })
+}
+
 /**
  * Resize `srcPath` into `outPath` at `budget`, or COPY it when it already fits.
  *
  * ⚠️ The copy branch is not an optimisation, it is a correctness rule: **an asset that does not
- * need resizing must never be re-encoded.**
+ * need resizing must never be re-encoded** (a card with scanner background is the exception).
  */
-async function deriveImage(srcPath, outPath, budget, boundBy) {
+async function deriveImage(srcPath, outPath, budget, boundBy, isCard) {
   const image = sharp(srcPath)
   const { width, height } = await image.metadata()
   await mkdir(dirname(outPath), { recursive: true })
 
-  if (!width || !height || !exceedsBudget(width, height, budget, boundBy)) {
+  const cleaned = isCard ? await withoutScanBackground(srcPath) : null
+  const fits = !width || !height || !exceedsBudget(width, height, budget, boundBy)
+  if (fits && !cleaned) {
     await copyFile(srcPath, outPath)
     return 'copied'
   }
 
-  const resized = image.resize(
+  const resized = (cleaned ?? image).resize(
     boundBy === 'width'
       ? { width: budget, withoutEnlargement: true }
       : { width: budget, height: budget, fit: 'inside', withoutEnlargement: true },
@@ -142,6 +154,7 @@ async function main() {
       out: outPath,
       budget,
       boundBy,
+      isCard: isCardAsset(assetRel),
       kind: 'primary',
     })
     if (isCardAsset(assetRel)) {
@@ -152,6 +165,7 @@ async function main() {
           out: join(dirname(outPath), variantFileName(rel.split('/').pop(), width)),
           budget: width,
           boundBy: 'width',
+          isCard: true,
           kind: 'variant',
         })
       }
@@ -168,7 +182,7 @@ async function main() {
       await copyFile(job.srcPath, job.out)
       copied++
     } else {
-      const outcome = await deriveImage(job.srcPath, job.out, job.budget, job.boundBy)
+      const outcome = await deriveImage(job.srcPath, job.out, job.budget, job.boundBy, job.isCard)
       if (job.kind === 'variant') variants++
       else if (outcome === 'resized') resized++
       else copied++
