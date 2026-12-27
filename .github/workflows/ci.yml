@@ -67,7 +67,7 @@ jobs:
     if: ${{ github.server_url == 'https://github.com' }}
     steps:
       - name: Checkout ui-browser
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: ui-browser
           # Shallow on purpose: the committed `public/assets` make this a ~900 MB repository, and
@@ -103,7 +103,7 @@ jobs:
           echo "ui-console: \`${REPO}\` @ \`${REF}\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Checkout ui-console (sibling dependency)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ steps.console.outputs.REPO }}
           ref: ${{ steps.console.outputs.REF }}
@@ -112,7 +112,7 @@ jobs:
           fetch-depth: 1
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # The runtime the deployed image builds with (ui-browser/Dockerfile's build stage), so
           # verify cannot pass on a Node the release build never sees.
@@ -126,7 +126,7 @@ jobs:
         run: |
           set -euo pipefail
           # ui-console first: ui-browser's lockfile links it at `file:../ui-console`.
-          npm --prefix ui-console ci --no-audit --fund=false
+          npm --prefix ui-console ci --no-audit --fund=false --ignore-scripts
           # `--ignore-scripts` mirrors the Dockerfile: ui-browser's install-time hooks are not
           # needed to populate node_modules, and the real `prebuild` (which compiles ui-console)
           # runs later, once, from the Build step.

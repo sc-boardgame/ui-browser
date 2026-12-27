@@ -76,7 +76,7 @@ export function tidyConsoleLine(line: string): string {
     .replace(/(?:\/a(?:rea )?| area )(\d+)/g, (_m, n: string) => ` area ${Number(n) + 1}`)
     .replace(/\bskirmish (\d+)\b/g, (_m, n: string) => `skirmish ${Number(n) + 1}`)
     .replace(
-      /(\d+) ([\w-]+(?: [\w-]+)?)\(s\)/g,
+      /(?<!\d)(\d+) ([\w-]+(?: [\w-]+)?)\(s\)/g,
       (_m, n: string, noun: string) => `${n} ${noun}${n === '1' ? '' : 's'}`,
     )
     .replace(/ #\d+/g, '')
