@@ -184,7 +184,8 @@ function routeTouchesPlanet(index: ProjectionIndex, routeId: number, uiPlanetId:
  * - same planet as the group's source ⇒ `MoveUnit` candidates (one per group member the server
  *   offers a move for, into `toAreaIndex`).
  * - a different planet ⇒ `TransportUnit` candidates whose route actually reaches the drop planet
- *   (several legal routes for one unit ⇒ several candidates → the chooser).
+ *   (several legal routes for one unit ⇒ several candidates → the chooser). The Offensive module's
+ *   version only counts where the plain move is refused: see `withoutNeedlessOffensiveModule`.
  */
 export function matchUnitDrop(
   legal: readonly Command[],
@@ -213,7 +214,19 @@ export function matchUnitDrop(
     if (c.destAreaIndex !== gesture.toAreaIndex) return false
     return routeTouchesPlanet(index, c.route, gesture.toUiPlanetId)
   })
-  return match(candidates)
+  return match(withoutNeedlessOffensiveModule(candidates))
+}
+
+/**
+ * The engine offers every transport move with and without the Offensive module once the player owns
+ * one. The module only evades an opponent's Air Support (`MOD-BW-140`), which refuses the plain
+ * move, so where the plain move is legal the module gains nothing and can cost the transport.
+ * All of `moves` share one destination area.
+ */
+function withoutNeedlessOffensiveModule(moves: readonly TransportUnit[]): TransportUnit[] {
+  const moveKey = (c: TransportUnit) => `${idKey(c.unit)}|${c.route}`
+  const plain = new Set(moves.filter((c) => !c.useOffensiveModule).map(moveKey))
+  return moves.filter((c) => !c.useOffensiveModule || !plain.has(moveKey(c)))
 }
 
 // ── Retreat ──

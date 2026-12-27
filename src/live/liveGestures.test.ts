@@ -718,6 +718,49 @@ describe('submitUnitDrop — the shared multi-matcher resolver (Iter. 6, M4)', (
     expect(useChooserStore.getState().request).toBeNull()
   })
 
+  // Issue #177: Dylar IV → Torus over z-axis route 4, with an Offensive module and no Air Support.
+  it('transports at once, without asking about an Offensive module that evades nothing', async () => {
+    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
+    setLiveSession(session)
+    const zergling: UnitId = { owner: 'player1', type: 'zerg_zergling', index: 0 }
+    useLiveStore.getState().setProjection(
+      {} as unknown as WirePlayerView,
+      index({
+        unitsByGroup: new Map([['ug-dylariv-a3-player1', [zergling]]]),
+        layout: {
+          zAxisRoutes: [
+            {
+              id: 4,
+              ends: [
+                { uiPlanetId: 'torus', direction: 'D' },
+                { uiPlanetId: 'dylariv', direction: 'U' },
+              ],
+            },
+          ],
+        } as unknown as ProjectionIndex['layout'],
+      }),
+    )
+    const transport = (useOffensiveModule: boolean) =>
+      cmd({
+        '@type': 'TransportUnit',
+        player: 'player1',
+        order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 1 },
+        unit: zergling,
+        route: 4,
+        destAreaIndex: 3,
+        useOffensiveModule,
+      })
+    const plain = transport(false)
+    useLiveStore.getState().setLegal([plain, transport(true)], 83, 'player1')
+
+    submitUnitDrop({ kind: 'unitGroup', id: 'ug-dylariv-a3-player1', memberIndex: 0 }, 'torus', 3)
+    await Promise.resolve()
+
+    expect(useChooserStore.getState().request).toBeNull()
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(plain)
+  })
+
   it('is a no-op with no candidates, and with an empty legal/index cache', () => {
     useLiveStore.getState().setLegal([], 1, 'p1')
     submitUnitDrop(unit, 'tarsonis', 1)

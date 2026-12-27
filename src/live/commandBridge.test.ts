@@ -229,6 +229,61 @@ describe('matchUnitDrop', () => {
     expect(m.candidates).toHaveLength(0)
   })
 
+  describe('the Offensive module (issue #177)', () => {
+    const transport = (route: number, useOffensiveModule: boolean, unit = u('marine', 0)) =>
+      cmd({
+        '@type': 'TransportUnit',
+        player: 'p1',
+        unit,
+        route,
+        destAreaIndex: 1,
+        useOffensiveModule,
+      })
+    const twoRoutes = makeIndex({
+      uiRouteByRouteId: new Map<number, string>([
+        [10, 'route-tarsonis-braken'],
+        [12, 'route-tarsonis-braken'],
+      ]),
+    })
+    const drop = (legal: Command[], memberIndex?: number) =>
+      matchUnitDrop(legal, twoRoutes, {
+        groupId: 'ug-tarsonis-a0-p1',
+        toUiPlanetId: 'braken',
+        toAreaIndex: 1,
+        memberIndex,
+      }).candidates
+
+    it('is not offered where the plain move is legal', () => {
+      const plain = transport(10, false)
+      expect(drop([plain, transport(10, true)], 0)).toEqual([plain])
+    })
+
+    it('is still offered where only the module gets past Air Support', () => {
+      const evade = transport(10, true)
+      expect(drop([evade], 0)).toEqual([evade])
+    })
+
+    it('leaves the choice between two routes', () => {
+      const viaFirst = transport(10, false)
+      const viaSecond = transport(12, false)
+      expect(drop([viaFirst, transport(10, true), viaSecond, transport(12, true)], 0)).toEqual([
+        viaFirst,
+        viaSecond,
+      ])
+    })
+
+    it('judges each unit and route on its own', () => {
+      const plain = transport(10, false)
+      const otherRoute = transport(12, true)
+      const otherUnit = transport(10, true, u('marine', 1))
+      expect(drop([plain, transport(10, true), otherRoute, otherUnit])).toEqual([
+        plain,
+        otherRoute,
+        otherUnit,
+      ])
+    })
+  })
+
   it('is empty for an unknown group id', () => {
     const m = matchUnitDrop([], index, {
       groupId: 'ug-nope-a0-p1',
