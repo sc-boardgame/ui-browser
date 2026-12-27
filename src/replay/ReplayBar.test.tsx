@@ -43,8 +43,8 @@ const requests: { url: string; authorization: string | undefined }[] = []
 
 function answer(url: string): unknown {
   if (url.endsWith('/api/replay')) {
-    const players = [{ playerId: 'a', name: 'Ann' }]
-    return { displayName: 'Tuesday', players, seats: ['a', 'b'], whole }
+    const players = [{ playerId: 'player1', name: 'Ann' }]
+    return { displayName: 'Tuesday', players, seats: ['player1', 'player2'], whole }
   }
   if (url.endsWith('/catalog')) return sampleCatalog().raw
   return recording(url.split('/').at(-1)!)
@@ -166,14 +166,14 @@ describe('ReplayBar', () => {
     click('Pause')
     click('Step forward')
     const seat = host.querySelector<HTMLSelectElement>('select[aria-label="Watch as"]')!
-    expect([...seat.options].map((o) => o.text)).toEqual(['Ann', 'b'])
+    expect([...seat.options].map((o) => o.text)).toEqual(['Ann', 'Player 2'])
     await act(async () => {
-      seat.value = 'b'
+      seat.value = 'player2'
       seat.dispatchEvent(new Event('change', { bubbles: true }))
       await vi.runAllTimersAsync()
     })
-    expect(useReplayStore.getState().timeline?.seat).toBe('b')
-    expect(useConsoleStore.getState().activeSeat).toBe('b')
+    expect(useReplayStore.getState().timeline?.seat).toBe('player2')
+    expect(useConsoleStore.getState().activeSeat).toBe('player2')
     expect(index()).toBe(1)
   })
 
@@ -194,7 +194,7 @@ describe('ReplayBar', () => {
     await open()
     expect(requests.map((r) => r.url)).toEqual([
       'https://manager.example/api/replay',
-      'https://manager.example/api/replay/seats/a',
+      'https://manager.example/api/replay/seats/player1',
       'https://manager.example/api/replay/catalog',
     ])
     expect(requests.every((r) => r.authorization === `Bearer ${TICKET}`)).toBe(true)

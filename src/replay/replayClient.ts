@@ -51,7 +51,9 @@ export async function readCatalog(ticket: string, broodWar: boolean): Promise<Ca
 }
 
 export async function readRecording(ticket: string, seat: string): Promise<Recording> {
-  const recording = await read<Recording>(ticket, `/seats/${encodeURIComponent(seat)}`)
+  const seatNumber = Number(/^player(\d{1,2})$/.exec(seat)?.[1])
+  if (!seatNumber) throw new ReplayError('unreadable')
+  const recording = await read<Recording>(ticket, `/seats/player${seatNumber}`)
   if (recording.format !== RECORDING_FORMAT) throw new ReplayError('unreadable')
   return recording
 }
