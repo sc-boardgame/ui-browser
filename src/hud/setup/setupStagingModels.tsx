@@ -9,6 +9,7 @@ import { STUB_REACH } from '../../scene/constants'
 import { TOKEN_Y, Z_AXIS_MARKER_OUTWARD_OFFSET } from '../../scene/sceneConstants'
 import { PlanetModel } from '../../scene/map/tokens/PlanetModel'
 import { ZAxisMarkers } from '../../scene/map/tokens/ZAxisMarkers'
+import { heroTokenArtForLeader } from '../../state/factions'
 import { ModelView } from '../build/buildModels'
 import type { SetupPieceVisuals } from './setupPieceVisuals'
 import type { StagingItem } from './setupStagingModel'
@@ -75,6 +76,7 @@ export function SetupPieceModel({
         race={race}
         color={color}
         leaderSlug={leaderSlug}
+        heroTokenArt={item.hero ? heroTokenArtForLeader(leaderSlug) : undefined}
       />
     )
   }

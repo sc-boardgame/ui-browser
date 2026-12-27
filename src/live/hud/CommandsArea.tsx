@@ -11,7 +11,7 @@ import { Fragment, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { labelCommand, recoverableCardChoices, topFrame, withCards } from 'sc-console/core'
-import type { CardId, Command, UseSpecializedStrategy } from 'sc-console/core'
+import type { CardId, Command, ScenarioItem, UseSpecializedStrategy } from 'sc-console/core'
 import { useGameStore } from '../../state/gameStore'
 import { useCombatStore } from '../../state/combatStore'
 import { useUiStore } from '../../state/uiStore'
@@ -38,6 +38,7 @@ import {
   useEventCardPlayOptions,
   useEventCardStagingOpen,
   useHandDiscardRow,
+  useItemPickUps,
   useRegroupingTokens,
   useRetreatPrompt,
   useSpecialResearchRow,
@@ -196,6 +197,12 @@ function RegroupingTokens({ cap, source }: Pick<RegroupingTokenChoice, 'cap' | '
   )
 }
 
+const ITEM_NAME: Readonly<Record<ScenarioItem, string>> = {
+  URAJ_CRYSTAL: 'Uraj crystal',
+  KHALIS_CRYSTAL: 'Khalis crystal',
+  PSI_EMITTER: 'Psi Emitter',
+}
+
 /** Combined Brood War decisions, one titled list each. */
 function DecisionPanel({ groups }: { groups: DecisionPanelGroup[] }) {
   const labelCtx = liveLabelCtx()
@@ -269,6 +276,7 @@ export function CommandsArea() {
   const specialResearch = useSpecialResearchRow()
   const tokens = useRegroupingTokens()
   const decisionGroups = useDecisionPanelGroups()
+  const itemPickUps = useItemPickUps()
   const gestureHints = useBoardGestureHints()
   const retreat = useRetreatPrompt()
   const battleOpen = useCombatStore((s) => s.open)
@@ -395,6 +403,16 @@ export function CommandsArea() {
           </Button>
         </>
       ),
+    })
+
+  for (const { item, commands } of itemPickUps)
+    asks.push({
+      title: `Pick up the ${ITEM_NAME[item]}`,
+      buttons: commands.map((cmd) => (
+        <Button key={cmd.unit.type + cmd.unit.index} onClick={() => void submitAndReport(cmd)}>
+          {liveLabelCtx().catalog?.unitName(cmd.unit.type) ?? cmd.unit.type}
+        </Button>
+      )),
     })
 
   const stripAsk = slot ? asks[0] : undefined

@@ -59,6 +59,7 @@ function setupView(step: string): WirePlayerView {
   return {
     player: 'p1',
     state: {
+      ruleset: { variants: [] },
       bases: [],
       players: [{ key: 'p1', value: { faction: 'RAYNOR' } }],
       flow: {

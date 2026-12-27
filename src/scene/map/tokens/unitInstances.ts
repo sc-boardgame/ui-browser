@@ -18,6 +18,8 @@ export interface UnitInstance {
   hero?: boolean
   /** Copied from `UnitGroup.mindControlledBy` — draws the controller's mind-control marker. */
   mindControlledBy?: UnitGroup['mindControlledBy']
+  /** Copied from `UnitGroup.item` — draws the scenario item above the figure. */
+  item?: UnitGroup['item']
   /**
    * 0-based position of this unit WITHIN ITS OWN GROUP — the index into
    * `ProjectionIndex.unitsByGroup.get(groupId)`, which `projectView.ts` emits in the same
@@ -40,6 +42,7 @@ export function expandUnitInstances(groups: UnitGroup[]): UnitInstance[] {
         indexInGroup: i,
         ...(g.hero ? { hero: true } : {}),
         ...(g.mindControlledBy ? { mindControlledBy: g.mindControlledBy } : {}),
+        ...(g.item ? { item: g.item } : {}),
       })
     }
   }

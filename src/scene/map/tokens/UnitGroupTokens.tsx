@@ -139,6 +139,7 @@ export function UnitGroupTokens({
                     ? ownerVisuals(inst.mindControlledBy).mindControlArt
                     : undefined
                 }
+                item={inst.item}
               />
             </TokenMotion>
           )

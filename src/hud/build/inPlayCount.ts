@@ -33,7 +33,10 @@ export function unitInPlayTotal(
   const total = catalog.unitComponentCounts?.[id]
   if (total === undefined) return undefined
   if (localPlayer.unitCounts === undefined) return undefined
-  return { inPlay: localPlayer.unitCounts[id] ?? 0, total }
+  return {
+    inPlay: localPlayer.unitCounts[id] ?? 0,
+    total: total * (localPlayer.pieceSets?.figures ?? 1),
+  }
 }
 
 /** One module type's `<inPlay>/<total>`. */
@@ -79,5 +82,6 @@ export function raceBuildInPlayTotal(
   const total = catalog.raceBuildComponentCounts?.[race]?.[kind]
   if (total === undefined) return undefined
   if (localPlayer.raceBuildCounts === undefined) return undefined
-  return { inPlay: localPlayer.raceBuildCounts[kind], total }
+  const sets = kind === 'base' ? 1 : (localPlayer.pieceSets?.others ?? 1)
+  return { inPlay: localPlayer.raceBuildCounts[kind], total: total * sets }
 }

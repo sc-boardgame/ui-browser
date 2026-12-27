@@ -16,7 +16,7 @@ export type StagingItem =
   | { kind: 'zaxis' }
   // From `sc-console/core`'s `startingForcesRows`, read live-side and passed in as
   // `StartingForcesRosterRow[]` — see `setupStagingItems`'s `PLACE_STARTING_FORCES` case below.
-  | { kind: 'unit'; rosterIndex: number; unitDefId: string; label: string }
+  | { kind: 'unit'; rosterIndex: number; unitDefId: string; label: string; hero?: boolean }
   | { kind: 'transport' }
 
 /**
@@ -37,6 +37,8 @@ export interface SetupStagingContext {
    * whose route went back in the box simply never sees it.
    */
   hasLegalZAxisRoute: boolean
+  /** Whether a transport comes with the starting forces; a scenario can leave it out. */
+  startingTransport: boolean
 }
 
 /**
@@ -120,8 +122,9 @@ export function setupStagingItems(
       // (not-my-turn OR GAL-BG-120) must never be told apart client-side.
       return context.hasLegalZAxisRoute ? [{ kind: 'zaxis' }] : []
     case 'PLACE_STARTING_FORCES': {
-      // One `'unit'` item per roster row, in the roster's own order, plus exactly one
-      // `'transport'` item, unconditionally. `startingForcesRoster` is already the viewer's own
+      // A scenario places the base of each force first.
+      if (context.pendingBaseDecisionForMe) return [{ kind: 'base' }]
+      // One `'unit'` item per roster row, in the roster's own order, plus the transport. `startingForcesRoster` is already the viewer's own
       // faction's roster (resolved live-side) — this is a plain, order-preserving map, nothing
       // filtered here.
       const items: StagingItem[] = startingForcesRoster.map((r) => ({
@@ -129,8 +132,9 @@ export function setupStagingItems(
         rosterIndex: r.rosterIndex,
         unitDefId: r.unitDefId,
         label: r.label,
+        ...(r.hero ? { hero: true } : {}),
       }))
-      items.push({ kind: 'transport' })
+      if (context.startingTransport) items.push({ kind: 'transport' })
       return items
     }
     default:

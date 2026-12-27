@@ -4,38 +4,42 @@
  *   `PlanetState.conquestPointTokens` entry, the shared red "1" token (`boardTokenAssets.ts`) —
  *   owner-neutral once placed, so it carries no faction colour at all.
  * - **Guard tokens** (the Defend order, BW6): one hexagonal token per `PlanetState.guardTokens`
- *   entry (`GuardTokenMarker.tsx`).
+ *   entry.
+ * - **Scenario items** (`SCEN-BW-080`) that no unit carries.
  *
  * Inert, like `InstallationMarker`: nothing in the rules is done by touching either token on the
  * map, and a handler-less mesh never intercepts the area ring under it.
  */
 import { Suspense } from 'react'
-import type { PlanetBoardToken } from '../../../engine/types'
+import type { PlanetBoardToken, PlanetScenarioItem } from '../../../engine/types'
 import { TOKEN_Y } from '../../sceneConstants'
 import type { AreaSnap } from '../areas'
 import { TokenMotion } from '../../fx/TokenMotion'
 import { CoinMarker } from './CoinMarker'
-import { GuardTokenMarker } from './GuardTokenMarker'
+import { GuardTokenMarker, ScenarioItemMarker } from './FlatTokenMarker'
 import { CONQUEST_POINT_TOKEN_ART } from './boardTokenAssets'
 import {
   CONQUEST_POINT_TOKEN_SCALE,
   conquestPointTokenPosition,
   guardTokenPosition,
+  scenarioItemPosition,
 } from './boardTokenGeometry'
 
 export function BoardTokenMarkers({
   conquestPointTokens = [],
   guardTokens = [],
+  scenarioItems = [],
   areas,
 }: {
   conquestPointTokens?: readonly PlanetBoardToken[]
   guardTokens?: readonly PlanetBoardToken[]
+  scenarioItems?: readonly PlanetScenarioItem[]
   areas: readonly AreaSnap[]
 }) {
-  if ((conquestPointTokens.length === 0 && guardTokens.length === 0) || areas.length === 0)
-    return null
+  if (areas.length === 0) return null
   const areaOf = (i: number) => areas[Math.min(Math.max(i, 0), areas.length - 1)]!.local
   const guardsSeen = new Map<number, number>()
+  const itemsSeen = new Map<number, number>()
   return (
     <group>
       {conquestPointTokens.map((t) => (
@@ -57,7 +61,20 @@ export function BoardTokenMarkers({
             id={t.id}
             position={guardTokenPosition(areaOf(t.areaIndex), TOKEN_Y, nth)}
           >
-            <GuardTokenMarker position={[0, 0, 0]} />
+            <GuardTokenMarker />
+          </TokenMotion>
+        )
+      })}
+      {scenarioItems.map((t) => {
+        const nth = itemsSeen.get(t.areaIndex) ?? 0
+        itemsSeen.set(t.areaIndex, nth + 1)
+        return (
+          <TokenMotion
+            key={t.id}
+            id={t.id}
+            position={scenarioItemPosition(areaOf(t.areaIndex), TOKEN_Y, nth)}
+          >
+            <ScenarioItemMarker item={t.item} />
           </TokenMotion>
         )
       })}

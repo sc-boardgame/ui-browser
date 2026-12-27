@@ -34,7 +34,7 @@ describe('the veil shows exactly when nothing this step is about is legal', () =
     // A `PlaceZAxisRoute` is no help during planet placement, and vice versa.
     expect(setupAwaitingOtherPlayer('PLACE_PLANETS_ROUND_1', [cmd('PlaceZAxisRoute')])).toBe(true)
     expect(setupAwaitingOtherPlayer('PLACE_Z_AXIS_ROUTES', [cmd('PlacePlanet')])).toBe(true)
-    expect(setupAwaitingOtherPlayer('PLACE_STARTING_FORCES', [cmd('PlaceBase')])).toBe(true)
+    expect(setupAwaitingOtherPlayer('PLACE_STARTING_FORCES', [cmd('PlacePlanet')])).toBe(true)
   })
 
   it("lifts the moment this step's own command is offered", () => {
@@ -44,6 +44,8 @@ describe('the veil shows exactly when nothing this step is about is legal', () =
     expect(setupAwaitingOtherPlayer('PLACE_STARTING_FORCES', [cmd('PlaceStartingForces')])).toBe(
       false,
     )
+    // In a scenario the base is placed in this step too.
+    expect(setupAwaitingOtherPlayer('PLACE_STARTING_FORCES', [cmd('PlaceBase')])).toBe(false)
   })
 
   it("lifts even when the step's command is buried among unrelated ones", () => {

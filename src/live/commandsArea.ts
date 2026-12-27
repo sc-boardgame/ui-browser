@@ -17,8 +17,11 @@ import type {
   Command,
   CommandType,
   Frame,
+  PickUpScenarioItem,
   PlayerId,
   PlayerView as WirePlayerView,
+  ScenarioItem,
+  UnitId,
 } from 'sc-console/core'
 import { regroupingTokenChoice } from './leadershipResolution'
 import { specialResearchChoice } from './specialResearch'
@@ -103,6 +106,11 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   BuildUnit: 'Build overlay owns it',
   BuildBase: 'Build overlay owns it',
   PurchaseBuildingOrModule: 'Build overlay owns it',
+
+  // The scenarios (engine BW14).
+  ChooseScenarioEventCards: 'picker UI of its own (hud/setup/ScenarioEventCardSelect.tsx)',
+  PickUpScenarioItem: 'a one-line request of its own ({@link itemPickUps}), a button per unit type',
+  RepairBunker: 'the decision panel, beside the special Research order it belongs to',
 
   // Editable-aspect commands. `DiscardCombatCards` is explicitly NOT part of that bend — the
   // decision names it by name as the one that stands alone, still routed through its own console
@@ -334,6 +342,8 @@ export const DECISION_PANEL_COMMANDS: Readonly<Record<string, string>> = {
   ResearchFreeHeroTechnology: 'Free hero technology',
   DeclineFreeHeroTechnology: 'Free hero technology',
   SearchCombatDeck: 'Search your combat deck for a card',
+  // Scenarios
+  RepairBunker: 'Bunker repair',
   // Regrouping
   UndepleteResourceCards: 'Undeplete resource cards',
 }
@@ -387,6 +397,28 @@ export function decisionPanelGroups(legal: readonly Command[]): DecisionPanelGro
     group.candidates.push(cmd)
   }
   return [...groups.values()]
+}
+
+/** One item a unit of yours can take, with one command per kind of unit that can carry it. */
+export interface ItemPickUp {
+  item: ScenarioItem
+  commands: PickUpScenarioItem[]
+}
+
+/** The items `legal` lets this seat pick up. Units of one type are alike, except a hero. */
+export function itemPickUps(
+  legal: readonly Command[],
+  isHero: (unit: UnitId) => boolean,
+): ItemPickUp[] {
+  const items = new Map<ScenarioItem, Map<string, PickUpScenarioItem>>()
+  for (const cmd of legal) {
+    if (cmd['@type'] !== 'PickUpScenarioItem') continue
+    const carriers = items.get(cmd.item) ?? new Map<string, PickUpScenarioItem>()
+    const kind = `${cmd.unit.type}:${isHero(cmd.unit)}`
+    if (!carriers.has(kind)) carriers.set(kind, cmd)
+    items.set(cmd.item, carriers)
+  }
+  return [...items].map(([item, carriers]) => ({ item, commands: [...carriers.values()] }))
 }
 
 // ── §2: promptedCommandTypes — the one genuinely new piece of logic ──

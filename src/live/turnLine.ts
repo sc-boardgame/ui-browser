@@ -1,3 +1,4 @@
+import { victoryExplanation } from 'sc-console/core'
 import type { Frame } from 'sc-console/core'
 import type { Phase, PlayerSummary } from '../engine/types'
 
@@ -91,6 +92,18 @@ export function turnLine({
       const step = SETUP_STEP[frame.step]
       if (frame.step === 'CHOOSE_STAGE_I_LEADERSHIP_CARDS')
         return heading('Everyone', 'is choosing a Leadership card')
+      if (frame.step === 'CHOOSE_SCENARIO_EVENT_CARDS')
+        return heading('Everyone', 'is choosing Event cards')
+      const force = frame.pendingStartingForces?.[0]
+      if (force) {
+        const what = frame.pendingBaseDecision ? 'base' : 'forces'
+        const planet = planetName(force.force.planet)
+        return line(
+          byId(force.player),
+          `place your ${what} on ${planet}`,
+          `is placing their ${what} on ${planet}`,
+        )
+      }
       return step ? line(active, step[0], step[1]) : null
     }
     case 'BuildFrame': {
@@ -143,7 +156,9 @@ export function turnLine({
       const names = frame.winners.map((id) =>
         id === localPlayerId ? 'You' : (byId(id)?.name ?? id),
       )
-      return heading(names.length > 1 ? 'Winners' : 'Winner', names.join(', '))
+      const why =
+        frame.resolution['@kind'] === 'Scenario' ? `: ${victoryExplanation(frame.resolution)}` : ''
+      return heading(names.length > 1 ? 'Winners' : 'Winner', names.join(', ') + why)
     }
   }
 

@@ -101,6 +101,7 @@ export function TopBar() {
   }, [menuOpen])
 
   const specialRules = useGameStore((s) => s.specialRules)
+  const lastRound = useGameStore((s) => s.scenario?.rounds)
   const animations = useMotionPref((s) => s.on)
   const setAnimations = useMotionPref((s) => s.setOn)
 
@@ -144,6 +145,7 @@ export function TopBar() {
                 {round > 0 && (
                   <span key={round} className="hud-topbar__round">
                     Round {round}
+                    {lastRound !== undefined && ` of ${lastRound}`}
                   </span>
                 )}
                 {PHASES.map((p) => (

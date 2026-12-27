@@ -27,6 +27,14 @@ export function leadershipChoiceCardWidthPx(vw: number, vh: number): number {
   return Math.round(Math.min(CHOICE_MAX_WIDTH, Math.max(min, Math.min(fromHeight, fromWidth))))
 }
 
+/** `count` cards with only a name below them, in one row; the row scrolls below the minimum width. */
+export function cardRowWidthPx(vw: number, vh: number, count: number): number {
+  const phone = isPhoneSizedViewport(vw, vh)
+  const fromHeight = (vh * (phone ? 0.42 : CHOICE_HEIGHT_FRACTION_DESKTOP)) / CARD_ASPECT
+  const fromWidth = (vw - 128) / Math.max(count, 1) - 12
+  return Math.round(Math.max(CHOICE_MIN_WIDTH_PHONE, Math.min(fromHeight, fromWidth)))
+}
+
 /** The faction detail's Stage I preview row: a reference-strip size (three visible at once beside
  *  the portrait on a desktop, a scrolling row on a phone), never the reading size. */
 export const PREVIEW_WIDTH_FRACTION = 0.145

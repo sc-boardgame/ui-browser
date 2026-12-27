@@ -4715,6 +4715,7 @@ describe('liveAcceptsSetupUnitDrop / commitSetupUnitDrop / unassignSetupUnit (do
     return {
       player: 'p1',
       state: {
+        ruleset: { variants: [] },
         bases: [{ value: { id: { owner: 'p1', index: 0 }, planet, areaIndex: 0 } }],
       },
     } as unknown as WirePlayerView

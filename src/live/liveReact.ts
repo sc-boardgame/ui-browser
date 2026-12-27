@@ -28,6 +28,7 @@ import type {
   Race,
   ResourceCost,
   SetupStep,
+  ScenarioEventCardChoice,
   StartingForcesRosterRow,
 } from '../engine/types'
 import {
@@ -109,9 +110,10 @@ import {
   type BoardGestureHint,
   commandsAreaEntries,
   decisionPanelGroups,
+  itemPickUps,
   promptedCommandTypes,
 } from './commandsArea'
-import type { CommandsAreaEntries, DecisionPanelGroup } from './commandsArea'
+import type { CommandsAreaEntries, DecisionPanelGroup, ItemPickUp } from './commandsArea'
 import { setupFrameInfo } from './setupFrameFlow'
 import type { SetupFrameInfo } from './setupFrameFlow'
 import {
@@ -130,7 +132,8 @@ import {
 } from './eventCardPlay'
 import type { EventCardPlayPlan } from './eventCardPlay'
 import { useEventCardPlayStore } from './hud/eventCardPlayStore'
-import { basePlanetUiId } from './setupForces'
+import { scenarioEventCardChoice } from './scenarioEventCards'
+import { basePlanetUiId, scenarioForceNow } from './setupForces'
 import { clearRetreatDraft, tokenOfUnit, useRetreatDraftStore } from './retreatDraft'
 import { useStartingForcesStore } from '../state/startingForcesStore'
 import { useSetupForcesDragStore } from './setupForcesDragStore'
@@ -601,6 +604,20 @@ export function useDecisionPanelGroups(): DecisionPanelGroup[] {
   return useMemo(() => (live && legal ? decisionPanelGroups(legal) : []), [live, legal])
 }
 
+/** The scenario items this seat may pick up now, `[]` in mock mode. */
+export function useItemPickUps(): ItemPickUp[] {
+  const live = useIsLiveMode()
+  const legal = useLiveStore((s) => s.legal)
+  const units = useLiveStore((s) => s.wireView?.state.units)
+  return useMemo(() => {
+    if (!live || !legal) return []
+    const heroes = new Set(
+      (units ?? []).filter(({ value }) => value.heroFrom).map(({ key }) => JSON.stringify(key)),
+    )
+    return itemPickUps(legal, (unit) => heroes.has(JSON.stringify(unit)))
+  }, [live, legal, units])
+}
+
 // ── Setup staging ──
 
 /**
@@ -651,6 +668,7 @@ const SETUP_STEP_ORDER: readonly SetupStep[] = [
   'PLACE_STARTING_FORCES',
   'SPLIT_DECKS',
   'DRAW_STARTING_HANDS',
+  'CHOOSE_SCENARIO_EVENT_CARDS',
 ]
 
 /** The LAST step the Setup picker owns: `CHOOSE_STAGE_I_LEADERSHIP_CARDS` (`SET-BW-075`). */
@@ -676,6 +694,7 @@ export function useFactionPickerActive(): boolean {
   // the frame on.
   const stepOrder = top?.['@kind'] === 'SetupFrame' ? SETUP_STEP_ORDER.indexOf(top.step) : -1
   if (stepOrder !== -1 && stepOrder <= SETUP_PICKER_LAST_STEP_ORDER) return true
+  if (top?.['@kind'] === 'SetupFrame' && top.step === 'CHOOSE_SCENARIO_EVENT_CARDS') return true
   // …OR the top frame carries an open Leadership roster.
   if (pendingLeadershipChoice(wireView) !== null) return true
   // The fully-correct fix is an upstream wire field (e.g. a `currentFactionChooser`, or the
@@ -686,6 +705,18 @@ export function useFactionPickerActive(): boolean {
     legal?.some((c) => c['@type'] === 'ChooseFaction' || c['@type'] === 'ChooseLeadershipCard') ??
     false
   )
+}
+
+/** Desperate Alliance's choice of Event cards at the end of Setup; `null` outside that step. */
+export function useScenarioEventCardChoice(): ScenarioEventCardChoice | null {
+  const live = useIsLiveMode()
+  const wireView = useLiveStore((s) => s.wireView)
+  const legal = useLiveStore((s) => s.legal)
+  return useMemo(() => {
+    if (!live || !wireView) return null
+    if (setupFrameInfo(wireView)?.step !== 'CHOOSE_SCENARIO_EVENT_CARDS') return null
+    return scenarioEventCardChoice(wireView, legal ?? [])
+  }, [live, wireView, legal])
 }
 
 /**
@@ -798,7 +829,12 @@ export function useStartingForcesRoster(): readonly StartingForcesRosterRow[] {
   const cmd = draft ?? rosterListingStub(wireView.player)
   const rows = startingForcesRows(cmd, wireView, catalog)
   if (rows.length === 0) return EMPTY_ROSTER
-  return rows.map((r, i) => ({ rosterIndex: i, unitDefId: r.unitDef, label: r.label }))
+  return rows.map((r, i) => ({
+    rosterIndex: i,
+    unitDefId: r.unitDef,
+    label: r.label,
+    ...(r.hero ? { hero: true } : {}),
+  }))
 }
 
 /**
@@ -814,34 +850,45 @@ export function useBasePlanetUiId(): string | undefined {
 
 /**
  * `startingForcesStore`'s lifecycle effects: `clear` on any OBSERVED change of
- * `SetupFrame.step`, and `seed` once `PLACE_STARTING_FORCES` opens with no draft yet and a legal
+ * `SetupFrame.step` or, in a scenario, of the force to place, and `seed` once `PLACE_STARTING_FORCES` opens with no draft yet and a legal
  * `PlaceStartingForces` candidate exists to seed from.
  */
 export function useStartingForcesLifecycle(): void {
   const live = useIsLiveMode()
   const wireView = useLiveStore((s) => s.wireView)
   const legal = useLiveStore((s) => s.legal)
-  const step = live && wireView ? (setupFrameInfo(wireView)?.step ?? null) : null
+  const draft = useStartingForcesStore((s) => s.draft)
+  const frame = live && wireView ? setupFrameInfo(wireView) : null
+  const step = frame?.step ?? null
+  const forcesLeft = frame?.scenarioForce?.left ?? 0
+  const force = live && wireView ? scenarioForceNow(wireView)?.force : undefined
+  const forceUnits = force?.units.length
+  const forceTransport = force?.transport
 
-  const prevStepRef = useRef<SetupStep | null | 'unset'>('unset')
+  const prevStepRef = useRef<string>('unset')
   useEffect(() => {
     // Seeded with the sentinel 'unset' (never a real step) so the FIRST observed step never reads
     // as "changed from nothing" and clears a store that was already empty — mirrors
     // `BuildOverlay.tsx`'s own `prevPageRef` seeding note for the identical reason.
-    if (prevStepRef.current !== 'unset' && prevStepRef.current !== step) {
+    const now = `${step} ${forcesLeft}`
+    if (prevStepRef.current !== 'unset' && prevStepRef.current !== now) {
       useStartingForcesStore.getState().clear()
     }
-    prevStepRef.current = step
-  }, [step])
+    prevStepRef.current = now
+  }, [step, forcesLeft])
 
   useEffect(() => {
     if (step !== 'PLACE_STARTING_FORCES' || !legal) return
-    if (useStartingForcesStore.getState().draft) return
+    if (draft) return
+    // `legal` can still be the one for the force placed last, so its shape has to fit this one.
     const candidate = legal.find(
-      (c): c is PlaceStartingForces => c['@type'] === 'PlaceStartingForces',
+      (c): c is PlaceStartingForces =>
+        c['@type'] === 'PlaceStartingForces' &&
+        (forceUnits === undefined || c.unitAreaIndexes.length === forceUnits) &&
+        (forceTransport === undefined || (c.transportRoute !== null) === forceTransport),
     )
     if (candidate) useStartingForcesStore.getState().seed(candidate)
-  }, [step, legal])
+  }, [step, legal, draft, forceUnits, forceTransport])
 }
 
 /**
@@ -904,7 +951,8 @@ export function useStartingForcesConfirm(): StartingForcesConfirmInfo {
   const totalCount = draft.unitAreaIndexes.length
   // Require every roster index actually PLACED and the transport actually CHOSEN BEFORE even
   // asking whether the draft matches a legal candidate.
-  const everythingLocallyAssigned = placed.size === totalCount && transportUiRoute !== null
+  const everythingLocallyAssigned =
+    placed.size === totalCount && (transportUiRoute !== null || draft.transportRoute === null)
   let candidate: PlaceStartingForces | null = null
   if (everythingLocallyAssigned) {
     const { candidates } = matchStartingForces(legal, { draft })

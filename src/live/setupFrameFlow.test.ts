@@ -26,10 +26,23 @@ function setupFrame(
 }
 
 describe('setupFrameInfo', () => {
+  it('counts down the forces of a scenario and says whether a transport comes with this one', () => {
+    const force = (transport: boolean) => ({ player: 'p1', force: { planet: 'torus', transport } })
+    const frame = {
+      ...setupFrame('PLACE_STARTING_FORCES'),
+      pendingStartingForces: [force(false), force(true)],
+    }
+    expect(setupFrameInfo(wireViewWithFrame(frame as never))?.scenarioForce).toEqual({
+      left: 2,
+      transport: false,
+    })
+  })
+
   it('returns the step, with pendingBaseDecisionForMe false, when no base decision is pending', () => {
     expect(setupFrameInfo(wireViewWithFrame(setupFrame('PLACE_PLANETS_ROUND_1')))).toEqual({
       step: 'PLACE_PLANETS_ROUND_1',
       pendingBaseDecisionForMe: false,
+      scenarioForce: null,
     })
   })
 
@@ -38,6 +51,7 @@ describe('setupFrameInfo', () => {
     expect(setupFrameInfo(wireViewWithFrame(frame, 'p1'))).toEqual({
       step: 'PLACE_PLANETS_ROUND_1',
       pendingBaseDecisionForMe: true,
+      scenarioForce: null,
     })
   })
 
@@ -46,6 +60,7 @@ describe('setupFrameInfo', () => {
     expect(setupFrameInfo(wireViewWithFrame(frame, 'p1'))).toEqual({
       step: 'PLACE_PLANETS_ROUND_1',
       pendingBaseDecisionForMe: false,
+      scenarioForce: null,
     })
   })
 

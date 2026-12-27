@@ -2,28 +2,31 @@
  * What the optional rules and game modes of this game (`Ruleset.variants`, rulebook "VAR-*") mean
  * for the screen: who is on whose team, how many points win, and one line per rule for the menu.
  */
+import { scenarioFactions, scenarioOf, scenarioSideOf, teammateOf } from 'sc-console/core'
 import type { PlayerId, PlayerView as WirePlayerView } from 'sc-console/core'
-import type { SpecialRule } from '../../engine/types'
+import type { ScenarioSummary, SpecialRule } from '../../engine/types'
+import { LEADER_NAME_BY_FACTION } from '../../state/factions'
 import { playerNameFrom } from '../../state/playerNames'
 
 const variantsOf = (wire: WirePlayerView): readonly string[] => wire.state.ruleset?.variants ?? []
 
-/** Galactic Conquest and Survival have no conquest points: the last one standing wins. */
-export function playsForPoints(wire: WirePlayerView): boolean {
+/** Galactic Conquest, Survival and most sides of a scenario have no conquest points. */
+export function playsForPoints(wire: WirePlayerView, player: PlayerId): boolean {
+  if (scenarioOf(wire)) return scenarioSideOf(wire, player)?.conquestPoints !== undefined
   const variants = variantsOf(wire)
   return !variants.includes('GALACTIC_CONQUEST') && !variants.includes('SURVIVAL')
 }
 
-/** Everybody on `player`'s side, himself first. Seat `i` of `n` is in team `i % (n / 2)`. */
+/** Everybody on `player`'s side, himself first. */
 export function teamOf(wire: WirePlayerView, player: PlayerId): PlayerId[] {
-  const seats = wire.state.flow.turnOrder
-  const seat = seats.indexOf(player)
-  if (seat < 0 || !variantsOf(wire).includes('TEAM_PLAY')) return [player]
-  return [player, seats[(seat + seats.length / 2) % seats.length]!]
+  const mate = teammateOf(wire, player)
+  return mate === undefined ? [player] : [player, mate]
 }
 
 /** Conquest points `player` and his teammate need (`WIN-BG-020`, `WIN-BG-110`, `VAR-BG-140`). */
 export function conquestGoal(wire: WirePlayerView, player: PlayerId): number {
+  const scenarioPoints = scenarioSideOf(wire, player)?.conquestPoints
+  if (scenarioPoints !== undefined) return scenarioPoints
   const team = teamOf(wire, player)
   const aldaris = wire.state.players.find((e) => e.value.faction === 'ALDARIS')
   const each = variantsOf(wire).includes('LARGER_GALAXY')
@@ -32,6 +35,23 @@ export function conquestGoal(wire: WirePlayerView, player: PlayerId): number {
       ? 20
       : 15
   return each * team.length
+}
+
+export function scenarioSummary(wire: WirePlayerView): ScenarioSummary | null {
+  const scenario = scenarioOf(wire)
+  if (!scenario) return null
+  const factions = scenarioFactions(wire)
+  return {
+    name: scenario.name,
+    factions,
+    sides: scenario.sides
+      .map((side) => ({
+        goal: side.goal,
+        factions: side.factions.filter((f) => factions.includes(f)),
+      }))
+      .filter((side) => side.factions.length > 0),
+    rounds: scenario.rounds,
+  }
 }
 
 export function specialRules(
@@ -44,6 +64,16 @@ export function specialRules(
     if (variants.includes(variant)) rules.push({ title, text })
   }
   const name = (id: PlayerId) => (id === wire.player ? 'you' : playerNameFrom(names, id))
+  const scenario = scenarioSummary(wire)
+  if (scenario) {
+    return [
+      { title: 'Scenario', text: `${scenario.name}.` },
+      ...scenario.sides.map((side) => ({
+        title: side.factions.map((f) => LEADER_NAME_BY_FACTION[f]).join(' and '),
+        text: side.goal,
+      })),
+    ]
+  }
   const seats = wire.state.flow.turnOrder
   const teams = seats
     .slice(0, seats.length / 2)
@@ -61,7 +91,7 @@ export function specialRules(
     'TEAM_PLAY',
     'Team Play',
     `Teams: ${teams}. ` +
-      (playsForPoints(wire)
+      (playsForPoints(wire, wire.player)
         ? `Your team wins with ${conquestGoal(wire, wire.player)} points together.`
         : 'Teams win together.'),
   )

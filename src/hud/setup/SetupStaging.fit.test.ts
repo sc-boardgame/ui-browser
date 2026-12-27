@@ -20,12 +20,12 @@ const modal = readFileSync(resolve(HERE, '..', 'common', 'Modal.tsx'), 'utf8')
 describe('the panel is only as wide as its tiles', () => {
   it('uses the shared placement', () => {
     expect(tsx).toContain('placement={STAGING_PANEL_PLACEMENT}')
-    expect(STAGING_PANEL_PLACEMENT.width).toBe('fit-content')
+    expect(STAGING_PANEL_PLACEMENT.width).toBe('max-content')
   })
 
   it('Modal actually applies maxWidth — a placement field it ignored would fail silently', () => {
     // The failure mode this catches is the worst kind: the constant would look right, the panel
-    // would be `fit-content` with no cap, and a many-tile step would run off the screen.
+    // would be `max-content` with no cap, and a many-tile step would run off the screen.
     expect(modal).toMatch(/maxWidth\?:\s*string/)
     expect(modal).toMatch(/maxWidth:\s*placement\?\.maxWidth/)
   })

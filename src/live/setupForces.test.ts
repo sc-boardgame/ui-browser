@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Command, PlayerView as WirePlayerView } from 'sc-console/core'
 import type { ProjectionIndex } from './projection/projectView'
-import { PLANET_ID_MAPPING } from './projection/planetIdMap'
+import { engineToUiPlanetId, PLANET_ID_MAPPING } from './projection/planetIdMap'
 import { areaAcceptsRosterUnit, basePlanetUiId, routeAcceptsTransport } from './setupForces'
 
 function makeIndex(over: Partial<ProjectionIndex> = {}): ProjectionIndex {
@@ -29,6 +29,7 @@ describe('basePlanetUiId', () => {
     return {
       player: 'p1',
       state: {
+        ruleset: { variants: [] },
         bases: bases.map((b) => ({
           key: { owner: b.owner, index: 0 },
           value: { id: { owner: b.owner, index: 0 }, planet: b.planet, areaIndex: 0 },
@@ -54,6 +55,34 @@ describe('basePlanetUiId', () => {
 
   it('is undefined for an unknown engine planet id (never guesses)', () => {
     expect(basePlanetUiId(view([{ owner: 'p1', planet: 'not_a_real_planet' }]))).toBeUndefined()
+  })
+})
+
+describe('in a scenario', () => {
+  const quest = (player: string) =>
+    ({
+      player: 'p1',
+      state: {
+        ruleset: { broodWar: true, variants: ['QUEST_FOR_URAJ_AND_KHALIS'] },
+        bases: [],
+        flow: {
+          stack: [
+            {
+              '@kind': 'SetupFrame',
+              step: 'PLACE_STARTING_FORCES',
+              pendingStartingForces: [{ player, force: { planet: 'torus' } }],
+            },
+          ],
+        },
+      },
+    }) as unknown as WirePlayerView
+
+  it('sends the forces to the planet the scenario names, before there is a base', () => {
+    expect(basePlanetUiId(quest('p1'))).toBe(engineToUiPlanetId('torus'))
+  })
+
+  it('shows no planet while somebody else places', () => {
+    expect(basePlanetUiId(quest('p2'))).toBeUndefined()
   })
 })
 

@@ -59,6 +59,7 @@ export function DragLayer() {
           mindControlArt={
             group.mindControlledBy ? ownerVisuals(group.mindControlledBy).mindControlArt : undefined
           }
+          item={group.item}
         />
       )
       break

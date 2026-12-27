@@ -19,7 +19,7 @@ function line(
     players: ['p1', 'p2'].map((id) => player(id, { isActive: id === active, ordersRemaining: 3 })),
     localPlayerId: 'p1',
     frame: frame as unknown as Frame | null,
-    planetName: (id) => (id === 'char' ? 'Char' : id),
+    planetName: (id) => id[0]!.toUpperCase() + id.slice(1),
     touch,
   })
   return found && `${found.who}: ${found.text}`
@@ -86,7 +86,21 @@ describe('turnLine', () => {
   })
 
   it('names the winners', () => {
-    expect(line({ '@kind': 'GameOverFrame', winners: ['p1', 'p2'] })).toBe('Winners: You, Jonas')
+    const over = (resolution: object) =>
+      line({ '@kind': 'GameOverFrame', winners: ['p1', 'p2'], resolution })
+    expect(over({ '@kind': 'LastStanding' })).toBe('Winners: You, Jonas')
+    expect(over({ '@kind': 'Scenario', goal: 'CRYSTALS_HOME' })).toMatch(/^Winners: You, Jonas: /)
+  })
+
+  it('names the force a scenario has placed next', () => {
+    const frame = (player: string, base: boolean) => ({
+      '@kind': 'SetupFrame',
+      step: 'PLACE_STARTING_FORCES',
+      pendingBaseDecision: base ? { player, planet: 'torus' } : null,
+      pendingStartingForces: [{ player, force: { planet: 'torus' } }],
+    })
+    expect(line(frame('p1', true))).toBe('Your turn: place your base on Torus')
+    expect(line(frame('p2', false))).toBe('Jonas: is placing their forces on Torus')
   })
 
   it('says nothing when it isn’t clear whose move it is', () => {

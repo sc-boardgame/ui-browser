@@ -361,6 +361,7 @@ export type SetupStep =
   | 'PLACE_STARTING_FORCES'
   | 'SPLIT_DECKS'
   | 'DRAW_STARTING_HANDS'
+  | 'CHOOSE_SCENARIO_EVENT_CARDS' // only in Desperate Alliance
 
 export type Race = 'terran' | 'protoss' | 'zerg'
 
@@ -381,6 +382,25 @@ export interface PlayerResourceStat {
    * resources can never be force mined (`RES-BG-060`) and contribute 0.
    */
   depletionExtra: number
+}
+
+/** The printed scenario a game plays: who is in it and what each side is after. */
+export interface ScenarioSummary {
+  name: string
+  /** The factions of this game. */
+  factions: Faction[]
+  sides: { factions: Faction[]; goal: string }[]
+  /** The game ends after this many rounds. */
+  rounds?: number
+}
+
+/** Desperate Alliance's choice at the end of Setup: some of the offered Event cards for the game. */
+export interface ScenarioEventCardChoice {
+  /** What to choose from; empty once chosen. */
+  offered: CardId[]
+  picks: number
+  /** The cards this player has taken already. */
+  taken: CardId[]
 }
 
 /** One optional rule or game mode this game is played with, for the menu. */
@@ -520,6 +540,8 @@ export interface UnitGroup {
    *  their owner's ordinary units, and each is drawn with the controller's mind-control marker beside
    *  it (`UnitGroupTokens.tsx`). Absent for every ordinary unit. */
   mindControlledBy?: PlayerId
+  /** The scenario item these units carry: a group of one, since every item is in the game once. */
+  item?: ScenarioItem
 }
 
 // prototype shape, real schema owned by rulesEngine/server — which units may occupy
@@ -572,6 +594,15 @@ export interface PlanetInstallation {
   areaIndex: number
 }
 
+export type ScenarioItem = 'URAJ_CRYSTAL' | 'KHALIS_CRYSTAL' | 'PSI_EMITTER'
+
+/** A scenario item lying in an area; one that is carried is on its unit's {@link UnitGroup}. */
+export interface PlanetScenarioItem {
+  id: string
+  item: ScenarioItem
+  areaIndex: number
+}
+
 /**
  * One Brood War board token with no type of its own — a Tactical Mastery special conquest-point
  * token (wire `GameState.conquestPointTokens`, `{ id: {owner, index}, planet, areaIndex }`) or a
@@ -603,6 +634,8 @@ export interface StartingForcesRosterRow {
   unitDefId: string
   /** The printed unit name (`CatalogIndex.unitName`), already resolved — never re-looked-up. */
   label: string
+  /** A scenario's hero, who stands on his token. */
+  hero?: boolean
 }
 
 /**
@@ -651,6 +684,7 @@ export interface PlanetState {
   conquestPointTokens?: PlanetBoardToken[]
   /** Guard tokens placed by the Defend order (Brood War BW6), one per token. Optional, same rule. */
   guardTokens?: PlanetBoardToken[]
+  scenarioItems?: PlanetScenarioItem[]
   // Deprecated by iteration 2: the yellow 'N' half-circle this drove is re-cast as the z-axis
   // route marker.
   conquestMarker?: number
@@ -734,6 +768,9 @@ export interface LocalPlayerState {
    *  each pays one resource of its type. Public on the wire. Optional so hand-built literals compile
    *  unedited; absent reads as none (every base-game player). */
   resourceTokens?: ResourceCost
+  /** How many times the printed number of figures, and of workers and transports, he has: two in
+   *  some scenarios, else absent. */
+  pieceSets?: { figures: number; others: number }
   buildableUnits: UnitDefId[]
   moduleSlots: { id: string; filled: boolean }[]
   resourceCards: ResourceCardState[]
@@ -842,6 +879,8 @@ export interface PlayerView {
    *  have not chosen one yet, so the choice is due at the next Regrouping Phase (`REGR-BW-107`).
    *  `null` when nothing is owed (base game, the No Leadership Cards variant, Stage I, or chosen). */
   leadershipChoiceDue?: Stage | null
+  /** The printed scenario being played, if any. */
+  scenario?: ScenarioSummary | null
   /** The optional rules and game modes in play; absent or empty in an ordinary game. */
   specialRules?: SpecialRule[]
 }

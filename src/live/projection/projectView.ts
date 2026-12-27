@@ -6,7 +6,7 @@
  * The galaxy geometry (positions/rotations/z-axis stubs) is NOT in the wire view — it is derived
  * from the routes by `deriveGalaxyLayout`.
  */
-import { FACTION_RACE, topFrame, unitArea } from 'sc-console/core'
+import { FACTION_RACE, idKey, pieceSets, topFrame, unitArea } from 'sc-console/core'
 import type {
   BaseId,
   CatalogIndex,
@@ -20,6 +20,7 @@ import type {
   ResourceCardId,
   ResourceType as WireResourceType,
   RouteId,
+  ScenarioItem,
   TransportId,
   Unit,
   UnitId,
@@ -49,7 +50,7 @@ import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import { LEADER_NAME_BY_FACTION, SLUG_BY_FACTION } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
 import { playerNameFrom, type PlayerNames } from '../../state/playerNames'
-import { conquestGoal, playsForPoints, specialRules, teamOf } from './specialRules'
+import { conquestGoal, playsForPoints, scenarioSummary, specialRules, teamOf } from './specialRules'
 import { deriveGalaxyLayout, zAxisSnapId } from './galaxyLayout'
 import type { GalaxyLayout } from './galaxyLayout'
 import { projectBattleIndex } from './projectBattle'
@@ -277,7 +278,12 @@ function activePlayerOf(view: WirePlayerView): string | null {
       // The order's owner is the player resolving this sub-frame.
       return frame.order.owner
     case 'SetupFrame':
-      return frame.pendingBaseDecision?.player ?? frame.pendingZAxisRoutePlacement[0] ?? null
+      return (
+        frame.pendingBaseDecision?.player ??
+        frame.pendingZAxisRoutePlacement[0] ??
+        frame.pendingStartingForces?.[0]?.player ??
+        null
+      )
     default:
       // RegroupingFrame / GameOverFrame — nobody has singular priority here.
       return null
@@ -508,9 +514,14 @@ export function projectView(
         type: string
         hero: boolean
         mindControlledBy: string | null
+        item: ScenarioItem | undefined
         members: UnitId[]
       }
     >()
+    const itemOf = (unit: Unit): ScenarioItem | undefined =>
+      (state.scenarioItems ?? []).find(
+        (e) => e.value['@kind'] === 'CarriedBy' && idKey(e.value.unit) === idKey(unit.id),
+      )?.key
     for (const ue of state.units) {
       const unit = ue.value
       // The scene has no off-board holding area yet — see the iteration-17 deferred list — and
@@ -520,7 +531,8 @@ export function projectView(
       const owner = unitOwner(unit)
       const hero = unit.heroFrom != null
       const mindControlledBy = unit.mindControlledBy ?? null
-      const key = `${area.areaIndex} ${owner} ${unit.id.type}${hero ? ' hero' : ''}${mindControlledBy ? ` mc:${mindControlledBy}` : ''}`
+      const item = itemOf(unit)
+      const key = `${area.areaIndex} ${owner} ${unit.id.type}${hero ? ' hero' : ''}${mindControlledBy ? ` mc:${mindControlledBy}` : ''}${item ? ` item:${item}` : ''}`
       let g = groups.get(key)
       if (!g) {
         g = {
@@ -529,6 +541,7 @@ export function projectView(
           type: unit.id.type,
           hero,
           mindControlledBy,
+          item,
           members: [],
         }
         groups.set(key, g)
@@ -542,14 +555,15 @@ export function projectView(
           (a.owner < b.owner ? -1 : a.owner > b.owner ? 1 : 0) ||
           (a.type < b.type ? -1 : a.type > b.type ? 1 : 0) ||
           Number(a.hero) - Number(b.hero) ||
-          (a.mindControlledBy ?? '').localeCompare(b.mindControlledBy ?? ''),
+          (a.mindControlledBy ?? '').localeCompare(b.mindControlledBy ?? '') ||
+          (a.item ?? '').localeCompare(b.item ?? ''),
       )
       .map((g) => {
         const members = [...g.members].sort((x, y) =>
           x.type < y.type ? -1 : x.type > y.type ? 1 : x.index - y.index,
         )
         const defId = wireUnitTypeToDefId(g.type)
-        const id = `ug-${uiId}-a${g.areaIndex}-${g.owner}-${defId}${g.hero ? '-hero' : ''}${g.mindControlledBy ? `-mc-${g.mindControlledBy}` : ''}`
+        const id = `ug-${uiId}-a${g.areaIndex}-${g.owner}-${defId}${g.hero ? '-hero' : ''}${g.mindControlledBy ? `-mc-${g.mindControlledBy}` : ''}${g.item ? `-${g.item}` : ''}`
         unitsByGroup.set(id, members)
         return {
           id,
@@ -559,6 +573,7 @@ export function projectView(
           unitDefId: unitDefId(defId),
           ...(g.hero ? { hero: true } : {}),
           ...(g.mindControlledBy ? { mindControlledBy: playerId(g.mindControlledBy) } : {}),
+          ...(g.item ? { item: g.item } : {}),
         }
       })
 
@@ -608,6 +623,11 @@ export function projectView(
         }))
     const conquestPointTokens = boardTokens('cpt', state.conquestPointTokens)
     const guardTokens = boardTokens('guard', state.guardTokens)
+    const scenarioItems = (state.scenarioItems ?? []).flatMap(({ key: item, value: place }) =>
+      place['@kind'] === 'InArea' && place.planet === engineId
+        ? [{ id: `item-${item}`, item, areaIndex: place.areaIndex }]
+        : [],
+    )
 
     planets.push({
       id: planetId(uiId),
@@ -620,6 +640,7 @@ export function projectView(
       installations,
       conquestPointTokens,
       guardTokens,
+      scenarioItems,
       areaCount: manifest.areaCount,
       areas,
       // Undefined for all but Moria — its ULRD connectors cannot select the moon model.
@@ -734,7 +755,7 @@ export function projectView(
       race: faction ? (FACTION_RACE[faction].toLowerCase() as UiRace) : 'terran',
       colorIndex: i, // turn-order position, stable across seats
       conquestPoints: p?.conquestPoints ?? 0,
-      playsForPoints: playsForPoints(wire),
+      playsForPoints: playsForPoints(wire, pid),
       team: teamSummary(pid),
       isActive: pid === activeId,
       heroArt: faction ? (HERO_ART_BY_FACTION[faction] ?? '') : '',
@@ -776,7 +797,11 @@ export function projectView(
   // `planetsInHand` was collected in the planets loop ABOVE (which has `wire.player` directly),
   // not inside `projectLocalPlayer` — merged in here rather than threading it through that
   // helper's own parameter list for one field.
-  const localPlayer: LocalPlayerState = { ...localPlayerBase, planetsInHand }
+  const localPlayer: LocalPlayerState = {
+    ...localPlayerBase,
+    planetsInHand,
+    pieceSets: pieceSets(wire, wire.player),
+  }
 
   const view: UiPlayerView = {
     phase: phaseOf(wire),
@@ -789,6 +814,7 @@ export function projectView(
     routeMarkers,
     eventDeckStage: wire.eventDeckTopStage ?? null,
     leadershipChoiceDue: leadershipChoiceDue(wire),
+    scenario: scenarioSummary(wire),
     specialRules: specialRules(wire, names),
   }
 

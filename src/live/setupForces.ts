@@ -3,8 +3,10 @@
  * partial-consistency "would ANY legal candidate agree with what I've placed so far, here"
  * predicates that drive drag highlighting for a unit and for the transport.
  */
+import { findFrame, scenarioOf } from 'sc-console/core'
 import type {
   Command,
+  PendingStartingForce,
   PlaceStartingForces,
   PlayerView as WirePlayerView,
   RouteId,
@@ -12,8 +14,18 @@ import type {
 import type { ProjectionIndex } from './projection/projectView'
 import { engineToUiPlanetId } from './projection/planetIdMap'
 
-/** The ui planet id of the viewer's own base, or `undefined` when the viewer has none yet. */
+/** What a scenario has somebody place right now. */
+export function scenarioForceNow(wireView: WirePlayerView): PendingStartingForce | undefined {
+  if (!scenarioOf(wireView)) return undefined
+  return findFrame(wireView, 'SetupFrame')?.pendingStartingForces?.[0]
+}
+
+/** The ui planet id the viewer's starting forces go to: a scenario names it, else it is where his
+ *  base is. `undefined` when there is none yet. */
 export function basePlanetUiId(wireView: WirePlayerView): string | undefined {
+  const force = scenarioForceNow(wireView)
+  if (force)
+    return force.player === wireView.player ? engineToUiPlanetId(force.force.planet) : undefined
   const mine = wireView.state.bases.find((b) => b.value.id.owner === wireView.player)
   return mine ? engineToUiPlanetId(mine.value.planet) : undefined
 }

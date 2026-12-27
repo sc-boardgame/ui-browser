@@ -19,13 +19,19 @@ import {
   useFactionPickerActive,
   useLeadershipChoice,
   useLocalFaction,
+  useScenarioEventCardChoice,
   useSetupFrame,
 } from '../../live/liveReact'
-import { handleFactionCardClick, handleLeadershipCardCommit } from '../../live/liveGestures'
+import {
+  handleFactionCardClick,
+  handleLeadershipCardCommit,
+  handleScenarioEventCardCommit,
+} from '../../live/liveGestures'
 import { factionCardModels } from './factionPickerModel'
 import { leadershipSelectTitle, pickerMode } from './factionPickerFlow'
 import { FactionSelect } from './FactionSelect'
 import { LeadershipSelect } from './LeadershipSelect'
+import { ScenarioEventCardSelect } from './ScenarioEventCardSelect'
 import './FactionPicker.css'
 
 export function FactionPicker() {
@@ -47,6 +53,8 @@ export function FactionPicker() {
   const round = useGameStore((s) => s.round)
   const routeMarkers = useGameStore((s) => s.routeMarkers)
   const choosable = useChoosableFactions()
+  const scenario = useGameStore((s) => s.scenario)
+  const eventCards = useScenarioEventCardChoice()
 
   // `factionCardModels` takes the whole ui `PlayerView` shape but reads only `players` —
   // reassembled here from gameStore's own narrow selectors rather than widening the model
@@ -66,11 +74,25 @@ export function FactionPicker() {
   )
 
   const cards = useMemo(
-    () => factionCardModels(catalog, view, choosable),
-    [catalog, view, choosable],
+    () => factionCardModels(catalog, view, choosable, scenario),
+    [catalog, view, choosable, scenario],
   )
 
   if (!active) return null
+
+  if (eventCards) {
+    return (
+      <div className="faction-picker" role="dialog" aria-modal="true" aria-label="Event cards">
+        <div className="faction-picker__panel">
+          <ScenarioEventCardSelect
+            choice={eventCards}
+            catalog={catalog}
+            onCommit={handleScenarioEventCardCommit}
+          />
+        </div>
+      </div>
+    )
+  }
 
   const mode = pickerMode(setupFrame?.step ?? null, leadership !== null)
   const me = localPlayerId ?? ''
@@ -92,6 +114,7 @@ export function FactionPicker() {
             models={cards}
             catalog={catalog}
             broodWar={broodWar}
+            scenario={scenario}
             localPlayerId={me}
             myTurn={choosable.size > 0}
             onChoose={handleFactionCardClick}

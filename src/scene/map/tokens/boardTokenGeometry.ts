@@ -26,6 +26,10 @@ export const GUARD_TOKEN_OFFSET = { x: 0, z: PLANET_DISC_RADIUS * 0.17 }
 /** How far each further guard token in the same area steps to the right. */
 export const GUARD_TOKEN_STEP = GUARD_TOKEN_SIZE * 1.1
 
+/** A scenario item lying in an area, across the base from the conquest-point token. */
+export const SCENARIO_ITEM_SIZE = PLANET_DISC_RADIUS * 0.17
+export const SCENARIO_ITEM_OFFSET = { x: PLANET_DISC_RADIUS * 0.19, z: 0 }
+
 /**
  * The mind-control marker is drawn UNDER a controlled figure (`UnitModel`'s `mindControlArt`),
  * on the shared coin model, sized like the hero token (`heroTokenGeometry.ts`) so its printed
@@ -46,6 +50,19 @@ export function conquestPointTokenPosition(
   tokenY: number,
 ): [number, number, number] {
   return [local.x + CONQUEST_POINT_TOKEN_OFFSET.x, tokenY, local.z + CONQUEST_POINT_TOKEN_OFFSET.z]
+}
+
+/** `nth` steps the second item in an area away from the first. */
+export function scenarioItemPosition(
+  local: { x: number; z: number },
+  tokenY: number,
+  nth: number,
+): [number, number, number] {
+  return [
+    local.x + SCENARIO_ITEM_OFFSET.x,
+    tokenY,
+    local.z + SCENARIO_ITEM_OFFSET.z + nth * SCENARIO_ITEM_SIZE * 1.1,
+  ]
 }
 
 /** `nth` is the token's 0-based position among the guard tokens in the same area. */

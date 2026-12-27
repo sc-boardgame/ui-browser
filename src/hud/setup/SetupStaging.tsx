@@ -436,6 +436,7 @@ export function SetupStaging() {
       step: frame.step,
       pendingBaseDecisionForMe: frame.pendingBaseDecisionForMe,
       hasLegalZAxisRoute,
+      startingTransport: frame.scenarioForce?.transport ?? true,
     },
     planetsInHand,
     catalog,

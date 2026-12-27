@@ -155,6 +155,7 @@ import { getLiveCameraController } from './cameraRegistry'
 import { deriveSetupPlacementGhosts } from './setupPlacementGhosts'
 import { candidateGridKey, cycleCandidateIndex } from './setupPlacementCycle'
 import { areaAcceptsRosterUnit, basePlanetUiId, routeAcceptsTransport } from './setupForces'
+import { scenarioEventCardCommand } from './scenarioEventCards'
 import { useStartingForcesStore } from '../state/startingForcesStore'
 import { zAxisMajorEndpoints, zAxisMinorEndpointsFor } from './setupZAxis'
 import { zAxisSnapId } from './projection/galaxyLayout'
@@ -1270,6 +1271,16 @@ export function handleLeadershipCardCommit(
   if (!command) return false
   const session = getLiveSession()
   if (!session) return false
+  void submitDirect(session, command).then(reportOutcome)
+  return true
+}
+
+/** Commits Desperate Alliance's choice of Event cards; false when the server offers no such set. */
+export function handleScenarioEventCardCommit(cards: readonly CardId[]): boolean {
+  const { legal } = useLiveStore.getState()
+  const command = liveModeActive() && legal && scenarioEventCardCommand(legal, cards)
+  const session = getLiveSession()
+  if (!command || !session) return false
   void submitDirect(session, command).then(reportOutcome)
   return true
 }

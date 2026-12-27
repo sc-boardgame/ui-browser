@@ -61,7 +61,7 @@ function view(frame: Record<string, unknown>): WirePlayerView {
     player: 'p1',
     state: {
       bases: [],
-      ruleset: { broodWar: false },
+      ruleset: { broodWar: false, variants: [] },
       players: [{ key: 'p1', value: { faction: 'OVERMIND' } }],
       flow: { stack: [frame] },
     },

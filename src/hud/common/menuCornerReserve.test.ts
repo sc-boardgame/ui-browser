@@ -170,10 +170,10 @@ describe('panelRightInset', () => {
   })
 
   it('falls back to the no-op sentinel when neither is available', () => {
-    // Every centred panel lands here — `left: '50%'` carries a percentage, `width: 'fit-content'`
+    // Every centred panel lands here — `left: '50%'` carries a percentage, `width: 'max-content'`
     // is not a length — and the sentinel is exactly what they want: no adjustment at all.
-    expect(panelRightInset({ left: '50%', width: 'fit-content' })).toBe(RIGHT_UNKNOWN)
-    expect(panelRightInset({ left: 'var(--staging-center)', width: 'fit-content' })).toBe(
+    expect(panelRightInset({ left: '50%', width: 'max-content' })).toBe(RIGHT_UNKNOWN)
+    expect(panelRightInset({ left: 'var(--staging-center)', width: 'max-content' })).toBe(
       RIGHT_UNKNOWN,
     )
     expect(panelRightInset({ top: '50%', left: '50%' })).toBe(RIGHT_UNKNOWN)

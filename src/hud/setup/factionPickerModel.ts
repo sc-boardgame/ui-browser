@@ -7,7 +7,7 @@
  * Card order is FIXED and race-grouped — `FACTION_CARD_ORDER` below — and is never re-derived
  * from availability: a card must not move under the cursor when another player takes one.
  */
-import type { Catalog, Faction, PlayerView, Race } from '../../engine/types'
+import type { Catalog, Faction, PlayerView, Race, ScenarioSummary } from '../../engine/types'
 import { unitDefId } from '../../engine/types'
 import type { Faction as StateFaction } from '../../state/factions'
 import {
@@ -99,7 +99,8 @@ function takenByFor(faction: Faction, view: PlayerView): string | undefined {
 }
 
 /**
- * `(catalog, view, choosable) -> FactionCardModel[]`, one entry per faction, in
+ * `(catalog, view, choosable) -> FactionCardModel[]`, one entry per faction (in a scenario: per
+ * faction in it), in
  * `FACTION_CARD_ORDER` — doc 02 §4's whole picker logic, all of it here so `FactionCard.tsx`
  * stays pure presentation.
  */
@@ -107,8 +108,10 @@ export function factionCardModels(
   catalog: Catalog,
   view: PlayerView,
   choosable: ReadonlySet<Faction>,
+  scenario: ScenarioSummary | null = null,
 ): FactionCardModel[] {
-  return FACTION_CARD_ORDER.map((faction) => {
+  const inGame = FACTION_CARD_ORDER.filter((f) => !scenario || scenario.factions.includes(f))
+  return inGame.map((faction) => {
     const copy = FACTION_COPY[faction as StateFaction]
     const forces = catalog.startingForces?.[faction]
     const takenBy = takenByFor(faction, view)

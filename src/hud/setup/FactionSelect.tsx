@@ -6,7 +6,7 @@
  * never empty — and the double-tap guard around the commit.
  */
 import { useEffect, useState } from 'react'
-import type { Catalog, Faction } from '../../engine/types'
+import type { Catalog, Faction, ScenarioSummary } from '../../engine/types'
 import type { FactionCardModel } from './factionPickerModel'
 import { defaultFocusedFaction, factionPrompt, factionStatusLine } from './factionPickerFlow'
 import { leadershipPreviewCardWidthPx } from './leadershipCardSizes'
@@ -24,6 +24,7 @@ export interface FactionSelectProps {
   models: readonly FactionCardModel[]
   catalog: Catalog
   broodWar: boolean
+  scenario?: ScenarioSummary | null
   localPlayerId: string
   /** Decision D1's presence-only turn signal — `choosable.size > 0`, computed by the caller. */
   myTurn: boolean
@@ -34,6 +35,7 @@ export function FactionSelect({
   models,
   catalog,
   broodWar,
+  scenario = null,
   localPlayerId,
   myTurn,
   onChoose,
@@ -71,7 +73,11 @@ export function FactionSelect({
           <img src={detail.portraitUrl} alt="" />
         </div>
       )}
-      <PickerHeader title="Choose your faction" detail={factionStatusLine(models, myTurn)} />
+      <PickerHeader
+        eyebrow={scenario?.name}
+        title="Choose your faction"
+        detail={factionStatusLine(models, myTurn)}
+      />
       <div className="faction-select__body">
         <FactionRoster
           models={models}
@@ -85,6 +91,7 @@ export function FactionSelect({
             model={detail}
             catalog={catalog}
             broodWar={broodWar}
+            scenario={scenario}
             previewCardWidth={previewCardWidth}
           />
         )}

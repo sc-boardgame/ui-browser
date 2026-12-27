@@ -4,7 +4,8 @@
  * on the card chosen later).
  */
 import type { CSSProperties } from 'react'
-import type { Catalog } from '../../engine/types'
+import type { Catalog, Faction, ScenarioSummary } from '../../engine/types'
+import { LEADER_NAME_BY_FACTION } from '../../state/factions'
 import type { FactionCardModel } from './factionPickerModel'
 import { leadershipDeck } from './leadershipDeckModel'
 import { LeadershipCard } from './LeadershipCard'
@@ -25,11 +26,37 @@ export interface FactionDetailProps {
   model: FactionCardModel
   catalog: Catalog
   broodWar: boolean
+  scenario: ScenarioSummary | null
   /** Rendered width of one preview card (`leadershipCardSizes.ts`), computed by the caller. */
   previewCardWidth: number
 }
 
-export function FactionDetail({ model, catalog, broodWar, previewCardWidth }: FactionDetailProps) {
+/** What `faction`'s side has to do in a scenario, and with whom. */
+function ScenarioGoal({ scenario, faction }: { scenario: ScenarioSummary; faction: Faction }) {
+  const side = scenario.sides.find((s) => s.factions.includes(faction))
+  if (!side) return null
+  const allies = side.factions.filter((f) => f !== faction).map((f) => LEADER_NAME_BY_FACTION[f])
+  return (
+    <>
+      <h3 className="faction-detail__section-title">Goal</h3>
+      <p className="faction-detail__goal">{side.goal}</p>
+      {allies.length > 0 && (
+        <p className="faction-detail__section-note">On the same side: {allies.join(', ')}.</p>
+      )}
+      <p className="faction-detail__section-note">
+        The scenario sets the map and your starting forces. There are no Leadership cards.
+      </p>
+    </>
+  )
+}
+
+export function FactionDetail({
+  model,
+  catalog,
+  broodWar,
+  scenario,
+  previewCardWidth,
+}: FactionDetailProps) {
   const deck = broodWar ? leadershipDeck(catalog, model.faction, 'I') : undefined
   const [abilityName, abilityText] = splitAbility(model.ability)
 
@@ -50,7 +77,9 @@ export function FactionDetail({ model, catalog, broodWar, previewCardWidth }: Fa
         </p>
       </div>
       <div className="faction-detail__section">
-        {broodWar ? (
+        {scenario ? (
+          <ScenarioGoal scenario={scenario} faction={model.faction} />
+        ) : broodWar ? (
           <>
             <h3 className="faction-detail__section-title">Stage I Leadership cards</h3>
             <p className="faction-detail__section-note">

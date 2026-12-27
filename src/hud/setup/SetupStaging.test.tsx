@@ -56,6 +56,7 @@ function setupView(step: string, pendingBaseFor: string | null = null): WirePlay
   return {
     player: 'p1',
     state: {
+      ruleset: { variants: [] },
       bases: [{ value: { id: { owner: 'p1', index: 0 }, planet: 'tarsonis', areaIndex: 0 } }],
       players: [{ key: 'p1', value: { faction: 'RAYNOR' } }],
       flow: {

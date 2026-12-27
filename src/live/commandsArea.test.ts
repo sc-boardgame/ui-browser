@@ -11,6 +11,7 @@ import {
   EXCLUDED_COMMAND_TYPES,
   commandsAreaEntries,
   decisionPanelGroups,
+  itemPickUps,
   commandsAreaVisibility,
   promptedCommandTypes,
 } from './commandsArea'
@@ -562,6 +563,27 @@ describe('DECISION_PANEL_COMMANDS — commands answered by the decision panel', 
       { title: 'Khala Devotee: rotate an order stack', candidates: [rotate, decline] },
     ])
     expect(decisionPanelGroups([pass])).toEqual([])
+  })
+})
+
+describe('itemPickUps', () => {
+  const pickUp = (item: string, type: string, index: number) =>
+    cmd({ '@type': 'PickUpScenarioItem', item, unit: { owner: 'p1', type, index } })
+
+  it('offers each kind of unit once per item, and a hero beside its own type', () => {
+    const first = pickUp('KHALIS_CRYSTAL', 'zergling', 0)
+    const hero = pickUp('KHALIS_CRYSTAL', 'zergling', 2)
+    const other = pickUp('URAJ_CRYSTAL', 'zergling', 3)
+    const pass = cmd({ '@type': 'PassMobilizeStep', player: 'p1' })
+    expect(
+      itemPickUps(
+        [first, pickUp('KHALIS_CRYSTAL', 'zergling', 1), hero, other, pass],
+        (unit) => unit.index === 2,
+      ),
+    ).toEqual([
+      { item: 'KHALIS_CRYSTAL', commands: [first, hero] },
+      { item: 'URAJ_CRYSTAL', commands: [other] },
+    ])
   })
 })
 

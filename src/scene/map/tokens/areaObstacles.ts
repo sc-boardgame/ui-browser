@@ -6,6 +6,8 @@ import {
   conquestPointTokenPosition,
   GUARD_TOKEN_SIZE,
   guardTokenPosition,
+  SCENARIO_ITEM_SIZE,
+  scenarioItemPosition,
 } from './boardTokenGeometry'
 import { DEPLETION_MARKER_SIZE, depletionMarkerPosition } from './depletionMarkerGeometry'
 import type { Obstacle } from './unitArrangement'
@@ -14,7 +16,7 @@ import type { Obstacle } from './unitArrangement'
 export function areaObstacles(
   planet: Pick<
     PlanetState,
-    'areas' | 'bases' | 'installations' | 'conquestPointTokens' | 'guardTokens'
+    'areas' | 'bases' | 'installations' | 'conquestPointTokens' | 'guardTokens' | 'scenarioItems'
   >,
   areas: readonly AreaSnap[],
 ): Obstacle[][] {
@@ -39,6 +41,12 @@ export function areaObstacles(
     const nth = guards.get(t.areaIndex) ?? 0
     guards.set(t.areaIndex, nth + 1)
     add(t.areaIndex, GUARD_TOKEN_SIZE, (l, n) => guardTokenPosition(l, 0, n), nth)
+  }
+  const items = new Map<number, number>()
+  for (const t of planet.scenarioItems ?? []) {
+    const nth = items.get(t.areaIndex) ?? 0
+    items.set(t.areaIndex, nth + 1)
+    add(t.areaIndex, SCENARIO_ITEM_SIZE, (l, n) => scenarioItemPosition(l, 0, n), nth)
   }
   for (const a of areas) {
     const depletion = planet.areas[a.index]?.depletion

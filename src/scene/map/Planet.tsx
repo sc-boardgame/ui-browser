@@ -209,6 +209,7 @@ export function Planet({
       <BoardTokenMarkers
         conquestPointTokens={planet.conquestPointTokens}
         guardTokens={planet.guardTokens}
+        scenarioItems={planet.scenarioItems}
         areas={areas}
       />
 

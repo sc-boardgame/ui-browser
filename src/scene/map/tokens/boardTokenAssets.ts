@@ -7,6 +7,7 @@
  */
 import { LEADER_SLUGS, RACE_BY_SLUG } from '../../../state/factions.ts'
 import type { LeaderSlug } from '../../../state/factions.ts'
+import type { ScenarioItem } from '../../../engine/types.ts'
 
 /** One file `scripts/prep-assets.mjs` copies: `src` under `../assets/`, `url` its public path. */
 export interface BoardTokenArtJob {
@@ -23,6 +24,33 @@ export const GUARD_TOKEN_ART: BoardTokenArtJob = {
   src: 'main/shared/marker/special/guardtoken.jpg',
   url: '/assets/markers/special/guardtoken.jpg',
 }
+
+export const SCENARIO_ITEM_ART: Readonly<Record<ScenarioItem, BoardTokenArtJob>> = {
+  URAJ_CRYSTAL: {
+    src: 'main/shared/marker/special/urajcrystal.jpg',
+    url: '/assets/markers/special/urajcrystal.jpg',
+  },
+  KHALIS_CRYSTAL: {
+    src: 'main/shared/marker/special/khaliscrystal.jpg',
+    url: '/assets/markers/special/khaliscrystal.jpg',
+  },
+  PSI_EMITTER: {
+    src: 'main/shared/marker/special/psiemitter.jpg',
+    url: '/assets/markers/special/psiemitter.jpg',
+  },
+}
+
+/** The printed octagon of every scenario item, in the scan's UV space. */
+export const SCENARIO_ITEM_OUTLINE: readonly (readonly [number, number])[] = [
+  [0.3, 1],
+  [0.7, 1],
+  [1, 0.7],
+  [1, 0.3],
+  [0.7, 0],
+  [0.3, 0],
+  [0, 0.3],
+  [0, 0.7],
+]
 
 const MIND_CONTROL_ART: Readonly<Record<'aldaris' | 'tassadar', BoardTokenArtJob>> = {
   aldaris: {
@@ -74,6 +102,7 @@ export function boardTokenArtJobs(): BoardTokenArtJob[] {
   return [
     CONQUEST_POINT_TOKEN_ART,
     GUARD_TOKEN_ART,
+    ...Object.values(SCENARIO_ITEM_ART),
     ...Object.values(MIND_CONTROL_ART),
     ...LEADER_SLUGS.map(defendOrderArtJob),
   ]

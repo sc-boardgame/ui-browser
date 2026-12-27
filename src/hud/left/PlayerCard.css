@@ -386,13 +386,18 @@
     font-size: 1.4em;
   }
 
-  /* What force mining adds sits on the icon: beside the number, five of these outgrow the card. */
+  .player-card:not(.player-card--large) .player-card__chip-number {
+    position: relative;
+  }
+
+  /* What force mining adds sits on the icon: beside the number, five of these outgrow the card.
+     It ends where the number starts, so that "+10" doesn't cover it. */
   .player-card:not(.player-card--large)
     :is(.player-card__chip--crystal, .player-card__chip--gas)
     .player-card__chip-sub {
     position: absolute;
     top: -0.35em;
-    left: -0.1em;
+    right: calc(100% + 1px);
     padding: 0 1px;
     background: var(--plate);
     border-radius: 0.3em;

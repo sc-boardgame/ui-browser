@@ -13,11 +13,18 @@ import { HERO_TOKEN_THICKNESS, heroTokenRadius } from './heroTokenGeometry'
 import { CoinMarker } from './CoinMarker'
 import { MIND_CONTROL_UNDER_HERO_MARGIN, mindControlCoin } from './boardTokenGeometry'
 import { UNIT_MODEL_HEIGHT } from '../../sceneConstants'
+import type { ScenarioItem } from '../../../engine/types'
+import { ScenarioItemMarker } from './FlatTokenMarker'
 import { useLongPressHover } from '../../dnd/longPressHover'
 
 /** Vertical gap (world units) between the model's own rendered top and the hover-name tooltip
  *  anchored above it. Local to this file (not `sceneConstants.ts`) — nothing else needs it. */
 const TOOLTIP_Y_PADDING = 0.15
+
+/** A carried scenario item: its centre above the figure, leaned towards the camera, a bit smaller. */
+const CARRIED_ITEM_GAP = 0.3
+const CARRIED_ITEM_TILT = Math.PI / 5
+const CARRIED_ITEM_SCALE = 0.75
 
 export interface UnitModelProps {
   modelUrl: string
@@ -48,6 +55,8 @@ export interface UnitModelProps {
    *  token, a size larger, if it is also a hero — sized from the figure's own base like the hero
    *  token, so the rim always shows (`boardTokenGeometry.ts`'s `mindControlCoin`). */
   mindControlArt?: string
+  /** The scenario item the unit carries, held up over its head so that everybody sees who has it. */
+  item?: ScenarioItem
 }
 
 type Props = UnitModelProps & { position?: [number, number, number] }
@@ -73,6 +82,7 @@ const LoadedUnitModel = forwardRef<Group, Props>(function LoadedUnitModel(
     opacity = 1,
     heroTokenArt,
     mindControlArt,
+    item,
   },
   ref,
 ) {
@@ -148,6 +158,14 @@ const LoadedUnitModel = forwardRef<Group, Props>(function LoadedUnitModel(
           />
         </mesh>
       </group>
+      {item && (
+        <group
+          position={[0, UNIT_MODEL_HEIGHT * scale + CARRIED_ITEM_GAP, 0]}
+          rotation={[CARRIED_ITEM_TILT, 0, 0]}
+        >
+          <ScenarioItemMarker item={item} scale={CARRIED_ITEM_SCALE} />
+        </group>
+      )}
       {name && hovered && (
         <Html
           center

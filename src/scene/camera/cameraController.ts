@@ -198,7 +198,12 @@ function insetAdjustedTarget(ctrl: CameraController, point: Ground): Ground {
   const rect = dom.getBoundingClientRect()
 
   const leftInset = readInset('--rail-w')
-  const topInset = readInset('--topbar-h')
+  // What is being placed hangs below the top bar, and lies over the board as long as it is there.
+  const tray = document.querySelector('.setup-staging')?.closest('.hud-modal')
+  const topInset = Math.max(
+    readInset('--topbar-h'),
+    (tray?.getBoundingClientRect().bottom ?? rect.top) - rect.top,
+  )
   const bottomInset = readInset('--bottom-h')
   const rightInset = 0
 

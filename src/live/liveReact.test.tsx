@@ -118,7 +118,10 @@ function beginUnitDrag(memberIndex: number | undefined): void {
 /** A real-shaped wire view with NO open frame — what the server sends between orders. Shaped
  *  rather than `{}` on purpose: several hooks reach `topFrame(view)`, which reads
  *  `view.state.flow.stack`, and `liveStore.wireView` is only ever set from a server projection. */
-const NO_FRAME_WIRE = { player: 'p1', state: { flow: { stack: [] } } } as unknown as WirePlayerView
+const NO_FRAME_WIRE = {
+  player: 'p1',
+  state: { ruleset: { variants: [] }, flow: { stack: [] } },
+} as unknown as WirePlayerView
 
 beforeEach(() => {
   useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, view: undefined, eventTail: [] })
@@ -546,6 +549,7 @@ function setupFrameView(step: string): WirePlayerView {
   return {
     player: 'p1',
     state: {
+      ruleset: { variants: [] },
       flow: {
         stack: [
           {

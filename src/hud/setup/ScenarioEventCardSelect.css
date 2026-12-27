@@ -1,0 +1,55 @@
+.event-select .leadership-select__cards {
+  gap: 12px;
+}
+
+/* Auto margins centre a row that fits and keep the start of one that does not reachable. */
+.event-select__card:first-child {
+  margin-left: auto;
+}
+
+.event-select__card:last-child {
+  margin-right: auto;
+}
+
+.event-select__card {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  font: 600 var(--fs-13) / 1.25 var(--font-display);
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.event-select__card:disabled {
+  cursor: default;
+}
+
+.event-select__card .hud-card {
+  border-radius: calc(6px * var(--ui-scale));
+}
+
+.event-select__card[aria-pressed='true'] .hud-card {
+  box-shadow: 0 0 0 3px var(--act);
+}
+
+.event-select__card[aria-pressed='true'] .event-select__name {
+  color: var(--act);
+}
+
+.event-select__card:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: 4px;
+}
+
+/* The menu button hangs lower than the heading here. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .event-select .leadership-select__cards {
+    padding-top: 14px;
+  }
+}

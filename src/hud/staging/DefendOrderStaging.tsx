@@ -26,7 +26,7 @@ import {
   DEFEND_ORDER_COIN_SCALE,
   GUARD_TOKEN_SIZE,
 } from '../../scene/map/tokens/boardTokenGeometry'
-import { GuardTokenMarker } from '../../scene/map/tokens/GuardTokenMarker'
+import { GuardTokenMarker } from '../../scene/map/tokens/FlatTokenMarker'
 import { OwedTokenPanel } from './OwedTokenPanel'
 import { beginOwedTokenDrag } from './owedTokenDrag'
 import { DEFEND_MOVE_UNITS_HINT, DEFEND_ORDER_HINT, defendOrderTitle } from './owedTokenStagingCopy'
@@ -81,7 +81,7 @@ function DefendMoveUnitsTile({ planetName }: { planetName: string }) {
       tileAriaLabel="The guard token, placed on your defended area when you press Done"
       camera={GUARD_CAMERA}
       onPress={null}
-      model={<GuardTokenMarker position={[0, 0, 0]} />}
+      model={<GuardTokenMarker />}
       decline={{ label: 'Done', onDecline: () => void submitPassDefendMoveUnits() }}
     />
   )

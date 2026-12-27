@@ -5,13 +5,14 @@
  * Visual treatment WAS a straight copy of `tokens/PendingUnitTokens.tsx`'s "never reads as
  * confirmed board state" pulsing-emissive/reduced-opacity look.
  */
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
 import { useStartingForcesStore } from '../../state/startingForcesStore'
 import { useLiveStore } from '../../live/liveStore'
 import { transportGhostUiRoutes } from './transportGhost'
-import { useBasePlanetUiId, useStartingForcesRoster } from '../../live/liveReact'
+import { useBasePlanetUiId, useSetupFrame, useStartingForcesRoster } from '../../live/liveReact'
+import { gridToWorld } from '../constants'
 import { DROP_HIGHLIGHT_COLOR, TOKEN_Y } from '../sceneConstants'
 import { clusterOffsets } from './tokens/clusterLayout'
 import { makeOwnerVisuals } from './ownerColor'
@@ -33,6 +34,23 @@ const PENDING_OPACITY = 0.65
  * dipping toward invisible.
  */
 const PENDING_EMISSIVE_INTENSITY = 0.65
+/** A scenario puts a player's pieces on several planets, one after the other: the camera goes along. */
+function useCameraOnScenarioPlanet() {
+  const frame = useSetupFrame()
+  const inScenario = frame?.scenarioForce != null
+  const placingBase = frame?.pendingBaseDecisionForMe
+  const planetId = useBasePlanetUiId()
+  const pos = useGameStore((s) => s.planets.find((p) => p.id === planetId)?.pos)
+  const x = inScenario ? pos?.x : undefined
+  const z = inScenario ? pos?.z : undefined
+  useEffect(() => {
+    if (x === undefined || z === undefined) return
+    // The tray with the pieces has to be laid out first: the camera looks at what it leaves free.
+    const timer = setTimeout(() => useUiStore.getState().setFocusTarget(gridToWorld(x, z)), 100)
+    return () => clearTimeout(timer)
+  }, [x, z, placingBase])
+}
+
 /** World-unit spacing between multiple provisional units sharing one area — mirrors
  *  `RouteMarkers.tsx`'s own `TRANSPORT_SPREAD_SPACING` use of `clusterOffsets` at a similar scale. */
 const CLUSTER_SPACING = 0.9
@@ -46,11 +64,13 @@ function ProvisionalUnitToken({
   unitDefId,
   color,
   race,
+  heroTokenArt,
   position,
 }: {
   unitDefId: string
   color: string
   race: Parameters<typeof unitModelFor>[1]
+  heroTokenArt: string | undefined
   position: [number, number, number]
 }) {
   const { url, scale } = unitModelFor(unitDefId, race)
@@ -62,12 +82,14 @@ function ProvisionalUnitToken({
       emissive={DROP_HIGHLIGHT_COLOR}
       emissiveIntensity={PENDING_EMISSIVE_INTENSITY}
       opacity={PENDING_OPACITY}
+      heroTokenArt={heroTokenArt}
       position={position}
     />
   )
 }
 
 export function StartingForcesLayer() {
+  useCameraOnScenarioPlanet()
   const draft = useStartingForcesStore((s) => s.draft)
   const placed = useStartingForcesStore((s) => s.placed)
   const transportUiRoute = useStartingForcesStore((s) => s.transportUiRoute)
@@ -134,6 +156,7 @@ export function StartingForcesLayer() {
           unitDefId={t.unitDefId}
           color={mine.color}
           race={mine.race}
+          heroTokenArt={roster[t.rosterIndex]?.hero ? mine.heroTokenArt : undefined}
           position={t.position}
         />
       ))}

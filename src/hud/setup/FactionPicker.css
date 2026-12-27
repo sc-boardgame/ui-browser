@@ -330,6 +330,13 @@
   font: 600 var(--fs-17) / 1.25 var(--font-display);
 }
 
+.faction-detail__goal {
+  margin: 0;
+  max-width: 40em;
+  font-size: var(--fs-17);
+  line-height: 1.4;
+}
+
 .faction-detail__section-note {
   margin: 0;
   max-width: 52em;

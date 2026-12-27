@@ -59,6 +59,7 @@ const ctx = (
   step,
   pendingBaseDecisionForMe,
   hasLegalZAxisRoute,
+  startingTransport: true,
 })
 
 describe('setupStagingItems — decision D5 step table', () => {

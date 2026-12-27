@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PlayerView } from 'sc-console/core'
 import { sampleWireView } from './__fixtures__/sampleWireView'
-import { conquestGoal, playsForPoints, specialRules, teamOf } from './specialRules'
+import { conquestGoal, playsForPoints, scenarioSummary, specialRules, teamOf } from './specialRules'
 
 /** Four seats, `raynor` looking, with `variants` on. */
 function view(variants: string[]): PlayerView {
@@ -44,10 +44,26 @@ describe('special rules', () => {
   })
 
   it('nobody plays for points in Galactic Conquest and Survival', () => {
-    expect(playsForPoints(view(['GALACTIC_CONQUEST']))).toBe(false)
-    expect(playsForPoints(view(['SURVIVAL']))).toBe(false)
+    expect(playsForPoints(view(['GALACTIC_CONQUEST']), 'raynor')).toBe(false)
+    expect(playsForPoints(view(['SURVIVAL']), 'raynor')).toBe(false)
     expect(specialRules(view(['SURVIVAL', 'TEAM_PLAY']), NAMES)[1]!.text).toContain(
       'Teams win together.',
     )
+  })
+
+  it('a scenario names its sides with their goals, and only one side of the Quest counts points', () => {
+    const wire = view(['QUEST_FOR_URAJ_AND_KHALIS'])
+    const player = wire.state.players[0]!.value
+    const seats = { raynor: 'MENGSK', p2: 'OVERMIND', p3: 'KERRIGAN', p4: 'TASSADAR' } as const
+    wire.state.players = Object.entries(seats).map(([id, faction]) => ({
+      key: id,
+      value: { ...player, id, faction },
+    }))
+    expect(teamOf(wire, 'raynor')).toEqual(['raynor', 'p2'])
+    expect(playsForPoints(wire, 'raynor')).toBe(true)
+    expect(conquestGoal(wire, 'raynor')).toBe(20)
+    expect(playsForPoints(wire, 'p3')).toBe(false)
+    expect(specialRules(wire, NAMES).map((r) => r.title)).toHaveLength(3)
+    expect(scenarioSummary(wire)?.factions).toHaveLength(4)
   })
 })

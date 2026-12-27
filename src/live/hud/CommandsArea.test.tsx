@@ -397,3 +397,26 @@ describe('<CommandsArea> — the decision panel', () => {
     setLiveSession(null)
   })
 })
+
+it('asks on one line which unit takes a scenario item', async () => {
+  const pickUp = cmd({
+    '@type': 'PickUpScenarioItem',
+    player: 'p1',
+    item: 'KHALIS_CRYSTAL',
+    unit: { owner: 'p1', type: 'zergling', index: 0 },
+  })
+  const { session, submit } = recordingSession({ ok: true, events: [] })
+  setLiveSession(session)
+  useLiveStore.getState().setProjection(regroupingWireView(), {} as never)
+  useLiveStore.getState().setLegal([pickUp], 1, 'p1')
+
+  render()
+
+  expect(container.textContent).toContain('Pick up the Khalis crystal')
+  await act(async () => {
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>('.live-commands__row')]
+    buttons.find((b) => b.textContent === 'zergling')!.click()
+  })
+  expect(submit.mock.calls).toEqual([[pickUp]])
+  setLiveSession(null)
+})

@@ -106,6 +106,7 @@ export function SetupCarriedPiece() {
             rosterIndex={forcesDrag.rosterIndex}
             race={visuals.race}
             color={visuals.color}
+            heroTokenArt={visuals.heroTokenArt}
           />
         )}
       </Suspense>
@@ -153,13 +154,22 @@ function CarriedUnit({
   rosterIndex,
   race,
   color,
+  heroTokenArt,
 }: {
   rosterIndex: number
   race: Race
   color: string
+  heroTokenArt: string
 }) {
   const roster = useStartingForcesRoster()
-  const unitDefId = roster.find((r) => r.rosterIndex === rosterIndex)?.unitDefId
-  const { url, scale } = unitModelFor(unitDefId, race)
-  return <UnitModel modelUrl={url} color={color} scale={scale} />
+  const row = roster.find((r) => r.rosterIndex === rosterIndex)
+  const { url, scale } = unitModelFor(row?.unitDefId, race)
+  return (
+    <UnitModel
+      modelUrl={url}
+      color={color}
+      scale={scale}
+      heroTokenArt={row?.hero ? heroTokenArt : undefined}
+    />
+  )
 }

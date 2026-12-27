@@ -661,7 +661,7 @@ describe('the staging panel is only as wide as its tiles', () => {
       'placement={STAGING_PANEL_PLACEMENT}',
     )
     expect(STAGING_PANEL_PLACEMENT).toMatchObject({
-      width: 'fit-content',
+      width: 'max-content',
       maxWidth: 'var(--staging-max-w)',
     })
   })
