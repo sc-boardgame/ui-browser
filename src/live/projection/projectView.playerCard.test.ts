@@ -5,7 +5,7 @@ import {
 import { describe, it, expect } from 'vitest'
 import { projectView } from './projectView'
 import { sampleWireView, sampleCatalog } from './__fixtures__/sampleWireView'
-import type { PlayerView as WirePlayerView } from 'sc-console/core'
+import { UNPLAYED_OVERMIND, type PlayerView as WirePlayerView } from 'sc-console/core'
 
 /**
  * The seven per-player fields `hud/left/PlayerCard.tsx` reads — `ordersRemaining` /
@@ -16,6 +16,17 @@ const catalog = sampleCatalog()
 const run = (view: WirePlayerView = sampleWireView()) => projectView(view, catalog)
 const playerOf = (view: WirePlayerView | undefined, id: string) =>
   run(view).view.players.find((p) => p.id === id)!
+
+it('lists the Overmind nobody plays after the seats, who are the ones that take turns', () => {
+  const wire = sampleWireView()
+  const seats = run(wire).view.players.map((p) => p.id)
+  wire.state.players.push({
+    key: UNPLAYED_OVERMIND,
+    value: { ...wire.state.players[0]!.value, id: UNPLAYED_OVERMIND, faction: 'OVERMIND' },
+  })
+  expect(run(wire).view.players.map((p) => p.id)).toEqual([...seats, UNPLAYED_OVERMIND])
+  expect(playerOf(wire, UNPLAYED_OVERMIND).name).toBe('The Overmind')
+})
 
 describe('projectView — PlayerCard fields, resources (iteration 16)', () => {
   // raynor's cards in the fixture, with their catalog capacities and his placed workers:

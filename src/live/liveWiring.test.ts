@@ -47,6 +47,8 @@ function makeSession(legalCmds: Command[] = []): {
       return Promise.resolve(legalCmds)
     },
     postCommand: () => Promise.resolve([]),
+    getChat: () => Promise.resolve([]),
+    postChat: () => Promise.reject(new Error('not needed')),
     withSeatToken: () => client,
   }
   const session = new GameSession({
@@ -94,6 +96,8 @@ function makeTwoSeatSession(legalBySeat: Record<string, Command[]>): {
         return Promise.resolve(legalBySeat[player] ?? [])
       },
       postCommand: () => Promise.resolve([]),
+      getChat: () => Promise.resolve([]),
+      postChat: () => Promise.reject(new Error('not needed')),
       withSeatToken: (t: string) => clientFor(t),
     }
     return client
@@ -546,6 +550,8 @@ describe('wireLive: the legal cache follows the ACTIVE SEAT (reported live defec
               })
             : Promise.resolve([]),
         postCommand: () => Promise.resolve([]),
+        getChat: () => Promise.resolve([]),
+        postChat: () => Promise.reject(new Error('not needed')),
         withSeatToken: (t: string) => clientFor(t),
       }
     }

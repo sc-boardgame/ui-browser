@@ -91,6 +91,8 @@ function makeFakes(gameId: string, tokenToPlayer: Record<string, string>, viewSe
     },
     getLegalCommands: () => Promise.resolve([]),
     postCommand: () => Promise.resolve([]),
+    getChat: () => Promise.resolve([]),
+    postChat: () => Promise.reject(new Error('not needed')),
     withSeatToken: (token: string) => makeClient(tokenToPlayer[token] ?? null),
   })
   state.session = new GameSession({
@@ -254,6 +256,8 @@ describe('B1/B2: a second game on the same server', () => {
         getView: () => Promise.reject(new Error('offline')),
         getLegalCommands: () => Promise.reject(new Error('offline')),
         postCommand: () => Promise.reject(new Error('offline')),
+        getChat: () => Promise.resolve([]),
+        postChat: () => Promise.reject(new Error('not needed')),
         withSeatToken: () => ({}) as never,
       } as never,
     })

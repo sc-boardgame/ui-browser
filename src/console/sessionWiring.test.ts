@@ -84,6 +84,8 @@ function makeFakes(tokenToPlayer: Record<string, string>): Fakes {
     },
     getLegalCommands: () => Promise.resolve([]),
     postCommand: () => Promise.resolve([]),
+    getChat: () => Promise.resolve([]),
+    postChat: () => Promise.reject(new Error('not needed')),
     withSeatToken: (token: string) => makeClient(tokenToPlayer[token] ?? null),
   })
   state.session = new GameSession({

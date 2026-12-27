@@ -6,7 +6,14 @@
  * The galaxy geometry (positions/rotations/z-axis stubs) is NOT in the wire view — it is derived
  * from the routes by `deriveGalaxyLayout`.
  */
-import { FACTION_RACE, idKey, pieceSets, topFrame, unitArea } from 'sc-console/core'
+import {
+  FACTION_RACE,
+  idKey,
+  pieceSets,
+  topFrame,
+  unitArea,
+  UNPLAYED_OVERMIND,
+} from 'sc-console/core'
 import type {
   BaseId,
   CatalogIndex,
@@ -741,7 +748,10 @@ export function projectView(
       goal: conquestGoal(wire, pid),
     }
   }
-  const players: PlayerSummary[] = state.flow.turnOrder.map((pid, i) => {
+  const seated = playersById.has(UNPLAYED_OVERMIND)
+    ? [...state.flow.turnOrder, UNPLAYED_OVERMIND]
+    : state.flow.turnOrder
+  const players: PlayerSummary[] = seated.map((pid, i) => {
     const p = playersById.get(pid)
     const faction = p?.faction
     const buildingLevels: BuildingLevels = {}

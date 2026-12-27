@@ -19,6 +19,12 @@ describe('namePlayers', () => {
     )
   })
 
+  it('names the Overmind nobody plays', () => {
+    expect(namePlayers('unplayed_overmind destroyed the base')).toBe(
+      'The Overmind destroyed the base',
+    )
+  })
+
   it('does not take player1 for player10', () => {
     usePlayerNamesStore.setState({ names: { player1: 'Ada' } })
     expect(namePlayers('player10 passed')).toBe('Player 10 passed')
