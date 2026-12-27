@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useGameStore } from '../../state/gameStore'
 import { useConsoleStore } from '../../console/consoleStore'
 import { managerUrl } from '../../platform/runtimeConfig'
+import { useReplayMode } from '../../state/replayMode'
 import { useMotionPref } from '../../state/motionPref'
 import type { Phase } from '../../engine/types'
 import { VersionBadge } from '../common/VersionBadge'
@@ -103,6 +104,7 @@ export function TopBar() {
   const specialRules = useGameStore((s) => s.specialRules)
   const lastRound = useGameStore((s) => s.scenario?.rounds)
   const animations = useMotionPref((s) => s.on)
+  const replay = useReplayMode((s) => s.on)
   const setAnimations = useMotionPref((s) => s.setOn)
 
   const specialLabel = phase === 'SETUP' ? 'Setup' : phase === 'GAME_OVER' ? 'Game Over' : null
@@ -192,14 +194,16 @@ export function TopBar() {
             >
               Open Manager
             </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="hud-topbar__menu-popover-item"
-              onClick={openConsole}
-            >
-              Open Console
-            </button>
+            {!replay && (
+              <button
+                type="button"
+                role="menuitem"
+                className="hud-topbar__menu-popover-item"
+                onClick={openConsole}
+              >
+                Open Console
+              </button>
+            )}
             <button
               type="button"
               role="menuitemcheckbox"
@@ -213,15 +217,17 @@ export function TopBar() {
              * Deliberately `disabled` — there is no forfeit command to send yet, and a live
              * button that silently does nothing reads as broken.
              */}
-            <button
-              type="button"
-              role="menuitem"
-              className="hud-topbar__menu-popover-item"
-              disabled
-              title="Not implemented yet"
-            >
-              Forfeit Game
-            </button>
+            {!replay && (
+              <button
+                type="button"
+                role="menuitem"
+                className="hud-topbar__menu-popover-item"
+                disabled
+                title="Not implemented yet"
+              >
+                Forfeit Game
+              </button>
+            )}
             {specialRules.length > 0 && (
               <dl className="hud-topbar__rules" aria-label="Special rules of this game">
                 {specialRules.map((rule) => (

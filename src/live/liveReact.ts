@@ -996,6 +996,19 @@ export function useBattleAreaMarker(uiPlanetId: string, areaIndex: number): bool
 
 // ── Combat: the lifecycle and the drag-source gate ──
 
+/**
+ * The splash fix's memory. A unit killed by splash while standing unassigned is named by no
+ * skirmish row, so the only way to know it was ever there is to have seen it — `projectBattle`
+ * stays pure and {@link useCombatLifecycle}, which already runs exactly once per accepted frame,
+ * holds the memory.
+ */
+let battleUnits: BattleUnitCarryOver | null = null
+
+/** A replay jumped: what was seen of a battle until now may still lie ahead. */
+export function forgetBattleUnits(): void {
+  battleUnits = null
+}
+
 /** **The hook that makes the combat viewport live**. */
 export function useCombatLifecycle(): boolean {
   const live = useIsLiveMode()
@@ -1006,13 +1019,7 @@ export function useCombatLifecycle(): boolean {
   // `BattleFrame` arrives.
   const [concluded, setConcluded] = useState(false)
 
-  /**
-   * The splash fix's memory. A unit killed by splash while standing unassigned is named by no
-   * skirmish row, so the only way to know it was ever there is to have seen it — `projectBattle`
-   * stays pure and this hook, which already runs exactly once per accepted frame, holds the
-   * memory.
-   */
-  const battleUnitsRef = useRef<BattleUnitCarryOver | null>(null)
+  useEffect(() => forgetBattleUnits, [])
 
   useEffect(() => {
     // `wireView.state?.flow` guards `projectBattle` -> `topFrame`, which indexes straight into
@@ -1020,15 +1027,13 @@ export function useCombatLifecycle(): boolean {
     // real projected view always carries it; an incomplete one must read as "no battle" (and
     // therefore never open/latch), never throw inside an effect.
     const projection =
-      live && wireView?.state?.flow
-        ? projectBattle(wireView, catalog, battleUnitsRef.current)
-        : null
+      live && wireView?.state?.flow ? projectBattle(wireView, catalog, battleUnits) : null
     if (!projection || projection.state.step !== 'RESOLVE_RETREATS') clearRetreatDraft()
     if (projection) {
       // Remembered BEFORE the store write, and taken from the projection's own output so the next
-      // frame inherits this frame's wrecks along with its living units — see the ref's own comment.
-      const known = battleUnitsRef.current?.battleKey === projection.battleKey
-      battleUnitsRef.current = { battleKey: projection.battleKey, units: projection.state.units }
+      // frame inherits this frame's wrecks along with its living units — see `battleUnits`.
+      const known = battleUnits?.battleKey === projection.battleKey
+      battleUnits = { battleKey: projection.battleKey, units: projection.state.units }
       noteCombatReseed()
       setConcluded(false) // a real frame landing always clears any previous latch
       // `open` is forced here, not projected: a frame says a battle exists, and the viewport
@@ -1047,7 +1052,7 @@ export function useCombatLifecycle(): boolean {
     }
     // No `BattleFrame` on the wire right now. If the viewport was never open, there is genuinely
     // nothing to do (the ordinary steady state).
-    battleUnitsRef.current = null
+    battleUnits = null
     if (live && useCombatStore.getState().open) {
       // Latching "the store exactly as its last reseed wrote it" is right, and it was also the
       // defect: when the FINAL skirmish resolves, the destruction and the battle's conclusion

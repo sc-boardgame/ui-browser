@@ -11,6 +11,7 @@ import { Modal } from '../common/Modal'
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
+import { useReplayMode } from '../../state/replayMode'
 import { usePlacementStore } from '../../state/placementStore'
 import { PLACEMENT_DRAG_MODAL_CLASS } from './placementModalClass'
 import { factionColorFromHeroArt, leaderSlugFromHeroArt, RACE_BY_SLUG } from '../../state/factions'
@@ -45,6 +46,8 @@ export function BuildOverlay() {
   const dragClass = placementDragging ? PLACEMENT_DRAG_MODAL_CLASS : undefined
 
   const page = useOverlayPage()
+  // A replay shows the Inventory when asked to, and never the shopping.
+  const replay = useReplayMode((s) => s.on)
   const prevPageRef = useRef(page)
 
   // The two modals now want DIFFERENT shapes of the same roster, so it is resolved twice rather
@@ -85,8 +88,8 @@ export function BuildOverlay() {
     // false and nothing re-fires.
     const action = buildOverlayLifecycleAction(prev, page, changed)
     if (action === 'close') closeOverlay()
-    if (action === 'open') openOverlay()
-  }, [page, closeOverlay, openOverlay])
+    if (action === 'open' && !replay) openOverlay()
+  }, [page, replay, closeOverlay, openOverlay])
 
   // A player who selects Technological Advance/Breakthrough in the event-card tray needs THIS
   // overlay opened, but the button that asks (`live/hud/EventCardOptionsRow.tsx`) may never
@@ -134,7 +137,7 @@ export function BuildOverlay() {
         />
       </Modal>
 
-      {!isStrategy && (
+      {!isStrategy && !replay && (
         <Modal
           open
           onClose={closeOverlay}
