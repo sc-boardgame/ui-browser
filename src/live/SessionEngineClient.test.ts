@@ -26,6 +26,8 @@ function makeSession(): GameSession {
     getView: () => Promise.resolve({ seq: ++seq, view: sampleWireView() }),
     getLegalCommands: () => Promise.resolve([]),
     postCommand: () => Promise.resolve([]),
+    getChat: () => Promise.resolve([]),
+    postChat: () => Promise.reject(new Error('not needed')),
     withSeatToken: () => client,
   }
   return new GameSession({

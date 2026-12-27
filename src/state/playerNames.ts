@@ -11,13 +11,19 @@ export type PlayerNames = Readonly<Record<string, string>>
 
 export const usePlayerNamesStore = create<{ names: PlayerNames }>(() => ({ names: {} }))
 
+/** The Zerg of the scenario Trump Card: a player without a seat (`UNPLAYED_OVERMIND` in the console). */
+export const UNPLAYED_OVERMIND = 'unplayed_overmind'
+
 /** The player's name, "Player 2" for a seat nobody has claimed, or the id of a hand-made game. */
 export function playerNameFrom(names: PlayerNames, id: string): string {
+  if (id === UNPLAYED_OVERMIND) return 'The Overmind'
   return names[id] ?? id.replace(/^player(\d+)$/, 'Player $1')
 }
 
 /** Puts names where a line from the console says "player2". */
 export function namePlayers(text: string): string {
   const { names } = usePlayerNamesStore.getState()
-  return text.replace(/\bplayer\d+\b/gi, (id) => playerNameFrom(names, id.toLowerCase()))
+  return text.replace(/\b(player\d+|unplayed_overmind)\b/gi, (id) =>
+    playerNameFrom(names, id.toLowerCase()),
+  )
 }
