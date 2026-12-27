@@ -16,6 +16,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createPortal } from 'react-dom'
 import type { ResourceType } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
+import { useReplayMode } from '../../state/replayMode'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { useBuildStore } from '../build/buildStore'
 import { CARD_ASPECT } from '../common/cardGeometry'
@@ -520,7 +521,8 @@ export function ResourceModal() {
   // existing mock-mode test keeps passing unmodified.
   const live = useIsLiveMode()
   const buildOpen = useBuildStore((s) => s.open)
-  const mode = resourceModalMode(live, buildOpen)
+  const replay = useReplayMode((s) => s.on)
+  const mode = resourceModalMode(live, buildOpen && !replay)
   const dndDisabled = mode === 'readonly'
 
   // One registry per open modal instance (stable across re-renders).

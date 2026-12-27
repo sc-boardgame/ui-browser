@@ -8,7 +8,9 @@ import { combatHandStrip } from './combatHandStrip'
 import type { CombatSide } from './combatTypes'
 import { CombatBoard } from './CombatBoard'
 import { CombatCardPreview } from './CombatCardPreview'
+import { useReplayMode } from '../../state/replayMode'
 import { CombatCommands } from './CombatCommands'
+import { CombatReplayLine } from './CombatReplayLine'
 import { CombatHands } from './CombatHands'
 import { CombatHeader } from './CombatHeader'
 import { CombatPanRail } from './CombatPanRail'
@@ -29,6 +31,7 @@ export interface CombatChromeProps {
 export function CombatChrome({ panLimit, concluded }: CombatChromeProps) {
   const field = useRef<HTMLDivElement | null>(null)
   useCombatStage(field)
+  const replay = useReplayMode((s) => s.on)
   const { width, height } = useWindowSize()
   const cards = useCombatStore((s) => s.hands.viewer.length)
   const handReserve = isPhoneSizedViewport(width, height)
@@ -57,7 +60,7 @@ export function CombatChrome({ panLimit, concluded }: CombatChromeProps) {
         className="hud-combat__hands"
         style={{ '--combat-hand-w': handReserve } as CSSProperties}
       >
-        <CombatCommands concluded={concluded} />
+        {replay ? <CombatReplayLine /> : <CombatCommands concluded={concluded} />}
         <CombatHands />
       </div>
       <CombatCardPreview />

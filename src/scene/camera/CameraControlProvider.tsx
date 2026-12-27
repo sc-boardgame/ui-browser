@@ -13,6 +13,7 @@ import { createCameraController } from './cameraController'
 import { computeMapBounds, boundsCenter } from '../lib/mapBounds'
 import { MAP_BOUNDS_MARGIN } from '../sceneConstants'
 import type { Ground } from '../lib/ground'
+import { useReplayMode } from '../../state/replayMode'
 import { setLiveCameraController } from '../../live/cameraRegistry'
 
 export function CameraControlProvider({
@@ -38,12 +39,13 @@ export function CameraControlProvider({
 
   // Refresh bounds if planet positions arrive/change after the controller was created.
   // Re-center only the first time real data lands (so a later data tweak won't yank the view).
+  // A replay starts on an empty map, so there every planet that is placed re-centers it.
   const key = planetPositions.map((p) => `${p.x},${p.z}`).join('|')
   useEffect(() => {
     const ctrl = ref.current!
     const bounds = computeMapBounds(planetPositions, MAP_BOUNDS_MARGIN)
     ctrl.setBounds(bounds)
-    if (!seeded.current && planetPositions.length > 0) {
+    if ((!seeded.current || useReplayMode.getState().on) && planetPositions.length > 0) {
       const c = boundsCenter(bounds)
       ctrl.target.set(c.x, 0, c.z)
       seeded.current = true

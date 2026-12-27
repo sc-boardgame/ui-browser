@@ -34,6 +34,17 @@
   border-color: var(--act);
 }
 
+.combat-commands__replay-line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 440px;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-14);
+  line-height: 1.35;
+}
+
 .combat-commands__text {
   min-width: 0;
 }

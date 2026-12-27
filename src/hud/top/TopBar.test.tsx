@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TopBar } from './TopBar'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useConsoleStore } from '../../console/consoleStore'
+import { useReplayMode } from '../../state/replayMode'
 import { useMotionPref } from '../../state/motionPref'
 import { useGameStore } from '../../state/gameStore'
 import { DEFAULT_MANAGER_URL, RUNTIME_CONFIG_GLOBAL } from '../../platform/runtimeConfig'
@@ -403,5 +404,16 @@ describe('<TopBar> — the animations switch', () => {
     expect(item().textContent).toContain('Off')
     act(() => item().click())
     expect(useMotionPref.getState().on).toBe(true)
+  })
+})
+
+describe('in a replay', () => {
+  afterEach(() => useReplayMode.setState({ on: false }))
+
+  it('offers neither the console nor a forfeit', () => {
+    act(() => useReplayMode.setState({ on: true }))
+    act(() => menuButton().click())
+    const items = [...document.querySelectorAll('.hud-topbar__menu-popover-item')]
+    expect(items.map((i) => i.textContent)).toEqual(['Open Manager', 'Animations On'])
   })
 })
