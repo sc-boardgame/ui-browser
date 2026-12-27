@@ -39,6 +39,8 @@ const TIMING: Record<'arrive' | 'move' | 'leave', Timing> = {
   move: { duration: 760, gap: 520 },
   leave: { duration: 560, gap: 380 },
 }
+/** From the player's card onto the map: further than most moves, and easier to miss. */
+const DEPLOY: Timing = { duration: 950, gap: 520 }
 const ORDER_LEAVE: Timing = { duration: 1300, gap: 640 }
 const SHIFT_MS = 260
 /** Between the pieces of one beat. */
@@ -126,6 +128,10 @@ function rankOf(type: BeatType, piece: Piece, log: RankedEvents): number {
   return sort && piece.wireId ? log.idRank(piece.wireId, sort) : UNRANKED
 }
 
+/** What a player brings onto the board from their own supply. */
+export const isDeployed = (kind: PieceKind): boolean =>
+  kind === 'unit' || kind === 'base' || kind === 'transport'
+
 interface Change extends BeatPiece {
   type: BeatType
   rank: number
@@ -179,7 +185,9 @@ export function planBeats(
     group = change.group
     const { kind, ownerId, planetId } = change.piece
     const leavingOrder = kind === 'order' && change.type === 'leave'
-    const timing = leavingOrder ? ORDER_LEAVE : TIMING[change.type as keyof typeof TIMING]
+    const deployed = change.type === 'arrive' && isDeployed(kind)
+    const usual = deployed ? DEPLOY : TIMING[change.type as keyof typeof TIMING]
+    const timing = leavingOrder ? ORDER_LEAVE : usual
     const reveal = leavingOrder && planetId ? log.revealed.get(planetId) : undefined
     beats.push({
       type: change.type,

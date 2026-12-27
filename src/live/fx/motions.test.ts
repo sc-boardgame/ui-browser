@@ -36,13 +36,20 @@ describe('poseAt', () => {
     expect(poseAt(m, target, 1250).x).toBeGreaterThan(2)
   })
 
-  it.each(['fly', 'slide', 'settle', 'drop', 'stamp', 'rise'] as const)(
+  it.each(['fly', 'deploy', 'slide', 'settle', 'drop', 'stamp', 'rise'] as const)(
     'ends a %s exactly at the real place',
     (style) => {
       const pose = poseAt(motion(style, { x: 2, z: 0 }), target, 1500)
       expect(pose).toEqual({ x: null, z: null, y: 0, scale: 1, done: true })
     },
   )
+
+  it('brings a built piece from the card, unseen until it starts and at its own size in the end', () => {
+    const m = motion('deploy', { x: 2, z: 0 })
+    expect(poseAt(m, target, 999).scale).toBe(0)
+    expect(poseAt(m, target, 1001).scale).toBeGreaterThan(2)
+    expect(poseAt(m, target, 1499).scale).toBeCloseTo(1, 1)
+  })
 
   it('is on the board at the moment the landing ring starts', () => {
     const at = 1000 + 500 * landsAt('drop')

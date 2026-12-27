@@ -91,6 +91,18 @@ export function setActing(cue: Omit<ActingCue, 'id'>): void {
 /** The arrow to a move off the screen: drawn by the HUD, placed by the map's camera. */
 export const moveArrow: { el: HTMLElement | null } = { el: null }
 
+/** The player cards on screen, and how the map's camera finds the ground under a point of it. */
+export const playerCards = new Map<string, HTMLElement>()
+export const mapGround: { at: ((x: number, y: number) => { x: number; z: number } | null) | null } =
+  { at: null }
+
+/** The spot on the ground under a player's card, where what they build sets off. */
+export function groundUnderCard(ownerId: string): { x: number; z: number } | null {
+  const box = playerCards.get(ownerId)?.getBoundingClientRect()
+  if (!box || box.width === 0) return null
+  return mapGround.at?.(box.left + box.width * 0.75, box.top + box.height / 2) ?? null
+}
+
 export function clearEffects(): void {
   clearTimeout(sweep)
   clearTimeout(actingEnds)

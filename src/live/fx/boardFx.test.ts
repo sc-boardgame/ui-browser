@@ -5,7 +5,7 @@ import { useCombatStore } from '../../state/combatStore'
 import { useMotionPref } from '../../state/motionPref'
 import type { ProjectionIndex } from '../projection/projectView'
 import { holdDroppedPiece, hurryBoardFx, noteBoard, noteOwnDrop, resetBoardFx } from './boardFx'
-import { useFxStore } from './fxStore'
+import { mapGround, playerCards, useFxStore } from './fxStore'
 import { forgetSpot, motionOf, recordSpot, spotOf } from './motions'
 
 const HERO_ART = '/assets/heroes/jimraynor.png'
@@ -49,6 +49,8 @@ beforeEach(() => {
 
 afterEach(() => {
   resetBoardFx()
+  playerCards.clear()
+  mapGround.at = null
   for (const id of [token('player1', 0), token('player2', 0), 'base-char-a0']) {
     const spot = spotOf(id)
     if (spot) forgetSpot(id, spot)
@@ -69,6 +71,20 @@ describe('noteBoard', () => {
     expect(motionOf(token('player2', 0))?.style).toBe('drop')
     expect(kinds()).toEqual(['ring'])
     expect(useFxStore.getState().acting?.ownerId).toBe('player2')
+  })
+
+  it("flies a new unit in from its owner's card, when the card is on screen", () => {
+    const card = document.createElement('div')
+    card.getBoundingClientRect = () => new DOMRect(0, 100, 200, 80)
+    playerCards.set('player2', card)
+    mapGround.at = (x, y) => ({ x, z: y })
+    noteBoard(board())
+    noteBoard(board(['player2', 0, 0]))
+    expect(motionOf(token('player2', 0))).toMatchObject({
+      style: 'deploy',
+      from: { x: 150, z: 140 },
+    })
+    expect(kinds()).toEqual(['ring', 'trail'])
   })
 
   it('flies a unit that moved, with one trail', () => {

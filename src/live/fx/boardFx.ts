@@ -12,6 +12,7 @@ import { boardPieces, type Piece } from './boardPieces'
 import {
   addEffects,
   clearEffects,
+  groundUnderCard,
   hurryEffects,
   setActing,
   type Anchor,
@@ -27,7 +28,7 @@ import {
   type MotionStyle,
   type Spot,
 } from './motions'
-import { planBeats, STAGGER_MS, type Beat } from './planBeats'
+import { isDeployed, planBeats, STAGGER_MS, type Beat } from './planBeats'
 
 const NEUTRAL = '#eef2f6'
 const LOSS = '#ff7a66'
@@ -222,6 +223,19 @@ function playBeat(
       duration: RING_MS,
     })
 
+    // One trail for the whole group.
+    const trailFrom = ({ x, z }: { x: number; z: number }): void => {
+      if (i > 0) return
+      effects.push({
+        kind: 'trail',
+        from: { x, z },
+        to: { token: piece.tokenId },
+        color,
+        start: at,
+        duration: duration + TRAIL_LINGER_MS,
+      })
+    }
+
     if (beat.type === 'leave') {
       if (!from) return
       if (piece.kind === 'order') {
@@ -252,23 +266,20 @@ function playBeat(
       }
       setMotion(piece.tokenId, { style: 'fly', from, start: at, duration })
       effects.push(landing('fly', duration))
-      // One trail for the whole group.
-      if (i === 0) {
-        effects.push({
-          kind: 'trail',
-          from,
-          to: { token: piece.tokenId },
-          color,
-          start: at,
-          duration: duration + TRAIL_LINGER_MS,
-        })
-      }
+      trailFrom(from)
       return
     }
     const drop = own ? takeOwnDrop(piece.place) : null
     if (drop) {
       setMotion(piece.tokenId, { style: 'settle', from: drop, start: at, duration: 220 })
       effects.push(landing('settle', 220))
+      return
+    }
+    const card = isDeployed(piece.kind) && piece.ownerId ? groundUnderCard(piece.ownerId) : null
+    if (card) {
+      setMotion(piece.tokenId, { style: 'deploy', from: card, start: at, duration })
+      effects.push(landing('deploy', duration, 1.4))
+      trailFrom(card)
       return
     }
     const style = ARRIVAL_STYLE[piece.kind] ?? 'drop'

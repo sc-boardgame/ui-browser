@@ -9,6 +9,7 @@
  * number on it is a PUBLIC wire fact, so an opponent's card is not a reduced version of your own
  * — it is the same card.
  */
+import { useLayoutEffect, useRef } from 'react'
 import { useGameStore } from '../../state/gameStore'
 import { factionColorFromHeroArt } from '../../state/factions'
 import { leaderInitials } from '../common/initials'
@@ -24,7 +25,7 @@ import {
 } from './playerCardArt'
 import { ordersLeft } from '../../live/turnLine'
 import { useBuildStore } from '../build/buildStore'
-import { useFxStore } from '../../live/fx/fxStore'
+import { playerCards, useFxStore } from '../../live/fx/fxStore'
 import { usePlayerCardStore } from '../../state/playerCardStore'
 import { ValueDelta, ValuePop } from '../common/ValueChange'
 import { statText } from '../common/statText'
@@ -134,6 +135,20 @@ function statusLine(player: PlayerSummary, isLocal: boolean, showOrders: boolean
   return orders ?? (player.leader === player.name ? '' : player.leader)
 }
 
+/** Tells the map where this player's card is, so that what they build can fly out from it. */
+function usePlayerCardPlace(playerId: string, shown: boolean) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!shown || !el) return
+    playerCards.set(playerId, el)
+    return () => {
+      if (playerCards.get(playerId) === el) playerCards.delete(playerId)
+    }
+  }, [playerId, shown])
+  return ref
+}
+
 export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
   const catalog = useGameStore((s) => s.catalog)
   const phase = useGameStore((s) => s.phase)
@@ -164,6 +179,7 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
   const enlargedId = usePlayerCardStore((s) => s.enlargedPlayerId)
   const toggleLargeCard = usePlayerCardStore((s) => s.toggleLargeCard)
 
+  const place = usePlayerCardPlace(player.id, !isLarge)
   const acting = useFxStore((s) => s.acting?.ownerId === player.id)
 
   const press = isLarge
@@ -192,6 +208,7 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
 
   return (
     <div
+      ref={place}
       className={`player-card player-card--${variant}${player.isActive ? ' player-card--active' : ''}${
         acting ? ' player-card--acting' : ''
       }${press ? ' player-card--pressable' : ''}`}

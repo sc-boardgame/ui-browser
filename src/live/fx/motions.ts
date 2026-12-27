@@ -15,13 +15,14 @@ export interface Spot {
 
 /**
  * - `fly`: an arc from one place to another, for moves.
+ * - `deploy`: the same arc from its owner's player card, unseen until it starts.
  * - `slide`: along the board, for pieces that only make room or go back.
  * - `settle`: down from the hand that dropped it.
  * - `drop`: falls onto the board, for new pieces.
  * - `stamp`: pressed onto the board, for markers.
  * - `rise`: grows out of the board, for planets.
  */
-export type MotionStyle = 'fly' | 'slide' | 'settle' | 'drop' | 'stamp' | 'rise'
+export type MotionStyle = 'fly' | 'deploy' | 'slide' | 'settle' | 'drop' | 'stamp' | 'rise'
 
 export interface Motion {
   style: MotionStyle
@@ -113,6 +114,8 @@ const easeOutBack = (t: number): number => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1
 const DROP_HEIGHT = 2.2
 const DROP_BOUNCE = 0.22
 const DROP_LANDS_AT = 0.68
+/** Large when it leaves the card, so that you see what was built. */
+const DEPLOY_SCALE = 2.6
 const SETTLE_HEIGHT = 1.2
 const STAMP_HEIGHT = 1.4
 
@@ -133,21 +136,23 @@ export function poseAt(motion: Motion, target: { x: number; z: number }, at: num
     if (waiting) return { x: null, z: null, y: 0, scale: 0, done: false }
     return { x: null, z: null, ...arrival(style, t), done: false }
   }
+  const deploy = style === 'deploy'
   if (waiting) {
     const y = style === 'settle' ? SETTLE_HEIGHT : 0
-    return { x: from.x, z: from.z, y, scale: 1, done: false }
+    return { x: from.x, z: from.z, y, scale: deploy ? 0 : 1, done: false }
   }
-  const eased = style === 'fly' ? easeInOut(t) : easeOut(t)
+  const flies = deploy || style === 'fly'
+  const eased = flies ? easeInOut(t) : easeOut(t)
   const x = lerp(from.x, target.x, eased)
   const z = lerp(from.z, target.z, eased)
   let y = 0
-  if (style === 'fly') {
+  if (flies) {
     const height = arcHeight(Math.hypot(target.x - from.x, target.z - from.z))
     y = height * 4 * eased * (1 - eased)
   } else if (style === 'settle') {
     y = SETTLE_HEIGHT * (1 - t * t)
   }
-  return { x, z, y, scale: 1, done: false }
+  return { x, z, y, scale: deploy ? lerp(DEPLOY_SCALE, 1, eased) : 1, done: false }
 }
 
 function arrival(style: MotionStyle, t: number): { y: number; scale: number } {

@@ -8,6 +8,7 @@ import { motionOn } from '../../state/motionPref'
 import { leaderSlugFromHeroArt, RACE_BY_SLUG, heroTokenArtFromHeroArt } from '../../state/factions'
 import { PLANET_DISC_RADIUS } from '../constants'
 import { TOKEN_Y } from '../sceneConstants'
+import { GroundFinder } from './GroundFinder'
 import { MoveArrowTracker } from './MoveArrowTracker'
 import { BaseMarker } from '../map/tokens/BaseMarker'
 import { OrderGhost } from '../map/tokens/OrderSlots'
@@ -245,6 +246,7 @@ export function EffectsLayer() {
   const effects = useFxStore((s) => s.effects)
   return (
     <group name="effects">
+      <GroundFinder />
       <MoveArrowTracker />
       {effects.map((effect) => (
         <Suspense key={effect.id} fallback={null}>
