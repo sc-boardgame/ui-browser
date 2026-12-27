@@ -21,6 +21,9 @@ import {
   usePendingOrderReveal,
 } from '../../../live/liveReact'
 import { effectiveOrderKind } from '../../../live/projection/orderRevealSignal'
+import type { Effect } from '../../../live/fx/fxStore'
+import { motionOn } from '../../../state/motionPref'
+import { TokenMotion } from '../../fx/TokenMotion'
 import { TOKEN_Y, ORDER_MARKER_STACK_DY } from '../../sceneConstants'
 import { worldModelUrl } from '../../constants'
 import { useWorldModel } from '../useWorldModel'
@@ -40,6 +43,8 @@ const HEXAGON_OBJ = '/assets/models/hexagon.obj'
 
 /** Reveal-flip duration (seconds). ~0.4s reads as a deliberate physical flip without feeling slow. */
 const ORDER_FLIP_DURATION = 0.42
+/** How far the token is lifted while it turns, so that its edge clears the pile. */
+const ORDER_FLIP_LIFT = 0.55
 
 /** Smoothstep ease-in-out on the normalized flip progress `t ∈ [0, 1]`. */
 function easeInOut(t: number): number {
@@ -53,6 +58,19 @@ type FlipState = {
   elapsed: number
   /** Whether the back→icon texture swap has already fired (at the ~90° edge-on midpoint). */
   swapped: boolean
+}
+
+const preparedTextures = new WeakSet<THREE.Texture>()
+
+/** Correct colour space and size cap. Once per texture: they are shared, and each pass uploads. */
+function prepareOrderTexture(texture: THREE.Texture): THREE.Texture {
+  if (preparedTextures.has(texture)) return texture
+  preparedTextures.add(texture)
+  const t = capTextureSize(texture)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 4
+  t.needsUpdate = true
+  return t
 }
 
 /** First mesh geometry of the loaded OBJ, cached per url (shared across every planet; lives
@@ -72,6 +90,39 @@ function useHexagonGeometry(): THREE.BufferGeometry {
     hexGeoCache.set(HEXAGON_OBJ, result)
     return result
   }, [obj])
+}
+
+type OrderTextures = Record<(typeof ORDER_MARKER_KINDS)[number], THREE.Texture>
+
+/**
+ * The order faces of every leader in the game. All at once, because a stack that needed another
+ * leader's later would vanish while they load. The scans are 2048² each and shared, never copied.
+ */
+function useOrderTextures(): ReadonlyMap<OrderMarkerLeader, OrderTextures> {
+  const players = useGameStore((s) => s.players)
+  const slugs = players.map((p) => orderMarkerLeaderSlug(p.heroArt))
+  const leaderKey = [...new Set(slugs)].join(' ') || DEFAULT_ORDER_MARKER_LEADER
+  const leaders = useMemo(() => leaderKey.split(' ') as OrderMarkerLeader[], [leaderKey])
+  const urls = useMemo(
+    () => leaders.flatMap((leader) => ORDER_MARKER_KINDS.map((k) => orderMarkerArt(leader, k))),
+    [leaders],
+  )
+  const textures = useLoader(THREE.TextureLoader, urls)
+  return useMemo(
+    () =>
+      new Map(
+        leaders.map((leader, li) => [
+          leader,
+          Object.fromEntries(
+            ORDER_MARKER_KINDS.map((k, ki) => [
+              k,
+              prepareOrderTexture(textures[li * ORDER_MARKER_KINDS.length + ki]!),
+            ]),
+          ) as OrderTextures,
+        ]),
+      ),
+    [leaders, textures],
+  )
 }
 
 export function OrderMarkerStack({
@@ -110,42 +161,7 @@ export function OrderMarkerStack({
     return map
   }, [slots, players])
 
-  // Load every DISTINCT leader's texture set this stack actually references (never empty in
-  // practice — Planet.tsx only mounts this when slots.length > 0 — the default-leader fallback
-  // guards useLoader against an empty url list regardless).
-  const leaders = useMemo(() => {
-    const distinct = Array.from(new Set(leaderByOwner.values())).sort()
-    return distinct.length > 0 ? distinct : [DEFAULT_ORDER_MARKER_LEADER]
-  }, [leaderByOwner])
-  const urls = useMemo(
-    () => leaders.flatMap((leader) => ORDER_MARKER_KINDS.map((k) => orderMarkerArt(leader, k))),
-    [leaders],
-  )
-  // Fixed-per-leader-set, shared textures (cached by useLoader; StrictMode-safe). Correct color
-  // space set once.
-  //
-  // ⚠ These are the LARGEST textures on the always-alive map canvas: the order-marker scans are
-  // 2048² each, i.e. ~16.8 MB apiece on the GPU, and a four-player game loads three per leader —
-  // ~200 MB before a single planet is drawn.
-  const textures = useLoader(THREE.TextureLoader, urls)
-  const texByLeaderKind = useMemo(() => {
-    const map = new Map<
-      OrderMarkerLeader,
-      Record<(typeof ORDER_MARKER_KINDS)[number], THREE.Texture>
-    >()
-    leaders.forEach((leader, li) => {
-      const kindMap = {} as Record<(typeof ORDER_MARKER_KINDS)[number], THREE.Texture>
-      ORDER_MARKER_KINDS.forEach((k, ki) => {
-        const t = capTextureSize(textures[li * ORDER_MARKER_KINDS.length + ki])
-        t.colorSpace = THREE.SRGBColorSpace
-        t.anisotropy = 4
-        t.needsUpdate = true
-        kindMap[k] = t
-      })
-      map.set(leader, kindMap)
-    })
-    return map
-  }, [leaders, textures])
+  const texByLeaderKind = useOrderTextures()
 
   const { uvTransform } = useWorldModel(modelUrl ?? worldModelUrl(directions))
   const placement = useMemo(
@@ -169,31 +185,36 @@ export function OrderMarkerStack({
         )
         const kinds = texByLeaderKind.get(leader)
         return (
-          <OrderMarker
+          <TokenMotion
             key={slot.id}
-            geo={geo}
-            leader={leader}
-            kind={kind}
-            revealedTex={kinds?.[kind]}
-            backTex={kinds?.unknown}
-            scale={placement.scale}
-            y={orderStackY(i, TOKEN_Y, ORDER_MARKER_STACK_DY)}
-            isTopClickable={isTopClickable}
-            onClick={
-              isTopClickable
-                ? (e: ThreeEvent<PointerEvent>) => {
-                    if (
-                      handleOrderStackClick(planetId, {
-                        x: e.nativeEvent.clientX,
-                        y: e.nativeEvent.clientY,
-                      })
-                    ) {
-                      e.stopPropagation()
+            id={slot.id}
+            drawnScale={placement.scale}
+            position={[0, orderStackY(i, TOKEN_Y, ORDER_MARKER_STACK_DY), 0]}
+          >
+            <OrderMarker
+              geo={geo}
+              leader={leader}
+              kind={kind}
+              revealedTex={kinds?.[kind]}
+              backTex={kinds?.unknown}
+              scale={placement.scale}
+              isTopClickable={isTopClickable}
+              onClick={
+                isTopClickable
+                  ? (e: ThreeEvent<PointerEvent>) => {
+                      if (
+                        handleOrderStackClick(planetId, {
+                          x: e.nativeEvent.clientX,
+                          y: e.nativeEvent.clientY,
+                        })
+                      ) {
+                        e.stopPropagation()
+                      }
                     }
-                  }
-                : undefined
-            }
-          />
+                  : undefined
+              }
+            />
+          </TokenMotion>
         )
       })}
     </group>
@@ -213,7 +234,6 @@ function OrderMarker({
   revealedTex,
   backTex,
   scale,
-  y,
   isTopClickable,
   onClick,
 }: {
@@ -223,7 +243,6 @@ function OrderMarker({
   revealedTex: THREE.Texture | undefined
   backTex: THREE.Texture | undefined
   scale: number
-  y: number
   isTopClickable: boolean
   onClick: ((e: ThreeEvent<PointerEvent>) => void) | undefined
 }) {
@@ -250,7 +269,7 @@ function OrderMarker({
   // kind, held in a ref). Arming here — during render, mutating only refs — is the derived-from-
   // props ref pattern; a StrictMode double-invoke just re-arms to the same start state, harmlessly.
   if (prevKindRef.current === 'unknown' && kind !== 'unknown') {
-    flipRef.current = { active: true, elapsed: 0, swapped: false }
+    flipRef.current = { active: motionOn(), elapsed: 0, swapped: false }
   }
   prevKindRef.current = kind
 
@@ -263,6 +282,7 @@ function OrderMarker({
       flip.elapsed += delta
       const t = Math.min(1, flip.elapsed / ORDER_FLIP_DURATION)
       mesh.quaternion.slerpQuaternions(faceDownQuat, restQuat, easeInOut(t))
+      mesh.position.y = ORDER_FLIP_LIFT * 4 * t * (1 - t)
       // Show the back until the ~90° edge-on midpoint, then swap to the icon so the change is hidden.
       if (!flip.swapped) {
         if (t >= 0.5) {
@@ -279,6 +299,7 @@ function OrderMarker({
       if (t >= 1) {
         flip.active = false
         mesh.quaternion.copy(restQuat)
+        mesh.position.y = 0
       }
     } else {
       // Static: hold the rest pose + rest texture for the current kind (drives the first frame too,
@@ -300,7 +321,6 @@ function OrderMarker({
     <mesh
       ref={meshRef}
       geometry={geo}
-      position={[0, y, 0]}
       scale={scale}
       // Stop the pointer-down from arming the planet's focus-click (Planet.tsx reads pointerdown→up
       // travel), so revealing an order doesn't also refocus the camera.
@@ -324,3 +344,67 @@ function OrderMarker({
     </mesh>
   )
 }
+
+const GHOST_LIFT = 1.1
+/** Shares of the ghost's life: it turns, stays readable, then rises and shrinks away. */
+const GHOST_TURNED_AT = 0.32
+const GHOST_LEAVES_AT = 0.72
+
+/** An order token that has done its work: it shows what it was and leaves the board. Also covers the
+ *  orders another player reveals and finishes before this client has drawn them face up. */
+export function OrderGhost({
+  effect,
+  progress,
+}: {
+  effect: Extract<Effect, { kind: 'order' }>
+  progress: () => number | null
+}) {
+  const { at, piece, orderKind } = effect
+  const geo = useHexagonGeometry()
+  const leader = orderMarkerLeaderSlug(piece.heroArt)
+  const textures = useOrderTextures().get(leader)
+  const backTex = textures?.unknown
+  const faceTex = textures?.[orderKind]
+  const poses = useMemo(
+    () =>
+      [piece.orderKind ?? 'unknown', orderKind].map((kind) =>
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(...orderMarkerPose(leader, kind))),
+      ) as [THREE.Quaternion, THREE.Quaternion],
+    [leader, piece.orderKind, orderKind],
+  )
+  const turns = (piece.orderKind ?? 'unknown') !== orderKind
+  const groupRef = useRef<THREE.Group>(null)
+  const meshRef = useRef<THREE.Mesh>(null)
+  const matRef = useRef<THREE.MeshStandardMaterial>(null)
+
+  useFrame(() => {
+    const group = groupRef.current
+    const mesh = meshRef.current
+    const mat = matRef.current
+    if (!group || !mesh || !mat) return
+    const t = progress() ?? 0
+    const turn = turns ? Math.min(1, t / GHOST_TURNED_AT) : 1
+    mesh.quaternion.slerpQuaternions(poses[0], poses[1], easeInOut(turn))
+    const map = turn >= 0.5 ? faceTex : backTex
+    if (map && mat.map !== map) {
+      mat.map = map
+      mat.needsUpdate = true
+    }
+    const leave = Math.max(0, (t - GHOST_LEAVES_AT) / (1 - GHOST_LEAVES_AT))
+    group.position.y =
+      TOKEN_Y + ORDER_MARKER_STACK_DY + ORDER_FLIP_LIFT * easeInOut(turn) + GHOST_LIFT * leave ** 2
+    // A little larger while it can be read.
+    group.scale.setScalar(Math.max(0.001, (1 + 0.25 * turn) * (1 - leave)))
+  })
+
+  return (
+    <group ref={groupRef} position={[at.x, TOKEN_Y, at.z]} rotation={[0, at.yaw, 0]}>
+      <mesh ref={meshRef} geometry={geo} scale={at.scale} raycast={noRaycast}>
+        <meshStandardMaterial ref={matRef} roughness={0.55} metalness={0} />
+      </mesh>
+    </group>
+  )
+}
+
+/** The ghost never catches a press meant for the pile under it. */
+const noRaycast = () => null

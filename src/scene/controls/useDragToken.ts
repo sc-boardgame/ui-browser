@@ -10,6 +10,8 @@ import { ADOPT_FIRST_POINTER_ID, beginPointerSession } from '../dnd/pointerSessi
 import { DROP_SNAP_RADIUS } from '../sceneConstants'
 import type { Ground } from '../lib/ground'
 import { handleUnitEntityClick, reportUnitDropMiss } from '../../live/liveGestures'
+import { holdDroppedPiece, hurryBoardFx } from '../../live/fx/boardFx'
+import { unitTokenId } from '../../live/fx/boardPieces'
 
 export interface DragTokenState {
   active: boolean
@@ -79,6 +81,7 @@ export function useDragToken(): DragTokenState {
       groundRef.current = null
       return
     }
+    hurryBoardFx()
     // The "origin" id is kind-dependent: a 'unitGroup'/'order' drag originates at a planet
     // (`fromPlanet`), a 'routeMarker' drag originates at a route snappoint (`fromRoute` — equal
     // to that route's own DropTargetId, see routes.ts / RouteMarkers.tsx). Resolved once here so
@@ -134,6 +137,12 @@ export function useDragToken(): DragTokenState {
         // call above, so it's the exact release point — forwarded as groundPos so a
         // 'unitGroup' drop can place the token at the actual drop point (see AreaMarkers.tsx).
         const g = groundRef.current
+        if (dt && g) {
+          const unit = payload.kind === 'unitGroup' && payload.memberIndex !== undefined
+          if (unit) holdDroppedPiece(unitTokenId(payload.id, payload.memberIndex!), g)
+          else if (payload.kind === 'routeMarker' || payload.kind === 'base')
+            holdDroppedPiece(payload.id, g)
+        }
         dt?.onDrop({
           kind: payload.kind,
           id: payload.id,

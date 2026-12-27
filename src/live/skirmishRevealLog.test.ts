@@ -390,9 +390,12 @@ const SRC_ROOT = resolve(LIVE_ROOT, '..')
 const MODULE_PATH = join(LIVE_ROOT, 'skirmishRevealLog.ts')
 /** The ONE legitimate consumer: the renderer, and only to pick a texture. */
 /** What draws the battle: the board, its numbers and the cards on the battlefield. */
-const CONSUMERS = ['CombatCardSlots.tsx', 'combatBoardModel.ts', 'useCombatBoard.ts'].map((file) =>
-  join(SRC_ROOT, 'hud', 'combat', file),
-)
+const CONSUMERS = [
+  'CombatCardSlots.tsx',
+  'CombatMotion.tsx',
+  'combatBoardModel.ts',
+  'useCombatBoard.ts',
+].map((file) => join(SRC_ROOT, 'hud', 'combat', file))
 
 function collectSources(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {

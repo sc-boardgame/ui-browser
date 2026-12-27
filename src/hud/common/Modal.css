@@ -21,6 +21,8 @@
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
   outline: none;
+  /* Opacity only: what is inside measures itself on screen as it opens. */
+  animation: fx-fade-in 160ms ease-out;
   /* Declared on the base so the placement-drag fade animates BOTH ways (out on drag start, back
      in on release) rather than only on the way out. */
   transition: opacity 120ms ease;

@@ -13,6 +13,7 @@ import { Suspense } from 'react'
 import type { PlanetBoardToken } from '../../../engine/types'
 import { TOKEN_Y } from '../../sceneConstants'
 import type { AreaSnap } from '../areas'
+import { TokenMotion } from '../../fx/TokenMotion'
 import { CoinMarker } from './CoinMarker'
 import { GuardTokenMarker } from './GuardTokenMarker'
 import { CONQUEST_POINT_TOKEN_ART } from './boardTokenAssets'
@@ -39,21 +40,25 @@ export function BoardTokenMarkers({
     <group>
       {conquestPointTokens.map((t) => (
         <Suspense key={t.id} fallback={null}>
-          <CoinMarker
-            artUrl={CONQUEST_POINT_TOKEN_ART.url}
-            scale={CONQUEST_POINT_TOKEN_SCALE}
+          <TokenMotion
+            id={t.id}
             position={conquestPointTokenPosition(areaOf(t.areaIndex), TOKEN_Y)}
-          />
+          >
+            <CoinMarker artUrl={CONQUEST_POINT_TOKEN_ART.url} scale={CONQUEST_POINT_TOKEN_SCALE} />
+          </TokenMotion>
         </Suspense>
       ))}
       {guardTokens.map((t) => {
         const nth = guardsSeen.get(t.areaIndex) ?? 0
         guardsSeen.set(t.areaIndex, nth + 1)
         return (
-          <GuardTokenMarker
+          <TokenMotion
             key={t.id}
+            id={t.id}
             position={guardTokenPosition(areaOf(t.areaIndex), TOKEN_Y, nth)}
-          />
+          >
+            <GuardTokenMarker position={[0, 0, 0]} />
+          </TokenMotion>
         )
       })}
     </group>

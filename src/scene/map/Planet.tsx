@@ -8,7 +8,7 @@
  * `PlanetState.zAxisRouteMarkers` (one entry per genuine z-axis route connector this planet
  * carries, populated only for actual `ZAxisRoute`s — never for a merely-dangling stub).
  */
-import { useMemo, useRef, useState } from 'react'
+import { Suspense, useMemo, useRef, useState } from 'react'
 import { useCursor } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { PlanetState } from '../../engine/types'
@@ -26,6 +26,8 @@ import { PlanetModel } from './tokens/PlanetModel'
 import { ZAxisMarkers } from './tokens/ZAxisMarkers'
 import { stubFacesPlanet } from './tokens/zAxisMarkerGeometry'
 import { useIsLiveMode } from '../../live/liveReact'
+import { TokenMotion } from '../fx/TokenMotion'
+import { depletionTokenId, planetTokenId } from '../../live/fx/boardPieces'
 import { BaseMarker } from './tokens/BaseMarker'
 import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
 import { DepletionMarker } from './tokens/DepletionMarker'
@@ -36,6 +38,9 @@ import { FACTION_COLOR_BY_SLUG } from '../../state/factions'
 import { handleBaseClick, handlePlanetClick } from '../../live/liveGestures'
 import { BattleAreaMarker } from './BattleAreaMarker'
 import { CloakWithdrawalDestinationMarkers } from './CloakWithdrawalDestinationMarkers'
+
+/** For markers whose place is set by the group around them. */
+const ORIGIN = { x: 0, z: 0 }
 
 export function Planet({
   planet,
@@ -112,10 +117,12 @@ export function Planet({
        * from directions; PlanetMeta.modelOverride is not used by the fixtures — add it in that
        * component later if a specific model is ever pinned.
        */}
-      <PlanetModel directions={planet.directions} faceArt={faceArt} modelUrl={planet.modelUrl} />
+      <TokenMotion id={planetTokenId(planet.id)}>
+        <PlanetModel directions={planet.directions} faceArt={faceArt} modelUrl={planet.modelUrl} />
 
-      {/* per-area anchors + per-area drop targets */}
-      <AreaMarkers planetId={planet.id} areas={areas} world={world} rotationY={rotationY} />
+        {/* per-area anchors + per-area drop targets */}
+        <AreaMarkers planetId={planet.id} areas={areas} world={world} rotationY={rotationY} />
+      </TokenMotion>
 
       {/* the spinning battle marker, one per area with a battle on it */}
       <BattleAreaMarker planetId={planet.id} areas={areas} />
@@ -143,6 +150,7 @@ export function Planet({
       {planet.bases.map((base, i) => {
         const leaderSlug = baseLeaderSlugs[i]
         if (!leaderSlug) return null
+        const at = areas[Math.min(base.areaIndex ?? 0, areas.length - 1)].local
         return (
           // Live-mode-only click → the destroy chooser (a plain click, no drag involved — unlike
           // the unit-token gesture). `e.stopPropagation` so it never also reaches the
@@ -165,12 +173,14 @@ export function Planet({
                 : undefined
             }
           >
-            <BaseMarker
-              leaderSlug={leaderSlug}
-              position={areas[Math.min(base.areaIndex ?? 0, areas.length - 1)].local}
-              planetId={planet.id}
-              baseUiId={base.id}
-            />
+            <TokenMotion id={base.id} position={[at.x, 0, at.z]}>
+              <BaseMarker
+                leaderSlug={leaderSlug}
+                position={ORIGIN}
+                planetId={planet.id}
+                baseUiId={base.id}
+              />
+            </TokenMotion>
           </group>
         )
       })}
@@ -181,13 +191,15 @@ export function Planet({
           owner's leader (`installationMarkerAssets.ts`). Inert — see InstallationMarker.tsx. */}
       {(planet.installations ?? []).map((inst) => {
         const leaderSlug = resolveBaseMarkerLeaderSlug(players, inst.ownerId)
+        const at = areas[Math.min(inst.areaIndex, areas.length - 1)].local
         return (
-          <InstallationMarker
-            key={inst.id}
-            art={installationMarkerArt(inst.type, leaderSlug)}
-            fallbackColor={FACTION_COLOR_BY_SLUG[leaderSlug]}
-            position={areas[Math.min(inst.areaIndex, areas.length - 1)].local}
-          />
+          <TokenMotion key={inst.id} id={inst.id} position={[at.x, 0, at.z]}>
+            <InstallationMarker
+              art={installationMarkerArt(inst.type, leaderSlug)}
+              fallbackColor={FACTION_COLOR_BY_SLUG[leaderSlug]}
+              position={ORIGIN}
+            />
+          </TokenMotion>
         )
       })}
 
@@ -207,17 +219,26 @@ export function Planet({
       {areas.map((a) => {
         const state = planet.areas[a.index]?.depletion
         return state && state !== 'NONE' ? (
-          <DepletionMarker key={`dep-${a.index}`} state={state} position={a.local} />
+          <TokenMotion
+            key={`dep-${a.index}`}
+            id={depletionTokenId(planet.id, a.index)}
+            position={[a.local.x, 0, a.local.z]}
+          >
+            <DepletionMarker state={state} position={ORIGIN} />
+          </TokenMotion>
         ) : null
       })}
 
       {planet.orderSlots.length > 0 && (
-        <OrderMarkerStack
-          planetId={planet.id}
-          slots={planet.orderSlots}
-          directions={planet.directions}
-          modelUrl={planet.modelUrl}
-        />
+        // By itself, so that loading the order faces never blanks the map.
+        <Suspense fallback={null}>
+          <OrderMarkerStack
+            planetId={planet.id}
+            slots={planet.orderSlots}
+            directions={planet.directions}
+            modelUrl={planet.modelUrl}
+          />
+        </Suspense>
       )}
       {planet.unitGroups.length > 0 && (
         <UnitGroupTokens planet={planet} areas={areas} ownerVisuals={ownerVisuals} />

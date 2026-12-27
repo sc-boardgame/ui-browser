@@ -9,6 +9,8 @@ import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('./CombatMotion', () => import('./combatMotionStub'))
 import { cardId } from '../../engine/types'
 import type { CardDef, PlayerSummary } from '../../engine/types'
 import { cardBackArtFromHeroArt } from '../../state/cardBackArt'

@@ -24,7 +24,10 @@ import {
 } from './playerCardArt'
 import { ordersLeft } from '../../live/turnLine'
 import { useBuildStore } from '../build/buildStore'
+import { useFxStore } from '../../live/fx/fxStore'
 import { usePlayerCardStore } from '../../state/playerCardStore'
+import { ValueDelta, ValuePop } from '../common/ValueChange'
+import { statText } from '../common/statText'
 import { buildingRows, moduleFields, moduleSpaceLimitFor } from './playerCardModel'
 import './PlayerCard.css'
 
@@ -49,12 +52,6 @@ export interface PlayerCardProps {
   variant?: 'rail' | 'local' | 'large'
 }
 
-/** A number that may legitimately be absent from the view. `undefined` renders as an em dash, never
- *  as `0` — see this file's "Honest absence" note. */
-function statText(value: number | undefined): string {
-  return value === undefined ? '—' : String(value)
-}
-
 /** One number under its icon. `sub` is the quieter second number beside it: the total for workers,
  *  the extra from force mining for a resource. */
 function StatChip({
@@ -77,8 +74,9 @@ function StatChip({
       aria-label={`${label}: ${statText(value)}`}
     >
       <img className="player-card__chip-art" src={imageUrl} alt="" draggable={false} />
+      <ValueDelta value={value} />
       <span className="player-card__chip-number">
-        <span className="player-card__chip-value">{statText(value)}</span>
+        <ValuePop className="player-card__chip-value" value={value} />
         {sub !== undefined && (
           <span className="player-card__chip-sub" aria-hidden="true">
             {sub}
@@ -166,6 +164,8 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
   const enlargedId = usePlayerCardStore((s) => s.enlargedPlayerId)
   const toggleLargeCard = usePlayerCardStore((s) => s.toggleLargeCard)
 
+  const acting = useFxStore((s) => s.acting?.ownerId === player.id)
+
   const press = isLarge
     ? undefined
     : isLocal
@@ -193,8 +193,8 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
   return (
     <div
       className={`player-card player-card--${variant}${player.isActive ? ' player-card--active' : ''}${
-        press ? ' player-card--pressable' : ''
-      }`}
+        acting ? ' player-card--acting' : ''
+      }${press ? ' player-card--pressable' : ''}`}
       style={{ ['--player-card-accent' as string]: color }}
       aria-label={`${player.name}, ${player.leader}`}
       role={press ? 'button' : undefined}
@@ -234,7 +234,8 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
             aria-label={`Conquest points: ${player.conquestPoints}`}
           >
             <img src={CONQUEST_POINT_ART} alt="" draggable={false} />
-            <span className="player-card__conquest-value">{player.conquestPoints}</span>
+            <ValueDelta value={player.conquestPoints} />
+            <ValuePop className="player-card__conquest-value" value={player.conquestPoints} />
           </div>
         </div>
         <div className="player-card__main">

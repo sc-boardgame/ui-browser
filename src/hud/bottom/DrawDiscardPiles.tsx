@@ -15,6 +15,7 @@ import { pileCardWidthPx } from '../common/bottomCardSizes'
 import { CARD_ASPECT } from '../common/cardGeometry'
 import { PILE_OVERFLOW, hiddenPx, visiblePx } from '../common/bottomOverflow'
 import './DrawDiscardPiles.css'
+import './cardMotion.css'
 
 export function DrawDiscardPiles() {
   const drawCount = useGameStore((s) => s.localPlayer.drawCount)
@@ -41,7 +42,10 @@ export function DrawDiscardPiles() {
     <div className="hud-draw-discard" aria-label="Draw and discard piles">
       <div className="hud-draw-discard__pile">
         <span className="hud-draw-discard__label">
-          Draw <b>{drawCount}</b>
+          Draw{' '}
+          <b key={drawCount} className="hud-draw-discard__count">
+            {drawCount}
+          </b>
         </span>
         <div className="hud-draw-discard__frame" style={{ width: pileWidth, height: frameHeight }}>
           <div className="hud-draw-discard__shift" style={{ transform: `translateY(${shiftY}px)` }}>
@@ -51,12 +55,17 @@ export function DrawDiscardPiles() {
       </div>
       <div className="hud-draw-discard__pile">
         <span className="hud-draw-discard__label">
-          Discard <b>{discardCount}</b>
+          Discard{' '}
+          <b key={discardCount} className="hud-draw-discard__count">
+            {discardCount}
+          </b>
         </span>
         <div className="hud-draw-discard__frame" style={{ width: pileWidth, height: frameHeight }}>
           <div className="hud-draw-discard__shift" style={{ transform: `translateY(${shiftY}px)` }}>
             {discardTopId !== undefined ? (
-              <Card id={discardTopId} width={pileWidth} />
+              <div key={discardTopId} className="hud-draw-discard__top">
+                <Card id={discardTopId} width={pileWidth} />
+              </div>
             ) : (
               <DiscardEmptySlot count={discardCount} width={pileWidth} />
             )}

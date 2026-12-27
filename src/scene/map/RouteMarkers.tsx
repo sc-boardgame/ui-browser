@@ -30,6 +30,7 @@ import {
   type RouteSnap,
 } from './routes'
 import { clusterOffsets } from './tokens/clusterLayout'
+import { TokenMotion } from '../fx/TokenMotion'
 import { RouteMarkerToken } from './tokens/RouteMarkerToken'
 import {
   commitRelocateTransportDrop,
@@ -343,14 +344,15 @@ export function RouteMarkers() {
             }
           : undefined
         return (
-          <group
+          <TokenMotion
             key={marker.id}
+            id={marker.id}
             position={[world.x + offset.x, TOKEN_Y, world.z + offset.z]}
             onPointerDown={onPointerDown}
             onClick={onClick}
           >
             <RouteMarkerToken leaderSlug={leaderSlugFromHeroArt(marker.heroArt)} />
-          </group>
+          </TokenMotion>
         )
       })}
     </group>

@@ -14,6 +14,7 @@ import { SetupPlacementLayer } from './map/SetupPlacementLayer'
 // The in-progress starting-forces composition's provisional board tokens. Renders nothing unless
 // a Setup PlaceStartingForces draft is active.
 import { StartingForcesLayer } from './map/StartingForcesLayer'
+import { EffectsLayer } from './fx/EffectsLayer'
 import { ConnectionsLayer } from './map/ConnectionsLayer'
 import { PlayBoundary } from './PlayBoundary'
 import { DEBUG_CONNECTIONS, SHOW_IN_SCENE_PLAY_BOUNDARY } from './sceneConstants'
@@ -37,6 +38,7 @@ export function Scene() {
         <group name="map-root">
           <PlanetsLayer />
           <RouteMarkers />
+          <EffectsLayer />
           <DragLayer />
           {/*
            * The in-flight parking→map placement's real unit model. Renders nothing unless a

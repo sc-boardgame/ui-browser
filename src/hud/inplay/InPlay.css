@@ -255,3 +255,13 @@
   font-weight: 700;
   line-height: 1.3;
 }
+
+.inplay-toggle__count {
+  display: inline-block;
+  animation: fx-pop 420ms ease-out;
+}
+
+.inplay-panel,
+.inplay-card {
+  animation: fx-fade-in 180ms ease-out;
+}

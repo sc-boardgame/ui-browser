@@ -317,6 +317,31 @@ canvas {
   pointer-events: none;
 }
 
+/* The player's choice, or the device's until there is one: state/motionPref.ts. */
+[data-motion='off'] *,
+[data-motion='off'] *::before,
+[data-motion='off'] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* A number or a marker that has just changed. */
+@keyframes fx-pop {
+  0% {
+    transform: scale(0.8);
+  }
+  45% {
+    transform: scale(1.22);
+  }
+}
+
+/* A card or a panel that has just appeared. */
+@keyframes fx-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Phones. The same breakpoint everywhere: hud/common/phoneViewport.ts. */
 @media (max-width: 767.98px), (max-height: 479.98px) {
   :root {

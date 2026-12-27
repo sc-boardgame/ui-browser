@@ -52,6 +52,12 @@
   background: var(--text);
 }
 
+/* A new round and a new phase announce themselves once. */
+.hud-topbar__round,
+.hud-topbar__phase--active {
+  animation: fx-pop 420ms ease-out;
+}
+
 .hud-topbar__stage--due {
   color: var(--warn);
 }
@@ -89,6 +95,17 @@
 
 .hud-topbar__turn b {
   font-weight: 600;
+}
+
+.hud-topbar__turn--mine {
+  animation: hud-topbar-your-turn 900ms ease-out;
+}
+
+@keyframes hud-topbar-your-turn {
+  0%,
+  45% {
+    background-color: color-mix(in srgb, var(--act) 38%, var(--plate-2));
+  }
 }
 
 .hud-topbar__turn--mine b {
@@ -168,6 +185,12 @@ body:has(.live-strip__buttons) {
   color: var(--text);
   text-align: left;
   cursor: pointer;
+}
+
+.hud-topbar__menu-popover-item--switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .hud-topbar__menu-popover-item:disabled {

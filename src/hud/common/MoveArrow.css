@@ -1,0 +1,44 @@
+.move-arrow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  opacity: 0;
+  transition: opacity 160ms ease;
+  pointer-events: none;
+}
+
+.move-arrow[data-shown] {
+  opacity: 1;
+}
+
+.move-arrow img {
+  position: absolute;
+  inset: 3px;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  background: var(--plate);
+  border: 2px solid var(--move-arrow-color);
+  border-radius: 50%;
+}
+
+/* Turned to the move by --move-arrow-angle; the badge itself stays upright. */
+.move-arrow__tip {
+  position: absolute;
+  inset: 0;
+  transform: rotate(var(--move-arrow-angle, 0rad));
+}
+
+.move-arrow__tip::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  margin-top: -8px;
+  border-block: 8px solid transparent;
+  border-left: 10px solid var(--move-arrow-color);
+}

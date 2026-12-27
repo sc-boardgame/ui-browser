@@ -18,6 +18,7 @@ interface CapturedModel {
   opacity?: number
 }
 let capturedModels: CapturedModel[] = []
+vi.mock('./CombatMotion', () => import('./combatMotionStub'))
 vi.mock('../../scene/map/tokens/UnitModel', () => ({
   UnitModel: (props: CapturedModel) => {
     capturedModels.push({

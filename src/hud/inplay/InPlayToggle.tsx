@@ -46,7 +46,9 @@ export function InPlayToggle({
         <rect x="1" y="4" width="10" height="13" rx="1.6" className="inplay-toggle__glyph-front" />
       </svg>
       {direction === 'down' && <span className="inplay-toggle__label">In play</span>}
-      <span className="inplay-toggle__count">{count}</span>
+      <span key={count} className="inplay-toggle__count">
+        {count}
+      </span>
       <svg className="inplay-toggle__arrow" viewBox="0 0 10 10" aria-hidden="true">
         <path
           d="M3 1.5 L7 5 L3 8.5"

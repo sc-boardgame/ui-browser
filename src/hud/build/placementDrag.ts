@@ -44,6 +44,7 @@ import {
   submitPurchaseBuildingOrModulePlacement,
   submitPurchaseTechnologyPlacement,
 } from '../../live/liveGestures'
+import { noteOwnDrop } from '../../live/fx/boardFx'
 import { offeredTechnologyCost } from '../../live/technologyCost'
 import {
   cardFundedBuildingOrModuleOnOffer,
@@ -323,6 +324,7 @@ async function releaseUnitPlacement(
   const item = useBuildStore.getState().items.find((it) => it.id === drag.placedItemId)
   if (!item) return
 
+  noteOwnDrop(`${target.uiPlanetId}#${target.areaIndex}`, target.ground)
   const pendingId = usePlacementStore.getState().addPending({
     unitDefId: drag.unitDefId,
     uiPlanetId: target.uiPlanetId,

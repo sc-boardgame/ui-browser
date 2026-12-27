@@ -15,7 +15,7 @@ export function LocalPlayerCard() {
 
   return (
     <PlayerSeat player={local} local>
-      <PlayerCard player={local} variant="local" />
+      <PlayerCard key={local.id} player={local} variant="local" />
     </PlayerSeat>
   )
 }

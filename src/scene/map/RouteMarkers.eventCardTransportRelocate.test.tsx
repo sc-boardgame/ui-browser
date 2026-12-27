@@ -7,6 +7,7 @@
  * Every marker-press gesture below dispatches a REAL `pointerdown` on the WRAPPING `<group>`
  * `RouteMarkers.tsx` itself renders — never on the mocked child.
  */
+vi.mock('../fx/TokenMotion', () => import('../fx/tokenMotionStub'))
 vi.mock('./tokens/RouteMarkerToken', () => ({
   RouteMarkerToken: () => <group data-route-marker-token="" />,
 }))

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TopBar } from './TopBar'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useConsoleStore } from '../../console/consoleStore'
+import { useMotionPref } from '../../state/motionPref'
 import { useGameStore } from '../../state/gameStore'
 import { DEFAULT_MANAGER_URL, RUNTIME_CONFIG_GLOBAL } from '../../platform/runtimeConfig'
 
@@ -373,5 +374,19 @@ describe('<TopBar> event deck stage badge (ui-browser#139)', () => {
     act(() => useGameStore.setState({ eventDeckStage: 'III', leadershipChoiceDue: null }))
     expect(badge()?.textContent).toBe('Stage III')
     expect(badge()?.classList.contains('hud-topbar__stage--due')).toBe(false)
+  })
+})
+
+describe('<TopBar> — the animations switch', () => {
+  it('turns them off and on again, and keeps the menu open', () => {
+    act(() => useMotionPref.setState({ on: true }))
+    openMenu()
+    const item = () => document.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!
+    expect(item().getAttribute('aria-checked')).toBe('true')
+    act(() => item().click())
+    expect(useMotionPref.getState().on).toBe(false)
+    expect(item().textContent).toContain('Off')
+    act(() => item().click())
+    expect(useMotionPref.getState().on).toBe(true)
   })
 })

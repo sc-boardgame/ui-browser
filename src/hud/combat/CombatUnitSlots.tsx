@@ -22,6 +22,7 @@ import { useCombatUnitDraggable } from '../../live/liveReact'
 import { useCombatPairDraftStore } from './combatPairDraftStore'
 import type { CombatPairDraftRow } from './combatPairDraftStore'
 import { COMBAT_UNIT_SCALE, sideSign } from './combatSceneLayout'
+import { CombatUnitMotion } from './CombatMotion'
 import type {
   CombatDragPayload,
   CombatSlot,
@@ -170,10 +171,21 @@ function PlacedUnitGroup({
   // A unit it says no to gets a wrapper with no `onPointerDown` at all, not a disabled one (the
   // "no handler, not a disabled one" contract, preserved).
   const draggable = useCombatUnitDraggable(unit.id) && unit.destroyed !== true
+  const moving = (
+    <CombatUnitMotion
+      unitId={unit.id}
+      row={row}
+      front={kind === 'frontline'}
+      place={slot.position}
+      rotation={rotation}
+    >
+      {model}
+    </CombatUnitMotion>
+  )
   if (!draggable) {
     return (
       <group position={slot.position} rotation={rotation}>
-        {model}
+        {moving}
       </group>
     )
   }
@@ -193,7 +205,7 @@ function PlacedUnitGroup({
   }
   return (
     <group position={slot.position} rotation={rotation} onPointerDown={handlePointerDown}>
-      {model}
+      {moving}
     </group>
   )
 }

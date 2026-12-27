@@ -20,6 +20,8 @@ import type { OwnerVisuals } from '../ownerColor'
 import { areaObstacles } from './areaObstacles'
 import { orderSlotPlacement, ORDER_MARKER_MODEL_WIDTH } from './orderSlotGeometry'
 import { arrangeUnits } from './unitArrangement'
+import { TokenMotion } from '../../fx/TokenMotion'
+import { unitTokenId } from '../../../live/fx/boardPieces'
 import { UnitModel } from './UnitModel'
 import { unitFootprintRadius, unitModelScale, unitModelUrl } from './unitModels'
 import { expandUnitInstances } from './unitInstances'
@@ -104,8 +106,10 @@ export function UnitGroupTokens({
           const modelUrl = unitModelUrl(inst.unitDefId, visuals.race)
           const name = unitDisplayName(inst.unitDefId, unitNameMap, catalogUnits)
           return (
-            <group
+            <TokenMotion
               key={`${inst.groupId}-${i}`}
+              id={unitTokenId(inst.groupId, inst.indexInGroup)}
+              drawnScale={unitModelScale(inst.unitDefId) * scale}
               position={[at.x, TOKEN_Y, at.z]}
               onPointerDown={onPointerDown}
             >
@@ -122,7 +126,7 @@ export function UnitGroupTokens({
                     : undefined
                 }
               />
-            </group>
+            </TokenMotion>
           )
         }),
       )}

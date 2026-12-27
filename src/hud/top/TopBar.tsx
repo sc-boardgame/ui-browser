@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useGameStore } from '../../state/gameStore'
 import { useConsoleStore } from '../../console/consoleStore'
 import { managerUrl } from '../../platform/runtimeConfig'
+import { useMotionPref } from '../../state/motionPref'
 import type { Phase } from '../../engine/types'
 import { VersionBadge } from '../common/VersionBadge'
 import { useTurnLine } from '../../live/useTurnLine'
@@ -99,6 +100,9 @@ export function TopBar() {
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [menuOpen])
 
+  const animations = useMotionPref((s) => s.on)
+  const setAnimations = useMotionPref((s) => s.setOn)
+
   const specialLabel = phase === 'SETUP' ? 'Setup' : phase === 'GAME_OVER' ? 'Game Over' : null
 
   /**
@@ -136,7 +140,11 @@ export function TopBar() {
               </span>
             ) : (
               <>
-                {round > 0 && <span className="hud-topbar__round">Round {round}</span>}
+                {round > 0 && (
+                  <span key={round} className="hud-topbar__round">
+                    Round {round}
+                  </span>
+                )}
                 {PHASES.map((p) => (
                   <span
                     key={p}
@@ -188,6 +196,15 @@ export function TopBar() {
               onClick={openConsole}
             >
               Open Console
+            </button>
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={animations}
+              className="hud-topbar__menu-popover-item hud-topbar__menu-popover-item--switch"
+              onClick={() => setAnimations(!animations)}
+            >
+              Animations <b>{animations ? 'On' : 'Off'}</b>
             </button>
             {/*
              * Deliberately `disabled` — there is no forfeit command to send yet, and a live

@@ -8,6 +8,7 @@
  * mounted unconditionally, same discipline as `<BuildOverlay>`: it must OBSERVE the step
  * transition, so it can't be mounted behind it.
  */
+import { MoveArrow } from './common/MoveArrow'
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
 import { PlayerCardOverlay } from './left/PlayerCardOverlay'
@@ -41,6 +42,7 @@ export function HudOverlay() {
        * the left rail's first player card. See VersionBadge.tsx's own header.
        */}
       <PopLayerProvider>
+        <MoveArrow />
         <TopBar />
         <LeftRail />
         {/*

@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const calls: Record<string, unknown> = {}
 
+vi.mock('./CombatMotion', () => import('./combatMotionStub'))
 vi.mock('./CombatUnitSlots', () => ({
   CombatUnitSlots: (props: unknown) => {
     calls.CombatUnitSlots = props

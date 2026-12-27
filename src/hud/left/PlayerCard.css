@@ -123,6 +123,11 @@
   gap: 0.3em;
 }
 
+.player-card__chip,
+.player-card__marker {
+  position: relative;
+}
+
 .player-card__chip-art {
   display: block;
   height: 2.2em;
@@ -219,6 +224,29 @@
 
 .player-card__level--on {
   background: var(--text);
+}
+
+/* A move of this player is being shown on the map. */
+.player-card__body::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 0.4em;
+  box-shadow: inset 0 0 1.6em -0.2em var(--player-card-accent);
+  opacity: 0;
+  transition: opacity 260ms ease;
+  pointer-events: none;
+}
+
+.player-card--acting .player-card__body::after {
+  opacity: 1;
+}
+
+/* What was just won or built. */
+.player-card__module--filled,
+.player-card__building--built .player-card__building-art,
+.player-card__level--on {
+  animation: fx-pop 420ms ease-out;
 }
 
 /* Whose turn it is: the card takes its faction's colour. Teal text only on your own card. */
@@ -324,6 +352,14 @@
     position: relative;
     flex: 0 0 auto;
     flex-direction: row;
+  }
+
+  /* The number stands beside the icon here and stays readable. */
+  .player-card:not(.player-card--large) .fx-value-delta {
+    top: -9px;
+    left: 6px;
+    padding: 1px 2px;
+    font-size: 12px;
   }
 
   .player-card:not(.player-card--large) .player-card__chip-art {

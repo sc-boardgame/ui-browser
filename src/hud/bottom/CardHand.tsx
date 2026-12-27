@@ -35,6 +35,7 @@ import type { HandLayoutConfig } from '../common/handLayout'
 import { useHandDiscardSelection } from '../../live/liveReact'
 import { clearHandDiscardPicks, toggleHandDiscardPick } from '../../live/liveGestures'
 import './CardHand.css'
+import './cardMotion.css'
 
 /** The live viewport, as the two numbers `handCardWidthPx` needs. The `vh` term is not optional:
  *  it is what stops a wide-but-short viewport (852×393 — a phone in landscape) from deriving a
@@ -387,14 +388,16 @@ export function CardHand() {
                 if (lastPointerTypeRef.current === 'mouse') clickCard(id)
               }}
             >
-              <Card
-                id={id}
-                width={cfg.cardWidth}
-                enlargeOnHover={false}
-                forceEnlarged={isSelected}
-                enlargeAnchor="prompt"
-                className="hud-hand__card-inner"
-              />
+              <div className="hud-hand__deal">
+                <Card
+                  id={id}
+                  width={cfg.cardWidth}
+                  enlargeOnHover={false}
+                  forceEnlarged={isSelected}
+                  enlargeAnchor="prompt"
+                  className="hud-hand__card-inner"
+                />
+              </div>
             </div>
           )
         })}

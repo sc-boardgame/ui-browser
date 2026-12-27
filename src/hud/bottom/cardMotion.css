@@ -1,0 +1,28 @@
+/* How cards come and go. Apart from the hand's and the piles' own rules, which only lay them out. */
+/* A new card comes from the draw pile at the right. Inside the card, whose own transform is taken. */
+.hud-hand__deal {
+  animation: hud-hand-deal 420ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@keyframes hud-hand-deal {
+  from {
+    transform: translate(160px, 30px) rotate(10deg);
+    opacity: 0;
+  }
+}
+
+.hud-draw-discard__count {
+  display: inline-block;
+  animation: fx-pop 420ms ease-out;
+}
+
+.hud-draw-discard__top {
+  animation: hud-discard-land 320ms ease-out;
+}
+
+@keyframes hud-discard-land {
+  from {
+    transform: translate(-60px, -40px) rotate(-8deg);
+    opacity: 0;
+  }
+}

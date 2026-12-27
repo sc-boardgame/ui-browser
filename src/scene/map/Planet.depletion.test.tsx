@@ -14,6 +14,7 @@ import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@react-three/drei', () => ({ useCursor: () => {} }))
+vi.mock('../fx/TokenMotion', () => import('../fx/tokenMotionStub'))
 vi.mock('./tokens/PlanetModel', () => ({ PlanetModel: () => null }))
 vi.mock('./AreaMarkers', () => ({ AreaMarkers: () => null }))
 vi.mock('./BattleAreaMarker', () => ({ BattleAreaMarker: () => null }))
@@ -82,6 +83,16 @@ function markers(): Element[] {
   return [...container.querySelectorAll('[data-depletion-marker]')]
 }
 
+/** Where a marker stands: its own offset inside the group that places it. */
+function placeOf(marker: Element): { x: number; z: number } {
+  const group = marker.parentElement!.closest('group[position]')!
+  const [x, , z] = group.getAttribute('position')!.split(',').map(Number)
+  return {
+    x: x! + Number(marker.getAttribute('data-x')),
+    z: z! + Number(marker.getAttribute('data-z')),
+  }
+}
+
 beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -121,8 +132,8 @@ describe('Planet — one marker per non-NONE area', () => {
     const found = markers()
     expect(found).toHaveLength(1)
     expect(found[0]!.getAttribute('data-state')).toBe('PARTIALLY_DEPLETED')
-    expect(Number(found[0]!.getAttribute('data-x'))).toBeCloseTo(areas4[1]!.local.x, 10)
-    expect(Number(found[0]!.getAttribute('data-z'))).toBeCloseTo(areas4[1]!.local.z, 10)
+    expect(placeOf(found[0]!).x).toBeCloseTo(areas4[1]!.local.x, 10)
+    expect(placeOf(found[0]!).z).toBeCloseTo(areas4[1]!.local.z, 10)
   })
 
   it('renders one marker per depleted area, each carrying its OWN state — mixed partial/full/none', () => {
@@ -135,7 +146,7 @@ describe('Planet — one marker per non-NONE area', () => {
       ]),
     )
 
-    const byIndex = new Map(markers().map((el) => [Number(el.getAttribute('data-x')), el]))
+    const byIndex = new Map(markers().map((el) => [placeOf(el).x, el]))
     expect(markers()).toHaveLength(2)
     const areas4 = areaSnappoints(4, PLANET_DISC_RADIUS)
     expect(byIndex.get(areas4[0]!.local.x)?.getAttribute('data-state')).toBe('FULLY_DEPLETED')
@@ -149,8 +160,8 @@ describe('Planet — one marker per non-NONE area', () => {
 
     const found = markers()
     expect(found).toHaveLength(1)
-    expect(Number(found[0]!.getAttribute('data-x'))).toBeCloseTo(areas2[0]!.local.x, 10)
-    expect(Number(found[0]!.getAttribute('data-z'))).toBeCloseTo(areas2[0]!.local.z, 10)
+    expect(placeOf(found[0]!).x).toBeCloseTo(areas2[0]!.local.x, 10)
+    expect(placeOf(found[0]!).z).toBeCloseTo(areas2[0]!.local.z, 10)
   })
 
   it('a depleted area WITH a base in it still renders its own marker (coexistence, not exclusion)', () => {

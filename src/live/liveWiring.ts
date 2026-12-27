@@ -19,6 +19,7 @@ import { legalCacheBelongsToAnotherSeat, shouldRefetchLegal } from './legalCache
 import { projectCatalog } from './projection/projectCatalog'
 import { projectView } from './projection/projectView'
 import { useLiveToastStore } from './hud/liveToasts'
+import { noteBoard, resetBoardFx } from './fx/boardFx'
 
 /** A legal-commands request older than this no longer holds back a new one. */
 const LEGAL_TIMEOUT_MS = 5000
@@ -91,13 +92,21 @@ export function wireLive(session: GameSession): () => void {
   let failureReported = false
 
   /** Puts `wireView` on the board; on failure tells the player once and retries while it is current. */
-  const project = async (wireView: PlayerView): Promise<void> => {
+  const project = async (wireView: PlayerView, boardSeq?: number): Promise<void> => {
     const run = ++projectionRun
     clearTimeout(retryTimer)
     try {
       const catalog = await session.loadCatalog()
       if (closed || run !== projectionRun) return
       const { view, index } = projectView(wireView, catalog, usePlayerNamesStore.getState().names)
+      const seat = useConsoleStore.getState().activeSeat
+      noteBoard({
+        seat,
+        seq: boardSeq,
+        view,
+        index,
+        events: () => useConsoleStore.getState().eventTail.filter((e) => e.seat === seat),
+      })
       useLiveStore.getState().setProjection(wireView, index)
       // The catalog names no ruleset; the view does.
       useGameStore.getState().seed(view, projectCatalog(catalog, wireView.state.ruleset.broodWar))
@@ -111,7 +120,7 @@ export function wireLive(session: GameSession): () => void {
         useLiveToastStore.getState().push([line])
         useConsoleStore.getState().pushNotice(line)
       }
-      retryTimer = setTimeout(() => void project(wireView), RETRY_MS)
+      retryTimer = setTimeout(() => void project(wireView, boardSeq), RETRY_MS)
     }
   }
 
@@ -143,20 +152,20 @@ export function wireLive(session: GameSession): () => void {
       appliedView = { seat: state.activeSeat, viewSeq: state.viewSeq }
     }
 
-    void project(state.view)
+    void project(state.view, state.viewSeq)
   }
 
   const stopNamesFeed = startPlayerNamesFeed()
   // A name that arrives between two moves goes on the board at once.
   const unsubscribeNames = usePlayerNamesStore.subscribe(() => {
-    const { activeSeat, mapLive, view } = useConsoleStore.getState()
+    const { activeSeat, mapLive, view, viewSeq } = useConsoleStore.getState()
     if (
       appliedView !== null &&
       appliedView.seat === activeSeat &&
       view &&
       isLiveMode({ activeSeat, mapLive })
     )
-      void project(view)
+      void project(view, viewSeq)
   })
 
   const unsubscribe = useConsoleStore.subscribe(evaluate)
@@ -168,6 +177,7 @@ export function wireLive(session: GameSession): () => void {
     unsubscribe()
     unsubscribeNames()
     stopNamesFeed()
+    resetBoardFx()
     // Only clear if we're still the current session (a new `connect()` may have re-wired first).
     if (getLiveSession() === session) setLiveSession(null)
   }

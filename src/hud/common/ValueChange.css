@@ -1,0 +1,43 @@
+.fx-value-pop {
+  display: inline-block;
+  animation: fx-pop 420ms ease-out;
+}
+
+/* Over the icon the number belongs to; without animations it never shows. */
+.fx-value-delta {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  z-index: 1;
+  padding: 2px 4px;
+  background: var(--plate-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font: 600 var(--fs-14) / 1 var(--font-display);
+  color: var(--text);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: fx-value-delta 1600ms ease-out;
+}
+
+.fx-value-delta--less {
+  color: var(--danger);
+}
+
+@keyframes fx-value-delta {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+  15%,
+  70% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+  }
+}

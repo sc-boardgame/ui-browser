@@ -1,5 +1,6 @@
 /** CombatSkirmishRows — maps the slot table to scene content. */
 import type { CombatSlotTable } from './combatTypes'
+import { CombatClashes } from './CombatMotion'
 import { CombatUnitSlots } from './CombatUnitSlots'
 import { CombatCardSlots } from './CombatCardSlots'
 import { CombatSlotHighlights } from './CombatSlotHighlights'
@@ -16,6 +17,7 @@ export function CombatSkirmishRows({ table }: CombatSkirmishRowsProps) {
   const resolvedRows = useCombatStore((s) => s.resolvedRows)
   return (
     <>
+      <CombatClashes table={table} />
       <CombatUnitSlots table={table} />
       <CombatCardSlots table={table} />
       <CombatSlotHighlights table={table} />

@@ -15,7 +15,7 @@ import { useCombatStore } from '../../state/combatStore'
 import { playerIdForSide, viewerBattleSide } from '../../state/combatModel'
 import { useGameStore } from '../../state/gameStore'
 import { playerColor } from '../../state/palette'
-import { CardMarker } from '../common/CardMarker'
+import { CombatCardMotion } from './CombatMotion'
 import { combatCardFace } from './combatCardFace'
 import { useCombatCardPreviewStore } from './combatCardPreviewStore'
 import { CARD_LOCAL_HALF, CARD_PLANE_LIFT, cardSpin } from './combatCardGeometry'
@@ -202,6 +202,8 @@ function engineSlotFor(kind: 'standardCard' | 'reinforcementCard'): EngineCardSl
 function noopThreeEvent(): void {}
 
 function CardSlotMarker({
+  slotId,
+  row,
   position,
   side,
   textureUrl,
@@ -212,6 +214,8 @@ function CardSlotMarker({
   onClick,
   onPointerDown,
 }: {
+  slotId: string
+  row: number
   position: [number, number, number]
   side: CombatSide
   textureUrl: string | null
@@ -257,7 +261,13 @@ function CardSlotMarker({
       onPointerCancel={previewable ? longPress.onPointerCancel : undefined}
       onPointerLeave={previewable ? longPress.onPointerLeave : undefined}
     >
-      <CardMarker textureUrl={textureUrl} fallbackColor={fallbackColor} width={width} />
+      <CombatCardMotion
+        slotId={slotId}
+        row={row}
+        textureUrl={textureUrl}
+        fallbackColor={fallbackColor}
+        width={width}
+      />
     </group>
   )
 }
@@ -358,6 +368,8 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
     return (
       <CardSlotMarker
         key={slot.id}
+        slotId={slot.id}
+        row={slot.row}
         position={slot.position}
         side={slot.side}
         textureUrl={art}
@@ -442,6 +454,8 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
           return (
             <CardSlotMarker
               key={slot.id}
+              slotId={slot.id}
+              row={slot.row}
               position={slot.position}
               side={slot.side}
               textureUrl={cardBackArtFromHeroArt(ownerPlayer?.heroArt)}
