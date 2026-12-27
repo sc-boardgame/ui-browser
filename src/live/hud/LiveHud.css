@@ -256,8 +256,9 @@ body:has(.hud-combat) :is(.live-event-notices, .live-commands) {
   z-index: calc(var(--z-pop-raised) + 1);
 }
 
-/* The Build screen and the faction and Leadership choices need that corner themselves. */
-body:has(.build-modal, .faction-select, .leadership-select) .live-event-notices {
+/* The Build screen, the faction and Leadership choices and a card shown large need that corner. */
+body:has(.build-modal, .faction-select, .leadership-select, .hud-card-enlarged)
+  .live-event-notices {
   display: none;
 }
 

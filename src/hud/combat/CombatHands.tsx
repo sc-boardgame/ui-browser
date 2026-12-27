@@ -11,10 +11,16 @@ import {
   handRestStep,
 } from '../common/handLayout'
 import type { HandLayoutConfig } from '../common/handLayout'
-import { cardLiftPx, overflowTranslateYPx, visiblePx } from '../common/bottomOverflow'
+import {
+  cardLiftPx,
+  overflowTranslateYPx,
+  raisedAboveNeighboursPx,
+  visiblePx,
+} from '../common/bottomOverflow'
 import type { OverflowSpec, OverflowState } from '../common/bottomOverflow'
 import { useCardSelection } from '../common/useCardSelection'
 import { useClusterLift } from '../common/useClusterLift'
+import { useHandHover } from '../common/useHandHover'
 import { useHoverCapable } from '../common/useHoverCapable'
 import { SELECT_PRESS_MS, useLongPressHover } from '../common/useLongPressHover'
 import { useCombatStore, selectHand } from '../../state/combatStore'
@@ -164,7 +170,8 @@ function CombatViewerHand({
   hand: readonly CardId[]
   cfg: HandLayoutConfig
   cardHeightPx: number
-  startCardDrag: ((id: CardId, e: ReactPointerEvent<HTMLDivElement>) => void) | null
+  startCardDrag:
+    ((id: CardId, e: ReactPointerEvent<HTMLDivElement>, onClick?: () => void) => void) | null
   viewportWidth: number
   viewportHeight: number
   overflow: OverflowSpec
@@ -255,6 +262,17 @@ function CombatViewerHand({
   const deferredDragPointer = (e: ReactPointerEvent<HTMLDivElement>): boolean =>
     startCardDrag !== null && (e.pointerType === 'touch' || e.pointerType === 'pen')
 
+  /** Starts a mouse press on a card that can be placed, and returns what to do if it was a click:
+   *  show the card large and pick it. A large card closes at once, as it would cover a drag. */
+  const pressPlaceable = (id: CardId) => {
+    const opens = selectedCardId !== id
+    clearCard()
+    return () => {
+      if (opens) selectCard(id)
+      if (opens !== (pickedId === id)) onPick?.(id)
+    }
+  }
+
   const longPressSelect = useLongPressHover<ReactPointerEvent<HTMLDivElement>>({
     pressMs: SELECT_PRESS_MS,
     onHoverStart: (e) => {
@@ -291,11 +309,20 @@ function CombatViewerHand({
   // ⭐⭐ …and any hover tier ALSO slides the whole fan inward by exactly half its own growth,
   // which pins its OUTER (screen-edge) edge to the resting footprint's outer edge and sends
   // every extra pixel toward the middle of the screen.
-  const hoverShiftXPx = strip
+  const spreadShiftXPx = strip
     ? strip.scrollMax / 2 - scroll
-    : hovered !== null
-      ? combatHandHoverShiftPx(hand.length, viewportWidth, viewportHeight, cfg)
-      : 0
+    : combatHandHoverShiftPx(hand.length, viewportWidth, viewportHeight, cfg)
+  const hoverShiftXPx = strip || hovered !== null ? spreadShiftXPx : 0
+  const hover = useHandHover({
+    containerRef,
+    hand,
+    cfg,
+    overflow,
+    step: strip?.step ?? hoverStep,
+    shiftXPx: spreadShiftXPx,
+    enabled: perCardHoverEnabled,
+    onHover: setHovered,
+  })
   const containerWidth = strip?.width ?? handContainerWidth(hand.length, cfg)
   const restVisibleHeightPx = visiblePx(cardHeightPx, overflow, 'rest')
 
@@ -390,15 +417,24 @@ function CombatViewerHand({
         if (e.pointerType === 'mouse') setHovered((prev) => prev ?? 'cluster')
       }}
       onPointerLeave={(e) => {
-        if (e.pointerType === 'mouse') setHovered(null)
+        if (e.pointerType === 'mouse') {
+          hover.onMouseGone()
+          setHovered(null)
+        }
         clusterLift.onPointerLeave(e)
       }}
       onPointerDown={clusterLift.onPointerDown}
-      onPointerMove={clusterLift.onPointerMove}
+      onPointerMove={(e) => {
+        hover.onMouse(e)
+        clusterLift.onPointerMove(e)
+      }}
       onPointerUp={clusterLift.onPointerUp}
       onPointerCancel={clusterLift.onPointerCancel}
     >
       {hand.map((id, i) => {
+        // While the hand is still spreading, another card than the raised one can lie on top.
+        const pressedId = (pointerType: string) =>
+          pointerType === 'mouse' && hovered !== null && hovered !== 'cluster' ? hovered : id
         const isSelected = selectedCardId === id
         // `perCardHoverEnabled` is the ONLY thing between a touch device and the `'cardHover'` tier.
         const state: OverflowState =
@@ -411,7 +447,10 @@ function CombatViewerHand({
         // applies in normal ui, not in combat ui"*] How far this card floats above where it
         // would sit at `'cardHover'` WITHOUT the lift, i.e. exactly the height of the gap the
         // lift opens underneath it.
-        const liftPx = cardLiftPx(cardHeightPx, overflow, state)
+        const hoverLiftPx = cardLiftPx(cardHeightPx, overflow, state)
+        const liftPx =
+          hoverLiftPx > 0 && pickedId === id ? hoverLiftPx + PICKED_RAISE_PX : hoverLiftPx
+        const besideLifted = state === 'clusterHover' && hovered !== 'cluster'
         const cardStyle = {
           ...fanCardStyle(
             hand.length,
@@ -430,28 +469,24 @@ function CombatViewerHand({
           // width). Set only while lifted, so a resting card carries no extended hit area at all
           // and can never sponge up a click aimed past it.
           ...(liftPx > 0 ? { '--combat-hand-card-lift': `${liftPx}px` } : {}),
+          ...(besideLifted
+            ? {
+                '--combat-hand-card-headroom': `${raisedAboveNeighboursPx(cardHeightPx, overflow)}px`,
+              }
+            : {}),
         } as CSSProperties
         return (
           <div
             key={id}
-            className={`hud-combat-hands__card${pickedId === id ? ' hud-combat-hands__card--picked' : ''}${isSelected ? ' hud-combat-hands__card--selected' : ''}${liftPx > 0 ? ' hud-combat-hands__card--lifted' : ''}`}
+            className={`hud-combat-hands__card${pickedId === id ? ' hud-combat-hands__card--picked' : ''}${isSelected ? ' hud-combat-hands__card--selected' : ''}${liftPx > 0 ? ' hud-combat-hands__card--lifted' : ''}${besideLifted ? ' hud-combat-hands__card--beside-lifted' : ''}`}
             style={cardStyle}
-            onPointerEnter={(e) => {
-              // Capability half of the gate (`useHoverCapable`) plus the per-gesture half
-              // (`pointerType`): a hybrid laptop's mouse gets the per-card tier, its touchscreen
-              // must not.
-              if (perCardHoverEnabled && e.pointerType === 'mouse') setHovered(id)
-            }}
             onPointerLeave={(e) => {
-              // Back to the CLUSTER tier, not to rest — the pointer is still inside the fan.
-              if (perCardHoverEnabled && e.pointerType === 'mouse') {
-                setHovered((prev) => (prev === id ? 'cluster' : prev))
-              }
               longPressSelect.onPointerLeave(e)
               endScrub(e)
               endCardPress(e)
             }}
             onPointerDown={(e) => {
+              const id = pressedId(e.pointerType)
               lastPointerTypeRef.current = e.pointerType
               lastPressedIdRef.current = id
               // One pointer owns the press — the identical discipline `useLongPressHover` and
@@ -463,7 +498,9 @@ function CombatViewerHand({
               // ⭐⭐ [Live report, this round] The drag is DEFERRED for a thumb and only for a
               // thumb. A mouse (and any pointer that does not name its type) still starts its
               // drag right here, on `pointerdown`, with this card's payload, byte-identically.
-              if (startCardDrag !== null && !deferredDragPointer(e)) startCardDrag(id, e)
+              if (startCardDrag !== null && !deferredDragPointer(e)) {
+                startCardDrag(id, e, e.pointerType === 'mouse' ? pressPlaceable(id) : undefined)
+              }
               pressedCardRef.current = {
                 pointerId: e.pointerId,
                 id,
@@ -488,7 +525,8 @@ function CombatViewerHand({
             }}
             onClick={() => {
               // `onClick` fires for touch too, and on touch a tap must lift the cluster, not select.
-              if (pressSelects && lastPointerTypeRef.current === 'mouse') clickCard(id)
+              if (pressSelects && lastPointerTypeRef.current === 'mouse')
+                clickCard(pressedId('mouse'))
             }}
             onKeyDown={onEnter(() => clickCard(id))}
           >
@@ -594,9 +632,9 @@ export function CombatHands() {
   // that same `null` is what re-arms this fan's own press gestures (see the header).
   const startCardDrag =
     !isSpectator && viewerCanPlaceCards
-      ? (id: CardId, e: ReactPointerEvent<HTMLDivElement>) => {
+      ? (id: CardId, e: ReactPointerEvent<HTMLDivElement>, onClick?: () => void) => {
           e.preventDefault()
-          startDrag(buildDragPayload(id, rightOwnerId), e.clientX, e.clientY)
+          startDrag(buildDragPayload(id, rightOwnerId), e.clientX, e.clientY, onClick)
         }
       : null
 
