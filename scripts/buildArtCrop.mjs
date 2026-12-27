@@ -277,12 +277,33 @@ export const BUILDING_ICON_HEIGHT = 256
 /** How far in from the picture's side the trapezoid's top corners sit, as a share of its width. */
 export const BUILDING_ICON_TOP_INSET = 0.25
 
+/** Height of the bottom rim on Terran and Protoss building tiles. */
+export const BUILDING_ICON_RIM = 0.045
+/** The part of a face's top edge the rim is drawn from, as shares of the face. */
+const RIM_SOURCE_DEPTH = 0.03
+const RIM_SOURCE_WIDTH = 0.07
+/** The dark line between art and rim, as a share of the rim. */
+const RIM_SEAM = 0.15
+
 /**
  * Redraw the trapezoid `quad` of a raw RGB picture as an upright `outWidth` x `outHeight` one that
  * fills its picture: opaque inside, transparent outside. Every building tile gets the same shape,
  * however its scan was cut.
+ *
+ * `rim` is the share of the height given to a bottom rim. Terran and Protoss markers print a frame
+ * around three sides only, so their bottom edge looks cut off; the rim repeats the frame's own top
+ * edge there.
  */
-export function straightenTrapezoid(data, width, height, channels, quad, outWidth, outHeight) {
+export function straightenTrapezoid(
+  data,
+  width,
+  height,
+  channels,
+  quad,
+  outWidth,
+  outHeight,
+  rim = 0,
+) {
   const out = Buffer.alloc(outWidth * outHeight * 4)
   const sample = (x, y, c) => {
     const x0 = Math.min(width - 1, Math.max(0, Math.floor(x)))
@@ -300,15 +321,25 @@ export function straightenTrapezoid(data, width, height, channels, quad, outWidt
   for (let y = 0; y < outHeight; y++) {
     const v = (y + 0.5) / outHeight
     const inset = BUILDING_ICON_TOP_INSET * (1 - v) * outWidth
-    const sourceY = quad.top + v * (quad.bottom - quad.top)
-    const left = quad.topLeft + v * (quad.bottomLeft - quad.topLeft)
-    const right = quad.topRight + v * (quad.bottomRight - quad.topRight)
+    // 0 where the rim meets the art, 1 at the picture's bottom; negative above the rim.
+    const down = rim > 0 ? (v - (1 - rim)) / rim : -1
+    const inRim = down >= 0
+    const faceV = inRim ? RIM_SOURCE_DEPTH * (1 - down * 0.8) : v / (1 - rim)
+    const shade = inRim && down < RIM_SEAM ? 0.35 : 1
+    const sourceY = quad.top + faceV * (quad.bottom - quad.top)
+    const left = quad.topLeft + faceV * (quad.bottomLeft - quad.topLeft)
+    const right = quad.topRight + faceV * (quad.bottomRight - quad.topRight)
     for (let x = 0; x < outWidth; x++) {
       const u = (x + 0.5 - inset) / (outWidth - 2 * inset)
       const i = (y * outWidth + x) * 4
       // Colour runs past the edge too, so that shrinking the picture can't draw a dark rim.
-      const sourceX = left + Math.min(1, Math.max(0, u)) * (right - left)
-      for (let c = 0; c < 3; c++) out[i + c] = Math.round(sample(sourceX - 0.5, sourceY - 0.5, c))
+      const across = Math.min(1, Math.max(0, u))
+      // The rim repeats a plain piece of the top edge, mirrored, between the corner rivet and the badge.
+      const faceU = inRim ? 0.08 + RIM_SOURCE_WIDTH * (1 - Math.abs(2 * across - 1)) : across
+      const sourceX = left + faceU * (right - left)
+      for (let c = 0; c < 3; c++) {
+        out[i + c] = Math.round(shade * sample(sourceX - 0.5, sourceY - 0.5, c))
+      }
       out[i + 3] = u >= 0 && u <= 1 ? 255 : 0
     }
   }

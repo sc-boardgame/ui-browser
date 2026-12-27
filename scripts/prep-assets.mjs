@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import {
   BUILDING_ICON_HEIGHT,
+  BUILDING_ICON_RIM,
   BUILDING_ICON_WIDTH,
   MODULE_FACE_LEFT,
   MODULE_FACE_RIGHT,
@@ -29,6 +30,7 @@ import {
   dilateMask,
   largestComponent,
 } from './buildArtCrop.mjs'
+import { RACE_BY_SLUG } from '../src/state/factions.ts'
 import { PLANET_MANIFEST_BY_ID } from '../src/engine/fixtures/planetManifest.ts'
 import {
   COMBAT_CARD_LEADERS,
@@ -466,7 +468,7 @@ async function processTransportIcon(srcPath, destPath) {
  * Building tile recipe: cut the front face `quad` out of a marker scan or faction sheet, straighten
  * it, write PNG. `measuredWidth` is the source width the quad was measured at, if it can differ.
  */
-async function processBuildingTile(srcPath, destPath, quad, measuredWidth) {
+async function processBuildingTile(srcPath, destPath, leader, quad, measuredWidth) {
   const meta = await sharp(srcPath).metadata()
   const scale = measuredWidth ? meta.width / measuredWidth : 1
   const left = Math.max(0, Math.floor(quad.bottomLeft * scale) - 2)
@@ -503,6 +505,7 @@ async function processBuildingTile(srcPath, destPath, quad, measuredWidth) {
     },
     BUILDING_ICON_WIDTH * 2,
     BUILDING_ICON_HEIGHT * 2,
+    RACE_BY_SLUG[leader] === 'zerg' ? 0 : BUILDING_ICON_RIM,
   )
   await mkdir(dirname(destPath), { recursive: true })
   await sharp(tile, {
@@ -952,7 +955,13 @@ async function main() {
         PUBLIC_ASSETS,
         buildingMarkerFrontArt(leader, file).replace(/^\/assets\//, ''),
       )
-      await processBuildingTile(src, dest, buildingFrontQuad(leader, file), MARKER_SCAN_SIZE)
+      await processBuildingTile(
+        src,
+        dest,
+        leader,
+        buildingFrontQuad(leader, file),
+        MARKER_SCAN_SIZE,
+      )
       console.log(
         `  [building-front] ${leader}/${file} -> public/assets/${buildingMarkerFrontArt(leader, file).replace(/^\/assets\//, '')}`,
       )
@@ -975,7 +984,12 @@ async function main() {
   for (const leader of LEADER_SLUGS) {
     const src = resolve(ASSETS_SRC, firstBuildingSourceFile(leader))
     const destRel = firstBuildingArtPath(leader).replace(/^\/assets\//, '')
-    await processBuildingTile(src, resolve(PUBLIC_ASSETS, destRel), FIRST_BUILDING_QUAD[leader])
+    await processBuildingTile(
+      src,
+      resolve(PUBLIC_ASSETS, destRel),
+      leader,
+      FIRST_BUILDING_QUAD[leader],
+    )
     console.log(`  [building-stage1] ${leader} -> public/assets/${destRel}`)
   }
 

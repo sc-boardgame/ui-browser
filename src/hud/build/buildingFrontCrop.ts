@@ -30,28 +30,28 @@ const quad = (
 ): FaceQuad => ({ top, bottom, topLeft, topRight, bottomLeft, bottomRight })
 
 /** Every leader's markers share this layout, except the ones below, which were cut by hand. */
-const SHARED_LAYOUT = quad(97, 546, 289, 738, 65, 963)
+const SHARED_LAYOUT = quad(97, 547.5, 289, 738, 65, 963)
 
 const HAND_CUT: Partial<Record<LeaderSlug, Readonly<Record<string, FaceQuad>>>> = {
   arcturusmengsk: {
-    'barracks2.jpg': quad(94, 549, 237, 789, 53, 970),
-    'barracks3.jpg': quad(93, 547, 242, 788, 62, 968),
-    'factory1.jpg': quad(91, 547, 288, 748, 45, 979),
-    'factory2.jpg': quad(96, 547, 284, 741, 52, 973),
+    'barracks2.jpg': quad(94, 551, 237, 789, 53, 970),
+    'barracks3.jpg': quad(93, 549, 242, 788, 62, 968),
+    'factory1.jpg': quad(91, 549, 288, 748, 45, 979),
+    'factory2.jpg': quad(96, 549, 284, 741, 52, 973),
     // The two faces are swapped on this one, so its front is the lower face.
-    'factory3.jpg': quad(556, 1008, 284, 750, 60, 975),
-    'starport1.jpg': quad(96, 545, 230, 767, 52, 951),
-    'starport2.jpg': quad(92, 548, 236, 787, 57, 971),
-    'starport3.jpg': quad(94, 547, 244, 785, 62, 965),
+    'factory3.jpg': quad(556, 1010, 284, 750, 60, 975),
+    'starport1.jpg': quad(96, 547, 230, 767, 52, 951),
+    'starport2.jpg': quad(92, 550, 236, 787, 57, 971),
+    'starport3.jpg': quad(94, 549, 244, 785, 62, 965),
   },
   tassadar: {
-    'gate2.jpg': quad(93, 548, 240, 783, 58, 963),
-    'gate3.jpg': quad(89, 547, 235, 784, 53, 971),
-    'robo1.jpg': quad(90, 547, 280, 738, 32, 970),
-    'robo2.jpg': quad(93, 547, 286, 740, 61, 968),
-    'stargate1.jpg': quad(88, 546, 291, 750, 55, 989),
-    'stargate2.jpg': quad(85, 547, 287, 739, 58, 973),
-    'stargate3.jpg': quad(88, 545, 287, 733, 50, 972),
+    'gate2.jpg': quad(93, 550, 240, 783, 58, 963),
+    'gate3.jpg': quad(89, 549, 235, 784, 53, 971),
+    'robo1.jpg': quad(90, 549, 280, 738, 32, 970),
+    'robo2.jpg': quad(93, 549, 286, 740, 61, 968),
+    'stargate1.jpg': quad(88, 548, 291, 750, 55, 989),
+    'stargate2.jpg': quad(85, 549, 287, 739, 58, 973),
+    'stargate3.jpg': quad(88, 547, 287, 733, 50, 972),
   },
 }
 
