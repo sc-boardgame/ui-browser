@@ -1,5 +1,5 @@
 /* Clamped to the right edge at half height: the event log is above it, the hand below. Under every
-   panel (--z-bar), so it never lies over an open Inventory. */
+   panel (--z-bar). */
 .chat-tab {
   position: fixed;
   top: 50%;
@@ -89,6 +89,7 @@ body:has(.hud-combat) .chat-tab {
 }
 
 /* The Inventory opens on this side too; the chat is back once it closes. */
+body:has(.build-modal) .chat-tab,
 body:has(.build-modal) .chat-window {
   display: none;
 }
