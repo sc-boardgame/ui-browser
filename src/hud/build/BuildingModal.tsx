@@ -70,10 +70,12 @@ import {
   buildBuildingRoster,
   buildModuleRoster,
   inventoryBuildingDraggability,
+  maxBuildingLevel,
 } from './buildingsModulesRoster'
+import type { RosteredBuilding } from './buildingsModulesRoster'
 // The shared `<inPlay>/<total>` + icon-based cost readout — see `InventoryReadout.tsx`'s header
 // for why `CostReadout` here is a DIFFERENT component from this file's own `LegacyCostReadout`.
-import { CostReadout, InPlayCount } from './InventoryReadout'
+import { BuildingLevel, CostReadout, InPlayCount } from './InventoryReadout'
 import { moduleInPlayTotal, raceBuildInPlayTotal, unitInPlayTotal } from './inPlayCount'
 import type { InPlayTotal } from './inPlayCount'
 // Page 3 — Technology: the roster/pricing/degraded-mode pure logic.
@@ -94,11 +96,14 @@ import type { InventoryPage } from './inventoryNav'
  */
 function UnitRosterGroup({
   group,
+  building,
   race,
   color,
   leaderSlug,
 }: {
   group: RosteredUnitGroup
+  /** The building that unlocks these units; none for the technology group. */
+  building?: RosteredBuilding
   race: Race
   color: string
   leaderSlug: LeaderSlug
@@ -109,6 +114,7 @@ function UnitRosterGroup({
     <section className="build-modal__roster-group">
       <h4 className="build-modal__roster-heading">
         <span className="build-modal__roster-name">{group.heading}</span>
+        {building && <BuildingLevel built={building.builtLevel} max={building.maxLevel} />}
       </h4>
       <div className="build-modal__unit-grid">
         {group.units.map((unit) => (
@@ -164,6 +170,7 @@ function UnitsPage({
   const localPlayer = useGameStore((s) => s.localPlayer)
 
   const roster = buildUnitRoster(tracks, buildingLevels, technologyUnlockedUnits, unitNames)
+  const buildings = buildBuildingRoster(catalog.buildings, tracks, buildingLevels, race)
 
   return (
     <>
@@ -201,6 +208,7 @@ function UnitsPage({
             <UnitRosterGroup
               key={group.key}
               group={group}
+              building={buildings.find((b) => b.printedName === group.heading)}
               race={race}
               color={color}
               leaderSlug={leaderSlug}
@@ -235,6 +243,7 @@ function PurchaseTile({
   moduleDefId,
   color,
   inPlay,
+  level,
   maxed = false,
 }: {
   label: string
@@ -245,6 +254,8 @@ function PurchaseTile({
   moduleDefId?: { race: Race; type: ModuleType }
   color: string
   inPlay?: InPlayTotal
+  /** `kind: 'building'` only. */
+  level?: { built: number; max: number; next?: number }
   /**
    * `kind: 'building'` only — no next level exists to buy. The page-2 equivalent of page 1's
    * structural "locked", decided by `inventoryBuildingDraggability`, never `legal`.
@@ -264,6 +275,7 @@ function PurchaseTile({
         locked={maxed}
         hint={maxed ? 'Highest level' : undefined}
       />
+      {level && <BuildingLevel {...level} />}
       {!maxed && cost && <CostReadout cost={cost} />}
     </div>
   )
@@ -314,6 +326,11 @@ function BuildingsModulesPage({
                 buildingDefId={building.buildingDefId}
                 label={building.printedName}
                 cost={building.cost}
+                level={{
+                  built: building.builtLevel,
+                  max: building.maxLevel,
+                  next: building.maxed ? undefined : building.level,
+                }}
                 maxed={!inventoryBuildingDraggability({ maxed: building.maxed }).draggable}
                 src={src}
                 color={color}
@@ -548,6 +565,13 @@ function CardFundedBuildingOrModulePage({
                 kind="building"
                 buildingDefId={buildingDefId}
                 label={entry?.printedName ?? buildingDefId}
+                level={
+                  entry && {
+                    built: entry.level - 1,
+                    max: maxBuildingLevel(buildingsCatalog, entry),
+                    next: entry.level,
+                  }
+                }
                 cost={offer.price}
                 src={src}
                 color={color}

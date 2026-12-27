@@ -17,32 +17,12 @@ export function scaleToHeight(referencePixels, actualHeight) {
   return Math.round((referencePixels / REFERENCE_HEIGHT) * actualHeight)
 }
 
-// --- luminance (shared by row-profiling AND the alpha-key step, so the 0.299/0.587/0.114
-// Rec.601 weights live in exactly one place) ---
+// --- luminance ---
 
-/** Standard Rec.601 luma weights — the same "how bright is this pixel" formula used both to find
- *  the building-marker seam (row means) and to decide which pixels key to transparent alpha. */
+/** Standard Rec.601 luma weights — the same "how bright is this pixel" formula used to
+ *  decide which pixels key to transparent alpha. */
 export function luminance(r, g, b) {
   return 0.299 * r + 0.587 * g + 0.114 * b
-}
-
-/**
- * Per-row mean luminance of a raw (no alpha) pixel buffer — a pure buffer-in/array-out transform
- * with no file I/O, so it's directly unit-testable against a hand-built buffer. `prep-assets.mjs`
- * supplies the buffer via `sharp(...).raw().toBuffer()`; this function never touches sharp itself.
- */
-export function rowLuminanceMeans(data, width, height, channels) {
-  const means = new Array(height)
-  for (let y = 0; y < height; y++) {
-    let sum = 0
-    const rowBase = y * width * channels
-    for (let x = 0; x < width; x++) {
-      const idx = rowBase + x * channels
-      sum += luminance(data[idx], data[idx + 1], data[idx + 2])
-    }
-    means[y] = sum / width
-  }
-  return means
 }
 
 /**
@@ -282,129 +262,62 @@ export function workerCutoutAlpha(data, width, height, channels, options = {}) {
 
 // transport icon geometry ---
 
-/** `(width, height)` -> the LEFT half rect. */
-export function transportLeftHalfRect(width, height) {
-  return { left: 0, top: 0, width: Math.round(width / 2), height }
-}
+/** The left of the two coins on every leader's 672x280 transport scan. */
+export const TRANSPORT_COIN = { centerX: 161.5, centerY: 143, radius: 123 }
 
-/** Same cutoff family as the worker icon's alpha-key (both are "marker on a black field" scans). */
+/** Player-card icons: darker than this is the black field around the marker. */
 export const TRANSPORT_ALPHA_THRESHOLD = 31
 export const TRANSPORT_ICON_MAX_SIZE = 256
 
-// building front-face geometry ---
+// building and module front faces ---
 
-/** Rows to drop for the printed colour bar every building-marker JPG opens with. */
-export const COLOR_BAR_REFERENCE_ROWS = 85
-
-/**
- * Below this per-row mean luminance (out of 255), a row counts as part of the black seam between
- * the two stacked trapezoid faces.
- */
-export const SEAM_LUMINANCE_THRESHOLD = 16
+/** Size of a building tile's picture. */
+export const BUILDING_ICON_WIDTH = 512
+export const BUILDING_ICON_HEIGHT = 256
+/** How far in from the picture's side the trapezoid's top corners sit, as a share of its width. */
+export const BUILDING_ICON_TOP_INSET = 0.25
 
 /**
- * A seam run shorter than this (at the 1024-tall reference scale) is noise, not a real gap
- * between faces.
+ * Redraw the trapezoid `quad` of a raw RGB picture as an upright `outWidth` x `outHeight` one that
+ * fills its picture: opaque inside, transparent outside. Every building tile gets the same shape,
+ * however its scan was cut.
  */
-export const MIN_SEAM_REFERENCE_ROWS = 1
-
-/**
- * The seam must fall within the middle 60% of the post-colour-bar remainder — guards against a
- * stray dark row near either face's own art being mistaken for the seam.
- */
-export const SEAM_WINDOW_START_FRAC = 0.2
-export const SEAM_WINDOW_END_FRAC = 0.8
-
-/**
- * Which of the two stacked marker faces is the "front" shown in the build modal's track tabs.
- * Upper = the unlocked-unit-silhouette face; lower = the cost-badge face.
- */
-export const BUILDING_FRONT_BAND = 'upper' // 'upper' | 'lower'
-
-/**
- * Files whose two faces have no detectable dark seam (or whose seam never dips dark enough for
- * `SEAM_LUMINANCE_THRESHOLD` to catch). Format: fileName -> { top, height } of the FRONT band,
- * in REFERENCE-SCALE (1024-tall) source pixels — `frontBandRect` scales these to the actual
- * image height, so this table stays correct even for a differently-scanned file.
- * - `barracks2.jpg`/`barracks3.jpg`/`starport2.jpg`: fail ONLY for arcturusmengsk's own scans;
- *   jimraynor's identically-named terran files (proven byte-DIFFERENT from arcturusmengsk's via
- *   `cmp` — same filename does NOT mean same scan) detect a normal ~548 seam without help.
- * - `gate2.jpg`/`gate3.jpg`/`stargate2.jpg`: fail ONLY for tassadar's own scans; aldaris's
- *   identically-named protoss files detect a normal ~548 seam fine.
- */
-export const BUILDING_FRONT_OVERRIDE = {
-  'barracks2.jpg': { top: 92, height: 461 },
-  'barracks3.jpg': { top: 91, height: 345 },
-  'starport2.jpg': { top: 90, height: 309 },
-  'gate2.jpg': { top: 85, height: 463 },
-  'gate3.jpg': { top: 85, height: 356 },
-  'stargate2.jpg': { top: 85, height: 356 },
-}
-
-/**
- * Find the widest qualifying dark seam in `rowMeans` (one entry per FULL-IMAGE row, i.e.
- * `rowMeans.length === image height`) — the gap between the building marker's two stacked faces.
- */
-export function detectSeam(rowMeans) {
-  const height = rowMeans.length
-  const barRows = scaleToHeight(COLOR_BAR_REFERENCE_ROWS, height)
-  const minGap = Math.max(1, scaleToHeight(MIN_SEAM_REFERENCE_ROWS, height))
-  const remainder = rowMeans.slice(barRows)
-  const windowStart = Math.floor(remainder.length * SEAM_WINDOW_START_FRAC)
-  const windowEnd = Math.ceil(remainder.length * SEAM_WINDOW_END_FRAC)
-
-  let best = null
-  let runStart = null
-  const consider = (start, end) => {
-    const len = end - start
-    if (len >= minGap && (!best || len > best.height)) {
-      best = { top: barRows + start, height: len }
+export function straightenTrapezoid(data, width, height, channels, quad, outWidth, outHeight) {
+  const out = Buffer.alloc(outWidth * outHeight * 4)
+  const sample = (x, y, c) => {
+    const x0 = Math.min(width - 1, Math.max(0, Math.floor(x)))
+    const y0 = Math.min(height - 1, Math.max(0, Math.floor(y)))
+    const x1 = Math.min(width - 1, x0 + 1)
+    const y1 = Math.min(height - 1, y0 + 1)
+    const fx = Math.min(1, Math.max(0, x - x0))
+    const fy = Math.min(1, Math.max(0, y - y0))
+    const at = (px, py) => data[(py * width + px) * channels + c]
+    return (
+      (at(x0, y0) * (1 - fx) + at(x1, y0) * fx) * (1 - fy) +
+      (at(x0, y1) * (1 - fx) + at(x1, y1) * fx) * fy
+    )
+  }
+  for (let y = 0; y < outHeight; y++) {
+    const v = (y + 0.5) / outHeight
+    const inset = BUILDING_ICON_TOP_INSET * (1 - v) * outWidth
+    const sourceY = quad.top + v * (quad.bottom - quad.top)
+    const left = quad.topLeft + v * (quad.bottomLeft - quad.topLeft)
+    const right = quad.topRight + v * (quad.bottomRight - quad.topRight)
+    for (let x = 0; x < outWidth; x++) {
+      const u = (x + 0.5 - inset) / (outWidth - 2 * inset)
+      const i = (y * outWidth + x) * 4
+      // Colour runs past the edge too, so that shrinking the picture can't draw a dark rim.
+      const sourceX = left + Math.min(1, Math.max(0, u)) * (right - left)
+      for (let c = 0; c < 3; c++) out[i + c] = Math.round(sample(sourceX - 0.5, sourceY - 0.5, c))
+      out[i + 3] = u >= 0 && u <= 1 ? 255 : 0
     }
   }
-  for (let i = windowStart; i < windowEnd; i++) {
-    const dark = remainder[i] !== undefined && remainder[i] < SEAM_LUMINANCE_THRESHOLD
-    if (dark) {
-      if (runStart === null) runStart = i
-    } else if (runStart !== null) {
-      consider(runStart, i)
-      runStart = null
-    }
-  }
-  if (runStart !== null) consider(runStart, windowEnd)
-
-  return best
+  return out
 }
 
-/**
- * `(fileName, rowMeans)` -> the FRONT band's `{ top, height }` rect, in full-image row
- * coordinates (spanning the full image WIDTH — callers crop `{ left: 0, top, width: imageWidth,
- * height }`, then `.trim` tightens to the actual content bbox).
- */
-export function frontBandRect(fileName, rowMeans) {
-  const height = rowMeans.length
-  const barRows = scaleToHeight(COLOR_BAR_REFERENCE_ROWS, height)
-  const seam = detectSeam(rowMeans)
-
-  if (seam) {
-    if (BUILDING_FRONT_BAND === 'upper') {
-      return { top: barRows, height: Math.max(0, seam.top - barRows) }
-    }
-    const lowerTop = seam.top + seam.height
-    return { top: lowerTop, height: Math.max(0, height - lowerTop) }
-  }
-
-  const override = BUILDING_FRONT_OVERRIDE[fileName]
-  if (override) {
-    const scale = height / REFERENCE_HEIGHT
-    return { top: Math.round(override.top * scale), height: Math.round(override.height * scale) }
-  }
-
-  throw new Error(
-    `buildArtCrop: "${fileName}" has no detectable seam and no BUILDING_FRONT_OVERRIDE entry — ` +
-      "add one (see this module's header) once the real band positions are measured.",
-  )
-}
-
-export const BUILDING_TRIM_THRESHOLD = 13
-export const BUILDING_ALPHA_THRESHOLD = 31
-export const BUILDING_ICON_MAX_SIZE = 512
+/** The columns of a module or base marker's square face, as shares of the scan's width. The rows
+ *  come from `moduleBaseFrontCrop.ts`; coloured flaps surround the face on all four sides. */
+export const MODULE_FACE_LEFT = 304 / 1024
+export const MODULE_FACE_RIGHT = 747 / 1024
+/** Trimmed off the top and bottom rows, which can still show the flap. */
+export const MODULE_FACE_ROW_INSET = 3 / 1024

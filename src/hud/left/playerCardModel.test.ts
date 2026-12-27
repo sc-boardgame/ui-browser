@@ -177,6 +177,23 @@ describe('buildingRows — one row per building track, always', () => {
     expect(rows.every((b) => b.built)).toBe(true)
   })
 
+  it("takes each building's highest level from the catalog, so a finished Factory is not drawn as 2 of 3", () => {
+    const factory = (level: number) => ({
+      id: `factory${level}`,
+      race: 'terran' as const,
+      printedName: 'Factory',
+      level,
+      cost: { crystal: 1, gas: 0 },
+    })
+    const catalog = { ...mockCatalog, buildings: { a: factory(1), b: factory(2) } }
+    const rows = buildingRows(player({ buildingLevels: { SECOND: 2 } }), catalog)
+    expect(rows.map((b) => [b.name, b.level, b.maxLevel])).toEqual([
+      ['Barracks', 0, 3], // not in this catalog
+      ['Factory', 2, 2],
+      ['Starport', 0, 3],
+    ])
+  })
+
   it('an absent track and an explicit level 0 both read as level 0, not built', () => {
     const rows = buildingRows(player({ buildingLevels: { FIRST: 0, SECOND: 1 } }), mockCatalog)
     expect(rows.map((b) => b.built)).toEqual([false, true, false])

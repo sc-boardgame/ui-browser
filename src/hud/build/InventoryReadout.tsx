@@ -33,6 +33,30 @@ export function CostReadout({ cost }: { cost: ResourceCost }) {
   )
 }
 
+/**
+ * How far a building is built: one square per level, filled up to the built one, and the level in
+ * words. `next` is the level a tile offers ("Level 1 → 2"), whose picture and price it shows.
+ */
+export function BuildingLevel({ built, max, next }: { built: number; max: number; next?: number }) {
+  const now = built > 0 ? `Level ${built}` : 'Not built'
+  const spoken = built > 0 ? `Level ${built} of ${max}` : `Not built, ${max} levels`
+  return (
+    <span
+      className="inventory-readout__level"
+      role="img"
+      title={spoken}
+      aria-label={next === undefined ? spoken : `${spoken}. This is level ${next}.`}
+    >
+      <span className="inventory-readout__level-squares">
+        {Array.from({ length: max }, (_unused, i) => (
+          <span key={i} className={i < built ? 'inventory-readout__level-on' : undefined} />
+        ))}
+      </span>
+      {built > 0 && next !== undefined ? `${now} → ${next}` : now}
+    </span>
+  )
+}
+
 /** `<inPlay>/<total>` — renders nothing when `count` is `undefined`. */
 export function InPlayCount({ count }: { count: InPlayTotal | undefined }) {
   if (!count) return null

@@ -235,6 +235,26 @@ describe('Inventory page 2 — Buildings: next level, or "Highest level" (doc 12
     expect(factory.querySelector('.build-model-tile__hint')!.textContent).toBe('Highest level')
   })
 
+  it('says how far each building is built, and which level the tile offers', () => {
+    seed({ buildingLevels: { FIRST: 1, SECOND: 2 } })
+    render()
+    const level = (name: string) =>
+      tileFor(buildingsGrid(), name).parentElement!.querySelector('.inventory-readout__level')!
+    const squares = (name: string) => [
+      level(name).querySelectorAll('.inventory-readout__level-on').length,
+      level(name).querySelectorAll('.inventory-readout__level-squares > span').length,
+    ]
+
+    expect(level('Barracks').textContent).toBe('Level 1 → 2')
+    expect(level('Barracks').getAttribute('aria-label')).toBe('Level 1 of 3. This is level 2.')
+    expect(squares('Barracks')).toEqual([1, 3])
+    // At its highest level there is no next one.
+    expect(level('Factory').textContent).toBe('Level 2')
+    expect(squares('Factory')).toEqual([2, 2])
+    expect(level('Starport').textContent).toBe('Not built')
+    expect(squares('Starport')[0]).toBe(0)
+  })
+
   it('shows every building even with NOTHING built at all — the catalogue is the roster', () => {
     seed({ buildingLevels: {} })
     render()

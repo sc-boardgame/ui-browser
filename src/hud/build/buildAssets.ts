@@ -113,7 +113,7 @@ export function factionWorkerIconArt(leaderSlug: string | undefined): string {
 }
 
 /** `leaderSlug` -> the public path of that leader's PROCESSED transport icon (the coin's LEFT
- *  face only, background-keyed to alpha, resized to fit 256x256) — used by the build modal's flat
+ *  face, cut out as a circle, 256x256) — used by the build modal's flat
  *  transport tile. Distinct from `transportArt` (`src/scene/map/tokens/transportArt.ts`), which
  *  still resolves the untouched two-face original the map's textured coin needs. Never throws. */
 export function transportIconArt(leaderSlug: string | undefined): string {
@@ -122,8 +122,8 @@ export function transportIconArt(leaderSlug: string | undefined): string {
 
 /**
  * `(leaderSlug, fileName)` -> the public path of that building marker's PROCESSED
- * front-face-only icon (the colour bar dropped, the back face cropped away, trimmed +
- * background-keyed + resized to fit 512x512) — e.g. `buildingMarkerFrontArt('aldaris',
+ * front-face-only icon (cut out along the corners in `buildingFrontCrop.ts` and
+ * straightened, 512x256) — e.g. `buildingMarkerFrontArt('aldaris',
  * 'gate3.jpg')` -> `/assets/markers/buildings/aldaris/gate3-front.png`. Used by the build
  * modal's track tabs.
  */

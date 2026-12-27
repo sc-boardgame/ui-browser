@@ -107,11 +107,11 @@ function ResourceChip({ type, player }: { type: ResourceType; player: PlayerSumm
   )
 }
 
-/** Three squares, one per building level, filled from the bottom up. */
-function LevelSquares({ level }: { level: number }) {
+/** One square per building level, filled from the bottom up. */
+function LevelSquares({ level, max }: { level: number; max: number }) {
   return (
     <span className="player-card__levels" aria-hidden="true">
-      {[3, 2, 1].map((n) => (
+      {Array.from({ length: max }, (_unused, i) => max - i).map((n) => (
         <span
           key={n}
           className={
@@ -345,7 +345,7 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
                     draggable={false}
                   />
                 )}
-                <LevelSquares level={building.level} />
+                <LevelSquares level={building.level} max={building.maxLevel} />
               </div>
             ))}
           </div>

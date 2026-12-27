@@ -84,6 +84,8 @@ export interface BuildingRow {
   name: string
   /** The level currently built, or `0` for a track he has not built at all. */
   level: number
+  /** The highest level this building has: 2 for some, 3 for most. */
+  maxLevel: number
   /** Whether this track is built at all (`level >= 1`). Both states render a tile with REAL art —
    *  this only says whether that art is shown in full colour or greyed out (`PlayerCard.css`). */
   built: boolean
@@ -125,11 +127,20 @@ export function buildingRows(player: PlayerSummary, catalog: Catalog): BuildingR
       track: track.track,
       name: track.buildingName,
       level,
+      maxLevel: maxLevelOf(track.buildingName, player.race, catalog),
       built,
       art: file ? buildingMarkerFrontArt(leaderSlug, file) : '',
       label: built ? `${track.buildingName} (stage ${level})` : `${track.buildingName} (not built)`,
     }
   })
+}
+
+/** Falls back to 3 when the catalog doesn't list the building. */
+function maxLevelOf(buildingName: string, race: Race, catalog: Catalog): number {
+  const levels = Object.values(catalog.buildings ?? {})
+    .filter((b) => b.race === race && b.printedName === buildingName)
+    .map((b) => b.level)
+  return levels.length > 0 ? Math.max(...levels) : 3
 }
 
 /**

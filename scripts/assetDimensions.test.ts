@@ -9,6 +9,9 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
+import { LEADER_SLUGS } from '../src/state/factions.ts'
+import { moduleMarkerFilesForLeader, moduleMarkerFrontArt } from '../src/hud/build/buildAssets.ts'
+import { baseMarkerFrontArt } from '../src/scene/map/tokens/baseMarkerAssets.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const PUBLIC_ASSETS = resolve(__dirname, '..', 'public', 'assets')
@@ -269,21 +272,28 @@ describe('processed marker icons — real dimensions/alpha/aspect (doc 02 §4)',
     }
   })
 
-  describe('transport icons — alpha-keyed, ≤256, roughly square (336/280 aspect ± 10% after trim)', () => {
-    const RAW_ASPECT = 336 / 280
+  describe('transport icons — one round coin, no holes', () => {
     for (const leader of LEADERS) {
       it(`markers/special/transport/${leader}-icon.png`, async () => {
-        const meta = await metadataOf(`markers/special/transport/${leader}-icon.png`)
-        expect(meta.hasAlpha).toBe(true)
-        expect(meta.width!).toBeLessThanOrEqual(256)
-        expect(meta.height!).toBeLessThanOrEqual(256)
-        const aspect = meta.width! / meta.height!
-        expect(Math.abs(aspect - RAW_ASPECT) / RAW_ASPECT).toBeLessThan(0.1)
+        const { data, info } = await sharp(
+          resolve(PUBLIC_ASSETS, `markers/special/transport/${leader}-icon.png`),
+        )
+          .raw()
+          .toBuffer({ resolveWithObject: true })
+        expect([info.width, info.height, info.channels]).toEqual([256, 256, 4])
+        for (let y = 0; y < 256; y += 5) {
+          for (let x = 0; x < 256; x += 5) {
+            const fromCenter = Math.hypot(x - 127.5, y - 127.5)
+            const alpha = data[(y * 256 + x) * 4 + 3]
+            if (fromCenter < 126) expect(alpha, `hole at ${x},${y}`).toBe(255)
+            if (fromCenter > 130) expect(alpha, `leftover at ${x},${y}`).toBe(0)
+          }
+        }
       })
     }
   })
 
-  describe('building front faces — alpha-keyed, landscape (aspect > 1.4 — the item-3 regression guard)', () => {
+  describe('building tiles — one whole face, no holes', () => {
     const RACE_BUILDING_FILES: Record<string, string[]> = {
       arcturusmengsk: [
         'barracks2.jpg',
@@ -342,18 +352,55 @@ describe('processed marker icons — real dimensions/alpha/aspect (doc 02 §4)',
     }
 
     for (const [leader, files] of Object.entries(RACE_BUILDING_FILES)) {
-      for (const file of files) {
+      // Stage 1 of the first building comes from the faction sheet, not from a marker.
+      const first = files.find((f) => /^(barracks|gate|spawningpool)2/.test(f))!
+      for (const file of [first.replace('2', '1'), ...files]) {
         const stem = file.replace(/\.jpg$/, '')
         it(`markers/buildings/${leader}/${stem}-front.png`, async () => {
-          const meta = await metadataOf(`markers/buildings/${leader}/${stem}-front.png`)
-          expect(meta.hasAlpha).toBe(true)
-          expect(meta.width!).toBeLessThanOrEqual(512)
-          expect(meta.height!).toBeLessThanOrEqual(512)
-          // Landscape aspect (width/height), NOT this file's own aspect() helper (height/width,
-          // tuned for portrait cards) — a front-only band is wide/short; a not-actually-cropped
-          // 1024x1024 scan would be exactly 1.0. This is the item-3 regression guard.
-          expect(meta.width! / meta.height!).toBeGreaterThan(1.4)
+          const { data, info } = await sharp(
+            resolve(PUBLIC_ASSETS, `markers/buildings/${leader}/${stem}-front.png`),
+          )
+            .raw()
+            .toBuffer({ resolveWithObject: true })
+          expect([info.width, info.height, info.channels]).toEqual([512, 256, 4])
+          const alpha = (x: number, y: number) => data[(y * info.width + x) * 4 + 3]!
+          for (let y = 2; y < 254; y += 6) {
+            // The top corners sit a quarter in, the bottom ones in the picture's corners.
+            const side = 128 * (1 - (y + 0.5) / 256)
+            for (let x = Math.ceil(side) + 2; x < 512 - side - 3; x += 5) {
+              if (alpha(x, y) !== 255) throw new Error(`hole at ${x},${y}`)
+            }
+            if (side > 4) {
+              expect(alpha(Math.floor(side) - 3, y)).toBe(0)
+              expect(alpha(511 - (Math.floor(side) - 3), y)).toBe(0)
+            }
+          }
         })
+      }
+    }
+  })
+
+  it('module and base tiles are the whole square face, no holes and no coloured flaps', async () => {
+    const files = LEADER_SLUGS.flatMap((leader) => [
+      ...moduleMarkerFilesForLeader(leader).map((file) => moduleMarkerFrontArt(leader, file)),
+      baseMarkerFrontArt(leader),
+    ])
+    expect(files.length).toBeGreaterThan(30)
+    for (const file of files) {
+      const { data, info } = await sharp(resolve(PUBLIC_ASSETS, file.replace('/assets/', '')))
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      expect([info.width, info.height], file).toEqual([512, 512])
+      if (info.channels === 4) {
+        for (let i = 3; i < data.length; i += 4 * 97) expect(data[i], file).toBe(255)
+      }
+      // A flap is one flat colour; the printed face never is.
+      for (const x of [6, 505]) {
+        const column = Array.from({ length: 512 }, (_unused, y) => {
+          const i = (y * 512 + x) * info.channels
+          return data[i]! + data[i + 1]! + data[i + 2]!
+        })
+        expect(Math.max(...column) - Math.min(...column), `${file} column ${x}`).toBeGreaterThan(60)
       }
     }
   })

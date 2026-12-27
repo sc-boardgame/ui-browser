@@ -647,7 +647,7 @@ checked-in crop table — `src/hud/build/moduleBaseFrontCrop.ts`, mirroring
 re-derives each entry's border-luminance match from the real source scans whenever `../assets` is
 checked out, so the table can't silently drift from what's actually on disk. `buildAssets.ts`'s
 `moduleMarkerFrontArt` / `baseMarkerAssets.ts`'s `baseMarkerFrontArt` are the new processed-icon
-path resolvers (same recipe as `buildingMarkerFrontArt`: crop, trim, alpha-key, resize),
+path resolvers (crop to the square face, rotate, resize),
 wired into `scripts/prep-assets.mjs`'s "Module/base front-face icons" step, and
 `BuildingModal.tsx`'s `BuildingsModulesPage`/`BasePage` now render those instead of the raw
 two-sided scan (degrading to the raw scan only for a hypothetical future file added without a

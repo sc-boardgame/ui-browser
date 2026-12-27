@@ -366,19 +366,15 @@ originals, never replacing them, so every resolver/copy-step above keeps working
 | Asset | Derived from | Public path | Resolver |
 |---|---|---|---|
 | Faction worker icon (processed) | the raw worker scan, trimmed + alpha-keyed, resized to fit 256×256 | `markers/workers/<leader>-icon.png` | `factionWorkerIconArt` (`buildAssets.ts`) |
-| Transport icon (processed) | the raw transport scan's LEFT coin face only, alpha-keyed, resized to fit 256×256 | `markers/special/transport/<leader>-icon.png` | `transportIconArt` (`buildAssets.ts`) |
-| Building-front icon (processed) | the raw building scan, colour bar dropped + back face cropped away, alpha-keyed, resized to fit 512×512 | `markers/buildings/<leader>/<stem>-front.png` | `buildingMarkerFrontArt` (`buildAssets.ts`) |
+| Transport icon (processed) | the raw transport scan's LEFT coin, cut out as a circle, 256×256 | `markers/special/transport/<leader>-icon.png` | `transportIconArt` (`buildAssets.ts`) |
+| Building-front icon (processed) | the front face cut out along its measured corners (`buildingFrontCrop.ts`) and straightened, 512×256, opaque | `markers/buildings/<leader>/<stem>-front.png` | `buildingMarkerFrontArt` (`buildAssets.ts`) |
 
 Front = the upper trapezoid band (both faces carry the level badge; the upper one additionally
 carries the unlocked-unit silhouettes, the lower one the cost badges — confirmed by eye across all
-three races). Crop-geometry row constants are defined at `REFERENCE_HEIGHT = 1024` and scaled by
-`actualHeight/REFERENCE_HEIGHT` — not literal pixel offsets — because
-`arcturusmengsk/barracks2.jpg` is 4267×4267 while every other building scan (including
-`jimraynor`'s copy of the SAME printed card) is 1024×1024. Six files needed a hand-verified seam
-override rather than the automatically band-detected one (their seam never crosses even a lenient
-darkness threshold). `scripts/assetDimensions.test.ts` asserts real dimensions/alpha/aspect for all
-three families (`aspect > 1.4` on building fronts is the regression guard against "not actually
-cropped"). See [`07-design-tokens.md`](./07-design-tokens.md) and
+three races). Each building's front face is cut out along hand-measured corners
+(`src/hud/build/buildingFrontCrop.ts`, in pixels of a 1024×1024 scan, scaled for the 4267×4267
+`arcturusmengsk/barracks2.jpg`). `scripts/assetDimensions.test.ts` checks that every tile is one whole
+face: right size, no holes inside, nothing left outside. See [`07-design-tokens.md`](./07-design-tokens.md) and
 [`08-deviations.md`](./08-deviations.md) for the full account, including the load-bearing
 correction this processing step depends on: the raw scans decode fine and were never git-lfs
 placeholders (§13.5).
@@ -815,8 +811,8 @@ the earlier failed higher-threshold detector retry (§3.4/§4's opening paragrap
 measurement turned out reliable: every file has a pair of flat, matching-luminance border bands
 bounding the front face, visually spot-checked one file per race plus the one resolution outlier
 (`jimraynor/airsupportmodule.jpg`, 2048×2048). `buildAssets.ts`'s `moduleMarkerFrontArt` /
-`baseMarkerAssets.ts`'s `baseMarkerFrontArt` mirror `buildingMarkerFrontArt` exactly (crop, trim,
-alpha-key, resize, wired into `scripts/prep-assets.mjs`), and `BuildingModal.tsx` now renders those
+`baseMarkerAssets.ts`'s `baseMarkerFrontArt` are the square face alone (crop,
+rotate, resize, wired into `scripts/prep-assets.mjs`), and `BuildingModal.tsx` now renders those
 instead of the raw scan for modules/base too — degrading to the raw scan only if a future file were
 ever added without a fresh measurement pass (none exists today). See `10-known-limitations.md` for
 the resolved entry, and `moduleBaseFrontCrop.ts`'s own header for the full account.

@@ -31,6 +31,10 @@ export interface RosteredBuilding {
   /** The level this tile depicts — `builtLevel + 1` normally, the highest catalog level when
    *  `maxed`. NOT a UI-computed guess: both are read straight off `Catalog.buildings`. */
   level: number
+  /** The level the player has built, 0 for none. */
+  builtLevel: number
+  /** The highest level this building has. */
+  maxLevel: number
   /** The next level's printed cost. Absent exactly when `maxed` — never a fabricated `0/0`; an
    *  invented cost for a track with nothing left to buy would read as fact. */
   cost?: ResourceCost
@@ -71,12 +75,26 @@ export function buildBuildingRoster(
       printedName: track.buildingName,
       buildingDefId: shown.id,
       level: shown.level,
+      builtLevel,
+      maxLevel: levels[levels.length - 1]!.level,
       cost: maxed ? undefined : shown.cost,
       maxed,
     })
   }
 
   return roster
+}
+
+/** The highest level the catalog has for `building`. */
+export function maxBuildingLevel(
+  buildings: Readonly<Record<string, BuildingCatalogEntry>>,
+  building: BuildingCatalogEntry,
+): number {
+  return Math.max(
+    ...Object.values(buildings)
+      .filter((b) => b.race === building.race && b.printedName === building.printedName)
+      .map((b) => b.level),
+  )
 }
 
 /**

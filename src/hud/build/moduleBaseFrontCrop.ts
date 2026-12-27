@@ -1,15 +1,7 @@
 /**
- * Hand-verified per-(leader, file) FRONT-FACE crop table for the module-marker and base-marker
- * scans (`marker/modules/*.jpg`, including `base.jpg` — `baseMarkerAssets.ts`) — the flat
- * `<ImageTile>` companion to `scripts/buildArtCrop.mjs`'s `BUILDING_FRONT_OVERRIDE` for
- * buildings, closing the gap `moduleMarkerIcons.ts`'s trailing doc comment and
- * `docs/design/ui-design/10-known-limitations.md`'s "module/base marker art needs its own crop
- * pass" entry both flag: the Buildings/Modules and Base pages' flat purchase tiles used to show
- * the raw, uncropped, two-sided scan (a doubled-looking square-then-hexagon image), because
- * `buildArtCrop.mjs`'s existing seam detector is tuned for the building markers' near-BLACK gap
- * and does not fire on this family's seam — a leader's own colour-bar hue, not black (measured
- * luminance ~28-97 depending on leader, never remotely close to `SEAM_LUMINANCE_THRESHOLD`'s
- * 16).
+ * The rows of the front face on every module and base marker scan (`marker/modules/*.jpg`),
+ * measured by hand. Its columns are the same on all of them: `MODULE_FACE_LEFT` and
+ * `MODULE_FACE_RIGHT` in `scripts/buildArtCrop.mjs`.
  */
 import type { LeaderSlug } from '../../state/factions.ts'
 

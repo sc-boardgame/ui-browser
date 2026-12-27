@@ -1,62 +1,14 @@
 /** Pure-geometry tests for `buildArtCrop.mjs`. */
-import { existsSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
-import { LEADER_SLUGS } from '../src/state/factions.ts'
 import {
-  BUILD_ASSET_LEADER_DIR,
-  RACE_BUILDING_MARKER_FILES,
-  buildingMarkerFilesForLeader,
-  buildingMarkerSourceFile,
-} from '../src/hud/build/buildAssets.ts'
-import {
-  BUILDING_ALPHA_THRESHOLD,
-  BUILDING_FRONT_BAND,
-  BUILDING_FRONT_OVERRIDE,
-  COLOR_BAR_REFERENCE_ROWS,
-  MIN_SEAM_REFERENCE_ROWS,
   REFERENCE_HEIGHT,
-  SEAM_LUMINANCE_THRESHOLD,
-  detectSeam,
-  frontBandRect,
   keyLuminanceToAlpha,
-  luminance,
-  rowLuminanceMeans,
   scaleToHeight,
-  transportLeftHalfRect,
+  straightenTrapezoid,
   workerCutoutAlpha,
   fillHoles,
   largestComponent,
 } from './buildArtCrop.mjs'
-
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const ASSETS_SRC = resolve(__dirname, '..', '..', 'assets')
-
-// `../assets` is the ~4 GB art SOURCE repo (raw scans), a separate checkout from this repo's
-// committed `public/assets`.
-const HAS_ASSETS_SRC = existsSync(ASSETS_SRC)
-if (!HAS_ASSETS_SRC) {
-  console.warn(
-    `::warning::art-source repo (${ASSETS_SRC}) not checked out — skipping the real-scan ` +
-      'sweep in scripts/buildArtCrop.test.ts (pure-math cases still run)',
-  )
-}
-
-describe('BUILDING_FRONT_BAND', () => {
-  it('is one of the two valid values (a typo here silently breaks every track tab)', () => {
-    expect(['upper', 'lower']).toContain(BUILDING_FRONT_BAND)
-  })
-
-  it(
-    'is currently "upper" — visually confirmed against magick-montaged source scans (see this ' +
-      "module's header): the upper band carries the level badge + unlocked-unit silhouette strip",
-    () => {
-      expect(BUILDING_FRONT_BAND).toBe('upper')
-    },
-  )
-})
 
 describe('scaleToHeight', () => {
   it('is a no-op at the reference height', () => {
@@ -65,37 +17,6 @@ describe('scaleToHeight', () => {
 
   it('scales proportionally for a larger actual height (the barracks2.jpg outlier is ~4.17x)', () => {
     expect(scaleToHeight(85, 4267)).toBe(Math.round((85 / 1024) * 4267))
-  })
-})
-
-describe('rowLuminanceMeans', () => {
-  it('averages luminance across each row of a small synthetic RGB buffer', () => {
-    // 2x2 image: top row solid white, bottom row solid black.
-    const data = Buffer.from([
-      255,
-      255,
-      255,
-      255,
-      255,
-      255, // row 0: two white pixels
-      0,
-      0,
-      0,
-      0,
-      0,
-      0, // row 1: two black pixels
-    ])
-    const means = rowLuminanceMeans(data, 2, 2, 3)
-    expect(means).toHaveLength(2)
-    expect(means[0]).toBeCloseTo(255, 5)
-    expect(means[1]).toBeCloseTo(0, 5)
-  })
-
-  it('applies the Rec.601 weights (not a flat RGB average)', () => {
-    const data = Buffer.from([0, 255, 0]) // pure green, 1x1
-    const means = rowLuminanceMeans(data, 1, 1, 3)
-    expect(means[0]).toBeCloseTo(luminance(0, 255, 0), 5)
-    expect(means[0]).toBeCloseTo(0.587 * 255, 1)
   })
 })
 
@@ -164,191 +85,49 @@ describe('worker silhouette cutout', () => {
   })
 })
 
-describe('transportLeftHalfRect', () => {
-  it('takes exactly the left half (measured 672x280 -> 336x280)', () => {
-    expect(transportLeftHalfRect(672, 280)).toEqual({ left: 0, top: 0, width: 336, height: 280 })
-  })
-
-  it('rounds an odd width down/nearest rather than throwing', () => {
-    expect(transportLeftHalfRect(673, 280).width).toBe(Math.round(673 / 2))
-  })
-})
-
-// --- synthetic seam-detection profiles ---
-
-/**
- * Build a synthetic row-mean profile at `height` rows: a colour bar, then two content bands
- * separated by a seam of `seamHeight` near-black rows, sized/placed proportionally so the same
- * logical shape can be reproduced at any resolution (mirrors the real measured shape: colour bar
- * ~8.3% — same fraction as `COLOR_BAR_REFERENCE_ROWS`/`REFERENCE_HEIGHT` — then content, seam
- * roughly in the middle).
- */
-function syntheticTwoFaceProfile(height, seamHeight) {
-  const barRows = scaleToHeight(COLOR_BAR_REFERENCE_ROWS, height)
-  const contentRows = height - barRows
-  const seamStart = barRows + Math.round(contentRows * 0.42) // lands inside the middle-60% window
-  const means = new Array(height).fill(0)
-  for (let y = 0; y < barRows; y++) means[y] = 200 // bright colour bar
-  for (let y = barRows; y < height; y++) means[y] = 60 // face content (mid-grey art)
-  for (let y = seamStart; y < seamStart + seamHeight; y++) means[y] = 2 // the seam itself
-  return { means, barRows, seamStart }
-}
-
-describe('detectSeam', () => {
-  it('finds a qualifying seam within the middle-60% window', () => {
-    const { means, seamStart } = syntheticTwoFaceProfile(1024, 12)
-    const seam = detectSeam(means)
-    expect(seam).not.toBeNull()
-    expect(seam.top).toBe(seamStart)
-    expect(seam.height).toBe(12)
-  })
-
-  it(
-    'finds even a single-row seam (MIN_SEAM_REFERENCE_ROWS is 1 — several real building ' +
-      "scans, e.g. Tassadar's, have a genuine but only 1-2px-tall dark gap)",
-    () => {
-      expect(MIN_SEAM_REFERENCE_ROWS).toBe(1)
-      const { means, seamStart } = syntheticTwoFaceProfile(1024, 1)
-      const seam = detectSeam(means)
-      expect(seam).toEqual({ top: seamStart, height: 1 })
-    },
-  )
-
-  it('rejects a profile with NO dark run at all (the barracks2.jpg "faces touch" scenario)', () => {
-    const { means } = syntheticTwoFaceProfile(1024, 0)
-    expect(detectSeam(means)).toBeNull()
-  })
-
-  it(
-    'finds the equivalent seam at a very different resolution (the barracks2.jpg scenario, ' +
-      'scaled the OTHER way: a real seam on a 4267-tall scan)',
-    () => {
-      const { means, seamStart } = syntheticTwoFaceProfile(4267, scaleToHeight(12, 4267))
-      const seam = detectSeam(means)
-      expect(seam).not.toBeNull()
-      expect(seam.top).toBe(seamStart)
-    },
-  )
-
-  it('ignores a dark run outside the middle-60% search window', () => {
-    const means = new Array(1024).fill(60)
-    for (let y = 0; y < 85; y++) means[y] = 200 // colour bar
-    for (let y = 90; y < 110; y++) means[y] = 2 // dark run right after the bar — outside the window
-    expect(detectSeam(means)).toBeNull()
-  })
-})
-
-describe('frontBandRect', () => {
-  it('returns the band ABOVE the seam when BUILDING_FRONT_BAND is "upper"', () => {
-    const { means, barRows, seamStart } = syntheticTwoFaceProfile(1024, 12)
-    const band = frontBandRect('synthetic.jpg', means)
-    expect(BUILDING_FRONT_BAND).toBe('upper') // guards this test's own assumption
-    expect(band).toEqual({ top: barRows, height: seamStart - barRows })
-  })
-
-  it('falls back to BUILDING_FRONT_OVERRIDE, scaled to the actual height, when no seam is found', () => {
-    const flatMeans = new Array(1024).fill(60)
-    for (let y = 0; y < 85; y++) flatMeans[y] = 200
-    const band = frontBandRect('barracks2.jpg', flatMeans)
-    expect(band).toEqual(BUILDING_FRONT_OVERRIDE['barracks2.jpg'])
-  })
-
-  it(
-    'scales the override correctly for a differently-sized scan (the real barracks2.jpg ' +
-      "outlier: arcturusmengsk's copy is 4267-tall, not the 1024 every other building file is)",
-    () => {
-      const height = 4267
-      const flatMeans = new Array(height).fill(60)
-      for (let y = 0; y < scaleToHeight(85, height); y++) flatMeans[y] = 200
-      const band = frontBandRect('barracks2.jpg', flatMeans)
-      const override = BUILDING_FRONT_OVERRIDE['barracks2.jpg']
-      const scale = height / REFERENCE_HEIGHT
-      expect(band).toEqual({
-        top: Math.round(override.top * scale),
-        height: Math.round(override.height * scale),
-      })
-    },
-  )
-
-  it(
-    'throws for an unknown file with no seam and no override (a real data-coverage gap, not ' +
-      'something to silently swallow)',
-    () => {
-      const flatMeans = new Array(1024).fill(60)
-      expect(() => frontBandRect('some-new-file.jpg', flatMeans)).toThrow()
-    },
-  )
-})
-
-describe('BUILDING_FRONT_OVERRIDE guards drift against RACE_BUILDING_MARKER_FILES', () => {
-  const allKnownFiles = new Set(Object.values(RACE_BUILDING_MARKER_FILES).flat())
-
-  it('every override key names a real building-marker file', () => {
-    for (const fileName of Object.keys(BUILDING_FRONT_OVERRIDE)) {
-      expect(allKnownFiles.has(fileName), `override names unknown file "${fileName}"`).toBe(true)
+describe('straightenTrapezoid', () => {
+  // A slanted face with a pure-black inside, on a grey field that must never show.
+  const W = 80
+  const H = 40
+  const quad = { top: 4, bottom: 36, topLeft: 26, topRight: 50, bottomLeft: 10, bottomRight: 74 }
+  const data = Buffer.alloc(W * H * 3, 128)
+  for (let y = quad.top; y < quad.bottom; y++) {
+    const v = (y + 0.5 - quad.top) / (quad.bottom - quad.top)
+    const left = quad.topLeft + v * (quad.bottomLeft - quad.topLeft)
+    const right = quad.topRight + v * (quad.bottomRight - quad.topRight)
+    for (let x = Math.ceil(left - 0.5); x < right - 0.5; x++) {
+      const edge = x < left + 4 || x > right - 5 || y < quad.top + 4 || y >= quad.bottom - 4
+      const i = (y * W + x) * 3
+      data[i] = edge ? 255 : 0
+      data[i + 1] = 0
+      data[i + 2] = 0
     }
+  }
+  const out = straightenTrapezoid(data, W, H, 3, quad, 64, 32)
+  const at = (x, y) => [...out.subarray((y * 64 + x) * 4, (y * 64 + x) * 4 + 4)]
+
+  it('keeps black art inside the face opaque', () => {
+    expect(at(32, 16)).toEqual([0, 0, 0, 255])
   })
-})
 
-// --- real-asset sweep: every RACE_BUILDING_MARKER_FILES entry, every leader, must resolve ---
-
-describe('frontBandRect against the real source scans — full coverage sweep', () => {
-  // Source-reading only: needs every leader's real building-marker JPGs present under
-  // `../assets`. A developer with `../assets` on disk still gets the full 42-case leader x file
-  // sweep; nothing here is weakened for them.
-  describe.skipIf(!HAS_ASSETS_SRC)('per-file sweep (requires ../assets)', () => {
-    async function rowMeansOfSourceFile(relPath) {
-      const fsPath = resolve(ASSETS_SRC, relPath)
-      const meta = await sharp(fsPath).metadata()
-      // Shrink width only (height held exactly to the source) — row means don't need full
-      // horizontal resolution, and this keeps the sweep fast across ~40 x 6-leader files.
-      const { data, info } = await sharp(fsPath)
-        .resize({ width: 64, height: meta.height, fit: 'fill' })
-        .removeAlpha()
-        .raw()
-        .toBuffer({ resolveWithObject: true })
-      return rowLuminanceMeans(data, info.width, info.height, info.channels)
-    }
-
-    for (const leader of LEADER_SLUGS) {
-      for (const file of buildingMarkerFilesForLeader(leader)) {
-        it(`${leader}/${file}: detects a seam or has an override, and yields a non-empty landscape band`, async () => {
-          const rowMeans = await rowMeansOfSourceFile(buildingMarkerSourceFile(leader, file))
-          const seamOrOverride =
-            detectSeam(rowMeans) !== null ||
-            Object.prototype.hasOwnProperty.call(BUILDING_FRONT_OVERRIDE, file)
-          expect(seamOrOverride, `${leader}/${file}: no seam detected and no override entry`).toBe(
-            true,
-          )
-
-          const band = frontBandRect(file, rowMeans)
-          expect(band.height, `${leader}/${file}: empty front band`).toBeGreaterThan(0)
-          // A full-width, front-only band should already read landscape before .trim() even runs —
-          // the strict aspect > 1.4 check (post-trim, on the processed PNG) lives in
-          // scripts/assetDimensions.test.ts; this is the pre-trim sanity floor.
-          const meta = await sharp(
-            resolve(ASSETS_SRC, buildingMarkerSourceFile(leader, file)),
-          ).metadata()
-          expect(meta.width / band.height).toBeGreaterThan(1)
-        })
-      }
+  it('fills the picture: the face touches the top and bottom rows and both bottom corners', () => {
+    for (const [x, y] of [
+      [32, 0],
+      [32, 31],
+      [1, 31],
+      [62, 31],
+      [17, 0],
+      [46, 0],
+    ]) {
+      expect(at(x, y)[3], `${x},${y}`).toBe(255)
+      expect(at(x, y)[0], `${x},${y}`).toBeGreaterThan(180)
     }
   })
 
-  // Pure lookup-table check — no files on disk needed — so it keeps running unconditionally
-  // even when the sweep above is skipped.
-  it('BUILD_ASSET_LEADER_DIR covers the exact same leaders LEADER_SLUGS does (sweep completeness)', () => {
-    for (const leader of LEADER_SLUGS) {
-      expect(BUILD_ASSET_LEADER_DIR[leader]).toBeTruthy()
-    }
-  })
-})
-
-describe('threshold sanity', () => {
-  it('SEAM_LUMINANCE_THRESHOLD / BUILDING_ALPHA_THRESHOLD are within 0-255', () => {
-    expect(SEAM_LUMINANCE_THRESHOLD).toBeGreaterThan(0)
-    expect(SEAM_LUMINANCE_THRESHOLD).toBeLessThan(255)
-    expect(BUILDING_ALPHA_THRESHOLD).toBeGreaterThan(0)
-    expect(BUILDING_ALPHA_THRESHOLD).toBeLessThan(255)
+  it('is transparent outside the slanted sides', () => {
+    expect(at(0, 0)[3]).toBe(0)
+    expect(at(63, 0)[3]).toBe(0)
+    expect(at(13, 0)[3]).toBe(0)
+    expect(at(50, 0)[3]).toBe(0)
   })
 })

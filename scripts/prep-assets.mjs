@@ -13,17 +13,18 @@ import { dirname, extname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import {
-  BUILDING_ALPHA_THRESHOLD,
-  BUILDING_ICON_MAX_SIZE,
-  BUILDING_TRIM_THRESHOLD,
+  BUILDING_ICON_HEIGHT,
+  BUILDING_ICON_WIDTH,
+  MODULE_FACE_LEFT,
+  MODULE_FACE_RIGHT,
+  MODULE_FACE_ROW_INSET,
   TRANSPORT_ALPHA_THRESHOLD,
+  TRANSPORT_COIN,
   TRANSPORT_ICON_MAX_SIZE,
   WORKER_ICON_MAX_SIZE,
   WORKER_PEEL_GREY_RIM,
-  frontBandRect,
   keyLuminanceToAlpha,
-  rowLuminanceMeans,
-  transportLeftHalfRect,
+  straightenTrapezoid,
   workerCutoutAlpha,
   dilateMask,
   largestComponent,
@@ -98,11 +99,14 @@ import {
 } from '../src/hud/build/buildAssets.ts'
 import {
   firstBuildingArtPath,
-  firstBuildingCropRect,
-  firstBuildingMaskArt,
   firstBuildingSourceFile,
 } from '../src/hud/build/firstBuildingCrop.ts'
 import { playerCardIconJobs } from '../src/hud/left/playerCardArt.ts'
+import {
+  FIRST_BUILDING_QUAD,
+  MARKER_SCAN_SIZE,
+  buildingFrontQuad,
+} from '../src/hud/build/buildingFrontCrop.ts'
 import { moduleBaseFrontCropRect } from '../src/hud/build/moduleBaseFrontCrop.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -355,21 +359,6 @@ async function copyOneLenient(srcRel, destRel, label) {
   }
 }
 
-/**
- * Per-row mean luminance of the (full-resolution-height, width-shrunk-for-speed) source image at
- * `srcPath` — feeds `frontBandRect`'s seam detection.
- */
-const ROW_PROFILE_WIDTH = 64
-
-async function computeRowLuminanceMeans(srcPath, sourceHeight) {
-  const { data, info } = await sharp(srcPath)
-    .resize({ width: ROW_PROFILE_WIDTH, height: sourceHeight, fit: 'fill' })
-    .removeAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true })
-  return rowLuminanceMeans(data, info.width, info.height, info.channels)
-}
-
 /** Read `sharpImg`'s current raw RGB(A) pixels, key near-black pixels to transparent alpha
  *  (`keyLuminanceToAlpha`), and return a fresh `sharp` instance over the resulting RGBA buffer —
  *  the shared last step of all three processed-icon recipes. */
@@ -452,44 +441,74 @@ export async function processWorkerIcon(srcPath, destPath, leader) {
     .toFile(destPath)
 }
 
-/**
- * Transport icon recipe: crop the left coin face, key the black field to alpha, resize to fit
- * `TRANSPORT_ICON_MAX_SIZE`, write PNG. No trim step.
- */
+/** Transport icon recipe: cut out the left coin as a circle, resize, write PNG. */
 async function processTransportIcon(srcPath, destPath) {
-  const meta = await sharp(srcPath).metadata()
-  const rect = transportLeftHalfRect(meta.width, meta.height)
-  const img = sharp(srcPath).extract(rect)
-  let keyed = await keyToAlphaSharp(img, TRANSPORT_ALPHA_THRESHOLD)
-  // A crop printed upside down in its source (the crystal disc) is turned upright here.
-  if (crop?.rotate180) keyed = sharp(await keyed.png().toBuffer()).rotate(180)
+  const { centerX, centerY, radius } = TRANSPORT_COIN
+  const left = Math.round(centerX - radius)
+  const top = Math.round(centerY - radius)
+  const size = TRANSPORT_ICON_MAX_SIZE
+  const coin = await sharp(srcPath)
+    .extract({ left, top, width: 2 * radius, height: 2 * radius })
+    .resize({ width: size, height: size, fit: 'fill' })
+    .png()
+    .toBuffer()
+  const circle = Buffer.from(
+    `<svg width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${size / 2}"/></svg>`,
+  )
   await mkdir(dirname(destPath), { recursive: true })
-  await keyed
-    .resize({ width: TRANSPORT_ICON_MAX_SIZE, height: TRANSPORT_ICON_MAX_SIZE, fit: 'inside' })
+  await sharp(coin)
+    .composite([{ input: circle, blend: 'dest-in' }])
     .png()
     .toFile(destPath)
 }
 
 /**
- * Building front-face recipe: find the front band (`frontBandRect`, via `buildArtCrop.mjs`'s
- * seam detection + override table), crop it, trim to content bbox, key the black field to alpha,
- * resize to fit `BUILDING_ICON_MAX_SIZE`, write PNG.
+ * Building tile recipe: cut the front face `quad` out of a marker scan or faction sheet, straighten
+ * it, write PNG. `measuredWidth` is the source width the quad was measured at, if it can differ.
  */
-async function processBuildingFrontIcon(srcPath, destPath, fileName) {
+async function processBuildingTile(srcPath, destPath, quad, measuredWidth) {
   const meta = await sharp(srcPath).metadata()
-  const rowMeans = await computeRowLuminanceMeans(srcPath, meta.height)
-  const band = frontBandRect(fileName, rowMeans)
-  let img = sharp(srcPath).extract({
-    left: 0,
-    top: band.top,
-    width: meta.width,
-    height: band.height,
-  })
-  img = img.trim({ threshold: BUILDING_TRIM_THRESHOLD })
-  const keyed = await keyToAlphaSharp(img, BUILDING_ALPHA_THRESHOLD)
+  const scale = measuredWidth ? meta.width / measuredWidth : 1
+  const left = Math.max(0, Math.floor(quad.bottomLeft * scale) - 2)
+  const top = Math.max(0, Math.floor(quad.top * scale) - 2)
+  const width = Math.min(meta.width - left, Math.ceil(quad.bottomRight * scale) + 2 - left)
+  const height = Math.min(meta.height - top, Math.ceil(quad.bottom * scale) + 2 - top)
+  // Drawn at twice the final size, which gives the slanted edges their antialiasing. A larger
+  // source is shrunk first, so no detail is skipped.
+  const shrink = Math.min(1, (BUILDING_ICON_WIDTH * 2) / width)
+  const { data, info } = await sharp(srcPath)
+    .extract({ left, top, width, height })
+    .resize({
+      width: Math.round(width * shrink),
+      height: Math.round(height * shrink),
+      fit: 'fill',
+    })
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  const toX = (x) => ((x * scale - left) * info.width) / width
+  const toY = (y) => ((y * scale - top) * info.height) / height
+  const tile = straightenTrapezoid(
+    data,
+    info.width,
+    info.height,
+    info.channels,
+    {
+      top: toY(quad.top),
+      bottom: toY(quad.bottom),
+      topLeft: toX(quad.topLeft),
+      topRight: toX(quad.topRight),
+      bottomLeft: toX(quad.bottomLeft),
+      bottomRight: toX(quad.bottomRight),
+    },
+    BUILDING_ICON_WIDTH * 2,
+    BUILDING_ICON_HEIGHT * 2,
+  )
   await mkdir(dirname(destPath), { recursive: true })
-  await keyed
-    .resize({ width: BUILDING_ICON_MAX_SIZE, height: BUILDING_ICON_MAX_SIZE, fit: 'inside' })
+  await sharp(tile, {
+    raw: { width: BUILDING_ICON_WIDTH * 2, height: BUILDING_ICON_HEIGHT * 2, channels: 4 },
+  })
+    .resize({ width: BUILDING_ICON_WIDTH, height: BUILDING_ICON_HEIGHT, fit: 'fill' })
     .png()
     .toFile(destPath)
 }
@@ -522,45 +541,8 @@ async function processPlayerCardIcon(srcPath, destPath, crop) {
 }
 
 /**
- * Stage-1 FIRST-track building tile recipe: crop the leader's first building bay out of the
- * faction sheet, resize to fit `BUILDING_ICON_MAX_SIZE`, write PNG.
- */
-async function processFirstBuildingTile(srcPath, destPath, rect, maskPath) {
-  const meta = await sharp(srcPath).metadata()
-  const left = Math.round(rect.x0 * meta.width)
-  const top = Math.round(rect.y0 * meta.height)
-  const width = Math.round((rect.x1 - rect.x0) * meta.width)
-  const height = Math.round((rect.y1 - rect.y0) * meta.height)
-
-  // The SHAPE comes from that building's own stage-2 marker — see `firstBuildingMaskArt`'s doc
-  // comment for the measurements that made this necessary. Resized to the mask's exact dimensions
-  // with `fit: 'fill'` (not `'inside'`): the crop must map onto the trapezoid's bounding box
-  // one-to-one, or the alpha would land on the wrong pixels.
-  const mask = sharp(maskPath)
-  const maskMeta = await mask.metadata()
-  const maskAlpha = await mask.clone().ensureAlpha().extractChannel('alpha').raw().toBuffer()
-
-  const body = await sharp(srcPath)
-    .extract({ left, top, width, height })
-    .resize({ width: maskMeta.width, height: maskMeta.height, fit: 'fill' })
-    .removeAlpha()
-    .raw()
-    .toBuffer()
-
-  await mkdir(dirname(destPath), { recursive: true })
-  await sharp(body, { raw: { width: maskMeta.width, height: maskMeta.height, channels: 3 } })
-    .joinChannel(maskAlpha, {
-      raw: { width: maskMeta.width, height: maskMeta.height, channels: 1 },
-    })
-    .resize({ width: BUILDING_ICON_MAX_SIZE, height: BUILDING_ICON_MAX_SIZE, fit: 'inside' })
-    .png()
-    .toFile(destPath)
-}
-
-/**
- * Module/base front-face recipe: crop the given `rect` (already the actual front band — no seam
- * DETECTION here, unlike `processBuildingFrontIcon`), rotate 180°, trim to content bbox, key the
- * black-ish border field to alpha, resize to fit `BUILDING_ICON_MAX_SIZE`, write PNG.
+ * Module/base front-face recipe: crop the square face inside its coloured flaps (`rect` has its
+ * rows), rotate 180°, resize, write PNG. Opaque: the face is a full square.
  */
 async function processModuleBaseFrontIcon(srcPath, destPath, rect) {
   const meta = await sharp(srcPath).metadata()
@@ -571,21 +553,22 @@ async function processModuleBaseFrontIcon(srcPath, destPath, rect) {
         "that entry before shipping (see moduleBaseFrontCrop.ts's header).",
     )
   }
-  // Materialize the extract to a real buffer before `.trim` — chaining `.extract.trim` directly
-  // (fine for `processBuildingFrontIcon`'s crops) throws libvips's "bad extract area" on at
-  // least one of this family's rects (reproduced against `arcturusmengsk/supplymodule.jpg`);
-  // forcing the extract to resolve first, then re-opening it as its own sharp pipeline for the
-  // trim step, sidesteps whatever vips-internal coordinate confusion causes that.
-  const extracted = await sharp(srcPath)
-    .extract({ left: 0, top: rect.top, width: meta.width, height: rect.height })
-    .rotate(180)
+  const inset = Math.round(MODULE_FACE_ROW_INSET * meta.height)
+  const left = Math.round(MODULE_FACE_LEFT * meta.width)
+  await mkdir(dirname(destPath), { recursive: true })
+  // Cropped on its own first: in one pipeline sharp would rotate before it crops.
+  const face = await sharp(srcPath)
+    .extract({
+      left,
+      top: rect.top + inset,
+      width: Math.round(MODULE_FACE_RIGHT * meta.width) - left,
+      height: rect.height - 2 * inset,
+    })
     .png()
     .toBuffer()
-  const img = sharp(extracted).trim({ threshold: BUILDING_TRIM_THRESHOLD })
-  const keyed = await keyToAlphaSharp(img, BUILDING_ALPHA_THRESHOLD)
-  await mkdir(dirname(destPath), { recursive: true })
-  await keyed
-    .resize({ width: BUILDING_ICON_MAX_SIZE, height: BUILDING_ICON_MAX_SIZE, fit: 'inside' })
+  await sharp(face)
+    .rotate(180)
+    .resize({ width: BUILDING_ICON_WIDTH, height: BUILDING_ICON_WIDTH, fit: 'fill' })
     .png()
     .toFile(destPath)
 }
@@ -951,7 +934,7 @@ async function main() {
     )
   }
 
-  console.log('\nTransport icons — processed (left coin face, alpha-keyed):')
+  console.log('\nTransport icons — processed (left coin):')
   for (const leader of LEADER_SLUGS) {
     const src = resolve(ASSETS_SRC, transportArtSourceFile(leader))
     const dest = resolve(PUBLIC_ASSETS, transportIconArt(leader).replace(/^\/assets\//, ''))
@@ -961,7 +944,7 @@ async function main() {
     )
   }
 
-  console.log('\nBuilding front-face icons — processed (front band only, trimmed, alpha-keyed):')
+  console.log('\nBuilding front-face icons — processed (front face only, straightened):')
   for (const leader of LEADER_SLUGS) {
     for (const file of buildingMarkerFilesForLeader(leader)) {
       const src = resolve(ASSETS_SRC, buildingMarkerSourceFile(leader, file))
@@ -969,7 +952,7 @@ async function main() {
         PUBLIC_ASSETS,
         buildingMarkerFrontArt(leader, file).replace(/^\/assets\//, ''),
       )
-      await processBuildingFrontIcon(src, dest, file)
+      await processBuildingTile(src, dest, buildingFrontQuad(leader, file), MARKER_SCAN_SIZE)
       console.log(
         `  [building-front] ${leader}/${file} -> public/assets/${buildingMarkerFrontArt(leader, file).replace(/^\/assets\//, '')}`,
       )
@@ -992,13 +975,7 @@ async function main() {
   for (const leader of LEADER_SLUGS) {
     const src = resolve(ASSETS_SRC, firstBuildingSourceFile(leader))
     const destRel = firstBuildingArtPath(leader).replace(/^\/assets\//, '')
-    const maskPath = resolve(PUBLIC_ASSETS, firstBuildingMaskArt(leader).replace(/^\/assets\//, ''))
-    await processFirstBuildingTile(
-      src,
-      resolve(PUBLIC_ASSETS, destRel),
-      firstBuildingCropRect(leader),
-      maskPath,
-    )
+    await processBuildingTile(src, resolve(PUBLIC_ASSETS, destRel), FIRST_BUILDING_QUAD[leader])
     console.log(`  [building-stage1] ${leader} -> public/assets/${destRel}`)
   }
 
@@ -1006,9 +983,7 @@ async function main() {
   // — not detected at copy time — because this family's seam is a leader-colored border band,
   // not the buildings' near-black gap, and an earlier detector retry against it produced
   // unreliable per-leader results.
-  console.log(
-    '\nModule/base front-face icons — processed (hand-verified crop, trimmed, alpha-keyed):',
-  )
+  console.log('\nModule/base front-face icons — processed (front face only):')
   for (const leader of LEADER_SLUGS) {
     const jobs = [
       ...moduleMarkerFilesForLeader(leader).map((file) => ({
