@@ -22,6 +22,7 @@ import { combatField } from './combatFocus'
 import { useCombatFocusStore } from './combatFocusStore'
 import { useFollowBattle } from './useCombatFocus'
 import type { CombatLayoutInput, CombatSlotTable } from './combatTypes'
+import { useSkipEmptyAbilityStep } from '../../live/emptyAbilityStep'
 import { useCombatLifecycle, useIsLiveMode, useLiveLegalSeq } from '../../live/liveReact'
 // The destination-pick flag — see the header's "THE HIDE MECHANISM". Read-only here: this
 // component never arms a pick, it only reacts to one.
@@ -64,6 +65,7 @@ export function CombatViewport() {
   // viewport. It has to run while the store is closed — that is the entire point of mounting
   // this component unconditionally.
   const concluded = useCombatLifecycle()
+  useSkipEmptyAbilityStep()
 
   // Whole-store subscription (no selector): this component's OWN job is to react to any battle
   // change and re-derive the geometry, so unlike `selectStaging`/`selectHand` there is no

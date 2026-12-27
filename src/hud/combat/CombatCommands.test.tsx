@@ -400,6 +400,36 @@ describe('before the fight: use an ability or go on', () => {
     expect(submit.mock.calls.map((c) => c[0])).toEqual([PASS_CMD])
   })
 
+  it('with nothing to use, it asks nothing', () => {
+    goLive([PASS_CMD])
+    show(step2)
+    expect(title()).toBe('Setting up')
+    expect(buttons()).toEqual([])
+  })
+
+  it('does not ask before it knows what there is to use', () => {
+    goLive([])
+    show(step2)
+    expect(title()).toBe('Setting up')
+    expect(buttons()).toEqual([])
+  })
+
+  it('asks when the only thing to use is a hero ability', () => {
+    goLive([
+      PASS_CMD,
+      wireCmd({
+        '@type': 'UseHeroStartOfBattleAbility',
+        player: 'p-defender',
+        order: anyOrder,
+        hero: { owner: 'p-defender', type: 'terran_marine', index: 1 },
+      }),
+    ])
+    show(step2)
+    expect(title()).toBe('Use an ability?')
+    expect(buttons()).toContain('Skip')
+    expect(choices()).toHaveLength(1)
+  })
+
   it('the other player and spectators only see who is awaited', () => {
     goLive([])
     show({ ...step2, awaiting: 'ATTACKER' })

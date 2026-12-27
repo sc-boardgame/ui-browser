@@ -13,7 +13,6 @@ import { useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import { combatAcceptsCard } from '../../live/combatBoard'
 import {
-  combatBattlePassCandidate,
   combatDecisions,
   combatStartOfBattleAbilities,
   submitCombatBattlePass,
@@ -21,6 +20,7 @@ import {
   submitCombatDecision,
   submitCombatStartOfBattleAbility,
 } from '../../live/liveGestures'
+import { useAsksForBattlePass } from '../../live/emptyAbilityStep'
 import { useIsLiveMode, useLiveLegalSeq } from '../../live/liveReact'
 import { tidyConsoleLine } from '../../live/hud/eventLogText'
 import { useStartOfBattleAbilityStore } from '../../live/hud/startOfBattleAbilityStore'
@@ -103,6 +103,7 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
   const selectedKey = useStartOfBattleAbilityStore((s) => s.selectedKey)
   const clearSelection = useStartOfBattleAbilityStore((s) => s.clearSelection)
   const retreatDest = useStartOfBattleAbilityStore((s) => s.retreatDest)
+  const asksForPass = useAsksForBattlePass()
 
   if (concluded) {
     return (
@@ -126,11 +127,8 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
     (d) => !d.options.every((o) => o.command['@type'] === 'PlaceCombatCardFromDeck'),
   )
 
-  const canPass =
-    live &&
-    state.step === 'START_OF_BATTLE_ABILITIES' &&
-    !spectating &&
-    combatBattlePassCandidate() !== null
+  const abilityStep = state.step === 'START_OF_BATTLE_ABILITIES'
+  const canPass = abilityStep && !spectating && asksForPass
   const ability = combatStartOfBattleAbilities().find((o) => o.key === selectedKey)
   const needsArea = ability?.retreat != null && retreatDest === null
 
@@ -196,6 +194,9 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
         </Button>
       </Bar>
     )
+  } else if (live && mine && abilityStep && choices.length === 0) {
+    // Nothing to use, or the offers are still loading.
+    bar = <Bar {...battleWait(state, null)} />
   } else if (mine && acting) {
     bar = (
       <Bar act {...battleTask(state, acting)}>
