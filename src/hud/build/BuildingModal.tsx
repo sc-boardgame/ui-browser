@@ -23,6 +23,7 @@ import type { Race, RaceBuildCosts, ResourceCost } from '../../engine/types'
 import type { BuildingTrack } from '../../engine/types'
 import type { LeaderSlug } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
+import { UNPLAYED_OVERMIND } from '../../state/playerNames'
 import {
   useIsLiveMode,
   useOverlayPage,
@@ -171,6 +172,8 @@ function UnitsPage({
   const unitNames = useGameStore((s) => s.catalog.units)
   const catalog = useGameStore((s) => s.catalog)
   const localPlayer = useGameStore((s) => s.localPlayer)
+  // The Overmind of Trump Card keeps the three he starts with (`SCEN-BW-560`).
+  const buildsTransports = useGameStore((s) => s.localPlayerId !== UNPLAYED_OVERMIND)
 
   const roster = buildUnitRoster(tracks, buildingLevels, technologyUnlockedUnits, unitNames)
   const buildings = buildBuildingRoster(catalog.buildings, tracks, buildingLevels, race)
@@ -189,16 +192,18 @@ function UnitsPage({
           />
           <CostReadout cost={raceCosts.worker} />
         </div>
-        <div className="build-purchase-tile">
-          <InPlayCount count={raceBuildInPlayTotal(catalog, localPlayer, race, 'transport')} />
-          <ImageTile
-            kind="transport"
-            label="Transport"
-            color={color}
-            src={transportIconArt(leaderSlug)}
-          />
-          <CostReadout cost={raceCosts.transport} />
-        </div>
+        {buildsTransports && (
+          <div className="build-purchase-tile">
+            <InPlayCount count={raceBuildInPlayTotal(catalog, localPlayer, race, 'transport')} />
+            <ImageTile
+              kind="transport"
+              label="Transport"
+              color={color}
+              src={transportIconArt(leaderSlug)}
+            />
+            <CostReadout cost={raceCosts.transport} />
+          </div>
+        )}
       </div>
 
       <div className="build-modal__divider" />
