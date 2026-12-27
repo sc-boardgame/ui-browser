@@ -124,6 +124,21 @@ describe('straightenTrapezoid', () => {
     }
   })
 
+  it('draws a rim in the frame colour under the art, without losing any of it', () => {
+    // The same face, but with no frame along its bottom, as Terran and Protoss markers print it.
+    const open = Buffer.from(data)
+    for (let y = quad.bottom - 4; y < quad.bottom; y++) {
+      for (let x = 20; x < 64; x++) open.fill(0, (y * W + x) * 3, (y * W + x) * 3 + 3)
+    }
+    const plain = straightenTrapezoid(open, W, H, 3, quad, 64, 32)
+    const rimmed = straightenTrapezoid(open, W, H, 3, quad, 64, 32, 0.125)
+    const red = (tile: Buffer, x: number, y: number) => tile[(y * 64 + x) * 4]
+    expect(red(plain, 32, 31)).toBe(0)
+    expect(red(rimmed, 32, 31)).toBeGreaterThan(200)
+    expect(red(rimmed, 32, 27)).toBe(0)
+    expect(rimmed[(31 * 64 + 32) * 4 + 3]).toBe(255)
+  })
+
   it('is transparent outside the slanted sides', () => {
     expect(at(0, 0)[3]).toBe(0)
     expect(at(63, 0)[3]).toBe(0)
