@@ -8,8 +8,7 @@ import { needsResolution, needsResolutionEditor } from 'sc-console/core'
 import type { Command, EventCardDefJson, EventCardResolution, LabelCtx } from 'sc-console/core'
 import {
   HINT_GRANTED_UNIT_STAGING,
-  HINT_OVERLAY_TECHNOLOGY,
-  HINT_OVERLAY_UPGRADES,
+  HINT_PURCHASE,
   REASON_NEEDS_EDITOR,
   REASON_NON_EXHAUSTIVE_CANDIDATES,
   REASON_NOT_OFFERED,
@@ -614,7 +613,7 @@ describe('M5 — the technology handoff (Technological Advance / Technological B
       expect(plan.kind).toBe('handoff')
       if (plan.kind === 'handoff') {
         expect(plan.target).toBe('overlayTechnology')
-        expect(plan.hint).toBe(HINT_OVERLAY_TECHNOLOGY)
+        expect(plan.hint).toBe(HINT_PURCHASE)
       }
       // A handoff selects no command of its own — opening an overlay page is not a submit.
       expect(commandsInPlan(plan)).toHaveLength(0)
@@ -643,7 +642,7 @@ describe('M5 — the technology handoff (Technological Advance / Technological B
     expect(advancePlan).toEqual({
       kind: 'handoff',
       target: 'overlayTechnology',
-      hint: HINT_OVERLAY_TECHNOLOGY,
+      hint: HINT_PURCHASE,
     })
   })
 
@@ -661,7 +660,7 @@ describe('M5 — the technology handoff (Technological Advance / Technological B
     expect(plan).toEqual({
       kind: 'handoff',
       target: 'overlayTechnology',
-      hint: HINT_OVERLAY_TECHNOLOGY,
+      hint: HINT_PURCHASE,
     })
   })
 })
@@ -729,7 +728,7 @@ describe('M6b — the buildings/modules handoff (Base Construction / Brilliant E
       expect(plan.kind).toBe('handoff')
       if (plan.kind === 'handoff') {
         expect(plan.target).toBe('overlayUpgrades')
-        expect(plan.hint).toBe(HINT_OVERLAY_UPGRADES)
+        expect(plan.hint).toBe(HINT_PURCHASE)
       }
       // A handoff selects no command of its own — opening an overlay page is not a submit.
       expect(commandsInPlan(plan)).toHaveLength(0)
@@ -758,7 +757,7 @@ describe('M6b — the buildings/modules handoff (Base Construction / Brilliant E
     expect(baseConstructionPlan).toEqual({
       kind: 'handoff',
       target: 'overlayUpgrades',
-      hint: HINT_OVERLAY_UPGRADES,
+      hint: HINT_PURCHASE,
     })
   })
 
@@ -772,7 +771,7 @@ describe('M6b — the buildings/modules handoff (Base Construction / Brilliant E
     expect(plan).toEqual({
       kind: 'handoff',
       target: 'overlayUpgrades',
-      hint: HINT_OVERLAY_UPGRADES,
+      hint: HINT_PURCHASE,
     })
   })
 })
@@ -1151,7 +1150,7 @@ describe('M1 — the WIRED_TARGET_KINDS gate, in BOTH directions (05-testing.md 
     expect(planFor(row('Technological Advance'), legal)).toEqual({
       kind: 'handoff',
       target: 'overlayTechnology',
-      hint: HINT_OVERLAY_TECHNOLOGY,
+      hint: HINT_PURCHASE,
     })
   })
 

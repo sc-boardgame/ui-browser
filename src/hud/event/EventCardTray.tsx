@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { CardId } from '../../engine/types'
 import { Card } from '../common/Card'
 import { eventTrayCardWidthPx } from '../common/cardSizes'
+import { useBuildStore } from '../build/buildStore'
 import { useViewportSize } from '../common/useViewportSize'
 import { pressable } from '../common/pressable'
 import {
@@ -51,6 +52,8 @@ export function EventCardTray() {
    * enlarged in the center of the screen, blocking me from doing the action.
    */
   const usesAnotherSurface = useSelectedEventCardUsesAnotherSurface()
+  // The Inventory's panels leave gaps, and the board shows through them, not the cards.
+  const inventoryOpen = useBuildStore((s) => s.open)
   const clearCompose = useEventCardComposeStore((s) => s.clear)
 
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -111,7 +114,7 @@ export function EventCardTray() {
   // shown, `trayHidden` deliberately IGNORED — the moment a card is selected, and that rule is
   // correct on its own terms. So setting the bit alone would leave the cards on screen for
   // exactly the case R2 is about.
-  const showRow = visibility !== 'absent' && !wantsBoard
+  const showRow = visibility !== 'absent' && !wantsBoard && !inventoryOpen
 
   return (
     <div className="event-card-tray" ref={containerRef}>
@@ -148,26 +151,22 @@ export function EventCardTray() {
                 />
               </div>
             )}
-            {cards.length === 0 && pending === null ? (
-              <p className="event-card-tray__empty">You have no event cards.</p>
-            ) : (
-              cards.map((id) => (
-                <div
-                  key={id}
-                  className={`event-card-tray__card${selectedCardId === id ? ' event-card-tray__card--selected' : ''}${pending !== null ? ' event-card-tray__card--unavailable' : ''}`}
-                  aria-disabled={pending !== null || undefined}
-                  {...(pending !== null ? {} : pressable(() => clickCard(id)))}
-                >
-                  <Card
-                    id={id}
-                    width={cardWidth}
-                    enlargeOnHover={false}
-                    forceEnlarged={selectedCardId === id && !usesAnotherSurface}
-                    enlargeAnchor="eventTray"
-                  />
-                </div>
-              ))
-            )}
+            {cards.map((id) => (
+              <div
+                key={id}
+                className={`event-card-tray__card${selectedCardId === id ? ' event-card-tray__card--selected' : ''}${pending !== null ? ' event-card-tray__card--unavailable' : ''}`}
+                aria-disabled={pending !== null || undefined}
+                {...(pending !== null ? {} : pressable(() => clickCard(id)))}
+              >
+                <Card
+                  id={id}
+                  width={cardWidth}
+                  enlargeOnHover={false}
+                  forceEnlarged={selectedCardId === id && !usesAnotherSurface}
+                  enlargeAnchor="eventTray"
+                />
+              </div>
+            ))}
           </div>
         </div>
       )}

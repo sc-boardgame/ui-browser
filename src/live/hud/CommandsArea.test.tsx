@@ -112,7 +112,7 @@ describe('<CommandsArea> — the Strategy-family rows (M11, doc 07 §4(b))', () 
 
     render()
 
-    expect([...container.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Map'])
+    expect([...container.querySelectorAll('button')].map((b) => b.textContent)).toEqual([])
   })
 
   it('UseSpecializedStrategy: collapsed by default — clicking opens the in-bar menu, never the console', () => {

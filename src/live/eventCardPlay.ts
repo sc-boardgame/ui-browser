@@ -175,17 +175,14 @@ export const REASON_UNKNOWN_DESIGN =
 export const REASON_NEEDS_EDITOR =
   "this card's choices can't be composed here — choose one of the offered resolutions below"
 
-/** The `overlayTechnology` handoff's hint text. */
-export const HINT_OVERLAY_TECHNOLOGY = 'Choose a technology in the Inventory.'
+/** For the cards that buy something. The button beside it says "Inventory". */
+export const HINT_PURCHASE = 'Pick one.'
 
 /**
  * The `grantedUnitStaging` handoff's hint text — NOT a button label. `EventCardStaging.tsx`
  * opens itself, unconditionally, off a presence check on `legal`.
  */
 export const HINT_GRANTED_UNIT_STAGING = 'Drag the unit above onto the map.'
-
-/** The `overlayUpgrades` handoff's hint text — Base Construction / Brilliant Engineering. */
-export const HINT_OVERLAY_UPGRADES = 'Choose a building or module in the Inventory.'
 
 /**
  * The one line the button area shows while the BOARD is the input surface — per target kind, so
@@ -209,6 +206,16 @@ export type EventCardMapPick = Extract<EventCardPlayPlan, { kind: 'target' }>
 /** Whether the next press belongs on the map, so that only a line and the way back are left to show. */
 export function isMapPick(plan: EventCardPlayPlan): plan is EventCardMapPick {
   return plan.kind === 'target' && plan.abstentions.length === 0
+}
+
+export type EventCardPurchase = Extract<EventCardPlayPlan, { kind: 'handoff' }>
+
+/** Whether the card buys something, which is chosen and paid for in the Inventory. */
+export function isPurchase(plan: EventCardPlayPlan): plan is EventCardPurchase {
+  return (
+    plan.kind === 'handoff' &&
+    (plan.target === 'overlayTechnology' || plan.target === 'overlayUpgrades')
+  )
 }
 
 /**
@@ -404,10 +411,10 @@ function formReason(def: EventCardDefJson): string {
 function handoffFor(def: EventCardDefJson): { target: HandoffTarget; hint: string } | undefined {
   for (const effect of def.effects ?? []) {
     if (effect.kind === 'GrantsTechnology') {
-      return { target: 'overlayTechnology', hint: HINT_OVERLAY_TECHNOLOGY }
+      return { target: 'overlayTechnology', hint: HINT_PURCHASE }
     }
     if (effect.kind === 'GrantsBuildingOrModule') {
-      return { target: 'overlayUpgrades', hint: HINT_OVERLAY_UPGRADES }
+      return { target: 'overlayUpgrades', hint: HINT_PURCHASE }
     }
     if (effect.kind === 'GainUnits' || effect.kind === 'GainUnitsOrTransports') {
       return { target: 'grantedUnitStaging', hint: HINT_GRANTED_UNIT_STAGING }

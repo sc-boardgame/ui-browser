@@ -1118,8 +1118,9 @@ export function useEventCardHand(): EventCardHand {
   const splitsTokens = useRegroupingTokens() !== null
   if (!live) return EMPTY_EVENT_CARD_HAND
   const top = wireView ? topFrame(wireView) : undefined
-  // One question at a time: the tokens to split come first.
+  // One question at a time: the tokens to split come first. With no card there is nothing to show.
   const phaseOpen =
+    (cards.length > 0 || pending !== null) &&
     top !== undefined &&
     top['@kind'] === 'RegroupingFrame' &&
     top.step === 'PLAY_EVENT_CARDS' &&

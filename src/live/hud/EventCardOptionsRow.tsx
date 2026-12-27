@@ -19,6 +19,7 @@ import {
   HINT_TARGET_BY_KIND,
   LABEL_CANCEL_TARGETING,
   LABEL_CONFIRM_COMPOSE,
+  isPurchase,
 } from '../eventCardPlay'
 import { useEventCardPlayStore } from './eventCardPlayStore'
 import { useEventCardComposeStore } from './eventCardComposeStore'
@@ -32,17 +33,17 @@ import './EventCardOptionsRow.css'
  * effects turn that one store write into "the tray reappears and the composition is dropped", so
  * there is no second lifetime here that could fall out of step with the tray's.
  */
-function cancelTargeting(): void {
+export function backToEventCards(): void {
   useEventCardPlayStore.getState().clearSelection()
   useEventCardComposeStore.getState().clear()
 }
 
-function BackButton() {
+export function BackButton() {
   return (
     <button
       type="button"
       className="live-commands__row event-card-options__cancel"
-      onClick={cancelTargeting}
+      onClick={backToEventCards}
     >
       {LABEL_CANCEL_TARGETING}
     </button>
@@ -112,7 +113,6 @@ export function EventCardMapPickButtons({ plan }: { plan: EventCardMapPick }) {
 }
 
 export function EventCardOptionsRow({ plan }: { plan: EventCardPlayPlan }) {
-  usePurchaseHandoffAutoOpen(plan)
   const selectedCardId = useEventCardPlayStore((s) => s.selectedCardId)
   const name = useGameStore((s) =>
     selectedCardId === null ? undefined : s.catalog.cards[selectedCardId]?.name,
@@ -228,19 +228,14 @@ function PlanRows({
 }
 
 /**
- * Opens the Build overlay itself the instant the selected card's plan becomes a purchase handoff
- * (`overlayTechnology`/`overlayUpgrades`) — the granted-unit staging area's own idiom, applied
- * to the ONE other handoff family that used to need a press.
+ * Opens the Inventory the moment a card that buys something is picked. The effect belongs to
+ * `CommandsArea`, which stays mounted: it runs once per picked card, so closing the Inventory
+ * doesn't open it again.
  */
-function usePurchaseHandoffAutoOpen(plan: EventCardPlayPlan): void {
+export function usePurchaseAutoOpen(plan: EventCardPlayPlan | null): void {
   const selectedCardId = useEventCardPlayStore((s) => s.selectedCardId)
-  const isPurchaseHandoff =
-    plan.kind === 'handoff' &&
-    (plan.target === 'overlayTechnology' || plan.target === 'overlayUpgrades')
+  const purchase = plan !== null && isPurchase(plan)
   useEffect(() => {
-    if (isPurchaseHandoff) useUiStore.getState().requestBuildOverlayOpen()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `selectedCardId` is the edge signal
-    // on purpose; `requestBuildOverlayOpen` is a stable action read via `.getState`, never
-    // through the reactive selector, so it is deliberately not a dep.
-  }, [isPurchaseHandoff, selectedCardId])
+    if (purchase) useUiStore.getState().requestBuildOverlayOpen()
+  }, [purchase, selectedCardId])
 }

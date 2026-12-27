@@ -26,8 +26,7 @@ import { setLiveSession } from '../sessionRegistry'
 import { uiEventCardId } from '../projection/projectCatalog'
 import {
   HINT_GRANTED_UNIT_STAGING,
-  HINT_OVERLAY_TECHNOLOGY,
-  HINT_OVERLAY_UPGRADES,
+  HINT_PURCHASE,
   LABEL_CANCEL_TARGETING,
   REASON_NEEDS_EDITOR,
   REASON_NON_EXHAUSTIVE_CANDIDATES,
@@ -413,17 +412,15 @@ describe('<EventCardOptionsRow> via <CommandsArea> — M4: the ResolveDrawnEvent
 // ── [ — CORRECTED, M12] the technology handoff ──
 
 describe('<EventCardOptionsRow> via <CommandsArea> — M12: the technology handoff opens itself', () => {
-  it("a handoff card shows NO button — only the plan's own hint line", () => {
+  it('a card that buys something offers the way into the Inventory', () => {
     const { session } = recordingSession()
     setLiveSession(session)
     seed([TECHNOLOGICAL_ADVANCE], [play([TECHNOLOGICAL_ADVANCE])], TECHNOLOGICAL_ADVANCE)
 
     render()
 
-    // OLD contract: `rows` had length 1, the "Buy a technology…" button. NEW contract: no button
-    // at all — the same shape `grantedUnitStaging` already used.
-    expect(rows()).toHaveLength(0)
-    expect(hint()?.textContent).toBe(HINT_OVERLAY_TECHNOLOGY)
+    expect(rows().map((r) => r.textContent)).toEqual(['Inventory'])
+    expect(container.textContent).toContain(HINT_PURCHASE)
   })
 
   it('selecting the card alone bumps uiStore.buildOverlayOpenRequest — never a submit, never the console', () => {
@@ -456,8 +453,8 @@ describe('<EventCardOptionsRow> via <CommandsArea> — M12: the technology hando
 
     // Same hint, same auto-open — `free` is not a branch (this file's own DEFS, and
     // `eventCardPlay.test.ts`'s pure-logic pin of the same claim).
-    expect(rows()).toHaveLength(0)
-    expect(hint()?.textContent).toBe(HINT_OVERLAY_TECHNOLOGY)
+    expect(rows().map((r) => r.textContent)).toEqual(['Inventory'])
+    expect(container.textContent).toContain(HINT_PURCHASE)
     expect(useUiStore.getState().buildOverlayOpenRequest).toBe(1)
   })
 
@@ -503,16 +500,15 @@ describe('<EventCardOptionsRow> via <CommandsArea> — the granted-unit staging 
 // ── [ — CORRECTED, M12] the buildings/modules handoff ──
 
 describe('<EventCardOptionsRow> via <CommandsArea> — M12: the buildings/modules handoff opens itself', () => {
-  it("a handoff card shows NO button — only the plan's own hint line", () => {
+  it('a card that buys something offers the way into the Inventory', () => {
     const { session } = recordingSession()
     setLiveSession(session)
     seed([BASE_CONSTRUCTION], [play([BASE_CONSTRUCTION])], BASE_CONSTRUCTION)
 
     render()
 
-    // OLD contract: `rows` had length 1, the "Buy a building or module…" button.
-    expect(rows()).toHaveLength(0)
-    expect(hint()?.textContent).toBe(HINT_OVERLAY_UPGRADES)
+    expect(rows().map((r) => r.textContent)).toEqual(['Inventory'])
+    expect(container.textContent).toContain(HINT_PURCHASE)
   })
 
   it('selecting the card alone bumps uiStore.buildOverlayOpenRequest — never a submit — the SAME bridge overlayTechnology uses', () => {

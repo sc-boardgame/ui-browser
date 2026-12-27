@@ -59,7 +59,6 @@
   filter: grayscale(0.7);
 }
 
-.event-card-tray__empty,
 .event-card-tray__pending-note {
   margin: 0;
   padding: 6px 12px;

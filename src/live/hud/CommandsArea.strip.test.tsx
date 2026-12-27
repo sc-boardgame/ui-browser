@@ -101,6 +101,19 @@ describe('what the game waits for goes into the phase strip, not over the board'
     expect(floating()).toBeNull()
   })
 
+  it('floats nothing when there is no event card to play', () => {
+    const frame = {
+      '@kind': 'RegroupingFrame',
+      step: 'PLAY_EVENT_CARDS',
+      owesDiscard: [],
+      pendingStrategyChoices: [],
+    }
+    show(frame, ['DeclineEventCards'])
+    expect(strip.textContent).toContain('You have none.')
+    expect([...strip.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Skip'])
+    expect(floating()).toBeNull()
+  })
+
   it('falls back to a bar of its own where there is no strip', () => {
     useActionSlotStore.setState({ slot: null })
     show(mobilize, ['PassMobilizeStep'])

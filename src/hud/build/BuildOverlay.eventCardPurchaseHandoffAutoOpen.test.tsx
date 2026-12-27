@@ -33,6 +33,7 @@ import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
 import { useLiveToastStore } from '../../live/hud/liveToasts'
 import { CommandsArea } from '../../live/hud/CommandsArea'
 import { PopLayerProvider } from '../common/PopLayer'
+import { useActionSlotStore } from '../../live/hud/actionSlotStore'
 import { useBuildStore } from './buildStore'
 import { BuildOverlay } from './BuildOverlay'
 
@@ -181,10 +182,7 @@ describe('<BuildOverlay> + <CommandsArea> — the purchase handoff opens itself 
 
     expect(useBuildStore.getState().open).toBe(true)
     expect(container.querySelector('.build-modal')).not.toBeNull()
-    // The bar offers only the way back.
-    expect(
-      [...container.querySelectorAll('.live-commands__row')].map((r) => r.textContent),
-    ).toEqual(['Back'])
+    expect(container.querySelector('.live-commands')).toBeNull()
   })
 
   it('cancelling the overlay does not immediately reopen it — the hazard this milestone names by name', () => {
@@ -251,9 +249,78 @@ describe('<BuildOverlay> + <CommandsArea> — the purchase handoff opens itself 
     render()
 
     expect(useBuildStore.getState().open).toBe(true)
-    expect(
-      [...container.querySelectorAll('.live-commands__row')].map((r) => r.textContent),
-    ).toEqual(['Back'])
+    expect(container.querySelector('.live-commands')).toBeNull()
+  })
+
+  describe('nothing lies over the Inventory while the card is being paid for', () => {
+    const upgrade = cmd({
+      '@type': 'PlayEventCard',
+      player: 'p1',
+      cards: [BASE_CONSTRUCTION],
+      resolutions: [
+        {
+          key: BASE_CONSTRUCTION,
+          value: {
+            '@kind': 'PurchaseBuildingOrModuleChoice',
+            upgrade: { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } },
+            payment: { workers: [], tokens: [] },
+          },
+        },
+      ],
+    })
+    let strip: HTMLDivElement
+    const back = () => container.querySelector<HTMLButtonElement>('.build-modal__back')
+
+    beforeEach(() => {
+      strip = document.body.appendChild(document.createElement('div'))
+      setLiveSession(recordingSession().session)
+      seed([BASE_CONSTRUCTION], [upgrade], BASE_CONSTRUCTION)
+      const id = UI[BASE_CONSTRUCTION]!
+      useGameStore.setState((s) => ({
+        catalog: {
+          ...s.catalog,
+          cards: { ...s.catalog.cards, [id]: { id, name: 'Base Construction' } as never },
+        },
+      }))
+      render()
+    })
+
+    afterEach(() => {
+      useActionSlotStore.setState({ slot: null })
+      strip.remove()
+    })
+
+    it('the Inventory names the card and has the way back itself', () => {
+      expect(container.querySelector('.live-commands')).toBeNull()
+      expect(container.querySelector('.build-modal__title')!.textContent).toBe('Base Construction')
+      expect(back()).not.toBeNull()
+    })
+
+    it('Back closes the Inventory and drops the card', () => {
+      act(() => back()!.click())
+      expect(useBuildStore.getState().open).toBe(false)
+      expect(useEventCardPlayStore.getState().selectedCardId).toBeNull()
+    })
+
+    it('closes when the card is played, and leaves no button over the board', () => {
+      act(() => useEventCardPlayStore.getState().clearSelection())
+      expect(useBuildStore.getState().open).toBe(false)
+      act(() => useBuildStore.getState().openOverlay())
+      expect(container.querySelector('.live-commands')).toBeNull()
+    })
+
+    it('closing the Inventory keeps the card, and the phase strip leads back in', () => {
+      act(() => {
+        useBuildStore.getState().closeOverlay()
+        useActionSlotStore.setState({ slot: strip })
+      })
+      expect(container.querySelector('.live-commands')).toBeNull()
+      expect(strip.textContent).toContain('Base Construction')
+      const buttons = [...strip.querySelectorAll('button')]
+      expect(buttons.map((b) => b.textContent)).toEqual(['Back', 'Inventory'])
+      act(() => buttons[1]!.click())
+      expect(useBuildStore.getState().open).toBe(true)
+    })
   })
 
   it('ordinary purchases are unaffected: the manual open path (no event card selected) still works, untouched', () => {

@@ -51,8 +51,13 @@ import { commandButtonText, inventoryPromptFor, promptFor, type ActionPrompt } f
 import { eventCardTrayToggleVisible } from './eventCardTrayVisibility'
 import { useActionSlotStore } from './actionSlotStore'
 import { EventCardMapToggle } from './EventCardMapToggle'
-import { EventCardMapPickButtons, EventCardOptionsRow } from './EventCardOptionsRow'
-import { HINT_TARGET_BY_KIND, isMapPick } from '../eventCardPlay'
+import {
+  BackButton,
+  EventCardMapPickButtons,
+  EventCardOptionsRow,
+  usePurchaseAutoOpen,
+} from './EventCardOptionsRow'
+import { HINT_TARGET_BY_KIND, isMapPick, isPurchase } from '../eventCardPlay'
 import { useEventCardPlayStore } from './eventCardPlayStore'
 import { EVENT_CARD_SURFACE_ATTR } from './eventCardSurfaces'
 import { tidyConsoleLine } from './eventLogText'
@@ -260,18 +265,21 @@ export function CommandsArea() {
 
   const startingForces = useStartingForcesConfirm()
   const eventCardOptions = useEventCardPlayOptions()
-  const { phaseOpen: eventCardsOpen } = useEventCardHand()
+  const { cards: eventCards, pending: drawnCard, phaseOpen: eventCardsOpen } = useEventCardHand()
   const selectedEventCard = useEventCardPlayStore((s) => s.selectedCardId)
   const eventCardName = useGameStore((s) =>
     selectedEventCard === null ? undefined : s.catalog.cards[selectedEventCard]?.name,
   )
-  const mapToggle = eventCardTrayToggleVisible(eventCardsOpen, selectedEventCard) ? (
-    <EventCardMapToggle />
-  ) : null
+  const mapToggle =
+    !inventoryOpen && eventCardTrayToggleVisible(eventCardsOpen, selectedEventCard) ? (
+      <EventCardMapToggle />
+    ) : null
   // A granted-unit drag has its own surface and its own finish button (hud/event/EventCardStaging).
   const grantedStagingOpen = useEventCardStagingOpen()
   const eventCardPlan =
     eventCardOptions.visible && !grantedStagingOpen ? eventCardOptions.plan : null
+  usePurchaseAutoOpen(eventCardPlan)
+  const purchase = eventCardPlan && isPurchase(eventCardPlan) ? eventCardPlan : null
   const handDiscard = useHandDiscardRow()
   const specialResearch = useSpecialResearchRow()
   const tokens = useRegroupingTokens()
@@ -334,6 +342,20 @@ export function CommandsArea() {
       sub: HINT_TARGET_BY_KIND[mapPick.targetKind],
       buttons: <EventCardMapPickButtons plan={mapPick} />,
     })
+  // The open Inventory has the card's name and the way back itself.
+  if (purchase)
+    asks.push({
+      title: eventCardName ?? 'Event card',
+      sub: purchase.hint,
+      buttons: (
+        <>
+          <BackButton />
+          <Button primary onClick={() => useUiStore.getState().requestBuildOverlayOpen()}>
+            Inventory
+          </Button>
+        </>
+      ),
+    })
   if (inventoryPrompt)
     asks.push({
       ...inventoryPrompt,
@@ -350,6 +372,9 @@ export function CommandsArea() {
     asks.push({
       title: '',
       ...prompt,
+      ...(canSkipEventCards &&
+        eventCards.length === 0 &&
+        drawnCard === null && { sub: 'You have none.' }),
       buttons: (
         <>
           {canSkipEventCards && mapToggle}
@@ -438,7 +463,9 @@ export function CommandsArea() {
         {buttons}
       </Section>
     )),
-    eventCardPlan && !mapPick && <EventCardOptionsRow key="event-card" plan={eventCardPlan} />,
+    eventCardPlan && !mapPick && !purchase && (
+      <EventCardOptionsRow key="event-card" plan={eventCardPlan} />
+    ),
     !inventoryPrompt && showPrompted && promptedNeedsPanel && (
       <Section key="prompted" title={prompt?.title} sub={prompt?.sub} stacked={prompted.length > 2}>
         {canSkipEventCards && mapToggle}

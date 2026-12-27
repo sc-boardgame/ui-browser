@@ -26,6 +26,8 @@
   display: flex;
   align-items: center;
   flex-shrink: 0;
+  /* The name of an event card can be long; the × stands at the end of this line. */
+  padding-right: calc(var(--hud-modal-close-size) + var(--hud-modal-close-shift, 0px));
 }
 
 .build-modal__empty,
@@ -45,6 +47,21 @@
 .build-modal__hint-line {
   margin-bottom: var(--space-1);
   flex-shrink: 0;
+}
+
+/* What to do with the event card, and the way back to the other cards. */
+.build-modal__event-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  margin-bottom: var(--space-2);
+}
+
+.build-modal__event-card .build-modal__hint-line {
+  flex-shrink: 1;
+  margin: 0;
 }
 
 .build-modal__special-order-hint {
@@ -413,6 +430,7 @@
 }
 
 .build-modal__strategy-decline,
+.build-modal__back,
 .staging-modal__clear {
   min-height: var(--tap);
   padding: 0 14px;
@@ -426,6 +444,7 @@
 
 @media (hover: hover) {
   .build-modal__strategy-decline:hover:not(:disabled),
+  .build-modal__back:hover,
   .staging-modal__clear:hover:not(:disabled) {
     background: var(--plate-hover);
   }

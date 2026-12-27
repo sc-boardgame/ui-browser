@@ -14,6 +14,7 @@ import { useBuildStagingStore } from '../../state/buildStagingStore'
 import { usePlacementStore } from '../../state/placementStore'
 import { PLACEMENT_DRAG_MODAL_CLASS } from './placementModalClass'
 import { factionColorFromHeroArt, leaderSlugFromHeroArt, RACE_BY_SLUG } from '../../state/factions'
+import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
 import { useBuildStore } from './buildStore'
 import { availableBuildTracks } from './buildAvailability'
 import { useOverlayPage } from '../../live/liveReact'
@@ -98,6 +99,15 @@ export function BuildOverlay() {
     prevOpenRequestRef.current = buildOverlayOpenRequest
     openOverlay()
   }, [buildOverlayOpenRequest, openOverlay])
+
+  // It opened for the picked event card, so it closes once that card is played or put back.
+  const eventCard = useEventCardPlayStore((s) => s.selectedCardId)
+  const prevEventCardRef = useRef(eventCard)
+  useEffect(() => {
+    const prev = prevEventCardRef.current
+    prevEventCardRef.current = eventCard
+    if (prev !== null && eventCard === null) closeOverlay()
+  }, [eventCard, closeOverlay])
 
   if (!open) return null
 

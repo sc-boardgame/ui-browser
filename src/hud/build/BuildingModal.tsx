@@ -35,6 +35,9 @@ import {
   useIndustrialStrategyPayment,
   useTechnologiesOnOffer,
 } from '../../live/liveReact'
+import { LABEL_CANCEL_TARGETING } from '../../live/eventCardPlay'
+import { backToEventCards } from '../../live/hud/EventCardOptionsRow'
+import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
 import { wireRaceToUiRace } from '../../live/projection/projectCatalog'
 import {
   submitDeclineStrategyChoice,
@@ -517,8 +520,6 @@ function CardFundedTechnologyPage({ color }: { color: string }) {
   const offers = useCardFundedTechnologiesOnOffer()
   return (
     <div className="build-modal__units">
-      <h3 className="build-modal__subtitle">Technology</h3>
-      <p className="build-modal__hint-line">Buy one at this price: stage it, pay, drag it out.</p>
       <div className="build-modal__unit-grid build-modal__unit-grid--cards">
         {offers.map((offer) => (
           <div className="build-purchase-tile" key={offer.techName}>
@@ -548,8 +549,6 @@ function CardFundedBuildingOrModulePage({
   const buildingsCatalog = useGameStore((s) => s.catalog.buildings)
   return (
     <div className="build-modal__units">
-      <h3 className="build-modal__subtitle">Buildings &amp; Modules</h3>
-      <p className="build-modal__hint-line">Buy one at this price: stage it, pay, drag it out.</p>
       <div className="build-modal__unit-grid">
         {offers.map((offer) => {
           if (offer.upgrade['@kind'] === 'Building') {
@@ -702,6 +701,10 @@ export function BuildingModal({
   const cardFundedUpgradeOffers = useCardFundedBuildingOrModulesOnOffer()
   const cardFundedUpgradesPage =
     live && page === null && !cardFundedPage && cardFundedUpgradeOffers.length > 0
+  const eventCard = useEventCardPlayStore((s) => s.selectedCardId)
+  const eventCardName = useGameStore((s) =>
+    eventCard === null ? undefined : s.catalog.cards[eventCard]?.name,
+  )
 
   // The Inventory's own three fixed, freely-browsable pages (`hud/build/inventoryNav.ts`).
   const [inventoryPage, setInventoryPage] = useState<InventoryPage>(
@@ -726,7 +729,7 @@ export function BuildingModal({
           : technologyPage
             ? 'Research'
             : cardFundedPage || cardFundedUpgradesPage
-              ? 'Event card'
+              ? (eventCardName ?? 'Event card')
               : 'Inventory'}
       </h2>
       {live && showInventory && (
@@ -758,6 +761,19 @@ export function BuildingModal({
             ? 'Special order: discount used.'
             : 'Special order: 1 mineral or gas off, once.'}
         </p>
+      )}
+
+      {(cardFundedPage || cardFundedUpgradesPage) && (
+        <div className="build-modal__event-card">
+          <p className="build-modal__hint-line">
+            Buy one at this price: stage it, pay, drag it out.
+          </p>
+          {eventCard !== null && (
+            <button type="button" className="build-modal__back" onClick={backToEventCards}>
+              {LABEL_CANCEL_TARGETING}
+            </button>
+          )}
+        </div>
       )}
 
       {/*

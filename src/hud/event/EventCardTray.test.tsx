@@ -11,6 +11,7 @@ import { useUiStore } from '../../state/uiStore'
 import { useLiveStore } from '../../live/liveStore'
 import { useEventCardPlayStore } from '../../live/hud/eventCardPlayStore'
 import { PopLayerProvider } from '../common/PopLayer'
+import { useBuildStore } from '../build/buildStore'
 import { EventCardTray } from './EventCardTray'
 import type { CardId } from '../../engine/types'
 import { cardId } from '../../engine/types'
@@ -192,6 +193,14 @@ describe('<EventCardTray> — R3: click selects and enlarges; click again desele
     })
     expect(useEventCardPlayStore.getState().selectedCardId).toBe(CARD_IDS[0])
     expect(document.querySelector('.hud-card-enlarged')).not.toBeNull()
+  })
+
+  it('leaves the gaps between the panels of the open Inventory to the board', () => {
+    mount()
+    act(() => useBuildStore.setState({ open: true }))
+    expect(cardEls()).toHaveLength(0)
+    act(() => useBuildStore.setState({ open: false }))
+    expect(cardEls()).toHaveLength(CARD_IDS.length)
   })
 
   it('clicking the SAME card again deselects it', () => {
