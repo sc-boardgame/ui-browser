@@ -429,11 +429,10 @@ describe('CombatCardSlots — the full 3-state table, both sides, positioned fro
     }
   })
 
-  it('reuses the real <CardMarker> (group > group > mesh > planeGeometry), never a hand-rolled equivalent (H4)', () => {
+  it('reuses the real <CardMarker> (group > group > mesh), never a hand-rolled equivalent (H4)', () => {
     mount(table)
     for (const g of groups().filter(isFilledCard)) {
       expect(g.querySelector('mesh')).not.toBeNull()
-      expect(g.querySelector('planegeometry')).not.toBeNull()
     }
   })
 
@@ -1182,9 +1181,9 @@ describe('CombatCardSlots — an empty outline and a filled card are PROVABLY CO
 
     // SAME size — CardMarker's LOCAL (pre-rotation) width is `CARD_LOCAL_HALF[0] * 2`, the identical
     // constant `EmptyCardOutline` builds its own local rectangle from (`combatCardGeometry.ts`).
-    const plane = container.querySelector('planegeometry')
-    expect(plane).not.toBeNull()
-    const [filledWidth] = floats(plane!.getAttribute('args'))
+    const card = container.querySelector('mesh')
+    expect(card).not.toBeNull()
+    const [filledWidth] = floats(card!.getAttribute('scale'))
     expect(filledWidth).toBeCloseTo(CARD_LOCAL_HALF[0] * 2)
   })
 
@@ -1208,12 +1207,12 @@ describe('CombatCardSlots — an empty outline and a filled card are PROVABLY CO
     })
     mount(table)
 
-    const planeWidths = Array.from(container.querySelectorAll('planegeometry')).map(
-      (el) => floats(el.getAttribute('args'))[0],
+    const cardWidths = Array.from(container.querySelectorAll('mesh')).map(
+      (el) => floats(el.getAttribute('scale'))[0],
     )
-    expect(planeWidths.length).toBe(4)
+    expect(cardWidths.length).toBe(4)
     const expectedWidth = CARD_LOCAL_HALF[0] * 2
-    for (const w of planeWidths) {
+    for (const w of cardWidths) {
       expect(w).toBeCloseTo(expectedWidth)
     }
   })

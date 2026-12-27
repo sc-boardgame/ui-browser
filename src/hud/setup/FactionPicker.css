@@ -415,18 +415,13 @@
   flex: 0 0 auto;
 }
 
-.leadership-select__seat-card .hud-card,
-.leadership-select__seat-card .hud-cardback {
-  border-radius: 3px;
-}
-
 .leadership-select__seat-slot {
   display: block;
   width: 40px;
   aspect-ratio: 1354 / 2089;
   box-sizing: border-box;
   border: 1px dashed var(--line-strong);
-  border-radius: 3px;
+  border-radius: var(--radius-card);
 }
 
 .leadership-select__seat-text {

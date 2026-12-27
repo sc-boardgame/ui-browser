@@ -1,6 +1,6 @@
 .hud-cardback {
   position: relative;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-card);
   overflow: hidden;
   background: var(--chrome-bg-alt);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);

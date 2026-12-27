@@ -31,7 +31,7 @@
   display: block;
   width: 46px;
   height: 64px;
-  border-radius: var(--radius-sm, 2px);
+  border-radius: var(--radius-card);
   background-size: cover;
   background-position: center;
   box-shadow:

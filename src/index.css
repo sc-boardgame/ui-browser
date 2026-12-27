@@ -156,6 +156,8 @@
   --faction-accent: var(--panel-accent);
   --radius-sm: 2px;
   --radius-md: 4px;
+  /* A printed card's rounded corner: 10% of its width, which is 6.5% of its height. */
+  --radius-card: 10% / 6.5%;
   /* fixed px, scaled like `--rail-w`/`--bottom-h` above. ⚠️ `--space-2` is ALSO mirrored as a
      bare literal in `hud/build/buildLayout.ts` (`SPACE_2_PX`) — that mirror must read the LIVE
      scale, not the literal, or the TS band maths silently disagrees with the browser once this
