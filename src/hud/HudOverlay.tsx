@@ -17,6 +17,7 @@ import { PopLayerProvider } from './common/PopLayer'
 import { ConfirmModal } from './common/ConfirmModal'
 import { ConsolePanel } from '../console/ConsolePanel'
 import { LiveHud } from '../live/hud/LiveHud'
+import { ChatWindow } from './chat/ChatWindow'
 import { SetupStaging } from './setup/SetupStaging'
 import { SetupRotateButtons } from './setup/SetupRotateButtons'
 import { FactionPicker } from './setup/FactionPicker'
@@ -54,6 +55,7 @@ export function HudOverlay() {
         <ConsolePanel />
         {/* Live-mode overlays (chooser popover + rejection toasts) — mounts nothing in mock. */}
         <LiveHud />
+        <ChatWindow />
         {/*
          * Generic confirm modal — NOT gated by live mode (unlike <LiveHud>); mounted
          * unconditionally, renders nothing while confirmStore has no pending request.

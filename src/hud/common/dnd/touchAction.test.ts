@@ -208,6 +208,12 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
     note: "the menu's special rules",
   },
   {
+    file: 'hud/chat/ChatWindow.css',
+    selector: '.chat-window__messages',
+    value: /pan-y/,
+    note: 'the chat',
+  },
+  {
     file: 'hud/common/Modal.css',
     selector: '.hud-modal__content',
     value: /auto/,
