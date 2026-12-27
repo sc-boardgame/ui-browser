@@ -924,7 +924,7 @@ describe('the drag itself still works end to end, deferred or not', () => {
   })
 })
 
-describe('mouse during placement is byte-identical to before', () => {
+describe('the mouse during placement', () => {
   it('⭐ a mouse drag still starts on pointerdown — the deferral is the thumb’s path only', () => {
     const startDrag = vi.fn()
     useCombatStore.setState(placementBattle())
@@ -954,7 +954,7 @@ describe('mouse during placement is byte-identical to before', () => {
     expect(startDrag).toHaveBeenCalledTimes(1)
   })
 
-  it('a mouse drag does not clear a display opened before placement began', () => {
+  it('a mouse press closes a card shown large, which would cover the places to drop on', () => {
     render()
     // Opened while placement was NOT on offer, by the ordinary mouse click.
     dispatchPointer(handCards()[4]!, 'pointerdown', { type: 'mouse', x: xOnCard(4) })
@@ -964,9 +964,7 @@ describe('mouse during placement is byte-identical to before', () => {
       useCombatStore.setState(placementBattle())
     })
     dispatchPointer(handCards()[0]!, 'pointerdown', { type: 'mouse', x: xOnCard(0) })
-    dispatchPointer(handCards()[0]!, 'pointermove', { type: 'mouse', x: xOnCard(0), y: AWAY_Y })
-    // Neither the deferral nor the handover is reachable by a mouse: nothing changed for it.
-    expect(selected()).toBe(HAND[4])
+    expect(selected()).toBeNull()
   })
 
   it('a pointer that does not name its type keeps the pointerdown drag too — the allow-list, not `!== mouse`', () => {
