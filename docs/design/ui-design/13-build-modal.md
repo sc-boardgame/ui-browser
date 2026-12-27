@@ -374,7 +374,8 @@ carries the unlocked-unit silhouettes, the lower one the cost badges — confirm
 three races). Each building's front face is cut out along hand-measured corners
 (`src/hud/build/buildingFrontCrop.ts`, in pixels of a 1024×1024 scan, scaled for the 4267×4267
 `arcturusmengsk/barracks2.jpg`). `scripts/assetDimensions.test.ts` checks that every tile is one whole
-face: right size, no holes inside, nothing left outside. See [`07-design-tokens.md`](./07-design-tokens.md) and
+face: right size, no holes inside, nothing left outside. Terran and Protoss markers print no frame along their
+bottom edge, so the script adds a narrow rim there in the frame's colour. See [`07-design-tokens.md`](./07-design-tokens.md) and
 [`08-deviations.md`](./08-deviations.md) for the full account, including the load-bearing
 correction this processing step depends on: the raw scans decode fine and were never git-lfs
 placeholders (§13.5).

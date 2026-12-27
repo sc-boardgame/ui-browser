@@ -1593,6 +1593,18 @@ describe('CombatDragProvider: placing a piece with two taps', () => {
     expect(resolveCombatRelease).not.toHaveBeenCalled()
   })
 
+  it('a source with its own click gets that instead, but not after a drag', () => {
+    const onClick = vi.fn()
+    act(() => api!.startDrag(UNIT_STAGED, 10, 20, onClick))
+    tap(12, 21)
+    expect(onClick).toHaveBeenCalledOnce()
+    expect(useCombatDragStore.getState()).toMatchObject({ dragging: false, picked: null })
+
+    act(() => api!.startDrag(UNIT_STAGED, 10, 20, onClick))
+    tap(60, 20)
+    expect(onClick).toHaveBeenCalledOnce()
+  })
+
   it('tapping it again puts it back, and so does Escape, which leaves the battle open', () => {
     for (const putBack of [
       () => {

@@ -40,6 +40,16 @@
   height: var(--combat-hand-card-lift, 0);
 }
 
+/* Beside a raised card: the space this card rises into, so the hand isn't left on the way over. */
+.hud-combat-hands__card--beside-lifted::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: var(--combat-hand-card-headroom, 0);
+}
+
 .hud-combat-hands__card--selected {
   filter: drop-shadow(0 0 6px var(--text));
 }

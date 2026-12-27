@@ -149,6 +149,28 @@ export function handCardIndexAtOffsetX(
   return Math.min(Math.max(index, 0), count - 1)
 }
 
+/**
+ * Which card a mouse at this point is on, by the part of each card its right-hand neighbour leaves
+ * visible. The raised card lies on top of its neighbours, so asking the browser instead would skip
+ * cards on the way from left to right. `offsetX` is measured from the fan's centre, `offsetY` from
+ * the centre line of a raised card.
+ */
+export function handCardIndexAtPoint(
+  count: number,
+  offsetX: number,
+  offsetY: number,
+  cfg: HandLayoutConfig,
+  step: number,
+): number {
+  for (let index = count - 1; index > 0; index--) {
+    const { translateX, rotateDeg } = computeHandLayout(count, index, cfg, step)
+    const angle = (rotateDeg * Math.PI) / 180
+    const fromCardCentre = (offsetX - translateX) * Math.cos(angle) + offsetY * Math.sin(angle)
+    if (fromCardCentre >= -cfg.cardWidth / 2) return index
+  }
+  return count > 0 ? 0 : -1
+}
+
 /** Card height, px, derived from `cfg.cardWidth` via the shared card aspect ratio. Used
  * by the component to size the fan's fixed-height container. */
 export function handCardHeight(cfg: HandLayoutConfig): number {
