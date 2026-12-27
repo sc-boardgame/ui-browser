@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.17.0](https://github.com/sc-boardgame/ui-browser/compare/v0.16.1...v0.17.0) (2026-12-27)
+
+
+### Features
+
+* animate other players' moves, battles and changing numbers ([#172](https://github.com/sc-boardgame/ui-browser/issues/172)) ([a575386](https://github.com/sc-boardgame/ui-browser/commit/a57538605d15b27967a83d352e4f914012f51935))
+* fly built units in from their owner's card ([#174](https://github.com/sc-boardgame/ui-browser/issues/174)) ([9b6c1db](https://github.com/sc-boardgame/ui-browser/commit/9b6c1dbe5ab40d17d9dfdd447eb236f2df5f5ac9))
+
 ## [0.16.1](https://github.com/sc-boardgame/ui-browser/compare/v0.16.0...v0.16.1) (2026-12-26)
 
 
