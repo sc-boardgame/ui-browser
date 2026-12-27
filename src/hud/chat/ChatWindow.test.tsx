@@ -46,7 +46,11 @@ const submit = () =>
   })
 
 beforeEach(() => {
-  localStorage.clear()
+  const saved = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => void saved.set(key, value),
+  })
   say.mockReset()
   setLiveSession({ say } as unknown as GameSession)
   useConsoleStore.setState({ activeSeat: 'player1', seats: ['player1'], mapLive: true })
@@ -60,6 +64,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  vi.unstubAllGlobals()
   setLiveSession(null)
   usePlayerNamesStore.setState({ names: {} })
   useConsoleStore.setState({ activeSeat: null, seats: [], mapLive: false })
