@@ -11,6 +11,7 @@
  *   the live map wants a current view.
  */
 import type { GameSession } from 'sc-console/core'
+import { useChatStore } from '../state/chatStore'
 import { useConsoleStore, type ConsoleStore } from './consoleStore'
 
 /**
@@ -43,6 +44,7 @@ let wiredSession: GameSession | undefined
  *  (`ConsoleProvider` calls this at mount and again after every `connect()` reconstruction). */
 export function wireSession(session: GameSession): void {
   wiredSession = session
+  useChatStore.getState().enter(useConsoleStore.getState().baseUrl)
   let refreshQueued = false
 
   const scheduleViewRefresh = (): void => {
@@ -87,6 +89,7 @@ export function wireSession(session: GameSession): void {
         scheduleViewRefresh()
       }
     },
+    onChat: (messages) => useChatStore.getState().setMessages(messages),
     onNotice: (line) => useConsoleStore.getState().pushNotice(line),
   })
 }
