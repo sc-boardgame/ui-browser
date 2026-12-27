@@ -68,6 +68,8 @@ export interface LeadershipSelectProps {
     card: { faction: string; stage: string; index: number },
     draft?: LeadershipResolutionDraft,
   ) => boolean
+  /** Puts the cards aside to look at the map; absent while there is no map to look at. */
+  onShowMap?: (() => void) | undefined
 }
 
 export function LeadershipSelect({
@@ -79,6 +81,7 @@ export function LeadershipSelect({
   arcturusOptions,
   offeredChoices = NO_OFFERED_CHOICES,
   onCommit,
+  onShowMap,
 }: LeadershipSelectProps) {
   const names = usePlayerNamesStore((s) => s.names)
   const [pointed, setPointed] = useState<string | null>(null)
@@ -289,16 +292,23 @@ export function LeadershipSelect({
         </div>
       )}
       <PickerBar title={prompt.title} detail={prompt.detail} active={choosing}>
-        {choosing && (
-          <button
-            type="button"
-            className="faction-picker__action"
-            disabled={selected === null || (draft === null && !planetsNext) || submitting}
-            onClick={planetsNext ? () => setPickingPlanets(true) : commit}
-          >
-            {planetsNext ? 'Next' : submitting ? 'Confirming…' : 'Confirm'}
-          </button>
-        )}
+        <div className="picker-bar__actions">
+          {onShowMap && (
+            <button type="button" className="picker-bar__secondary" onClick={onShowMap}>
+              Map
+            </button>
+          )}
+          {choosing && (
+            <button
+              type="button"
+              className="faction-picker__action"
+              disabled={selected === null || (draft === null && !planetsNext) || submitting}
+              onClick={planetsNext ? () => setPickingPlanets(true) : commit}
+            >
+              {planetsNext ? 'Next' : submitting ? 'Confirming…' : 'Confirm'}
+            </button>
+          )}
+        </div>
       </PickerBar>
     </div>
   )

@@ -14,6 +14,10 @@
   pointer-events: auto;
 }
 
+.faction-picker[hidden] {
+  display: none;
+}
+
 .faction-picker__panel {
   display: flex;
   width: 100%;
@@ -91,6 +95,40 @@
   font-size: var(--fs-13);
   line-height: 1.35;
   color: var(--text-muted);
+}
+
+.picker-bar__actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 12px;
+}
+
+.picker-bar__secondary {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 14px;
+  font: 600 var(--fs-14) / 1.2 var(--font-display);
+  color: var(--text);
+  background: var(--plate);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.picker-bar__secondary:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .picker-bar__secondary:not(:disabled):hover {
+    border-color: var(--act);
+  }
+}
+
+.picker-bar__secondary:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: -2px;
 }
 
 .faction-picker__action {

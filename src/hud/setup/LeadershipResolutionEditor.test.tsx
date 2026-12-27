@@ -292,7 +292,7 @@ describe('Emperor Arcturus I: its own screen for planets and first player', () =
   it('Back returns to the cards and keeps the picks', () => {
     openPlanets()
     click(planet('Char'))
-    click(document.querySelector<HTMLElement>('.planet-select__back')!)
+    click(document.querySelector<HTMLElement>('.picker-bar__secondary')!)
     expect(leadCard('RAYNOR|I|0').classList.contains('lead-card--selected')).toBe(true)
     click(commit())
     expect(planet('Char').getAttribute('aria-pressed')).toBe('true')

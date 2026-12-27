@@ -50,6 +50,7 @@ import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import { LEADER_NAME_BY_FACTION, SLUG_BY_FACTION } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
 import { playerNameFrom, type PlayerNames } from '../../state/playerNames'
+import { pendingLeadershipChoice } from '../setupLeadership'
 import { conquestGoal, playsForPoints, scenarioSummary, specialRules, teamOf } from './specialRules'
 import { deriveGalaxyLayout, zAxisSnapId } from './galaxyLayout'
 import type { GalaxyLayout } from './galaxyLayout'
@@ -842,6 +843,8 @@ export function projectView(
  * why nothing was offered. Stage I is chosen at Setup, so it is never owed here.
  */
 export function leadershipChoiceDue(wire: WirePlayerView): Stage | null {
+  // Being chosen right now, so no longer something to announce.
+  if (pendingLeadershipChoice(wire) !== null) return null
   const stage = wire.eventDeckTopStage
   const ruleset = wire.state.ruleset
   if (!stage || stage === 'I' || !ruleset?.broodWar) return null
