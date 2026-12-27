@@ -7,6 +7,7 @@
  * Re-enables `pointer-events: auto` on ITSELF, never on `.hud-overlay`.
  */
 import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useGameStore } from '../../state/gameStore'
 import type { PlayerView } from '../../engine/types'
@@ -62,7 +63,7 @@ export function FactionPicker() {
   const stripSlot = useActionSlotStore((s) => s.slot)
   const [mapWanted, setMapWanted] = useState(false)
   // The next choice starts at its cards again.
-  if (mapWanted && leadership === null) setMapWanted(false)
+  if (mapWanted && leadership === null && eventCards === null) setMapWanted(false)
 
   // `factionCardModels` takes the whole ui `PlayerView` shape but reads only `players` —
   // reassembled here from gameStore's own narrow selectors rather than widening the model
@@ -88,29 +89,59 @@ export function FactionPicker() {
 
   if (!active) return null
 
+  // The way back to the cards is in the phase strip, so without the strip the cards stay.
+  const onMap = mapWanted && stripSlot !== null
+  /** The picker is hidden, not unmounted, so what is picked so far stays picked. */
+  const withWayBack = (picker: ReactNode, mine: boolean, title: string) => (
+    <>
+      {picker}
+      {onMap &&
+        createPortal(
+          <StripAsk
+            ask={{
+              title,
+              buttons: (
+                <Button primary={mine} onClick={() => setMapWanted(false)}>
+                  Cards
+                </Button>
+              ),
+            }}
+          />,
+          stripSlot,
+        )}
+    </>
+  )
+
   if (eventCards) {
-    return (
-      <div className="faction-picker" role="dialog" aria-modal="true" aria-label="Event cards">
+    const choosing = eventCards.offered.length > 0
+    return withWayBack(
+      <div
+        className="faction-picker"
+        hidden={onMap}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Event cards"
+      >
         <div className="faction-picker__panel">
           <ScenarioEventCardSelect
             choice={eventCards}
             catalog={catalog}
             onCommit={handleScenarioEventCardCommit}
+            onShowMap={() => setMapWanted(true)}
           />
         </div>
-      </div>
+      </div>,
+      choosing,
+      choosing ? 'Choose Event cards' : 'Waiting for the other player.',
     )
   }
 
   const mode = pickerMode(setupFrame?.step ?? null, leadership !== null)
   const me = localPlayerId ?? ''
-  // The way back to the cards is in the phase strip, so without the strip the cards stay.
-  const onMap = mapWanted && stripSlot !== null
 
   const picker = (
     <div
       className={`faction-picker faction-picker--${mode}`}
-      // Hidden, not unmounted: the card picked so far is still picked on the way back.
       hidden={onMap}
       role="dialog"
       aria-modal="true"
@@ -149,26 +180,12 @@ export function FactionPicker() {
     </div>
   )
 
-  return (
-    <>
-      {picker}
-      {onMap &&
-        leadership !== null &&
-        createPortal(
-          <StripAsk
-            ask={{
-              title: leadership.awaitingMe
-                ? 'Choose a Leadership card'
-                : leadershipWaitingLine(seatsStillChoosing(leadership)),
-              buttons: (
-                <Button primary={leadership.awaitingMe} onClick={() => setMapWanted(false)}>
-                  Cards
-                </Button>
-              ),
-            }}
-          />,
-          stripSlot,
-        )}
-    </>
+  if (leadership === null) return picker
+  return withWayBack(
+    picker,
+    leadership.awaitingMe,
+    leadership.awaitingMe
+      ? 'Choose a Leadership card'
+      : leadershipWaitingLine(seatsStillChoosing(leadership)),
   )
 }
