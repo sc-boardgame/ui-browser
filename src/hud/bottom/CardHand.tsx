@@ -7,6 +7,7 @@ import { useUiScale } from '../../state/uiScale'
 import { Card } from '../common/Card'
 import { useCardSelection } from '../common/useCardSelection'
 import { useClusterLift } from '../common/useClusterLift'
+import { useHandHover } from '../common/useHandHover'
 import { useHoverCapable } from '../common/useHoverCapable'
 import { SELECT_PRESS_MS, useLongPressHover } from '../common/useLongPressHover'
 import { handCardWidthPx } from '../common/bottomCardSizes'
@@ -14,6 +15,7 @@ import {
   HAND_OVERFLOW,
   cardLiftPx,
   overflowTranslateYPx,
+  raisedAboveNeighboursPx,
   visiblePx,
 } from '../common/bottomOverflow'
 import type { OverflowState } from '../common/bottomOverflow'
@@ -167,12 +169,25 @@ export function CardHand() {
   const handleHandPointerLeave = (e: ReactPointerEvent<HTMLDivElement>) => {
     // Mouse-gated, like its `onPointerEnter` twin below: for a touch pointer `pointerleave` fires
     // on release (implicit capture), which would drop the tap-lift the release just produced.
-    if (e.pointerType === 'mouse') setHovered(null)
+    if (e.pointerType === 'mouse') {
+      hover.onMouseGone()
+      setHovered(null)
+    }
     clusterLift.onPointerLeave(e)
   }
 
   const restStep = handRestStep(hand.length, cfg)
   const hoverStep = handHoverStep(hand.length, cfg)
+  const hover = useHandHover({
+    containerRef,
+    hand,
+    cfg,
+    overflow: HAND_OVERFLOW,
+    step: hoverStep,
+    shiftXPx: handHoverShiftPx(hand.length, cfg),
+    enabled: perCardHoverEnabled,
+    onHover: setHovered,
+  })
   /**
    * *"The discard combat card 'click to select' overlaps with the click to enlarge on mobile.
    *
@@ -280,7 +295,10 @@ export function CardHand() {
       }}
       onPointerLeave={handleHandPointerLeave}
       onPointerDown={clusterLift.onPointerDown}
-      onPointerMove={clusterLift.onPointerMove}
+      onPointerMove={(e) => {
+        hover.onMouse(e)
+        clusterLift.onPointerMove(e)
+      }}
       onPointerUp={clusterLift.onPointerUp}
       onPointerCancel={clusterLift.onPointerCancel}
     >
@@ -309,6 +327,7 @@ export function CardHand() {
           // lift, i.e. exactly the height of the gap the lift opens underneath it. 0 in every
           // other state.
           const liftPx = cardLiftPx(cardHeightPx, HAND_OVERFLOW, state)
+          const besideLifted = state === 'clusterHover' && hovered !== null && hovered !== 'cluster'
           const fanX = layout.translateX + hoverShiftXPx
 
           const cardStyle = {
@@ -321,32 +340,23 @@ export function CardHand() {
             // `top: 100%`, full width); it never invents a dimension. Set only while lifted, so
             // a resting card carries no extended hit area at all.
             ...(liftPx > 0 ? { '--hand-card-lift': `${liftPx}px` } : {}),
+            ...(besideLifted
+              ? {
+                  '--hand-card-headroom': `${raisedAboveNeighboursPx(cardHeightPx, HAND_OVERFLOW)}px`,
+                }
+              : {}),
           } as CSSProperties
 
           return (
             <div
               key={id}
-              className={`hud-hand__card${isSelected ? ' hud-hand__card--selected' : ''}${liftPx > 0 ? ' hud-hand__card--lifted' : ''}${isDiscardPicked ? ' hud-hand__card--discard-picked' : ''}`}
+              className={`hud-hand__card${isSelected ? ' hud-hand__card--selected' : ''}${liftPx > 0 ? ' hud-hand__card--lifted' : ''}${besideLifted ? ' hud-hand__card--beside-lifted' : ''}${isDiscardPicked ? ' hud-hand__card--discard-picked' : ''}`}
               style={cardStyle}
               // The pick, as an accessibility fact and not only a filter: a screen reader announces
               // the card as pressed/not-pressed. Absent entirely outside the discard step, so this
               // adds no attribute to the pre-existing DOM (`undefined`, not `false`).
               aria-pressed={discard.active ? isDiscardPicked : undefined}
-              onPointerEnter={(e) => {
-                // `perCardHoverEnabled` is the capability half of the gate; `pointerType` is the
-                // per-gesture half. A hybrid laptop needs both: its mouse gets the per-card tier,
-                // its touchscreen must not (a touch `pointerenter` fires on contact — 05 §4.4).
-                if (perCardHoverEnabled && e.pointerType === 'mouse') setHovered(id)
-              }}
               onPointerLeave={(e) => {
-                // Back down to the cluster tier, not to rest: the pointer is still inside the
-                // hand. The container's own `onPointerLeave` is what returns it to rest, and it
-                // does NOT fire while the pointer is over a card, because a card is a descendant
-                // — which is also why the hand's hit area can stay the size of its RESTING
-                // footprint without the lifted cards flickering.
-                if (perCardHoverEnabled && e.pointerType === 'mouse') {
-                  setHovered((prev) => (prev === id ? 'cluster' : prev))
-                }
                 longPressSelect.onPointerLeave(e)
                 endScrub(e)
               }}
@@ -372,6 +382,9 @@ export function CardHand() {
                 endScrub(e)
               }}
               onClick={() => {
+                // While the hand is still spreading, another card than the raised one can lie on top.
+                const byMouse = lastPointerTypeRef.current === 'mouse'
+                const clicked = byMouse && hovered !== null && hovered !== 'cluster' ? hovered : id
                 // [Issue #105] This gesture's pick already happened on `pointerup`, against the card
                 // the finger lifted off — see `pickReleasedCard`.
                 if (touchPickedRef.current) {
@@ -382,10 +395,10 @@ export function CardHand() {
                 // `toggleHandDiscardPick` re-checks liveness itself and answers `false` when the
                 // step has closed under a stale render, in which case this falls straight
                 // through to the pre-existing behaviour below.
-                if (toggleHandDiscardPick(id)) return
+                if (toggleHandDiscardPick(clicked)) return
                 // Only a mouse click — or a synthetic/keyboard one, hence the `'mouse'` default
                 // — selects.
-                if (lastPointerTypeRef.current === 'mouse') clickCard(id)
+                if (byMouse) clickCard(clicked)
               }}
             >
               <div className="hud-hand__deal">

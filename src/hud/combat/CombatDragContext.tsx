@@ -314,7 +314,7 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
   }, [reseedEpoch])
 
   const startDrag = useCallback(
-    (payload: CombatDragPayload, clientX: number, clientY: number) => {
+    (payload: CombatDragPayload, clientX: number, clientY: number, onClick?: () => void) => {
       // Defensive: tear down a STALE previous gesture's listeners first, so a re-entrant startDrag
       // (should not happen with one pointer, but a misbehaving caller could) cannot leak them.
       teardownRef.current?.()
@@ -360,7 +360,8 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
           payloadRef.current = null
           endDrag()
           // A long press reads the card; only a short one picks it.
-          if (performance.now() - startedAt < SELECT_PRESS_MS && canPick(active)) pick(active)
+          if (onClick) onClick()
+          else if (performance.now() - startedAt < SELECT_PRESS_MS && canPick(active)) pick(active)
           return
         }
         finish(active ? resolveReleaseAt(active, ev.clientX, ev.clientY) : { kind: 'none' })
@@ -393,7 +394,9 @@ export function CombatDragProvider({ children }: CombatDragProviderProps) {
       const onField = e.target instanceof Element && e.target.closest('.hud-combat canvas') !== null
       const inPanel =
         e.target instanceof Element && e.target.closest('.hud-combat__chrome') !== null
-      down = onField && !inPanel ? { x: e.clientX, y: e.clientY } : null
+      // A click beside a card shown large only closes it.
+      const reading = document.querySelector('.hud-card-enlarged') !== null
+      down = onField && !inPanel && !reading ? { x: e.clientX, y: e.clientY } : null
     }
     const onUp = (e: PointerEvent) => {
       const start = down
