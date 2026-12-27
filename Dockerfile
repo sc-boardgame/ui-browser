@@ -39,7 +39,7 @@ COPY ui-console/package.json ui-console/package-lock.json ui-console/
 COPY ui-browser/package.json ui-browser/package-lock.json ui-browser/
 
 RUN --mount=type=cache,target=/root/.npm \
-    cd ui-console && npm ci --no-audit --fund=false
+    cd ui-console && npm ci --no-audit --fund=false --ignore-scripts
 
 # `--ignore-scripts` is deliberate here: ui-browser's `prepare`/lifecycle hooks are not needed to
 # populate node_modules, and the real `prebuild` (which builds ui-console) runs below, once, with
