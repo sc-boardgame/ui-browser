@@ -918,6 +918,30 @@ describe('<FactionPicker> \u2014 looking at the map before choosing a Leadership
     expect(picker().hidden).toBe(false)
   })
 
+  it('works the same for the Event cards of Desperate Alliance', () => {
+    const view = setupView('CHOOSE_SCENARIO_EVENT_CARDS', {}, true)
+    Object.assign(view.state, { eventCards: [] })
+    seed(view, [
+      cmd({ '@type': 'ChooseScenarioEventCards', player: 'p1', cards: [1] }),
+      cmd({ '@type': 'ChooseScenarioEventCards', player: 'p1', cards: [2] }),
+    ])
+    mount()
+    // Focus from the press would open the large card over this one, and the tap would miss it.
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    document.querySelector('.event-select__card')!.dispatchEvent(down)
+    expect(down.defaultPrevented).toBe(true)
+    press(document.querySelector<HTMLElement>('.event-select__card'))
+    expect(barTitle()).toBe('Take these cards?')
+
+    press(mapButton())
+    expect(picker().hidden).toBe(true)
+    expect(strip.textContent).toBe('Choose Event cardsCards')
+
+    press(cardsButton())
+    expect(picker().hidden).toBe(false)
+    expect(barTitle()).toBe('Take these cards?')
+  })
+
   it('has no map to offer before the planets are drawn', () => {
     useGameStore.getState().seed({ ...NOBODY_SEATED, planets: [] }, CATALOG_WITH_LEADERSHIP)
     seed(leadershipView(), [CHOOSE_COVERT])

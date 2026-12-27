@@ -14,12 +14,15 @@ export interface ScenarioEventCardSelectProps {
   choice: ScenarioEventCardChoice
   catalog: Catalog
   onCommit: (cards: readonly CardId[]) => boolean
+  /** Puts the cards aside to look at the map. */
+  onShowMap: () => void
 }
 
 export function ScenarioEventCardSelect({
   choice,
   catalog,
   onCommit,
+  onShowMap,
 }: ScenarioEventCardSelectProps) {
   const { offered, picks, taken } = choice
   const choosing = offered.length > 0
@@ -60,6 +63,8 @@ export function ScenarioEventCardSelect({
               aria-pressed={picked.includes(id)}
               aria-label={name}
               disabled={!choosing}
+              // A press would focus the card, which enlarges it over its neighbours before the click.
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => setPicked((now) => toggleEventCard(now, id, picks))}
             >
               <Card id={id} width={width} enlargeAnchor="prompt" />
@@ -69,18 +74,23 @@ export function ScenarioEventCardSelect({
         })}
       </div>
       <PickerBar title={prompt.title} detail={prompt.detail} active={choosing}>
-        {choosing && (
-          <button
-            type="button"
-            className="faction-picker__action"
-            disabled={left > 0 || submitting}
-            onClick={() => {
-              if (onCommit(picked)) setSubmitting(true)
-            }}
-          >
-            {submitting ? 'Confirming…' : 'Confirm'}
+        <div className="picker-bar__actions">
+          <button type="button" className="picker-bar__secondary" onClick={onShowMap}>
+            Map
           </button>
-        )}
+          {choosing && (
+            <button
+              type="button"
+              className="faction-picker__action"
+              disabled={left > 0 || submitting}
+              onClick={() => {
+                if (onCommit(picked)) setSubmitting(true)
+              }}
+            >
+              {submitting ? 'Confirming…' : 'Confirm'}
+            </button>
+          )}
+        </div>
       </PickerBar>
     </div>
   )
