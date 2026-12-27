@@ -35,7 +35,7 @@ const NO_HELD: readonly CardHeldUnits[] = []
 // ── the toggle ──────────────────────────────────────────────────────────────────────────────────
 
 /** The pull-tab beside one player's card. `className` places it (rail seat or the local corner).
- *  Not rendered at all while the player has nothing in play — a tab over nothing is clutter. */
+ *  Always there, at 0 too: a tab that comes and goes reads as missing. */
 export function PlayerInPlayToggle({
   player,
   className,
@@ -48,7 +48,6 @@ export function PlayerInPlayToggle({
   const open = useInPlayPanelStore((s) => s.openPlayerId === player.id)
   const togglePlayer = useInPlayPanelStore((s) => s.togglePlayer)
   const count = inPlayCount(player)
-  if (count === 0) return null
   return (
     <InPlayToggle
       direction="right"
@@ -348,10 +347,9 @@ export function PlayerInPlayPanelHost() {
   const player = openPlayerId === null ? undefined : players.find((p) => p.id === openPlayerId)
   const [placement, setPlacement] = useState<PanelPlacement | null>(null)
 
-  const empty = player !== undefined && inPlayCount(player) === 0
   useEffect(() => {
-    if (openPlayerId !== null && (!player || empty)) closePlayer()
-  }, [openPlayerId, player, empty, closePlayer])
+    if (openPlayerId !== null && !player) closePlayer()
+  }, [openPlayerId, player, closePlayer])
 
   useLayoutEffect(() => {
     if (openPlayerId === null) {

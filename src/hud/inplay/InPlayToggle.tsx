@@ -2,7 +2,7 @@
  * The tab that expands an in-play panel. `direction` is where the panel opens, and it also picks
  * the tab's shape:
  * - `'right'` — a slim pull-tab hanging off the right edge of a player card: a small card-stack
- *   glyph, the count in a pill, and a chevron that turns to point back when open.
+ *   glyph, "In play" where it fits, the count, and a chevron that points back when open.
  * - `'down'` — the common play area's drawer handle, hanging from the top edge of the screen: a
  *   wider strip with the glyph, an "In play" label, the count, and a chevron.
  */
@@ -30,8 +30,8 @@ export function InPlayToggle({
     <button
       type="button"
       className={`inplay-toggle inplay-toggle--${direction}${open ? ' inplay-toggle--open' : ''}${
-        className ? ` ${className}` : ''
-      }`}
+        count === 0 ? ' inplay-toggle--empty' : ''
+      }${className ? ` ${className}` : ''}`}
       style={style}
       aria-expanded={open}
       aria-label={`${label}: ${count} ${count === 1 ? 'card' : 'cards'}${open ? ', press to collapse' : ', press to expand'}`}
@@ -45,7 +45,7 @@ export function InPlayToggle({
         <rect x="5" y="1" width="10" height="13" rx="1.6" className="inplay-toggle__glyph-back" />
         <rect x="1" y="4" width="10" height="13" rx="1.6" className="inplay-toggle__glyph-front" />
       </svg>
-      {direction === 'down' && <span className="inplay-toggle__label">In play</span>}
+      <span className="inplay-toggle__label">In play</span>
       <span key={count} className="inplay-toggle__count">
         {count}
       </span>

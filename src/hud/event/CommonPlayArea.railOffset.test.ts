@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { cssAtRule, cssRule, readCss } from '../common/cssTestkit'
+import { PHONE_MEDIA_QUERY } from '../common/phoneViewport'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const CSS_PATH = resolve(__dirname, 'CommonPlayArea.css')
@@ -33,5 +35,10 @@ describe('CommonPlayArea.css — the top-left menu clears the LeftRail (03 §6.2
   it('.common-play-area hangs from the top edge of the screen (only the safe-area inset above it)', () => {
     const body = ruleBody('.common-play-area')
     expect(body).toMatch(/top:\s*var\(--safe-top\);/)
+  })
+
+  it('goes below the phase strip on a phone, where the strip fills the row', () => {
+    const phone = cssAtRule(readCss('./CommonPlayArea.css', import.meta.url), PHONE_MEDIA_QUERY)
+    expect(cssRule(phone, '.common-play-area')).toMatch(/top:\s*var\(--hud-safe-top\);/)
   })
 })

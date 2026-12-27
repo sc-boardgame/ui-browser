@@ -61,9 +61,32 @@
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
 }
 
-/* The count and the filled state already say it; a chevron does not fit a 34px tab. */
-.inplay-toggle--right .inplay-toggle__arrow {
+/* Brighter than the card it hangs on, or it reads as part of the card. */
+.player-seat__tabs .inplay-toggle:not(.inplay-toggle--open) {
+  background: var(--plate-hover);
+  border-color: var(--line-strong);
+}
+
+.inplay-toggle--right.inplay-toggle--open .inplay-toggle__arrow {
+  transform: rotate(180deg);
+}
+
+/* Two lines beside an opponent's card. Your own card's two tabs share its height, and a phone's
+   card is lower still: there the picture, the count and the arrow have to do. */
+.inplay-toggle--right .inplay-toggle__label {
+  width: min-content;
+  font-size: var(--fs-12);
+  line-height: 1.1;
+  text-align: center;
+  white-space: normal;
+}
+
+.player-seat--local .inplay-toggle__label {
   display: none;
+}
+
+.inplay-toggle--empty:not(.inplay-toggle--open) .inplay-toggle__count {
+  color: var(--text-muted);
 }
 
 .inplay-toggle--down {
@@ -123,6 +146,11 @@
 
   .player-seat__tabs .inplay-toggle--right {
     flex: 0 0 var(--inplay-toggle-w);
+    gap: 2px;
+  }
+
+  .player-seat .inplay-toggle__label {
+    display: none;
   }
 }
 

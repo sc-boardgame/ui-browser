@@ -11,3 +11,14 @@
   pointer-events: auto;
   z-index: var(--z-hud);
 }
+
+/* On a phone the phase strip takes the whole row beside the cards: the button goes below it. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .common-play-area {
+    top: var(--hud-safe-top);
+  }
+
+  .common-play-area .inplay-panel--global {
+    max-height: calc(100dvh - var(--hud-safe-top) - var(--safe-bottom) - 56px);
+  }
+}

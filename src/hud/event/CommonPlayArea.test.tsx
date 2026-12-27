@@ -217,7 +217,7 @@ describe('<PlayerInPlayContents> — one section per kind of card', () => {
   })
 })
 
-describe('<PlayerInPlayToggle> — only shown when there is something behind it', () => {
+describe('<PlayerInPlayToggle> — always beside the player card', () => {
   function mountToggle(over: Record<string, unknown>) {
     const player = { ...useGameStore.getState().players[0]!, ...over }
     act(() => {
@@ -226,10 +226,10 @@ describe('<PlayerInPlayToggle> — only shown when there is something behind it'
     })
   }
 
-  it('renders nothing for a player with no cards in play', () => {
+  it('stays, at 0, for a player with no cards in play', () => {
     setLocalPlayerEventCards({ eventCardsInPlay: [] })
     mountToggle({})
-    expect(container.querySelector('.inplay-toggle')).toBeNull()
+    expect(container.querySelector('.inplay-toggle__count')!.textContent).toBe('0')
   })
 
   it('renders the tab with the count once a card is in play', () => {
