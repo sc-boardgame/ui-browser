@@ -1,6 +1,7 @@
 import { CatalogIndex } from 'sc-console/core'
+import { managerUrl } from '../platform/runtimeConfig'
+import { withoutTrailingSlashes } from '../platform/url'
 import { RECORDING_FORMAT, type Recording } from './recording'
-import type { ReplayLink } from './replayLink'
 
 /** `GET /api/replay` of the manager. */
 export interface ReplayGame {
@@ -23,11 +24,11 @@ export class ReplayError extends Error {
   }
 }
 
-async function read<T>(link: ReplayLink, path: string): Promise<T> {
+async function read<T>(ticket: string, path: string): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${link.managerUrl}/api/replay${path}`, {
-      headers: { authorization: `Bearer ${link.ticket}` },
+    response = await fetch(`${withoutTrailingSlashes(managerUrl())}/api/replay${path}`, {
+      headers: { authorization: `Bearer ${ticket}` },
     })
   } catch {
     throw new ReplayError('unreachable')
@@ -43,14 +44,14 @@ async function read<T>(link: ReplayLink, path: string): Promise<T> {
   }
 }
 
-export const readGame = (link: ReplayLink) => read<ReplayGame>(link, '')
+export const readGame = (ticket: string) => read<ReplayGame>(ticket, '')
 
-export async function readCatalog(link: ReplayLink, broodWar: boolean): Promise<CatalogIndex> {
-  return new CatalogIndex(await read(link, '/catalog'), { broodWar })
+export async function readCatalog(ticket: string, broodWar: boolean): Promise<CatalogIndex> {
+  return new CatalogIndex(await read(ticket, '/catalog'), { broodWar })
 }
 
-export async function readRecording(link: ReplayLink, seat: string): Promise<Recording> {
-  const recording = await read<Recording>(link, `/seats/${encodeURIComponent(seat)}`)
+export async function readRecording(ticket: string, seat: string): Promise<Recording> {
+  const recording = await read<Recording>(ticket, `/seats/${encodeURIComponent(seat)}`)
   if (recording.format !== RECORDING_FORMAT) throw new ReplayError('unreadable')
   return recording
 }

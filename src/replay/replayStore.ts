@@ -10,7 +10,6 @@ import {
   type ReplayGame,
   type ReplayProblem,
 } from './replayClient'
-import type { ReplayLink } from './replayLink'
 import { showMoment, showSeat } from './showMoment'
 import { linesAt, timelineOf, type Timeline } from './timeline'
 
@@ -18,7 +17,7 @@ export const SPEEDS = [0.5, 1, 2, 4] as const
 export type Speed = (typeof SPEEDS)[number]
 
 interface ReplayState {
-  link: ReplayLink | null
+  ticket: string | null
   game: ReplayGame | null
   catalog: CatalogIndex | null
   timeline: Timeline | null
@@ -32,7 +31,7 @@ interface ReplayState {
 }
 
 export const useReplayStore = create<ReplayState>(() => ({
-  link: null,
+  ticket: null,
   game: null,
   catalog: null,
   timeline: null,
@@ -52,13 +51,13 @@ const problemOf = (cause: unknown): ReplayProblem => {
   return 'unreadable'
 }
 
-export async function openReplay(link: ReplayLink): Promise<void> {
+export async function openReplay(ticket: string): Promise<void> {
   useReplayMode.setState({ on: true })
-  set({ link, problem: null })
+  set({ ticket, problem: null })
   try {
-    const game = await readGame(link)
-    const recording = await readRecording(link, game.seats[0]!)
-    const catalog = await readCatalog(link, recording.start.state.ruleset.broodWar)
+    const game = await readGame(ticket)
+    const recording = await readRecording(ticket, game.seats[0]!)
+    const catalog = await readCatalog(ticket, recording.start.state.ruleset.broodWar)
     const names: Record<string, string> = {}
     for (const { playerId, name } of game.players) if (name) names[playerId] = name
     usePlayerNamesStore.setState({ names })
@@ -110,12 +109,12 @@ const timelines = new Map<string, Timeline>()
 
 /** The same moment through another player's eyes. */
 export async function watchSeat(seat: string): Promise<void> {
-  const { link, catalog, timeline, switching } = get()
-  if (!link || !catalog || !timeline || switching || seat === timeline.seat) return
+  const { ticket, catalog, timeline, switching } = get()
+  if (!ticket || !catalog || !timeline || switching || seat === timeline.seat) return
   timelines.set(timeline.seat, timeline)
   set({ switching: true })
   try {
-    const next = timelines.get(seat) ?? timelineOf(await readRecording(link, seat), catalog)
+    const next = timelines.get(seat) ?? timelineOf(await readRecording(ticket, seat), catalog)
     const index = Math.min(get().index, lastIndex(next))
     showSeat(next, catalog)
     showMoment(next, index, catalog, 'jump')

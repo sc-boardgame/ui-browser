@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { REPLAY_STORAGE_KEY, takeReplayLink } from './replayLink'
 
 const TICKET = 'T'.repeat(43)
-const LINK = `#b=${btoa('https://manager.example/')}&t=${TICKET}`
+const LINK = `#t=${TICKET}`
 
 function memoryStore(): Storage {
   const values = new Map<string, string>()
@@ -24,22 +24,20 @@ describe('takeReplayLink', () => {
   it('takes the ticket out of the address bar and keeps it for a reload', () => {
     const store = memoryStore()
     const replaceUrl = vi.fn()
-    const link = { managerUrl: 'https://manager.example', ticket: TICKET }
     expect(takeReplayLink({ path: '/play/replay', fragment: LINK, store, replaceUrl })).toEqual({
       kind: 'replay',
-      link,
+      ticket: TICKET,
     })
     expect(replaceUrl).toHaveBeenCalledWith('/play/replay')
     expect(takeReplayLink({ path: '/play/replay', fragment: '', store, replaceUrl })).toEqual({
       kind: 'replay',
-      link,
+      ticket: TICKET,
     })
   })
 
   it.each([
-    ['no ticket', `#b=${btoa('https://manager.example')}`],
-    ['an address that is not a web address', `#b=${btoa('javascript:alert(1)')}&t=${TICKET}`],
-    ['an unreadable address', `#b=%%%&t=${TICKET}`],
+    ['no ticket', '#b=x'],
+    ['an unreadable ticket', '#t=%3Cscript%3E'],
   ])('refuses %s, and still clears the address bar', (_what, fragment) => {
     const store = memoryStore()
     const replaceUrl = vi.fn()

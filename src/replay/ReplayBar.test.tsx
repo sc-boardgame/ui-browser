@@ -7,6 +7,7 @@ import type { PlayerView } from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
 import { getLiveSession, setLiveSession } from '../live/sessionRegistry'
 import { sampleCatalog, sampleWireView } from '../live/projection/__fixtures__/sampleWireView'
+import { RUNTIME_CONFIG_GLOBAL } from '../platform/runtimeConfig'
 import { useGameStore } from '../state/gameStore'
 import { useReplayMode } from '../state/replayMode'
 import type { Recording } from './recording'
@@ -18,7 +19,7 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const LINK = { managerUrl: 'https://manager.example', ticket: 'T'.repeat(43) }
+const TICKET = 'T'.repeat(43)
 
 function recording(player: string): Recording {
   const start = sampleWireView() as PlayerView
@@ -53,7 +54,8 @@ let host: HTMLDivElement
 let root: Root
 const initial = useReplayStore.getState()
 
-beforeEach(async () => {
+beforeEach(() => {
+  vi.stubGlobal(RUNTIME_CONFIG_GLOBAL, { managerUrl: 'https://manager.example/' })
   vi.useFakeTimers()
   whole = true
   status = 200
@@ -78,7 +80,7 @@ afterEach(() => {
 })
 
 async function open(): Promise<void> {
-  await act(() => openReplay(LINK))
+  await act(() => openReplay(TICKET))
   act(() => root.render(<ReplayBar archive="https://manager.example/archive" />))
 }
 
@@ -195,7 +197,7 @@ describe('ReplayBar', () => {
       'https://manager.example/api/replay/seats/a',
       'https://manager.example/api/replay/catalog',
     ])
-    expect(requests.every((r) => r.authorization === `Bearer ${LINK.ticket}`)).toBe(true)
+    expect(requests.every((r) => r.authorization === `Bearer ${TICKET}`)).toBe(true)
   })
 
   it('tells an expired link from a manager that does not answer', async () => {

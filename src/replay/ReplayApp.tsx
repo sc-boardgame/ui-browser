@@ -8,6 +8,7 @@ import { MapViewport } from '../scene/MapViewport'
 import { ErrorBoundary, SceneCrashed } from '../shell/ErrorBoundary'
 import { ShellNotice } from '../shell/ShellNotice'
 import { managerUrl } from '../platform/runtimeConfig'
+import { withoutTrailingSlashes } from '../platform/url'
 import type { ReplayEntry } from './replayLink'
 import type { ReplayProblem } from './replayClient'
 import { ReplayBar } from './ReplayBar'
@@ -43,17 +44,17 @@ function Problem({ problem, archive }: { problem: ReplayProblem; archive: string
 
 /** Shows a finished game again. Takes the place of `<App/>` on a replay link. */
 export function ReplayApp({ entry }: { entry: Exclude<ReplayEntry, { kind: 'none' }> }) {
-  const link = entry.kind === 'replay' ? entry.link : null
+  const ticket = entry.kind === 'replay' ? entry.ticket : null
   const ready = useReplayStore((s) => s.timeline !== null)
   const failure = useReplayStore((s) => s.problem)
 
   useEffect(() => {
     document.documentElement.classList.add('replay')
-    if (link && useReplayStore.getState().link === null) void openReplay(link)
-  }, [link])
+    if (ticket && useReplayStore.getState().ticket === null) void openReplay(ticket)
+  }, [ticket])
 
-  const archive = `${link?.managerUrl ?? managerUrl()}/archive`
-  const problem = link ? failure : 'expired'
+  const archive = `${withoutTrailingSlashes(managerUrl())}/archive`
+  const problem = ticket ? failure : 'expired'
   if (problem) return <Problem problem={problem} archive={archive} />
   if (!ready) {
     return (
