@@ -22,6 +22,11 @@ on:
       - "deploy/**"
     tags:
       - "*"
+  # release-please.yml starts this for the tag of a new release.
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   REPO_PATH: gitea_admin/ui-browser
