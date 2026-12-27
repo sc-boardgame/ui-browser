@@ -693,6 +693,22 @@ describe('clicking a card still opens the prominent display via uiStore.selected
     expect(useUiStore.getState().selectedCardId).toBeNull()
   })
 
+  it('Enter and Space on the focused card do the same as a click', () => {
+    setViewport(1280, 720)
+    render()
+    const press = (key: string) =>
+      act(() => {
+        cardEls()[2]!
+          .querySelector('.hud-card')!
+          .dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      })
+
+    press('Enter')
+    expect(useUiStore.getState().selectedCardId).toBe(mockPlayerView.localPlayer.hand[2])
+    press(' ')
+    expect(useUiStore.getState().selectedCardId).toBeNull()
+  })
+
   it('the enlarged overlay renders, and at the FIXED prompt anchor — the same rect for every card', () => {
     setViewport(1280, 720)
     render()

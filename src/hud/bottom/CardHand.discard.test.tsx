@@ -174,6 +174,17 @@ describe('while the server is asking this seat to discard', () => {
     expect(useUiStore.getState().selectedCardId).toBeNull()
   })
 
+  it('Enter on the focused card picks it too', () => {
+    render()
+    act(() => {
+      cardEls()[3]!
+        .querySelector('.hud-card')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(pickedIndexes()).toEqual([3])
+    expect(useUiStore.getState().selectedCardId).toBeNull()
+  })
+
   it('clicking a picked card again un-picks it', () => {
     render()
     clickCard(3)

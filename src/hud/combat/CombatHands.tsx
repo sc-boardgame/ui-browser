@@ -41,6 +41,7 @@ import {
   combatHandOverflow,
 } from './combatHandConfig'
 import { isPhoneSizedViewport } from '../common/phoneViewport'
+import { onEnter } from '../common/pressable'
 import { useWindowSize } from '../common/useWindowSize'
 import { combatHandStrip, HAND_STRIP_EDGE_PX, hiddenCards } from './combatHandStrip'
 import { useHandScroll } from './useHandScroll'
@@ -527,6 +528,7 @@ function CombatViewerHand({
               if (pressSelects && lastPointerTypeRef.current === 'mouse')
                 clickCard(pressedId('mouse'))
             }}
+            onKeyDown={onEnter(() => clickCard(id))}
           >
             {/*
              * `enlargeOnHover={false}` + `forceEnlarged` + `enlargeAnchor="prompt"`: ONE
