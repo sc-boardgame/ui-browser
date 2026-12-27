@@ -24,7 +24,7 @@ import { useLiveStore } from '../../live/liveStore'
 import { setLiveSession } from '../../live/sessionRegistry'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
 import type { ProjectionIndex } from '../../live/projection/projectView'
-import { unitDefId } from '../../engine/types'
+import { playerId, unitDefId } from '../../engine/types'
 import type {
   BuildingTrack,
   Race,
@@ -33,6 +33,7 @@ import type {
   UnitDefId,
 } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
+import { UNPLAYED_OVERMIND } from '../../state/playerNames'
 import { PopLayerProvider } from '../common/PopLayer'
 import { BuildDragProvider } from './BuildDragContext'
 import { BuildingModal } from './BuildingModal'
@@ -397,5 +398,12 @@ describe('Inventory page 1 — Worker/Transport gain the shared <inPlay>/<total>
       (el) => el.textContent,
     )
     expect(inplay).toEqual(['9/15', '2/7'])
+  })
+
+  it('offers the Overmind nobody plays no Transport (SCEN-BW-560)', () => {
+    seed({ buildingLevels: {} })
+    useGameStore.setState({ localPlayerId: playerId(UNPLAYED_OVERMIND) })
+    render()
+    expect(container.querySelector('.build-modal__flat')!.textContent).not.toContain('Transport')
   })
 })

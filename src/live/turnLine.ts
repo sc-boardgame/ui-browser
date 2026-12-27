@@ -1,4 +1,4 @@
-import { victoryExplanation } from 'sc-console/core'
+import { UNPLAYED_OVERMIND, victoryExplanation } from 'sc-console/core'
 import type { Frame } from 'sc-console/core'
 import type { Phase, PlayerSummary } from '../engine/types'
 
@@ -72,7 +72,8 @@ export function turnLine({
   const line = (player: PlayerSummary | null, you: string, they: string): TurnLine | null => {
     if (!player) return null
     const mine = player.id === localPlayerId
-    return { player, mine, who: mine ? 'Your turn' : player.name, text: mine ? you : they }
+    const yours = player.id === UNPLAYED_OVERMIND ? 'As the Overmind' : 'Your turn'
+    return { player, mine, who: mine ? yours : player.name, text: mine ? you : they }
   }
   const heading = (who: string, text: string): TurnLine => ({
     player: null,

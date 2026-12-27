@@ -1,4 +1,4 @@
-import type { Frame } from 'sc-console/core'
+import { UNPLAYED_OVERMIND, type Frame } from 'sc-console/core'
 import { describe, expect, it } from 'vitest'
 import type { Phase, PlayerSummary } from '../engine/types'
 import { ordersLeft, turnLine } from './turnLine'
@@ -12,12 +12,15 @@ function line(
     phase = 'EXECUTION',
     active = null,
     touch = false,
-  }: { phase?: Phase; active?: string | null; touch?: boolean } = {},
+    me = 'p1',
+  }: { phase?: Phase; active?: string | null; touch?: boolean; me?: string } = {},
 ) {
   const found = turnLine({
     phase,
-    players: ['p1', 'p2'].map((id) => player(id, { isActive: id === active, ordersRemaining: 3 })),
-    localPlayerId: 'p1',
+    players: ['p1', 'p2', UNPLAYED_OVERMIND].map((id) =>
+      player(id, { isActive: id === active, ordersRemaining: 3 }),
+    ),
+    localPlayerId: me,
     frame: frame as unknown as Frame | null,
     planetName: (id) => id[0]!.toUpperCase() + id.slice(1),
     touch,
@@ -68,6 +71,12 @@ describe('turnLine', () => {
     expect(line({ '@kind': 'ExecutionFrame', revealed: { owner: 'p1' } }, mine)).toBe(
       'Your turn: click the revealed order',
     )
+  })
+
+  it('tells the seat that acts for the Overmind of Trump Card for whom it moves', () => {
+    const over = { active: UNPLAYED_OVERMIND, me: UNPLAYED_OVERMIND }
+    expect(line(null, over)).toBe('As the Overmind: click an order to reveal')
+    expect(line(build(UNPLAYED_OVERMIND), over)).toBe('As the Overmind: build on Char, upgrades')
   })
 
   it('names the battle and its step', () => {
