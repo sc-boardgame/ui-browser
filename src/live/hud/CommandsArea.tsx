@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom'
 import { labelCommand, recoverableCardChoices, topFrame, withCards } from 'sc-console/core'
 import type { CardId, Command, UseSpecializedStrategy } from 'sc-console/core'
 import { useGameStore } from '../../state/gameStore'
+import { useCombatStore } from '../../state/combatStore'
 import { useUiStore } from '../../state/uiStore'
 import { useConsoleStore } from '../../console/consoleStore'
 import type { DecisionPanelGroup } from '../commandsArea'
@@ -24,8 +25,10 @@ import {
   submitAndReport,
   submitHandDiscard,
   submitRegroupingResourceTokens,
+  submitRetreat,
   submitStartingForces,
   submitStrategyChoice,
+  undoRetreatDrop,
 } from '../liveGestures'
 import {
   useBoardGestureHints,
@@ -36,6 +39,7 @@ import {
   useEventCardStagingOpen,
   useHandDiscardRow,
   useRegroupingTokenCap,
+  useRetreatPrompt,
   useSpecialResearchRow,
   useStartingForcesConfirm,
 } from '../liveReact'
@@ -260,6 +264,8 @@ export function CommandsArea() {
   const tokenCap = useRegroupingTokenCap()
   const decisionGroups = useDecisionPanelGroups()
   const gestureHints = useBoardGestureHints()
+  const retreat = useRetreatPrompt()
+  const battleOpen = useCombatStore((s) => s.open)
 
   const wireView = useLiveStore((s) => s.wireView)
   const activeSeat = useConsoleStore((s) => s.activeSeat)
@@ -285,10 +291,29 @@ export function CommandsArea() {
     prompted.length > 2 || prompted.some((c) => c['@type'] === 'UseSpecializedStrategy')
 
   // The battle covers the phase strip.
-  const slot = frame?.['@kind'] === 'BattleFrame' ? null : stripSlot
+  const slot = frame?.['@kind'] === 'BattleFrame' && battleOpen ? null : stripSlot
   const mapPick = slot && eventCardPlan && isMapPick(eventCardPlan) ? eventCardPlan : null
 
   const asks: Ask[] = [...gestureHints]
+  if (retreat)
+    asks.push({
+      title: retreat.title,
+      sub: retreat.sub,
+      buttons: (
+        <>
+          {retreat.canUndo ? (
+            <Button onClick={undoRetreatDrop}>Undo</Button>
+          ) : (
+            <Button onClick={() => useCombatStore.setState({ open: true })}>Battle</Button>
+          )}
+          {retreat.mustConfirm && (
+            <Button primary onClick={() => void submitRetreat()}>
+              Retreat
+            </Button>
+          )}
+        </>
+      ),
+    })
   if (mapPick)
     asks.push({
       title: eventCardName ?? 'Event card',

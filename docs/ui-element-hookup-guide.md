@@ -586,7 +586,7 @@ that's a sign the new code belongs in a different directory, not a sign the test
 | A new gesture matcher | `src/live/commandBridge.ts` |
 | Scene/hud-facing plain functions (getState-based, no React) | `src/live/liveGestures.ts` |
 | Scene/hud-facing reactive hooks | `src/live/liveReact.ts` |
-| A live-only HUD overlay whose rendering needs no `hud/**`-only capability (popover, toast) | Store *and* component both in `src/live/hud/`, beside each other — `chooserStore.ts`+`CommandChooser.tsx`, `retreatPickerStore.ts`+`RetreatPicker.tsx`, `liveToasts.ts`+`LiveToasts.tsx` |
+| A live-only HUD overlay whose rendering needs no `hud/**`-only capability (popover, toast) | Store *and* component both in `src/live/hud/`, beside each other — `chooserStore.ts`+`CommandChooser.tsx`, `liveToasts.ts`+`LiveToasts.tsx` |
 | A live-only HUD overlay whose rendering DOES need a `hud/**`-only capability (a `<Modal>`, an R3F `<Canvas>`, `<Card>`'s portal-enlarge) | Store/pure-policy stay in `src/live/hud/` as above; the RENDERING COMPONENT moves to `src/hud/<feature>/`, reaching the store/live data across the permitted `hud/** → live/**` edge via a `liveReact.ts` hook returning a plain, `sc-console/core`-free shape — see below |
 | A module-level ref bridging live↔scene without an import (camera, session) | A new `*Registry.ts` at `src/live/` top level, mirroring `sessionRegistry.ts`/`cameraRegistry.ts` |
 | Console panel UI/session logic | `src/console/` (Phase 2's territory — see [`11-console-panel.md`](./design/ui-design/11-console-panel.md)) |
@@ -731,7 +731,6 @@ type UnitDropMatcher = (g: UnitDropGesture) => readonly Command[]
 
 const UNIT_DROP_MATCHERS: readonly UnitDropMatcher[] = [
   (g) => matchUnitDrop(g.legal, g.index, { ... }).candidates,           // MoveUnit/TransportUnit — doc 02
-  (g) => matchRetreatDrop(g.legal, g.index, { ... }).candidates,        // Retreat — doc 03
   (g) => (g.wireView ? matchRecallDrop(g.legal, g.wireView, { ... }).candidates : []), // UseRecall — doc 04
 ]
 ```
@@ -756,9 +755,10 @@ drop resolver (`submitUnitDrop`) — **one function, so the highlight can never 
 the drop then refuses** (doc 03 §3). `submitUnitDrop` branches only on candidate COUNT, staying
 ignorant of which command type won: 0 is a miss (`reportUnitDropMiss`, A2's honest toast — never a
 silent snap-back), 1 goes to `submitAndReport` (which itself routes a payment-bearing command to
-the confirm mailbox and a `Retreat` to the in-HUD `RetreatPicker`, §1.6/§3.3), and >1 opens the
-shared chooser — `labelCommand`'s per-type prefix is what keeps "move here" and "retreat here"
-distinguishable rows instead of near-duplicates.
+the confirm mailbox, §1.6), and >1 opens the shared chooser.
+
+A `Retreat` after a battle is not one of these matchers: it takes several drags, collected in
+`live/retreatDraft.ts`. While one is owed, `liveAcceptsUnitDrop`/`submitUnitDrop` use only that.
 
 **This rule recurs three more times in this codebase, and the fourth is worth naming because it is
 the one place the "highlight" isn't a ring at all.** `liveAcceptsSetupUnitDrop` (Setup's starting-

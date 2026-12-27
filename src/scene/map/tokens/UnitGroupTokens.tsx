@@ -11,7 +11,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import type { PlanetState } from '../../../engine/types'
 import { useGameStore } from '../../../state/gameStore'
 import { useUiStore } from '../../../state/uiStore'
-import { useIsLiveMode } from '../../../live/liveReact'
+import { useIsLiveMode, useRetreatingUnits } from '../../../live/liveReact'
 import { PLANET_DISC_RADIUS, worldModelUrl } from '../../constants'
 import { TOKEN_Y } from '../../sceneConstants'
 import { areaRegion, type AreaSnap } from '../areas'
@@ -29,6 +29,8 @@ import { buildUnitNameMap, unitDisplayName } from './unitDisplayName'
 
 /** A hero stands on a token that is wider than the figure. */
 const HERO_ROOM = 1.3
+/** A unit that is placed but not sent yet, as in PendingUnitTokens. */
+const PLACED_OPACITY = 0.55
 
 export function UnitGroupTokens({
   planet,
@@ -42,6 +44,7 @@ export function UnitGroupTokens({
   const drag = useUiStore((s) => s.drag)
   const setDrag = useUiStore((s) => s.setDrag)
   const live = useIsLiveMode()
+  const retreating = useRetreatingUnits()
   const freePositions = useGameStore((s) => s.unitFreePositions)
   const catalogUnits = useGameStore((s) => s.catalog.units)
   const buildTracks = useGameStore((s) => s.catalog.buildTracks)
@@ -61,24 +64,34 @@ export function UnitGroupTokens({
         const here = planet.unitGroups.filter(
           (g) => Math.min(Math.max(g.areaIndex, 0), areas.length - 1) === i,
         )
-        const instances = expandUnitInstances(here)
+        const retreatsTo = (id: string, member: number) =>
+          retreating.find((r) => r.group.id === id && r.memberIndex === member)
+        const instances = [
+          ...expandUnitInstances(here).filter((u) => !retreatsTo(u.groupId, u.indexInGroup)),
+          ...retreating
+            .filter((r) => r.planetId === planet.id && r.areaIndex === i)
+            .map((r) => expandUnitInstances([r.group])[r.memberIndex]!),
+        ]
         const { scale, positions } = arrangeUnits(
           instances.map((inst) => ({
             radius: unitFootprintRadius(inst.unitDefId) * (inst.hero ? HERO_ROOM : 1),
-            at: freePositions[inst.groupId],
+            at: retreatsTo(inst.groupId, inst.indexInGroup)
+              ? undefined
+              : freePositions[inst.groupId],
           })),
           areaRegion(areas, i, PLANET_DISC_RADIUS),
           obstacles[i]!,
           planet.rotationY ?? 0,
         )
-        return { area, instances, scale, positions }
+        const placed = instances.map((u) => retreatsTo(u.groupId, u.indexInGroup) !== undefined)
+        return { area, instances, scale, positions, placed }
       }),
-    [areas, planet, freePositions, obstacles],
+    [areas, planet, freePositions, obstacles, retreating],
   )
 
   return (
     <group>
-      {perArea.map(({ area, instances, scale, positions }) =>
+      {perArea.map(({ area, instances, scale, positions, placed }) =>
         instances.map((inst, i) => {
           if (
             drag?.entityId === inst.groupId &&
@@ -107,7 +120,7 @@ export function UnitGroupTokens({
           const name = unitDisplayName(inst.unitDefId, unitNameMap, catalogUnits)
           return (
             <TokenMotion
-              key={`${inst.groupId}-${i}`}
+              key={unitTokenId(inst.groupId, inst.indexInGroup)}
               id={unitTokenId(inst.groupId, inst.indexInGroup)}
               drawnScale={unitModelScale(inst.unitDefId) * scale}
               position={[at.x, TOKEN_Y, at.z]}
@@ -118,6 +131,7 @@ export function UnitGroupTokens({
                 color={visuals.color}
                 scale={unitModelScale(inst.unitDefId) * scale}
                 name={name}
+                opacity={placed[i] ? PLACED_OPACITY : 1}
                 heroTokenArt={inst.hero ? visuals.heroTokenArt : undefined}
                 // Brood War Mind Control: the CONTROLLER's mind-control marker under the figure.
                 mindControlArt={

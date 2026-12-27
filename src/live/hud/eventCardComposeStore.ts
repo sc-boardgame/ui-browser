@@ -1,6 +1,6 @@
 /**
  * eventCardComposeStore — the in-progress board composition behind a multi-step event-card
- * resolution, on `retreatPickerStore.ts`'s exact shape: a tiny live-local zustand slice inside
+ * resolution, on `chooserStore.ts`'s exact shape: a tiny live-local zustand slice inside
  * the `live/` boundary, with its lifetime owned by a component rather than by itself.
  */
 import { create } from 'zustand'

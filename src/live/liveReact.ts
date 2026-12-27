@@ -12,9 +12,16 @@ import { useLiveStore } from './liveStore'
 import { useUiStore } from '../state/uiStore'
 import { isLiveMode } from './liveMode'
 import { startingForcesRows, topFrame } from 'sc-console/core'
-import type { CommandType, LoggedEvent, ModuleType, PlaceStartingForces } from 'sc-console/core'
+import type {
+  CommandType,
+  Frame,
+  LoggedEvent,
+  ModuleType,
+  PlaceStartingForces,
+} from 'sc-console/core'
 import { cardId, leadershipCardKey } from '../engine/types'
 import type {
+  UnitGroup,
   CardId,
   Faction,
   PlayerId,
@@ -40,6 +47,9 @@ import {
   liveAcceptsSetupTransportDrop,
   liveAcceptsSetupUnitDrop,
   liveAcceptsUnitDrop,
+  currentRetreat,
+  retreatAcceptsArea,
+  retreatMayLoseUnits,
   liveConquestPointTokenPlacement,
   liveDefendInProgress,
   liveDefendOrderPlanet,
@@ -121,6 +131,7 @@ import {
 import type { EventCardPlayPlan } from './eventCardPlay'
 import { useEventCardPlayStore } from './hud/eventCardPlayStore'
 import { basePlanetUiId } from './setupForces'
+import { clearRetreatDraft, tokenOfUnit, useRetreatDraftStore } from './retreatDraft'
 import { useStartingForcesStore } from '../state/startingForcesStore'
 import { useSetupForcesDragStore } from './setupForcesDragStore'
 import { battlePresence } from './projection/battlePresence'
@@ -239,6 +250,93 @@ export function useUnitDropHighlight(uiPlanetId: string, areaIndex: number): boo
     uiPlanetId,
     areaIndex,
   )
+}
+
+// ── The retreat after a battle ──
+
+const isRetreatStep = (frame: Frame | undefined): boolean =>
+  frame?.['@kind'] === 'BattleFrame' && frame.step === 'RESOLVE_RETREATS'
+
+/** Whether the map lights this area up as a place to retreat to. */
+export function useRetreatAreaHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  const live = useIsLiveMode()
+  useLiveLegalSeq()
+  useRetreatDraftStore()
+  const battleOpen = useCombatStore((s) => s.open)
+  return live && !battleOpen && retreatAcceptsArea(uiPlanetId, areaIndex)
+}
+
+export interface RetreatPrompt {
+  title: string
+  sub: string
+  /** Something is placed that can be taken back. */
+  canUndo: boolean
+  /** All are placed, but the area may be too small, so the player decides. */
+  mustConfirm: boolean
+}
+
+/** What the map says while this player owes a retreat; null while the battle window is open. */
+export function useRetreatPrompt(): RetreatPrompt | null {
+  const live = useIsLiveMode()
+  useLiveLegalSeq()
+  const { units, sending } = useRetreatDraftStore()
+  const battleOpen = useCombatStore((s) => s.open)
+  const owed = live && !battleOpen ? currentRetreat() : null
+  if (!owed) return null
+  const { required } = owed
+  const all = owed.units.length === required
+  const placed = units.length
+  const title = all
+    ? `Retreat ${required} unit${required === 1 ? '' : 's'}`
+    : `Retreat ${required} of ${owed.units.length} units`
+  const canUndo = placed > 0 && !sending
+  if (placed === required && !sending && retreatMayLoseUnits())
+    return {
+      title: 'Too little room',
+      sub: placed === 1 ? 'It may die.' : 'Last may die.',
+      canUndo,
+      mustConfirm: true,
+    }
+  const sub =
+    placed > 0
+      ? `${placed}/${required} placed`
+      : required === 1
+        ? 'Drag it to a lit area.'
+        : all
+          ? 'Drag one, all go with it.'
+          : `Drag ${required} to one lit area.`
+  return { title, sub, canUndo, mustConfirm: false }
+}
+
+/** A unit the player has already dragged to where it retreats to. */
+export interface RetreatingUnit {
+  /** The group it still belongs to on the server's board, and its place in it. */
+  group: UnitGroup
+  memberIndex: number
+  planetId: string
+  areaIndex: number
+}
+
+const NOBODY: readonly RetreatingUnit[] = []
+
+export function useRetreatingUnits(): readonly RetreatingUnit[] {
+  const { units, to } = useRetreatDraftStore()
+  const index = useLiveStore((s) => s.index)
+  const retreating = useLiveStore((s) =>
+    isRetreatStep(s.wireView ? topFrame(s.wireView) : undefined),
+  )
+  const planets = useGameStore((s) => s.planets)
+  return useMemo(() => {
+    if (!retreating || to === null || !index) return NOBODY
+    const groups = new Map(planets.flatMap((p) => p.unitGroups).map((g) => [g.id as string, g]))
+    return units.flatMap((unit) => {
+      const token = tokenOfUnit(index, unit)
+      const group = token && groups.get(token.groupId)
+      if (!token || !group) return []
+      const { memberIndex } = token
+      return [{ group, memberIndex, planetId: to.uiPlanetId, areaIndex: to.areaIndex }]
+    })
+  }, [retreating, units, to, index, planets])
 }
 
 // ── Overlay step flow ──
@@ -875,15 +973,26 @@ export function useCombatLifecycle(): boolean {
       live && wireView?.state?.flow
         ? projectBattle(wireView, catalog, battleUnitsRef.current)
         : null
+    if (!projection || projection.state.step !== 'RESOLVE_RETREATS') clearRetreatDraft()
     if (projection) {
       // Remembered BEFORE the store write, and taken from the projection's own output so the next
       // frame inherits this frame's wrecks along with its living units — see the ref's own comment.
+      const known = battleUnitsRef.current?.battleKey === projection.battleKey
       battleUnitsRef.current = { battleKey: projection.battleKey, units: projection.state.units }
       noteCombatReseed()
       setConcluded(false) // a real frame landing always clears any previous latch
       // `open` is forced here, not projected: a frame says a battle exists, and the viewport
       // showing it is this hook's decision, not the projection's.
-      useCombatStore.getState().openCombat({ ...projection.state, open: true })
+      // The one exception: while units retreat the player is on the map, and a view that is fetched
+      // again must not bring the battle back over it.
+      const shown = useCombatStore.getState()
+      const onTheMap =
+        known &&
+        !shown.open &&
+        shown.step === 'RESOLVE_RETREATS' &&
+        projection.state.step === 'RESOLVE_RETREATS'
+      if (onTheMap) useCombatStore.setState({ ...projection.state, open: false })
+      else shown.openCombat({ ...projection.state, open: true })
       return
     }
     // No `BattleFrame` on the wire right now. If the viewport was never open, there is genuinely

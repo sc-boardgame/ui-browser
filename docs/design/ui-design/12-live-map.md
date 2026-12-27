@@ -788,6 +788,10 @@ already opened itself.
 
 #### 12.4.8 Retreat as a map gesture, and the shared unit-drop resolver (Iteration 6, Stream B)
 
+> **Changed by #179:** the battle view stays open and shows a Retreat button, which opens the map. There
+> the player drags the units that leave to one lit area, one by one, and the retreat is sent with the
+> last one (`live/retreatDraft.ts`). `RetreatPicker` and `CombatRetreatNotice` are gone.
+
 Before Iteration 6, `Retreat` — the ask's own second half — had **no map gesture at all**. It was
 reached only through the console panel: `DoMenu` → drill by route → drill by area → a collapsed
 leaf → `ConfirmSend` → `RetreatEditor`. As-built: **drag a unit out of the contested area onto the

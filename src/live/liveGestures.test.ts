@@ -62,7 +62,6 @@ import {
   submitLiftBaseDrop,
   submitPurchaseBuildingOrModulePlacement,
   submitPurchaseTechnologyPlacement,
-  submitRetreatFromPicker,
   submitSetupBaseDrop,
   submitSetupFirstPlanet,
   submitSetupPlanetGhost,
@@ -82,7 +81,6 @@ import { setLiveCameraController } from './cameraRegistry'
 import { deriveGalaxyLayout, zAxisSnapId } from './projection/galaxyLayout'
 import { GRID_SPACING } from '../scene/constants'
 import { useChooserStore } from './hud/chooserStore'
-import { useRetreatPickerStore } from './hud/retreatPickerStore'
 import { useLiveToastStore } from './hud/liveToasts'
 import { submitStartingForces } from './liveGestures'
 import { useStartingForcesStore } from '../state/startingForcesStore'
@@ -608,7 +606,7 @@ describe('liveAcceptsLiftBaseDrop / submitLiftBaseDrop (Iter. 6, Stream C, doc 0
   })
 })
 
-// ── the shared unit-drop resolver + the retreat hop ──
+// ── the shared unit-drop resolver ──
 
 describe('submitUnitDrop — the shared multi-matcher resolver (Iter. 6, M4)', () => {
   const order = { owner: 'p1', type: 'MOBILIZE' as const, special: false, index: 0 }
@@ -619,35 +617,12 @@ describe('submitUnitDrop — the shared multi-matcher resolver (Iter. 6, M4)', (
     unit: u('marine', 0),
     destAreaIndex: 1,
   })
-  const retreat = cmd({
-    '@type': 'Retreat',
-    player: 'p1',
-    order,
-    units: [u('marine', 0)],
-    route: null,
-    destAreaIndex: 1,
-  })
-
   beforeEach(() => {
     useChooserStore.getState().close()
-    useRetreatPickerStore.getState().close()
     useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, pendingConfirm: null, open: false })
     useLiveStore.getState().clear()
     setLiveSession(null)
     useLiveStore.getState().setProjection({} as unknown as WirePlayerView, index())
-  })
-
-  it('offers Move AND Retreat as 2 candidates when both are legal for the same drop (§3)', () => {
-    useLiveStore.getState().setLegal([move, retreat], 1, 'p1')
-
-    submitUnitDrop(unit, 'tarsonis', 1)
-
-    const request = useChooserStore.getState().request
-    expect(request?.candidates).toHaveLength(2)
-    expect(request?.candidates.map((c) => c['@type'])).toEqual(['MoveUnit', 'Retreat'])
-    // Neither branch acted on its own — nothing submitted, no picker, no console.
-    expect(useRetreatPickerStore.getState().pending).toBeNull()
-    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
   })
 
   it('offers Move AND Recall as 2 candidates when both are legal for the same drop (doc 04 §2)', () => {
@@ -668,8 +643,7 @@ describe('submitUnitDrop — the shared multi-matcher resolver (Iter. 6, M4)', (
     })
     useLiveStore.getState().setLegal([move, recall], 1, 'p1')
 
-    // `matchRecallDrop` (unlike `matchUnitDrop`'s whole-group fallback and `matchRetreatDrop`'s
-    // skip-the-filter fallback) needs a resolved unit identity — it can't offer "recall one of
+    // `matchRecallDrop` (unlike `matchUnitDrop`'s whole-group fallback) needs a resolved unit identity — it can't offer "recall one of
     // these" — so this drag carries `memberIndex: 0` to name the one member `index()` provides.
     submitUnitDrop({ ...unit, memberIndex: 0 }, 'tarsonis', 1)
 
@@ -677,32 +651,7 @@ describe('submitUnitDrop — the shared multi-matcher resolver (Iter. 6, M4)', (
     expect(request?.candidates).toHaveLength(2)
     expect(request?.candidates.map((c) => c['@type'])).toEqual(['MoveUnit', 'UseRecall'])
     // Neither branch acted on its own — nothing submitted, no picker, no console.
-    expect(useRetreatPickerStore.getState().pending).toBeNull()
     expect(useConsoleStore.getState().pendingConfirm).toBeNull()
-  })
-
-  it('a lone Retreat candidate goes STRAIGHT to the in-HUD picker — never the console (§1.1)', () => {
-    useLiveStore.getState().setLegal([retreat], 1, 'p1')
-
-    submitUnitDrop(unit, 'tarsonis', 1)
-
-    expect(useRetreatPickerStore.getState().pending).toBe(retreat)
-    // Decision 5: no console redirect. `openConfirmFor` would have set BOTH of these.
-    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
-    expect(useConsoleStore.getState().open).toBe(false)
-    expect(useChooserStore.getState().request).toBeNull()
-  })
-
-  it('a Retreat picked from the chooser takes the same hop (one interception point, not two)', () => {
-    submitChosen(retreat)
-    expect(useRetreatPickerStore.getState().pending).toBe(retreat)
-    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
-  })
-
-  it('Retreat is a needsConfirm type — so it can never have reached submitDirect unedited', () => {
-    // Pins the premise of the branch above: `Retreat` declares `editable: ['unitList']`, so
-    // WITHOUT the retreat hop `submitAndReport` would have routed it to `openConfirmFor`.
-    expect(commandTypeNeedsConfirm('Retreat')).toBe(true)
   })
 
   it('a lone MoveUnit still direct-submits, unchanged by the resolver conversion', async () => {
@@ -765,77 +714,16 @@ describe('submitUnitDrop — the shared multi-matcher resolver (Iter. 6, M4)', (
     useLiveStore.getState().setLegal([], 1, 'p1')
     submitUnitDrop(unit, 'tarsonis', 1)
     expect(useChooserStore.getState().request).toBeNull()
-    expect(useRetreatPickerStore.getState().pending).toBeNull()
 
     useLiveStore.getState().clear()
     submitUnitDrop(unit, 'tarsonis', 1)
     expect(useChooserStore.getState().request).toBeNull()
   })
 
-  // `accepts` and the drop MUST agree — they call the same `unitDropCandidates`, so a
-  // retreat-only destination has to highlight as well as act.
-  it('liveAcceptsUnitDrop accepts a retreat-only destination (highlight agrees with the drop)', () => {
-    useLiveStore.getState().setLegal([retreat], 1, 'p1')
-    expect(liveAcceptsUnitDrop(unit, 'tarsonis', 1)).toBe(true)
-    expect(liveAcceptsUnitDrop(unit, 'tarsonis', 2)).toBe(false)
-    expect(unitDropCandidates(unit, 'tarsonis', 1)).toHaveLength(1)
-  })
-
   it('mock mode never reaches the resolver — accepts stays unconditionally true for a unitGroup', () => {
     useConsoleStore.setState({ activeSeat: null })
     useLiveStore.getState().setLegal([], 1, 'p1')
     expect(liveAcceptsUnitDrop(unit, 'braken', 3)).toBe(true)
-  })
-})
-
-describe('submitRetreatFromPicker (Iter. 6, M4)', () => {
-  const order = { owner: 'p1', type: 'MOBILIZE' as const, special: false, index: 0 }
-  const retreat = cmd({
-    '@type': 'Retreat',
-    player: 'p1',
-    order,
-    units: [u('marine', 0)],
-    route: null,
-    destAreaIndex: 1,
-  })
-
-  beforeEach(() => {
-    useConsoleStore.setState({
-      activeSeat: 'p1',
-      mapLive: true,
-      pendingConfirm: null,
-      open: false,
-      notices: [],
-    })
-    useLiveToastStore.setState({ toasts: [] })
-    setLiveSession(null)
-  })
-
-  it("submits the picker's command DIRECTLY — it must not loop back into the picker", async () => {
-    const { session, submit } = recordingSession({ ok: true } as SubmitResult)
-    setLiveSession(session)
-
-    await submitRetreatFromPicker(retreat as never)
-
-    expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]![0]).toBe(retreat)
-    expect(useRetreatPickerStore.getState().pending).toBeNull()
-    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
-  })
-
-  it('reports a rejection through the usual toast/notice path', async () => {
-    const rejection = { '@type': 'NotYourTurn' } as unknown as Rejection
-    const { session } = recordingSession({ ok: false, rejection } as SubmitResult)
-    setLiveSession(session)
-
-    await submitRetreatFromPicker(retreat as never)
-
-    expect(useLiveToastStore.getState().toasts.length).toBe(1)
-    expect(useConsoleStore.getState().notices.length).toBe(1)
-  })
-
-  it('is a no-op without a session', async () => {
-    await expect(submitRetreatFromPicker(retreat as never)).resolves.toBeUndefined()
   })
 })
 
@@ -5750,66 +5638,6 @@ describe('submitCombatChoice — select from legal, submit verbatim, touch no st
     expect(request!.candidates[1]).toBe(bothB)
   })
 })
-
-// ── Combat step 9: the retreat handoff ──
-
-import { combatRetreatDestinations } from './liveGestures'
-
-const RETREAT_UNIT_A: UnitId = { owner: 'p1', type: 'marine', index: 0 }
-const RETREAT_UNIT_B: UnitId = { owner: 'p1', type: 'marine', index: 1 }
-
-const retreatCmd = (units: UnitId[], route: number | null, destAreaIndex: number): Command =>
-  cmd({ '@type': 'Retreat', player: 'p1', order: 'o1', units, route, destAreaIndex })
-
-/** The shape `legalRetreats` really emits: every unit combination × every destination. */
-const retreatAtoArea1 = retreatCmd([RETREAT_UNIT_A], null, 1)
-const retreatBtoArea1 = retreatCmd([RETREAT_UNIT_B], null, 1)
-const retreatAtoArea3 = retreatCmd([RETREAT_UNIT_A], null, 3)
-const retreatBtoArea3 = retreatCmd([RETREAT_UNIT_B], null, 3)
-const ALL_RETREATS = [retreatAtoArea1, retreatBtoArea1, retreatAtoArea3, retreatBtoArea3]
-
-function resetRetreatState(): void {
-  resetCombatGestureState()
-  useRetreatPickerStore.getState().close()
-}
-
-describe('combatRetreatDestinations — the destination offer comes from `legal` (R.1)', () => {
-  beforeEach(resetRetreatState)
-
-  it('offers one representative per destination, referentially FROM `legal`', () => {
-    seedBattle(ALL_RETREATS)
-    const offered = combatRetreatDestinations()
-    expect(offered.length).toBe(2)
-    expect(offered[0]).toBe(retreatAtoArea1) // `toBe` — never a constructed lookalike
-    expect(offered[1]).toBe(retreatAtoArea3)
-  })
-
-  it('is empty when the server offers no Retreat — that IS the "no retreat owed" answer', () => {
-    // `legalRetreats` (`LegalCommandGenerator.java:1547-1551`) returns `List.of()` to any player
-    // who is not the side `frame.pendingRetreat()` names. So the OTHER seat, and a seat mid-battle,
-    // both see exactly this — with no `pending.side` comparison and no `actingBattleSide` anywhere.
-    seedBattle([])
-    expect(combatRetreatDestinations()).toEqual([])
-  })
-
-  it('is empty in mock mode and with no legal set', () => {
-    seedBattle(ALL_RETREATS)
-    useConsoleStore.setState({ mapLive: false })
-    expect(combatRetreatDestinations()).toEqual([])
-    resetRetreatState()
-    expect(combatRetreatDestinations()).toEqual([])
-  })
-
-  it('reads no `pending`, no step and no side — the fixture frame carries `pending: null` throughout', () => {
-    const wire = battleWire()
-    expect((wire.state.flow.stack[0] as unknown as { pending: unknown }).pending).toBeNull()
-    seedBattle(ALL_RETREATS, wire)
-    expect(combatRetreatDestinations().length).toBe(2)
-  })
-})
-
-// ── Combat step 9: the destination pick ── REMOVED (retreat task) ──
-// What SURVIVES above, and is still asserted: `combatRetreatDestinations`.
 
 // ── the Event card unit gift ──
 // Nothing above this line is touched.

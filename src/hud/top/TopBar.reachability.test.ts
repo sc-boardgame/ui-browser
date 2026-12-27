@@ -155,7 +155,7 @@ describe('messages never show through a panel', () => {
     expect(tier('--z-console')).toBeGreaterThan(tier('--z-live'))
     expect(tier('--z-console')).toBeGreaterThan(tiers().raised! + 1)
     expect(ruleBody(live, '.live-hud-root')).toMatch(/display:\s*contents/)
-    for (const part of ['.live-chooser', '.live-retreat', '.live-toasts'])
+    for (const part of ['.live-chooser', '.live-toasts'])
       expect(ruleBody(live, part), part).toMatch(/z-index:\s*var\(--z-live\)/)
   })
 

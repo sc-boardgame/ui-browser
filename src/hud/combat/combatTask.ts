@@ -50,7 +50,12 @@ export function battleTask(state: CombatState, side: CombatBattleSide): Task {
         sub: `${state.resolvedRows.length}/${total} done`,
       }
     case 'RESOLVE_RETREATS':
-      return { title: 'Retreat', sub: 'Move to a neighbouring area.' }
+      return state.pending?.['@kind'] === 'Retreat'
+        ? {
+            title: `Retreat ${state.pending.requiredCount} unit${state.pending.requiredCount === 1 ? '' : 's'}`,
+            sub: 'Choose where on the map.',
+          }
+        : { title: 'Retreat', sub: 'Choose where on the map.' }
     default:
       return { title: 'Battle' }
   }

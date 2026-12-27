@@ -18,6 +18,7 @@ import {
 import { useRegisterDropTarget } from '../dnd/registry'
 import type { DropTarget, DragPayload } from '../dnd/types'
 import type { AreaSnap } from './areas'
+import { BASE_MARKER_SIZE } from './tokens/baseMarkerGeometry'
 import { planetLocalToWorld, worldToPlanetLocal } from './areas'
 import {
   commitSetupUnitDrop,
@@ -61,8 +62,13 @@ import {
   useSetupBaseDropHighlight,
   useSetupUnitDropHighlight,
   useUnitDropHighlight,
+  useRetreatAreaHighlight,
 } from '../../live/liveReact'
 import type { ThreeEvent } from '@react-three/fiber'
+
+/** A lit ring goes around a base or installation, which stands on the area's middle and hides it. */
+const RING_AROUND_BASE = [BASE_MARKER_SIZE * 0.74, BASE_MARKER_SIZE * 0.92] as const
+const RING = [AREA_ANCHOR_RADIUS * 0.62, AREA_ANCHOR_RADIUS] as const
 
 /** One area: a visual anchor ring + a registered drop target at that area's centroid. */
 function AreaDropTarget({
@@ -117,7 +123,10 @@ function AreaDropTarget({
   // below re-reads to decide whether to accept a click — no capacity, ownership or limit rule is
   // restated here.
   const eventCardHighlight = useEventCardAreaTargetHighlight(planetId, area.index)
+  // Lit for as long as the retreat is owed, so the choice is visible before a unit is picked up.
+  const retreatHighlight = useRetreatAreaHighlight(planetId, area.index)
   const highlight =
+    retreatHighlight ||
     buildHighlight ||
     unitHighlight ||
     setupBaseHighlight ||
@@ -129,6 +138,14 @@ function AreaDropTarget({
     defendedAreaHighlight ||
     heroHighlight ||
     eventCardHighlight
+
+  const covered = useGameStore((s) => {
+    const planet = s.planets.find((p) => p.id === planetId)
+    return [...(planet?.bases ?? []), ...(planet?.installations ?? [])].some(
+      (b) => (b.areaIndex ?? 0) === area.index,
+    )
+  })
+  const [inner, outer] = highlight && covered ? RING_AROUND_BASE : RING
 
   const target = useMemo<DropTarget>(() => {
     const anchor = planetLocalToWorld(area.local, { x: world.x, z: world.z }, rotationY)
@@ -290,7 +307,7 @@ function AreaDropTarget({
       onPointerDown={live ? onAreaPointerDown : undefined}
       onClick={live ? onAreaClick : undefined}
     >
-      <ringGeometry args={[AREA_ANCHOR_RADIUS * 0.62, AREA_ANCHOR_RADIUS, 32]} />
+      <ringGeometry args={[inner, outer, 32]} />
       <meshBasicMaterial
         color={highlight ? DROP_HIGHLIGHT_COLOR : SNAP_ANCHOR_COLOR}
         transparent

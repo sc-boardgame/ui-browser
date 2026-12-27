@@ -538,6 +538,41 @@ describe('questions from the server are answered here', () => {
   })
 })
 
+describe('a retreat owed (#179)', () => {
+  afterEach(goMock)
+
+  const owed = { '@kind': 'Retreat', side: 'DEFENDER', requiredCount: 2 } as const
+  const offer = wireCmd({
+    '@type': 'Retreat',
+    player: 'p-defender',
+    order: anyOrder,
+    units: [
+      { owner: 'p-defender', type: 'marine', index: 0 },
+      { owner: 'p-defender', type: 'marine', index: 1 },
+    ],
+    route: null,
+    destAreaIndex: 1,
+  })
+
+  it('waits for a click on Retreat, which opens the map', () => {
+    goLive([offer])
+    const frame = { '@kind': 'BattleFrame', planet: 'tarsonis', areaIndex: 0 }
+    const view = { player: 'p-defender', state: { flow: { stack: [frame] }, routes: [] } }
+    useLiveStore.getState().setProjection(view as never, {} as never)
+    show({ step: 'RESOLVE_RETREATS', awaiting: null, pending: owed })
+    expect(useCombatStore.getState().open).toBe(true)
+    expect(container.textContent).toContain('Retreat 2 units')
+    act(() => button('Retreat')!.click())
+    expect(useCombatStore.getState().open).toBe(false)
+  })
+
+  it('offers no button to the other player', () => {
+    goLive([])
+    show({ step: 'RESOLVE_RETREATS', awaiting: null, pending: { ...owed, side: 'ATTACKER' } })
+    expect(button('Retreat')).toBeNull()
+  })
+})
+
 describe('with something picked up, the bar says where it can go', () => {
   afterEach(() => {
     goMock()

@@ -1,4 +1,4 @@
-/** eventCardComposeStore — colocated test, on `retreatPickerStore.test.ts`'s shape. */
+/** eventCardComposeStore — colocated test, on `chooserStore`'s shape. */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { toResolution } from 'sc-console/core'
 import type { ResolutionModel, ResolutionSelection } from 'sc-console/core'

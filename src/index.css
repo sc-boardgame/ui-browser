@@ -105,7 +105,7 @@
   --z-menu: 62;
   /* The action bar and the event log: over the board and its cards, under every panel. */
   --z-bar: 30;
-  /* What opens at your finger or reports a failure: the order menu, the retreat list, error messages. */
+  /* What opens at your finger or reports a failure: the order menu, error messages. */
   --z-live: 60;
   /* Under the menu only, so that nothing shows through an open console. */
   --z-console: 61;

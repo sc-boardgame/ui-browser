@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { classifyUnitDragRelease, resolveUnitDropMiss } from './useDragToken'
+import { classifyUnitDragRelease, isOverUnitOrigin, resolveUnitDropMiss } from './useDragToken'
 import { DRAG_THRESHOLD_PX } from '../dnd/clickVsDrag'
 import type { DropTarget as UiDropTarget, DropTargetId } from '../../state/uiStore'
 
@@ -126,5 +126,22 @@ describe('classifyUnitDragRelease (doc 08 §4.1 — the click vs. drag-miss fork
 
   it('MISS: defensively, when no press point was recorded at all', () => {
     expect(classifyUnitDragRelease(undefined, { x: 0, y: 0 })).toBe('miss')
+  })
+})
+
+describe('isOverUnitOrigin', () => {
+  const registry = {
+    a: { id: 'a', planetId: 'tarsonis', areaIndex: 0, worldAnchor: { x: 0, y: 0, z: 0 } },
+    b: { id: 'b', planetId: 'tarsonis', areaIndex: 1, worldAnchor: { x: 2, y: 0, z: 0 } },
+  } as never
+  const origin = { planetId: 'tarsonis', areaIndex: 0 }
+
+  it('is true as long as no other area is nearer, so a short slip moves nothing', () => {
+    expect(isOverUnitOrigin({ x: 0.8, z: 0 }, registry, origin, 5)).toBe(true)
+    expect(isOverUnitOrigin({ x: 1.2, z: 0 }, registry, origin, 5)).toBe(false)
+  })
+
+  it('is false without a known origin', () => {
+    expect(isOverUnitOrigin({ x: 0, z: 0 }, registry, {}, 5)).toBe(false)
   })
 })

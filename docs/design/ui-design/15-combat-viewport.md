@@ -804,6 +804,10 @@ on how many panels happen to exist.
 
 #### The retreat destination pick is gone; retreating is the map drag, and only that
 
+> **Changed by #179:** the battle view stays open and shows a Retreat button, which opens the map. There
+> the player drags the units that leave to one lit area, one by one, and the retreat is sent with the
+> last one (`live/retreatDraft.ts`). `RetreatPicker` and `CombatRetreatNotice` are gone.
+
 > *"When retreating units there still is the option IN the combat ui to select where to retreat to —
 > remove that! Retreating should only be happening via the map (drag and drop)."*
 

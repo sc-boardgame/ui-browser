@@ -1,6 +1,6 @@
 /**
  * eventCardPlayStore — the event-card tray's own selection + show/hide state, on
- * `retreatPickerStore.ts`'s shape: a tiny live-local zustand slice, colocated with its
+ * `chooserStore.ts`'s shape: a tiny live-local zustand slice, colocated with its
  * component, inside the `live/` boundary. This store is the same argument one command over.
  *
  * WHY `selectedCardId` IS NOT `uiStore.selectedCardId`.

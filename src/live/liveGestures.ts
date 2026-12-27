@@ -12,6 +12,7 @@ import {
   toResolution,
   withPayment,
   withResolution,
+  withRetreatUnits,
 } from 'sc-console/core'
 import type {
   CombatCardSlot,
@@ -26,7 +27,6 @@ import type {
   ResolutionModel,
   ResolutionSelection,
   ResolveDrawnEventCard,
-  Retreat,
   RouteId,
   TransportId,
   UnitId,
@@ -105,8 +105,6 @@ import {
   matchRecallDrop,
   matchRelocateUnitsDrop,
   matchResolveSkirmish,
-  matchRetreatDestinations,
-  matchRetreatDrop,
   matchRevealedFollowUp,
   matchRevealOrder,
   matchStartingForces,
@@ -142,7 +140,6 @@ import type { LeadershipResolutionDraft } from './leadershipResolution'
 import type { ProjectionIndex } from './projection/projectView'
 import { useChooserStore } from './hud/chooserStore'
 import type { ChooserExtraRow } from './hud/chooserStore'
-import { useRetreatPickerStore } from './hud/retreatPickerStore'
 import { toastLinesForOutcome, useLiveToastStore } from './hud/liveToasts'
 import { useUiStore } from '../state/uiStore'
 import type { DragKind } from '../state/uiStore'
@@ -164,6 +161,17 @@ import { zAxisSnapId } from './projection/galaxyLayout'
 import type { CombatBattleStep } from '../state/combatTypes'
 import { battleFrameOf } from './projection/projectBattle'
 import { battlePresence } from './projection/battlePresence'
+import {
+  clearRetreatDraft,
+  draftAfterDrop,
+  draftAfterUndo,
+  owedRetreat,
+  retreatOffer,
+  useRetreatDraftStore,
+} from './retreatDraft'
+import type { OwedRetreat, RetreatDraft } from './retreatDraft'
+import { unitTokenId } from './fx/boardPieces'
+import { settleDroppedPiece } from './fx/boardFx'
 import {
   activeEventCardTargets,
   eventCardCommandForRouteClick,
@@ -270,16 +278,6 @@ function reportOutcome(outcome: SubmitOutcome): void {
  * other caller here is already in this module.
  */
 export async function submitAndReport(cmd: Command): Promise<void> {
-  if (cmd['@type'] === 'Retreat') {
-    // It goes to the in-HUD picker instead (`live/hud/RetreatPicker`), which drives the SAME
-    // pure core functions the console's `RetreatEditor` drives.
-    //
-    // Placed here rather than in `submitUnitDrop` deliberately: the chooser's row click also
-    // lands in this function (`submitChosen`), so a retreat picked out of a Move-vs-Retreat
-    // chooser takes the same hop.
-    useRetreatPickerStore.getState().open(cmd as Retreat)
-    return
-  }
   // Every surface that composes an editable field (build payments, card sets, unit lists,
   // event-card resolutions) now does so in the HUD and submits directly, so what still reaches
   // this line is a server candidate taken as offered — its editable field already carries the
@@ -421,7 +419,7 @@ function chooseConstruction(
 }
 
 // ── unit drop: the one shared resolver ──
-// `AreaMarkers.tsx`'s single `onDrop` must be able to mean Move/Transport, Retreat and Recall
+// `AreaMarkers.tsx`'s single `onDrop` must be able to mean Move/Transport and Recall
 // without growing a parallel branch per command, so the dispatch lives HERE, in one resolver the
 // drop target calls by its original name and signature.
 
@@ -465,13 +463,6 @@ const UNIT_DROP_MATCHERS: readonly UnitDropMatcher[] = [
       toUiPlanetId: g.toUiPlanetId,
       toAreaIndex: g.toAreaIndex,
       memberIndex: g.payload.memberIndex,
-    }).candidates,
-  (g) =>
-    matchRetreatDrop(g.legal, g.index, {
-      draggedUnit: g.draggedUnit,
-      sourceUiPlanetId: g.sourceUiPlanetId,
-      toUiPlanetId: g.toUiPlanetId,
-      toAreaIndex: g.toAreaIndex,
     }).candidates,
   // Mobilize: UseRecall — frame-gated on the open MobilizeFrame, source planet UNCONSTRAINED, so
   // this is the one matcher here that reads `g.wireView` rather than `g.index`. `g.wireView` is
@@ -555,18 +546,24 @@ export function liveAcceptsUnitDrop(
 ): boolean {
   if (payload.kind !== 'unitGroup') return false
   if (!liveModeActive()) return true
+  if (currentRetreat()) return retreatDraftAfterDrop(payload, toUiPlanetId, toAreaIndex) !== null
   return unitDropCandidates(payload, toUiPlanetId, toAreaIndex).length > 0
 }
 
 /**
  * The single live resolution of a unit drop. Consults every matcher whose command could explain
- * this gesture and offers the union: Move/Transport, Retreat, and later Recall / LiftBase.
+ * this gesture and offers the union: Move/Transport, and later Recall / LiftBase. While a retreat is
+ * owed nothing else can move, and the drop adds to that.
  */
 export function submitUnitDrop(
   payload: LiveDragPayload,
   toUiPlanetId: string,
   toAreaIndex: number,
 ): void {
+  if (currentRetreat()) {
+    dropRetreatingUnit(payload, toUiPlanetId, toAreaIndex)
+    return
+  }
   const candidates = unitDropCandidates(payload, toUiPlanetId, toAreaIndex)
   if (candidates.length === 0) return
   if (candidates.length === 1) {
@@ -574,18 +571,6 @@ export function submitUnitDrop(
     return
   }
   openChooser(candidates)
-}
-
-/**
- * Submit the `Retreat` the in-HUD picker composed. Straight to `submitDirect`, NOT through
- * `submitAndReport` — that function intercepts every `Retreat` and hands it back to the picker,
- * which is exactly right for a gesture-originated command and exactly wrong here: this IS the
- * picker's answer, and routing it back would loop.
- */
-export async function submitRetreatFromPicker(cmd: Retreat): Promise<void> {
-  const session = getLiveSession()
-  if (!session) return
-  reportOutcome(await submitDirect(session, cmd))
 }
 
 /** Whether a `routeMarker` drag may START. */
@@ -2338,25 +2323,99 @@ export function submitCombatChoice(unitId: string): void {
   )
 }
 
-// ── Combat step 9: the retreat handoff ──
-// ## The problem this closes, measured
+// ── Combat step 9: the retreat ──
+// The battle window shows a Retreat button and closes on it. The map then takes the units by drag,
+// and nothing but the drag (Timo). `retreatDraft.ts` holds what is placed so far.
 
-/**
- * Every destination this seat's retreat is currently offered to — one representative `Retreat`
- * per distinct `(route, destAreaIndex)`, selected from `legal` (see {@link
- * matchRetreatDestinations}).
- */
-export function combatRetreatDestinations(): Command[] {
-  if (!liveModeActive()) return []
-  const { legal } = useLiveStore.getState()
-  if (!legal) return []
-  return matchRetreatDestinations(legal).candidates
+function owedNow(): { owed: OwedRetreat; index: ProjectionIndex } | null {
+  if (!liveModeActive()) return null
+  const { legal, wireView, index } = useLiveStore.getState()
+  if (!legal?.some((c) => c['@type'] === 'Retreat') || !wireView || !index) return null
+  const owed = owedRetreat(legal, battlePresence(wireView))
+  return owed && { owed, index }
 }
 
-// ── Combat step 9: the retreat's destination is picked ON THE MAP ── REMOVED (retreat task) ──
-// Those sections WERE that option. The drag is now the only one.
-//
-// **What is deliberately NOT touched, because it IS the surviving path.**
+/** The retreat this seat owes right now, or null. */
+export function currentRetreat(): OwedRetreat | null {
+  return owedNow()?.owed ?? null
+}
+
+function retreatDraftAfterDrop(
+  payload: LiveDragPayload,
+  uiPlanetId: string,
+  areaIndex: number,
+): RetreatDraft | null {
+  const now = owedNow()
+  const unit = now && draggedUnitOf(now.index, payload.id, payload.memberIndex)
+  if (!now || !unit) return null
+  const draft = useRetreatDraftStore.getState()
+  return draftAfterDrop(now.owed, now.index, draft, unit, { uiPlanetId, areaIndex })
+}
+
+/** Whether the next unit may retreat to this area. */
+export function retreatAcceptsArea(uiPlanetId: string, areaIndex: number): boolean {
+  const now = owedNow()
+  if (!now) return false
+  const { to, sending } = useRetreatDraftStore.getState()
+  if (sending) return false
+  if (to !== null) return to.uiPlanetId === uiPlanetId && to.areaIndex === areaIndex
+  if (uiPlanetId === now.owed.from.uiPlanetId && areaIndex === now.owed.from.areaIndex) return false
+  return retreatOffer(now.owed, now.index, { uiPlanetId, areaIndex }) !== undefined
+}
+
+/**
+ * Whether the drafted area may be too small for the units in it. Counted from the board, so it can
+ * be off by the few cards that change the limit; it only decides if the player is asked first.
+ */
+export function retreatMayLoseUnits(): boolean {
+  const { units, to } = useRetreatDraftStore.getState()
+  if (to === null) return false
+  const planet = useGameStore.getState().planets.find((p) => p.id === to.uiPlanetId)
+  const area = planet?.areas[to.areaIndex]
+  if (!planet || !area) return false
+  const there = planet.unitGroups
+    .filter((g) => g.areaIndex === to.areaIndex)
+    .reduce((n, g) => n + g.count, 0)
+  if (there + units.length > area.capacity) return true
+  const catalog = getLiveSession()?.catalog
+  const wirePlanet = useLiveStore.getState().index?.planetIdMap.toEngine(to.uiPlanetId)
+  const only = wirePlanet && catalog?.planet(wirePlanet)?.areas?.[to.areaIndex]?.restriction
+  if (only !== 'GROUND_ONLY' && only !== 'FLYING_ONLY') return false
+  return units.some((u) => `${catalog?.unit(u.type)?.type}_ONLY` !== only)
+}
+
+function dropRetreatingUnit(payload: LiveDragPayload, uiPlanetId: string, areaIndex: number): void {
+  const draft = retreatDraftAfterDrop(payload, uiPlanetId, areaIndex)
+  const owed = currentRetreat()
+  if (!draft || !owed) return
+  useRetreatDraftStore.setState(draft, true)
+  if (payload.memberIndex !== undefined)
+    settleDroppedPiece(unitTokenId(payload.id, payload.memberIndex))
+  if (draft.units.length === owed.required && !retreatMayLoseUnits()) void submitRetreat()
+}
+
+export function undoRetreatDrop(): void {
+  const owed = currentRetreat()
+  const draft = useRetreatDraftStore.getState()
+  if (!owed || draft.sending) return
+  useRetreatDraftStore.setState(draftAfterUndo(owed, draft), true)
+}
+
+/** Sends the retreat as it was dragged: the server's own offer for that area, with these units. */
+export async function submitRetreat(): Promise<void> {
+  const now = owedNow()
+  const session = getLiveSession()
+  const draft = useRetreatDraftStore.getState()
+  if (!now || !session || draft.sending || draft.to === null) return
+  if (draft.units.length !== now.owed.required) return
+  const offer = retreatOffer(now.owed, now.index, draft.to)
+  if (!offer) return
+  useRetreatDraftStore.setState({ sending: true })
+  const outcome = await submitDirect(session, withRetreatUnits(offer, [...draft.units]))
+  reportOutcome(outcome)
+  // On success the units stay where they were dropped until the new board shows them there.
+  if (outcome.kind !== 'ok') clearRetreatDraft()
+}
 
 // ── Combat step 7: the cloak withdrawal handoff ──
 // ## What this closes, and the shape it reuses

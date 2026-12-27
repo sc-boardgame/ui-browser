@@ -209,12 +209,6 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
   },
   {
     file: 'live/hud/LiveHud.css',
-    selector: '.live-retreat__list',
-    value: /pan-y/,
-    note: 'retreat picker list',
-  },
-  {
-    file: 'live/hud/LiveHud.css',
     selector: '.live-chooser',
     value: /pan-y/,
     note: 'order and unit menu',

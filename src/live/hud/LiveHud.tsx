@@ -6,7 +6,6 @@ import { CommandChooser } from './CommandChooser'
 import { LiveToasts } from './LiveToasts'
 import { EventNotices } from './EventNotices'
 import { CommandsArea } from './CommandsArea'
-import { RetreatPicker } from './RetreatPicker'
 import './LiveHud.css'
 
 export function LiveHud() {
@@ -28,7 +27,6 @@ export function LiveHud() {
   return (
     <div className="live-hud-root">
       <CommandChooser />
-      <RetreatPicker />
       <LiveToasts />
       {/* Top-right event narration — a sibling of the toasts above, not a variant: see
           `eventNotices.ts`'s header for the table of what each one answers. */}

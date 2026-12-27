@@ -416,6 +416,13 @@ describe('matchRetreatDrop', () => {
     expect(matchRetreatDrop(legal, index, gesture({ toAreaIndex: 2 })).candidates).toHaveLength(0)
   })
 
+  it("a drop on the battle's own planet never means a retreat across a route (#179)", () => {
+    // The route starts on tarsonis, so it touches that planet as well.
+    const legal = [0, 1, 2].map((area) => retreat([u('marine', 0)], 10, area))
+    for (const toAreaIndex of [0, 1, 2])
+      expect(matchRetreatDrop(legal, index, gesture({ toAreaIndex })).candidates).toEqual([])
+  })
+
   it('cross-route retreat matches only when the route actually reaches the drop planet', () => {
     // Route 10 is `route-tarsonis-braken`; route 11 is `route-tarsonis-halcyon` (see makeIndex).
     const legal = [retreat([u('marine', 0)], 10, 1), retreat([u('marine', 0)], 11, 1)]
@@ -489,21 +496,18 @@ describe('matchRetreatDrop', () => {
       expect(thirtyCandidates).toHaveLength(30)
     })
 
-    it('collapses 30 candidates over 3 destinations to 3 — one row per (route, destArea)', () => {
-      // A drop that all three destinations reach: dropping on `tarsonis` area 1 matches the
-      // same-planet retreat, and both routes touch `tarsonis` as an endpoint.
-      const m = matchRetreatDrop(thirtyCandidates, index, {
-        draggedUnit: undefined, // no membership filter — every one of the 30 is a candidate
-        sourceUiPlanetId: 'tarsonis',
-        toUiPlanetId: 'tarsonis',
-        toAreaIndex: 1,
-      })
-      expect(m.candidates).toHaveLength(3)
-      // Exactly one representative per distinct route, with `route` still a real scalar (a route
-      // keyed as an object would have collapsed all three into ONE row).
-      const routes = m.candidates.map((c) => (c as { route: number | null }).route)
-      expect(routes).toEqual([null, 10, 11])
-      expect(typeof routes[1]).toBe('number')
+    it('collapses the 10 unit pairs to one row, on the planet the drop names', () => {
+      const routesFor = (toUiPlanetId: string) =>
+        matchRetreatDrop(thirtyCandidates, index, {
+          draggedUnit: undefined, // no membership filter — every one of the 30 is a candidate
+          sourceUiPlanetId: 'tarsonis',
+          toUiPlanetId,
+          toAreaIndex: 1,
+        }).candidates.map((c) => (c as { route: number | null }).route)
+      // Both routes leave from tarsonis too, which must not make a drop there match them (#179).
+      expect(routesFor('tarsonis')).toEqual([null])
+      expect(routesFor('braken')).toEqual([10])
+      expect(routesFor('halcyon')).toEqual([11])
     })
 
     it('keeps the FIRST candidate per key as the representative', () => {
@@ -3476,87 +3480,6 @@ describe('the chooser types vs. the allowlists (C.2) — the two tables agree ab
     }
   })
 })
-
-// ── Combat step 9: the retreat's destinations ──
-import { matchRetreatDestinations } from './commandBridge'
-
-describe('matchRetreatDestinations (R.1) — one row per destination, selected from `legal`', () => {
-  const retreat = (units: UnitId[], route: number | null, destAreaIndex: number): Command =>
-    cmd({ '@type': 'Retreat', player: 'raynor', order: anyOrder, units, route, destAreaIndex })
-
-  const m0 = u('marine', 0)
-  const m1 = u('marine', 1)
-  const m2 = u('marine', 2)
-
-  it('collapses the unit×destination cross product `legalRetreats` emits to one row per destination', () => {
-    // `LegalCommandGenerator.legalRetreats:1538-1587` enumerates
-    // `combinations(ownUnits, requiredCount)` × every destination, so `legal` holds one command per
-    // (unit set, destination) pair. Three unit sets over two destinations = six commands, two rows.
-    const legal = [
-      retreat([m0], null, 1),
-      retreat([m1], null, 1),
-      retreat([m2], null, 1),
-      retreat([m0], null, 3),
-      retreat([m1], null, 3),
-      retreat([m2], null, 3),
-    ]
-    const { candidates } = matchRetreatDestinations(legal)
-    expect(candidates.length).toBe(2)
-    expect(candidates.map((c) => (c as { destAreaIndex: number }).destAreaIndex)).toEqual([1, 3])
-  })
-
-  it('SELECTS, never constructs — every row is referentially an entry in `legal`', () => {
-    // The R6 invariant, pinned by identity rather than by shape: `toBe`, not `toEqual`. The opaque
-    // `order`, the `route` and the `destAreaIndex` are the server's own values and cannot drift,
-    // and `RetreatPicker`/`withRetreatUnits` substitutes exactly one field of this object.
-    const legal = [retreat([m0], null, 1), retreat([m1], null, 1), retreat([m0], 7, 0)]
-    const { candidates } = matchRetreatDestinations(legal)
-    expect(candidates.length).toBe(2)
-    expect(candidates[0]).toBe(legal[0]) // the FIRST seen for a destination survives the collapse
-    expect(candidates[1]).toBe(legal[2])
-  })
-
-  it('a route-crossing retreat is a DIFFERENT destination from a same-planet one at the same area index', () => {
-    // `matchRetreatDrop`'s own key format and its own reason: `?? 'same'` keeps `route: null`
-    // distinct from route 0, which a naive `${c.route}|${c.destAreaIndex}` would fold together.
-    const legal = [retreat([m0], null, 0), retreat([m0], 0, 0), retreat([m0], 1, 0)]
-    expect(matchRetreatDestinations(legal).candidates.length).toBe(3)
-  })
-
-  it('distinct routes to the same area index stay distinct rows', () => {
-    const legal = [retreat([m0], 4, 2), retreat([m0], 9, 2)]
-    const { candidates } = matchRetreatDestinations(legal)
-    expect(candidates.length).toBe(2)
-    expect(candidates.map((c) => (c as { route: number | null }).route)).toEqual([4, 9])
-  })
-
-  it('is a pure filter — no `Retreat` in `legal` yields no candidates, whatever else is there', () => {
-    // "No retreat is owed" needs no second predicate: `legalRetreats` returns `List.of()` outright
-    // to any player who is not the side `frame.pendingRetreat()` names (`:1547-1551`), so absence
-    // from `legal` IS the server's answer. Nothing here reads a step, a side, or a `pending`.
-    const other = cmd({
-      '@type': 'ResolveSkirmish',
-      player: 'raynor',
-      order: anyOrder,
-      skirmishIndex: 0,
-    })
-    expect(matchRetreatDestinations([]).candidates).toEqual([])
-    expect(matchRetreatDestinations([other]).candidates).toEqual([])
-  })
-
-  it('never needs the confirm mailbox — a Retreat row is always a direct hand-off, never `openConfirmFor`', () => {
-    // `Retreat` DOES declare `editable: ['unitList']`, so `commandTypeNeedsConfirm` is true and
-    // `GestureMatch.needsConfirm` honestly reports it. That is exactly why `submitAndReport`
-    // intercepts `Retreat` BEFORE its `commandTypeNeedsConfirm` branch and opens the in-HUD
-    // picker instead.
-    expect(commandTypeNeedsConfirm('Retreat')).toBe(true)
-    expect(matchRetreatDestinations([retreat([m0], null, 1)]).needsConfirm).toBe(true)
-  })
-})
-
-// ── Combat step 9: is a destination's retreat UNAMBIGUOUS? ── REMOVED (retreat task) ──
-// `matchRetreatDrop` (the surviving map drag) and `matchRetreatDestinations` (still the "does
-// this seat owe a retreat" gate) keep their own blocks above, untouched.
 
 // ── Combat step 7: the cloak withdrawal's destination + decline ──
 import {

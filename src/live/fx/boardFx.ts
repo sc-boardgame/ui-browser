@@ -23,6 +23,7 @@ import {
   drawnSpots,
   hurryMotions,
   landsAt,
+  motionOf,
   now,
   setMotion,
   type MotionStyle,
@@ -129,6 +130,13 @@ export function holdDroppedPiece(tokenId: string, at: { x: number; z: number }):
   const until = now() + HOLD_MS
   held.set(tokenId, until)
   setMotion(tokenId, { style: 'slide', from: at, start: until, duration: 260 })
+}
+
+/** Nothing is waited for: the piece slides from where it was dropped to its place at once. */
+export function settleDroppedPiece(tokenId: string): void {
+  if (!held.delete(tokenId)) return
+  const motion = motionOf(tokenId)
+  if (motion) setMotion(tokenId, { ...motion, start: now() })
 }
 
 function wasHeld(tokenId: string | null): boolean {

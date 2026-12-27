@@ -15,6 +15,7 @@ import { combatAcceptsCard } from '../../live/combatBoard'
 import {
   combatDecisions,
   combatStartOfBattleAbilities,
+  currentRetreat,
   submitCombatBattlePass,
   submitCombatConfirm,
   submitCombatDecision,
@@ -207,6 +208,11 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
             onClick={() => (live ? submitCombatConfirm(state.step) : state.confirmPhase())}
           >
             Confirm
+          </Button>
+        )}
+        {live && state.step === 'RESOLVE_RETREATS' && (
+          <Button primary disabled={currentRetreat() === null} onClick={state.close}>
+            Retreat
           </Button>
         )}
       </Bar>

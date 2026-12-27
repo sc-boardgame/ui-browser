@@ -105,7 +105,7 @@ describe('carve-out 2 — the console panel and every editable field keep their 
   })
 
   it('a checkbox is NOT carved out by being outside the console — it is an input, so it is', () => {
-    // Recorded deliberately: `RetreatPicker`/`CommandsArea` render checkboxes on the board, and the
+    // Recorded deliberately: `CommandsArea` renders checkboxes on the board, and the
     // selector treats every `input` alike. A checkbox has nothing to paste, so keeping its menu is
     // a harmless consequence of the simpler rule rather than a decision worth a second selector.
     const el = mount('<div id="app-root"><input type="checkbox" id="t" /></div>', '#t')

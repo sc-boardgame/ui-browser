@@ -873,12 +873,12 @@ const mapEntry = <K, V>(key: K, value: V) => ({ key, value })
  * pops it off stack position 0).
  */
 function combatWire(
-  opts: { battle?: boolean; planet?: string; areaIndex?: number } = {},
+  opts: { battle?: boolean; planet?: string; areaIndex?: number; step?: string } = {},
 ): WirePlayerView {
-  const { battle = true, planet = 'tarsonis', areaIndex = 0 } = opts
+  const { battle = true, planet = 'tarsonis', areaIndex = 0, step = 'ESTABLISH_SKIRMISHES' } = opts
   const frame = {
     '@kind': 'BattleFrame',
-    step: 'ESTABLISH_SKIRMISHES',
+    step,
     awaiting: null,
     order: { owner: LC_ATTACKER, type: 'MOBILIZE', special: false, index: 0 },
     planet,
@@ -983,6 +983,27 @@ describe('useCombatLifecycle — opens, reseeds without closing, closes, and is 
     expect(close).not.toHaveBeenCalled() // ← the contract: `open` never passes through false
     expect(useCombatStore.getState().open).toBe(true)
     expect(useCombatStore.getState().areaIndex).toBe(2) // the board updated in place
+  })
+
+  it('shows the end of the battle before a retreat, then leaves the player on the map (#179)', () => {
+    const show = (wire: WirePlayerView) =>
+      act(() => useLiveStore.getState().setProjection(wire, twoMarineIndex()))
+    const isOpen = () => useCombatStore.getState().open
+    seedCombatLive(combatWire({ step: 'RESOLVE_SKIRMISHES' }))
+    const concluded = renderHook(() => useCombatLifecycle())
+    act(() => useCombatStore.getState().close())
+
+    show(combatWire({ step: 'RESOLVE_RETREATS' }))
+    expect(isOpen()).toBe(true)
+
+    // The player clicked Retreat. A view that is fetched again must not cover the map.
+    act(() => useCombatStore.getState().close())
+    show(combatWire({ step: 'RESOLVE_RETREATS' }))
+    expect(isOpen()).toBe(false)
+
+    show(combatWire({ battle: false }))
+    expect(isOpen()).toBe(false)
+    expect(concluded.current).toBe(false)
   })
 
   it('reseeds on EVERY frame, not only when something changed (no prevRef, no diff)', () => {

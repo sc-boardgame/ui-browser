@@ -235,7 +235,7 @@ function withoutNeedlessOffensiveModule(moves: readonly TransportUnit[]): Transp
  * A unit drop during a pending retreat → the legal `Retreat` commands it could mean.
  * - `route` absent (wire `null`) ⇒ a same-planet retreat: the drop planet must BE the dragged
  *   unit's own planet.
- * - `route` present ⇒ a cross-route retreat: the route must actually reach the drop planet (same
+ * - `route` present ⇒ a cross-route retreat: another planet that the route reaches (same
  *   `routeTouchesPlanet` helper, so a z-axis route's minor end resolves here too — see #36).
  *
  * Both are deliberate; a reader who assumes `matchUnitDrop`'s shape here will read each of them
@@ -267,7 +267,12 @@ export function matchRetreatDrop(
         gesture.sourceUiPlanetId !== undefined && gesture.sourceUiPlanetId === gesture.toUiPlanetId
       )
     }
-    return routeTouchesPlanet(index, c.route, gesture.toUiPlanetId)
+    // A route touches the planet it leaves from, too. Without this check a drop anywhere on the
+    // battle's own planet meant the same area number on the planet across the route (#179).
+    return (
+      gesture.sourceUiPlanetId !== gesture.toUiPlanetId &&
+      routeTouchesPlanet(index, c.route, gesture.toUiPlanetId)
+    )
   })
 
   // Difference 2 — the collapse. `RouteId` is a bare integer on the wire, so `route`
@@ -1656,37 +1661,6 @@ export function matchCombatChoice(
 ): GestureMatch {
   return match([...(combatChoiceCommandsByUnit(legal, index).get(gesture.unit) ?? [])])
 }
-
-// ── Combat step 9: the retreat's DESTINATIONS ──
-// **Why a second retreat matcher exists beside `matchRetreatDrop`, and why it is not a
-// duplicate.** `matchRetreatDrop` answers *"the player dropped a unit HERE — which `Retreat`s
-// could that mean?"*
-//
-// **The collapse is `matchRetreatDrop`'s own, deliberately identical**, down to the key format:
-// `${route ??
-
-/**
- * Every DESTINATION a retreat is currently offered to, as one representative `Retreat` per
- * distinct `(route, destAreaIndex)` — **selected from `legal`, never constructed**.
- */
-export function matchRetreatDestinations(legal: readonly Command[]): GestureMatch {
-  const byDest = new Map<string, Retreat>()
-  for (const c of legal) {
-    if (c['@type'] !== 'Retreat') continue
-    const r = c as Retreat
-    // Same key format, same reasoning, as `matchRetreatDrop`'s own collapse: `RouteId` is a bare
-    // integer on the wire so it interpolates as a scalar, and `?? 'same'` keeps a same-planet
-    // retreat (`route: null`) distinct from route 0.
-    const key = `${r.route ?? 'same'}|${r.destAreaIndex}`
-    if (!byDest.has(key)) byDest.set(key, r)
-  }
-  return match([...byDest.values()])
-}
-
-// ── Combat step 9: is a destination's retreat UNAMBIGUOUS? ── REMOVED (retreat task) ──
-// `retreatDestinationCandidates` stood here — the UNCOLLAPSED per-destination candidate list
-// that let a click on a highlighted map area submit a retreat outright when exactly one unit
-// combination survived for it.
 
 // ── Combat step 7: the cloak withdrawal's destination + decline ──
 // ## What this closes

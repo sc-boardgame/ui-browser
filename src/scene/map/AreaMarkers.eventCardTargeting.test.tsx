@@ -39,6 +39,7 @@ import { PLANET_DISC_RADIUS } from '../constants'
 import { DROP_HIGHLIGHT_COLOR, SNAP_ANCHOR_COLOR } from '../sceneConstants'
 import { areaSnappoints } from './areas'
 import { AreaMarkers } from './AreaMarkers'
+import { BASE_MARKER_SIZE } from './tokens/baseMarkerGeometry'
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 const res = (o: Record<string, unknown>): EventCardResolution => o as unknown as EventCardResolution
@@ -220,6 +221,24 @@ describe('the one-function property: the ring highlight IS the click-acceptance 
     expect(ringColor(meshForArea(0))).toBe(DROP_HIGHLIGHT_COLOR)
     expect(ringColor(meshForArea(1))).toBe(SNAP_ANCHOR_COLOR)
     expect(ringColor(meshForArea(2))).toBe(DROP_HIGHLIGHT_COLOR)
+  })
+
+  it('a lit ring goes around a base, which would hide it', () => {
+    goLive([OFFERED_0, OFFERED_2])
+    useGameStore.setState((s) => ({
+      planets: [
+        { ...s.planets[0]!, id: UI_PLANET, bases: [{ id: 'b', ownerId: 'p1', areaIndex: 0 }] },
+      ] as typeof s.planets,
+    }))
+    mount()
+
+    const innerRadius = (areaIndex: number) =>
+      Number(
+        meshForArea(areaIndex).querySelector('ringgeometry')!.getAttribute('args')!.split(',')[0],
+      )
+    // Half the diagonal of the square base token.
+    expect(innerRadius(0)).toBeGreaterThan(BASE_MARKER_SIZE * Math.SQRT1_2)
+    expect(innerRadius(2)).toBeLessThan(BASE_MARKER_SIZE / 2)
   })
 
   it('withdrawing the offer (a re-seed) turns the ring dark again — never a stale highlight (H7)', () => {

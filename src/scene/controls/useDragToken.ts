@@ -69,6 +69,19 @@ export function resolveUnitDropMiss(
   return { toPlanetId: t.planetId, toAreaIndex: t.areaIndex }
 }
 
+/** Whether the point is still on the area the unit was picked up from, which is no move at all. */
+export function isOverUnitOrigin(
+  point: Ground,
+  registry: Record<DropTargetId, UiDropTarget>,
+  origin: UnitDropOrigin,
+  maxDist: number,
+): boolean {
+  if (origin.planetId === undefined || origin.areaIndex === undefined) return false
+  const id = nearestTarget(point, toHitTargets(registry), maxDist)
+  const t = id ? registry[id] : undefined
+  return t?.planetId === origin.planetId && t?.areaIndex === origin.areaIndex
+}
+
 export function useDragToken(): DragTokenState {
   const ctrl = useCameraControl()
   const drag = useUiStore((s) => s.drag)
@@ -120,7 +133,13 @@ export function useDragToken(): DragTokenState {
       const g = ctrl.groundHitFromClient(clientX, clientY)
       if (!g) return null
       groundRef.current = g
-      const targets = toHitTargets(useUiStore.getState().dropTargets)
+      const registry = useUiStore.getState().dropTargets
+      if (
+        payload.kind === 'unitGroup' &&
+        isOverUnitOrigin(g, registry, dragOrigin, DROP_SNAP_RADIUS)
+      )
+        return null
+      const targets = toHitTargets(registry)
       return nearestValidTarget(g, targets, payload, DROP_SNAP_RADIUS)
     }
 
