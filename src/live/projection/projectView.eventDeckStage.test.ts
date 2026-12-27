@@ -72,6 +72,19 @@ describe('leadershipChoiceDue (ui-browser#139)', () => {
     expect(leadershipChoiceDue(bwView('II', ['I']))).toBe('II')
   })
 
+  it('is null while that card is being chosen', () => {
+    const wire = bwView('II', ['I'])
+    const choosing = {
+      '@kind': 'RegroupingFrame',
+      step: 'CHOOSE_LEADERSHIP_CARDS',
+      pendingLeadershipChoice: { stage: 'II', committed: [], awaiting: ['raynor'], deferred: [] },
+    }
+    const flow = { ...wire.state.flow, stack: [choosing] }
+    expect(
+      leadershipChoiceDue({ ...wire, state: { ...wire.state, flow } } as unknown as WirePlayerView),
+    ).toBeNull()
+  })
+
   it('is never owed for Stage I, which is chosen at Setup', () => {
     expect(leadershipChoiceDue(bwView('I', []))).toBeNull()
   })

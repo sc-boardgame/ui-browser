@@ -92,10 +92,10 @@ export function StartingPlanetSelect({
         ))}
       </div>
       <PickerBar title={prompt.title} detail={prompt.detail} active>
-        <div className="planet-select__actions">
+        <div className="picker-bar__actions">
           <button
             type="button"
-            className="planet-select__back"
+            className="picker-bar__secondary"
             disabled={submitting}
             onClick={onBack}
           >
