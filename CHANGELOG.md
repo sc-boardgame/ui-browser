@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.18.0](https://github.com/sc-boardgame/ui-browser/compare/v0.17.1...v0.18.0) (2026-12-27)
+
+
+### Features
+
+* look at the map while choosing a Leadership card ([#5](https://github.com/sc-boardgame/ui-browser/issues/5)) ([9f8ca18](https://github.com/sc-boardgame/ui-browser/commit/9f8ca182f94edd482310d5ceba5c6dbc74f4a1f6))
+* look at the map while choosing Desperate Alliance's Event cards ([#7](https://github.com/sc-boardgame/ui-browser/issues/7)) ([eb7550c](https://github.com/sc-boardgame/ui-browser/commit/eb7550c8d21ee8b5265193a5085889e387f68de5))
+* play the scenarios ([#187](https://github.com/sc-boardgame/ui-browser/issues/187)) ([7915401](https://github.com/sc-boardgame/ui-browser/commit/7915401c99e9a031708848637037693c3f446435))
+* play with the optional rules ([#184](https://github.com/sc-boardgame/ui-browser/issues/184)) ([b98c501](https://github.com/sc-boardgame/ui-browser/commit/b98c501db049db3f58773e383ef49ad1bacaf9b4))
+
+
+### Bug Fixes
+
+* always show the button for a player's cards in play ([#185](https://github.com/sc-boardgame/ui-browser/issues/185)) ([87e24eb](https://github.com/sc-boardgame/ui-browser/commit/87e24eb7b37ba2318ec4e799609b44a9fc86cce9))
+* ask about the Offensive module only where it is needed ([#180](https://github.com/sc-boardgame/ui-browser/issues/180)) ([bec5904](https://github.com/sc-boardgame/ui-browser/commit/bec59048700cef511091cf70c2be92e78a834cbc)), refs [#177](https://github.com/sc-boardgame/ui-browser/issues/177)
+* cut the building pictures cleanly and show each building's level ([#186](https://github.com/sc-boardgame/ui-browser/issues/186)) ([ed43e32](https://github.com/sc-boardgame/ui-browser/commit/ed43e32d7962aee8e82238a2ba28b7c4bfd2a66b))
+* don't ask for a battle ability when there is none to use ([#181](https://github.com/sc-boardgame/ui-browser/issues/181)) ([3e91d89](https://github.com/sc-boardgame/ui-browser/commit/3e91d89895053a668108fa947ed8f5dca4c4d906)), refs [#178](https://github.com/sc-boardgame/ui-browser/issues/178)
+* finish the bottom edge of Terran and Protoss building pictures ([#9](https://github.com/sc-boardgame/ui-browser/issues/9)) ([1c9cf36](https://github.com/sc-boardgame/ui-browser/commit/1c9cf369f5db78bf277bb350be18294319d65475))
+* keep the event card note off the Inventory and the board ([#188](https://github.com/sc-boardgame/ui-browser/issues/188)) ([a207ac8](https://github.com/sc-boardgame/ui-browser/commit/a207ac818ae92fd21c59dfb90f2020ff258a07f6))
+* reach every card in the hand from both sides, and open it with a click ([#4](https://github.com/sc-boardgame/ui-browser/issues/4)) ([6eb4931](https://github.com/sc-boardgame/ui-browser/commit/6eb49318e35e94ea71326827a634daf8a4ed1205))
+* remove the white corners around cards ([#2](https://github.com/sc-boardgame/ui-browser/issues/2)) ([022f009](https://github.com/sc-boardgame/ui-browser/commit/022f009c849b45ed7b82ee75f7c747037e30d0ff))
+* retreat from the battle by dragging units on the map ([#183](https://github.com/sc-boardgame/ui-browser/issues/183)) ([eac0ad7](https://github.com/sc-boardgame/ui-browser/commit/eac0ad72d6d6a4961489e4254305e19a3bbbb24c)), refs [#179](https://github.com/sc-boardgame/ui-browser/issues/179)
+* select hand cards with the keyboard, clear the SonarQube findings ([#3](https://github.com/sc-boardgame/ui-browser/issues/3)) ([bd0bc31](https://github.com/sc-boardgame/ui-browser/commit/bd0bc311714959ec05fd8748eac44a27164b556b))
+
 ## [0.17.1](https://github.com/sc-boardgame/ui-browser/compare/v0.17.0...v0.17.1) (2026-12-27)
 
 
