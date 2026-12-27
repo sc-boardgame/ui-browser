@@ -18,6 +18,7 @@ const cmd = (type: string, rest: Record<string, unknown> = {}): Command =>
 const STAGING_STEPS: readonly SetupStep[] = [
   'PLACE_PLANETS_ROUND_1',
   'PLACE_PLANETS_ROUND_2',
+  'PLACE_PLANETS_ROUND_3',
   'PLACE_Z_AXIS_ROUTES',
   'PLACE_STARTING_FORCES',
 ]
@@ -63,7 +64,7 @@ describe('the veil shows exactly when nothing this step is about is legal', () =
  */
 describe('the base sub-decision does NOT count as waiting', () => {
   it('lifts while I owe the base decision, though no PlacePlanet is legal for me', () => {
-    for (const step of ['PLACE_PLANETS_ROUND_1', 'PLACE_PLANETS_ROUND_2'] as const) {
+    for (const step of ['PLACE_PLANETS_ROUND_1', 'PLACE_PLANETS_ROUND_3'] as const) {
       expect(setupAwaitingOtherPlayer(step, [cmd('PlaceBase')]), step).toBe(false)
       expect(setupAwaitingOtherPlayer(step, [cmd('DeclineBasePlacement')]), step).toBe(false)
     }
@@ -120,7 +121,7 @@ describe('it stays a presence check, never a rule', () => {
 })
 
 describe('the table itself', () => {
-  it('has a row for exactly the four staging steps, and none for any other', () => {
+  it('has a row for exactly the staging steps, and none for any other', () => {
     expect(Object.keys(SETUP_STEP_ACTIONABLE_COMMANDS).sort()).toEqual([...STAGING_STEPS].sort())
   })
 

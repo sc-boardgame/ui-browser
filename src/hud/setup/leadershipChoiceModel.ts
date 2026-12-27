@@ -90,7 +90,7 @@ export function seatsStillChoosing(roster: LeadershipChoiceInfo): number {
 
 // ── The drafts of the cards that carry a choice ──────────────────────────────────────────────
 
-/** Emperor Arcturus I's choices, as the player is making them: up to two planets, in pick order,
+/** Emperor Arcturus I's choices, as the player is making them: planets in pick order,
  *  and the seat that gets the first-player token (`null` leaves it where it is). */
 export interface ArcturusEditorState {
   planets: readonly string[]
@@ -99,15 +99,22 @@ export interface ArcturusEditorState {
 
 export const EMPTY_ARCTURUS: ArcturusEditorState = { planets: [], newFirstPlayer: null }
 
-/** Picks `id`, or puts it back if it is picked. A third pick replaces the older of the two. */
-export function toggleStartingPlanet(planets: readonly string[], id: string): string[] {
-  return planets.includes(id) ? planets.filter((p) => p !== id) : [...planets, id].slice(-2)
+/** Picks `id`, or puts it back if it is picked. A pick beyond `picks` replaces the oldest. */
+export function toggleStartingPlanet(
+  planets: readonly string[],
+  id: string,
+  picks: number,
+): string[] {
+  return planets.includes(id) ? planets.filter((p) => p !== id) : [...planets, id].slice(-picks)
 }
 
-/** The draft the choices describe, or `null` with one planet picked: it takes two, or none to
- *  draw them at random. */
-export function arcturusDraftOf(state: ArcturusEditorState): LeadershipResolutionDraft | null {
-  if (state.planets.length === 1) return null
+/** The draft the choices describe, or `null` with only some of the planets picked: it takes all
+ *  of them, or none to draw them at random. */
+export function arcturusDraftOf(
+  state: ArcturusEditorState,
+  picks: number,
+): LeadershipResolutionDraft | null {
+  if (state.planets.length > 0 && state.planets.length < picks) return null
   return {
     kind: 'arcturus',
     planets: state.planets.length === 0 ? null : [...state.planets],
@@ -125,6 +132,7 @@ export function commitDraftFor(
   card: LeadershipCardModel,
   tokenMineral: number,
   arcturus: ArcturusEditorState,
+  picks: number,
   targeted = false,
   targetKey: string | null = null,
 ): LeadershipResolutionDraft | null | undefined {
@@ -135,6 +143,6 @@ export function commitDraftFor(
     const mineral = Math.max(0, Math.min(total, tokenMineral))
     return { kind: 'tokens', mineral, gas: total - mineral }
   }
-  if (card.extraChoice === 'optional') return arcturusDraftOf(arcturus)
+  if (card.extraChoice === 'optional') return arcturusDraftOf(arcturus, picks)
   return undefined
 }

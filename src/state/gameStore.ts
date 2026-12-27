@@ -16,6 +16,7 @@ import type {
   LocalPlayerState,
   PlanetState,
   RouteMarkerState,
+  SpecialRule,
   Stage,
 } from '../engine/types'
 
@@ -69,6 +70,7 @@ export interface GameStoreState {
   eventDeckStage: Stage | null
   /** See `PlayerView.leadershipChoiceDue` (ui-browser#139). */
   leadershipChoiceDue: Stage | null
+  specialRules: SpecialRule[]
   localPlayerId: PlayerView['localPlayerId'] | null
   players: PlayerSummary[]
   planets: PlanetState[]
@@ -126,6 +128,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
   round: 0,
   eventDeckStage: null,
   leadershipChoiceDue: null,
+  specialRules: [],
   localPlayerId: null,
   players: [],
   planets: [],
@@ -142,6 +145,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
       round: view.round,
       eventDeckStage: view.eventDeckStage ?? null,
       leadershipChoiceDue: view.leadershipChoiceDue ?? null,
+      specialRules: view.specialRules ?? [],
       localPlayerId: view.localPlayerId,
       players: view.players,
       planets: view.planets,

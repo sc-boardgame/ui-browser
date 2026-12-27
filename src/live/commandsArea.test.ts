@@ -380,6 +380,18 @@ describe('commandsAreaEntries — filtering `legal` (doc 07 §5/§7)', () => {
   // R7 — `DeclineEventCards` — is a VERIFICATION-ONLY task for this iteration: it is already
   // `'prompted'` (`COMMANDS_AREA_TIERS.DeclineEventCards`, `:107`) and already prompted whenever
   // the top frame is `RegroupingFrame`/`PLAY_EVENT_CARDS`.
+  it('asks for the tokens to split before the Event cards', () => {
+    const decline = cmd({ '@type': 'DeclineEventCards', player: 'p1' })
+    const take = cmd({
+      '@type': 'TakeOwedResourceTokens',
+      player: 'p1',
+      tokens: [{ key: 'GAS', value: 2 }],
+    })
+    const prompted = new Set<CommandType>(['DeclineEventCards'])
+    expect(commandsAreaEntries([decline, take], prompted).prompted).toEqual([])
+    expect(commandsAreaEntries([decline], prompted).prompted).toEqual([decline])
+  })
+
   it("DeclineEventCards is prompted at RegroupingFrame/PLAY_EVENT_CARDS and appears in commandsAreaEntries' output (R7 verification, M1)", () => {
     const frame = {
       '@kind': 'RegroupingFrame',

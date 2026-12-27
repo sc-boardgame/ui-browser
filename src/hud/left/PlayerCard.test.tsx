@@ -67,6 +67,26 @@ describe("PlayerCard — the maintainer's spec, slot by slot", () => {
     expect(card.querySelector('.player-card__conquest-value')?.textContent).toBe('4')
   })
 
+  it('Team Play: the teammate is marked, and the title has what the team has together', () => {
+    const team = { mate: 'you', withViewer: true, points: 9, goal: 30 }
+    const card = render({ ...KERRIGAN, playsForPoints: true, team })
+    expect(card.querySelector('.player-card__ally')?.textContent).toBe('Ally')
+    expect(card.querySelector('.player-card__conquest')?.getAttribute('title')).toBe(
+      'Conquest points (team: 9 of 30)',
+    )
+    expect(
+      render({ ...KERRIGAN, team: { ...team, withViewer: false } }).querySelector(
+        '.player-card__ally',
+      ),
+    ).toBeNull()
+  })
+
+  it('shows no conquest points in a mode without them', () => {
+    expect(
+      render({ ...ARCTURUS, playsForPoints: false }).querySelector('.player-card__conquest'),
+    ).toBeNull()
+  })
+
   it('the player name is in the head', () => {
     expect(render(ARCTURUS).querySelector('.player-card__name')?.textContent).toBe(
       'Arcturus Mengsk',

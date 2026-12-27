@@ -118,7 +118,14 @@ export function LeadershipSelect({
   const targets = selected ? offeredChoices.get(selected.key) : undefined
   const pickedTarget = target !== null && targets?.some((t) => t.key === target) ? target : null
   const draft = selected
-    ? commitDraftFor(selected, tokenMineral, arcturus, targets !== undefined, pickedTarget)
+    ? commitDraftFor(
+        selected,
+        tokenMineral,
+        arcturus,
+        arcturusOptions.picks,
+        targets !== undefined,
+        pickedTarget,
+      )
     : undefined
 
   /** The selected card's resolution editor, if its commit carries one. It renders in the

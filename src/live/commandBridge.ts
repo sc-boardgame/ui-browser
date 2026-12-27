@@ -53,6 +53,7 @@ import type {
   EventCardId,
   EventCardResolution,
   ExecuteOrder,
+  ExecuteOrderRemovingToken,
   LabelCtx,
   LeadershipCardId,
   LiftBase,
@@ -442,14 +443,16 @@ export function matchRevealOrder(
 }
 
 /**
- * After a reveal, the two legal follow-ups for the currently-revealed order. The legal set only
+ * After a reveal, the legal follow-ups for the currently-revealed order. The legal set only
  * ever contains the follow-ups for the one revealed order, so no ordering/planet resolution is
- * needed — every legal `ExecuteOrder`/`TakeEventCardOption` is a candidate.
+ * needed — every legal `ExecuteOrder`/`ExecuteOrderRemovingToken`/`TakeEventCardOption` is a candidate.
  */
 export function matchRevealedFollowUp(legal: readonly Command[]): GestureMatch {
   const candidates = legal.filter(
-    (c): c is ExecuteOrder | TakeEventCardOption =>
-      c['@type'] === 'ExecuteOrder' || c['@type'] === 'TakeEventCardOption',
+    (c): c is ExecuteOrder | ExecuteOrderRemovingToken | TakeEventCardOption =>
+      c['@type'] === 'ExecuteOrder' ||
+      c['@type'] === 'ExecuteOrderRemovingToken' ||
+      c['@type'] === 'TakeEventCardOption',
   )
   return match(candidates)
 }
@@ -474,6 +477,9 @@ export function revealedFollowUpNote(
   const player = wireView.state?.players?.find((e) => e.key === wireView.player)?.value
   if (take.order.special && wireView.state?.ruleset?.broodWar && player !== undefined) {
     const inPool = (player.specialOrderPool ?? []).reduce((n, e) => n + e.value, 0)
+    if (candidates.some((c) => c['@type'] === 'ExecuteOrderRemovingToken')) {
+      return 'No room in your Special Order Pool. Executing this order costs its token for good.'
+    }
     return (
       `Can't execute: your Special Order Pool is full (${inPool} special order` +
       `${inPool === 1 ? '' : 's'} already executed this round). ` +

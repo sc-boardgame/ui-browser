@@ -48,6 +48,7 @@ export interface SetupStagingContext {
 const STEPS_WITH_STAGING_ROW: ReadonlySet<SetupStep> = new Set([
   'PLACE_PLANETS_ROUND_1',
   'PLACE_PLANETS_ROUND_2',
+  'PLACE_PLANETS_ROUND_3',
   'PLACE_Z_AXIS_ROUTES',
   'PLACE_STARTING_FORCES',
 ])
@@ -102,7 +103,8 @@ export function setupStagingItems(
 ): StagingItem[] {
   switch (context.step) {
     case 'PLACE_PLANETS_ROUND_1':
-    case 'PLACE_PLANETS_ROUND_2': {
+    case 'PLACE_PLANETS_ROUND_2':
+    case 'PLACE_PLANETS_ROUND_3': {
       const items: StagingItem[] = []
       for (const p of planetsInHand) {
         const item = planetStagingItem(p, catalog)

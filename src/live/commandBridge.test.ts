@@ -896,6 +896,17 @@ describe('revealedFollowUpNote (ui-browser #122)', () => {
     )
   })
 
+  it('warns that a disposable special order costs its token when the pool is full', () => {
+    const legal = [
+      cmd({ '@type': 'ExecuteOrderRemovingToken', player: 'p1', order: o(true) }),
+      cmd({ '@type': 'TakeEventCardOption', player: 'p1', order: o(true) }),
+    ]
+    expect(matchRevealedFollowUp(legal).candidates).toHaveLength(2)
+    expect(revealedFollowUpNote(legal, view())).toBe(
+      'No room in your Special Order Pool. Executing this order costs its token for good.',
+    )
+  })
+
   it('falls back to a generic note for a standard order', () => {
     const legal = [cmd({ '@type': 'TakeEventCardOption', player: 'p1', order: o(false) })]
     expect(revealedFollowUpNote(legal, view())).toContain("Can't execute this order")

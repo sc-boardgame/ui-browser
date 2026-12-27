@@ -148,17 +148,17 @@ describe('seatsStillChoosing', () => {
 describe("the in-card editors' drafts", () => {
   it('Storage Facilities: the mineral share is clamped to the card total, the rest is gas', () => {
     const storage = card(1, 'Storage Facilities', 'mandatory', 3)
-    expect(commitDraftFor(storage, Number.MAX_SAFE_INTEGER, EMPTY_ARCTURUS)).toEqual({
+    expect(commitDraftFor(storage, Number.MAX_SAFE_INTEGER, EMPTY_ARCTURUS, 2)).toEqual({
       kind: 'tokens',
       mineral: 3,
       gas: 0,
     })
-    expect(commitDraftFor(storage, 1, EMPTY_ARCTURUS)).toEqual({
+    expect(commitDraftFor(storage, 1, EMPTY_ARCTURUS, 2)).toEqual({
       kind: 'tokens',
       mineral: 1,
       gas: 2,
     })
-    expect(commitDraftFor(storage, -4, EMPTY_ARCTURUS)).toEqual({
+    expect(commitDraftFor(storage, -4, EMPTY_ARCTURUS, 2)).toEqual({
       kind: 'tokens',
       mineral: 0,
       gas: 3,
@@ -166,26 +166,36 @@ describe("the in-card editors' drafts", () => {
   })
 
   it('a card that takes no resolution commits without a draft', () => {
-    expect(commitDraftFor(card(1, 'Terran Dominion'), 0, EMPTY_ARCTURUS)).toBeUndefined()
+    expect(commitDraftFor(card(1, 'Terran Dominion'), 0, EMPTY_ARCTURUS, 2)).toBeUndefined()
   })
 
   it('Emperor Arcturus I: no planet picked draws at random, one is incomplete, two are sent', () => {
-    expect(arcturusDraftOf(EMPTY_ARCTURUS)).toEqual({
+    expect(arcturusDraftOf(EMPTY_ARCTURUS, 2)).toEqual({
       kind: 'arcturus',
       planets: null,
       newFirstPlayer: null,
     })
-    expect(arcturusDraftOf({ planets: ['Aiur'], newFirstPlayer: 'p2' })).toBeNull()
-    expect(arcturusDraftOf({ planets: ['Aiur', 'Char'], newFirstPlayer: 'p2' })).toEqual({
+    expect(arcturusDraftOf({ planets: ['Aiur'], newFirstPlayer: 'p2' }, 2)).toBeNull()
+    expect(arcturusDraftOf({ planets: ['Aiur', 'Char'], newFirstPlayer: 'p2' }, 2)).toEqual({
       kind: 'arcturus',
       planets: ['Aiur', 'Char'],
       newFirstPlayer: 'p2',
     })
   })
 
+  it('Emperor Arcturus I takes three planets where everybody starts with three', () => {
+    expect(arcturusDraftOf({ planets: ['a', 'b'], newFirstPlayer: null }, 3)).toBeNull()
+    expect(arcturusDraftOf({ planets: ['a', 'b', 'c'], newFirstPlayer: null }, 3)).toEqual({
+      kind: 'arcturus',
+      planets: ['a', 'b', 'c'],
+      newFirstPlayer: null,
+    })
+    expect(toggleStartingPlanet(['a', 'b'], 'c', 3)).toEqual(['a', 'b', 'c'])
+  })
+
   it('picking a planet again puts it back, and a third pick replaces the older one', () => {
-    expect(toggleStartingPlanet([], 'a')).toEqual(['a'])
-    expect(toggleStartingPlanet(['a', 'b'], 'a')).toEqual(['b'])
-    expect(toggleStartingPlanet(['a', 'b'], 'c')).toEqual(['b', 'c'])
+    expect(toggleStartingPlanet([], 'a', 2)).toEqual(['a'])
+    expect(toggleStartingPlanet(['a', 'b'], 'a', 2)).toEqual(['b'])
+    expect(toggleStartingPlanet(['a', 'b'], 'c', 2)).toEqual(['b', 'c'])
   })
 })

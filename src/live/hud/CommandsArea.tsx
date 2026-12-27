@@ -38,13 +38,14 @@ import {
   useEventCardPlayOptions,
   useEventCardStagingOpen,
   useHandDiscardRow,
-  useRegroupingTokenCap,
+  useRegroupingTokens,
   useRetreatPrompt,
   useSpecialResearchRow,
   useStartingForcesConfirm,
 } from '../liveReact'
 import { useLiveStore } from '../liveStore'
 import { useTurnLine } from '../useTurnLine'
+import type { RegroupingTokenChoice } from '../leadershipResolution'
 import { commandButtonText, inventoryPromptFor, promptFor, type ActionPrompt } from './actionPrompt'
 import { eventCardTrayToggleVisible } from './eventCardTrayVisibility'
 import { useActionSlotStore } from './actionSlotStore'
@@ -170,8 +171,13 @@ function CommandsAreaRow({ cmd }: { cmd: Command }) {
   return <CommandRow cmd={cmd} />
 }
 
-/** Storage Facilities: how many of the round's resource tokens to take as minerals, the rest gas. */
-function RegroupingTokens({ cap }: { cap: number }) {
+const TOKEN_SOURCE_TITLE: Record<RegroupingTokenChoice['source'], string> = {
+  storageFacilities: 'Storage Facilities',
+  conquestAreas: 'Your conquest areas pay',
+}
+
+/** How many of the round's resource tokens to take as minerals, the rest gas. */
+function RegroupingTokens({ cap, source }: Pick<RegroupingTokenChoice, 'cap' | 'source'>) {
   const [mineral, setMineral] = useState(cap)
   useEffect(() => setMineral(cap), [cap])
   const m = Math.min(mineral, cap)
@@ -179,7 +185,7 @@ function RegroupingTokens({ cap }: { cap: number }) {
     <Section
       stacked
       className="live-commands__token-split"
-      title="Storage Facilities"
+      title={TOKEN_SOURCE_TITLE[source]}
       sub={`Split ${cap} resource token${cap === 1 ? '' : 's'}.`}
     >
       <ResourceTokenSplit total={cap} mineral={m} onChange={setMineral} />
@@ -261,7 +267,7 @@ export function CommandsArea() {
     eventCardOptions.visible && !grantedStagingOpen ? eventCardOptions.plan : null
   const handDiscard = useHandDiscardRow()
   const specialResearch = useSpecialResearchRow()
-  const tokenCap = useRegroupingTokenCap()
+  const tokens = useRegroupingTokens()
   const decisionGroups = useDecisionPanelGroups()
   const gestureHints = useBoardGestureHints()
   const retreat = useRetreatPrompt()
@@ -422,7 +428,7 @@ export function CommandsArea() {
       </Section>
     ),
     decisionGroups.length > 0 && <DecisionPanel key="decisions" groups={decisionGroups} />,
-    tokenCap !== null && <RegroupingTokens key="tokens" cap={tokenCap} />,
+    tokens && <RegroupingTokens key={tokens.source} cap={tokens.cap} source={tokens.source} />,
     expanded && common.length > 0 && (
       <Section key="common" title={promptFor(common)?.title} stacked>
         {common.map((cmd, i) => (

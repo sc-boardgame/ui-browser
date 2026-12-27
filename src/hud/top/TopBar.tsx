@@ -100,6 +100,7 @@ export function TopBar() {
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [menuOpen])
 
+  const specialRules = useGameStore((s) => s.specialRules)
   const animations = useMotionPref((s) => s.on)
   const setAnimations = useMotionPref((s) => s.setOn)
 
@@ -219,6 +220,16 @@ export function TopBar() {
             >
               Forfeit Game
             </button>
+            {specialRules.length > 0 && (
+              <dl className="hud-topbar__rules" aria-label="Special rules of this game">
+                {specialRules.map((rule) => (
+                  <div key={rule.title}>
+                    <dt>{rule.title}</dt>
+                    <dd>{rule.text}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
             {/*
              * Deliberately NOT a `menuitem`: it is a readout, not a command, and giving it that
              * role would put it in the popover's keyboard cycle as an unactionable stop.

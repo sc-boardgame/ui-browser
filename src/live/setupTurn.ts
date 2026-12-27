@@ -16,6 +16,7 @@ export const SETUP_STEP_ACTIONABLE_COMMANDS: Readonly<
 > = {
   PLACE_PLANETS_ROUND_1: ['PlacePlanet', 'PlaceBase', 'DeclineBasePlacement'],
   PLACE_PLANETS_ROUND_2: ['PlacePlanet', 'PlaceBase', 'DeclineBasePlacement'],
+  PLACE_PLANETS_ROUND_3: ['PlacePlanet', 'PlaceBase', 'DeclineBasePlacement'],
   PLACE_Z_AXIS_ROUTES: ['PlaceZAxisRoute'],
   PLACE_STARTING_FORCES: ['PlaceStartingForces'],
 }

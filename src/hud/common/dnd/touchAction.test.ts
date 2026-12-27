@@ -202,6 +202,12 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
     note: 'LeftRail — vertical',
   },
   {
+    file: 'hud/top/TopBar.css',
+    selector: '.hud-topbar__rules',
+    value: /pan-y/,
+    note: "the menu's special rules",
+  },
+  {
     file: 'hud/common/Modal.css',
     selector: '.hud-modal__content',
     value: /auto/,

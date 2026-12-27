@@ -49,6 +49,7 @@ import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import { LEADER_NAME_BY_FACTION, SLUG_BY_FACTION } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
 import { playerNameFrom, type PlayerNames } from '../../state/playerNames'
+import { conquestGoal, playsForPoints, specialRules, teamOf } from './specialRules'
 import { deriveGalaxyLayout, zAxisSnapId } from './galaxyLayout'
 import type { GalaxyLayout } from './galaxyLayout'
 import { projectBattleIndex } from './projectBattle'
@@ -707,6 +708,17 @@ export function projectView(
       viewerOwnVisibleEventCards += 1
     }
   }
+  const teamSummary = (pid: string): PlayerSummary['team'] => {
+    const team = teamOf(wire, pid)
+    const mate = team[1]
+    if (mate === undefined) return undefined
+    return {
+      mate: mate === wire.player ? 'you' : playerNameFrom(names, mate),
+      withViewer: team.includes(wire.player),
+      points: team.reduce((sum, id) => sum + (playersById.get(id)?.conquestPoints ?? 0), 0),
+      goal: conquestGoal(wire, pid),
+    }
+  }
   const players: PlayerSummary[] = state.flow.turnOrder.map((pid, i) => {
     const p = playersById.get(pid)
     const faction = p?.faction
@@ -722,6 +734,8 @@ export function projectView(
       race: faction ? (FACTION_RACE[faction].toLowerCase() as UiRace) : 'terran',
       colorIndex: i, // turn-order position, stable across seats
       conquestPoints: p?.conquestPoints ?? 0,
+      playsForPoints: playsForPoints(wire),
+      team: teamSummary(pid),
       isActive: pid === activeId,
       heroArt: faction ? (HERO_ART_BY_FACTION[faction] ?? '') : '',
       eventCardsInPlay: eventCardsInPlayByPlayer.get(pid) ?? [],
@@ -775,6 +789,7 @@ export function projectView(
     routeMarkers,
     eventDeckStage: wire.eventDeckTopStage ?? null,
     leadershipChoiceDue: leadershipChoiceDue(wire),
+    specialRules: specialRules(wire, names),
   }
 
   const index: ProjectionIndex = {

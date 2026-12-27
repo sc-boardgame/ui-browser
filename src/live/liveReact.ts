@@ -157,6 +157,7 @@ import { specialResearchConfirmCommand } from './specialResearch'
 import { useSpecialResearchPickStore } from './hud/specialResearchPickStore'
 import {
   arcturusOptions,
+  type RegroupingTokenChoice,
   offeredResolutionChoices,
   regroupingTokenChoice,
 } from './leadershipResolution'
@@ -645,6 +646,7 @@ const SETUP_STEP_ORDER: readonly SetupStep[] = [
   'DRAW_PLANETS',
   'PLACE_PLANETS_ROUND_1',
   'PLACE_PLANETS_ROUND_2',
+  'PLACE_PLANETS_ROUND_3',
   'PLACE_Z_AXIS_ROUTES',
   'PLACE_STARTING_FORCES',
   'SPLIT_DECKS',
@@ -1065,10 +1067,15 @@ export function useEventCardHand(): EventCardHand {
   const cards = useGameStore((s) => s.localPlayer.eventCardsInHand ?? EMPTY_EVENT_CARDS_IN_HAND)
   const pending = useGameStore((s) => s.localPlayer.pendingEventCardResolution ?? null)
   const wireView = useLiveStore((s) => s.wireView)
+  const splitsTokens = useRegroupingTokens() !== null
   if (!live) return EMPTY_EVENT_CARD_HAND
   const top = wireView ? topFrame(wireView) : undefined
+  // One question at a time: the tokens to split come first.
   const phaseOpen =
-    top !== undefined && top['@kind'] === 'RegroupingFrame' && top.step === 'PLAY_EVENT_CARDS'
+    top !== undefined &&
+    top['@kind'] === 'RegroupingFrame' &&
+    top.step === 'PLAY_EVENT_CARDS' &&
+    !splitsTokens
   return { cards, pending, phaseOpen }
 }
 
@@ -1471,7 +1478,7 @@ export function useHeldUnitsDropHighlight(uiPlanetId: string, areaIndex: number)
 
 // ── Leadership-card resolutions composed on the board (Storage Facilities, Emperor Arcturus I) ──
 
-const NO_ARCTURUS_OPTIONS: ArcturusOptions = { planets: [], seats: [], firstPlayer: null }
+const NO_ARCTURUS_OPTIONS: ArcturusOptions = { planets: [], seats: [], picks: 2, firstPlayer: null }
 
 /** What Emperor Arcturus I's planet screen offers (`leadershipResolution.ts`'s `arcturusOptions`):
  *  the reachable planets from the session catalog, and the seats. Empty in mock mode. */
@@ -1514,11 +1521,11 @@ export function useLeadershipOfferedChoices(): ReadonlyMap<string, OfferedResolu
 
 /** The token cap of Storage Facilities' open Regrouping grant for this seat, or `null` when
  *  `legal` offers none — the Commands bar's token-split row shows exactly while this is non-null. */
-export function useRegroupingTokenCap(): number | null {
+export function useRegroupingTokens(): Pick<RegroupingTokenChoice, 'cap' | 'source'> | null {
   const live = useIsLiveMode()
   const legal = useLiveStore((s) => s.legal)
   if (!live) return null
-  return regroupingTokenChoice(legal)?.cap ?? null
+  return regroupingTokenChoice(legal)
 }
 
 // ── Heroes: the hero staging tile ──────────────────────────────────────────────────────────────

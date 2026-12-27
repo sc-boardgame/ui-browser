@@ -65,6 +65,9 @@ describe('turnLine', () => {
     )
     expect(line(null, { ...mine, touch: true })).toBe('Your turn: tap an order to reveal')
     expect(line(null, mine)).toBe('Your turn: click an order to reveal')
+    expect(line({ '@kind': 'ExecutionFrame', revealed: { owner: 'p1' } }, mine)).toBe(
+      'Your turn: click the revealed order',
+    )
   })
 
   it('names the battle and its step', () => {
@@ -83,7 +86,7 @@ describe('turnLine', () => {
   })
 
   it('names the winners', () => {
-    expect(line({ '@kind': 'GameOverFrame', winners: ['p1', 'p2'] })).toBe('Winner: You, Jonas')
+    expect(line({ '@kind': 'GameOverFrame', winners: ['p1', 'p2'] })).toBe('Winners: You, Jonas')
   })
 
   it('says nothing when it isn’t clear whose move it is', () => {

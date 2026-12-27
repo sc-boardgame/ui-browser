@@ -55,6 +55,7 @@ function ChooserRow({
 
 const ROW_LABEL: Readonly<Record<string, string>> = {
   ExecuteOrder: 'Execute',
+  ExecuteOrderRemovingToken: 'Execute, lose the token for good',
   TakeEventCardOption: 'Take an event card',
 }
 

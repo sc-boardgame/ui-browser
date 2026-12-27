@@ -13,13 +13,14 @@ import { useSetupPlacementStore } from '../../state/setupPlacementStore'
 import type { SetupStep } from '../../engine/types'
 import './SetupRotateButtons.css'
 
-/** The two Setup steps `setupStagingModel.ts` offers planet tiles for — the ONLY steps these
+/** The Setup steps `setupStagingModel.ts` offers planet tiles for — the ONLY steps these
  *  buttons render during. Kept as its own narrow set (not `setupStepHasStagingRow`, which also
  *  covers the z-axis and starting-forces steps, where there is no planet drag to rotate at all)
  *  so this component's gate says exactly what it means. */
 const PLANET_PLACEMENT_STEPS: ReadonlySet<SetupStep> = new Set([
   'PLACE_PLANETS_ROUND_1',
   'PLACE_PLANETS_ROUND_2',
+  'PLACE_PLANETS_ROUND_3',
 ])
 
 function press(direction: 1 | -1) {

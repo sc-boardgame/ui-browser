@@ -193,6 +193,33 @@ body:has(.live-strip__buttons) {
   justify-content: space-between;
 }
 
+/* The optional rules this game is played with. */
+.hud-topbar__rules {
+  max-width: 280px;
+  /* What the menu's own entries above leave free. */
+  max-height: max(72px, calc(100dvh - 295px));
+  overflow-y: auto;
+  touch-action: pan-y;
+  margin: 2px 0 0;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--line);
+  font: 400 var(--fs-12) / 1.35 var(--font-text);
+  color: var(--text-muted);
+}
+
+.hud-topbar__rules div + div {
+  margin-top: 6px;
+}
+
+.hud-topbar__rules dt {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.hud-topbar__rules dd {
+  margin: 0;
+}
+
 .hud-topbar__menu-popover-item:disabled {
   color: var(--text-muted);
   opacity: 0.6;

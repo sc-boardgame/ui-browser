@@ -54,6 +54,21 @@
   color: var(--text);
 }
 
+.player-card__title {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.player-card__ally {
+  flex-shrink: 0;
+  padding: 0 0.3em;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font-size: 1.2em;
+  line-height: 1.2;
+}
+
 .player-card__status {
   font-size: 1.2em;
   line-height: 1.2;

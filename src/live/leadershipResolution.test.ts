@@ -119,6 +119,28 @@ describe('the Regrouping token grant', () => {
     expect(regroupingTokenChoice([allMineral, allGas])?.cap).toBe(3)
   })
 
+  it("asks for Storage Facilities first, then for what Survival's areas pay", () => {
+    const owed = cmd({
+      '@type': 'TakeOwedResourceTokens',
+      player: 'p1',
+      tokens: [{ key: 'GAS', value: 5 }],
+    })
+    expect(regroupingTokenChoice([owed, allGas])).toMatchObject({
+      source: 'storageFacilities',
+      cap: 3,
+    })
+    const choice = regroupingTokenChoice([owed])!
+    expect(choice).toMatchObject({ source: 'conquestAreas', cap: 5 })
+    expect(regroupingTokensCommand(choice, 2)).toEqual({
+      '@type': 'TakeOwedResourceTokens',
+      player: 'p1',
+      tokens: [
+        { key: 'MINERAL', value: 2 },
+        { key: 'GAS', value: 3 },
+      ],
+    })
+  })
+
   it('lays the split onto the offered command, clamped to the cap', () => {
     const choice = regroupingTokenChoice([allMineral, allGas])!
     expect(regroupingTokensCommand(choice, 2)).toEqual({
@@ -152,8 +174,11 @@ describe('arcturusOptions', () => {
         { id: 'z', uiId: 'z', name: 'Zeta' },
       ],
       seats: ['p1', 'p2'],
+      picks: 2,
       firstPlayer: 'p2',
     })
+    view.state.ruleset.variants = ['MORE_STARTING_PLANET_TOKENS']
+    expect(arcturusOptions(view, planets).picks).toBe(3)
   })
 })
 

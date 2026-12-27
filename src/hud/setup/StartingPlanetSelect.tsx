@@ -1,5 +1,5 @@
 /**
- * StartingPlanetSelect — Emperor Arcturus I's own screen, opened after the card is picked: the two
+ * StartingPlanetSelect — Emperor Arcturus I's own screen, opened after the card is picked: the
  * starting planets, seen as the tokens they are, and who gets the first-player token. Both are
  * optional: with no planet picked they are drawn at random.
  */
@@ -37,20 +37,22 @@ export function StartingPlanetSelect({
   onConfirm,
 }: StartingPlanetSelectProps) {
   const names = usePlayerNamesStore((s) => s.names)
+  const { picks } = options
   const picked = value.planets.map((id) => options.planets.find((p) => p.id === id)?.name ?? id)
   const firstPlayer = value.newFirstPlayer ?? options.firstPlayer
   const prompt =
     picked.length === 0
-      ? { title: 'No planets picked', detail: 'Pick 2, or draw them at random.' }
-      : picked.length === 1
-        ? { title: picked[0]!, detail: 'Pick 1 more.' }
-        : { title: picked.join(' and '), detail: 'This is final.' }
+      ? { title: 'No planets picked', detail: `Pick ${picks}, or draw them at random.` }
+      : {
+          title: picked.join(', ').replace(/, ([^,]*)$/, ' and $1'),
+          detail: picked.length < picks ? `Pick ${picks - picked.length} more.` : 'This is final.',
+        }
 
   return (
     <div className="leadership-select planet-select">
       <PickerHeader
         eyebrow={eyebrow}
-        title="Pick your 2 starting planets"
+        title={`Pick your ${picks} starting planets`}
         detail="Secret until everyone has chosen."
       />
       <div className="planet-select__grid" role="group" aria-label="Starting planets">
@@ -64,7 +66,7 @@ export function StartingPlanetSelect({
               className="planet-select__planet"
               aria-pressed={selected}
               onClick={() =>
-                onChange({ ...value, planets: toggleStartingPlanet(value.planets, p.id) })
+                onChange({ ...value, planets: toggleStartingPlanet(value.planets, p.id, picks) })
               }
             >
               {art && <img src={art} alt="" draggable={false} />}

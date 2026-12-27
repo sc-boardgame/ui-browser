@@ -356,6 +356,7 @@ export type SetupStep =
   | 'DRAW_PLANETS'
   | 'PLACE_PLANETS_ROUND_1'
   | 'PLACE_PLANETS_ROUND_2'
+  | 'PLACE_PLANETS_ROUND_3' // only in a Larger Galaxy
   | 'PLACE_Z_AXIS_ROUTES'
   | 'PLACE_STARTING_FORCES'
   | 'SPLIT_DECKS'
@@ -382,6 +383,12 @@ export interface PlayerResourceStat {
   depletionExtra: number
 }
 
+/** One optional rule or game mode this game is played with, for the menu. */
+export interface SpecialRule {
+  title: string
+  text: string
+}
+
 export interface PlayerSummary {
   id: PlayerId
   name: string
@@ -389,6 +396,10 @@ export interface PlayerSummary {
   race: Race
   colorIndex: number
   conquestPoints: number
+  /** Galactic Conquest and Survival have no conquest points, so their cards show none. */
+  playsForPoints?: boolean
+  /** Team Play: who wins with this player and what they have together. */
+  team?: { mate: string; withViewer: boolean; points: number; goal: number }
   isActive: boolean // whose turn / priority (red marker)
   // prototype shape, real schema owned by rulesEngine/server.
   heroArt: string // '/assets/heroes/arcturusmengsk.png' — real faction/hero logo
@@ -831,6 +842,8 @@ export interface PlayerView {
    *  have not chosen one yet, so the choice is due at the next Regrouping Phase (`REGR-BW-107`).
    *  `null` when nothing is owed (base game, the No Leadership Cards variant, Stage I, or chosen). */
   leadershipChoiceDue?: Stage | null
+  /** The optional rules and game modes in play; absent or empty in an ordinary game. */
+  specialRules?: SpecialRule[]
 }
 
 // The prototype never actually sends a real command; these exist so `EngineClient`'s signatures

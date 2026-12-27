@@ -123,7 +123,7 @@ function LevelSquares({ level }: { level: number }) {
   )
 }
 
-/** The line under the name: whose turn it is and the orders still to place, else who they lead. */
+/** The line under the name: whose turn it is and the orders still to place, else their team, else who they lead. */
 function statusLine(player: PlayerSummary, isLocal: boolean, showOrders: boolean): string {
   const orders =
     showOrders && player.ordersRemaining !== undefined ? ordersLeft(player.ordersRemaining) : null
@@ -132,7 +132,12 @@ function statusLine(player: PlayerSummary, isLocal: boolean, showOrders: boolean
     // Without "left" the line still fits the narrowest desktop card.
     return orders ? `${turn}, ${orders.replace(/ left$/, '')}` : turn
   }
-  return orders ?? (player.leader === player.name ? '' : player.leader)
+  if (orders) return orders
+  if (player.team) {
+    const { mate, points, goal } = player.team
+    return player.playsForPoints ? `With ${mate}, ${points} of ${goal}` : `With ${mate}`
+  }
+  return player.leader === player.name ? '' : player.leader
 }
 
 /** Tells the map where this player's card is, so that what they build can fly out from it. */
@@ -232,7 +237,14 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
             />
           </div>
           <div className="player-card__ident">
-            <div className="player-card__name">{player.name}</div>
+            <div className="player-card__title">
+              {player.team?.withViewer && !isLocal && (
+                <span className="player-card__ally" title="Your teammate">
+                  Ally
+                </span>
+              )}
+              <div className="player-card__name">{player.name}</div>
+            </div>
             <div className="player-card__status">{statusLine(player, isLocal, showOrders)}</div>
           </div>
           {showOrders && (
@@ -245,15 +257,21 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
               <span className="player-card__orders-value">{statText(player.ordersRemaining)}</span>
             </div>
           )}
-          <div
-            className="player-card__marker player-card__conquest"
-            title="Conquest points"
-            aria-label={`Conquest points: ${player.conquestPoints}`}
-          >
-            <img src={CONQUEST_POINT_ART} alt="" draggable={false} />
-            <ValueDelta value={player.conquestPoints} />
-            <ValuePop className="player-card__conquest-value" value={player.conquestPoints} />
-          </div>
+          {player.playsForPoints !== false && (
+            <div
+              className="player-card__marker player-card__conquest"
+              title={
+                player.team
+                  ? `Conquest points (team: ${player.team.points} of ${player.team.goal})`
+                  : 'Conquest points'
+              }
+              aria-label={`Conquest points: ${player.conquestPoints}`}
+            >
+              <img src={CONQUEST_POINT_ART} alt="" draggable={false} />
+              <ValueDelta value={player.conquestPoints} />
+              <ValuePop className="player-card__conquest-value" value={player.conquestPoints} />
+            </div>
+          )}
         </div>
         <div className="player-card__main">
           <div className="player-card__stats">

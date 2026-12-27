@@ -20,6 +20,7 @@ import type {
   PlayerId,
   PlayerView as WirePlayerView,
 } from 'sc-console/core'
+import { regroupingTokenChoice } from './leadershipResolution'
 import { specialResearchChoice } from './specialResearch'
 
 // ── §1: the allowlist ────────────────────────────────────────────────────────────────────────
@@ -90,6 +91,7 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
 
   // Already has a proper map/HUD integration — decision 2: no bar entry, no banner either.
   ExecuteOrder: 'already a map gesture — order-stack click follow-up (decision 2, doc 07 §4(a))',
+  ExecuteOrderRemovingToken: 'the same order-stack click, beside ExecuteOrder',
   TakeEventCardOption:
     'already a map gesture — order-stack click follow-up (decision 2, doc 07 §4(a))',
 
@@ -239,6 +241,7 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   ChooseRegroupingResourceTokens:
     'composed split, not a candidate button — CommandsArea.tsx renders its own ' +
     'RegroupingTokensRow over the offered cap (live/leadershipResolution.ts)',
+  TakeOwedResourceTokens: 'composed split, in the same row as ChooseRegroupingResourceTokens',
   UndepleteResourceCards:
     'editable aspect (a resource-card set) — belongs on a resource-card surface',
   UseWarpGateRelocation: "editable aspect ('unitList') — units plus a destination area",
@@ -465,7 +468,10 @@ export function commandsAreaEntries(
   // SPECIAL_CAPABILITY choice moves to the card picker and its own Confirm/Decline row
   // (`specialResearch.ts`), so none of its candidates is a plain button here.
   const researchCardPick = specialResearchChoice(legal) !== null
+  // The tokens to split are asked first, before the Event cards (`useEventCardHand` agrees).
+  const splitsTokens = regroupingTokenChoice(legal) !== null
   for (const cmd of legal) {
+    if (splitsTokens && cmd['@type'] === 'DeclineEventCards') continue
     if (researchCardPick && cmd['@type'] === 'ChooseSpecialResearchCapability') continue
     const tier = COMMANDS_AREA_TIERS[cmd['@type']]
     if (tier === 'prompted') {

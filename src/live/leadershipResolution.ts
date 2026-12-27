@@ -8,6 +8,7 @@ import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import type {
   ChooseLeadershipCard,
   ChooseRegroupingResourceTokens,
+  TakeOwedResourceTokens,
   Command,
   MapEntry,
   PlanetDefJson,
@@ -44,11 +45,11 @@ function sameCard(
   )
 }
 
-/** Arcturus' planet pick is either declined (`null`) or exactly two distinct planets. */
+/** Arcturus' planet pick is either declined (`null`) or distinct planets, one per planet he starts with. */
 export function arcturusPlanetsValid(planets: readonly string[] | null): boolean {
   return (
     planets === null ||
-    (planets.length === 2 && planets[0] !== planets[1] && planets.every((p) => p !== ''))
+    (planets.length >= 2 && new Set(planets).size === planets.length && !planets.includes(''))
   )
 }
 
@@ -158,28 +159,38 @@ export function leadershipCommitCommand(
   }
 }
 
-// ── Storage Facilities, each Regrouping Phase ───────────────────────────────────────────────
+// ── Resource tokens to split in the Regrouping Phase: Storage Facilities, Survival's areas ──
 
 export interface RegroupingTokenChoice {
-  /** How many tokens may be taken: `min(available workers, maxPerRegroupingPhase)`, as offered. */
+  /** What pays them. */
+  source: 'storageFacilities' | 'conquestAreas'
+  /** How many tokens may be taken, as offered. */
   cap: number
   /** One offered candidate — the template the composed split is laid onto. */
-  offered: ChooseRegroupingResourceTokens
+  offered: ChooseRegroupingResourceTokens | TakeOwedResourceTokens
 }
 
 function tokenTotal(tokens: readonly MapEntry<ResourceType, number>[] | undefined): number {
   return (tokens ?? []).reduce((sum, e) => sum + e.value, 0)
 }
 
-/** The open Regrouping token grant, or `null` when `legal` offers none to this seat. */
+/** The open Regrouping token grant, or `null` when `legal` offers none to this seat. With two open,
+ *  Storage Facilities comes first. */
 export function regroupingTokenChoice(
   legal: readonly Command[] | null,
 ): RegroupingTokenChoice | null {
   let best: RegroupingTokenChoice | null = null
   for (const cmd of legal ?? []) {
-    if (cmd['@type'] !== 'ChooseRegroupingResourceTokens') continue
+    if (
+      cmd['@type'] !== 'ChooseRegroupingResourceTokens' &&
+      cmd['@type'] !== 'TakeOwedResourceTokens'
+    )
+      continue
     const cap = tokenTotal(cmd.tokens)
-    if (!best || cap > best.cap) best = { cap, offered: cmd }
+    const source =
+      cmd['@type'] === 'ChooseRegroupingResourceTokens' ? 'storageFacilities' : 'conquestAreas'
+    if (!best || (source === best.source ? cap > best.cap : source === 'storageFacilities'))
+      best = { source, cap, offered: cmd }
   }
   return best
 }
@@ -188,7 +199,7 @@ export function regroupingTokenChoice(
 export function regroupingTokensCommand(
   choice: RegroupingTokenChoice,
   mineral: number,
-): ChooseRegroupingResourceTokens {
+): RegroupingTokenChoice['offered'] {
   const m = Math.max(0, Math.min(choice.cap, Math.trunc(mineral)))
   return { ...choice.offered, tokens: resourceTokenEntries(m, choice.cap - m) }
 }
@@ -209,6 +220,8 @@ export interface ArcturusOptions {
   planets: PlanetOption[]
   /** Every seated player, in turn order. */
   seats: string[]
+  /** How many planets he starts with: three with More Starting Planets or a Larger Galaxy. */
+  picks: number
   /** Who holds the first-player token now (`Flow.firstPlayer`), if known. */
   firstPlayer: string | null
 }
@@ -230,6 +243,11 @@ export function arcturusOptions(
       }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     seats: [...(view.state.flow.turnOrder ?? [])],
+    picks: (view.state.ruleset?.variants ?? []).some(
+      (v) => v === 'MORE_STARTING_PLANET_TOKENS' || v === 'LARGER_GALAXY',
+    )
+      ? 3
+      : 2,
     firstPlayer: view.state.flow.firstPlayer ?? null,
   }
 }

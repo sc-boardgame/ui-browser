@@ -36,6 +36,7 @@ const SETUP_STEP: Record<string, [string, string]> = {
   CHOOSE_FACTIONS: ['choose a faction', 'is choosing a faction'],
   PLACE_PLANETS_ROUND_1: ['place a planet', 'is placing a planet'],
   PLACE_PLANETS_ROUND_2: ['place a planet', 'is placing a planet'],
+  PLACE_PLANETS_ROUND_3: ['place a planet', 'is placing a planet'],
   PLACE_Z_AXIS_ROUTES: ['place a Z-axis route', 'is placing a Z-axis route'],
   PLACE_STARTING_FORCES: ['place your starting forces', 'is placing their starting forces'],
 }
@@ -142,7 +143,7 @@ export function turnLine({
       const names = frame.winners.map((id) =>
         id === localPlayerId ? 'You' : (byId(id)?.name ?? id),
       )
-      return heading('Winner', names.join(', '))
+      return heading(names.length > 1 ? 'Winners' : 'Winner', names.join(', '))
     }
   }
 
@@ -152,6 +153,8 @@ export function turnLine({
       `${press} a planet, ${ordersLeft(active?.ordersRemaining ?? 0)}`,
       'is placing an order',
     )
+  if (phase === 'EXECUTION' && frame?.['@kind'] === 'ExecutionFrame' && frame.revealed)
+    return line(active, `${press} the revealed order`, 'is deciding on the revealed order')
   if (phase === 'EXECUTION')
     return line(active, `${press} an order to reveal`, 'is choosing an order to reveal')
   return line(active, 'make your choice', 'is choosing')

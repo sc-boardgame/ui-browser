@@ -55,6 +55,21 @@ describe('<TopBar> — phase strip (pre-existing behaviour, unrelated to E.2)', 
   })
 })
 
+describe('<TopBar> — the special rules of this game', () => {
+  afterEach(() => act(() => useGameStore.setState({ specialRules: [] })))
+
+  it('the menu lists them, and nothing in an ordinary game', () => {
+    openMenu()
+    expect(document.querySelector('.hud-topbar__rules')).toBeNull()
+    act(() =>
+      useGameStore.setState({ specialRules: [{ title: 'Larger Galaxy', text: '25 to win.' }] }),
+    )
+    expect(document.querySelector('.hud-topbar__rules')?.textContent).toBe(
+      'Larger Galaxy25 to win.',
+    )
+  })
+})
+
 describe('<TopBar> — menu popover toggle (pre-existing behaviour)', () => {
   it('is closed by default', () => {
     expect(document.querySelector('.hud-topbar__menu-popover')).toBeNull()
