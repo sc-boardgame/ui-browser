@@ -43,7 +43,7 @@
 }
 
 .opponent-play-area-picker__card {
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-card);
   cursor: pointer;
 }
 

@@ -1,6 +1,6 @@
 /**
- * A flat, ground-lying quad showing a whole CARD face at its own printed aspect — the parked
- * technology's renderer.
+ * A flat, ground-lying, round-cornered card showing a whole CARD face at its own printed
+ * aspect — the parked technology's renderer.
  *
  * This component's own code and its `rotationY`/`width` defaults are unchanged by that —
  * comment-only.
@@ -10,6 +10,7 @@ import * as THREE from 'three'
 import { loadCappedTexture } from '../../scene/lib/cappedTexture'
 import { UNIT_MODEL_HEIGHT } from '../../scene/sceneConstants'
 import { CARD_ASPECT } from './cardGeometry'
+import { ROUNDED_CARD_FACE } from './roundedCard'
 
 /**
  * A parked technology card's on-screen WIDTH (world units) before `stagingModelScale` is
@@ -103,9 +104,7 @@ export function CardMarker({
 
   return (
     <group position={position} rotation={[-Math.PI / 2, rotationY, 0]}>
-      <mesh material={material}>
-        <planeGeometry args={[width, height]} />
-      </mesh>
+      <mesh geometry={ROUNDED_CARD_FACE} material={material} scale={[width, height, 1]} />
     </group>
   )
 }

@@ -26,7 +26,6 @@ function render(el: React.ReactElement): void {
 
 const group = () => container.querySelector('group')
 const mesh = () => container.querySelector('mesh')
-const planeGeometry = () => container.querySelector('planegeometry')
 
 /** Parses the comma-joined attribute react-dom serializes an array-valued prop into. */
 function floats(attr: string | null): number[] {
@@ -89,7 +88,7 @@ describe('CardMarker — props', () => {
 
   it('sizes the plane at the PRINTED card aspect before any texture has loaded', () => {
     render(<CardMarker textureUrl={null} fallbackColor="#123456" />)
-    const [width, height] = floats(planeGeometry()!.getAttribute('args'))
+    const [width, height] = floats(mesh()!.getAttribute('scale'))
     expect(height / width).toBeCloseTo(CARD_ASPECT)
   })
 })
@@ -97,18 +96,18 @@ describe('CardMarker — props', () => {
 describe('CardMarker — `width` prop [Iteration 8, C.2 live-smoke fix]', () => {
   it('omitting `width` keeps the pre-existing behaviour — every buildModels.tsx call site is unaffected', () => {
     render(<CardMarker textureUrl={null} fallbackColor="#123456" />)
-    const [widthNoProp] = floats(planeGeometry()!.getAttribute('args'))
+    const [widthNoProp] = floats(mesh()!.getAttribute('scale'))
 
     act(() => root.unmount())
     render(<CardMarker textureUrl={null} fallbackColor="#123456" width={undefined} />)
-    const [widthExplicitUndefined] = floats(planeGeometry()!.getAttribute('args'))
+    const [widthExplicitUndefined] = floats(mesh()!.getAttribute('scale'))
 
     expect(widthExplicitUndefined).toBe(widthNoProp)
   })
 
   it('a supplied `width` overrides the plane width, and height stays proportional (aspect unchanged)', () => {
     render(<CardMarker textureUrl={null} fallbackColor="#123456" width={1.234} />)
-    const [width, height] = floats(planeGeometry()!.getAttribute('args'))
+    const [width, height] = floats(mesh()!.getAttribute('scale'))
     expect(width).toBeCloseTo(1.234)
     expect(height / width).toBeCloseTo(CARD_ASPECT)
   })
@@ -126,7 +125,7 @@ describe('CardMarker — `width` prop [Iteration 8, C.2 live-smoke fix]', () => 
       return tex
     })
     render(<CardMarker textureUrl="/assets/cards/combat/0.jpg" fallbackColor="#123456" width={2} />)
-    const [width, height] = floats(planeGeometry()!.getAttribute('args'))
+    const [width, height] = floats(mesh()!.getAttribute('scale'))
     expect(width).toBeCloseTo(2)
     expect(height / width).toBeCloseTo(CARD_ASPECT, 3)
     loadSpy.mockRestore()

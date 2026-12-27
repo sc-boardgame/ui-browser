@@ -7,12 +7,9 @@ name: release-please
 # mirrors it and the Gitea workflow under .gitea/workflows/ builds, publishes and deploys it.
 # Commits whose subject is not conventional (including "Merge pull request ...") are ignored.
 #
-# Required GitHub configuration:
-#   Secret  RELEASE_PLEASE_TOKEN  a fine-grained token with Contents, Pull requests and Issues
-#                                 read/write on this repository. The default GITHUB_TOKEN would
-#                                 work for the API calls, but a tag it creates does not trigger
-#                                 other workflows, so push-to-gitea.yml would never mirror the
-#                                 release, and CI would not run on the release PR.
+# Runs on the default GITHUB_TOKEN. What that token creates starts no other workflow, so the last
+# step starts them itself: CI on the release PR, and the mirror and packages workflows on the tag.
+# It needs "Allow GitHub Actions to create and approve pull requests" (Settings -> Actions).
 
 on:
   push:
@@ -30,25 +27,34 @@ permissions:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: write
     # Gitea Actions also executes .github/workflows/; releases are cut on GitHub only.
     if: ${{ github.server_url == 'https://github.com' }}
     steps:
-      - name: Check the release token is configured
-        id: token
-        env:
-          RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-        run: |
-          if [ -z "${RELEASE_PLEASE_TOKEN}" ]; then
-            echo "::warning::RELEASE_PLEASE_TOKEN is not set, so no release PR is maintained. See the header of this workflow."
-            echo "OK=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "OK=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
-        if: steps.token.outputs.OK == 'true'
+        id: release
         with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           target-branch: main
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      - name: Start the workflows for the release PR and the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRS: ${{ steps.release.outputs.prs }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          for branch in $(jq -r '.[].headBranchName' <<<"${PRS:-[]}"); do
+            gh workflow run ci.yml --ref "$branch"
+          done
+          if [ -n "$TAG" ]; then
+            for workflow in push-to-gitea.yml; do
+              gh workflow run "$workflow" --ref "$TAG"
+            done
+          fi
