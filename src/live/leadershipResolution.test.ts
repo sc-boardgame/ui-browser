@@ -141,13 +141,15 @@ describe('arcturusOptions', () => {
     } as unknown as WirePlayerView
     const planets = [
       { id: 'z', printedName: 'Zeta', availability: 'BROOD_WAR_ONLY' },
+      { id: 'dylar_iv', printedName: 'Dylar IV', availability: 'BOTH' },
       { id: 'b', printedName: 'Base', availability: 'BASE_ONLY' },
       { id: 'a', printedName: 'Alpha', availability: 'BOTH' },
     ] as never
     expect(arcturusOptions(view, planets)).toEqual({
       planets: [
-        { id: 'a', name: 'Alpha' },
-        { id: 'z', name: 'Zeta' },
+        { id: 'a', uiId: 'a', name: 'Alpha' },
+        { id: 'dylar_iv', uiId: 'dylariv', name: 'Dylar IV' },
+        { id: 'z', uiId: 'z', name: 'Zeta' },
       ],
       seats: ['p1', 'p2'],
       firstPlayer: 'p2',

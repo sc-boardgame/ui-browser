@@ -2,8 +2,9 @@
  * leadershipResolution — composing the extra choices two Brood War Leadership cards ask for, so
  * they are made on the board rather than typed into the console.
  *
- * Pure: imports `sc-console/core` types only.
+ * Pure: `sc-console/core` types and the planet id table only.
  */
+import { PLANET_ID_MAPPING } from './projection/planetIdMap'
 import type {
   ChooseLeadershipCard,
   ChooseRegroupingResourceTokens,
@@ -197,10 +198,12 @@ export function regroupingTokensCommand(
 export interface PlanetOption {
   /** The wire `PlanetDefId`. */
   id: string
+  /** Its key in `Catalog.planetsMeta`. */
+  uiId: string
   name: string
 }
 
-/** What Emperor Arcturus I's editor offers: the reachable planets and the seats. */
+/** What Emperor Arcturus I's planet screen offers: the reachable planets and the seats. */
 export interface ArcturusOptions {
   /** Catalog planets that exist under this ruleset (`CatalogAvailabilityQuery.reachable`), by name. */
   planets: PlanetOption[]
@@ -220,7 +223,11 @@ export function arcturusOptions(
   return {
     planets: (planets ?? [])
       .filter((p) => available(p.availability))
-      .map((p) => ({ id: p.id, name: p.printedName }))
+      .map((p) => ({
+        id: p.id,
+        uiId: PLANET_ID_MAPPING.toUi(p.id) ?? p.id,
+        name: p.printedName,
+      }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     seats: [...(view.state.flow.turnOrder ?? [])],
     firstPlayer: view.state.flow.firstPlayer ?? null,

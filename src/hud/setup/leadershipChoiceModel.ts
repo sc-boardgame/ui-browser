@@ -34,8 +34,7 @@ export interface LeadershipChoiceCardModel extends LeadershipCardModel {
 /** The hints, spelled once so the component and its tests read the SAME strings (the
  *  `setupTurn.ts` `WAITING_FOR_OTHER_PLAYER` convention). */
 export const HINT_TOKEN_SPLIT = 'Split its resource tokens between minerals and gas, then confirm.'
-export const HINT_OPTIONAL_POWERS =
-  'Its powers are optional. Set them above, or confirm without them.'
+export const HINT_OPTIONAL_POWERS = 'Next, pick your starting planets and the first player.'
 export const HINT_CHOOSE_TARGET = 'Choose its target above, then confirm.'
 export const HINT_NOT_OFFERED = 'Not offered by the server right now.'
 
@@ -89,29 +88,31 @@ export function seatsStillChoosing(roster: LeadershipChoiceInfo): number {
   return roster.roster.filter((seat) => !seat.committed).length
 }
 
-// ── The in-card editors' drafts (`LeadershipResolutionEditor.tsx`) ───────────────────────────
+// ── The drafts of the cards that carry a choice ──────────────────────────────────────────────
 
-/** Emperor Arcturus I's editor, as the player is filling it in. `''` = a planet slot not picked. */
+/** Emperor Arcturus I's choices, as the player is making them: up to two planets, in pick order,
+ *  and the seat that gets the first-player token (`null` leaves it where it is). */
 export interface ArcturusEditorState {
-  pickPlanets: boolean
-  planets: [string, string]
+  planets: readonly string[]
   newFirstPlayer: string | null
 }
 
-export const EMPTY_ARCTURUS: ArcturusEditorState = {
-  pickPlanets: false,
-  planets: ['', ''],
-  newFirstPlayer: null,
+export const EMPTY_ARCTURUS: ArcturusEditorState = { planets: [], newFirstPlayer: null }
+
+/** Picks `id`, or puts it back if it is picked. A third pick replaces the older of the two. */
+export function toggleStartingPlanet(planets: readonly string[], id: string): string[] {
+  return planets.includes(id) ? planets.filter((p) => p !== id) : [...planets, id].slice(-2)
 }
 
-/** The draft the editor describes, or `null` while it is incomplete (planet pick on, but not two
- *  different planets) — Commit stays disabled until then. Declining both powers is a valid draft. */
+/** The draft the choices describe, or `null` with one planet picked: it takes two, or none to
+ *  draw them at random. */
 export function arcturusDraftOf(state: ArcturusEditorState): LeadershipResolutionDraft | null {
-  if (!state.pickPlanets)
-    return { kind: 'arcturus', planets: null, newFirstPlayer: state.newFirstPlayer }
-  const [a, b] = state.planets
-  if (a === '' || b === '' || a === b) return null
-  return { kind: 'arcturus', planets: [a, b], newFirstPlayer: state.newFirstPlayer }
+  if (state.planets.length === 1) return null
+  return {
+    kind: 'arcturus',
+    planets: state.planets.length === 0 ? null : [...state.planets],
+    newFirstPlayer: state.newFirstPlayer,
+  }
 }
 
 /**

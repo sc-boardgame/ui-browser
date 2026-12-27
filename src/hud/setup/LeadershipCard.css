@@ -99,19 +99,6 @@
   font: 600 var(--fs-15) / 1.25 var(--font-display);
 }
 
-.lead-card__composer-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--tap);
-}
-
-.lead-card__composer-check input {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--act);
-}
-
 .lead-card__composer select {
   min-width: 0;
   max-width: 100%;
@@ -122,10 +109,6 @@
   font: inherit;
   color: var(--text);
   background: var(--plate-2);
-}
-
-.lead-card__composer-note {
-  color: var(--warn);
 }
 
 /* On a phone the caption stands beside the card: below it, it would sit under the fold. */

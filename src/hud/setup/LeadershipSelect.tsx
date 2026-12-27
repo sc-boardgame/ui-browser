@@ -33,7 +33,8 @@ import {
   seatsStillChoosing,
   type ArcturusEditorState,
 } from './leadershipChoiceModel'
-import { ArcturusEditor, TargetEditor, TokenSplitEditor } from './LeadershipResolutionEditor'
+import { TargetEditor, TokenSplitEditor } from './LeadershipResolutionEditor'
+import { StartingPlanetSelect } from './StartingPlanetSelect'
 import { SEAT_CARD_WIDTH, leadershipChoiceCardWidthPx } from './leadershipCardSizes'
 import { LeadershipCard } from './LeadershipCard'
 import { PickerBar } from './PickerBar'
@@ -59,7 +60,7 @@ export interface LeadershipSelectProps {
   catalog: Catalog
   roster: LeadershipChoiceInfo
   choosableKeys: ReadonlySet<string>
-  /** What Emperor Arcturus I's editor offers (planets, seats). */
+  /** What Emperor Arcturus I's planet screen offers (planets, seats). */
   arcturusOptions: ArcturusOptions
   /** Per card key, the targets the server offers for a card whose commit picks one. */
   offeredChoices?: ReadonlyMap<string, readonly OfferedResolutionChoice[]>
@@ -88,6 +89,8 @@ export function LeadershipSelect({
    *  share starts at MAX, clamped to the card's total: all mineral, like the Regrouping row. */
   const [tokenMineral, setTokenMineral] = useState(Number.MAX_SAFE_INTEGER)
   const [arcturus, setArcturus] = useState<ArcturusEditorState>(EMPTY_ARCTURUS)
+  /** Emperor Arcturus I is chosen in two steps: the card, then its planets and first player. */
+  const [pickingPlanets, setPickingPlanets] = useState(false)
   const [target, setTarget] = useState<string | null>(null)
   const point = (key: string) => {
     setReading(null)
@@ -136,9 +139,6 @@ export function LeadershipSelect({
     if (targets !== undefined) {
       return <TargetEditor choices={targets} value={pickedTarget} onChange={setTarget} />
     }
-    if (card.extraChoice === 'optional') {
-      return <ArcturusEditor options={arcturusOptions} value={arcturus} onChange={setArcturus} />
-    }
     return undefined
   }
 
@@ -186,6 +186,29 @@ export function LeadershipSelect({
   const where = stage === 'I' ? 'Setup' : 'Regrouping'
   const eyebrow = faction ? `${where} · ${faction.leaderName} · ${raceLabel(faction.race)}` : where
   const accent = faction?.accent ?? 'var(--panel-accent)'
+
+  const commit = () => {
+    if (selected === null || draft === null) return
+    const card = { faction: selected.faction, stage: selected.stage, index: selected.index }
+    if (onCommit(card, draft)) setSubmitting(true)
+  }
+
+  if (pickingPlanets && choosing && selected?.extraChoice === 'optional') {
+    return (
+      <StartingPlanetSelect
+        eyebrow={eyebrow}
+        catalog={catalog}
+        options={arcturusOptions}
+        value={arcturus}
+        onChange={setArcturus}
+        ready={draft !== null}
+        submitting={submitting}
+        onBack={() => setPickingPlanets(false)}
+        onConfirm={commit}
+      />
+    )
+  }
+  const planetsNext = selected?.extraChoice === 'optional'
 
   /** A seat's committed card, as the viewer may see it: mine face-up, anyone else's face-down in
    *  THEIR faction's own back for this stage (`Catalog.leadershipCardBacks`); a seat still
@@ -263,18 +286,10 @@ export function LeadershipSelect({
           <button
             type="button"
             className="faction-picker__action"
-            disabled={selected === null || draft === null || submitting}
-            onClick={() => {
-              if (selected === null || draft === null) return
-              const card = {
-                faction: selected.faction,
-                stage: selected.stage,
-                index: selected.index,
-              }
-              if (onCommit(card, draft)) setSubmitting(true)
-            }}
+            disabled={selected === null || (draft === null && !planetsNext) || submitting}
+            onClick={planetsNext ? () => setPickingPlanets(true) : commit}
           >
-            {submitting ? 'Confirming…' : 'Confirm'}
+            {planetsNext ? 'Next' : submitting ? 'Confirming…' : 'Confirm'}
           </button>
         )}
       </PickerBar>

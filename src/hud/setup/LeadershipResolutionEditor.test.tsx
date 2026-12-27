@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
  * The resolution editors on the Leadership picker, driven through the real `<FactionPicker>`:
- * Storage Facilities' mandatory token split and Emperor Arcturus I's optional powers are composed
- * for the selected card and committed straight to the session — nothing is left for the console.
- * The editor lives in the actions row beside Commit, never inside the card row: that row is sized
+ * Storage Facilities' mandatory token split is composed for the selected card, Emperor Arcturus I's
+ * planets and first player on a screen of their own, and both are committed straight to the session — nothing is left for the console.
+ * The token editor lives in the actions row beside Commit, never inside the card row: that row is sized
  * to the viewport and clips, which hid the token split on a phone (ui-browser #133).
  */
 import { act } from 'react'
@@ -128,6 +128,7 @@ const BARE_DOMINION = cmd({
 const PLANETS = [
   { id: 'char', printedName: 'Char', availability: 'BOTH' },
   { id: 'aiur', printedName: 'Aiur', availability: 'BOTH' },
+  { id: 'vyctor_v', printedName: 'Vyctor V', availability: 'BOTH' },
   { id: 'braxis', printedName: 'Braxis', availability: 'BASE_ONLY' },
 ]
 
@@ -218,19 +219,12 @@ describe('the editor is always on screen (ui-browser #133)', () => {
   // anything under a card's face sat below the fold — the reporter could not change the split and
   // committed the default all-mineral one. jsdom has no layout, so the contract is structural: the
   // editor renders in the non-scrolling actions row beside Commit, never inside the card row.
-  for (const [name, key] of [
-    ['Storage Facilities', 'RAYNOR|I|1'],
-    ['Emperor Arcturus I', 'RAYNOR|I|0'],
-  ] as const) {
-    it(`${name}: the editor sits beside Commit, outside the clipped card row`, () => {
-      click(leadCard(key))
-      const editor = composer()
-      expect(editor.closest('.leadership-select__cards')).toBeNull()
-      expect(editor.closest('.leadership-select__actions')).toBe(
-        commit().closest('.leadership-select__actions'),
-      )
-    })
-  }
+  it('Storage Facilities: the editor sits beside Commit, outside the clipped card row', () => {
+    click(leadCard('RAYNOR|I|1'))
+    const editor = composer()
+    expect(editor.closest('.leadership-select__cards')).toBeNull()
+    expect(editor.closest('.leadership-select__composer')).not.toBeNull()
+  })
 
   it('no editor shows before a card is selected, and a card without a choice opens none', () => {
     expect(document.querySelector('.lead-card__composer')).toBeNull()
@@ -239,40 +233,69 @@ describe('the editor is always on screen (ui-browser #133)', () => {
   })
 })
 
-describe('Emperor Arcturus I — the optional powers', () => {
-  it('committing untouched sends the offered bare command, declining both powers', async () => {
+describe('Emperor Arcturus I: its own screen for planets and first player', () => {
+  const planets = () => [...document.querySelectorAll<HTMLElement>('.planet-select__planet')]
+  const planet = (name: string) => planets().find((p) => p.textContent === name)!
+  const seats = () => [...document.querySelectorAll<HTMLElement>('.planet-select__seat')]
+  const openPlanets = () => {
     click(leadCard('RAYNOR|I|0'))
-    expect(composer()).not.toBeNull()
-    await act(async () => commit().click())
-    expect(submit).toHaveBeenCalledWith(BARE_ARCTURUS)
+    expect(commit().textContent).toBe('Next')
+    click(commit())
+  }
+
+  it('the card alone is never committed: its button leads to the planets', () => {
+    openPlanets()
+    expect(submit).not.toHaveBeenCalled()
+    expect(document.querySelector('.leadership-select__cards')).toBeNull()
+    // Only this ruleset's planets, with their token art.
+    expect(planets().map((p) => p.textContent)).toEqual(['Aiur', 'Char', 'Vyctor V'])
+    expect(planet('Vyctor V').querySelector('img')!.getAttribute('src')).toBe(
+      '/assets/planets/vyctorv.jpg',
+    )
   })
 
-  it('offers only the planets of this ruleset, and needs two different ones once the pick is on', async () => {
-    click(leadCard('RAYNOR|I|0'))
-    const editor = composer()!
-    click(editor.querySelector<HTMLInputElement>('input[type="checkbox"]')!)
+  it('sends the two picked planets and the new first player', async () => {
+    openPlanets()
+    click(planet('Vyctor V'))
     expect(commit().disabled).toBe(true)
-
-    const planet1 = editor.querySelector<HTMLSelectElement>('[aria-label="Starting planet 1"]')!
-    const planet2 = editor.querySelector<HTMLSelectElement>('[aria-label="Starting planet 2"]')!
-    expect([...planet1.options].map((o) => o.textContent)).toEqual(['Planet 1…', 'Aiur', 'Char'])
-    choose(planet1, 'aiur')
-    choose(planet2, 'aiur')
-    expect(commit().disabled).toBe(true)
-    expect(editor.textContent).toContain('Pick two different planets.')
-    choose(planet2, 'char')
-    choose(editor.querySelector<HTMLSelectElement>('[aria-label="First player"]')!, 'p2')
-    expect(commit().disabled).toBe(false)
-
+    click(planet('Char'))
+    expect(planet('Char').getAttribute('aria-pressed')).toBe('true')
+    expect(seats().map((s) => s.getAttribute('aria-pressed'))).toEqual(['true', 'false'])
+    click(seats()[1]!)
+    expect(commit().textContent).toBe('Confirm')
     await act(async () => commit().click())
     expect(submit.mock.calls[0]![0]).toEqual({
       ...BARE_ARCTURUS,
       resolution: {
         '@kind': 'SelectsStartingPlanetsAndReassignsFirstPlayer',
-        chosenPlanets: ['aiur', 'char'],
+        chosenPlanets: ['vyctor_v', 'char'],
         newFirstPlayer: 'p2',
       },
     })
+  })
+
+  it('with nothing picked it says so and declines both powers', async () => {
+    openPlanets()
+    expect(commit().textContent).toBe('Draw at random')
+    await act(async () => commit().click())
+    expect(submit).toHaveBeenCalledWith(BARE_ARCTURUS)
+  })
+
+  it('giving the token to whoever holds it changes nothing', async () => {
+    openPlanets()
+    click(seats()[1]!)
+    click(seats()[0]!)
+    await act(async () => commit().click())
+    expect(submit).toHaveBeenCalledWith(BARE_ARCTURUS)
+  })
+
+  it('Back returns to the cards and keeps the picks', () => {
+    openPlanets()
+    click(planet('Char'))
+    click(document.querySelector<HTMLElement>('.planet-select__back')!)
+    expect(leadCard('RAYNOR|I|0').classList.contains('lead-card--selected')).toBe(true)
+    click(commit())
+    expect(planet('Char').getAttribute('aria-pressed')).toBe('true')
   })
 })
 

@@ -1364,7 +1364,7 @@ export function useHeldUnitsDropHighlight(uiPlanetId: string, areaIndex: number)
 
 const NO_ARCTURUS_OPTIONS: ArcturusOptions = { planets: [], seats: [], firstPlayer: null }
 
-/** What Emperor Arcturus I's in-card editor offers (`leadershipResolution.ts`'s `arcturusOptions`):
+/** What Emperor Arcturus I's planet screen offers (`leadershipResolution.ts`'s `arcturusOptions`):
  *  the reachable planets from the session catalog, and the seats. Empty in mock mode. */
 export function useArcturusOptions(): ArcturusOptions {
   const live = useIsLiveMode()

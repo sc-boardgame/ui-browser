@@ -394,6 +394,18 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
     value: /pan-x pan-y/,
     note: 'Setup picker — the Stage I choice row: three faces side by side, scrolls both ways on a phone',
   },
+  {
+    file: 'hud/setup/StartingPlanetSelect.css',
+    selector: '.planet-select__grid',
+    value: /pan-y/,
+    note: 'Setup picker: the planets Emperor Arcturus I chooses from',
+  },
+  {
+    file: 'hud/setup/StartingPlanetSelect.css',
+    selector: '.planet-select__first',
+    value: /pan-x/,
+    note: 'Setup picker: the seats that can get the first-player token',
+  },
 ]
 
 type Axis = 'x' | 'y'

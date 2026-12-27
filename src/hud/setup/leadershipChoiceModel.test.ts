@@ -11,6 +11,7 @@ import {
   commitDraftFor,
   leadershipChoiceCards,
   seatsStillChoosing,
+  toggleStartingPlanet,
 } from './leadershipChoiceModel'
 
 function card(
@@ -168,32 +169,23 @@ describe("the in-card editors' drafts", () => {
     expect(commitDraftFor(card(1, 'Terran Dominion'), 0, EMPTY_ARCTURUS)).toBeUndefined()
   })
 
-  it('Emperor Arcturus I: declining both powers is a draft; a planet pick needs two different planets', () => {
+  it('Emperor Arcturus I: no planet picked draws at random, one is incomplete, two are sent', () => {
     expect(arcturusDraftOf(EMPTY_ARCTURUS)).toEqual({
       kind: 'arcturus',
       planets: null,
       newFirstPlayer: null,
     })
-    expect(
-      arcturusDraftOf({ pickPlanets: true, planets: ['Aiur', ''], newFirstPlayer: null }),
-    ).toBeNull()
-    expect(
-      arcturusDraftOf({ pickPlanets: true, planets: ['Aiur', 'Aiur'], newFirstPlayer: null }),
-    ).toBeNull()
-    expect(
-      arcturusDraftOf({ pickPlanets: true, planets: ['Aiur', 'Char'], newFirstPlayer: 'p2' }),
-    ).toEqual({
+    expect(arcturusDraftOf({ planets: ['Aiur'], newFirstPlayer: 'p2' })).toBeNull()
+    expect(arcturusDraftOf({ planets: ['Aiur', 'Char'], newFirstPlayer: 'p2' })).toEqual({
       kind: 'arcturus',
       planets: ['Aiur', 'Char'],
       newFirstPlayer: 'p2',
     })
-    // An unticked planet pick ignores whatever the selects still hold.
-    expect(
-      arcturusDraftOf({ pickPlanets: false, planets: ['Aiur', ''], newFirstPlayer: 'p2' }),
-    ).toEqual({
-      kind: 'arcturus',
-      planets: null,
-      newFirstPlayer: 'p2',
-    })
+  })
+
+  it('picking a planet again puts it back, and a third pick replaces the older one', () => {
+    expect(toggleStartingPlanet([], 'a')).toEqual(['a'])
+    expect(toggleStartingPlanet(['a', 'b'], 'a')).toEqual(['b'])
+    expect(toggleStartingPlanet(['a', 'b'], 'c')).toEqual(['b', 'c'])
   })
 })
