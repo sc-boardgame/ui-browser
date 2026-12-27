@@ -309,6 +309,7 @@ Image tags: branch builds get `<short-sha>`; tag builds get `<tag>-<short-sha>` 
 
 | Kind | Name | Value |
 |---|---|---|
+| Runner env | `HARBOR_HOST` | host of the Harbor registry, from `runner.envs` in the runner config |
 | Secret | `HARBOR_USERNAME` | robot account, e.g. `robot$sc-boardgame+ci` |
 | Secret | `HARBOR_PASSWORD` | robot secret (needs push on `sc-boardgame/ui-browser` **and** `…/ui-browser-cache`) |
 | Secret | `HARBOR_CA` | PEM of the CA signing the Harbor route cert, so kaniko verifies TLS |

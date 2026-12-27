@@ -17,7 +17,7 @@ helm test ui-browser -n sc-manager
 
 | Key | Default | Notes |
 |---|---|---|
-| `image.registry` | `registry.example.com` | set empty to use a bare repository name |
+| `image.registry` | empty | the deploy job sets it in `ops-values.yaml`; empty uses a bare repository name |
 | `image.repository` | `sc-boardgame/ui-browser` | required |
 | `image.tag` | `""` | falls back to `.Chart.AppVersion`; CI writes this into `ops-values.yaml` |
 | `image.digest` | `""` | `sha256:…` — wins over `tag` |

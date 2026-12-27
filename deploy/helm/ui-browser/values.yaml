@@ -4,7 +4,7 @@
 # Everything cluster-specific is a value, so the same chart renders on vanilla Kubernetes with
 # route.enabled=false / ingress.enabled=true.
 #
-# The CI deploy job rewrites ONLY `image.tag`, and it writes it to ops-values.yaml — never here.
+# The CI deploy job writes `image.registry` and `image.tag`, and only to ops-values.yaml — never here.
 # ─────────────────────────────────────────────────────────────────────────────────────────────
 
 nameOverride: ""
@@ -16,7 +16,7 @@ fullnameOverride: ""
 replicaCount: 1
 
 image:
-  registry: registry.example.com
+  registry: ""
   repository: sc-boardgame/ui-browser
   # Empty = fall back to .Chart.AppVersion. ops-values.yaml (bumped by the Gitea deploy job)
   # sets the real tag; `digest` wins over `tag` when both are set.
