@@ -76,6 +76,8 @@ function makeFakeSession(): GameSession {
     getView: () => Promise.resolve({ seq: ++seq, view: makeView('player1') }),
     getLegalCommands: () => Promise.resolve([]),
     postCommand: () => Promise.resolve([]),
+    getChat: () => Promise.resolve([]),
+    postChat: () => Promise.reject(new Error('not needed')),
     withSeatToken: () => client,
   }
   return new GameSession({
