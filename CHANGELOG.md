@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.1](https://github.com/sc-boardgame/ui-browser/compare/v0.16.0...v0.16.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* keep messages off the board and behind the console, and tidy the build staging ([#170](https://github.com/sc-boardgame/ui-browser/issues/170)) ([eab8edb](https://github.com/sc-boardgame/ui-browser/commit/eab8edb39864df9251f6eaf53d71645726cb66a4))
+
 ## [0.16.0](https://github.com/sc-boardgame/ui-browser/compare/v0.15.1...v0.16.0) (2026-12-26)
 
 
