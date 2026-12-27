@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/sc-boardgame/ui-browser/compare/v0.17.0...v0.17.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* pick Mengsk's starting planets on their own screen ([#175](https://github.com/sc-boardgame/ui-browser/issues/175)) ([e095495](https://github.com/sc-boardgame/ui-browser/commit/e095495b1d9ea1bd1b54b1a749258e87eb27a609))
+
 ## [0.17.0](https://github.com/sc-boardgame/ui-browser/compare/v0.16.1...v0.17.0) (2026-12-27)
 
 
