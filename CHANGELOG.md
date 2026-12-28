@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/sc-boardgame/ui-browser/compare/v0.20.0...v0.21.0) (2026-12-28)
+
+
+### Features
+
+* forfeit the game from the menu ([#22](https://github.com/sc-boardgame/ui-browser/issues/22)) ([3a6ba1a](https://github.com/sc-boardgame/ui-browser/commit/3a6ba1a6e22425d17cb8ebd8ff180cbf9d4a70ac))
+
 ## [0.20.0](https://github.com/sc-boardgame/ui-browser/compare/v0.19.1...v0.20.0) (2026-12-28)
 
 
