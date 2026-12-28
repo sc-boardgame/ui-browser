@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.25.0](https://github.com/sc-boardgame/ui-browser/compare/v0.24.0...v0.25.0) (2026-12-28)
+
+
+### Features
+
+* add an undo button ([#50](https://github.com/sc-boardgame/ui-browser/issues/50)) ([e4d2754](https://github.com/sc-boardgame/ui-browser/commit/e4d2754983acf6cc43b1904edbefb6c5d2182590))
+* say in battle why a cloaked unit could not withdraw ([#53](https://github.com/sc-boardgame/ui-browser/issues/53)) ([4adad53](https://github.com/sc-boardgame/ui-browser/commit/4adad5393da42d2fd92f90985c7997c38dc4c134))
+
+
+### Bug Fixes
+
+* show a card played from the deck in battle, and let it go back ([#51](https://github.com/sc-boardgame/ui-browser/issues/51)) ([ec7c872](https://github.com/sc-boardgame/ui-browser/commit/ec7c87270ca180df82b473b4b53e8135ef9ae999))
+
 ## [0.24.0](https://github.com/sc-boardgame/ui-browser/compare/v0.23.0...v0.24.0) (2026-12-28)
 
 
