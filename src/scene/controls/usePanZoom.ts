@@ -11,6 +11,7 @@ import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { useCameraControl } from '../camera/cameraControlContext'
 import { useUiStore } from '../../state/uiStore'
 import { usePlacementStore } from '../../state/placementStore'
+import { rotationFactor, zoomFactor } from '../../state/settings'
 import { azimuthDelta } from '../lib/orbit'
 import { beginPointerSession } from '../dnd/pointerSession'
 // `scene -> live` is an established edge (`SetupPlacementLayer.tsx` already imports from the
@@ -38,7 +39,7 @@ export function usePanZoom() {
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       if (handleSetupPlacementWheel(e.deltaY)) return
-      ctrl.zoomAt(e.clientX, e.clientY, e.deltaY)
+      ctrl.zoomAt(e.clientX, e.clientY, e.deltaY * zoomFactor())
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
@@ -69,7 +70,7 @@ export function usePanZoom() {
         traveled += Math.abs(dx) + Math.abs(dy)
         lastX = ev.clientX
         lastY = ev.clientY
-        if (dx !== 0) ctrl.rotateBy(azimuthDelta(dx, ROTATE_DRAG_SENSITIVITY))
+        if (dx !== 0) ctrl.rotateBy(azimuthDelta(dx, ROTATE_DRAG_SENSITIVITY * rotationFactor()))
       }
       const up = () => {
         // Double-right-click on (near-)empty travel resets the view — a rotated map is easy to

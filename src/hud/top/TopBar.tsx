@@ -13,10 +13,10 @@ import { useGameStore } from '../../state/gameStore'
 import { useConsoleStore } from '../../console/consoleStore'
 import { managerUrl } from '../../platform/runtimeConfig'
 import { useReplayMode } from '../../state/replayMode'
-import { useMotionPref } from '../../state/motionPref'
 import type { Phase } from '../../engine/types'
 import { ClockMenuEntry } from '../clock/ClockMenuEntry'
 import { ForfeitEntry } from './ForfeitEntry'
+import { SettingsMenu } from './SettingsMenu'
 import { UndoButton } from './UndoButton'
 import { useClockLine } from '../clock/useClockLine'
 import { VersionBadge } from '../common/VersionBadge'
@@ -86,6 +86,7 @@ export function TopBar() {
   const round = useGameStore((s) => s.round)
   const buildOpen = useBuildStore((s) => s.open)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   /**
    * [maintainer] *"On mobile the console stretches over the entire width of the screen - the
    * menu icon should NOT be visible here."*
@@ -115,9 +116,7 @@ export function TopBar() {
 
   const specialRules = useGameStore((s) => s.specialRules)
   const lastRound = useGameStore((s) => s.scenario?.rounds)
-  const animations = useMotionPref((s) => s.on)
   const replay = useReplayMode((s) => s.on)
-  const setAnimations = useMotionPref((s) => s.setOn)
 
   const specialLabel = phase === 'SETUP' ? 'Setup' : phase === 'GAME_OVER' ? 'Game Over' : null
 
@@ -191,13 +190,21 @@ export function TopBar() {
           className="hud-topbar__menu-button"
           aria-label="Menu"
           aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((open) => !open)}
+          onClick={() => {
+            setMenuOpen(!menuOpen)
+            setSettingsOpen(false)
+          }}
         >
           <span />
           <span />
           <span />
         </button>
-        {menuOpen && (
+        {menuOpen && settingsOpen && (
+          <div className="hud-topbar__menu-popover hud-topbar__menu-popover--settings">
+            <SettingsMenu onBack={() => setSettingsOpen(false)} />
+          </div>
+        )}
+        {menuOpen && !settingsOpen && (
           <div className="hud-topbar__menu-popover" role="menu">
             <ClockMenuEntry />
             <div className="hud-topbar__menu-entries" role="group">
@@ -221,12 +228,11 @@ export function TopBar() {
               )}
               <button
                 type="button"
-                role="menuitemcheckbox"
-                aria-checked={animations}
+                role="menuitem"
                 className="hud-topbar__menu-popover-item hud-topbar__menu-popover-item--switch"
-                onClick={() => setAnimations(!animations)}
+                onClick={() => setSettingsOpen(true)}
               >
-                Animations <b>{animations ? 'On' : 'Off'}</b>
+                Settings <span aria-hidden="true">›</span>
               </button>
               {!replay && <ForfeitEntry onPick={() => setMenuOpen(false)} />}
             </div>

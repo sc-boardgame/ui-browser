@@ -10,6 +10,7 @@ import { useThree } from '@react-three/fiber'
 import { useCameraControl } from '../camera/cameraControlContext'
 import { useUiStore } from '../../state/uiStore'
 import { usePlacementStore } from '../../state/placementStore'
+import { rotationFactor, zoomFactor } from '../../state/settings'
 import { azimuthDelta } from '../lib/orbit'
 import {
   pinchScale,
@@ -107,7 +108,7 @@ export function useTouchGestures(): void {
 
       if (Math.abs(scale - 1) > PINCH_SCALE_NOISE_FLOOR) {
         const centroid = pinchCentroid(pair)
-        ctrl.zoomAt(centroid.x, centroid.y, pinchScaleToWheelDelta(scale))
+        ctrl.zoomAt(centroid.x, centroid.y, pinchScaleToWheelDelta(scale) * zoomFactor())
       }
       if (Math.abs(angleDelta) > PINCH_ANGLE_NOISE_FLOOR) {
         // Tangential arc length one finger travels for this angle change, at the pair's CURRENT
@@ -116,7 +117,7 @@ export function useTouchGestures(): void {
         // that ONE conversion instead of a second, independently-tuned rotate-sensitivity knob.
         const radius = Math.hypot(pair[1].x - pair[0].x, pair[1].y - pair[0].y) / 2
         const dxEquivalent = angleDelta * radius
-        ctrl.rotateBy(azimuthDelta(dxEquivalent, ROTATE_DRAG_SENSITIVITY))
+        ctrl.rotateBy(azimuthDelta(dxEquivalent, ROTATE_DRAG_SENSITIVITY * rotationFactor()))
       }
 
       baseline = pair

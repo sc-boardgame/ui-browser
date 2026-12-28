@@ -8,7 +8,6 @@ import { TopBar } from './TopBar'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useReplayMode } from '../../state/replayMode'
-import { useMotionPref } from '../../state/motionPref'
 import { useGameStore } from '../../state/gameStore'
 import { DEFAULT_MANAGER_URL, RUNTIME_CONFIG_GLOBAL } from '../../platform/runtimeConfig'
 
@@ -194,7 +193,7 @@ describe('<TopBar> — the menu items', () => {
   it('is a role="menu" popover of role="menuitem" buttons, in order', () => {
     openMenu()
     const items = menuItems()
-    expect(items.map((i) => i.textContent)).toEqual(['Open Manager', 'Open Console'])
+    expect(items.map((i) => i.textContent)).toEqual(['Open Manager', 'Open Console', 'Settings ›'])
   })
 
   it('carries no Debug section any more — no heading, no note, no combat-view item', () => {
@@ -365,20 +364,6 @@ describe('<TopBar> event deck stage badge (ui-browser#139)', () => {
   })
 })
 
-describe('<TopBar> — the animations switch', () => {
-  it('turns them off and on again, and keeps the menu open', () => {
-    act(() => useMotionPref.setState({ on: true }))
-    openMenu()
-    const item = () => document.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!
-    expect(item().getAttribute('aria-checked')).toBe('true')
-    act(() => item().click())
-    expect(useMotionPref.getState().on).toBe(false)
-    expect(item().textContent).toContain('Off')
-    act(() => item().click())
-    expect(useMotionPref.getState().on).toBe(true)
-  })
-})
-
 describe('in a replay', () => {
   afterEach(() => useReplayMode.setState({ on: false }))
 
@@ -386,6 +371,6 @@ describe('in a replay', () => {
     act(() => useReplayMode.setState({ on: true }))
     act(() => menuButton().click())
     const items = [...document.querySelectorAll('.hud-topbar__menu-popover-item')]
-    expect(items.map((i) => i.textContent)).toEqual(['Open Manager', 'Animations On'])
+    expect(items.map((i) => i.textContent)).toEqual(['Open Manager', 'Settings ›'])
   })
 })
