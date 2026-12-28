@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.22.0](https://github.com/sc-boardgame/ui-browser/compare/v0.21.0...v0.22.0) (2026-12-28)
+
+
+### Features
+
+* dismiss messages with a click or tap ([#25](https://github.com/sc-boardgame/ui-browser/issues/25)) ([fbaa72d](https://github.com/sc-boardgame/ui-browser/commit/fbaa72db091d233cf78f40ea61cc91e040bb1abc))
+* look through every player's discard pile and see their draw pile count ([#33](https://github.com/sc-boardgame/ui-browser/issues/33)) ([a70f6cd](https://github.com/sc-boardgame/ui-browser/commit/a70f6cd2a788a311b773fdc88a187ebf3a7565f8))
+* scroll the map when a dragged unit is held at its edge ([#29](https://github.com/sc-boardgame/ui-browser/issues/29)) ([61ca7ed](https://github.com/sc-boardgame/ui-browser/commit/61ca7ed55986de597dd6b52f30f2a5f7208bfc86))
+
+
+### Bug Fixes
+
+* count workers on resources in the player card's worker total ([#27](https://github.com/sc-boardgame/ui-browser/issues/27)) ([37532d9](https://github.com/sc-boardgame/ui-browser/commit/37532d901b15d4ad259c0d11d319fa5318a28610))
+* **deps:** show the new turn's timer even if the clocks are held up ([#31](https://github.com/sc-boardgame/ui-browser/issues/31)) ([f5aecc1](https://github.com/sc-boardgame/ui-browser/commit/f5aecc1fed11f1d11f4449503499e51ddaa60e2b))
+* keep the menu on the screen on phones ([#28](https://github.com/sc-boardgame/ui-browser/issues/28)) ([06600a7](https://github.com/sc-boardgame/ui-browser/commit/06600a7c9572c911c313eb14bbe1c450fb61c0b6))
+* run the turn timer line down to its end before it resets ([#30](https://github.com/sc-boardgame/ui-browser/issues/30)) ([3ffe36b](https://github.com/sc-boardgame/ui-browser/commit/3ffe36b64d0dbc92323e65cf0c13be573666c3aa))
+* say why a special order can't be carried out without an R&D module ([#24](https://github.com/sc-boardgame/ui-browser/issues/24)) ([60a726e](https://github.com/sc-boardgame/ui-browser/commit/60a726ea3ff011f0aa8ae92eca269450936302e7))
+* show updated pictures at once instead of cached old ones ([#32](https://github.com/sc-boardgame/ui-browser/issues/32)) ([8296e19](https://github.com/sc-boardgame/ui-browser/commit/8296e19b51d9f5dd3b363244c20988815fe13905))
+
 ## [0.21.0](https://github.com/sc-boardgame/ui-browser/compare/v0.20.0...v0.21.0) (2026-12-28)
 
 
