@@ -28,6 +28,8 @@ const SILENT: ReadonlySet<string> = new Set([
   'ResearchStarted',
   'PlanningTurnsDropped',
   'RegroupingDecisionsDropped',
+  'UndoPointSet',
+  'UndoPointsCleared',
 ])
 
 const ORDER_NAME: Record<string, string> = {

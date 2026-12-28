@@ -66,7 +66,7 @@ beforeEach(async () => {
 afterEach(() => {
   act(() => root.unmount())
   setLiveSession(null)
-  useConsoleStore.setState({ activeSeat: null, mapLive: true })
+  useConsoleStore.setState({ activeSeat: null, mapLive: true, eventTail: [] })
   useLiveStore.getState().clear()
   useLiveToastStore.setState({ toasts: [] })
   resetSubmitGuard()
@@ -129,6 +129,23 @@ describe('the start-of-battle ability step', () => {
     expect(submit).toHaveBeenCalledTimes(1)
     expect(asks).toBe(true)
     expect(useLiveToastStore.getState().toasts).toEqual([])
+  })
+
+  it('goes one move further back when undo led to it', async () => {
+    useLiveStore.getState().setProjection({ player: 'p1' } as never, {} as never)
+    const undone = { seq: 5, event: { '@kind': 'MoveUndone', player: 'p1' }, seat: 'p1' }
+    useConsoleStore.setState({ eventTail: [undone] as never })
+    await offer([PASS])
+    expect(submit.mock.calls).toEqual([[{ '@type': 'Undo', player: 'p1' }]])
+  })
+
+  it('passes again when there is nothing further back', async () => {
+    useLiveStore.getState().setProjection({ player: 'p1' } as never, {} as never)
+    const undone = { seq: 5, event: { '@kind': 'MoveUndone', player: 'p1' }, seat: 'p1' }
+    useConsoleStore.setState({ eventTail: [undone] as never })
+    submit.mockImplementation(async (c) => (c['@type'] === 'Undo' ? rejected : accepted))
+    await offer([PASS])
+    expect(submit).toHaveBeenLastCalledWith(PASS)
   })
 
   it('does nothing outside live play', async () => {

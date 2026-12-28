@@ -9,6 +9,7 @@ import type { LoggedEvent } from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
 import type { CombatBattleSide } from '../state/combatTypes'
 import { isLiveMode } from './liveMode'
+import { withoutUndoneMoves } from './undoneMoves'
 
 /** The wire's `CombatCardSlot` (`../ui-console/src/core/model/enums.ts:9`) — which of a side's two
  *  card slots an event concerns. Declared locally rather than imported for the same package-boundary
@@ -104,7 +105,7 @@ export function currentBattleCardPlacements(
   events: readonly LoggedEvent[],
 ): ReadonlyMap<string, boolean> {
   if (events.length === 0) return NO_PLACEMENTS
-  const ordered = [...events].sort((a, b) => a.seq - b.seq)
+  const ordered = withoutUndoneMoves([...events].sort((a, b) => a.seq - b.seq))
 
   let windowStart = -1
   for (let i = ordered.length - 1; i >= 0; i--) {
