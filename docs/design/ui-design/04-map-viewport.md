@@ -43,6 +43,11 @@ unchanged (they raycast through the LIVE camera, no screen-axis assumption); pla
 map tokens rotate WITH the board, which is intended — see `cameraController.ts`'s header for the
 full "fixed-angle contract" as it stands after this change.
 
+**Edge scrolling**: while a piece that lies on the map is dragged (`useDragToken.ts`), holding it
+near an edge of the map moves the board that way, faster the closer it gets
+(`scene/lib/edgeScroll.ts`). Where the player cards, the phase strip or the hand cover the edge, the
+map ends at them. A piece picked up inside the band moves nothing until it goes closer to the edge.
+
 **Focus easing**: setting `uiStore.focusTarget = { x, z }` drives a camera pan-to-point.
 `CameraRig` consumes it in a `useEffect`, calls `ctrl.focusOn(point)`, and clears the store field
 immediately (so re-triggering on the same point re-fires). `focusOn` first adjusts the raw point
