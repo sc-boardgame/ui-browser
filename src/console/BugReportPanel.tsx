@@ -18,6 +18,7 @@ import {
   type BugReportConfigResult,
   type BugReportFormResult,
 } from './bugReport'
+import { seatFetch } from './seatFetch'
 import './BugReportPanel.css'
 
 export function BugReportPanel({
@@ -76,7 +77,7 @@ export function BugReportPanel({
         screen: currentScreen,
       }
       const body = buildBugReportBody(text, client, buildEventLogLines(eventTail, fmtCtx))
-      const outcome = await submitBugReport(baseUrl, body)
+      const outcome = await submitBugReport(baseUrl, body, seatFetch(activeSeat))
       const applied = applySubmitResult(text, outcome)
       setText(applied.text)
       setLastResult(applied)
@@ -130,11 +131,7 @@ export function BugReportPanel({
 
       {lastResult?.phase === 'success' && (
         <div className="bugreport-panel__notice bugreport-panel__notice--success">
-          Report filed:{' '}
-          <a href={lastResult.successUrl} target="_blank" rel="noreferrer">
-            {lastResult.successUrl}
-          </a>{' '}
-          (#{lastResult.successNumber})
+          Thank you! Your report is filed as #{lastResult.successNumber}.
         </div>
       )}
       {lastResult?.phase === 'error' && (
