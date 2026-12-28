@@ -1,6 +1,6 @@
 /**
- * Per-area marker anchors + per-area drop targets for one planet. Units live in exactly one area
- * (see UnitGroupTokens) — there is no general on-planet anchor anymore.
+ * Per-area drop targets for one planet, drawn only while the area is highlighted. Units live in
+ * exactly one area (see UnitGroupTokens) — there is no general on-planet anchor anymore.
  *
  * The registered drop-target `worldAnchor`, however, must be in WORLD space, so it applies the
  * same rotationY + world offset here.
@@ -9,16 +9,11 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { PlanetId } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
-import {
-  TOKEN_Y,
-  AREA_ANCHOR_RADIUS,
-  DROP_HIGHLIGHT_COLOR,
-  SNAP_ANCHOR_COLOR,
-} from '../sceneConstants'
+import { TOKEN_Y } from '../sceneConstants'
 import { useRegisterDropTarget } from '../dnd/registry'
 import type { DropTarget, DragPayload } from '../dnd/types'
 import type { AreaSnap } from './areas'
-import { BASE_MARKER_SIZE } from './tokens/baseMarkerGeometry'
+import { AreaHighlight } from './AreaHighlight'
 import { planetLocalToWorld, worldToPlanetLocal } from './areas'
 import {
   commitSetupUnitDrop,
@@ -66,11 +61,7 @@ import {
 } from '../../live/liveReact'
 import type { ThreeEvent } from '@react-three/fiber'
 
-/** A lit ring goes around a base or installation, which stands on the area's middle and hides it. */
-const RING_AROUND_BASE = [BASE_MARKER_SIZE * 0.74, BASE_MARKER_SIZE * 0.92] as const
-const RING = [AREA_ANCHOR_RADIUS * 0.62, AREA_ANCHOR_RADIUS] as const
-
-/** One area: a visual anchor ring + a registered drop target at that area's centroid. */
+/** One area: a registered drop target at its centroid, and its highlight while it is lit. */
 function AreaDropTarget({
   planetId,
   area,
@@ -91,8 +82,8 @@ function AreaDropTarget({
   // The unit-drag sibling: highlights every area the CURRENTLY DRAGGED unit (`drag.memberIndex`)
   // may legally enter, the moment it is picked up — not just the one area under the cursor.
   const unitHighlight = useUnitDropHighlight(planetId, area.index)
-  // The third sibling: every area that currently has a legal `PlaceBase` lights up the moment
-  // the Setup staging area's base token is picked up.
+  // The third sibling: every area that currently has a legal `PlaceBase`, lit for as long as the
+  // base is owed, because a tap on a lit area places it too.
   const setupBaseHighlight = useSetupBaseDropHighlight(planetId, area.index)
   // The Setup starting-forces unit-drag sibling — highlights while a DOM drag out of
   // `SetupStaging.tsx` is over a legal area for the dragged roster index. Mutually exclusive
@@ -138,14 +129,6 @@ function AreaDropTarget({
     defendedAreaHighlight ||
     heroHighlight ||
     eventCardHighlight
-
-  const covered = useGameStore((s) => {
-    const planet = s.planets.find((p) => p.id === planetId)
-    return [...(planet?.bases ?? []), ...(planet?.installations ?? [])].some(
-      (b) => (b.areaIndex ?? 0) === area.index,
-    )
-  })
-  const [inner, outer] = highlight && covered ? RING_AROUND_BASE : RING
 
   const target = useMemo<DropTarget>(() => {
     const anchor = planetLocalToWorld(area.local, { x: world.x, z: world.z }, rotationY)
@@ -253,9 +236,8 @@ function AreaDropTarget({
   useRegisterDropTarget(target)
 
   // Gated on `eventCardHighlight` — the SAME per-render snapshot of the one presence check
-  // driving the ring color above — rather than unconditional, so the pre-existing Setup
-  // click-to-focus interplay on this mesh is untouched whenever no event-card target is active.
-  // Read it there.
+  // driving the highlight above — rather than unconditional, so that a press on any other lit
+  // area still reaches the planet.
   const onAreaPointerDown = (e: ThreeEvent<PointerEvent>) => {
     // [#100] Same reason for a lit installation area: the tap below is the placement, so the planet's
     // own press-to-click gesture must not also arm off it.
@@ -264,7 +246,7 @@ function AreaDropTarget({
     }
   }
 
-  // Live-mode Setup: clicking an area anchor submits the matching PlaceBase (chooser offers
+  // Live-mode Setup: clicking a lit area submits the matching PlaceBase (chooser offers
   // Decline where legal). Attached only in live mode, so mock is untouched.
   //
   // `handleEventCardAreaClick` reads `legal` synchronously at call time, never off
@@ -300,20 +282,13 @@ function AreaDropTarget({
     }
   }
 
+  if (!highlight) return null
   return (
-    <mesh
-      position={[area.local.x, TOKEN_Y - 0.02, area.local.z]}
-      rotation={[-Math.PI / 2, 0, 0]}
+    <AreaHighlight
+      position={[area.local.x, TOKEN_Y - 0.005, area.local.z]}
       onPointerDown={live ? onAreaPointerDown : undefined}
       onClick={live ? onAreaClick : undefined}
-    >
-      <ringGeometry args={[inner, outer, 32]} />
-      <meshBasicMaterial
-        color={highlight ? DROP_HIGHLIGHT_COLOR : SNAP_ANCHOR_COLOR}
-        transparent
-        opacity={highlight ? 0.8 : 0.5}
-      />
-    </mesh>
+    />
   )
 }
 

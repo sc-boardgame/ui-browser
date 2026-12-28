@@ -5,7 +5,8 @@
 import { useState, useSyncExternalStore } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { PlanetId } from '../../engine/types'
-import { AREA_ANCHOR_RADIUS, DROP_HIGHLIGHT_COLOR, TOKEN_Y } from '../sceneConstants'
+import { TOKEN_Y } from '../sceneConstants'
+import { AreaHighlight } from './AreaHighlight'
 import type { AreaSnap } from './areas'
 import {
   cloakWithdrawalPickActive,
@@ -21,12 +22,6 @@ import { useLiveLegalSeq } from '../../live/liveReact'
  * uses, so the ray reaches this disc first and H-N1's `stopPropagation` has something to stop.
  */
 export const CLOAK_WITHDRAWAL_DESTINATION_Y = TOKEN_Y + 0.06
-
-/** Radius of the clickable decal — deliberately WIDER than `AREA_ANCHOR_RADIUS` (the anchor ring it
- *  covers), the same forgiving-target reason `RETREAT_DESTINATION_RADIUS` states. Expressed as a
- *  multiple of the ring's own radius, so it scales with the board like every other size in
- *  `scene/**`. */
-export const CLOAK_WITHDRAWAL_DESTINATION_RADIUS = AREA_ANCHOR_RADIUS * 1.7
 
 /** Is a cloak-withdrawal destination pick running? A `useSyncExternalStore` pair over
  *  `liveGestures`' module-scope flag, the same shape `useRetreatDestinationPick` uses one flow over.
@@ -70,26 +65,14 @@ function CloakWithdrawalDestinationItem({
   }
 
   return (
-    <mesh
+    <AreaHighlight
       position={[area.local.x, CLOAK_WITHDRAWAL_DESTINATION_Y, area.local.z]}
-      rotation={[-Math.PI / 2, 0, 0]}
+      fillOpacity={hovered ? 0.6 : 0.3}
       onPointerDown={onPointerDown}
       onClick={onClick}
       onPointerOver={() => setHovered(true)}
       onPointerOut={() => setHovered(false)}
-    >
-      <circleGeometry args={[CLOAK_WITHDRAWAL_DESTINATION_RADIUS, 40]} />
-      {/* The same `DROP_HIGHLIGHT_COLOR` every other legal-destination affordance on this board uses
-          (`AreaMarkers.tsx`'s four drop highlights, `RetreatDestinationMarkers.tsx`'s own decal) — a
-          withdrawal destination is one more "you may put something here", so it gets the palette's
-          existing colour rather than a new one. */}
-      <meshBasicMaterial
-        color={DROP_HIGHLIGHT_COLOR}
-        transparent
-        opacity={hovered ? 0.62 : 0.34}
-        depthWrite={false}
-      />
-    </mesh>
+    />
   )
 }
 
