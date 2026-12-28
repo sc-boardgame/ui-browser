@@ -248,7 +248,8 @@ function playBeat(
       if (!from) return
       if (piece.kind === 'order') {
         const orderKind = beat.orderKind ?? 'unknown'
-        effects.push({ kind: 'order', at: from, piece, orderKind, start: at, duration })
+        const special = beat.orderSpecial === true
+        effects.push({ kind: 'order', at: from, piece, orderKind, special, start: at, duration })
       } else {
         effects.push({ kind: 'loss', at: from, piece, color, start: at, duration })
         effects.push({

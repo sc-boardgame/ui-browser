@@ -26,6 +26,7 @@ export interface Beat {
   duration: number
   /** The face an order token turns up before it leaves. */
   orderKind?: PieceOrderKind
+  orderSpecial?: boolean
 }
 
 interface Timing {
@@ -62,7 +63,7 @@ interface RankedEvents {
   /** Where the log first names this wire id in an event of this sort. */
   idRank: (wireId: string, sort: RegExp) => number
   planetRank: (planetId: string, kinds: ReadonlySet<string>, owner: string | null) => number
-  revealed: Map<string, { rank: number; kind: PieceOrderKind; owner: string }>
+  revealed: Map<string, { rank: number; kind: PieceOrderKind; special: boolean; owner: string }>
 }
 
 function collectIds(value: unknown, out: Set<string>): void {
@@ -89,7 +90,7 @@ function rankEvents(events: readonly LoggedEvent[]): RankedEvents {
   named.forEach(({ tag, planet, event, owner }, rank) => {
     const kind = ORDER_KIND[String(event.type)]
     if (tag === 'OrderRevealed' && planet && kind && typeof owner === 'string')
-      revealed.set(planet, { rank, kind, owner })
+      revealed.set(planet, { rank, kind, special: event.special === true, owner })
   })
   const rankOf = (i: number): number => (i < 0 ? UNRANKED : i)
   return {
@@ -197,7 +198,9 @@ export function planBeats(
       at,
       duration: timing.duration,
       ...(leavingOrder
-        ? { orderKind: reveal?.owner === ownerId ? reveal.kind : change.piece.orderKind }
+        ? reveal?.owner === ownerId
+          ? { orderKind: reveal.kind, orderSpecial: reveal.special }
+          : { orderKind: change.piece.orderKind, orderSpecial: change.piece.orderSpecial }
         : {}),
     })
     at += timing.gap

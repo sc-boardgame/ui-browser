@@ -92,36 +92,28 @@ function useHexagonGeometry(): THREE.BufferGeometry {
   }, [obj])
 }
 
-type OrderTextures = Record<(typeof ORDER_MARKER_KINDS)[number], THREE.Texture>
-
 /**
- * The order faces of every leader in the game. All at once, because a stack that needed another
- * leader's later would vanish while they load. The scans are 2048² each and shared, never copied.
+ * The order faces of every leader in the game, by `orderMarkerArt` path. All at once, because a
+ * stack that needed another one later would vanish while it loads. They are shared, never copied.
  */
-function useOrderTextures(): ReadonlyMap<OrderMarkerLeader, OrderTextures> {
+function useOrderTextures(): ReadonlyMap<string, THREE.Texture> {
   const players = useGameStore((s) => s.players)
   const slugs = players.map((p) => orderMarkerLeaderSlug(p.heroArt))
   const leaderKey = [...new Set(slugs)].join(' ') || DEFAULT_ORDER_MARKER_LEADER
-  const leaders = useMemo(() => leaderKey.split(' ') as OrderMarkerLeader[], [leaderKey])
-  const urls = useMemo(
-    () => leaders.flatMap((leader) => ORDER_MARKER_KINDS.map((k) => orderMarkerArt(leader, k))),
-    [leaders],
-  )
+  const urls = useMemo(() => {
+    const leaders = leaderKey.split(' ') as OrderMarkerLeader[]
+    const faces = leaders.flatMap((leader) =>
+      ORDER_MARKER_KINDS.flatMap((kind) => [
+        orderMarkerArt(leader, kind),
+        orderMarkerArt(leader, kind, true),
+      ]),
+    )
+    return [...new Set(faces)]
+  }, [leaderKey])
   const textures = useLoader(THREE.TextureLoader, urls)
   return useMemo(
-    () =>
-      new Map(
-        leaders.map((leader, li) => [
-          leader,
-          Object.fromEntries(
-            ORDER_MARKER_KINDS.map((k, ki) => [
-              k,
-              prepareOrderTexture(textures[li * ORDER_MARKER_KINDS.length + ki]!),
-            ]),
-          ) as OrderTextures,
-        ]),
-      ),
-    [leaders, textures],
+    () => new Map(urls.map((url, i) => [url, prepareOrderTexture(textures[i]!)])),
+    [urls, textures],
   )
 }
 
@@ -161,7 +153,7 @@ export function OrderMarkerStack({
     return map
   }, [slots, players])
 
-  const texByLeaderKind = useOrderTextures()
+  const textures = useOrderTextures()
 
   const { uvTransform } = useWorldModel(modelUrl ?? worldModelUrl(directions))
   const placement = useMemo(
@@ -183,7 +175,8 @@ export function OrderMarkerStack({
           pendingReveal,
           i === topIndex ? topSignal : undefined,
         )
-        const kinds = texByLeaderKind.get(leader)
+        // A kind the view doesn't name yet comes from the pending reveal, and so does this.
+        const special = viewKind === 'unknown' ? pendingReveal?.special : slot.special
         return (
           <TokenMotion
             key={slot.id}
@@ -195,8 +188,8 @@ export function OrderMarkerStack({
               geo={geo}
               leader={leader}
               kind={kind}
-              revealedTex={kinds?.[kind]}
-              backTex={kinds?.unknown}
+              revealedTex={textures.get(orderMarkerArt(leader, kind, special))}
+              backTex={textures.get(orderMarkerArt(leader, 'unknown'))}
               scale={placement.scale}
               isTopClickable={isTopClickable}
               onClick={
@@ -359,12 +352,12 @@ export function OrderGhost({
   effect: Extract<Effect, { kind: 'order' }>
   progress: () => number | null
 }) {
-  const { at, piece, orderKind } = effect
+  const { at, piece, orderKind, special } = effect
   const geo = useHexagonGeometry()
   const leader = orderMarkerLeaderSlug(piece.heroArt)
-  const textures = useOrderTextures().get(leader)
-  const backTex = textures?.unknown
-  const faceTex = textures?.[orderKind]
+  const textures = useOrderTextures()
+  const backTex = textures.get(orderMarkerArt(leader, 'unknown'))
+  const faceTex = textures.get(orderMarkerArt(leader, orderKind, special))
   const poses = useMemo(
     () =>
       [piece.orderKind ?? 'unknown', orderKind].map((kind) =>

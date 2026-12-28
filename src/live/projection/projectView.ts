@@ -20,6 +20,7 @@ import type {
   Faction,
   Frame,
   ModuleType,
+  OrderId as WireOrderId,
   OrderType as WireOrderType,
   Planet as WirePlanet,
   Player as WirePlayer,
@@ -208,6 +209,7 @@ const ORDER_TYPE_TO_KIND: Record<WireOrderType, RevealedKind> = {
 }
 
 type RevealedKind = Exclude<OrderSlot['kind'], undefined>
+type RevealedOrder = { kind: RevealedKind; special: boolean }
 
 /** The single planet whose TOP order token belongs to `owner`, or `undefined` when `owner` has no
  *  top token or more than one (ambiguous — the engine deliberately won't tell us which of an
@@ -225,24 +227,27 @@ function uniqueTopTokenPlanet(wire: WirePlayerView, owner: string): string | und
 }
 
 /**
- * `(engine planet id, top-slot index) → revealed UI kind`, for every order the flow stack
+ * `(engine planet id, top-slot index) → revealed order`, for every order the flow stack
  * currently names as revealed. Revealing is a public act (Execution phase, `EXEC-BG-*`) — every
- * viewer sees a revealed order's type — so this is gathered from the full (non-redacted) frame
- * stack.
+ * viewer sees a revealed order's type and whether it is special — so this is gathered from the
+ * full (non-redacted) frame stack.
  * - `BuildFrame` / `MobilizeFrame` / `ResearchFrame` each carry their `planet` directly — the
  *   executing order's slot is the top of that planet's stack, always correct, no
  *   `OrderId`→planet guess.
  * - `ExecutionFrame.revealed` (an order revealed but not yet executing — the pre-Execute window)
  *   carries no planet.
  */
-function revealedSlotKinds(wire: WirePlayerView): Map<string, Map<number, RevealedKind>> {
-  const byPlanet = new Map<string, Map<number, RevealedKind>>()
+function revealedSlotOrders(wire: WirePlayerView): Map<string, Map<number, RevealedOrder>> {
+  const byPlanet = new Map<string, Map<number, RevealedOrder>>()
   const stacksByPlanet = new Map(wire.orderStacks.map((e) => [e.key, e.value]))
-  const markTop = (planet: string, type: WireOrderType): void => {
+  const markTop = (planet: string, order: WireOrderId): void => {
     const stack = stacksByPlanet.get(planet)
     if (!stack || stack.length === 0) return
-    const bySlot = byPlanet.get(planet) ?? new Map<number, RevealedKind>()
-    bySlot.set(stack.length - 1, ORDER_TYPE_TO_KIND[type])
+    const bySlot = byPlanet.get(planet) ?? new Map<number, RevealedOrder>()
+    bySlot.set(stack.length - 1, {
+      kind: ORDER_TYPE_TO_KIND[order.type],
+      special: order.special,
+    })
     byPlanet.set(planet, bySlot)
   }
 
@@ -254,7 +259,7 @@ function revealedSlotKinds(wire: WirePlayerView): Map<string, Map<number, Reveal
       frame['@kind'] === 'MobilizeFrame' ||
       frame['@kind'] === 'ResearchFrame'
     ) {
-      markTop(frame.planet, frame.order.type)
+      markTop(frame.planet, frame.order)
       executing = true
     }
   }
@@ -262,7 +267,7 @@ function revealedSlotKinds(wire: WirePlayerView): Map<string, Map<number, Reveal
     for (const frame of stack) {
       if (frame['@kind'] !== 'ExecutionFrame' || frame.revealed === null) continue
       const planet = uniqueTopTokenPlanet(wire, frame.revealed.owner)
-      if (planet !== undefined) markTop(planet, frame.revealed.type)
+      if (planet !== undefined) markTop(planet, frame.revealed)
     }
   }
   return byPlanet
@@ -440,7 +445,7 @@ export function projectView(
   const playersById = new Map(state.players.map((e) => [e.value.id, e.value]))
   const planetsById = new Map(state.planets.map((e) => [e.value.id, e.value]))
   const orderStacksByPlanet = new Map(wire.orderStacks.map((e) => [e.key, e.value]))
-  const revealedByPlanet = revealedSlotKinds(wire)
+  const revealedByPlanet = revealedSlotOrders(wire)
 
   // ── planets, orders, units, bases ────────────────────────────────────────────
   const unitsByGroup = new Map<string, UnitId[]>()
@@ -512,7 +517,7 @@ export function projectView(
     const orderSlots = orders.map((o, i) => ({
       id: `order-${uiId}-${i}`,
       ownerId: playerId(o.owner),
-      kind: revealedSlots?.get(i) ?? ('unknown' as const),
+      ...(revealedSlots?.get(i) ?? { kind: 'unknown' as const }),
     }))
 
     // Unit groups: group this planet's units by (areaIndex, owner, unit TYPE) so each distinct

@@ -102,6 +102,8 @@ export interface PendingOrderReveal {
   /** `ExecutionFrame.revealed.type`, as a UI kind. This — not the event — is what actually gets
    *  rendered; the event only ever confirms WHICH planet it belongs to. */
   kind: RevealedOrderKind
+  /** `ExecutionFrame.revealed.special`. */
+  special: boolean
 }
 
 /**
@@ -120,7 +122,7 @@ export function pendingRevealFromView(wire: WirePlayerView | undefined): Pending
     if (!revealed) continue
     const kind = WIRE_ORDER_TYPE_TO_KIND[revealed.type]
     if (!kind) continue // unrecognized order type — degrade
-    return { ownerId: revealed.owner, kind }
+    return { ownerId: revealed.owner, kind, special: revealed.special }
   }
   return null
 }

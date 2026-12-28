@@ -19,7 +19,7 @@ export type Effect = EffectTime &
     /** Stands in for a piece that is gone, until `start`, and then breaks it up. */
     | { kind: 'loss'; at: Spot; piece: Piece; color: string }
     /** An order token that turns its face up and leaves the board. */
-    | { kind: 'order'; at: Spot; piece: Piece; orderKind: PieceOrderKind }
+    | { kind: 'order'; at: Spot; piece: Piece; orderKind: PieceOrderKind; special: boolean }
   )
 
 export type NewEffect = Effect extends infer E ? (E extends Effect ? Omit<E, 'id'> : never) : never

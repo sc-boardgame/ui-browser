@@ -69,6 +69,14 @@ describe('the order menu', () => {
     expect(item('Special Build order, 1 left')!.disabled).toBe(false)
   })
 
+  it('shows the golden token on a special order only', () => {
+    open({ candidates: [order('BUILD'), order('BUILD', true)] })
+    const art = (label: string) =>
+      item(label)!.querySelector<HTMLElement>('[style*="background-image"]')!.style.backgroundImage
+    expect(art('Build order')).toContain('/build.jpg')
+    expect(art('Special Build order')).toContain('/buildgold.jpg')
+  })
+
   it('keeps a used-up special order, greyed out, but hides one that is not allowed yet', () => {
     unused({ BUILD: 2, MOBILIZE: 2, RESEARCH: 2 }, { BUILD: 1, MOBILIZE: 0, RESEARCH: 1 })
     open({ candidates: [order('BUILD'), order('MOBILIZE'), order('RESEARCH')] })

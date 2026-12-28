@@ -54,9 +54,15 @@ export function orderMarkerLeaderSlug(heroArt: string | undefined): OrderMarkerL
 /** `(leaderSlug, kind)` -> the public asset path `scripts/prep-assets.mjs` copies it to.
  *  'unknown' resolves to that SAME leader's `ORDER_MARKER_BACK_SOURCE_KIND` file (own art, own
  *  colors) — `OrderSlots.tsx` renders it with a different rotation so the generic back cap
- *  shows, not the type icon (see `orderMarkerRotationZ`). */
-export function orderMarkerArt(leader: OrderMarkerLeader, kind: OrderMarkerKind): string {
-  const file = kind === 'unknown' ? ORDER_MARKER_BACK_SOURCE_KIND : kind
+ *  shows, not the type icon (see `orderMarkerRotationZ`). A special order has a golden icon, but
+ *  the same back as any other. */
+export function orderMarkerArt(
+  leader: OrderMarkerLeader,
+  kind: OrderMarkerKind,
+  special = false,
+): string {
+  const face = special ? `${kind}gold` : kind
+  const file = kind === 'unknown' ? ORDER_MARKER_BACK_SOURCE_KIND : face
   return `/assets/markers/orders/${leader}/${file}.jpg`
 }
 

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_ORDER_MARKER_LEADER,
@@ -48,6 +49,17 @@ describe('orderMarkerArt — (leader, kind) -> public asset path', () => {
     expect(orderMarkerArt('aldaris', 'research')).toBe(
       '/assets/markers/orders/aldaris/research.jpg',
     )
+  })
+
+  it('has a golden token for every special order, and never gives one away face down', () => {
+    for (const leader of ORDER_MARKER_LEADERS) {
+      expect(orderMarkerArt(leader, 'unknown', true)).toBe(orderMarkerArt(leader, 'unknown'))
+      for (const kind of ['build', 'mobilize', 'research'] as const) {
+        const gold = orderMarkerArt(leader, kind, true)
+        expect(gold).toBe(`/assets/markers/orders/${leader}/${kind}gold.jpg`)
+        expect(existsSync(`public${gold}`), gold).toBe(true)
+      }
+    }
   })
 
   it("maps 'unknown' (face-down) to that SAME leader's OWN back-source file — regression fix #2: ownership must stay visible on a face-down order, so this is deliberately PER-LEADER again (not a shared file like specialorder.jpg), reusing OrderSlots.tsx's mesh-flip to show the generic half instead of the type icon", () => {

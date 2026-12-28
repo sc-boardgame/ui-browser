@@ -30,6 +30,8 @@ export interface Piece {
   hero?: boolean
   heroArt?: string
   orderKind?: PieceOrderKind
+  /** Whether a face-up order token is a special order's golden one. */
+  orderSpecial?: boolean
 }
 
 export const unitTokenId = (groupId: string, member: number): string => `${groupId}#${member}`
@@ -126,6 +128,7 @@ export function boardPieces(
         place: planetId,
         ownerId: slot.ownerId,
         orderKind: slot.kind ?? 'unknown',
+        orderSpecial: slot.special,
       })
     }
     for (const area of planet.areas) {

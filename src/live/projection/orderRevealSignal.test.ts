@@ -46,12 +46,12 @@ const executionIdleView = viewWithStack([
   { '@kind': 'ExecutionFrame', current: 'raynor', revealed: null, ...BASE_RULESET_EXECUTION },
 ])
 /** Execution, `owner` has revealed an order of `type` (planet unknowable from the view). */
-const revealOpenView = (owner: string, type: string): WirePlayerView =>
+const revealOpenView = (owner: string, type: string, special = false): WirePlayerView =>
   viewWithStack([
     {
       '@kind': 'ExecutionFrame',
       current: owner,
-      revealed: { owner, type, special: false, index: 0 },
+      revealed: { owner, type, special, index: 0 },
       ...BASE_RULESET_EXECUTION,
     },
   ])
@@ -213,7 +213,12 @@ describe('pendingRevealFromView', () => {
     expect(pendingRevealFromView(revealOpenView('raynor', 'RESEARCH'))).toEqual({
       ownerId: 'raynor',
       kind: 'research',
+      special: false,
     })
+  })
+
+  it('says whether the revealed order is special', () => {
+    expect(pendingRevealFromView(revealOpenView('raynor', 'BUILD', true))?.special).toBe(true)
   })
 
   it('stays open while a Build/Research sub-frame sits above the ExecutionFrame (execution in progress)', () => {
@@ -233,7 +238,11 @@ describe('pendingRevealFromView', () => {
         ...BASE_RULESET_EXECUTION,
       },
     ])
-    expect(pendingRevealFromView(executing)).toEqual({ ownerId: 'raynor', kind: 'build' })
+    expect(pendingRevealFromView(executing)).toEqual({
+      ownerId: 'raynor',
+      kind: 'build',
+      special: false,
+    })
   })
 
   it('degrades to null on a missing/garbled view rather than throwing', () => {
@@ -256,7 +265,7 @@ describe('pendingRevealFromView', () => {
 
 describe('effectiveOrderKind', () => {
   const buildSignal: OrderRevealSignal = { seq: 3, ownerId: 'raynor', kind: 'build' }
-  const buildPending: PendingOrderReveal = { ownerId: 'raynor', kind: 'build' }
+  const buildPending: PendingOrderReveal = { ownerId: 'raynor', kind: 'build', special: false }
 
   it('trusts the view kind once it has resolved, ignoring any reveal signal', () => {
     expect(effectiveOrderKind('mobilize', 'raynor', buildPending, buildSignal)).toBe('mobilize')
@@ -277,14 +286,18 @@ describe('effectiveOrderKind', () => {
 
   it('REGRESSION: the event may only REFINE the view — a signal whose kind disagrees is rejected', () => {
     const stale: OrderRevealSignal = { seq: 1, ownerId: 'raynor', kind: 'build' }
-    const pendingResearch: PendingOrderReveal = { ownerId: 'raynor', kind: 'research' }
+    const pendingResearch: PendingOrderReveal = {
+      ownerId: 'raynor',
+      kind: 'research',
+      special: false,
+    }
     expect(effectiveOrderKind('unknown', 'raynor', pendingResearch, stale)).toBe('unknown')
   })
 
   it('never attributes a reveal to the wrong owner, from either side', () => {
     const otherSignal: OrderRevealSignal = { seq: 9, ownerId: 'kerrigan', kind: 'build' }
     expect(effectiveOrderKind('unknown', 'raynor', buildPending, otherSignal)).toBe('unknown')
-    const otherPending: PendingOrderReveal = { ownerId: 'kerrigan', kind: 'build' }
+    const otherPending: PendingOrderReveal = { ownerId: 'kerrigan', kind: 'build', special: false }
     expect(effectiveOrderKind('unknown', 'raynor', otherPending, buildSignal)).toBe('unknown')
   })
 
@@ -357,7 +370,7 @@ describe('the reported defect, end to end', () => {
       revealed(9, OWNER, 'RESEARCH', 'abaddon'),
       logged(10, { '@kind': 'ResearchStarted', owner: OWNER, planet: 'abaddon' }),
     ]
-    // Execute pushes a ResearchFrame, so `revealedSlotKinds` now resolves the kind itself —
+    // Execute pushes a ResearchFrame, so `revealedSlotOrders` now resolves the kind itself —
     // the SAME value the reveal window was already showing, from a different source.
     const executingView = viewWithStack([
       {
