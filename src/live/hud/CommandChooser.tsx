@@ -9,11 +9,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { labelCommand } from 'sc-console/core'
-import type { Command, PlaceOrder } from 'sc-console/core'
+import type { Command, PlaceOrder, PlayerView as WirePlayerView } from 'sc-console/core'
 import { useGameStore } from '../../state/gameStore'
 import { orderTokenFaceStyle, type OrderTokenKind } from '../../state/orderTokenArt'
 import { useChooserStore, type ChooserRequest } from './chooserStore'
 import { liveLabelCtx, submitChosen } from '../liveGestures'
+import { useLiveStore } from '../liveStore'
 import { tidyConsoleLine } from './eventLogText'
 import { useTapSafeActivation } from './tapActivation'
 import { namePlayers } from '../../state/playerNames'
@@ -97,11 +98,27 @@ function OrderToken({
   )
 }
 
-/** The order tokens you can put on one planet. A type you have used up stays, greyed out, so the
- *  others never move. */
+type UnusedOrders = WirePlayerView['unusedOrders']
+
+/** How many tokens of `type` are left. A server older than the counts sends none: then only a type
+ *  that isn't offered is known, to be used up. */
+function ordersLeft(unused: UnusedOrders, type: PlaceOrder['type'], offered: boolean) {
+  return unused?.find((e) => e.key === type)?.value ?? (offered ? undefined : 0)
+}
+
+const leftText = (count: number) => (count > 0 ? `${count} left` : 'None left')
+
+/** `name`, with the count a screen reader should say after it. */
+const withCount = (name: string, count: number | undefined) =>
+  count === undefined ? name : `${name}, ${leftText(count).toLowerCase()}`
+
+/** The order tokens you can put on one planet, with how many of each you have left. A type you have
+ *  used up stays, greyed out, so the others never move. */
 function OrderMenu({ orders, request }: { orders: PlaceOrder[]; request: ChooserRequest }) {
   const close = useChooserStore((s) => s.close)
   const heroArt = useGameStore((s) => s.players.find((p) => p.id === s.localPlayerId)?.heroArt)
+  const unused = useLiveStore((s) => s.wireView?.unusedOrders)
+  const unusedSpecial = useLiveStore((s) => s.wireView?.unusedSpecialOrders)
   const offered = (type: string, special: boolean) =>
     orders.find((o) => o.type === type && o.special === special)
   const defend = request.extraRows?.find((r) => r.order === 'defend')
@@ -111,24 +128,30 @@ function OrderMenu({ orders, request }: { orders: PlaceOrder[]; request: Chooser
         const normal = offered(type, false)
         const special = offered(type, true)
         if (type === 'STAR' && !normal && !special) return null
+        const left = ordersLeft(unused, type, Boolean(normal))
+        const specialLeft = unusedSpecial?.find((e) => e.key === type)?.value
         return (
           <div className="order-menu__order" key={type}>
             <ChooserRow
               className="live-chooser__row order-menu__pick"
               disabled={!normal}
-              aria-label={normal ? `${name} order` : `${name} order, none left`}
+              aria-label={withCount(`${name} order`, left)}
               onActivate={() => normal && submitChosen(normal)}
             >
               <OrderToken name={name} token={token} heroArt={heroArt} />
-              {!normal && <span className="order-menu__none">None left</span>}
+              {left !== undefined && <span className="order-menu__left">{leftText(left)}</span>}
             </ChooserRow>
-            {special && (
+            {(special || specialLeft === 0) && (
               <ChooserRow
                 className="live-chooser__row order-menu__special"
-                aria-label={`Special ${name} order`}
-                onActivate={() => submitChosen(special)}
+                disabled={!special}
+                aria-label={withCount(`Special ${name} order`, specialLeft)}
+                onActivate={() => special && submitChosen(special)}
               >
                 Special
+                {specialLeft !== undefined && (
+                  <span className="order-menu__left">{leftText(specialLeft)}</span>
+                )}
               </ChooserRow>
             )}
           </div>
@@ -138,13 +161,14 @@ function OrderMenu({ orders, request }: { orders: PlaceOrder[]; request: Chooser
         <div className="order-menu__order">
           <ChooserRow
             className="live-chooser__row order-menu__pick"
-            aria-label={namePlayers(tidyConsoleLine(defend.label))}
+            aria-label={withCount(namePlayers(tidyConsoleLine(defend.label)), 1)}
             onActivate={() => {
               close()
               defend.onPick()
             }}
           >
             <OrderToken name="Defend" token="defend" heroArt={heroArt} />
+            <span className="order-menu__left">{leftText(1)}</span>
           </ChooserRow>
           <span className="order-menu__note">Resolves right away</span>
         </div>

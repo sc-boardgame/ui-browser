@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { Command } from 'sc-console/core'
+import type { Command, PlayerView as WirePlayerView } from 'sc-console/core'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -14,6 +14,7 @@ vi.mock('../liveGestures', () => ({
 import { CommandChooser } from './CommandChooser'
 import { useChooserStore } from './chooserStore'
 import type { ChooserRequest } from './chooserStore'
+import { useLiveStore } from '../liveStore'
 
 const order = (type: string, special = false) =>
   ({ '@type': 'PlaceOrder', planet: 'char', type, special }) as unknown as Command
@@ -33,12 +34,19 @@ afterEach(() => {
   act(() => root.unmount())
   host.remove()
   useChooserStore.setState({ request: null })
+  useLiveStore.setState({ wireView: null })
 })
 
 function open(request: Partial<ChooserRequest>) {
   act(() =>
     useChooserStore.getState().open({ candidates: [], screenX: 100, screenY: 100, ...request }),
   )
+}
+type Counts = Record<string, number>
+const entries = (counts: Counts) => Object.entries(counts).map(([key, value]) => ({ key, value }))
+function unused(normal: Counts, special: Counts) {
+  const view = { unusedOrders: entries(normal), unusedSpecialOrders: entries(special) }
+  act(() => useLiveStore.setState({ wireView: view as unknown as WirePlayerView }))
 }
 const item = (label: string) =>
   host.querySelector<HTMLButtonElement>(`[role="menuitem"][aria-label="${label}"]`)
@@ -50,6 +58,31 @@ describe('the order menu', () => {
     expect(item('Build order')!.disabled).toBe(false)
     expect(item('Research order, none left')!.disabled).toBe(true)
     expect(item('Research order, none left')!.textContent).toContain('None left')
+  })
+
+  it('says how many orders of each type are left', () => {
+    unused({ BUILD: 2, MOBILIZE: 1, RESEARCH: 0 }, { BUILD: 1, MOBILIZE: 0, RESEARCH: 1 })
+    open({ candidates: [order('BUILD'), order('BUILD', true), order('MOBILIZE')] })
+    expect(item('Build order, 2 left')!.textContent).toContain('2 left')
+    expect(item('Mobilize order, 1 left')!.textContent).toContain('1 left')
+    expect(item('Research order, none left')!.disabled).toBe(true)
+    expect(item('Special Build order, 1 left')!.disabled).toBe(false)
+  })
+
+  it('keeps a used-up special order, greyed out, but hides one that is not allowed yet', () => {
+    unused({ BUILD: 2, MOBILIZE: 2, RESEARCH: 2 }, { BUILD: 1, MOBILIZE: 0, RESEARCH: 1 })
+    open({ candidates: [order('BUILD'), order('MOBILIZE'), order('RESEARCH')] })
+    const usedUp = item('Special Mobilize order, none left')!
+    expect(usedUp.disabled).toBe(true)
+    act(() => usedUp.click())
+    expect(submitChosen).not.toHaveBeenCalled()
+    expect(item('Special Build order, 1 left')).toBeNull()
+  })
+
+  it('shows no counts when the server does not send them', () => {
+    open({ candidates: [order('BUILD'), order('BUILD', true)] })
+    expect(item('Build order')!.textContent).toBe('Build')
+    expect(item('Special Build order')!.textContent).toBe('Special')
   })
 
   it('places the order that was pressed, normal or special', () => {
@@ -72,7 +105,7 @@ describe('the order menu', () => {
       candidates: [order('BUILD')],
       extraRows: [{ label: 'place a Defend order on Char', onPick, order: 'defend' }],
     })
-    act(() => item('Place a Defend order on Char')!.click())
+    act(() => item('Place a Defend order on Char, 1 left')!.click())
     expect(onPick).toHaveBeenCalledOnce()
     expect(useChooserStore.getState().request).toBeNull()
   })
