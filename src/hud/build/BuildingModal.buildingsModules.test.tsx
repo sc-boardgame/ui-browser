@@ -282,7 +282,7 @@ describe('Inventory page 2 — draggability is the structural "Highest level" lo
   })
 })
 
-describe('Inventory page 2 — the module cap readout, and why it never gates the drag (doc 12 §5.2)', () => {
+describe('Inventory page 2 — the module cap readout, and the tile greyed out at the cap', () => {
   it('renders no `<inPlay>/<total>` when the catalog carries no maximum for that module', () => {
     seed({})
     render()
@@ -302,13 +302,35 @@ describe('Inventory page 2 — the module cap readout, and why it never gates th
     expect(readout.textContent).toBe('1/3')
   })
 
-  it('a module AT its cap (inPlay === total) is still a real drag source — a readout is never a legality check', () => {
-    seed({ moduleComponentCounts: { 'terran:SUPPLY': 1 }, moduleCounts: { SUPPLY: 1 }, legal: [] })
+  it('greys out a module once every token is built, and leaves the others alone', () => {
+    seed({
+      moduleComponentCounts: { 'terran:SUPPLY': 2, 'terran:AIR_SUPPORT': 2 },
+      moduleCounts: { SUPPLY: 2, AIR_SUPPORT: 1 },
+    })
     render()
-    const tile = tileFor(modulesGrid(), 'Supply Module')
-    expect(tile.parentElement!.querySelector('.inventory-readout__inplay')!.textContent).toBe('1/1')
-    expect(tile.classList.contains('build-model-tile--locked')).toBe(false)
-    expect(pressAndCheckDragStarted(tile)).toBe(true)
+
+    const supply = tileFor(modulesGrid(), 'Supply Module')
+    expect(supply.classList.contains('build-model-tile--locked')).toBe(true)
+    expect(supply.querySelector('.build-model-tile__hint')!.textContent).toBe('All built')
+    expect(supply.getAttribute('title')).toBe('Supply Module — All built')
+    expect(supply.parentElement!.querySelector('.inventory-readout__inplay')!.textContent).toBe(
+      '2/2',
+    )
+    expect(supply.parentElement!.querySelector('.inventory-readout__cost')).toBeNull()
+    expect(pressAndCheckDragStarted(supply)).toBe(false)
+
+    const airSupport = tileFor(modulesGrid(), 'Air Support Module')
+    expect(airSupport.classList.contains('build-model-tile--locked')).toBe(false)
+    expect(airSupport.parentElement!.querySelector('.inventory-readout__cost')).not.toBeNull()
+    expect(pressAndCheckDragStarted(airSupport)).toBe(true)
+  })
+
+  it('greys nothing out when the catalog carries no maximum', () => {
+    seed({ moduleCounts: { SUPPLY: 5 } })
+    render()
+    expect(
+      tileFor(modulesGrid(), 'Supply Module').classList.contains('build-model-tile--locked'),
+    ).toBe(false)
   })
 })
 
