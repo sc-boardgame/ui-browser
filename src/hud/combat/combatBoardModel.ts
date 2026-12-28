@@ -1,5 +1,6 @@
 import { playerIdForSide, supportersBySide, viewerBattleSide } from '../../state/combatModel'
 import { isCardPlaced } from '../../live/combatCardPlacementLog'
+import { skirmishSideKey } from '../../live/skirmishRevealLog'
 import type { SkirmishReveal } from '../../live/skirmishRevealLog'
 import type { CombatPairDraftRow } from './combatPairDraftStore'
 import type { CombatBattleSide, CombatSide, CombatState } from './combatTypes'
@@ -23,6 +24,8 @@ export interface BoardHalf {
   /** Final values, known once the cards are revealed. */
   attack: number | null
   health: number | null
+  /** Lost a cloaked unit that had no area to withdraw to. */
+  noRoomToWithdraw: boolean
 }
 
 export interface BoardRow {
@@ -37,6 +40,8 @@ export interface BoardInput {
   drafts: readonly CombatPairDraftRow[]
   reveals: ReadonlyMap<number, SkirmishReveal>
   placements: ReadonlyMap<string, boolean>
+  /** Sides that lost a cloaked unit for want of room (`skirmishSideKey`). */
+  trappedCloaks: ReadonlySet<string>
   /** Battle over. Its last skirmish ends together with it, so no frame ever lists that one
    *  as resolved. */
   concluded?: boolean
@@ -49,6 +54,7 @@ export function boardRows({
   drafts,
   reveals,
   placements,
+  trappedCloaks,
   concluded = false,
   unitName,
 }: BoardInput): BoardRow[] {
@@ -88,6 +94,7 @@ export function boardRows({
           isCardPlaced(placements, row, battleSide, 'REINFORCEMENT'),
         attack: shown?.finalAttack ?? null,
         health: shown?.finalHealth ?? null,
+        noRoomToWithdraw: trappedCloaks.has(skirmishSideKey(row, battleSide)),
       }
     }
 

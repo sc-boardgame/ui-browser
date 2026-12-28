@@ -93,7 +93,7 @@ const button = (label: string) =>
 
 beforeEach(() => {
   release.mockClear()
-  useConsoleStore.setState({ mapLive: false })
+  useConsoleStore.setState({ mapLive: false, activeSeat: null, eventTail: [] })
   useLiveStore.setState({ legal: null })
   useCombatPairDraftStore.setState({ rows: [] })
   container = document.createElement('div')
@@ -213,6 +213,27 @@ describe('CombatBoard', () => {
     expect(button('Reveal skirmish 1')).toBeNull()
     act(() => button('Reveal skirmish 2')!.click())
     expect(useCombatStore.getState().resolvedRows).toContain(1)
+  })
+
+  // bug-reports#6
+  it('says under the lost unit that it had no room to withdraw', () => {
+    const log = [
+      { '@kind': 'OrderTokenPlacedInBattle' },
+      { '@kind': 'CloakWithdrawalImpossible', skirmishIndex: 0, side: 'DEFENDER' },
+    ]
+    useConsoleStore.setState({
+      mapLive: true,
+      activeSeat: 'p1',
+      eventTail: log.map((event, i) => ({ seq: i + 1, event, receivedAt: 0, seat: 'p1' })),
+    })
+    battle({ step: 'RESOLVE_SKIRMISHES', skirmishes: [PAIRED, PAIRED], resolvedRows: [0] })
+    mount()
+    const plates = [...container.querySelectorAll('.combat-board__plate')]
+    const half = (plate: number, side: string) =>
+      plates[plate]!.querySelector(`.combat-board__half--${side}`)!.textContent
+    expect(half(0, 'opponent')).toContain('No room to withdraw')
+    expect(half(0, 'viewer')).not.toContain('No room')
+    expect(half(1, 'opponent')).not.toContain('No room')
   })
 
   it('gives a spectator nothing to press', () => {

@@ -20,7 +20,10 @@ import {
 } from '../../live/liveGestures'
 import { useIsLiveMode, useLiveLegalSeq } from '../../live/liveReact'
 import { useLiveStore } from '../../live/liveStore'
-import { useCurrentBattleSkirmishReveals } from '../../live/skirmishRevealLog'
+import {
+  useCurrentBattleSkirmishReveals,
+  useCurrentBattleTrappedCloaks,
+} from '../../live/skirmishRevealLog'
 import { battleStepIndex, boardRows } from './combatBoardModel'
 import type { BoardRow } from './combatBoardModel'
 import { useCombatDrag } from './combatDragApi'
@@ -63,6 +66,7 @@ export function useCombatBoard(concluded: boolean) {
   const picked = useCombatDragStore((s) => s.picked)
   const reveals = useCurrentBattleSkirmishReveals()
   const placements = useCurrentBattleCardPlacements()
+  const trappedCloaks = useCurrentBattleTrappedCloaks()
   const { release } = useCombatDrag()
 
   const rows = useMemo(() => {
@@ -72,10 +76,11 @@ export function useCombatBoard(concluded: boolean) {
       drafts,
       reveals,
       placements,
+      trappedCloaks,
       concluded,
       unitName: (id) => unitDisplayName(id, names, catalogUnits),
     })
-  }, [state, drafts, reveals, placements, concluded, buildTracks, catalogUnits])
+  }, [state, drafts, reveals, placements, trappedCloaks, concluded, buildTracks, catalogUnits])
 
   // Before the pairing step there is nothing on it yet, and the ability cards need the room.
   if (rows.length === 0 || battleStepIndex(state.step) < 0) return null

@@ -137,26 +137,38 @@ export function parseSkirmishCardsRevealed(entry: LoggedEvent): SkirmishReveal |
 export function currentBattleSkirmishReveals(
   events: readonly LoggedEvent[],
 ): ReadonlyMap<number, SkirmishReveal> {
-  if (events.length === 0) return NO_REVEALS
-  const ordered = [...events].sort((a, b) => a.seq - b.seq)
-
-  let windowStart = -1
-  for (let i = ordered.length - 1; i >= 0; i--) {
-    if (ordered[i]?.event?.['@kind'] === BATTLE_OPEN_KIND) {
-      windowStart = i + 1
-      break
-    }
-  }
-  // Fail closed: no boundary, no attribution, no reveals.
-  if (windowStart < 0) return NO_REVEALS
-
   const result = new Map<number, SkirmishReveal>()
-  for (let i = windowStart; i < ordered.length; i++) {
-    const reveal = parseSkirmishCardsRevealed(ordered[i]!)
+  for (const entry of currentBattleEvents(events)) {
+    const reveal = parseSkirmishCardsRevealed(entry)
     if (reveal === null) continue // wrong kind, or malformed — degrade, never throw
     result.set(reveal.row, reveal) // ascending seq ⇒ last write wins (see header: Cancel replacement)
   }
   return result.size === 0 ? NO_REVEALS : result
+}
+
+/** The current battle's events, oldest first; none if its opening is no longer in the log. */
+function currentBattleEvents(events: readonly LoggedEvent[]): readonly LoggedEvent[] {
+  const ordered = [...events].sort((a, b) => a.seq - b.seq)
+
+  for (let i = ordered.length - 1; i >= 0; i--) {
+    if (ordered[i]?.event?.['@kind'] === BATTLE_OPEN_KIND) return ordered.slice(i + 1)
+  }
+  // Fail closed: no boundary, no attribution.
+  return []
+}
+
+/** One side of one skirmish, as a key for {@link currentBattleTrappedCloaks}. */
+export const skirmishSideKey = (row: number, side: string): string => `${row}:${side}`
+
+const NO_TRAPPED: ReadonlySet<string> = new Set()
+
+/** The skirmish sides of the current battle that lost a cloaked unit because no area had room for it. */
+export function currentBattleTrappedCloaks(events: readonly LoggedEvent[]): ReadonlySet<string> {
+  const trapped = currentBattleEvents(events)
+    .map((entry) => entry.event)
+    .filter((event) => event?.['@kind'] === 'CloakWithdrawalImpossible')
+    .map((event) => skirmishSideKey(Number(event.skirmishIndex), String(event.side)))
+  return trapped.length === 0 ? NO_TRAPPED : new Set(trapped)
 }
 
 /** The React seam: the current battle's reveals, or the empty map outside live mode. */
@@ -164,4 +176,10 @@ export function useCurrentBattleSkirmishReveals(): ReadonlyMap<number, SkirmishR
   const live = useConsoleStore((s) => isLiveMode({ activeSeat: s.activeSeat, mapLive: s.mapLive }))
   const events = useConsoleStore((s) => s.eventTail)
   return useMemo(() => (live ? currentBattleSkirmishReveals(events) : NO_REVEALS), [live, events])
+}
+
+export function useCurrentBattleTrappedCloaks(): ReadonlySet<string> {
+  const live = useConsoleStore((s) => isLiveMode({ activeSeat: s.activeSeat, mapLive: s.mapLive }))
+  const events = useConsoleStore((s) => s.eventTail)
+  return useMemo(() => (live ? currentBattleTrappedCloaks(events) : NO_TRAPPED), [live, events])
 }
