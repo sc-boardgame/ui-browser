@@ -91,6 +91,7 @@ export function CardEnlargedOverlay({
   onPointerEnter,
   onPointerLeave,
   onClick,
+  passThrough = false,
 }: {
   id: CardId
   anchor?: CardEnlargeAnchor
@@ -110,6 +111,8 @@ export function CardEnlargedOverlay({
    * tapping it again — `hud/combat/CombatCardPreview.tsx` is the first (issue #66).
    */
   onClick?: () => void
+  /** Lets the pointer reach what lies under the card, for a hover that must outlive being covered. */
+  passThrough?: boolean
 }) {
   const cardDef = useGameStore((s) => s.catalog.cards[id])
   const popLayer = usePopLayer()
@@ -130,7 +133,7 @@ export function CardEnlargedOverlay({
   return createPortal(
     <div
       className={`hud-card-enlarged${isPromptAnchor ? ' hud-card-enlarged--prompt' : ''}${isEventTrayAnchor ? ' hud-card-enlarged--event-tray' : ''}`}
-      style={style}
+      style={passThrough ? { ...style, pointerEvents: 'none' } : style}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
       onClick={onClick}

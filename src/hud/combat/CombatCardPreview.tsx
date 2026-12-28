@@ -18,13 +18,23 @@ const PREVIEW_SIDES: readonly CombatSide[] = ['opponent', 'viewer']
 
 function CombatCardPreviewSide({ side }: { side: CombatSide }) {
   const cardId = useCombatCardPreviewStore((s) => selectPreview(s, side))
+  const locked = useCombatCardPreviewStore((s) => s.locked[side] !== null)
   const dismiss = useCombatCardPreviewStore((s) => s.dismiss)
   if (!cardId) return null
   const rect = combatCardPreviewRect(side, window.innerWidth, window.innerHeight)
   // [Issue #66] *"clicking the prominent view of a card should close the prominent view again."*
   // `dismiss` rather than `toggleLocked(side, cardId)`: the latter falls back to `hovered`,
   // which on touch still holds this very card, so the display would not have gone anywhere.
-  return <CardEnlargedOverlay id={cardId} rect={rect} onClick={() => dismiss(side)} />
+  // The display can lie over the very card it shows. A hovered one therefore stays out of the
+  // pointer's way, or it would end its own hover and swallow the click that keeps it open.
+  return (
+    <CardEnlargedOverlay
+      id={cardId}
+      rect={rect}
+      onClick={() => dismiss(side)}
+      passThrough={!locked}
+    />
+  )
 }
 
 export function CombatCardPreview() {
