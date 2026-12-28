@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.1](https://github.com/sc-boardgame/ui-browser/compare/v0.19.0...v0.19.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* identify the seat in bug reports and send security headers ([#13](https://github.com/sc-boardgame/ui-browser/issues/13)) ([34c4172](https://github.com/sc-boardgame/ui-browser/commit/34c41726feab4d8c435b301979e7bbb6ac702869))
+
 ## [0.19.0](https://github.com/sc-boardgame/ui-browser/compare/v0.18.0...v0.19.0) (2026-12-27)
 
 
