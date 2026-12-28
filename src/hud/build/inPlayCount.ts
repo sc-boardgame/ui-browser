@@ -5,8 +5,8 @@
  * component (`InventoryReadout.tsx`).
  *
  * **This is a projection readout, never a legality check**: nothing here compares `inPlay` to
- * `total` to decide anything, and no caller may do so either — draggability stays a
- * presence-check over `legal`, entirely untouched by this module.
+ * `total` to decide anything. The one caller that does is the Inventory's module tile, greyed out
+ * when every token is built (`buildingsModulesRoster.inventoryModuleDraggability`).
  * - `total` absent from the catalog → render NOTHING, never a fabricated maximum.
  * - `inPlay`'s SOURCE MAP absent from `LocalPlayerState` entirely → ALSO render nothing, rather
  *   than a fabricated `0` that would visibly contradict other real data on screen (mock's map

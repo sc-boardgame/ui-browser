@@ -14,6 +14,7 @@ import type {
 } from '../../engine/types'
 import { MODULE_TYPES } from './moduleMarkerIcons'
 import type { ModuleType } from './moduleMarkerIcons'
+import type { InPlayTotal } from './inPlayCount'
 
 /**
  * One Buildings-page tile: "one tile per building type showing the NEXT purchasable level, cost
@@ -106,6 +107,16 @@ export function maxBuildingLevel(
  */
 export function inventoryBuildingDraggability(args: { maxed: boolean }): { draggable: boolean } {
   return { draggable: !args.maxed }
+}
+
+/**
+ * The same for a module: locked once every token of its type is built. Built modules never leave
+ * the Faction Sheet, so there is nothing left to stage. An unknown count locks nothing.
+ */
+export function inventoryModuleDraggability(count: InPlayTotal | undefined): {
+  draggable: boolean
+} {
+  return { draggable: count === undefined || count.inPlay < count.total }
 }
 
 const KNOWN_MODULE_TYPES: ReadonlySet<string> = new Set(MODULE_TYPES)

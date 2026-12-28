@@ -8,9 +8,8 @@
  *   the CSS already fights around, `BuildOverlay.css`).
  *
  * Mirrors `ModelTile`'s identical `locked`/`hint` pair exactly, for the SAME reason and the same
- * DOM/class vocabulary — the only consumer that ever sets it is the Buildings page's MAXED tile
- * (`BuildingModal.tsx`'s `PurchaseTile`, `maxed` prop): greyed, not a drag source, `hint`
- * reading `'Max Level'` instead of a printed catalog rule.
+ * DOM/class vocabulary — set by the Buildings page's tiles with nothing left to buy
+ * (`BuildingModal.tsx`'s `PurchaseTile`, `lockedHint` prop): greyed, not a drag source.
  */
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Race } from '../../engine/types'
@@ -60,7 +59,7 @@ export function ImageTile({
    */
   locked?: boolean
   /**
-   * The printed reason a locked tile is locked (`'Max Level'` for a maxed building). Ignored
+   * The printed reason a locked tile is locked (`'Highest level'`, `'All built'`). Ignored
    * when `locked` is false.
    */
   hint?: string
