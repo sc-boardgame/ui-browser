@@ -259,7 +259,7 @@ describe('EventNotices — rendering', () => {
     expect(document.querySelector('.live-event-notices')).toBeNull()
   })
 
-  it('is a polite live region, and never eats a click meant for the board', () => {
+  it('is a polite live region', () => {
     setTail(tail([1, 'Old']))
     mount()
     setTail(tail([1, 'Old'], [2, 'New']))
@@ -267,7 +267,63 @@ describe('EventNotices — rendering', () => {
     // `status`, not `alert`: narration of something that already happened must not interrupt a
     // screen-reader user mid-sentence, once per event.
     expect(notice.getAttribute('role')).toBe('status')
-    // The `pointer-events: none` half is CSS (jsdom applies no stylesheet), pinned as text.
-    expect(document.querySelector('.live-event-notices')).not.toBeNull()
+  })
+})
+
+describe('EventNotices: a click dismisses a message at once', () => {
+  const button = (i: number) =>
+    document.querySelectorAll('.live-event-notice')[i]!.querySelector('button')!
+  const click = (i: number) => act(() => button(i).click())
+
+  function announce(...kinds: string[]): void {
+    mount()
+    setTail(kinds.map((kind, i) => ({ seq: i + 1, event: { '@kind': kind } })))
+  }
+
+  it('removes the clicked message and leaves the others', () => {
+    announce('A', 'B', 'C')
+    click(1)
+    expect(shown()).toEqual(['C', 'A'])
+    click(0)
+    expect(shown()).toEqual(['A'])
+    click(0)
+    expect(document.querySelector('.live-event-notices')).toBeNull()
+  })
+
+  it('gives the next message at the bottom its full time', () => {
+    vi.useFakeTimers()
+    try {
+      announce('A', 'B')
+      act(() => vi.advanceTimersByTime(NOTICE_DISMISS_MS - 1))
+      click(1)
+      act(() => vi.advanceTimersByTime(NOTICE_DISMISS_MS - 1))
+      expect(shown()).toEqual(['B'])
+      act(() => vi.advanceTimersByTime(1))
+      expect(shown()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not bring up older messages the screen had no room for', () => {
+    const style = document.createElement('style')
+    style.textContent = '.live-event-notice:nth-child(n + 3) { display: none; }'
+    document.head.appendChild(style)
+    try {
+      announce('A', 'B', 'C', 'D')
+      click(0)
+      expect(shown()).toEqual(['C'])
+    } finally {
+      style.remove()
+    }
+  })
+
+  it('is no click-away, so an open menu stays open', () => {
+    announce('A')
+    const clickAway = vi.fn()
+    document.addEventListener('pointerdown', clickAway)
+    button(0).dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    document.removeEventListener('pointerdown', clickAway)
+    expect(clickAway).not.toHaveBeenCalled()
   })
 })

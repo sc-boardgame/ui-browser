@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { cssRules } from '../common/cssTestkit'
+import { cssRule, cssRules } from '../common/cssTestkit'
 import { PHONE_MEDIA_QUERY } from '../common/phoneViewport'
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -145,6 +145,37 @@ describe('the menu button clears every full-screen surface', () => {
     // covering layer turned out to be the live layer at 60 — there is no tier both above 60
     // and below 50.
     expect(menuZ()).toBeGreaterThan(tiers().blocking)
+  })
+})
+
+describe('everything in the open menu can be reached on a low screen', () => {
+  const topBar = stripComments(css('hud/top/TopBar.css'))
+
+  it('ends above the bottom edge of the screen and scrolls the rest', () => {
+    const popover = cssRule(topBar, '.hud-topbar__menu-popover')
+    const maxHeight = /max-height:\s*calc\(([^;]*)\);/.exec(popover)?.[1] ?? ''
+    expect(maxHeight).toMatch(/^\s*100dvh/)
+    for (const taken of ['--menu-btn-top', '--menu-btn-h', '--safe-bottom'])
+      expect(maxHeight, taken).toContain(`- var(${taken})`)
+    expect(popover).toMatch(/overflow-y:\s*auto/)
+    // The app root turns off every touch gesture, so a scroller has to ask for its own.
+    expect(popover).toMatch(/touch-action:\s*pan-y/)
+  })
+
+  it('has one scroller, not a second one inside for the rules', () => {
+    expect(cssRule(topBar, '.hud-topbar__rules')).not.toMatch(/overflow|max-height/)
+  })
+
+  it('puts the timers and rules beside the entries on a phone', () => {
+    const low = cssRules(topBar).filter((r) => r.media.includes(`@media ${PHONE_MEDIA_QUERY}`))
+    const area = (selector: string) =>
+      /grid-area:\s*(\w+)/.exec(low.find((r) => r.selector === selector)?.body ?? '')?.[1]
+    expect(low.find((r) => r.selector === '.hud-topbar__menu-popover')?.body).toMatch(
+      /'clocks entries'[^']*'rules entries'/,
+    )
+    expect(area('.hud-topbar__clocks')).toBe('clocks')
+    expect(area('.hud-topbar__rules')).toBe('rules')
+    expect(area('.hud-topbar__menu-entries')).toBe('entries')
   })
 })
 

@@ -175,6 +175,7 @@
 }
 
 .live-toast {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -214,6 +215,13 @@
   cursor: pointer;
 }
 
+/* The whole message takes the press, not only the ×. */
+.live-toast__button--dismiss::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
 /* --- the event log ----------------------------------------------------------------------------- */
 
 .live-event-notices {
@@ -230,6 +238,7 @@
 }
 
 .live-event-notice {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -254,6 +263,28 @@
   height: 18px;
   flex-shrink: 0;
   object-fit: contain;
+}
+
+/* Covers its message. The replay's log has none, so presses there still reach the board. */
+.live-event-notice__dismiss {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.live-event-notice__dismiss:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .live-event-notice__dismiss:hover {
+    background: rgb(255 255 255 / 8%);
+  }
 }
 
 /* A battle fills the screen, and these two belong to it. */
