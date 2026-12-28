@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PLANET_DISC_RADIUS } from '../../constants'
-import { AREA_ANCHOR_RADIUS } from '../../sceneConstants'
+import { AREA_HIGHLIGHT_RADIUS } from '../../sceneConstants'
 import { BASE_MARKER_SIZE, baseMarkerPosition } from './baseMarkerGeometry'
 
 describe('BASE_MARKER_SIZE — on-board footprint knob', () => {
@@ -8,9 +8,8 @@ describe('BASE_MARKER_SIZE — on-board footprint knob', () => {
     expect(BASE_MARKER_SIZE).toBeGreaterThan(0)
     // Comfortably smaller than the disc itself...
     expect(BASE_MARKER_SIZE).toBeLessThan(PLANET_DISC_RADIUS)
-    // ...and on the same order as the other per-area anchor tokens (AREA_ANCHOR_RADIUS is a
-    // RADIUS, so its diameter is the fair comparison), not a disc-spanning square anymore.
-    expect(BASE_MARKER_SIZE).toBeLessThan(AREA_ANCHOR_RADIUS * 4)
+    // ...and its corners stay inside the circle that lights its area up.
+    expect(BASE_MARKER_SIZE * Math.SQRT1_2).toBeLessThan(AREA_HIGHLIGHT_RADIUS * 0.8)
   })
 })
 
