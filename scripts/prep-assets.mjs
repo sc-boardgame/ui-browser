@@ -180,9 +180,16 @@ const Z_AXIS_COLOR_FILES = [
 
 // Each JPG packs BOTH faces of the token in a SQUARE 2048x2048 canvas (two hexagon-shaped caps
 // stacked vertically) and hexagon.obj's authored UVs map its top/bottom caps onto exactly that
-// layout. We copy the 3 kinds every leader actually has — mobilize/build/research — as real
-// per-leader variants; there's no separate copy for 'unknown' (face-down), see below.
-const ORDER_MARKER_KINDS = ['build', 'mobilize', 'research']
+// layout. We copy the kinds every leader actually has as real per-leader variants; there's no separate copy for 'unknown' (face-down), see below.
+// The `gold` files are the special orders' tokens.
+const ORDER_MARKER_KINDS = [
+  'build',
+  'mobilize',
+  'research',
+  'buildgold',
+  'mobilizegold',
+  'researchgold',
+]
 const ORDER_MARKER_LEADERS = [
   'arcturusmengsk', // terran
   'jimraynor', // terran

@@ -98,8 +98,25 @@ describe('projectView — planets / orders / units / base', () => {
     const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
     expect(p.orderSlots).toEqual([
       { id: 'order-tarsonis-0', ownerId: 'kerrigan', kind: 'unknown' },
-      { id: 'order-tarsonis-1', ownerId: 'raynor', kind: 'build' },
+      { id: 'order-tarsonis-1', ownerId: 'raynor', kind: 'build', special: false },
     ])
+  })
+
+  it('marks a revealed special order, whichever frame names it', () => {
+    const revealed = { owner: 'raynor', type: 'BUILD', special: true, index: 0 } as const
+    const execution = {
+      '@kind': 'ExecutionFrame',
+      current: 'raynor',
+      revealed,
+      ...BASE_RULESET_EXECUTION,
+    } as const
+    const view = sampleWireView()
+    view.orderStacks = [{ key: 'tarsonis', value: [{ owner: 'kerrigan' }, { owner: 'raynor' }] }]
+    view.state.flow.stack = [execution]
+    const slots = () => run(view).view.planets.find((pl) => pl.id === 'tarsonis')!.orderSlots
+    expect(slots()[1]).toMatchObject({ kind: 'build', special: true })
+    // The face-down order under it says nothing about being special.
+    expect(slots()[0]).toEqual({ id: 'order-tarsonis-0', ownerId: 'kerrigan', kind: 'unknown' })
   })
 
   // A revealed STAR order projects as `'unknown'`, and that is the honest answer rather than a
@@ -120,7 +137,12 @@ describe('projectView — planets / orders / units / base', () => {
       },
     ]
     const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
-    expect(p.orderSlots[1]).toEqual({ id: 'order-tarsonis-1', ownerId: 'raynor', kind: 'unknown' })
+    expect(p.orderSlots[1]).toEqual({
+      id: 'order-tarsonis-1',
+      ownerId: 'raynor',
+      kind: 'unknown',
+      special: true,
+    })
   })
 
   it('surfaces a revealed order type from a MobilizeFrame sub-frame (kerrigan, mobilize)', () => {
@@ -145,7 +167,7 @@ describe('projectView — planets / orders / units / base', () => {
     const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
     expect(p.orderSlots).toEqual([
       { id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'unknown' },
-      { id: 'order-tarsonis-1', ownerId: 'kerrigan', kind: 'mobilize' },
+      { id: 'order-tarsonis-1', ownerId: 'kerrigan', kind: 'mobilize', special: false },
     ])
   })
 
@@ -175,11 +197,16 @@ describe('projectView — planets / orders / units / base', () => {
       },
     ]
     const p = run(view).view.planets.find((pl) => pl.id === 'tarsonis')!
-    expect(p.orderSlots[0]).toEqual({ id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'build' })
+    expect(p.orderSlots[0]).toEqual({
+      id: 'order-tarsonis-0',
+      ownerId: 'raynor',
+      kind: 'build',
+      special: false,
+    })
   })
 
   it('surfaces a revealed order type from a ResearchFrame sub-frame via the frame planet (raynor, research)', () => {
-    // REGRESSION: `ResearchFrame` was missing from `revealedSlotKinds`, so an executing Research
+    // REGRESSION: `ResearchFrame` was missing from `revealedSlotOrders`, so an executing Research
     // order fell through to the ambiguous `ExecutionFrame.revealed` guess and stayed face-down
     // all the way to `OrderReturned` — the one order type the view could never resolve on its
     // own, even though the engine pushes an equally unambiguous frame for it
@@ -211,6 +238,7 @@ describe('projectView — planets / orders / units / base', () => {
       id: 'order-tarsonis-0',
       ownerId: 'raynor',
       kind: 'research',
+      special: false,
     })
     // …and only that planet: the sub-frame's planet supersedes the guess entirely.
     expect(planets.find((pl) => pl.id === 'bhekarro')!.orderSlots[0]!.kind).toBe('unknown')
@@ -272,7 +300,7 @@ describe('projectView — planets / orders / units / base', () => {
     const tarsonis = projected.planets.find((pl) => pl.id === 'tarsonis')!
     const bhekarRo = projected.planets.find((pl) => pl.id === 'bhekarro')!
     expect(bhekarRo.orderSlots).toEqual([
-      { id: 'order-bhekarro-0', ownerId: 'raynor', kind: 'mobilize' },
+      { id: 'order-bhekarro-0', ownerId: 'raynor', kind: 'mobilize', special: false },
     ])
     expect(tarsonis.orderSlots).toEqual([
       { id: 'order-tarsonis-0', ownerId: 'raynor', kind: 'unknown' },

@@ -83,6 +83,20 @@ describe('planBeats', () => {
     expect(beat).toMatchObject({ type: 'leave', kind: 'order', orderKind: 'mobilize' })
   })
 
+  it('remembers that a spent order token was a special one', () => {
+    const revealed = {
+      '@kind': 'OrderRevealed',
+      planet: 'abaddon',
+      player: 'player2',
+      type: 'BUILD',
+    }
+    const spent = (special: boolean) =>
+      planBeats(board(order('abaddon', 'player2')), board(), log({ ...revealed, special }))[0]!
+        .orderSpecial
+    expect(spent(true)).toBe(true)
+    expect(spent(false)).toBe(false)
+  })
+
   it('lets the others in an area make room when a piece arrives there', () => {
     const before = board(unit('player2', 0, 'char#0', 'a'), unit('player2', 9, 'aiur#0', 'x'))
     const after = board(

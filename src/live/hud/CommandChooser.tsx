@@ -148,10 +148,18 @@ function OrderMenu({ orders, request }: { orders: PlaceOrder[]; request: Chooser
                 aria-label={withCount(`Special ${name} order`, specialLeft)}
                 onActivate={() => special && submitChosen(special)}
               >
-                Special
-                {specialLeft !== undefined && (
-                  <span className="order-menu__left">{leftText(specialLeft)}</span>
+                {token && (
+                  <span
+                    className="order-menu__special-token"
+                    style={orderTokenFaceStyle(heroArt, token, true)}
+                  />
                 )}
+                <span className="order-menu__special-text">
+                  Special
+                  {specialLeft !== undefined && (
+                    <span className="order-menu__left">{leftText(specialLeft)}</span>
+                  )}
+                </span>
               </ChooserRow>
             )}
           </div>

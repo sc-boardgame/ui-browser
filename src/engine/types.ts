@@ -528,6 +528,8 @@ export interface OrderSlot {
   id: string
   ownerId: PlayerId
   kind?: 'mobilize' | 'build' | 'research' | 'unknown'
+  /** A revealed special order, whose token has a golden icon. */
+  special?: boolean
 }
 
 export interface UnitGroup {
