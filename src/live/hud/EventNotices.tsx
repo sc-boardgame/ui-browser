@@ -1,9 +1,9 @@
 /**
  * EventNotices — the top-right event notifier (maintainer request). Every event the server sends
  * appears here as a red message box, newest at the top; the queue drains from the BOTTOM, one
- * notice every {@link NOTICE_DISMISS_MS}.
+ * notice every {@link NOTICE_DISMISS_MS}. A click or tap on a notice removes it at once.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type MouseEvent } from 'react'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useGameStore } from '../../state/gameStore'
 import { getLiveSession } from '../sessionRegistry'
@@ -13,7 +13,13 @@ import { namePlayers } from '../../state/playerNames'
 import './LiveHud.css'
 
 /** Presentational only — the expiry timer is the QUEUE's, not the item's. See `useDrainOldest`. */
-function NoticeItem({ notice }: { notice: EventNotice }) {
+function NoticeItem({
+  notice,
+  onDismiss,
+}: {
+  notice: EventNotice
+  onDismiss: (id: number, e: MouseEvent) => void
+}) {
   // `role="status"` (a polite live region), not `alert`: this is narration of something that has
   // already happened, and `alert` interrupts a screen-reader user mid-sentence for every event.
   const badge = useGameStore((s) => s.players.find((p) => p.id === notice.player)?.heroArt)
@@ -21,6 +27,14 @@ function NoticeItem({ notice }: { notice: EventNotice }) {
     <div className="live-event-notice" role="status">
       {badge ? <img src={badge} alt="" draggable={false} /> : null}
       <span>{namePlayers(notice.text)}</span>
+      <button
+        type="button"
+        className="live-event-notice__dismiss"
+        aria-label="Dismiss"
+        // Not a click-away: an open menu or a selected card stays as it is.
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => onDismiss(notice.id, e)}
+      />
     </div>
   )
 }
@@ -93,12 +107,20 @@ export function EventNotices() {
   // whose turn it is to go — is the last element.
   useDrainOldest(notices.at(-1)?.id, dismiss)
 
+  /** The older notices a small screen has no room for go too, or one would take the freed place. */
+  const dismissClicked = (id: number, e: MouseEvent) => {
+    const rows = e.currentTarget.closest('.live-event-notices')?.children ?? []
+    const hidden = notices.filter((_, i) => rows[i] && getComputedStyle(rows[i]).display === 'none')
+    for (const old of hidden) dismiss(old.id)
+    dismiss(id)
+  }
+
   if (notices.length === 0) return null
 
   return (
     <div className="live-event-notices" aria-label="Recent events">
       {notices.map((notice) => (
-        <NoticeItem key={notice.id} notice={notice} />
+        <NoticeItem key={notice.id} notice={notice} onDismiss={dismissClicked} />
       ))}
     </div>
   )
