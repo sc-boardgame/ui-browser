@@ -37,6 +37,9 @@ export const DRAG_LIFT_Y = 1.2
  *  Half a grid step (== STUB_REACH): a drop counts if the token is nearer this
  *  planet than to any neighbor. */
 export const DROP_SNAP_RADIUS = STUB_REACH
+/** Full speed of the board while a token is held at the edge of the map: world units per second,
+ *  per unit of camera distance. About one screen height a second. */
+export const EDGE_SCROLL_SPEED = 0.7
 
 // --- token / attachment sizing (derived from the disc radius) ---
 export const TOKEN_Y = 0.22 // just above the 0.2-high disc top

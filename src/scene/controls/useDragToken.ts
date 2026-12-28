@@ -1,5 +1,5 @@
 /** Pointer-driven token drag orchestration. Mounted once by <DragLayer/>. */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useCameraControl } from '../camera/cameraControlContext'
 import { useUiStore } from '../../state/uiStore'
 import type { DropTarget as UiDropTarget, DropTargetId } from '../../state/uiStore'
@@ -7,8 +7,10 @@ import { nearestTarget, nearestValidTarget, type HitTestTarget } from '../dnd/hi
 import type { DragPayload } from '../dnd/types'
 import { isClickNotDrag } from '../dnd/clickVsDrag'
 import { ADOPT_FIRST_POINTER_ID, beginPointerSession } from '../dnd/pointerSession'
-import { DROP_SNAP_RADIUS } from '../sceneConstants'
+import { DROP_SNAP_RADIUS, EDGE_SCROLL_SPEED } from '../sceneConstants'
+import { edgeDistances, edgeScrollVelocity, farthest, type EdgeDistances } from '../lib/edgeScroll'
 import type { Ground } from '../lib/ground'
+import { measureMapView } from './mapView'
 import { handleUnitEntityClick, reportUnitDropMiss } from '../../live/liveGestures'
 import { holdDroppedPiece, hurryBoardFx } from '../../live/fx/boardFx'
 import { unitTokenId } from '../../live/fx/boardPieces'
@@ -19,7 +21,12 @@ export interface DragTokenState {
   groundRef: React.RefObject<Ground | null>
   /** Nearest valid drop target under the token, or null. */
   highlightId: DropTargetId | null
+  /** Call once per frame: moves the board while the token is held near the edge of the map. */
+  scrollAtEdge: (deltaSeconds: number) => void
 }
+
+/** A slow frame must not throw the board across the screen. */
+const MAX_SCROLL_STEP_SECONDS = 0.05
 
 function toHitTargets(registry: Record<DropTargetId, UiDropTarget>): HitTestTarget[] {
   return Object.values(registry).map((t) => ({
@@ -87,6 +94,7 @@ export function useDragToken(): DragTokenState {
   const drag = useUiStore((s) => s.drag)
   const groundRef = useRef<Ground | null>(null)
   const [highlightId, setHighlightId] = useState<DropTargetId | null>(null)
+  const scrollRef = useRef<((deltaSeconds: number) => void) | null>(null)
 
   useEffect(() => {
     if (!drag) {
@@ -143,9 +151,43 @@ export function useDragToken(): DragTokenState {
       return nearestValidTarget(g, targets, payload, DROP_SNAP_RADIUS)
     }
 
-    const move = (ev: PointerEvent) => {
-      const id = hitAt(ev.clientX, ev.clientY)
+    const highlightAt = (clientX: number, clientY: number) => {
+      const id = hitAt(clientX, clientY)
       setHighlightId((prev) => (prev === id ? prev : id))
+    }
+
+    // Measured once: the HUD does not change while a piece is in the player's hand.
+    const view = ctrl.dom ? measureMapView(ctrl.dom) : null
+    let pointer: { x: number; y: number } | null = null
+    let reached: EdgeDistances | null = null
+    let scrolled = false
+    const trackPointer = (x: number, y: number) => {
+      if (!view) return
+      const now = edgeDistances(x, y, view)
+      reached = reached ? farthest(reached, now) : now
+      pointer = { x, y }
+    }
+    if (drag.pressScreen) trackPointer(drag.pressScreen.x, drag.pressScreen.y)
+
+    scrollRef.current = (deltaSeconds) => {
+      if (!view || !pointer || !reached) return
+      const speed = edgeScrollVelocity(
+        edgeDistances(pointer.x, pointer.y, view),
+        reached,
+        view.canvas,
+      )
+      if (speed.x === 0 && speed.y === 0) return
+      // Scaled by the zoom, so the board crosses the screen equally fast at every distance.
+      const step =
+        EDGE_SCROLL_SPEED * ctrl.distance * Math.min(deltaSeconds, MAX_SCROLL_STEP_SECONDS)
+      if (!ctrl.panByScreen(speed.x * step, speed.y * step)) return
+      scrolled = true
+      highlightAt(pointer.x, pointer.y)
+    }
+
+    const move = (ev: PointerEvent) => {
+      trackPointer(ev.clientX, ev.clientY)
+      highlightAt(ev.clientX, ev.clientY)
     }
     const up = (ev: PointerEvent) => {
       const id = hitAt(ev.clientX, ev.clientY)
@@ -175,6 +217,7 @@ export function useDragToken(): DragTokenState {
       } else if (payload.kind === 'unitGroup') {
         // Nothing accepted the release.
         if (
+          !scrolled &&
           classifyUnitDragRelease(drag.pressScreen, { x: ev.clientX, y: ev.clientY }) === 'click'
         ) {
           handleUnitEntityClick(payload, { x: ev.clientX, y: ev.clientY })
@@ -212,8 +255,13 @@ export function useDragToken(): DragTokenState {
       onUp: up,
       onCancel: cancel,
     })
-    return dispose
+    return () => {
+      scrollRef.current = null
+      dispose()
+    }
   }, [drag, ctrl])
 
-  return { active: !!drag, groundRef, highlightId }
+  const scrollAtEdge = useCallback((deltaSeconds: number) => scrollRef.current?.(deltaSeconds), [])
+
+  return { active: !!drag, groundRef, highlightId, scrollAtEdge }
 }
