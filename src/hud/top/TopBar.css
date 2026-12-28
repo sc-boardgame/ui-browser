@@ -138,6 +138,8 @@ body:has(.live-strip__buttons) {
      built from the same tokens. Move the button there, never here. */
   top: var(--menu-btn-top);
   right: var(--menu-btn-right);
+  display: flex;
+  gap: var(--hud-gap);
 }
 
 .hud-topbar__menu-button {
@@ -152,6 +154,24 @@ body:has(.live-strip__buttons) {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   cursor: pointer;
+}
+
+.hud-topbar__undo svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hud-topbar__undo:disabled {
+  cursor: default;
+}
+
+.hud-topbar__undo:disabled svg {
+  opacity: 0.35;
 }
 
 .hud-topbar__menu-button span {
@@ -272,7 +292,7 @@ body:has(.live-strip__buttons) {
 }
 
 @media (hover: hover) {
-  .hud-topbar__menu-button:hover,
+  .hud-topbar__menu-button:not(:disabled):hover,
   .hud-topbar__menu-popover-item:not(:disabled):hover {
     background: var(--plate-hover);
   }

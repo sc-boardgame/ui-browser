@@ -9,6 +9,7 @@ import type { LoggedEvent } from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
 import type { CombatBattleSide } from '../state/combatTypes'
 import { isLiveMode } from './liveMode'
+import { withoutUndoneMoves } from './undoneMoves'
 
 /** The wire's `CombatCardSlot` (`../ui-console/src/core/model/enums.ts:9`) — which of a side's two
  *  card slots an event concerns. Declared locally rather than imported for the same package-boundary
@@ -22,6 +23,8 @@ const PLACED_KINDS = new Set([
   'CombatCardPlacedFromDeck',
 ])
 const UNPLACED_KIND = 'CombatCardUnplaced'
+/** Carries no `slot`: only a standard card can come from the deck. */
+const RETURNED_TO_DECK_KIND = 'CombatCardReturnedToDeck'
 
 /** The window's opening boundary — see `skirmishRevealLog.ts`'s header for why this specific event
  *  is the only stable per-battle boundary available once `OrderId` is redacted off everything else. */
@@ -50,7 +53,7 @@ function engineSlot(value: unknown): EngineCardSlot | null {
 }
 
 /** One fold instruction, parsed from a single logged event. `occupied` is the delta this instruction
- *  applies to `(row, side, slot)`: `true` for a placement, `false` for `CombatCardUnplaced`. */
+ *  applies to `(row, side, slot)`: `true` for a placement, `false` for a card taken back. */
 export interface PlacementDelta {
   seq: number
   row: number
@@ -87,6 +90,7 @@ export function parsePlacementDelta(entry: LoggedEvent): PlacementDelta | null {
     const slot: EngineCardSlot = kind === 'ReinforcementCardPlaced' ? 'REINFORCEMENT' : 'STANDARD'
     return { seq, row, side, slot, occupied: true }
   }
+  if (kind === RETURNED_TO_DECK_KIND) return { seq, row, side, slot: 'STANDARD', occupied: false }
   if (kind === UNPLACED_KIND) {
     const slot = engineSlot(raw.slot)
     if (slot === null) return null
@@ -104,7 +108,7 @@ export function currentBattleCardPlacements(
   events: readonly LoggedEvent[],
 ): ReadonlyMap<string, boolean> {
   if (events.length === 0) return NO_PLACEMENTS
-  const ordered = [...events].sort((a, b) => a.seq - b.seq)
+  const ordered = withoutUndoneMoves([...events].sort((a, b) => a.seq - b.seq))
 
   let windowStart = -1
   for (let i = ordered.length - 1; i >= 0; i--) {

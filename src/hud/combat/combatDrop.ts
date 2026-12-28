@@ -200,6 +200,7 @@ export function resolveCombatRelease(
       ) {
         return { kind: 'none' }
       }
+      if (payload.cardId === null) return { kind: 'none' }
       return { kind: 'placeCard', cardId: payload.cardId, row: slot.row, slot: cardSlot }
     }
     // A miss. A card dragged from an already-placed slot returns to the hand; one dragged straight

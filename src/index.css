@@ -337,6 +337,11 @@ canvas {
   }
 }
 
+/* Games with undo: its button stands beside the menu button, so that corner is wider. */
+:root:has(.hud-topbar__undo) {
+  --menu-reserve-w: calc(var(--menu-btn-right) + 2 * (var(--menu-btn-w) + var(--hud-gap)));
+}
+
 /* A card or a panel that has just appeared. */
 @keyframes fx-fade-in {
   from {

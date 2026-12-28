@@ -153,6 +153,7 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
     if (!picked) return null
     if (picked.kind === 'combatCard') {
       const { cardId } = picked
+      if (cardId === null) return null
       const fits =
         !live ||
         state.skirmishes.some(

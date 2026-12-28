@@ -17,6 +17,7 @@ import { useMotionPref } from '../../state/motionPref'
 import type { Phase } from '../../engine/types'
 import { ClockMenuEntry } from '../clock/ClockMenuEntry'
 import { ForfeitEntry } from './ForfeitEntry'
+import { UndoButton } from './UndoButton'
 import { useClockLine } from '../clock/useClockLine'
 import { VersionBadge } from '../common/VersionBadge'
 import { useTurnLine } from '../../live/useTurnLine'
@@ -184,6 +185,7 @@ export function TopBar() {
         ref={menuRef}
         className={`hud-topbar__menu${consoleOpen ? ' hud-topbar__menu--console-open' : ''}`}
       >
+        {!replay && <UndoButton />}
         <button
           type="button"
           className="hud-topbar__menu-button"

@@ -4,6 +4,7 @@
  * WHICH PLANET.** Two pure derivations plus the function that combines them.
  */
 import type { LoggedEvent, PlayerView as WirePlayerView } from 'sc-console/core'
+import { withoutUndoneMoves } from '../undoneMoves'
 import { engineToUiPlanetId } from './planetIdMap'
 
 /** Wire `OrderType` → the UI `OrderSlot.kind` a revealed order of that type renders as (mirrors
@@ -58,7 +59,7 @@ export function liveOrderRevealSignals(
   events: readonly LoggedEvent[],
 ): ReadonlyMap<string, OrderRevealSignal> {
   const result = new Map<string, OrderRevealSignal>()
-  const ordered = [...events].sort((a, b) => a.seq - b.seq)
+  const ordered = withoutUndoneMoves([...events].sort((a, b) => a.seq - b.seq))
   for (const { seq, event } of ordered) {
     const kindTag = event['@kind']
     if (typeof kindTag !== 'string') continue // malformed — degrade, never throw

@@ -10,6 +10,7 @@ import { combatBattlePassCandidate } from './liveGestures'
 import { useIsLiveMode } from './liveReact'
 import { useLiveStore } from './liveStore'
 import { getLiveSession } from './sessionRegistry'
+import { hasJustUndone, submitUndo } from './undoMove'
 
 /** The offer whose automatic pass did not go through. The player passes that one by hand. */
 const useFailedPassStore = create<{ legal: readonly Command[] | null }>(() => ({ legal: null }))
@@ -22,6 +23,11 @@ async function passEmptyStep(): Promise<void> {
   const pass = onlyPass()
   const session = getLiveSession()
   if (!pass || !session) return
+  // Undo led back to this step. The player never saw it, so it goes one move further back.
+  if (hasJustUndone()) {
+    const undone = await submitUndo()
+    if (undone?.kind === 'ok' || undone?.kind === 'repeat') return
+  }
   const outcome = await submitDirect(session, pass)
   if (outcome.kind === 'rejected' || outcome.kind === 'error')
     useFailedPassStore.setState({ legal: useLiveStore.getState().legal })
