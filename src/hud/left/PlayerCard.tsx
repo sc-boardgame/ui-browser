@@ -30,6 +30,7 @@ import { usePlayerCardStore } from '../../state/playerCardStore'
 import { ValueDelta, ValuePop } from '../common/ValueChange'
 import { statText } from '../common/statText'
 import { buildingRows, moduleFields, moduleSpaceLimitFor } from './playerCardModel'
+import { PlayerExtensions } from '../clock/PlayerExtensions'
 import { PlayerPiles } from '../piles/PlayerPiles'
 import './PlayerCard.css'
 
@@ -293,6 +294,7 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
               <ValuePop className="player-card__conquest-value" value={player.conquestPoints} />
             </div>
           )}
+          {!isLarge && !player.out && <PlayerExtensions playerId={player.id} />}
         </div>
         <div className="player-card__main">
           <div className="player-card__stats">
@@ -367,6 +369,7 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
             ))}
           </div>
         </div>
+        {isLarge && !player.out && <PlayerExtensions playerId={player.id} large />}
         {isLarge && <PlayerPiles player={player} />}
       </div>
     </div>
