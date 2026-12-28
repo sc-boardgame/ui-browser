@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.20.0](https://github.com/sc-boardgame/ui-browser/compare/v0.19.1...v0.20.0) (2026-12-28)
+
+
+### Features
+
+* show how many orders of each type are left ([#16](https://github.com/sc-boardgame/ui-browser/issues/16)) ([b0c3ec9](https://github.com/sc-boardgame/ui-browser/commit/b0c3ec93fc7d381162bbb3fe47a998762868468c))
+* turn timeline, game timer in the menu, and the vote on absent players ([#15](https://github.com/sc-boardgame/ui-browser/issues/15)) ([a711405](https://github.com/sc-boardgame/ui-browser/commit/a711405916b28d181fc70f96a5e1a24157d26c37))
+
+
+### Bug Fixes
+
+* enable Confirm in battle when cards were played from the deck ([#21](https://github.com/sc-boardgame/ui-browser/issues/21)) ([4d9a7a8](https://github.com/sc-boardgame/ui-browser/commit/4d9a7a8e68bc668ca0ecf9071069d8ad3a74b193))
+* show the pictures of the Brood War Event cards ([#20](https://github.com/sc-boardgame/ui-browser/issues/20)) ([f9e008d](https://github.com/sc-boardgame/ui-browser/commit/f9e008dc719434b8ddabd53055280ca1ce6c1a46))
+
 ## [0.19.1](https://github.com/sc-boardgame/ui-browser/compare/v0.19.0...v0.19.1) (2026-12-28)
 
 
