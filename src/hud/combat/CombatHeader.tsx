@@ -6,6 +6,7 @@ import { factionColorFromHeroArt } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
 import { BATTLE_STEPS, battleStepIndex, playerName } from './combatBoardModel'
 import { combatTitle } from './combatLayout'
+import { CombatEffects } from './CombatEffects'
 import { CombatModuleIcons } from './CombatModuleIcons'
 import type { CombatSide } from './combatTypes'
 import './CombatHeader.css'
@@ -22,29 +23,32 @@ function PlayerChip({ side }: { side: CombatSide }) {
   const cards = state.hands.opponentCount
   return (
     <div
-      className={`combat-header__player combat-header__player--${side}`}
+      className={`combat-header__side combat-header__side--${side}`}
       style={{ '--side-color': factionColorFromHeroArt(player?.heroArt) } as CSSProperties}
     >
-      {player?.heroArt && (
-        <img className="combat-header__badge" src={player.heroArt} alt="" draggable={false} />
-      )}
-      <div className="combat-header__ident">
-        <div className="combat-header__name" title={name}>
-          {name}
+      <div className={`combat-header__player combat-header__player--${side}`}>
+        {player?.heroArt && (
+          <img className="combat-header__badge" src={player.heroArt} alt="" draggable={false} />
+        )}
+        <div className="combat-header__ident">
+          <div className="combat-header__name" title={name}>
+            {name}
+          </div>
+          <div className="combat-header__role">
+            {you ? `You, ${role}` : attacking ? 'Attacking' : 'Defending'}
+          </div>
         </div>
-        <div className="combat-header__role">
-          {you ? `You, ${role}` : attacking ? 'Attacking' : 'Defending'}
-        </div>
+        <CombatModuleIcons side={side} />
+        {side === 'opponent' && (
+          <div className="combat-header__cards" role="img" aria-label={`${cards} cards in hand`}>
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 3.500h6v10H3zM9 5l4 1-2 8.500-2-.5" />
+            </svg>
+            {cards}
+          </div>
+        )}
       </div>
-      <CombatModuleIcons side={side} />
-      {side === 'opponent' && (
-        <div className="combat-header__cards" role="img" aria-label={`${cards} cards in hand`}>
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M3 3.500h6v10H3zM9 5l4 1-2 8.500-2-.5" />
-          </svg>
-          {cards}
-        </div>
-      )}
+      <CombatEffects side={side} player={name} />
     </div>
   )
 }

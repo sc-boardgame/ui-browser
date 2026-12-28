@@ -38,7 +38,14 @@
 }
 
 .hud-combat__header {
-  flex: 0 0 var(--combat-header-h);
+  position: relative;
+  flex: 0 0 auto;
+  min-height: var(--combat-header-h);
+}
+
+/* The open list lies over the units below it. */
+.hud-combat__header:has(.combat-effects__list) {
+  z-index: 5;
 }
 
 .hud-combat__main {

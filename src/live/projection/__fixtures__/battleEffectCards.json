@@ -1,0 +1,491 @@
+{
+  "schemaVersion": 79,
+  "cards": [
+    {
+      "kind": "TechnologyCard",
+      "id": 120,
+      "printedName": "Defense Matrix",
+      "techName": "Defense Matrix",
+      "cost": { "mineral": 0, "gas": 1 },
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect",
+        "abilities": [
+          {
+            "kind": "Gain",
+            "attackBonus": 0,
+            "healthBonus": 1,
+            "conditions": [{ "kind": "OwnSupportingUnitIs", "unit": "terran_science_vessel" }]
+          }
+        ],
+        "unlock": []
+      },
+      "cardText": "After purchasing, place in your play area. Gain +1 health in each skirmish where you have a Science Vessel supporting.",
+      "availability": "BOTH"
+    },
+    {
+      "kind": "TechnologyCard",
+      "id": 121,
+      "printedName": "Scanner Sweep",
+      "techName": "Scanner Sweep",
+      "cost": { "mineral": 0, "gas": 1 },
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect",
+        "abilities": [{ "kind": "GrantsBattleWideDetectorForCardReturn" }],
+        "unlock": []
+      },
+      "cardText": "After purchasing, place in your play area. At the start of a battle: You may return this card to your Technology deck to have all your units in the battle gain Detector.",
+      "availability": "BOTH"
+    },
+    {
+      "kind": "TechnologyCard",
+      "id": 179,
+      "printedName": "Cloaking Field",
+      "techName": "Cloaking Field",
+      "cost": { "mineral": 0, "gas": 1 },
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect",
+        "abilities": [
+          {
+            "kind": "GrantsCloakingIfSupportingUnitPresent",
+            "requiredSupportingUnit": "protoss_arbiter",
+            "targets": {
+              "kind": "Specific",
+              "units": [
+                "protoss_zealot",
+                "protoss_dragoon",
+                "protoss_high_templar",
+                "protoss_reaver",
+                "protoss_scout",
+                "protoss_carrier",
+                "protoss_archon"
+              ]
+            }
+          }
+        ],
+        "unlock": []
+      },
+      "cardText": "After purchasing, place in your play area. When you have an Arbiter supporting in a battle, all of your non-Arbiter units in the same skirmish gain cloaking.",
+      "availability": "BOTH"
+    },
+    {
+      "kind": "TechnologyCard",
+      "id": 188,
+      "printedName": "Observers",
+      "techName": "Observers",
+      "cost": { "mineral": 0, "gas": 1 },
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect",
+        "abilities": [
+          { "kind": "GrantsBattleWideDetectorForCost", "cost": { "mineral": 0, "gas": 1 } }
+        ],
+        "unlock": []
+      },
+      "cardText": "After purchasing, place in your play area. At the start of the battle: You may pay 1 gas to have all your units in the battle gain Detector.",
+      "availability": "BOTH"
+    },
+    {
+      "kind": "TechnologyCard",
+      "id": 252,
+      "printedName": "Metabolic Boost",
+      "techName": "Metabolic Boost",
+      "cost": { "mineral": 0, "gas": 2 },
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect",
+        "abilities": [
+          {
+            "kind": "Gain",
+            "attackBonus": 0,
+            "healthBonus": 2,
+            "conditions": [
+              { "kind": "IsAttacker" },
+              {
+                "kind": "OwnFrontLineIs",
+                "units": { "kind": "Specific", "units": ["zerg_zergling"] }
+              },
+              { "kind": "OpposingFrontLineType", "type": "GROUND" },
+              { "kind": "HasSufficientStrength" }
+            ]
+          }
+        ],
+        "unlock": []
+      },
+      "cardText": "After purchasing, place in your play area. When you are the attacker, gain +2 health if your front-line Zergling unit has sufficient strength to destroy an opposing ground unit.",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "kind": "TechnologyCard",
+      "id": 36,
+      "printedName": "Parasite",
+      "techName": "Parasite",
+      "cost": { "mineral": 0, "gas": 2 },
+      "outcome": {
+        "kind": "PermanentPlayAreaEffect",
+        "abilities": [
+          {
+            "kind": "GrantsDetectorIfUnitPresent",
+            "requiredUnit": { "kind": "Specific", "units": ["zerg_queen"] }
+          },
+          {
+            "kind": "ForcesOpponentCardsFaceUpIfUnitPresent",
+            "requiredUnit": { "kind": "Specific", "units": ["zerg_queen"] }
+          }
+        ],
+        "unlock": []
+      },
+      "cardText": "After purchasing, place in your play area. Your Queen units gain Detector. In addition when you are the defender, your opponent must play his Combat cards faceup in skirmishes containing your Queen unit(s).",
+      "availability": "BOTH"
+    }
+  ],
+  "units": [
+    {
+      "id": "protoss_arbiter",
+      "race": "PROTOSS",
+      "printedName": "Arbiter",
+      "cost": { "mineral": 0, "gas": 2 },
+      "componentCount": 3,
+      "type": "FLYING",
+      "canTargetGround": false,
+      "canTargetFlying": false,
+      "assist": true,
+      "supportValue": 0,
+      "abilities": [],
+      "availability": "BOTH"
+    },
+    {
+      "id": "terran_battlecruiser",
+      "race": "TERRAN",
+      "printedName": "Battlecruiser",
+      "cost": { "mineral": 3, "gas": 2 },
+      "componentCount": 3,
+      "type": "FLYING",
+      "canTargetGround": true,
+      "canTargetFlying": true,
+      "assist": false,
+      "supportValue": 2,
+      "abilities": [],
+      "availability": "BOTH"
+    },
+    {
+      "id": "terran_marine",
+      "race": "TERRAN",
+      "printedName": "Marine",
+      "cost": { "mineral": 1, "gas": 0 },
+      "componentCount": 6,
+      "type": "GROUND",
+      "canTargetGround": true,
+      "canTargetFlying": true,
+      "assist": false,
+      "supportValue": 1,
+      "abilities": [],
+      "availability": "BOTH"
+    },
+    {
+      "id": "terran_science_vessel",
+      "race": "TERRAN",
+      "printedName": "Science Vessel",
+      "cost": { "mineral": 0, "gas": 2 },
+      "componentCount": 3,
+      "type": "FLYING",
+      "canTargetGround": false,
+      "canTargetFlying": false,
+      "assist": true,
+      "supportValue": 0,
+      "abilities": [{ "kind": "GrantsDetector" }],
+      "availability": "BOTH"
+    },
+    {
+      "id": "terran_vulture",
+      "race": "TERRAN",
+      "printedName": "Vulture",
+      "cost": { "mineral": 2, "gas": 0 },
+      "componentCount": 3,
+      "type": "GROUND",
+      "canTargetGround": true,
+      "canTargetFlying": false,
+      "assist": false,
+      "supportValue": 1,
+      "abilities": [],
+      "availability": "BOTH"
+    },
+    {
+      "id": "zerg_infested_terran",
+      "race": "ZERG",
+      "printedName": "Infested Terran",
+      "cost": { "mineral": 1, "gas": 0 },
+      "componentCount": 3,
+      "type": "GROUND",
+      "canTargetGround": true,
+      "canTargetFlying": false,
+      "assist": false,
+      "supportValue": 0,
+      "abilities": [{ "kind": "Sacrifice" }],
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": "zerg_queen",
+      "race": "ZERG",
+      "printedName": "Queen",
+      "cost": { "mineral": 0, "gas": 1 },
+      "componentCount": 3,
+      "type": "FLYING",
+      "canTargetGround": false,
+      "canTargetFlying": false,
+      "assist": true,
+      "supportValue": 0,
+      "abilities": [],
+      "availability": "BOTH"
+    },
+    {
+      "id": "zerg_zergling",
+      "race": "ZERG",
+      "printedName": "Zergling",
+      "cost": { "mineral": 1, "gas": 0 },
+      "componentCount": 9,
+      "type": "GROUND",
+      "canTargetGround": true,
+      "canTargetFlying": false,
+      "assist": false,
+      "supportValue": 1,
+      "abilities": [],
+      "availability": "BOTH"
+    }
+  ],
+  "planets": [
+    {
+      "id": "hydrax",
+      "printedName": "Hydrax",
+      "areas": [
+        { "unitLimit": 3, "restriction": "ANY", "strategic": false, "conquestPoints": 0 },
+        { "unitLimit": 2, "restriction": "FLYING_ONLY", "strategic": false, "conquestPoints": 1 },
+        { "unitLimit": 2, "restriction": "ANY", "strategic": false, "conquestPoints": 0 },
+        { "unitLimit": 3, "restriction": "FLYING_ONLY", "strategic": true, "conquestPoints": 0 }
+      ],
+      "connectorSides": ["NORTH", "EAST", "SOUTH", "WEST"],
+      "availability": "BROOD_WAR_ONLY"
+    }
+  ],
+  "modules": [
+    {
+      "id": { "race": "PROTOSS", "type": "AIR_SUPPORT" },
+      "cost": { "mineral": 3, "gas": 0 },
+      "componentCount": 1,
+      "abilities": [
+        { "kind": "GrantsAntiAircraftDefensesIfOwnBaseInArea" },
+        { "kind": "GrantsDetectorIfOwnBaseInArea" }
+      ],
+      "availability": "BOTH"
+    },
+    {
+      "id": { "race": "TERRAN", "type": "AIR_SUPPORT" },
+      "cost": { "mineral": 3, "gas": 0 },
+      "componentCount": 1,
+      "abilities": [
+        { "kind": "GrantsAntiAircraftDefensesIfOwnBaseInArea" },
+        { "kind": "GrantsDetectorIfOwnBaseInArea" }
+      ],
+      "availability": "BOTH"
+    },
+    {
+      "id": { "race": "ZERG", "type": "AIR_SUPPORT" },
+      "cost": { "mineral": 3, "gas": 0 },
+      "componentCount": 1,
+      "abilities": [
+        { "kind": "GrantsAntiAircraftDefensesIfOwnBaseInArea" },
+        { "kind": "GrantsDetectorIfOwnBaseInArea" }
+      ],
+      "availability": "BOTH"
+    }
+  ],
+  "eventCards": [
+    {
+      "id": 1,
+      "printedName": "Advanced Reconnaissance",
+      "kind": "NORMAL",
+      "stage": "I",
+      "keepInPlayArea": true,
+      "cardText": "Place in your play area. Discard at the start of a battle: Your opponent must play his Combat cards first in the battle, and he must place them all faceup.",
+      "abilities": [{ "kind": "ForcesOpponentCardsFirstFaceUp" }],
+      "strategy": false,
+      "effects": [],
+      "availability": "BOTH"
+    },
+    {
+      "id": 11,
+      "printedName": "Flawless Defense Plan",
+      "kind": "NORMAL",
+      "stage": "I",
+      "keepInPlayArea": true,
+      "cardText": "Place in your play area. Discard at the start of a battle: In this battle, you gain +2 health in each skirmish.",
+      "abilities": [{ "kind": "GrantsBattleWideBonus", "attackBonus": 0, "healthBonus": 2 }],
+      "strategy": false,
+      "effects": [],
+      "availability": "BOTH"
+    },
+    {
+      "id": 3,
+      "printedName": "Aggressive Strategy",
+      "kind": "NORMAL",
+      "stage": "I",
+      "keepInPlayArea": true,
+      "cardText": "Strategy Place in your play area. Your Combat card hand limit is increased by 1. In addition, you may draw 1 additional Combat card each time you start a battle. You must discard this card if you execute another Strategy Event card.",
+      "abilities": [],
+      "strategy": true,
+      "effects": [
+        { "kind": "IncreasesCombatCardHandLimit", "amount": 1 },
+        { "kind": "GrantsBonusCombatCardDrawWhenStartingBattle", "amount": 1 }
+      ],
+      "availability": "BOTH"
+    },
+    {
+      "id": 30,
+      "printedName": "Flawless Attack Plan",
+      "kind": "NORMAL",
+      "stage": "II",
+      "keepInPlayArea": true,
+      "cardText": "Place in your play area. Discard at the start of a battle: In this battle, you gain +2 attack in each skirmish.",
+      "abilities": [{ "kind": "GrantsBattleWideBonus", "attackBonus": 2, "healthBonus": 0 }],
+      "strategy": false,
+      "effects": [],
+      "availability": "BOTH"
+    },
+    {
+      "id": 7,
+      "printedName": "Defensive Strategy",
+      "kind": "NORMAL",
+      "stage": "I",
+      "keepInPlayArea": true,
+      "cardText": "Strategy Place in your play area. Whenever an opponent starts a battle against you, you may draw 2 additional Combat cards. You must discard this card if you execute another Strategy Event card.",
+      "abilities": [],
+      "strategy": true,
+      "effects": [{ "kind": "GrantsBonusCombatCardDrawWhenBattledAgainst", "amount": 2 }],
+      "availability": "BOTH"
+    },
+    {
+      "id": 75,
+      "printedName": "Heroic Strategy",
+      "kind": "NORMAL",
+      "stage": "II",
+      "keepInPlayArea": true,
+      "cardText": "Strategy: Place in your play area: Gain Collateral Damage in skirmishes where you exceed your opponent\u2019s health by 3 or more, or you have a front-line hero unit. You must discard this card if you execute another Strategy Event card.",
+      "abilities": [],
+      "strategy": true,
+      "effects": [
+        {
+          "kind": "GrantsBattleAbilities",
+          "abilities": [
+            {
+              "kind": "GrantsCollateralDamage",
+              "conditions": [
+                {
+                  "kind": "AnyOf",
+                  "anyOf": [
+                    { "kind": "ExceedsOpposingHealthBy", "margin": 3 },
+                    { "kind": "OwnFrontLineIsAnyHero" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "availability": "BROOD_WAR_ONLY"
+    }
+  ],
+  "leadershipCards": [
+    {
+      "id": { "faction": "KERRIGAN", "stage": "II", "index": 0 },
+      "faction": "KERRIGAN",
+      "stage": "II",
+      "printedName": "Sarah Kerrigan",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "cardText": "Hero: Place an Infested Terran with a hero token underneath it in any friendly area. You may then research the \u201cPsionic Storm and Cloaking\u201d Technology cards for free. During combat, this hero uses the major values of all Combat cards and does not have the Sacrifice ability.",
+      "specialVictoryTrait": false,
+      "heroTrait": true,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "GrantsHero",
+          "figure": "zerg_infested_terran",
+          "abilities": [{ "kind": "UsesMajorCombatCardValues" }],
+          "suppressedTraits": [{ "kind": "Sacrifice" }],
+          "freeResearchTechName": "Psionic Storm and Cloaking",
+          "respawnsAtEndOfRegrouping": false,
+          "searchesCombatDeckForOneCard": false
+        }
+      ]
+    },
+    {
+      "id": { "faction": "MENGSK", "stage": "III", "index": 0 },
+      "faction": "MENGSK",
+      "stage": "III",
+      "printedName": "Scorched Earth Policy",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "cardText": "Place 2 free Battlecruisers or Siege Tanks in any friendly area(s). Place in your play area. When you have a front-line Battlecruiser in a skirmish, gain Collateral Damage.",
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "PlacesFreeUnitsAndGrantsPlayAreaAbilities",
+          "eligibleUnits": ["terran_battlecruiser", "terran_siege_tank"],
+          "count": 2,
+          "playAreaAbilities": [
+            {
+              "kind": "GrantsCollateralDamage",
+              "conditions": [
+                {
+                  "kind": "OwnFrontLineIs",
+                  "units": { "kind": "Specific", "units": ["terran_battlecruiser"] }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": { "faction": "RAYNOR", "stage": "II", "index": 0 },
+      "faction": "RAYNOR",
+      "stage": "II",
+      "printedName": "Jim Raynor",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "cardText": "Hero: Place a Vulture with a hero token underneath it in any friendly area. When it is present at the start of a battle, receive +1 attack in each skirmish. When this hero is a front-line unit, gain +2 health in the skirmish.",
+      "specialVictoryTrait": false,
+      "heroTrait": true,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "GrantsHero",
+          "figure": "terran_vulture",
+          "abilities": [
+            {
+              "kind": "Gain",
+              "attackBonus": 0,
+              "healthBonus": 2,
+              "conditions": [
+                {
+                  "kind": "OwnFrontLineIs",
+                  "units": {
+                    "kind": "Hero",
+                    "card": { "faction": "RAYNOR", "stage": "II", "index": 0 }
+                  }
+                }
+              ]
+            },
+            { "kind": "GrantsBattleWideBonus", "attackBonus": 1, "healthBonus": 0 }
+          ],
+          "suppressedTraits": [],
+          "freeResearchTechName": null,
+          "respawnsAtEndOfRegrouping": false,
+          "searchesCombatDeckForOneCard": false
+        }
+      ]
+    }
+  ]
+}

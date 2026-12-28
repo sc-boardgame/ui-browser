@@ -8,6 +8,7 @@
  */
 import { FACTION_RACE, mapGet, topFrame, unitArea } from 'sc-console/core'
 import type {
+  CatalogIndex,
   AdaptiveStrategyDraw as WireAdaptiveStrategyDraw,
   BattleFrame as WireBattleFrame,
   CardPlacement as WireCardPlacement,
@@ -36,6 +37,7 @@ import type {
   ModuleRef,
 } from '../../state/combatTypes'
 import { skirmishCount } from '../../state/combatModel'
+import { battleEffects } from './battleEffects'
 import { engineToUiPlanetId } from './planetIdMap'
 import { wireRaceToUiRace } from './projectCatalog'
 
@@ -116,6 +118,8 @@ export function projectBattle(
   wire: WirePlayerView,
   catalog: Catalog,
   carryOver?: BattleUnitCarryOver | null,
+  /** The engine's own catalog, for what the cards in play do. Without it no effects are listed. */
+  wireCatalog?: CatalogIndex,
 ): BattleProjection | null {
   const frame = battleFrameOf(wire)
   if (!frame) return null
@@ -281,6 +285,17 @@ export function projectBattle(
       viewer: projectModules(playersById.get(viewerPlayerId), raceOf(viewerPlayerId)),
       opponent: projectModules(playersById.get(opponentPlayerId), raceOf(opponentPlayerId)),
     },
+    effects: wireCatalog
+      ? {
+          viewer: battleEffects(wire, frame, wireCatalog, rightBattleSide),
+          opponent: battleEffects(
+            wire,
+            frame,
+            wireCatalog,
+            rightBattleSide === 'ATTACKER' ? 'DEFENDER' : 'ATTACKER',
+          ),
+        }
+      : { viewer: [], opponent: [] },
     resolvedRows: projectResolvedRows(frame, viewerSide),
     pending: projectPending(frame.pending),
     battleWideDetector: frame.battleWideDetector,

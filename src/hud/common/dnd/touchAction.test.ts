@@ -196,6 +196,12 @@ interface ScrollContainerRow {
 
 const SCROLL_CONTAINERS: ScrollContainerRow[] = [
   {
+    file: 'hud/combat/CombatEffects.css',
+    selector: '.combat-effects__list',
+    value: /pan-y/,
+    note: 'the list of battle effects',
+  },
+  {
     file: 'hud/left/LeftRail.css',
     selector: '.hud-left-rail',
     value: /pan-y/,

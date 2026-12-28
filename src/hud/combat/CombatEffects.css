@@ -1,0 +1,183 @@
+/* Beside the player's plate on wide screens, below it on narrow ones (CombatHeader.css). */
+.combat-effects {
+  position: relative;
+  min-width: 0;
+}
+
+.combat-effects__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 5px 6px;
+  color: var(--text);
+  background: var(--plate);
+  border: 1px solid var(--side-color);
+  border-radius: var(--radius-md);
+  font: 600 var(--fs-14) / 1.2 var(--font-display);
+  cursor: pointer;
+}
+
+.combat-effects--viewer .combat-effects__chips {
+  justify-content: flex-end;
+}
+
+.combat-effects__chips:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.combat-effects__chip {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  white-space: nowrap;
+  background: var(--plate-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.combat-effects__chip svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.combat-effects__chip--depends {
+  color: var(--text-muted);
+  border-style: dashed;
+}
+
+.combat-effects__chip--attack svg {
+  color: var(--danger);
+}
+
+.combat-effects__chip--health svg {
+  color: var(--gas);
+}
+
+.combat-effects__more {
+  padding: 0 4px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.combat-effects__chip--debuff,
+.combat-effects__label--debuff {
+  color: var(--danger);
+}
+
+.combat-effects__list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, 44vw);
+  /* The hand lies over everything here, so the list ends above it. */
+  max-height: calc(100dvh - var(--combat-header-h) - max(var(--combat-hands-h), 90px) - 40px);
+  margin: 0;
+  padding: 4px 10px;
+  overflow-y: auto;
+  touch-action: pan-y;
+  list-style: none;
+  text-align: left;
+  background: var(--plate);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+}
+
+/* Left of the event log, which hangs below the menu button. */
+.combat-effects--viewer {
+  position: static;
+}
+
+.combat-effects--viewer .combat-effects__list {
+  right: calc(var(--safe-right) + 2 * var(--hud-gap) + min(276px, 34vw));
+  left: auto;
+}
+
+.combat-effects__entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.combat-effects__entry + .combat-effects__entry {
+  border-top: 1px solid var(--line);
+}
+
+.combat-effects__picture {
+  display: flex;
+  flex: 0 0 34px;
+  justify-content: center;
+}
+
+.combat-effects__picture > img {
+  width: 34px;
+}
+
+.combat-effects__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.combat-effects__label {
+  font: 600 var(--fs-15) / 1.3 var(--font-display);
+}
+
+.combat-effects__when {
+  font-size: var(--fs-13);
+}
+
+.combat-effects__source {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+@media (hover: hover) {
+  .combat-effects__chips:hover {
+    background: var(--plate-hover);
+  }
+}
+
+@media (max-width: 1279.98px), (max-height: 479.98px) {
+  .combat-effects--viewer {
+    position: relative;
+  }
+
+  .combat-effects--viewer .combat-effects__list {
+    right: 0;
+  }
+
+  /* Slimmer, but still a full target for a finger. */
+  .combat-effects__chips {
+    position: relative;
+    min-height: 30px;
+    padding: 3px;
+    font-size: var(--fs-13);
+  }
+
+  .combat-effects__chips::after {
+    position: absolute;
+    inset: -4px 0 -10px;
+    content: '';
+  }
+
+  .combat-effects__chip {
+    padding: 2px 5px;
+  }
+}

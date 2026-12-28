@@ -54,12 +54,22 @@
   border-color: var(--side-color);
 }
 
-.combat-header__player--opponent {
-  justify-self: start;
+.combat-header__side {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.combat-header__side--viewer {
+  flex-direction: row-reverse;
+}
+
+.combat-header__player {
+  flex: none;
 }
 
 .combat-header__player--viewer {
-  justify-self: end;
   flex-direction: row-reverse;
   padding: 3px 6px 3px 12px;
   text-align: right;
@@ -154,6 +164,19 @@
 }
 
 @media (max-width: 1279.98px), (max-height: 479.98px) {
+  .combat-header__side {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .combat-header__side--viewer {
+    align-items: flex-end;
+  }
+
+  .combat-header__side > * {
+    max-width: 100%;
+  }
+
   .combat-header__centre {
     flex-direction: column;
     justify-content: center;

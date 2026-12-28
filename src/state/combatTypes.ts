@@ -139,6 +139,25 @@ export interface ModuleRef {
   type: ModuleType
 }
 
+/** Something that helps or hinders one side in this battle, shown beside that player's name. */
+export interface CombatEffect {
+  id: string
+  kind: 'buff' | 'debuff'
+  /** Set for plain numbers, so that several of them can be added up. */
+  attack?: number
+  health?: number
+  /** "+2 health", "Detector". */
+  label: string
+  /** The card, token, module, hero or order it comes from. */
+  source: string
+  /** What it still depends on, for one that does not simply count in every skirmish. */
+  when?: string
+  /** What the label leaves out. */
+  note?: string
+  card?: CardId
+  guardToken?: boolean
+}
+
 // Pending decisions, splash and adaptive draw
 
 /**
@@ -337,6 +356,9 @@ export interface CombatState {
    * deliberately NOT derived from `gameStore`.
    */
   modules: Record<CombatSide, ModuleRef[]>
+
+  /** Bonuses and penalties from outside the skirmishes: cards in play, tokens, modules, heroes. */
+  effects?: Record<CombatSide, CombatEffect[]>
 
   /**
    * DEVIATION 4 — **prototype-only**, added in wave 2. Which skirmish rows the attacker has
