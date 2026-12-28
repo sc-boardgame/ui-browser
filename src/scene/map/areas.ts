@@ -160,6 +160,24 @@ export function areaRegion(
   return { center, disc: { x: 0, z: 0, radius: discRadius * RIM_FRAC }, borders }
 }
 
+/** The planet is drawn a little larger than the disc its areas are laid out on. */
+const DRAWN_FRAC = 1.2
+
+/** The area a point in the planet's own frame lies in, or undefined beside the planet. */
+export function areaIndexAt(
+  areas: readonly AreaSnap[],
+  p: Point,
+  discRadius: number,
+): number | undefined {
+  return areas.find((_, i) => {
+    const { disc, borders } = areaRegion(areas, i, discRadius)
+    return (
+      Math.hypot(p.x - disc.x, p.z - disc.z) <= disc.radius * DRAWN_FRAC &&
+      borders.every((b) => b.x * p.x + b.z * p.z <= 0)
+    )
+  })?.index
+}
+
 function unit(p: Point): Point {
   const length = Math.hypot(p.x, p.z)
   return { x: p.x / length, z: p.z / length }

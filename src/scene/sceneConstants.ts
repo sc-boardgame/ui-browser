@@ -90,6 +90,8 @@ export const ROUTE_PICK_RADIUS = ROUTE_MARKER_RADIUS * 2.5
 export const STUB_MATERIAL_COLOR = '#0a0d13' // neutral dark for route stubs / block sides
 export const DROP_HIGHLIGHT_COLOR = '#3ad0b0'
 export const FOCUS_RING_COLOR = '#3ad0b0'
+/** A piece that is about to be lost. The same red as `--danger`. */
+export const DANGER_COLOR = '#ff7a66'
 export const ORDER_SLOT_EMPTY_COLOR = '#2a3140'
 /** `DROP_HIGHLIGHT_COLOR`, brighter, to stand out on the planet art. */
 export const AREA_HIGHLIGHT_COLOR = '#4dffdc'

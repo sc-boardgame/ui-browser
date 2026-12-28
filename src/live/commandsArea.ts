@@ -301,7 +301,8 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
     'map gesture — a unit drag off the chosen planet, like Retreat (matchPsiDisruptorRetreatDrop)',
   UseReturnToAiur:
     'editable aspect (a route set, plus own transports to destroy first) — a route-picking surface',
-  UseUltimateSacrifice: 'map gesture — a unit click plus a target area (Ultimate Sacrifice)',
+  UseUltimateSacrifice:
+    'map gesture — a unit click, then an area click (live/ultimateSacrifice.ts)',
   DeclineBonusOrderPlacement:
     'Planning order-placement UI of its own — belongs beside PlaceOrder (The Will Of The Conclave)',
   UseDesperateMeasures:
@@ -333,7 +334,6 @@ export const DECISION_PANEL_COMMANDS: Readonly<Record<string, string>> = {
   BuildFreeTransport: 'Make Do With Little: free build',
   PlaceFreeLeadershipUnit: 'Scorched Earth Policy: place a free unit',
   UseReturnToAiur: 'Return to Aiur',
-  UseUltimateSacrifice: 'Ultimate Sacrifice',
   UseWarpGateRelocation: 'Warp Gate: relocate units',
   DeclineWarpGateRelocation: 'Warp Gate: relocate units',
   // Heroes

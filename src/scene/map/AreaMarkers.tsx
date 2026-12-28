@@ -58,6 +58,7 @@ import {
   useSetupUnitDropHighlight,
   useUnitDropHighlight,
   useRetreatAreaHighlight,
+  useSacrificeAreaHighlight,
 } from '../../live/liveReact'
 import type { ThreeEvent } from '@react-three/fiber'
 
@@ -116,8 +117,11 @@ function AreaDropTarget({
   const eventCardHighlight = useEventCardAreaTargetHighlight(planetId, area.index)
   // Lit for as long as the retreat is owed, so the choice is visible before a unit is picked up.
   const retreatHighlight = useRetreatAreaHighlight(planetId, area.index)
+  // The click itself is taken by the whole area (`Planet.tsx`), not only by this circle.
+  const sacrificeHighlight = useSacrificeAreaHighlight(planetId, area.index)
   const highlight =
     retreatHighlight ||
+    sacrificeHighlight ||
     buildHighlight ||
     unitHighlight ||
     setupBaseHighlight ||
