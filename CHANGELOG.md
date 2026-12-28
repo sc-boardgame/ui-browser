@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.27.0](https://github.com/sc-boardgame/ui-browser/compare/v0.26.0...v0.27.0) (2026-12-28)
+
+
+### Features
+
+* go back to the manager in the same tab ([#57](https://github.com/sc-boardgame/ui-browser/issues/57)) ([c40b02a](https://github.com/sc-boardgame/ui-browser/commit/c40b02a9eec1692dc114ec4d4f07c3e24bc358b3))
+* let dying units fall over and sink into the ground ([#56](https://github.com/sc-boardgame/ui-browser/issues/56)) ([ea8c472](https://github.com/sc-boardgame/ui-browser/commit/ea8c4728ac8ff758ff67de7fc715ab86bcb8bf35))
+
 ## [0.26.0](https://github.com/sc-boardgame/ui-browser/compare/v0.25.0...v0.26.0) (2026-12-28)
 
 
