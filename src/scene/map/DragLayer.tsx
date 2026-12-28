@@ -20,7 +20,7 @@ import { BaseMarker } from './tokens/BaseMarker'
 import { resolveBaseMarkerLeaderSlug } from './tokens/baseMarkerOwner'
 
 export function DragLayer() {
-  const { active, groundRef, highlightId } = useDragToken()
+  const { active, groundRef, highlightId, scrollAtEdge } = useDragToken()
   const drag = useUiStore((s) => s.drag)
   const dropTargets = useUiStore((s) => s.dropTargets)
   const planets = useGameStore((s) => s.planets)
@@ -29,7 +29,8 @@ export function DragLayer() {
   const ownerVisuals = useMemo(() => makeOwnerVisuals(players), [players])
   const floatRef = useRef<Group>(null)
 
-  useFrame(() => {
+  useFrame((_, delta) => {
+    scrollAtEdge(delta)
     const g = groundRef.current
     if (floatRef.current && g) floatRef.current.position.set(g.x, DRAG_LIFT_Y, g.z)
   })
