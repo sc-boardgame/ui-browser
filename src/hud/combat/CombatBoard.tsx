@@ -233,6 +233,9 @@ export function CombatBoard({ concluded = false }: { concluded?: boolean }) {
                     )}
                     {frontTakeBack(half, r.row)}
                   </div>
+                  {half.noRoomToWithdraw && (
+                    <span className="combat-board__sub">No room to withdraw</span>
+                  )}
                   {step === 'ESTABLISH_SKIRMISHES' &&
                     targets
                       .filter((t) => t.side === half.side)

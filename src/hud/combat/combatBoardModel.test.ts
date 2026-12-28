@@ -56,6 +56,7 @@ const rowsOf = (state: CombatState, over: Partial<BoardInput> = {}) =>
     drafts: [],
     reveals: new Map(),
     placements: new Map(),
+    trappedCloaks: new Set(),
     unitName: (id) => id.charAt(0).toUpperCase() + id.slice(1),
     ...over,
   })

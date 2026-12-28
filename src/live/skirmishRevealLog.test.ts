@@ -12,6 +12,7 @@ import type { LoggedEvent } from 'sc-console/core'
 import { cardId } from '../engine/types'
 import {
   currentBattleSkirmishReveals,
+  currentBattleTrappedCloaks,
   parseRevealedSide,
   parseSkirmishCardsRevealed,
 } from './skirmishRevealLog'
@@ -244,6 +245,21 @@ describe('parseSkirmishCardsRevealed — total over any LoggedEvent', () => {
 })
 
 // ── 2. the window ────────────────────────────────────────────────────────────
+
+describe('currentBattleTrappedCloaks', () => {
+  const trapped = (skirmishIndex: number, side: string, seq: number): LoggedEvent =>
+    logged({ '@kind': 'CloakWithdrawalImpossible', skirmishIndex, side }, seq)
+
+  it('names the skirmish sides of this battle only', () => {
+    const keys = currentBattleTrappedCloaks([
+      battleOpened(1),
+      trapped(3, 'ATTACKER', 2),
+      battleOpened(10),
+      trapped(1, 'DEFENDER', 11),
+    ])
+    expect([...keys]).toEqual(['1:DEFENDER'])
+  })
+})
 
 describe('currentBattleSkirmishReveals — battle-scoped, and it FAILS CLOSED', () => {
   it('collects every reveal after the battle opened, keyed by row', () => {
