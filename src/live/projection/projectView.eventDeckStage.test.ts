@@ -93,6 +93,9 @@ describe('leadershipChoiceDue (ui-browser#139)', () => {
     expect(leadershipChoiceDue(bwView('III', [], { broodWar: false }))).toBeNull()
     expect(leadershipChoiceDue(bwView('III', [], { variants: ['NO_LEADERSHIP_CARDS'] }))).toBeNull()
     expect(leadershipChoiceDue(bwView('III', ['I', 'II'], { eliminated: true }))).toBeNull()
+    const wire = bwView('III', ['I', 'II'])
+    const state = { ...wire.state, forfeited: ['raynor'] }
+    expect(leadershipChoiceDue({ ...wire, state })).toBeNull()
   })
 
   it('is null without a reported stage', () => {

@@ -16,6 +16,7 @@ import { useReplayMode } from '../../state/replayMode'
 import { useMotionPref } from '../../state/motionPref'
 import type { Phase } from '../../engine/types'
 import { ClockMenuEntry } from '../clock/ClockMenuEntry'
+import { ForfeitEntry } from './ForfeitEntry'
 import { useClockLine } from '../clock/useClockLine'
 import { VersionBadge } from '../common/VersionBadge'
 import { useTurnLine } from '../../live/useTurnLine'
@@ -224,21 +225,7 @@ export function TopBar() {
             >
               Animations <b>{animations ? 'On' : 'Off'}</b>
             </button>
-            {/*
-             * Deliberately `disabled` — there is no forfeit command to send yet, and a live
-             * button that silently does nothing reads as broken.
-             */}
-            {!replay && (
-              <button
-                type="button"
-                role="menuitem"
-                className="hud-topbar__menu-popover-item"
-                disabled
-                title="Not implemented yet"
-              >
-                Forfeit Game
-              </button>
-            )}
+            {!replay && <ForfeitEntry onPick={() => setMenuOpen(false)} />}
             {specialRules.length > 0 && (
               <dl className="hud-topbar__rules" aria-label="Special rules of this game">
                 {specialRules.map((rule) => (

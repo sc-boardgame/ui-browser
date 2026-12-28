@@ -13,12 +13,23 @@ function line(
     active = null,
     touch = false,
     me = 'p1',
-  }: { phase?: Phase; active?: string | null; touch?: boolean; me?: string } = {},
+    gone,
+  }: {
+    phase?: Phase
+    active?: string | null
+    touch?: boolean
+    me?: string
+    gone?: string
+  } = {},
 ) {
   const found = turnLine({
     phase,
     players: ['p1', 'p2', UNPLAYED_OVERMIND].map((id) =>
-      player(id, { isActive: id === active, ordersRemaining: 3 }),
+      player(id, {
+        isActive: id === active,
+        ordersRemaining: 3,
+        out: id === gone ? 'forfeited' : undefined,
+      }),
     ),
     localPlayerId: me,
     frame: frame as unknown as Frame | null,
@@ -97,8 +108,22 @@ describe('turnLine', () => {
   it('names the winners', () => {
     const over = (resolution: object) =>
       line({ '@kind': 'GameOverFrame', winners: ['p1', 'p2'], resolution })
-    expect(over({ '@kind': 'LastStanding' })).toBe('Winners: You, Jonas')
+    expect(over({ '@kind': 'Elimination', survivor: 'p1' })).toBe('Winners: You, Jonas')
     expect(over({ '@kind': 'Scenario', goal: 'CRYSTALS_HOME' })).toMatch(/^Winners: You, Jonas: /)
+  })
+
+  it('says who gave up, and never that it is their turn', () => {
+    expect(line(build('p1'), { gone: 'p1' })).toBe('You: gave up')
+    expect(line(build('p2'), { gone: 'p2' })).toBe('Jonas: gave up')
+    expect(line(null, { phase: 'PLANNING', active: 'p2', gone: 'p1' })).toBe(
+      'Jonas: is placing an order',
+    )
+    const won = {
+      '@kind': 'GameOverFrame',
+      winners: ['p1'],
+      resolution: { '@kind': 'Elimination', survivor: 'p1' },
+    }
+    expect(line(won, { gone: 'p2' })).toBe('Winner: You: Jonas gave up')
   })
 
   it('names the force a scenario has placed next', () => {

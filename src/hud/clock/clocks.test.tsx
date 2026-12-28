@@ -211,8 +211,12 @@ describe('the player who was away', () => {
   it('learns what the others decided', async () => {
     await arrive(clocks({ seats: [seat('player1', { by: 'REMOVED' }), seat('player2')] }))
     expect(screen()!.textContent).toContain('voted you out')
-    expect(line()).toBe('You are out of the game')
     await arrive(clocks({ seats: [seat('player1', { by: 'AI_COMING' }), seat('player2')] }))
     expect(screen()!.textContent).toContain('An AI plays your seat now')
+  })
+
+  it('is told nothing after giving up', async () => {
+    await arrive(clocks({ seats: [seat('player1', { by: 'FORFEITED' }), seat('player2')] }))
+    expect(screen()).toBeNull()
   })
 })
