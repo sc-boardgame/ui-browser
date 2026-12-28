@@ -54,6 +54,11 @@ export function scenarioSummary(wire: WirePlayerView): ScenarioSummary | null {
   }
 }
 
+const UNDO = [
+  'Undo',
+  'Take back moves while it is your turn, except those that revealed something hidden.',
+] as const
+
 export function specialRules(
   wire: WirePlayerView,
   names: Readonly<Record<string, string>>,
@@ -66,12 +71,14 @@ export function specialRules(
   const name = (id: PlayerId) => (id === wire.player ? 'you' : playerNameFrom(names, id))
   const scenario = scenarioSummary(wire)
   if (scenario) {
+    add('UNDO', ...UNDO)
     return [
       { title: 'Scenario', text: `${scenario.name}.` },
       ...scenario.sides.map((side) => ({
         title: side.factions.map((f) => LEADER_NAME_BY_FACTION[f]).join(' and '),
         text: side.goal,
       })),
+      ...rules,
     ]
   }
   const seats = wire.state.flow.turnOrder
@@ -104,5 +111,6 @@ export function specialRules(
     'Disposable Special Orders',
     'You may execute any special order by losing its token for good.',
   )
+  add('UNDO', ...UNDO)
   return rules
 }
