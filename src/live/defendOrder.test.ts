@@ -15,6 +15,7 @@ import {
   matchUseDefendOrderOnPlanet,
 } from './commandBridge'
 import {
+  DEFEND_NOTHING_MOVED,
   handlePlanetClick,
   liveAcceptsDefendOrderDrop,
   autoFinishDefendOrder,
@@ -30,6 +31,7 @@ import {
 import type { ProjectionIndex } from './projection/projectView'
 import { useConsoleStore } from '../console/consoleStore'
 import { useChooserStore } from './hud/chooserStore'
+import { useLiveToastStore } from './hud/liveToasts'
 import { useDefendPlanetStore } from './defendPlanetStore'
 import { useLiveStore } from './liveStore'
 import { setLiveSession } from './sessionRegistry'
@@ -194,6 +196,7 @@ describe('the live gestures', () => {
     useLiveStore.getState().clear()
     useChooserStore.getState().close()
     useDefendPlanetStore.getState().clear()
+    useLiveToastStore.setState({ toasts: [] })
     setLiveSession(session as never)
   })
 
@@ -264,7 +267,6 @@ describe('the live gestures', () => {
       areaIndex: 1,
       moved: 1,
       canMoveMore: true,
-      planetName: 'Tarsonis',
     })
     const payload = { kind: 'unitGroup' as const, id: 'ug-tarsonis-a0-p1', memberIndex: 0 }
     expect(liveAcceptsUnitDrop(payload as never, 'tarsonis', 0)).toBe(false)
@@ -275,7 +277,7 @@ describe('the live gestures', () => {
     expect(liveIsDefendedArea('tarsonis', 0)).toBe(false)
     expect(liveIsDefendedArea('tarsonis', 1)).toBe(true)
     // Units can still move in: nothing is finished for the player.
-    expect(autoFinishDefendOrder()).toBe(false)
+    expect(autoFinishDefendOrder(false)).toBe(false)
 
     submit.mockClear()
     await submitPassDefendMoveUnits()
@@ -285,10 +287,24 @@ describe('the live gestures', () => {
   it('once no unit can move in, the order finishes by itself, once per legal set', async () => {
     useLiveStore.getState().setProjection(wire(), index)
     useLiveStore.getState().setLegal([PASS], 7, 'p1')
-    expect(autoFinishDefendOrder()).toBe(true)
-    expect(autoFinishDefendOrder()).toBe(false)
+    expect(autoFinishDefendOrder(false)).toBe(true)
+    expect(autoFinishDefendOrder(false)).toBe(false)
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
     expect(submit).toHaveBeenCalledWith(PASS)
+    await new Promise((r) => setTimeout(r))
+    expect(useLiveToastStore.getState().toasts).toEqual([])
+  })
+
+  it('says so when it finishes without a single unit moved in', async () => {
+    const frame = { player: 'p1', planet: 'tarsonis', areaIndex: 1, movedThisOrder: [] }
+    useLiveStore.getState().setProjection(wire({ '@kind': 'DefendFrame', ...frame }), index)
+    useLiveStore.getState().setLegal([PASS], 8, 'p1')
+    expect(autoFinishDefendOrder(false)).toBe(true)
+    await vi.waitFor(() =>
+      expect(useLiveToastStore.getState().toasts.map((t) => t.lines)).toEqual([
+        [DEFEND_NOTHING_MOVED],
+      ]),
+    )
   })
 
   it('every read is off outside live mode', () => {

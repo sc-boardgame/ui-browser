@@ -66,7 +66,6 @@ import {
 import type {
   EventCardTransportGainInfo,
   LiveConquestPointTokenPlacement,
-  LiveDefendInProgress,
   LiveInstallationPlacement,
 } from './liveGestures'
 import {
@@ -83,6 +82,7 @@ import {
   purchasableBuildingsFromLegal,
   purchasableModulesFromLegal,
 } from './commandBridge'
+import type { DefendInProgress } from './commandBridge'
 import { technologyCostMap, technologyOffersFromLegal } from './technologyCost'
 import type { TechnologyOffer } from './technologyCost'
 import {
@@ -1642,7 +1642,7 @@ export function useConquestPointTokenDropHighlight(uiPlanetId: string, areaIndex
 }
 
 // ── Brood War: the Defend order & guard tokens (BW6) ───────────────────────────────────────────
-// The reactive halves of `liveGestures.ts`'s Defend section: the staging panel's two gates and the
+// The reactive halves of `liveGestures.ts`'s Defend section: the staging panel's gates and the
 // area highlights for the Defend token and the defended area.
 
 /** The planet the viewer picked the Defend order for (planet-click chooser), while still offered. */
@@ -1654,7 +1654,7 @@ export function useDefendOrderPlanet(): string | null {
 }
 
 /** The viewer's own open Defend order, or `null`. */
-export function useDefendInProgress(): LiveDefendInProgress | null {
+export function useDefendInProgress(): DefendInProgress | null {
   useIsLiveMode()
   useLiveLegalSeq()
   useLiveStore((s) => s.wireView)

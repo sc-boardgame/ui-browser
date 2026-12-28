@@ -22,6 +22,7 @@ vi.mock('@react-three/fiber', () => ({
 import type { Command, PlayerView as WirePlayerView } from 'sc-console/core'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useLiveStore } from '../../live/liveStore'
+import { useLiveToastStore } from '../../live/hud/liveToasts'
 import { setLiveSession } from '../../live/sessionRegistry'
 import { setLiveCameraController } from '../../live/cameraRegistry'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
@@ -30,11 +31,7 @@ import { usePlacementStore } from '../../state/placementStore'
 import { useDefendPlanetStore } from '../../live/defendPlanetStore'
 import { PopLayerProvider } from '../common/PopLayer'
 import { OwedTokenStaging } from './OwedTokenStaging'
-import {
-  DEFEND_MOVE_UNITS_HINT,
-  DEFEND_ORDER_HINT,
-  conquestPointTokenStagingHint,
-} from './owedTokenStagingCopy'
+import { DEFEND_ORDER_HINT, conquestPointTokenStagingHint } from './owedTokenStagingCopy'
 import { useGameStore } from '../../state/gameStore'
 
 const TACTICAL = { faction: 'MENGSK', stage: 'II', index: 1 }
@@ -259,21 +256,11 @@ describe('<OwedTokenStaging> — the Defend order (BW6)', () => {
     expect(document.querySelector('[aria-label="Conquest-point token — staging"]')).not.toBeNull()
   })
 
-  it('Defend order open: the guard token is shown, not dragged, and Done places it', async () => {
-    session.catalog = { ...session.catalog, planetName: () => 'Tarsonis' } as typeof session.catalog
+  it('Defend order open: no panel covers the planet the units move on, and nothing is sent', async () => {
     goLive(defending(), [move, pass])
-    mount()
-    expect(document.querySelector('[aria-label="Defend order — staging"]')).not.toBeNull()
-    expect(document.querySelector('.owed-token-staging__hint')!.textContent).toBe(
-      DEFEND_MOVE_UNITS_HINT,
-    )
-    press(tile()!)
-    expect(usePlacementStore.getState().drag).toBeNull()
+    await act(async () => mount())
+    expect(panels()).toHaveLength(0)
     expect(session.submit).not.toHaveBeenCalled()
-    const button = document.querySelector('.owed-token-staging__decline') as HTMLButtonElement
-    expect(button.textContent).toBe('Done')
-    await act(async () => button.click())
-    expect(session.submit).toHaveBeenCalledWith(pass)
   })
 
   it('Defend order open with no unit able to move in: no panel, the order finishes by itself', async () => {
@@ -282,6 +269,23 @@ describe('<OwedTokenStaging> — the Defend order (BW6)', () => {
     expect(panels()).toHaveLength(0)
     expect(session.submit).toHaveBeenCalledTimes(1)
     expect(session.submit).toHaveBeenCalledWith(pass)
+  })
+
+  it('says that no unit could move in only when none was ever offered', async () => {
+    const toasts = () => useLiveToastStore.getState().toasts.length
+    session.submit.mockResolvedValue({ ok: true, events: [] })
+    useLiveToastStore.setState({ toasts: [] })
+    goLive(defending(), [move, pass])
+    await act(async () => mount())
+    // The last unit moved in: the legal set is here already, the view still shows it outside.
+    await act(async () => useLiveStore.getState().setLegal([pass], 2, 'p1'))
+    expect(session.submit).toHaveBeenCalledWith(pass)
+    expect(toasts()).toBe(0)
+
+    await act(async () => goLive(view([]), []))
+    await act(async () => goLive(defending(), [pass]))
+    expect(session.submit).toHaveBeenCalledTimes(2)
+    expect(toasts()).toBe(1)
   })
 
   it("an opponent's open Defend order shows nothing to me", () => {

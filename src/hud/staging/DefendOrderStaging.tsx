@@ -1,14 +1,14 @@
 /**
  * DefendOrderStaging — the Brood War Defend order's staging tile (BW6, `DEF-BW-010`…`040`), in
- * the owed-token family's one panel shape (`OwedTokenPanel`). Two states, each self-gated on
- * `legal`:
- * 1. **The Defend token** — once a planet click's chooser picked "Defend order" for a planet
- *   (`liveGestures.handlePlanetClick`, `live/defendPlanetStore`) and while the server still
- *   offers it there.
- * 2. **Moving units in** — while the viewer's Defend order is open (`DefendFrame`, from the
- *   Planning path or Fortified Position's).
+ * the owed-token family's one panel shape (`OwedTokenPanel`): the Defend token, once a planet
+ * click's chooser picked "Defend order" for a planet (`liveGestures.handlePlanetClick`,
+ * `live/defendPlanetStore`) and while the server still offers it there.
+ *
+ * Moving units in has no panel: it would cover the defended planet on a phone. The phase strip asks
+ * for it, as it does for a Mobilize order (`live/commandsArea.ts`). Only the automatic finish, once
+ * no unit can move in, is started here.
  */
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { CoinModelView } from '../build/buildModels'
 import { flatPieceCamera } from '../common/staging/stagingTileCamera'
@@ -18,34 +18,31 @@ import {
   autoFinishDefendOrder,
   cancelDefendOrderPick,
   liveDefendOrderPlanetName,
-  submitPassDefendMoveUnits,
 } from '../../live/liveGestures'
 import { defendOrderArt } from '../../scene/map/tokens/boardTokenAssets'
 import {
   DEFEND_ORDER_COIN_DIAMETER,
   DEFEND_ORDER_COIN_SCALE,
-  GUARD_TOKEN_SIZE,
 } from '../../scene/map/tokens/boardTokenGeometry'
-import { GuardTokenMarker } from '../../scene/map/tokens/FlatTokenMarker'
 import { OwedTokenPanel } from './OwedTokenPanel'
 import { beginOwedTokenDrag } from './owedTokenDrag'
-import { DEFEND_MOVE_UNITS_HINT, DEFEND_ORDER_HINT, defendOrderTitle } from './owedTokenStagingCopy'
+import { DEFEND_ORDER_HINT, defendOrderTitle } from './owedTokenStagingCopy'
 
 const DEFEND_LABEL = 'Defend order'
-const GUARD_LABEL = 'Guard token'
 const DEFEND_CAMERA = flatPieceCamera(DEFEND_ORDER_COIN_DIAMETER * 1.15)
-const GUARD_CAMERA = flatPieceCamera(GUARD_TOKEN_SIZE * 1.45)
 
 export function DefendOrderStaging() {
   const progress = useDefendInProgress()
   const finished = !!progress && !progress.canMoveMore
+  const movesOffered = useRef(false)
   useEffect(() => {
-    if (finished) autoFinishDefendOrder()
+    if (finished) autoFinishDefendOrder(movesOffered.current)
+    else movesOffered.current = !!progress
   }, [finished, progress])
-  if (finished) return null
-  if (progress) return <DefendMoveUnitsTile planetName={progress.planetName} />
+  if (progress) return null
   return <DefendCoinTile />
 }
+
 function DefendCoinTile() {
   const planet = useDefendOrderPlanet()
   const { leaderSlug } = useSetupPieceVisuals()
@@ -67,22 +64,6 @@ function DefendCoinTile() {
       onPress={onPress}
       model={<CoinModelView artUrl={artUrl} scale={DEFEND_ORDER_COIN_SCALE} />}
       decline={{ label: 'Cancel', onDecline: cancelDefendOrderPick }}
-    />
-  )
-}
-
-function DefendMoveUnitsTile({ planetName }: { planetName: string }) {
-  return (
-    <OwedTokenPanel
-      ariaLabel="Defend order — staging"
-      title={defendOrderTitle(planetName)}
-      hint={DEFEND_MOVE_UNITS_HINT}
-      label={GUARD_LABEL}
-      tileAriaLabel="The guard token, placed on your defended area when you press Done"
-      camera={GUARD_CAMERA}
-      onPress={null}
-      model={<GuardTokenMarker />}
-      decline={{ label: 'Done', onDecline: () => void submitPassDefendMoveUnits() }}
     />
   )
 }
