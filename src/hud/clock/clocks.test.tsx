@@ -46,7 +46,10 @@ let layer: HTMLDivElement
 let root: Root
 const arrive = (next: Clocks | null) => act(async () => useClockStore.getState().setClocks(next))
 const timeline = () => container.querySelector('.turn-timeline')
-const width = () => container.querySelector<HTMLElement>('.turn-timeline__track > div')!.style.width
+const run = () => container.querySelector<HTMLElement>('.turn-timeline__track > div')!
+/** The limit the line runs over, and where on it it started. */
+const runs = () =>
+  ['--clock-limit', '--clock-start'].map((name) => run().style.getPropertyValue(name))
 const screen = () => document.querySelector('.clock-screen')
 const line = () => container.querySelector('output')!.textContent
 const button = (name: string) =>
@@ -106,14 +109,37 @@ describe('the timers', () => {
 
   it('run the line down between two messages, with a block for every extension', async () => {
     await arrive(clocks({ seats: [seat('player1', { leftMs: 90_000 }), seat('player2')] }))
-    expect(width()).toBe('50%')
+    expect(runs()).toEqual(['180000ms', '-90000ms'])
+    const running = run()
     expect(container.querySelectorAll('.turn-timeline__extension')).toHaveLength(2)
     await act(async () => vi.advanceTimersByTime(45_000))
-    expect(width()).toBe('25%')
     expect(timeline()!.className).not.toContain('--low')
     await act(async () => vi.advanceTimersByTime(20_000))
     expect(timeline()!.className).toContain('--low')
     expect(timeline()!.getAttribute('aria-label')).toBe('Your turn: 0:25 left, 2 extensions')
+    // Nothing moved the line meanwhile: steps from here would end up behind the clock.
+    expect(run()).toBe(running)
+    expect(runs()).toEqual(['180000ms', '-90000ms'])
+  })
+
+  it('start the line again where every message says the clock stands', async () => {
+    await arrive(clocks({ seats: [seat('player1', { leftMs: 90_000 })] }))
+    const before = run()
+    await act(async () => vi.advanceTimersByTime(60_000))
+    await arrive(clocks({ seats: [seat('player1', { leftMs: 30_000 })] }))
+    expect(run()).not.toBe(before)
+    expect(runs()).toEqual(['180000ms', '-150000ms'])
+    await arrive(clocks({ seats: [seat('player1', { leftMs: 180_000, extensions: 1 })] }))
+    expect(runs()).toEqual(['180000ms', '0ms'])
+  })
+
+  it('show the line where the clock stands when it appears later than the message', async () => {
+    act(() => useConsoleStore.setState({ mapLive: false }))
+    await arrive(clocks({ seats: [seat('player1', { leftMs: 90_000 })] }))
+    expect(timeline()).toBeNull()
+    await act(async () => vi.advanceTimersByTime(30_500))
+    act(() => useConsoleStore.setState({ mapLive: true }))
+    expect(runs()).toEqual(['180000ms', '-120500ms'])
   })
 
   it('show your own time first when the game waits for several players', async () => {
