@@ -33,7 +33,7 @@ function ToastItem({ toast, onDismiss }: { toast: LiveToast; onDismiss: (id: num
       </div>
       <button
         type="button"
-        className="live-toast__button"
+        className="live-toast__button live-toast__button--dismiss"
         aria-label="Dismiss"
         onClick={() => onDismiss(toast.id)}
       >
