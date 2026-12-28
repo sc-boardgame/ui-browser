@@ -7,6 +7,7 @@ import { loadEnv, type ProxyOptions } from 'vite'
 import react from '@vitejs/plugin-react'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readFileSync } from 'node:fs'
+import { artVersionPlugin } from './scripts/artVersion.ts'
 import { gitDescribeVersion, resolveUiVersion } from './scripts/uiVersion.ts'
 
 // Dev/preview proxy for the game API. The ONE hard requirement: the SSE feed must reach the
@@ -66,7 +67,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: basePath,
-    plugins: [react()],
+    plugins: [artVersionPlugin(), react()],
     // ── Assets are served from the DERIVED tree, not the committed one ──
     // `public/` is the pristine, print-resolution archive: 893 MB, every card scanned at ~1350 x
     // 2100, and the input `scripts/assetDimensions.test.ts` measures. `public-derived/` is what
