@@ -12,6 +12,16 @@ export async function voteOnSeat(choice: SeatVote, provider: string | null): Pro
   }
 }
 
+/** Whether the AI `player` may give up. Returns false if the answer didn't arrive. */
+export async function answerForfeit(player: string, accept: boolean): Promise<boolean> {
+  try {
+    await getLiveSession()?.answerForfeit(player, accept)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function imBack(): Promise<boolean> {
   try {
     await getLiveSession()?.imBack()
