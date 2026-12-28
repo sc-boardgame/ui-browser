@@ -124,7 +124,8 @@ export interface CombatUnitDragPayload {
  */
 export interface CombatCardDragPayload {
   kind: 'combatCard'
-  cardId: CardId
+  /** `null` = a card played from the deck, which nobody has seen: it can only be taken back. */
+  cardId: CardId | null
   /** Where the drag started. `'hand'` = the acting side's hand; `'slot'` = a card already placed in
    *  that row, being returned or moved (the same bidirectionality the unit payload has). */
   from: { kind: 'hand' } | { kind: 'slot'; row: number; slot: 'standard' | 'reinforcement' }

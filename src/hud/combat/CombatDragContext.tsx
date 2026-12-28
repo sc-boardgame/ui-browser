@@ -205,9 +205,11 @@ function listedRowAt(clientX: number, clientY: number): number | null {
 function slotInRow(payload: CombatDragPayload, row: number, state: CombatState): CombatSlot | null {
   const slots = slotsAnywhere(payload, state).filter((s) => s.row === row)
   if (payload.kind === 'combatUnit') return slots[0] ?? null
+  const { cardId } = payload
+  if (cardId === null) return null
   const free = slots.find(({ kind }) => {
     const slot = kind === 'standardCard' ? 'standard' : 'reinforcement'
-    if (liveModeActive()) return combatAcceptsCard(row, payload.cardId, slot)
+    if (liveModeActive()) return combatAcceptsCard(row, cardId, slot)
     const { attackerCards, defenderCards } = state.skirmishes[row]!
     return (viewerBattleSide(state) === 'DEFENDER' ? defenderCards : attackerCards)[slot] === null
   })
@@ -220,9 +222,12 @@ const TAP_TRAVEL_PX = 8
 /** Whether a tap may pick this piece: it can go somewhere right now, and it is not a card already
  *  lying on the field (tapping that one shows it large). */
 function canPick(payload: CombatDragPayload): boolean {
-  if (payload.kind === 'combatCard' && payload.from.kind !== 'hand') return false
   const state = useCombatStore.getState()
-  if (payload.kind === 'combatCard' && !state.hands.viewer.includes(payload.cardId)) return false
+  if (payload.kind === 'combatCard') {
+    const { cardId, from } = payload
+    if (from.kind !== 'hand' || cardId === null || !state.hands.viewer.includes(cardId))
+      return false
+  }
   if (payload.kind === 'combatUnit' && !state.units[payload.unitId]) return false
   return slotsAnywhere(payload, state).length > 0
 }

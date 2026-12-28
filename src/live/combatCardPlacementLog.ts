@@ -23,6 +23,8 @@ const PLACED_KINDS = new Set([
   'CombatCardPlacedFromDeck',
 ])
 const UNPLACED_KIND = 'CombatCardUnplaced'
+/** Carries no `slot`: only a standard card can come from the deck. */
+const RETURNED_TO_DECK_KIND = 'CombatCardReturnedToDeck'
 
 /** The window's opening boundary — see `skirmishRevealLog.ts`'s header for why this specific event
  *  is the only stable per-battle boundary available once `OrderId` is redacted off everything else. */
@@ -51,7 +53,7 @@ function engineSlot(value: unknown): EngineCardSlot | null {
 }
 
 /** One fold instruction, parsed from a single logged event. `occupied` is the delta this instruction
- *  applies to `(row, side, slot)`: `true` for a placement, `false` for `CombatCardUnplaced`. */
+ *  applies to `(row, side, slot)`: `true` for a placement, `false` for a card taken back. */
 export interface PlacementDelta {
   seq: number
   row: number
@@ -88,6 +90,7 @@ export function parsePlacementDelta(entry: LoggedEvent): PlacementDelta | null {
     const slot: EngineCardSlot = kind === 'ReinforcementCardPlaced' ? 'REINFORCEMENT' : 'STANDARD'
     return { seq, row, side, slot, occupied: true }
   }
+  if (kind === RETURNED_TO_DECK_KIND) return { seq, row, side, slot: 'STANDARD', occupied: false }
   if (kind === UNPLACED_KIND) {
     const slot = engineSlot(raw.slot)
     if (slot === null) return null

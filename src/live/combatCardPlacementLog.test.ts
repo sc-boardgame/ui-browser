@@ -131,6 +131,20 @@ describe('parsePlacementDelta — a total, validating parse of the four placemen
     expect(delta).toEqual({ seq: 7, row: 1, side: 'DEFENDER', slot: 'STANDARD', occupied: true })
   })
 
+  it('CombatCardReturnedToDeck -> STANDARD occupied=false', () => {
+    const returned = logged(
+      { '@kind': 'CombatCardReturnedToDeck', player: 'p1', side: 'DEFENDER', skirmishIndex: 1 },
+      8,
+    )
+    expect(parsePlacementDelta(returned)).toEqual({
+      seq: 8,
+      row: 1,
+      side: 'DEFENDER',
+      slot: 'STANDARD',
+      occupied: false,
+    })
+  })
+
   it('CombatCardUnplaced -> the named slot occupied=false, read from the explicit `slot` field', () => {
     expect(parsePlacementDelta(unplaced(0, 'ATTACKER', 'STANDARD', null, 10))).toEqual({
       seq: 10,

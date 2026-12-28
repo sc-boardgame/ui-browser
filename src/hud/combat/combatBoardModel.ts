@@ -17,6 +17,8 @@ export interface BoardHalf {
   planned: boolean
   support: BoardUnit[]
   standardPlaced: boolean
+  /** The standard card came unseen from the deck. */
+  standardFromDeck: boolean
   reinforcementPlaced: boolean
   /** Final values, known once the cards are revealed. */
   attack: number | null
@@ -79,6 +81,7 @@ export function boardRows({
           cards.standardFromDeck ||
           shown !== undefined ||
           isCardPlaced(placements, row, battleSide, 'STANDARD'),
+        standardFromDeck: cards.standardFromDeck,
         reinforcementPlaced:
           cards.reinforcement !== null ||
           (shown?.reinforcement ?? null) !== null ||

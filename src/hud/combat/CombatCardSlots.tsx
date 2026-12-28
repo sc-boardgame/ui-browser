@@ -330,6 +330,34 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
     [table],
   )
 
+  /** Starts dragging a placed card out of `slot`. `id` is null for an unseen card from the deck. */
+  function dragOutOf(
+    slot: (typeof cardSlots)[number],
+    id: CardId | null,
+    art: string | null,
+    color: string,
+  ) {
+    return (e: ThreeEvent<PointerEvent>) => {
+      // Stops this press from also reaching a camera pan / ancestor handler — the same guard
+      // `PlacedUnitGroup`/`BaseMarker` use for their own drag-source `onPointerDown`s. It does
+      // NOT stop the browser's native `click` from firing on THIS element later if the pointer
+      // never actually moves — see `CardSlotMarker`'s own header for why the two coexist.
+      e.stopPropagation()
+      const payload: CombatCardDragPayload = {
+        kind: 'combatCard',
+        cardId: id,
+        from: {
+          kind: 'slot',
+          row: slot.row,
+          slot: slot.kind === 'standardCard' ? 'standard' : 'reinforcement',
+        },
+        art,
+        color,
+      }
+      startDrag(payload, e.nativeEvent.clientX, e.nativeEvent.clientY)
+    }
+  }
+
   /** A face-up card at `slot`, with the owning player's colour as `<CardMarker>`'s degrade tint. */
   function faceUpCard(
     slot: (typeof cardSlots)[number],
@@ -344,27 +372,7 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
       : COMBAT_CARD_NEUTRAL_FALLBACK
     // The drag source, built only when `opts.draggable` — a card that may not be dragged gets no
     // `onPointerDown` at all, not a disabled one.
-    const handlePointerDown = opts.draggable
-      ? (e: ThreeEvent<PointerEvent>) => {
-          // Stops this press from also reaching a camera pan / ancestor handler — the same guard
-          // `PlacedUnitGroup`/`BaseMarker` use for their own drag-source `onPointerDown`s. It does
-          // NOT stop the browser's native `click` from firing on THIS element later if the pointer
-          // never actually moves — see `CardSlotMarker`'s own header for why the two coexist.
-          e.stopPropagation()
-          const payload: CombatCardDragPayload = {
-            kind: 'combatCard',
-            cardId: id,
-            from: {
-              kind: 'slot',
-              row: slot.row,
-              slot: slot.kind === 'standardCard' ? 'standard' : 'reinforcement',
-            },
-            art,
-            color: fallbackColor,
-          }
-          startDrag(payload, e.nativeEvent.clientX, e.nativeEvent.clientY)
-        }
-      : undefined
+    const handlePointerDown = opts.draggable ? dragOutOf(slot, id, art, fallbackColor) : undefined
     return (
       <CardSlotMarker
         key={slot.id}
@@ -430,14 +438,13 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
           engineSideFor(rightBattleSide, slot.side),
           engineSlotFor(slot.kind),
         )
-        const face = combatCardFace(
-          own,
-          slotCardId,
-          placement.faceUp,
-          redactable,
-          placed,
-          concealOwn,
-        )
+        // A card played from the deck is hidden from its own player too, so its id never arrives:
+        // `standardFromDeck` alone says that it lies here.
+        const unseenDeckCard =
+          slot.kind === 'standardCard' && placement.standardFromDeck && slotCardId === null
+        const face = unseenDeckCard
+          ? 'back'
+          : combatCardFace(own, slotCardId, placement.faceUp, redactable, placed, concealOwn)
 
         if (face === 'empty') {
           return <EmptyCardOutline key={slot.id} position={slot.position} side={slot.side} />
@@ -446,11 +453,10 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
         if (face === 'back') {
           const ownerId = slot.side === 'viewer' ? viewerId : opponentId
           const ownerPlayer = playerById.get(ownerId)
+          const art = cardBackArtFromHeroArt(ownerPlayer?.heroArt)
+          const canTakeBack =
+            own && unseenDeckCard && live && combatCardUnplaceLegal(legal, slot.row, 'standard')
           // A card back has no identity to show — no onPointerOver/onPointerOut/onClick at all.
-          //
-          // Nothing else here needed to change: a concealed own card has no legal unplace
-          // command behind it either, so the "no handler at all" rule costs the player no
-          // affordance they would otherwise have had.
           return (
             <CardSlotMarker
               key={slot.id}
@@ -458,29 +464,31 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
               row={slot.row}
               position={slot.position}
               side={slot.side}
-              textureUrl={cardBackArtFromHeroArt(ownerPlayer?.heroArt)}
+              textureUrl={art}
               fallbackColor={COMBAT_CARD_NEUTRAL_FALLBACK}
               // See `faceUpCard`'s own `width` comment — the same `CARD_LOCAL_HALF`-derived
               // quantity, so a back, a face and an outline are provably the same size.
               width={CARD_LOCAL_HALF[0] * 2}
+              onPointerDown={
+                canTakeBack ? dragOutOf(slot, null, art, COMBAT_CARD_NEUTRAL_FALLBACK) : undefined
+              }
             />
           )
         }
 
         // face === 'faceUp' — combatCardFace only ever returns this when `slotCardId` resolves.
         if (slotCardId === null) return null // unreachable per combatCardFace's own contract
-        // Draggable only for the viewer's OWN placement, a card not drawn from the deck
-        // (`BattleDecider.java:1112-1115` — `UnplaceCombatCard` refuses one outright), and the
-        // mode-appropriate "may I unplace RIGHT NOW" answer: `combatCardUnplaceLegal` (live,
-        // selects from `legal`) or `mockUnplaceOpen` (mock, `combatCardUnplaceOpen`'s
-        // state-based half).
+        // Draggable only for the viewer's OWN placement, and only while it may be taken back:
+        // `combatCardUnplaceLegal` (live, selects from `legal`) or `mockUnplaceOpen` (mock, which
+        // knows no way back to the deck).
         const cardSlotName: 'standard' | 'reinforcement' =
           slot.kind === 'standardCard' ? 'standard' : 'reinforcement'
         const deckDrawnStandard = slot.kind === 'standardCard' && placement.standardFromDeck
         const draggable =
           own &&
-          !deckDrawnStandard &&
-          (live ? combatCardUnplaceLegal(legal, slot.row, cardSlotName) : mockUnplaceOpen)
+          (live
+            ? combatCardUnplaceLegal(legal, slot.row, cardSlotName)
+            : mockUnplaceOpen && !deckDrawnStandard)
         return faceUpCard(slot, slotCardId, { previewable: true, draggable })
       })}
     </>

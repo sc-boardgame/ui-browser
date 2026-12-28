@@ -5,6 +5,7 @@ import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useConsoleStore } from '../../console/consoleStore'
 import { cardId } from '../../engine/types'
+import { useLiveStore } from '../../live/liveStore'
 import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { CombatBoard } from './CombatBoard'
 import { CombatDragContext } from './combatDragApi'
@@ -93,6 +94,7 @@ const button = (label: string) =>
 beforeEach(() => {
   release.mockClear()
   useConsoleStore.setState({ mapLive: false })
+  useLiveStore.setState({ legal: null })
   useCombatPairDraftStore.setState({ rows: [] })
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -184,6 +186,25 @@ describe('CombatBoard', () => {
       row: 0,
       slot: 'reinforcement',
     })
+  })
+
+  it('names a card played from the deck, and lets it go back while the server allows it', () => {
+    battle({
+      step: 'PLACE_COMBAT_CARDS',
+      skirmishes: [{ ...PAIRED, attackerCards: { ...NO_CARDS, standardFromDeck: true } }],
+    })
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, eventTail: [] })
+    useLiveStore.setState({
+      legal: [{ '@type': 'UnplaceCombatCard', skirmishIndex: 0, slot: 'STANDARD' } as never],
+    })
+    mount()
+    expect(container.querySelector('.combat-board__chip')!.textContent).toContain('Deck card')
+    act(() => button('Put the card back on your deck')!.click())
+    expect(release).toHaveBeenLastCalledWith({ kind: 'returnCard', row: 0, slot: 'standard' })
+
+    act(() => useLiveStore.setState({ legal: [] }))
+    expect(container.querySelector('.combat-board__chip')!.textContent).toContain('Deck card')
+    expect(button('Put the card back on your deck')).toBeNull()
   })
 
   it('has a Reveal button on each open skirmish, and none on a finished one', () => {

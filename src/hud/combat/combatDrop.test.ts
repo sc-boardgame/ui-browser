@@ -828,6 +828,26 @@ describe('resolveCombatRelease — PLACE_COMBAT_CARDS', () => {
     })
   })
 
+  it('an unseen card from the deck can be taken back, but not moved to another slot', () => {
+    const s = battle('PLACE_COMBAT_CARDS', 'ATTACKER')
+    const p = cardPayload({ cardId: null, from: { kind: 'slot', row: 0, slot: 'standard' } })
+    const elsewhere: CombatSlot = {
+      id: 'sk1-viewer-standardCard',
+      row: 1,
+      side: 'viewer',
+      kind: 'standardCard',
+      index: 0,
+      position: [1, 0, 0],
+      half: [0.3, 0.3],
+    }
+    expect(resolveCombatRelease(p, null, s)).toEqual({
+      kind: 'returnCard',
+      row: 0,
+      slot: 'standard',
+    })
+    expect(resolveCombatRelease(p, elsewhere, s)).toEqual({ kind: 'none' })
+  })
+
   it('a miss having started from the hand is a silent no-op — it never left the hand', () => {
     const s = battle('PLACE_COMBAT_CARDS', 'ATTACKER')
     expect(resolveCombatRelease(cardPayload({ from: { kind: 'hand' } }), null, s)).toEqual({
