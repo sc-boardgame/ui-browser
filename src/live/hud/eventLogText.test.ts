@@ -21,6 +21,13 @@ describe('tidyConsoleLine', () => {
 })
 
 describe('eventLogText', () => {
+  it('names the health a guard token gives', () => {
+    const bonus = { '@kind': 'GrantsBattleWideBonus', attackBonus: 0, healthBonus: 2 }
+    expect(text({ '@kind': 'GuardTokenDiscardedForHealthBonus', player: 'Jonas', bonus })).toBe(
+      'Jonas spent a guard token for +2 health',
+    )
+  })
+
   it('speaks to the viewer, and names everybody else', () => {
     expect(text({ '@kind': 'OrderPlaced', player: 'Mira', planet: 'Char' })).toBe(
       'You placed an order on Char',

@@ -112,7 +112,7 @@ export function eventLogText(
     }
   }
   if (type === 'GuardTokenDiscardedForHealthBonus') {
-    const bonus = numberIn(event.bonus)
+    const bonus = numberIn((event.bonus as { healthBonus?: unknown } | null)?.healthBonus)
     return {
       player,
       text: `${who} spent a guard token${bonus === null ? '' : ` for +${bonus} health`}`,

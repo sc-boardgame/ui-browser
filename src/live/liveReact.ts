@@ -1027,7 +1027,9 @@ export function useCombatLifecycle(): boolean {
     // real projected view always carries it; an incomplete one must read as "no battle" (and
     // therefore never open/latch), never throw inside an effect.
     const projection =
-      live && wireView?.state?.flow ? projectBattle(wireView, catalog, battleUnits) : null
+      live && wireView?.state?.flow
+        ? projectBattle(wireView, catalog, battleUnits, getLiveSession()?.catalog)
+        : null
     if (!projection || projection.state.step !== 'RESOLVE_RETREATS') clearRetreatDraft()
     if (projection) {
       // Remembered BEFORE the store write, and taken from the projection's own output so the next

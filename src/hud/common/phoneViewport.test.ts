@@ -9,6 +9,10 @@ import {
 
 /** The only other breakpoints: a file, and why the phone one doesn't do there. */
 const OWN_BREAKPOINTS: Record<string, { query: string; why: string }> = {
+  'hud/combat/CombatEffects.css': {
+    query: '(max-width: 1279.98px), (max-height: 479.98px)',
+    why: 'the chips move below the name together with the header',
+  },
   'hud/combat/CombatHeader.css': {
     query: '(max-width: 1279.98px), (max-height: 479.98px)',
     why: 'the step names only fit beside the title on a wide screen',
