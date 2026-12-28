@@ -769,6 +769,7 @@ export function projectView(
       playsForPoints: playsForPoints(wire, pid),
       team: teamSummary(pid),
       isActive: pid === activeId,
+      out: outOfGame(wire, pid),
       heroArt: faction ? (HERO_ART_BY_FACTION[faction] ?? '') : '',
       eventCardsInPlay: eventCardsInPlayByPlayer.get(pid) ?? [],
       // Absent from the map ⇒ a real 0 here, not `undefined`: this producer always populates the
@@ -846,6 +847,13 @@ export function projectView(
   return { view, index }
 }
 
+function outOfGame(wire: WirePlayerView, player: string): PlayerSummary['out'] {
+  if (wire.state.forfeited?.includes(player)) return 'forfeited'
+  return wire.state.players.find((e) => e.key === player)?.value.eliminated
+    ? 'eliminated'
+    : undefined
+}
+
 /**
  * ui-browser#139: the stage whose Leadership card the viewer still owes. The deck turning to a new
  * stage mid-round does not open the choice; Regrouping step 5 does (`REGR-BW-107`, `LEAD-BW-020`),
@@ -860,7 +868,7 @@ export function leadershipChoiceDue(wire: WirePlayerView): Stage | null {
   if (!stage || stage === 'I' || !ruleset?.broodWar) return null
   if ((ruleset.variants ?? []).includes('NO_LEADERSHIP_CARDS')) return null
   const me = wire.state.players.find((e) => e.key === wire.player)?.value
-  if (!me || me.eliminated) return null
+  if (!me || outOfGame(wire, wire.player)) return null
   return (me.chosenLeadershipCards ?? []).some((card) => card.stage === stage) ? null : stage
 }
 

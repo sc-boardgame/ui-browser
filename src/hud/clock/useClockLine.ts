@@ -13,7 +13,6 @@ export function useClockLine(): string | null {
   const { vote, seats } = clocks
   if (vote) return `${shortTime(voteLeft ?? 0)} to vote about ${playerNameFrom(names, vote.player)}`
   const mine = seats.filter((s) => own.includes(s.player))
-  if (mine.length > 0 && mine.every((s) => s.by === 'REMOVED')) return 'You are out of the game'
   if (mine.length > 0 && mine.every((s) => s.by === 'AI_COMING')) return 'An AI plays your seat now'
   const random = seats.find((s) => s.random)
   if (random) {

@@ -81,6 +81,15 @@ describe("PlayerCard — the maintainer's spec, slot by slot", () => {
     ).toBeNull()
   })
 
+  it('says that a player is out, also while the game finishes their turn', () => {
+    const gone = render({ ...ARCTURUS, isActive: true, out: 'forfeited' }, 'local')
+    expect(gone.querySelector('.player-card__status')?.textContent).toBe('Gave up')
+    expect(gone.classList.contains('player-card--out')).toBe(true)
+    const lost = render({ ...ARCTURUS, out: 'eliminated' })
+    expect(lost.querySelector('.player-card__status')?.textContent).toBe('Eliminated')
+    expect(render(ARCTURUS).classList.contains('player-card--out')).toBe(false)
+  })
+
   it('shows no conquest points in a mode without them', () => {
     expect(
       render({ ...ARCTURUS, playsForPoints: false }).querySelector('.player-card__conquest'),

@@ -72,6 +72,10 @@ export function turnLine({
   const line = (player: PlayerSummary | null, you: string, they: string): TurnLine | null => {
     if (!player) return null
     const mine = player.id === localPlayerId
+    // The server finishes for whoever gave up.
+    if (player.out === 'forfeited') {
+      return { player, mine: false, who: mine ? 'You' : player.name, text: 'gave up' }
+    }
     const yours = player.id === UNPLAYED_OVERMIND ? 'As the Overmind' : 'Your turn'
     return { player, mine, who: mine ? yours : player.name, text: mine ? you : they }
   }
@@ -157,8 +161,15 @@ export function turnLine({
       const names = frame.winners.map((id) =>
         id === localPlayerId ? 'You' : (byId(id)?.name ?? id),
       )
+      const gaveUp = players
+        .filter((p) => p.out === 'forfeited')
+        .map((p) => (p.id === localPlayerId ? 'You' : p.name))
       const why =
-        frame.resolution['@kind'] === 'Scenario' ? `: ${victoryExplanation(frame.resolution)}` : ''
+        frame.resolution['@kind'] === 'Scenario'
+          ? `: ${victoryExplanation(frame.resolution)}`
+          : frame.resolution['@kind'] === 'Elimination' && gaveUp.length > 0
+            ? `. ${gaveUp.join(', ')} gave up`
+            : ''
       return heading(names.length > 1 ? 'Winners' : 'Winner', names.join(', ') + why)
     }
   }

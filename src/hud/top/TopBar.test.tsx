@@ -186,19 +186,15 @@ describe('<TopBar> — the menu closes on a press outside it', () => {
 })
 
 /**
- * The menu's three items (maintainer request). The behaviour those blocks protected still exists
+ * The menu's items (maintainer request). The behaviour those blocks protected still exists
  * and is still pinned, in `combatStore`'s own suite; what went away is this menu's entry point
  * to it.
  */
 describe('<TopBar> — the menu items', () => {
-  it('is a role="menu" popover containing exactly three role="menuitem" buttons, in order', () => {
+  it('is a role="menu" popover of role="menuitem" buttons, in order', () => {
     openMenu()
     const items = menuItems()
-    expect(items.map((i) => i.textContent)).toEqual([
-      'Open Manager',
-      'Open Console',
-      'Forfeit Game',
-    ])
+    expect(items.map((i) => i.textContent)).toEqual(['Open Manager', 'Open Console'])
   })
 
   it('carries no Debug section any more — no heading, no note, no combat-view item', () => {
@@ -344,30 +340,6 @@ describe('<TopBar> — "Open Console" (the button that used to live on the scree
   })
 })
 
-describe('<TopBar> — "Forfeit Game"', () => {
-  it('is present but disabled, and says why', () => {
-    // Maintainer: "(not yet connected to anything)". Disabled rather than a live no-op button —
-    // see TopBar.tsx's header. Wiring it is deleting `disabled`; this row is what will fail then,
-    // which is the reminder to update it deliberately.
-    openMenu()
-    const forfeit = menuItems()[2]!
-    expect(forfeit.disabled).toBe(true)
-    expect(forfeit.getAttribute('title')).toMatch(/not implemented/i)
-  })
-
-  it('changes no store when clicked', () => {
-    openMenu()
-    act(() => menuItems()[2]!.click())
-    expect(useConsoleStore.getState().open).toBe(false)
-    expect(useCombatStore.getState().open).toBe(false)
-  })
-})
-
-/**
- * ui-browser#139: the game stage badge at the end of the phase strip. The player saw Stage III
- * event cards but nothing told them the Stage III Leadership choice only comes at the next
- * Regrouping Phase (`REGR-BW-107`).
- */
 describe('<TopBar> event deck stage badge (ui-browser#139)', () => {
   const badge = () => container.querySelector('.hud-topbar__stage')
 

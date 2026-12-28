@@ -288,6 +288,11 @@
   cursor: pointer;
 }
 
+.player-card--out .player-card__body {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
 .player-card--pressable:focus-visible {
   outline: 2px solid var(--act);
   outline-offset: 2px;

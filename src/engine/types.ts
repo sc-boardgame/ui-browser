@@ -421,6 +421,8 @@ export interface PlayerSummary {
   /** Team Play: who wins with this player and what they have together. */
   team?: { mate: string; withViewer: boolean; points: number; goal: number }
   isActive: boolean // whose turn / priority (red marker)
+  /** Why this player is out of the game, if they are. */
+  out?: 'forfeited' | 'eliminated'
   // prototype shape, real schema owned by rulesEngine/server.
   heroArt: string // '/assets/heroes/arcturusmengsk.png' — real faction/hero logo
   /**

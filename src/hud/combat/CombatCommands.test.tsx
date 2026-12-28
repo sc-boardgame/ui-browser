@@ -102,6 +102,7 @@ beforeEach(() => {
   useCombatStore.setState(EMPTY_COMBAT_STATE)
   useGameStore.setState((s) => ({
     ...s,
+    phase: useGameStore.getInitialState().phase,
     players: [player('p-attacker', 'Tassadar'), player('p-defender', 'Arcturus')],
   }))
 })
@@ -627,6 +628,26 @@ describe('the finished battle', () => {
     expect(buttons()).toEqual(['Back to map'])
     act(() => button('Back to map')!.click())
     expect(useCombatStore.getState().open).toBe(false)
+  })
+
+  it('names the winner when the game ended with it', () => {
+    useGameStore.setState((s) => ({
+      phase: 'GAME_OVER',
+      players: s.players.map((p) => (p.id === 'p-attacker' ? { ...p, out: 'forfeited' } : p)),
+    }))
+    const over = {
+      '@kind': 'GameOverFrame',
+      winners: ['p-defender'],
+      resolution: { '@kind': 'Elimination', survivor: 'p-defender' },
+    }
+    const view = { state: { flow: { stack: [over] } } }
+    useLiveStore.getState().setProjection(view as never, {} as never)
+    show({ step: 'PLACE_COMBAT_CARDS' }, <CombatCommands concluded />)
+    expect(title()).toBe('Game over')
+    expect(container.querySelector('.combat-commands__sub')?.textContent).toBe(
+      'Winner: Arcturus. Tassadar gave up',
+    )
+    expect(buttons()).toEqual(['Back to map'])
   })
 
   it('is not claimed while the battle runs', () => {

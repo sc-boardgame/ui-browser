@@ -123,10 +123,12 @@ function LevelSquares({ level, max }: { level: number; max: number }) {
   )
 }
 
-/** The line under the name: whose turn it is and the orders still to place, else their team, else who they lead. */
+/** The line under the name: that they are out, whose turn it is and the orders still to place, else
+ *  their team, else who they lead. */
 function statusLine(player: PlayerSummary, isLocal: boolean, showOrders: boolean): string {
   const orders =
     showOrders && player.ordersRemaining !== undefined ? ordersLeft(player.ordersRemaining) : null
+  if (player.out) return player.out === 'forfeited' ? 'Gave up' : 'Eliminated'
   if (player.isActive) {
     const turn = isLocal ? 'Your turn' : 'Their turn'
     // Without "left" the line still fits the narrowest desktop card.
@@ -216,7 +218,7 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
       ref={place}
       className={`player-card player-card--${variant}${player.isActive ? ' player-card--active' : ''}${
         acting ? ' player-card--acting' : ''
-      }${press ? ' player-card--pressable' : ''}`}
+      }${player.out ? ' player-card--out' : ''}${press ? ' player-card--pressable' : ''}`}
       style={{ ['--player-card-accent' as string]: color }}
       aria-label={`${player.name}, ${player.leader}`}
       role={press ? 'button' : undefined}
