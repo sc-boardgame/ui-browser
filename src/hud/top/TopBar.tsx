@@ -15,6 +15,8 @@ import { managerUrl } from '../../platform/runtimeConfig'
 import { useReplayMode } from '../../state/replayMode'
 import { useMotionPref } from '../../state/motionPref'
 import type { Phase } from '../../engine/types'
+import { ClockMenuEntry } from '../clock/ClockMenuEntry'
+import { useClockLine } from '../clock/useClockLine'
 import { VersionBadge } from '../common/VersionBadge'
 import { useTurnLine } from '../../live/useTurnLine'
 import { useActionSlotStore } from '../../live/hud/actionSlotStore'
@@ -56,6 +58,14 @@ export function EventDeckStage() {
 /** The line under the phases: whose turn it is and what they are doing. */
 function TurnLineRow() {
   const line = useTurnLine()
+  const clock = useClockLine()
+  if (clock) {
+    return (
+      <div className="hud-topbar__turn hud-topbar__turn--clock" role="status">
+        <span className="hud-topbar__turn-text">{clock}</span>
+      </div>
+    )
+  }
   if (!line) return null
   return (
     <div className={`hud-topbar__turn${line.mine ? ' hud-topbar__turn--mine' : ''}`} role="status">
@@ -186,6 +196,7 @@ export function TopBar() {
         </button>
         {menuOpen && (
           <div className="hud-topbar__menu-popover" role="menu">
+            <ClockMenuEntry />
             <button
               type="button"
               role="menuitem"

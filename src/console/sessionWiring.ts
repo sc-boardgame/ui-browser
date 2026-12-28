@@ -12,6 +12,7 @@
  */
 import type { GameSession } from 'sc-console/core'
 import { useChatStore } from '../state/chatStore'
+import { useClockStore } from '../state/clockStore'
 import { useConsoleStore, type ConsoleStore } from './consoleStore'
 
 /**
@@ -45,6 +46,7 @@ let wiredSession: GameSession | undefined
 export function wireSession(session: GameSession): void {
   wiredSession = session
   useChatStore.getState().enter(useConsoleStore.getState().baseUrl)
+  useClockStore.getState().setClocks(null)
   let refreshQueued = false
 
   const scheduleViewRefresh = (): void => {
@@ -89,6 +91,7 @@ export function wireSession(session: GameSession): void {
         scheduleViewRefresh()
       }
     },
+    onClocks: (clocks) => useClockStore.getState().setClocks(clocks),
     onChat: (messages) => useChatStore.getState().setMessages(messages),
     onNotice: (line) => useConsoleStore.getState().pushNotice(line),
   })

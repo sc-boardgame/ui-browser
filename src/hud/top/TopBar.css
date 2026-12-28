@@ -114,7 +114,9 @@
 
 /* A request in the strip says whose turn it is as well. */
 .hud-topbar__action:empty,
-.hud-topbar__turn:has(+ .hud-topbar__action:not(:empty)) {
+.hud-topbar__turn:not(.hud-topbar__turn--clock):has(+ .hud-topbar__action:not(:empty)),
+/* There is nothing to ask while a timer has the say. */
+.hud-topbar__turn--clock + .hud-topbar__action {
   display: none;
 }
 
@@ -191,6 +193,37 @@ body:has(.live-strip__buttons) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.hud-topbar__clocks {
+  margin: 0 0 4px;
+  padding: 4px 10px 8px;
+  border-bottom: 1px solid var(--line);
+  font: 400 var(--fs-14) / 1.3 var(--font-text);
+}
+
+.hud-topbar__clocks div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 3px 0;
+}
+
+.hud-topbar__clocks dt {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.hud-topbar__clocks small {
+  display: block;
+  font-size: var(--fs-12);
+}
+
+.hud-topbar__clocks dd {
+  margin: 0;
+  font: 600 var(--fs-14) / 1.3 var(--font-display);
+  white-space: nowrap;
 }
 
 /* The optional rules this game is played with. */
