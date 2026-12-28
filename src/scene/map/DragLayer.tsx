@@ -9,7 +9,7 @@ import { useFrame } from '@react-three/fiber'
 import { useGameStore } from '../../state/gameStore'
 import { useUiStore } from '../../state/uiStore'
 import { PLANET_DISC_RADIUS } from '../constants'
-import { DRAG_LIFT_Y, DROP_HIGHLIGHT_COLOR } from '../sceneConstants'
+import { AREA_HIGHLIGHT_COLOR, DRAG_LIFT_Y, DROP_HIGHLIGHT_COLOR } from '../sceneConstants'
 import { useDragToken } from '../controls/useDragToken'
 import { leaderSlugFromHeroArt } from '../../state/factions'
 import { makeOwnerVisuals } from './ownerColor'
@@ -104,8 +104,8 @@ export function DragLayer() {
           position={[highlight.worldAnchor.x, 0.26, highlight.worldAnchor.z]}
           rotation={[-Math.PI / 2, 0, 0]}
         >
-          <ringGeometry args={[PLANET_DISC_RADIUS * 0.36, PLANET_DISC_RADIUS * 0.44, 48]} />
-          <meshBasicMaterial color={DROP_HIGHLIGHT_COLOR} transparent opacity={0.8} />
+          <ringGeometry args={[PLANET_DISC_RADIUS * 0.36, PLANET_DISC_RADIUS * 0.4, 48]} />
+          <meshBasicMaterial color={AREA_HIGHLIGHT_COLOR} toneMapped={false} />
         </mesh>
       )}
     </group>
