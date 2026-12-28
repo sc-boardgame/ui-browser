@@ -5,6 +5,7 @@ import { OrientationGate } from '../hud/OrientationGate'
 import { UiScale } from '../hud/UiScale'
 import { FactionTheme } from '../hud/useFactionTheme'
 import { MapViewport } from '../scene/MapViewport'
+import { Music } from '../music/Music'
 import { ErrorBoundary, SceneCrashed } from '../shell/ErrorBoundary'
 import { ShellNotice } from '../shell/ShellNotice'
 import { managerUrl } from '../platform/runtimeConfig'
@@ -70,6 +71,7 @@ export function ReplayApp({ entry }: { entry: Exclude<ReplayEntry, { kind: 'none
       <FullscreenGesture />
       <ContextMenuSuppressor />
       <OrientationGate />
+      <Music />
       <ErrorBoundary fallback={<SceneCrashed what="map" />}>
         <MapViewport />
       </ErrorBoundary>

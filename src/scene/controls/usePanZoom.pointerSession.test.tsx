@@ -26,6 +26,7 @@ vi.mock('../../live/liveGestures', () => ({
 
 import { useUiStore } from '../../state/uiStore'
 import { usePlacementStore } from '../../state/placementStore'
+import { DEFAULT_SETTINGS, useSettings } from '../../state/settings'
 import { CameraControlContext } from '../camera/cameraControlContext'
 import type { CameraController } from '../camera/cameraController'
 import { usePanZoom } from './usePanZoom'
@@ -283,5 +284,27 @@ describe('usePanZoom — the right-drag rotate on pointercancel', () => {
     fire('pointermove', DRAG_POINTER, 130, 100)
 
     expect(rotateBy).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('usePanZoom — the speeds the player set', () => {
+  afterEach(() => useSettings.setState(DEFAULT_SETTINGS))
+
+  it('scale the wheel and the right-drag separately', () => {
+    mount()
+    const wheel = () => canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }))
+    const turn = () => {
+      pressCanvasRight()
+      fire('pointermove', DRAG_POINTER, 120, 100)
+      fire('pointerup', DRAG_POINTER, 120, 100)
+    }
+    wheel()
+    turn()
+    useSettings.setState({ zoomSpeed: 50, rotationSpeed: 300 })
+    wheel()
+    turn()
+    expect(zoomAt.mock.calls.map((call) => call[2])).toEqual([100, 50])
+    const [normal, fast] = rotateBy.mock.calls.map((call) => call[0])
+    expect(fast).toBeCloseTo(normal * 3)
   })
 })

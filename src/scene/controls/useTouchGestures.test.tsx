@@ -14,6 +14,7 @@ vi.mock('@react-three/fiber', () => ({
 
 import { useUiStore } from '../../state/uiStore'
 import { usePlacementStore } from '../../state/placementStore'
+import { DEFAULT_SETTINGS, useSettings } from '../../state/settings'
 import { CameraControlContext } from '../camera/cameraControlContext'
 import type { CameraController } from '../camera/cameraController'
 import { useTouchGestures, isTwoFingerTouchActive } from './useTouchGestures'
@@ -360,5 +361,30 @@ describe('useTouchGestures — mouse is unaffected', () => {
     })
     expect(zoomAt).not.toHaveBeenCalled()
     expect(rotateBy).not.toHaveBeenCalled()
+  })
+})
+
+describe('useTouchGestures — the speeds the player set', () => {
+  afterEach(() => useSettings.setState(DEFAULT_SETTINGS))
+
+  /** One pinch with a twist in it. Returns the zoom and the rotation it caused. */
+  function gesture(): [number, number] {
+    zoomAt.mockClear()
+    rotateBy.mockClear()
+    touchDown(1, 100, 100)
+    touchDown(2, 200, 100)
+    touchMove(2, 260, 160)
+    touchUp(1, 100, 100)
+    touchUp(2, 260, 160)
+    return [zoomAt.mock.calls[0][2], rotateBy.mock.calls[0][0]]
+  }
+
+  it('scale the zoom and the rotation separately', () => {
+    mount()
+    const [zoom, rotation] = gesture()
+    useSettings.setState({ zoomSpeed: 50, rotationSpeed: 300 })
+    const [slowZoom, fastRotation] = gesture()
+    expect(slowZoom).toBeCloseTo(zoom * 0.5)
+    expect(fastRotation).toBeCloseTo(rotation * 3)
   })
 })

@@ -7,6 +7,7 @@ import { UiScale } from './hud/UiScale'
 import { FullscreenGesture } from './hud/FullscreenGesture'
 import { OrientationGate } from './hud/OrientationGate'
 import { ContextMenuSuppressor } from './hud/ContextMenuSuppressor'
+import { Music } from './music/Music'
 import { ErrorBoundary, SceneCrashed } from './shell/ErrorBoundary'
 
 function App() {
@@ -48,6 +49,7 @@ function App() {
            * browser). See `platform/orientationLock.ts`.
            */}
           <OrientationGate />
+          <Music />
           <ErrorBoundary fallback={<SceneCrashed what="map" />}>
             <MapViewport />
           </ErrorBoundary>

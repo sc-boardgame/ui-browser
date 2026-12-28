@@ -291,6 +291,41 @@ body:has(.live-strip__buttons) {
   cursor: default;
 }
 
+.hud-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hud-settings__back {
+  font: 600 var(--fs-14) / 1.2 var(--font-display);
+}
+
+/* Name and value over the slider, which gets the whole width. */
+.hud-settings__slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  padding: 6px 10px 0;
+  font: 500 var(--fs-14) / 1.2 var(--font-text);
+}
+
+.hud-settings__slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: var(--tap);
+  margin: 0;
+  accent-color: var(--act);
+  cursor: pointer;
+}
+
+.hud-settings__slider:has(input:disabled) {
+  opacity: 0.6;
+}
+
+.hud-settings__slider input:disabled {
+  cursor: default;
+}
+
 @media (hover: hover) {
   .hud-topbar__menu-button:not(:disabled):hover,
   .hud-topbar__menu-popover-item:not(:disabled):hover {
@@ -302,6 +337,10 @@ body:has(.live-strip__buttons) {
 .hud-topbar__menu-popover-item:focus-visible {
   outline: 2px solid var(--act);
   outline-offset: 1px;
+}
+
+.hud-topbar__menu-popover--settings {
+  width: 260px;
 }
 
 /* On a phone the strip is one line between the player cards and the menu: the phase you are in and
@@ -370,6 +409,27 @@ body:has(.live-strip__buttons) {
       'rules entries' 1fr
       'version version' auto / auto minmax(190px, auto);
     gap: 0;
+  }
+
+  .hud-topbar__menu-popover--settings {
+    display: block;
+    width: 340px;
+  }
+
+  /* One line each, so that all of it fits a phone without scrolling. */
+  .hud-settings__slider {
+    grid-template-columns: 104px 1fr 42px;
+    align-items: center;
+    gap: 10px;
+    padding-block: 0;
+  }
+
+  .hud-settings__slider input {
+    grid-area: 1 / 2;
+  }
+
+  .hud-settings__slider b {
+    text-align: right;
   }
 
   .hud-topbar__clocks {
