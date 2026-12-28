@@ -192,6 +192,19 @@ describe('promptedCommandTypes — the seat-aware read (doc 07 §3.3)', () => {
     expect(promptedCommandTypes(wireViewWithFrame(frame), 'p2').has('PassMobilizeStep')).toBe(false)
   })
 
+  it("DefendFrame: its player gets Mobilize's Done button, for as long as a unit can move in", () => {
+    const frame = { '@kind': 'DefendFrame', player: 'p1', planet: 'tarsonis', areaIndex: 1 }
+    const mine = promptedCommandTypes(wireViewWithFrame(frame), 'p1')
+    expect(mine.has('PassDefendMoveUnits')).toBe(true)
+    expect(promptedCommandTypes(wireViewWithFrame(frame), 'p2').size).toBe(0)
+    const pass = cmd({ '@type': 'PassDefendMoveUnits', player: 'p1' })
+    const move = cmd({ '@type': 'MoveUnitForDefend', player: 'p1', unit: { owner: 'p1' } })
+    const transport = cmd({ '@type': 'TransportUnitForDefend', player: 'p1' })
+    expect(commandsAreaEntries([move, pass], mine).prompted).toEqual([pass])
+    expect(commandsAreaEntries([transport, pass], mine).prompted).toEqual([pass])
+    expect(commandsAreaEntries([pass], mine).prompted).toEqual([])
+  })
+
   it('RegroupingFrame: DeclineEventCards keys on step alone (no roster field exists for it)', () => {
     const frame = {
       '@kind': 'RegroupingFrame',
