@@ -10,6 +10,7 @@ import { PLANET_DISC_RADIUS } from '../constants'
 import { TOKEN_Y } from '../sceneConstants'
 import { GroundFinder } from './GroundFinder'
 import { MoveArrowTracker } from './MoveArrowTracker'
+import { lossPose, type PieceSize } from './lossPose'
 import { BaseMarker } from '../map/tokens/BaseMarker'
 import { OrderGhost } from '../map/tokens/OrderSlots'
 import { RouteMarkerToken } from '../map/tokens/RouteMarkerToken'
@@ -21,7 +22,6 @@ type EffectOf<K extends Effect['kind']> = Extract<Effect, { kind: K }>
 /** Above the board and its tokens, so that a flat ring never sinks into a planet's face. */
 const RING_Y = TOKEN_Y + 0.05
 const RING_RADIUS = PLANET_DISC_RADIUS * 0.2
-const LOSS_COLOR = new THREE.Color('#ff7a66')
 
 function resolve(anchor: Anchor): { x: number; z: number } | undefined {
   return 'token' in anchor ? spotOf(anchor.token) : anchor
@@ -138,70 +138,46 @@ function shapeTrail(
   positions.needsUpdate = true
 }
 
-const SHARDS = 14
-const SHARD_SIZE = 0.13
-const shardPose = new THREE.Object3D()
+/** What a piece on `TOKEN_Y` has to sink besides its own thickness to be under the 0.2-high disc. */
+const GROUND_GAP = 0.03
+const bounds = new THREE.Box3()
 
-/** The lost piece stands until its turn, flashes and topples while shards of its colour fly off. */
+/** Measured upright and unturned, in the size it is drawn; null while its model still loads. */
+function measure(piece: THREE.Group): PieceSize | null {
+  bounds.makeEmpty()
+  piece.updateWorldMatrix(true, true)
+  const toPiece = piece.matrixWorld.clone().invert()
+  piece.traverse((o) => {
+    const { geometry } = o as THREE.Mesh
+    if (!geometry) return
+    if (!geometry.boundingBox) geometry.computeBoundingBox()
+    const box = geometry.boundingBox!.clone().applyMatrix4(o.matrixWorld).applyMatrix4(toPiece)
+    bounds.union(box)
+  })
+  if (bounds.isEmpty()) return null
+  return { half: Math.max(-bounds.min.x, bounds.max.x), height: bounds.max.y }
+}
+
+/** The lost piece stands until its turn. A figure then falls over; everything sinks and is gone. */
 function Loss({ effect }: { effect: EffectOf<'loss'> }) {
   const body = useRef<THREE.Group>(null)
-  const shards = useRef<THREE.InstancedMesh>(null)
-  const flights = useMemo(
-    () =>
-      Array.from({ length: SHARDS }, (_, i) => {
-        const angle = (i / SHARDS) * Math.PI * 2 + (i % 3) * 0.3
-        return { angle, reach: 0.7 + ((i * 7) % 5) * 0.16, lift: 0.8 + ((i * 5) % 4) * 0.3 }
-      }),
-    [],
-  )
+  const size = useRef<PieceSize | null>(null)
   useFrame(() => {
     const t = progress(effect)
     const g = body.current
-    if (g && t !== null) {
-      g.rotation.z = Math.min(1, t * 1.8) ** 2 * 1.35
-      g.scale.setScalar(Math.max(0.001, t < 0.45 ? 1 : 1 - (t - 0.45) / 0.55))
-      const glow = 1 - t
-      g.traverse((o) => {
-        const material = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
-        if (!material?.emissive) return
-        material.emissive.copy(LOSS_COLOR)
-        material.emissiveIntensity = glow
-      })
-    }
-    const mesh = shards.current
-    if (!mesh) return
-    mesh.visible = t !== null
-    if (t === null) return
-    flights.forEach(({ angle, reach, lift }, i) => {
-      const out = reach * easeOut(t) * 1.3
-      shardPose.position.set(
-        Math.cos(angle) * out,
-        0.25 + lift * 4 * t * (1 - t) - 0.2 * t,
-        Math.sin(angle) * out,
-      )
-      shardPose.rotation.set(t * 7 + i, t * 9 + i, 0)
-      shardPose.scale.setScalar(SHARD_SIZE * (1 - t * t))
-      shardPose.updateMatrix()
-      mesh.setMatrixAt(i, shardPose.matrix)
-    })
-    mesh.instanceMatrix.needsUpdate = true
+    if (!g || t === null) return
+    size.current ??= measure(g)
+    if (!size.current) return
+    const pose = lossPose(t, size.current, effect.piece.kind === 'unit', GROUND_GAP)
+    g.rotation.z = pose.roll
+    g.position.set(pose.x, TOKEN_Y + pose.y, 0)
+    g.visible = t < 1
   })
   return (
     <group position={[effect.at.x, 0, effect.at.z]} rotation={[0, effect.at.yaw, 0]}>
-      <group ref={body}>
+      <group ref={body} position={[0, TOKEN_Y, 0]}>
         <LostPiece effect={effect} />
       </group>
-      <instancedMesh
-        ref={shards}
-        args={[undefined, undefined, SHARDS]}
-        position={[0, TOKEN_Y, 0]}
-        visible={false}
-        frustumCulled={false}
-        raycast={noRaycast}
-      >
-        <tetrahedronGeometry args={[1]} />
-        <meshBasicMaterial color={effect.color} toneMapped={false} />
-      </instancedMesh>
     </group>
   )
 }
@@ -216,14 +192,18 @@ function LostPiece({ effect }: { effect: EffectOf<'loss'> }) {
           modelUrl={unitModelFor(piece.unitDefId, RACE_BY_SLUG[leaderSlug]).url}
           color={color}
           scale={effect.at.scale}
-          position={[0, TOKEN_Y, 0]}
           heroTokenArt={piece.hero ? heroTokenArtFromHeroArt(piece.heroArt) : undefined}
         />
       )
     case 'base':
-      return <BaseMarker leaderSlug={leaderSlug} position={{ x: 0, z: 0 }} />
+      return (
+        // `BaseMarker` lifts itself onto the ground.
+        <group position={[0, -TOKEN_Y, 0]}>
+          <BaseMarker leaderSlug={leaderSlug} position={{ x: 0, z: 0 }} />
+        </group>
+      )
     case 'transport':
-      return <RouteMarkerToken leaderSlug={leaderSlug} position={[0, TOKEN_Y, 0]} />
+      return <RouteMarkerToken leaderSlug={leaderSlug} />
     default:
       return null
   }

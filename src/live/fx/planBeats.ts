@@ -42,6 +42,9 @@ const TIMING: Record<'arrive' | 'move' | 'leave', Timing> = {
 }
 /** From the player's card onto the map: further than most moves, and easier to miss. */
 const DEPLOY: Timing = { duration: 950, gap: 520 }
+/** Long enough to fall over, lie there and sink. */
+const LOSS: Timing = { duration: 1700, gap: 420 }
+const FIGURE_TIMING: Partial<typeof TIMING> = { arrive: DEPLOY, leave: LOSS }
 const ORDER_LEAVE: Timing = { duration: 1300, gap: 640 }
 const SHIFT_MS = 260
 /** Between the pieces of one beat. */
@@ -186,8 +189,8 @@ export function planBeats(
     group = change.group
     const { kind, ownerId, planetId } = change.piece
     const leavingOrder = kind === 'order' && change.type === 'leave'
-    const deployed = change.type === 'arrive' && isDeployed(kind)
-    const usual = deployed ? DEPLOY : TIMING[change.type as keyof typeof TIMING]
+    const type = change.type as keyof typeof TIMING
+    const usual = (isDeployed(kind) && FIGURE_TIMING[type]) || TIMING[type]
     const timing = leavingOrder ? ORDER_LEAVE : usual
     const reveal = leavingOrder && planetId ? log.revealed.get(planetId) : undefined
     beats.push({
@@ -216,18 +219,23 @@ export function planBeats(
     }
   }
 
-  // The others in an area close up or make room when the first change reaches them.
+  // The others in an area make room when the first change reaches them. After a loss they close up
+  // only once the fallen piece is gone, or they would slide right through it.
+  const isLoss = (b: Beat): boolean => b.type === 'leave' && isDeployed(b.kind)
   for (const [place, pieces] of shifted) {
     const touching = beats.filter((b) =>
       b.pieces.some((p) => p.piece.place === place || before.get(p.piece.key)?.place === place),
     )
     if (touching.length === 0) continue
+    const others = touching.filter((b) => !isLoss(b))
     beats.push({
       type: 'shift',
       kind: 'unit',
       ownerId: null,
       pieces,
-      at: Math.min(...touching.map((b) => b.at)),
+      at: others.length
+        ? Math.min(...others.map((b) => b.at))
+        : Math.max(...touching.map((b) => b.at + b.duration)),
       duration: SHIFT_MS,
     })
   }
