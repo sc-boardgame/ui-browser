@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.19.0](https://github.com/sc-boardgame/ui-browser/compare/v0.18.0...v0.19.0) (2026-12-27)
+
+
+### Features
+
+* chat window for players and AIs ([#8](https://github.com/sc-boardgame/ui-browser/issues/8)) ([87e645f](https://github.com/sc-boardgame/ui-browser/commit/87e645ff11e5c78cf782392472930a74efa72de7))
+* play the scenario Trump Card ([#10](https://github.com/sc-boardgame/ui-browser/issues/10)) ([edb5b0f](https://github.com/sc-boardgame/ui-browser/commit/edb5b0fe6a2ca5c8c2bda3def4c3db02ee9e6957))
+* watch a finished game again ([#11](https://github.com/sc-boardgame/ui-browser/issues/11)) ([074d764](https://github.com/sc-boardgame/ui-browser/commit/074d764908b8f0d8775ee16e30c8ffdc54337b36))
+
 ## [0.18.0](https://github.com/sc-boardgame/ui-browser/compare/v0.17.1...v0.18.0) (2026-12-27)
 
 
