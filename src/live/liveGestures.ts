@@ -203,6 +203,7 @@ import { specialResearchChoice, specialResearchConfirmCommand } from './specialR
 import type { SpecialResearchChoice } from './specialResearch'
 import { useSpecialResearchPickStore } from './hud/specialResearchPickStore'
 import { defendOfferedOn, useDefendPlanetStore } from './defendPlanetStore'
+import { handleSacrificeUnitClick } from './ultimateSacrifice'
 
 /** Structural drag payload — typed here (not imported from `scene/dnd/types`) to keep the import
  *  boundary one-directional (`scene → live`). Matches the scene's `DragPayload` shape. */
@@ -212,6 +213,8 @@ export interface LiveDragPayload {
   from?: string
   /** Mirrors `scene/dnd/types.ts`'s `DragPayload.memberIndex`. Unset outside live mode. */
   memberIndex?: number
+  /** Mirrors `scene/dnd/types.ts`'s `DragPayload.fromAreaIndex`. */
+  fromAreaIndex?: number
 }
 
 /** Screen anchor for a chooser popover (clamped by the component). */
@@ -666,10 +669,10 @@ function openDestroyChooser(candidates: Command[], anchor?: ScreenAnchor): void 
  * A unit-token CLICK — the third branch of `useDragToken.ts`'s pointer-up split: a release
  * within the click threshold of the press, which never reaches here for a genuine commit or a
  * genuine drag-miss. Resolves the ONE pressed instance's wire `UnitId` via per-unit drag
- * identity and offers its destroy, if any.
+ * identity and offers its destroy, if any. An owed Ultimate Sacrifice takes the click first.
  */
 export function handleUnitEntityClick(payload: LiveDragPayload, anchor?: ScreenAnchor): void {
-  if (!liveModeActive()) return
+  if (!liveModeActive() || handleSacrificeUnitClick(payload)) return
   const { legal, index } = useLiveStore.getState()
   if (!legal || !index || payload.memberIndex === undefined) return
   const unit = index.unitsByGroup.get(payload.id)?.[payload.memberIndex]

@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { areaSnappoints, artToLocal, planetLocalToWorld, worldToPlanetLocal } from './areas'
+import {
+  areaIndexAt,
+  areaSnappoints,
+  artToLocal,
+  planetLocalToWorld,
+  worldToPlanetLocal,
+} from './areas'
+import { PLANET_DISC_RADIUS } from '../constants'
 import { AREA_SNAP_RADIUS_FRAC } from '../sceneConstants'
 
 const R = 1.7 // sample disc radius
@@ -206,5 +213,26 @@ describe('planetLocalToWorld / worldToPlanetLocal are exact inverses (all four r
     const back = worldToPlanetLocal(w, { x: 0, z: 0 }, Math.PI / 2)
     expect(back.x).toBeCloseTo(1, 9)
     expect(back.z).toBeCloseTo(0, 9)
+  })
+})
+
+describe('areaIndexAt', () => {
+  it.each([2, 3, 4, 5] as const)('finds each of %i areas at its own middle', (count) => {
+    const areas = areaSnappoints(count, PLANET_DISC_RADIUS)
+    expect(areas.map((a) => areaIndexAt(areas, a.local, PLANET_DISC_RADIUS))).toEqual(
+      areas.map((a) => a.index),
+    )
+  })
+
+  it('takes the whole quarter, not only its middle, and nothing beside the planet', () => {
+    const areas = areaSnappoints(4, PLANET_DISC_RADIUS)
+    const near = PLANET_DISC_RADIUS * 0.05
+    expect(areaIndexAt(areas, { x: near, z: -PLANET_DISC_RADIUS * 1.05 }, PLANET_DISC_RADIUS)).toBe(
+      1,
+    )
+    expect(areaIndexAt(areas, { x: -near, z: near }, PLANET_DISC_RADIUS)).toBe(3)
+    expect(areaIndexAt(areas, { x: PLANET_DISC_RADIUS * 1.3, z: 0 }, PLANET_DISC_RADIUS)).toBe(
+      undefined,
+    )
   })
 })

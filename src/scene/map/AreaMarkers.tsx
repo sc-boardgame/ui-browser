@@ -63,6 +63,7 @@ import {
   useSetupUnitDropHighlight,
   useUnitDropHighlight,
   useRetreatAreaHighlight,
+  useSacrificeAreaHighlight,
 } from '../../live/liveReact'
 import type { ThreeEvent } from '@react-three/fiber'
 
@@ -125,8 +126,11 @@ function AreaDropTarget({
   const eventCardHighlight = useEventCardAreaTargetHighlight(planetId, area.index)
   // Lit for as long as the retreat is owed, so the choice is visible before a unit is picked up.
   const retreatHighlight = useRetreatAreaHighlight(planetId, area.index)
+  // The click itself is taken by the whole area (`Planet.tsx`), not only by this ring.
+  const sacrificeHighlight = useSacrificeAreaHighlight(planetId, area.index)
   const highlight =
     retreatHighlight ||
+    sacrificeHighlight ||
     buildHighlight ||
     unitHighlight ||
     setupBaseHighlight ||
@@ -145,7 +149,8 @@ function AreaDropTarget({
       (b) => (b.areaIndex ?? 0) === area.index,
     )
   })
-  const [inner, outer] = highlight && covered ? RING_AROUND_BASE : RING
+  // Every area may be wiped, also a full one, whose units would hide the small ring.
+  const [inner, outer] = sacrificeHighlight || (highlight && covered) ? RING_AROUND_BASE : RING
 
   const target = useMemo<DropTarget>(() => {
     const anchor = planetLocalToWorld(area.local, { x: world.x, z: world.z }, rotationY)

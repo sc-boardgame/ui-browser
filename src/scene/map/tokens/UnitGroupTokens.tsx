@@ -11,9 +11,9 @@ import type { ThreeEvent } from '@react-three/fiber'
 import type { PlanetState } from '../../../engine/types'
 import { useGameStore } from '../../../state/gameStore'
 import { useUiStore } from '../../../state/uiStore'
-import { useIsLiveMode, useRetreatingUnits } from '../../../live/liveReact'
+import { useIsLiveMode, useRetreatingUnits, useSacrificeTokens } from '../../../live/liveReact'
 import { PLANET_DISC_RADIUS, worldModelUrl } from '../../constants'
-import { TOKEN_Y } from '../../sceneConstants'
+import { DANGER_COLOR, DROP_HIGHLIGHT_COLOR, TOKEN_Y } from '../../sceneConstants'
 import { areaRegion, type AreaSnap } from '../areas'
 import { useWorldModel } from '../useWorldModel'
 import type { OwnerVisuals } from '../ownerColor'
@@ -31,6 +31,18 @@ import { buildUnitNameMap, unitDisplayName } from './unitDisplayName'
 const HERO_ROOM = 1.3
 /** A unit that is placed but not sent yet, as in PendingUnitTokens. */
 const PLACED_OPACITY = 0.55
+/** Clear of a base or token the unit may stand on. */
+const PICK_RING_LIFT = 0.03
+
+/** Lies around the foot of a unit that a click can pick, or has picked. */
+function PickRing({ radius, color }: { radius: number; color: string }) {
+  return (
+    <mesh position={[0, PICK_RING_LIFT, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <ringGeometry args={[radius * 1.02, radius * 1.3, 40]} />
+      <meshBasicMaterial color={color} />
+    </mesh>
+  )
+}
 
 export function UnitGroupTokens({
   planet,
@@ -45,6 +57,7 @@ export function UnitGroupTokens({
   const setDrag = useUiStore((s) => s.setDrag)
   const live = useIsLiveMode()
   const retreating = useRetreatingUnits()
+  const sacrifice = useSacrificeTokens()
   const freePositions = useGameStore((s) => s.unitFreePositions)
   const catalogUnits = useGameStore((s) => s.catalog.units)
   const buildTracks = useGameStore((s) => s.catalog.buildTracks)
@@ -117,6 +130,7 @@ export function UnitGroupTokens({
           const at = positions[i]!
           const visuals = ownerVisuals(inst.ownerId)
           const modelUrl = unitModelUrl(inst.unitDefId, visuals.race)
+          const mark = sacrifice.get(unitTokenId(inst.groupId, inst.indexInGroup))
           const name = unitDisplayName(inst.unitDefId, unitNameMap, catalogUnits)
           return (
             <TokenMotion
@@ -126,6 +140,12 @@ export function UnitGroupTokens({
               position={[at.x, TOKEN_Y, at.z]}
               onPointerDown={onPointerDown}
             >
+              {mark && (
+                <PickRing
+                  radius={unitFootprintRadius(inst.unitDefId) * (inst.hero ? HERO_ROOM : 1) * scale}
+                  color={mark === 'picked' ? DANGER_COLOR : DROP_HIGHLIGHT_COLOR}
+                />
+              )}
               <UnitModel
                 modelUrl={modelUrl}
                 color={visuals.color}

@@ -41,11 +41,13 @@ import {
   useItemPickUps,
   useRegroupingTokens,
   useRetreatPrompt,
+  useSacrificeStep,
   useSpecialResearchRow,
   useStartingForcesConfirm,
 } from '../liveReact'
 import { useLiveStore } from '../liveStore'
 import { useTurnLine } from '../useTurnLine'
+import { clearSacrificePick } from '../ultimateSacrifice'
 import type { RegroupingTokenChoice } from '../leadershipResolution'
 import { commandButtonText, inventoryPromptFor, promptFor, type ActionPrompt } from './actionPrompt'
 import { eventCardTrayToggleVisible } from './eventCardTrayVisibility'
@@ -287,6 +289,7 @@ export function CommandsArea() {
   const itemPickUps = useItemPickUps()
   const gestureHints = useBoardGestureHints()
   const retreat = useRetreatPrompt()
+  const sacrificeStep = useSacrificeStep()
   const battleOpen = useCombatStore((s) => s.open)
 
   const wireView = useLiveStore((s) => s.wireView)
@@ -335,6 +338,12 @@ export function CommandsArea() {
           )}
         </>
       ),
+    })
+  if (sacrificeStep)
+    asks.push({
+      title: 'Ultimate Sacrifice',
+      sub: sacrificeStep === 'unit' ? 'Pick your unit to sacrifice.' : 'Pick an area to wipe.',
+      buttons: sacrificeStep === 'area' && <Button onClick={clearSacrificePick}>Back</Button>,
     })
   if (mapPick)
     asks.push({
