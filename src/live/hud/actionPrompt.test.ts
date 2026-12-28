@@ -12,6 +12,11 @@ describe('the action bar’s texts', () => {
       label: 'Done',
       primary: true,
     })
+    expect(promptFor([cmd('PassDefendMoveUnits')])?.title).toBe('Move units in')
+    expect(commandButtonText(cmd('PassDefendMoveUnits'), 'pass')).toEqual({
+      label: 'Done',
+      primary: true,
+    })
     expect(commandButtonText(cmd('DeclineEventCards'), 'decline').label).toBe('Skip')
   })
 

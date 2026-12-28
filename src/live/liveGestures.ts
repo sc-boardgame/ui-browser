@@ -268,6 +268,10 @@ export function liveLabelCtx(): LabelCtx {
 function reportOutcome(outcome: SubmitOutcome): void {
   const lines = toastLinesForOutcome(outcome, buildFmtCtx())
   if (!lines) return // success — the board moving is the feedback
+  report(lines)
+}
+
+function report(lines: string[]): void {
   useLiveToastStore.getState().push(lines)
   // Mirror into consoleStore.notices (existing cap-20 path) so the panel's history agrees.
   useConsoleStore.getState().pushNotice(lines.join(' — '))
@@ -3684,22 +3688,11 @@ export function cancelDefendOrderPick(): void {
   useDefendPlanetStore.getState().clear()
 }
 
-/** The viewer's open Defend order, live — the guard-token panel's gate and text. */
-export interface LiveDefendInProgress extends DefendInProgress {
-  /** The defended planet's printed name (the engine id when no catalog is loaded). */
-  planetName: string
-}
-
-export function liveDefendInProgress(): LiveDefendInProgress | null {
+/** The viewer's open Defend order, live. */
+export function liveDefendInProgress(): DefendInProgress | null {
   if (!liveModeActive()) return null
   const { legal, wireView } = useLiveStore.getState()
-  const progress = defendInProgress(legal, wireView)
-  if (!progress) return null
-  const catalog = getLiveSession()?.catalog
-  return {
-    ...progress,
-    planetName: catalog ? catalog.planetName(progress.planet) : progress.planet,
-  }
+  return defendInProgress(legal, wireView)
 }
 
 /** Whether this is the viewer's own open Defend order's area (lit while the order is open). */
@@ -3708,22 +3701,31 @@ export function liveIsDefendedArea(toUiPlanetId: string, toAreaIndex: number): b
   return isOpenDefendArea(useLiveStore.getState().wireView, { toUiPlanetId, toAreaIndex })
 }
 
+/** Without it, a Defend order that no unit can follow looks like one that forgot the moves. */
+export const DEFEND_NOTHING_MOVED =
+  'No unit can move into this area: it is full, or no other unit can reach it. Only the guard token was placed.'
+
 let autoFinishedFor: readonly Command[] | null = null
 
 /** Once no unit can move into the defended area, there is nothing left to choose: submit
  *  `PassDefendMoveUnits` by itself, at most once per legal set (a re-render or a strict-mode double
- *  effect must not submit twice). Returns whether it submitted. */
-export function autoFinishDefendOrder(): boolean {
+ *  effect must not submit twice). `movesOffered` says whether this order let a unit move in before:
+ *  the legal set can arrive ahead of the view, so `moved` alone may still miss the last unit.
+ *  Returns whether it submitted. */
+export function autoFinishDefendOrder(movesOffered: boolean): boolean {
   const progress = liveDefendInProgress()
   if (!progress || progress.canMoveMore) return false
   const { legal } = useLiveStore.getState()
   if (autoFinishedFor === legal) return false
   autoFinishedFor = legal
-  void submitPassDefendMoveUnits()
+  void submitPassDefendMoveUnits().then((outcome) => {
+    if (outcome.kind === 'ok' && !movesOffered && progress.moved === 0)
+      report([DEFEND_NOTHING_MOVED])
+  })
   return true
 }
 
-/** The panel's "Done" button, and its automatic finish once no unit can move in: places the guard
+/** The phase strip's "Done" button, and its automatic finish once no unit can move in: places the guard
  *  token on the defended area and ends the order (`PassDefendMoveUnits`). */
 export async function submitPassDefendMoveUnits(): Promise<SubmitOutcome> {
   const session = getLiveSession()

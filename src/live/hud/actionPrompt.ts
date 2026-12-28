@@ -16,6 +16,11 @@ const PROMPT: Readonly<Record<string, ActionPrompt>> = {
     sub: 'Drag units and transports.',
     inTurnLine: true,
   },
+  PassDefendMoveUnits: {
+    title: 'Move units in',
+    sub: 'Drag units to the lit area. The guard token follows.',
+    inTurnLine: true,
+  },
   DrawResearchCombatCards: { title: 'Research', inTurnLine: true },
   PassResearchStep: {
     title: 'Buy technology',
@@ -49,6 +54,7 @@ interface ButtonText {
 
 const BUTTON: Readonly<Record<string, ButtonText>> = {
   PassMobilizeStep: { label: 'Done', primary: true },
+  PassDefendMoveUnits: { label: 'Done', primary: true },
   DrawResearchCombatCards: { primary: true },
   PassResearchStep: { label: 'Skip' },
   DeclineEventCards: { label: 'Skip' },

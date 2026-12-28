@@ -79,3 +79,31 @@
     background: var(--plate-hover);
   }
 }
+
+/* On a phone the tile stands beside the text, so the panel covers less of the map. */
+@media (max-width: 767.98px), (max-height: 479.98px) {
+  .owed-token-staging {
+    display: grid;
+    grid-template: 'tiles title' auto 'tiles hint' auto 'tiles decline' 1fr / auto auto;
+    align-items: start;
+    column-gap: 10px;
+  }
+
+  .owed-token-staging__title {
+    grid-area: title;
+  }
+
+  .owed-token-staging__hint {
+    grid-area: hint;
+  }
+
+  .owed-token-staging__tiles {
+    grid-area: tiles;
+    margin-top: 0;
+  }
+
+  .owed-token-staging__decline {
+    grid-area: decline;
+    justify-self: start;
+  }
+}
