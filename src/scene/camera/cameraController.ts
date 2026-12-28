@@ -35,6 +35,12 @@ export interface CameraController {
   groundHitFromClient(clientX: number, clientY: number): Ground | null
   /** Grab-the-board pan so `grab` stays under the current pointer. */
   panGrab(grab: Ground, clientX: number, clientY: number): void
+  /**
+   * Move the view across the board by a screen-space step (x right, y down, in world units), at
+   * any azimuth. The camera is up to date on return, so `groundHitFromClient` sees the new view.
+   * Returns false when the map's bounds left nothing to move.
+   */
+  panByScreen(right: number, down: number): boolean
   /** Wheel dolly toward the cursor, clamped. */
   zoomAt(clientX: number, clientY: number, deltaY: number): void
   /** Request an eased focus onto a world point, inset-adjusted to the visible region. */
@@ -108,6 +114,24 @@ export function createCameraController(initialTarget: Ground, bounds: MapBounds)
       ctrl.focus = null // manual pan cancels a pending focus
       const next = clampTarget({ x: ctrl.target.x + d.x, z: ctrl.target.z + d.z }, ctrl.bounds)
       ctrl.target.set(next.x, 0, next.z)
+    },
+
+    panByScreen(right, down) {
+      const cos = Math.cos(ctrl.azimuth)
+      const sin = Math.sin(ctrl.azimuth)
+      const next = clampTarget(
+        {
+          x: ctrl.target.x + right * cos + down * sin,
+          z: ctrl.target.z - right * sin + down * cos,
+        },
+        ctrl.bounds,
+      )
+      if (next.x === ctrl.target.x && next.z === ctrl.target.z) return false
+      ctrl.focus = null
+      ctrl.target.set(next.x, 0, next.z)
+      ctrl.update()
+      ctrl.camera?.updateMatrixWorld()
+      return true
     },
 
     zoomAt(clientX, clientY, deltaY) {

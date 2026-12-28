@@ -2,6 +2,7 @@
  * cameraController. Everything else about the controller (pan/zoom/azimuth math) is covered by
  * `lib/panZoom.test.ts` and `lib/orbit.test.ts`, which this file does not re-test.
  */
+import * as THREE from 'three'
 import { describe, it, expect } from 'vitest'
 import { createCameraController } from './cameraController'
 import { framingDistance, FRAMING_REF_ASPECT } from '../lib/framing'
@@ -102,5 +103,51 @@ describe('the fixed-angle contract is untouched by M6 (doc 03 §7, done-when #3)
   it('CAMERA_TILT_DEG and CAMERA_FOV_DEG keep their shipped values', () => {
     expect(CAMERA_TILT_DEG).toBe(60)
     expect(CAMERA_FOV_DEG).toBe(40)
+  })
+})
+
+describe('panByScreen — moves the view in screen directions', () => {
+  const at = (azimuth: number) => {
+    const ctrl = createCameraController({ x: 0, z: 0 }, BOUNDS)
+    ctrl.camera = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, 1, 0.1, 200)
+    ctrl.camera.updateProjectionMatrix()
+    ctrl.dom = fakeDom(1000, 1000)
+    ctrl.rotateBy(azimuth)
+    ctrl.panByScreen(0, 0.001) // settles the lazy first framing
+    return ctrl
+  }
+
+  it.each([0, 0.7, Math.PI / 2, -2.4])(
+    'a step right shows ground further right on screen, at azimuth %f',
+    (azimuth) => {
+      const ctrl = at(azimuth)
+      const right = ctrl.groundHitFromClient(700, 500)!
+      const centre = ctrl.groundHitFromClient(500, 500)!
+      const step = Math.hypot(right.x - centre.x, right.z - centre.z)
+      expect(ctrl.panByScreen(step, 0)).toBe(true)
+      const now = ctrl.groundHitFromClient(500, 500)!
+      expect(now.x).toBeCloseTo(right.x)
+      expect(now.z).toBeCloseTo(right.z)
+    },
+  )
+
+  it.each([0, 0.7, Math.PI / 2, -2.4])(
+    'a step down shows ground further down on screen, at azimuth %f',
+    (azimuth) => {
+      const ctrl = at(azimuth)
+      const below = ctrl.groundHitFromClient(500, 700)!
+      const centre = ctrl.groundHitFromClient(500, 500)!
+      ctrl.panByScreen(0, Math.hypot(below.x - centre.x, below.z - centre.z))
+      const now = ctrl.groundHitFromClient(500, 500)!
+      expect(now.x).toBeCloseTo(below.x)
+      expect(now.z).toBeCloseTo(below.z)
+    },
+  )
+
+  it('stops at the bounds of the map and says so', () => {
+    const ctrl = createCameraController({ x: 0, z: 0 }, { minX: -5, maxX: 5, minZ: -5, maxZ: 5 })
+    expect(ctrl.panByScreen(50, 0)).toBe(true)
+    expect(ctrl.target.x).toBe(5)
+    expect(ctrl.panByScreen(50, 0)).toBe(false)
   })
 })
