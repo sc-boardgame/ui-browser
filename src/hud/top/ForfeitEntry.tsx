@@ -2,6 +2,7 @@ import { useConsoleStore } from '../../console/consoleStore'
 import type { PlayerSummary } from '../../engine/types'
 import { submitAndReport } from '../../live/liveGestures'
 import { useIsLiveMode } from '../../live/liveReact'
+import { useLiveStore } from '../../live/liveStore'
 import { useClockStore } from '../../state/clockStore'
 import { requestConfirm } from '../../state/confirmStore'
 import { useGameStore } from '../../state/gameStore'
@@ -23,8 +24,10 @@ export function ForfeitEntry({ onPick }: { onPick: () => void }) {
   const players = useGameStore((s) => s.players)
   const over = useGameStore((s) => s.phase === 'GAME_OVER')
   const timeUp = useClockStore((s) => s.clocks?.timeUp ?? false)
+  // A game keeps the server it was started with, and older servers don't know the command.
+  const offered = useLiveStore((s) => s.wireView?.state.forfeited !== undefined)
   const me = players.find((p) => p.id === seat)
-  if (!live || !seat || !me || me.out || over || timeUp) return null
+  if (!live || !offered || !seat || !me || me.out || over || timeUp) return null
 
   const ask = async () => {
     onPick()

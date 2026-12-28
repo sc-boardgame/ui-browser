@@ -6,6 +6,7 @@ import type { Command, GameSession } from 'sc-console/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useConsoleStore } from '../../console/consoleStore'
 import type { PlayerSummary } from '../../engine/types'
+import { useLiveStore } from '../../live/liveStore'
 import { setLiveSession } from '../../live/sessionRegistry'
 import { useConfirmStore } from '../../state/confirmStore'
 import { useGameStore } from '../../state/gameStore'
@@ -19,6 +20,8 @@ let container: HTMLDivElement
 let root: Root
 let sent: Command[]
 const before = { console: useConsoleStore.getState(), game: useGameStore.getState() }
+const serverSends = (state: object) =>
+  useLiveStore.getState().setProjection({ state } as never, {} as never)
 
 function show(players: PlayerSummary[], phase: 'PLANNING' | 'GAME_OVER' = 'PLANNING') {
   act(() => {
@@ -36,6 +39,7 @@ const press = async (button: HTMLButtonElement) => {
 
 beforeEach(() => {
   sent = []
+  serverSends({ forfeited: [] })
   setLiveSession({
     submit: (cmd: Command) => {
       sent.push(cmd)
@@ -50,6 +54,7 @@ afterEach(() => {
   act(() => root.unmount())
   useConfirmStore.getState().clear()
   setLiveSession(null)
+  useLiveStore.getState().clear()
   useConsoleStore.setState(before.console, true)
   useGameStore.setState(before.game, true)
 })
@@ -69,6 +74,11 @@ describe('ForfeitEntry', () => {
   it('says what happens when others play on', async () => {
     const request = await press(show([player('a'), player('b'), player('c')])!)
     expect(request.detail).toBe('All your pieces will be destroyed. You can’t undo this.')
+  })
+
+  it('is not offered by a server that does not know it', () => {
+    serverSends({})
+    expect(show([player('a'), player('b')])).toBeNull()
   })
 
   it('is gone once the player or the game is out', () => {
