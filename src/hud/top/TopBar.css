@@ -167,12 +167,28 @@ body:has(.live-strip__buttons) {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  box-sizing: border-box;
+  width: max-content;
   min-width: 190px;
+  max-width: calc(100vw - var(--menu-btn-right) - var(--safe-left) - var(--hud-gap));
+  /* Ends above the screen's bottom edge; what doesn't fit is scrolled to. */
+  max-height: calc(
+    100dvh - var(--menu-btn-top) - var(--menu-btn-h) - 4px - var(--hud-gap) - var(--safe-bottom)
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 6px;
   background: var(--plate);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
+}
+
+.hud-topbar__menu-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .hud-topbar__menu-popover-item {
@@ -229,10 +245,6 @@ body:has(.live-strip__buttons) {
 /* The optional rules this game is played with. */
 .hud-topbar__rules {
   max-width: 280px;
-  /* What the menu's own entries above leave free. */
-  max-height: max(72px, calc(100dvh - 295px));
-  overflow-y: auto;
-  touch-action: pan-y;
   margin: 2px 0 0;
   padding: 8px 10px 4px;
   border-top: 1px solid var(--line);
@@ -328,5 +340,33 @@ body:has(.live-strip__buttons) {
   /* The console is a full-screen sheet on a phone and its own × sits in the button's corner. */
   .hud-topbar__menu--console-open {
     display: none;
+  }
+
+  /* The screen is too low for one column: the timers and the rules go beside the entries. */
+  .hud-topbar__menu-popover {
+    display: grid;
+    grid-template:
+      'clocks entries' auto
+      'rules entries' 1fr
+      'version version' auto / auto minmax(190px, auto);
+    gap: 0;
+  }
+
+  .hud-topbar__clocks {
+    grid-area: clocks;
+    border-bottom: 0;
+  }
+
+  .hud-topbar__rules {
+    grid-area: rules;
+    border-top: 0;
+  }
+
+  .hud-topbar__menu-entries {
+    grid-area: entries;
+  }
+
+  .hud-version-badge {
+    grid-area: version;
   }
 }
