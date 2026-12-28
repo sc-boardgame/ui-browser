@@ -327,6 +327,11 @@ function forceMineHeadroom(cell: string | undefined): number {
   return 2
 }
 
+/** Workers the player has on resource cards and permanent resources, summed over all of them. */
+function workersAtWork(player: WirePlayer | undefined): number {
+  return (player?.workerPool.working ?? []).reduce((sum, entry) => sum + entry.value, 0)
+}
+
 /**
  * Per-player `{crystal, gas}` `PlayerResourceStat`s, for EVERY player in the game — one pass
  * over `state.resourceCards` plus one pass over each player's own `workerPool.working`,
@@ -779,6 +784,7 @@ export function projectView(
       ordersRemaining: ordersRemainingByPlayer.get(pid) ?? 0,
       workersAvailable: p?.workerPool.available ?? 0,
       workersUnavailable: p?.workerPool.unavailable ?? 0,
+      workersAtWork: workersAtWork(p),
       resources: resourcesByPlayer.get(pid) ?? {
         crystal: { available: 0, depletionExtra: 0 },
         gas: { available: 0, depletionExtra: 0 },
@@ -1153,10 +1159,7 @@ function projectLocalPlayer(
   // ── raceBuildCounts: worker/transport/base IN-PLAY counts, the ──
   // counterpart to `Catalog.raceBuildComponentCounts`'s maximums.
   const raceBuildCounts = {
-    worker:
-      (me?.workerPool.available ?? 0) +
-      (me?.workerPool.unavailable ?? 0) +
-      (me?.workerPool.working ?? []).reduce((sum, entry) => sum + entry.value, 0),
+    worker: (me?.workerPool.available ?? 0) + (me?.workerPool.unavailable ?? 0) + workersAtWork(me),
     transport: state.transports.filter((t) => t.value.id.owner === wire.player).length,
     base: state.bases.filter((b) => b.value.id.owner === wire.player).length,
   }

@@ -8,8 +8,9 @@
   display: flex;
   gap: 3px;
   height: 5px;
-  /* The rounded corners of a phone would cut off the ends. */
-  padding: 0 max(var(--safe-right), 14px) 0 max(var(--safe-left), 14px);
+  /* The rounded corners of a phone would cut off the ends. The whole safe area would be too much: the
+     line would seem to stop before the end. */
+  padding: 0 clamp(14px, var(--safe-right), 32px) 0 clamp(14px, var(--safe-left), 32px);
   background: var(--ground);
   pointer-events: none;
   --clock: var(--clock-player, var(--text-muted));
@@ -29,15 +30,21 @@
 
 .turn-timeline__track {
   flex: 1;
-  background: var(--plate-2);
+  /* Light enough to show how far the line still has to go. */
+  background: var(--line-strong);
   animation: turn-timeline-full 500ms ease-out;
 }
 
 .turn-timeline__track > div {
   height: 100%;
   background: var(--clock);
-  /* The time is read once a second. */
-  transition: width 1s linear;
+  transform-origin: left;
+  animation: turn-timeline-run var(--clock-limit) linear var(--clock-start) both;
+}
+
+/* The time still has to run down without animations. */
+[data-motion='off'] .turn-timeline__track > div {
+  animation: turn-timeline-run var(--clock-limit) linear var(--clock-start) both !important;
 }
 
 .turn-timeline__extension {
@@ -46,17 +53,28 @@
 }
 
 .turn-timeline--low .turn-timeline__track > div {
-  animation: turn-timeline-low 1s ease-in-out infinite;
+  animation:
+    turn-timeline-run var(--clock-limit) linear var(--clock-start) both,
+    turn-timeline-low 1s ease-in-out infinite;
 }
 
 .turn-timeline--random .turn-timeline__track > div {
-  transition: none;
+  animation: none !important;
   background: repeating-linear-gradient(115deg, var(--clock) 0 12px, var(--plate-2) 12px 20px);
 }
 
 @keyframes turn-timeline-full {
   0% {
     filter: brightness(2);
+  }
+}
+
+@keyframes turn-timeline-run {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
   }
 }
 

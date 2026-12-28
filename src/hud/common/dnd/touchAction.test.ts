@@ -203,9 +203,9 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
   },
   {
     file: 'hud/top/TopBar.css',
-    selector: '.hud-topbar__rules',
+    selector: '.hud-topbar__menu-popover',
     value: /pan-y/,
-    note: "the menu's special rules",
+    note: 'the menu',
   },
   {
     file: 'hud/chat/ChatWindow.css',
