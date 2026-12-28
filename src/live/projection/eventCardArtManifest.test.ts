@@ -77,8 +77,15 @@ describe('eventCardArt', () => {
     )
   })
 
-  it('degrades to undefined for a Brood War card, an unrecognized name, or a wrong stage', () => {
-    expect(eventCardArt('Desperate Measures', 'I')).toBeUndefined() // "- BW", excluded
+  it('resolves the Brood War cards', () => {
+    expect(eventCardArt('Subtle Planning', 'I')).toBe('/assets/cards/event/subtle-planning-1.jpg')
+    // filename "Xel_Naga Artifact - BW.jpg" vs. the card's own apostrophe.
+    expect(eventCardArt("Xel'Naga Artifact", 'II')).toBe(
+      '/assets/cards/event/xel-naga-artifact-2.jpg',
+    )
+  })
+
+  it('degrades to undefined for an unrecognized name or a wrong stage', () => {
     expect(eventCardArt('Not A Real Card', 'I')).toBeUndefined()
     // "Adaptive Strategy" is a stage II card only.
     expect(eventCardArt('Adaptive Strategy', 'I')).toBeUndefined()
@@ -87,10 +94,10 @@ describe('eventCardArt', () => {
 })
 
 describe('EVENT_CARD_ART_ENTRIES', () => {
-  it('has exactly 38 entries (37 distinct printed names; "Retreat" printed at two stages)', () => {
-    expect(EVENT_CARD_ART_ENTRIES.length).toBe(38)
+  it('has exactly 45 entries (44 distinct printed names; "Retreat" printed at two stages)', () => {
+    expect(EVENT_CARD_ART_ENTRIES.length).toBe(45)
     const distinctNames = new Set(EVENT_CARD_ART_ENTRIES.map((e) => e.printedName))
-    expect(distinctNames.size).toBe(37)
+    expect(distinctNames.size).toBe(44)
   })
 
   it('has no duplicate (printedName, stage) keys', () => {
@@ -98,14 +105,7 @@ describe('EVENT_CARD_ART_ENTRIES', () => {
     expect(new Set(keys).size).toBe(keys.length)
   })
 
-  it('excludes every Brood War ("- BW") design', () => {
-    for (const e of EVENT_CARD_ART_ENTRIES) {
-      expect(e.sourceFile).not.toContain('- BW')
-      expect(e.printedName).not.toContain('BW')
-    }
-  })
-
-  it('every entry resolves to a real art path with no undefined (base-game coverage complete)', () => {
+  it('every entry resolves to a real art path with no undefined', () => {
     for (const e of EVENT_CARD_ART_ENTRIES) {
       expect(eventCardArt(e.printedName, e.stage), `${e.printedName} @ ${e.stage}`).toBeDefined()
     }
