@@ -112,7 +112,8 @@
   padding: 9px 2px 7px;
 }
 
-.order-menu__pick:disabled {
+.order-menu__pick:disabled,
+.order-menu__special:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -132,12 +133,16 @@
   font: 600 var(--fs-15) / 1.2 var(--font-display);
 }
 
-.order-menu__none {
-  font-size: 12px;
+.order-menu__left {
+  font: 500 var(--fs-13) / 1.2 var(--font-text);
   color: var(--text-muted);
 }
 
 .order-menu__special {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
   padding: 4px 0;
   background: none;
   border-color: var(--special);

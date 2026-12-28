@@ -1,12 +1,11 @@
 /**
- * Hand-verified base-game Event-card art manifest (mirrors `cardArtManifest.ts`'s combat-card
+ * Hand-verified Event-card art manifest (mirrors `cardArtManifest.ts`'s combat-card
  * precedent and `resourceArtManifest.ts`'s hand-authored-table-plus-cross-check-test shape: a
  * hand-authored table here, a colocated on-disk cross-check test in
  * `eventCardArtManifest.test.ts`).
  * - ` x2`/` x3` marks a card with that many printed copies in the deck — every copy shares the
  *   ONE art file (matches `CatalogFixtures.event(name, count,...)`'s `count`).
- * - ` - BW` marks a Brood War expansion card — this engine implements the BASE GAME only, so
- *   every ` - BW` file is EXCLUDED below.
+ * - ` - BW` marks a Brood War expansion card, one printed copy each.
  */
 import type { Stage } from 'sc-console/core'
 
@@ -31,13 +30,11 @@ export interface EventCardArtEntry {
 }
 
 /**
- * The 38 hand-verified (printedName, stage) base-game Event-card entries — 37 distinct printed
- * names ("Retreat" appears once per stage, see header). Ordered stage-by-stage, matching
- * `CatalogFixtures.eventCards()`'s own declaration order.
+ * The 45 hand-verified (printedName, stage) Event-card entries, 38 base game and 7 Brood War — 44
+ * distinct printed names ("Retreat" appears at two stages). Ordered stage-by-stage, base game first.
  */
 export const EVENT_CARD_ART_ENTRIES: readonly EventCardArtEntry[] = [
-  // --- Stage I (13 base-game cards; 3 "- BW" files excluded: Desperate Measures,
-  // Encrypted Data Chip, Subtle Planning) ---
+  // --- Stage I (13 base-game cards, 3 Brood War) ---
   {
     printedName: 'Advanced Reconnaissance',
     stage: 'I',
@@ -56,9 +53,11 @@ export const EVENT_CARD_ART_ENTRIES: readonly EventCardArtEntry[] = [
   { printedName: 'Scouting Party', stage: 'I', sourceFile: 'Scouting Party x2.jpg' },
   { printedName: 'Technological Advance', stage: 'I', sourceFile: 'Technological Advance x2.jpg' },
   { printedName: 'Versatile Strategy', stage: 'I', sourceFile: 'Versatile Strategy x2.jpg' },
+  { printedName: 'Desperate Measures', stage: 'I', sourceFile: 'Desperate Measures - BW.jpg' },
+  { printedName: 'Encrypted Data Chip', stage: 'I', sourceFile: 'Encrypted Data Chip - BW.jpg' },
+  { printedName: 'Subtle Planning', stage: 'I', sourceFile: 'Subtle Planning - BW.jpg' },
 
-  // --- Stage II (15 base-game cards; 3 "- BW" files excluded: Fortified Position,
-  // Heroic Strategy, Xel_Naga Artifact) ---
+  // --- Stage II (15 base-game cards, 3 Brood War) ---
   { printedName: 'Adaptive Strategy', stage: 'II', sourceFile: 'Adaptive Strategy.jpg' },
   { printedName: 'Air Support', stage: 'II', sourceFile: 'Air Support x2.jpg' },
   { printedName: 'Brilliant Engineering', stage: 'II', sourceFile: 'Brilliant Engineering.jpg' },
@@ -74,8 +73,12 @@ export const EVENT_CARD_ART_ENTRIES: readonly EventCardArtEntry[] = [
   { printedName: 'Specialized Strategy', stage: 'II', sourceFile: 'Specialized Strategy.jpg' },
   { printedName: 'Stellar Maelstrom', stage: 'II', sourceFile: 'Stellar Maelstrom x2.jpg' },
   { printedName: 'Unexpected Action', stage: 'II', sourceFile: 'Unexpected Action.jpg' },
+  { printedName: 'Fortified Position', stage: 'II', sourceFile: 'Fortified Position - BW.jpg' },
+  { printedName: 'Heroic Strategy', stage: 'II', sourceFile: 'Heroic Strategy - BW.jpg' },
+  // The file name has "_" where the card has an apostrophe.
+  { printedName: "Xel'Naga Artifact", stage: 'II', sourceFile: 'Xel_Naga Artifact - BW.jpg' },
 
-  // --- Stage III (10 base-game cards; 1 "- BW" file excluded: Inspiring Leadership) ---
+  // --- Stage III (10 base-game cards, 1 Brood War) ---
   { printedName: 'Accelerated Progress', stage: 'III', sourceFile: 'Accelerated Progress x2.jpg' },
   { printedName: 'Double Time', stage: 'III', sourceFile: 'Double Time x2.jpg' },
   { printedName: 'Flagship', stage: 'III', sourceFile: 'Flagship x2.jpg' },
@@ -95,6 +98,11 @@ export const EVENT_CARD_ART_ENTRIES: readonly EventCardArtEntry[] = [
     printedName: 'Unconventional Strategy',
     stage: 'III',
     sourceFile: 'Unconventional Strategy.jpg',
+  },
+  {
+    printedName: 'Inspiring Leadership',
+    stage: 'III',
+    sourceFile: 'Inspiring Leadership - BW.jpg',
   },
 ] as const
 
@@ -119,9 +127,9 @@ export function eventCardArtPath(printedName: string, stage: Stage): string {
   return `/assets/cards/event/${eventCardArtSlug(printedName, stage)}.jpg`
 }
 
-/** `(printedName, stage) -> art path`, or `undefined` when the pair isn't one of the 38
- *  hand-verified base-game Event-card entries (an unrecognized name, a Brood War card, or a
- *  name/stage combination that doesn't exist) — degrade, never guess. */
+/** `(printedName, stage) -> art path`, or `undefined` when the pair isn't one of the
+ *  hand-verified Event-card entries (an unrecognized name, or a name/stage combination that
+ *  doesn't exist) — degrade, never guess. */
 export function eventCardArt(printedName: string, stage: Stage): string | undefined {
   const entry = BY_NAME_STAGE.get(`${printedName}|${stage}`)
   if (!entry) return undefined

@@ -562,8 +562,8 @@ export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalo
     }
   }
   // Event cards share the single `cards` map under their NAMESPACED ids (see uiEventCardId).
-  // `art` resolves via the Event-card manifest, keyed by (printedName, stage); a Brood War or
-  // otherwise-unrecognized card degrades to `undefined` (placeholder face) rather than guessing.
+  // `art` resolves via the Event-card manifest, keyed by (printedName, stage); an
+  // unrecognized card degrades to `undefined` (placeholder face) rather than guessing.
   for (const e of catalog.raw.eventCards ?? []) {
     const id = uiEventCardId(e.id)
     cards[id] = { id: cardId(id), name: e.printedName, art: eventCardArt(e.printedName, e.stage) }
