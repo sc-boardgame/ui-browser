@@ -6,7 +6,7 @@ export function ClockMenuEntry() {
   const clocks = useClockStore((s) => s.clocks)
   const seat = useConsoleStore((s) => s.activeSeat)
   const gameLeft = useTimeLeft(clocks?.gameLeftMs)
-  if (!clocks) return null
+  if (!clocks || (gameLeft === null && !clocks.turn)) return null
   const { turn, timeUp } = clocks
   const extensions = clocks.seats.find((s) => s.player === seat)?.extensions
   return (

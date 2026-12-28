@@ -562,6 +562,62 @@ describe('questions from the server are answered here', () => {
   })
 })
 
+describe('a unit to lose at the start of the battle (Leg Enhancements)', () => {
+  afterEach(goMock)
+
+  const owed = {
+    step: 'START_OF_BATTLE_ABILITIES',
+    awaiting: 'ATTACKER',
+    pending: { '@kind': 'StartOfBattleForcedDestroy', abilityOwner: 'ATTACKER' },
+  } as const
+  const lose = (index: number) =>
+    wireCmd({
+      '@type': 'ChooseStartOfBattleForcedDestroyTarget',
+      player: 'p-defender',
+      order: anyOrder,
+      target: { owner: 'p-defender', type: 'terran_marine', index },
+    })
+
+  it('the player who used the ability waits for the other one', () => {
+    goLive([])
+    show({ ...owed, viewer: 'p-attacker' })
+    expect(title()).toBe('Waiting for Arcturus')
+    expect(container.textContent).toContain('Choosing a unit to lose')
+  })
+
+  it('the player who loses a unit picks it', async () => {
+    const { submit } = goLive([lose(0), lose(1)])
+    show(owed)
+    expect(choices()).toHaveLength(1)
+    expect(container.textContent).not.toContain('Use an ability?')
+    await act(async () =>
+      container.querySelectorAll<HTMLButtonElement>('.combat-commands__option')[1]!.click(),
+    )
+    expect(submit.mock.calls.map((c) => c[0])).toEqual([lose(1)])
+  })
+})
+
+describe('an Infest Command Center offer', () => {
+  afterEach(goMock)
+
+  it('is answered with its own choices, not with a retreat', () => {
+    goLive([
+      wireCmd({
+        '@type': 'DeclineInfestCommandCenterSwap',
+        player: 'p-defender',
+        order: anyOrder,
+      }),
+    ])
+    show({
+      step: 'RESOLVE_RETREATS',
+      awaiting: null,
+      pending: { '@kind': 'InstallationSwapOffer', holder: 'DEFENDER' },
+    })
+    expect(choices()).toHaveLength(1)
+    expect(button('Retreat')).toBeNull()
+  })
+})
+
 describe('a retreat owed (#179)', () => {
   afterEach(goMock)
 

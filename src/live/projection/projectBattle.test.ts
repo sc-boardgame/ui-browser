@@ -448,6 +448,28 @@ describe('projectBattle — a SkirmishResolution pending', () => {
   })
 })
 
+describe('projectBattle — decisions that belong to no skirmish', () => {
+  it('a unit to lose at the start of the battle (Leg Enhancements)', () => {
+    const pending: PendingBattleDecision = {
+      '@kind': 'StartOfBattleForcedDestroy',
+      abilityOwner: 'ATTACKER',
+      heroSource: null,
+    }
+    const s = stateOf({ step: 'START_OF_BATTLE_ABILITIES', pending })
+    expect(s.pending).toEqual({ '@kind': 'StartOfBattleForcedDestroy', abilityOwner: 'ATTACKER' })
+  })
+
+  it('an Infest Command Center offer', () => {
+    const pending: PendingBattleDecision = { '@kind': 'InstallationSwapOffer', holder: 'ATTACKER' }
+    expect(stateOf({ step: 'RESOLVE_RETREATS', pending }).pending).toEqual(pending)
+  })
+
+  it('one this client does not know yet reads as none', () => {
+    const pending = { '@kind': 'SomethingNew' } as unknown as PendingBattleDecision
+    expect(stateOf({ pending }).pending).toBeNull()
+  })
+})
+
 describe('projectBattle — a Retreat pending', () => {
   it('projects side and requiredCount verbatim', () => {
     const pending: PendingBattleDecision = {

@@ -122,6 +122,21 @@ describe('battleBanner', () => {
     )
   })
 
+  it('renders the decisions that belong to no skirmish', () => {
+    const banner = (pending: BattleFrame['pending']) =>
+      battleBanner({ ...baseFrame, pending }, undefined)
+    expect(
+      banner({
+        '@kind': 'StartOfBattleForcedDestroy',
+        abilityOwner: 'ATTACKER',
+        heroSource: null,
+      }),
+    ).toContain("ATTACKER's opponent must choose a unit to destroy")
+    expect(banner({ '@kind': 'InstallationSwapOffer', holder: 'DEFENDER' })).toContain(
+      'Infest Command Center decision from DEFENDER',
+    )
+  })
+
   it('falls back to a bare "resolution pending" when a SkirmishResolution has no open facet', () => {
     const frame: BattleFrame = {
       ...baseFrame,

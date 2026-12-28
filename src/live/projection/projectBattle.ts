@@ -408,9 +408,24 @@ function emptyPlacement(): CombatCardPlacement {
  */
 function projectPending(pending: WirePendingBattleDecision | null): CombatPendingDecision | null {
   if (pending === null) return null
-  if (pending['@kind'] === 'Retreat') {
-    return { '@kind': 'Retreat', side: pending.side, requiredCount: pending.requiredCount }
+  switch (pending['@kind']) {
+    case 'Retreat':
+      return { '@kind': 'Retreat', side: pending.side, requiredCount: pending.requiredCount }
+    case 'StartOfBattleForcedDestroy':
+      return { '@kind': 'StartOfBattleForcedDestroy', abilityOwner: pending.abilityOwner }
+    case 'InstallationSwapOffer':
+      return { '@kind': 'InstallationSwapOffer', holder: pending.holder }
+    case 'SkirmishResolution':
+      return projectSkirmishResolution(pending)
+    default:
+      // A decision a newer server knows and this client does not must not take the page down.
+      return null
   }
+}
+
+function projectSkirmishResolution(
+  pending: Extract<WirePendingBattleDecision, { '@kind': 'SkirmishResolution' }>,
+): CombatPendingDecision {
   const awaitingCloakWithdrawal: Partial<Record<CombatBattleSide, string>> = {}
   for (const { key, value } of pending.awaitingCloakWithdrawal) {
     awaitingCloakWithdrawal[key] = combatUnitId(value)
