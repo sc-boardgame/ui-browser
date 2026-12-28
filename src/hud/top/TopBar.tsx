@@ -121,15 +121,6 @@ export function TopBar() {
   const specialLabel = phase === 'SETUP' ? 'Setup' : phase === 'GAME_OVER' ? 'Game Over' : null
 
   /**
-   * Opens the manager in a NEW TAB (maintainer ruling — an earlier pass navigated this tab,
-   * which would have dropped the player out of a live game to look something up).
-   */
-  function openManager(): void {
-    setMenuOpen(false)
-    window.open(managerUrl(), '_blank', 'noopener,noreferrer')
-  }
-
-  /**
    * Opens the panel that used to have its own screen-edge tab. Not a toggle: the item says "Open
    * Console", and the panel has its own × to close.
    */
@@ -208,14 +199,15 @@ export function TopBar() {
           <div className="hud-topbar__menu-popover" role="menu">
             <ClockMenuEntry />
             <div className="hud-topbar__menu-entries" role="group">
-              <button
-                type="button"
+              {/* In this tab, like the way in: the manager opens games in its own tab. */}
+              <a
                 role="menuitem"
-                className="hud-topbar__menu-popover-item"
-                onClick={openManager}
+                className="hud-topbar__menu-popover-item hud-topbar__menu-popover-item--link"
+                href={managerUrl()}
+                onClick={() => setMenuOpen(false)}
               >
                 Open Manager
-              </button>
+              </a>
               {!replay && (
                 <button
                   type="button"

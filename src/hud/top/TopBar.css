@@ -225,6 +225,13 @@ body:has(.live-strip__buttons) {
   cursor: pointer;
 }
 
+.hud-topbar__menu-popover-item--link {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  text-decoration: none;
+}
+
 .hud-topbar__menu-popover-item--switch {
   display: flex;
   align-items: center;

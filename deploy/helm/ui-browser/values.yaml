@@ -45,7 +45,7 @@ nginx:
 # the image, so this is settable per cluster WITHOUT rebuilding — which is the whole reason it is
 # not a `VITE_*` build variable. Read by src/platform/runtimeConfig.ts.
 manager:
-  # Where the top-bar menu's "Open Manager" item opens (a new tab).
+  # Where the top-bar menu's "Open Manager" item goes.
   #
   # Must be an ABSOLUTE http(s) URL. The app validates it and silently falls back to its own
   # compiled-in default for anything else — a relative path, a bare host, or a `javascript:` URL —

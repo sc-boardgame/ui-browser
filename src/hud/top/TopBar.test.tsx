@@ -43,8 +43,8 @@ function openMenu(): void {
   act(() => menuButton().click())
 }
 
-function menuItems(): HTMLButtonElement[] {
-  return Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+function menuItems(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
 }
 
 describe('<TopBar> — phase strip (pre-existing behaviour, unrelated to E.2)', () => {
@@ -258,58 +258,25 @@ describe('<TopBar> — the menu hides behind a full-screen console', () => {
 })
 
 describe('<TopBar> — "Open Manager"', () => {
-  it('opens the configured manager in a NEW TAB, with noopener', () => {
-    // `noopener` is the security half (reverse tabnabbing); see TopBar.tsx.
-    const calls: unknown[][] = []
-    const original = window.open
-    window.open = ((...args: unknown[]) => {
-      calls.push(args)
-      return null
-    }) as typeof window.open
-    try {
-      openMenu()
-      act(() => menuItems()[0]!.click())
-    } finally {
-      window.open = original
-    }
-    expect(calls).toHaveLength(1)
-    expect(calls[0]![0]).toBe(DEFAULT_MANAGER_URL)
-    expect(calls[0]![1]).toBe('_blank')
-    expect(String(calls[0]![2])).toContain('noopener')
+  const managerLink = () => menuItems()[0] as HTMLAnchorElement
+
+  it('leads to the manager in the same tab', () => {
+    openMenu()
+    expect(managerLink().getAttribute('href')).toBe(DEFAULT_MANAGER_URL)
+    expect(managerLink().hasAttribute('target')).toBe(false)
   })
 
   it('follows the OPERATOR value when one is configured, not the compiled-in default', () => {
-    // The whole point of the runtime-config indirection: an operator sets this in helm values and
-    // the same image obeys it. `runtimeConfig.test.ts` owns the parsing/validation rules; this row
-    // only proves the menu actually reads through them rather than hard-coding a URL.
     ;(globalThis as Record<string, unknown>)[RUNTIME_CONFIG_GLOBAL] = {
       managerUrl: 'https://manager.example.test/',
     }
-    const calls: unknown[][] = []
-    const original = window.open
-    window.open = ((...args: unknown[]) => {
-      calls.push(args)
-      return null
-    }) as typeof window.open
-    try {
-      openMenu()
-      act(() => menuItems()[0]!.click())
-    } finally {
-      window.open = original
-      delete (globalThis as Record<string, unknown>)[RUNTIME_CONFIG_GLOBAL]
-    }
-    expect(calls[0]![0]).toBe('https://manager.example.test/')
+    openMenu()
+    expect(managerLink().getAttribute('href')).toBe('https://manager.example.test/')
   })
 
-  it('closes the menu behind it', () => {
-    const original = window.open
-    window.open = (() => null) as typeof window.open
-    try {
-      openMenu()
-      act(() => menuItems()[0]!.click())
-    } finally {
-      window.open = original
-    }
+  it('closes the menu, so it is not open after coming back', () => {
+    openMenu()
+    act(() => managerLink().click())
     expect(document.querySelector('.hud-topbar__menu-popover')).toBeNull()
   })
 })
