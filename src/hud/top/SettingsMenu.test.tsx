@@ -52,6 +52,7 @@ afterEach(() => {
 it('takes the place of the menu, and leads back to it', () => {
   expect(settings()).not.toBeNull()
   expect(host.querySelector('[role="menu"]')).toBeNull()
+  expect(document.activeElement).toBe(host.querySelector('.hud-settings__back'))
   press('.hud-settings__back')
   expect(settings()).toBeNull()
   expect(host.querySelector('[role="menu"]')).not.toBeNull()

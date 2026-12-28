@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { useMusicStatus } from '../../music/player'
 import { useMotionPref } from '../../state/motionPref'
 import { SPEED_RANGE, VOLUME_RANGE, changeSettings, useSettings } from '../../state/settings'
@@ -64,11 +64,14 @@ export function SettingsMenu({ onBack }: { onBack: () => void }) {
   const animations = useMotionPref((s) => s.on)
   const setAnimations = useMotionPref((s) => s.setOn)
   const failed = useMusicStatus((s) => s.failed)
+  // The entry that was pressed is gone, and the keyboard would start over at the top of the page.
+  const back = useRef<HTMLButtonElement>(null)
+  useEffect(() => back.current?.focus(), [])
   return (
     <div className="hud-settings" role="group" aria-label="Settings">
       <button
         type="button"
-        autoFocus
+        ref={back}
         className="hud-topbar__menu-popover-item hud-settings__back"
         aria-label="Back to the menu"
         onClick={onBack}
