@@ -23,6 +23,7 @@ import {
 } from '../../live/liveGestures'
 import { useAsksForBattlePass } from '../../live/emptyAbilityStep'
 import { useIsLiveMode, useLiveLegalSeq } from '../../live/liveReact'
+import { useTurnLine } from '../../live/useTurnLine'
 import { tidyConsoleLine } from '../../live/hud/eventLogText'
 import { useStartOfBattleAbilityStore } from '../../live/hud/startOfBattleAbilityStore'
 import { buildUnitNameMap, unitDisplayName } from '../../scene/map/tokens/unitDisplayName'
@@ -105,11 +106,14 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
   const clearSelection = useStartOfBattleAbilityStore((s) => s.clearSelection)
   const retreatDest = useStartOfBattleAbilityStore((s) => s.retreatDest)
   const asksForPass = useAsksForBattlePass()
+  const over = useGameStore((s) => s.phase === 'GAME_OVER')
+  const ending = useTurnLine()
 
   if (concluded) {
+    const winner = over && ending ? `${ending.who}: ${ending.text}` : undefined
     return (
       <div className="combat-commands">
-        <Bar act title="Battle over">
+        <Bar act title={over ? 'Game over' : 'Battle over'} sub={winner}>
           <Button primary onClick={() => useCombatStore.getState().close()}>
             Back to map
           </Button>

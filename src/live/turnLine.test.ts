@@ -123,7 +123,7 @@ describe('turnLine', () => {
       winners: ['p1'],
       resolution: { '@kind': 'Elimination', survivor: 'p1' },
     }
-    expect(line(won, { gone: 'p2' })).toBe('Winner: You: Jonas gave up')
+    expect(line(won, { gone: 'p2' })).toBe('Winner: You. Jonas gave up')
   })
 
   it('names the force a scenario has placed next', () => {

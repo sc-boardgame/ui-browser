@@ -168,7 +168,7 @@ export function turnLine({
         frame.resolution['@kind'] === 'Scenario'
           ? `: ${victoryExplanation(frame.resolution)}`
           : frame.resolution['@kind'] === 'Elimination' && gaveUp.length > 0
-            ? `: ${gaveUp.join(', ')} gave up`
+            ? `. ${gaveUp.join(', ')} gave up`
             : ''
       return heading(names.length > 1 ? 'Winners' : 'Winner', names.join(', ') + why)
     }
