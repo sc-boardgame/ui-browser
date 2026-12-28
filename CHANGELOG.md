@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.24.0](https://github.com/sc-boardgame/ui-browser/compare/v0.23.0...v0.24.0) (2026-12-28)
+
+
+### Features
+
+* ask the players when an AI wants to give up ([#43](https://github.com/sc-boardgame/ui-browser/issues/43)) ([e5523a1](https://github.com/sc-boardgame/ui-browser/commit/e5523a1662e74fcf3a0d2d2403ebb0774f445a5b))
+* pick Ultimate Sacrifice's unit and area on the map ([#45](https://github.com/sc-boardgame/ui-browser/issues/45)) ([5e35ee2](https://github.com/sc-boardgame/ui-browser/commit/5e35ee2f7cc424597179703496a11471a921099b))
+* show active bonuses and penalties in battle ([#39](https://github.com/sc-boardgame/ui-browser/issues/39)) ([f94b30e](https://github.com/sc-boardgame/ui-browser/commit/f94b30ea53e8e24a359515a8e3f93cb5afd0fdd7))
+* show area circles only while an area is highlighted ([#47](https://github.com/sc-boardgame/ui-browser/issues/47)) ([80fe692](https://github.com/sc-boardgame/ui-browser/commit/80fe69205ee0ccd3b559f5be50f363db35148373))
+
+
+### Bug Fixes
+
+* enlarge enemy support cards in battle on hover and click ([#44](https://github.com/sc-boardgame/ui-browser/issues/44)) ([b4acf4e](https://github.com/sc-boardgame/ui-browser/commit/b4acf4e129a1ce238937386a7fdc87f88755e8f5))
+* grey out modules with every token built in the inventory ([#41](https://github.com/sc-boardgame/ui-browser/issues/41)) ([d7948a6](https://github.com/sc-boardgame/ui-browser/commit/d7948a63d67911dcb5e9426f0f2a5ef05de87052))
+* keep the battle open while a player picks the unit Leg Enhancements costs them ([#42](https://github.com/sc-boardgame/ui-browser/issues/42)) ([03946b2](https://github.com/sc-boardgame/ui-browser/commit/03946b23d7f516952ceffc64fee94b6aa020b818))
+* say in plain words who loses a unit when a battle starts ([#48](https://github.com/sc-boardgame/ui-browser/issues/48)) ([2878c4d](https://github.com/sc-boardgame/ui-browser/commit/2878c4db5ca4a1434a7383dedeea3b572ab46bd8))
+* say that a finished game is in the archive instead of a lost connection ([#46](https://github.com/sc-boardgame/ui-browser/issues/46)) ([897f06e](https://github.com/sc-boardgame/ui-browser/commit/897f06e6f3b7b870ee8d8de0c377f2d7de3fab65))
+
 ## [0.23.0](https://github.com/sc-boardgame/ui-browser/compare/v0.22.0...v0.23.0) (2026-12-28)
 
 
