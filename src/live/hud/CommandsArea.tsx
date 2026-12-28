@@ -41,11 +41,13 @@ import {
   useItemPickUps,
   useRegroupingTokens,
   useRetreatPrompt,
+  useSacrificeStep,
   useSpecialResearchRow,
   useStartingForcesConfirm,
 } from '../liveReact'
 import { useLiveStore } from '../liveStore'
 import { useTurnLine } from '../useTurnLine'
+import { clearSacrificePick } from '../ultimateSacrifice'
 import type { RegroupingTokenChoice } from '../leadershipResolution'
 import { commandButtonText, inventoryPromptFor, promptFor, type ActionPrompt } from './actionPrompt'
 import { eventCardTrayToggleVisible } from './eventCardTrayVisibility'
@@ -288,6 +290,7 @@ export function CommandsArea() {
   const itemPickUps = useItemPickUps()
   const gestureHints = useBoardGestureHints()
   const retreat = useRetreatPrompt()
+  const sacrificeStep = useSacrificeStep()
   const forfeitOffer = useForfeitOffer()
   const battleOpen = useCombatStore((s) => s.open)
 
@@ -337,6 +340,12 @@ export function CommandsArea() {
           )}
         </>
       ),
+    })
+  if (sacrificeStep)
+    asks.push({
+      title: 'Ultimate Sacrifice',
+      sub: sacrificeStep === 'unit' ? 'Pick your unit to sacrifice.' : 'Pick an area to wipe.',
+      buttons: sacrificeStep === 'area' && <Button onClick={clearSacrificePick}>Back</Button>,
     })
   if (mapPick)
     asks.push({
@@ -442,8 +451,9 @@ export function CommandsArea() {
       )),
     })
 
-  // Has time until the round ends, so it never takes the place of a button the game waits for.
-  if (slot && forfeitOffer && !asks.some((ask) => ask.buttons)) asks.splice(0, 1, forfeitOffer)
+  // Has time until the round ends, so it never takes the place of something the game waits for.
+  if (slot && forfeitOffer && !sacrificeStep && !asks.some((ask) => ask.buttons))
+    asks.splice(0, 1, forfeitOffer)
 
   const stripAsk = slot ? asks[0] : undefined
   // The open Inventory has its own button for its own step, and covers the board anyway.

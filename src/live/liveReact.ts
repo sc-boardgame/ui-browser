@@ -167,6 +167,12 @@ import type { ArcturusOptions, OfferedResolutionChoice } from './leadershipResol
 import { heroPlacementOffer } from './heroPlacement'
 import type { HeroPlacementOffer } from './heroPlacement'
 import { useDefendPlanetStore } from './defendPlanetStore'
+import {
+  sacrificeAcceptsArea,
+  sacrificeOffers,
+  sacrificeTokens,
+  useSacrificePickStore,
+} from './ultimateSacrifice'
 
 /** True when the map is in live mode — a reactive subscription for scene components that need to
  *  switch behavior/affordances (mock renders identically when this is false). */
@@ -593,6 +599,33 @@ export function useBoardGestureHints(): BoardGestureHint[] {
   const live = useIsLiveMode()
   const legal = useLiveStore((s) => s.legal)
   return useMemo(() => (live && legal ? boardGestureHints(legal) : []), [live, legal])
+}
+
+// ── Ultimate Sacrifice (`ultimateSacrifice.ts`) ──
+
+/** Which step the player is at, or null when the card asks nothing of them. */
+export function useSacrificeStep(): 'unit' | 'area' | null {
+  useIsLiveMode()
+  useLiveLegalSeq()
+  const picked = useSacrificePickStore((s) => s.unit !== null)
+  if (sacrificeOffers().length === 0) return null
+  return picked ? 'area' : 'unit'
+}
+
+/** The tokens to mark on the map, by `unitTokenId`. */
+export function useSacrificeTokens(): ReadonlyMap<string, 'offered' | 'picked'> {
+  useIsLiveMode()
+  useLiveLegalSeq()
+  useLiveStore((s) => s.index)
+  useSacrificePickStore()
+  return sacrificeTokens()
+}
+
+export function useSacrificeAreaHighlight(uiPlanetId: string, areaIndex: number): boolean {
+  useIsLiveMode()
+  useLiveLegalSeq()
+  useSacrificePickStore()
+  return sacrificeAcceptsArea(uiPlanetId, areaIndex)
 }
 
 /** The Commands area's decision panel (`commandsArea.ts` §1b) for this seat — `[]` in mock mode

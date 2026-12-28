@@ -16,7 +16,7 @@ import { useGameStore } from '../../state/gameStore'
 import { gridToWorld, PLANET_DISC_RADIUS } from '../constants'
 import { CLICK_TRAVEL_THRESHOLD_PX } from '../sceneConstants'
 import { makeOwnerVisuals } from './ownerColor'
-import { areaSnappoints } from './areas'
+import { areaIndexAt, areaSnappoints, worldToPlanetLocal } from './areas'
 import { AreaMarkers } from './AreaMarkers'
 import { OrderMarkerStack } from './tokens/OrderSlots'
 import { UnitGroupTokens } from './tokens/UnitGroupTokens'
@@ -36,6 +36,7 @@ import { BoardTokenMarkers } from './tokens/BoardTokenMarkers'
 import { installationMarkerArt } from './tokens/installationMarkerAssets'
 import { FACTION_COLOR_BY_SLUG } from '../../state/factions'
 import { handleBaseClick, handlePlanetClick } from '../../live/liveGestures'
+import { handleSacrificeAreaClick } from '../../live/ultimateSacrifice'
 import { BattleAreaMarker } from './BattleAreaMarker'
 import { CloakWithdrawalDestinationMarkers } from './CloakWithdrawalDestinationMarkers'
 
@@ -94,6 +95,12 @@ export function Planet({
     if (!d) return
     const travel = Math.hypot(e.clientX - d.x, e.clientY - d.y)
     if (travel <= CLICK_TRAVEL_THRESHOLD_PX) {
+      const area = areaIndexAt(
+        areas,
+        worldToPlanetLocal(e.point, world, rotationY),
+        PLANET_DISC_RADIUS,
+      )
+      if (area !== undefined && handleSacrificeAreaClick(planet.id, area)) return
       // Live + legal PlaceOrders ⇒ a chooser of order types; else no-op (§3.5).
       handlePlanetClick(planet.id, { x: e.clientX, y: e.clientY })
     }
@@ -162,6 +169,7 @@ export function Planet({
               live
                 ? (e: ThreeEvent<PointerEvent>) => {
                     if (
+                      handleSacrificeAreaClick(planet.id, base.areaIndex ?? 0) ||
                       handleBaseClick(base.id, {
                         x: e.nativeEvent.clientX,
                         y: e.nativeEvent.clientY,
