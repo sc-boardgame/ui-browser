@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/sc-boardgame/ui-browser/compare/v0.25.0...v0.26.0) (2026-12-28)
+
+
+### Features
+
+* add a settings menu with map speed, animations and music ([#54](https://github.com/sc-boardgame/ui-browser/issues/54)) ([54adfc2](https://github.com/sc-boardgame/ui-browser/commit/54adfc2b85ed66226161cb70872513e9108d9b70))
+
 ## [0.25.0](https://github.com/sc-boardgame/ui-browser/compare/v0.24.0...v0.25.0) (2026-12-28)
 
 
