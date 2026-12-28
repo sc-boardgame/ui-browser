@@ -149,13 +149,40 @@ describe("PlayerCard — the maintainer's spec, slot by slot", () => {
     }
   })
 
-  it('the worker chip counts the available workers out of all of them', () => {
-    const card = render(ARCTURUS) // 3 available, 2 not
+  it('the worker chip counts the available workers out of ALL of them, those on resources included', () => {
+    const card = render(ARCTURUS) // 3 available, 4 on resources, 2 unavailable
     expect(chipValue(card, 'workers')).toBe('3')
-    expect(chipSub(card, 'workers')).toBe('/5')
+    expect(chipSub(card, 'workers')).toBe('/9')
     expect(card.querySelector('.player-card__chip--workers')!.getAttribute('title')).toBe(
-      'Workers available (2 unavailable)',
+      'Workers available (4 on resources, 2 unavailable)',
     )
+  })
+
+  it('8 free workers with 4 on resources read 8/12, never as "all free" (bug-reports #5)', () => {
+    const card = render({
+      ...ARCTURUS,
+      workersAvailable: 8,
+      workersAtWork: 4,
+      workersUnavailable: 0,
+    })
+    const chip = card.querySelector('.player-card__chip--workers')!
+    expect(chipValue(card, 'workers')).toBe('8')
+    expect(chipSub(card, 'workers')).toBe('/12')
+    expect(chip.classList.contains('player-card__chip--all-free')).toBe(false)
+    expect(chip.getAttribute('title')).toBe('Workers available (4 on resources)')
+  })
+
+  it('only when nobody is placed or unavailable is the chip "all free"', () => {
+    const card = render({
+      ...ARCTURUS,
+      workersAvailable: 8,
+      workersAtWork: 0,
+      workersUnavailable: 0,
+    })
+    const chip = card.querySelector('.player-card__chip--workers')!
+    expect(chipSub(card, 'workers')).toBe('/8')
+    expect(chip.classList.contains('player-card__chip--all-free')).toBe(true)
+    expect(chip.getAttribute('title')).toBe('Workers available')
   })
 
   it('the module row draws one field per printed module space, with an icon on each bought module', () => {
@@ -265,7 +292,7 @@ describe('PlayerCard — honest absence', () => {
   it('and no second numbers at all, three unbuilt building slots, and every module field empty', () => {
     const card = render(bare)
     // Both kinds: no `+N` force-mine badge (the view carried no `resources`), and no leading
-    // unavailable-worker number either (it carried no `workersUnavailable`) — absent is absent.
+    // worker total either (it carried none of the worker counts) — absent is absent.
     expect(card.querySelector('.player-card__chip-sub')).toBeNull()
     // The three tracks are a property of the RACE, not of this player's progress, so they render
     // even for a summary carrying no `buildingLevels` at all — all three simply read as unbuilt.

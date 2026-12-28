@@ -161,6 +161,11 @@ describe('projectView — PlayerCard fields, workers / modules / buildings (iter
     expect(playerOf(undefined, 'kerrigan').workersAvailable).toBe(5)
   })
 
+  it('workersAtWork sums the workers on resource cards and permanent resources, for both players', () => {
+    expect(playerOf(undefined, 'raynor').workersAtWork).toBe(6) // 2 + 3 + 1
+    expect(playerOf(undefined, 'kerrigan').workersAtWork).toBe(0)
+  })
+
   it('moduleCounts carries every module type, with a real per-type count — including one bought TWICE', () => {
     expect(playerOf(undefined, 'raynor').moduleCounts).toEqual({
       SUPPLY: 1,

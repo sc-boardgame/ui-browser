@@ -142,6 +142,27 @@ function statusLine(player: PlayerSummary, isLocal: boolean, showOrders: boolean
   return player.leader === player.name ? '' : player.leader
 }
 
+/** All the workers a player owns: free, placed on resources, and in the unavailable area. */
+function workerTotals(player: PlayerSummary) {
+  const { workersAvailable, workersAtWork, workersUnavailable } = player
+  if (
+    workersAvailable === undefined ||
+    workersAtWork === undefined ||
+    workersUnavailable === undefined
+  )
+    return undefined
+  const inUse = workersAtWork + workersUnavailable
+  const parts = [
+    workersAtWork > 0 && `${workersAtWork} on resources`,
+    workersUnavailable > 0 && `${workersUnavailable} unavailable`,
+  ].filter(Boolean)
+  return {
+    total: workersAvailable + inUse,
+    inUse,
+    label: parts.length > 0 ? `Workers available (${parts.join(', ')})` : 'Workers available',
+  }
+}
+
 /** Tells the map where this player's card is, so that what they build can fly out from it. */
 function usePlayerCardPlace(playerId: string, shown: boolean) {
   const ref = useRef<HTMLDivElement>(null)
@@ -208,10 +229,7 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
   // WHERE the conquest and order markers render, not whether. On a desktop card they sit in the
   // top strip beside the hero, as designed.
 
-  const total =
-    player.workersAvailable === undefined || player.workersUnavailable === undefined
-      ? undefined
-      : player.workersAvailable + player.workersUnavailable
+  const workers = workerTotals(player)
 
   return (
     <div
@@ -279,15 +297,11 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
           <div className="player-card__stats">
             <div className="player-card__chips">
               <StatChip
-                className={`player-card__chip--workers${player.workersUnavailable === 0 ? ' player-card__chip--all-free' : ''}`}
+                className={`player-card__chip--workers${workers?.inUse === 0 ? ' player-card__chip--all-free' : ''}`}
                 imageUrl={workerIconArtFromHeroArt(player.heroArt)}
                 value={player.workersAvailable}
-                sub={total === undefined ? undefined : `/${total}`}
-                label={
-                  player.workersUnavailable === undefined
-                    ? 'Workers available'
-                    : `Workers available (${player.workersUnavailable} unavailable)`
-                }
+                sub={workers && `/${workers.total}`}
+                label={workers?.label ?? 'Workers available'}
               />
               <ResourceChip type="crystal" player={player} />
               <ResourceChip type="gas" player={player} />
