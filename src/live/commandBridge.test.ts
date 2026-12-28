@@ -896,6 +896,20 @@ describe('revealedFollowUpNote (ui-browser #122)', () => {
     )
   })
 
+  it('names the missing Research & Development module when the pool is empty (ui-browser #19)', () => {
+    const legal = [cmd({ '@type': 'TakeEventCardOption', player: 'p1', order: o(true) })]
+    const empty = {
+      player: 'p1',
+      state: {
+        ruleset: { broodWar: true, variants: [] },
+        players: [{ key: 'p1', value: { specialOrderPool: [] } }],
+      },
+    } as unknown as WirePlayerView
+    const note = revealedFollowUpNote(legal, empty)
+    expect(note).toContain('without a Research & Development module')
+    expect(note).not.toContain('full')
+  })
+
   it('warns that a disposable special order costs its token when the pool is full', () => {
     const legal = [
       cmd({ '@type': 'ExecuteOrderRemovingToken', player: 'p1', order: o(true) }),
