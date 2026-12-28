@@ -52,6 +52,7 @@ import type { RegroupingTokenChoice } from '../leadershipResolution'
 import { commandButtonText, inventoryPromptFor, promptFor, type ActionPrompt } from './actionPrompt'
 import { eventCardTrayToggleVisible } from './eventCardTrayVisibility'
 import { useActionSlotStore } from './actionSlotStore'
+import { useForfeitOffer } from './ForfeitOffer'
 import { EventCardMapToggle } from './EventCardMapToggle'
 import {
   BackButton,
@@ -230,7 +231,7 @@ function DecisionPanel({ groups }: { groups: DecisionPanelGroup[] }) {
 }
 
 /** A request that fits on one line: what it is about and at most two buttons. */
-interface Ask extends ActionPrompt {
+export interface Ask extends ActionPrompt {
   buttons?: ReactNode
 }
 
@@ -290,6 +291,7 @@ export function CommandsArea() {
   const gestureHints = useBoardGestureHints()
   const retreat = useRetreatPrompt()
   const sacrificeStep = useSacrificeStep()
+  const forfeitOffer = useForfeitOffer()
   const battleOpen = useCombatStore((s) => s.open)
 
   const wireView = useLiveStore((s) => s.wireView)
@@ -448,6 +450,10 @@ export function CommandsArea() {
         </Button>
       )),
     })
+
+  // Has time until the round ends, so it never takes the place of something the game waits for.
+  if (slot && forfeitOffer && !sacrificeStep && !asks.some((ask) => ask.buttons))
+    asks.splice(0, 1, forfeitOffer)
 
   const stripAsk = slot ? asks[0] : undefined
   // The open Inventory has its own button for its own step, and covers the board anyway.

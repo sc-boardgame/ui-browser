@@ -85,5 +85,11 @@ export function battleWait(state: CombatState, who: string | null): Task {
     RESOLVE_SKIRMISHES: `Revealing, ${state.resolvedRows.length}/${state.skirmishes.length} done`,
     RESOLVE_RETREATS: 'Retreating',
   }
-  return { title: `Waiting for ${who}`, sub: doing[state.step] }
+  const sub =
+    state.pending?.['@kind'] === 'StartOfBattleForcedDestroy'
+      ? 'Choosing a unit to lose'
+      : state.pending?.['@kind'] === 'InstallationSwapOffer'
+        ? 'Infest Command Center'
+        : doing[state.step]
+  return { title: `Waiting for ${who}`, sub }
 }

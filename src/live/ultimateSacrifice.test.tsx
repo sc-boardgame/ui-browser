@@ -6,6 +6,7 @@ import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Command, PlayerView as WirePlayerView, SubmitResult, UnitId } from 'sc-console/core'
 import { useConsoleStore } from '../console/consoleStore'
+import { useClockStore } from '../state/clockStore'
 import { useConfirmStore } from '../state/confirmStore'
 import { useActionSlotStore } from './hud/actionSlotStore'
 import { CommandsArea } from './hud/CommandsArea'
@@ -119,6 +120,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   useConfirmStore.getState().clear()
+  useClockStore.getState().setClocks(null)
   useActionSlotStore.setState({ slot: null })
   useLiveStore.getState().clear()
   setLiveSession(null)
@@ -131,6 +133,23 @@ describe('the request', () => {
     expect(strip.textContent).toContain('Pick your unit to sacrifice.')
     expect(document.querySelector('.live-commands')).toBeNull()
     expect(document.querySelectorAll('button')).toHaveLength(0)
+  })
+
+  it('is not replaced by an AI that wants to give up', () => {
+    useConsoleStore.setState({ seats: ['p1'] as never })
+    act(() =>
+      useClockStore.getState().setClocks({
+        gameLeftMs: null,
+        timeUp: false,
+        turn: null,
+        seats: [],
+        vote: null,
+        forfeitOffers: [{ player: 'p2', voters: ['p1'], voted: [] }],
+      }),
+    )
+    expect(strip.textContent).toContain('Pick your unit to sacrifice.')
+    offerLegal([], 2)
+    expect(strip.textContent).toContain('p2 wants to give up')
   })
 
   it('asks for the area next, and Back returns to the unit', () => {

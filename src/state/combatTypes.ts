@@ -147,7 +147,11 @@ export interface ModuleRef {
  *
  * ⚠⚠ **`CombatPendingSkirmishResolution` is FOUR CONCURRENT FACETS, not four alternatives.**
  */
-export type CombatPendingDecision = CombatPendingSkirmishResolution | CombatPendingRetreat
+export type CombatPendingDecision =
+  | CombatPendingSkirmishResolution
+  | CombatPendingRetreat
+  | CombatPendingForcedDestroy
+  | CombatPendingInstallationSwap
 
 /**
  * `RuleId.BTL_BG_130` (Step 7, `RESOLVE_SKIRMISHES`): the one skirmish at `skirmishIndex`
@@ -203,6 +207,19 @@ export interface CombatPendingRetreat {
   '@kind': 'Retreat'
   side: CombatBattleSide
   requiredCount: number
+}
+
+/** `RuleId.BTL_BG_030` (Step 2, Leg Enhancements and others): the opponent of `abilityOwner` picks
+ *  which of their units is destroyed. */
+export interface CombatPendingForcedDestroy {
+  '@kind': 'StartOfBattleForcedDestroy'
+  abilityOwner: CombatBattleSide
+}
+
+/** `RuleId.INST_BW_050` (Step 9, Infest Command Center): `holder` may still swap in their base. */
+export interface CombatPendingInstallationSwap {
+  '@kind': 'InstallationSwapOffer'
+  holder: CombatBattleSide
 }
 
 /**
