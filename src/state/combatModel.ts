@@ -169,6 +169,9 @@ export function actingBattleSide(s: CombatState): CombatBattleSide | null {
       // FRESH here, unlike steps 4/7: both emissions are on this step's own path (BattleDecider
       // .java:110 opens awaiting ATTACKER, :398 hands to DEFENDER), and every step-2 decider gates
       // through currentAwaitedStep (:127, :179, :238, :262, :307).
+      // `awaiting` keeps naming the ability's owner while the other side picks the unit it loses.
+      if (s.pending?.['@kind'] === 'StartOfBattleForcedDestroy')
+        return s.pending.abilityOwner === 'ATTACKER' ? 'DEFENDER' : 'ATTACKER'
       return s.awaiting
     case 'DRAW_COMBAT_CARDS':
       return null // transient — BattleDecider.java:454-472 draws and advances in one event list
@@ -191,7 +194,8 @@ export function actingBattleSide(s: CombatState): CombatBattleSide | null {
       // read, and a genuine scalar turn: exactly one side owes the retreat. `null` before the
       // obligation exists (BattleDecider.java:513-515 auto-concludes an empty one).
       const pending = s.pending
-      return pending && pending['@kind'] === 'Retreat' ? pending.side : null
+      if (pending?.['@kind'] === 'InstallationSwapOffer') return pending.holder
+      return pending?.['@kind'] === 'Retreat' ? pending.side : null
     }
   }
 }

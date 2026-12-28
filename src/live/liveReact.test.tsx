@@ -877,9 +877,21 @@ const mapEntry = <K, V>(key: K, value: V) => ({ key, value })
  * pops it off stack position 0).
  */
 function combatWire(
-  opts: { battle?: boolean; planet?: string; areaIndex?: number; step?: string } = {},
+  opts: {
+    battle?: boolean
+    planet?: string
+    areaIndex?: number
+    step?: string
+    pending?: object | null
+  } = {},
 ): WirePlayerView {
-  const { battle = true, planet = 'tarsonis', areaIndex = 0, step = 'ESTABLISH_SKIRMISHES' } = opts
+  const {
+    battle = true,
+    planet = 'tarsonis',
+    areaIndex = 0,
+    step = 'ESTABLISH_SKIRMISHES',
+    pending = null,
+  } = opts
   const frame = {
     '@kind': 'BattleFrame',
     step,
@@ -890,7 +902,7 @@ function combatWire(
     attacker: LC_ATTACKER,
     defender: LC_DEFENDER,
     skirmishes: [],
-    pending: null,
+    pending,
     battleWideDetector: [],
     triggeredSplash: [],
     battleWideBonus: [],
@@ -1008,6 +1020,30 @@ describe('useCombatLifecycle — opens, reseeds without closing, closes, and is 
     show(combatWire({ battle: false }))
     expect(isOpen()).toBe(false)
     expect(concluded.current).toBe(false)
+  })
+
+  it('keeps showing the battle while the opponent picks the unit Leg Enhancements costs them', () => {
+    seedCombatLive(combatWire({ step: 'START_OF_BATTLE_ABILITIES' }))
+    renderHook(() => useCombatLifecycle())
+    const pending = {
+      '@kind': 'StartOfBattleForcedDestroy',
+      abilityOwner: 'ATTACKER',
+      heroSource: null,
+    }
+    const wire = combatWire({ step: 'START_OF_BATTLE_ABILITIES', pending })
+    act(() => useLiveStore.getState().setProjection(wire, twoMarineIndex()))
+    expect(useCombatStore.getState().open).toBe(true)
+    expect(useCombatStore.getState().pending?.['@kind']).toBe('StartOfBattleForcedDestroy')
+  })
+
+  it('comes back after a retreat for the Infest Command Center offer', () => {
+    seedCombatLive(combatWire({ step: 'RESOLVE_RETREATS' }))
+    renderHook(() => useCombatLifecycle())
+    act(() => useCombatStore.getState().close())
+    const pending = { '@kind': 'InstallationSwapOffer', holder: 'ATTACKER' }
+    const wire = combatWire({ step: 'RESOLVE_RETREATS', pending })
+    act(() => useLiveStore.getState().setProjection(wire, twoMarineIndex()))
+    expect(useCombatStore.getState().open).toBe(true)
   })
 
   it('reseeds on EVERY frame, not only when something changed (no prevRef, no diff)', () => {
