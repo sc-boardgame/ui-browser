@@ -1417,6 +1417,17 @@ describe('cardPlacementComplete — BattleQuery.java:237-244, ignores reinforcem
     expect(cardPlacementComplete(s, 'ATTACKER')).toBe(false)
   })
 
+  it('a card played from the deck counts, though its owner cannot see which card it is', () => {
+    const fromDeck = { ...emptyCards(), standardFromDeck: true }
+    const fromHand = { ...emptyCards(), standard: 1 as never }
+    const rows = (...cards: (typeof fromDeck)[]) =>
+      state({ skirmishes: cards.map((attackerCards) => skirmish({ attackerCards })) })
+
+    expect(cardPlacementComplete(rows(fromDeck, fromDeck), 'ATTACKER')).toBe(true)
+    expect(cardPlacementComplete(rows(fromDeck, fromHand), 'ATTACKER')).toBe(true)
+    expect(cardPlacementComplete(rows(fromDeck, emptyCards()), 'ATTACKER')).toBe(false)
+  })
+
   it("reads the DEFENDER's own cards field, independent of the ATTACKER's", () => {
     const s = state({
       skirmishes: [

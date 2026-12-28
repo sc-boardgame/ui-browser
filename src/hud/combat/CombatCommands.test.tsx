@@ -127,6 +127,11 @@ const CONFIRM_ARRANGEMENT = wireCmd({
   player: 'p-defender',
   order: anyOrder,
 })
+const CONFIRM_CARD_PLACEMENT = wireCmd({
+  '@type': 'ConfirmCardPlacement',
+  player: 'p-defender',
+  order: anyOrder,
+})
 const CHOOSE_SPLASH = wireCmd({
   '@type': 'ChooseSplashCasualty',
   player: 'p-defender',
@@ -365,6 +370,24 @@ describe('live play submits the server’s own commands', () => {
       skirmishes: [completeSkirmish(1), emptySkirmish()],
     })
     expect(button('Confirm')!.disabled).toBe(true)
+  })
+
+  it('Confirm works when every card was played from the deck', async () => {
+    const { submit } = goLive([CONFIRM_CARD_PLACEMENT])
+    const fromDeck = { ...emptyPlacement(), standardFromDeck: true }
+    show({
+      step: 'PLACE_COMBAT_CARDS',
+      awaiting: 'DEFENDER',
+      skirmishes: [
+        { ...completeSkirmish(1), defenderCards: fromDeck },
+        { ...completeSkirmish(2), defenderCards: fromDeck },
+      ],
+    })
+    expect(title()).toBe('All cards placed')
+    expect(button('Confirm')!.disabled).toBe(false)
+    await press('Confirm')
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit.mock.calls[0]![0]).toBe(CONFIRM_CARD_PLACEMENT)
   })
 
   it('the other player is told who they wait for', () => {
