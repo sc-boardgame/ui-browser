@@ -697,6 +697,14 @@ describe('projectView — local player (bottom bar)', () => {
     expect(lp.discardTopId).toBe(5)
   })
 
+  it('gives every player their draw pile size and their face-up discard pile', () => {
+    const { players } = run().view
+    expect(players.map((p) => [p.drawPileSize, p.discardPile])).toEqual([
+      [5, [5]],
+      [3, [3]],
+    ])
+  })
+
   it('reads drawCount from combatCardDrawPileSizes even when the wire pile array is empty', () => {
     const view = sampleWireView()
     const raynor = view.state.players.find((e) => e.key === 'raynor')!.value

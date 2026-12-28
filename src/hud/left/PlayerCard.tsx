@@ -30,6 +30,7 @@ import { usePlayerCardStore } from '../../state/playerCardStore'
 import { ValueDelta, ValuePop } from '../common/ValueChange'
 import { statText } from '../common/statText'
 import { buildingRows, moduleFields, moduleSpaceLimitFor } from './playerCardModel'
+import { PlayerPiles } from '../piles/PlayerPiles'
 import './PlayerCard.css'
 
 /**
@@ -366,6 +367,7 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
             ))}
           </div>
         </div>
+        {isLarge && <PlayerPiles player={player} />}
       </div>
     </div>
   )

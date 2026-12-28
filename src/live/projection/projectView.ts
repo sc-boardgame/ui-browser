@@ -732,6 +732,7 @@ export function projectView(
   const drawnEventCardCounts = new Map(
     (wire.drawnEventCardCounts ?? []).map((e) => [e.key, e.value]),
   )
+  const drawPileSizes = new Map((wire.combatCardDrawPileSizes ?? []).map((e) => [e.key, e.value]))
   let viewerOwnVisibleEventCards = 0
   for (const entry of state.eventCards) {
     const loc = entry.value.location
@@ -789,6 +790,8 @@ export function projectView(
         gas: { available: 0, depletionExtra: 0 },
       },
       combatCardsInHand: handSizes.get(pid) ?? p?.hand.length ?? 0,
+      drawPileSize: drawPileSizes.get(pid) ?? 0,
+      discardPile: (p?.discardPile ?? []).map((c) => cardId(c)),
       eventCardsDrawn:
         (drawnEventCardCounts.get(pid) ?? 0) +
         (pid === wire.player ? viewerOwnVisibleEventCards : 0),
