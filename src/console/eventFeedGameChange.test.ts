@@ -94,6 +94,7 @@ function makeFakes(gameId: string, tokenToPlayer: Record<string, string>, viewSe
     getChat: () => Promise.resolve([]),
     postChat: () => Promise.reject(new Error('not needed')),
     voteOnSeat: () => Promise.resolve(),
+    answerForfeit: async () => {},
     imBack: () => Promise.resolve(),
     withSeatToken: (token: string) => makeClient(tokenToPlayer[token] ?? null),
   })
@@ -261,6 +262,7 @@ describe('B1/B2: a second game on the same server', () => {
         getChat: () => Promise.resolve([]),
         postChat: () => Promise.reject(new Error('not needed')),
         voteOnSeat: () => Promise.resolve(),
+        answerForfeit: async () => {},
         imBack: () => Promise.resolve(),
         withSeatToken: () => ({}) as never,
       } as never,

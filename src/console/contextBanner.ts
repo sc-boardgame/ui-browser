@@ -27,6 +27,10 @@ export function battleBanner(frame: BattleFrame, catalog: CatalogIndex | undefin
     else body = base
   } else if (frame.pending['@kind'] === 'Retreat') {
     body = `${base} — ${frame.pending.side} owes a retreat of ${frame.pending.requiredCount} unit(s)`
+  } else if (frame.pending['@kind'] === 'StartOfBattleForcedDestroy') {
+    body = `${base} — ${frame.pending.abilityOwner}'s opponent must choose a unit to destroy`
+  } else if (frame.pending['@kind'] === 'InstallationSwapOffer') {
+    body = `${base} — Infest Command Center decision from ${frame.pending.holder}`
   } else {
     const p = frame.pending
     const facets: string[] = []

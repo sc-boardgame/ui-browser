@@ -133,6 +133,8 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
   )
 
   const abilityStep = state.step === 'START_OF_BATTLE_ABILITIES'
+  // These steps ask with the choices below the bar, not with the bar itself.
+  const asksBelow = abilityStep || state.pending?.['@kind'] === 'InstallationSwapOffer'
   const canPass = abilityStep && !spectating && asksForPass
   const ability = combatStartOfBattleAbilities().find((o) => o.key === selectedKey)
   const needsArea = ability?.retreat != null && retreatDest === null
@@ -199,9 +201,9 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
         </Button>
       </Bar>
     )
-  } else if (live && mine && abilityStep && choices.length === 0) {
-    // Nothing to use, or the offers are still loading.
-    bar = <Bar {...battleWait(state, null)} />
+  } else if (live && mine && asksBelow) {
+    // Without choices there is nothing to use, or the offers are still loading.
+    bar = choices.length > 0 ? null : <Bar {...battleWait(state, null)} />
   } else if (mine && acting) {
     bar = (
       <Bar act {...battleTask(state, acting)}>
