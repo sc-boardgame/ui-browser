@@ -74,6 +74,7 @@ import {
   buildBuildingRoster,
   buildModuleRoster,
   inventoryBuildingDraggability,
+  inventoryModuleDraggability,
   maxBuildingLevel,
 } from './buildingsModulesRoster'
 import type { RosteredBuilding } from './buildingsModulesRoster'
@@ -252,7 +253,7 @@ function PurchaseTile({
   color,
   inPlay,
   level,
-  maxed = false,
+  lockedHint,
 }: {
   label: string
   cost?: ResourceCost
@@ -265,10 +266,10 @@ function PurchaseTile({
   /** `kind: 'building'` only. */
   level?: { built: number; max: number; next?: number }
   /**
-   * `kind: 'building'` only — no next level exists to buy. The page-2 equivalent of page 1's
-   * structural "locked", decided by `inventoryBuildingDraggability`, never `legal`.
+   * Why nothing is left to buy (a building at its highest level, a module with every token
+   * built). Greys the tile out and hides its price. Never read off `legal`.
    */
-  maxed?: boolean
+  lockedHint?: string
 }) {
   return (
     <div className="build-purchase-tile">
@@ -280,11 +281,11 @@ function PurchaseTile({
         src={src}
         buildingDefId={buildingDefId}
         moduleDefId={moduleDefId}
-        locked={maxed}
-        hint={maxed ? 'Highest level' : undefined}
+        locked={lockedHint !== undefined}
+        hint={lockedHint}
       />
       {level && <BuildingLevel {...level} />}
-      {!maxed && cost && <CostReadout cost={cost} />}
+      {lockedHint === undefined && cost && <CostReadout cost={cost} />}
     </div>
   )
 }
@@ -339,7 +340,11 @@ function BuildingsModulesPage({
                   max: building.maxLevel,
                   next: building.maxed ? undefined : building.level,
                 }}
-                maxed={!inventoryBuildingDraggability({ maxed: building.maxed }).draggable}
+                lockedHint={
+                  inventoryBuildingDraggability({ maxed: building.maxed }).draggable
+                    ? undefined
+                    : 'Highest level'
+                }
                 src={src}
                 color={color}
               />
@@ -367,6 +372,7 @@ function BuildingsModulesPage({
                 ? moduleMarkerFrontArt(leaderSlug, file)
                 : moduleMarkerArt(leaderSlug, file)
               : ''
+            const inPlay = moduleInPlayTotal(catalog, localPlayer, offer.race, offer.type)
             return (
               <PurchaseTile
                 key={key}
@@ -376,7 +382,8 @@ function BuildingsModulesPage({
                 cost={offer.cost}
                 src={src}
                 color={color}
-                inPlay={moduleInPlayTotal(catalog, localPlayer, offer.race, offer.type)}
+                inPlay={inPlay}
+                lockedHint={inventoryModuleDraggability(inPlay).draggable ? undefined : 'All built'}
               />
             )
           })}
