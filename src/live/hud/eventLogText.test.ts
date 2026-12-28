@@ -54,6 +54,15 @@ describe('eventLogText', () => {
     expect(tidyConsoleLine('Regrouping phase began')).toBe('The regrouping phase began')
   })
 
+  it('says who loses a unit at the start of a battle', () => {
+    expect(
+      text({ '@kind': 'StartOfBattleForcedDestroyChoiceAwaited', abilityOwner: 'ATTACKER' }),
+    ).toBe('The defender must choose a unit to lose')
+    expect(
+      text({ '@kind': 'StartOfBattleForcedDestroyChoiceAwaited', abilityOwner: 'DEFENDER' }),
+    ).toBe('The attacker must choose a unit to lose')
+  })
+
   it('leaves out bookkeeping the screen already shows', () => {
     expect(text({ '@kind': 'BattleStepAdvanced' })).toBeUndefined()
   })

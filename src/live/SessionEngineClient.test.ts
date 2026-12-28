@@ -29,6 +29,7 @@ function makeSession(): GameSession {
     getChat: () => Promise.resolve([]),
     postChat: () => Promise.reject(new Error('not needed')),
     voteOnSeat: () => Promise.resolve(),
+    answerForfeit: async () => {},
     imBack: () => Promise.resolve(),
     withSeatToken: () => client,
   }

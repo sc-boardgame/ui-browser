@@ -20,6 +20,7 @@ const SILENT: ReadonlySet<string> = new Set([
   'CancelReplacementAwaited',
   'EndOfDestroyUnitsCasualtyAwaited',
   'CloakWithdrawalAwaited',
+  'StartOfBattleForcedDestroyResolved',
   'EventDeckAssembled',
   'EventCardsRevealedToOwner',
   'BuildingStarted',
@@ -110,6 +111,10 @@ export function eventLogText(
       const special = (event.special ?? order?.special) === true ? 'special ' : ''
       return { player, text: `${who} revealed a ${special}${name} order on ${planet}` }
     }
+  }
+  if (type === 'StartOfBattleForcedDestroyChoiceAwaited') {
+    const loser = event.abilityOwner === 'ATTACKER' ? 'defender' : 'attacker'
+    return { player, text: `The ${loser} must choose a unit to lose` }
   }
   if (type === 'GuardTokenDiscardedForHealthBonus') {
     const bonus = numberIn((event.bonus as { healthBonus?: unknown } | null)?.healthBonus)
