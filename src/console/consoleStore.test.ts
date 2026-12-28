@@ -78,6 +78,8 @@ function makeFakeSession(): GameSession {
     postCommand: () => Promise.resolve([]),
     getChat: () => Promise.resolve([]),
     postChat: () => Promise.reject(new Error('not needed')),
+    voteOnSeat: () => Promise.resolve(),
+    imBack: () => Promise.resolve(),
     withSeatToken: () => client,
   }
   return new GameSession({
