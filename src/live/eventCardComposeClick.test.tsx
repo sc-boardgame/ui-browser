@@ -201,19 +201,17 @@ function unmount(): void {
   }
 }
 
-function meshes(): Element[] {
-  return [...container.querySelectorAll('mesh')]
-}
-
-/** Each area's own `<mesh>`, matched by its planet-local position — the same technique
+/** Each lit area's own mesh, matched by its planet-local position — the same technique
  *  `AreaMarkers.eventCardTargeting.test.tsx` uses, never DOM order. */
 function meshForArea(areaIndex: number): Element {
   const target = areas[areaIndex]!.local
-  const found = meshes().find((el) => {
-    const [x, , z] = el.getAttribute('position')!.split(',').map(Number)
-    return x === target.x && z === target.z
-  })
-  if (!found) throw new Error(`no mesh for area ${areaIndex}`)
+  const found = [...container.querySelectorAll('group[position]')]
+    .find((el) => {
+      const [x, , z] = el.getAttribute('position')!.split(',').map(Number)
+      return x === target.x && z === target.z
+    })
+    ?.querySelector('mesh')
+  if (!found) throw new Error(`area ${areaIndex} is not lit`)
   return found
 }
 

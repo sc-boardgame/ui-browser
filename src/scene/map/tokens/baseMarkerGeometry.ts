@@ -8,9 +8,8 @@ import { PLANET_DISC_RADIUS } from '../../constants'
 
 /**
  * Target world-space footprint (widest X/Z span) for the base marker. Now sized to comfortably
- * fit INSIDE one area wedge, on the same order as a unit token/area anchor: `AREA_ANCHOR_RADIUS`
- * in `sceneConstants.ts` is `PLANET_DISC_RADIUS * 0.13` (radius, so ≈0.26 diameter) and
- * `UNIT_MODEL_HEIGHT` is `PLANET_DISC_RADIUS * 0.22`.
+ * fit INSIDE one area wedge, on the same order as a unit token: `UNIT_MODEL_HEIGHT` is
+ * `PLANET_DISC_RADIUS * 0.22`.
  */
 export const BASE_MARKER_SIZE = PLANET_DISC_RADIUS * 0.26
 

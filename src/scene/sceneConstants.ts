@@ -66,8 +66,9 @@ export const ORDER_SLOT_RADIUS = PLANET_DISC_RADIUS * 0.16 // legacy primitive s
  *  `map/areas.ts` — nudge here during calibration to keep markers inside their wedge.
  *  (02 §2.1 lists per-area art fractions ~0.42–0.45; this is the tuned uniform value.) */
 export const AREA_SNAP_RADIUS_FRAC = 0.44
-/** Radius of the subtle per-area anchor ring drawn on the disc. */
-export const AREA_ANCHOR_RADIUS = PLANET_DISC_RADIUS * 0.13
+/** Outer radius of a lit area's circle: clear of a base on the area's middle, and small enough to
+ *  stay on the disc and off the neighbouring areas' circles. */
+export const AREA_HIGHLIGHT_RADIUS = PLANET_DISC_RADIUS * 0.3
 /** Per-marker vertical lift for the stacked order-marker pile (a thin token thickness). */
 export const ORDER_MARKER_STACK_DY = 0.06
 /** Radius of a route-midpoint marker anchor (world-space layer). */
@@ -90,7 +91,9 @@ export const STUB_MATERIAL_COLOR = '#0a0d13' // neutral dark for route stubs / b
 export const DROP_HIGHLIGHT_COLOR = '#3ad0b0'
 export const FOCUS_RING_COLOR = '#3ad0b0'
 export const ORDER_SLOT_EMPTY_COLOR = '#2a3140'
-/** Subtle color for the (unfilled) area / route marker-anchor rings. */
+/** `DROP_HIGHLIGHT_COLOR`, brighter, to stand out on the planet art. */
+export const AREA_HIGHLIGHT_COLOR = '#4dffdc'
+/** Subtle color for the (unfilled) route marker-anchor rings. */
 export const SNAP_ANCHOR_COLOR = '#3a4658'
 /**
  * Neutral color for the draggable placeholder route-marker token. SUPERSEDED: `RouteMarkerToken`
