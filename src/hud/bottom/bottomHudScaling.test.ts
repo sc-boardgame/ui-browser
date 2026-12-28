@@ -472,8 +472,9 @@ describe('live device defect — bottom-HUD contents scale with var(--ui-scale)'
       'CardHand.css': 1,
       // label font-size 9px; empty-slot border 1px; empty-count badge font-size 11px + border
       // 1px; NEW non-empty-discard count badge font-size 11px + border 1px — 6, up from the
-      // predecessor's 4 (the new badge is two more of the same two terms).
-      'DrawDiscardPiles.css': 6,
+      // predecessor's 4 (the new badge is two more of the same two terms). Plus the label's gap to
+      // its arrow and the discard pile's focus outline: 9.
+      'DrawDiscardPiles.css': 9,
       // Its replacement, `hud/left/PlayerCard.css`, is deliberately NOT added to this table:
       // this alarm counts bare px literals as a proxy for "a dimension that forgot to scale by
       // --ui-scale", and that proxy does not apply to a stylesheet whose dimensions are

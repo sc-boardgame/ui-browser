@@ -238,6 +238,18 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
     note: 'special Research card picker',
   },
   {
+    file: 'hud/piles/piles.css',
+    selector: '.discard-viewer__players',
+    value: /pan-x/,
+    note: 'discard pile viewer: the players',
+  },
+  {
+    file: 'hud/piles/piles.css',
+    selector: '.discard-viewer__cards',
+    value: /pan-y/,
+    note: 'discard pile viewer: the cards',
+  },
+  {
     file: 'console/ScreenView.css',
     selector: '.console-screen__body-scroll',
     value: /auto/,

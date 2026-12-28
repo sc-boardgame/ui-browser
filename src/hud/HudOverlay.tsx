@@ -12,6 +12,7 @@ import { MoveArrow } from './common/MoveArrow'
 import { TopBar } from './top/TopBar'
 import { LeftRail } from './left/LeftRail'
 import { PlayerCardOverlay } from './left/PlayerCardOverlay'
+import { DiscardPileViewer } from './piles/DiscardPileViewer'
 import { BottomHud } from './bottom/BottomHud'
 import { PopLayerProvider } from './common/PopLayer'
 import { ConfirmModal } from './common/ConfirmModal'
@@ -53,6 +54,7 @@ export function HudOverlay() {
          * everything. See PlayerCardOverlay.tsx's own header.
          */}
         <PlayerCardOverlay />
+        <DiscardPileViewer />
         <BottomHud />
         <ConsolePanel />
         {/* Live-mode overlays (chooser popover + rejection toasts) — mounts nothing in mock. */}

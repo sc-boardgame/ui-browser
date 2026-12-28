@@ -38,7 +38,7 @@
   position: relative;
   width: 25em;
   /* The card is laid out in em (PlayerCard.css): this is as large as the shorter side allows. */
-  font-size: min(calc(90vw / 25), calc(84vh / 15), 24px);
+  font-size: min(calc(90vw / 25), calc(84vh / 20), 24px);
 }
 
 .player-card-overlay__card .player-card {

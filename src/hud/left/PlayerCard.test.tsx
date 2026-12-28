@@ -407,8 +407,11 @@ describe('PlayerCard — one component, two placements', () => {
     usePlayerCardStore.setState({ enlargedPlayerId: null })
   })
 
-  it('a card that is not pressable contains nothing focusable either — it is a readout', () => {
+  it('the large view’s only control is the discard pile', () => {
     const card = render(KERRIGAN, 'large')
-    expect(card.querySelectorAll('button, [role="button"], [tabindex]')).toHaveLength(0)
+    const controls = [...card.querySelectorAll('button, [role="button"], [tabindex]')]
+    expect(controls.map((c) => c.className)).toEqual([
+      'player-piles__pile player-piles__pile--open',
+    ])
   })
 })
