@@ -50,6 +50,7 @@ function makeSession(legalCmds: Command[] = []): {
     getChat: () => Promise.resolve([]),
     postChat: () => Promise.reject(new Error('not needed')),
     voteOnSeat: () => Promise.resolve(),
+    answerForfeit: async () => {},
     imBack: () => Promise.resolve(),
     withSeatToken: () => client,
   }
@@ -101,6 +102,7 @@ function makeTwoSeatSession(legalBySeat: Record<string, Command[]>): {
       getChat: () => Promise.resolve([]),
       postChat: () => Promise.reject(new Error('not needed')),
       voteOnSeat: () => Promise.resolve(),
+      answerForfeit: async () => {},
       imBack: () => Promise.resolve(),
       withSeatToken: (t: string) => clientFor(t),
     }
@@ -557,6 +559,7 @@ describe('wireLive: the legal cache follows the ACTIVE SEAT (reported live defec
         getChat: () => Promise.resolve([]),
         postChat: () => Promise.reject(new Error('not needed')),
         voteOnSeat: () => Promise.resolve(),
+        answerForfeit: async () => {},
         imBack: () => Promise.resolve(),
         withSeatToken: (t: string) => clientFor(t),
       }

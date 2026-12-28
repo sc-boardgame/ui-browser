@@ -453,6 +453,17 @@ describe('actingBattleSide — doc 09 §3.1, the stale-awaiting trap', () => {
     )
   })
 
+  it('the opponent of the ability owner picks the unit lost at the start of the battle', () => {
+    const pending = { '@kind': 'StartOfBattleForcedDestroy', abilityOwner: 'ATTACKER' } as const
+    const s = state({ step: 'START_OF_BATTLE_ABILITIES', awaiting: 'ATTACKER', pending })
+    expect(actingBattleSide(s)).toBe('DEFENDER')
+  })
+
+  it('the holder of Infest Command Center answers its offer', () => {
+    const pending = { '@kind': 'InstallationSwapOffer', holder: 'DEFENDER' } as const
+    expect(actingBattleSide(state({ step: 'RESOLVE_RETREATS', pending }))).toBe('DEFENDER')
+  })
+
   it('a step outside the four this viewport builds acts as "no one" (null)', () => {
     expect(actingBattleSide(state({ step: 'DRAW_COMBAT_CARDS', awaiting: 'ATTACKER' }))).toBeNull()
   })
