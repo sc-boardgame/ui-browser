@@ -124,7 +124,6 @@ import {
   pendingLeadershipChoice,
 } from './setupLeadership'
 import type { LeadershipChoiceInfo } from './setupLeadership'
-import { useSetupPlacementStore } from '../state/setupPlacementStore'
 import {
   eventCardPlanUsesAnotherSurface,
   eventCardPlanWantsTheBoard,
@@ -816,15 +815,11 @@ export function useLocalFaction(): Faction | null {
   return live && wireView ? localFaction(wireView) : null
 }
 
-/**
- * Whether this planet area should ring-highlight while the Setup BASE token is being dragged out
- * of the staging area: the `useBuildDropHighlight`/`useUnitDropHighlight` sibling for the fourth
- * drag kind that lights up areas.
- */
+/** Whether the Setup base may go to this area: lit for as long as the base is owed, since it can be
+ *  tapped into place as well as dragged. */
 export function useSetupBaseDropHighlight(uiPlanetId: string, areaIndex: number): boolean {
-  const dragging = useSetupPlacementStore((s) => s.dragging)
+  useIsLiveMode()
   useLiveLegalSeq()
-  if (dragging?.kind !== 'setupBase') return false
   return liveAcceptsSetupBaseDrop(uiPlanetId, areaIndex)
 }
 
