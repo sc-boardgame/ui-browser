@@ -173,3 +173,25 @@ describe('CombatCardPreview — clicking the prominent view closes it (#66)', ()
     )
   })
 })
+
+/** An outer card can lie entirely under its own large view, most often the enemy's reinforcement. */
+describe('CombatCardPreview — the large view lies over the card it shows', () => {
+  const pointerEvents = () =>
+    document.querySelector<HTMLElement>('.hud-card-enlarged')!.style.pointerEvents
+
+  it.each([
+    ['opponent', CARD_OPPONENT],
+    ['viewer', CARD_VIEWER],
+  ] as const)('lets hover and click through to the %s card while hovered', (side, id) => {
+    useCombatCardPreviewStore.getState().setHovered(side, id)
+    render()
+    expect(pointerEvents()).toBe('none')
+  })
+
+  it('takes the click that closes it once it is kept open', () => {
+    useCombatCardPreviewStore.getState().setHovered('opponent', CARD_OPPONENT)
+    render()
+    act(() => useCombatCardPreviewStore.getState().toggleLocked('opponent', CARD_OPPONENT))
+    expect(pointerEvents()).toBe('')
+  })
+})
