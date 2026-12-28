@@ -198,34 +198,36 @@ export function TopBar() {
         {menuOpen && (
           <div className="hud-topbar__menu-popover" role="menu">
             <ClockMenuEntry />
-            <button
-              type="button"
-              role="menuitem"
-              className="hud-topbar__menu-popover-item"
-              onClick={openManager}
-            >
-              Open Manager
-            </button>
-            {!replay && (
+            <div className="hud-topbar__menu-entries" role="group">
               <button
                 type="button"
                 role="menuitem"
                 className="hud-topbar__menu-popover-item"
-                onClick={openConsole}
+                onClick={openManager}
               >
-                Open Console
+                Open Manager
               </button>
-            )}
-            <button
-              type="button"
-              role="menuitemcheckbox"
-              aria-checked={animations}
-              className="hud-topbar__menu-popover-item hud-topbar__menu-popover-item--switch"
-              onClick={() => setAnimations(!animations)}
-            >
-              Animations <b>{animations ? 'On' : 'Off'}</b>
-            </button>
-            {!replay && <ForfeitEntry onPick={() => setMenuOpen(false)} />}
+              {!replay && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="hud-topbar__menu-popover-item"
+                  onClick={openConsole}
+                >
+                  Open Console
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={animations}
+                className="hud-topbar__menu-popover-item hud-topbar__menu-popover-item--switch"
+                onClick={() => setAnimations(!animations)}
+              >
+                Animations <b>{animations ? 'On' : 'Off'}</b>
+              </button>
+              {!replay && <ForfeitEntry onPick={() => setMenuOpen(false)} />}
+            </div>
             {specialRules.length > 0 && (
               <dl className="hud-topbar__rules" aria-label="Special rules of this game">
                 {specialRules.map((rule) => (
