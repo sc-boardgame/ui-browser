@@ -46,6 +46,8 @@ export const COMMANDS_AREA_TIERS: Readonly<Record<string, CommandTier>> = {
   ChooseSpecialResearchCapability: 'prompted',
   // Mobilize order close-out (MobilizeFrame).
   PassMobilizeStep: 'prompted',
+  // Defend order close-out (DefendFrame): moving units in works like a Mobilize order.
+  PassDefendMoveUnits: 'prompted',
   // Regrouping (RegroupingFrame).
   DeclineEventCards: 'prompted',
   UseProgressiveStrategy: 'prompted',
@@ -215,9 +217,6 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
     'map gesture — unit drag into the defended area (UNIT_DROP_MATCHERS, matchDefendUnitDrop)',
   TransportUnitForDefend:
     'map gesture — unit drag across a route into the defended area (matchDefendUnitDrop)',
-  PassDefendMoveUnits:
-    'the Defend staging panel\'s "Done" button, or submitted automatically once no unit ' +
-    'can move into the defended area (hud/staging/DefendOrderStaging.tsx)',
 
   // Build/Mobilize overlays own these, exactly as they own their base-game counterparts.
   BuildUnitOntoLeadershipCard:
@@ -459,6 +458,9 @@ export function promptedCommandTypes(
       // owner, IS the prompt.
       if (frame.order.owner === seat) result.add('PassMobilizeStep')
       break
+    case 'DefendFrame':
+      if (frame.player === seat) result.add('PassDefendMoveUnits')
+      break
     case 'RegroupingFrame':
       // `DeclineEventCards` has no roster to check against — the step alone is the signal;
       // `legal` has already decided whether THIS seat still owes the decision.
@@ -503,9 +505,14 @@ export function commandsAreaEntries(
   const researchCardPick = specialResearchChoice(legal) !== null
   // The tokens to split are asked first, before the Event cards (`useEventCardHand` agrees).
   const splitsTokens = regroupingTokenChoice(legal) !== null
+  // With no unit left to move in, the Defend order finishes by itself (`autoFinishDefendOrder`).
+  const defendMoves = legal.some(
+    (c) => c['@type'] === 'MoveUnitForDefend' || c['@type'] === 'TransportUnitForDefend',
+  )
   for (const cmd of legal) {
     if (splitsTokens && cmd['@type'] === 'DeclineEventCards') continue
     if (researchCardPick && cmd['@type'] === 'ChooseSpecialResearchCapability') continue
+    if (!defendMoves && cmd['@type'] === 'PassDefendMoveUnits') continue
     const tier = COMMANDS_AREA_TIERS[cmd['@type']]
     if (tier === 'prompted') {
       if (promptedTypes.has(cmd['@type'])) prompted.push(cmd)

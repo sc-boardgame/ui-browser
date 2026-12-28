@@ -2292,13 +2292,13 @@ export function isOpenDefendArea(
   return !!frame && isDefendedArea(frame, gesture)
 }
 
-/** The staging panel's "Done" button (or its automatic finish) — the bare `PassDefendMoveUnits`
+/** The phase strip's "Done" button (or its automatic finish) — the bare `PassDefendMoveUnits`
  *  offer, which places the guard token on the defended area and ends the order. */
 export function matchPassDefendMoveUnits(legal: readonly Command[]): GestureMatch {
   return match(legal.filter((c): c is PassDefendMoveUnits => c['@type'] === 'PassDefendMoveUnits'))
 }
 
-/** What the Defend staging panel shows while the viewer's own Defend order is open. */
+/** The viewer's own open Defend order. */
 export interface DefendInProgress {
   /** Engine planet id and area of the defended area. */
   planet: string
