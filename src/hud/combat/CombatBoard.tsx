@@ -91,8 +91,20 @@ export function CombatBoard({ concluded = false }: { concluded?: boolean }) {
 
   function cardLines(half: BoardHalf, row: number): ReactNode {
     const chips = [
-      { slot: 'standard', label: 'Standard', placed: half.standardPlaced },
-      { slot: 'reinforcement', label: 'Reinforcement', placed: half.reinforcementPlaced },
+      {
+        slot: 'standard',
+        label: half.standardFromDeck ? 'Deck card' : 'Standard',
+        takeBack: half.standardFromDeck
+          ? 'Put the card back on your deck'
+          : 'Take the standard card back',
+        placed: half.standardPlaced,
+      },
+      {
+        slot: 'reinforcement',
+        label: 'Reinforcement',
+        takeBack: 'Take the reinforcement card back',
+        placed: half.reinforcementPlaced,
+      },
     ] as const
     const shown = chips.filter((c) => c.placed)
     const mine = half.side === 'viewer' && mayAct
@@ -111,14 +123,11 @@ export function CombatBoard({ concluded = false }: { concluded?: boolean }) {
         </span>
       )
     }
-    return shown.map(({ slot, label }) => (
+    return shown.map(({ slot, label, takeBack }) => (
       <span key={slot} className="combat-board__chip">
         {label}
         {canTakeBackCard(row, slot) && (
-          <TakeBack
-            label={`Take the ${label.toLowerCase()} card back`}
-            onClick={() => release({ kind: 'returnCard', row, slot })}
-          />
+          <TakeBack label={takeBack} onClick={() => release({ kind: 'returnCard', row, slot })} />
         )}
       </span>
     ))

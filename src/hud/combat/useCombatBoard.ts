@@ -93,17 +93,18 @@ export function useCombatBoard(concluded: boolean) {
   function targetsFor({ row, opponent, viewer }: BoardRow): BoardTarget[] {
     if (!picked) return []
     if (picked.kind === 'combatCard') {
-      if (combatCardPlacementSide(state) !== 'viewer') return []
+      const { cardId } = picked
+      if (cardId === null || combatCardPlacementSide(state) !== 'viewer') return []
       const slots = [
         { slot: 'standard', label: 'Standard', taken: viewer.standardPlaced },
         { slot: 'reinforcement', label: 'Reinforcement', taken: viewer.reinforcementPlaced },
       ] as const
       return slots
-        .filter(({ slot, taken }) => (live ? combatAcceptsCard(row, picked.cardId, slot) : !taken))
+        .filter(({ slot, taken }) => (live ? combatAcceptsCard(row, cardId, slot) : !taken))
         .map(({ slot, label }) => ({
           label,
           side: 'viewer',
-          release: { kind: 'placeCard', cardId: picked.cardId, row, slot },
+          release: { kind: 'placeCard', cardId, row, slot },
         }))
     }
     const { unitId } = picked

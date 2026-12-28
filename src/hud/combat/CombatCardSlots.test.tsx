@@ -742,6 +742,61 @@ describe('CombatCardSlots — [this task] the drag SOURCE for a placed card', ()
       })
     })
 
+    // A card played from the deck is hidden from its own player as well, so its id is null.
+    const fromDeck = { standard: null, standardFromDeck: true, faceUp: false }
+    const press = () =>
+      act(() => {
+        wrapperFor('viewer', 0, 'standardCard').dispatchEvent(
+          new PointerEvent('pointerdown', { bubbles: true }),
+        )
+      })
+
+    it("shows the player's own card from the deck as a card back, and it can be dragged back", () => {
+      useCombatStore.setState(
+        battle([ownPlacedSkirmish(fromDeck)], {
+          step: 'PLACE_COMBAT_CARDS',
+          awaiting: 'DEFENDER',
+        }),
+      )
+      useLiveStore.setState({
+        legal: [{ '@type': 'UnplaceCombatCard', skirmishIndex: 0, slot: 'STANDARD' } as never],
+      })
+      const startDrag = vi.fn()
+      mount(table, startDrag)
+
+      expect(isFilledCard(wrapperFor('viewer', 0, 'standardCard'))).toBe(true)
+      expect(isEmptyOutline(wrapperFor('viewer', 0, 'reinforcementCard'))).toBe(true)
+      press()
+      expect(startDrag.mock.calls[0]![0]).toMatchObject({
+        kind: 'combatCard',
+        cardId: null,
+        from: { kind: 'slot', row: 0, slot: 'standard' },
+      })
+    })
+
+    it('keeps the card from the deck in place once the server no longer lets it go back', () => {
+      useCombatStore.setState(
+        battle([ownPlacedSkirmish(fromDeck)], {
+          step: 'PLACE_COMBAT_CARDS',
+          awaiting: 'ATTACKER',
+        }),
+      )
+      useLiveStore.setState({ legal: [] })
+      const startDrag = vi.fn()
+      mount(table, startDrag)
+
+      expect(isFilledCard(wrapperFor('viewer', 0, 'standardCard'))).toBe(true)
+      press()
+      expect(startDrag).not.toHaveBeenCalled()
+    })
+
+    it("shows the opponent's card from the deck even when the event log is cut short", () => {
+      const sk = { ...ownPlacedSkirmish(), attackerCards: placement(fromDeck) }
+      useCombatStore.setState(battle([sk], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }))
+      mount(table)
+      expect(isFilledCard(wrapperFor('opponent', 0, 'standardCard'))).toBe(true)
+    })
+
     it('legal is non-empty but names a DIFFERENT row/slot — not draggable', () => {
       useCombatStore.setState(
         battle([ownPlacedSkirmish()], { step: 'PLACE_COMBAT_CARDS', awaiting: 'DEFENDER' }),
