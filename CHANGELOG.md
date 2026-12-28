@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.23.0](https://github.com/sc-boardgame/ui-browser/compare/v0.22.0...v0.23.0) (2026-12-28)
+
+
+### Features
+
+* show every player's time extensions on their card ([#34](https://github.com/sc-boardgame/ui-browser/issues/34)) ([0d7ce7e](https://github.com/sc-boardgame/ui-browser/commit/0d7ce7e1a8dd6e4f16df9562c8c887aeb0bdc5c2))
+* show special orders with a golden icon ([#37](https://github.com/sc-boardgame/ui-browser/issues/37)) ([1452b71](https://github.com/sc-boardgame/ui-browser/commit/1452b717e8d94734632d2440b35b14b457cd3556))
+
+
+### Bug Fixes
+
+* **deps:** let Rich Vein be played with fewer than two workers left ([#40](https://github.com/sc-boardgame/ui-browser/issues/40)) ([98a6264](https://github.com/sc-boardgame/ui-browser/commit/98a6264edd213944c793234a9a6cbe9e08b9f5a6))
+* move units with a Defend order on a phone ([#38](https://github.com/sc-boardgame/ui-browser/issues/38)) ([686ae48](https://github.com/sc-boardgame/ui-browser/commit/686ae48ac44a621319febdc6507df76d31d37fd5))
+* show a battle background on Moria ([#35](https://github.com/sc-boardgame/ui-browser/issues/35)) ([1616119](https://github.com/sc-boardgame/ui-browser/commit/1616119a1c2505177953abdb7aeb8099409d6518))
+
 ## [0.22.0](https://github.com/sc-boardgame/ui-browser/compare/v0.21.0...v0.22.0) (2026-12-28)
 
 
