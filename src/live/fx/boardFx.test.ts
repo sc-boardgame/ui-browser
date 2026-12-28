@@ -95,11 +95,11 @@ describe('noteBoard', () => {
     expect(kinds()).toEqual(['ring', 'trail'])
   })
 
-  it('breaks up a unit that is gone', () => {
+  it('lets a unit that is gone fall and sink, with nothing else around it', () => {
     noteBoard(board(['player2', 0, 0]))
     drawAt(token('player2', 0), 3)
     noteBoard(board())
-    expect(kinds()).toEqual(['loss', 'ring'])
+    expect(kinds()).toEqual(['loss'])
   })
 
   it('settles a unit the player dropped, and never points at their own move', () => {

@@ -250,8 +250,9 @@ function playBeat(
         const orderKind = beat.orderKind ?? 'unknown'
         const special = beat.orderSpecial === true
         effects.push({ kind: 'order', at: from, piece, orderKind, special, start: at, duration })
-      } else {
+      } else if (isDeployed(piece.kind)) {
         effects.push({ kind: 'loss', at: from, piece, color, start: at, duration })
+      } else {
         effects.push({
           kind: 'ring',
           at: from,
