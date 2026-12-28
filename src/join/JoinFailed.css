@@ -32,6 +32,12 @@
   line-height: 1.6;
 }
 
+.join-failed__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .join-failed__link {
   display: inline-flex;
   align-items: center;
@@ -42,6 +48,12 @@
   background: var(--act);
   border-radius: var(--radius-md);
   text-decoration: none;
+}
+
+.join-failed__link--secondary {
+  color: var(--text);
+  background: var(--plate-2);
+  border: 1px solid var(--line-strong);
 }
 
 /* `:hover` and `:focus-visible` split so only the FORMER is gated on `hover: hover` —

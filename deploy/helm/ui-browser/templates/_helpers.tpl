@@ -89,7 +89,7 @@ separately-written copy would drift and stop rolling the pods.
 JavaScript (JSON is a subset), so a URL containing a quote or a backslash cannot break out of the
 literal and become code. The app validates the value regardless (src/platform/runtimeConfig.ts —
 anything that is not an absolute http(s) URL is discarded), so a typo degrades to the built-in
-default rather than reaching `window.open`.
+default rather than reaching the menu.
 */}}
 {{- define "ui-browser.runtimeConfigJs" -}}
 {{- $config := dict "managerUrl" .Values.manager.url -}}

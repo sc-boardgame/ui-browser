@@ -7,6 +7,7 @@
  * No secret can reach this component — it takes a `message` built by `consumeJoin` from a
  * `JoinRejection`, never any part of the fragment.
  */
+import { managerUrl } from '../platform/runtimeConfig'
 import type { JoinRejection } from './joinHandoff'
 import './JoinFailed.css'
 
@@ -25,9 +26,14 @@ export function JoinFailed({ reason, message, continueHref = '/' }: JoinFailedPr
       <div className="join-failed__card" role="alert">
         <h1 className="join-failed__title">{title}</h1>
         <p className="join-failed__body">{message}</p>
-        <a className="join-failed__link" href={continueHref}>
-          Continue to the game anyway
-        </a>
+        <div className="join-failed__links">
+          <a className="join-failed__link" href={managerUrl()}>
+            Open Manager
+          </a>
+          <a className="join-failed__link join-failed__link--secondary" href={continueHref}>
+            Continue to the game anyway
+          </a>
+        </div>
       </div>
     </div>
   )
