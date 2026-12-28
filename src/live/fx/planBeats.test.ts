@@ -111,6 +111,22 @@ describe('planBeats', () => {
     ])
   })
 
+  it('closes up after a loss only once the fallen unit is gone', () => {
+    const before = board(unit('player2', 0, 'char#0', 'a'), unit('player2', 1, 'char#0', 'b'))
+    const after = board(unit('player2', 1, 'char#0', 'a'))
+    const [loss, shift] = planBeats(before, after, [])
+    expect([loss!.type, shift!.type]).toEqual(['leave', 'shift'])
+    expect(shift!.at).toBe(loss!.at + loss!.duration)
+  })
+
+  it('makes room for an arriving unit at once, even where another one falls', () => {
+    const before = board(unit('player2', 0, 'char#0', 'a'), unit('player2', 1, 'char#0', 'b'))
+    const after = board(unit('player2', 1, 'char#0', 'a'), unit('player3', 0, 'char#0', 'c'))
+    const beats = planBeats(before, after, [])
+    const at = (type: string) => beats.find((b) => b.type === type)!.at
+    expect(at('shift')).toBe(at('arrive'))
+  })
+
   it('keeps a whole round played at once within the time limit', () => {
     const after = board(...Array.from({ length: 40 }, (_, i) => unit(`p${i % 3}`, i, `char#${i}`)))
     const beats = planBeats(board(), after, [])

@@ -16,7 +16,7 @@ export type Effect = EffectTime &
   (
     | { kind: 'ring'; at: Anchor; color: string; size: number }
     | { kind: 'trail'; from: { x: number; z: number }; to: Anchor; color: string }
-    /** Stands in for a piece that is gone, until `start`, and then breaks it up. */
+    /** Stands in for a piece that is gone, until `start`, and then takes it off the map. */
     | { kind: 'loss'; at: Spot; piece: Piece; color: string }
     /** An order token that turns its face up and leaves the board. */
     | { kind: 'order'; at: Spot; piece: Piece; orderKind: PieceOrderKind; special: boolean }
