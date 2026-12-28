@@ -91,6 +91,8 @@ function makeFakes(
     postCommand: () => Promise.resolve([]),
     getChat: () => Promise.resolve([]),
     postChat: () => Promise.reject(new Error('not needed')),
+    voteOnSeat: () => Promise.resolve(),
+    imBack: () => Promise.resolve(),
     withSeatToken: (token: string) => {
       if (token === unreachableToken) return makeClient(null, true)
       if (token === failToken) return makeClient(null)
@@ -248,6 +250,8 @@ describe('sessionActions.switchSeat — accumulating feed across seat switches (
       postCommand: () => Promise.resolve([]),
       getChat: () => Promise.resolve([]),
       postChat: () => Promise.reject(new Error('not needed')),
+      voteOnSeat: () => Promise.resolve(),
+      imBack: () => Promise.resolve(),
       withSeatToken: (token: string) => makeClient(tokenToPlayer[token] ?? null),
     })
     const session = new GameSession({

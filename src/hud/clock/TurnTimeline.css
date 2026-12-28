@@ -1,0 +1,67 @@
+.turn-timeline {
+  position: fixed;
+  top: var(--safe-top);
+  left: 0;
+  right: 0;
+  /* Over the battle and the build screen, under the console. */
+  z-index: var(--z-live);
+  display: flex;
+  gap: 3px;
+  height: 5px;
+  /* The rounded corners of a phone would cut off the ends. */
+  padding: 0 max(var(--safe-right), 14px) 0 max(var(--safe-left), 14px);
+  background: var(--ground);
+  pointer-events: none;
+  --clock: var(--clock-player, var(--text-muted));
+}
+
+.turn-timeline--mine {
+  --clock: var(--act);
+}
+
+.turn-timeline--low {
+  --clock: var(--warn);
+}
+
+.turn-timeline--random {
+  --clock: var(--danger);
+}
+
+.turn-timeline__track {
+  flex: 1;
+  background: var(--plate-2);
+  animation: turn-timeline-full 500ms ease-out;
+}
+
+.turn-timeline__track > div {
+  height: 100%;
+  background: var(--clock);
+  /* The time is read once a second. */
+  transition: width 1s linear;
+}
+
+.turn-timeline__extension {
+  width: 22px;
+  background: var(--clock);
+}
+
+.turn-timeline--low .turn-timeline__track > div {
+  animation: turn-timeline-low 1s ease-in-out infinite;
+}
+
+.turn-timeline--random .turn-timeline__track > div {
+  transition: none;
+  background: repeating-linear-gradient(115deg, var(--clock) 0 12px, var(--plate-2) 12px 20px);
+}
+
+@keyframes turn-timeline-full {
+  0% {
+    filter: brightness(2);
+  }
+}
+
+@keyframes turn-timeline-low {
+  50% {
+    opacity: 0.45;
+  }
+}
