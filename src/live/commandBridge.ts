@@ -462,7 +462,7 @@ export function matchRevealedFollowUp(legal: readonly Command[]): GestureMatch {
  *
  * Under Brood War a revealed special order may only be executed while the owner's Special Order
  * Pool still has room (`SPO-BW-035`); once it is full the engine offers `TakeEventCardOption`
- * alone.
+ * alone. An empty pool without room means the player has no Research & Development module.
  */
 export function revealedFollowUpNote(
   legal: readonly Command[],
@@ -479,6 +479,12 @@ export function revealedFollowUpNote(
     const inPool = (player.specialOrderPool ?? []).reduce((n, e) => n + e.value, 0)
     if (candidates.some((c) => c['@type'] === 'ExecuteOrderRemovingToken')) {
       return 'No room in your Special Order Pool. Executing this order costs its token for good.'
+    }
+    if (inPool === 0) {
+      return (
+        "Can't execute: without a Research & Development module, a special order only works on a " +
+        'planet where you control the strategic area. Take the Event card instead.'
+      )
     }
     return (
       `Can't execute: your Special Order Pool is full (${inPool} special order` +
