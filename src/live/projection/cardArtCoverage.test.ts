@@ -1,17 +1,23 @@
 /**
- * **Every combat and technology card in a real catalog resolves to art.** The one check that
+ * **Every card in a real catalog resolves to art that exists.** The one check that
  * covers the whole surface at once, and the one that was missing while 54 cards silently
  * rendered a placeholder face.
  *
  * That catches a rename upstream, but it cannot catch the failure that actually happened — the
  * CATALOG gaining cards no table had ever heard of.
  */
+import { existsSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { CatalogIndex } from 'sc-console/core'
 import type { CatalogJson } from 'sc-console/core'
 import { cardId } from '../../engine/types'
-import { projectCatalog } from './projectCatalog'
+import type { Faction, Stage } from '../../engine/types'
+import { projectCatalog, uiEventCardId, uiLeadershipCardId } from './projectCatalog'
 import realCatalog from './__fixtures__/realCatalogCards.json'
+
+const PUBLIC_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'public')
 
 const catalogJson = realCatalog as unknown as CatalogJson
 
@@ -37,7 +43,7 @@ function cardsInPools(): { faction: string; card: CardRow }[] {
   return rows
 }
 
-describe('card art coverage against a real schema-65 catalog', () => {
+describe('card art coverage against a real catalog', () => {
   const projected = projectCatalog(new CatalogIndex(catalogJson), false)
   const rows = cardsInPools()
 
@@ -63,6 +69,32 @@ describe('card art coverage against a real schema-65 catalog', () => {
         "designs (add them to cardArtManifest.ts / technologyArtManifest.ts), or an entry's " +
         'printedName no longer matches the catalog.',
     ).toEqual([])
+  })
+
+  it('every Event card has art, Brood War included', () => {
+    expect(realCatalog.eventCards.length).toBe(77)
+    const missing = realCatalog.eventCards
+      .filter((card) => !projected.cards[cardId(uiEventCardId(card.id))]?.art)
+      .map((card) => `"${card.printedName}" (stage ${card.stage}, ${card.availability})`)
+    expect(missing, 'add these to eventCardArtManifest.ts').toEqual([])
+  })
+
+  it('every Leadership card has art', () => {
+    expect(realCatalog.leadershipCards.length).toBe(42)
+    const missing = realCatalog.leadershipCards
+      .filter((card) => {
+        const id = uiLeadershipCardId(card.faction as Faction, card.stage as Stage, card.id.index)
+        return !projected.cards[cardId(id)]?.art
+      })
+      .map((card) => `${card.faction} "${card.printedName}" (stage ${card.stage})`)
+    expect(missing, 'add these to leadershipCardArtManifest.ts').toEqual([])
+  })
+
+  it('every picture a card points at exists', () => {
+    const missing = Object.values(projected.cards)
+      .filter((card) => card.art && !existsSync(resolve(PUBLIC_DIR, `.${card.art}`)))
+      .map((card) => `${card.name} -> ${card.art}`)
+    expect(missing).toEqual([])
   })
 
   it('never serves one file to two different printings of the same name', () => {

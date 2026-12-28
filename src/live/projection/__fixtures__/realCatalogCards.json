@@ -2787,5 +2787,1600 @@
         323
       ]
     }
+  ],
+  "eventCards": [
+    {
+      "id": 1,
+      "printedName": "Advanced Reconnaissance",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 10,
+      "printedName": "Emergency Rerouting",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 11,
+      "printedName": "Flawless Defense Plan",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 12,
+      "printedName": "Flawless Defense Plan",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 13,
+      "printedName": "Navigation Error",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 14,
+      "printedName": "Navigation Error",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 15,
+      "printedName": "Preemptive Action",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 16,
+      "printedName": "Refinery Bombardement",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 17,
+      "printedName": "Refinery Bombardement",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 18,
+      "printedName": "Retreat",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 19,
+      "printedName": "Retreat",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 2,
+      "printedName": "Advanced Reconnaissance",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 20,
+      "printedName": "Scouting Party",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 21,
+      "printedName": "Scouting Party",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 22,
+      "printedName": "Technological Advance",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 23,
+      "printedName": "Technological Advance",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 24,
+      "printedName": "Versatile Strategy",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 25,
+      "printedName": "Versatile Strategy",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 26,
+      "printedName": "Adaptive Strategy",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 27,
+      "printedName": "Air Support",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 28,
+      "printedName": "Air Support",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 29,
+      "printedName": "Brilliant Engineering",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 3,
+      "printedName": "Aggressive Strategy",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 30,
+      "printedName": "Flawless Attack Plan",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 31,
+      "printedName": "Flawless Attack Plan",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 32,
+      "printedName": "Industrial Strategy",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 33,
+      "printedName": "Invasion Preparation",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 34,
+      "printedName": "Invasion Preparation",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 35,
+      "printedName": "Progressive Strategy",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 36,
+      "printedName": "Progressive Strategy",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 37,
+      "printedName": "Refinery Sabotage",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 38,
+      "printedName": "Refinery Sabotage",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 39,
+      "printedName": "Reinforcements",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 4,
+      "printedName": "Aggressive Strategy",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 40,
+      "printedName": "Reinforcements",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 41,
+      "printedName": "Retreat",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 42,
+      "printedName": "Retreat",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 43,
+      "printedName": "Rich Vein",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 44,
+      "printedName": "Rich Vein",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 45,
+      "printedName": "Saboteur",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 46,
+      "printedName": "Saboteur",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 47,
+      "printedName": "Specialized Strategy",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 48,
+      "printedName": "Stellar Maelstrom",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 49,
+      "printedName": "Stellar Maelstrom",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 5,
+      "printedName": "Base Construction",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 50,
+      "printedName": "Unexpected Action",
+      "stage": "II",
+      "availability": "BOTH"
+    },
+    {
+      "id": 51,
+      "printedName": "Accelerated Progress",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 52,
+      "printedName": "Accelerated Progress",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 53,
+      "printedName": "Double Time",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 54,
+      "printedName": "Double Time",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 55,
+      "printedName": "Flagship",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 56,
+      "printedName": "Flagship",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 57,
+      "printedName": "Informant",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 58,
+      "printedName": "Informant",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 59,
+      "printedName": "Materials Shortage",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 6,
+      "printedName": "Base Construction",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 60,
+      "printedName": "Stalling Tactic",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 61,
+      "printedName": "Stalling Tactic",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 62,
+      "printedName": "Stalling Tactic",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 63,
+      "printedName": "Surprise Assault",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 64,
+      "printedName": "Surprise Assault",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 65,
+      "printedName": "Technological Breakthrough",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 66,
+      "printedName": "Technological Breakthrough",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 67,
+      "printedName": "The End Draws Near",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 68,
+      "printedName": "The End Draws Near",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 69,
+      "printedName": "The End Draws Near",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 7,
+      "printedName": "Defensive Strategy",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 70,
+      "printedName": "Unconventional Strategy",
+      "stage": "III",
+      "availability": "BOTH"
+    },
+    {
+      "id": 71,
+      "printedName": "Desperate Measures",
+      "stage": "I",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 72,
+      "printedName": "Encrypted Data Chip",
+      "stage": "I",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 73,
+      "printedName": "Subtle Planning",
+      "stage": "I",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 74,
+      "printedName": "Fortified Position",
+      "stage": "II",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 75,
+      "printedName": "Heroic Strategy",
+      "stage": "II",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 76,
+      "printedName": "Xel'Naga Artifact",
+      "stage": "II",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 77,
+      "printedName": "Inspiring Leadership",
+      "stage": "III",
+      "availability": "BROOD_WAR_ONLY"
+    },
+    {
+      "id": 8,
+      "printedName": "Defensive Strategy",
+      "stage": "I",
+      "availability": "BOTH"
+    },
+    {
+      "id": 9,
+      "printedName": "Emergency Rerouting",
+      "stage": "I",
+      "availability": "BOTH"
+    }
+  ],
+  "leadershipCards": [
+    {
+      "id": {
+        "faction": "ALDARIS",
+        "stage": "I",
+        "index": 0
+      },
+      "faction": "ALDARIS",
+      "stage": "I",
+      "printedName": "Conclave Fleet",
+      "startingUnits": ["protoss_dragoon", "protoss_dragoon"],
+      "startingWorkers": 8,
+      "startingTransports": 1,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "HoldsAnyBuiltUnitOffBoardMovableOnAnyMobilizeReveal"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "ALDARIS",
+        "stage": "I",
+        "index": 1
+      },
+      "faction": "ALDARIS",
+      "stage": "I",
+      "printedName": "Predestined",
+      "startingUnits": ["protoss_zealot", "protoss_zealot", "protoss_dragoon"],
+      "startingWorkers": 7,
+      "startingTransports": 1,
+      "specialVictoryTrait": true,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": []
+    },
+    {
+      "id": {
+        "faction": "ALDARIS",
+        "stage": "I",
+        "index": 2
+      },
+      "faction": "ALDARIS",
+      "stage": "I",
+      "printedName": "Riches Of Aiur",
+      "startingUnits": ["protoss_zealot", "protoss_dragoon"],
+      "startingWorkers": 9,
+      "startingTransports": 1,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "UndepletesResourceCardsAtRegroupingEndAndImmuneToOpponentsDepletion",
+          "maxCardsPerRegroupingPhase": 2
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "ALDARIS",
+        "stage": "II",
+        "index": 0
+      },
+      "faction": "ALDARIS",
+      "stage": "II",
+      "printedName": "Khala Devotee",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "MayRotateOrderStackAtPlanningPhaseEnd"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "ALDARIS",
+        "stage": "II",
+        "index": 1
+      },
+      "faction": "ALDARIS",
+      "stage": "II",
+      "printedName": "Fenix",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": true,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "GrantsHero",
+          "figure": "protoss_dragoon",
+          "abilities": [
+            {
+              "kind": "Gain",
+              "attackBonus": 0,
+              "healthBonus": 2,
+              "conditions": [
+                {
+                  "kind": "OwnFrontLineIs",
+                  "units": {
+                    "kind": "Hero",
+                    "card": {
+                      "faction": "ALDARIS",
+                      "stage": "II",
+                      "index": 1
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "ExtendsCombatCardMatching",
+              "extra": {
+                "kind": "Specific",
+                "units": ["protoss_high_templar"]
+              }
+            }
+          ],
+          "suppressedTraits": [],
+          "freeResearchTechName": null,
+          "respawnsAtEndOfRegrouping": false,
+          "searchesCombatDeckForOneCard": false
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "ALDARIS",
+        "stage": "III",
+        "index": 0
+      },
+      "faction": "ALDARIS",
+      "stage": "III",
+      "printedName": "The Will Of The Conclave",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": false,
+      "effects": [
+        {
+          "kind": "DoublesOrderPlacementNextPlanningPhase"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "ALDARIS",
+        "stage": "III",
+        "index": 1
+      },
+      "faction": "ALDARIS",
+      "stage": "III",
+      "printedName": "Destiny",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": false,
+      "effects": [
+        {
+          "kind": "SkipsThisRegroupingPhaseVictoryChecks"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "KERRIGAN",
+        "stage": "I",
+        "index": 0
+      },
+      "faction": "KERRIGAN",
+      "stage": "I",
+      "printedName": "Forward Planning",
+      "startingUnits": [
+        "zerg_zergling",
+        "zerg_zergling",
+        "zerg_zergling",
+        "zerg_zergling",
+        "zerg_zergling",
+        "zerg_zergling"
+      ],
+      "startingWorkers": 8,
+      "startingTransports": 2,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": false,
+      "effects": [
+        {
+          "kind": "GrantsSecondStartingBaseOnePerPlanet"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "KERRIGAN",
+        "stage": "I",
+        "index": 1
+      },
+      "faction": "KERRIGAN",
+      "stage": "I",
+      "printedName": "Glimpse Of The Future",
+      "startingUnits": [
+        "zerg_infested_terran",
+        "zerg_zergling",
+        "zerg_zergling",
+        "zerg_zergling",
+        "zerg_zergling"
+      ],
+      "startingWorkers": 9,
+      "startingTransports": 1,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": false,
+      "effects": [
+        {
+          "kind": "ControlsZAxisRoutePlacementForAllPlayersAndGrantsTransportPerRoute"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "KERRIGAN",
+        "stage": "I",
+        "index": 2
+      },
+      "faction": "KERRIGAN",
+      "stage": "I",
+      "printedName": "A New Power Rising",
+      "startingUnits": [
+        "zerg_zergling",
+        "zerg_zergling",
+        "zerg_zergling",
+        "zerg_hydralisk",
+        "zerg_hydralisk"
+      ],
+      "startingWorkers": 7,
+      "startingTransports": 1,
+      "specialVictoryTrait": true,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": []
+    },
+    {
+      "id": {
+        "faction": "KERRIGAN",
+        "stage": "II",
+        "index": 0
+      },
+      "faction": "KERRIGAN",
+      "stage": "II",
+      "printedName": "Sarah Kerrigan",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": true,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "GrantsHero",
+          "figure": "zerg_infested_terran",
+          "abilities": [
+            {
+              "kind": "UsesMajorCombatCardValues"
+            }
+          ],
+          "suppressedTraits": [
+            {
+              "kind": "Sacrifice"
+            }
+          ],
+          "freeResearchTechName": "Psionic Storm and Cloaking",
+          "respawnsAtEndOfRegrouping": false,
+          "searchesCombatDeckForOneCard": false
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "KERRIGAN",
+        "stage": "II",
+        "index": 1
+      },
+      "faction": "KERRIGAN",
+      "stage": "II",
+      "printedName": "Hasten The End",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": false,
+      "effects": [
+        {
+          "kind": "DrawsEventCards",
+          "count": 4
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "KERRIGAN",
+        "stage": "III",
+        "index": 0
+      },
+      "faction": "KERRIGAN",
+      "stage": "III",
+      "printedName": "Subtle Influence",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": false,
+      "effects": [
+        {
+          "kind": "CapsOpponentOrdersOnChosenPlanetNextPlanningPhase",
+          "maxOpponentOrders": 1
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "KERRIGAN",
+        "stage": "III",
+        "index": 1
+      },
+      "faction": "KERRIGAN",
+      "stage": "III",
+      "printedName": "Deathblow",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": false,
+      "effects": [
+        {
+          "kind": "MayExecuteRevealedOrdersAsSpecialNextActionPhase",
+          "asType": "MOBILIZE"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "MENGSK",
+        "stage": "I",
+        "index": 0
+      },
+      "faction": "MENGSK",
+      "stage": "I",
+      "printedName": "Emperor Arcturus I",
+      "startingUnits": ["terran_marine", "terran_marine", "terran_marine", "terran_firebat"],
+      "startingWorkers": 9,
+      "startingTransports": 1,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": false,
+      "effects": [
+        {
+          "kind": "SelectsOwnStartingPlanetsAndMayReassignFirstPlayer"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "MENGSK",
+        "stage": "I",
+        "index": 1
+      },
+      "faction": "MENGSK",
+      "stage": "I",
+      "printedName": "Terran Dominion",
+      "startingUnits": ["terran_marine", "terran_marine", "terran_firebat", "terran_ghost"],
+      "startingWorkers": 8,
+      "startingTransports": 1,
+      "specialVictoryTrait": true,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": []
+    },
+    {
+      "id": {
+        "faction": "MENGSK",
+        "stage": "I",
+        "index": 2
+      },
+      "faction": "MENGSK",
+      "stage": "I",
+      "printedName": "The Sons Of Korhal",
+      "startingUnits": [
+        "terran_marine",
+        "terran_marine",
+        "terran_marine",
+        "terran_medic",
+        "terran_goliath"
+      ],
+      "startingWorkers": 7,
+      "startingTransports": 1,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "GrantsStarOrderToken"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "MENGSK",
+        "stage": "II",
+        "index": 0
+      },
+      "faction": "MENGSK",
+      "stage": "II",
+      "printedName": "The Norad II",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": true,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "GrantsHero",
+          "figure": "terran_battlecruiser",
+          "abilities": [
+            {
+              "kind": "Gain",
+              "attackBonus": 0,
+              "healthBonus": 1,
+              "conditions": [
+                {
+                  "kind": "OwnFrontLineIs",
+                  "units": {
+                    "kind": "Hero",
+                    "card": {
+                      "faction": "MENGSK",
+                      "stage": "II",
+                      "index": 0
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "suppressedTraits": [],
+          "freeResearchTechName": null,
+          "respawnsAtEndOfRegrouping": false,
+          "searchesCombatDeckForOneCard": true
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "MENGSK",
+        "stage": "II",
+        "index": 1
+      },
+      "faction": "MENGSK",
+      "stage": "II",
+      "printedName": "Tactical Mastery",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "PlacesConquestPointTokensAtResolution",
+          "tokens": 2
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "MENGSK",
+        "stage": "III",
+        "index": 0
+      },
+      "faction": "MENGSK",
+      "stage": "III",
+      "printedName": "Scorched Earth Policy",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "PlacesFreeUnitsAndGrantsPlayAreaAbilities",
+          "eligibleUnits": ["terran_battlecruiser", "terran_siege_tank"],
+          "count": 2,
+          "playAreaAbilities": [
+            {
+              "kind": "GrantsCollateralDamage",
+              "conditions": [
+                {
+                  "kind": "OwnFrontLineIs",
+                  "units": {
+                    "kind": "Specific",
+                    "units": ["terran_battlecruiser"]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "MENGSK",
+        "stage": "III",
+        "index": 1
+      },
+      "faction": "MENGSK",
+      "stage": "III",
+      "printedName": "Terran Civilization",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": false,
+      "effects": [
+        {
+          "kind": "MayExecuteRevealedOrdersAsSpecialNextActionPhase",
+          "asType": "BUILD"
+        },
+        {
+          "kind": "GrantsTopLevelBuildings"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "OVERMIND",
+        "stage": "I",
+        "index": 0
+      },
+      "faction": "OVERMIND",
+      "stage": "I",
+      "printedName": "The Overmind",
+      "startingUnits": [
+        "zerg_zergling",
+        "zerg_zergling",
+        "zerg_zergling",
+        "zerg_hydralisk",
+        "zerg_hydralisk"
+      ],
+      "startingWorkers": 7,
+      "startingTransports": 1,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "PlacesInstallationAfterStartingUnitsAndGrantsConquestPointWhileInPlay",
+          "installation": "overmind_token"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "OVERMIND",
+        "stage": "I",
+        "index": 1
+      },
+      "faction": "OVERMIND",
+      "stage": "I",
+      "printedName": "Endless Hunger",
+      "startingUnits": ["zerg_zergling", "zerg_hydralisk", "zerg_hydralisk"],
+      "startingWorkers": 9,
+      "startingTransports": 1,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "GrantsPermanentResources",
+          "resources": [
+            {
+              "type": "MINERAL",
+              "capacity": 1
+            },
+            {
+              "type": "GAS",
+              "capacity": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "OVERMIND",
+        "stage": "I",
+        "index": 2
+      },
+      "faction": "OVERMIND",
+      "stage": "I",
+      "printedName": "The Swarm",
+      "startingUnits": [
+        "zerg_zergling",
+        "zerg_zergling",
+        "zerg_zergling",
+        "zerg_zergling",
+        "zerg_hydralisk"
+      ],
+      "startingWorkers": 8,
+      "startingTransports": 1,
+      "specialVictoryTrait": true,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": []
+    },
+    {
+      "id": {
+        "faction": "OVERMIND",
+        "stage": "II",
+        "index": 0
+      },
+      "faction": "OVERMIND",
+      "stage": "II",
+      "printedName": "Cerebrate Doggath",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "PlacesInstallationAtResolutionAndGrantsFreeOrderWhileInPlay",
+          "installation": "cerebrate_token"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "OVERMIND",
+        "stage": "II",
+        "index": 1
+      },
+      "faction": "OVERMIND",
+      "stage": "II",
+      "printedName": "Torrasque",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": true,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "GrantsHero",
+          "figure": "zerg_ultralisk",
+          "abilities": [],
+          "suppressedTraits": [],
+          "freeResearchTechName": null,
+          "respawnsAtEndOfRegrouping": true,
+          "searchesCombatDeckForOneCard": false
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "OVERMIND",
+        "stage": "III",
+        "index": 0
+      },
+      "faction": "OVERMIND",
+      "stage": "III",
+      "printedName": "The Swarm Flies",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": false,
+      "effects": [
+        {
+          "kind": "DestroysUpToOneEnemyTransportPerRoute"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "OVERMIND",
+        "stage": "III",
+        "index": 1
+      },
+      "faction": "OVERMIND",
+      "stage": "III",
+      "printedName": "Teeming Spawn",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": false,
+      "effects": [
+        {
+          "kind": "ExecutesBuildOrderOnAnyPlanetThenRetrievesWorkers"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "RAYNOR",
+        "stage": "I",
+        "index": 0
+      },
+      "faction": "RAYNOR",
+      "stage": "I",
+      "printedName": "Covert Operations",
+      "startingUnits": [
+        "terran_marine",
+        "terran_marine",
+        "terran_marine",
+        "terran_firebat",
+        "terran_firebat"
+      ],
+      "startingWorkers": 7,
+      "startingTransports": 1,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "HoldsUnitsOffBoardMovableDuringMobilizeAndBuildableToCard",
+          "unitType": "terran_ghost",
+          "initialCount": 3
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "RAYNOR",
+        "stage": "I",
+        "index": 1
+      },
+      "faction": "RAYNOR",
+      "stage": "I",
+      "printedName": "Storage Facilities",
+      "startingUnits": ["terran_marine", "terran_marine", "terran_marine", "terran_vulture"],
+      "startingWorkers": 9,
+      "startingTransports": 1,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "GrantsResourceTokensAtGameStartAndEachRegroupingPhase",
+          "atGameStart": 3,
+          "maxPerRegroupingPhase": 3
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "RAYNOR",
+        "stage": "I",
+        "index": 2
+      },
+      "faction": "RAYNOR",
+      "stage": "I",
+      "printedName": "Raynor's Raiders",
+      "startingUnits": ["terran_marine", "terran_marine", "terran_vulture", "terran_firebat"],
+      "startingWorkers": 8,
+      "startingTransports": 1,
+      "specialVictoryTrait": true,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": []
+    },
+    {
+      "id": {
+        "faction": "RAYNOR",
+        "stage": "II",
+        "index": 0
+      },
+      "faction": "RAYNOR",
+      "stage": "II",
+      "printedName": "Jim Raynor",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": true,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "GrantsHero",
+          "figure": "terran_vulture",
+          "abilities": [
+            {
+              "kind": "Gain",
+              "attackBonus": 0,
+              "healthBonus": 2,
+              "conditions": [
+                {
+                  "kind": "OwnFrontLineIs",
+                  "units": {
+                    "kind": "Hero",
+                    "card": {
+                      "faction": "RAYNOR",
+                      "stage": "II",
+                      "index": 0
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "GrantsBattleWideBonus",
+              "attackBonus": 1,
+              "healthBonus": 0
+            }
+          ],
+          "suppressedTraits": [],
+          "freeResearchTechName": null,
+          "respawnsAtEndOfRegrouping": false,
+          "searchesCombatDeckForOneCard": false
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "RAYNOR",
+        "stage": "II",
+        "index": 1
+      },
+      "faction": "RAYNOR",
+      "stage": "II",
+      "printedName": "Make Do With Little",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "GrantsFreeWorkerOrTransportPerBuildAndDoublesResearchAndSupplyModules"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "RAYNOR",
+        "stage": "III",
+        "index": 0
+      },
+      "faction": "RAYNOR",
+      "stage": "III",
+      "printedName": "Psi-Disruptor",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": false,
+      "effects": [
+        {
+          "kind": "ForcesOpponentsToRetreatFromChosenPlanet"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "RAYNOR",
+        "stage": "III",
+        "index": 1
+      },
+      "faction": "RAYNOR",
+      "stage": "III",
+      "printedName": "To The Bitter End",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": false,
+      "effects": [
+        {
+          "kind": "OpponentsLoseConquestPoints",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "TASSADAR",
+        "stage": "I",
+        "index": 0
+      },
+      "faction": "TASSADAR",
+      "stage": "I",
+      "printedName": "Orbital Platform",
+      "startingUnits": ["protoss_dark_templar", "protoss_zealot"],
+      "startingWorkers": 9,
+      "startingTransports": 1,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "GrantsPermanentResources",
+          "resources": [
+            {
+              "type": "MINERAL",
+              "capacity": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "TASSADAR",
+        "stage": "I",
+        "index": 1
+      },
+      "faction": "TASSADAR",
+      "stage": "I",
+      "printedName": "Warp Gate",
+      "startingUnits": ["protoss_zealot", "protoss_zealot", "protoss_dragoon"],
+      "startingWorkers": 7,
+      "startingTransports": 1,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "PlacesInstallationAfterStartingUnitsAndMayRelocateUnitsAtRegroupingEnd",
+          "installation": "warp_gate_token"
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "TASSADAR",
+        "stage": "I",
+        "index": 2
+      },
+      "faction": "TASSADAR",
+      "stage": "I",
+      "printedName": "Domination",
+      "startingUnits": ["protoss_zealot", "protoss_zealot", "protoss_zealot"],
+      "startingWorkers": 8,
+      "startingTransports": 1,
+      "specialVictoryTrait": true,
+      "heroTrait": false,
+      "keepInPlayArea": true,
+      "effects": []
+    },
+    {
+      "id": {
+        "faction": "TASSADAR",
+        "stage": "II",
+        "index": 0
+      },
+      "faction": "TASSADAR",
+      "stage": "II",
+      "printedName": "Zeratul",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": true,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "GrantsHero",
+          "figure": "protoss_dark_templar",
+          "abilities": [
+            {
+              "kind": "Gain",
+              "attackBonus": 1,
+              "healthBonus": 1,
+              "conditions": [
+                {
+                  "kind": "OwnFrontLineIs",
+                  "units": {
+                    "kind": "Hero",
+                    "card": {
+                      "faction": "TASSADAR",
+                      "stage": "II",
+                      "index": 0
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "ForcesOpponentToDestroyMatchingUnit",
+              "predicate": {
+                "kind": "OfType",
+                "type": "GROUND"
+              },
+              "timing": "START_OF_BATTLE",
+              "scope": "BATTLE",
+              "requiredSide": null,
+              "requiredOwnUnitPresent": {
+                "kind": "Hero",
+                "card": {
+                  "faction": "TASSADAR",
+                  "stage": "II",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "suppressedTraits": [],
+          "freeResearchTechName": null,
+          "respawnsAtEndOfRegrouping": false,
+          "searchesCombatDeckForOneCard": false
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "TASSADAR",
+        "stage": "II",
+        "index": 1
+      },
+      "faction": "TASSADAR",
+      "stage": "II",
+      "printedName": "Gantrithor",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": true,
+      "keepInPlayArea": true,
+      "effects": [
+        {
+          "kind": "GrantsHero",
+          "figure": "protoss_carrier",
+          "abilities": [
+            {
+              "kind": "Gain",
+              "attackBonus": 0,
+              "healthBonus": 1,
+              "conditions": [
+                {
+                  "kind": "OwnFrontLineIs",
+                  "units": {
+                    "kind": "Hero",
+                    "card": {
+                      "faction": "TASSADAR",
+                      "stage": "II",
+                      "index": 1
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "OnDestructionDestroyEnemyOnPlanet"
+            }
+          ],
+          "suppressedTraits": [],
+          "freeResearchTechName": null,
+          "respawnsAtEndOfRegrouping": false,
+          "searchesCombatDeckForOneCard": false
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "TASSADAR",
+        "stage": "III",
+        "index": 0
+      },
+      "faction": "TASSADAR",
+      "stage": "III",
+      "printedName": "Return To Aiur",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": false,
+      "effects": [
+        {
+          "kind": "PlacesTransportsAndGrantsTransportImmunityNextRound",
+          "maxTransports": 8
+        }
+      ]
+    },
+    {
+      "id": {
+        "faction": "TASSADAR",
+        "stage": "III",
+        "index": 1
+      },
+      "faction": "TASSADAR",
+      "stage": "III",
+      "printedName": "Ultimate Sacrifice",
+      "startingUnits": [],
+      "startingWorkers": 0,
+      "startingTransports": 0,
+      "specialVictoryTrait": false,
+      "heroTrait": false,
+      "keepInPlayArea": false,
+      "effects": [
+        {
+          "kind": "SacrificesUnitToDestroyAllUnitsInAreaOnSamePlanet"
+        }
+      ]
+    }
   ]
 }
