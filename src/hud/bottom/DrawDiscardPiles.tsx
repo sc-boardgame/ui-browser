@@ -12,10 +12,15 @@ import { cardBackArtFromHeroArt } from '../../state/cardBackArt'
 import { CardBack } from '../common/CardBack'
 import { Card } from '../common/Card'
 import { pileCardWidthPx } from '../common/bottomCardSizes'
+import { useHoverCapable } from '../common/useHoverCapable'
+import { PileArrow } from '../piles/PileArrow'
+import { pressable } from '../common/pressable'
+import { useDiscardPileStore } from '../../state/discardPileStore'
 import { CARD_ASPECT } from '../common/cardGeometry'
 import { PILE_OVERFLOW, hiddenPx, visiblePx } from '../common/bottomOverflow'
 import './DrawDiscardPiles.css'
 import './cardMotion.css'
+import '../piles/piles.css'
 
 export function DrawDiscardPiles() {
   const drawCount = useGameStore((s) => s.localPlayer.drawCount)
@@ -23,6 +28,9 @@ export function DrawDiscardPiles() {
   const discardTopId = useGameStore((s) => s.localPlayer.discardTopId)
   const localPlayerId = useGameStore((s) => s.localPlayerId)
   const players = useGameStore((s) => s.players)
+  const openDiscardPile = useDiscardPileStore((s) => s.openPile)
+  // Without a mouse the card would enlarge on the same tap that opens the pile.
+  const hoverCapable = useHoverCapable()
   const uiScale = useUiScale()
   const pileWidth = pileCardWidthPx(
     typeof window === 'undefined' ? 1280 : window.innerWidth,
@@ -53,18 +61,24 @@ export function DrawDiscardPiles() {
           </div>
         </div>
       </div>
-      <div className="hud-draw-discard__pile">
+      <div
+        className="hud-draw-discard__pile hud-draw-discard__pile--open"
+        aria-label={`Your discard pile, ${discardCount} cards. Press to look through it.`}
+        title="Look through your discard pile"
+        {...pressable(() => localPlayerId && openDiscardPile(localPlayerId))}
+      >
         <span className="hud-draw-discard__label">
           Discard{' '}
           <b key={discardCount} className="hud-draw-discard__count">
             {discardCount}
           </b>
+          <PileArrow />
         </span>
         <div className="hud-draw-discard__frame" style={{ width: pileWidth, height: frameHeight }}>
           <div className="hud-draw-discard__shift" style={{ transform: `translateY(${shiftY}px)` }}>
             {discardTopId !== undefined ? (
               <div key={discardTopId} className="hud-draw-discard__top">
-                <Card id={discardTopId} width={pileWidth} />
+                <Card id={discardTopId} width={pileWidth} enlargeOnHover={hoverCapable} />
               </div>
             ) : (
               <DiscardEmptySlot count={discardCount} width={pileWidth} />

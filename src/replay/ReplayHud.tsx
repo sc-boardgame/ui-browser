@@ -6,6 +6,7 @@ import { CommonPlayArea } from '../hud/event/CommonPlayArea'
 import { PlayerInPlayPanelHost } from '../hud/inplay/PlayerInPlayPanel'
 import { LeftRail } from '../hud/left/LeftRail'
 import { PlayerCardOverlay } from '../hud/left/PlayerCardOverlay'
+import { DiscardPileViewer } from '../hud/piles/DiscardPileViewer'
 import { TopBar } from '../hud/top/TopBar'
 import { useCombatStore } from '../state/combatStore'
 import { useGameStore } from '../state/gameStore'
@@ -44,6 +45,7 @@ export function ReplayHud() {
         <TopBar />
         <LeftRail />
         <PlayerCardOverlay />
+        <DiscardPileViewer />
         <BottomHud />
         <ReplayLog />
         <CombatViewport />

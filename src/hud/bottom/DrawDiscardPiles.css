@@ -14,6 +14,9 @@
 }
 
 .hud-draw-discard__label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   padding: 1px 6px;
   background: var(--plate);
   border: 1px solid var(--line);
@@ -28,6 +31,29 @@
   color: var(--text);
   font-family: var(--font-display);
   font-weight: 600;
+}
+
+.hud-draw-discard__pile--open {
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+/* Brighter than the draw pile's label, which does nothing. */
+.hud-draw-discard__pile--open .hud-draw-discard__label {
+  background: var(--plate-hover);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.hud-draw-discard__pile--open:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .hud-draw-discard__pile--open:hover .hud-draw-discard__label {
+    border-color: var(--text);
+  }
 }
 
 /* The part of the pile that is on screen; the rest hangs below the edge. */

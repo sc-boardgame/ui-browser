@@ -464,6 +464,11 @@ export interface PlayerSummary {
    *  `Player.hand` is un-redacted), so the projection falls back to `hand.length` for him. See
    *  `projectView.ts`'s comment at the lookup for the engine citation. */
   combatCardsInHand?: number
+  /** Cards left in this player's Combat draw pile (wire `PlayerView.combatCardDrawPileSizes`). */
+  drawPileSize?: number
+  /** This player's discarded Combat cards, in no particular order (a set on the wire). They lie
+   *  face up (`BTL-BG-230`), so everyone may look at them. */
+  discardPile?: CardId[]
   /** Event cards this player currently holds unresolved — drawn this round and neither played nor
    *  discarded yet — as a COUNT. Wire `PlayerView.drawnEventCardCounts`, which likewise omits the
    *  viewer's OWN visible (`Revealed` / `DrawnForImmediateExecution`) cards; the projection adds
