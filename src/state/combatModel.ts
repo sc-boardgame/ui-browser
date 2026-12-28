@@ -241,11 +241,14 @@ export function supportAssignmentComplete(s: CombatState, battleSide: CombatBatt
 
 /**
  * `BattleQuery.cardPlacementComplete`, `:237-244` — every skirmish has that `battleSide`'s
- * `standard` card. The reinforcement slot is never required.
+ * `standard` card. The reinforcement slot is never required. A card played from the deck stays
+ * hidden from its owner too, so only `standardFromDeck` shows that it is there.
  */
 export function cardPlacementComplete(s: CombatState, battleSide: CombatBattleSide): boolean {
   const cardsField = battleSide === 'ATTACKER' ? 'attackerCards' : 'defenderCards'
-  return s.skirmishes.every((sk) => sk[cardsField].standard !== null)
+  return s.skirmishes.every(
+    (sk) => sk[cardsField].standard !== null || sk[cardsField].standardFromDeck,
+  )
 }
 
 /**
