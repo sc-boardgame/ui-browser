@@ -496,6 +496,7 @@ describe('⚠⚠ THE GUARD — the placement log is a READ-ONLY DISPLAY path, ne
       '../console/consoleStore',
       '../state/combatTypes',
       './liveMode',
+      './undoneMoves',
       'react',
       'sc-console/core',
     ])

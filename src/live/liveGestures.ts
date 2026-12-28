@@ -268,7 +268,7 @@ export function liveLabelCtx(): LabelCtx {
 
 // ── submit + report ─────────────────────────────────────────────────────────────────────────
 
-function reportOutcome(outcome: SubmitOutcome): void {
+export function reportOutcome(outcome: SubmitOutcome): void {
   const lines = toastLinesForOutcome(outcome, buildFmtCtx())
   if (!lines) return // success — the board moving is the feedback
   report(lines)
