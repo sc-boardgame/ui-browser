@@ -23,6 +23,14 @@ export const COMBAT_BACKDROP_TABLE: Readonly<Record<string, readonly string[]>> 
   halcyon: ['desert_blueish', 'desert_blueish_gas', 'desert_blueish_minerals'],
   helios: ['desert_blueish_minerals', 'desert_blueish', 'desert_blueish_gas', 'desert_blueish'],
   hydrax: ['desert_blueish_minerals', 'desert_blueish', 'desert_blueish_gas', 'desert_blueish'],
+  // The four wedges of the red disc, then the moon (area 4), which only flyers can enter.
+  moria: [
+    'desert_redish_gas',
+    'desert_redish_minerals',
+    'desert_redish_gas',
+    'desert_redish_minerals',
+    'spacestation_space',
+  ],
   paladinobelt: ['asteroid_minerals', 'asteroid_space', 'asteroid_minerals', 'asteroid_space'],
   pridewater: ['desert_blueish_minerals', 'desert_blueish_gas', 'desert_blueish_minerals'],
   tarsonis: ['desert', 'desert_gas', 'desert_minerals'],

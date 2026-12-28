@@ -10,6 +10,8 @@ import { existsSync, readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { PLANET_MANIFEST } from '../../engine/fixtures/planetManifest'
+import { RESOURCE_ART_ENTRIES } from '../../live/projection/resourceArtManifest'
 import {
   COMBAT_BACKDROP_FILES,
   COMBAT_BACKDROP_SOURCE_DIR,
@@ -93,29 +95,26 @@ describe('COMBAT_BACKDROP_TABLE — keyed on UI planet ids (verified against a r
     }
   })
 
-  it('covers exactly the 18 planets the maintainer listed', () => {
-    expect(Object.keys(COMBAT_BACKDROP_TABLE).sort()).toEqual(
-      [
-        'abaddon',
-        'antigaprime',
-        'avernusstation',
-        'bhekarro',
-        'braken',
-        'chausara',
-        'dylariv',
-        'erebusstation',
-        'gehennastation',
-        'halcyon',
-        'helios',
-        'hydrax',
-        'paladinobelt',
-        'pridewater',
-        'tarsonis',
-        'torus',
-        'typhon',
-        'vyctorv',
-      ].sort(),
+  it.each(PLANET_MANIFEST.map((p) => [p.id, p.areaCount] as const))(
+    '%s has a backdrop for each of its %i areas',
+    (id, areaCount) => {
+      expect(COMBAT_BACKDROP_TABLE[id]).toHaveLength(areaCount)
+    },
+  )
+
+  it('shows minerals or gas exactly on the areas that have a resource card', () => {
+    const withResources = Object.entries(COMBAT_BACKDROP_TABLE)
+      .filter(([id]) => id !== 'typhon') // not in the game, so it has no resource cards
+      .flatMap(([id, files]) =>
+        files.flatMap((file, area) => (/_(gas|minerals)$/.test(file) ? [`${id}|${area}`] : [])),
+      )
+    expect(withResources.sort()).toEqual(
+      RESOURCE_ART_ENTRIES.map((e) => `${e.uiPlanetId}|${e.areaIndex}`).sort(),
     )
+  })
+
+  it("Moria's moon (area 4, the conquest point) is a battle in space", () => {
+    expect(combatBackdropArt('moria', 4)).toBe('/assets/combat/backdrops/spacestation_space.png')
   })
 })
 
