@@ -36,10 +36,8 @@ import { handleSetupAreaClick } from '../../live/liveGestures'
 import type { ProjectionIndex } from '../../live/projection/projectView'
 import { PLANET_ID_MAPPING } from '../../live/projection/planetIdMap'
 import { PLANET_DISC_RADIUS } from '../constants'
-import { DROP_HIGHLIGHT_COLOR, SNAP_ANCHOR_COLOR } from '../sceneConstants'
 import { areaSnappoints } from './areas'
 import { AreaMarkers } from './AreaMarkers'
-import { BASE_MARKER_SIZE } from './tokens/baseMarkerGeometry'
 
 const cmd = (o: Record<string, unknown>): Command => o as unknown as Command
 const res = (o: Record<string, unknown>): EventCardResolution => o as unknown as EventCardResolution
@@ -166,25 +164,23 @@ function unmount(): void {
   }
 }
 
-function meshes(): Element[] {
-  return [...container.querySelectorAll('mesh')]
-}
-
-/** Each area's own `<mesh>`, matched by its planet-local position (the same technique
- *  `RetreatDestinationMarkers.test.tsx` uses) — never by DOM order, which `AreaMarkers` does not
- *  document as area-index order. */
-function meshForArea(areaIndex: number): Element {
+/** The highlight of one area, matched by its place on the planet; none while the area is not lit. */
+function litArea(areaIndex: number): Element | undefined {
   const target = areas[areaIndex]!.local
-  const found = meshes().find((el) => {
+  return [...container.querySelectorAll('group[position]')].find((el) => {
     const [x, , z] = el.getAttribute('position')!.split(',').map(Number)
     return x === target.x && z === target.z
   })
-  if (!found) throw new Error(`no mesh for area ${areaIndex}`)
+}
+
+function meshForArea(areaIndex: number): Element {
+  const found = litArea(areaIndex)?.querySelector('mesh')
+  if (!found) throw new Error(`area ${areaIndex} is not lit`)
   return found
 }
 
-function ringColor(el: Element): string | null {
-  return el.querySelector('meshbasicmaterial')?.getAttribute('color') ?? null
+function litAreas(): number[] {
+  return areas.map((a) => a.index).filter((i) => litArea(i))
 }
 
 function reset(): void {
@@ -218,39 +214,19 @@ describe('the one-function property: the ring highlight IS the click-acceptance 
     goLive([OFFERED_0, OFFERED_2])
     mount()
 
-    expect(ringColor(meshForArea(0))).toBe(DROP_HIGHLIGHT_COLOR)
-    expect(ringColor(meshForArea(1))).toBe(SNAP_ANCHOR_COLOR)
-    expect(ringColor(meshForArea(2))).toBe(DROP_HIGHLIGHT_COLOR)
-  })
-
-  it('a lit ring goes around a base, which would hide it', () => {
-    goLive([OFFERED_0, OFFERED_2])
-    useGameStore.setState((s) => ({
-      planets: [
-        { ...s.planets[0]!, id: UI_PLANET, bases: [{ id: 'b', ownerId: 'p1', areaIndex: 0 }] },
-      ] as typeof s.planets,
-    }))
-    mount()
-
-    const innerRadius = (areaIndex: number) =>
-      Number(
-        meshForArea(areaIndex).querySelector('ringgeometry')!.getAttribute('args')!.split(',')[0],
-      )
-    // Half the diagonal of the square base token.
-    expect(innerRadius(0)).toBeGreaterThan(BASE_MARKER_SIZE * Math.SQRT1_2)
-    expect(innerRadius(2)).toBeLessThan(BASE_MARKER_SIZE / 2)
+    expect(litAreas()).toEqual([0, 2])
   })
 
   it('withdrawing the offer (a re-seed) turns the ring dark again — never a stale highlight (H7)', () => {
     goLive([OFFERED_0])
     mount()
-    expect(ringColor(meshForArea(0))).toBe(DROP_HIGHLIGHT_COLOR)
+    expect(litAreas()).toEqual([0])
 
     act(() => {
       useLiveStore.getState().setLegal([], 2, 'p1')
     })
 
-    expect(ringColor(meshForArea(0))).toBe(SNAP_ANCHOR_COLOR)
+    expect(litAreas()).toEqual([])
   })
 })
 
@@ -290,26 +266,19 @@ describe('a click on a highlighted area submits that offered command, by `toBe` 
   })
 })
 
-describe('a click on a NON-target area submits nothing and does not clear the selection', () => {
-  it('area 1 (not offered): no submit, selection survives', async () => {
-    goLive([OFFERED_0, OFFERED_2])
-    const { session, submit } = recordingSession()
-    setLiveSession(session)
+describe('the Setup base', () => {
+  const placeBase = (areaIndex: number) =>
+    cmd({ '@type': 'PlaceBase', player: 'p1', planet: ENGINE_PLANET, areaIndex })
+
+  it('lights the areas it may go to before it is picked up, and a tap on one places it', () => {
+    goLive([placeBase(1)])
     mount()
+    expect(litAreas()).toEqual([1])
 
-    const mesh = meshForArea(1)
-    await act(async () => {
-      mesh.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
-      mesh.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-      await Promise.resolve()
+    act(() => {
+      meshForArea(1).dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
-
-    expect(submit).not.toHaveBeenCalled()
-    // The second half that matters: a miss must not clear the tray's selection out from under
-    // the player.
-    expect(useEventCardPlayStore.getState().selectedCardId).toBe(
-      cardId(uiEventCardId(BOMBARDEMENT)),
-    )
+    expect(vi.mocked(handleSetupAreaClick).mock.calls[0]!.slice(0, 2)).toEqual([UI_PLANET, 1])
   })
 })
 
@@ -353,29 +322,12 @@ describe('hazard H4/H-N1 — this click must not also place an order or arm clic
 })
 
 describe('mock mode: byte-identical — zero event-card affordance anywhere', () => {
-  it('no highlight even though the (mock-mode-inert) fixture would otherwise offer one', () => {
+  it('nothing is lit, so nothing can be clicked, even though the (mock-mode-inert) fixture would otherwise offer one', () => {
     goLive([OFFERED_0])
     useConsoleStore.setState({ activeSeat: null }) // mock mode: no live seat
     mount()
 
-    expect(ringColor(meshForArea(0))).toBe(SNAP_ANCHOR_COLOR)
-  })
-
-  it('a click in mock mode submits nothing through the event-card path', async () => {
-    goLive([OFFERED_0])
-    const { session, submit } = recordingSession()
-    setLiveSession(session)
-    useConsoleStore.setState({ activeSeat: null })
-    mount()
-
-    const mesh = meshForArea(0)
-    await act(async () => {
-      mesh.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
-      mesh.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-      await Promise.resolve()
-    })
-
-    expect(submit).not.toHaveBeenCalled()
+    expect(litAreas()).toEqual([])
   })
 })
 

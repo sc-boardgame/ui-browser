@@ -182,7 +182,7 @@ function declineButton(): HTMLButtonElement | null {
 }
 
 function destinationDecals(): Element[] {
-  return [...container.querySelectorAll('mesh')]
+  return [...container.querySelectorAll('group[position]')]
 }
 
 function decalForArea(index: number): Element | undefined {
