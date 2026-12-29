@@ -8,6 +8,7 @@ import {
   CONQUEST_POINT_SOURCE_FILE,
   EVENT_CARD_BACK_ART,
   EVENT_CARD_BACK_SOURCE_FILE,
+  FIRST_PLAYER_ART,
   ORDER_TOKEN_BACK_CROP,
   RESOURCE_DISC_CROP,
   RESOURCE_ICON_ART,
@@ -56,6 +57,7 @@ function hasAlphaChannel(file: string): boolean {
 describe('every icon the card draws exists and carries transparency', () => {
   const ICONS = [
     ['conquest point', CONQUEST_POINT_ART],
+    ['first player token', FIRST_PLAYER_ART],
     ...LEADER_SLUGS.map(
       (l) => [`worker (${l})`, workerIconArtFromHeroArt(`/assets/heroes/${l}.png`)] as const,
     ),

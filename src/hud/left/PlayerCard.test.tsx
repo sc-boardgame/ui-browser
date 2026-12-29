@@ -16,7 +16,12 @@ import { playerId } from '../../engine/types'
 import type { PlayerSummary } from '../../engine/types'
 import { useGameStore } from '../../state/gameStore'
 import { PlayerCard } from './PlayerCard'
-import { CONQUEST_POINT_ART, EVENT_CARD_BACK_ART, orderTokenBackArt } from './playerCardArt'
+import {
+  CONQUEST_POINT_ART,
+  EVENT_CARD_BACK_ART,
+  FIRST_PLAYER_ART,
+  orderTokenBackArt,
+} from './playerCardArt'
 import { useBuildStore } from '../build/buildStore'
 import { usePlayerCardStore } from '../../state/playerCardStore'
 
@@ -66,6 +71,17 @@ describe("PlayerCard — the maintainer's spec, slot by slot", () => {
     )
     expect(card.querySelector('.player-card__conquest-value')?.textContent).toBe('4')
   })
+
+  it.each(['rail', 'local', 'large'] as const)(
+    'the first player has the first player token, and nobody else does (%s)',
+    (variant) => {
+      const token = (p: PlayerSummary) => render(p, variant).querySelector('.player-card__first')
+      const first = token({ ...KERRIGAN, isFirstPlayer: true })
+      expect(first?.getAttribute('src')).toBe(FIRST_PLAYER_ART)
+      expect(first?.getAttribute('alt')).toBe('First player')
+      expect(token({ ...KERRIGAN, isFirstPlayer: false })).toBeNull()
+    },
+  )
 
   it('Team Play: the teammate is marked, and the title has what the team has together', () => {
     const team = { mate: 'you', withViewer: true, points: 9, goal: 30 }

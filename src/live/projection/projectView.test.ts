@@ -56,6 +56,15 @@ describe('projectView — players', () => {
       heroArt: '/assets/heroes/queenofblades.png',
     })
   })
+
+  it('marks who holds the first player token, not whose turn it is', () => {
+    const wire = sampleWireView()
+    wire.state.flow.firstPlayer = 'kerrigan'
+    expect(run(wire).view.players.map((p) => [p.id, p.isFirstPlayer, p.isActive])).toEqual([
+      ['raynor', false, true],
+      ['kerrigan', true, false],
+    ])
+  })
 })
 
 describe('projectView — planets / orders / units / base', () => {

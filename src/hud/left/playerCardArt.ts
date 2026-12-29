@@ -22,6 +22,9 @@ import type { ResourceType } from '../../engine/types'
  *  Alpha-keyed; one shared file, no per-leader variant. */
 export const CONQUEST_POINT_ART = '/assets/markers/playercard/conquestpoint.png'
 
+/** The first player token. */
+export const FIRST_PLAYER_ART = '/assets/markers/playercard/firstplayer.png'
+
 /** The event-deck card back, behind the "event cards held" count. A full-bleed printed card, not a
  *  marker on a field — so it is copied whole, with no keying to do. */
 export const EVENT_CARD_BACK_ART = '/assets/cards/event/back.jpg'
@@ -121,6 +124,10 @@ export const CONQUEST_POINT_SOURCE_ART = '/assets/markers/planetary/conquestpoin
 /** Source file `scripts/prep-assets.mjs` copies for the blank conquest-point token (the raw scan
  *  `CONQUEST_POINT_SOURCE_ART` above is copied to, before keying). */
 export const CONQUEST_POINT_SOURCE_FILE = 'main/shared/marker/planetary/conquestpoint-empty.png'
+
+/** The scan of the first player token, with both faces side by side, and where the left one is. */
+export const FIRST_PLAYER_SOURCE_FILE = 'main/shared/marker/game/firstplayertoken.png'
+export const FIRST_PLAYER_COIN = { centerX: 162, centerY: 143, radius: 124 } as const
 
 /** Source file `scripts/prep-assets.mjs` copies for the event-deck card back. The source ships
  *  three (`Events back 1|2|3.jpg`, one per event-deck STAGE); the card shows a stage-less count, so
