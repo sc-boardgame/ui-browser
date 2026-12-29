@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.2](https://github.com/sc-boardgame/ui-browser/compare/v0.29.1...v0.29.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* remove the white border around the first player token ([#80](https://github.com/sc-boardgame/ui-browser/issues/80)) ([11592bd](https://github.com/sc-boardgame/ui-browser/commit/11592bdff586b33fc09815410eaacb45e285a761))
+
 ## [0.29.1](https://github.com/sc-boardgame/ui-browser/compare/v0.29.0...v0.29.1) (2026-12-29)
 
 
