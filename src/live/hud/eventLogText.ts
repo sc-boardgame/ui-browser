@@ -114,6 +114,12 @@ export function eventLogText(
       return { player, text: `${who} revealed a ${special}${name} order on ${planet}` }
     }
   }
+  // "Returned" alone reads like units retreating from there.
+  if (type === 'OrderReturned' && planet)
+    return {
+      player,
+      text: `${who} took ${player === viewer ? 'your' : 'their'} order token back from ${planet}`,
+    }
   if (type === 'StartOfBattleForcedDestroyChoiceAwaited') {
     const loser = event.abilityOwner === 'ATTACKER' ? 'defender' : 'attacker'
     return { player, text: `The ${loser} must choose a unit to lose` }
