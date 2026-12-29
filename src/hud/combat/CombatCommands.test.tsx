@@ -597,6 +597,72 @@ describe('a unit to lose at the start of the battle (Leg Enhancements)', () => {
   })
 })
 
+describe('units over the area limit after a Retreat card (bug-reports 7)', () => {
+  afterEach(goMock)
+
+  const owed = {
+    step: 'RESOLVE_RETREATS',
+    awaiting: null,
+    pending: { '@kind': 'ExcessUnitLoss', side: 'DEFENDER', requiredCount: 1 },
+  } as const
+  const lose = (type: string) =>
+    wireCmd({
+      '@type': 'DestroyExcessUnits',
+      player: 'p-defender',
+      order: anyOrder,
+      units: [{ owner: 'p-defender', type, index: 0 }],
+    })
+
+  it('the player picks which unit is lost', async () => {
+    const { submit } = goLive([lose('terran_battlecruiser'), lose('terran_marine')])
+    show(owed)
+    expect(choices()).toHaveLength(1)
+    expect(container.textContent).toContain('Too many units: choose your losses')
+    expect(button('Retreat')).toBeNull()
+    await act(async () =>
+      container.querySelectorAll<HTMLButtonElement>('.combat-commands__option')[1]!.click(),
+    )
+    expect(submit.mock.calls.map((c) => c[0])).toEqual([lose('terran_marine')])
+  })
+
+  it('asks once per different loss, and offers the hero last', () => {
+    const unit = (type: string, index: number) => ({ owner: 'p-defender', type, index })
+    const loseBoth = (a: object, b: object) => ({
+      ...lose(''),
+      units: [a, b],
+    })
+    const hero = unit('terran_battlecruiser', 0)
+    const goliath = unit('terran_goliath', 0)
+    const marines = [unit('terran_marine', 1), unit('terran_marine', 3)] as const
+    goLive([
+      wireCmd(loseBoth(hero, goliath)),
+      wireCmd(loseBoth(hero, marines[0])),
+      wireCmd(loseBoth(hero, marines[1])),
+      wireCmd(loseBoth(goliath, marines[0])),
+      wireCmd(loseBoth(goliath, marines[1])),
+      wireCmd(loseBoth(marines[0], marines[1])),
+    ])
+    useLiveStore.setState({
+      wireView: {
+        state: { flow: { stack: [] }, routes: [], units: [{ key: hero, value: { heroFrom: 1 } }] },
+      } as never,
+    })
+    show(owed)
+    const rows = [...container.querySelectorAll('.combat-commands__option')].map((b) =>
+      b.textContent?.replaceAll('terran_', ''),
+    )
+    expect(rows).toHaveLength(4)
+    expect(rows.map((r) => r?.includes('(hero)'))).toEqual([false, false, true, true])
+  })
+
+  it('the other player waits', () => {
+    goLive([])
+    show({ ...owed, viewer: 'p-attacker' })
+    expect(title()).toContain('Waiting for')
+    expect(container.textContent).toContain('Choosing a unit to lose')
+  })
+})
+
 describe('an Infest Command Center offer', () => {
   afterEach(goMock)
 

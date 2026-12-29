@@ -1510,6 +1510,10 @@ export const PANEL_BATTLE_COMMANDS: Readonly<
   ChooseForcedDestroyTarget: { label: 'destroy one of your own units (forced)', where: 'panel' },
   UseRecharge: { label: 'recharge a card instead of discarding it', where: 'panel' },
   DeclineRecharge: { label: 'recharge a card instead of discarding it', where: 'panel' },
+  DestroyExcessUnits: {
+    label: 'too many units: choose your losses',
+    where: 'panel',
+  },
   UseInfestCommandCenterSwap: { label: 'infest the enemy base', where: 'panel' },
   DeclineInfestCommandCenterSwap: { label: 'infest the enemy base', where: 'panel' },
 

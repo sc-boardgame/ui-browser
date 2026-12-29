@@ -134,7 +134,10 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
 
   const abilityStep = state.step === 'START_OF_BATTLE_ABILITIES'
   // These steps ask with the choices below the bar, not with the bar itself.
-  const asksBelow = abilityStep || state.pending?.['@kind'] === 'InstallationSwapOffer'
+  const asksBelow =
+    abilityStep ||
+    state.pending?.['@kind'] === 'InstallationSwapOffer' ||
+    state.pending?.['@kind'] === 'ExcessUnitLoss'
   const canPass = abilityStep && !spectating && asksForPass
   const ability = combatStartOfBattleAbilities().find((o) => o.key === selectedKey)
   const needsArea = ability?.retreat != null && retreatDest === null

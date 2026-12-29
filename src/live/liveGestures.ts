@@ -2281,6 +2281,31 @@ function capitalise(text: string): string {
   return text.length === 0 ? text : text[0]!.toUpperCase() + text.slice(1)
 }
 
+/** Excess units to lose: one row per different loss (either of two Marines is the same one), and the
+ *  rows that give up a hero last. Any other decision is returned as it is. */
+function withoutTwinLosses(candidates: Command[], ctx: LabelCtx): Command[] {
+  const heroes = new Set(
+    ctx.view?.state.units.filter((e) => e.value.heroFrom != null).map((e) => idKey(e.key)),
+  )
+  const seen = new Set<string>()
+  const keep: Command[] = []
+  const costsHero: Command[] = []
+  for (const command of candidates) {
+    if (command['@type'] !== 'DestroyExcessUnits') return candidates
+    // Two heroes are never the same loss, so a hero counts by its own id.
+    const isHero = (u: UnitId) => heroes.has(idKey(u))
+    const loss = command.units
+      .map((u) => (isHero(u) ? idKey(u) : u.type))
+      .sort()
+      .join()
+    if (seen.has(loss)) continue
+    seen.add(loss)
+    const list = command.units.some(isHero) ? costsHero : keep
+    list.push(command)
+  }
+  return [...keep, ...costsHero]
+}
+
 /** The decision panel's content for this seat — `[]` in mock mode, with no legal set, or when every
  *  battle command on offer already has an in-scene gesture. */
 export function combatDecisions(): BattleDecision[] {
@@ -2292,7 +2317,7 @@ export function combatDecisions(): BattleDecision[] {
   const ctx = liveLabelCtx()
   return groups.map((g) => ({
     title: capitalise(g.title),
-    options: g.candidates.map((command) => ({
+    options: withoutTwinLosses(g.candidates, ctx).map((command) => ({
       key: JSON.stringify(command),
       // An unknown type (a command added upstream that the console core cannot label yet) falls
       // back to its bare type name rather than an empty button.

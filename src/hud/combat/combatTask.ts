@@ -86,7 +86,8 @@ export function battleWait(state: CombatState, who: string | null): Task {
     RESOLVE_RETREATS: 'Retreating',
   }
   const sub =
-    state.pending?.['@kind'] === 'StartOfBattleForcedDestroy'
+    state.pending?.['@kind'] === 'StartOfBattleForcedDestroy' ||
+    state.pending?.['@kind'] === 'ExcessUnitLoss'
       ? 'Choosing a unit to lose'
       : state.pending?.['@kind'] === 'InstallationSwapOffer'
         ? 'Infest Command Center'

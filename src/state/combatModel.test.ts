@@ -464,6 +464,11 @@ describe('actingBattleSide — doc 09 §3.1, the stale-awaiting trap', () => {
     expect(actingBattleSide(state({ step: 'RESOLVE_RETREATS', pending }))).toBe('DEFENDER')
   })
 
+  it('the side with too many units chooses which are lost', () => {
+    const pending = { '@kind': 'ExcessUnitLoss', side: 'ATTACKER', requiredCount: 1 } as const
+    expect(actingBattleSide(state({ step: 'RESOLVE_RETREATS', pending }))).toBe('ATTACKER')
+  })
+
   it('a step outside the four this viewport builds acts as "no one" (null)', () => {
     expect(actingBattleSide(state({ step: 'DRAW_COMBAT_CARDS', awaiting: 'ATTACKER' }))).toBeNull()
   })

@@ -75,6 +75,11 @@ describe('a replayed battle', () => {
           { '@kind': [0, 'InstallationSwapOffer'], holder: [0, 'ATTACKER'] },
           ['side', 'requiredCount'],
         ]),
+        pause(6, [
+          1,
+          { '@kind': [0, 'ExcessUnitLoss'], side: [0, 'ATTACKER'], requiredCount: [0, 1] },
+          ['holder'],
+        ]),
       ],
     })
     const catalog = { units: {} } as unknown as Catalog
@@ -86,6 +91,7 @@ describe('a replayed battle', () => {
       'SkirmishResolution',
       'Retreat',
       'InstallationSwapOffer',
+      'ExcessUnitLoss',
     ])
   })
 })
