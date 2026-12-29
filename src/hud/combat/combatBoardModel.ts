@@ -2,6 +2,7 @@ import { playerIdForSide, supportersBySide, viewerBattleSide } from '../../state
 import { isCardPlaced } from '../../live/combatCardPlacementLog'
 import { skirmishSideKey } from '../../live/skirmishRevealLog'
 import type { SkirmishReveal } from '../../live/skirmishRevealLog'
+import type { UnitDef } from '../../engine/types'
 import type { CombatPairDraftRow } from './combatPairDraftStore'
 import type { CombatBattleSide, CombatSide, CombatState } from './combatTypes'
 
@@ -24,6 +25,8 @@ export interface BoardHalf {
   /** Final values, known once the cards are revealed. */
   attack: number | null
   health: number | null
+  /** Why its front unit spared the enemy's although its attack was enough. */
+  cannotHit: string | null
   /** Lost a cloaked unit that had no area to withdraw to. */
   noRoomToWithdraw: boolean
 }
@@ -46,6 +49,8 @@ export interface BoardInput {
    *  as resolved. */
   concluded?: boolean
   unitName: (unitDefId: string) => string
+  /** From the catalog, by the engine's unit type. */
+  unitDef?: (unitDefId: string) => UnitDef | undefined
 }
 
 /** One entry per skirmish: who fights, who supports, and what the cards made of it. */
@@ -57,6 +62,7 @@ export function boardRows({
   trappedCloaks,
   concluded = false,
   unitName,
+  unitDef,
 }: BoardInput): BoardRow[] {
   const rightSide: CombatBattleSide = viewerBattleSide(state) ?? 'ATTACKER'
   const leftSide: CombatBattleSide = rightSide === 'ATTACKER' ? 'DEFENDER' : 'ATTACKER'
@@ -64,6 +70,18 @@ export function boardRows({
   const unit = (id: string | null | undefined): BoardUnit | null => {
     const u = id ? state.units[id] : undefined
     return u ? { id: u.id, name: unitName(u.unitDefId), destroyed: u.destroyed === true } : null
+  }
+
+  /** Only what is printed on the unit: a card that takes the ability away lies on the table. */
+  const cannotHit = (ownId: string | null, enemyId: string | null): string | null => {
+    const defOf = (id: string | null) => {
+      const u = id ? state.units[id] : undefined
+      return u && unitDef?.(u.unitDefId)
+    }
+    const hits = defOf(ownId)?.hits
+    const type = defOf(enemyId)?.type
+    if (!hits || !type || hits.includes(type)) return null
+    return `Can't hit ${type === 'FLYING' ? 'flying' : 'ground'} units`
   }
 
   return state.skirmishes.map((sk, row) => {
@@ -77,6 +95,8 @@ export function boardRows({
       const planned = settled ? null : unit(attacking ? draft?.attackerUnit : draft?.defenderUnit)
       const cards = attacking ? sk.attackerCards : sk.defenderCards
       const shown = reveal && (attacking ? reveal.attacker : reveal.defender)
+      const enemy = reveal && (attacking ? reveal.defender : reveal.attacker)
+      const enough = shown && enemy && shown.finalAttack >= enemy.finalHealth
       return {
         side,
         front: settled ?? planned,
@@ -94,6 +114,11 @@ export function boardRows({
           isCardPlaced(placements, row, battleSide, 'REINFORCEMENT'),
         attack: shown?.finalAttack ?? null,
         health: shown?.finalHealth ?? null,
+        cannotHit: enough
+          ? attacking
+            ? cannotHit(sk.attackerUnit, sk.defenderUnit)
+            : cannotHit(sk.defenderUnit, sk.attackerUnit)
+          : null,
         noRoomToWithdraw: trappedCloaks.has(skirmishSideKey(row, battleSide)),
       }
     }

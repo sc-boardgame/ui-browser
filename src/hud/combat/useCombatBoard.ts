@@ -25,6 +25,7 @@ import {
   useCurrentBattleTrappedCloaks,
 } from '../../live/skirmishRevealLog'
 import { battleStepIndex, boardRows } from './combatBoardModel'
+import type { UnitDefId } from '../../engine/types'
 import type { BoardRow } from './combatBoardModel'
 import { useCombatDrag } from './combatDragApi'
 import { useCombatDragStore } from './combatDragStore'
@@ -79,6 +80,7 @@ export function useCombatBoard(concluded: boolean) {
       trappedCloaks,
       concluded,
       unitName: (id) => unitDisplayName(id, names, catalogUnits),
+      unitDef: (id) => catalogUnits[id as UnitDefId],
     })
   }, [state, drafts, reveals, placements, trappedCloaks, concluded, buildTracks, catalogUnits])
 

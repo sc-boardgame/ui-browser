@@ -27,6 +27,8 @@ describe('projectCatalog', () => {
       id: 'terran_marine',
       name: 'Marine',
       assist: false,
+      type: 'GROUND',
+      hits: ['GROUND'],
     })
     expect(Object.keys(c.units).sort()).toEqual([
       'terran_firebat',
@@ -832,10 +834,10 @@ describe('projectCatalog componentCount / moduleSpaceLimit projections (Iteratio
     })
   })
 
-  it('never folds componentCount into the existing units map — the pinned {id, name, assist} shape stays untouched', () => {
+  it('never folds componentCount into the existing units map', () => {
     for (const u of Object.values(projected.units)) {
       expect(u).not.toHaveProperty('componentCount')
-      expect(Object.keys(u).sort()).toEqual(['assist', 'id', 'name'])
+      expect(Object.keys(u).sort()).toEqual(['assist', 'hits', 'id', 'name', 'type'])
     }
   })
 })
@@ -1609,7 +1611,7 @@ function overlayCatalog(): CatalogJson {
 describe('projectCatalog — units come from the ruleset the index was built for', () => {
   it('a base-game index publishes the base printing', () => {
     const c = projectCatalog(new CatalogIndex(overlayCatalog()), false)
-    expect(c.units[unitDefId('protoss_archon')]).toEqual({
+    expect(c.units[unitDefId('protoss_archon')]).toMatchObject({
       id: unitDefId('protoss_archon'),
       name: 'Archon',
       assist: false,
@@ -1619,7 +1621,7 @@ describe('projectCatalog — units come from the ruleset the index was built for
 
   it('a Brood War index publishes the overlay, not the raw row underneath it', () => {
     const c = projectCatalog(new CatalogIndex(overlayCatalog(), { broodWar: true }), true)
-    expect(c.units[unitDefId('protoss_archon')]).toEqual({
+    expect(c.units[unitDefId('protoss_archon')]).toMatchObject({
       id: unitDefId('protoss_archon'),
       name: 'Archon (BW)',
       assist: true,
