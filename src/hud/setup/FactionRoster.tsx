@@ -7,6 +7,7 @@
  */
 import type { CSSProperties, KeyboardEvent } from 'react'
 import type { Faction, Race } from '../../engine/types'
+import { useNamePlayers } from '../../state/playerNames'
 import type { FactionCardModel } from './factionPickerModel'
 
 const RACE_LABEL: Record<Race, string> = { terran: 'Terran', zerg: 'Zerg', protoss: 'Protoss' }
@@ -25,6 +26,7 @@ function tileStatus(model: FactionCardModel, localPlayerId: string): string {
 }
 
 export function FactionRoster({ models, focused, localPlayerId, onFocus }: FactionRosterProps) {
+  const namePlayers = useNamePlayers()
   // Roving focus: arrow keys walk the six tiles in roster order, wrapping (a radiogroup's usual
   // keyboard contract); Home/End jump to the ends.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -75,7 +77,9 @@ export function FactionRoster({ models, focused, localPlayerId, onFocus }: Facti
             </span>
             <span className="faction-tile__text">
               <span className="faction-tile__name">{model.leaderName}</span>
-              <span className="faction-tile__status">{tileStatus(model, localPlayerId)}</span>
+              <span className="faction-tile__status">
+                {namePlayers(tileStatus(model, localPlayerId))}
+              </span>
             </span>
             <span className="faction-tile__color" aria-hidden="true" />
           </button>

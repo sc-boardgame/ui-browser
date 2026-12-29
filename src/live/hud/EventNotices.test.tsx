@@ -253,6 +253,33 @@ describe('EventNotices — a feed reset', () => {
   })
 })
 
+describe('EventNotices — a player with several seats', () => {
+  const of = (seat: string, ...kinds: [number, string][]) =>
+    tail(...kinds).map((entry) => ({ ...entry, seat }))
+  const goTo = (activeSeat: string | null) =>
+    act(() => {
+      useConsoleStore.setState({ activeSeat })
+    })
+  beforeEach(() => goTo('player1'))
+  afterEach(() => goTo(null))
+
+  it('tells the new seat in its own words what is still on screen, and nothing older', () => {
+    const before = [...of('player1', [1, 'Old'])]
+    setTail(before)
+    mount()
+    const mine = [...before, ...of('player1', [2, 'YouA'], [3, 'YouB'])]
+    setTail(mine)
+    expect(shown()).toEqual(['YouB', 'YouA'])
+
+    goTo('player2')
+    expect(shown()).toEqual([])
+    // The history of a seat arrives when it is opened, not always in one piece.
+    setTail([...mine, ...of('player2', [1, 'TheyOld'], [2, 'TheyA'])])
+    setTail([...mine, ...of('player2', [1, 'TheyOld'], [2, 'TheyA'], [3, 'TheyB'], [4, 'New'])])
+    expect(shown()).toEqual(['New', 'TheyB', 'TheyA'])
+  })
+})
+
 describe('EventNotices — rendering', () => {
   it('renders nothing at all (not an empty container) when there is nothing to show', () => {
     mount()

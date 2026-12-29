@@ -213,6 +213,7 @@ export function mergeJoinHandoffSet(conn: ConsoleConnection, h: JoinHandoffSet):
   }
   if (!sameGame) {
     delete merged.adminToken
+    delete merged.hotseat
     delete merged.namesUrl
   }
   if (h.namesUrl !== undefined) merged.namesUrl = h.namesUrl

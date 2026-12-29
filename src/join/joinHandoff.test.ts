@@ -159,14 +159,20 @@ describe('mergeJoinHandoff', () => {
     const before: ConsoleConnection = {
       baseUrl: '',
       seats: [],
-      hotseat: true,
       open: false,
       mapLive: false,
     }
     const merged = mergeJoinHandoff(before, handoff)
-    expect(merged.hotseat).toBe(true)
     expect(merged.open).toBe(false)
     expect(merged.mapLive).toBe(false)
+  })
+
+  it('keeps "Follow turns" off for the same game only', () => {
+    const before: ConsoleConnection = { baseUrl: BASE, seats: [], hotseat: false }
+    expect(mergeJoinHandoff(before, handoff).hotseat).toBe(false)
+    expect(
+      mergeJoinHandoff({ ...before, baseUrl: 'https://another.example.com' }, handoff).hotseat,
+    ).toBeUndefined()
   })
 })
 

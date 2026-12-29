@@ -370,9 +370,30 @@ describe('sessionActions.restoreConnection', () => {
         { token: 't2', player: 'player2' },
       ])
       expect(parsed.activeSeat).toBe('player2')
-      expect(parsed.hotseat).toBe(true)
     },
   )
+
+  it.each([
+    ['follows the turn with several seats', ['t1', 't2'], undefined, true],
+    ['has nothing to follow with one seat', ['t1'], undefined, false],
+    ['stays off for a player who turned it off', ['t1', 't2'], false, false],
+  ])('%s', async (_, tokens, saved, follows) => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    const store = memoryStore()
+    const conn: ConsoleConnection = {
+      baseUrl: 'http://fake',
+      seats: tokens.map((token) => ({ token })),
+      ...(saved === undefined ? {} : { hotseat: saved }),
+    }
+    store.setItem('sc-console:connection', JSON.stringify(conn))
+
+    await restoreConnection(f.session, conn, store)
+
+    expect(f.session.hotseatEnabled).toBe(follows)
+    expect(useConsoleStore.getState().hotseat).toBe(follows)
+    // Nothing the player didn't choose is saved as their choice.
+    expect(JSON.parse(store.getItem('sc-console:connection')!).hotseat).toBe(saved)
+  })
 
   it(
     'drops a seat token that no longer resolves, surfaces a notice, and still restores the ' +

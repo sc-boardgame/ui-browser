@@ -166,14 +166,15 @@ describe('everything in the open menu can be reached on a low screen', () => {
     expect(cssRule(topBar, '.hud-topbar__rules')).not.toMatch(/overflow|max-height/)
   })
 
-  it('puts the timers and rules beside the entries on a phone', () => {
+  it('puts the timers, seats and rules beside the entries on a phone', () => {
     const low = cssRules(topBar).filter((r) => r.media.includes(`@media ${PHONE_MEDIA_QUERY}`))
     const area = (selector: string) =>
       /grid-area:\s*(\w+)/.exec(low.find((r) => r.selector === selector)?.body ?? '')?.[1]
     expect(low.find((r) => r.selector === '.hud-topbar__menu-popover')?.body).toMatch(
-      /'clocks entries'[^']*'rules entries'/,
+      /'clocks entries'[^']*'seats entries'[^']*'rules entries'/,
     )
     expect(area('.hud-topbar__clocks')).toBe('clocks')
+    expect(area('.hud-topbar__seats')).toBe('seats')
     expect(area('.hud-topbar__rules')).toBe('rules')
     expect(area('.hud-topbar__menu-entries')).toBe('entries')
   })

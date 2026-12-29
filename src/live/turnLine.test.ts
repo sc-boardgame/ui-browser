@@ -13,12 +13,14 @@ function line(
     active = null,
     touch = false,
     me = 'p1',
+    severalSeats = false,
     gone,
   }: {
     phase?: Phase
     active?: string | null
     touch?: boolean
     me?: string
+    severalSeats?: boolean
     gone?: string
   } = {},
 ) {
@@ -32,6 +34,7 @@ function line(
       }),
     ),
     localPlayerId: me,
+    severalSeats,
     frame: frame as unknown as Frame | null,
     planetName: (id) => id[0]!.toUpperCase() + id.slice(1),
     touch,
@@ -50,6 +53,11 @@ describe('turnLine', () => {
   it('tells me what to do on my turn, and what the others are doing on theirs', () => {
     expect(line(build('p1'))).toBe('Your turn: build on Char, upgrades')
     expect(line(build('p2'))).toBe('Jonas: is building on Char')
+  })
+
+  it('names the seat instead of "Your turn" for a player with several', () => {
+    expect(line(build('p1'), { severalSeats: true })).toBe('Mira: build on Char, upgrades')
+    expect(line(build('p2'), { severalSeats: true })).toBe('Jonas: is building on Char')
   })
 
   it('says when the order is a special one', () => {

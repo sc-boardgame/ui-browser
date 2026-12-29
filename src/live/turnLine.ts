@@ -16,6 +16,8 @@ export interface TurnLineInput {
   phase: Phase
   players: readonly PlayerSummary[]
   localPlayerId: string | null
+  /** "Your turn" would not say which of the player's seats it is. */
+  severalSeats: boolean
   /** The frame on top of the engine's flow stack; null in the sample game. */
   frame: Frame | null
   planetName: (enginePlanetId: string) => string
@@ -64,6 +66,7 @@ export function turnLine({
   phase,
   players,
   localPlayerId,
+  severalSeats,
   frame,
   planetName,
   touch,
@@ -76,7 +79,8 @@ export function turnLine({
     if (player.out === 'forfeited') {
       return { player, mine: false, who: mine ? 'You' : player.name, text: 'gave up' }
     }
-    const yours = player.id === UNPLAYED_OVERMIND ? 'As the Overmind' : 'Your turn'
+    const yours =
+      player.id === UNPLAYED_OVERMIND ? 'As the Overmind' : severalSeats ? player.name : 'Your turn'
     return { player, mine, who: mine ? yours : player.name, text: mine ? you : they }
   }
   const heading = (who: string, text: string): TurnLine => ({

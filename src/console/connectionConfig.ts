@@ -36,7 +36,8 @@ export interface ConsoleConnection {
   /** The last active seat's player name — restored on mount via `restoreConnection`
    *  (sessionActions.ts) once its seat token has been re-added. Not a secret. */
   activeSeat?: string
-  /** Hotseat auto-switch, restored verbatim on mount. Not a secret. */
+  /** Whether the seat follows the turn. Absent means yes; only the player's own choice for this
+   *  game is stored. Not a secret. */
   hotseat?: boolean
   /** Whether the floating panel was open, restored verbatim on mount. Not a secret. */
   open?: boolean
