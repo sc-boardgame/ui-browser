@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.1](https://github.com/sc-boardgame/ui-browser/compare/v0.28.0...v0.28.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* let watchers leave a battle for the map ([#61](https://github.com/sc-boardgame/ui-browser/issues/61)) ([4f2b784](https://github.com/sc-boardgame/ui-browser/commit/4f2b7841aeeb6292573a06ad587165124df489f4))
+
 ## [0.28.0](https://github.com/sc-boardgame/ui-browser/compare/v0.27.0...v0.28.0) (2026-12-29)
 
 
