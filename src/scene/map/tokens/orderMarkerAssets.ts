@@ -29,9 +29,17 @@ const ORDER_MARKER_LEADER_SET: ReadonlySet<string> = new Set(ORDER_MARKER_LEADER
  *  faction in `HERO_ART_BY_FACTION` resolves to a real leader slug in practice). */
 export const DEFAULT_ORDER_MARKER_LEADER: OrderMarkerLeader = 'arcturusmengsk'
 
-/** The four order-marker kinds the `OrderSlot.kind` union maps to. */
-export const ORDER_MARKER_KINDS = ['build', 'mobilize', 'research', 'unknown'] as const
+/** The order-marker kinds the `OrderSlot.kind` union maps to. */
+export const ORDER_MARKER_KINDS = ['build', 'mobilize', 'research', 'star', 'unknown'] as const
 export type OrderMarkerKind = (typeof ORDER_MARKER_KINDS)[number]
+
+/** The only leader with a Star order token (The Sons Of Korhal). */
+export const STAR_ORDER_LEADER: OrderMarkerLeader = 'arcturusmengsk'
+
+/** The kinds `leader` has tokens of. */
+export function orderMarkerKindsOf(leader: OrderMarkerLeader): readonly OrderMarkerKind[] {
+  return ORDER_MARKER_KINDS.filter((kind) => kind !== 'star' || leader === STAR_ORDER_LEADER)
+}
 
 /**
  * Which per-leader file's "back" (hexagon.obj's non-icon cap) supplies the face-down render.
@@ -55,13 +63,13 @@ export function orderMarkerLeaderSlug(heroArt: string | undefined): OrderMarkerL
  *  'unknown' resolves to that SAME leader's `ORDER_MARKER_BACK_SOURCE_KIND` file (own art, own
  *  colors) — `OrderSlots.tsx` renders it with a different rotation so the generic back cap
  *  shows, not the type icon (see `orderMarkerRotationZ`). A special order has a golden icon, but
- *  the same back as any other. */
+ *  the same back as any other. The Star order has no golden token. */
 export function orderMarkerArt(
   leader: OrderMarkerLeader,
   kind: OrderMarkerKind,
   special = false,
 ): string {
-  const face = special ? `${kind}gold` : kind
+  const face = special && kind !== 'star' ? `${kind}gold` : kind
   const file = kind === 'unknown' ? ORDER_MARKER_BACK_SOURCE_KIND : face
   return `/assets/markers/orders/${leader}/${file}.jpg`
 }

@@ -57,6 +57,7 @@ const ORDER_KIND: Record<string, PieceOrderKind> = {
   BUILD: 'build',
   MOBILIZE: 'mobilize',
   RESEARCH: 'research',
+  STAR: 'star',
 }
 
 /** Later than every event, so that a change no event explains comes last. */

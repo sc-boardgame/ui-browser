@@ -104,7 +104,22 @@ describe('the order menu', () => {
     open({ candidates: [order('BUILD')] })
     expect(host.textContent).not.toContain('Star')
     open({ candidates: [order('BUILD'), order('STAR')] })
-    expect(item('Star order')).not.toBeNull()
+    const star = item('Star order')!.querySelector<HTMLElement>('.order-menu__token')!
+    expect(star.style.backgroundImage).toContain('/star.jpg')
+  })
+
+  it('says what each way of executing a Star order does', () => {
+    const execute = (starEffectiveType?: string, starTreatAsSpecial = false) =>
+      ({ '@type': 'ExecuteOrder', starEffectiveType, starTreatAsSpecial }) as unknown as Command
+    const rows = () => [...host.querySelectorAll('[role="menuitem"]')].map((r) => r.textContent)
+    open({ candidates: [execute('BUILD'), execute('MOBILIZE'), execute('RESEARCH', true)] })
+    expect(rows()).toEqual([
+      'Execute as Build',
+      'Execute as Mobilize',
+      'Execute as special Research',
+    ])
+    open({ candidates: [execute()] })
+    expect(rows()).toEqual(['Execute'])
   })
 
   it('offers the Defend order beside the others', () => {

@@ -9,6 +9,7 @@ import {
   isOrderMarkerFaceDown,
   orderMarkerArt,
   orderMarkerFaceDownSpinY,
+  orderMarkerKindsOf,
   orderMarkerLeaderSlug,
   orderMarkerPose,
   orderMarkerRotationZ,
@@ -60,6 +61,21 @@ describe('orderMarkerArt — (leader, kind) -> public asset path', () => {
         expect(existsSync(`public${gold}`), gold).toBe(true)
       }
     }
+  })
+
+  it('has a picture for every token a leader owns, the Star order only for Mengsk', () => {
+    for (const leader of ORDER_MARKER_LEADERS) {
+      const kinds = orderMarkerKindsOf(leader)
+      expect(kinds.includes('star')).toBe(leader === 'arcturusmengsk')
+      for (const kind of kinds) {
+        const art = orderMarkerArt(leader, kind)
+        expect(existsSync(`public${art}`), art).toBe(true)
+      }
+    }
+    // It has no golden token, whatever it is executed as.
+    expect(orderMarkerArt('arcturusmengsk', 'star', true)).toBe(
+      '/assets/markers/orders/arcturusmengsk/star.jpg',
+    )
   })
 
   it("maps 'unknown' (face-down) to that SAME leader's OWN back-source file — regression fix #2: ownership must stay visible on a face-down order, so this is deliberately PER-LEADER again (not a shared file like specialorder.jpg), reusing OrderSlots.tsx's mesh-flip to show the generic half instead of the type icon", () => {
@@ -147,7 +163,7 @@ describe('orderMarkerFaceDownSpinY — leader-aware face-down orientation fix (u
 describe('orderMarkerPose — single source of truth for static render + flip endpoints', () => {
   it('gives revealed kinds the uniform, leader-independent [0, 0, π] icon pose', () => {
     for (const leader of ORDER_MARKER_LEADERS) {
-      for (const kind of ['build', 'mobilize', 'research'] as const) {
+      for (const kind of ['build', 'mobilize', 'research', 'star'] as const) {
         expect(orderMarkerPose(leader, kind)).toEqual([0, 0, Math.PI])
       }
     }

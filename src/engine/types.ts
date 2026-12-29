@@ -534,7 +534,7 @@ export type AreaCount = 2 | 3 | 4 | 5
 export interface OrderSlot {
   id: string
   ownerId: PlayerId
-  kind?: 'mobilize' | 'build' | 'research' | 'unknown'
+  kind?: 'mobilize' | 'build' | 'research' | 'star' | 'unknown'
   /** A revealed special order, whose token has a golden icon. */
   special?: boolean
 }

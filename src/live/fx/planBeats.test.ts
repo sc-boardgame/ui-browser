@@ -83,6 +83,17 @@ describe('planBeats', () => {
     expect(beat).toMatchObject({ type: 'leave', kind: 'order', orderKind: 'mobilize' })
   })
 
+  it('turns a spent Star order to its star', () => {
+    const events = log({
+      '@kind': 'OrderRevealed',
+      planet: 'abaddon',
+      player: 'player2',
+      type: 'STAR',
+    })
+    const [beat] = planBeats(board(order('abaddon', 'player2')), board(), events)
+    expect(beat).toMatchObject({ kind: 'order', orderKind: 'star' })
+  })
+
   it('remembers that a spent order token was a special one', () => {
     const revealed = {
       '@kind': 'OrderRevealed',
