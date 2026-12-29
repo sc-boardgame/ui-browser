@@ -20,10 +20,19 @@ export function playerNameFrom(names: PlayerNames, id: string): string {
   return names[id] ?? id.replace(/^player(\d+)$/, 'Player $1')
 }
 
-/** Puts names where a line from the console says "player2". */
-export function namePlayers(text: string): string {
-  const { names } = usePlayerNamesStore.getState()
+function namePlayersFrom(names: PlayerNames, text: string): string {
   return text.replace(/\b(player\d+|unplayed_overmind)\b/gi, (id) =>
     playerNameFrom(names, id.toLowerCase()),
   )
+}
+
+/** Puts names where a line from the console says "player2". */
+export function namePlayers(text: string): string {
+  return namePlayersFrom(usePlayerNamesStore.getState().names, text)
+}
+
+/** `namePlayers` for a component that must redraw when a name arrives. */
+export function useNamePlayers(): (text: string) => string {
+  const names = usePlayerNamesStore((s) => s.names)
+  return (text) => namePlayersFrom(names, text)
 }

@@ -11,6 +11,7 @@ import type { GameStatus } from 'sc-console/core'
 import { useConsole } from './useConsole'
 import { useConsoleStore } from './consoleStore'
 import { connectionLabel } from './connectionLabel'
+import { useNamePlayers } from '../state/playerNames'
 
 /** `enabled: false` (panel closed) sends no status requests. */
 export function useStatusLine(enabled = true): string {
@@ -21,6 +22,7 @@ export function useStatusLine(enabled = true): string {
   const lastSeq = useConsoleStore((s) => s.lastSeq)
   const currentPlayer = useConsoleStore((s) => s.currentPlayer)
   const eventCount = useConsoleStore((s) => s.eventTail.length)
+  const namePlayers = useNamePlayers()
   const [line, setLine] = useState('⏵ (status unavailable)')
 
   useEffect(() => {
@@ -49,5 +51,5 @@ export function useStatusLine(enabled = true): string {
     // server-side that could change round/phase/turn" — re-fetch status on either.
   }, [enabled, session, connectionState, activeSeat, hotseat, lastSeq, currentPlayer, eventCount])
 
-  return line
+  return namePlayers(line)
 }

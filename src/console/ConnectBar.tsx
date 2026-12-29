@@ -11,6 +11,7 @@ import { useConsoleStore } from './consoleStore'
 import { connectionLabel } from './connectionLabel'
 import { planSeatLinkSubmit, planSeatSubmit } from './connectSubmit'
 import { parseSeatInput } from './seatInputParse'
+import { useNamePlayers } from '../state/playerNames'
 import './ConnectBar.css'
 
 export function ConnectBar() {
@@ -23,6 +24,8 @@ export function ConnectBar() {
   const setMapLive = useConsoleStore((s) => s.setMapLive)
   const connectionState = useConsoleStore((s) => s.connectionState)
   const notices = useConsoleStore((s) => s.notices)
+
+  const namePlayers = useNamePlayers()
 
   const [urlDraft, setUrlDraft] = useState(baseUrl)
   const [token, setToken] = useState('')
@@ -128,7 +131,7 @@ export function ConnectBar() {
           {seats.length === 0 && <option value="">(no seats)</option>}
           {seats.map((s) => (
             <option key={s} value={s}>
-              {s === activeSeat ? `● ${s}` : s}
+              {namePlayers(s === activeSeat ? `● ${s}` : s)}
             </option>
           ))}
         </select>
@@ -162,7 +165,7 @@ export function ConnectBar() {
         <div className="console-connect__notices" aria-live="polite">
           {notices.slice(-3).map((n, i) => (
             <div key={i} className="console-connect__notice">
-              {n}
+              {namePlayers(n)}
             </div>
           ))}
         </div>
