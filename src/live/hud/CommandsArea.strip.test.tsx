@@ -61,7 +61,10 @@ describe('what the game waits for goes into the phase strip, not over the board'
   })
 
   it.each([
-    [{ '@kind': 'ExecutionFrame', current: 'p1', revealed: null }, 'RevealOrder'],
+    [
+      { '@kind': 'ExecutionFrame', current: 'p1', revealed: null, pendingOrderRevealReactions: [] },
+      'RevealOrder',
+    ],
     [
       {
         '@kind': 'PlanningFrame',
@@ -140,7 +143,7 @@ describe('a battle whose window was left for the map', () => {
   })
 
   it('has none without a battle', () => {
-    show({ '@kind': 'ExecutionFrame', current: 'p2' }, [])
+    show({ '@kind': 'ExecutionFrame', current: 'p2', pendingOrderRevealReactions: [] }, [])
     expect(strip.querySelector('button')).toBeNull()
   })
 })

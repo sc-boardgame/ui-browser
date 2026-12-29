@@ -1,5 +1,5 @@
 /** CombatViewport — the full-screen combat modal. */
-import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Modal } from '../common/Modal'
 import { useCombatStore } from '../../state/combatStore'
 import { CombatScene } from './CombatScene'
@@ -19,14 +19,10 @@ import { useCombatFocusStore } from './combatFocusStore'
 import { useFollowBattle } from './useCombatFocus'
 import type { CombatLayoutInput, CombatSlotTable } from './combatTypes'
 import { useSkipEmptyAbilityStep } from '../../live/emptyAbilityStep'
-import { useCombatLifecycle, useLiveLegalSeq } from '../../live/liveReact'
+import { useCloakWithdrawalPick, useCombatLifecycle } from '../../live/liveReact'
 // The destination-pick flag — see the header's "THE HIDE MECHANISM". Read-only here: this
 // component never arms a pick, it only reacts to one.
-import {
-  endCloakWithdrawalPick,
-  cloakWithdrawalPickActive,
-  subscribeCloakWithdrawalPick,
-} from '../../live/liveGestures'
+import { endCloakWithdrawalPick } from '../../live/liveGestures'
 import './CombatViewport.css'
 
 /** Stands in for the battle while the viewport is closed. */
@@ -67,13 +63,8 @@ export function CombatViewport() {
   const { open, close } = combat
   const aspect = useViewportAspect()
 
-  useLiveLegalSeq()
   // The Step-7 cloak-withdrawal pick, answered on the map: the viewport steps aside for it.
-  const pickingCloakWithdrawal = useSyncExternalStore(
-    subscribeCloakWithdrawalPick,
-    cloakWithdrawalPickActive,
-    cloakWithdrawalPickActive,
-  )
+  const pickingCloakWithdrawal = useCloakWithdrawalPick()
   // The reconciling disarm, for the one remaining armed pick. `cloakWithdrawalPickActive` is
   // deliberately PURE (`armed && legal still offers the destination`), so when an offer
   // disappears the snapshot goes `false` while the flag is still armed.

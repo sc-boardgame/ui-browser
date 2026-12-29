@@ -23,6 +23,7 @@ import {
 } from '../../live/liveGestures'
 import { useAsksForBattlePass } from '../../live/emptyAbilityStep'
 import { useIsLiveMode, useLiveLegalSeq } from '../../live/liveReact'
+import { useCurrentBattleResult } from '../../live/skirmishRevealLog'
 import { useTurnLine } from '../../live/useTurnLine'
 import { tidyConsoleLine } from '../../live/hud/eventLogText'
 import { useStartOfBattleAbilityStore } from '../../live/hud/startOfBattleAbilityStore'
@@ -30,7 +31,7 @@ import { buildUnitNameMap, unitDisplayName } from '../../scene/map/tokens/unitDi
 import { playerName } from './combatBoardModel'
 import { useCombatDragStore } from './combatDragStore'
 import { combatCardPlacementSide } from './combatDrop'
-import { battleTask, battleWait } from './combatTask'
+import { battleResult, battleTask, battleWait } from './combatTask'
 import type { Task } from './combatTask'
 import type { CombatBattleSide, CombatBattleStep, CombatState } from './combatTypes'
 import { namePlayers } from '../../state/playerNames'
@@ -108,9 +109,19 @@ export function CombatCommands({ concluded = false }: CombatCommandsProps) {
   const asksForPass = useAsksForBattlePass()
   const over = useGameStore((s) => s.phase === 'GAME_OVER')
   const ending = useTurnLine()
+  const result = useCurrentBattleResult()
 
   if (concluded) {
-    const winner = over && ending ? `${ending.who}: ${ending.text}` : undefined
+    const nameOf = (side: CombatBattleSide) => {
+      if (viewerBattleSide(state) === side) return 'You'
+      const id = side === 'ATTACKER' ? state.attacker : state.defender
+      return playerName(
+        state,
+        playerIdForSide(state, 'viewer') === id ? 'viewer' : 'opponent',
+        players,
+      )
+    }
+    const winner = over && ending ? `${ending.who}: ${ending.text}` : battleResult(result, nameOf)
     return (
       <div className="combat-commands">
         <Bar act title={over ? 'Game over' : 'Battle over'} sub={winner}>

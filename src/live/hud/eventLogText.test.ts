@@ -47,6 +47,15 @@ describe('eventLogText', () => {
     ).toBe('Jonas revealed a special Build order on Char')
   })
 
+  it('does not make a finished order sound like a retreat', () => {
+    expect(text({ '@kind': 'OrderReturned', owner: 'Jonas', planet: 'Char' })).toBe(
+      'Jonas took their order token back from Char',
+    )
+    expect(text({ '@kind': 'OrderReturned', owner: 'Mira', planet: 'Char' })).toBe(
+      'You took your order token back from Char',
+    )
+  })
+
   it('announces the phases in one short sentence', () => {
     expect(
       tidyConsoleLine('Planning phase began — Jonas goes first (12 order placement(s) scheduled)'),

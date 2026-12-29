@@ -86,7 +86,10 @@ export function turnLine({
     text,
   })
   const press = touch ? 'tap' : 'click'
-  const active = players.find((p) => p.isActive) ?? null
+  const active =
+    players.find((p) => p.isActive && p.id === localPlayerId) ??
+    players.find((p) => p.isActive) ??
+    null
 
   const isSpecial = frame !== null && 'order' in frame && frame.order.special
   const special = isSpecial ? 'special ' : ''
@@ -174,6 +177,16 @@ export function turnLine({
     }
   }
 
+  if (frame?.['@kind'] === 'PlanningFrame') {
+    if (frame.pendingPreemptiveActionChoices.length > 0)
+      return line(active, 'use Preemptive Action or skip it', 'may use Preemptive Action')
+    if (frame.pending.length === 0 && frame.pendingUnexpectedActionChoices.length > 0)
+      return line(active, 'use Unexpected Action or skip it', 'may use Unexpected Action')
+    if (frame.pending.length === 0 && frame.pendingOrderStackRotationChoices.length > 0)
+      return line(active, 'rearrange an order stack or skip it', 'may rearrange an order stack')
+  }
+  if (frame?.['@kind'] === 'ExecutionFrame' && frame.pendingOrderRevealReactions.length > 0)
+    return line(active, 'react to the revealed order', 'may react to the revealed order')
   if (phase === 'PLANNING')
     return line(
       active,

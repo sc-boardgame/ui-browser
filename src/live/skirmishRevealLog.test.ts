@@ -12,6 +12,7 @@ import type { LoggedEvent } from 'sc-console/core'
 import { cardId } from '../engine/types'
 import {
   currentBattleSkirmishReveals,
+  currentBattleResult,
   currentBattleTrappedCloaks,
   parseRevealedSide,
   parseSkirmishCardsRevealed,
@@ -261,6 +262,25 @@ describe('currentBattleTrappedCloaks', () => {
   })
 })
 
+describe('currentBattleResult', () => {
+  const ended = (outcome: string, seq: number): LoggedEvent =>
+    logged({ '@kind': 'BattleOutcomeDetermined', outcome }, seq)
+
+  it('is the last battle’s, and nothing while that is still open', () => {
+    const first = [battleOpened(1), ended('MUTUAL_DESTRUCTION', 2)]
+    expect(currentBattleResult([])).toBeNull()
+    expect(currentBattleResult(first)).toBe('NOBODY')
+    expect(currentBattleResult([...first, battleOpened(3)])).toBeNull()
+    expect(currentBattleResult([...first, battleOpened(3), ended('BOTH_SURVIVE', 4)])).toBe(
+      'DEFENDER',
+    )
+  })
+
+  it('is known after a reload in the middle of the battle', () => {
+    expect(currentBattleResult([ended('ATTACKER_WINS', 7)])).toBe('ATTACKER')
+  })
+})
+
 describe('currentBattleSkirmishReveals — battle-scoped, and it FAILS CLOSED', () => {
   it('collects every reveal after the battle opened, keyed by row', () => {
     const reveals = currentBattleSkirmishReveals([
@@ -404,12 +424,13 @@ describe('currentBattleSkirmishReveals — battle-scoped, and it FAILS CLOSED', 
 const LIVE_ROOT = dirname(fileURLToPath(import.meta.url))
 const SRC_ROOT = resolve(LIVE_ROOT, '..')
 const MODULE_PATH = join(LIVE_ROOT, 'skirmishRevealLog.ts')
-/** The ONE legitimate consumer: the renderer, and only to pick a texture. */
-/** What draws the battle: the board, its numbers and the cards on the battlefield. */
+/** What draws the battle: the board, its numbers, how it ended and the cards on the battlefield. */
 const CONSUMERS = [
   'CombatCardSlots.tsx',
+  'CombatCommands.tsx',
   'CombatMotion.tsx',
   'combatBoardModel.ts',
+  'combatTask.ts',
   'useCombatBoard.ts',
 ].map((file) => join(SRC_ROOT, 'hud', 'combat', file))
 
