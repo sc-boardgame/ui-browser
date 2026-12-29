@@ -18,6 +18,6 @@
 // breaking the app.
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 window.__SC_UI_CONFIG__ = {
-  // Where the top-bar menu's "Open Manager" sends the player.
+  // Where the top-bar menu's "Exit Game" sends the player.
   managerUrl: 'https://starcraft.copjo.de',
 }
