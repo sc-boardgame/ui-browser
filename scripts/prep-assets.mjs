@@ -103,7 +103,12 @@ import {
   firstBuildingArtPath,
   firstBuildingSourceFile,
 } from '../src/hud/build/firstBuildingCrop.ts'
-import { playerCardIconJobs } from '../src/hud/left/playerCardArt.ts'
+import {
+  FIRST_PLAYER_ART,
+  FIRST_PLAYER_COIN,
+  FIRST_PLAYER_SOURCE_FILE,
+  playerCardIconJobs,
+} from '../src/hud/left/playerCardArt.ts'
 import {
   FIRST_BUILDING_QUAD,
   MARKER_SCAN_SIZE,
@@ -450,9 +455,8 @@ export async function processWorkerIcon(srcPath, destPath, leader) {
     .toFile(destPath)
 }
 
-/** Transport icon recipe: cut out the left coin as a circle, resize, write PNG. */
-async function processTransportIcon(srcPath, destPath) {
-  const { centerX, centerY, radius } = TRANSPORT_COIN
+/** Coin icon recipe: cut one coin out of its scan as a circle, resize, write PNG. */
+async function processCoinIcon(srcPath, destPath, { centerX, centerY, radius }) {
   const left = Math.round(centerX - radius)
   const top = Math.round(centerY - radius)
   const size = TRANSPORT_ICON_MAX_SIZE
@@ -948,7 +952,7 @@ async function main() {
   for (const leader of LEADER_SLUGS) {
     const src = resolve(ASSETS_SRC, transportArtSourceFile(leader))
     const dest = resolve(PUBLIC_ASSETS, transportIconArt(leader).replace(/^\/assets\//, ''))
-    await processTransportIcon(src, dest)
+    await processCoinIcon(src, dest, TRANSPORT_COIN)
     console.log(
       `  [transport-icon] ${leader} -> public/assets/${transportIconArt(leader).replace(/^\/assets\//, '')}`,
     )
@@ -986,6 +990,13 @@ async function main() {
     await processPlayerCardIcon(src, resolve(PUBLIC_ASSETS, destRel), job.crop)
     console.log(`  [playercard-icon] ${job.sourceArt} -> public/assets/${destRel}`)
   }
+
+  await processCoinIcon(
+    resolve(ASSETS_SRC, FIRST_PLAYER_SOURCE_FILE),
+    resolve(PUBLIC_ASSETS, FIRST_PLAYER_ART.replace(/^\/assets\//, '')),
+    FIRST_PLAYER_COIN,
+  )
+  console.log(`  [playercard-icon] ${FIRST_PLAYER_SOURCE_FILE} -> public${FIRST_PLAYER_ART}`)
 
   console.log('\nStage-1 FIRST-track building tiles — cropped from each faction sheet:')
   for (const leader of LEADER_SLUGS) {
