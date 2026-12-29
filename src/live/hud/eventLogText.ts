@@ -30,6 +30,7 @@ const SILENT: ReadonlySet<string> = new Set([
   'RegroupingDecisionsDropped',
   'UndoPointSet',
   'UndoPointsCleared',
+  'FactionChoiceMoved',
 ])
 
 const ORDER_NAME: Record<string, string> = {

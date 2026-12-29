@@ -250,6 +250,7 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
     'RegroupingTokensRow over the offered cap (live/leadershipResolution.ts)',
   Forfeit: 'never offered — an entry of the menu (hud/top/ForfeitEntry.tsx)',
   Undo: 'never offered — a button beside the menu (hud/top/UndoButton.tsx)',
+  MoveFactionChoice: 'never offered — the server sends it for AI seats',
   TakeOwedResourceTokens: 'composed split, in the same row as ChooseRegroupingResourceTokens',
   UndepleteResourceCards:
     'editable aspect (a resource-card set) — belongs on a resource-card surface',

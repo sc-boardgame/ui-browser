@@ -59,6 +59,11 @@ const UNDO = [
   'Take back moves while it is your turn, except those that revealed something hidden.',
 ] as const
 
+const AI_FACTIONS_LAST = [
+  'AIs choose last',
+  'AI players choose their factions after everyone else.',
+] as const
+
 export function specialRules(
   wire: WirePlayerView,
   names: Readonly<Record<string, string>>,
@@ -71,6 +76,7 @@ export function specialRules(
   const name = (id: PlayerId) => (id === wire.player ? 'you' : playerNameFrom(names, id))
   const scenario = scenarioSummary(wire)
   if (scenario) {
+    add('AI_FACTIONS_LAST', ...AI_FACTIONS_LAST)
     add('UNDO', ...UNDO)
     return [
       { title: 'Scenario', text: `${scenario.name}.` },
@@ -111,6 +117,7 @@ export function specialRules(
     'Disposable Special Orders',
     'You may execute any special order by losing its token for good.',
   )
+  add('AI_FACTIONS_LAST', ...AI_FACTIONS_LAST)
   add('UNDO', ...UNDO)
   return rules
 }
