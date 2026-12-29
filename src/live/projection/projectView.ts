@@ -70,6 +70,7 @@ import type { PlanetIdMapping } from './planetIdMap'
 import { uiEventCardId } from './projectCatalog'
 import { resourceCardArt } from './resourceArtManifest'
 import { wireUnitTypeToDefId } from './unitTypeDefId'
+import { playersToMove } from './playersToMove'
 import { projectPlayersInPlay } from './projectInPlay'
 import { assignZAxisRouteColors } from './zAxisColors'
 
@@ -271,36 +272,6 @@ function revealedSlotOrders(wire: WirePlayerView): Map<string, Map<number, Revea
     }
   }
   return byPlanet
-}
-
-/** Whoever the TOP frame names as acting right now, or null if nobody. */
-function activePlayerOf(view: WirePlayerView): string | null {
-  const frame = topFrame(view)
-  if (!frame) return null
-  switch (frame['@kind']) {
-    case 'ExecutionFrame':
-      return frame.current
-    case 'PlanningFrame':
-      return frame.pending[0] ?? null
-    case 'BattleFrame':
-      if (frame.awaiting === 'ATTACKER') return frame.attacker
-      if (frame.awaiting === 'DEFENDER') return frame.defender
-      return null
-    case 'BuildFrame':
-    case 'MobilizeFrame':
-      // The order's owner is the player resolving this sub-frame.
-      return frame.order.owner
-    case 'SetupFrame':
-      return (
-        frame.pendingBaseDecision?.player ??
-        frame.pendingZAxisRoutePlacement[0] ??
-        frame.pendingStartingForces?.[0]?.player ??
-        null
-      )
-    default:
-      // RegroupingFrame / GameOverFrame — nobody has singular priority here.
-      return null
-  }
 }
 
 /**
@@ -723,7 +694,7 @@ export function projectView(
   }
 
   // ── players, ordered by turn order ───────────────────────────────────────────
-  const activeId = activePlayerOf(wire)
+  const toMove = playersToMove(topFrame(wire))
   // The four per-player lookups the redesigned card needs, all built ONCE here rather than per
   // player inside the map below — see each helper's own doc comment (and `PlayerSummary`'s) for
   // why every one of these is public for every seat.
@@ -779,7 +750,7 @@ export function projectView(
       conquestPoints: p?.conquestPoints ?? 0,
       playsForPoints: playsForPoints(wire, pid),
       team: teamSummary(pid),
-      isActive: pid === activeId,
+      isActive: toMove.includes(pid),
       out: outOfGame(wire, pid),
       heroArt: faction ? (HERO_ART_BY_FACTION[faction] ?? '') : '',
       eventCardsInPlay: eventCardsInPlayByPlayer.get(pid) ?? [],
