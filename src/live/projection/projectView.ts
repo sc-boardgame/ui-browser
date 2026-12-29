@@ -780,6 +780,7 @@ export function projectView(
       playsForPoints: playsForPoints(wire, pid),
       team: teamSummary(pid),
       isActive: pid === activeId,
+      isFirstPlayer: pid === state.flow.firstPlayer,
       out: outOfGame(wire, pid),
       heroArt: faction ? (HERO_ART_BY_FACTION[faction] ?? '') : '',
       eventCardsInPlay: eventCardsInPlayByPlayer.get(pid) ?? [],
