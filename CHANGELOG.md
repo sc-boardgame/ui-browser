@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/sc-boardgame/ui-browser/compare/v0.27.0...v0.28.0) (2026-12-29)
+
+
+### Features
+
+* choose which excess units are lost after a Retreat card ([#59](https://github.com/sc-boardgame/ui-browser/issues/59)) ([8ace7c1](https://github.com/sc-boardgame/ui-browser/commit/8ace7c1de570ec54f87ecd9d508d222058d3c378))
+
 ## [0.27.0](https://github.com/sc-boardgame/ui-browser/compare/v0.26.0...v0.27.0) (2026-12-28)
 
 
