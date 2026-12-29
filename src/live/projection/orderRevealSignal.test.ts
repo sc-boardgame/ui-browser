@@ -279,6 +279,12 @@ describe('effectiveOrderKind', () => {
     expect(effectiveOrderKind('unknown', 'raynor', buildPending, buildSignal)).toBe('build')
   })
 
+  it('grants the reveal of a Star order too', () => {
+    const signal: OrderRevealSignal = { seq: 3, ownerId: 'raynor', kind: 'star' }
+    const pending: PendingOrderReveal = { ownerId: 'raynor', kind: 'star', special: false }
+    expect(effectiveOrderKind('unknown', 'raynor', pending, signal)).toBe('star')
+  })
+
   it('REGRESSION: an event signal ALONE never asserts revealed-ness (no pending reveal in the view)', () => {
     // `pendingReveal === null` is the Planning Phase.
     expect(effectiveOrderKind('unknown', 'raynor', null, buildSignal)).toBe('unknown')

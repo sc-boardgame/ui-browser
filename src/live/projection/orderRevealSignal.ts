@@ -10,13 +10,14 @@ import { engineToUiPlanetId } from './planetIdMap'
 /** Wire `OrderType` → the UI `OrderSlot.kind` a revealed order of that type renders as (mirrors
  *  `projectView.ts`'s own `ORDER_TYPE_TO_KIND` — kept as a separate literal since this module
  *  reads the wire `type` string off an untyped `RedactedEvent`, not a typed `WireOrderType`). */
-const WIRE_ORDER_TYPE_TO_KIND: Readonly<Record<string, 'build' | 'mobilize' | 'research'>> = {
+const WIRE_ORDER_TYPE_TO_KIND: Readonly<Record<string, RevealedOrderKind>> = {
   BUILD: 'build',
   MOBILIZE: 'mobilize',
   RESEARCH: 'research',
+  STAR: 'star',
 }
 
-export type EffectiveOrderKind = 'unknown' | 'build' | 'mobilize' | 'research'
+export type EffectiveOrderKind = 'unknown' | 'build' | 'mobilize' | 'research' | 'star'
 export type RevealedOrderKind = Exclude<EffectiveOrderKind, 'unknown'>
 
 export interface OrderRevealSignal {

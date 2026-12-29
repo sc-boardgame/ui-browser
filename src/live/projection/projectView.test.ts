@@ -128,20 +128,14 @@ describe('projectView — planets / orders / units / base', () => {
     expect(slots()[0]).toEqual({ id: 'order-tarsonis-0', ownerId: 'kerrigan', kind: 'unknown' })
   })
 
-  // A revealed STAR order projects as `'unknown'`, and that is the honest answer rather than a
-  // gap.
-  //
-  // Pinned because it was the ONE place two independent absorptions of the same catalog catch-up
-  // disagreed (the other mapped STAR to `'build'`, "the slot it will resolve as most often"),
-  // and neither side had a test.
-  it('projects a revealed STAR order as unknown — it has no effect until execution (D13)', () => {
+  it('projects a revealed STAR order as a Star, not as the type it will be executed as', () => {
     const view = sampleWireView()
     view.orderStacks = [{ key: 'tarsonis', value: [{ owner: 'kerrigan' }, { owner: 'raynor' }] }]
     view.state.flow.stack = [
       {
         '@kind': 'ExecutionFrame',
         current: 'raynor',
-        revealed: { owner: 'raynor', type: 'STAR', special: true, index: 0 },
+        revealed: { owner: 'raynor', type: 'STAR', special: false, index: 0 },
         ...BASE_RULESET_EXECUTION,
       },
     ]
@@ -149,8 +143,8 @@ describe('projectView — planets / orders / units / base', () => {
     expect(p.orderSlots[1]).toEqual({
       id: 'order-tarsonis-1',
       ownerId: 'raynor',
-      kind: 'unknown',
-      special: true,
+      kind: 'star',
+      special: false,
     })
   })
 

@@ -206,7 +206,7 @@ const ORDER_TYPE_TO_KIND: Record<WireOrderType, RevealedKind> = {
   BUILD: 'build',
   MOBILIZE: 'mobilize',
   RESEARCH: 'research',
-  STAR: 'unknown',
+  STAR: 'star',
 }
 
 type RevealedKind = Exclude<OrderSlot['kind'], undefined>

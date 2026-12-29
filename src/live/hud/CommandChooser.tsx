@@ -68,11 +68,11 @@ const isExecuteOrder = (cmd: Command): cmd is ExecuteOrder => cmd['@type'] === '
 const isStarExecution = (cmd: Command) => isExecuteOrder(cmd) && cmd.order.type === 'STAR'
 const isPlaceOrder = (cmd: Command): cmd is PlaceOrder => cmd['@type'] === 'PlaceOrder'
 
-const ORDERS: { type: PlaceOrder['type']; name: string; token?: OrderTokenKind }[] = [
+const ORDERS: { type: PlaceOrder['type']; name: string; token: OrderTokenKind }[] = [
   { type: 'BUILD', name: 'Build', token: 'build' },
   { type: 'MOBILIZE', name: 'Mobilize', token: 'mobilize' },
   { type: 'RESEARCH', name: 'Research', token: 'research' },
-  { type: 'STAR', name: 'Star' },
+  { type: 'STAR', name: 'Star', token: 'star' },
 ]
 
 /** What a revealed order would be carried out as. A Star order, or any order under Deathblow, offers
@@ -84,12 +84,10 @@ function ExecuteRow({ cmd }: { cmd: ExecuteOrder }) {
   const { name, token } = ORDERS.find((o) => o.type === type)!
   return (
     <>
-      {token && (
-        <span
-          className="order-menu__special-token"
-          style={orderTokenFaceStyle(heroArt, token, special)}
-        />
-      )}
+      <span
+        className="order-menu__special-token"
+        style={orderTokenFaceStyle(heroArt, token, special)}
+      />
       {`Execute ${cmd.starEffectiveType ? 'as ' : ''}${special ? 'special ' : ''}${name}`}
     </>
   )
@@ -101,24 +99,15 @@ function OrderToken({
   heroArt,
 }: {
   name: string
-  token?: OrderTokenKind
+  token: OrderTokenKind
   heroArt?: string
 }) {
   return (
     <>
-      {token ? (
-        <span
-          className={`order-menu__token${token === 'defend' ? ' order-menu__token--round' : ''}`}
-          style={orderTokenFaceStyle(heroArt, token)}
-        />
-      ) : (
-        <svg className="order-menu__token" viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2L12 16.9 6.4 20l1.3-6.2L3 9.5l6.3-.7z"
-            fill="currentColor"
-          />
-        </svg>
-      )}
+      <span
+        className={`order-menu__token${token === 'defend' ? ' order-menu__token--round' : ''}`}
+        style={orderTokenFaceStyle(heroArt, token)}
+      />
       <span className="order-menu__name">{name}</span>
     </>
   )
@@ -174,12 +163,10 @@ function OrderMenu({ orders, request }: { orders: PlaceOrder[]; request: Chooser
                 aria-label={withCount(`Special ${name} order`, specialLeft)}
                 onActivate={() => special && submitChosen(special)}
               >
-                {token && (
-                  <span
-                    className="order-menu__special-token"
-                    style={orderTokenFaceStyle(heroArt, token, true)}
-                  />
-                )}
+                <span
+                  className="order-menu__special-token"
+                  style={orderTokenFaceStyle(heroArt, token, true)}
+                />
                 <span className="order-menu__special-text">
                   Special
                   {specialLeft !== undefined && (

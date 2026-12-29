@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { leaderSlugFromHeroArt } from './factions'
 
-export type OrderTokenKind = 'build' | 'mobilize' | 'research' | 'defend'
+export type OrderTokenKind = 'build' | 'mobilize' | 'research' | 'star' | 'defend'
 
 /** Where the printed face sits in the token's texture, as fractions of it. */
 const HEX_FACE = { left: 0.205, top: 0.025, width: 0.554, height: 0.48 }

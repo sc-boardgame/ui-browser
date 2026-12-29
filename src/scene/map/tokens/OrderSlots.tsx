@@ -31,8 +31,8 @@ import { orderStackY } from './layout'
 import { orderSlotPlacement } from './orderSlotGeometry'
 import {
   DEFAULT_ORDER_MARKER_LEADER,
-  ORDER_MARKER_KINDS,
   orderMarkerArt,
+  orderMarkerKindsOf,
   orderMarkerLeaderSlug,
   orderMarkerPose,
   type OrderMarkerKind,
@@ -103,7 +103,7 @@ function useOrderTextures(): ReadonlyMap<string, THREE.Texture> {
   const urls = useMemo(() => {
     const leaders = leaderKey.split(' ') as OrderMarkerLeader[]
     const faces = leaders.flatMap((leader) =>
-      ORDER_MARKER_KINDS.flatMap((kind) => [
+      orderMarkerKindsOf(leader).flatMap((kind) => [
         orderMarkerArt(leader, kind),
         orderMarkerArt(leader, kind, true),
       ]),

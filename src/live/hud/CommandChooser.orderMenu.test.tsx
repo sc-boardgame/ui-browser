@@ -104,7 +104,8 @@ describe('the order menu', () => {
     open({ candidates: [order('BUILD')] })
     expect(host.textContent).not.toContain('Star')
     open({ candidates: [order('BUILD'), order('STAR')] })
-    expect(item('Star order')).not.toBeNull()
+    const star = item('Star order')!.querySelector<HTMLElement>('.order-menu__token')!
+    expect(star.style.backgroundImage).toContain('/star.jpg')
   })
 
   it('offers the Defend order beside the others', () => {

@@ -327,6 +327,20 @@ const UNIT_MODEL_FILES = [
   { src: 'main/zerg/models/Infested terran v2.obj', dest: 'models/units/infestedterran.obj' },
 ]
 
+/** Where the icon side sits in an order token's scan. */
+const ORDER_ICON_SIDE = { left: 367, top: 5, width: 1250, height: 1086 }
+
+/** Like `copyOne`, for the Star order token, whose icon side was scanned upside down. */
+async function copyStarOrder(srcRel, destRel) {
+  const src = resolve(ASSETS_SRC, srcRel)
+  const upright = await sharp(src).extract(ORDER_ICON_SIDE).rotate(180).png().toBuffer()
+  await sharp(src)
+    .composite([{ input: upright, left: ORDER_ICON_SIDE.left, top: ORDER_ICON_SIDE.top }])
+    .jpeg({ quality: 92, chromaSubsampling: '4:4:4' })
+    .toFile(resolve(PUBLIC_ASSETS, destRel))
+  console.log(`  [order] ${srcRel} -> public/assets/${destRel}`)
+}
+
 async function copyOne(srcRel, destRel, label) {
   const src = resolve(ASSETS_SRC, srcRel)
   const dest = resolve(PUBLIC_ASSETS, destRel)
@@ -661,6 +675,10 @@ async function main() {
       )
     }
   }
+  await copyStarOrder(
+    'main/terran/arcturusmengsk/marker/orders/specialorder.jpg',
+    'markers/orders/arcturusmengsk/star.jpg',
+  )
 
   console.log('\nResources — default headers + per-planet full cards:')
   for (const { src, dest } of RESOURCE_FILES) {

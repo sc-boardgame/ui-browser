@@ -13,7 +13,7 @@ export type PieceKind =
   | 'order'
   | 'depletion'
 
-export type PieceOrderKind = 'build' | 'mobilize' | 'research' | 'unknown'
+export type PieceOrderKind = 'build' | 'mobilize' | 'research' | 'star' | 'unknown'
 
 export interface Piece {
   key: string

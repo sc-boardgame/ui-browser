@@ -11,9 +11,9 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { DIRECTION_AXIS, worldModelUrl } from '../../scene/constants'
 import {
-  ORDER_MARKER_KINDS,
   ORDER_MARKER_LEADERS,
   orderMarkerArt,
+  orderMarkerKindsOf,
 } from '../../scene/map/tokens/orderMarkerAssets'
 import { zAxisColorArt } from '../../scene/map/tokens/zAxisMarkerAssets'
 import { LEADER_SLUGS, cardBackArtPath } from '../../state/cardBackArt'
@@ -189,9 +189,9 @@ describe('catalog asset URLs are all actually shipped under public/assets/', () 
   // Every base-game leader's order-marker set was copied per-leader (scripts/prep-assets.mjs),
   // not just Arcturus Mengsk's — guard against a leader/kind gap silently falling back to a
   // missing texture (see orderMarkerAssets.ts).
-  it('every leader has a shipped order-marker asset for every kind (incl. the face-down stand-in)', () => {
+  it('every leader has a shipped order-marker asset for every kind it has (incl. the face-down stand-in)', () => {
     for (const leader of ORDER_MARKER_LEADERS) {
-      for (const kind of ORDER_MARKER_KINDS) {
+      for (const kind of orderMarkerKindsOf(leader)) {
         expectAssetShipped(orderMarkerArt(leader, kind), `order marker ${leader}/${kind}`)
       }
     }
