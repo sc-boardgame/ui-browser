@@ -1,4 +1,4 @@
-# ui-browser
+# StarCraft: The Board Game in the browser
 
 [![CI](https://github.com/sc-boardgame/ui-browser/actions/workflows/ci.yml/badge.svg)](https://github.com/sc-boardgame/ui-browser/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/sc-boardgame/ui-browser/actions/workflows/codeql.yml/badge.svg)](https://github.com/sc-boardgame/ui-browser/security/code-scanning)
@@ -6,112 +6,94 @@
 [![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=sc-boardgame_ui-browser&metric=security_rating)](https://sonarcloud.io/summary/overall?id=sc-boardgame_ui-browser)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
-The browser client for the digital *StarCraft: The Board Game* — a full-screen 3D map of the
-galaxy plus a DOM HUD overlay, and a console panel that talks to a real [`server`](https://github.com/sc-boardgame/server).
+Play a digital version of *StarCraft: The Board Game* and its *Brood War* expansion in your browser,
+on a 3D map with unit models, cards and battles. It works on desktops and phones.
 
-## What it solves
+![The galaxy map during the Execution Phase](docs/images/map.jpg)
 
-The [`rulesEngine`](https://github.com/sc-boardgame/rulesEngine) knows the rules and the [`server`](https://github.com/sc-boardgame/server) exposes them
-over HTTP/SSE, but a board game is a *spatial* thing: you need to see planets, routes, units, and
-cards laid out to play it. `ui-browser` is that surface.
+- Play the whole game on the map: drag units, place orders, build and fight battles.
+- Chat with the other players, including AI players.
+- Try the interface without a server, on built-in example data.
 
-- **Map + HUD** — one React-Three-Fiber `<Canvas>` (pan, zoom, click-to-focus, drag unit tokens
-  between areas, real per-race unit models painted in faction colors) framed by DOM chrome: phase
-  strip, opponent rail, hand, resource panel, card enlarge.
-- **Console panel** — a browser rendering of the sibling [`ui-console`](https://github.com/sc-boardgame/ui-console) terminal
-  client, consuming its isomorphic core (`sc-console/core`) directly. Log, actions, and overview
-  tabs beside the map.
-- **Live mode** — `src/live/` projects the server's wire `PlayerView`/catalog into the shape the
-  map already renders, and bridges UI gestures (unit drags, order-stack clicks, planet clicks)
-  into real server commands, gated purely on what `legal-commands` offers. Commands needing a
-  payment hand off to the console panel's confirm/editor flow.
-- **Mock mode** — with no seat connected, the whole map runs off hand-authored fixtures behind a
-  typed `EngineClient` seam, so the UI can be developed without a server at all.
+![Placing cards in a battle](docs/images/battle.jpg)
 
-## Quickstart
+The project is split into [`rulesEngine`](https://github.com/sc-boardgame/rulesEngine) (the
+rules), [`server`](https://github.com/sc-boardgame/server) (runs one game),
+[`ui-browser`](https://github.com/sc-boardgame/ui-browser) and
+[`ui-console`](https://github.com/sc-boardgame/ui-console) (the clients) and
+[`ai`](https://github.com/sc-boardgame/ai) (computer players).
 
-Requires **Node ≥ 22**.
+## Getting started
+
+You need Node.js 22 or newer and a checkout of `ui-console` next to this one:
 
 ```sh
+git clone https://github.com/sc-boardgame/ui-console
+git clone https://github.com/sc-boardgame/ui-browser
+npm --prefix ui-console install
+cd ui-browser
 npm install
-npm run dev        # Vite dev server (also builds ../ui-console first)
-npm run build      # tsc -b && vite build — must be clean
-npm run lint       # oxlint, silent on success
-npm test           # vitest
+npm run dev
 ```
 
-That alone gets you the mock-driven map. To play the real game, start a server alongside it:
+The first start takes a minute or two, because it scales the artwork down. Then open
+<http://localhost:5173>. Without a server you see example data.
+
+To play a real game:
+
+1. Start a [`server`](https://github.com/sc-boardgame/server) on the same computer. It prints a token
+   for each player.
+2. In the browser, open **Menu > Open Console**, paste a token and press **add seat**. Leave the
+   server address empty.
+
+Add the tokens of both players to play both sides, or let the
+[`ai`](https://github.com/sc-boardgame/ai) take one. If the server runs somewhere else, start the
+client with `VITE_SC_SERVER=http://<host>:7070 npm run dev`.
+
+## Development
 
 ```sh
-cd ../server && ./gradlew run          # prints a seat token per player
+npm run lint
+npm test
+npm run build
 ```
 
-The dev server proxies `/api` and `/admin` to `http://localhost:7070` (override with
-`VITE_SC_SERVER`), so a blank base URL just works locally. Paste a seat token into the console
-panel's connection form, then flip the "Map: live" toggle.
+The app uses React, three.js (React Three Fiber) and zustand.
 
-In production the app talks to the game server **cross-origin**, at whatever base URL the console
-panel is pointed at — the server implements CORS. The container image is therefore a plain static
-file server: no `/api`, no `/admin`, nothing that needs to know where the server lives. The image,
-the Helm chart, the Argo CD wiring and the CI/CD pipeline are all under
-[`deploy/`](deploy/README.md).
+| Directory | Contents |
+|---|---|
+| `src/scene/` | The 3D map |
+| `src/hud/` | Everything on top of the map: menus, cards, battles |
+| `src/live/` | Turns server data into what the map shows, and gestures into moves |
+| `src/console/` | The console panel, built on `ui-console` |
+| `src/engine/` | The interface to the game data, and the example data |
+| `src/state/` | Stores |
+| `public/` | Original artwork. The app uses smaller copies made by `npm run prep-derivatives` |
+
+To build the container image, run this from the directory that holds both checkouts:
 
 ```sh
-cd .. && docker build -f ui-browser/Dockerfile -t ui-browser:dev .   # context = the PARENT dir
-docker run --rm -p 8080:8080 ui-browser:dev
+docker build -f ui-browser/Dockerfile -t ui-browser .
+docker run --rm -p 8080:8080 ui-browser
 ```
 
-The parent build context is not a quirk: `sc-console` is a `file:../ui-console` dependency, so
-the sibling checkout has to be inside the context — exactly like `../server`'s Dockerfile and
-`rulesEngine/`.
+The image serves the app at <http://localhost:8080/play/>; the build argument `UI_BASE_PATH` changes
+the path.
 
-Art assets are already committed under `public/assets/`; re-run `npm run prep-assets` after
-changing which files the fixtures reference.
+## Documentation
 
-**Nothing serves `public/` directly.** It is the pristine, print-resolution archive (893 MB), and
-`npm run prep-derivatives` builds `public-derived/` from it — every image resized to what its
-surface can actually display, plus `@256w`/`@512w` card variants for `<img srcset>` — which is what
-`vite.config.ts` points `publicDir` at, in dev and in the production build alike. `predev` and
-`prebuild` run it automatically; it is gitignored, incremental, and takes about a minute cold. The
-result is a 415 MB `dist/` and a phone that fetches ~0.2 MB for a hand of eight cards instead of
-~14 MB. See [`docs/design/ui-design/18-gpu-budget.md`](docs/design/ui-design/18-gpu-budget.md) §18.5
-for where every budget number comes from.
+- [`docs/design/ui-design.md`](docs/design/ui-design.md): how the client works, chapter by chapter.
+- [`docs/ui-element-hookup-guide.md`](docs/ui-element-hookup-guide.md): how to connect a new control
+  to a game command.
+- [`deploy/`](deploy/README.md): container image, Helm chart and deployment.
 
-## Layout
+## Contributing
 
-```
-src/
-  App.tsx        composes the providers → MapViewport + HudOverlay
-  engine/        the EngineClient seam + mock fixtures ("the server", to the rest of the app)
-  state/         zustand stores: gameStore (server snapshot), uiStore (local interaction) and per-feature stores
-  scene/         everything inside the <Canvas>
-  hud/           the DOM overlay
-  console/       the real-server console panel (sc-console/core in the browser)
-  live/          wire → mock-shaped projection, live mode, gesture → command bridge
-```
-
-## Docs
-
-- [`docs/design/summarization.md`](docs/design/summarization.md) — fast-start contributor guide.
-- [`docs/design/ui-design.md`](docs/design/ui-design.md) — the as-built design doc, chaptered
-  under [`docs/design/ui-design/`](docs/design/ui-design/) (architecture, screen areas, map
-  viewport, card model, data contracts, design tokens, testing, known limitations, the console
-  panel, live map).
-- [`docs/ui-element-hookup-guide.md`](docs/ui-element-hookup-guide.md) — how to wire a new UI
-  affordance to a real server command.
-- [`deploy/README.md`](deploy/README.md) — deployment: the container image, the Helm chart
-  ([`deploy/helm/ui-browser/`](deploy/helm/ui-browser/README.md)), Argo CD, the GitHub → Gitea →
-  Harbor → Argo CD pipeline.
-
-## Releasing
-
-Merging release-please's release PR tags the release, and Gitea deploys it. Renovate keeps
-`.console-ref` current through `fix(deps)` PRs. Use conventional commit subjects (`feat:`, `fix:`,
-…), or a change never triggers a release. Which release PRs to merge across the repos, and in
-which order, is in [the cross-repo release
-guide](https://github.com/sc-boardgame/manager/blob/master/docs/releasing.md).
+Bug reports and pull requests are welcome; start with [CONTRIBUTING.md](CONTRIBUTING.md). Report
+security problems privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-[AGPL-3.0-or-later](LICENSE). Unofficial fan project, not affiliated with Blizzard
-Entertainment or Fantasy Flight Games; see [NOTICE](NOTICE).
+[AGPL-3.0-or-later](LICENSE). This is an unofficial fan project, not affiliated with Blizzard
+Entertainment or Fantasy Flight Games. Game artwork, card text and rules belong to their owners
+and are not covered by the license; see [NOTICE](NOTICE).
