@@ -292,6 +292,7 @@ export function CommandsArea() {
   const retreat = useRetreatPrompt()
   const sacrificeStep = useSacrificeStep()
   const forfeitOffer = useForfeitOffer()
+  const turn = useTurnLine()
   const battleOpen = useCombatStore((s) => s.open)
 
   const wireView = useLiveStore((s) => s.wireView)
@@ -454,6 +455,14 @@ export function CommandsArea() {
   // Has time until the round ends, so it never takes the place of something the game waits for.
   if (slot && forfeitOffer && !sacrificeStep && !asks.some((ask) => ask.buttons))
     asks.splice(0, 1, forfeitOffer)
+
+  // Whoever left the battle window for the map needs a way back that is always in view.
+  if (slot && asks.length === 0 && turn && frame?.['@kind'] === 'BattleFrame' && !battleOpen)
+    asks.push({
+      title: turn.who,
+      sub: turn.text,
+      buttons: <Button onClick={() => useCombatStore.setState({ open: true })}>Open</Button>,
+    })
 
   const stripAsk = slot ? asks[0] : undefined
   // The open Inventory has its own button for its own step, and covers the board anyway.
