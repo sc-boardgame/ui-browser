@@ -1,3 +1,4 @@
+import type { BattleResult } from '../../live/skirmishRevealLog'
 import { actingSide, arrangementComplete } from '../../state/combatModel'
 import type { CombatBattleSide, CombatBattleStep, CombatState } from './combatTypes'
 
@@ -58,6 +59,23 @@ export function battleTask(state: CombatState, side: CombatBattleSide): Task {
         : { title: 'Retreat', sub: 'Choose where on the map.' }
     default:
       return { title: 'Battle' }
+  }
+}
+
+/** How a finished battle went, in one short sentence. */
+export function battleResult(
+  result: BattleResult | null,
+  nameOf: (side: CombatBattleSide) => string,
+): string | undefined {
+  switch (result) {
+    case 'ATTACKER':
+      return `${nameOf('ATTACKER')} took the area.`
+    case 'DEFENDER':
+      return `${nameOf('DEFENDER')} held the area.`
+    case 'NOBODY':
+      return 'Nobody survived.'
+    case null:
+      return undefined
   }
 }
 

@@ -171,6 +171,28 @@ export function currentBattleTrappedCloaks(events: readonly LoggedEvent[]): Read
   return trapped.length === 0 ? NO_TRAPPED : new Set(trapped)
 }
 
+export type BattleResult = 'ATTACKER' | 'DEFENDER' | 'NOBODY'
+
+/** Who holds the area after each way a battle can end. */
+const RESULT_OF: Readonly<Record<string, BattleResult>> = {
+  ATTACKER_WINS: 'ATTACKER',
+  ATTACKER_WINS_BY_DEFENDER_ASSIST: 'ATTACKER',
+  DEFENDER_WINS_BY_SURVIVAL: 'DEFENDER',
+  BOTH_SURVIVE: 'DEFENDER',
+  MUTUAL_DESTRUCTION: 'NOBODY',
+}
+
+/** Who holds the area after the last battle in the log, or null while that is open. Needs no opening:
+ *  after a reload in the middle of a battle the log starts later than it. */
+export function currentBattleResult(events: readonly LoggedEvent[]): BattleResult | null {
+  const last = [...events]
+    .sort((a, b) => b.seq - a.seq)
+    .find(({ event }) =>
+      [BATTLE_OPEN_KIND, 'BattleOutcomeDetermined'].includes(event?.['@kind'] as string),
+    )
+  return RESULT_OF[String(last?.event.outcome)] ?? null
+}
+
 /** The React seam: the current battle's reveals, or the empty map outside live mode. */
 export function useCurrentBattleSkirmishReveals(): ReadonlyMap<number, SkirmishReveal> {
   const live = useConsoleStore((s) => isLiveMode({ activeSeat: s.activeSeat, mapLive: s.mapLive }))
@@ -182,4 +204,10 @@ export function useCurrentBattleTrappedCloaks(): ReadonlySet<string> {
   const live = useConsoleStore((s) => isLiveMode({ activeSeat: s.activeSeat, mapLive: s.mapLive }))
   const events = useConsoleStore((s) => s.eventTail)
   return useMemo(() => (live ? currentBattleTrappedCloaks(events) : NO_TRAPPED), [live, events])
+}
+
+export function useCurrentBattleResult(): BattleResult | null {
+  const live = useConsoleStore((s) => isLiveMode({ activeSeat: s.activeSeat, mapLive: s.mapLive }))
+  const events = useConsoleStore((s) => s.eventTail)
+  return useMemo(() => (live ? currentBattleResult(events) : null), [live, events])
 }

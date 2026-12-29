@@ -2,19 +2,17 @@
  * CloakWithdrawalDestinationMarkers — the map half of the Step-7 cloak-withdrawal handoff (this
  * task), built the same way `RetreatDestinationMarkers.tsx` was built for `Retreat`.
  */
-import { useState, useSyncExternalStore } from 'react'
+import { useState } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { PlanetId } from '../../engine/types'
 import { TOKEN_Y } from '../sceneConstants'
 import { AreaHighlight } from './AreaHighlight'
 import type { AreaSnap } from './areas'
 import {
-  cloakWithdrawalPickActive,
   combatAcceptsCloakWithdrawalDestination,
   submitCloakWithdrawalClick,
-  subscribeCloakWithdrawalPick,
 } from '../../live/liveGestures'
-import { useLiveLegalSeq } from '../../live/liveReact'
+import { useCloakWithdrawalPick } from '../../live/liveReact'
 
 /**
  * The decal's plane. Derived from `TOKEN_Y`, never a hand-copied literal, so a future retune of
@@ -22,19 +20,6 @@ import { useLiveLegalSeq } from '../../live/liveReact'
  * uses, so the ray reaches this disc first and H-N1's `stopPropagation` has something to stop.
  */
 export const CLOAK_WITHDRAWAL_DESTINATION_Y = TOKEN_Y + 0.06
-
-/** Is a cloak-withdrawal destination pick running? A `useSyncExternalStore` pair over
- *  `liveGestures`' module-scope flag, the same shape `useRetreatDestinationPick` uses one flow over.
- *  `useLiveLegalSeq()` is the SECOND trigger and is load-bearing: the snapshot is `armed AND legal
- *  still offers a withdrawal`, and the half that changes without a notify is the legal cache. */
-function useCloakWithdrawalDestinationPick(): boolean {
-  useLiveLegalSeq()
-  return useSyncExternalStore(
-    subscribeCloakWithdrawalPick,
-    cloakWithdrawalPickActive,
-    cloakWithdrawalPickActive,
-  )
-}
 
 /** One area's destination decal, or nothing at all — the same per-area shape
  *  `RetreatDestinationItem` uses, for the same stable-hook-instance reason. */
@@ -45,7 +30,7 @@ function CloakWithdrawalDestinationItem({
   planetId: PlanetId
   area: AreaSnap
 }) {
-  const picking = useCloakWithdrawalDestinationPick()
+  const picking = useCloakWithdrawalPick()
   const [hovered, setHovered] = useState(false)
 
   // Both halves, in this order: no pick running ⇒ never ask the bridge anything; pick running ⇒ the
