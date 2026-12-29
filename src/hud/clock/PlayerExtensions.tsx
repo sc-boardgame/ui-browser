@@ -1,8 +1,8 @@
 import { useIsLiveMode } from '../../live/liveReact'
-import { useClockStore } from '../../state/clockStore'
+import { extensionsOf, useClockStore } from '../../state/clockStore'
 import './PlayerExtensions.css'
 
-/** How many extensions of the turn timer a player has, on their card. AIs have none. */
+/** How many extensions of the turn timer a player has, on their card. */
 export function PlayerExtensions({
   playerId,
   large = false,
@@ -12,10 +12,12 @@ export function PlayerExtensions({
 }) {
   const live = useIsLiveMode()
   const turn = useClockStore((s) => s.clocks?.turn)
-  const seat = useClockStore((s) => s.clocks?.seats.find((seat) => seat.player === playerId))
-  if (!live || !turn || turn.maxExtensions === 0 || seat?.by !== 'HUMAN') return null
+  const left = useClockStore((s) =>
+    extensionsOf(s.clocks?.seats.find((seat) => seat.player === playerId)),
+  )
+  if (!live || !turn || turn.maxExtensions === 0 || left === null) return null
 
-  const count = `${seat.extensions} of ${turn.maxExtensions}`
+  const count = `${left} of ${turn.maxExtensions}`
   return (
     <div
       className={`player-extensions${large ? ' player-extensions--large' : ''}`}
@@ -30,7 +32,7 @@ export function PlayerExtensions({
       {Array.from({ length: turn.maxExtensions }, (_, i) => (
         <span
           key={i}
-          className={`player-extensions__one${i < seat.extensions ? ' player-extensions__one--left' : ''}`}
+          className={`player-extensions__one${i < left ? ' player-extensions__one--left' : ''}`}
         />
       ))}
     </div>
