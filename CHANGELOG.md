@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.4](https://github.com/sc-boardgame/ui-browser/compare/v0.29.3...v0.29.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* switch seats by itself for a player who holds several ([#85](https://github.com/sc-boardgame/ui-browser/issues/85)) ([3cb1b4c](https://github.com/sc-boardgame/ui-browser/commit/3cb1b4cd2f85e5b73f3cec57dd3e04c60e05c43a))
+
 ## [0.29.3](https://github.com/sc-boardgame/ui-browser/compare/v0.29.2...v0.29.3) (2026-12-29)
 
 
