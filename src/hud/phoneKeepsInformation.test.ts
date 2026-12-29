@@ -16,6 +16,10 @@ describe('a phone shows the same facts as a desktop', () => {
     ).toEqual([])
   })
 
+  it('keeps the first player token on the player cards', () => {
+    expect(hidden('./left/PlayerCard.css')).not.toContain('player-card__first')
+  })
+
   it('keeps all the phases', () => {
     expect(hidden('./top/TopBar.css')).not.toContain('hud-topbar__phase:')
   })

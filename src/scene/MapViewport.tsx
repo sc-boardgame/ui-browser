@@ -15,6 +15,7 @@ import { Scene } from './Scene'
 import { useTouchGestures } from './controls/useTouchGestures'
 import { useGameStore } from '../state/gameStore'
 import { useCombatStore } from '../state/combatStore'
+import { useCloakWithdrawalPick } from '../live/liveReact'
 import { useMapContextRecovery } from './mapContextRecovery'
 import type { Ground } from './lib/ground'
 
@@ -32,14 +33,16 @@ export function MapViewport() {
 
   const { canvasKey, attach } = useMapContextRecovery()
   const inBattle = useCombatStore((s) => s.open)
+  const pickingOnMap = useCloakWithdrawalPick()
 
   return (
     <Canvas
       key={canvasKey}
       dpr={[1, 2]}
       className="map-viewport"
-      // The battle view covers the map completely, so stop drawing it meanwhile.
-      frameloop={inBattle ? 'never' : 'always'}
+      // The battle view covers the map completely, so stop drawing it meanwhile. It steps aside
+      // while a cloaked unit's destination is picked here.
+      frameloop={inBattle && !pickingOnMap ? 'never' : 'always'}
       onCreated={({ gl }) => attach(gl.domElement)}
     >
       <color attach="background" args={[SPACE_BACKGROUND]} />

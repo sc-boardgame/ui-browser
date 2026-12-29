@@ -83,6 +83,15 @@
   white-space: nowrap;
 }
 
+/* The ring sets the dark token off from the plate. */
+.player-card__first {
+  flex-shrink: 0;
+  width: 2.4em;
+  height: 2.4em;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--text);
+}
+
 .player-card__marker {
   display: flex;
   align-items: center;
@@ -337,6 +346,11 @@
   .player-card:not(.player-card--large) .player-card__hero {
     width: 2.2em;
     height: 2.2em;
+  }
+
+  .player-card:not(.player-card--large) .player-card__first {
+    width: 1.8em;
+    height: 1.8em;
   }
 
   .player-card:not(.player-card--large) .player-card__name {

@@ -19,6 +19,7 @@ import type { PlayerSummary, ResourceType } from '../../engine/types'
 import {
   CONQUEST_POINT_ART,
   EVENT_CARD_BACK_ART,
+  FIRST_PLAYER_ART,
   RESOURCE_ICON_ART,
   orderTokenBackArtFromHeroArt,
   workerIconArtFromHeroArt,
@@ -269,6 +270,15 @@ export function PlayerCard({ player, variant = 'rail' }: PlayerCardProps) {
             </div>
             <div className="player-card__status">{statusLine(player, isLocal, showOrders)}</div>
           </div>
+          {player.isFirstPlayer && (
+            <img
+              className="player-card__first"
+              src={FIRST_PLAYER_ART}
+              alt="First player"
+              title="First player"
+              draggable={false}
+            />
+          )}
           {showOrders && (
             <div
               className="player-card__marker player-card__orders"

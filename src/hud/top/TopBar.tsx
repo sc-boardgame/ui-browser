@@ -206,7 +206,7 @@ export function TopBar() {
                 href={managerUrl()}
                 onClick={() => setMenuOpen(false)}
               >
-                Open Manager
+                Exit Game
               </a>
               {!replay && (
                 <button

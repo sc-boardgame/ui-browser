@@ -28,7 +28,7 @@ export function JoinFailed({ reason, message, continueHref = '/' }: JoinFailedPr
         <p className="join-failed__body">{message}</p>
         <div className="join-failed__links">
           <a className="join-failed__link" href={managerUrl()}>
-            Open Manager
+            Exit Game
           </a>
           <a className="join-failed__link join-failed__link--secondary" href={continueHref}>
             Continue to the game anyway
