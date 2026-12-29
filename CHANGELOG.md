@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.3](https://github.com/sc-boardgame/ui-browser/compare/v0.28.2...v0.28.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* say whose turn it is in battles and reactions ([#69](https://github.com/sc-boardgame/ui-browser/issues/69)) ([a53b31b](https://github.com/sc-boardgame/ui-browser/commit/a53b31b1cb5f5acc2a138cdde6865e55bf3e3106))
+
 ## [0.28.2](https://github.com/sc-boardgame/ui-browser/compare/v0.28.1...v0.28.2) (2026-12-29)
 
 

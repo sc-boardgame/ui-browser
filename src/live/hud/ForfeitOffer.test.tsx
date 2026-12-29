@@ -62,7 +62,12 @@ beforeEach(() => {
   strip = document.body.appendChild(document.createElement('div'))
   useActionSlotStore.setState({ slot: strip })
   root = createRoot(container)
-  show({ '@kind': 'ExecutionFrame', current: 'p2', revealed: null })
+  show({
+    '@kind': 'ExecutionFrame',
+    current: 'p2',
+    revealed: null,
+    pendingOrderRevealReactions: [],
+  })
 })
 
 afterEach(() => {

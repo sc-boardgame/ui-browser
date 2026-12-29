@@ -7,7 +7,7 @@ import {
   BASE_RULESET_REGROUPING,
 } from '../../engine/__fixtures__/baseRuleset.js'
 import { describe, it, expect } from 'vitest'
-import type { PlayerView } from 'sc-console/core'
+import type { BattleFrame, PlayerView } from 'sc-console/core'
 import { projectView } from './projectView'
 import { EVENT_CARD_ID_OFFSET, uiEventCardId } from './projectCatalog'
 import { sampleWireView, sampleCatalog } from './__fixtures__/sampleWireView'
@@ -1462,7 +1462,7 @@ describe('projectView — phase mapping & degradation', () => {
   })
 
   it('does not throw when a ResearchFrame (M10.2, new in this iteration) sits on the stack', () => {
-    // ResearchFrame isn't a case `frameToPhase`/`activePlayerOf` special-case — this just pins
+    // ResearchFrame isn't a case `frameToPhase` special-cases — this just pins
     // that the wire-shape addition degrades gracefully (defensive default) rather than throwing.
     const view = sampleWireView()
     view.state.flow.stack = [
@@ -1521,6 +1521,13 @@ describe('projectView — ProjectionIndex.battle (Iteration 9, doc 01 §A.9)', (
     ]
     return view
   }
+
+  it('marks the attacker as the one to move while they pair units, whoever acted last', () => {
+    const view = withBattleOnTop()
+    ;(view.state.flow.stack[0] as BattleFrame).awaiting = 'DEFENDER'
+    const active = projectView(view, catalog).view.players.filter((p) => p.isActive)
+    expect(active.map((p) => p.id)).toEqual(['raynor'])
+  })
 
   it('is absent when the top frame is not a BattleFrame — an optional field, not an empty map', () => {
     // Additive by construction: every pre-existing index assertion in this file is untouched.
