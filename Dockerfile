@@ -21,9 +21,7 @@
 # Context trimming lives in `Dockerfile.dockerignore` (BuildKit's per-Dockerfile ignore-file,
 # colocated with this file), NOT `.dockerignore` — a plain `.dockerignore` is only ever read from
 # the context ROOT (sc-boardgame/, which is not a git repository), so one committed here would be
-# silently inert. See that file's header. Kaniko does not implement the per-Dockerfile variant;
-# .gitea/workflows/build-deploy.yml therefore copies it to the context root as `.dockerignore`
-# before building.
+# silently inert. See that file's header.
 # ─────────────────────────────────────────────────────────────────────────────────────────────
 
 # ---- build stage -------------------------------------------------------------
@@ -70,7 +68,7 @@ COPY ui-browser/src     ui-browser/src
 # `docker build -f ui-browser/Dockerfile .` with no `--build-arg` still succeeds: an empty
 # `UI_VERSION` env var is treated by `resolveUiVersion` as absent and falls through to
 # `package.json`'s version, never failing the build.
-# .gitea/workflows/build-deploy.yml passes the real value computed for each CI run.
+# .github/workflows/packages.yml passes the release tag.
 ARG UI_VERSION=""
 ENV UI_VERSION=${UI_VERSION}
 

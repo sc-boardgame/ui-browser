@@ -3,12 +3,11 @@ name: release-please
 # Keeps one open "release PR" on `main` that carries the next version and its CHANGELOG entry,
 # computed from conventional-commit subjects since the last tag (`fix:` -> patch, `feat:` -> minor
 # while below 1.0, `feat!:` -> major once at 1.0). Merging that PR creates the `vX.Y.Z` tag and the
-# GitHub release, and the tag push then runs the existing pipeline unchanged: push-to-gitea.yml
-# mirrors it and the Gitea workflow under .gitea/workflows/ builds, publishes and deploys it.
+# GitHub release, and packages.yml publishes the images and the chart for that tag.
 # Commits whose subject is not conventional (including "Merge pull request ...") are ignored.
 #
 # Runs on the default GITHUB_TOKEN. What that token creates starts no other workflow, so the last
-# step starts them itself: CI on the release PR, and the mirror and packages workflows on the tag.
+# step starts them itself: CI on the release PR, and packages.yml on the tag.
 # It needs "Allow GitHub Actions to create and approve pull requests" (Settings -> Actions).
 
 on:
@@ -32,8 +31,6 @@ jobs:
       issues: write
       pull-requests: write
       actions: write
-    # Gitea Actions also executes .github/workflows/; releases are cut on GitHub only.
-    if: ${{ github.server_url == 'https://github.com' }}
     steps:
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
@@ -54,7 +51,5 @@ jobs:
             gh workflow run ci.yml --ref "$branch"
           done
           if [ -n "$TAG" ]; then
-            for workflow in push-to-gitea.yml packages.yml; do
-              gh workflow run "$workflow" --ref "$TAG"
-            done
+            gh workflow run packages.yml --ref "$TAG"
           fi

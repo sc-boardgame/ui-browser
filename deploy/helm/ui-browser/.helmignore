@@ -8,6 +8,3 @@
 *.orig
 .idea/
 .vscode/
-
-# ops-values.yaml is NOT ignored on purpose: Argo CD reads it out of the repo tree as a second
-# values file, and `helm package` including it keeps a packaged chart self-describing.

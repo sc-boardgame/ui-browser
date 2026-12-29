@@ -1,30 +1,21 @@
 # Deploying `ui-browser`
 
 Everything needed to get this SPA from a git push to a running pod: the container image, the
-Helm chart, the Argo CD wiring, and the CI/CD pipeline that connects them.
+Helm chart, and the workflow that publishes both.
 
 ```
 deploy/
   nginx/default.conf   the conf the IMAGE runs (baked in, finished — not a template)
   helm/ui-browser/     the chart
-  argocd/              the Application (no bootstrap — it deploys into the manager's namespace)
 ../Dockerfile          the image (build context = the PARENT directory)
-../.github/workflows/  GitHub -> Gitea mirror
-../.gitea/workflows/   verify -> build/push to Harbor -> bump the ops branch
+../.github/workflows/  packages.yml publishes the image and the chart for every tag
 ```
 
 ## The shape of the deployment
 
-```
-                    push                     mirror                    build
-  developer ────────────► GitHub ──────────────────► Gitea ──────────────────► Harbor
-                       (source of truth)      (.github/workflows)   (.gitea/workflows, kaniko)
-                                                     │                            │
-                                              tag → commits image.tag             │ image
-                                                to the `ops` branch               ▼
-                                                     └────────────► Argo CD ──► OpenShift
-                                                          (watches ops)      (sc-manager ns)  
-```
+A release tag starts `.github/workflows/packages.yml`, which publishes the image
+`ghcr.io/sc-boardgame/ui-browser` and the chart `oci://ghcr.io/sc-boardgame/charts/ui-browser`. Both
+carry the tag without its `v` as their version. The cluster installs the chart from there.
 
 One pod runs nginx serving static files. It does **not** proxy the game server.
 
@@ -121,14 +112,11 @@ the console's host — permanently, to solve one app's layout problem. It also r
 which on a single-node cluster is a brief outage for everything.
 
 `Strict` only arbitrates **across** namespaces. Two Routes *inside* one namespace may share a host
-with different paths freely. So this app is deployed into `sc-manager` instead
-(`deploy/argocd/application.yaml`), the cluster keeps its secure default, and the router resolves
+with different paths freely. So this app is deployed into `sc-manager` instead, the cluster keeps its secure default, and the router resolves
 the two claims by **longest path** — `/play` here, `/` to the manager.
 
-The move was cheap because `sc-boardgame` held nothing else: one Deployment, one Service, one Route
-and a pull secret. No PVC, no database, no bespoke RBAC. `sc-manager` already carries a `harbor-pull`
-secret whose robot (`robot$sc-boardgame+cluster-pull`) is project-scoped and can pull this image, so
-no new credential is needed. And co-tenancy widens nothing for this app: the chart sets
+The move was cheap because `sc-boardgame` held nothing else: one Deployment, one Service and
+one Route. No PVC, no database, no bespoke RBAC. Co-tenancy widens nothing for this app: the chart sets
 `serviceAccount.automountServiceAccountToken: false`, so the pod holds no API token at all.
 
 One consequence worth knowing, because it is load-bearing rather than incidental: the Route is
@@ -211,8 +199,7 @@ context for the same reason (`rulesEngine/`).
 
 Context trimming is `../Dockerfile.dockerignore` — BuildKit's per-Dockerfile ignore-file. A plain
 `.dockerignore` committed here would be silently inert, because Docker only reads one from the
-context root. Kaniko does not implement the per-Dockerfile variant, so the CI job copies it to
-the context root first.
+context root.
 
 Run it:
 
@@ -237,14 +224,13 @@ Notes worth knowing:
 
 ```sh
 helm lint deploy/helm/ui-browser
-helm template rel deploy/helm/ui-browser -f deploy/helm/ui-browser/ops-values.yaml
+helm template rel deploy/helm/ui-browser
 helm upgrade --install ui-browser deploy/helm/ui-browser -n sc-manager \
   --set image.tag=<tag>
 helm test ui-browser -n sc-manager
 ```
 
-Defaults target this cluster (Harbor at `registry.example.com`, Route on
-`ui-browser.apps.example.com`, `restricted-v2` SCC). Everything cluster-specific is a value, so
+Defaults target OpenShift (a Route, the `restricted-v2` SCC). Everything cluster-specific is a value, so
 `route.enabled=false ingress.enabled=true` renders on vanilla Kubernetes. `values.schema.json`
 type-checks the values whose mistakes are otherwise invisible until runtime.
 
@@ -262,104 +248,15 @@ Three defaults that are deliberate, not accidental:
   emptyDirs at `/var/cache/nginx` and `/tmp` are exactly what nginx needs to write. Turning them
   off while the root FS stays read-only is a CrashLoopBackOff, not a subtle degradation.
 
-## GitOps
+## Releasing
 
-```sh
-# No bootstrap.yaml here any more — this app deploys into `sc-manager`, whose namespace and scoped
-# RBAC (including argocd-route-host-admin) are created by the MANAGER repo's bootstrap:
-#   oc apply -f ../manager/deploy/argocd/bootstrap.yaml
-oc apply -f deploy/argocd/application.yaml   # the Application itself
-```
+Merging release-please's release PR tags the release. A change reaches the cluster when it is tagged,
+not when it is merged. To roll back, install the previous chart version.
 
-The Application tracks the **`ops` branch**, not `main`:
+The build checks out `ui-console` at the revision in `.console-ref` beside this repository.
 
-- `main` is mirrored from GitHub and never carries a machine-written commit.
-- `ops` exists only in Gitea. The deploy job merges the released tag into it and rewrites
-  `image.tag` in `deploy/helm/ui-browser/ops-values.yaml`.
-- **A change reaches the cluster when it is tagged, not when it is pushed.** That is the gate.
+## Bring-up notes
 
-To roll back, edit `image.tag` on `ops` directly (Argo CD syncs whatever is committed) or re-tag.
-
-## CI/CD
-
-| File | Runs on | Does |
-|---|---|---|
-| `.github/workflows/push-to-gitea.yml` | GitHub | mirrors every branch + tag to Gitea. One-way, no force-push; a diverged branch fails loudly. |
-| `.gitea/workflows/build-deploy.yml` | Gitea runner | `verify` (lint + tests) → `build` (kaniko → Harbor) → `deploy` (tags only: bump `ops`) |
-
-Both jobs that touch the source check out **two** repos side by side — `ui-browser/` and
-`ui-console/` — because the build genuinely needs both. `UI_CONSOLE_REF` (default `main`) selects
-which ui-console revision gets baked in; pin it to a tag for a reproducible release. The resolved
-commit is recorded as an image label (`de.copjo.sc-boardgame.ui-console-revision`) so a running
-image can always be traced back to the exact console core it contains.
-
-Image tags: branch builds get `<short-sha>`; tag builds get `<tag>-<short-sha>` (what
-`ops-values.yaml` pins) plus a human-readable `<tag>`.
-
-### Configuration checklist
-
-**GitHub** (Settings → Secrets and variables → Actions)
-
-| Kind | Name | Value |
-|---|---|---|
-| Variable | `GITEA_HOST` | `gitea.example.com` — the PUBLIC Gitea Route (`gitea/gitea`). Not `gitea.apps.example.com`, which only resolves inside the LAN and is unreachable from GitHub-hosted runners |
-| Secret | `GITEA_TOKEN` | Gitea token with `write:repository` on `gitea_admin/ui-browser` |
-
-**Gitea** (Settings → Actions → Secrets / Variables)
-
-| Kind | Name | Value |
-|---|---|---|
-| Runner env | `HARBOR_HOST` | host of the Harbor registry, from `runner.envs` in the runner config |
-| Secret | `HARBOR_USERNAME` | robot account, e.g. `robot$sc-boardgame+ci` |
-| Secret | `HARBOR_PASSWORD` | robot secret (needs push on `sc-boardgame/ui-browser` **and** `…/ui-browser-cache`) |
-| Secret | `HARBOR_CA` | PEM of the CA signing the Harbor route cert, so kaniko verifies TLS |
-| Secret | `SIBLING_REPO_TOKEN` | Gitea token that can read `gitea_admin/ui-console`. **Not** `GITEA_TOKEN` — Gitea reserves the `GITEA_` prefix and rejects such secret names with HTTP 400 |
-| Variable | `UI_CONSOLE_REPO` | optional, default `gitea_admin/ui-console` |
-| Variable | `UI_CONSOLE_REF` | optional, default `main` |
-
-**Cluster** (created out of band — never committed)
-
-| What | Where |
-|---|---|
-| `harbor-pull` docker-registry secret | namespace `sc-manager` — **already exists**, created for the manager. Its robot (`robot$sc-boardgame+cluster-pull`) is scoped to the whole `sc-boardgame` Harbor project, so it pulls this image too. Nothing to create. |
-| Argo CD repo credential for the Gitea repo | namespace `openshift-gitops`, only if the repo is private |
-
-Only the second is ever needed, and only for a private repo:
-
-```sh
-oc -n openshift-gitops create secret generic ui-browser-repo-gitea \
-  --from-literal=type=git \
-  --from-literal=url=http://gitea-http.gitea.svc:3000/gitea_admin/ui-browser.git \
-  --from-literal=username=gitea_admin \
-  --from-literal=password='<gitea token>'
-oc -n openshift-gitops label secret ui-browser-repo-gitea \
-  argocd.argoproj.io/secret-type=repository
-```
-
-(This app used to carry its own `robot$sc-boardgame+ui-browser-pull` secret in `sc-boardgame`. It
-goes away with that namespace; there is no need to recreate it.)
-
-### Bring-up notes — things that only surfaced by running it
-
-Every one of these cost a failed pipeline run on `gitea.apps.example.com`:
-
-- **Gitea reserves the `GITEA_` prefix for Actions secret names.** `PUT .../actions/secrets/GITEA_TOKEN`
-  returns HTTP 400 with no useful message. Hence `SIBLING_REPO_TOKEN`. GitHub has the same rule
-  for `GITHUB_`, which is why the GitHub side can still call its secret `GITEA_TOKEN`.
-- **The runner's egress to GitHub is unreliable.** `actions/setup-node` downloads Node from
-  GitHub releases and stalled for 20+ minutes (a 6-minute request timeout, a retry, then a hung
-  socket to a GitHub CDN address). Docker Hub pulls are healthy, so the verify job runs inside
-  `node:26-bookworm` instead. Avoid any action that fetches a release asset from GitHub.
-- **A job with `container:` gets `sh -e {0}`, not bash.** Every `set -euo pipefail` block dies
-  with "Illegal option -o pipefail" before running a line. The workflow sets
-  `defaults.run.shell: bash`.
-- **`github.server_url` inside a Gitea run is `http://gitea-http.gitea.svc:3000`** — the
-  in-cluster Service URL, not the public host. That is what makes both the mirror guard
-  (`github.server_url == 'https://github.com'`, false on Gitea, so the job self-skips) and the
-  deploy job's push remote work without extra configuration.
-- **Only one runner, single-slot.** A hung job blocks everything behind it, and this Gitea
-  version has no run-cancel API endpoint — kill the step's process in the job container, or
-  restart the runner pod.
 - **Argo CD can create this Route's host and never change it.** Moving the app to
   `game.starcraft.copjo.de` failed on the Route alone, with
   `spec.host: ... you do not have permission to set the host field of the route` — the `admin`
@@ -386,13 +283,6 @@ Every one of these cost a failed pipeline run on `gitea.apps.example.com`:
   creating with a custom host *is* permitted. And note that `oc auth can-i update
   routes/custom-host` answers `yes` either way: the CLI reads it as "update the *route named*
   custom-host". Only the `--list` form above names the subresource.
-
-### Prerequisite: mirror `ui-console` to Gitea too
-
-The build checks out `gitea_admin/ui-console` from the same Gitea instance, so that repo must
-exist there. Giving `ui-console` the same `.github/workflows/push-to-gitea.yml` (with
-`REPO_PATH: gitea_admin/ui-console`) is the least-surprising way to keep it current. Without it,
-`build` fails at the second checkout.
 
 ## Upstream dependencies — both closed
 

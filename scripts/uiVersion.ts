@@ -4,7 +4,7 @@
  * (imported with an explicit `.ts` extension: `tsconfig.node.json`'s `module: "nodenext"`
  * resolves relative specifiers the same way Node's own ESM loader does, which requires it).
  * 1. `UI_VERSION` env var — what CI/the Docker build supplies (see `Dockerfile`'s `UI_VERSION`
- *   build ARG and `.gitea/workflows/build-deploy.yml`'s `--build-arg UI_VERSION=...`).
+ *   build ARG and `.github/workflows/packages.yml`).
  * 2. `git describe --tags --always --dirty` — local dev, run from a real checkout.
  * 3. `package.json`'s `version` field — the last-resort, still-honest fallback.
  *

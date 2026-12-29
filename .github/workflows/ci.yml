@@ -62,9 +62,6 @@ jobs:
   verify:
     name: verify (lint + tests + build)
     runs-on: ubuntu-latest
-    # The self-hosted Gitea runner also executes .github/workflows/ (see push-to-gitea.yml), and
-    # this job has no business running there — .gitea/workflows/ is that side's pipeline.
-    if: ${{ github.server_url == 'https://github.com' }}
     steps:
       - name: Checkout ui-browser
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

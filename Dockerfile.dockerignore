@@ -8,10 +8,6 @@
 # checkout with no operator action. Requires BuildKit (default for `docker build` since Engine
 # 23.0 and for `docker compose build`).
 #
-# Kaniko does NOT implement the per-Dockerfile variant, so .gitea/workflows/build-deploy.yml
-# copies this file to the context root as `.dockerignore` before invoking the executor. Keep this
-# file the single source of truth; do not fork a second list into the workflow.
-#
 # Default-deny the context root, then re-include only the two trees the Dockerfile COPYs from.
 # sc-boardgame/ also holds `assets/` (~4 GB of raw game art) and sibling checkouts (server/,
 # rulesEngine/, manager/, lfs/); an exhaustive blocklist would have to name every one of them and
@@ -40,7 +36,6 @@ ui-console/docs/
 # one exception re-included below, the nginx template the runtime stage COPYs.
 ui-browser/deploy/
 !ui-browser/deploy/nginx/
-ui-browser/.gitea/
 ui-browser/.github/
 
 # Generated from `ui-browser/public` by `scripts/prep-derivatives.mjs`, which the image's own
