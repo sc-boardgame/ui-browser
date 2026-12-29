@@ -48,9 +48,11 @@ import {
   liveAcceptsSetupTransportDrop,
   liveAcceptsSetupUnitDrop,
   liveAcceptsUnitDrop,
+  cloakWithdrawalPickActive,
   currentRetreat,
   retreatAcceptsArea,
   retreatMayLoseUnits,
+  subscribeCloakWithdrawalPick,
   liveConquestPointTokenPlacement,
   liveDefendInProgress,
   liveDefendOrderPlanet,
@@ -266,6 +268,18 @@ export function useUnitDropHighlight(uiPlanetId: string, areaIndex: number): boo
 
 const isRetreatStep = (frame: Frame | undefined): boolean =>
   frame?.['@kind'] === 'BattleFrame' && frame.step === 'RESOLVE_RETREATS'
+
+/** Whether the player is picking on the map where their cloaked unit withdraws to. The battle window
+ *  stays open meanwhile, only hidden. */
+export function useCloakWithdrawalPick(): boolean {
+  // The offers can end the pick too, not only the player.
+  useLiveLegalSeq()
+  return useSyncExternalStore(
+    subscribeCloakWithdrawalPick,
+    cloakWithdrawalPickActive,
+    cloakWithdrawalPickActive,
+  )
+}
 
 /** Whether the map lights this area up as a place to retreat to. */
 export function useRetreatAreaHighlight(uiPlanetId: string, areaIndex: number): boolean {

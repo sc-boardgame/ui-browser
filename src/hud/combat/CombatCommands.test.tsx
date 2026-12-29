@@ -744,12 +744,35 @@ describe('with something picked up, the bar says where it can go', () => {
 })
 
 describe('the finished battle', () => {
+  afterEach(() => {
+    goMock()
+    useConsoleStore.setState({ eventTail: [] })
+  })
+
   it.each(['p-defender', 'p-spectator'])('%s gets one button, back to the map', (viewer) => {
     show({ step: 'RESOLVE_SKIRMISHES', viewer }, <CombatCommands concluded />)
     expect(title()).toBe('Battle over')
     expect(buttons()).toEqual(['Back to map'])
     act(() => button('Back to map')!.click())
     expect(useCombatStore.getState().open).toBe(false)
+  })
+
+  it.each([
+    ['ATTACKER_WINS', 'p-defender', 'Tassadar took the area.'],
+    ['ATTACKER_WINS_BY_DEFENDER_ASSIST', 'p-attacker', 'You took the area.'],
+    ['DEFENDER_WINS_BY_SURVIVAL', 'p-attacker', 'Arcturus held the area.'],
+    ['BOTH_SURVIVE', 'p-defender', 'You held the area.'],
+    ['BOTH_SURVIVE', 'p-spectator', 'Arcturus held the area.'],
+    ['MUTUAL_DESTRUCTION', 'p-defender', 'Nobody survived.'],
+  ])('%s, seen by %s: %s', (outcome, viewer, said) => {
+    goLive([])
+    const eventTail = [
+      { '@kind': 'OrderTokenPlacedInBattle' },
+      { '@kind': 'BattleOutcomeDetermined', outcome },
+    ].map((event, i) => ({ seq: i + 1, event })) as never
+    useConsoleStore.setState({ eventTail })
+    show({ step: 'RESOLVE_SKIRMISHES', viewer }, <CombatCommands concluded />)
+    expect(container.querySelector('.combat-commands__sub')?.textContent).toBe(said)
   })
 
   it('names the winner when the game ended with it', () => {
