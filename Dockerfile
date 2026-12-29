@@ -102,7 +102,8 @@ ENV UI_BASE_PATH=${UI_BASE_PATH}
 # NODE_OPTIONS raises the heap because Vite's asset pass is memory-hungry on a constrained CI
 # runner even at the derived size.
 ENV NODE_OPTIONS=--max-old-space-size=4096
-RUN cd ui-browser && npm run build
+# The modes are set here, not in the runtime stage: changing them there would store the art twice.
+RUN cd ui-browser && npm run build && chmod -R a+rX dist
 
 # ---- runtime stage -----------------------------------------------------------
 # `nginx-unprivileged` rather than `nginx`: it runs as a non-root user, listens on 8080 instead
@@ -154,8 +155,8 @@ COPY --from=build /workspace/ui-browser/dist /usr/share/nginx/html
 # Group 0 with group-read (and write where nginx needs it) on the paths the container touches.
 # OpenShift runs it as a random UID that is always a member of GID 0, so this is what makes an
 # arbitrary-UID start work.
-RUN chgrp -R 0 /usr/share/nginx/html /etc/nginx/conf.d /var/cache/nginx \
- && chmod -R g=u /usr/share/nginx/html /etc/nginx/conf.d /var/cache/nginx
+RUN chgrp -R 0 /etc/nginx/conf.d /var/cache/nginx \
+ && chmod -R g=u /etc/nginx/conf.d /var/cache/nginx
 
 USER 101
 
