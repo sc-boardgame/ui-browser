@@ -242,6 +242,7 @@ export function CombatBoard({ concluded = false }: { concluded?: boolean }) {
                     )}
                     {frontTakeBack(half, r.row)}
                   </div>
+                  {half.cannotHit && <span className="combat-board__sub">{half.cannotHit}</span>}
                   {half.noRoomToWithdraw && (
                     <span className="combat-board__sub">No room to withdraw</span>
                   )}

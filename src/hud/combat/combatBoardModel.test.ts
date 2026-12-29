@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cardId } from '../../engine/types'
+import type { UnitDef } from '../../engine/types'
 import type { SkirmishReveal } from '../../live/skirmishRevealLog'
 import { EMPTY_COMBAT_STATE } from '../../state/combatStore'
 import {
@@ -89,6 +90,39 @@ describe('boardRows', () => {
       viewer: { attack: 7, health: 6, standardPlaced: true, reinforcementPlaced: true },
       opponent: { attack: 5, health: 5, standardPlaced: true, reinforcementPlaced: false },
     })
+  })
+
+  // bug-reports#8: Kerrigan (Infested Terran) against The Norad II
+  it('says which side had enough attack but cannot hit the enemy in front', () => {
+    const units = {
+      marine: { type: 'FLYING', hits: ['GROUND', 'FLYING'] },
+      hydralisk: { type: 'GROUND', hits: ['GROUND'] },
+    } as unknown as Record<string, UnitDef>
+    const values = (attack: number, health: number) => ({
+      finalAttack: attack,
+      finalHealth: health,
+      reinforcement: null,
+    })
+    const row = (defenderAttack: number, attackerHealth: number) =>
+      rowsOf(battle(), {
+        unitDef: (id) => units[id],
+        reveals: new Map([
+          [
+            0,
+            {
+              attacker: values(9, attackerHealth),
+              defender: values(defenderAttack, 9),
+            } as unknown as SkirmishReveal,
+          ],
+        ]),
+      })[0]!
+    expect(row(9, 9)).toMatchObject({
+      viewer: { cannotHit: null },
+      opponent: { cannotHit: "Can't hit flying units" },
+    })
+    // Too weak anyway: that alone explains why nothing was destroyed.
+    expect(row(8, 9).opponent.cannotHit).toBeNull()
+    expect(rowsOf(battle(), { unitDef: (id) => units[id] })[0]!.opponent.cannotHit).toBeNull()
   })
 
   it('counts the last skirmish as done when the battle is over', () => {
