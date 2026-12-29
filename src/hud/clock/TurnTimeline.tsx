@@ -7,6 +7,7 @@ import { useState, type CSSProperties } from 'react'
 import { useConsoleStore } from '../../console/consoleStore'
 import { useIsLiveMode } from '../../live/liveReact'
 import {
+  extensionsOf,
   isLow,
   runningSeat,
   shortTime,
@@ -44,7 +45,7 @@ export function TurnTimeline() {
 
   const mine = seats.includes(seat.player)
   const low = left !== null && isLow(left, seat.limitMs)
-  const extensions = seat.by === 'HUMAN' ? seat.extensions : 0
+  const extensions = extensionsOf(seat) ?? 0
   const who = mine ? 'Your turn' : name
   const label = seat.random
     ? `${who}: out of time, random moves`
