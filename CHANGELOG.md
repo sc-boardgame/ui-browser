@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.4](https://github.com/sc-boardgame/ui-browser/compare/v0.28.3...v0.28.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* draw the map while a cloaked unit withdraws, and say who won a battle ([#72](https://github.com/sc-boardgame/ui-browser/issues/72)) ([bfc12c5](https://github.com/sc-boardgame/ui-browser/commit/bfc12c5a57c6ec684119d0a9d5b114ee8b073e5a))
+
 ## [0.28.3](https://github.com/sc-boardgame/ui-browser/compare/v0.28.2...v0.28.3) (2026-12-29)
 
 
