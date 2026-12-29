@@ -43,6 +43,12 @@ describe('special rules', () => {
     expect(conquestGoal(wire, 'raynor')).toBe(25)
   })
 
+  it('says that AIs choose their factions last, in a scenario too', () => {
+    const titles = (variants: string[]) => specialRules(view(variants), NAMES).map((r) => r.title)
+    expect(titles(['AI_FACTIONS_LAST', 'UNDO'])).toEqual(['AIs choose last', 'Undo'])
+    expect(titles(['TRUMP_CARD', 'AI_FACTIONS_LAST'])).toContain('AIs choose last')
+  })
+
   it('nobody plays for points in Galactic Conquest and Survival', () => {
     expect(playsForPoints(view(['GALACTIC_CONQUEST']), 'raynor')).toBe(false)
     expect(playsForPoints(view(['SURVIVAL']), 'raynor')).toBe(false)
