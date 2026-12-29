@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.29.3](https://github.com/sc-boardgame/ui-browser/compare/v0.29.2...v0.29.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* say what each Execute choice does ([#83](https://github.com/sc-boardgame/ui-browser/issues/83)) ([7b4b1f6](https://github.com/sc-boardgame/ui-browser/commit/7b4b1f6757777be0d388b3ce5b30d25ab9745697))
+* show the real Star order token and flip it when revealed ([#82](https://github.com/sc-boardgame/ui-browser/issues/82)) ([7e304e8](https://github.com/sc-boardgame/ui-browser/commit/7e304e80e349022a4f22f1929d1c53cf8d170af6))
+
 ## [0.29.2](https://github.com/sc-boardgame/ui-browser/compare/v0.29.1...v0.29.2) (2026-12-29)
 
 
