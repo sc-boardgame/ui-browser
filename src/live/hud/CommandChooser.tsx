@@ -60,13 +60,6 @@ const ROW_LABEL: Readonly<Record<string, string>> = {
   TakeEventCardOption: 'Take an event card',
 }
 
-/** A Star order is executed as another type, so its rows have to say which. */
-function executeAsLabel(cmd: Command): string | undefined {
-  if (cmd['@type'] !== 'ExecuteOrder') return undefined
-  const as = ORDERS.find((o) => o.type === cmd.starEffectiveType)?.name
-  return as && `Execute as ${cmd.starTreatAsSpecial ? 'special ' : ''}${as}`
-}
-
 const isPlaceOrder = (cmd: Command): cmd is PlaceOrder => cmd['@type'] === 'PlaceOrder'
 
 const ORDERS: { type: PlaceOrder['type']; name: string; token: OrderTokenKind }[] = [
@@ -259,9 +252,7 @@ export function CommandChooser() {
               className="live-chooser__row"
               onActivate={() => submitChosen(cmd)}
             >
-              {executeAsLabel(cmd) ??
-                ROW_LABEL[cmd['@type']] ??
-                namePlayers(tidyConsoleLine(labelCommand(cmd, labelCtx)))}
+              {ROW_LABEL[cmd['@type']] ?? namePlayers(tidyConsoleLine(labelCommand(cmd, labelCtx)))}
             </ChooserRow>
           ))}
           {request.extraRows?.map((row, i) => (
