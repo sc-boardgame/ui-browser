@@ -9,7 +9,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { labelCommand } from 'sc-console/core'
-import type { Command, PlaceOrder, PlayerView as WirePlayerView } from 'sc-console/core'
+import type {
+  Command,
+  ExecuteOrder,
+  PlaceOrder,
+  PlayerView as WirePlayerView,
+} from 'sc-console/core'
 import { useGameStore } from '../../state/gameStore'
 import { orderTokenFaceStyle, type OrderTokenKind } from '../../state/orderTokenArt'
 import { useChooserStore, type ChooserRequest } from './chooserStore'
@@ -55,11 +60,12 @@ function ChooserRow({
 }
 
 const ROW_LABEL: Readonly<Record<string, string>> = {
-  ExecuteOrder: 'Execute',
   ExecuteOrderRemovingToken: 'Execute, lose the token for good',
   TakeEventCardOption: 'Take an event card',
 }
 
+const isExecuteOrder = (cmd: Command): cmd is ExecuteOrder => cmd['@type'] === 'ExecuteOrder'
+const isStarExecution = (cmd: Command) => isExecuteOrder(cmd) && cmd.order.type === 'STAR'
 const isPlaceOrder = (cmd: Command): cmd is PlaceOrder => cmd['@type'] === 'PlaceOrder'
 
 const ORDERS: { type: PlaceOrder['type']; name: string; token: OrderTokenKind }[] = [
@@ -68,6 +74,26 @@ const ORDERS: { type: PlaceOrder['type']; name: string; token: OrderTokenKind }[
   { type: 'RESEARCH', name: 'Research', token: 'research' },
   { type: 'STAR', name: 'Star', token: 'star' },
 ]
+
+/** What a revealed order would be carried out as. A Star order, or any order under Deathblow, offers
+ *  several of these at once, so each row has to name its own. */
+function ExecuteRow({ cmd }: { cmd: ExecuteOrder }) {
+  const heroArt = useGameStore((s) => s.players.find((p) => p.id === s.localPlayerId)?.heroArt)
+  const type = cmd.starEffectiveType ?? cmd.order.type
+  const special = cmd.order.special || cmd.starTreatAsSpecial
+  const { name, token } = ORDERS.find((o) => o.type === type)!
+  return (
+    <>
+      {token && (
+        <span
+          className="order-menu__special-token"
+          style={orderTokenFaceStyle(heroArt, token, special)}
+        />
+      )}
+      {`Execute ${cmd.starEffectiveType ? 'as ' : ''}${special ? 'special ' : ''}${name}`}
+    </>
+  )
+}
 
 function OrderToken({
   name,
@@ -245,14 +271,21 @@ export function CommandChooser() {
       {isOrderMenu ? (
         <OrderMenu orders={orders} request={request} />
       ) : (
-        <div className="live-chooser__list">
+        <div
+          className={`live-chooser__list${request.candidates.some(isStarExecution) ? ' live-chooser__list--star' : ''}`}
+        >
           {request.candidates.map((cmd, i) => (
             <ChooserRow
               key={`cmd-${i}`}
-              className="live-chooser__row"
+              className={`live-chooser__row${isExecuteOrder(cmd) ? ' live-chooser__row--order' : ''}`}
               onActivate={() => submitChosen(cmd)}
             >
-              {ROW_LABEL[cmd['@type']] ?? namePlayers(tidyConsoleLine(labelCommand(cmd, labelCtx)))}
+              {isExecuteOrder(cmd) ? (
+                <ExecuteRow cmd={cmd} />
+              ) : (
+                (ROW_LABEL[cmd['@type']] ??
+                namePlayers(tidyConsoleLine(labelCommand(cmd, labelCtx))))
+              )}
             </ChooserRow>
           ))}
           {request.extraRows?.map((row, i) => (
