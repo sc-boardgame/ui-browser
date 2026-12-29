@@ -275,6 +275,7 @@ export const EXCLUDED_COMMAND_TYPES: Readonly<Record<string, string>> = {
   ChooseForcedDestroyTarget: 'BattleFrame — combat UI planned separately (Step 7, forced destroy)',
   UseRecharge: 'BattleFrame — combat UI planned separately (Step 7, Recharge)',
   DeclineRecharge: 'BattleFrame — combat UI planned separately (Step 7, Recharge)',
+  DestroyExcessUnits: 'BattleFrame — answered in the battle window (Step 9, excess units)',
   UseInfestCommandCenterSwap:
     'BattleFrame — combat UI planned separately (Step 9, Infest Command Center)',
   DeclineInfestCommandCenterSwap:

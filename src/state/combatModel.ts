@@ -195,7 +195,9 @@ export function actingBattleSide(s: CombatState): CombatBattleSide | null {
       // obligation exists (BattleDecider.java:513-515 auto-concludes an empty one).
       const pending = s.pending
       if (pending?.['@kind'] === 'InstallationSwapOffer') return pending.holder
-      return pending?.['@kind'] === 'Retreat' ? pending.side : null
+      return pending?.['@kind'] === 'Retreat' || pending?.['@kind'] === 'ExcessUnitLoss'
+        ? pending.side
+        : null
     }
   }
 }

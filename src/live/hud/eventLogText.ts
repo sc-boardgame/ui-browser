@@ -118,6 +118,12 @@ export function eventLogText(
     const loser = event.abilityOwner === 'ATTACKER' ? 'defender' : 'attacker'
     return { player, text: `The ${loser} must choose a unit to lose` }
   }
+  if (type === 'ExcessUnitLossPending') {
+    const side = event.side === 'ATTACKER' ? 'attacker' : 'defender'
+    const count = numberIn(event.requiredCount) ?? 1
+    const lost = count === 1 ? 'a unit' : `${count} units`
+    return { player, text: `Too many units in the area: the ${side} must choose ${lost} to lose` }
+  }
   if (type === 'GuardTokenDiscardedForHealthBonus') {
     const bonus = numberIn((event.bonus as { healthBonus?: unknown } | null)?.healthBonus)
     return {

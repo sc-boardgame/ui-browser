@@ -3096,7 +3096,7 @@ describe('the battle-command allowlists (S.2) — the drift alarm', () => {
   )
 
   it('finds the battle exclusions to compare against (the derivation itself is not vacuous)', () => {
-    expect(BATTLE_TYPES.size).toBe(35)
+    expect(BATTLE_TYPES.size).toBe(36)
   })
 
   it('driven ∪ console-only EQUALS commandsArea.ts’s battle exclusions — no gaps, no strays', () => {

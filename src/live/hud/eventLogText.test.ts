@@ -63,6 +63,15 @@ describe('eventLogText', () => {
     ).toBe('The attacker must choose a unit to lose')
   })
 
+  it('says why the attacker loses a unit after a Retreat card', () => {
+    expect(text({ '@kind': 'ExcessUnitLossPending', side: 'ATTACKER', requiredCount: 1 })).toBe(
+      'Too many units in the area: the attacker must choose a unit to lose',
+    )
+    expect(text({ '@kind': 'ExcessUnitLossPending', side: 'ATTACKER', requiredCount: 2 })).toBe(
+      'Too many units in the area: the attacker must choose 2 units to lose',
+    )
+  })
+
   it('leaves out bookkeeping the screen already shows', () => {
     expect(text({ '@kind': 'BattleStepAdvanced' })).toBeUndefined()
   })

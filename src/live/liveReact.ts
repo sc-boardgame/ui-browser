@@ -1076,8 +1076,9 @@ export function useCombatLifecycle(): boolean {
         !shown.open &&
         shown.step === 'RESOLVE_RETREATS' &&
         projection.state.step === 'RESOLVE_RETREATS' &&
-        // This one is answered in the battle window.
-        projection.state.pending?.['@kind'] !== 'InstallationSwapOffer'
+        // These are answered in the battle window.
+        projection.state.pending?.['@kind'] !== 'InstallationSwapOffer' &&
+        projection.state.pending?.['@kind'] !== 'ExcessUnitLoss'
       if (onTheMap) useCombatStore.setState({ ...projection.state, open: false })
       else shown.openCombat({ ...projection.state, open: true })
       return

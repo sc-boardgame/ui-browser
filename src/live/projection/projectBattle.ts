@@ -426,6 +426,8 @@ function projectPending(pending: WirePendingBattleDecision | null): CombatPendin
   switch (pending['@kind']) {
     case 'Retreat':
       return { '@kind': 'Retreat', side: pending.side, requiredCount: pending.requiredCount }
+    case 'ExcessUnitLoss':
+      return { '@kind': 'ExcessUnitLoss', side: pending.side, requiredCount: pending.requiredCount }
     case 'StartOfBattleForcedDestroy':
       return { '@kind': 'StartOfBattleForcedDestroy', abilityOwner: pending.abilityOwner }
     case 'InstallationSwapOffer':

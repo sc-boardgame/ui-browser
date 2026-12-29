@@ -169,6 +169,7 @@ export interface CombatEffect {
 export type CombatPendingDecision =
   | CombatPendingSkirmishResolution
   | CombatPendingRetreat
+  | CombatPendingExcessLoss
   | CombatPendingForcedDestroy
   | CombatPendingInstallationSwap
 
@@ -224,6 +225,13 @@ export interface CombatPendingSkirmishResolution {
  */
 export interface CombatPendingRetreat {
   '@kind': 'Retreat'
+  side: CombatBattleSide
+  requiredCount: number
+}
+
+/** `RuleId.BTL_BG_260` (Step 9): `side` picks which of their units over the area's limit are lost. */
+export interface CombatPendingExcessLoss {
+  '@kind': 'ExcessUnitLoss'
   side: CombatBattleSide
   requiredCount: number
 }
