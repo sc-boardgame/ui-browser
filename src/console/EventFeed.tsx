@@ -10,6 +10,7 @@ import { formatEvent } from 'sc-console/core'
 import { useConsole } from './useConsole'
 import { useConsoleStore } from './consoleStore'
 import { padSeq } from './browserAnsi'
+import { useNamePlayers } from '../state/playerNames'
 import './EventFeed.css'
 
 /** How close to the bottom (px) still counts as "stuck to the bottom" after a manual scroll. */
@@ -19,6 +20,7 @@ export function EventFeed() {
   const { session } = useConsole()
   const eventTail = useConsoleStore((s) => s.eventTail)
   const activeSeat = useConsoleStore((s) => s.activeSeat)
+  const namePlayers = useNamePlayers()
   const containerRef = useRef<HTMLDivElement | null>(null)
   const stickToBottomRef = useRef(true)
 
@@ -54,7 +56,7 @@ export function EventFeed() {
             <div className="console-events__line" key={seq}>
               <span className="console-events__seq">{padSeq(seq)}</span>
               <span className="console-events__text">
-                {formatEvent(event, { viewer: seat ?? null, catalog })}
+                {namePlayers(formatEvent(event, { viewer: seat ?? null, catalog }))}
               </span>
             </div>
           ))

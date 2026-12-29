@@ -40,6 +40,7 @@ import type {
 import { applyResolutionStep, finishResolutions, nextEditorStep } from './resolutionSteps'
 import type { ResolvableEventCommand } from './resolutionSteps'
 import type { EditorProps } from './editorTypes'
+import { useNamePlayers } from '../state/playerNames'
 
 /**
  * A single-select `<select>` over a capped option list, always with a "— enter manually —"
@@ -57,6 +58,7 @@ function PickList<T>({
   selected: number | null
   onSelect: (index: number | null) => void
 }) {
+  const namePlayers = useNamePlayers()
   return (
     <select
       aria-label={ariaLabel}
@@ -65,7 +67,7 @@ function PickList<T>({
     >
       {items.map((it, i) => (
         <option key={i} value={i}>
-          {it.label}
+          {namePlayers(it.label)}
         </option>
       ))}
       <option value="custom">— enter manually —</option>
@@ -459,6 +461,7 @@ function RelocateTransportsForm({
       (m) => [transportKey(m.transport), m.route] as const,
     ),
   )
+  const namePlayers = useNamePlayers()
   const [choice, setChoice] = useState<Map<string, number | 'stay'>>(() => {
     const init = new Map<string, number | 'stay'>()
     for (const t of model.transports.items)
@@ -485,7 +488,7 @@ function RelocateTransportsForm({
         const key = transportKey(t.id)
         return (
           <div className="dm-editor-row" key={key}>
-            <span className="dm-optline">{t.label}</span>
+            <span className="dm-optline">{namePlayers(t.label)}</span>
             <select
               value={String(choice.get(key) ?? 'stay')}
               onChange={(e) =>
@@ -795,6 +798,7 @@ function InlinePaymentStep({
   free: boolean
   onDone: (payment: PaymentWire) => void
 }) {
+  const namePlayers = useNamePlayers()
   const [state, setState] = useState<PaymentState>(() => {
     const options = view ? buildPaymentOptions(view, player, catalog) : []
     return createPaymentState(canonical, options)
@@ -826,7 +830,7 @@ function InlinePaymentStep({
             <button className="dm-step" title="+1" onClick={() => mutate((s) => inc(s, o.key))}>
               +
             </button>
-            <span className="dm-optline">{optionLine(o, paying)}</span>
+            <span className="dm-optline">{namePlayers(optionLine(o, paying))}</span>
           </div>
         )
       })}

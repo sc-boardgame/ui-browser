@@ -6,6 +6,7 @@
  * out so it's unit-testable independent of React rendering.
  */
 import {
+  alignColumns,
   buildBattle,
   buildBoard,
   buildEventCards,
@@ -57,4 +58,16 @@ export function buildScreenLines(
     default:
       return []
   }
+}
+
+const COLUMN_GAP = / {2,}/
+/** A line of the battle screen's skirmish table: its header, or a numbered row. */
+const isTableLine = (line: string) => /^(#|\d+) {2,}/.test(line)
+
+/** A screen's lines with names for seats. Names differ in length, so the table is aligned again. */
+export function nameScreenLines(lines: string[], namePlayers: (text: string) => string): string[] {
+  const table = alignColumns(
+    lines.filter(isTableLine).map((line) => line.split(COLUMN_GAP).map(namePlayers)),
+  )
+  return lines.map((line) => (isTableLine(line) ? table.shift()! : namePlayers(line)))
 }
