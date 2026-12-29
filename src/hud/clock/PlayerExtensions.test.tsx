@@ -62,6 +62,12 @@ it.each(['rail', 'local', 'large'] as const)(
   },
 )
 
+it('the card of an AI shows them too', () => {
+  arrive('AI', 3)
+  render('rail')
+  expect(shown()).toBe('Extensions: 3 of 5')
+})
+
 it('the large card says it in words', () => {
   arrive('HUMAN', 3)
   render('large')
@@ -71,8 +77,8 @@ it('the large card says it in words', () => {
 it('shows nothing where there are no extensions to have', () => {
   render('rail')
   expect(shown(), 'a game without a turn timer').toBeUndefined()
-  arrive('AI', 0)
-  expect(shown(), 'an AI').toBeUndefined()
+  arrive('AI_COMING', 0)
+  expect(shown(), 'a seat nobody plays yet').toBeUndefined()
   arrive('HUMAN', 0, 0)
   expect(shown(), 'a turn timer without extensions').toBeUndefined()
   arrive('HUMAN', 3)

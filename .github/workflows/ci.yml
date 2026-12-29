@@ -166,3 +166,21 @@ jobs:
         # `tsc -b && vite build`. This is the step that proves the bundle the image ships still
         # comes out, which lint and the node-environment tests do not.
         run: npm --prefix ui-browser run build
+
+  # GitHub ignores a workflow_dispatch run when it looks for a required check, and release-please
+  # starts CI that way. So that run also reports its result as a commit status of the same name.
+  report:
+    runs-on: ubuntu-latest
+    needs: verify
+    if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+    permissions:
+      statuses: write
+    steps:
+      - name: Report verify to the release pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ needs.verify.result == 'success' && 'success' || 'failure' }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state="$STATE" -f context="verify (lint + tests + build)" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

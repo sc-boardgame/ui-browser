@@ -51,6 +51,10 @@ export function runningSeat(clocks: Clocks | null, own: readonly string[]): Seat
   return running.find((s) => own.includes(s.player)) ?? running[0] ?? null
 }
 
+/** The extensions a seat has left, or null while nobody plays it who could use them. */
+export const extensionsOf = (seat: SeatClock | undefined): number | null =>
+  seat?.by === 'HUMAN' || seat?.by === 'AI' ? seat.extensions : null
+
 /** From here on the time counts as running out. */
 export const isLow = (leftMs: number, limitMs: number): boolean =>
   leftMs <= Math.min(30_000, limitMs / 3)

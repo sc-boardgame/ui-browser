@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.29.0](https://github.com/sc-boardgame/ui-browser/compare/v0.28.4...v0.29.0) (2026-12-29)
+
+
+### Features
+
+* show the turn timer extensions of AIs ([#63](https://github.com/sc-boardgame/ui-browser/issues/63)) ([12ff156](https://github.com/sc-boardgame/ui-browser/commit/12ff156b21b93faeb1c91dd958ed8c7f630c2175))
+
+
+### Bug Fixes
+
+* say when a unit can't hit the enemy it is fighting ([#74](https://github.com/sc-boardgame/ui-browser/issues/74)) ([02f92ec](https://github.com/sc-boardgame/ui-browser/commit/02f92ecbc3dbc00e416c7763de7b13fdcdac704f))
+* show player names instead of "player1" in the console ([#71](https://github.com/sc-boardgame/ui-browser/issues/71)) ([40eba17](https://github.com/sc-boardgame/ui-browser/commit/40eba17477bc5e719135281e14cf00db4c075651))
+
 ## [0.28.4](https://github.com/sc-boardgame/ui-browser/compare/v0.28.3...v0.28.4) (2026-12-29)
 
 

@@ -35,6 +35,7 @@ import type {
   Stage,
   UnitDef,
   UnitDefId,
+  UnitType,
 } from '../../engine/types'
 import { engineToUiPlanetId } from './planetIdMap'
 import { combatCardArt, isCombatCardLeader } from './cardArtManifest'
@@ -539,7 +540,10 @@ export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalo
     // Archon's cost and support value, the Scourge's Sacrifice). The index applies that overlay;
     // the raw array cannot.
     const def = catalog.unit(u.id) ?? u
-    units[id] = { id, name: def.printedName, assist: def.assist }
+    const hits: UnitType[] = []
+    if (def.canTargetGround) hits.push('GROUND')
+    if (def.canTargetFlying) hits.push('FLYING')
+    units[id] = { id, name: def.printedName, assist: def.assist, type: def.type, hits }
   }
 
   const artByCardId = combatCardArtById(catalog)

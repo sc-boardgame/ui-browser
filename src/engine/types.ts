@@ -38,7 +38,12 @@ export interface UnitDef {
   id: UnitDefId
   name: string // e.g. 'Marine'
   assist?: boolean
+  type?: UnitType
+  /** The kinds of unit it can attack (`GVF-BG-020`). */
+  hits?: readonly UnitType[]
 }
+
+export type UnitType = 'GROUND' | 'FLYING'
 
 export interface CardDef {
   id: CardId

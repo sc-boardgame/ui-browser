@@ -356,6 +356,8 @@ export function battleEffects(
     attack: 0,
     health: GUARD_TOKEN_HEALTH,
     label: statLabel(0, GUARD_TOKEN_HEALTH),
+    // `DEF-BW-060`
+    note: 'not added to another health bonus, the higher one counts',
   }
   if (frame.guardTokenHealthBonus.includes(side)) {
     add(guard, { source: 'Guard token', guardToken: true })
