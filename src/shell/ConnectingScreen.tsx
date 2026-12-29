@@ -11,14 +11,14 @@ export function ConnectingScreen({ gate }: { gate: ConnectGate }) {
     onClick: actions.leaveConnectGate,
     secondary: true,
   }
-  const openManager = {
-    label: 'Open Manager',
+  const exitGame = {
+    label: 'Exit Game',
     onClick: () => window.location.assign(managerUrl()),
   }
 
   if (gate === 'refused') {
     return (
-      <ShellNotice title="This seat is no longer valid" actions={[openManager, sample]}>
+      <ShellNotice title="This seat is no longer valid" actions={[exitGame, sample]}>
         The server did not accept your saved seat. Open the game again from the game list to get a
         new link.
       </ShellNotice>
@@ -30,7 +30,7 @@ export function ConnectingScreen({ gate }: { gate: ConnectGate }) {
         title="Can't reach the game server"
         actions={[
           { label: 'Try again now', onClick: actions.retryConnect },
-          { ...openManager, secondary: true },
+          { ...exitGame, secondary: true },
           sample,
         ]}
       >

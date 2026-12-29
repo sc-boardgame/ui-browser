@@ -193,7 +193,7 @@ describe('<TopBar> — the menu items', () => {
   it('is a role="menu" popover of role="menuitem" buttons, in order', () => {
     openMenu()
     const items = menuItems()
-    expect(items.map((i) => i.textContent)).toEqual(['Open Manager', 'Open Console', 'Settings ›'])
+    expect(items.map((i) => i.textContent)).toEqual(['Exit Game', 'Open Console', 'Settings ›'])
   })
 
   it('carries no Debug section any more — no heading, no note, no combat-view item', () => {
@@ -257,7 +257,7 @@ describe('<TopBar> — the menu hides behind a full-screen console', () => {
   })
 })
 
-describe('<TopBar> — "Open Manager"', () => {
+describe('<TopBar> — "Exit Game"', () => {
   const managerLink = () => menuItems()[0] as HTMLAnchorElement
 
   it('leads to the manager in the same tab', () => {
@@ -338,6 +338,6 @@ describe('in a replay', () => {
     act(() => useReplayMode.setState({ on: true }))
     act(() => menuButton().click())
     const items = [...document.querySelectorAll('.hud-topbar__menu-popover-item')]
-    expect(items.map((i) => i.textContent)).toEqual(['Open Manager', 'Settings ›'])
+    expect(items.map((i) => i.textContent)).toEqual(['Exit Game', 'Settings ›'])
   })
 })

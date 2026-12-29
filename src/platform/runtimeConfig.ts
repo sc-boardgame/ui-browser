@@ -14,7 +14,7 @@ export const RUNTIME_CONFIG_GLOBAL = '__SC_UI_CONFIG__'
 export const DEFAULT_MANAGER_URL = 'https://starcraft.copjo.de'
 
 export interface RuntimeConfig {
-  /** Where "Open Manager" sends the player. */
+  /** Where "Exit Game" sends the player. */
   managerUrl: string
 }
 
@@ -38,7 +38,7 @@ function rawConfig(): Record<string, unknown> | null {
 }
 
 /**
- * Where the "Open Manager" menu item sends the player. Never throws, never returns an empty
+ * Where the "Exit Game" menu item sends the player. Never throws, never returns an empty
  * string, and never returns a non-`http(s)` scheme.
  */
 export function managerUrl(): string {
