@@ -134,6 +134,12 @@ export async function switchSeat(
   }
 }
 
+/** Whoever holds several seats gets each one when it has to move, unless they turned that off. */
+export function followTurns(session: GameSession, store?: KeyValueStore): void {
+  session.hotseatEnabled = session.seatPlayers.length > 1 && loadConnection(store).hotseat !== false
+  useConsoleStore.getState().syncSeatMeta(session)
+}
+
 /** Toggle hotseat auto-switching (synchronous — no transport call) and persist it. */
 export function setHotseat(session: GameSession, on: boolean, store?: KeyValueStore): void {
   session.hotseatEnabled = on
@@ -210,7 +216,8 @@ export async function restoreConnection(
     await switchSeat(session, conn.activeSeat, store)
   }
 
-  if (conn.hotseat) setHotseat(session, true, store)
+  // Last, so that it starts from the seat restored above.
+  followTurns(session, store)
 
   if (session.activeSeat !== null) return 'connected'
   return survivingSeats.length > 0 ? 'unreachable' : 'refused'

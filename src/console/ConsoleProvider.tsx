@@ -133,7 +133,10 @@ export function ConsoleProvider({ children, client, streamFactory }: ConsoleProv
         // The `SeatOutcome` is dropped here on purpose: it exists for `restoreConnection`'s
         // "did the SERVER refuse this, or was it just unreachable?" decision, and the UI already
         // learns about either failure through the notices strip.
-        addSeat: async (token: string) => void (await actions.addSeat(sessionRef.current!, token)),
+        addSeat: async (token: string) => {
+          const session = sessionRef.current!
+          if ((await actions.addSeat(session, token)) === 'added') actions.followTurns(session)
+        },
         switchSeat: (player: string) => actions.switchSeat(sessionRef.current!, player),
         setHotseat: (on: boolean) => actions.setHotseat(sessionRef.current!, on),
         resync: () => actions.resync(sessionRef.current!),

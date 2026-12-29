@@ -2,6 +2,7 @@ import { topFrame } from 'sc-console/core'
 import { useGameStore } from '../state/gameStore'
 import { useLiveStore } from './liveStore'
 import { getLiveSession } from './sessionRegistry'
+import { useSeveralSeats } from './seats'
 import { turnLine, type TurnLine } from './turnLine'
 
 const isTouch = () =>
@@ -13,12 +14,14 @@ export function useTurnLine(): TurnLine | null {
   const phase = useGameStore((s) => s.phase)
   const players = useGameStore((s) => s.players)
   const localPlayerId = useGameStore((s) => s.localPlayerId)
+  const severalSeats = useSeveralSeats()
   const wireView = useLiveStore((s) => s.wireView)
   const catalog = getLiveSession()?.catalog
   return turnLine({
     phase,
     players,
     localPlayerId,
+    severalSeats,
     frame: wireView ? (topFrame(wireView) ?? null) : null,
     planetName: (id) => catalog?.planetName(id) ?? id,
     touch: isTouch(),

@@ -10,6 +10,7 @@ import type { Catalog, Faction, ScenarioSummary } from '../../engine/types'
 import type { FactionCardModel } from './factionPickerModel'
 import { defaultFocusedFaction, factionPrompt, factionStatusLine } from './factionPickerFlow'
 import { leadershipPreviewCardWidthPx } from './leadershipCardSizes'
+import { useNamePlayers } from '../../state/playerNames'
 import { useViewportSize } from '../common/useViewportSize'
 import { FactionRoster } from './FactionRoster'
 import { FactionDetail } from './FactionDetail'
@@ -56,6 +57,7 @@ export function FactionSelect({
     setSubmitting(null)
   }, [models])
 
+  const namePlayers = useNamePlayers()
   const viewport = useViewportSize()
   const previewCardWidth = leadershipPreviewCardWidthPx(viewport.width, viewport.height)
   const busy = detail !== null && submitting === detail.faction
@@ -97,7 +99,11 @@ export function FactionSelect({
         )}
       </div>
       {detail && prompt && (
-        <PickerBar title={prompt.title} detail={prompt.detail} active={canChoose || busy}>
+        <PickerBar
+          title={namePlayers(prompt.title)}
+          detail={prompt.detail}
+          active={canChoose || busy}
+        >
           <button
             type="button"
             className="faction-picker__action"

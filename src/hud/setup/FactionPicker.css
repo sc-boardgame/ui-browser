@@ -48,6 +48,11 @@
   color: var(--text-muted);
 }
 
+.faction-picker__seat {
+  margin-right: 0.3em;
+  color: var(--text-muted);
+}
+
 .faction-picker__title {
   margin: 0;
   font: 600 calc(30px * var(--ui-font-scale)) / 1.15 var(--font-display);

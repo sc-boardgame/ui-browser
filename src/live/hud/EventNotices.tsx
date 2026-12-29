@@ -60,16 +60,20 @@ export function EventNotices() {
 
   // The watermark, and the tail length it was taken at. A ref, not state: it must not re-render
   // anything, and it is read and written inside the effect that owns it.
-  const seenRef = useRef<{ seq: number; tailLength: number } | null>(null)
+  const seenRef = useRef<{ seq: number; tailLength: number; seat: string | null } | null>(null)
 
   useEffect(() => {
     const push = useEventNoticeStore.getState().push
     const clear = useEventNoticeStore.getState().clear
-    const highestSeq = eventTail.at(-1)?.seq ?? 0
+    const reset = {
+      seq: eventTail.at(-1)?.seq ?? 0,
+      tailLength: eventTail.length,
+      seat: activeSeat,
+    }
 
     // First run: adopt whatever is already there without announcing it.
     if (seenRef.current === null) {
-      seenRef.current = { seq: highestSeq, tailLength: eventTail.length }
+      seenRef.current = reset
       return
     }
 
@@ -77,9 +81,18 @@ export function EventNotices() {
     // only while appending, so length is non-decreasing between resets). Start over, and drop any
     // notice still on screen from the game that just ended.
     if (eventTail.length < seenRef.current.tailLength) {
-      seenRef.current = { seq: highestSeq, tailLength: eventTail.length }
+      seenRef.current = reset
       clear()
       return
+    }
+
+    // The notices on screen say "you" to the seat that was left. The new seat gets them again in
+    // its own words, once its copies of these events arrive.
+    if (seenRef.current.seat !== activeSeat) {
+      const oldest = useEventNoticeStore.getState().notices.at(-1)?.seq
+      if (oldest !== undefined) seenRef.current.seq = oldest - 1
+      seenRef.current.seat = activeSeat
+      clear()
     }
 
     // ⚠ The session comes from `live/sessionRegistry`, NOT from `useConsole`. `live/**` may
@@ -87,6 +100,7 @@ export function EventNotices() {
     // `importBoundary.test.ts` enforces, and which this file failed on its first draft.
     const catalog = getLiveSession()?.catalog
     const lastSeen = seenRef.current.seq
+    let newest = lastSeen
     // In arrival order, so the newest ends up pushed LAST and therefore sits at the top of the
     // queue — `push` prepends.
     for (const entry of eventTail) {
@@ -95,12 +109,13 @@ export function EventNotices() {
       // (`consoleStore.appendEvent`), so with two seats held the same event arrives TWICE — once
       // per seat's redaction.
       if (activeSeat !== null && entry.seat !== activeSeat) continue
+      newest = Math.max(newest, entry.seq)
       // `LoggedEvent` is `{seq, event}` — the wire event is the INNER field, exactly as
       // `EventFeed` destructures it. Passing the wrapper compiles nowhere and would format nothing.
       const line = eventLogText(entry.event, { viewer: entry.seat ?? null, catalog })
-      if (line) push(line.text, line.player)
+      if (line) push(line.text, line.player, entry.seq)
     }
-    seenRef.current = { seq: Math.max(lastSeen, highestSeq), tailLength: eventTail.length }
+    seenRef.current = { seq: newest, tailLength: eventTail.length, seat: activeSeat }
   }, [eventTail, activeSeat])
 
   // The queue is newest-FIRST, so the oldest — the one at the bottom of the column, and the one

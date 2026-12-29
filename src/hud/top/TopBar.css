@@ -234,8 +234,47 @@ body:has(.live-strip__buttons) {
 
 .hud-topbar__menu-popover-item--switch {
   display: flex;
+  gap: 16px;
   align-items: center;
   justify-content: space-between;
+}
+
+.hud-topbar__seats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.hud-topbar__seat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-topbar__seat img {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.hud-topbar__seat span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-topbar__seat[aria-checked='true'] {
+  background: var(--plate-2);
+}
+
+.hud-topbar__seat[aria-checked='true']::after {
+  content: '✓';
+  margin-left: auto;
 }
 
 .hud-topbar__clocks {
@@ -408,11 +447,12 @@ body:has(.live-strip__buttons) {
     display: none;
   }
 
-  /* The screen is too low for one column: the timers and the rules go beside the entries. */
+  /* The screen is too low for one column: the timers, seats and rules go beside the entries. */
   .hud-topbar__menu-popover {
     display: grid;
     grid-template:
       'clocks entries' auto
+      'seats entries' auto
       'rules entries' 1fr
       'version version' auto / auto minmax(190px, auto);
     gap: 0;
@@ -441,6 +481,11 @@ body:has(.live-strip__buttons) {
 
   .hud-topbar__clocks {
     grid-area: clocks;
+    border-bottom: 0;
+  }
+
+  .hud-topbar__seats {
+    grid-area: seats;
     border-bottom: 0;
   }
 

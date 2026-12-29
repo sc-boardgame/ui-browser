@@ -16,6 +16,7 @@ import { useReplayMode } from '../../state/replayMode'
 import type { Phase } from '../../engine/types'
 import { ClockMenuEntry } from '../clock/ClockMenuEntry'
 import { ForfeitEntry } from './ForfeitEntry'
+import { SeatMenu } from './SeatMenu'
 import { SettingsMenu } from './SettingsMenu'
 import { UndoButton } from './UndoButton'
 import { useClockLine } from '../clock/useClockLine'
@@ -198,6 +199,7 @@ export function TopBar() {
         {menuOpen && !settingsOpen && (
           <div className="hud-topbar__menu-popover" role="menu">
             <ClockMenuEntry />
+            {!replay && <SeatMenu onPick={() => setMenuOpen(false)} />}
             <div className="hud-topbar__menu-entries" role="group">
               {/* In this tab, like the way in: the manager opens games in its own tab. */}
               <a

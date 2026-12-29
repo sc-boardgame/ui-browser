@@ -25,12 +25,14 @@ export interface EventNotice {
   text: string
   /** Whose event it is, for the faction badge. */
   player: string | null
+  /** The event's number in the game. */
+  seq?: number
 }
 
 interface EventNoticeStore {
   /** Newest FIRST. */
   notices: EventNotice[]
-  push: (text: string, player?: string | null) => void
+  push: (text: string, player?: string | null, seq?: number) => void
   dismiss: (id: number) => void
   /** Drops everything — used when the feed is reset (a new game/connection), so notices from the
    *  old one cannot outlive it on screen. */
@@ -41,8 +43,10 @@ let nextId = 1
 
 export const useEventNoticeStore = create<EventNoticeStore>((set) => ({
   notices: [],
-  push: (text, player = null) =>
-    set((s) => ({ notices: [{ id: nextId++, text, player }, ...s.notices].slice(0, MAX_NOTICES) })),
+  push: (text, player = null, seq) =>
+    set((s) => ({
+      notices: [{ id: nextId++, text, player, seq }, ...s.notices].slice(0, MAX_NOTICES),
+    })),
   dismiss: (id) => set((s) => ({ notices: s.notices.filter((n) => n.id !== id) })),
   clear: () => set({ notices: [] }),
 }))
