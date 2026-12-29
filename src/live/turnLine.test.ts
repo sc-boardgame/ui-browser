@@ -72,6 +72,41 @@ describe('turnLine', () => {
     expect(ordersLeft(1)).toBe('1 order left')
   })
 
+  it('names whoever may react to my revealed order, not me', () => {
+    const revealed = {
+      '@kind': 'ExecutionFrame',
+      current: 'p1',
+      revealed: { owner: 'p1', type: 'MOBILIZE' },
+      pendingOrderRevealReactions: ['p2'],
+    }
+    expect(line(revealed, { active: 'p2' })).toBe('Jonas: may react to the revealed order')
+    expect(line(revealed, { active: 'p2', me: 'p2' })).toBe(
+      'Your turn: react to the revealed order',
+    )
+  })
+
+  it('names whoever holds up planning with a card', () => {
+    const planning = (over: Record<string, unknown>) => ({
+      '@kind': 'PlanningFrame',
+      pending: [],
+      pendingPreemptiveActionChoices: [],
+      pendingUnexpectedActionChoices: [],
+      pendingOrderStackRotationChoices: [],
+      ...over,
+    })
+    const p2 = { phase: 'PLANNING', active: 'p2' } as const
+    expect(line(planning({ pending: ['p1'], pendingPreemptiveActionChoices: ['p2'] }), p2)).toBe(
+      'Jonas: may use Preemptive Action',
+    )
+    expect(line(planning({ pendingUnexpectedActionChoices: ['p2'] }), p2)).toBe(
+      'Jonas: may use Unexpected Action',
+    )
+    expect(line(planning({ pendingOrderStackRotationChoices: ['p2'] }), p2)).toBe(
+      'Jonas: may rearrange an order stack',
+    )
+    expect(line(planning({ pending: ['p2'] }), p2)).toBe('Jonas: is placing an order')
+  })
+
   it('says what to press on the map, in the words of the device', () => {
     const mine = { active: 'p1' }
     expect(line(null, { ...mine, phase: 'PLANNING', touch: true })).toBe(
@@ -79,7 +114,8 @@ describe('turnLine', () => {
     )
     expect(line(null, { ...mine, touch: true })).toBe('Your turn: tap an order to reveal')
     expect(line(null, mine)).toBe('Your turn: click an order to reveal')
-    expect(line({ '@kind': 'ExecutionFrame', revealed: { owner: 'p1' } }, mine)).toBe(
+    const revealed = { revealed: { owner: 'p1' }, pendingOrderRevealReactions: [] }
+    expect(line({ '@kind': 'ExecutionFrame', ...revealed }, mine)).toBe(
       'Your turn: click the revealed order',
     )
   })

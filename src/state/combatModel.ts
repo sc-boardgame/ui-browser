@@ -153,7 +153,7 @@ function screenSideOfOwner(s: CombatState, owner: string): CombatSide | null {
  * turns `RESOLVE_SKIRMISHES` from "the attacker's turn" into "nobody's turn, a decision is
  * owed".
  */
-function skirmishResolutionPending(s: CombatState): boolean {
+function skirmishResolutionPending(s: Pick<CombatState, 'pending'>): boolean {
   return s.pending?.['@kind'] === 'SkirmishResolution'
 }
 
@@ -161,7 +161,9 @@ function skirmishResolutionPending(s: CombatState): boolean {
  * Doc 09 §3.1 — **whose turn is it to advance the flow**, on the engine's own ATTACKER/DEFENDER
  * axis. A **port** of the engine's own per-step actor checks.
  */
-export function actingBattleSide(s: CombatState): CombatBattleSide | null {
+export function actingBattleSide(
+  s: Pick<CombatState, 'step' | 'awaiting' | 'pending'>,
+): CombatBattleSide | null {
   switch (s.step) {
     case 'PLACE_ORDER_TOKEN':
       return null // transient — BattleApplier.java:45-47 in, BattleDecider.java:109 straight out

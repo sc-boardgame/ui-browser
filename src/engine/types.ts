@@ -420,7 +420,7 @@ export interface PlayerSummary {
   playsForPoints?: boolean
   /** Team Play: who wins with this player and what they have together. */
   team?: { mate: string; withViewer: boolean; points: number; goal: number }
-  isActive: boolean // whose turn / priority (red marker)
+  isActive: boolean // the game waits for them (red marker); can be true for several players
   /** Holds the first player token (wire `Flow.firstPlayer`). */
   isFirstPlayer?: boolean
   /** Why this player is out of the game, if they are. */
