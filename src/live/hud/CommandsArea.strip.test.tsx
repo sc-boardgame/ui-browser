@@ -5,6 +5,7 @@ import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Command, PlayerView as WirePlayerView } from 'sc-console/core'
 import { useConsoleStore } from '../../console/consoleStore'
+import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useUiStore } from '../../state/uiStore'
 import { useLiveStore } from '../liveStore'
 import { useActionSlotStore } from './actionSlotStore'
@@ -118,5 +119,28 @@ describe('what the game waits for goes into the phase strip, not over the board'
     useActionSlotStore.setState({ slot: null })
     show(mobilize, ['PassMobilizeStep'])
     expect(floating()!.querySelector('button')!.textContent).toBe('Done')
+  })
+})
+
+describe('a battle whose window was left for the map', () => {
+  const battle = {
+    '@kind': 'BattleFrame',
+    step: 'PLACE_COMBAT_CARDS',
+    planet: 'char',
+    areaIndex: 0,
+  }
+  afterEach(() => act(() => useCombatStore.setState(EMPTY_COMBAT_STATE)))
+
+  it('names it and has a button back to it', () => {
+    show(battle, [])
+    expect(strip.textContent).toContain('Battlefor char, placing cards')
+    act(() => strip.querySelector('button')!.click())
+    expect(useCombatStore.getState().open).toBe(true)
+    expect(strip.textContent).toBe('')
+  })
+
+  it('has none without a battle', () => {
+    show({ '@kind': 'ExecutionFrame', current: 'p2' }, [])
+    expect(strip.querySelector('button')).toBeNull()
   })
 })

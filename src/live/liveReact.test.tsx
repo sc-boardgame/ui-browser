@@ -857,7 +857,13 @@ describe('useBattleAreaMarker — H3: primitive selectors do not re-render on an
 // ── useCombatLifecycle / useCombatUnitDraggable ──
 
 import { vi } from 'vitest'
-import { useCombatLifecycle, useCombatReseedEpoch, useCombatUnitDraggable } from './liveReact'
+import {
+  forgetBattleUnits,
+  useCombatLifecycle,
+  useCombatReseedEpoch,
+  useCombatUnitDraggable,
+} from './liveReact'
+import { useReplayMode } from '../state/replayMode'
 import { combatUnitId } from './projection/projectBattle'
 import { noteCombatReseed } from './liveGestures'
 import type { CombatState } from '../state/combatTypes'
@@ -883,9 +889,13 @@ function combatWire(
     areaIndex?: number
     step?: string
     pending?: object | null
+    viewer?: string
+    orderIndex?: number
   } = {},
 ): WirePlayerView {
   const {
+    viewer = LC_ATTACKER,
+    orderIndex = 0,
     battle = true,
     planet = 'tarsonis',
     areaIndex = 0,
@@ -896,7 +906,7 @@ function combatWire(
     '@kind': 'BattleFrame',
     step,
     awaiting: null,
-    order: { owner: LC_ATTACKER, type: 'MOBILIZE', special: false, index: 0 },
+    order: { owner: LC_ATTACKER, type: 'MOBILIZE', special: false, index: orderIndex },
     planet,
     areaIndex,
     attacker: LC_ATTACKER,
@@ -917,7 +927,7 @@ function combatWire(
     ...BASE_RULESET_EXECUTION,
   }
   return {
-    player: LC_ATTACKER,
+    player: viewer,
     state: {
       flow: { stack: battle ? [frame] : [execution] },
       players: [
@@ -1020,6 +1030,81 @@ describe('useCombatLifecycle — opens, reseeds without closing, closes, and is 
     show(combatWire({ battle: false }))
     expect(isOpen()).toBe(false)
     expect(concluded.current).toBe(false)
+  })
+
+  describe('leaving a battle for the map', () => {
+    const WATCHER = 'pW'
+    const show = (opts: Parameters<typeof combatWire>[0]) =>
+      act(() => useLiveStore.getState().setProjection(combatWire(opts), twoMarineIndex()))
+    const leave = () => act(() => useCombatStore.getState().close())
+    const isOpen = () => useCombatStore.getState().open
+    afterEach(() => useReplayMode.setState({ on: false }))
+
+    it('pulls a watcher in when it starts, and never again once they left', () => {
+      seedCombatLive(combatWire({ battle: false, viewer: WATCHER }))
+      const concluded = renderHook(() => useCombatLifecycle())
+      show({ viewer: WATCHER })
+      expect(isOpen()).toBe(true)
+      show({ viewer: WATCHER, step: 'ASSIGN_SUPPORT' })
+      expect(isOpen()).toBe(true)
+
+      leave()
+      for (const step of ['PLACE_COMBAT_CARDS', 'RESOLVE_SKIRMISHES', 'RESOLVE_RETREATS']) {
+        show({ viewer: WATCHER, step })
+        expect(isOpen()).toBe(false)
+        // The battle goes on behind the map, so going back shows it as it is now.
+        expect(useCombatStore.getState().step).toBe(step)
+      }
+      const pending = { '@kind': 'InstallationSwapOffer', holder: 'ATTACKER' }
+      show({ viewer: WATCHER, step: 'RESOLVE_RETREATS', pending })
+      expect(isOpen()).toBe(false)
+
+      show({ viewer: WATCHER, battle: false })
+      expect(isOpen()).toBe(false)
+      expect(concluded.current).toBe(false)
+    })
+
+    it('keeps a watcher in the battle after they went back to it', () => {
+      seedCombatLive(combatWire({ viewer: WATCHER }))
+      renderHook(() => useCombatLifecycle())
+      leave()
+      show({ viewer: WATCHER, step: 'ASSIGN_SUPPORT' })
+      act(() => useCombatStore.setState({ open: true }))
+      show({ viewer: WATCHER, step: 'PLACE_COMBAT_CARDS' })
+      expect(isOpen()).toBe(true)
+    })
+
+    it('pulls a watcher into the next battle, also one that follows at once', () => {
+      seedCombatLive(combatWire({ viewer: WATCHER }))
+      renderHook(() => useCombatLifecycle())
+      leave()
+      show({ viewer: WATCHER, orderIndex: 1 })
+      expect(isOpen()).toBe(true)
+
+      leave()
+      show({ viewer: WATCHER, battle: false })
+      show({ viewer: WATCHER, orderIndex: 1 })
+      expect(isOpen()).toBe(true)
+    })
+
+    it.each([LC_ATTACKER, LC_DEFENDER])('still brings %s back to their own battle', (viewer) => {
+      seedCombatLive(combatWire({ viewer }))
+      renderHook(() => useCombatLifecycle())
+      leave()
+      show({ viewer, step: 'ASSIGN_SUPPORT' })
+      expect(isOpen()).toBe(true)
+    })
+
+    it('leaves a replay on the map too, whoever fights and however it moves', () => {
+      useReplayMode.setState({ on: true })
+      seedCombatLive(combatWire())
+      renderHook(() => useCombatLifecycle())
+      leave()
+      show({ step: 'ASSIGN_SUPPORT' })
+      forgetBattleUnits() // what a jump does
+      show({ step: 'ESTABLISH_SKIRMISHES' })
+      expect(isOpen()).toBe(false)
+    })
   })
 
   it('keeps showing the battle while the opponent picks the unit Leg Enhancements costs them', () => {

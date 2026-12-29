@@ -140,8 +140,9 @@ import { battlePresence } from './projection/battlePresence'
 import { useCombatStore } from '../state/combatStore'
 import { projectBattle, withConcludedTombstones } from './projection/projectBattle'
 import type { BattleUnitCarryOver } from './projection/projectBattle'
-import { canDragUnit } from '../state/combatModel'
+import { canDragUnit, isSpectator } from '../state/combatModel'
 import { usePlacementStore } from '../state/placementStore'
+import { useReplayMode } from '../state/replayMode'
 import { grantedUnitOffers, NO_GRANTED_UNIT_OFFERS } from './grantedUnits'
 import type { GrantedUnitOffer } from './grantedUnits'
 import {
@@ -1032,6 +1033,9 @@ export function useBattleAreaMarker(uiPlanetId: string, areaIndex: number): bool
  */
 let battleUnits: BattleUnitCarryOver | null = null
 
+/** The battle on the board as of the last frame. Unlike `battleUnits` it outlives a replay's jump. */
+let currentBattle: string | null = null
+
 /** A replay jumped: what was seen of a battle until now may still lie ahead. */
 export function forgetBattleUnits(): void {
   battleUnits = null
@@ -1047,7 +1051,13 @@ export function useCombatLifecycle(): boolean {
   // `BattleFrame` arrives.
   const [concluded, setConcluded] = useState(false)
 
-  useEffect(() => forgetBattleUnits, [])
+  useEffect(
+    () => () => {
+      forgetBattleUnits()
+      currentBattle = null
+    },
+    [],
+  )
 
   useEffect(() => {
     // `wireView.state?.flow` guards `projectBattle` -> `topFrame`, which indexes straight into
@@ -1062,23 +1072,25 @@ export function useCombatLifecycle(): boolean {
     if (projection) {
       // Remembered BEFORE the store write, and taken from the projection's own output so the next
       // frame inherits this frame's wrecks along with its living units — see `battleUnits`.
-      const known = battleUnits?.battleKey === projection.battleKey
+      const known = currentBattle === projection.battleKey
+      currentBattle = projection.battleKey
       battleUnits = { battleKey: projection.battleKey, units: projection.state.units }
       noteCombatReseed()
       setConcluded(false) // a real frame landing always clears any previous latch
       // `open` is forced here, not projected: a frame says a battle exists, and the viewport
       // showing it is this hook's decision, not the projection's.
-      // The one exception: while units retreat the player is on the map, and a view that is fetched
-      // again must not bring the battle back over it.
+      // The exceptions: who only watches may leave for the map and stays there until the next
+      // battle, and while units retreat the player is on the map. Neither is pulled back by a frame.
       const shown = useCombatStore.getState()
-      const onTheMap =
-        known &&
-        !shown.open &&
+      const watching =
+        useReplayMode.getState().on || isSpectator({ ...projection.state, open: shown.open })
+      const retreating =
         shown.step === 'RESOLVE_RETREATS' &&
         projection.state.step === 'RESOLVE_RETREATS' &&
         // These are answered in the battle window.
         projection.state.pending?.['@kind'] !== 'InstallationSwapOffer' &&
         projection.state.pending?.['@kind'] !== 'ExcessUnitLoss'
+      const onTheMap = known && !shown.open && (watching || retreating)
       if (onTheMap) useCombatStore.setState({ ...projection.state, open: false })
       else shown.openCombat({ ...projection.state, open: true })
       return
@@ -1086,6 +1098,7 @@ export function useCombatLifecycle(): boolean {
     // No `BattleFrame` on the wire right now. If the viewport was never open, there is genuinely
     // nothing to do (the ordinary steady state).
     battleUnits = null
+    currentBattle = null
     if (live && useCombatStore.getState().open) {
       // Latching "the store exactly as its last reseed wrote it" is right, and it was also the
       // defect: when the FINAL skirmish resolves, the destruction and the battle's conclusion
