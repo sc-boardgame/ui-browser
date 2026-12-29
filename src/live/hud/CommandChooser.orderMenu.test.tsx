@@ -128,3 +128,65 @@ describe('the order menu', () => {
     expect(submitChosen).not.toHaveBeenCalled()
   })
 })
+
+describe('the menu of a revealed order', () => {
+  const execute = (
+    type: string,
+    special = false,
+    starEffectiveType: string | null = null,
+    starTreatAsSpecial = false,
+  ) =>
+    ({
+      '@type': 'ExecuteOrder',
+      player: 'p1',
+      order: { owner: 'p1', type, special, index: 0 },
+      starEffectiveType,
+      starTreatAsSpecial,
+    }) as unknown as Command
+  const takeCard = { '@type': 'TakeEventCardOption' } as unknown as Command
+  const rows = () => [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+  const texts = () => rows().map((r) => r.textContent)
+  const art = (row: HTMLElement) =>
+    row.querySelector<HTMLElement>('[style*="background-image"]')!.style.backgroundImage
+
+  it('says what each choice of a Star order is executed as', () => {
+    const asSpecialMobilize = execute('STAR', false, 'MOBILIZE', true)
+    open({
+      candidates: [
+        execute('STAR', false, 'BUILD'),
+        execute('STAR', false, 'BUILD', true),
+        execute('STAR', false, 'MOBILIZE'),
+        asSpecialMobilize,
+        execute('STAR', false, 'RESEARCH'),
+        execute('STAR', false, 'RESEARCH', true),
+        takeCard,
+      ],
+    })
+    expect(texts()).toEqual([
+      'Execute as Build',
+      'Execute as special Build',
+      'Execute as Mobilize',
+      'Execute as special Mobilize',
+      'Execute as Research',
+      'Execute as special Research',
+      'Take an event card',
+    ])
+    expect(art(rows()[2]!)).toContain('/mobilize.jpg')
+    expect(art(rows()[3]!)).toContain('/mobilizegold.jpg')
+    act(() => rows()[3]!.click())
+    expect(submitChosen).toHaveBeenCalledExactlyOnceWith(asSpecialMobilize)
+  })
+
+  it('tells the order itself from the special order Deathblow turns it into', () => {
+    open({ candidates: [execute('BUILD'), execute('BUILD', false, 'MOBILIZE', true), takeCard] })
+    expect(texts()).toEqual(['Execute Build', 'Execute as special Mobilize', 'Take an event card'])
+  })
+
+  it('names an ordinary and a special order', () => {
+    open({ candidates: [execute('RESEARCH'), takeCard] })
+    expect(texts()[0]).toBe('Execute Research')
+    open({ candidates: [execute('RESEARCH', true), takeCard] })
+    expect(texts()[0]).toBe('Execute special Research')
+    expect(art(rows()[0]!)).toContain('/researchgold.jpg')
+  })
+})
