@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.1](https://github.com/sc-boardgame/ui-browser/compare/v0.29.0...v0.29.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* store the game art only once in the image ([#78](https://github.com/sc-boardgame/ui-browser/issues/78)) ([a5568f0](https://github.com/sc-boardgame/ui-browser/commit/a5568f0250a464644275499863d7b5eeaf4aa92f))
+
 ## [0.29.0](https://github.com/sc-boardgame/ui-browser/compare/v0.28.4...v0.29.0) (2026-12-29)
 
 
