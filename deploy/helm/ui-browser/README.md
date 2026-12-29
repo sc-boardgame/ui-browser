@@ -6,8 +6,7 @@ whole — image, GitOps, CI/CD — is in
 [`../../README.md`](../../README.md); this file is the values reference.
 
 ```sh
-helm upgrade --install ui-browser . -n sc-manager \
-  --set image.tag=v0.2.0-1a2b3c4d
+helm upgrade --install ui-browser oci://ghcr.io/sc-boardgame/charts/ui-browser -n sc-manager
 helm test ui-browser -n sc-manager
 ```
 
@@ -17,12 +16,12 @@ helm test ui-browser -n sc-manager
 
 | Key | Default | Notes |
 |---|---|---|
-| `image.registry` | empty | the deploy job sets it in `ops-values.yaml`; empty uses a bare repository name |
+| `image.registry` | `ghcr.io` | |
 | `image.repository` | `sc-boardgame/ui-browser` | required |
-| `image.tag` | `""` | falls back to `.Chart.AppVersion`; CI writes this into `ops-values.yaml` |
+| `image.tag` | `""` | falls back to `.Chart.AppVersion`, the release the chart was packaged for |
 | `image.digest` | `""` | `sha256:…` — wins over `tag` |
 | `image.pullPolicy` | `IfNotPresent` | |
-| `imagePullSecrets` | `[{name: harbor-pull}]` | referenced by name; created out of band |
+| `imagePullSecrets` | `[]` | only for a private registry |
 
 ### nginx
 
@@ -68,5 +67,4 @@ lives. Point the console panel's connect bar at it directly.
 | File | Role |
 |---|---|
 | `values.yaml` | the defaults documented above |
-| `ops-values.yaml` | **machine-written** — the CI deploy job rewrites `image.tag` here on the `ops` branch |
 | `values.schema.json` | type-checks the values whose mistakes are otherwise invisible until runtime |

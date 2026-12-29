@@ -3,8 +3,6 @@
 # `restricted-v2` SCC (arbitrary UID).
 # Everything cluster-specific is a value, so the same chart renders on vanilla Kubernetes with
 # route.enabled=false / ingress.enabled=true.
-#
-# The CI deploy job writes `image.registry` and `image.tag`, and only to ops-values.yaml — never here.
 # ─────────────────────────────────────────────────────────────────────────────────────────────
 
 nameOverride: ""
@@ -16,19 +14,15 @@ fullnameOverride: ""
 replicaCount: 1
 
 image:
-  registry: ""
+  registry: ghcr.io
   repository: sc-boardgame/ui-browser
-  # Empty = fall back to .Chart.AppVersion. ops-values.yaml (bumped by the Gitea deploy job)
-  # sets the real tag; `digest` wins over `tag` when both are set.
+  # Empty = .Chart.AppVersion, the release this chart was packaged for. `digest` wins over `tag`.
   tag: ""
   digest: ""
   pullPolicy: IfNotPresent
 
-# Pull secret for Harbor. Created out of band (`oc create secret docker-registry ...`) and
-# referenced by name — the skill's rule is that no secret material lives in a values file, and
-# Argo CD renders with `helm template`, which cannot `lookup` an existing one.
-imagePullSecrets:
-  - name: harbor-pull
+# Only needed when the image comes from a private registry.
+imagePullSecrets: []
 
 # ── nginx ───────────────────────────────────────────────────────────────────────────────────
 # The image is a STATIC file server: it does not proxy /api or /admin. The SPA reaches the game
@@ -72,7 +66,7 @@ service:
 # The two Routes coexist because they live in the SAME NAMESPACE. OpenShift's default route
 # admission (`namespaceOwnership: Strict`) refuses a second *namespace* claiming a host another one
 # already owns, but says nothing about two Routes inside one namespace — so this app is deployed
-# into `sc-manager` alongside the manager (see `deploy/argocd/application.yaml`) and the cluster
+# into `sc-manager` alongside the manager and the cluster
 # keeps its secure default. The router resolves the two by LONGEST PATH: `/play` wins over the
 # manager's `/` for these requests and nothing else changes.
 #

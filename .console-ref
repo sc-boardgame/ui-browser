@@ -1,7 +1,6 @@
 # The ui-console revision this repository builds against (package.json links it as
-# `file:../ui-console`). CI checks this ref out beside the repository: .github/workflows/ci.yml when
-# no same-named ui-console branch exists, and .gitea/workflows/build-deploy.yml for every image
-# build. The variable UI_CONSOLE_REF overrides it for a one-off build.
+# `file:../ui-console`). The workflows check this ref out beside the repository, for the tests
+# (unless a same-named ui-console branch exists) and for every image build.
 #
 # One non-comment line: a full SHA on ui-console's `main`. Renovate (renovate.json) opens a PR to
 # move it whenever `main` moves, so a ui-console fix reaches production as a ui-browser release.

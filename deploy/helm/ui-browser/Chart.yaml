@@ -6,12 +6,10 @@ description: >-
   app reaches it same-origin.
 type: application
 
-# `version` is the CHART version — bump it whenever anything under this directory changes.
+# Both versions are set by .github/workflows/packages.yml to the release tag.
 version: 0.1.0
 
 # `appVersion` is the default image tag when neither `image.tag` nor `image.digest` is set.
-# The CI deploy job does not touch it; it writes `image.tag` into ops-values.yaml instead, so a
-# chart edit and an app rollout stay independent of each other.
 appVersion: "0.0.0"
 
 home: https://github.com/sc-boardgame/ui-browser
