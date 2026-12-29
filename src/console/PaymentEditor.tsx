@@ -22,11 +22,13 @@ import {
 import type { BuildCommand, Command, PaymentState, PaymentWire } from 'sc-console/core'
 import type { EditorProps } from './editorTypes'
 import { discountHintLine } from './paymentEditorHint'
+import { useNamePlayers } from '../state/playerNames'
 
 type Payable = Command & { payment: PaymentWire }
 
 export function PaymentEditor({ command, view, catalog, onConfirm, onCancel }: EditorProps) {
   const cmd = command as Payable
+  const namePlayers = useNamePlayers()
   const [state, setState] = useState<PaymentState>(() => {
     const options = view ? buildPaymentOptions(view, cmd.player, catalog) : []
     return createPaymentState(cmd.payment ?? [], options)
@@ -78,7 +80,7 @@ export function PaymentEditor({ command, view, catalog, onConfirm, onCancel }: E
             <button className="dm-step" title="+1" onClick={() => mutate((s) => inc(s, o.key))}>
               +
             </button>
-            <span className="dm-optline">{optionLine(o, paying)}</span>
+            <span className="dm-optline">{namePlayers(optionLine(o, paying))}</span>
           </div>
         )
       })}

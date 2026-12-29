@@ -23,6 +23,7 @@ import {
 import { shouldAutoRefresh } from './refreshPolicy'
 import { contextBanner } from './contextBanner'
 import { ConfirmSend } from './ConfirmSend'
+import { useNamePlayers } from '../state/playerNames'
 import './DoMenu.css'
 
 const NAV_HINT = '(menu navigation is local — nothing reaches the game until you confirm Send)'
@@ -68,6 +69,7 @@ export function DoMenu() {
   const [banner, setBanner] = useState('')
   const [notice, setNotice] = useState<string[]>([])
   const [legalCommands, setLegalCommands] = useState<Command[]>([])
+  const namePlayers = useNamePlayers()
   const prevSeatRef = useRef(activeSeat)
 
   async function fetchAndBuild(): Promise<BuildResult> {
@@ -246,7 +248,7 @@ export function DoMenu() {
   if (screen.kind === 'empty') {
     return (
       <div className="dm-root">
-        <div className="dm-empty">{screen.message}</div>
+        <div className="dm-empty">{namePlayers(screen.message)}</div>
         <div className="dm-extras">
           <button className="dm-btn" onClick={() => setScreen({ kind: 'button' })}>
             [close menu]
@@ -302,9 +304,9 @@ export function DoMenu() {
   const root = isRoot(menuState)
   return (
     <div className="dm-root">
-      <div className="dm-banner">{banner}</div>
+      <div className="dm-banner">{namePlayers(banner)}</div>
       <div className="dm-hint">{NAV_HINT}</div>
-      {notice.length > 0 && <div className="dm-notice">{notice.join('\n')}</div>}
+      {notice.length > 0 && <div className="dm-notice">{namePlayers(notice.join('\n'))}</div>}
       {menuState.pathTruncated && (
         <div className="dm-notice">
           (some options changed while you were navigating — returned to the nearest still-valid
@@ -318,7 +320,7 @@ export function DoMenu() {
               className={`dm-row ${node.kind === 'group' ? 'dm-group' : ''}`}
               onClick={() => onNodeClick(node, i)}
             >
-              {node.label}
+              {namePlayers(node.label)}
             </button>
           </li>
         ))}

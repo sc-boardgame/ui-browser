@@ -11,9 +11,10 @@ import type React from 'react'
 import { indexView } from 'sc-console/core'
 import { useConsole } from './useConsole'
 import { useConsoleStore } from './consoleStore'
-import { buildScreenLines } from './screenBuilders'
+import { buildScreenLines, nameScreenLines } from './screenBuilders'
 import { buildRawPayload } from './rawPayload'
 import { useStatusLine } from './useStatusLine'
+import { useNamePlayers } from '../state/playerNames'
 import { useLiveStore } from '../live/liveStore'
 import { SCREENS } from './screenList'
 import { wheelToHorizontalScroll } from './screenTabsWheel'
@@ -71,6 +72,7 @@ export function ScreenView() {
   const legal = useLiveStore((s) => s.legal)
   const [raw, setRaw] = useState(false)
   const statusLine = useStatusLine()
+  const namePlayers = useNamePlayers()
 
   let body: string
   if (!view) {
@@ -78,7 +80,8 @@ export function ScreenView() {
   } else if (raw) {
     body = buildRawPayload(screen, view, legal)
   } else {
-    body = buildScreenLines(screen, view, session.catalog, screenArg, activeSeat, legal).join('\n')
+    const lines = buildScreenLines(screen, view, session.catalog, screenArg, activeSeat, legal)
+    body = nameScreenLines(lines, namePlayers).join('\n')
   }
 
   const planetIds =
@@ -114,7 +117,7 @@ export function ScreenView() {
           >
             {playerIds.map((id) => (
               <option key={id} value={id}>
-                {id}
+                {namePlayers(id)}
               </option>
             ))}
           </select>

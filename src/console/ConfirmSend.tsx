@@ -19,6 +19,7 @@ import { StartingForcesEditor } from './StartingForcesEditor'
 import { UndepleteEditor } from './UndepleteEditor'
 import { ResolutionEditor } from './ResolutionEditor'
 import type { EditorProps } from './editorTypes'
+import { useNamePlayers } from '../state/playerNames'
 
 interface ConfirmSendProps {
   command: Command
@@ -67,6 +68,7 @@ export function ConfirmSend({
   const { session } = useConsole()
   const catalog = session.catalog
   const editable = editableAspects(command)
+  const namePlayers = useNamePlayers()
 
   const [current, setCurrent] = useState<Command>(command)
   const [mode, setMode] = useState<Mode>(() =>
@@ -152,8 +154,10 @@ export function ConfirmSend({
 
   return (
     <div className="dm-root">
-      {sticky.length > 0 && <div className="dm-rejection">{sticky.join('\n')}</div>}
-      <div className="dm-label">{labelCommand(current, labelCtx)}</div>
+      {sticky.length > 0 && <div className="dm-rejection">{namePlayers(sticky.join('\n'))}</div>}
+      <div className="dm-label">
+        {namePlayers(labelCommand(current, labelCtx) || current['@type'])}
+      </div>
       {wireError ? (
         <div className="dm-notice">✗ cannot serialize command: {wireError}</div>
       ) : (

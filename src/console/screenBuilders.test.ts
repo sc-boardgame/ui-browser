@@ -18,7 +18,7 @@ import {
   buildResearch,
 } from 'sc-console/core'
 import type { CatalogJson, Command, Frame, PlayerView } from 'sc-console/core'
-import { buildScreenLines } from './screenBuilders'
+import { buildScreenLines, nameScreenLines } from './screenBuilders'
 
 /** A minimal, empty catalog — enough for `buildLegalCommands` to run without needing real
  *  card/unit/planet data (same `as unknown as CatalogJson` shortcut `resolutionSteps.test.ts`
@@ -275,6 +275,35 @@ describe('buildScreenLines', () => {
     const catalog = makeEmptyCatalog()
     expect(buildScreenLines('legalcmd', view, catalog, undefined, 'player1')).toEqual([
       'no legal commands right now',
+    ])
+  })
+})
+
+describe('nameScreenLines', () => {
+  const name = (text: string) => text.replaceAll('player1', 'Ada Lovelace').replaceAll('p2', 'B  o')
+
+  it('keeps the skirmish table aligned under names of any length', () => {
+    const lines = [
+      'attacker: player1 · defender: p2',
+      '#  attacker             defender       support',
+      '0  Marine #1 (player1)  Zergling (p2)  —',
+      '1  Goliath (player1)    Hydra (p2)     +Ultralisk #2',
+      'pending retreat: player1 owes a retreat',
+    ]
+    expect(nameScreenLines(lines, name)).toEqual([
+      'attacker: Ada Lovelace · defender: B  o',
+      '#  attacker                  defender         support',
+      '0  Marine #1 (Ada Lovelace)  Zergling (B  o)  —',
+      '1  Goliath (Ada Lovelace)    Hydra (B  o)     +Ultralisk #2',
+      'pending retreat: Ada Lovelace owes a retreat',
+    ])
+  })
+
+  it('leaves the indents and gaps of other screens alone', () => {
+    const lines = ['  a0  limit 2 · —       units: 1×Marine(player1)', '']
+    expect(nameScreenLines(lines, name)).toEqual([
+      '  a0  limit 2 · —       units: 1×Marine(Ada Lovelace)',
+      '',
     ])
   })
 })
