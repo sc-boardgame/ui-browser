@@ -84,12 +84,10 @@ function ExecuteRow({ cmd }: { cmd: ExecuteOrder }) {
   const { name, token } = ORDERS.find((o) => o.type === type)!
   return (
     <>
-      {token && (
-        <span
-          className="order-menu__special-token"
-          style={orderTokenFaceStyle(heroArt, token, special)}
-        />
-      )}
+      <span
+        className="order-menu__special-token"
+        style={orderTokenFaceStyle(heroArt, token, special)}
+      />
       {`Execute ${cmd.starEffectiveType ? 'as ' : ''}${special ? 'special ' : ''}${name}`}
     </>
   )
