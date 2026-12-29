@@ -25,6 +25,10 @@ const OWN_BREAKPOINTS: Record<string, { query: string; why: string }> = {
     query: '(min-width: 780px) and (max-height: 479.98px)',
     why: 'a wide phone has room for the card text beside the cards',
   },
+  'live/hud/LiveHud.css': {
+    query: '(max-height: 479.98px)',
+    why: 'the Star order menu takes two columns on a low screen, which a narrow, tall one has no room for',
+  },
 }
 
 describe('the phone breakpoint', () => {

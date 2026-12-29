@@ -9,6 +9,8 @@
   position: fixed;
   z-index: var(--z-live);
   box-sizing: border-box;
+  /* Its own size, not what is left of the screen beside the press. */
+  width: max-content;
   max-width: calc(100vw - 16px);
   max-height: calc(100dvh - 16px);
   overflow-y: auto;
@@ -73,6 +75,25 @@
   font: 500 var(--fs-14) / 1.3 var(--font-text);
   text-align: left;
   cursor: pointer;
+}
+
+.live-chooser__row--order {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* A Star order has up to seven rows: on a phone, normal and special go side by side. */
+@media (max-height: 479.98px) {
+  .live-chooser__list--star {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    max-width: none;
+  }
+
+  .live-chooser__list--star > :not(.live-chooser__row--order) {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (hover: hover) {
