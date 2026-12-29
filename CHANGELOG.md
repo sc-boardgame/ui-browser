@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.28.2](https://github.com/sc-boardgame/ui-browser/compare/v0.28.1...v0.28.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* call the way back to the manager "Exit Game" ([#64](https://github.com/sc-boardgame/ui-browser/issues/64)) ([f826b1d](https://github.com/sc-boardgame/ui-browser/commit/f826b1dcb6b27e7a2cefb8833ef73474b18f52e5))
+* show who holds the first player token on the player cards ([#66](https://github.com/sc-boardgame/ui-browser/issues/66)) ([6dc9a11](https://github.com/sc-boardgame/ui-browser/commit/6dc9a11fd065b1e6333acda267b6ccc6bb3bbe09))
+
 ## [0.28.1](https://github.com/sc-boardgame/ui-browser/compare/v0.28.0...v0.28.1) (2026-12-29)
 
 
