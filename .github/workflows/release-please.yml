@@ -54,7 +54,7 @@ jobs:
             gh workflow run ci.yml --ref "$branch"
           done
           if [ -n "$TAG" ]; then
-            for workflow in push-to-gitea.yml; do
+            for workflow in push-to-gitea.yml packages.yml; do
               gh workflow run "$workflow" --ref "$TAG"
             done
           fi
