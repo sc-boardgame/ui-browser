@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/sc-boardgame/ui-browser/compare/v0.29.4...v0.30.0) (2026-12-29)
+
+
+### Features
+
+* name the option that AIs choose their factions last ([#87](https://github.com/sc-boardgame/ui-browser/issues/87)) ([457610c](https://github.com/sc-boardgame/ui-browser/commit/457610c0961330a648ece51fa7573d31a16f9a11))
+
 ## [0.29.4](https://github.com/sc-boardgame/ui-browser/compare/v0.29.3...v0.29.4) (2026-12-29)
 
 
