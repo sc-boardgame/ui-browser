@@ -32,11 +32,15 @@ export function useTimeLeft(ms: number | null | undefined): number | null {
   return runs ? Math.max(0, ms - Math.max(0, now - at)) : null
 }
 
-/** "11 h 42 min", "42 min", and "4:59" in the last five minutes. */
+/** "29 d 23 h", "11 h 42 min", "42 min", and "4:59" in the last five minutes. */
 export function longTime(ms: number): string {
   const minutes = Math.floor(ms / 60_000)
   if (minutes < 5) return shortTime(ms)
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  return hours < 24
+    ? `${hours} h ${minutes % 60} min`
+    : `${Math.floor(hours / 24)} d ${hours % 24} h`
 }
 
 /** "1:05". */

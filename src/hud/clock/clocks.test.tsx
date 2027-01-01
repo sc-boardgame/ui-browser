@@ -156,6 +156,8 @@ describe('the timers', () => {
     )
     await arrive(clocks({ turn: null }))
     expect(container.querySelector('dl')!.textContent).toBe('Game ends in11 h 42 min')
+    await arrive(clocks({ turn: null, gameLeftMs: 2_588_400_000 }))
+    expect(container.querySelector('dl')!.textContent).toBe('Game ends in29 d 23 h')
   })
 
   it('say who is out of time', async () => {
