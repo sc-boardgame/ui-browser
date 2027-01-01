@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.33.0](https://github.com/sc-boardgame/ui-browser/compare/v0.32.0...v0.33.0) (2027-01-01)
+
+
+### Features
+
+* tell the manager that the game is open on this phone ([#95](https://github.com/sc-boardgame/ui-browser/issues/95)) ([9242908](https://github.com/sc-boardgame/ui-browser/commit/92429085c4d4227ed3f490c78ff996d7b98eaa92))
+* wake up suspended games, and let go of them in a hidden tab ([#93](https://github.com/sc-boardgame/ui-browser/issues/93)) ([478ff3c](https://github.com/sc-boardgame/ui-browser/commit/478ff3c9a9cc479e0ba8c618a78dc1511699d14c))
+
 ## [0.32.0](https://github.com/sc-boardgame/ui-browser/compare/v0.31.0...v0.32.0) (2027-01-01)
 
 
