@@ -31,6 +31,15 @@ describe('special rules', () => {
     ])
   })
 
+  it('says that teams choose their factions', () => {
+    const wire = view(['TEAMS_CHOOSE_FACTIONS', 'TEAM_PLAY', 'AI_FACTIONS_LAST'])
+    expect(specialRules(wire, NAMES).map((r) => r.title)).toEqual([
+      'Team Play',
+      'Teams choose factions',
+      'AIs choose last',
+    ])
+  })
+
   it('only opponents of Aldaris need 20 points, and a Larger Galaxy needs 25', () => {
     const wire = view([])
     wire.state.players.push({

@@ -104,6 +104,13 @@ describe('factionStatusLine', () => {
       'Your pick. Leader RAYNOR, Leader KERRIGAN and Leader TASSADAR are taken.',
     )
   })
+
+  it('names my teammate', () => {
+    expect(factionStatusLine(open, true, 'Anna')).toBe('Your pick. Your ally is Anna.')
+    expect(factionStatusLine(taken(1), true, 'Anna')).toBe(
+      'Your pick. Your ally is Anna. Leader RAYNOR is taken.',
+    )
+  })
 })
 
 describe('factionPrompt', () => {

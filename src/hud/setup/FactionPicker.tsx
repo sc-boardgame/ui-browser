@@ -138,6 +138,7 @@ export function FactionPicker() {
 
   const mode = pickerMode(setupFrame?.step ?? null, leadership !== null)
   const me = localPlayerId ?? ''
+  const ally = players.find((p) => p.id !== me && p.team?.withViewer)
 
   const picker = (
     <div
@@ -159,6 +160,7 @@ export function FactionPicker() {
             broodWar={broodWar}
             scenario={scenario}
             localPlayerId={me}
+            ally={ally}
             myTurn={choosable.size > 0}
             onChoose={handleFactionCardClick}
           />

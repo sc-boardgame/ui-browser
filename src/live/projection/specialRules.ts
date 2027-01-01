@@ -108,6 +108,11 @@ export function specialRules(
         ? `Your team wins with ${conquestGoal(wire, wire.player)} points together.`
         : 'Teams win together.'),
   )
+  add(
+    'TEAMS_CHOOSE_FACTIONS',
+    'Teams choose factions',
+    'Everyone chooses a faction instead of being dealt one.',
+  )
   add('LARGER_GALAXY', 'Larger Galaxy', 'Three planets each, 25 points to win, no Special Victory.')
   add('RANDOMIZED_FACTIONS', 'Randomized Factions', 'Factions are dealt, not chosen.')
   add('MORE_STARTING_PLANET_TOKENS', 'More Starting Planets', 'Draw three planets, place two.')
