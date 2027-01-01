@@ -46,6 +46,7 @@ function ToastItem({ toast, onDismiss }: { toast: LiveToast; onDismiss: (id: num
 
 function ConnectionNotice() {
   const state = useConsoleStore((s) => s.connectionState)
+  const waking = useConsoleStore((s) => s.waking)
   const lost = state === 'reconnecting' || state === 'stopped'
   const over = useGameStore((s) => s.phase === 'GAME_OVER')
   const [show, setShow] = useState(false)
@@ -55,6 +56,13 @@ function ConnectionNotice() {
     const id = window.setTimeout(() => setShow(true), CONNECTION_GRACE_MS)
     return () => window.clearTimeout(id)
   }, [lost])
+  if (waking) {
+    return (
+      <div className="live-toast live-toast--info" role="status">
+        <div>Waking up the game. It goes on in a few seconds.</div>
+      </div>
+    )
+  }
   if (!show || !lost) return null
   // The manager removes the server of a finished game. The final board stays until it is reloaded.
   if (over) {

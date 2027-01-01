@@ -47,8 +47,8 @@ export type ScreenKey =
 export const EVENT_TAIL_CAP = 1000
 export const NOTICE_CAP = 20
 
-/** Why the board is held back for a saved seat: still connecting, retrying, or seat turned down. */
-export type ConnectGate = 'connecting' | 'unreachable' | 'refused'
+/** Why the board is held back for a saved seat: still connecting, its server starting again, retrying, or seat turned down. */
+export type ConnectGate = 'connecting' | 'waking' | 'unreachable' | 'refused'
 
 export interface ConsoleStore {
   // ---- panel chrome ----
@@ -68,6 +68,8 @@ export interface ConsoleStore {
   /** Non-null while a saved seat has no live game yet; `EngineProvider` then hides the board. */
   connectGate: ConnectGate | null
   connectionState: StreamState
+  /** The connection was lost because the game was suspended, and its server is starting again. */
+  waking: boolean
   seats: string[]
   activeSeat: string | null
   hotseat: boolean
@@ -200,6 +202,7 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
     baseUrl: '',
     connectGate: null,
     connectionState: 'idle',
+    waking: false,
     seats: [],
     activeSeat: null,
     hotseat: false,

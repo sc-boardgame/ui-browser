@@ -24,6 +24,18 @@ export function ConnectingScreen({ gate }: { gate: ConnectGate }) {
       </ShellNotice>
     )
   }
+  if (gate === 'waking') {
+    return (
+      <ShellNotice
+        title="Waking up the game…"
+        role="status"
+        actions={[{ ...exitGame, secondary: true }]}
+      >
+        Nobody has been here for a while, so the game was asleep. It opens by itself in a few
+        seconds.
+      </ShellNotice>
+    )
+  }
   if (gate === 'unreachable') {
     return (
       <ShellNotice
