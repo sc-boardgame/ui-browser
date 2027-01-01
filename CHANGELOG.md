@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/sc-boardgame/ui-browser/compare/v0.31.0...v0.32.0) (2027-01-01)
+
+
+### Features
+
+* show days in how long a game may still take ([#91](https://github.com/sc-boardgame/ui-browser/issues/91)) ([f0b5878](https://github.com/sc-boardgame/ui-browser/commit/f0b587841b470d1c48e284889a552b520c83898d))
+
 ## [0.31.0](https://github.com/sc-boardgame/ui-browser/compare/v0.30.0...v0.31.0) (2027-01-01)
 
 
