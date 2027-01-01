@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.0](https://github.com/sc-boardgame/ui-browser/compare/v0.30.0...v0.31.0) (2027-01-01)
+
+
+### Features
+
+* let teams choose their factions ([#89](https://github.com/sc-boardgame/ui-browser/issues/89)) ([976329d](https://github.com/sc-boardgame/ui-browser/commit/976329dffa9a140b081034cf7b7a637b049e156a))
+
 ## [0.30.0](https://github.com/sc-boardgame/ui-browser/compare/v0.29.4...v0.30.0) (2026-12-29)
 
 
