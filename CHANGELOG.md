@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.1](https://github.com/sc-boardgame/ui-browser/compare/v0.33.0...v0.33.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* scroll long unit rows in battle by finger ([#96](https://github.com/sc-boardgame/ui-browser/issues/96)) ([a3d14ab](https://github.com/sc-boardgame/ui-browser/commit/a3d14ab729774b093ff85de4f922e07e6675c330))
+
 ## [0.33.0](https://github.com/sc-boardgame/ui-browser/compare/v0.32.0...v0.33.0) (2027-01-01)
 
 
