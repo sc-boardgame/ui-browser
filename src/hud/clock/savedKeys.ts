@@ -1,7 +1,6 @@
 /** The API keys a player has saved in the manager and could lend to an AI for this game. */
 import { loadConnection } from '../../console/connectionConfig'
-import { managerUrl } from '../../platform/runtimeConfig'
-import { withoutTrailingSlashes } from '../../platform/url'
+import { askManager } from '../../console/managerGame'
 
 const PROVIDER_NAMES: Record<string, string> = {
   anthropic: 'Anthropic',
@@ -16,29 +15,17 @@ export interface SavedKey {
 }
 
 /**
- * The keys the player of `seat` could offer. The answer names providers, never a key. The seat's
- * token proves who asks, so it only goes to the manager this page was set up with.
+ * The keys the player of `seat` could offer. The answer names providers, never a key.
  */
 export async function savedKeys(
   seat: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<SavedKey[]> {
-  const { namesUrl, seats } = loadConnection()
-  const game = /\/api\/sessions\/([0-9a-f-]{36})\/players$/.exec(namesUrl ?? '')?.[1]
-  const token = seats.find((s) => s.player === seat)?.token
-  if (!game || !token) return []
-  try {
-    const res = await fetchImpl(
-      `${withoutTrailingSlashes(managerUrl())}/api/sessions/${game}/api-keys`,
-      { headers: { authorization: `Bearer ${token}` }, credentials: 'omit' },
-    )
-    const body: unknown = res.ok ? await res.json() : null
-    const providers = (body as { providers?: unknown } | null)?.providers
-    if (!Array.isArray(providers)) return []
-    return providers
-      .filter((p): p is string => typeof p === 'string' && p in PROVIDER_NAMES)
-      .map((provider) => ({ provider, name: PROVIDER_NAMES[provider]! }))
-  } catch {
-    return []
-  }
+  const token = loadConnection().seats.find((s) => s.player === seat)?.token
+  const body = await askManager('api-keys', token, {}, fetchImpl)
+  const providers = (body as { providers?: unknown } | null)?.providers
+  if (!Array.isArray(providers)) return []
+  return providers
+    .filter((p): p is string => typeof p === 'string' && p in PROVIDER_NAMES)
+    .map((provider) => ({ provider, name: PROVIDER_NAMES[provider]! }))
 }

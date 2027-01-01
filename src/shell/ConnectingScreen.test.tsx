@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 /** Games open in the manager's own tab, and an installed app has no Back button. */
 describe('a game that does not open', () => {
-  it.each(['refused', 'unreachable'] as const)('offers the manager when %s', (gate) => {
+  it.each(['refused', 'unreachable', 'waking'] as const)('offers the manager when %s', (gate) => {
     expect(renderToStaticMarkup(<ConnectingScreen gate={gate} />)).toContain('Exit Game')
   })
 
