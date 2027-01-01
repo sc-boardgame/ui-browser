@@ -1,4 +1,5 @@
 .hud-combat-staging {
+  position: relative;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
@@ -30,6 +31,11 @@
   min-height: 0;
   overflow-x: auto;
   overflow-y: hidden;
+  touch-action: pan-x;
+}
+
+/* A swipe that starts on a unit scrolls; only then, as a short row has nothing to scroll. */
+.hud-combat-staging__tiles--scrolls .hud-combat-staging__tile {
   touch-action: pan-x;
 }
 
@@ -92,5 +98,16 @@
 
   .hud-combat-staging__tile-canvas {
     height: calc(52px * var(--ui-scale));
+  }
+}
+
+/* `ScrollIndicator` stands in for the browser's own bar. */
+@media (hover: none) and (pointer: coarse) {
+  .hud-combat-staging__tiles {
+    scrollbar-width: none;
+  }
+
+  .hud-combat-staging__tiles::-webkit-scrollbar {
+    display: none;
   }
 }

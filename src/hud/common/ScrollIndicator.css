@@ -1,0 +1,31 @@
+/* Only for fingers: with a mouse the browser's own scrollbar is there to be grabbed. */
+.scroll-indicator {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .scroll-indicator {
+    display: block;
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 2px;
+    height: 3px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 250ms;
+  }
+
+  .scroll-indicator--shown {
+    opacity: 1;
+    transition-duration: 80ms;
+  }
+
+  .scroll-indicator__thumb {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: var(--text);
+    border-radius: 2px;
+  }
+}

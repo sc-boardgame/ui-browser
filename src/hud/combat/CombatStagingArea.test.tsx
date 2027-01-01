@@ -40,6 +40,7 @@ import { EMPTY_COMBAT_STATE, useCombatStore } from '../../state/combatStore'
 import { useGameStore } from '../../state/gameStore'
 import type { PlayerSummary } from '../../engine/types'
 import { CombatDragContext } from './combatDragApi'
+import { SCROLL_INDICATOR_MS } from '../common/ScrollIndicator'
 import { useCombatDragStore } from './combatDragStore'
 import { CombatStagingArea } from './CombatStagingArea'
 // Imported from the SLOTS module on purpose: the panel under test imports the very same binding
@@ -354,6 +355,121 @@ describe('CombatStagingArea — overflow: many units render into ONE scrolling r
     expect(containers[0].querySelectorAll('.hud-staging-tile').length).toBe(12)
     // Exactly one panel — a wide side never spawns a second row/panel to fit its contents.
     expect(document.querySelectorAll('.hud-combat-staging--viewer').length).toBe(1)
+  })
+})
+
+describe('CombatStagingArea — a row too long for its panel, by finger', () => {
+  const saved = ['scrollWidth', 'clientWidth'].map(
+    (name) => [name, Object.getOwnPropertyDescriptor(Element.prototype, name)!] as const,
+  )
+
+  function rowWidths(scrollWidth: number, clientWidth: number) {
+    Object.defineProperty(Element.prototype, 'scrollWidth', {
+      configurable: true,
+      get: () => scrollWidth,
+    })
+    Object.defineProperty(Element.prototype, 'clientWidth', {
+      configurable: true,
+      get: () => clientWidth,
+    })
+  }
+
+  afterEach(() => {
+    for (const [name, descriptor] of saved)
+      Object.defineProperty(Element.prototype, name, descriptor)
+    vi.useRealTimers()
+  })
+
+  const startDrag = vi.fn()
+  const row = () => document.querySelector('.hud-combat-staging__tiles') as HTMLElement
+  const bar = () => document.querySelector('.scroll-indicator') as HTMLElement
+
+  function mountBattle() {
+    startDrag.mockClear()
+    useCombatStore.setState(battle({ step: 'ESTABLISH_SKIRMISHES', awaiting: 'DEFENDER' }))
+    mount('viewer', startDrag)
+  }
+
+  function touch(type: string, x: number, y: number) {
+    const target = type === 'pointerdown' ? document.querySelector('.hud-staging-tile')! : window
+    act(() => {
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          pointerId: 5,
+          pointerType: 'touch',
+          clientX: x,
+          clientY: y,
+        }),
+      )
+    })
+  }
+
+  it('a swipe along the row does not pick up the unit under the finger', () => {
+    rowWidths(900, 300)
+    mountBattle()
+    expect(row().className).toContain('hud-combat-staging__tiles--scrolls')
+    touch('pointerdown', 200, 50)
+    touch('pointermove', 150, 54)
+    touch('pointercancel', 150, 54)
+    expect(startDrag).not.toHaveBeenCalled()
+    expect(useCombatDragStore.getState().picked).toBeNull()
+  })
+
+  it('pulling the unit out of the row drags it', () => {
+    rowWidths(900, 300)
+    mountBattle()
+    touch('pointerdown', 200, 50)
+    touch('pointermove', 205, 80)
+    expect(startDrag).toHaveBeenCalledTimes(1)
+    expect(startDrag).toHaveBeenCalledWith(expect.objectContaining({ unitId: V1.id }), 205, 80)
+    touch('pointerup', 205, 80)
+  })
+
+  it('the row lets the page stop a scroll, or a diagonal pull would scroll instead of drag', () => {
+    const add = vi.spyOn(HTMLElement.prototype, 'addEventListener')
+    rowWidths(900, 300)
+    mountBattle()
+    const call = add.mock.calls.find(
+      ([type], i) => type === 'touchmove' && add.mock.contexts[i] === row(),
+    )
+    add.mockRestore()
+    expect(call?.[2]).toEqual({ passive: false })
+  })
+
+  it('a tap picks the unit', () => {
+    rowWidths(900, 300)
+    mountBattle()
+    touch('pointerdown', 200, 50)
+    touch('pointerup', 200, 50)
+    expect(startDrag).not.toHaveBeenCalled()
+    expect(useCombatDragStore.getState().picked).toMatchObject({ unitId: V1.id })
+    act(() => useCombatDragStore.getState().clearPick())
+  })
+
+  it('a row that fits drags on contact, in any direction', () => {
+    rowWidths(300, 300)
+    mountBattle()
+    expect(row().className).not.toContain('--scrolls')
+    touch('pointerdown', 200, 50)
+    expect(startDrag).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows its scrollbar while scrolling only, at the right place', () => {
+    vi.useFakeTimers()
+    rowWidths(900, 300)
+    mountBattle()
+    expect(bar().className).not.toContain('--shown')
+    row().scrollLeft = 600
+    act(() => {
+      row().dispatchEvent(new Event('scroll'))
+    })
+    expect(bar().className).toContain('--shown')
+    const thumb = bar().firstElementChild as HTMLElement
+    expect(Number.parseFloat(thumb.style.width)).toBeCloseTo(33.3, 0)
+    expect(Number.parseFloat(thumb.style.left)).toBeCloseTo(66.7, 0)
+    act(() => vi.advanceTimersByTime(SCROLL_INDICATOR_MS))
+    expect(bar().className).not.toContain('--shown')
   })
 })
 
