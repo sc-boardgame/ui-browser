@@ -11,6 +11,7 @@ import '@fontsource/ibm-plex-sans/latin-600.css'
 import './index.css'
 import App from './App.tsx'
 import { JoinFailed } from './join/JoinFailed'
+import { installOpenReports } from './platform/openReports'
 import { ReplayApp } from './replay/ReplayApp'
 import { AppCrashed, ErrorBoundary } from './shell/ErrorBoundary'
 
@@ -23,6 +24,8 @@ function root() {
     return <JoinFailed reason={joinOutcome.reason} message={joinOutcome.message} />
   return <App />
 }
+
+installOpenReports()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
