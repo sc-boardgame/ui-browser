@@ -37,18 +37,24 @@ let fire: (e: ReturnType<typeof press>) => void
 let root: Root
 let host: HTMLDivElement
 
-function Harness() {
-  const onPress = useHoldToDragPress((at) => began.push(at))
+let tapped: number
+
+function Harness({ sidewaysRow }: { sidewaysRow?: boolean }) {
+  const onPress = useHoldToDragPress(
+    (at) => began.push(at),
+    () => (tapped += 1),
+    sidewaysRow,
+  )
   fire = onPress
   return null
 }
 
-function mount() {
+function mount(sidewaysRow?: boolean) {
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
   act(() => {
-    root.render(<Harness />)
+    root.render(<Harness sidewaysRow={sidewaysRow} />)
   })
 }
 
@@ -62,6 +68,7 @@ function unmount() {
 beforeEach(() => {
   vi.useFakeTimers()
   began = []
+  tapped = 0
   mount()
 })
 
@@ -221,6 +228,58 @@ describe('the armed phase — the hold has elapsed, the finger has not moved', (
     act(() => vi.advanceTimersByTime(HOLD_TO_DRAG_MS))
     act(() => window.dispatchEvent(windowPointer('pointermove', 100 + HOLD_TRAVEL_PX + 1, 100)))
     expect(began, 'armed at 109 and began 2px later').toHaveLength(0)
+  })
+})
+
+describe('in a row that scrolls sideways only', () => {
+  beforeEach(() => {
+    unmount()
+    mount(true)
+  })
+
+  const touchMoveIsSuppressed = () => {
+    const move = new TouchEvent('touchmove', { bubbles: true, cancelable: true })
+    window.dispatchEvent(move)
+    return move.defaultPrevented
+  }
+
+  it.each([
+    ['left', 60, 106],
+    ['right', 140, 94],
+    ["left, in a thumb's arc", 60, 120],
+  ])('a swipe to the %s scrolls: no drag, and nothing stops the browser', (_way, x, y) => {
+    act(() => fire(press('touch')))
+    act(() => window.dispatchEvent(windowPointer('pointermove', x, y)))
+    expect(touchMoveIsSuppressed()).toBe(false)
+    act(() => vi.advanceTimersByTime(HOLD_TO_DRAG_MS * 3))
+    act(() => window.dispatchEvent(windowPointer('pointermove', x, 300)))
+    expect(began).toHaveLength(0)
+  })
+
+  it.each([
+    ['down', 106, 120],
+    ['up', 94, 80],
+    ['down and across', 70, 124],
+  ])('a finger moving %s drags at once, without the hold', (_way, x, y) => {
+    act(() => fire(press('touch')))
+    act(() => window.dispatchEvent(windowPointer('pointermove', x, y)))
+    expect(began).toEqual([{ clientX: x, clientY: y }])
+    expect(touchMoveIsSuppressed()).toBe(true)
+    act(() => window.dispatchEvent(windowPointer('pointermove', 300, 300)))
+    act(() => vi.advanceTimersByTime(HOLD_TO_DRAG_MS * 3))
+    expect(began).toHaveLength(1)
+  })
+
+  it('a hold still allows a drag along the row', () => {
+    pressAndArm()
+    act(() => window.dispatchEvent(windowPointer('pointermove', 140, 100)))
+    expect(began).toHaveLength(1)
+  })
+
+  it('a tap is still a tap', () => {
+    act(() => fire(press('touch')))
+    act(() => window.dispatchEvent(windowPointer('pointerup', 102, 101)))
+    expect([began.length, tapped]).toEqual([0, 1])
   })
 })
 

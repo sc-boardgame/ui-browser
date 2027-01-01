@@ -11,6 +11,8 @@ import { makeFactionColorOf, makeHeroTokenArtOf } from '../../state/factions'
 import { selectStaging, useCombatStore } from '../../state/combatStore'
 import { viewerBattleSide } from '../../state/combatModel'
 import { useGameStore } from '../../state/gameStore'
+import { useHoldToDragPress } from '../common/dnd/useHoldToDragPress'
+import { ScrollIndicator, useSidewaysScroll } from '../common/ScrollIndicator'
 import { useCombatDrag } from './combatDragApi'
 import { useCombatDragStore } from './combatDragStore'
 import { useCombatUnitDraggable } from '../../live/liveReact'
@@ -68,6 +70,7 @@ function CombatStagingUnitTile({
   label,
   startDrag,
   dragged,
+  rowScrolls,
 }: {
   unit: CombatUnit
   color: string
@@ -76,6 +79,8 @@ function CombatStagingUnitTile({
   label: string
   startDrag: (payload: CombatDragPayload, x: number, y: number) => void
   dragged: boolean
+  /** The row is wider than its panel, so a swipe along it must scroll instead of drag. */
+  rowScrolls: boolean
 }) {
   // A unit it says no to gets no `onPress` at all — `StagingTile`'s own contract attaches NO
   // pointer handler in that case, which is what makes it genuinely inert rather than merely
@@ -92,10 +97,14 @@ function CombatStagingUnitTile({
     unitDefId: unit.unitDefId,
     color,
   }
+  const begin = (at: { clientX: number; clientY: number }) =>
+    startDrag(payload, at.clientX, at.clientY)
+  const scrollOrDrag = useHoldToDragPress(begin, () => pick(payload), true)
   const onPress = draggable
-    ? (p: CombatDragPayload, e: ReactPointerEvent<HTMLDivElement>) => {
+    ? (_: CombatDragPayload, e: ReactPointerEvent<HTMLDivElement>) => {
         e.preventDefault()
-        startDrag(p, e.clientX, e.clientY)
+        if (rowScrolls) scrollOrDrag(e)
+        else begin(e)
       }
     : undefined
   return (
@@ -130,6 +139,8 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
   )
   const draftRows = useCombatPairDraftStore((s) => s.rows)
   const drafted = useMemo(() => draftedUnitIds(draftRows), [draftRows])
+  const shown = units.filter((u) => !drafted.has(u.id))
+  const scroll = useSidewaysScroll(shown.map((u) => u.id).join())
 
   const colorOf = useMemo(() => makeFactionColorOf(players), [players])
   const heroTokenArtOf = useMemo(() => makeHeroTokenArtOf(players), [players])
@@ -138,20 +149,20 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
   // ⚠ AFTER every hook above, never before: the two `useMemo`s, `useCombatDrag` and all four
   // store subscriptions must run on every render of this instance regardless of the answer, or a
   // side emptying its panel would change this component's hook count (rules of hooks).
-  if (units.every((u) => drafted.has(u.id))) return null
+  if (shown.length === 0) return null
 
   return (
     <div className={`hud-combat-staging hud-combat-staging--${side}`}>
       <span className="hud-combat-staging__caption">
         {side === 'viewer' && viewerBattleSide(combat) !== null ? 'Your units' : 'Their units'}
       </span>
-      <div className="hud-combat-staging__tiles">
-        {units.map((unit) => {
-          // Provisionally paired: the unit is still in `state.staging[side]`, but it now renders
-          // at its target front-line row instead, translucent (`CombatUnitSlots.tsx`). One unit,
-          // one place on screen.
-          if (drafted.has(unit.id)) return null
-
+      <div
+        ref={scroll.ref}
+        className={`hud-combat-staging__tiles${scroll.scrolls ? ' hud-combat-staging__tiles--scrolls' : ''}`}
+      >
+        {/* Provisionally paired units are still in `state.staging[side]`, but render at their
+            front-line row instead, translucent (`CombatUnitSlots.tsx`). */}
+        {shown.map((unit) => {
           const color = colorOf(unit.owner, unit.race)
           const label = unitDisplayName(unit.unitDefId, unitNameMap, catalogUnits)
           return (
@@ -163,10 +174,12 @@ export function CombatStagingArea({ side }: CombatStagingAreaProps) {
               label={label}
               startDrag={startDrag}
               dragged={unit.id === draggedUnitId}
+              rowScrolls={scroll.scrolls}
             />
           )
         })}
       </div>
+      <ScrollIndicator row={scroll.row} />
     </div>
   )
 }

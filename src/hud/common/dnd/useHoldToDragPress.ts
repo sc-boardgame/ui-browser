@@ -28,6 +28,10 @@ export const HOLD_TO_DRAG_MS = 300
  */
 export const HOLD_TRAVEL_PX = 10
 
+/** How steeply a finger has to leave a sideways row to drag, about 30 degrees: a unit is often pulled
+ *  out diagonally, while a swipe along the row stays flatter. */
+const LEAVES_ROW_SLOPE = 0.6
+
 /**
  * Whether this pointer has to hold. **The polarity here is deliberate and is the opposite of
  * `useLongPressHover`'s**, which no-ops on `'mouse'` and treats everything else as touch.
@@ -65,7 +69,12 @@ export function useHoldToDragPress(
   begin: (at: PressPoint) => void,
   /** A touch lifted again without moving: a tap. */
   onTap?: () => void,
+  /** For a row that only scrolls sideways (see `useSidewaysScroll`): a finger that leaves it up or
+   *  down drags at once, without the hold. */
+  sidewaysRow = false,
 ): (e: HoldPressEvent) => void {
+  const sidewaysRowRef = useRef(sidewaysRow)
+  sidewaysRowRef.current = sidewaysRow
   const onTapRef = useRef(onTap)
   onTapRef.current = onTap
   const beginRef = useRef(begin)
@@ -128,14 +137,34 @@ export function useHoldToDragPress(
     const movedFrom = (ev: PointerEvent, from: PressPoint): boolean =>
       Math.abs(ev.clientX - from.clientX) + Math.abs(ev.clientY - from.clientY) > HOLD_TRAVEL_PX
 
+    /** ARM — deliberately NOT `begin`. */
+    const arm = (at: PressPoint) => {
+      if (timer !== undefined) clearTimeout(timer)
+      timer = undefined
+      armedAt = at
+      // Installed at ARM time, not at `begin` time, and that ordering is load-bearing: the very
+      // movement that starts the drag would otherwise be the browser's to claim as a scroll.
+      window.addEventListener('touchmove', suppressScroll, { passive: false })
+      window.addEventListener('touchend', endSuppression)
+      window.addEventListener('touchcancel', endSuppression)
+    }
+
+    const leavesRow = (ev: PointerEvent): boolean =>
+      sidewaysRowRef.current &&
+      Math.abs(ev.clientY - origin.y) > Math.abs(ev.clientX - origin.x) * LEAVES_ROW_SLOPE
+
     const onMove = (ev: PointerEvent) => {
       latest = { clientX: ev.clientX, clientY: ev.clientY }
       if (armedAt === undefined) {
-        if (movedFrom(ev, { clientX: origin.x, clientY: origin.y })) abort()
-        return
-      }
+        const start = { clientX: origin.x, clientY: origin.y }
+        if (!movedFrom(ev, start)) return
+        if (!leavesRow(ev)) {
+          abort()
+          return
+        }
+        arm(start)
+      } else if (!movedFrom(ev, armedAt)) return
       // Armed, and the finger has now left the card it was resting on: this is the drag.
-      if (!movedFrom(ev, armedAt)) return
       // The pointer belongs to the drag from here; its own session (`BuildDragContext.startDrag`)
       // takes over, exactly as `useStagingItemPress` hands over at its threshold. The scroll
       // suppressor stays installed and outlives this session — the drag still needs it.
@@ -153,16 +182,7 @@ export function useHoldToDragPress(
     }
     const onCancel = () => abort()
 
-    timer = setTimeout(() => {
-      timer = undefined
-      // ARM — deliberately NOT `begin`.
-      armedAt = latest
-      // Installed at ARM time, not at `begin` time, and that ordering is load-bearing: the very
-      // movement that starts the drag would otherwise be the browser's to claim as a scroll.
-      window.addEventListener('touchmove', suppressScroll, { passive: false })
-      window.addEventListener('touchend', endSuppression)
-      window.addEventListener('touchcancel', endSuppression)
-    }, HOLD_TO_DRAG_MS)
+    timer = setTimeout(() => arm(latest), HOLD_TO_DRAG_MS)
 
     // ⚠ `capture: false` is REQUIRED here, not a preference — see `pointerSession.ts`'s
     // `PointerSessionOptions.capture` for the measured trace.

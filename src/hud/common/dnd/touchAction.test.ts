@@ -180,6 +180,22 @@ describe('two Inventory tiles are the Table-1 exceptions — a swipe scrolls, a 
   })
 })
 
+describe("the battle's staging tiles allow a sideways swipe once their row is too long", () => {
+  const SELECTOR = '.hud-combat-staging__tiles--scrolls .hud-combat-staging__tile'
+
+  it('the tile allows exactly the axis its row scrolls', () => {
+    const body = ruleBody(css('hud/combat/CombatStagingArea.css'), SELECTOR)
+    const declared = body.match(/touch-action:\s*([^;]+);/)?.[1] ?? ''
+    expect([...permittedAxes(declared)]).toEqual(['x'])
+  })
+
+  it('the component sets that class, and defers the drag', () => {
+    const source = css('hud/combat/CombatStagingArea.tsx')
+    expect(source).toContain('hud-combat-staging__tiles--scrolls')
+    expect(source).toContain('useHoldToDragPress(')
+  })
+})
+
 // ── Table 2 — scroll containers: touch-action permits only axes the overflow really scrolls ──
 
 interface ScrollContainerRow {
