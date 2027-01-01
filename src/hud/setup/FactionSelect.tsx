@@ -27,6 +27,7 @@ export interface FactionSelectProps {
   broodWar: boolean
   scenario?: ScenarioSummary | null
   localPlayerId: string
+  ally?: { id: string; name: string }
   /** Decision D1's presence-only turn signal — `choosable.size > 0`, computed by the caller. */
   myTurn: boolean
   onChoose: (faction: Faction) => boolean
@@ -38,6 +39,7 @@ export function FactionSelect({
   broodWar,
   scenario = null,
   localPlayerId,
+  ally,
   myTurn,
   onChoose,
 }: FactionSelectProps) {
@@ -78,13 +80,14 @@ export function FactionSelect({
       <PickerHeader
         eyebrow={scenario?.name}
         title="Choose your faction"
-        detail={factionStatusLine(models, myTurn)}
+        detail={factionStatusLine(models, myTurn, ally?.name)}
       />
       <div className="faction-select__body">
         <FactionRoster
           models={models}
           focused={focused}
           localPlayerId={localPlayerId}
+          allyId={ally?.id}
           onFocus={setPointed}
         />
         {detail && (

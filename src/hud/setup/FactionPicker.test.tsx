@@ -343,6 +343,30 @@ describe('<FactionPicker> — the faction surface', () => {
     )
   })
 
+  it('in a team game: says who my ally is, and which faction they took', () => {
+    const [me, mate] = mockPlayerView.players
+    const team = { mate: 'Anna', withViewer: true, points: 0, goal: 30 }
+    useGameStore.getState().seed(
+      {
+        ...mockPlayerView,
+        players: [
+          { ...me!, heroArt: '', team },
+          { ...mate!, name: 'Anna', team },
+        ],
+      },
+      mockCatalog,
+    )
+    seed(chooseFactionsView(), [])
+    mount()
+
+    expect(document.querySelector('.faction-picker__detail')?.textContent).toContain(
+      'Your ally is Anna.',
+    )
+    const taken = [...document.querySelectorAll('.faction-tile--taken')]
+    expect(taken).toHaveLength(1)
+    expect(taken[0]!.textContent).toContain('Your ally')
+  })
+
   it('base game: the detail pane shows the faction sheet forces, not a Leadership deck', () => {
     useGameStore.getState().seed(NOBODY_SEATED, CATALOG_WITH_LEADERSHIP)
     seed(chooseFactionsView(), [cmd({ '@type': 'ChooseFaction', player: 'p1', faction: 'RAYNOR' })])

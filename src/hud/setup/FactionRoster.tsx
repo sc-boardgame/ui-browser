@@ -17,15 +17,24 @@ export interface FactionRosterProps {
   focused: Faction | null
   /** The viewer's own `PlayerId`, so their own taken tile can say "You" rather than echo the id. */
   localPlayerId: string
+  /** The viewer's teammate, whose choice matters to them. */
+  allyId?: string
   onFocus: (faction: Faction) => void
 }
 
-function tileStatus(model: FactionCardModel, localPlayerId: string): string {
+function tileStatus(model: FactionCardModel, localPlayerId: string, allyId?: string): string {
   if (model.takenBy === undefined) return RACE_LABEL[model.race]
+  if (model.takenBy === allyId) return `Your ally ${model.takenBy}`
   return model.takenBy === localPlayerId ? 'Your faction' : `Taken by ${model.takenBy}`
 }
 
-export function FactionRoster({ models, focused, localPlayerId, onFocus }: FactionRosterProps) {
+export function FactionRoster({
+  models,
+  focused,
+  localPlayerId,
+  allyId,
+  onFocus,
+}: FactionRosterProps) {
   const namePlayers = useNamePlayers()
   // Roving focus: arrow keys walk the six tiles in roster order, wrapping (a radiogroup's usual
   // keyboard contract); Home/End jump to the ends.
@@ -78,7 +87,7 @@ export function FactionRoster({ models, focused, localPlayerId, onFocus }: Facti
             <span className="faction-tile__text">
               <span className="faction-tile__name">{model.leaderName}</span>
               <span className="faction-tile__status">
-                {namePlayers(tileStatus(model, localPlayerId))}
+                {namePlayers(tileStatus(model, localPlayerId, allyId))}
               </span>
             </span>
             <span className="faction-tile__color" aria-hidden="true" />

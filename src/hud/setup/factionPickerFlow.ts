@@ -37,10 +37,15 @@ export function defaultFocusedFaction(
   )
 }
 
-/** Header line of the faction picker: whose move it is, and what is already gone. */
-export function factionStatusLine(models: readonly FactionCardModel[], myTurn: boolean): string {
+/** Header line of the faction picker: whose move it is, who is on my team, and what is already gone. */
+export function factionStatusLine(
+  models: readonly FactionCardModel[],
+  myTurn: boolean,
+  allyName?: string,
+): string {
   const taken = models.filter((m) => m.takenBy !== undefined).map((m) => m.leaderName)
-  const lead = myTurn ? 'Your pick.' : 'Another player is choosing.'
+  const turn = myTurn ? 'Your pick.' : 'Another player is choosing.'
+  const lead = allyName === undefined ? turn : `${turn} Your ally is ${allyName}.`
   if (taken.length === 0) return lead
   const names =
     taken.length === 1
