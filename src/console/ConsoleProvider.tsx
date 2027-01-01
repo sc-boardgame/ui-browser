@@ -7,11 +7,17 @@
  */
 import { useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { GameSession } from 'sc-console/core'
-import type { EventStreamLike, ServerClientLike, StreamFactoryOptions } from 'sc-console/core'
+import { EventStream, GameSession } from 'sc-console/core'
+import type {
+  ServerClient,
+  EventStreamLike,
+  ServerClientLike,
+  StreamFactoryOptions,
+} from 'sc-console/core'
 import { useConsoleStore } from './consoleStore'
 import { loadConnection, saveConnection, type ConsoleConnection } from './connectionConfig'
 import { syncGameIdentity, wireSession } from './sessionWiring'
+import { installLettingGo, installWaking } from './suspendedGame'
 import { installWakeResync } from './wakeResync'
 import * as actions from './sessionActions'
 import { startRestoreLoop, type RestoreLoop } from './restoreLoop'
@@ -26,13 +32,24 @@ export interface ConsoleProviderProps {
   streamFactory?: (client: ServerClientLike, opts: StreamFactoryOptions) => EventStreamLike
 }
 
+/** The stream of the newest session, to be stopped without ending the session. */
+let openStream: EventStreamLike | undefined
+
+const defaultStreamFactory = (client: ServerClientLike, opts: StreamFactoryOptions) =>
+  (openStream = new EventStream(client as ServerClient, opts))
+
 function buildSession(
   baseUrl: string,
   adminToken: string | undefined,
   client?: ServerClientLike,
   streamFactory?: (client: ServerClientLike, opts: StreamFactoryOptions) => EventStreamLike,
 ): GameSession {
-  const session = new GameSession({ baseUrl, adminToken, client, streamFactory })
+  const session = new GameSession({
+    baseUrl,
+    adminToken,
+    client,
+    streamFactory: streamFactory ?? defaultStreamFactory,
+  })
   wireSession(session)
   return session
 }
@@ -83,6 +100,16 @@ export function ConsoleProvider({ children, client, streamFactory }: ConsoleProv
       }),
     [],
   )
+
+  useEffect(() => {
+    const stopWaking = installWaking(() => sessionRef.current!.resync())
+    // The wake-up above connects again when the page is looked at.
+    const stopLettingGo = installLettingGo(() => openStream?.stop())
+    return () => {
+      stopWaking()
+      stopLettingGo()
+    }
+  }, [])
 
   // Restore persisted seats/activeSeat/hotseat/open onto the freshly-built session above — the
   // restore half of the reload-survival fix. This is async (re-adding a seat token round-trips

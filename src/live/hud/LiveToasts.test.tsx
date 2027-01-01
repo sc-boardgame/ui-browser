@@ -41,6 +41,13 @@ describe('a lost connection', () => {
     expect(container.querySelector('button')!.textContent).toBe('Reload')
   })
 
+  it('is no error while a suspended game wakes up', () => {
+    useConsoleStore.setState({ waking: true })
+    loseConnection('PLANNING')
+    expect(container.textContent).toContain('Waking up the game')
+    expect(container.querySelector('button')).toBeNull()
+  })
+
   it('leaves the final board alone once the game is over, and names the archive', () => {
     loseConnection('GAME_OVER')
     expect(container.textContent).toMatch(/game is over.*archive/i)

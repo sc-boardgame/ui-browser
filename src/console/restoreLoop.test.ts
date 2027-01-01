@@ -3,9 +3,12 @@ import type { GameSession } from 'sc-console/core'
 import type { ConsoleConnection } from './connectionConfig'
 import { useConsoleStore } from './consoleStore'
 import { RESTORE_BACKOFF_MS, startRestoreLoop } from './restoreLoop'
+import { askManager } from './managerGame'
 import { restoreConnection, type RestoreOutcome } from './sessionActions'
+import { WAKING_RETRY_MS } from './suspendedGame'
 
 vi.mock('./sessionActions', () => ({ restoreConnection: vi.fn() }))
+vi.mock('./managerGame', () => ({ askManager: vi.fn(async () => null) }))
 vi.mock('./sessionWiring', () => ({ syncGameIdentity: vi.fn(async () => {}) }))
 
 const session = {} as GameSession
@@ -41,6 +44,19 @@ describe('startRestoreLoop', () => {
     await vi.advanceTimersByTimeAsync(RESTORE_BACKOFF_MS[0]! + RESTORE_BACKOFF_MS[1]!)
     await loop.done
     expect(restoreConnection).toHaveBeenCalledTimes(3)
+    expect(gate()).toBeNull()
+  })
+
+  it('wakes a suspended game and opens it as soon as its server is up', async () => {
+    outcomes('unreachable', 'unreachable', 'connected')
+    vi.mocked(askManager)
+      .mockResolvedValueOnce({ waking: true })
+      .mockResolvedValueOnce({ waking: true })
+    const loop = startRestoreLoop(session, conn)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(gate()).toBe('waking')
+    await vi.advanceTimersByTimeAsync(WAKING_RETRY_MS * 2)
+    await loop.done
     expect(gate()).toBeNull()
   })
 
