@@ -11,7 +11,6 @@ import type {
   BattleFrame,
   BattleSide,
   CatalogIndex,
-  ExecutionFrame,
   Player,
   PlayerView,
   Unit,
@@ -19,6 +18,7 @@ import type {
 import { cardId } from '../../engine/types'
 import type { CombatEffect } from '../../state/combatTypes'
 import { uiEventCardId, uiLeadershipCardId } from './projectCatalog'
+import { specialOrderSource } from './specialOrder'
 
 /** `BattleAbilityDecider.GUARD_TOKEN_HEALTH_BONUS`: the frame only says who spent one. */
 const GUARD_TOKEN_HEALTH = 2
@@ -281,45 +281,7 @@ function battleWideDetectorCard({ catalog, player }: Side): Origin {
   return { source: FACTION_RACE[player.faction] === 'PROTOSS' ? 'Observers' : 'Scanner Sweep' }
 }
 
-/** `SpecialOrderQuery.executesAsSpecial`: the source of the attacker's +1, or null without one. */
-function specialOrderSource(
-  wire: PlayerView,
-  frame: BattleFrame,
-  catalog: CatalogIndex,
-): string | null {
-  const { order, planet } = frame
-  if (order.special) return 'Special order'
-  const holdsStrategicArea = (catalog.planet(planet)?.areas ?? []).some(
-    (area, index) => area.strategic && controlsArea(wire, order.owner, planet, index),
-  )
-  if (holdsStrategicArea) return 'Strategic area'
-  const execution = wire.state.flow.stack.find(
-    (f): f is ExecutionFrame => f['@kind'] === 'ExecutionFrame',
-  )
-  const { revealed } = execution ?? {}
-  const promoted =
-    execution?.starTreatedAsSpecial === true &&
-    revealed?.owner === order.owner &&
-    revealed.type === order.type &&
-    revealed.index === order.index &&
-    revealed.special === order.special
-  return promoted ? 'Special order' : null
-}
-
-function controlsArea(wire: PlayerView, owner: string, planet: string, areaIndex: number): boolean {
-  const holders = [
-    ...wire.state.units
-      .filter(({ value }) => {
-        const area = unitArea(value)
-        return area?.planet === planet && area.areaIndex === areaIndex
-      })
-      .map(({ value }) => value.mindControlledBy ?? value.id.owner),
-    ...[...wire.state.bases, ...(wire.state.installations ?? [])]
-      .filter(({ value }) => value.planet === planet && value.areaIndex === areaIndex)
-      .map(({ value }) => value.id.owner),
-  ]
-  return holders.length > 0 && holders.every((holder) => holder === owner)
-}
+const SPECIAL_ORDER_LABEL = { ORDER: 'Special order', STRATEGIC_AREA: 'Strategic area' } as const
 
 export function battleEffects(
   wire: PlayerView,
@@ -394,8 +356,12 @@ export function battleEffects(
         : { source: 'Hero' },
     )
   }
-  const special = side === 'ATTACKER' ? specialOrderSource(wire, frame, catalog) : null
-  if (special) add({ kind: 'buff', attack: 1, health: 0, label: '+1 attack' }, { source: special })
+  const special =
+    side === 'ATTACKER' ? specialOrderSource(wire, frame.order, frame.planet, catalog) : null
+  if (special) {
+    const source = SPECIAL_ORDER_LABEL[special]
+    add({ kind: 'buff', attack: 1, health: 0, label: '+1 attack' }, { source })
+  }
   if (frame.battleWideDetector.includes(side)) {
     add({ kind: 'buff', label: 'Detector' }, battleWideDetectorCard(own))
   }

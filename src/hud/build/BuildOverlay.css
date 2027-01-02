@@ -580,6 +580,12 @@
   white-space: nowrap;
 }
 
+.staging-modal__meter-discount {
+  color: var(--special);
+  font-size: var(--fs-13);
+  white-space: nowrap;
+}
+
 .staging-modal__meter--short .staging-modal__meter-value {
   color: var(--warn);
 }

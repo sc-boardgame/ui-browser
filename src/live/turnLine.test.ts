@@ -14,6 +14,7 @@ function line(
     touch = false,
     me = 'p1',
     severalSeats = false,
+    special = false,
     gone,
   }: {
     phase?: Phase
@@ -21,6 +22,7 @@ function line(
     touch?: boolean
     me?: string
     severalSeats?: boolean
+    special?: boolean
     gone?: string
   } = {},
 ) {
@@ -36,6 +38,7 @@ function line(
     localPlayerId: me,
     severalSeats,
     frame: frame as unknown as Frame | null,
+    isSpecial: special,
     planetName: (id) => id[0]!.toUpperCase() + id.slice(1),
     touch,
   })
@@ -61,13 +64,14 @@ describe('turnLine', () => {
   })
 
   it('says when the order is a special one', () => {
-    const special = (owner: string) => ({ ...build(owner), order: { owner, special: true } })
-    expect(line(special('p1'))).toBe('Your turn: special build on Char, upgrades')
-    expect(line(special('p2'))).toBe('Jonas: is building on Char (special)')
-    expect(line({ '@kind': 'MobilizeFrame', planet: 'char', order: special('p1').order })).toBe(
+    const special = { special: true }
+    const order = { owner: 'p1' }
+    expect(line(build('p1'), special)).toBe('Your turn: special build on Char, upgrades')
+    expect(line(build('p2'), special)).toBe('Jonas: is building on Char (special)')
+    expect(line({ '@kind': 'MobilizeFrame', planet: 'char', order }, special)).toBe(
       'Your turn: special mobilize on Char',
     )
-    expect(line({ '@kind': 'ResearchFrame', step: 'TECHNOLOGY', order: special('p1').order })).toBe(
+    expect(line({ '@kind': 'ResearchFrame', step: 'TECHNOLOGY', order }, special)).toBe(
       'Your turn: special research, buy technology',
     )
   })

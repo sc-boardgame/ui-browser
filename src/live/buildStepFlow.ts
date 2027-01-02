@@ -4,8 +4,9 @@
  * `commandBridge.ts`'s matchers.
  */
 import { topFrame } from 'sc-console/core'
-import type { Command, PlayerView as WirePlayerView } from 'sc-console/core'
+import type { CatalogIndex, Command, PlayerView as WirePlayerView } from 'sc-console/core'
 import { matchUseIndustrialStrategy } from './commandBridge'
+import { openOrderSpecialSource, type SpecialOrderSource } from './projection/specialOrder'
 
 /**
  * The overlay's page. No fifth "no page" member: absence of a page is represented by
@@ -73,15 +74,19 @@ export const buildPageForStep = overlayPageForFrame
  * still available.
  */
 export interface BuildSpecialOrderInfo {
-  special: boolean
+  /** What makes the order special, or null for an ordinary one. */
+  special: SpecialOrderSource | null
   discountUsed: boolean
 }
 
-export function buildSpecialOrderInfo(view: WirePlayerView): BuildSpecialOrderInfo | null {
+export function buildSpecialOrderInfo(
+  view: WirePlayerView,
+  catalog: CatalogIndex | undefined,
+): BuildSpecialOrderInfo | null {
   const top = topFrame(view)
   if (!top || top['@kind'] !== 'BuildFrame') return null
   if (top.order.owner !== view.player) return null
-  return { special: top.order.special, discountUsed: top.specialDiscountUsed }
+  return { special: openOrderSpecialSource(view, catalog), discountUsed: top.specialDiscountUsed }
 }
 
 /**

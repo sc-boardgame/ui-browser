@@ -387,7 +387,7 @@ export function useBuildSpecialOrderInfo(): BuildSpecialOrderInfo | null {
   const live = useIsLiveMode()
   const wireView = useLiveStore((s) => s.wireView)
   if (!live || !wireView) return null
-  return buildSpecialOrderInfo(wireView)
+  return buildSpecialOrderInfo(wireView, getLiveSession()?.catalog)
 }
 
 /**

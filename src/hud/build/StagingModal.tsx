@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { cardId } from '../../engine/types'
-import type { BuildingTrack, RaceBuildCosts, Race } from '../../engine/types'
+import type { BuildingTrack, RaceBuildCosts, Race, ResourceCost } from '../../engine/types'
 import { FACTION_BY_SLUG } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
@@ -24,6 +24,7 @@ import { ownTechnologyCardId } from './ownTechnologyCard'
 import { useBuildStagingStore } from '../../state/buildStagingStore'
 import {
   useBuildingOrModuleCosts,
+  useBuildSpecialOrderInfo,
   useIsLiveMode,
   useOverlayPage,
   useTechnologyCosts,
@@ -35,7 +36,12 @@ import { useBuildDrag } from './buildDragApi'
 import { itemCost, totalCost } from './buildCost'
 import { placedItemsToBuildItems } from './buildComposition'
 import type { PlacedItem } from './buildComposition'
-import { autoAllocateWorkers, availableFromStaging } from './buildResources'
+import {
+  autoAllocateWorkers,
+  availableFromStaging,
+  resourceHeadroom,
+  withSpecialOrderDiscount,
+} from './buildResources'
 import { stagedTokens } from '../../state/buildStaging'
 import { useBuildPlace } from '../../live/useTurnLine'
 import { itemsForPage } from './buildStepItems'
@@ -59,7 +65,18 @@ function notBuiltYet(items: readonly PlacedItem[], page: OverlayPage | null): st
 }
 
 /** How much of the price the staged workers and tokens cover, one square per resource. */
-function PaymentMeter({ type, paid, due }: { type: 'crystal' | 'gas'; paid: number; due: number }) {
+function PaymentMeter({
+  type,
+  paid,
+  due,
+  discounted,
+}: {
+  type: 'crystal' | 'gas'
+  paid: number
+  due: number
+  /** A special order's discount is taken off this resource. */
+  discounted: boolean
+}) {
   const short = paid < due
   return (
     <div
@@ -74,6 +91,7 @@ function PaymentMeter({ type, paid, due }: { type: 'crystal' | 'gas'; paid: numb
       <span className="staging-modal__meter-value">
         <strong>{paid}</strong>/<strong>{due}</strong> paid
       </span>
+      {discounted && <span className="staging-modal__meter-discount">1 off</span>}
       <span className="staging-modal__meter-name">{RESOURCE_LABEL[type]}</span>
       <span className="staging-modal__meter-track" aria-hidden="true">
         {Array.from({ length: Math.max(paid, due, 1) }, (_, i) => (
@@ -182,10 +200,10 @@ export function StagingModal({
   const page = useOverlayPage()
   const place = useBuildPlace()
 
-  const requested = useMemo(
-    () =>
+  const { requested, discountable } = useMemo(() => {
+    const price = (of: PlacedItem[]) =>
       totalCost(
-        placedItemsToBuildItems(items),
+        placedItemsToBuildItems(of),
         tracks,
         raceCosts,
         buildings,
@@ -194,13 +212,22 @@ export function StagingModal({
         cards,
         buildingOrModuleCosts.buildings,
         buildingOrModuleCosts.modules,
-      ),
-    [items, tracks, raceCosts, buildings, modules, technologyCosts, cards, buildingOrModuleCosts],
-  )
+      )
+    // A Build order's discount never covers a technology.
+    return {
+      requested: price(items),
+      discountable: price(items.filter((item) => item.kind !== 'technology')),
+    }
+  }, [items, tracks, raceCosts, buildings, modules, technologyCosts, cards, buildingOrModuleCosts])
   const available = useMemo(
     () => availableFromStaging(staged, resourceCards),
     [staged, resourceCards],
   )
+  const specialOrder = useBuildSpecialOrderInfo()
+  const discountOpen = !!specialOrder?.special && !specialOrder.discountUsed
+  const priceWhenPaying = (payable: ResourceCost) =>
+    discountOpen ? withSpecialOrderDiscount(requested, discountable, payable) : requested
+  const due = priceWhenPaying(available)
 
   // The resource overview's Auto toggle (`buildStagingStore.autoAllocate`): re-stage the workers
   // whenever what they must pay for, or what they can be placed on, actually changes. Keyed on the
@@ -211,9 +238,14 @@ export function StagingModal({
   // Marked resource tokens pay their share first (`stagedToPaymentWire` spends them before any
   // worker), so Auto only places workers for what is left.
   const tokens = stagedTokens(staged)
+  const headroom = resourceHeadroom(resourceCards)
+  const autoPrice = priceWhenPaying({
+    crystal: headroom.crystal + tokens.crystal,
+    gas: headroom.gas + tokens.gas,
+  })
   const workerRequested = {
-    crystal: Math.max(0, requested.crystal - tokens.crystal),
-    gas: Math.max(0, requested.gas - tokens.gas),
+    crystal: Math.max(0, autoPrice.crystal - tokens.crystal),
+    gas: Math.max(0, autoPrice.gas - tokens.gas),
   }
   const autoAllocationKey = autoAllocate
     ? JSON.stringify([
@@ -337,8 +369,15 @@ export function StagingModal({
       )}
 
       <div className="staging-modal__resources">
-        <PaymentMeter type="crystal" paid={available.crystal} due={requested.crystal} />
-        <PaymentMeter type="gas" paid={available.gas} due={requested.gas} />
+        {(['crystal', 'gas'] as const).map((type) => (
+          <PaymentMeter
+            key={type}
+            type={type}
+            paid={available[type]}
+            due={due[type]}
+            discounted={due[type] < requested[type]}
+          />
+        ))}
       </div>
 
       {/*

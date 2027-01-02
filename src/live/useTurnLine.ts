@@ -2,6 +2,7 @@ import { topFrame } from 'sc-console/core'
 import { useGameStore } from '../state/gameStore'
 import { useLiveStore } from './liveStore'
 import { getLiveSession } from './sessionRegistry'
+import { openOrderSpecialSource } from './projection/specialOrder'
 import { useSeveralSeats } from './seats'
 import { turnLine, type TurnLine } from './turnLine'
 
@@ -23,6 +24,7 @@ export function useTurnLine(): TurnLine | null {
     localPlayerId,
     severalSeats,
     frame: wireView ? (topFrame(wireView) ?? null) : null,
+    isSpecial: wireView !== null && openOrderSpecialSource(wireView, catalog) !== null,
     planetName: (id) => catalog?.planetName(id) ?? id,
     touch: isTouch(),
   })
