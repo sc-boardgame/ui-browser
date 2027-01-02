@@ -12,21 +12,23 @@ export async function confirmAdvanceWithStagedItems(page: OverlayPage | null): P
   if (page === null) return true
   const pending = itemsForPage(useBuildStore.getState().items, page)
   if (pending.length === 0) return true
-  const count = pending.length === 1 ? '1 item' : `${pending.length} items`
+  const one = pending.length === 1
+  const count = one ? '1 item in the staging is' : `${pending.length} items in the staging are`
+  const it = one ? 'it' : 'them'
   if (page === 'TECHNOLOGY') {
     return requestConfirm({
-      title: 'Finish without buying the staged technology?',
-      detail: `${count} in the staging can only be bought during this Research step. Skipping ends the order; the staging is kept.`,
+      title: 'Finish without buying the technology?',
+      detail: `${count} not bought yet. To buy ${it}, stay and drag ${it} onto the map. Skipping ends this Research order.`,
       confirmLabel: 'Skip anyway',
       denyLabel: 'Stay',
     })
   }
   const progress = buildStepProgress(page)
-  const stepName = progress ? BUILD_STEP_LABEL[progress.step] : 'this step'
+  const stepName = progress ? `the ${BUILD_STEP_LABEL[progress.step]} step` : 'this step'
   return requestConfirm({
-    title: 'Advance with items still staged?',
-    detail: `${count} in the staging can only be built in the ${stepName} step. Once you advance, this order can't come back to it; the staging is kept.`,
-    confirmLabel: 'Advance anyway',
+    title: 'Go on without building?',
+    detail: `${count} not built yet. To build ${it}, stay and drag ${it} onto the map. This order can't come back to ${stepName}.`,
+    confirmLabel: 'Go on without building',
     denyLabel: 'Stay',
   })
 }
