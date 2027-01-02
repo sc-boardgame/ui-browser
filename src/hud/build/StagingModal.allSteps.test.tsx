@@ -169,3 +169,27 @@ describe('the staging covers every staged item, whatever the current Build step 
     expect((placed['default-crystal'] ?? 0) + (placed['res-tarsonis-1'] ?? 0)).toBe(2)
   })
 })
+
+describe('the staging says that what lies in it is not built yet', () => {
+  const note = () => document.querySelector('.staging-modal__not-built')?.textContent
+
+  it('says how to build what belongs to the current step', () => {
+    useBuildStore.setState({ items: [worker('w1'), base('b1')] })
+    render()
+    expect(note()).toBe('Not built yet: drag onto the map')
+  })
+
+  it('does not ask to drag what this step cannot build', () => {
+    useBuildStore.setState({ items: [base('b1')] })
+    render()
+    expect(note()).toBe('Not built yet')
+  })
+
+  it('says nothing while it is empty, apart from how to build', () => {
+    render()
+    expect(note()).toBeUndefined()
+    expect(document.querySelector('.staging-modal__hint')?.textContent).toContain(
+      'drag them onto the map to build',
+    )
+  })
+})

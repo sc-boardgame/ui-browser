@@ -28,14 +28,17 @@ import {
   useOverlayPage,
   useTechnologyCosts,
 } from '../../live/liveReact'
+import type { OverlayPage } from '../../live/buildStepFlow'
 import { RESOURCE_ICON_ART } from '../left/playerCardArt'
 import { RESOURCE_LABEL } from '../common/resourceLabels'
 import { useBuildDrag } from './buildDragApi'
 import { itemCost, totalCost } from './buildCost'
 import { placedItemsToBuildItems } from './buildComposition'
+import type { PlacedItem } from './buildComposition'
 import { autoAllocateWorkers, availableFromStaging } from './buildResources'
 import { stagedTokens } from '../../state/buildStaging'
 import { useBuildPlace } from '../../live/useTurnLine'
+import { itemsForPage } from './buildStepItems'
 import { BuildStepIndicator } from './BuildStepIndicator'
 import { StagingCanvas } from './StagingCanvas'
 import { useBuildStore } from './buildStore'
@@ -47,6 +50,13 @@ import { useLongPressHover } from '../common/useLongPressHover'
  * Mirrors `resourceModalPolicy.ts`'s live-hint convention.
  */
 const STAGING_PLACEMENT_HINT = 'You can place these once you play a Build order.'
+
+/** What is in the staging looks paid for and done, but nothing is sent before it is dragged out. */
+function notBuiltYet(items: readonly PlacedItem[], page: OverlayPage | null): string {
+  const verb = page === 'TECHNOLOGY' ? 'bought' : 'built'
+  const now = page !== null && itemsForPage(items, page).length > 0
+  return now ? `Not ${verb} yet: drag onto the map` : `Not ${verb} yet`
+}
 
 /** How much of the price the staged workers and tokens cover, one square per resource. */
 function PaymentMeter({ type, paid, due }: { type: 'crystal' | 'gas'; paid: number; due: number }) {
@@ -295,7 +305,9 @@ export function StagingModal({
         </div>
         {items.length === 0 && (
           <p className="staging-modal__hint">
-            {page === 'TECHNOLOGY' ? 'Drag a technology card here' : 'Tap or drag to build'}
+            {page === 'TECHNOLOGY'
+              ? 'Drag a technology card here, then onto the map to buy it'
+              : 'Add things here, then drag them onto the map to build'}
           </p>
         )}
         {items.length > 0 && (
@@ -319,6 +331,10 @@ export function StagingModal({
           </div>
         )}
       </div>
+
+      {live && items.length > 0 && (
+        <p className="staging-modal__not-built">{notBuiltYet(items, page)}</p>
+      )}
 
       <div className="staging-modal__resources">
         <PaymentMeter type="crystal" paid={available.crystal} due={requested.crystal} />
