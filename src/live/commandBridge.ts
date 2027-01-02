@@ -1769,6 +1769,16 @@ export function matchGainUnitsChoice(
   return match(legal.filter((c) => gainUnitsChoiceIn(c, gesture) !== undefined))
 }
 
+/** Whether an Event card's units take the place of some of the player's own, which are destroyed. */
+export function giftDestroysUnits(cmd: Command): boolean {
+  return (
+    cmd['@type'] === 'PlayEventCard' &&
+    (cmd.resolutions ?? []).some(
+      ({ value }) => value['@kind'] === 'GainUnitsChoice' && Boolean(value.destroyed?.length),
+    )
+  )
+}
+
 /**
  * The printed option indexes `legal` is currently offering a `GainUnitsChoice` for, for one ui
  * `CardId` — `legal`'s own order, de-duplicated.

@@ -81,6 +81,7 @@ import {
   matchDestroyBase,
   matchDestroyTransport,
   matchDestroyUnit,
+  giftDestroysUnits,
   matchGainUnitsChoice,
   matchHeldUnitsDrop,
   matchHeroDrop,
@@ -2669,6 +2670,21 @@ export async function submitGrantedUnitPlacement(
   })
   if (candidates.length === 0) {
     return fail('those units can no longer be placed there — nothing was sent')
+  }
+  // Units that only fit if some of his own are destroyed: the player picks which, and even a single
+  // way is not taken without asking.
+  if (candidates.some(giftDestroysUnits)) {
+    openChooser(
+      candidates,
+      undefined,
+      undefined,
+      'They only fit if units of yours are destroyed.',
+      {
+        onPick: (cmd) => void submitDirect(session, cmd).then(reportOutcome),
+        onDismiss: () => {},
+      },
+    )
+    return { kind: 'error', message: 'choose which of your units to destroy' }
   }
   // `PlayEventCard.cards` is a BATCH, so two distinct batches may each carry this same resolution.
   // Defer to the shared chooser rather than picking one on the player's behalf — the same call

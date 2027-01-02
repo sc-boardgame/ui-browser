@@ -5768,6 +5768,33 @@ describe('submitGrantedUnitPlacement (iteration 11 M7)', () => {
     expect(useChooserStore.getState().request?.candidates).toEqual([a, b])
   })
 
+  it('units that only fit in the place of his own → the player is asked, even with one way', async () => {
+    const replacing = (index: number): Command => {
+      const gift = giftCmd(20, 0, 'tarsonis', 1)
+      if (gift['@type'] !== 'PlayEventCard') throw new Error('unreachable')
+      const value = gift.resolutions[0]!.value
+      if (value['@kind'] !== 'GainUnitsChoice') throw new Error('unreachable')
+      value.destroyed = [{ owner: 'p1', type: 'terran_marine', index }]
+      return gift
+    }
+    const { session, submit } = recordingSession({ ok: true, events: [] })
+    setLiveSession(session)
+    for (const offered of [[replacing(0)], [replacing(0), replacing(4)]]) {
+      useChooserStore.getState().close()
+      useLiveStore.getState().setLegal(offered, 1, 'p1')
+
+      await submitGrantedUnitPlacement(SCOUTING_PARTY_UI, 0, 'tarsonis', 1)
+
+      expect(submit).not.toHaveBeenCalled()
+      expect(useChooserStore.getState().request?.candidates).toEqual(offered)
+      expect(useChooserStore.getState().request?.note).toContain('destroyed')
+    }
+    const picked = useChooserStore.getState().request!.candidates[1]!
+    submitChosen(picked)
+    expect(submit.mock.calls.map((c) => c[0])).toEqual([picked])
+    expect(useConsoleStore.getState().pendingConfirm).toBeNull()
+  })
+
   it('a REJECTED submit is returned and toasted — and nothing is rolled back, because nothing was taken', async () => {
     const offered = giftCmd(20, 0, 'tarsonis', 1)
     const rejection: Rejection = { code: 'ILLEGAL', message: 'nope' } as unknown as Rejection
