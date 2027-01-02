@@ -5,6 +5,7 @@ import { skirmishOutcome, supportColumns, supportGroups, supportLosses } from '.
 import type { BoardHalf, BoardRow, SupportGroup } from './combatBoardModel'
 import { combatCardPlacementSide } from './combatDrop'
 import { useCombatBoard } from './useCombatBoard'
+import { playerNameFrom, usePlayerNamesStore } from '../../state/playerNames'
 import { useFocusedCombatRow } from './useCombatFocus'
 import { AttackIcon, HealthIcon } from './CombatStatIcons'
 import './CombatBoard.css'
@@ -49,10 +50,13 @@ function TakeBack({ label, onClick }: { label: string; onClick: () => void }) {
 export function CombatBoard({ concluded = false }: { concluded?: boolean }) {
   const board = useCombatBoard(concluded)
   const focused = useFocusedCombatRow()
+  const names = usePlayerNamesStore((s) => s.names)
   if (!board) return null
   const { state, live, legal, mayAct, mockActs, release, colorOf, targetsFor } = board
   const { canTakeBackUnit, canTakeBackCard, canReveal, reveal } = board
   const { step } = state
+  const deckName = ({ deckOf }: BoardHalf) =>
+    deckOf ? `${playerNameFrom(names, deckOf)}'s deck` : 'your deck'
   const rows = focused === null ? board.rows : board.rows.filter((r) => r.row === focused)
 
   function frontTakeBack(half: BoardHalf, row: number): ReactNode {
@@ -95,7 +99,7 @@ export function CombatBoard({ concluded = false }: { concluded?: boolean }) {
         slot: 'standard',
         label: half.standardFromDeck ? 'Deck card' : 'Standard',
         takeBack: half.standardFromDeck
-          ? 'Put the card back on your deck'
+          ? `Put the card back on ${deckName(half)}`
           : 'Take the standard card back',
         placed: half.standardPlaced,
       },
@@ -201,11 +205,13 @@ export function CombatBoard({ concluded = false }: { concluded?: boolean }) {
                 <button
                   type="button"
                   className="combat-board__split"
-                  aria-label={`Play the top card of your deck on skirmish ${r.row + 1}`}
-                  title="Play the top card of your deck, unseen"
+                  aria-label={`Play the top card of ${deckName(r.viewer)} on skirmish ${r.row + 1}`}
+                  title={`Play the top card of ${deckName(r.viewer)}, unseen${
+                    r.viewer.deckOf ? '. This unit is mind-controlled.' : ''
+                  }`}
                   onClick={() => void submitCombatDecision(deckCommand)}
                 >
-                  From deck
+                  {r.viewer.deckOf ? `From ${deckName(r.viewer)}` : 'From deck'}
                 </button>
               )}
               {splittable && (

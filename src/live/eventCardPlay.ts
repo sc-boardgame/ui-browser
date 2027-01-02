@@ -346,6 +346,23 @@ function offeredCandidates(
 }
 
 /**
+ * The candidates for `card`. Several The End Draws Near played together give one benefit, so the
+ * server lists the options on one of them only: they are the options of every card of the batch.
+ */
+function candidatesOrTheOtherCards(
+  legal: readonly Command[],
+  offers: readonly Command[],
+  card: EventCardId,
+  type: EventCardPlayCommandType,
+): OfferedCandidate[] {
+  const own = offeredCandidates(legal, offers, card, type)
+  if (own.length > 0) return own
+  return [...new Set(offers.flatMap(cardGroupOf))].flatMap((other) =>
+    other === card ? [] : offeredCandidates(legal, offers, other, type),
+  )
+}
+
+/**
  * Bucket B — one button per offered candidate, labelled by the candidate's OWN
  * `describeResolution` and carrying the offered command it came out of, verbatim.
  */
@@ -481,7 +498,7 @@ export function eventCardPlayPlan(input: EventCardPlayInput): EventCardPlayPlan 
   }
 
   // ── bucket B (R4b): every enumerated candidate is already a complete, labelable answer.
-  const candidates = offeredCandidates(legal, offers, card, type)
+  const candidates = candidatesOrTheOtherCards(legal, offers, card, type)
   // `null` ⇒ the pre-iteration-12 behaviour below, byte for byte.
   const board = targetPlan(candidates, labelCtx)
   if (board) return board

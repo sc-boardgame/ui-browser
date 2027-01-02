@@ -100,7 +100,8 @@ export function eventLogText(
   { viewer, catalog }: { viewer: string | null; catalog?: CatalogIndex },
 ): EventLogText | null {
   const type = event['@kind']
-  if (SILENT.has(type)) return null
+  if (SILENT.has(type) || (type === 'ExtraEventCardExecutionChanged' && !event.available))
+    return null
   const player = actorOf(event)
   const who = player === null ? 'Somebody' : player === viewer ? 'You' : player
   const planet =

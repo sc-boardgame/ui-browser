@@ -233,6 +233,25 @@ describe('CombatBoard', () => {
     expect(button('Put the card back on your deck')).toBeNull()
   })
 
+  it('says whose deck the card of a mind-controlled unit comes from', () => {
+    battle({
+      step: 'PLACE_COMBAT_CARDS',
+      units: {
+        a1: { ...unit('a1', 'p1'), stolenFrom: 'player2' },
+        d1: unit('d1', 'p2'),
+      },
+      skirmishes: [PAIRED],
+    })
+    useConsoleStore.setState({ activeSeat: 'p1', mapLive: true, eventTail: [] })
+    useLiveStore.setState({
+      legal: [{ '@type': 'PlaceCombatCardFromDeck', skirmishIndex: 0 } as never],
+    })
+    mount()
+    expect(button("Play the top card of Player 2's deck on skirmish 1")!.textContent).toBe(
+      "From Player 2's deck",
+    )
+  })
+
   it('has a Reveal button on each open skirmish, and none on a finished one', () => {
     battle({ step: 'RESOLVE_SKIRMISHES', skirmishes: [PAIRED, PAIRED], resolvedRows: [0] })
     mount()

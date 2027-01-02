@@ -68,6 +68,8 @@ export interface CombatUnit {
    * (ui-browser#101).
    */
   hero?: boolean
+  /** Who a mind-controlled unit was taken from: its standard card comes from their deck. */
+  stolenFrom?: string
   /**
    * **This unit has been destroyed, and the frame still names it.**
    *
