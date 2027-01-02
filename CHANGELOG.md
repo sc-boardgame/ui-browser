@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.0](https://github.com/sc-boardgame/ui-browser/compare/v0.37.2...v0.38.0) (2027-01-02)
+
+
+### Features
+
+* draw cards, units and planets from custom rules ([#124](https://github.com/sc-boardgame/ui-browser/issues/124)) ([d7cebf1](https://github.com/sc-boardgame/ui-browser/commit/d7cebf163fc1c5dd21a1d296e9ec3272428b0dfa))
+
 ## [0.37.2](https://github.com/sc-boardgame/ui-browser/compare/v0.37.1...v0.37.2) (2027-01-02)
 
 
