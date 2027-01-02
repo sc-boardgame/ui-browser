@@ -162,7 +162,7 @@ export function ConnectBar() {
         </button>
       </div>
       {notices.length > 0 && (
-        <div className="console-connect__notices" role="log" aria-label="Messages" tabIndex={0}>
+        <div className="console-connect__notices" role="log" aria-label="Messages">
           {notices.toReversed().map(({ line, count }) => (
             <div key={line} className="console-connect__notice">
               {count > 1 && <span className="console-connect__notice-count">×{count} </span>}
