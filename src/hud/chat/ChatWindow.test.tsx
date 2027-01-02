@@ -144,6 +144,15 @@ describe('the chat', () => {
     expect(container.querySelector('input')!.value).toBe('gg')
   })
 
+  it('can be read but not written by a spectator', () => {
+    act(() => useConsoleStore.setState({ activeSeat: 'spectator', seats: ['spectator'] }))
+    arrive(message(1, 'player2', 'hello'))
+    expect(count()).toBe('1')
+    click('.chat-tab')
+    expect(container.querySelector('.chat-message p')!.textContent).toBe('hello')
+    expect(container.querySelector('form')).toBeNull()
+  })
+
   it('keeps its keys and presses to itself', () => {
     const heard = vi.fn()
     document.addEventListener('keydown', heard)

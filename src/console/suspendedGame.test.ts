@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { saveConnection } from './connectionConfig'
 import { useConsoleStore } from './consoleStore'
 import { askManager } from './managerGame'
 import {
@@ -92,6 +93,19 @@ describe('a game that was suspended', () => {
     await vi.advanceTimersByTimeAsync(LOST_AFTER_MS)
     expect(askManager).toHaveBeenCalledTimes(1)
     expect(reconnect).not.toHaveBeenCalled()
+  })
+
+  it('is not kept up by a spectator', async () => {
+    const saved = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    })
+    saveConnection({ baseUrl: '', seats: [{ player: 'spectator', token: 'watch' }] })
+    connection('reconnecting')
+    await vi.advanceTimersByTimeAsync(60_000)
+    vi.unstubAllGlobals()
+    expect(askManager).not.toHaveBeenCalled()
   })
 
   it('is not woken by a page that nobody looks at', async () => {

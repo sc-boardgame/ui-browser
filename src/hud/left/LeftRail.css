@@ -18,3 +18,7 @@
   touch-action: pan-y;
   pointer-events: none; /* the gaps belong to the map; each card takes its own presses */
 }
+
+.hud-left-rail--whole {
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--hud-gap) * 2);
+}

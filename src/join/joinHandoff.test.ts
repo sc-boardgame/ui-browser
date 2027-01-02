@@ -285,6 +285,13 @@ describe('mergeJoinHandoffSet — the hotseat merge', () => {
     ])
   })
 
+  it('never mixes watching a game with playing it', () => {
+    const watching = { baseUrl: BASE, seats: [{ player: 'spectator', token: TOKEN }] }
+    const playing = mergeJoinHandoffSet(watching, set)
+    expect(playing.seats).toEqual(set.seats)
+    expect(mergeJoinHandoffSet(playing, watching).seats).toEqual(watching.seats)
+  })
+
   it('drops seats of a DIFFERENT game — they cannot resolve against the new server', () => {
     const before: ConsoleConnection = {
       baseUrl: 'https://game-old.apps.example.com',

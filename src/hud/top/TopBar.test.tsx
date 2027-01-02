@@ -331,6 +331,20 @@ describe('<TopBar> event deck stage badge (ui-browser#139)', () => {
   })
 })
 
+describe('for a spectator', () => {
+  afterEach(() => useConsoleStore.setState({ activeSeat: null, open: false }))
+
+  it('says so and offers nothing a player does', () => {
+    // A console left open in an earlier game doesn't cover this one's menu.
+    act(() => useConsoleStore.setState({ activeSeat: 'spectator', open: true }))
+    expect(document.querySelector('.hud-topbar__watching')).not.toBeNull()
+    expect(document.querySelector('.hud-topbar__menu--console-open')).toBeNull()
+    act(() => menuButton().click())
+    const items = [...document.querySelectorAll('.hud-topbar__menu-popover-item')]
+    expect(items.map((i) => i.textContent)).toEqual(['Exit Game', 'Settings ›'])
+  })
+})
+
 describe('in a replay', () => {
   afterEach(() => useReplayMode.setState({ on: false }))
 

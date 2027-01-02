@@ -10,7 +10,7 @@
 import { useBuildStore } from '../build/buildStore'
 import { useEffect, useRef, useState } from 'react'
 import { useGameStore } from '../../state/gameStore'
-import { useConsoleStore } from '../../console/consoleStore'
+import { useConsoleStore, useSpectating } from '../../console/consoleStore'
 import { managerUrl } from '../../platform/runtimeConfig'
 import { useReplayMode } from '../../state/replayMode'
 import type { Phase } from '../../engine/types'
@@ -96,7 +96,8 @@ export function TopBar() {
    * console — the thing the menu exists to reach — is already open and filling the screen, and
    * that panel carries its own × to close.
    */
-  const consoleOpen = useConsoleStore((s) => s.open)
+  const spectating = useSpectating()
+  const consoleOpen = useConsoleStore((s) => s.open) && !spectating
 
   /**
    * [maintainer] *"clicking anywhere outside of the menu when the menu is open should close the
@@ -118,6 +119,7 @@ export function TopBar() {
   const specialRules = useGameStore((s) => s.specialRules)
   const lastRound = useGameStore((s) => s.scenario?.rounds)
   const replay = useReplayMode((s) => s.on)
+  const playing = !replay && !spectating
 
   const specialLabel = phase === 'SETUP' ? 'Setup' : phase === 'GAME_OVER' ? 'Game Over' : null
 
@@ -166,6 +168,7 @@ export function TopBar() {
               </>
             )}
             <EventDeckStage />
+            {spectating && <span className="hud-topbar__watching">Watching</span>}
           </div>
           <TurnLineRow />
           {/* live/hud/CommandsArea.tsx puts its one-line requests here. */}
@@ -176,7 +179,7 @@ export function TopBar() {
         ref={menuRef}
         className={`hud-topbar__menu${consoleOpen ? ' hud-topbar__menu--console-open' : ''}`}
       >
-        {!replay && <UndoButton />}
+        {playing && <UndoButton />}
         <button
           type="button"
           className="hud-topbar__menu-button"
@@ -199,7 +202,7 @@ export function TopBar() {
         {menuOpen && !settingsOpen && (
           <div className="hud-topbar__menu-popover" role="menu">
             <ClockMenuEntry />
-            {!replay && <SeatMenu onPick={() => setMenuOpen(false)} />}
+            {playing && <SeatMenu onPick={() => setMenuOpen(false)} />}
             <div className="hud-topbar__menu-entries" role="group">
               {/* In this tab, like the way in: the manager opens games in its own tab. */}
               <a
@@ -210,7 +213,7 @@ export function TopBar() {
               >
                 Exit Game
               </a>
-              {!replay && (
+              {playing && (
                 <button
                   type="button"
                   role="menuitem"
@@ -228,7 +231,7 @@ export function TopBar() {
               >
                 Settings <span aria-hidden="true">›</span>
               </button>
-              {!replay && <ForfeitEntry onPick={() => setMenuOpen(false)} />}
+              {playing && <ForfeitEntry onPick={() => setMenuOpen(false)} />}
             </div>
             {specialRules.length > 0 && (
               <dl className="hud-topbar__rules" aria-label="Special rules of this game">

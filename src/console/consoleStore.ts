@@ -11,6 +11,7 @@
 import { create } from 'zustand'
 import type { Command, GameSession, LoggedEvent, PlayerView, StreamState } from 'sc-console/core'
 import {
+  SPECTATOR,
   clearEventTail,
   loadConnection,
   loadEventTail,
@@ -329,3 +330,8 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
     setScreen: (screen, arg) => set({ screen, screenArg: arg }),
   }
 })
+
+/** This page watches the game without a seat. */
+export function useSpectating(): boolean {
+  return useConsoleStore((s) => s.activeSeat === SPECTATOR)
+}

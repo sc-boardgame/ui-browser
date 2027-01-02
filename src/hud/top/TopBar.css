@@ -58,6 +58,15 @@
   animation: fx-pop 420ms ease-out;
 }
 
+.hud-topbar__watching {
+  padding: 0 10px;
+  font: 600 var(--fs-13) / 24px var(--font-text);
+  color: var(--text-muted);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
 .hud-topbar__stage--due {
   color: var(--warn);
 }
