@@ -546,6 +546,24 @@ describe('<FactionPicker> — the leadership surface (Brood War, SET-BW-075)', (
     )
   })
 
+  it('a Larger Galaxy: the Special Victory card names the rule instead of "Not offered"', () => {
+    const view = leadershipView()
+    seed(
+      {
+        ...view,
+        state: { ...view.state, ruleset: { broodWar: true, variants: ['LARGER_GALAXY'] } },
+      } as unknown as WirePlayerView,
+      [CHOOSE_COVERT],
+    )
+    mount()
+
+    const unavailable = document.querySelector('.lead-card--unavailable')!
+    expect(unavailable.querySelector('.lead-card__name')?.textContent).toBe("Raynor's Raiders")
+    expect(unavailable.querySelector('.lead-card__badge')?.textContent).toBe(
+      'No Special Victory in a Larger Galaxy',
+    )
+  })
+
   it('after my commit: my card is marked, no Commit button, and the seat roster shows who is still choosing', () => {
     seed(
       setupView(

@@ -45,6 +45,9 @@ export interface LeadershipChoiceInfo {
   /** The viewer's OWN committed card, or `null` while they are still awaiting. Only ever the
    *  viewer's — every other entry is redacted away before the view is sent. */
   myCommittedCard: { faction: Faction; stage: Stage; index: number } | null
+  /** The game is played in a Larger Galaxy, where nobody may choose the Special Victory card
+   *  (`VAR-BW-185`). */
+  largerGalaxy: boolean
 }
 
 /** `null` exactly when {@link pendingLeadershipChoice} is. */
@@ -68,6 +71,7 @@ export function leadershipChoiceInfo(view: WirePlayerView): LeadershipChoiceInfo
     myCommittedCard: mine
       ? { faction: mine.value.faction, stage: mine.value.stage, index: mine.value.index }
       : null,
+    largerGalaxy: view.state.ruleset?.variants?.includes('LARGER_GALAXY') ?? false,
   }
 }
 

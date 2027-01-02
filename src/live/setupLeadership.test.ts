@@ -112,6 +112,17 @@ describe('pendingLeadershipChoice — the Stage II/III roster on the RegroupingF
     ])
   })
 
+  it('knows a Larger Galaxy from the ruleset', () => {
+    const view = setupView(CHOOSE_STAGE_I_LEADERSHIP_CARDS, OPEN)
+    const withVariants = (variants: string[]) =>
+      ({
+        ...view,
+        state: { ...view.state, ruleset: { broodWar: true, variants } },
+      }) as unknown as WirePlayerView
+    expect(leadershipChoiceInfo(withVariants(['UNDO', 'LARGER_GALAXY']))!.largerGalaxy).toBe(true)
+    expect(leadershipChoiceInfo(withVariants(['UNDO']))!.largerGalaxy).toBe(false)
+  })
+
   it('is null on a Regrouping frame with no roster open — every other Regrouping step', () => {
     expect(pendingLeadershipChoice(regroupingView('RETRIEVE_WORKERS', null))).toBeNull()
     expect(leadershipChoiceInfo(regroupingView('PLAY_EVENT_CARDS', null))).toBeNull()
