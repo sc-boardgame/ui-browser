@@ -160,7 +160,8 @@ function claimsSpecialDiscount(c: unknown): boolean {
 
 /**
  * Choose which of 1–2 same-build candidates to submit, and compose the wire payment for it out
- * of the currently staged workers.
+ * of the currently staged workers. `reserved` is what the staged resources must still pay for
+ * afterwards without the discount: when they can't cover both, this build takes the discount.
  */
 export function selectConstructionPayment<T extends Command>(
   offered: readonly T[],
@@ -168,6 +169,7 @@ export function selectConstructionPayment<T extends Command>(
   cards: readonly ResourceCardState[],
   cost: ResourceCost,
   index: ProjectionIndex,
+  reserved: ResourceCost = { crystal: 0, gas: 0 },
 ): ConstructionPaymentSelection<T> {
   // A worker-paid/token-assisted pair is one build: the staged payment replaces either (#134).
   const candidates = collapsePaymentVariants(offered)
@@ -196,14 +198,22 @@ export function selectConstructionPayment<T extends Command>(
   // is: it's the correct answer for a lone non-discounted candidate, and — per `paysCost`'s own
   // unconditional first branch — also a legal way to pay a lone (or paired) discounted one.
   const full = stagedToPaymentWire(staged, cards, cost, index)
-  if (full.kind === 'ok') {
+  const coversReserved =
+    stagedToPaymentWire(
+      staged,
+      cards,
+      { crystal: cost.crystal + reserved.crystal, gas: cost.gas + reserved.gas },
+      index,
+    ).kind === 'ok'
+  if (full.kind === 'ok' && (coversReserved || discounted.length === 0)) {
     // Prefer a non-discounted candidate when one exists (never spend the discount for nothing);
     // a lone discounted candidate paid in full is still submitted, not blocked.
     return { chosen: plain[0] ?? discounted[0], composition: full }
   }
 
-  // Full price isn't affordable. Only a discounted candidate can ever accept less — if none is
-  // present (a lone non-discounted candidate), there is nothing further to try.
+  // Full price isn't affordable, alone or together with `reserved`. Only a discounted candidate can
+  // ever accept less — if none is present (a lone non-discounted candidate), there is nothing
+  // further to try.
   if (discounted.length === 1) {
     if (cost.crystal > 0) {
       const mineralDiscount = stagedToPaymentWire(

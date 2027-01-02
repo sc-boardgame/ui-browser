@@ -7,6 +7,7 @@
  */
 import type { ResourceCardState, ResourceCost } from '../../engine/types'
 import { TOKEN_STAGING_KEY } from '../../state/buildStaging'
+import type { PlacedItem } from './buildComposition'
 
 export function availableFromStaging(
   staged: Readonly<Record<string, number>>,
@@ -32,6 +33,14 @@ export function availableFromStaging(
     else gas += count
   }
   return { crystal, gas }
+}
+
+/**
+ * Whether a special Build order's discount (`SPO-BG-060`) can come off `item`: a unit, base,
+ * transport, building or module, but never a worker or a technology.
+ */
+export function takesSpecialOrderDiscount(item: Pick<PlacedItem, 'kind'>): boolean {
+  return item.kind !== 'worker' && item.kind !== 'technology'
 }
 
 /**

@@ -40,6 +40,7 @@ import {
   autoAllocateWorkers,
   availableFromStaging,
   resourceHeadroom,
+  takesSpecialOrderDiscount,
   withSpecialOrderDiscount,
 } from './buildResources'
 import { stagedTokens } from '../../state/buildStaging'
@@ -213,10 +214,9 @@ export function StagingModal({
         buildingOrModuleCosts.buildings,
         buildingOrModuleCosts.modules,
       )
-    // A Build order's discount never covers a technology.
     return {
       requested: price(items),
-      discountable: price(items.filter((item) => item.kind !== 'technology')),
+      discountable: price(items.filter(takesSpecialOrderDiscount)),
     }
   }, [items, tracks, raceCosts, buildings, modules, technologyCosts, cards, buildingOrModuleCosts])
   const available = useMemo(

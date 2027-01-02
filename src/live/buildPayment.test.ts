@@ -269,6 +269,22 @@ describe('selectConstructionPayment — SPO-BG-060 candidate selection (issue #9
     })
   })
 
+  it('takes the discount when the staged resources must also pay for what can get none', () => {
+    const staged = { 'res-tarsonis-1': 2 }
+    const select = (reserved: ResourceCost, offered = [plain, discounted]) =>
+      selectConstructionPayment(offered, staged, CARDS, COST, makeIndex(), reserved)
+
+    const result = select({ crystal: 1, gas: 0 })
+    expect(result.chosen).toBe(discounted)
+    expect(result.composition).toMatchObject({ kind: 'ok', spent: { 'res-tarsonis-1': 1 } })
+    expect(select(ZERO).chosen).toBe(plain)
+    // No discount on offer: it is paid in full.
+    expect(select({ crystal: 1, gas: 0 }, [plain])).toMatchObject({
+      chosen: plain,
+      composition: { kind: 'ok', spent: { 'res-tarsonis-1': 2 } },
+    })
+  })
+
   // ── issue #9's OWN reported scenario: a 1-mineral item, ZERO staged, made free by the discount. ──
   // The engine's discounted payment for a one-mineral item is an EMPTY payment map — a valid
   // wire value, not a missing field. Zero-staged is the boundary case most likely to be mistaken

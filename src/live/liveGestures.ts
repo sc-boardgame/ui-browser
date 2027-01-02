@@ -371,7 +371,10 @@ async function submitPaid(
   return reported
 }
 
-/** Picks the discounted or plain variant from the staged payment, or asks when it can't tell. */
+/**
+ * Picks the discounted or plain variant from the staged payment, or asks when it can't tell.
+ * `reserved`: see `selectConstructionPayment`.
+ */
 function submitConstruction(
   session: LiveSession,
   candidates: readonly Command[],
@@ -379,9 +382,17 @@ function submitConstruction(
   cost: ResourceCost,
   index: ProjectionIndex,
   what: 'build' | 'purchase',
+  reserved?: ResourceCost,
 ): Promise<SubmitOutcome> {
   const cards = useGameStore.getState().localPlayer.resourceCards
-  const { chosen, composition } = selectConstructionPayment(candidates, staged, cards, cost, index)
+  const { chosen, composition } = selectConstructionPayment(
+    candidates,
+    staged,
+    cards,
+    cost,
+    index,
+    reserved,
+  )
   if (chosen === undefined)
     return chooseConstruction(session, candidates, staged, cost, index, what)
   if (!('payment' in chosen))
@@ -864,6 +875,7 @@ export async function submitBuildPlacement(
   toAreaIndex: number,
   staged: Readonly<Record<string, number>>,
   cost: ResourceCost,
+  reserved?: ResourceCost,
 ): Promise<SubmitOutcome> {
   const session = getLiveSession()
   const { legal, wireView, index } = useLiveStore.getState()
@@ -881,7 +893,7 @@ export async function submitBuildPlacement(
   // >1 is reachable for two reasons now — a tech-required unit's alternative `destroys` sets
   // (Guardian/Archon), OR a special Build order's discounted/non-discounted pair of the SAME
   // build (`SPO-BG-060`, sc-boardgame/ui-browser#9).
-  return submitConstruction(session, candidates, staged, cost, index, 'build')
+  return submitConstruction(session, candidates, staged, cost, index, 'build', reserved)
 }
 
 // ── staging → map: BuildWorkers / BuildTransport ──
@@ -920,6 +932,7 @@ export async function submitBuildTransportPlacement(
   uiRouteId: string,
   staged: Readonly<Record<string, number>>,
   cost: ResourceCost,
+  reserved?: ResourceCost,
 ): Promise<SubmitOutcome> {
   const session = getLiveSession()
   const { legal, index } = useLiveStore.getState()
@@ -934,7 +947,7 @@ export async function submitBuildTransportPlacement(
   if (candidates.length === 0) {
     return fail("You can't build a transport here.")
   }
-  return submitConstruction(session, candidates, staged, cost, index, 'build')
+  return submitConstruction(session, candidates, staged, cost, index, 'build', reserved)
 }
 
 // ── Setup area click → PlaceBase / DeclineBasePlacement (§3.5) ────────────────────────────────
@@ -989,6 +1002,7 @@ export async function submitPurchaseBuildingOrModulePlacement(
     | { kind: 'module'; moduleDefId: { race: Race; type: ModuleType } },
   staged: Readonly<Record<string, number>>,
   cost: ResourceCost,
+  reserved?: ResourceCost,
 ): Promise<SubmitOutcome> {
   const session = getLiveSession()
   const { legal, index } = useLiveStore.getState()
@@ -1011,7 +1025,7 @@ export async function submitPurchaseBuildingOrModulePlacement(
   if (candidates.length === 0) {
     return fail("You can't buy that now.")
   }
-  return submitConstruction(session, candidates, staged, cost, index, 'purchase')
+  return submitConstruction(session, candidates, staged, cost, index, 'purchase', reserved)
 }
 
 // ── Technology page: staging → anywhere-outside ──
@@ -1184,6 +1198,7 @@ export async function submitBuildBasePlacement(
   toAreaIndex: number,
   staged: Readonly<Record<string, number>>,
   cost: ResourceCost,
+  reserved?: ResourceCost,
 ): Promise<SubmitOutcome> {
   const session = getLiveSession()
   const { legal, wireView, index } = useLiveStore.getState()
@@ -1193,7 +1208,7 @@ export async function submitBuildBasePlacement(
   if (candidates.length === 0) {
     return fail("You can't build a base here.")
   }
-  return submitConstruction(session, candidates, staged, cost, index, 'build')
+  return submitConstruction(session, candidates, staged, cost, index, 'build', reserved)
 }
 
 // ── Regrouping: Industrial Strategy payment ──
@@ -3459,6 +3474,7 @@ export async function submitBuildUnitOntoCardPlacement(
   cardKey: string,
   staged: Readonly<Record<string, number>>,
   cost: ResourceCost,
+  reserved?: ResourceCost,
 ): Promise<SubmitOutcome> {
   const session = getLiveSession()
   const { legal, index } = useLiveStore.getState()
@@ -3468,7 +3484,7 @@ export async function submitBuildUnitOntoCardPlacement(
   if (candidates.length === 0) {
     return fail("You can't build that on this card.")
   }
-  return submitConstruction(session, candidates, staged, cost, index, 'build')
+  return submitConstruction(session, candidates, staged, cost, index, 'build', reserved)
 }
 
 // ── Heroes: the hero staging tile ──
