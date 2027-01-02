@@ -27,7 +27,7 @@ import {
 } from '../../live/liveGestures'
 // The z-axis endpoint highlight + half-placed marker.
 import { zAxisSnapId } from '../../live/projection/galaxyLayout'
-import { Z_AXIS_COLORS } from '../../live/projection/zAxisColors'
+import { nextZAxisRouteColor } from '../../live/projection/zAxisColors'
 import { useGameStore } from '../../state/gameStore'
 import { planetLocalToWorld } from './areas'
 import { SetupCarriedPiece } from './SetupCarriedPiece'
@@ -200,13 +200,6 @@ function FirstPlanetTarget({ uiPlanetId }: { uiPlanetId: string }) {
 // the planet-ghost machinery above.
 
 /**
- * A fixed placeholder color for the half-placed preview. The REAL color a route gets is assigned
- * post-placement by `zAxisColors.assignZAxisRouteColors`, keyed on the route's own `RouteId` —
- * which does not exist yet (nothing has been submitted).
- */
-const ZAXIS_PREVIEW_COLOR = Z_AXIS_COLORS[0]
-
-/**
  * The world position of an ALREADY-PLACED planet's stub, in its PRINTED `direction` — the same
  * geometry `ZAxisMarkers.tsx`'s own token computes, re-derived here because THIS layer renders
  * outside any `<Planet>` group.
@@ -289,7 +282,7 @@ function ZAxisHalfPlacedMarker({ endpoint }: { endpoint: ZAxisEndpoint }) {
         markers={[
           {
             direction: endpoint.direction,
-            colorName: ZAXIS_PREVIEW_COLOR,
+            colorName: nextZAxisRouteColor(planets),
             end: 'major',
             facesPlanet: stubFacesPlanet(planets, endpoint.uiPlanetId, endpoint.direction),
           },

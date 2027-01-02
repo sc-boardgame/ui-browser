@@ -4,7 +4,6 @@
  */
 import { Suspense } from 'react'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
-import { Z_AXIS_COLORS } from '../../live/projection/zAxisColors'
 import { STUB_REACH } from '../../scene/constants'
 import { TOKEN_Y, Z_AXIS_MARKER_OUTWARD_OFFSET } from '../../scene/sceneConstants'
 import { PlanetModel } from '../../scene/map/tokens/PlanetModel'
@@ -25,11 +24,6 @@ const ZAXIS_TILE_DIRECTION = 'U' as const
  *  either can never leave this tile framing empty space. */
 const ZAXIS_TILE_REACH = STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET
 
-/** The half-placed preview's colour, reused: a route that has not been submitted has no assigned
- *  colour yet (`zAxisColors.assignZAxisRouteColors` keys on a `RouteId` that does not exist), and
- *  `scene/map/SetupPlacementLayer.tsx` makes exactly this choice for exactly this reason. */
-const ZAXIS_TILE_COLOR = Z_AXIS_COLORS[0]
-
 /**
  * One staging item's 3D content, rendered at the tile canvas's origin.
  *
@@ -44,7 +38,7 @@ export function SetupPieceModel({
   item: StagingItem
   visuals: SetupPieceVisuals
 }) {
-  const { race, color, leaderSlug } = visuals
+  const { race, color, leaderSlug, zAxisColor } = visuals
 
   if (item.kind === 'planet') {
     // A planet with no reachable art (or an unknown ui id, so no printed connectors to pick a
@@ -90,9 +84,7 @@ export function SetupPieceModel({
   return (
     <Suspense fallback={null}>
       <group position={[0, -TOKEN_Y, ZAXIS_TILE_REACH]}>
-        <ZAxisMarkers
-          markers={[{ direction: ZAXIS_TILE_DIRECTION, colorName: ZAXIS_TILE_COLOR }]}
-        />
+        <ZAxisMarkers markers={[{ direction: ZAXIS_TILE_DIRECTION, colorName: zAxisColor }]} />
       </group>
     </Suspense>
   )

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { assignZAxisRouteColors, Z_AXIS_COLORS } from './zAxisColors'
+import { assignZAxisRouteColors, nextZAxisRouteColor, Z_AXIS_COLORS } from './zAxisColors'
 
 describe('assignZAxisRouteColors', () => {
   it('is empty for an empty input', () => {
@@ -44,5 +44,29 @@ describe('assignZAxisRouteColors', () => {
     const minorLookup = byRoute.get(11)
     expect(majorLookup).toBe(minorLookup)
     expect(majorLookup).toBeDefined()
+  })
+})
+
+describe('nextZAxisRouteColor', () => {
+  /** The map after `count` z-axis routes, each with its two ends on two planets. */
+  const planetsWith = (count: number) =>
+    [...assignZAxisRouteColors(Array.from({ length: count }, (_, i) => i + 5)).values()].flatMap(
+      (colorName) => [
+        { zAxisRouteMarkers: [{ direction: 'L' as const, colorName, end: 'major' as const }] },
+        { zAxisRouteMarkers: [{ direction: 'R' as const, colorName, end: 'minor' as const }] },
+      ],
+    )
+
+  it('is the color the route really gets once it is placed, for every player in turn', () => {
+    for (let placed = 0; placed < 8; placed++) {
+      const ids = Array.from({ length: placed + 1 }, (_, i) => i + 5)
+      const real = assignZAxisRouteColors(ids).get(placed + 5)
+      expect(nextZAxisRouteColor([{}, ...planetsWith(placed)])).toBe(real)
+    }
+  })
+
+  it('never shows the second player the first player`s marker', () => {
+    expect(nextZAxisRouteColor([])).toBe('yellow')
+    expect(nextZAxisRouteColor(planetsWith(1))).toBe('blue')
   })
 })

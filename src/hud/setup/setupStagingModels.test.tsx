@@ -13,7 +13,12 @@ import { SetupPieceModel } from './setupStagingModels'
 import type { SetupPieceVisuals } from './setupPieceVisuals'
 import type { StagingItem } from './setupStagingModel'
 
-const VISUALS: SetupPieceVisuals = { race: 'terran', color: '#2f6fd0', leaderSlug: 'jimraynor' }
+const VISUALS: SetupPieceVisuals = {
+  race: 'terran',
+  color: '#2f6fd0',
+  leaderSlug: 'jimraynor',
+  zAxisColor: 'blue',
+}
 
 /** The rendered tree, with `<Suspense>`/`<group>` wrappers peeled off — what a kind actually
  *  resolves to, regardless of how many boundaries it is nested in. */
@@ -72,6 +77,11 @@ describe('SetupPieceModel — the real asset for every staged kind', () => {
 
   it('renders the z-axis route as the SAME marker the map draws (never the words "Z-Axis Route")', () => {
     expect(modelFor({ kind: 'zaxis' })).toContain(ZAxisMarkers)
+  })
+
+  it('draws the z-axis route in the color it will get on the map', () => {
+    const tree = SetupPieceModel({ item: { kind: 'zaxis' }, visuals: VISUALS })
+    expect(JSON.stringify(tree)).toContain('"colorName":"blue"')
   })
 
   it('renders NOTHING for a planet whose art is unreachable — the [PLACEHOLDER] tile`s case', () => {
