@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.2](https://github.com/sc-boardgame/ui-browser/compare/v0.33.1...v0.33.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* say why the Special Victory card can't be chosen in a Larger Galaxy ([#99](https://github.com/sc-boardgame/ui-browser/issues/99)) ([ce1fb01](https://github.com/sc-boardgame/ui-browser/commit/ce1fb01b3d959716136fac4837e8442a2ace1ce7))
+
 ## [0.33.1](https://github.com/sc-boardgame/ui-browser/compare/v0.33.0...v0.33.1) (2027-01-01)
 
 
