@@ -24,6 +24,13 @@ describe('paragraphs of a card text', () => {
       'You have a moon.',
     ])
   })
+  it('takes any number of spaces around the OR', () => {
+    expect(paragraphsOf('Draw a card.   OR  Gain nothing.')).toEqual([
+      'Draw a card.',
+      'OR',
+      'Gain nothing.',
+    ])
+  })
   it('is nothing for an empty text', () => expect(paragraphsOf('')).toEqual([]))
   it('keeps a number with its noun', () => {
     expect(paragraphsOf('Draw 2 cards')).toEqual(['Draw 2\u00a0cards'])

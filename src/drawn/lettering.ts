@@ -114,16 +114,16 @@ const TIED = '\u00a0'
 export function paragraphsOf(text: string): string[] {
   return text
     .replace(/^(Special Victory|Hero): /, '$1\n')
-    .replace(/(Discard at the [^.:]+:) /, '$1\n')
+    .replace(/(Discard at the [^.:]{1,80}:) /, '$1\n')
     .replace(/\b(Strategy) (?=Place)/, '$1\n')
     .replace(/((?:After purchasing, place|Place) in your play area\.?) (?=[A-Z])/g, '$1\n')
-    .replace(/\s+OR\s+/g, '\nOR\n')
+    .replace(/\sOR\s/g, '\nOR\n')
     .replace(
       /\. (?=(?:If your front-line unit is|When you build|During the next|Then choose|You may then)\b)/g,
       '.\n',
     )
     .replace(/(area\.) (?=\d+ free)/, '$1\n')
-    .replace(/(\d+) (?=[a-z])/gi, `$1${TIED}`)
+    .replace(/(\d) (?=[a-z])/gi, `$1${TIED}`)
     .replace(/play area/g, `play${TIED}area`)
     .split('\n')
     .map((paragraph) => paragraph.trim())

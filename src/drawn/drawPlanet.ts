@@ -91,8 +91,8 @@ function drawSpace(c: Context): void {
     const x = random() * TILE_SIZE
     const y = random() * TILE_SIZE
     const glow = c.createRadialGradient(x, y, 0, x, y, 170)
-    const [r, g, b] = [40 + random() * 30, 50 + random() * 50, 110 + random() * 70]
-    glow.addColorStop(0, `rgba(${r | 0},${g | 0},${b | 0},.28)`)
+    const rgb = [40 + random() * 30, 50 + random() * 50, 110 + random() * 70].map(Math.trunc)
+    glow.addColorStop(0, `rgba(${rgb.join(',')},.28)`)
     glow.addColorStop(1, 'rgba(10,12,40,0)')
     c.fillStyle = glow
     c.fillRect(x - 170, y - 170, 340, 340)
