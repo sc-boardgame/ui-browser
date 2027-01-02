@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.2](https://github.com/sc-boardgame/ui-browser/compare/v0.37.1...v0.37.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* no special Build discount for workers ([#122](https://github.com/sc-boardgame/ui-browser/issues/122)) ([ed3cf63](https://github.com/sc-boardgame/ui-browser/commit/ed3cf635b85cc7d5b18e7fdb30d335d93455be3a))
+
 ## [0.37.1](https://github.com/sc-boardgame/ui-browser/compare/v0.37.0...v0.37.1) (2027-01-02)
 
 
