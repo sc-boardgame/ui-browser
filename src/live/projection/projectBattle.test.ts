@@ -619,6 +619,31 @@ describe('projectBattle — units are filtered to the contested area', () => {
     expect(s.units[id(Z1)]).not.toHaveProperty('hero')
   })
 
+  it('a mind-controlled unit fights for its controller, and still does as a wreck', () => {
+    const stolen: Unit = { ...unitAt(M1, 'bhekar_ro', 1), mindControlledBy: ATTACKER as never }
+    const fromThird: Unit = {
+      ...unitAt(uid(THIRD, 'protoss_zealot', 60), 'bhekar_ro', 1),
+      mindControlledBy: ATTACKER as never,
+    }
+    const before = project({ withoutUnits: [M1], extraUnits: [stolen, fromThird] })!
+    expect(before.state.units[id(M1)]).toMatchObject({
+      owner: ATTACKER,
+      race: 'terran',
+      stolenFrom: DEFENDER,
+    })
+    expect(before.state.units[id(fromThird.id)]).toMatchObject({
+      owner: ATTACKER,
+      race: 'protoss',
+      stolenFrom: THIRD,
+    })
+    const after = projectBattle(battleView({ withoutUnits: [M1], skirmishes: [] }), catalog, {
+      battleKey: before.battleKey,
+      units: before.state.units,
+    })!
+    expect(after.state.units[id(M1)]).toMatchObject({ owner: ATTACKER, destroyed: true })
+    expect(after.state.units[id(fromThird.id)]).toMatchObject({ owner: ATTACKER, destroyed: true })
+  })
+
   it('degrades assist to false for a unit type the catalog does not carry', () => {
     expect(catalog.units['zerg_hydralisk' as unknown as never]).toBeUndefined()
     expect(stateOf().units[id(H4)]).toMatchObject({ unitDefId: 'zerg_hydralisk', assist: false })
@@ -808,17 +833,30 @@ describe('projectBattle — a destroyed unit the frame still names (the blank-pa
     expect(() => combatLayoutInput(asCombatState(s))).not.toThrow()
   })
 
-  it('a named unit whose owner is neither participant is dropped, never tombstoned', () => {
+  it('a named supporter whose owner is neither participant is dropped, never tombstoned', () => {
     // `sideOfUnit` throws on exactly this owner case, so a tombstone here would REOPEN the crash
     // class rather than close it. Index 5, deliberately NOT the third player's unit 52 that
     // already stands in the contested area — this one is absent from the board entirely, so only
     // the owner check can save it.
     const THIRD_UNIT = uid(THIRD, 'protoss_zealot', 5)
     const custom = rows()
-    custom[0]!.attackerUnit = THIRD_UNIT
+    custom[0]!.supportingUnits = [THIRD_UNIT]
     const s = stateOf({ skirmishes: custom.slice(0, 2) })
     expect(s.units[id(THIRD_UNIT)]).toBeUndefined()
-    expect(s.skirmishes[0]!.attackerUnit).toBeNull()
+    expect(s.skirmishes[0]!.supportingUnits).toEqual([])
+    expect(() => combatLayoutInput(asCombatState(s))).not.toThrow()
+  })
+
+  it('a third player’s unit in the front line was mind-controlled and falls on that side', () => {
+    const THIRD_UNIT = uid(THIRD, 'protoss_zealot', 5)
+    const custom = rows()
+    custom[0]!.attackerUnit = THIRD_UNIT
+    const s = stateOf({ skirmishes: custom.slice(0, 2) })
+    expect(s.units[id(THIRD_UNIT)]).toMatchObject({
+      owner: ATTACKER,
+      stolenFrom: THIRD,
+      destroyed: true,
+    })
     expect(() => combatLayoutInput(asCombatState(s))).not.toThrow()
   })
 
