@@ -147,21 +147,26 @@ export function projectBattle(
   const unitIdByCombatUnitId = new Map<string, UnitId>()
   // Brood War heroes (`heroFrom` set) stand on their hero token in battle too (ui-browser#101).
   const heroIds = new Set<string>()
+  const stolenBy = new Map<string, string>()
   for (const entry of wire.state.units) {
     if (entry.value.heroFrom != null) heroIds.add(combatUnitId(entry.value.id))
+    if (entry.value.mindControlledBy != null)
+      stolenBy.set(combatUnitId(entry.value.id), entry.value.mindControlledBy)
   }
   for (const id of contestedAreaUnitIds(wire, frame)) {
     const uiId = combatUnitId(id)
     unitIdByCombatUnitId.set(uiId, id)
     units[uiId] = {
       id: uiId,
-      owner: id.owner,
+      // Who commands it: a mind-controlled unit fights for its controller (KEY-BW-260).
+      owner: stolenBy.get(uiId) ?? id.owner,
       // The RAW wire def id (`terran_marine`), never the stripped model-registry id: `unitModelFor`
       // strips at lookup time, and `Catalog.units` is keyed by the raw catalog id.
       unitDefId: id.type,
       race: raceOf(id.owner),
       assist: catalog.units[unitDefId(id.type)]?.assist ?? false,
       ...(heroIds.has(uiId) ? { hero: true } : {}),
+      ...(stolenBy.has(uiId) ? { stolenFrom: id.owner } : {}),
     }
   }
 
@@ -176,6 +181,7 @@ export function projectBattle(
     const loss = losses.get(uiId)
     return loss ? { loss } : {}
   }
+  const before = carryOver?.battleKey === battleKey ? carryOver.units : {}
   for (const sk of frame.skirmishes) {
     for (const id of [sk.attackerUnit, sk.defenderUnit, ...sk.supportingUnits]) {
       if (!id) continue
@@ -185,16 +191,26 @@ export function projectBattle(
       // An owner who is neither battle participant cannot be laid out at all: `sideOfUnit`
       // throws on exactly that case, and `raceOf` would hand back its `'terran'` default for a
       // player the view never carried.
-      if (id.owner !== frame.attacker && id.owner !== frame.defender) continue
+      // The wire no longer says that it was mind-controlled, but a front-line unit's place does, and
+      // the last frame knew the others.
+      const stolen = before[uiId]?.stolenFrom !== undefined
+      const owner =
+        id === sk.attackerUnit
+          ? frame.attacker
+          : id === sk.defenderUnit
+            ? frame.defender
+            : (before[uiId]?.owner ?? id.owner)
+      if (owner !== frame.attacker && owner !== frame.defender) continue
       units[uiId] = {
         id: uiId,
         // Every field below is the IDENTICAL expression the live branch above uses. Nothing about a
         // tombstone is fabricated — `UnitId` carries `(owner, type, index)`, so the model a wreck
         // renders is the model that unit rendered while it stood.
-        owner: id.owner,
+        owner,
         unitDefId: id.type,
         race: raceOf(id.owner),
         assist: catalog.units[unitDefId(id.type)]?.assist ?? false,
+        ...(stolen || owner !== id.owner ? { stolenFrom: id.owner } : {}),
         destroyed: true,
         ...lossOf(uiId),
       }
@@ -352,7 +368,7 @@ function contestedAreaUnitIds(wire: WirePlayerView, frame: WireBattleFrame): Uni
     const unit = entry.value
     const area = unitArea(unit)
     if (area?.planet !== frame.planet || area.areaIndex !== frame.areaIndex) continue
-    const owner = unit.id.owner
+    const owner = unit.mindControlledBy ?? unit.id.owner
     if (owner !== frame.attacker && owner !== frame.defender) continue
     ids.push(unit.id)
   }

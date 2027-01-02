@@ -292,6 +292,7 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
   const rightBattleSide = useCombatStore((s) => viewerBattleSide(s) ?? 'ATTACKER')
   const isParticipant = useCombatStore((s) => viewerBattleSide(s) !== null)
   const opponentId = useCombatStore((s) => playerIdForSide(s, 'opponent'))
+  const units = useCombatStore((s) => s.units)
   const catalogCards = useGameStore((s) => s.catalog.cards)
   const players = useGameStore((s) => s.players)
   const setHovered = useCombatCardPreviewStore((s) => s.setHovered)
@@ -451,7 +452,19 @@ export function CombatCardSlots({ table }: CombatCardSlotsProps) {
         }
 
         if (face === 'back') {
-          const ownerId = slot.side === 'viewer' ? viewerId : opponentId
+          const front =
+            engineSideFor(rightBattleSide, slot.side) === 'ATTACKER'
+              ? skirmish.attackerUnit
+              : skirmish.defenderUnit
+          // A mind-controlled unit's card comes from the deck it was taken from.
+          const deckOwnerId =
+            placement.standardFromDeck && front ? units[front]?.stolenFrom : undefined
+          const ownerId =
+            slot.kind === 'standardCard' && deckOwnerId
+              ? deckOwnerId
+              : slot.side === 'viewer'
+                ? viewerId
+                : opponentId
           const ownerPlayer = playerById.get(ownerId)
           const art = cardBackArtFromHeroArt(ownerPlayer?.heroArt)
           const canTakeBack =

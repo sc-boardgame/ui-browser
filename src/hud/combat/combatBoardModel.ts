@@ -23,6 +23,8 @@ export interface BoardHalf {
   standardPlaced: boolean
   /** The standard card came unseen from the deck. */
   standardFromDeck: boolean
+  /** Who its mind-controlled front unit was taken from: its standard card comes from their deck. */
+  deckOf: string | null
   reinforcementPlaced: boolean
   /** Final values, known once the cards are revealed. */
   attack: number | null
@@ -119,6 +121,7 @@ export function boardRows({
           shown !== undefined ||
           isCardPlaced(placements, row, battleSide, 'STANDARD'),
         standardFromDeck: cards.standardFromDeck,
+        deckOf: (settled && state.units[settled.id]?.stolenFrom) ?? null,
         reinforcementPlaced:
           cards.reinforcement !== null ||
           (shown?.reinforcement ?? null) !== null ||

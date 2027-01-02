@@ -425,6 +425,21 @@ describe('bucket A (R4a) — no resolution at all: one confirmation button', () 
   })
 })
 
+describe('eventCardPlayPlan — several The End Draws Near together', () => {
+  it('either of them offers the one benefit they give', () => {
+    const point = { '@kind': 'GainConquestPointChoice' } as unknown as EventCardResolution
+    for (const cards of [
+      [CARD, 11],
+      [11, CARD],
+    ]) {
+      const legal = [play(cards, [point])]
+      const plan = planFor(row('The End Draws Near'), legal)
+      expect(eventCardPlanIsActionable(plan)).toBe(true)
+      expect(commandsInPlan(plan)).toEqual(legal)
+    }
+  })
+})
+
 // ── bucket B — R4b, and §2.1's named regression ─────────────────────────────────────────────
 
 /**
