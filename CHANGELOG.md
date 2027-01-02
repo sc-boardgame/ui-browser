@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.33.5](https://github.com/sc-boardgame/ui-browser/compare/v0.33.4...v0.33.5) (2027-01-02)
+
+
+### Bug Fixes
+
+* ask who gets the first player token after Emperor Arcturus I's planets ([#104](https://github.com/sc-boardgame/ui-browser/issues/104)) ([0e933e8](https://github.com/sc-boardgame/ui-browser/commit/0e933e86e738de513ab7627eee37a532fb6f3c08))
+* show orders on a planet with your strategic area as special ([#105](https://github.com/sc-boardgame/ui-browser/issues/105)) ([6dc714c](https://github.com/sc-boardgame/ui-browser/commit/6dc714c2deb4848cb9a8891b7933218e753bbcf5))
+
 ## [0.33.4](https://github.com/sc-boardgame/ui-browser/compare/v0.33.3...v0.33.4) (2027-01-02)
 
 
