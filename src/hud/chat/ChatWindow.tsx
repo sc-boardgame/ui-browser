@@ -11,7 +11,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react'
-import { useConsoleStore } from '../../console/consoleStore'
+import { useConsoleStore, useSpectating } from '../../console/consoleStore'
 import { useIsLiveMode } from '../../live/liveReact'
 import { sendChat } from '../../live/sendChat'
 import { unreadCount, useChatStore, type ChatMessage } from '../../state/chatStore'
@@ -69,6 +69,7 @@ function OpenChat() {
   const listRef = useRef<HTMLOListElement>(null)
   const atEnd = useRef(true)
   const area = useVisibleArea()
+  const spectating = useSpectating()
   const newest = messages.at(-1)?.id
 
   useEffect(markRead, [newest, markRead])
@@ -113,7 +114,11 @@ function OpenChat() {
           <Message key={message.id} message={message} before={messages[i - 1]} />
         ))}
       </ol>
-      <Composer onSent={() => (atEnd.current = true)} />
+      {spectating ? (
+        <p className="chat-window__empty">Only players can write.</p>
+      ) : (
+        <Composer onSent={() => (atEnd.current = true)} />
+      )}
     </section>
   )
 }

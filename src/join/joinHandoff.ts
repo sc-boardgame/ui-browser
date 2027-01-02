@@ -8,7 +8,7 @@
  * string. `redactConnection` (connectionConfig.ts) is the only sanctioned way to put a
  * connection anywhere a human can read it.
  */
-import type { ConsoleConnection } from '../console/connectionConfig'
+import { SPECTATOR, type ConsoleConnection } from '../console/connectionConfig'
 import { withoutTrailingSlashes } from '../platform/url'
 
 /** The three fields a handoff carries, after validation. `token` is a bearer credential. */
@@ -199,8 +199,14 @@ export function mergeJoinHandoffSet(conn: ConsoleConnection, h: JoinHandoffSet):
   // The arriving seats supersede any copy already held of the same seat — by player OR by token,
   // since either match means the same credential arriving again under a re-read.
   const arriving = h.seats
+  // Somebody either watches or plays.
+  const watching = (s: { player?: string }) => s.player === SPECTATOR
   const kept = sameGame
-    ? conn.seats.filter((s) => !arriving.some((a) => a.player === s.player || a.token === s.token))
+    ? conn.seats.filter(
+        (s) =>
+          arriving.some(watching) === watching(s) &&
+          !arriving.some((a) => a.player === s.player || a.token === s.token),
+      )
     : []
 
   const merged: ConsoleConnection = {

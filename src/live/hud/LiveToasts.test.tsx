@@ -48,6 +48,12 @@ describe('a lost connection', () => {
     expect(container.querySelector('button')).toBeNull()
   })
 
+  it('tells a spectator how to get back to a paused game', () => {
+    useConsoleStore.setState({ activeSeat: 'spectator' })
+    loseConnection('PLANNING')
+    expect(container.textContent).toMatch(/press Watch again/)
+  })
+
   it('leaves the final board alone once the game is over, and names the archive', () => {
     loseConnection('GAME_OVER')
     expect(container.textContent).toMatch(/game is over.*archive/i)

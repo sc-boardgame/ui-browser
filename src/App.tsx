@@ -2,6 +2,8 @@ import { ConsoleProvider } from './console/ConsoleProvider'
 import { EngineProvider } from './engine/EngineProvider'
 import { MapViewport } from './scene/MapViewport'
 import { HudOverlay } from './hud/HudOverlay'
+import { SpectatorHud } from './hud/SpectatorHud'
+import { useSpectating } from './console/consoleStore'
 import { FactionTheme } from './hud/useFactionTheme'
 import { UiScale } from './hud/UiScale'
 import { FullscreenGesture } from './hud/FullscreenGesture'
@@ -53,11 +55,15 @@ function App() {
           <ErrorBoundary fallback={<SceneCrashed what="map" />}>
             <MapViewport />
           </ErrorBoundary>
-          <HudOverlay />
+          <Hud />
         </EngineProvider>
       </ConsoleProvider>
     </div>
   )
+}
+
+function Hud() {
+  return useSpectating() ? <SpectatorHud /> : <HudOverlay />
 }
 
 export default App

@@ -2,7 +2,7 @@
  * The manager switches the server of an asynchronous game off when nobody has been at it for a
  * while. This wakes it again, and lets go of it when nobody looks at this page any more.
  */
-import { loadConnection } from './connectionConfig'
+import { loadConnection, SPECTATOR } from './connectionConfig'
 import { useConsoleStore } from './consoleStore'
 import { askManager } from './managerGame'
 
@@ -22,7 +22,10 @@ interface Answer {
 
 /** Asks for the game's server to be started if it is off; `null` if the manager can't say. */
 export async function wakeGame(): Promise<Answer | null> {
-  const answer = await askManager('wake', loadConnection().seats[0]?.token, { method: 'POST' })
+  const seat = loadConnection().seats[0]
+  // Who only watches doesn't keep a game up.
+  if (seat?.player === SPECTATOR) return null
+  const answer = await askManager('wake', seat?.token, { method: 'POST' })
   if (typeof answer !== 'object' || answer === null) return null
   const { waking, suspends } = answer as Partial<Answer>
   return { waking: waking === true, suspends: suspends === true }

@@ -1,6 +1,6 @@
 /** Boxes for things that went wrong: a move the server refused, and a lost connection. */
 import { useEffect, useState } from 'react'
-import { useConsoleStore } from '../../console/consoleStore'
+import { useConsoleStore, useSpectating } from '../../console/consoleStore'
 import { useLiveToastStore, type LiveToast } from './liveToasts'
 import { useGameStore } from '../../state/gameStore'
 import { namePlayers } from '../../state/playerNames'
@@ -47,6 +47,7 @@ function ToastItem({ toast, onDismiss }: { toast: LiveToast; onDismiss: (id: num
 function ConnectionNotice() {
   const state = useConsoleStore((s) => s.connectionState)
   const waking = useConsoleStore((s) => s.waking)
+  const spectating = useSpectating()
   const lost = state === 'reconnecting' || state === 'stopped'
   const over = useGameStore((s) => s.phase === 'GAME_OVER')
   const [show, setShow] = useState(false)
@@ -69,6 +70,15 @@ function ConnectionNotice() {
     return (
       <div className="live-toast live-toast--info" role="status">
         <div>This game is over. You can watch it again in the archive.</div>
+      </div>
+    )
+  }
+  // Only coming from the manager wakes a paused game for a spectator.
+  if (spectating) {
+    return (
+      <div className="live-toast" role="alert">
+        <AlertIcon />
+        <div>Connection lost. If the game is paused, exit and press Watch again.</div>
       </div>
     )
   }

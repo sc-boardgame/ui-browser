@@ -21,6 +21,9 @@ export interface ConsoleSeat {
   token: string
 }
 
+/** The engine's name for who watches without a seat. Its token opens no seat. */
+export const SPECTATOR = 'spectator'
+
 export interface ConsoleConnection {
   /**
    * The game server's API origin. **Cross-origin is now the PRIMARY architecture**, not an
