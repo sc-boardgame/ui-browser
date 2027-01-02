@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.37.1](https://github.com/sc-boardgame/ui-browser/compare/v0.37.0...v0.37.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* scroll long messages in a replayed battle instead of cutting them off ([#120](https://github.com/sc-boardgame/ui-browser/issues/120)) ([173e0ef](https://github.com/sc-boardgame/ui-browser/commit/173e0efc9fdd3d4b3110be46adb40a3b78292657))
+* show mind-controlled units on their controller's side in battle ([#119](https://github.com/sc-boardgame/ui-browser/issues/119)) ([7134abc](https://github.com/sc-boardgame/ui-browser/commit/7134abc40f81df1553013a9c7ec5e9d9f3b00278))
+
 ## [0.37.0](https://github.com/sc-boardgame/ui-browser/compare/v0.36.2...v0.37.0) (2027-01-02)
 
 
