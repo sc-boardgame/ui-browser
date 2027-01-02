@@ -20,6 +20,8 @@ const failures = new Map<string, number>()
 const listeners = new Set<() => void>()
 let painter: Painter | undefined
 let working = false
+/** The one that is being drawn right now. */
+let current: string | undefined
 
 /** Tells when there are new pictures, so that the board can be projected again. */
 export function onDrawnArt(listener: () => void): () => void {
@@ -59,6 +61,7 @@ async function work(): Promise<void> {
   while (wanted.size > 0) {
     const [id, face] = wanted.entries().next().value!
     wanted.delete(id)
+    current = id
     try {
       urls.set(id, await pictureOf(face))
       fresh = true
@@ -68,6 +71,7 @@ async function work(): Promise<void> {
       if (failed === 1) console.error('Drawing a card failed', error)
       if (failed < ATTEMPTS) setTimeout(() => want(id, face), RETRY_MS * failed)
     }
+    current = undefined
     if (Date.now() - shown > SHOW_EVERY_MS) show()
     // Lets a click or a frame of the map in between.
     await new Promise((resolve) => setTimeout(resolve))
@@ -77,7 +81,7 @@ async function work(): Promise<void> {
 }
 
 function want(id: string, face: DrawnFace): void {
-  if (urls.has(id)) return
+  if (urls.has(id) || id === current) return
   wanted.set(id, face)
   if (!working) void work()
 }

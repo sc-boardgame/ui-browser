@@ -189,13 +189,25 @@ function customPlanets(
   return { entries, faces }
 }
 
+const FIGURE_OF_RACE: Record<string, string> = {
+  TERRAN: 'marine',
+  ZERG: 'zergling',
+  PROTOSS: 'zealot',
+}
+
 /** The figure on the map for every unit whose own one doesn't exist or isn't wanted. */
-function unitFigures(rules: CustomRulesJson): Map<string, string> {
-  return new Map(
-    Object.entries(rules.unitLooks ?? {}).flatMap(([id, look]) =>
-      look.looksLike ? [[wireUnitTypeToDefId(id), wireUnitTypeToDefId(look.looksLike)]] : [],
-    ),
-  )
+function unitFigures(catalog: CatalogIndex, rules: CustomRulesJson): Map<string, string> {
+  const figures = new Map<string, string>()
+  for (const { id, race } of catalog.raw.units ?? []) {
+    const looksLike = rules.unitLooks?.[id]?.looksLike
+    const figure = looksLike
+      ? wireUnitTypeToDefId(looksLike)
+      : PORTRAITS.includes(id)
+        ? undefined
+        : FIGURE_OF_RACE[race]
+    if (figure) figures.set(wireUnitTypeToDefId(id), figure)
+  }
+  return figures
 }
 
 const unitHues = (rules: CustomRulesJson): Map<string, number> =>
@@ -223,7 +235,7 @@ export function applyCustomRules(catalog: CatalogIndex, broodWar: boolean): Cust
     const cards = cardFaces(catalog, rules, drawn, inGame)
     setCustomPieces({
       planets: planets.entries,
-      unitFigures: unitFigures(rules),
+      unitFigures: unitFigures(catalog, rules),
       unitHues: unitHues(rules),
     })
     pictures = { faces: new Map([...planets.faces, ...cards.faces]), copyOf: cards.copyOf }
