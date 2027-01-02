@@ -404,10 +404,11 @@ export function projectView(
     .filter((e) => e.value.inPlayerHand == null)
     .map((e) => e.value.id)
   const layout = deriveGalaxyLayout(routes, placedEnginePlanetIds)
-  const ownHand = state.players.find((e) => e.key === wire.player)?.value.hand ?? []
+  const self = state.players.find((e) => e.key === wire.player)?.value
+  const ownPool = catalog.raw.factionCardPool?.find(({ id }) => id === self?.faction)?.value
   pictures.hurry(
     placedEnginePlanetIds.flatMap((id) => engineToUiPlanetId(id) ?? []),
-    ownHand,
+    [...(self?.hand ?? []), ...(ownPool ?? [])],
   )
 
   // ── z-axis route marker colors (one-pair-one-color — zAxisColors.ts), fanned out to a

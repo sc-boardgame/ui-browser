@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PlayerView } from 'sc-console/core'
 import { setCustomPieces } from '../../engine/customPieces'
 import { cardId } from '../../engine/types'
+import { cardPictures } from '../drawnArt'
 import { customCatalog, withUmoja } from './__fixtures__/customCatalog'
 import { sampleCatalog, sampleWireView } from './__fixtures__/sampleWireView'
 import { engineToUiPlanetId, uiIdForNewPlanet, uiToEnginePlanetId } from './planetIdMap'
@@ -100,4 +101,23 @@ it('the board of custom rules that change nothing is the printed board', () => {
   expect(projectView(sampleWireView(), customCatalog())).toEqual(
     projectView(sampleWireView(), sampleCatalog()),
   )
+})
+
+it("draws the planets on the map, the hand and then the rest of the player's own deck first", () => {
+  const catalog = customCatalog({
+    edit: (raw) => {
+      raw.factionCardPool = [
+        { id: 'KERRIGAN', value: [70] },
+        { id: 'RAYNOR', value: [30, 31] },
+      ]
+    },
+  })
+  const hurry = vi.spyOn(cardPictures(catalog, false), 'hurry').mockImplementation(() => {})
+  const wire = sampleWireView()
+  wire.state.ruleset.broodWar = false
+  projectView(wire, catalog)
+  const [planets, cards] = hurry.mock.calls[0]!
+  expect(planets).toContain('tarsonis')
+  expect(cards).toEqual([8, 15, 30, 31])
+  hurry.mockRestore()
 })
