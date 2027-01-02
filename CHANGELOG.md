@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.0](https://github.com/sc-boardgame/ui-browser/compare/v0.35.0...v0.36.0) (2027-01-02)
+
+
+### Features
+
+* say when ending an order draws an Event card ([#111](https://github.com/sc-boardgame/ui-browser/issues/111)) ([80ebc7f](https://github.com/sc-boardgame/ui-browser/commit/80ebc7f8d942e0c378c47dce2d7e2fec9c9add9e))
+
 ## [0.35.0](https://github.com/sc-boardgame/ui-browser/compare/v0.34.0...v0.35.0) (2027-01-02)
 
 
