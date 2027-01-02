@@ -69,7 +69,7 @@ describe('player names in the console', () => {
   })
 
   it('names the seats and notices of the connection bar, and still switches by seat id', async () => {
-    useConsoleStore.setState({ notices: ['switched to player2'] })
+    useConsoleStore.setState({ notices: [{ line: 'switched to player2', count: 1 }] })
     await mount(<ConnectBar />)
     const options = [...container.querySelectorAll('option')]
     expect(options.map((o) => [o.value, o.textContent])).toEqual([

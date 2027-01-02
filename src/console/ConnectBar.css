@@ -123,13 +123,22 @@
 }
 
 .console-connect__notices {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   color: #9db3af;
+  /* Two lines and a half: the cut-off line shows that there is more to scroll to. */
+  line-height: 1.25;
+  max-height: 3.1em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.console-connect__notice-count {
+  color: #e0b53a;
 }
 
 .console-connect__notice {
+  /* Not a gap between the lines: a swipe that starts in one does not scroll. */
+  padding-bottom: 2px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

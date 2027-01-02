@@ -52,10 +52,8 @@ function absoluteHttpOrigin(value: string): string | null {
 function crossOriginMessage(origin: string, here: string | undefined): string {
   const allow = here === undefined ? 'this page’s origin' : here
   return (
-    `Cross-origin request to ${origin} failed: either the game server is not reachable, or it ` +
-    `refused this origin. The browser deliberately hides which. Most likely its CORS allow-list ` +
-    `(SCBG_CORS_ALLOWED_ORIGINS / the chart's cors.allowedOrigins) does not include ${allow} — ` +
-    `check the browser console for the CORS error, and check the game is up.`
+    `Cross-origin request to ${origin} failed: server down, or ` +
+    `SCBG_CORS_ALLOWED_ORIGINS lacks ${allow}.`
   )
 }
 

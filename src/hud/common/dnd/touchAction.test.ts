@@ -315,6 +315,12 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
     note: 'console connect/seat bar — wider than the panel on a phone',
   },
   {
+    file: 'console/ConnectBar.css',
+    selector: '.console-connect__notices',
+    value: /pan-y/,
+    note: 'console messages',
+  },
+  {
     file: 'console/ConsolePanel.css',
     selector: '.console-tabbar',
     value: /pan-x/,

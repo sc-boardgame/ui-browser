@@ -50,6 +50,12 @@ export const NOTICE_CAP = 20
 /** Why the board is held back for a saved seat: still connecting, its server starting again, retrying, or seat turned down. */
 export type ConnectGate = 'connecting' | 'waking' | 'unreachable' | 'refused'
 
+export interface ConsoleNotice {
+  line: string
+  /** How often it has come up; a repeat counts here instead of adding another line. */
+  count: number
+}
+
 export interface ConsoleStore {
   // ---- panel chrome ----
   /** Is the floating panel visible? */
@@ -83,8 +89,8 @@ export interface ConsoleStore {
   /** The server's current-turn player, from `onTurnChange` (a hotseat auto-switch fires this
    *  too, since the active seat changes under the hood). */
   currentPlayer: string | null
-  /** Ring buffer of `onNotice` lines, capped at `NOTICE_CAP`. */
-  notices: string[]
+  /** The latest different notices, oldest first, capped at `NOTICE_CAP`. */
+  notices: ConsoleNotice[]
 
   // ---- the current view (re-fetched on staleness) + the accumulated event tail ----
   view: PlayerView | undefined
@@ -289,7 +295,8 @@ export const useConsoleStore = create<ConsoleStore>((set) => {
 
     pushNotice: (line) =>
       set((s) => {
-        const notices = [...s.notices, line]
+        const count = (s.notices.find((n) => n.line === line)?.count ?? 0) + 1
+        const notices = [...s.notices.filter((n) => n.line !== line), { line, count }]
         if (notices.length > NOTICE_CAP) notices.splice(0, notices.length - NOTICE_CAP)
         return { notices }
       }),

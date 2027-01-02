@@ -173,7 +173,7 @@ describe('sessionActions.addSeat', () => {
     await expect(addSeat(f.session, 'bad-token')).resolves.toBe('rejected')
     // getView() rejects with a typed AuthError for an unknown token; noticeForError renders its
     // specific message rather than the generic "failed to add seat" fallback.
-    expect(useConsoleStore.getState().notices.at(-1)).toMatch(/auth error/)
+    expect(useConsoleStore.getState().notices.at(-1)?.line).toMatch(/auth error/)
   })
 
   it(
@@ -189,7 +189,7 @@ describe('sessionActions.addSeat', () => {
       // silent no-op — this pins that for 'unreachable' specifically (the 'rejected' case is pinned
       // by the "maps an unresolvable token..." test just above).
       expect(useConsoleStore.getState().notices).toHaveLength(1)
-      expect(useConsoleStore.getState().notices.at(-1)).toBeTruthy()
+      expect(useConsoleStore.getState().notices.at(-1)?.line).toBeTruthy()
     },
   )
 })
@@ -214,7 +214,7 @@ describe('sessionActions.switchSeat', () => {
     const f = makeFakes({ t1: 'player1' })
     await addSeat(f.session, 't1')
     await switchSeat(f.session, 'nobody')
-    expect(useConsoleStore.getState().notices.at(-1)).toMatch(/failed to switch seat/)
+    expect(useConsoleStore.getState().notices.at(-1)?.line).toMatch(/failed to switch seat/)
   })
 })
 
@@ -416,7 +416,7 @@ describe('sessionActions.restoreConnection', () => {
       const s = useConsoleStore.getState()
       expect(s.seats).toEqual(['player1']) // only the surviving seat
       expect(s.activeSeat).toBe('player1') // falls back — player2 never became a real seat
-      expect(s.notices.some((n) => /auth error/.test(n))).toBe(true) // notice surfaced
+      expect(s.notices.some((n) => /auth error/.test(n.line))).toBe(true) // notice surfaced
 
       const raw = store.getItem('sc-console:connection')
       const parsed = JSON.parse(raw!)
@@ -444,7 +444,7 @@ describe('sessionActions.restoreConnection', () => {
       { token: 't1', player: 'player1' },
     ])
     expect(
-      useConsoleStore.getState().notices.some((n) => /cross-origin|not reachable/i.test(n)),
+      useConsoleStore.getState().notices.some((n) => /cross-origin|not reachable/i.test(n.line)),
     ).toBe(true)
   })
 

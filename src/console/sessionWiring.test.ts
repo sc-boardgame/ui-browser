@@ -232,7 +232,7 @@ describe('wireSession: onNotice', () => {
     f.streamOpts.onBootstrapRequired?.(5)
     const notices = useConsoleStore.getState().notices
     expect(notices.length).toBeGreaterThan(before)
-    expect(notices.at(-1)).toBeTruthy()
+    expect(notices.at(-1)?.line).toBeTruthy()
   })
 })
 
