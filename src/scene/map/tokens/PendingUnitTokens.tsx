@@ -68,11 +68,12 @@ function PendingUnitToken({
   // model-registry id. `unitModelFor` strips it at this point of lookup — the identical bug/fix
   // as `BuildPlacementLayer.tsx`'s in-flight drag ghost, one step later in the same parking→map
   // gesture.
-  const { url, scale } = unitModelFor(entry.unitDefId, visuals.race)
+  const { url, scale, ring } = unitModelFor(entry.unitDefId, visuals.race)
   return (
     <UnitModel
       ref={ref}
       modelUrl={url}
+      ring={ring}
       color={visuals.color}
       scale={scale}
       emissive={DROP_HIGHLIGHT_COLOR}

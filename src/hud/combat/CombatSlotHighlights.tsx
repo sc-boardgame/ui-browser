@@ -178,10 +178,11 @@ export function CombatSlotHighlights({ table }: CombatSlotHighlightsProps) {
     hoveredSlot && payload.kind === 'combatUnit'
       ? (() => {
           const race = combat.units[payload.unitId]?.race ?? FALLBACK_RACE
-          const { url, scale } = unitModelFor(payload.unitDefId, race)
+          const { url, scale, ring } = unitModelFor(payload.unitDefId, race)
           return (
             <UnitModel
               modelUrl={url}
+              ring={ring}
               color={payload.color}
               scale={scale * COMBAT_UNIT_SCALE}
               position={hoveredSlot.position}

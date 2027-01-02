@@ -95,11 +95,12 @@ export function BuildPlacementLayer() {
   const visuals = ownerVisuals(localPlayerId)
   // `drag.unitDefId` is the WIRE-CONTRACT id, a raw race-prefixed catalog id in live mode
   // (`terran_marine`), NOT the bare model-registry id `unitModelUrl`/`unitModelScale` key on.
-  const { url, scale } = unitModelFor(ghostUnitDefId, visuals.race)
+  const { url, scale, ring } = unitModelFor(ghostUnitDefId, visuals.race)
   return (
     <UnitModel
       ref={floatRef}
       modelUrl={url}
+      ring={ring}
       color={visuals.color}
       scale={scale}
       emissive={DROP_HIGHLIGHT_COLOR}

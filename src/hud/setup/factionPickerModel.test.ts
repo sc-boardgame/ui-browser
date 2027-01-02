@@ -230,3 +230,11 @@ describe('factionCardModels: copy, race, and accent', () => {
     }
   })
 })
+
+it('tells a Protoss how many cards custom rules let them draw', () => {
+  const catalog = { ...mockCatalog, defendingDraw: { protoss: 4, others: 1 } }
+  const models = factionCardModels(catalog, viewWithPlayers([]), new Set())
+  const ability = (faction: string) => models.find((m) => m.faction === faction)!.ability
+  expect(ability('TASSADAR')).toContain('4 total, instead of 1')
+  expect(ability('RAYNOR')).toContain('Liftoff')
+})

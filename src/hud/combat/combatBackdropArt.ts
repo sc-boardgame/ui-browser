@@ -1,5 +1,7 @@
 /** combatBackdropArt — `(uiPlanetId, areaIndex) -> combat backdrop image url | null`. */
 
+import { planetEntry } from '../../engine/customPieces'
+
 /** Source directory under the repo-root `assets/` tree (mirrors e.g. `CARD_BACK_SOURCE_DIR` in
  *  `cardBackArt.ts` / `COMBAT_CARD_SOURCE_DIR` in `cardArtManifest.ts`). */
 export const COMBAT_BACKDROP_SOURCE_DIR = 'main/shared/combatbg'
@@ -50,11 +52,27 @@ export const COMBAT_BACKDROP_FILES: readonly string[] = [
   .sort()
   .map((name) => `${name}.png`)
 
+/** On a planet with own areas: the same ground as on the planet it looks like, with the area's own
+ *  resource where there is such a picture. */
+function customBackdrop(
+  looksLike: string,
+  resource: 'MINERAL' | 'GAS' | null | undefined,
+): string | null {
+  if (resource === undefined) return null
+  const files = COMBAT_BACKDROP_TABLE[looksLike] ?? ['desert', 'desert_minerals', 'desert_gas']
+  const ending = { MINERAL: '_minerals', GAS: '_gas', none: '' }[resource ?? 'none']
+  const ground = files[0]!.replace(/_(?:minerals|gas|space)$/, '')
+  const fitting = [`${ground}${ending}`, ...(ending ? [] : [`${ground}_space`])]
+  return fitting.find((name) => COMBAT_BACKDROP_FILES.includes(`${name}.png`)) ?? files[0]!
+}
+
 /** The combatbg basename (no extension) for `(planetId, areaIndex)`, or `null` if unmapped —
  *  either the planet isn't in the table at all, or `areaIndex` is out of range for it (including
  *  negative). */
 function combatBackdropBasename(planetId: string, areaIndex: number): string | null {
   const files = COMBAT_BACKDROP_TABLE[planetId]
+  const custom = planetEntry(planetId)?.custom
+  if (custom) return customBackdrop(custom.looksLike, custom.resources[areaIndex])
   if (!files) return null
   return files[areaIndex] ?? null
 }

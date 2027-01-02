@@ -43,6 +43,9 @@ export function PlanetModel({
     [],
   )
   useEffect(() => {
+    // A drawn tile whose picture isn't ready yet stays dark.
+    material.color.set(faceArt ? '#ffffff' : STUB_MATERIAL_COLOR)
+    if (!faceArt) return
     let disposed = false
     let texture: THREE.Texture | null = null
     // Capped, not raw: this repo's committed art is scanned at print resolution and a texture

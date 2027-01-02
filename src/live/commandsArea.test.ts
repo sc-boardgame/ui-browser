@@ -577,6 +577,17 @@ describe('DECISION_PANEL_COMMANDS — commands answered by the decision panel', 
     ])
     expect(decisionPanelGroups([pass])).toEqual([])
   })
+
+  it('says so when a player has a turn but no order left to place', () => {
+    const decline = cmd({ '@type': 'DeclineBonusOrderPlacement', player: 'p1' })
+    const place = cmd({ '@type': 'PlaceOrder', player: 'p1', type: 'BUILD', planet: 'a' })
+    expect(decisionPanelGroups([decline])).toEqual([
+      { title: 'No order left to place', candidates: [decline] },
+    ])
+    expect(decisionPanelGroups([place, decline])).toEqual([
+      { title: 'The Will of the Conclave: bonus order', candidates: [decline] },
+    ])
+  })
 })
 
 describe('itemPickUps', () => {

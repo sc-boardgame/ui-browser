@@ -23,9 +23,17 @@ const ZERG_HEALING = {
   ruleId: 'BTL-BG-340',
 } as const
 
+/** Custom rules may change both numbers. */
+export function shieldsText(protoss: number, others: number): string {
+  const extra = protoss - others
+  const cards = (n: number) => `Combat card${n === 1 ? '' : 's'}`
+  return extra > 0
+    ? `Shields — draw ${extra} extra ${cards(extra)} (${protoss} total, instead of ${others}) whenever you defend in a battle.`
+    : `Shields — draw ${protoss} ${cards(protoss)} whenever you defend in a battle.`
+}
+
 const PROTOSS_SHIELDS = {
-  ability:
-    'Shields — draw 2 extra Combat cards (3 total, instead of 1) whenever you defend in a battle.',
+  ability: shieldsText(3, 1),
   ruleId: 'BTL-BG-330',
 } as const
 

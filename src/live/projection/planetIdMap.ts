@@ -14,6 +14,8 @@
  *   planet-local point (the moon is not a wedge, so it bypasses `AREA_SNAP_RADIUS_FRAC`).
  */
 
+import { customPlanetUiId, planetEntry } from '../../engine/customPieces'
+
 /** engine `PlanetId` → ui/manifest planet id. The only entries that differ are listed; the
  *  identity-spelled nine are derived below so the table stays short and obviously complete. */
 const ENGINE_TO_UI_OVERRIDES: Readonly<Record<string, string>> = {
@@ -67,14 +69,24 @@ export interface PlanetIdMapping {
   readonly uiIds: readonly string[]
 }
 
-/** ui/manifest planet id for an engine `PlanetId`, or `undefined` if not a known galaxy tile. */
+/** ui/manifest planet id for an engine `PlanetId`, or `undefined` if not a tile of this game. */
 export function engineToUiPlanetId(engineId: string): string | undefined {
-  return ENGINE_TO_UI.get(engineId)
+  return ENGINE_TO_UI.get(engineId) ?? customPlanetUiId(engineId)
 }
 
 /** engine `PlanetId` for a ui/manifest planet id, or `undefined` if not a known galaxy tile. */
 export function uiToEnginePlanetId(uiId: string): string | undefined {
-  return UI_TO_ENGINE.get(uiId)
+  return UI_TO_ENGINE.get(uiId) ?? planetEntry(uiId)?.custom?.engineId
+}
+
+/** The ui id of a planet from the box, or undefined for one that custom rules add. */
+export function printedUiPlanetId(engineId: string): string | undefined {
+  return ENGINE_TO_UI.get(engineId)
+}
+
+/** A ui id for a planet that custom rules add. It never meets one of a printed planet. */
+export function uiIdForNewPlanet(engineId: string): string {
+  return UI_TO_ENGINE.has(engineId) ? `new-${engineId}` : engineId
 }
 
 /** The shared mapping instance (immutable) consumed by the projection index. */

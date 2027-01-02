@@ -389,8 +389,13 @@ export interface DecisionPanelGroup {
 /** Narrow `legal` to the decision panel's groups, in `legal` order. Pure; selects, never builds. */
 export function decisionPanelGroups(legal: readonly Command[]): DecisionPanelGroup[] {
   const groups = new Map<string, DecisionPanelGroup>()
+  // With custom rules a player can have a turn left but no order to place.
+  const outOfOrders = !legal.some((cmd) => cmd['@type'] === 'PlaceOrder')
   for (const cmd of legal) {
-    const title = DECISION_PANEL_COMMANDS[cmd['@type']]
+    const title =
+      cmd['@type'] === 'DeclineBonusOrderPlacement' && outOfOrders
+        ? 'No order left to place'
+        : DECISION_PANEL_COMMANDS[cmd['@type']]
     if (title === undefined) continue
     let group = groups.get(title)
     if (!group) {

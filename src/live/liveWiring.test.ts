@@ -13,6 +13,7 @@ import { useLiveStore } from './liveStore'
 import { wireLive } from './liveWiring'
 import { projectView } from './projection/projectView'
 import { sampleCatalog, sampleWireView } from './projection/__fixtures__/sampleWireView'
+import * as drawnArt from './drawnArt'
 import { useLiveToastStore } from './hud/liveToasts'
 import { useChooserStore } from './hud/chooserStore'
 import { handlePlanetClick } from './liveGestures'
@@ -686,5 +687,32 @@ describe('wireLive: bursts and failures', () => {
     await vi.advanceTimersByTimeAsync(3000)
     expect(seedSpy).toHaveBeenCalledTimes(1)
     unsubscribe()
+  })
+})
+
+describe('wireLive: drawn cards', () => {
+  it('shows the board again when a picture is ready, until it is closed', async () => {
+    let ready = () => {}
+    const stop = vi.fn()
+    const spy = vi.spyOn(drawnArt, 'onDrawnArt').mockImplementation((listener) => {
+      ready = listener
+      return stop
+    })
+    const { session } = makeSession()
+    useConsoleStore.setState({
+      activeSeat: 'raynor',
+      mapLive: true,
+      view: wireView(2),
+      viewSeq: 1,
+    })
+    const unsubscribe = wireLive(session)
+    await flushMicrotasks()
+    expect(seedSpy).toHaveBeenCalledTimes(1)
+    ready()
+    await flushMicrotasks()
+    expect(seedSpy).toHaveBeenCalledTimes(2)
+    unsubscribe()
+    expect(stop).toHaveBeenCalledOnce()
+    spy.mockRestore()
   })
 })

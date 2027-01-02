@@ -14,7 +14,7 @@ import {
   type ProvisionalPlanet,
   type ZAxisEndpoint,
 } from '../../state/setupPlacementStore'
-import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
+import { planetEntry } from '../../engine/customPieces'
 import type { Direction } from '../../engine/types'
 import { DIRECTION_AXIS, PLANET_DISC_RADIUS, gridToWorld } from '../constants'
 import { DROP_HIGHLIGHT_COLOR, SNAP_ANCHOR_COLOR, TOKEN_Y } from '../sceneConstants'
@@ -64,7 +64,7 @@ const HINT_STYLE: CSSProperties = {
 /** The PRINTED connector directions of the tile being dragged; `[]` for an unknown ui id (the
  *  ghost still renders as a bare ring rather than guessing a connector set). */
 function printedDirections(uiPlanetId: string): Direction[] {
-  return [...(PLANET_MANIFEST_BY_ID.get(uiPlanetId)?.directions ?? [])]
+  return [...(planetEntry(uiPlanetId)?.directions ?? [])]
 }
 
 /** One connector tick, drawn in the PLANET-LOCAL frame — the parent `<group>` carries the

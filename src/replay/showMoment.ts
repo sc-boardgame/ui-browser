@@ -39,6 +39,14 @@ export function showSeat(timeline: Timeline, catalog: CatalogIndex): void {
   setLiveSession(readOnlySession(catalog, timeline.seat))
 }
 
+/** Puts cards on the board that were drawn since it was shown. */
+export function showDrawnArt(timeline: Timeline, index: number, catalog: CatalogIndex): void {
+  const { view: wire } = timeline.moments[index]!
+  const { view } = projectView(wire, catalog, usePlayerNamesStore.getState().names)
+  uiCatalog = { of: catalog, is: projectCatalog(catalog, wire.state.ruleset.broodWar) }
+  useGameStore.getState().seed(view, uiCatalog.is)
+}
+
 /**
  * `play` moves on from the board before, with its animations. `jump` can go anywhere, so whatever
  * the effects and the battle remember of the board before is dropped.
