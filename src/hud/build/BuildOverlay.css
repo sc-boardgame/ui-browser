@@ -40,6 +40,10 @@
   line-height: 1.4;
 }
 
+.build-modal__next-step-hint--warn {
+  color: var(--warn);
+}
+
 .build-modal__empty {
   grid-column: 1 / -1;
 }
@@ -671,7 +675,7 @@
 
   .staging-modal__meter-name,
   .build-modal__tab-more,
-  .build-modal__next-step-hint {
+  .build-modal__next-step-hint:not(.build-modal__next-step-hint--warn) {
     display: none;
   }
 }

@@ -407,3 +407,23 @@ describe('Inventory page 1 — Worker/Transport gain the shared <inPlay>/<total>
     expect(container.querySelector('.build-modal__flat')!.textContent).not.toContain('Transport')
   })
 })
+
+describe('BuildingModal — an order that built nothing', () => {
+  const hint = () => container.querySelector('.build-modal__next-step-hint')!.textContent
+  const pass = { '@type': 'PassBuildStep', player: 'p1', order: BUILD_ORDER } as unknown as Command
+
+  it.each([
+    [true, 'Build something, or you draw an Event card.'],
+    [false, 'This step: workers, transports, units.'],
+    [undefined, 'This step: workers, transports, units.'],
+  ])(
+    'warns only while ending it would draw an Event card (%s)',
+    (endingOrderDrawsEventCard, text) => {
+      seed({ legal: [pass] })
+      useLiveStore.getState().setProjection({ ...buildView(), endingOrderDrawsEventCard }, index())
+      useLiveStore.getState().setLegal([pass], 2, 'p1')
+      render()
+      expect(hint()).toBe(text)
+    },
+  )
+})

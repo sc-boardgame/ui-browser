@@ -34,6 +34,7 @@ import {
   useBoardGestureHints,
   useCommandsAreaEntries,
   useDecisionPanelGroups,
+  useEndingDrawsEventCard,
   useEventCardHand,
   useEventCardPlayOptions,
   useEventCardStagingOpen,
@@ -308,7 +309,7 @@ export function CommandsArea() {
     if (!tier2Available) setExpanded(false)
   }, [tier2Available])
 
-  const prompt = promptFor(prompted)
+  const prompt = promptFor(prompted, useEndingDrawsEventCard())
   const canSkipEventCards = prompted.some((c) => c['@type'] === 'DeclineEventCards')
   const promptedRows = prompted.map((cmd, i) => <CommandsAreaRow key={`prompted-${i}`} cmd={cmd} />)
   const showPrompted =
