@@ -438,13 +438,7 @@ const SCROLL_CONTAINERS: ScrollContainerRow[] = [
     file: 'hud/setup/StartingPlanetSelect.css',
     selector: '.planet-select__grid',
     value: /pan-y/,
-    note: 'Setup picker: the planets Emperor Arcturus I chooses from',
-  },
-  {
-    file: 'hud/setup/StartingPlanetSelect.css',
-    selector: '.planet-select__first',
-    value: /pan-x/,
-    note: 'Setup picker: the seats that can get the first-player token',
+    note: 'Setup picker: the planets and the first player Emperor Arcturus I chooses from',
   },
 ]
 

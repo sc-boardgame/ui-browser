@@ -2,7 +2,7 @@
 /**
  * The resolution editors on the Leadership picker, driven through the real `<FactionPicker>`:
  * Storage Facilities' mandatory token split is composed for the selected card, Emperor Arcturus I's
- * planets and first player on a screen of their own, and both are committed straight to the session — nothing is left for the console.
+ * planets and first player on screens of their own, and both are committed straight to the session — nothing is left for the console.
  * The token editor lives in the actions row beside Commit, never inside the card row: that row is sized
  * to the viewport and clips, which hid the token split on a phone (ui-browser #133).
  */
@@ -233,10 +233,11 @@ describe('the editor is always on screen (ui-browser #133)', () => {
   })
 })
 
-describe('Emperor Arcturus I: its own screen for planets and first player', () => {
+describe('Emperor Arcturus I: its own screens for planets, then first player', () => {
   const planets = () => [...document.querySelectorAll<HTMLElement>('.planet-select__planet')]
   const planet = (name: string) => planets().find((p) => p.textContent === name)!
-  const seats = () => [...document.querySelectorAll<HTMLElement>('.planet-select__seat')]
+  const seats = () => [...document.querySelectorAll<HTMLElement>('.first-player-select__seat')]
+  const barTitle = () => document.querySelector('.picker-bar__title')!.textContent
   const openPlanets = () => {
     click(leadCard('RAYNOR|I|0'))
     expect(commit().textContent).toBe('Next')
@@ -260,8 +261,20 @@ describe('Emperor Arcturus I: its own screen for planets and first player', () =
     expect(commit().disabled).toBe(true)
     click(planet('Char'))
     expect(planet('Char').getAttribute('aria-pressed')).toBe('true')
+    expect(seats()).toHaveLength(0)
+    expect(commit().textContent).toBe('Next')
+    click(commit())
+    expect(submit).not.toHaveBeenCalled()
+    expect(planets()).toEqual(seats())
+    expect(document.querySelector('.faction-picker__title')!.textContent).toBe(
+      'Who gets the first player token?',
+    )
+    expect(barTitle()).toBe('p1 keeps the first player token')
     expect(seats().map((s) => s.getAttribute('aria-pressed'))).toEqual(['true', 'false'])
     click(seats()[1]!)
+    expect(barTitle()).toBe('p2 gets the first player token')
+    expect(seats()[1]!.querySelector('.first-player-select__token')).not.toBeNull()
+    expect(seats()[0]!.querySelector('.first-player-select__token')).toBeNull()
     expect(commit().textContent).toBe('Confirm')
     await act(async () => commit().click())
     expect(submit.mock.calls[0]![0]).toEqual({
@@ -274,25 +287,51 @@ describe('Emperor Arcturus I: its own screen for planets and first player', () =
     })
   })
 
-  it('with nothing picked it says so and declines both powers', async () => {
+  it('drawing the planets at random still asks about the first player', async () => {
     openPlanets()
     expect(commit().textContent).toBe('Draw at random')
+    click(commit())
+    click(seats()[1]!)
+    await act(async () => commit().click())
+    expect(submit).toHaveBeenCalledWith({
+      ...BARE_ARCTURUS,
+      resolution: {
+        '@kind': 'SelectsStartingPlanetsAndReassignsFirstPlayer',
+        chosenPlanets: null,
+        newFirstPlayer: 'p2',
+      },
+    })
+  })
+
+  it('with nothing picked it declines both powers', async () => {
+    openPlanets()
+    click(commit())
     await act(async () => commit().click())
     expect(submit).toHaveBeenCalledWith(BARE_ARCTURUS)
   })
 
   it('giving the token to whoever holds it changes nothing', async () => {
     openPlanets()
+    click(commit())
     click(seats()[1]!)
     click(seats()[0]!)
     await act(async () => commit().click())
     expect(submit).toHaveBeenCalledWith(BARE_ARCTURUS)
   })
 
-  it('Back returns to the cards and keeps the picks', () => {
+  it('Back returns step by step and keeps the picks', () => {
+    const back = () => click(document.querySelector<HTMLElement>('.picker-bar__secondary')!)
     openPlanets()
+    click(planet('Vyctor V'))
     click(planet('Char'))
-    click(document.querySelector<HTMLElement>('.picker-bar__secondary')!)
+    click(commit())
+    click(seats()[1]!)
+    back()
+    expect(planet('Char').getAttribute('aria-pressed')).toBe('true')
+    click(commit())
+    expect(seats().map((s) => s.getAttribute('aria-pressed'))).toEqual(['false', 'true'])
+    back()
+    back()
     expect(leadCard('RAYNOR|I|0').classList.contains('lead-card--selected')).toBe(true)
     click(commit())
     expect(planet('Char').getAttribute('aria-pressed')).toBe('true')
