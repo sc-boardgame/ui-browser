@@ -187,10 +187,6 @@ body:has(.chat-window) .live-event-notices {
   color: var(--text-muted);
 }
 
-.chat-message--spectator b {
-  font-style: italic;
-}
-
 .chat-message p {
   margin: 2px 0 0;
   font-size: var(--fs-14);
