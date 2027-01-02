@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { planetId } from '../../engine/types'
 import type { ResourceCardState } from '../../engine/types'
-import { autoAllocateWorkers, availableFromStaging } from './buildResources'
+import {
+  autoAllocateWorkers,
+  availableFromStaging,
+  resourceHeadroom,
+  withSpecialOrderDiscount,
+} from './buildResources'
 
 function card(id: string, type: 'crystal' | 'gas'): ResourceCardState {
   return {
@@ -112,5 +117,52 @@ describe("autoAllocateWorkers — the resource overview's Auto toggle", () => {
       'default-gas': 1,
     })
     expect(autoAllocateWorkers({ crystal: 2, gas: 2 }, board, 0)).toEqual({})
+  })
+})
+
+describe('withSpecialOrderDiscount', () => {
+  const cost = { crystal: 2, gas: 1 }
+
+  it('takes a mineral off, unless only the gas is short', () => {
+    expect(withSpecialOrderDiscount(cost, cost, { crystal: 0, gas: 0 })).toEqual({
+      crystal: 1,
+      gas: 1,
+    })
+    expect(withSpecialOrderDiscount(cost, cost, { crystal: 2, gas: 1 })).toEqual({
+      crystal: 1,
+      gas: 1,
+    })
+    expect(withSpecialOrderDiscount(cost, cost, { crystal: 2, gas: 0 })).toEqual({
+      crystal: 2,
+      gas: 0,
+    })
+  })
+
+  it('takes a gas off what costs only gas, and nothing off what is free', () => {
+    const gasOnly = { crystal: 0, gas: 2 }
+    expect(withSpecialOrderDiscount(gasOnly, gasOnly, { crystal: 0, gas: 0 })).toEqual({
+      crystal: 0,
+      gas: 1,
+    })
+    const free = { crystal: 0, gas: 0 }
+    expect(withSpecialOrderDiscount(free, free, free)).toEqual(free)
+  })
+
+  it('leaves the price of anything the discount does not cover', () => {
+    expect(withSpecialOrderDiscount(cost, { crystal: 0, gas: 0 }, { crystal: 0, gas: 0 })).toEqual(
+      cost,
+    )
+  })
+})
+
+describe('resourceHeadroom', () => {
+  it('adds up the free places, none on a fully depleted card', () => {
+    expect(
+      resourceHeadroom([
+        { ...card('a', 'crystal'), workersPlaced: 1 },
+        { ...card('b', 'crystal'), depletionState: 'FULLY_DEPLETED' },
+        card('c', 'gas'),
+      ]),
+    ).toEqual({ crystal: 2, gas: 3 })
   })
 })

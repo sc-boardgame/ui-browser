@@ -20,9 +20,13 @@ vi.mock('./StagingCanvas', () => ({ StagingCanvas: () => null }))
 
 // The page a live Build order is on. Driven directly so the test needs no wire view.
 const overlayPage = vi.hoisted(() => ({ current: 'UNITS' as string | null }))
+const specialOrder = vi.hoisted(() => ({
+  current: null as { special: 'ORDER' | 'STRATEGIC_AREA' | null; discountUsed: boolean } | null,
+}))
 vi.mock('../../live/liveReact', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../live/liveReact')>()),
   useOverlayPage: () => overlayPage.current,
+  useBuildSpecialOrderInfo: () => specialOrder.current,
 }))
 
 import { planetId } from '../../engine/types'
@@ -112,6 +116,7 @@ const staged = () => useBuildStagingStore.getState().staged
 
 beforeEach(() => {
   overlayPage.current = 'UNITS'
+  specialOrder.current = null
   useConsoleStore.setState({ activeSeat: 'p1', mapLive: true })
   useGameStore.setState((s) => ({
     localPlayer: {
@@ -191,5 +196,46 @@ describe('the staging says that what lies in it is not built yet', () => {
     expect(document.querySelector('.staging-modal__hint')?.textContent).toContain(
       'drag them onto the map to build',
     )
+  })
+})
+
+describe("a special order's discount", () => {
+  const discounts = () => document.querySelectorAll('.staging-modal__meter-discount').length
+
+  it('lowers the price, and Auto pays no more than that', () => {
+    specialOrder.current = { special: 'STRATEGIC_AREA', discountUsed: false }
+    useBuildStore.setState({ items: [base('b1')] })
+    render()
+    expect(meters('due')).toEqual({ crystal: 1, gas: 0 })
+    expect(discounts()).toBe(1)
+    act(() => toggle().click())
+    expect(meters('paid')).toEqual({ crystal: 1, gas: 0 })
+  })
+
+  it('comes off the gas when only the gas is short', () => {
+    specialOrder.current = { special: 'ORDER', discountUsed: false }
+    useGameStore.setState((s) => ({
+      localPlayer: { ...s.localPlayer, resourceCards: CARDS.filter((c) => c.type === 'crystal') },
+    }))
+    useBuildStore.setState({ items: [transport('t1')] })
+    render()
+    act(() => toggle().click())
+    expect(meters('paid')).toEqual({ crystal: 1, gas: 0 })
+    expect(meters('due')).toEqual({ crystal: 1, gas: 0 })
+  })
+
+  it('is gone once used, and an ordinary order has none', () => {
+    for (const order of [
+      { special: 'STRATEGIC_AREA', discountUsed: true } as const,
+      { special: null, discountUsed: false },
+    ]) {
+      specialOrder.current = order
+      useBuildStore.setState({ items: [base('b1')] })
+      render()
+      expect(meters('due')).toEqual({ crystal: 2, gas: 0 })
+      expect(discounts()).toBe(0)
+      act(() => root.unmount())
+    }
+    render()
   })
 })

@@ -35,6 +35,33 @@ export function availableFromStaging(
 }
 
 /**
+ * `cost` with a special Build order's discount (`SPO-BG-060`): one mineral or gas less on one thing
+ * it builds. A mineral, unless only the gas can't be paid in full. `discountable` is the part of
+ * `cost` the discount may come off.
+ */
+export function withSpecialOrderDiscount(
+  cost: ResourceCost,
+  discountable: ResourceCost,
+  payable: ResourceCost,
+): ResourceCost {
+  const onlyGasShort = payable.crystal >= cost.crystal && payable.gas < cost.gas
+  if (discountable.gas > 0 && (onlyGasShort || discountable.crystal === 0))
+    return { ...cost, gas: cost.gas - 1 }
+  if (discountable.crystal > 0) return { ...cost, crystal: cost.crystal - 1 }
+  return cost
+}
+
+const headroomOf = (card: ResourceCardState): number =>
+  card.depletionState === 'FULLY_DEPLETED' ? 0 : Math.max(0, card.value - card.workersPlaced)
+
+/** How much of each resource the cards still have room for. */
+export function resourceHeadroom(cards: readonly ResourceCardState[]): ResourceCost {
+  const total = { crystal: 0, gas: 0 }
+  for (const card of cards) total[card.type] += headroomOf(card)
+  return total
+}
+
+/**
  * The resource overview's **Auto** toggle (maintainer: *"a toggle button … that auto-allocates
  * workers to resource fields depending on what units / buildings / cards are dragged into the
  * staging area"*): the staged-worker map that pays `cost` without the player dragging a single
@@ -57,9 +84,7 @@ export function autoAllocateWorkers(
       })
     for (const card of ofType) {
       if (need <= 0 || pool <= 0) break
-      const headroom =
-        card.depletionState === 'FULLY_DEPLETED' ? 0 : Math.max(0, card.value - card.workersPlaced)
-      const take = Math.min(headroom, need, pool)
+      const take = Math.min(headroomOf(card), need, pool)
       if (take <= 0) continue
       staged[card.id] = take
       need -= take

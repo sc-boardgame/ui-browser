@@ -769,9 +769,10 @@ export function BuildingModal({
        */}
       {live && specialOrderInfo?.special && (
         <p className="build-modal__special-order-hint">
-          {specialOrderInfo.discountUsed
-            ? 'Special order: discount used.'
-            : 'Special order: 1 mineral or gas off, once.'}
+          {specialOrderInfo.special === 'STRATEGIC_AREA'
+            ? 'Special order, you control the strategic area: '
+            : 'Special order: '}
+          {specialOrderInfo.discountUsed ? 'discount used.' : '1 mineral or gas off, once.'}
         </p>
       )}
 

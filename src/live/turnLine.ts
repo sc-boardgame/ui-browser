@@ -20,6 +20,8 @@ export interface TurnLineInput {
   severalSeats: boolean
   /** The frame on top of the engine's flow stack; null in the sample game. */
   frame: Frame | null
+  /** That frame's order counts as a special (golden) one. */
+  isSpecial: boolean
   planetName: (enginePlanetId: string) => string
   touch: boolean
 }
@@ -68,6 +70,7 @@ export function turnLine({
   localPlayerId,
   severalSeats,
   frame,
+  isSpecial,
   planetName,
   touch,
 }: TurnLineInput): TurnLine | null {
@@ -95,7 +98,6 @@ export function turnLine({
     players.find((p) => p.isActive) ??
     null
 
-  const isSpecial = frame !== null && 'order' in frame && frame.order.special
   const special = isSpecial ? 'special ' : ''
   const bySpecial = isSpecial ? ' (special)' : ''
 

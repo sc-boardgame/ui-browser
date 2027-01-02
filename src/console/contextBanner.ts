@@ -6,6 +6,7 @@
  */
 import { labelAbilityPause, labelOrder, labelVictory, topFrame } from 'sc-console/core'
 import type { BattleFrame, CatalogIndex, Frame, PlayerView } from 'sc-console/core'
+import { openOrderSpecialSource } from '../live/projection/specialOrder'
 
 function planetName(catalog: CatalogIndex | undefined, id: string): string {
   return catalog ? catalog.planetName(id) : id
@@ -107,7 +108,7 @@ export function contextBanner(view: PlayerView, catalog: CatalogIndex | undefine
     case 'BuildFrame': {
       const free = frame.freeBuildUsed ? ' · free build used' : ''
       const base = `Build order on ${planetName(catalog, frame.planet)} — step ${frame.step} (built ${frame.unitsBuilt})${free} · pass advances`
-      if (!frame.order.special) return base
+      if (!openOrderSpecialSource(view, catalog)) return base
       const discount = frame.specialDiscountUsed
         ? 'special order — one-resource discount already used'
         : 'special order — one resource (mineral or gas) may be paid one less, once, this order'
