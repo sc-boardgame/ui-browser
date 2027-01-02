@@ -38,6 +38,7 @@ import type {
   UnitType,
 } from '../../engine/types'
 import { cardPictures } from '../drawnArt'
+import { ruleNumbersOf } from '../ruleNumbers'
 import { engineToUiPlanetId } from './planetIdMap'
 import { uiEventCardId, uiLeadershipCardId, WIRE_FACTIONS } from './uiCardIds'
 import { combatCardArt, isCombatCardLeader } from './cardArtManifest'
@@ -426,6 +427,17 @@ function projectRaceBuildComponentCounts(
   return result
 }
 
+/** `Catalog.defendingDraw`: nothing while both numbers are the printed ones. */
+function projectDefendingDraw(catalog: CatalogIndex): Pick<Catalog, 'defendingDraw'> {
+  const numbers = ruleNumbersOf(catalog)
+  const draw = {
+    protoss: numbers.combatCardsDrawnDefendingProtoss,
+    others: numbers.combatCardsDrawnDefending,
+  }
+  const printed = draw.protoss === 3 && draw.others === 1
+  return printed ? {} : { defendingDraw: draw }
+}
+
 /**
  * `Catalog.startingForces` — see that field's own doc comment (`engine/types.ts`) for the full
  * sourcing story and the "`live/` must not read this" rule. Reads
@@ -596,6 +608,7 @@ export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalo
     technologyCardIds: technologyCardIdsByTechName(catalog),
     factionTechnologyCardIds: factionTechnologyCardIds(catalog),
     startingForces: projectStartingForces(catalog),
+    ...projectDefendingDraw(catalog),
     leadershipCards: projectLeadershipCards(catalog),
     leadershipCardBacks: projectLeadershipCardBacks(),
   }

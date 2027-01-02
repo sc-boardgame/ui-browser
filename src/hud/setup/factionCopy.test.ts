@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LEADER_SLUGS, FACTION_BY_SLUG } from '../../state/factions'
-import { FACTION_COPY } from './factionCopy'
+import { FACTION_COPY, shieldsText } from './factionCopy'
 
 const RULE_ID_PATTERN = /^[A-Z]{3,4}-B[GW]-\d{3}$/
 
@@ -22,6 +22,12 @@ describe('FACTION_COPY', () => {
 
   it.each(ALL_FACTIONS)('%s ability cites a rule id matching the rulesEngine format', (faction) => {
     expect(FACTION_COPY[faction].ruleId).toMatch(RULE_ID_PATTERN)
+  })
+
+  it('describes Shields with the numbers of custom rules', () => {
+    expect(shieldsText(3, 1)).toBe(FACTION_COPY.ALDARIS.ability)
+    expect(shieldsText(3, 2)).toContain('draw 1 extra Combat card (3 total, instead of 2)')
+    expect(shieldsText(2, 2)).toContain('draw 2 Combat cards whenever you defend')
   })
 
   it('the two leaders of a race that share a printed ability say the same thing', () => {

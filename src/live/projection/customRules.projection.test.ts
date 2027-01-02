@@ -77,6 +77,20 @@ describe('the card list', () => {
     expect(cards[cardId(31)]!.art).toBe(printed.cards[cardId(31)]!.art)
   })
 
+  it('says how many cards a defender draws only where that changed', () => {
+    const drawing = (protoss: number) =>
+      customCatalog({
+        edit: (raw) => {
+          raw.ruleNumbers = {
+            combatCardsDrawnDefending: 1,
+            combatCardsDrawnDefendingProtoss: protoss,
+          }
+        },
+      })
+    expect(projectCatalog(drawing(3), false).defendingDraw).toBeUndefined()
+    expect(projectCatalog(drawing(4), false).defendingDraw).toEqual({ protoss: 4, others: 1 })
+  })
+
   it('is the printed one, word for word, when the custom rules change nothing', () => {
     expect(projectCatalog(customCatalog(), false)).toEqual(printed)
   })

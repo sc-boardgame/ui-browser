@@ -278,6 +278,9 @@ export interface Catalog {
    *  in mock mode (same reason as `buildings` above). */
   modules: Record<string, ModuleCatalogEntry>
 
+  /** Combat cards drawn when defending, where custom rules changed the numbers. */
+  defendingDraw?: { protoss: number; others: number }
+
   // ── the `<inPlay>/<total>` maximums the ──
   // Inventory overlay annotates every tile with. `undefined`/absent means "the running catalog
   // didn't carry it" (never a fabricated 0/default — see this file's own "never throw, never

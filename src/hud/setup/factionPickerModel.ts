@@ -16,7 +16,7 @@ import {
   SLUG_BY_FACTION,
   factionFromHeroArt,
 } from '../../state/factions'
-import { FACTION_COPY } from './factionCopy'
+import { FACTION_COPY, shieldsText } from './factionCopy'
 
 /**
  * Fixed, race-grouped card order: `MENGSK, RAYNOR | OVERMIND, KERRIGAN | TASSADAR, ALDARIS` —
@@ -115,12 +115,14 @@ export function factionCardModels(
     const copy = FACTION_COPY[faction as StateFaction]
     const forces = catalog.startingForces?.[faction]
     const takenBy = takenByFor(faction, view)
+    const race = RACE_BY_SLUG[SLUG_BY_FACTION[faction as StateFaction]]
+    const draw = catalog.defendingDraw
     return {
       faction,
-      race: RACE_BY_SLUG[SLUG_BY_FACTION[faction as StateFaction]],
+      race,
       leaderName: copy.leaderName,
       blurb: copy.blurb,
-      ability: copy.ability,
+      ability: draw && race === 'protoss' ? shieldsText(draw.protoss, draw.others) : copy.ability,
       portraitUrl: portraitUrlForFaction(faction),
       startingUnits: forces ? groupStartingUnits(forces.units, catalog) : undefined,
       startingWorkers: forces?.workers,

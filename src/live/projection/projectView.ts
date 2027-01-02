@@ -743,7 +743,7 @@ export function projectView(
       mate: mate === wire.player ? 'you' : playerNameFrom(names, mate),
       withViewer: team.includes(wire.player),
       points: team.reduce((sum, id) => sum + (playersById.get(id)?.conquestPoints ?? 0), 0),
-      goal: conquestGoal(wire, pid),
+      goal: conquestGoal(wire, pid, catalog),
     }
   }
   const seated = playersById.has(UNPLAYED_OVERMIND)
@@ -830,7 +830,7 @@ export function projectView(
     eventDeckStage: wire.eventDeckTopStage ?? null,
     leadershipChoiceDue: leadershipChoiceDue(wire),
     scenario: scenarioSummary(wire),
-    specialRules: specialRules(wire, names),
+    specialRules: specialRules(wire, names, catalog),
   }
 
   const index: ProjectionIndex = {

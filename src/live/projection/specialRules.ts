@@ -3,10 +3,11 @@
  * for the screen: who is on whose team, how many points win, and one line per rule for the menu.
  */
 import { scenarioFactions, scenarioOf, scenarioSideOf, teammateOf } from 'sc-console/core'
-import type { PlayerId, PlayerView as WirePlayerView } from 'sc-console/core'
+import type { CatalogIndex, PlayerId, PlayerView as WirePlayerView } from 'sc-console/core'
 import type { ScenarioSummary, SpecialRule } from '../../engine/types'
 import { LEADER_NAME_BY_FACTION } from '../../state/factions'
 import { playerNameFrom } from '../../state/playerNames'
+import { ruleNumbersOf } from '../ruleNumbers'
 
 const variantsOf = (wire: WirePlayerView): readonly string[] => wire.state.ruleset?.variants ?? []
 
@@ -40,16 +41,21 @@ export function teamOf(wire: WirePlayerView, player: PlayerId): PlayerId[] {
 }
 
 /** Conquest points `player` and his teammate need (`WIN-BG-020`, `WIN-BG-110`, `VAR-BG-140`). */
-export function conquestGoal(wire: WirePlayerView, player: PlayerId): number {
+export function conquestGoal(
+  wire: WirePlayerView,
+  player: PlayerId,
+  catalog?: CatalogIndex,
+): number {
+  const numbers = ruleNumbersOf(catalog)
   const scenarioPoints = scenarioSideOf(wire, player)?.conquestPoints
   if (scenarioPoints !== undefined) return scenarioPoints
   const team = teamOf(wire, player)
   const aldaris = wire.state.players.find((e) => e.value.faction === 'ALDARIS')
   const each = variantsOf(wire).includes('LARGER_GALAXY')
-    ? 25
+    ? numbers.conquestPointsToWinInLargerGalaxy
     : aldaris && !team.includes(aldaris.key)
-      ? 20
-      : 15
+      ? numbers.conquestPointsToWinAgainstAldaris
+      : numbers.conquestPointsToWin
   return each * team.length
 }
 
@@ -83,6 +89,7 @@ const AI_FACTIONS_LAST = [
 export function specialRules(
   wire: WirePlayerView,
   names: Readonly<Record<string, string>>,
+  catalog?: CatalogIndex,
 ): SpecialRule[] {
   const variants = variantsOf(wire)
   const rules: SpecialRule[] = []
@@ -126,7 +133,7 @@ export function specialRules(
     'Team Play',
     `Teams: ${teams}. ` +
       (playsForPoints(wire, wire.player)
-        ? `Your team wins with ${conquestGoal(wire, wire.player)} points together.`
+        ? `Your team wins with ${conquestGoal(wire, wire.player, catalog)} points together.`
         : 'Teams win together.'),
   )
   add(
@@ -134,7 +141,12 @@ export function specialRules(
     'Teams choose factions',
     'Everyone chooses a faction instead of being dealt one.',
   )
-  add('LARGER_GALAXY', 'Larger Galaxy', 'Three planets each, 25 points to win, no Special Victory.')
+  const pointsToWin = ruleNumbersOf(catalog).conquestPointsToWinInLargerGalaxy
+  add(
+    'LARGER_GALAXY',
+    'Larger Galaxy',
+    `Three planets each, ${pointsToWin} points to win, no Special Victory.`,
+  )
   add('RANDOMIZED_FACTIONS', 'Randomized Factions', 'Factions are dealt, not chosen.')
   add('MORE_STARTING_PLANET_TOKENS', 'More Starting Planets', 'Draw three planets, place two.')
   add('NO_LEADERSHIP_CARDS', 'No Leadership Cards', 'Everybody can win by Special Victory.')
