@@ -518,7 +518,21 @@ describe('consoleStore: notices cap', () => {
     const { pushNotice } = useConsoleStore.getState()
     pushNotice('first')
     pushNotice('second')
-    expect(useConsoleStore.getState().notices).toEqual(['first', 'second'])
+    expect(useConsoleStore.getState().notices).toEqual([
+      { line: 'first', count: 1 },
+      { line: 'second', count: 1 },
+    ])
+  })
+
+  it('counts a repeat instead of adding another line, so retries cannot push the rest out', () => {
+    const { pushNotice } = useConsoleStore.getState()
+    pushNotice('resync failed')
+    for (let i = 0; i < NOTICE_CAP + 5; i++) pushNotice('unreachable')
+    pushNotice('resync failed')
+    expect(useConsoleStore.getState().notices).toEqual([
+      { line: 'unreachable', count: NOTICE_CAP + 5 },
+      { line: 'resync failed', count: 2 },
+    ])
   })
 
   it(`caps notices at NOTICE_CAP (${NOTICE_CAP}), keeping the most recent`, () => {
@@ -526,8 +540,8 @@ describe('consoleStore: notices cap', () => {
     for (let i = 0; i < NOTICE_CAP + 5; i++) pushNotice(`n${i}`)
     const notices = useConsoleStore.getState().notices
     expect(notices).toHaveLength(NOTICE_CAP)
-    expect(notices[0]).toBe('n5')
-    expect(notices.at(-1)).toBe(`n${NOTICE_CAP + 4}`)
+    expect(notices[0]?.line).toBe('n5')
+    expect(notices.at(-1)?.line).toBe(`n${NOTICE_CAP + 4}`)
   })
 })
 

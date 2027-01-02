@@ -71,6 +71,12 @@ describe('live device defect follow-up #2 — header/statusline/tabbar dimension
   })
 })
 
+it('the messages stay a small box that scrolls, however many there are', () => {
+  const body = ruleBody(connectCss(), '.console-connect__notices')
+  expect(body).toMatch(/max-height:\s*3\.1em\s*;/)
+  expect(body).toMatch(/overflow-y:\s*auto\s*;/)
+})
+
 // ── Pure-arithmetic model — see this file's header for what it does and does not prove ──
 
 /**
