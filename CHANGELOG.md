@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.0](https://github.com/sc-boardgame/ui-browser/compare/v0.36.2...v0.37.0) (2027-01-02)
+
+
+### Features
+
+* show the option Faster Survival and the bases left in Survival ([#117](https://github.com/sc-boardgame/ui-browser/issues/117)) ([70d2417](https://github.com/sc-boardgame/ui-browser/commit/70d2417ca42e8364bc19a33ef49499253d9f06ed))
+
 ## [0.36.2](https://github.com/sc-boardgame/ui-browser/compare/v0.36.1...v0.36.2) (2027-01-02)
 
 
