@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.2](https://github.com/sc-boardgame/ui-browser/compare/v0.36.1...v0.36.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* say that a unit moves before the base lifts off ([#115](https://github.com/sc-boardgame/ui-browser/issues/115)) ([421e831](https://github.com/sc-boardgame/ui-browser/commit/421e83191137153bbc59263f3abcd2214c42338d))
+
 ## [0.36.1](https://github.com/sc-boardgame/ui-browser/compare/v0.36.0...v0.36.1) (2027-01-02)
 
 
