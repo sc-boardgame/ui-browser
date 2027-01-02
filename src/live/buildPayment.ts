@@ -154,6 +154,8 @@ export function collapsePaymentVariants<T extends Command>(candidates: readonly 
   return kept
 }
 
+const NOTHING: ResourceCost = { crystal: 0, gas: 0 }
+
 function claimsSpecialDiscount(c: unknown): boolean {
   return (c as { useSpecialDiscount?: boolean }).useSpecialDiscount === true
 }
@@ -169,7 +171,7 @@ export function selectConstructionPayment<T extends Command>(
   cards: readonly ResourceCardState[],
   cost: ResourceCost,
   index: ProjectionIndex,
-  reserved: ResourceCost = { crystal: 0, gas: 0 },
+  reserved: ResourceCost = NOTHING,
 ): ConstructionPaymentSelection<T> {
   // A worker-paid/token-assisted pair is one build: the staged payment replaces either (#134).
   const candidates = collapsePaymentVariants(offered)
