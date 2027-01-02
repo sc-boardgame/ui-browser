@@ -20,6 +20,12 @@ describe('the action bar’s texts', () => {
     expect(commandButtonText(cmd('DeclineEventCards'), 'decline').label).toBe('Skip')
   })
 
+  it('warns that a Mobilize order without a move draws an Event card', () => {
+    expect(promptFor([cmd('PassMobilizeStep')], true)?.sub).toContain('draw an Event card')
+    expect(promptFor([cmd('PassMobilizeStep')], false)?.sub).not.toContain('Event card')
+    expect(promptFor([cmd('PassDefendMoveUnits')], true)?.sub).not.toContain('Event card')
+  })
+
   it('falls back to the command’s own label', () => {
     expect(promptFor([cmd('SomethingNew')])).toBeNull()
     expect(commandButtonText(cmd('SomethingNew'), 'draw 2 card(s)').label).toBe('Draw 2 cards')

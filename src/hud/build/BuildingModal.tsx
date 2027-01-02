@@ -33,6 +33,7 @@ import {
   useCanDeclineStrategyChoice,
   useCanPassBuildStep,
   useCanPassResearchStep,
+  useEndingDrawsEventCard,
   useIndustrialStrategyPayment,
   useTechnologiesOnOffer,
 } from '../../live/liveReact'
@@ -694,6 +695,7 @@ export function BuildingModal({
   const page = useOverlayPage()
   const canPassBuild = useCanPassBuildStep()
   const canPassResearch = useCanPassResearchStep()
+  const endingDrawsEventCard = useEndingDrawsEventCard()
   const specialOrderInfo = useBuildSpecialOrderInfo()
 
   // Mock mode, and live mode with no page derived yet (never opened a BuildFrame, or one just
@@ -832,8 +834,14 @@ export function BuildingModal({
         !cardFundedUpgradesPage &&
         (technologyPage || canPassBuild) && (
           <div className="build-modal__next-step">
-            <p className="build-modal__next-step-hint">
-              {technologyPage ? 'Skipping ends this Research order.' : NEXT_HINT[effectivePage]}
+            <p
+              className={`build-modal__next-step-hint${endingDrawsEventCard ? ' build-modal__next-step-hint--warn' : ''}`}
+            >
+              {technologyPage
+                ? 'Skipping ends this Research order.'
+                : endingDrawsEventCard
+                  ? 'Build something, or you draw an Event card.'
+                  : NEXT_HINT[effectivePage]}
             </p>
             <button
               type="button"

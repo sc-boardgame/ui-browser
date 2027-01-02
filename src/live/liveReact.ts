@@ -554,6 +554,12 @@ export function useCanPassResearchStep(): boolean {
   return matchPassResearchStep(legal).candidates.length > 0
 }
 
+/** Whether the player's open order has done nothing yet, so that ending it draws an Event card. */
+export function useEndingDrawsEventCard(): boolean {
+  const live = useIsLiveMode()
+  return useLiveStore((s) => s.wireView?.endingOrderDrawsEventCard === true) && live
+}
+
 /**
  * The whole-map reveal-signal map, memoized ONCE per `eventTail` identity across every planet
  * that asks for it. `useLiveOrderReveal` is called from every `OrderMarkerStack` on the board (a

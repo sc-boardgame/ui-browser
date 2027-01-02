@@ -69,10 +69,16 @@ export function commandButtonText(cmd: Command, fallback: string): ButtonText & 
 }
 
 /** The first command in `PROMPT`'s order that is on offer names the bar. */
-export function promptFor(commands: readonly Command[]): ActionPrompt | null {
+export function promptFor(
+  commands: readonly Command[],
+  endingDrawsEventCard = false,
+): ActionPrompt | null {
   const offered = new Set(commands.map((c) => c['@type'] as string))
   const type = Object.keys(PROMPT).find((t) => offered.has(t))
-  return type ? PROMPT[type]! : null
+  if (!type) return null
+  if (type === 'PassMobilizeStep' && endingDrawsEventCard)
+    return { ...PROMPT[type]!, sub: 'Move a unit, or you draw an Event card.' }
+  return PROMPT[type]!
 }
 
 /** The steps you answer in the Inventory. */
