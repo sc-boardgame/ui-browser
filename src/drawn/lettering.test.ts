@@ -2,7 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { callsOf, fakeBrowser } from './__fixtures__/fakeCanvas'
 import { contextOf, newCanvas } from './colour'
 import { startRows } from './drawCards'
-import { drawBody, drawNarrow, drawNumber, paragraphsOf, runsOf, splitInTwo } from './lettering'
+import {
+  drawBody,
+  drawNarrow,
+  drawNumber,
+  drawTitle,
+  paragraphsOf,
+  runsOf,
+  splitInTwo,
+} from './lettering'
 
 const plain = (rows: string[]) => rows.map((row) => row.replaceAll('\u00a0', ' '))
 
@@ -89,6 +97,38 @@ describe('on a canvas', () => {
       expect(y).toBeLessThanOrEqual(box.bottom)
       expect(y - size).toBeGreaterThanOrEqual(box.top)
     }
+  })
+
+  it('a word wider than the box makes the whole text smaller', () => {
+    const canvas = newCanvas(300, 300)
+    const word = 'Übergrößenträgerpanzerwagen12'
+    drawBody(contextOf(canvas), `Gain 9 free ${word}.`, box, 28)
+    const drawn = callsOf(canvas).find(({ args }) => String(args[0]).startsWith(word))!
+    const size = Number(/(\d+)px/.exec(drawn.font)![1])
+    const [text, x] = drawn.args as [string, number]
+    expect(size).toBeLessThan(28)
+    expect(x).toBeGreaterThanOrEqual(box.left)
+    expect(x + (text.length * size) / 2).toBeLessThanOrEqual(box.right + 0.01)
+  })
+
+  it('the outline of a long title gets thinner with its letters', () => {
+    const look = { x: 0, y: 0, maxWidth: 100, size: 30, lines: 1 as const }
+    const outline = { colour: '#000', width: 9 }
+    const canvas = newCanvas(300, 300)
+    const c = contextOf(canvas)
+    const widths: number[] = []
+    const seen = new Proxy(c, {
+      get: (target, name) => Reflect.get(target, name),
+      set: (target, name, value) => {
+        if (name === 'lineWidth') widths.push(value as number)
+        return Reflect.set(target, name, value)
+      },
+    })
+    drawTitle(seen, 'IO', { ...look, outline })
+    expect(Math.max(...widths)).toBeCloseTo(9)
+    widths.length = 0
+    drawTitle(seen, 'A planet with a very long name', { ...look, outline })
+    expect(Math.max(...widths)).toBeLessThan(3)
   })
 
   it('a long unit name gets smaller letters', () => {

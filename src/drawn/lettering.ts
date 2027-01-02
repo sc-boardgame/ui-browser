@@ -98,7 +98,8 @@ export function drawTitle(c: Context, text: string, o: TitleOptions): void {
   const size = Math.min(o.size, (o.size * o.maxWidth) / Math.max(...rows.map(width), 1))
   rows.forEach((row, i) => {
     const y = o.y + size * 0.36 + (i - (rows.length - 1) / 2) * size * 1.1
-    titleRow(c, row, o.x - titleRow(c, row, 0, 0, size) / 2, y, size, o)
+    const outline = o.outline && { ...o.outline, width: (o.outline.width * size) / o.size }
+    titleRow(c, row, o.x - titleRow(c, row, 0, 0, size) / 2, y, size, { ...o, outline })
   })
 }
 
@@ -203,7 +204,8 @@ export function drawBody(c: Context, text: string, box: Box, largest: number): v
   const height = box.bottom - box.top
   let size = largest
   let laid = wrap(c, paragraphs, width, size)
-  while (laid.height > height && size > 9) laid = wrap(c, paragraphs, width, --size)
+  const tooLarge = () => laid.height > height || laid.rows.some((row) => row.width > width)
+  while (tooLarge() && size > 9) laid = wrap(c, paragraphs, width, --size)
   c.fillStyle = '#1c1c1c'
   c.textBaseline = 'alphabetic'
   c.textAlign = 'left'

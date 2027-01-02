@@ -4,7 +4,7 @@ import { callsOf, fakeBrowser, textOn } from './__fixtures__/fakeCanvas'
 import { smallCatalog } from './__fixtures__/smallCatalog'
 import { CatalogFaces, TILE, createPainter, tileFrame, wedgeContains, wedgeOf } from './index'
 import { yieldPlace } from './drawPlanet'
-import type { CombatFace, DrawnUnit } from './faces'
+import type { CombatFace, DrawnUnit, TechnologyFace } from './faces'
 
 const faces = new CatalogFaces(smallCatalog())
 let loaded: string[]
@@ -36,6 +36,40 @@ describe('the painter', () => {
     const face: CombatFace = { ...(faces.card(1) as CombatFace), units }
     const text = textOn(await createPainter('/art/').draw(face))
     for (const { name } of units) expect(text).toContain(name)
+  })
+
+  it.each([
+    ['technology', 3, 4],
+    ['technology', 3, 9],
+    ['combat', 1, 7],
+    ['combat', 1, 13],
+  ])('shows every unit of a %s card (%i) for %i units', async (_kind, id, count) => {
+    const units: DrawnUnit[] = Array.from({ length: count }, (_, i) => ({
+      name: `Unit${String.fromCodePoint(65 + i)}`,
+      portrait: 'terran_marine',
+    }))
+    const face = { ...(faces.card(id) as CombatFace | TechnologyFace), units }
+    const canvas = await createPainter('/art/').draw(face)
+    const names = callsOf(canvas).filter(
+      ({ name, args }) => name === 'fillText' && String(args[0]).startsWith('Unit'),
+    )
+    expect(names.map(({ args }) => args[0])).toEqual(units.map(({ name }) => name))
+    // Each at its own place on the card.
+    const places = names.map(({ args }) => [
+      Math.round(Number(args[1])),
+      Math.round(Number(args[2])),
+    ])
+    expect(new Set(places.map(String)).size).toBe(count)
+    for (const [x] of places) {
+      expect(x).toBeGreaterThan(50)
+      expect(x).toBeLessThan(490)
+    }
+  })
+
+  it('has a dot for all eight copies that rules allow', async () => {
+    const face = { ...(faces.card(3) as TechnologyFace), copies: 8 }
+    const canvas = await createPainter('/art/').draw(face)
+    expect(callsOf(canvas).filter(({ name }) => name === 'arc')).toHaveLength(8)
   })
 
   it('writes name, price and text on a technology card, a dot for each copy', async () => {

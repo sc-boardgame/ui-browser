@@ -32,7 +32,7 @@ export interface CombatValues {
 export interface CombatFace {
   kind: 'combat'
   faction: DrawnFaction
-  /** Up to six. Empty means the card is for any unit. */
+  /** Empty means the card is for any unit. */
   units: DrawnUnit[]
   /** The units are support units. */
   support: boolean

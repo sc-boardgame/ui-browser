@@ -84,7 +84,42 @@ const TAB: Record<DrawnRace, { icon: IconId; part: [number, number, number, numb
   PROTOSS: { icon: 'tabP', part: [0.04, 0.104, 0.925, 0.646] },
 }
 
-/** One dark window with up to three units. */
+/** More than three units in one window stand in two rows, as many as it takes. */
+async function drawCrowdedWindow(
+  c: Context,
+  pictures: Pictures,
+  units: DrawnUnit[],
+  support: boolean,
+  top: number,
+) {
+  const columns = Math.max(3, Math.ceil(units.length / 2))
+  const width = (0.79 * W) / columns
+  const height = 0.0925 * H
+  const name = 19
+  const picture = height - name - 2
+  for (const [i, unit] of units.entries()) {
+    const second = i >= columns
+    const inRow = second ? units.length - columns : columns
+    const x = 0.497 * W + ((i % columns) - (inRow - 1) / 2) * width
+    const y = top + 0.166 * H + (second ? height : 0)
+    const wide = Math.min(width, picture * 1.19)
+    await pictures.drawPortrait(c, unit, x - wide / 2, y, wide, wide / 1.19)
+    if (support) await pictures.drawIcon(c, 'badge', x + wide * 0.42, y + picture - 11, 22)
+    c.fillStyle = '#dfe3d8'
+    c.beginPath()
+    c.roundRect(x - width / 2 + 3, y + picture, width - 6, name, 4)
+    c.fill()
+    drawNarrow(c, unit.name, {
+      x,
+      y: y + picture + name / 2 + 1,
+      size: 18,
+      maxWidth: width - 12,
+      fill: '#181818',
+    })
+  }
+}
+
+/** One dark window. Up to three units stand as on the printed cards. */
 async function drawWindow(
   c: Context,
   pictures: Pictures,
@@ -93,7 +128,8 @@ async function drawWindow(
   support: boolean,
   top: number,
 ) {
-  const centres = WINDOW_CENTRES[units.length] ?? []
+  const centres = WINDOW_CENTRES[units.length]
+  if (!centres) return drawCrowdedWindow(c, pictures, units, support, top)
   const width = 0.262 * W
   for (const [i, unit] of units.entries()) {
     const x = centres[i]! * W
@@ -136,8 +172,9 @@ async function drawCombat(c: Context, pictures: Pictures, face: CombatFace) {
   }
   await drawStrip(c, pictures, faction, 'combat', 'plus', face.values)
   const units = unitsOrAny(face.units, faction)
-  await drawWindow(c, pictures, faction.race, units.slice(0, 3), face.support, 0)
-  if (two) await drawWindow(c, pictures, faction.race, units.slice(3, 6), face.support, second)
+  const inFirst = Math.max(3, Math.ceil(units.length / 2))
+  await drawWindow(c, pictures, faction.race, units.slice(0, inFirst), face.support, 0)
+  if (two) await drawWindow(c, pictures, faction.race, units.slice(inFirst), face.support, second)
   drawBody(c, face.text, box(0.155, two ? 0.695 : 0.43, 0.84, 0.865), 28)
 }
 
@@ -145,7 +182,7 @@ async function drawTechnology(c: Context, pictures: Pictures, face: TechnologyFa
   const { faction } = face
   c.drawImage(await pictures.frame(faction, 'tech'), 0, 0, W, H)
   await drawStrip(c, pictures, faction, 'tech', face.staysInPlay ? 'none' : 'plus', face.values)
-  const units = unitsOrAny(face.units, faction).slice(0, 3)
+  const units = unitsOrAny(face.units, faction)
   await drawWindow(c, pictures, faction.race, units, face.support, 0)
   drawTitle(c, face.name, { x: 0.498 * W, y: 0.441 * H, maxWidth: 0.52 * W, size: 28 })
   drawBody(c, face.text, box(0.17, 0.525, 0.83, 0.85), 27)
@@ -162,7 +199,7 @@ async function drawTechnology(c: Context, pictures: Pictures, face: TechnologyFa
   price(face.gas, 0.847, '#1a2c14')
   // One dot for each copy, as printed.
   c.fillStyle = '#222'
-  const dots = Math.min(face.copies, 5)
+  const dots = Math.min(face.copies, 8)
   for (let i = 0; i < dots; i++) {
     c.beginPath()
     c.arc(0.5 * W + (i - (dots - 1) / 2) * 15, 0.872 * H, 5, 0, Math.PI * 2)
