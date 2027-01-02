@@ -7,7 +7,7 @@ import type { Group } from 'three'
 import { useFrame } from '@react-three/fiber'
 import { planetId } from '../../engine/types'
 import type { Direction, Race } from '../../engine/types'
-import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
+import { planetEntry } from '../../engine/customPieces'
 import { useSetupForcesDragStore } from '../../live/setupForcesDragStore'
 import { useStartingForcesRoster } from '../../live/liveReact'
 import { nextZAxisRouteColor } from '../../live/projection/zAxisColors'
@@ -124,7 +124,7 @@ function CarriedPlanet({
    *  `PlacementGhost.rotationY`, read from the store by the caller. `0` when none is selected. */
   rotationY: number
 }) {
-  const manifest = PLANET_MANIFEST_BY_ID.get(uiPlanetId)
+  const manifest = planetEntry(uiPlanetId)
   const faceArt = planetsMeta[planetId(uiPlanetId)]?.faceArt
   const directions = useMemo<Direction[]>(() => [...(manifest?.directions ?? [])], [manifest])
   if (!manifest || !faceArt) return null
@@ -159,10 +159,11 @@ function CarriedUnit({
 }) {
   const roster = useStartingForcesRoster()
   const row = roster.find((r) => r.rosterIndex === rosterIndex)
-  const { url, scale } = unitModelFor(row?.unitDefId, race)
+  const { url, scale, ring } = unitModelFor(row?.unitDefId, race)
   return (
     <UnitModel
       modelUrl={url}
+      ring={ring}
       color={color}
       scale={scale}
       heroTokenArt={row?.hero ? heroTokenArt : undefined}

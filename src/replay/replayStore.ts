@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { CatalogIndex } from 'sc-console/core'
+import { onDrawnArt } from '../live/drawnArt'
 import { usePlayerNamesStore } from '../state/playerNames'
 import { useReplayMode } from '../state/replayMode'
 import {
@@ -10,7 +11,7 @@ import {
   type ReplayGame,
   type ReplayProblem,
 } from './replayClient'
-import { showMoment, showSeat } from './showMoment'
+import { showDrawnArt, showMoment, showSeat } from './showMoment'
 import { linesAt, timelineOf, type Timeline } from './timeline'
 
 export const SPEEDS = [0.5, 1, 2, 4] as const
@@ -51,6 +52,8 @@ const problemOf = (cause: unknown): ReplayProblem => {
   return 'unreadable'
 }
 
+let stopArt: (() => void) | undefined
+
 export async function openReplay(ticket: string): Promise<void> {
   useReplayMode.setState({ on: true })
   set({ ticket, problem: null })
@@ -65,6 +68,11 @@ export async function openReplay(ticket: string): Promise<void> {
     showSeat(timeline, catalog)
     showMoment(timeline, 0, catalog, 'jump')
     set({ game, catalog, timeline, index: 0, playing: true })
+    stopArt?.()
+    stopArt = onDrawnArt(() => {
+      const { timeline: shown, index } = get()
+      if (shown) showDrawnArt(shown, index, catalog)
+    })
   } catch (cause) {
     set({ problem: problemOf(cause) })
   }

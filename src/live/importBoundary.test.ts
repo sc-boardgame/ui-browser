@@ -68,6 +68,7 @@ function importSpecifiers(text: string): string[] {
  *  bare (npm) specifier / 'sc-console/core' itself. */
 type Area =
   | 'live'
+  | 'drawn'
   | 'engine'
   | 'state'
   | 'console-ok'
@@ -85,6 +86,7 @@ function classify(fileDir: string, spec: string): Area {
   const rel = relative(SRC_ROOT, resolved)
   const top = rel.split(sep)[0]
   if (top === 'live') return 'live'
+  if (top === 'drawn') return 'drawn'
   if (top === 'engine') return 'engine'
   if (top === 'state') return 'state'
   if (top === 'scene') return 'scene'

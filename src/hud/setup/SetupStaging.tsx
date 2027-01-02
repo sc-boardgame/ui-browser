@@ -27,7 +27,7 @@ import {
   trackSetupZAxisPointer,
 } from '../../live/liveGestures'
 import { useSetupPlacementStore } from '../../state/setupPlacementStore'
-import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
+import { planetEntry } from '../../engine/customPieces'
 import type { PlanetInHand } from '../../engine/types'
 import { setupStagingItems, setupStepHasStagingRow } from './setupStagingModel'
 import type { StagingItem } from './setupStagingModel'
@@ -150,7 +150,7 @@ function PlanetPlaceholderTile({
   chip: SetupDragChip
   onPointerDown: (chip: SetupDragChip, e: ReactPointerEvent<HTMLDivElement>) => void
 }) {
-  const manifest = PLANET_MANIFEST_BY_ID.get(item.uiId)
+  const manifest = planetEntry(item.uiId)
   return (
     <div
       className="setup-staging__tile setup-staging__tile--planet setup-staging__tile--placeholder"
@@ -476,7 +476,7 @@ export function SetupStaging() {
               // No reachable art, or a ui id with no printed connectors to pick a `World*.obj`
               // variant with ⇒ the `[PLACEHOLDER]` tile. Never a broken/guessed asset, and never
               // a silent blank.
-              return item.art && PLANET_MANIFEST_BY_ID.has(item.uiId) ? (
+              return item.art && planetEntry(item.uiId) ? (
                 <SetupPieceTile
                   key={itemKey(item)}
                   item={item}

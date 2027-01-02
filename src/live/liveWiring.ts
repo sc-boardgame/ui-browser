@@ -20,6 +20,7 @@ import { projectCatalog } from './projection/projectCatalog'
 import { projectView } from './projection/projectView'
 import { useLiveToastStore } from './hud/liveToasts'
 import { noteBoard, resetBoardFx } from './fx/boardFx'
+import { onDrawnArt } from './drawnArt'
 
 /** A legal-commands request older than this no longer holds back a new one. */
 const LEGAL_TIMEOUT_MS = 5000
@@ -156,8 +157,7 @@ export function wireLive(session: GameSession): () => void {
   }
 
   const stopNamesFeed = startPlayerNamesFeed()
-  // A name that arrives between two moves goes on the board at once.
-  const unsubscribeNames = usePlayerNamesStore.subscribe(() => {
+  const projectAgain = () => {
     const { activeSeat, mapLive, view, viewSeq } = useConsoleStore.getState()
     if (
       appliedView !== null &&
@@ -166,7 +166,10 @@ export function wireLive(session: GameSession): () => void {
       isLiveMode({ activeSeat, mapLive })
     )
       void project(view, viewSeq)
-  })
+  }
+  // A name or a drawn card that arrives between two moves goes on the board at once.
+  const unsubscribeNames = usePlayerNamesStore.subscribe(projectAgain)
+  const unsubscribeArt = onDrawnArt(projectAgain)
 
   const unsubscribe = useConsoleStore.subscribe(evaluate)
   evaluate(useConsoleStore.getState()) // catch a session that's already live at wiring time
@@ -176,6 +179,7 @@ export function wireLive(session: GameSession): () => void {
     clearTimeout(legalRetryTimer)
     unsubscribe()
     unsubscribeNames()
+    unsubscribeArt()
     stopNamesFeed()
     resetBoardFx()
     // Only clear if we're still the current session (a new `connect()` may have re-wired first).

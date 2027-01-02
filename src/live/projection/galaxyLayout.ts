@@ -8,7 +8,7 @@
  */
 import type { NavigationRoute, RouteId, Side } from 'sc-console/core'
 import type { Direction } from '../../engine/types'
-import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
+import { planetEntry } from '../../engine/customPieces'
 import { engineToUiPlanetId } from './planetIdMap'
 
 // ── conventions ──
@@ -250,7 +250,7 @@ export function deriveGalaxyLayout(
   // ── assemble per-planet placements for every placed planet ──────────────────
   const planets = new Map<string, PlanetPlacement>()
   const emit = (uiId: string, placed: Placed) => {
-    const manifest = PLANET_MANIFEST_BY_ID.get(uiId)
+    const manifest = planetEntry(uiId)
     const printedDirections = manifest ? [...manifest.directions] : []
     const used = usedPrintedDirs.get(uiId) ?? new Set<Direction>()
     const zAxisStubs = printedDirections.filter((d) => !used.has(d))

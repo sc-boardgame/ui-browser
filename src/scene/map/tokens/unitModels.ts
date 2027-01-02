@@ -7,6 +7,7 @@
  * from / are checked against it, so the registry and the copied files can never silently drift
  * apart (the test asserts every key here has a real, non-empty `.obj` on disk).
  */
+import { unitFigure } from '../../../engine/customPieces'
 import type { Race } from '../../../engine/types'
 import { UNIT_MODEL_BY_RACE } from '../../../state/factions'
 import { UNIT_MODEL_HEIGHT } from '../../sceneConstants'
@@ -67,8 +68,9 @@ export const KNOWN_UNIT_MODEL_DEFS: ReadonlySet<string> = new Set(Object.keys(UN
  *  absent/unrecognized. `race` is the OWNER's race (from `makeOwnerVisuals`/`RACE_BY_SLUG`),
  *  used only for the fallback — never throws. */
 export function unitModelUrl(unitDefId: string | undefined, race: Race): string {
-  if (unitDefId && KNOWN_UNIT_MODEL_DEFS.has(unitDefId)) {
-    return `/assets/models/units/${unitDefId}.obj`
+  const figure = unitDefId && unitFigure(unitDefId)
+  if (figure && KNOWN_UNIT_MODEL_DEFS.has(figure)) {
+    return `/assets/models/units/${figure}.obj`
   }
   return UNIT_MODEL_BY_RACE[race]
 }
@@ -101,8 +103,9 @@ export const UNIT_MODEL_SCALE: Record<string, number> = {
 /** `unitDefId` -> its size multiplier, or `1` (no change) when absent/unrecognized/`undefined`
  *  — never throws. Applied as a uniform `scale` on `UnitModel`'s mesh (see its doc comment). */
 export function unitModelScale(unitDefId: string | undefined): number {
-  if (unitDefId && Object.prototype.hasOwnProperty.call(UNIT_MODEL_SCALE, unitDefId)) {
-    return UNIT_MODEL_SCALE[unitDefId]
+  const figure = unitDefId && unitFigure(unitDefId)
+  if (figure && Object.prototype.hasOwnProperty.call(UNIT_MODEL_SCALE, figure)) {
+    return UNIT_MODEL_SCALE[figure]
   }
   return 1
 }
@@ -151,6 +154,6 @@ const DEFAULT_REACH = 0.5
 
 /** Radius of the circle a unit needs on the map at full size. */
 export function unitFootprintRadius(unitDefId: string | undefined): number {
-  const reach = (unitDefId && UNIT_MODEL_REACH[unitDefId]) || DEFAULT_REACH
+  const reach = (unitDefId && UNIT_MODEL_REACH[unitFigure(unitDefId)]) || DEFAULT_REACH
   return UNIT_MODEL_HEIGHT * unitModelScale(unitDefId) * reach
 }

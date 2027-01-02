@@ -4,6 +4,7 @@
  * mock mode) to its model url + size multiplier, by stripping to the bare model-registry id
  * (`wireUnitTypeToDefId`) at the point of lookup before calling `unitModelUrl`/`unitModelScale`.
  */
+import { unitFigure, unitRing } from '../../../engine/customPieces'
 import type { Race } from '../../../engine/types'
 import { wireUnitTypeToDefId } from '../../../live/projection/unitTypeDefId'
 import { KNOWN_UNIT_MODEL_DEFS, unitModelScale, unitModelUrl } from './unitModels'
@@ -11,9 +12,13 @@ import { KNOWN_UNIT_MODEL_DEFS, unitModelScale, unitModelUrl } from './unitModel
 export function unitModelFor(
   unitDefId: string | undefined,
   race: Race,
-): { url: string; scale: number } {
+): { url: string; scale: number; ring?: string } {
   const defId = unitDefId ? wireUnitTypeToDefId(unitDefId) : undefined
-  return { url: unitModelUrl(defId, race), scale: unitModelScale(defId) }
+  return {
+    url: unitModelUrl(defId, race),
+    scale: unitModelScale(defId),
+    ring: defId && unitRing(defId),
+  }
 }
 
 /**
@@ -27,7 +32,7 @@ export function grantedUnitModelIds(
 ): string[] {
   const ids: string[] = []
   for (const u of units) {
-    if (!KNOWN_UNIT_MODEL_DEFS.has(wireUnitTypeToDefId(u.unitDefId))) continue
+    if (!KNOWN_UNIT_MODEL_DEFS.has(unitFigure(wireUnitTypeToDefId(u.unitDefId)))) continue
     for (let i = 0; i < u.count; i++) ids.push(u.unitDefId)
   }
   return ids

@@ -276,11 +276,12 @@ export function ModelView({
       </Suspense>
     )
   }
-  const { url, scale } = unitModelFor(unitDefId, race)
+  const { url, scale, ring } = unitModelFor(unitDefId, race)
   return (
     <Suspense fallback={null}>
       <UnitModel
         modelUrl={url}
+        ring={ring}
         color={color}
         scale={scale}
         position={position}

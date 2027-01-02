@@ -38,8 +38,10 @@ function CombatStagingUnitModel({
   color: string
   heroTokenArt?: string
 }) {
-  const { url, scale } = unitModelFor(unit.unitDefId, unit.race)
-  const model = <UnitModel modelUrl={url} color={color} scale={scale} heroTokenArt={heroTokenArt} />
+  const { url, scale, ring } = unitModelFor(unit.unitDefId, unit.race)
+  const model = (
+    <UnitModel modelUrl={url} ring={ring} color={color} scale={scale} heroTokenArt={heroTokenArt} />
+  )
   return (
     <Suspense fallback={null}>
       {/*

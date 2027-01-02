@@ -73,10 +73,11 @@ function ProvisionalUnitToken({
   heroTokenArt: string | undefined
   position: [number, number, number]
 }) {
-  const { url, scale } = unitModelFor(unitDefId, race)
+  const { url, scale, ring } = unitModelFor(unitDefId, race)
   return (
     <UnitModel
       modelUrl={url}
+      ring={ring}
       color={color}
       scale={scale}
       emissive={DROP_HIGHLIGHT_COLOR}

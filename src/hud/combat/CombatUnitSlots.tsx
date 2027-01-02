@@ -259,7 +259,7 @@ export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
     if (!slot) return null // table/store disagreement — never render at a guessed position
 
     const color = colorOf(unit.owner, unit.race)
-    const { url, scale } = unitModelFor(unit.unitDefId, unit.race)
+    const { url, scale, ring } = unitModelFor(unit.unitDefId, unit.race)
     const name = unitDisplayName(unit.unitDefId, unitNameMap, catalogUnits)
     const rotationY = sideSign(side) * COMBAT_UNIT_FACING
     // A destroyed unit stays at the slot it died in, at full opacity, rendered through the very
@@ -276,6 +276,7 @@ export function CombatUnitSlots({ table }: CombatUnitSlotsProps) {
     const model = (
       <UnitModel
         modelUrl={url}
+        ring={ring}
         color={color}
         scale={scale * COMBAT_UNIT_SCALE}
         name={name}

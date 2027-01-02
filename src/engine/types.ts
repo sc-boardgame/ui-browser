@@ -9,6 +9,8 @@
  *   card lists — only counts).
  */
 
+import type { PlanetLayout } from '../drawn'
+
 // --- ids (opaque; bare scalars per engine convention) ---
 // Branded so structurally-similar ids (e.g. two string ids) aren't accidentally
 // interchangeable, while still being plain scalars at the wire boundary.
@@ -529,7 +531,7 @@ export type Direction = 'U' | 'D' | 'L' | 'R'
  * It is deliberately NOT open-ended: every value needs a `CENTROIDS` entry and a `World*.obj`
  * that draws it, so widening this type is a real piece of work, not a typing convenience.
  */
-export type AreaCount = 2 | 3 | 4 | 5
+export type AreaCount = 2 | 3 | 4 | 5 | 6
 
 export interface OrderSlot {
   id: string
@@ -716,6 +718,8 @@ export interface PlanetState {
    * Helios, Hydrax and Paladino Belt, but needs `World with moon.obj` for its fifth area.
    */
   modelUrl?: string
+  /** Where the areas lie, on a tile that custom rules drew. Absent on a printed one. */
+  layout?: PlanetLayout
   /** @deprecated Directions that are dangling (no connected neighbor). */
   zAxisStubs?: Direction[]
   /**

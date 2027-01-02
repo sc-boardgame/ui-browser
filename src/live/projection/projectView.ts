@@ -54,7 +54,8 @@ import type {
   Stage,
   UnitDefId,
 } from '../../engine/types'
-import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
+import { planetEntry } from '../../engine/customPieces'
+import { cardPictures, type CardPictures } from '../drawnArt'
 import { LEADER_NAME_BY_FACTION, SLUG_BY_FACTION } from '../../state/factions'
 import type { LeaderSlug } from '../../state/factions'
 import { playerNameFrom, type PlayerNames } from '../../state/playerNames'
@@ -394,6 +395,8 @@ export function projectView(
   names: PlayerNames = {},
 ): ProjectionResult {
   const state = wire.state
+  // First, so that everything below knows the planets that only exist in this game's rules.
+  const pictures = cardPictures(catalog, state.ruleset.broodWar)
 
   // ── galaxy layout (geometry) from the routes + placed planets ────────────────
   const routes = state.routes.map((e) => e.value)
@@ -401,6 +404,11 @@ export function projectView(
     .filter((e) => e.value.inPlayerHand == null)
     .map((e) => e.value.id)
   const layout = deriveGalaxyLayout(routes, placedEnginePlanetIds)
+  const ownHand = state.players.find((e) => e.key === wire.player)?.value.hand ?? []
+  pictures.hurry(
+    placedEnginePlanetIds.flatMap((id) => engineToUiPlanetId(id) ?? []),
+    ownHand,
+  )
 
   // ── z-axis route marker colors (one-pair-one-color — zAxisColors.ts), fanned out to a
   // per-ui-planet-id marker list so each end's PlanetState can be populated directly below ──
@@ -446,7 +454,7 @@ export function projectView(
       if (planet.inPlayerHand === wire.player) {
         const heldEngineId = planet.id
         const heldUiId = engineToUiPlanetId(heldEngineId)
-        const heldManifest = heldUiId ? PLANET_MANIFEST_BY_ID.get(heldUiId) : undefined
+        const heldManifest = heldUiId ? planetEntry(heldUiId) : undefined
         // Unknown ui id ⇒ omitted, never defaulted — the SAME "never guess" policy
         // `deriveGalaxyLayout` applies to an unknown route endpoint (and this loop's own
         // `!uiId` skip a few lines below applies to a placed planet).
@@ -467,7 +475,7 @@ export function projectView(
     if (!uiId) continue // unknown planet — already a layout diagnostic; skip (never throw)
     const placement = layout.planets.get(uiId)
     if (!placement) continue
-    const manifest = PLANET_MANIFEST_BY_ID.get(uiId)
+    const manifest = planetEntry(uiId)
     if (!manifest) continue
 
     const catalogPlanet = catalog.planet(engineId)
@@ -641,6 +649,7 @@ export function projectView(
       areas,
       // Undefined for all but Moria — its ULRD connectors cannot select the moon model.
       modelUrl: manifest.modelUrl,
+      layout: manifest.custom?.layout,
       // `deriveGalaxyLayout` still computes the real stub set internally (kept for diagnostics /
       // a future real z-axis design), but nothing downstream should render from it, so the field
       // that would drive rendering is honestly emptied here rather than plumbing a value nothing
@@ -798,6 +807,7 @@ export function projectView(
     catalog,
     playersById,
     planetsById,
+    pictures,
   )
   // `planetsInHand` was collected in the planets loop ABOVE (which has `wire.player` directly),
   // not inside `projectLocalPlayer` — merged in here rather than threading it through that
@@ -892,6 +902,7 @@ function projectLocalPlayer(
   catalog: CatalogIndex,
   playersById: ReadonlyMap<string, WirePlayer>,
   planetsById: ReadonlyMap<string, WirePlanet>,
+  pictures: CardPictures,
 ): { localPlayer: LocalPlayerState; resourceCardIdByUiId: Map<string, ResourceCardId> } {
   const resourceCardIdByUiId = new Map<string, ResourceCardId>()
   const me = playersById.get(wire.player)
@@ -945,7 +956,13 @@ function projectLocalPlayer(
       areaIndex: areaId.areaIndex,
       type,
       value: def?.capacity ?? 0, // `value` = the card's resource capacity
-      art: resourceCardArt(uiPlanet, areaId.areaIndex, isDepleted) ?? RESOURCE_BLANK_ART[type],
+      art:
+        pictures.resource(
+          uiPlanet,
+          areaId.areaIndex,
+          isDepleted,
+          resourceCardArt(uiPlanet, areaId.areaIndex, isDepleted),
+        ) ?? RESOURCE_BLANK_ART[type],
       depleted: isDepleted,
       // (sc-boardgame/ui-browser#9) The fine-grained sibling of `depleted` above — same `cell`
       // read, just not collapsed to a boolean, so a partial deplete can be told apart from a full

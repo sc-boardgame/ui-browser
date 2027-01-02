@@ -3,7 +3,7 @@
  * `hud/build/buildModels.tsx`'s `ModelView` for the Setup-phase kinds.
  */
 import { Suspense } from 'react'
-import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
+import { planetEntry } from '../../engine/customPieces'
 import { STUB_REACH } from '../../scene/constants'
 import { TOKEN_Y, Z_AXIS_MARKER_OUTWARD_OFFSET } from '../../scene/sceneConstants'
 import { PlanetModel } from '../../scene/map/tokens/PlanetModel'
@@ -45,7 +45,7 @@ export function SetupPieceModel({
     // model variant with) never reaches this component — `SetupStaging.tsx` renders the
     // `[PLACEHOLDER]` tile instead. Guarded here too rather than assumed: `worldModelUrl([])`
     // would name a file that does not exist, and a missing asset must never become a broken load.
-    const manifest = PLANET_MANIFEST_BY_ID.get(item.uiId)
+    const manifest = planetEntry(item.uiId)
     if (!manifest || !item.art) return null
     return (
       <Suspense fallback={null}>
