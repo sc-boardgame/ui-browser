@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.0](https://github.com/sc-boardgame/ui-browser/compare/v0.38.0...v0.39.0) (2027-01-02)
+
+
+### Features
+
+* watch a game without a seat ([#126](https://github.com/sc-boardgame/ui-browser/issues/126)) ([b8ae04d](https://github.com/sc-boardgame/ui-browser/commit/b8ae04dcf39557e0cd38413d99079fad9355aab2))
+
 ## [0.38.0](https://github.com/sc-boardgame/ui-browser/compare/v0.37.2...v0.38.0) (2027-01-02)
 
 
