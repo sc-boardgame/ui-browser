@@ -32,6 +32,7 @@ import type {
   PaymentWire,
   PlayerView,
   ResolutionModel,
+  AreaChoice,
   ResolutionSelection,
   EventCardId,
   ResourceType,
@@ -102,14 +103,17 @@ function GainUnitsForm({
 
   const destItems = model.destinations.items.map((d) => ({ value: d, label: d.label }))
   const destSeedIdx = destItems.findIndex(
-    (d) => d.value.planet === seeded?.planet && d.value.areaIndex === seeded?.areaIndex,
+    (d) =>
+      d.value.planet === seeded?.planet &&
+      d.value.areaIndex === seeded?.areaIndex &&
+      JSON.stringify(d.value.destroyed) === JSON.stringify(seeded?.destroyed),
   )
   const [destSel, setDestSel] = useState<number | null>(destSeedIdx >= 0 ? destSeedIdx : null)
   const [manualPlanet, setManualPlanet] = useState(seeded?.planet ?? '')
   const [manualArea, setManualArea] = useState(seeded?.areaIndex ?? 0)
 
   const optionIndex = optionSel !== null ? optionItems[optionSel]!.value : manualOption
-  const dest =
+  const dest: Pick<AreaChoice, 'planet' | 'areaIndex' | 'destroyed'> =
     destSel !== null ? destItems[destSel]!.value : { planet: manualPlanet, areaIndex: manualArea }
 
   return (
@@ -171,6 +175,7 @@ function GainUnitsForm({
               optionIndex,
               planet: dest.planet,
               areaIndex: dest.areaIndex,
+              destroyed: dest.destroyed,
             })
           }
         >
