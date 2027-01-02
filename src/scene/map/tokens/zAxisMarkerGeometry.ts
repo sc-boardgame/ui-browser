@@ -62,6 +62,16 @@ export function zAxisMarkerTransform(bounds: Bounds, targetSize: number): ModelT
   }
 }
 
+/**
+ * Texture coordinates for a point of the tile's top face. The picture's top edge lies at `+z`, so
+ * its left edge has to lie at `+x`; otherwise the printed number is mirrored.
+ */
+export function zAxisMarkerUv(x: number, z: number, { min, max }: Bounds): [number, number] {
+  const rangeX = max.x - min.x
+  const rangeZ = max.z - min.z
+  return [rangeX > 0 ? (max.x - x) / rangeX : 0.5, rangeZ > 0 ? (z - min.z) / rangeZ : 0.5]
+}
+
 // --- orientation ------------------------------------------------------------------------------
 
 // Local, minimal duplicate of galaxyLayout.ts's direction-cycle arithmetic (src/scene/** may not

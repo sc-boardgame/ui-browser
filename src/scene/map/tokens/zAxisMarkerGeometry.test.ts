@@ -13,6 +13,7 @@ import {
   zAxisMarkerPlacement,
   zAxisMarkerRotationY,
   zAxisMarkerTransform,
+  zAxisMarkerUv,
   ZAXIS_HALF_PLACED_OPACITY,
   ZAXIS_MARKER_ALPHA_TEST,
 } from './zAxisMarkerGeometry'
@@ -50,6 +51,24 @@ describe('zAxisMarkerTransform', () => {
     expect(Number.isFinite(t.offset.x)).toBe(true)
     expect(Number.isFinite(t.offset.y)).toBe(true)
     expect(Number.isFinite(t.offset.z)).toBe(true)
+  })
+})
+
+describe('zAxisMarkerUv', () => {
+  const bounds = { min: { x: -1, y: 0, z: -1 }, max: { x: 1, y: 0, z: 1 } }
+
+  it('covers the whole picture, its top edge at +z', () => {
+    expect(zAxisMarkerUv(1, 1, bounds)).toEqual([0, 1])
+    expect(zAxisMarkerUv(-1, -1, bounds)).toEqual([1, 0])
+  })
+
+  it('is not mirrored: seen from above, the number reads the right way round', () => {
+    // Screen right is +x and screen up is -z. The handedness of (u, v) must match.
+    const [u0, v0] = zAxisMarkerUv(0, 0, bounds)
+    const [uRight, vRight] = zAxisMarkerUv(0.5, 0, bounds)
+    const [uUp, vUp] = zAxisMarkerUv(0, -0.5, bounds)
+    const handedness = (uRight - u0) * (vUp - v0) - (vRight - v0) * (uUp - u0)
+    expect(handedness).toBeGreaterThan(0)
   })
 })
 

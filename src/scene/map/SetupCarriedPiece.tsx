@@ -10,7 +10,7 @@ import type { Direction, Race } from '../../engine/types'
 import { PLANET_MANIFEST_BY_ID } from '../../engine/fixtures/planetManifest'
 import { useSetupForcesDragStore } from '../../live/setupForcesDragStore'
 import { useStartingForcesRoster } from '../../live/liveReact'
-import { Z_AXIS_COLORS } from '../../live/projection/zAxisColors'
+import { nextZAxisRouteColor } from '../../live/projection/zAxisColors'
 import { useGameStore } from '../../state/gameStore'
 import { getSetupPlacementGround, useSetupPlacementStore } from '../../state/setupPlacementStore'
 import { STUB_REACH } from '../constants'
@@ -34,11 +34,6 @@ const CARRIED_PLANET_OPACITY = 0.55
  *  adds, read from the same place. */
 const ZAXIS_CARRY_REACH = STUB_REACH + Z_AXIS_MARKER_OUTWARD_OFFSET
 
-/** The colour a not-yet-submitted route previews in — `SetupPlacementLayer`'s own choice, for its
- *  own reason (the real colour is assigned post-placement from a `RouteId` that does not exist
- *  yet), reused rather than re-decided. */
-const ZAXIS_CARRY_COLOR = Z_AXIS_COLORS[0]
-
 export function SetupCarriedPiece() {
   // Both drag signals are DISCRETE (start/end only) — never a per-move subscription; the
   // continuous position is the module ref read in `useFrame` below.
@@ -51,6 +46,7 @@ export function SetupCarriedPiece() {
   const players = useGameStore((s) => s.players)
   const localPlayerId = useGameStore((s) => s.localPlayerId)
   const planetsMeta = useGameStore((s) => s.catalog.planetsMeta)
+  const zAxisColor = useGameStore((s) => nextZAxisRouteColor(s.planets))
   const ownerVisuals = useMemo(() => makeOwnerVisuals(players), [players])
   const ref = useRef<Group>(null)
 
@@ -97,7 +93,7 @@ export function SetupCarriedPiece() {
         )}
         {placementDrag?.kind === 'setupZAxis' && (
           <group position={[0, -TOKEN_Y, ZAXIS_CARRY_REACH]}>
-            <ZAxisMarkers markers={[{ direction: 'U', colorName: ZAXIS_CARRY_COLOR }]} />
+            <ZAxisMarkers markers={[{ direction: 'U', colorName: zAxisColor }]} />
           </group>
         )}
         {forcesDrag?.kind === 'transport' && <RouteMarkerToken leaderSlug={leaderSlug} />}

@@ -10,7 +10,7 @@ import * as THREE from 'three'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { useLoader } from '@react-three/fiber'
 import { Z_AXIS_MARKER_SIZE } from '../../sceneConstants'
-import { zAxisMarkerTransform } from './zAxisMarkerGeometry'
+import { zAxisMarkerTransform, zAxisMarkerUv } from './zAxisMarkerGeometry'
 
 const geometryCache = new Map<string, THREE.BufferGeometry>()
 
@@ -65,32 +65,17 @@ function extractTopFace(geo: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 
 /**
- * Assign a fresh full-unit-quad UV to every vertex of `geo`, planar-projected from its own local
- * X/Z extents — `u` from `x` (no mirror), `v` from `z`. Mutates `geo` in place (adds/overwrites
- * its `uv` attribute) and returns it, for chaining.
+ * Give every vertex of `geo` a full-picture UV, planar-projected from its own local X/Z extents
+ * (`zAxisMarkerUv`). Mutates `geo` in place and returns it, for chaining.
  */
 function assignFullImageUv(geo: THREE.BufferGeometry): THREE.BufferGeometry {
   geo.computeBoundingBox()
-  const bbox = geo.boundingBox
+  const bbox = geo.boundingBox ?? new THREE.Box3(new THREE.Vector3(), new THREE.Vector3())
   const pos = geo.getAttribute('position')
   const uv = new Float32Array(pos.count * 2)
-
-  const minX = bbox ? bbox.min.x : 0
-  const maxX = bbox ? bbox.max.x : 0
-  const minZ = bbox ? bbox.min.z : 0
-  const maxZ = bbox ? bbox.max.z : 0
-  const rangeX = maxX - minX
-  const rangeZ = maxZ - minZ
-
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
-    const z = pos.getZ(i)
-    const u = rangeX > 0 ? (x - minX) / rangeX : 0.5
-    const v = rangeZ > 0 ? (z - minZ) / rangeZ : 0.5
-    uv[i * 2] = u
-    uv[i * 2 + 1] = v
+    uv.set(zAxisMarkerUv(pos.getX(i), pos.getZ(i), bbox), i * 2)
   }
-
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   return geo
 }

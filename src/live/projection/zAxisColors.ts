@@ -8,6 +8,7 @@
  * its own numeric id relative to the others, never on call-site ordering.
  */
 import type { RouteId } from 'sc-console/core'
+import type { PlanetState } from '../../engine/types'
 
 export const Z_AXIS_COLORS = ['yellow', 'blue', 'green', 'orange', 'purple', 'white'] as const
 export type ZAxisColorName = (typeof Z_AXIS_COLORS)[number]
@@ -27,4 +28,18 @@ export function assignZAxisRouteColors(
     byRoute.set(id, Z_AXIS_COLORS[i % Z_AXIS_COLORS.length])
   })
   return byRoute
+}
+
+/**
+ * The color the NEXT z-axis route will get once it is placed. A new route always has the highest
+ * `RouteId`, so {@link assignZAxisRouteColors} puts it right after the routes already on the map —
+ * counted by their major ends, one per route.
+ */
+export function nextZAxisRouteColor(
+  planets: readonly Pick<PlanetState, 'zAxisRouteMarkers'>[],
+): ZAxisColorName {
+  const placed = planets
+    .flatMap((p) => p.zAxisRouteMarkers ?? [])
+    .filter((m) => m.end !== 'minor').length
+  return Z_AXIS_COLORS[placed % Z_AXIS_COLORS.length]
 }
