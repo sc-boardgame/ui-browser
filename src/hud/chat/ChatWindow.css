@@ -165,7 +165,7 @@ body:has(.chat-window) .live-event-notices {
   white-space: nowrap;
 }
 
-.chat-message__ai {
+.chat-message__tag {
   flex: none;
   padding: 0 4px;
   border: 1px solid var(--line-strong);
@@ -180,6 +180,11 @@ body:has(.chat-window) .live-event-notices {
   margin-left: auto;
   color: var(--text-muted);
   font-size: var(--fs-12);
+}
+
+/* Nobody at the table: quieter than the players, who have their faction's color. */
+.chat-message--spectator :is(b, p) {
+  color: var(--text-muted);
 }
 
 .chat-message p {

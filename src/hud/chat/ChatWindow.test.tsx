@@ -121,7 +121,7 @@ describe('the chat', () => {
     expect(texts[0]).toBe('<img src=x onerror=alert(1)> player1')
     expect(texts[2]).toBe('Nice try, Ben.')
     expect(container.querySelector('.chat-window img')).toBeNull()
-    expect(container.querySelectorAll('.chat-message__ai')).toHaveLength(1)
+    expect(container.querySelectorAll('.chat-message__tag')).toHaveLength(1)
   })
 
   it('sends a message and clears the field', async () => {
@@ -144,13 +144,26 @@ describe('the chat', () => {
     expect(container.querySelector('input')!.value).toBe('gg')
   })
 
-  it('can be read but not written by a spectator', () => {
+  it('tells spectators from players', () => {
+    arrive(message(1, 'spectator', 'go Ben'), message(2, 'spectator', 'go Ann'))
+    expect(count()).toBe('2')
+    click('.chat-tab')
+    const heads = [...container.querySelectorAll('.chat-message--spectator b')]
+    expect(heads.map((b) => b.textContent)).toEqual(['Spectator', 'Spectator'])
+  })
+
+  it('shows a spectator which messages are their own', async () => {
     act(() => useConsoleStore.setState({ activeSeat: 'spectator', seats: ['spectator'] }))
-    arrive(message(1, 'player2', 'hello'))
+    const own = message(2, 'spectator', 'hi')
+    say.mockResolvedValue(own)
+    arrive(message(1, 'spectator', 'hello'))
     expect(count()).toBe('1')
     click('.chat-tab')
-    expect(container.querySelector('.chat-message p')!.textContent).toBe('hello')
-    expect(container.querySelector('form')).toBeNull()
+    type('hi')
+    await submit()
+    arrive(message(1, 'spectator', 'hello'), own)
+    const heads = [...container.querySelectorAll('.chat-message__head b')]
+    expect(heads.map((b) => b.textContent)).toEqual(['Spectator', 'You'])
   })
 
   it('keeps its keys and presses to itself', () => {
