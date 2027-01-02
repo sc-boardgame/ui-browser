@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.0](https://github.com/sc-boardgame/ui-browser/compare/v0.33.5...v0.34.0) (2027-01-02)
+
+
+### Features
+
+* choose which own units an Event card's units replace ([#107](https://github.com/sc-boardgame/ui-browser/issues/107)) ([b9eb715](https://github.com/sc-boardgame/ui-browser/commit/b9eb7151ff5989bddad2596833753c200392fa09))
+
 ## [0.33.5](https://github.com/sc-boardgame/ui-browser/compare/v0.33.4...v0.33.5) (2027-01-02)
 
 
