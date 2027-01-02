@@ -96,10 +96,15 @@ describe('a game that was suspended', () => {
   })
 
   it('is not kept up by a spectator', async () => {
+    const saved = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    })
     saveConnection({ baseUrl: '', seats: [{ player: 'spectator', token: 'watch' }] })
     connection('reconnecting')
     await vi.advanceTimersByTimeAsync(60_000)
-    saveConnection({ baseUrl: '', seats: [] })
+    vi.unstubAllGlobals()
     expect(askManager).not.toHaveBeenCalled()
   })
 
