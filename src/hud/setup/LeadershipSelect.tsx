@@ -275,6 +275,7 @@ export function LeadershipSelect({
               width={cardWidth}
               caption="full"
               state={card.state}
+              unavailableReason={card.hint}
               selected={card.state === 'committed' || card.key === selected?.key}
               onSelect={() => point(card.key)}
               reading={reading === card.key}

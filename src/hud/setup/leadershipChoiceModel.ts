@@ -36,7 +36,8 @@ export interface LeadershipChoiceCardModel extends LeadershipCardModel {
 export const HINT_TOKEN_SPLIT = 'Split its resource tokens between minerals and gas, then confirm.'
 export const HINT_OPTIONAL_POWERS = 'Next, pick your starting planets and the first player.'
 export const HINT_CHOOSE_TARGET = 'Choose its target above, then confirm.'
-export const HINT_NOT_OFFERED = 'Not offered by the server right now.'
+export const HINT_NOT_OFFERED = 'Not offered'
+export const HINT_NO_SPECIAL_VICTORY = 'No Special Victory in a Larger Galaxy'
 
 export function leadershipChoiceCards(
   deck: readonly LeadershipCardModel[],
@@ -51,7 +52,7 @@ export function leadershipChoiceCards(
     const hint =
       state === 'choosable' && targetedKeys.has(card.key)
         ? HINT_CHOOSE_TARGET
-        : hintFor(card, state)
+        : hintFor(card, state, roster?.largerGalaxy ?? false)
     return { ...card, state, hint }
   })
 }
@@ -71,10 +72,16 @@ function stateOf(
   return composable ? 'choosable' : 'unavailable'
 }
 
-function hintFor(card: LeadershipCardModel, state: LeadershipCardState): string | undefined {
+function hintFor(
+  card: LeadershipCardModel,
+  state: LeadershipCardState,
+  largerGalaxy: boolean,
+): string | undefined {
   switch (state) {
     case 'unavailable':
-      return HINT_NOT_OFFERED
+      return largerGalaxy && card.traits.includes('specialVictory')
+        ? HINT_NO_SPECIAL_VICTORY
+        : HINT_NOT_OFFERED
     case 'choosable':
       if (card.extraChoice === 'mandatory') return HINT_TOKEN_SPLIT
       return card.extraChoice === 'optional' ? HINT_OPTIONAL_POWERS : undefined

@@ -5,6 +5,7 @@ import type { LeadershipCardModel } from './leadershipDeckModel'
 import {
   EMPTY_ARCTURUS,
   HINT_NOT_OFFERED,
+  HINT_NO_SPECIAL_VICTORY,
   HINT_OPTIONAL_POWERS,
   HINT_TOKEN_SPLIT,
   arcturusDraftOf,
@@ -53,6 +54,7 @@ function roster(over: Partial<LeadershipChoiceInfo> = {}): LeadershipChoiceInfo 
     ],
     awaitingMe: true,
     myCommittedCard: null,
+    largerGalaxy: false,
     ...over,
   }
 }
@@ -85,6 +87,20 @@ describe('leadershipChoiceCards — the per-card state', () => {
     expect(cards.map((c) => c.state)).toEqual(['choosable', 'choosable', 'unavailable'])
     expect(cards[1]!.hint).toBe(HINT_TOKEN_SPLIT)
     expect(cards[2]!.hint).toBe(HINT_NOT_OFFERED)
+  })
+
+  it('in a Larger Galaxy the Special Victory card says why it cannot be chosen', () => {
+    const deck = [
+      card(0, 'The Sons Of Korhal'),
+      { ...card(1, 'Terran Dominion'), traits: ['specialVictory' as const] },
+      card(2, 'Unauthored'),
+    ]
+    const hints = (largerGalaxy: boolean) =>
+      leadershipChoiceCards(deck, new Set(['MENGSK|I|0']), roster({ largerGalaxy })).map(
+        (c) => c.hint,
+      )
+    expect(hints(true)).toEqual([undefined, HINT_NO_SPECIAL_VICTORY, HINT_NOT_OFFERED])
+    expect(hints(false)).toEqual([undefined, HINT_NOT_OFFERED, HINT_NOT_OFFERED])
   })
 
   it('a mandatory-resolution card stays unavailable while nothing at all is offered (legal cache catching up), or without a known token total', () => {

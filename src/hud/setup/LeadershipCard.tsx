@@ -16,11 +16,6 @@ import { forcesLine } from './leadershipDeckModel'
 import type { LeadershipCardState } from './leadershipChoiceModel'
 import './LeadershipCard.css'
 
-const STATE_BADGE: Partial<Record<LeadershipCardState, string>> = {
-  committed: 'Chosen',
-  unavailable: 'Not offered',
-}
-
 export interface LeadershipCardProps {
   model: LeadershipCardModel
   accent: string
@@ -31,6 +26,8 @@ export interface LeadershipCardProps {
   caption: 'name' | 'full'
   /** Choice-surface state; omitted for the read-only preview. */
   state?: LeadershipCardState
+  /** Why an `unavailable` card can't be chosen. */
+  unavailableReason?: string | undefined
   selected?: boolean
   /** Present ⇒ the card is a selectable radio (the choice surface). */
   onSelect?: () => void
@@ -45,6 +42,7 @@ export function LeadershipCard({
   width,
   caption,
   state,
+  unavailableReason,
   selected,
   onSelect,
   reading = false,
@@ -92,7 +90,8 @@ export function LeadershipCard({
     .filter(Boolean)
     .join(' ')
   const style = { '--lead-card-accent': accent, '--lead-card-w': `${width}px` } as CSSProperties
-  const badge = state ? STATE_BADGE[state] : undefined
+  const badge =
+    state === 'committed' ? 'Chosen' : state === 'unavailable' ? unavailableReason : undefined
   const forces = caption === 'full' ? forcesLine(model) : undefined
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
