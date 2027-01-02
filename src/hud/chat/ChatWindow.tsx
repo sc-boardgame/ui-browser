@@ -11,7 +11,8 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react'
-import { useConsoleStore, useSpectating } from '../../console/consoleStore'
+import { SPECTATOR } from '../../console/connectionConfig'
+import { useConsoleStore } from '../../console/consoleStore'
 import { useIsLiveMode } from '../../live/liveReact'
 import { sendChat } from '../../live/sendChat'
 import { unreadCount, useChatStore, type ChatMessage } from '../../state/chatStore'
@@ -69,7 +70,6 @@ function OpenChat() {
   const listRef = useRef<HTMLOListElement>(null)
   const atEnd = useRef(true)
   const area = useVisibleArea()
-  const spectating = useSpectating()
   const newest = messages.at(-1)?.id
 
   useEffect(markRead, [newest, markRead])
@@ -114,30 +114,32 @@ function OpenChat() {
           <Message key={message.id} message={message} before={messages[i - 1]} />
         ))}
       </ol>
-      {spectating ? (
-        <p className="chat-window__empty">Only players can write.</p>
-      ) : (
-        <Composer onSent={() => (atEnd.current = true)} />
-      )}
+      <Composer onSent={() => (atEnd.current = true)} />
     </section>
   )
 }
 
 function Message({ message, before }: { message: ChatMessage; before: ChatMessage | undefined }) {
-  const mine = useConsoleStore((s) => s.seats.length === 1 && s.seats[0] === message.from)
+  const spectator = message.from === SPECTATOR
+  const sentHere = useChatStore((s) => s.sent.includes(message.id))
+  const ownSeat = useConsoleStore((s) => s.seats.length === 1 && s.seats[0] === message.from)
+  const mine = spectator ? sentHere : ownSeat
   const name = usePlayerNamesStore((s) => playerNameFrom(s.names, message.from))
   const heroArt = useGameStore((s) => s.players.find((p) => p.id === message.from)?.heroArt)
   const at = Date.parse(message.at)
-  const goesOn = before?.from === message.from && at - Date.parse(before.at) < SAME_BREATH_MS
+  // Two messages of spectators can come from two people.
+  const goesOn =
+    !spectator && before?.from === message.from && at - Date.parse(before.at) < SAME_BREATH_MS
   return (
     <li
-      className={`chat-message${mine ? ' chat-message--mine' : ''}`}
+      className={`chat-message${mine ? ' chat-message--mine' : ''}${spectator ? ' chat-message--spectator' : ''}`}
       style={{ '--chat-player': heroArt && factionColorFromHeroArt(heroArt) } as CSSProperties}
     >
       {!goesOn && (
         <div className="chat-message__head">
-          <b>{mine ? 'You' : name}</b>
-          {message.ai && <span className="chat-message__ai">AI</span>}
+          <b>{mine ? 'You' : spectator ? 'Spectator' : name}</b>
+          {mine && spectator && <span className="chat-message__tag">Spectator</span>}
+          {message.ai && <span className="chat-message__tag">AI</span>}
           {!Number.isNaN(at) && <time dateTime={message.at}>{CLOCK.format(at)}</time>}
         </div>
       )}

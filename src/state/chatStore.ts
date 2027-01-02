@@ -6,6 +6,7 @@
  */
 import { create } from 'zustand'
 import type { ChatMessage } from 'sc-console/core'
+import { SPECTATOR } from '../console/connectionConfig'
 
 export type { ChatMessage }
 
@@ -30,6 +31,8 @@ interface ChatStore {
   /** Id of the newest message this player has seen. */
   readTo: number
   open: boolean
+  /** Ids of the messages sent from here. All spectators write under the same name. */
+  sent: readonly number[]
   /** Starts over for the game at this address. */
   enter: (game: string) => void
   setMessages: (messages: readonly ChatMessage[]) => void
@@ -42,9 +45,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   messages: undefined,
   readTo: 0,
   open: false,
+  sent: [],
   enter: (game) => {
     const mark = storedMarks().find(([address]) => address === game)
-    set({ game, messages: undefined, readTo: Number(mark?.[1]) || 0, open: false })
+    set({ game, messages: undefined, readTo: Number(mark?.[1]) || 0, open: false, sent: [] })
   },
   setMessages: (messages) => set({ messages }),
   setOpen: (open) => set({ open }),
@@ -65,8 +69,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 
 /** How many messages others wrote since the chat was last looked at. */
 export function unreadCount(
-  { messages, readTo }: Pick<ChatStore, 'messages' | 'readTo'>,
+  { messages, readTo, sent }: Pick<ChatStore, 'messages' | 'readTo' | 'sent'>,
   ownSeats: readonly string[],
 ): number {
-  return (messages ?? []).filter((m) => m.id > readTo && !ownSeats.includes(m.from)).length
+  const own = (m: ChatMessage) =>
+    m.from === SPECTATOR ? sent.includes(m.id) : ownSeats.includes(m.from)
+  return (messages ?? []).filter((m) => m.id > readTo && !own(m)).length
 }
