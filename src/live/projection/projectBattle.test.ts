@@ -171,6 +171,7 @@ interface BattleOpts {
    *  (`Applier.applyUnitDestroyed` is `state.units().minus(event.unit())`, nothing more). Used by
    *  the splash block below, which needs to destroy a unit no skirmish row names. */
   withoutUnits?: UnitId[]
+  losses?: BattleFrame['losses']
 }
 
 function battleView(opts: BattleOpts = {}): PlayerView {
@@ -191,6 +192,7 @@ function battleView(opts: BattleOpts = {}): PlayerView {
     noBattle = false,
     extraUnits = [],
     withoutUnits = [],
+    losses,
   } = opts
   const gone = new Set(withoutUnits.map(combatUnitId))
 
@@ -211,6 +213,7 @@ function battleView(opts: BattleOpts = {}): PlayerView {
     mustPlayCardsFirstFaceUp,
     pendingAdaptiveDraw,
     ...BASE_RULESET_BATTLE,
+    losses,
   }
   const execution = {
     '@kind': 'ExecutionFrame' as const,
@@ -929,6 +932,18 @@ describe('projectBattle — a unit destroyed by splash, named by no skirmish row
     const before = carryOverFrom({ wireRows: 2 })
     const s = withCarryOver({ wireRows: 2, withoutUnits: [H4] }, before)
     expect(s.units[id(H4)]).toMatchObject({ destroyed: true })
+  })
+
+  it('a wreck knows why it was destroyed, named by a row or not', () => {
+    const cause = { '@kind': 'OverUnitLimit' } as const
+    const losses = [GHOST_FRONT, H4].map((u) => entry(u, cause))
+    const s = withCarryOver(
+      { wireRows: 2, withoutUnits: [H4], losses },
+      carryOverFrom({ wireRows: 2 }),
+    )
+    expect(s.units[id(GHOST_FRONT)]).toMatchObject({ destroyed: true, loss: cause })
+    expect(s.units[id(H4)]).toMatchObject({ destroyed: true, loss: cause })
+    expect(s.units[id(GHOST_SUPPORT)]!.loss).toBeUndefined()
   })
 
   it('the wreck is the unit it was — nothing about it is fabricated, or re-derived', () => {

@@ -5,6 +5,7 @@
  * Names are for the screen only. The event feed and everything a bug report is built from keep the
  * seat ids, because reports are published.
  */
+import { useCallback } from 'react'
 import { create } from 'zustand'
 
 export type PlayerNames = Readonly<Record<string, string>>
@@ -34,5 +35,5 @@ export function namePlayers(text: string): string {
 /** `namePlayers` for a component that must redraw when a name arrives. */
 export function useNamePlayers(): (text: string) => string {
   const names = usePlayerNamesStore((s) => s.names)
-  return (text) => namePlayersFrom(names, text)
+  return useCallback((text) => namePlayersFrom(names, text), [names])
 }

@@ -165,6 +165,14 @@
   justify-content: flex-end;
 }
 
+.combat-board__loss {
+  max-width: 100%;
+  font-size: var(--fs-13);
+  line-height: 1.35;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
 .combat-board__sub,
 .combat-board__chip {
   font-size: var(--fs-13);

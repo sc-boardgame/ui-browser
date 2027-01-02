@@ -12,6 +12,7 @@ import type { LoggedEvent } from 'sc-console/core'
 import { cardId } from '../engine/types'
 import {
   currentBattleSkirmishReveals,
+  currentBattleLosses,
   currentBattleResult,
   currentBattleTrappedCloaks,
   parseRevealedSide,
@@ -413,6 +414,34 @@ describe('currentBattleSkirmishReveals — battle-scoped, and it FAILS CLOSED', 
   })
 })
 
+describe('currentBattleLosses', () => {
+  const unit = (index: number) => ({ owner: 'p2', type: 'zerg_zergling', index })
+  const key = (index: number) => `bu-p2|zerg_zergling|${index}`
+  const over = { '@kind': 'OverUnitLimit' }
+  const given = { '@kind': 'GivenUp', forNewUnits: false }
+  const destroyed = (index: number, cause: unknown, seq: number) =>
+    logged({ '@kind': 'UnitDestroyed', player: 'p2', unit: unit(index), cause }, seq)
+
+  it('gives the reasons of the current battle, the newest first', () => {
+    const losses = currentBattleLosses([
+      destroyed(3, over, 9),
+      battleOpened(10),
+      destroyed(1, over, 11),
+      destroyed(1, given, 12),
+      battleConcluded(13),
+    ])
+    expect([...losses]).toEqual([[key(1), given]])
+  })
+
+  it('works without the opening, after a reload in the middle of a battle', () => {
+    expect(currentBattleLosses([destroyed(1, over, 11)]).get(key(1))).toEqual(over)
+  })
+
+  it('has nothing from a server that gives no reasons', () => {
+    expect(currentBattleLosses([battleOpened(10), destroyed(1, undefined, 11)]).size).toBe(0)
+  })
+})
+
 // ── 3. ⚠⚠ THE GUARD ─────────────────────────────────────────────────────────
 
 /**
@@ -510,6 +539,7 @@ describe('⚠⚠ THE GUARD — the battle log is a READ-ONLY DISPLAY path, never
       '../engine/types',
       '../engine/types',
       './liveMode',
+      './projection/projectBattle', // only for a unit's id
       'react',
       'sc-console/core',
     ])

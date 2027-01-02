@@ -123,6 +123,32 @@ describe('CombatBoard', () => {
     ).toEqual(['Skirmish 1', 'Skirmish 2'])
   })
 
+  it('says why each unit was destroyed', () => {
+    const at = (owner: string, type: string) => ({ owner, type, index: 0 })
+    const hit = { '@kind': 'SkirmishHit', skirmishIndex: 0, attack: 10, health: 7 } as const
+    battle({
+      step: 'RESOLVE_SKIRMISHES',
+      resolvedRows: [0],
+      skirmishes: [{ ...PAIRED, supportingUnits: ['a2'] }],
+      units: {
+        d1: unit('d1', 'p2'),
+        a1: {
+          ...unit('a1', 'p1'),
+          destroyed: true,
+          loss: { ...hit, by: at('p2', 'Vulture'), insteadOf: null },
+        },
+        a2: {
+          ...unit('a2', 'p1'),
+          destroyed: true,
+          loss: { '@kind': 'CardEffect', by: 'player2', card: null, unit: null },
+        },
+      },
+    })
+    mount()
+    const lines = [...container.querySelectorAll('.combat-board__loss')].map((l) => l.textContent)
+    expect(lines).toEqual(['Destroyed by Vulture', "MARINE destroyed by Player 2's card"])
+  })
+
   it('offers a picked unit the free places on its own side, and places it there', () => {
     battle({
       skirmishes: [skirmish()],

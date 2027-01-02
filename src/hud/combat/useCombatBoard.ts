@@ -10,6 +10,7 @@ import {
 import { useCombatStore } from '../../state/combatStore'
 import { factionColorFromHeroArt } from '../../state/factions'
 import { useGameStore } from '../../state/gameStore'
+import { useNamePlayers } from '../../state/playerNames'
 import { combatAcceptsCard } from '../../live/combatBoard'
 import { useCurrentBattleCardPlacements } from '../../live/combatCardPlacementLog'
 import {
@@ -21,9 +22,11 @@ import {
 import { useIsLiveMode, useLiveLegalSeq } from '../../live/liveReact'
 import { useLiveStore } from '../../live/liveStore'
 import {
+  useCurrentBattleLosses,
   useCurrentBattleSkirmishReveals,
   useCurrentBattleTrappedCloaks,
 } from '../../live/skirmishRevealLog'
+import { unitLoss } from '../../live/unitLoss'
 import { battleStepIndex, boardRows } from './combatBoardModel'
 import type { UnitDefId } from '../../engine/types'
 import type { BoardRow } from './combatBoardModel'
@@ -68,6 +71,8 @@ export function useCombatBoard(concluded: boolean) {
   const reveals = useCurrentBattleSkirmishReveals()
   const placements = useCurrentBattleCardPlacements()
   const trappedCloaks = useCurrentBattleTrappedCloaks()
+  const losses = useCurrentBattleLosses()
+  const named = useNamePlayers()
   const { release } = useCombatDrag()
 
   const rows = useMemo(() => {
@@ -80,9 +85,24 @@ export function useCombatBoard(concluded: boolean) {
       trappedCloaks,
       concluded,
       unitName: (id) => unitDisplayName(id, names, catalogUnits),
+      lossOf: (unit) => {
+        const loss = unitLoss(unit, losses, state.viewer)
+        return { ...loss, reason: loss.reason && named(loss.reason) }
+      },
       unitDef: (id) => catalogUnits[id as UnitDefId],
     })
-  }, [state, drafts, reveals, placements, trappedCloaks, concluded, buildTracks, catalogUnits])
+  }, [
+    state,
+    drafts,
+    reveals,
+    placements,
+    trappedCloaks,
+    losses,
+    named,
+    concluded,
+    buildTracks,
+    catalogUnits,
+  ])
 
   // Before the pairing step there is nothing on it yet, and the ability cards need the room.
   if (rows.length === 0 || battleStepIndex(state.step) < 0) return null

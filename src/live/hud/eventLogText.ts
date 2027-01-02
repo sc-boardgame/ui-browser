@@ -16,6 +16,7 @@ const SILENT: ReadonlySet<string> = new Set([
   'SetupStepAdvanced',
   'BattleStepAdvanced',
   'BattleSideAwaited',
+  'SplashTriggerCredited',
   'SkirmishTargetChoiceAwaited',
   'CancelReplacementAwaited',
   'EndOfDestroyUnitsCasualtyAwaited',

@@ -9,6 +9,7 @@ import {
   skirmishOutcome,
   supportColumns,
   supportGroups,
+  supportLosses,
 } from './combatBoardModel'
 import type { BoardInput } from './combatBoardModel'
 import { battleTask, battleWait } from './combatTask'
@@ -148,6 +149,76 @@ describe('skirmishOutcome', () => {
     expect(outcome(['hydralisk'])).toBe('Hydralisk destroyed')
     expect(outcome(['marine', 'hydralisk'])).toBe('Both destroyed')
   })
+
+  it('counts a lost supporter when both front units stand', () => {
+    const state = battle({
+      resolvedRows: [0],
+      skirmishes: [
+        skirmish({
+          attackerUnit: 'marine',
+          defenderUnit: 'hydralisk',
+          supportingUnits: ['medic', 'ghost'],
+        }),
+      ],
+    })
+    state.units.medic = unit('medic', 'p1', true)
+    state.units.ghost = unit('ghost', 'p1')
+    expect(skirmishOutcome(rowsOf(state)[0]!)).toBe('Medic destroyed')
+    state.units.ghost = unit('ghost', 'p1', true)
+    expect(skirmishOutcome(rowsOf(state)[0]!)).toBe('2 units destroyed')
+  })
+})
+
+describe('why units were destroyed', () => {
+  const ids = ['zergling1', 'zergling2', 'queen']
+  const state = battle({
+    resolvedRows: [0],
+    skirmishes: [
+      skirmish({ attackerUnit: 'marine', defenderUnit: 'mutalisk', supportingUnits: ids }),
+    ],
+    units: Object.fromEntries(
+      [
+        unit('marine', 'p1', true),
+        unit('mutalisk', 'p2'),
+        ...ids.map((id) => unit(id, 'p2', id !== 'queen')),
+      ].map((u) => [u.id, u]),
+    ),
+  })
+  const reveals = new Map([[0, reveal]])
+  const unitDef = (id: string) =>
+    (({ marine: { hits: ['GROUND'] }, mutalisk: { type: 'FLYING' } }) as Record<string, unknown>)[
+      id
+    ] as UnitDef | undefined
+  const unitName = (id: string) => id.replace(/\d/, '')
+
+  it('has a line for the front unit and one for supporters that fell the same way', () => {
+    const row = rowsOf(state, {
+      unitName,
+      lossOf: (u) => ({
+        reason: u.id === 'marine' ? 'by mutalisk' : 'instead of mutalisk',
+        insteadOfFront: u.id !== 'marine',
+      }),
+    })[0]!
+    expect(row.viewer.front?.reason).toBe('by mutalisk')
+    // The queen lives, so nothing is said about it.
+    expect(supportLosses(row.opponent.support)).toEqual([
+      '2 × zergling destroyed instead of mutalisk',
+    ])
+  })
+
+  it('leaves the reason to the supporter that died instead', () => {
+    const cannotHit = (insteadOfFront: boolean) =>
+      rowsOf(state, { reveals, unitDef, lossOf: () => ({ reason: 'x', insteadOfFront }) })[0]!
+        .viewer.cannotHit
+    expect(cannotHit(false)).toBe("Can't hit flying units")
+    expect(cannotHit(true)).toBeNull()
+  })
+
+  it('says nothing when the server gave no reason', () => {
+    const row = rowsOf(state)[0]!
+    expect(row.viewer.front?.reason).toBeNull()
+    expect(supportLosses(row.opponent.support)).toEqual([])
+  })
 })
 
 describe('battleTask', () => {
@@ -203,7 +274,12 @@ describe('battleStepIndex', () => {
 })
 
 describe('support in a skirmish panel', () => {
-  const of = (id: string, name: string, destroyed = false) => ({ id, name, destroyed })
+  const of = (id: string, name: string, destroyed = false) => ({
+    id,
+    name,
+    destroyed,
+    reason: null,
+  })
 
   it('groups units by kind, and keeps the destroyed ones apart', () => {
     const groups = supportGroups([

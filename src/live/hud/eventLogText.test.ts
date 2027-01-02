@@ -81,7 +81,32 @@ describe('eventLogText', () => {
     )
   })
 
+  it('says why a unit was destroyed', () => {
+    const unit = (owner: string, type: string) => ({ owner, type, index: 0 })
+    const line = (owner: string, insteadOf: unknown) =>
+      text({
+        '@kind': 'UnitDestroyed',
+        player: owner,
+        unit: unit(owner, 'Zergling'),
+        cause: {
+          '@kind': 'SkirmishHit',
+          skirmishIndex: 0,
+          by: unit('Jonas', 'Vulture'),
+          attack: 10,
+          health: 7,
+          insteadOf,
+        },
+      })
+    expect(line('Mira', null)).toBe(
+      'Zergling (you) was destroyed by Vulture (10 attack against 7 health)',
+    )
+    expect(line('Mira', unit('Mira', 'Mutalisk'))).toBe(
+      "Zergling (you) was destroyed instead of Mutalisk, which Vulture can't hit (10 attack against 7 health)",
+    )
+  })
+
   it('leaves out bookkeeping the screen already shows', () => {
+    expect(text({ '@kind': 'SplashTriggerCredited' })).toBeUndefined()
     expect(text({ '@kind': 'BattleStepAdvanced' })).toBeUndefined()
   })
 })

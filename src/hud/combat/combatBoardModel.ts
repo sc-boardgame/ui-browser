@@ -4,12 +4,14 @@ import { skirmishSideKey } from '../../live/skirmishRevealLog'
 import type { SkirmishReveal } from '../../live/skirmishRevealLog'
 import type { UnitDef } from '../../engine/types'
 import type { CombatPairDraftRow } from './combatPairDraftStore'
-import type { CombatBattleSide, CombatSide, CombatState } from './combatTypes'
+import type { CombatBattleSide, CombatSide, CombatState, CombatUnit } from './combatTypes'
 
 export interface BoardUnit {
   id: string
   name: string
   destroyed: boolean
+  /** The words after "destroyed"; null while it lives, or when the server gave no reason. */
+  reason: string | null
 }
 
 export interface BoardHalf {
@@ -49,6 +51,8 @@ export interface BoardInput {
    *  as resolved. */
   concluded?: boolean
   unitName: (unitDefId: string) => string
+  /** Why a destroyed unit was lost. */
+  lossOf?: (unit: CombatUnit) => { reason: string | null; insteadOfFront: boolean }
   /** From the catalog, by the engine's unit type. */
   unitDef?: (unitDefId: string) => UnitDef | undefined
 }
@@ -62,6 +66,7 @@ export function boardRows({
   trappedCloaks,
   concluded = false,
   unitName,
+  lossOf,
   unitDef,
 }: BoardInput): BoardRow[] {
   const rightSide: CombatBattleSide = viewerBattleSide(state) ?? 'ATTACKER'
@@ -69,7 +74,10 @@ export function boardRows({
 
   const unit = (id: string | null | undefined): BoardUnit | null => {
     const u = id ? state.units[id] : undefined
-    return u ? { id: u.id, name: unitName(u.unitDefId), destroyed: u.destroyed === true } : null
+    if (!u) return null
+    const destroyed = u.destroyed === true
+    const reason = (destroyed && lossOf?.(u).reason) || null
+    return { id: u.id, name: unitName(u.unitDefId), destroyed, reason }
   }
 
   /** Only what is printed on the unit: a card that takes the ability away lies on the table. */
@@ -87,6 +95,9 @@ export function boardRows({
   return state.skirmishes.map((sk, row) => {
     const support = supportersBySide(state, row)
     const reveal = reveals.get(row)
+    /** Then the supporter's line says what the enemy in front can't hit. */
+    const diedInstead = (side: CombatSide) =>
+      support[side].some((u) => u.destroyed === true && lossOf?.(u).insteadOfFront)
 
     const half = (side: CombatSide, battleSide: CombatBattleSide): BoardHalf => {
       const attacking = battleSide === 'ATTACKER'
@@ -114,11 +125,12 @@ export function boardRows({
           isCardPlaced(placements, row, battleSide, 'REINFORCEMENT'),
         attack: shown?.finalAttack ?? null,
         health: shown?.finalHealth ?? null,
-        cannotHit: enough
-          ? attacking
-            ? cannotHit(sk.attackerUnit, sk.defenderUnit)
-            : cannotHit(sk.defenderUnit, sk.attackerUnit)
-          : null,
+        cannotHit:
+          enough && !diedInstead(side === 'viewer' ? 'opponent' : 'viewer')
+            ? attacking
+              ? cannotHit(sk.attackerUnit, sk.defenderUnit)
+              : cannotHit(sk.defenderUnit, sk.attackerUnit)
+            : null,
         noRoomToWithdraw: trappedCloaks.has(skirmishSideKey(row, battleSide)),
       }
     }
@@ -132,7 +144,6 @@ export function boardRows({
   })
 }
 
-/** How a finished skirmish ended, in words; null while it is still open. */
 export interface SupportGroup {
   name: string
   destroyed: boolean
@@ -150,16 +161,31 @@ export function supportGroups(units: readonly BoardUnit[]): SupportGroup[] {
   return groups
 }
 
+/** Which supporters were destroyed and why, one line for all of a kind that fell the same way. */
+export function supportLosses(support: readonly BoardUnit[]): string[] {
+  const counts = new Map<string, number>()
+  for (const { name, reason } of support) {
+    if (!reason) continue
+    const line = `${name} destroyed ${reason}`
+    counts.set(line, (counts.get(line) ?? 0) + 1)
+  }
+  return [...counts].map(([line, n]) => (n > 1 ? `${n} × ${line}` : line))
+}
+
 /** How many columns a half needs, so that its support takes two or three lines, not a tower. */
 export function supportColumns(groupCount: number): number {
   return groupCount <= 2 ? 1 : groupCount <= 4 ? 2 : 3
 }
 
+/** How a finished skirmish ended, in words; null while it is still open. */
 export function skirmishOutcome({ resolved, opponent, viewer }: BoardRow): string | null {
   if (!resolved) return null
   const lost = [opponent, viewer].filter((h) => h.front?.destroyed)
   if (lost.length === 2) return 'Both destroyed'
   if (lost.length === 1) return `${lost[0]!.front!.name} destroyed`
+  const support = [...opponent.support, ...viewer.support].filter((u) => u.destroyed)
+  if (support.length === 1) return `${support[0]!.name} destroyed`
+  if (support.length > 1) return `${support.length} units destroyed`
   return 'Both survive'
 }
 
