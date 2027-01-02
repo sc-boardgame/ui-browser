@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { combatAcceptsUnpair } from '../../live/combatBoard'
 import { submitCombatDecision } from '../../live/liveGestures'
-import { skirmishOutcome, supportColumns, supportGroups } from './combatBoardModel'
+import { skirmishOutcome, supportColumns, supportGroups, supportLosses } from './combatBoardModel'
 import type { BoardHalf, BoardRow, SupportGroup } from './combatBoardModel'
 import { combatCardPlacementSide } from './combatDrop'
 import { useCombatBoard } from './useCombatBoard'
@@ -139,7 +139,14 @@ export function CombatBoard({ concluded = false }: { concluded?: boolean }) {
     if (step !== 'ASSIGN_SUPPORT' && opponent.support.length + viewer.support.length === 0)
       return null
     return half.support.length > 0 ? (
-      supportGroups(half.support).map(supportLine)
+      <>
+        {supportLosses(half.support).map((line) => (
+          <span key={line} className="combat-board__loss">
+            {line}
+          </span>
+        ))}
+        {supportGroups(half.support.filter((u) => !u.reason)).map(supportLine)}
+      </>
     ) : (
       <span className="combat-board__sub">No support</span>
     )
@@ -242,6 +249,9 @@ export function CombatBoard({ concluded = false }: { concluded?: boolean }) {
                     )}
                     {frontTakeBack(half, r.row)}
                   </div>
+                  {half.front?.reason && (
+                    <span className="combat-board__loss">Destroyed {half.front.reason}</span>
+                  )}
                   {half.cannotHit && <span className="combat-board__sub">{half.cannotHit}</span>}
                   {half.noRoomToWithdraw && (
                     <span className="combat-board__sub">No room to withdraw</span>

@@ -1,4 +1,5 @@
 /** combatTypes — the combat viewport's WIRE-SHAPED declarations. */
+import type { UnitLossCause } from 'sc-console/core'
 import type { CardId, Race } from '../engine/types'
 import type { ModuleType } from '../hud/build/moduleMarkerIcons'
 
@@ -77,6 +78,8 @@ export interface CombatUnit {
    * `projectBattle` sets it only on a tombstone and never writes `destroyed: false`.
    */
   destroyed?: boolean
+  /** Why it was destroyed, when the server says so. */
+  loss?: UnitLossCause
 }
 
 /**

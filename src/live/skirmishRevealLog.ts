@@ -3,11 +3,12 @@
  * of `consoleStore.eventTail`, scoped to the battle currently on screen.
  */
 import { useMemo } from 'react'
-import type { LoggedEvent } from 'sc-console/core'
+import type { LoggedEvent, UnitId, UnitLossCause } from 'sc-console/core'
 import { cardId } from '../engine/types'
 import type { CardId } from '../engine/types'
 import { useConsoleStore } from '../console/consoleStore'
 import { isLiveMode } from './liveMode'
+import { combatUnitId } from './projection/projectBattle'
 
 /** `RedactedEvent['@kind']` for the reveal itself — `EVENT_KINDS`'s `'SkirmishCardsRevealed'`
  *  (`../ui-console/src/core/model/events.ts:84`). */
@@ -171,6 +172,25 @@ export function currentBattleTrappedCloaks(events: readonly LoggedEvent[]): Read
   return trapped.length === 0 ? NO_TRAPPED : new Set(trapped)
 }
 
+const NO_LOSSES: ReadonlyMap<string, UnitLossCause> = new Map()
+
+/**
+ * Why units were destroyed, by combat unit id. The battle itself says so too, but it is gone once
+ * its last skirmish ends it. Needs no opening, like {@link currentBattleResult}: it is only asked
+ * about units that are known to be destroyed, and the newest event wins.
+ */
+export function currentBattleLosses(
+  events: readonly LoggedEvent[],
+): ReadonlyMap<string, UnitLossCause> {
+  const result = new Map<string, UnitLossCause>()
+  for (const { event } of [...events].sort((a, b) => a.seq - b.seq)) {
+    if (event?.['@kind'] === BATTLE_OPEN_KIND) result.clear()
+    if (event?.['@kind'] === 'UnitDestroyed' && event.cause)
+      result.set(combatUnitId(event.unit as UnitId), event.cause as UnitLossCause)
+  }
+  return result.size === 0 ? NO_LOSSES : result
+}
+
 export type BattleResult = 'ATTACKER' | 'DEFENDER' | 'NOBODY'
 
 /** Who holds the area after each way a battle can end. */
@@ -204,6 +224,12 @@ export function useCurrentBattleTrappedCloaks(): ReadonlySet<string> {
   const live = useConsoleStore((s) => isLiveMode({ activeSeat: s.activeSeat, mapLive: s.mapLive }))
   const events = useConsoleStore((s) => s.eventTail)
   return useMemo(() => (live ? currentBattleTrappedCloaks(events) : NO_TRAPPED), [live, events])
+}
+
+export function useCurrentBattleLosses(): ReadonlyMap<string, UnitLossCause> {
+  const live = useConsoleStore((s) => isLiveMode({ activeSeat: s.activeSeat, mapLive: s.mapLive }))
+  const events = useConsoleStore((s) => s.eventTail)
+  return useMemo(() => (live ? currentBattleLosses(events) : NO_LOSSES), [live, events])
 }
 
 export function useCurrentBattleResult(): BattleResult | null {

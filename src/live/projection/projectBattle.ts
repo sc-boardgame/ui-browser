@@ -170,6 +170,12 @@ export function projectBattle(
   // (retreat, cloak withdrawal) is in here and must NOT be tombstoned.
   const boardUnitIds = new Set<string>()
   for (const entry of wire.state.units) boardUnitIds.add(combatUnitId(entry.value.id))
+  // Older servers give no reasons.
+  const losses = new Map((frame.losses ?? []).map((e) => [combatUnitId(e.key), e.value]))
+  const lossOf = (uiId: string) => {
+    const loss = losses.get(uiId)
+    return loss ? { loss } : {}
+  }
   for (const sk of frame.skirmishes) {
     for (const id of [sk.attackerUnit, sk.defenderUnit, ...sk.supportingUnits]) {
       if (!id) continue
@@ -190,6 +196,7 @@ export function projectBattle(
         race: raceOf(id.owner),
         assist: catalog.units[unitDefId(id.type)]?.assist ?? false,
         destroyed: true,
+        ...lossOf(uiId),
       }
       // Deliberately NOT added to `unitIdByCombatUnitId`. That index exists so a gesture can
       // turn a `CombatUnit.id` back into the wire `UnitId` a battle command names, and no
@@ -206,7 +213,7 @@ export function projectBattle(
       if (Object.hasOwn(units, uiId)) continue // alive, and standing in the contested area
       if (boardUnitIds.has(uiId)) continue // alive, somewhere else — left the area, not destroyed
       if (prev.owner !== frame.attacker && prev.owner !== frame.defender) continue
-      units[uiId] = prev.destroyed === true ? prev : { ...prev, destroyed: true }
+      units[uiId] = prev.destroyed === true ? prev : { ...prev, destroyed: true, ...lossOf(uiId) }
       // Not added to `unitIdByCombatUnitId`, for the identical reason the loop above states.
     }
   }
