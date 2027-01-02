@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.4](https://github.com/sc-boardgame/ui-browser/compare/v0.33.3...v0.33.4) (2027-01-02)
+
+
+### Bug Fixes
+
+* say that things in the build box are not built yet ([#102](https://github.com/sc-boardgame/ui-browser/issues/102)) ([658d75e](https://github.com/sc-boardgame/ui-browser/commit/658d75e12eb72f8b02085674a8ed81d6a4800923))
+
 ## [0.33.3](https://github.com/sc-boardgame/ui-browser/compare/v0.33.2...v0.33.3) (2027-01-02)
 
 
