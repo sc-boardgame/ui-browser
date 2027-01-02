@@ -5,8 +5,8 @@
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { useLoader } from '@react-three/fiber'
+import { WorldLoader } from './drawnWorld'
 import {
   deriveTopFaceUvTransform,
   type TopFaceUvPoint,
@@ -121,6 +121,6 @@ function getSplitModel(url: string, obj: THREE.Object3D): SplitModel {
 }
 
 export function useWorldModel(url: string): SplitModel {
-  const obj = useLoader(OBJLoader, url)
+  const obj = useLoader(WorldLoader, url)
   return useMemo(() => getSplitModel(url, obj), [url, obj])
 }

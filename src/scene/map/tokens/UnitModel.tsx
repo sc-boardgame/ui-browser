@@ -26,6 +26,9 @@ const CARRIED_ITEM_GAP = 0.3
 const CARRIED_ITEM_TILT = Math.PI / 5
 const CARRIED_ITEM_SCALE = 0.75
 
+/** Just above the ground, so that the two don't flicker. */
+const RING_LIFT = 0.02
+
 export interface UnitModelProps {
   modelUrl: string
   color: string
@@ -55,6 +58,8 @@ export interface UnitModelProps {
    *  token, a size larger, if it is also a hero — sized from the figure's own base like the hero
    *  token, so the rim always shows (`boardTokenGeometry.ts`'s `mindControlCoin`). */
   mindControlArt?: string
+  /** Colour of a ring around the base, for a unit that custom rules give another unit's figure. */
+  ring?: string
   /** The scenario item the unit carries, held up over its head so that everybody sees who has it. */
   item?: ScenarioItem
 }
@@ -82,6 +87,7 @@ const LoadedUnitModel = forwardRef<Group, Props>(function LoadedUnitModel(
     opacity = 1,
     heroTokenArt,
     mindControlArt,
+    ring,
     item,
   },
   ref,
@@ -89,10 +95,10 @@ const LoadedUnitModel = forwardRef<Group, Props>(function LoadedUnitModel(
   const geometry = useUnitModel(modelUrl)
   const tokenRadius = useMemo(
     () =>
-      heroTokenArt || mindControlArt
+      heroTokenArt || mindControlArt || ring
         ? heroTokenRadius(geometry.getAttribute('position')?.array)
         : 0,
-    [geometry, heroTokenArt, mindControlArt],
+    [geometry, heroTokenArt, mindControlArt, ring],
   )
   const mcCoin = mindControlArt
     ? mindControlCoin(tokenRadius * (heroTokenArt ? MIND_CONTROL_UNDER_HERO_MARGIN : 1))
@@ -133,6 +139,12 @@ const LoadedUnitModel = forwardRef<Group, Props>(function LoadedUnitModel(
           <Suspense fallback={null}>
             <CoinMarker artUrl={mindControlArt} scale={mcCoin.scale} />
           </Suspense>
+        )}
+        {ring && (
+          <mesh position={[0, RING_LIFT, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[tokenRadius * 0.9, tokenRadius * 1.15, 40]} />
+            <meshBasicMaterial color={ring} transparent={opacity < 1} opacity={opacity} />
+          </mesh>
         )}
         {heroTokenArt && (
           <group position={mcLift ? [0, mcLift, 0] : undefined}>

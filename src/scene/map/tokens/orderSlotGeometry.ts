@@ -3,10 +3,8 @@
  * printed size. Kept free of three so it can be tested against the real art and models.
  */
 import type { PlanetId } from '../../../engine/types'
-import {
-  PLANET_MANIFEST_BY_ID,
-  type PrintedOrderSlot,
-} from '../../../engine/fixtures/planetManifest'
+import { planetEntry } from '../../../engine/customPieces'
+import type { PrintedOrderSlot } from '../../../engine/fixtures/planetManifest'
 import { imageUvToLocal, type TopFaceUvTransform } from '../topFaceUvTransform'
 
 /** Corner-to-corner width of `hexagon.obj` before scaling (x from -0.4 to 0.4). */
@@ -28,7 +26,7 @@ export function orderSlotPlacement(
   planetId: PlanetId,
   uvTransform: TopFaceUvTransform,
 ): OrderSlotPlacement {
-  const slot = PLANET_MANIFEST_BY_ID.get(planetId)?.orderSlot ?? FALLBACK_SLOT
+  const slot = planetEntry(planetId)?.orderSlot ?? FALLBACK_SLOT
   return {
     ...imageUvToLocal(slot.u, slot.v, uvTransform),
     scale: slot.width / uvTransform.scale / ORDER_MARKER_MODEL_WIDTH,

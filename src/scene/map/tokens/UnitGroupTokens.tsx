@@ -22,6 +22,7 @@ import { orderSlotPlacement, ORDER_MARKER_MODEL_WIDTH } from './orderSlotGeometr
 import { arrangeUnits } from './unitArrangement'
 import { TokenMotion } from '../../fx/TokenMotion'
 import { unitTokenId } from '../../../live/fx/boardPieces'
+import { unitRing } from '../../../engine/customPieces'
 import { UnitModel } from './UnitModel'
 import { unitFootprintRadius, unitModelScale, unitModelUrl } from './unitModels'
 import { expandUnitInstances } from './unitInstances'
@@ -148,6 +149,7 @@ export function UnitGroupTokens({
               )}
               <UnitModel
                 modelUrl={modelUrl}
+                ring={inst.unitDefId && unitRing(inst.unitDefId)}
                 color={visuals.color}
                 scale={unitModelScale(inst.unitDefId) * scale}
                 name={name}

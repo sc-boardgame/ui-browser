@@ -96,7 +96,7 @@ export function CombatDragGhost({ table }: CombatDragGhostProps) {
   // payload.kind === 'combatUnit'
   const draggedUnit = combat.units[payload.unitId]
   const race = draggedUnit?.race ?? FALLBACK_RACE
-  const { url, scale } = unitModelFor(payload.unitDefId, race)
+  const { url, scale, ring } = unitModelFor(payload.unitDefId, race)
   // A hero keeps its token under it while in flight (ui-browser#101).
   const heroTokenArt = draggedUnit?.hero
     ? makeHeroTokenArtOf(players)(draggedUnit.owner)
@@ -110,6 +110,7 @@ export function CombatDragGhost({ table }: CombatDragGhostProps) {
        */}
       <UnitModel
         modelUrl={url}
+        ring={ring}
         color={payload.color}
         scale={scale * COMBAT_UNIT_SCALE}
         heroTokenArt={heroTokenArt}

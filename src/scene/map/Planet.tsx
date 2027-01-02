@@ -80,8 +80,8 @@ export function Planet({
   const rotationY = planet.rotationY ?? 0
   // Area centroids (planet-local). Shared by the area anchors/drop targets and the units.
   const areas = useMemo(
-    () => areaSnappoints(planet.areaCount, PLANET_DISC_RADIUS),
-    [planet.areaCount],
+    () => areaSnappoints(planet.areaCount, PLANET_DISC_RADIUS, planet.layout),
+    [planet.areaCount, planet.layout],
   )
 
   const downAt = useRef<{ x: number; y: number } | null>(null)

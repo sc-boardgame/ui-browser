@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlayerView } from 'sc-console/core'
+import { customCatalog } from './__fixtures__/customCatalog'
 import { sampleWireView } from './__fixtures__/sampleWireView'
 import {
   baseLimit,
@@ -57,6 +58,27 @@ describe('special rules', () => {
     expect(conquestGoal(wire, 'p2')).toBe(15)
     wire.state.ruleset.variants = ['LARGER_GALAXY']
     expect(conquestGoal(wire, 'raynor')).toBe(25)
+  })
+
+  it('takes the points to win from custom rules', () => {
+    const catalog = customCatalog({
+      edit: (raw) => {
+        raw.ruleNumbers = {
+          conquestPointsToWin: 18,
+          conquestPointsToWinAgainstAldaris: 22,
+          conquestPointsToWinInLargerGalaxy: 30,
+        }
+      },
+    })
+    const wire = view([])
+    expect(conquestGoal(wire, 'raynor', catalog)).toBe(18)
+    const larger = view(['LARGER_GALAXY'])
+    expect(conquestGoal(larger, 'raynor', catalog)).toBe(30)
+    expect(specialRules(larger, NAMES, catalog)[0]!.text).toContain('30 points to win')
+    const teams = view(['TEAM_PLAY'])
+    expect(specialRules(teams, NAMES, catalog)[0]!.text).toContain('36 points together')
+    wire.state.players.find(({ key }) => key !== 'raynor')!.value.faction = 'ALDARIS'
+    expect(conquestGoal(wire, 'raynor', catalog)).toBe(22)
   })
 
   it('says that AIs choose their factions last, in a scenario too', () => {

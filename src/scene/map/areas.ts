@@ -5,12 +5,15 @@
  * centroid.
  */
 import type { AreaCount } from '../../engine/types'
+import { defaultLayout, wedgeContains, wedgeOf, type PlanetLayout, type Wedge } from '../../drawn'
 import { STUB_REACH } from '../constants'
 import { AREA_SNAP_RADIUS_FRAC } from '../sceneConstants'
 
 export interface AreaSnap {
   index: number
   local: { x: number; z: number }
+  /** The area's part of the disc, on a planet with borders of its own. */
+  wedge?: Wedge
 }
 
 /**
@@ -40,7 +43,7 @@ export function artToLocal(u: number, v: number, scale: number): { x: number; z:
  */
 type Centroid = { u: number; v: number } | { local: { x: number; z: number } }
 
-const CENTROIDS: Record<AreaCount, Centroid[]> = {
+const CENTROIDS: Record<2 | 3 | 4 | 5, Centroid[]> = {
   2: [
     { u: -1, v: 0 }, // 0 — left
     { u: 1, v: 0 }, // 1 — right
@@ -113,12 +116,41 @@ export function worldToPlanetLocal(
   return rotateY({ x: ground.x - world.x, z: ground.z - world.z }, -rotationY)
 }
 
-export function areaSnappoints(areaCount: AreaCount, discRadius: number): AreaSnap[] {
+/** `layout` is that of a drawn tile; the printed ones have theirs in the table above. */
+export function areaSnappoints(
+  areaCount: AreaCount,
+  discRadius: number,
+  layout?: PlanetLayout,
+): AreaSnap[] {
+  if (layout || areaCount === 6) {
+    return layoutSnappoints(areaCount, discRadius, layout ?? defaultLayout(areaCount))
+  }
   const scale = discRadius * AREA_SNAP_RADIUS_FRAC
   return CENTROIDS[areaCount].map((c, index) => ({
     index,
     local: 'local' in c ? c.local : artToLocal(c.u, c.v, scale),
   }))
+}
+
+/** The narrower an area, the farther out its middle, as on the printed tiles. */
+function centreDistance({ from, to }: Wedge): number {
+  return Math.min(0.7, Math.max(0.44, 0.8 - (to - from) * 0.002))
+}
+
+function layoutSnappoints(count: number, discRadius: number, layout: PlanetLayout): AreaSnap[] {
+  return Array.from({ length: count }, (_, index) => {
+    const wedge = wedgeOf(layout, index)
+    if (!wedge) return { index, local: { x: STUB_REACH, z: -STUB_REACH } }
+    const d = direction((wedge.from + wedge.to) / 2)
+    const distance = discRadius * centreDistance(wedge)
+    return { index, local: { x: d.x * distance, z: d.z * distance }, wedge }
+  })
+}
+
+/** Degrees clockwise from the top of the tile as a direction on the map. */
+function direction(degrees: number): Point {
+  const angle = (degrees * Math.PI) / 180
+  return { x: Math.sin(angle), z: -Math.cos(angle) }
 }
 
 export interface Point {
@@ -150,6 +182,14 @@ export function areaRegion(
   if (!onPlanet(center)) {
     return { center, disc: { ...center, radius: discRadius * MOON_RADIUS_FRAC }, borders: [] }
   }
+  const { wedge } = areas[index]!
+  if (wedge) {
+    return {
+      center,
+      disc: { x: 0, z: 0, radius: discRadius * RIM_FRAC },
+      borders: wedgeBorders(wedge),
+    }
+  }
   const own = unit(center)
   const borders = areas
     .filter((a) => a.index !== areas[index]!.index && onPlanet(a.local))
@@ -158,6 +198,14 @@ export function areaRegion(
       return unit({ x: other.x - own.x, z: other.z - own.z })
     })
   return { center, disc: { x: 0, z: 0, radius: discRadius * RIM_FRAC }, borders }
+}
+
+/** Units stand inside all borders at once, so of an area wider than half the disc they use the
+ *  middle half. */
+function wedgeBorders({ from, to }: Wedge): Point[] {
+  const middle = (from + to) / 2
+  const half = Math.min(to - from, 180) / 2
+  return [direction(middle - half - 90), direction(middle + half + 90)]
 }
 
 /** The planet is drawn a little larger than the disc its areas are laid out on. */
@@ -171,10 +219,10 @@ export function areaIndexAt(
 ): number | undefined {
   return areas.find((_, i) => {
     const { disc, borders } = areaRegion(areas, i, discRadius)
-    return (
-      Math.hypot(p.x - disc.x, p.z - disc.z) <= disc.radius * DRAWN_FRAC &&
-      borders.every((b) => b.x * p.x + b.z * p.z <= 0)
-    )
+    const onDisc = Math.hypot(p.x - disc.x, p.z - disc.z) <= disc.radius * DRAWN_FRAC
+    const { wedge } = areas[i]!
+    if (wedge) return onDisc && wedgeContains(wedge, (Math.atan2(p.x, -p.z) * 180) / Math.PI)
+    return onDisc && borders.every((b) => b.x * p.x + b.z * p.z <= 0)
   })?.index
 }
 

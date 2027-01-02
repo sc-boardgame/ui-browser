@@ -37,48 +37,15 @@ import type {
   UnitDefId,
   UnitType,
 } from '../../engine/types'
+import { cardPictures } from '../drawnArt'
+import { ruleNumbersOf } from '../ruleNumbers'
 import { engineToUiPlanetId } from './planetIdMap'
+import { uiEventCardId, uiLeadershipCardId, WIRE_FACTIONS } from './uiCardIds'
 import { combatCardArt, isCombatCardLeader } from './cardArtManifest'
 import type { CombatCardLeader } from './cardArtManifest'
 import { eventCardArt } from './eventCardArtManifest'
 import { assignTechnologyArtVariants } from './technologyArtManifest'
 import type { TechnologyCopy } from './technologyArtManifest'
-
-/**
- * Wire `EventCardId`s and combat/tech `CardId`s are SEPARATE integer namespaces on the wire (a
- * neutral shared event deck vs. per-player combat/tech cards), but the UI `Catalog.cards` is ONE
- * map keyed by a bare number. Namespace every event card through this single documented mapping
- * so the two never collide in that map.
- */
-export const EVENT_CARD_ID_OFFSET = 1_000_000
-export function uiEventCardId(wireEventCardId: number): number {
-  return EVENT_CARD_ID_OFFSET + wireEventCardId
-}
-
-/**
- * The exact inverse of {@link uiEventCardId} — `undefined` for a ui `CardId` that is not in the
- * event-card namespace at all (a combat or technology card), so a caller can never mistake one
- * for the other.
- */
-export function wireEventCardId(uiCardId: number): number | undefined {
-  return uiCardId >= EVENT_CARD_ID_OFFSET ? uiCardId - EVENT_CARD_ID_OFFSET : undefined
-}
-
-/**
- * The ui `CardId` namespace for Brood War Leadership cards — a third, disjoint range beside the
- * raw combat/technology ids (small ints) and `EVENT_CARD_ID_OFFSET`'s event range, so
- * `Catalog.cards` can hold all three families in one map for the shared `<Card>` component.
- */
-export const LEADERSHIP_CARD_ID_OFFSET = 2_000_000
-const STAGE_ORDINAL: Record<Stage, number> = { I: 0, II: 1, III: 2 }
-export function uiLeadershipCardId(faction: Faction, stage: Stage, index: number): number {
-  return (
-    LEADERSHIP_CARD_ID_OFFSET +
-    WIRE_FACTIONS.indexOf(faction) * 100 +
-    STAGE_ORDINAL[stage] * 10 +
-    index
-  )
-}
 
 // Static asset paths — identical to the mock catalog fixture (src/engine/fixtures/catalog.ts).
 const CARD_BACK_ART = '/assets/cards/back/genericcardbg.jpg'
@@ -98,6 +65,14 @@ const FACTION_TO_COMBAT_CARD_LEADER: Record<Faction, CombatCardLeader> = {
   KERRIGAN: 'queenofblades',
   OVERMIND: 'theovermind',
 }
+
+export {
+  EVENT_CARD_ID_OFFSET,
+  LEADERSHIP_CARD_ID_OFFSET,
+  uiEventCardId,
+  uiLeadershipCardId,
+  wireEventCardId,
+} from './uiCardIds'
 
 /**
  * Every real combat `CardId` -> its resolved art path, keyed off `catalog.raw.factionCardPool`
@@ -212,9 +187,6 @@ function factionTechnologyCardIds(catalog: CatalogIndex): Partial<Record<string,
  * `Record<Race,...>` below so all three keys are always present (never a partial record).
  */
 const WIRE_RACES: WireRace[] = ['TERRAN', 'PROTOSS', 'ZERG']
-
-/** Every wire `Faction`, in a stable order. */
-const WIRE_FACTIONS: Faction[] = ['RAYNOR', 'MENGSK', 'KERRIGAN', 'OVERMIND', 'ALDARIS', 'TASSADAR']
 
 /** Wire `Race` ('TERRAN'/'PROTOSS'/'ZERG') -> UI `Race` ('terran'/'protoss'/'zerg'). */
 export function wireRaceToUiRace(race: WireRace): Race {
@@ -455,6 +427,17 @@ function projectRaceBuildComponentCounts(
   return result
 }
 
+/** `Catalog.defendingDraw`: nothing while both numbers are the printed ones. */
+function projectDefendingDraw(catalog: CatalogIndex): Pick<Catalog, 'defendingDraw'> {
+  const numbers = ruleNumbersOf(catalog)
+  const draw = {
+    protoss: numbers.combatCardsDrawnDefendingProtoss,
+    others: numbers.combatCardsDrawnDefending,
+  }
+  const printed = draw.protoss === 3 && draw.others === 1
+  return printed ? {} : { defendingDraw: draw }
+}
+
 /**
  * `Catalog.startingForces` — see that field's own doc comment (`engine/types.ts`) for the full
  * sourcing story and the "`live/` must not read this" rule. Reads
@@ -532,6 +515,7 @@ function projectLeadershipCardBacks(): Record<UiFaction, Partial<Record<Stage, s
 }
 
 export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalog {
+  const pictures = cardPictures(catalog, broodWar)
   const units: Record<string, UnitDef> = {}
   for (const u of catalog.raw.units ?? []) {
     const id = unitDefId(u.id)
@@ -548,6 +532,13 @@ export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalo
 
   const artByCardId = combatCardArtById(catalog)
   const technologyArtByCardId = technologyCardArtById(catalog)
+  const scanOf = (id: number) => artByCardId.get(id) ?? technologyArtByCardId.get(id)
+  const eventScans = new Map(
+    (catalog.raw.eventCards ?? []).map((e) => [
+      uiEventCardId(e.id),
+      eventCardArt(e.printedName, e.stage),
+    ]),
+  )
   const cards: Record<number, CardDef> = {}
   for (const c of catalog.raw.cards ?? []) {
     // attack/defense come from a Standard card's MAJOR values; Reinforcement/Technology cards
@@ -558,7 +549,7 @@ export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalo
       name: c.printedName,
       attack: isStandard ? c.majorAttack : undefined,
       defense: isStandard ? c.majorHealth : undefined,
-      art: artByCardId.get(c.id) ?? technologyArtByCardId.get(c.id),
+      art: pictures.card(c.id, scanOf),
       // Keyed by THIS CardId, never by name — see `CardDef.cost`'s own doc comment for why a
       // name-keyed cost would be wrong here. `undefined` for every non-technology card (they
       // carry no printed resource cost at all).
@@ -570,7 +561,11 @@ export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalo
   // unrecognized card degrades to `undefined` (placeholder face) rather than guessing.
   for (const e of catalog.raw.eventCards ?? []) {
     const id = uiEventCardId(e.id)
-    cards[id] = { id: cardId(id), name: e.printedName, art: eventCardArt(e.printedName, e.stage) }
+    cards[id] = {
+      id: cardId(id),
+      name: e.printedName,
+      art: pictures.card(id, (of) => eventScans.get(of)),
+    }
   }
   // Leadership cards (Brood War, `LEAD-BW-*`) share the same `cards` map under their own
   // namespaced ids (see `uiLeadershipCardId`), so the shared `<Card>` renders the real scanned
@@ -580,7 +575,7 @@ export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalo
     cards[id] = {
       id: cardId(id),
       name: c.printedName,
-      art: leadershipCardArt(c.faction, c.stage, c.id.index),
+      art: pictures.card(id, () => leadershipCardArt(c.faction, c.stage, c.id.index)),
     }
   }
 
@@ -592,7 +587,7 @@ export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalo
     if (!uiId) continue
     planetsMeta[planetId(uiId)] = {
       name: p.printedName,
-      faceArt: `/assets/planets/${uiId}.jpg`,
+      faceArt: pictures.planet(uiId, `/assets/planets/${uiId}.jpg`),
     }
   }
 
@@ -613,6 +608,7 @@ export function projectCatalog(catalog: CatalogIndex, broodWar: boolean): Catalo
     technologyCardIds: technologyCardIdsByTechName(catalog),
     factionTechnologyCardIds: factionTechnologyCardIds(catalog),
     startingForces: projectStartingForces(catalog),
+    ...projectDefendingDraw(catalog),
     leadershipCards: projectLeadershipCards(catalog),
     leadershipCardBacks: projectLeadershipCardBacks(),
   }
